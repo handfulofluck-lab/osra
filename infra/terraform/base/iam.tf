@@ -14,8 +14,9 @@ data "aws_iam_policy_document" "ecs_tasks_assume_role" {
 
 # Pulls the image and writes container logs; the inline policy below adds the four API secrets.
 resource "aws_iam_role" "execution" {
-  name               = "${local.name_prefix}-ecs-execution"
-  assume_role_policy = data.aws_iam_policy_document.ecs_tasks_assume_role.json
+  name                 = "${local.name_prefix}-ecs-execution"
+  permissions_boundary = var.permissions_boundary_arn
+  assume_role_policy   = data.aws_iam_policy_document.ecs_tasks_assume_role.json
 
   tags = {
     Name = "${local.name_prefix}-ecs-execution"

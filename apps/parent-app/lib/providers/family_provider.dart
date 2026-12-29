@@ -2,13 +2,16 @@ import 'package:dio/dio.dart';
 import 'dart:async';
 import 'dart:convert';
 import 'dart:math' as math;
+import 'package:flutter/widgets.dart' show AppLifecycleState, WidgetsBinding;
 
+import 'package:flutter/foundation.dart' show immutable;
 import 'package:flutter_riverpod/flutter_riverpod.dart' hide Family;
 
 import '../core/bounded_refetch.dart';
 import '../core/session_scope.dart';
 import '../api/session_token_store.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:web_socket_channel/io.dart';
 import 'package:web_socket_channel/web_socket_channel.dart';
 
 import '../api/models.dart';
@@ -74,12 +77,30 @@ class AlertFilter {
   int get hashCode => Object.hash(childId, severity, acknowledged);
 }
 
+/// Monotonic network-read epoch scoped to the active [apiClientProvider] and
+/// [sessionScopeControllerProvider] generation.
+final alertsNetworkEpochProvider = Provider<AlertsNetworkEpoch>((ref) {
+  ref.watch(apiClientProvider);
+  final sessionGen = ref.watch(sessionScopeControllerProvider).generation;
+  return AlertsNetworkEpoch(sessionGeneration: sessionGen);
+});
+
 /// Paginated alerts for the given [AlertFilter].
 final alertsProvider = FutureProvider.family<AlertsPage, AlertFilter>((ref, filter) async {
   final api = ref.watch(apiClientProvider);
+  final epoch = ref.watch(alertsNetworkEpochProvider);
+  final sessionGen = ref.read(sessionScopeControllerProvider).generation;
+  final startedSeq = epoch.reserveRequestSeq();
   final res = await api.raw.get('/v1/alerts', queryParameters: {'page': 1, 'limit': 50, ...filter.toQuery()});
   noteAlertsRead();
-  return AlertsPage.fromJson(res.data);
+  return AlertsPage.fromJson(
+    res.data,
+    readProvenance: AlertReadProvenance(
+      epoch: epoch,
+      startedSeq: startedSeq,
+      sessionGeneration: sessionGen,
+    ),
+  );
 });
 
 /// Outcome of resolving a single alert by ID within the guardian's `/v1/alerts` scope.
@@ -99,14 +120,18 @@ enum AlertLookupStatus {
 class AlertLookupResult {
   final AlertLookupStatus status;
   final Alert? alert;
+  final AlertReadProvenance? readProvenance;
 
-  const AlertLookupResult.found(Alert this.alert) : status = AlertLookupStatus.found;
+  const AlertLookupResult.found(Alert this.alert, {this.readProvenance})
+      : status = AlertLookupStatus.found;
   const AlertLookupResult.notFound()
       : status = AlertLookupStatus.notFound,
-        alert = null;
+        alert = null,
+        readProvenance = null;
   const AlertLookupResult.incompleteScan()
       : status = AlertLookupStatus.incompleteScan,
-        alert = null;
+        alert = null,
+        readProvenance = null;
 }
 
 /// Resolves a single alert by [alertId] within the guardian's authorized `/v1/alerts` scope,
@@ -118,20 +143,35 @@ final alertByIdProvider = FutureProvider.family<AlertLookupResult, String>((ref,
   const maxPages = 20;
   final cachedFirstPage = await ref.watch(alertsProvider(const AlertFilter()).future);
   final cachedHit = cachedFirstPage.items.where((a) => a.id == alertId).firstOrNull;
-  if (cachedHit != null) return AlertLookupResult.found(cachedHit);
+  if (cachedHit != null) {
+    return AlertLookupResult.found(
+      cachedHit,
+      readProvenance: cachedFirstPage.readProvenance,
+    );
+  }
 
   // #1298 / Ahmed's 1499 fail 5: a push for a brand-new alert is tapped while the app already holds
   // page 1 from before it existed. That cached page (and its `total`) is stale, so concluding
   // "not found" from it showed "Alert unavailable". Ask the server for page 1 again before deciding,
   // and paginate from that fresh page's total.
   final api = ref.watch(apiClientProvider);
+  final epoch = ref.watch(alertsNetworkEpochProvider);
+  final sessionGen = ref.read(sessionScopeControllerProvider).generation;
+  final firstStartedSeq = epoch.reserveRequestSeq();
   final freshRes = await api.raw.get(
     '/v1/alerts',
     queryParameters: {'page': 1, 'limit': pageLimit},
   );
-  final firstPage = AlertsPage.fromJson(freshRes.data);
+  final firstProvenance = AlertReadProvenance(
+    epoch: epoch,
+    startedSeq: firstStartedSeq,
+    sessionGeneration: sessionGen,
+  );
+  final firstPage = AlertsPage.fromJson(freshRes.data, readProvenance: firstProvenance);
   final firstHit = firstPage.items.where((a) => a.id == alertId).firstOrNull;
-  if (firstHit != null) return AlertLookupResult.found(firstHit);
+  if (firstHit != null) {
+    return AlertLookupResult.found(firstHit, readProvenance: firstProvenance);
+  }
 
   var seen = firstPage.items.length;
   final total = firstPage.total;
@@ -139,17 +179,25 @@ final alertByIdProvider = FutureProvider.family<AlertLookupResult, String>((ref,
 
   var exhausted = false;
   for (var page = 2; page <= maxPages && seen < total; page++) {
+    final pageStartedSeq = epoch.reserveRequestSeq();
     final res = await api.raw.get(
       '/v1/alerts',
       queryParameters: {'page': page, 'limit': pageLimit},
     );
-    final nextPage = AlertsPage.fromJson(res.data);
+    final pageProvenance = AlertReadProvenance(
+      epoch: epoch,
+      startedSeq: pageStartedSeq,
+      sessionGeneration: sessionGen,
+    );
+    final nextPage = AlertsPage.fromJson(res.data, readProvenance: pageProvenance);
     if (nextPage.items.isEmpty) {
       exhausted = true;
       break;
     }
     final hit = nextPage.items.where((a) => a.id == alertId).firstOrNull;
-    if (hit != null) return AlertLookupResult.found(hit);
+    if (hit != null) {
+      return AlertLookupResult.found(hit, readProvenance: pageProvenance);
+    }
     seen += nextPage.items.length;
   }
   if (!exhausted && seen < total) {
@@ -182,7 +230,13 @@ final unacknowledgedAlertsProvider = FutureProvider<UnacknowledgedAlertsSummary>
     rethrow;
   }
   noteAlertsRead();
-  final data = res.data;
+  final summary = _parseUnacknowledgedSummary(res.data);
+  // #1972: the first read that arrives after a feed visit corrects the count the bell subtracts from.
+  unawaited(ref.read(alertsSeenProvider.notifier).reconcileBaseline(summary));
+  return summary;
+});
+
+UnacknowledgedAlertsSummary _parseUnacknowledgedSummary(Object? data) {
   if (data is Map) {
     final map = Map<String, dynamic>.from(data);
     final page = AlertsPage.fromJson(map);
@@ -199,7 +253,7 @@ final unacknowledgedAlertsProvider = FutureProvider<UnacknowledgedAlertsSummary>
     return UnacknowledgedAlertsSummary(total: items.length, items: items);
   }
   return const UnacknowledgedAlertsSummary(total: 0);
-});
+}
 
 /// Unacknowledged alert count on the server (keeps explicit acknowledgement count intact).
 final unacknowledgedCountProvider = FutureProvider<int>((ref) async {
@@ -211,25 +265,63 @@ final unacknowledgedCountProvider = FutureProvider<int>((ref) async {
 /// already viewed by opening the Notifications feed (#936).
 const kAlertsSeenStateKey = 'alerts_seen_state_v1';
 
+/// The last row of the feed page the parent opened, in the server's own order
+/// (`lastActivityAt desc, id desc`). Everything that sorts after it was already on a later page.
+typedef AlertsFeedFloor = ({int activity, String id});
+
 /// Client-side seen state for the dashboard Notifications bell (#936).
 /// Viewing the feed clears the bell badge while leaving server `acknowledged`
 /// untouched for explicit incident acknowledgement.
+@immutable
 class AlertsSeenState {
   final bool hasViewedFeed;
+
+  /// Unacknowledged alerts that were already there at the last feed visit.
   final int seenUnackedBaseline;
   final Map<String, int> seenVersions;
+
+  /// `id -> lastActivityAt` (microseconds since epoch) the parent has seen. A setup problem that is
+  /// raised again keeps its attempt count, so the activity time is what tells it from a copy of the
+  /// same incident (#1973). Also kept for reviewed rows, so a late unread list does not count them.
+  final Map<String, int> seenActivity;
+
   /// #1029: social alert `id -> socialMessageCount` at the last time the parent opened it.
   /// Only alerts present here show a `+{delta} new` badge when more flagged messages arrive.
   final Map<String, int> openedSocialCounts;
+
+  /// Highest server `lastActivityAt` observed at feed view time (#1971).
+  final DateTime? seenActivityCursor;
+
+  /// Last row of the feed page at the last visit, or null when that page was the whole list (#1972).
+  final AlertsFeedFloor? feedFloor;
 
   const AlertsSeenState({
     this.hasViewedFeed = false,
     this.seenUnackedBaseline = 0,
     this.seenVersions = const {},
+    this.seenActivity = const {},
     this.openedSocialCounts = const {},
+    this.seenActivityCursor,
+    this.feedFloor,
   });
 
   static const empty = AlertsSeenState();
+
+  AlertsSeenState copyWith({
+    int? seenUnackedBaseline,
+    Map<String, int>? seenVersions,
+    Map<String, int>? seenActivity,
+    Map<String, int>? openedSocialCounts,
+  }) =>
+      AlertsSeenState(
+        hasViewedFeed: hasViewedFeed,
+        seenUnackedBaseline: seenUnackedBaseline ?? this.seenUnackedBaseline,
+        seenVersions: seenVersions ?? this.seenVersions,
+        seenActivity: seenActivity ?? this.seenActivity,
+        openedSocialCounts: openedSocialCounts ?? this.openedSocialCounts,
+        seenActivityCursor: seenActivityCursor,
+        feedFloor: feedFloor,
+      );
 
   factory AlertsSeenState.fromJson(Map<String, dynamic> json) {
     Map<String, int> parseIntMap(Object? raw) {
@@ -245,11 +337,20 @@ class AlertsSeenState {
       return out;
     }
 
+    final cursor = json['c'];
+    final floorActivity = json['fa'];
+    final floorId = json['fi'];
     return AlertsSeenState(
       hasViewedFeed: json['v'] == true,
       seenUnackedBaseline: (json['b'] as num?)?.toInt() ?? 0,
       seenVersions: parseIntMap(json['s']),
+      seenActivity: parseIntMap(json['a']),
       openedSocialCounts: parseIntMap(json['oc']),
+      seenActivityCursor:
+          cursor is String ? DateTime.tryParse(cursor)?.toUtc() : null,
+      feedFloor: floorActivity is num && floorId is String
+          ? (activity: floorActivity.toInt(), id: floorId)
+          : null,
     );
   }
 
@@ -257,9 +358,47 @@ class AlertsSeenState {
         'v': hasViewedFeed,
         'b': seenUnackedBaseline,
         's': seenVersions,
+        if (seenActivity.isNotEmpty) 'a': seenActivity,
         if (openedSocialCounts.isNotEmpty) 'oc': openedSocialCounts,
+        if (seenActivityCursor != null)
+          'c': seenActivityCursor!.toUtc().toIso8601String(),
+        if (feedFloor != null) ...{
+          'fa': feedFloor!.activity,
+          'fi': feedFloor!.id,
+        },
       };
+
+  /// True when [alert] sorted after the feed page's last row, so it was already in the list at the
+  /// visit. An alert created later can carry an older activity time (a phone that was offline sends
+  /// it afterwards), and that one is new.
+  bool _wasInListAtVisit(Alert alert) {
+    final floor = feedFloor;
+    final activity = alertActivityMicros(alert);
+    if (floor == null || activity == null) return false;
+    final below = activity != floor.activity
+        ? activity < floor.activity
+        : alert.id.compareTo(floor.id) < 0;
+    if (!below) return false;
+    final createdAt = alert.createdAt;
+    final cursor = seenActivityCursor;
+    return createdAt == null || cursor == null || !createdAt.isAfter(cursor);
+  }
+
+  /// True when the bell counts [alert]: the parent has not seen it, or something new happened on it.
+  bool isUnseen(Alert alert) {
+    final attempts = seenVersions[alert.id];
+    if (attempts != null && alert.attemptCount > attempts) return true;
+    final activity = alertActivityMicros(alert);
+    final seenAt = seenActivity[alert.id];
+    if (activity != null && seenAt != null) return activity > seenAt;
+    if (attempts != null) return false;
+    return !_wasInListAtVisit(alert);
+  }
 }
+
+/// The server's activity time of [alert] in microseconds, or null when the server sent none.
+int? alertActivityMicros(Alert alert) =>
+    alert.lastActivityAt?.microsecondsSinceEpoch;
 
 class AlertsSeenNotifier extends StateNotifier<AlertsSeenState> {
   AlertsSeenNotifier({
@@ -286,6 +425,8 @@ class AlertsSeenNotifier extends StateNotifier<AlertsSeenState> {
   Future<void> load() async {
     try {
       final prefs = await SharedPreferences.getInstance();
+      // Another reader's refresh of the shared cache can drop a value that was just written.
+      await prefs.reload();
       final raw = prefs.getString(kAlertsSeenStateKey);
       if (raw == null || raw.isEmpty) return;
       final decoded = jsonDecode(raw);
@@ -310,40 +451,113 @@ class AlertsSeenNotifier extends StateNotifier<AlertsSeenState> {
     }
   }
 
-  /// Marks all currently loaded feed items (and any fetched `ack=false` snapshot)
-  /// as seen after page 1 of `/alerts` completes cleanly.
+  static void _raise(Map<String, int> map, String id, int? value) {
+    if (value == null) return;
+    final previous = map[id];
+    if (previous == null || value > previous) map[id] = value;
+  }
+
+  /// Marks feed page 1 ([loadedItems]) as seen after it completes cleanly, together with everything
+  /// that was already on a later page.
+  ///
+  /// [feedTotal] is the feed's own total: it says whether a later page existed. The unread snapshot is
+  /// a separate request, so it can be older or newer than the page. A row in it that belongs on the page
+  /// but is not there was never shown, and stays on the bell (#1972).
   Future<void> markFeedViewed(
     Iterable<Alert> loadedItems, {
+    int? feedTotal,
     int? unackedTotalSnapshot,
     Iterable<Alert>? unackedItemsSnapshot,
   }) async {
     _userUpdated = true;
     noteAlertsSeen(loadedItems);
-    final merged = Map<String, int>.from(state.seenVersions);
-    for (final a in loadedItems) {
+    final page = loadedItems.toList();
+    final versions = Map<String, int>.from(state.seenVersions);
+    final activity = Map<String, int>.from(state.seenActivity);
+    var cursor = state.seenActivityCursor;
+    for (final a in page) {
+      final ts = a.lastActivityAt?.toUtc();
+      if (ts != null && (cursor == null || ts.isAfter(cursor))) cursor = ts;
+      _raise(activity, a.id, alertActivityMicros(a));
       if (a.acknowledged) {
-        merged.remove(a.id);
+        versions.remove(a.id);
       } else {
-        final prev = merged[a.id] ?? 0;
-        if (a.attemptCount > prev) merged[a.id] = a.attemptCount;
+        _raise(versions, a.id, a.attemptCount);
       }
     }
-    if (unackedItemsSnapshot != null) {
-      for (final a in unackedItemsSnapshot) {
-        if (!a.acknowledged) {
-          final prev = merged[a.id] ?? 0;
-          if (a.attemptCount > prev) merged[a.id] = a.attemptCount;
-        }
-      }
-    }
-    final pageUnackedCount = loadedItems.where((a) => !a.acknowledged).length;
-    final baseline = unackedTotalSnapshot ?? pageUnackedCount;
-    final next = AlertsSeenState(
-      hasViewedFeed: true,
-      seenUnackedBaseline: baseline,
-      seenVersions: merged,
-      openedSocialCounts: state.openedSocialCounts,
+    final listTotal = feedTotal ?? unackedTotalSnapshot ?? page.length;
+    final hasLaterPage = page.isNotEmpty && listTotal > page.length;
+    final lastActivity = page.isEmpty ? null : alertActivityMicros(page.last);
+    final visit = AlertsSeenState(
+      feedFloor: hasLaterPage && lastActivity != null
+          ? (activity: lastActivity, id: page.last.id)
+          : null,
     );
+    // Without activity times (an old server) the page cannot place a row, so the snapshot counts as seen.
+    final cannotPlace = hasLaterPage && lastActivity == null;
+    for (final a in unackedItemsSnapshot ?? const <Alert>[]) {
+      if (a.acknowledged) continue;
+      if (!cannotPlace && !visit._wasInListAtVisit(a)) continue;
+      _raise(versions, a.id, a.attemptCount);
+      _raise(activity, a.id, alertActivityMicros(a));
+    }
+    final onPage = {for (final a in page) a.id};
+    activity.removeWhere(
+        (id, _) => !versions.containsKey(id) && !onPage.contains(id));
+    var next = AlertsSeenState(
+      hasViewedFeed: true,
+      seenUnackedBaseline:
+          unackedTotalSnapshot ?? page.where((a) => !a.acknowledged).length,
+      seenVersions: versions,
+      seenActivity: activity,
+      openedSocialCounts: state.openedSocialCounts,
+      seenActivityCursor: cursor,
+      feedFloor: visit.feedFloor,
+    );
+    if (unackedTotalSnapshot != null && unackedItemsSnapshot != null) {
+      next = _withReconciledBaseline(
+        next,
+        UnacknowledgedAlertsSummary(
+          total: unackedTotalSnapshot,
+          items: unackedItemsSnapshot.toList(),
+        ),
+      );
+    }
+    state = next;
+    await _persist(next);
+  }
+
+  /// Sets the baseline from a [summary] that shows every alert newer than the visit, so all the others
+  /// in its total were already there. Without it, a visit made before the unread list loaded leaves a
+  /// baseline of one feed page, and the bell counts old alerts as new (#1972).
+  static AlertsSeenState _withReconciledBaseline(
+    AlertsSeenState seen,
+    UnacknowledgedAlertsSummary summary,
+  ) {
+    if (!seen.hasViewedFeed || summary.items.isEmpty) return seen;
+    if (summary.total > summary.items.length) {
+      final cursor = seen.seenActivityCursor;
+      final lowest = summary.items.last.lastActivityAt;
+      if (cursor == null || lowest == null || lowest.isAfter(cursor)) {
+        return seen;
+      }
+    }
+    final arrived = summary.items
+        .where((a) =>
+            !a.acknowledged &&
+            !seen.seenVersions.containsKey(a.id) &&
+            seen.isUnseen(a))
+        .length;
+    final baseline = summary.total - arrived;
+    if (baseline < 0 || baseline == seen.seenUnackedBaseline) return seen;
+    return seen.copyWith(seenUnackedBaseline: baseline);
+  }
+
+  /// Applies [_withReconciledBaseline] to a freshly read unread list. Does nothing before the first visit.
+  Future<void> reconcileBaseline(UnacknowledgedAlertsSummary summary) async {
+    if (_disposed) return;
+    final next = _withReconciledBaseline(state, summary);
+    if (identical(next, state)) return;
     state = next;
     await _persist(next);
   }
@@ -355,20 +569,14 @@ class AlertsSeenNotifier extends StateNotifier<AlertsSeenState> {
     if (!alert.isSocialAlert) return;
     _userUpdated = true;
     final opened = Map<String, int>.from(state.openedSocialCounts);
-    final prevOpened = opened[alert.id] ?? 0;
-    final currentCount = alert.socialMessageCount;
-    if (currentCount > prevOpened) {
-      opened[alert.id] = currentCount;
-    } else if (!opened.containsKey(alert.id)) {
-      opened[alert.id] = currentCount;
-    }
+    _raise(opened, alert.id, alert.socialMessageCount);
     final versions = Map<String, int>.from(state.seenVersions);
-    final prevVer = versions[alert.id] ?? 0;
-    if (alert.attemptCount > prevVer) versions[alert.id] = alert.attemptCount;
-    final next = AlertsSeenState(
-      hasViewedFeed: state.hasViewedFeed,
-      seenUnackedBaseline: state.seenUnackedBaseline,
+    _raise(versions, alert.id, alert.attemptCount);
+    final activity = Map<String, int>.from(state.seenActivity);
+    _raise(activity, alert.id, alertActivityMicros(alert));
+    final next = state.copyWith(
       seenVersions: versions,
+      seenActivity: activity,
       openedSocialCounts: opened,
     );
     state = next;
@@ -377,16 +585,34 @@ class AlertsSeenNotifier extends StateNotifier<AlertsSeenState> {
 
   /// Adjusts seen tracking when the parent explicitly acknowledges [alertId]
   /// so the count-only fallback stays aligned with the decremented server total.
-  Future<void> markAcknowledged(String alertId) async {
+  ///
+  /// [reviewed] is the version the parent reviewed. Its activity time is kept, so an unread list that
+  /// was on its way does not ring the bell for it again, and a version that arrived meanwhile does.
+  Future<void> markAcknowledged(String alertId, {Alert? reviewed}) async {
+    final knownAttempts = state.seenVersions[alertId];
+    if (reviewed != null &&
+        reviewed.isSocialAlert &&
+        knownAttempts != null &&
+        knownAttempts > reviewed.attemptCount) {
+      return;
+    }
     _userUpdated = true;
-    final merged = Map<String, int>.from(state.seenVersions)..remove(alertId);
-    final opened = Map<String, int>.from(state.openedSocialCounts)..remove(alertId);
-    final nextBaseline = state.seenUnackedBaseline > 0 ? state.seenUnackedBaseline - 1 : 0;
-    final next = AlertsSeenState(
-      hasViewedFeed: state.hasViewedFeed,
-      seenUnackedBaseline: nextBaseline,
-      seenVersions: merged,
-      openedSocialCounts: opened,
+    final wasInBaseline = reviewed == null ||
+        knownAttempts != null ||
+        !state.isUnseen(reviewed);
+    final activity = Map<String, int>.from(state.seenActivity);
+    if (reviewed == null) {
+      activity.remove(alertId);
+    } else {
+      _raise(activity, alertId, alertActivityMicros(reviewed));
+    }
+    final baseline = state.seenUnackedBaseline;
+    final next = state.copyWith(
+      seenUnackedBaseline: wasInBaseline && baseline > 0 ? baseline - 1 : baseline,
+      seenVersions: Map<String, int>.from(state.seenVersions)..remove(alertId),
+      seenActivity: activity,
+      openedSocialCounts: Map<String, int>.from(state.openedSocialCounts)
+        ..remove(alertId),
     );
     state = next;
     await _persist(next);
@@ -426,7 +652,7 @@ final alertsSeenProvider = StateNotifierProvider<AlertsSeenNotifier, AlertsSeenS
 /// (same ID with newer aggregate activity and `acknowledged: false`) stays
 /// reviewable after refresh or reload.
 final lastAcknowledgedAlertProvider =
-    StateProvider<({String alertId, int seq})?>((ref) {
+    StateProvider<({String alertId, int attemptCount, int seq})?>((ref) {
   ref.listen(authProvider, (prev, next) {
     if ((prev?.isAuthenticated ?? false) && !next.isAuthenticated) {
       ref.controller.state = null;
@@ -446,51 +672,57 @@ int computeSocialNewSinceCount(Alert alert, AlertsSeenState seen) {
   return current > openedAt ? current - openedAt : 0;
 }
 
-/// Computes how many unacknowledged alerts have not yet been viewed on `/alerts` (#936).
+/// Computes how many unacknowledged alerts have not yet been viewed on `/alerts` (#936, #1971).
 ///
-/// [clearedIds] are alerts this device has read or dismissed (epic #1305, work item 9); they come
-/// off the summary before the count, so the bell follows the parent's own marks as well as the
-/// server's. Passing nothing keeps the #936 behaviour byte for byte.
+/// [clearedIds] are alerts on the current page this device has read or dismissed (epic #1305,
+/// work item 9). Page fullness and overflow are evaluated on the unfiltered server summary first so
+/// clearing seen rows on page 1 does not make a partial refresh look full of new activity.
 int computeUnseenAlertCount(
   UnacknowledgedAlertsSummary summary,
   AlertsSeenState seen, {
   Set<String> clearedIds = const {},
 }) {
-  if (clearedIds.isEmpty) return _unseenAlertCount(summary, seen);
-  final items = [
-    for (final alert in summary.items)
-      if (!clearedIds.contains(alert.id)) alert,
-  ];
-  final clearedOnPage = summary.items.length - items.length;
-  final total = summary.total - clearedOnPage;
-  return _unseenAlertCount(
-    UnacknowledgedAlertsSummary(
-      total: total < 0 ? 0 : total,
-      items: items,
-    ),
-    seen,
-  );
-}
-
-int _unseenAlertCount(
-  UnacknowledgedAlertsSummary summary,
-  AlertsSeenState seen,
-) {
   if (summary.total <= 0) return 0;
-  if (!seen.hasViewedFeed) return summary.total;
+  if (!seen.hasViewedFeed) {
+    if (clearedIds.isEmpty) return summary.total;
+    final clearedOnPage = summary.items.where((a) => clearedIds.contains(a.id)).length;
+    final remaining = summary.total - clearedOnPage;
+    return remaining > 0 ? remaining : 0;
+  }
   if (summary.items.isNotEmpty) {
-    var unseenInPage = 0;
+    var unseenUnfiltered = 0;
+    var unseenAfterClear = 0;
+    var unackedOnPage = 0;
+    var knownOnPage = 0;
     for (final alert in summary.items) {
       if (alert.acknowledged) continue;
-      final seenAttempt = seen.seenVersions[alert.id];
-      if (seenAttempt == null || alert.attemptCount > seenAttempt) {
-        unseenInPage++;
+      unackedOnPage++;
+      if (seen.seenVersions.containsKey(alert.id)) knownOnPage++;
+      if (!seen.isUnseen(alert)) continue;
+      unseenUnfiltered++;
+      if (!clearedIds.contains(alert.id)) unseenAfterClear++;
+    }
+    var overflow = 0;
+    if (summary.total > summary.items.length) {
+      final cursor = seen.seenActivityCursor;
+      final lowestActivity = summary.items.last.lastActivityAt?.toUtc();
+      final bool pageFull;
+      if (cursor != null && lowestActivity != null) {
+        pageFull = lowestActivity.isAfter(cursor);
+      } else {
+        pageFull = unackedOnPage > 0 && unseenUnfiltered >= unackedOnPage;
+      }
+      if (pageFull) {
+        // Alerts from before the visit that moved up onto this page are not beyond it any more.
+        final oldBeyondPage = seen.seenUnackedBaseline > knownOnPage
+            ? seen.seenUnackedBaseline - knownOnPage
+            : 0;
+        final beyondPage =
+            summary.total - summary.items.length - oldBeyondPage;
+        if (beyondPage > 0) overflow = beyondPage;
       }
     }
-    final coveredBaseline =
-        summary.items.length > seen.seenUnackedBaseline ? summary.items.length : seen.seenUnackedBaseline;
-    final overflow = summary.total > summary.items.length ? summary.total - coveredBaseline : 0;
-    return unseenInPage + (overflow > 0 ? overflow : 0);
+    return unseenAfterClear + overflow;
   }
   final delta = summary.total - seen.seenUnackedBaseline;
   return delta > 0 ? delta : 0;
@@ -573,6 +805,7 @@ final installedAppsByDeviceProvider =
           ? device.platform
           : device.effectiveName.trim(),
       report: report,
+      appInfoOff: device.appInfoOff,
     ));
   }
   return groups;
@@ -736,7 +969,11 @@ class RiverpodRealtimeEffects implements RealtimeEffects {
   }
 
   @override
-  void invalidateLocation(String childId) => _ref.invalidate(locationProvider(childId));
+  void invalidateLocation(String childId) {
+    _ref.invalidate(locationProvider(childId));
+    // #1055: a new fix also makes today's history (or a cached history error) stale.
+    _ref.invalidate(locationHistoryProvider(childId));
+  }
 
   @override
   void invalidateConsent(String childId) => _ref.invalidate(consentStatusProvider(childId));
@@ -809,6 +1046,11 @@ void applyRealtimeMessage(RealtimeEffects effects, Map<String, dynamic> msg) {
       }
       effects.invalidateFamily();
       effects.invalidateCommandHistory();
+    // #1133: the same for the question about a computer's time zone.
+    case 'computer_zone_changed':
+    case 'pin_opening_changed':
+      // #2248: a phone opened with the parent PIN locked again by itself, or its time ended with nothing to lock.
+      effects.invalidateFamily();
     case 'command_delivered':
       // #1305 item 27: the child phone claimed one or more pending commands, so move the delivery
       // summary and history off "Pending" immediately instead of waiting for the later ack.
@@ -832,8 +1074,8 @@ void applyRealtimeMessage(RealtimeEffects effects, Map<String, dynamic> msg) {
 /// (login screen) is honored without editing api/client.dart.
 ///
 /// Reconnect: when the stream ends or errors, the next attempt is scheduled
-/// with exponential backoff (1s → 30s cap, ~10 tries) via [wsRetryCountProvider];
-/// the timer is cancelled on provider disposal.
+/// with exponential backoff (1s → 30s cap, [kWsFastTries] tries) via [wsRetryCountProvider], then
+/// every [kWsSlowRetryEvery] while the app is visible; the timer is cancelled on provider disposal.
 final wsProvider = FutureProvider<WebSocketChannel?>((ref) async {
   final api = ref.watch(apiClientProvider);
   final baseUrl = api.raw.options.baseUrl;
@@ -853,11 +1095,15 @@ final wsProvider = FutureProvider<WebSocketChannel?>((ref) async {
   void scheduleReconnect() {
     if (!current()) return;
     reconnectTimer?.cancel();
-    final next = ref.read(wsRetryCountProvider) + 1;
-    if (next > 10) return; // ~10 tries, then stay dark until the next explicit refresh
+    final next = math.min(ref.read(wsRetryCountProvider) + 1, kWsFastTries + 1);
     ref.read(wsRetryCountProvider.notifier).state = next;
-    final delay = Duration(milliseconds: math.min(30000, 1000 * math.pow(2, next - 1).toInt()));
+    final slow = next > kWsFastTries;
+    final delay = slow
+        ? kWsSlowRetryEvery
+        : Duration(milliseconds: math.min(30000, 1000 * math.pow(2, next - 1).toInt()));
     reconnectTimer = Timer(delay, () {
+      // In the background nobody looks at the map: the slow tries stop, and coming back starts a new one.
+      if (slow && !ref.read(appVisibleProvider)()) return;
       if (current()) ref.invalidateSelf();
     });
   }
@@ -881,21 +1127,26 @@ final wsProvider = FutureProvider<WebSocketChannel?>((ref) async {
   final base = Uri.parse(baseUrl);
   final scheme = base.scheme == 'https' ? 'wss' : 'ws';
   final uri = Uri(scheme: scheme, host: base.host, port: base.port, path: '/v1/ws', queryParameters: {'ticket': ticket});
-  final channel = WebSocketChannel.connect(uri);
+  // A connection can die without a word, for example while the phone sleeps: this side only listens, so it would
+  // wait on it forever. A ping without an answer ends it, and the reconnect below reads the positions again.
+  final WebSocketChannel channel = IOWebSocketChannel.connect(uri, pingInterval: ref.read(wsPingEveryProvider));
 
   ref.onDispose(() {
     channel.sink.close();
   });
-  unawaited(channel.ready.then((_) {
-    if (current() && ref.read(wsRetryCountProvider) != 0) {
-      ref.read(wsRetryCountProvider.notifier).state = 0;
-    }
-  }).catchError((_) {}));
+  // #1867: the channel replays nothing, so a position that arrived while it was down is never announced.
+  // The first sign of life after a retry (socket ready or first frame, whichever is first) resets the count
+  // and reads the latest positions once. Only watched children are read again; no command goes to a phone.
+  void connected() {
+    if (!current() || reconnectTimer != null || ref.read(wsRetryCountProvider) == 0) return;
+    ref.read(wsRetryCountProvider.notifier).state = 0;
+    ref.invalidate(locationProvider);
+  }
+
+  unawaited(channel.ready.then((_) => connected()).catchError((_) {}));
   channel.stream.listen((event) {
     if (!current()) return;
-    if (ref.read(wsRetryCountProvider) != 0) {
-      ref.read(wsRetryCountProvider.notifier).state = 0;
-    }
+    connected();
     Map<String, dynamic> msg;
     try {
       msg = Map<String, dynamic>.from(jsonDecode(event as String) as Map);
@@ -906,6 +1157,22 @@ final wsProvider = FutureProvider<WebSocketChannel?>((ref) async {
   }, onError: (_) => scheduleReconnect(), onDone: scheduleReconnect);
   return channel;
 });
+
+/// Tries with a growing pause, about three minutes in all.
+const int kWsFastTries = 10;
+
+/// #1867: after the fast tries an open app used to stay without live updates until it was restarted.
+const Duration kWsSlowRetryEvery = Duration(minutes: 1);
+
+/// #1867: how often the live connection is asked for a sign of life. A dead one is noticed after at most twice this.
+/// A provider so tests needn't wait.
+final wsPingEveryProvider = Provider<Duration>((ref) => const Duration(seconds: 30));
+
+/// Whether the parent can see the app right now. A provider so tests can hide it.
+final appVisibleProvider = Provider<bool Function()>((ref) => () {
+      final state = WidgetsBinding.instance.lifecycleState;
+      return state == null || state == AppLifecycleState.resumed || state == AppLifecycleState.inactive;
+    });
 
 /// Consecutive WS reconnect attempts within the current [wsProvider] run;
 /// reset by consumers on a successful connection if needed.

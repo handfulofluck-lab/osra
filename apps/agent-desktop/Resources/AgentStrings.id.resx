@@ -13,10 +13,10 @@
     <value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
   </resheader>
   <data name="AppName" xml:space="preserve">
-    <value>OSRA</value>
+    <value>OSRA Kids</value>
   </data>
   <data name="PairingTitle" xml:space="preserve">
-    <value>OSRA — Pasangkan perangkat ini</value>
+    <value>OSRA Kids — Pasangkan perangkat ini</value>
   </data>
   <data name="PairingCodeLabel" xml:space="preserve">
     <value>Kode pemasangan:</value>
@@ -66,17 +66,65 @@
   <data name="PairingRefusedExpired" xml:space="preserve">
     <value>Kode kedaluwarsa sebelum orang tua Anda mengizinkan PC ini. Minta kode baru kepada mereka.</value>
   </data>
+  <data name="PinCannotCheck" xml:space="preserve">
+    <value>OSRA Kids tidak dapat memeriksa PIN saat ini. Orang tua dapat membuka kunci komputer ini dari ponsel mereka.</value>
+  </data>
+  <data name="PinWaitOne" xml:space="preserve">
+    <value>Terlalu banyak percobaan. Coba lagi dalam 1 menit, atau tanya orang tuamu.</value>
+  </data>
+  <data name="PinWaitTwo" xml:space="preserve">
+    <value>Terlalu banyak percobaan. Coba lagi dalam 2 menit, atau tanya orang tuamu.</value>
+  </data>
+  <data name="PinWaitFew" xml:space="preserve">
+    <value>Terlalu banyak percobaan. Coba lagi dalam {0} menit, atau tanya orang tuamu.</value>
+  </data>
+  <data name="PinWaitMany" xml:space="preserve">
+    <value>Terlalu banyak percobaan. Coba lagi dalam {0} menit, atau tanya orang tuamu.</value>
+  </data>
+  <data name="ServiceNotAnswering" xml:space="preserve">
+    <value>OSRA Kids tidak merespons. Tunggu satu menit, lalu coba lagi. Jika masih belum berhasil, mulai ulang komputer.</value>
+  </data>
+  <data name="PinTypeAgain" xml:space="preserve">
+    <value>Program lain menghalangi. Tunggu sebentar, lalu masukkan PIN lagi.</value>
+  </data>
+  <data name="PinWrong" xml:space="preserve">
+    <value>PIN salah.</value>
+  </data>
+  <data name="ReadAloud" xml:space="preserve">
+    <value>Bacakan</value>
+  </data>
+  <data name="NoVoice" xml:space="preserve">
+    <value>Komputer ini tidak memiliki suara untuk bahasa ini, jadi halaman ini tidak dapat dibacakan.</value>
+  </data>
+  <data name="DigitEntered" xml:space="preserve">
+    <value>Digit dimasukkan</value>
+  </data>
+  <data name="DigitDeleted" xml:space="preserve">
+    <value>Digit dihapus</value>
+  </data>
+  <data name="Accessibility" xml:space="preserve">
+    <value>Aksesibilitas</value>
+  </data>
+  <data name="AidNarrator" xml:space="preserve">
+    <value>Narator</value>
+  </data>
+  <data name="AidMagnifier" xml:space="preserve">
+    <value>Kaca Pembesar</value>
+  </data>
+  <data name="AidKeyboard" xml:space="preserve">
+    <value>Keyboard Layar</value>
+  </data>
   <data name="OverlayUnlockButton" xml:space="preserve">
     <value>Buka kunci</value>
   </data>
   <data name="OverlayLockedTitle" xml:space="preserve">
-    <value>OSRA — Terkunci</value>
+    <value>OSRA Kids — Terkunci</value>
   </data>
   <data name="OverlayLockedMessage" xml:space="preserve">
     <value>PC ini dikunci oleh orang tua. Minta orang tua memasukkan PIN.</value>
   </data>
   <data name="OverlayPausedTitle" xml:space="preserve">
-    <value>OSRA — Dijeda</value>
+    <value>OSRA Kids — Dijeda</value>
   </data>
   <data name="OverlayPausedMessage" xml:space="preserve">
     <value>PC ini dijeda oleh orang tua. Minta orang tua melanjutkannya atau memasukkan PIN.</value>
@@ -91,7 +139,7 @@
     <value>Batas durasi layar tercapai. Minta orang tua memasukkan PIN.</value>
   </data>
   <data name="SosToastTitle" xml:space="preserve">
-    <value>OSRA SOS</value>
+    <value>OSRA Kids SOS</value>
   </data>
   <data name="SosToastOk" xml:space="preserve">
     <value>OK</value>
@@ -106,6 +154,21 @@
     <value>Mengirim SOS ke orang tua Anda…</value>
   </data>
   <data name="WebFilterBlockedHeading" xml:space="preserve">
-    <value>Diblokir oleh OSRA</value>
+    <value>Diblokir oleh OSRA Kids</value>
+  </data>
+  <data name="ChildAccountTitle" xml:space="preserve">
+    <value>Akun anak Anda</value>
+  </data>
+  <data name="ChildAccountIntro" xml:space="preserve">
+    <value>Pilih akun Windows yang digunakan anak Anda di komputer ini.</value>
+  </data>
+  <data name="ChildAccountAdminNote" xml:space="preserve">
+    <value>Administrator. Anak Anda memerlukan akun standar.</value>
+  </data>
+  <data name="ChildAccountNoAccountHint" xml:space="preserve">
+    <value>Belum ada akun untuk anak Anda? Tambahkan akun standar di Pengaturan Windows, lalu kembali ke sini.</value>
+  </data>
+  <data name="ChildAccountContinue" xml:space="preserve">
+    <value>Lanjutkan</value>
   </data>
 </root>

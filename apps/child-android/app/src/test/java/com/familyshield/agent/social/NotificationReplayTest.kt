@@ -9,6 +9,10 @@ import com.familyshield.agent.data.db.PendingScanEntity
 import com.familyshield.agent.data.db.SmsHarvestOccurrenceEntity
 import com.familyshield.agent.network.ApiService
 import com.familyshield.agent.social.NotificationCapturePolicy.BurstTracker
+import com.familyshield.agent.setup.ManagedDecision
+import com.familyshield.agent.setup.PairingDecision
+import com.familyshield.agent.setup.PairingLifecycleState
+import com.familyshield.agent.setup.ScanScopeDecision
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
@@ -44,6 +48,16 @@ class NotificationReplayTest {
         }
         override suspend fun pruneOccurrenceMarkers(stage: String, keep: Int, maxPrunableTs: Long) {}
         override suspend fun oldest(limit: Int): List<PendingScanEntity> = emptyList()
+        override suspend fun oldestForScope(scope: String, limit: Int): List<PendingScanEntity> = emptyList()
+        override suspend fun newestForScope(scope: String, notAfter: Long, limit: Int): List<PendingScanEntity> = emptyList()
+        override suspend fun countForScope(scope: String): Int = rows.size
+        override suspend fun deleteOtherScopes(scope: String): Int = 0
+        override suspend fun deleteForApp(app: String): Int = 0
+        override suspend fun deleteForAppUpTo(app: String, upTo: Long): Int = 0
+        override suspend fun deleteAll(): Int = 0
+        override suspend fun deleteOldestOfFullestChat(): Int = 0
+        override suspend fun newestOf(app: String): Long? = null
+        override suspend fun apps(): List<String> = emptyList()
         override suspend fun delete(id: Long) {}
         override suspend fun bumpAttempts(id: Long) {}
         override suspend fun count(): Int = rows.size
@@ -60,8 +74,17 @@ class NotificationReplayTest {
         init {
             val settings = Mockito.mock(AgentSettings::class.java)
             Mockito.`when`(settings.baseUrlSync()).thenReturn("https://api.staging.osratech.com")
-            Mockito.`when`(settings.isPairedSync()).thenReturn(true)
+            Mockito.`when`(settings.mayCollectSync(Mockito.anyBoolean(), Mockito.anyBoolean())).thenReturn(true)
             Mockito.`when`(settings.pairingGenerationSync()).thenReturn("generation")
+            val paired = PairingDecision(
+                state = PairingLifecycleState.PAIRED,
+                canSignAndUpload = true,
+                managed = ManagedDecision.MANAGED,
+                mayCollect = true,
+                scanScopeDecision = ScanScopeDecision.Value("child:device"),
+                collectScope = "child:device",
+            )
+            runBlocking { Mockito.`when`(settings.classifyPairingState(Mockito.any(), Mockito.any())).thenReturn(paired) }
             val rules = Mockito.mock(RuleRepository::class.java)
             Mockito.`when`(rules.socialMonitoringEnabled(Mockito.anyString())).thenReturn(true)
             queue = SocialScanQueue(
@@ -163,6 +186,17 @@ class NotificationReplayTest {
         val grown = arrayOf(Line("same", 1_000L), Line("same", 1_000L))
         assertEquals(1 to 0, Phone(store).show(*grown))
         restarts(store, lines = grown)
+    }
+
+    // Mutant: storing the line under the ID it came with finds the mark of another line, and the message is lost.
+    @Test
+    fun `a further line whose number is taken gets the next one`() {
+        val store = Store()
+        Phone(store).show(Line("same", 1_000L, Direction.OUTBOUND), Line("same", 1_000L, Direction.INBOUND))
+        val shown = arrayOf(Line("same", 1_000L, Direction.INBOUND), Line("same", 1_000L, Direction.INBOUND))
+        assertEquals(1 to 0, Phone(store).show(*shown))
+        assertEquals(3, store.rows.size)
+        restarts(store, lines = shown)
     }
 
     @Test
@@ -309,6 +343,34 @@ class NotificationReplayTest {
         gate.complete(Unit)
         listOf(first, second).forEach { it.join() }
         assertEquals(listOf("one", "two", "three", "four"), store.rows.map { it.text })
+    }
+
+    // Mutant: taking the time when the line is stored lets a waiting line outlive its seven days.
+    @Test
+    fun `a line is as old as the moment the phone handled it, however late it is stored`() = runBlocking {
+        val store = Store()
+        val reached = CompletableDeferred<Unit>()
+        val gate = CompletableDeferred<Unit>()
+        store.beforeInsert = { reached.complete(Unit); gate.await() }
+        val phone = Phone(store)
+        var clock = 5_000L
+        phone.queue.waitingClock = { clock }
+        val first = phone.post(phone.capture(listOf(Line("one", 1_000L))))
+        reached.await()
+        val second = phone.post(phone.capture(listOf(Line("two", 2_000L))))
+        clock = 9_000L
+        gate.complete(Unit)
+        listOf(first, second).forEach { it.join() }
+        assertEquals(listOf(5_000L, 5_000L), store.rows.map { it.createdAt })
+    }
+
+    // Mutant: using the time the notification carries, as before ADR-0073, scans the copy in the open chat as well.
+    @Test
+    fun `an old notification and the same message in the open chat are one scan`() = runBlocking {
+        val phone = Phone(Store())
+        assertEquals(1 to 1, phone.show(Line("same", 1_000L)))
+        assertTrue(phone.queue.enqueueDurable("whatsapp", "Alex", "same", occurrenceId = "screen-1"))
+        assertEquals(1, phone.store.rows.size)
     }
 
     // Mutant: ignoring that the context was cleared adds a line that was read before.

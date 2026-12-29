@@ -5,6 +5,18 @@ import { getRedis } from "../redis.js";
 import { publishFamilyEvent } from "../realtime/gateway.js";
 import { raiseAlert } from "./alerts.js";
 import { notifyParentsOfAlert } from "./push/notify.js";
+import { keepMostSerious } from "./concernTypes.js";
+import {
+  cleanName,
+  findRepeated,
+  personNoticesKey,
+  readPersonNotices,
+  readToldMessages,
+  toldMessageKeys,
+  writePersonNotices,
+  writeToldMessages,
+  type ToldMessage,
+} from "./toldMessages.js";
 
 /** Issue #1029: 10-minute alert throttle & aggregation window per (child, app, contact). */
 export const SOCIAL_ALERT_WINDOW_SECONDS = 600;
@@ -68,6 +80,28 @@ export function socialAlertFirstPushes(env: NodeJS.ProcessEnv = process.env): nu
   const n = Number.parseInt(env.SOCIAL_ALERT_FIRST_PUSHES ?? "", 10);
   if (!Number.isFinite(n)) return DEFAULT_SOCIAL_ALERT_FIRST_PUSHES;
   return Math.min(20, Math.max(1, n));
+}
+
+/**
+ * ADR-0091 (#1430, Karim 25 Dec): so many different flagged messages of one person notify at once in ten minutes; the
+ * rest wait for the summary. `noticesLeft` on the alert counts down. A summary takes the first place of the next ten
+ * minutes. A person who only got into the summary because the places for new people were taken has none left.
+ */
+export const NOTICES_PER_PERSON = 3;
+
+/** Rows from before ADR-0091: a person who was notified has the other two places. */
+function noticesLeftOf(metadata: Record<string, unknown>, pushedCount: number): number {
+  const left = metadata.noticesLeft;
+  if (typeof left === "number" && Number.isSafeInteger(left)) return Math.min(NOTICES_PER_PERSON, Math.max(0, left));
+  return pushedCount > 0 ? NOTICES_PER_PERSON - 1 : 0;
+}
+
+/** The highest count a parent reviewed (#1711), or 0. */
+export function reviewedCountOf(metadata: Record<string, unknown> | null, flaggedCount: number): number {
+  const reviewed = metadata?.reviewedFlaggedCount;
+  return typeof reviewed === "number" && Number.isSafeInteger(reviewed) && reviewed > 0 && reviewed <= flaggedCount
+    ? reviewed
+    : 0;
 }
 
 /**
@@ -165,6 +199,31 @@ export function nextPushDelivery(metadata: Record<string, unknown> | null | unde
     // A coalesced wake can recover the newest ten issued deliveries on this card.
     pushDeliveries: [...history.slice(-9), delivery],
   };
+}
+
+/** An event the parent was to be told about at once, and the delivery that told it. A search alert has no delivery. */
+export interface EventNotice {
+  eventId: string;
+  pushDeliveryId?: string;
+  pushDeliverySeq?: number;
+}
+
+/**
+ * ADR-0089 (#1603): the alert notes which event was announced with which delivery. If the server stops before the push,
+ * the next attempt sends exactly that one, whatever the alert did since. The last 20; IDs only.
+ */
+export function addEventNotices(
+  metadata: Record<string, unknown> | null | undefined,
+  eventIds: ReadonlyArray<string | undefined>,
+  delivery?: { pushDeliveryId: string; pushDeliverySeq: number },
+): { eventNotices?: EventNotice[] } {
+  const added = eventIds.filter((id): id is string => Boolean(id)).map((eventId): EventNotice => ({
+    eventId,
+    ...(delivery ? { pushDeliveryId: delivery.pushDeliveryId, pushDeliverySeq: delivery.pushDeliverySeq } : {}),
+  }));
+  if (added.length === 0) return {};
+  const previous = Array.isArray(metadata?.eventNotices) ? (metadata.eventNotices as EventNotice[]) : [];
+  return { eventNotices: [...previous, ...added].slice(-20) };
 }
 
 export type SocialSeverity = "info" | "warning" | "critical";
@@ -358,6 +417,26 @@ export function parseSocialWindowMetadata(raw: unknown): SocialWindowMetadata | 
 
 const PENDING_PREFIX = "__pending__:";
 
+/**
+ * The ids of the messages the next summary is about, or null when one of them can't be named. Rows from before ADR-0091
+ * don't keep them: there every message after the first `pushedCount` was waiting.
+ */
+export function waitingSourceEventIds(
+  metadata: Record<string, unknown> | null,
+  flaggedCount: number,
+  coveredCount: number,
+): string[] | null {
+  const strings = (value: unknown) =>
+    Array.isArray(value) ? value.filter((id): id is string => typeof id === "string" && id.length > 0) : [];
+  const waiting = flaggedCount - coveredCount;
+  if (metadata && "waitingSourceEventIds" in metadata) {
+    const ids = strings(metadata.waitingSourceEventIds);
+    return ids.length === waiting ? ids : null;
+  }
+  const all = strings(metadata?.sourceEventIds);
+  return all.length === flaggedCount ? all.slice(coveredCount) : null;
+}
+
 function parsePendingClaimId(raw: string | null): string | null {
   if (!raw || !raw.startsWith(PENDING_PREFIX)) return null;
   const id = raw.slice(PENDING_PREFIX.length);
@@ -414,6 +493,42 @@ end
 return 0
 `;
 
+export function normalizeSenderIsService(raw: unknown): boolean | null {
+  return typeof raw === "boolean" ? raw : null;
+}
+
+/** When a message was written by its app's own time, or, when only that is known, when the phone read it. */
+export interface MessageTime {
+  at: string;
+  kind: "written" | "read";
+}
+
+/** The time of a stored message for its parent, or undefined when the phone gave none. */
+export function messageTimeOf(event: { writtenAt?: Date | null; capturedAt?: Date | null } | null | undefined): MessageTime | undefined {
+  if (event?.writtenAt) return { at: event.writtenAt.toISOString(), kind: "written" };
+  if (event?.capturedAt) return { at: event.capturedAt.toISOString(), kind: "read" };
+  return undefined;
+}
+
+export function parseMessageTime(raw: unknown): MessageTime | undefined {
+  const m = raw as Partial<MessageTime> | null | undefined;
+  if (typeof m?.at !== "string" || !Number.isFinite(Date.parse(m.at)) || (m.kind !== "written" && m.kind !== "read")) return undefined;
+  return { at: new Date(m.at).toISOString(), kind: m.kind };
+}
+
+/**
+ * The time of the newest message of an alert, by the messages' own times and not by the order they arrived in: a phone
+ * that was offline sends old ones late. Undefined as soon as one message has no time, because then nobody knows.
+ */
+export function newestMessageTime(times: Array<MessageTime | undefined>): MessageTime | undefined {
+  let newest = times[0];
+  for (const time of times) {
+    if (!time || !newest) return undefined;
+    if (time.at > newest.at) newest = time;
+  }
+  return newest;
+}
+
 export interface DeferredSocialObservation {
   /** Opaque per-observation id for idempotent replay across post-commit crashes (zero PII). */
   id?: string;
@@ -424,7 +539,13 @@ export interface DeferredSocialObservation {
   observedAt: string;
   sourceEventId?: string;
   flaggedDirection?: SocialDirection | null;
+  /** #1575: boolean reported from raw Full SMS sender address, or null when absent. */
+  senderIsService?: boolean | null;
   attribution?: Record<string, unknown>;
+  /** When the message was written, or when the phone read it. Absent when neither is known. */
+  message?: MessageTime;
+  /** ADR-0091: these words were told in the last ten minutes. "louder" when this read is more serious than that. */
+  repeat?: "same" | "louder";
 }
 
 function parseDeferredObservation(raw: unknown): DeferredSocialObservation | null {
@@ -442,9 +563,12 @@ function parseDeferredObservation(raw: unknown): DeferredSocialObservation | nul
       observedAt: parsed.observedAt,
       ...(typeof parsed.sourceEventId === "string" ? { sourceEventId: parsed.sourceEventId } : {}),
       flaggedDirection: normalizeSocialDirection(parsed.flaggedDirection),
+      senderIsService: normalizeSenderIsService(parsed.senderIsService),
       ...(parsed.attribution && typeof parsed.attribution === "object" && !Array.isArray(parsed.attribution)
         ? { attribution: parsed.attribution as Record<string, unknown> }
         : {}),
+      ...(parseMessageTime(parsed.message) ? { message: parseMessageTime(parsed.message) } : {}),
+      ...(parsed.repeat === "same" || parsed.repeat === "louder" ? { repeat: parsed.repeat } : {}),
     };
   } catch {
     return null;
@@ -533,11 +657,15 @@ export interface RecordFlaggedSocialAlertInput {
   deviceId?: string | null;
   appName: string;
   contact: string;
+  /** The words of the message, only to recognise a repeat (ADR-0091). Never stored or logged. */
+  text?: string;
   category: "social_concern" | "gaming_chat";
   severity: SocialSeverity;
   concernTypes: string[];
   /** Separate uncertain chats from the certain contact's alert window; scanning still proceeds. */
   contactUncertain?: boolean;
+  /** #1575: boolean reported from raw Full SMS sender address, or null/undefined when absent. */
+  senderIsService?: boolean | null;
   /** #1642: true when captured from a second app copy (Samsung Dual Messenger / Xiaomi Dual Apps). */
   secondCopy?: boolean;
   /** #1798: capture source (`screen`, `notification`, `sms`, `watch`, `video`, `browse`, ...). */
@@ -545,6 +673,8 @@ export interface RecordFlaggedSocialAlertInput {
   /** #1798: explicit override for content vs chat message wording. */
   contentKind?: SocialAlertContentKind;
   attribution?: Record<string, unknown>;
+  /** When the message was written or read, for the parent. */
+  message?: MessageTime;
   now?: Date;
   /** Optional override for how long a concurrent replica polls `__pending__` before deferring via Redis. */
   pendingWaitMs?: number;
@@ -578,8 +708,11 @@ interface ApplyContext {
   redis: ReturnType<typeof getRedis>;
   /** #1061: push after every applied observation instead of waiting for the window summary. */
   pushEveryMessage?: boolean;
-  /** #1139: this observation took a slot of the (child, app) first-N push budget, so it pushes now. */
-  budgetAllowed?: boolean;
+  /**
+   * ADR-0096: the line is only shown. The alert may be days old, so its ten minutes and the person's places stay as they
+   * are. [onlyUnread]: not when a parent reviewed the alert in the meantime.
+   */
+  shownOnly?: { onlyUnread: boolean };
 }
 
 async function applyObservationsToAlert(
@@ -597,8 +730,21 @@ async function applyObservationsToAlert(
   let effectiveWindowStart = ctx.nowIso;
   let effectiveWindowEnd = ctx.windowEndsAtIso;
   let latestObservedAt = ctx.nowIso;
+  let restarted = false;
+  // Asked at most once, also when the update has to be tried again.
+  let place: Promise<boolean> | undefined;
+  // ADR-0091 §1: all alerts with this name share the three places and the end of the ten minutes.
+  const personKey = personNoticesKey({
+    childId: existing.childId ?? "", appName: ctx.appName, secondCopy: ctx.secondCopy === true, contact: ctx.contact,
+  }, getContactKeySalt());
+  const person = ctx.shownOnly ? null : await readPersonNotices(ctx.redis, personKey, ctx.nowMs);
+  let personChanged = false;
+  let windowMoved = false;
+  let noticesLeft = 0;
+  const placeForNewPerson = () => (place ??= takeSocialPushBudget(ctx.redis, existing.childId ?? "", ctx.appName));
 
   for (let casAttempt = 0; casAttempt < 6; casAttempt += 1) {
+    if (ctx.shownOnly?.onlyUnread && current.acknowledged) break;
     const existingMetaObj = (current.metadata && typeof current.metadata === "object" && !Array.isArray(current.metadata)
       ? current.metadata
       : {}) as Record<string, unknown>;
@@ -639,8 +785,11 @@ async function applyObservationsToAlert(
     let latestSourceAt = existingMeta?.latestAt ?? "";
     // Missing or mixed direction remains unknown even as the window receives more scans.
     let flaggedDirection = normalizeSocialDirection(existingMetaObj.flaggedDirection);
+    // #1575: missing or mixed service classification fails safe to null (never wrongly hides block/advice).
+    let senderIsService = normalizeSenderIsService(existingMetaObj.senderIsService);
     for (const obs of unapplied) {
       if (flaggedDirection !== obs.flaggedDirection) flaggedDirection = null;
+      if (senderIsService !== normalizeSenderIsService(obs.senderIsService)) senderIsService = null;
       if (SOCIAL_SEVERITY_RANK[obs.severity] > SOCIAL_SEVERITY_RANK[highestIncomingSeverity]) {
         highestIncomingSeverity = obs.severity;
       }
@@ -661,27 +810,59 @@ async function applyObservationsToAlert(
       casAttempt === 0
         ? (existingMeta?.pushedSeverity ?? state?.pushedSeverity ?? normalizeSocialSeverity(current.severity))
         : (existingMeta?.pushedSeverity ?? normalizeSocialSeverity(current.severity));
-    bypass = SOCIAL_SEVERITY_RANK[highestIncomingSeverity] > SOCIAL_SEVERITY_RANK[prevPushedSeverity];
     const nextSeverity =
       SOCIAL_SEVERITY_RANK[highestIncomingSeverity] > SOCIAL_SEVERITY_RANK[normalizeSocialSeverity(current.severity)]
         ? highestIncomingSeverity
         : normalizeSocialSeverity(current.severity);
     const pushEvery = ctx.pushEveryMessage === true;
-    // #1430 (Karim 2 Dec 21:06 UAE): repeat lines from the SAME contact inside an already-open
-    // grouped window update the alert silently (count, lastActivityAt, latestSourceEventId,
-    // sourceEventIds, realtime event) instead of buzzing the locked phone again. Only a strict
-    // severity escalation (`bypass`, e.g. warning -> critical) or explicit staging switch
-    // `SOCIAL_ALERT_PUSH_EVERY_MESSAGE=true` pushes mid-window.
-    pushNow = bypass || pushEvery;
-    const nextPushedCount = pushNow ? nextCount : prevPushedCount;
-    nextPushedSeverity = pushNow
-      ? (SOCIAL_SEVERITY_RANK[highestIncomingSeverity] > SOCIAL_SEVERITY_RANK[prevPushedSeverity] ? highestIncomingSeverity : prevPushedSeverity)
-      : prevPushedSeverity;
+    // ADR-0091 (#1430): up to three different messages of one person notify at once, a more serious one always. The
+    // rest wait. A repeat of the same words neither notifies nor waits. `pushedCount` is the number of messages that
+    // need no summary, so the summary counts exactly the waiting ones, wherever they stand.
+    const allReviewed = reviewedCountOf(existingMetaObj, prevCount) === prevCount;
+    let covered = allReviewed ? prevCount : prevPushedCount;
+    let waitingIds = allReviewed ? [] : waitingSourceEventIds(existingMetaObj, prevCount, prevPushedCount);
+    noticesLeft = person ? Math.max(0, NOTICES_PER_PERSON - person.used) : noticesLeftOf(existingMetaObj, prevPushedCount);
+    personChanged = false;
+    bypass = false;
+    pushNow = false;
+    restarted = false;
+    nextPushedSeverity = prevPushedSeverity;
+    const announced: Array<string | undefined> = [];
+    for (const obs of unapplied) {
+      const louder = obs.repeat === "louder" ||
+        (obs.repeat === undefined && SOCIAL_SEVERITY_RANK[obs.severity] > SOCIAL_SEVERITY_RANK[nextPushedSeverity]);
+      let notify = louder || pushEvery;
+      if (!notify && obs.repeat === undefined && noticesLeft > 0) {
+        // A card that only holds repeats has notified nobody yet: this is a new person for the parent (#1139).
+        notify = noticesLeft < NOTICES_PER_PERSON || (await placeForNewPerson());
+        if (!notify) {
+          noticesLeft = 0;
+          personChanged = true;
+        }
+      }
+      if (notify) {
+        personChanged = true;
+        restarted ||= noticesLeft === NOTICES_PER_PERSON;
+        noticesLeft = Math.max(0, noticesLeft - 1);
+        pushNow = true;
+        announced.push(obs.sourceEventId);
+        bypass ||= louder;
+        if (SOCIAL_SEVERITY_RANK[obs.severity] > SOCIAL_SEVERITY_RANK[nextPushedSeverity]) nextPushedSeverity = obs.severity;
+      }
+      if (notify || obs.repeat !== undefined) covered += 1;
+      else waitingIds = waitingIds && obs.sourceEventId && waitingIds.length < MAX_GROUPED_SOURCE_EVENT_IDS
+        ? [...waitingIds, obs.sourceEventId]
+        : null;
+    }
+    const nextPushedCount = covered;
     const nextSummaryPending = nextCount > nextPushedCount;
-    const mergedConcerns = [...new Set([...(existingMeta?.concernTypes ?? []), ...allIncomingConcerns])].slice(0, 5);
+    const mergedConcerns = keepMostSerious([...(existingMeta?.concernTypes ?? []), ...allIncomingConcerns], 5);
     const mergedAttribution = mergeProviderOutcomes(existingMeta?.providerOutcomes, combinedAttribution);
-    effectiveWindowStart = existingMeta?.windowStartedAt ?? state?.windowStartedAt ?? ctx.nowIso;
-    effectiveWindowEnd = existingMeta?.windowEndsAt ?? state?.windowEndsAt ?? ctx.windowEndsAtIso;
+    // The ten minutes start with the first notification.
+    effectiveWindowStart = restarted ? ctx.nowIso : existingMeta?.windowStartedAt ?? state?.windowStartedAt ?? ctx.nowIso;
+    const ownWindowEnd = existingMeta?.windowEndsAt ?? state?.windowEndsAt;
+    effectiveWindowEnd = person ? new Date(person.until).toISOString() : restarted ? ctx.windowEndsAtIso : ownWindowEnd ?? ctx.windowEndsAtIso;
+    windowMoved = effectiveWindowEnd !== ownWindowEnd;
     const effectiveLatestAt =
       existingMeta?.latestAt && existingMeta.latestAt > latestObservedAt ? existingMeta.latestAt : latestObservedAt;
     const nextSourceEventIds = mergeSourceEventIds(
@@ -699,6 +880,8 @@ async function applyObservationsToAlert(
       videoId: existingMetaObj.videoId,
     });
 
+    // #1139: a new delivery identity only when this update is pushed.
+    const delivery = pushNow ? nextPushDelivery(existingMetaObj, ctx.nowIso) : undefined;
     const nextMetadata: Record<string, unknown> = {
       ...existingMetaObj,
       app: ctx.appName,
@@ -709,13 +892,20 @@ async function applyObservationsToAlert(
       concernTypes: mergedConcerns,
       flaggedCount: nextCount,
       flaggedDirection,
+      ...(senderIsService !== null ? { senderIsService } : {}),
       latestAt: effectiveLatestAt,
+      // A line that was perhaps read before is no newer message (ADR-0096).
+      ...(ctx.shownOnly || !existingMetaObj.newestMessage ? {} : {
+        newestMessage: newestMessageTime([parseMessageTime(existingMetaObj.newestMessage), ...unapplied.map((o) => o.message)]) ?? null,
+      }),
       ...(latestSourceEventId ? { latestSourceEventId } : {}),
       ...(nextSourceEventIds.length > 0 ? { sourceEventIds: nextSourceEventIds } : {}),
       windowStartedAt: effectiveWindowStart,
       windowEndsAt: effectiveWindowEnd,
       pushedCount: nextPushedCount,
       pushedSeverity: nextPushedSeverity,
+      noticesLeft,
+      waitingSourceEventIds: waitingIds,
       summaryPending: nextSummaryPending,
       summaryPushed: existingMeta?.summaryPushed ?? false,
       bodyKey: "alertBodySocialConcern",
@@ -727,9 +917,12 @@ async function applyObservationsToAlert(
       ...(ctx.secondCopy ? { secondCopy: true } : {}),
       ...(nextAppliedIds.length > 0 ? { appliedDeferredIds: nextAppliedIds } : {}),
       ...(mergedAttribution ? { providerOutcomes: mergedAttribution } : {}),
-      // #1139: a new delivery identity only when this update is pushed.
-      ...(pushNow ? nextPushDelivery(existingMetaObj, ctx.nowIso) : {}),
+      ...(ctx.shownOnly ? { maybeRepeatEventIds: maybeRepeatEventIds(existingMetaObj, unapplied.map((o) => o.sourceEventId)) } : {}),
+      ...(delivery ? { ...delivery, ...addEventNotices(existingMetaObj, announced, delivery) } : {}),
     };
+    if (senderIsService === null) {
+      delete nextMetadata.senderIsService;
+    }
 
     const displayApp = socialAlertDisplayApp(ctx.appName, ctx.secondCopy === true);
     const nextBody = formatSocialAlertBody({
@@ -796,9 +989,16 @@ async function applyObservationsToAlert(
     };
   }
 
+  if (personChanged) {
+    await writePersonNotices(ctx.redis, personKey, {
+      used: NOTICES_PER_PERSON - noticesLeft,
+      until: person?.until ?? Date.parse(effectiveWindowEnd),
+      rank: Math.max(person?.rank ?? 0, SOCIAL_SEVERITY_RANK[nextPushedSeverity]),
+    }, ctx.nowMs);
+  }
   await publishFamilyEvent(ctx.familyId, { type: "alert", payload: updatedAlert, ts: latestObservedAt });
 
-  if (bypass) {
+  if (bypass || windowMoved) {
     const remainingSeconds = Math.max(1, Math.ceil((Date.parse(effectiveWindowEnd) - ctx.nowMs) / 1000));
     const updatedMeta = parseSocialWindowMetadata(updatedAlert.metadata);
     const nextRedisState: SocialWindowRedisState = {
@@ -877,6 +1077,118 @@ export async function replayDeferredSocialObservations(
   return result.updatedAlert ?? alert;
 }
 
+/** The lines of an alert that may be a message it already has (ADR-0096). IDs only, the last 25. */
+function maybeRepeatEventIds(metadata: Record<string, unknown>, added: Array<string | undefined> = []): string[] {
+  const before = Array.isArray(metadata.maybeRepeatEventIds) ? metadata.maybeRepeatEventIds : [];
+  return [...new Set([...before, ...added])]
+    .filter((id): id is string => typeof id === "string" && id.length > 0)
+    .slice(-MAX_GROUPED_SOURCE_EVENT_IDS);
+}
+
+/** ADR-0096: how long a message that is read again counts as "may be the same one". Karim's choice of 26 December 2026. */
+export const LATE_READ_MS = 48 * 60 * 60_000;
+
+/** Two uploads take different time to arrive, so the times worked out from them can be a little apart. */
+const LATE_READ_SLACK_MS = 60_000;
+
+export interface LateReadInput {
+  childId: string;
+  familyId: string;
+  sourceEventId: string;
+  childName?: string | null;
+  appName: string;
+  contact: string;
+  secondCopy?: boolean;
+  /** `templateHash` of the words. */
+  templateHash: string;
+  /** When the phone read this line, if it said so. */
+  capturedAt?: Date | null;
+  /** The line is at most this old. */
+  maybeReadWithinMs: number;
+  flaggedDirection?: SocialDirection | null;
+  severity: SocialSeverity;
+  concernTypes: string[];
+  attribution?: Record<string, unknown>;
+  now?: Date;
+}
+
+/**
+ * ADR-0096 (#1430): the phone may have read this line of an open chat before. It goes into the alert that has the first one, unread and without a notification. The phone's word is not enough: the server looks for
+ * the first message and its alert itself. Returns false when it doesn't find them, when this read is more
+ * serious, or when it is critical and a parent has reviewed that alert. Then the message notifies like any other.
+ */
+export async function showLateRead(input: LateReadInput): Promise<boolean> {
+  const now = input.now ?? new Date();
+  const name = cleanName(input.contact);
+  if (!name || !input.templateHash) return false;
+  const readAt = input.capturedAt?.getTime() ?? now.getTime();
+  const oldest = Math.max(readAt - LATE_READ_MS, now.getTime() - input.maybeReadWithinMs - LATE_READ_SLACK_MS);
+  // A message is stored after it is read, so this finds every candidate. What counts is when it was read: a message that
+  // waited on the phone is older than its row.
+  const events = await prisma.socialEvent.findMany({
+    where: {
+      childId: input.childId,
+      app: input.appName,
+      templateHash: input.templateHash,
+      id: { not: input.sourceEventId },
+      createdAt: { gte: new Date(oldest) },
+    },
+    select: { id: true, contact: true, severity: true, direction: true, createdAt: true, capturedAt: true },
+    orderBy: { createdAt: "desc" },
+    take: 25,
+  });
+  for (const event of events) {
+    if ((event.capturedAt ?? event.createdAt).getTime() < oldest) continue;
+    // Both times are known, and the other message was read later than this one: it can't be the one read before.
+    if (input.capturedAt && event.capturedAt && event.capturedAt.getTime() > readAt + LATE_READ_SLACK_MS) continue;
+    if (cleanName(event.contact) !== name) continue;
+    // The name is the chat's, so both sides have the same one. The child's own words are not the contact's message.
+    const [writer, before] = [normalizeSocialDirection(input.flaggedDirection), normalizeSocialDirection(event.direction)];
+    if (writer && before && writer !== before) continue;
+    if (SOCIAL_SEVERITY_RANK[input.severity] > SOCIAL_SEVERITY_RANK[normalizeSocialSeverity(event.severity)]) continue;
+    const [alert] = await prisma.$queryRaw<Alert[]>`
+      SELECT * FROM "Alert"
+      WHERE "childId" = ${input.childId} AND "lastActivityAt" >= ${new Date(event.createdAt.getTime() - LATE_READ_SLACK_MS)}
+        AND "category" IN ('social_concern', 'gaming_chat') AND NOT "heldDuringSetup"
+        AND "metadata"->'sourceEventIds' @> ${JSON.stringify([event.id])}::jsonb
+      ORDER BY "createdAt" DESC LIMIT 1`;
+    const metadata = (alert?.metadata ?? {}) as Record<string, unknown>;
+    const window = parseSocialWindowMetadata(metadata);
+    if (!alert || !window || (window.secondCopy === true) !== (input.secondCopy === true)) continue;
+    // A line that was itself only shown told nobody.
+    if (maybeRepeatEventIds(metadata).includes(event.id)) continue;
+    const onlyUnread = input.severity === "critical";
+    const throttleKey = `social:alert:${input.childId}:${window.app.trim().toLowerCase()}:${window.contactKey}`;
+    const result = await withThrottleKeyLock(throttleKey, () => applyObservationsToAlert(alert, null, [{
+      id: input.sourceEventId,
+      sourceEventId: input.sourceEventId,
+      severity: input.severity,
+      concernTypes: input.concernTypes,
+      observedAt: now.toISOString(),
+      flaggedDirection: normalizeSocialDirection(input.flaggedDirection),
+      ...(input.attribution && Object.keys(input.attribution).length > 0 ? { attribution: input.attribution } : {}),
+      repeat: "same",
+    }], {
+      familyId: input.familyId,
+      childName: input.childName,
+      appName: window.app,
+      contact: window.contact,
+      contactKey: window.contactKey,
+      secondCopy: window.secondCopy === true,
+      ...(window.source ? { source: window.source } : {}),
+      ...(window.contentKind ? { contentKind: window.contentKind } : {}),
+      throttleKey,
+      nowMs: now.getTime(),
+      nowIso: now.toISOString(),
+      windowEndsAtIso: window.windowEndsAt,
+      redis: getRedis(),
+      shownOnly: { onlyUnread },
+    }));
+    return result.committed;
+  }
+  return false;
+}
+
 /**
  * Record a flagged social scan against its per-contact 10-minute alert window (#1029).
  *
@@ -884,13 +1196,14 @@ export async function replayDeferredSocialObservations(
  *   publishes it to the live family feed, and pushes parents immediately.
  * - Subsequent flagged messages in the same contact's window: updates the same `Alert` row in place
  *   (`flaggedCount` + `attemptCount` increment, `latestAt` updates, `concernTypes` merge, `acknowledged`
- *   resets to `false`, realtime event publishes to move the card to top). No push unless severity rises.
+ *   resets to `false`, realtime event publishes to move the card to top). The second and third different
+ *   message of a person push at once, later ones wait; the same words again do neither (ADR-0091).
  * - Multi-replica cold start: if replica 2 arrives while replica 1's initial insert is still in flight
  *   (`__pending__`), replica 2 waits with backoff up to `pendingWaitMs` and, if still pending, atomically
  *   hands off its observation to `${throttleKey}:deferred` via Lua so replica 1 folds it immediately on
  *   publish — zero lost increments regardless of insert latency.
- * - Severity bypass: if `severity` strictly exceeds `pushedSeverity`, pushes parents immediately and
- *   updates `pushedSeverity` + `pushedCount = flaggedCount`.
+ * - Severity bypass: if `severity` strictly exceeds `pushedSeverity`, pushes parents immediately, also
+ *   after the third. Messages that wait stay waiting: `pushedCount` counts only what needs no summary.
  * - Window close: if `flaggedCount > pushedCount` when `windowEndsAt` passes, `runSocialAlertSummarySweep`
  *   sends one summary push and starts a fresh 10-minute window.
  */
@@ -900,29 +1213,36 @@ export async function recordFlaggedSocialAlert(
   const { childId, familyId, sourceEventId, childName, deviceId, appName, category, severity, concernTypes, attribution } = input;
   const contact = input.contact.trim();
   const flaggedDirection = normalizeSocialDirection(input.flaggedDirection);
+  const senderIsService = normalizeSenderIsService(input.senderIsService);
   const secondCopy = input.secondCopy === true;
   const contactKey = socialContactKey(childId, contact, process.env, input.contactUncertain === true, secondCopy);
   const throttleKey = socialAlertThrottleKey(childId, appName, contact, process.env, input.contactUncertain === true, secondCopy);
+  const personKey = personNoticesKey({ childId, appName, secondCopy, contact }, getContactKeySalt());
   const pushEvery = pushEveryMessageEnabled();
   const waitBudgetMs =
     typeof input.pendingWaitMs === "number" && Number.isFinite(input.pendingWaitMs) && input.pendingWaitMs >= 0
       ? input.pendingWaitMs
       : DEFAULT_PENDING_WAIT_MS;
 
-  return withThrottleKeyLock(throttleKey, async () => {
+  const record = async (repeat?: "same" | "louder"): Promise<RecordFlaggedSocialAlertResult> =>
+    withThrottleKeyLock(personKey ?? throttleKey, async () => {
     const now = input.now ?? new Date();
     const nowMs = now.getTime();
     const nowIso = now.toISOString();
     const windowEndsAtIso = new Date(nowMs + socialAlertWindowMs()).toISOString();
     const redis = getRedis();
     const observation: DeferredSocialObservation = {
-      id: randomUUID(),
+      // The event's own ID, so a repeat after a crash finds that this alert counts it already (#1603).
+      id: sourceEventId ?? randomUUID(),
       severity,
       concernTypes,
       observedAt: nowIso,
       flaggedDirection,
+      senderIsService,
       ...(sourceEventId ? { sourceEventId } : {}),
+      ...(input.message ? { message: input.message } : {}),
       ...(attribution && Object.keys(attribution).length > 0 ? { attribution } : {}),
+      ...(repeat ? { repeat } : {}),
     };
     const contentKind = socialAlertContentKind({
       appName,
@@ -944,7 +1264,6 @@ export async function recordFlaggedSocialAlert(
       windowEndsAtIso,
       redis,
       pushEveryMessage: pushEvery,
-      budgetAllowed: false,
     };
 
     for (let claimPass = 0; claimPass < 2; claimPass += 1) {
@@ -954,10 +1273,23 @@ export async function recordFlaggedSocialAlert(
       if (claimed) {
         // #1139 + #1430: only opening a NEW contact window consumes a (child, app) first-N push
         // budget slot (a critical first line or explicit pushEvery switch always pushes without
-        // taking a slot). Same-contact repeats stay silent and never starve other contacts.
-        const budgetAllowed =
-          severity === "critical" || pushEvery ? true : await takeSocialPushBudget(redis, childId, appName);
+        // taking a slot). Later messages of the same person never take one.
+        // A repeat under another name (ADR-0091) opens the person's own card, tells nobody and takes no place.
+        // A name the parent was told about in these ten minutes is no new person, also when this alert is new: it goes on
+        // with the places that are left and ends with the same ten minutes. A higher level than before always notifies.
+        const silentRepeat = repeat === "same" && !pushEvery;
+        const person = await readPersonNotices(redis, personKey, nowMs);
+        const always = severity === "critical" || repeat === "louder" || pushEvery ||
+          (person !== null && SOCIAL_SEVERITY_RANK[severity] > person.rank);
+        const budgetAllowed = !silentRepeat &&
+          (always || (person ? person.used < NOTICES_PER_PERSON : await takeSocialPushBudget(redis, childId, appName)));
+        const waits = !budgetAllowed && !silentRepeat;
+        const used = budgetAllowed ? Math.min(NOTICES_PER_PERSON, (person?.used ?? 0) + 1) : waits ? NOTICES_PER_PERSON : person?.used ?? 0;
+        const endsAtMs = person?.until ?? nowMs + socialAlertWindowMs();
+        const endsAtIso = new Date(endsAtMs).toISOString();
+        const windowSeconds = Math.max(1, Math.ceil((endsAtMs - nowMs) / 1000));
         const ownDeferredKey = socialAlertDeferredKey(throttleKey, claimId);
+        const delivery = budgetAllowed ? nextPushDelivery(null, nowIso) : undefined;
         let alert: Alert | undefined;
         try {
           // Alerts never carry the message snippet; metadata holds app/contact/concernTypes and
@@ -981,12 +1313,14 @@ export async function recordFlaggedSocialAlert(
               contentKind,
               ...(input.source ? { source: input.source } : {}),
               ...(input.contactUncertain === true && { contactUncertain: true }),
+              ...(senderIsService !== null && { senderIsService }),
               ...(secondCopy && { secondCopy: true }),
               windowClaimId: claimId,
               concernTypes,
               flaggedCount: 1,
               flaggedDirection,
               latestAt: nowIso,
+              ...(input.message ? { newestMessage: input.message } : {}),
               // The alert link stays on its original event while feedback follows the latest event;
               // #1349 also keeps the authoritative list of grouped event IDs for compact detail display.
               ...(sourceEventId
@@ -997,14 +1331,16 @@ export async function recordFlaggedSocialAlert(
                   }
                 : {}),
               windowStartedAt: nowIso,
-              windowEndsAt: windowEndsAtIso,
+              windowEndsAt: endsAtIso,
               // #1139: past the (child, app) budget a new card is written and published but not pushed;
               // the window summary carries it.
-              pushedCount: budgetAllowed ? 1 : 0,
+              pushedCount: waits ? 0 : 1,
               pushedSeverity: severity,
-              summaryPending: !budgetAllowed,
+              noticesLeft: NOTICES_PER_PERSON - used,
+              waitingSourceEventIds: waits ? (sourceEventId ? [sourceEventId] : null) : [],
+              summaryPending: waits,
               summaryPushed: false,
-              ...(budgetAllowed ? nextPushDelivery(null, nowIso) : { pushDeliverySeq: 0 }),
+              ...(delivery ? { ...delivery, ...addEventNotices(null, [sourceEventId], delivery) } : { pushDeliverySeq: 0 }),
               ...(attribution && Object.keys(attribution).length > 0 && { providerOutcomes: attribution }),
             },
             childName: childName ?? undefined,
@@ -1021,11 +1357,16 @@ export async function recordFlaggedSocialAlert(
         }
 
         if (alert?.id) {
+          if (!silentRepeat) {
+            await writePersonNotices(redis, personKey, {
+              used, until: endsAtMs, rank: Math.max(person?.rank ?? 0, SOCIAL_SEVERITY_RANK[severity]),
+            }, nowMs);
+          }
           const state: SocialWindowRedisState = {
             alertId: alert.id,
             claimId,
             windowStartedAt: nowIso,
-            windowEndsAt: windowEndsAtIso,
+            windowEndsAt: endsAtIso,
             pushedSeverity: severity,
           };
           const payload = JSON.stringify(state);
@@ -1036,7 +1377,7 @@ export async function recordFlaggedSocialAlert(
               throttleKey,
               ownDeferredKey,
               payload,
-              String(socialAlertWindowSeconds()),
+              String(windowSeconds),
             )
             .catch(() => null);
           let deferred: DeferredSocialObservation[] = [];
@@ -1047,12 +1388,11 @@ export async function recordFlaggedSocialAlert(
               .map(parseDeferredObservation)
               .filter((x): x is DeferredSocialObservation => x !== null && (!x.claimId || x.claimId === claimId));
           } else {
-            await redis.set(throttleKey, payload, "EX", socialAlertWindowSeconds()).catch(() => undefined);
+            await redis.set(throttleKey, payload, "EX", windowSeconds).catch(() => undefined);
           }
 
           if (deferred.length > 0) {
-            // Observations handed off by another replica took no budget slot of their own.
-            const folded = await applyObservationsToAlert(alert, state, deferred, { ...applyCtx, budgetAllowed: false });
+            const folded = await applyObservationsToAlert(alert, state, deferred, applyCtx);
             // Acknowledge ONLY after DB commit or confirmed idempotent replay (Codex 7119141081).
             if (folded.committed) {
               await ackDeferredEntries(redis, ownDeferredKey, peekedRawCount);
@@ -1187,4 +1527,75 @@ export async function recordFlaggedSocialAlert(
 
     return { alertId: undefined, throttled: true, bypassed: false, retryable: true, flaggedCount: 1, throttleKey };
   });
+
+  const read = input.text ? toldMessageKeys({ childId, appName, secondCopy, text: input.text, contact }, getContactKeySalt()) : null;
+  if (!read) return record();
+  // One read of the same words after the other, also when one upload holds the same message twice.
+  return withThrottleKeyLock(read.key, async () => {
+    const redis = getRedis();
+    const nowMs = (input.now ?? new Date()).getTime();
+    const windowMs = socialAlertWindowMs();
+    const told = await readToldMessages(redis, read.key, nowMs, windowMs);
+    const earlier = findRepeated(told, read.nameKey);
+    const rank = SOCIAL_SEVERITY_RANK[severity];
+    const repeat = earlier ? (rank > earlier.rank ? "louder" : "same") : undefined;
+    // A read without a name belongs on the card that has the message already, not on a card of its own.
+    const onto = earlier && (earlier.contactKey === contactKey || read.nameKey === "")
+      ? await prisma.alert.findUnique({ where: { id: earlier.alertId } })
+      : null;
+    const result = (onto && repeat && await addRepeat(onto, repeat)) || await record(repeat);
+    if (result.alertId && !result.retryable && repeat !== "same") {
+      const entry: ToldMessage = {
+        alertId: result.alertId,
+        contactKey: onto && earlier && result.alertId === earlier.alertId ? earlier.contactKey : contactKey,
+        nameKey: read.nameKey || earlier?.nameKey || "",
+        rank,
+        at: nowMs,
+      };
+      await writeToldMessages(redis, read.key, [...told.filter((other) => other !== earlier), entry], windowMs);
+    } else if (result.alertId && !result.retryable && earlier && earlier.nameKey === "" && read.nameKey !== "") {
+      // The read without a name now has one: the next name with the same words is a new message.
+      const named = { ...earlier, alertId: result.alertId, contactKey, nameKey: read.nameKey };
+      await writeToldMessages(redis, read.key, told.map((other) => (other === earlier ? named : other)), windowMs);
+    }
+    return result;
+  });
+
+  async function addRepeat(alert: Alert, repeat: "same" | "louder"): Promise<RecordFlaggedSocialAlertResult | null> {
+    const meta = parseSocialWindowMetadata(alert.metadata);
+    if (!meta?.contactKey) return null;
+    const now = input.now ?? new Date();
+    const cardPerson = { childId, appName: meta.app, secondCopy: meta.secondCopy === true, contact: meta.contact };
+    const cardKey = `social:alert:${childId}:${meta.app.trim().toLowerCase()}:${meta.contactKey}`;
+    const applied = await withThrottleKeyLock(personNoticesKey(cardPerson, getContactKeySalt()) ?? cardKey, () => applyObservationsToAlert(alert, null, [{
+      // Like every observation: a repeat after a crash finds it here (#1603).
+      id: sourceEventId ?? randomUUID(),
+      severity,
+      concernTypes,
+      observedAt: now.toISOString(),
+      flaggedDirection,
+      repeat,
+      ...(sourceEventId ? { sourceEventId } : {}),
+      ...(input.message ? { message: input.message } : {}),
+      ...(attribution && Object.keys(attribution).length > 0 ? { attribution } : {}),
+    }], {
+      familyId,
+      childName,
+      appName: meta.app,
+      contact: meta.contact,
+      contactKey: meta.contactKey,
+      secondCopy: meta.secondCopy === true,
+      ...(meta.source ? { source: meta.source } : {}),
+      ...(meta.contentKind ? { contentKind: meta.contentKind } : {}),
+      throttleKey: cardKey,
+      nowMs: now.getTime(),
+      nowIso: now.toISOString(),
+      windowEndsAtIso: new Date(now.getTime() + socialAlertWindowMs()).toISOString(),
+      redis: getRedis(),
+      pushEveryMessage: pushEvery,
+    }));
+    if (!applied.committed) return null;
+    const { updatedAlert: _alert, committed: _committed, ...result } = applied;
+    return result;
+  }
 }
