@@ -208,14 +208,15 @@ public sealed class WebFilterTableTests
         Assert.Equal(["blocked_domain", "helpline"], seen.Select(d => d.Reason));
     }
 
-    /// <summary>Windows picks a port that is free for UDP. The same number can be taken for TCP; then the next one is tried.</summary>
+    /// <summary>Windows picks a port that is free for UDP. The same number can be taken for
+    /// TCP. Windows gives the next numbers in order and keeps whole blocks of them for TCP, so the next tries jump.</summary>
     private static DnsResolver StartOnAFreePort(
         Func<byte[], IPAddress, bool, CancellationToken, Task<byte[]?>>? exchange = null)
     {
         for (var attempt = 1; ; attempt++)
         {
             var resolver = new DnsResolver(() => Table(), () => [IPAddress.Parse("192.0.2.1")], (_, _) => { },
-                NullLogger.Instance, port: 0, exchange);
+                NullLogger.Instance, port: attempt == 1 ? 0 : Random.Shared.Next(20_000, 45_000), exchange);
             try
             {
                 resolver.Start(); // closes its sockets itself when it cannot start

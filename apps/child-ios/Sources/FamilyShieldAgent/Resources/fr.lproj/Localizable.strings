@@ -4,6 +4,7 @@
 "block_exit_home" = "Fermer l’app";
 "block_window_line" = "Bloquée (%1$@) jusqu’à %2$@";
 "block_window_bedtime" = "Heure du coucher";
+"block_window_school" = "Heures de cours";
 "daily_title_time_up" = "Votre temps est écoulé pour aujourd’hui";
 "daily_resets_at" = "Votre temps se réinitialise à %@";
 "daily_ask_more_time" = "Demander plus de temps";
@@ -86,6 +87,14 @@
 "groups_error_choose" = "Choisissez au moins une app, une catégorie ou un site web.";
 "groups_error_name" = "Nommez le groupe.";
 "groups_error_max" = "Vous pouvez créer jusqu’à 20 groupes.";
+"always_open" = "Apps toujours ouvertes";
+"always_open_status_footer" = "Réservé aux parents : choisissez les apps qui restent ouvertes sur cet iPhone.";
+"always_open_count" = "%1$d sur %2$d";
+"always_open_footer" = "Ces apps restent ouvertes pendant un verrouillage, l’heure du coucher, les heures de cours et les routines, et après la limite quotidienne. Une app d’un groupe bloqué reste bloquée. La pause d’Internet les ferme aussi.";
+"always_open_remove" = "Tout retirer";
+"always_open_error_single" = "Choisissez des apps une par une, pas des catégories ni des sites web.";
+"always_open_error_max" = "Choisissez %d apps au maximum.";
+"always_open_error_save" = "Impossible d’enregistrer les apps. Réessayez.";
 "status_child_name" = "Enfant";
 "status_last_synced" = "Dernière synchronisation : %@";
 "status_never_synced" = "Pas encore synchronisé";
@@ -107,6 +116,18 @@
 "ring_notification_title" = "Votre parent fait sonner ce téléphone";
 "ring_notification_body" = "Ouvrez OSRA Kids pour que votre parent puisse saisir le code parental.";
 
+/* Setup, one permission at a time: the same four stages as the Parent app and Android. */
+"setup_stage_line" = "Étape %1$@ sur %2$@ : %3$@";
+"setup_stage_child_phone" = "Téléphone de l’enfant";
+"setup_stage_finish" = "Fin";
+"setup_connect_title" = "Connectez-vous à votre parent";
+"setup_connect_button" = "Connecter";
+"setup_skip" = "Ignorer pour l’instant";
+"setup_ringing" = "Sonnerie";
+"setup_done_title" = "Cet appareil est protégé";
+"setup_done_missing" = "Certaines autorisations manquent encore";
+"setup_finish" = "Terminé";
+
 /* #2030 SOS: the Android child app's approved lines, word for word (values-fr/strings.xml). %@ is the seconds left, digits 0-9. */
 "sos_need_help" = "Besoin d’aide maintenant ?";
 "sos_button" = "SOS";
@@ -121,3 +142,26 @@
 "sos_failed_title" = "SOS n’a pas pu être envoyé.";
 "sos_retry" = "Réessayez";
 "sos_close" = "Fermer";
+
+/* #2031 Ask for help. Drafts until the UI/UX, Arabic and language reviewers have read them. */
+"help_title" = "Demander de l’aide";
+"help_not_emergency" = "Ce n’est pas pour les urgences. Si vous êtes en danger, utilisez SOS.";
+"help_readers" = "Qui peut lire ce message";
+"help_about_reader" = "Si le problème concerne une personne de cette liste, parlez-en à un autre adulte de confiance.";
+"help_message" = "Votre message";
+"help_next" = "Suivant";
+"help_check" = "Vérifiez avant d’envoyer";
+"help_send" = "Envoyer";
+"help_change" = "Modifier le message";
+"help_sending" = "Envoi…";
+"help_sent" = "Envoyé";
+"help_sent_body" = "OSRA a bien reçu votre message. Les personnes de la liste peuvent le lire pendant 30 jours au maximum.";
+"help_not_sent" = "Non envoyé. Réessayez.";
+"help_changed" = "La liste des personnes a changé. Vérifiez les noms, puis renvoyez le message.";
+"help_too_many" = "Vous avez envoyé beaucoup de messages. Réessayez plus tard. Si vous êtes en danger, utilisez SOS.";
+"help_refused" = "Ce message ne peut pas être envoyé depuis ce téléphone pour le moment.";
+"help_unavailable" = "Impossible d’ouvrir cette page pour le moment. Vérifiez votre connexion et réessayez.";
+"help_earlier" = "Messages envoyés";
+"help_take_back" = "Retirer";
+"help_take_back_note" = "Retirer un message le supprime. Quelqu’un l’a peut-être déjà lu.";
+"help_not_deleted" = "Non supprimé. Réessayez.";

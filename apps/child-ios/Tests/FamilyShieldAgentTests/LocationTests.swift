@@ -16,6 +16,7 @@ final class LocationTests: XCTestCase {
         AgentIdentityStore.secrets = InMemorySecretStore()
         AgentIdentityStore.clear()
         LocationBuffer.clear()
+        PreciseLocation.clear()
         LocationController.alwaysPromptUsed = false
         StubProtocol.reset()
         source = FakeLocationSource()
@@ -26,6 +27,7 @@ final class LocationTests: XCTestCase {
         LocationController.alwaysPromptUsed = false
         AgentIdentityStore.clear()
         LocationBuffer.clear()
+        PreciseLocation.clear()
         StubProtocol.reset()
         try await super.tearDown()
     }
@@ -480,6 +482,7 @@ final class LocationTests: XCTestCase {
 
 final class FakeLocationSource: LocationSource {
     var authorizationStatus: CLAuthorizationStatus = .authorizedAlways
+    var isPrecise = true
     var lastFix: CLLocation?
     var onLocations: (([CLLocation]) -> Void)?
     var onAuthorizationChange: ((CLAuthorizationStatus) -> Void)?

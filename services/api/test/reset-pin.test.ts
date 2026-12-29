@@ -4,7 +4,7 @@ import Fastify from "fastify";
 import fastifyJwt from "@fastify/jwt";
 import argon2 from "argon2";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { prismaMock, resetPrismaMock, buildApp, authHeader, deviceHeader } from "./helpers.js";
+import { prismaMock, resetPrismaMock, buildApp, authHeader, deviceHeader, type MockRedis } from "./helpers.js";
 
 vi.mock("../src/db.js", () => ({ prisma: prismaMock }));
 vi.mock("../src/redis.js", async () => {
@@ -26,7 +26,7 @@ vi.mock("../src/lib/alerts.js", () => ({ raiseAlertOnce: vi.fn(async () => ({ al
 
 import { authRoutes } from "../src/routes/auth.js";
 import { deviceRoutes } from "../src/routes/devices.js";
-import { publishJson } from "../src/redis.js";
+import { getRedis, publishJson } from "../src/redis.js";
 import { raiseAlertOnce } from "../src/lib/alerts.js";
 import { verifyTotpFresh } from "../src/lib/mfaVerify.js";
 import {
@@ -120,8 +120,8 @@ function prime(device: Record<string, unknown> = deviceRow(), parent: Record<str
 
 type App = Awaited<ReturnType<typeof buildApp>>;
 const open = () => buildApp(deviceRoutes, "/v1/devices");
-const post = (app: App, payload: Record<string, unknown> = { pin: PIN, password: PASSWORD }) =>
-  app.inject({ method: "POST", url: "/v1/devices/dev-1/reset-pin", headers: authHeader(app), payload });
+const post = (app: App, payload: Record<string, unknown> = { pin: PIN, password: PASSWORD }, headers = authHeader(app)) =>
+  app.inject({ method: "POST", url: "/v1/devices/dev-1/reset-pin", headers, payload });
 
 beforeEach(() => {
   resetPrismaMock();
@@ -390,7 +390,7 @@ describe("re-auth, the account cooldown and the hourly limit (P2, P6, finding 3)
   });
 
   // The wait after a new authenticator, through the real set-up and reset routes on one account.
-  // Mutant: drop `lastSecurityChangeAt` from /mfa/enroll, or stamp it on a first set-up too.
+  // Mutant: drop `lastSecurityChangeAt` from /mfa/verify, or stamp it on a first set-up too.
   describe("a new authenticator", () => {
     const NOW = new Date("2026-12-26T10:00:00Z");
     let account: Record<string, unknown>;
@@ -399,6 +399,12 @@ describe("re-auth, the account cooldown and the hourly limit (P2, P6, finding 3)
     const start = async (over: Record<string, unknown>) => {
       account = { ...PARENT, email: "parent@example.com", mfaSmsEnabled: false, ...over };
       prime();
+      const store = new Map<string, string>();
+      const redis = getRedis() as unknown as MockRedis;
+      redis.get.mockImplementation(async (key: string) => store.get(key) ?? null);
+      redis.set.mockImplementation(async (...args: unknown[]) => (store.set(String(args[0]), String(args[1])), "OK"));
+      redis.del.mockImplementation(async (...keys: string[]) => keys.filter((key) => store.delete(key)).length);
+      prismaMock.parentMfaRecoveryCode.count.mockResolvedValue(0);
       prismaMock.parent.findUnique.mockImplementation(async () => ({ ...account }));
       prismaMock.parent.update.mockImplementation(async ({ data }: { data: Record<string, unknown> }) => {
         account = { ...account, ...data };
@@ -409,9 +415,19 @@ describe("re-auth, the account cooldown and the hourly limit (P2, P6, finding 3)
         await root.register(deviceRoutes, { prefix: "/v1/devices" });
       }, "");
     };
-    const enroll = (payload: Record<string, unknown> = {}) =>
-      app.inject({ method: "POST", url: "/v1/auth/mfa/enroll", headers: authHeader(app), payload });
-    const reset = () => post(app, { pin: PIN, password: PASSWORD, mfaCode: "123456" });
+    const enroll = () =>
+      app.inject({ method: "POST", url: "/v1/auth/mfa/enroll", headers: authHeader(app), payload: { password: PASSWORD, code: "123456" } });
+    /** Set up and accept: only this changes the account (#894). */
+    const change = async () => {
+      expect((await enroll()).statusCode).toBe(200);
+      const res = await app.inject({ method: "POST", url: "/v1/auth/mfa/verify", headers: authHeader(app), payload: { code: "123456" } });
+      expect(res.statusCode).toBe(200);
+    };
+    // Accepting a new authenticator signs every older session out, so the reset comes from the new one.
+    const reset = () => {
+      const token = app.jwt.sign({ sub: "parent-1", familyId: "fam-1", role: "parent", sv: 1 });
+      return post(app, { pin: PIN, password: PASSWORD, mfaCode: "123456" }, { authorization: `Bearer ${token}` });
+    };
     const expectRefused = async () => {
       const res = await reset();
       expect(res.statusCode).toBe(409);
@@ -434,7 +450,7 @@ describe("re-auth, the account cooldown and the hourly limit (P2, P6, finding 3)
 
     it("(a) that replaces the old one refuses a reset, queues nothing and tells every parent", async () => {
       await start({ mfaEnabled: true, mfaSecret: encryptSecret("JBSWY3DPEHPK3PXP") });
-      expect((await enroll({ password: PASSWORD })).statusCode).toBe(200);
+      await change();
       const write = (prismaMock.parent.update.mock.calls as unknown as Call[])[0][0];
       expect(write.data, "the secret and the time go in one write").toMatchObject({ mfaSecret: expect.any(String), lastSecurityChangeAt: NOW });
       await expectRefused();
@@ -442,14 +458,14 @@ describe("re-auth, the account cooldown and the hourly limit (P2, P6, finding 3)
 
     it("(b) on an account that had only text messages does the same", async () => {
       await start({ mfaEnabled: true, mfaSmsEnabled: true });
-      expect((await enroll()).statusCode).toBe(200);
+      await change();
       await expectRefused();
     });
 
     it("(c) as the first second factor changes nothing, and neither does repeating it after a bad scan", async () => {
       await start({});
       expect((await enroll()).statusCode).toBe(200);
-      expect((await enroll({ password: PASSWORD })).statusCode).toBe(200);
+      await change();
       expect(account.lastSecurityChangeAt).toBeNull();
       expect((await reset()).statusCode).toBe(202);
       expect(created()).toHaveLength(1);
@@ -457,7 +473,7 @@ describe("re-auth, the account cooldown and the hourly limit (P2, P6, finding 3)
 
     it("(d) lets a reset through again 24 hours later", async () => {
       await start({ mfaEnabled: true, mfaSecret: encryptSecret("JBSWY3DPEHPK3PXP") });
-      expect((await enroll({ password: PASSWORD })).statusCode).toBe(200);
+      await change();
       vi.setSystemTime(NOW.getTime() + SECURITY_CHANGE_COOLDOWN_MS - 1);
       // The phone has reported since, so only the wait can refuse.
       prismaMock.device.findUnique.mockResolvedValue(deviceRow());
