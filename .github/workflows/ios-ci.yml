@@ -262,10 +262,11 @@ jobs:
           # #2100 adds one case for the state of "Precise Location" in the report (563 -> 564).
           # #1627 adds 13 cases for school hours and routines on an iPhone (564 -> 577).
           # The step-by-step setup (#2116) adds six setup-order, missing-permission and restart cases (577 -> 583).
+          # The SOS button in a reopened setup adds one case (583 -> 584).
           # The exact count catches a suite that silently stops being discovered.
-          if len(tests) != 583:
-              print(f"macOS test count changed: expected 583, discovered {len(tests)}", file=sys.stderr)
-          if missing or len(tests) != 583:
+          if len(tests) != 584:
+              print(f"macOS test count changed: expected 584, discovered {len(tests)}", file=sys.stderr)
+          if missing or len(tests) != 584:
               print("Discovered macOS test identifiers:", *sorted(tests), sep="\n", file=sys.stderr)
               sys.exit(1)
           print(f"macOS portable tests discovered: {len(tests)}; pairing, signer, rules, strings and #882 wording present")
@@ -814,7 +815,7 @@ jobs:
                 -testLanguage "$LANGUAGE" \
                 -only-testing:OSRAAgentHostedTests/SetupScreenshotsTests
           done
-          test "$(find "$RUNNER_TEMP/ring-screenshots" -name 'setup-*.png' | wc -l)" -eq 98
+          test "$(find "$RUNNER_TEMP/ring-screenshots" -name 'setup-*.png' | wc -l)" -eq 126
       - name: Upload the hosted screenshots
         uses: actions/upload-artifact@v4
         with:
