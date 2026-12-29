@@ -1,6 +1,6 @@
 name: Child Android
 # A run without the `child-android` job says so in its name, so nobody takes it for the full suite.
-run-name: ${{ github.event_name == 'workflow_dispatch' && inputs.version_code == '' && (inputs.emulator_only || inputs.e06_mode != '') && format('Emulator only, not a full run ({0})', github.ref_name) || '' }}
+run-name: ${{ github.event_name == 'workflow_dispatch' && inputs.version_code == '' && ((inputs.emulator_only || inputs.e06_mode != '') && format('Emulator only, not a full run ({0})', github.ref_name) || 'Child Android (full)') || '' }}
 
 # The child agent (Android JVM unit tests, no emulator). Until 2026-10-24 this was the `child-android` job of
 # ci.yml and ran on every pull request; now it runs when the agent changes, on main when it changes, and

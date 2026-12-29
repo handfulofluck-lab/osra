@@ -348,7 +348,8 @@ test("an emulator-only run is by hand, off by default, marked, and can't cancel 
   assert.match(emulator, /^    if: github\.event_name != 'workflow_dispatch' \|\| inputs\.version_code == ''$/m);
   // Mutant: share the full run's group, and a series cancels a full run on the same branch.
   assert.match(workflow, /^  group: child-android-.*github\.event_name == 'workflow_dispatch' && \(inputs\.emulator_only \|\| inputs\.e06_mode != ''\) && '-emulator-only' \|\| '' \}\}$/m);
-  assert.match(workflow, /^run-name: .*github\.event_name == 'workflow_dispatch'.*\(inputs\.emulator_only \|\| inputs\.e06_mode != ''\).*Emulator only, not a full run/m);
+  // Mutant: name every run by hand "(full)", and a series would pass for the full run before a merge.
+  assert.match(workflow, /^run-name: \$\{\{ github\.event_name == 'workflow_dispatch' && inputs\.version_code == '' && \(\(inputs\.emulator_only \|\| inputs\.e06_mode != ''\) && format\('Emulator only, not a full run \(\{0\}\)', github\.ref_name\) \|\| 'Child Android \(full\)'\) \|\| '' \}\}$/m);
 });
 
 test("rolling publication is a main push job and stable promotion is a main dispatch job", () => {
