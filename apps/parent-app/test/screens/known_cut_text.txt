@@ -71,6 +71,8 @@ ms | 320-200 | child-consent-revoke | shortened | Taip Maya untuk mengesahkan
 ms | 320-200 | child-consent-revoke | shortened | Tarik balik persetujuan?
 ms | 320-200 | child-web-filter | wordBroken | Kuatkuasakan SafeSearch
 ms | 320-200 | child-web-filter.iphone | wordBroken | Kuatkuasakan SafeSearch
+ms | 320-200 | child-web-filter.iphone-only | wordBroken | Kuatkuasakan SafeSearch
+ms | 320-200 | child-web-filter.iphone-too-many-sites | wordBroken | Kuatkuasakan SafeSearch
 ms | 320-200 | child.app-about-sheet | boxTooSmall | chat_with_strangers
 ms | 320-200 | child.location-tab | shortened | Alamat tidak tersedia
 ms | 320-200 | home.settings-tab | wordBroken | Pemberitahuan amaran
@@ -91,7 +93,6 @@ ms | 320-200 | settings.sign-out-everywhere-dialog | boxTooSmall | Anda perlu lo
 ms | 320-200 | setup-monitoring | shortened | Facebook Lite
 ms | 320-200 | setup-monitoring | shortened | Messenger
 ms | 390-100 | settings-delete-account | shortened | Taip e-mel anda untuk mengesahkan: parent@example.com
-tr | 320-200 | alert-search | boxTooSmall | Kendine zarar verme
 tr | 320-200 | child-consent-revoke | shortened | Onaylamak için Maya yazın
 tr | 320-200 | child-history | boxTooSmall | Yalnızca engellenenler
 tr | 320-200 | child.app-about-sheet | boxTooSmall | chat_with_strangers

@@ -77,10 +77,15 @@ export const ALERT_BODY_KEYS = [
   "alertBodyProtectionEnded",
   // #1372: the family's time zone ends OSRA for a child.
   "alertBodyTimeZoneEnded",
+  // A parent withdrew the consent for a child.
+  "alertBodyConsentWithdrawn",
+  "alertBodyConsentWithdrawnNoName",
   // The server filled the zone and nobody has confirmed it. The app shows the owner the question instead.
   "alertBodyTimeZoneCheck",
   // The owner put the zone right, and protection started again without a new pairing.
   "alertBodyProtectionOnAgain",
+  // Once per family after a restore from a backup: what to look at. The app adds a button to the settings.
+  "alertBodyAfterRestoreCheckSettings",
   "alertBodyUnpairedByParentPin",
   "alertBodyParentPinSet",
   "alertBodyUnlockedByParentPin",
@@ -108,6 +113,7 @@ export const ALERT_BODY_KEYS = [
   "alertBodyAccessibilityRestored",
   "alertBodyBatteryExemptionLost",
   "alertBodyNotificationsOff",
+  "alertBodyPreciseLocationOff",
   "alertBodyPermissionMissing",
   "alertBodyPhoneBlockedScreen",
   "alertBodyComputerPartNotStarted",

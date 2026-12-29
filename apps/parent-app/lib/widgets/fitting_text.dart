@@ -252,6 +252,68 @@ class LargeTextTheme extends StatelessWidget {
   }
 }
 
+/// A [Chip] whose name goes on to more lines when it does not fit on one. Where it fits, it is Flutter's own chip.
+///
+/// Flutter keeps the name on one line and cuts it at the chip's edge.
+class WholeNameChip extends StatelessWidget {
+  const WholeNameChip(this.name, {super.key, this.icon, this.style, this.color, this.side});
+
+  final String name;
+  final IconData? icon;
+  final TextStyle? style;
+  final Color? color;
+  final BorderSide? side;
+
+  static const double _iconSize = 16;
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(builder: (context, constraints) {
+        final theme = Theme.of(context);
+        final icon = this.icon == null ? null : Icon(this.icon, size: _iconSize);
+        Chip chip({Widget? avatar, EdgeInsets? padding, EdgeInsets? labelPadding, required Widget label}) => Chip(
+              visualDensity: VisualDensity.compact,
+              materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+              backgroundColor: color,
+              side: side,
+              avatar: avatar,
+              padding: padding,
+              labelPadding: labelPadding,
+              label: label,
+            );
+
+        final painter = _layOut(context, name, theme.textTheme.labelLarge?.merge(style) ?? style);
+        // Flutter's chip: its border, 8 at each edge, 8 beside the name (4 at 200 % text), and an icon box as wide as the
+        // line is tall.
+        final besideName = (12 - MediaQuery.textScalerOf(context).scale(14) / 14 * 4).clamp(4, 8);
+        final iconBox = icon == null ? 0 : math.max(_iconSize, painter.height);
+        final fits = painter.width + iconBox + 2 * ((side?.width ?? 1) + AppSpace.sm + besideName) <= constraints.maxWidth;
+        painter.dispose();
+        if (fits) return chip(avatar: icon, label: Text(name, style: style));
+
+        // "WhatsApp (second copy)" goes on to the next line at the bracket. Broken inside it, Arabic and Urdu would show
+        // the closing bracket on the wrong side.
+        final lines = name.replaceAllMapped(RegExp(r'\([^)]*\)'), (m) => m[0]!.replaceAll(' ', '\u00A0'));
+        // Flutter measures the name without the margins and the icon, so here they belong to the name.
+        return chip(
+          padding: EdgeInsets.zero,
+          labelPadding: EdgeInsets.zero,
+          label: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: AppSpace.md, vertical: AppSpace.xs),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (icon != null) ...[
+                  IconTheme.merge(data: IconThemeData(color: theme.colorScheme.primary), child: icon),
+                  const SizedBox(width: AppSpace.sm),
+                ],
+                Flexible(child: Text(lines, style: style, softWrap: true, maxLines: 6)),
+              ],
+            ),
+          ),
+        );
+      });
+}
+
 /// A chip whose name may take two lines at large text, where Flutter's own chip cuts it.
 class FittingChip extends StatelessWidget {
   const FittingChip(this.name, {super.key});

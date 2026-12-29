@@ -537,7 +537,8 @@ describe("usage model — ingestion hooks and routes", () => {
     expect(prismaMock.webVisit.findMany.mock.calls[0][0].where).toMatchObject({ childId: "child-1", blocked: true, domain: "example.com" });
 
     // Other family → 403; out-of-range days → 400.
-    const other = await app.inject({ method: "GET", url: "/v1/reports/usage?childId=child-1", headers: authHeader(app, "fam-2") });
+    prismaMock.child.findUnique.mockResolvedValueOnce({ id: "child-1", familyId: "fam-2" });
+    const other = await app.inject({ method: "GET", url: "/v1/reports/usage?childId=child-1", headers: authHeader(app) });
     expect(other.statusCode).toBe(403);
     const bad = await app.inject({ method: "GET", url: "/v1/reports/usage?childId=child-1&days=400", headers: authHeader(app) });
     expect(bad.statusCode).toBe(400);

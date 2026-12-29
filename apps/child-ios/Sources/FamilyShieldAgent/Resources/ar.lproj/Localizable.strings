@@ -6,6 +6,7 @@
 /* %1$@ is the window (وقت النوم, or the routine's name), %2$@ its end time (HH:MM). */
 "block_window_line" = "محجوب بواسطة %1$@ حتى %2$@";
 "block_window_bedtime" = "وقت النوم";
+"block_window_school" = "الساعات المدرسية";
 /* U105: the daily-limit shield (Arabic Language Bureau, 27 Nov). %@ is the reset time, HH:MM with Latin digits, wrapped in FSI/PDI by ShieldText. */
 "daily_title_time_up" = "انتهى الوقت المحدد لليوم";
 "daily_resets_at" = "يتجدّد وقتك الساعة %@";
@@ -40,8 +41,8 @@
 "status_technical_details" = "التفاصيل التقنية";
 "status_device" = "الجهاز";
 "screen_time" = "مدة استخدام الجهاز";
-"screen_time_on" = "مفعّلة";
-"screen_time_off" = "غير مفعّلة";
+"screen_time_on" = "تم السماح";
+"screen_time_off" = "لم يتم السماح";
 "screen_time_not_allowed" = "غير مسموح بها";
 "screen_time_button" = "تشغيل مدة استخدام الجهاز";
 "screen_time_footer_off" = "يحتاج تطبيق أسرة للأطفال إلى «مدة استخدام الجهاز» لتطبيق حدود التطبيقات وقواعد الحظر التي يضعها والدك أو والدتك. اضغط «تشغيل مدة استخدام الجهاز» ثم اسمح بذلك.";
@@ -91,6 +92,14 @@
 "groups_error_choose" = "اختر تطبيقًا واحدًا أو فئة واحدة أو موقعًا واحدًا على الأقل.";
 "groups_error_name" = "اكتب اسمًا للمجموعة.";
 "groups_error_max" = "لا يمكن إضافة أكثر من 20 مجموعة.";
+"always_open" = "التطبيقات المفتوحة دائمًا";
+"always_open_status_footer" = "للوالدين فقط: اختر التطبيقات التي تبقى مفتوحة على جهاز آيفون هذا.";
+"always_open_count" = "%1$d من %2$d";
+"always_open_footer" = "تبقى هذه التطبيقات مفتوحة أثناء القفل ووقت النوم والساعات المدرسية والروتين، وبعد بلوغ الحد اليومي. أما التطبيق الموجود في مجموعة محظورة فيبقى محظورًا. وعند إيقاف الإنترنت مؤقتًا، تُغلق هذه التطبيقات أيضًا.";
+"always_open_remove" = "إزالة الكل";
+"always_open_error_single" = "اختر تطبيقات فردية فقط. لا يمكن إبقاء الفئات أو المواقع مفتوحة دائمًا.";
+"always_open_error_max" = "لا يمكن اختيار أكثر من %d تطبيقًا.";
+"always_open_error_save" = "تعذّر حفظ التطبيقات. حاول مرة أخرى.";
 
 /* #602 Status screen: child name, last sync, Sync now (Bureau, approved by Karim 2026-11-12 12:55Z). */
 "status_child_name" = "الطفل";
@@ -109,7 +118,7 @@
 "ring_explanation" = "يحاول والدك أو والدتك العثور على هذا الهاتف أو التواصل معك. يتوقف الرنين عند إيقافه من تطبيق الوالدين، أو عند إدخال رمز PIN للوالدين هنا. ويتوقف تلقائيًا بعد 5 دقائق.";
 /* #880: Arabic Language Bureau (604 7122208660), copied verbatim. «غير مفعّل» because "off" is a state, and
    «المنبّهات» quotes Apple's own Settings label (rule R8). */
-"alarm_setup_body" = "ليتمكّن والدك أو والدتك من جعل هذا الهاتف يرنّ بصوت عالٍ إذا ضاع.";
+"alarm_setup_body" = "ليتمكّن والدك أو والدتك من جعل هذا الهاتف يرنّ بصوت مرتفع إذا ضاع.";
 "alarm_setup_button" = "السماح بالرنين";
 "alarm_denied_row" = "الرنين غير مفعّل على هذا الجهاز.";
 "alarm_denied_button" = "التفعيل من الإعدادات";
@@ -117,6 +126,19 @@
 "ring_notification_body" = "افتح تطبيق أسرة للأطفال ليُدخل والدك أو والدتك رمز PIN للوالدين.";
 "ring_dismiss" = "فتح تطبيق أسرة للأطفال";
 "ring_alert_ok" = "حسنًا";
+"pin_reset_notice" = "أعاد أهلك تعيين رمز PIN للوالدين";
+
+/* Setup, one permission at a time: the same four stages as the Parent app and Android. */
+"setup_stage_line" = "المرحلة %1$@ من %2$@: %3$@";
+"setup_stage_child_phone" = "هاتف الطفل";
+"setup_stage_finish" = "الإنهاء";
+"setup_connect_title" = "الربط بهاتف أهلك";
+"setup_connect_button" = "ربط";
+"setup_skip" = "التخطي الآن";
+"setup_ringing" = "الرنين";
+"setup_done_title" = "هذا الجهاز محمي الآن";
+"setup_done_missing" = "ما زالت بعض الأذونات متوقفة";
+"setup_finish" = "تم";
 
 /* #2030 SOS: the Android child app's approved lines, word for word (values-ar/strings.xml). %@ is the seconds left, digits 0-9. */
 "sos_need_help" = "هل تحتاج إلى مساعدة الآن؟";
@@ -132,3 +154,26 @@
 "sos_failed_title" = "تعذّر إرسال الاستغاثة.";
 "sos_retry" = "حاول مرة أخرى";
 "sos_close" = "إغلاق";
+
+/* #2031 Ask for help. Drafts until the UI/UX, Arabic and language reviewers have read them. */
+"help_title" = "طلب المساعدة";
+"help_not_emergency" = "هذا ليس للحالات الطارئة. إذا كنت في خطر، فاستخدم زر «استغاثة».";
+"help_readers" = "من يمكنه قراءة رسالتك";
+"help_about_reader" = "إذا كانت المشكلة تتعلق بشخص مذكور هنا، فتحدّث إلى شخص بالغ آخر تثق به.";
+"help_message" = "رسالتك";
+"help_next" = "التالي";
+"help_check" = "راجع رسالتك قبل الإرسال";
+"help_send" = "إرسال";
+"help_change" = "تعديل الرسالة";
+"help_sending" = "جارٍ الإرسال…";
+"help_sent" = "أُرسلت الرسالة";
+"help_sent_body" = "استلم تطبيق أسرة رسالتك. ويمكن لمن في القائمة قراءتها لمدة تصل إلى 30 يومًا.";
+"help_not_sent" = "لم تُرسل الرسالة. حاول مرة أخرى.";
+"help_changed" = "تغيّرت قائمة من يمكنهم قراءة رسالتك. راجع الأسماء، ثم أرسلها مرة أخرى.";
+"help_too_many" = "أرسلت رسائل كثيرة. حاول مرة أخرى لاحقًا. إذا كنت في خطر، فاستخدم زر «استغاثة».";
+"help_refused" = "لا يمكن إرسال هذه الرسالة من هذا الهاتف الآن.";
+"help_unavailable" = "لا يمكن فتح هذه الصفحة الآن. تحقّق من الاتصال وحاول مرة أخرى.";
+"help_earlier" = "الرسائل التي أرسلتها";
+"help_take_back" = "استرجاع";
+"help_take_back_note" = "عند استرجاع الرسالة تُحذف. وقد يكون أحد قرأها قبل ذلك.";
+"help_not_deleted" = "لم تُحذف الرسالة. حاول مرة أخرى.";
