@@ -6370,7 +6370,7 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get whatsappSectionBody =>
-      'احصل على رمز تسجيل دخول من 6 أرقام عبر واتساب. إذا أعددتَ تطبيق مصادقة أيضًا، يطلب أسرة رمزه بدلًا من ذلك.';
+      'احصل على رمز دخول من 6 أرقام عبر واتساب. وإذا أعددت أيضًا تطبيق مصادقة، فسيطلب منك تطبيق أسرة رمزه بدلًا من ذلك.';
 
   @override
   String get whatsappStatusOn => 'رموز واتساب مفعّلة';
@@ -6649,12 +6649,12 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String stUsedOf(String used, String limit) {
-    return 'المستخدم: $used · الحد: $limit';
+    return 'المستخدَم: $used · الحد: $limit';
   }
 
   @override
   String stUsedToday(String used) {
-    return 'المستخدم اليوم: $used';
+    return 'المستخدَم اليوم: $used';
   }
 
   @override

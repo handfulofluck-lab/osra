@@ -540,7 +540,7 @@ A row here is final unless he says otherwise; if he does, the row moves to "Kari
 | Block (the parent's rule, a list) | «حظر», «محظور» | | K |
 | Blocked (what the child's screen says) | «محجوب بواسطة …», «حجب والدك أو والدتك هذا التطبيق» | «محجوب بسبب» on the child's screen | K 11 Nov |
 | Blocked, with the reason (parent app) | «محجوب الآن بسبب {reason}», «محجوب بسبب وقت النوم» | «بواسطة» before a rule's name in the parent app | K 12 Nov |
-| Allow | «سماح» (button), «السماح بـ …» | | K |
+| Allow | «السماح» (button), «السماح بـ …» | | B, #929 |
 | Request access | «اطلب السماح» | | K 31 Oct |
 | Web filter | «تصفية المواقع» | «تصفية الويب», «عامل تصفية الويب», «تصفية الإنترنت», «فلاتر» | K 11 Nov |
 | SafeSearch | «البحث الآمن» | | K |
