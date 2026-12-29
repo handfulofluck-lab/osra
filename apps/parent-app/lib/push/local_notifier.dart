@@ -147,7 +147,10 @@ class VisibleAlert {
       body = l10n.alertBodyProtectionRemovedForUninstall;
     } else if (alert.category == 'update_declined' &&
         alert.metadata['type'] == 'update_blocked') {
-      body = l10n.blockedUpdateBody(alert.metadata['reason']);
+      body = l10n.blockedUpdateBody(
+        alert.metadata['reason'],
+        targetBuild: alert.metadata['targetBuild'],
+      );
     } else {
       body = l10n.alertPushBodyGeneric;
     }
@@ -389,6 +392,29 @@ class FlutterLocalNotifier implements LocalNotifier {
       payload: alert.isUnreadNotice
           ? null
           : 'v1:$generation:${alert.alertId}',
+    );
+  }
+
+  /// A finished text from the server about the account itself (#2397): it belongs to no alert, so a tap only opens
+  /// the app. One id, so a later one takes the place of the one before.
+  Future<void> showAccountMessage(
+    String title,
+    String body, {
+    String? localeCode,
+  }) async {
+    await _ensureInitialised();
+    await _plugin.show(
+      id: _idFor('osra-account'),
+      title: title,
+      body: body,
+      notificationDetails: notificationDetailsFor(
+        VisibleAlert(
+          alertId: 'osra-account',
+          title: title,
+          body: body,
+          localeCode: localeCode,
+        ),
+      ),
     );
   }
 
