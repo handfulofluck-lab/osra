@@ -590,6 +590,7 @@ describe("GET /v1/reports/insights", () => {
       family: { timezone: "UTC" },
       devices: [{ id: "dev-1", platform: "android", status: "online", lastSeen: now }],
     });
+    prismaMock.deviceCommand.findMany.mockResolvedValue([]);
     prismaMock.deviceApp.findMany.mockResolvedValue([
       { packageId: "com.google.android.youtube", label: "YouTube" },
       { packageId: "com.sec.android.app.launcher", label: "One UI Home" },
