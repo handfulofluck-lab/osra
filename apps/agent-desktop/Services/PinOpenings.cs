@@ -71,10 +71,16 @@ public sealed class PinOpenings
     /// <summary>Whether a parent has opened the computer for this Windows account, and the time still runs.</summary>
     public bool IsFor(string account)
     {
-        lock (_gate) return _opening is { } opening && opening.IsFor(account) && !Over(opening);
+        lock (_gate) return _opening is { OnlyTimes: false } opening && opening.IsFor(account) && !Over(opening);
     }
 
-    private bool Over(PinOpening opening) => _firstLook && opening.Minutes is not null || 
+    /// <summary>What a parent's PIN has ended in this account and what stays ended now.</summary>
+    internal PinEnded EndedFor(string account)
+    {
+        lock (_gate) return _opening is { } opening && opening.IsFor(account) && !Over(opening) ? opening.Ended : PinEnded.Nothing;
+    }
+
+    private bool Over(PinOpening opening) => _firstLook && opening.Minutes is not null ||
         PinOpenTime.IsOver(opening, _runningMs(), _start, SecondsInAMinute());
 
     /// <summary>The parent has chosen. False when it couldn't be stored: then nothing may open.</summary>
@@ -87,7 +93,7 @@ public sealed class PinOpenings
                 var now = _runningMs();
                 var id = Guid.NewGuid().ToString();
                 // Not the one on the disk: that one may have ended here without being written.
-                var before = _opening is { } running && !Over(running) ? running : null;
+                var before = _opening is { OnlyTimes: false } running && !Over(running) ? running : null;
                 var opening = PinOpenTime.Open(choice, id, ended, account, before, now, _start);
                 _store.Change(disk =>
                 {
@@ -113,13 +119,14 @@ public sealed class PinOpenings
     /// The opening whose time is over, once: the caller puts back what the PIN had ended. Also writes again what could not be
     /// written before.
     /// </summary>
-    public PinOpening? TakeIfOver()
+    /// <param name="now">What the times say now, so that the parent hears whether the computer is locked again.</param>
+    internal PinOpening? TakeIfOver(DueTimes now)
     {
         lock (_gate)
         {
             var over = _opening is { } opening && Over(opening) ? opening : null;
             _firstLook = false;
-            if (over is not null) End(new PinOpenReport(over.Id, null, over.Ended.IsAnything, _runningMs(), _start));
+            if (over is not null) End(new PinOpenReport(over.Id, null, PinOpenTime.ComesBack(over.Ended, now.Bedtime, now.UsedUpDay).IsAnything, _runningMs(), _start));
             else if (_notStored is not null) Keep(state => state);
             return over;
         }
@@ -135,7 +142,8 @@ public sealed class PinOpenings
         lock (_gate)
         {
             if (_opening is not { } opening) return;
-            End(kind == TrayMessageKind.wind_down ? new PinOpenReport(opening.Id, null, Locked: false, _runningMs(), _start) : null);
+            End(kind == TrayMessageKind.wind_down && !opening.OnlyTimes ? new PinOpenReport(opening.Id, null, Locked: false, _runningMs(), _start) : null,
+                Over(opening) ? null : PinOpenTime.AfterCommand(opening, kind));
         }
     }
 
@@ -150,10 +158,10 @@ public sealed class PinOpenings
     }
 
     /// <summary>Over is over here at once, whether or not the disk takes it now.</summary>
-    private void End(PinOpenReport? report)
+    private void End(PinOpenReport? report, PinOpening? left = null)
     {
-        _opening = null;
-        Keep(state => state with { Opening = null, Reports = report is null ? state.Reports : [.. state.Reports, report] });
+        _opening = left;
+        Keep(state => state with { Opening = left, Reports = report is null ? state.Reports : [.. state.Reports, report] });
     }
 
     private PinOpenState WithNotStored(PinOpenState disk) => _notStored?.Invoke(disk) ?? disk;

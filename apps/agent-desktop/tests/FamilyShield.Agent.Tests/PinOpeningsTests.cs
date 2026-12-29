@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Net;
 using System.Text.Json;
 using FamilyShield.Agent.Services;
@@ -45,16 +46,16 @@ public sealed class PinOpeningsTests
         var openings = New();
         openings.Open(PinOpenChoice.minutes_15, ALock, Child);
         _now += 15 * Minute - 1;
-        Assert.Null(openings.TakeIfOver());
+        Assert.Null(openings.TakeIfOver(DueTimes.None));
         _now += 1;
         Assert.False(openings.IsFor(Child)); // already before the service's next look
-        Assert.Equal(ALock, openings.TakeIfOver()!.Ended);
-        Assert.Null(openings.TakeIfOver());
+        Assert.Equal(ALock, openings.TakeIfOver(DueTimes.None)!.Ended);
+        Assert.Null(openings.TakeIfOver(DueTimes.None));
         Assert.Equal([null, true], Reports.Select(report => report.Locked));
 
         openings.Open(PinOpenChoice.until_locked, ALock, Child);
         _now += 100_000 * Minute;
-        Assert.Null(openings.TakeIfOver());
+        Assert.Null(openings.TakeIfOver(DueTimes.None));
         Assert.True(openings.IsFor(Child));
     }
 
@@ -66,15 +67,15 @@ public sealed class PinOpeningsTests
         openings.Open(PinOpenChoice.minutes_15, ALock, Child);
         _now += 15 * Minute;
         _diskFull = true;
-        Assert.NotNull(openings.TakeIfOver());
+        Assert.NotNull(openings.TakeIfOver(DueTimes.None));
         Assert.False(openings.IsFor(Child));
-        Assert.Null(openings.TakeIfOver());
+        Assert.Null(openings.TakeIfOver(DueTimes.None));
         Assert.NotNull(Store().Now().Opening);
         _diskFull = false;
-        Assert.Null(openings.TakeIfOver());
+        Assert.Null(openings.TakeIfOver(DueTimes.None));
         Assert.Null(Store().Now().Opening);
         Assert.Equal(2, Reports.Count);
-        Assert.Null(openings.TakeIfOver());
+        Assert.Null(openings.TakeIfOver(DueTimes.None));
         Assert.Equal(2, Reports.Count);
     }
 
@@ -88,7 +89,7 @@ public sealed class PinOpeningsTests
         New().Open(choice, ALock, Child);
         var again = New();
         Assert.Equal(goesOn, again.IsFor(Child));
-        Assert.Equal(goesOn, again.TakeIfOver() is null);
+        Assert.Equal(goesOn, again.TakeIfOver(DueTimes.None) is null);
         Assert.Equal(goesOn, again.IsFor(Child));
         (_start, _now) = ("b", 5);
         Assert.Equal(goesOn, New().IsFor(Child));
@@ -119,7 +120,7 @@ public sealed class PinOpeningsTests
         var openings = New();
         openings.Open(PinOpenChoice.minutes_15, ALock, Child);
         _now += 15 * Minute;
-        openings.TakeIfOver();
+        openings.TakeIfOver(DueTimes.None);
         _now += 2 * Minute;
         var sent = new List<(bool, long?)>();
         HttpStatusCode? answer = null;
@@ -173,7 +174,7 @@ public sealed class PinOpeningsTests
         openings.OnCommand(TrayMessageKind.@lock);
         Assert.False(openings.IsFor(Child));
         _diskFull = false;
-        openings.TakeIfOver();
+        openings.TakeIfOver(DueTimes.None);
         Assert.False(New().IsFor(Child));
     }
 
@@ -186,9 +187,9 @@ public sealed class PinOpeningsTests
         var store = new PinOpenStore(() => held ? throw new IOException("held") : _file, text => _file = text, NullLogger.Instance);
         var openings = new PinOpenings(store, () => _now, () => _start, NullLogger.Instance);
         Assert.False(openings.IsFor(Child));
-        openings.TakeIfOver();
+        openings.TakeIfOver(DueTimes.None);
         held = false;
-        openings.TakeIfOver();
+        openings.TakeIfOver(DueTimes.None);
         Assert.False(New().IsFor(Child));
 
         openings.Open(PinOpenChoice.until_locked, ALock, Child);
@@ -196,7 +197,7 @@ public sealed class PinOpeningsTests
         openings.NewPairing();
         Assert.False(openings.Holds("lock"));
         held = false;
-        openings.TakeIfOver();
+        openings.TakeIfOver(DueTimes.None);
         Assert.Empty(Reports);
     }
 
@@ -256,6 +257,95 @@ public sealed class PinOpeningsTests
         Assert.Null(state.PageFor(7, now));
         Send(TrayMessageKind.pause);
         Assert.True(state.Standing(7, now).Pause);
+    }
+
+    private static readonly DueTimes Tonight = new(Released: false, Bedtime: "2026-12-28 21:00-07:00", UsedUpDay: "2026-12-28");
+    private static readonly PinEnded ThisNight = new(Lock: false, Pause: false, Tonight.Bedtime, Tonight.UsedUpDay);
+
+    // Mutants: end every bedtime, not only tonight's; end it in every account; keep it ended after the time; report "not locked".
+    [Fact]
+    public void TheNightAndTheDayStayEndedAsLongAsTheComputerIsOpen()
+    {
+        var openings = New();
+        openings.Open(PinOpenChoice.hour_1, ThisNight, Child);
+        Assert.Equal(PageDue.none, Tonight.Without(openings.EndedFor(Child)).Page);
+        Assert.Equal(PageDue.bedtime, Tonight.Without(openings.EndedFor(Other)).Page);
+        Assert.Equal(PageDue.bedtime, (Tonight with { Bedtime = "2026-12-29 21:00-07:00" }).Without(openings.EndedFor(Child)).Page);
+        Assert.Equal(PageDue.used_up, (Tonight with { UsedUpDay = "2026-12-29" }).Without(openings.EndedFor(Child)).Page);
+        Assert.Equal(PageDue.released, new DueTimes(Released: true).Without(openings.EndedFor(Child)).Page);
+        _now += 60 * Minute;
+        Assert.Equal(PageDue.bedtime, Tonight.Without(openings.EndedFor(Child)).Page);
+        openings.TakeIfOver(Tonight);
+        Assert.True(Reports[^1].Locked);
+
+        openings.Open(PinOpenChoice.minutes_15, ThisNight, Child);
+        _now += 15 * Minute;
+        openings.TakeIfOver(DueTimes.None); // the night has ended meanwhile
+        Assert.False(Reports[^1].Locked);
+    }
+
+    // Mutants: bring the bedtime back with the parent's Unlock, or with the next start; keep it ended after a Lock; let what
+    // is left of the opening open a later lock, or a second report about its end.
+    [Theory]
+    [InlineData(TrayMessageKind.unlock, true)]
+    [InlineData(TrayMessageKind.resume, true)]
+    [InlineData(TrayMessageKind.wind_down, true)]
+    [InlineData(TrayMessageKind.@lock, false)]
+    [InlineData(TrayMessageKind.pause, false)]
+    public void AfterTheParentsNextWordTheNightStaysEndedOrCountsAgain(TrayMessageKind kind, bool ended)
+    {
+        var openings = New();
+        openings.Open(PinOpenChoice.minutes_15, ThisNight with { Lock = true }, Child);
+        openings.OnCommand(kind);
+        var reports = Reports.Count;
+        _now += 60 * Minute;
+        foreach (var each in new[] { openings, New() })
+        {
+            Assert.False(each.IsFor(Child));
+            Assert.Null(each.TakeIfOver(Tonight));
+            Assert.Equal(ended ? ThisNight : PinEnded.Nothing, each.EndedFor(Child));
+            Assert.Equal(PinEnded.Nothing, each.EndedFor(Other));
+        }
+        openings.OnCommand(TrayMessageKind.wind_down);
+        Assert.Equal(reports, Reports.Count);
+        openings.Open(PinOpenChoice.minutes_15, ALock, Other);
+        Assert.False(openings.IsFor(Child));
+        openings.OnCommand(TrayMessageKind.@lock);
+        Assert.Equal(PinEnded.Nothing, openings.EndedFor(Other));
+    }
+
+    // Mutant: a time that was over, but not looked at yet, goes on for the night with the parent's Unlock.
+    [Fact]
+    public void AnUnlockAfterTheTimeBringsNothingBack()
+    {
+        var openings = New();
+        openings.Open(PinOpenChoice.minutes_15, ThisNight, Child);
+        _now += 15 * Minute;
+        openings.OnCommand(TrayMessageKind.unlock);
+        Assert.Equal(PinEnded.Nothing, openings.EndedFor(Child));
+    }
+
+    // Mutants: name a night by the day it ends; give a bedtime with other hours the same name.
+    [Theory]
+    [InlineData("2026-12-28 20:59", "21:00", "07:00", null)]
+    [InlineData("2026-12-28 21:00", "21:00", "07:00", "2026-12-28 21:00-07:00")]
+    [InlineData("2026-12-29 06:59", "21:00", "07:00", "2026-12-28 21:00-07:00")]
+    [InlineData("2026-12-29 06:59", "22:00", "07:00", "2026-12-28 22:00-07:00")]
+    [InlineData("2026-12-29 07:00", "21:00", "07:00", null)]
+    [InlineData("2026-12-29 13:30", "13:00", "14:00", "2026-12-29 13:00-14:00")]
+    public void ANightHasTheNameOfTheDayItBegan(string now, string start, string end, string? night)
+    {
+        var before = CultureInfo.CurrentCulture;
+        CultureInfo.CurrentCulture = new CultureInfo("ar-SA"); // another calendar
+        try
+        {
+            Assert.Equal(night, DuePage.Night(DateTime.Parse(now, CultureInfo.InvariantCulture),
+                TimeOnly.Parse(start, CultureInfo.InvariantCulture), TimeOnly.Parse(end, CultureInfo.InvariantCulture)));
+        }
+        finally
+        {
+            CultureInfo.CurrentCulture = before;
+        }
     }
 
     [Theory]

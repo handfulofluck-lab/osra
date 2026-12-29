@@ -895,6 +895,15 @@ try {
     Start-Service $service
     Assert-Page 'the time of the day is used up' 120
     Assert-Ok 'and the page says so' ((Get-Front).words -like "*$(Get-Word 'en' 'OverlayScreenTimeMessage')*")
+    # Mutants: let this page come back with the next look, a minute later, or never; tell the parent that nothing came back.
+    Set-ItemProperty HKLM:\SOFTWARE\OSRA PinOpenSecondsInAMinute 2 -Type DWord # one hour is two minutes here
+    Unlock 'on a used-up day' $choices[1]; $open = [Diagnostics.Stopwatch]::StartNew()
+    Start-Sleep 90
+    Assert-Ok 'on a used-up day the computer stays open for the chosen time' ((Ask 'input').input -eq 'Default' -and @(Get-Pages).Count -eq 0 -and -not (Test-TrayPage))
+    $came = Wait-Until 60 { Test-Page }; $seconds = [Math]::Round($open.Elapsed.TotalSeconds, 1)
+    Assert-Ok "then the page of the used-up day is in front again ($seconds seconds)" ($came -and $seconds -ge 116 -and (Get-Front).words -like "*$(Get-Word 'en' 'OverlayScreenTimeMessage')*")
+    Assert-Ok 'and the parent hears that the computer is locked again' (Wait-Until 90 { @(Get-Content "$LogDir\api.out.txt" | Where-Object { $_ -like 'pin-*' })[-1] -like 'pin-relock=*"locked":true*' })
+    Remove-ItemProperty HKLM:\SOFTWARE\OSRA PinOpenSecondsInAMinute
     & $probe more $database 'ci-screen' 15 0; if ($LASTEXITCODE) { throw 'The extra time was not written' }
     Assert-Ok 'with extra time from a parent the ordinary desktop is back by itself' ((Wait-Until 90 { @(Get-Pages).Count -eq 0 -and @(Get-Helpers).Count -eq 0 }) -and (Ask 'input').input -eq 'Default')
     }

@@ -7,7 +7,7 @@ namespace FamilyShield.Agent.Services;
 public enum PinOpenChoice { minutes_15, hour_1, until_locked }
 
 /// <summary>What the PIN ended.</summary>
-/// <param name="Bedtime">The bedtime of that night, by the day it began. Null outside a bedtime.</param>
+/// <param name="Bedtime">The bedtime of that night (<see cref="DuePage.Night"/>). Null outside a bedtime.</param>
 /// <param name="UsedUpDay">The day whose time was used up. Null when it wasn't.</param>
 public sealed record PinEnded(bool Lock, bool Pause, string? Bedtime = null, string? UsedUpDay = null)
 {
@@ -26,7 +26,8 @@ public sealed record PinEnded(bool Lock, bool Pause, string? Bedtime = null, str
 /// <param name="AtMs">Windows' running clock at the opening.</param>
 /// <param name="Start">Which start of Windows that clock belongs to.</param>
 /// <param name="Accounts">The Windows accounts in which the PIN was entered. Every other account stays locked.</param>
-public sealed record PinOpening(string Id, int? Minutes, long AtMs, string Start, PinEnded Ended, IReadOnlyList<string> Accounts)
+/// <param name="OnlyTimes">The parent's phone has had the last word about Lock and Pause. Only that night and that day stay ended.</param>
+public sealed record PinOpening(string Id, int? Minutes, long AtMs, string Start, PinEnded Ended, IReadOnlyList<string> Accounts, bool OnlyTimes = false)
 {
     public bool IsFor(string account) => Accounts.Contains(account, StringComparer.OrdinalIgnoreCase);
 }
@@ -72,11 +73,23 @@ internal static class PinOpenTime
     /// What to put back when the time is over. A bedtime comes back only while that same night still runs, and a used-up day
     /// only on that day: over stays over.
     /// </summary>
-    public static PinEnded ComesBack(PinEnded ended, string? bedtimeNow, string today) => ended with
+    public static PinEnded ComesBack(PinEnded ended, string? bedtimeNow, string? usedUpNow) => ended with
     {
         Bedtime = ended.Bedtime == bedtimeNow ? ended.Bedtime : null,
-        UsedUpDay = ended.UsedUpDay == today ? ended.UsedUpDay : null,
+        UsedUpDay = ended.UsedUpDay == usedUpNow ? ended.UsedUpDay : null,
     };
+
+    /// <summary>
+    /// What is left after the parent's next word from the phone, or null. After an Unlock the computer stays open, for the rest
+    /// of that night and that day too. After a Lock they count again.
+    /// </summary>
+    public static PinOpening? AfterCommand(PinOpening opening, TrayMessageKind kind)
+    {
+        var times = opening.Ended with { Lock = false, Pause = false };
+        return kind is TrayMessageKind.@lock or TrayMessageKind.pause || !times.IsAnything
+            ? null
+            : opening with { Minutes = null, Ended = times, OnlyTimes = true };
+    }
 
     /// <summary>
     /// <c>waitedMs</c> of a report: how long ago something happened, or null when the running clock can't tell because Windows

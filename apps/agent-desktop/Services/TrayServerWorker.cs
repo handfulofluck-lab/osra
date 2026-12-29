@@ -72,8 +72,8 @@ public sealed class TrayServerWorker : BackgroundService, ITrayCommandSink
     private readonly AgentConfig _config;
     private readonly TrayServerEvents _events;
     private readonly LocalRuleStore? _store;
-    private PageDue? _toldPage;
-    private PageDue _due; // the last known one, for the page on its own desktop
+    private DueTimes _times = DueTimes.None; // the last known ones
+    private readonly Dictionary<int, PageDue> _told = [];
     private readonly ITrayProcessRegistry? _processRegistry;
     private readonly DesktopRestrictionState _restrictions;
     private readonly IDesktopSessionFallback _fallback;
@@ -151,6 +151,7 @@ public sealed class TrayServerWorker : BackgroundService, ITrayCommandSink
         lock (_gate)
         {
             _openings.OnCommand(message.Kind);
+            TellSlots(); // after a Lock the night and the day that a PIN had ended count again
             if (message.Kind is TrayMessageKind.@lock or TrayMessageKind.pause or TrayMessageKind.unlock or TrayMessageKind.resume
                 or TrayMessageKind.wind_down) _rightPins.Clear();
             _restrictions.ObserveDevice(message, _clock());
@@ -175,11 +176,9 @@ public sealed class TrayServerWorker : BackgroundService, ITrayCommandSink
     {
         if (_events.Pairing is not { } pairing || !pairing.PinIsSet()) return null;
         PageDue due;
-        lock (_gate) due = _due;
+        lock (_gate) due = DueFor(userSid);
         if (due == PageDue.released) return null;
         if (_restrictions.PageFor(sessionId, _clock()) is { } reason && !(userSid is not null && OpenStill(sessionId, userSid))) return reason;
-        lock (_gate)
-            if (_timesOpened.TryGetValue(sessionId, out var at) && Uptime() - at < TimesComeBack) return null;
         return due switch
         {
             PageDue.bedtime => PageReason.Bedtime,
@@ -188,9 +187,8 @@ public sealed class TrayServerWorker : BackgroundService, ITrayCommandSink
         };
     }
 
-    // The PIN opens a page about the times for a minute, like the one of the tray, which looks once a minute.
-    private static readonly TimeSpan TimesComeBack = TimeSpan.FromMinutes(1);
-    private readonly Dictionary<int, TimeSpan> _timesOpened = [];
+    /// <summary>Which page about the times is due in this account: what its parent has ended with the PIN isn't.</summary>
+    private PageDue DueFor(string? userSid) => (userSid is null ? _times : _times.Without(_openings.EndedFor(userSid))).Page;
 
     /// <summary>
     /// The service has started again, or this person has signed in again, while the computer is open for this account. Asked
@@ -214,9 +212,10 @@ public sealed class TrayServerWorker : BackgroundService, ITrayCommandSink
     {
         lock (_gate)
         {
-            if (_openings.TakeIfOver() is null) return;
+            if (_openings.TakeIfOver(_times) is null) return;
             _log.LogInformation("The open time after the parent PIN is over");
             _openedWithPin = false;
+            TellSlots();
             foreach (var sessionId in _restrictions.CloseAgain(_clock()))
             {
                 if (!_slots.TryGetValue(sessionId, out var slot)) continue;
@@ -243,11 +242,12 @@ public sealed class TrayServerWorker : BackgroundService, ITrayCommandSink
                       Uptime() - right.At < TimeToChoose;
             if (!may) _log.LogWarning("A choice of the open time was refused: no right PIN came right before it");
             // First on the disk, then open.
-            if (!may || userSid.Length == 0 || !_openings.Open(choice.Choice, _restrictions.Standing(sessionId, _clock()), userSid))
+            var ended = _restrictions.Standing(sessionId, _clock()) with { Bedtime = _times.Bedtime, UsedUpDay = _times.UsedUpDay };
+            if (!may || userSid.Length == 0 || !_openings.Open(choice.Choice, ended, userSid))
                 return TrayMessages.PinOpenResult(choice.Id!, opened: false);
             _restrictions.OpenedWithPin(sessionId);
             _openedWithPin = true;
-            _timesOpened[sessionId] = Uptime();
+            TellSlots(); // first, so that a page about the times doesn't come back after the unlock
             // One person can have two pages, the tray's and the one on its own desktop. The choice opens both.
             if (_slots.TryGetValue(sessionId, out var slot)) slot.Enqueue(new TrayMessage(TrayMessageKind.unlock));
             return TrayMessages.PinOpenResult(choice.Id!, opened: true);
@@ -415,7 +415,7 @@ public sealed class TrayServerWorker : BackgroundService, ITrayCommandSink
                     }
                     OpenStill(session.SessionId, session.UserSid);
                     var slot = new SessionSlot(session, server, HandleMessage, _log, _restrictions, _clock,
-                        _events.Pairing is { } pairing ? () => Greeting(pairing) : null, () => WindowsShowsItsOwnPage(session.SessionId));
+                        _events.Pairing is { } pairing ? () => Greeting(pairing, session) : null, () => WindowsShowsItsOwnPage(session.SessionId));
                     if (pending is not null)
                     {
                         foreach (var message in pending) slot.Enqueue(message);
@@ -474,14 +474,19 @@ public sealed class TrayServerWorker : BackgroundService, ITrayCommandSink
     }
 
     /// <summary>What every connection begins with: the state, then the page that is due. Null: the pairing is not known yet.</summary>
-    private IReadOnlyList<TrayMessage>? Greeting(ServicePairing pairing)
+    private IReadOnlyList<TrayMessage>? Greeting(ServicePairing pairing, InteractiveSession session)
     {
         if (pairing.State() is not { } state) return null;
-        return DueNow(pairing) is { } due ? [state, TrayMessages.Page(due)] : [state];
+        if (TimesNow(pairing) is not { } times) return [state];
+        lock (_gate)
+        {
+            _times = times;
+            return [state, TrayMessages.Page(_told[session.SessionId] = DueFor(session.UserSid))];
+        }
     }
 
     /// <summary>Null when the service does not know it; then the page in the account stays as it is.</summary>
-    private PageDue? DueNow(ServicePairing pairing)
+    private DueTimes? TimesNow(ServicePairing pairing)
     {
         if (_store is null) return null;
         try
@@ -489,25 +494,34 @@ public sealed class TrayServerWorker : BackgroundService, ITrayCommandSink
             // A file from an earlier version gets its name for the pairing only after the start, so ask again.
             if (pairing.Pairing is null) pairing.State();
             // Without a pairing, or just after one, the store still holds the family before.
-            return pairing.Pairing is { } id && _store.EnrollmentMatches(id) ? DuePage.At(_store, DateTime.Now) : PageDue.none;
+            return pairing.Pairing is { } id && _store.EnrollmentMatches(id) ? DuePage.Times(_store, DateTime.Now) : DueTimes.None;
         }
         catch (Exception ex)
         {
             _log.LogError(ex, "Could not find out which page is due");
-            _toldPage = null; // so that every tray hears the next answer
+            lock (_gate) _told.Clear(); // so that every tray hears the next answer
             return null;
         }
     }
 
     internal void TellPageDue()
     {
-        if (_events.Pairing is not { } pairing || DueNow(pairing) is not { } due) return;
+        if (_events.Pairing is not { } pairing || TimesNow(pairing) is not { } times) return;
         lock (_gate)
         {
-            _due = due;
-            if (due == _toldPage) return;
-            _toldPage = due;
-            foreach (var slot in _slots.Values) slot.TellIfGreeted(TrayMessages.Page(due));
+            _times = times;
+            TellSlots();
+        }
+    }
+
+    /// <summary>Every tray hears what is due in its own account, and only when that has changed.</summary>
+    private void TellSlots()
+    {
+        foreach (var (sessionId, slot) in _slots)
+        {
+            var due = DueFor(slot.UserSid);
+            if (_told.TryGetValue(sessionId, out var told) && told == due) continue;
+            if (slot.TellIfGreeted(TrayMessages.Page(due))) _told[sessionId] = due;
         }
     }
 
@@ -721,10 +735,14 @@ public sealed class TrayServerWorker : BackgroundService, ITrayCommandSink
         // Everybody's tray learns it, so a second pairing window closes too.
         void TellEverybody()
         {
-            if (_events.Pairing is not { } pairing || Greeting(pairing) is not { } greeting) return;
-            lock (_gate)
-                foreach (var slot in _slots.Values)
-                    foreach (var message in greeting) slot.Enqueue(message);
+            if (_events.Pairing is not { } pairing) return;
+            SessionSlot[] slots;
+            lock (_gate) slots = [.. _slots.Values];
+            foreach (var slot in slots)
+            {
+                if (Greeting(pairing, slot.Session) is not { } greeting) return;
+                foreach (var message in greeting) slot.Enqueue(message);
+            }
             told = true;
         }
 
@@ -794,6 +812,8 @@ public sealed class TrayServerWorker : BackgroundService, ITrayCommandSink
         private long _reportedAt;
 
         public int SessionId => _session.SessionId;
+        public string UserSid => _session.UserSid;
+        public InteractiveSession Session => _session;
         public bool IsCompleted => _completed;
 
         public SessionSlot(InteractiveSession session, ITrayServer server,
@@ -895,9 +915,10 @@ public sealed class TrayServerWorker : BackgroundService, ITrayCommandSink
         }
 
         /// <summary>For what the greeting says anyway, so that nothing piles up for a tray that never comes.</summary>
-        public void TellIfGreeted(TrayMessage message)
+        public bool TellIfGreeted(TrayMessage message)
         {
             if (_greeted) Enqueue(message);
+            return _greeted;
         }
 
         public Task RunAsync(CancellationToken cancellationToken = default)

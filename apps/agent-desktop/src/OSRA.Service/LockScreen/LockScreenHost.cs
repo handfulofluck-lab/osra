@@ -132,7 +132,7 @@ internal sealed class LockScreenHost : BackgroundService, ILockScreens
         foreach (var (sessionId, userSid, _) in people)
         {
             LookAt(sessionId, userSid);
-            if (LookAtTheTray(sessionId) is not { } tray) continue;
+            if (LookAtTheTray(sessionId, userSid) is not { } tray) continue;
             pages.Add(new { session = sessionId, page = tray ? "tray" : "own", inFront = _worker.PageInFrontIn(sessionId) });
         }
         Write(JsonSerializer.Serialize(pages));
@@ -151,9 +151,9 @@ internal sealed class LockScreenHost : BackgroundService, ILockScreens
     /// Null without a lock, otherwise whether the tray's page is the one that counts. That one can be covered for longer, so
     /// after ten seconds the parent is told in the same way as for the other page.
     /// </summary>
-    private bool? LookAtTheTray(int sessionId)
+    private bool? LookAtTheTray(int sessionId, string userSid)
     {
-        var locked = _worker.PageFor(sessionId) is not null;
+        var locked = _worker.PageFor(sessionId, userSid) is not null;
         var tray = StateOf(sessionId) == ScreenState.None;
         var covered = locked && tray ? _worker.TrayPageCovered(sessionId) : false;
         bool tooLong;

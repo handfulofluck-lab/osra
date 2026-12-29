@@ -219,14 +219,13 @@ public sealed class LockScreenTests : IDisposable
         Assert.Empty(withoutPin.Opened);
     }
 
-    // Mutants: leave the page about the times to the tray; close a parent's lock with it; let it come back at once after
-    // the PIN, or never; keep it while the plan is paused.
+    // Mutants: leave the page about the times to the tray; close a parent's lock with it; end it with the PIN alone; let it
+    // come back before the chosen time is over, or never; keep it while the plan is paused.
     [Fact]
     public async Task ThePageOfAUsedUpDayIsOnItsOwnDesktopToo()
     {
         using var home = new Home(_dir);
-        var uptime = TimeSpan.FromHours(5);
-        home.Worker.Uptime = () => uptime;
+        const string child = "S-1-5-21-1";
         void Rules(string? service, int version) => Assert.True(home.Store.Sync(new RuleSetDto
         {
             Service = service, ServiceVersion = version, ScreenTime = new ScreenTimeRuleDto { DailyLimitMinutes = 60 },
@@ -239,10 +238,19 @@ public sealed class LockScreenTests : IDisposable
         Assert.Equal(PageReason.UsedUp, home.Worker.PageFor(7));
         await home.Lock();
         Assert.Equal(PageReason.Locked, home.Worker.PageFor(7));
-        await home.Host.CheckPin(7, new ScreenMessage(ScreenMessageKind.pin) { Id = Guid.NewGuid().ToString("N"), Text = "4821" });
-        Assert.Null(home.Worker.PageFor(7));
-        uptime += TimeSpan.FromSeconds(61);
-        Assert.Equal(PageReason.UsedUp, home.Worker.PageFor(7));
+        var id = Guid.NewGuid().ToString("N");
+        await home.Host.CheckPin(7, new ScreenMessage(ScreenMessageKind.pin) { Id = id, Text = "4821" });
+        Assert.Equal(PageReason.Locked, home.Worker.PageFor(7, child));
+        await home.Host.OpenWithPin(7, new ScreenMessage(ScreenMessageKind.open) { Id = id, Choice = PinOpenChoice.minutes_15 });
+        home.Running += 15 * 60_000 - 1;
+        home.Worker.TellPageDue();
+        Assert.Null(home.Worker.PageFor(7, child));
+        Assert.Equal(PageReason.UsedUp, home.Worker.PageFor(7, "S-1-5-21-2"));
+        home.Running += 1;
+        home.Worker.EndOpenTime();
+        Assert.Equal(PageReason.Locked, home.Worker.PageFor(7, child));
+        await home.Worker.SendAsync(new TrayMessage(TrayMessageKind.unlock));
+        Assert.Equal(PageReason.UsedUp, home.Worker.PageFor(7, child));
         Rules("paused", 2);
         home.Worker.TellPageDue();
         Assert.Null(home.Worker.PageFor(7));
@@ -580,6 +588,7 @@ public sealed class LockScreenTests : IDisposable
         private int _alerts;
         public List<Screen> Opened { get; } = [];
         public TimeSpan Now { get; set; } = TimeSpan.FromHours(1);
+        public long Running { get; set; } = 1_000;
         public bool SwitchedOn { get; set; } = true;
         public List<string> Records { get; } = [];
         public int RefuseAlerts { get; set; }
@@ -605,10 +614,13 @@ public sealed class LockScreenTests : IDisposable
             _store = new LocalRuleStore(NullLogger<LocalRuleStore>.Instance, Path.Combine(dir, "agent.db"), Path.Combine(dir, "status.json"));
             _store.Initialize();
             _store.CommitEnrollmentBoundary("enrollment-1", hasFractionalCarry: false);
+            string? record = null;
+            var openings = new PinOpenings(new PinOpenStore(() => record, text => record = text, NullLogger.Instance),
+                () => Running, () => "this start", NullLogger.Instance);
             Worker = new TrayServerWorker(this, new NoPipes(), NullLogger<TrayServerWorker>.Instance,
                 new ForegroundActivityAccumulator(_store),
                 new ApiClient(new HttpClient(this) { BaseAddress = new Uri("https://unit.test") }, config),
-                config, new TrayServerEvents { Pairing = pairing }, store: _store);
+                config, new TrayServerEvents { Pairing = pairing }, store: _store, openings: openings);
             Host = new LockScreenHost(Worker, this, NullLogger<LockScreenHost>.Instance)
             {
                 SwitchedOn = () => SwitchedOn,
