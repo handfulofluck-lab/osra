@@ -422,7 +422,8 @@ try {
     Assert-InFront 'while another window wants to be in front all the time'
     $before = Get-CountedPins; $seen = @()
     # Where the page doesn't have the keys, the PIN goes straight into the field.
-    if (Get-InFrontOfThePage) { Send-Entry @(Get-TypingWindows)[0] 'Unlock' @($digits) }
+    $way = if (Get-InFrontOfThePage) { 'straight into the field' } else { 'with real keys' }
+    if ($way -eq 'straight into the field') { Send-Entry @(Get-TypingWindows)[0] 'Unlock' @($digits) }
     else {
         # For the day a digit is lost: who was in front at each key, and how many digits there were. Never which.
         $typing = @(Get-TypingWindows)[0]; $field = @([Ui]::Parts($typing, 'EDIT'))[0]; $seen = @(); $clock = [Diagnostics.Stopwatch]::StartNew()
@@ -433,6 +434,7 @@ try {
         Send-Keys Enter
     }
     $opened20 = Wait-Until 20 { @(Get-TypingWindows).Count -eq 0 }
+    Write-Host "  the PIN went $way"
     if (-not $opened20) { if ($seen) { $seen | ForEach-Object { Write-Host "  $_" } }; Show-Entry $before }
     Assert-Ok 'the PIN that was typed meanwhile is complete and opens the page' $opened20
     Close-Windows
