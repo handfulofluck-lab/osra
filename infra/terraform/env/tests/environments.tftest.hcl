@@ -1178,6 +1178,14 @@ run "production_settings" {
     condition     = length(aws_cloudwatch_metric_alarm.redis_memory) == 2 && length(aws_cloudwatch_metric_alarm.this) == 10
     error_message = "production needs a memory alarm per cache node, the eight service alarms and the two e-mail reputation alarms"
   }
+  # Either node can be the primary, and one that is out of credits slows every request (drill of 29 Dec 2026, #1501).
+  assert {
+    condition = (length(aws_cloudwatch_metric_alarm.redis_cpu_credits) == 2
+      && alltrue([for a in aws_cloudwatch_metric_alarm.redis_cpu_credits : a.metric_name == "CPUCreditBalance" && a.comparison_operator == "LessThanThreshold" && length(a.alarm_actions) == 1])
+      && alltrue([for a in aws_cloudwatch_metric_alarm.redis_cpu_credits : a.statistic == "Minimum" && a.threshold == 30 && a.period == 300 && a.evaluation_periods == 3])
+    && length(distinct([for a in aws_cloudwatch_metric_alarm.redis_cpu_credits : a.dimensions.CacheClusterId])) == 2)
+    error_message = "production needs an alarm per burstable cache node when its lowest CPU credit balance stays under 30 for three five-minute readings, sent to the alarm topic"
+  }
   assert {
     condition     = length(aws_wafv2_web_acl_association.api) == 1 && length(aws_sns_topic_subscription.alarms_email) == 1
     error_message = "production needs the WAF on the ALB and the alarm e-mail subscription"
@@ -1237,6 +1245,10 @@ run "production_settings" {
   assert {
     condition     = one([for x in jsondecode(aws_ecs_task_definition.db_admin[0].container_definitions)[0].environment : x.value if x.name == "CHECKPOINT_DISABLE"]) == "1"
     error_message = "the db-admin task must not look up Prisma's update server"
+  }
+  assert {
+    condition     = strcontains(local.db_admin_script, "&options=-c%20lock_timeout%3D5s\"\nnode_modules/.bin/prisma migrate deploy")
+    error_message = "a migration must give up on a held table after 5 seconds"
   }
   assert {
     condition     = [for x in jsondecode(aws_ecs_task_definition.db_admin[0].container_definitions)[0].secrets : x.valueFrom][0] == "arn:aws:secretsmanager:eu-central-1:000000000000:secret:rds-master:password::"
@@ -3767,6 +3779,33 @@ run "closed_exit_needs_the_private_aws_endpoints" {
   }
 
   expect_failures = [var.closed_exit]
+}
+
+run "staging_cache_credit_alarm_tells_nobody" {
+  command = plan
+
+  variables {
+    api_image = "example/api:test"
+  }
+
+  assert {
+    condition     = length(aws_cloudwatch_metric_alarm.redis_cpu_credits) == 1 && length(coalesce(aws_cloudwatch_metric_alarm.redis_cpu_credits[0].alarm_actions, [])) == 0
+    error_message = "staging has one alarm on low CPU credits, for its one cache node, and it sends nothing"
+  }
+}
+
+run "a_cache_node_without_credits_has_no_credit_alarm" {
+  command = plan
+
+  variables {
+    api_image       = "example/api:test"
+    redis_node_type = "cache.m7g.large"
+  }
+
+  assert {
+    condition     = length(aws_cloudwatch_metric_alarm.redis_cpu_credits) == 0
+    error_message = "a cache node that is not burstable has no CPU credits, so there is nothing to watch"
+  }
 }
 
 run "staging_has_no_closed_exit" {

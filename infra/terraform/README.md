@@ -616,7 +616,7 @@ assuming a role from the management-account deployer (no key inside the producti
 | Cache | 1 node, plaintext | primary + replica, automatic failover, **TLS** (`rediss://`, which ioredis handles on its own — `services/api/test/redis-url-tls.test.ts`) |
 | HTTPS | `api.staging.osratech.com` | `api.osratech.com`, TLS 1.2/1.3 policy, HTTP → HTTPS 301 |
 | WAF | none | AWS managed IP-reputation, known-bad-inputs and common rules; per-IP rate rule (2,000 / 5 min) in **count** mode for the first two weeks |
-| Alarms | Redis memory, no action | SNS topic `osra-production-alarms` (e-mail to **two different addresses**, `alarm_email` and `alarm_email_secondary`) for ALB 5xx, unhealthy targets, ECS CPU/memory, RDS CPU/storage/connections, Redis memory per node |
+| Alarms | Redis memory and low CPU credits, no action | SNS topic `osra-production-alarms` (e-mail to **two different addresses**, `alarm_email` and `alarm_email_secondary`) for ALB 5xx, unhealthy targets, ECS CPU/memory, RDS CPU/storage/connections, Redis memory and low CPU credits per node |
 | Budget | hand-made `osra-monthly` | `osra-production-monthly`, US$400: forecast 100%, actual 80% and 100%, to both alarm addresses |
 | Logs / secrets | 14 days / 0-day recovery | **exactly 90 days** (the privacy policy promises at most 90) / 7-day recovery |
 | Database TLS | `rds.force_ssl = 1` in `osra-staging-postgres16` | the same, pinned in `osra-production-postgres16` |
@@ -680,13 +680,17 @@ without backups.
    Rotating later (`--rotate-all`) signs every user out and orphans data sealed with the old vault key, so on a
    stack with users it is a planned operation.
 7. **Schema phase:** plan again (env, `OSRA_PROD_PHASE=schema`, the default): the first time it creates everything but
-   the service; on an upgrade it registers only the new task definition. Apply it with `OSRA_PROD_APPLY=yes`: after
-   the apply, `up.sh` assumes the production role for its CLI calls, checks the account, takes a manual RDS snapshot
+   the service (the very first time, with no state yet, with `OSRA_PROD_FIRST=yes`); on an upgrade it registers only the
+   two new task definitions, the API's and db-admin's. A state that can't be read stops it. Apply it with `OSRA_PROD_APPLY=yes`: after
+   the apply, `up.sh` assumes the production role for its CLI calls, checks the account, makes a backup
    and runs the **db-admin** task (`env/db_admin.tf`): `prisma migrate deploy` as the master user (password from the
    RDS-managed secret), then it creates `osra_api`, sets its password as a SCRAM-SHA-256 verifier computed in the
    task (the password itself never appears in SQL or a database log) and grants it rows only — no DDL, no
    ownership. The task has its own execution role; the API's role cannot read the master or the osra_api password. The API itself
    connects as `osra_api` with `DATABASE_TLS_VERIFY=required` and Prisma's verifying TLS form.
+   Before the backup, `up.sh` refuses when the two tasks have different images. A migration gives up after 5 seconds on
+   a table that somebody holds: look at `_prisma_migrations` first, mark the entry with `prisma migrate resolve
+   --rolled-back <name>`, and only then run it again.
 8. **Service phase:** `OSRA_PROD_PHASE=service`, plan, read, apply: creates the service or rolls it onto the new task
    definition.
    Plan and apply first compare the **dates** of the stored values with `lib/secret-dates.sh` and refuse when a value is
