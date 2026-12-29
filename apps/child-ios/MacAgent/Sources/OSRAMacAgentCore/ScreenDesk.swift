@@ -122,9 +122,20 @@ public actor ScreenDesk: DeviceShielding {
 
     func reason() -> ScreenNotice.Reason { wanted().reason }
 
+    /// A Lock that starts later than now was written while the clock was wrong: it starts now, so that it still ends
+    /// after 24 hours.
+    private func currentLock(at now: Date) -> ScreenLock? {
+        guard var lock = environment.store.read() else { return nil }
+        if lock.lockedAt > now {
+            lock.lockedAt = now
+            try? environment.store.write(lock)
+        }
+        return lock
+    }
+
     private func wanted() -> ScreenNotice {
         let now = environment.now()
-        if let lock = environment.store.read() {
+        if let lock = currentLock(at: now) {
             if now < lock.end { return ScreenNotice(.locked) }
             try? environment.store.clear()
             environment.log("event=lock_ended reason=time_limit")
@@ -145,7 +156,7 @@ public actor ScreenDesk: DeviceShielding {
         let asked = environment.now()
         do {
             // The same unconfirmed command, offered again, must not move the 24-hour end; a new Lock does.
-            let current = environment.store.read()
+            let current = currentLock(at: asked)
             let isOfferedAgain = current.map { !$0.confirmed && asked < $0.end } ?? false
             if !isOfferedAgain { try environment.store.write(ScreenLock(lockedAt: asked)) }
         } catch {
