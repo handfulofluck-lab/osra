@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:familyshield_parent/features/settings/reauth_dialog.dart';
+import 'package:familyshield_parent/l10n/l10n.dart';
 
 import 'test_app.dart';
 
@@ -83,6 +84,16 @@ void main() {
     await tester.pumpAndSettle();
     expect(harness.proof, isNotNull);
     expect(harness.proof!.code, '123456');
+  });
+
+  // #2521: Confirm it's you dialog uses accountPasswordLabel (no helper line, no bare passwordLabel).
+  testWidgets('#2521 labels the password field with accountPasswordLabel and omits passwordLabel', (tester) async {
+    final en = lookupAppLocalizations(const Locale('en'));
+    await open(tester);
+    expect(find.text(en.accountPasswordLabel), findsOneWidget);
+    expect(find.text(en.passwordLabel), findsNothing);
+    expect(find.text(en.accountPasswordNotPin), findsNothing,
+        reason: 'Confirm it is you uses label only, no helper line');
   });
 }
 

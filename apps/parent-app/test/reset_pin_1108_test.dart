@@ -267,6 +267,23 @@ void main() {
       expect(textField(tester, 'resetPinRepeat').controller!.text, '47294729');
     });
 
+    // #2521: Reset PIN uses accountPasswordLabel + accountPasswordNotPin helper, hidden while wrong-password error stands.
+    testWidgets('#2521 shows account password label and hides helper while a refused-password error stands',
+        (tester) async {
+      final server = _Server()..onPost = () => const FakeHttpError(401, {'error': 'reauth_failed'});
+      await pump(tester, server, ResetPinScreen(device: _device()));
+      expect(find.text(en.accountPasswordLabel), findsOneWidget);
+      expect(find.text(en.passwordLabel), findsNothing);
+      expect(find.text(en.accountPasswordNotPin), findsOneWidget);
+
+      await fill(tester);
+      await send(tester);
+      expect(find.byKey(const ValueKey('resetPinError')), findsOneWidget);
+      expect(find.text(en.accountPasswordNotPin), findsNothing,
+          reason: 'helper line must be hidden while the refused-password error stands');
+      await close(tester);
+    });
+
     testWidgets('the PIN and the password can each be shown, and are hidden again after sending', (tester) async {
       final server = _Server();
       await pump(tester, server, ResetPinScreen(device: _device()));

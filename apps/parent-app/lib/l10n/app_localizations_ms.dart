@@ -171,6 +171,12 @@ class AppLocalizationsMs extends AppLocalizations {
   String get passwordLabel => 'Kata laluan';
 
   @override
+  String get accountPasswordLabel => 'Kata laluan akaun OSRA';
+
+  @override
+  String get accountPasswordNotPin => 'Bukan PIN ibu bapa.';
+
+  @override
   String get mfaLoginStepTitle => 'Masukkan kod 6 digit anda';
 
   @override

@@ -47,6 +47,8 @@
   "invalidServer": "Masukkan pelayan yang sah, cth. http://192.168.1.5:3000",
   "emailLabel": "E-mel",
   "passwordLabel": "Kata laluan",
+  "accountPasswordLabel": "Kata laluan akaun OSRA",
+  "accountPasswordNotPin": "Bukan PIN ibu bapa.",
   "mfaLoginStepTitle": "Masukkan kod 6 digit anda",
   "mfaLoginStepBody": "Pengesahan dua langkah dihidupkan untuk akaun ini. Buka aplikasi pengesah anda dan masukkan kod yang dipaparkan untuk OSRA.",
   "mfaLoginVerify": "Sahkan",

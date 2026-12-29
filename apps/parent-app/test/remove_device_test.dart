@@ -1,6 +1,7 @@
 import 'package:dio/dio.dart';
 import 'package:familyshield_parent/api/client.dart' show shouldRefreshOn401;
 import 'package:familyshield_parent/features/children/child_detail_screen.dart';
+import 'package:familyshield_parent/l10n/l10n.dart';
 import 'package:familyshield_parent/providers/auth_provider.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -414,6 +415,48 @@ void main() {
       },
     );
   }
+
+  // #2521: Remove device labels the field "OSRA account password" with helper "Not the parent PIN."
+  // and drops the helper while a refused-password error stands. Mutant: revert to passwordLabel or keep helperText on error.
+  testWidgets('#2521 shows account password label, hides helper on wrong password, and fits 320px at 200% (en/ar)',
+      (tester) async {
+    final en = lookupAppLocalizations(const Locale('en'));
+    await _pump(
+      tester,
+      deleteHandler: (_) => const FakeHttpError(401, {'error': 'reauth_failed'}),
+    );
+    await _openConfirmation(tester);
+    expect(find.text(en.accountPasswordLabel), findsOneWidget);
+    expect(find.text(en.passwordLabel), findsNothing);
+    expect(find.text(en.accountPasswordNotPin), findsOneWidget);
+
+    await tester.enterText(find.byKey(const ValueKey('removeDevicePasswordField')), 'WrongPass!');
+    await tester.pump();
+    await tester.tap(find.byKey(const ValueKey('removeDeviceConfirmButton')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('removeDeviceError')), findsOneWidget);
+    expect(find.text(en.accountPasswordNotPin), findsNothing,
+        reason: 'helper line must be hidden while the refused-password error stands');
+
+    // Clear error by typing -> helper line returns.
+    await tester.enterText(find.byKey(const ValueKey('removeDevicePasswordField')), 'NextPass!');
+    await tester.pump();
+    expect(find.byKey(const ValueKey('removeDeviceError')), findsNothing);
+    expect(find.text(en.accountPasswordNotPin), findsOneWidget);
+
+    for (final locale in const [Locale('en'), Locale('ar')]) {
+      final l10n = lookupAppLocalizations(locale);
+      await _pump(tester, locale: locale, size: const Size(320, 568), textScale: 2.0);
+      await tester.tap(find.byKey(const ValueKey('deviceActionsMenu-dev-1')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(l10n.removeDevice));
+      await tester.pumpAndSettle();
+      expect(find.text(l10n.accountPasswordLabel), findsOneWidget);
+      expect(find.text(l10n.passwordLabel), findsNothing);
+      expect(find.text(l10n.accountPasswordNotPin), findsOneWidget);
+      expect(tester.takeException(), isNull, reason: 'no overflow at 320px/200% (${locale.languageCode})');
+    }
+  });
 }
 
 Future<_RemoveDeviceFixture> _pump(

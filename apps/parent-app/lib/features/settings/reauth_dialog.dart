@@ -102,7 +102,7 @@ class _ReauthDialogState extends State<ReauthDialog> {
           Text(widget.explanation ?? _askText(l10n)),
           const SizedBox(height: AppSpace.md),
           FittingLabel(
-            label: l10n.passwordLabel,
+            label: l10n.accountPasswordLabel,
             iconsInField: 1,
             width: FittingLabel.dialogFieldWidth(context),
             builder: (context, label) => TextField(

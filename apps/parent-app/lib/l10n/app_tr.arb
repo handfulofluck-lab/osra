@@ -47,6 +47,8 @@
   "invalidServer": "Geçerli bir sunucu girin, örn. http://192.168.1.5:3000",
   "emailLabel": "E-posta",
   "passwordLabel": "Şifre",
+  "accountPasswordLabel": "OSRA hesap şifresi",
+  "accountPasswordNotPin": "Ebeveyn PIN'i değil.",
   "mfaLoginStepTitle": "6 haneli kodunuzu girin",
   "mfaLoginStepBody": "Bu hesapta iki adımlı doğrulama açık. Kimlik doğrulayıcı uygulamanızı açın ve OSRA için gösterilen kodu girin.",
   "mfaLoginVerify": "Doğrula",
