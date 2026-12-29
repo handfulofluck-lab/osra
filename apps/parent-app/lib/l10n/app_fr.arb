@@ -6,7 +6,7 @@
   "deleteAccountSelfWarning": "Cela supprime votre compte et vous déconnecte. La famille et ses enfants restent.",
   "deleteAccountFamilyStopsTitle": "Ce qui est supprimé",
   "deleteAccountFamilyStopsData": "Données de chaque enfant : historique de localisation, activité sur les applications et le Web et analyses de chat.",
-  "deleteAccountFamilyStopsDevices": "Chaque appareil associé est dissocié et l’agent cesse la surveillance.",
+  "deleteAccountFamilyStopsDevices": "Chaque appareil associé est dissocié et OSRA Kids cesse la surveillance.",
   "deleteAccountFamilyStopsParents": "Le compte de tous les parents, y compris le vôtre.",
   "deleteAccountSelfStopsTitle": "Ce qui est supprimé",
   "deleteAccountSelfStopsAccount": "Votre compte et vos identifiants de connexion. La famille continue de fonctionner sans vous.",
@@ -24,7 +24,6 @@
   "deleteAccountBusy": "Suppression…",
   "deleteAccountPasswordRequired": "Entrez votre mot de passe. Un code seul ne peut pas supprimer un compte.",
   "deleteAccountReauthFailed": "Ce mot de passe ou code n’a pas été accepté. Rien n’a été supprimé.",
-  "deleteAccountMfaReenroll": "Votre compte nécessite la vérification en deux étapes, mais aucune application d’authentification n’est configurée. Configurez-en une d’abord.",
   "deleteAccountConsentHeld": "Vous détenez des preuves de consentement pour un enfant d’une autre famille ; ce compte ne peut donc pas encore être supprimé.",
   "deleteAccountOnlyOwner": "Seul le propriétaire de la famille peut supprimer la famille.",
   "deleteAccountOwnerMustUseFamily": "Ce compte est propriétaire de la famille, alors utilisez plutôt la suppression de la famille.",
@@ -184,9 +183,11 @@
       }
     }
   },
-  "pauseInternetBody": "Les apps éducatives restent accessibles.",
+  "pauseInternetBody": "Les sites web et les applications qui ont besoin d’Internet ne fonctionnent plus jusqu’à la reprise. Sur les téléphones et les tablettes, les applications de votre liste « Toujours autorisé » restent accessibles. Sur iPhone et iPad, toutes les autres applications, sauf Téléphone, se ferment aussi.",
   "internetRetryPause": "Renvoyer la demande de pause à tous les appareils",
   "internetRetryResume": "Renvoyer la demande de reprise à tous les appareils",
+  "internetRetryPauseSentence": "Renvoyer la demande de pause à tous les appareils.",
+  "internetRetryResumeSentence": "Renvoyer la demande de reprise à tous les appareils.",
   "resumeInternetBody": "Les règles définies pour les applications et les sites restent en vigueur.",
   "pause": "Mettre en pause",
   "resume": "Reprendre",
@@ -366,7 +367,7 @@
       }
     }
   },
-  "commandRefusedBackgroundLocation": "{command} n’a pas été envoyé à {device} : l’autorisation de localisation « Toujours autoriser » n’est pas accordée sur le téléphone ; la localisation et les alertes de zone géographique ne peuvent donc pas fonctionner. Demandez à votre enfant d’ouvrir OSRA Kids et de l’accorder.",
+  "commandRefusedBackgroundLocation": "{command} n’a pas été envoyé à {device} : l’autorisation de localisation « Toujours autoriser » n’est pas accordée sur l’appareil ; la localisation et les alertes de zone géographique ne peuvent donc pas fonctionner. Demandez à votre enfant d’ouvrir OSRA Kids et de l’accorder.",
   "@commandRefusedBackgroundLocation": {
     "placeholders": {
       "command": {
@@ -377,7 +378,7 @@
       }
     }
   },
-  "commandRefusedLocationPermission": "{command} n’a pas été envoyé à {device} : le téléphone n’a pas d’autorisation de localisation. Demandez à votre enfant d’ouvrir OSRA Kids et d’accorder l’accès à la localisation.",
+  "commandRefusedLocationPermission": "{command} n’a pas été envoyé à {device} : l’appareil n’a pas d’autorisation de localisation. Demandez à votre enfant d’ouvrir OSRA Kids et d’accorder l’accès à la localisation.",
   "@commandRefusedLocationPermission": {
     "placeholders": {
       "command": {
@@ -388,13 +389,13 @@
       }
     }
   },
-  "commandRefusedLockScreen": "Le verrouillage ne peut pas rester actif sur le téléphone de votre enfant. Activez le service d’accessibilité d’OSRA Kids sur cet appareil.",
+  "commandRefusedLockScreen": "Le verrouillage ne peut pas rester actif sur l’appareil de votre enfant. Activez le service d’accessibilité d’OSRA Kids sur cet appareil.",
   "commandRefusedLockScreenIos": "Ouvrez OSRA Kids sur l’iPhone de votre enfant et autorisez l’accès à « Temps d’écran ».",
   "commandRefusedLockScreenUnknownDevice": "Ouvrez OSRA Kids sur l’appareil de votre enfant et terminez les étapes d’autorisation.",
-  "commandRefusedWebFilter": "Le filtre Web n’est pas configuré sur le téléphone de votre enfant ; l’accès à Internet n’a donc pas été suspendu.",
-  "commandRefusedWebFilterStart": "La suspension de l’accès à Internet n’a pas pu démarrer sur le téléphone de votre enfant. Ouvrez OSRA Kids sur cet appareil et réessayez.",
-  "commandRefusedUnsupportedCommand": "Mettez à jour OSRA Kids sur le téléphone de votre enfant pour utiliser cette commande.",
-  "commandRefusedNotSupported": "{command} n’est pas disponible sur {device} : ce téléphone ou cette version de l’application ne le prend pas en charge ; rien n’a donc été envoyé.",
+  "commandRefusedWebFilter": "Le filtre Web n’est pas configuré sur l’appareil de votre enfant ; l’accès à Internet n’a donc pas été suspendu.",
+  "commandRefusedWebFilterStart": "La suspension de l’accès à Internet n’a pas pu démarrer sur l’appareil de votre enfant. Ouvrez OSRA Kids sur cet appareil et réessayez.",
+  "commandRefusedUnsupportedCommand": "Mettez à jour OSRA Kids sur l’appareil de votre enfant pour utiliser cette commande.",
+  "commandRefusedNotSupported": "{command} n’est pas disponible sur {device} : cet appareil ou cette version de l’application ne le prend pas en charge ; rien n’a donc été envoyé.",
   "@commandRefusedNotSupported": {
     "placeholders": {
       "command": {
@@ -405,7 +406,7 @@
       }
     }
   },
-  "commandRefusedInvalidPayload": "Le téléphone a rejeté les paramètres de cette commande.",
+  "commandRefusedInvalidPayload": "L’appareil a rejeté les paramètres de cette commande.",
   "rulesBehindHint": "Le téléphone n’a pas encore pris en compte cette modification.",
   "rulesWaitingFirstApply": "En attente de l’application des règles par le téléphone.",
   "rulesLoadFailed": "Impossible de charger les règles. Vérifiez votre connexion et réessayez.",
@@ -481,6 +482,9 @@
   "goBack": "Retour",
   "alertTitleProtectionEnded": "La protection OSRA a pris fin",
   "alertBodyProtectionEnded": "{who} a confirmé une date de naissance qui met fin à OSRA pour {child}. Les règles, le verrouillage, la position, les alertes et le SOS ne fonctionnent plus sur les appareils de {child}.",
+  "alertTitleConsentWithdrawn": "OSRA s’est arrêté pour {child}",
+  "alertBodyConsentWithdrawn": "{who} a retiré le consentement pour {child}. Le SOS, les alertes, la position, les règles et le verrouillage cessent de fonctionner sur les appareils de {child}. OSRA ne collecte plus de nouvelles données sur {child}. Cela ne supprime pas les données déjà collectées. {who} peut redonner le consentement dans l’application OSRA, et OSRA reprendra.",
+  "alertBodyConsentWithdrawnNoName": "Le responsable de la famille a retiré le consentement pour {child}. Le SOS, les alertes, la position, les règles et le verrouillage cessent de fonctionner sur les appareils de {child}. OSRA ne collecte plus de nouvelles données sur {child}. Cela ne supprime pas les données déjà collectées. Le responsable de la famille peut redonner le consentement dans l’application OSRA, et OSRA reprendra.",
   "p04AddTitle": "Ajouter un enfant",
   "familyDone": "Terminé",
   "familyMembersTitle": "Membres de la famille",
@@ -1059,7 +1063,7 @@
   "pairCreateError": "Impossible de créer un code d’association. Vérifiez la connexion et réessayez.",
   "pairConsentError": "Le serveur a besoin du consentement parental pour cet enfant avant de pouvoir créer un code d’association. Revenez en arrière et ajoutez l’enfant à nouveau, puis réessayez.",
   "pairClaimTitle": "Un appareil demande à rejoindre votre famille",
-  "pairClaimBody": "{device} demande à être associé. Autorisez-le uniquement s’il s’agit du téléphone devant vous.",
+  "pairClaimBody": "{device} demande à être associé. Autorisez-le uniquement s’il s’agit de l’appareil devant vous.",
   "@pairClaimBody": {
     "placeholders": {
       "device": {
@@ -1109,6 +1113,8 @@
   "monitoringSaved": "Suivi enregistré",
   "saveFailed": "Impossible d’enregistrer les modifications. Vérifiez votre connexion et réessayez.",
   "saveFailedServer": "Impossible d’enregistrer vos modifications. Elles sont toujours là — réessayez.",
+  "unsavedChildChange": "Impossible d’enregistrer votre modification pour {child}.",
+  "unsavedChildChangeOpen": "Ouvrir",
   "saveMonitoring": "Enregistrer le suivi",
   "concerns": "Préoccupations",
   "flagVoteQuestion": "OSRA a-t-il eu raison de signaler cela ?",
@@ -1265,10 +1271,10 @@
   "forgotPasswordNetwork": "Impossible d’atteindre OSRA. Vérifiez votre connexion et réessayez.",
   "mfaEnabledOtherDevicesSignedOut": "La vérification en deux étapes est activée. Vos autres appareils ont été déconnectés.",
   "mfaReauthTitle": "Confirmez que c’est vous",
-  "mfaReauthExplanation": "Entrez votre mot de passe ou un code d’authentification actuel.",
   "mfaReauthCode": "Code d’authentification",
   "mfaReauthRequired": "Entrez votre mot de passe ou un code d’authentification actuel.",
   "mfaReauthFailed": "Ce mot de passe ou code n’a pas été accepté.",
+  "mfaReauthBoth": "Entrez votre mot de passe et un code d’authentification actuel.",
   "mfaReauthPasswordExplanation": "Saisissez le mot de passe de votre compte pour créer de nouveaux codes de récupération.",
   "mfaReauthPasswordRequired": "Saisissez votre mot de passe.",
   "mfaReauthPasswordFailed": "Ce mot de passe n’a pas été accepté.",
@@ -1282,7 +1288,7 @@
   "mfaVerify": "Activer la vérification en deux étapes",
   "mfaVerifying": "Vérification...",
   "mfaInvalidCode": "Ce code n’a pas été accepté. Vérifiez l’horloge de votre téléphone et essayez le code suivant.",
-  "mfaNotEnrolled": "Recommencez la configuration — aucun authentificateur n’est encore configuré.",
+  "mfaNotEnrolled": "Cette configuration ne fonctionne plus. Recommencez.",
   "mfaSessionError": "Votre session est terminée. Connectez-vous à nouveau et réessayez.",
   "mfaRecoveryExpired": "Cette session de récupération est terminée. Recommencez la récupération.",
   "mfaTooManyAttempts": "Trop de tentatives. Attendez une minute et réessayez.",
@@ -1675,7 +1681,7 @@
   "mfaResetLinkExpired": "Ce lien a expiré ou a déjà été utilisé.",
   "mfaResetEntry": "Plus aucun code de récupération ? Demander une réinitialisation",
   "mfaResetSettingsEntry": "Vous avez perdu votre authentificateur et vos codes de récupération ?",
-  "mfaResetSetupNote": "Si vous perdez l’authentificateur et tous ces codes, vous ne pourrez retrouver l’accès qu’avec un témoin familial : un appareil enfant associé ou un autre propriétaire ou co-parent.",
+  "mfaResetSetupNote": "Si vous perdez votre méthode de connexion et tous ces codes, vous ne pourrez retrouver l’accès qu’avec l’aide de votre famille : un code sur le téléphone associé d’un enfant, ou l’approbation d’un autre propriétaire ou co-parent.",
   "mfaResetWaitingTitle": "Réinitialisation en cours",
   "mfaResetStageMailboxTitle": "Vérifiez votre email",
   "mfaResetStageMailboxBody": "Ouvrez le lien de réinitialisation envoyé à l’e-mail de ce compte dans les 30 minutes. L’ouverture du lien place un code à 8 chiffres sur le téléphone de votre enfant. Si un autre parent doit approuver à la place, il doit le faire à partir de son application.",
@@ -1832,21 +1838,16 @@
   "mfaResetStageWitnessBodyResumed": "Si un code à 8 chiffres s’affiche sur le téléphone de votre enfant, saisissez-le ci-dessous. Si un autre propriétaire ou coparent approuve à la place, il doit le faire depuis son application ; cette demande avancera alors automatiquement.",
   "digestPrefsSendHourLabel": "Heure d’envoi",
   "alertTitleSos": "Alerte SOS déclenchée",
-  "alertTitleBlockedSite": "Tentative d’accès à un site bloqué",
+  "alertTitleBlockedSite": "Site bloqué",
   "alertTitleSuggestiveSite": "A consulté un site qui pourrait ne pas convenir à son âge",
   "alertBodySuggestiveSite": "{childName} a ouvert {site}.",
   "alertActionBlockSite": "Bloquer ce site",
   "alertActionBlockSiteDone": "Bloqué pour {childName}",
   "alertActionBlockSiteFailed": "Impossible de bloquer ce site. Réessayez.",
-  "blockedSiteDomainLine": "Site : {domain}",
-  "@blockedSiteDomainLine": {
-    "placeholders": {
-      "domain": {
-        "type": "String"
-      }
-    }
-  },
   "blockedSiteNamesNotCollected": "Les noms des sites ne sont pas encore collectés ; seul le blocage est donc affiché.",
+  "blockedSiteNameDeleted": "Le nom du site est supprimé après 90 jours.",
+  "blockedSiteNameWithheld": "Le propriétaire de votre famille peut vous donner accès aux noms des sites.",
+  "alertBodySuggestiveSiteNoName": "{childName} a ouvert un site qui pourrait ne pas convenir à son âge.",
   "alertTitleDailyLimit": "Limite quotidienne atteinte",
   "alertTitleAppBlocked": "App bloquée",
   "alertTitleTimeRequest": "Demande de temps supplémentaire",
@@ -1863,6 +1864,7 @@
   },
   "alertTitleDataCleared": "Les données d’OSRA Kids ont été effacées sur un téléphone",
   "alertTitleAppUninstalled": "OSRA Kids a été désinstallé",
+  "alertTitleLockScreenMissing": "L’écran de verrouillage ne s’affiche pas",
   "alertTitleProtectionRemovedForUninstall": "Protection OSRA désactivée",
   "alertTitleVpnDetected": "VPN détecté",
   "alertTitleInstallRequest": "Demande d’installation d’application",
@@ -1891,6 +1893,43 @@
         "type": "int"
       },
       "coords": {
+        "type": "String"
+      }
+    }
+  },
+  "alertSosBannerToday": "À {time}.",
+  "alertSosBannerTodayLate": "À {time}. Arrivée en retard.",
+  "alertSosBannerYesterday": "Hier à {time}.",
+  "alertSosBannerYesterdayLate": "Hier à {time}. Arrivée en retard.",
+  "alertSosBannerDate": "Le {date} à {time}.",
+  "alertSosBannerDateLate": "Le {date} à {time}. Arrivée en retard.",
+  "alertSosReceivedToday": "Reçue à {time}.",
+  "alertSosReceivedYesterday": "Reçue hier à {time}.",
+  "alertSosReceivedDate": "Reçue le {date} à {time}.",
+  "alertSosReceivedWhen": "SOS reçu {when}.",
+  "alertSosLocationNoTime": "L’heure de cette position est inconnue. Touchez pour l’afficher sur la carte.",
+  "alertSosWhereNoTime": "Dernière position : {coords}. L’heure de cette position est inconnue.",
+  "@alertSosWhereNoTime": {
+    "placeholders": {
+      "coords": {
+        "type": "String"
+      }
+    }
+  },
+  "alertSosPressedWhen": "SOS déclenché {when}.",
+  "@alertSosPressedWhen": {
+    "description": "#2027: first sentence of the SOS notification, so that a late or repeated one is not taken for a new SOS. {when} is alertAtTime, alertYesterdayAtTime or alertOnDateAtTime.",
+    "placeholders": {
+      "when": {
+        "type": "String"
+      }
+    }
+  },
+  "alertSosPressedLate": "SOS déclenché {when}. L’alerte est arrivée en retard.",
+  "@alertSosPressedLate": {
+    "description": "#2027: as alertSosPressedWhen, for an SOS that reached OSRA more than 2 minutes after it was pressed, for example because the phone was offline.",
+    "placeholders": {
+      "when": {
         "type": "String"
       }
     }
@@ -1997,8 +2036,12 @@
   "grantUsbDebugging": "Débogage USB désactivé",
   "grantInstallUpdates": "Autoriser OSRA Kids à installer ses mises à jour",
   "phoneSetupUpdateStale": "Ce téléphone n’a pas pu vérifier la dernière mise à jour d’OSRA Kids.",
+  "updateWindowsFirstTitle": "Mettez d’abord Windows à jour",
+  "updateWindowsFirstBody": "OSRA Kids ne peut pas se mettre à jour sur cet ordinateur tant que toutes les mises à jour de Windows ne sont pas installées.",
   "phoneSetupRulesNotActive": "Vos dernières règles ne sont pas encore actives sur cet iPhone. Ouvrez OSRA Kids sur l’appareil pendant qu’il est connecté à Internet : l’app réessaiera.",
   "grantNotificationListener": "Accès aux notifications",
+  "grantNotifications": "Notifications OSRA Kids",
+  "phoneSetupOffSince": "Désactivées depuis {time}",
   "grantFullScreenIntent": "Alertes plein écran",
   "grantMiuiPopup": "Fenêtres pop-up en arrière-plan",
   "grantFamilyControls": "Temps d’écran (contrôle parental)",
@@ -2097,7 +2140,7 @@
   "errorServerUnavailable": "OSRA ne répond pas pour le moment. Réessayez dans quelques minutes.",
   "errorSomethingWentWrong": "Une erreur s’est produite. Réessayez.",
   "authSignInFailed": "Une erreur s’est produite. Réessayez.",
-  "authMfaReenrollRequired": "La vérification en deux étapes a été réinitialisée mais n’a pas été terminée. Ouvrez « Vous avez perdu votre authentificateur ? » si vous avez toujours l’écran de configuration ouvert ; sinon contactez le support.",
+  "authMfaReenrollRequired": "Votre vérification en deux étapes a été réinitialisée, mais le nouvel authentificateur n’est pas encore configuré. Touchez « Vous avez perdu votre authentificateur ? » et demandez à nouveau une réinitialisation.",
   "familyInviteFailed": "Impossible d’envoyer une invitation. Vérifiez l’e-mail et réessayez.",
   "digestPrefsTimezonePickerTitle": "Choisissez le fuseau horaire",
   "digestPrefsTimezoneSearchHint": "Recherche de ville ou de décalage (par exemple Dubaï, +4)",
@@ -2454,6 +2497,7 @@
     }
   },
   "alertBodyAppUninstalled": "OSRA Kids a été désinstallé de l’appareil {model} de {childName}.",
+  "alertBodyLockScreenMissing": "OSRA ne peut pas afficher l’écran de verrouillage sur {model} pour le moment et continue d’essayer. Une erreur peut aussi en être la cause. Veuillez vérifier l’ordinateur vous-même.",
   "alertBodyProtectionRemovedForUninstall": "Le code parental a été utilisé pour désactiver la protection d’OSRA sur l’appareil de votre enfant, de sorte que l’application peut maintenant être désinstallée. Si vous ou un autre parent ne l’avez pas fait, vérifiez l’appareil.",
   "@alertBodyAppUninstalled": {
     "placeholders": {
@@ -2653,17 +2697,6 @@
     }
   },
   "pairP05WaitingGeneric": "En attente du téléphone de l’enfant…",
-  "pairP05ConfirmDeviceTitle": "Confirmer cet appareil ?",
-  "pairP05ConfirmDeviceBody": "{model} veut se connecter. Confirmez pour le lier.",
-  "@pairP05ConfirmDeviceBody": {
-    "placeholders": {
-      "model": {
-        "type": "String"
-      }
-    }
-  },
-  "pairP05ConfirmLink": "Confirmer et lier",
-  "pairP05Decline": "Refuser",
   "pairP05Connected": "Téléphone connecté.",
   "pairP05SendInstallLink": "Envoyer le lien d’installation",
   "pairP05InstallLinkCopied": "Lien d’installation copié pour le partage.",
@@ -2746,6 +2779,7 @@
       }
     }
   },
+  "alertExcerptLimit": "Vous voyez un court extrait, pas toute la conversation.",
   "p15CanBeWrong": "Problème possible : les contrôles automatiques peuvent être erronés.",
   "p15PreviewLoadFailed": "Impossible de charger l’aperçu. Vérifiez votre connexion et réessayez.",
   "p15ActionsHeader": "Ce que vous pouvez faire",
@@ -2785,12 +2819,10 @@
   "p15AdjustLimits": "Ajuster le temps d’écran et l’heure du coucher",
   "p15ReviewAppRules": "Revoir les règles des applications",
   "p15IphoneNotYet": "Pas encore disponible sur iPhone",
-  "p14SegmentRequests": "Demandes",
   "p14LevelUrgent": "Urgent",
   "p14LevelCheckSoon": "À vérifier rapidement",
   "p14LevelInfo": "Info",
   "p14FilterAll": "Tous",
-  "p14NoRequestsYet": "Aucune demande pour le moment",
   "p14GroupedCount": "{count, plural, =1{1 fois · la dernière à {time}} other{{count} fois · la dernière à {time}}}",
   "@p14GroupedCount": {
     "placeholders": {
@@ -2802,6 +2834,11 @@
       }
     }
   },
+  "webCategoryNotBlockedOn": "Pas bloqué sur {device}",
+  "webFilterIphoneCan": "Sur {device}, OSRA ne peut bloquer que les sites pour adultes et ceux que vous ajoutez.",
+  "webCategoryNotOnIphone": "Pas sur iPhone",
+  "webSitesFirstOnly": "Sur {device}, seuls les {count} premiers sites de cette liste sont pris en compte.",
+  "webFilterIphoneBrowsers": "Sur iPhone, cela fonctionne dans Safari et d’autres navigateurs. SafeSearch et le mode restreint de YouTube ne sont pas encore disponibles sur iPhone.",
   "p12NotBlockingYet": "Blocage pas encore actif",
   "@p12NotBlockingYet": {
     "description": "P-12: pill on the enforcement banner when the filter is not applied on a device (UI/UX Bureau 7204314039)."
@@ -3058,8 +3095,6 @@
       }
     }
   },
-  "insightsLimitRingsTitle": "Les limites d’aujourd’hui",
-  "insightsDailyBudgetLabel": "Budget quotidien",
   "insightsNoDailyLimit": "Pas de limite quotidienne",
   "insightsBonusIncluded": "+{minutes} bonus",
   "@insightsBonusIncluded": {
@@ -3196,6 +3231,15 @@
   "verifyEmailResendFailed": "Impossible d’envoyer le lien. Vérifiez votre connexion et réessayez.",
   "@verifyEmailResendFailed": {
     "description": "#1305 item 12: the resend request itself failed (network)."
+  },
+  "verifyEmailSendFailed": "Nous n’avons pas pu envoyer l’e-mail à {email}. Réessayez dans quelques minutes.",
+  "@verifyEmailSendFailed": {
+    "description": "#2251: our server could not send the confirmation email. The address stands in the sentence.",
+    "placeholders": {
+      "email": {
+        "type": "String"
+      }
+    }
   },
   "phoneSectionTitle": "Codes par SMS",
   "phoneSectionBody": "Recevez un code de connexion à 6 chiffres par SMS. Si vous avez également configuré une application d’authentification, OSRA demande son code à la place.",
@@ -3354,13 +3398,14 @@
       }
     }
   },
+  "alertBodyChildDeletedNoName": "{who} a retiré un enfant de votre famille sur OSRA. Les données de cet enfant ont été supprimées et ses appareils ne sont plus protégés. Votre liste familiale indique qui y figure encore. S’il s’agit d’une erreur, {who} peut ajouter cet enfant de nouveau et associer ses appareils.",
   "alertTitleLocationDisabled": "Localisation désactivée",
   "alertBodyLocationDisabled": "Les services de localisation ont été désactivés sur cet appareil. Les autres applications sont bloquées jusqu’à ce que la localisation soit réactivée.",
   "alertTitleLocationRestored": "Localisation réactivée",
   "alertBodyLocationRestored": "La localisation est de nouveau activée sur cet appareil. L’utilisation normale a repris.",
   "alertTitleAccessibilityRestored": "Accessibilité réactivée",
   "alertBodyAccessibilityRestored": "L’accessibilité est de nouveau activée sur cet appareil. La protection a repris.",
-  "commandRefusedLocationServicesDisabled": "{command} n’a pas pu s’exécuter car la localisation est désactivée sur {device}. Activez la localisation dans les paramètres du téléphone et réessayez.",
+  "commandRefusedLocationServicesDisabled": "{command} n’a pas pu s’exécuter car la localisation est désactivée sur {device}. Activez la localisation dans les paramètres de l’appareil et réessayez.",
   "@commandRefusedLocationServicesDisabled": {
     "placeholders": {
       "command": {
@@ -3617,7 +3662,7 @@
   "socialMuteTemplateSuppressed": "Les alertes pour les messages similaires de cet expéditeur sont mises en sourdine pendant 7 jours.",
   "socialMuteNone": "Merci, votre réponse a été enregistrée. Aucune alerte n’a été mise en sourdine.",
   "alertTitleAgentUpdated": "OSRA Kids a été mis à jour sur un téléphone",
-  "alertTitleDeviceSilent": "Un téléphone ne répond plus",
+  "alertTitleDeviceSilent": "Un appareil ne répond plus",
   "alertTitleProtectionOff": "La protection OSRA a été désactivée",
   "alertTitleAdminRemoved": "La protection contre la désinstallation a été désactivée",
   "alertTitleRemovalAttempt": "Quelqu’un a tenté de retirer la protection",
@@ -3626,7 +3671,8 @@
   "alertTitleFilterBypassed": "Le filtre web a été contourné",
   "alertTitleOverlayRevoked": "L’autorisation de l’écran de blocage a été retirée",
   "alertBodyDeviceRestarted": "{model} a redémarré.",
-  "alertBodyWebThreat": "Votre enfant a essayé d’ouvrir un site bloqué.",
+  "alertBodyWebThreat": "Cet appareil a essayé de se connecter à un site bloqué, et OSRA l’en a empêché. Cela peut se produire en arrière-plan, même si personne n’a ouvert la page.",
+  "alertBodyWebThreatNamed": "Cet appareil a essayé de se connecter à {site}, et OSRA l’en a empêché. Cela peut se produire en arrière-plan, même si personne n’a ouvert la page.",
   "alertBodyAppBlocked": "Votre enfant a essayé d’ouvrir une application bloquée.",
   "alertBodyScreenTimeExceeded": "Votre enfant a atteint sa limite de temps d’écran.",
   "alertBodyGeofenceGeneric": "La position de votre enfant a changé près d’un lieu enregistré.",
@@ -3637,7 +3683,15 @@
   "alertBodyGrooming": "Un risque potentiel de sollicitation malveillante a été détecté. Ouvrez OSRA pour le consulter.",
   "alertBodyTamper": "La protection OSRA nécessite votre attention. Ouvrez OSRA pour voir ce qui s’est passé.",
   "alertBodyAgentUpdated": "OSRA Kids a été mis à jour sur un téléphone.",
-  "alertBodyDeviceReplaced": "Un nouvel appareil {newModel} associé a remplacé l’enregistrement précédent de {replacedModel} et révoqué son accès. Si vous n’avez pas réassocié ce téléphone, vérifiez les appareils de votre enfant.",
+  "alertBodyAgentUpdatedVersioned": "OSRA Kids a été mis à jour vers la version {build} sur un téléphone.",
+  "@alertBodyAgentUpdatedVersioned": {
+    "placeholders": {
+      "build": {
+        "type": "String"
+      }
+    }
+  },
+  "alertBodyDeviceReplaced": "{newModel} a été reconnecté à OSRA et son ancienne entrée a été supprimée. Si ce n’est pas vous, vérifiez les appareils de votre enfant.",
   "alertBodyVpnDetected": "Un VPN susceptible de contourner la protection OSRA a été détecté.",
   "alertBodyAppFirstUsed": "L’application {app} a été ouverte pour la première fois sur le téléphone de {child}.",
   "alertBodyAppFirstUsedNoName": "Une nouvelle application a été ouverte pour la première fois sur le téléphone de votre enfant.",
@@ -3646,9 +3700,12 @@
   "alertBodyUnknownContact": "Votre enfant a été contacté par une personne inconnue.",
   "alertBodyRingGeneric": "Une mise à jour concerne la sonnerie du téléphone.",
   "alertBodyGeneric": "Ouvrez OSRA pour consulter cette alerte.",
+  "alertOnlyInEnglish": "Cette alerte n’est pas encore disponible dans votre langue ; elle s’affiche donc en anglais. Une mise à jour de l’application OSRA pourrait changer cela.",
   "alertBodyDeviceSilent": "{model} n’a pas envoyé de nouvelles depuis {minutes} minutes.",
   "alertBodyGeofenceEnter": "Votre enfant est arrivé à {label}.",
   "alertBodyGeofenceExit": "Votre enfant a quitté {label}.",
+  "alertCrossingWasAt": "C’était à {time}.",
+  "alertCrossingWasOn": "C’était le {date} à {time}.",
   "alertBodySocialConcern": "Un problème de sécurité a été détecté dans {app}.",
   "alertBodyYouTubeFlagged": "Une vidéo YouTube signalée a été regardée.",
   "phoneWhatsAppIntro": "Nous enverrons un code à 6 chiffres à ce numéro sur WhatsApp.",
@@ -3700,7 +3757,23 @@
   },
   "alertTitleUpdateBlockedGeneric": "Mise à jour d’OSRA Kids nécessaire sur le téléphone de votre enfant",
   "alertBodyUpdateBlocked": "Le téléphone n’a pas pu mettre à jour OSRA Kids automatiquement. Ouvrez OSRA Kids sur ce téléphone et suivez les instructions de mise à jour.",
+  "alertBodyUpdateBlockedVersioned": "Le téléphone n’a pas pu installer tout seul la version {build} d’OSRA Kids. Ouvrez OSRA Kids sur ce téléphone et appuyez sur « Continuer l’installation ».",
+  "@alertBodyUpdateBlockedVersioned": {
+    "placeholders": {
+      "build": {
+        "type": "String"
+      }
+    }
+  },
   "alertBodyUpdateNotificationsBlocked": "Les notifications d’OSRA Kids sont désactivées sur ce téléphone. Ouvrez OSRA Kids sur cet appareil pour poursuivre la mise à jour.",
+  "alertBodyUpdateNotificationsBlockedVersioned": "Les notifications d’OSRA Kids sont désactivées sur ce téléphone : la version {build} est donc en attente. Ouvrez OSRA Kids sur cet appareil et appuyez sur « Continuer l’installation ».",
+  "@alertBodyUpdateNotificationsBlockedVersioned": {
+    "placeholders": {
+      "build": {
+        "type": "String"
+      }
+    }
+  },
   "alertBodyUpdateVerificationRefused": "Android a bloqué la mise à jour d’OSRA Kids lors de la vérification. Ouvrez OSRA Kids sur ce téléphone pour vérifier la mise à jour.",
   "playProtectPairingCardTitle": "Si Google Play Protect s’affiche",
   "playProtectPairingCardBody": "Google vérifie les applications installées hors du Play Store. OSRA Kids est sûr ; appuyez sur « Installer quand même » lors de l’installation ou des mises à jour.",
@@ -3738,6 +3811,10 @@
   "playProtectAnimScan": "Analyse Play Protect",
   "playProtectAnimInstallAnyway": "Installer quand même",
   "playProtectAnimDone": "Mis à jour",
+  "alertTitleUnlockedByParentPin": "Déverrouillé avec le code parental",
+  "alertBodyUnlockedByParentPin": "{device} a été déverrouillé avec le code parental. Si aucun parent ne l’a fait, changez le code.",
+  "alertTitleParentPinSet": "Un code parental a été défini",
+  "alertBodyParentPinSet": "Un code parental a été défini dans OSRA Kids sur le téléphone de {childName}. Si aucun parent ne l’a fait, changez le code.",
   "alertTitleUnpairedByParentPin": "Téléphone déconnecté",
   "alertBodyUnpairedByParentPin": "Le téléphone de {childName} a été déconnecté. Le verrouillage, la sonnerie et les alertes ne l’atteindront plus tant que vous ne l’aurez pas reconnecté.",
   "socialAppSecondCopy": "{app} (deuxième copie)",
@@ -3795,8 +3872,23 @@
   "stView": "Afficher",
   "stWeekend": "Week-end",
   "stWhereTimeWent": "Répartition du temps aujourd’hui",
+  "alertTitleNotificationsOff": "Les notifications d’OSRA Kids sont désactivées",
+  "alertBodyNotificationsOff": "OSRA Kids ne peut pas afficher sa notification sur le téléphone de votre enfant, car ses notifications sont désactivées. Sur ce téléphone, ouvrez OSRA Kids et réactivez-les.",
+  "alertTitlePreciseLocationOff": "Position exacte désactivée",
+  "alertBodyPreciseLocationOff": "Le téléphone de {childName} ne partage désormais qu’une position approximative. Vous risquez de ne pas recevoir d’alertes lorsque {childName} arrive ou part. Sur ce téléphone, activez la position exacte pour OSRA Kids.",
   "alertTitleBatteryExemptionLost": "Paramètre de batterie à vérifier",
   "alertBodyBatteryExemptionLost": "Ce téléphone ne laisse pas OSRA Kids fonctionner en arrière-plan : la protection peut s’arrêter. Sur le téléphone, ouvrez OSRA Kids et réglez la batterie sur « Aucune restriction ».",
+  "alertTitlePermissionMissing": "Une autorisation est manquante",
+  "alertBodyPermissionMissing": "OSRA a besoin de ceci sur le téléphone de {childName} : {steps}. Ouvrez OSRA Kids sur ce téléphone pour l’autoriser.",
+  "alertTitlePhoneBlockedScreen": "Le téléphone a bloqué un écran d’OSRA",
+  "alertBodyPhoneBlockedScreen": "Le téléphone de votre enfant a empêché un écran d’OSRA de s’ouvrir ; OSRA a donc couvert l’écran d’une autre façon. Sur ce téléphone, ouvrez les paramètres d’OSRA Kids et autorisez « Afficher les fenêtres pop-up en cours d’exécution en arrière-plan ».",
+  "alertTitleDeviceReplaced": "Un appareil a été reconnecté",
+  "alertTitleComputerPartNotStarted": "Une partie d’OSRA n’a pas pu démarrer sur l’ordinateur",
+  "alertBodyComputerPartNotStarted": "Une partie d’OSRA n’a pas pu démarrer sur l’ordinateur. Si un verrouillage ou une limite est actif et que cela continue, OSRA verrouillera l’ordinateur pour qu’il reste protégé.",
+  "alertTitleComputerLocked": "OSRA a verrouillé l’ordinateur",
+  "alertBodyComputerLocked": "Une partie d’OSRA s’est arrêtée sur l’ordinateur alors qu’un verrouillage ou une limite était actif ; OSRA a donc verrouillé l’ordinateur. Cela peut arriver tout seul ou si quelqu’un l’a fermée.",
+  "alertTitleRestrictionNotSaved": "Un verrouillage ou une limite n’a pas pu être enregistré sur l’ordinateur",
+  "alertBodyRestrictionNotSaved": "OSRA n’a pas pu enregistrer le verrouillage ou la limite en cours sur l’ordinateur. Ce verrouillage ou cette limite s’applique toujours, et OSRA continue d’essayer de l’enregistrer.",
   "childLocationAtPlace": "À {place}",
   "childLocationNearPlace": "Près de {place}",
   "changePasswordMenu": "Modifier le mot de passe",
@@ -3951,8 +4043,8 @@
   "socialAlertLatestContentAt": "Dernier à {time}",
   "socialContextFlaggedContentLabel": "Contenu signalé",
   "alertCategoryHelplineVisit": "Services d’aide et d’urgence",
-  "alertTitleHelplineVisit": "Service d’aide ou d’urgence consulté",
-  "alertBodyHelplineVisit": "Consultation de {service}. Ce service reste toujours accessible.",
+  "alertTitleHelplineVisit": "Connexion à un service d’aide ou d’urgence",
+  "alertBodyHelplineVisit": "Cet appareil a essayé de se connecter à {service}. Cela peut se produire en arrière-plan, même si personne n’a ouvert la page. Ce service reste toujours accessible.",
   "@alertBodyHelplineVisit": {
     "description": "Alert body when a child visits a crisis or support helpline (#1811).",
     "placeholders": {
@@ -3961,14 +4053,108 @@
       }
     }
   },
-  "alertBodyHelplineVisitNoName": "Un service d’aide ou d’urgence a été consulté. Ce service reste toujours accessible.",
+  "alertBodyHelplineVisitNoName": "Cet appareil a essayé de se connecter à un service d’aide ou d’urgence. Cela peut se produire en arrière-plan, même si personne n’a ouvert la page. Ce service reste toujours accessible.",
   "usageArchiveTailLabel": "Avant la mise à jour du fuseau horaire",
   "setupMonitoringInAppSearchOnNote": "Activé pour ce profil. Vous pouvez le modifier à tout moment dans « Suivi social ».",
   "setupMonitoringInAppSearchOffNote": "Désactivé pour ce profil. Vous pouvez le modifier à tout moment dans « Suivi social ».",
   "setupMonitoringInAppSearchLoading": "Vérification du réglage actuel…",
   "setupMonitoringInAppSearchLoadFailed": "Impossible de charger le réglage de recherche actuel.",
+  "planTitle": "Forfait famille",
+  "planIntro": "Un seul forfait couvre tous les enfants et appareils de votre famille.",
+  "planActive": "Votre forfait famille est actif.",
+  "planRenewsOn": "Renouvellement le {date}",
+  "planEndsOn": "Se termine le {date}",
+  "planAppStoreName": "l’App Store",
+  "planGrace": "Votre dernier paiement n’a pas abouti. Mettez rapidement à jour votre moyen de paiement dans {store}, sinon OSRA sera suspendu et ne protégera plus les appareils de vos enfants.",
+  "planGraceCoParent": "Le dernier paiement de votre forfait famille n’a pas abouti. Demandez au propriétaire de la famille de mettre rapidement à jour le moyen de paiement, sinon OSRA sera suspendu et ne protégera plus les appareils de vos enfants.",
+  "planOnHold": "OSRA est suspendu, car votre paiement n’a pas abouti. Les appareils de vos enfants ne sont pas protégés. Mettez à jour votre moyen de paiement dans {store} pour reprendre. Les appareils restent associés.",
+  "planOnHoldCoParent": "OSRA est suspendu, car un paiement n’a pas abouti. Les appareils de vos enfants ne sont pas protégés. Demandez au propriétaire de la famille de mettre à jour le moyen de paiement. Les appareils restent associés.",
+  "planPaused": "OSRA est suspendu, car l’abonnement est en pause. Les appareils de vos enfants ne sont pas protégés. Réactivez l’abonnement dans {store} pour reprendre.",
+  "planPausedCoParent": "OSRA est suspendu, car l’abonnement est en pause. Les appareils de vos enfants ne sont pas protégés. Demandez au propriétaire de la famille de le réactiver.",
+  "planPending": "Votre paiement est toujours en cours de traitement par {store}. Le forfait commencera dès qu’il sera validé.",
+  "planEnding": "Votre forfait famille se termine le {date}. Ensuite, OSRA ne protégera plus les appareils de vos enfants.",
+  "planEnded": "Votre forfait famille est terminé. Les appareils de vos enfants ne sont pas protégés.",
+  "planNone": "Votre famille n’a pas encore de forfait.",
+  "planUnknown": "Cette version de l’application ne peut pas afficher votre forfait. Mettez à jour l’application OSRA.",
+  "planMonthly": "Mensuel",
+  "planYearly": "Annuel",
+  "planPricePerMonth": "{price} par mois",
+  "planPricePerYear": "{price} par an",
+  "planSubscribe": "S’abonner",
+  "planResubscribe": "Se réabonner",
+  "planAutoRenewNote": "L’abonnement se renouvelle automatiquement jusqu’à son annulation. Vous pouvez l’annuler à tout moment dans {store}.",
+  "planTermsLink": "Conditions d’utilisation",
+  "planPrivacyLink": "Politique de confidentialité",
+  "planRestore": "Restaurer les achats",
+  "planRestoreNone": "Aucun achat trouvé pour ce compte sur la boutique.",
+  "planManage": "Gérer dans {store}",
+  "planUpdatePayment": "Mettre à jour le paiement",
+  "planOtherStore": "Ce forfait a été acheté sur {store} et y est géré.",
+  "planOwnerOnly": "Seul le propriétaire de la famille peut s’abonner ou modifier le forfait.",
+  "planConfirmEmail": "Confirmez d’abord votre adresse e-mail, puis abonnez-vous. Aucun montant n’a été débité.",
+  "planStoreUnavailable": "Impossible de joindre {store} pour le moment. Réessayez plus tard.",
+  "planPurchaseFailed": "L’opération a échoué. Si un paiement apparaît dans {store}, appuyez sur « Restaurer les achats ».",
+  "planConfirming": "Votre paiement a été accepté et sa confirmation est toujours en cours. Ne payez pas une deuxième fois.",
+  "planCheckAgain": "Vérifier à nouveau",
+  "planOtherFamily": "Cet achat est lié à un autre compte famille.",
+  "planLoadFailed": "Impossible de charger votre forfait.",
+  "commandResetPin": "Réinitialiser le code parental",
+  "statusUnconfirmed": "Non confirmé par l’appareil",
+  "resetPinTitle": "Réinitialiser le code parental sur {device}",
+  "resetPinIntro": "Choisissez un nouveau code parental pour le téléphone de votre enfant. Votre enfant saura que le code a été réinitialisé, mais ne le verra pas.",
+  "resetPinNew": "Nouveau code",
+  "showPin": "Afficher le code",
+  "hidePin": "Masquer le code",
+  "resetPinRepeat": "Répétez le code",
+  "resetPinRule": "Utilisez de 4 à 8 chiffres.",
+  "resetPinWeak": "Ce code est trop facile à deviner. Choisissez-en un autre.",
+  "resetPinMismatch": "Les deux codes ne correspondent pas.",
+  "resetPinOpenIphone": "Ouvrez OSRA Kids sur l’iPhone de votre enfant, puis appuyez ici sur « {button} ».",
+  "resetPinProof": "Confirmez votre identité",
+  "resetPinWrongProof": "Ce mot de passe ou ce code d’authentification est incorrect. Le code parental n’a pas changé.",
+  "resetPinWaiting": "Envoyé. En attente du téléphone de votre enfant",
+  "resetPinWaitingDetail": "Le téléphone doit être allumé et connecté à Internet. La demande expire après 15 minutes.",
+  "resetPinChanged": "Code parental modifié",
+  "resetPinStillOpen": "Le téléphone de {name} a été ouvert avec l’ancien code et l’est peut-être encore. Vous pouvez le verrouiller maintenant.",
+  "resetPinLockNow": "Verrouiller maintenant",
+  "resetPinNotDelivered": "Non transmis",
+  "resetPinNotDeliveredDetail": "Le téléphone de votre enfant n’a pas reçu le nouveau code à temps. L’ancien code fonctionne toujours.",
+  "resetPinUnconfirmed": "Impossible de confirmer si le code parental a changé",
+  "resetPinUnconfirmedDetail": "Le téléphone de votre enfant a reçu la demande mais n’a pas répondu. Essayez d’abord le nouveau code sur ce téléphone. S’il ne fonctionne pas, utilisez l’ancien.",
+  "resetPinReplaced": "Remplacé par une demande plus récente",
+  "resetPinUnknown": "Impossible de vérifier le résultat",
+  "resetPinCheckAgain": "Vérifier à nouveau",
+  "resetPinNotSupported": "Pas encore pris en charge sur cet appareil",
+  "resetPinCannotCheck": "Impossible de vérifier le téléphone de votre enfant. Ouvrez OSRA Kids sur ce téléphone et réessayez.",
+  "resetPinNotPaired": "Le téléphone de votre enfant n’est plus connecté. Associez-le d’abord à nouveau.",
+  "waitAfterReset": "La vérification en deux étapes de votre compte a été réinitialisée. Pour protéger votre famille, vous pourrez le faire après {time}.",
+  "resetPinRecentChange": "Votre mot de passe ou vos codes de connexion ont changé récemment. Pour protéger votre famille, vous pourrez réinitialiser un code parental après {time}.",
+  "resetPinLimit": "Trop de réinitialisations du code sur cet appareil. Réessayez après {time}.",
+  "commandRefusedPinNotChanged": "Le code parental n’a pas été modifié sur le téléphone de votre enfant. Le code actuel fonctionne toujours.",
+  "commandRefusedPinExpired": "Le code parental n’a pas été modifié. Vérifiez la date et l’heure sur le téléphone de votre enfant, puis réessayez.",
+  "alertTitleDevicePinReset": "Réinitialisation du code parental envoyée",
+  "alertTitleDevicePinResetRefused": "Réinitialisation du code parental refusée",
+  "alertBodyDevicePinReset": "{who} a envoyé un nouveau code parental à {device}. L’ancien code cessera de fonctionner dès que le téléphone l’aura reçu.",
+  "alertBodyDevicePinResetRefused": "{who} a essayé de réinitialiser le code parental sur {device}. OSRA a refusé, car le mot de passe ou les codes de connexion de ce compte ont changé au cours des dernières 24 heures.",
   "childNotAvailableYet": "OSRA n’est pas encore disponible pour cet enfant.",
   "childNoLongerAvailable": "OSRA n’est plus disponible pour cet enfant.",
+  "rulesDaysValue": "{days} : {value}",
+  "rulesTimeRange": "{start} – {end}",
+  "rulesNameAndTime": "{name}, {time}",
+  "rulesNoSchoolDays": "Aucun jour d’école choisi",
+  "rulesCategoriesBlocked": "{count, plural, =0{Aucune catégorie bloquée} =1{1 catégorie bloquée} other{{count} catégories bloquées}}",
+  "rulesSafeSearchOn": "SafeSearch activé",
+  "rulesSafeSearchOff": "SafeSearch désactivé",
+  "rulesAppsBlocked": "{count, plural, =1{1 app bloquée} other{{count} apps bloquées}}",
+  "rulesAppsLimited": "{count, plural, =1{1 app avec limite de temps} other{{count} apps avec limite de temps}}",
+  "rulesAppsAlwaysAllowed": "{count, plural, =1{1 app toujours autorisée} other{{count} apps toujours autorisées}}",
+  "rulesAppsNone": "Aucune app bloquée ni limitée",
+  "rulesRoutinesNone": "Aucune routine pour l’instant",
+  "rulesRoutinesMore": "{count, plural, =1{1 autre} other{{count} autres}}",
+  "alertsNeedsYou": "À traiter",
+  "alertsNothingNeedsYou": "Rien à traiter pour le moment",
+  "alertsCountAtLeast": "{count}+",
+  "alertsDayAndTime": "{day}, {time}",
   "alertReviewPending": "Marquage comme examinée…",
   "alertReviewNewMessage": "Un autre message a été signalé. Examinez-le pour retirer cette alerte.",
   "alertReviewSeeMessage": "Voir le message",
@@ -3977,5 +4163,41 @@
   "alertReviewOffline": "Impossible de marquer l’alerte comme examinée. Vérifiez votre connexion et réessayez.",
   "alertReviewRateLimited": "Trop de demandes pour le moment. Attendez un instant et réessayez.",
   "alertReviewFailed": "Impossible de marquer l’alerte comme examinée. Réessayez.",
-  "alertReviewFailedAnswerSaved": "Votre réponse a été enregistrée. Impossible de marquer cette alerte comme examinée. Réessayez."
+  "alertReviewFailedAnswerSaved": "Votre réponse a été enregistrée. Impossible de marquer cette alerte comme examinée. Réessayez.",
+  "noConnectionStaysSignedIn": "Votre session reste ouverte sur ce téléphone. OSRA essaie toujours de se connecter.",
+  "signOutFailed": "Impossible de vous déconnecter. Vérifiez votre connexion et réessayez.",
+  "insightsTimeByAppTitle": "Temps par appli et catégorie",
+  "insightsLatest": "Dernière activité : {item}",
+  "insightsItemWithKind": "{item} ({kind})",
+  "insightsMostUsed": "La plus utilisée : {app}, {time}",
+  "insightsCallsAndTextsCount": "{calls}, {texts}",
+  "insightsHistoryRowNote": "Jour par jour, avec les sites visités",
+  "removeNamedItem": "Supprimer {name}",
+  "insightsLastDays": "{count, plural, =1{Dernier jour} other{{count} derniers jours}}",
+  "quotedMaskDate": "[date]",
+  "quotedMaskNumber": "[numéro]",
+  "quotedMaskPhone": "[numéro de téléphone]",
+  "quotedMaskEmail": "[adresse e-mail]",
+  "pinOpenUntil": "Ouvert jusqu’à {time}",
+  "pinOpenUntilParentLocks": "Ouvert jusqu’à ce qu’un parent le reverrouille",
+  "pinOpenedWithPin": "Ouvert avec le code PIN parental",
+  "pinLockedAgainAt": "Verrouillé de nouveau à {time}",
+  "pinLockNotConfirmed": "Devrait être verrouillé de nouveau depuis {time}. Pas encore confirmé.",
+  "alertTitleComputerZone": "Le fuseau horaire de cet ordinateur a été modifié",
+  "alertBodyComputerZone": "L’ordinateur indique maintenant {newZone}. L’heure du coucher et les limites de temps suivent toujours {oldZone}. Si vous avez déménagé ou si vous êtes en voyage, utilisez le nouveau fuseau horaire. Sinon, gardez l’ancien.",
+  "computerZoneUse": "Utiliser {zone}",
+  "computerZoneKeep": "Garder {zone}",
+  "computerZoneKept": "L’horloge de cet ordinateur indique {newZone}. L’heure du coucher et les limites de temps suivent {oldZone}.",
+  "alertTitlePinPaused": "Le code parental est en pause sur cet ordinateur",
+  "alertBodyPinPaused": "OSRA Kids n’a pas pu lire le nombre de tentatives de code PIN. Par sécurité, le code parental fonctionnera de nouveau dans 1 heure. Vous pouvez déverrouiller l’ordinateur depuis votre téléphone à tout moment.",
+  "authenticatorNeeded": "Pour cette étape, il vous faut une application d’authentification. Configurez-la une seule fois, puis revenez ici.",
+  "resetPinAfterAuthenticator": "Vous pourrez réinitialiser un code parental 24 heures après la configuration de l’application d’authentification.",
+  "alertTitleAfterRestore": "Veuillez vérifier les paramètres de votre famille",
+  "alertBodyAfterRestoreCheckSettings": "Nous avons dû restaurer OSRA à partir d’une sauvegarde. Les modifications effectuées entre {from} et {to} peuvent manquer. Veuillez vérifier ces éléments une fois :",
+  "alertAfterRestoreRules": "Règles, limites de temps et sites bloqués : tout est-il réglé comme vous l’aviez défini ?",
+  "alertAfterRestoreNotifications": "Notifications et vérifications des messages : les bonnes personnes et les bonnes alertes sont-elles activées ?",
+  "alertAfterRestoreBirthDates": "Dates de naissance : sont-elles toujours exactes pour chaque enfant ?",
+  "alertAfterRestoreDevices": "Appareils : si vous avez connecté un appareil pendant cette période, connectez-le à nouveau. Ouvrez la page de votre enfant et appuyez sur « Associer un appareil ».",
+  "alertAfterRestoreTime": "{time} ({zone})",
+  "alertAfterRestoreButton": "Vérifier les paramètres"
 }

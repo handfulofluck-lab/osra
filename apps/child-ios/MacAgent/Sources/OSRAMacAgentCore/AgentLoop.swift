@@ -61,9 +61,11 @@ public final class AgentLoop {
         public var syncRules: () async -> Sync
         /// Returns the HTTP status, 0 when offline.
         public var heartbeat: (AgentIdentity) async -> Int
-        /// Asks the rules route when a "removed" answer waits for its second one; true when this Mac let go.
+        /// Asks the server whether this Mac was removed, when it refuses the secret; true when this Mac let go.
         public var confirmRemoval: () async -> Bool
         public var childAccount: () -> ChildAccount.Kind?
+        /// Sends the list of apps when it changed, so the parent can choose which to block.
+        public var reportApps: (AgentIdentity) async -> Void
         /// Brings the filter in line with what the parent last asked for: after a restart, when a pause has run
         /// out, when a confirmation arrived late (#990).
         public var reconcilePause: () -> Void
@@ -78,6 +80,7 @@ public final class AgentLoop {
                     heartbeat: @escaping (AgentIdentity) async -> Int,
                     confirmRemoval: @escaping () async -> Bool = { false },
                     childAccount: @escaping () -> ChildAccount.Kind? = { nil },
+                    reportApps: @escaping (AgentIdentity) async -> Void = { _ in },
                     reconcilePause: @escaping () -> Void = {},
                     release: @escaping () -> Void = {},
                     log: @escaping (String) -> Void) {
@@ -88,6 +91,7 @@ public final class AgentLoop {
             self.heartbeat = heartbeat
             self.confirmRemoval = confirmRemoval
             self.childAccount = childAccount
+            self.reportApps = reportApps
             self.reconcilePause = reconcilePause
             self.release = release
             self.log = log
@@ -127,9 +131,11 @@ public final class AgentLoop {
                 enter(.paired)
                 if let kind = deps.childAccount() { deps.log("child_account=\(kind.rawValue)") }
             case .refused(let reason):
-                // The server also refuses the secret of a removed Mac. After a restart between the two "removed"
-                // answers the poll is never reached, so the second one is asked for here.
-                if await deps.confirmRemoval() { return removedByParent() }
+                // The server also refuses the secret of a removed Mac, and then the poll is never reached. So it is
+                // asked here, once now and once per `Cadence.refused`: two answers, minutes apart, let go.
+                // Only for a refusal that a removal can cause: otherwise the question alone would make the Mac look online
+                // in the parent app while nothing works.
+                if SecretProof.removalReasons.contains(reason), await deps.confirmRemoval() { return removedByParent() }
                 enter(.secretRefused, detail: "reason=\(reason)")
                 return Cadence.refused
             case .clockSkew:
@@ -151,9 +157,13 @@ public final class AgentLoop {
 
         if isDue(lastRuleSync, every: Cadence.ruleSync, now: now) {
             switch await deps.syncRules() {
-            case .synced, .consentWithdrawn:
+            case .synced:
+                lastRuleSync = now
+                await deps.reportApps(identity)
+            case .consentWithdrawn:
                 lastRuleSync = now
             case .notPaired:
+                deps.release()
                 forgetPairing()
                 enter(.notPaired)
                 return Cadence.unpaired
@@ -206,13 +216,15 @@ public final class AgentLoop {
 
 extension AgentLoop.Dependencies {
     /// The real thing: the System keychain, the staging server, the shared sync and command code.
-    public static func live(log: @escaping (String) -> Void = AgentLog.write) -> AgentLoop.Dependencies {
+    public static func live(sos: SosDesk? = nil, screen: ScreenDesk? = nil, usage: AppUsage? = nil,
+                            log: @escaping (String) -> Void = AgentLog.write) -> AgentLoop.Dependencies {
         let pause = MacInternetPause(log: log)
+        let shield = MacShield(screen: (screen as DeviceShielding?) ?? LiveDeviceShield(), internet: pause)
         return AgentLoop.Dependencies(
             loadIdentity: { AgentRuntime.loadIdentity() },
             prove: { await SecretProof.check($0) },
             drain: {
-                let result = await CommandDrainer.drainNow(locator: NoLocation(), shield: pause, sync: { await AgentRuntime.syncRules(log: log).outcome })
+                let result = await CommandDrainer.drainNow(locator: NoLocation(), shield: shield, sync: { await AgentRuntime.syncRules(log: log).outcome })
                 return AgentLoop.Drain(handled: result.handled.count, refused: result.refused.count,
                                        revoked: result.deviceRevoked)
             },
@@ -223,15 +235,30 @@ extension AgentLoop.Dependencies {
                 // degrades the report rather than vanishing from it.
                 let snapshot = PolicySnapshotStore().read()
                 let status = FilterObservation.current(safeSearchRequested: snapshot?.policy.safeSearchEnforced ?? false)
-                return await HeartbeatClient().send(identity, report: MacCapabilityReport(filterStatus: status))
+                let report = MacCapabilityReport(filterStatus: status,
+                                                 childAccount: MacAgentState.childUser().map(ChildAccount.kind(ofUser:)))
+                return await UsageHeartbeat.send(windows: await usage?.toSend(deviceId: identity.deviceId) ?? [],
+                                                 confirm: { await usage?.sent($0) },
+                                                 refuse: { await usage?.refused($0) }) {
+                    await HeartbeatClient().send(identity, report: report, usage: $0)
+                }
             },
-            confirmRemoval: {
-                await DeviceRevocation.confirmIfDue()
-                return AgentIdentityStore.load() == nil
-            },
+            confirmRemoval: { await AgentRuntime.askWhetherRemoved() },
             childAccount: { MacAgentState.childUser().map(ChildAccount.kind(ofUser:)) },
+            reportApps: { identity in
+                if let status = await AppInventoryReporter().send(identity) { log("event=apps_reported status=\(status)") }
+            },
             reconcilePause: { pause.reconcile() },
-            release: { pause.release() },
+            release: {
+                pause.release()
+                // Not while the keychain is only unreadable for a moment: that must not lift a Lock.
+                if !AgentIdentityStore.holdsPairingIds {
+                    ShieldSet.clearAllStores()
+                    MacAgentState.setAppLimits([])
+                }
+                if let sos { Task { await sos.pairingChanged() } }
+                if let usage { Task { await usage.forgetUnlessAllowed() } }
+            },
             log: log
         )
     }
@@ -250,6 +277,8 @@ public enum AgentRuntime {
     public static func configure() {
         SystemKeychainSecretStore.forbidPrompts()
         AgentIdentityStore.secrets = SystemKeychainSecretStore()
+        // The shared code calls this when a pairing ends or a new one starts: a Lock never outlives its family.
+        ShieldSet.clearAllStores = { try? ScreenLockStore().clear() }
         AgentIdentityStore.clearIfNotBuiltInServer(MacAgentServer.builtIn)
     }
 
@@ -259,6 +288,33 @@ public enum AgentRuntime {
         return identity
     }
 
+    /// Forgets the pairing, then empties the filter's rules, in that order: after a crash in between, a start without
+    /// a pairing empties them. False when the rules could not be emptied.
+    static func unpair(_ pause: MacInternetPause) -> Bool {
+        AgentIdentityStore.clear()
+        AgentIdentityStore.clearOrphanedSecrets()
+        MacAgentState.clear()
+        return pause.release()
+    }
+
+    /// Asks the rules route, the only one that can confirm a removal, and leaves the pairing when it does. True when
+    /// this Mac is not paired any more.
+    ///
+    /// It asks even when no "removed" answer is waiting: a Mac that was off when the parent removed it never got a
+    /// first one. This call is then the first, and `DeviceRevocation` counts it; it takes another, at least a
+    /// minute later, to let go. The rules in a good answer are not used, because the secret is still refused.
+    static func askWhetherRemoved(client: RuleSyncClient = RuleSyncClient()) async -> Bool {
+        guard let identity = AgentIdentityStore.load() else { return true }
+        do {
+            _ = try await client.fetch(for: identity)
+        } catch RuleSyncClient.SyncError.deviceRevoked {
+            if AgentIdentityStore.load() == identity { DeviceRevocation.unpair() }
+        } catch {
+            // One "removed" answer, no connection, or another answer: asked again on the next cycle.
+        }
+        return AgentIdentityStore.load() == nil
+    }
+
     /// One rule sync through the shared `RuleSyncer`. `enforce: false`: the rules are stored for the steps that
     /// will enforce them, and no "applied" version is recorded or reported.
     static func syncRules(log: (String) -> Void) async -> (outcome: RuleSyncer.Outcome, summary: AgentLoop.Sync) {
@@ -266,6 +322,7 @@ public enum AgentRuntime {
         switch outcome {
         case .synced(let rules):
             MacAgentState.setRulesVersion(rules.effectiveRulesVersion)
+            MacAgentState.setAppLimits(rules.appRules)
             log("event=rules_synced version=\(rules.effectiveRulesVersion)")
             // Step (iii), #988: the content filter reads this file, not the server. A publish failure is logged
             // and survived — the daemon keeps the rules it has and the extension keeps the policy it read.
@@ -281,10 +338,12 @@ public enum AgentRuntime {
             return (outcome, .synced(version: rules.effectiveRulesVersion))
         case .consentWithdrawn:
             MacAgentState.setRulesVersion(nil)
+            MacAgentState.setAppLimits([])
             // Step (iii), #988: the filter stops enforcing too. Leaving the last policy in place would keep
             // sinking domains after the family revoked consent.
             do {
                 PauseStateStore().clear()
+                ShieldSet.clearAllStores()
                 let cleared = try MacPolicyPublisher.clear()
                 log(cleared.changed
                     ? "event=policy_cleared version=\(cleared.version)"

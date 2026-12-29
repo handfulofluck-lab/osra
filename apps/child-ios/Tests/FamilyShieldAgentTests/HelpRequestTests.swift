@@ -289,7 +289,9 @@ final class HelpRequestTests: XCTestCase {
     }
 
     /// #690: one "removed" answer to this route changes nothing; the rules route confirms it a minute later.
-    /// Mutants: forgetting at the first answer -> one wrong answer loses the child's text; not noting it.
+    /// Here this route hears it first, while the page is open, so the app must plan the second question itself.
+    /// Mutants: forgetting at the first answer -> one wrong answer loses the child's text; not noting it; not
+    /// planning the second question; leaving the page open.
     func testARemovedPhoneUnpairsAndForgets() async {
         let clearShields = DeviceRevocation.clearShields
         DeviceRevocation.clearShields = {}
@@ -303,17 +305,22 @@ final class HelpRequestTests: XCTestCase {
         }
         let help = await ready("for the old family")
         info = (401, #"{"error":"device_revoked"}"#)
-        await help.refresh()
-        XCTAssertNotNil(AgentIdentityStore.load())
-        XCTAssertTrue(help.isOffered)
-        XCTAssertEqual(help.message, "for the old family")
-        XCTAssertEqual(DeviceRevocation.secondsUntilDue(), 60)
-
-        DeviceRevocation.now = { first + 60 }
         StubProtocol.response = (401, Data(#"{"error":"device_revoked"}"#.utf8))
-        await DeviceRevocation.confirmIfDue(session: StubProtocol.session)
+        help.isOpen = true
+        var waited: [TimeInterval] = []
+        await help.refreshWhileOpen {
+            await DeviceRevocation.confirmWhileOpen(session: StubProtocol.session) { seconds in
+                waited.append(seconds)
+                let (offered, open, text) = await (help.isOffered, help.isOpen, help.message)
+                XCTAssertTrue(offered && open, "the first answer changes nothing")
+                XCTAssertEqual(text, "for the old family")
+                XCTAssertNotNil(AgentIdentityStore.load())
+                DeviceRevocation.now = { first + seconds }
+            }
+        }
+        XCTAssertEqual(waited, [61])
         XCTAssertNil(AgentIdentityStore.load())
-        await help.refresh()
+        XCTAssertFalse(help.isOpen)
         XCTAssertFalse(help.isOffered)
         XCTAssertEqual(help.message, "")
     }

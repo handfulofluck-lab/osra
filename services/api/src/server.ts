@@ -1,4 +1,4 @@
-import Fastify from "fastify";
+import Fastify, { LogController } from "fastify";
 import cors from "@fastify/cors";
 import jwt from "@fastify/jwt";
 import websocket from "@fastify/websocket";
@@ -25,29 +25,38 @@ import { stagingEmailVerificationFixtureEnabled } from "./lib/stagingEmailVerifi
 import { stagingUpdateChannelEnabled } from "./lib/stagingUpdateChannel.js";
 import { accountRoutes } from "./routes/account.js";
 import { billingRoutes } from "./routes/billing.js";
+import { appleBillingRoutes } from "./routes/billingApple.js";
 import { startDigestScheduler } from "./jobs/digestScheduler.js";
-import { registerRealtime } from "./realtime/gateway.js";
+import { registerRealtime, WEBSOCKET_OPTIONS } from "./realtime/gateway.js";
 import { startUsageRollupScheduler } from "./jobs/usageRollup.js";
 import { startHelpRequestPurgeScheduler } from "./jobs/helpRequestPurge.js";
 import { startActivityReceiptPurgeScheduler } from "./jobs/activityReceiptPurge.js";
+import { startUploadReceiptPurgeScheduler } from "./jobs/uploadReceiptPurge.js";
 import { startDeviceSilenceScheduler } from "./jobs/deviceSilence.js";
 import { startOutdatedFullUpdateJob } from "./jobs/outdatedFullUpdate.js";
 import { startClientVersionCensusJob } from "./jobs/clientVersionCensus.js";
+import { cancelTokenSigner } from "./lib/mfaResetNotices.js";
 import { startMfaResetExpiryScheduler } from "./jobs/mfaResetExpiry.js";
 import { startRevokedTokenPruneScheduler } from "./jobs/revokedTokenPrune.js";
 import { startCriticalRepushScheduler } from "./jobs/criticalRepush.js";
 import { startRingRepushScheduler } from "./jobs/ringRepush.js";
 import { startSecondRemovalWakeScheduler } from "./jobs/secondRemovalWake.js";
+import { startPinReturnWakeScheduler } from "./jobs/pinReturnWake.js";
 import { startPendingDeviceScheduler } from "./jobs/pendingDevices.js";
 import { startSocialAlertSummaryScheduler } from "./jobs/socialAlertSummary.js";
 import { startBlockedAttemptSummaryScheduler } from "./jobs/blockedAttemptSummary.js";
 import { startTrainingFeedbackBatchScheduler } from "./jobs/trainingFeedbackBatch.js";
 import { startSosReminderScheduler } from "./jobs/sosReminder.js";
 import { sessionGuardHook } from "./middleware/sessionGuard.js";
-import { emailVerificationReadGuard } from "./middleware/requireVerifiedEmail.js";
+import { emailVerificationGuard } from "./middleware/requireVerifiedEmail.js";
 import { registerPairedAtHook } from "./middleware/pairedAt.js";
 import { healthRoutes } from "./routes/health.js";
+import { registerEmptyDelete } from "./middleware/emptyDelete.js";
 import { registerLoadShedding } from "./middleware/loadShedding.js";
+import { registerAnonymousBodyLimit } from "./middleware/anonymousBody.js";
+import { commandWaits } from "./lib/commandWait.js";
+import { startRestoreRecord } from "./lib/restoreRecord.js";
+import { registerBodyShapeCheck } from "./middleware/bodyShape.js";
 import { consentCopyRoutes } from "./routes/consentCopy.js";
 import { registerErrorHandler } from "./lib/errorHandler.js";
 import { registerIdleBudgetHook } from "./lib/idleBudget.js";
@@ -59,21 +68,14 @@ import { REDACT_PATHS, registerRequestLog } from "./lib/requestLog.js";
 import { registerDeviceHostHeader } from "./lib/deviceHost.js";
 import { assertCorsConfigured } from "./lib/corsConfig.js";
 import { assertDatabaseTls } from "./lib/databaseTls.js";
+import { assertStartSettings } from "./lib/startSettings.js";
 import { assertStagingAiScope } from "./lib/stagingQaModel.js";
 
 assertStagingAiScope();
 
-// Review 3.7: fail fast on missing/known-dev secrets instead of booting insecurely.
+// Review 3.7: fail fast on missing, known-dev or weak settings instead of booting insecurely.
+assertStartSettings(process.env);
 const JWT_SECRET = process.env.JWT_SECRET;
-if (!JWT_SECRET || JWT_SECRET === "dev-secret-change-me" || JWT_SECRET === "e2e-dev-secret") {
-  if (process.env.NODE_ENV === "production") {
-    throw new Error("JWT_SECRET must be set to a non-dev value in production");
-  }
-  console.warn("[security] JWT_SECRET is unset or a known dev value — set a strong secret before exposing this server");
-}
-if (!process.env.VAULT_KEY && process.env.NODE_ENV === "production") {
-  throw new Error("VAULT_KEY must be set in production (snippet vault encryption key)");
-}
 
 // #766 item 3 / gate #637: with DATABASE_TLS_VERIFY=required, refuse a database URL that would not check the
 // server's certificate. It runs before the first connection below, so the password is never sent unverified.
@@ -106,7 +108,7 @@ const app = Fastify({
     serializers: LOGGER_SERIALIZERS,
     redact: { paths: REDACT_PATHS, censor: "[redacted]" },
   },
-  disableRequestLogging: true,
+  logController: new LogController({ disableRequestLogging: true }),
   trustProxy: trustProxyFromEnv(),
 });
 registerRequestLog(app);
@@ -120,13 +122,20 @@ assertCorsConfigured(process.env);
 await app.register(cors, {
   origin: corsOrigins && corsOrigins.length > 0 ? corsOrigins : true,
   credentials: true,
+  // The plugin's own default shrank to GET, HEAD and POST. A browser client also changes and removes things.
+  methods: ["GET", "HEAD", "PUT", "PATCH", "POST", "DELETE"],
 });
 await app.register(jwt, { secret: JWT_SECRET ?? "dev-insecure-jwt-secret" });
 // Load test 1 Dec 2026: past ~200 requests in flight per task, answer 503 + Retry-After at once instead of
 // queueing to the ALB's 60 s timeout (`middleware/loadShedding.ts`). First onRequest hook, so a shed request costs nothing.
 registerLoadShedding(app);
+registerEmptyDelete(app);
+// A small body can still hold far more entries than a schema should read (`middleware/bodyShape.ts`).
+registerBodyShapeCheck(app);
 await registerRateLimits(app, getRedis());
-await app.register(websocket);
+// Before the body is read, a caller without a valid token gets a much smaller limit (`middleware/anonymousBody.ts`).
+registerAnonymousBodyLimit(app);
+await app.register(websocket, WEBSOCKET_OPTIONS);
 
 // Global auth gate for every route: a revoked device token and a revoked parent session answer 401
 // here, before any route sees the request. The rule itself lives in `middleware/sessionGuard.ts`
@@ -134,8 +143,8 @@ await app.register(websocket);
 // cannot be imported by a test. ADR-0032: the `Device` row and `Parent.sessionVersion` are the
 // records; the Redis keys are caches they rebuild on a miss.
 app.addHook("preHandler", sessionGuardHook);
-// ADR-0051 §4: child-data reads need verified mail on accounts that require it (after the JWT is verified above).
-app.addHook("preHandler", emailVerificationReadGuard);
+// ADR-0051 §4: reading or changing child data needs verified mail on accounts that require it (after the JWT is verified above).
+app.addHook("preHandler", emailVerificationGuard);
 
 // ADR-0034 1b: X-OSRA-Client is parsed before the body is read (a 426 must not depend on a request
 // shape the server might not understand), every response carries X-OSRA-Update, and a device's own
@@ -207,8 +216,14 @@ await app.register(linkPageRoutes);
 // ADR-0041 D2 / #620: Play purchase verification (a parent session) and the Pub/Sub push (its own OIDC
 // token). Both write the plan only through `lib/entitlement.ts`.
 await app.register(billingRoutes, { prefix: "/v1/billing" });
+await app.register(appleBillingRoutes, { prefix: "/v1/billing" });
 
 registerRealtime(app);
+// #2354: off unless COMMAND_WAIT_MAX_OPEN is set.
+commandWaits.start(app.log);
+
+// A database that was brought back from a backup answers nobody and runs no job until `restore-replay` has finished.
+await startRestoreRecord();
 
 const port = Number(process.env.PORT ?? 3000);
 await app.listen({ port, host: "0.0.0.0" });
@@ -220,10 +235,11 @@ startUsageRollupScheduler();
 startHelpRequestPurgeScheduler();
 // ADR-0068 §9 (#1912): receipts of the v2 activity route go after 8 days.
 startActivityReceiptPurgeScheduler();
+startUploadReceiptPurgeScheduler();
 // Plan 1.9 finding: a wiped or removed agent cannot alert; the server notices the silence instead.
 startDeviceSilenceScheduler();
 // ADR-0031: the 24-hour witness deadline and the 12-month retention of MFA reset rows.
-startMfaResetExpiryScheduler();
+startMfaResetExpiryScheduler(cancelTokenSigner((payload) => app.jwt.sign(payload)));
 // ADR-0032: single-logout records are pruned once the token they revoked could no longer be shown.
 startRevokedTokenPruneScheduler();
 // #760 redesign: re-push an un-acked ring command every 30 s so a locked/suspended iPhone keeps
@@ -232,6 +248,7 @@ startRingRepushScheduler();
 startCriticalRepushScheduler();
 // A removed iPhone is woken once more two minutes later: it lets go only after a second answer.
 startSecondRemovalWakeScheduler();
+startPinReturnWakeScheduler();
 // Issue #790: a pairing claim's device row is deleted if the phone never made an accepted request.
 startPendingDeviceScheduler();
 // Issue #1029: window-close summary push when throttled per-contact social alerts accumulate.

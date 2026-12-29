@@ -1027,8 +1027,8 @@ describe("social routes", () => {
       prismaMock.$queryRaw.mockImplementation(async (...values: unknown[]) => {
         row = {
           id: values[1], socialEventId: values[2], parentId: values[3], verdict: values[4], parent: { displayName: "Parent One" },
-          firstVotedAt: values[5], lastChangedAt: values[6], changeCount: 0, modelVersion: values[7], lang: values[8],
-          topCategory: values[9], topScore: values[10], cutoff: values[11], path: values[12], severity: values[13],
+          firstVotedAt: values[5], lastChangedAt: values[6], changeCount: 0, modelVersion: values[7],
+          topCategory: values[8],
         };
         return [row];
       });
@@ -1051,13 +1051,10 @@ describe("social routes", () => {
         verdict: "concerning",
         changeCount: 0,
         modelVersion: "v9b",
-        lang: "ar",
         topCategory: "self_harm",
-        topScore: 0.41,
-        cutoff: null,
-        path: "own",
-        severity: "critical",
       });
+      // D6 (#1375): the event's language, score, cutoff, path and severity never reach the vote.
+      expect(prismaMock.$queryRaw.mock.calls[0]).toHaveLength(9);
       expect(prismaMock.$queryRaw.mock.calls[0][0].join("")).toContain('WHERE "SocialEventFeedback"."verdict" <> EXCLUDED."verdict"');
       expect(res.json().feedback).toMatchObject({ verdict: "concerning", parentDisplayName: "Parent One", changeCount: 0 });
       expect(res.json().latestFeedback).toEqual(res.json().feedback);
@@ -1588,8 +1585,8 @@ describe("social routes", () => {
     const device = await app.inject({ method: "GET", url: "/v1/social/events?childId=child-1", headers: deviceHeader(app) });
     expect(device.statusCode).toBe(403);
 
-    prismaMock.child.findUnique.mockResolvedValue(CHILD);
-    const foreign = await app.inject({ method: "GET", url: "/v1/social/events?childId=child-1", headers: authHeader(app, "fam-2") });
+    prismaMock.child.findUnique.mockResolvedValue({ ...CHILD, familyId: "fam-2" });
+    const foreign = await app.inject({ method: "GET", url: "/v1/social/events?childId=child-1", headers: authHeader(app) });
     expect(foreign.statusCode).toBe(403);
     expect(prismaMock.socialEvent.findMany).not.toHaveBeenCalled();
     await app.close();
@@ -1605,6 +1602,7 @@ describe("activity ingest and reports", () => {
   it("ingests an activity batch with a device JWT (202) and persists via createMany", async () => {
     const app = await buildApp(deviceRoutes, "/v1/devices");
     prismaMock.device.findUnique.mockResolvedValue({ id: "dev-1", childId: "child-1", child: { familyId: "fam-1" } });
+    prismaMock.child.findUnique.mockResolvedValue({ family: { region: "OTHER", timezone: "UTC", timezoneSource: "default" } });
     // #841: an unblocked url is kept only with the site-name flag on; with it off this batch would be
     // reduced to the call row, which `site-names.test.ts` asserts separately.
     vi.stubEnv("SITE_NAMES_ENABLED", "true");
@@ -1719,8 +1717,8 @@ describe("activity ingest and reports", () => {
     const noAuth = await app.inject({ method: "GET", url: "/v1/reports/activity?childId=child-1" });
     expect(noAuth.statusCode).toBe(401);
 
-    prismaMock.child.findUnique.mockResolvedValue(CHILD);
-    const foreign = await app.inject({ method: "GET", url: "/v1/reports/activity?childId=child-1", headers: authHeader(app, "fam-2") });
+    prismaMock.child.findUnique.mockResolvedValue({ ...CHILD, familyId: "fam-2" });
+    const foreign = await app.inject({ method: "GET", url: "/v1/reports/activity?childId=child-1", headers: authHeader(app) });
     expect(foreign.statusCode).toBe(403);
     expect(prismaMock.activityEvent.findMany).not.toHaveBeenCalled();
     await app.close();

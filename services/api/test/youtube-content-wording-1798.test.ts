@@ -292,7 +292,7 @@ describe("YouTube content vs chat message alert wording (#1798)", () => {
     vi.useRealTimers();
   });
 
-  it("1. single flagged YouTube video + 2nd video in the same window + summary push all say 'content', never 'messages'", async () => {
+  it("1. single flagged YouTube video + three more videos in the same window + summary push all say 'content', never 'messages'", async () => {
     const app = await buildApp(socialRoutes, "/v1/social");
 
     // First flagged YouTube video -> initial alert + initial push.
@@ -312,29 +312,31 @@ describe("YouTube content vs chat message alert wording (#1798)", () => {
     expect(sentPushes).toHaveLength(1);
     expect(sentPushes[0]!.message.data).toEqual({ w: "1" });
 
-    // Second flagged YouTube video in the same 10-minute window -> silent update, count=2, content wording.
-    vi.advanceTimersByTime(60_000);
-    const r2 = await postScan(app, {
-      app: "youtube",
-      contact: "CreatorChannel",
-      text: "vaping tricks in school bathroom",
-      source: "screen",
-    });
-    expect(r2.statusCode).toBe(200);
+    // Three more in the same ten minutes: two notify, the last one waits (ADR-0091). Content wording throughout.
+    for (const part of [1, 2, 3]) {
+      vi.advanceTimersByTime(60_000);
+      const next = await postScan(app, {
+        app: "youtube",
+        contact: "CreatorChannel",
+        text: `vaping tricks in school bathroom, part ${part}`,
+        source: "screen",
+      });
+      expect(next.statusCode).toBe(200);
+    }
     expect(alerts.size).toBe(1);
     const updated = alerts.get(first.id)!;
-    expect(updated.attemptCount).toBe(2);
+    expect(updated.attemptCount).toBe(4);
     expect(updated.body).toBe("Concerning content on YouTube");
     expect(updated.body.toLowerCase()).not.toContain("message");
     expect(updated.metadata.contentKind).toBe("content");
     expect(updated.metadata.summaryPending).toBe(true);
-    expect(sentPushes).toHaveLength(1);
+    expect(sentPushes).toHaveLength(3);
 
     // Window closes -> summary sweep fires subsequent summary push and retains content wording.
     vi.advanceTimersByTime(SOCIAL_ALERT_WINDOW_MS + 1_000);
     const sweep = await runSocialAlertSummarySweep(new Date());
     expect(sweep.pushed).toHaveLength(1);
-    expect(sentPushes).toHaveLength(2);
+    expect(sentPushes).toHaveLength(4);
     const afterSummary = alerts.get(first.id)!;
     expect(afterSummary.body).toBe("Concerning content on YouTube");
     expect(afterSummary.body.toLowerCase()).not.toContain("message");
@@ -342,7 +344,7 @@ describe("YouTube content vs chat message alert wording (#1798)", () => {
     expect(afterSummary.metadata.summaryPushed).toBe(true);
   });
 
-  it("2. WhatsApp chats retain 'message(s)' wording for initial alert, 2nd message, and summary push", async () => {
+  it("2. WhatsApp chats retain 'message(s)' wording for initial alert, three more messages, and summary push", async () => {
     const app = await buildApp(socialRoutes, "/v1/social");
 
     const r1 = await postScan(app, {
@@ -357,22 +359,24 @@ describe("YouTube content vs chat message alert wording (#1798)", () => {
     expect(first.metadata.contentKind).toBe("message");
     expect(sentPushes).toHaveLength(1);
 
-    vi.advanceTimersByTime(60_000);
-    const r2 = await postScan(app, {
-      app: "whatsapp",
-      contact: "Classmate",
-      text: "bring vodka tonight",
-      source: "screen",
-    });
-    expect(r2.statusCode).toBe(200);
+    for (const part of [1, 2, 3]) {
+      vi.advanceTimersByTime(60_000);
+      const next = await postScan(app, {
+        app: "whatsapp",
+        contact: "Classmate",
+        text: `bring vodka tonight, part ${part}`,
+        source: "screen",
+      });
+      expect(next.statusCode).toBe(200);
+    }
     const updated = alerts.get(first.id)!;
-    expect(updated.body).toBe("2 concerning messages on whatsapp");
+    expect(updated.body).toBe("4 concerning messages on whatsapp");
     expect(updated.metadata.contentKind).toBe("message");
 
     vi.advanceTimersByTime(SOCIAL_ALERT_WINDOW_MS + 1_000);
     const sweep = await runSocialAlertSummarySweep(new Date());
     expect(sweep.pushed).toHaveLength(1);
-    expect(alerts.get(first.id)!.body).toBe("2 concerning messages on whatsapp");
+    expect(alerts.get(first.id)!.body).toBe("4 concerning messages on whatsapp");
   });
 
   it("3. legacy YouTube alert missing source/contentKind metadata upgrades to content wording on summary sweep while legacy WhatsApp keeps messages", async () => {

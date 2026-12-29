@@ -8,6 +8,7 @@ import XCTest
 /// - M2: let Parent settings start open, or re-pair without asking for the PIN -> `testParentSettings...` fails.
 /// - M3: drop a language's "Parent settings" line -> `testEveryLanguageHasTheRow` fails.
 /// - M4: remove the picture from the package, or leave the button unfilled -> `testTheBlockScreen...` fails.
+/// - M5: give the location line of the home page or of the setup step one fixed sentence -> `testTheLocationLine...` fails.
 final class KidsHomeEasierTests: XCTestCase {
 
     private func source(_ file: String) throws -> String {
@@ -41,7 +42,15 @@ final class KidsHomeEasierTests: XCTestCase {
         let repair = try position(of: "showRepair = true", in: text)
         XCTAssertLessThan(gate, repair)
         XCTAssertEqual(text.components(separatedBy: "showRepair = true").count, 2, "the only way in is behind the gate")
-        XCTAssertTrue(text.contains("PinGateView(title: L10n.tr(\"groups\")) { unlocked = true }"))
+        XCTAssertTrue(text.contains("PinProtectedPage(title: L10n.tr(\"groups\")) { AppGroupsView() }"))
+        XCTAssertTrue(text.contains("PinProtectedPage(title: L10n.tr(\"always_open\")) { AlwaysOpenView() }"))
+        XCTAssertTrue(text.contains("PinGateView(title: title) { unlocked = true }"))
+    }
+
+    func testTheLocationLineFollowsItsButtonAtSetupAndOnTheHomePage() throws {
+        let text = try source("PairingView.swift")
+        XCTAssertTrue(text.contains("L10n.tr(\"location_allow\"), body: L10n.tr(locationAction.explanationKey),"), "setup step")
+        XCTAssertTrue(text.contains("fix: grant == .background ? nil : L10n.tr(action.explanationKey))"), "home page")
     }
 
     func testEveryLanguageHasTheRow() {
@@ -58,8 +67,7 @@ final class KidsHomeEasierTests: XCTestCase {
         XCTAssertNotNil(Bundle.module.path(forResource: "OsraKidsMark@3x", ofType: "png"), "the mark ships in the package")
         let text = try source("ShieldConfiguration.swift")
         XCTAssertTrue(text.contains("icon: OsraMark.tile,"))
-        XCTAssertTrue(text.contains("primaryButtonBackgroundColor: BrandColors.primaryUIColor"))
-        XCTAssertTrue(text.contains("ShieldConfiguration.Label(text: primaryButton, color: BrandColors.onPrimaryUIColor)"))
+        XCTAssertFalse(text.contains("primaryButtonBackgroundColor: nil"), "its colours: ShieldPaletteTests")
         #if os(iOS)
         let tile = try XCTUnwrap(OsraMark.tile)
         XCTAssertEqual(tile.size, CGSize(width: 60, height: 60))

@@ -1,8 +1,10 @@
 import 'dart:async';
 import 'dart:io';
+import 'dart:math' as math;
 import 'dart:ui' as ui;
 
 import 'package:familyshield_parent/api/models.dart' as models;
+import 'package:familyshield_parent/api/push_api.dart';
 import 'package:familyshield_parent/app.dart';
 import 'package:familyshield_parent/features/map/child_location_view.dart';
 import 'package:familyshield_parent/features/map/family_map_screen.dart';
@@ -11,7 +13,9 @@ import 'package:familyshield_parent/l10n/l10n.dart';
 import 'package:familyshield_parent/providers/auth_provider.dart';
 import 'package:familyshield_parent/providers/family_provider.dart';
 import 'package:familyshield_parent/providers/onboarding_provider.dart';
+import 'package:familyshield_parent/push/push_registration.dart';
 import 'package:familyshield_parent/theme/app_theme.dart';
+import 'package:familyshield_parent/widgets/fitting_text.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
@@ -93,7 +97,9 @@ class CaseResult {
 }
 
 class _SignedIn extends AuthNotifier {
-  _SignedIn(super.api, AuthState initial) {
+  // No push service here, so that "Sign out" doesn't wait for one.
+  _SignedIn(FakeApiClient api, AuthState initial)
+      : super(api, push: PushRegistration(api: PushApi(api), source: const UnavailablePushTokenSource())) {
     state = initial;
   }
 }
@@ -133,6 +139,17 @@ class ScreenDriver {
     await tester.ensureVisible(target);
     await settle();
     await tester.tap(target, warnIfMissed: false);
+    await settle();
+  }
+
+  /// Keeps the message at the bottom on screen until the picture is taken; the app hides it after 4 seconds.
+  Future<void> holdSnackBar() async {
+    final finder = find.byType(SnackBar);
+    if (finder.evaluate().isEmpty) fail('no message at the bottom to hold');
+    final shown = tester.widget<SnackBar>(finder);
+    ScaffoldMessenger.of(tester.element(finder))
+      ..removeCurrentSnackBar()
+      ..showSnackBar(SnackBar(content: shown.content, duration: const Duration(minutes: 2)));
     await settle();
   }
 
@@ -250,6 +267,8 @@ Future<CaseResult> runScreenCase(
     if (text.contains('overflowed by')) return;
     result.broken.add('error: ${text.split('\n').first}');
   };
+  // English, Arabic and Urdu show a phone with a 12-hour clock, the others one with 24 hours.
+  tester.platformDispatcher.alwaysUse24HourFormatTestValue = !const {'en', 'ar', 'ur'}.contains(language);
   try {
     driver.resize(screenCase.open == null ? size.height : _tallPage);
     final container = ProviderContainer(
@@ -285,7 +304,7 @@ Future<CaseResult> runScreenCase(
             routerConfig: router,
             builder: (context, child) {
               AppCopy.set(AppLocalizations.of(context));
-              return child!;
+              return LargeTextTheme(child: child!);
             },
           ),
         ),
@@ -356,24 +375,54 @@ List<CutText> _cutText(WidgetTester tester, RenderObject root) => findCutText(
 /// build all their rows.
 Future<void> _growToContent(ScreenDriver driver, CaseResult result) async {
   final tester = driver.tester;
-  for (var round = 0; round < 6; round++) {
-    var hidden = 0.0;
-    for (final element in find.byType(Scrollable).hitTestable().evaluate()) {
-      final position = ((element as StatefulElement).state as ScrollableState).position;
-      if (position.axis == Axis.vertical && position.hasContentDimensions && position.maxScrollExtent > hidden) {
-        hidden = position.maxScrollExtent;
-      }
-    }
-    if (hidden <= 0.5) return;
-    final height = tester.view.physicalSize.height + hidden.ceilToDouble();
-    driver.resize(height.clamp(0, _longestPage));
+  Iterable<ScrollableState> scrollables() => [
+        for (final element in find.byType(Scrollable).hitTestable().evaluate())
+          if ((element as StatefulElement).state case final ScrollableState state
+              when state.position.axis == Axis.vertical && state.position.hasContentDimensions)
+            state,
+      ];
+  double hidden() => scrollables().fold(0, (most, s) => math.max(most, s.position.maxScrollExtent));
+
+  for (var round = 0; round < 6 && hidden() > 0.5; round++) {
+    final height = tester.view.physicalSize.height + hidden().ceilToDouble();
+    driver.resize(math.min(height, _longestPage));
     await driver.settle();
-    if (height > _longestPage) {
-      const fault = CutText(CutKind.pageTooLong, 'the whole page', 'more than $_longestPage px');
-      result.faults[fault.identity] = fault;
-      return;
+  }
+  // A list guesses its length from the first rows, often several times too long. Now that every row is built,
+  // cut off the empty end.
+  final empty = [for (final s in scrollables()) _emptyEnd(s)].nonNulls;
+  if (empty.isNotEmpty) {
+    final fitting = tester.view.physicalSize.height - empty.reduce(math.min).floorToDouble();
+    if (fitting < tester.view.physicalSize.height) {
+      driver.resize(math.max(fitting, driver.size.height));
+      await driver.settle();
     }
   }
+  if (hidden() > 0.5 && tester.view.physicalSize.height >= _longestPage) {
+    const fault = CutText(CutKind.pageTooLong, 'the whole page', 'more than $_longestPage px');
+    result.faults[fault.identity] = fault;
+  }
+}
+
+/// How much of a scroll view's height has nothing in it.
+double? _emptyEnd(ScrollableState scrollable) {
+  RenderViewport? viewport;
+  void visit(RenderObject child) {
+    if (viewport != null) return;
+    if (child is RenderViewport) {
+      viewport = child;
+    } else {
+      child.visitChildren(visit);
+    }
+  }
+
+  scrollable.context.findRenderObject()?.visitChildren(visit);
+  if (viewport case final list?) {
+    var used = 0.0;
+    list.visitChildren((sliver) => used += (sliver as RenderSliver).geometry?.scrollExtent ?? 0);
+    return math.max(0, list.size.height - used);
+  }
+  return null;
 }
 
 Iterable<String> _unansweredRequests(FakeApiClient api) => {

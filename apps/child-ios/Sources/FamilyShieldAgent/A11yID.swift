@@ -10,6 +10,15 @@ public enum A11yID {
     public static let pairName = "pair.name"
     public static let pairError = "pair.error"
     public static let pairButton = "pair.button"
+    public static let pairTechnicalDetails = "pair.technicalDetails"
+
+    // Setup, one permission at a time
+    public static let setupAction = "setup.action"
+    public static let setupSkip = "setup.skip"
+    public static let setupFinish = "setup.finish"
+
+    /// The button that turns on, from the last page, what is still off.
+    public static func setupFix(_ step: SetupStep) -> String { "setup.fix.\(step.rawValue)" }
 
     // Status
     public static let statusPaired = "status.paired"
@@ -27,6 +36,7 @@ public enum A11yID {
     public static let statusLocationButton = "status.location.button"
     public static let statusParentSettings = "status.parentSettings"
     public static let statusGroups = "status.groups"
+    public static let statusAlwaysOpen = "status.alwaysOpen"
     public static let statusRepair = "status.repair"
     public static let statusTechnicalDetails = "status.technicalDetails"
 
@@ -75,6 +85,12 @@ public enum A11yID {
     public static let groupsNewAdd = "groups.new.add"
     public static let groupsError = "groups.error"
 
+    // Always-open apps (#1627)
+    public static let alwaysOpenChosen = "alwaysOpen.chosen"
+    public static let alwaysOpenChoose = "alwaysOpen.choose"
+    public static let alwaysOpenRemove = "alwaysOpen.remove"
+    public static let alwaysOpenError = "alwaysOpen.error"
+
     /// A control in one group's section, keyed by the group's id so a script can find a group it created.
     public static func group(_ id: String, _ part: GroupPart) -> String { "groups.\(id).\(part.rawValue)" }
 
@@ -84,7 +100,8 @@ public enum A11yID {
 
     /// Every fixed identifier, for the uniqueness test.
     public static let all: [String] = [
-        pairServer, pairCode, pairName, pairError, pairButton,
+        pairServer, pairCode, pairName, pairError, pairButton, pairTechnicalDetails,
+        setupAction, setupSkip, setupFinish,
         statusPaired, statusChildName, statusServer, statusLastSynced, statusSyncNow, statusSyncFailed,
         statusScreenTime, statusScreenTimeButton, statusLocation, statusLocationButton, statusParentSettings,
         statusGroups, statusRepair,
@@ -94,5 +111,6 @@ public enum A11yID {
         helpOpen, helpMessage, helpNext, helpSend, helpChange, helpSent, helpProblem, helpRetry, helpSos, helpTakeBack,
         helpTakeBackConfirm, helpTakeBackCancel, helpClose,
         groupsNewName, groupsNewChoose, groupsNewChosen, groupsNewAdd, groupsError,
+        statusAlwaysOpen, alwaysOpenChosen, alwaysOpenChoose, alwaysOpenRemove, alwaysOpenError,
     ]
 }

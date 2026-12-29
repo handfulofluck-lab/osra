@@ -14,6 +14,24 @@ package com.familyshield.agent.capabilities
  */
 object CapabilityUploadPolicy {
 
+    /**
+     * #1108: the server trusts a report for 20 minutes, and a PIN reset needs a trusted one. When the periodic upload
+     * was put off, a parent told to "open OSRA on the child's phone" must get a fresh report from doing so. So a
+     * resume also uploads an unchanged report once the last accepted one is this old, and never more often.
+     */
+    const val REFRESH_AFTER_MS = 15 * 60_000L
+
+    /** Whether a resume uploads: the report changed, or the last accepted one is old (or its time makes no sense). */
+    fun shouldUploadOnResume(
+        fingerprint: String,
+        lastFingerprint: String?,
+        lastAcceptedAtMs: Long?,
+        nowMs: Long,
+    ): Boolean {
+        if (fingerprint != lastFingerprint || lastAcceptedAtMs == null) return true
+        return nowMs - lastAcceptedAtMs !in 0 until REFRESH_AFTER_MS
+    }
+
     /** A stable, compact fingerprint of a report — no JSON dependency, so it runs in the unit suite. */
     fun fingerprint(report: Map<String, Any?>): String = render(report)
 

@@ -6,6 +6,7 @@
 /* %1$@ is the window (Bedtime, or the routine's name), %2$@ its end time (HH:MM). */
 "block_window_line" = "Diblokir oleh %1$@ hingga %2$@";
 "block_window_bedtime" = "Waktu tidur";
+"block_window_school" = "Jam sekolah";
 /* U105: the daily-limit shield (UI/UX Bureau, 27 Nov). %@ is the reset time, HH:MM with Latin digits, wrapped in FSI/PDI by ShieldText. */
 "daily_title_time_up" = "Waktu harian sudah habis";
 "daily_resets_at" = "Waktumu direset pukul %@";
@@ -92,6 +93,14 @@
 "groups_error_choose" = "Pilih minimal satu aplikasi, kategori, atau situs web.";
 "groups_error_name" = "Beri nama untuk grup ini.";
 "groups_error_max" = "Maksimal hanya boleh ada 20 grup.";
+"always_open" = "Aplikasi selalu terbuka";
+"always_open_status_footer" = "Khusus orang tua: pilih aplikasi yang tetap terbuka di iPhone ini.";
+"always_open_count" = "%1$d dari %2$d";
+"always_open_footer" = "Aplikasi ini tetap terbuka saat ponsel dikunci, waktu tidur, jam sekolah, dan rutinitas, serta setelah batas harian habis. Aplikasi dalam grup yang diblokir tetap diblokir. Menjeda internet juga menutupnya.";
+"always_open_remove" = "Hapus semua";
+"always_open_error_single" = "Pilih aplikasi satu per satu, bukan kategori atau situs web.";
+"always_open_error_max" = "Pilih maksimal %d aplikasi.";
+"always_open_error_save" = "Aplikasi tidak dapat disimpan. Coba lagi.";
 
 /* #602 Status screen: child name, last sync, Sync now. */
 "status_child_name" = "Anak";
@@ -116,6 +125,19 @@
 "ring_pin_title" = "PIN orang tua";
 "ring_notification_title" = "Orang tuamu sedang membunyikan ponsel ini";
 "ring_notification_body" = "Buka OSRA Kids agar orang tuamu dapat memasukkan PIN orang tua.";
+"pin_reset_notice" = "Orang tuamu telah mengatur ulang PIN";
+
+/* Setup, one permission at a time: the same four stages as the Parent app and Android. */
+"setup_stage_line" = "Tahap %1$@ dari %2$@: %3$@";
+"setup_stage_child_phone" = "Ponsel anak";
+"setup_stage_finish" = "Selesai";
+"setup_connect_title" = "Hubungkan ke orang tuamu";
+"setup_connect_button" = "Hubungkan";
+"setup_skip" = "Lewati dulu";
+"setup_ringing" = "Dering";
+"setup_done_title" = "Perangkat ini terlindungi";
+"setup_done_missing" = "Beberapa izin masih nonaktif";
+"setup_finish" = "Selesai";
 
 /* #2030 SOS: the Android child app's approved lines, word for word (values-in/strings.xml). %@ is the seconds left, digits 0-9. */
 "sos_need_help" = "Butuh bantuan sekarang?";
@@ -126,8 +148,8 @@
 "sos_cancelled" = "SOS dibatalkan.";
 "sos_sending_title" = "Mengirim SOS…";
 "sos_queued_title" = "Dalam antrean. Akan terkirim saat online.";
-"sos_sent_title" = "Peringatan terkirim — tetap di tempatmu";
-"sos_sent_body" = "OSRA sudah menerima peringatanmu.";
+"sos_sent_title" = "Peringatan terkirim";
+"sos_sent_body" = "OSRA sudah menerima peringatanmu. Bawa terus ponselmu. Jika kamu dalam bahaya, pergilah ke tempat yang aman.";
 "sos_failed_title" = "SOS tidak dapat dikirim.";
 "sos_retry" = "Coba lagi";
 "sos_close" = "Tutup";
