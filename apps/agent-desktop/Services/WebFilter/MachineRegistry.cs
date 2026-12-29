@@ -28,6 +28,8 @@ internal interface IMachineRegistry
 internal sealed class WindowsMachineRegistry : IMachineRegistry
 {
     private const int LargestPersonalValue = 64 * 1024;
+    /// <summary>What was there before OSRA. The removal believes it only when nobody else could write it.</summary>
+    private const string OurRecord = @"SOFTWARE\OSRA\WebFilter";
 
     public object? Get(string path, string name)
     {
@@ -42,6 +44,8 @@ internal sealed class WindowsMachineRegistry : IMachineRegistry
     {
         var (root, sub) = Split(path);
         using var hive = RegistryKey.OpenBaseKey(root, RegistryView.Registry64);
+        // Each time: the key goes when it is empty, and a new one would have the ordinary rights.
+        if (sub.StartsWith(OurRecord, StringComparison.OrdinalIgnoreCase)) ProtectedKey.Ensure(hive, OurRecord);
         using var key = hive.CreateSubKey(sub, writable: true);
         key.SetValue(name, value, value switch
         {
