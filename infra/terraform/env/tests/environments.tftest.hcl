@@ -1178,6 +1178,13 @@ run "production_settings" {
     condition     = length(aws_cloudwatch_metric_alarm.redis_memory) == 2 && length(aws_cloudwatch_metric_alarm.this) == 10
     error_message = "production needs a memory alarm per cache node, the eight service alarms and the two e-mail reputation alarms"
   }
+  # Either node can be the primary, and one that is out of credits slows every request (drill of 29 Dec 2026, #1501).
+  assert {
+    condition = (length(aws_cloudwatch_metric_alarm.redis_cpu_credits) == 2
+      && alltrue([for a in aws_cloudwatch_metric_alarm.redis_cpu_credits : a.metric_name == "CPUCreditBalance" && a.comparison_operator == "LessThanThreshold" && length(a.alarm_actions) == 1])
+    && length(distinct([for a in aws_cloudwatch_metric_alarm.redis_cpu_credits : a.dimensions.CacheClusterId])) == 2)
+    error_message = "production needs an alarm on low CPU credits per burstable cache node, sent to the alarm topic"
+  }
   assert {
     condition     = length(aws_wafv2_web_acl_association.api) == 1 && length(aws_sns_topic_subscription.alarms_email) == 1
     error_message = "production needs the WAF on the ALB and the alarm e-mail subscription"
