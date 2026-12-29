@@ -115,6 +115,7 @@
 "ring_pin_title" = "Code parental";
 "ring_notification_title" = "Votre parent fait sonner ce téléphone";
 "ring_notification_body" = "Ouvrez OSRA Kids pour que votre parent puisse saisir le code parental.";
+"pin_reset_notice" = "Votre parent a réinitialisé le code parental";
 
 /* Setup, one permission at a time: the same four stages as the Parent app and Android. */
 "setup_stage_line" = "Étape %1$@ sur %2$@ : %3$@";

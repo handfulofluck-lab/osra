@@ -113,6 +113,8 @@ public struct CapabilityReport: Equatable {
         // Blocked domains and the adult category apply through WebContentSettings (`webFilter` below); the other
         // categories still need picker tokens.
         features["web_filter"] = approved ? "degraded" : "unavailable"
+        // #1108: a fact about this build, not about a permission.
+        features["reset_pin"] = "ready"
         features["location"] = {
             switch location {
             case .background: return "ready"

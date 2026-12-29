@@ -126,6 +126,7 @@
 "ring_pin_title" = "Parent PIN";
 "ring_notification_title" = "Your parent is ringing this phone";
 "ring_notification_body" = "Open OSRA Kids so your parent can enter the parent PIN.";
+"pin_reset_notice" = "Your parent reset the PIN";
 
 /* Setup, one permission at a time: the same four stages as the Parent app and Android. */
 "setup_stage_line" = "Stage %1$@ of %2$@: %3$@";

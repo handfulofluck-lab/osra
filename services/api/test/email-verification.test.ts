@@ -493,7 +493,7 @@ function wireResendRoute(parentIds: string[] = ["parent-1", "parent-2", "parent-
   setEmailSender(capture);
   prismaMock.parent.findUnique.mockImplementation(async ({ where }: { where: { id: string } }) => {
     const row = fake.parents.get(where.id);
-    return row ? { ...row } : null;
+    return row ? { ...row, familyId: "fam-1" } : null;
   });
   prismaMock.$transaction.mockImplementation(async (fn: (tx: unknown) => Promise<unknown>) => fake.$transaction(fn));
   return { fake, capture };

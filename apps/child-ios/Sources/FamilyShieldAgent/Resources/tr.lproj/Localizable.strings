@@ -125,6 +125,7 @@
 "ring_pin_title" = "Ebeveyn PIN'i";
 "ring_notification_title" = "Ebeveynin bu telefonu çaldırıyor";
 "ring_notification_body" = "Ebeveyninin ebeveyn PIN'ini girebilmesi için OSRA Kids'i aç.";
+"pin_reset_notice" = "Ebeveynin PIN'i sıfırladı";
 
 /* Setup, one permission at a time: the same four stages as the Parent app and Android. */
 "setup_stage_line" = "Aşama %1$@/%2$@: %3$@";

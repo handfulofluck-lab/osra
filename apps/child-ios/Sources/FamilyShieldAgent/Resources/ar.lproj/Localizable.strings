@@ -126,6 +126,7 @@
 "ring_notification_body" = "افتح تطبيق أسرة للأطفال ليُدخل والدك أو والدتك رمز PIN للوالدين.";
 "ring_dismiss" = "فتح تطبيق أسرة للأطفال";
 "ring_alert_ok" = "حسنًا";
+"pin_reset_notice" = "أعاد أهلك تعيين رمز PIN للوالدين";
 
 /* Setup, one permission at a time: the same four stages as the Parent app and Android. */
 "setup_stage_line" = "المرحلة %1$@ من %2$@: %3$@";

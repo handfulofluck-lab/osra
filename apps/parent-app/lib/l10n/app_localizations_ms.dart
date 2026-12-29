@@ -7263,6 +7263,11 @@ class AppLocalizationsMs extends AppLocalizations {
   String get resetPinMismatch => 'Kedua-dua PIN tidak sepadan.';
 
   @override
+  String resetPinOpenIphone(String button) {
+    return 'Buka OSRA Kids pada iPhone anak anda, kemudian ketik \"$button\" di sini.';
+  }
+
+  @override
   String get resetPinProof => 'Sahkan identiti anda';
 
   @override
