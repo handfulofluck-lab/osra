@@ -1,5 +1,9 @@
 name: iOS CI
 
+# A run started by hand says in its title whether it tested everything. scripts/full-test-gate.mjs counts only
+# "iOS CI (full)": a run with a test filter is evidence for one question, not for a merge. Other events keep GitHub's title.
+run-name: ${{ github.event_name == 'workflow_dispatch' && (inputs.swift_test_filter == '' && 'iOS CI (full)' || 'iOS CI (filtered)') || '' }}
+
 on:
   # The three server files are the iOS agent's contract with the API (pairing, alerts, request signing):
   # a server change that breaks the iPhone agent turns red on its own PR (5.5 PR A2, #372).

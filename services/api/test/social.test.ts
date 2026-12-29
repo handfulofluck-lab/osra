@@ -154,7 +154,7 @@ describe("social routes", () => {
         prismaMock.child.findUnique.mockResolvedValue({ ...CHILD, ruleSet: { socialMonitoring: { [appKey]: false } } });
         const disabled = await scan({ text: sample });
         expect(disabled.statusCode).toBe(200);
-        expect(disabled.json().results[0]).toMatchObject({ flagged: false });
+        expect(disabled.json().results[0]).toEqual({ ok: false, reason: "social_monitoring_disabled" });
         expect(analyze).toHaveBeenCalledTimes(2);
       }
     } finally {

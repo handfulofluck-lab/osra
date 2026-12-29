@@ -23,6 +23,7 @@ import '../../providers/clock_provider.dart';
 import '../../providers/controls_provider.dart';
 import '../../providers/extra_time_hold.dart';
 import '../../providers/family_provider.dart';
+import '../../providers/family_deletion_provider.dart';
 import '../../providers/mfa_reset_provider.dart';
 import '../../providers/onboarding_provider.dart';
 import '../../providers/pairing_session_provider.dart';
@@ -52,6 +53,7 @@ import '../rules/active_window.dart';
 import '../rules/rules_editor_screen.dart' show kNoLimitMinutes;
 import '../rules/screen_time_today.dart';
 import 'child_location_row.dart';
+import 'family_deletion_card.dart';
 import 'dashboard_screen.dart' show childInternetReceiptLabel, InternetReceiptDetails, internetRetryButton, openAddChildFlow;
 
 /// Feature switch for UX Final Decisions P-07 Home + P-07-RTL (#1179).
@@ -587,6 +589,7 @@ class _HomeP07ScreenState extends ConsumerState<HomeP07Screen> {
           onRefresh: () async {
             ref.invalidate(familyProvider);
             ref.invalidate(mfaResetPendingProvider);
+            ref.invalidate(familyDeletionProvider);
             ref.invalidate(childInternetStatusProvider);
             ref.invalidate(unacknowledgedAlertsProvider);
             ref.invalidate(unacknowledgedCountProvider);
@@ -605,6 +608,7 @@ class _HomeP07ScreenState extends ConsumerState<HomeP07Screen> {
               AppSpace.xl,
             ),
             children: [
+              const FamilyDeletionCard(),
               if (overview.family.timezoneQuestion != null)
                 TimeZoneQuestionCard(
                   family: overview.family,

@@ -20,6 +20,9 @@ model Family {
   createdAt DateTime @default(now())
   /// ADR-0041 D1: opaque random purchase-account identifier, created on first owner purchase use.
   storeAccountId String? @unique @map("store_account_id") @db.Char(32)
+  /// #2400: when a parent or a paired device last left this family (for families from before migration 0106, that day).
+  /// Only the server reads it.
+  membersChangedAt DateTime @default(now()) @db.Timestamptz(3)
   /// Not read since ADR-0090 (#1981): previews have no switch of their own. Dropped in a later migration.
   /// ADR-0076 (#1981): the family switch for incoming message previews. Off until the owner turns it on. The
   /// version rises by one with every accepted change, so a phone or a parent screen can tell an old state.
@@ -188,6 +191,7 @@ model Parent {
   mfaResetRequests MfaResetRequest[]
   phoneVerificationChallenges PhoneVerificationChallenge[]
   accountDeletionTokens AccountDeletionToken[]
+  familyDeletionRequests FamilyDeletionRequest[]
   emailVerificationTokens EmailVerificationToken[]
   socialEventFeedback SocialEventFeedback[]
   trainingFeedbackSamples TrainingFeedbackSample[]
@@ -260,6 +264,34 @@ model AccountDeletionToken {
   parent    Parent    @relation(fields: [parentId], references: [id], onDelete: Cascade)
 
   @@index([parentId])
+}
+
+/// #2400: the family that is deleted after seven days (lib/familyDeletionWait.ts). One row for each family.
+model FamilyDeletionRequest {
+  id         String    @id @default(uuid())
+  /// No FK, like MfaResetRequest.familyId: the family deletion removes the row itself.
+  familyId   String    @unique
+  /// The owner it was asked for.
+  parentId   String
+  /// `waiting`, then `deleting`, or one of the states in which nothing was deleted (KEPT in lib/familyDeletionWait.ts).
+  state      String    @default("waiting")
+  /// How long it waits: 7, or 14 when another parent cancelled the last request.
+  days       Int       @default(7)
+  /// After another parent cancelled the last request: only the owner or support can stop this one.
+  ownerOnly  Boolean   @default(false)
+  /// The account has an authenticator, and the owner asked without it.
+  withoutAuthenticator Boolean @default(false)
+  createdAt  DateTime  @default(now())
+  deleteAt   DateTime
+  /// When the last reminder to the owner went out. Nothing is deleted less than 24 hours after it.
+  remindedAt DateTime?
+  /// When a server last began to delete. Another one goes on only when this one has stopped.
+  claimedAt  DateTime?
+  outcomeAt  DateTime?
+  parent     Parent    @relation(fields: [parentId], references: [id], onDelete: Cascade)
+
+  @@index([parentId])
+  @@index([state, deleteAt])
 }
 
 model EmailVerificationToken {

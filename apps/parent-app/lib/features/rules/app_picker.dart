@@ -8,8 +8,58 @@ import '../../l10n/l10n.dart';
 import '../../providers/family_provider.dart';
 import '../../theme/app_tokens.dart';
 import '../../widgets/fitting_text.dart';
-import '../social/social_app_catalog.dart' show socialAppKeyForPackage;
+import '../social/social_app_catalog.dart' show kSocialApps, socialAppKeyForPackage;
 import 'app_info_off_notice.dart';
+
+/// Preinstalled browsers and commonly used media/social apps that OEMs frequently ship on the
+/// system partition (`isSystem: true`), shown in the default picker list alongside every package
+/// known to [kSocialApps] (#2515). Core system utilities (Settings, Phone, Contacts, etc.) stay
+/// behind "Show system apps".
+final Set<String> _kCommonChildSystemPackages = {
+  for (final app in kSocialApps)
+    for (final pkg in app.packageIds) pkg.toLowerCase(),
+  // Browsers
+  'com.android.chrome',
+  'com.chrome.beta',
+  'com.chrome.dev',
+  'com.chrome.canary',
+  'com.sec.android.app.sbrowser',
+  'org.mozilla.firefox',
+  'org.mozilla.firefox_beta',
+  'org.mozilla.focus',
+  'com.microsoft.emmx',
+  'com.opera.browser',
+  'com.opera.mini.native',
+  'com.opera.gx',
+  'com.brave.browser',
+  'com.duckduckgo.mobile.android',
+  'com.android.browser',
+  'com.mi.globalbrowser',
+  'com.huawei.browser',
+  'com.heytap.browser',
+  'com.coloros.browser',
+  'com.vivo.browser',
+  'com.ucmobile.intl',
+  'com.vivaldi.browser',
+  'com.kiwibrowser.browser',
+  // Commonly preinstalled media, video, music, social, and game apps
+  'com.google.android.apps.youtube.music',
+  'com.netflix.mediaclient',
+  'com.spotify.music',
+  'com.amazon.avod.thirdpartyclient',
+  'com.disney.disneyplus',
+  'tv.twitch.android.app',
+  'com.instagram.barcelona',
+  'com.pinterest',
+  'com.google.android.play.games',
+  'com.google.android.videos',
+};
+
+/// True when a system-partition app is a commonly used child app (social monitoring catalog,
+/// browsers, or preinstalled media/video apps) and should appear in the default app list without
+/// enabling "Show system apps" (#2515).
+bool isCommonlyUsedChildSystemApp(String packageId) =>
+    _kCommonChildSystemPackages.contains(packageId.trim().toLowerCase());
 
 /// U33 (#868): the one picker every app choice in the parent app opens.
 ///
@@ -113,7 +163,10 @@ class _AppPickerState extends ConsumerState<AppPicker> {
     final shown = [
       for (final app in apps)
         if ((query.isEmpty || app.label.toLowerCase().contains(query)) &&
-            (query.isNotEmpty || _showSystem || !app.isSystem))
+            (query.isNotEmpty ||
+                _showSystem ||
+                !app.isSystem ||
+                isCommonlyUsedChildSystemApp(app.packageId)))
           app,
     ];
     shown.sort((a, b) {
