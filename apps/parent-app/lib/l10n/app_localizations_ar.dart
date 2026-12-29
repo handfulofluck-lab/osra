@@ -2486,10 +2486,6 @@ class AppLocalizationsAr extends AppLocalizations {
   String get mfaReauthTitle => 'أكّد هويتك';
 
   @override
-  String get mfaReauthExplanation =>
-      'أدخل كلمة المرور أو رمزًا حاليًا من تطبيق المصادقة.';
-
-  @override
   String get mfaReauthCode => 'رمز تطبيق المصادقة';
 
   @override
@@ -2498,6 +2494,10 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get mfaReauthFailed => 'لم يتم قبول كلمة المرور أو الرمز.';
+
+  @override
+  String get mfaReauthBoth =>
+      'أدخل كلمة المرور ورمزًا حاليًا من تطبيق المصادقة.';
 
   @override
   String get mfaReauthPasswordExplanation =>
@@ -2543,8 +2543,7 @@ class AppLocalizationsAr extends AppLocalizations {
       'لم يتم قبول هذا الرمز. تحقّق من ساعة هاتفك وجرّب الرمز التالي.';
 
   @override
-  String get mfaNotEnrolled =>
-      'ابدأ الإعداد من جديد — لا يوجد تطبيق مصادقة مسجّل بعد.';
+  String get mfaNotEnrolled => 'لم يعد هذا الإعداد صالحًا. ابدأ من جديد.';
 
   @override
   String get mfaSessionError =>
@@ -6191,6 +6190,11 @@ class AppLocalizationsAr extends AppLocalizations {
       'تم تحديث تطبيق أسرة للأطفال على أحد الهواتف.';
 
   @override
+  String alertBodyAgentUpdatedVersioned(String build) {
+    return 'تم تحديث تطبيق أسرة للأطفال إلى الإصدار $build على أحد الهواتف.';
+  }
+
+  @override
   String alertBodyDeviceReplaced(String newModel) {
     return 'أُعيد إقران $newModel بتطبيق أسرة، وأُزيل إدخاله القديم من قائمة الأجهزة. إذا لم تفعل ذلك، فتحقّق من أجهزة طفلك.';
   }
@@ -6349,8 +6353,18 @@ class AppLocalizationsAr extends AppLocalizations {
       'تعذّر على الهاتف تحديث تطبيق أسرة للأطفال تلقائيًا. افتح التطبيق على ذلك الهاتف واتبع تعليمات التحديث.';
 
   @override
+  String alertBodyUpdateBlockedVersioned(String build) {
+    return 'تعذّر على الهاتف تثبيت الإصدار $build من تطبيق أسرة للأطفال تلقائيًا. افتح التطبيق على ذلك الهاتف واضغط «المتابعة للتثبيت».';
+  }
+
+  @override
   String get alertBodyUpdateNotificationsBlocked =>
       'إشعارات تطبيق أسرة للأطفال متوقفة على ذلك الهاتف. افتح التطبيق هناك لمتابعة التحديث.';
+
+  @override
+  String alertBodyUpdateNotificationsBlockedVersioned(String build) {
+    return 'إشعارات تطبيق أسرة للأطفال متوقفة على ذلك الهاتف، فالإصدار $build في انتظار التثبيت. افتح التطبيق هناك واضغط «المتابعة للتثبيت».';
+  }
 
   @override
   String get alertBodyUpdateVerificationRefused =>
@@ -7452,6 +7466,14 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get resetPinChanged => 'تم تغيير رمز PIN';
+
+  @override
+  String resetPinStillOpen(String name) {
+    return 'فُتح هاتف $name بالرمز القديم، وربما لا يزال مفتوحًا. يمكنك قفله الآن.';
+  }
+
+  @override
+  String get resetPinLockNow => 'قفل الآن';
 
   @override
   String get resetPinNotDelivered => 'لم يصل إلى الهاتف';

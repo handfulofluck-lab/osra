@@ -614,10 +614,10 @@
   "forgotPasswordNetwork": "Tidak dapat menghubungi OSRA. Semak sambungan anda dan cuba lagi.",
   "mfaEnabledOtherDevicesSignedOut": "Pengesahan dua langkah dihidupkan. Peranti anda yang lain telah dilog keluar.",
   "mfaReauthTitle": "Sahkan identiti anda",
-  "mfaReauthExplanation": "Masukkan kata laluan anda atau kod pengesah semasa.",
   "mfaReauthCode": "Kod pengesah",
   "mfaReauthRequired": "Masukkan kata laluan anda atau kod pengesah semasa.",
   "mfaReauthFailed": "Kata laluan atau kod tersebut tidak diterima.",
+  "mfaReauthBoth": "Masukkan kata laluan anda dan kod pengesah semasa.",
   "mfaReauthPasswordExplanation": "Masukkan kata laluan akaun anda untuk menjana kod pemulihan baharu.",
   "mfaReauthPasswordRequired": "Masukkan kata laluan anda.",
   "mfaReauthPasswordFailed": "Kata laluan tersebut tidak diterima.",
@@ -631,7 +631,7 @@
   "mfaVerify": "Hidupkan pengesahan dua langkah",
   "mfaVerifying": "Menyemak…",
   "mfaInvalidCode": "Kod tersebut tidak diterima. Semak jam pada telefon anda dan cuba kod seterusnya.",
-  "mfaNotEnrolled": "Mulakan persediaan semula — belum ada pengesah yang didaftarkan.",
+  "mfaNotEnrolled": "Persediaan ini tidak lagi berfungsi. Mulakan semula.",
   "mfaSessionError": "Sesi anda telah tamat. Log masuk semula dan cuba lagi.",
   "mfaRecoveryExpired": "Sesi pemulihan ini telah tamat. Mulakan pemulihan semula.",
   "mfaTooManyAttempts": "Terlalu banyak percubaan. Tunggu seminit dan cuba lagi.",
@@ -1525,6 +1525,14 @@
   "alertBodyGrooming": "Kemungkinan pengantunan dikesan. Buka OSRA untuk menyemaknya.",
   "alertBodyTamper": "Perlindungan OSRA memerlukan perhatian anda. Buka OSRA untuk menyemak perkara yang berlaku.",
   "alertBodyAgentUpdated": "OSRA Kids telah dikemas kini pada sebuah telefon.",
+  "alertBodyAgentUpdatedVersioned": "OSRA Kids telah dikemas kini kepada versi {build} pada sebuah telefon.",
+  "@alertBodyAgentUpdatedVersioned": {
+    "placeholders": {
+      "build": {
+        "type": "String"
+      }
+    }
+  },
   "alertBodyDeviceReplaced": "{newModel} telah disambungkan semula ke OSRA, dan entri lamanya telah dialih keluar. Jika bukan anda yang melakukannya, semak peranti anak anda.",
   "alertBodyVpnDetected": "VPN yang mungkin memintas perlindungan OSRA telah dikesan.",
   "alertBodyAppFirstUsed": "{app} telah dibuka buat kali pertama pada telefon {child}.",
@@ -1589,7 +1597,23 @@
   },
   "alertTitleUpdateBlockedGeneric": "OSRA Kids perlu dikemas kini pada telefon anak anda",
   "alertBodyUpdateBlocked": "Telefon tidak dapat mengemas kini OSRA Kids secara automatik. Buka OSRA Kids pada telefon itu dan ikut arahan kemas kini.",
+  "alertBodyUpdateBlockedVersioned": "Telefon tidak dapat memasang OSRA Kids versi {build} dengan sendirinya. Buka OSRA Kids pada telefon itu dan ketik Teruskan pemasangan.",
+  "@alertBodyUpdateBlockedVersioned": {
+    "placeholders": {
+      "build": {
+        "type": "String"
+      }
+    }
+  },
   "alertBodyUpdateNotificationsBlocked": "Pemberitahuan OSRA Kids dimatikan pada telefon itu. Buka OSRA Kids di situ untuk meneruskan kemas kini.",
+  "alertBodyUpdateNotificationsBlockedVersioned": "Pemberitahuan OSRA Kids dimatikan pada telefon itu, jadi versi {build} sedang menunggu. Buka OSRA Kids di situ dan ketik Teruskan pemasangan.",
+  "@alertBodyUpdateNotificationsBlockedVersioned": {
+    "placeholders": {
+      "build": {
+        "type": "String"
+      }
+    }
+  },
   "alertBodyUpdateVerificationRefused": "Android menyekat kemas kini OSRA Kids semasa pengesahan. Buka OSRA Kids pada telefon itu untuk menyemak kemas kini.",
   "playProtectPairingCardTitle": "Jika Google Play Protect muncul",
   "playProtectPairingCardBody": "Google menyemak apl yang dipasang di luar Play Store. OSRA Kids selamat; ketik \"Pasang juga\" semasa pemasangan atau kemas kini.",
@@ -1930,6 +1954,8 @@
   "resetPinWaiting": "Dihantar. Menunggu telefon anak anda",
   "resetPinWaitingDetail": "Telefon perlu dihidupkan dan ada sambungan internet. Permintaan tamat selepas 15 minit.",
   "resetPinChanged": "PIN telah ditukar",
+  "resetPinStillOpen": "Telefon {name} dibuka dengan PIN lama dan mungkin masih terbuka. Anda boleh menguncinya sekarang.",
+  "resetPinLockNow": "Kunci sekarang",
   "resetPinNotDelivered": "Tidak sampai ke telefon",
   "resetPinNotDeliveredDetail": "Telefon anak anda tidak menerima PIN baharu tepat pada masanya. PIN lama masih berfungsi.",
   "resetPinUnconfirmed": "Tidak dapat mengesahkan sama ada PIN telah ditukar",

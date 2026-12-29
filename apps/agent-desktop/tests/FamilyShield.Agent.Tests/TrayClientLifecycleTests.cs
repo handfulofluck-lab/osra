@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Text.Json;
 using System.Threading.Channels;
 using FamilyShield.Agent.Services;
@@ -8,6 +9,8 @@ namespace FamilyShield.Agent.Tests;
 
 public sealed class TrayClientLifecycleTests
 {
+    // Hang guard for async test feedback polling; not a timing measurement.
+    private static readonly TimeSpan TestWatchdog = TimeSpan.FromSeconds(30);
     [Fact]
     public async Task PostConnectMessagesAreSentAndQuietConnectionsStayAlive()
     {
@@ -163,7 +166,8 @@ public sealed class TrayClientLifecycleTests
             Assert.Equal([false], feedback);
 
             await WriteResult(stream, accepted: true);
-            for (var attempt = 0; attempt < 100 && feedback.Count < 2; attempt++) await Task.Delay(10);
+            var deadline = Stopwatch.StartNew();
+            while (feedback.Count < 2 && deadline.Elapsed < TestWatchdog) await Task.Delay(10);
             Assert.Equal([false, true], feedback);
         }
         finally

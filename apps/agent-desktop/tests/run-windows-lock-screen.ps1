@@ -189,6 +189,17 @@ function ConvertTo-Keys([string]$Digits) { return ($Digits.ToCharArray() | ForEa
 function Start-Other([string[]]$Arguments) {
     $p = Start-Process $probe -ArgumentList (@('screen') + $Arguments) -PassThru -WindowStyle Hidden; $started.Add($p); return $p
 }
+# The count of wrong tries that the service keeps. The service may be writing it at this moment.
+function Get-CountedPins {
+    foreach ($again in 1..20) {
+        try {
+            $stream = [IO.File]::Open("$env:ProgramData\OSRA\pin-tries.json", 'Open', 'Read', 'ReadWrite, Delete')
+            try { return [int]([IO.StreamReader]::new($stream).ReadToEnd() | ConvertFrom-Json).failures } finally { $stream.Dispose() }
+        }
+        catch { Start-Sleep -Milliseconds 100 }
+    }
+    return 'none written'
+}
 function Unlock([string]$When) {
     Assert-Ok "${When}: the PIN field can be typed into" (Wait-Until 10 { (Test-Page) -and (Get-Front).words -notlike '*type the PIN again*' })
     $null = Ask "type 120 $(ConvertTo-Keys $digits) 0D"
@@ -301,6 +312,34 @@ try {
     $null = Ask "type 40 $(('08 ' * 20).Trim())"
     $null = Ask "type 120 $(ConvertTo-Keys $wrong) 0D"
     Assert-Ok 'a wrong PIN empties the field, and the page stays' ((Wait-Until 20 { [string]@((Get-Front).fields)[0] -eq '' }) -and (Test-Page))
+    # Another resolution while the page is on its own desktop. Mutants: read the size of the screen only once; make a new page
+    # without what is typed; take the change for another program's doing and empty the field.
+    $null = Ask 'type 60 37 37 37'; $null = Wait-Until 5 { ([string]@((Get-Front).fields)[0]).Length -eq 3 }
+    $was = $null; $size = $null
+    foreach ($try in @(1280, 720), @(1024, 768), @(800, 600)) {
+        $size = Ask "size $($try[0]) $($try[1])"
+        if (-not $was) { $was = $size.before }
+        if ($size.result -eq 0 -and ($size.after -join 'x') -ne ($was -join 'x')) { break }
+    }
+    if (($size.after -join 'x') -eq ($was -join 'x')) {
+        Write-Host "  Windows refuses another resolution on the page's own desktop ($($size.result)): this is part of the check by hand"
+    }
+    else {
+        foreach ($step in 'another resolution', 'the old one again') {
+            if ($step -eq 'the old one again') { $size = Ask "size $($was[0]) $($was[1])" }
+            $watch = [Diagnostics.Stopwatch]::StartNew(); $covers = -1; $told = @()
+            while ($watch.Elapsed.TotalSeconds -lt 4) {
+                $look = Get-Front
+                if ($covers -lt 0 -and $look.program -eq 'OSRA' -and $look.width -eq $size.after[0] -and $look.height -eq $size.after[1]) { $covers = [Math]::Round($watch.Elapsed.TotalSeconds, 1) }
+                $told += (Get-Record).inFront; Start-Sleep -Milliseconds 100
+            }
+            $no = @($told | Where-Object { $_ -ne $true }).Count
+            Assert-Ok "${step}: the page covers the whole screen within two seconds ($($size.after -join ' x '), after $covers s)" ($covers -ge 0 -and $covers -le 2)
+            Assert-Ok "${step}: the service says 'in front' all the time ($no of $($told.Count) looks say no)" ($no -eq 0)
+            Assert-Ok "${step}: the three digits are still there" (([string]@((Get-Front).fields)[0]).Length -eq 3)
+        }
+    }
+    $null = Ask 'type 40 08 08 08'
     # Mutant: leave the keys of SOS to the tray, which is on the other desktop.
     $alerts = Get-Alerts '"sos"'
     $null = Ask 'type 100 10+7A'; $sosAt = [Diagnostics.Stopwatch]::StartNew()
@@ -697,13 +736,20 @@ try {
     Assert-Ok 'an SOS goes out while the page speaks' (Wait-Until 20 { (Get-Alerts '"sos"') -gt $alerts })
     Assert-Ok 'its answer is shown and said, as with Narrator' (Wait-Until 20 { (Get-Front).words -like "*$(Get-Word 'en' 'SosFeedbackSent')*" -and (Get-Word 'en' 'SosFeedbackSending') -in (Get-Said) -and (Get-Word 'en' 'SosFeedbackSent') -in (Get-Said) })
     $null = Ask "press $(Get-Word 'en' 'SosToastOk')"; $null = Wait-Until 10 { Test-Page }
+    # Right after the answer has gone. Mutant: shut the field or lay the page out anew when the answer closes.
+    $null = Ask 'type 40 37 38 39'
+    Assert-Ok 'three keys right after the answer to the SOS are three digits' (Wait-Until 5 { ([string]@((Get-Front).fields)[0]).Length -eq 3 })
     # With the mouse, as with a finger, and only when the keys look switched on, as a person would. The row says how long that
     # took and which taps met a key that was off. Mutants: a key that does nothing; one that says its number.
     $shut = [Diagnostics.Stopwatch]::StartNew(); $on = Wait-Until 10 { $front = Get-Front; '1' -in $front.buttons -and '1' -notin $front.off }
     Assert-Ok "the number keys are switched on ($([Math]::Round($shut.Elapsed.TotalSeconds, 1)) seconds)" $on
-    $null = Ask "type 40 $(('08 ' * 8).Trim())"; $count = (Get-Said).Count
-    $tap = 0; $met = @(foreach ($digit in $wrong.ToCharArray()) { $tap++; if (-not (Ask "click $digit").on) { $tap } })
-    Assert-Ok "the number keys write into the PIN field (off at tap: $($met -join ', '))" (Wait-Until 5 { ([string]@((Get-Front).fields)[0]).Length -eq $wrong.Length })
+    $null = Ask "type 40 $(('08 ' * 8).Trim())"; $null = Wait-Until 5 { [string]@((Get-Front).fields)[0] -eq '' }
+    # The same key twice: with one digit in it, the PIN field has the same text as that key, and the tap must go to the key.
+    $null = Ask 'click 7'; $null = Ask 'click 7'
+    Assert-Ok 'the same number key twice makes two digits' (Wait-Until 5 { ([string]@((Get-Front).fields)[0]).Length -eq 2 })
+    $null = Ask "type 40 $(('08 ' * 8).Trim())"; $null = Wait-Until 5 { [string]@((Get-Front).fields)[0] -eq '' }; $count = (Get-Said).Count
+    $tap = 0; $long = @(); $met = @(foreach ($digit in $wrong.ToCharArray()) { $tap++; if (-not (Ask "click $digit").on) { $tap }; $long += ([string]@((Get-Front).fields)[0]).Length })
+    Assert-Ok "the number keys write into the PIN field (off at tap: $($met -join ', '); digits after each tap: $($long -join ', '))" (Wait-Until 5 { ([string]@((Get-Front).fields)[0]).Length -eq $wrong.Length })
     Assert-Ok 'for each of them the page says only that there was one' (@((Get-Said) | Select-Object -Skip $count | Where-Object { $_ -eq (Get-Word 'en' 'DigitEntered') }).Count -eq $wrong.Length)
     $null = Ask "click $([char]0x232B)"
     Assert-Ok 'the last key takes one away, and the page says so' ((Wait-Until 5 { ([string]@((Get-Front).fields)[0]).Length -eq $wrong.Length - 1 }) -and (Get-Said)[-1] -eq (Get-Word 'en' 'DigitDeleted'))
@@ -728,6 +774,20 @@ try {
     $page = @(Get-Pages)[0].ProcessId; $null = Ask "end $page"
     Assert-Ok 'the page was ended: another one comes' (Wait-Until 30 { (Test-Page) -and @(Get-Pages)[0].ProcessId -ne $page })
     Assert-Ok 'and it goes on speaking' (Wait-Until 10 { (Get-Said).Count -ge 1 })
+    # The right PIN, begun while the field is shut. Mutant: ask the service with the rest, which counts as a wrong try.
+    $again = Get-Word 'en' 'PinTypeAgain'; $tries = Get-CountedPins
+    Assert-Ok 'the check itself: a switch comes through before the PIN' (Switch-Once)
+    $null = Wait-Until 2 { '5' -in (Get-Front).off }
+    $null = Ask "type 40 $(ConvertTo-Keys $digits.Substring(0, 2))"
+    $null = Wait-Until 10 { $front = Get-Front; '5' -in $front.buttons -and '5' -notin $front.off -and $front.words -notlike "*$again*" }
+    Assert-Ok 'the check itself: two digits came while the field was shut' ([string]@((Get-Front).fields)[0] -eq '')
+    $null = Ask "type 40 $(ConvertTo-Keys $digits.Substring(2)) 0D"
+    Assert-Ok 'a right PIN without its beginning: the page asks for the PIN again' (Wait-Until 5 { $front = Get-Front; [string]@($front.fields)[0] -eq '' -and $front.words -like "*$again*" })
+    Start-Sleep 2; $now = Get-CountedPins
+    Assert-Ok "and it isn't counted as a wrong try ($tries, then $now)" ($now -eq $tries -and (Test-Page))
+    $null = Ask "type 40 $(ConvertTo-Keys $digits) 0D"
+    Assert-Ok 'and the same PIN, typed again at once, opens' ((Ask 'until Default 10').took -ge 0 -and (Wait-Until 10 { @(Get-Pages).Count -eq 0 -and @(Get-Helpers).Count -eq 0 }))
+    $lock = Send-Command 'lock'; $null = Wait-Receipt $lock 'ok'; Assert-Page 'locked again without a note' 10
     Unlock 'without the note'
     Assert-Ok "and the person's own keyboard is still the same program" ((@(Get-Process osk -ErrorAction SilentlyContinue | ForEach-Object Id) -join ',') -eq ($before -join ','))
     Stop-Keyboard
