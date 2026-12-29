@@ -160,7 +160,7 @@ void main() {
     expect(password, findsNothing);
   });
 
-  for (final (reason, byMe) in [('ended_changed', true), ('ended_family', true), ('ended', true), (null, false)]) {
+  for (final (reason, byMe) in [('ended_changed', true), ('ended_used', true), ('ended_family', true), ('ended', true), (null, false)]) {
     testWidgets('OSRA ended it ($reason, owner: $byMe): it says so until the parent takes it away', (tester) async {
       final routes = <String, FakeRoute>{
         _get: (_) => {
@@ -172,6 +172,7 @@ void main() {
       final l10n = words(tester);
       final body = switch (reason) {
         'ended_changed' => l10n.familyDeletionEndedChanged,
+        'ended_used' => l10n.familyDeletionEndedUsed,
         'ended_family' => l10n.familyDeletionEndedFamily,
         'ended' => l10n.familyDeletionEndedBody,
         _ => l10n.familyDeletionNothingDeleted,

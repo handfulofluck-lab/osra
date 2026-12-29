@@ -1,6 +1,7 @@
 import type { FastifyBaseLogger } from "fastify";
 import { prisma } from "../db.js";
 import { getRedis } from "../redis.js";
+import { watchAccountUse } from "./accountUse.js";
 import { deletionPhone, needsDeletionCode, type DeletionCodeParent } from "./accountDeletionCode.js";
 import { appPublicUrl, getEmailSender } from "./email/index.js";
 import { familyWaitEmail, familyWaitShortText, type FamilyWaitStage } from "./email/templates.js";
@@ -27,6 +28,10 @@ import { getSmsSender, normalizeE164Phone } from "./sms/index.js";
  *    or the email was down, `deleteAt` moves.
  *  - When another parent has cancelled a request, the next one waits 14 days, and only its owner or support can stop it
  *    (Karim, 28 December 2026). The one after that is a normal one again.
+ *  - An only parent whose account has an authenticator they lost can ask for it too, after 14 days (`checkLostWait`, Karim,
+ *    28 December 2026): no recovery code, no paired child device, no other parent of any role, and nothing of that
+ *    changed in the last 14 days. The first message says that the authenticator is passed over. It ends as soon as
+ *    anybody still signed in uses the account (accountUse.ts). It only deletes: nobody gets into an account with it.
  *  - There is no route to start, shorten or finish it for somebody else. Support can stop one (scripts/family-wait-stop.ts).
  */
 
@@ -66,10 +71,29 @@ export async function checkFamilyWait(parent: Owner, now = new Date()): Promise<
   return { ok: true };
 }
 
-/** Why the server ended it: "ended_changed" the password or a way to sign in, "ended_family" a device or a parent, "ended" the reminder never went out. */
-export type FamilyWaitEnd = "ended" | "ended_changed" | "ended_family";
+/**
+ * May this family be deleted after 14 days without the authenticator the account has? `ended_…` says what is in the way, for
+ * a request that runs. The page never says it: it would tell a stranger what the account has.
+ */
+export async function checkLostWait(parent: Owner, now = new Date()): Promise<{ ok: true } | { ok: false; why: "ended_changed" | "ended_family" }> {
+  if (parent.role !== "owner") return { ok: false, why: "ended_family" };
+  if (!parent.mfaEnabled || !parent.mfaSecret) return { ok: false, why: "ended_changed" };
+  const [codes, devices, others, family] = await Promise.all([
+    prisma.parentMfaRecoveryCode.count({ where: { parentId: parent.id, usedAt: null } }),
+    prisma.device.count({ where: { child: { familyId: parent.familyId }, pairedAt: { not: null } } }),
+    prisma.parent.count({ where: { familyId: parent.familyId, id: { not: parent.id } } }),
+    prisma.family.findUnique({ where: { id: parent.familyId }, select: { membersChangedAt: true } }),
+  ]);
+  const changedLately = (at: Date | null | undefined) => !!at && at.getTime() + LONG_WAIT_DAYS * DAY_MS > now.getTime();
+  if (codes > 0 || changedLately(parent.lastSecurityChangeAt) || changedLately(parent.phoneVerifiedAt ? new Date(parent.phoneVerifiedAt) : null)) return { ok: false, why: "ended_changed" };
+  if (devices > 0 || others > 0 || !family || changedLately(family.membersChangedAt)) return { ok: false, why: "ended_family" };
+  return { ok: true };
+}
+
+/** Why the server ended it: "ended_used" somebody signed in used the account, "ended_changed" the password or a way to sign in, "ended_family" a device or a parent, "ended" the reminder never went out. */
+export type FamilyWaitEnd = "ended" | "ended_changed" | "ended_family" | "ended_used";
 /** Nothing was deleted. "cancelled_by_other" and "cancelled_by_support": the owner reads who it was, and nothing about a password. */
-const KEPT = ["cancelled", "cancelled_by_other", "cancelled_by_support", "ended", "ended_changed", "ended_family"];
+const KEPT = ["cancelled", "cancelled_by_other", "cancelled_by_support", "ended", "ended_changed", "ended_family", "ended_used"];
 export const isKept = (state: string | undefined): boolean => state !== undefined && KEPT.includes(state);
 const isOpen = (request: WaitRequest | null): request is WaitRequest => request?.state === "waiting" || request?.state === "deleting";
 
@@ -95,9 +119,9 @@ export async function nextFamilyWait(familyId: string): Promise<{ days: number; 
   return last?.state === "cancelled_by_other" ? { days: LONG_WAIT_DAYS, ownerOnly: true } : { days: FAMILY_WAIT_MS / DAY_MS, ownerOnly: false };
 }
 
-/** Start the seven days. Without the first email to the owner nothing starts: null. Call it only after `checkFamilyWait`. */
-export async function startFamilyWait(owner: { id: string; familyId: string }, sign: SignFamilyWait, log: Log, now = new Date()): Promise<WaitRequest | null> {
-  const next = await nextFamilyWait(owner.familyId);
+/** Start the wait. Without the first email to the owner nothing starts: null. Call it only after `checkFamilyWait`, or after `checkLostWait` with `lost`. */
+export async function startFamilyWait(owner: { id: string; familyId: string }, sign: SignFamilyWait, log: Log, lost = false, now = new Date()): Promise<WaitRequest | null> {
+  const next = lost ? { days: LONG_WAIT_DAYS, ownerOnly: false, withoutAuthenticator: true } : await nextFamilyWait(owner.familyId);
   let request: WaitRequest;
   try {
     [, request] = await prisma.$transaction([
@@ -112,6 +136,7 @@ export async function startFamilyWait(owner: { id: string; familyId: string }, s
     if (running) return running;
     throw err;
   }
+  if (lost) await watchAccountUse(owner.id);
   const sent = await tell(request, "start", sign, log, "owner").catch(() => 0);
   if (sent === 0) {
     await prisma.familyDeletionRequest.deleteMany({ where: { id: request.id, state: "waiting" } });
@@ -173,7 +198,7 @@ async function tell(request: WaitRequest, notice: Notice, sign: SignFamilyWait, 
     )}`;
     const mailed = await once(key("mail", parent.id), async () => {
       const result = await getEmailSender().send(
-        familyWaitEmail(parent.email, { stage: stageOf(notice), deleteAt: request.deleteAt, timeZone: family?.timezone, cancelLink: isOwner ? cancelLink : null, ownerOnly: request.ownerOnly, supportEmail: SUPPORT_EMAIL }, locale),
+        familyWaitEmail(parent.email, { stage: stageOf(notice), deleteAt: request.deleteAt, timeZone: family?.timezone, cancelLink: isOwner ? cancelLink : null, ownerOnly: request.ownerOnly, supportEmail: SUPPORT_EMAIL, lost: request.withoutAuthenticator ? (notice === "start" ? "first" : "reminder") : undefined }, locale),
       );
       if (result.ok) return "done";
       log.error({ notice, reason: result.reason }, "[family-wait] email failed");
@@ -186,11 +211,12 @@ async function tell(request: WaitRequest, notice: Notice, sign: SignFamilyWait, 
       if (targets.length === 0) return "never";
       return (await sendResetPush(targets, buildFamilyWaitPushMessage(request.ownerOnly && !isOwner ? "soon_owner_only" : "soon", locale), log, "family-wait")) > 0 ? "done" : "again";
     });
-    // Also to a number that gets no codes (any more). One try: the wait doesn't depend on it.
-    const phone = notice === "start" && isOwner ? normalizeE164Phone(parent.phoneNumber) : null;
+    // Also to a number that gets no codes (any more). One try: the wait doesn't depend on it. Without the authenticator
+    // it goes out with every reminder.
+    const phone = (notice === "start" || request.withoutAuthenticator) && isOwner ? normalizeE164Phone(parent.phoneNumber) : null;
     if (phone) {
       await once(key("sms", parent.id), async () => {
-        const result = await getSmsSender().send({ to: phone, body: familyWaitShortText("sms", locale) });
+        const result = await getSmsSender().send({ to: phone, body: familyWaitShortText(request.withoutAuthenticator ? "sms_lost" : "sms", locale) });
         if (result.status !== "accepted") log.error({ status: result.status }, "[family-wait] text message not sent");
         return "never";
       });
@@ -210,7 +236,11 @@ async function end(request: WaitRequest, why: FamilyWaitEnd, sign: SignFamilyWai
 async function judge(request: WaitRequest): Promise<{ why: FamilyWaitEnd } | { why: null; changedAt: Date | null }> {
   const owner = await prisma.parent.findUnique({ where: { id: request.parentId } });
   if (!owner || owner.familyId !== request.familyId) return { why: "ended_family" };
-  const check = await checkFamilyWait(owner, request.createdAt);
+  if (request.withoutAuthenticator) {
+    const lost = await checkLostWait(owner, request.createdAt);
+    if (!lost.ok) return { why: lost.why };
+  }
+  const check = request.withoutAuthenticator ? ({ ok: true } as const) : await checkFamilyWait(owner, request.createdAt);
   if (!check.ok) return { why: check.reason === "other_way" && check.because === "family" ? "ended_family" : "ended_changed" };
   return { why: null, changedAt: owner.lastSecurityChangeAt };
 }
@@ -239,7 +269,7 @@ async function finish(request: WaitRequest, changedAt: Date | null, log: Log, no
     const { count } = await prisma.familyDeletionRequest.updateMany({
       where: {
         id: request.id, state: "waiting", deleteAt: { lte: now }, remindedAt: { not: null },
-        parent: { is: { lastSecurityChangeAt: changedAt, mfaSecret: null } },
+        parent: { is: { lastSecurityChangeAt: changedAt, mfaSecret: request.withoutAuthenticator ? { not: null } : null } },
       },
       data: { state: "deleting", claimedAt: now },
     });
@@ -280,6 +310,7 @@ export async function runFamilyWaits(sign: SignFamilyWait, now = new Date(), log
         if (await finish(request, null, log, now)) run.deleted += 1;
         continue;
       }
+      if (request.withoutAuthenticator) await watchAccountUse(request.parentId);
       const verdict = await judge(request);
       if (verdict.why !== null) {
         if (await end(request, verdict.why, sign, log, now)) run.ended += 1;
