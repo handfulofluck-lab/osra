@@ -4,6 +4,7 @@ import 'dart:math' as math;
 import 'dart:ui' as ui;
 
 import 'package:familyshield_parent/api/models.dart' as models;
+import 'package:familyshield_parent/api/push_api.dart';
 import 'package:familyshield_parent/app.dart';
 import 'package:familyshield_parent/features/map/child_location_view.dart';
 import 'package:familyshield_parent/features/map/family_map_screen.dart';
@@ -12,6 +13,7 @@ import 'package:familyshield_parent/l10n/l10n.dart';
 import 'package:familyshield_parent/providers/auth_provider.dart';
 import 'package:familyshield_parent/providers/family_provider.dart';
 import 'package:familyshield_parent/providers/onboarding_provider.dart';
+import 'package:familyshield_parent/push/push_registration.dart';
 import 'package:familyshield_parent/theme/app_theme.dart';
 import 'package:familyshield_parent/widgets/fitting_text.dart';
 import 'package:flutter/material.dart';
@@ -70,12 +72,15 @@ class ScreenCase {
 
 /// The two review sizes of the UI/UX Bureau: a normal phone at normal text, a small phone at 200 % text.
 class ScreenSize {
-  const ScreenSize(this.name, this.width, this.height, this.textScale, this.pixelRatio);
+  const ScreenSize(this.name, this.width, this.height, this.textScale, this.pixelRatio, {this.wholePage = true});
   final String name;
   final double width;
   final double height;
   final double textScale;
   final double pixelRatio;
+
+  /// False for a picture of one phone screen instead of the whole page.
+  final bool wholePage;
 
   static const normal = ScreenSize('390-100', 390, 844, 1, 1.5);
   static const large = ScreenSize('320-200', 320, 640, 2, 1);
@@ -95,7 +100,9 @@ class CaseResult {
 }
 
 class _SignedIn extends AuthNotifier {
-  _SignedIn(super.api, AuthState initial) {
+  // No push service here, so that "Sign out" doesn't wait for one.
+  _SignedIn(FakeApiClient api, AuthState initial)
+      : super(api, push: PushRegistration(api: PushApi(api), source: const UnavailablePushTokenSource())) {
     state = initial;
   }
 }
@@ -135,6 +142,17 @@ class ScreenDriver {
     await tester.ensureVisible(target);
     await settle();
     await tester.tap(target, warnIfMissed: false);
+    await settle();
+  }
+
+  /// Keeps the message at the bottom on screen until the picture is taken; the app hides it after 4 seconds.
+  Future<void> holdSnackBar() async {
+    final finder = find.byType(SnackBar);
+    if (finder.evaluate().isEmpty) fail('no message at the bottom to hold');
+    final shown = tester.widget<SnackBar>(finder);
+    ScaffoldMessenger.of(tester.element(finder))
+      ..removeCurrentSnackBar()
+      ..showSnackBar(SnackBar(content: shown.content, duration: const Duration(minutes: 2)));
     await settle();
   }
 
@@ -316,7 +334,7 @@ Future<CaseResult> runScreenCase(
     }
 
     check();
-    await _growToContent(driver, result);
+    if (size.wholePage) await _growToContent(driver, result);
     check();
 
     for (final element in tester.allElements) {

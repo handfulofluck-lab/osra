@@ -126,6 +126,7 @@ describe("usage model — reads and rollup", () => {
   });
 
   it("rollupDay recomputes a day's per-app rows from ActivityEvent and OVERWRITES (idempotent)", async () => {
+    prismaMock.child.findMany.mockResolvedValue([{ id: "c1" }]);
     prismaMock.activityEvent.findMany.mockResolvedValue([
       { childId: "c1", deviceId: "d1", ts: new Date("2026-10-15T09:00:00Z"), type: "app_usage", payload: { app: "YouTube", minutes: 10 } },
       { childId: "c1", deviceId: "d1", ts: new Date("2026-10-15T10:00:00Z"), type: "app_usage", payload: { app: "YouTube", minutes: 7 } },
@@ -135,7 +136,7 @@ describe("usage model — reads and rollup", () => {
     const written = await rollupDay(DAY);
     expect(written).toBe(2);
     const where = prismaMock.activityEvent.findMany.mock.calls[0][0].where;
-    expect(where).toEqual({ type: "app_usage", usageLocalDay: null, ts: { gte: DAY, lt: new Date("2026-10-16T00:00:00.000Z") } });
+    expect(where).toEqual({ childId: "c1", type: "app_usage", usageLocalDay: null, ts: { gte: DAY, lt: new Date("2026-10-16T00:00:00.000Z") } });
     const calls = prismaMock.appUsageDaily.upsert.mock.calls.map((c) => c[0]);
     expect(calls).toContainEqual({
       where: { childId_deviceId_day_app: { childId: "c1", deviceId: "d1", day: DAY, app: "YouTube" } },
@@ -151,9 +152,9 @@ describe("usage model — reads and rollup", () => {
     }
     const now = new Date("2026-10-16T02:00:00Z");
     const out = await applyRetention(now, { RETENTION_DAYS: "90", ROLLUP_RETENTION_DAYS: "365" } as NodeJS.ProcessEnv);
-    // #841: the url rows are deleted a second time against the 90-day site-name window; both counts
-    // add into `activityEvents`, so the mock's 2 + 2 is reported as 4.
-    expect(out).toEqual({ activityEvents: 4, webVisits: 2, socialEvents: 2, locationPings: 2, usageDays: 4, usageTelemetryWindows: 2, alerts: 2, alertLocations: expect.any(Number) });
+    // #841: the url rows are deleted a second time against the 90-day site-name window, and calls and texts a third
+    // time (ADR-0097); the counts add into `activityEvents`, so the mock's 2 + 2 + 2 is reported as 6.
+    expect(out).toEqual({ activityEvents: 6, webVisits: 2, socialEvents: 2, locationPings: 2, usageDays: 4, usageTelemetryWindows: 2, alerts: 2, alertLocations: expect.any(Number), alertSenderNames: expect.any(Number), expiredSenderMutes: expect.any(Number), alertSearchUrls: expect.any(Number), alertWindowTitles: expect.any(Number), alertHelplineNames: expect.any(Number) });
     const rawCutoff = new Date(now.getTime() - 90 * 86_400_000);
     // ADR-0028 decision 5 (#238): location history stops at 30 days even when the raw window is 90.
     // This assertion used to expect `rawCutoff` for locationPing; that was the old decision, so the
@@ -168,7 +169,7 @@ describe("usage model — reads and rollup", () => {
     expect(prismaMock.usageTelemetryWindow.deleteMany).toHaveBeenCalledWith({ where: { createdAt: { lt: rawCutoff } } });
     // A too-short window is refused (never below 7 days), and rollups never outlive-less than raw.
     const guard = await applyRetention(now, { RETENTION_DAYS: "1", ROLLUP_RETENTION_DAYS: "3" } as NodeJS.ProcessEnv);
-    expect(guard.activityEvents).toBe(4);
+    expect(guard.activityEvents).toBe(6);
     expect(prismaMock.activityEvent.deleteMany).toHaveBeenCalledWith({ where: { ts: { lt: rawCutoff } } });
     expect(prismaMock.activityEvent.deleteMany).toHaveBeenCalledWith({ where: { type: "url", ts: { lt: rawCutoff } } });
   });
@@ -372,6 +373,7 @@ describe("usage rollup scheduler", () => {
 
   it("runs only at the configured UTC hour, claims the day once via SET NX, rolls up YESTERDAY", async () => {
     const redis = getRedis() as unknown as MockRedis;
+    prismaMock.child.findMany.mockResolvedValue([{ id: "c1" }]);
     prismaMock.activityEvent.findMany.mockResolvedValue([]);
     for (const m of ["activityEvent", "webVisit", "socialEvent", "locationPing", "appUsageDaily", "appUsageLocalDaily", "alert"] as const) {
       prismaMock[m].deleteMany.mockResolvedValue({ count: 0 });
@@ -535,7 +537,8 @@ describe("usage model — ingestion hooks and routes", () => {
     expect(prismaMock.webVisit.findMany.mock.calls[0][0].where).toMatchObject({ childId: "child-1", blocked: true, domain: "example.com" });
 
     // Other family → 403; out-of-range days → 400.
-    const other = await app.inject({ method: "GET", url: "/v1/reports/usage?childId=child-1", headers: authHeader(app, "fam-2") });
+    prismaMock.child.findUnique.mockResolvedValueOnce({ id: "child-1", familyId: "fam-2" });
+    const other = await app.inject({ method: "GET", url: "/v1/reports/usage?childId=child-1", headers: authHeader(app) });
     expect(other.statusCode).toBe(403);
     const bad = await app.inject({ method: "GET", url: "/v1/reports/usage?childId=child-1&days=400", headers: authHeader(app) });
     expect(bad.statusCode).toBe(400);

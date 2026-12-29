@@ -110,6 +110,32 @@ describe("realtime gateway — `ready` frame contract (TR-05)", () => {
     c.ws.close();
   });
 
+  // ADR-0051 §4: a ticket or a socket from before is worth nothing while the required address is unconfirmed.
+  it("closes the live connection of an account that must confirm its address, and keeps a legacy one", async () => {
+    const row = { role: "guardian", permissions: ["alerts"], familyId: "fam-1", emailVerifiedAt: null };
+    const open = async () => {
+      const token = app.jwt.sign({ sub: "guardian-1", familyId: "fam-1", role: "parent" });
+      const ticket = (await app.inject({ method: "POST", url: "/v1/ws-ticket", headers: { authorization: `Bearer ${token}` } })).json().ticket as string;
+      return connect(`ws://${base}/v1/ws?ticket=${encodeURIComponent(ticket)}`);
+    };
+    prismaMock.parent.findUnique.mockResolvedValue({ ...row, emailVerificationRequiredAt: new Date(0) });
+    const refused = await open();
+    await refused.waitFor(() => refused.frames.length >= 1);
+    const event = JSON.stringify({ type: "alert", payload: { title: "a child's alert" } });
+    subscriberPmessageHandler()("family:*:events", "family:fam-1:events", event);
+    await refused.waitFor(() => refused.close() !== null);
+    expect(refused.close()).toBe(4001);
+    expect(refused.frames.map((f) => f.type)).toEqual(["ready"]); // which says nothing about a child
+
+    prismaMock.parent.findUnique.mockResolvedValue({ ...row, emailVerificationRequiredAt: null });
+    const legacy = await open();
+    await legacy.waitFor(() => legacy.frames.length >= 1);
+    subscriberPmessageHandler()("family:*:events", "family:fam-1:events", event);
+    await legacy.waitFor(() => legacy.frames.length >= 2);
+    expect(legacy.frames.map((f) => f.type)).toEqual(["ready", "alert"]);
+    legacy.ws.close();
+  });
+
   it("closes an invalid ticket with 4001 and never sends ready", async () => {
     const c = connect(`ws://${base}/v1/ws?ticket=${encodeURIComponent("nope-" + Date.now())}`);
     await c.waitFor(() => c.close() !== null);
@@ -257,6 +283,24 @@ describe("realtime gateway — `ready` frame contract (TR-05)", () => {
     const payload = guardian.frames[1].payload as Record<string, unknown>;
     expect(payload.metadata).toMatchObject({ lat: 25.2769, lng: 51.5211 });
     guardian.ws.close();
+  });
+
+  it("sends which app is used right now only to a guardian who holds `social`", async () => {
+    // Mutant: leave `live_activity` out of EVENT_PERMISSION; an unlisted type goes to everybody.
+    const frame = JSON.stringify({ type: "live_activity", payload: { childId: "child-1", app: "YouTube" } });
+    const next = JSON.stringify({ type: "consent_revoked", payload: { childId: "child-1" } });
+    for (const [permissions, types] of [
+      [["alerts", "location"], ["ready", "consent_revoked"]],
+      [["social"], ["ready", "live_activity", "consent_revoked"]],
+    ] as const) {
+      prismaMock.parent.findUnique.mockResolvedValue({ role: "guardian", permissions, familyId: "fam-1" });
+      const c = await subscribe(`guardian-${permissions[0]}`);
+      subscriberPmessageHandler()("family:*:events", "family:fam-1:events", frame);
+      subscriberPmessageHandler()("family:*:events", "family:fam-1:events", next);
+      await c.waitFor(() => c.frames.length >= types.length);
+      expect(c.frames.map((f) => f.type).sort()).toEqual([...types].sort());
+      c.ws.close();
+    }
   });
 
   it("sends an alert frame to a guardian that holds `alerts`, and to a co-parent with no permissions", async () => {

@@ -1,9 +1,11 @@
 import { createHash, randomBytes } from "node:crypto";
-import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
+import type { FastifyBaseLogger, FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import { z } from "zod";
 import { prisma } from "../db.js";
 import { appPublicUrl, emailConfigured, getEmailSender } from "../lib/email/index.js";
 import { inviteEmail } from "../lib/email/templates.js";
+import { verifyEmailFromRecovery } from "../lib/emailVerification.js";
+import { cancelOpenResets } from "../lib/mfaReset.js";
 import { getJson, getRedis, setJson } from "../redis.js";
 import { requireAuth, requireOwner, requireParent } from "../middleware/requireFamily.js";
 import { invalidateSessionsBefore, signParentToken } from "../lib/sessions.js";
@@ -55,7 +57,7 @@ export async function inviteIdForSecret(secret: string): Promise<string | null> 
 }
 
 /** Strip credential material from a parent row before it leaves the API. */
-const sanitizeParent = ({ passwordHash: _ph, mfaSecret: _ms, ...rest }: Record<string, unknown>) => rest;
+const sanitizeParent = ({ passwordHash: _ph, mfaSecret: _ms, lastSecurityChangeAt: _lsc, ...rest }: Record<string, unknown>) => rest;
 
 type AcceptRefusal = { ok: false; status: 401 | 403 | 404 | 409; error: string };
 type AcceptDone = { ok: true; familyId: string; role: string; parent: { id: string } & Record<string, unknown> };
@@ -77,11 +79,15 @@ export async function findOpenInvite(id: string): Promise<{ email: string } | nu
  * (the caller proved who they are with a session) and the page the mailed link opens (#789: the caller
  * proved it with the account's password). Whoever calls has already established that `parent` is the
  * person acting; this checks that the invite is live and addressed to them.
+ *
+ * `proof`: the mailed secret went to the invited address and nowhere else, so whoever brings it together with the
+ * account's password has confirmed that address. The invitation's id proves nothing.
  */
 export async function acceptInvite(
   id: string,
   parent: { id: string; email: string } | null,
-  missingParentError = "unauthorized",
+  proof: "session" | "mailed_secret",
+  log: Pick<FastifyBaseLogger, "warn">,
 ): Promise<AcceptRefusal | AcceptDone> {
   const token = await getJson<InviteToken>(inviteKey(id));
   if (!token) return { ok: false, status: 404, error: "invite_not_found_or_expired" };
@@ -90,17 +96,21 @@ export async function acceptInvite(
   if (!invite) return { ok: false, status: 404, error: "invite_not_found_or_expired" };
   if (invite.status !== "pending") return { ok: false, status: 409, error: "invite_not_pending" };
 
-  if (!parent) return { ok: false, status: 401, error: missingParentError };
+  if (!parent) return { ok: false, status: 401, error: "unauthorized" };
   if (parent.email.toLowerCase() !== token.email.toLowerCase()) {
     return { ok: false, status: 403, error: "email_mismatch" };
   }
-  // ADR-0051 §4: accepting a co-parent invitation needs verified mail. Here, in the one path both the JSON
-  // route and the link page call, so neither entry point can skip it. Guardian invitations are unchanged.
-  if (token.role === "co-parent") {
-    const proof = await prisma.parent.findUnique({ where: { id: parent.id }, select: { emailVerifiedAt: true } });
-    if (!proof?.emailVerifiedAt) return { ok: false, status: 403, error: "email_verification_required" };
+  // ADR-0051 §4: accepting any invitation needs a confirmed address, on every account.
+  if (proof === "mailed_secret") {
+    // Its own step: if the move below fails, the address stays confirmed. It was proven either way.
+    await verifyEmailFromRecovery(parent.id);
+  } else {
+    const row = await prisma.parent.findUnique({ where: { id: parent.id }, select: { emailVerifiedAt: true } });
+    if (!row?.emailVerifiedAt) return { ok: false, status: 403, error: "email_verification_required" };
   }
 
+  // Before the move, so that an open reset of two-step verification never belongs to the family this parent left.
+  await cancelOpenResets(parent.id, "joined_family", log);
   const updated = await prisma.parent.update({
     where: { id: parent.id },
     data: { familyId: token.familyId, role: token.role, permissions: token.permissions },
@@ -161,13 +171,16 @@ export async function inviteRoutes(app: FastifyInstance) {
     return reply.code(201).send({ invite, emailed: sent.ok && emailConfigured(), ...(echoToken ? { acceptToken: invite.id } : {}) });
   });
 
-  /** List the family's invites (any parent of the family). */
+  /**
+   * The family's invites, for the owner, who alone can make and revoke them. For everybody else the list is empty: an
+   * open invitation with its id and address is what somebody would need to take it in the invited person's place.
+   */
   app.get("/invites", { preHandler: requireParent }, async (req) => {
     const user = req.user as AuthedUser;
-    const invites = await prisma.familyInvite.findMany({
-      where: { familyId: user.familyId },
-      orderBy: { createdAt: "desc" },
-    });
+    const reader = await prisma.parent.findUnique({ where: { id: user.sub }, select: { role: true } });
+    const invites = reader?.role === "owner"
+      ? await prisma.familyInvite.findMany({ where: { familyId: user.familyId }, orderBy: { createdAt: "desc" } })
+      : [];
     return { invites, items: invites };
   });
 
@@ -177,7 +190,7 @@ export async function inviteRoutes(app: FastifyInstance) {
     const user = req.user as AuthedUser;
     const parent = await prisma.parent.findUnique({ where: { id: user.sub } });
     // An unknown invite answers 404 before the caller's own row is judged, as it always has.
-    const result = await acceptInvite(id, parent, "unauthorized");
+    const result = await acceptInvite(id, parent, "session", req.log);
     if (!result.ok) return reply.code(result.status).send({ error: result.error });
     const family = await prisma.family.findUnique({
       where: { id: result.familyId },

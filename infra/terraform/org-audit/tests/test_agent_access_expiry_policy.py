@@ -62,7 +62,7 @@ locals {
         self.assertEqual(set(logs["Action"]), {"logs:CreateLogStream", "logs:PutLogEvents"})
         self.assertEqual(logs["Resource"], "arn:aws:logs:eu-central-1:fixture-account:log-group:/aws/lambda/osra-mac-expiry:*")
         self.assertEqual(self.source.count("Statement = local.mac_expiry_execution_statements"), 2)
-        self.assertRegex(self.source, r"permissions_boundary\s*= aws_iam_policy.mac_expiry_boundary.arn")
+        self.assertRegex(self.source, r"permissions_boundary\s*= aws_iam_policy\.mac_expiry_boundary\[0\]\.arn")
 
     def test_control_arns_are_account_bound_and_cover_every_job_surface(self):
         self.assertEqual(self.document["function"], "arn:aws:lambda:eu-central-1:fixture-account:function:osra-mac-expiry")
@@ -80,14 +80,14 @@ locals {
     def test_invocation_is_only_named_rule_same_account_and_schedule_remains_enabled(self):
         permission = re.search(r'resource "aws_lambda_permission" "mac_expiry" \{(.*?)\n\}', self.source, re.S).group(1)
         self.assertRegex(permission, r'principal\s*= "events.amazonaws.com"')
-        self.assertRegex(permission, r'source_arn\s*= aws_cloudwatch_event_rule.mac_expiry.arn')
+        self.assertRegex(permission, r'source_arn\s*= aws_cloudwatch_event_rule\.mac_expiry\[0\]\.arn')
         self.assertRegex(permission, r'source_account\s*= local.account_id')
         self.assertIn('schedule_expression = "rate(1 minute)"', self.source)
         self.assertRegex(self.source, r'state\s*= "ENABLED"')
         self.assertIn('maximum_event_age_in_seconds = 60', self.source)
         self.assertIn('treat_missing_data  = each.key == "missing" ? "breaching" : "notBreaching"', self.source)
         access = (ROOT / "access.tf").read_text()
-        self.assertIn("[aws_cloudwatch_metric_alarm.mac_expiry_failure.arn]", access)
+        self.assertIn("[for alarm in aws_cloudwatch_metric_alarm.mac_expiry_failure : alarm.arn]", access)
         self.assertIn("[for alarm in aws_cloudwatch_metric_alarm.mac_expiry_health : alarm.arn]", access)
 
 

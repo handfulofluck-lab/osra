@@ -1,0 +1,28 @@
+#!/usr/bin/env bash
+# Draws the five OSRA Parent pictures for the Google listing, English and Arabic, and puts them in
+# docs/store/play/images/. Run it on the commit of the build that goes to Google: a listing picture must show
+# that build. Uses a made-up family; needs no server and no phone. Needs Python with Pillow, because Google
+# takes no picture with transparency.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+export OSRA_SCREENS_DIR="$PWD/build/store-listing"
+rm -rf "${OSRA_SCREENS_DIR:?}"
+
+# The middle of the morning, as in screen_pictures.sh.
+hour=$((10#$(date -u +%H)))
+export TZ="DAY$((hour - 10))"
+
+# Same switches as the store build in .github/workflows/parent-app.yml.
+flutter test --no-pub --dart-define=OSRA_UX_FINAL=true --dart-define=API_BASE=https://api.example.com \
+  test/screens/store_listing.dart
+
+python3 - "$OSRA_SCREENS_DIR" ../../docs/store/play/images <<'PY'
+import glob, os, sys
+from PIL import Image
+source, target = sys.argv[1:]
+for path in sorted(glob.glob(f'{source}/*/*.light.store.png')):
+    language, number = path.split(os.sep)[-2], os.path.basename(path)[0]
+    name = f'{target}/parent-screenshot-{language}-{number}.png'
+    Image.open(path).convert('RGB').save(name)
+    print(name)
+PY

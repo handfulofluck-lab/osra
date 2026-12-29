@@ -11,7 +11,7 @@ import { linkPageRoutes } from "../src/routes/linkPages.js";
 import { DANGER, PRIMARY } from "../src/lib/htmlPage.js";
 import { setEmailSender, type EmailMessage } from "../src/lib/email/index.js";
 import { verifyTotpFresh } from "../src/lib/mfaVerify.js";
-import { AUTH_RATE_LIMIT, registerRateLimits } from "../src/lib/rateLimits.js";
+import { AUTH_RATE_LIMIT, registerRateLimits, trustProxyFromEnv } from "../src/lib/rateLimits.js";
 import { getRedis } from "../src/redis.js";
 import { FakeRateLimitRedis, MockRedis, authHeader, buildApp, evalSessionVersionScript, prismaMock, resetPrismaMock } from "./helpers.js";
 
@@ -252,7 +252,7 @@ describe("password reset page", () => {
     const ok = await app.inject({ method: "POST", url: "/reset", ...form({ token, password: NEW_PASSWORD, passwordRepeat: NEW_PASSWORD }) });
     expect(ok.statusCode).toBe(200);
     expect(ok.body).toContain("Password changed");
-    expect(prismaMock.parent.update).toHaveBeenCalledWith({ where: { id: PARENT.id }, data: { passwordHash: "argon2$new-hash" } });
+    expect(prismaMock.parent.update).toHaveBeenCalledWith({ where: { id: PARENT.id }, data: { passwordHash: "argon2$new-hash", lastSecurityChangeAt: expect.any(Date) } });
     const again = await app.inject({ method: "POST", url: "/reset", ...form({ token, password: NEW_PASSWORD, passwordRepeat: NEW_PASSWORD }) });
     expect(again.statusCode).toBe(404);
     expect(again.body).toContain("expired or was already used");
@@ -400,7 +400,7 @@ describe("MFA reset pages (ADR-0031)", () => {
  */
 describe("how the pages read the JSON routes' answers", () => {
   type Answer = { status: number; body: Record<string, unknown> };
-  async function stubApp(answer: Answer, seen: { ip?: string; payload?: unknown } = {}, trustProxy: number | false = false) {
+  async function stubApp(answer: Answer, seen: { ip?: string; payload?: unknown } = {}, trustProxy: ReturnType<typeof trustProxyFromEnv> = false) {
     const app = Fastify({ logger: false, trustProxy });
     await app.register(fastifyJwt, { secret: "test-secret" });
     for (const url of ["/v1/auth/reset/confirm", "/v1/auth/mfa/reset/confirm", "/v1/auth/mfa/reset/cancel"]) {
@@ -451,7 +451,7 @@ describe("how the pages read the JSON routes' answers", () => {
     expect(direct.ip).toBe("203.0.113.7");
 
     const proxied: { ip?: string } = {};
-    const b = await stubApp({ status: 200, body: { ok: true, witness: "parent" } }, proxied, 1);
+    const b = await stubApp({ status: 200, body: { ok: true, witness: "parent" } }, proxied, trustProxyFromEnv("1"));
     await b.inject({
       method: "POST",
       url: "/mfa/reset/confirm",
@@ -563,6 +563,30 @@ describe("family invite page", () => {
     const again = await a.inject({ method: "POST", url: "/invite/accept", ...form({ token: SECRET, password: PASSWORD }) });
     expect(again.statusCode).toBe(404);
     expect(again.body).toContain("expired or was already used");
+  });
+
+  it("L15b the mailed secret together with the password confirms the address; the page or the secret alone doesn't", async () => {
+    // Mutants: confirm on GET; confirm before the password is checked; refuse an unconfirmed address here.
+    prismaMock.parent.findUnique.mockResolvedValue({ ...PARENT, emailVerifiedAt: null, emailVerificationRequiredAt: new Date(0) });
+    const confirmed = () => [...prismaMock.parent.update.mock.calls, ...prismaMock.parent.updateMany.mock.calls]
+      .filter(([arg]) => (arg as { data: Record<string, unknown> }).data.emailVerifiedAt instanceof Date).length;
+    const a = await app();
+    await a.inject({ method: "GET", url: `/invite/accept?token=${SECRET}` });
+    vi.mocked(argon2.verify).mockResolvedValueOnce(false);
+    expect((await a.inject({ method: "POST", url: "/invite/accept", ...form({ token: SECRET, password: "wrong-password" }) })).statusCode).toBe(401);
+    expect(confirmed()).toBe(0);
+    const res = await a.inject({ method: "POST", url: "/invite/accept", ...form({ token: SECRET, password: PASSWORD, mfaCode: "" }) });
+    expect(res.statusCode).toBe(200);
+    expect(confirmed()).toBe(1);
+    expect(invite.status).toBe("accepted");
+    // The address is proven, then an open reset ends (#2510), then the parent moves. Mutant: any other order.
+    const order = (mock: { mock: { calls: unknown[][]; invocationCallOrder: number[] } }, matches: (data: Record<string, unknown>) => boolean) =>
+      mock.mock.invocationCallOrder[mock.mock.calls.findIndex(([arg]) => matches((arg as { data: Record<string, unknown> }).data))]!;
+    const proven = order(prismaMock.parent.updateMany, (data) => data.emailVerifiedAt instanceof Date);
+    const ended = order(prismaMock.mfaResetRequest.updateMany, (data) => data.cancelledReason === "joined_family");
+    const moved = order(prismaMock.parent.update, (data) => data.familyId === "fam-inviting");
+    expect(proven).toBeLessThan(ended);
+    expect(ended).toBeLessThan(moved);
   });
 
   it("L16 holding the mail is not enough: a wrong password moves nobody and leaves the invitation usable", async () => {
@@ -822,11 +846,9 @@ describe("dashboard page and wiring", () => {
     expect(res.body).toContain("Open the OSRA app");
 
     const read = (rel: string) => readFileSync(fileURLToPath(new URL(rel, import.meta.url)), "utf8");
-    const sources = ["../src/routes/auth.ts", "../src/routes/me.ts", "../src/routes/invites.ts", "../src/jobs/digestScheduler.ts"].map(read).join("\n");
+    const sources = ["../src/routes/auth.ts", "../src/routes/me.ts", "../src/routes/invites.ts", "../src/lib/mfaResetNotices.ts", "../src/jobs/digestScheduler.ts"].map(read).join("\n");
     const mailed = new Set<string>();
     for (const m of sources.matchAll(/\$\{appPublicUrl\(\)\}(\/[a-z/-]+)/g)) mailed.add(m[1]);
-    // auth.ts builds the two MFA links from one base.
-    if (mailed.delete("/mfa/reset")) for (const tail of ["/confirm", "/cancel"]) mailed.add(`/mfa/reset${tail}`);
     expect([...mailed].sort()).toEqual(["/dashboard", "/invite/accept", "/mfa/reset/cancel", "/mfa/reset/confirm", "/reset", "/verify-email"]);
     const pages = read("../src/routes/linkPages.ts");
     for (const path of mailed) expect(pages).toContain(`app.get("${path}"`);

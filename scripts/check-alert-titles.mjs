@@ -27,12 +27,13 @@ const TEST_FILE = /(^|\/)(test|tests|androidTest|UITests|QaTool|[A-Za-z]*Test[A-
 /** Tamper types that show the generic title. Adding one is a wording decision: ask the UI/UX Bureau first. */
 export const GENERIC_TITLE = new Map([
   ["unlocked_by_parent_pin", "title comes with #2085"],
+  ["lock_page_disturbed", "Windows: another program keeps getting in the way of the lock screen; no title written yet"],
 ]);
 
 /** Other `type` values in the same files: live events, commands and alerts of another category. */
 export const NOT_AN_ALERT = new Set([
-  "alert", "alert_acknowledged", "command_acked", "command_delivered", "device_restarted", "device_revoked",
-  "live_activity", "pin_opening_changed", "rules_applied", "sos_dismissed", "update_blocked", "update_declined", "vpn_interface",
+  "alert", "alert_acknowledged", "command_acked", "command_delivered", "device_pin_reset",
+  "device_pin_reset_refused", "device_restarted", "device_revoked", "live_activity", "pin_opening_changed", "reset_pin", "rules_applied", "sos_dismissed", "update_blocked", "update_declined", "vpn_interface",
 ]);
 
 const CATEGORY = /\bcategory\s*[:=]\s*"tamper"/i;

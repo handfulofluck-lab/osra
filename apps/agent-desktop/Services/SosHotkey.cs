@@ -20,17 +20,20 @@ public sealed class SosHotkey : BackgroundService
     private const uint VkF11 = 0x7A; // VK_F11
     private const uint WmQuit = 0x0012;
     private const uint WmHotkey = 0x0312;
+    private const uint WmTimer = 0x0113;
     private static readonly IntPtr HwndMessage = new(-3); // HWND_MESSAGE
 
     private readonly ILogger<SosHotkey> _log;
     private readonly ITrayCommandSink? _sink;
     private readonly Action<bool?> _feedback;
+    private readonly ServiceLink? _service;
     private HotkeyLoop? _loop;
 
     /// <summary>Creates the worker.</summary>
     public SosHotkey(ILogger<SosHotkey> log, ITrayCommandSink? sink = null,
-        TrayUserActions? actions = null, Action<bool?>? feedback = null)
+        TrayUserActions? actions = null, Action<bool?>? feedback = null, ServiceLink? service = null)
     {
+        _service = service;
         _log = log;
         _sink = sink;
         _feedback = feedback ?? ShowFeedback;
@@ -59,6 +62,7 @@ public sealed class SosHotkey : BackgroundService
     /// <summary>Runs the hotkey loop until stopped; every failure is swallowed, never thrown.</summary>
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
+        if (_service is not null) await _service.WhenPaired(stoppingToken);
         _loop = new HotkeyLoop(_log, OnHotkeyPressed);
         try
         {
@@ -105,8 +109,16 @@ public sealed class SosHotkey : BackgroundService
         }
     }
 
+    /// <summary>The answer to an SOS, on the thread of the lock page's own program.</summary>
+    internal static void ShowAnswer(bool? accepted) => SosToast.Show(accepted);
+
+    internal static bool TakeKeys(IntPtr window, int id) => HotkeyLoop.Take(window, id);
+
     private void ShowFeedback(bool? accepted) =>
         _loop?.Post(() => SosToast.Show(accepted));
+
+    /// <summary>Does something on the thread of the key, where the answer window lives.</summary>
+    internal void Post(Action action) => _loop?.Post(action);
 
     internal static string FeedbackText(bool? accepted, System.Globalization.CultureInfo? culture = null) => accepted switch
     {
@@ -157,6 +169,8 @@ public sealed class SosHotkey : BackgroundService
             }
         }
 
+        public static bool Take(IntPtr window, int id) => RegisterHotKey(window, id, ModShift, VkF11);
+
         public void Post(Action action) => _context?.Post(_ => action(), null);
 
         private void Run()
@@ -164,22 +178,40 @@ public sealed class SosHotkey : BackgroundService
             IntPtr hwnd = IntPtr.Zero;
             SynchronizationContext.SetSynchronizationContext(new WindowsFormsSynchronizationContext());
             _context = SynchronizationContext.Current;
+            // An error in the answer window must never end this loop: the SOS key would be dead until the next start. Without
+            // this line Windows Forms keeps such an error to itself and opens a dialog of its own, with a button to quit.
+            Application.ThreadException += (_, error) => _log.LogError(error.Exception, "The answer to an SOS failed");
             try
             {
                 hwnd = CreateWindowEx(0, "Message", "FamilyShieldSOS", 0, 0, 0, 0, 0,
                     HwndMessage, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero);
                 _hwnd = hwnd;
-                if (hwnd == IntPtr.Zero || !RegisterHotKey(hwnd, HotkeyId, ModShift, VkF11))
+                if (hwnd == IntPtr.Zero)
                 {
-                    _log.LogWarning("SOS hotkey registration failed (win32 {Error}); SOS hotkey disabled",
-                        Marshal.GetLastWin32Error());
+                    _log.LogWarning("SOS hotkey has no window (win32 {Error}); SOS hotkey disabled", Marshal.GetLastWin32Error());
                     return;
                 }
-                _log.LogInformation("SOS hotkey registered: Shift+F11");
+                if (Take(hwnd, HotkeyId))
+                {
+                    _log.LogInformation("SOS hotkey registered: Shift+F11");
+                }
+                else
+                {
+                    // Such as the lock page on its own desktop, which sends the SOS itself. When it has gone, the keys must work here.
+                    _log.LogWarning("SOS hotkey registration failed (win32 {Error}); another program has it, so it is tried again each second",
+                        Marshal.GetLastWin32Error());
+                    SetTimer(hwnd, HotkeyId, 1000, IntPtr.Zero);
+                }
                 _ready.Set();
                 while (GetMessage(out var msg, IntPtr.Zero, 0, 0))
                 {
-                    if (msg.Message == WmHotkey)
+                    if (msg.Message == WmTimer && msg.Hwnd == hwnd)
+                    {
+                        if (!Take(hwnd, HotkeyId)) continue;
+                        KillTimer(hwnd, HotkeyId);
+                        _log.LogInformation("SOS hotkey registered: Shift+F11");
+                    }
+                    else if (msg.Message == WmHotkey)
                     {
                         try
                         {
@@ -188,6 +220,18 @@ public sealed class SosHotkey : BackgroundService
                         catch (Exception ex)
                         {
                             _log.LogError(ex, "SOS hotkey callback failed");
+                        }
+                    }
+                    // Everything else belongs to a window of this thread: the answer to the SOS, and the call that opens it.
+                    else
+                    {
+                        try
+                        {
+                            DispatchMessage(ref msg);
+                        }
+                        catch (Exception ex)
+                        {
+                            _log.LogError(ex, "A message for the answer to an SOS failed");
                         }
                     }
                 }
@@ -224,6 +268,13 @@ public sealed class SosHotkey : BackgroundService
         private static extern bool RegisterHotKey(IntPtr hWnd, int id, uint fsModifiers, uint vk);
 
         [DllImport("user32.dll", SetLastError = true)]
+        private static extern nint SetTimer(IntPtr hWnd, nint id, uint milliseconds, IntPtr callback);
+
+        [DllImport("user32.dll", SetLastError = true)]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        private static extern bool KillTimer(IntPtr hWnd, nint id);
+
+        [DllImport("user32.dll", SetLastError = true)]
         [return: MarshalAs(UnmanagedType.Bool)]
         private static extern bool UnregisterHotKey(IntPtr hWnd, int id);
 
@@ -238,6 +289,9 @@ public sealed class SosHotkey : BackgroundService
         [DllImport("user32.dll")]
         [return: MarshalAs(UnmanagedType.Bool)]
         private static extern bool GetMessage(out NativeMessage lpMsg, IntPtr hWnd, uint wMsgFilterMin, uint wMsgFilterMax);
+
+        [DllImport("user32.dll", EntryPoint = "DispatchMessageW")]
+        private static extern IntPtr DispatchMessage(ref NativeMessage lpMsg);
 
         [StructLayout(LayoutKind.Sequential)]
         private struct NativeMessage
@@ -266,8 +320,13 @@ public sealed class SosHotkey : BackgroundService
             {
                 _open?.Close();
                 _open = new SosToastForm(accepted);
-                _open.FormClosed += (_, __) => _open = null;
+                _open.FormClosed += (_, __) =>
+                {
+                    _open = null;
+                    LockOverlay.Above = IntPtr.Zero;
+                };
                 _open.Show();
+                LockOverlay.Above = _open.Handle;
             }
             catch (Exception)
             {
@@ -278,6 +337,9 @@ public sealed class SosHotkey : BackgroundService
 
     private sealed class SosToastForm : Form
     {
+        // Over the lock page it must not take the keys from somebody who types the PIN.
+        protected override bool ShowWithoutActivation => LockOverlay.IsOpen;
+
         public SosToastForm(bool? accepted)
         {
             Text = AgentStrings.SosToastTitle();
@@ -300,7 +362,7 @@ public sealed class SosHotkey : BackgroundService
                 Font = new Font(FontFamily.GenericSansSerif, 14f, FontStyle.Bold),
                 Text = FeedbackText(accepted),
             };
-            var okButton = new Button { Text = AgentStrings.SosToastOk(), Dock = DockStyle.Bottom, Height = 34 };
+            var okButton = new Button { Text = AgentStrings.SosToastOk(), Dock = DockStyle.Bottom, Height = 34, BackColor = SystemColors.Control };
             okButton.Click += (_, __) => Close();
 
             Controls.Add(messageLabel);

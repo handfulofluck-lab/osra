@@ -242,6 +242,38 @@ void main() {
     }
   });
 
+  group('WholeWordText', () {
+    const bold = TextStyle(fontSize: 22, fontWeight: FontWeight.w700);
+    const inner = ValueKey('inner');
+    Widget page(String text) => Scaffold(
+          body: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 32),
+            child: WholeWordText(text, textKey: inner, style: bold),
+          ),
+        );
+    double? size(WidgetTester tester) => tester.widget<Text>(find.byKey(inner)).style?.fontSize;
+
+    testWidgets('keeps the size of a long text whose words fit', (tester) async {
+      await show(tester, (_) => page('Visited a website that may not suit their age'), width: 320, scale: 2);
+      // Breaks when the whole text is measured instead of its words.
+      expect(size(tester), 22);
+    });
+
+    for (final text in [
+      'Mengunjungi situs web yang mungkin tidak sesuai usianya',
+      'Yaşına uygun olmayabilecek bir web sitesini ziyaret etti',
+      // Breaks when a no-break space counts as the end of a word.
+      'Uygulamada 12\u00A0endişelendirici mesaj',
+    ]) {
+      testWidgets('breaks no word of "$text"', (tester) async {
+        await show(tester, (_) => page(text), width: 320, scale: 2);
+        // Breaks with a plain Text, or when the reader's text size is not measured.
+        expect(cut(tester), isEmpty);
+        expect(size(tester), inInclusiveRange(15, 21.9));
+      });
+    }
+  });
+
   group('LargeTextTheme', () {
     Future<(double, double)> dialogWidths(WidgetTester tester, double scale) async {
       late double field;
@@ -333,5 +365,70 @@ void main() {
       // Breaks when the margins go back to the chip: where only they no longer fit, the second line is cut off.
       expect(cut(tester), isEmpty, reason: 'width $width');
     }
+  });
+
+  // Mutants: the margins or the icon left out of the sum; the usual chip for every name; the other chip for every name.
+  for (final scale in [1.0, 1.4, 2.0]) {
+    for (final direction in TextDirection.values) {
+      testWidgets('a WholeNameChip is Flutter\'s chip where the name fits, and whole where not, at $scale ${direction.name}',
+          (tester) async {
+        var usual = 0, wrapped = 0;
+        for (final icon in [null, Icons.chat]) {
+          for (final style in [null, AppTheme.light.textTheme.labelMedium]) {
+            for (var width = 120.0 * scale; width <= 190 * scale; width += 3) {
+              Future<Size> size(Widget chip) async {
+                await show(tester, (c) => Scaffold(body: Align(child: SizedBox(width: width, child: Wrap(children: [chip])))),
+                    width: 600, scale: scale, direction: direction);
+                return tester.getSize(find.byType(Chip));
+              }
+
+              const name = 'WhatsApp (copy)';
+              final flutters = await size(Chip(
+                visualDensity: VisualDensity.compact,
+                materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                avatar: icon == null ? null : Icon(icon, size: 16),
+                label: Text(name, style: style),
+              ));
+              // As wide as its room, it may already be squeezed by less than a pixel.
+              final fits = cut(tester).isEmpty && flutters.width < width;
+              final ours = await size(WholeNameChip(name, icon: icon, style: style));
+              final why = 'width $width, icon $icon, style $style';
+              expect(cut(tester), isEmpty, reason: why);
+              if (fits) {
+                usual++;
+                expect(ours, flutters, reason: why);
+              } else {
+                wrapped++;
+              }
+            }
+          }
+        }
+        expect(usual, greaterThan(10));
+        expect(wrapped, greaterThan(10));
+      });
+    }
+  }
+
+  // Mutant: the usual spaces inside the brackets.
+  testWidgets('a WholeNameChip breaks its name before a bracket, not inside it', (tester) async {
+    await show(
+      tester,
+      (c) => const Scaffold(
+        body: Align(child: SizedBox(width: 280, child: Wrap(children: [WholeNameChip('WhatsApp (النسخة الثانية)', icon: Icons.chat)]))),
+      ),
+      width: 320,
+      scale: 2,
+      direction: TextDirection.rtl,
+    );
+    final name = tester.renderObject<RenderParagraph>(
+        find.descendant(of: find.byType(Chip), matching: find.textContaining('WhatsApp', findRichText: true)).last);
+    final text = name.text.toPlainText();
+    double top(String part) {
+      final at = text.indexOf(part);
+      return name.getBoxesForSelection(TextSelection(baseOffset: at, extentOffset: at + 1)).first.top;
+    }
+
+    expect(top('('), greaterThan(top('W')));
+    expect(top(')'), top('('));
   });
 }
