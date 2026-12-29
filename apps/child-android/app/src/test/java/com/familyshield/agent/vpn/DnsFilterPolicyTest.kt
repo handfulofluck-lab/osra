@@ -244,4 +244,41 @@ class DnsFilterPolicyTest {
         assertEquals(Action.FORWARD, DnsFilterPolicy.decide("", Config(pausedInternet = true)).action)
         assertEquals("example.com", DnsFilterPolicy.normalize(" *.Example.COM. "))
     }
+
+    @Test
+    fun `longest matching blocked domain wins regardless of rule order (#2519)`() {
+        val broadFirst = Config(blockedDomains = listOf("youtube.com", "m.youtube.com"))
+        val specificFirst = Config(blockedDomains = listOf("m.youtube.com", "youtube.com"))
+        assertEquals("blocked_domain:m.youtube.com", DnsFilterPolicy.decide("m.youtube.com", broadFirst).reason)
+        assertEquals("blocked_domain:m.youtube.com", DnsFilterPolicy.decide("sub.m.youtube.com", broadFirst).reason)
+        assertEquals("blocked_domain:m.youtube.com", DnsFilterPolicy.decide("m.youtube.com", specificFirst).reason)
+        assertEquals("blocked_domain:youtube.com", DnsFilterPolicy.decide("www.youtube.com", specificFirst).reason)
+    }
+
+    @Test
+    fun `dotless blocked rule still blocks in decide while blockedAlertSubject keeps the queried host (#2519)`() {
+        val c = Config(blockedDomains = listOf("com", "youtube.com"))
+        val dotlessMatch = DnsFilterPolicy.decide("example.com", c)
+        assertEquals(Action.SINK, dotlessMatch.action)
+        assertEquals("blocked_domain:com", dotlessMatch.reason)
+        assertEquals("example.com", DnsFilterPolicy.blockedAlertSubject("example.com", dotlessMatch.reason))
+        // Longer dotted rule still beats the shorter dotless rule regardless of order.
+        assertEquals("blocked_domain:youtube.com", DnsFilterPolicy.decide("www.youtube.com", c).reason)
+        assertEquals("www.youtube.com", DnsFilterPolicy.blockedAlertSubject("www.youtube.com", "blocked_domain:com"))
+    }
+
+    @Test
+    fun `blockedAlertSubject collapses subdomains to matching blocked_domain rule and guards mismatches (#2519)`() {
+        assertEquals("youtube.com", DnsFilterPolicy.blockedAlertSubject("www.youtube.com", "blocked_domain:youtube.com"))
+        assertEquals("youtube.com", DnsFilterPolicy.blockedAlertSubject("M.YOUTUBE.COM.", "blocked_domain:youtube.com"))
+        assertEquals("youtube.com", DnsFilterPolicy.blockedAlertSubject("youtube.com", "blocked_domain:youtube.com"))
+        // Mismatched rule does not replace the queried host.
+        assertEquals("evil.example", DnsFilterPolicy.blockedAlertSubject("evil.example", "blocked_domain:youtube.com"))
+        // Look-alike suffix must not match.
+        assertEquals("notyoutube.com", DnsFilterPolicy.blockedAlertSubject("notyoutube.com", "blocked_domain:youtube.com"))
+        // Category blocks keep the normalized queried host.
+        assertEquals("play.gambling.example", DnsFilterPolicy.blockedAlertSubject("Play.Gambling.Example.", "category:gambling"))
+        // Blank host stays empty.
+        assertEquals("", DnsFilterPolicy.blockedAlertSubject("  ", "blocked_domain:youtube.com"))
+    }
 }

@@ -5,7 +5,6 @@ import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:intl/intl.dart';
 
 import '../../api/models.dart';
 import '../../core/digits.dart';
@@ -14,6 +13,7 @@ import '../../l10n/l10n.dart';
 import '../../providers/auth_provider.dart';
 import '../../providers/family_provider.dart';
 import '../../theme/app_tokens.dart';
+import '../../widgets/time_entry.dart' show phoneDayAndClock;
 import '../settings/authenticator_needed.dart';
 import 'child_detail_screen.dart' show sendDeviceCommand;
 import 'command_messages.dart';
@@ -354,8 +354,7 @@ class _ResetPinScreenState extends ConsumerState<ResetPinScreen> with WidgetsBin
     }
   }
 
-  String _formatTime(DateTime at) =>
-      firstStrongIsolate(DateFormat.yMMMd(context.localeName).add_Hm().format(at.toLocal()));
+  String _formatTime(DateTime at) => phoneDayAndClock(context, at);
 
   void _tryAgain() {
     _stopTimers();
