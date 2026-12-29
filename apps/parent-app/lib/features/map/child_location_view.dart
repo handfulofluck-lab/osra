@@ -593,6 +593,8 @@ class OsmAttribution extends StatelessWidget {
             padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
             child: Text(
               '© OpenStreetMap contributors',
+              // One Latin line: in Arabic and Urdu too the © stands in front.
+              textDirection: TextDirection.ltr,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               style: theme.textTheme.labelSmall?.copyWith(color: theme.colorScheme.onSurface),
@@ -603,6 +605,21 @@ class OsmAttribution extends StatelessWidget {
     );
   }
 }
+
+/// A white halo traced by eight offset shadows: an outline that stays on the glyph's own shape.
+final List<Shadow> kPinHalo = [
+  for (final o in const [
+    Offset(1.5, 0),
+    Offset(-1.5, 0),
+    Offset(0, 1.5),
+    Offset(0, -1.5),
+    Offset(1.1, 1.1),
+    Offset(-1.1, 1.1),
+    Offset(1.1, -1.1),
+    Offset(-1.1, -1.1),
+  ])
+    Shadow(color: Colors.white, offset: o, blurRadius: 0.5),
+];
 
 /// Bureau #1004: the pin keeps a white outline, so it reads on light map tiles in the dark theme too.
 class OutlinedPin extends StatelessWidget {
@@ -615,19 +632,6 @@ class OutlinedPin extends StatelessWidget {
         Icons.location_on,
         size: size,
         color: color,
-        // A white halo traced by eight offset shadows: an outline that stays on the glyph's own shape.
-        shadows: [
-          for (final o in const [
-            Offset(1.5, 0),
-            Offset(-1.5, 0),
-            Offset(0, 1.5),
-            Offset(0, -1.5),
-            Offset(1.1, 1.1),
-            Offset(-1.1, 1.1),
-            Offset(1.1, -1.1),
-            Offset(-1.1, -1.1)
-          ])
-            Shadow(color: Colors.white, offset: o, blurRadius: 0.5),
-        ],
+        shadows: kPinHalo,
       );
 }
