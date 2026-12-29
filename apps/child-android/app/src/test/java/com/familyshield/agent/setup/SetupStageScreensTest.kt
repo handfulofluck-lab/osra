@@ -47,10 +47,10 @@ class SetupStageScreensTest {
         assertTrue(body.contains("ParentPin.validationReason(p)"))
         assertTrue(body.contains("R.string.pair_pin_mismatch"))
         val refused = body.indexOf("if (reason != null) return reason")
-        assertTrue(refused >= 0 && refused < body.indexOf("pinStore.set(p, settings.deviceIdSync())"))
+        assertTrue(refused >= 0 && refused < body.indexOf("pinStore.setFirst(p, deviceId,"))
         // Mutant: go on when the phone could not store the PIN.
-        val notStored = body.indexOf("if (!saved) return getString(R.string.pairing_secure_store_failed)")
-        assertTrue(notStored >= 0 && notStored < body.indexOf("showProtectionSetup()"))
+        val notStored = body.indexOf("return getString(R.string.pairing_secure_store_failed)")
+        assertTrue(notStored >= 0 && notStored < body.lastIndexOf("showProtectionSetup()"))
     }
 
     /** Mutant: draw it for a grant with a page of OSRA's own in between, and "On the next page" is wrong. */

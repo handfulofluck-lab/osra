@@ -35,10 +35,13 @@ public sealed class DesktopCompositionTests
             Assert.Same(sink, worker);
             Assert.IsType<FileDesktopRestrictionStore>(provider.GetRequiredService<IRestrictionStore>());
 
-            var trayServices = new ServiceCollection().AddLogging();
-            DesktopRuntime.AddTray(trayServices, new AgentConfig { ApiBase = AgentConfig.ProductionApiBase });
-            UseStore(trayServices, store);
-            await using var trayProvider = trayServices.BuildServiceProvider();
+            // The same kind of host as src/OSRA/Program.cs: it brings what TrayPairing needs to end the program.
+            var trayBuilder = Host.CreateApplicationBuilder();
+            var trayServices = trayBuilder.Services;
+            DesktopRuntime.AddTray(trayServices, pairingFileExists: true, allowEnvironmentOverrides: false);
+            var trayHost = trayBuilder.Build();
+            await using var trayEnd = (IAsyncDisposable)trayHost;
+            var trayProvider = trayHost.Services;
             var traySink = trayProvider.GetRequiredService<ITrayCommandSink>();
             var trayWorker = trayProvider.GetRequiredService<IEnumerable<IHostedService>>().OfType<TrayPipeClientWorker>().Single();
             Assert.Same(traySink, trayWorker);
@@ -71,7 +74,7 @@ public sealed class DesktopCompositionTests
             Assert.Same(sink, worker);
 
             var unpaired = new ServiceCollection().AddLogging();
-            ServiceHostComposition.ConfigureServices(unpaired, null);
+            ServiceHostComposition.ConfigureServices(unpaired);
             var storeRegistration = Assert.Single(unpaired.Where(descriptor => descriptor.ServiceType == typeof(IRestrictionStore)));
             unpaired.Remove(storeRegistration);
             unpaired.AddSingleton<IRestrictionStore>(new FileDesktopRestrictionStore(
@@ -114,7 +117,7 @@ public sealed class DesktopCompositionTests
                     ParentPin = "4821",
                 }, _ => host);
             var services = new ServiceCollection().AddLogging();
-            ServiceHostComposition.ConfigureServices(services, null, coordinator);
+            ServiceHostComposition.ConfigureServices(services, coordinator);
             services.Remove(services.Last(descriptor => descriptor.ServiceType == typeof(LocalRuleStore)));
             services.AddSingleton(store);
             services.AddSingleton<IRestrictionStore>(new FileDesktopRestrictionStore(
@@ -122,12 +125,12 @@ public sealed class DesktopCompositionTests
             await using var provider = services.BuildServiceProvider();
 
             var events = provider.GetRequiredService<TrayServerEvents>();
-            await events.PairingComplete(1, CancellationToken.None);
+            await events.Pairing!.Paired(1, CancellationToken.None);
 
             Assert.True(coordinator.RuntimeStarted);
             Assert.Equal(1, host.StartCalls);
             Assert.Equal(AgentConfig.ProductionApiBase, transport.ApiBase);
-            Assert.True(transport.SetSystemProxy);
+            Assert.True(transport.EnforceWebFilter);
         }
         finally
         {

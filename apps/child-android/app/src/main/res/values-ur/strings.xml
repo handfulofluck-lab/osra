@@ -7,7 +7,7 @@
     <string name="lock_emergency_note">ہنگامی کالز اب بھی کام کرتی ہیں۔</string>
     <string name="sos_tile_label">OSRA SOS</string>
     <string name="accessibility_service_label">OSRA Kids رسائی کی سہولت</string>
-    <string name="accessibility_description">OSRA Kids ایپس بلاک کرنے، اسکرین ٹائم کی حدیں لاگو کرنے، اپنی سیٹنگز محفوظ رکھنے، اور تلاش اور چیٹ، سوشل اور ویڈیو ایپس میں اسکرین پر موجود متن چیک کرنے کے لیے رسائی کی سہولت استعمال کرتی ہے، جب تک آپ کے والدین نے یہ جانچ بند نہ کی ہو۔</string>
+    <string name="accessibility_description">OSRA Kids ایپس اور ویب صفحات بلاک کرنے، اسکرین ٹائم کی حدیں لاگو کرنے، اپنی سیٹنگز محفوظ رکھنے، تلاش چیک کرنے، اور چیٹ، سوشل اور ویڈیو ایپس میں اسکرین پر موجود متن چیک کرنے کے لیے رسائی کی سہولت استعمال کرتی ہے، جب تک آپ کے والدین نے یہ جانچ بند نہ کی ہو۔</string>
     <string name="device_admin_label">OSRA Kids والدین کا کنٹرول</string>
     <string name="device_admin_description">OSRA کو ڈیوائس لاک کرنے کی اجازت دیتا ہے اور والدین کے پِن کے بغیر ایپ ہٹانے سے روکتا ہے۔</string>
 
@@ -171,6 +171,8 @@
     <string name="c05_grant_location_title">مقام</string>
     <string name="c05_grant_location_why">آپ کے والدین کو یہ دیکھنے کی اجازت دیتا ہے کہ یہ فون کہاں ہے، چاہے OSRA بند ہو۔</string>
     <string name="c05_grant_location_button">ہر وقت مقام کی اجازت دیں</string>
+    <string name="c05_grant_notifications_title">اطلاعات</string>
+    <string name="c05_grant_notifications_why">OSRA Kids دکھا سکتی ہے کہ مقام کی شیئرنگ یا ویب فلٹر کب آن ہے۔ یہ آپ کو یہ بھی بتا سکتی ہے کہ آپ کے والدین نے اسکرین لاک کا کاؤنٹ ڈاؤن کب شروع کیا، مزید وقت کی آپ کی درخواست کا جواب کب دیا، یا والدین کا PIN کب بدلا۔</string>
     <string name="c05_grant_private_dns_title">نجی DNS</string>
     <string name="c05_grant_private_dns_why">نجی DNS فراہم کنندہ ویب فلٹر کو بائی پاس کر دیتا ہے۔ اسے \"خودکار\" یا \"بند\" پر سیٹ کریں۔</string>
     <string name="c05_grant_private_dns_button">نجی DNS ترتیبات کھولیں</string>
@@ -179,9 +181,6 @@
     <string name="c05_grant_battery_button">پسِ منظر میں استعمال کی اجازت دیں</string>
     <string name="c05_grant_usb_title">USB ڈیبگنگ</string>
     <string name="c05_grant_usb_button">ڈویلپر کے اختیارات کھولیں</string>
-    <string name="c05_grant_notification_title">اطلاعات تک رسائی</string>
-    <string name="c05_grant_notification_why">OSRA کو تحفظ کے لیے چیٹ ایپس کے پیغامات چیک کرنے کی اجازت دیتی ہے۔</string>
-    <string name="c05_grant_notification_button">اطلاعات تک رسائی کی اجازت دیں</string>
 
     <!-- PairingActivity: "protect this device", setup complete, checklist and status screen. -->
     <string name="setup_protect_title">اس ڈیوائس کو محفوظ بنائیں</string>
@@ -192,9 +191,6 @@
     <string name="setup_continue_without">تحفظ کے بغیر جاری رکھیں</string>
     <string name="setup_complete_title">سیٹ اپ مکمل</string>
     <string name="setup_complete_body">ایجنٹ اب اس ڈیوائس کی نگرانی کر رہا ہے۔</string>
-    <string name="setup_call_sms_invite">اختیاری: OSRA کو تحفظ کے لیے کالز اور SMS چیک کرنے کی اجازت دیں</string>
-    <string name="setup_grant_call_sms">کالز اور SMS کی اجازت دیں</string>
-    <string name="setup_call_sms_done">✓ کالز اور SMS: آن</string>
     <string name="setup_open_status">صورتحال کھولیں</string>
     <string name="setup_checklist_first_title">اس ڈیوائس کا تحفظ مکمل کریں</string>
     <string name="setup_checklist_title">تحفظ کی چیک لسٹ</string>
@@ -204,7 +200,7 @@
     <string name="setup_done">مکمل</string>
     <string name="setup_recommended">تجویز کردہ</string>
     <string name="setup_grant_button">%1$s کی اجازت دیں</string>
-    <string name="setup_web_filter_missing">⚠️ ویب فلٹر سیٹ اپ نہیں ہے — OSRA VPN کی اجازت دیں (یہ صرف اس فون پر ویب پتے فلٹر کرتا ہے؛ ڈیوائس سے کچھ باہر نہیں جاتا)۔</string>
+    <string name="setup_web_filter_missing">⚠️ ویب فلٹر سیٹ اپ نہیں ہے۔ OSRA VPN کی اجازت دیں، جو اس فون پر ویب پتے فلٹر کرتا ہے۔</string>
     <string name="setup_web_filter_setup">ویب فلٹر سیٹ اپ کریں</string>
     <string name="setup_web_filter_connected">✓ ویب فلٹر: منسلک ہے (محفوظ تلاش، بلاک شدہ ویب سائٹس، انٹرنیٹ روکیں)</string>
     <string name="setup_web_filter_disconnected">⚠️ ویب فلٹر: منسلک نہیں ہے</string>
@@ -234,11 +230,6 @@
     <!-- OnboardingPolicy: the ten rows of the setup checklist. -->
     <string name="onboarding_grant_accessibility_title">رسائی کی سہولت</string>
     <string name="onboarding_grant_accessibility_why">ایپس بلاک کرتی ہے، حدیں برقرار رکھتی ہے، اَن انسٹال اسکرینز کی حفاظت کرتی ہے، اور تلاش اور چیٹ، سوشل اور ویڈیو ایپس میں اسکرین پر موجود متن چیک کرتی ہے، جب تک آپ کے والدین نے یہ جانچ بند نہ کی ہو۔ اس کے بغیر کچھ کام نہیں کرتا۔</string>
-    <string name="restricted_settings_step_1">%1$s پر ایک بار ٹیپ کریں۔ Android \"محدود ترتیب\" (Restricted setting) دکھائے گا۔ ٹھیک ہے پر ٹیپ کریں۔</string>
-    <string name="restricted_settings_open_app_info">ایپ کی معلومات کھولیں</string>
-    <string name="restricted_settings_step_2">اوپر ⋮ پر ٹیپ کریں، پھر \"محدود ترتیبات کی اجازت دیں\" پر ٹیپ کریں اور تصدیق کریں۔</string>
-    <string name="restricted_settings_step_3">رسائی کی سہولت پر واپس جائیں اور %1$s کو آن کریں۔</string>
-    <string name="restricted_settings_waiting">%1$s کے آن ہونے کا انتظار کیا جا رہا ہے…</string>
     <string name="onboarding_grant_usage_title">استعمال تک رسائی</string>
     <string name="onboarding_grant_usage_why">ہر ایپ کا اسکرین ٹائم گنتی ہے تاکہ روزانہ حد اور رپورٹس درست رہیں۔</string>
     <string name="onboarding_grant_overlay_title">دیگر ایپس کے اوپر دکھائیں</string>
@@ -255,8 +246,6 @@
     <string name="onboarding_grant_battery_why">اس کے بغیر فون پسِ منظر میں ایجنٹ کو روک سکتا ہے اور احکامات دیر سے پہنچتے ہیں۔</string>
     <string name="onboarding_grant_usb_title">USB ڈیبگنگ بند</string>
     <string name="onboarding_grant_usb_why">USB ڈیبگنگ آن ہونے پر کمپیوٹر کے ذریعے کوئی بھی اس فون سے OSRA کا ڈیٹا صاف کر سکتا ہے۔ اسے ڈویلپر کے اختیارات میں بند کریں۔</string>
-    <string name="onboarding_grant_notification_title">اطلاعات تک رسائی</string>
-    <string name="onboarding_grant_notification_why">حفاظتی اسکین کے لیے زیرِ نگرانی ایپس کی اطلاعات پڑھتی ہے۔</string>
 
     <string name="onboarding_progress">%2$s میں سے %1$s مراحل مکمل</string>
     <string name="onboarding_progress_complete">سب مکمل ہو گیا۔ آپ کا فون محفوظ ہے۔</string>
@@ -280,6 +269,7 @@
     <string name="pin_gate_reason_ring">گھنٹی بند کرنے کے لیے آپ کے والدین کا پِن درکار ہے۔</string>
     <string name="pin_gate_reason_settings">اس ترتیب کو تبدیل کرنے کے لیے آپ کے والدین کا پِن درکار ہے۔\nآپ کے والدین کو مطلع کر دیا گیا ہے۔</string>
     <string name="pin_gate_reason_parent_settings">والدین کی ترتیبات کھولنے کے لیے آپ کے والدین کا پِن درکار ہے۔</string>
+    <string name="pin_gate_reason_already_set">OSRA ایپ میں والدین کا پِن پہلے ہی سیٹ کیا جا چکا ہے۔ وہی پِن درج کریں۔</string>
 
     <!-- RingActivity: ring screen, read by the child. -->
     <string name="ring_title">🔔 آپ کے والدین اس فون پر گھنٹی بجا رہے ہیں</string>
@@ -322,6 +312,10 @@
     <string name="location_status_active">✓ مقام کی ٹریکنگ: فعال</string>
     <string name="location_action_grant">مقام کی اجازت دیں</string>
     <string name="location_action_allow_all_time">ہر وقت مقام کی اجازت دیں</string>
+    <string name="location_status_approximate">⚠️ مقام: صرف تخمینی۔ مقام کی تلاش میں ایک وسیع علاقہ دکھائی دیتا ہے، اور محفوظ مقامات کے الرٹس غلط یا غائب ہو سکتے ہیں۔</string>
+    <string name="location_action_precise">قطعی مقام کی اجازت دیں</string>
+    <string name="location_approximate_why">یہ فون اس وقت صرف اپنا تخمینی مقام شیئر کر رہا ہے۔ آپ کے والدین کو ایک وسیع علاقہ دکھائی دیتا ہے، اور محفوظ مقامات کے الرٹس غلط یا غائب ہو سکتے ہیں۔ درست جگہ شیئر کرنے کے لیے قطعی مقام کی اجازت دیں۔</string>
+    <string name="location_approximate_keep">تخمینی مقام برقرار رکھیں</string>
     <string name="location_action_start">مقام کی سروس شروع کریں</string>
 
     <!-- Notifications shown on the child's phone. -->
@@ -361,7 +355,7 @@
     <string name="overlay_part2_title">پسِ منظر کے پاپ اپس اور لاک اسکرین</string>
     <string name="overlay_part2_why">دیگر ایپس کے اوپر دکھانے کی اجازت آن ہے۔ اب پسِ منظر کے پاپ اپس اور \"لاک اسکرین پر دکھائیں\" کی اجازت دیں تاکہ فون لاک ہونے پر بھی OSRA کی اسکرینیں دکھائی دے سکیں۔</string>
     <string name="overlay_part2_button">پاپ اپس اور لاک اسکرین کی اجازت دیں</string>
-    <string name="notification_paused_internet_body">انٹرنیٹ روکے جانے کے دوران آف لائن ایپس اب بھی کام کرتی ہیں۔</string>
+    <string name="notification_paused_internet_body">آف لائن ایپس اور وہ ایپس جن کی آپ کے والدین ہمیشہ اجازت دیتے ہیں، اب بھی کام کرتی ہیں۔</string>
     <string name="lock_always_allowed_heading">ہمیشہ اجازت یافتہ</string>
     <string name="lock_emergency_call">ہنگامی کال</string>
 
@@ -467,6 +461,8 @@
     <string name="c01_transparency_safety">جب %1$s سیٹ کریں تو حفاظتی الرٹس</string>
     <string name="c01_open_device_setup">ڈیوائس سیٹ اپ اور صورتحال</string>
     <string name="c01_activity_empty">آج ابھی تک کسی ایپ کی سرگرمی ریکارڈ نہیں ہوئی۔</string>
+    <string name="c01_activity_own_app">OSRA Kids</string>
+    <string name="c01_activity_other_apps">دیگر ایپس</string>
     <string name="c01_close">بند کریں</string>
     <string name="c01_request_failed">ابھی آپ کی درخواست بھیجی نہیں جا سکی۔ اپنا کنکشن چیک کریں اور دوبارہ کوشش کریں۔</string>
     <plurals name="c01_hours">
@@ -508,9 +504,6 @@
     <string name="c03_sent_to_line">%1$s کو بھیجا گیا · %2$s</string>
     <string name="c03_no_daily_limit">ابھی اسکرین ٹائم کی کوئی روزانہ حد فعال نہیں ہے۔</string>
     <string name="c03_footer_honest">آپ کو جواب \"درخواستیں\" میں نظر آئے گا۔ ایک وقت میں ایک درخواست۔</string>
-    <string name="onboarding_grant_updates_title">OSRA کو اپنی اپ ڈیٹس انسٹال کرنے کی اجازت دیں</string>
-    <string name="onboarding_grant_updates_why">ہر ورژن خود ڈاؤن لوڈ کیے بغیر اس بچوں کی ایپ کو اپ ڈیٹ رکھیں۔</string>
-    <string name="onboarding_grant_updates_button">ترتیبات کھولیں</string>
 
     <!-- #1304: Remove protection reachable in the final UX. -->
     <string name="c01_parent_settings">والدین کی ترتیبات</string>

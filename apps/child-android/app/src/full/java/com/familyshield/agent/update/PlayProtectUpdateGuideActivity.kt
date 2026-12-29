@@ -72,9 +72,7 @@ import com.familyshield.agent.ui.theme.OsraTheme
 class PlayProtectUpdateGuideActivity : ComponentActivity() {
 
     private var confirmationIntent: Intent? = null
-    private var targetVersion: Long = 0L
-    private var installerLaunched: Boolean = false
-    private var dismissedReported: Boolean = false
+    private var controller: PlayProtectGuideDismissalController? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         requestWindowFeature(android.view.Window.FEATURE_NO_TITLE)
@@ -87,10 +85,15 @@ class PlayProtectUpdateGuideActivity : ComponentActivity() {
             EXTRA_CONFIRMATION_INTENT,
             Intent::class.java,
         )
-        targetVersion = intent.getLongExtra(EXTRA_TARGET_VERSION, 0L)
-        if (confirmationIntent == null) {
+        val targetVersion = intent.getLongExtra(EXTRA_TARGET_VERSION, 0L)
+        val sessionId = intent.getIntExtra(EXTRA_SESSION_ID, -1)
+        val guideController = PlayProtectGuideDismissalController(
+            targetVersion = targetVersion,
+            sessionId = sessionId,
+        )
+        controller = guideController
+        if (!guideController.onCreate(hasConfirmationIntent = confirmationIntent != null, onFinish = ::finish)) {
             Log.w(TAG, "missing confirmation intent; finishing guide")
-            finish()
             return
         }
 
@@ -117,40 +120,40 @@ class PlayProtectUpdateGuideActivity : ComponentActivity() {
     }
 
     override fun onDestroy() {
-        if (isFinishing && !installerLaunched) {
-            reportDismissedOnce()
-        }
+        controller?.onDestroy(isFinishing)
         super.onDestroy()
     }
 
     private fun launchInstallerAndFinish() {
-        val next = confirmationIntent ?: return finish()
-        installerLaunched = true
-        runCatching {
-            startActivity(next)
-        }.onSuccess {
-            val sessionId = intent.getIntExtra(EXTRA_SESSION_ID, -1)
-            if (sessionId >= 0) FullUpdateState(this).markConfirmationPrompted(sessionId, targetVersion)
-        }.onFailure { err ->
-            Log.w(TAG, "failed to open system installer confirmation", err)
-            installerLaunched = false
-            reportDismissedOnce()
-        }
-        finish()
+        val guideController = controller ?: return finish()
+        guideController.onContinue(
+            launchInstaller = {
+                val next = confirmationIntent ?: return@onContinue false
+                runCatching {
+                    startActivity(next)
+                    true
+                }.onFailure { err ->
+                    Log.w(TAG, "failed to open system installer confirmation", err)
+                }.getOrDefault(false)
+            },
+            onMarkConfirmationPrompted = { sessionId, targetVersion ->
+                FullUpdateState(this).markConfirmationPrompted(sessionId, targetVersion)
+            },
+            onFinish = ::finish,
+        )
     }
 
     private fun dismissWithoutInstalling() {
-        reportDismissedOnce()
-        finish()
-    }
-
-    private fun reportDismissedOnce() {
-        if (dismissedReported) return
-        dismissedReported = true
-        UpdateDeclinedNotifier.reportDeclined(
-            context = this,
-            targetVersion = targetVersion,
-            reason = FullUpdateResultPolicy.REASON_GUIDE_DISMISSED,
+        val guideController = controller ?: return finish()
+        guideController.onExplicitDismiss(
+            onReportDismissed = { targetVersion, reason ->
+                UpdateDeclinedNotifier.reportDeclined(
+                    context = this,
+                    targetVersion = targetVersion,
+                    reason = reason,
+                )
+            },
+            onFinish = ::finish,
         )
     }
 

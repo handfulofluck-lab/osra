@@ -35,6 +35,7 @@ import '../alerts/access_request_actions.dart';
 import '../alerts/alert_acknowledge_button.dart';
 import '../alerts/alert_detail_screen.dart';
 import '../alerts/app_alert_presentation.dart';
+import '../alerts/blocked_attempt_text.dart';
 import '../alerts/time_request_actions.dart';
 import '../alerts/suggestive_site_action.dart';
 import '../rules/active_window.dart';
@@ -57,6 +58,7 @@ import 'awaiting_restart_notice.dart';
 import 'computer_zone_question.dart';
 import 'pin_opening_notice.dart';
 import 'rename_device_sheet.dart';
+import 'update_windows_notice.dart';
 import '../social/social_direction.dart';
 import 'birth_date_field.dart';
 
@@ -457,6 +459,11 @@ class _OverviewTab extends ConsumerWidget {
                             pendingUpdate: pending,
                           ),
                         ),
+                      if (!d.awaitingRestart && (d.setup?.windowsTooOld ?? false))
+                        const Padding(
+                          padding: EdgeInsetsDirectional.fromSTEB(AppSpace.lg, AppSpace.xs, AppSpace.lg, AppSpace.sm),
+                          child: UpdateWindowsNotice(),
+                        ),
                       // ADR-0037 PR B3c: the iPhone's app groups, each with a Block switch.
                       AppGroupsSection(device: d),
                       // Plan 3.6: the latest command's real state, straight from the
@@ -488,7 +495,7 @@ class _OverviewTab extends ConsumerWidget {
                             _DeviceActionsSection(
                               childId: childId,
                               device: d,
-                              onSend: (command, {ringId}) => _sendCommand(
+                              onSend: (command, {ringId}) => sendDeviceCommand(
                                   context, ref, d, command, ringId: ringId),
                               onOpenHistory: () =>
                                   context.push('/child/$childId/commands'),
@@ -1105,7 +1112,7 @@ class _WindDownCard extends ConsumerWidget {
 /// reason}` instead of queueing them — a `locate_now` the phone's last
 /// telemetry says it cannot answer. Reporting "queued" there would be the same
 /// silent failure the refusal exists to remove, so the reason is shown instead.
-Future<void> _sendCommand(
+Future<void> sendDeviceCommand(
   BuildContext context,
   WidgetRef ref,
   Device device,
@@ -1430,7 +1437,7 @@ class _LocationTabState extends ConsumerState<_LocationTab> {
                     // #1529: pressing "Locate now" re-enables follow so the map re-centres on the
                     // last fix immediately and follows the fresh fix when it arrives.
                     setState(() => _followRequest++);
-                    _sendCommand(context, ref, d, 'locate_now');
+                    sendDeviceCommand(context, ref, d, 'locate_now');
                   },
                   icon: const Icon(Icons.my_location, size: 18),
                   label: Text(devices.length == 1
@@ -1465,6 +1472,7 @@ class _LocationTabState extends ConsumerState<_LocationTab> {
             ChildLocationCard(
               ping: p,
               childName: childName,
+              devices: devices,
               followRequest: _followRequest,
             ),
             const SizedBox(height: AppSpace.md),
@@ -2071,6 +2079,7 @@ class AlertTile extends ConsumerWidget {
                     : firstStrongIsolate(contactName)))
         : null;
     final String? socialLatestLine;
+    final blockedAttemptLine = blockedAttemptCountLine(context, alert);
     final String? genericSubtitleText;
     if (alert.hasSocialCountSummary) {
       final appKey =
@@ -2177,7 +2186,10 @@ class AlertTile extends ConsumerWidget {
     final mutedStyle =
         theme.textTheme.bodySmall?.copyWith(color: tokens.onSurfaceVariant);
     final Widget subtitleContent;
-    if (socialContactLine != null || socialLatestLine != null || newBadge != null) {
+    if (socialContactLine != null ||
+        socialLatestLine != null ||
+        blockedAttemptLine != null ||
+        newBadge != null) {
       subtitleContent = Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         mainAxisSize: MainAxisSize.min,
@@ -2203,6 +2215,12 @@ class AlertTile extends ConsumerWidget {
             Text(
               socialLatestLine,
               key: ValueKey('alert-latest-${alert.id}'),
+              style: mutedStyle,
+            ),
+          if (blockedAttemptLine != null)
+            Text(
+              blockedAttemptLine,
+              key: ValueKey('alert-attempt-count-${alert.id}'),
               style: mutedStyle,
             ),
           if (newBadge != null) ...[
@@ -2339,6 +2357,14 @@ String removeDeviceErrorText(AppLocalizations l10n, Object error) {
     }
     if (status == 429) {
       return l10n.deleteChildRateLimited;
+    }
+    // The server answered, so the connection works and is not what the parent should check.
+    if (status != null) {
+      return friendlyErrorText(
+        l10n,
+        error,
+        () => status >= 500 ? l10n.errorServerUnavailable : l10n.errorSomethingWentWrong,
+      );
     }
   }
   return friendlyErrorText(l10n, error, () => l10n.removeDeviceFailed);
