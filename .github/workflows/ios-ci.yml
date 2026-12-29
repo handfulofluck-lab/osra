@@ -381,7 +381,7 @@ jobs:
           DEVICE_ID="$(xcrun simctl list devices available -j | python3 -c 'import json,sys; d=json.load(sys.stdin)["devices"]; print(next(x["udid"] for r,l in d.items() if "iOS" in r for x in l if x["name"].startswith("iPhone")))')"
           echo "Simulator: $DEVICE_ID"
           echo "DEVICE_ID=$DEVICE_ID" >> "$GITHUB_ENV"
-          xcrun simctl boot "$DEVICE_ID"
+          bash apps/child-ios/scripts/simulator.sh start "$DEVICE_ID"
 
       # The package steps run before the project is generated: with OSRAAgent.xcodeproj in the
       # directory, `xcodebuild -scheme FamilyShieldAgent` would open the project, not the package.
@@ -526,9 +526,12 @@ jobs:
             echo "::warning title=Simulator launch flake::the first run failed while launching the app on the simulator, so that case is retried once. Both result bundles are kept; read launch-1 before believing the green."
           fi
           first_kind="$verdict"
-          # A stalled simulator must not decide the second run too.
-          if ! xcrun simctl shutdown "$DEVICE_ID"; then echo "it was already off"; fi
-          xcrun simctl bootstatus "$DEVICE_ID" -b
+          # A stalled simulator must not decide the second run too: a retry needs one that was really off.
+          if ! bash scripts/simulator.sh restart "$DEVICE_ID"; then
+            echo "::error::the simulator could not be started afresh, so there is no retry and the first result stands."
+            status "fail-$verdict-no-restart"
+            exit "$first"
+          fi
           set +e
           run_launch launch-2
           second=$?
@@ -578,6 +581,7 @@ jobs:
             fail-assertion-on-retry) text="Retried once after a launch failure, then **failed on its own assertions**. Both bundles kept." ;;
             fail-ambiguous-on-retry) text="Retried once after a launch failure, then showed **both an assertion and a launch failure**. Red, and not attributed to the simulator." ;;
             fail-other-on-retry) text="Retried once after a launch failure, then failed for **neither an assertion nor a launch reason**. Red." ;;
+            fail-launch-no-restart | fail-runner-no-restart) text="First run died on a simulator failure, and the simulator **could not be started afresh**. No retry, red on the first result." ;;
             fail-other) text="**Failed for neither an assertion nor a launch reason** and was not retried. Read \`launch-1.log\`." ;;
             *) text="Did not run (no outcome recorded)." ;;
           esac

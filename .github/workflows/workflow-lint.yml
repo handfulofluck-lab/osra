@@ -79,6 +79,10 @@ jobs:
         # them was a test. This runs the six fixtures; it needs no simulator and takes a second.
         run: bash apps/child-ios/scripts/test-classify-launch-failure.sh
 
+      - name: The iPhone job's one simulator starts and restarts as its cases say (#2100)
+        # A retry of the launch case needs a simulator that was really off. A made-up `xcrun` answers here.
+        run: bash apps/child-ios/scripts/test-simulator.sh
+
       - name: The iPhone real-API job's parent side retries and reports as its rows say (#1749)
         # `live-api.mjs` seeds the job and allows the iPhone's pairing claim. Two failures in one night came from
         # a slow runner and left no cause in the log. These rows drive its retry and its claim watch with a fake
