@@ -15,3 +15,11 @@
 "sos_refused_body" = "Vos parents ne savent peut-être pas que vous avez besoin d’aide. Si vous êtes en danger, allez dans un endroit sûr et demandez de l’aide à un adulte, ou appelez le numéro d’urgence.";
 "sos_expired_body" = "Cet ordinateur est resté trop longtemps sans Internet. Si vous avez encore besoin d’aide, appuyez de nouveau sur SOS ou appelez le numéro d’urgence.";
 "sos_close" = "Fermer";
+/* The lock screen (#628). The first two lines are the Android phone's, the other two the iPhone's, unchanged. */
+"lock_locked_title" = "Votre parent a verrouillé cet appareil";
+"lock_locked_body" = "Votre parent peut le déverrouiller.";
+"block_window_line" = "Bloquée (%1$@) jusqu’à %2$@";
+"block_window_bedtime" = "Heure du coucher";
+/* For the whole computer (Neon, 25 December 2026). */
+"bedtime_title" = "C’est l’heure du coucher";
+"bedtime_body" = "Cet ordinateur s’ouvrira de nouveau à %@.";

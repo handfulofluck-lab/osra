@@ -1,8 +1,9 @@
 import OSRAMacMenuLink
 import SwiftUI
 
-/// The OSRA menu in the Mac's menu bar (roadmap 5.9, step (iv); #2032). For now it holds the SOS. The app that
-/// carries the filter starts it when it is opened without a command (`Host/main.swift`).
+/// The OSRA menu in the Mac's menu bar (roadmap 5.9, step (iv)). It holds the SOS (#2032) and covers the child's
+/// screen when the parent locks the Mac or at bedtime (#628). The app that carries the filter starts it when it is
+/// opened without a command (`Host/main.swift`).
 public struct OSRAMenuApp: App {
     @StateObject private var sos: SosModel
     private let text = MenuText()
@@ -13,21 +14,14 @@ public struct OSRAMenuApp: App {
         _sos = StateObject(wrappedValue: model)
         // An SOS from before a restart must show in the menu bar without the menu being opened.
         Task { @MainActor in await model.refresh() }
+        let screen = ScreenModel(cover: ScreenCover(sos: model, text: text)) { await daemon.screen(showing: $0) }
+        Task { @MainActor in await screen.run() }
     }
 
     public var body: some Scene {
         MenuBarExtra {
-            SosPanel(status: sos.status, wasCancelled: sos.wasCancelled, text: text) { question in
-                Task {
-                    switch question {
-                    case .press: await sos.press()
-                    case .cancel: await sos.cancel()
-                    case .close: await sos.close()
-                    case .status: await sos.refresh()
-                    }
-                }
-            }
-            .onAppear { Task { await sos.refresh() } }
+            SosPanel(status: sos.status, wasCancelled: sos.wasCancelled, text: text) { sos.act($0) }
+                .onAppear { Task { await sos.refresh() } }
         } label: {
             Image(systemName: MenuIcon.name(for: sos.status.phase))
                 .accessibilityLabel(text.line("menu_name") ?? "")

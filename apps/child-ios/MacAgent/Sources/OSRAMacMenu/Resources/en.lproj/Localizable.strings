@@ -16,3 +16,10 @@
 "sos_refused_body" = "Your parents may not know that you need help. If you are in danger, go to a safe place and ask an adult for help, or call the emergency number.";
 "sos_expired_body" = "This computer had no internet for too long. If you still need help, press SOS again or call the emergency number.";
 "sos_close" = "Close";
+/* The lock screen (#628). The first two lines are the Android phone's, the other two the iPhone's, unchanged. */
+"lock_locked_title" = "This device is locked by your parent";
+"lock_locked_body" = "It will unlock when your parent allows it.";
+"block_window_line" = "Blocked by %1$@ until %2$@";
+"block_window_bedtime" = "Bedtime";
+"bedtime_title" = "It's bedtime";
+"bedtime_body" = "This computer opens again at %@.";
