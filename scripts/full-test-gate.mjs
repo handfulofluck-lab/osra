@@ -19,8 +19,12 @@
  *     a required job in it had already failed.
  *   - Every required job must be there and `success`. Missing, skipped, cancelled and red are all "no".
  *
- * Which jobs are required comes from scripts/full-test-jobs.json on main. Only a pull request that changes that
- * file is judged by its own copy, read as data and never run, and every difference is printed for its readers.
+ * Which jobs are required comes from scripts/full-test-jobs.json on main, and that is the floor. A pull request may
+ * add jobs. One that asks less (a job, matrix value, condition, scope or step gone or changed) is red, whatever its
+ * tests say, until two independent members sign an exception for exactly that change. The same holds for a change of
+ * this script itself. The pull request's own files are read as data and never run.
+ * A red Windows job can be excepted too, for exactly the failed rows of one attempt: scripts/full-test-exceptions.mjs.
+ * What it can't see: a test script or test file that checks less inside the same step. That stays with the readers.
  * `--check` (workflow-lint) keeps the file equal to the workflow files, so neither can change alone.
  *
  * Usage: node scripts/full-test-gate.mjs --selftest | --check
@@ -33,11 +37,14 @@ import { existsSync, readFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { covered, parsePaths } from "./check-ci-paths.mjs";
+import { blockFor, exceptionsFrom, matches, rowsFrom, weaker } from "./full-test-exceptions.mjs";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const TABLE = "scripts/full-test-jobs.json";
 const CHECK_NAME = "full-tests";
 const WF = ".github/workflows/";
+const OWN_FILES = ["scripts/full-test-gate.mjs", "scripts/full-test-exceptions.mjs", "scripts/check-ci-paths.mjs", "scripts/verified-gate-policy.mjs", `${WF}full-tests-report.yml`];
+const ROW_LOGS = new Set(["agent-desktop.yml"]); // the only logs that name every failed row and their number
 const NEEDS = ["always", "paths", "main", "manual"];
 const RED = new Set(["failure", "timed_out", "startup_failure", "action_required"]);
 
@@ -78,32 +85,54 @@ export function judge(runs, required, ctx) {
     const at = `run ${run.id}, attempt ${run.attempt}`;
     const by = new Map();
     for (const j of run.jobs) by.set(j.name, [...(by.get(j.name) ?? []), j]);
-    const failed = run.jobs.filter((j) => RED.has(j.conclusion)).map((j) => j.name);
+    const red = run.jobs.filter((j) => RED.has(j.conclusion));
+    const allowed = new Map();
+    // An exception needs a finished run: until then another job can still go red.
+    if (run.status === "completed" && run.conclusion === "failure" && ctx.allow) for (const j of red) { const by = ctx.allow(run, j, notes); if (by) allowed.set(j.name, by); }
+    const failed = red.filter((j) => !allowed.has(j.name)).map((j) => j.name);
     if (failed.length) return { state: "red", why: `${at}: failed: ${failed.join("; ")}`, notes };
     if (run.status !== "completed") return { state: "waiting", why: `${at} is still going`, notes };
     if (run.conclusion === "cancelled") { notes.push(`${at} was cancelled`); continue; }
-    const bad = required.filter((n) => !(by.get(n)?.length && by.get(n).every((j) => j.conclusion === "success")))
+    const bad = required.filter((n) => !allowed.has(n) && !(by.get(n)?.length && by.get(n).every((j) => j.conclusion === "success")))
       .map((n) => `${n}: ${by.has(n) ? by.get(n).map((j) => j.conclusion).join("/") : "missing"}`);
     if (bad.length) return { state: "red", why: `${at}: ${bad.join("; ")}`, notes };
+    if (allowed.size) return { state: "excepted", why: `${at}: STILL RED, allowed for exactly these rows: ${[...allowed].map(([n, by2]) => `${n} (${by2.join(", ")})`).join("; ")}`, notes };
     if (run.conclusion !== "success") return { state: "red", why: `${at} ended as ${run.conclusion}`, notes };
     return { state: "green", why: `${at}: ${required.length} required job(s) green`, notes };
   }
   return { state: "red", why: "no full run for this tree", notes };
 }
 
-/** The whole answer. `needed` = [{workflow, entry, runs}] for the workflows whose paths the change touches. */
-export function decide({ containsBase, files, needed, ctx }) {
-  if (needed.length === 0) return { state: "green", rows: [], why: "the change touches none of the four workflows' paths" };
-  if (!containsBase) return { state: "waiting", rows: [], why: "the branch doesn't contain the current base; no result counts before it does" };
+/**
+ * The whole answer. `needed` = [{workflow, entry, runs}] for the workflows whose paths the change touches.
+ * `less` = what the change asks less of the tests than main; `lessAllowed` = who signed an exception for exactly that.
+ */
+export function decide({ containsBase, files, needed, ctx, less = [], lessAllowed = null }) {
+  if (!containsBase && (needed.length || less.length)) return { state: "waiting", rows: [], why: "the branch doesn't contain the current base; no result counts before it does" };
   const rows = needed.map(({ workflow, entry, runs }) =>
     ({ workflow, ...judge(runs, requiredJobs(entry, files), { ...ctx, workflow, entry }) }));
-  const state = rows.some((r) => r.state === "red") ? "red" : rows.some((r) => r.state === "waiting") ? "waiting" : "green";
-  return { state, rows, why: "" };
+  if (less.length) rows.unshift({ workflow: "required tests", notes: less, ...(lessAllowed ? { state: "excepted", why: `asks less than main, allowed by ${lessAllowed.join(", ")}` } : { state: "red", why: "asks less than main, and no exception is signed for exactly this" }) });
+  const state = ["red", "waiting", "excepted"].find((s) => rows.some((r) => r.state === s)) ?? "green";
+  return { state, rows, why: rows.length ? "" : "the change touches none of the four workflows' paths" };
+}
+
+/** What a pull request asks less. `at(rev, path)` reads a file; the head's table must also equal the head's workflows. */
+export function asksLess(mainTable, table, files, mainFile, headFile) {
+  const out = tableChanges(mainTable, table).filter((c) => c.startsWith("REMOVED")).map((c) => `${TABLE}: ${c}`);
+  for (const workflow of new Set([...Object.keys(mainTable), ...Object.keys(table)])) {
+    if (!files.includes(WF + workflow) && !files.includes(TABLE)) continue;
+    const before = mainFile(WF + workflow), after = headFile(WF + workflow);
+    const owed = Object.entries(mainTable[workflow]?.jobs ?? {}).filter(([, j]) => ["always", "paths"].includes(j.need)).map(([k]) => k);
+    if (before !== null) out.push(...weaker(workflow, before, after, owed));
+    if (after !== null && table[workflow]) out.push(...checkEntry(workflow, table[workflow], after));
+  }
+  for (const f of OWN_FILES) if (files.includes(f)) out.push(`${f}: this check itself changes`);
+  return [...new Set(out)];
 }
 
 /** Jobs that one table owes and the other doesn't. */
 export function tableChanges(before, after) {
-  const flat = (t) => new Set(Object.entries(t).flatMap(([w, e]) => Object.values(e.jobs).flatMap((j) => j.names.map((n) => `${w}: ${n} [${j.need}${j.need === "paths" ? ` ${e.paths}` : ""}]`))));
+  const flat = (t) => new Set(Object.entries(t).flatMap(([w, e]) => [`${w}: title of a full run "${e.fullTitle ?? ""}"`, ...Object.values(e.jobs).flatMap((j) => j.names.map((n) => `${w}: ${n} [${j.need}${j.need === "paths" ? ` ${e.paths}` : ""}]`))]));
   const a = flat(before), b = flat(after);
   return [...[...a].filter((x) => !b.has(x)).map((x) => `REMOVED ${x}`), ...[...b].filter((x) => !a.has(x)).map((x) => `added ${x}`)];
 }
@@ -184,19 +213,37 @@ const shape = (r) => ({
   createdAt: r.created_at, startedAt: r.run_started_at ?? r.created_at,
 });
 
+/** May this red job stand? Only when its log names each failed row and an exception names exactly those. */
+export const allowRows = (ask, logOf) => (run, job, notes) => {
+  const workflow = run.path.split("@")[0].slice(WF.length);
+  if (!ROW_LOGS.has(workflow) || job.conclusion !== "failure") return null;
+  if (job.steps.filter((s) => s.conclusion !== "success" && s.conclusion !== "skipped").length !== 1) { notes.push(`${job.name}: more than one step didn't succeed, so no exception can cover it`); return null; }
+  let rows = null;
+  try { rows = rowsFrom(logOf(job.id)); } catch { /* unreadable stays red */ }
+  if (!rows) { notes.push(`${job.name}: its log doesn't name every failed row, so it needs a clean run`); return null; }
+  notes.push(`${job.name}: ${rows.failed.length} row(s) failed, ${rows.passed} passed: ${rows.failed.join("; ")}`);
+  return ask({ kind: "rows", run: `${run.id} attempt ${run.attempt}`, workflow, job: job.name, passed: rows.passed, items: rows.failed });
+};
+
 function evaluate(repo, pr, lookBack) {
   const head = pr.head.sha, base = lookBack ?? `origin/${pr.base.ref}`;
   const mainTable = JSON.parse(readFileSync(join(ROOT, TABLE), "utf8"));
   const files = git("-c", "core.quotepath=off", "diff", "--name-only", "--no-renames", `${base}...${head}`).split("\n").filter(Boolean);
-  let table = mainTable, changes = [];
-  if (files.includes(TABLE)) {
-    const own = show(head, TABLE);
-    if (own) { table = JSON.parse(own); changes = tableChanges(mainTable, table); }
-  }
+  let table = mainTable;
+  if (files.includes(TABLE)) table = JSON.parse(show(head, TABLE) ?? "{}");
+  const changes = tableChanges(mainTable, table).filter((c) => c.startsWith("added"));
   const timeline = pages(`repos/${repo}/issues/${pr.number}/events`, undefined, 30);
   const baseChangedAt = timeline.filter((e) => e.event === "base_ref_changed").map((e) => e.created_at).sort().at(-1);
   const tree = git("rev-parse", `${head}^{tree}`);
   const containsBase = isAncestor(base, head);
+  const less = containsBase ? asksLess(mainTable, table, files, (p) => show(base, p), (p) => show(head, p)) : [];
+  const kimiCommits = pages(`repos/${repo}/pulls/${pr.number}/commits`).filter((c) => c.parents.length === 1 && c.commit.author?.email === "kimi@familyshield.local").length;
+  const who = { headRef: pr.head.ref, kimiCommits, head, tree };
+  const signed = exceptionsFrom(pages(`repos/${repo}/issues/${pr.number}/comments`, undefined, 30).map((c) => ({ login: c.user?.login, body: c.body, created: c.created_at, updated: c.updated_at })));
+  const blocks = [];
+  const ask = (wanted) => { const by = matches(signed, wanted, who, Date.now()); if (!by) blocks.push(blockFor(wanted, who)); return by; };
+  const lessAllowed = less.length ? ask({ kind: "weaker", items: less }) : null;
+  const allow = allowRows(ask, (id) => run("gh", ["api", `repos/${repo}/actions/jobs/${id}/logs`]));
   const since = new Date(Date.now() - 14 * 864e5).toISOString().slice(0, 10);
   const needed = [];
   // main's workflows as well as the table's: a pull request can't leave a workflow out by editing its own copy.
@@ -212,24 +259,27 @@ function evaluate(repo, pr, lookBack) {
       for (const r of pages(`repos/${repo}/actions/workflows/${workflow}/runs?event=workflow_dispatch&created=%3E%3D${since}`, pick)) if (r.head_commit?.tree_id === tree) seen.set(r.id, shape(r));
       runs = [...seen.values()];
       const ctx = { repo, head, tree, workflow, entry, baseChangedAt };
-      for (const r of runs) r.jobs = whyNot(r, ctx) ? [] : pages(`repos/${repo}/actions/runs/${r.id}/jobs?filter=latest`, (x) => x.jobs).map((j) => ({ name: j.name, conclusion: j.conclusion }));
+      for (const r of runs) r.jobs = whyNot(r, ctx) ? [] : pages(`repos/${repo}/actions/runs/${r.id}/jobs?filter=latest`, (x) => x.jobs).map((j) => ({ id: j.id, name: j.name, conclusion: j.conclusion, steps: j.steps ?? [] }));
     }
     needed.push({ workflow, entry, runs });
   }
-  return { ...decide({ containsBase, files, needed, ctx: { repo, head, tree, baseChangedAt } }), changes, head, number: pr.number };
+  return { ...decide({ containsBase, files, needed, less, lessAllowed, ctx: { repo, head, tree, baseChangedAt, allow } }), changes, blocks, head, number: pr.number };
 }
 
 function report(a) {
   const lines = [`${a.state.toUpperCase()} for #${a.number} at ${a.head}${a.why ? `: ${a.why}` : ""}`];
   for (const r of a.rows) { lines.push(`- ${r.workflow}: ${r.state.toUpperCase()}, ${r.why}`); for (const n of r.notes) lines.push(`    ${n}`); }
-  if (a.changes.length) lines.push("This pull request changes which jobs are required. Its readers must agree:", ...a.changes.map((c) => `- ${c}`));
+  if (a.changes.length) lines.push("This pull request asks for more:", ...a.changes.map((c) => `- ${c}`));
+  if (a.blocks.length) lines.push("", "An exception needs two members who aren't the author, one of another model family and one security key. Each posts every block in a comment of its own, outside a code block:", ...a.blocks.flatMap((b) => ["", "```", b, "```"]));
   return lines.join("\n");
 }
+
+const TITLE = { green: "would allow the merge", excepted: "would allow the merge, with a signed exception; the red result stays", waiting: "would wait", red: "would block" };
 
 function post(repo, a) {
   const body = {
     name: CHECK_NAME, head_sha: a.head, status: "completed", conclusion: "neutral",
-    output: { title: `Report only: would be ${a.state}`, summary: report(a).slice(0, 60000) },
+    output: { title: `Report only: ${TITLE[a.state]}`, summary: report(a).slice(0, 60000) },
   };
   // One check per head, brought up to date, so an old answer never stands beside a new one.
   const old = api(`repos/${repo}/commits/${a.head}/check-runs?check_name=${CHECK_NAME}&filter=latest`).check_runs.find((c) => c.app?.slug === "github-actions");
@@ -342,6 +392,83 @@ function selftest() {
     ["an `if` that switches a job off", found(W, swap(wf, "  web-filter:\n", "  web-filter:\n    if: false\n")), "found"],
     ["a scope pattern that was narrowed", found(I, swap(ios, "'^apps/child-ios/|", "'^apps/child-ios/Sources/|")), "found"],
     ["a removed job is named to the readers", tableChanges(table, removed)[0]?.slice(0, 37), "REMOVED agent-desktop.yml: web-filter"],
+  );
+  // A pull request that asks less: the head's own copies of the workflow and of the table, against main's.
+  const less = (w, text, own = table, files = [WF + w, TABLE]) => {
+    const list = asksLess(table, own, files, (f) => (f === WF + w ? readFileSync(join(ROOT, WF, w), "utf8") : null), (f) => (f === WF + w ? text : null));
+    return decide({ containsBase: true, files, less: list, needed: [{ workflow: w, entry: own[w], runs: [make(w, need(w))] }], ctx: base }).state;
+  };
+  const edit = (w, change) => { const t = structuredClone(table); change(t[w]); return t; };
+  const and = readFileSync(join(ROOT, WF, A), "utf8");
+  const job11 = "  windows-11:\n    runs-on: windows-11-arm\n";
+  cases.push(
+    ["an untouched workflow", less(W, wf), "green"],
+    ["only a comment changes", less(W, swap(wf, job11, `  # a comment\n${job11}`)), "green"],
+    ["a job gets another key, in both files", less(W, swap(wf, "  oldest-windows:\n", "  old-windows:\n"), edit(W, (e) => { e.jobs["old-windows"] = { need: "always", names: e.jobs["oldest-windows"].names.map((n) => n.replace("oldest", "old")) }; delete e.jobs["oldest-windows"]; })), "red"],
+    ["a job gets another shown name, in both files", less(W, swap(wf, job11, `${job11}    name: Windows\n`), edit(W, (e) => { e.jobs["windows-11"].names = e.jobs["windows-11"].names.map((n) => n.replace("windows-11 ", "Windows ")); })), "red"],
+    ["the name stays, a new condition skips the job, in both files", less(W, swap(wf, job11, `${job11}    if: github.event_name == 'push'\n`), edit(W, (e) => { e.jobs["windows-11"].if = "github.event_name == 'push'"; })), "red"],
+    ["a job is called main-only in the table alone", less(A, and, edit(A, (e) => { e.jobs["child-android-emulator"].need = "main"; })), "red"],
+    ["a matrix value goes, in both files", less(W, swap(wf, "part: [web-filter, tray, lock-screen, lock-help]", "part: [web-filter, tray, lock-screen]"), edit(W, (e) => { e.jobs["web-filter"].names.pop(); })), "red"],
+    ["a step goes", less(W, swap(wf, "      - name: Test the release signing script with a made-up helper\n        shell: pwsh\n        run: ../../scripts/windows-release/test-sign-msi.ps1\n", "")), "red"],
+    ["a step may fail now", less(W, swap(wf, "      - name: Install WiX v5 CLI\n", "      - name: Install WiX v5 CLI\n        continue-on-error: true\n")), "red"],
+    ["a job may fail now", less(W, swap(wf, job11, `${job11}    continue-on-error: true\n`)), "red"],
+    ["a scope is narrowed, in both files", less(I, swap(ios, table[I].paths, table[I].paths.slice(0, 18)), edit(I, (e) => { e.paths = e.paths.slice(0, 18); })), "red"],
+    ["the title of a full run changes in the table", less(A, and, edit(A, (e) => { e.fullTitle = "Child Android"; })), "red"],
+    ["the workflow changes, the table doesn't follow", less(W, `${wf}  extra:\n    runs-on: ubuntu-latest\n    steps:\n      - run: true\n`, table, [WF + W]), "red"],
+    ["a new job, wrongly listed as main-only", less(W, `${wf}  extra:\n    runs-on: ubuntu-latest\n    steps:\n      - run: true\n`, edit(W, (e) => { e.jobs.extra = { need: "main", names: ["extra"] }; })), "red"],
+    ["a new job listed as always asks for more, not less, but must have run", asksLess(table, edit(W, (e) => { e.jobs.extra = { need: "always", names: ["extra"] }; }), [WF + W, TABLE], (f) => (f === WF + W ? wf : null), (f) => (f === WF + W ? `${wf}  extra:\n    runs-on: ubuntu-latest\n    steps:\n      - run: true\n` : null)).length + less(W, `${wf}  extra:\n    runs-on: ubuntu-latest\n    steps:\n      - run: true\n`, edit(W, (e) => { e.jobs.extra = { need: "always", names: ["extra"] }; })), "0red"],
+    ["one more step", less(W, swap(wf, "      - name: Install WiX v5 CLI\n", "      - run: echo more\n      - name: Install WiX v5 CLI\n")), "green"],
+    ["the workflow alone: a job's key is gone", weaker(W, wf, swap(wf, "  oldest-windows:\n", "  old-windows:\n"), ["oldest-windows"]).join(), "agent-desktop.yml: job oldest-windows is gone"],
+    ["the workflow alone: a matrix value is gone", weaker(W, wf, swap(wf, "rid: [win-arm64, win-x64]", "rid: [win-x64]"), ["windows-11"]).join(), "agent-desktop.yml: job windows-11: matrix rid lost win-arm64"],
+    ["the workflow alone: a matrix value more", weaker(W, wf, swap(wf, "rid: [win-arm64, win-x64]", "rid: [win-arm64, win-x64, win-x86]"), ["windows-11"]).length, 0],
+    ["the workflow alone: one more path, then a path that is taken out again", [`      - 'apps/x/**'\n`, `      - '!apps/x/**'\n`].map((l) => weaker(W, "on:\n  pull_request:\n    paths:\n      - 'a/**'\njobs:\n", `on:\n  pull_request:\n    paths:\n      - 'a/**'\n${l}jobs:\n`, []).length).join(), "0,1"],
+    ["this check itself changes", String(asksLess(table, table, ["scripts/full-test-gate.mjs"], () => null, () => null).length), "1"],
+  );
+  // Exceptions for red rows, with the two rows the lead allowed on 28 December as they stand in a real log.
+  const two = ["page in front, app 3: front", "page in front, app 3: report"], extra = "a second lock: the tray's page is in front";
+  const log = (rows, total = rows.length) => ["PASS: one", "PASS: two", ...rows.map((r) => `FAIL: ${r}`), "832 | if ($failures.Count) { throw \"$($failures.Count) rows failed:", `\u001b[31;1m     | \u001b[31;1m${total} rows failed: ${rows.join(" ")}\u001b[0m`].map((l) => `2026-12-28T10:00:00.1234567Z ${l}`).join("\n");
+  const LOCK = "windows-11 (win-x64, lock-screen)", now = Date.parse("2026-12-29T12:00:00Z");
+  const who = { headRef: "claude/x", kimiCommits: 0, head: H, tree: "T" };
+  const wanted = { kind: "rows", run: "1 attempt 1", workflow: W, job: LOCK, passed: 2, items: two };
+  const say = (name, over = {}) => {
+    const body = blockFor({ ...wanted, ...over.wanted }, { ...who, ...over.who }).replace(/<at most[^>]*>/, over.expires ?? "2026-12-30T12:00:00Z").replace("<Name>", name);
+    return { login: name === "Ahmed" ? "ahmedyusseff" : "handfulofluck-lab", created: "2026-12-29T11:30:00Z", updated: "2026-12-29T11:30:00Z", body, ...over.comment };
+  };
+  const both = (over) => [say("Codex", over), say("Ahmed", over)];
+  const redLock = (over = {}) => make(W, [], { conclusion: "failure", jobs: need(W).map((name, id) => ({ id, name, conclusion: name === LOCK ? "failure" : "success", steps: [{ conclusion: "success" }, { conclusion: name === LOCK ? "failure" : "success" }] })), ...over });
+  const ruled = (comments, { rows = two, text = log(rows), runs = [redLock()], pr = who } = {}) => ask(W, runs, { ctx: { allow: allowRows((w) => matches(exceptionsFrom(comments), w, pr, now), () => text) } });
+  const withJob = (name, conclusion) => { const r = redLock(); r.jobs.find((j) => j.name === name).conclusion = conclusion; return r; };
+  cases.push(
+    ["two accepted rows, signed by Codex and Ahmed", ruled(both()), "excepted"],
+    ["the same two rows and one more", ruled(both(), { rows: [...two, extra] }), "red"],
+    ["only one of the two rows", ruled(both(), { rows: [two[0]] }), "red"],
+    ["the same rows, but fewer rows passed", ruled(both(), { text: log(two).replace(/^.*PASS: one\n/, "") }), "red"],
+    ["the log's total disagrees with its rows", ruled(both(), { text: log(two, 3) }), "red"],
+    ["a log that can't be read", ruled(both(), { text: "" }), "red"],
+    ["no exception", ruled([]), "red"],
+    ["only Codex signed", ruled([say("Codex")]), "red"],
+    ["the author signed, with Ahmed", ruled([say("Claude"), say("Ahmed")]), "red"],
+    ["Codex is the author", ruled(both(), { pr: { ...who, headRef: "codex/x" } }), "red"],
+    ["the shared account signs as Ahmed", ruled([say("Codex"), say("Ahmed", { comment: { login: "handfulofluck-lab" } })]), "red"],
+    ["a stranger's comment", ruled([say("Codex", { comment: { login: "x" } }), say("Ahmed")]), "red"],
+    ["an edited comment", ruled([say("Codex", { comment: { updated: "2026-12-29T11:40:00Z" } }), say("Ahmed")]), "red"],
+    ["a block shown as an example", ruled([say("Codex", { comment: { body: `\`\`\`\n${say("Codex").body.replace("— Codex", "")}\n\`\`\`\n— Codex` } }), say("Ahmed")]), "red"],
+    ["the two name different rows", ruled([say("Codex", { wanted: { items: [...two, extra] } }), say("Ahmed")]), "red"],
+    ["expired", ruled(both({ expires: "2026-12-29T11:59:00Z" })), "red"],
+    ["longer than three days", ruled(both({ expires: "2027-01-05T12:00:00Z" })), "red"],
+    ["for an older head", ruled(both({ who: { head: O } })), "red"],
+    ["for another tree", ruled(both({ who: { tree: "U" } })), "red"],
+    ["for the attempt before", ruled(both(), { runs: [redLock({ attempt: 2 })] }), "red"],
+    ["for the run before", ruled(both(), { runs: [redLock(), redLock(later)] }), "red"],
+    ["for another machine", ruled(both({ wanted: { job: LOCK.replace("x64", "arm64") } })), "red"],
+    ["a second red job beside it", ruled(both(), { runs: [withJob("windows-11 (win-x64, tray)", "failure")] }), "red"],
+    ["a red job nobody asked for beside it", ruled(both(), { runs: [(() => { const x = redLock(); x.jobs.push({ id: 99, name: "new", conclusion: "failure", steps: [] }); return x; })()] }), "red"],
+    ["a cancelled job beside it", ruled(both(), { runs: [withJob("windows-11 (win-x64, tray)", "cancelled")] }), "red"],
+    ["the run is still going", ruled(both(), { runs: [redLock({ status: "in_progress", conclusion: null })] }), "red"],
+    ["the red job timed out", ruled(both(), { runs: [withJob(LOCK, "timed_out")] }), "red"],
+    ["an Android job can't be excepted", ask(A, [make(A, need(A), red(A))], { ctx: { allow: allowRows(() => ["Codex", "Ahmed"], () => log(two)) } }), "red"],
+    ["a signed exception for asking less", (matches(exceptionsFrom(both({ wanted: { kind: "weaker", items: ["x: job y is gone"] } })), { kind: "weaker", items: ["x: job y is gone"] }, who, now) ?? []).join(), "Codex,Ahmed"],
+    ["the same for one more change", String(matches(exceptionsFrom(both({ wanted: { kind: "weaker", items: ["x: job y is gone"] } })), { kind: "weaker", items: ["x: job y is gone", "x: job z is gone"] }, who, now)), "null"],
   );
   let bad = 0;
   for (const [name, got, want] of cases) { if (got !== want) bad += 1; console.log(`${got === want ? "PASS" : "FAIL"}  ${name}${got === want ? "" : `: ${got}, expected ${want}`}`); }
