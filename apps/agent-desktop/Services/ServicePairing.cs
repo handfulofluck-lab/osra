@@ -33,9 +33,18 @@ public sealed class ServicePairing
         Paired = paired;
         _log = log;
         _tries = tries;
-        _claim = claim ?? ((code, pin, account, onWaiting, ct) => PairingService.ClaimAsync(AgentConfig.ProductionApiBase, code,
-            parentPin: pin, onWaiting: onWaiting, ct: ct, account: account));
+        _claim = claim ?? ((code, pin, account, onWaiting, ct) => ClaimWithProductionServer(code, pin, account, onWaiting, ct));
     }
+
+    /// <summary>
+    /// The service's default claim: the production server, and the 30 s limit on each claim and poll request (lead
+    /// 8183349078), so production never sits on a silent server for the HTTP client's 100 s. Its own method so a test
+    /// can see the default claim carries the limit and does not leave it empty.
+    /// </summary>
+    internal static Task<AgentConfig?> ClaimWithProductionServer(string code, string pin, IAccountIdentity account,
+        Action onWaiting, CancellationToken ct, HttpMessageHandler? handler = null)
+        => PairingService.ClaimAsync(AgentConfig.ProductionApiBase, code, parentPin: pin, onWaiting: onWaiting,
+            ct: ct, handler: handler, account: account, requestLimit: PairingService.DefaultRequestLimit);
 
     /// <summary>The pairing that <see cref="State"/> has last spoken of; null when the computer is not paired.</summary>
     internal string? Pairing => _pairing;

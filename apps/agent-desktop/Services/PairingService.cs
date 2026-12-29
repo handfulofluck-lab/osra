@@ -20,6 +20,9 @@ public static class PairingService
     /// <summary>A code lives 600 s, so a claim cannot outlive it; this bounds the wait if the server never says.</summary>
     internal const int MaxPolls = 330;
 
+    /// <summary>The limit the service puts on each claim and poll request (lead 8183349078): 30 seconds, not left empty.</summary>
+    public static readonly TimeSpan DefaultRequestLimit = TimeSpan.FromSeconds(30);
+
     /// <summary>
     /// Claims <paramref name="code"/> at <paramref name="apiBase"/>, then waits for the parent's decision
     /// (plan 2.7: the parent approves each new device). The claim answers 202 with a claim id and a poll

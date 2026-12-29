@@ -145,6 +145,32 @@ public sealed class PairingServiceTests
         Assert.DoesNotContain("check the code and server URL", source);
     }
 
+    // Lead 8183349078: the service's default claim puts a 30 s limit on each claim and poll request, so production uses
+    // it and the default is not left empty. Mutants: leave requestLimit out of the default claim (the handler's token
+    // would not be cancelable), or leave the constant zero. The limit ending a slow request is the "slow" row of
+    // ServicePairingTests.AFailedPairingSaysWhatToDoAndNothingTechnical.
+    [Fact]
+    public async Task TheServicesDefaultClaimCarriesTheThirtySecondLimitOnEachRequest()
+    {
+        Assert.Equal(TimeSpan.FromSeconds(30), PairingService.DefaultRequestLimit);
+        var cancelable = new List<bool>();
+        await Assert.ThrowsAsync<HttpRequestException>(() =>
+            ServicePairing.ClaimWithProductionServer("605914", Pin, new TestAccountIdentity(false), () => { }, CancellationToken.None,
+                new ObservingHandler(cancelable)));
+        Assert.Single(cancelable);
+        Assert.True(cancelable[0]);
+    }
+
+    /// <summary>Records whether the request token can be canceled (only a request limit makes it so) and ends the claim.</summary>
+    private sealed class ObservingHandler(List<bool> seen) : HttpMessageHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            seen.Add(cancellationToken.CanBeCanceled);
+            throw new HttpRequestException("no connection");
+        }
+    }
+
     [Fact]
     public async Task Polls_every_two_seconds()
     {
