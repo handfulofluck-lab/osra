@@ -26,7 +26,7 @@ familyshield/
 │   ├── parent-app/          # Flutter parent dashboard (mobile + web)
 │   ├── child-android/       # Native Android agent (Kotlin)
 │   ├── child-ios/           # Native iOS agent (Swift + Screen Time API)
-│   └── agent-desktop/       # Windows/macOS agent (C# .NET 8)
+│   └── agent-desktop/       # Windows/macOS agent (C# .NET 10)
 ├── services/
 │   ├── api/                 # Node.js + TypeScript backend (Fastify)
 │   ├── ai-engine/           # Python FastAPI NLP microservice
@@ -87,9 +87,11 @@ exists; `records` is up to 20 rows ordered by `grantedAt` descending **including
 expired ones**, so a client can show the real method, dates and `revokedAt` after withdrawal
 instead of inferring "no record". `POST /v1/family/children/:id/consent/revoke` sets
 `revokedAt = now()` on every non-revoked row for the child, queues `consent_revoked` to each of its
-devices and publishes the family event; from then on parent configuration writes and device
+devices, publishes the family event and tells every parent of the family (one critical alert with push and one email
+each, once per withdrawal; never a reason to delay or undo it); from then on parent configuration writes and device
 ingestion/reads answer 428, while safe-direction actions stay available. Withdrawal itself deletes
 nothing: existing rows stay until the retention job (`RETENTION_DAYS`, default 90 for raw events;
+message texts, calls, text messages and the sender's name in an alert 90 days at most, ADR-0097;
 `LOCATION_RETENTION_DAYS`, default 30 for location pings, never above `RETENTION_DAYS` — ADR-0028
 decision 5; `ROLLUP_RETENTION_DAYS`, default 365 for usage summaries; `ALERT_RETENTION_DAYS`, default 365
 for alerts, which may be lowered but never raised — Play decision 10 B; device commands are kept until
@@ -101,8 +103,59 @@ the same erasure as `DELETE /v1/family/children/:id`, then the family's rows, ev
 `DELETE /v1/me` (co-parent or guardian) deletes only the caller's account. Both take
 `{ password, mfaCode? }` and answer `401 reauth_failed` on a wrong value; `403 owner_role_required` and
 `409 owner_must_delete_family` route each role to its operation. Nothing is kept except `RevokedToken`
-ids until their tokens would have expired (at most 8 days) and the database backups until they rotate
+ids until their tokens would have expired (at most 8 days), a consent record that a parent gave for a child of an
+earlier family (it stays with that child and names the parent only by id) and the database backups until they rotate
 out. A deleted parent's tokens answer `401 session_revoked` from then on.
+**24 hours after a completed reset (ADR-0031, amendment of 28 December 2026).** The two routes above, `DELETE
+/v1/family/children/:id` and `DELETE /v1/devices/:id` answer `409 recent_two_step_reset` with `retryAt` for the parent whose
+two-step verification was reset, once the password and the code are right. The web page below shows the time in the
+place of the form. Another parent who may do the step doesn't wait.
+**After a restore from a backup.** What a family ended stays ended. Triggers (migration 0107) write one `RestoreAct` row
+in the same transaction as every deletion, withdrawal, ended access and closed SOS: the kind, a technical id, a few settings
+and the time, never a name, address, phone number, birth date or text. With `RESTORE_RECORD_BUCKET` set, the API copies the rows within seconds into
+numbered files outside the database that are written once and each carry the hash of the one before; an empty file every
+minute shows that the record goes on.
+- *Start.* Before the API listens or starts a job it compares both sides. It stays closed when the files hold acts the
+  database doesn't know, when a file is missing, when `RESTORE_ID` (a new word for every restore) isn't the one in the
+  database, or when the database is a copy at another address. A running API is closed only by acts it doesn't know. While
+  the files can't be reached it goes on, the rows wait, and the log says `restore_record_late` after five minutes. A new
+  server starts in that time only when the database was in use less than ten minutes ago (`aliveAt`, written every minute)
+  by servers with the same settings, and it compares as soon as the files answer. A database remembers the name of its
+  bucket and never writes into another one.
+- *Replay.* `node dist/scripts/restore-replay.js check --lost-at <time>` counts the acts by kind. After a person compared
+  them, `replay` with `--acts <number> --by <who>` does them again in order. It also ends every waiting command, link, code,
+  invitation, pairing, running reset and waiting deletion of a family, and marks summaries and digests from before the loss as sent. It can be repeated
+  after an interruption.
+- *Age rules.* `check` and `replay` print whether they apply where the command runs. Protection a parent ended stays ended only
+  where they do, so it runs with the live server's own task settings. Each child whose protection this record
+  ended is looked at after the last act; an older mark says nothing, because a birthday may have opened that child since.
+- *What a parent notices.* A changed password or second step can't be brought back: the old one stops working, the parent
+  uses "Forgot password", and after a changed second step the 24 hours of #2397 begin. An open SOS goes on being repeated.
+  Muted alerts, switched-off mails, a parent's own alert levels and the apps whose messages are checked are as the family
+  left them. After an address was taken off the digest list, or a first list was chosen, nobody gets a digest until the
+  owner saves a list again, because the record holds no addresses. Protection a parent ended stays ended: a child whose
+  new date of birth ended it has none until the owner enters it again. A family's time zone is as they left it, and an older
+  consent never shares more or lasts longer than a newer one allowed.
+- *What a parent has to look at again.* Everything else is as in the backup: time limits, blocked and allowed sites and apps,
+  names, answers to requests. A changed contact list, a muted sender and a changed date of birth are recorded only as "changed",
+  and `RestoreRecordState.lookAgain` holds the children concerned (`everybody` when the record had a gap).
+- *The one message.* Once the server is open again, `node dist/scripts/restore-message.js check --backup-at <time>` counts
+  the parents, and `send` with `--parents <number> --by <who>` emails each of them once, in the language of their app: from
+  when until when changes may be missing, and what to look at. The lines about notifications and dates of birth go only to
+  the families that `lookAgain` or an emptied digest list names, or to all after a gap. `DigestSend` remembers who got it, so an
+  interrupted run is repeated and sends only the missing ones. The Parent app gets the same words
+  once per family, as a notice with the key `alertBodyAfterRestoreCheckSettings`; an app without that key shows English.
+- *Confirmed addresses.* A parent who confirmed their address after the backup is asked to confirm it once more, and until
+  then can't open anything about a child. Alerts still reach their phone.
+- *Gap.* The last line names how long before the loss the record was last complete (`completeTo`): a file that couldn't take
+  every waiting act doesn't count. Above two minutes `--everybody` is needed: every
+  session ends and every parent sets a new password.
+- *Answer.* `DELETE /v1/family`, `/v1/me`, `/v1/family/children/:id` and `POST .../consent/revoke` add `confirmed: true` when
+  the act is outside, `false` when that is still on its way after three seconds. The act counts at once either way.
+
+Without the setting nothing is copied or compared, and the rows go after 21 days. Every column of every table has its answer
+in `services/api/test/restore-inventory.ts`: recorded, safe and why, not covered, or a plain fact. A test fails for a new
+column without one.
 **Account deletion from a web link (#442 PR 3, Play).** The API serves the page the Play listing names,
 `GET /v1/account/delete`: the in-app steps, what is deleted and kept, and a form for the account's email
 (English and Arabic, the Arabic right-to-left). The form posts `POST /v1/account/deletion-request {email}`
@@ -115,12 +168,35 @@ an account exists; a malformed one is `400`. A known address is mailed a link to
 request within a minute of the last mail sends nothing. Opening the link spends nothing; the page asks for
 the password, and the authenticator code when MFA is on. `POST /v1/account/delete/confirm` checks them with
 the same `checkReauth` as the in-app routes (a wrong value shows the form again, `401`, and the link stays
-usable), refuses with the same `409 consent_records_held`, then spends the link with one conditional update
+usable), then spends the link with one conditional update
 and runs the same erase: the owner deletes the whole family (`DELETE /v1/family`'s `eraseFamilyData`),
 anyone else only their own account (`DELETE /v1/me`'s `eraseParentAccount`). An unknown, used, expired or
 malformed link gets one "expired" page. Both POSTs carry `AUTH_RATE_LIMIT` (20 a minute, fails closed).
 Every page is `Cache-Control: no-store`, `Referrer-Policy: no-referrer` and never framed, and the request
 log redacts `?token=` and `?ticket=` values (`lib/logRedaction.ts`).
+**The same page without an authenticator (#2379, ADR-0052 amendment).** When two steps are on and no
+authenticator is set up, the page asks for the password first and says the same for every such account. The right
+password sends a six-digit code to the phone the parent signs in with (`step=code` then deletes); with
+`way=recovery` the page takes the password and one unused recovery code instead (`step=recovery`). The code lives
+10 minutes, belongs to that one link, and a number verified less than 24 hours ago gets none. After any deletion
+on this page the account's address gets one mail with what was deleted and when.
+**Deleting the family after seven days (#2400, ADR-0052 amendment).** An owner who has no authenticator, no phone for a
+code, no recovery code, no paired child device and no other owner or co-parent gets this offer after the right password
+(`step=wait`, with the password again). A changed password, phone or second step in the last seven days gives a page with
+the time from which it works. The start needs a first email that was sent. Every parent of the family gets an email and a
+push at the start, after three and a half days, a day before and at the end; the stored phone number gets one text message
+at the start. `GET /v1/family/deletion` tells every signed-in parent about it, and `POST /v1/family/deletion/cancel {id}`
+and the link in the owner's emails (`/v1/account/delete/cancel?token=`, the button on that page) cancel it without a
+password. A five-minute job checks the conditions in every round. When one doesn't hold any more, or the password, phone or
+a second step changed since the start, it ends the request at once and says so by email and, for seven days, in the app
+(`ended` in the same answer; only the owner gets the `reason`). Otherwise it runs the same erase at the end. It never deletes less than 24 hours after the last reminder to the owner; `deleteAt` moves instead. After another parent has cancelled
+a request, the next one waits 14 days: only its owner can cancel it (`canCancel`, `403 owner_only`), or support with
+`scripts/family-wait-stop.ts`. No route starts, shortens or finishes it for somebody else (`lib/familyDeletionWait.ts`, table `FamilyDeletionRequest`).
+**When the owner deletes the family, every parent is told (#2401).** In the app and on the page alike: the owner gets
+the mail above, every other parent and guardian one that says the family and their account are gone and the
+children's devices are no longer protected. The addresses are read before the deletion, kept in memory only and used
+once the rows are gone. The answer waits for no mail, and a mail that fails is logged without its address and not
+repeated.
 **Mailed links (#789).** Every mail carries `APP_PUBLIC_URL` + a path, and the API serves the page behind each one
 (`routes/linkPages.ts`, outside `/v1`): `GET /reset`, `GET /mfa/reset/confirm`, `GET /mfa/reset/cancel`,
 `GET /invite/accept` and `GET /dashboard`. A `GET` changes nothing; each change is a `POST` to the same path from a
@@ -128,7 +204,9 @@ button on the page. The reset and MFA reset POSTs call the `/v1/auth` routes in-
 The invitation link carries its own secret (256 random bits, only its SHA-256 kept, in Redis for the invite's 7
 days), never `invite.id`: the inviter sees the id, and the page behind the link takes a password.
 `POST /invite/accept` asks for the invited account's password (and authenticator code when MFA is on) with
-`checkReauth`, then runs `acceptInvite`, the function `POST /v1/family/invites/:id/accept` also runs. The page is
+`checkReauth`, then runs `acceptInvite`, the function `POST /v1/family/invites/:id/accept` also runs. Accepting needs a
+confirmed address: the page's secret, sent by mail alone, confirms it together with the password; the route refuses
+with `email_verification_required`. Only the owner's `GET /v1/family/invites` lists invitations. The page is
 the same for every live invitation, whether or not the address has an account or uses MFA, and every refusal (no
 account, wrong password, wrong or missing code) is one page with one status, after one password verification. The
 pages follow the same header rules as the deletion pages above (plus `X-Frame-Options: DENY`), and render nothing a
@@ -271,6 +349,10 @@ LocationPing, Geofence, Alert, ConsentRecord (exact shapes as originally specifi
     `delivered`-but-unacked row after 120 s, up to three attempts. Re-delivery is **at-least-once** —
     a `ring` whose ack POST failed rings again — which is the price of never leaving a row stuck at
     `delivered` because one ack was lost (issue #231).
+    A computer may add `wait=1` (issue #2354, off unless `COMMAND_WAIT_MAX_OPEN` is set): with nothing to
+    fetch, the question stays open for up to 50 s, until a command comes or the protection changes. That
+    answer is always an empty list; the command comes with the next ordinary question, after every check.
+    `X-Command-Wait: again` = ask once more now. `off`, no header or any other status = ask after `X-Poll-After`.
 - src/routes/rules.ts — GENERATE THIS: GET /:childId; PUT /:childId (zod-validated upsert);
     PATCH /:childId (partial). On every update publish to Redis `child:${childId}:rules`.
     Validate bedtime/school windows do not overlap unless explicitly allowed.
@@ -328,9 +410,9 @@ first, so "MFA required, no authenticator bound" is a real state and not a passw
 
 | Surface | What it does | What it refuses |
 |---|---|---|
-| `POST /v1/auth/mfa/enroll` | mints a TOTP secret and its `otpauth://` URL; replacing an existing secret needs the account password or a current TOTP (#139) | a bare session for a replacement (`401 reauth_required`) |
-| `POST /v1/auth/mfa/verify` | enables MFA, revokes every session, and **returns ten recovery codes — the only time the plaintext exists** | a wrong TOTP (`401 invalid_code`), a verify with no secret (`400 mfa_not_enrolled`) |
-| `POST /v1/auth/mfa/recovery-codes` | issues/replaces the batch and returns the new ten codes; always needs the account password, or a current authenticator code when one is set up | missing or wrong proof, with or without an authenticator (`401 reauth_required`) |
+| `POST /v1/auth/mfa/enroll` | mints a TOTP secret and its `otpauth://` URL. Needs the account password, and a current authenticator code too when one is set up (#894). The new secret waits 15 minutes for its first code and belongs to the session that asked; until then the old one alone counts | missing or wrong proof (`401 reauth_required`), more than 20 wrong ones in a minute (`429 too_many_attempts`) |
+| `POST /v1/auth/mfa/verify` | accepts the waiting secret, enables MFA, revokes every session, and **returns ten recovery codes — the only time the plaintext exists** | a wrong TOTP (`401 invalid_code`), a verify with no waiting secret (`400 mfa_not_enrolled`) |
+| `POST /v1/auth/mfa/recovery-codes` | issues/replaces the batch and returns the new ten codes; needs the same proof as `/mfa/enroll`, and wrong ones count together | the same as `/mfa/enroll` |
 | `POST /v1/auth/mfa/recover` | takes `{email, password, code}`; clears `mfaSecret` but **keeps `mfaEnabled`** (the policy outlives the factor, #183), spends the code, deletes the rest of the batch, revokes every session, emails a notice, and returns `{recoveryToken}` | everything else with the same `401 {"error":"invalid_recovery"}` — unknown address, wrong password, wrong/spent code, MFA not enabled |
 | `POST /v1/auth/mfa/enroll` + `/verify` with `mfa_recovery` | the 15-minute recovery token re-enrols and re-verifies | once a new batch of unused codes exists (a completed recovery), and every other route (`401 unauthorized`) |
 | `POST /v1/auth/login` on a recovered account | — | `401 {"error":"mfa_reenroll_required"}` for the correct password alone: no session, no refresh token, no recovery token. The recovery token is the only way back in |
@@ -364,7 +446,7 @@ factor by hand.
 | `requested` | `POST /mfa/reset/confirm` (the mailbox link, single use) | `mailbox_confirmed` (and only now a `show_reset_code` command per paired device) |
 | `requested` / `mailbox_confirmed` | a new `request` from the same parent | the old row `expired` (`outcomeAt` = now, its code payloads cleared) and a new `requested` row; the superseded attempt still counts |
 | `witness_passed` | a new `request` from the same parent | refused `409 reset_already_pending` |
-| `requested` / `mailbox_confirmed` / `witness_passed` | a successful `POST /login` by that parent | `cancelled_by_signin` (its code payloads cleared) |
+| `requested` / `mailbox_confirmed` / `witness_passed` | a successful `POST /login` by that parent, or they accept an invitation to another family | `cancelled_by_signin` (its code payloads cleared) |
 | any of those three | the cancel link | `cancelled_by_link` |
 | any of those three | another `owner`/`co-parent` cancels from their app | `cancelled_by_parent` |
 | `mailbox_confirmed` | 8-digit code accepted, or an owner/co-parent approves | `witness_passed` (every session revoked; `windowEndsAt` = now + 72 h) |
@@ -414,10 +496,10 @@ and the outcome is written once. `src/jobs/mfaResetExpiry.ts` expires the two 24
 seven-day post-window deadline, clears the plaintext from expired `show_reset_code` payloads, and
 deletes rows 12 months after `outcomeAt`.
 
-Not built in the API change that introduced this: the email and push templates (the send points are
-`[mfa-reset] ... hook` log lines), the 24-hour reminder, the parent-app screens and the Android
-`show_reset_code` screen. The parent-app screens and the Android screen are built since (the two
-paragraphs below); the templates, the reminder and the 12-month history read are not. Decision 8's read
+Not built in the API change that introduced this: the emails and push messages, the 24-hour reminder, the
+parent-app screens and the Android `show_reset_code` screen. The two screens are built since (the two
+paragraphs below), and so are the emails with the reminder (#2397, `src/lib/mfaResetNotices.ts`); the push
+messages and the 12-month history read are not. Decision 8's read
 is built in the two forms above: the requester's own request (`POST /mfa/reset/status`) and the family's
 open ones for an `owner`/`co-parent` (`GET /mfa/reset/pending`); the 12-month history read is still not
 built (amendment 2026-10-23, item 4).
@@ -555,11 +637,11 @@ GENERATE THIS:
 Additional providers (familyProvider, rulesProvider, alertsProvider, locationProvider,
 wsProvider) should live in lib/providers/ and use the ApiClient from lib/api/client.dart.
 
-## §8 Desktop Agent (`apps/agent-desktop`, C# .NET 8)
+## §8 Desktop Agent (`apps/agent-desktop`, C# .NET 10)
 
-DONE: FamilyShield.Agent.csproj (Worker SDK, net8.0-windows; refs: Hosting, Http,
-Microsoft.Data.Sqlite, System.Reactive, Titanium.Web.Proxy), Program.cs (registers
-ApiClient HttpClient + hosted services WebFilterProxy, ProcessMonitor, ScreenTimeEnforcer,
+DONE: FamilyShield.Agent.csproj (Worker SDK, net10.0-windows; refs: Hosting, Http,
+Microsoft.Data.Sqlite, System.Reactive), Program.cs (registers
+ApiClient HttpClient + hosted services WebFilterService, ProcessMonitor, ScreenTimeEnforcer,
 RuleSyncService, TelemetryUploader; singleton LocalRuleStore).
 
 GENERATE THIS (all under Services/, plus ApiClient):
@@ -568,9 +650,8 @@ GENERATE THIS (all under Services/, plus ApiClient):
 - LocalRuleStore.cs — SQLite: tables ruleset (single-row JSON), blocklist_categories,
   blocklist_domains, app_usage (per-day per-process minutes), url_log; ShouldBlock(host,url);
   MinutesUsedToday(processName); Sync(RuleSet).
-- WebFilterProxy.cs — Titanium proxy on 127.0.0.1:8877; BeforeRequest → ShouldBlock →
-  200 HTML "Blocked by FamilyShield"; SafeSearch rewrite for google/bing/youtube; log to
-  SQLite; WinINET registry proxy autoconfig.
+- WebFilter/ — a DNS resolver on 127.0.0.1 and ::1 for the whole computer, with a firewall rule and browser policies
+  (#624, ADR-0083). It replaced the first version's local proxy.
 - ProcessMonitor.cs — poll processes every 5 s; match AppRules; kill or topmost overlay;
   foreground window title via GetForegroundWindow/GetWindowText.
 - ScreenTimeEnforcer.cs — daily counters from LocalRuleStore; limit reached → topmost
@@ -580,7 +661,7 @@ GENERATE THIS (all under Services/, plus ApiClient):
 - TelemetryUploader.cs — every 5 min POST url_log + app_usage batches to
   /v1/devices/:id/telemetry; mark uploaded.
 
-NOTE: keep everything compiling on net8.0-windows; WPF overlay may be replaced by a plain
+NOTE: keep everything compiling on net10.0-windows; WPF overlay may be replaced by a plain
 topmost WinForms/blank window if simpler — simplest interpretation, leave NOTE.
 
 ## §9 Consent SDK (`packages/consent-sdk`)
@@ -808,9 +889,9 @@ and are deleted explicitly in the GDPR erasure cascade.
 - Replace env-var identity with `AgentConfig` (JSON file `agent.config.json` beside the
   exe, path from AppContext.BaseDirectory; env vars remain as overrides): { apiBase,
   deviceJwt, deviceId, childId }. ApiClient base address + token come from AgentConfig.
-- First run (no config): WinForms dialog (reuse the existing overlay thread approach):
-  server URL + pairing code → POST /v1/devices/pair/claim → write config → start services.
-  Console fallback if no interactive session.
+- First run (no config): the tray program shows a WinForms dialog for the pairing code and the PIN and
+  hands both to `OSRA Service`, which calls POST /v1/devices/pair/claim, writes the config and starts the
+  protection. Only the service reads the config; the tray program asks it about a PIN (ADR-0093).
 - RuleSyncService/TelemetryUploader/ProcessMonitor read ids from AgentConfig instead of
   env (keep env override). Verify `dotnet build` + the xunit tests still pass.
 
@@ -887,6 +968,30 @@ plan change. `replaced_purchases` keeps that per family, apart from the purchase
 never grants again even if it expires in between or is first seen after its replacement, and even if the
 replacement is first seen when it has already ended. A replacement that was never paid replaces nothing. `abandoned` is a first payment that never cleared. A second paid purchase that overlaps the
 first is kept and logged as `billing.duplicate_family_plan`, nothing more.
+
+```
+POST /v1/billing/apple/verify         (owner JWT, verified email)  { signedTransaction }
+  → 200 { state, source: "app_store", productId, expiresAt, autoRenews } | 400 | 403 | 503
+POST /v1/billing/apple/notifications  (App Store Server Notifications V2)  { signedPayload }
+  → 204 applied, repeated or not ours | 400 malformed | 401 not signed by Apple for this app | 503 send again
+```
+
+Play access (#685) uses no Google key: the API signs a `GetCallerIdentity` request with its AWS task role, Google
+checks it with AWS and lets that one role act as one service account, for one hour, for the Play Developer API
+only. A missing setting or a refusal at any step answers 503 and changes no plan.
+
+App Store messages (#621) prove themselves by Apple's signature, checked with Apple's own library against a
+pinned Apple root, the bundle id and the app id; the server holds no Apple credential and makes no call to
+Apple. Certificate revocation is not checked online. A purchase binds to a family only by `appAccountToken`,
+which is `store_account_id` written as a UUID. Billing retry after store grace is `on_hold`. Apple keeps one
+purchase id for life, so a refund is remembered per paid period: refunding an earlier month leaves a later paid
+month alone, buying again after a refund works, and `REFUND_REVERSED` undoes the refund of its own period only.
+The row names its paid period (`period_ref`, `period_started_at`) apart from `expires_at`, which grace moves past
+the paid end. A message about an earlier period changes nothing; about the same period the store's newest message
+wins, whatever order they arrive in. While a refund holds the plan off, `held_coverage` keeps what the store last said
+about the period apart from the refund, so a reversal gives back that, or its own state if it is newer. A row without a period learns it from its next message. An expired
+transaction sent by the app never ends a purchase already followed; only Apple's notices do. Sandbox purchases
+are refused unless `APPLE_IAP_ALLOW_SANDBOX=true`, which App Review needs, and never share a row with real ones.
 
 `active` is eligible only before expiry. `grace` remains eligible while the store keeps
 that state, including after expiry, but only until `expires_at + 67 days`: the stores' documented

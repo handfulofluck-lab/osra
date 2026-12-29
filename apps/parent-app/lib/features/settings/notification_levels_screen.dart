@@ -38,6 +38,7 @@ class NotificationLevelsScreen extends ConsumerWidget {
   static IconData iconFor(String category) => switch (category) {
         'sos' => Icons.sos_outlined,
         'tamper' => Icons.shield_outlined,
+        'device_pin_reset' => Icons.pin_outlined,
         'self_harm' => Icons.health_and_safety_outlined,
         'helpline_visit' => Icons.support_outlined,
         'grooming' => Icons.report_outlined,
@@ -58,6 +59,7 @@ class NotificationLevelsScreen extends ConsumerWidget {
         'geofence' => Icons.place_outlined,
         'device_restarted' => Icons.restart_alt_outlined,
         'child_deleted' => Icons.person_remove_outlined,
+        'after_restore' => Icons.settings_backup_restore_outlined,
         _ => Icons.notifications_outlined,
       };
 

@@ -240,13 +240,17 @@ class MapCardFrame extends ConsumerWidget {
   }
 }
 
-/// OpenStreetMap pictures, for test builds only ([kOsmTestMaps]). The only place that names its server.
+/// The only place that names OpenStreetMap's server. A constant, so the address isn't even in the file of a build
+/// without [kOsmTestMaps]: a switch read through a provider is not removed by the compiler.
+const String kOsmTestTileUrl = kOsmTestMaps ? 'https://tile.openstreetmap.org/{z}/{x}/{y}.png' : '';
+
+/// OpenStreetMap pictures, for test builds only ([kOsmTestMaps]).
 class OsmTestTiles extends StatelessWidget {
   const OsmTestTiles({super.key});
 
   @override
   Widget build(BuildContext context) => fm.TileLayer(
-        urlTemplate: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
+        urlTemplate: kOsmTestTileUrl,
         userAgentPackageName: 'com.osratech.parent',
       );
 }

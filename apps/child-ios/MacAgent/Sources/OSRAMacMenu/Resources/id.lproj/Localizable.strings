@@ -1,0 +1,29 @@
+/* The OSRA menu on the Mac (#2032). The words are the approved ones of #2066 and #2032. */
+"menu_name" = "OSRA Kids";
+"sos_need_help" = "Butuh bantuan sekarang?";
+"sos_button" = "SOS";
+"sos_sending" = "Mengirim SOS dalam %@…";
+"sos_stay_calm" = "Tetap tenang — tekan Batal jika tidak sengaja.";
+"sos_cancel" = "Batal";
+"sos_cancelled" = "SOS dibatalkan.";
+"sos_sending_title" = "Mengirim SOS…";
+"sos_sent_title" = "Peringatan terkirim";
+"sos_sent_body" = "OSRA sudah menerima peringatanmu. Jika kamu dalam bahaya, pergilah ke tempat yang aman.";
+"sos_not_sent_yet_title" = "Belum terkirim";
+"sos_not_sent_yet_body" = "Komputer ini tidak dapat menghubungi OSRA saat ini dan terus mencoba. Jika kamu dalam bahaya, pergilah ke tempat yang aman dan minta bantuan orang dewasa, atau hubungi nomor darurat.";
+"sos_not_sent_title" = "Peringatan tidak terkirim";
+"sos_refused_body" = "Orang tuamu mungkin tidak tahu bahwa kamu butuh bantuan. Jika kamu dalam bahaya, pergilah ke tempat yang aman dan minta bantuan orang dewasa, atau hubungi nomor darurat.";
+"sos_expired_body" = "Komputer ini terlalu lama tidak terhubung ke internet. Jika kamu masih butuh bantuan, tekan SOS lagi atau hubungi nomor darurat.";
+"sos_close" = "Tutup";
+"block_title_blocked" = "Aplikasi ini diblokir oleh orang tuamu";
+"closed_app_save_now" = "Simpan pekerjaanmu sekarang. Aplikasi akan ditutup dalam beberapa detik.";
+/* The Android app's c02_subtitle_app_limit, unchanged. */
+"app_limit_reached" = "Kamu sudah mencapai batas hari ini untuk %@.";
+/* The lock screen (#628). The first two lines are the Android phone's, the other two the iPhone's, unchanged. */
+"lock_locked_title" = "Perangkat ini dikunci oleh orang tuamu";
+"lock_locked_body" = "Akan terbuka kembali saat orang tuamu mengizinkannya.";
+"block_window_line" = "Diblokir oleh %1$@ hingga %2$@";
+"block_window_bedtime" = "Waktu tidur";
+/* For the whole computer (Antigravity, 27 December 2026, #2198). */
+"bedtime_title" = "Waktunya tidur";
+"bedtime_body" = "Komputer ini terbuka kembali pukul %@.";
