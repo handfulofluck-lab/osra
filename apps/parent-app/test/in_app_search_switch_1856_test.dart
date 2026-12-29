@@ -426,6 +426,7 @@ void main() {
         ]),
         'GET /v1/rules/child-1': (_) => {
               ...ruleSetPayload('child-1'),
+              'rulesVersion': 3,
               // Simulate a stale GET returning true before the co-guardian's opt-out landed.
               'socialMonitoring': {'whatsapp': true, 'in_app_search': true},
             },
@@ -471,7 +472,7 @@ void main() {
       expect(api.calls('PUT', '/v1/rules/child-1'), isEmpty);
       final patches = api.calls('PATCH', '/v1/rules/child-1');
       expect(patches, hasLength(1));
-      expect(patches.single.body.keys, ['appRules']);
+      expect(patches.single.body.keys, ['appRules', 'expectedRulesVersion']);
       expect(serverSocial['in_app_search'], isFalse);
     });
   });

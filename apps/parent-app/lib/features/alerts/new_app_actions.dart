@@ -7,9 +7,11 @@ import '../../api/permission_errors.dart';
 import '../../core/ltr_isolate.dart';
 import '../../l10n/l10n.dart';
 import '../../providers/auth_provider.dart';
+import '../../providers/child_visit.dart';
 import '../../providers/family_provider.dart';
 import '../../theme/app_tokens.dart';
 import '../../widgets/error_retry_view.dart';
+import '../../widgets/unsaved_child_notice.dart';
 import '../social/social_app_catalog.dart' show socialMonitoringSelectionVersion;
 import 'alert_detail_screen.dart' show alertAppLabel;
 
@@ -36,7 +38,7 @@ class NewAppActions extends ConsumerStatefulWidget {
   ConsumerState<NewAppActions> createState() => _NewAppActionsState();
 }
 
-class _NewAppActionsState extends ConsumerState<NewAppActions> {
+class _NewAppActionsState extends ConsumerState<NewAppActions> with ChildVisitGuard {
   bool _saving = false;
 
   Future<void> _block() async {
@@ -46,6 +48,9 @@ class _NewAppActionsState extends ConsumerState<NewAppActions> {
     final alert = widget.alert;
     final packageId = _packageId(alert);
     final name = alertAppLabel(alert);
+    final visit = visitFor(alert.childId);
+    final refreshSavedRules = savedRulesRefresher(visit);
+    final unsaved = UnsavedChildNotice.of(context, childId: alert.childId, page: 'rules');
     setState(() => _saving = true);
     try {
       final api = container.read(apiClientProvider).raw;
@@ -53,8 +58,11 @@ class _NewAppActionsState extends ConsumerState<NewAppActions> {
         final res = await api.get('/v1/rules/${alert.childId}');
         final rules = RuleSet.fromJson(Map<String, dynamic>.from(res.data as Map));
         if (_isBlocked(rules, packageId)) break;
+        // The parent left, or signed out: nothing more is sent, and the notice names the child.
+        if (!isCurrentVisit(visit)) return unsaved.show();
         // The server replaces the whole list, so the save names the version of the rules the list was built on.
         final version = socialMonitoringSelectionVersion(rules);
+        if (version == null) throw StateError('rules without a version');
         try {
           // Only appRules are sent (#1856): a change another parent made to the other rules stays.
           await api.patch('/v1/rules/${alert.childId}', data: {
@@ -64,19 +72,18 @@ class _NewAppActionsState extends ConsumerState<NewAppActions> {
                 if (rule.packageId != packageId) rule.toJson(),
               {'packageId': packageId, 'appName': name.isEmpty ? packageId : name, 'action': 'block'},
             ],
-            if (version != null) 'expectedRulesVersion': version,
+            'expectedRulesVersion': version,
           });
           break;
         } on DioException catch (e) {
           // The rules changed in between: the block still holds on the newest list, so it is tried once more.
-          if (e.response?.statusCode != 409 || attempt > 0) rethrow;
+          if (e.response?.statusCode != 409 || attempt > 0 || !isCurrentVisit(visit)) rethrow;
         }
       }
-      container.invalidate(rulesProvider(alert.childId));
-      // #475: the family snapshot carries the rules version the "applied on the phone" line compares.
-      container.invalidate(familyProvider);
+      refreshSavedRules();
     } catch (e) {
-      if (mounted) showErrorSnackBar(context, friendlyErrorText(l10n, e, () => l10n.blockFailed));
+      if (!isCurrentVisit(visit)) return unsaved.show();
+      showErrorSnackBar(context, friendlyErrorText(l10n, e, () => l10n.blockFailed));
     } finally {
       if (mounted) setState(() => _saving = false);
     }

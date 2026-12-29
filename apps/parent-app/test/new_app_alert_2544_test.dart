@@ -1,9 +1,12 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:familyshield_parent/api/models.dart';
+import 'package:familyshield_parent/core/session_scope.dart';
 import 'package:familyshield_parent/features/alerts/alert_detail_screen.dart';
 import 'package:familyshield_parent/features/alerts/alerts_p14_screen.dart';
 import 'package:familyshield_parent/features/alerts/alerts_screen.dart';
@@ -25,7 +28,7 @@ void main() {
       };
 
   Map<String, dynamic> rules(List<Map<String, dynamic>> appRules) =>
-      {...ruleSetPayload('child-1'), 'appRules': appRules};
+      {...ruleSetPayload('child-1'), 'rulesVersion': 3, 'appRules': appRules};
 
   Map<String, dynamic> guardian(List<String> permissions) {
     final family = familyMeTwoChildren();
@@ -105,7 +108,7 @@ void main() {
     await tester.tap(block);
     await settle(tester);
 
-    expect(api.calls('PATCH', '/v1/rules/child-1').single.body.keys, ['appRules']);
+    expect(api.calls('PATCH', '/v1/rules/child-1').single.body.keys, ['appRules', 'expectedRulesVersion']);
     expect(saved.map((rule) => '${rule['packageId']} ${rule['action']}'),
         ['com.other block', 'org.telegram.messenger block']);
     expect(blocked, findsOneWidget);
@@ -132,7 +135,8 @@ void main() {
       ...standardRoutes(alerts: [newApp('install_request')]),
       'GET /v1/rules/child-1': (_) => {
             ...rules([...saved]),
-            if (version > 0) 'rulesVersion': version else 'socialMonitoringOrigin': 'seeded',
+            'rulesVersion': version > 0 ? version : null,
+            if (version == 0) 'socialMonitoringOrigin': 'seeded',
           },
       'PATCH /v1/rules/child-1': (req) {
         before?.call(++patches, (rule) => write([...saved, rule]));
@@ -191,6 +195,104 @@ void main() {
     await tester.pumpAndSettle(const Duration(seconds: 5));
   });
 
+  testWidgets('rules without a version are never written over', (tester) async {
+    final api = FakeApiClient({
+      ...standardRoutes(alerts: [newApp('install_request')]),
+      'GET /v1/rules/child-1': (_) => {...rules([]), 'rulesVersion': null, 'socialMonitoringOrigin': 'submitted'},
+    });
+    await pump(tester, telegram, api);
+    await tester.tap(block);
+    await tester.pump(const Duration(milliseconds: 300));
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(api.calls('PATCH', '/v1/rules/child-1'), isEmpty);
+    expect(find.text(lookupAppLocalizations(const Locale('en')).blockFailed), findsOneWidget);
+    await tester.pumpAndSettle(const Duration(seconds: 5));
+  });
+
+  final notSaved = find.byKey(const ValueKey('unsavedChildNotice'));
+  Finder open() => find.text('open');
+
+  /// The alert's page on top of another one, so that the parent can go back.
+  Future<ProviderContainer> pumpOnTop(WidgetTester tester, FakeApiClient api) async {
+    await pump(
+      tester,
+      Builder(
+        builder: (context) => Scaffold(
+          body: TextButton(
+            onPressed: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => telegram)),
+            child: const Text('open'),
+          ),
+        ),
+      ),
+      api,
+    );
+    final container = ProviderScope.containerOf(tester.element(open()), listen: false);
+    await tester.tap(open());
+    await settle(tester);
+    return container;
+  }
+
+  for (final signOut in [false, true]) {
+    final leaves = signOut ? 'signs out' : 'goes back';
+
+    Future<void> leave(WidgetTester tester, ProviderContainer container) async {
+      if (signOut) {
+        await tester.runAsync(() => container.read(sessionScopeControllerProvider).advance());
+      } else {
+        Navigator.of(tester.element(page)).pop();
+      }
+      await settle(tester);
+    }
+
+    testWidgets('the parent $leaves before a 409 arrives: nothing more is sent', (tester) async {
+      final answer = Completer<dynamic>();
+      final api = FakeApiClient({
+        ...standardRoutes(alerts: [newApp('install_request')]),
+        'GET /v1/rules/child-1': (_) => rules([]),
+        'PATCH /v1/rules/child-1': (_) => FakeDeferred(answer.future),
+      });
+      final container = await pumpOnTop(tester, api);
+      await tester.tap(block);
+      await settle(tester);
+      expect(api.calls('PATCH', '/v1/rules/child-1'), hasLength(1));
+      await leave(tester, container);
+      final reads = api.calls('GET', '/v1/rules/child-1').length;
+
+      answer.complete(const FakeHttpError(409));
+      await tester.pump(const Duration(milliseconds: 300));
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(api.calls('GET', '/v1/rules/child-1'), hasLength(reads));
+      expect(api.calls('PATCH', '/v1/rules/child-1'), hasLength(1));
+      expect(notSaved, signOut ? findsNothing : findsOneWidget);
+      await tester.pumpAndSettle(const Duration(seconds: 12));
+    });
+
+    testWidgets('the parent $leaves while the rules are read again: no second save', (tester) async {
+      final answer = Completer<dynamic>();
+      var again = false;
+      final api = FakeApiClient({
+        ...standardRoutes(alerts: [newApp('install_request')]),
+        'GET /v1/rules/child-1': (_) => again ? FakeDeferred(answer.future) : rules([]),
+        'PATCH /v1/rules/child-1': (_) {
+          again = true;
+          return const FakeHttpError(409);
+        },
+      });
+      final container = await pumpOnTop(tester, api);
+      await tester.tap(block);
+      await settle(tester);
+      expect(api.calls('PATCH', '/v1/rules/child-1'), hasLength(1));
+      await leave(tester, container);
+
+      answer.complete(rules([]));
+      await tester.pump(const Duration(milliseconds: 300));
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(api.calls('PATCH', '/v1/rules/child-1'), hasLength(1));
+      expect(notSaved, signOut ? findsNothing : findsOneWidget);
+      await tester.pumpAndSettle(const Duration(seconds: 12));
+    });
+  }
+
   testWidgets('a child without saved rules: the first save expects none', (tester) async {
     final saved = <Map<String, dynamic>>[];
     final api = server(saved, version: 0);
@@ -217,12 +319,14 @@ void main() {
   testWidgets('a refused block says so and leaves the button', (tester) async {
     final api = FakeApiClient({
       ...standardRoutes(alerts: [newApp('install_request')]),
+      'GET /v1/rules/child-1': (_) => rules([]),
       'PATCH /v1/rules/child-1': (_) => const FakeHttpError(500),
     });
     await pump(tester, AlertDetailScreen(alertId: 'n1', initialAlert: Alert.fromJson(newApp('install_request'))), api);
     await tester.tap(block);
     await tester.pump(const Duration(milliseconds: 300));
     await tester.pump(const Duration(milliseconds: 300));
+    expect(api.calls('PATCH', '/v1/rules/child-1'), hasLength(1));
     expect(find.byType(SnackBar), findsOneWidget);
     expect(blocked, findsNothing);
     expect(tester.widget<FilledButton>(block).onPressed, isNotNull);

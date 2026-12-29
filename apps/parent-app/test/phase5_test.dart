@@ -140,7 +140,10 @@ void main() {
         };
 
     testWidgets('detail shows Block; Block appends a block appRule and PATCHes only appRules', (tester) async {
-      final api = FakeApiClient(standardRoutes(alerts: [installAlert()]));
+      final api = FakeApiClient({
+        ...standardRoutes(alerts: [installAlert()]),
+        'GET /v1/rules/child-1': (_) => {...ruleSetPayload('child-1'), 'rulesVersion': 3},
+      });
       await pumpScreen(tester, const AlertsScreen(), api);
 
       await tester.tap(find.text('New app installed'));
@@ -153,7 +156,7 @@ void main() {
 
       final patches = api.calls('PATCH', '/v1/rules/child-1');
       expect(patches, hasLength(1));
-      expect(patches.single.body.keys, ['appRules']);
+      expect(patches.single.body.keys, ['appRules', 'expectedRulesVersion']);
       expect(api.calls('PUT', '/v1/rules/child-1'), isEmpty);
       final appRules = patches.single.body['appRules'] as List;
       expect(appRules, hasLength(2)); // fixture rule + the appended block
