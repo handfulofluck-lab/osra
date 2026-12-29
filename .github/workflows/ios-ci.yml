@@ -372,18 +372,7 @@ jobs:
           xcodebuild -version
           swift --version
 
-      # One simulator, started once, for every test step of this job (#2100). Before, each
-      # `xcodebuild test` waited one to three minutes between its build and its first test. The steps already used
-      # the same simulator with the same stored data, so they share no more data than before. It starts here and warms up while the package builds.
-      - name: Start the simulator
-        run: |
-          # The first available iPhone simulator: device names change with each Xcode.
-          DEVICE_ID="$(xcrun simctl list devices available -j | python3 -c 'import json,sys; d=json.load(sys.stdin)["devices"]; print(next(x["udid"] for r,l in d.items() if "iOS" in r for x in l if x["name"].startswith("iPhone")))')"
-          echo "Simulator: $DEVICE_ID"
-          echo "DEVICE_ID=$DEVICE_ID" >> "$GITHUB_ENV"
-          bash scripts/ios-simulator.sh start "$DEVICE_ID"
-
-      # The package steps run before the project is generated: with OSRAAgent.xcodeproj in the
+      # The package is built before the project is generated: with OSRAAgent.xcodeproj in the
       # directory, `xcodebuild -scheme FamilyShieldAgent` would open the project, not the package.
       - name: Build the package for the iOS Simulator SDK
         working-directory: apps/child-ios
@@ -393,15 +382,6 @@ jobs:
             -destination 'generic/platform=iOS Simulator' \
             -derivedDataPath .build/derivedData \
             build
-
-      - name: Run Headless iOS Simulator Tests
-        working-directory: apps/child-ios
-        run: |
-          xcrun simctl bootstatus "$DEVICE_ID" -b
-          xcodebuild test \
-            -scheme FamilyShieldAgent \
-            -destination "id=$DEVICE_ID" \
-            -derivedDataPath .build/derivedData
 
       - name: Install XcodeGen ${{ env.XCODEGEN_VERSION }}
         run: |
@@ -448,6 +428,30 @@ jobs:
             exit 1
           fi
           echo "Release binary carries no UI-test seed"
+
+      # One simulator, started once, for every test step of this job (#2100). Before, each `xcodebuild test` waited
+      # one to three minutes between its build and its first test. The steps already used the same simulator with
+      # the same stored data, so they share no more data than before. It starts only now: a simulator that starts or
+      # idles beside a build made the builds above take more than twice as long (job 162414878785).
+      - name: Start the simulator
+        run: |
+          # The first available iPhone simulator: device names change with each Xcode.
+          DEVICE_ID="$(xcrun simctl list devices available -j | python3 -c 'import json,sys; d=json.load(sys.stdin)["devices"]; print(next(x["udid"] for r,l in d.items() if "iOS" in r for x in l if x["name"].startswith("iPhone")))')"
+          echo "Simulator: $DEVICE_ID"
+          echo "DEVICE_ID=$DEVICE_ID" >> "$GITHUB_ENV"
+          bash scripts/ios-simulator.sh start "$DEVICE_ID"
+          xcrun simctl bootstatus "$DEVICE_ID" -b
+
+      - name: Run Headless iOS Simulator Tests
+        working-directory: apps/child-ios
+        run: |
+          # With the project in the directory, xcodebuild would open it and not the package.
+          mv OSRAAgent.xcodeproj "$RUNNER_TEMP/"
+          xcodebuild test \
+            -scheme FamilyShieldAgent \
+            -destination "id=$DEVICE_ID" \
+            -derivedDataPath .build/derivedData
+          mv "$RUNNER_TEMP/OSRAAgent.xcodeproj" .
 
       # The real Keychain, inside the simulator app: ad-hoc signed ("-", project.yml), so it carries its
       # entitlements and the shared access group (5.5 PR B). Debug, as tests run.
