@@ -1,4 +1,6 @@
 name: Child Android
+# A run without the `child-android` job says so in its name, so nobody takes it for the full suite.
+run-name: ${{ github.event_name == 'workflow_dispatch' && inputs.version_code == '' && ((inputs.emulator_only || inputs.e06_mode != '') && format('Emulator only, not a full run ({0})', github.ref_name) || 'Child Android (full)') || '' }}
 
 # The child agent (Android JVM unit tests, no emulator). Until 2026-10-24 this was the `child-android` job of
 # ci.yml and ran on every pull request; now it runs when the agent changes, on main when it changes, and
@@ -46,7 +48,7 @@ on:
   workflow_dispatch:
     inputs:
       version_code:
-        description: "Verified versionCode from the staging Child Full test channel"
+        description: "Verified versionCode from the staging Child Full test channel. Promotes it; not together with the two inputs below."
         required: false
         default: ""
         type: string
@@ -55,9 +57,14 @@ on:
         required: false
         default: ""
         type: string
+      emulator_only:
+        description: "Run only the emulator job, for a test series. Never counts as a full run. An e06_mode does this by itself."
+        required: false
+        default: false
+        type: boolean
 
 concurrency:
-  group: child-android-${{ github.event_name }}-${{ github.event_name == 'workflow_dispatch' && inputs.version_code != '' && github.run_id || github.ref }}
+  group: child-android-${{ github.event_name }}-${{ github.event_name == 'workflow_dispatch' && inputs.version_code != '' && github.run_id || github.ref }}${{ github.event_name == 'workflow_dispatch' && (inputs.emulator_only || inputs.e06_mode != '') && '-emulator-only' || '' }}
   cancel-in-progress: true
 
 permissions:
@@ -76,7 +83,8 @@ env:
 
 jobs:
   child-android:
-    if: github.event_name != 'workflow_dispatch' || inputs.version_code == ''
+    # A series started by hand that only needs the emulator doesn't build and test everything else again.
+    if: github.event_name != 'workflow_dispatch' || (inputs.version_code == '' && inputs.e06_mode == '' && !inputs.emulator_only)
     # NOTE: this job used `macos-13`, which GitHub has since retired — the job sat "queued" forever
     # and never ran, so the Android suite and the assemble guard were never actually exercised
     # in CI (same class as #37: a gate that looks configured but never executes). Ubuntu runners ship
@@ -520,6 +528,18 @@ jobs:
     outputs:
       active: ${{ steps.hold.outputs.active }}
     steps:
+      # A version means "promote this", the other two mean "only test". Promotion waits for this job, so a red one
+      # here stops it (osra#2100).
+      - name: Refuse a version together with an emulator series
+        env:
+          VERSION_CODE: ${{ inputs.version_code }}
+          EMULATOR_ONLY: ${{ inputs.emulator_only }}
+          E06_MODE: ${{ inputs.e06_mode }}
+        run: |
+          if [ -n "$VERSION_CODE" ] && { [ "$EMULATOR_ONLY" = true ] || [ -n "$E06_MODE" ]; }; then
+            echo "::error::version_code promotes a tested version, emulator_only and e06_mode start a test series. Give one or the other. Nothing was promoted."
+            exit 1
+          fi
       - uses: actions/checkout@v4
       - id: hold
         name: Read the publish hold

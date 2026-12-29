@@ -69,6 +69,7 @@ const GUARDIAN_NO_DEVICES = {
 
 const DEVICE_1 = {
   id: "dev-1",
+  pairedAt: new Date("2026-12-01T00:00:00Z"),
   childId: "child-1",
   platform: "android",
   pushToken: "fcm-token-1",
@@ -214,6 +215,8 @@ describe("DELETE /v1/devices/:id re-authentication (#742)", () => {
     expect(ok.json()).toEqual({ deleted: true, id: "dev-1" });
     expect(verifyTotpFresh).toHaveBeenCalledWith("parent-1", "enc-secret", "123456");
     expect(prismaMock.device.delete).toHaveBeenCalledWith({ where: { id: "dev-1" } });
+    // #2400: the family remembers when a paired device left it.
+    expect(prismaMock.family.updateMany).toHaveBeenCalledWith({ where: { id: expect.any(String) }, data: { membersChangedAt: expect.any(Date) } });
 
     await app.close();
   });

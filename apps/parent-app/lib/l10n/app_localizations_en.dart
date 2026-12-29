@@ -7201,6 +7201,11 @@ class AppLocalizationsEn extends AppLocalizations {
   String get resetPinMismatch => 'The two PINs don\'t match.';
 
   @override
+  String resetPinOpenIphone(String button) {
+    return 'Open OSRA Kids on your child\'s iPhone, then tap \"$button\" here.';
+  }
+
+  @override
   String get resetPinProof => 'Confirm it\'s you';
 
   @override
@@ -7263,6 +7268,59 @@ class AppLocalizationsEn extends AppLocalizations {
   String waitAfterReset(String time) {
     return 'Two-step verification was reset on your account. To protect your family, you can do this after $time.';
   }
+
+  @override
+  String familyDeletionTitle(String time) {
+    return 'Your family will be deleted on $time';
+  }
+
+  @override
+  String get familyDeletionMine =>
+      'Somebody with your password asked for this on the web. If you don\'t want it, cancel it here.';
+
+  @override
+  String get familyDeletionByOwner =>
+      'The owner asked for this on the web. If it surprises you, talk to the owner or cancel it here.';
+
+  @override
+  String familyDeletionOwnerOnly(String email) {
+    return 'The owner asked for this again on the web. This time only the owner can cancel. If you think the owner didn\'t ask for it, write to $email.';
+  }
+
+  @override
+  String get familyDeletionCancel => 'Cancel the deletion';
+
+  @override
+  String get familyDeletionCancelled => 'The deletion is cancelled';
+
+  @override
+  String get familyDeletionCancelledMine =>
+      'Nothing was deleted. If you didn\'t ask for it, somebody knows your password. Choose a new one now.';
+
+  @override
+  String get familyDeletionNothingDeleted => 'Nothing was deleted.';
+
+  @override
+  String get familyDeletionTooLate => 'This can\'t be cancelled any more';
+
+  @override
+  String get familyDeletionTooLateBody =>
+      'The deletion has started or is already finished.';
+
+  @override
+  String get familyDeletionEnded => 'Deletion stopped';
+
+  @override
+  String get familyDeletionEndedBody =>
+      'Nothing was deleted. If you still want to delete the family, ask for a new link.';
+
+  @override
+  String get familyDeletionEndedChanged =>
+      'Your password or a way to sign in was changed, so we stopped it. Nothing was deleted. If you still want to delete the family, ask for a new link.';
+
+  @override
+  String get familyDeletionEndedFamily =>
+      'Something in the family changed, so we stopped it. Nothing was deleted. If you still want to delete the family, ask for a new link.';
 
   @override
   String resetPinRecentChange(String time) {
