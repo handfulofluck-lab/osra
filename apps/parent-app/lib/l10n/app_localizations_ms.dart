@@ -5740,10 +5740,10 @@ class AppLocalizationsMs extends AppLocalizations {
   String get screenTimeTodayChip => 'Hari ini';
 
   @override
-  String get screenTimeLimitDaily => 'Harian';
+  String get screenTimeLimitDaily => 'harian';
 
   @override
-  String get screenTimeLimitWeekend => 'Hujung minggu';
+  String get screenTimeLimitWeekend => 'hujung minggu';
 
   @override
   String alertBodySearchFlagged(String engine) {
@@ -7378,6 +7378,10 @@ class AppLocalizationsMs extends AppLocalizations {
   @override
   String get familyDeletionEndedChanged =>
       'Kata laluan atau cara log masuk anda telah berubah, jadi kami menghentikannya. Tiada apa-apa dipadam. Jika anda masih mahu memadam keluarga, minta pautan baharu.';
+
+  @override
+  String get familyDeletionEndedUsed =>
+      'Seseorang menggunakan akaun anda dalam apl OSRA, jadi kami menghentikan pemadaman. Tiada apa-apa dipadam. Jika anda masih mahu memadam keluarga, minta pautan baharu.';
 
   @override
   String get familyDeletionEndedFamily =>

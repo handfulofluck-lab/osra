@@ -4140,6 +4140,7 @@
   "familyDeletionEnded": "Suppression arrêtée",
   "familyDeletionEndedBody": "Rien n’a été supprimé. Si vous voulez toujours supprimer la famille, demandez un nouveau lien.",
   "familyDeletionEndedChanged": "Votre mot de passe ou un moyen de connexion a changé, nous avons donc arrêté la suppression. Rien n’a été supprimé. Si vous voulez toujours supprimer la famille, demandez un nouveau lien.",
+  "familyDeletionEndedUsed": "Quelqu’un a utilisé votre compte dans l’application OSRA, nous avons donc arrêté la suppression. Rien n’a été supprimé. Si vous souhaitez toujours supprimer la famille, demandez un nouveau lien.",
   "familyDeletionEndedFamily": "Quelque chose a changé dans la famille, nous avons donc arrêté la suppression. Rien n’a été supprimé. Si vous voulez toujours supprimer la famille, demandez un nouveau lien.",
   "resetPinRecentChange": "Votre mot de passe ou vos codes de connexion ont changé récemment. Pour protéger votre famille, vous pourrez réinitialiser un code parental après {time}.",
   "resetPinLimit": "Trop de réinitialisations du code sur cet appareil. Réessayez après {time}.",

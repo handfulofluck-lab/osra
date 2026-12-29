@@ -2,7 +2,6 @@ import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
-import 'package:intl/intl.dart';
 
 import '../../api/models.dart';
 import '../../api/permission_errors.dart';
@@ -11,6 +10,7 @@ import '../../providers/auth_provider.dart' show apiClientProvider;
 import '../../providers/family_provider.dart';
 import '../../theme/app_tokens.dart';
 import '../../widgets/layout_helpers.dart';
+import '../../widgets/time_entry.dart' show phoneDayAndClock;
 import 'consent_step.dart';
 
 /// Result of a completed withdrawal, carried back from the confirmation
@@ -26,7 +26,7 @@ class ConsentRevokeResult {
 
 String formatConsentTime(BuildContext context, DateTime? at) => at == null
     ? context.l10n.timeUnknown
-    : DateFormat.yMMMd(context.localeName).add_Hm().format(at.toLocal());
+    : phoneDayAndClock(context, at);
 
 /// True when the screen offers to grant consent — for every state except a
 /// healthy active record (issue #437 part B; `expiring` added on review,

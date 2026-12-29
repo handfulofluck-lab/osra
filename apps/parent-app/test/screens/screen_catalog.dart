@@ -242,6 +242,7 @@ final _home = [
   ScreenCase('home.family-deletion-cancelled-guardian',
       route: '/', routes: (f) => _familyDeletion(f, byMe: false), open: (d) => d.tap('familyDeletionCancel')),
   ScreenCase('home.family-deletion-ended', route: '/', routes: (f) => _familyDeletionEnded(f, reason: 'ended_changed')),
+  ScreenCase('home.family-deletion-ended-used', route: '/', routes: (f) => _familyDeletionEnded(f, reason: 'ended_used')),
   ScreenCase('home.family-deletion-ended-family', route: '/', routes: (f) => _familyDeletionEnded(f, reason: 'ended_family')),
   ScreenCase('home.family-deletion-ended-guardian', route: '/', routes: (f) => _familyDeletionEnded(f)),
   ScreenCase('home.family-deletion-too-late',
@@ -349,6 +350,9 @@ final _alerts = [
   // #2517: repeated blocked app and blocked site attempts in P-14 list, legacy list, detail pages, and legacy dialog.
   ScreenCase('alerts.blocked-grouped',
       route: '/alerts', routes: (f) => f.routes(alerts: [f.blockedAppGrouped, f.blockedSiteGrouped])),
+  // #2519 (UI/UX 8182778483): P-14 Alerts list showing a blocked site with a visible site name and 3 tries.
+  ScreenCase('alerts.web-site-three-tries',
+      route: '/alerts', routes: (f) => f.routes(alerts: [f.blockedSiteThreeTries])),
   ScreenCase('alerts.blocked-grouped-legacy',
       route: '/alerts',
       overrides: [p14AlertsEnabledProvider.overrideWithValue(false)],
