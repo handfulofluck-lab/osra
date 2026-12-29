@@ -11,6 +11,7 @@ import '../../theme/app_tokens.dart';
 import '../../api/permission_errors.dart';
 import '../children/child_platform.dart';
 import '../children/iphone_app_details_card.dart';
+import '../../widgets/time_entry.dart' show phoneDayAndClock;
 
 /// Roadmap 3.5: the durable usage model in the parent app. One screen carries
 /// both reads, because they share the 7/14/30-day window:
@@ -531,7 +532,7 @@ class _SiteTile extends StatelessWidget {
   Widget build(BuildContext context) {
     final l10n = context.l10n;
     String fmt(DateTime ts) =>
-        DateFormat.MMMd(context.localeName).add_Hm().format(ts.toLocal());
+        phoneDayAndClock(context, ts, day: DateFormat.MMMd(context.localeName));
     final count = group.count;
     final times = group.newest == null
         ? l10n.timeUnknown
