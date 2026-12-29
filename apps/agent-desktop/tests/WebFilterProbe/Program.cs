@@ -357,7 +357,7 @@ internal static class Api
             pieces = text[..end].Contains("Transfer-Encoding: chunked", StringComparison.OrdinalIgnoreCase);
         }
         var alert = text.StartsWith("POST /v1/alerts/internal ", StringComparison.Ordinal);
-        if (alert) Console.WriteLine($"alert={text[(end + 4)..]}");
+        if (alert) Console.WriteLine($"alert={text[(end + 4)..]}\ntaken at {DateTime.Now:HH:mm:ss}");
         var path = text.Split(' ', 3) is [_, var asked, _] ? asked : "";
         var receipt = commands is not null && path.EndsWith("/ack", StringComparison.Ordinal);
         if (receipt) Console.WriteLine($"receipt={path.Split('/')[^2]} {text[(end + 4)..].ReplaceLineEndings(" ")}");

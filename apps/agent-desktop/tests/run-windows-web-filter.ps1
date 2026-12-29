@@ -1252,10 +1252,11 @@ try {
     # No contents, only how many and what went wrong: did the service not send, or did the server's stand-in not take it?
     Write-Host "Told: $toldBefore before the starts, $told after two crashes, $(Get-Told) now. The server's stand-in runs: $(-not $api.HasExited)"
     Get-Content "$LogDir\api.out.txt" | Where-Object { $_ -like 'failed*' } | Group-Object | ForEach-Object { Write-Host "  it wrote $($_.Count) times: $($_.Name)" }
+    Get-Content "$LogDir\api.out.txt" | Where-Object { $_ -like 'taken at*' } | Select-Object -Last 1 | ForEach-Object { Write-Host "  the last one: $_" }
     Get-Content "$LogDir\api.err.txt" | Select-Object -First 1 | ForEach-Object { Write-Host "  its error: $_" }
     Get-WinEvent -FilterHashtable @{ LogName = 'Application'; StartTime = $crashes } -ErrorAction SilentlyContinue |
-        Where-Object { $_.Message -match 'After an update the web filter did not come on|The web filter cannot run' } | Sort-Object TimeCreated |
-        ForEach-Object { Write-Host "  $($_.TimeCreated.ToString('HH:mm:ss')) service: $(if ($_.Message -match 'After an update') { 'the third start opened the computer and tells the parent' } else { 'the filter cannot run' })" }
+        Where-Object { $_.Message -match 'After an update the web filter did not come on|The web filter cannot run|notice to the parent' } | Sort-Object TimeCreated |
+        ForEach-Object { Write-Host "  $($_.TimeCreated.ToString('HH:mm:ss')) service: $([regex]::Match($_.Message, '(After an update|The web filter cannot run|(A|The) notice to the parent)[^.;:\r\n]*').Value)" }
     & taskkill.exe /F /PID $holder.Id | Out-Null
     Assert-Ok 'update, crashes, port free again: the filter comes on by itself, and nothing is counted any more' ((Wait-Until 150 { (Test-Blocked $blocked) -and $null -eq (Get-UpdateStarts) }) -gt 0)
 

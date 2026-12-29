@@ -36,6 +36,7 @@ internal sealed class WebFilterService : BackgroundService
     private readonly HourlyAlert _bypassed;
     private readonly HourlyAlert _cannotRun;
     private volatile bool _stoppedAnswering;
+    private volatile bool _noticeLost;
     private int _failures;
 
     public WebFilterService(ILogger<WebFilterService> log, LocalRuleStore store, ApiClient api, AgentConfig config)
@@ -380,6 +381,10 @@ internal sealed class WebFilterService : BackgroundService
             Body = body,
             Metadata = new Dictionary<string, object> { ["type"] = type },
         });
+        // Once, and not at every try: a computer can be without a network for days.
+        if (!arrived && !_noticeLost) _log.LogWarning("A notice to the parent did not arrive. It goes again at a later check");
+        if (arrived && _noticeLost) _log.LogWarning("The notice to the parent has arrived now");
+        _noticeLost = !arrived;
         return arrived ? Sent.Arrived : Sent.Failed;
     }
 

@@ -1,4 +1,5 @@
 using FamilyShield.Agent.Services;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using Xunit;
 
@@ -126,6 +127,34 @@ public sealed class WebFilterServiceTests : IDisposable
         // The filter answered, so nothing is counted any more.
         Assert.Null(_filter.Computer.Registry.Get(UpdateStarts.KeyPath, UpdateStarts.ValueName));
         Assert.False(starts.TooMany);
+    }
+
+    // Whoever reads the log can see whether the parent was told. Mutants: say nothing; say it at every try.
+    [Fact]
+    public void ANoticeThatDidNotArriveIsWrittenDownOnce()
+    {
+        var log = new Lines();
+        _filter.Server.Fails = new InvalidOperationException("made up");
+        using var service = new WebFilterService(log, _store, _api,
+            new AgentConfig { ChildId = "child-1", DeviceId = "device-1" }, _filter.Controller, () => { });
+        _api.Offline = true;
+        service.Tick(Now);
+        service.Tick(Now.AddMinutes(2));
+        Assert.Equal(2, _api.Alerts.Count);
+        Assert.Single(log.Written, line => line.StartsWith("A notice to the parent did not arrive", StringComparison.Ordinal));
+        Assert.DoesNotContain("The notice to the parent has arrived now", log.Written);
+        _api.Offline = false;
+        service.Tick(Now.AddMinutes(4));
+        Assert.Single(log.Written, line => line == "The notice to the parent has arrived now");
+    }
+
+    private sealed class Lines : ILogger<WebFilterService>
+    {
+        public System.Collections.Concurrent.ConcurrentQueue<string> Written { get; } = new();
+        public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+        public bool IsEnabled(LogLevel logLevel) => true;
+        public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception,
+            Func<TState, Exception?, string> formatter) => Written.Enqueue(formatter(state, exception));
     }
 
     // Mutant: a count that somebody damaged counts as none, and the computer stays without internet.
