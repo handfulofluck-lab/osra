@@ -41,8 +41,8 @@ can be one message or two. The phone can't tell, so it can't decide alone that a
    concerning message that came by notification can stand for **one** line of the open chat, once and for 48 hours. The
    line is only shown when the phone and its pairing, the app, the copy of the app, the name and the words are the same.
    The name is compared letter by letter and must be a real one: no name, "unknown" or a hidden number never matches. A
-   line the child wrote never uses it, and a line written later than the message was read notifies. Points 2 to 6 hold here too. A line from a
-   notification always notifies.
+   line the child wrote never uses it, and a line written later than the message was read notifies. Points 2 to 6 hold
+   here too. A line from a notification always notifies.
 
 ## Alternatives
 

@@ -157,7 +157,7 @@ export const RESTORE_INVENTORY: Record<string, Answer> = {
   SocialEvent: {
     safe: { [BY_AGE]: "contact previewCipher contextCipher" },
     fact: "id childId app severity modelVersion lang topCategory topScore cutoff path aiStatus aiReason templateHash contactUncertain direction origin replayKey "
-      + "alertSettledAt capturedAt writtenAt concernTypes createdAt",
+      + "alertSettledAt capturedAt writtenAt noticeDeviceId noticeUsedById concernTypes createdAt",
   },
   DeviceApp: { safe: { [REPORTED]: "packageId label isSystem essential icon" }, fact: "id deviceId updatedAt" },
   // Written by the server or a phone, never by a parent. They go with the family, parent, child or device that is in the record.
