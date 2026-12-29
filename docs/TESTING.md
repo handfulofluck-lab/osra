@@ -1045,9 +1045,28 @@ server name at `127.0.0.1`, so production is never contacted. Rows:
 - on Windows 11 only: the three browsers with open windows, and an SSTP VPN that the child makes in Windows' own settings
   with a DNS server of its own that would open the blocked site. The other end is `WebFilterProbe`. Only the VPN's own network
   goes through the tunnel, not all traffic;
+- an update as the service does it, with its rules for that time in place: a program asks for the blocked site ten times a
+  second and never gets an address, the filter is back afterwards and those rules are gone. That an update which never comes
+  ends after ten minutes is a unit test;
+- those rules while the old service still runs (its own questions pass) and with no service: questions over IPv4 and IPv6 are
+  stopped, and none of the three browsers opens the blocked site. When the service that comes back can't run its filter, the
+  computer has its internet after the second try and the parent is told. **Not tested here:** Windows' fast startup, which is on
+  the list for the check by hand;
+- the same rules with no service at all: no name is answered, and the removal takes them away;
+- a removal when OSRA itself is broken. The steps for it lie in the installer file (`installer/WayOut`), so they need neither the
+  service nor its folder. With the rules for an update in place, the service's program is missing, damaged after a crash (then the
+  DNS lists go back too, for IPv4 and IPv6, also those of a network card that isn't there now; a package without that step
+  shows that these rows can fail), stopped by hand or switched off by hand; another program answers in its place; the service hangs (that
+  is a case of its own and not "can't run"); others could have read the name it answers under; a program of the child asks for
+  that place all the time; the service's entry in Windows names another program, which must not be started; and a later step of the removal fails, so that Windows puts OSRA back. Each time names are answered again, and the
+  installer's log says whether the service can run. An update must not use these steps. **Not tested here:** a removal in Windows'
+  safe mode, where services don't start. Only a unit test covers it, and it is on the list for the check by hand;
 - on Windows 11 only: ten rounds of "VPN on, VPN off, stop the service", and a removal right after a VPN. Five seconds later no
   connection may have a DNS list that starts with this computer, for IPv4 and for IPv6. In one run Windows had brought such a list
-  back; since then the service looks for a second whether it stays away, and the log of the run says how often it did not;
+  back; since then the service looks for a second whether it stays away, and the log of the run says how often it did not. Windows calls the
+  service stopped only after that second; before 28 Dec 2026 its process could end while the lists were still being put back.
+  What each connection had after the stop stays written down until the next start has looked, so a list that comes back later is
+  replaced by the family's own too;
 - ten stops of the service: in the moment in which Windows calls it stopped, every DNS list is back;
 - five stops that are cut off between IPv4 and IPv6, as Windows may do when the computer shuts down: the next start and a normal
   stop bring both back. A real restart in the middle of a stop is part of the check by hand;
@@ -1081,7 +1100,7 @@ account without a password; and a removal during a lock. Three programs try all 
 Windows' three programs and the desktop, also while the page and its helper start again after a crash and at a later lock: one
 of the same person with ordinary rights and one in a second standard account must get no right at all. The third runs as
 administrator and gets some. That is **not a pass but the known limit**: whoever is an administrator can switch OSRA off anyway.
-The resolution is changed while the page is on its own desktop: it covers the whole screen within two seconds, and what is typed stays.
+The page of a used-up day comes there too, and goes when a parent gives more time. The resolution is changed while the page is on its own desktop: it covers the whole screen within two seconds, and what is typed stays.
 The same script has a second part (`-Part lock-help`, a job of its own): Windows doesn't let its three programs come to the
 page. The value `LockPageNotes` in `HKLM\SOFTWARE\OSRA`, which only an administrator can write, says how many of them still
 may, so every run has the refusal from the start and the one in the middle. The page then speaks by itself and has number keys;
@@ -1097,7 +1116,10 @@ computer gets an answer from the service with the server out of reach, and says 
 stays for a wrong PIN and without the service, and opens for the PIN from before the update.
 It is still the same window after the screen time has been checked, once a minute. A standard account tries to read,
 write, delete and copy the file, before the update (it must get a yes, or the check proves nothing) and after it. The PIN
-pages share one count: the fifth wrong PIN has a wait of a minute, which a restart of the service does not end. The removal
+pages share one count: the fifth wrong PIN has a wait of a minute, which a restart of the service does not end. A
+store in the account's own folder must go, and must not decide about a page. A used-up daily limit
+must show the page until a parent gives more time, and again when that is used too; also for a program that starts in a
+time zone where it is another day. The run writes down whether a standard account may change the time zone. The removal
 must leave nothing in the folder. An OSRA folder that was there before the installation stays, empty: Windows
 Installer removes only what it made. So the script begins without one. The desktop there belongs to an administrator, and nothing is paired with the real server:
 pairing and the PIN in the child's own standard account are step 2 of the check by hand.
@@ -2132,6 +2154,16 @@ First run on Karim's MacBook and iPhone 13, 11 Nov 2026 (#372). The ids are the 
    Record the device OS and build, whether the failsafe registered, and whether the Screen Time rules that were
    already active still apply after release. The Swift tests cover explicit exemptions. Verify Apple's automatic
    exemption for Kids on the handset.
+
+9. **School hours and routines (#1627).** On the signed test iPhone, with Karim's own yes for the run. No build goes
+   to a family before these four rows are green:
+   - School hours run: Phone opens (don't place a call), and OSRA Kids opens with SOS in reach. Record the family's
+     always-allowed list too, because it adds exceptions.
+   - A routine runs and gets a new end time in the Parent app: the phone is still blocked two minutes later. iOS may
+     send the end of the replaced interval late, and that end clears the shield.
+   - The window ends without internet, after a restart, and after a new time zone. Removing the phone from the family
+     ends the block at once.
+   - School hours end while bedtime, a routine or a Lock runs: the phone stays blocked.
 
 ### iPhone ring (#750): KR01 and the §1 escape rows
 

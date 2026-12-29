@@ -96,6 +96,8 @@ internal static class LockPageProgram
     private static (string Title, string Text) Words(PageReason reason) => reason switch
     {
         PageReason.Paused => (AgentStrings.OverlayPausedTitle(), AgentStrings.OverlayPausedMessage()),
+        PageReason.Bedtime => (AgentStrings.AppName(), AgentStrings.OverlayBedtimeMessage()),
+        PageReason.UsedUp => (AgentStrings.AppName(), AgentStrings.OverlayScreenTimeMessage()),
         PageReason.WoundDown => (AgentStrings.AppName(), AgentStrings.OverlayWindDownMessage()),
         _ => (AgentStrings.OverlayLockedTitle(), AgentStrings.OverlayLockedMessage()),
     };

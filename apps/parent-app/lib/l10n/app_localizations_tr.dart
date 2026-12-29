@@ -947,6 +947,21 @@ class AppLocalizationsTr extends AppLocalizations {
   }
 
   @override
+  String alertTitleConsentWithdrawn(String child) {
+    return 'OSRA $child için durdu';
+  }
+
+  @override
+  String alertBodyConsentWithdrawn(String who, String child) {
+    return '$who, $child için verilen onayı geri çekti. SOS, uyarılar, konum, kurallar ve Kilit, $child adlı çocuğun cihazlarında çalışmayı durdurur. OSRA, $child hakkında yeni veri toplamaz. Daha önce toplanan veriler bu işlemle silinmez. $who, OSRA uygulamasında yeniden onay verebilir; ardından OSRA yeniden çalışmaya başlar.';
+  }
+
+  @override
+  String alertBodyConsentWithdrawnNoName(String child) {
+    return 'Aile sahibi, $child için verilen onayı geri çekti. SOS, uyarılar, konum, kurallar ve Kilit, $child adlı çocuğun cihazlarında çalışmayı durdurur. OSRA, $child hakkında yeni veri toplamaz. Daha önce toplanan veriler bu işlemle silinmez. Aile sahibi, OSRA uygulamasında yeniden onay verebilir; ardından OSRA yeniden çalışmaya başlar.';
+  }
+
+  @override
   String get p04AddTitle => 'Çocuk ekle';
 
   @override
@@ -2309,10 +2324,6 @@ class AppLocalizationsTr extends AppLocalizations {
   String get mfaReauthTitle => 'Kimliğinizi doğrulayın';
 
   @override
-  String get mfaReauthExplanation =>
-      'Şifrenizi veya güncel bir kimlik doğrulama kodu girin.';
-
-  @override
   String get mfaReauthCode => 'Kimlik doğrulama kodu';
 
   @override
@@ -2321,6 +2332,10 @@ class AppLocalizationsTr extends AppLocalizations {
 
   @override
   String get mfaReauthFailed => 'Bu şifre veya kod kabul edilmedi.';
+
+  @override
+  String get mfaReauthBoth =>
+      'Şifrenizi ve güncel bir kimlik doğrulama kodu girin.';
 
   @override
   String get mfaReauthPasswordExplanation =>
@@ -2367,8 +2382,7 @@ class AppLocalizationsTr extends AppLocalizations {
       'Bu kod kabul edilmedi. Telefonunuzun saatini kontrol edin ve sonraki kodu deneyin.';
 
   @override
-  String get mfaNotEnrolled =>
-      'Kurulumu yeniden başlatın — henüz kayıtlı bir kimlik doğrulayıcı yok.';
+  String get mfaNotEnrolled => 'Bu kurulum artık çalışmıyor. Yeniden başlatın.';
 
   @override
   String get mfaSessionError =>
@@ -3533,6 +3547,75 @@ class AppLocalizationsTr extends AppLocalizations {
       one: 'Son konum: $coords, 1 saatten uzun süre önce',
     );
     return '$_temp0';
+  }
+
+  @override
+  String alertSosBannerToday(String time) {
+    return 'Saat $time.';
+  }
+
+  @override
+  String alertSosBannerTodayLate(String time) {
+    return 'Saat $time. Geç ulaştı.';
+  }
+
+  @override
+  String alertSosBannerYesterday(String time) {
+    return 'Dün $time.';
+  }
+
+  @override
+  String alertSosBannerYesterdayLate(String time) {
+    return 'Dün $time. Geç ulaştı.';
+  }
+
+  @override
+  String alertSosBannerDate(String date, String time) {
+    return '$date $time.';
+  }
+
+  @override
+  String alertSosBannerDateLate(String date, String time) {
+    return '$date $time. Geç ulaştı.';
+  }
+
+  @override
+  String alertSosReceivedToday(String time) {
+    return 'Ulaşma saati: $time.';
+  }
+
+  @override
+  String alertSosReceivedYesterday(String time) {
+    return 'Ulaşma saati: dün $time.';
+  }
+
+  @override
+  String alertSosReceivedDate(String date, String time) {
+    return 'Ulaşma saati: $date $time.';
+  }
+
+  @override
+  String alertSosReceivedWhen(String when) {
+    return 'SOS uyarısı ulaştı ($when).';
+  }
+
+  @override
+  String get alertSosLocationNoTime =>
+      'Bu konumun alındığı zaman bilinmiyor. Haritada görmek için dokunun.';
+
+  @override
+  String alertSosWhereNoTime(String coords) {
+    return 'Son konum: $coords. Bu konumun alındığı zaman bilinmiyor.';
+  }
+
+  @override
+  String alertSosPressedWhen(String when) {
+    return 'SOS düğmesine basıldı ($when).';
+  }
+
+  @override
+  String alertSosPressedLate(String when) {
+    return 'SOS düğmesine basıldı ($when). Uyarı geç ulaştı.';
   }
 
   @override
@@ -5925,6 +6008,16 @@ class AppLocalizationsTr extends AppLocalizations {
   }
 
   @override
+  String alertCrossingWasAt(String time) {
+    return 'Bu, $time saatinde oldu.';
+  }
+
+  @override
+  String alertCrossingWasOn(String date, String time) {
+    return 'Bu, $date günü $time saatinde oldu.';
+  }
+
+  @override
   String alertBodySocialConcern(String app) {
     return '$app içinde bir güvenlik endişesi algılandı.';
   }
@@ -7208,6 +7301,11 @@ class AppLocalizationsTr extends AppLocalizations {
   @override
   String get resetPinNotPaired =>
       'Çocuğunuzun telefonu artık bağlı değil. Önce yeniden eşleştirin.';
+
+  @override
+  String waitAfterReset(String time) {
+    return 'Hesabınızın iki adımlı doğrulaması sıfırlandı. Ailenizi korumak için bunu şu zamandan sonra yapabilirsiniz: $time.';
+  }
 
   @override
   String resetPinRecentChange(String time) {

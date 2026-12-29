@@ -55,6 +55,7 @@ public sealed class ServiceLink
     private (string Id, TaskCompletionSource<bool> Answer)? _open;
     private (string Id, TaskCompletionSource<PairingAnswer> Answer, Action Waiting)? _pair;
     private volatile bool _pinSet;
+    private volatile TrayMessages.PagePayload? _page;
 
     /// <param name="pairingFileExists">Everybody may see that the file is there; only the service may read it.</param>
     public ServiceLink(bool pairingFileExists) => PairingFileExists = pairingFileExists;
@@ -63,6 +64,9 @@ public sealed class ServiceLink
 
     /// <summary>The service's word, kept while the service is away.</summary>
     public bool PinSet => _pinSet;
+
+    /// <summary>The page that the service has last called due, kept while the service is away; null before its first word.</summary>
+    public PageDue? PageDue => _page?.Due;
 
     /// <summary>The service has said whether this computer is paired.</summary>
     public Task Known => _known.Task;
@@ -167,6 +171,9 @@ public sealed class ServiceLink
                 if (state.Paired) _saysPaired.TrySetResult();
                 _known.TrySetResult();
                 return true;
+            case TrayMessageKind.page_due:
+                _page = TrayMessages.Read<TrayMessages.PagePayload>(message);
+                return true;
             case TrayMessageKind.pin_result:
                 var pin = TrayMessages.Read<TrayMessages.PinResultPayload>(message);
                 lock (_gate)
@@ -214,6 +221,8 @@ internal static class TrayMessages
 
     public static TrayMessage State(bool paired, bool pinSet) => Make(TrayMessageKind.state, new { paired, pinSet });
 
+    public static TrayMessage Page(PageDue due) => Make(TrayMessageKind.page_due, new { due = due.ToString() });
+
     public static TrayMessage ChildAccount(string sid) => Make(TrayMessageKind.child_account, new { sid });
 
     public static TrayMessage PinCheck(string id, string entered) => Make(TrayMessageKind.pin_check, new { id, entered });
@@ -246,6 +255,9 @@ internal static class TrayMessages
         {
             case TrayMessageKind.state:
                 _ = Read<StatePayload>(message);
+                return true;
+            case TrayMessageKind.page_due:
+                if (!Enum.IsDefined(Read<PagePayload>(message).Due)) throw new InvalidDataException("Unknown page.");
                 return true;
             case TrayMessageKind.pin_check:
                 var check = Read<PinCheckPayload>(message);
@@ -295,6 +307,11 @@ internal static class TrayMessages
     {
         [System.Text.Json.Serialization.JsonRequired] public bool Paired { get; set; }
         [System.Text.Json.Serialization.JsonRequired] public bool PinSet { get; set; }
+    }
+
+    internal sealed class PagePayload
+    {
+        [System.Text.Json.Serialization.JsonRequired] public PageDue Due { get; set; }
     }
 
     internal sealed class PinCheckPayload

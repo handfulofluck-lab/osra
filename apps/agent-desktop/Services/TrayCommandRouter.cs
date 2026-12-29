@@ -53,7 +53,6 @@ public static class TrayCommandRouter
 public sealed class TrayUserActions
 {
     private readonly ServiceLink _service;
-    private readonly LocalRuleStore _store;
     private readonly ILogger<TrayUserActions> _log;
     private CancellationTokenSource? _windDownCts;
     private bool _pinRefusalLogged;
@@ -65,11 +64,10 @@ public sealed class TrayUserActions
     internal Action<bool> SosResult = _ => { };
     internal string? LastArmRefusal { get; private set; }
 
-    public TrayUserActions(ServiceLink service, LocalRuleStore store, ILogger<TrayUserActions> log)
+    public TrayUserActions(ServiceLink service, ILogger<TrayUserActions> log)
     {
         _service = service;
         ShowOverlay = (title, message) => LockOverlay.Show(LockReason.Parent, title, message, service.CheckPinAsync, service.OpenAsync);
-        _store = store;
         _log = log;
     }
 
@@ -77,10 +75,6 @@ public sealed class TrayUserActions
     {
         switch (message.Kind)
         {
-            case TrayMessageKind.rules:
-                var rules = message.Payload!.Value.Deserialize<RuleSetDto>();
-                if (rules is not null) _store.Sync(rules);
-                break;
             case TrayMessageKind.@lock:
                 if (HasParentPin("lock"))
                     ShowOverlay(AgentStrings.OverlayLockedTitle(), AgentStrings.OverlayLockedMessage());
