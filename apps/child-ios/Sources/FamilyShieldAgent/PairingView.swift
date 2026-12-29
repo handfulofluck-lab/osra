@@ -148,6 +148,8 @@ public struct AgentRootView: View {
     /// #2030: the child's SOS. Its screen covers whatever this view shows, so a ring cannot take Cancel away.
     @StateObject private var sos = SosController.shared
     @State private var showSos = false
+    /// #2031: hidden until the server says it is on.
+    @StateObject private var help = HelpRequestController.shared
     /// #880: the ringing permission, asked here rather than cold at the first ring.
     @StateObject private var alarmPermission = AlarmRingingPermission(authorizer: AlarmRingingAuthorizer.alarmKit())
     #if canImport(ManagedSettings) && canImport(FamilyControls) && canImport(DeviceActivity)
@@ -180,6 +182,7 @@ public struct AgentRootView: View {
                                 sos.start()
                                 showSos = true
                             }
+                            HelpHomeSection(help: help) { help.isOpen = true }
                             Section(header: Text(L10n.tr("pair_section_title"))) {
                                 Label(L10n.tr("status_paired"), systemImage: "checkmark.circle.fill")
                                     .foregroundStyle(.green)
@@ -331,6 +334,9 @@ public struct AgentRootView: View {
         .fullScreenCover(isPresented: $showSos) {
             SosView(sos: sos) { showSos = false }
         }
+        .sheet(isPresented: $help.isOpen) {
+            HelpRequestView(help: help, sos: sos) { help.isOpen = false }
+        }
         .onAppear {
             identity = AgentIdentityStore.load()
             reopened = identity != nil
@@ -357,6 +363,7 @@ public struct AgentRootView: View {
             await LocationController.shared.reportGrant()
             syncedAt = RuleStore.syncedAt()
             leaveIfUnpaired()
+            Task { await refreshHelp() } // its own task: the line below can wait a minute
             await confirmRemovalWhileOpen()
         }
         // The grant changes in Settings or at the prompt; the controller reports it, the screen shows it.
@@ -371,6 +378,7 @@ public struct AgentRootView: View {
             sos.resume() // #2030: an SOS that is still waiting goes first
             // #690: iOS keeps a backgrounded app alive for hours, so the revocation check runs on resume too.
             Task { await refreshAfterResume() }
+            Task { await refreshHelp() }
         }
     }
 
@@ -383,13 +391,15 @@ public struct AgentRootView: View {
         await confirmRemovalWhileOpen()
     }
 
-    /// A first "removed" answer needs a second one a minute later (`DeviceRevocation`). While the app stays open,
-    /// it asks by itself, so nobody has to open it again.
+    /// A first "removed" answer needs a second one a minute later (`DeviceRevocation`).
     private func confirmRemovalWhileOpen() async {
-        guard let wait = DeviceRevocation.secondsUntilDue() else { return }
-        try? await Task.sleep(nanoseconds: UInt64((wait + 1) * 1_000_000_000))
-        guard !Task.isCancelled else { return }
-        await DeviceRevocation.confirmIfDue()
+        await DeviceRevocation.confirmWhileOpen()
+        leaveIfUnpaired()
+    }
+
+    /// #2031: this answer can be the first one that says "removed", so it leads to the pairing screen too.
+    private func refreshHelp() async {
+        await help.refreshWhileOpen()
         leaveIfUnpaired()
     }
 
@@ -414,6 +424,7 @@ public struct AgentRootView: View {
         identity = nil
         syncFailed = false
         pinConfigured = ParentPinStore.isConfigured
+        help.forget() // #2031: nothing of the old family waits for the next one
         SetupProgress.finish()
         settingUp = false
     }
