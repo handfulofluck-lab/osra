@@ -239,14 +239,19 @@ final p17SocialEnabledProvider = Provider<bool>((ref) => kEnableUxP17Social);
 
 /// The page's [SocialDraft] in a section, or the section's own one when it stands alone.
 ///
-/// Kept alive in the lazy list while it saves: a section that is scrolled away then still has to say how that ended.
-mixin _SocialDraftSection<T extends ConsumerStatefulWidget> on ConsumerState<T>, AutomaticKeepAliveClientMixin<T> {
+/// Kept alive in the lazy list while it saves and while its notice is shown: a section that is scrolled away then
+/// still has to say how the save ended, and its notice would go with it.
+mixin _SocialDraftSection<T extends ConsumerStatefulWidget>
+    on ConsumerState<T>, AutomaticKeepAliveClientMixin<T>, ChildVisitGuard<T> {
   SocialDraft? get pageDraft;
   SocialDraft? _own;
   late SocialDraft draft;
 
   @override
-  bool get wantKeepAlive => draft.savingMonitoring || draft.savingTrusted;
+  bool get wantKeepAlive => draft.savingMonitoring || draft.savingTrusted || hasVisitNotice;
+
+  @override
+  void visitNoticeClosed() => updateKeepAlive();
 
   @override
   void initState() {
@@ -304,7 +309,7 @@ class MonitoringTogglesSection extends ConsumerStatefulWidget {
 
 class _MonitoringTogglesSectionState
     extends ConsumerState<MonitoringTogglesSection>
-    with AutomaticKeepAliveClientMixin, _SocialDraftSection, ChildVisitGuard {
+    with AutomaticKeepAliveClientMixin, ChildVisitGuard, _SocialDraftSection {
   static const _bannerDismissedKey = 'social_new_apps_banner_dismissed_v1';
 
   @override
@@ -705,6 +710,9 @@ class _MonitoringTogglesSectionState
             onRetry: () => ref.invalidate(rulesProvider(widget.childId)),
           ),
           data: (ruleSet) => inventory.when(
+            // Every save refreshes the family, and the list of apps with it. A spinner in its place made the page jump,
+            // took this section off the screen and "Monitoring saved" with it (#2550).
+            skipLoadingOnReload: true,
             loading: () => const Padding(
                 padding: EdgeInsets.all(AppSpace.lg),
                 child: Center(child: CircularProgressIndicator())),
@@ -1213,7 +1221,7 @@ class AllowlistSection extends ConsumerStatefulWidget {
 }
 
 class _AllowlistSectionState extends ConsumerState<AllowlistSection>
-    with AutomaticKeepAliveClientMixin, _SocialDraftSection, ChildVisitGuard {
+    with AutomaticKeepAliveClientMixin, ChildVisitGuard, _SocialDraftSection {
   @override
   SocialDraft? get pageDraft => widget.draft;
   bool get _saving => draft.savingTrusted;

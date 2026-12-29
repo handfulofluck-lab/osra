@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:familyshield_parent/app.dart';
 import 'package:familyshield_parent/features/social/social_screen.dart';
 import 'package:familyshield_parent/l10n/app_localizations.dart';
@@ -22,6 +24,7 @@ void main() {
   final saveApps = key('socialSaveMonitoring');
   final saveContacts = key('socialSaveAllowlist');
   final telegram = key('socialAppRow-telegram');
+  const phone = Size(400, 800);
 
   late Map<String, dynamic> stored;
   late FakeApiClient api;
@@ -29,6 +32,7 @@ void main() {
   late GoRouter router;
   Object? Function(RecordedRequest)? answerSave;
   Object? Function()? answerRead;
+  var concerns = 0;
 
   Object? store(RecordedRequest r) {
     final other = answerSave?.call(r);
@@ -41,6 +45,7 @@ void main() {
     SharedPreferences.setMockInitialValues({'social_new_apps_banner_dismissed_v1': true});
     answerSave = null;
     answerRead = null;
+    concerns = 0;
     stored = {...ruleSetPayload('child-1', contactAllowlist: ['111']), 'rulesVersion': 4};
     api = FakeApiClient({
       ...standardRoutes(),
@@ -49,6 +54,24 @@ void main() {
           installedAppsPayload(apps: [installedAppJson('org.telegram.messenger', 'Telegram')]),
       'PUT /v1/rules/child-1': store,
       'PATCH /v1/rules/child-1': store,
+      'GET /v1/social/events': (_) => {
+            'items': [
+              for (var i = 0; i < concerns; i++)
+                {
+                  'id': 'event-$i',
+                  'childId': 'child-1',
+                  'deviceId': 'dev-1',
+                  'app': 'whatsapp',
+                  'sender': 'Sender $i',
+                  'text': 'Message $i',
+                  'direction': 'received',
+                  'severity': 'high',
+                  'concerns': ['grooming'],
+                  'capturedAt': '2026-12-29T10:00:00.000Z',
+                },
+            ],
+            'total': concerns,
+          },
       'GET /v1/digests/prefs': (_) => {
             'dailyEmail': true,
             'weeklyEmail': false,
@@ -196,22 +219,65 @@ void main() {
       expect(enabled(tester, saveApps), isTrue);
     });
 
-    testWidgets('the choice is still there when its part of the page was taken apart and built anew', (tester) async {
-      await open(tester, page, size: const Size(600, 340));
-      await tap(tester, telegram);
+    // Ahmed's rows (osra#2551): with 40 concerns under the apps, scrolling alone lost the choice.
+    Future<void> scrollTo(WidgetTester tester, {required bool end}) async {
       final list = tester.state<ScrollableState>(find
           .descendant(of: key('socialSectionsList'), matching: find.byWidgetPredicate((w) => w is Scrollable))
           .first);
+      for (var i = 0; i < 3; i++) {
+        list.position.jumpTo(end ? list.position.maxScrollExtent : 0);
+        await tester.pumpAndSettle();
+      }
+    }
+
+    testWidgets('scrolling past 40 concerns and back keeps the app off, and Save sends it', (tester) async {
+      concerns = 40;
+      await open(tester, page, size: phone);
+      await tap(tester, telegram);
       final section = tester.state(find.byType(MonitoringTogglesSection));
-      list.position.jumpTo(list.position.maxScrollExtent);
-      await tester.pumpAndSettle();
-      list.position.jumpTo(list.position.maxScrollExtent);
-      await tester.pumpAndSettle();
+      await scrollTo(tester, end: true);
       expect(section.mounted, isFalse, reason: 'the row is about a section that is built anew');
-      list.position.jumpTo(0);
-      await tester.pumpAndSettle();
+      await scrollTo(tester, end: false);
       expect(on(tester), isFalse);
-      expect(enabled(tester, saveApps), isTrue);
+      await tap(tester, saveApps);
+      expect((stored['socialMonitoring'] as Map)['telegram'], isFalse);
+      expect(find.text(en.monitoringSaved), findsOneWidget);
+      expect(saveApps, findsOneWidget, reason: 'the page does not jump away from what was saved');
+    });
+
+    testWidgets('scrolling past 40 concerns and back keeps the change to the contacts', (tester) async {
+      concerns = 40;
+      await open(tester, page, size: phone);
+      await scrollTo(tester, end: true);
+      tester.widget<InputChip>(find.byType(InputChip)).onDeleted!();
+      await tester.enterText(find.byType(TextField), '333');
+      await tester.pumpAndSettle();
+      FocusManager.instance.primaryFocus?.unfocus(); // a field with the cursor in it is never taken apart
+      await tester.pumpAndSettle();
+      final section = tester.state(find.byType(AllowlistSection));
+      await scrollTo(tester, end: false);
+      expect(section.mounted, isFalse);
+      await scrollTo(tester, end: true);
+      await tap(tester, saveContacts);
+      expect(stored['contactAllowlist'], ['333']);
+    });
+
+    testWidgets("a refresh in between keeps the choice and another parent's change", (tester) async {
+      await open(tester, page);
+      await tap(tester, telegram);
+      stored = {
+        ...stored,
+        'rulesVersion': 5,
+        'socialMonitoring': {'whatsapp': false},
+      };
+      container.invalidate(rulesProvider('child-1'));
+      for (var i = 0; i < 5; i++) {
+        await tester.pump(const Duration(milliseconds: 50));
+      }
+      expect(on(tester), isFalse);
+      await tap(tester, saveApps);
+      expect(stored['socialMonitoring'], containsPair('telegram', false));
+      expect(stored['socialMonitoring'], containsPair('whatsapp', false));
     });
 
     for (final (name, change, button, saved) in <(String, Future<void> Function(WidgetTester), Finder, String)>[
@@ -250,6 +316,45 @@ void main() {
       await tap(tester, saveApps);
       expect(find.text(en.monitoringSaved), findsNothing);
       expect(find.text(en.saveFailedServer), findsOneWidget);
+    });
+
+    testWidgets('leaving while a save is on its way does not ask, unless something else is unsaved', (tester) async {
+      final answer = Completer<Object?>();
+      answerSave = (_) => FakeDeferred(answer.future);
+      await open(tester, page);
+      await tap(tester, telegram);
+      await tap(tester, saveApps);
+      await tester.enterText(find.byType(TextField), '333');
+      await tester.pumpAndSettle();
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(question, findsOneWidget);
+      await stay(tester);
+
+      await tester.enterText(find.byType(TextField), '');
+      await tester.pumpAndSettle();
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(question, findsNothing);
+      expect(pageIs('/child/child-1/reports'), isTrue);
+      answer.complete(stored);
+      await tester.pumpAndSettle();
+      expect(key('unsavedChildNotice'), findsOneWidget, reason: 'the server kept the old value');
+    });
+
+    testWidgets('a save that fails while its part is scrolled away keeps its Retry', (tester) async {
+      final answer = Completer<Object?>();
+      concerns = 40;
+      await open(tester, page, size: phone);
+      await tap(tester, telegram);
+      answerSave = (_) => FakeDeferred(answer.future);
+      await tap(tester, saveApps);
+      await scrollTo(tester, end: true);
+      expect(saveApps, findsNothing);
+      answer.complete(const FakeHttpError(500));
+      await tester.pumpAndSettle();
+      expect(key('unsavedChildNotice'), findsNothing);
+      expect(find.text(en.retry), findsOneWidget);
     });
   });
 
