@@ -247,6 +247,9 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('mfaSetupButton')));
     await tester.pumpAndSettle();
+    // The set-up asks for the password first (#894).
+    await tester.tap(find.text(en.cancel));
+    await tester.pumpAndSettle();
     totp = true;
     Navigator.of(tester.element(find.byType(MfaEnrollScreen))).pop();
     await tester.pumpAndSettle();

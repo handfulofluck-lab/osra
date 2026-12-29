@@ -81,6 +81,28 @@ public sealed class DesktopRestrictionStateTests
         Assert.True(state.NeedsFallback(7, again.AddMinutes(3).AddSeconds(20)));
     }
 
+    // Mutants: count from the old end; begin again with each Lock, so that the fallback never comes.
+    [Fact]
+    public void ALockThatStartsANewRoundGivesTheTrayItsTwentySecondsAgain()
+    {
+        var state = new DesktopRestrictionState();
+        void Send(TrayMessageKind kind, DateTime at)
+        {
+            state.ObserveDevice(new TrayMessage(kind), at);
+            state.Observe(7, new TrayMessage(kind), at);
+        }
+        state.MarkConnected(7, Start);
+        Send(TrayMessageKind.@lock, Start);
+        Send(TrayMessageKind.unlock, Start.AddMinutes(1));
+        state.MarkDisconnected(7, Start.AddHours(1));
+        var again = Start.AddHours(2);
+        Send(TrayMessageKind.@lock, again);
+        Assert.False(state.NeedsFallback(7, again.AddSeconds(19.9)));
+        Send(TrayMessageKind.@lock, again.AddSeconds(15));
+        Send(TrayMessageKind.pause, again.AddSeconds(16));
+        Assert.True(state.NeedsFallback(7, again.AddSeconds(20)));
+    }
+
     [Fact]
     public void PipeFailureReportsOncePerEpisode()
     {
