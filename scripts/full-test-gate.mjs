@@ -415,6 +415,31 @@ export function impostors(name, text) {
   return out;
 }
 
+/**
+ * One answer per pull request, by head. Once its head is known, whatever breaks off while posting (the fetch too)
+ * becomes a red answer for it: an old green must not stand because the results can't be read now. The others go on.
+ */
+export function look(list, { repo, posting, fetched, evaluate, say = console.log }) {
+  const answers = new Map();
+  let failed = false;
+  for (const p of list) {
+    const no = posting ? notPostable(p, repo) : "";
+    if (no) { say(`#${p.number}: nothing is posted, ${no}`); failed = true; continue; }
+    let a;
+    try {
+      if (!fetched(p)) { say(`#${p.number} has a newer head; its own run answers`); continue; }
+      a = evaluate(p);
+    } catch (e) {
+      if (!posting) throw e;
+      a = unread(p, e);
+      failed = true;
+    }
+    say(report(a));
+    answers.set(a.head, [...(answers.get(a.head) ?? []), a]);
+  }
+  return { answers, failed };
+}
+
 function main(args) {
   const value = (flag) => (args.includes(flag) ? args[args.indexOf(flag) + 1] : null);
   const repo = process.env.REPO ?? "handfulofluck-lab/osra";
@@ -434,22 +459,10 @@ function main(args) {
     list = pages(`repos/${repo}/pulls?state=open&base=main`).filter((p) => p.head.sha === sha || treeOf(p.head.sha) === tree);
   }
   if (!list.length) console.log("no open pull request has this head or tree");
-  const answers = new Map();
-  for (const p of list) {
-    const no = args.includes("--post") ? notPostable(p, repo) : "";
-    if (no) { console.error(`#${p.number}: nothing is posted, ${no}`); process.exitCode = 1; continue; }
-    if (!fetched(p)) { console.log(`#${p.number} has a newer head; its own run answers`); continue; }
-    let a;
-    try { a = evaluate(repo, p, lookBack); } catch (e) {
-      if (!args.includes("--post")) throw e;
-      // An old green must not stand because the results can't be read now.
-      a = unread(p, e);
-      process.exitCode = 1;
-    }
-    console.log(report(a));
-    answers.set(a.head, [...(answers.get(a.head) ?? []), a]);
-  }
-  if (args.includes("--post")) for (const same of answers.values()) {
+  const posting = args.includes("--post");
+  const { answers, failed } = look(list, { repo, posting, fetched, evaluate: (p) => evaluate(repo, p, lookBack) });
+  if (failed) process.exitCode = 1;
+  if (posting) for (const same of answers.values()) {
     // One that fails doesn't keep the others from being posted, but the job is red.
     try { post(repo, worst(same)); } catch (e) { console.error(`::error::${same[0].head}: ${e.message}`); process.exitCode = 1; }
   }
@@ -702,6 +715,11 @@ cat "${dir}/log"
     return said.join(", ");
   };
   const OLD = { id: 9 }, kept = { status: "completed", conclusion: "success" }, half = { status: "in_progress", conclusion: "success" };
+  const seen = (p) => answerOf("green", { number: p.number, head: p.head.sha });
+  const looked = (numbers, over) => {
+    const { answers, failed } = look(numbers.map((n) => ({ ...pull({ head: { sha: String(n).repeat(40) } }), number: n })), { repo, posting: true, fetched: () => true, evaluate: seen, say: () => {}, ...over });
+    return `${failed ? "failed: " : ""}${[...answers.values()].map((same) => `${worst(same).number} ${worst(same).state}`).join(", ")}`;
+  };
   const pull = (over = {}) => ({ state: "open", head: { sha: H }, base: { ref: "main", repo: { full_name: repo } }, auto_merge: null, ...over });
   const last = (over) => mergeStop({ repo, head: H, before: pull(), after: pull(), mainRead: O, mainNow: O, answer: answerOf("green"), now: END - 1, ...over }) || "go";
   const excepted = answerOf("excepted", { ends: END });
@@ -724,6 +742,11 @@ cat "${dir}/log"
     ["a red answer that is refused once is tried again", talk(OLD, answerOf("red"), "throw"), "PATCH completed failure, PATCH completed failure"],
     ["a first answer that is refused: the job fails", talk(null, answerOf("green"), "throw"), "POST completed success, ERROR"],
     ["a first waiting answer that comes back as success is made red", talk(null, answerOf("waiting"), kept), "POST in_progress -, PATCH completed failure"],
+    ["the fetch breaks off for one of two: red for it, the other goes on", looked([1, 2], { fetched: (p) => { if (p.number === 1) throw new Error("fetch"); return true; } }), "failed: 1 red, 2 green"],
+    ["reading breaks off for one of two", looked([1, 2], { evaluate: (p) => { if (p.number === 1) throw new Error("HTTP 502"); return seen(p); } }), "failed: 1 red, 2 green"],
+    ["the fetch breaks off for one of two with the same head: the worst is posted", looked([1, 1], { fetched: (() => { let n = 0; return () => { n += 1; if (n === 1) throw new Error("fetch"); return true; }; })() }), "failed: 1 red"],
+    ["a newer head is a skip, not a red", looked([1, 2], { fetched: (p) => p.number !== 1 }), "2 green"],
+    ["without posting a break-off stays an error", (() => { try { return looked([1], { posting: false, fetched: () => { throw new Error("fetch"); } }); } catch (e) { return `threw ${e.message}`; } })(), "threw fetch"],
     ["results that can't be read are posted red", checkBody(unread({ number: 7, head: { sha: H } }, new Error("HTTP 502"))).conclusion, "failure"],
     ["two pull requests, one head: the worst stands", worst([answerOf("green"), answerOf("red"), answerOf("waiting")]).state, "red"],
     ["two pull requests, one head: waiting before excepted", worst([excepted, answerOf("waiting")]).state, "waiting"],
