@@ -202,6 +202,8 @@ export const CapabilitiesSchema = z
     webFilter: IphoneWebFilterSchema.optional(),
     // #1627: iPhone only; see [withStoredAlwaysOpen].
     alwaysOpen: AlwaysOpenSchema.optional(),
+    // #2100: iPhone only; a report without it clears it.
+    preciseLocation: z.boolean().optional(),
   })
   .strict()
   .superRefine((value, ctx) => {
@@ -210,6 +212,9 @@ export const CapabilitiesSchema = z
     }
     if (value.childAccountNamed !== undefined && value.client.app !== "agent-desktop") {
       ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["childAccountNamed"], message: "the chosen account is a Windows desktop report" });
+    }
+    if (value.preciseLocation !== undefined && value.client.app !== "child-ios") {
+      ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["preciseLocation"], message: "the precise location switch is an iPhone report" });
     }
     if (value.groups !== undefined && value.client.app !== "child-ios") {
       ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["groups"], message: "app groups are an iPhone report" });
@@ -502,7 +507,7 @@ export function setupFor(
   if (!parsed.success || at == null) {
     return { reportedAt: null, stale: true, features: {}, missing: [], profiles: null, groups: null };
   }
-  const { client, grants, features, profiles, groups, alwaysOpen, webFilter, update, notificationsOffSince } = parsed.data;
+  const { client, grants, features, profiles, groups, alwaysOpen, webFilter, preciseLocation, update, notificationsOffSince } = parsed.data;
   // #2287: of all the updater's failures, only this one is something the parent can put right.
   const windowsTooOld = client.app === "agent-desktop" && update?.failureCode === "windows_too_old";
   const updateStatus = windowsTooOld ? "windows_too_old" : parsed.data.updateStatus;
@@ -531,6 +536,7 @@ export function setupFor(
     groups: groups ?? null,
     ...(webFilter === undefined ? {} : { webFilter }),
     ...(alwaysOpen === undefined ? {} : { alwaysOpen: { apps: alwaysOpen.apps, changedAt: alwaysOpen.changedAt ?? null } }),
+    ...(preciseLocation === undefined ? {} : { preciseLocation }),
     ...(updateStatus === undefined ? {} : { updateStatus }),
     ...(pendingUpdate === undefined ? {} : { pendingUpdate }),
     // Shown only with the missing permission it explains; a leftover time beside a granted one says nothing.

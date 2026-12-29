@@ -31,8 +31,6 @@ const PERSONAL =
 const DEVELOPMENT_ONLY: { file: string; call: string; guard: RegExp }[] = [
   // The developer's inbox: the whole mail on the console, when no provider is set and this is not production.
   { file: "lib/email/index.ts", call: "console.log(`[email:dev]", guard: /if \(this\.production\) \{[\s\S]*\} else \{\s*const to[^\n]*\s*$/ },
-  // ADR-0031's e-mail hook while its templates are deferred: links on the log, outside production only.
-  { file: "routes/auth.ts", call: 'req.log.info({ email: parent.email', guard: /if \(process\.env\.NODE_ENV !== "production"\) \{\s*$/ },
 ];
 
 function sourceFiles(dir: string): string[] {

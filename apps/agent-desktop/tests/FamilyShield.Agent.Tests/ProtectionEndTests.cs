@@ -88,8 +88,9 @@ public sealed class ProtectionEndTests : IDisposable
         if (onRules) _server.RulesAnswer = end; else { _server.RulesAnswer = null; _server.CommandsAnswer = end; }
         await Tick(sync);
         AssertFree(store);
-        // The rules first: otherwise the tray's limit puts its screen back.
-        Assert.Equal([TrayMessageKind.rules, TrayMessageKind.unlock], _tray.Sent.Select(m => m.Kind).Take(2));
+        // That the tray hears first that no page is due any more: ServicePairingTests, over the real pipe.
+        Assert.Equal(TrayMessageKind.unlock, _tray.Sent[0].Kind);
+        Assert.Equal(PageDue.released, DuePage.At(store, DateTime.Now));
     }
 
     // Mutants: accept any 428; accept "true" as text; read the body of another status.
@@ -224,7 +225,7 @@ public sealed class ProtectionEndTests : IDisposable
         await sync.AskOnce(CancellationToken.None);
         await end;
         _web!.Tick(DateTime.UtcNow);
-        Assert.Equal([TrayMessageKind.@lock, TrayMessageKind.rules, TrayMessageKind.unlock], _tray.Sent.Select(m => m.Kind));
+        Assert.Equal([TrayMessageKind.@lock, TrayMessageKind.unlock], _tray.Sent.Select(m => m.Kind));
         AssertFree(store);
     }
 

@@ -792,6 +792,9 @@ try {
     Assert-Ok "and the person's own keyboard is still the same program" ((@(Get-Process osk -ErrorAction SilentlyContinue | ForEach-Object Id) -join ',') -eq ($before -join ','))
     Stop-Keyboard
 
+    # Mutant: read what an older page with the same process number has said.
+    $old = Start-Other @('said'); $null = $old.WaitForExit(15000)
+    Assert-Ok 'the check itself: what an older page with the same number has said is gone' ($old.HasExited -and $old.ExitCode -eq 0)
     # These machines have only English voices. Mutants: read with the wrong one; offer a button that leads to nothing; say nothing about it.
     foreach ($language in 'ar', 'fr') {
         Use-Language $languages[$language]
@@ -800,12 +803,22 @@ try {
         Assert-Ok "a sentence says that the page can't be read aloud, and there is no button for it" ($front.words -like "*$(Get-Word $language 'NoVoice')*" -and (Get-Word $language 'ReadAloud') -notin $front.buttons -and '5' -in $front.buttons)
         $null = Ask 'click 5'
         Assert-Ok 'its number keys work' (Wait-Until 5 { ([string]@((Get-Front).fields)[0]).Length -eq 1 })
-        Assert-Ok 'and it never speaks with a voice of another language' ((Get-Said).Count -eq 0)
+        $said = Get-Said
+        Assert-Ok "and it never speaks with a voice of another language (page $(@(Get-Pages | ForEach-Object ProcessId) -join ', '); said: $($said -join ' / '))" ($said.Count -eq 0)
         $unlock = Send-Command 'unlock'; $null = Wait-Receipt $unlock 'ok'; $null = Wait-Until 10 { @(Get-Pages).Count -eq 0 }
     }
     Remove-ItemProperty HKLM:\SOFTWARE\OSRA LockPageNotes; [IO.File]::WriteAllBytes($program, $programBefore)
     Set-Lock; Assert-Page 'and with the note again' 60
     Assert-Ok 'its button for accessibility is there' (Wait-Until 10 { 'Accessibility' -in (Get-Front).buttons })
+
+    # The service itself decides that the day is used up, without a command from the phone. Mutants: leave this page to the
+    # program in the account, on the ordinary desktop; let it stay although a parent has given more time.
+    Stop-Service $service; Remove-Item $locks -Force; & $probe limit $database 'ci-screen'; if ($LASTEXITCODE) { throw 'The daily limit was not written' }
+    Start-Service $service
+    Assert-Page 'the time of the day is used up' 120
+    Assert-Ok 'and the page says so' ((Get-Front).words -like "*$(Get-Word 'en' 'OverlayScreenTimeMessage')*")
+    & $probe more $database 'ci-screen' 15 0; if ($LASTEXITCODE) { throw 'The extra time was not written' }
+    Assert-Ok 'with extra time from a parent the ordinary desktop is back by itself' ((Wait-Until 90 { @(Get-Pages).Count -eq 0 -and @(Get-Helpers).Count -eq 0 }) -and (Ask 'input').input -eq 'Default')
     }
 }
 finally {
