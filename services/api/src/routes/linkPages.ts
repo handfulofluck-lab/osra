@@ -484,7 +484,7 @@ export async function linkPageRoutes(app: FastifyInstance) {
     }
     if (refused || !parent) return sendPage(reply, 401, invitePage(token, "reauth_failed"));
 
-    const result = await acceptInvite(found.id, parent);
+    const result = await acceptInvite(found.id, parent, req.log);
     if (!result.ok && result.error === "email_verification_required") return sendPage(reply, 403, inviteVerifyEmailFirstPage());
     if (!result.ok) return sendPage(reply, 404, inviteExpiredPage());
     return sendPage(reply, 200, inviteDonePage());
