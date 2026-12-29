@@ -123,6 +123,19 @@ function Push-Word([string[]]$Names) {
     return $word.text
 }
 # Our page on the ordinary desktop is the one in front.
+# How many numbers are in the page's only field. -1 without a page, or without that field. Never which numbers.
+function Get-NumberCount($Page) { if (-not $Page -or @($Page.fields).Count -ne 1) { return -1 }; return ([string]@($Page.fields)[0]).Length }
+function Get-TypedLine($Page) {
+    if ((Get-NumberCount $Page) -lt 0) { return '  the page was in front before the first number; now the page or its field is not there' }
+    return "  the page was in front before the first number; now in front: $([bool]$Page.front), numbers in its field: $(Get-NumberCount $Page)"
+}
+# Mutant: read the page without asking whether it is there. The script would stop, and no row would have failed by name.
+function Assert-TypedLineSelfTest {
+    $page = { param($Fields) [pscustomobject]@{ program = 'OSRA'; front = $true; fields = $Fields } }
+    Assert-Ok 'typed numbers self-test: without a page, and without its field, there is a line and no count' `
+        ((Get-TypedLine $null) -like '*not there' -and (Get-TypedLine (& $page @())) -like '*not there' -and (Get-NumberCount $null) -eq -1)
+    Assert-Ok 'typed numbers self-test: the line says how many numbers there are, and not which' ((Get-TypedLine (& $page @('907'))) -like '*in front: True, numbers in its field: 3')
+}
 function Test-TrayPage { $front = Get-Front; return $front.program -eq 'OSRA' -and @($front.fields).Count -eq 1 -and @(Get-Pages).Count -eq 0 }
 # As a person ends it, so Windows takes it off the list.
 function Stop-Keyboard {
@@ -215,6 +228,7 @@ try {
     Register-ScheduledTask 'osra-test-screen' -Action $task -User 'S-1-5-18' -RunLevel Highest | Out-Null
     Start-ScheduledTask 'osra-test-screen'
     Assert-Ok 'the check itself: the ordinary desktop is in front' ((Ask 'input').input -eq 'Default')
+    Assert-TypedLineSelfTest
 
     # This runner answers for OSRA's server, with a certificate that only this runner trusts.
     Set-Content $commands '[]' -Encoding ascii
@@ -625,11 +639,11 @@ try {
     $row = 'three numbers typed on that page with Escape in between are all in the field, and the page stays'
     if (Wait-Until 10 { Test-TrayPage }) {
         $null = Ask "type 60 $((ConvertTo-Keys $digits.Substring(0, 3)).Replace(' ', ' 1B ')) 1B"
-        $stayed = Wait-Until 5 { (Test-TrayPage) -and ([string]@((Get-Front).fields)[0]).Length -eq 3 }
+        $stayed = Wait-Until 5 { (Test-TrayPage) -and (Get-NumberCount (Get-Front)) -eq 3 }
         if (-not $stayed) {
-            # Lost numbers, or a page that lost the front? Never which numbers.
+            # Lost numbers, a page that lost the front, or no page at all?
             $page = (Ask 'look').windows | Where-Object { $_.program -eq 'OSRA' -and @($_.fields).Count -eq 1 } | Select-Object -First 1
-            Write-Host "  the page was in front before the first number; now in front: $([bool]$page.front), numbers in its field: $(([string]@($page.fields)[0]).Length)"
+            Write-Host (Get-TypedLine $page)
         }
         Assert-Ok $row $stayed
     }
