@@ -3720,6 +3720,20 @@ class AppLocalizationsAr extends AppLocalizations {
   }
 
   @override
+  String get alertSosLocationNoTime =>
+      'وقت تحديد هذا الموقع غير معروف. اضغط لعرضه.';
+
+  @override
+  String alertSosWhereNoTime(String coords) {
+    return 'آخر موقع: $coords. وقت تحديد هذا الموقع غير معروف.';
+  }
+
+  @override
+  String alertSosPressedWhen(String when) {
+    return 'تم الضغط على زر الاستغاثة $when.';
+  }
+
+  @override
   String alertSosLocationMinutes(int n) {
     String _temp0 = intl.Intl.pluralLogic(
       n,
