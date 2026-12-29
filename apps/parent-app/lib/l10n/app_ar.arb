@@ -2698,5 +2698,7 @@
   "alertAfterRestoreBirthDates": "تواريخ الميلاد: هل ما زالت صحيحة لكل طفل؟",
   "alertAfterRestoreDevices": "الأجهزة: إذا أقرنت جهازًا خلال تلك الفترة، فأقرنه مرة أخرى. افتح صفحة طفلك واضغط على «إقران جهاز».",
   "alertAfterRestoreTime": "{time} بتوقيت {zone}",
-  "alertAfterRestoreButton": "مراجعة الإعدادات"
+  "alertAfterRestoreButton": "مراجعة الإعدادات",
+  "iphoneAccessRequestTitle": "طلب من {child} لاستخدام تطبيق محظور",
+  "iphoneAccessRequestBody": "وصل هذا الطلب من {child} عبر زر «اطلب السماح» في شاشة الحظر. لا يتلقى تطبيق أسرة من آيفون اسم التطبيق المطلوب، لذا يُرجى سؤال {child} عنه."
 }

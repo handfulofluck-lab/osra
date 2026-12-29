@@ -97,6 +97,8 @@ export const ALERT_BODY_KEYS = [
   "alertBodyWebThreat",
   "alertBodySuggestiveSite",
   "alertBodyAppBlocked",
+  // #599: iPhone shield "Request access" (no app identifier exposed by ManagedSettings).
+  "alertBodyIphoneAccessRequest",
   "alertBodyScreenTimeExceeded",
   "alertBodyGeofenceGeneric",
   "alertBodySos",

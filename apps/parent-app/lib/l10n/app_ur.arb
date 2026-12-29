@@ -2121,5 +2121,7 @@
   "alertAfterRestoreBirthDates": "تاریخِ پیدائش: کیا ہر بچے کے لیے اب بھی درست ہے؟",
   "alertAfterRestoreDevices": "ڈیوائسز: اگر آپ نے اس دوران کوئی ڈیوائس منسلک کی تھی تو اسے دوبارہ منسلک کریں۔ اپنے بچے کا صفحہ کھولیں اور «ڈیوائس جوڑیں» پر ٹیپ کریں۔",
   "alertAfterRestoreTime": "{time} ({zone})",
-  "alertAfterRestoreButton": "ترتیبات چیک کریں"
+  "alertAfterRestoreButton": "ترتیبات چیک کریں",
+  "iphoneAccessRequestTitle": "{child} نے بلاک شدہ ایپ استعمال کرنے کی اجازت مانگی ہے",
+  "iphoneAccessRequestBody": "{child} نے بلاک اسکرین پر \"رسائی کی درخواست کریں\" پر ٹیپ کیا۔ iPhone OSRA کو نہیں بتاتا کہ یہ کون سی ایپ تھی، اس لیے براہِ کرم {child} سے پوچھیں۔"
 }

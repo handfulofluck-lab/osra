@@ -7714,4 +7714,14 @@ class AppLocalizationsUr extends AppLocalizations {
 
   @override
   String get alertAfterRestoreButton => 'ترتیبات چیک کریں';
+
+  @override
+  String iphoneAccessRequestTitle(String child) {
+    return '$child نے بلاک شدہ ایپ استعمال کرنے کی اجازت مانگی ہے';
+  }
+
+  @override
+  String iphoneAccessRequestBody(String child) {
+    return '$child نے بلاک اسکرین پر \"رسائی کی درخواست کریں\" پر ٹیپ کیا۔ iPhone OSRA کو نہیں بتاتا کہ یہ کون سی ایپ تھی، اس لیے براہِ کرم $child سے پوچھیں۔';
+  }
 }

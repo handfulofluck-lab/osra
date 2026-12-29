@@ -5553,5 +5553,23 @@
   "alertAfterRestoreTime": "{time} ({zone})",
   "@alertAfterRestoreTime": {"description": "{from} and {to} of alertBodyAfterRestoreCheckSettings: date and time, then the family's time zone, like the email.", "placeholders": {"time": {"type": "String"}, "zone": {"type": "String"}}},
   "alertAfterRestoreButton": "Check settings",
-  "@alertAfterRestoreButton": {"description": "Below the alert. Opens Settings."}
+  "@alertAfterRestoreButton": {"description": "Below the alert. Opens Settings."},
+  "iphoneAccessRequestTitle": "{child} asks to use a blocked app",
+  "@iphoneAccessRequestTitle": {
+    "description": "Title for an iPhone shield Request access alert when iOS does not expose which app was shielded (#599)",
+    "placeholders": {
+      "child": {
+        "type": "String"
+      }
+    }
+  },
+  "iphoneAccessRequestBody": "{child} tapped \"Request access\" on the block screen. An iPhone doesn't tell OSRA which app it was, so please ask {child}.",
+  "@iphoneAccessRequestBody": {
+    "description": "Body for an iPhone shield Request access alert explaining that iOS does not expose the app name (#599)",
+    "placeholders": {
+      "child": {
+        "type": "String"
+      }
+    }
+  }
 }

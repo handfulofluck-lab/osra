@@ -7715,4 +7715,14 @@ class AppLocalizationsMs extends AppLocalizations {
 
   @override
   String get alertAfterRestoreButton => 'Semak tetapan';
+
+  @override
+  String iphoneAccessRequestTitle(String child) {
+    return '$child meminta untuk menggunakan apl yang disekat';
+  }
+
+  @override
+  String iphoneAccessRequestBody(String child) {
+    return '$child mengetik \"Minta akses\" pada skrin sekatan. iPhone tidak memberitahu OSRA apl yang mana satu, jadi sila tanya $child.';
+  }
 }

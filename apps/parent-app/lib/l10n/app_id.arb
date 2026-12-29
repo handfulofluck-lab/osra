@@ -2072,5 +2072,7 @@
   "alertAfterRestoreBirthDates": "Tanggal lahir: apakah sudah benar untuk setiap anak?",
   "alertAfterRestoreDevices": "Perangkat: jika Anda menghubungkan perangkat dalam rentang waktu tersebut, hubungkan kembali. Buka halaman anak Anda lalu ketuk Pasangkan perangkat.",
   "alertAfterRestoreTime": "{time} ({zone})",
-  "alertAfterRestoreButton": "Periksa pengaturan"
+  "alertAfterRestoreButton": "Periksa pengaturan",
+  "iphoneAccessRequestTitle": "{child} meminta untuk menggunakan aplikasi yang diblokir",
+  "iphoneAccessRequestBody": "{child} mengetuk \"Minta akses\" di layar blokir. iPhone tidak memberi tahu OSRA aplikasi mana yang dimaksud, jadi silakan tanyakan kepada {child}."
 }

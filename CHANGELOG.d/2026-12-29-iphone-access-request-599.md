@@ -1,0 +1,3 @@
+### Parent app & API: distinct title, explanation, and rules shortcut for iPhone access requests (#599)
+- Recognized non-daily-limit iPhone shield "Request access" alerts (`category: "app_blocked"`, `title: "Child asked for access"`, no app identifier) separately from Android app-specific access requests so parents see "{child} asks to use a blocked app", an explanation that iOS does not share which app was shielded, and an "Edit rules" button without rendering Android Allow / Keep blocked buttons.
+- Gave iPhone access requests their own server-side request grouping, push cooldown, and `bodyParams.childName` so local notifications display the same localized title instead of "App blocked".

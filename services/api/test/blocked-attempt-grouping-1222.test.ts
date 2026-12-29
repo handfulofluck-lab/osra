@@ -774,6 +774,49 @@ describe("#1222 blocked attempts follow the #1139 grouped-alert rule", () => {
     expect(rows).toHaveLength(2);
     expect(pushes).toHaveLength(2);
   });
+
+  it("#599 iPhone 'Child asked for access' gets its own request row, cooldown, and childName bodyParams outside the plain budget", async () => {
+    // Mutant: omit isIphoneAccessRequest -> folds into plain grp:app::day row, stays silent after budget, and drops bodyParams.childName.
+    for (const m of [0, 1, 2, 3]) await attempt("app_blocked", m);
+    expect(pushes).toHaveLength(3);
+
+    const iphoneReq = {
+      title: "Child asked for access",
+      body: 'Child tapped "Request access" on a shield screen.',
+      metadata: {},
+      childName: "Maya",
+      deviceId: "dev-ios-1",
+      severity: "warning" as const,
+      siteNames: true,
+    };
+    const first = await attempt("app_blocked", 4, iphoneReq);
+    expect(first.created).toBe(true);
+    expect(first.pushed).toBe(true);
+    expect(pushes).toHaveLength(4);
+    expect(rows).toHaveLength(2);
+    const iphoneRow = rows.find((r) => r.title === "Child asked for access")!;
+    expect(iphoneRow.dedupeKey).toMatch(/^request:child-1:app::iphone-access:/);
+    expect(iphoneRow.metadata).toMatchObject({
+      bodyKey: "alertBodyIphoneAccessRequest",
+      bodyParams: { childName: "Maya" },
+      blockGroup: { summaryPending: false },
+    });
+
+    // Second tap within 60 s cooldown folds into the same request row without a duplicate push.
+    const repeat = await attempt("app_blocked", 4.5, iphoneReq);
+    expect(repeat.pushed).toBe(false);
+    expect(pushes).toHaveLength(4);
+    expect(iphoneRow.attemptCount).toBe(2);
+    expect(iphoneRow.metadata).toMatchObject({
+      bodyKey: "alertBodyIphoneAccessRequest",
+      bodyParams: { childName: "Maya" },
+    });
+
+    // After the 60 s cooldown the waiting child can notify the parent again.
+    const later = await attempt("app_blocked", 6, iphoneReq);
+    expect(later.pushed).toBe(true);
+    expect(pushes).toHaveLength(5);
+  });
 });
 
 describe("#628 what counts as one blocked app", () => {
