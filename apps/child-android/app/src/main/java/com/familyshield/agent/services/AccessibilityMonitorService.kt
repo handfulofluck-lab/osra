@@ -720,6 +720,7 @@ class AccessibilityMonitorService : AccessibilityService() {
         // Called when the system is about to unbind (the user turned the service off, or it was
         // replaced); onDestroy follows, but the command poll must see the service as gone at once.
         if (activeInstance === this) activeInstance = null
+        cancelLeftLockLook()
         if (BuildConfig.DEBUG) e06TraceBuffer.disableAndReset()
         if (BuildConfig.DEBUG) {
             e06HomeSentAtElapsedMs = 0L
@@ -842,6 +843,7 @@ class AccessibilityMonitorService : AccessibilityService() {
         // #460 review: a deferred raise posted inside the fallback window must not fire after the
         // service is gone — the child turning accessibility off is exactly when that window exists.
         cancelDeferredRaise()
+        cancelLeftLockLook()
         main.removeCallbacks(foregroundHeartbeat)
         main.removeCallbacks(bedtimeBoundaryTick)
         runCatching { unregisterReceiver(screenStateReceiver) }
@@ -3302,12 +3304,18 @@ class AccessibilityMonitorService : AccessibilityService() {
     private val leftLock = OwnPages.LeftLock()
 
     private val leftLockLook = Runnable {
-        if (!isRunning) return@Runnable
+        // isRunning belongs to the process: a service that was unbound must not act for the next one.
+        if (!isRunning || activeInstance !== this) return@Runnable
         val snapshot = windowSnapshot()
         val lockShowing = com.familyshield.agent.commands.LockActivity.isShowing
         if (OwnPages.LeftLock.lockComesBack(snapshot.activePackage, packageName, lastClassByPkg[packageName], lockShowing)) {
             enforceLockState(snapshot, packageName, ownPageUnknown = true)
         }
+    }
+
+    private fun cancelLeftLockLook() {
+        main.removeCallbacks(leftLockLook)
+        leftLock.forget()
     }
 
     /** [ownPageUnknown] = the page of ours in front isn't Lock's, whatever its last name was. */

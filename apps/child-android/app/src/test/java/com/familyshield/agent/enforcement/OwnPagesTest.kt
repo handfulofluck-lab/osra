@@ -99,12 +99,30 @@ class OwnPagesTest {
         val service = source()
         assertEquals(1, Regex("OwnPages\\.nameToKeep\\(lastClassByPkg\\[eventPkg]").findAll(service).count())
         val ownBranch = service.substringAfter("if (eventPkg == packageName) {\n            // Issue #1236").substringBefore("            return\n")
-        assertTrue(ownBranch.indexOf("leftLock.lookIsDue(") > ownBranch.indexOf("enforceLockState("))
+        inOrder(ownBranch, "\n            enforceLockState(windowSnapshot(), packageName)\n", "\n            if (leftLock.lookIsDue(")
         assertTrue(ownBranch.contains("main.postDelayed(leftLockLook, OwnPages.LOOK_AFTER_MS)"))
         val look = service.substringAfter("private val leftLockLook = Runnable {").substringBefore("\n    }\n")
         assertTrue(look.contains("val snapshot = windowSnapshot()") && look.contains("OwnPages.LeftLock.lockComesBack("))
         assertTrue(look.contains("ownPageUnknown = true") && !look.contains("postDelayed"))
         assertTrue(service.contains("resolveOwnLockWindowClass().takeUnless { ownPageUnknown } ?: LockEnforcementPolicy.UNKNOWN_OWN_WINDOW_CLASS.takeIf { ownPageUnknown }"))
+    }
+
+    /** Mutant: take the call away, or post it: an app that isn't allowed would have to wait. */
+    @Test
+    fun `the service judges another app on its own event`() {
+        val others = source().substringAfter("override fun onAccessibilityEvent(").substringAfter("guardProtectionScreens(event, foreground)\n")
+        inOrder(
+            others,
+            "\n        restoreRingScreen(event, foreground)\n",
+            "\n        enforceLockState(snapshot, foreground ?: eventPkg)\n",
+            "\n        if (consentState.isPaused()) {\n",
+        )
+        assertFalse(others.substringBefore("if (consentState.isPaused())").contains("post"))
+    }
+
+    private fun inOrder(text: String, vararg parts: String) {
+        val places = parts.map { part -> text.indexOf(part).also { assertTrue("not there: $part", it >= 0) } }
+        assertEquals(places.sorted(), places)
     }
 
     private fun source(): String {

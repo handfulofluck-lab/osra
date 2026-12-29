@@ -32,6 +32,11 @@ object OwnPages {
             return !asked.also { asked = true }
         }
 
+        /** The service is gone: the next one starts anew. */
+        fun forget() {
+            asked = false
+        }
+
         companion object {
             /** What the look found: Lock comes back only over a page of ours. Other apps are judged by their own events. */
             fun lockComesBack(activePackage: String?, ownPackage: String, ownClass: String?, lockShowing: Boolean): Boolean =
