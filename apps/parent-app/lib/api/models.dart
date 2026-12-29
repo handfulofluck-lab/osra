@@ -1668,12 +1668,17 @@ class AlertFix {
     if (lat < -90 || lat > 90 || lng < -180 || lng > 180) return null;
     final accuracy = _doubleOrNull(metadata['accuracyM']);
     final ageSeconds = _doubleOrNull(metadata['ageSeconds']);
+    // Same rule as the server: an age that leads back before 2001 is a broken number, so it is not known (#2036).
+    final maxAgeSeconds =
+        DateTime.now().difference(DateTime.utc(2001, 9, 9)).inSeconds;
     return AlertFix(
       lat: lat,
       lng: lng,
       accuracyM: accuracy != null && accuracy >= 0 ? accuracy : null,
       takenAt: DateTime.tryParse(_strOrNull(metadata['takenAt']) ?? ''),
-      age: ageSeconds != null && ageSeconds >= 0
+      age: ageSeconds != null &&
+              ageSeconds >= 0 &&
+              ageSeconds < maxAgeSeconds
           ? Duration(seconds: ageSeconds.round())
           : null,
     );
@@ -1954,6 +1959,15 @@ class Alert {
     }
     return lastActivityAt ?? updatedAt ?? createdAt;
   }
+
+  /// When the child pressed SOS (#2027). The server works it out; without it, the arrival.
+  DateTime? get sosPressedAt =>
+      DateTime.tryParse(_strOrNull(metadata['sosPressedAt']) ?? '') ??
+      createdAt;
+
+  /// The SOS reached OSRA well after it was pressed, for example because the phone was offline.
+  bool get sosArrivedLate =>
+      metadata['sosPressedAt'] != null && metadata['sosArrivedLate'] == true;
 
   /// #1029 / #1349: timestamp used for feed ordering and day grouping so in-place updated alerts move to top.
   /// Server `lastActivityAt` wins when present; legacy metadata (`latestAt`/`lastAt`/`updatedAt`) and

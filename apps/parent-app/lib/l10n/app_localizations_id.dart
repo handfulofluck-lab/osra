@@ -3561,6 +3561,25 @@ class AppLocalizationsId extends AppLocalizations {
   }
 
   @override
+  String get alertSosLocationNoTime =>
+      'Waktu posisi ini tidak diketahui. Ketuk untuk melihat di peta.';
+
+  @override
+  String alertSosWhereNoTime(String coords) {
+    return 'Lokasi terakhir: $coords. Waktu posisi ini tidak diketahui.';
+  }
+
+  @override
+  String alertSosPressedWhen(String when) {
+    return 'SOS ditekan $when.';
+  }
+
+  @override
+  String alertSosPressedLate(String when) {
+    return 'SOS ditekan $when. Peringatan tiba terlambat.';
+  }
+
+  @override
   String alertSosLocationMinutes(int n) {
     String _temp0 = intl.Intl.pluralLogic(
       n,

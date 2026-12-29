@@ -200,6 +200,43 @@ function Assert-ServiceRecovery {
     Assert-Ok "SCM reports reset 86400 and exactly restarts at 15000, 60000, 300000 ms (sc qfailure)" $qOk
 }
 
+# Only for a service that did not come back, or not at its time: what Windows and the service say about it. It decides nothing.
+function Write-RestartEvidence {
+    param([datetime]$From, [System.Diagnostics.Stopwatch]$Since, [int]$OldPid, [string[]]$Seen, [switch]$Back)
+    function Get-Look {
+        $service = Get-OsraService
+        if ($null -eq $service) { return 'no service' }
+        $process = Get-Process -Id ([int]$service.ProcessId) -ErrorAction SilentlyContinue
+        $born = if ([int]$service.ProcessId -gt 0 -and $null -ne $process) { try { $process.StartTime.ToUniversalTime().ToString('HH:mm:ss.f') } catch { 'not readable' } } else { '-' }
+        return "$($service.State), exit code $($service.ExitCode), PID $($service.ProcessId), started $born"
+    }
+    Write-Output '--- the service did not come back at its time ---'
+    # A clock that was set meanwhile would show here.
+    Write-Output ("ended at {0:HH:mm:ss.f} UTC with PID {1}; now {2:HH:mm:ss.f} UTC, {3:N1} s by the stopwatch, {4:N1} s by the clock" -f $From.ToUniversalTime(), $OldPid, (Get-Date).ToUniversalTime(), $Since.Elapsed.TotalSeconds, ((Get-Date) - $From).TotalSeconds)
+    $Seen | ForEach-Object { Write-Output "  $_" }
+    Write-Output "now: $(Get-Look)"
+    Get-Process 'OSRA*' -ErrorAction SilentlyContinue | ForEach-Object { Write-Output "process: $($_.ProcessName) $($_.Id), session $($_.SessionId), started $(try { $_.StartTime.ToUniversalTime().ToString('HH:mm:ss.f') } catch { 'not readable' })" }
+    & sc.exe queryex $serviceName | ForEach-Object { Write-Output $_ }
+    & sc.exe qfailure $serviceName | ForEach-Object { Write-Output $_ }
+    # From before the first crash, so that Windows' own count of the crashes shows.
+    foreach ($log in @(
+            @{ Name = 'System'; Of = @('Service Control Manager', 'Microsoft-Windows-Kernel-General', 'Microsoft-Windows-Time-Service') },
+            @{ Name = 'Application'; Of = @('OSRA*', '.NET Runtime', 'Application Error', 'Windows Error Reporting') })) {
+        Write-Output "--- $($log.Name) ---"
+        Get-WinEvent -FilterHashtable @{ LogName = $log.Name; StartTime = $From.AddMinutes(-5) } -ErrorAction SilentlyContinue | Sort-Object RecordId |
+            Where-Object { $source = $_.ProviderName; @($log.Of | Where-Object { $source -like $_ }).Count -gt 0 } | Select-Object -Last 60 |
+            ForEach-Object { Write-Output ("{0:HH:mm:ss.f} {1} {2}: {3}" -f $_.TimeCreated.ToUniversalTime(), $_.ProviderName, $_.Id, ([string]$_.Message -replace '\s+', ' ')) }
+    }
+    if ($Back) { return }
+    # Late or never? The row is red either way.
+    $late = [System.Diagnostics.Stopwatch]::StartNew(); $last = ''
+    while ($late.Elapsed.TotalSeconds -lt 120) {
+        $look = Get-Look
+        if ($look -ne $last) { Write-Output ("{0:N1} s: {1}" -f $Since.Elapsed.TotalSeconds, $look); $last = $look }
+        Start-Sleep -Milliseconds 500
+    }
+}
+
 function Stop-ServiceHardAndWaitForNewProcess {
     param([int]$MinSeconds, [int]$MaxSeconds, [string]$Label)
     $before = Get-OsraService
@@ -207,6 +244,9 @@ function Stop-ServiceHardAndWaitForNewProcess {
         throw "FAILED: ${Label} - service or PID missing before the hard stop"
     }
     $oldPid = [int]$before.ProcessId
+    $from = Get-Date
+    $seen = [System.Collections.Generic.List[string]]::new()
+    $last = ''
     $stopwatch = [System.Diagnostics.Stopwatch]::StartNew()
     & taskkill.exe /F /PID $oldPid | Out-Null
     if ($LASTEXITCODE -ne 0) { throw "FAILED: ${Label} - taskkill /F /PID $oldPid exited $LASTEXITCODE" }
@@ -215,17 +255,22 @@ function Stop-ServiceHardAndWaitForNewProcess {
     while ((Get-Date) -lt $deadline) {
         Start-Sleep -Milliseconds 500
         $now = Get-OsraService
+        $look = if ($null -eq $now) { 'no service' } else { "$($now.State), PID $($now.ProcessId)" }
+        if ($look -ne $last) { $seen.Add(("{0:N1} s: {1}" -f $stopwatch.Elapsed.TotalSeconds, $look)); $last = $look }
         if ($null -ne $now -and $now.State -eq 'Running' -and [int]$now.ProcessId -gt 0 -and [int]$now.ProcessId -ne $oldPid) {
             $restarted = $now
             break
         }
     }
-    $stopwatch.Stop()
     $elapsed = $stopwatch.Elapsed.TotalSeconds
     if ($null -eq $restarted) {
+        try { Write-RestartEvidence -From $from -Since $stopwatch -OldPid $oldPid -Seen $seen } catch { Write-Output "the evidence is not complete: $($_.Exception.Message)" }
         throw "FAILED: ${Label} - service did not come back with a new PID within $($MaxSeconds + 10) s"
     }
     Write-Output ("{0}: PID {1} -> {2} after {3:N1} s" -f $Label, $oldPid, [int]$restarted.ProcessId, $elapsed)
+    if ($elapsed -lt $MinSeconds -or $elapsed -gt $MaxSeconds) {
+        try { Write-RestartEvidence -From $from -Since $stopwatch -OldPid $oldPid -Seen $seen -Back } catch { Write-Output "the evidence is not complete: $($_.Exception.Message)" }
+    }
     Assert-Ok "${Label}: new PID and restarted not before $MinSeconds s, no later than $MaxSeconds s ($([math]::Round($elapsed, 1)) s)" ($elapsed -ge $MinSeconds -and $elapsed -le $MaxSeconds)
 }
 
@@ -495,6 +540,8 @@ if (-not [string]::IsNullOrWhiteSpace($OldMsiPath)) {
     Assert-Ok "service '$serviceName' is removed after the update run" ($null -eq (Get-OsraService))
     Assert-Ok "the service registry key 'Services\$serviceName' is gone after the update removal" (-not (Test-Path -Path $serviceKey))
     Assert-Ok "Windows' list of apps no longer shows 'OSRA Kids' after the update run" ($null -eq (Get-ArpEntry))
+    # #1133. Mutants: leave the file behind; delete it in an update too (the row above, "survives the update", is red then).
+    Assert-Ok 'a removal takes the pairing file with it' (-not (Test-Path -Path $configPath))
 }
 
 Write-Output 'MSI lifecycle test finished.'

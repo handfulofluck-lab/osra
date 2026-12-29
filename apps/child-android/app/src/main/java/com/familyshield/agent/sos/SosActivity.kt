@@ -200,14 +200,15 @@ class SosActivity : ComponentActivity() {
      */
     private fun sendSos() {
         val sentAtMs = System.currentTimeMillis()
+        val tap = SosTap.now(this)
         val delivery = progress
         // Set before anything can fail, so "Try again" always starts a new try, with the pairing as it is then.
-        retry = { if (delivery.retry()) scope.launch { send(sentAtMs, delivery) } }
-        scope.launch { send(sentAtMs, delivery) }
+        retry = { if (delivery.retry()) scope.launch { send(sentAtMs, tap, delivery) } }
+        scope.launch { send(sentAtMs, tap, delivery) }
         requestFreshFix()
     }
 
-    private suspend fun send(sentAtMs: Long, delivery: SosDeliveryProgress) {
+    private suspend fun send(sentAtMs: Long, tap: SosTap?, delivery: SosDeliveryProgress) {
         val (deviceId, childId) = settings.idsForSos()
         when (SosPairingPolicy.step(settings, deviceId, childId)) {
             SosPairingStep.SEND, SosPairingStep.HOLD -> Unit
@@ -235,17 +236,16 @@ class SosActivity : ComponentActivity() {
                 SosDeliveryPolicy.tappedAtMetadata(sentAtMs),
             dedupeKey = SosDeliveryPolicy.dedupeKey(deviceId, sentAtMs),
         )
-        sender.deliver(alert, sentAtMs, delivery)
+        sender(tap).deliver(alert, sentAtMs, delivery)
     }
 
-    private val sender by lazy {
-        SosDelivery(
-            pairing = { SosPairingPolicy.step(settings, it.deviceId, it.childId) },
-            post = { api.postInternalAlert(it) },
-            enqueue = { alert, tappedAtMs, delivery -> SosRetryWorker.enqueue(applicationContext, alert, tappedAtMs, delivery) },
-            finish = { alert, delivered -> SosRetryWorker.finish(applicationContext, alert.dedupeKey, delivered) },
-        )
-    }
+    /** #2027: for one press. Every try says how long the SOS has waited since [tap]. */
+    private fun sender(tap: SosTap?) = SosDelivery(
+        pairing = { SosPairingPolicy.step(settings, it.deviceId, it.childId) },
+        post = { api.postInternalAlert(it.waitedSince(tap, applicationContext)) },
+        enqueue = { alert, tappedAtMs, delivery -> SosRetryWorker.enqueue(applicationContext, alert, tappedAtMs, delivery, tap) },
+        finish = { alert, delivered -> SosRetryWorker.finish(applicationContext, alert.dedupeKey, delivered) },
+    )
 
     /**
      * Issue #672: the platform's last known fix, the same source `locate_now` falls back to, bounded so the
