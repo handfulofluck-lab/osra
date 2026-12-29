@@ -2081,6 +2081,10 @@ class AlertTile extends ConsumerWidget {
     final String? socialLatestLine;
     final blockedAttemptLine = blockedAttemptCountLine(context, alert);
     final String? genericSubtitleText;
+    // #2519: show the canonical blocked site under the title on the Alerts list only when the parent
+    // has a visible site name (never when withheld or deleted).
+    final webThreatSiteLine =
+        alert.category == 'web_threat' ? visibleBlockedSiteForTile(alert) : null;
     if (alert.hasSocialCountSummary) {
       final appKey =
           alert.metadata['app']?.toString().trim().toLowerCase() ?? '';
@@ -2188,12 +2192,19 @@ class AlertTile extends ConsumerWidget {
     final Widget subtitleContent;
     if (socialContactLine != null ||
         socialLatestLine != null ||
+        webThreatSiteLine != null ||
         blockedAttemptLine != null ||
         newBadge != null) {
       subtitleContent = Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         mainAxisSize: MainAxisSize.min,
         children: [
+          if (webThreatSiteLine != null)
+            Text(
+              webThreatSiteLine,
+              key: ValueKey('alert-blocked-site-${alert.id}'),
+              style: theme.textTheme.bodyMedium?.copyWith(fontWeight: FontWeight.w500),
+            ),
           if (socialContactLine != null)
             Row(
               children: [
@@ -2343,6 +2354,18 @@ class AlertTile extends ConsumerWidget {
       ),
     );
   }
+}
+
+/// #2519: visible blocked site name for [AlertTile], or null when withheld, deleted, or absent.
+String? visibleBlockedSiteForTile(Alert alert) {
+  if (alert.metadata['siteNameDeleted'] == true ||
+      alert.metadata[siteNameWithheldKey] == true) {
+    return null;
+  }
+  final site = [alert.metadata['domain'], alert.metadata['host']]
+      .map((value) => value?.toString().trim() ?? '')
+      .firstWhere((value) => value.isNotEmpty, orElse: () => '');
+  return site.isEmpty ? null : ltrIsolateHost(site);
 }
 
 /// Resolves the inline error sentence for `DELETE /v1/devices/:id` (#742).
