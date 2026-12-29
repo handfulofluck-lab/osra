@@ -447,7 +447,8 @@ try {
 
     # On Windows 11 everything up to here was behind Windows' own first page for a new account, "Choose privacy settings for your
     # device". It stays until somebody answers it, so a person does that now, and from here on our page has to be in front.
-    if ((Get-CimInstance Win32_OperatingSystem).ProductType -eq 1) {
+    $client = (Get-CimInstance Win32_OperatingSystem).ProductType -eq 1
+    if ($client) {
         $first = Wait-Until 30 { (Get-FrontName) -eq 'WWAHost' -and @(Get-ScreenWords 'first-page' | Where-Object text -like '*privacy settings*').Count -ge 1 }
         Write-Host "  in front: $(Get-FrontName); on the screen: $((@(Get-ScreenWords 'first-page') | Select-Object -First 12 | ForEach-Object text) -join ' | ')"
         Assert-Ok "the check itself: Windows' own first page is there" $first
@@ -540,10 +541,14 @@ try {
     Open-Window "`$f.TopMost = `$true; `$t = [Windows.Forms.Timer]::new(); `$t.Interval = 300; `$t.Add_Tick({ `$f.TopMost = `$false; `$f.TopMost = `$true }); `$t.Start()"
     Assert-InFront 'while another window wants to be in front all the time'
     $before = Get-CountedPins; $seen = @()
-    # Where the page doesn't have the keys, the PIN goes straight into the field.
-    $way = if (Get-InFrontOfThePage) { 'straight into the field' } else { 'with real keys' }
+    # Where the page doesn't have the keys, the PIN goes straight into the field, but not on Windows 11: nothing may lie over
+    # the page there any more. Mutant of the test: let the way around the keys count there too.
+    $there = Get-InFrontOfThePage
+    if ($client -and $there) { $null = Wait-Until 10 { -not ($script:there = Get-InFrontOfThePage) } }
+    $way = if (-not $there) { 'with real keys' } elseif ($client) { 'nowhere, because the page is not in front' } else { 'straight into the field' }
+    if ($client) { Assert-Ok "on Windows 11 the PIN is typed with real keys (over the page: $(if ($there) { $there } else { 'nothing' }))" ($way -eq 'with real keys') }
     if ($way -eq 'straight into the field') { Send-Entry @(Get-TypingWindows)[0] 'Unlock' @($digits) }
-    else {
+    elseif ($way -eq 'with real keys') {
         # For the day a digit is lost: who was in front at each key, and how many digits there were. Never which.
         $typing = @(Get-TypingWindows)[0]; $field = @([Ui]::Parts($typing, 'EDIT'))[0]; $seen = @(); $clock = [Diagnostics.Stopwatch]::StartNew()
         foreach ($digit in $digits.ToCharArray()) {
