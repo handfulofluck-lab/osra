@@ -579,6 +579,14 @@ describe("family invite page", () => {
     expect(res.statusCode).toBe(200);
     expect(confirmed()).toBe(1);
     expect(invite.status).toBe("accepted");
+    // The address is proven, then an open reset ends (#2510), then the parent moves. Mutant: any other order.
+    const order = (mock: { mock: { calls: unknown[][]; invocationCallOrder: number[] } }, matches: (data: Record<string, unknown>) => boolean) =>
+      mock.mock.invocationCallOrder[mock.mock.calls.findIndex(([arg]) => matches((arg as { data: Record<string, unknown> }).data))]!;
+    const proven = order(prismaMock.parent.updateMany, (data) => data.emailVerifiedAt instanceof Date);
+    const ended = order(prismaMock.mfaResetRequest.updateMany, (data) => data.cancelledReason === "joined_family");
+    const moved = order(prismaMock.parent.update, (data) => data.familyId === "fam-inviting");
+    expect(proven).toBeLessThan(ended);
+    expect(ended).toBeLessThan(moved);
   });
 
   it("L16 holding the mail is not enough: a wrong password moves nobody and leaves the invitation usable", async () => {

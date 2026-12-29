@@ -92,6 +92,14 @@
 "groups_error_choose" = "Pilih sekurang-kurangnya satu apl, kategori atau laman web.";
 "groups_error_name" = "Berikan nama untuk kumpulan ini.";
 "groups_error_max" = "Maksimum 20 kumpulan sahaja dibenarkan.";
+"always_open" = "Apl sentiasa terbuka";
+"always_open_status_footer" = "Ibu bapa sahaja: pilih apl yang kekal terbuka pada iPhone ini.";
+"always_open_count" = "%1$d daripada %2$d";
+"always_open_footer" = "Apl ini kekal terbuka semasa telefon dikunci, waktu tidur, waktu sekolah dan rutin, serta selepas had harian tamat. Apl dalam kumpulan yang disekat kekal disekat. Menjeda internet juga menutupnya.";
+"always_open_remove" = "Alih keluar semua";
+"always_open_error_single" = "Pilih apl satu demi satu, bukan kategori atau laman web.";
+"always_open_error_max" = "Pilih maksimum %d apl.";
+"always_open_error_save" = "Apl tidak dapat disimpan. Cuba lagi.";
 
 /* #602 Status screen: child name, last sync, Sync now. */
 "status_child_name" = "Anak";
@@ -143,3 +151,26 @@
 "sos_failed_title" = "SOS tidak dapat dihantar.";
 "sos_retry" = "Cuba lagi";
 "sos_close" = "Tutup";
+
+/* #2031 Ask for help. Drafts until the UI/UX, Arabic and language reviewers have read them. */
+"help_title" = "Minta bantuan";
+"help_not_emergency" = "Ini bukan untuk kecemasan. Jika anda dalam bahaya, gunakan SOS.";
+"help_readers" = "Siapa yang boleh membaca mesej anda";
+"help_about_reader" = "Jika masalah ini tentang salah seorang daripada mereka, bercakaplah dengan orang dewasa lain yang anda percayai.";
+"help_message" = "Mesej anda";
+"help_next" = "Seterusnya";
+"help_check" = "Semak sebelum menghantar";
+"help_send" = "Hantar";
+"help_change" = "Ubah mesej";
+"help_sending" = "Menghantar…";
+"help_sent" = "Dihantar";
+"help_sent_body" = "OSRA telah menerima mesej anda. Orang dalam senarai boleh membacanya sehingga 30 hari.";
+"help_not_sent" = "Tidak dihantar. Cuba lagi.";
+"help_changed" = "Senarai orang telah berubah. Semak nama, kemudian hantar semula.";
+"help_too_many" = "Anda telah menghantar banyak mesej. Cuba lagi nanti. Jika anda dalam bahaya, gunakan SOS.";
+"help_refused" = "Mesej ini tidak boleh dihantar dari telefon ini sekarang.";
+"help_unavailable" = "Halaman ini tidak boleh dibuka sekarang. Semak sambungan anda dan cuba lagi.";
+"help_earlier" = "Mesej yang anda hantar";
+"help_take_back" = "Tarik balik";
+"help_take_back_note" = "Menarik balik mesej akan memadamkannya. Mungkin ada yang sudah membacanya.";
+"help_not_deleted" = "Tidak dipadam. Cuba lagi.";

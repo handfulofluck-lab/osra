@@ -190,6 +190,29 @@ describe("family invites (Feature #13)", () => {
     await app.close();
   });
 
+  it("accept ends an open reset of two-step verification before the parent moves, and its code on the phones", async () => {
+    const app = await buildApp(inviteRoutes, "/v1/family");
+    store.set("invite:inv-1", JSON.stringify({ familyId: "fam-1", email: "mom@example.com", role: "guardian", permissions: [] }));
+    prismaMock.familyInvite.findUnique.mockResolvedValue({ ...INVITE_ROW, role: "guardian" });
+    prismaMock.parent.findUnique.mockResolvedValue({ id: "parent-2", familyId: "fam-2", email: "mom@example.com", role: "owner", emailVerifiedAt: new Date(0) });
+    prismaMock.parent.update.mockResolvedValue({ id: "parent-2", familyId: "fam-1", role: "guardian", permissions: [] });
+    prismaMock.mfaResetRequest.findMany.mockResolvedValue([{ id: "reset-1" }]);
+    // A code that can't be cleared must not stop the parent from joining.
+    prismaMock.$executeRaw.mockRejectedValue(new Error("synthetic"));
+
+    const res = await app.inject({ method: "POST", url: "/v1/family/invites/inv-1/accept", headers: authHeader(app, "fam-2", "parent-2") });
+    expect(res.statusCode).toBe(200);
+    expect(prismaMock.mfaResetRequest.updateMany).toHaveBeenCalledWith({
+      where: { parentId: "parent-2", state: { in: ["requested", "mailbox_confirmed", "witness_passed"] } },
+      data: { state: "cancelled_by_signin", cancelledReason: "joined_family", outcomeAt: expect.any(Date) },
+    });
+    expect(prismaMock.$executeRaw.mock.calls[0]).toContain("reset-1");
+    // Mutant: end it after the move.
+    const move = prismaMock.parent.update.mock.calls.findIndex(([args]) => args.data.familyId === "fam-1");
+    expect(prismaMock.mfaResetRequest.updateMany.mock.invocationCallOrder[0]).toBeLessThan(prismaMock.parent.update.mock.invocationCallOrder[move]!);
+    await app.close();
+  });
+
   it("accept invalidates sessions minted for the previous family (invalid-before epoch)", async () => {
     const app = await buildApp(inviteRoutes, "/v1/family");
     store.set(

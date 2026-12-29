@@ -165,6 +165,7 @@ describe("invitations", () => {
     }
     expect(prismaMock.parent.update).not.toHaveBeenCalled();
     expect(prismaMock.familyInvite.update).not.toHaveBeenCalled();
+    expect(prismaMock.mfaResetRequest.updateMany).not.toHaveBeenCalled();
     expect(redis.del).not.toHaveBeenCalled();
     redis.get.mockResolvedValue(null);
   });
