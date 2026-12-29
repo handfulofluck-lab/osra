@@ -27,6 +27,7 @@ import { isUsRegion, type Approval2State } from "./trainingIntakeGate.js";
  *   the current verbatim Screen B `noticeVersion`, and an active Approval 1 (`terms_privacy`).
  * - US accounts/regions (C22 open) and enhanced/COPPA verification scopes NEVER record
  *   `consented` on click alone — they record `pending_verification` (`verificationStatus = "pending"`).
+ * - Declining or withdrawing is accepted with any `noticeVersion`, and the row names the text it answers.
  * - Declining or withdrawing NEVER disables or modifies Approval 1 or unrelated core features.
  * - Withdrawing stamps `intakeStoppedAt` and purges pending unexported `TrainingFeedbackSample` rows
  *   inside the same database transaction.
@@ -123,6 +124,11 @@ export function effectiveApproval2State(
   }
   return "expired";
 }
+
+/** What a row says about the text the parent saw. */
+const NOTICE_COLUMNS = {
+  noticeVersion: true, noticeHash: true, checkboxWording: true, locale: true, trainingCategories: true, purposes: true,
+} as const;
 
 type Approval2DbClient = Pick<
   PrismaClient,
@@ -221,7 +227,8 @@ export async function recordApproval2Choice(
   const now = input.now ?? new Date();
   const copy = approval2CopyFor(input.locale);
 
-  if (input.noticeVersion !== APPROVAL2_NOTICE_VERSION) {
+  // Only a yes needs today's text. A no is taken from a page that was opened before the text changed, too.
+  if (input.action === "consent" && input.noticeVersion !== APPROVAL2_NOTICE_VERSION) {
     return { ok: false, reason: "approval2_notice_outdated", statusCode: 400 };
   }
   if (input.action === "consent" && input.checkboxChecked !== true) {
@@ -301,9 +308,18 @@ export async function recordApproval2Choice(
     const prior = await tx.approval2ConsentEvent.findFirst({
       where: { parentId: input.parentId, childId },
       orderBy: { createdAt: "desc" },
-      select: { consentId: true },
+      select: { consentId: true, ...NOTICE_COLUMNS },
     });
     const consentId = prior?.consentId ?? randomUUID();
+    // A no from an older page: the text of that version as this parent's own rows keep it, else the text it ends.
+    const answered =
+      input.noticeVersion === APPROVAL2_NOTICE_VERSION
+        ? null
+        : (await tx.approval2ConsentEvent.findFirst({
+            where: { parentId: input.parentId, noticeVersion: input.noticeVersion },
+            orderBy: { createdAt: "desc" },
+            select: NOTICE_COLUMNS,
+          })) ?? prior;
 
     if (state === "withdrawn") {
       // Serialize with any in-flight feedback sync and purge pending unexported training samples.
@@ -318,13 +334,13 @@ export async function recordApproval2Choice(
         parentId: input.parentId,
         childId,
         state,
-        noticeVersion: copy.noticeVersion,
-        noticeHash: copy.noticeHash,
-        checkboxWording: copy.checkboxWording,
+        noticeVersion: answered?.noticeVersion ?? copy.noticeVersion,
+        noticeHash: answered?.noticeHash ?? copy.noticeHash,
+        checkboxWording: answered?.checkboxWording ?? copy.checkboxWording,
         buttonWording,
-        locale: copy.locale,
-        trainingCategories: [...copy.trainingCategories],
-        purposes: [...copy.purposeCodes],
+        locale: answered?.locale ?? copy.locale,
+        trainingCategories: [...(answered?.trainingCategories ?? copy.trainingCategories)],
+        purposes: [...(answered?.purposes ?? copy.purposeCodes)],
         awsRegion: APPROVAL2_AWS_REGION,
         retentionPolicy: APPROVAL2_RETENTION_POLICY,
         modelRightsDisclosed: copy.modelRightsDisclosed,

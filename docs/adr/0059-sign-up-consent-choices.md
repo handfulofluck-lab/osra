@@ -54,6 +54,11 @@ and in Settings, with its own text. So:
 3. `CONSENT_AI_IMPROVEMENT_VISIBLE` now switches this screen. It stays forbidden in production. US families are never
    offered it. Declining and withdrawing work at any time, also with the switch off.
 4. A yes opens no training: `TRAINING_INTAKE_PATH_AVAILABLE` is `false` in the code.
+5. A yes or no can be for the whole account or for one child, and the later "no" always counts: a no for the account
+   ends every yes given for one child before it, and a no for one child holds against a yes for the account. A yes for one
+   child given after the no for the account counts again.
+6. Only a yes needs today's text. A no is taken from a page that was opened before the text changed, and its row names the
+   text it answers.
 
 ## Context
 

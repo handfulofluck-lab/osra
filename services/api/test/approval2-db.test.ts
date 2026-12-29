@@ -38,6 +38,8 @@ const { prisma } = await import("../src/db.js");
 const { approval2Routes } = await import("../src/routes/approval2.js");
 const { meRoutes } = await import("../src/routes/me.js");
 const { APPROVAL2_NOTICE_VERSION } = await import("../src/lib/approval2Copy.js");
+const { mayCountVotes, verifyTrainingIntakeAtDb } = await import("../src/lib/trainingIntakeGate.js");
+const { approval2Row } = await import("./approval2-row.js");
 
 const describeDatabase = databaseUrl ? describe.sequential : describe.skip;
 const apiRoot = fileURLToPath(new URL("..", import.meta.url));
@@ -64,7 +66,7 @@ async function signedIn(region = "AE") {
   const turnOffOld = (textVersion: string) =>
     app.inject({ method: "PUT", url: "/v1/me/consents/ai_improvement", headers, payload: { granted: false, textVersion, locale: "en" } });
   const rows = () => prisma.approval2ConsentEvent.findMany({ where: { parentId: parent.id }, orderBy: { createdAt: "asc" } });
-  return { parent, accept, get, post, turnOffOld, rows };
+  return { app, headers, parent, accept, get, post, turnOffOld, rows };
 }
 
 describeDatabase("the AI model learning choice, on real Postgres", () => {
@@ -151,6 +153,90 @@ describeDatabase("the AI model learning choice, on real Postgres", () => {
       where: { parentId: p.parent.id, purpose: "ai_improvement", action: "withdrawn" },
     })).toBe(1);
     expect((await p.rows()).map((r) => r.state)).toEqual(["consented", "withdrawn"]);
+  });
+
+  /** One row of the ledger: whose yes or no, and in which minute. */
+  type Entry = ["account" | "child" | "sibling", "consented" | "declined" | "withdrawn", number, { expiresAt?: Date }?];
+
+  async function afterEntries(entries: Entry[], byOther = false) {
+    const p = await signedIn();
+    const family = p.parent.familyId;
+    const child = (displayName: string) => prisma.child.create({ data: { familyId: family, displayName, birthYear: 2014, birthDate: new Date("2014-06-15") } });
+    const [kid, sibling] = [await child("Test Child"), await child("Test Sibling")];
+    const other = await prisma.parent.create({
+      data: { familyId: family, email: `approval2-${++parents}@example.test`, passwordHash: "x", displayName: "Other Parent" },
+    });
+    await prisma.consentRecord.create({ data: { childId: kid.id, parentId: p.parent.id, method: "sms_plus", jurisdiction: "AE" } });
+    const { id: _id, ...row } = approval2Row;
+    for (const [scope, state, minute, more] of entries) {
+      const at = new Date(Date.UTC(2026, 11, 28, 12, minute));
+      await prisma.approval2ConsentEvent.create({
+        data: {
+          ...row, consentId: scope, parentId: byOther && scope === "account" ? other.id : p.parent.id, region: "AE", state, createdAt: at,
+          childId: scope === "account" ? null : scope === "child" ? kid.id : sibling.id, intakeStoppedAt: state === "consented" ? null : at,
+          checkboxWording: "test", buttonWording: "test", locale: "en", retentionPolicy: "test", surface: "settings_privacy_ai_learning", ...more,
+        },
+      });
+    }
+    const votes = await mayCountVotes({ parentId: p.parent.id, childId: kid.id, region: "AE", childInParentsFamily: true, childConsentActive: true });
+    const intake = await verifyTrainingIntakeAtDb({
+      stage: "pre_run", parentId: p.parent.id, childId: kid.id, contentCategory: "safety_labels_and_corrections", purpose: "evaluate_test_benchmark",
+      buildVersion: "test", region: "AE", approvedBuilds: ["test"], approvedRegions: ["AE"],
+    });
+    return [votes, intake.reason];
+  }
+  const OPEN = [true, "no_training_intake_path"];
+  const EXPIRED = { expiresAt: new Date("2026-12-28T13:00:00Z") };
+
+  // Mutants: the child's row always wins, as before; the account's row always wins; read the account's newest row
+  // instead of its newest no; compare with `gt`; leave out the scope, or take another parent's no.
+  it.each<[string, Entry[], unknown[]]>([
+    ["yes for the child, then a no for the account", [["child", "consented", 1], ["account", "declined", 2]], [false, "approval2_declined"]],
+    ["yes for the child, then the account is turned off", [["child", "consented", 1], ["account", "withdrawn", 2]], [false, "approval2_withdrawn"]],
+    ["both in the same moment", [["child", "consented", 1], ["account", "withdrawn", 1]], [false, "approval2_withdrawn"]],
+    ["a no for the account, then a yes for the child", [["account", "withdrawn", 1], ["child", "consented", 2]], OPEN],
+    ["a no for the child, then a yes for the account", [["child", "declined", 1], ["account", "consented", 2]], [false, "approval2_declined"]],
+    ["off for the account, then on again", [["child", "consented", 1], ["account", "withdrawn", 2], ["account", "consented", 3]], OPEN],
+    ["off for the account, then a yes that has expired",
+      [["child", "consented", 1], ["account", "withdrawn", 2], ["account", "consented", 3, EXPIRED]], [false, "approval2_expired"]],
+    ["an expired yes for the account, and no no", [["child", "consented", 1], ["account", "consented", 2, EXPIRED]], OPEN],
+    ["a no for another child", [["child", "consented", 1], ["sibling", "withdrawn", 2]], OPEN],
+  ])("%s", async (_name, entries, expected) => {
+    expect(await afterEntries(entries)).toEqual(expected);
+  });
+
+  it("another parent's no for their account leaves this parent's yes for the child", async () => {
+    expect(await afterEntries([["child", "consented", 1], ["account", "withdrawn", 2]], true)).toEqual(OPEN);
+  });
+
+  // The text changed while the page was open. Mutants: refuse a no with an older version; name today's text for it;
+  // take a yes with an older version; store a version nobody here knows.
+  it("takes a no from an older page and names the text it answers, and never a yes", async () => {
+    const p = await signedIn();
+    await p.accept("terms_privacy");
+    const send = (action: string, noticeVersion: string) =>
+      p.app.inject({ method: "POST", url: URL_NEW, headers: p.headers, payload: { action, checkboxChecked: true, noticeVersion } });
+    const { id: _id, ...row } = approval2Row;
+    const OLD = { noticeVersion: "approval2-older", noticeHash: "a".repeat(64), checkboxWording: "older words", purposes: ["train_own_models"] };
+    await prisma.approval2ConsentEvent.create({
+      data: {
+        ...row, ...OLD, parentId: p.parent.id, region: "AE", buttonWording: "test", locale: "en", retentionPolicy: "test",
+        surface: "settings_privacy_ai_learning", createdAt: new Date("2026-12-28T12:00:00Z"),
+      },
+    });
+    const yes = await send("consent", OLD.noticeVersion);
+    expect([yes.statusCode, yes.json().error]).toEqual([400, "approval2_notice_outdated"]);
+    expect((await send("withdraw", OLD.noticeVersion)).statusCode).toBe(201);
+    expect((await send("decline", "approval2-unknown")).statusCode).toBe(201);
+    const rows = await p.rows();
+    expect(rows.map((r) => r.state)).toEqual(["consented", "withdrawn", "declined"]);
+    for (const r of rows.slice(1)) expect(r).toMatchObject(OLD);
+
+    const first = await signedIn();
+    expect((await first.app.inject({
+      method: "POST", url: URL_NEW, headers: first.headers, payload: { action: "decline", noticeVersion: "approval2-unknown" },
+    })).statusCode).toBe(201);
+    expect((await first.rows()).map((r) => [r.state, r.noticeVersion])).toEqual([["declined", APPROVAL2_NOTICE_VERSION]]);
   });
 
   // Mutant: drop the check in migration 0091.

@@ -1,0 +1,1 @@
+- **API: a parent's later no to AI model learning always counts (#1373).** Turning it off for the whole account ends an earlier yes for one child, and it also works from a page that was opened before the text changed.
