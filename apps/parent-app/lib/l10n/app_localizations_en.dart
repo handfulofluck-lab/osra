@@ -7504,6 +7504,19 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
+  String alertTitleUpdateNotConfirmed(String computer) {
+    return 'Update not confirmed on $computer';
+  }
+
+  @override
+  String get alertTitleUpdateNotConfirmedGeneric => 'Update not confirmed';
+
+  @override
+  String alertBodyUpdateNotConfirmed(String computer) {
+    return 'OSRA Kids is being updated on $computer and hasn\'t reported back yet. Until it does, Lock, the web filter and SOS may not work there. If this message stays, restart the computer.';
+  }
+
+  @override
   String computerZoneUse(String zone) {
     return 'Use $zone';
   }

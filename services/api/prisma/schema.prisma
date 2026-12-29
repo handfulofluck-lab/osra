@@ -541,6 +541,7 @@ model Device {
   pinOpening PinOpening?
   computerZone ComputerZone?
   computerZoneAnswers ComputerZoneAnswer[]
+  computerUpdate ComputerUpdate?
 
   @@index([childId, deviceFingerprint])
   // Hot-path lookup; a full scan here pinned Postgres at 99% in the 29 Nov 2026 load test (T1).
@@ -616,6 +617,20 @@ model ComputerZone {
 
 /// #1133: who answered the question about a computer's time zone, when, and what the computer follows since then.
 /// The child's record, like `PairingDecision`: it stays when that parent leaves, and goes with the computer or the child.
+model ComputerUpdate {
+  deviceId String @id
+  /// Made by the computer, a new one for every try.
+  updateId String
+  build Int
+  /// The server's time of the first word about this try.
+  startedAt DateTime @db.Timestamptz(3)
+  /// The version that ran afterwards said that its service runs and its web filter answers.
+  confirmedAt DateTime? @db.Timestamptz(3)
+  /// When the parents were told. It stays through later tries until one is confirmed.
+  alertedAt DateTime? @db.Timestamptz(3)
+  device Device @relation(fields: [deviceId], references: [id], onDelete: Cascade)
+}
+
 model ComputerZoneAnswer {
   id String @id @default(uuid())
   deviceId String

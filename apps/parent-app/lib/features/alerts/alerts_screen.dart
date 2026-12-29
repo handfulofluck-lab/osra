@@ -473,6 +473,7 @@ class _AlertsScreenState extends ConsumerState<AlertsScreen> {
                         childName: (alert.metadata['bodyParams'] as Map?)?[
                                 'childName']
                             ?.toString(),
+                        computer: (alert.metadata['bodyParams'] as Map?)?['computer']?.toString(),
                       ),
                       style: Theme.of(dialogContext).textTheme.titleMedium)),
             ],

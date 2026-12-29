@@ -873,6 +873,7 @@ void main() {
         'tray_offline_fallback',
         'restriction_store_write_failed',
         'computer_zone_changed',
+        'update_not_confirmed',
         'location_disabled',
         'location_restored',
         'accessibility_restored',

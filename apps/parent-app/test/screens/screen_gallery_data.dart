@@ -155,6 +155,13 @@ class GalleryFamily {
         },
       });
 
+  Map<String, dynamic> get updateNotConfirmedAlert =>
+      alert('al-update-not-confirmed', 'critical', 'tamper', const Duration(minutes: 4), metadata: {
+        'type': 'update_not_confirmed',
+        'bodyKey': 'alertBodyUpdateNotConfirmed',
+        'bodyParams': {'computer': 'Maya’s laptop'},
+      });
+
   /// Omar's tablet needs attention: two steps are missing, it has a second user, an update waits.
   Map<String, dynamic> get omarTablet => {
         'id': 'dev-2',

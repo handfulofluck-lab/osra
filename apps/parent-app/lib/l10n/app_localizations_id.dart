@@ -7565,6 +7565,20 @@ class AppLocalizationsId extends AppLocalizations {
   }
 
   @override
+  String alertTitleUpdateNotConfirmed(String computer) {
+    return 'Pembaruan belum dikonfirmasi di $computer';
+  }
+
+  @override
+  String get alertTitleUpdateNotConfirmedGeneric =>
+      'Pembaruan belum dikonfirmasi';
+
+  @override
+  String alertBodyUpdateNotConfirmed(String computer) {
+    return 'OSRA Kids sedang diperbarui di $computer dan belum melapor kembali. Sampai saat itu, Kunci, filter web, dan SOS mungkin tidak berfungsi di sana. Jika pesan ini tetap muncul, mulai ulang komputer.';
+  }
+
+  @override
   String computerZoneUse(String zone) {
     return 'Gunakan $zone';
   }

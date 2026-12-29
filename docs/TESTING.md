@@ -2957,3 +2957,23 @@ From `services/api`:
 To try it on a test server, set `INCOMING_PREVIEWS_ENABLED=true` and use a family with a known time zone outside the
 United States. A family in the United States gets no notice and no permission there either. Owed on a real phone, once
 the phone part exists: switch an app off while a preview waits on the phone, and nothing arrives.
+
+## An update of OSRA Kids on Windows that isn't confirmed (#624)
+
+What the computer and the server agree on:
+
+- Before the installer starts, the computer makes a new `updateId` (a UUID, a new one for every try), keeps it on disk and sends
+  `POST /v1/devices/:id/update-start` with `updateId` and `build`. **It begins only after a 204.** It may repeat the same
+  id; the time counts from the first one. When it doesn't begin after all, it confirms that id too.
+- The version that runs afterwards, new or old, sends `POST /v1/devices/:id/update-confirmed` with that `updateId` once its service
+  runs and its web filter answers, or once it knows that this family has no web filter. It repeats that until it gets a 204.
+- After ten minutes without a confirmation the parents get one alert (`update_not_confirmed`), and a later confirmation closes it.
+
+From `services/api`:
+
+1. `npx vitest run test/computer-update-624.test.ts`: only the computer itself may send either, with exactly the agreed body.
+2. With `OSRA_TEST_DATABASE_URL` set: `npx vitest run --pool=forks test/computer-update-624-db.test.ts`: the ten minutes, late, repeated
+   and crossed answers, several servers at once, a protection that has ended, a database from a backup.
+
+From `apps/parent-app`: `flutter test test/own_alert_titles_2167_test.dart`: title and sentence in all seven languages, and the title
+without a name. Owed: a real update that is cut off, on a Windows computer with a test family.

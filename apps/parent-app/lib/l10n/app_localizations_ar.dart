@@ -7865,6 +7865,19 @@ class AppLocalizationsAr extends AppLocalizations {
   }
 
   @override
+  String alertTitleUpdateNotConfirmed(String computer) {
+    return 'لم يتأكد التحديث على $computer';
+  }
+
+  @override
+  String get alertTitleUpdateNotConfirmedGeneric => 'لم يتأكد التحديث';
+
+  @override
+  String alertBodyUpdateNotConfirmed(String computer) {
+    return 'يجري تحديث تطبيق أسرة للأطفال على $computer ولم يصل منه أي رد بعد. وإلى أن يصل الرد، قد لا يعمل القفل وتصفية الويب والاستغاثة عليه. إذا بقيت هذه الرسالة، فأعد تشغيل الكمبيوتر.';
+  }
+
+  @override
   String computerZoneUse(String zone) {
     return 'استخدام توقيت $zone';
   }

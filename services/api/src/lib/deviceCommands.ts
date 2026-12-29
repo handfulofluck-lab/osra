@@ -576,6 +576,8 @@ export async function expireEndedCommands(childId: string): Promise<void> {
   await prisma.pinOpening.deleteMany({ where: { device: { childId } } });
   // #1133: a computer that starts again takes its zone anew.
   await prisma.computerZone.deleteMany({ where: { device: { childId } } });
+  // #624: nobody is told about the update of a computer that no longer protects anybody.
+  await prisma.computerUpdate.deleteMany({ where: { device: { childId } } });
   await endWaitsOf(childId);
 }
 

@@ -118,6 +118,7 @@ const ALERT_BODY_REQUIRED_PARAMS = {
   alertBodyComputerLocked: [],
   alertBodyRestrictionNotSaved: [],
   alertBodyComputerZone: ["newZone", "oldZone"],
+  alertBodyUpdateNotConfirmed: ["computer"],
   alertBodyPinPaused: [],
   alertBodyUnknownContact: [],
   alertBodyRingGeneric: [],

@@ -7566,6 +7566,19 @@ class AppLocalizationsMs extends AppLocalizations {
   }
 
   @override
+  String alertTitleUpdateNotConfirmed(String computer) {
+    return 'Kemas kini belum disahkan pada $computer';
+  }
+
+  @override
+  String get alertTitleUpdateNotConfirmedGeneric => 'Kemas kini belum disahkan';
+
+  @override
+  String alertBodyUpdateNotConfirmed(String computer) {
+    return 'OSRA Kids sedang dikemas kini pada $computer dan belum melapor semula. Sehingga itu, Kunci, penapis web dan SOS mungkin tidak berfungsi di sana. Jika mesej ini kekal, mulakan semula komputer.';
+  }
+
+  @override
   String computerZoneUse(String zone) {
     return 'Guna $zone';
   }
