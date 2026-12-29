@@ -1,0 +1,2 @@
+### Changed
+- Windows agent tests: updated `WebFilterTableTests.StartOnAFreePort` to select candidate ports via an exclusive TCP loopback port-0 bind (avoiding Windows TCP-excluded port ranges), probe UDP and IPv6 loopback availability while the TCP probe is held, log every failed attempt's port/family/protocol/stage/socket error across the 10-attempt cap, fail with the full attempt log on exhaustion, and cover occupied-TCP-then-free, occupied-UDP-then-free, and all-10-occupied exhaustion cases (test-only; no product code changed).

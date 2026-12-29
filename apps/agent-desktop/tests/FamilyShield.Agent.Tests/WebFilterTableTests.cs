@@ -3,12 +3,17 @@ using System.Net.Sockets;
 using FamilyShield.Agent.Services;
 using Microsoft.Extensions.Logging.Abstractions;
 using Xunit;
+using Xunit.Abstractions;
 
 namespace FamilyShield.Agent.Tests;
 
 /// <summary>#624: what the filter decides for a name, and the DNS messages it writes. The rules match Android's.</summary>
 public sealed class WebFilterTableTests
 {
+    private const int MaxPortBindAttempts = 10;
+    private readonly ITestOutputHelper _output;
+
+    public WebFilterTableTests(ITestOutputHelper output) => _output = output;
     private static DnsFilterTable Table(bool paused = false, bool safeSearch = false, string? youtube = "off") => new(
         paused, safeSearch, youtube,
         allowed: ["good.bad.example", "school.example"],
@@ -208,23 +213,225 @@ public sealed class WebFilterTableTests
         Assert.Equal(["blocked_domain", "helpline"], seen.Select(d => d.Reason));
     }
 
-    /// <summary>Windows picks a port that is free for UDP. The same number can be taken for
-    /// TCP. Windows gives the next numbers in order and keeps whole blocks of them for TCP, so the next tries jump.</summary>
-    private static DnsResolver StartOnAFreePort(
-        Func<byte[], IPAddress, bool, CancellationToken, Task<byte[]?>>? exchange = null)
+    /// <summary>
+    /// Picks a free loopback port by binding TCP to port 0 first (Windows TCP never hands out a
+    /// TCP-excluded port range), checks UDP and IPv6 availability while the TCP probe is held,
+    /// disposes the probes, then starts <see cref="DnsResolver"/> on that port. Every failed
+    /// attempt is logged with attempt number, port, family, protocol, stage, and socket error;
+    /// exhausting all <see cref="MaxPortBindAttempts"/> attempts fails with the full log.
+    /// </summary>
+    private DnsResolver StartOnAFreePort(
+        Func<byte[], IPAddress, bool, CancellationToken, Task<byte[]?>>? exchange = null,
+        Func<int, int>? pickCandidatePort = null,
+        Action<string>? onAttemptFailure = null)
     {
+        var failures = new List<string>(MaxPortBindAttempts);
         for (var attempt = 1; ; attempt++)
         {
-            var resolver = new DnsResolver(() => Table(), () => [IPAddress.Parse("192.0.2.1")], (_, _) => { },
-                NullLogger.Instance, port: attempt == 1 ? 0 : Random.Shared.Next(20_000, 45_000), exchange);
+            var requestedPort = pickCandidatePort?.Invoke(attempt) ?? 0;
+            var candidatePort = requestedPort;
+            var stage = "tcp-probe";
+            var family = "IPv4";
+            var protocol = "TCP";
             try
             {
+                ProbeFreePort(requestedPort, ref stage, ref family, ref protocol, ref candidatePort);
+
+                stage = "resolver-start";
+                family = "IPv4+IPv6";
+                protocol = "UDP+TCP";
+                var resolver = new DnsResolver(() => Table(), () => [IPAddress.Parse("192.0.2.1")], (_, _) => { },
+                    NullLogger.Instance, port: candidatePort, exchange);
                 resolver.Start(); // closes its sockets itself when it cannot start
                 return resolver;
             }
-            catch (SocketException) when (attempt < 10)
+            catch (SocketException ex)
+            {
+                var entry = $"StartOnAFreePort attempt {attempt}/{MaxPortBindAttempts} failed: "
+                    + $"port={candidatePort} family={family} protocol={protocol} stage={stage} "
+                    + $"error={ex.SocketErrorCode} ({ex.ErrorCode})";
+                failures.Add(entry);
+                onAttemptFailure?.Invoke(entry);
+                _output.WriteLine(entry);
+                if (attempt >= MaxPortBindAttempts)
+                {
+                    throw new InvalidOperationException(
+                        $"StartOnAFreePort exhausted {MaxPortBindAttempts} attempts:{Environment.NewLine}"
+                        + string.Join(Environment.NewLine, failures),
+                        ex);
+                }
+            }
+        }
+    }
+
+    private static void ProbeFreePort(
+        int requestedPort,
+        ref string stage,
+        ref string family,
+        ref string protocol,
+        ref int candidatePort)
+    {
+        stage = "tcp-probe";
+        family = "IPv4";
+        protocol = "TCP";
+        candidatePort = requestedPort;
+        using var tcp4 = new Socket(AddressFamily.InterNetwork, SocketType.Stream, ProtocolType.Tcp)
+        {
+            ExclusiveAddressUse = true,
+        };
+        tcp4.Bind(new IPEndPoint(IPAddress.Loopback, requestedPort));
+        candidatePort = ((IPEndPoint)tcp4.LocalEndPoint!).Port;
+
+        stage = "udp-probe";
+        family = "IPv4";
+        protocol = "UDP";
+        using var udp4 = new Socket(AddressFamily.InterNetwork, SocketType.Dgram, ProtocolType.Udp)
+        {
+            ExclusiveAddressUse = true,
+        };
+        udp4.Bind(new IPEndPoint(IPAddress.Loopback, candidatePort));
+
+        if (Socket.OSSupportsIPv6)
+        {
+            try
+            {
+                stage = "tcp6-probe";
+                family = "IPv6";
+                protocol = "TCP";
+                using var tcp6 = new Socket(AddressFamily.InterNetworkV6, SocketType.Stream, ProtocolType.Tcp)
+                {
+                    ExclusiveAddressUse = true,
+                };
+                tcp6.Bind(new IPEndPoint(IPAddress.IPv6Loopback, candidatePort));
+
+                stage = "udp6-probe";
+                family = "IPv6";
+                protocol = "UDP";
+                using var udp6 = new Socket(AddressFamily.InterNetworkV6, SocketType.Dgram, ProtocolType.Udp)
+                {
+                    ExclusiveAddressUse = true,
+                };
+                udp6.Bind(new IPEndPoint(IPAddress.IPv6Loopback, candidatePort));
+            }
+            catch (SocketException ex) when (ex.SocketErrorCode is SocketError.AddressNotAvailable
+                or SocketError.AddressFamilyNotSupported)
+            {
+                // Mirrors DnsResolver.Start(): IPv6 is off on this machine; IPv4 probes succeeded.
+            }
+        }
+    }
+
+    // Mutants: swallow the failed attempt without logging port/protocol/error; stop after the first SocketException; reuse the occupied port.
+    [Fact]
+    public void StartOnAFreePortSkipsAnOccupiedTcpCandidateAndLogsTheFailure()
+    {
+        using var occupiedTcp = new Socket(AddressFamily.InterNetwork, SocketType.Stream, ProtocolType.Tcp)
+        {
+            ExclusiveAddressUse = true,
+        };
+        occupiedTcp.Bind(new IPEndPoint(IPAddress.Loopback, 0));
+        occupiedTcp.Listen(1);
+        var occupiedPort = ((IPEndPoint)occupiedTcp.LocalEndPoint!).Port;
+
+        var failures = new List<string>();
+        using var resolver = StartOnAFreePort(
+            pickCandidatePort: attempt => attempt == 1 ? occupiedPort : 0,
+            onAttemptFailure: failures.Add);
+
+        Assert.NotEqual(occupiedPort, resolver.BoundPort);
+        Assert.True(resolver.Probe(TimeSpan.FromSeconds(5)));
+        Assert.NotEmpty(failures);
+        Assert.Contains($"attempt 1/{MaxPortBindAttempts}", failures[0]);
+        Assert.Contains($"port={occupiedPort}", failures[0]);
+        Assert.Contains("family=IPv4", failures[0]);
+        Assert.Contains("protocol=TCP", failures[0]);
+        Assert.Contains("stage=tcp-probe", failures[0]);
+        Assert.Contains("error=", failures[0]);
+    }
+
+    // Mutants: skip the UDP probe while the TCP probe is held; omit UDP protocol/stage from the failure log.
+    [Fact]
+    public void StartOnAFreePortSkipsAUdpOccupiedCandidateWhileHoldingTcpProbe()
+    {
+        Socket? occupiedUdp = null;
+        var occupiedPort = 0;
+        for (var i = 0; i < MaxPortBindAttempts; i++)
+        {
+            var stage = "";
+            var family = "";
+            var protocol = "";
+            var candidate = 0;
+            try
+            {
+                ProbeFreePort(0, ref stage, ref family, ref protocol, ref candidate);
+                var udp = new Socket(AddressFamily.InterNetwork, SocketType.Dgram, ProtocolType.Udp)
+                {
+                    ExclusiveAddressUse = true,
+                };
+                try
+                {
+                    udp.Bind(new IPEndPoint(IPAddress.Loopback, candidate));
+                    occupiedUdp = udp;
+                    occupiedPort = candidate;
+                    break;
+                }
+                catch (SocketException)
+                {
+                    udp.Dispose();
+                }
+            }
+            catch (SocketException)
             {
             }
+        }
+        Assert.NotNull(occupiedUdp);
+        using var occupiedUdpGuard = occupiedUdp;
+
+        var failures = new List<string>();
+        using var resolver = StartOnAFreePort(
+            pickCandidatePort: attempt => attempt == 1 ? occupiedPort : 0,
+            onAttemptFailure: failures.Add);
+
+        Assert.NotEqual(occupiedPort, resolver.BoundPort);
+        Assert.True(resolver.Probe(TimeSpan.FromSeconds(5)));
+        Assert.NotEmpty(failures);
+        Assert.Contains($"attempt 1/{MaxPortBindAttempts}", failures[0]);
+        Assert.Contains($"port={occupiedPort}", failures[0]);
+        Assert.Contains("family=IPv4", failures[0]);
+        Assert.Contains("protocol=UDP", failures[0]);
+        Assert.Contains("stage=udp-probe", failures[0]);
+        Assert.Contains("error=", failures[0]);
+    }
+
+    // Mutants: retry past ten attempts; omit attempted port/protocol/error from exhaustion failure; drop the underlying SocketException.
+    [Fact]
+    public void StartOnAFreePortFailsAfterTenOccupiedCandidatesWithFullLog()
+    {
+        using var occupiedTcp = new Socket(AddressFamily.InterNetwork, SocketType.Stream, ProtocolType.Tcp)
+        {
+            ExclusiveAddressUse = true,
+        };
+        occupiedTcp.Bind(new IPEndPoint(IPAddress.Loopback, 0));
+        occupiedTcp.Listen(1);
+        var occupiedPort = ((IPEndPoint)occupiedTcp.LocalEndPoint!).Port;
+
+        var failures = new List<string>();
+        var ex = Assert.Throws<InvalidOperationException>(() => StartOnAFreePort(
+            pickCandidatePort: _ => occupiedPort,
+            onAttemptFailure: failures.Add));
+
+        Assert.Equal(MaxPortBindAttempts, failures.Count);
+        Assert.IsType<SocketException>(ex.InnerException);
+        for (var attempt = 1; attempt <= MaxPortBindAttempts; attempt++)
+        {
+            var entry = failures[attempt - 1];
+            Assert.Contains($"attempt {attempt}/{MaxPortBindAttempts}", entry);
+            Assert.Contains($"port={occupiedPort}", entry);
+            Assert.Contains("family=IPv4", entry);
+            Assert.Contains("protocol=TCP", entry);
+            Assert.Contains("stage=tcp-probe", entry);
+            Assert.Contains("error=", entry);
+            Assert.Contains(entry, ex.Message);
         }
     }
 
