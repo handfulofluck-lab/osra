@@ -22,14 +22,18 @@ public struct PairingView: View {
     @State private var showServer: Bool
     /// Called after a successful save so the host app can refresh its root state.
     var onPaired: (AgentIdentity) -> Void = { _ in }
+    /// #749: present only when re-pairing an already paired phone, so leaving the form returns to Status intact.
+    var onCancel: (() -> Void)? = nil
 
     public init(defaultServer: String = "", builtInServer: URL? = PairingServerField.builtIn(),
-                onPaired: @escaping (AgentIdentity) -> Void = { _ in }) {
+                onPaired: @escaping (AgentIdentity) -> Void = { _ in },
+                onCancel: (() -> Void)? = nil) {
         // Pre-fill with the previously used server (if any) so re-pairing is fast; a store build shows its own.
         self.builtInServer = builtInServer
         _serverInput = State(initialValue: PairingServerField.field(builtIn: builtInServer, previous: defaultServer).value)
         _showServer = State(initialValue: builtInServer == nil)
         self.onPaired = onPaired
+        self.onCancel = onCancel
     }
 
     public var body: some View {
@@ -79,6 +83,14 @@ public struct PairingView: View {
             .buttonStyle(SetupPrimaryButtonStyle())
             .disabled(pairing || !PairingCodeInput.isValidForSubmit(code))
             .accessibilityIdentifier(A11yID.pairButton)
+            if let onCancel {
+                Button(L10n.tr("sos_cancel"), role: .cancel) {
+                    onCancel()
+                }
+                .frame(maxWidth: .infinity, minHeight: 44)
+                .disabled(pairing)
+                .accessibilityIdentifier(A11yID.pairCancel)
+            }
         }
     }
 
@@ -270,7 +282,8 @@ public struct AgentRootView: View {
                                 }
                                 // A new device id: ask iOS for the token again so it is uploaded for this pairing.
                                 UIApplication.shared.registerForRemoteNotifications()
-                            }
+                            },
+                            onCancel: (identity != nil && showRepair) ? { showRepair = false } : nil
                         )
                     }
                 }

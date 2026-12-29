@@ -48,6 +48,7 @@ final class SetupScreenshotsTests: XCTestCase {
             ("7-ringing", steps(offExceptRinging)),
             ("8-reopened", AnyView(steps(off).environment(\.setupSos, SetupSos(phase: .idle, open: {})))),
             ("9-reopened-pin", AnyView(PinSetupView {}.environment(\.setupSos, SetupSos(phase: .delivered, open: {})))),
+            ("10-repair", AnyView(PairingView(builtInServer: URL(string: "https://example.invalid"), onCancel: {}))),
         ]
         for (name, page) in pages {
             try await capture(page, to: "\(directory)/setup-\(language)-\(name)-light.png", style: .light, size: .large)

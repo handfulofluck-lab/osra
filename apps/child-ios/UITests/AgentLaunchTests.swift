@@ -29,6 +29,8 @@ final class AgentLaunchTests: XCTestCase {
         let pair = app.buttons[A11yID.pairButton]
         XCTAssertTrue(pair.exists, "the pair button is missing on the pairing screen")
         XCTAssertFalse(pair.isEnabled, "the pair button must stay disabled until six digits are typed")
+        XCTAssertFalse(app.buttons[A11yID.pairCancel].exists,
+                       "first-time pairing must not show a Cancel button")
 
         code.tap()
         code.typeText("123456")

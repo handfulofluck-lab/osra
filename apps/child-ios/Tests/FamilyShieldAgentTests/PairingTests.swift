@@ -209,6 +209,26 @@ final class PairingTests: XCTestCase {
         XCTAssertFalse(AgentIdentityStore.isPaired())
         XCTAssertNil(AgentIdentityStore.load())
     }
+
+    /// #749: re-pairing an already paired phone offers Cancel using the existing localized word,
+    /// returns to Status without clearing the stored pairing, and omits Cancel on first-time pairing.
+    func testRepairFormCancelReturnsToStatusWithoutUnpairing() throws {
+        XCTAssertEqual(A11yID.pairCancel, "pair.cancel")
+        for language in SharedLanguage.supportedLanguages {
+            let cancel = L10n.tr("sos_cancel", language: language)
+            XCTAssertFalse(cancel.isEmpty, language)
+            XCTAssertNotEqual(cancel, "sos_cancel", "existing Cancel word must resolve in \(language)")
+        }
+        let source = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+            .deletingLastPathComponent().appendingPathComponent("Sources/FamilyShieldAgent/PairingView.swift")
+        let text = try String(contentsOf: source, encoding: .utf8)
+        XCTAssertTrue(text.contains("var onCancel: (() -> Void)? = nil"))
+        XCTAssertTrue(text.contains("Button(L10n.tr(\"sos_cancel\"), role: .cancel)"))
+        XCTAssertTrue(text.contains(".accessibilityIdentifier(A11yID.pairCancel)"))
+        XCTAssertTrue(text.contains("onCancel: (identity != nil && showRepair) ? { showRepair = false } : nil"))
+        XCTAssertFalse(text.contains("AgentIdentityStore.clear()"),
+                       "cancelling re-pair must never clear the existing pairing")
+    }
 }
 
 private extension Result {

@@ -83,7 +83,7 @@ final class A11yIDTests: XCTestCase {
             .deletingLastPathComponent().appendingPathComponent("Sources/FamilyShieldAgent")
         let sources = try Self.views.map { try String(contentsOf: folder.appendingPathComponent($0), encoding: .utf8) }
             .joined()
-        let names = ["pairServer", "pairCode", "pairName", "pairError", "pairButton",
+        let names = ["pairServer", "pairCode", "pairName", "pairError", "pairButton", "pairCancel",
                      "pairTechnicalDetails", "setupAction", "setupSkip", "setupFinish",
                      "statusPaired", "statusChildName", "statusServer", "statusLastSynced", "statusSyncNow",
                      "statusSyncFailed", "statusScreenTime", "statusScreenTimeButton", "statusLocation",

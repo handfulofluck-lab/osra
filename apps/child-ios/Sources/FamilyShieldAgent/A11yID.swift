@@ -10,6 +10,7 @@ public enum A11yID {
     public static let pairName = "pair.name"
     public static let pairError = "pair.error"
     public static let pairButton = "pair.button"
+    public static let pairCancel = "pair.cancel"
     public static let pairTechnicalDetails = "pair.technicalDetails"
 
     // Setup, one permission at a time
@@ -100,7 +101,7 @@ public enum A11yID {
 
     /// Every fixed identifier, for the uniqueness test.
     public static let all: [String] = [
-        pairServer, pairCode, pairName, pairError, pairButton, pairTechnicalDetails,
+        pairServer, pairCode, pairName, pairError, pairButton, pairCancel, pairTechnicalDetails,
         setupAction, setupSkip, setupFinish,
         statusPaired, statusChildName, statusServer, statusLastSynced, statusSyncNow, statusSyncFailed,
         statusScreenTime, statusScreenTimeButton, statusLocation, statusLocationButton, statusParentSettings,

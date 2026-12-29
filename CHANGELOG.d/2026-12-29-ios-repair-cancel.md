@@ -1,0 +1,1 @@
+- OSRA Kids iPhone: add a Cancel button on the re-pair form so leaving re-pair returns to Status with the existing pairing intact (#749).
