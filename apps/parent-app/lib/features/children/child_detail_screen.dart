@@ -37,6 +37,7 @@ import '../alerts/access_request_actions.dart';
 import '../alerts/alert_acknowledge_button.dart';
 import '../alerts/alert_detail_screen.dart';
 import '../alerts/app_alert_presentation.dart';
+import '../alerts/blocked_attempt_text.dart';
 import '../alerts/time_request_actions.dart';
 import '../alerts/suggestive_site_action.dart';
 import '../rules/active_window.dart';
@@ -62,6 +63,7 @@ import 'rename_device_sheet.dart';
 import 'update_windows_notice.dart';
 import '../social/social_direction.dart';
 import '../social/social_draft.dart';
+import '../rules/rules_editor_screen.dart' show displayTimeOnPhoneClock, parseTime;
 import 'birth_date_field.dart';
 
 /// The server asks for the same permission (`PATCH /v1/family/children/:id`).
@@ -1461,7 +1463,8 @@ Widget? _windowNote(
           WindowKind.bedtime => l10n.bedtime,
           WindowKind.routine => window.routineName ?? l10n.tabRoutines,
         },
-        window.endsAt,
+        // Shown in the phone's clock, like the rule itself.
+        displayTimeOnPhoneClock(context, parseTime(window.endsAt, TimeOfDay.fromDateTime(now))),
       ),
       key: ValueKey('blocked-now-$packageId'),
       style: Theme.of(context)
@@ -1677,7 +1680,7 @@ class _HistoryScrubberState extends ConsumerState<_HistoryScrubber> {
                           Text(
                             ts == null
                                 ? l10n.accuracyUnknown
-                                : '${DateFormat.Hm(context.localeName).format(ts.toLocal())} · '
+                                : '${phoneClockLabel(context, ts)} · '
                                     '${l10n.accuracyShort(ping.accuracyM.round())}',
                             style: Theme.of(context).textTheme.bodySmall,
                           ),
@@ -2165,7 +2168,12 @@ class AlertTile extends ConsumerWidget {
                     : firstStrongIsolate(contactName)))
         : null;
     final String? socialLatestLine;
+    final blockedAttemptLine = blockedAttemptCountLine(context, alert);
     final String? genericSubtitleText;
+    // #2519: show the canonical blocked site under the title on the Alerts list only when the parent
+    // has a visible site name (never when withheld or deleted).
+    final webThreatSiteLine =
+        alert.category == 'web_threat' ? visibleBlockedSiteForTile(alert) : null;
     if (alert.hasSocialCountSummary) {
       final appKey =
           alert.metadata['app']?.toString().trim().toLowerCase() ?? '';
@@ -2194,9 +2202,10 @@ class AlertTile extends ConsumerWidget {
                   now: ref.watch(clockProvider)(),
                   forceDate: alert.timeRequestExpired,
                 )
-              : firstStrongIsolate(
-                  '${normalizeDigits(DateFormat.MMMd(context.localeName).format(alert.createdAt!.toLocal()))} '
-                  '${phoneClockLabel(context, alert.createdAt!)}',
+              : phoneDayAndClock(
+                  context,
+                  alert.createdAt!,
+                  day: DateFormat.MMMd(context.localeName),
                 );
       final isChildDeleted = alert.category == 'child_deleted';
       titleText = isAppBlocked
@@ -2271,11 +2280,21 @@ class AlertTile extends ConsumerWidget {
     final mutedStyle =
         theme.textTheme.bodySmall?.copyWith(color: tokens.onSurfaceVariant);
     final Widget subtitleContent;
-    if (socialContactLine != null || socialLatestLine != null || newBadge != null) {
+    if (socialContactLine != null ||
+        socialLatestLine != null ||
+        webThreatSiteLine != null ||
+        blockedAttemptLine != null ||
+        newBadge != null) {
       subtitleContent = Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         mainAxisSize: MainAxisSize.min,
         children: [
+          if (webThreatSiteLine != null)
+            Text(
+              webThreatSiteLine,
+              key: ValueKey('alert-blocked-site-${alert.id}'),
+              style: theme.textTheme.bodyMedium?.copyWith(fontWeight: FontWeight.w500),
+            ),
           if (socialContactLine != null)
             Row(
               children: [
@@ -2297,6 +2316,12 @@ class AlertTile extends ConsumerWidget {
             Text(
               socialLatestLine,
               key: ValueKey('alert-latest-${alert.id}'),
+              style: mutedStyle,
+            ),
+          if (blockedAttemptLine != null)
+            Text(
+              blockedAttemptLine,
+              key: ValueKey('alert-attempt-count-${alert.id}'),
               style: mutedStyle,
             ),
           if (newBadge != null) ...[
@@ -2419,6 +2444,18 @@ class AlertTile extends ConsumerWidget {
       ),
     );
   }
+}
+
+/// #2519: visible blocked site name for [AlertTile], or null when withheld, deleted, or absent.
+String? visibleBlockedSiteForTile(Alert alert) {
+  if (alert.metadata['siteNameDeleted'] == true ||
+      alert.metadata[siteNameWithheldKey] == true) {
+    return null;
+  }
+  final site = [alert.metadata['domain'], alert.metadata['host']]
+      .map((value) => value?.toString().trim() ?? '')
+      .firstWhere((value) => value.isNotEmpty, orElse: () => '');
+  return site.isEmpty ? null : ltrIsolateHost(site);
 }
 
 /// Resolves the inline error sentence for `DELETE /v1/devices/:id` (#742).

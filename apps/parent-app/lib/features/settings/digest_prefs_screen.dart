@@ -13,6 +13,7 @@ import '../../theme/app_tokens.dart';
 import '../../widgets/error_retry_view.dart';
 import '../../widgets/field_question.dart';
 import '../../widgets/leave_unsaved.dart';
+import '../../widgets/fitting_text.dart';
 import 'timezone_catalog.dart';
 import 'timezone_picker_sheet.dart';
 import 'timezone_question.dart';
@@ -274,7 +275,7 @@ class _DigestPrefsScreenState extends ConsumerState<DigestPrefsScreen> {
       unsaved: _unsaved && !_saving,
       onDiscard: _discard,
       child: Scaffold(
-      appBar: AppBar(title: Text(context.l10n.digestPrefsTitle)),
+      appBar: fittingAppBar(context, title: context.l10n.digestPrefsTitle),
       body: prefs.when(
         loading: () => const Center(child: CircularProgressIndicator()),
         error: (e, _) => ErrorRetryView(
@@ -295,20 +296,20 @@ class _DigestPrefsScreenState extends ConsumerState<DigestPrefsScreen> {
           return ListView(
             padding: const EdgeInsets.all(AppSpace.lg),
             children: [
-              SwitchListTile(
-                title: Text(l10n.digestPrefsDailyTitle),
+              FittingSwitchTile(
+                title: l10n.digestPrefsDailyTitle,
                 subtitle: Text(l10n.digestPrefsDailyBody),
                 value: _daily,
                 onChanged: (v) => setState(() => _daily = v),
               ),
-              SwitchListTile(
-                title: Text(l10n.digestPrefsWeeklyTitle),
+              FittingSwitchTile(
+                title: l10n.digestPrefsWeeklyTitle,
                 subtitle: Text(l10n.digestPrefsWeeklyBody),
                 value: _weekly,
                 onChanged: (v) => setState(() => _weekly = v),
               ),
-              SwitchListTile(
-                title: Text(l10n.digestPrefsPushTitle),
+              FittingSwitchTile(
+                title: l10n.digestPrefsPushTitle,
                 subtitle: Text(l10n.digestPrefsPushBody),
                 value: _push,
                 onChanged: (v) => setState(() => _push = v),
@@ -440,13 +441,7 @@ class _DigestPrefsScreenState extends ConsumerState<DigestPrefsScreen> {
                             child: Text(l10n.digestPrefsSendHourLabel, style: Theme.of(context).textTheme.bodySmall),
                           ),
                           const SizedBox(width: AppSpace.md),
-                          Expanded(
-                            child: Text(
-                              _sendHour,
-                              style: Theme.of(context).textTheme.bodyMedium,
-                              textAlign: TextAlign.end,
-                            ),
-                          ),
+                          Text(_sendHour, style: Theme.of(context).textTheme.bodyMedium),
                         ],
                       ),
                       const SizedBox(height: AppSpace.sm),

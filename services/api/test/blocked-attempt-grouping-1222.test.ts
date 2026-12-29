@@ -252,14 +252,24 @@ describe("#1222 blocked attempts follow the #1139 grouped-alert rule", () => {
     expect(rows[0].metadata.blockGroup).toMatchObject({ pushedCount: 3, summaryPending: true });
   });
 
-  it("Ahmed's row: two blocked-site attempts 10 minutes apart are two alerts, the second one pushed", async () => {
-    await attempt("web_threat", 0);
-    await attempt("web_threat", 10);
+  it("Ahmed's row: two blocked-app attempts 10 minutes apart are two alerts, the second one pushed; blocked sites stay one day card (#2519)", async () => {
+    await attempt("app_blocked", 0);
+    await attempt("app_blocked", 10);
     expect(rows).toHaveLength(2);
     expect(rows.map((r) => r.attemptCount)).toEqual([1, 1]);
     expect(pushes.map((p) => p.id)).toEqual(["a1", "a2"]);
-    // Names off: the run key carries no host.
-    expect(rows[1].dedupeKey).toMatch(/^grp:web::2026-11-26:\d+$/);
+    expect(rows[1].dedupeKey).toMatch(/^grp:app:com\.zhiliaoapp\.musically:2026-11-26:\d+$/);
+
+    rows = [];
+    pushes.length = 0;
+    kv.clear();
+    await attempt("web_threat", 0);
+    await attempt("web_threat", 10);
+    expect(rows).toHaveLength(1);
+    expect(rows[0].attemptCount).toBe(2);
+    expect(pushes.map((p) => p.id)).toEqual(["a1", "a1"]);
+    // Names off: the day key carries no host and no timestamp (#2519).
+    expect(rows[0].dedupeKey).toBe("grp:web::2026-11-26:");
   });
 
   it("an attempt after the budget is spent starts silent (sequence 0) and is summarised later", async () => {
