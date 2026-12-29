@@ -90,8 +90,8 @@ public static class Ui {
         var front = GetForegroundWindow(); uint owner; var thread = GetWindowThreadProcessId(front, out owner);
         var state = new ThreadState(); state.Size = Marshal.SizeOf(typeof(ThreadState));
         var known = GetGUIThreadInfo(thread, ref state); var kind = new StringBuilder(256); GetClassName(state.Focus, kind, 256);
-        return (front == page ? "page" : "window " + front + " of program " + owner) + ", keys go to " +
-            (!known ? "an unknown part" : state.Focus == field ? "the field" : state.Focus == IntPtr.Zero ? "no part" : kind.ToString());
+        return (front == page && page != IntPtr.Zero ? "page" : "window " + front + " of program " + owner) + ", keys go to " +
+            (!known ? "an unknown part" : state.Focus == IntPtr.Zero ? "no part" : state.Focus == field ? "the field" : kind.ToString());
     }
     [StructLayout(LayoutKind.Sequential)] struct Message { public IntPtr Window; public uint Number; public IntPtr First, Second; public uint Time; public Place At; public uint Private; }
     [DllImport("user32.dll")] static extern bool PeekMessage(out Message message, IntPtr window, uint from, uint to, uint remove);
@@ -129,6 +129,12 @@ public static class Ui {
     }
     public static string[] Watched() { if (watcher == null) return new string[0]; watching = false; watcher.Join(); watcher = null; return changes.ToArray(); }
     public static uint HasTheKeys() { return OwnerOf(GetForegroundWindow()); }
+    [DllImport("user32.dll")] static extern bool SetCursorPos(int x, int y);
+    [DllImport("user32.dll")] static extern void mouse_event(uint flags, int x, int y, uint data, UIntPtr extra);
+    public static void Click(int x, int y) {
+        SetCursorPos(x, y); System.Threading.Thread.Sleep(200); mouse_event(2, 0, 0, 0, UIntPtr.Zero);
+        System.Threading.Thread.Sleep(60); mouse_event(4, 0, 0, 0, UIntPtr.Zero);
+    }
     public static int[] Screen() { return new[] { GetSystemMetrics(0), GetSystemMetrics(1) }; }
     public static int[] Area(IntPtr window) { Box b; GetWindowRect(window, out b); return new[] { b.Left, b.Top, b.Right - b.Left, b.Bottom - b.Top }; }
     public static void Keys(params byte[] keys) {
@@ -194,9 +200,23 @@ function Get-InFrontOfThePage {
     if ($keys -notin $trays) { $other += "the keys: $((Get-Process -Id $keys -ErrorAction SilentlyContinue).ProcessName)" }
     return $other -join ', '
 }
-# On GitHub's machines a window of Windows itself can be the one in front. Another program's may not.
+# On GitHub's machines a window of Windows itself can be the one in front. Another program's may not. Windows' own first page
+# runs in WWAHost, and once it is answered that program has no business there. Mutant of the test: let it pass until the end.
+$windowsOwn = @('StartMenuExperienceHost', 'SearchHost', 'SearchApp', 'ShellExperienceHost', 'WWAHost', 'explorer')
 function Test-OnlyWindows([string]$Over) {
-    return $Over -and @($Over -split ', ' | Where-Object { ($_ -split ': ')[-1] -notin 'StartMenuExperienceHost', 'SearchHost', 'SearchApp', 'ShellExperienceHost', 'WWAHost', 'explorer' }).Count -eq 0
+    return $Over -and @($Over -split ', ' | Where-Object { ($_ -split ': ')[-1] -notin $script:windowsOwn }).Count -eq 0
+}
+function Get-FrontName { return [string](Get-Process -Id ([Ui]::HasTheKeys()) -ErrorAction SilentlyContinue | ForEach-Object ProcessName) }
+# What a person reads on the screen. Windows gives the parts of its own first page to nobody, so it is read from a picture.
+function Get-ScreenWords([string]$Name = 'words') {
+    $file = "$LogDir\$Name.png"
+    try {
+        Add-Type -AssemblyName System.Drawing
+        $size = [Ui]::Screen(); $picture = [Drawing.Bitmap]::new($size[0], $size[1]); $on = [Drawing.Graphics]::FromImage($picture)
+        try { $on.CopyFromScreen(0, 0, 0, 0, $picture.Size); $picture.Save($file, [Drawing.Imaging.ImageFormat]::Png) } finally { $on.Dispose(); $picture.Dispose() }
+        return @(powershell.exe -NoProfile -ExecutionPolicy Bypass -File "$PSScriptRoot\read-words.ps1" $file | ConvertFrom-Json | ForEach-Object { $_ })
+    }
+    catch { Write-Host "  the screen can't be read: $_"; return @() }
 }
 # What the service has written down about it, and what the parent's phone goes by.
 function Get-Record {
@@ -425,18 +445,47 @@ try {
     Send-Keys Windows, Control, Left; Start-Sleep 2
     Assert-InFront 'back on the first virtual desktop'
 
+    # On Windows 11 everything up to here was behind Windows' own first page for a new account, "Choose privacy settings for your
+    # device". It stays until somebody answers it, so a person does that now, and from here on our page has to be in front.
+    if ((Get-CimInstance Win32_OperatingSystem).ProductType -eq 1) {
+        $first = Wait-Until 30 { (Get-FrontName) -eq 'WWAHost' -and @(Get-ScreenWords 'first-page' | Where-Object text -like '*privacy settings*').Count -ge 1 }
+        Write-Host "  in front: $(Get-FrontName); on the screen: $((@(Get-ScreenWords 'first-page') | Select-Object -First 12 | ForEach-Object text) -join ' | ')"
+        Assert-Ok "the check itself: Windows' own first page is there" $first
+        # A click that hits nothing leaves the page there, and then this is the last row.
+        $watch = [Diagnostics.Stopwatch]::StartNew(); $pressed = @()
+        while ($watch.Elapsed.TotalSeconds -lt 60 -and (Get-FrontName) -eq 'WWAHost') {
+            $word = Get-ScreenWords | Where-Object text -in 'Next', 'Accept' | Select-Object -First 1
+            if ($word) { [Ui]::Click($word.x, $word.y); $pressed += $word.text; $null = Wait-Until 3 { (Get-FrontName) -ne 'WWAHost' } }
+        }
+        $gone = $pressed.Count -gt 0 -and (Get-FrontName) -ne 'WWAHost'
+        Assert-Ok "the check itself: Windows' own first page can be answered (pressed: $($pressed -join ', '))" $gone
+        if (-not $gone) { throw "Windows' own first page stays, so nothing after it can be judged." }
+        $windowsOwn = @($windowsOwn | Where-Object { $_ -ne 'WWAHost' })
+        $over = 'not looked'; $null = Wait-Until 10 { -not ($script:over = Get-InFrontOfThePage) }
+        Assert-Ok "after Windows' own first page our page is in front (over it: $(if ($over) { $over } else { 'nothing' }))" (-not $over)
+        Assert-Ok 'and the service says so' (Wait-Until 5 { (Get-Record).inFront -eq $true })
+    }
+
     # The page is in front, and Windows gives the keys to none of its parts. Mutants: ask only which window is in front; give
     # them to the PIN field although the person was on the button; empty or select what is typed.
-    $over = Get-InFrontOfThePage
-    if ($over) { Write-Host "NOT TESTED: the keys of the page, because something else is in front ($over)" }
-    else {
-        $typing = @(Get-TypingWindows)[0]; $field = @([Ui]::Parts($typing, 'EDIT'))[0]
+    # Mutant of the test: go on without the page. When it can't take a PIN in time, that is red and no key is sent.
+    $typing = $field = [IntPtr]::Zero; $state = 'not looked'
+    $ready = Wait-Until 30 {
+        $script:state = 'there is no page'
+        $script:typing = Get-TypingWindows | Select-Object -First 1; if (-not $script:typing) { return $false }
+        $script:field = [Ui]::Parts($script:typing, 'EDIT') | Select-Object -First 1; if (-not $script:field) { $script:state = 'the page has no PIN field'; return $false }
+        $script:state = [Ui]::Front($script:typing, $script:field)
+        if ($script:state -ne 'page, keys go to the field') { return $false }
+        $there = Get-InFrontOfThePage; if ($there) { $script:state = "in front: $there" }
+        return -not $there
+    }
+    Assert-Ok "the check itself: the page is in front and its PIN field has the keys ($state)" $ready
+    if ($ready) {
         function Wait-Keys([string]$Part) {
             $watch = [Diagnostics.Stopwatch]::StartNew()
             while ($watch.Elapsed.TotalSeconds -lt 2) { if ([Ui]::Front($typing, $field) -like "page, keys go to $Part") { return "$([int]$watch.ElapsedMilliseconds) ms" }; Start-Sleep -Milliseconds 20 }
             return ''
         }
-        Assert-Ok 'the check itself: the PIN field has the keys' ([bool](Wait-Keys 'the field'))
         [Ui]::Watch($typing, $field)
         foreach ($digit in $digits.Substring(0, 3).ToCharArray()) { [Ui]::Keys([byte][char]$digit); Start-Sleep -Milliseconds 100 }
         $taken = [Ui]::TakeTheKeysAway($typing)
