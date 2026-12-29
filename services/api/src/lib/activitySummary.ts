@@ -231,25 +231,25 @@ export async function summarizeChildActivity(
   const displayNameOf = (raw: string) => labelByPackage.get(raw) ?? raw;
 
   const rollupTotal = series.reduce((sum: number, day: UsageDay) => sum + day.minutes, 0);
-  const launcherLabels = new Set<string>();
-  const recordLauncherIfMatched = (raw: string) => {
-    if (isHomeScreenLauncher(raw)) {
-      launcherLabels.add(displayNameOf(raw));
-    }
-  };
   const rollupApps = new Map<string, number>();
+  const visibleRollupApps = new Map<string, number>();
   for (const day of series) {
     for (const entry of day.apps) {
-      recordLauncherIfMatched(entry.app);
       const name = displayNameOf(entry.app);
       rollupApps.set(name, (rollupApps.get(name) ?? 0) + entry.minutes);
+      if (!isHomeScreenLauncher(entry.app)) {
+        visibleRollupApps.set(name, (visibleRollupApps.get(name) ?? 0) + entry.minutes);
+      }
     }
   }
   const eventApps = new Map<string, number>();
+  const visibleEventApps = new Map<string, number>();
   for (const [rawApp, minutes] of aggregate.appMinutes) {
-    recordLauncherIfMatched(rawApp);
     const name = displayNameOf(rawApp);
     eventApps.set(name, (eventApps.get(name) ?? 0) + minutes);
+    if (!isHomeScreenLauncher(rawApp)) {
+      visibleEventApps.set(name, (visibleEventApps.get(name) ?? 0) + minutes);
+    }
   }
   const mergedApps = new Map<string, number>();
   for (const name of new Set([...rollupApps.keys(), ...eventApps.keys()])) {
@@ -258,6 +258,14 @@ export async function summarizeChildActivity(
   }
   const mergedPerAppSum = [...mergedApps.values()].reduce((sum, m) => sum + m, 0);
   const totalAppMinutes = Math.max(rollupTotal, aggregate.totalAppMinutes, mergedPerAppSum);
+
+  // #2518: exclude launcher package IDs before grouping by display name so an ordinary app sharing
+  // a label like "Home" with a phone launcher keeps its own minutes in `topApps` while totals stay unfiltered.
+  const visibleMergedApps = new Map<string, number>();
+  for (const name of new Set([...visibleRollupApps.keys(), ...visibleEventApps.keys()])) {
+    const minutes = Math.max(visibleRollupApps.get(name) ?? 0, visibleEventApps.get(name) ?? 0);
+    if (minutes > 0) visibleMergedApps.set(name, minutes);
+  }
 
   const visitedHosts = new Set<string>(aggregate.visitedHosts);
   const blockedDomains = new Map<string, number>(aggregate.blockedDomains);
@@ -283,8 +291,7 @@ export async function summarizeChildActivity(
   );
   return {
     totalAppMinutes,
-    topApps: [...mergedApps.entries()]
-      .filter(([name]) => !launcherLabels.has(name) && !isHomeScreenLauncher(name))
+    topApps: [...visibleMergedApps.entries()]
       .sort(byValueDesc)
       .slice(0, TOP_LIMIT)
       .map(([name, minutes]) => ({ name, minutes })),

@@ -667,4 +667,67 @@ describe("GET /v1/reports/insights", () => {
 
     await app.close();
   });
+
+  // #2518 (Codex regression check): launcher exclusion runs on package IDs BEFORE grouping by display name,
+  // so an ordinary app sharing a label like "Home" with a phone launcher keeps its 17 min while total stays 18.
+  // Mutant: filter display names after grouping -> drops ordinary "Home" app (topApps becomes []).
+  for (const mode of ["daily_only", "events_only", "both"] as const) {
+    it(`#2518 preserves an ordinary app sharing the "Home" label with a launcher in /summary (${mode})`, async () => {
+      const app = await buildApp(reportsRoutes, "/v1/reports");
+      const now = new Date();
+      const today = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()));
+
+      prismaMock.child.findUnique.mockResolvedValue({
+        ...CHILD,
+        family: { timezone: "UTC" },
+        devices: [{ id: "dev-1", platform: "android", status: "online", lastSeen: now }],
+      });
+      prismaMock.deviceApp.findMany.mockResolvedValue([
+        { packageId: "com.sec.android.app.launcher", label: "Home" },
+        { packageId: "com.example.smarthome", label: "Home" },
+      ]);
+      prismaMock.ruleSet.findUnique.mockResolvedValue(null);
+      prismaMock.socialEvent.count.mockResolvedValue(0);
+      prismaMock.appUsageDaily.findMany.mockResolvedValue(
+        mode === "events_only"
+          ? []
+          : [
+              { day: today, app: "com.sec.android.app.launcher", minutes: 1, deviceId: "dev-1" },
+              { day: today, app: "com.example.smarthome", minutes: 17, deviceId: "dev-1" },
+            ],
+      );
+      prismaMock.activityEvent.findMany.mockResolvedValue(
+        mode === "daily_only"
+          ? []
+          : [
+              {
+                id: "ev-launcher-home",
+                childId: "child-1",
+                type: "app_usage",
+                ts: new Date(today.getTime() + 1_000),
+                payload: { app: "com.sec.android.app.launcher", minutes: 1 },
+              },
+              {
+                id: "ev-ordinary-home",
+                childId: "child-1",
+                type: "app_usage",
+                ts: new Date(today.getTime() + 2_000),
+                payload: { app: "com.example.smarthome", minutes: 17 },
+              },
+            ],
+      );
+
+      const summaryRes = await app.inject({
+        method: "GET",
+        url: "/v1/reports/summary?childId=child-1&days=7",
+        headers: authHeader(app),
+      });
+      expect(summaryRes.statusCode).toBe(200);
+      const summary = summaryRes.json();
+      expect(summary.totalAppMinutes).toBe(18);
+      expect(summary.topApps).toEqual([{ name: "Home", minutes: 17 }]);
+
+      await app.close();
+    });
+  }
 });
