@@ -348,6 +348,47 @@ class GalleryFamily {
         'bodyParams': {'childName': 'Omar'},
       });
 
+  /// #2517: a blocked app opened four times in one window (first try 18 min ago, latest 12 min ago).
+  Map<String, dynamic> get blockedAppGrouped => alert(
+        'al-app-grouped',
+        'info',
+        'app_blocked',
+        const Duration(minutes: 18),
+        title: 'YouTube was blocked',
+        body: 'Maya tried to open YouTube.',
+        metadata: {
+          'packageId': 'com.google.android.youtube',
+          'appName': 'YouTube',
+          'bodyKey': 'alertBodyAppBlocked',
+          'latestAt': at(const Duration(minutes: 12)),
+        },
+        extra: {
+          'attemptCount': 4,
+          'lastActivityAt': at(const Duration(minutes: 12)),
+          'updatedAt': at(const Duration(minutes: 5)),
+        },
+      );
+
+  /// #2517: a blocked site opened four times in one window (first try 24 min ago, latest 15 min ago).
+  Map<String, dynamic> get blockedSiteGrouped => alert(
+        'al-web-grouped',
+        'warning',
+        'web_threat',
+        const Duration(minutes: 24),
+        title: 'Blocked site opened',
+        body: 'Your child tried to open a blocked site.',
+        metadata: {
+          'domain': 'casino.example.com',
+          'bodyKey': 'alertBodyWebThreat',
+          'latestAt': at(const Duration(minutes: 15)),
+        },
+        extra: {
+          'attemptCount': 4,
+          'lastActivityAt': at(const Duration(minutes: 15)),
+          'updatedAt': at(const Duration(minutes: 4)),
+        },
+      );
+
   List<Map<String, dynamic>> get alerts => [
         sosAlert,
         timeRequest,
