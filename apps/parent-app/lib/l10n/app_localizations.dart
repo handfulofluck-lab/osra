@@ -3822,12 +3822,6 @@ abstract class AppLocalizations {
   /// **'Confirm it is you'**
   String get mfaReauthTitle;
 
-  /// No description provided for @mfaReauthExplanation.
-  ///
-  /// In en, this message translates to:
-  /// **'Enter your password or a current authenticator code.'**
-  String get mfaReauthExplanation;
-
   /// No description provided for @mfaReauthCode.
   ///
   /// In en, this message translates to:
@@ -3845,6 +3839,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'That password or code was not accepted.'**
   String get mfaReauthFailed;
+
+  /// No description provided for @mfaReauthBoth.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter your password and a current authenticator code.'**
+  String get mfaReauthBoth;
 
   /// Re-authentication dialog before new recovery codes, for a parent with no authenticator app: only the account password is asked (osra-security#150 hardening).
   ///
@@ -3927,7 +3927,7 @@ abstract class AppLocalizations {
   /// No description provided for @mfaNotEnrolled.
   ///
   /// In en, this message translates to:
-  /// **'Start the setup again — no authenticator is enrolled yet.'**
+  /// **'This setup no longer works. Start again.'**
   String get mfaNotEnrolled;
 
   /// No description provided for @mfaSessionError.

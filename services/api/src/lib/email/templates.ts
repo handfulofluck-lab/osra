@@ -106,6 +106,12 @@ interface EmailCatalog {
   digestConfirmBody1: string;
   digestConfirmBody2: string;
   digestConfirmCta: string;
+  securityAddedTitle: string;
+  securityAddedBody: string;
+  securityReplacedTitle: string;
+  securityReplacedBody: string;
+  securityCodesTitle: string;
+  securityCodesBody: string;
   accountDeletionSubject: string;
   accountDeletionTitle: string;
   accountDeletionBody1: string;
@@ -707,6 +713,27 @@ export function mfaResetConfirmEmail(
     };
   }, locale);
   return { to, subject: combineSubjects(locale, (lang) => catalogFor(lang).mfaResetConfirmTitle), html, text };
+}
+
+export type SecurityChange = "authenticator_added" | "authenticator_replaced" | "recovery_codes";
+
+/** #894: the second step of the account changed. No code, phone or place in it, and no link. */
+export function securityChangeEmail(
+  to: string,
+  opts: { what: SecurityChange; at: Date; timeZone?: string | null },
+  locale: Locale = "both",
+): EmailMessage {
+  const words = (lang: EmailLanguage): [title: string, body: string] => {
+    const c = catalogFor(lang);
+    if (opts.what === "recovery_codes") return [c.securityCodesTitle, c.securityCodesBody];
+    return opts.what === "authenticator_added" ? [c.securityAddedTitle, c.securityAddedBody] : [c.securityReplacedTitle, c.securityReplacedBody];
+  };
+  const { html, text } = shell((lang) => {
+    const [title, body] = words(lang);
+    // The same way out as after a reset: a new password first, then the authenticator.
+    return { title, body: [interpolatePart(body, { when: timeWithZone(lang, opts.at, opts.timeZone) }), catalogFor(lang).mfaResetDoneNotYou] };
+  }, locale);
+  return { to, subject: combineSubjects(locale, (lang) => words(lang)[0]), html, text };
 }
 
 export type MfaResetStage = "started" | "reminder" | "done";
