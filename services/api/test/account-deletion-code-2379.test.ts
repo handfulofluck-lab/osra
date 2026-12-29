@@ -69,6 +69,7 @@ function table(model: string, defaults: Row): Row[] {
   const newestFirst = () => [...rows].reverse();
   m.findUnique.mockImplementation(async ({ where }: { where: Where }) => { const r = rows.find((x) => matches(x, where)); return r ? { ...r } : null; });
   m.findFirst.mockImplementation(async ({ where }: { where: Where }) => { const r = newestFirst().find((x) => matches(x, where)); return r ? { ...r } : null; });
+  m.count.mockImplementation(async ({ where }: { where: Where }) => rows.filter((r) => matches(r, where)).length);
   m.create.mockImplementation(async ({ data }: { data: Row }) => { const r = { ...defaults, ...data, id: data.id ?? `${model}-${++next}` }; rows.push(r); return r; });
   m.deleteMany.mockImplementation(async ({ where }: { where: Where }) => {
     const gone = rows.filter((r) => matches(r, where));
