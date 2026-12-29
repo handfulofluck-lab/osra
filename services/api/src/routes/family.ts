@@ -21,7 +21,7 @@ import { getRedis } from "../redis.js";
 import { dayKey, eraseChildData, familyUsageCalendar, screenTimeTodayFromDb, usageDay } from "../lib/usageModel.js";
 import { DEVICE_TOKEN_TTL_SECONDS } from "../lib/deviceToken.js";
 import { isValidTimeZone, utcOffsetMinutes } from "../lib/digestSchedule.js";
-import { ReauthSchema, checkReauth, consentHeldElsewhere } from "../lib/accountDeletion.js";
+import { ReauthSchema, checkReauth } from "../lib/accountDeletion.js";
 import { eraseFamilyAndTell } from "../lib/familyDeletedMail.js";
 import { parentEmailLocale } from "../lib/mfaResetNotices.js";
 import { confirmedOutside } from "../lib/restoreRecord.js";
@@ -600,7 +600,6 @@ export async function familyRoutes(app: FastifyInstance) {
    * The body is required: `{ password, mfaCode? }`, the code when MFA is on. A wrong value is
    * `401 reauth_failed`, counted with the auth routes' limits (`AUTH_RATE_LIMIT`, fails closed), so a
    * stolen session cannot guess the password through this route faster than through `/login`.
-   * `409 consent_records_held`: see `consentHeldElsewhere`.
    *
    * Every parent of the family gets one email about it (#2401); the answer doesn't wait for them.
    */
@@ -614,10 +613,6 @@ export async function familyRoutes(app: FastifyInstance) {
     const refusal = await checkReauth(parent, parsed.data);
     if (refusal) return reply.code(401).send({ error: refusal });
     if (await refusedAfterReset(parent.id, reply)) return reply;
-    const parentIds = (await prisma.parent.findMany({ where: { familyId: parent.familyId }, select: { id: true } })).map((p) => p.id);
-    if ((await consentHeldElsewhere(parentIds, parent.familyId)) > 0) {
-      return reply.code(409).send({ error: "consent_records_held" });
-    }
     const locale = await parentEmailLocale(parent.id, req);
     const erased = await eraseFamilyAndTell({ id: parent.id, familyId: parent.familyId, from: "app", locale }, req.log);
     return reply.code(200).send({ ...erased, ...(await confirmedOutside(parent.familyId)) });

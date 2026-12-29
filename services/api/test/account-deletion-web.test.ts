@@ -437,16 +437,20 @@ describe("POST /v1/account/delete/confirm — the same erase as the app, after t
     expect(prismaMock.family.delete).toHaveBeenCalledTimes(1);
   });
 
-  it("W17 a consent record held in another family refuses the deletion and keeps the link", async () => {
+  it("W17 a consent record held in another family refuses a member's own deletion and keeps the link, but not the owner's", async () => {
     const a = await app();
-    await requestLink(a, OWNER.email);
-    const token = tokenMailedTo(OWNER.email);
+    await requestLink(a, CO.email);
+    const token = tokenMailedTo(CO.email);
     prismaMock.consentRecord.count.mockResolvedValue(1);
     const res = await confirm(a, { token, password: PASSWORD });
     expect(res.statusCode).toBe(409);
     expect(res.body).toContain("consent record");
-    expect(prismaMock.family.delete).not.toHaveBeenCalled();
+    expect(prismaMock.parent.deleteMany).not.toHaveBeenCalled();
     expect(rows[0].usedAt).toBeNull();
+
+    await requestLink(a, OWNER.email);
+    expect((await confirm(a, { token: tokenMailedTo(OWNER.email), password: PASSWORD })).statusCode).toBe(200);
+    expect(prismaMock.family.delete).toHaveBeenCalledTimes(1);
   });
 });
 

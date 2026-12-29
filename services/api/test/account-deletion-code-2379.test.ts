@@ -252,6 +252,7 @@ describe("#2379 deleting the account on the web page without an authenticator", 
   });
 
   it("consent held in another family refuses before a message is sent or a recovery code is spent", async () => {
+    parent.role = "co-parent"; // the owner deletes the whole family and isn't asked
     prismaMock.consentRecord.count.mockResolvedValue(1);
     const a = await app();
     const token = await newLink(a);

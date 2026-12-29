@@ -332,7 +332,7 @@ export async function meRoutes(app: FastifyInstance) {
    * ownership transfer is a later feature, and a family with no owner could not be managed or deleted.
    *
    * Same re-authentication as the family deletion: `{ password, mfaCode? }`, `401 reauth_failed`, and
-   * the same `409 consent_records_held` (`consentHeldElsewhere`).
+   * `409 consent_records_held` for a parent who gave consent in an earlier family (`consentHeldElsewhere`).
    */
   app.delete("/", { preHandler: requireParent, config: { rateLimit: AUTH_RATE_LIMIT } }, async (req, reply) => {
     const parsed = ReauthSchema.safeParse(req.body);
@@ -344,7 +344,7 @@ export async function meRoutes(app: FastifyInstance) {
     const refusal = await checkReauth(parent, parsed.data);
     if (refusal) return reply.code(401).send({ error: refusal });
     if (await refusedAfterReset(parent.id, reply)) return reply;
-    if ((await consentHeldElsewhere([parent.id], parent.familyId)) > 0) {
+    if (await consentHeldElsewhere(parent.id, parent.familyId)) {
       return reply.code(409).send({ error: "consent_records_held" });
     }
     return reply.code(200).send({ ...(await eraseParentAccount(parent)), ...(await confirmedOutside(parent.id)) });

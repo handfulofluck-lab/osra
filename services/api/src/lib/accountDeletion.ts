@@ -59,8 +59,8 @@ type DeleteMany = (args: { where: unknown }) => Promise<{ count: number }>;
  * The order respects the foreign keys: the parent-scoped rows before `parent`. `family` itself is
  * deleted last, outside this list, because it is `delete`, not `deleteMany`.
  *
- * `consentRecord` is not here: the child cascade removes every consent of this family's children, and
- * the routes refuse first when a parent holds one for a child elsewhere ([consentHeldElsewhere]).
+ * `consentRecord` is not here: the child cascade removes every consent of this family's children. One that a
+ * parent gave in an earlier family belongs to that family's child and stays there.
  */
 export const FAMILY_SCOPED_DELETES: Record<string, (s: FamilyScope) => unknown> = {
   familyInvite: (s) => ({ familyId: s.familyId }),
@@ -121,17 +121,17 @@ export const PARENT_SCOPED_DELETES: Record<string, (s: ParentScope) => unknown> 
 export const KEPT_ON_DELETION: Record<string, string> = {
   revokedToken:
     "the record that a logged-out token is dead; holds only the token id and the parent id, and the nightly prune deletes it when the token would have expired (at most 8 days)",
+  consentRecord:
+    "only one that a parent gave for a child of an earlier family: it is that child's record and goes with that child; it holds the parent id, no name and no address",
 };
 
 /**
- * How many consent records these parents hold for children **outside** this family. A parent who was an
- * owner, then joined another family by invite, still holds the first family's consents, and
- * `ConsentRecord` has a foreign key to the parent. Deleting the account would have to delete them,
- * which would switch off monitoring of children in a family this person no longer manages, so both
- * routes answer `409 consent_records_held` instead.
+ * Whether this parent gave consent for a child **outside** this family: they were an owner, then joined another
+ * family by invitation. Deleting only their own account answers `409 consent_records_held` then. The owner who
+ * deletes the whole family isn't asked: they can't change another member's record, and it stays with its child.
  */
-export async function consentHeldElsewhere(parentIds: string[], familyId: string): Promise<number> {
-  return prisma.consentRecord.count({ where: { parentId: { in: parentIds }, child: { familyId: { not: familyId } } } });
+export async function consentHeldElsewhere(parentId: string, familyId: string): Promise<boolean> {
+  return (await prisma.consentRecord.count({ where: { parentId, child: { familyId: { not: familyId } } } })) > 0;
 }
 
 /**

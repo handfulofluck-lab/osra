@@ -102,8 +102,9 @@ the same erasure as `DELETE /v1/family/children/:id`, then the family's rows, ev
 `DELETE /v1/me` (co-parent or guardian) deletes only the caller's account. Both take
 `{ password, mfaCode? }` and answer `401 reauth_failed` on a wrong value; `403 owner_role_required` and
 `409 owner_must_delete_family` route each role to its operation. Nothing is kept except `RevokedToken`
-ids until their tokens would have expired (at most 8 days) and the database backups until they rotate
-out. A deleted parent's tokens answer `401 session_revoked` from then on.
+ids until their tokens would have expired (at most 8 days), a consent record that a parent gave for a child of an
+earlier family (it stays with that child and names the parent only by id) and the database backups until they rotate
+out. A co-parent or guardian with such a record gets `409 consent_records_held` for their own account. A deleted parent's tokens answer `401 session_revoked` from then on.
 **24 hours after a completed reset (ADR-0031, amendment of 28 December 2026).** The two routes above, `DELETE
 /v1/family/children/:id` and `DELETE /v1/devices/:id` answer `409 recent_two_step_reset` with `retryAt` for the parent whose
 two-step verification was reset, once the password and the code are right. The web page below shows the time in the
@@ -164,7 +165,7 @@ an account exists; a malformed one is `400`. A known address is mailed a link to
 request within a minute of the last mail sends nothing. Opening the link spends nothing; the page asks for
 the password, and the authenticator code when MFA is on. `POST /v1/account/delete/confirm` checks them with
 the same `checkReauth` as the in-app routes (a wrong value shows the form again, `401`, and the link stays
-usable), refuses with the same `409 consent_records_held`, then spends the link with one conditional update
+usable), refuses a co-parent or guardian with the same `409 consent_records_held`, then spends the link with one conditional update
 and runs the same erase: the owner deletes the whole family (`DELETE /v1/family`'s `eraseFamilyData`),
 anyone else only their own account (`DELETE /v1/me`'s `eraseParentAccount`). An unknown, used, expired or
 malformed link gets one "expired" page. Both POSTs carry `AUTH_RATE_LIMIT` (20 a minute, fails closed).
@@ -428,7 +429,7 @@ factor by hand.
 | `requested` | `POST /mfa/reset/confirm` (the mailbox link, single use) | `mailbox_confirmed` (and only now a `show_reset_code` command per paired device) |
 | `requested` / `mailbox_confirmed` | a new `request` from the same parent | the old row `expired` (`outcomeAt` = now, its code payloads cleared) and a new `requested` row; the superseded attempt still counts |
 | `witness_passed` | a new `request` from the same parent | refused `409 reset_already_pending` |
-| `requested` / `mailbox_confirmed` / `witness_passed` | a successful `POST /login` by that parent | `cancelled_by_signin` (its code payloads cleared) |
+| `requested` / `mailbox_confirmed` / `witness_passed` | a successful `POST /login` by that parent, or they accept an invitation to another family | `cancelled_by_signin` (its code payloads cleared) |
 | any of those three | the cancel link | `cancelled_by_link` |
 | any of those three | another `owner`/`co-parent` cancels from their app | `cancelled_by_parent` |
 | `mailbox_confirmed` | 8-digit code accepted, or an owner/co-parent approves | `witness_passed` (every session revoked; `windowEndsAt` = now + 72 h) |

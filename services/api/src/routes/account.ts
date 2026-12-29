@@ -429,10 +429,7 @@ const whoFor = (parent: ParentRow): Who => ({
 });
 
 async function holdsConsentElsewhere({ parent, who }: Confirmation): Promise<boolean> {
-  const parentIds = who.owner
-    ? (await prisma.parent.findMany({ where: { familyId: parent.familyId }, select: { id: true } })).map((row) => row.id)
-    : [parent.id];
-  return (await consentHeldElsewhere(parentIds, parent.familyId)) > 0;
+  return !who.owner && (await consentHeldElsewhere(parent.id, parent.familyId));
 }
 
 /** Steps 3 to 5 of the delete route, once every proof is in. */
@@ -572,7 +569,7 @@ export async function accountRoutes(app: FastifyInstance) {
    *    and no completed reset in the last 24 hours (`waitAfterReset`), as in the app;
    * 2. the password, and the code when MFA is on, must pass `checkReauth` — a wrong one shows the form
    *    again and **leaves the link usable**, while the route's rate limit counts the attempt;
-   * 3. the same `409 consent_records_held` refusal as the app, before anything is spent;
+   * 3. for a parent who isn't the owner the same `409 consent_records_held` as the app, before anything is spent;
    * 4. the link is spent by one conditional update, so of two racing submits only one continues;
    *    (A parent without an authenticator goes through `deleteWithCode` instead of step 2.)
    * 5. the erase PR 1's routes run, chosen by the role read now, not when the link was mailed.

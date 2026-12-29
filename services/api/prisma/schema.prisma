@@ -182,7 +182,6 @@ model Parent {
   emailVerifiedAt DateTime?
   emailVerificationRequiredAt DateTime?
   family       Family          @relation(fields: [familyId], references: [id], onDelete: NoAction)
-  consents     ConsentRecord[]
   consentEvents ParentConsentEvent[]
   pushTokens   ParentPushToken[]
   mfaRecoveryCodes ParentMfaRecoveryCode[]
@@ -1214,6 +1213,8 @@ model ParentConsentEvent {
 model ConsentRecord {
   id                String   @id @default(dbgenerated("gen_random_uuid()"))
   childId           String
+  /// Who gave it. No relation on purpose (0110): the record belongs to the child and goes with the child, also when
+  /// this parent's account is gone.
   parentId          String
   method            String
   jurisdiction      String
@@ -1225,7 +1226,6 @@ model ConsentRecord {
   /// records made before this column existed.
   ageGroup          String?
   child             Child    @relation(fields: [childId], references: [id], onDelete: Cascade)
-  parent            Parent   @relation(fields: [parentId], references: [id], onDelete: NoAction)
 
   @@index([childId, revokedAt])
 }
