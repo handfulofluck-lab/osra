@@ -563,6 +563,12 @@
   "alertTitleProtectionEnded": "OSRA protection has ended",
   "alertBodyProtectionEnded": "{who} confirmed a date of birth that ends OSRA for {child}. Rules, Lock, location, alerts and SOS no longer work on {child}'s devices.",
   "@alertBodyProtectionEnded": {"placeholders": {"who": {"type": "String"}, "child": {"type": "String"}}},
+  "alertTitleConsentWithdrawn": "OSRA has stopped for {child}",
+  "@alertTitleConsentWithdrawn": {"placeholders": {"child": {"type": "String"}}},
+  "alertBodyConsentWithdrawn": "{who} withdrew consent for {child}. SOS, alerts, location, rules and Lock stop working on {child}'s devices. OSRA collects no new data about {child}. Data collected before isn't deleted by this. {who} can give consent again in the OSRA app, and then OSRA starts again.",
+  "@alertBodyConsentWithdrawn": {"placeholders": {"who": {"type": "String"}, "child": {"type": "String"}}},
+  "alertBodyConsentWithdrawnNoName": "The family owner withdrew consent for {child}. SOS, alerts, location, rules and Lock stop working on {child}'s devices. OSRA collects no new data about {child}. Data collected before isn't deleted by this. The family owner can give consent again in the OSRA app, and then OSRA starts again.",
+  "@alertBodyConsentWithdrawnNoName": {"placeholders": {"child": {"type": "String"}}},
   "@editBirthDateLocked": {"placeholders": {"email": {"type": "String"}}},
   "p04AddTitle": "Add a child",
   "familyDone": "Done",
@@ -4192,6 +4198,27 @@
   "@alertBodyGeofenceExit": {
     "placeholders": {
       "label": {
+        "type": "String"
+      }
+    }
+  },
+  "alertCrossingWasAt": "This was at {time}.",
+  "@alertCrossingWasAt": {
+    "description": "Second sentence after 'Your child entered/left ...' when the notice came late, and it happened today.",
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "alertCrossingWasOn": "This was on {date} at {time}.",
+  "@alertCrossingWasOn": {
+    "description": "The same as alertCrossingWasAt for any other day.",
+    "placeholders": {
+      "date": {
+        "type": "String"
+      },
+      "time": {
         "type": "String"
       }
     }

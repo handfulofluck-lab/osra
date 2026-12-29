@@ -947,6 +947,21 @@ class AppLocalizationsTr extends AppLocalizations {
   }
 
   @override
+  String alertTitleConsentWithdrawn(String child) {
+    return 'OSRA $child için durdu';
+  }
+
+  @override
+  String alertBodyConsentWithdrawn(String who, String child) {
+    return '$who, $child için verilen onayı geri çekti. SOS, uyarılar, konum, kurallar ve Kilit, $child adlı çocuğun cihazlarında çalışmayı durdurur. OSRA, $child hakkında yeni veri toplamaz. Daha önce toplanan veriler bu işlemle silinmez. $who, OSRA uygulamasında yeniden onay verebilir; ardından OSRA yeniden çalışmaya başlar.';
+  }
+
+  @override
+  String alertBodyConsentWithdrawnNoName(String child) {
+    return 'Aile sahibi, $child için verilen onayı geri çekti. SOS, uyarılar, konum, kurallar ve Kilit, $child adlı çocuğun cihazlarında çalışmayı durdurur. OSRA, $child hakkında yeni veri toplamaz. Daha önce toplanan veriler bu işlemle silinmez. Aile sahibi, OSRA uygulamasında yeniden onay verebilir; ardından OSRA yeniden çalışmaya başlar.';
+  }
+
+  @override
   String get p04AddTitle => 'Çocuk ekle';
 
   @override
@@ -5990,6 +6005,16 @@ class AppLocalizationsTr extends AppLocalizations {
   @override
   String alertBodyGeofenceExit(String label) {
     return 'Çocuğunuz $label konumundan ayrıldı.';
+  }
+
+  @override
+  String alertCrossingWasAt(String time) {
+    return 'Bu, $time saatinde oldu.';
+  }
+
+  @override
+  String alertCrossingWasOn(String date, String time) {
+    return 'Bu, $date günü $time saatinde oldu.';
   }
 
   @override
