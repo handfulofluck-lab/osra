@@ -2337,10 +2337,6 @@ class AppLocalizationsFr extends AppLocalizations {
   String get mfaReauthTitle => 'Confirmez que c’est vous';
 
   @override
-  String get mfaReauthExplanation =>
-      'Entrez votre mot de passe ou un code d’authentification actuel.';
-
-  @override
   String get mfaReauthCode => 'Code d’authentification';
 
   @override
@@ -2349,6 +2345,10 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get mfaReauthFailed => 'Ce mot de passe ou code n’a pas été accepté.';
+
+  @override
+  String get mfaReauthBoth =>
+      'Entrez votre mot de passe et un code d’authentification actuel.';
 
   @override
   String get mfaReauthPasswordExplanation =>
@@ -2396,7 +2396,7 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get mfaNotEnrolled =>
-      'Recommencez la configuration — aucun authentificateur n’est encore configuré.';
+      'Cette configuration ne fonctionne plus. Recommencez.';
 
   @override
   String get mfaSessionError =>
@@ -3576,6 +3576,75 @@ class AppLocalizationsFr extends AppLocalizations {
       one: 'Dernière position : $coords, il y a plus d’une heure',
     );
     return '$_temp0';
+  }
+
+  @override
+  String alertSosBannerToday(String time) {
+    return 'À $time.';
+  }
+
+  @override
+  String alertSosBannerTodayLate(String time) {
+    return 'À $time. Arrivée en retard.';
+  }
+
+  @override
+  String alertSosBannerYesterday(String time) {
+    return 'Hier à $time.';
+  }
+
+  @override
+  String alertSosBannerYesterdayLate(String time) {
+    return 'Hier à $time. Arrivée en retard.';
+  }
+
+  @override
+  String alertSosBannerDate(String date, String time) {
+    return 'Le $date à $time.';
+  }
+
+  @override
+  String alertSosBannerDateLate(String date, String time) {
+    return 'Le $date à $time. Arrivée en retard.';
+  }
+
+  @override
+  String alertSosReceivedToday(String time) {
+    return 'Reçue à $time.';
+  }
+
+  @override
+  String alertSosReceivedYesterday(String time) {
+    return 'Reçue hier à $time.';
+  }
+
+  @override
+  String alertSosReceivedDate(String date, String time) {
+    return 'Reçue le $date à $time.';
+  }
+
+  @override
+  String alertSosReceivedWhen(String when) {
+    return 'SOS reçu $when.';
+  }
+
+  @override
+  String get alertSosLocationNoTime =>
+      'L’heure de cette position est inconnue. Touchez pour l’afficher sur la carte.';
+
+  @override
+  String alertSosWhereNoTime(String coords) {
+    return 'Dernière position : $coords. L’heure de cette position est inconnue.';
+  }
+
+  @override
+  String alertSosPressedWhen(String when) {
+    return 'SOS déclenché $when.';
+  }
+
+  @override
+  String alertSosPressedLate(String when) {
+    return 'SOS déclenché $when. L’alerte est arrivée en retard.';
   }
 
   @override

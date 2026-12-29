@@ -2313,10 +2313,6 @@ class AppLocalizationsMs extends AppLocalizations {
   String get mfaReauthTitle => 'Sahkan identiti anda';
 
   @override
-  String get mfaReauthExplanation =>
-      'Masukkan kata laluan anda atau kod pengesah semasa.';
-
-  @override
   String get mfaReauthCode => 'Kod pengesah';
 
   @override
@@ -2325,6 +2321,10 @@ class AppLocalizationsMs extends AppLocalizations {
 
   @override
   String get mfaReauthFailed => 'Kata laluan atau kod tersebut tidak diterima.';
+
+  @override
+  String get mfaReauthBoth =>
+      'Masukkan kata laluan anda dan kod pengesah semasa.';
 
   @override
   String get mfaReauthPasswordExplanation =>
@@ -2372,7 +2372,7 @@ class AppLocalizationsMs extends AppLocalizations {
 
   @override
   String get mfaNotEnrolled =>
-      'Mulakan persediaan semula — belum ada pengesah yang didaftarkan.';
+      'Persediaan ini tidak lagi berfungsi. Mulakan semula.';
 
   @override
   String get mfaSessionError =>
@@ -3546,6 +3546,75 @@ class AppLocalizationsMs extends AppLocalizations {
       one: 'Lokasi terakhir: $coords, lebih 1 jam lalu',
     );
     return '$_temp0';
+  }
+
+  @override
+  String alertSosBannerToday(String time) {
+    return 'Pada $time.';
+  }
+
+  @override
+  String alertSosBannerTodayLate(String time) {
+    return 'Pada $time. Tiba lewat.';
+  }
+
+  @override
+  String alertSosBannerYesterday(String time) {
+    return 'Semalam pada $time.';
+  }
+
+  @override
+  String alertSosBannerYesterdayLate(String time) {
+    return 'Semalam pada $time. Tiba lewat.';
+  }
+
+  @override
+  String alertSosBannerDate(String date, String time) {
+    return '$date jam $time.';
+  }
+
+  @override
+  String alertSosBannerDateLate(String date, String time) {
+    return '$date jam $time. Tiba lewat.';
+  }
+
+  @override
+  String alertSosReceivedToday(String time) {
+    return 'Diterima pada $time.';
+  }
+
+  @override
+  String alertSosReceivedYesterday(String time) {
+    return 'Diterima semalam pada $time.';
+  }
+
+  @override
+  String alertSosReceivedDate(String date, String time) {
+    return 'Diterima $date jam $time.';
+  }
+
+  @override
+  String alertSosReceivedWhen(String when) {
+    return 'SOS diterima $when.';
+  }
+
+  @override
+  String get alertSosLocationNoTime =>
+      'Masa kedudukan ini tidak diketahui. Ketik untuk melihat pada peta.';
+
+  @override
+  String alertSosWhereNoTime(String coords) {
+    return 'Lokasi terakhir: $coords. Masa kedudukan ini tidak diketahui.';
+  }
+
+  @override
+  String alertSosPressedWhen(String when) {
+    return 'SOS ditekan $when.';
+  }
+
+  @override
+  String alertSosPressedLate(String when) {
+    return 'SOS ditekan $when. Amaran tiba lewat.';
   }
 
   @override

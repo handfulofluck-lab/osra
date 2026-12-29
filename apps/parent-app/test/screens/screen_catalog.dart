@@ -22,6 +22,7 @@ import 'package:familyshield_parent/features/plan/store_billing.dart';
 import 'package:familyshield_parent/features/rules/app_picker.dart';
 import 'package:familyshield_parent/features/settings/mfa_enroll_screen.dart';
 import 'package:familyshield_parent/features/settings/phone_verify_screen.dart';
+import 'package:familyshield_parent/features/settings/mfa_settings_screen.dart';
 import 'package:familyshield_parent/features/settings/reauth_dialog.dart';
 import 'package:familyshield_parent/features/settings/recovery_codes_screen.dart';
 import 'package:familyshield_parent/features/settings/timezone_picker_sheet.dart';
@@ -756,15 +757,47 @@ Map<String, FakeRoute> _twoStepOn(GalleryFamily f, {bool authenticator = true}) 
           },
     };
 
+Map<String, FakeRoute> _textOnly(GalleryFamily f) => {
+      ..._twoStepOn(f),
+      'GET /v1/auth/mfa/status': (_) => {
+            'mfaEnabled': true,
+            'totpEnabled': false,
+            'mfaSmsEnabled': true,
+            'phoneVerified': true,
+            'maskedPhone': '+971 •• ••• ••12',
+            'otpChannel': 'whatsapp',
+          },
+    };
 Map<String, FakeRoute> _textCodesOnly(GalleryFamily f) => _twoStepOn(f, authenticator: false);
 
 final _twoStep = [
   const ScreenCase('settings-mfa', route: '/settings/mfa'),
-  const ScreenCase('settings-mfa.on', route: '/settings/mfa', routes: _twoStepOn),
-  for (final passwordOnly in [false, true])
-    ScreenCase('settings-mfa.confirm-dialog${passwordOnly ? '-password-only' : ''}',
-        route: '/settings/mfa', open: (d) => d.show((c) => showReauthDialog(c, passwordOnly: passwordOnly))),
-  ScreenCase('mfa-set-up', screen: (_) => const MfaEnrollScreen()),
+  ScreenCase('settings-mfa.on', screen: (_) => const MfaSettingsScreen(mfaEnabledOverride: true), routes: _twoStepOn),
+  ScreenCase('settings-mfa.confirm-dialog',
+      route: '/settings/mfa', open: (d) => d.show((c) => showReauthDialog(c))),
+  ScreenCase('settings-mfa.confirm-dialog-both',
+      screen: (_) => const MfaSettingsScreen(mfaEnabledOverride: true),
+      routes: _twoStepOn,
+      open: (d) => d.tap('mfaRegenerateButton')),
+  ScreenCase('settings-mfa.confirm-dialog-password-only',
+      route: '/settings/mfa', routes: _textOnly, open: (d) => d.tap('mfaRegenerateButton')),
+  ScreenCase('mfa-set-up.confirm-dialog', screen: (_) => const MfaEnrollScreen(), routes: _textOnly),
+  ScreenCase('mfa-set-up',
+      screen: (_) => const MfaEnrollScreen(),
+      routes: _textOnly,
+      open: (d) async {
+        await d.type('reauthPassword', 'a-made-up-password');
+        await d.tap('reauthConfirm');
+      }),
+  ScreenCase('mfa-set-up.no-longer-works',
+      screen: (_) => const MfaEnrollScreen(),
+      routes: (f) => {..._textOnly(f), 'POST /v1/auth/mfa/verify': (_) => const FakeHttpError(400, {'error': 'mfa_not_enrolled'})},
+      open: (d) async {
+        await d.type('reauthPassword', 'a-made-up-password');
+        await d.tap('reauthConfirm');
+        await d.type('mfaEnrollCode', '123456');
+        await d.tap('mfaVerifyButton');
+      }),
   ScreenCase('mfa-recovery-codes',
       screen: (_) => const RecoveryCodesScreen(
           batch: models.RecoveryCodeBatch(codes: GalleryFamily.recoveryCodes, sessionKept: true))),

@@ -1,10 +1,13 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_local_notifications/flutter_local_notifications.dart' show BigTextStyleInformation;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:familyshield_parent/features/alerts/sos_alert_actions.dart';
 import 'package:familyshield_parent/api/models.dart';
+import 'package:familyshield_parent/core/date_formatting.dart';
 import 'package:familyshield_parent/l10n/l10n.dart';
 import 'package:familyshield_parent/features/map/family_map_screen.dart' show MapFocus, initialCameraFor;
 import 'package:familyshield_parent/push/local_notifier.dart';
+import 'package:familyshield_parent/push/sos_pressed_text.dart';
 import 'package:familyshield_parent/push/sos_fix_text.dart';
 import 'package:google_maps_flutter/google_maps_flutter.dart' show LatLng;
 
@@ -44,6 +47,13 @@ void main() {
         'metadata': metadata,
         'createdAt': at,
       });
+
+  /// The notification body after its first sentence, "At 14:05." (#2027), which has its own rows.
+  String afterPressed(String body) {
+    final end = body.indexOf('. ');
+    expect(end, greaterThan(0), reason: body);
+    return body.substring(end + 2);
+  }
 
   Map<String, dynamic> fixAgo(int minutes) => {
         'deviceId': 'dev-1',
@@ -103,10 +113,39 @@ void main() {
     });
   });
 
+  // Mutant: take an unknown time for "now", as before. A parent would drive to an old place that reads "1 min ago".
+  for (final entry in <String, Object?>{
+    'an impossible age': 10000000000000,
+    'an age too large for a number': double.infinity,
+    'no age': null,
+  }.entries) {
+    test('a place with ${entry.key} is shown, and never as fresh (#2036)', () {
+      final alert = sos(metadata: {'lat': 25.2769, 'lng': 51.5211, 'ageSeconds': entry.value});
+      final fix = alert.location!;
+      expect(fix.age, isNull);
+      final text = SosFixText.of(alert, fix, alertAt);
+      expect(text.locationLine(en, fix.isolatedCoords),
+          'Last location: \u206625.27690, 51.52110\u2069. The time of this position is not known.');
+      expect(text.locationLine(ar, fix.isolatedCoords),
+          'آخر موقع: \u206625.27690, 51.52110\u2069. وقت تحديد هذا الموقع غير معروف.');
+      expect(text.pinCaption(en, 'SOS'), 'SOS');
+      expect(VisibleAlert.from(alert, l10n: en, isEnglish: true, now: alertAt).body,
+          endsWith('The time of this position is not known. Tap to see it on the map.'));
+    });
+  }
+
+  // Before the date words are loaded. Mutant: let the time throw, and the parent gets no SOS notification.
+  test('an SOS is shown without its time when the time cannot be written', () {
+    final visible = VisibleAlert.from(sos(metadata: fixAgo(3)), l10n: en, isEnglish: true, now: alertAt);
+    expect(visible.body, 'Location from 3 min ago. Tap to see it on the map.');
+  });
+
   group('the notification body', () {
+    setUpAll(configureDateFormatting);
+
     test('says a place exists and how old it is, and carries no coordinates', () {
       final visible = VisibleAlert.from(sos(metadata: fixAgo(3)), l10n: en, isEnglish: true, now: alertAt);
-      expect(visible.body, 'Location from 3 min ago. Tap to see it on the map.');
+      expect(afterPressed(visible.body), 'Location from 3 min ago. Tap to see it on the map.');
       expect(visible.body, isNot(contains('25.276')));
       expect(visible.body, isNot(contains('51.521')));
     });
@@ -118,7 +157,7 @@ void main() {
         isEnglish: true,
         now: alertAt.add(const Duration(minutes: 10)),
       );
-      expect(visible.body, 'Location from 13 min ago. Tap to see it on the map.');
+      expect(afterPressed(visible.body), 'Location from 13 min ago. Tap to see it on the map.');
     });
 
     test('hours round down and the line says more than: 60, 119, 120, 182, 239', () {
@@ -147,8 +186,164 @@ void main() {
         isEnglish: true,
         now: alertAt,
       );
-      expect(visible.body, en.alertPushBodyGeneric);
+      expect(afterPressed(visible.body), en.alertPushBodyGeneric);
       expect(visible.title, en.alertTitleFor('sos', 'SOS from SM-F721B', isEnglish: true));
+    });
+
+    // Mutant: say when the notification was posted, or say nothing. A repeat that arrives hours later, or
+    // after an outage, would look like a new SOS (Ahmed, #2027). Local times, so the row holds in any zone.
+    test('starts with when the SOS was pressed, not when the notification arrived', () {
+      String body(AppLocalizations l10n, DateTime pressed, DateTime now) => VisibleAlert.from(
+            sos(metadata: {...fixAgo(3), 'sosPressedAt': pressed.toUtc().toIso8601String()}),
+            l10n: l10n,
+            isEnglish: l10n.localeName == 'en',
+            now: now,
+          ).body;
+      const clock = '\u206614:05\u2069';
+      final pressed = DateTime(2026, 12, 23, 14, 5);
+      final sameDay = DateTime(2026, 12, 23, 18, 20);
+      expect(body(en, pressed, sameDay), startsWith('At $clock. Location from'));
+      expect(body(en, pressed, DateTime(2026, 12, 24, 13, 50)), startsWith('Yesterday at $clock. Location from'));
+      expect(body(en, pressed, DateTime(2026, 12, 26, 13, 50)), startsWith('23 Dec at $clock. Location from'));
+      const first = {
+        'ar': 'الساعة $clock. ',
+        'fr': 'À $clock. ',
+        'id': 'Pukul $clock. ',
+        'ms': 'Pada $clock. ',
+        'tr': 'Saat $clock. ',
+        'ur': '$clock پر۔ ',
+      };
+      for (final MapEntry(key: locale, value: sentence) in first.entries) {
+        expect(body(lookupAppLocalizations(Locale(locale)), pressed, sameDay), startsWith(sentence));
+      }
+    });
+
+    // Mutant: drop the style in either channel. Android then cuts the text after two lines, also when it is opened.
+    test('an opened Android notification shows the whole text', () {
+      final alert = VisibleAlert.from(sos(metadata: fixAgo(3)), l10n: en, isEnglish: true, now: alertAt);
+      for (final quiet in [false, true]) {
+        final style = FlutterLocalNotifier.notificationDetailsFor(alert.withQuiet(quiet)).android!.styleInformation;
+        expect((style as BigTextStyleInformation).bigText, alert.body);
+        expect(style.htmlFormatBigText, isFalse);
+      }
+    });
+
+    // Mutant: read `createdAt`. An SOS that waited offline since 14:05 would read "At 22:00".
+    test('an SOS that waited offline shows when it was pressed, and that it arrived late', () {
+      final pressed = DateTime(2026, 12, 23, 14, 5);
+      final arrived = DateTime(2026, 12, 23, 22, 0);
+      const clock = '\u206614:05\u2069';
+      String body(AppLocalizations l10n, {required bool late}) => VisibleAlert.from(
+            sos(metadata: {
+              ...fixAgo(3),
+              'sosPressedAt': pressed.toUtc().toIso8601String(),
+              if (late) 'sosArrivedLate': true,
+            }, at: arrived.toUtc().toIso8601String()),
+            l10n: l10n,
+            isEnglish: l10n.localeName == 'en',
+            now: arrived,
+          ).body;
+      expect(body(en, late: true), startsWith('At $clock. Arrived late. Location from'));
+      expect(body(en, late: false), startsWith('At $clock. Location from'));
+      const second = {
+        'ar': 'وصل متأخرًا.',
+        'fr': 'Arrivée en retard.',
+        'id': 'Tiba terlambat.',
+        'ms': 'Tiba lewat.',
+        'tr': 'Geç ulaştı.',
+        'ur': 'دیر سے پہنچا۔',
+      };
+      for (final MapEntry(key: locale, value: sentence) in second.entries) {
+        final text = body(lookupAppLocalizations(Locale(locale)), late: true);
+        expect(text, contains(clock));
+        expect(text, contains(sentence));
+      }
+    });
+
+    // The open alert has room for the whole sentence. Mutant: show the short notification text there.
+    test('the open alert keeps the full sentence', () {
+      final pressed = DateTime(2026, 12, 23, 14, 5);
+      const clock = '\u206614:05\u2069';
+      String? text(String locale, {required bool late}) => sosPressedText(
+            sos(metadata: {
+              'sosPressedAt': pressed.toUtc().toIso8601String(),
+              if (late) 'sosArrivedLate': true,
+            }),
+            l10n: lookupAppLocalizations(Locale(locale)),
+            now: DateTime(2026, 12, 23, 22, 0),
+          );
+      const sentences = {
+        'en': ('SOS pressed at $clock.', 'It arrived late.'),
+        'ar': ('تم الضغط على زر الاستغاثة الساعة $clock.', 'وصل التنبيه متأخرًا.'),
+        'fr': ('SOS déclenché à $clock.', 'L’alerte est arrivée en retard.'),
+        'id': ('SOS ditekan pukul $clock.', 'Peringatan tiba terlambat.'),
+        'ms': ('SOS ditekan pada $clock.', 'Amaran tiba lewat.'),
+        'tr': ('SOS düğmesine basıldı (saat $clock).', 'Uyarı geç ulaştı.'),
+        'ur': ('SOS بوقت $clock دبایا گیا۔', 'الرٹ دیر سے پہنچا۔'),
+      };
+      for (final MapEntry(key: locale, value: (first, second)) in sentences.entries) {
+        expect(text(locale, late: false), first);
+        expect(text(locale, late: true), '$first $second');
+      }
+    });
+
+    // The phone was restarted while the SOS waited, so the server knows only the arrival (#2027).
+    // Mutant: take the arrival for the press.
+    test('without the time of the press every text says received, never pressed', () {
+      final arrived = DateTime(2026, 12, 23, 22, 0);
+      const clock = '\u206622:00\u2069';
+      const texts = {
+        'en': ('Received at $clock.', 'SOS received at $clock.'),
+        'ar': ('وصل الساعة $clock.', 'وصل تنبيه الاستغاثة الساعة $clock.'),
+        'fr': ('Reçue à $clock.', 'SOS reçu à $clock.'),
+        'id': ('Diterima pukul $clock.', 'SOS diterima pukul $clock.'),
+        'ms': ('Diterima pada $clock.', 'SOS diterima pada $clock.'),
+        'tr': ('Ulaşma saati: $clock.', 'SOS uyarısı ulaştı (saat $clock).'),
+        'ur': ('$clock پر پہنچا۔', 'SOS کا الرٹ بوقت $clock پہنچا۔'),
+      };
+      // `sosArrivedLate` alone is not from our server, and an unreadable time is no time.
+      for (final extra in [<String, dynamic>{}, {'sosArrivedLate': true}, {'sosPressedAt': 'soon', 'sosArrivedLate': true}]) {
+        final alert = sos(metadata: {...fixAgo(3), ...extra}, at: arrived.toUtc().toIso8601String());
+        for (final MapEntry(key: locale, value: (short, full)) in texts.entries) {
+          final l10n = lookupAppLocalizations(Locale(locale));
+          expect(VisibleAlert.from(alert, l10n: l10n, isEnglish: locale == 'en', now: arrived).body, startsWith('$short '));
+          expect(sosPressedText(alert, l10n: l10n, now: arrived), full);
+        }
+      }
+      String onDay(int day) => VisibleAlert.from(
+              sos(metadata: fixAgo(3), at: arrived.toUtc().toIso8601String()),
+              l10n: en, isEnglish: true, now: DateTime(2026, 12, day, 23)).body;
+      expect(onDay(24), startsWith('Received yesterday at $clock.'));
+      expect(onDay(27), startsWith('Received 23 Dec at $clock.'));
+    });
+
+    // The phone was restarted while the SOS waited, and it did not date the place. Its age was measured at the
+    // press, so counted from the arrival an old place would look fresh. Mutant: pass `alert.sosPressedAt` always.
+    test('without the time of the press an undated place has no age anywhere', () {
+      final arrived = DateTime(2026, 12, 23, 22, 0);
+      const place = {'lat': 25.2769, 'lng': 51.5211};
+      final clock = RegExp(r'\u2066\d\d:\d\d\u2069');
+      for (final metadata in [<String, dynamic>{...place, 'ageSeconds': 300}, <String, dynamic>{...place}]) {
+        final alert = sos(metadata: metadata, at: arrived.toUtc().toIso8601String());
+        final text = SosFixText.of(alert, alert.location!, arrived.add(const Duration(hours: 3)));
+        for (final locale in AppLocalizations.supportedLocales) {
+          final l10n = lookupAppLocalizations(locale);
+          final body = VisibleAlert.from(alert, l10n: l10n, isEnglish: false, now: arrived).body;
+          expect(body, endsWith(l10n.alertSosLocationNoTime));
+          expect(body.replaceAll(clock, ''), isNot(matches(RegExp(r'\d'))), reason: '$locale');
+          expect(text.locationLine(l10n, 'X'), l10n.alertSosWhereNoTime('X'));
+          expect(l10n.alertSosWhereNoTime('X'), isNot(matches(RegExp(r'\d'))));
+          expect(text.pinCaption(l10n, 'SOS'), 'SOS');
+        }
+      }
+      expect(en.alertSosLocationNoTime, 'The time of this position is not known. Tap to see it on the map.');
+      final known = sos(metadata: {...place, 'ageSeconds': 300, 'sosPressedAt': arrived.toUtc().toIso8601String()});
+      expect(SosFixText.of(known, known.location!, arrived).ageMinutes, 5);
+    });
+
+    test('an SOS without a time says nothing about it', () {
+      final visible = VisibleAlert.from(sos(metadata: fixAgo(3), at: null), l10n: en, isEnglish: true, now: alertAt);
+      expect(visible.body, startsWith('Location from'));
     });
 
     test('another category with a point keeps the generic body', () {
@@ -165,7 +360,7 @@ void main() {
       // Pinned whole, per the Arabic Language Bureau: 1, 2, 3 and 11 minutes, the four CLDR categories
       // this app can meet. A change to any of these four is a decision, not a translation tweak.
       String body(int minutes) =>
-          VisibleAlert.from(sos(metadata: fixAgo(minutes)), l10n: ar, isEnglish: false, now: alertAt).body;
+          afterPressed(VisibleAlert.from(sos(metadata: fixAgo(minutes)), l10n: ar, isEnglish: false, now: alertAt).body);
 
       expect(body(1), 'سُجّل آخر موقع قبل دقيقة. اضغط لعرضه.');
       expect(body(2), 'سُجّل آخر موقع قبل دقيقتين. اضغط لعرضه.');

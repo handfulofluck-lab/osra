@@ -623,10 +623,10 @@
   "forgotPasswordNetwork": "تعذّر الوصول إلى خدمة أسرة. تحقّق من اتصالك وحاول مرة أخرى.",
   "mfaEnabledOtherDevicesSignedOut": "تم تفعيل التحقق بخطوتين. تم تسجيل خروج أجهزتك الأخرى.",
   "mfaReauthTitle": "أكّد هويتك",
-  "mfaReauthExplanation": "أدخل كلمة المرور أو رمزًا حاليًا من تطبيق المصادقة.",
   "mfaReauthCode": "رمز تطبيق المصادقة",
   "mfaReauthRequired": "أدخل كلمة المرور أو رمزًا حاليًا من تطبيق المصادقة.",
   "mfaReauthFailed": "لم يتم قبول كلمة المرور أو الرمز.",
+  "mfaReauthBoth": "أدخل كلمة المرور ورمزًا حاليًا من تطبيق المصادقة.",
   "mfaReauthPasswordExplanation": "أدخل كلمة مرور حسابك لإنشاء رموز استرداد جديدة.",
   "mfaReauthPasswordRequired": "أدخل كلمة المرور.",
   "mfaReauthPasswordFailed": "لم يتم قبول كلمة المرور.",
@@ -640,7 +640,7 @@
   "mfaVerify": "تفعيل التحقق بخطوتين",
   "mfaVerifying": "جارٍ التحقق…",
   "mfaInvalidCode": "لم يتم قبول هذا الرمز. تحقّق من ساعة هاتفك وجرّب الرمز التالي.",
-  "mfaNotEnrolled": "ابدأ الإعداد من جديد — لا يوجد تطبيق مصادقة مسجّل بعد.",
+  "mfaNotEnrolled": "لم يعد هذا الإعداد صالحًا. ابدأ من جديد.",
   "mfaSessionError": "انتهت جلستك. سجّل الدخول مجددًا ثم حاول مرة أخرى.",
   "mfaRecoveryExpired": "انتهت جلسة الاسترداد. ابدأ الاسترداد من جديد.",
   "mfaTooManyAttempts": "محاولات كثيرة جدًا. انتظر دقيقة ثم حاول مرة أخرى.",
@@ -1165,6 +1165,43 @@
     }
   },
   "alertChildLabel": "الطفل: {name}",
+  "alertSosBannerToday": "الساعة {time}.",
+  "alertSosBannerTodayLate": "الساعة {time}. وصل متأخرًا.",
+  "alertSosBannerYesterday": "أمس الساعة {time}.",
+  "alertSosBannerYesterdayLate": "أمس الساعة {time}. وصل متأخرًا.",
+  "alertSosBannerDate": "يوم {date} الساعة {time}.",
+  "alertSosBannerDateLate": "يوم {date} الساعة {time}. وصل متأخرًا.",
+  "alertSosReceivedToday": "وصل الساعة {time}.",
+  "alertSosReceivedYesterday": "وصل أمس الساعة {time}.",
+  "alertSosReceivedDate": "وصل يوم {date} الساعة {time}.",
+  "alertSosReceivedWhen": "وصل تنبيه الاستغاثة {when}.",
+  "alertSosLocationNoTime": "وقت تحديد هذا الموقع غير معروف. اضغط لعرضه.",
+  "alertSosWhereNoTime": "آخر موقع: {coords}. وقت تحديد هذا الموقع غير معروف.",
+  "@alertSosWhereNoTime": {
+    "placeholders": {
+      "coords": {
+        "type": "String"
+      }
+    }
+  },
+  "alertSosPressedWhen": "تم الضغط على زر الاستغاثة {when}.",
+  "@alertSosPressedWhen": {
+    "description": "#2027: first sentence of the SOS notification, so that a late or repeated one is not taken for a new SOS. {when} is alertAtTime, alertYesterdayAtTime or alertOnDateAtTime.",
+    "placeholders": {
+      "when": {
+        "type": "String"
+      }
+    }
+  },
+  "alertSosPressedLate": "تم الضغط على زر الاستغاثة {when}. وصل التنبيه متأخرًا.",
+  "@alertSosPressedLate": {
+    "description": "#2027: as alertSosPressedWhen, for an SOS that reached OSRA more than 2 minutes after it was pressed, for example because the phone was offline.",
+    "placeholders": {
+      "when": {
+        "type": "String"
+      }
+    }
+  },
   "alertSosLocationMinutes": "{n, plural, =1{سُجّل آخر موقع قبل دقيقة. اضغط لعرضه.} =2{سُجّل آخر موقع قبل دقيقتين. اضغط لعرضه.} few{سُجّل آخر موقع قبل {n} دقائق. اضغط لعرضه.} many{سُجّل آخر موقع قبل {n} دقيقة. اضغط لعرضه.} other{سُجّل آخر موقع قبل {n} دقيقة. اضغط لعرضه.}}",
   "@alertSosLocationHours": {
     "description": "Arabic Language Bureau, #743. Notification body for a fix an hour or more old; says «more than», hours rounded down.",
