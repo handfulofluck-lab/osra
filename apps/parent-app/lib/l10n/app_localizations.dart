@@ -1650,6 +1650,24 @@ abstract class AppLocalizations {
   /// **'{who} confirmed a date of birth that ends OSRA for {child}. Rules, Lock, location, alerts and SOS no longer work on {child}\'s devices.'**
   String alertBodyProtectionEnded(String who, String child);
 
+  /// No description provided for @alertTitleConsentWithdrawn.
+  ///
+  /// In en, this message translates to:
+  /// **'OSRA has stopped for {child}'**
+  String alertTitleConsentWithdrawn(String child);
+
+  /// No description provided for @alertBodyConsentWithdrawn.
+  ///
+  /// In en, this message translates to:
+  /// **'{who} withdrew consent for {child}. SOS, alerts, location, rules and Lock stop working on {child}\'s devices. OSRA collects no new data about {child}. Data collected before isn\'t deleted by this. {who} can give consent again in the OSRA app, and then OSRA starts again.'**
+  String alertBodyConsentWithdrawn(String who, String child);
+
+  /// No description provided for @alertBodyConsentWithdrawnNoName.
+  ///
+  /// In en, this message translates to:
+  /// **'The family owner withdrew consent for {child}. SOS, alerts, location, rules and Lock stop working on {child}\'s devices. OSRA collects no new data about {child}. Data collected before isn\'t deleted by this. The family owner can give consent again in the OSRA app, and then OSRA starts again.'**
+  String alertBodyConsentWithdrawnNoName(String child);
+
   /// No description provided for @p04AddTitle.
   ///
   /// In en, this message translates to:
@@ -11479,6 +11497,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Your child\'s phone is no longer connected. Pair it again first.'**
   String get resetPinNotPaired;
+
+  /// In place of the error when a parent removes a device or a child, or deletes the account, within 24 hours of a completed reset of two-step verification.
+  ///
+  /// In en, this message translates to:
+  /// **'Two-step verification was reset on your account. To protect your family, you can do this after {time}.'**
+  String waitAfterReset(String time);
 
   /// No description provided for @resetPinRecentChange.
   ///

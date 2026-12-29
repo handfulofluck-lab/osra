@@ -81,6 +81,8 @@ const ALERT_BODY_REQUIRED_PARAMS = {
   alertBodyProtectionRemovedForUninstall: [],
   alertBodyProtectionEnded: ["who", "child"],
   alertBodyTimeZoneEnded: ["child"],
+  alertBodyConsentWithdrawn: ["who", "childName"],
+  alertBodyConsentWithdrawnNoName: ["childName"],
   alertBodyTimeZoneCheck: ["child", "zone"],
   alertBodyProtectionOnAgain: ["child"],
   alertBodyAfterRestoreCheckSettings: ["from", "to", "timeZone", "notifications", "datesOfBirth"],
@@ -214,6 +216,7 @@ export function isCriticalPrefsBypassAlert(alert: Pick<Alert, "category" | "meta
     record.type === "unpaired_by_parent_pin" ||
     record.type === "parent_pin_set" ||
     record.type === "protection_ended" ||
+    record.type === "consent_withdrawn" ||
     record.type === "time_zone_check" ||
     record.type === "protection_on_again" ||
     record.type === "unlocked_by_parent_pin" ||
