@@ -1,6 +1,8 @@
-import { randomBytes, randomUUID } from "node:crypto";
+import { randomBytes } from "node:crypto";
 import type { Prisma } from "@prisma/client";
 import argon2 from "argon2";
+import { APPROVAL2_TURN_OFF_BUTTON } from "./approval2Consent.js";
+import { approval2CopyFor } from "./approval2Copy.js";
 import { prisma } from "../db.js";
 import { getRedis } from "../redis.js";
 import { eraseFamilyData, eraseParentAccount } from "./accountDeletion.js";
@@ -171,23 +173,36 @@ const STEPS: Record<string, Step> = {
       if (purpose === TRAINING_CONSENT_PURPOSE) await purgeTrainingFeedbackForParent(parentId, tx);
     });
   },
-  // #1373: AI model learning has a ledger of its own, for the account or for one child. The samples go in every case.
+  // #1373: AI model learning has a ledger of its own. The parent's "no" is written again as it was, for the account or for
+  // one child. One for the account also ends every older yes for a child. The samples go in every case.
   ai_learning_off: async (act) => {
     const parentId = act.subjectId;
     const childId = act.detail.child_id === null ? null : text(act, "child_id");
+    const [id, state, noticeVersion] = [text(act, "id"), text(act, "state"), text(act, "notice_version")];
+    const at = new Date(act.at);
     await prisma.$transaction(async (tx) => {
-      const newest = (scope: string | null) => tx.approval2ConsentEvent.findFirst({ where: { parentId, childId: scope }, orderBy: { createdAt: "desc" } });
-      const own = await newest(childId);
-      // A first "no" for one child also ends the account's yes for that child (`latestApproval2Record`).
-      const counts = own ?? (childId && (await tx.child.count({ where: { id: childId } })) ? await newest(null) : null);
-      if (counts?.state === "consented") {
-        const at = new Date(act.at);
-        const { id: _id, consentId, ...shown } = counts;
-        await tx.approval2ConsentEvent.create({
-          data: {
-            ...shown, childId, consentId: own ? consentId : randomUUID(), state: "withdrawn", intakeStoppedAt: at, createdAt: at,
-            buttonWording: "", surface: "restore", clientVersion: null, // which button it was isn't in the record
-          },
+      const parent = await tx.parent.findUnique({ where: { id: parentId }, select: { family: { select: { region: true } } } });
+      if (!parent || (childId && !(await tx.child.count({ where: { id: childId } })))) return;
+      if (await tx.approval2ConsentEvent.count({ where: { id } })) return; // the backup has it already
+      const copy = approval2CopyFor();
+      const sameNotice = noticeVersion === copy.noticeVersion;
+      const refused = state === "withdrawn" || state === "declined";
+      const noted = { intakeStoppedAt: at, createdAt: at, surface: "restore", clientVersion: null };
+      await tx.approval2ConsentEvent.create({
+        data: {
+          ...noted, id, consentId: text(act, "consent_id"), parentId, childId, state, noticeVersion, noticeHash: text(act, "notice_hash"),
+          checkboxWording: sameNotice ? copy.checkboxWording : "",
+          buttonWording: state === "withdrawn" ? APPROVAL2_TURN_OFF_BUTTON : state === "declined" && sameNotice ? copy.declineButton : "",
+          locale: copy.locale, trainingCategories: [...copy.trainingCategories], purposes: [...copy.purposeCodes], awsRegion: copy.awsRegion,
+          retentionPolicy: copy.retentionPolicy, modelRightsDisclosed: copy.modelRightsDisclosed, region: parent.family.region,
+          verificationStatus: refused ? "not_required" : null, ...(refused ? {} : { intakeStoppedAt: null }),
+        },
+      });
+      if (refused && childId === null) {
+        const rows = await tx.approval2ConsentEvent.findMany({ where: { parentId, childId: { not: null } }, orderBy: { createdAt: "desc" }, distinct: ["childId"] });
+        const older = rows.filter((row) => row.state === "consented"); // a later yes isn't in a backup without this act
+        await tx.approval2ConsentEvent.createMany({
+          data: older.map(({ id: _id, ...yes }) => ({ ...yes, ...noted, state: "withdrawn", buttonWording: "" })), // no button of its own
         });
       }
       await purgeTrainingFeedbackForParent(parentId, tx);

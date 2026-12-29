@@ -1116,7 +1116,7 @@ describeDatabase("after a restore from a backup", () => {
       await backup();
       await choose(f, off);
       await seal();
-      expect(bucket.acts().filter((a) => a.kind === "ai_learning_off")).toMatchObject([{ subjectId: f.parent.id, detail: { child_id: null } }]);
+      expect(bucket.acts().filter((a) => a.kind === "ai_learning_off")).toMatchObject([{ subjectId: f.parent.id, detail: { child_id: null, state: off === "withdraw" ? "withdrawn" : "declined" } }]);
 
       await restore();
       expect(await counts(f)).toBe(true); // the backup's yes
@@ -1124,9 +1124,46 @@ describeDatabase("after a restore from a backup", () => {
       expect([await counts(f), await counts(other)]).toEqual([false, true]);
       expect([await samples(f), await samples(other)]).toEqual([0, 1]);
       const rows = await prisma.approval2ConsentEvent.findMany({ where: { parentId: f.parent.id }, orderBy: { createdAt: "asc" } });
-      expect(rows.map((r) => [r.state, r.surface])).toEqual([["consented", "settings_privacy_ai_learning"], ["withdrawn", "restore"]]);
-      expect(rows[1]).toMatchObject({ consentId: rows[0].consentId, intakeStoppedAt: expect.any(Date) });
+      expect(rows.map((r) => [r.state, r.surface])).toEqual([["consented", "settings_privacy_ai_learning"], [off === "withdraw" ? "withdrawn" : "declined", "restore"]]);
+      expect(rows[1]).toMatchObject({ consentId: rows[0].consentId, intakeStoppedAt: expect.any(Date), noticeHash: rows[0].noticeHash });
     });
+
+    // osra-security#284. Mutants: end nothing for the children; write the account's row only over an account's yes; do it twice.
+    it.each((["withdraw", "decline"] as const).flatMap((off) => [[off, "never chosen"], [off, "already off"]] as const))(
+      "an account's %s ends a child's older yes, when the account was %s in the backup", async (off, before) => {
+        const [f, other] = [await withTerms(), await withTerms()];
+        if (before === "already off") await choose(f, "withdraw");
+        for (const one of [f, other]) {
+          await choose(one, "consent", one.child.id);
+          await sample(one);
+        }
+        await seal();
+        await backup();
+        await choose(f, off);
+        const [live] = await prisma.approval2ConsentEvent.findMany({ where: { parentId: f.parent.id, childId: null }, orderBy: { createdAt: "desc" } });
+        await seal();
+        const act = bucket.acts().filter((a) => a.kind === "ai_learning_off").at(-1)!;
+
+        await restore();
+        const { id: _id, ...fromBackup } = await state();
+        const again = async () => { await prisma.restoreRecordState.updateMany({ data: { ...fromBackup, lookAgain: {} } }); await replay(); };
+        expect(await counts(f)).toBe(true); // the backup's yes
+        await replay();
+        expect([await counts(f), await counts(other)]).toEqual([false, true]);
+        expect([await samples(f), await samples(other)]).toEqual([0, 1]);
+        const rows = () => prisma.approval2ConsentEvent.findMany({ where: { parentId: f.parent.id }, orderBy: [{ createdAt: "asc" }, { id: "asc" }] });
+        const once = await rows();
+        const at = new Date(act.at);
+        expect(once.find((r) => r.id === live.id)).toMatchObject({ childId: null, state: live.state, buttonWording: live.buttonWording, region: live.region, createdAt: at });
+        expect(once.find((r) => r.childId && r.state === "withdrawn")).toMatchObject({ childId: f.child.id, intakeStoppedAt: at, createdAt: at });
+
+        await again();
+        expect(await rows()).toEqual(once);
+        await choose(f, "consent", f.child.id); // a real yes after it
+        await sample(f);
+        await again();
+        expect([await counts(f), await samples(f)]).toEqual([true, 1]);
+      });
 
     // Mutant: look only at the child's own rows.
     it("a no for one child holds against the account's yes, and the other child keeps it", async () => {
