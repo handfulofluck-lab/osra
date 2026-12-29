@@ -87,6 +87,18 @@ class LateReadTest {
         assertEquals(4 * HOUR, sent.maybeReadWithinMs)
     }
 
+    /** The two clocks differ before the reading. Mutants: the date stored as it is; "no known limit" moved like a limit. */
+    @Test
+    fun `a date changed before the reading changes neither the limit nor no known limit`() = runBlocking {
+        val queue = queue()
+        clock.now()
+        date += 30 * DAY
+        queue.line("limit", date - 2 * HOUR)
+        queue.line("no limit", 0L)
+        passes(HOUR)
+        assertEquals(mapOf("limit" to 3 * HOUR, "no limit" to HOUR + 2 * DAY), queue.sent().mapValues { it.value.maybeReadWithinMs })
+    }
+
     /** The date was set back since the last look, so nothing is known for sure. Mutant: a limit in the future. */
     @Test
     fun `a last look that lies after the reading gives no mark`() = runBlocking {
