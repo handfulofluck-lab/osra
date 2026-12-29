@@ -123,8 +123,20 @@ describe("family invites (Feature #13)", () => {
     await app.close();
   });
 
-  it("lists the family's invites (200)", async () => {
+  it.each(["co-parent", "guardian"])("shows a %s no open invitation, neither its id nor its address", async (role) => {
     const app = await buildApp(inviteRoutes, "/v1/family");
+    prismaMock.familyInvite.findMany.mockResolvedValue([INVITE_ROW]);
+    prismaMock.parent.findUnique.mockResolvedValue({ id: "parent-1", familyId: "fam-1", role });
+
+    const res = await app.inject({ method: "GET", url: "/v1/family/invites", headers: authHeader(app) });
+    expect(res.statusCode).toBe(200);
+    expect(res.json()).toEqual({ invites: [], items: [] });
+    await app.close();
+  });
+
+  it("lists the family's invites for the owner (200)", async () => {
+    const app = await buildApp(inviteRoutes, "/v1/family");
+    prismaMock.parent.findUnique.mockResolvedValue({ id: "parent-1", familyId: "fam-1", role: "owner" });
     prismaMock.familyInvite.findMany.mockResolvedValue([INVITE_ROW]);
 
     const res = await app.inject({ method: "GET", url: "/v1/family/invites", headers: authHeader(app) });
@@ -151,6 +163,7 @@ describe("family invites (Feature #13)", () => {
       role: "owner",
       passwordHash: "secret",
       mfaSecret: null,
+      emailVerifiedAt: new Date(0),
     });
     prismaMock.parent.update.mockResolvedValue({ id: "parent-2", familyId: "fam-1", role: "guardian", permissions: ["location"] });
     prismaMock.familyInvite.update.mockResolvedValue({ ...INVITE_ROW, status: "accepted" });

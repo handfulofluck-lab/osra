@@ -565,6 +565,22 @@ describe("family invite page", () => {
     expect(again.body).toContain("expired or was already used");
   });
 
+  it("L15b the mailed secret together with the password confirms the address; the page or the secret alone doesn't", async () => {
+    // Mutants: confirm on GET; confirm before the password is checked; refuse an unconfirmed address here.
+    prismaMock.parent.findUnique.mockResolvedValue({ ...PARENT, emailVerifiedAt: null, emailVerificationRequiredAt: new Date(0) });
+    const confirmed = () => [...prismaMock.parent.update.mock.calls, ...prismaMock.parent.updateMany.mock.calls]
+      .filter(([arg]) => (arg as { data: Record<string, unknown> }).data.emailVerifiedAt instanceof Date).length;
+    const a = await app();
+    await a.inject({ method: "GET", url: `/invite/accept?token=${SECRET}` });
+    vi.mocked(argon2.verify).mockResolvedValueOnce(false);
+    expect((await a.inject({ method: "POST", url: "/invite/accept", ...form({ token: SECRET, password: "wrong-password" }) })).statusCode).toBe(401);
+    expect(confirmed()).toBe(0);
+    const res = await a.inject({ method: "POST", url: "/invite/accept", ...form({ token: SECRET, password: PASSWORD, mfaCode: "" }) });
+    expect(res.statusCode).toBe(200);
+    expect(confirmed()).toBe(1);
+    expect(invite.status).toBe("accepted");
+  });
+
   it("L16 holding the mail is not enough: a wrong password moves nobody and leaves the invitation usable", async () => {
     // Mutant: drop the `checkReauth` call.
     vi.mocked(argon2.verify).mockResolvedValue(false);
