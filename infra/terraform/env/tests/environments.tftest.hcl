@@ -1182,8 +1182,9 @@ run "production_settings" {
   assert {
     condition = (length(aws_cloudwatch_metric_alarm.redis_cpu_credits) == 2
       && alltrue([for a in aws_cloudwatch_metric_alarm.redis_cpu_credits : a.metric_name == "CPUCreditBalance" && a.comparison_operator == "LessThanThreshold" && length(a.alarm_actions) == 1])
+      && alltrue([for a in aws_cloudwatch_metric_alarm.redis_cpu_credits : a.statistic == "Minimum" && a.threshold == 30 && a.period == 300 && a.evaluation_periods == 3])
     && length(distinct([for a in aws_cloudwatch_metric_alarm.redis_cpu_credits : a.dimensions.CacheClusterId])) == 2)
-    error_message = "production needs an alarm on low CPU credits per burstable cache node, sent to the alarm topic"
+    error_message = "production needs an alarm per burstable cache node when its lowest CPU credit balance stays under 30 for three five-minute readings, sent to the alarm topic"
   }
   assert {
     condition     = length(aws_wafv2_web_acl_association.api) == 1 && length(aws_sns_topic_subscription.alarms_email) == 1
@@ -3774,6 +3775,33 @@ run "closed_exit_needs_the_private_aws_endpoints" {
   }
 
   expect_failures = [var.closed_exit]
+}
+
+run "staging_cache_credit_alarm_tells_nobody" {
+  command = plan
+
+  variables {
+    api_image = "example/api:test"
+  }
+
+  assert {
+    condition     = length(aws_cloudwatch_metric_alarm.redis_cpu_credits) == 1 && length(coalesce(aws_cloudwatch_metric_alarm.redis_cpu_credits[0].alarm_actions, [])) == 0
+    error_message = "staging has one alarm on low CPU credits, for its one cache node, and it sends nothing"
+  }
+}
+
+run "a_cache_node_without_credits_has_no_credit_alarm" {
+  command = plan
+
+  variables {
+    api_image       = "example/api:test"
+    redis_node_type = "cache.m7g.large"
+  }
+
+  assert {
+    condition     = length(aws_cloudwatch_metric_alarm.redis_cpu_credits) == 0
+    error_message = "a cache node that is not burstable has no CPU credits, so there is nothing to watch"
+  }
 }
 
 run "staging_has_no_closed_exit" {
