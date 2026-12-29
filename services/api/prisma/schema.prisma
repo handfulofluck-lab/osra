@@ -568,6 +568,7 @@ model Device {
   apps       DeviceApp[]
   activityReceipts   ActivityEventReceipt[]
   uploadReceipts     UploadReceipt[]
+  toldMessages       SocialEvent[]
   activityGapCounter ActivityGapCounter?
   pinOpening PinOpening?
   computerZone ComputerZone?
@@ -921,9 +922,16 @@ model SocialEvent {
   capturedAt    DateTime?
   /// The message's own time, as its app gave it. Null when it is not known or can't be right.
   writtenAt     DateTime?
+  /// ADR-0096 §8 (#2549): the phone whose notification told this message. One line of an open chat with the same name and
+  /// words may use it once instead of notifying again. A new pairing is a new Device row, so it never fits there.
+  noticeDeviceId String?
+  noticeDevice   Device?  @relation(fields: [noticeDeviceId], references: [id], onDelete: SetNull)
+  /// The event of the line that used it. Null: not used yet.
+  noticeUsedById String?
   concernTypes  String[] @default([])
   createdAt     DateTime @default(now())
   @@index([childId, createdAt])
+  @@index([noticeDeviceId])
 }
 
 /// ADR-0088 (#1139): this parent had this flagged line on the screen, in the alert's details. Only the ten-minute
