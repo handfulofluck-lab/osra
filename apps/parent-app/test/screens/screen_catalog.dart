@@ -326,6 +326,17 @@ final _alerts = [
       route: '/alerts/al-after-restore', routes: (f) => f.routes(alerts: [f.afterRestoreAlert])),
   ScreenCase('alert-newer', route: '/alerts/al-newer', routes: (f) => f.routes(alerts: [f.newerAlert])),
   ScreenCase('alerts.newer', route: '/alerts', routes: (f) => f.routes(alerts: [f.newerAlert])),
+  // #2517: repeated blocked app and blocked site attempts in list, detail page, and inline dialog.
+  ScreenCase('alerts.blocked-grouped',
+      route: '/alerts', routes: (f) => f.routes(alerts: [f.blockedAppGrouped, f.blockedSiteGrouped])),
+  ScreenCase('alert-app-blocked.grouped',
+      route: '/alerts/al-app-grouped', routes: (f) => f.routes(alerts: [f.blockedAppGrouped])),
+  ScreenCase('alert-web.grouped',
+      route: '/alerts/al-web-grouped', routes: (f) => f.routes(alerts: [f.blockedSiteGrouped])),
+  ScreenCase('alerts.web-grouped-dialog',
+      route: '/alerts',
+      routes: (f) => f.routes(alerts: [f.blockedSiteGrouped]),
+      open: (d) => d.tap('alert-card-al-web-grouped')),
   const ScreenCase('alert-missing', route: '/alerts/al-unknown'),
   // The advice for parents, one card after another as they look once opened.
   for (final (part, cards) in [CoachCardId.values.take(6), CoachCardId.values.skip(6)].indexed)

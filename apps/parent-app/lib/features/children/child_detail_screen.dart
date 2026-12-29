@@ -35,6 +35,7 @@ import '../alerts/access_request_actions.dart';
 import '../alerts/alert_acknowledge_button.dart';
 import '../alerts/alert_detail_screen.dart';
 import '../alerts/app_alert_presentation.dart';
+import '../alerts/blocked_attempt_text.dart';
 import '../alerts/time_request_actions.dart';
 import '../alerts/suggestive_site_action.dart';
 import '../rules/active_window.dart';
@@ -2078,6 +2079,7 @@ class AlertTile extends ConsumerWidget {
                     : firstStrongIsolate(contactName)))
         : null;
     final String? socialLatestLine;
+    final blockedAttemptLine = blockedAttemptCountLine(context, alert);
     final String? genericSubtitleText;
     if (alert.hasSocialCountSummary) {
       final appKey =
@@ -2157,9 +2159,11 @@ class AlertTile extends ConsumerWidget {
           formatSuggestiveSiteBody(alert, l10n, childName: child?.displayName),
         _ => '',
       };
-      genericSubtitleText = detail.isEmpty
-          ? (isTimeRequest && when.isEmpty ? category : '$category · $when')
-          : (when.isEmpty ? detail : '$detail · $when');
+      genericSubtitleText = blockedAttemptLine != null
+          ? null
+          : detail.isEmpty
+              ? (isTimeRequest && when.isEmpty ? category : '$category · $when')
+              : (when.isEmpty ? detail : '$detail · $when');
     }
 
     final Widget? newBadge = newSinceCount > 0
@@ -2184,7 +2188,10 @@ class AlertTile extends ConsumerWidget {
     final mutedStyle =
         theme.textTheme.bodySmall?.copyWith(color: tokens.onSurfaceVariant);
     final Widget subtitleContent;
-    if (socialContactLine != null || socialLatestLine != null || newBadge != null) {
+    if (socialContactLine != null ||
+        socialLatestLine != null ||
+        blockedAttemptLine != null ||
+        newBadge != null) {
       subtitleContent = Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         mainAxisSize: MainAxisSize.min,
@@ -2210,6 +2217,12 @@ class AlertTile extends ConsumerWidget {
             Text(
               socialLatestLine,
               key: ValueKey('alert-latest-${alert.id}'),
+              style: mutedStyle,
+            ),
+          if (blockedAttemptLine != null)
+            Text(
+              blockedAttemptLine,
+              key: ValueKey('alert-attempt-count-${alert.id}'),
               style: mutedStyle,
             ),
           if (newBadge != null) ...[

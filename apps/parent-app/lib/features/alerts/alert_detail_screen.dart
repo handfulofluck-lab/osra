@@ -42,6 +42,7 @@ import 'alert_review.dart';
 import 'alert_detail_p15.dart';
 import 'alerts_screen.dart' show formatAlertDetailTime;
 import 'app_alert_presentation.dart';
+import 'blocked_attempt_text.dart';
 import 'late_crossing_text.dart';
 import 'search_alert_words_section.dart';
 import 'time_request_actions.dart';
@@ -805,7 +806,7 @@ class _AlertDetailScreenState extends ConsumerState<AlertDetailScreen> {
         ),
       );
     } else if (initial != null &&
-        initial.category != 'app_blocked' &&
+        !isGroupedBlockedAlertCategory(initial.category) &&
         !isFlaggedSearchAlert(initial)) {
       alertAsync = AsyncValue<AlertLookupResult>.data(
         AlertLookupResult.found(initial),
@@ -831,6 +832,16 @@ class _AlertDetailScreenState extends ConsumerState<AlertDetailScreen> {
           if (initial == null && _retainedSocialAlert != null) {
             return AsyncValue<AlertLookupResult>.data(
               AlertLookupResult.found(_retainedSocialAlert!),
+            );
+          }
+          if (initial != null &&
+              isGroupedBlockedAlertCategory(initial.category) &&
+              result.status == AlertLookupStatus.found &&
+              result.alert != null) {
+            return AsyncValue<AlertLookupResult>.data(
+              AlertLookupResult.found(
+                selectFresherBlockedAlert(initial, result.alert),
+              ),
             );
           }
           return AsyncValue<AlertLookupResult>.data(
@@ -1558,6 +1569,7 @@ class _GeneralAlertDetailBody extends ConsumerWidget {
             viewerIsOwner: overview?.parent.role == 'owner',
           );
     final onlyInEnglish = isAlertTextOnlyInEnglish(alert, body, context.localeName);
+    final blockedAttemptLine = blockedAttemptCountLine(context, alert);
     final latestEventId = socialVoteEventId(alert);
     final voteEvents = latestEventId == null
         ? const AsyncData<List<SocialConcernEvent>>([])
@@ -1612,7 +1624,17 @@ class _GeneralAlertDetailBody extends ConsumerWidget {
           ),
           const SizedBox(height: AppSpace.xs),
         ],
-        if (alert.createdAt != null) ...[
+        if (blockedAttemptLine != null) ...[
+          Text(
+            blockedAttemptLine,
+            key: const ValueKey('alertDetailAttemptCount'),
+            style: theme.textTheme.bodyMedium?.copyWith(
+              color: tokens.onSurfaceVariant,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+          const SizedBox(height: AppSpace.md),
+        ] else if (alert.createdAt != null) ...[
           Text(
             sosPressedText(alert, l10n: l10n, now: nowProvider?.call()) ??
                 (isTimeRequest

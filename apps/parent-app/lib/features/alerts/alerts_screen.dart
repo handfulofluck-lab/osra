@@ -31,6 +31,7 @@ import 'alert_review.dart';
 import 'alert_detail_screen.dart';
 import 'alerts_overflow_menu.dart';
 import 'app_alert_presentation.dart';
+import 'blocked_attempt_text.dart';
 import 'late_crossing_text.dart';
 import 'sos_alert_actions.dart';
 import 'suggestive_site_action.dart';
@@ -480,11 +481,22 @@ class _AlertsScreenState extends ConsumerState<AlertsScreen> {
           ),
           content: Consumer(
             builder: (dialogContext, dialogRef, _) {
+              final activeAlert = isGroupedBlockedAlertCategory(alert.category)
+                  ? selectFresherBlockedAlert(
+                      alert,
+                      dialogRef
+                          .watch(alertByIdProvider(alert.id))
+                          .valueOrNull
+                          ?.alert,
+                    )
+                  : alert;
+              final blockedAttemptLine =
+                  blockedAttemptCountLine(dialogContext, activeAlert);
               final childName = dialogRef
                   .watch(familyProvider)
                   .valueOrNull
                   ?.children
-                  .where((c) => c.id == alert.childId)
+                  .where((c) => c.id == activeAlert.childId)
                   .firstOrNull
                   ?.displayName;
               return Column(
@@ -498,7 +510,7 @@ class _AlertsScreenState extends ConsumerState<AlertsScreen> {
                   // inside the app dialog (the title already states it), never raw English or the push prompt.
                   Builder(builder: (_) {
                     final localizedBody = formatGeneralAlertBody(
-                      alert,
+                      activeAlert,
                       l10n: l10n,
                       localeName: dialogContext.localeName,
                       now: widget.nowProvider?.call(),
@@ -511,8 +523,8 @@ class _AlertsScreenState extends ConsumerState<AlertsScreen> {
                           'owner',
                     );
                     if (localizedBody.isEmpty) return const SizedBox.shrink();
-                    if (!isAlertTextOnlyInEnglish(alert, localizedBody, dialogContext.localeName)) {
-                      return Text(withCrossingTime(dialogContext, alert, localizedBody, now: widget.nowProvider?.call()));
+                    if (!isAlertTextOnlyInEnglish(activeAlert, localizedBody, dialogContext.localeName)) {
+                      return Text(withCrossingTime(dialogContext, activeAlert, localizedBody, now: widget.nowProvider?.call()));
                     }
                     return Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
@@ -531,11 +543,11 @@ class _AlertsScreenState extends ConsumerState<AlertsScreen> {
                   // #672: where, in words and in the Bureau's sentence, in the alert the parent opened
                   // deliberately — the lock screen carries neither. The coordinates are isolated (LRI/PDI)
                   // so they keep their order in Arabic; the accuracy clause only when the fix has one.
-                  if (alert.category == 'sos' && alert.location != null) ...[
+                  if (activeAlert.category == 'sos' && activeAlert.location != null) ...[
                     const SizedBox(height: AppSpace.sm),
                     Builder(builder: (_) {
-                      final fix = alert.location!;
-                      final text = SosFixText.of(alert, fix, DateTime.now());
+                      final fix = activeAlert.location!;
+                      final text = SosFixText.of(activeAlert, fix, DateTime.now());
                       final accuracy = text.accuracyClause(l10n, fix);
                       return Column(
                         key: const ValueKey('alert-sos-location'),
@@ -563,9 +575,9 @@ class _AlertsScreenState extends ConsumerState<AlertsScreen> {
                   // #444: the agent cannot end another app's VoIP call, so this alert must say the call
                   // kept going rather than let the parent assume the block ended it. Only for the call
                   // layout: a split-screen or PiP bypass already reads correctly from the body.
-                  if (alert.category == 'tamper' &&
-                      alert.metadata['type']?.toString() == 'block_bypass' &&
-                      alert.metadata['layout']?.toString() == 'call') ...[
+                  if (activeAlert.category == 'tamper' &&
+                      activeAlert.metadata['type']?.toString() == 'block_bypass' &&
+                      activeAlert.metadata['layout']?.toString() == 'call') ...[
                     const SizedBox(height: AppSpace.sm),
                     Text(
                       l10n.alertCallBypassNote,
@@ -581,21 +593,26 @@ class _AlertsScreenState extends ConsumerState<AlertsScreen> {
                   const SizedBox(height: AppSpace.sm),
                   if (childName != null && childName.isNotEmpty)
                     Text(l10n.alertChildLabel(childName)),
-                  Text(l10n.categoryLabel(l10n.alertCategory(alert.category))),
-                  if (alert.createdAt != null) ...[
+                  Text(l10n.categoryLabel(l10n.alertCategory(activeAlert.category))),
+                  if (blockedAttemptLine != null) ...[
+                    Text(
+                      blockedAttemptLine,
+                      key: const ValueKey('alert-detail-attempt-count'),
+                    ),
+                  ] else if (activeAlert.createdAt != null) ...[
                     Builder(
                       builder: (_) {
                         final formatted = formatAlertDetailTime(
-                          alert.createdAt!,
+                          activeAlert.createdAt!,
                           l10n: l10n,
                           localeName: dialogContext.localeName,
                           now: widget.nowProvider?.call(),
                         );
                         return Text(
-                          sosPressedText(alert,
+                          sosPressedText(activeAlert,
                                   l10n: l10n,
                                   now: widget.nowProvider?.call()) ??
-                              (isParentDecisionAlert(alert)
+                              (isParentDecisionAlert(activeAlert)
                               ? l10n.alertDetailSent(formatted)
                               : l10n.alertDetailRecorded(formatted)),
                           key: const ValueKey('alert-detail-time'),
