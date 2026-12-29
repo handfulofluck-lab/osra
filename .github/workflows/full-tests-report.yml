@@ -1,7 +1,8 @@
 name: Full tests report
 
 # osra#2100 (8180739817 step B, 8180777585): says on each pull request whether the results of the four long test
-# workflows would allow a merge. REPORT ONLY: the check run `full-tests` is grey and blocks nothing.
+# workflows allow a merge. The check run `full-tests` is green, red or unfinished, never grey. It stops a merge once main's
+# protection asks for it. Whoever merges also runs `node scripts/full-test-gate.mjs --merge <number> --head <commit>`.
 #
 # Why `workflow_run`: a pull request event can't tell that a test finished later, so an answer given too early would
 # stay wrong. This starts when any of the four ends, and when `verified-gate` ends, which is every push, label and
