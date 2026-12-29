@@ -22,7 +22,7 @@ internal object ChildUpdateSchedule {
     private const val LEGACY_IMMEDIATE_UPDATE = "full_update_now"
 
     fun reportState(context: Context): ChildUpdateReport? =
-        if (FullUpdateConfig.forBuild() == null) null
+        if (FullUpdateConfig.channelForBuild() == null) null
         else {
             val state = FullUpdateState(context)
             val pendingVersion = state.pendingVersion().takeIf { it > 0L }
@@ -31,6 +31,7 @@ internal object ChildUpdateSchedule {
                 stale = state.isStale(),
                 pendingVersionCode = pendingVersion,
                 pendingDetectedAtMs = if (pendingVersion != null) state.pendingDetectedAtMs() else null,
+                update = state.updateReport(),
             )
         }
 

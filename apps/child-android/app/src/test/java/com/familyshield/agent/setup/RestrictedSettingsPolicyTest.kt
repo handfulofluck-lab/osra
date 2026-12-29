@@ -303,8 +303,9 @@ class RestrictedSettingsPolicyTest {
         val root = findAppSrcRoot()
         val grantChecks = File(root, "java/com/familyshield/agent/setup/GrantChecks.kt").readText()
         val activity = File(root, "java/com/familyshield/agent/setup/PairingActivity.kt").readText()
-        val enStrings = File(root, "res/values/strings.xml").readText()
-        val arStrings = File(root, "res/values-ar/strings.xml").readText()
+        // Only the Full edition carries these texts (#2100).
+        val enStrings = File(root, "../full/res/values/full_setup_strings.xml").readText()
+        val arStrings = File(root, "../full/res/values-ar/full_setup_strings.xml").readText()
 
         assertTrue(grantChecks.contains("RestrictedSettingsPolicy.isAccessibilityBoundAndEnabled"))
         assertTrue(grantChecks.contains("AccessibilityMonitorService.isRunning"))

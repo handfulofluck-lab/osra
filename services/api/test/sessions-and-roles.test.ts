@@ -328,7 +328,8 @@ describe("family roles — co-parent tokens work, permissions are enforced (ADR-
     prismaMock.child.findUnique.mockResolvedValue({ id: "child-1", familyId: "fam-1" });
     prismaMock.ruleSet.findUnique.mockResolvedValue({ childId: "child-1", appRules: [], routines: [] });
     const oldScope = await app.inject({ method: "GET", url: "/v1/rules/child-1", headers: authHeader(app, "fam-1", "p1") });
-    expect(oldScope.statusCode).toBe(403);
+    expect(oldScope.statusCode).toBe(401);
+    expect(oldScope.json()).toEqual({ error: "session_revoked" });
     expect(prismaMock.ruleSet.findUnique).not.toHaveBeenCalled();
 
     // A token minted after the move reaches the new family's child.
@@ -367,7 +368,7 @@ describe("family roles — co-parent tokens work, permissions are enforced (ADR-
     await app.close();
   });
 
-  // Plan 2.7 F3 (Claude, #329, 2026-10-23): birthYear sets the age risk scoring uses, so editing a
+  // Plan 2.7 F3 (Claude, #329, 2026-10-23): the date of birth sets the age rules, so editing a
   // child's profile is a rules decision. Before the fix the guardian below got 200 and changed it.
   it("a guardian without the 'rules' permission cannot edit a child's profile (403 permission_required); with it 200", async () => {
     const app = await buildApp(familyRoutes, "/v1/family");
@@ -376,13 +377,13 @@ describe("family roles — co-parent tokens work, permissions are enforced (ADR-
     const h = authHeader(app, "fam-1", "p-g");
 
     prismaMock.parent.findUnique.mockResolvedValue({ id: "p-g", familyId: "fam-1", role: "guardian", permissions: ["alerts"] });
-    const refused = await app.inject({ method: "PATCH", url: "/v1/family/children/child-1", headers: h, payload: { birthYear: 2008 } });
+    const refused = await app.inject({ method: "PATCH", url: "/v1/family/children/child-1", headers: h, payload: { birthDate: "2008-06-15" } });
     expect(refused.statusCode).toBe(403);
     expect(refused.json()).toEqual({ error: "permission_required", permission: "rules" });
     expect(prismaMock.child.update).not.toHaveBeenCalled();
 
     prismaMock.parent.findUnique.mockResolvedValue({ id: "p-g", familyId: "fam-1", role: "guardian", permissions: ["rules"] });
-    const allowed = await app.inject({ method: "PATCH", url: "/v1/family/children/child-1", headers: h, payload: { birthYear: 2008 } });
+    const allowed = await app.inject({ method: "PATCH", url: "/v1/family/children/child-1", headers: h, payload: { birthDate: "2008-06-15" } });
     expect(allowed.statusCode).toBe(200);
     expect(prismaMock.child.update).toHaveBeenCalledTimes(1);
     await app.close();
@@ -404,7 +405,7 @@ describe("family roles — co-parent tokens work, permissions are enforced (ADR-
     prismaMock.parent.findUnique.mockResolvedValue({ id: "p-co", familyId: "fam-1", role: "co-parent", permissions: ["rules", "alerts", "location", "social", "devices"] });
     prismaMock.child.findUnique.mockResolvedValue({ id: "child-1", familyId: "fam-1" });
     const h = authHeader(app, "fam-1", "p-co");
-    const create = await app.inject({ method: "POST", url: "/v1/family/children", headers: h, payload: { displayName: "X", birthYear: 2015 } });
+    const create = await app.inject({ method: "POST", url: "/v1/family/children", headers: h, payload: { displayName: "X", birthDate: "2015-06-15" } });
     const erase = await app.inject({ method: "DELETE", url: "/v1/family/children/child-1", headers: h });
     const revoke = await app.inject({ method: "POST", url: "/v1/family/children/child-1/consent/revoke", headers: h, payload: {} });
     for (const r of [create, erase, revoke]) {

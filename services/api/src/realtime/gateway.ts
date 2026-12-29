@@ -18,12 +18,13 @@ const socketsByFamily = new Map<string, Set<any>>();
  * never withheld. `alert_acknowledged`, `sos_reminder`, and `sos_dismissed` are alert-family
  * lifecycle events and require `alerts` (osra-security#99, #1515).
  */
-const EVENT_PERMISSION: Record<string, "alerts" | "location"> = {
+const EVENT_PERMISSION: Record<string, "alerts" | "location" | "social"> = {
   alert: "alerts",
   alert_acknowledged: "alerts",
   sos_reminder: "alerts",
   sos_dismissed: "alerts",
   location: "location",
+  live_activity: "social",
 };
 
 /**
@@ -97,8 +98,11 @@ async function checkSession(ws: { close: (code: number, reason: string) => void 
       ws.close(4001, "unauthorized");
       return false;
     }
-    const row = await prisma.parent.findUnique({ where: { id: parentId }, select: { familyId: true } });
-    if (!row || row.familyId !== reader.familyId) {
+    const row = await prisma.parent.findUnique({
+      where: { id: parentId }, select: { familyId: true, emailVerifiedAt: true, emailVerificationRequiredAt: true },
+    });
+    // The ticket route refuses an account whose required address isn't confirmed. A socket from before doesn't go on either.
+    if (!row || row.familyId !== reader.familyId || (row.emailVerificationRequiredAt && !row.emailVerifiedAt)) {
       ws.close(4001, "unauthorized");
       return false;
     }
@@ -186,6 +190,13 @@ function sendFrame(socket: { readyState: number; send: (data: string) => void },
   if (socket.readyState === 1) socket.send(JSON.stringify(frame));
 }
 
+/**
+ * Options for `@fastify/websocket`. Nothing a client sends on this connection is ever read, and the parent app
+ * sends nothing, so a message may be at most 1 KB; the library's own default is 100 MB. A longer one closes the
+ * connection with code 1009, and the app reconnects.
+ */
+export const WEBSOCKET_OPTIONS = { options: { maxPayload: 1024 } };
+
 export function registerRealtime(app: FastifyInstance) {
   // #350: the module has no request, so the Fastify logger is the one thing that ties these lines to the
   // request lines a reviewer reads next to them — same pino instance, same level, same sink.
@@ -234,7 +245,7 @@ export function registerRealtime(app: FastifyInstance) {
     return { ticket, expiresIn: 60 };
   });
 
-  // NOTE: @fastify/websocket v10 passes the ws.WebSocket directly (older versions
+  // NOTE: @fastify/websocket passes the ws.WebSocket directly since v10 (older versions
   // passed a connection object with a `.socket` property).
   app.get(
     "/v1/ws",

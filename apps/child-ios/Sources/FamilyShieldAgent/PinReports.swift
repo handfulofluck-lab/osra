@@ -51,8 +51,8 @@ public enum PinReports {
             if !settled {
                 guard let request = request(report, identity, clock) else { continue }
                 guard let answer = await client.answer(to: request) else { break } // no connection: not one more wait
-                // The parent removed this phone: unpairing deletes the reports too.
-                if DeviceRevocation.handle(status: answer.status, body: answer.body) { return false }
+                // A first answer only (#690): the rules route confirms a removal, and unpairing deletes the reports.
+                DeviceRevocation.handle(status: answer.status, body: answer.body)
                 settled = isSettled(answer.status)
             }
             // Read again: another one can have been added during the request.

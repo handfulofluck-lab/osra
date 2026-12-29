@@ -3,6 +3,7 @@ package com.familyshield.agent.manifest
 import com.familyshield.agent.security.GuardianAdminReceiver
 import com.familyshield.agent.services.AccessibilityMonitorService
 import java.io.File
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -75,6 +76,25 @@ class FullMergedManifestTest {
             val fileProvider = manifest.components.single { it.name == "androidx.core.content.FileProvider" }
             assertTrue("the Full update FileProvider must explicitly be private", fileProvider.exported == "false")
         }
+    }
+
+    @Test
+    fun `full merged manifests have exactly one package replacement receiver`() {
+        for ((buildType, manifest) in listOf("debug" to merged, "release" to releaseMerged)) {
+            val receivers = manifest.components.filter {
+                it.tag == "receiver" && "android.intent.action.MY_PACKAGE_REPLACED" in it.intentActions
+            }
+            assertEquals(
+                "Full $buildType must replace the shared receiver, not register a second tamper alert",
+                listOf("com.familyshield.agent.receivers.FullPackageReplacedReceiver"),
+                receivers.map { it.name },
+            )
+        }
+    }
+
+    @Test
+    fun `full merged manifest looks for the one-tap battery question`() {
+        assertTrue(merged.hasQuery("android.settings.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS"))
     }
 
     @Test
