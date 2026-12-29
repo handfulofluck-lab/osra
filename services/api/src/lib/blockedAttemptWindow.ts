@@ -50,6 +50,17 @@ function validRuleDomain(raw: string): string {
   return normalized.slice(0, 120);
 }
 
+function queriedWebHost(metadata: Record<string, unknown>, siteNames: boolean): string {
+  if (!siteNames) return "";
+  const raw =
+    typeof metadata.domain === "string" && metadata.domain.trim()
+      ? metadata.domain
+      : typeof metadata.host === "string"
+        ? metadata.host
+        : "";
+  return hostOf(raw).slice(0, 120);
+}
+
 /**
  * #2519: canonical blocked-site subject for a `web_threat` alert.
  * 1. Longest matching entry from the child's active `RuleSet.blockedDomains` (dot required).
@@ -62,14 +73,7 @@ export function canonicalWebSubject(
   siteNames: boolean,
   blockedDomains?: readonly string[],
 ): string {
-  if (!siteNames) return "";
-  const raw =
-    typeof metadata.domain === "string" && metadata.domain.trim()
-      ? metadata.domain
-      : typeof metadata.host === "string"
-        ? metadata.host
-        : "";
-  const queried = hostOf(raw).slice(0, 120);
+  const queried = queriedWebHost(metadata, siteNames);
   if (!queried) return "";
 
   let best = "";
@@ -448,9 +452,23 @@ export async function recordBlockedAttempt(input: RecordBlockedAttemptInput): Pr
   const nowIso = now.toISOString();
   const windowMs = socialAlertWindowMs(env);
   const kind = blockedKindFor(input.category) as BlockedKind;
-  const subject = blockedSubject(kind, input.metadata, input.siteNames, input.blockedDomains);
+  const day = familyLocalDay(now, input.timeZone);
+  // #2519 (Codex 8181848396, Ahmed 8182138295): classify requests on the original metadata FIRST
+  // and limit canonical rule grouping to ordinary web attempts. Access/time requests keep the exact
+  // queried subdomain so accessRequests.ts matches and resolves the subdomain the parent allows.
+  const requestId = accessRequestId(input.metadata);
+  const timeRequest = requestId === null && isTimeRequest(input.metadata);
+  // #2519 (Ahmed 8181525170): a web_threat access request without a usable requestId must never
+  // land on the day's plain card and poison its fixed key; give it its own request row.
+  const webAccessNoId = kind === "web" && requestId === null && input.metadata.requestType === "access";
+  const isRequest = requestId !== null || timeRequest || webAccessNoId;
+  const isWebDayCard = kind === "web" && !isRequest;
+  const subject =
+    kind === "web" && isRequest
+      ? queriedWebHost(input.metadata, input.siteNames)
+      : blockedSubject(kind, input.metadata, input.siteNames, input.blockedDomains);
   const canonicalMetadata: Record<string, unknown> =
-    kind === "web" && input.siteNames && subject
+    isWebDayCard && input.siteNames && subject
       ? {
           ...input.metadata,
           domain: subject,
@@ -458,13 +476,6 @@ export async function recordBlockedAttempt(input: RecordBlockedAttemptInput): Pr
         }
       : input.metadata;
   const normalizedInput = canonicalMetadata === input.metadata ? input : { ...input, metadata: canonicalMetadata };
-  const day = familyLocalDay(now, input.timeZone);
-  const requestId = accessRequestId(normalizedInput.metadata);
-  const timeRequest = requestId === null && isTimeRequest(normalizedInput.metadata);
-  // #2519 (Ahmed 8181525170): a web_threat access request without a usable requestId must never
-  // land on the day's plain card and poison its fixed key; give it its own request row.
-  const webAccessNoId = kind === "web" && requestId === null && normalizedInput.metadata.requestType === "access";
-  const isWebDayCard = kind === "web" && requestId === null && !timeRequest && !webAccessNoId;
   const prefix = requestId
     ? blockedRequestPrefix(input.childId, kind, subject, requestId)
     : timeRequest
@@ -475,7 +486,7 @@ export async function recordBlockedAttempt(input: RecordBlockedAttemptInput): Pr
   const redis = getRedis();
 
   const retryResult = async (): Promise<RecordBlockedAttemptResult | null> => {
-    const existing = await openRow(input.childId, input.category, prefix, requestId !== null || timeRequest || webAccessNoId, isWebDayCard);
+    const existing = await openRow(input.childId, input.category, prefix, isRequest, isWebDayCard);
     return existing ? { alert: existing, created: false, pushed: false, retry: true } : null;
   };
   const claim = await claimAttempt(redis, normalizedInput);

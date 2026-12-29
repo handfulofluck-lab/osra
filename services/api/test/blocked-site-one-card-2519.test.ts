@@ -20,6 +20,7 @@ vi.mock("../src/lib/push/notify.js", () => ({
 vi.mock("../src/realtime/gateway.js", () => ({ publishFamilyEvent: vi.fn(async () => undefined) }));
 
 const { canonicalWebSubject, recordBlockedAttempt } = await import("../src/lib/blockedAttemptWindow.js");
+const { reconcileAccessRequests } = await import("../src/lib/accessRequests.js");
 const { runBlockedAttemptSummarySweep } = await import("../src/jobs/blockedAttemptSummary.js");
 const { getRedis } = await import("../src/redis.js");
 const { alertsRoutes } = await import("../src/routes/alerts.js");
@@ -406,6 +407,87 @@ describe("#2519 one alert card per blocked site and family-local day", () => {
     expect(fallback.dedupeKey).toMatch(/^grp:web:youtube\.com:2026-12-29:\d+$/);
     expect(fallback.attemptCount).toBe(4);
     expect(fallback.metadata).not.toHaveProperty("requestType");
+  });
+
+  it("keeps the exact requested subdomain on web access requests and resolves it on parent allow while grouping ordinary tries under the rule (Codex 8181848396 / Ahmed 8182138295)", async () => {
+    const reqId = "11111111-2222-4333-8444-555555555556";
+    // Ordinary attempt on m.example.com under rule example.com -> grouped under example.com.
+    await webAttempt(0, "m.example.com", {
+      blockedDomains: ["example.com"],
+      metadata: { domain: "m.example.com", host: "m.example.com", reason: "blocked_domain:example.com" },
+    });
+    // Access request for m.example.com under rule example.com -> keeps exact m.example.com.
+    await webAttempt(1, "m.example.com", {
+      blockedDomains: ["example.com"],
+      title: "Access requested",
+      metadata: {
+        domain: "m.example.com",
+        host: "m.example.com",
+        reason: "blocked_domain:example.com",
+        requestType: "access",
+        requestId: reqId,
+      },
+    });
+    // With siteNames off, access request keeps hostless privacy (no domain/host added).
+    const hiddenReqId = "11111111-2222-4333-8444-555555555557";
+    await webAttempt(2, "m.example.com", {
+      siteNames: false,
+      blockedDomains: ["example.com"],
+      title: "Access requested",
+      metadata: { reason: "blocked_domain", requestType: "access", requestId: hiddenReqId },
+    });
+
+    const plainCard = rows.find((r) => r.dedupeKey === "grp:web:example.com:2026-12-29:")!;
+    const reqRow = rows.find((r) => r.dedupeKey === `request:child-1:web:m.example.com:${reqId}:`)!;
+    const hiddenReqRow = rows.find((r) => r.dedupeKey === `request:child-1:web::${hiddenReqId}:`)!;
+    expect(plainCard).toBeDefined();
+    expect(plainCard.metadata.domain).toBe("example.com");
+    expect(plainCard.metadata.host).toBe("example.com");
+    expect(reqRow).toBeDefined();
+    expect(reqRow.metadata.domain).toBe("m.example.com");
+    expect(reqRow.metadata.host).toBe("m.example.com");
+    expect(hiddenReqRow).toBeDefined();
+    expect(hiddenReqRow.metadata).not.toHaveProperty("domain");
+    expect(hiddenReqRow.metadata).not.toHaveProperty("host");
+
+    // Parent allows m.example.com specifically -> reconcileAccessRequests must resolve the request row.
+    const resolutions: Array<{ alertId: string; action: string }> = [];
+    const tx = {
+      alert: {
+        findMany: vi.fn(async () =>
+          rows.filter((r) => r.childId === "child-1" && !r.acknowledged && !r.heldDuringSetup),
+        ),
+        update: vi.fn(async ({ where, data }: { where: { id: string }; data: Record<string, unknown> }) => {
+          const row = rows.find((r) => r.id === where.id)!;
+          Object.assign(row, data);
+          return row;
+        }),
+      },
+      parent: {
+        findUnique: vi.fn(async () => ({ displayName: "Parent One" })),
+      },
+      accessRequestResolution: {
+        create: vi.fn(async ({ data }: { data: { alertId: string; action: string } }) => {
+          resolutions.push({ alertId: data.alertId, action: data.action });
+          const row = rows.find((r) => r.id === data.alertId)!;
+          row.accessRequestResolution = { alertId: data.alertId };
+          return data;
+        }),
+      },
+    } as unknown as Parameters<typeof reconcileAccessRequests>[0];
+
+    const resolved = await reconcileAccessRequests(tx, {
+      childId: "child-1",
+      parentId: "parent-1",
+      previous: { allowedDomains: [], blockedDomains: ["example.com"], appRules: [] },
+      next: { allowedDomains: ["m.example.com"], blockedDomains: ["example.com"], appRules: [] },
+    });
+
+    expect(resolved).toHaveLength(1);
+    expect(resolved[0].id).toBe(reqRow.id);
+    expect(resolutions).toEqual([{ alertId: reqRow.id, action: "allowed" }]);
+    expect(reqRow.acknowledged).toBe(true);
+    expect(plainCard.acknowledged).toBe(false);
   });
 
   it("handles mid-day rule edits cleanly without losing or doubling counts (Lead point 3)", async () => {
