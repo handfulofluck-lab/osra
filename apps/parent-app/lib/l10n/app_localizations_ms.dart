@@ -952,6 +952,21 @@ class AppLocalizationsMs extends AppLocalizations {
   }
 
   @override
+  String alertTitleConsentWithdrawn(String child) {
+    return 'OSRA telah berhenti untuk $child';
+  }
+
+  @override
+  String alertBodyConsentWithdrawn(String who, String child) {
+    return '$who telah menarik balik persetujuan untuk $child. SOS, amaran, lokasi, peraturan dan Kunci berhenti berfungsi pada peranti $child. OSRA tidak mengumpulkan data baharu tentang $child. Data yang telah dikumpulkan tidak dipadamkan oleh tindakan ini. $who boleh memberikan persetujuan semula dalam apl OSRA, kemudian OSRA akan bermula semula.';
+  }
+
+  @override
+  String alertBodyConsentWithdrawnNoName(String child) {
+    return 'Pemilik keluarga telah menarik balik persetujuan untuk $child. SOS, amaran, lokasi, peraturan dan Kunci berhenti berfungsi pada peranti $child. OSRA tidak mengumpulkan data baharu tentang $child. Data yang telah dikumpulkan tidak dipadamkan oleh tindakan ini. Pemilik keluarga boleh memberikan persetujuan semula dalam apl OSRA, kemudian OSRA akan bermula semula.';
+  }
+
+  @override
   String get p04AddTitle => 'Tambah anak';
 
   @override

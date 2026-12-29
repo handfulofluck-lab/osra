@@ -10,6 +10,7 @@ import { awaitingTimeZoneAnswer, chooseFamilyTimeZone, fillFamilyTimeZone } from
 import { ageGroup, BirthDateSchema } from "../lib/childAge.js";
 import { familyZone } from "../lib/marketGate.js";
 import { checkActiveConsent, checkConsentRecord, protectionRunningSince } from "../lib/consent.js";
+import { startConsentWithdrawnNotice } from "../lib/consentWithdrawn.js";
 import { awaitingRestart } from "../lib/deviceRestart.js";
 import { withComputerZoneQuestion } from "../lib/computerZone.js";
 import { enqueueDeviceCommand, expireCommandsBeforeNewStart, expireEndedCommands } from "../lib/deviceCommands.js";
@@ -538,6 +539,8 @@ export async function familyRoutes(app: FastifyInstance) {
       payload: { childId: id, revokedBy: user.sub, revokedAt: now.toISOString(), devicesNotified: devices.length },
       ts: now.toISOString(),
     }).catch(() => undefined);
+    // Once per withdrawal: a second tap finds no consent left to withdraw.
+    if (updated.count > 0) startConsentWithdrawnNotice({ childId: id, familyId: user.familyId, parentId: user.sub }, req.log, req);
     return reply.code(200).send({
       revoked: true,
       childId: id,
