@@ -18,8 +18,8 @@ import '../settings/authenticator_needed.dart';
 import 'child_detail_screen.dart' show sendDeviceCommand;
 import 'command_messages.dart';
 
-/// #1108: only the Android child can take a reset for now; the server refuses the others the same way.
-bool canResetPin(Device device) => device.platform == 'android';
+/// #1108: a child's phone can take a reset, a computer can't yet; the server refuses the others the same way.
+bool canResetPin(Device device) => const {'android', 'ios'}.contains(device.platform);
 
 const _weakPins = {'1234', '0000', '1111', '1212', '12345', '123456', '111111', '654321'};
 
@@ -645,6 +645,11 @@ class _ResetPinScreenState extends ConsumerState<ResetPinScreen> with WidgetsBin
           liveRegion: true,
           child: Text(error, key: const ValueKey('resetPinError'), style: TextStyle(color: context.tokens.danger)),
         ),
+      ],
+      // iOS may hold a push back until the app is opened, and the request ends after 15 minutes.
+      if (widget.device.platform == 'ios') ...[
+        const SizedBox(height: AppSpace.lg),
+        Text(l10n.resetPinOpenIphone(l10n.commandResetPin), key: const ValueKey('resetPinOpenIphone')),
       ],
       const SizedBox(height: AppSpace.lg),
       FilledButton(

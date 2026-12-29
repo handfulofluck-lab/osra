@@ -195,7 +195,7 @@ const tick = async (at: number) => {
 const to = (email: string) => mails.filter((m) => m.to === email);
 const cancelToken = (mail: EmailMessage) => decodeURIComponent(/delete\/cancel\?token=([^\s"]+)/.exec(mail.text)![1]!);
 const deleted = () => prismaMock.family.delete.mock.calls.length > 0;
-const signedIn = (parentId: string, familyId = "fam-1") => authHeader(app, familyId, parentId);
+const signedIn = (parentId: string, familyId = parents.find((p) => p.id === parentId)?.familyId ?? "fam-1") => authHeader(app, familyId, parentId);
 const inApp = (parentId: string) => app.inject({ method: "GET", url: "/v1/family/deletion", headers: signedIn(parentId) });
 const cancelInApp = (parentId: string, id: string) =>
   app.inject({ method: "POST", url: "/v1/family/deletion/cancel", headers: signedIn(parentId), payload: { id } });

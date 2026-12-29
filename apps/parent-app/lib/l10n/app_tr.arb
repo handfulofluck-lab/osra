@@ -2017,6 +2017,7 @@
   "resetPinRule": "4 ila 8 rakam kullanın.",
   "resetPinWeak": "Bu PIN çok kolay tahmin edilir. Başka bir PIN seçin.",
   "resetPinMismatch": "İki PIN eşleşmiyor.",
+  "resetPinOpenIphone": "Çocuğunuzun iPhone'unda OSRA Kids'i açın, ardından burada \"{button}\" düğmesine dokunun.",
   "resetPinProof": "Kimliğinizi doğrulayın",
   "resetPinWrongProof": "Şifre veya kod yanlış. PIN değiştirilmedi.",
   "resetPinWaiting": "Gönderildi. Çocuğunuzun telefonu bekleniyor",

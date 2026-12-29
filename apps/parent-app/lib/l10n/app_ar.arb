@@ -2594,6 +2594,7 @@
   "resetPinRule": "استخدم من 4 إلى 8 أرقام.",
   "resetPinWeak": "هذا الرمز سهل التخمين. اختر رمزًا آخر.",
   "resetPinMismatch": "الرمزان غير متطابقين.",
+  "resetPinOpenIphone": "افتح تطبيق أسرة للأطفال على آيفون طفلك، ثم اضغط هنا على «{button}».",
   "resetPinProof": "أكّد هويتك",
   "resetPinWrongProof": "كلمة المرور أو الرمز غير صحيح. لم يتغيّر رمز PIN.",
   "resetPinWaiting": "أُرسل. بانتظار هاتف طفلك",
