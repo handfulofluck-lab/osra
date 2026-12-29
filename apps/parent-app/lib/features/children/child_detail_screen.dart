@@ -2671,7 +2671,7 @@ class _RemoveDeviceDialogState extends ConsumerState<_RemoveDeviceDialog> {
             children: [
               FittingLabel(
                 label: l10n.accountPasswordLabel,
-                width: widget.fullScreen ? null : FittingLabel.dialogFieldWidth(context),
+                alwaysAbove: !widget.fullScreen,
                 builder: (context, labelInField) => TextField(
                   key: const ValueKey('removeDevicePasswordField'),
                   controller: _passwordController,

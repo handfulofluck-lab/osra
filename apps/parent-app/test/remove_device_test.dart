@@ -418,7 +418,7 @@ void main() {
 
   // #2521: Remove device labels the field "OSRA account password" with helper "Not the parent PIN."
   // and drops the helper while a refused-password error stands. Mutant: revert to passwordLabel or keep helperText on error.
-  testWidgets('#2521 shows account password label, hides helper on wrong password, and fits 320px at 200% (en/ar)',
+  testWidgets('#2521 shows account password label above dialog field and hides helper on wrong password',
       (tester) async {
     final en = lookupAppLocalizations(const Locale('en'));
     await _pump(
@@ -426,11 +426,14 @@ void main() {
       deleteHandler: (_) => const FakeHttpError(401, {'error': 'reauth_failed'}),
     );
     await _openConfirmation(tester);
+    final fieldFinder = find.byKey(const ValueKey('removeDevicePasswordField'));
+    expect(tester.widget<TextField>(fieldFinder).decoration?.labelText, isNull,
+        reason: 'label stands above the field inside AlertDialog so narrow dialogs never shorten it');
     expect(find.text(en.accountPasswordLabel), findsOneWidget);
     expect(find.text(en.passwordLabel), findsNothing);
     expect(find.text(en.accountPasswordNotPin), findsOneWidget);
 
-    await tester.enterText(find.byKey(const ValueKey('removeDevicePasswordField')), 'WrongPass!');
+    await tester.enterText(fieldFinder, 'WrongPass!');
     await tester.pump();
     await tester.tap(find.byKey(const ValueKey('removeDeviceConfirmButton')));
     await tester.pumpAndSettle();
@@ -439,24 +442,53 @@ void main() {
         reason: 'helper line must be hidden while the refused-password error stands');
 
     // Clear error by typing -> helper line returns.
-    await tester.enterText(find.byKey(const ValueKey('removeDevicePasswordField')), 'NextPass!');
+    await tester.enterText(fieldFinder, 'NextPass!');
     await tester.pump();
     expect(find.byKey(const ValueKey('removeDeviceError')), findsNothing);
     expect(find.text(en.accountPasswordNotPin), findsOneWidget);
-
-    for (final locale in const [Locale('en'), Locale('ar')]) {
-      final l10n = lookupAppLocalizations(locale);
-      await _pump(tester, locale: locale, size: const Size(320, 568), textScale: 2.0);
-      await tester.tap(find.byKey(const ValueKey('deviceActionsMenu-dev-1')));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text(l10n.removeDevice));
-      await tester.pumpAndSettle();
-      expect(find.text(l10n.accountPasswordLabel), findsOneWidget);
-      expect(find.text(l10n.passwordLabel), findsNothing);
-      expect(find.text(l10n.accountPasswordNotPin), findsOneWidget);
-      expect(tester.takeException(), isNull, reason: 'no overflow at 320px/200% (${locale.languageCode})');
-    }
   });
+
+  for (final (locale, size, textScale, expectDialog) in const [
+    (Locale('fr'), Size(390, 844), 1.0, true),
+    (Locale('en'), Size(320, 568), 2.0, false),
+    (Locale('ar'), Size(320, 568), 2.0, false),
+  ]) {
+    testWidgets(
+      '#2521 account password label and helper fit (${locale.languageCode} ${size.width.toInt()}/${(textScale * 100).toInt()}%)',
+      (tester) async {
+        final l10n = lookupAppLocalizations(locale);
+        await _pump(tester, locale: locale, size: size, textScale: textScale);
+        final menuFinder = find.byKey(const ValueKey('deviceActionsMenu-dev-1'));
+        await tester.ensureVisible(menuFinder);
+        await tester.pumpAndSettle();
+        await tester.tap(menuFinder);
+        await tester.pumpAndSettle();
+        final removeEntry = find.text(l10n.removeDevice);
+        await tester.ensureVisible(removeEntry);
+        await tester.pumpAndSettle();
+        await tester.tap(removeEntry);
+        await tester.pumpAndSettle();
+
+        final fieldFinder = find.byKey(const ValueKey('removeDevicePasswordField'));
+        expect(fieldFinder, findsOneWidget);
+        if (expectDialog) {
+          expect(find.byType(AlertDialog), findsOneWidget);
+          expect(tester.widget<TextField>(fieldFinder).decoration?.labelText, isNull);
+          expect(
+            tester.getRect(find.text(l10n.accountPasswordLabel)).bottom,
+            lessThanOrEqualTo(tester.getRect(fieldFinder).top),
+          );
+        } else {
+          expect(find.byKey(const ValueKey('removeDeviceFullScreen')), findsOneWidget);
+        }
+        expect(find.text(l10n.accountPasswordLabel), findsOneWidget);
+        expect(find.text(l10n.passwordLabel), findsNothing);
+        expect(find.text(l10n.accountPasswordNotPin), findsOneWidget);
+        expect(tester.takeException(), isNull,
+            reason: 'no overflow (${locale.languageCode} ${size.width.toInt()}/${(textScale * 100).toInt()}%)');
+      },
+    );
+  }
 }
 
 Future<_RemoveDeviceFixture> _pump(

@@ -103,8 +103,7 @@ class _ReauthDialogState extends State<ReauthDialog> {
           const SizedBox(height: AppSpace.md),
           FittingLabel(
             label: l10n.accountPasswordLabel,
-            iconsInField: 1,
-            width: FittingLabel.dialogFieldWidth(context),
+            alwaysAbove: true,
             builder: (context, label) => TextField(
               key: const ValueKey('reauthPassword'),
               controller: _password,
