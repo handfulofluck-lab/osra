@@ -66,8 +66,10 @@ public actor AppGuard {
             guard let reason = rules.reason(for: process.identifiers, at: now, calendar: calendar,
                                             used: used) else { continue }
             var item: Closing
-            if let current = closing[process.pid], current.process == process {
+            // The time to save is given once for each start of a program, whatever else is read about it later.
+            if let current = closing[process.pid], current.process.startedAt == process.startedAt {
                 item = current
+                item.process = process
             } else {
                 let isNew = now.timeIntervalSince(process.startedAt) < Self.justStarted
                 item = Closing(process: process, deadline: isNew ? now : now + Self.timeToSave)

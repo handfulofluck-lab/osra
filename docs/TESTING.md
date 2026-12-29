@@ -2981,3 +2981,12 @@ From `services/api`:
 To try it on a test server, set `INCOMING_PREVIEWS_ENABLED=true` and use a family with a known time zone outside the
 United States. A family in the United States gets no notice and no permission there either. Owed on a real phone, once
 the phone part exists: switch an app off while a preview waits on the phone, and nothing arrives.
+
+## The server asks an app's switch for every message
+
+From `services/api`, with `OSRA_TEST_DATABASE_URL` set: `npx vitest run --pool=forks
+test/app-switch-every-message-db.test.ts`. The app off before the message, off while it is being checked, off and on
+again, no stored choice, a damaged map or value, both names of X, and a batch with one app on and one off.
+
+On a real phone: open a chat of a watched app, take the phone offline, switch the app off in the Parent app, write a
+test message, and go online again. No alert comes.
