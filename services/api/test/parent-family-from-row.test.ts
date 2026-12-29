@@ -34,11 +34,15 @@ describe("routes that read the family of the session", () => {
       await a.register(meRoutes, { prefix: "/v1/me" });
     }, "");
     const res = await app.inject({ method, url, headers: authHeader(app, "fam-old") });
-    expect(res.statusCode).toBe(403);
-    expect(res.json()).toEqual({ error: "forbidden" });
+    expect(res.statusCode).toBe(401); // the app goes to the sign-in, not into pages that all fail
+    expect(res.json()).toEqual({ error: "session_revoked" });
     expect(prismaMock.family.findUnique).not.toHaveBeenCalled();
     expect(prismaMock.alert.findMany).not.toHaveBeenCalled();
     expect(prismaMock.digestPrefs.findUnique).not.toHaveBeenCalled();
+    if (url === "/v1/digests/prefs") {
+      // After signing in again the token names the row's family.
+      expect((await app.inject({ method, url, headers: authHeader(app, "fam-1") })).statusCode).toBe(200);
+    }
     await app.close();
   });
 });

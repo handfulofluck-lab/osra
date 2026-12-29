@@ -212,7 +212,8 @@ exists yet, so no stored invite needs migrating.
 - `GET /v1/reports/insights` sends a guardian without `social` no single rows. `timeline` is empty and
   `timelineWithheld: true` says why. The sums per app and per day stay (decision 5).
 - The live event `live_activity` (the app in use right now) needs `social`, like the rows it is made from.
-- The mail that accompanies an alert goes where its push goes: a removed child, protection that ended, a time zone
-  to check. A guardian without `alerts` gets neither.
+- The mail that accompanies an alert goes where its push goes: a removed child, protection that ended, a consent
+  that was withdrawn, a time zone to check. A guardian without `alerts` gets neither.
 - Every parent route compares the family in the token with the parent's row, as `requireFamily` does. A token
-  that names another family gets `403 forbidden`.
+  that names another family gets `401 session_revoked` in both, so the app leads to the sign-in and a new session
+  has the right family. It was `403` before.
