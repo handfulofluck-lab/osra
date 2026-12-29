@@ -11408,6 +11408,12 @@ abstract class AppLocalizations {
   /// **'The two PINs don\'t match.'**
   String get resetPinMismatch;
 
+  /// On Reset PIN for an iPhone, just above the button. button is the text of that button (commandResetPin).
+  ///
+  /// In en, this message translates to:
+  /// **'Open OSRA Kids on your child\'s iPhone, then tap \"{button}\" here.'**
+  String resetPinOpenIphone(String button);
+
   /// No description provided for @resetPinProof.
   ///
   /// In en, this message translates to:
