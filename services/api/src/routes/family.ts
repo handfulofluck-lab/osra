@@ -3,6 +3,7 @@ import { z } from "zod";
 import { prisma } from "../db.js";
 import { guardianPermissions, requireFamily, requireOwner, requireParent, requirePermission, sanitizeDevice } from "../middleware/requireFamily.js";
 import { requireConsent } from "../middleware/requireConsent.js";
+import { cancelFamilyWait, endedFamilyWait, openFamilyWait } from "../lib/familyDeletionWait.js";
 import { refusedAfterReset } from "../lib/resetWait.js";
 import { childForParent, updateChildProfile } from "../lib/childProfile.js";
 import { awaitingTimeZoneAnswer, chooseFamilyTimeZone, fillFamilyTimeZone } from "../lib/familyTimeZone.js";
@@ -145,7 +146,7 @@ export async function familyRoutes(app: FastifyInstance) {
     const parent = parents.find((p) => p.id === user.sub) ?? parents[0];
     const caller = parents.find((p) => p.id === user.sub);
     if (caller && caller.emailVerificationRequired && !caller.emailVerified) {
-      const { parents: _p, storeAccountId: _s, children: _c, ...familyBare } = family;
+      const { parents: _p, storeAccountId: _s, children: _c, membersChangedAt: _m, ...familyBare } = family;
       // #2251: registration answers the same for every address, so the signed-in parent learns here that the
       // confirmation email did not go out. Older apps ignore the field.
       const waiting = { ...caller, emailVerificationSent: await emailVerificationSent(user.sub) };
@@ -220,7 +221,7 @@ export async function familyRoutes(app: FastifyInstance) {
     );
     const devices = children.flatMap((c) => c.devices);
     // The purchase-account id has exactly one read: the owner's entitlement response above.
-    const { parents: _parents, storeAccountId: _storeAccountId, ...familyRest } = family;
+    const { parents: _parents, storeAccountId: _storeAccountId, membersChangedAt: _m, ...familyRest } = family;
     // ADR-0014 amendment, decision 2: a guardian without `location` must not receive the family's
     // geofences through this broad read after the narrow `GET /v1/location/geofences/:childId`
     // refuses them. Owners, co-parents and device tokens are unwithheld (`guardianPermissions` is
@@ -581,6 +582,7 @@ export async function familyRoutes(app: FastifyInstance) {
       },
     });
     if (!family) return reply.code(404).send({ error: "family_not_found" });
+    const { membersChangedAt: _m, ...familyOwn } = family;
     reply.header("Content-Disposition", `attachment; filename="osra-export-${family.id}.json"`);
     // Strip internal secrets and push tokens from the export too.
     const exportChildren = family.children.map((c) => ({
@@ -594,8 +596,33 @@ export async function familyRoutes(app: FastifyInstance) {
     }));
     return {
       exportedAt: new Date().toISOString(),
-      family: { ...family, parents: family.parents.map(sanitizeParent), children: exportChildren },
+      family: { ...familyOwn, parents: family.parents.map(sanitizeParent), children: exportChildren },
     };
+  });
+
+  /** #2400: the deletion after seven days that waits for this family, or null. Every parent sees it, a guardian too.
+   *  `ended`: the server stopped one in the last seven days. Only its owner reads why. */
+  app.get("/deletion", { preHandler: requireParent }, async (req) => {
+    const user = req.user as AuthedUser;
+    const parent = await prisma.parent.findUnique({ where: { id: user.sub }, select: { id: true, familyId: true } });
+    const wait = parent ? await openFamilyWait(parent.familyId) : null;
+    const ended = parent && !wait ? await endedFamilyWait(parent.familyId) : null;
+    return {
+      deletion: wait ? { id: wait.id, deleteAt: wait.deleteAt.toISOString(), byMe: wait.parentId === parent?.id, canCancel: wait.parentId === parent?.id || !wait.ownerOnly } : null,
+      ended: ended ? { id: ended.id, byMe: ended.parentId === parent?.id, ...(ended.parentId === parent?.id ? { reason: ended.state } : {}) } : null,
+    };
+  });
+
+  /** Any signed-in parent of the family can cancel it, without a password: cancelling only keeps what is there. After another parent has cancelled one, only the owner can cancel the next (`403 owner_only`). */
+  app.post("/deletion/cancel", { preHandler: requireParent }, async (req, reply) => {
+    const parsed = z.object({ id: z.string().min(1).max(64) }).safeParse(req.body);
+    if (!parsed.success) return reply.code(400).send({ error: parsed.error.flatten() });
+    const user = req.user as AuthedUser;
+    const parent = await prisma.parent.findUnique({ where: { id: user.sub }, select: { familyId: true } });
+    if (!parent) return reply.code(404).send({ error: "parent_not_found" });
+    const done = await cancelFamilyWait({ id: parsed.data.id, familyId: parent.familyId }, (payload) => app.jwt.sign(payload), req.log, user.sub);
+    if (done === "owner_only") return reply.code(403).send({ error: "owner_only" });
+    return done === "cancelled" ? { ok: true } : reply.code(409).send({ error: "deletion_not_waiting" });
   });
 
   /**
