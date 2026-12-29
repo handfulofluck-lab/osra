@@ -147,7 +147,7 @@ try {
     do { $digits = '{0:D6}' -f (Get-Random -Maximum 1000000) } while ($digits -in '123456', '654321' -or @($digits.ToCharArray() | Select-Object -Unique).Count -lt 3)
     Send-Entry $window 'Pair' @('123456', $digits, $digits)
     # Mutants: let the window ask the server itself; swallow the service's answer.
-    Assert-Ok "the service answers the window ($(Get-Words $window))" (Wait-Until 90 { (Get-Words $window) -like '*Pairing failed:*' })
+    Assert-Ok "the service answers the window ($(Get-Words $window))" (Wait-Until 90 { (Get-Words $window) -like "*Can't reach OSRA*" })
     Assert-Ok 'and no pairing file is written' (-not (Test-Path $pairing))
     Stop-Service 'OSRA Service'; Start-Sleep 3
     Send-Entry $window 'Pair' @('123456', $digits, $digits)

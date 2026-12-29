@@ -1,5 +1,9 @@
+using System.Net;
+using System.Text;
+using System.Text.Json;
 using FamilyShield.Agent.Services;
 using Microsoft.Data.Sqlite;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using Xunit;
 
@@ -90,8 +94,107 @@ public sealed class ComputerZoneTests : IDisposable
     {
         using (Store()) { }
         Keep("No Such Time");
-        using (var store = Store()) Assert.Equal(TimeZoneInfo.Local.Id, store.Zone.Id);
+        var log = new Lines();
+        using (var store = new LocalRuleStore(log, DbPath, Path.Combine(_dir, "status.json")))
+        {
+            Assert.Equal(TimeZoneInfo.Local.Id, store.Zone.Id);
+            // The parents are not asked: for them both zones are the same.
+            if (store.ZoneReport() is { } report) Assert.Equal(report.Now, report.Follows);
+        }
+        Assert.Contains(log.Said, line => line.Contains("No Such Time"));
         Assert.Equal("No Such Time", Kept());
+        // A name that Windows knows again counts again.
+        Keep(Other);
+        using var known = Store();
+        Assert.Equal(Other, known.Zone.Id);
+    }
+
+    // Mutants: follow Windows as soon as it says another zone; report the kept zone twice.
+    [Fact]
+    public async Task TheCheckInSaysBothZonesAndChangesNothing()
+    {
+        using (Store()) { }
+        Keep("Arabian Standard Time");
+        using var store = Store();
+        store.WindowsZone = () => TimeZoneInfo.FindSystemTimeZoneById("Tokyo Standard Time");
+        var api = new FakeApi();
+        var uploader = new TelemetryUploader(NullLogger<TelemetryUploader>.Instance, store, api, new AgentConfig { DeviceId = "device-1" });
+        await uploader.UploadOnce(CancellationToken.None);
+        Assert.Equal(new ComputerZoneDto("Asia/Tokyo", "Asia/Dubai"), api.Batch!.ComputerZone);
+        Assert.Contains("\"computerZone\":{\"now\":\"Asia/Tokyo\",\"follows\":\"Asia/Dubai\"}", JsonSerializer.Serialize(api.Batch));
+        Assert.Equal("Arabian Standard Time", store.Zone.Id);
+        Assert.Equal("Arabian Standard Time", Kept());
+    }
+
+    // Mutants: keep the answer only until the next start; take a missing or unknown name for an answer.
+    [Fact]
+    public async Task AParentsAnswerComesWithTheRulesAndStays()
+    {
+        using (Store()) { }
+        Keep("Arabian Standard Time");
+        var now = new DateTime(2026, 7, 16, 12, 30, 0, DateTimeKind.Utc);
+        var server = new RulesServer();
+        var config = new AgentConfig { ApiBase = "http://127.0.0.1", ChildId = "child-1", DeviceId = "device-1", DeviceJwt = "synthetic" };
+        var api = new ApiClient(new HttpClient(server) { BaseAddress = new Uri("http://127.0.0.1") }, config);
+        using (var store = Store(() => now))
+        {
+            var sync = new RuleSyncService(NullLogger<RuleSyncService>.Instance, store, api, config) { VpnInterfacesReader = () => [] };
+            foreach (var (answer, zone) in new (string?, string)[]
+            {
+                (null, "Arabian Standard Time"),
+                ("Mars/Base", "Arabian Standard Time"),
+                ("Asia/Tokyo", "Tokyo Standard Time"),
+                (null, "Tokyo Standard Time"),
+            })
+            {
+                server.Rules = answer is null ? "{}" : $"{{\"computerTimeZone\":\"{answer}\"}}";
+                await sync.Tick(CancellationToken.None);
+                Assert.Equal(zone, store.Zone.Id);
+            }
+            Assert.Equal(21, store.LocalNow.Hour);
+        }
+        using var later = Store(() => now);
+        Assert.Equal("Tokyo Standard Time", later.Zone.Id);
+        // The last answer counts, also when it is the old zone again.
+        later.FollowZone("Asia/Dubai");
+        Assert.Equal("Arabian Standard Time", Kept());
+    }
+
+    private sealed class Lines : ILogger<LocalRuleStore>
+    {
+        public List<string> Said { get; } = [];
+        public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+        public bool IsEnabled(LogLevel logLevel) => true;
+        public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter) =>
+            Said.Add(formatter(state, exception));
+    }
+
+    private sealed class FakeApi() : ApiClient(new HttpClient(), new AgentConfig())
+    {
+        public TelemetryBatchDto? Batch { get; private set; }
+
+        internal override Task<bool> PostTelemetry(string deviceId, TelemetryBatchDto payload, CancellationToken ct = default)
+        {
+            Batch = payload;
+            return Task.FromResult(true);
+        }
+
+        internal override Task<bool> PostActivityEvents(string deviceId, ActivityEventBatchDto batch, CancellationToken ct = default) =>
+            Task.FromResult(true);
+    }
+
+    private sealed class RulesServer : HttpMessageHandler
+    {
+        public string Rules { get; set; } = "{}";
+
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            var rules = request.RequestUri!.AbsolutePath.StartsWith("/v1/rules/", StringComparison.Ordinal);
+            return Task.FromResult(new HttpResponseMessage(rules ? HttpStatusCode.OK : HttpStatusCode.NotFound)
+            {
+                Content = new StringContent(rules ? Rules : "", Encoding.UTF8, "application/json"),
+            });
+        }
     }
 
     private void Keep(string name) => Ask("UPDATE agent_state SET value = $v WHERE key = 'time_zone'", name);

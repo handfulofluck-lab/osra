@@ -51,8 +51,11 @@
   <data name="PairingErrorRejected" xml:space="preserve">
     <value>رُفض الإقران — تحقّق من الرمز.</value>
   </data>
-  <data name="PairingErrorFailed" xml:space="preserve">
-    <value>تعذّر الإقران: {0}</value>
+  <data name="PairingErrorUnreachable" xml:space="preserve">
+    <value>تعذّر الوصول إلى أسرة. تحقّق من اتصال هذا الكمبيوتر بالإنترنت، ثم حاول مرة أخرى.</value>
+  </data>
+  <data name="PairingErrorNewCode" xml:space="preserve">
+    <value>لم ينجح الإقران. اطلب رمزًا جديدًا في تطبيق أسرة، ثم حاول مرة أخرى.</value>
   </data>
   <data name="PairingRefusedCodeInUse" xml:space="preserve">
     <value>هذا الرمز مستخدم بالفعل على جهاز آخر. اطلب من أهلك رمزًا جديدًا.</value>

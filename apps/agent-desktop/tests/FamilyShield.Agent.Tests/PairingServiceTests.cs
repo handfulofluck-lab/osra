@@ -117,7 +117,18 @@ public sealed class PairingServiceTests
     public async Task The_old_201_from_the_claim_itself_is_not_a_pairing()
     {
         var handler = new ScriptedHandler((201, Paired));
-        Assert.Null(await PairingService.ClaimAsync(Api, "123456", parentPin: Pin, handler: handler, delay: NoDelay));
+        await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            PairingService.ClaimAsync(Api, "123456", parentPin: Pin, handler: handler, delay: NoDelay));
+    }
+
+    // Mutant: end the wait, although the parent may still be deciding.
+    [Fact]
+    public async Task A_fault_on_the_server_while_the_parent_decides_is_a_missed_poll()
+    {
+        var handler = new ScriptedHandler((202, Ticket), (503, "{}"), (500, "<html>"), (201, Paired));
+        var config = await PairingService.ClaimAsync(Api, "123456", parentPin: Pin, handler: handler, delay: NoDelay);
+        Assert.Equal("jwt-9", config!.DeviceJwt);
+        Assert.Equal(4, handler.Paths.Count);
     }
 
     [Fact]
@@ -132,6 +143,32 @@ public sealed class PairingServiceTests
         Assert.DoesNotContain("AgentConfig", source);
         Assert.Contains("PairingService.ClaimAsync(AgentConfig.ProductionApiBase", ReadDesktopSource("ServicePairing.cs"));
         Assert.DoesNotContain("check the code and server URL", source);
+    }
+
+    // Lead 8183349078: the service's default claim puts a 30 s limit on each claim and poll request, so production uses
+    // it and the default is not left empty. Mutants: leave requestLimit out of the default claim (the handler's token
+    // would not be cancelable), or leave the constant zero. The limit ending a slow request is the "slow" row of
+    // ServicePairingTests.AFailedPairingSaysWhatToDoAndNothingTechnical.
+    [Fact]
+    public async Task TheServicesDefaultClaimCarriesTheThirtySecondLimitOnEachRequest()
+    {
+        Assert.Equal(TimeSpan.FromSeconds(30), PairingService.DefaultRequestLimit);
+        var cancelable = new List<bool>();
+        await Assert.ThrowsAsync<HttpRequestException>(() =>
+            ServicePairing.ClaimWithProductionServer("605914", Pin, new TestAccountIdentity(false), () => { }, CancellationToken.None,
+                new ObservingHandler(cancelable)));
+        Assert.Single(cancelable);
+        Assert.True(cancelable[0]);
+    }
+
+    /// <summary>Records whether the request token can be canceled (only a request limit makes it so) and ends the claim.</summary>
+    private sealed class ObservingHandler(List<bool> seen) : HttpMessageHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            seen.Add(cancellationToken.CanBeCanceled);
+            throw new HttpRequestException("no connection");
+        }
     }
 
     [Fact]

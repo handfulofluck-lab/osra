@@ -118,6 +118,7 @@ public sealed class TelemetryUploader : BackgroundService
         // ADR-0060 decision 7 (#1686): the OS version as this machine reads it now, so the server's copy
         // does not stay at its pairing value after an OS update.
         batch.OsVersion = Environment.OSVersion.VersionString;
+        batch.ComputerZone = _store.ZoneReport();
 
         var sealedWindows = _store.SealOrGetPendingUsageBatch(nowUtc, _config.LocalEnrollmentId);
         AttachUsageWindows(batch, sealedWindows);

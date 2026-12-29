@@ -51,8 +51,11 @@
   <data name="PairingErrorRejected" xml:space="preserve">
     <value>Pairing rejected — check the code.</value>
   </data>
-  <data name="PairingErrorFailed" xml:space="preserve">
-    <value>Pairing failed: {0}</value>
+  <data name="PairingErrorUnreachable" xml:space="preserve">
+    <value>Can't reach OSRA. Check this computer's internet connection, then try again.</value>
+  </data>
+  <data name="PairingErrorNewCode" xml:space="preserve">
+    <value>Pairing didn't work. Ask for a new code in the OSRA app, then try again.</value>
   </data>
   <data name="PairingRefusedCodeInUse" xml:space="preserve">
     <value>This code is already being used by another device. Ask your parent for a new code.</value>

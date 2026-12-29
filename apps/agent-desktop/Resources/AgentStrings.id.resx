@@ -51,8 +51,11 @@
   <data name="PairingErrorRejected" xml:space="preserve">
     <value>Pemasangan ditolak — periksa kodenya.</value>
   </data>
-  <data name="PairingErrorFailed" xml:space="preserve">
-    <value>Pemasangan gagal: {0}</value>
+  <data name="PairingErrorUnreachable" xml:space="preserve">
+    <value>Tidak dapat menghubungi OSRA. Periksa koneksi internet komputer ini, lalu coba lagi.</value>
+  </data>
+  <data name="PairingErrorNewCode" xml:space="preserve">
+    <value>Pemasangan tidak berhasil. Minta kode baru di aplikasi OSRA, lalu coba lagi.</value>
   </data>
   <data name="PairingRefusedCodeInUse" xml:space="preserve">
     <value>Kode ini sudah digunakan oleh perangkat lain. Minta kode baru kepada orang tua Anda.</value>

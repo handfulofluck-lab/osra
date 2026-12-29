@@ -1,9 +1,11 @@
 using System.Diagnostics;
+using System.Globalization;
 using System.IO.Pipes;
 using System.Net;
 using System.Security.AccessControl;
 using System.Security.Principal;
 using FamilyShield.Agent.Services;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using Xunit;
 
@@ -391,10 +393,12 @@ public sealed class ServicePairingTests : IDisposable
     {
         Assert.Equal(PairingStatus.rejected,
             (await Service((_, _, _, _, _) => Task.FromResult<AgentConfig?>(null)).PairAsync(1, "1", Pin, false, () => { }, CancellationToken.None)).Status);
-        Assert.Equal(new PairingAnswer(PairingStatus.failed, "no network"),
-            await Service((_, _, _, _, _) => throw new HttpRequestException("no network")).PairAsync(1, "1", Pin, false, () => { }, CancellationToken.None));
-        // A request that takes too long is a failure; a tray that went away is not.
+        Assert.Equal(PairingStatus.unreachable,
+            (await Service((_, _, _, _, _) => throw new HttpRequestException("no network")).PairAsync(1, "1", Pin, false, () => { }, CancellationToken.None)).Status);
         Assert.Equal(PairingStatus.failed,
+            (await Service((_, _, _, _, _) => throw new IOException("the disk is full")).PairAsync(1, "1", Pin, false, () => { }, CancellationToken.None)).Status);
+        // A request that takes too long is an answer; a tray that went away is not.
+        Assert.Equal(PairingStatus.unreachable,
             (await Service((_, _, _, _, _) => throw new TaskCanceledException("too slow")).PairAsync(1, "1", Pin, false, () => { }, CancellationToken.None)).Status);
         using var gone = new CancellationTokenSource();
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => Service(async (_, _, _, _, ct) =>
@@ -404,6 +408,71 @@ public sealed class ServicePairingTests : IDisposable
             return Config();
         }).PairAsync(1, "1", Pin, false, () => { }, gone.Token));
         Assert.False(File.Exists(FilePath));
+    }
+
+    // #2328. Mutants: show the exception's text; take a fault on the server for a wrong code, or an unknown answer for a missing
+    // connection; leave the reason out of the log; write the code or the PIN into it.
+    [Theory]
+    [InlineData("no connection", "Can't reach OSRA.", "تعذّر الوصول")]
+    [InlineData("slow", "Can't reach OSRA.", "تعذّر الوصول")]
+    [InlineData("500", "Can't reach OSRA.", "تعذّر الوصول")]
+    [InlineData("201", "Pairing didn't work.", "لم ينجح الإقران")]
+    [InlineData("418", "Pairing didn't work.", "لم ينجح الإقران")]
+    [InlineData("not JSON", "Pairing didn't work.", "لم ينجح الإقران")]
+    public async Task AFailedPairingSaysWhatToDoAndNothingTechnical(string server, string english, string arabic)
+    {
+        var log = new Lines();
+        var service = new ServicePairing(_dir, allowEnvironmentOverrides: false, (_, _) => Task.CompletedTask, Tries(), log,
+            (code, pin, account, waiting, ct) => PairingService.ClaimAsync("http://api.osratech.test", code, parentPin: pin,
+                onWaiting: waiting, ct: ct, handler: new FaultyServer(server), account: account, requestLimit: TimeSpan.FromMilliseconds(200)));
+        var answer = await service.PairAsync(1, "605914", Pin, false, () => { }, CancellationToken.None);
+        Assert.Contains(log.Said, line => line.Contains("Pairing failed"));
+        Assert.DoesNotContain(log.Said, line => line.Contains("605914") || line.Contains(Pin));
+
+        var before = CultureInfo.CurrentUICulture;
+        try
+        {
+            var said = new List<string>();
+            foreach (var language in AgentStrings.SupportedLanguages)
+            {
+                CultureInfo.CurrentUICulture = new CultureInfo(language);
+                var text = PairingDialog.TextFor(answer);
+                Assert.DoesNotContain("osratech", text);
+                Assert.DoesNotContain("target machine", text);
+                if (language == "en") Assert.StartsWith(english, text);
+                if (language == "ar") Assert.StartsWith(arabic, text);
+                said.Add(text);
+            }
+            Assert.Equal(said.Count, said.Distinct().Count()); // no language falls back to English
+        }
+        finally
+        {
+            CultureInfo.CurrentUICulture = before;
+        }
+        Assert.False(File.Exists(FilePath));
+    }
+
+    private sealed class FaultyServer(string kind) : HttpMessageHandler
+    {
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            if (kind == "no connection")
+                throw new HttpRequestException("No connection could be made because the target machine actively refused it. (api.osratech.test:443)");
+            if (kind == "slow") await Task.Delay(Timeout.InfiniteTimeSpan, cancellationToken);
+            return new HttpResponseMessage(int.TryParse(kind, out var status) ? (HttpStatusCode)status : HttpStatusCode.Accepted)
+            {
+                Content = new StringContent("<html>"),
+            };
+        }
+    }
+
+    private sealed class Lines : ILogger
+    {
+        public List<string> Said { get; } = [];
+        public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+        public bool IsEnabled(LogLevel logLevel) => true;
+        public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter) =>
+            Said.Add($"{formatter(state, exception)} {exception}");
     }
 
     // Mutants: leave the protection out of Save, or out of Protect; let the new file inherit; keep the person as the owner.

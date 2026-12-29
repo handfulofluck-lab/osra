@@ -111,6 +111,9 @@ public sealed class RuleSetDto
     /// Missing means off.
     /// </summary>
     [JsonPropertyName("siteNames")] public bool SiteNames { get; set; }
+
+    /// <summary>#1133: the time zone a parent chose for this computer, such as "Asia/Dubai". Missing until one has answered.</summary>
+    [JsonPropertyName("computerTimeZone")] public string? ComputerTimeZone { get; set; }
 }
 
 /// <summary>Wire shape of one blocklist category entry inside the pack (SPEC-ADDENDUM Feature #1).</summary>
@@ -270,6 +273,11 @@ public sealed class UsageWindowDto
     [JsonPropertyName("appUsage")] public List<TelemetryAppUsageDto> AppUsage { get; set; } = [];
 }
 
+/// <summary>Two time zones by the names that servers and phones use.</summary>
+public sealed record ComputerZoneDto(
+    [property: JsonPropertyName("now")] string Now,
+    [property: JsonPropertyName("follows")] string Follows);
+
 /// <summary>Telemetry batch POSTed to /v1/devices/:id/telemetry.</summary>
 public sealed class TelemetryBatchDto
 {
@@ -298,6 +306,11 @@ public sealed class TelemetryBatchDto
     [JsonPropertyName("osVersion")]
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? OsVersion { get; set; }
+
+    /// <summary>#1133: what Windows' clock says and what the rules follow. When they differ, the parents are asked.</summary>
+    [JsonPropertyName("computerZone")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public ComputerZoneDto? ComputerZone { get; set; }
 
     /// <summary>Midnight-split dated usage windows for /telemetry (#1729).</summary>
     [JsonPropertyName("usageWindows")]
