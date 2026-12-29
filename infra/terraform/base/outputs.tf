@@ -118,7 +118,7 @@ output "staging_qa_analyzer_publish_role_arn" {
 }
 
 output "api_task_role_arn" {
-  description = "Runtime role of the API task (send e-mail only, email.tf), or empty when email_domain is not set."
+  description = "Runtime role of the API task (send e-mail, email.tf; restore record, restore_record.tf), or empty when email_domain is not set."
   value       = local.email_enabled ? aws_iam_role.api_task[0].arn : ""
 }
 
@@ -128,4 +128,19 @@ output "email_dkim_records" {
     for token in aws_sesv2_email_identity.domain[0].dkim_signing_attributes[0].tokens :
     "${token}._domainkey.${var.email_domain}" => "${token}.dkim.amazonses.com"
   } : {}
+}
+
+output "ai_engine_repository_url" {
+  description = "ECR repository for production's AI service image, or empty when ai_engine_enabled is false."
+  value       = local.ai_engine_enabled ? aws_ecr_repository.ai_engine[0].repository_url : ""
+}
+
+output "ai_release_bucket" {
+  description = "Bucket of released model archives (own-model/<tag>-<sha256>.tar.gz), or empty when ai_engine_enabled is false."
+  value       = local.ai_engine_enabled ? aws_s3_bucket.ai_releases[0].id : ""
+}
+
+output "restore_record_bucket" {
+  description = "Bucket of the restore record (restore_record.tf), or empty when restore_record_enabled is false."
+  value       = local.restore_record_enabled ? aws_s3_bucket.restore_record[0].bucket : ""
 }

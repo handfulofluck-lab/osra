@@ -218,6 +218,7 @@ enum RoutineShield {
         case .allExcept(let allowed):
             // Everything but the allowed apps. A bundle id with no token stays shielded: fails closed.
             let exceptions = Set(allowed.compactMap { Application(bundleIdentifier: $0).token })
+                .union(AlwaysOpenApps.tokens())
             store.shield.applicationCategories = .all(except: exceptions)
             // And every website: the app-category shield leaves the built-in browser open (ShieldPolicy.shieldsAllWeb).
             if policy.shieldsAllWeb { store.shield.webDomainCategories = .all() }
@@ -260,8 +261,7 @@ open class FamilyShieldDeviceActivityMonitor: DeviceActivityMonitor {
             return
         }
         // The day the interval starts on decides, so an overnight routine is judged by its first day.
-        let weekday = Calendar.current.component(.weekday, from: Date())
-        RoutineShield.apply(ShieldPolicy.current(activity: activity.rawValue, weekday: weekday), to: activity.rawValue)
+        RoutineShield.apply(ShieldPolicy.starting(activity: activity.rawValue), to: activity.rawValue)
     }
 
     /// Clears only the routine-specific named store when bedtime interval ends (IOS-05).

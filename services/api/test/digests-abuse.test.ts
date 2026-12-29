@@ -416,6 +416,7 @@ describe("digest recipients (roadmap 2.7)", () => {
     expect(other.statusCode).toBe(200);
 
     advanceHour();
+    prismaMock.parent.findUnique.mockResolvedValue(OWNER);
     const later = await app.inject({ method: "POST", url: "/v1/digests/send-now", headers: authHeader(app) });
     expect(later.statusCode).toBe(200);
     await app.close();

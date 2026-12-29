@@ -26,3 +26,7 @@ export const digitsSchema = (length: number) =>
     .string()
     .transform((value) => normalizeDigits(value) ?? "")
     .pipe(z.string().regex(new RegExp(`^\\d{${length}}$`)));
+
+/** The browser's own check on a web form's six-digit code: the three digit families `normalizeDigits` accepts,
+ *  and one space ("123 456"). The server still decides; this only stops the form from refusing a good code (#771). */
+export const CODE_PATTERN = "[0-9\u0660-\u0669\u06F0-\u06F9 ]{6,7}";

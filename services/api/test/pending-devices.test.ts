@@ -84,7 +84,12 @@ describe("a device request that is ACTED ON clears pending (#790)", () => {
 
   it("the first accepted request sets pairedAt, and a repeated one does not rewrite it", async () => {
     const devices = [row()];
-    prismaMock.device.findUnique.mockImplementation(async ({ where }: { where: { id: string } }) => devices.find((d) => d.id === where.id) ?? null);
+    // Like the database: only the selected fields come back, so the hook has to ask for `pairedAt` itself.
+    prismaMock.device.findUnique.mockImplementation(async ({ where, select }: { where: { id: string }; select?: Record<string, unknown> }) => {
+      const found = devices.find((d) => d.id === where.id);
+      if (!found || !select) return found ?? null;
+      return Object.fromEntries(Object.entries(found).filter(([field]) => select[field]));
+    });
     wireStatefulUpdate(devices);
     const app = await deviceApp();
 
@@ -102,8 +107,9 @@ describe("a device request that is ACTED ON clears pending (#790)", () => {
     await new Promise((resolve) => setTimeout(resolve, 5));
     const second = await app.inject({ method: "GET", url: "/v1/devices/dev-1", headers: deviceHeader(app) });
     expect(second.statusCode).toBe(200);
-    expect(prismaMock.device.updateMany).toHaveBeenCalledTimes(2);
-    expect(prismaMock.device.updateMany.mock.calls[1]?.[0]?.where).toEqual({ id: "dev-1", pairedAt: null });
+    // Not even asked for: this hook runs after every device request, and the write locks the child's row.
+    expect(prismaMock.device.updateMany).toHaveBeenCalledTimes(1);
+    expect(prismaMock.$transaction).toHaveBeenCalledTimes(1);
     expect(devices[0]!.pairedAt).toBe(provenAt);
     await app.close();
   });

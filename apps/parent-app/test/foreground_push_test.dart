@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
@@ -10,6 +11,7 @@ import 'package:shared_preferences_platform_interface/shared_preferences_async_p
 import 'package:shared_preferences_platform_interface/shared_preferences_platform_interface.dart';
 import 'package:familyshield_parent/api/models.dart';
 import 'package:familyshield_parent/api/session_token_store.dart';
+import 'package:familyshield_parent/l10n/l10n.dart';
 import 'package:familyshield_parent/providers/notification_levels_provider.dart';
 import 'package:familyshield_parent/providers/onboarding_provider.dart';
 import 'package:familyshield_parent/push/background_push.dart';
@@ -200,6 +202,24 @@ void main() {
       // Same foreground alert arriving again is deduped.
       expect(await bridge.handleMessage(), WakeOutcome.nothingNew);
       expect(notifier.shown.length, 1);
+    });
+
+    // Mutant: start the ordinary wake for an SOS push.
+    test('an SOS push while the app is open is announced as an SOS', () async {
+      final started = <String>[];
+      final bridge = ForegroundPushBridge(
+        runWake: () async {
+          started.add('alert');
+          return WakeOutcome.shown;
+        },
+        runSosWake: () async {
+          started.add('sos');
+          return WakeOutcome.shown;
+        },
+      );
+      await bridge.handleMessage(data: {'t': 'alert', 's': '1'});
+      await bridge.handleMessage(data: {'t': 'alert'});
+      expect(started, ['sos', 'alert']);
     });
 
     test(
@@ -1115,6 +1135,68 @@ void main() {
       );
       _expectNoNavigationWrites(tapController);
       expect(refreshes, 1);
+    });
+  });
+
+  group('account messages (#2397)', () {
+    const account = RemoteMessage(
+      notification: RemoteNotification(title: 'Title', body: 'Text'),
+    );
+
+    // Mutants: run the wake for it -> no text on Android. Show it on iOS too -> twice. Take a push about alerts for
+    // one -> its alert is never read.
+    for (final (apple, shown) in [(false, 1), (true, 0)]) {
+      test('${apple ? 'iOS' : 'Android'} with the app open: the app posts it $shown times, and reads no alerts',
+          () async {
+        final texts = <(String, String)>[];
+        var wakes = 0;
+        final controller = StreamController<RemoteMessage>();
+        addTearDown(controller.close);
+        final sub = await enablePushAlerts<RemoteMessage>(
+          ensureFirebaseInitialized: () async {},
+          registerBackgroundHandler: () {},
+          configureForegroundPresentation: () async {},
+          foregroundMessages: controller.stream,
+          openedMessageData: const Stream.empty(),
+          readInitialMessageData: () async => null,
+          isApplePlatform: apple,
+          runWake: () async {
+            wakes++;
+            return WakeOutcome.shown;
+          },
+          showAccountMessage: (title, body) async => texts.add((title, body)),
+        );
+        addTearDown(() async => sub?.cancel());
+        controller.add(account);
+        await pumpEventQueue();
+        expect(texts, List.filled(shown, ('Title', 'Text')));
+        expect(wakes, 0);
+      });
+    }
+
+    test('a push about alerts is never taken for one', () {
+      expect(accountTextOf(account), (title: 'Title', body: 'Text'));
+      expect(accountTextOf(const RemoteMessage(data: {'w': '1'})), isNull);
+      for (final data in [
+        {'w': '1'},
+        {'alertId': 'a'},
+      ]) {
+        expect(
+          accountTextOf(RemoteMessage(
+            notification: const RemoteNotification(title: 'Title', body: 'Text'),
+            data: data,
+          )),
+          isNull,
+        );
+      }
+    });
+
+    test('the unfinished set-up names the button exactly as the sign-in screen does, and never support', () {
+      for (final locale in AppLocalizations.supportedLocales) {
+        final l10n = lookupAppLocalizations(locale);
+        expect(l10n.authMfaReenrollRequired, contains(l10n.mfaRecoveryLink),
+            reason: locale.languageCode);
+      }
     });
   });
 

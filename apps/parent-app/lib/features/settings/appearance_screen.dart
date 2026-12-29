@@ -5,6 +5,7 @@ import '../../l10n/l10n.dart';
 import '../../providers/locale_provider.dart';
 import '../../providers/theme_provider.dart';
 import '../../theme/app_tokens.dart';
+import '../../widgets/fitting_text.dart';
 
 /// Settings → Appearance. The theme choice is persisted through
 /// `themeModeProvider` (`shared_preferences` key `theme_mode`); `System`
@@ -45,7 +46,7 @@ class AppearanceScreen extends ConsumerWidget {
     final fitsSingleLine = availableWidth > 0 && maxLabelWidth * 3 <= availableWidth;
 
     return Scaffold(
-      appBar: AppBar(title: Text(l10n.appearanceTitle)),
+      appBar: fittingAppBar(context, title: l10n.appearanceTitle),
       body: ListView(
         padding: const EdgeInsets.all(AppSpace.lg),
         children: [

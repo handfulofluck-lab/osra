@@ -19,7 +19,10 @@ import java.util.WeakHashMap
  * attached to a live LockActivity's views would survive the service and call it after its teardown. [close] detaches
  * every one and makes any listener that still fires a no-op.
  */
-internal class LockFocusWatcher(private val onFocusLost: () -> Unit) : Application.ActivityLifecycleCallbacks {
+internal class LockFocusWatcher(
+    private val onFocusLost: () -> Unit,
+    private val onFocusGained: () -> Unit = {},
+) : Application.ActivityLifecycleCallbacks {
 
     private val listeners = WeakHashMap<Activity, ViewTreeObserver.OnWindowFocusChangeListener>()
 
@@ -41,7 +44,7 @@ internal class LockFocusWatcher(private val onFocusLost: () -> Unit) : Applicati
     internal fun onLockFocusChanged(hasFocus: Boolean) {
         if (closed) return
         lockUnfocused = !hasFocus
-        if (!hasFocus) onFocusLost()
+        if (!hasFocus) onFocusLost() else onFocusGained()
     }
 
     /** Service teardown: detach every view listener this watcher attached and stop reacting for good. */

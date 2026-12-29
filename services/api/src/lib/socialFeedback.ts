@@ -6,10 +6,8 @@ import { checkActiveConsent } from "./consent.js";
 export const SOCIAL_FEEDBACK_MIN_BUCKET = 5;
 
 type Bucket = {
-  lang: string | null;
   topCategory: string | null;
   modelVersion: string | null;
-  path: string | null;
   concerning: number;
   notConcerning: number;
   total: number;
@@ -33,7 +31,7 @@ export async function aggregateSocialEventFeedback(): Promise<Bucket[]> {
   if (allowedChildIds.length === 0) return [];
 
   const rows = await prisma.socialEventFeedback.groupBy({
-    by: ["lang", "topCategory", "modelVersion", "path", "verdict"],
+    by: ["topCategory", "modelVersion", "verdict"],
     where: { socialEvent: { childId: { in: allowedChildIds } } },
     _count: { _all: true },
   });
@@ -41,10 +39,8 @@ export async function aggregateSocialEventFeedback(): Promise<Bucket[]> {
   for (const row of rows) {
     if (row.verdict !== "concerning" && row.verdict !== "not_concerning") continue;
     const dimensions = {
-      lang: row.lang,
       topCategory: row.topCategory,
       modelVersion: row.modelVersion,
-      path: row.path,
     };
     const key = JSON.stringify(dimensions);
     const bucket = buckets.get(key) ?? { ...dimensions, concerning: 0, notConcerning: 0, total: 0 };
@@ -59,17 +55,16 @@ export async function aggregateSocialEventFeedback(): Promise<Bucket[]> {
     .sort((a, b) => JSON.stringify(a).localeCompare(JSON.stringify(b)));
 }
 
+/**
+ * What a vote stores (Karim's ruling D6, #1375): the vote, the category and the model version, nothing else about
+ * the message. The table's `lang`, `topScore`, `cutoff`, `path` and `severity` columns are no longer written.
+ */
 export type SocialEventFeedbackWrite = {
   socialEventId: string;
   parentId: string;
   verdict: "concerning" | "not_concerning";
   modelVersion: string | null;
-  lang: string | null;
   topCategory: string | null;
-  topScore: number | null;
-  cutoff: number | null;
-  path: string | null;
-  severity: string | null;
 };
 
 export async function writeSocialEventFeedback(
@@ -80,10 +75,10 @@ export async function writeSocialEventFeedback(
   const rows = await client.$queryRaw<SocialEventFeedback[]>`
     INSERT INTO "SocialEventFeedback" (
       "id", "socialEventId", "parentId", "verdict", "firstVotedAt", "lastChangedAt", "changeCount",
-      "modelVersion", "lang", "topCategory", "topScore", "cutoff", "path", "severity"
+      "modelVersion", "topCategory"
     ) VALUES (
       ${randomUUID()}, ${data.socialEventId}, ${data.parentId}, ${data.verdict}, ${now}, ${now}, 0,
-      ${data.modelVersion}, ${data.lang}, ${data.topCategory}, ${data.topScore}, ${data.cutoff}, ${data.path}, ${data.severity}
+      ${data.modelVersion}, ${data.topCategory}
     )
     ON CONFLICT ("socialEventId", "parentId") DO UPDATE SET
       "verdict" = EXCLUDED."verdict",

@@ -93,15 +93,14 @@ object MiuiLaunchBackstopPolicy {
         return "miui_launch_blocked:$cleanId:${surface.wire}:$cleanDay"
     }
 
-    /** Human-readable parent alert body for [surface]. */
-    fun alertBody(surface: MiuiBackstopSurface): String {
-        val surfaceName = when (surface) {
-            MiuiBackstopSurface.LOCK -> "the lock screen"
-            MiuiBackstopSurface.BLOCK -> "the app block screen"
-            MiuiBackstopSurface.GUARD -> "the protection guard"
-        }
-        return "Xiaomi MIUI blocked OSRA from opening $surfaceName. OSRA raised a fallback cover — check \"Display pop-up windows while running in the background\" in MIUI Other permissions."
-    }
+    /**
+     * The parent alert's English text, the same for every surface (the surface is in the metadata). The parent reads
+     * it on their own phone, so it says which phone; the Parent app shows it in the parent's language (#2167).
+     */
+    const val ALERT_BODY =
+        "Your child's phone stopped an OSRA screen from opening, so OSRA covered the screen in another way. " +
+            "On that phone, open the settings for OSRA Kids and allow " +
+            "\"Display pop-up windows while running in the background\"."
 
     /**
      * Honest `capabilities.grants.miui_popup` wire state:

@@ -39,9 +39,12 @@ public struct LocationPing: Codable, Equatable {
         self.timestamp = timestamp
     }
 
-    public init(_ location: CLLocation) {
+    /// Nil for a position Core Location itself calls invalid: a negative horizontal accuracy means that the
+    /// coordinate says nothing. Sent with accuracy 0 it looked like the most exact position of all.
+    public init?(_ location: CLLocation) {
+        guard location.horizontalAccuracy >= 0, CLLocationCoordinate2DIsValid(location.coordinate) else { return nil }
         self.init(lat: location.coordinate.latitude, lng: location.coordinate.longitude,
-                  accuracyM: max(0, location.horizontalAccuracy), timestamp: location.timestamp)
+                  accuracyM: location.horizontalAccuracy, timestamp: location.timestamp)
     }
 }
 
@@ -84,7 +87,8 @@ public enum LocationUploadOutcome: Equatable {
     case stored
     /// 428: consent was withdrawn; collection stops and the buffer is emptied (ADR-0008 §2b).
     case consentWithdrawn
-    /// 401: kept. A `device_revoked` 401 has already unpaired the phone (#690), which empties the buffer.
+    /// 401: kept. When a `device_revoked` 401 was confirmed, the phone is already unpaired (#690), which empties
+    /// the buffer.
     case unauthorized
     /// 400 and the other refusals: the batch is dropped, so one bad ping cannot wedge the buffer.
     case rejected(status: Int)
@@ -109,6 +113,13 @@ public struct LocationClient {
             "childId": identity.childId,
             "pings": pings.map { ["lat": $0.lat, "lng": $0.lng, "accuracyM": $0.accuracyM, "timestamp": iso.string(from: $0.timestamp)] },
         ]
+    }
+
+    /// Sends a signed alert once and returns the status, 0 without a connection. It carries no device token, so its
+    /// answer never counts as a removal of this phone.
+    func sendAlert(_ request: URLRequest) async -> Int {
+        guard let (_, response) = try? await session.data(for: request) else { return 0 }
+        return (response as? HTTPURLResponse)?.statusCode ?? 0
     }
 
     public func upload(_ identity: AgentIdentity, _ pings: [LocationPing]) async -> LocationUploadOutcome {
@@ -172,8 +183,12 @@ public struct LocationClient {
         do {
             let (data, response) = try await session.data(for: request)
             let status = (response as? HTTPURLResponse)?.statusCode ?? 0
-            // #690: a removed phone stops being paired here too; the 401 still answers the caller as before.
+            // #690: a removed phone stops being paired here too, once the rules route says the same; the 401 still
+            // answers the caller as before.
             DeviceRevocation.handle(status: status, body: data)
+            if DeviceRevocation.isRevoked(status: status, body: data) {
+                await DeviceRevocation.confirmIfDue(session: session)
+            }
             return status
         } catch {
             Self.logger.error("location request failed: \(error.localizedDescription, privacy: .public)")
@@ -186,6 +201,8 @@ public struct LocationClient {
 /// Core Location. Called from the main-actor [LocationController].
 public protocol LocationSource: AnyObject {
     var authorizationStatus: CLAuthorizationStatus { get }
+    /// "Precise Location" for this app in the iPhone's settings. It means something only while location is allowed.
+    var isPrecise: Bool { get }
     /// The system's last fix, if any (`CLLocationManager.location`).
     var lastFix: CLLocation? { get }
     var onLocations: (([CLLocation]) -> Void)? { get set }
@@ -226,6 +243,11 @@ public enum LocationPermissionAction: Equatable {
         case .askWhenInUse, .askAlways: return L10n.tr("location_allow")
         case .openSettings: return L10n.tr("location_open_settings")
         }
+    }
+
+    /// What the page says above the button. iOS's own question and the Settings app use different words.
+    public var explanationKey: String {
+        self == .openSettings ? "location_footer_settings" : "location_footer"
     }
 }
 
@@ -325,8 +347,11 @@ public final class LocationController {
 
     func record(_ locations: [CLLocation]) async {
         guard !locations.isEmpty, AgentIdentityStore.load() != nil else { return }
-        LocationBuffer.append(locations.map(LocationPing.init))
-        await Self.backgroundTask("location-upload") { [weak self] in await self?.flush() }
+        LocationBuffer.append(locations.compactMap { LocationPing($0) })
+        await Self.backgroundTask("location-upload") { [weak self] in
+            await self?.flush()
+            await self?.reportPreciseLocationOff()
+        }
     }
 
     /// Follows the rule sync: a withdrawn consent stops collection, a successful sync (re)starts it.
@@ -361,7 +386,34 @@ public final class LocationController {
     @discardableResult
     public func reportGrant() async -> Int? {
         guard let identity = AgentIdentityStore.load() else { return nil }
-        return await client.reportGrant(identity, grant, capabilities: Self.capabilityReport?(grant))
+        var report = Self.capabilityReport?(grant)
+        report?.preciseLocation = grant == .noAccess ? nil : source.isPrecise
+        let status = await client.reportGrant(identity, grant, capabilities: report)
+        await reportPreciseLocationOff()
+        return status
+    }
+
+    private var isSendingPreciseOff = false
+
+    /// #2100: looks at "Precise Location" and tells the parent when it was switched off. iOS reports a change of
+    /// that switch with the same call as a change of the permission. An alert the server did not store waits for
+    /// the next look: an app open, a launch, a change or a new position.
+    func reportPreciseLocationOff(now: Date = Date()) async {
+        guard let identity = AgentIdentityStore.load(), !identity.deviceId.isEmpty else { return }
+        let old = PreciseLocation.load(deviceId: identity.deviceId)
+        let state = PreciseLocation.next(old, grant: grant, isPrecise: source.isPrecise, now: now)
+        if state != old { PreciseLocation.save(state) }
+        guard let since = state.unsentSince, !isSendingPreciseOff,
+              let request = PreciseLocation.request(identity, since: since) else { return }
+        isSendingPreciseOff = true
+        defer { isSendingPreciseOff = false }
+        let status = await client.sendAlert(request)
+        // 428: consent was withdrawn, so nothing about this phone is sent any more.
+        guard [200, 201, 428].contains(status) else { return }
+        var sent = PreciseLocation.load(deviceId: identity.deviceId) // the switch may have moved meanwhile
+        guard sent.unsentSince == since else { return }
+        sent.unsentSince = nil
+        PreciseLocation.save(sent)
     }
 
     /// `locate_now`: a fresh fix, else a cached one under five minutes old, uploaded before the ack.
@@ -374,23 +426,23 @@ public final class LocationController {
         case .background: break
         }
         var fix = "fresh"
-        var location = await source.requestOneFix(timeout: Self.fixTimeout)
+        var point: LocationPing?
         // `requestLocation()` can answer with a recent fix Core Location already held (Claude on #390): over a
         // minute old it is reported `cached`, so the parent's "fresh" means fresh; over five minutes it is no answer.
-        if let got = location {
+        // An invalid position is no answer either, fresh or held.
+        if let got = await source.requestOneFix(timeout: Self.fixTimeout) {
             let age = now.timeIntervalSince(got.timestamp)
-            if age > Self.maxCachedAge {
-                location = nil
-            } else if age > Self.maxFreshAge {
-                fix = "cached"
+            if age <= Self.maxCachedAge {
+                point = LocationPing(got)
+                if age > Self.maxFreshAge { fix = "cached" }
             }
         }
-        if location == nil, let last = source.lastFix, now.timeIntervalSince(last.timestamp) < Self.maxCachedAge {
-            location = last
+        if point == nil, let last = source.lastFix, now.timeIntervalSince(last.timestamp) < Self.maxCachedAge {
+            point = LocationPing(last)
             fix = "cached"
         }
-        guard let location else { return .failed(reason: LocateAck.unavailable) }
-        LocationBuffer.append([LocationPing(location)])
+        guard let point else { return .failed(reason: LocateAck.unavailable) }
+        LocationBuffer.append([point])
         let outcome = await flush()
         guard outcome == .stored else {
             Self.logger.error("locate_now point not stored (\(String(describing: outcome), privacy: .public)); no ack")
@@ -416,6 +468,7 @@ public final class CoreLocationSource: NSObject, LocationSource, CLLocationManag
     }
 
     public var authorizationStatus: CLAuthorizationStatus { manager.authorizationStatus }
+    public var isPrecise: Bool { manager.accuracyAuthorization == .fullAccuracy }
     public var lastFix: CLLocation? { manager.location }
 
     public func startMonitoring() {

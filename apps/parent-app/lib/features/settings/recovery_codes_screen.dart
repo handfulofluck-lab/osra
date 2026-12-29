@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import '../../api/models.dart';
 import '../../l10n/l10n.dart';
 import '../../theme/app_tokens.dart';
+import '../../widgets/fitting_text.dart';
 
 /// The one-time display of a recovery-code batch (ADR-0023).
 ///
@@ -80,7 +81,7 @@ class _RecoveryCodesScreenState extends State<RecoveryCodesScreen> {
         if (!didPop) _confirmLeave();
       },
       child: Scaffold(
-        appBar: AppBar(title: Text(l10n.mfaCodesTitle)),
+        appBar: fittingAppBar(context, title: l10n.mfaCodesTitle),
         body: SafeArea(
           child: ListView(
             padding: const EdgeInsets.all(AppSpace.lg),
@@ -97,6 +98,13 @@ class _RecoveryCodesScreenState extends State<RecoveryCodesScreen> {
                   ),
                 ),
               ],
+              const SizedBox(height: AppSpace.sm),
+              // ADR-0031 decision 6: said here too, because this is the only time the codes are shown.
+              Text(
+                l10n.mfaResetSetupNote,
+                key: const ValueKey('recoveryCodesFamilyNote'),
+                style: theme.textTheme.bodyMedium,
+              ),
               const SizedBox(height: AppSpace.lg),
               Card(
                 child: Padding(

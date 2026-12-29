@@ -11,13 +11,19 @@ import '../../l10n/l10n.dart';
 import '../../providers/auth_provider.dart';
 import '../../providers/clock_provider.dart';
 import '../../providers/controls_provider.dart';
+import '../../providers/extra_time_hold.dart';
 import '../../providers/family_provider.dart';
+import '../children/child_platform.dart' show noDeviceSendsMinutes;
 import '../dashboard/home_p07_screen.dart'
-    show computeHomeTimeSummary, selectPrimaryHomeDevice;
+    show HomeTimeSummary, computeHomeTimeSummary, selectPrimaryHomeDevice;
 import '../../providers/world_class_provider.dart';
 import '../../theme/app_tokens.dart';
+import '../../widgets/layout_helpers.dart';
 import '../../widgets/error_retry_view.dart';
+import '../../widgets/fitting_text.dart';
+import '../../widgets/unsaved_child_notice.dart';
 import 'app_display.dart';
+import 'app_info_off_notice.dart';
 import 'screen_time_today.dart' show dayRangeLabel, arabicDayRangeLabel, otherLimitDays;
 import 'rules_behind_banner.dart';
 // #1677 finding 1: one definition of "no limit", the editor's.
@@ -107,60 +113,58 @@ class _ScreenTimeScreenState extends ConsumerState<ScreenTimeScreen> {
   /// #1677 (Claude 23:01): "Rest of today" is a 1440 bonus on the existing route, held for the same
   /// undo window as the home card's extras before it is sent.
   bool _restOfTodayPending = false;
-  Timer? _restOfTodayTimer;
-
-  @override
-  void dispose() {
-    _restOfTodayTimer?.cancel();
-    super.dispose();
-  }
   int? _lastWeekendLimited;
 
   /// Holds the rest-of-today grant behind an Undo, the same shape as the home card's extras.
   void _scheduleRestOfToday() {
     if (_restOfTodayPending || _granting) return;
     final l10n = context.l10n;
+    // The parent chose this child. Picking another one during the hold must not move the extra time.
+    final childId = _childId;
     setState(() => _restOfTodayPending = true);
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(SnackBar(
-        duration: const Duration(seconds: 4),
-        content: Text(l10n.stRestOfTodayHold),
-        action: SnackBarAction(
-          label: l10n.undo,
-          onPressed: () {
-            _restOfTodayTimer?.cancel();
-            if (mounted) setState(() => _restOfTodayPending = false);
-          },
-        ),
-      ));
-    _restOfTodayTimer = Timer(const Duration(seconds: 4), () async {
-      if (!mounted) return;
-      setState(() => _restOfTodayPending = false);
-      // _grant owns the messaging: on failure it shows the error and this line never appears, and on
-      // success it shows the rest-of-today sentence instead of "+1440 minutes".
-      await _grant(kNoLimitMinutes, successLine: l10n.homeBonusRestOfTodayGranted);
-    });
+    final messenger = ScaffoldMessenger.of(context)..hideCurrentSnackBar();
+    final undoBar = messenger.showSnackBar(SnackBar(
+      duration: const Duration(seconds: 4),
+      content: Text(l10n.stRestOfTodayHold),
+      action: SnackBarAction(
+        label: l10n.undo,
+        onPressed: () {
+          cancelExtraTimeHold(childId);
+          if (mounted) setState(() => _restOfTodayPending = false);
+        },
+      ),
+    ));
+    holdExtraTime(
+      context,
+      childId: childId,
+      minutes: kNoLimitMinutes,
+      hold: const Duration(seconds: 4),
+      undoBar: undoBar,
+      onPage: () => mounted,
+      onReplaced: () => setState(() => _restOfTodayPending = false),
+      send: () {
+        setState(() => _restOfTodayPending = false);
+        // _grant owns the messaging: on failure it shows the error and this line never appears, and on
+        // success it shows the rest-of-today sentence instead of "+1440 minutes".
+        _grant(kNoLimitMinutes, childId: childId, successLine: l10n.homeBonusRestOfTodayGranted);
+      },
+    );
   }
 
   /// Sends one bonus. Returns true only when the server accepted it, and shows [successLine] (or the
   /// ordinary "+N minutes" line) only on success — a failed grant must never read as a granted one.
-  Future<bool> _grant(int minutes, {String? successLine}) async {
+  ///
+  /// [childId] is the child the parent chose, for a send that comes later than the tap (a hold or a Retry).
+  Future<bool> _grant(int minutes, {String? childId, String? successLine}) async {
+    if (!mounted) return false;
     final l10n = context.l10n;
-    final childId = _childId;
+    final target = childId ?? _childId;
+    final unsaved = UnsavedChildNotice.of(context, childId: target, page: 'screen-time');
+    // The parent may leave while this is on its way, and `ref` ends with the page.
+    final container = ProviderScope.containerOf(context, listen: false);
     setState(() => _granting = true);
     try {
-      await ref.read(apiClientProvider).raw.post(
-        '/v1/controls/children/$childId/bonus',
-        data: {'minutes': minutes},
-      );
-      ref.invalidate(rulesProvider(childId));
-      ref.invalidate(familyProvider);
-      // The ring reads today's grants from the command history (computeHomeTimeSummary), so that
-      // provider has to be refreshed too or the number cannot move until the screen is left.
-      for (final device in ref.read(familyProvider).valueOrNull?.devicesFor(childId) ?? const <Device>[]) {
-        ref.invalidate(deviceCommandHistoryProvider(device.id));
-      }
+      await sendExtraTime(container, target, minutes);
       if (mounted) {
         ScaffoldMessenger.of(context)
           ..hideCurrentSnackBar()
@@ -168,9 +172,11 @@ class _ScreenTimeScreenState extends ConsumerState<ScreenTimeScreen> {
       }
       return true;
     } catch (e) {
-      if (mounted) {
+      if (!mounted || target != _childId) {
+        unsaved.show();
+      } else {
         showErrorSnackBar(context, friendlyErrorText(l10n, e, () => l10n.bonusFailed),
-            onRetry: () => _grant(minutes, successLine: successLine));
+            onRetry: () => _grant(minutes, childId: target, successLine: successLine));
       }
       return false;
     } finally {
@@ -196,28 +202,35 @@ class _ScreenTimeScreenState extends ConsumerState<ScreenTimeScreen> {
     }
   }
 
-  Future<void> _saveLimit({int? daily, int? weekend}) async {
+  /// [childId] is the child the parent changed, for a Retry tapped after another child was picked.
+  Future<void> _saveLimit({int? daily, int? weekend, String? childId}) async {
+    if (!mounted) return;
     final l10n = context.l10n;
-    final childId = _childId;
+    final target = childId ?? _childId;
+    final unsaved = UnsavedChildNotice.of(context, childId: target, page: 'screen-time');
+    // The parent may leave while this is on its way, and `ref` ends with the page.
+    final container = ProviderScope.containerOf(context, listen: false);
     setState(() {
       _saving = true;
-      _pendingDaily = daily ?? _pendingDaily;
-      _pendingWeekend = weekend ?? _pendingWeekend;
+      if (target == _childId) {
+        _pendingDaily = daily ?? _pendingDaily;
+        _pendingWeekend = weekend ?? _pendingWeekend;
+      }
     });
     try {
       // A partial screenTime patch: the server merges it into the stored rules (`rules.ts`), so bedtime,
       // school hours and the other limit stay as they are.
-      await ref.read(apiClientProvider).raw.patch('/v1/rules/$childId', data: {
+      await container.read(apiClientProvider).raw.patch('/v1/rules/$target', data: {
         'screenTime': {
           if (daily != null) 'dailyLimitMinutes': daily,
           if (weekend != null) 'weekendLimitMinutes': weekend,
         },
       });
-      ref.invalidate(rulesProvider(childId));
-      ref.invalidate(familyProvider);
+      container.invalidate(rulesProvider(target));
+      container.invalidate(familyProvider);
       // Keep showing the new value until the refetched rules arrive, so the stepper does not flick back.
       try {
-        await ref.read(rulesProvider(childId).future);
+        await container.read(rulesProvider(target).future);
       } catch (_) {}
       if (mounted) {
         ScaffoldMessenger.of(context)
@@ -225,16 +238,20 @@ class _ScreenTimeScreenState extends ConsumerState<ScreenTimeScreen> {
           ..showSnackBar(SnackBar(content: Text(l10n.stSaved)));
       }
     } catch (e) {
-      if (mounted) {
+      if (!mounted || target != _childId) {
+        unsaved.show();
+      } else {
         showErrorSnackBar(context, friendlyErrorText(l10n, e, () => l10n.stSaveFailed),
-            onRetry: () => _saveLimit(daily: daily, weekend: weekend));
+            onRetry: () => _saveLimit(daily: daily, weekend: weekend, childId: target));
       }
     } finally {
       if (mounted) {
         setState(() {
           _saving = false;
-          _pendingDaily = null;
-          _pendingWeekend = null;
+          if (target == _childId) {
+            _pendingDaily = null;
+            _pendingWeekend = null;
+          }
         });
       }
     }
@@ -274,6 +291,9 @@ class _ScreenTimeScreenState extends ConsumerState<ScreenTimeScreen> {
                     _childId = id;
                     _pendingDaily = null;
                     _pendingWeekend = null;
+                    // The remembered limits are the other child's: "No limit" off would restore them here.
+                    _lastDailyLimited = null;
+                    _lastWeekendLimited = null;
                   }),
                 ),
                 const SizedBox(height: AppSpace.md),
@@ -324,17 +344,24 @@ class _ScreenTimeScreenState extends ConsumerState<ScreenTimeScreen> {
     // Not the server's `bonusMinutesToday`: it is a running total that never resets (#1700).
     final stDevices = overview?.devicesFor(_childId) ?? const <Device>[];
     final primaryDevice = selectPrimaryHomeDevice(stDevices);
-    final primaryHistory = primaryDevice != null
-        ? (ref.watch(deviceCommandHistoryProvider(primaryDevice.id)).valueOrNull ??
-            const <DeviceCommand>[])
-        : const <DeviceCommand>[];
+    final historyAsync = primaryDevice != null
+        ? ref.watch(deviceCommandHistoryProvider(primaryDevice.id))
+        : null;
+    // The home card's own tests for "can this number be shown as true" (#1929): a usage day that has
+    // passed, or rules or extra time that failed to load, must not become "left today" here while
+    // the home card says that the figure isn't available.
     final timeSummary = computeHomeTimeSummary(
       usedMinutes: child.screenTimeTodayMinutes,
       usageDay: child.screenTimeUsageDay,
       rules: rules,
       now: ref.watch(clockProvider)(),
       utcOffsetMinutes: overview?.family.utcOffsetMinutes,
-      primaryDeviceHistory: primaryHistory,
+      primaryDeviceHistory: historyAsync?.valueOrNull ?? const <DeviceCommand>[],
+      amountValid: child.screenTimeTodayMinutesValid,
+      rulesKnown: rulesAsync.hasValue && !rulesAsync.hasError,
+      bonusHistoryKnown:
+          historyAsync == null || (historyAsync.hasValue && !historyAsync.hasError),
+      appInfoOff: noDeviceSendsMinutes(stDevices),
     );
     // A stored or granted limit at or above 1440 is No limit, exactly as the child and the home card
     // read it.
@@ -356,55 +383,45 @@ class _ScreenTimeScreenState extends ConsumerState<ScreenTimeScreen> {
     final buttonStyle = OutlinedButton.styleFrom(minimumSize: const Size(48, 48));
 
     return [
-      _TodayRing(used: timeSummary.usedMinutes, limit: limit),
+      // #442: with one phone switched off, today's minutes are not the whole story.
+      if (AppInfoOffNotice.forDevices(stDevices) case final notice?) notice,
+      _TodayRing(summary: timeSummary),
       const SizedBox(height: AppSpace.sm),
-      Card(
-        child: Padding(
-          padding: const EdgeInsets.all(AppSpace.md),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(l10n.stAddTimeHeader, style: Theme.of(context).textTheme.titleMedium),
-              RulesBehindBanner(childId: _childId),
-              const SizedBox(height: AppSpace.sm),
-              Wrap(
-                spacing: AppSpace.sm,
-                runSpacing: AppSpace.sm,
-                children: [
-                  // #1677 finding 3: the home card's choices, so a parent sees the same set in both
-                  // places. "Rest of today" is deliberately absent until the lead says what it grants.
-                  // #1677 (Bureau 23:40, required 1): the home card's own labels, so a parent never
-                  // reads "+60" here and "+1 h" on the other screen.
-                  // Hidden when today already has no limit, like "Rest of today" below: more time on
-                  // top of no limit means nothing. Pause internet stays.
-                  if (limit > 0)
+      RulesBehindBanner(childId: _childId),
+      // The whole card is hidden when today already has no limit: more time on top of no limit means nothing.
+      if (limit > 0) ...[
+        Card(
+          child: Padding(
+            padding: const EdgeInsets.all(AppSpace.md),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(l10n.stAddTimeHeader, style: Theme.of(context).textTheme.titleMedium),
+                const SizedBox(height: AppSpace.sm),
+                Wrap(
+                  spacing: AppSpace.sm,
+                  runSpacing: AppSpace.sm,
+                  children: [
+                    // #1677 finding 3: the home card's choices, so a parent sees the same set in both
+                    // places. "Rest of today" is deliberately absent until the lead says what it grants.
+                    // #1677 (Bureau 23:40, required 1): the home card's own labels, so a parent never
+                    // reads "+60" here and "+1 h" on the other screen.
                     for (final minutes in const [15, 30, 60, 120])
-                      OutlinedButton(
-                        key: ValueKey('screenTimeAdd$minutes'),
-                        style: buttonStyle,
-                        onPressed: _granting ? null : () => _grant(minutes),
-                        child: Text(switch (minutes) {
-                          15 => l10n.homeBonusPlus15,
-                          30 => l10n.homeBonusPlus30,
-                          60 => l10n.homeBonusPlus1h,
-                          _ => l10n.homeBonusPlus2h,
-                        }),
-                      ),
-                  OutlinedButton.icon(
-                    key: const ValueKey('screenTimePause'),
-                    style: buttonStyle,
-                    onPressed: _pausing || ref.watch(internetPostingProvider(_childId))
-                        ? null
-                        : () => _togglePause(paused),
-                    icon: Icon(paused ? Icons.wifi : Icons.wifi_off),
-                    label: Text(paused ? l10n.commandResumeInternet : l10n.commandPauseInternet),
-                  ),
-                ],
-              ),
-              // #1677 (Claude 23:01): the fifth choice, full width. A 1440 bonus on the existing route,
-              // which lifts today's limit only — bedtime and blocked apps are separate rules and stay on.
-              // Hidden when today is already unlimited, since removing a limit that is not there is noise.
-              if (limit > 0) ...[
+                        OutlinedButton(
+                          key: ValueKey('screenTimeAdd$minutes'),
+                          style: buttonStyle,
+                          onPressed: _granting ? null : () => _grant(minutes),
+                          child: Text(switch (minutes) {
+                            15 => l10n.homeBonusPlus15,
+                            30 => l10n.homeBonusPlus30,
+                            60 => l10n.homeBonusPlus1h,
+                            _ => l10n.homeBonusPlus2h,
+                          }),
+                        ),
+                  ],
+                ),
+                // #1677 (Claude 23:01): the fifth choice, full width. A 1440 bonus on the existing route,
+                // which lifts today's limit only — bedtime and blocked apps are separate rules and stay on.
                 const SizedBox(height: AppSpace.sm),
                 SizedBox(
                   width: double.infinity,
@@ -421,7 +438,24 @@ class _ScreenTimeScreenState extends ConsumerState<ScreenTimeScreen> {
                   ),
                 ),
               ],
-            ],
+            ),
+          ),
+        ),
+        const SizedBox(height: AppSpace.sm),
+      ],
+      // Its own button, because pausing is not a way to add time. Inset to line up with the cards.
+      Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 4),
+        child: SizedBox(
+          width: double.infinity,
+          child: OutlinedButton.icon(
+            key: const ValueKey('screenTimePause'),
+            style: buttonStyle,
+            onPressed: _pausing || ref.watch(internetPostingProvider(_childId))
+                ? null
+                : () => _togglePause(paused),
+            icon: Icon(paused ? Icons.wifi : Icons.wifi_off),
+            label: Text(paused ? l10n.commandResumeInternet : l10n.commandPauseInternet),
           ),
         ),
       ),
@@ -559,19 +593,40 @@ class _ChildChips extends StatelessWidget {
 }
 
 class _TodayRing extends StatelessWidget {
-  final int used;
-  final int limit;
-  const _TodayRing({required this.used, required this.limit});
+  final HomeTimeSummary summary;
+  const _TodayRing({required this.summary});
 
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
     final theme = Theme.of(context);
+    final used = summary.usedMinutes;
+    final effective = summary.effectiveLimitMinutes;
+    // Only a limit that is known, and measured against a known amount, gets a ring and "left".
+    final limit = summary.amountAvailable && summary.limitAvailable && effective < kNoLimitMinutes
+        ? effective
+        : 0;
+    // A grant for the rest of today is not "no daily limit is set": the stored limit is back tomorrow.
+    final liftedToday = effective >= kNoLimitMinutes && summary.baseLimitMinutes < kNoLimitMinutes;
+    final limitLine = !summary.limitAvailable
+        ? l10n.homeLimitUnavailable
+        : liftedToday
+            ? l10n.homeNoLimitToday
+            : effective <= 0 || effective >= kNoLimitMinutes
+                ? l10n.stNoLimitSet
+                : l10n.homeLimitOnly(formatScreenMinutes(l10n, effective));
     final String headline;
-    final String detail;
-    if (limit <= 0) {
+    final String? detail;
+    if (summary.appInfoOff) {
+      // #442: the notice above says why there is no amount.
+      headline = limitLine;
+      detail = null;
+    } else if (!summary.amountAvailable) {
+      headline = l10n.homeRecordedUnavailable;
+      detail = limitLine;
+    } else if (limit <= 0) {
       headline = l10n.stUsedToday(formatScreenMinutes(l10n, used));
-      detail = l10n.stNoLimitSet;
+      detail = limitLine;
     } else if (used <= limit) {
       headline = l10n.stLeftToday(formatScreenMinutes(l10n, limit - used));
       detail = l10n.stUsedOf(formatScreenMinutes(l10n, used), formatScreenMinutes(l10n, limit));
@@ -605,8 +660,20 @@ class _TodayRing extends StatelessWidget {
               const SizedBox(height: AppSpace.md),
             ],
             Text(headline, textAlign: TextAlign.center, style: theme.textTheme.titleLarge),
-            const SizedBox(height: AppSpace.xxs),
-            Text(detail, textAlign: TextAlign.center, style: theme.textTheme.bodyMedium),
+            if (detail != null) ...[
+              const SizedBox(height: AppSpace.xxs),
+              Text(detail, textAlign: TextAlign.center, style: theme.textTheme.bodyMedium),
+            ],
+            if (summary.amountAvailable) ...[
+              const SizedBox(height: AppSpace.xs),
+              Text(
+                l10n.insightsRecordedMayBeIncomplete,
+                key: const ValueKey('screenTimeCaveat'),
+                textAlign: TextAlign.center,
+                style: theme.textTheme.labelSmall
+                    ?.copyWith(color: theme.colorScheme.onSurfaceVariant),
+              ),
+            ],
           ],
         ),
       ),
@@ -639,56 +706,73 @@ class _LimitStepper extends StatelessWidget {
   Widget build(BuildContext context) {
     final l10n = context.l10n;
     final theme = Theme.of(context);
+    final names = [
+      Text(label, style: theme.textTheme.titleSmall),
+      Text(range, style: theme.textTheme.bodySmall),
+      const SizedBox(height: AppSpace.xxs),
+    ];
+    // Beside the buttons a long word such as the Malay "persekolahan" would break in the middle.
+    final namesAbove = isTightForWords(context);
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: AppSpace.xs),
-      child: Row(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(label, style: theme.textTheme.titleSmall),
-                Text(range, style: theme.textTheme.bodySmall),
-                const SizedBox(height: AppSpace.xxs),
-                Text(value, key: ValueKey('screenTimeValue-$keyName'), style: theme.textTheme.bodyLarge),
-                // #1677 finding 2: the switch lives under the value, not beside the steppers. At 320 px
-                // with 200 % text the row has no width left for a fourth control, and a control that
-                // clips is worse than one that wraps.
-                if (onNoLimit != null)
-                  Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Transform.scale(
-                        scale: 0.8,
-                        child: Switch(
-                          key: ValueKey('screenTimeNoLimit-$keyName'),
-                          value: noLimit,
-                          onChanged: onNoLimit,
+          if (namesAbove) ...names,
+          Row(
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    if (!namesAbove) ...names,
+                    Text(value, key: ValueKey('screenTimeValue-$keyName'), style: theme.textTheme.bodyLarge),
+                    // #1677 finding 2: the switch lives under the value, not beside the steppers. At 320 px
+                    // with 200 % text the row has no width left for a fourth control, and a control that
+                    // clips is worse than one that wraps.
+                    if (onNoLimit != null)
+                      // One stop for a screen reader: whose limit it is, and "No limit".
+                      MergeSemantics(
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Transform.scale(
+                              scale: 0.8,
+                              child: Semantics(
+                                label: label,
+                                child: Switch(
+                                  key: ValueKey('screenTimeNoLimit-$keyName'),
+                                  value: noLimit,
+                                  onChanged: onNoLimit,
+                                ),
+                              ),
+                            ),
+                            Flexible(
+                              child: Text(l10n.appsNoLimit,
+                                  key: ValueKey('screenTimeNoLimitLabel-$keyName'),
+                                  style: theme.textTheme.labelSmall),
+                            ),
+                          ],
                         ),
                       ),
-                      Flexible(
-                        child: Text(l10n.appsNoLimit,
-                            key: ValueKey('screenTimeNoLimitLabel-$keyName'),
-                            style: theme.textTheme.labelSmall),
-                      ),
-                    ],
-                  ),
-              ],
-            ),
-          ),
-          IconButton(
-            key: ValueKey('screenTimeLess-$keyName'),
-            tooltip: l10n.stLess(label),
-            constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
-            onPressed: onLess,
-            icon: const Icon(Icons.remove_circle_outline),
-          ),
-          IconButton(
-            key: ValueKey('screenTimeMore-$keyName'),
-            tooltip: l10n.stMore(label),
-            constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
-            onPressed: onMore,
-            icon: const Icon(Icons.add_circle_outline),
+                  ],
+                ),
+              ),
+              IconButton(
+                key: ValueKey('screenTimeLess-$keyName'),
+                tooltip: l10n.stLess(label),
+                constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
+                onPressed: onLess,
+                icon: const Icon(Icons.remove_circle_outline),
+              ),
+              IconButton(
+                key: ValueKey('screenTimeMore-$keyName'),
+                tooltip: l10n.stMore(label),
+                constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
+                onPressed: onMore,
+                icon: const Icon(Icons.add_circle_outline),
+              ),
+            ],
           ),
         ],
       ),
@@ -733,24 +817,23 @@ class _WhereTimeWent extends ConsumerWidget {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Row(
-                        children: [
-                          Expanded(
-                            child: Text(
-                              firstStrongIsolate(appDisplayName(
-                                context,
-                                names,
-                                a.app,
-                                savedName: a.app.contains('.') ? null : a.app,
-                                reportKnown: names.isNotEmpty,
-                              )),
-                              style: theme.textTheme.bodyLarge,
-                            ),
-                          ),
-                          const SizedBox(width: AppSpace.sm),
-                          Text(formatScreenMinutes(l10n, a.minutes), style: theme.textTheme.bodyMedium),
-                        ],
-                      ),
+                      () {
+                        final name = Text(
+                          firstStrongIsolate(appDisplayName(
+                            context,
+                            names,
+                            a.app,
+                            savedName: a.app.contains('.') ? null : a.app,
+                            reportKnown: names.isNotEmpty,
+                          )),
+                          style: theme.textTheme.bodyLarge,
+                        );
+                        final time = Text(formatScreenMinutes(l10n, a.minutes), style: theme.textTheme.bodyMedium);
+                        // Beside its time a long word would break at large text.
+                        return isLargeText(context)
+                            ? Column(crossAxisAlignment: CrossAxisAlignment.start, children: [name, time])
+                            : Row(children: [Expanded(child: name), const SizedBox(width: AppSpace.sm), time]);
+                      }(),
                       const SizedBox(height: AppSpace.xxs),
                       ExcludeSemantics(
                         child: LinearProgressIndicator(value: a.minutes / most, minHeight: 6),
