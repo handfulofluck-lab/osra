@@ -3,7 +3,7 @@ import type { Alert, Prisma } from "@prisma/client";
 import { prisma } from "../db.js";
 import { getRedis } from "../redis.js";
 import { publishFamilyEvent } from "../realtime/gateway.js";
-import { raiseAlertOnce } from "./alerts.js";
+import { type AlertStore, isUniqueViolation, raiseAlertOnce, storeAlertOnce } from "./alerts.js";
 import { domainMatches, normalizeDomain } from "./appDomains.js";
 import { notifyParentsOfAlert } from "./push/notify.js";
 import { hostOf } from "./siteNames.js";
@@ -376,9 +376,40 @@ async function rememberSeen(redis: ReturnType<typeof getRedis>, input: RecordBlo
     .catch(() => undefined);
 }
 
-async function openRow(childId: string, category: string, prefix: string, request: boolean, exactFirst = false) {
+// #2519 (Codex 8187210027): serialize only ordinary web day card creation per (family, child,
+// local day, canonical site) with both an in-process mutex and a Postgres advisory transaction lock
+// so two devices hitting the same blocked site simultaneously create one card and fold cleanly.
+const webDayCreateChains = new Map<string, Promise<void>>();
+
+async function withWebDayCreateMutex<T>(key: string, fn: () => Promise<T>): Promise<T> {
+  const prev = webDayCreateChains.get(key) ?? Promise.resolve();
+  let release!: () => void;
+  const gate = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  const next = prev.then(() => gate);
+  webDayCreateChains.set(key, next);
+  await prev;
+  try {
+    return await fn();
+  } finally {
+    release();
+    if (webDayCreateChains.get(key) === next) {
+      webDayCreateChains.delete(key);
+    }
+  }
+}
+
+async function openRow(
+  childId: string,
+  category: string,
+  prefix: string,
+  request: boolean,
+  exactFirst = false,
+  db: AlertStore = prisma,
+) {
   if (exactFirst && !request) {
-    const exact = await prisma.alert.findFirst({
+    const exact = await db.alert.findFirst({
       where: {
         childId,
         category,
@@ -389,7 +420,7 @@ async function openRow(childId: string, category: string, prefix: string, reques
     });
     if (exact) return exact;
   }
-  return prisma.alert.findFirst({
+  return db.alert.findFirst({
     where: {
       childId,
       category,
@@ -425,8 +456,9 @@ async function findFallbackWebDayRow(
   category: string,
   prefix: string,
   day: string,
+  db: AlertStore = prisma,
 ): Promise<Alert | null> {
-  const rows = await prisma.alert.findMany({
+  const rows = await db.alert.findMany({
     where: {
       childId,
       category,
@@ -671,6 +703,75 @@ async function writeAttempt(input: RecordBlockedAttemptInput, ctx: AttemptContex
       ...(pushNow ? { lastPushAt: nowIso } : { summaryDueAt: new Date(nowMs + windowMs).toISOString() }),
       summaryPending: !pushNow,
     };
+    const newMetadata = {
+      ...input.metadata,
+      latestAt: nowIso,
+      blockGroup: newGroup,
+      // A silent row carries sequence 0, so the parent app shows nothing for it until its summary.
+      ...(pushNow ? nextPushDelivery(undefined, nowIso) : { pushDeliverySeq: 0 }),
+    };
+
+    if (isWebDayCard) {
+      // #2519 (Codex 8187210027): serialize ordinary web day card creation by (family, child,
+      // local day, canonical site) with a fresh lookup inside the transaction so two devices
+      // making the first visit at the same time never create two rows under different deviceIds.
+      const lockKey = `blocked-web-day:${input.familyId}:${input.childId}:${day}:${subject}`;
+      const outcome = await withWebDayCreateMutex(lockKey, async () => {
+        try {
+          return await prisma.$transaction(async (tx) => {
+            await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${lockKey}))`;
+            const fresh = await openRow(input.childId, input.category, prefix, false, true, tx);
+            let txUseFallback = useFallbackKey;
+            if (fresh) {
+              if (isUsableWebDayRow(fresh, day)) {
+                return { kind: "existing" as const };
+              }
+              const fallback = await findFallbackWebDayRow(input.childId, input.category, prefix, day, tx);
+              if (fallback) {
+                return { kind: "existing" as const };
+              }
+              if (fresh.dedupeKey === prefix) txUseFallback = true;
+            }
+            const stored = await storeAlertOnce(
+              {
+                childId: input.childId,
+                familyId: input.familyId,
+                deviceId: input.deviceId,
+                severity: input.severity,
+                category: input.category,
+                title: input.title,
+                body: input.body,
+                metadata: newMetadata,
+                dedupeKey: !txUseFallback ? prefix : `${prefix}${nowMs}`,
+                childName: input.childName ?? undefined,
+                skipPush: !pushNow,
+              },
+              tx,
+            );
+            return { kind: "stored" as const, stored };
+          });
+        } catch (err) {
+          if (isUniqueViolation(err)) {
+            return { kind: "unique_conflict" as const };
+          }
+          throw err;
+        }
+      });
+      if (outcome.kind === "existing") continue;
+      if (outcome.kind === "unique_conflict") {
+        const current = await openRow(input.childId, input.category, prefix, false, true);
+        if (current && !isUsableWebDayRow(current, day)) useFallbackKey = true;
+        continue;
+      }
+      if (outcome.stored.deduplicated) {
+        if (!isUsableWebDayRow(outcome.stored.alert, day)) useFallbackKey = true;
+        continue;
+      }
+      await outcome.stored.dispatch();
+      await rememberSeen(redis, input);
+      return { alert: outcome.stored.alert, created: true, pushed: pushNow, retry: false };
+    }
+
     const { alert, deduplicated } = await raiseAlertOnce({
       childId: input.childId,
       familyId: input.familyId,
@@ -679,21 +780,14 @@ async function writeAttempt(input: RecordBlockedAttemptInput, ctx: AttemptContex
       category: input.category,
       title: input.title,
       body: input.body,
-      metadata: {
-        ...input.metadata,
-        latestAt: nowIso,
-        blockGroup: newGroup,
-        // A silent row carries sequence 0, so the parent app shows nothing for it until its summary.
-        ...(pushNow ? nextPushDelivery(undefined, nowIso) : { pushDeliverySeq: 0 }),
-      },
-      dedupeKey: requestId || (isWebDayCard && !useFallbackKey) ? prefix : `${prefix}${nowMs}`,
+      metadata: newMetadata,
+      dedupeKey: requestId ? prefix : `${prefix}${nowMs}`,
       attemptCount: 1,
       childName: input.childName ?? undefined,
       skipPush: !pushNow,
     });
     if (deduplicated) {
       if (requestId) return { alert, created: false, pushed: false, retry: true };
-      if (isWebDayCard && !isUsableWebDayRow(alert, day)) useFallbackKey = true;
       continue;
     }
     await rememberSeen(redis, input);

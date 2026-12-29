@@ -297,6 +297,31 @@ describe("#2519 one alert card per blocked site and family-local day", () => {
     expect(rows[0].attemptCount).toBe(2);
   });
 
+  it("folds simultaneous www./m. hits from two devices of the same child into one day card (Codex 8187210027)", async () => {
+    const a = prismaMock.alert as unknown as Record<string, ReturnType<typeof vi.fn>>;
+    const realFindFirst = a.findFirst.getMockImplementation()!;
+    let initialMisses = 0;
+    a.findFirst.mockImplementation(async (args: { where: Record<string, unknown> }) => {
+      const dk = args.where.dedupeKey;
+      if (initialMisses < 4 && (typeof dk === "string" ? dk === "grp:web:youtube.com:2026-12-29:" : true) && rows.length === 0) {
+        initialMisses += 1;
+        return null;
+      }
+      return realFindFirst(args);
+    });
+
+    const [r1, r2] = await Promise.all([
+      webAttempt(0, "www.youtube.com", { deviceId: "dev-phone" }),
+      webAttempt(0, "m.youtube.com", { deviceId: "dev-tablet" }),
+    ]);
+    expect([r1.created, r2.created].sort()).toEqual([false, true]);
+    expect(rows).toHaveLength(1);
+    expect(rows[0].dedupeKey).toBe("grp:web:youtube.com:2026-12-29:");
+    expect(rows[0].attemptCount).toBe(2);
+    expect(prismaMock.$transaction).toHaveBeenCalled();
+    expect(prismaMock.$executeRaw).toHaveBeenCalled();
+  });
+
   it("folds hits from two devices of the same child into one day card (Ahmed point 1)", async () => {
     await webAttempt(0, "www.youtube.com", { deviceId: "dev-phone" });
     await webAttempt(45, "m.youtube.com", { deviceId: "dev-tablet" });
