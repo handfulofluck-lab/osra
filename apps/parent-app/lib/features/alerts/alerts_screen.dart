@@ -37,33 +37,50 @@ import '../map/family_map_screen.dart'
     show FamilyMapScreen, MapFocus, mapAvailableProvider;
 import '../../push/app_read_alerts.dart';
 import '../../push/sos_fix_text.dart';
+import '../../push/sos_pressed_text.dart';
 import '../social/social_direction.dart';
 
 /// U45: formats the alert detail dialog timestamp using the #889 time keys
 /// (`alertAtTime`, `alertYesterdayAtTime`, `alertOnDateAtTime`), 24-hour
-/// `HH:mm` without seconds, Western `0-9` digits, and LRI/PDI isolation. A late notification
-/// uses it too (osra#2088), so both say the same time.
+/// `HH:mm` without seconds, Western `0-9` digits, and LRI/PDI isolation. The SOS notification (#2027)
+/// and a late notification (osra#2088) use it too, so all say the same time.
 String formatAlertDetailTime(
   DateTime createdAt, {
   required AppLocalizations l10n,
   required String localeName,
   DateTime? now,
+}) =>
+    alertTimeByDay(createdAt,
+        localeName: localeName,
+        now: now,
+        today: l10n.alertAtTime,
+        yesterday: l10n.alertYesterdayAtTime,
+        onDate: l10n.alertOnDateAtTime);
+
+/// The clock time, and the date when it was neither today nor yesterday, put into the text for that day.
+String alertTimeByDay(
+  DateTime createdAt, {
+  required String localeName,
+  required DateTime? now,
+  required String Function(String time) today,
+  required String Function(String time) yesterday,
+  required String Function(String date, String time) onDate,
 }) {
   final localTime = createdAt.toLocal();
   final refLocal = (now ?? DateTime.now()).toLocal();
   final localDay = DateTime.utc(localTime.year, localTime.month, localTime.day);
-  final today = DateTime.utc(refLocal.year, refLocal.month, refLocal.day);
-  final yesterday =
+  final refDay = DateTime.utc(refLocal.year, refLocal.month, refLocal.day);
+  final dayBefore =
       DateTime.utc(refLocal.year, refLocal.month, refLocal.day - 1);
 
   final clock = normalizeDigits(DateFormat('HH:mm', 'en').format(localTime));
   final isolatedClock = ltrIsolate(clock);
 
-  if (localDay == today) {
-    return l10n.alertAtTime(isolatedClock);
+  if (localDay == refDay) {
+    return today(isolatedClock);
   }
-  if (localDay == yesterday) {
-    return l10n.alertYesterdayAtTime(isolatedClock);
+  if (localDay == dayBefore) {
+    return yesterday(isolatedClock);
   }
   final isRtl = isRtlLanguageCode(localeName);
   final sameYear = localTime.year == refLocal.year;
@@ -76,7 +93,7 @@ String formatAlertDetailTime(
   final dateLabel = normalizeDigits(
     DateFormat(pattern, resolvedLocale).format(localTime),
   );
-  return l10n.alertOnDateAtTime(dateLabel, isolatedClock);
+  return onDate(dateLabel, isolatedClock);
 }
 
 /// #1029: Returns true when [incoming] is a stale aggregate snapshot of [existing]
@@ -579,9 +596,12 @@ class _AlertsScreenState extends ConsumerState<AlertsScreen> {
                           now: widget.nowProvider?.call(),
                         );
                         return Text(
-                          isParentDecisionAlert(alert)
+                          sosPressedText(alert,
+                                  l10n: l10n,
+                                  now: widget.nowProvider?.call()) ??
+                              (isParentDecisionAlert(alert)
                               ? l10n.alertDetailSent(formatted)
-                              : l10n.alertDetailRecorded(formatted),
+                              : l10n.alertDetailRecorded(formatted)),
                           key: const ValueKey('alert-detail-time'),
                         );
                       },

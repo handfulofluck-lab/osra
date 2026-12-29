@@ -22,6 +22,25 @@ struct SetupStageLine: View {
     }
 }
 
+/// The child's SOS during a setup that was closed halfway. The child may open the app alone then, and must not have to
+/// pass the PIN or the permissions to call for help (UI/UX Bureau, 25 Dec).
+struct SetupSos {
+    let phase: SosController.Phase
+    let open: () -> Void
+}
+
+private struct SetupSosKey: EnvironmentKey {
+    static var defaultValue: SetupSos? { nil }
+}
+
+extension EnvironmentValues {
+    /// Nil in a first setup: a parent holds the phone.
+    var setupSos: SetupSos? {
+        get { self[SetupSosKey.self] }
+        set { self[SetupSosKey.self] = newValue }
+    }
+}
+
 /// The frame of every setup page. The buttons stay at the bottom, above the keyboard. At the accessibility text sizes
 /// they would cover most of the page, so there they scroll with it.
 struct SetupPage<Content: View, Actions: View>: View {
@@ -30,11 +49,12 @@ struct SetupPage<Content: View, Actions: View>: View {
     @ViewBuilder let content: () -> Content
     @ViewBuilder let actions: () -> Actions
     @Environment(\.dynamicTypeSize) private var typeSize
+    @Environment(\.setupSos) private var sos
 
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
-                SetupStageLine(stage: stage)
+                header
                 Text(title)
                     .font(.title2.bold())
                     .accessibilityAddTraits(.isHeader)
@@ -57,6 +77,34 @@ struct SetupPage<Content: View, Actions: View>: View {
         }
         .background(Color(.systemGroupedBackground).ignoresSafeArea())
         .toolbar(.hidden, for: .navigationBar)
+    }
+
+    /// SOS sits at the top, away from the setup's own buttons. The largest text sizes need the full width for the stage.
+    @ViewBuilder private var header: some View {
+        if let sos {
+            let line = typeSize.isAccessibilitySize
+                ? AnyLayout(VStackLayout(alignment: .trailing, spacing: 12)) : AnyLayout(HStackLayout(spacing: 16))
+            line {
+                SetupStageLine(stage: stage)
+                Button(action: sos.open) {
+                    Label(L10n.tr("sos_button"), systemImage: "light.beacon.max")
+                        .font(.body.weight(.semibold))
+                        .padding(.horizontal, 14)
+                        .frame(minHeight: 44)
+                        .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(.primary, lineWidth: 1.5))
+                        .contentShape(Rectangle())
+                }
+                .foregroundStyle(.primary)
+                .fixedSize()
+                .accessibilityIdentifier(A11yID.sosOpen)
+            }
+            if let status = SosText.home(sos.phase) {
+                Label(status, systemImage: SosText.icon(sos.phase) ?? "clock")
+                    .accessibilityIdentifier(A11yID.sosHomeStatus)
+            }
+        } else {
+            SetupStageLine(stage: stage)
+        }
     }
 
     private var buttons: some View { VStack(spacing: 8) { actions() } }

@@ -134,7 +134,10 @@ interface EmailCatalog {
   sosZoneSuffix: string;
   sosBodyPressedNamed: string;
   sosBodyPressedGeneric: string;
+  sosBodyReceivedNamed: string;
+  sosBodyReceivedGeneric: string;
   sosMapLinkLabel: string;
+  sosArrivedLate: string;
   sosPositionTime: string;
   sosPositionTimeUnknown: string;
   sosBodyAction: string;
@@ -841,7 +844,12 @@ export function sosAlertEmail(
   to: string,
   opts: {
     childName: string;
+    /** When the child pressed, or the arrival when that is not known. */
     triggeredAtIso: string;
+    /** `triggeredAtIso` is only the arrival: the text says "received" and never "pressed" (#2027). */
+    pressTimeUnknown?: boolean;
+    /** It reached OSRA well after the press, for example because the phone was offline. */
+    arrivedLate?: boolean;
     timeZone?: string | null;
     /** `takenAt` is when the phone was there: a map link looks current even when the position is old (#2027). */
     location?: { lat: number; lng: number; takenAt?: Date | null } | null;
@@ -870,12 +878,16 @@ export function sosAlertEmail(
     const zoneSuffix = showZone ? interpolateText(c.sosZoneSuffix, { timeZone }) : "";
     const when = `${formattedWhen}${zoneSuffix}`;
 
+    const [named, generic] = opts.pressTimeUnknown
+      ? [c.sosBodyReceivedNamed, c.sosBodyReceivedGeneric]
+      : [c.sosBodyPressedNamed, c.sosBodyPressedGeneric];
     const pressedLine: TextPart = name
-      ? interpolatePart(c.sosBodyPressedNamed, { childName: isolatedNamePart(name), when })
-      : interpolateText(c.sosBodyPressedGeneric, { when });
+      ? interpolatePart(named, { childName: isolatedNamePart(name), when })
+      : interpolateText(generic, { when });
 
     const body: TextPart[] = [
       pressedLine,
+      ...(opts.arrivedLate ? [c.sosArrivedLate] : []),
       ...(mapUrl && coords
         ? [
             {
