@@ -1,5 +1,6 @@
 import { createHmac } from "node:crypto";
 import { getContactKeySalt, socialContactKey } from "./socialAlertWindow.js";
+import { writeSocialEventFeedback } from "./socialFeedback.js";
 import type { Prisma, PrismaClient } from "@prisma/client";
 import { prisma } from "../db.js";
 
@@ -169,7 +170,7 @@ export type MuteForVoteInput = {
  */
 export async function applyVoteMute(
   input: MuteForVoteInput,
-  client: PrismaClient = prisma,
+  client: Pick<PrismaClient, "socialSenderMute"> = prisma,
 ): Promise<{ id: string } | null> {
   const now = input.now ?? new Date();
   const isBusiness = input.kind === "business";
@@ -205,7 +206,7 @@ export async function applyVoteMute(
  */
 export async function undoVoteMutes(
   input: { childId: string; senderKey: string; app: string },
-  client: PrismaClient = prisma,
+  client: Pick<PrismaClient, "socialSenderMute"> = prisma,
 ): Promise<number> {
   const result = await client.socialSenderMute.deleteMany({
     where: { childId: input.childId, senderKey: input.senderKey, app: input.app },
@@ -249,18 +250,165 @@ export type WithdrawFeedbackEvent = {
   severity?: string | null;
 };
 
+export type SaveFeedbackEvent = WithdrawFeedbackEvent & {
+  modelVersion?: string | null;
+  topCategory?: string | null;
+};
+
+type ResolvedMuteTarget = {
+  childId: string;
+  appName: string;
+  contact: string;
+  canTargetMute: boolean;
+  kind: SenderKind | null;
+  targetTemplateHash: string;
+  hasMuteKey: boolean;
+  senderKey: string | null;
+};
+
+function resolveMuteTarget(event: WithdrawFeedbackEvent, env: NodeJS.ProcessEnv): ResolvedMuteTarget {
+  const childId = event.childId ?? "";
+  const appName = event.app ?? "";
+  const contact = typeof event.contact === "string" ? event.contact : "";
+  const canTargetMute =
+    childId.length > 0 &&
+    contact.trim().length > 0 &&
+    typeof event.severity === "string" &&
+    mayMute(event.severity, event.concernTypes ?? []);
+  const kind = canTargetMute ? muteKindForVote(appName, contact, event.senderIsService) : null;
+  const targetTemplateHash = kind === "business" ? "" : (event.templateHash ?? "");
+  const hasMuteKey = kind === "business" || (kind === "person" && targetTemplateHash.length > 0);
+  const senderKey = hasMuteKey ? socialContactKey(childId, contact, env, event.contactUncertain === true) : null;
+  return { childId, appName, contact, canTargetMute, kind, targetTemplateHash, hasMuteKey, senderKey };
+}
+
 /**
- * Withdraws one parent's vote and, inside the SAME transaction, removes the exact mute key that the
- * withdrawn "Not concerning" vote could have created whenever no other valid standing "Not concerning"
- * vote still supports that exact key (#1575).
+ * Shared transaction-scoped advisory lock for the exact mute key so saving and withdrawing
+ * votes serialize in the same lock order (per-parent lock first, exact mute key second).
+ */
+async function lockExactMuteKey(
+  tx: Prisma.TransactionClient,
+  target: ResolvedMuteTarget,
+): Promise<void> {
+  if (!target.hasMuteKey || !target.senderKey || !target.kind || typeof tx.$executeRaw !== "function") {
+    return;
+  }
+  const exactMuteKey = `mute:${target.childId}:${target.appName}:${target.kind}:${target.targetTemplateHash}`;
+  await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${exactMuteKey}), hashtext(${target.senderKey}))`;
+}
+
+/**
+ * Atomically saves a parent's feedback verdict and applies or undoes the matching mute inside ONE
+ * transaction under the same lock order as `withdrawFeedbackVote` (per-parent lock first, then
+ * exact-mute advisory lock), so concurrent save + withdraw cannot leave a mute without a vote.
+ */
+export async function saveFeedbackVote(
+  input: {
+    event: SaveFeedbackEvent;
+    parentId: string;
+    familyId?: string | null;
+    verdict: "concerning" | "not_concerning";
+    now?: Date;
+    env?: NodeJS.ProcessEnv;
+  },
+  client: PrismaClient = prisma,
+  hooks?: {
+    lockParent?: (parentId: string, tx: Prisma.TransactionClient) => Promise<boolean>;
+  },
+): Promise<{
+  feedbackRow: {
+    verdict: string;
+    parent: { displayName: string | null } | null;
+    firstVotedAt: Date | string;
+    lastChangedAt: Date | string;
+    changeCount: number;
+  };
+  verdictUnchanged: boolean;
+  mute: { kind: "sender_muted" | "template_suppressed" | "no_mute" } | null;
+}> {
+  const { event, parentId, familyId, verdict } = input;
+  const env = input.env ?? process.env;
+  const now = input.now ?? new Date();
+  const target = resolveMuteTarget(event, env);
+  const where = { socialEventId_parentId: { socialEventId: event.id, parentId } };
+
+  return client.$transaction(async (tx) => {
+    if (hooks?.lockParent && !(await hooks.lockParent(parentId, tx))) {
+      throw new Error("parent_not_found");
+    }
+    await lockExactMuteKey(tx, target);
+
+    const existing = await tx.socialEventFeedback.findUnique({
+      where,
+      include: { parent: { select: { displayName: true } } },
+    });
+    const verdictUnchanged = existing?.verdict === verdict;
+    let feedbackRow = existing;
+    if (!verdictUnchanged) {
+      await writeSocialEventFeedback(
+        {
+          socialEventId: event.id,
+          parentId,
+          verdict,
+          modelVersion: event.modelVersion ?? null,
+          topCategory: event.topCategory ?? null,
+        },
+        tx,
+        now,
+      );
+      feedbackRow = await tx.socialEventFeedback.findUniqueOrThrow({
+        where,
+        include: { parent: { select: { displayName: true } } },
+      });
+    }
+    if (!feedbackRow) throw new Error("feedback_write_failed");
+
+    let mute: { kind: "sender_muted" | "template_suppressed" | "no_mute" } | null =
+      verdict === "not_concerning" ? { kind: "no_mute" } : null;
+    if (target.childId && familyId && target.contact) {
+      if (verdict === "not_concerning") {
+        if (target.hasMuteKey && target.senderKey && target.kind) {
+          const applied = await applyVoteMute(
+            {
+              familyId,
+              childId: target.childId,
+              senderKey: target.senderKey,
+              kind: target.kind,
+              app: target.appName,
+              templateHash: target.targetTemplateHash,
+              now,
+            },
+            tx,
+          );
+          if (applied) mute = { kind: target.kind === "business" ? "sender_muted" : "template_suppressed" };
+        }
+      } else {
+        const undoSenderKey =
+          target.senderKey ??
+          socialContactKey(target.childId, target.contact, env, event.contactUncertain === true);
+        await undoVoteMutes({ childId: target.childId, senderKey: undoSenderKey, app: target.appName }, tx);
+      }
+    }
+
+    return { feedbackRow, verdictUnchanged, mute };
+  });
+}
+
+/**
+ * Withdraws one parent's vote and, inside the SAME transaction, reconciles the exact mute key that
+ * the withdrawn "Not concerning" vote could have created (#1575):
  *
- * Concurrency: acquires a transaction-scoped PostgreSQL advisory lock on `(childId, senderKey, app)`
- * after any per-parent lock, so two parents withdrawing simultaneously cannot each observe the other's
- * uncommitted vote and leave a mute standing.
+ * - For business mutes: keeps the permanent mute only if another affirmatively verified standing
+ *   "Not concerning" vote still supports it, else removes the exact business mute row.
+ * - For personal template mutes: finds the newest eligible remaining private vote across BOTH this
+ *   event and all other eligible events, and caps the existing personal row's `expiresAt` to the
+ *   earlier of its current expiry and `latestRemainingVoteAt + PERSON_TEMPLATE_MUTE_DAYS` (never
+ *   extending expiry and never resurrecting a deleted row). Removes the row if no eligible vote
+ *   strictly within `PERSON_TEMPLATE_MUTE_DAYS` remains.
  *
- * Fail-open toward removing the mute: only an affirmatively verified supporting vote (same child,
- * senderKey, app, kind, templateHash, verdict === "not_concerning", mayMute === true, and strictly
- * within PERSON_TEMPLATE_MUTE_DAYS for private senders) keeps a mute standing.
+ * Concurrency: acquires a transaction-scoped PostgreSQL advisory lock on the exact mute key after
+ * any per-parent lock (same lock order as `saveFeedbackVote`), so concurrent saves and withdrawals
+ * cannot leave a mute standing without an eligible supporting vote.
  */
 export async function withdrawFeedbackVote(
   input: {
@@ -278,30 +426,14 @@ export async function withdrawFeedbackVote(
   const { event, parentId } = input;
   const env = input.env ?? process.env;
   const now = input.now ?? new Date();
-  const childId = event.childId ?? "";
-  const appName = event.app ?? "";
-  const contact = typeof event.contact === "string" ? event.contact : "";
-
-  const canTargetMute =
-    childId.length > 0 &&
-    contact.trim().length > 0 &&
-    typeof event.severity === "string" &&
-    mayMute(event.severity, event.concernTypes ?? []);
-  const kind = canTargetMute ? muteKindForVote(appName, contact, event.senderIsService) : null;
-  const targetTemplateHash = kind === "business" ? "" : (event.templateHash ?? "");
-  const hasMuteKey = kind === "business" || (kind === "person" && targetTemplateHash.length > 0);
-  const senderKey = hasMuteKey ? socialContactKey(childId, contact, env, event.contactUncertain === true) : null;
+  const target = resolveMuteTarget(event, env);
+  const { childId, appName, kind, targetTemplateHash, hasMuteKey, senderKey } = target;
 
   return client.$transaction(async (tx) => {
     if (hooks?.lockParent && !(await hooks.lockParent(parentId, tx))) {
       throw new Error("parent_not_found");
     }
-    if (hasMuteKey && senderKey && kind && typeof tx.$executeRaw === "function") {
-      // Serialize concurrent withdrawals targeting the exact same mute key (strict order: parent lock first,
-      // then this shared exact-mute advisory lock, before reading or deleting any votes).
-      const exactMuteKey = `mute:${childId}:${appName}:${kind}:${targetTemplateHash}`;
-      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${exactMuteKey}), hashtext(${senderKey}))`;
-    }
+    await lockExactMuteKey(tx, target);
 
     const ownExisting = typeof tx.socialEventFeedback.findUnique === "function"
       ? await tx.socialEventFeedback.findUnique({
@@ -326,32 +458,133 @@ export async function withdrawFeedbackVote(
     // senderIsService (null) never counts as affirmative support — not even another parent's vote on
     // this same legacy SMS event. Non-SMS chat events keep their existing same-event check.
     const sameEventCanSupport = !isSms || event.senderIsService === requiredSmsFlag;
-    const remainingOnThisEvent =
-      sameEventCanSupport && typeof tx.socialEventFeedback.count === "function"
-        ? await tx.socialEventFeedback.count({
-            where: {
-              socialEventId: event.id,
-              verdict: "not_concerning",
-              ...(kind === "person" ? { lastChangedAt: { gt: personCutoff } } : {}),
+
+    if (kind === "business") {
+      const remainingOnThisEvent =
+        sameEventCanSupport && typeof tx.socialEventFeedback.count === "function"
+          ? await tx.socialEventFeedback.count({
+              where: {
+                socialEventId: event.id,
+                verdict: "not_concerning",
+              },
+            })
+          : 0;
+      if (remainingOnThisEvent > 0) {
+        return { deletedNotConcerning, muteRemoved: 0 };
+      }
+
+      let stillSupported = false;
+      if (typeof tx.socialEventFeedback.findMany === "function") {
+        const otherStandingVotes = (await tx.socialEventFeedback.findMany({
+          where: {
+            verdict: "not_concerning",
+            socialEventId: { not: event.id },
+            socialEvent: {
+              childId,
+              app: appName,
+              ...(isSms ? { senderIsService: true } : {}),
             },
-          })
-        : 0;
-    if (remainingOnThisEvent > 0) {
-      return { deletedNotConcerning, muteRemoved: 0 };
+          },
+          select: {
+            verdict: true,
+            socialEvent: {
+              select: {
+                app: true,
+                contact: true,
+                contactUncertain: true,
+                senderIsService: true,
+                severity: true,
+                concernTypes: true,
+              },
+            },
+          },
+        })) ?? [];
+        if (Array.isArray(otherStandingVotes)) {
+          stillSupported = otherStandingVotes.some((row) => {
+            if (row.verdict !== undefined && row.verdict !== "not_concerning") return false;
+            const other = row.socialEvent;
+            if (!other || typeof other.contact !== "string" || other.contact.trim().length === 0) return false;
+            if (typeof other.severity !== "string" || !Array.isArray(other.concernTypes)) return false;
+            if (!mayMute(other.severity, other.concernTypes)) return false;
+            if (socialContactKey(childId, other.contact, env, other.contactUncertain === true) !== senderKey) {
+              return false;
+            }
+            if (isSms) {
+              return other.senderIsService === true;
+            }
+            return muteKindForVote(other.app ?? "", other.contact, other.senderIsService) === "business";
+          });
+        }
+      }
+
+      if (stillSupported) {
+        return { deletedNotConcerning, muteRemoved: 0 };
+      }
+      const muteRemoved = await undoVoteMuteKey(
+        { childId, senderKey, app: appName, kind, templateHash: targetTemplateHash },
+        tx,
+      );
+      return { deletedNotConcerning, muteRemoved };
     }
 
-    let stillSupported = false;
+    // kind === "person": compute the newest eligible remaining private vote across BOTH this event
+    // and all other eligible events, then cap the existing personal row to at most
+    // latestRemainingVoteAt + PERSON_TEMPLATE_MUTE_DAYS (never extending or resurrecting).
+    let latestRemainingVoteAt: Date | null = null;
+    const considerVoteAt = (votedAt: unknown) => {
+      if (!(votedAt instanceof Date) || !Number.isFinite(votedAt.getTime())) return;
+      if (votedAt <= personCutoff) return;
+      if (latestRemainingVoteAt === null || votedAt > latestRemainingVoteAt) {
+        latestRemainingVoteAt = votedAt;
+      }
+    };
+
+    if (sameEventCanSupport) {
+      if (typeof tx.socialEventFeedback.findFirst === "function") {
+        const newestOnThisEvent = await tx.socialEventFeedback.findFirst({
+          where: {
+            socialEventId: event.id,
+            verdict: "not_concerning",
+            lastChangedAt: { gt: personCutoff },
+          },
+          orderBy: { lastChangedAt: "desc" },
+          select: { verdict: true, lastChangedAt: true },
+        });
+        if (
+          newestOnThisEvent &&
+          (newestOnThisEvent.verdict === undefined || newestOnThisEvent.verdict === "not_concerning")
+        ) {
+          considerVoteAt(newestOnThisEvent.lastChangedAt);
+        }
+      } else if (typeof tx.socialEventFeedback.findMany === "function") {
+        const sameEventVotes = (await tx.socialEventFeedback.findMany({
+          where: {
+            socialEventId: event.id,
+            verdict: "not_concerning",
+            lastChangedAt: { gt: personCutoff },
+          },
+          select: { verdict: true, lastChangedAt: true },
+        })) ?? [];
+        if (Array.isArray(sameEventVotes)) {
+          for (const row of sameEventVotes) {
+            if (row.verdict !== undefined && row.verdict !== "not_concerning") continue;
+            considerVoteAt(row.lastChangedAt);
+          }
+        }
+      }
+    }
+
     if (typeof tx.socialEventFeedback.findMany === "function") {
       const otherStandingVotes = (await tx.socialEventFeedback.findMany({
         where: {
           verdict: "not_concerning",
           socialEventId: { not: event.id },
-          ...(kind === "person" ? { lastChangedAt: { gt: personCutoff } } : {}),
+          lastChangedAt: { gt: personCutoff },
           socialEvent: {
             childId,
             app: appName,
-            ...(isSms ? { senderIsService: requiredSmsFlag } : {}),
-            ...(kind === "person" ? { templateHash: targetTemplateHash } : {}),
+            ...(isSms ? { senderIsService: false } : {}),
+            templateHash: targetTemplateHash,
           },
         },
         select: {
@@ -371,35 +604,81 @@ export async function withdrawFeedbackVote(
         },
       })) ?? [];
       if (Array.isArray(otherStandingVotes)) {
-        stillSupported = otherStandingVotes.some((row) => {
-          if (row.verdict !== undefined && row.verdict !== "not_concerning") return false;
-          if (kind === "person") {
-            const votedAt = row.lastChangedAt instanceof Date ? row.lastChangedAt : null;
-            if (!votedAt || votedAt <= personCutoff) return false;
-          }
+        for (const row of otherStandingVotes) {
+          if (row.verdict !== undefined && row.verdict !== "not_concerning") continue;
+          const votedAt = row.lastChangedAt instanceof Date ? row.lastChangedAt : null;
+          if (!votedAt || votedAt <= personCutoff) continue;
           const other = row.socialEvent;
-          if (!other || typeof other.contact !== "string" || other.contact.trim().length === 0) return false;
-          if (typeof other.severity !== "string" || !Array.isArray(other.concernTypes)) return false;
-          if (!mayMute(other.severity, other.concernTypes)) return false;
+          if (!other || typeof other.contact !== "string" || other.contact.trim().length === 0) continue;
+          if (typeof other.severity !== "string" || !Array.isArray(other.concernTypes)) continue;
+          if (!mayMute(other.severity, other.concernTypes)) continue;
           if (socialContactKey(childId, other.contact, env, other.contactUncertain === true) !== senderKey) {
-            return false;
+            continue;
           }
           if (isSms) {
-            if (other.senderIsService !== requiredSmsFlag) return false;
-          } else if (muteKindForVote(other.app ?? "", other.contact, other.senderIsService) !== kind) {
-            return false;
+            if (other.senderIsService !== false) continue;
+          } else if (muteKindForVote(other.app ?? "", other.contact, other.senderIsService) !== "person") {
+            continue;
           }
-          if (kind === "person") {
-            return typeof other.templateHash === "string" && other.templateHash.length > 0 && other.templateHash === targetTemplateHash;
+          if (
+            typeof other.templateHash !== "string" ||
+            other.templateHash.length === 0 ||
+            other.templateHash !== targetTemplateHash
+          ) {
+            continue;
           }
-          return true;
-        });
+          considerVoteAt(votedAt);
+        }
       }
     }
 
-    if (stillSupported) {
-      return { deletedNotConcerning, muteRemoved: 0 };
+    if (latestRemainingVoteAt !== null) {
+      const maxSupportedExpiresAt = new Date(
+        (latestRemainingVoteAt as Date).getTime() + PERSON_TEMPLATE_MUTE_DAYS * 24 * 60 * 60_000,
+      );
+      if (typeof tx.socialSenderMute.updateMany === "function") {
+        await tx.socialSenderMute.updateMany({
+          where: {
+            childId,
+            senderKey,
+            app: appName,
+            kind: "person",
+            templateHash: targetTemplateHash,
+            OR: [{ expiresAt: null }, { expiresAt: { gt: maxSupportedExpiresAt } }],
+          },
+          data: { expiresAt: maxSupportedExpiresAt },
+        });
+        return { deletedNotConcerning, muteRemoved: 0 };
+      }
+      if (
+        typeof tx.socialSenderMute.findUnique === "function" &&
+        typeof tx.socialSenderMute.update === "function"
+      ) {
+        const existingMute = await tx.socialSenderMute.findUnique({
+          where: {
+            childId_senderKey_app_templateHash: {
+              childId,
+              senderKey,
+              app: appName,
+              templateHash: targetTemplateHash,
+            },
+          },
+          select: { id: true, kind: true, expiresAt: true },
+        });
+        if (
+          existingMute &&
+          existingMute.kind === "person" &&
+          (existingMute.expiresAt === null || existingMute.expiresAt > maxSupportedExpiresAt)
+        ) {
+          await tx.socialSenderMute.update({
+            where: { id: existingMute.id },
+            data: { expiresAt: maxSupportedExpiresAt },
+          });
+        }
+        return { deletedNotConcerning, muteRemoved: 0 };
+      }
     }
+
     const muteRemoved = await undoVoteMuteKey(
       { childId, senderKey, app: appName, kind, templateHash: targetTemplateHash },
       tx,

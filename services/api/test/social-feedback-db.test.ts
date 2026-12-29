@@ -410,4 +410,258 @@ describeDatabase("social feedback database migration and cascade (#1065)", () =>
       await db.family.deleteMany({ where: { id: family.id } });
     }
   });
+
+  it("caps personal template expiry to newest remaining eligible vote across same and distinct alerts, removes at exact 7-day boundary, and serializes concurrent save and withdraw across two connections (#1575)", async () => {
+    // Mutants:
+    // 1. Returning early when another vote exists on the same event keeps B's day-13 expiry instead of capping to A's day-7 expiry.
+    // 2. Returning early when another vote exists on a different event keeps B's day-13 expiry instead of capping to A's day-7 expiry.
+    // 3. Using >= instead of > on personCutoff keeps a mute alive when the only remaining vote is exactly 7 days old.
+    // 4. Using upsert or omitting expiresAt > maxSupportedExpiresAt resurrects deleted mutes or extends an earlier expiry.
+    // 5. Running POST save outside the shared transaction + exact-mute advisory lock lets concurrent save + withdraw leave a mute with 0 standing votes.
+    const { applyVoteMute, findActiveMute, saveFeedbackVote, withdrawFeedbackVote } = await import("../src/lib/senderMute.js");
+    const { socialContactKey } = await import("../src/lib/socialAlertWindow.js");
+    const { lockTrainingParent } = await import("../src/lib/trainingFeedback.js");
+
+    const day = (n: number) => new Date(Date.UTC(2026, 11, 1 + n, 0, 0, 0));
+    const family = await db.family.create({ data: { name: "Mute Expiry Cap DB Test", region: "EU" } });
+    const parentA = await db.parent.create({
+      data: { familyId: family.id, email: `cap-a-${crypto.randomUUID()}@example.invalid`, passwordHash: "not-a-login", displayName: "Parent A" },
+    });
+    const parentB = await db.parent.create({
+      data: { familyId: family.id, email: `cap-b-${crypto.randomUUID()}@example.invalid`, passwordHash: "not-a-login", displayName: "Parent B" },
+    });
+    const parentC = await db.parent.create({
+      data: { familyId: family.id, email: `cap-c-${crypto.randomUUID()}@example.invalid`, passwordHash: "not-a-login", displayName: "Parent C" },
+    });
+    const parentD = await db.parent.create({
+      data: { familyId: family.id, email: `cap-d-${crypto.randomUUID()}@example.invalid`, passwordHash: "not-a-login", displayName: "Parent D" },
+    });
+    const child = await db.child.create({ data: { familyId: family.id, displayName: "DB Child", birthYear: 2015 } });
+    const db2 = new PrismaClient({ datasources: { db: { url: databaseUrl } } });
+
+    const privSenderKey = socialContactKey(child.id, "MOBILECO");
+    const svcSenderKey = socialContactKey(child.id, "TelcoOne");
+    const makeSmsEvent = (overrides: Record<string, unknown>) =>
+      db.socialEvent.create({
+        data: {
+          childId: child.id,
+          app: "sms",
+          contact: "MOBILECO",
+          senderIsService: false,
+          severity: "warning",
+          concernTypes: ["cyberbullying"],
+          templateHash: "tpl-cap-a",
+          modelVersion: "checkpoint-test",
+          lang: "en",
+          path: "own",
+          ...overrides,
+        },
+      });
+
+    try {
+      const ev1 = await makeSmsEvent({ templateHash: "tpl-cap-a" });
+      const ev2 = await makeSmsEvent({ templateHash: "tpl-cap-a" });
+      const evUnrelated = await makeSmsEvent({ templateHash: "tpl-cap-other" });
+      const evNullClass = await makeSmsEvent({ templateHash: "tpl-cap-a", senderIsService: null });
+      const evProtected = await makeSmsEvent({ templateHash: "tpl-cap-a", concernTypes: ["grooming"] });
+      const evBusiness = await makeSmsEvent({ contact: "TelcoOne", senderIsService: true, templateHash: "tpl-biz" });
+
+      // Keep an unrelated template mute standing across all sub-cases below; it must never be altered.
+      await applyVoteMute(
+        { familyId: family.id, childId: child.id, senderKey: privSenderKey, kind: "person", app: "sms", templateHash: "tpl-cap-other", now: day(6) },
+        db,
+      );
+      await db.socialEventFeedback.create({
+        data: { socialEventId: evUnrelated.id, parentId: parentA.id, verdict: "not_concerning", firstVotedAt: day(6), lastChangedAt: day(6) },
+      });
+
+      const resetTplA = async () => {
+        await db.socialEventFeedback.deleteMany({ where: { socialEventId: { in: [ev1.id, ev2.id, evNullClass.id, evProtected.id] } } });
+        await db.socialSenderMute.deleteMany({ where: { childId: child.id, senderKey: privSenderKey, app: "sms", templateHash: "tpl-cap-a" } });
+      };
+
+      // Case 1 (same alert): A votes day 0, B votes day 6 and withdraws day 6 -> expiresAt capped to day 7.
+      await resetTplA();
+      await db.socialEventFeedback.createMany({
+        data: [
+          { socialEventId: ev1.id, parentId: parentA.id, verdict: "not_concerning", firstVotedAt: day(0), lastChangedAt: day(0) },
+          { socialEventId: ev1.id, parentId: parentB.id, verdict: "not_concerning", firstVotedAt: day(6), lastChangedAt: day(6) },
+        ],
+      });
+      await applyVoteMute({ familyId: family.id, childId: child.id, senderKey: privSenderKey, kind: "person", app: "sms", templateHash: "tpl-cap-a", now: day(0) }, db);
+      await applyVoteMute({ familyId: family.id, childId: child.id, senderKey: privSenderKey, kind: "person", app: "sms", templateHash: "tpl-cap-a", now: day(6) }, db);
+      await withdrawFeedbackVote({ event: ev1, parentId: parentB.id, now: day(6) }, db);
+      const rowSame = await db.socialSenderMute.findUniqueOrThrow({
+        where: { childId_senderKey_app_templateHash: { childId: child.id, senderKey: privSenderKey, app: "sms", templateHash: "tpl-cap-a" } },
+      });
+      expect(rowSame.expiresAt?.toISOString()).toBe(day(7).toISOString());
+      expect(await findActiveMute({ childId: child.id, senderKey: privSenderKey, app: "sms", templateHash: "tpl-cap-a" }, day(6), db)).not.toBeNull();
+      expect(await findActiveMute({ childId: child.id, senderKey: privSenderKey, app: "sms", templateHash: "tpl-cap-a" }, day(7), db)).toBeNull();
+      expect(await findActiveMute({ childId: child.id, senderKey: privSenderKey, app: "sms", templateHash: "tpl-cap-a" }, day(12), db)).toBeNull();
+
+      // Case 2 (different alert, same key + template): A votes ev1 day 0, B votes ev2 day 6 and withdraws day 6 -> capped to day 7.
+      await resetTplA();
+      await db.socialEventFeedback.createMany({
+        data: [
+          { socialEventId: ev1.id, parentId: parentA.id, verdict: "not_concerning", firstVotedAt: day(0), lastChangedAt: day(0) },
+          { socialEventId: ev2.id, parentId: parentB.id, verdict: "not_concerning", firstVotedAt: day(6), lastChangedAt: day(6) },
+        ],
+      });
+      await applyVoteMute({ familyId: family.id, childId: child.id, senderKey: privSenderKey, kind: "person", app: "sms", templateHash: "tpl-cap-a", now: day(0) }, db);
+      await applyVoteMute({ familyId: family.id, childId: child.id, senderKey: privSenderKey, kind: "person", app: "sms", templateHash: "tpl-cap-a", now: day(6) }, db);
+      await withdrawFeedbackVote({ event: ev2, parentId: parentB.id, now: day(6) }, db);
+      const rowDiff = await db.socialSenderMute.findUniqueOrThrow({
+        where: { childId_senderKey_app_templateHash: { childId: child.id, senderKey: privSenderKey, app: "sms", templateHash: "tpl-cap-a" } },
+      });
+      expect(rowDiff.expiresAt?.toISOString()).toBe(day(7).toISOString());
+      expect(await findActiveMute({ childId: child.id, senderKey: privSenderKey, app: "sms", templateHash: "tpl-cap-a" }, day(7), db)).toBeNull();
+      expect(await findActiveMute({ childId: child.id, senderKey: privSenderKey, app: "sms", templateHash: "tpl-cap-a" }, day(12), db)).toBeNull();
+
+      // Case 3 (day 0, day 3, day 6 with ineligible day-5 votes ignored): newest valid vote across same + other alert wins -> day 10.
+      await resetTplA();
+      await db.socialEventFeedback.createMany({
+        data: [
+          { socialEventId: ev1.id, parentId: parentA.id, verdict: "not_concerning", firstVotedAt: day(0), lastChangedAt: day(0) },
+          { socialEventId: ev2.id, parentId: parentC.id, verdict: "not_concerning", firstVotedAt: day(3), lastChangedAt: day(3) },
+          // Newer votes that MUST NOT count: unclassified SMS (senderIsService:null) and protected category (grooming).
+          { socialEventId: evNullClass.id, parentId: parentD.id, verdict: "not_concerning", firstVotedAt: day(5), lastChangedAt: day(5) },
+          { socialEventId: evProtected.id, parentId: parentD.id, verdict: "not_concerning", firstVotedAt: day(5), lastChangedAt: day(5) },
+          { socialEventId: ev1.id, parentId: parentB.id, verdict: "not_concerning", firstVotedAt: day(6), lastChangedAt: day(6) },
+        ],
+      });
+      await applyVoteMute({ familyId: family.id, childId: child.id, senderKey: privSenderKey, kind: "person", app: "sms", templateHash: "tpl-cap-a", now: day(6) }, db);
+      await withdrawFeedbackVote({ event: ev1, parentId: parentB.id, now: day(6) }, db);
+      const rowDay10 = await db.socialSenderMute.findUniqueOrThrow({
+        where: { childId_senderKey_app_templateHash: { childId: child.id, senderKey: privSenderKey, app: "sms", templateHash: "tpl-cap-a" } },
+      });
+      expect(rowDay10.expiresAt?.toISOString()).toBe(day(10).toISOString());
+
+      // Case 4 (never extends earlier expiry & never resurrects deleted row):
+      await db.socialSenderMute.update({
+        where: { id: rowDay10.id },
+        data: { expiresAt: day(8) },
+      });
+      await db.socialEventFeedback.create({
+        data: { socialEventId: ev1.id, parentId: parentB.id, verdict: "not_concerning", firstVotedAt: day(6), lastChangedAt: day(6) },
+      });
+      await withdrawFeedbackVote({ event: ev1, parentId: parentB.id, now: day(6) }, db);
+      const rowNoExtend = await db.socialSenderMute.findUniqueOrThrow({ where: { id: rowDay10.id } });
+      expect(rowNoExtend.expiresAt?.toISOString()).toBe(day(8).toISOString());
+
+      await db.socialSenderMute.delete({ where: { id: rowDay10.id } });
+      await db.socialEventFeedback.create({
+        data: { socialEventId: ev1.id, parentId: parentB.id, verdict: "not_concerning", firstVotedAt: day(6), lastChangedAt: day(6) },
+      });
+      await withdrawFeedbackVote({ event: ev1, parentId: parentB.id, now: day(6) }, db);
+      expect(
+        await db.socialSenderMute.findUnique({
+          where: { childId_senderKey_app_templateHash: { childId: child.id, senderKey: privSenderKey, app: "sms", templateHash: "tpl-cap-a" } },
+        }),
+      ).toBeNull();
+
+      // Case 5 (equality at exact 7-day boundary): A voted day 0, B votes and withdraws day 7 -> removed.
+      await resetTplA();
+      await db.socialEventFeedback.createMany({
+        data: [
+          { socialEventId: ev1.id, parentId: parentA.id, verdict: "not_concerning", firstVotedAt: day(0), lastChangedAt: day(0) },
+          { socialEventId: ev1.id, parentId: parentB.id, verdict: "not_concerning", firstVotedAt: day(7), lastChangedAt: day(7) },
+        ],
+      });
+      await applyVoteMute({ familyId: family.id, childId: child.id, senderKey: privSenderKey, kind: "person", app: "sms", templateHash: "tpl-cap-a", now: day(7) }, db);
+      await withdrawFeedbackVote({ event: ev1, parentId: parentB.id, now: day(7) }, db);
+      expect(
+        await db.socialSenderMute.findUnique({
+          where: { childId_senderKey_app_templateHash: { childId: child.id, senderKey: privSenderKey, app: "sms", templateHash: "tpl-cap-a" } },
+        }),
+      ).toBeNull();
+
+      // Unrelated template mute stayed completely untouched with its original day-13 expiry.
+      const rowOther = await db.socialSenderMute.findUniqueOrThrow({
+        where: { childId_senderKey_app_templateHash: { childId: child.id, senderKey: privSenderKey, app: "sms", templateHash: "tpl-cap-other" } },
+      });
+      expect(rowOther.expiresAt?.toISOString()).toBe(day(13).toISOString());
+
+      // Case 6 (business sender remains permanent with expiresAt: null when another business vote stands).
+      await db.socialEventFeedback.createMany({
+        data: [
+          { socialEventId: evBusiness.id, parentId: parentA.id, verdict: "not_concerning", firstVotedAt: day(0), lastChangedAt: day(0) },
+          { socialEventId: evBusiness.id, parentId: parentB.id, verdict: "not_concerning", firstVotedAt: day(6), lastChangedAt: day(6) },
+        ],
+      });
+      await applyVoteMute({ familyId: family.id, childId: child.id, senderKey: svcSenderKey, kind: "business", app: "sms", templateHash: "", now: day(6) }, db);
+      await withdrawFeedbackVote({ event: evBusiness, parentId: parentB.id, now: day(6) }, db);
+      const rowBiz = await db.socialSenderMute.findUniqueOrThrow({
+        where: { childId_senderKey_app_templateHash: { childId: child.id, senderKey: svcSenderKey, app: "sms", templateHash: "" } },
+      });
+      expect(rowBiz.expiresAt).toBeNull();
+
+      // Case 7 (concurrent save + withdraw across two separate DB connections): never leaves a mute with zero votes.
+      for (let round = 0; round < 6; round++) {
+        await resetTplA();
+        if (round % 2 === 1) {
+          // Also cover the verdict-unchanged re-save vs concurrent withdraw race.
+          await saveFeedbackVote(
+            { event: ev1, parentId: parentA.id, familyId: family.id, verdict: "not_concerning", now: day(0) },
+            db,
+            { lockParent: lockTrainingParent },
+          );
+        }
+        await Promise.all([
+          saveFeedbackVote(
+            { event: ev1, parentId: parentA.id, familyId: family.id, verdict: "not_concerning", now: day(6) },
+            db,
+            { lockParent: lockTrainingParent },
+          ),
+          withdrawFeedbackVote(
+            { event: ev1, parentId: parentA.id, now: day(6) },
+            db2,
+            { lockParent: lockTrainingParent },
+          ),
+        ]);
+        const voteCount = await db.socialEventFeedback.count({ where: { socialEventId: ev1.id, verdict: "not_concerning" } });
+        const muteCount = await db.socialSenderMute.count({
+          where: { childId: child.id, senderKey: privSenderKey, app: "sms", templateHash: "tpl-cap-a" },
+        });
+        expect(muteCount === 0 || voteCount > 0).toBe(true);
+        expect(muteCount).toBe(voteCount);
+      }
+
+      // Case 7b (two distinct parents saving and withdrawing concurrently across two connections): no deadlock, consistent end state.
+      for (let round = 0; round < 4; round++) {
+        await resetTplA();
+        await saveFeedbackVote(
+          { event: ev1, parentId: parentB.id, familyId: family.id, verdict: "not_concerning", now: day(0) },
+          db,
+          { lockParent: lockTrainingParent },
+        );
+        await Promise.all([
+          saveFeedbackVote(
+            { event: ev1, parentId: parentA.id, familyId: family.id, verdict: "not_concerning", now: day(6) },
+            db,
+            { lockParent: lockTrainingParent },
+          ),
+          withdrawFeedbackVote(
+            { event: ev1, parentId: parentB.id, now: day(6) },
+            db2,
+            { lockParent: lockTrainingParent },
+          ),
+        ]);
+        const standingVotes = await db.socialEventFeedback.findMany({
+          where: { socialEventId: ev1.id, verdict: "not_concerning" },
+          select: { parentId: true },
+        });
+        expect(standingVotes).toEqual([{ parentId: parentA.id }]);
+        const standingMute = await db.socialSenderMute.findUniqueOrThrow({
+          where: { childId_senderKey_app_templateHash: { childId: child.id, senderKey: privSenderKey, app: "sms", templateHash: "tpl-cap-a" } },
+        });
+        expect(standingMute.expiresAt?.toISOString()).toBe(day(13).toISOString());
+      }
+    } finally {
+      await db2.$disconnect();
+      await db.socialSenderMute.deleteMany({ where: { childId: child.id } });
+      await db.child.deleteMany({ where: { id: child.id } });
+      await db.parent.deleteMany({ where: { id: { in: [parentA.id, parentB.id, parentC.id, parentD.id] } } });
+      await db.family.deleteMany({ where: { id: family.id } });
+    }
+  });
 });

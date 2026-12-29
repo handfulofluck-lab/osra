@@ -3,7 +3,7 @@ import type { Prisma } from "@prisma/client";
 import { z } from "zod";
 import { prisma } from "../db.js";
 import { messageTimeOf, normalizeSocialDirection, recordFlaggedSocialAlert, showLateRead, socialContactKey } from "../lib/socialAlertWindow.js";
-import { applyVoteMute, findActiveMute, mayMute, muteKindForVote, templateHash, undoVoteMutes, withdrawFeedbackVote } from "../lib/senderMute.js";
+import { findActiveMute, mayMute, saveFeedbackVote, templateHash, withdrawFeedbackVote } from "../lib/senderMute.js";
 import {
   decryptSocialContext,
   encryptSocialContext,
@@ -15,7 +15,6 @@ import {
   socialMessageContextEnabled,
   verifyContextReceipt,
 } from "../lib/socialMessageContext.js";
-import { writeSocialEventFeedback } from "../lib/socialFeedback.js";
 import { deleteTrainingFeedbackForVote, lockTrainingParent, syncTrainingFeedbackSample } from "../lib/trainingFeedback.js";
 import { registerRawBodyParser, authenticateInternalRequest } from "../lib/internalAuth.js";
 import {
@@ -1018,67 +1017,25 @@ export async function socialRoutes(app: FastifyInstance) {
       path: string | null;
       child?: { id?: string; familyId?: string } | null;
     } }).socialEvent;
-    const where = { socialEventId_parentId: { socialEventId: event.id, parentId } };
-    const existing = await prisma.socialEventFeedback.findUnique({
-      where,
-      include: { parent: { select: { displayName: true } } },
-    });
-    const verdictUnchanged = existing?.verdict === parsed.data.verdict;
-    const parent = verdictUnchanged
-      ? null
-      : await prisma.parent.findUnique({ where: { id: parentId }, select: { familyId: true } });
-    let feedbackRow = existing;
-    if (!verdictUnchanged) {
-      await writeSocialEventFeedback({
-        socialEventId: event.id,
-        parentId,
-        verdict: parsed.data.verdict,
-        modelVersion: event.modelVersion,
-        topCategory: event.topCategory,
-      });
-      feedbackRow = await prisma.socialEventFeedback.findUniqueOrThrow({
-        where,
-        include: { parent: { select: { displayName: true } } },
-      });
-    }
-    if (!feedbackRow) throw new Error("feedback_write_failed");
     const childId = event.childId ?? event.child?.id;
-    const familyId = event.child?.familyId ?? parent?.familyId ?? (req.user as { familyId?: string }).familyId;
-    // #1531: the vote is also the mute control. "Not concerning" mutes per the ruling (business sender
-    // until undone, a person's template for seven days); "Concerning" removes what it muted, which is the
-    // undo path the parent reaches from the alert.
-    //
-    // The response reports what the vote actually applied, so the parent can be told the truth (#1531
-    // follow-up, Claude 6 Dec): a business sender is "sender_muted", a person's template is
-    // "template_suppressed", and a vote that wrote no mute is "no_mute". A "Concerning" vote is the undo,
-    // not a mute, so it returns null rather than inventing a fourth kind. The default is set by verdict
-    // before the sender guard: an event with no sender label still wrote nothing and must say so.
-    let mute: { kind: "sender_muted" | "template_suppressed" | "no_mute" } | null =
-      parsed.data.verdict === "not_concerning" ? { kind: "no_mute" } : null;
-    if (childId && familyId && event.contact) {
-      // The ingest key includes the uncertain flag; deriving it without it wrote a mute nothing ever
-      // looked up (Ahmed S1 note 1), so the vote uses the event's own flag.
-      const senderKey = socialContactKey(childId, event.contact, process.env, event.contactUncertain === true);
-      if (parsed.data.verdict === "not_concerning") {
-        if (mayMute(event.severity, event.concernTypes ?? [])) {
-          // Only the authenticated SMS source may create a permanent sender mute (osra-security#121).
-          // #1575: Full SMS address classification overrides display-name heuristics in both directions.
-          const kind = muteKindForVote(event.app ?? "", event.contact, event.senderIsService);
-          const applied = await applyVoteMute({
-            familyId,
-            childId,
-            senderKey,
-            kind,
-            app: event.app ?? "",
-            templateHash: event.templateHash ?? "",
-          });
-          // A personal mute with no usable template applies nothing, so it must not claim to have muted.
-          if (applied) mute = { kind: kind === "business" ? "sender_muted" : "template_suppressed" };
-        }
-      } else {
-        await undoVoteMutes({ childId, senderKey, app: event.app ?? "" });
-      }
+    let familyId = event.child?.familyId ?? (req.user as { familyId?: string }).familyId;
+    if (!familyId) {
+      const parent = await prisma.parent.findUnique({ where: { id: parentId }, select: { familyId: true } });
+      familyId = parent?.familyId;
     }
+    // #1531 / #1575: save the vote and apply/undo the mute atomically inside ONE transaction under
+    // the same lock order as DELETE /events/:id/feedback (parent lock first, exact-mute advisory lock
+    // second), so concurrent save and withdrawal cannot leave a mute standing without a vote.
+    const { feedbackRow, verdictUnchanged, mute } = await saveFeedbackVote(
+      {
+        event: { ...event, childId },
+        parentId,
+        familyId,
+        verdict: parsed.data.verdict,
+      },
+      prisma,
+      { lockParent: lockTrainingParent },
+    );
     if (childId && familyId && event.previewCipher) {
       await syncTrainingFeedbackSample({
         socialEventId: event.id,
