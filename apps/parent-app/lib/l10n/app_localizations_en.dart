@@ -941,6 +941,21 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
+  String alertTitleConsentWithdrawn(String child) {
+    return 'OSRA has stopped for $child';
+  }
+
+  @override
+  String alertBodyConsentWithdrawn(String who, String child) {
+    return '$who withdrew consent for $child. SOS, alerts, location, rules and Lock stop working on $child\'s devices. OSRA collects no new data about $child. Data collected before isn\'t deleted by this. $who can give consent again in the OSRA app, and then OSRA starts again.';
+  }
+
+  @override
+  String alertBodyConsentWithdrawnNoName(String child) {
+    return 'The family owner withdrew consent for $child. SOS, alerts, location, rules and Lock stop working on $child\'s devices. OSRA collects no new data about $child. Data collected before isn\'t deleted by this. The family owner can give consent again in the OSRA app, and then OSRA starts again.';
+  }
+
+  @override
   String get p04AddTitle => 'Add a child';
 
   @override

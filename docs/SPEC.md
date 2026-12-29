@@ -87,7 +87,8 @@ exists; `records` is up to 20 rows ordered by `grantedAt` descending **including
 expired ones**, so a client can show the real method, dates and `revokedAt` after withdrawal
 instead of inferring "no record". `POST /v1/family/children/:id/consent/revoke` sets
 `revokedAt = now()` on every non-revoked row for the child, queues `consent_revoked` to each of its
-devices and publishes the family event; from then on parent configuration writes and device
+devices, publishes the family event and tells every parent of the family (one critical alert with push and one email
+each, once per withdrawal; never a reason to delay or undo it); from then on parent configuration writes and device
 ingestion/reads answer 428, while safe-direction actions stay available. Withdrawal itself deletes
 nothing: existing rows stay until the retention job (`RETENTION_DAYS`, default 90 for raw events;
 message texts, calls, text messages and the sender's name in an alert 90 days at most, ADR-0097;
