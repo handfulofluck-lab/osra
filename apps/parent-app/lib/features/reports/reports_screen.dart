@@ -333,8 +333,11 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen>
               : _familyErrorRetry(context, familyAsync.error),
         );
       }
+      // The server sends this reader no single rows and zeros for calls and social concerns. A row that says
+      // "none" would be wrong, so these rows aren't there.
+      final withheld = insightsData!.timelineWithheld;
       return InsightsV2View(
-        insights: insightsData!,
+        insights: insightsData,
         days: _days,
         onDaysChanged: (d) => setState(() => _days = d),
         sectionControllers: _sections,
@@ -346,17 +349,19 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen>
         webRow: insightsData.summary.blockedDomainsVisible
             ? _webRow(context, insightsData.summary)
             : null,
-        callsAndTextsRow: showsCalls(insightsData.summary)
+        callsAndTextsRow: !withheld && showsCalls(insightsData.summary)
             ? _callsAndTextsRow(
                 context,
                 deviceKnown ? insightsData.summary : null,
               )
             : null,
-        socialRow: _socialRow(
-          context,
-          insightsData.summary,
-          calls: showsCalls(insightsData.summary),
-        ),
+        socialRow: withheld
+            ? null
+            : _socialRow(
+                context,
+                insightsData.summary,
+                calls: showsCalls(insightsData.summary),
+              ),
         historyRow: _historyRow(context),
       );
     }

@@ -120,6 +120,30 @@ void main() {
     expect(find.byKey(const ValueKey('insightsCategoryDonut')), findsNothing);
   });
 
+  testWidgets('rows the server holds back from a guardian are not shown as empty', (tester) async {
+    // Mutant: ignore `timelineWithheld`; the page then says that nothing happened.
+    Map<String, dynamic> payload({required bool withheld}) {
+      final summary = {...frameInsightsPayload()['summary'] as Map, 'calls': 0, 'sms': 0, 'urlVisits': 0, 'socialConcerns': 0}
+        ..remove('topBlockedDomains');
+      return {...frameInsightsPayload(), 'timeline': const [], 'summary': summary, if (withheld) 'timelineWithheld': true};
+    }
+
+    await pump(tester, height: 1000, insights: () => payload(withheld: true));
+    expect(find.text('No recent activity in this period'), findsNothing);
+    for (final row in [insightsTimelineRow, insightsWebRow, insightsCallsRow, insightsSocialRow]) {
+      expect(find.byKey(row), findsNothing, reason: '$row');
+    }
+    expect(find.byKey(insightsAppsRow), findsOneWidget);
+    expect(find.byKey(historyRow), findsOneWidget);
+    expect(find.text('4 h 45 min recorded'), findsOneWidget);
+    await maybeCaptureFrame(tester, 'insights-guardian-without-social.png');
+
+    await tester.pumpWidget(const SizedBox());
+    await pump(tester, height: 1000, insights: () => payload(withheld: false));
+    expect(find.text('No recent activity in this period'), findsOneWidget);
+    expect(find.byKey(insightsSocialRow), findsOneWidget);
+  });
+
   testWidgets('an open row stays open when the parent picks another number of days', (tester) async {
     await pump(tester);
     await tapInsightsRow(tester, insightsTimelineRow);
