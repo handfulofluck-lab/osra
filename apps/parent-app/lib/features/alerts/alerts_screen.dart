@@ -31,6 +31,7 @@ import 'alert_review.dart';
 import 'alert_detail_screen.dart';
 import 'alerts_overflow_menu.dart';
 import 'app_alert_presentation.dart';
+import 'late_crossing_text.dart';
 import 'sos_alert_actions.dart';
 import 'suggestive_site_action.dart';
 import '../map/family_map_screen.dart'
@@ -511,7 +512,7 @@ class _AlertsScreenState extends ConsumerState<AlertsScreen> {
                     );
                     if (localizedBody.isEmpty) return const SizedBox.shrink();
                     if (!isAlertTextOnlyInEnglish(alert, localizedBody, dialogContext.localeName)) {
-                      return Text(localizedBody);
+                      return Text(withCrossingTime(dialogContext, alert, localizedBody, now: widget.nowProvider?.call()));
                     }
                     return Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
