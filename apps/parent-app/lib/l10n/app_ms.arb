@@ -2072,5 +2072,7 @@
   "alertAfterRestoreBirthDates": "Tarikh lahir: adakah masih betul untuk setiap anak?",
   "alertAfterRestoreDevices": "Peranti: jika anda menyambungkan peranti dalam tempoh tersebut, sambungkannya semula. Buka halaman anak anda dan ketik Gandingkan peranti.",
   "alertAfterRestoreTime": "{time} ({zone})",
-  "alertAfterRestoreButton": "Semak tetapan"
+  "alertAfterRestoreButton": "Semak tetapan",
+  "iphoneAccessRequestTitle": "{child} meminta untuk menggunakan apl yang disekat",
+  "iphoneAccessRequestBody": "{child} mengetik \"Minta akses\" pada skrin sekatan. iPhone tidak memberitahu OSRA apl yang mana satu, jadi sila tanya {child}."
 }

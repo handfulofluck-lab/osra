@@ -97,6 +97,7 @@ const ALERT_BODY_REQUIRED_PARAMS = {
   alertBodyWebThreat: [],
   alertBodySuggestiveSite: ["childName", "site"],
   alertBodyAppBlocked: [],
+  alertBodyIphoneAccessRequest: ["childName"],
   alertBodyScreenTimeExceeded: [],
   alertBodyGeofenceGeneric: [],
   alertBodySos: [],

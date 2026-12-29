@@ -14,6 +14,21 @@ bool isAccessRequestAlert(Alert alert) {
   return alert.title == 'Access requested';
 }
 
+/// #599: iPhone shield "Request access" for non-daily-limit shields (blocked app, bedtime,
+/// school hours, routine) sends `category: 'app_blocked'`, `title: 'Child asked for access'`
+/// with no `packageId` / `appName` and no `requestType` (Apple ManagedSettings exposes only an
+/// opaque ApplicationToken). Kept strictly separate from [isAccessRequestAlert] so Allow / Keep
+/// blocked actions never render without a `packageId`.
+bool isIphoneAccessRequestAlert(Alert alert) {
+  if (alert.category != 'app_blocked') return false;
+  if (alert.requestedScreenTimeMinutes != null) return false;
+  if (alert.metadata['requestType'] != null) return false;
+  if (appAlertPackageId(alert).isNotEmpty) return false;
+  final appName = alert.metadata['appName']?.toString().trim() ?? '';
+  if (appName.isNotEmpty) return false;
+  return alert.title.trim() == 'Child asked for access';
+}
+
 bool isParentDecisionAlert(Alert alert) =>
     isAccessRequestAlert(alert) || alert.requestedScreenTimeMinutes != null;
 
@@ -164,6 +179,9 @@ String appAlertTitle({
     }
     return l10n.timeRequestTitle(child, minutes);
   }
+  if (isIphoneAccessRequestAlert(alert)) {
+    return l10n.iphoneAccessRequestTitle(child);
+  }
   final app = isolateAppAlertName(identity);
   if (isAccessRequestAlert(alert)) return l10n.accessRequestTitle(child, app);
   final appName = alert.metadata['appName']?.toString().trim() ?? '';
@@ -188,6 +206,9 @@ String appAlertBody({
     return l10n.extraScreenTimeToday;
   }
   final child = _childName(childName, l10n);
+  if (isIphoneAccessRequestAlert(alert)) {
+    return l10n.iphoneAccessRequestBody(child);
+  }
   return isAccessRequestAlert(alert)
       ? l10n.accessRequestBody(child)
       : l10n.accessRequestBlockedBody(child);

@@ -341,6 +341,10 @@ final _alerts = [
       route: '/alerts/al-after-restore', routes: (f) => f.routes(alerts: [f.afterRestoreAlert])),
   ScreenCase('alert-newer', route: '/alerts/al-newer', routes: (f) => f.routes(alerts: [f.newerAlert])),
   ScreenCase('alerts.newer', route: '/alerts', routes: (f) => f.routes(alerts: [f.newerAlert])),
+  // #599: iPhone shield "Request access" alert (no app name; Latin child name Maya in AR too).
+  ScreenCase('alert-iphone-access-request',
+      route: '/alerts/al-iphone-access',
+      routes: (f) => f.routes(alerts: [f.iphoneAccessRequest])),
   // #2517: repeated blocked app and blocked site attempts in P-14 list, legacy list, detail pages, and legacy dialog.
   ScreenCase('alerts.blocked-grouped',
       route: '/alerts', routes: (f) => f.routes(alerts: [f.blockedAppGrouped, f.blockedSiteGrouped])),

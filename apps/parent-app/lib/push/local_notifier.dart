@@ -5,11 +5,13 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 
 import '../api/models.dart';
+import '../core/ltr_isolate.dart';
 import '../features/alerts/alert_detail_screen.dart'
     show formatAppUninstalledBody;
 import '../features/alerts/alerts_screen.dart'
     show formatAlertDetailTime;
-import '../features/alerts/app_alert_presentation.dart' show isAccessRequestAlert;
+import '../features/alerts/app_alert_presentation.dart'
+    show isAccessRequestAlert, isIphoneAccessRequestAlert;
 import '../l10n/l10n.dart';
 import '../providers/locale_provider.dart' show appLocaleFromName;
 import 'alert_notification.dart';
@@ -161,16 +163,25 @@ class VisibleAlert {
     } catch (_) {
       // An SOS without its time is better than no SOS: dates need locale data that may not be loaded.
     }
+    final bodyChildName =
+        (alert.metadata['bodyParams'] as Map?)?['childName']?.toString();
     final title = alert.requestedScreenTimeMinutes != null
         ? l10n.alertTitleTimeRequest
-        : l10n.alertTitleFor(
-            alert.category,
-            alert.title,
-            isEnglish: isEnglish,
-            tamperType: alert.metadata['type']?.toString(),
-            childName: (alert.metadata['bodyParams'] as Map?)?['childName']
-                ?.toString(),
-          );
+        : isIphoneAccessRequestAlert(alert)
+            ? l10n.iphoneAccessRequestTitle(
+                firstStrongIsolate(
+                  bodyChildName == null || bodyChildName.trim().isEmpty
+                      ? l10n.childFallback
+                      : bodyChildName.trim(),
+                ),
+              )
+            : l10n.alertTitleFor(
+                alert.category,
+                alert.title,
+                isEnglish: isEnglish,
+                tamperType: alert.metadata['type']?.toString(),
+                childName: bodyChildName,
+              );
     return VisibleAlert(
       alertId: alert.id,
       title: title,
@@ -206,7 +217,9 @@ String? lateAlertLine(
     localeName: l10n.localeName,
     now: reference,
   );
-  return isAccessRequestAlert(alert) || alert.requestedScreenTimeMinutes != null
+  return isAccessRequestAlert(alert) ||
+          isIphoneAccessRequestAlert(alert) ||
+          alert.requestedScreenTimeMinutes != null
       ? l10n.alertDetailSent(when)
       : l10n.alertDetailRecorded(when);
 }

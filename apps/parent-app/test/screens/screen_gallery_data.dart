@@ -348,6 +348,20 @@ class GalleryFamily {
         'bodyParams': {'childName': 'Omar'},
       });
 
+  /// #599: an iPhone shield "Request access" alert (no app identifier from ManagedSettings).
+  Map<String, dynamic> get iphoneAccessRequest => alert(
+        'al-iphone-access',
+        'warning',
+        'app_blocked',
+        const Duration(minutes: 6),
+        title: 'Child asked for access',
+        body: 'Child tapped "Request access" on a shield screen.',
+        metadata: {
+          'bodyKey': 'alertBodyIphoneAccessRequest',
+          'bodyParams': {'childName': 'Maya'},
+        },
+      );
+
   /// #2517: a blocked app opened four times in one window (first try 18 min ago, latest 12 min ago).
   Map<String, dynamic> get blockedAppGrouped => alert(
         'al-app-grouped',

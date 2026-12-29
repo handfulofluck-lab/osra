@@ -12037,6 +12037,18 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Check settings'**
   String get alertAfterRestoreButton;
+
+  /// Title for an iPhone shield Request access alert when iOS does not expose which app was shielded (#599)
+  ///
+  /// In en, this message translates to:
+  /// **'{child} asks to use a blocked app'**
+  String iphoneAccessRequestTitle(String child);
+
+  /// Body for an iPhone shield Request access alert explaining that iOS does not expose the app name (#599)
+  ///
+  /// In en, this message translates to:
+  /// **'{child} tapped \"Request access\" on the block screen. An iPhone doesn\'t tell OSRA which app it was, so please ask {child}.'**
+  String iphoneAccessRequestBody(String child);
 }
 
 class _AppLocalizationsDelegate

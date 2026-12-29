@@ -7791,4 +7791,14 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get alertAfterRestoreButton => 'Vérifier les paramètres';
+
+  @override
+  String iphoneAccessRequestTitle(String child) {
+    return '$child demande à utiliser une application bloquée';
+  }
+
+  @override
+  String iphoneAccessRequestBody(String child) {
+    return '$child a appuyé sur « Demander l’accès » sur l’écran de blocage. Un iPhone n’indique pas à OSRA de quelle application il s’agit ; demandez à $child.';
+  }
 }

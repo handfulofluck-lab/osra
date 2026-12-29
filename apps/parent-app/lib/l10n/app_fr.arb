@@ -212,7 +212,13 @@
   "searchSafetyTooltip": "Recherche & sécurité web",
   "editRules": "Modifier les règles",
   "bornOn": "Date de naissance : {date}",
-  "@bornOn": {"placeholders": {"date": {"type": "String"}}},
+  "@bornOn": {
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    }
+  },
   "socialMonitoringTitle": "Suivi social",
   "devices": "Appareils",
   "pairADevice": "Associer un appareil",
@@ -4213,5 +4219,7 @@
   "alertAfterRestoreBirthDates": "Dates de naissance : sont-elles toujours exactes pour chaque enfant ?",
   "alertAfterRestoreDevices": "Appareils : si vous avez connecté un appareil pendant cette période, connectez-le à nouveau. Ouvrez la page de votre enfant et appuyez sur « Associer un appareil ».",
   "alertAfterRestoreTime": "{time} ({zone})",
-  "alertAfterRestoreButton": "Vérifier les paramètres"
+  "alertAfterRestoreButton": "Vérifier les paramètres",
+  "iphoneAccessRequestTitle": "{child} demande à utiliser une application bloquée",
+  "iphoneAccessRequestBody": "{child} a appuyé sur « Demander l’accès » sur l’écran de blocage. Un iPhone n’indique pas à OSRA de quelle application il s’agit ; demandez à {child}."
 }

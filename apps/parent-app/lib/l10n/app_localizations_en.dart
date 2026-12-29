@@ -7652,4 +7652,14 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get alertAfterRestoreButton => 'Check settings';
+
+  @override
+  String iphoneAccessRequestTitle(String child) {
+    return '$child asks to use a blocked app';
+  }
+
+  @override
+  String iphoneAccessRequestBody(String child) {
+    return '$child tapped \"Request access\" on the block screen. An iPhone doesn\'t tell OSRA which app it was, so please ask $child.';
+  }
 }

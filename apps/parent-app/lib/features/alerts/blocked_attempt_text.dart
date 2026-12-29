@@ -8,17 +8,19 @@ import '../../core/digits.dart';
 import '../../core/ltr_isolate.dart';
 import '../../l10n/l10n.dart';
 import '../../widgets/time_entry.dart' show phoneClockLabel;
-import 'app_alert_presentation.dart' show isParentDecisionAlert;
+import 'app_alert_presentation.dart'
+    show isIphoneAccessRequestAlert, isParentDecisionAlert;
 
 /// Categories the server groups in place via `blockedAttemptWindow` (`attemptCount` + `lastActivityAt`).
 bool isGroupedBlockedAlertCategory(String category) =>
     category == 'app_blocked' || category == 'web_threat';
 
 /// Whether [alert] is a grouped blocked-app or blocked-site alert (excluding parent-decision
-/// access/time requests that share the `app_blocked` category).
+/// access/time requests and iPhone access requests that share the `app_blocked` category).
 bool isGroupedBlockedAlert(Alert alert) =>
     isGroupedBlockedAlertCategory(alert.category) &&
-    !isParentDecisionAlert(alert);
+    !isParentDecisionAlert(alert) &&
+    !isIphoneAccessRequestAlert(alert);
 
 /// Whether [alert] represents repeated blocked attempts (`attemptCount > 1`) rather than a single
 /// event or a parent-decision request (time / access request).

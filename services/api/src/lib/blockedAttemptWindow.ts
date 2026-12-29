@@ -99,6 +99,29 @@ function blockedTimeRequestPrefix(childId: string, kind: BlockedKind, subject: s
 }
 
 /**
+ * #599: iPhone shield "Request access" for non-daily-limit shields sends `category: "app_blocked"`,
+ * `title: "Child asked for access"` with no `packageId`/`appName` and no `requestType` (Apple
+ * ManagedSettings exposes only an opaque ApplicationToken). Treated as its own request row with the
+ * same push cooldown as a time request so blocked-attempt budgets never swallow it.
+ */
+export function isIphoneAccessRequest(
+  category: string,
+  title: string,
+  metadata: Record<string, unknown>,
+): boolean {
+  if (category !== "app_blocked") return false;
+  if (metadata.requestType != null) return false;
+  const pkg = typeof metadata.packageId === "string" ? metadata.packageId.trim() : "";
+  const appName = typeof metadata.appName === "string" ? metadata.appName.trim() : "";
+  if (pkg || appName) return false;
+  return title.trim() === "Child asked for access";
+}
+
+function blockedIphoneAccessRequestPrefix(childId: string): string {
+  return `request:${childId}:app::iphone-access:`;
+}
+
+/**
  * One accepted attempt in a group (#1222, lead 00:35 UAE: "each attempt still listed"). Newest first, capped at
  * BLOCKED_ATTEMPTS_CAP; the full total stays in alert.attemptCount. `site` only when site names are on; `app` is the
  * phone's app label, else the package id. Contract for the parent app: #1228 comment 7203909801.
@@ -286,6 +309,10 @@ export function timeRequestPushKey(childId: string, kind: BlockedKind, subject: 
   return `${TIME_REQUEST_PUSH_PREFIX}${childId}:${kind}:${subject}`;
 }
 
+export function iphoneAccessRequestPushKey(childId: string): string {
+  return `${ACCESS_REQUEST_PUSH_PREFIX}${childId}:iphone`;
+}
+
 /**
  * Takes the request push slot. Returns the owner token when this call holds the slot, `"fail-open"` when Redis is
  * unreachable (push anyway, hold nothing, release nothing), or `null` when another call holds it (#1488 review:
@@ -336,15 +363,24 @@ export async function recordBlockedAttempt(input: RecordBlockedAttemptInput): Pr
   const day = familyLocalDay(now, input.timeZone);
   const requestId = accessRequestId(input.metadata);
   const timeRequest = requestId === null && isTimeRequest(input.metadata);
+  const iphoneAccessRequest =
+    requestId === null && !timeRequest && isIphoneAccessRequest(input.category, input.title, input.metadata);
   const prefix = requestId
     ? blockedRequestPrefix(input.childId, kind, subject, requestId)
     : timeRequest
       ? blockedTimeRequestPrefix(input.childId, kind, subject)
-      : blockedGroupPrefix(kind, subject, day);
+      : iphoneAccessRequest
+        ? blockedIphoneAccessRequestPrefix(input.childId)
+        : blockedGroupPrefix(kind, subject, day);
   const redis = getRedis();
 
   const retryResult = async (): Promise<RecordBlockedAttemptResult | null> => {
-    const existing = await openRow(input.childId, input.category, prefix, requestId !== null || timeRequest);
+    const existing = await openRow(
+      input.childId,
+      input.category,
+      prefix,
+      requestId !== null || timeRequest || iphoneAccessRequest,
+    );
     return existing ? { alert: existing, created: false, pushed: false, retry: true } : null;
   };
   const claim = await claimAttempt(redis, input);
@@ -355,7 +391,21 @@ export async function recordBlockedAttempt(input: RecordBlockedAttemptInput): Pr
     throw Object.assign(new Error("blocked attempt already in flight"), { statusCode: 409 });
   }
   try {
-    return await recordClaimed(input, { env, now, nowMs, nowIso, windowMs, kind, subject, day, prefix, requestId, timeRequest, redis });
+    return await recordClaimed(input, {
+      env,
+      now,
+      nowMs,
+      nowIso,
+      windowMs,
+      kind,
+      subject,
+      day,
+      prefix,
+      requestId,
+      timeRequest,
+      iphoneAccessRequest,
+      redis,
+    });
   } catch (err) {
     await releaseClaim(redis, claim);
     throw err;
@@ -374,19 +424,22 @@ interface AttemptContext {
   prefix: string;
   requestId: string | null;
   timeRequest: boolean;
+  iphoneAccessRequest: boolean;
   redis: ReturnType<typeof getRedis>;
 }
 
 async function recordClaimed(input: RecordBlockedAttemptInput, ctx: AttemptContext): Promise<RecordBlockedAttemptResult> {
-  const { env, kind, subject, requestId, timeRequest, redis } = ctx;
-  // #1432: a child's request (access or more time) is a question, not an attempt. It pushes outside the
-  // #1222 blocked-attempt budget, so the attempts that usually precede it cannot spend the notification it
-  // needs, and it never spends that budget itself. Plain attempts keep the budget.
+  const { env, kind, subject, requestId, timeRequest, iphoneAccessRequest, redis } = ctx;
+  // #1432 / #599: a child's request (access, iPhone access, or more time) is a question, not an attempt.
+  // It pushes outside the #1222 blocked-attempt budget, so the attempts that usually precede it cannot spend
+  // the notification it needs, and it never spends that budget itself. Plain attempts keep the budget.
   const slotKey = requestId
     ? accessRequestPushKey(input.childId, requestId)
     : timeRequest
       ? timeRequestPushKey(input.childId, kind, subject)
-      : null;
+      : iphoneAccessRequest
+        ? iphoneAccessRequestPushKey(input.childId)
+        : null;
   const slot = slotKey
     ? await takeRequestPushSlot(redis, slotKey, requestId ? 24 * 60 * 60 : TIME_REQUEST_PUSH_COOLDOWN_SECONDS)
     : null;
@@ -410,9 +463,14 @@ async function recordClaimed(input: RecordBlockedAttemptInput, ctx: AttemptConte
 }
 
 async function writeAttempt(input: RecordBlockedAttemptInput, ctx: AttemptContext, pushNow: boolean): Promise<RecordBlockedAttemptResult> {
-  const { nowMs, nowIso, windowMs, kind, subject, day, prefix, requestId, timeRequest, redis } = ctx;
+  const { nowMs, nowIso, windowMs, kind, subject, day, prefix, requestId, timeRequest, iphoneAccessRequest, redis } = ctx;
   const entry = attemptEntry(kind, subject, input.metadata, nowIso);
-  const isRequest = requestId !== null || timeRequest;
+  const isRequest = requestId !== null || timeRequest || iphoneAccessRequest;
+  const trimmedChildName = typeof input.childName === "string" ? input.childName.trim() : "";
+  const iphoneBodyFields =
+    iphoneAccessRequest && trimmedChildName
+      ? { bodyKey: "alertBodyIphoneAccessRequest" as const, params: { childName: trimmedChildName } }
+      : null;
 
   for (let attempt = 0; attempt < 6; attempt += 1) {
     const open = await openRow(input.childId, input.category, prefix, isRequest);
@@ -446,12 +504,17 @@ async function writeAttempt(input: RecordBlockedAttemptInput, ctx: AttemptContex
       if (pushNow) delete nextGroup.summaryDueAt;
       const clearsInheritedAccess = prevMeta.requestType === "access" && input.metadata.requestType !== "access";
       const { bodyKey: _producerBodyKey, bodyParams: _producerBodyParams, ...producerMetadata } = input.metadata;
-      const bodyKey = input.category === "web_threat" ? "alertBodyWebThreat" : "alertBodyAppBlocked";
+      const bodyKey = iphoneBodyFields
+        ? iphoneBodyFields.bodyKey
+        : input.category === "web_threat"
+          ? "alertBodyWebThreat"
+          : "alertBodyAppBlocked";
+      const bodyParams = iphoneBodyFields ? iphoneBodyFields.params : {};
       const nextMetadata: Record<string, unknown> = {
         ...prevMeta,
         ...producerMetadata,
         bodyKey,
-        bodyParams: {},
+        bodyParams,
         latestAt: latestIso,
         blockGroup: nextGroup,
         ...(pushNow ? nextPushDelivery(prevMeta, nowIso) : {}),
@@ -505,6 +568,7 @@ async function writeAttempt(input: RecordBlockedAttemptInput, ctx: AttemptContex
       category: input.category,
       title: input.title,
       body: input.body,
+      ...(iphoneBodyFields ? iphoneBodyFields : {}),
       metadata: {
         ...input.metadata,
         latestAt: nowIso,

@@ -8013,4 +8013,14 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get alertAfterRestoreButton => 'مراجعة الإعدادات';
+
+  @override
+  String iphoneAccessRequestTitle(String child) {
+    return 'طلب من $child لاستخدام تطبيق محظور';
+  }
+
+  @override
+  String iphoneAccessRequestBody(String child) {
+    return 'وصل هذا الطلب من $child عبر زر «اطلب السماح» في شاشة الحظر. لا يتلقى تطبيق أسرة من آيفون اسم التطبيق المطلوب، لذا يُرجى سؤال $child عنه.';
+  }
 }

@@ -7693,4 +7693,14 @@ class AppLocalizationsTr extends AppLocalizations {
 
   @override
   String get alertAfterRestoreButton => 'Ayarları kontrol et';
+
+  @override
+  String iphoneAccessRequestTitle(String child) {
+    return '$child, engellenen bir uygulamayı kullanmak istiyor';
+  }
+
+  @override
+  String iphoneAccessRequestBody(String child) {
+    return '$child, engel ekranında \"Erişim iste\" seçeneğine dokundu. iPhone, OSRA\'ya hangi uygulama olduğunu bildirmez; lütfen $child ile konuşun.';
+  }
 }

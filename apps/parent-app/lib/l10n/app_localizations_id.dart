@@ -7713,4 +7713,14 @@ class AppLocalizationsId extends AppLocalizations {
 
   @override
   String get alertAfterRestoreButton => 'Periksa pengaturan';
+
+  @override
+  String iphoneAccessRequestTitle(String child) {
+    return '$child meminta untuk menggunakan aplikasi yang diblokir';
+  }
+
+  @override
+  String iphoneAccessRequestBody(String child) {
+    return '$child mengetuk \"Minta akses\" di layar blokir. iPhone tidak memberi tahu OSRA aplikasi mana yang dimaksud, jadi silakan tanyakan kepada $child.';
+  }
 }

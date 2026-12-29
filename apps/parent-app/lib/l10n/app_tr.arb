@@ -2121,5 +2121,7 @@
   "alertAfterRestoreBirthDates": "Doğum tarihleri: her çocuk için hâlâ doğru mu?",
   "alertAfterRestoreDevices": "Cihazlar: bu süre içinde bir cihaz bağladıysanız yeniden bağlayın. Çocuğunuzun sayfasını açın ve \"Cihaz eşleştir\" seçeneğine dokunun.",
   "alertAfterRestoreTime": "{time} ({zone})",
-  "alertAfterRestoreButton": "Ayarları kontrol et"
+  "alertAfterRestoreButton": "Ayarları kontrol et",
+  "iphoneAccessRequestTitle": "{child}, engellenen bir uygulamayı kullanmak istiyor",
+  "iphoneAccessRequestBody": "{child}, engel ekranında \"Erişim iste\" seçeneğine dokundu. iPhone, OSRA'ya hangi uygulama olduğunu bildirmez; lütfen {child} ile konuşun."
 }

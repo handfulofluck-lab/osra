@@ -426,6 +426,11 @@ String formatGeneralAlertBody(
       return l10n.alertBodyHelplineVisitNoName;
     case 'alertBodyAppBlocked':
       return l10n.alertBodyAppBlocked;
+    case 'alertBodyIphoneAccessRequest':
+      final name = stringParam('childName');
+      return l10n.iphoneAccessRequestBody(
+        firstStrongIsolate(name.isEmpty ? l10n.childFallback : name),
+      );
     case 'alertBodyScreenTimeExceeded':
       return l10n.alertBodyScreenTimeExceeded;
     case 'alertBodyGeofenceGeneric':
@@ -1530,25 +1535,28 @@ class AppAlertLeading extends StatelessWidget {
     if (alert.requestedScreenTimeMinutes != null) {
       return Icon(Icons.more_time, size: 36, color: tokens.severityInfoText);
     }
-    final request = isAccessRequestAlert(alert);
+    final isIphoneRequest = isIphoneAccessRequestAlert(alert);
+    final request = isAccessRequestAlert(alert) || isIphoneRequest;
     final statusColor =
         request ? tokens.severityInfoText : tokens.onSurfaceVariant;
     final packageId = appAlertPackageId(alert);
+    final statusBadge = Container(
+      width: 36,
+      height: 36,
+      decoration: BoxDecoration(
+        color: request
+            ? tokens.severityInfoText.withValues(alpha: 0.12)
+            : tokens.surfaceVariant,
+        borderRadius: BorderRadius.circular(AppRadius.sm),
+      ),
+      child: Icon(request ? Icons.pan_tool : Icons.block,
+          size: 21, color: statusColor),
+    );
+    if (isIphoneRequest) return statusBadge;
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: [
-        Container(
-          width: 36,
-          height: 36,
-          decoration: BoxDecoration(
-            color: request
-                ? tokens.severityInfoText.withValues(alpha: 0.12)
-                : tokens.surfaceVariant,
-            borderRadius: BorderRadius.circular(AppRadius.sm),
-          ),
-          child: Icon(request ? Icons.pan_tool : Icons.block,
-              size: 21, color: statusColor),
-        ),
+        statusBadge,
         const SizedBox(width: AppSpace.xs),
         AppIconBadge(
           app: InstalledApp(
@@ -1725,7 +1733,8 @@ class _GeneralAlertDetailBody extends ConsumerWidget {
                     l10n: l10n,
                     localeName: context.localeName,
                     now: nowProvider?.call(),
-                    sent: isAccessRequestAlert(alert),
+                    sent: isAccessRequestAlert(alert) ||
+                        isIphoneAccessRequestAlert(alert),
                   )),
             key: const ValueKey('alertDetailTime'),
             style: theme.textTheme.bodySmall
@@ -1811,6 +1820,27 @@ class _GeneralAlertDetailBody extends ConsumerWidget {
             alert: alert,
             identity: identity,
             nowProvider: nowProvider,
+          ),
+          const SizedBox(height: AppSpace.lg),
+        ],
+        if (isIphoneAccessRequestAlert(alert) &&
+            alert.childId.isNotEmpty &&
+            overview != null &&
+            (overview.parent.role == 'owner' ||
+                overview.parent.permissions.contains('rules'))) ...[
+          SizedBox(
+            width: double.infinity,
+            child: FilledButton.tonalIcon(
+              key: const ValueKey('iphoneAccessRequestEditRulesButton'),
+              onPressed: () {
+                final router = GoRouter.maybeOf(context);
+                if (router != null) {
+                  router.push('/child/${alert.childId}/rules');
+                }
+              },
+              icon: const Icon(Icons.tune, size: 18),
+              label: Text(l10n.editRules),
+            ),
           ),
           const SizedBox(height: AppSpace.lg),
         ],
