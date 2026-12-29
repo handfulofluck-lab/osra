@@ -115,6 +115,7 @@ class _FamilyDeletionCardState extends ConsumerState<FamilyDeletionCard> {
           switch (deletion.reason) {
             _ when !deletion.byMe => l10n.familyDeletionNothingDeleted,
             'ended_changed' => l10n.familyDeletionEndedChanged,
+            'ended_used' => l10n.familyDeletionEndedUsed,
             'ended_family' => l10n.familyDeletionEndedFamily,
             _ => l10n.familyDeletionEndedBody,
           },
