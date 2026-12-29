@@ -64,6 +64,12 @@ class TamperAlertWorker(context: Context, params: WorkerParameters) : CoroutineW
         val recheckBeforeSend = inputData.getBoolean(KEY_RECHECK_BEFORE_SEND, false)
         val entry = EntryPointAccessors.fromApplication(applicationContext, WorkerEntryPoint::class.java)
         val settings = entry.agentSettings()
+        val pairing = AlertPairing.of(applicationContext)
+        pairing.settle { settings.deviceId() }
+        if (AlertPairing.stepFor(tags, inputData.getString(KEY_ORIGIN_DEVICE_ID), pairing.owed()) == AlertPairing.Step.WAIT) {
+            Log.w(TAG, "tamper alert '$type' waits: its pairing isn't known yet")
+            return Result.retry()
+        }
         val decision = settings.classifyPairingState()
         val childId = settings.childId()
         val deviceId = settings.deviceId()
@@ -232,6 +238,7 @@ class TamperAlertWorker(context: Context, params: WorkerParameters) : CoroutineW
             .setInitialDelay(TLS_SLOW_RETRY_DELAY_SECONDS, TimeUnit.SECONDS)
             .setBackoffCriteria(BackoffPolicy.LINEAR, RETRY_BACKOFF_SECONDS, TimeUnit.SECONDS)
             .setInputData(copyOfInput(inputData))
+            .apply { AlertPairing.tagOf(tags)?.let(::addTag) }
             .build()
         WorkManager.getInstance(applicationContext).enqueueUniqueWork(
             uniqueWorkName(type, workNameInstant(type, eventAtMs, windowStartMs), app),
@@ -678,7 +685,17 @@ class TamperAlertWorker(context: Context, params: WorkerParameters) : CoroutineW
             initialDelaySeconds: Long = 0L,
             recheckBeforeSend: Boolean = false,
         ) {
+            val origin = AlertPairing.of(context).originOf(
+                runCatching {
+                    EntryPointAccessors.fromApplication(
+                        context.applicationContext,
+                        WorkerEntryPoint::class.java,
+                    ).agentSettings().deviceIdSync()
+                }.getOrNull(),
+            )
+            if (origin.deviceId == null) Log.w(TAG, "tamper alert '$type' queued, its pairing couldn't be read")
             val builder = OneTimeWorkRequestBuilder<TamperAlertWorker>()
+                .addTag(origin.tag)
                 // #1658: no network constraint. With OSRA's VPN up, Android can leave a CONNECTED job waiting for
                 // hours while the phone is online (Redmi 4 and 10 Dec), so the alert never went out. The worker tries
                 // the POST instead. A network failure always retries (see shouldRetry), and linear backoff keeps the
@@ -698,12 +715,7 @@ class TamperAlertWorker(context: Context, params: WorkerParameters) : CoroutineW
                         accessibilityState = accessibilityState,
                         recoveryRoute = recoveryRoute,
                         recheckBeforeSend = recheckBeforeSend,
-                        originDeviceId = runCatching {
-                            EntryPointAccessors.fromApplication(
-                                context.applicationContext,
-                                WorkerEntryPoint::class.java,
-                            ).agentSettings().deviceIdSync()
-                        }.getOrNull(),
+                        originDeviceId = origin.deviceId,
                     ),
                 )
             if (AccessibilityRecoveryPolicy.shouldUseExpeditedWork(initialDelaySeconds)) {

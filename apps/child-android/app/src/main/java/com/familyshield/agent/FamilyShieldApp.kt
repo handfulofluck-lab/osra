@@ -25,8 +25,10 @@ class FamilyShieldApp : Application() {
         // #1554 (Karim, 5 Dec): OSRA's block, lock and other enforcement screens never use up screen time.
         // Each resume/pause is reported here so UsageReporter knows when one is showing.
         registerActivityLifecycleCallbacks(object : android.app.Application.ActivityLifecycleCallbacks {
-            override fun onActivityResumed(activity: android.app.Activity) =
+            override fun onActivityResumed(activity: android.app.Activity) {
                 com.familyshield.agent.telemetry.EnforcementScreenTracker.onResumed(activity.javaClass.name, instance = activity)
+                settleWaitingAlerts()
+            }
             override fun onActivityPaused(activity: android.app.Activity) =
                 com.familyshield.agent.telemetry.EnforcementScreenTracker.onPaused(activity.javaClass.name, activity)
             override fun onActivityCreated(activity: android.app.Activity, state: android.os.Bundle?) = Unit
@@ -50,6 +52,8 @@ class FamilyShieldApp : Application() {
         // Without this, a death between `clearPairing()` and dropping device admin leaves an unpaired
         // phone holding a grant nobody can remove — no device id means no poll ever calls the unlinker.
         val entry = EntryPointAccessors.fromApplication(this, WorkerEntryPoint::class.java)
+        entry.agentSettings().addPairingListener { _, _ -> settleWaitingAlerts() }
+        settleWaitingAlerts()
         // Before anything can read the server: a phone that is told protection has ended lets go at once, and one that
         // was stopped halfway finishes now.
         entry.consentState().addEndListener(entry.commandDispatcher()::releaseForProtectionEnd)
@@ -97,6 +101,14 @@ class FamilyShieldApp : Application() {
                     )
                 }
             }
+        }
+    }
+
+    /** A waiting alert stays with the pairing it belongs to. */
+    private fun settleWaitingAlerts() {
+        appScope.launch(kotlinx.coroutines.Dispatchers.IO) {
+            val settings = EntryPointAccessors.fromApplication(this@FamilyShieldApp, WorkerEntryPoint::class.java).agentSettings()
+            com.familyshield.agent.security.AlertPairing.of(this@FamilyShieldApp).settle { settings.deviceId() }
         }
     }
 }
