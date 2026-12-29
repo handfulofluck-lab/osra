@@ -17,9 +17,12 @@ import 'package:familyshield_parent/features/content/snippet_vault_modal.dart';
 import 'package:familyshield_parent/features/family/family_screen.dart';
 import 'package:familyshield_parent/features/map/family_map_screen.dart';
 import 'package:familyshield_parent/features/pairing/pair_p05_screen.dart';
+import 'package:familyshield_parent/features/plan/family_plan.dart';
+import 'package:familyshield_parent/features/plan/store_billing.dart';
 import 'package:familyshield_parent/features/rules/app_picker.dart';
 import 'package:familyshield_parent/features/settings/mfa_enroll_screen.dart';
 import 'package:familyshield_parent/features/settings/phone_verify_screen.dart';
+import 'package:familyshield_parent/features/settings/mfa_settings_screen.dart';
 import 'package:familyshield_parent/features/settings/reauth_dialog.dart';
 import 'package:familyshield_parent/features/settings/recovery_codes_screen.dart';
 import 'package:familyshield_parent/features/settings/timezone_picker_sheet.dart';
@@ -55,6 +58,12 @@ AuthState _unverified(GalleryFamily f) => AuthState(
       family: models.Family.fromJson(f.family),
     );
 
+AuthState _confirmationNotSent(GalleryFamily f) => AuthState(
+      isAuthenticated: true,
+      parent: models.Parent.fromJson({...f.parent(verified: false), 'emailVerificationSent': false}),
+      family: models.Family.fromJson(f.family),
+    );
+
 Widget _login(BuildContext _) => const LoginScreen(debug: false);
 
 Future<void> _submitLogin(ScreenDriver d) async {
@@ -72,6 +81,7 @@ final _signIn = [
   ScreenCase('no-connection.server-unavailable',
       route: '/no-connection', auth: (_) => const AuthState(waiting: SessionWait.serverUnavailable)),
   const ScreenCase('verify-email', route: '/verify-email', auth: _unverified),
+  const ScreenCase('verify-email.not-sent', route: '/verify-email', auth: _confirmationNotSent),
   const ScreenCase('welcome', route: '/welcome', auth: _signedOut),
   // A debug build also shows the server address; parents get the store build, which does not.
   ScreenCase('sign-in', screen: (_) => const LoginScreen(onboarding: true, debug: false), auth: _signedOut),
@@ -249,6 +259,12 @@ final _alerts = [
   ScreenCase('alerts.menu', route: '/alerts', open: (d) => d.tap('alerts-overflow-menu')),
   for (final id in ['sos', 'social', 'search', 'time', 'access', 'update', 'setup', 'web'])
     ScreenCase('alert-$id', route: '/alerts/al-$id'),
+  // The longest app name: the second WhatsApp on a phone.
+  ScreenCase('alert-social.second-copy',
+      route: '/alerts/al-social',
+      routes: (f) => f.routes(alerts: [
+            {...f.socialAlert, 'metadata': {...f.socialAlert['metadata'] as Map, 'secondCopy': true}},
+          ])),
   // The server had the site's name and deleted it after 90 days.
   ScreenCase('alert-web.name-deleted',
       route: '/alerts/al-web',
@@ -293,8 +309,21 @@ final _alerts = [
   ScreenCase('alert-computer-zone',
       route: '/alerts/al-computer-zone',
       routes: (f) => f.routes(me: f.me(devices: [f.mayaComputer()]), alerts: [f.computerZoneAlert])),
+  ScreenCase('alert-consent-withdrawn',
+      route: '/alerts/al-consent', routes: (f) => f.routes(alerts: [f.consentWithdrawn('Omar')])),
+  ScreenCase('alert-consent-withdrawn.no-name',
+      route: '/alerts/al-consent', routes: (f) => f.routes(alerts: [f.consentWithdrawn(null)])),
+  ScreenCase('alerts.consent-withdrawn', route: '/alerts', routes: (f) => f.routes(alerts: [f.consentWithdrawn('Omar')])),
   ScreenCase('alert-child-removed',
       route: '/alerts/al-child-removed', routes: (f) => f.routes(alerts: [f.childRemovedAlert])),
+  ScreenCase('alert-late-arrival',
+      route: '/alerts/al-late-arrival', routes: (f) => f.routes(alerts: [f.lateArrival(const Duration(hours: 2))])),
+  ScreenCase('alert-late-arrival.other-day',
+      route: '/alerts/al-late-arrival', routes: (f) => f.routes(alerts: [f.lateArrival(const Duration(hours: 50))])),
+  ScreenCase('alerts.late-arrival',
+      route: '/alerts', routes: (f) => f.routes(alerts: [f.lateArrival(const Duration(hours: 50))])),
+  ScreenCase('alert-after-restore',
+      route: '/alerts/al-after-restore', routes: (f) => f.routes(alerts: [f.afterRestoreAlert])),
   ScreenCase('alert-newer', route: '/alerts/al-newer', routes: (f) => f.routes(alerts: [f.newerAlert])),
   ScreenCase('alerts.newer', route: '/alerts', routes: (f) => f.routes(alerts: [f.newerAlert])),
   const ScreenCase('alert-missing', route: '/alerts/al-unknown'),
@@ -312,6 +341,35 @@ final _alerts = [
           }
         }),
 ];
+
+/// The server's answer in the 24 hours after a completed reset of two-step verification.
+Map<String, FakeRoute> _waitAfterReset(GalleryFamily f) {
+  Object wait(RecordedRequest _) => FakeHttpError(409, {
+        'error': 'recent_two_step_reset',
+        'retryAt': f.now.add(const Duration(hours: 23)).toUtc().toIso8601String(),
+      });
+  return {
+    ...f.routes(),
+    'DELETE /v1/devices/dev-1': wait,
+    'DELETE /v1/family/children/child-1': wait,
+    'DELETE /v1/family': wait,
+  };
+}
+
+// A computer whose Windows is too old for the waiting update (#2287).
+Map<String, FakeRoute> _oldWindows(GalleryFamily f) => f.routes(
+        me: f.me(devices: [
+      {
+        ...f.mayaPhone,
+        'platform': 'windows',
+        'model': 'Windows 10',
+        'displayName': 'Maya’s laptop',
+        'osVersion': '10.0.19045',
+        'clientApp': 'agent-desktop',
+        'clientFlavour': null,
+        'setup': {...f.mayaPhone['setup'] as Map<String, dynamic>, 'updateStatus': 'windows_too_old'},
+      },
+    ]));
 
 Map<String, FakeRoute> _iphoneOnly(GalleryFamily f) => f.routes(me: f.me(devices: [f.mayaPhone, f.omarIphone]));
 
@@ -367,12 +425,21 @@ final _child = [
     await d.tap('deviceActionsMenu-dev-1');
     await d.tap('resetPinMenuItem-dev-1');
   }),
+  ScreenCase('child.reset-pin-iphone', route: '/child/child-2', routes: _iphoneOnly, open: (d) async {
+    await d.tap('deviceActionsMenu-dev-3');
+    await d.tap('resetPinMenuItem-dev-3');
+  }),
   // #2375: this parent has no authenticator, so the page says what to do instead of asking for a code.
   ScreenCase('child.reset-pin-text-codes-only', route: '/child/child-1', routes: _textCodesOnly, open: (d) async {
     await d.tap('deviceActionsMenu-dev-1');
     await d.tap('resetPinMenuItem-dev-1');
   }),
   ScreenCase('child.remove-device-dialog', route: '/child/child-1', open: (d) => _deviceMenu(d, 'remove')),
+  ScreenCase('child.remove-device-dialog-wait', route: '/child/child-1', routes: _waitAfterReset, open: (d) async {
+    await _deviceMenu(d, 'remove');
+    await d.type('removeDevicePasswordField', 'a-made-up-password');
+    await d.tap('removeDeviceConfirmButton');
+  }),
   ScreenCase('child.remove-device-dialog-text-codes-only',
       route: '/child/child-1', routes: _textCodesOnly, open: (d) => _deviceMenu(d, 'remove')),
   // The parent closed the phone's own unlock window, or the phone has no screen lock: nothing was sent.
@@ -388,6 +455,7 @@ final _child = [
       route: '/child/child-1', open: (d) => d.tapOn(find.widgetWithText(OutlinedButton, d.l10n.windDown))),
   ScreenCase('child.apps-tab', route: '/child/child-1', open: (d) => d.tapText(d.l10n.tabApps)),
   ScreenCase('child.apps-tab-iphone', route: '/child/child-2', open: (d) => d.tapText(d.l10n.tabApps)),
+  const ScreenCase('child.computer-update-windows', route: '/child/child-1', routes: _oldWindows),
   const ScreenCase('child.iphone-only', route: '/child/child-2', routes: _iphoneOnly),
   ScreenCase('child.iphone-how-it-works-sheet', route: '/child/child-2', routes: _iphoneOnly, open: (d) async {
     await d.tapText(d.l10n.tabApps);
@@ -441,6 +509,10 @@ final _child = [
       open: (d) => d.tap('consentGrantButton')),
   const ScreenCase('child-consent-revoke', route: '/child/child-1/consent/revoke', extra: 'Maya'),
   const ScreenCase('child-remove', route: '/child/child-1/remove', extra: 'Maya'),
+  ScreenCase('child-remove.wait', route: '/child/child-1/remove', extra: 'Maya', routes: _waitAfterReset, open: (d) async {
+    await d.type('removeChildPasswordField', 'a-made-up-password');
+    await d.tap('removeChildConfirmButton');
+  }),
   const ScreenCase('child-remove.text-codes-only',
       route: '/child/child-1/remove', extra: 'Maya', routes: _textCodesOnly),
   for (final (name, result) in _notConfirmed)
@@ -627,8 +699,45 @@ const _endsForMaya = {
   'otherParents': true,
 };
 
+/// A store with made-up prices. Nothing can be bought in a picture.
+class _PictureStore implements StoreBilling {
+  const _PictureStore();
+  @override
+  PlanStore get store => PlanStore.googlePlay;
+  @override
+  Stream<List<StorePurchase>> get purchases => const Stream.empty();
+  @override
+  Future<List<PlanOffer>> offers() async => const [
+        PlanOffer(period: PlanPeriod.monthly, price: r'$1.23'),
+        PlanOffer(period: PlanPeriod.yearly, price: r'$12.34'),
+      ];
+  @override
+  Future<bool> buy(PlanOffer offer, {required String accountId}) async => false;
+  @override
+  Future<void> restore() async {}
+  @override
+  Future<void> finish(StorePurchase purchase) async {}
+  @override
+  Future<bool> manage() async => false;
+}
+
+/// A build that can sell the family plan.
+final _planOn = [
+  planEnabledProvider.overrideWithValue(true),
+  storeBillingProvider.overrideWithValue(const _PictureStore()),
+];
+
+Map<String, dynamic> _noPlan({bool owner = true}) => {
+      'plan': null, 'status': 'none', 'until': null, 'auto_renews': false, 'source': null, 'manage_on': null,
+      if (owner) 'store_account_id': '0123456789abcdef0123456789abcdef',
+    };
+
 final _settings = [
   const ScreenCase('settings', route: '/settings'),
+  ScreenCase('settings-plan',
+      route: '/settings/plan',
+      overrides: _planOn,
+      routes: (_) => {'GET /v1/family/entitlement': (_) => _noPlan()}),
   ScreenCase('settings.sign-out-everywhere-dialog',
       route: '/settings', open: (d) => d.tap('settingsRow-signOutAll')),
   ScreenCase('settings.sign-out-failed',
@@ -671,6 +780,12 @@ final _settings = [
   ScreenCase('settings-privacy.choose-child-sheet',
       route: '/settings/privacy', open: (d) => d.tap('privacyConsent')),
   const ScreenCase('settings-delete-account', route: '/settings/delete-account'),
+  ScreenCase('settings-delete-account.wait', route: '/settings/delete-account', routes: _waitAfterReset, open: (d) async {
+    await d.type('deleteAccountConfirm', 'parent@example.com');
+    await d.tap('deleteAccountSubmit');
+    await d.type('reauthPassword', 'a-made-up-password');
+    await d.tap('reauthConfirm');
+  }),
   const ScreenCase('settings-delete-account.text-codes-only', route: '/settings/delete-account', routes: _textCodesOnly),
 ];
 
@@ -686,15 +801,47 @@ Map<String, FakeRoute> _twoStepOn(GalleryFamily f, {bool authenticator = true}) 
           },
     };
 
+Map<String, FakeRoute> _textOnly(GalleryFamily f) => {
+      ..._twoStepOn(f),
+      'GET /v1/auth/mfa/status': (_) => {
+            'mfaEnabled': true,
+            'totpEnabled': false,
+            'mfaSmsEnabled': true,
+            'phoneVerified': true,
+            'maskedPhone': '+971 •• ••• ••12',
+            'otpChannel': 'whatsapp',
+          },
+    };
 Map<String, FakeRoute> _textCodesOnly(GalleryFamily f) => _twoStepOn(f, authenticator: false);
 
 final _twoStep = [
   const ScreenCase('settings-mfa', route: '/settings/mfa'),
-  const ScreenCase('settings-mfa.on', route: '/settings/mfa', routes: _twoStepOn),
-  for (final passwordOnly in [false, true])
-    ScreenCase('settings-mfa.confirm-dialog${passwordOnly ? '-password-only' : ''}',
-        route: '/settings/mfa', open: (d) => d.show((c) => showReauthDialog(c, passwordOnly: passwordOnly))),
-  ScreenCase('mfa-set-up', screen: (_) => const MfaEnrollScreen()),
+  ScreenCase('settings-mfa.on', screen: (_) => const MfaSettingsScreen(mfaEnabledOverride: true), routes: _twoStepOn),
+  ScreenCase('settings-mfa.confirm-dialog',
+      route: '/settings/mfa', open: (d) => d.show((c) => showReauthDialog(c))),
+  ScreenCase('settings-mfa.confirm-dialog-both',
+      screen: (_) => const MfaSettingsScreen(mfaEnabledOverride: true),
+      routes: _twoStepOn,
+      open: (d) => d.tap('mfaRegenerateButton')),
+  ScreenCase('settings-mfa.confirm-dialog-password-only',
+      route: '/settings/mfa', routes: _textOnly, open: (d) => d.tap('mfaRegenerateButton')),
+  ScreenCase('mfa-set-up.confirm-dialog', screen: (_) => const MfaEnrollScreen(), routes: _textOnly),
+  ScreenCase('mfa-set-up',
+      screen: (_) => const MfaEnrollScreen(),
+      routes: _textOnly,
+      open: (d) async {
+        await d.type('reauthPassword', 'a-made-up-password');
+        await d.tap('reauthConfirm');
+      }),
+  ScreenCase('mfa-set-up.no-longer-works',
+      screen: (_) => const MfaEnrollScreen(),
+      routes: (f) => {..._textOnly(f), 'POST /v1/auth/mfa/verify': (_) => const FakeHttpError(400, {'error': 'mfa_not_enrolled'})},
+      open: (d) async {
+        await d.type('reauthPassword', 'a-made-up-password');
+        await d.tap('reauthConfirm');
+        await d.type('mfaEnrollCode', '123456');
+        await d.tap('mfaVerifyButton');
+      }),
   ScreenCase('mfa-recovery-codes',
       screen: (_) => const RecoveryCodesScreen(
           batch: models.RecoveryCodeBatch(codes: GalleryFamily.recoveryCodes, sessionKept: true))),

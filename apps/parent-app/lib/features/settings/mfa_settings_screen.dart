@@ -48,22 +48,17 @@ class _MfaSettingsScreenState extends ConsumerState<MfaSettingsScreen> {
     if (mounted) ref.invalidate(phoneMfaStatusProvider);
   }
 
-  /// True only when the server says this parent has no authenticator app, so
-  /// the password is the only proof the API can accept. Unknown (the status
-  /// call failed) keeps both fields, which is never wrong, only less tidy.
-  Future<bool> _passwordOnly() async {
-    try {
-      final status = await ref.read(phoneMfaStatusProvider.future);
-      return !status.totpEnabled;
-    } catch (_) {
-      return false;
-    }
-  }
-
   Future<void> _regenerate() async {
-    final passwordOnly = await _passwordOnly();
+    setState(() => _error = null);
+    final ask = await askForMfaChange(ref);
     if (!mounted) return;
-    final proof = await showReauthDialog(context, passwordOnly: passwordOnly);
+    if (ask == null) {
+      setState(() => _error = MfaFailureKind.network);
+      return;
+    }
+    final passwordOnly = ask == ReauthAsk.password;
+    final proof = await showReauthDialog(context,
+        ask: ask, explanation: passwordOnly ? context.l10n.mfaReauthPasswordExplanation : null);
     if (proof == null) return;
     if (!mounted) return;
     setState(() {
