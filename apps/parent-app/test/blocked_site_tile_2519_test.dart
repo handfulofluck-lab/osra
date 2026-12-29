@@ -237,22 +237,22 @@ void main() {
     );
   }
 
-  testWidgets('#2519 P-14 Alerts list hides site on 3-try card when withheld, deleted, or off', (tester) async {
-    for (final entry in const [
-      ('al-web-withheld', {'domain': 'youtube.com', 'siteNameWithheld': true, 'bodyKey': 'alertBodyWebThreat'}),
-      ('al-web-deleted', {'domain': 'youtube.com', 'siteNameDeleted': true, 'bodyKey': 'alertBodyWebThreat'}),
-      ('al-web-off', {'bodyKey': 'alertBodyWebThreat'}),
-    ]) {
+  for (final entry in const [
+    ('withheld', 'al-web-withheld', {'domain': 'youtube.com', 'siteNameWithheld': true, 'bodyKey': 'alertBodyWebThreat'}),
+    ('deleted', 'al-web-deleted', {'domain': 'youtube.com', 'siteNameDeleted': true, 'bodyKey': 'alertBodyWebThreat'}),
+    ('off', 'al-web-off', {'bodyKey': 'alertBodyWebThreat'}),
+  ]) {
+    testWidgets('#2519 P-14 Alerts list hides site on 3-try card when ${entry.$1}', (tester) async {
       await tester.pumpWidget(wrapP14([
-        webAlertJson(id: entry.$1, attemptCount: 3, metadata: entry.$2),
+        webAlertJson(id: entry.$2, attemptCount: 3, metadata: entry.$3),
       ]));
       await flush(tester);
 
-      expect(find.byKey(ValueKey('p14-row-${entry.$1}')), findsOneWidget);
-      expect(find.byKey(ValueKey('p14-blocked-site-${entry.$1}')), findsNothing);
+      expect(find.byKey(ValueKey('p14-row-${entry.$2}')), findsOneWidget);
+      expect(find.byKey(ValueKey('p14-blocked-site-${entry.$2}')), findsNothing);
       expect(find.textContaining('youtube'), findsNothing);
       expect(find.textContaining('3 times'), findsOneWidget);
       expect(tester.takeException(), isNull);
-    }
-  });
+    });
+  }
 }

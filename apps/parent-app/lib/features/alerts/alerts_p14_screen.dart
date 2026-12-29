@@ -907,11 +907,13 @@ class _P14AlertRowCard extends ConsumerWidget {
                           ),
                           const SizedBox(width: 5),
                         ],
-                        Text(
-                          levelLabel,
-                          style: theme.textTheme.labelSmall?.copyWith(
-                            color: levelColor,
-                            fontWeight: FontWeight.w700,
+                        Flexible(
+                          child: Text(
+                            levelLabel,
+                            style: theme.textTheme.labelSmall?.copyWith(
+                              color: levelColor,
+                              fontWeight: FontWeight.w700,
+                            ),
                           ),
                         ),
                       ],
