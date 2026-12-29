@@ -1,0 +1,1 @@
+- **OSRA Kids (Android):** Retrying a failed app-access request on the block screen now reuses the same pending `requestId` UUID for the same child/enrollment and app so an ambiguous lost-reply retry maps to a single parent question and push instead of creating a duplicate.
