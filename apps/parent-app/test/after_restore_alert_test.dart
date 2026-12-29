@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:familyshield_parent/api/models.dart';
 import 'package:familyshield_parent/app.dart';
+import 'package:familyshield_parent/core/ltr_isolate.dart';
 import 'package:familyshield_parent/features/alerts/alert_detail_screen.dart';
 import 'package:familyshield_parent/features/alerts/alerts_p14_screen.dart';
 import 'package:familyshield_parent/features/children/child_detail_screen.dart';
@@ -72,11 +73,19 @@ void main() {
     }
   });
 
+  // Mutant: isolate the name only. At 200 % text it breaks after the slash.
+  test('a short time zone name stays in one piece, a long one may break after a slash', () {
+    expect(ltrIsolateZone('Asia/Dubai'), '\u2066Asia/\u2060Dubai\u2069');
+    expect(ltrIsolateZone('Asia/Kuala_Lumpur'), contains('\u2060'));
+    expect(ltrIsolateZone('America/Argentina/Buenos_Aires'), '\u2066America/Argentina/Buenos_Aires\u2069');
+    expect(ltrIsolateZone('UTC'), '\u2066UTC\u2069');
+  });
+
   test('both times are the family\'s, with the zone named', () {
     String first(String code, [Map<String, dynamic> params = const {}]) => body(code, params).split('\n\n').first;
-    expect(first('en'), contains('between 27 Dec 2026, \u206802:30\u2069 (\u2066Asia/Dubai\u2069) and 27 Dec 2026, \u206813:05\u2069 (\u2066Asia/Dubai\u2069)'));
+    expect(first('en'), contains('between 27 Dec 2026, \u206802:30\u2069 (\u2066Asia/\u2060Dubai\u2069) and 27 Dec 2026, \u206813:05\u2069 (\u2066Asia/\u2060Dubai\u2069)'));
     // "day" stands before each time, so the name of the day follows.
-    expect(first('ar'), contains('بين يوم الأحد 27 ديسمبر 2026 في \u206802:30\u2069 بتوقيت \u2066Asia/Dubai\u2069'));
+    expect(first('ar'), contains('بين يوم الأحد 27 ديسمبر 2026 في \u206802:30\u2069 بتوقيت \u2066Asia/\u2060Dubai\u2069'));
     for (final code in kSupportedLanguageCodes) {
       expect(first(code), contains(code == 'id' ? '\u206802.30\u2069' : '\u206802:30\u2069'), reason: code);
       expect(first(code), contains(code == 'id' ? '\u206813.05\u2069' : '\u206813:05\u2069'), reason: code);

@@ -22,6 +22,13 @@ String ltrIsolateHost(String value) => ltrIsolate(value.replaceAll('.', '.\u{200
 /// zero-width break after `@`. Keeping `ltrIsolate` around the address preserves Latin ordering in RTL.
 String ltrIsolateEmail(String value) => ltrIsolate(value.replaceAll('@', '@\u{200B}'));
 
+/// A time zone name, such as `Asia/Dubai`, for display: left-to-right isolated and never broken after the slash.
+///
+/// A longer name, such as `America/Argentina/Buenos_Aires`, keeps that break, because it can't fit on one line of a
+/// small phone with the largest text.
+String ltrIsolateZone(String value) =>
+    ltrIsolate(value.length <= 17 ? value.replaceAll('/', '/\u{2060}') : value);
+
 final RegExp _rtlScriptPattern = RegExp(r'[\u0590-\u08FF\uFB1D-\uFDFF\uFE70-\uFEFF]');
 
 /// Directional isolate for a device label (either a hardware model or a parent-authored name, #1574).

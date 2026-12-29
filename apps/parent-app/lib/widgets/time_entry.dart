@@ -61,7 +61,7 @@ String phoneClockTime(BuildContext context, TimeOfDay at) {
 String phoneDayAndClock(BuildContext context, DateTime at, {DateFormat? day}) {
   final local = at.toLocal();
   final date = normalizeDigits((day ?? DateFormat.yMMMd(context.localeName)).format(local));
-  return firstStrongIsolate('$date ${phoneClockLabel(context, local)}');
+  return firstStrongIsolate(context.l10n.phoneDayAndTime(date, phoneClockLabel(context, local)));
 }
 
 class _TimeEntryDialog extends StatefulWidget {

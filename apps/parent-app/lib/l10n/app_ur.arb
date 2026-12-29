@@ -1074,6 +1074,7 @@
   "alertAtTime": "بوقت {time}",
   "alertYesterdayAtTime": "گزشتہ کل بوقت {time}",
   "alertOnDateAtTime": "{date}، بوقت {time}",
+  "phoneDayAndTime": "{day} {time}",
   "alertDetailSent": "ارسال: {when}",
   "alertDetailRecorded": "OSRA نے ریکارڈ کیا: {when}",
   "alertDeviceRestartedBodyMinutes": "{device} {when} دوبارہ شروع ہوا اور {minutes, plural, =0{ایک منٹ سے کم وقت میں} =1{1 منٹ بعد} other{{minutes} منٹ بعد}} واپس آ گیا۔",

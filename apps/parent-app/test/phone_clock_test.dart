@@ -71,6 +71,13 @@ void main() {
           expect(shown, contains(clock));
           expect(shown, isNot(matches(RegExp('[٠-٩۰-۹]'))));
         }
+        // Mutant: put only a space between them in Arabic, and "2026 9:05" reads as one number.
+        if (locale.languageCode == 'ar') {
+          expect(phoneDayAndClock(context, at), '\u206814 نوفمبر 2026 الساعة $clock\u2069');
+        } else {
+          expect(phoneDayAndClock(context, at), endsWith(' $clock\u2069'));
+          expect(phoneDayAndClock(context, at), isNot(contains('الساعة')));
+        }
         if (locale.languageCode == 'en') expect(clock, contains(use24 ? '21:05' : '9:05\u00A0PM'));
       });
     }

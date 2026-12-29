@@ -19,7 +19,7 @@ String? afterRestoreBody(Map<String, dynamic> params, AppLocalizations l10n, Str
   // Both parents read the same times, and the same as in the email: the family's, with the zone named.
   // Only 12 or 24 hours follows this parent's own phone (#1613).
   final zone = _location(params['timeZone']);
-  String when(DateTime at) => l10n.alertAfterRestoreTime(_dateAndClock(tz.TZDateTime.from(at, zone), localeName, use24Hour), ltrIsolate(zone.name));
+  String when(DateTime at) => l10n.alertAfterRestoreTime(_dateAndClock(tz.TZDateTime.from(at, zone), localeName, use24Hour), ltrIsolateZone(zone.name));
   return [
     l10n.alertBodyAfterRestoreCheckSettings(when(from), when(to)),
     l10n.alertAfterRestoreRules,
