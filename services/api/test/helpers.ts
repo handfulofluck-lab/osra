@@ -68,6 +68,8 @@ export const MOCKED_MODELS = [
   "activityEventReceipt",
   "activityGapCounter",
   "pinOpening",
+  "computerZone",
+  "computerZoneAnswer",
   "socialLineSeen",
   "alertSummarySkip",
   "accountDeletionToken",
@@ -131,6 +133,12 @@ export function evalSessionVersionScript(
 ): Promise<unknown> | undefined {
   if (typeof script !== "string") return undefined;
   const k = String(key ?? "");
+  // #894, `lib/pendingAuthenticator.ts`: every mock of `eval` comes through here.
+  if (script.startsWith("-- osra:take-pending-authenticator\n")) {
+    return (async () => ((await redis.get(k)) === floorArg ? redis.del(k) : 0))();
+  }
+  if (script.startsWith("-- osra:take-proof-attempt\n")) return redis.incrby(k, 1);
+  if (script.startsWith("-- osra:return-proof-attempt\n")) return redis.incrby(k, -1);
   const floor = Number(floorArg ?? 0);
   if (script.startsWith("-- osra:session-version-floor\n")) {
     const allowCreate = allowCreateArg === undefined ? true : String(allowCreateArg) === "1";
@@ -209,6 +217,16 @@ export class MockRedis {
     hash[field] = String(Number(hash[field] ?? 0) + increment);
     this.hashes.set(key, hash);
     return Number(hash[field]);
+  });
+  hset = vi.fn(async (key: string, field: string, value: string) => {
+    this.hashes.set(key, { ...this.hashes.get(key), [field]: value });
+    return 1;
+  });
+  hdel = vi.fn(async (key: string, field: string) => {
+    const hash = this.hashes.get(key);
+    if (!hash || !(field in hash)) return 0;
+    delete hash[field];
+    return 1;
   });
   hgetall = vi.fn(async (key: string) => this.hashes.get(key) ?? {});
   /**
@@ -340,7 +358,11 @@ export function resetPrismaMock(): void {
   // Child-scoped fan-outs (rules_updated, consent_revoked) iterate the child's devices.
   prismaMock.device.findMany.mockResolvedValue([]);
   prismaMock.childInternetOperation.findUnique.mockResolvedValue(null);
+  prismaMock.locationPing.findMany.mockResolvedValue([]);
   // An upload writes its positions in one statement and gets the rows back.
+  // Nothing of this upload is stored yet, so no item counts as sent again.
+  prismaMock.locationPing.findMany.mockResolvedValue([]);
+  prismaMock.activityEvent.findMany.mockResolvedValue([]);
   prismaMock.locationPing.createManyAndReturn.mockImplementation(async ({ data }: { data: unknown[] }) =>
     data.map((row, index) => ({ id: `ping-${index + 1}`, ...(row as object) })));
   prismaMock.deviceCommand.createManyAndReturn.mockResolvedValue([]);

@@ -132,10 +132,27 @@ object CommsSmsScanPolicy {
         }
     }
 
-    /** Redacts PII with [TextRedaction] and caps the result to [MAX_SCAN_TEXT_UTF8_BYTES] UTF-8 bytes. */
-    fun redactAndBound(rawBody: String?, maxUtf8Bytes: Int = MAX_SCAN_TEXT_UTF8_BYTES): String? {
+    /**
+     * Redacts PII with [TextRedaction] and caps the result to [MAX_SCAN_TEXT_UTF8_BYTES] UTF-8 bytes.
+     *
+     * Only the beginning is redacted ([SmsPreviewPolicy.MAX_LOOKED_AT]). If redacting fails, this text is not checked:
+     * the raw one never leaves.
+     */
+    fun redactAndBound(
+        rawBody: String?,
+        maxUtf8Bytes: Int = MAX_SCAN_TEXT_UTF8_BYTES,
+        redact: (String) -> String = TextRedaction::redact,
+    ): String? {
         val trimmed = rawBody?.trim()?.takeIf { it.isNotEmpty() } ?: return null
-        val redacted = TextRedaction.redact(trimmed).trim().takeIf { it.isNotEmpty() } ?: return null
+        // One long word has no safe place to stop, and it must still be checked.
+        val lookedAt = SmsPreviewPolicy.beginning(trimmed).ifBlank { trimmed.take(SmsPreviewPolicy.MAX_LOOKED_AT) }
+        val redacted = try {
+            redact(lookedAt)
+        } catch (_: Exception) {
+            return null
+        } catch (_: StackOverflowError) {
+            return null
+        }.trim().takeIf { it.isNotEmpty() } ?: return null
         return truncateUtf8(redacted, maxUtf8Bytes).trim().takeIf { it.isNotEmpty() }
     }
 

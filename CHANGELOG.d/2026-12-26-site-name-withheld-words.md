@@ -1,0 +1,3 @@
+### An alert without its site's name says who can give access
+- When the server leaves a site's name out for a parent whose access doesn't include it (`siteNameWithheld`), the Parent app says "Your family owner can give you access to site names." under a blocked site, and "{child} opened a site that may not suit their age." for a site that may not suit the child's age. In seven languages. Nothing changes without that mark.
+- With large text on a narrow phone, the title of an open alert no longer breaks inside a word (for example in Turkish and Indonesian): it gets just small enough for its longest word.

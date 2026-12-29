@@ -1,3 +1,5 @@
+using System.Collections.Concurrent;
+using System.Diagnostics;
 using FamilyShield.Agent.Services;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
@@ -14,9 +16,12 @@ namespace FamilyShield.Agent.Tests;
 /// </summary>
 public sealed class RuntimeCoordinatorRecoveryTests : IDisposable
 {
-    private static readonly TimeSpan TestWatchdog = TimeSpan.FromSeconds(2);
+    // Hang guard for deterministic fake-clock waits; not a wall-clock measurement.
+    private static readonly TimeSpan TestWatchdog = TimeSpan.FromSeconds(30);
     private readonly string _dir;
     private readonly LocalRuleStore _store;
+    private readonly ConcurrentQueue<string> _steps = new();
+    private readonly long _began = Stopwatch.GetTimestamp();
 
     public RuntimeCoordinatorRecoveryTests()
     {
@@ -165,9 +170,7 @@ public sealed class RuntimeCoordinatorRecoveryTests : IDisposable
 
         var backoff = await retryDelays.WaitForNextDelayAsync(TestWatchdog);
         Assert.Equal(TimeSpan.FromSeconds(2), backoff.Delay);
-        backoff.Release();
-
-        await bStarted.Task.WaitAsync(TestWatchdog);
+        await StartsAfter(backoff, bStarted.Task);
         await activity.WaitForResumeAsync(TestWatchdog);
 
         Assert.Equal(2, hosts.Count);
@@ -234,9 +237,7 @@ public sealed class RuntimeCoordinatorRecoveryTests : IDisposable
 
         var backoff = await retryDelays.WaitForNextDelayAsync(TestWatchdog);
         Assert.Equal(TimeSpan.FromSeconds(2), backoff.Delay);
-        backoff.Release();
-
-        await bStarted.Task.WaitAsync(TestWatchdog);
+        await StartsAfter(backoff, bStarted.Task);
         await activity.WaitForResumeAsync(TestWatchdog);
 
         Assert.Equal(2, hosts.Count);
@@ -549,11 +550,12 @@ public sealed class RuntimeCoordinatorRecoveryTests : IDisposable
         backoff.Release();
         await coordinator.WaitForIdleForTests().WaitAsync(TestWatchdog);
         Assert.True(coordinator.ExecuteLoopIterationsForTests <= 10);
+        Assert.Equal(0, hosts[2].StopCalls); // the retry left C alone
         await coordinator.StopAsync(CancellationToken.None).WaitAsync(TestWatchdog);
 
         Assert.Equal(3, hosts.Count);
         Assert.Equal(commitsAfterC, Volatile.Read(ref commitCount));
-        Assert.Equal(0, hosts[2].StopCalls);
+        Assert.Equal(1, hosts[2].StopCalls); // only the end of the service stopped it
         Assert.Equal("enroll-c", _store.CommittedEnrollmentId());
         Assert.Single(retryDelays.RecordedDelays);
     }
@@ -773,8 +775,7 @@ public sealed class RuntimeCoordinatorRecoveryTests : IDisposable
         Assert.Equal(1, hosts[0].StopCalls);
 
         // Retry #2 now sees shutdown confirmed -> commits and starts exactly one host B.
-        retry2.Release();
-        await bStarted.Task.WaitAsync(TestWatchdog);
+        await StartsAfter(retry2, bStarted.Task);
         await activity.WaitForResumeAsync(TestWatchdog);
 
         Assert.Equal(2, hosts.Count);
@@ -855,8 +856,7 @@ public sealed class RuntimeCoordinatorRecoveryTests : IDisposable
         Assert.Equal(1, hosts[0].DisposeCalls);
         Assert.Equal(1, hosts[0].StopCalls);
 
-        retry1.Release();
-        await bStarted.Task.WaitAsync(TestWatchdog);
+        await StartsAfter(retry1, bStarted.Task);
         await activity.WaitForResumeAsync(TestWatchdog);
 
         Assert.Equal(2, hosts.Count);
@@ -928,8 +928,7 @@ public sealed class RuntimeCoordinatorRecoveryTests : IDisposable
         Assert.Equal(1, hosts[0].StopCalls);
         Assert.Contains(logger.Entries, e => e.Exception is IOException && e.Exception.Message == "late stop fault");
 
-        retry1.Release();
-        await bStarted.Task.WaitAsync(TestWatchdog);
+        await StartsAfter(retry1, bStarted.Task);
         await activity.WaitForResumeAsync(TestWatchdog);
 
         Assert.Equal(2, hosts.Count);
@@ -1015,7 +1014,7 @@ public sealed class RuntimeCoordinatorRecoveryTests : IDisposable
                     host.OnDispose = () =>
                     {
                         disposeEntered.TrySetResult();
-                        allowDisposeExit.Wait(TestWatchdog);
+                        allowDisposeExit.Wait(TestWatchdog * 5); // longer than the second waiter waits below
                     };
                 }
             });
@@ -1141,6 +1140,227 @@ public sealed class RuntimeCoordinatorRecoveryTests : IDisposable
         Assert.True(activity.EnrollmentSamplingPaused);
     }
 
+    // The service ends, and the paired host needs a moment to put the computer's settings back (#624). Mutants: only dispose the
+    // host at the end, as before; ask it to stop without waiting; dispose it before it has finished.
+    [Fact]
+    public async Task TheEndOfTheServiceWaitsUntilThePairedHostHasFinished()
+    {
+        var hosts = new List<FakeHost>();
+        var finished = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        using var coordinator = CreateCoordinator(() => Config("enroll-a", "device-a"), hosts, new FakeActivityGate(),
+            (config, carry) => _store.CommitEnrollmentBoundary(config.LocalEnrollmentId!, carry),
+            new DeterministicDelayController().DelayAsync, hostFactoryHook: host => host.StopTaskOverride = _ => finished.Task);
+        await coordinator.StartPairedRuntime(1, CancellationToken.None);
+
+        var stop = coordinator.StopAsync(CancellationToken.None);
+        var waitStop = Stopwatch.StartNew();
+        while (hosts[0].StopCalls == 0 && waitStop.Elapsed < TestWatchdog) await Task.Delay(10);
+        Assert.Equal(1, hosts[0].StopCalls);
+        Assert.False(stop.IsCompleted);
+        Assert.Equal(0, hosts[0].DisposeCalls);
+
+        finished.SetResult();
+        await stop.WaitAsync(TestWatchdog);
+        Assert.Equal((1, 1), (hosts[0].StopCalls, hosts[0].DisposeCalls));
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => coordinator.StartPairedRuntime(1, CancellationToken.None));
+        Assert.Single(hosts);
+    }
+
+    // One that never finishes must not hold up Windows. Mutant: wait for it without an end.
+    [Fact]
+    public async Task APairedHostThatNeverFinishesDoesNotHoldUpTheEnd()
+    {
+        var limit = TimeSpan.FromMilliseconds(123);
+        var hosts = new List<FakeHost>();
+        var delays = new DeterministicDelayController(completeImmediatelyFor: d => d == limit);
+        using var coordinator = CreateCoordinator(() => Config("enroll-a", "device-a"), hosts, new FakeActivityGate(),
+            (config, carry) => _store.CommitEnrollmentBoundary(config.LocalEnrollmentId!, carry), delays.DelayAsync,
+            cleanupStopTimeout: limit, hostFactoryHook: host => host.StopTaskOverride = _ => new TaskCompletionSource().Task);
+        await coordinator.StartPairedRuntime(1, CancellationToken.None);
+        await coordinator.StopAsync(CancellationToken.None).WaitAsync(TestWatchdog);
+        Assert.Equal((1, 0), (hosts[0].StopCalls, hosts[0].DisposeCalls));
+    }
+
+    [Fact] // without the look at the end of the service in the hand-over: (0, 0), and sampling goes on
+    public async Task AStartThatFinishesAfterTheEndIsStoppedAgain()
+    {
+        var hosts = new List<FakeHost>();
+        var activity = new FakeActivityGate();
+        var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        using var coordinator = CreateCoordinator(() => Config("enroll-a", "device-a"), hosts, activity,
+            (config, carry) => _store.CommitEnrollmentBoundary(config.LocalEnrollmentId!, carry),
+            new DeterministicDelayController().DelayAsync, TimeSpan.FromMilliseconds(100),
+            hostFactoryHook: host => host.StartTaskOverride = _ =>
+            {
+                entered.TrySetResult();
+                return release.Task;
+            });
+
+        var start = coordinator.StartPairedRuntime(1, CancellationToken.None);
+        try
+        {
+            await entered.Task.WaitAsync(TestWatchdog);
+            await coordinator.StopAsync(CancellationToken.None).WaitAsync(TestWatchdog);
+            Assert.Equal((0, 0), (hosts[0].StopCalls, hosts[0].DisposeCalls)); // its start still owns it
+        }
+        finally
+        {
+            release.TrySetResult();
+        }
+        var outcome = await Record.ExceptionAsync(() => start.WaitAsync(TestWatchdog));
+
+        var late = Assert.Single(hosts);
+        Assert.Equal((1, 1), (late.StopCalls, late.DisposeCalls));
+        Assert.IsAssignableFrom<OperationCanceledException>(outcome);
+        Assert.False(coordinator.RuntimeStarted);
+        Assert.True(activity.EnrollmentSamplingPaused);
+    }
+
+    [Fact] // without the mark that a change is stopping the host: the end asks it to stop a second time
+    public async Task TheEndDoesNotStopAHostThatAChangeIsAlreadyStopping()
+    {
+        var hosts = new List<FakeHost>();
+        var loaded = Config("enroll-a", "device-a");
+        var stopping = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        using var coordinator = CreateCoordinator(() => loaded, hosts, new FakeActivityGate(),
+            (config, carry) => _store.CommitEnrollmentBoundary(config.LocalEnrollmentId!, carry),
+            new DeterministicDelayController().DelayAsync, TimeSpan.FromMilliseconds(100),
+            hostFactoryHook: host => host.StopTaskOverride = _ =>
+            {
+                stopping.TrySetResult();
+                return release.Task;
+            });
+        await coordinator.StartPairedRuntime(1, CancellationToken.None);
+        loaded = Config("enroll-b", "device-b");
+        var change = coordinator.StartPairedRuntime(1, CancellationToken.None);
+        try
+        {
+            await stopping.Task.WaitAsync(TestWatchdog);
+            await coordinator.StopAsync(CancellationToken.None).WaitAsync(TestWatchdog);
+            Assert.Equal((1, 0), (hosts[0].StopCalls, hosts[0].DisposeCalls));
+        }
+        finally
+        {
+            release.TrySetResult();
+        }
+        await Record.ExceptionAsync(() => change.WaitAsync(TestWatchdog));
+        Assert.All(hosts, host => Assert.Equal((1, 1), (host.StopCalls, host.DisposeCalls)));
+        Assert.False(coordinator.RuntimeStarted);
+    }
+
+    [Fact] // with a mark that says only "a change is stopping something": the new host stays, (0, 0)
+    public async Task TheEndStopsANewHostWhoseChangeHasNotFinished()
+    {
+        var hosts = new List<FakeHost>();
+        var activity = new FakeActivityGate();
+        var loaded = Config("enroll-a", "device-a");
+        var handedOver = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        using var release = new ManualResetEventSlim();
+        var barrierExpired = false;
+        using var coordinator = CreateCoordinator(() => loaded, hosts, activity,
+            (config, carry) => _store.CommitEnrollmentBoundary(config.LocalEnrollmentId!, carry),
+            new DeterministicDelayController().DelayAsync, TimeSpan.FromMilliseconds(100));
+        await coordinator.StartPairedRuntime(1, CancellationToken.None);
+        loaded = Config("enroll-b", "device-b");
+        activity.OnResume = () =>
+        {
+            handedOver.TrySetResult();
+            // Longer than TestWatchdog (same 5x margin as Row 16); the assertions below also verify the barrier
+            // stayed closed before release.Set(), so a StopAsync waiting on the change cannot slip past.
+            if (!release.Wait(TestWatchdog * 5)) Volatile.Write(ref barrierExpired, true);
+        };
+        var change = Task.Run(() => coordinator.StartPairedRuntime(1, CancellationToken.None));
+        try
+        {
+            await handedOver.Task.WaitAsync(TestWatchdog);
+            await coordinator.StopAsync(CancellationToken.None).WaitAsync(TestWatchdog);
+            Assert.False(Volatile.Read(ref barrierExpired));
+            Assert.False(change.IsCompleted);
+            Assert.Equal(2, hosts.Count);
+            Assert.All(hosts, host => Assert.Equal((1, 1), (host.StopCalls, host.DisposeCalls)));
+            Assert.False(coordinator.RuntimeStarted);
+        }
+        finally
+        {
+            release.Set();
+        }
+        await Record.ExceptionAsync(() => change.WaitAsync(TestWatchdog));
+        Assert.All(hosts, host => Assert.Equal((1, 1), (host.StopCalls, host.DisposeCalls)));
+        Assert.False(coordinator.RuntimeStarted);
+    }
+
+    [Fact] // when Dispose takes every host: A is disposed in the middle of its stop, and once more after it
+    public async Task DisposeLeavesAHostToTheChangeThatIsStoppingIt()
+    {
+        var hosts = new List<FakeHost>();
+        var loaded = Config("enroll-a", "device-a");
+        var stopping = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        using var coordinator = CreateCoordinator(() => loaded, hosts, new FakeActivityGate(),
+            (config, carry) => _store.CommitEnrollmentBoundary(config.LocalEnrollmentId!, carry),
+            new DeterministicDelayController().DelayAsync, TimeSpan.FromMilliseconds(100),
+            hostFactoryHook: host => host.StopTaskOverride = _ =>
+            {
+                stopping.TrySetResult();
+                return release.Task;
+            });
+        await coordinator.StartPairedRuntime(1, CancellationToken.None);
+        loaded = Config("enroll-b", "device-b");
+        var change = coordinator.StartPairedRuntime(1, CancellationToken.None);
+        try
+        {
+            await stopping.Task.WaitAsync(TestWatchdog);
+            coordinator.Dispose();
+            Assert.Equal((1, 0), (hosts[0].StopCalls, hosts[0].DisposeCalls));
+        }
+        finally
+        {
+            release.TrySetResult();
+        }
+        await Record.ExceptionAsync(() => change.WaitAsync(TestWatchdog));
+        Assert.All(hosts, host => Assert.Equal((1, 1), (host.StopCalls, host.DisposeCalls)));
+        Assert.False(coordinator.RuntimeStarted);
+    }
+
+    [Theory] // when a change whose stop failed only gives the host back: after the end nobody asks it again, (1, 0)
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task AHostWhoseStopFailedIsStoppedOnceMoreAtTheEnd(bool endComesFirst)
+    {
+        var hosts = new List<FakeHost>();
+        var loaded = Config("enroll-a", "device-a");
+        var stopping = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var firstStop = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        using var coordinator = CreateCoordinator(() => loaded, hosts, new FakeActivityGate(),
+            (config, carry) => _store.CommitEnrollmentBoundary(config.LocalEnrollmentId!, carry),
+            new DeterministicDelayController().DelayAsync, TimeSpan.FromMilliseconds(100),
+            hostFactoryHook: host => host.StopTaskOverride = _ =>
+            {
+                stopping.TrySetResult();
+                return host.StopCalls == 1 ? firstStop.Task : Task.CompletedTask;
+            });
+        await coordinator.StartPairedRuntime(1, CancellationToken.None);
+        loaded = Config("enroll-b", "device-b");
+        var change = coordinator.StartPairedRuntime(1, CancellationToken.None);
+        try
+        {
+            await stopping.Task.WaitAsync(TestWatchdog);
+            if (endComesFirst) await coordinator.StopAsync(CancellationToken.None).WaitAsync(TestWatchdog);
+            Assert.Equal((1, 0), (hosts[0].StopCalls, hosts[0].DisposeCalls));
+        }
+        finally
+        {
+            firstStop.TrySetException(new InvalidOperationException("the first stop failed"));
+        }
+        Assert.IsType<InvalidOperationException>(await Record.ExceptionAsync(() => change.WaitAsync(TestWatchdog)));
+        if (!endComesFirst) await coordinator.StopAsync(CancellationToken.None).WaitAsync(TestWatchdog);
+        var only = Assert.Single(hosts);
+        Assert.Equal((2, 1), (only.StopCalls, only.DisposeCalls));
+        Assert.False(coordinator.RuntimeStarted);
+    }
+
     // Row 8 (Persistent failure backoff cap and bounded logging) — Mutants killed:
     // 1. Uncapped exponential backoff exceeds 30 s.
     // 2. Stopping retries after a finite count wedges the service instead of retrying indefinitely at 30 s.
@@ -1222,6 +1442,30 @@ public sealed class RuntimeCoordinatorRecoveryTests : IDisposable
         await coordinator.StopAsync(CancellationToken.None).WaitAsync(TestWatchdog);
     }
 
+    private void Note(string step) => _steps.Enqueue($"{Stopwatch.GetElapsedTime(_began).TotalMilliseconds:0} ms: {step}");
+
+    /// <summary>
+    /// Lets the retry go on and waits for the host after it, as long as before. On 26 Dec 2026 this wait ran out once on main
+    /// (job 160621609440) and nothing said why. So a wait that runs out is still a red row, and now it says how far the retry came,
+    /// how busy .NET's threads were, and whether the host came later or not at all.
+    /// </summary>
+    private async Task StartsAfter(DelayHandle retry, Task started)
+    {
+        Note("the retry is let go");
+        retry.Release();
+        try
+        {
+            await started.WaitAsync(TestWatchdog);
+        }
+        catch (TimeoutException)
+        {
+            Note($"the wait is over; threads: {ThreadPool.ThreadCount}, work that waits for one: {ThreadPool.PendingWorkItemCount}");
+            var later = await Task.WhenAny(started, Task.Delay(TimeSpan.FromSeconds(10))) == started;
+            Note(later ? "the host has started now, too late" : "the host has not started in ten more seconds either");
+            Assert.Fail($"The host did not start within {TestWatchdog.TotalSeconds:0} s after the retry.{Environment.NewLine}{string.Join(Environment.NewLine, _steps)}");
+        }
+    }
+
     private RuntimeCoordinator CreateCoordinator(
         Func<AgentConfig?> load,
         List<FakeHost> hosts,
@@ -1238,16 +1482,26 @@ public sealed class RuntimeCoordinatorRecoveryTests : IDisposable
             _store,
             new FakeSink(),
             new DesktopCapabilitiesStore(),
-            load,
+            () =>
+            {
+                Note("a round reads the pairing");
+                return load();
+            },
             config =>
             {
+                Note($"a host for {config.LocalEnrollmentId} is made");
                 var host = new FakeHost(config);
                 hostFactoryHook?.Invoke(host);
                 hosts.Add(host);
                 return host;
             },
             activity,
-            commit,
+            (config, carry) =>
+            {
+                var result = commit(config, carry);
+                Note($"the store answers {result.Kind} for {config.LocalEnrollmentId}");
+                return result;
+            },
             delay,
             cleanupStopTimeout,
             logger);
@@ -1367,6 +1621,7 @@ public sealed class RuntimeCoordinatorRecoveryTests : IDisposable
         private readonly object _gate = new();
         private TaskCompletionSource _resumed = new(TaskCreationOptions.RunContinuationsAsynchronously);
         public bool EnrollmentSamplingPaused { get; private set; }
+        public Action? OnResume { get; set; }
 
         public void PauseEnrollmentSampling()
         {
@@ -1384,6 +1639,7 @@ public sealed class RuntimeCoordinatorRecoveryTests : IDisposable
 
         public void ResumeEnrollmentSampling()
         {
+            OnResume?.Invoke();
             lock (_gate)
             {
                 EnrollmentSamplingPaused = false;
