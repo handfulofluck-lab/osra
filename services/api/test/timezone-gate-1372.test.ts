@@ -78,7 +78,9 @@ describe("the owner chooses a zone that would close a child", () => {
       childId: "c-young", severity: "critical",
       metadata: { type: "protection_ended", bodyKey: "alertBodyTimeZoneEnded", bodyParams: { child: "Layla" } },
     });
-    expect(prismaMock.parent.findMany).toHaveBeenCalledWith({ where: { familyId: "fam-1", id: { not: "parent-1" } }, select: { email: true } });
+    expect(prismaMock.parent.findMany).toHaveBeenCalledWith({
+      where: { familyId: "fam-1", id: { not: "parent-1" }, OR: [{ role: { not: "guardian" } }, { role: "guardian", permissions: { has: "alerts" } }] }, select: { email: true },
+    });
     expect(sent.map((m) => m.to)).toEqual(["b@example.test"]);
     expect(JSON.stringify([alerts(), sent])).not.toMatch(/New_York|America/);
   });
@@ -112,6 +114,8 @@ describe("the server fills an unset zone", () => {
       title: "Check the family's time zone", severity: "critical",
       metadata: { type: "time_zone_check", bodyKey: "alertBodyTimeZoneCheck", bodyParams: { child: "Layla", zone: US_ZONE } },
     });
+    // Mutant: mail a guardian without `alerts`, who gets no push either.
+    expect(prismaMock.parent.findMany).toHaveBeenCalledWith({ where: { familyId: "fam-1", OR: [{ role: { not: "guardian" } }, { role: "guardian", permissions: { has: "alerts" } }] }, select: { email: true, role: true } });
     // Mutants: say that OSRA has ended; ask a parent who cannot answer.
     const plain = sent.map((m) => ({ to: m.to, text: m.text.replace(/[\u2066-\u2069]/g, "") }));
     expect(plain.map((m) => m.to)).toEqual(["a@example.test", "b@example.test"]);

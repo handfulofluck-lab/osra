@@ -80,8 +80,8 @@ export const CONFIRMED_ADDRESS_PATHS = [
 ] as const;
 
 /** Taking something back stays possible: refusing a phone, withdrawing a consent, signing a phone off from pushes. */
-const ALWAYS_OPEN = new Set(["POST /v1/devices/pair/claims/:claimId/deny", "POST /v1/family/children/:id/consent/revoke"]);
-const ALSO_COVERED = new Set(["POST /v1/me/push-token"]);
+export const ALWAYS_OPEN = new Set(["POST /v1/devices/pair/claims/:claimId/deny", "POST /v1/family/children/:id/consent/revoke"]);
+export const ALSO_COVERED = new Set(["POST /v1/me/push-token"]);
 
 /** `route` is the registered pattern of the route that will answer (`req.routeOptions.url`), not the request's address. */
 export function needsConfirmedAddress(method: string, route: string | undefined): boolean {
