@@ -494,7 +494,7 @@ class _OverviewTab extends ConsumerWidget {
                             _DeviceActionsSection(
                               childId: childId,
                               device: d,
-                              onSend: (command, {ringId}) => _sendCommand(
+                              onSend: (command, {ringId}) => sendDeviceCommand(
                                   context, ref, d, command, ringId: ringId),
                               onOpenHistory: () =>
                                   context.push('/child/$childId/commands'),
@@ -1111,7 +1111,7 @@ class _WindDownCard extends ConsumerWidget {
 /// reason}` instead of queueing them — a `locate_now` the phone's last
 /// telemetry says it cannot answer. Reporting "queued" there would be the same
 /// silent failure the refusal exists to remove, so the reason is shown instead.
-Future<void> _sendCommand(
+Future<void> sendDeviceCommand(
   BuildContext context,
   WidgetRef ref,
   Device device,
@@ -1436,7 +1436,7 @@ class _LocationTabState extends ConsumerState<_LocationTab> {
                     // #1529: pressing "Locate now" re-enables follow so the map re-centres on the
                     // last fix immediately and follows the fresh fix when it arrives.
                     setState(() => _followRequest++);
-                    _sendCommand(context, ref, d, 'locate_now');
+                    sendDeviceCommand(context, ref, d, 'locate_now');
                   },
                   icon: const Icon(Icons.my_location, size: 18),
                   label: Text(devices.length == 1

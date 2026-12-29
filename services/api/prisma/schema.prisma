@@ -1250,6 +1250,15 @@ model DeviceClientBuild {
   @@index([deviceId, seq])
 }
 
+/// #2027: what this month's texts cost by our own estimate, in millionths of a US dollar, for all families
+/// together. One row per UTC month ("2026-12"). No family, parent or number. See `lib/sms/spend.ts`.
+model SmsSpend {
+  month        String    @id
+  micro        BigInt
+  /// When the limit first stopped an SOS text this month. Set once, so the team is alarmed once.
+  sosRefusedAt DateTime? @db.Timestamptz(3)
+}
+
 /// #2031 "Ask for help" (ADR-0081): a message the child wrote and sent by hand. Deleted for real by the
 /// child ("take back"), by a parent, or after 30 days. `messageEncrypted` is a snippet-vault payload.
 /// `recipientIds` are the owner and co-parents whose names the child saw before sending; nobody else reads it.
