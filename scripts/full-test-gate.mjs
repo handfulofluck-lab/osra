@@ -432,12 +432,13 @@ export function mergeStop({ repo, head, before, after, mainRead, mainNow, answer
   return "";
 }
 
-/** Lines of the other workflows that could post a `full-tests` answer of their own. */
+/** Lines of the other workflows that could post a `full-tests` answer of their own, or start other workflows. */
 export function impostors(name, text) {
-  if (name === "full-tests-report.yml") return [];
   const out = [];
   text.split(/\r?\n/).forEach((line, i) => {
     const l = line.replace(/(^|\s)#.*$/, "");
+    if (name !== "daily-full-tests.yml" && /["']?\bactions\b["']?\s*:\s*["']?write\b/i.test(l)) out.push(`${name}:${i + 1}: only daily-full-tests.yml may start workflows`);
+    if (name === "full-tests-report.yml") return;
     if (/["']?\b(checks|statuses)\b["']?\s*:\s*["']?write\b/i.test(l) || /\bwrite-all\b/i.test(l)) out.push(`${name}:${i + 1}: only full-tests-report.yml may write checks or statuses`);
     if (/(^|[^\w/.-])full-tests(?![\w.-])/i.test(l)) out.push(`${name}:${i + 1}: the name full-tests belongs to full-tests-report.yml`);
   });
@@ -823,6 +824,10 @@ cat "${dir}/log"
     ["a job called full-tests", String(hits('jobs:\n  a:\n    name: "full-tests"\n')), "1"],
     ["a matrix value full-tests", String(hits("        name: [a, full-tests]")), "1"],
     ["reading checks, a comment and longer names are fine", String(hits("permissions:\n  checks: read # checks: write\n# full-tests\n  daily-full-tests:\n    run: node scripts/full-tests.mjs")), "0"],
+    ["another workflow may start workflows", String(hits("permissions:\n  actions: write\n")), "1"],
+    ["the report may not either", String(hits("permissions: { actions: write, checks: write }", "full-tests-report.yml")), "1"],
+    ["the nightly start may, and nothing else", String(hits("actions: write\nchecks: write", "daily-full-tests.yml")), "1"],
+    ["reading runs is fine", String(hits("  actions: read")), "0"],
     ["the report itself may", String(hits("checks: write", "full-tests-report.yml")), "0"],
   );
   let bad = 0;

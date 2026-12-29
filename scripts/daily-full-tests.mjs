@@ -11,12 +11,17 @@
  * If the first job of a run failed, nothing was tested. That is reported and turns this run red, but isn't repeated.
  * So a branch nobody pushed to costs nothing, and the same head is never tested twice.
  *
- * Usage: node scripts/daily-full-tests.mjs [--dry-run] | --selftest
+ * It passes no input and never starts on main. `--check` (workflow-lint) proves that such a start can't publish: every
+ * job of the four workflows that may write or publish asks for main itself, so the publication hold doesn't matter.
+ * A branch that changes one of the four workflows had a full run at its push, so its own copy is never started here.
+ *
+ * Usage: node scripts/daily-full-tests.mjs [--dry-run] | --selftest | --check
  */
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { pieces } from "./full-test-exceptions.mjs";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const TWO_DAYS = 50 * 36e5;
@@ -39,6 +44,26 @@ export function missing(runs, entry, now) {
   return runs.some((r) => isShort(r) && recent(r));
 }
 
+/** The call that starts a workflow: the branch and nothing else, so every input has its default. */
+export const startCall = (repo, workflow, ref) => ["-X", "POST", `repos/${repo}/actions/workflows/${workflow}/dispatches`, "-f", `ref=${ref}`];
+
+const MAIN = "github.ref == 'refs/heads/main'";
+/** Jobs that could write or publish when a workflow is started on a branch. */
+export function canPublish(workflow, text) {
+  const { before, jobs } = pieces(text), out = [];
+  const writes = (lines) => lines.some((l) => /:\s*["']?write\b|write-all/.test(l.replace(/\s#.*$/, "")));
+  if (writes(before)) out.push(`${workflow}: the whole workflow may write`);
+  for (const [key, job] of Object.entries(jobs)) {
+    const lines = [...job.head, ...job.steps.flat()];
+    const publishes = lines.some((l) => /--publish\b|\bgh release (create|upload|edit|delete)\b|\bgh api\b.*(-X|--method)|\bgit push\b|\bdocker push\b/.test(l));
+    if (!writes(job.head) && !publishes) continue;
+    // Its own `if` must ask for main in a plain chain of "and". An "or" could open another way in.
+    const cond = (job.head.find((l) => /^ {4}if: /.test(l)) ?? "").replace(/^ {4}if: /, "");
+    if (cond.includes("||") || !cond.split("&&").map((x) => x.trim()).includes(MAIN)) out.push(`${workflow}: job ${key} can write or publish without being on main`);
+  }
+  return out;
+}
+
 const api = (...args) => { const out = execFileSync("gh", ["api", ...args], { encoding: "utf8", maxBuffer: 1 << 28 }); return out.trim() ? JSON.parse(out) : null; };
 function pages(path, pick = (x) => x) {
   const out = [];
@@ -56,7 +81,7 @@ function main(dry) {
   const table = JSON.parse(readFileSync(join(ROOT, "scripts/full-test-jobs.json"), "utf8"));
   // A push changes `updated_at`, so an older pull request had none. That keeps the reads few.
   const pulls = pages(`repos/${repo}/pulls?state=open&base=main&sort=updated&direction=desc`)
-    .filter((p) => p.head.repo?.full_name === repo && Date.parse(p.updated_at) > Date.now() - TWO_DAYS);
+    .filter((p) => p.head.repo?.full_name === repo && p.head.ref !== "main" && Date.parse(p.updated_at) > Date.now() - TWO_DAYS);
   const start = [], seen = new Set();
   let unread = 0, broken = 0;
   for (const p of pulls) {
@@ -80,7 +105,7 @@ function main(dry) {
   for (const s of start.slice(0, MOST)) {
     console.log(`${dry ? "would start" : "start"} ${s.workflow} on ${s.ref} (#${s.number})`);
     if (dry) continue;
-    try { api("-X", "POST", `repos/${repo}/actions/workflows/${s.workflow}/dispatches`, "-f", `ref=${s.ref}`); }
+    try { api(...startCall(repo, s.workflow, s.ref)); }
     catch (e) { failed += 1; console.log(`::warning::#${s.number}, ${s.workflow}: not started (${String(e.message).split("\n")[0]})`); }
   }
   if (start.length > MOST) console.log(`::error::${start.length} runs are missing, only ${MOST} were started`);
@@ -111,6 +136,20 @@ function selftest() {
     ["planning failed three days ago", missing([noPlan({ createdAt: "2026-12-27T12:00:00Z" })], entry, now), false],
     ["one night was missed", missing([run("success", { createdAt: "2026-12-29T12:00:00Z" })], entry, now), true],
   ];
+  const real = (w) => readFileSync(join(ROOT, ".github/workflows", w), "utf8");
+  const android = real("child-android.yml"), job = (body) => canPublish("x.yml", `on: push\njobs:\n  a:\n${body}`).length;
+  const drop = (a) => { if (!android.includes(a)) throw new Error(`not in child-android.yml: ${a}`); return canPublish("child-android.yml", android.replace(a, "")).length; };
+  cases.push(
+    ["a start passes the branch and no input", startCall("o/r", "x.yml", "a/b").join(" "), "-X POST repos/o/r/actions/workflows/x.yml/dispatches -f ref=a/b"],
+    ["publishing no longer asks for main", drop("if: github.ref == 'refs/heads/main' && github.event_name == 'push' && "), 1],
+    ["promoting no longer asks for main", drop("if: github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' && "), 1],
+    ["the publication hold is gone", canPublish("child-android.yml", android.replaceAll(" && needs.publish-hold.outputs.active == 'false'", "")).length, 0],
+    ["a job that may write, on any branch", job("    permissions:\n      contents: write\n    steps:\n      - run: x\n"), 1],
+    ["the same, on main or by hand", job("    if: github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch'\n    permissions:\n      contents: write\n    steps:\n      - run: x\n"), 1],
+    ["the same, on main", job("    if: github.ref == 'refs/heads/main'\n    permissions:\n      contents: write\n    steps:\n      - run: x\n"), 0],
+    ["a release uploaded without the permission", job("    steps:\n      - run: gh release upload x y\n"), 1],
+    ["only reading", job("    permissions:\n      contents: read\n    steps:\n      - run: x\n"), 0],
+  );
   let bad = 0;
   for (const [name, got, want] of cases) { if (got !== want) bad += 1; console.log(`${got === want ? "PASS" : "FAIL"}  ${name}`); }
   console.log(`daily-full-tests self-test: ${cases.length - bad}/${cases.length} cases`);
@@ -119,5 +158,12 @@ function selftest() {
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   if (process.argv.includes("--selftest")) selftest();
+  else if (process.argv.includes("--check")) {
+    const table = Object.keys(JSON.parse(readFileSync(join(ROOT, "scripts/full-test-jobs.json"), "utf8")));
+    const found = table.flatMap((w) => canPublish(w, readFileSync(join(ROOT, ".github/workflows", w), "utf8")));
+    for (const f of found) console.log(`ERROR ${f}`);
+    console.log(`daily-full-tests: ${table.length} workflow(s), ${found.length} job(s) that a start on a branch could publish with`);
+    process.exit(found.length ? 1 : 0);
+  }
   else main(process.argv.includes("--dry-run"));
 }

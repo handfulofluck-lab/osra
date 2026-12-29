@@ -32,6 +32,8 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false # everything is read through the API
       - name: Start what is missing
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}

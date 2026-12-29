@@ -52,8 +52,8 @@ export const ORDINARY = {
 /**
  * Source that is always full, looked at before ORDINARY (Codex on #2545, 8186306004). By words in the file's name or
  * folders, so a new file about the same thing is full too: account access, which server an app talks to, and what decides
- * about variants, updates and installers. Lock, blocking and SOS are open for Ahmed: with them 69% of the long minutes
- * stay, without them 50% (changes on main, 15 to 29 December). Either way the full tests run before every merge. A word too many costs minutes, never a test.
+ * about variants, updates and installers. Lock, blocking and SOS may run short (Ahmed, 8186804211):
+ * with them 69% of the long minutes would stay, without them 50%. Their key is only given on a head with a full run. A word too many costs minutes, never a test.
  */
 export const SENSITIVE = [
   /auth|login|sign_?(in|up|out)|session|password|passkey|mfa|recovery|two_?(step|factor)|pin(?![a-z])|pin_|Pin[A-Z]|pairing|token|credential|keychain|keystore/i,

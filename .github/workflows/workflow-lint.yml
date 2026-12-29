@@ -107,6 +107,7 @@ jobs:
         run: |
           node scripts/full-or-short.mjs --selftest
           node scripts/daily-full-tests.mjs --selftest
+          node scripts/daily-full-tests.mjs --check
 
       - name: CI-cost guardrails - iOS paths, weekly schedules, concurrency and Gradle cache (#613)
         # The cheaper-CI edits are structural contracts: ios-ci pushes main-only with its exact path
