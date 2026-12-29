@@ -28,6 +28,13 @@ same "provider class" "$(value "$INFO" :NetworkExtension:NEProviderClasses:com.a
 same "NEMachServiceName" "$(value "$INFO" :NetworkExtension:NEMachServiceName)" "$PREFIX$ID"
 same "host identifier" "$(value "$APP/Contents/Info.plist" :CFBundleIdentifier)" "com.osratech.agent.host"
 
+# The menu's words (#2032). Without them the app builds, and the child sees an empty menu.
+TEXT="$APP/Contents/Resources/OSRAMacAgent_OSRAMacMenu.bundle"
+for language in en ar fr id ms tr ur; do
+  [[ -n "$(find "$TEXT" -path "*/$language.lproj/Localizable.strings" 2>/dev/null)" ]] \
+    || fail "the menu has no $language text in the app"
+done
+
 EXECUTABLE="$EXT/Contents/MacOS/$(value "$INFO" :CFBundleExecutable)"
 [[ -f "$EXECUTABLE" ]] || fail "the extension has no executable"
 

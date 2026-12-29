@@ -123,6 +123,28 @@ class GalleryFamily {
         'deviceId': null,
       };
 
+  /// #2325: the phone reported an arrival later, once today and once another day.
+  Map<String, dynamic> lateArrival(Duration ago) => alert('al-late-arrival', 'info', 'geofence', const Duration(minutes: 20), metadata: {
+        'bodyKey': 'alertBodyGeofenceEnter',
+        'bodyParams': {'label': 'School'},
+        'crossedAt': at(ago),
+      });
+
+  Map<String, dynamic> get afterRestoreAlert => {
+        ...alert('al-after-restore', 'warning', 'after_restore', const Duration(hours: 1), metadata: {
+          'bodyKey': 'alertBodyAfterRestoreCheckSettings',
+          'bodyParams': {
+            'from': at(const Duration(hours: 14)),
+            'to': at(const Duration(hours: 3)),
+            'timeZone': 'Asia/Dubai',
+            'notifications': true,
+            'datesOfBirth': true,
+          },
+        }),
+        'childId': null,
+        'deviceId': null,
+      };
+
   /// The server knows a kind of alert that this app has no text for.
   Map<String, dynamic> get newerAlert => alert('al-newer', 'warning', 'child_deleted', const Duration(hours: 1),
       body: "Maya's profile was moved to another family (a made-up text). Ask the other parent about it.",
@@ -278,6 +300,13 @@ class GalleryFamily {
         'acknowledged': acknowledged,
         ...extra,
       };
+
+  /// A parent withdrew consent for the child. Without a name it is "the family owner".
+  Map<String, dynamic> consentWithdrawn(String? who) => alert('al-consent', 'critical', 'tamper', const Duration(minutes: 20), metadata: {
+        'type': 'consent_withdrawn',
+        'bodyKey': who == null ? 'alertBodyConsentWithdrawnNoName' : 'alertBodyConsentWithdrawn',
+        'bodyParams': {if (who != null) 'who': who, 'childName': 'Maya'},
+      });
 
   Map<String, dynamic> get sosAlert => alert('al-sos', 'critical', 'sos', const Duration(minutes: 6), metadata: {
         'bodyKey': 'alertBodySos',

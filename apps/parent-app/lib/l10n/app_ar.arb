@@ -262,6 +262,9 @@
   "goBack": "رجوع",
   "alertTitleProtectionEnded": "انتهت حماية تطبيق أسرة",
   "alertBodyProtectionEnded": "تم تأكيد تاريخ ميلاد يُنهي استخدام تطبيق أسرة لـ{child} بقرار من {who}. لم تعد القواعد والقفل والموقع والتنبيهات والاستغاثة تعمل على أجهزة {child}.",
+  "alertTitleConsentWithdrawn": "توقّفت حماية تطبيق أسرة لـ{child}",
+  "alertBodyConsentWithdrawn": "سُحبت الموافقة الخاصة بـ{child} بقرار من {who}. تتوقف الاستغاثة والتنبيهات والموقع والقواعد والقفل عن العمل على أجهزة {child}. ولا يجمع تطبيق أسرة بيانات جديدة عن {child}. سحب الموافقة لا يحذف البيانات التي سبق جمعها. يمكن لـ{who} منح الموافقة مجددًا في تطبيق أسرة، وعندها تعود الحماية إلى العمل.",
+  "alertBodyConsentWithdrawnNoName": "سُحبت الموافقة الخاصة بـ{child} بقرار من مدير العائلة. تتوقف الاستغاثة والتنبيهات والموقع والقواعد والقفل عن العمل على أجهزة {child}. ولا يجمع تطبيق أسرة بيانات جديدة عن {child}. سحب الموافقة لا يحذف البيانات التي سبق جمعها. يمكن لمدير العائلة منح الموافقة مجددًا في تطبيق أسرة، وعندها تعود الحماية إلى العمل.",
   "p04AddTitle": "إضافة طفل",
   "familyDone": "تم",
   "familyMembersTitle": "أفراد العائلة",
@@ -623,10 +626,10 @@
   "forgotPasswordNetwork": "تعذّر الوصول إلى خدمة أسرة. تحقّق من اتصالك وحاول مرة أخرى.",
   "mfaEnabledOtherDevicesSignedOut": "تم تفعيل التحقق بخطوتين. تم تسجيل خروج أجهزتك الأخرى.",
   "mfaReauthTitle": "أكّد هويتك",
-  "mfaReauthExplanation": "أدخل كلمة المرور أو رمزًا حاليًا من تطبيق المصادقة.",
   "mfaReauthCode": "رمز تطبيق المصادقة",
   "mfaReauthRequired": "أدخل كلمة المرور أو رمزًا حاليًا من تطبيق المصادقة.",
   "mfaReauthFailed": "لم يتم قبول كلمة المرور أو الرمز.",
+  "mfaReauthBoth": "أدخل كلمة المرور ورمزًا حاليًا من تطبيق المصادقة.",
   "mfaReauthPasswordExplanation": "أدخل كلمة مرور حسابك لإنشاء رموز استرداد جديدة.",
   "mfaReauthPasswordRequired": "أدخل كلمة المرور.",
   "mfaReauthPasswordFailed": "لم يتم قبول كلمة المرور.",
@@ -640,7 +643,7 @@
   "mfaVerify": "تفعيل التحقق بخطوتين",
   "mfaVerifying": "جارٍ التحقق…",
   "mfaInvalidCode": "لم يتم قبول هذا الرمز. تحقّق من ساعة هاتفك وجرّب الرمز التالي.",
-  "mfaNotEnrolled": "ابدأ الإعداد من جديد — لا يوجد تطبيق مصادقة مسجّل بعد.",
+  "mfaNotEnrolled": "لم يعد هذا الإعداد صالحًا. ابدأ من جديد.",
   "mfaSessionError": "انتهت جلستك. سجّل الدخول مجددًا ثم حاول مرة أخرى.",
   "mfaRecoveryExpired": "انتهت جلسة الاسترداد. ابدأ الاسترداد من جديد.",
   "mfaTooManyAttempts": "محاولات كثيرة جدًا. انتظر دقيقة ثم حاول مرة أخرى.",
@@ -1165,6 +1168,43 @@
     }
   },
   "alertChildLabel": "الطفل: {name}",
+  "alertSosBannerToday": "الساعة {time}.",
+  "alertSosBannerTodayLate": "الساعة {time}. وصل متأخرًا.",
+  "alertSosBannerYesterday": "أمس الساعة {time}.",
+  "alertSosBannerYesterdayLate": "أمس الساعة {time}. وصل متأخرًا.",
+  "alertSosBannerDate": "يوم {date} الساعة {time}.",
+  "alertSosBannerDateLate": "يوم {date} الساعة {time}. وصل متأخرًا.",
+  "alertSosReceivedToday": "وصل الساعة {time}.",
+  "alertSosReceivedYesterday": "وصل أمس الساعة {time}.",
+  "alertSosReceivedDate": "وصل يوم {date} الساعة {time}.",
+  "alertSosReceivedWhen": "وصل تنبيه الاستغاثة {when}.",
+  "alertSosLocationNoTime": "وقت تحديد هذا الموقع غير معروف. اضغط لعرضه.",
+  "alertSosWhereNoTime": "آخر موقع: {coords}. وقت تحديد هذا الموقع غير معروف.",
+  "@alertSosWhereNoTime": {
+    "placeholders": {
+      "coords": {
+        "type": "String"
+      }
+    }
+  },
+  "alertSosPressedWhen": "تم الضغط على زر الاستغاثة {when}.",
+  "@alertSosPressedWhen": {
+    "description": "#2027: first sentence of the SOS notification, so that a late or repeated one is not taken for a new SOS. {when} is alertAtTime, alertYesterdayAtTime or alertOnDateAtTime.",
+    "placeholders": {
+      "when": {
+        "type": "String"
+      }
+    }
+  },
+  "alertSosPressedLate": "تم الضغط على زر الاستغاثة {when}. وصل التنبيه متأخرًا.",
+  "@alertSosPressedLate": {
+    "description": "#2027: as alertSosPressedWhen, for an SOS that reached OSRA more than 2 minutes after it was pressed, for example because the phone was offline.",
+    "placeholders": {
+      "when": {
+        "type": "String"
+      }
+    }
+  },
   "alertSosLocationMinutes": "{n, plural, =1{سُجّل آخر موقع قبل دقيقة. اضغط لعرضه.} =2{سُجّل آخر موقع قبل دقيقتين. اضغط لعرضه.} few{سُجّل آخر موقع قبل {n} دقائق. اضغط لعرضه.} many{سُجّل آخر موقع قبل {n} دقيقة. اضغط لعرضه.} other{سُجّل آخر موقع قبل {n} دقيقة. اضغط لعرضه.}}",
   "@alertSosLocationHours": {
     "description": "Arabic Language Bureau, #743. Notification body for a fix an hour or more old; says «more than», hours rounded down.",
@@ -2068,6 +2108,14 @@
   "alertBodyGrooming": "تم رصد احتمال استدراج. افتح تطبيق أسرة لمراجعته.",
   "alertBodyTamper": "تحتاج حماية تطبيق أسرة إلى انتباهك. افتح تطبيق أسرة لمراجعة ما حدث.",
   "alertBodyAgentUpdated": "تم تحديث تطبيق أسرة للأطفال على أحد الهواتف.",
+  "alertBodyAgentUpdatedVersioned": "تم تحديث تطبيق أسرة للأطفال إلى الإصدار {build} على أحد الهواتف.",
+  "@alertBodyAgentUpdatedVersioned": {
+    "placeholders": {
+      "build": {
+        "type": "String"
+      }
+    }
+  },
   "alertBodyDeviceReplaced": "أُعيد إقران {newModel} بتطبيق أسرة، وأُزيل إدخاله القديم من قائمة الأجهزة. إذا لم تفعل ذلك، فتحقّق من أجهزة طفلك.",
   "alertBodyVpnDetected": "تم رصد شبكة VPN قد تتجاوز حماية تطبيق أسرة.",
   "alertBodyAppFirstUsed": "فُتح {app} لأول مرة على هاتف {child}.",
@@ -2081,6 +2129,8 @@
   "alertBodyDeviceSilent": "لم يُرسِل {model} أي تحديث منذ {minutes} دقيقة.",
   "alertBodyGeofenceEnter": "دخل طفلك {label}.",
   "alertBodyGeofenceExit": "غادر طفلك {label}.",
+  "alertCrossingWasAt": "كان ذلك الساعة {time}.",
+  "alertCrossingWasOn": "كان ذلك يوم {date} الساعة {time}.",
   "alertBodySocialConcern": "تم رصد تنبيه أمان في {app}.",
   "alertBodyYouTubeFlagged": "تمت مشاهدة فيديو مقلق على يوتيوب.",
   "phoneWhatsAppIntro": "سنرسل رمزًا من 6 أرقام إلى هذا الرقم عبر واتساب.",
@@ -2132,7 +2182,23 @@
   },
   "alertTitleUpdateBlockedGeneric": "مطلوب تحديث تطبيق أسرة للأطفال على هاتف طفلك",
   "alertBodyUpdateBlocked": "تعذّر على الهاتف تحديث تطبيق أسرة للأطفال تلقائيًا. افتح التطبيق على ذلك الهاتف واتبع تعليمات التحديث.",
+  "alertBodyUpdateBlockedVersioned": "تعذّر على الهاتف تثبيت الإصدار {build} من تطبيق أسرة للأطفال تلقائيًا. افتح التطبيق على ذلك الهاتف واضغط «المتابعة للتثبيت».",
+  "@alertBodyUpdateBlockedVersioned": {
+    "placeholders": {
+      "build": {
+        "type": "String"
+      }
+    }
+  },
   "alertBodyUpdateNotificationsBlocked": "إشعارات تطبيق أسرة للأطفال متوقفة على ذلك الهاتف. افتح التطبيق هناك لمتابعة التحديث.",
+  "alertBodyUpdateNotificationsBlockedVersioned": "إشعارات تطبيق أسرة للأطفال متوقفة على ذلك الهاتف، فالإصدار {build} في انتظار التثبيت. افتح التطبيق هناك واضغط «المتابعة للتثبيت».",
+  "@alertBodyUpdateNotificationsBlockedVersioned": {
+    "placeholders": {
+      "build": {
+        "type": "String"
+      }
+    }
+  },
   "alertBodyUpdateVerificationRefused": "منع نظام Android تحديث تطبيق أسرة للأطفال أثناء التحقق. افتح التطبيق على ذلك الهاتف للتحقق من التحديث.",
   "playProtectPairingCardTitle": "إذا ظهر تنبيه Google Play Protect",
   "playProtectPairingCardBody": "يفحص Google التطبيقات المثبّتة من خارج متجر Play. تطبيق أسرة آمن؛ اضغط «التثبيت على أي حال» أثناء التثبيت أو التحديث.",
@@ -2478,6 +2544,45 @@
   "setupMonitoringInAppSearchOffNote": "متوقف لهذا الطفل. يمكنك تغيير ذلك في أي وقت من «مراقبة التواصل».",
   "setupMonitoringInAppSearchLoading": "جارٍ التحقق من الإعداد الحالي…",
   "setupMonitoringInAppSearchLoadFailed": "تعذّر تحميل إعداد البحث الحالي.",
+  "planTitle": "باقة العائلة",
+  "planIntro": "باقة واحدة تشمل جميع الأطفال والأجهزة في عائلتك.",
+  "planActive": "باقة عائلتك مفعّلة.",
+  "planRenewsOn": "تتجدد في {date}",
+  "planEndsOn": "تنتهي في {date}",
+  "planAppStoreName": "متجر App Store",
+  "planGrace": "لم تنجح آخر عملية دفع. حدّث طريقة الدفع في {store} قريبًا، وإلا فستتوقف الخدمة مؤقتًا ولن تعود أجهزة أطفالك محمية.",
+  "planGraceCoParent": "لم تنجح آخر عملية دفع لباقة عائلتك. اطلب من مدير العائلة تحديث طريقة الدفع قريبًا، وإلا فستتوقف الخدمة مؤقتًا ولن تعود أجهزة أطفالك محمية.",
+  "planOnHold": "الخدمة متوقفة مؤقتًا لأن الدفع لم ينجح. أجهزة أطفالك غير محمية. حدّث طريقة الدفع في {store} لتعود الخدمة. تبقى الأجهزة مقترنة.",
+  "planOnHoldCoParent": "الخدمة متوقفة مؤقتًا لأن عملية دفع لم تنجح. أجهزة أطفالك غير محمية. اطلب من مدير العائلة تحديث طريقة الدفع. تبقى الأجهزة مقترنة.",
+  "planPaused": "الخدمة متوقفة مؤقتًا لأن الاشتراك موقوف مؤقتًا في {store}. أجهزة أطفالك غير محمية. استأنف الاشتراك من هناك لتعود الخدمة.",
+  "planPausedCoParent": "الخدمة متوقفة مؤقتًا لأن الاشتراك موقوف مؤقتًا. أجهزة أطفالك غير محمية. اطلب من مدير العائلة استئناف الاشتراك.",
+  "planPending": "لا تزال عملية الدفع قيد المعالجة في {store}. تبدأ الباقة عند اكتمالها.",
+  "planEnding": "تنتهي باقة عائلتك في {date}. بعد ذلك لن تعود أجهزة أطفالك محمية.",
+  "planEnded": "انتهت باقة عائلتك. أجهزة أطفالك غير محمية.",
+  "planNone": "ليس لدى عائلتك باقة بعد.",
+  "planUnknown": "لا يمكن لهذا الإصدار من التطبيق عرض باقتك. حدّث التطبيق.",
+  "planMonthly": "شهري",
+  "planYearly": "سنوي",
+  "planPricePerMonth": "{price} في الشهر",
+  "planPricePerYear": "{price} في السنة",
+  "planSubscribe": "اشترك",
+  "planResubscribe": "اشترك من جديد",
+  "planAutoRenewNote": "يتجدد الاشتراك تلقائيًا حتى تلغيه. يمكنك الإلغاء في أي وقت من {store}.",
+  "planTermsLink": "شروط الاستخدام",
+  "planPrivacyLink": "سياسة الخصوصية",
+  "planRestore": "استعادة المشتريات",
+  "planRestoreNone": "لم نعثر على عملية شراء في حساب المتجر هذا.",
+  "planManage": "إدارة الاشتراك في {store}",
+  "planUpdatePayment": "تحديث طريقة الدفع",
+  "planOtherStore": "تم شراء هذه الباقة من {store} وتُدار من هناك.",
+  "planOwnerOnly": "مدير العائلة فقط يمكنه الاشتراك أو تغيير الباقة.",
+  "planConfirmEmail": "أكّد بريدك الإلكتروني أولًا، ثم اشترك. لم يُخصم منك أي مبلغ.",
+  "planStoreUnavailable": "يتعذّر الوصول إلى {store} الآن. حاول مرة أخرى لاحقًا.",
+  "planPurchaseFailed": "لم تنجح العملية. إذا ظهرت لك عملية دفع في {store}، فاضغط على «استعادة المشتريات».",
+  "planConfirming": "تم الدفع، وما زلنا نتحقّق منه. لا تدفع مرة أخرى.",
+  "planCheckAgain": "تحقّق مرة أخرى",
+  "planOtherFamily": "عملية الشراء هذه تخص حساب عائلة أخرى.",
+  "planLoadFailed": "تعذّر تحميل باقتك.",
   "commandResetPin": "إعادة تعيين رمز PIN",
   "statusUnconfirmed": "لم يؤكده الجهاز",
   "resetPinTitle": "إعادة تعيين رمز PIN على {device}",
@@ -2494,6 +2599,8 @@
   "resetPinWaiting": "أُرسل. بانتظار هاتف طفلك",
   "resetPinWaitingDetail": "يجب أن يكون الهاتف قيد التشغيل ومتصلًا بالإنترنت. ينتهي الطلب بعد 15 دقيقة.",
   "resetPinChanged": "تم تغيير رمز PIN",
+  "resetPinStillOpen": "فُتح هاتف {name} بالرمز القديم، وربما لا يزال مفتوحًا. يمكنك قفله الآن.",
+  "resetPinLockNow": "قفل الآن",
   "resetPinNotDelivered": "لم يصل إلى الهاتف",
   "resetPinNotDeliveredDetail": "لم يستلم هاتف طفلك الرمز الجديد في الوقت المحدد. ما زال الرمز القديم يعمل.",
   "resetPinUnconfirmed": "تعذّر تأكيد ما إذا كان رمز PIN قد تغيّر",
@@ -2504,6 +2611,7 @@
   "resetPinNotSupported": "غير مدعوم على هذا الجهاز بعد",
   "resetPinCannotCheck": "تعذّر التحقّق من هاتف طفلك. افتح تطبيق أسرة للأطفال عليه ثم حاول مرة أخرى.",
   "resetPinNotPaired": "لم يعد هاتف طفلك متصلًا. أعد إقرانه أولًا.",
+  "waitAfterReset": "أُعيد تعيين التحقق بخطوتين لحسابك. لحماية عائلتك، لا يمكنك فعل ذلك قبل هذا الموعد: {time}.",
   "resetPinRecentChange": "تغيّرت كلمة مرورك أو رموز تسجيل الدخول مؤخرًا. لحماية عائلتك، يمكنك إعادة تعيين رمز PIN بعد {time}.",
   "resetPinLimit": "طلبات كثيرة لإعادة تعيين الرمز على هذا الجهاز. حاول مرة أخرى بعد {time}.",
   "commandRefusedPinNotChanged": "لم يتغيّر رمز PIN على هاتف طفلك. ما زال الرمز الحالي يعمل.",
@@ -2567,5 +2675,13 @@
   "alertTitlePinPaused": "رمز PIN للوالدين متوقف مؤقتًا على هذا الكمبيوتر",
   "alertBodyPinPaused": "تعذّر على تطبيق أسرة للأطفال قراءة عدد محاولات إدخال رمز PIN للوالدين. ومن باب الاحتياط، لن يعمل الرمز إلا بعد ساعة. يمكنك فتح قفل الكمبيوتر من هاتفك في أي وقت.",
   "authenticatorNeeded": "تتطلب هذه الخطوة تطبيق مصادقة. أعدّه مرة واحدة، ثم ارجع إلى هنا.",
-  "resetPinAfterAuthenticator": "يمكنك إعادة تعيين رمز PIN بعد 24 ساعة من إعداد تطبيق المصادقة."
+  "resetPinAfterAuthenticator": "يمكنك إعادة تعيين رمز PIN بعد 24 ساعة من إعداد تطبيق المصادقة.",
+  "alertTitleAfterRestore": "يُرجى مراجعة إعدادات عائلتك",
+  "alertBodyAfterRestoreCheckSettings": "اضطررنا إلى استعادة بيانات تطبيق أسرة من نسخة احتياطية. قد تكون التغييرات التي أُجريت بين يوم {from} ويوم {to} مفقودة. يُرجى مراجعة ما يلي:",
+  "alertAfterRestoreRules": "القواعد والحدود الزمنية والمواقع المحظورة: هل كل شيء كما ضبطته؟",
+  "alertAfterRestoreNotifications": "الإشعارات وفحص الرسائل: هل فُعّلت التنبيهات المناسبة للأشخاص المناسبين؟",
+  "alertAfterRestoreBirthDates": "تواريخ الميلاد: هل ما زالت صحيحة لكل طفل؟",
+  "alertAfterRestoreDevices": "الأجهزة: إذا أقرنت جهازًا خلال تلك الفترة، فأقرنه مرة أخرى. افتح صفحة طفلك واضغط على «إقران جهاز».",
+  "alertAfterRestoreTime": "{time} بتوقيت {zone}",
+  "alertAfterRestoreButton": "مراجعة الإعدادات"
 }

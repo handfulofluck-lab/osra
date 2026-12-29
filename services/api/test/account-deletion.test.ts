@@ -76,7 +76,6 @@ function seedFamily(caller = OWNER) {
   prismaMock.child.findMany.mockResolvedValue([{ id: "child-1" }, { id: "child-2" }]);
   prismaMock.child.delete.mockResolvedValue({});
   prismaMock.family.delete.mockResolvedValue({});
-  prismaMock.consentRecord.count.mockResolvedValue(0);
   for (const model of new Set([...CHILD_SCOPED_DELETE_ORDER, ...Object.keys(FAMILY_SCOPED_DELETES)])) {
     if (model !== "child") (prismaMock as unknown as Record<string, Record<string, ReturnType<typeof vi.fn>>>)[model].deleteMany.mockResolvedValue({ count: 1 });
   }
@@ -188,18 +187,15 @@ describe("DELETE /v1/family — the owner deletes the whole family", () => {
     expect(verifyTotpFresh).toHaveBeenCalledWith(OWNER.id, "enc:secret", "123456");
   });
 
-  it("D5 a parent holding a consent record for a child elsewhere refuses the deletion (409)", async () => {
+  it("D5 a consent that a member gave in an earlier family doesn't stop the owner, and isn't deleted with this family", async () => {
     wireRedisStore();
     seedFamily();
-    prismaMock.consentRecord.count.mockResolvedValue(1);
     const app = await appWith(familyRoutes, "/v1/family");
     const res = await app.inject({ method: "DELETE", url: "/v1/family", headers: tokenFor(app, OWNER, 3), payload: BODY });
-    expect(res.statusCode).toBe(409);
-    expect(res.json()).toEqual({ error: "consent_records_held" });
-    expect(prismaMock.consentRecord.count).toHaveBeenCalledWith({
-      where: { parentId: { in: [OWNER.id, CO.id] }, child: { familyId: { not: "fam-1" } } },
-    });
-    expect(prismaMock.child.delete).not.toHaveBeenCalled();
+    expect(res.statusCode).toBe(200);
+    expect(prismaMock.family.delete).toHaveBeenCalledWith({ where: { id: "fam-1" } });
+    // Only by child, never by parent. Mutant: add `consentRecord` to FAMILY_SCOPED_DELETES.
+    expect(prismaMock.consentRecord.deleteMany.mock.calls).toEqual([[{ where: { childId: "child-1" } }], [{ where: { childId: "child-2" } }]]);
   });
 });
 
@@ -226,6 +222,8 @@ describe("DELETE /v1/me — a co-parent or guardian deletes only themselves", ()
     // The family, the children and the other parent stay.
     expect(prismaMock.family.delete).not.toHaveBeenCalled();
     expect(prismaMock.child.delete).not.toHaveBeenCalled();
+    // A consent they gave, here or in an earlier family, stays with its child.
+    expect(prismaMock.consentRecord.deleteMany).not.toHaveBeenCalled();
     expect(store.get(sessionVersionKey(CO.id))).toBe("deleted");
     expect(store.has(sessionVersionKey(OWNER.id))).toBe(false);
   });
