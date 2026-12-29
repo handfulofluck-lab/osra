@@ -7670,7 +7670,7 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String alertBodyUpdateNotConfirmed(String computer) {
-    return 'OSRA Kids est en cours de mise à jour sur $computer et n’a pas encore donné de nouvelles. D’ici là, le verrouillage, le filtre web et le SOS peuvent ne pas y fonctionner. Si ce message reste affiché, redémarrez l’ordinateur.';
+    return 'OSRA Kids est en cours de mise à jour sur $computer et n’a pas encore répondu. D’ici là, le verrouillage, le filtre web et SOS peuvent ne pas y fonctionner. Si ce message reste affiché, redémarrez l’ordinateur.';
   }
 
   @override

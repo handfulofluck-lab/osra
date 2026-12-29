@@ -7886,15 +7886,15 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String alertTitleUpdateNotConfirmed(String computer) {
-    return 'لم يتأكد التحديث على $computer';
+    return 'لم يصل تأكيد التحديث من $computer';
   }
 
   @override
-  String get alertTitleUpdateNotConfirmedGeneric => 'لم يتأكد التحديث';
+  String get alertTitleUpdateNotConfirmedGeneric => 'لم يصل تأكيد التحديث';
 
   @override
   String alertBodyUpdateNotConfirmed(String computer) {
-    return 'يجري تحديث تطبيق أسرة للأطفال على $computer ولم يصل منه أي رد بعد. وإلى أن يصل الرد، قد لا يعمل القفل وتصفية الويب والاستغاثة عليه. إذا بقيت هذه الرسالة، فأعد تشغيل الكمبيوتر.';
+    return 'يجري تحديث تطبيق أسرة للأطفال على $computer، ولم يصل منه أي رد بعد. وإلى أن يصل الرد، قد لا يعمل عليه القفل أو تصفية المواقع أو زر الاستغاثة. إذا استمر ظهور هذه الرسالة، فأعد تشغيل الكمبيوتر.';
   }
 
   @override
