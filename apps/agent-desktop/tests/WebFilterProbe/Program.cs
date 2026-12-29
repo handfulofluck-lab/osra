@@ -11,8 +11,10 @@ using Microsoft.Win32;
 // #624, only for run-windows-web-filter.ps1 on a disposable runner: writes a family's rules into the service's own
 // store, as if the server had sent them. Arguments: <agent.db> <enrollment id> <blocked,sites> <allowed,sites>, and with
 // a change of the family's plan (#2024) also <paused|running|ended> <version>.
+// "limit" <agent.db> <enrollment id> writes a daily limit that is used up, and "more" <agent.db> <enrollment id> <extra> <used> adds minutes to both.
 // More uses, most of them in the child's account: "flood" keeps the filter busy, "link" makes a registry link, "listen"
-// tries to take a port, "ask" asks a DNS server, "why" says how Windows refuses that question, "rule" puts the filter's firewall rule in place around this program, and
+// tries to take a port, "ask" asks a DNS server, "why" says how Windows refuses that question, "rule" puts the filter's firewall rule in place around this program, "hold" puts the rules
+// for an update in place, "answers" asks Windows for a name the whole time, and
 // "api" stands in for OSRA's server on the runner and writes down the alerts that it gets; with a file it also hands out the
 // commands in it and writes down the receipts. "screen" (Screen.cs) is the eyes and hands at the lock page. "vpn" is the other end of a VPN
 // that somebody makes in Windows' own settings.
@@ -34,13 +36,75 @@ if (args is ["rule", var time2])
     firewall.Release();
     return 0;
 }
+if (args is ["hold", var service])
+{
+    // As the service does it directly before an update.
+    new WfpFirewall(NullLogger.Instance, service).Hold();
+    return 0;
+}
+if (args is ["pretend", var name5])
+{
+    // Another program that says what the service says to the removal, for as long as it runs.
+    while (true)
+    {
+        await using var pipe = new System.IO.Pipes.NamedPipeServerStream(name5, System.IO.Pipes.PipeDirection.InOut, 1,
+            System.IO.Pipes.PipeTransmissionMode.Byte, System.IO.Pipes.PipeOptions.Asynchronous);
+        await pipe.WaitForConnectionAsync();
+        try
+        {
+            await pipe.WriteAsync("OSRA 1"u8.ToArray());
+            Console.WriteLine($"asked, and got {await pipe.ReadAsync(new byte[64])} bytes");
+        }
+        catch (IOException)
+        {
+            Console.WriteLine("asked, and got 0 bytes");
+        }
+    }
+}
+if (args is ["answers", var name4, var stopFile])
+{
+    // Asks Windows for a name until the file is there, and ends with 1 if it ever got a real address.
+    var (asked, got) = (0, false);
+    while (!File.Exists(stopFile))
+    {
+        try
+        {
+            asked++;
+            got |= Dns.GetHostAddresses(name4).Any(a => !a.Equals(IPAddress.Any) && !a.Equals(IPAddress.IPv6Any));
+        }
+        catch (SocketException)
+        {
+            // no answer
+        }
+        Thread.Sleep(100);
+    }
+    Console.WriteLine($"asked={asked}");
+    return got ? 1 : 0;
+}
+if (args is ["limit", var path, var pairing])
+{
+    // One minute a day, and five are used.
+    using var limited = new LocalRuleStore(NullLogger<LocalRuleStore>.Instance, path, Path.Combine(Path.GetTempPath(), "osra-probe-status.json"));
+    if (limited.CommittedEnrollmentId() != pairing) return 66;
+    limited.Sync(new RuleSetDto { ScreenTime = new ScreenTimeRuleDto { DailyLimitMinutes = 1 } });
+    limited.AddAppMinutes("made-up", 5);
+    return 0;
+}
+if (args is ["more", var path2, var pairing2, var extra, var used])
+{
+    // What a parent gives and what is used, while the service runs.
+    using var counted = new LocalRuleStore(NullLogger<LocalRuleStore>.Instance, path2, Path.Combine(Path.GetTempPath(), "osra-probe-status.json"));
+    if (counted.CommittedEnrollmentId() != pairing2) return 66;
+    counted.AddBonusMinutes(int.Parse(extra));
+    counted.AddAppMinutes("made-up", int.Parse(used));
+    return 0;
+}
 if (args.Length is not (4 or 6)) return 64;
 using var store = new LocalRuleStore(NullLogger<LocalRuleStore>.Instance, args[0], Path.Combine(Path.GetTempPath(), "osra-probe-status.json"));
 store.Initialize();
 if (store.CommittedEnrollmentId() != args[1]) store.CommitEnrollmentBoundary(args[1], hasFractionalCarry: false);
-var stored = store.Sync(new RuleSetDto
+var stored = args is [_, _, _, _, "ended", _] ? store.EndProtection() : store.Sync(new RuleSetDto
 {
-    LocalProtectionEnded = args.Length == 6 && args[4] == "ended",
     Service = args.Length == 6 ? args[4] : null,
     ServiceVersion = args.Length == 6 ? int.Parse(args[5]) : null,
     WebFilter = new WebFilterRuleDto

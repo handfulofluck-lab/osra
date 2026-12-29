@@ -40,7 +40,6 @@ const CASCADE_RELATIONS: Array<[string, string]> = [
 const NO_ACTION_RELATIONS: Array<[string, string]> = [
   ["Child", "family"],
   ["Parent", "family"],
-  ["ConsentRecord", "parent"],
 ];
 
 const DB_DEFAULT_LITERAL = /@default\(dbgenerated\("gen_random_uuid\(\)"\)\)(?=\s|$)/;

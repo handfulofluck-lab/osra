@@ -971,6 +971,21 @@ class AppLocalizationsAr extends AppLocalizations {
   }
 
   @override
+  String alertTitleConsentWithdrawn(String child) {
+    return 'توقّفت حماية تطبيق أسرة لـ$child';
+  }
+
+  @override
+  String alertBodyConsentWithdrawn(String who, String child) {
+    return 'سُحبت الموافقة الخاصة بـ$child بقرار من $who. تتوقف الاستغاثة والتنبيهات والموقع والقواعد والقفل عن العمل على أجهزة $child. ولا يجمع تطبيق أسرة بيانات جديدة عن $child. سحب الموافقة لا يحذف البيانات التي سبق جمعها. يمكن لـ$who منح الموافقة مجددًا في تطبيق أسرة، وعندها تعود الحماية إلى العمل.';
+  }
+
+  @override
+  String alertBodyConsentWithdrawnNoName(String child) {
+    return 'سُحبت الموافقة الخاصة بـ$child بقرار من مدير العائلة. تتوقف الاستغاثة والتنبيهات والموقع والقواعد والقفل عن العمل على أجهزة $child. ولا يجمع تطبيق أسرة بيانات جديدة عن $child. سحب الموافقة لا يحذف البيانات التي سبق جمعها. يمكن لمدير العائلة منح الموافقة مجددًا في تطبيق أسرة، وعندها تعود الحماية إلى العمل.';
+  }
+
+  @override
   String get p04AddTitle => 'إضافة طفل';
 
   @override
@@ -6318,6 +6333,16 @@ class AppLocalizationsAr extends AppLocalizations {
   }
 
   @override
+  String alertCrossingWasAt(String time) {
+    return 'كان ذلك الساعة $time.';
+  }
+
+  @override
+  String alertCrossingWasOn(String date, String time) {
+    return 'كان ذلك يوم $date الساعة $time.';
+  }
+
+  @override
   String alertBodySocialConcern(String app) {
     return 'تم رصد تنبيه أمان في $app.';
   }
@@ -6355,7 +6380,7 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get whatsappSectionBody =>
-      'احصل على رمز تسجيل دخول من 6 أرقام عبر واتساب. إذا أعددتَ تطبيق مصادقة أيضًا، يطلب أسرة رمزه بدلًا من ذلك.';
+      'احصل على رمز تسجيل دخول من 6 أرقام عبر واتساب. إذا أعددت تطبيق المصادقة أيضًا، فسيطلب تطبيق أسرة رمز تطبيق المصادقة بدلًا منه.';
 
   @override
   String get whatsappStatusOn => 'رموز واتساب مفعّلة';
@@ -6389,7 +6414,7 @@ class AppLocalizationsAr extends AppLocalizations {
       'هذا الرمز غير صحيح. تحقّق من واتساب وحاول مرة أخرى.';
 
   @override
-  String get alertCategoryUpdateDeclined => 'تحديث أسرة';
+  String get alertCategoryUpdateDeclined => 'تحديث تطبيق أسرة للأطفال';
 
   @override
   String get alertTitleUpdateDeclined => 'لم يُثبَّت تحديث تطبيق أسرة للأطفال';
@@ -7520,6 +7545,11 @@ class AppLocalizationsAr extends AppLocalizations {
   String get resetPinMismatch => 'الرمزان غير متطابقين.';
 
   @override
+  String resetPinOpenIphone(String button) {
+    return 'افتح تطبيق أسرة للأطفال على آيفون طفلك، ثم اضغط هنا على «$button».';
+  }
+
+  @override
   String get resetPinProof => 'أكّد هويتك';
 
   @override
@@ -7576,6 +7606,67 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get resetPinNotPaired => 'لم يعد هاتف طفلك متصلًا. أعد إقرانه أولًا.';
+
+  @override
+  String waitAfterReset(String time) {
+    return 'أُعيد تعيين التحقق بخطوتين لحسابك. لحماية عائلتك، لا يمكنك فعل ذلك قبل هذا الموعد: $time.';
+  }
+
+  @override
+  String familyDeletionTitle(String time) {
+    return 'ستُحذف عائلتك يوم $time';
+  }
+
+  @override
+  String get familyDeletionMine =>
+      'طُلب ذلك عبر الويب باستخدام كلمة مرورك. إن كنت لا تريد الحذف، فألغِه هنا.';
+
+  @override
+  String get familyDeletionByOwner =>
+      'طلب مدير العائلة ذلك عبر الويب. إن لم تكن تتوقع ذلك، فتحدّث إلى مدير العائلة أو ألغِ الحذف هنا.';
+
+  @override
+  String familyDeletionOwnerOnly(String email) {
+    return 'طلب مدير العائلة ذلك مرة أخرى عبر الويب. هذه المرة، لا يمكن لغير مدير العائلة إلغاء الحذف. إن كنت تعتقد أن مدير العائلة لم يطلب ذلك، فراسلنا على $email.';
+  }
+
+  @override
+  String get familyDeletionCancel => 'إلغاء الحذف';
+
+  @override
+  String get familyDeletionCancelled => 'أُلغي الحذف';
+
+  @override
+  String get familyDeletionCancelledMine =>
+      'لم يُحذف شيء. إن لم تكن أنت من طلب الحذف، فهناك من يعرف كلمة مرورك. اختر كلمة مرور جديدة الآن.';
+
+  @override
+  String get familyDeletionNothingDeleted => 'لم يُحذف شيء.';
+
+  @override
+  String get familyDeletionTooLate => 'لم يعد إلغاء الحذف ممكنًا';
+
+  @override
+  String get familyDeletionTooLateBody => 'بدأ الحذف أو اكتمل بالفعل.';
+
+  @override
+  String get familyDeletionEnded => 'أُوقف حذف العائلة';
+
+  @override
+  String get familyDeletionEndedBody =>
+      'لم يُحذف شيء. إن كنت لا تزال تريد حذف العائلة، فاطلب رابطًا جديدًا.';
+
+  @override
+  String get familyDeletionEndedChanged =>
+      'تغيّرت كلمة مرورك أو إحدى طرق تسجيل الدخول، لذلك أوقفنا الحذف. لم يُحذف شيء. إن كنت لا تزال تريد حذف العائلة، فاطلب رابطًا جديدًا.';
+
+  @override
+  String get familyDeletionEndedUsed =>
+      'استُخدم حسابك في تطبيق أسرة، لذلك أوقفنا الحذف. لم يُحذف شيء. إن كنت لا تزال تريد حذف العائلة، فاطلب رابطًا جديدًا.';
+
+  @override
+  String get familyDeletionEndedFamily =>
+      'تغيّر شيء في العائلة، لذلك أوقفنا الحذف. لم يُحذف شيء. إن كنت لا تزال تريد حذف العائلة، فاطلب رابطًا جديدًا.';
 
   @override
   String resetPinRecentChange(String time) {

@@ -83,6 +83,16 @@ public static class Ui {
     [DllImport("ntdll.dll")] static extern int NtSuspendProcess(IntPtr process);
     static uint OwnerOf(IntPtr window) { uint owner; GetWindowThreadProcessId(window, out owner); return owner; }
     public static uint At(int x, int y) { return OwnerOf(WindowFromPoint(new Place { X = x, Y = y })); }
+    [StructLayout(LayoutKind.Sequential)] struct ThreadState { public int Size; public uint Flags; public IntPtr Active, Focus, Capture, MenuOwner, MoveSize, Caret; public Box CaretBox; }
+    [DllImport("user32.dll")] static extern bool GetGUIThreadInfo(uint thread, ref ThreadState state);
+    // Which window is in front, whose it is, and which part of it gets the keys. Never what is in it.
+    public static string Front(IntPtr page, IntPtr field) {
+        var front = GetForegroundWindow(); uint owner; var thread = GetWindowThreadProcessId(front, out owner);
+        var state = new ThreadState(); state.Size = Marshal.SizeOf(typeof(ThreadState));
+        var known = GetGUIThreadInfo(thread, ref state); var kind = new StringBuilder(256); GetClassName(state.Focus, kind, 256);
+        return (front == page ? "page" : "window " + front + " of program " + owner) + ", keys go to " +
+            (!known ? "an unknown part" : state.Focus == field ? "the field" : state.Focus == IntPtr.Zero ? "no part" : kind.ToString());
+    }
     public static uint HasTheKeys() { return OwnerOf(GetForegroundWindow()); }
     public static int[] Screen() { return new[] { GetSystemMetrics(0), GetSystemMetrics(1) }; }
     public static int[] Area(IntPtr window) { Box b; GetWindowRect(window, out b); return new[] { b.Left, b.Top, b.Right - b.Left, b.Bottom - b.Top }; }
@@ -244,7 +254,7 @@ function Assert-OnlyTheService([string]$When) {
 }
 $silence = "OSRA Kids isn't answering. Wait a minute, then try again. If that doesn't help, restart the computer."
 $pairing = "$installDir\agent.config.json"; $locks = "$env:ProgramData\OSRA\restrictions.json"; $hosts = "$env:SystemRoot\System32\drivers\etc\hosts"
-$hostsBefore = [IO.File]::ReadAllBytes($hosts)
+$hostsBefore = [IO.File]::ReadAllBytes($hosts); $zone = tzutil.exe /g
 
 $password = ConvertTo-SecureString ('Osra-' + [Guid]::NewGuid().ToString('N').Substring(0, 12) + 'A1!') -AsPlainText -Force
 $credential = [PSCredential]::new($account, $password)
@@ -298,9 +308,15 @@ try {
         parentPin = "pbkdf2`$120000`$$([Convert]::ToBase64String($salt))`$$([Convert]::ToBase64String($hash))" } | ConvertTo-Json | Set-Content $pairing -Encoding utf8
     $pairingHash = (Get-FileHash $pairing).Hash
     Assert-Ok 'the check itself: before the service has seen the file, the standard account gets a yes' ((Test-AsChild "[IO.File]::OpenRead('$pairing').Dispose()") -eq 'yes')
-    # A family's tray has rules. These have no time limit, and they take away what the test before has left in this account.
-    & $probe "$env:LOCALAPPDATA\OSRA\agent.db" 'ci-tray' '' ''
+    # Whether a standard account may change the time zone of Windows. Only written down: it is a setting of this machine.
+    $answer = Test-AsChild "tzutil.exe /s 'Tokyo Standard Time'; if (`$LASTEXITCODE) { exit 13 }"
+    Write-Host "NOTE: a standard account changes the time zone of Windows: $answer; the zone was $zone and is now $(tzutil.exe /g)"
+    tzutil.exe /s $zone
+    # A store in the account's own folder has to go.
+    $accountData = "$env:LOCALAPPDATA\OSRA\agent.db"
+    & $probe $accountData 'ci-tray' 'old-list.example' ''
     if ($LASTEXITCODE -ne 0) { throw "The tray's rules were not written ($LASTEXITCODE)" }
+    Assert-Ok 'the check itself: a made-up site is in the store of the account''s folder' ([Text.Encoding]::Latin1.GetString([IO.File]::ReadAllBytes($accountData)).Contains('old-list.example'))
     Start-Service 'OSRA Service'
     Assert-Ok 'the service starts the tray of a paired computer' (Wait-Until 60 { @(Get-Trays).Count -eq 1 })
     Start-SecondTray 'before the update'
@@ -317,8 +333,14 @@ try {
 
     # Mutants: protect only a new file; let the update write or delete it.
     Assert-OnlyTheService 'after the update'
+    # Mutant: leave it there.
+    Assert-Ok "the account's folder has no store any more" (Wait-Until 30 { -not (Test-Path $accountData) })
     # A parent's lock, as the service keeps it, and the PIN from before the update.
     Stop-Service 'OSRA Service'
+    # The account's folder says that protection has ended. Mutant: let that decide about the page.
+    Get-Trays | ForEach-Object { Stop-Process -Id $_.ProcessId -Force }
+    & $probe $accountData 'an-earlier-pairing' '' '' ended 1
+    if ($LASTEXITCODE -ne 0) { throw "The store in the account's folder was not written ($LASTEXITCODE)" }
     '[{"sessionId":0,"locked":true}]' | Set-Content $locks -Encoding utf8
     Start-Service 'OSRA Service'
     Assert-Ok 'the lock page comes' (Wait-Until 60 { @(Get-TypingWindows).Count -ge 1 })
@@ -398,15 +420,22 @@ try {
     # Mutants: empty the field or open a new window when the page takes the front back.
     Open-Window "`$f.TopMost = `$true; `$t = [Windows.Forms.Timer]::new(); `$t.Interval = 300; `$t.Add_Tick({ `$f.TopMost = `$false; `$f.TopMost = `$true }); `$t.Start()"
     Assert-InFront 'while another window wants to be in front all the time'
-    $before = Get-CountedPins
+    $before = Get-CountedPins; $seen = @()
     # Where the page doesn't have the keys, the PIN goes straight into the field.
-    if (Get-InFrontOfThePage) { Send-Entry @(Get-TypingWindows)[0] 'Unlock' @($digits) }
+    $way = if (Get-InFrontOfThePage) { 'straight into the field' } else { 'with real keys' }
+    if ($way -eq 'straight into the field') { Send-Entry @(Get-TypingWindows)[0] 'Unlock' @($digits) }
     else {
-        foreach ($digit in $digits.ToCharArray()) { [Ui]::Keys([byte][char]$digit); Start-Sleep -Milliseconds 250 }
+        # For the day a digit is lost: who was in front at each key, and how many digits there were. Never which.
+        $typing = @(Get-TypingWindows)[0]; $field = @([Ui]::Parts($typing, 'EDIT'))[0]; $seen = @(); $clock = [Diagnostics.Stopwatch]::StartNew()
+        foreach ($digit in $digits.ToCharArray()) {
+            $who = [Ui]::Front($typing, $field); [Ui]::Keys([byte][char]$digit); Start-Sleep -Milliseconds 250
+            $seen += "$($clock.ElapsedMilliseconds) ms: before the key $who; after it $([Ui]::Front($typing, $field)); $([Ui]::Read($field).Length) in the field"
+        }
         Send-Keys Enter
     }
     $opened20 = Wait-Until 20 { @(Get-TypingWindows).Count -eq 0 }
-    if (-not $opened20) { Show-Entry $before }
+    Write-Host "  the PIN went $way"
+    if (-not $opened20) { if ($seen) { $seen | ForEach-Object { Write-Host "  $_" } }; Show-Entry $before }
     Assert-Ok 'the PIN that was typed meanwhile is complete and opens the page' $opened20
     Close-Windows
     # The page comes while the second virtual desktop is there, and then somebody goes to it.
@@ -467,7 +496,32 @@ try {
     Send-Entry $page 'Unlock' @($digits)
     Assert-Ok 'after the minute the right PIN opens the page' (Wait-Until 20 { @(Get-TypingWindows).Count -eq 0 })
     # The lock itself is still on; without this the service would lock the desktop when the tray goes away.
-    Stop-Service 'OSRA Service'; Remove-Item $locks -Force; Start-Service 'OSRA Service'
+    Stop-Service 'OSRA Service'; Remove-Item $locks -Force
+    # Mutant: let the program in the account decide from its own folder.
+    & $probe limit $database 'ci-tray'
+    if ($LASTEXITCODE -ne 0) { throw "The daily limit was not written ($LASTEXITCODE)" }
+    Start-Service 'OSRA Service'
+    Assert-Ok 'when the time of the day is used up, the page comes by itself' (Wait-Until 120 { @(Get-TypingWindows).Count -ge 1 })
+    # Mutants: let the page stay although a parent has given more time; let it stay away when that is used too.
+    & $probe more $database 'ci-tray' 15 0
+    if ($LASTEXITCODE -ne 0) { throw "The extra time was not written ($LASTEXITCODE)" }
+    Assert-Ok 'with extra time from a parent the page goes by itself' (Wait-Until 90 { @(Get-TypingWindows).Count -eq 0 })
+    & $probe more $database 'ci-tray' 0 15
+    if ($LASTEXITCODE -ne 0) { throw "The used time was not written ($LASTEXITCODE)" }
+    Assert-Ok 'when the extra time is used too, the page comes back' (Wait-Until 90 { @(Get-TypingWindows).Count -ge 1 })
+    # A zone where it is another day now, for a program that starts now; the service keeps the one from its start.
+    tzutil.exe /s $(if ([DateTime]::UtcNow.Hour -lt 12) { 'Dateline Standard Time' } else { 'New Zealand Standard Time' })
+    Get-Trays | ForEach-Object { Stop-Process -Id $_.ProcessId -Force }
+    # Mutant: let the program in the account ask its own clock.
+    Assert-Ok "with another time zone ($(tzutil.exe /g)) the page of the used-up day comes too" (Wait-Until 150 { @(Get-TypingWindows).Count -ge 1 })
+    tzutil.exe /s $zone
+    # Mutant: take the page away when the service is away.
+    Stop-Service 'OSRA Service'; Start-Sleep 70 # longer than from one look at the time to the next
+    Assert-Ok 'without the service the page of the used-up day stays' (@(Get-TypingWindows).Count -ge 1)
+    & $probe $database 'ci-tray' '' ''
+    if ($LASTEXITCODE -ne 0) { throw "The rules without a limit were not written ($LASTEXITCODE)" }
+    Start-Service 'OSRA Service'
+    Assert-Ok 'and it goes when there is no limit any more' (Wait-Until 120 { @(Get-TypingWindows).Count -eq 0 })
     Assert-OnlyTheService 'after all that'
     Start-SecondTray 'before the removal'
 
@@ -481,7 +535,7 @@ try {
     Assert-Ok 'another program with the same name still runs' (-not $stranger.HasExited)
 }
 finally {
-    [IO.File]::WriteAllBytes($hosts, $hostsBefore)
+    [IO.File]::WriteAllBytes($hosts, $hostsBefore); tzutil.exe /s $zone
     Close-Windows
     if ($stranger -and -not $stranger.HasExited) { $stranger.Kill(); $stranger.WaitForExit() }
     Remove-Item $other -Recurse -Force -ErrorAction SilentlyContinue

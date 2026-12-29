@@ -87,19 +87,29 @@ public sealed class TrayProtocolTests
             badProcess, new TrayMessage(TrayMessageKind.foreground_sample, Payload("{\"processName\":\"\"}")), TrayDirection.ToService));
     }
 
+    // Mutants: let the family's rules through to an account; accept a page that nobody knows, or a page from the tray.
     [Fact]
-    public async Task CurrentServerRuleFieldsSurviveWithoutWeakeningTheFrame()
+    public async Task ATrayHearsWhichPageIsDueAndNeverTheRules()
     {
-        const string rules = "{\"screenTime\":{\"dailyLimitMinutes\":45,\"schoolHoursStart\":\"08:00\",\"schoolHoursEnd\":\"15:00\",\"schoolDays\":[1,2,3,4,5]},\"appGroupRules\":[],\"socialMonitoring\":{},\"contactAllowlist\":[]}";
         await using var stream = new MemoryStream();
-        await TrayProtocol.WriteAsync(stream, new TrayMessage(TrayMessageKind.rules, Payload(rules)), TrayDirection.ToTray);
+        await TrayProtocol.WriteAsync(stream, TrayMessages.Page(PageDue.used_up), TrayDirection.ToTray);
         stream.Position = 0;
         var message = await TrayProtocol.ReadAsync(stream, TrayDirection.ToTray);
-        var screenTime = message.Payload!.Value.GetProperty("screenTime");
-        Assert.Equal(45, screenTime.GetProperty("dailyLimitMinutes").GetInt32());
-        Assert.Equal("08:00", screenTime.GetProperty("schoolHoursStart").GetString());
-        Assert.Equal("15:00", screenTime.GetProperty("schoolHoursEnd").GetString());
-        Assert.Equal(5, screenTime.GetProperty("schoolDays").GetArrayLength());
+        Assert.Equal("""{"due":"used_up"}""", message.Payload!.Value.GetRawText());
+
+        await Assert.ThrowsAsync<UnauthorizedAccessException>(() => TrayProtocol.WriteAsync(
+            new MemoryStream(), TrayMessages.Page(PageDue.none), TrayDirection.ToService));
+        foreach (var refused in new[]
+        {
+            "{\"kind\":\"rules\",\"payload\":{\"screenTime\":{\"dailyLimitMinutes\":45}}}",
+            "{\"kind\":\"page_due\",\"payload\":{\"due\":\"soon\"}}",
+            "{\"kind\":\"page_due\",\"payload\":{\"due\":2}}",
+            "{\"kind\":\"page_due\",\"payload\":{}}",
+        })
+        {
+            await using var frame = Frame(refused);
+            await Assert.ThrowsAsync<JsonException>(() => TrayProtocol.ReadAsync(frame, TrayDirection.ToTray));
+        }
     }
 
     [Fact]

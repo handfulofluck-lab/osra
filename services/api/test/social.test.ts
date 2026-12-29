@@ -154,7 +154,7 @@ describe("social routes", () => {
         prismaMock.child.findUnique.mockResolvedValue({ ...CHILD, ruleSet: { socialMonitoring: { [appKey]: false } } });
         const disabled = await scan({ text: sample });
         expect(disabled.statusCode).toBe(200);
-        expect(disabled.json().results[0]).toMatchObject({ flagged: false });
+        expect(disabled.json().results[0]).toEqual({ ok: false, reason: "social_monitoring_disabled" });
         expect(analyze).toHaveBeenCalledTimes(2);
       }
     } finally {
@@ -1598,8 +1598,8 @@ describe("social routes", () => {
     const device = await app.inject({ method: "GET", url: "/v1/social/events?childId=child-1", headers: deviceHeader(app) });
     expect(device.statusCode).toBe(403);
 
-    prismaMock.child.findUnique.mockResolvedValue(CHILD);
-    const foreign = await app.inject({ method: "GET", url: "/v1/social/events?childId=child-1", headers: authHeader(app, "fam-2") });
+    prismaMock.child.findUnique.mockResolvedValue({ ...CHILD, familyId: "fam-2" });
+    const foreign = await app.inject({ method: "GET", url: "/v1/social/events?childId=child-1", headers: authHeader(app) });
     expect(foreign.statusCode).toBe(403);
     expect(prismaMock.socialEvent.findMany).not.toHaveBeenCalled();
     await app.close();
@@ -1730,8 +1730,8 @@ describe("activity ingest and reports", () => {
     const noAuth = await app.inject({ method: "GET", url: "/v1/reports/activity?childId=child-1" });
     expect(noAuth.statusCode).toBe(401);
 
-    prismaMock.child.findUnique.mockResolvedValue(CHILD);
-    const foreign = await app.inject({ method: "GET", url: "/v1/reports/activity?childId=child-1", headers: authHeader(app, "fam-2") });
+    prismaMock.child.findUnique.mockResolvedValue({ ...CHILD, familyId: "fam-2" });
+    const foreign = await app.inject({ method: "GET", url: "/v1/reports/activity?childId=child-1", headers: authHeader(app) });
     expect(foreign.statusCode).toBe(403);
     expect(prismaMock.activityEvent.findMany).not.toHaveBeenCalled();
     await app.close();
