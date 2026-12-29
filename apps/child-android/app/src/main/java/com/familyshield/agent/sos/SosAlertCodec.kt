@@ -18,11 +18,16 @@ object SosAlertCodec {
     internal const val KEY_BODY = "sos.body"
     internal const val KEY_DEDUPE = "sos.dedupeKey"
     internal const val KEY_TAPPED_AT_MS = "sos.tappedAtMs"
+    internal const val KEY_TAP_ELAPSED_MS = "sos.tapElapsedMs"
+    internal const val KEY_TAP_BOOT_COUNT = "sos.tapBootCount"
     internal const val KEY_RETRY_INDEX = "sos.retryIndex"
     internal const val METADATA_PREFIX = "sos.m."
 
-    /** One queued SOS: the alert, when the child tapped, and how many persistent retries already failed. */
-    data class Queued(val alert: AlertDto, val tappedAtMs: Long, val retryIndex: Int)
+    /**
+     * One queued SOS: the alert, when the child tapped, how many persistent retries already failed, and the tap on
+     * the clock since the start of the phone (null when unknown, and for an SOS queued by an older version).
+     */
+    data class Queued(val alert: AlertDto, val tappedAtMs: Long, val retryIndex: Int, val tap: SosTap? = null)
 
     fun encode(queued: Queued): Map<String, Any> {
         val a = queued.alert
@@ -36,6 +41,10 @@ object SosAlertCodec {
         a.dedupeKey?.let { out[KEY_DEDUPE] = it }
         out[KEY_TAPPED_AT_MS] = queued.tappedAtMs
         out[KEY_RETRY_INDEX] = queued.retryIndex
+        queued.tap?.let {
+            out[KEY_TAP_ELAPSED_MS] = it.elapsedMs
+            out[KEY_TAP_BOOT_COUNT] = it.bootCount
+        }
         for ((k, v) in a.metadata) out[METADATA_PREFIX + k] = v
         return out
     }
@@ -52,6 +61,8 @@ object SosAlertCodec {
         val dedupe = values[KEY_DEDUPE] as? String ?: return null
         val tappedAt = (values[KEY_TAPPED_AT_MS] as? Number)?.toLong() ?: return null
         val retryIndex = (values[KEY_RETRY_INDEX] as? Number)?.toInt() ?: 0
+        val tapElapsed = (values[KEY_TAP_ELAPSED_MS] as? Number)?.toLong()
+        val tapBoot = (values[KEY_TAP_BOOT_COUNT] as? Number)?.toInt()
         val metadata = values.entries
             .filter { it.key.startsWith(METADATA_PREFIX) && it.value is String }
             .associate { it.key.removePrefix(METADATA_PREFIX) to it.value as String }
@@ -68,6 +79,7 @@ object SosAlertCodec {
             ),
             tappedAtMs = tappedAt,
             retryIndex = retryIndex,
+            tap = if (tapElapsed != null && tapBoot != null) SosTap(tapElapsed, tapBoot) else null,
         )
     }
 }

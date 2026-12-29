@@ -625,7 +625,7 @@ describeDatabase("after a restore from a backup", () => {
       await prisma.alert.update({ where: { id: closed.id }, data: { acknowledged: true } });
       await seal();
       await restore();
-      await getRedis().set(`jobs:sos-reminder:${stillOpen.id}:2`, "sent before the loss, which the backup doesn't know");
+      await getRedis().set(`jobs:sos-reminder:${stillOpen.id}:${10 * 60_000}`, "sent before the loss, which the backup doesn't know");
       await replay(lostAt);
       await open(RESTORED);
       const opened = lostAt.getTime() + 3 * hour; // the server was away for three hours

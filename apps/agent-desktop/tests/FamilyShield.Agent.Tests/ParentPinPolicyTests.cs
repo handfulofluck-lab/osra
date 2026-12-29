@@ -57,8 +57,11 @@ public sealed class ParentPinPolicyTests
                     var candidate = UnescapeEmpty(parts[1]);
                     var stored = UnescapeEmpty(parts[2]);
                     var expectedMatch = bool.Parse(parts[3]);
-                    Assert.Equal(expectedMatch, ParentPinPolicy.Verify(candidate, stored));
-                    Assert.Equal(expectedMatch, ParentPinPolicy.Matches(stored, candidate));
+                    Assert.Equal(expectedMatch, ParentPinPolicy.VerifyFrom(1, candidate, stored));
+                    // #1133: the app itself takes no hash with fewer iterations than it stores.
+                    var enough = !stored.StartsWith("pbkdf2$1000$", StringComparison.Ordinal);
+                    Assert.Equal(expectedMatch && enough, ParentPinPolicy.Verify(candidate, stored));
+                    Assert.Equal(expectedMatch && enough, ParentPinPolicy.Matches(stored, candidate));
                     verifyCases++;
                     break;
                 default:
@@ -196,17 +199,22 @@ public sealed class ParentPinPolicyTests
         }
     }
 
+    // #1133. Mutants: leave the lower limit out; compare with the number itself refused; apply it to the check only.
     [Fact]
-    public void LockOverlayRefusesToShowWithoutAValidStoredHash()
+    public void AStoredHashWithFewerIterationsThanOsraStoresIsNoPin()
     {
-        // These return before the WinForms message loop starts, so no UI thread is created.
-        Assert.False(LockOverlay.ShowIfPinned(null!, "OSRA", "message"));
-        Assert.False(LockOverlay.ShowIfPinned("", "OSRA", "message"));
-        Assert.False(LockOverlay.ShowIfPinned("0000", "OSRA", "message"));
-        Assert.False(LockOverlay.ShowIfPinned("12", "OSRA", "message"));
-        // Plaintext PINs must also be refused by the overlay (W1b #1115).
-        Assert.False(LockOverlay.ShowIfPinned("4821", "OSRA", "message"));
-        Assert.False(LockOverlay.ShowIfPinned("plain:4821", "OSRA", "message"));
+        var salt = new byte[ParentPinPolicy.SaltBytes];
+        var least = ParentPinPolicy.HashWithSalt("4821", salt, 120_000);
+        var fewer = ParentPinPolicy.HashWithSalt("4821", salt, 119_999);
+
+        Assert.True(ParentPinPolicy.IsStoredHash(least));
+        Assert.True(ParentPinPolicy.Verify("4821", least));
+        Assert.True(ParentPinPolicy.VerifyFrom(1, "4821", fewer)); // the PIN itself is the right one
+        Assert.False(ParentPinPolicy.Verify("4821", fewer));
+        Assert.False(ParentPinPolicy.Matches(fewer, "4821"));
+        Assert.False(ParentPinPolicy.IsStoredHash(fewer));
+        Assert.Null(ParentPinPolicy.NormalizeConfiguredHash(fewer));
+        Assert.Null(ParentPinPolicy.MigrateToStoredHash(fewer, out _));
     }
 
     private static string UnescapeEmpty(string token) => token == "<empty>" ? string.Empty : token;

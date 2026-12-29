@@ -16,7 +16,8 @@ namespace FamilyShield.Agent.Tests;
 /// </summary>
 public sealed class RuntimeCoordinatorRecoveryTests : IDisposable
 {
-    private static readonly TimeSpan TestWatchdog = TimeSpan.FromSeconds(2);
+    // Hang guard for deterministic fake-clock waits; not a wall-clock measurement.
+    private static readonly TimeSpan TestWatchdog = TimeSpan.FromSeconds(30);
     private readonly string _dir;
     private readonly LocalRuleStore _store;
     private readonly ConcurrentQueue<string> _steps = new();
@@ -1031,8 +1032,10 @@ public sealed class RuntimeCoordinatorRecoveryTests : IDisposable
             var cleanupTask = coordinator.WaitForPendingCleanupForTests();
 
             // Stop finishes late and enters Host.Dispose(), which blocks on the deterministic barrier.
+            var resumed = hungStop.Task.ContinueWith(_ => { }, TaskScheduler.Default);
             hungStop.SetResult();
-            await disposeEntered.Task.WaitAsync(TestWatchdog);
+            await InTime(disposeEntered.Task, () => $"stop resumed: {resumed.IsCompleted}, clean-up done: "
+                + $"{cleanupTask.IsCompleted}, disposed: {hosts[0].DisposeCalls}, hosts made: {hosts.Count}");
 
             // Second waiter arrives while Dispose() is still blocked: MUST NOT start replacement host C or call Dispose again.
             stored = Config("enroll-c", "device-c");
@@ -1152,7 +1155,8 @@ public sealed class RuntimeCoordinatorRecoveryTests : IDisposable
         await coordinator.StartPairedRuntime(1, CancellationToken.None);
 
         var stop = coordinator.StopAsync(CancellationToken.None);
-        for (var wait = 0; hosts[0].StopCalls == 0 && wait < 200; wait++) await Task.Delay(10);
+        var waitStop = Stopwatch.StartNew();
+        while (hosts[0].StopCalls == 0 && waitStop.Elapsed < TestWatchdog) await Task.Delay(10);
         Assert.Equal(1, hosts[0].StopCalls);
         Assert.False(stop.IsCompleted);
         Assert.Equal(0, hosts[0].DisposeCalls);
@@ -1256,6 +1260,7 @@ public sealed class RuntimeCoordinatorRecoveryTests : IDisposable
         var loaded = Config("enroll-a", "device-a");
         var handedOver = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         using var release = new ManualResetEventSlim();
+        var barrierExpired = false;
         using var coordinator = CreateCoordinator(() => loaded, hosts, activity,
             (config, carry) => _store.CommitEnrollmentBoundary(config.LocalEnrollmentId!, carry),
             new DeterministicDelayController().DelayAsync, TimeSpan.FromMilliseconds(100));
@@ -1264,13 +1269,17 @@ public sealed class RuntimeCoordinatorRecoveryTests : IDisposable
         activity.OnResume = () =>
         {
             handedOver.TrySetResult();
-            release.Wait(TimeSpan.FromSeconds(30));
+            // Longer than TestWatchdog (same 5x margin as Row 16); the assertions below also verify the barrier
+            // stayed closed before release.Set(), so a StopAsync waiting on the change cannot slip past.
+            if (!release.Wait(TestWatchdog * 5)) Volatile.Write(ref barrierExpired, true);
         };
         var change = Task.Run(() => coordinator.StartPairedRuntime(1, CancellationToken.None));
         try
         {
             await handedOver.Task.WaitAsync(TestWatchdog);
             await coordinator.StopAsync(CancellationToken.None).WaitAsync(TestWatchdog);
+            Assert.False(Volatile.Read(ref barrierExpired));
+            Assert.False(change.IsCompleted);
             Assert.Equal(2, hosts.Count);
             Assert.All(hosts, host => Assert.Equal((1, 1), (host.StopCalls, host.DisposeCalls)));
             Assert.False(coordinator.RuntimeStarted);
@@ -1648,6 +1657,27 @@ public sealed class RuntimeCoordinatorRecoveryTests : IDisposable
                 wait = EnrollmentSamplingPaused ? _resumed.Task : Task.CompletedTask;
             }
             return wait.WaitAsync(timeout);
+        }
+    }
+
+    /// <summary>
+    /// Waits as long as every other wait here. When it ends without a result, the failure says how far the work had come and
+    /// how quickly this process ran an empty piece of work at that moment, so a slow test process isn't taken for a fault.
+    /// </summary>
+    private static async Task InTime(Task what, Func<string> state)
+    {
+        try
+        {
+            await what.WaitAsync(TestWatchdog);
+        }
+        catch (TimeoutException)
+        {
+            var then = state();
+            var (threads, waiting) = (ThreadPool.ThreadCount, ThreadPool.PendingWorkItemCount);
+            var watch = System.Diagnostics.Stopwatch.StartNew();
+            await Task.Run(() => { });
+            throw new TimeoutException($"Not within {TestWatchdog.TotalSeconds} s. {then}. Pool: {threads} threads, {waiting} waiting, "
+                + $"an empty Task.Run took {watch.ElapsedMilliseconds} ms. Now: {state()}");
         }
     }
 
