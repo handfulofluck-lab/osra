@@ -3567,6 +3567,56 @@ class AppLocalizationsUr extends AppLocalizations {
   }
 
   @override
+  String alertSosBannerToday(String time) {
+    return '$time پر۔';
+  }
+
+  @override
+  String alertSosBannerTodayLate(String time) {
+    return '$time پر۔ دیر سے پہنچا۔';
+  }
+
+  @override
+  String alertSosBannerYesterday(String time) {
+    return 'گزشتہ کل $time پر۔';
+  }
+
+  @override
+  String alertSosBannerYesterdayLate(String time) {
+    return 'گزشتہ کل $time پر۔ دیر سے پہنچا۔';
+  }
+
+  @override
+  String alertSosBannerDate(String date, String time) {
+    return '$date، $time پر۔';
+  }
+
+  @override
+  String alertSosBannerDateLate(String date, String time) {
+    return '$date، $time پر۔ دیر سے پہنچا۔';
+  }
+
+  @override
+  String alertSosReceivedToday(String time) {
+    return '$time پر پہنچا۔';
+  }
+
+  @override
+  String alertSosReceivedYesterday(String time) {
+    return 'گزشتہ کل $time پر پہنچا۔';
+  }
+
+  @override
+  String alertSosReceivedDate(String date, String time) {
+    return '$date، $time پر پہنچا۔';
+  }
+
+  @override
+  String alertSosReceivedWhen(String when) {
+    return 'SOS کا الرٹ $when پہنچا۔';
+  }
+
+  @override
   String get alertSosLocationNoTime =>
       'اس مقام کا وقت معلوم نہیں۔ نقشے پر دیکھنے کے لیے ٹیپ کریں۔';
 
@@ -7260,6 +7310,11 @@ class AppLocalizationsUr extends AppLocalizations {
   @override
   String get resetPinNotPaired =>
       'آپ کے بچے کا فون اب منسلک نہیں ہے۔ پہلے اسے دوبارہ جوڑیں۔';
+
+  @override
+  String waitAfterReset(String time) {
+    return 'آپ کے اکاؤنٹ کی دو مرحلہ توثیق ری سیٹ ہو گئی ہے۔ آپ کے خاندان کے تحفظ کے لیے، یہ $time کے بعد کیا جا سکتا ہے۔';
+  }
 
   @override
   String resetPinRecentChange(String time) {

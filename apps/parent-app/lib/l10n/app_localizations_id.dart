@@ -3561,6 +3561,56 @@ class AppLocalizationsId extends AppLocalizations {
   }
 
   @override
+  String alertSosBannerToday(String time) {
+    return 'Pukul $time.';
+  }
+
+  @override
+  String alertSosBannerTodayLate(String time) {
+    return 'Pukul $time. Tiba terlambat.';
+  }
+
+  @override
+  String alertSosBannerYesterday(String time) {
+    return 'Kemarin pukul $time.';
+  }
+
+  @override
+  String alertSosBannerYesterdayLate(String time) {
+    return 'Kemarin pukul $time. Tiba terlambat.';
+  }
+
+  @override
+  String alertSosBannerDate(String date, String time) {
+    return '$date pukul $time.';
+  }
+
+  @override
+  String alertSosBannerDateLate(String date, String time) {
+    return '$date pukul $time. Tiba terlambat.';
+  }
+
+  @override
+  String alertSosReceivedToday(String time) {
+    return 'Diterima pukul $time.';
+  }
+
+  @override
+  String alertSosReceivedYesterday(String time) {
+    return 'Diterima kemarin pukul $time.';
+  }
+
+  @override
+  String alertSosReceivedDate(String date, String time) {
+    return 'Diterima $date pukul $time.';
+  }
+
+  @override
+  String alertSosReceivedWhen(String when) {
+    return 'SOS diterima $when.';
+  }
+
+  @override
   String get alertSosLocationNoTime =>
       'Waktu posisi ini tidak diketahui. Ketuk untuk melihat di peta.';
 
@@ -7262,6 +7312,11 @@ class AppLocalizationsId extends AppLocalizations {
   @override
   String get resetPinNotPaired =>
       'Ponsel anak Anda tidak lagi terhubung. Pasangkan lagi terlebih dahulu.';
+
+  @override
+  String waitAfterReset(String time) {
+    return 'Verifikasi dua langkah akun Anda telah diatur ulang. Untuk melindungi keluarga Anda, ini dapat dilakukan setelah $time.';
+  }
 
   @override
   String resetPinRecentChange(String time) {

@@ -3550,6 +3550,56 @@ class AppLocalizationsTr extends AppLocalizations {
   }
 
   @override
+  String alertSosBannerToday(String time) {
+    return 'Saat $time.';
+  }
+
+  @override
+  String alertSosBannerTodayLate(String time) {
+    return 'Saat $time. Geç ulaştı.';
+  }
+
+  @override
+  String alertSosBannerYesterday(String time) {
+    return 'Dün $time.';
+  }
+
+  @override
+  String alertSosBannerYesterdayLate(String time) {
+    return 'Dün $time. Geç ulaştı.';
+  }
+
+  @override
+  String alertSosBannerDate(String date, String time) {
+    return '$date $time.';
+  }
+
+  @override
+  String alertSosBannerDateLate(String date, String time) {
+    return '$date $time. Geç ulaştı.';
+  }
+
+  @override
+  String alertSosReceivedToday(String time) {
+    return 'Ulaşma saati: $time.';
+  }
+
+  @override
+  String alertSosReceivedYesterday(String time) {
+    return 'Ulaşma saati: dün $time.';
+  }
+
+  @override
+  String alertSosReceivedDate(String date, String time) {
+    return 'Ulaşma saati: $date $time.';
+  }
+
+  @override
+  String alertSosReceivedWhen(String when) {
+    return 'SOS uyarısı ulaştı ($when).';
+  }
+
+  @override
   String get alertSosLocationNoTime =>
       'Bu konumun alındığı zaman bilinmiyor. Haritada görmek için dokunun.';
 
@@ -7241,6 +7291,11 @@ class AppLocalizationsTr extends AppLocalizations {
   @override
   String get resetPinNotPaired =>
       'Çocuğunuzun telefonu artık bağlı değil. Önce yeniden eşleştirin.';
+
+  @override
+  String waitAfterReset(String time) {
+    return 'Hesabınızın iki adımlı doğrulaması sıfırlandı. Ailenizi korumak için bunu şu zamandan sonra yapabilirsiniz: $time.';
+  }
 
   @override
   String resetPinRecentChange(String time) {

@@ -1897,6 +1897,16 @@
       }
     }
   },
+  "alertSosBannerToday": "À {time}.",
+  "alertSosBannerTodayLate": "À {time}. Arrivée en retard.",
+  "alertSosBannerYesterday": "Hier à {time}.",
+  "alertSosBannerYesterdayLate": "Hier à {time}. Arrivée en retard.",
+  "alertSosBannerDate": "Le {date} à {time}.",
+  "alertSosBannerDateLate": "Le {date} à {time}. Arrivée en retard.",
+  "alertSosReceivedToday": "Reçue à {time}.",
+  "alertSosReceivedYesterday": "Reçue hier à {time}.",
+  "alertSosReceivedDate": "Reçue le {date} à {time}.",
+  "alertSosReceivedWhen": "SOS reçu {when}.",
   "alertSosLocationNoTime": "L’heure de cette position est inconnue. Touchez pour l’afficher sur la carte.",
   "alertSosWhereNoTime": "Dernière position : {coords}. L’heure de cette position est inconnue.",
   "@alertSosWhereNoTime": {
@@ -4114,6 +4124,7 @@
   "resetPinNotSupported": "Pas encore pris en charge sur cet appareil",
   "resetPinCannotCheck": "Impossible de vérifier le téléphone de votre enfant. Ouvrez OSRA Kids sur ce téléphone et réessayez.",
   "resetPinNotPaired": "Le téléphone de votre enfant n’est plus connecté. Associez-le d’abord à nouveau.",
+  "waitAfterReset": "La vérification en deux étapes de votre compte a été réinitialisée. Pour protéger votre famille, vous pourrez le faire après {time}.",
   "resetPinRecentChange": "Votre mot de passe ou vos codes de connexion ont changé récemment. Pour protéger votre famille, vous pourrez réinitialiser un code parental après {time}.",
   "resetPinLimit": "Trop de réinitialisations du code sur cet appareil. Réessayez après {time}.",
   "commandRefusedPinNotChanged": "Le code parental n’a pas été modifié sur le téléphone de votre enfant. Le code actuel fonctionne toujours.",

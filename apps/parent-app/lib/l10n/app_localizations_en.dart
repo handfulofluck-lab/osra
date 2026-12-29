@@ -3532,6 +3532,56 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
+  String alertSosBannerToday(String time) {
+    return 'At $time.';
+  }
+
+  @override
+  String alertSosBannerTodayLate(String time) {
+    return 'At $time. Arrived late.';
+  }
+
+  @override
+  String alertSosBannerYesterday(String time) {
+    return 'Yesterday at $time.';
+  }
+
+  @override
+  String alertSosBannerYesterdayLate(String time) {
+    return 'Yesterday at $time. Arrived late.';
+  }
+
+  @override
+  String alertSosBannerDate(String date, String time) {
+    return '$date at $time.';
+  }
+
+  @override
+  String alertSosBannerDateLate(String date, String time) {
+    return '$date at $time. Arrived late.';
+  }
+
+  @override
+  String alertSosReceivedToday(String time) {
+    return 'Received at $time.';
+  }
+
+  @override
+  String alertSosReceivedYesterday(String time) {
+    return 'Received yesterday at $time.';
+  }
+
+  @override
+  String alertSosReceivedDate(String date, String time) {
+    return 'Received $date at $time.';
+  }
+
+  @override
+  String alertSosReceivedWhen(String when) {
+    return 'SOS received $when.';
+  }
+
+  @override
   String get alertSosLocationNoTime =>
       'The time of this position is not known. Tap to see it on the map.';
 
@@ -7198,6 +7248,11 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get resetPinNotPaired =>
       'Your child\'s phone is no longer connected. Pair it again first.';
+
+  @override
+  String waitAfterReset(String time) {
+    return 'Two-step verification was reset on your account. To protect your family, you can do this after $time.';
+  }
 
   @override
   String resetPinRecentChange(String time) {

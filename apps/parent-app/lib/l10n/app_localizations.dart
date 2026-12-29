@@ -5844,6 +5844,66 @@ abstract class AppLocalizations {
   /// **'{n, plural, =1{Last location: {coords}, more than 1 hour ago} other{Last location: {coords}, more than {n} hours ago}}'**
   String alertSosWhereHours(int n, String coords);
 
+  /// #2027: start of the SOS notification below its title 'SOS pressed', when the SOS was pressed today. Short, because a closed notification shows one line. A text of its own, not built from alertSosPressedWhen.
+  ///
+  /// In en, this message translates to:
+  /// **'At {time}.'**
+  String alertSosBannerToday(String time);
+
+  /// #2027: start of the SOS notification below its title 'SOS pressed', when the SOS was pressed today and it reached OSRA late. Short, because a closed notification shows one line. A text of its own, not built from alertSosPressedWhen.
+  ///
+  /// In en, this message translates to:
+  /// **'At {time}. Arrived late.'**
+  String alertSosBannerTodayLate(String time);
+
+  /// #2027: start of the SOS notification below its title 'SOS pressed', when the SOS was pressed yesterday. Short, because a closed notification shows one line. A text of its own, not built from alertSosPressedWhen.
+  ///
+  /// In en, this message translates to:
+  /// **'Yesterday at {time}.'**
+  String alertSosBannerYesterday(String time);
+
+  /// #2027: start of the SOS notification below its title 'SOS pressed', when the SOS was pressed yesterday and it reached OSRA late. Short, because a closed notification shows one line. A text of its own, not built from alertSosPressedWhen.
+  ///
+  /// In en, this message translates to:
+  /// **'Yesterday at {time}. Arrived late.'**
+  String alertSosBannerYesterdayLate(String time);
+
+  /// #2027: start of the SOS notification below its title 'SOS pressed', when the SOS was pressed on an earlier day. Short, because a closed notification shows one line. A text of its own, not built from alertSosPressedWhen.
+  ///
+  /// In en, this message translates to:
+  /// **'{date} at {time}.'**
+  String alertSosBannerDate(String date, String time);
+
+  /// #2027: start of the SOS notification below its title 'SOS pressed', when the SOS was pressed on an earlier day and it reached OSRA late. Short, because a closed notification shows one line. A text of its own, not built from alertSosPressedWhen.
+  ///
+  /// In en, this message translates to:
+  /// **'{date} at {time}. Arrived late.'**
+  String alertSosBannerDateLate(String date, String time);
+
+  /// #2027: as alertSosBannerToday, when only the arrival of the SOS is known. Never 'pressed', and no 'late'.
+  ///
+  /// In en, this message translates to:
+  /// **'Received at {time}.'**
+  String alertSosReceivedToday(String time);
+
+  /// #2027: as alertSosBannerYesterday, when only the arrival of the SOS is known. Never 'pressed', and no 'late'.
+  ///
+  /// In en, this message translates to:
+  /// **'Received yesterday at {time}.'**
+  String alertSosReceivedYesterday(String time);
+
+  /// #2027: as alertSosBannerDate, when only the arrival of the SOS is known. Never 'pressed', and no 'late'.
+  ///
+  /// In en, this message translates to:
+  /// **'Received {date} at {time}.'**
+  String alertSosReceivedDate(String date, String time);
+
+  /// #2027: the open alert, when only the arrival of an SOS is known, for example because the phone was restarted while it waited. Never 'pressed'. {when} as in alertSosPressedWhen.
+  ///
+  /// In en, this message translates to:
+  /// **'SOS received {when}.'**
+  String alertSosReceivedWhen(String when);
+
   /// No description provided for @alertSosLocationNoTime.
   ///
   /// In en, this message translates to:
@@ -11437,6 +11497,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Your child\'s phone is no longer connected. Pair it again first.'**
   String get resetPinNotPaired;
+
+  /// In place of the error when a parent removes a device or a child, or deletes the account, within 24 hours of a completed reset of two-step verification.
+  ///
+  /// In en, this message translates to:
+  /// **'Two-step verification was reset on your account. To protect your family, you can do this after {time}.'**
+  String waitAfterReset(String time);
 
   /// No description provided for @resetPinRecentChange.
   ///

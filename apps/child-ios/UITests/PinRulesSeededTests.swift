@@ -84,7 +84,14 @@ final class PinRulesSeededTests: XCTestCase {
         let typed = Date().addingTimeInterval(3)
         while ((field.value as? String) ?? "") == before && Date() < typed { usleep(100_000) }
         XCTAssertNotEqual((field.value as? String) ?? "", before,
-                          "no character reached the field: the tap did not give it focus")
+                          "no character reached the field; the focus is on: \(focusedFields(in: app))")
+    }
+
+    /// Which PIN field has the focus, for the message of a red run. Never a value, only the identifier.
+    private func focusedFields(in app: XCUIApplication) -> String {
+        let names = app.secureTextFields.matching(NSPredicate(format: "hasKeyboardFocus == true"))
+            .allElementsBoundByIndex.map(\.identifier)
+        return names.isEmpty ? "no PIN field" : names.joined(separator: ", ")
     }
 
     private func save(_ app: XCUIApplication) {
