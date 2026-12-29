@@ -15,6 +15,12 @@ internal sealed class WebFilterService : BackgroundService
     private static readonly TimeSpan AlertInterval = TimeSpan.FromHours(1);
     private static readonly TimeSpan BlockedSiteQuiet = TimeSpan.FromMinutes(10);
     private const int MissedProbesBeforeOpening = 3;
+    /// <summary>An update that hasn't stopped this service by then doesn't come any more.</summary>
+    internal static readonly TimeSpan LongestUpdate = TimeSpan.FromMinutes(10);
+    // The running clock, so that a changed date neither ends nor keeps it.
+    internal Func<TimeSpan> Uptime = () => TimeSpan.FromMilliseconds(Environment.TickCount64);
+    private readonly object _updateGate = new();
+    private TimeSpan? _updateSince;
 
     private readonly ILogger<WebFilterService> _log;
     private readonly LocalRuleStore _store;
@@ -30,6 +36,7 @@ internal sealed class WebFilterService : BackgroundService
     private readonly HourlyAlert _bypassed;
     private readonly HourlyAlert _cannotRun;
     private volatile bool _stoppedAnswering;
+    private int _failures;
 
     public WebFilterService(ILogger<WebFilterService> log, LocalRuleStore store, ApiClient api, AgentConfig config)
         : this(log, store, api, config, null, null)
@@ -90,6 +97,8 @@ internal sealed class WebFilterService : BackgroundService
     /// <summary>One check. Internal so that the whole decision can be tested without a computer's real settings.</summary>
     internal void Tick(DateTime now)
     {
+        lock (_updateGate)
+            if (_updateSince is { } since && Uptime() - since >= LongestUpdate) ForgetUpdate();
         // #2024 and the end of protection: nothing of the filter stays on the computer.
         if (!_config.EnforceWebFilter || _store.ServicePaused)
         {
@@ -115,6 +124,7 @@ internal sealed class WebFilterService : BackgroundService
             var host = Uri.TryCreate(_config.ApiBase ?? AgentConfig.ProductionApiBase, UriKind.Absolute, out var api) ? api.Host : null;
             var tampered = _controller.Enforce(_store.FilterTable(host));
             _store.FilterRunning = true;
+            _failures = 0;
             if (!tampered) _bypassed.SendAgainIfLost(now);
             else if (_bypassed.Raise(now)) _log.LogWarning("The web filter's settings were changed; they are back in place");
         }
@@ -124,46 +134,110 @@ internal sealed class WebFilterService : BackgroundService
         }
     }
 
+    /// <summary>For the updater, directly before it hands over to Windows Installer. When it throws, there may be no update.</summary>
+    internal void HoldForUpdate()
+    {
+        lock (_updateGate)
+        {
+            _controller.HoldForUpdate();
+            _updateSince = Uptime();
+        }
+    }
+
+    /// <summary>For the updater, when this service still runs after its try.</summary>
+    internal void UpdateIsOver()
+    {
+        lock (_updateGate) ForgetUpdate();
+        Wake();
+    }
+
+    private void ForgetUpdate()
+    {
+        _updateSince = null;
+        _controller.UpdateIsOver();
+    }
+
     /// <summary>The computer keeps its internet without a filter, the parent is told, and it tries again later.</summary>
     private void Fail(DateTime now, string why)
     {
         _log.LogError("The web filter cannot run; this computer is open until it can: {Reason}", why);
         Quietly(_controller.Suspend);
+        // After an update nobody can look a name up until the filter runs. One failure can be a slow start; the second one
+        // opens the computer, and only then the parent can be told.
+        if (++_failures >= 2) Quietly(_controller.EndHold);
         _store.FilterRunning = false;
         _retryAtUtc = now + RetryAfterFailure;
-        // #2024: a pause can begin while the filter starts. An alert that nobody hears then must not use up the hour.
-        if (!_store.ServicePaused) _cannotRun.Raise(now);
+        _cannotRun.Raise(now);
+    }
+
+    /// <summary>What became of an alert. Skipped: the family's plan was paused at that moment, so it was not sent (#2024).</summary>
+    private enum Sent
+    {
+        Arrived,
+        Failed,
+        Skipped,
     }
 
     /// <summary>
     /// At most once an hour. One that did not arrive does not count, and goes again after a minute: right after a start
     /// there may be no network yet.
     /// </summary>
-    private sealed class HourlyAlert(Func<Task<bool>> send)
+    private sealed class HourlyAlert(Func<Task<Sent>> send)
     {
+        private readonly object _gate = new();
         private DateTime _lastUtc = DateTime.MinValue;
-        private volatile bool _lost;
+        private bool _lost;
+        private bool _arrived;
+        private int _attempt;
 
         public bool Raise(DateTime now)
         {
-            if (now - _lastUtc < (_lost ? RetryAfterFailure : AlertInterval)) return false;
-            _lastUtc = now;
-            _lost = false;
-            _ = Send();
+            int attempt;
+            lock (_gate)
+            {
+                if (now - _lastUtc < (_lost ? RetryAfterFailure : AlertInterval)) return false;
+                _lastUtc = now;
+                _lost = false;
+                _arrived = false;
+                attempt = ++_attempt;
+            }
+            _ = Send(attempt);
             return true;
         }
 
         public void SendAgainIfLost(DateTime now)
         {
-            if (_lost) Raise(now);
+            bool lost;
+            lock (_gate) lost = _lost;
+            if (lost) Raise(now);
         }
 
-        /// <summary>#2024: what happened before a pause of the plan is not told after it.</summary>
-        public void Forget() => _lost = false;
-
-        private async Task Send()
+        /// <summary>
+        /// #2024: what happened before a pause of the plan is not told after it. That includes an alert that is still on
+        /// its way: its attempt ends here, so an answer that comes later changes nothing. An alert that has not arrived told
+        /// nobody, so it does not use up the hour for what happens after the pause.
+        /// </summary>
+        public void Forget()
         {
-            if (!await send()) _lost = true;
+            lock (_gate)
+            {
+                if (!_arrived) _lastUtc = DateTime.MinValue;
+                _lost = false;
+                _attempt++;
+            }
+        }
+
+        private async Task Send(int attempt)
+        {
+            var sent = await send();
+            lock (_gate)
+            {
+                if (attempt != _attempt) return;
+                _arrived = sent == Sent.Arrived;
+                _lost = sent == Sent.Failed;
+                // Nobody was told, so the next one goes at once. This one does not go again: it is from before the pause.
+                if (sent == Sent.Skipped) _lastUtc = DateTime.MinValue;
+            }
         }
     }
 
@@ -280,12 +354,11 @@ internal sealed class WebFilterService : BackgroundService
         };
     }
 
-    /// <summary>False when it did not reach the server.</summary>
-    private async Task<bool> PostTamper(string severity, string title, string body, string type)
+    private async Task<Sent> PostTamper(string severity, string title, string body, string type)
     {
-        if (_store.ServicePaused) return true; // #2024: the pause can begin while a check runs, and then there is no filter to miss
-        if (string.IsNullOrEmpty(_config.ChildId) || string.IsNullOrEmpty(_config.DeviceId)) return true;
-        return await _api.PostAlert(new AlertDto
+        if (_store.ServicePaused) return Sent.Skipped; // #2024: the pause can begin while a check runs
+        if (string.IsNullOrEmpty(_config.ChildId) || string.IsNullOrEmpty(_config.DeviceId)) return Sent.Arrived; // nobody to tell
+        var arrived = await _api.PostAlert(new AlertDto
         {
             ChildId = _config.ChildId,
             DeviceId = _config.DeviceId,
@@ -295,6 +368,7 @@ internal sealed class WebFilterService : BackgroundService
             Body = body,
             Metadata = new Dictionary<string, object> { ["type"] = type },
         });
+        return arrived ? Sent.Arrived : Sent.Failed;
     }
 
     private void Wake()

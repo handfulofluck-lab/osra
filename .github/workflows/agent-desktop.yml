@@ -116,14 +116,15 @@ jobs:
           if-no-files-found: ignore
 
   # #624. Each part on its own machine, because it changes DNS, the firewall, accounts and browser policies. The tray's
-  # rows wait minutes on purpose, so they have a machine to themselves. The lock page's own part takes about 45 minutes.
+  # rows wait minutes on purpose, so they have a machine to themselves. The lock page's own part takes about 45
+  # minutes, so the page that helps by itself ("lock-help") has one more.
   web-filter:
     runs-on: windows-latest
     timeout-minutes: 60
     strategy:
       fail-fast: false
       matrix:
-        part: [web-filter, tray, lock-screen, restart-wait]
+        part: [web-filter, tray, lock-screen, lock-help, restart-wait]
     defaults:
       run:
         working-directory: apps/agent-desktop
@@ -164,11 +165,11 @@ jobs:
         env:
           OSRA_WINDOWS_WEB_FILTER_TEST: "1"
       - name: Lock the computer, and try to get around the page
-        if: matrix.part == 'lock-screen'
+        if: startsWith(matrix.part, 'lock-')
         shell: pwsh
         run: |
           $msi = (Get-ChildItem 'artifacts/msi/*-win-x64-unsigned.msi' | Select-Object -First 1).FullName
-          ./tests/run-windows-lock-screen.ps1 -MsiPath $msi -ProbeExe artifacts/web-filter-probe/WebFilterProbe.exe -LogDir artifacts/web-filter-logs
+          ./tests/run-windows-lock-screen.ps1 -MsiPath $msi -ProbeExe artifacts/web-filter-probe/WebFilterProbe.exe -LogDir artifacts/web-filter-logs -Part ${{ matrix.part }}
         env:
           OSRA_WINDOWS_WEB_FILTER_TEST: "1"
       # osra#2369 (Codex 8098028160, 8099364394): the update row whose msiexec can really answer 3010, with Lock, the web
@@ -199,7 +200,7 @@ jobs:
       fail-fast: false
       matrix:
         rid: [win-arm64, win-x64]
-        part: [lifecycle, web-filter, tray, lock-screen]
+        part: [lifecycle, web-filter, tray, lock-screen, lock-help]
     env:
       DOTNET_ROLL_FORWARD: Major
     defaults:
@@ -265,17 +266,17 @@ jobs:
         env:
           OSRA_WINDOWS_WEB_FILTER_TEST: "1"
       - name: Lock the computer, and try to get around the page
-        if: matrix.part == 'lock-screen'
+        if: startsWith(matrix.part, 'lock-')
         run: |
           $msi = (Get-ChildItem artifacts/msi/*.msi).FullName
-          ./tests/run-windows-lock-screen.ps1 -MsiPath $msi -ProbeExe artifacts/web-filter-probe/WebFilterProbe.exe -LogDir artifacts/logs
+          ./tests/run-windows-lock-screen.ps1 -MsiPath $msi -ProbeExe artifacts/web-filter-probe/WebFilterProbe.exe -LogDir artifacts/logs -Part ${{ matrix.part }}
         env:
           OSRA_WINDOWS_WEB_FILTER_TEST: "1"
       # The lock page in seven languages, for the people who look at its layout.
       - uses: actions/upload-artifact@v4
-        if: always() && matrix.part == 'lock-screen'
+        if: always() && startsWith(matrix.part, 'lock-')
         with:
-          name: windows-11-${{ matrix.rid }}-lock-page-pictures
+          name: windows-11-${{ matrix.rid }}-${{ matrix.part }}-pictures
           path: apps/agent-desktop/artifacts/logs/pictures
           if-no-files-found: ignore
       - uses: actions/upload-artifact@v4
@@ -293,7 +294,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: [lifecycle, web-filter, tray, lock-screen]
+        part: [lifecycle, web-filter, tray, lock-screen, lock-help]
     env:
       DOTNET_ROLL_FORWARD: Major
     defaults:
@@ -349,10 +350,10 @@ jobs:
         env:
           OSRA_WINDOWS_WEB_FILTER_TEST: "1"
       - name: Lock the computer, and try to get around the page
-        if: matrix.part == 'lock-screen'
+        if: startsWith(matrix.part, 'lock-')
         run: |
           $msi = (Get-ChildItem artifacts/msi/*.msi).FullName
-          ./tests/run-windows-lock-screen.ps1 -MsiPath $msi -ProbeExe artifacts/web-filter-probe/WebFilterProbe.exe -LogDir artifacts/logs
+          ./tests/run-windows-lock-screen.ps1 -MsiPath $msi -ProbeExe artifacts/web-filter-probe/WebFilterProbe.exe -LogDir artifacts/logs -Part ${{ matrix.part }}
         env:
           OSRA_WINDOWS_WEB_FILTER_TEST: "1"
       - uses: actions/upload-artifact@v4

@@ -39,6 +39,9 @@ internal static class SessionLauncher
     private static string Guard(string userSid) =>
         $"D:P(A;;GA;;;SY)(A;;0x101000;;;OW)(A;;0x101000;;;{userSid})S:(ML;;NWNRNX;;;HI)";
 
+    // The same for a program's first thread, before its first step. Beside it nobody gets the right to let the program go on.
+    private static string GuardOfThread(string guard) => guard.Replace("0x101000", "0x100800", StringComparison.Ordinal);
+
     /// <summary>The service's helper: this program as SYSTEM, in the person's session.</summary>
     public static Started StartHelper(int sessionId, string arguments)
     {
@@ -65,26 +68,27 @@ internal static class SessionLauncher
         return Create(token, $"\"{program}\" {arguments}", @"winsta0\default", Guard(person.UserSid), inherit: true, forWindowsOwn: false, IntPtr.Zero);
     }
 
-    /// <summary>
-    /// The person once more, without a password and with one private mark that no other program has. Only that mark opens our
-    /// desktop, and only while one of Windows' own three programs comes: they find it by its name, so they need the mark.
-    /// </summary>
-    public static Token SignInAgain(int sessionId, string mark)
+    /// <summary>The sign-in that this person has already, with the rights of their ordinary programs.</summary>
+    public static Token OrdinaryRights(int sessionId)
     {
         AllowOurselves();
         using var person = Token.OfPerson(sessionId);
-        return SignInAgain(person.UserName, person.SessionSid(), mark);
+        return person.Limited();
     }
 
-    /// <summary>One of Windows' own programs for this page. It can start no others, and ends with <paramref name="job"/>.</summary>
-    public static Started StartAid(Token marked, int sessionId, string program, string desktop, IntPtr job)
+    /// <summary>
+    /// One of Windows' own programs for this page, with the person's own sign-in: Narrator reads only programs of the same one.
+    /// It finds our desktop by its name, so the desktop's list has to let it in. The list asks for the person and for a
+    /// note that stands on this one program's rights and that only the system can write. The program can
+    /// start no others, and ends with <paramref name="job"/>.
+    /// </summary>
+    public static Started StartAid(Token person, Action<Token> writeNote, string program, string desktop, IntPtr job)
     {
-        using var limited = marked.Restricted();
-        using var token = limited.Copy();
-        token.SetSession(sessionId);
+        using var token = person.Copy();
         token.SetAssistive();
         token.SetHighMark();
-        return Create(token, $"\"{program}\"", @"winsta0\" + desktop, Guard(marked.UserSid), inherit: false, forWindowsOwn: true, job, StartsNoOther);
+        writeNote(token);
+        return Create(token, $"\"{program}\"", @"winsta0\" + desktop, Guard(person.UserSid), inherit: false, forWindowsOwn: true, job, StartsNoOther);
     }
 
     /// <summary>One of Windows' own programs on the ordinary desktop, with the person's own sign-in, as Windows starts it.</summary>
@@ -96,54 +100,6 @@ internal static class SessionLauncher
         using var token = limited.Copy();
         token.SetAssistive();
         return Create(token, $"\"{program}\"", @"winsta0\default", null, inherit: false, forWindowsOwn: false, IntPtr.Zero);
-    }
-
-    internal static Token SignInAgain(string account, IntPtr sessionSid, string mark)
-    {
-        var parts = account.Split('\\', 2);
-        var (user, domain) = parts.Length == 2 ? (parts[1], parts[0]) : (parts[0], Environment.MachineName);
-        using var memory = new Memory();
-        var name = memory.Ansi("OSRA");
-        Check(ScreenNative.LsaRegisterLogonProcess(ref name, out var lsa, out _), "LsaRegisterLogonProcess");
-        try
-        {
-            var package = memory.Ansi("MICROSOFT_AUTHENTICATION_PACKAGE_V1_0");
-            Check(ScreenNative.LsaLookupAuthenticationPackage(lsa, ref package, out var packageId), "LsaLookupAuthenticationPackage");
-            // MSV1_0_S4U_LOGON: the kind of question, its flags, the user and the domain; their letters lie behind it.
-            byte[] userBytes = Encoding.Unicode.GetBytes(user), domainBytes = Encoding.Unicode.GetBytes(domain);
-            var size = 40 + userBytes.Length + domainBytes.Length;
-            var question = memory.Take(size);
-            Marshal.WriteInt32(question, 0, 12); // MsV1_0S4ULogon
-            Marshal.StructureToPtr(ScreenNative.LsaText.Of(question + 40, userBytes.Length), question + 8, false);
-            Marshal.StructureToPtr(ScreenNative.LsaText.Of(question + 40 + userBytes.Length, domainBytes.Length), question + 24, false);
-            Marshal.Copy(userBytes, 0, question + 40, userBytes.Length);
-            Marshal.Copy(domainBytes, 0, question + 40 + userBytes.Length, domainBytes.Length);
-            // Beside our mark: "somebody at the computer", and the sign-in of this session, for which the screen asks.
-            var sids = new List<(IntPtr Sid, long Attributes)> { (memory.Sid(mark), 7), (memory.Sid("S-1-5-4"), 7) };
-            if (sessionSid != IntPtr.Zero) sids.Add((sessionSid, 0xC0000007L));
-            var groups = memory.Take(8 + sids.Count * 16);
-            Marshal.WriteInt32(groups, sids.Count);
-            for (var i = 0; i < sids.Count; i++)
-            {
-                Marshal.WriteIntPtr(groups, 8 + i * 16, sids[i].Sid);
-                Marshal.WriteInt64(groups, 16 + i * 16, sids[i].Attributes);
-            }
-            var source = new ScreenNative.TokenSource { Name = Encoding.ASCII.GetBytes("OsraLock") };
-            var result = ScreenNative.LsaLogonUser(lsa, ref name, 3, packageId, question, size, groups, ref source,
-                out var profile, out _, out _, out var token, memory.Take(64), out _);
-            Check(result, "LsaLogonUser");
-            if (profile != IntPtr.Zero) _ = ScreenNative.LsaFreeReturnBuffer(profile);
-            return new Token(token);
-        }
-        finally
-        {
-            _ = ScreenNative.LsaDeregisterLogonProcess(lsa);
-        }
-
-        static void Check(int status, string step)
-        {
-            if (status != 0) throw new Win32Exception(ScreenNative.LsaNtStatusToWinError(status), $"{step}: 0x{status:X8}");
-        }
     }
 
     /// <summary>Whether Windows has taken the rule that this program starts no other one. Not readable: no.</summary>
@@ -173,13 +129,14 @@ internal static class SessionLauncher
                 var rule = memory.Take(8);
                 Marshal.WriteInt64(rule, 1L << 44);
                 Require(ScreenNative.UpdateProcThreadAttribute(startup.Attributes, 0, 0x20007, rule, 8, IntPtr.Zero, IntPtr.Zero), "UpdateProcThreadAttribute");
-                // And it starts no other program, not even through one of Windows' services: that one would have our mark too.
+                // And it starts no other program, not even through one of Windows' services: that one would have our note too.
                 var alone = memory.Take(4);
                 Marshal.WriteInt32(alone, 1);
                 Require(ScreenNative.UpdateProcThreadAttribute(startup.Attributes, 0, 0x2000E, alone, 4, IntPtr.Zero, IntPtr.Zero), "UpdateProcThreadAttribute");
             }
             var attributes = guard is null ? IntPtr.Zero : memory.Security(guard);
-            Require(ScreenNative.CreateProcessAsUser(token.Handle, null, new StringBuilder(commandLine), attributes, IntPtr.Zero, inherit,
+            var ofThread = guard is null ? IntPtr.Zero : memory.Security(GuardOfThread(guard));
+            Require(ScreenNative.CreateProcessAsUser(token.Handle, null, new StringBuilder(commandLine), attributes, ofThread, inherit,
                 flags, environment, Environment.SystemDirectory, ref startup, out var process), "CreateProcessAsUser");
             var started = new Started(process.ProcessHandle, process.ProcessId);
             try
@@ -227,8 +184,8 @@ internal static class SessionLauncher
 
     internal sealed class Token(IntPtr handle) : IDisposable
     {
+        public const string NoteName = "OSRA://LOCKPAGE";
         private const uint All = 0x000F01FF;
-        private IntPtr _groups;
 
         public IntPtr Handle { get; private set; } = handle;
 
@@ -267,15 +224,6 @@ internal static class SessionLauncher
             return new Token(token);
         }
 
-        /// <summary>Lives as long as this token object.</summary>
-        public IntPtr SessionSid()
-        {
-            ScreenNative.GetTokenInformation(Handle, 28, IntPtr.Zero, 0, out var size);
-            if (_groups == IntPtr.Zero) _groups = Marshal.AllocHGlobal(Math.Max(size, 1));
-            Require(ScreenNative.GetTokenInformation(Handle, 28, _groups, size, out _), "GetTokenInformation");
-            return Marshal.ReadIntPtr(_groups, 8);
-        }
-
         public void SetSession(int sessionId) => Set(12, sessionId, "the session");
         public void SetAssistive() => Set(26, 1, "the right of assistive programs");
 
@@ -285,6 +233,35 @@ internal static class SessionLauncher
             var place = memory.Take(4);
             Marshal.WriteInt32(place, value);
             Require(ScreenNative.SetTokenInformation(Handle, kind, place, 4), what);
+        }
+
+        /// <summary>
+        /// A number of our own on these rights, which a list can ask for (a "resource attribute"). Windows takes it only from
+        /// the system. Its functions for this are not in Microsoft's public documentation, so a refusal is expected and has a
+        /// way of its own.
+        /// </summary>
+        public void SetNote(long value)
+        {
+            using var memory = new Memory();
+            var number = memory.Take(8);
+            Marshal.WriteInt64(number, value);
+            var note = memory.Take(40);
+            Marshal.WriteInt16(note, 0, (short)(NoteName.Length * 2));
+            Marshal.WriteInt16(note, 2, (short)(NoteName.Length * 2));
+            Marshal.WriteIntPtr(note, 8, memory.Unicode(NoteName));
+            Marshal.WriteInt16(note, 16, 1); // a whole number
+            Marshal.WriteInt32(note, 24, 1); // one of them
+            Marshal.WriteIntPtr(note, 32, number);
+            var notes = memory.Take(16);
+            Marshal.WriteInt16(notes, 0, 1); // the version of this form
+            Marshal.WriteInt32(notes, 4, 1);
+            Marshal.WriteIntPtr(notes, 8, note);
+            var add = memory.Take(4);
+            Marshal.WriteInt32(add, 2);
+            var question = memory.Take(16);
+            Marshal.WriteIntPtr(question, 0, notes);
+            Marshal.WriteIntPtr(question, 8, add);
+            Require(ScreenNative.SetTokenInformation(Handle, 39, question, 16), "the note");
         }
 
         public void SetHighMark()
@@ -300,8 +277,6 @@ internal static class SessionLauncher
         {
             if (Handle != IntPtr.Zero) ScreenNative.CloseHandle(Handle);
             Handle = IntPtr.Zero;
-            Marshal.FreeHGlobal(_groups);
-            _groups = IntPtr.Zero;
         }
     }
 }
@@ -367,13 +342,6 @@ internal sealed class Memory : IDisposable
         var place = Marshal.StringToHGlobalUni(text);
         _taken.Add(place);
         return place;
-    }
-
-    public ScreenNative.LsaText Ansi(string text)
-    {
-        var place = Marshal.StringToHGlobalAnsi(text);
-        _taken.Add(place);
-        return new ScreenNative.LsaText { Length = (ushort)text.Length, Maximum = (ushort)(text.Length + 1), Buffer = place };
     }
 
     public IntPtr Sid(string text)

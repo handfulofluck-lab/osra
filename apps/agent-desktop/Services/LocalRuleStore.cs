@@ -290,7 +290,6 @@ public sealed class LocalRuleStore : IDisposable
     /// </summary>
     public bool Sync(RuleSetDto dto)
     {
-        if (dto.LocalProtectionEnded) return EndProtection();
         var snapshot = RuleSetMapper.FromDto(dto);
         EnsureOpen();
         var internetResumed = false;

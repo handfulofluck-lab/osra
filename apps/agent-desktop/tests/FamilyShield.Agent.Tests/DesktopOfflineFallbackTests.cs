@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Net;
 using System.Text;
 using System.Text.Json;
@@ -9,6 +10,8 @@ namespace FamilyShield.Agent.Tests;
 
 public sealed class DesktopOfflineFallbackTests
 {
+    // Hang guard for in-memory test signals and polling loops; not a timing measurement.
+    private static readonly TimeSpan TestWatchdog = TimeSpan.FromSeconds(30);
     [Fact]
     public async Task RestrictedSessionFallsBackOnceAndReplaysLockOnReconnect()
     {
@@ -182,7 +185,7 @@ public sealed class DesktopOfflineFallbackTests
                 new TrayServerEvents(), new FakeProcessRegistry(42), restrictions, new RecordingSessionFallback());
 
             await worker.SendAsync(new TrayMessage(TrayMessageKind.@lock));
-            await alerts.AlertReceived.WaitAsync(TimeSpan.FromSeconds(1));
+            await alerts.AlertReceived.WaitAsync(TestWatchdog);
             Assert.Equal(TrayMessageKind.@lock, Assert.Single(restrictions.MessagesFor(7, DateTime.UtcNow)).Kind);
             await worker.SendAsync(new TrayMessage(TrayMessageKind.pause));
 
@@ -241,7 +244,8 @@ public sealed class DesktopOfflineFallbackTests
 
     private static async Task ReadKind(FakeServer server, TrayMessageKind expected)
     {
-        for (var attempt = 0; attempt < 100 && !server.Disposed; attempt++)
+        var deadline = Stopwatch.StartNew();
+        while (!server.Disposed && deadline.Elapsed < TestWatchdog)
             await Task.Delay(10);
         Assert.NotNull(server.Stream);
         var message = await TrayProtocol.ReadAsync(new MemoryStream(server.Stream.ToArray()), TrayDirection.ToTray);

@@ -94,6 +94,8 @@ export interface ChildInsightsV2 {
     apps: InsightsAppLimitRing[];
   };
   timeline: InsightsTimelineItem[];
+  /** Only for a reader without `social`: the list is empty because it is held back, not because nothing happened. */
+  timelineWithheld?: true;
   summary: {
     totalAppMinutes: number;
     urlVisits: number;
@@ -373,8 +375,9 @@ async function acknowledgedDailyExtraTime(childId: string, now: Date): Promise<n
  * Preserves the exact privacy & authorization invariants of `/v1/reports/*`:
  * - When `siteNames` is false or `includeSocial` is false, `webVisit.findMany` is never called
  *   and zero hostnames appear in `timeline` or `summary.topBlockedDomains`.
- * - When `includeSocial` is false, social/call/sms/url events are stripped from `timeline` and
- *   `summary.topBlockedDomains` is omitted (matching `GET /v1/reports/summary`).
+ * - When `includeSocial` is false, `timeline` is empty and `timelineWithheld` says so: its rows are the single
+ *   events that `GET /v1/reports/activity` refuses the same reader (ADR-0014 amendment, decision 2). The sums per
+ *   app and day stay. `summary.topBlockedDomains` is omitted (matching `GET /v1/reports/summary`).
  * - Reconciles durable `AppUsageDaily` rollups with `ActivityEvent` using `Math.max` so batches
  *   that wrote both tables are never double-counted.
  */
@@ -576,7 +579,7 @@ export async function buildChildInsights(
       const rawApp = typeof payload.app === "string" && payload.app.trim() ? payload.app.trim() : "unknown";
       const key = ensureMeta(rawApp);
       const meta = appMeta.get(key)!;
-      if (minutes > 0) {
+      if (minutes > 0 && includeSocial) {
         timelineItems.push({
           id,
           ts: tsIso,
@@ -589,6 +592,7 @@ export async function buildChildInsights(
         });
       }
     } else if (event.type === "lock_period") {
+      if (!includeSocial) continue;
       const minutes =
         typeof payload.minutes === "number" && Number.isFinite(payload.minutes)
           ? Math.max(0, Math.round(payload.minutes))
@@ -871,6 +875,7 @@ export async function buildChildInsights(
       apps: appLimitRings,
     },
     timeline,
+    ...(includeSocial ? {} : { timelineWithheld: true as const }),
     summary,
   };
 }

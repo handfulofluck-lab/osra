@@ -17,8 +17,11 @@ import '../../providers/social_provider.dart';
 import '../../push/app_read_alerts.dart';
 import '../../push/restart_alert_text.dart';
 import '../../push/sos_fix_text.dart';
+import '../../push/sos_pressed_text.dart';
 import '../../theme/app_tokens.dart';
+import '../../widgets/english_text.dart';
 import '../../widgets/error_retry_view.dart';
+import '../../widgets/fitting_text.dart';
 import '../children/pin_opening_notice.dart' show pinOpenUntilText;
 import '../children/phone_setup_section.dart';
 import '../coach/coach_card_section.dart';
@@ -32,12 +35,14 @@ import '../social/social_screen.dart' show socialAppIcon, socialAppLabel;
 import '../social/social_vote_controls.dart';
 import '../social/chat_identity_uncertainty.dart';
 import 'access_request_actions.dart';
+import 'after_restore_text.dart';
 import 'alert_safety_notes.dart';
 import 'alert_acknowledge_button.dart';
 import 'alert_review.dart';
 import 'alert_detail_p15.dart';
 import 'alerts_screen.dart' show formatAlertDetailTime;
 import 'app_alert_presentation.dart';
+import 'late_crossing_text.dart';
 import 'search_alert_words_section.dart';
 import 'time_request_actions.dart';
 import 'sos_alert_actions.dart';
@@ -114,6 +119,14 @@ String appInstalledBody(AppLocalizations l10n, String app, String? childName) {
   return l10n.alertBodyAppInstalled(firstStrongIsolate(app.trim()), firstStrongIsolate(who));
 }
 
+/// Whether [body], the text shown for [alert], is the server's English because this app doesn't know the alert's text yet.
+bool isAlertTextOnlyInEnglish(Alert alert, String body, String localeName) =>
+    !localeName.startsWith('en') &&
+    alert.category != 'ring' &&
+    alert.metadata['bodyKey'] is String &&
+    body.trim().isNotEmpty &&
+    body == alert.body;
+
 /// Shared per-category localized body formatter used by both [AlertsScreen] and
 /// [AlertDetailScreen] so notification-opened details stay consistent with the feed dialog.
 String formatGeneralAlertBody(
@@ -141,9 +154,17 @@ String formatGeneralAlertBody(
     final site = [alert.metadata['domain'], alert.metadata['host']]
         .map((value) => value?.toString().trim() ?? '')
         .firstWhere((value) => value.isNotEmpty, orElse: () => '');
-    return site.isNotEmpty
-        ? l10n.alertBodyWebThreatNamed(ltrIsolate(site))
-        : '${l10n.alertBodyWebThreat}\n${l10n.blockedSiteNamesNotCollected}';
+    if (site.isNotEmpty) return l10n.alertBodyWebThreatNamed(ltrIsolate(site));
+    // The server marks an alert whose site name it had and deleted. Age alone would not tell it apart from an old
+    // alert of a server that never kept names.
+    // It marks separately that this parent's access doesn't include the name. A deleted name comes first, because
+    // more access would not bring it back.
+    final missing = alert.metadata['siteNameDeleted'] == true
+        ? l10n.blockedSiteNameDeleted
+        : alert.metadata[siteNameWithheldKey] == true
+            ? l10n.blockedSiteNameWithheld
+            : l10n.blockedSiteNamesNotCollected;
+    return '${l10n.alertBodyWebThreat}\n$missing';
   }
   if (alert.category == 'device_restarted') {
     return RestartAlertText.tryFormat(
@@ -178,8 +199,12 @@ String formatGeneralAlertBody(
     'alertBodyPermissionMissing',
     'alertBodyDataCleared',
     'alertBodyAppUninstalled',
+    'alertBodyLockScreenMissing',
     'alertBodyChildDeleted',
+    'alertBodyChildDeletedNoName',
     'alertBodyProtectionEnded',
+    'alertBodyConsentWithdrawn',
+    'alertBodyConsentWithdrawnNoName',
     'alertBodyTimeZoneEnded',
     'alertBodyTimeZoneCheck',
     'alertBodyComputerZone',
@@ -193,6 +218,10 @@ String formatGeneralAlertBody(
     'alertBodyUpdateDeclined',
     'alertBodyUpdateOverdue',
     'alertBodyUnpairedByParentPin',
+    'alertBodyParentPinSet',
+    'alertBodyPreciseLocationOff',
+    'alertBodyDevicePinReset',
+    'alertBodyDevicePinResetRefused',
     'alertBodyUnlockedByParentPin',
   };
 
@@ -270,6 +299,9 @@ String formatGeneralAlertBody(
     case 'alertBodyAppUninstalled':
       final formatted = formatAppUninstalledBody(alert, l10n: l10n);
       if (formatted != null) return formatted;
+    case 'alertBodyLockScreenMissing':
+      final model = stringParam('model');
+      if (model.isNotEmpty) return l10n.alertBodyLockScreenMissing(isolateDeviceLabel(model));
     case 'alertBodyProtectionRemovedForUninstall':
     case null when alert.category == 'tamper' &&
         alert.metadata['type'] == 'protection_removed_for_uninstall':
@@ -279,6 +311,12 @@ String formatGeneralAlertBody(
       if (childName.isNotEmpty) {
         return l10n.alertBodyUnpairedByParentPin(firstStrongIsolate(childName));
       }
+    case 'alertBodyParentPinSet':
+      final childName = stringParam('childName');
+      if (childName.isNotEmpty) return l10n.alertBodyParentPinSet(firstStrongIsolate(childName));
+    case 'alertBodyPreciseLocationOff':
+      final childName = stringParam('childName');
+      if (childName.isNotEmpty) return l10n.alertBodyPreciseLocationOff(firstStrongIsolate(childName));
     case 'alertBodyUnlockedByParentPin':
       final model = stringParam('model');
       if (model.isNotEmpty) return l10n.alertBodyUnlockedByParentPin(isolateDeviceLabel(model));
@@ -312,12 +350,24 @@ String formatGeneralAlertBody(
           firstStrongIsolate(child),
         );
       }
+    case 'alertBodyChildDeletedNoName':
+      final who = stringParam('who');
+      if (who.isNotEmpty) return l10n.alertBodyChildDeletedNoName(firstStrongIsolate(who));
     case 'alertBodyProtectionEnded':
       final who = stringParam('who');
       final child = stringParam('child');
       if (who.isNotEmpty && child.isNotEmpty) {
         return l10n.alertBodyProtectionEnded(firstStrongIsolate(who), firstStrongIsolate(child));
       }
+    case 'alertBodyConsentWithdrawn':
+      final who = stringParam('who');
+      final child = stringParam('childName');
+      if (who.isNotEmpty && child.isNotEmpty) {
+        return l10n.alertBodyConsentWithdrawn(firstStrongIsolate(who), firstStrongIsolate(child));
+      }
+    case 'alertBodyConsentWithdrawnNoName':
+      final child = stringParam('childName');
+      if (child.isNotEmpty) return l10n.alertBodyConsentWithdrawnNoName(firstStrongIsolate(child));
     case 'alertBodyTimeZoneEnded':
       final child = stringParam('child');
       if (child.isNotEmpty) return l10n.alertBodyTimeZoneEnded(firstStrongIsolate(child));
@@ -391,7 +441,21 @@ String formatGeneralAlertBody(
     case 'alertBodyTamper':
       return l10n.alertBodyTamper;
     case 'alertBodyAgentUpdated':
-      return l10n.alertBodyAgentUpdated;
+      return l10n.agentUpdatedBody(alert.metadata['build']);
+    // #1108: every parent is told, the one who sent it included.
+    case 'alertBodyDevicePinReset' || 'alertBodyDevicePinResetRefused':
+      final who = stringParam('who');
+      final device = stringParam('device');
+      if (who.isNotEmpty && device.isNotEmpty) {
+        final by = firstStrongIsolate(who);
+        final phone = ltrIsolate(device);
+        return bodyKey == 'alertBodyDevicePinReset'
+            ? l10n.alertBodyDevicePinReset(by, phone)
+            : l10n.alertBodyDevicePinResetRefused(by, phone);
+      }
+    case 'alertBodyAfterRestoreCheckSettings':
+      final afterRestore = afterRestoreBody(params, l10n, localeName);
+      if (afterRestore != null) return afterRestore;
     case 'alertBodyDeviceReplaced':
       final newModel = stringParam('newModel');
       if (newModel.isNotEmpty) {
@@ -433,7 +497,10 @@ String formatGeneralAlertBody(
     case 'alertBodyUpdateBlocked':
     case null when alert.category == 'update_declined' &&
         alert.metadata['type'] == 'update_blocked':
-      return l10n.blockedUpdateBody(alert.metadata['reason']);
+      return l10n.blockedUpdateBody(
+        alert.metadata['reason'],
+        targetBuild: alert.metadata['targetBuild'],
+      );
     case 'alertBodyUnknownContact':
       return l10n.alertBodyUnknownContact;
     case 'alertBodyRingGeneric':
@@ -1068,9 +1135,9 @@ class _SocialAlertDetailBodyState
             ),
             const SizedBox(width: AppSpace.sm),
             Expanded(
-              child: Text(
+              child: WholeWordText(
                 title,
-                key: const ValueKey('alertDetailTitle'),
+                textKey: const ValueKey('alertDetailTitle'),
                 style: theme.textTheme.titleLarge
                     ?.copyWith(fontWeight: FontWeight.w700),
               ),
@@ -1084,26 +1151,20 @@ class _SocialAlertDetailBodyState
             runSpacing: AppSpace.xs,
             children: [
               if (appLabel != null)
-                Chip(
+                WholeNameChip(
+                  ltrIsolate(appLabel),
                   key: const ValueKey('alertDetailAppChip'),
-                  visualDensity: VisualDensity.compact,
-                  materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                  avatar: Icon(socialAppIcon(appKey), size: 16),
-                  label: Text(ltrIsolate(appLabel)),
+                  icon: socialAppIcon(appKey),
                 ),
               for (final tag in concernTypes)
-                Chip(
+                WholeNameChip(
+                  l10n.searchRiskCategory(tag),
                   key: ValueKey('alertDetailConcern-$tag'),
-                  visualDensity: VisualDensity.compact,
-                  materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                  backgroundColor: sevDot.withValues(alpha: 0.14),
+                  color: sevDot.withValues(alpha: 0.14),
                   side: BorderSide(color: sevDot.withValues(alpha: 0.4)),
-                  label: Text(
-                    l10n.searchRiskCategory(tag),
-                    style: theme.textTheme.labelMedium?.copyWith(
-                      color: sevText,
-                      fontWeight: FontWeight.w600,
-                    ),
+                  style: theme.textTheme.labelMedium?.copyWith(
+                    color: sevText,
+                    fontWeight: FontWeight.w600,
                   ),
                 ),
             ],
@@ -1496,6 +1557,7 @@ class _GeneralAlertDetailBody extends ConsumerWidget {
             childName: child?.displayName,
             viewerIsOwner: overview?.parent.role == 'owner',
           );
+    final onlyInEnglish = isAlertTextOnlyInEnglish(alert, body, context.localeName);
     final latestEventId = socialVoteEventId(alert);
     final voteEvents = latestEventId == null
         ? const AsyncData<List<SocialConcernEvent>>([])
@@ -1531,9 +1593,9 @@ class _GeneralAlertDetailBody extends ConsumerWidget {
               ),
             const SizedBox(width: AppSpace.sm),
             Expanded(
-              child: Text(
+              child: WholeWordText(
                 title,
-                key: const ValueKey('alertDetailTitle'),
+                textKey: const ValueKey('alertDetailTitle'),
                 style: theme.textTheme.titleLarge
                     ?.copyWith(fontWeight: FontWeight.w700),
               ),
@@ -1552,7 +1614,8 @@ class _GeneralAlertDetailBody extends ConsumerWidget {
         ],
         if (alert.createdAt != null) ...[
           Text(
-            isTimeRequest
+            sosPressedText(alert, l10n: l10n, now: nowProvider?.call()) ??
+                (isTimeRequest
                 ? l10n.alertDetailSent(l10n.alertAtTime(
                     formatTimeRequestTimestamp(
                       context,
@@ -1567,7 +1630,7 @@ class _GeneralAlertDetailBody extends ConsumerWidget {
                     localeName: context.localeName,
                     now: nowProvider?.call(),
                     sent: isAccessRequestAlert(alert),
-                  ),
+                  )),
             key: const ValueKey('alertDetailTime'),
             style: theme.textTheme.bodySmall
                 ?.copyWith(color: tokens.onSurfaceVariant),
@@ -1575,10 +1638,31 @@ class _GeneralAlertDetailBody extends ConsumerWidget {
           const SizedBox(height: AppSpace.md),
         ],
         if (body.trim().isNotEmpty) ...[
-          Text(
-            body,
-            key: const ValueKey('alertDetailBody'),
-            style: theme.textTheme.bodyLarge,
+          if (onlyInEnglish) ...[
+            EnglishText(body, key: const ValueKey('alertDetailBody'), style: theme.textTheme.bodyLarge),
+            const SizedBox(height: AppSpace.sm),
+            Text(
+              l10n.alertOnlyInEnglish,
+              key: const ValueKey('alertDetailOnlyInEnglish'),
+              style: theme.textTheme.bodySmall?.copyWith(color: tokens.onSurfaceVariant),
+            ),
+          ] else
+            Text(
+              withCrossingTime(context, alert, body, now: nowProvider?.call()),
+              key: const ValueKey('alertDetailBody'),
+              style: theme.textTheme.bodyLarge,
+            ),
+          const SizedBox(height: AppSpace.md),
+        ],
+        if (alert.category == afterRestoreCategory) ...[
+          FilledButton(
+            key: const ValueKey('alertDetailCheckSettings'),
+            // Rules, dates of birth and pairing are on the child's page. With several children Home lists them.
+            onPressed: () {
+              final children = overview?.children ?? const <Child>[];
+              children.length == 1 ? context.push('/child/${children.single.id}') : context.go('/');
+            },
+            child: Text(l10n.alertAfterRestoreButton),
           ),
           const SizedBox(height: AppSpace.md),
         ],

@@ -1,3 +1,4 @@
+using System.Runtime.InteropServices;
 using System.Text.Json;
 using FamilyShield.Agent.Services;
 using Microsoft.Extensions.Logging;
@@ -6,6 +7,8 @@ using Xunit;
 
 namespace FamilyShield.Agent.Tests;
 
+// The lock page takes the same keys, and Windows gives them to one window only.
+[Collection("The lock page")]
 public sealed class SosHotkeyFeedbackTests
 {
     [Fact]
@@ -17,7 +20,7 @@ public sealed class SosHotkeyFeedbackTests
             Path.Combine(directory, "rules.db"), Path.Combine(directory, "status.json"));
         try
         {
-            var actions = new TrayUserActions(ServiceLinks.Told(pinSet: true), store, NullLogger<TrayUserActions>.Instance);
+            var actions = new TrayUserActions(ServiceLinks.Told(pinSet: true), NullLogger<TrayUserActions>.Instance);
             var sink = new RecordingSink();
             var feedback = new List<bool?>();
             using var hotkey = new SosHotkey(NullLogger<SosHotkey>.Instance, sink, actions, feedback.Add);
@@ -63,6 +66,51 @@ public sealed class SosHotkeyFeedbackTests
             await hotkey.StopAsync(CancellationToken.None);
         }
     }
+
+    // The program starts while the lock page has the keys, for example after a crash or when the computer was locked at sign-in.
+    // Mutants: give up after the first refusal, and the keys stay dead after the unlock; end the loop, and no answer is shown.
+    [Fact]
+    public void TheKeysWorkWhenTheOtherWindowHasGone()
+    {
+        Exception? failed = null;
+        // Windows takes the keys back only from the thread that has them.
+        var thread = new Thread(() =>
+        {
+            const int id = 7;
+            using var hotkey = new SosHotkey(NullLogger<SosHotkey>.Instance, new RecordingSink());
+            try
+            {
+                Assert.True(SosHotkey.TakeKeys(IntPtr.Zero, id));
+                hotkey.StartAsync(CancellationToken.None).GetAwaiter().GetResult();
+                Assert.Equal(SosHotkey.FeedbackText(null), Task.Run(() => WordsOnTheScreen(hotkey)).GetAwaiter().GetResult());
+                Assert.True(UnregisterHotKey(IntPtr.Zero, id));
+                var watch = System.Diagnostics.Stopwatch.StartNew();
+                var taken = false;
+                while (!taken && watch.Elapsed < TimeSpan.FromSeconds(20))
+                {
+                    Thread.Sleep(1500);
+                    taken = !SosHotkey.TakeKeys(IntPtr.Zero, id);
+                    if (!taken) UnregisterHotKey(IntPtr.Zero, id);
+                }
+                Assert.True(taken);
+            }
+            catch (Exception ex)
+            {
+                failed = ex;
+            }
+            finally
+            {
+                UnregisterHotKey(IntPtr.Zero, id);
+                hotkey.StopAsync(CancellationToken.None).GetAwaiter().GetResult();
+            }
+        });
+        thread.Start();
+        Assert.True(thread.Join(TimeSpan.FromSeconds(60)));
+        Assert.True(failed is null, failed?.ToString());
+    }
+
+    [DllImport("user32.dll")]
+    private static extern bool UnregisterHotKey(IntPtr window, int id);
 
     // Mutant: leave the error to Windows Forms. It opens its own dialog then, and nothing is in the log.
     [Fact]

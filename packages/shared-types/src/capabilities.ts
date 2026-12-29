@@ -69,6 +69,10 @@ export type GrantState = (typeof GRANT_STATES)[number];
  * absent case is why this is an enum state and not a boolean, which could not tell "not reported" from
  * "reported and fine". Only `agent-desktop` and `agent-macos` may carry it; `parseCapabilities` refuses it
  * from any other app.
+ *
+ * `reset_pin` (#1108) says the agent can take a new parent PIN from the parent app. It is the one feature a
+ * command needs a **positive, fresh** answer for (`resetPinRefusal`): absent is never read as "try it". An
+ * Android claim leaves it out, so a first pairing still works against an API that does not know the key.
  */
 export const FEATURE_KEYS = [
   "lock_screen",
@@ -82,6 +86,7 @@ export const FEATURE_KEYS = [
   "notification_scan",
   "call_sms_log",
   "child_account_admin",
+  "reset_pin",
 ] as const;
 export type FeatureKey = (typeof FEATURE_KEYS)[number];
 
@@ -189,6 +194,12 @@ export interface DeviceCapabilitiesV1 {
   webFilter?: IphoneWebFilterReport;
   /** #1627, `child-ios` only and optional: a report without it keeps the stored one. */
   alwaysOpen?: AlwaysOpenReport;
+  /**
+   * #2100, `child-ios` only: whether "Precise Location" is on for OSRA Kids. Sent only while location is allowed.
+   * Not a grant: a family may choose the rough location on purpose, so it must not stand on the "what to fix" list.
+   * Not carried over: a report without it says nothing about it.
+   */
+  preciseLocation?: boolean;
   /** Windows: the interactive tray supplied this report; it is not a service attestation. */
   source?: "tray";
   /**
@@ -200,7 +211,7 @@ export interface DeviceCapabilitiesV1 {
   updateStatus?: "update_stale";
   /** #1646: verified Child Full update waiting for install on the child's phone. Full Android only. */
   pendingUpdate?: PendingUpdateReport;
-  /** ADR-0060 (#1683): the self-updater's last check. Full Android and the Mac (#628). */
+  /** ADR-0060 (#1683): the self-updater's last check. Full Android, the Mac (#628) and Windows (#626). */
   update?: SelfUpdateReport;
 }
 
@@ -212,9 +223,10 @@ export type UpdateChannel = (typeof UPDATE_CHANNELS)[number];
  * ADR-0060 (#1683): the outcome of the self-updater's last check, one meaning each (agreed with K31-Mac on #1683):
  * `up_to_date` (verified manifest, nothing newer), `downloaded` (APK staged, verified, installer session committed,
  * not yet installed), `prompted` (the system install prompt was shown), `installed` (sent after the update, from the
- * new build), `failed` (with a `failureCode`).
+ * new build), `failed` (with a `failureCode`), `waiting_for_restart` (Windows only, #626 follow-up 3: msiexec answered
+ * 3010, so the update waits for a restart of Windows; `build` is the build it waits for and is required).
  */
-export const UPDATE_RESULTS = ["up_to_date", "downloaded", "prompted", "installed", "failed"] as const;
+export const UPDATE_RESULTS = ["up_to_date", "downloaded", "prompted", "installed", "failed", "waiting_for_restart"] as const;
 export type UpdateResult = (typeof UPDATE_RESULTS)[number];
 
 /** `UpdateRefusal` names lower-cased, plus the download/install failures. Anything else is sent and stored as `other`. */
@@ -233,7 +245,7 @@ export const UPDATE_FAILURE_CODES = [
   "storage",
   "install_session",
   "install_denied",
-  // The Mac's own (#628, ADR-0041's amendment of 2026-12-25).
+  // The Mac's own (#628, ADR-0041's amendment of 2026-12-25), also used by Windows (#626).
   "expired_manifest",
   "wrong_platform",
   "no_team",
@@ -241,6 +253,9 @@ export const UPDATE_FAILURE_CODES = [
   "gatekeeper_off",
   "wrong_contents",
   "installer_failed",
+  // Windows below the installer's own limit (#2287, #626): asked again at every check, uses no try. The only code
+  // a parent is told about.
+  "windows_too_old",
   "not_started",
   "interrupted",
   "other",
@@ -254,7 +269,7 @@ export interface SelfUpdateReport {
   lastResult: UpdateResult;
   /** Present only when `lastResult` is `failed`. */
   failureCode?: UpdateFailureCode | null;
-  /** #628: the build the result is about, when a verified manifest named one. Not the build that runs. */
+  /** #628, #626: the build the result is about, when a verified manifest named one. Not the build that runs. */
   build?: number;
 }
 
@@ -300,7 +315,10 @@ export interface DeviceSetup {
   webFilter?: IphoneWebFilterReport;
   /** #1627: absent until the iPhone has reported a choice. [changedAt] is the server's time, never the phone's. */
   alwaysOpen?: { apps: number; changedAt: string | null };
-  updateStatus?: DeviceCapabilitiesV1["updateStatus"];
+  /** #2100: absent unless the last report of an iPhone carried it. False: the phone shares only a rough location. */
+  preciseLocation?: boolean;
+  /** `windows_too_old` is the server's reading of a Windows report's `update` (#2287); the device never sends it here. */
+  updateStatus?: DeviceCapabilitiesV1["updateStatus"] | "windows_too_old";
   pendingUpdate?: PendingUpdateReport;
   /** When OSRA's own notifications went off, by the phone's clock. Present only while `notifications` is missing. */
   notificationsOffSince?: string;

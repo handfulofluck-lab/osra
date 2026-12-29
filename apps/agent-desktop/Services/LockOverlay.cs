@@ -57,6 +57,12 @@ internal static class LockOverlay
     /// <summary>Which of Windows' own programs run for this page.</summary>
     internal static void ShowAids(IReadOnlyCollection<Aid> running) => Instance.ShowAids(running);
 
+    /// <summary>Windows doesn't let its own programs come here, so the page itself speaks and has number keys.</summary>
+    internal static void Help(bool speaks) => Instance.Help(speaks);
+
+    /// <summary>For whoever doesn't see the page: the same words, from Narrator or from the page's own voice.</summary>
+    internal static void Announce(string words) => Instance.Main?.Announce(words);
+
     /// <summary>The screens to cover, the main one first. Tests connect and turn them here.</summary>
     internal static Func<IReadOnlyList<Rectangle>> Areas = ScreenFront.Areas;
 
@@ -117,7 +123,8 @@ internal static class LockOverlay
         public bool IsOpen => _open;
         private SynchronizationContext? _context;
         private bool _started;
-        private IReadOnlyCollection<Aid>? _aids; // null: they are not possible here
+        private IReadOnlyCollection<Aid>? _aids; // null: not known yet, or they are not possible here
+        private bool? _speaks; // null: Windows' own programs are there for that
 
         public OverlayForm? Main => _forms.FirstOrDefault(f => !f.IsDisposed);
 
@@ -153,8 +160,14 @@ internal static class LockOverlay
 
         public void ShowAids(IReadOnlyCollection<Aid> running)
         {
-            _aids = running;
+            (_aids, _speaks) = (running, null);
             Main?.ShowAids(running);
+        }
+
+        public void Help(bool speaks)
+        {
+            (_aids, _speaks) = (null, speaks);
+            Main?.Help(speaks);
         }
 
         public void Show(LockReason reason, Page page)
@@ -225,13 +238,13 @@ internal static class LockOverlay
             }
 
             // The same reason with other words, such as a Lock after a Pause: the PIN that somebody types stays in its field.
-            var typed = _shown.Reason == reason && Main is { } main ? main.Typed : "";
+            var same = _shown.Reason == reason ? Main : null;
             _shown = words;
-            Open(page, Areas(), typed);
+            Open(page, Areas(), same?.Typed ?? "", same?.Missed ?? false);
         }
 
         /// <summary>New windows for the page, one for each screen. The first one has the PIN field.</summary>
-        private void Open(Page page, IReadOnlyList<Rectangle> areas, string typed)
+        private void Open(Page page, IReadOnlyList<Rectangle> areas, string typed, bool missed)
         {
             if (areas.Count == 0) return;
             var before = _forms.ToList();
@@ -240,7 +253,9 @@ internal static class LockOverlay
             {
                 foreach (var area in areas) Add(page, area);
                 _forms[0].Typed = typed;
+                _forms[0].Missed = missed;
                 if (_aids is not null) _forms[0].ShowAids(_aids);
+                if (_speaks is { } speaks) _forms[0].Help(speaks);
                 _lost = 0;
                 Watch();
             }
@@ -288,7 +303,7 @@ internal static class LockOverlay
             }
             if (_forms.Count == 0 || _forms.Any(f => f.IsDisposed))
             {
-                Open(_reasons.First().Value, Areas(), "");
+                Open(_reasons.First().Value, Areas(), "", missed: false);
                 return;
             }
             Cover();
@@ -305,7 +320,7 @@ internal static class LockOverlay
             if (_lost++ > 25 && _lost % 10 != 0) return;
             if (_lost % 5 == 0 && ScreenFront.IsOnAnotherDesktop(main.Handle))
             {
-                Open(_reasons.First().Value, [.. _forms.Select(f => f.Bounds)], main.Typed);
+                Open(_reasons.First().Value, [.. _forms.Select(f => f.Bounds)], main.Typed, main.Missed);
                 return;
             }
             if (!ScreenFront.HasTheKeys()) ScreenFront.TakeTheKeys(main.Handle);
@@ -383,12 +398,18 @@ internal static class LockOverlay
         private TextBox? _pinBox;
         private Button? _unlock;
         private Label? _note;
+        private readonly string _message;
+        private PageVoice? _voice;
+        private Control? _keys;
+        private CheckBox? _aloud;
+        private bool _speaks;
         private System.Windows.Forms.Timer? _quiet;
         private bool _sosKeysTaken;
 
         public OverlayForm(Action closeAll, Func<string, Task<PinReply>> check, string title, string message, Rectangle area, bool showPinInput)
         {
             Text = title;
+            _message = message;
             FormBorderStyle = FormBorderStyle.None;
             StartPosition = FormStartPosition.Manual;
             Bounds = area;
@@ -427,6 +448,14 @@ internal static class LockOverlay
                 Controls.Add(note);
                 unlockButton.Click += async (_, __) =>
                 {
+                    // Only a part of the PIN may be in the field, so nobody is asked and no try is counted.
+                    if (Missed)
+                    {
+                        Missed = false;
+                        pinBox.Clear();
+                        SayNote(AgentStrings.PinTypeAgain());
+                        return;
+                    }
                     if (pinBox.ReadOnly) return; // see TypeAgain
                     unlockButton.Enabled = false; // one question at a time
                     note.Text = "";
@@ -450,16 +479,17 @@ internal static class LockOverlay
                         case PinAnswer.Wrong:
                             pinBox.Clear();
                             System.Media.SystemSounds.Beep.Play();
+                            SayNote(AgentStrings.PinWrong());
                             break;
                         case PinAnswer.Wait:
                             pinBox.Clear();
-                            note.Text = AgentStrings.PinWait(reply.Minutes);
+                            SayNote(AgentStrings.PinWait(reply.Minutes));
                             break;
                         case PinAnswer.CannotCheck:
-                            note.Text = AgentStrings.PinCannotCheck();
+                            SayNote(AgentStrings.PinCannotCheck());
                             break;
                         default:
-                            note.Text = AgentStrings.ServiceNotAnswering();
+                            SayNote(AgentStrings.ServiceNotAnswering());
                             break;
                     }
                 };
@@ -467,6 +497,12 @@ internal static class LockOverlay
                 {
                     if (e.KeyCode == Keys.Enter) unlockButton.PerformClick();
                 };
+                pinBox.KeyPress += (_, e) =>
+                {
+                    if (pinBox.ReadOnly) Missed |= !char.IsControl(e.KeyChar);
+                    else if (e.KeyChar == '\b' && pinBox.TextLength == 0) Missed = false;
+                };
+                pinBox.TextChanged += (_, _) => Missed &= pinBox.TextLength > 0;
 
                 var inputPanel = new FlowLayoutPanel
                 {
@@ -518,6 +554,129 @@ internal static class LockOverlay
             };
         }
 
+        /// <summary>
+        /// Instead of the button for Windows' own programs: number keys for a finger or a mouse, and "Read aloud". Where the
+        /// computer has no voice for this language, a sentence says so and there is no button that leads to nothing.
+        /// </summary>
+        public void Help(bool speaks)
+        {
+            if (_pinBox?.Parent is not { } panel || _note is null || Own is not { } own) return;
+            if (_keys is null)
+            {
+                if (_aidsButton is not null) _aidsButton.Visible = false;
+                foreach (var choice in _aids.Values) choice.Visible = choice.Checked = false;
+                _aids.Clear();
+                (panel.Dock, _note.Dock) = (DockStyle.Bottom, DockStyle.Bottom);
+                _keys = NumberKeys(_pinBox);
+                Controls.Add(_keys);
+                _voice = PageVoice.Find(System.Globalization.CultureInfo.CurrentUICulture);
+                if (_voice is null)
+                {
+                    panel.Controls.Add(new Label
+                    {
+                        Text = AgentStrings.NoVoice(), AutoSize = true, MaximumSize = new Size(520, 0), ForeColor = Color.White, Padding = new Padding(8, 0, 8, 0),
+                        Font = new Font(FontFamily.GenericSansSerif, 11f),
+                    });
+                }
+                else
+                {
+                    _aloud = new CheckBox { Text = AgentStrings.ReadAloud(), Appearance = Appearance.Button, AutoCheck = false, AutoSize = true, BackColor = SystemColors.Control };
+                    // The helper keeps the choice, for another page after a crash.
+                    _aloud.Click += (_, _) => own.Toggle(Aid.narrator);
+                    panel.Controls.Add(_aloud);
+                    foreach (var part in new Control[] { _unlock!, _aloud }) part.GotFocus += (_, _) => Say(part.Text);
+                    _pinBox.GotFocus += (_, _) => Say(_pinBox.AccessibleName!);
+                    // That there was one, never which.
+                    var before = _pinBox.TextLength;
+                    _pinBox.TextChanged += (_, _) =>
+                    {
+                        var now = _pinBox.TextLength;
+                        if (now > before) Say(AgentStrings.DigitEntered());
+                        else if (now == before - 1) Say(AgentStrings.DigitDeleted());
+                        before = now;
+                    };
+                    Disposed += (_, _) => _voice.Stop();
+                }
+            }
+            if (_aloud is null || speaks == _speaks) return;
+            _speaks = speaks;
+            _aloud.Checked = speaks;
+            _aloud.BackColor = speaks ? Color.LightSkyBlue : SystemColors.Control;
+            if (speaks) _voice!.Say($"{Sentence(_message)} {Sentence(ActiveControl is CheckBox or Button ? ActiveControl.Text : _pinBox.AccessibleName!)}", important: true);
+            else _voice!.Stop();
+
+            static string Sentence(string words) => char.IsLetterOrDigit(words[^1]) ? words + "." : words;
+        }
+
+        /// <summary>
+        /// Large enough for a finger. They never take the keys from the PIN field and the Tab key doesn't stop there, so the
+        /// page never has a reason to say a number.
+        /// </summary>
+        private static Control NumberKeys(TextBox field)
+        {
+            var keys = new TableLayoutPanel
+            {
+                Dock = DockStyle.Bottom, Height = 4 * 68 + 8, ColumnCount = 4, RowCount = 4, Padding = new Padding(0, 0, 0, 8),
+                // Numbers stand in the same order in every language.
+                RightToLeft = RightToLeft.No,
+            };
+            // Below the PIN field, which is on the right in Arabic and Urdu.
+            var first = AgentStrings.IsRtl() ? 1 : 0;
+            for (var i = 0; i < 4; i++)
+                keys.ColumnStyles.Add(i >= first && i < first + 3 ? new ColumnStyle(SizeType.Absolute, 92) : new ColumnStyle(SizeType.Percent, 100));
+            for (var i = 0; i < 4; i++) keys.RowStyles.Add(new RowStyle(SizeType.Absolute, 68));
+            string[] names = ["1", "2", "3", "4", "5", "6", "7", "8", "9", "", "0", "⌫"];
+            for (var i = 0; i < names.Length; i++)
+            {
+                if (names[i].Length == 0) continue;
+                var key = new NumberKey { Text = names[i], Dock = DockStyle.Fill, Margin = new Padding(4), BackColor = SystemColors.Control, TabStop = false };
+                key.Click += (_, _) =>
+                {
+                    if (field.ReadOnly) return; // see TypeAgain
+                    if (key.Text.Length == 1 && char.IsAsciiDigit(key.Text[0])) field.AppendText(key.Text);
+                    else if (field.TextLength > 0) field.Text = field.Text[..^1];
+                    field.SelectionStart = field.TextLength;
+                };
+                keys.Controls.Add(key, first + i % 3, i / 3);
+            }
+            // While the field is shut (see TypeAgain) the keys look switched off, so nobody types into nothing.
+            keys.Enabled = !field.ReadOnly;
+            field.ReadOnlyChanged += (_, _) => keys.Enabled = !field.ReadOnly;
+            return keys;
+        }
+
+        internal sealed class NumberKey : Button
+        {
+            /// <summary>For the tests: Windows Forms' own PerformClick does nothing on a button that can't have the keys.</summary>
+            internal void Press() => OnClick(EventArgs.Empty);
+
+            public NumberKey()
+            {
+                SetStyle(ControlStyles.Selectable, false);
+                Font = new Font(FontFamily.GenericSansSerif, 20f, FontStyle.Bold);
+            }
+        }
+
+        private void Say(string words)
+        {
+            if (_speaks) _voice?.Say(words, important: false);
+        }
+
+        /// <summary>What nobody asked for but has to know: a wrong PIN, how an SOS went.</summary>
+        public void Announce(string words)
+        {
+            if (_speaks) _voice?.Say(words, important: true);
+            else if (IsHandleCreated && Own is not null)
+                AccessibilityObject.RaiseAutomationNotification(System.Windows.Forms.Automation.AutomationNotificationKind.ActionCompleted,
+                    System.Windows.Forms.Automation.AutomationNotificationProcessing.ImportantMostRecent, words);
+        }
+
+        private void SayNote(string words)
+        {
+            _note!.Text = words;
+            Announce(words);
+        }
+
         public void ShowAids(IReadOnlyCollection<Aid> running)
         {
             if (_aidsButton is not null) _aidsButton.Visible = true;
@@ -541,7 +700,7 @@ internal static class LockOverlay
             if (_pinBox is null || _note is null) return;
             _pinBox.Clear();
             _pinBox.ReadOnly = true;
-            if (!byWindows) _note.Text = AgentStrings.PinTypeAgain();
+            if (!byWindows) SayNote(AgentStrings.PinTypeAgain());
             if (_quiet is null)
             {
                 var (quiet, field, note) = (new System.Windows.Forms.Timer { Interval = (int)Quiet.TotalMilliseconds }, _pinBox, _note);
@@ -579,8 +738,13 @@ internal static class LockOverlay
         private static void AskForHelp(OwnScreen own)
         {
             SosHotkey.ShowAnswer(null);
+            LockOverlay.Announce(SosHotkey.FeedbackText(null));
             own.Sos();
         }
+
+        /// <summary>A key was pressed while the field was shut (see TypeAgain), so what is typed after it may be only the rest of the PIN.</summary>
+        [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
+        public bool Missed { get; set; }
 
         /// <summary>What is in the PIN field, for a new window of the same page.</summary>
         [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]

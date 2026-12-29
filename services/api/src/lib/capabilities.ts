@@ -137,7 +137,7 @@ export const PendingUpdateSchema = z
 export const UPDATE_CHECK_FUTURE_SKEW_MS = 10 * 60 * 1000;
 
 /**
- * ADR-0060 (#1683): a self-updater's last check (Android Full, and the Mac since #628), one terminal tuple. An unknown `failureCode` is stored as
+ * ADR-0060 (#1683): a self-updater's last check (Android Full, the Mac since #628 and Windows since #626), one terminal tuple. An unknown `failureCode` is stored as
  * `other` rather than costing the whole report (a newer agent may name a code this server does not know yet);
  * every other value is enum-only (A2). The phone's clock never orders anything: a `lastCheckAt` more than
  * 10 minutes ahead is replaced by the server's time.
@@ -151,6 +151,7 @@ export const SelfUpdateSchema = z
       .transform((v) => (Date.parse(v) - Date.now() > UPDATE_CHECK_FUTURE_SKEW_MS ? new Date().toISOString() : v)),
     lastResult: z.enum(UPDATE_RESULTS),
     failureCode: z.enum(UPDATE_FAILURE_CODES).catch("other").nullable().optional(),
+    // #628, #626: the build the result is about, when a verified manifest named one.
     build: z.number().int().min(1).optional(),
   })
   .strict()
@@ -161,6 +162,10 @@ export const SelfUpdateSchema = z
     }
     if (value.lastResult !== "failed" && hasCode) {
       ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["failureCode"], message: "failureCode is only for a failed check" });
+    }
+    // #626 follow-up 3: waiting_for_restart names the build it waits for. Existing results keep build optional.
+    if (value.lastResult === "waiting_for_restart" && value.build === undefined) {
+      ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["build"], message: "waiting_for_restart names the build it waits for" });
     }
   });
 
@@ -187,7 +192,7 @@ export const CapabilitiesSchema = z
     // Android child only: when OSRA's own notifications went off, so the parent sees the real start after an offline spell.
     notificationsOffSince: z.string().datetime().optional(),
     pendingUpdate: PendingUpdateSchema.optional(),
-    // ADR-0060: Full Android and the Mac (#628), see below.
+    // ADR-0060: Full Android, the Mac (#628) and Windows (#626); see below.
     update: SelfUpdateSchema.optional(),
     // Optional: an agent that cannot read profiles omits it, and [withStoredProfiles] keeps the last value.
     profiles: ProfilesSchema.optional(),
@@ -197,6 +202,8 @@ export const CapabilitiesSchema = z
     webFilter: IphoneWebFilterSchema.optional(),
     // #1627: iPhone only; see [withStoredAlwaysOpen].
     alwaysOpen: AlwaysOpenSchema.optional(),
+    // #2100: iPhone only; a report without it clears it.
+    preciseLocation: z.boolean().optional(),
   })
   .strict()
   .superRefine((value, ctx) => {
@@ -205,6 +212,9 @@ export const CapabilitiesSchema = z
     }
     if (value.childAccountNamed !== undefined && value.client.app !== "agent-desktop") {
       ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["childAccountNamed"], message: "the chosen account is a Windows desktop report" });
+    }
+    if (value.preciseLocation !== undefined && value.client.app !== "child-ios") {
+      ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["preciseLocation"], message: "the precise location switch is an iPhone report" });
     }
     if (value.groups !== undefined && value.client.app !== "child-ios") {
       ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["groups"], message: "app groups are an iPhone report" });
@@ -226,9 +236,14 @@ export const CapabilitiesSchema = z
       ) {
         ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["updateStatus"], message: "update status and install permission are Full Android only" });
       }
-      if (value.update !== undefined && value.client.app !== "agent-macos") {
-        ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["update"], message: "only Full Android and the Mac update themselves" });
+      // #628, #626: the Mac and Windows apps update themselves; nothing else outside Full Android does.
+      if (value.update !== undefined && value.client.app !== "agent-macos" && value.client.app !== "agent-desktop") {
+        ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["update"], message: "only Full Android, the Mac and Windows update themselves" });
       }
+    }
+    // #626 follow-up 3: waiting_for_restart is the Windows updater's own (msiexec 3010); no other client says it.
+    if (value.update?.lastResult === "waiting_for_restart" && value.client.app !== "agent-desktop") {
+      ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["update", "lastResult"], message: "waiting_for_restart is a Windows updater result" });
     }
     const bytes = Buffer.byteLength(JSON.stringify(withoutGroups(value)), "utf8");
     if (bytes > CAPABILITIES_MAX_BYTES) {
@@ -492,9 +507,14 @@ export function setupFor(
   if (!parsed.success || at == null) {
     return { reportedAt: null, stale: true, features: {}, missing: [], profiles: null, groups: null };
   }
-  const { client, grants, features, profiles, groups, alwaysOpen, webFilter, updateStatus, notificationsOffSince } = parsed.data;
+  const { client, grants, features, profiles, groups, alwaysOpen, webFilter, preciseLocation, update, notificationsOffSince } = parsed.data;
+  // #2287: of all the updater's failures, only this one is something the parent can put right.
+  const windowsTooOld = client.app === "agent-desktop" && update?.failureCode === "windows_too_old";
+  const updateStatus = windowsTooOld ? "windows_too_old" : parsed.data.updateStatus;
   const shownFeatures: Partial<Record<FeatureKey, string>> = {};
   for (const [feature, state] of Object.entries(features)) {
+    // #1108: not a protection to show as on or off, and a Parent build that predates it would print the raw key.
+    if (feature === "reset_pin") continue;
     const shown = shownFeatureState(client.app, client.flavour, feature as FeatureKey, state);
     if (shown) shownFeatures[feature as FeatureKey] = shown;
   }
@@ -516,6 +536,7 @@ export function setupFor(
     groups: groups ?? null,
     ...(webFilter === undefined ? {} : { webFilter }),
     ...(alwaysOpen === undefined ? {} : { alwaysOpen: { apps: alwaysOpen.apps, changedAt: alwaysOpen.changedAt ?? null } }),
+    ...(preciseLocation === undefined ? {} : { preciseLocation }),
     ...(updateStatus === undefined ? {} : { updateStatus }),
     ...(pendingUpdate === undefined ? {} : { pendingUpdate }),
     // Shown only with the missing permission it explains; a leftover time beside a granted one says nothing.
@@ -577,4 +598,45 @@ export function commandRefusal(
   const state = shownFeatureState(client.app, client.flavour, feature, features[feature] ?? null);
   if (state === "unavailable") return { reason: `${feature}_unavailable` };
   return null;
+}
+
+export type ResetPinRefusal = "command_not_supported" | "capability_unknown";
+
+/**
+ * #1108: why a new PIN cannot be sent to this device now; null means it can.
+ *
+ * The opposite default to [commandRefusal]. That one queues when it does not know, because a queued lock the
+ * phone answers beats a guess. A reset row carries the new PIN's hash, so it is queued only on **positive**
+ * evidence, the phone's own regular report that says `reset_pin: ready`:
+ *
+ *  * Android: younger than [CAPABILITIES_MAX_AGE_MS]. These phones report all the time.
+ *  * iPhone: of any age, but sent after this pairing. An iPhone reports only when its app is opened, so a fresh
+ *    report would need the child's phone in the parent's hand. `ready` is a fact about the build there. A
+ *    tester who goes back to an older build with TestFlight gets a `failed` answer, and the old PIN still works.
+ *
+ *  * `command_not_supported`: a computer (whatever its report's age), or a fresh report without `ready`,
+ *    such as an older build;
+ *  * `capability_unknown`: no report, a stale or unreadable one, or only the report that came with pairing.
+ *    That one leaves the key out on purpose, so its silence is not an answer.
+ */
+export function resetPinRefusal(
+  device: CapabilityReport & { platform: string; pairedAt: Date | string | null },
+  nowMs: number = Date.now(),
+): ResetPinRefusal | null {
+  const ios = device.platform === "ios";
+  if (!ios && device.platform !== "android") return "command_not_supported";
+  const parsed = CapabilitiesSchema.safeParse(device.capabilities);
+  const at = reportedAtMs(device.capabilitiesReportedAt);
+  if (!parsed.success || at == null) return "capability_unknown";
+  const stale = nowMs - at >= CAPABILITIES_MAX_AGE_MS;
+  if (stale && !ios) return "capability_unknown";
+  const { client, features } = parsed.data;
+  if (client.app !== (ios ? "child-ios" : "child-android")) return "command_not_supported";
+  const state = shownFeatureState(client.app, client.flavour, "reset_pin", features.reset_pin ?? null);
+  const paired = reportedAtMs(device.pairedAt);
+  // A report from before this pairing may be another phone's, and an old "no" may be from before an update.
+  if (ios && (paired == null || at <= paired || (stale && state !== "ready"))) return "capability_unknown";
+  if (state === "ready") return null;
+  if (state === null && (paired == null || at <= paired)) return "capability_unknown";
+  return "command_not_supported";
 }

@@ -66,6 +66,13 @@ variable at a dedicated `osra_test_*` database on loopback, with trust-only loca
 with passwords, runs the real migrations, seed and cleanup, and leaves an empty schema. Never point it
 at a shared, staging or production database.
 
+For location freshness (#1867), run `test/location-freshness-db.test.ts` with the same database
+settings. It uses the isolated `location_1867` schema and checks ten concurrent retries, a full upload of
+500 positions sent three times at once (499 rows, one geofence alert), an upload whose alert meets a
+temporary fault (503, nothing kept) or a lasting one (201, only that alert is missing), a place deleted meanwhile, legacy rows, device scope, server arrival
+times and an uncached latest-position response. Taking out the device lock (`storeOneUploadAtATime`) must turn red.
+The test does not require a handset or staging access.
+
 `test/social-feedback-db.test.ts` is a second, independently destructive integration suite for #1065. It
 requires the exact loopback database name `osra_feedback_1065`; CI creates that database in `api.yml` and
 sets `OSRA_FEEDBACK_DATABASE_URL`. For a local run, create that dedicated database once, then run:
@@ -222,6 +229,20 @@ nonzero-offset host. The existing API route row in `services/api/test/geofence.t
 covers accepted UTC/Z history bounds. These are fictional transport fixtures, not evidence that a
 child uploaded a point, Locate completed, or staging C5 passed. Keep #869 open for current-build
 runtime evidence; #871 owns the shared friendly-error and Retry UI.
+
+For the parent map after a dropped live connection and the age of a shown position (#1867, #1357), run
+`flutter test test/location_reconnect_1867_test.dart test/freshness_ticks_1357_test.dart test/location_p13_test.dart test/ios_location_resume_test.dart`
+from `apps/parent-app`. The reconnect rows open a loopback WebSocket and fake the HTTP routes. The
+missed position is never announced over the socket: expect one extra latest-location read for the watched
+child after the reconnect, none for an unwatched child, a failed retry, a first connection or a session that
+ended, and no Locate command. On Windows the client can be ready before the server's accept callback, so the
+row waits up to three seconds for it. The age rows move only the clock: "Updated just now" must count up
+on an open screen, turn to the warning after 30 minutes, and read the clock again when the app comes
+back. Removing the timer or the resume listener must turn them red. After ten failed tries an
+open app tries once a minute, a hidden one not at all; coming back to the app reconnects, on Android only when
+the connection is down. For pictures set `OSRA_FRAME_DIR` and run `test/location_freshness_frames_1867_test.dart`. The guard for a pending reconnect timer
+is defensive and has no red row. None of this proves how old a position is on a real phone: that needs
+the fix, upload and shown times from a handset (§5e).
 
 For the child card’s saved-place labels and pin action (#984), run
 `flutter test test/child_location_row_test.dart test/child_location_view_test.dart test/ltr_isolates_test.dart test/p07_home_screen_test.dart test/family_map_l10n_test.dart`
@@ -1024,6 +1045,31 @@ server name at `127.0.0.1`, so production is never contacted. Rows:
 - on Windows 11 only: the three browsers with open windows, and an SSTP VPN that the child makes in Windows' own settings
   with a DNS server of its own that would open the blocked site. The other end is `WebFilterProbe`. Only the VPN's own network
   goes through the tunnel, not all traffic;
+- an update as the service does it, with its rules for that time in place: a program asks for the blocked site ten times a
+  second and never gets an address, the filter is back afterwards and those rules are gone. That an update which never comes
+  ends after ten minutes is a unit test;
+- those rules while the old service still runs (its own questions pass) and with no service: questions over IPv4 and IPv6 are
+  stopped, and none of the three browsers opens the blocked site. When the service that comes back can't run its filter, the
+  computer has its internet after the second try and the parent is told. **Not tested here:** Windows' fast startup, which is on
+  the list for the check by hand;
+- the same rules with no service at all: no name is answered, and the removal takes them away;
+- a removal when OSRA itself is broken. The steps for it lie in the installer file (`installer/WayOut`), so they need neither the
+  service nor its folder. With the rules for an update in place, the service's program is missing, damaged after a crash (then the
+  DNS lists go back too, for IPv4 and IPv6, also those of a network card that isn't there now; a package without that step
+  shows that these rows can fail), stopped by hand or switched off by hand; another program answers in its place; the service hangs (that
+  is a case of its own and not "can't run"); others could have read the name it answers under; a program of the child asks for
+  that place all the time; the service's entry in Windows names another program, which must not be started; and a later step of the removal fails, so that Windows puts OSRA back. Each time names are answered again, and the
+  installer's log says whether the service can run. An update must not use these steps. **Not tested here:** a removal in Windows'
+  safe mode, where services don't start. Only a unit test covers it, and it is on the list for the check by hand;
+- on Windows 11 only: ten rounds of "VPN on, VPN off, stop the service", and a removal right after a VPN. Five seconds later no
+  connection may have a DNS list that starts with this computer, for IPv4 and for IPv6. In one run Windows had brought such a list
+  back; since then the service looks for a second whether it stays away, and the log of the run says how often it did not. Windows calls the
+  service stopped only after that second; before 28 Dec 2026 its process could end while the lists were still being put back.
+  What each connection had after the stop stays written down until the next start has looked, so a list that comes back later is
+  replaced by the family's own too;
+- ten stops of the service: in the moment in which Windows calls it stopped, every DNS list is back;
+- five stops that are cut off between IPv4 and IPv6, as Windows may do when the computer shuts down: the next start and a normal
+  stop bring both back. A real restart in the middle of a stop is part of the check by hand;
 - removal right after a crash: every DNS list and browser policy is as it was before OSRA.
 
 ##### A Windows that is too old (#2287)
@@ -1047,10 +1093,21 @@ whole screen a program, Settings and an ordinary app that runs in the same progr
   the page on its own desktop;
 Windows' own page for Ctrl+Alt+Del; the tray's page with a PIN that has Escape between its numbers, and with another program that has the name of Windows' sign-in; all seven languages,
 also the answer to an SOS, with pictures in the run's artifacts for the look at the layout (the test sets the language with a
-small library that .NET runs before the page, because Windows takes only an installed one); an account that Windows refuses to sign in a second time; an
-account without a password; and a removal during a lock. The service writes down which page it shows and whether that one is
+small library that .NET runs before the page, because Windows takes only an installed one); an
+account without a password; and a removal during a lock. Three programs try all the time to get hold of the page, its helper,
+Windows' three programs and the desktop, also while the page and its helper start again after a crash and at a later lock: one
+of the same person with ordinary rights and one in a second standard account must get no right at all. The third runs as
+administrator and gets some. That is **not a pass but the known limit**: whoever is an administrator can switch OSRA off anyway.
+The page of a used-up day comes there too, and goes when a parent gives more time. The resolution is changed while the page is on its own desktop: it covers the whole screen within two seconds, and what is typed stays.
+The same script has a second part (`-Part lock-help`, a job of its own): Windows doesn't let its three programs come to the
+page. The value `LockPageNotes` in `HKLM\SOFTWARE\OSRA`, which only an administrator can write, says how many of them still
+may, so every run has the refusal from the start and the one in the middle. The page then speaks by itself and has number keys;
+they look switched off for as long as the PIN field takes no digits (two seconds after another desktop was in front), and a PIN that
+somebody began to type in that time is asked for again and never counted as a wrong try;
+it never says a digit of the PIN, an SOS works while it speaks, and without a voice of its language it says so in a sentence. The service writes down which page it shows and whether that one is
 in front (`%ProgramData%\OSRA\lock-page.json`, for administrators only), and the rows compare it with what is on the screen.
-What GitHub's machines can't show is part of the check by hand: a second screen, sign-out, sleep and real speech.
+What GitHub's machines can't show is part of the check by hand: a second screen, sign-out, sleep, a second person signed in at the same time, and real speech: whether Narrator reads the page
+is the first line of the check on a laptop, and no family gets the Windows app before somebody has heard it there.
 
 With `-OldMsiPath`, `-PublishDir` and `-RestartWait`, `tests/run-windows-lock-screen.ps1` runs only the restart-wait continuity row (osra#2369), its own `restart-wait` matrix part of the `web-filter` job: it installs the older MSI, reads the installed old builds and the published target builds of `OSRA.Agent.dll`, `OSRA.exe` and `OSRA.Service.exe`, and **fails before the update** if any is unreadable or the target is not newer in all three (the control case: the same payload under two MSI versions fails here); then, with the lock page in front, a blocked test name blocked and an SOS sent, it runs the old → new MSI update while `OSRA.exe` is started (so a file in use can make `msiexec` answer 3010), records the real exit code, and on 3010 checks again before any restart: the lock page in front within 10 s, the blocked name blocked and the allowed name open, and exactly one more SOS (65 s after the first). Exit 0 prints the 3010 row as outstanding for the laptop, any other exit is an error. Cleanup wraps the whole row from before the older install to the end: it tracks whether the older (then the newer) package was installed and whether a Lock was issued, tries each applicable step on its own (unlock confirmed, page gone, removal of the installed package exit 0 or 3010 — an unlock error cannot skip the removal), keeps the original failure and reports a cleanup failure as its own row. The updater-state row (persisted waiting build and `waiting_for_restart` in the fake API before a reboot) is not shown by this direct-MSI row and stays open for the laptop.
 
@@ -1059,7 +1116,10 @@ computer gets an answer from the service with the server out of reach, and says 
 stays for a wrong PIN and without the service, and opens for the PIN from before the update.
 It is still the same window after the screen time has been checked, once a minute. A standard account tries to read,
 write, delete and copy the file, before the update (it must get a yes, or the check proves nothing) and after it. The PIN
-pages share one count: the fifth wrong PIN has a wait of a minute, which a restart of the service does not end. The removal
+pages share one count: the fifth wrong PIN has a wait of a minute, which a restart of the service does not end. A
+store in the account's own folder must go, and must not decide about a page. A used-up daily limit
+must show the page until a parent gives more time, and again when that is used too; also for a program that starts in a
+time zone where it is another day. The run writes down whether a standard account may change the time zone. The removal
 must leave nothing in the folder. An OSRA folder that was there before the installation stays, empty: Windows
 Installer removes only what it made. So the script begins without one. The desktop there belongs to an administrator, and nothing is paired with the real server:
 pairing and the PIN in the child's own standard account are step 2 of the check by hand.
@@ -1132,7 +1192,7 @@ swift test list
 swift test
 ```
 
-The discovery step requires 494 macOS tests. Named checks include pairing, HMAC signing, rule interpretation,
+The discovery step requires 495 macOS tests. Named checks include pairing, HMAC signing, rule interpretation,
 localisation, the school-week regressions from #1694, the six native shield tests from #1320, the seven
 helpline sync tests from #1828, the four Screen Time capability reporting tests from #1805 and the fourteen
 decimal-digit, PIN, pairing-code and keycap input tests from #771. Removing
@@ -1716,6 +1776,25 @@ and `{"command":"stop_ring"}` must stop it from the parent side. `{"command":"lo
 produce a `LocationPing` whose `timestamp` is within 30 s of the command (`GET /v1/children/:id/location`
 or the `LocationPing` table) — not the last cached fix.
 
+**Fresh position without a command (#1867).** `adb logcat -s LocationService:I` shows one `fix:` line per position (when
+it was taken, its age, how exact, whether it was queued, whether the phone counts as moving) and one `upload:` line per
+request (count, age of the newest and the oldest position, result). Neither has coordinates; keep it that way.
+
+1. **Walk** 10 minutes with the screen off. `moving=true` must appear by the second position of the walk, then about one
+   position every 30 s and one upload a minute. In the parent app "Updated … ago" stays under 15 minutes throughout.
+2. **Rest** for an hour with the screen off. No two `queued=true` lines have the same `taken=`, `moving=false` is back
+   3 to 5 minutes after the walk, and there is about one upload every 10 minutes. The whole phone stays at 3 requests per
+   10 minutes or fewer (#353). In deep sleep Android runs the service's one-minute check late, so write down the
+   longest gap instead of expecting an exact 10 minutes.
+3. **Offline:** more than 500 saved positions go up as several `upload:` lines, the first with the smallest
+   `newest_age_s`, all with `result=ok`.
+4. **A night (#2335):** unplugged, screen off, untouched for at least 8 hours. Uploads are also decided when a position
+   arrives and when a contact with the server ends. No pause between two `result=ok` lines is longer than 30 minutes.
+   Write down the battery level at both ends, the longest pause between two positions and between two uploads.
+   `upload: stopped after 9 s` means that the phone had no answer in the 10 seconds it stays awake for one upload: count
+   those lines. Afterwards turn the screen on and switch OSRA's accessibility off: the parent's alert comes within about
+   a minute.
+
 ## 5f. The ten-bypass probe (plan 1.9 — the Phase 1 gate)
 
 `scripts/hardware/android-bypass-probe.ps1 -Serial <adb serial> -Port 3023 -StateFile <tr10-state.json> -Pin <app PIN>`
@@ -1946,6 +2025,11 @@ its count and has a later activity time: it rings once, a resent notification do
 more than 50 alerts arrive while the feed is open and the parent marks them read there, those beyond the
 first 50 stay on the bell until the next visit.
 
+**One act, one notification (ADR-0092).** On the server run `test/one-act-one-notice-2299-db.test.ts` (needs
+`OSRA_TEST_DATABASE_URL`) and `test/device-setup-one-notice-1208.test.ts`. The first covers both orders, the act and two
+reports at the same moment, pushes that reach no phone, and every case that must still ring. A new alert type for a required permission belongs in
+`TAMPER_GRANT` (`src/lib/deviceSetup.ts`), or it rings next to the notice.
+
 **What became of a review (#1908).** Run
 `flutter test test/alert_review_outcomes_1908_test.dart test/child_alerts_older_1824_test.dart`. Each failure has
 its own sentence in the footer, and Retry only where it can help. "Reviewed" shows after the server's answer.
@@ -1972,6 +2056,12 @@ isn't UTC: more than two pages of old alerts are all cleaned with at most 500 ro
 none of them, one row that fails doesn't stop the others and the run still fails, and an alert changed meanwhile keeps
 the change. Rule for new steps of `applyRetention` that read rows: use `cleanInPages`, and let the read select only
 rows that still need work.
+
+`test/alert-sender-names-2378-db.test.ts` checks ADR-0097 the same way: 90 days after its last message an alert no longer
+holds the sender's name, number or the digest of it anywhere in its row, and everything else in it is unchanged. New
+alerts in it are written by the server's own code, so a new place for the name turns the test red.
+It also covers alerts about a flagged video (channel, title, video id) and the deletion of ended "Not concerning" entries,
+and the name of a help service.
 
 `test/rollup-day-pages-2297-db.test.ts` does the same for the nightly summary of app minutes: one very full day gives
 exactly the minutes that one read of the whole day gives, every child is reached, and one that fails doesn't stop the
@@ -2064,6 +2154,16 @@ First run on Karim's MacBook and iPhone 13, 11 Nov 2026 (#372). The ids are the 
    Record the device OS and build, whether the failsafe registered, and whether the Screen Time rules that were
    already active still apply after release. The Swift tests cover explicit exemptions. Verify Apple's automatic
    exemption for Kids on the handset.
+
+9. **School hours and routines (#1627).** On the signed test iPhone, with Karim's own yes for the run. No build goes
+   to a family before these four rows are green:
+   - School hours run: Phone opens (don't place a call), and OSRA Kids opens with SOS in reach. Record the family's
+     always-allowed list too, because it adds exceptions.
+   - A routine runs and gets a new end time in the Parent app: the phone is still blocked two minutes later. iOS may
+     send the end of the replaced interval late, and that end clears the shield.
+   - The window ends without internet, after a restart, and after a new time zone. Removing the phone from the family
+     ends the block at once.
+   - School hours end while bedtime, a routine or a Lock runs: the phone stays blocked.
 
 ### iPhone ring (#750): KR01 and the §1 escape rows
 
@@ -2677,6 +2777,7 @@ screen reader behavior. The filter and bottom tabs are tracked in #1923.
 - **Home recorded time vs limit (#1929).** Run `flutter test test/home_recorded_time_1929_test.dart` from `apps/parent-app`. Its 24 cases cover recorded/limit wording with no "left"/"Over by", over-limit neutral bar, invalid/impossible/stale dates and missing amounts as unavailable, dated zero vs unavailable, unlimited vs unconfigured, failed and loaded-empty extra-time history, failed refresh with cached data and recovery, rules loading/failure, iPhone-only zero vs positive, Android zero, EN/AR 320 px / 200% stacking, and one ordered semantics label with no percentage node. On both signed Parent builds with TalkBack on Android and VoiceOver on iPhone, in English, Arabic and French, open Home for a child with a finite daily limit and recorded time: check the recorded amount, limit and caveat are each read once, the progress bar is skipped (no percentage), a zero shows as recorded zero, and unavailable states read their message plus limit without a zero; the next signed Parent pair carries the device row (AGENTS.md §6.6, R2).
 - **One number on Home, Screen time and Insights (#1960, #1977).** Run `flutter test test/one_number_everywhere_1960_test.dart test/screen_time_screen_test.dart` from `apps/parent-app`. The first file gives the same family to the three pages, in English and Arabic, with a 2 h limit, 30 extra minutes, the limit lifted for the rest of today, and a permanent No limit; then it checks that the Screen time page shows no "left today" when the amount, the rules or the extra time is unknown. For pictures, run `test/screen_time_frames_1677_test.dart` and `test/insights_v2_frames_test.dart` with `OSRA_FRAME_DIR` set. The Insights answer is written by the test, so the server's own calculation is not covered here. Phone row on the next signed Parent build: read the recorded time and the limit on the three pages one after the other, add 30 minutes, read them again, choose Rest of today, and read them a third time. Extra time sent just before midnight and received after it can still count on different days (#1184).
 - **A phone that doesn't send its screen time (#442).** Run `flutter test test/app_info_off_numbers_442_test.dart` from `apps/parent-app`. It covers one phone that is off, the same phone beside an iPhone, two phones with one off, minutes that arrived before it was off, and a phone that sends or never said. Home, Screen time and Insights must show no "0 min" and no "left today" when nothing arrives. Set `OSRA_FRAME_DIR` for the pictures. Phone row on the next signed pair: on a new Full install, leave the "Agree" step in OSRA Kids open and read the three pages; then finish the setup, use an app for a few minutes, and read them again.
+- **What an iPhone's web filter can block (#2288).** Run `flutter test test/iphone_web_filter_2288_test.dart` from `apps/parent-app`. It covers an iPhone that reports Apple's adult filter, an older OSRA Kids that doesn't (today's banner stays), an iPhone beside an Android phone, categories an iPhone can't block (never green, never "Blocked"), and lists longer than the iPhone takes. Pictures: `OSRA_SCREENS_ONLY='^child-web-filter' tool/screen_pictures.sh`. The phone's own rows are AF1 to AF6 in `apps/child-ios/QA-IOS.md`.
 - **A10 live-arrival pairing claims:** while Home watches an unexpired pairing code in `status: waiting`, `activePairingClaimProvider` re-polls every 2 seconds until a claim arrives, `404` is returned, the code expires, or Home unmounts.
 ## Android search capture in Full and Play (ADR-0039 R6)
 
@@ -2748,6 +2849,41 @@ Include the Full updater R8 fix (#1538) in the first combined build with this ch
 Run `node --test scripts/check-staging-update-manifest.mjs` for synthetic promotion receipts and
 failure cases. For the updater crash regression, inspect the minified Full candidate's Moshi adapter
 target, then record a signed-manifest parse and worker result on the approved pilot.
+
+### Self-update status in the capability report (#1684)
+
+The Full capability report carries an `update` block beside `pendingUpdate`: the actual `production`,
+`stable` or `test` channel, the terminal `lastCheckAt`, one of `up_to_date`, `downloaded`, `prompted`,
+`installed` or `failed`, and an enum-only `failureCode` when failed. Play omits the block; there is no
+Android `source` field. `downloaded` means verified, retained and installer-session committed, not
+installed. Only the Full package-replacement receiver reports `installed`, after the existing tamper
+alert and with the new build in `client.build`. A verified APK that cannot be retained stops before
+installer commit and reports `failed/storage`, never a false `downloaded`.
+
+The terminal check tuple is committed atomically and read from one preference snapshot under the same
+lock. A process death before commit leaves the previous result; a death after commit but before upload
+leaves the accepted fingerprint unchanged so a later worker retries. A failed worker-state commit retries
+with WorkManager backoff and never triggers an upload. A worker's `downloaded` write is skipped when an
+installer callback has already recorded a newer outcome. Installer broadcasts persist first, show their
+existing prompt/alert, then upload through `goAsync()` on IO, never by blocking the broadcast main thread.
+A missing manifest is `failed/bad_manifest`; only a verified `NOT_NEWER` is `up_to_date`.
+
+Changed channel/result/failure code triggers an immediate report; a `lastCheckAt`-only change waits for
+periodic telemetry. Run `testFullDebugUnitTest` for atomic recovery, commit failure, callback ordering,
+exact failure codes and the non-blocking broadcast row, and both `testFullDebugUnitTest` and
+`testPlayDebugUnitTest` for the report shapes and Retrofit enumeration that asserts every `ApiService`
+method sends the client header. Device proof remains the ADR-0060 over-the-air row on the Redmi and
+Flip4, not a claim from these JVM tests.
+
+### Update alerts that name the build (#1799)
+
+A refused update (`update_blocked` with `targetBuild`) names the waiting build and the child phone's own
+button, `full_update_guide_continue`; if that button's text changes, change the seven
+`alertBodyUpdateBlockedVersioned` and `alertBodyUpdateNotificationsBlockedVersioned` lines too. The
+`replaced` alert carries `metadata.build`. A missing or unusable number keeps the older wording. Run
+`flutter test test/update_blocked_1704_test.dart test/update_blocked_frames_1704_test.dart` in the parent
+app and `vitest run test/update-blocked-1704.test.ts` in the API; the API file also covers closing
+`update_blocked` and `update_overdue` alerts once the phone reports the build.
 
 ## Which build is a device on (ADR-0060, #1683)
 

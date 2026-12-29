@@ -51,7 +51,7 @@ class MultiLocaleStringsTest {
     @Test
     fun `every shipped locale has exact string, plural, placeholder, and full-updater parity with English`() {
         val enMain = parseRes("src/main/res/values/strings.xml")
-        val enFull = parseRes("src/full/res/values/full_update_strings.xml")
+        val enFull = editionStrings("values")
         val nonWesternDigits = Regex("[\\u0660-\\u0669\\u06F0-\\u06F9]")
 
         for (qual in translatedQualifiers) {
@@ -106,14 +106,10 @@ class MultiLocaleStringsTest {
                 }
             }
 
-            val full = parseRes("src/full/res/values-$qual/full_update_strings.xml")
-            assertEquals(
-                "full values-$qual/full_update_strings.xml key mismatch",
-                enFull.strings.keys,
-                full.strings.keys,
-            )
-            for ((key, enVal) in enFull.strings) {
-                val trVal = full.strings.getValue(key)
+            val full = editionStrings("values-$qual")
+            assertEquals("full values-$qual key mismatch", enFull.keys, full.keys)
+            for ((key, enVal) in enFull) {
+                val trVal = full.getValue(key)
                 assertTrue("full values-$qual '$key' is blank", trVal.isNotBlank())
                 assertEquals(
                     "full values-$qual '$key' placeholder mismatch",
@@ -142,7 +138,12 @@ class MultiLocaleStringsTest {
             "c05_cat_social_media_nsfw",
             "status_missing",
         )
-        val found = listOf("src/main/res/values-%s/strings.xml", "src/full/res/values-%s/full_update_strings.xml").flatMap { path ->
+        val found = listOf(
+            "src/main/res/values-%s/strings.xml",
+            "src/full/res/values-%s/full_update_strings.xml",
+            "src/full/res/values-%s/full_setup_strings.xml",
+            "src/play/res/values-%s/play_disclosure_strings.xml",
+        ).flatMap { path ->
             val indonesian = parseRes(path.format("in")).strings
             val malay = parseRes(path.format("ms")).strings
             indonesian.filter { (key, text) -> text.length >= 18 && malay[key] == text }.keys
@@ -312,6 +313,12 @@ class MultiLocaleStringsTest {
         val receiver = codeOnly(locate("src/main/java/com/familyshield/agent/security/GuardianAdminReceiver.kt").readText())
         assertTrue("GuardianAdminReceiver.onDisableRequested must load warning from resources", receiver.contains("R.string.device_admin_disable_warning"))
     }
+
+    /** Everything that only one edition says: Full's updater and setup texts, and the store edition's own point (#2100). */
+    private fun editionStrings(folder: String): Map<String, String> =
+        parseRes("src/full/res/$folder/full_update_strings.xml").strings +
+            parseRes("src/full/res/$folder/full_setup_strings.xml").strings +
+            parseRes("src/play/res/$folder/play_disclosure_strings.xml").strings
 
     private fun parseRes(relativeToModule: String): ResTable {
         val doc = DocumentBuilderFactory.newInstance().newDocumentBuilder().parse(locate(relativeToModule))

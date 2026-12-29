@@ -87,6 +87,21 @@
   <data name="PinTypeAgain" xml:space="preserve">
     <value>Un autre programme s’est affiché par-dessus. Attendez un instant, puis saisissez à nouveau le code PIN.</value>
   </data>
+  <data name="PinWrong" xml:space="preserve">
+    <value>Code incorrect.</value>
+  </data>
+  <data name="ReadAloud" xml:space="preserve">
+    <value>Lire à voix haute</value>
+  </data>
+  <data name="NoVoice" xml:space="preserve">
+    <value>Cet ordinateur n’a pas de voix pour cette langue, cette page ne peut donc pas être lue à voix haute.</value>
+  </data>
+  <data name="DigitEntered" xml:space="preserve">
+    <value>Chiffre saisi</value>
+  </data>
+  <data name="DigitDeleted" xml:space="preserve">
+    <value>Chiffre effacé</value>
+  </data>
   <data name="Accessibility" xml:space="preserve">
     <value>Accessibilité</value>
   </data>
