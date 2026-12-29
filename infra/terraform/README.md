@@ -680,13 +680,17 @@ without backups.
    Rotating later (`--rotate-all`) signs every user out and orphans data sealed with the old vault key, so on a
    stack with users it is a planned operation.
 7. **Schema phase:** plan again (env, `OSRA_PROD_PHASE=schema`, the default): the first time it creates everything but
-   the service; on an upgrade it registers only the new task definition. Apply it with `OSRA_PROD_APPLY=yes`: after
-   the apply, `up.sh` assumes the production role for its CLI calls, checks the account, takes a manual RDS snapshot
+   the service (the very first time, with no state yet, with `OSRA_PROD_FIRST=yes`); on an upgrade it registers only the
+   two new task definitions, the API's and db-admin's. A state that can't be read stops it. Apply it with `OSRA_PROD_APPLY=yes`: after
+   the apply, `up.sh` assumes the production role for its CLI calls, checks the account, makes a backup
    and runs the **db-admin** task (`env/db_admin.tf`): `prisma migrate deploy` as the master user (password from the
    RDS-managed secret), then it creates `osra_api`, sets its password as a SCRAM-SHA-256 verifier computed in the
    task (the password itself never appears in SQL or a database log) and grants it rows only — no DDL, no
    ownership. The task has its own execution role; the API's role cannot read the master or the osra_api password. The API itself
    connects as `osra_api` with `DATABASE_TLS_VERIFY=required` and Prisma's verifying TLS form.
+   Before the backup, `up.sh` refuses when the two tasks have different images. A migration gives up after 5 seconds on
+   a table that somebody holds: look at `_prisma_migrations` first, mark the entry with `prisma migrate resolve
+   --rolled-back <name>`, and only then run it again.
 8. **Service phase:** `OSRA_PROD_PHASE=service`, plan, read, apply: creates the service or rolls it onto the new task
    definition.
    Plan and apply first compare the **dates** of the stored values with `lib/secret-dates.sh` and refuse when a value is
