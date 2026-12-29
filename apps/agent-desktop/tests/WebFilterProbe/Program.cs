@@ -313,7 +313,18 @@ internal static class Api
         Console.WriteLine("api=ready");
         while (true)
         {
-            using var client = await listener.AcceptTcpClientAsync();
+            TcpClient accepted;
+            try
+            {
+                accepted = await listener.AcceptTcpClientAsync();
+            }
+            catch (SocketException ex)
+            {
+                // The caller was ended before its turn came. That must not end this program for everybody after it.
+                Console.WriteLine($"failed at accept: {ex.SocketErrorCode}");
+                continue;
+            }
+            using var client = accepted;
             try
             {
                 using var limit = new CancellationTokenSource(5000);

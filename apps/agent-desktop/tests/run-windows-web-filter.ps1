@@ -1222,7 +1222,8 @@ try {
     function Get-UpdateStarts { $key = Get-Item 'HKLM:\SOFTWARE\OSRA\WebFilter' -ErrorAction SilentlyContinue; if ($key) { return $key.GetValue('UpdateStarts') } }
     Stop-Service $serviceName
     Start-Hold
-    $told = [regex]::Matches([string](Get-Content "$LogDir\api.out.txt" -Raw), 'alert=.*"proxy_failed"').Count
+    function Get-Told { return [regex]::Matches([string](Get-Content "$LogDir\api.out.txt" -Raw), 'alert=.*"proxy_failed"').Count }
+    $toldBefore = Get-Told
     $holder = Start-Process $probe @('listen', '127.0.0.1', '600') -PassThru -NoNewWindow -RedirectStandardOutput "$LogDir\holder-crash.out.txt"
     $started.Add($holder)
     Assert-Ok 'update, crashes: a program of an administrator has port 53' ((Wait-Until 30 { [string](Get-Content "$LogDir\holder-crash.out.txt" -Raw) -match 'udp=taken tcp=taken' }) -gt 0)
@@ -1237,6 +1238,8 @@ try {
         Clear-DnsClientCache
         Assert-Ok "the check itself, update, crash ${crash}: the rules are still there and no name is answered" ((Get-HoldRules) -eq 8 -and -not (Test-Open $open))
     }
+    # Only now: a start that was ended may have told the parent too, and then the row below says nothing about the third one.
+    $told = Get-Told
     $took = Wait-Until 120 { (Get-HoldRules) -eq 0 }
     $counted = Get-UpdateStarts
     Assert-Ok "update, crashes: the third start gives the computer its internet back ($took s)" ($took -gt 0 -and (Test-Open $open) -and (Test-Open $blocked))
@@ -1244,8 +1247,15 @@ try {
     Write-Host "What Windows wrote about the crashes:"
     Get-WinEvent -FilterHashtable @{ LogName = 'System'; ProviderName = 'Service Control Manager'; Id = 7031, 7034; StartTime = $crashes } -ErrorAction SilentlyContinue |
         Sort-Object TimeCreated | ForEach-Object { Write-Host "  $($_.TimeCreated.ToString('HH:mm:ss')) $($_.Message)" }
-    $took = Wait-Until 150 { [regex]::Matches([string](Get-Content "$LogDir\api.out.txt" -Raw), 'alert=.*"proxy_failed"').Count -gt $told }
+    $took = Wait-Until 150 { (Get-Told) -gt $told }
     Assert-Ok "update, crashes: the parent is told that the filter is off ($took s)" ($took -gt 0)
+    # No contents, only how many and what went wrong: did the service not send, or did the server's stand-in not take it?
+    Write-Host "Told: $toldBefore before the starts, $told after two crashes, $(Get-Told) now. The server's stand-in runs: $(-not $api.HasExited)"
+    Get-Content "$LogDir\api.out.txt" | Where-Object { $_ -like 'failed*' } | Group-Object | ForEach-Object { Write-Host "  it wrote $($_.Count) times: $($_.Name)" }
+    Get-Content "$LogDir\api.err.txt" | Select-Object -First 1 | ForEach-Object { Write-Host "  its error: $_" }
+    Get-WinEvent -FilterHashtable @{ LogName = 'Application'; StartTime = $crashes } -ErrorAction SilentlyContinue |
+        Where-Object { $_.Message -match 'After an update the web filter did not come on|The web filter cannot run' } | Sort-Object TimeCreated |
+        ForEach-Object { Write-Host "  $($_.TimeCreated.ToString('HH:mm:ss')) service: $(if ($_.Message -match 'After an update') { 'the third start opened the computer and tells the parent' } else { 'the filter cannot run' })" }
     & taskkill.exe /F /PID $holder.Id | Out-Null
     Assert-Ok 'update, crashes, port free again: the filter comes on by itself, and nothing is counted any more' ((Wait-Until 150 { (Test-Blocked $blocked) -and $null -eq (Get-UpdateStarts) }) -gt 0)
 
