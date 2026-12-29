@@ -1079,10 +1079,12 @@ account without a password; and a removal during a lock. Three programs try all 
 Windows' three programs and the desktop, also while the page and its helper start again after a crash and at a later lock: one
 of the same person with ordinary rights and one in a second standard account must get no right at all. The third runs as
 administrator and gets some. That is **not a pass but the known limit**: whoever is an administrator can switch OSRA off anyway.
+The resolution is changed while the page is on its own desktop: it covers the whole screen within two seconds, and what is typed stays.
 The same script has a second part (`-Part lock-help`, a job of its own): Windows doesn't let its three programs come to the
 page. The value `LockPageNotes` in `HKLM\SOFTWARE\OSRA`, which only an administrator can write, says how many of them still
 may, so every run has the refusal from the start and the one in the middle. The page then speaks by itself and has number keys;
-they look switched off for as long as the PIN field takes no digits (two seconds after another desktop was in front);
+they look switched off for as long as the PIN field takes no digits (two seconds after another desktop was in front), and a PIN that
+somebody began to type in that time is asked for again and never counted as a wrong try;
 it never says a digit of the PIN, an SOS works while it speaks, and without a voice of its language it says so in a sentence. The service writes down which page it shows and whether that one is
 in front (`%ProgramData%\OSRA\lock-page.json`, for administrators only), and the rows compare it with what is on the screen.
 What GitHub's machines can't show is part of the check by hand: a second screen, sign-out, sleep, a second person signed in at the same time, and real speech: whether Narrator reads the page
@@ -2133,6 +2135,16 @@ First run on Karim's MacBook and iPhone 13, 11 Nov 2026 (#372). The ids are the 
    already active still apply after release. The Swift tests cover explicit exemptions. Verify Apple's automatic
    exemption for Kids on the handset.
 
+9. **School hours and routines (#1627).** On the signed test iPhone, with Karim's own yes for the run. No build goes
+   to a family before these four rows are green:
+   - School hours run: Phone opens (don't place a call), and OSRA Kids opens with SOS in reach. Record the family's
+     always-allowed list too, because it adds exceptions.
+   - A routine runs and gets a new end time in the Parent app: the phone is still blocked two minutes later. iOS may
+     send the end of the replaced interval late, and that end clears the shield.
+   - The window ends without internet, after a restart, and after a new time zone. Removing the phone from the family
+     ends the block at once.
+   - School hours end while bedtime, a routine or a Lock runs: the phone stays blocked.
+
 ### iPhone ring (#750): KR01 and the §1 escape rows
 
 The Mac test bed owns these physical rows on the signed test iPhone; the author does not claim them from a simulator.
@@ -2817,6 +2829,41 @@ Include the Full updater R8 fix (#1538) in the first combined build with this ch
 Run `node --test scripts/check-staging-update-manifest.mjs` for synthetic promotion receipts and
 failure cases. For the updater crash regression, inspect the minified Full candidate's Moshi adapter
 target, then record a signed-manifest parse and worker result on the approved pilot.
+
+### Self-update status in the capability report (#1684)
+
+The Full capability report carries an `update` block beside `pendingUpdate`: the actual `production`,
+`stable` or `test` channel, the terminal `lastCheckAt`, one of `up_to_date`, `downloaded`, `prompted`,
+`installed` or `failed`, and an enum-only `failureCode` when failed. Play omits the block; there is no
+Android `source` field. `downloaded` means verified, retained and installer-session committed, not
+installed. Only the Full package-replacement receiver reports `installed`, after the existing tamper
+alert and with the new build in `client.build`. A verified APK that cannot be retained stops before
+installer commit and reports `failed/storage`, never a false `downloaded`.
+
+The terminal check tuple is committed atomically and read from one preference snapshot under the same
+lock. A process death before commit leaves the previous result; a death after commit but before upload
+leaves the accepted fingerprint unchanged so a later worker retries. A failed worker-state commit retries
+with WorkManager backoff and never triggers an upload. A worker's `downloaded` write is skipped when an
+installer callback has already recorded a newer outcome. Installer broadcasts persist first, show their
+existing prompt/alert, then upload through `goAsync()` on IO, never by blocking the broadcast main thread.
+A missing manifest is `failed/bad_manifest`; only a verified `NOT_NEWER` is `up_to_date`.
+
+Changed channel/result/failure code triggers an immediate report; a `lastCheckAt`-only change waits for
+periodic telemetry. Run `testFullDebugUnitTest` for atomic recovery, commit failure, callback ordering,
+exact failure codes and the non-blocking broadcast row, and both `testFullDebugUnitTest` and
+`testPlayDebugUnitTest` for the report shapes and Retrofit enumeration that asserts every `ApiService`
+method sends the client header. Device proof remains the ADR-0060 over-the-air row on the Redmi and
+Flip4, not a claim from these JVM tests.
+
+### Update alerts that name the build (#1799)
+
+A refused update (`update_blocked` with `targetBuild`) names the waiting build and the child phone's own
+button, `full_update_guide_continue`; if that button's text changes, change the seven
+`alertBodyUpdateBlockedVersioned` and `alertBodyUpdateNotificationsBlockedVersioned` lines too. The
+`replaced` alert carries `metadata.build`. A missing or unusable number keeps the older wording. Run
+`flutter test test/update_blocked_1704_test.dart test/update_blocked_frames_1704_test.dart` in the parent
+app and `vitest run test/update-blocked-1704.test.ts` in the API; the API file also covers closing
+`update_blocked` and `update_overdue` alerts once the phone reports the build.
 
 ## Which build is a device on (ADR-0060, #1683)
 
