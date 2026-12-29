@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # The one simulator of ios-ci.yml's test-ios job (#2100).
-#   simulator.sh start <udid>     begin to start it; one that is already on is fine
-#   simulator.sh restart <udid>   turn it off, prove that it is off, start it and wait until it is ready
+#   ios-simulator.sh start <udid>     begin to start it; one that is already on is fine
+#   ios-simulator.sh restart <udid>   turn it off, prove that it is off, start it and wait until it is ready
 # What `simctl` answers is not enough: a refused shutdown can mean "already off" or "still on". Only the state counts.
 set -euo pipefail
 MODE="${1:?start or restart}"

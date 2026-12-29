@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Cases for simulator.sh with a made-up `xcrun`, so they run without a Mac (workflow-lint).
+# Cases for ios-simulator.sh with a made-up `xcrun`, so they run without a Mac (workflow-lint).
 set -euo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
 WORK="$(mktemp -d)"
@@ -23,7 +23,7 @@ bad=0
 check() {
   echo "$4" > "$WORK/state"; : > "$WORK/calls"
   got=0
-  WORK="$WORK" SHUTDOWN="$5" BOOT="$6" SIMULATOR_OFF_TRIES=2 SIMULATOR_OFF_PAUSE=0 PATH="$WORK/bin:$PATH" bash "$HERE/simulator.sh" "$2" "$3" > "$WORK/out" 2>&1 || got=1
+  WORK="$WORK" SHUTDOWN="$5" BOOT="$6" SIMULATOR_OFF_TRIES=2 SIMULATOR_OFF_PAUSE=0 PATH="$WORK/bin:$PATH" bash "$HERE/ios-simulator.sh" "$2" "$3" > "$WORK/out" 2>&1 || got=1
   calls="$(grep -v '^list$' "$WORK/calls" | tr '\n' ' ' | sed 's/ $//' || true)"
   if [ "$got" = "$7" ] && [ "$calls" = "$8" ]; then echo "ok   $1"; else echo "FAIL $1: exit $got, calls '$calls'"; bad=1; fi
 }
