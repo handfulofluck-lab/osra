@@ -7278,6 +7278,11 @@ class AppLocalizationsTr extends AppLocalizations {
       'Çocuğunuzun telefonu artık bağlı değil. Önce yeniden eşleştirin.';
 
   @override
+  String waitAfterReset(String time) {
+    return 'Hesabınızın iki adımlı doğrulaması sıfırlandı. Ailenizi korumak için bunu şu zamandan sonra yapabilirsiniz: $time.';
+  }
+
+  @override
   String resetPinRecentChange(String time) {
     return 'Şifreniz veya giriş kodlarınız yakın zamanda değişti. Ailenizi korumak için PIN\'i şu zamandan sonra sıfırlayabilirsiniz: $time.';
   }

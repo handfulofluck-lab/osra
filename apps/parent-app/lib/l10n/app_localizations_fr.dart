@@ -7368,6 +7368,11 @@ class AppLocalizationsFr extends AppLocalizations {
       'Le téléphone de votre enfant n’est plus connecté. Associez-le d’abord à nouveau.';
 
   @override
+  String waitAfterReset(String time) {
+    return 'La vérification en deux étapes de votre compte a été réinitialisée. Pour protéger votre famille, vous pourrez le faire après $time.';
+  }
+
+  @override
   String resetPinRecentChange(String time) {
     return 'Votre mot de passe ou vos codes de connexion ont changé récemment. Pour protéger votre famille, vous pourrez réinitialiser un code parental après $time.';
   }

@@ -11480,6 +11480,12 @@ abstract class AppLocalizations {
   /// **'Your child\'s phone is no longer connected. Pair it again first.'**
   String get resetPinNotPaired;
 
+  /// In place of the error when a parent removes a device or a child, or deletes the account, within 24 hours of a completed reset of two-step verification.
+  ///
+  /// In en, this message translates to:
+  /// **'Two-step verification was reset on your account. To protect your family, you can do this after {time}.'**
+  String waitAfterReset(String time);
+
   /// No description provided for @resetPinRecentChange.
   ///
   /// In en, this message translates to:

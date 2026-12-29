@@ -2029,6 +2029,7 @@
   "resetPinNotSupported": "Bu cihazda henüz desteklenmiyor",
   "resetPinCannotCheck": "Çocuğunuzun telefonu kontrol edilemedi. O telefonda OSRA Kids uygulamasını açıp tekrar deneyin.",
   "resetPinNotPaired": "Çocuğunuzun telefonu artık bağlı değil. Önce yeniden eşleştirin.",
+  "waitAfterReset": "Hesabınızın iki adımlı doğrulaması sıfırlandı. Ailenizi korumak için bunu şu zamandan sonra yapabilirsiniz: {time}.",
   "resetPinRecentChange": "Şifreniz veya giriş kodlarınız yakın zamanda değişti. Ailenizi korumak için PIN'i şu zamandan sonra sıfırlayabilirsiniz: {time}.",
   "resetPinLimit": "Bu cihazda çok fazla PIN sıfırlama yapıldı. Şu zamandan sonra tekrar deneyin: {time}.",
   "commandRefusedPinNotChanged": "Çocuğunuzun telefonundaki PIN değişmedi. Mevcut PIN hâlâ geçerli.",

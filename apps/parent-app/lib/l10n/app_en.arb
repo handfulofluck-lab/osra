@@ -5152,6 +5152,8 @@
   "resetPinNotSupported": "Not supported on this device yet",
   "resetPinCannotCheck": "Couldn't check your child's phone. Open OSRA Kids on it and try again.",
   "resetPinNotPaired": "Your child's phone is no longer connected. Pair it again first.",
+  "waitAfterReset": "Two-step verification was reset on your account. To protect your family, you can do this after {time}.",
+  "@waitAfterReset": {"description": "In place of the error when a parent removes a device or a child, or deletes the account, within 24 hours of a completed reset of two-step verification.", "placeholders": {"time": {"type": "String"}}},
   "resetPinRecentChange": "Your password or sign-in codes changed recently. To protect your family, you can reset a PIN after {time}.",
   "@resetPinRecentChange": {"placeholders": {"time": {"type": "String"}}},
   "resetPinLimit": "Too many PIN resets on this device. Try again after {time}.",

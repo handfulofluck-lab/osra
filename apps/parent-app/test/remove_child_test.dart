@@ -131,7 +131,7 @@ void main() {
 
       final api = buildClient(
         familyMe: me,
-        onDeleteChild: (_) => FakeHttpError(statusToReturn, {'error': errorCode}),
+        onDeleteChild: (_) => FakeHttpError(statusToReturn, {'error': errorCode, 'retryAt': '2026-12-29T10:30:00.000Z'}),
       );
 
       await tester.pumpWidget(
@@ -167,6 +167,12 @@ void main() {
         find.text('Too many attempts. Wait a few minutes and try again. Nothing was removed.'),
         findsOneWidget,
       );
+
+      statusToReturn = 409;
+      errorCode = 'recent_two_step_reset';
+      await tester.tap(find.byKey(const ValueKey('removeChildConfirmButton')));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('Two-step verification was reset on your account.'), findsOneWidget);
 
       statusToReturn = 500;
       errorCode = 'internal_error';

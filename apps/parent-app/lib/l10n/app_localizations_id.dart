@@ -7299,6 +7299,11 @@ class AppLocalizationsId extends AppLocalizations {
       'Ponsel anak Anda tidak lagi terhubung. Pasangkan lagi terlebih dahulu.';
 
   @override
+  String waitAfterReset(String time) {
+    return 'Verifikasi dua langkah akun Anda telah diatur ulang. Untuk melindungi keluarga Anda, ini dapat dilakukan setelah $time.';
+  }
+
+  @override
   String resetPinRecentChange(String time) {
     return 'Kata sandi atau kode masuk Anda baru saja berubah. Untuk melindungi keluarga Anda, PIN dapat diatur ulang setelah $time.';
   }
