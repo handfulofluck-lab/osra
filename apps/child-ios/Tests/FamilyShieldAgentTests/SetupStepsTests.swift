@@ -62,4 +62,22 @@ final class SetupStepsTests: XCTestCase {
         let steps = try XCTUnwrap(text.range(of: "} else if identity != nil, !showRepair, settingUp {"))
         XCTAssertLessThan(pin.lowerBound, steps.lowerBound)
     }
+
+    /// Mutant: leave SOS off the PIN page or the permission pages, or show it while a parent does the first setup.
+    func testAReopenedSetupOffersSosOnThePinPageAndOnEveryStep() throws {
+        let folder = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+            .deletingLastPathComponent().appendingPathComponent("Sources/FamilyShieldAgent")
+        let root = try String(contentsOf: folder.appendingPathComponent("PairingView.swift"), encoding: .utf8)
+        let pin = try XCTUnwrap(root.range(of: "PinSetupView { pinConfigured = true }"))
+        let steps = try XCTUnwrap(root.range(of: "} else if identity != nil, !showRepair, settingUp {"))
+        let status = try XCTUnwrap(root.range(of: "} else if let identity, !showRepair {"))
+        let given = ".environment(\\.setupSos, setupSos)"
+        XCTAssertTrue(root[pin.upperBound..<steps.lowerBound].contains(given), "the PIN page")
+        XCTAssertTrue(root[steps.upperBound..<status.lowerBound].contains(given), "the permission pages")
+        XCTAssertTrue(root.contains("guard reopened else { return nil }"), "not in a first setup")
+        XCTAssertTrue(root.contains("reopened = identity != nil"), "set when the app opens")
+        XCTAssertTrue(root.contains("reopened = false\n                                showRepair = false"), "a new pairing starts over")
+        let pages = try String(contentsOf: folder.appendingPathComponent("SetupViews.swift"), encoding: .utf8)
+        XCTAssertTrue(pages.contains("Button(action: sos.open)"), "the page draws the button")
+    }
 }
