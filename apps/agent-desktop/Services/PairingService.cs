@@ -30,7 +30,8 @@ public static class PairingService
     /// lock/bedtime/screen-time. Returns null when the code is unknown;
     /// throws <see cref="PairingRefusedException"/> with the reason for a code already in use, a Deny or
     /// an expiry; network errors on the claim, and an answer that
-    /// this version can't use, propagate to the caller.
+    /// this version can't use, propagate to the caller. Each request is bounded by <paramref name="requestLimit"/>
+    /// when one is given (#2328: no answer in time is reported as unreachable, not as a failed pairing).
     /// </summary>
     public static async Task<AgentConfig?> ClaimAsync(
         string apiBase,
@@ -41,7 +42,8 @@ public static class PairingService
         CancellationToken ct = default,
         HttpMessageHandler? handler = null,
         Func<TimeSpan, CancellationToken, Task>? delay = null,
-        IAccountIdentity? account = null)
+        IAccountIdentity? account = null,
+        TimeSpan? requestLimit = null)
     {
         var baseUrl = (apiBase ?? string.Empty).Trim().TrimEnd('/');
         var pin = ParentPinPolicy.Validate(parentPin) is null ? ParentPinPolicy.Normalize(parentPin) : null;
@@ -67,6 +69,7 @@ public static class PairingService
             http.DefaultRequestHeaders.TryAddWithoutValidation("X-OSRA-Client", clientHeader);
         var capabilities = DesktopCapabilities.Create(account ?? new WindowsAccountIdentity(),
             new RuntimeFacts(HasParentPin: true, TrayConnected: false, ProcessBlocking: true, WebFiltering: true));
+        using var claimLimit = RequestLimit(requestLimit, ct, out var claimToken);
         using var res = await http.PostAsJsonAsync("/v1/devices/pair/claim", new
         {
             code = claimCode,
@@ -74,7 +77,7 @@ public static class PairingService
             model = Environment.MachineName,
             osVersion = Environment.OSVersion.VersionString,
             capabilities,
-        }, JsonOptions, ct);
+        }, JsonOptions, claimToken);
 
         switch ((int)res.StatusCode)
         {
@@ -91,7 +94,7 @@ public static class PairingService
                 throw Unexpected(res);
         }
 
-        var ticket = await res.Content.ReadFromJsonAsync<ClaimTicket>(JsonOptions, ct);
+        var ticket = await res.Content.ReadFromJsonAsync<ClaimTicket>(JsonOptions, claimToken);
         if (ticket is null || string.IsNullOrEmpty(ticket.ClaimId) || string.IsNullOrEmpty(ticket.PollSecret))
             throw new InvalidDataException("The server's answer to the claim has no claim id or no poll secret.");
         onWaiting?.Invoke();
@@ -100,11 +103,12 @@ public static class PairingService
         for (var attempt = 0; attempt < MaxPolls; attempt++)
         {
             if (attempt > 0) await wait(PollInterval, ct);
+            using var pollLimit = RequestLimit(requestLimit, ct, out var pollToken);
             HttpResponseMessage poll;
             try
             {
                 poll = await http.PostAsJsonAsync($"/v1/devices/pair/claims/{Uri.EscapeDataString(ticket.ClaimId)}/poll",
-                    new { pollSecret = ticket.PollSecret }, JsonOptions, ct);
+                    new { pollSecret = ticket.PollSecret }, JsonOptions, pollToken);
             }
             catch (HttpRequestException)
             {
@@ -119,7 +123,7 @@ public static class PairingService
                     case 202:
                         continue;
                     case 201:
-                        return await ToConfig(poll, baseUrl, pin, ct);
+                        return await ToConfig(poll, baseUrl, pin, pollToken);
                     case 410:
                         throw new PairingRefusedException(PairingStatus.declined);
                     case 404:
@@ -143,6 +147,20 @@ public static class PairingService
     {
         var text = $"The server answered {(int)answer.StatusCode} while pairing.";
         return (int)answer.StatusCode >= 500 ? new HttpRequestException(text) : new InvalidOperationException(text);
+    }
+
+    /// <summary>Bounds one request by <paramref name="requestLimit"/> when given; no limit leaves the client's own timeout.</summary>
+    private static CancellationTokenSource? RequestLimit(TimeSpan? requestLimit, CancellationToken ct, out CancellationToken token)
+    {
+        if (requestLimit is not { } limit)
+        {
+            token = ct;
+            return null;
+        }
+        var source = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        source.CancelAfter(limit);
+        token = source.Token;
+        return source;
     }
 
     private static async Task<AgentConfig?> ToConfig(HttpResponseMessage res, string baseUrl, string pin, CancellationToken ct)
