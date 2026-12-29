@@ -32,6 +32,7 @@ import { MAY_READ_ALERTS } from "../lib/push/notify.js";
 import { emailVerificationSent } from "../lib/emailVerification.js";
 import { childDeletedEmail } from "../lib/email/templates.js";
 import { AUTH_RATE_LIMIT } from "../lib/rateLimits.js";
+import { creatorCodesOpen, knownCreatorCode, saveCreatorCode } from "../lib/creatorCode.js";
 import { entitlement, storeAccountIdFor } from "../lib/entitlement.js";
 import { privacySummary } from "../lib/privacySummary.js";
 import { helpRequestCutoff } from "../lib/helpRequests.js";
@@ -103,7 +104,20 @@ export async function familyRoutes(app: FastifyInstance) {
     if (parent.familyId !== user.familyId) return reply.code(403).send({ error: "forbidden" });
     const plan = await entitlement(parent.familyId);
     if (parent.role !== "owner") return plan;
-    return { ...plan, store_account_id: await storeAccountIdFor(parent.familyId) };
+    const storeAccountId = await storeAccountIdFor(parent.familyId);
+    if (!creatorCodesOpen()) return { ...plan, store_account_id: storeAccountId };
+    const family = await prisma.family.findUnique({ where: { id: parent.familyId }, select: { creatorCode: true } });
+    return { ...plan, store_account_id: storeAccountId, creator_code_open: family?.creatorCode === null };
+  });
+
+  /** #2484: the owner enters a YouTuber's code. A second one changes nothing, and the answer says so. */
+  app.post("/creator-code", { preHandler: [requireParent, requireOwner], config: { rateLimit: AUTH_RATE_LIMIT } }, async (req, reply) => {
+    const parsed = z.object({ code: z.string().max(64) }).safeParse(req.body);
+    if (!parsed.success) return reply.code(400).send({ error: "invalid_body" });
+    const code = knownCreatorCode(parsed.data.code);
+    if (!code) return reply.code(400).send({ error: "unknown_code" });
+    if (!(await saveCreatorCode(prisma, (req.user as AuthedUser).familyId, code))) return reply.code(409).send({ error: "code_already_used" });
+    return reply.code(204).send();
   });
 
   /**
@@ -145,7 +159,7 @@ export async function familyRoutes(app: FastifyInstance) {
     const parent = parents.find((p) => p.id === user.sub) ?? parents[0];
     const caller = parents.find((p) => p.id === user.sub);
     if (caller && caller.emailVerificationRequired && !caller.emailVerified) {
-      const { parents: _p, storeAccountId: _s, children: _c, ...familyBare } = family;
+      const { parents: _p, storeAccountId: _s, creatorCode: _cc, creatorCodeAt: _ca, children: _c, ...familyBare } = family;
       // #2251: registration answers the same for every address, so the signed-in parent learns here that the
       // confirmation email did not go out. Older apps ignore the field.
       const waiting = { ...caller, emailVerificationSent: await emailVerificationSent(user.sub) };
@@ -220,7 +234,7 @@ export async function familyRoutes(app: FastifyInstance) {
     );
     const devices = children.flatMap((c) => c.devices);
     // The purchase-account id has exactly one read: the owner's entitlement response above.
-    const { parents: _parents, storeAccountId: _storeAccountId, ...familyRest } = family;
+    const { parents: _parents, storeAccountId: _storeAccountId, creatorCode: _creatorCode, creatorCodeAt: _creatorCodeAt, ...familyRest } = family;
     // ADR-0014 amendment, decision 2: a guardian without `location` must not receive the family's
     // geofences through this broad read after the narrow `GET /v1/location/geofences/:childId`
     // refuses them. Owners, co-parents and device tokens are unwithheld (`guardianPermissions` is

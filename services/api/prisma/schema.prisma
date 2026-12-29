@@ -28,6 +28,9 @@ model Family {
   incomingPreviewsChangedAt DateTime? @db.Timestamptz(3)
   /// Parent id of the adult who last changed it.
   incomingPreviewsChangedBy String?
+  /// #2484: the YouTuber's code this family entered, one of those the team gave out, and when. The first one counts.
+  creatorCode   String?   @map("creator_code") @db.VarChar(20)
+  creatorCodeAt DateTime? @map("creator_code_at") @db.Timestamptz(3)
   parents   Parent[]
   children  Child[]
   alerts    Alert[]
