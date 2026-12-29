@@ -238,13 +238,13 @@ internal static class LockOverlay
             }
 
             // The same reason with other words, such as a Lock after a Pause: the PIN that somebody types stays in its field.
-            var typed = _shown.Reason == reason && Main is { } main ? main.Typed : "";
+            var same = _shown.Reason == reason ? Main : null;
             _shown = words;
-            Open(page, Areas(), typed);
+            Open(page, Areas(), same?.Typed ?? "", same?.Missed ?? false);
         }
 
         /// <summary>New windows for the page, one for each screen. The first one has the PIN field.</summary>
-        private void Open(Page page, IReadOnlyList<Rectangle> areas, string typed)
+        private void Open(Page page, IReadOnlyList<Rectangle> areas, string typed, bool missed)
         {
             if (areas.Count == 0) return;
             var before = _forms.ToList();
@@ -253,6 +253,7 @@ internal static class LockOverlay
             {
                 foreach (var area in areas) Add(page, area);
                 _forms[0].Typed = typed;
+                _forms[0].Missed = missed;
                 if (_aids is not null) _forms[0].ShowAids(_aids);
                 if (_speaks is { } speaks) _forms[0].Help(speaks);
                 _lost = 0;
@@ -302,7 +303,7 @@ internal static class LockOverlay
             }
             if (_forms.Count == 0 || _forms.Any(f => f.IsDisposed))
             {
-                Open(_reasons.First().Value, Areas(), "");
+                Open(_reasons.First().Value, Areas(), "", missed: false);
                 return;
             }
             Cover();
@@ -319,7 +320,7 @@ internal static class LockOverlay
             if (_lost++ > 25 && _lost % 10 != 0) return;
             if (_lost % 5 == 0 && ScreenFront.IsOnAnotherDesktop(main.Handle))
             {
-                Open(_reasons.First().Value, [.. _forms.Select(f => f.Bounds)], main.Typed);
+                Open(_reasons.First().Value, [.. _forms.Select(f => f.Bounds)], main.Typed, main.Missed);
                 return;
             }
             if (!ScreenFront.HasTheKeys()) ScreenFront.TakeTheKeys(main.Handle);
@@ -447,6 +448,14 @@ internal static class LockOverlay
                 Controls.Add(note);
                 unlockButton.Click += async (_, __) =>
                 {
+                    // Only a part of the PIN may be in the field, so nobody is asked and no try is counted.
+                    if (Missed)
+                    {
+                        Missed = false;
+                        pinBox.Clear();
+                        SayNote(AgentStrings.PinTypeAgain());
+                        return;
+                    }
                     if (pinBox.ReadOnly) return; // see TypeAgain
                     unlockButton.Enabled = false; // one question at a time
                     note.Text = "";
@@ -488,6 +497,12 @@ internal static class LockOverlay
                 {
                     if (e.KeyCode == Keys.Enter) unlockButton.PerformClick();
                 };
+                pinBox.KeyPress += (_, e) =>
+                {
+                    if (pinBox.ReadOnly) Missed |= !char.IsControl(e.KeyChar);
+                    else if (e.KeyChar == '\b' && pinBox.TextLength == 0) Missed = false;
+                };
+                pinBox.TextChanged += (_, _) => Missed &= pinBox.TextLength > 0;
 
                 var inputPanel = new FlowLayoutPanel
                 {
@@ -624,6 +639,9 @@ internal static class LockOverlay
                 };
                 keys.Controls.Add(key, first + i % 3, i / 3);
             }
+            // While the field is shut (see TypeAgain) the keys look switched off, so nobody types into nothing.
+            keys.Enabled = !field.ReadOnly;
+            field.ReadOnlyChanged += (_, _) => keys.Enabled = !field.ReadOnly;
             return keys;
         }
 
@@ -723,6 +741,10 @@ internal static class LockOverlay
             LockOverlay.Announce(SosHotkey.FeedbackText(null));
             own.Sos();
         }
+
+        /// <summary>A key was pressed while the field was shut (see TypeAgain), so what is typed after it may be only the rest of the PIN.</summary>
+        [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
+        public bool Missed { get; set; }
 
         /// <summary>What is in the PIN field, for a new window of the same page.</summary>
         [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]

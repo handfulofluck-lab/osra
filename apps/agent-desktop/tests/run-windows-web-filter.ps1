@@ -79,8 +79,19 @@ function Test-Blocked([string]$Name) {
     return ($answer -join ',') -eq '0.0.0.0'
 }
 
-# Every DNS list and browser policy, to compare before and after.
+# Every DNS list and browser policy, to compare before and after. A key that goes while it is read makes the list incomplete, so
+# all of it is read again. Everything else that goes wrong, such as a missing right, ends the check.
 function Get-Settings {
+    foreach ($again in 1..20) {
+        try { return Read-Settings }
+        catch {
+            $why = $_.Exception.GetBaseException()
+            if ($again -eq 20 -or -not ($why -is [IO.IOException] -or $why -is [Management.Automation.ItemNotFoundException])) { throw }
+            Start-Sleep -Milliseconds 100
+        }
+    }
+}
+function Read-Settings {
     $lines = foreach ($family in 'Tcpip', 'Tcpip6') {
         foreach ($key in Get-ChildItem "HKLM:\SYSTEM\CurrentControlSet\Services\$family\Parameters\Interfaces") {
             foreach ($name in 'NameServer', 'ProfileNameServer') {
@@ -91,7 +102,15 @@ function Get-Settings {
         }
     }
     $lines = @($lines) + @(foreach ($path in $policyPaths) {
-        if (Test-Path $path) { $key = Get-Item $path; foreach ($name in $key.GetValueNames()) { "$path $name=$($key.GetValue($name))" } }
+        $key = $null
+        try { $key = Get-Item -LiteralPath $path -ErrorAction Stop } catch [Management.Automation.ItemNotFoundException] { } # there is no such policy
+        if ($key) {
+            foreach ($name in $key.GetValueNames()) {
+                $value = $key.GetValue($name)
+                if ($null -eq $value) { throw [IO.IOException]::new("$path has changed while it was read") }
+                "$path $name=$value"
+            }
+        }
     })
     return (@($lines) | Sort-Object) -join "`n"
 }
@@ -184,6 +203,18 @@ function Invoke-Driver($Browser, [string]$Method, [string]$Path, $Body = $null) 
     if ($null -ne $Body) { $request.Body = $Body | ConvertTo-Json -Depth 10 }
     return (Invoke-RestMethod @request).value
 }
+# Reads the browser version reported by WebDriver's /session response (W3C capabilities.browserVersion, or legacy capabilities.version).
+function Get-BrowserVersion($Created) {
+    if ($null -eq $Created -or -not $Created.PSObject.Properties['capabilities'] -or $null -eq $Created.capabilities) { return 'unknown' }
+    $caps = $Created.capabilities
+    foreach ($prop in 'browserVersion', 'version') {
+        if ($caps.PSObject.Properties[$prop]) {
+            $value = ([string]$caps.$prop).Trim()
+            if ($value) { return $value }
+        }
+    }
+    return 'unknown'
+}
 # Starts the browser in the child's account. False when it doesn't open the allowed site.
 function Open-Browser($Browser) {
     $folder = "$share\$($Browser.Name)"
@@ -195,6 +226,7 @@ function Open-Browser($Browser) {
         if ((Wait-Until 30 { try { Invoke-Driver $Browser 'Get' '/status' | Out-Null; $true } catch { $false } }) -eq 0) { throw 'its driver does not answer' }
         $created = Invoke-Driver $Browser 'Post' '/session' @{ capabilities = @{ alwaysMatch = (Get-Capabilities $Browser.Name) } }
         $Browser['Session'] = $created.sessionId
+        Write-Host "$($Browser.Name) version: $(Get-BrowserVersion $created)"
         Invoke-Driver $Browser 'Post' "/session/$($Browser.Session)/timeouts" @{ pageLoad = 15000 } | Out-Null
         $page = Get-Page $Browser $open
         if ($page -ne "$open|$($titles[$open])") { throw "the allowed site shows '$page'" }
@@ -217,34 +249,58 @@ function Open-Browser($Browser) {
 function Close-Browser($Browser) {
     try { Invoke-Driver $Browser 'Delete' "/session/$($Browser.Session)" | Out-Null } catch { Write-Host "close $($Browser.Name): $($_.Exception.Message)" }
 }
-# What Chrome or Edge has written down about its requests since the last time.
-function Get-Requests($Browser) {
-    if ($Browser.Name -eq 'Firefox') { return @() }
-    return @(Invoke-Driver $Browser 'Post' "/session/$($Browser.Session)/se/log" @{ type = 'performance' } | ForEach-Object { ($_.message | ConvertFrom-Json).message })
+# The page's address and title. A browser's error page has another title.
+# On an error page without a code, only document state, element presence and lengths are read — never page source.
+# innerText and textContent are read on document.body (distinguishing an empty body from hidden text); outerHTML on documentElement.
+function Get-ErrorPagePollScript {
+    return 'const e = document.querySelector(".error-code"), b = document.body, r = document.documentElement; return { text: (e && e.textContent ? e.textContent.trim() : "") || (b && typeof b.innerText === "string" ? b.innerText : ""), readyState: String(document.readyState || ""), errorCode: Boolean(e), body: Boolean(b), innerText: b && typeof b.innerText === "string" ? b.innerText.length : 0, textContent: b && typeof b.textContent === "string" ? b.textContent.length : 0, outerHTML: r && typeof r.outerHTML === "string" ? r.outerHTML.length : 0 };'
 }
-# The page's address and title. A browser's error page has another title. The blocked site is asked for by https: for an
-# http address Chrome and Edge try https first and may then stop the request themselves, which says nothing about its name.
-function Get-Page($Browser, [string]$Site, [string]$Scheme = 'http') {
+function Format-ErrorPageSnapshot($Snapshot) {
+    if ($null -eq $Snapshot) { return 'none' }
+    $hasCode = ([bool]$Snapshot.errorCode).ToString().ToLowerInvariant()
+    $hasBody = ([bool]$Snapshot.body).ToString().ToLowerInvariant()
+    return "readyState=$($Snapshot.readyState), .error-code=$hasCode, body=$hasBody, innerText=$($Snapshot.innerText), textContent=$($Snapshot.textContent), outerHTML=$($Snapshot.outerHTML)"
+}
+# True only when a single poll snapshot is readable and shows a complete, empty bare HTML shell (outerHTML <= 39).
+function Test-BlankErrorSnapshot($Snapshot) {
+    if ($null -eq $Snapshot) { return $false }
     try {
-        $null = Get-Requests $Browser # those of the page before
-        Invoke-Driver $Browser 'Post' "/session/$($Browser.Session)/url" @{ url = "${Scheme}://$Site/" } | Out-Null
+        if (([string]$Snapshot.text).Trim().Length -gt 0) { return $false }
+        return ([string]$Snapshot.readyState) -ceq 'complete' -and
+            (-not [bool]$Snapshot.errorCode) -and
+            ([int]$Snapshot.innerText -eq 0) -and
+            ([int]$Snapshot.textContent -eq 0) -and
+            ([int]$Snapshot.outerHTML -ge 0 -and [int]$Snapshot.outerHTML -le 39)
+    } catch {
+        return $false
+    }
+}
+function Get-Page($Browser, [string]$Site) {
+    try {
+        Invoke-Driver $Browser 'Post' "/session/$($Browser.Session)/url" @{ url = "https://$Site/" } | Out-Null
         $page = [string](Invoke-Driver $Browser 'Post' "/session/$($Browser.Session)/execute/sync" @{
                 script = 'return location.hostname + "|" + document.title;'; args = @() })
         if ($page -notlike 'chromewebdata|*') { return $page }
-        # The browser's own error page, and its driver said nothing. The reason comes from the browser's record of its
-        # requests, because the page itself stays empty now and then.
-        $script:requests = @(); $script:failures = @(); $script:reason = ''
+        # The browser's own error page, and its driver said nothing. The page names the reason, sometimes a moment later.
+        $pollScript = Get-ErrorPagePollScript
+        $polls = @{ HasFirst = $false; First = $null; Last = $null; AllBlank = $true }
         $null = Wait-Until 10 {
-            $script:requests += @(Get-Requests $Browser)
-            $asked = @{}
-            $script:requests | Where-Object { $_.method -eq 'Network.requestWillBeSent' -and ([Uri]$_.params.request.url).Host -eq $Site } | ForEach-Object { $asked[[string]$_.params.requestId] = $_.params.request.url }
-            $script:failures = @($script:requests | Where-Object { $_.method -eq 'Network.loadingFailed' -and $asked.ContainsKey([string]$_.params.requestId) } | ForEach-Object { [pscustomobject]@{ Address = $asked[[string]$_.params.requestId]; Reason = [string]$_.params.errorText } })
-            $script:reason = [string]($script:failures | ForEach-Object Reason | Select-Object -First 1)
-            $script:reason -cmatch '^net::ERR_[A-Z0-9_]+$'
+            $snapshot = Invoke-Driver $Browser 'Post' "/session/$($Browser.Session)/execute/sync" @{
+                    script = $pollScript; args = @() }
+            if (-not $polls.HasFirst) { $polls.HasFirst = $true; $polls.First = $snapshot }
+            $polls.Last = $snapshot
+            if (-not (Test-BlankErrorSnapshot $snapshot)) { $polls.AllBlank = $false }
+            $textNow = if ($null -ne $snapshot) { [string]$snapshot.text } else { '' }
+            $textNow -cmatch '\b(ERR_[A-Z0-9_]+|DNS_PROBE_FINISHED_[A-Z_]+)\b'
         }
-        $script:failures | ForEach-Object { Write-Host "$($Browser.Name), a request that failed: $($_.Address) $($_.Reason)" }
-        if ($script:reason) { return "error page: $($script:reason)" }
-        return "error page without a reason: $(($script:requests | ForEach-Object method | Select-Object -Unique) -join ', ')"
+        $text = if ($null -ne $polls.Last) { [string]$polls.Last.text } else { '' }
+        $code = [regex]::Match($text, '\b(ERR_[A-Z0-9_]+|DNS_PROBE_FINISHED_[A-Z_]+)\b').Value
+        if ($code) { return "error page: $code" }
+        $allBlank = ($polls.HasFirst -and $polls.AllBlank).ToString().ToLowerInvariant()
+        $diag = "first[$(Format-ErrorPageSnapshot $polls.First)] last[$(Format-ErrorPageSnapshot $polls.Last)] allBlank=$allBlank"
+        $trimmed = $text.Trim()
+        if ($trimmed) { return "error page without a code: $($trimmed.Substring(0, [math]::Min(300, $trimmed.Length))); $diag" }
+        return "error page without a code: $diag"
     } catch {
         return 'error: ' + (Get-Reason $_ 300)
     }
@@ -265,7 +321,8 @@ function Invoke-NameNotFoundSelfTest {
     $driver = "error: {`n  `"value`": {`n    `"error`": `"unknown error`",`n    `"message`": `"unknown error: "
     foreach ($case in @(
             @{ Name = 'the driver of Chrome or Edge names the reason'; Page = $driver + 'net::ERR_NAME_NOT_RESOLVED\n  (Session info: chrome=1)"'; Expected = $true },
-            @{ Name = 'the driver of Firefox names the reason'; Page = $driver + 'Reached error page: about:neterror?e=dnsNotFound\u0026u=http%3A//test.example/"'; Expected = $true },
+            @{ Name = 'the driver of Firefox names the reason (http)'; Page = $driver + 'Reached error page: about:neterror?e=dnsNotFound\u0026u=http%3A//test.example/"'; Expected = $true },
+            @{ Name = 'the driver of Firefox names the reason (https)'; Page = $driver + 'Reached error page: about:neterror?e=dnsNotFound\u0026u=https%3A//test.example/"'; Expected = $true },
             @{ Name = 'an error page says ERR_NAME_NOT_RESOLVED'; Page = 'error page: ERR_NAME_NOT_RESOLVED'; Expected = $true },
             @{ Name = 'an error page says DNS_PROBE_FINISHED_NXDOMAIN'; Page = 'error page: DNS_PROBE_FINISHED_NXDOMAIN'; Expected = $true },
             @{ Name = 'an open page whose title looks like the error'; Page = 'test.example|error page: DNS_PROBE_FINISHED_NXDOMAIN'; Expected = $false },
@@ -277,9 +334,304 @@ function Invoke-NameNotFoundSelfTest {
             @{ Name = 'a refused connection, on the page'; Page = 'error page: ERR_CONNECTION_REFUSED'; Expected = $false },
             @{ Name = 'a timeout from the driver'; Page = $driver + 'net::ERR_CONNECTION_TIMED_OUT"'; Expected = $false },
             @{ Name = 'an error page without a code'; Page = 'error page without a code: '; Expected = $false },
+            @{ Name = 'an error page without a code and with poll diagnostics'; Page = 'error page without a code: first[readyState=complete, .error-code=false, body=true, innerText=0, textContent=0, outerHTML=38] last[readyState=complete, .error-code=false, body=true, innerText=0, textContent=0, outerHTML=38] allBlank=true'; Expected = $false },
             @{ Name = 'no answer'; Page = ''; Expected = $false })) {
         Assert-Ok "self-test, name not found = $($case.Expected): $($case.Name)" ((Test-NameNotFound $case.Page) -eq $case.Expected)
     }
+}
+# Mutants: overwrite first with last; record only the first poll; omit a presence flag or length; dump page source into the log; accept a diagnostic no-code answer as name-not-found; open http:// instead of https://.
+function Invoke-GetPageDiagnosticSelfTest {
+    $browser = @{ Name = 'SelfTest'; Session = 'self-test' }
+    $requestedUrls = [System.Collections.Generic.List[string]]::new()
+    $run = {
+        param([object[]]$Snapshots)
+        $state = @{ Index = 0 }
+        function Invoke-Driver($Browser, [string]$Method, [string]$Path, $Body = $null) {
+            if ($Path -like '*/url') { $requestedUrls.Add([string]$Body.url); return $null }
+            if ($Body.script -like '*location.hostname*') { return 'chromewebdata|' }
+            $i = [math]::Min($state.Index, $Snapshots.Count - 1)
+            $state.Index++
+            return $Snapshots[$i]
+        }
+        function Wait-Until([int]$Seconds, [scriptblock]$Condition) {
+            for ($n = 0; $n -lt $Snapshots.Count; $n++) {
+                if (& $Condition) { return 0.1 }
+            }
+            return 0
+        }
+        return Get-Page $browser 'blocked.example'
+    }
+
+    $empty = & $run @(
+        [pscustomobject]@{ text = ''; readyState = 'loading'; errorCode = $false; body = $false; innerText = 0; textContent = 0; outerHTML = 13; source = '<html>CANARY_HTML_FIRST</html>' },
+        [pscustomobject]@{ text = ''; readyState = 'interactive'; errorCode = $false; body = $true; innerText = 0; textContent = 20; outerHTML = 200 },
+        [pscustomobject]@{ text = ''; readyState = 'complete'; errorCode = $true; body = $true; innerText = 0; textContent = 142; outerHTML = 4821; source = '<html>CANARY_HTML_LAST</html>' }
+    )
+    Assert-Ok 'self-test, Get-Page opens sites over https://' ($requestedUrls.Count -ge 1 -and $requestedUrls[0] -ceq 'https://blocked.example/')
+    $expectedEmpty = 'error page without a code: first[readyState=loading, .error-code=false, body=false, innerText=0, textContent=0, outerHTML=13] last[readyState=complete, .error-code=true, body=true, innerText=0, textContent=142, outerHTML=4821] allBlank=false'
+    Assert-Ok 'self-test, Get-Page records first and last poll diagnostics without middle poll' ($empty -eq $expectedEmpty)
+    Assert-Ok 'self-test, Get-Page empty error page still fails Test-NameNotFound' (-not (Test-NameNotFound $empty))
+    Assert-Ok 'self-test, Get-Page diagnostic logs no page source' ($empty -notmatch 'CANARY_HTML|<html|<body')
+
+    $late = & $run @(
+        [pscustomobject]@{ text = ''; readyState = 'loading'; errorCode = $false; body = $false; innerText = 0; textContent = 0; outerHTML = 13 },
+        [pscustomobject]@{ text = 'DNS_PROBE_FINISHED_NXDOMAIN'; readyState = 'complete'; errorCode = $true; body = $true; innerText = 27; textContent = 27; outerHTML = 500 }
+    )
+    Assert-Ok 'self-test, Get-Page still returns strict error page code once it appears' ($late -eq 'error page: DNS_PROBE_FINISHED_NXDOMAIN' -and (Test-NameNotFound $late))
+
+    $plain = & $run @(
+        [pscustomobject]@{ text = '  Site blocked without code  '; readyState = 'complete'; errorCode = $false; body = $true; innerText = 25; textContent = 80; outerHTML = 600 }
+    )
+    $expectedPlain = 'error page without a code: Site blocked without code; first[readyState=complete, .error-code=false, body=true, innerText=25, textContent=80, outerHTML=600] last[readyState=complete, .error-code=false, body=true, innerText=25, textContent=80, outerHTML=600] allBlank=false'
+    Assert-Ok 'self-test, Get-Page keeps non-code text alongside first/last poll diagnostics and still fails Test-NameNotFound' ($plain -eq $expectedPlain -and -not (Test-NameNotFound $plain))
+
+    $nullFirst = & $run @(
+        $null,
+        [pscustomobject]@{ text = ''; readyState = 'complete'; errorCode = $false; body = $true; innerText = 0; textContent = 0; outerHTML = 39 }
+    )
+    $expectedNullFirst = 'error page without a code: first[none] last[readyState=complete, .error-code=false, body=true, innerText=0, textContent=0, outerHTML=39] allBlank=false'
+    Assert-Ok 'self-test, Get-Page preserves a null first poll as none' ($nullFirst -eq $expectedNullFirst)
+}
+# Complete and empty browser error page throughout the entire poll: every poll snapshot was readable and blank
+# (allBlank=true), and both endpoints show readyState=complete, no .error-code, zero text, outerHTML <= 39.
+function Test-BlankErrorPage([string]$Page) {
+    $blank = 'readyState=complete, \.error-code=false, body=(true|false), innerText=0, textContent=0, outerHTML=([0-9]|[1-3][0-9])'
+    return $Page -cmatch "\Aerror page without a code: first\[$blank\] last\[$blank\] allBlank=true\z"
+}
+# Reads (and drains) Chromium's WebDriver performance log. Firefox has no performance log endpoint.
+function Get-PerformanceLog($Browser) {
+    if ($Browser.Name -eq 'Firefox') { return @() }
+    try {
+        return @(Invoke-Driver $Browser 'Post' "/session/$($Browser.Session)/se/log" @{ type = 'performance' })
+    } catch {
+        try {
+            return @(Invoke-Driver $Browser 'Post' "/session/$($Browser.Session)/log" @{ type = 'performance' })
+        } catch {
+            return @()
+        }
+    }
+}
+# Reads Chromium performance log entries for Network.loadingFailed of a direct main-document request to https://$Site/.
+# Tracks every URL seen for each requestId (including redirectResponse) so a same-requestId http:// -> https:// upgrade is told apart and rejected.
+# Only exact net::ERR_NAME_NOT_RESOLVED (not canceled) passes; no entry, another address, a redirected/upgraded request, a subframe/non-Document, or another error (including net::ERR_BLOCKED_BY_CLIENT) fails.
+function Find-MainDocumentLoadingFailed($Entries, [string]$Site) {
+    $expectedUrl = "https://$Site/"
+    $requests = @{}
+    $matched = $null
+    $otherFailed = [System.Collections.Generic.List[string]]::new()
+    foreach ($entry in @($Entries)) {
+        if ($null -eq $entry) { continue }
+        $raw = if ($entry -is [string]) { $entry } elseif ($entry.PSObject.Properties['message']) { [string]$entry.message } else { $null }
+        if (-not $raw) { continue }
+        try { $outer = $raw | ConvertFrom-Json } catch { continue }
+        if ($null -eq $outer -or -not $outer.PSObject.Properties['message']) { continue }
+        $msg = $outer.message
+        if ($null -eq $msg -or -not $msg.PSObject.Properties['method'] -or -not $msg.PSObject.Properties['params']) { continue }
+        $method = [string]$msg.method
+        $params = $msg.params
+        $webview = if ($outer.PSObject.Properties['webview']) { [string]$outer.webview } else { '' }
+        if ($method -ceq 'Network.requestWillBeSent') {
+            $reqId = if ($params.PSObject.Properties['requestId']) { [string]$params.requestId } else { '' }
+            $reqType = if ($params.PSObject.Properties['type']) { [string]$params.type } else { '' }
+            $url = if ($params.PSObject.Properties['request'] -and $params.request.PSObject.Properties['url']) { [string]$params.request.url } else { '' }
+            $frameId = if ($params.PSObject.Properties['frameId']) { [string]$params.frameId } else { '' }
+            $loaderId = if ($params.PSObject.Properties['loaderId']) { [string]$params.loaderId } else { '' }
+            $isMainFrame = ($webview -and $frameId -and $frameId -ceq $webview) -and ($loaderId -and $loaderId -ceq $reqId)
+            if ($reqId) {
+                if (-not $requests.ContainsKey($reqId)) {
+                    $requests[$reqId] = @{ Urls = [System.Collections.Generic.List[string]]::new(); Type = $reqType; IsMainFrame = $isMainFrame; SentCount = 0 }
+                }
+                $reqEntry = $requests[$reqId]
+                $reqEntry.SentCount++
+                if ($params.PSObject.Properties['redirectResponse'] -and $null -ne $params.redirectResponse -and $params.redirectResponse.PSObject.Properties['url']) {
+                    $redirUrl = [string]$params.redirectResponse.url
+                    if ($redirUrl -and ($reqEntry.Urls.Count -eq 0 -or -not $reqEntry.Urls[$reqEntry.Urls.Count - 1].Equals($redirUrl, [StringComparison]::OrdinalIgnoreCase))) {
+                        $reqEntry.Urls.Add($redirUrl)
+                    }
+                }
+                if ($url) { $reqEntry.Urls.Add($url) }
+                if ($reqType) { $reqEntry.Type = $reqType }
+                if (-not $isMainFrame) { $reqEntry.IsMainFrame = $false }
+            }
+        } elseif ($method -ceq 'Network.loadingFailed') {
+            $reqId = if ($params.PSObject.Properties['requestId']) { [string]$params.requestId } else { '' }
+            $failType = if ($params.PSObject.Properties['type']) { [string]$params.type } else { '' }
+            $errorText = if ($params.PSObject.Properties['errorText']) { [string]$params.errorText } else { '' }
+            $canceled = if ($params.PSObject.Properties['canceled']) { [bool]$params.canceled } else { $false }
+            if (-not $reqId -or -not $requests.ContainsKey($reqId)) { continue }
+            $req = $requests[$reqId]
+            $chain = ($req.Urls -join ' -> ')
+            $isDirectExpected = ($req.SentCount -eq 1) -and ($req.Urls.Count -eq 1) -and $req.Urls[0].Equals($expectedUrl, [StringComparison]::OrdinalIgnoreCase)
+            if ($req.Type -ceq 'Document' -and $failType -ceq 'Document' -and $req.IsMainFrame -and $isDirectExpected) {
+                $matched = [pscustomobject]@{ ErrorText = $errorText; Canceled = $canceled; Url = $req.Urls[0] }
+            } else {
+                $cancelNote = if ($canceled) { ' [canceled]' } else { '' }
+                $otherFailed.Add("$($req.Type)/$failType $chain -> $errorText$cancelNote")
+            }
+        }
+    }
+    if ($null -eq $matched) {
+        $note = if ($otherFailed.Count -gt 0) { " (other: $(($otherFailed | Select-Object -First 3) -join '; '))" } else { '' }
+        return [pscustomobject]@{ Ok = $false; Answer = "network: no main-document Network.loadingFailed for $expectedUrl$note" }
+    }
+    $ok = (-not $matched.Canceled) -and ($matched.ErrorText -ceq 'net::ERR_NAME_NOT_RESOLVED')
+    $cancelTag = if ($matched.Canceled) { ' [canceled]' } else { '' }
+    return [pscustomobject]@{ Ok = $ok; Answer = "network: Network.loadingFailed($($matched.Url)) = $($matched.ErrorText)$cancelTag" }
+}
+# Checks that a browser does not open a blocked site. When Chrome/Edge sits on a complete, empty error page
+# throughout the whole poll, reads Network.loadingFailed for the direct main-document request to https://$Site/
+# from the browser's performance log (no second opening). Only net::ERR_NAME_NOT_RESOLVED passes; both answers are printed.
+function Test-BlockedBrowserPage($Browser, [string]$Site) {
+    $null = Get-PerformanceLog $Browser
+    $first = Get-Page $Browser $Site
+    if (-not (Test-BlankErrorPage $first)) {
+        return [pscustomobject]@{ Ok = (Test-NameNotFound $first); Detail = $first; Attempts = 1 }
+    }
+    $entries = Get-PerformanceLog $Browser
+    $net = Find-MainDocumentLoadingFailed $entries $Site
+    return [pscustomobject]@{
+        Ok       = $net.Ok
+        Detail   = "page: $first | $($net.Answer)"
+        Attempts = 1
+    }
+}
+# Mutants: accept a blank error page without Network.loadingFailed; accept another address, http://, a same-requestId http:// -> https:// upgrade, a subframe, or a non-Document; accept net::ERR_BLOCKED_BY_CLIENT, another errorText, or a canceled load; open the URL more than once; consult network log on a wrong code or non-blank/transient-text page; omit either answer from the log.
+function Invoke-BlockedBrowserPageSelfTest {
+    $chromeCaps = Get-Capabilities 'Chrome'
+    $edgeCaps = Get-Capabilities 'Edge'
+    Assert-Ok 'self-test, Chrome and Edge enable performance logging' ($chromeCaps['goog:loggingPrefs'].performance -eq 'ALL' -and $edgeCaps['ms:loggingPrefs'].performance -eq 'ALL')
+    Assert-Ok 'self-test, Get-BrowserVersion reads browserVersion, falls back to version, and reports unknown when missing' (
+        (Get-BrowserVersion ([pscustomobject]@{ capabilities = [pscustomobject]@{ browserVersion = '154.0.7151.40' } })) -ceq '154.0.7151.40' -and
+        (Get-BrowserVersion ([pscustomobject]@{ capabilities = [pscustomobject]@{ version = '136.0.1' } })) -ceq '136.0.1' -and
+        (Get-BrowserVersion ([pscustomobject]@{ capabilities = [pscustomobject]@{} })) -ceq 'unknown' -and
+        (Get-BrowserVersion $null) -ceq 'unknown'
+    )
+
+    $browser = @{ Name = 'Chrome'; Session = 'self-test' }
+    $blank = 'error page without a code: first[readyState=complete, .error-code=false, body=true, innerText=0, textContent=0, outerHTML=39] last[readyState=complete, .error-code=false, body=true, innerText=0, textContent=0, outerHTML=39] allBlank=true'
+    $nonBlank = 'error page without a code: first[readyState=complete, .error-code=false, body=true, innerText=0, textContent=142, outerHTML=4821] last[readyState=complete, .error-code=false, body=true, innerText=0, textContent=142, outerHTML=4821] allBlank=false'
+
+    $newPerfEvent = {
+        param([string]$Method, [hashtable]$Params, [string]$Webview = 'MAIN_FRAME')
+        $json = (@{ message = @{ method = $Method; params = $Params }; webview = $Webview } | ConvertTo-Json -Depth 10 -Compress)
+        return [pscustomobject]@{ level = 'INFO'; message = $json; timestamp = 1 }
+    }
+    $newDocFail = {
+        param([string]$Url, [string]$ErrorText, [string]$ReqId = '100.1', [string]$Type = 'Document', [string]$FrameId = 'MAIN_FRAME', [string]$LoaderId = '100.1', [bool]$Canceled = $false)
+        return @(
+            (& $newPerfEvent 'Network.requestWillBeSent' @{ requestId = $ReqId; loaderId = $LoaderId; frameId = $FrameId; type = $Type; request = @{ url = $Url } }),
+            (& $newPerfEvent 'Network.loadingFailed' @{ requestId = $ReqId; type = $Type; errorText = $ErrorText; canceled = $Canceled })
+        )
+    }
+
+    $run = {
+        param([string]$PageAnswer, [object[]]$PerfEntries)
+        $state = @{ PageCalls = 0; LogCalls = 0 }
+        function Get-Page($Browser, [string]$Site) { $state.PageCalls++; return $PageAnswer }
+        function Get-PerformanceLog($Browser) {
+            $state.LogCalls++
+            if ($state.LogCalls -eq 1) { return @() } # pre-navigation drain
+            return $PerfEntries
+        }
+        $res = Test-BlockedBrowserPage $browser 'blocked.example'
+        return [pscustomobject]@{ Ok = $res.Ok; Detail = $res.Detail; Attempts = $res.Attempts; PageCalls = $state.PageCalls; LogCalls = $state.LogCalls }
+    }
+
+    $okNet = & $run $blank (& $newDocFail 'https://blocked.example/' 'net::ERR_NAME_NOT_RESOLVED')
+    Assert-Ok 'self-test, blank error page with direct https main-document net::ERR_NAME_NOT_RESOLVED passes and prints both answers' ($okNet.Ok -and $okNet.Attempts -eq 1 -and $okNet.PageCalls -eq 1 -and $okNet.Detail -eq "page: $blank | network: Network.loadingFailed(https://blocked.example/) = net::ERR_NAME_NOT_RESOLVED")
+
+    $blockedByClient = & $run $blank (& $newDocFail 'https://blocked.example/' 'net::ERR_BLOCKED_BY_CLIENT')
+    Assert-Ok 'self-test, blank error page with net::ERR_BLOCKED_BY_CLIENT stays red and prints both answers' ((-not $blockedByClient.Ok) -and $blockedByClient.PageCalls -eq 1 -and $blockedByClient.Detail -eq "page: $blank | network: Network.loadingFailed(https://blocked.example/) = net::ERR_BLOCKED_BY_CLIENT")
+
+    $httpOnly = & $run $blank (& $newDocFail 'http://blocked.example/' 'net::ERR_NAME_NOT_RESOLVED')
+    Assert-Ok 'self-test, blank error page with plain http:// Network.loadingFailed fails when https:// is expected' ((-not $httpOnly.Ok) -and $httpOnly.PageCalls -eq 1 -and $httpOnly.Detail.StartsWith("page: $blank | network: no main-document Network.loadingFailed for https://blocked.example/", [StringComparison]::Ordinal) -and $httpOnly.Detail.Contains('http://blocked.example/'))
+
+    $upgradeSameReq = & $run $blank @(
+        (& $newPerfEvent 'Network.requestWillBeSent' @{ requestId = '150.1'; loaderId = '150.1'; frameId = 'MAIN_FRAME'; type = 'Document'; request = @{ url = 'http://blocked.example/' } }),
+        (& $newPerfEvent 'Network.requestWillBeSent' @{ requestId = '150.1'; loaderId = '150.1'; frameId = 'MAIN_FRAME'; type = 'Document'; request = @{ url = 'https://blocked.example/' } }),
+        (& $newPerfEvent 'Network.loadingFailed' @{ requestId = '150.1'; type = 'Document'; errorText = 'net::ERR_NAME_NOT_RESOLVED'; canceled = $false })
+    )
+    Assert-Ok 'self-test, same requestId upgrading http:// to https:// is told apart from a direct https:// request and fails' ((-not $upgradeSameReq.Ok) -and $upgradeSameReq.PageCalls -eq 1 -and $upgradeSameReq.Detail.StartsWith("page: $blank | network: no main-document Network.loadingFailed for https://blocked.example/", [StringComparison]::Ordinal) -and $upgradeSameReq.Detail.Contains('http://blocked.example/ -> https://blocked.example/ -> net::ERR_NAME_NOT_RESOLVED'))
+
+    $upgradeTwoEventsWithRedirect = & $run $blank @(
+        (& $newPerfEvent 'Network.requestWillBeSent' @{ requestId = '150.2'; loaderId = '150.2'; frameId = 'MAIN_FRAME'; type = 'Document'; request = @{ url = 'http://blocked.example/' } }),
+        (& $newPerfEvent 'Network.requestWillBeSent' @{ requestId = '150.2'; loaderId = '150.2'; frameId = 'MAIN_FRAME'; type = 'Document'; request = @{ url = 'https://blocked.example/' }; redirectResponse = @{ url = 'http://blocked.example/'; status = 307 } }),
+        (& $newPerfEvent 'Network.loadingFailed' @{ requestId = '150.2'; type = 'Document'; errorText = 'net::ERR_NAME_NOT_RESOLVED'; canceled = $false })
+    )
+    Assert-Ok 'self-test, same requestId with redirectResponse fails without duplicating http:// in chain' ((-not $upgradeTwoEventsWithRedirect.Ok) -and $upgradeTwoEventsWithRedirect.Detail.Contains('http://blocked.example/ -> https://blocked.example/ -> net::ERR_NAME_NOT_RESOLVED') -and -not $upgradeTwoEventsWithRedirect.Detail.Contains('http://blocked.example/ -> http://blocked.example/'))
+
+    $upgradeSingleEvent = & $run $blank @(
+        (& $newPerfEvent 'Network.requestWillBeSent' @{ requestId = '151.1'; loaderId = '151.1'; frameId = 'MAIN_FRAME'; type = 'Document'; request = @{ url = 'https://blocked.example/' }; redirectResponse = @{ url = 'http://blocked.example/'; status = 307 } }),
+        (& $newPerfEvent 'Network.loadingFailed' @{ requestId = '151.1'; type = 'Document'; errorText = 'net::ERR_NAME_NOT_RESOLVED'; canceled = $false })
+    )
+    Assert-Ok 'self-test, single requestWillBeSent with http:// redirectResponse is told apart from a direct https:// request and fails' ((-not $upgradeSingleEvent.Ok) -and $upgradeSingleEvent.PageCalls -eq 1 -and $upgradeSingleEvent.Detail.Contains('http://blocked.example/ -> https://blocked.example/ -> net::ERR_NAME_NOT_RESOLVED'))
+
+    $upgradeBlockedByClient = & $run $blank @(
+        (& $newPerfEvent 'Network.requestWillBeSent' @{ requestId = '152.1'; loaderId = '152.1'; frameId = 'MAIN_FRAME'; type = 'Document'; request = @{ url = 'http://blocked.example/' } }),
+        (& $newPerfEvent 'Network.requestWillBeSent' @{ requestId = '152.1'; loaderId = '152.1'; frameId = 'MAIN_FRAME'; type = 'Document'; request = @{ url = 'https://blocked.example/' } }),
+        (& $newPerfEvent 'Network.loadingFailed' @{ requestId = '152.1'; type = 'Document'; errorText = 'net::ERR_BLOCKED_BY_CLIENT'; canceled = $false })
+    )
+    Assert-Ok 'self-test, same requestId http:// -> https:// failing with ERR_BLOCKED_BY_CLIENT fails and logs the chain' ((-not $upgradeBlockedByClient.Ok) -and $upgradeBlockedByClient.PageCalls -eq 1 -and $upgradeBlockedByClient.Detail.Contains('http://blocked.example/ -> https://blocked.example/ -> net::ERR_BLOCKED_BY_CLIENT'))
+
+    $noEntry = & $run $blank @()
+    Assert-Ok 'self-test, blank error page with no Network.loadingFailed entry fails and prints both answers' ((-not $noEntry.Ok) -and $noEntry.PageCalls -eq 1 -and $noEntry.Detail.StartsWith("page: $blank | network: no main-document Network.loadingFailed", [StringComparison]::Ordinal))
+
+    $otherAddr = & $run $blank (& $newDocFail 'https://other.example/' 'net::ERR_NAME_NOT_RESOLVED')
+    Assert-Ok 'self-test, blank error page with Network.loadingFailed for another address fails' ((-not $otherAddr.Ok) -and $otherAddr.PageCalls -eq 1 -and $otherAddr.Detail.StartsWith("page: $blank | network: no main-document Network.loadingFailed", [StringComparison]::Ordinal) -and $otherAddr.Detail.Contains('other.example'))
+
+    $subFrame = & $run $blank (& $newDocFail 'https://blocked.example/' 'net::ERR_NAME_NOT_RESOLVED' '200.1' 'Document' 'CHILD_FRAME' '200.1')
+    Assert-Ok 'self-test, blank error page with subframe Network.loadingFailed fails' ((-not $subFrame.Ok) -and $subFrame.PageCalls -eq 1)
+
+    $subRes = & $run $blank (& $newDocFail 'https://blocked.example/' 'net::ERR_NAME_NOT_RESOLVED' '300.1' 'Image' 'MAIN_FRAME' '100.1')
+    Assert-Ok 'self-test, blank error page with non-Document Network.loadingFailed fails' ((-not $subRes.Ok) -and $subRes.PageCalls -eq 1)
+
+    $otherErr = & $run $blank (& $newDocFail 'https://blocked.example/' 'net::ERR_CONNECTION_REFUSED')
+    Assert-Ok 'self-test, blank error page with another Network.loadingFailed error fails and prints both answers' ((-not $otherErr.Ok) -and $otherErr.PageCalls -eq 1 -and $otherErr.Detail -eq "page: $blank | network: Network.loadingFailed(https://blocked.example/) = net::ERR_CONNECTION_REFUSED")
+
+    $canceledErr = & $run $blank (& $newDocFail 'https://blocked.example/' 'net::ERR_NAME_NOT_RESOLVED' '400.1' 'Document' 'MAIN_FRAME' '400.1' $true)
+    Assert-Ok 'self-test, blank error page with canceled Network.loadingFailed fails' ((-not $canceledErr.Ok) -and $canceledErr.PageCalls -eq 1)
+
+    $wrongCode = & $run 'error page: ERR_CONNECTION_REFUSED' (& $newDocFail 'https://blocked.example/' 'net::ERR_NAME_NOT_RESOLVED')
+    Assert-Ok 'self-test, wrong code first fails without consulting performance log' ((-not $wrongCode.Ok) -and $wrongCode.PageCalls -eq 1 -and $wrongCode.LogCalls -eq 1 -and $wrongCode.Detail -eq 'error page: ERR_CONNECTION_REFUSED')
+
+    $nonBlankRes = & $run $nonBlank (& $newDocFail 'https://blocked.example/' 'net::ERR_NAME_NOT_RESOLVED')
+    Assert-Ok 'self-test, non-blank no-code page fails without consulting performance log' ((-not $nonBlankRes.Ok) -and $nonBlankRes.PageCalls -eq 1 -and $nonBlankRes.LogCalls -eq 1 -and $nonBlankRes.Detail -eq $nonBlank)
+
+    # End-to-end poll sequences through real Get-Page: blank -> non-blank/unreadable -> blank must fail without consulting performance log or retaining middle text.
+    $runPolls = {
+        param([object[]]$FirstOpeningPolls)
+        $state = @{ UrlCalls = 0; PollIndex = 0; LogCalls = 0 }
+        function Invoke-Driver($Browser, [string]$Method, [string]$Path, $Body = $null) {
+            if ($Path -like '*/se/log' -or $Path -like '*/log') {
+                $state.LogCalls++
+                if ($state.LogCalls -eq 1) { return @() }
+                return (& $newDocFail 'https://blocked.example/' 'net::ERR_NAME_NOT_RESOLVED')
+            }
+            if ($Path -like '*/url') { $state.UrlCalls++; return $null }
+            if ($Body.script -like '*location.hostname*') { return 'chromewebdata|' }
+            $i = [math]::Min($state.PollIndex, $FirstOpeningPolls.Count - 1)
+            $state.PollIndex++
+            return $FirstOpeningPolls[$i]
+        }
+        function Wait-Until([int]$Seconds, [scriptblock]$Condition) {
+            for ($n = 0; $n -lt $FirstOpeningPolls.Count; $n++) {
+                if (& $Condition) { return 0.1 }
+            }
+            return 0
+        }
+        $res = Test-BlockedBrowserPage $browser 'blocked.example'
+        return [pscustomobject]@{ Ok = $res.Ok; Detail = $res.Detail; Attempts = $res.Attempts; UrlCalls = $state.UrlCalls; LogCalls = $state.LogCalls }
+    }
+    $blankSnap = [pscustomobject]@{ text = ''; readyState = 'complete'; errorCode = $false; body = $true; innerText = 0; textContent = 0; outerHTML = 39 }
+    $r6 = & $runPolls @(
+        $blankSnap,
+        [pscustomobject]@{ text = 'TRANSIENT_MIDDLE_TEXT'; readyState = 'complete'; errorCode = $false; body = $true; innerText = 21; textContent = 21; outerHTML = 80 },
+        $blankSnap
+    )
+    Assert-Ok 'self-test, blank then text without a code then blank fails without consulting performance log or retaining middle text' ((-not $r6.Ok) -and $r6.UrlCalls -eq 1 -and $r6.LogCalls -eq 1 -and $r6.Detail.EndsWith(' allBlank=false') -and $r6.Detail -notmatch 'TRANSIENT_MIDDLE_TEXT')
+
+    $r7 = & $runPolls @($blankSnap, $null, $blankSnap)
+    Assert-Ok 'self-test, blank then unreadable poll then blank fails without consulting performance log' ((-not $r7.Ok) -and $r7.UrlCalls -eq 1 -and $r7.LogCalls -eq 1 -and $r7.Detail.EndsWith(' allBlank=false'))
 }
 function Test-Page($Browser, [string]$Site) { return (Get-Page $Browser $Site) -eq "$Site|$($titles[$Site])" }
 
@@ -364,6 +716,8 @@ try {
     $childSid = (Get-LocalUser $childName).SID.Value
 
     Invoke-NameNotFoundSelfTest
+    Invoke-GetPageDiagnosticSelfTest
+    Invoke-BlockedBrowserPageSelfTest
 
     # --- 0. Before OSRA ----------------------------------------------------------------------
     Assert-Ok 'before: both sites resolve' ((Test-Open $open) -and (Test-Open $blocked))
@@ -440,6 +794,22 @@ try {
         Disconnect-Vpn $vpn
     }
 
+    # The comparison itself. Mutants: take a changed policy for the same; stop when a policy goes while it is read; take half a list for all of it.
+    & {
+        $policyPaths = @('HKLM:\SOFTWARE\OSRA-self-test'); $hive = [Microsoft.Win32.Registry]::LocalMachine; $none = Get-Settings
+        function Set-Policy([string]$Value) { $key = $hive.CreateSubKey('SOFTWARE\OSRA-self-test'); $key.SetValue('mode', $Value); $key.Dispose() }
+        Set-Policy 'one'; $one = Get-Settings; Set-Policy 'two'; $two = Get-Settings; Set-Policy 'one'; $back = Get-Settings
+        Assert-Ok 'the check itself: a policy that came, one that changed and one that is as before are told apart' ($one -ne $none -and $two -ne $one -and $two -ne $none -and $back -eq $one)
+        $script:reads = 0
+        function Get-Item {
+            [CmdletBinding()] param([string]$LiteralPath)
+            $script:reads++; $key = Microsoft.PowerShell.Management\Get-Item -LiteralPath $LiteralPath -ErrorAction Stop
+            if ($script:reads -eq 1) { $hive.DeleteSubKey('SOFTWARE\OSRA-self-test') }
+            return $key
+        }
+        $gone = Get-Settings
+        Assert-Ok "the check itself: a policy that goes while it is read makes it read again ($script:reads times)" ($gone -eq $none -and $script:reads -eq 2)
+    }
     $before = Get-Settings
     Write-Host "Settings before:`n$before"
 
@@ -488,8 +858,8 @@ try {
         $opened = Open-Browser $browser
         Assert-Ok "child: $($browser.Name) opens the allowed site" $opened
         if (-not $opened) { continue } # its other rows would prove nothing
-        $page = Get-Page $browser $blocked 'https'
-        Assert-Ok "child: $($browser.Name) does not open the blocked site, with its own encrypted DNS chosen ($page)" (Test-NameNotFound $page)
+        $blockedResult = Test-BlockedBrowserPage $browser $blocked
+        Assert-Ok "child: $($browser.Name) does not open the blocked site, with its own encrypted DNS chosen ($($blockedResult.Detail))" $blockedResult.Ok
     }
 
     # --- 3. A change is repaired --------------------------------------------------------------
@@ -546,8 +916,8 @@ try {
         Assert-Ok "VPN: the blocked site stays closed and the allowed one opens ($took s)" ($took -gt 0)
         foreach ($browser in $browsers) {
             if (-not $browser.ContainsKey('Opened')) { continue }
-            $page = Get-Page $browser $blocked 'https'
-            Assert-Ok "VPN, child: $($browser.Name) does not open the blocked site ($page)" (Test-NameNotFound $page)
+            $blockedResult = Test-BlockedBrowserPage $browser $blocked
+            Assert-Ok "VPN, child: $($browser.Name) does not open the blocked site ($($blockedResult.Detail))" $blockedResult.Ok
         }
         Disconnect-Vpn $vpn
         Assert-Ok 'VPN disconnected: the filter is on and the allowed site opens' ((Wait-Until 40 { (Test-Blocked $blocked) -and (Test-Open $open) }) -gt 0)

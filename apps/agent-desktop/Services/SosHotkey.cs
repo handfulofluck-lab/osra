@@ -20,6 +20,7 @@ public sealed class SosHotkey : BackgroundService
     private const uint VkF11 = 0x7A; // VK_F11
     private const uint WmQuit = 0x0012;
     private const uint WmHotkey = 0x0312;
+    private const uint WmTimer = 0x0113;
     private static readonly IntPtr HwndMessage = new(-3); // HWND_MESSAGE
 
     private readonly ILogger<SosHotkey> _log;
@@ -185,17 +186,32 @@ public sealed class SosHotkey : BackgroundService
                 hwnd = CreateWindowEx(0, "Message", "FamilyShieldSOS", 0, 0, 0, 0, 0,
                     HwndMessage, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero);
                 _hwnd = hwnd;
-                if (hwnd == IntPtr.Zero || !RegisterHotKey(hwnd, HotkeyId, ModShift, VkF11))
+                if (hwnd == IntPtr.Zero)
                 {
-                    _log.LogWarning("SOS hotkey registration failed (win32 {Error}); SOS hotkey disabled",
-                        Marshal.GetLastWin32Error());
+                    _log.LogWarning("SOS hotkey has no window (win32 {Error}); SOS hotkey disabled", Marshal.GetLastWin32Error());
                     return;
                 }
-                _log.LogInformation("SOS hotkey registered: Shift+F11");
+                if (Take(hwnd, HotkeyId))
+                {
+                    _log.LogInformation("SOS hotkey registered: Shift+F11");
+                }
+                else
+                {
+                    // Such as the lock page on its own desktop, which sends the SOS itself. When it has gone, the keys must work here.
+                    _log.LogWarning("SOS hotkey registration failed (win32 {Error}); another program has it, so it is tried again each second",
+                        Marshal.GetLastWin32Error());
+                    SetTimer(hwnd, HotkeyId, 1000, IntPtr.Zero);
+                }
                 _ready.Set();
                 while (GetMessage(out var msg, IntPtr.Zero, 0, 0))
                 {
-                    if (msg.Message == WmHotkey)
+                    if (msg.Message == WmTimer && msg.Hwnd == hwnd)
+                    {
+                        if (!Take(hwnd, HotkeyId)) continue;
+                        KillTimer(hwnd, HotkeyId);
+                        _log.LogInformation("SOS hotkey registered: Shift+F11");
+                    }
+                    else if (msg.Message == WmHotkey)
                     {
                         try
                         {
@@ -250,6 +266,13 @@ public sealed class SosHotkey : BackgroundService
         [DllImport("user32.dll", SetLastError = true)]
         [return: MarshalAs(UnmanagedType.Bool)]
         private static extern bool RegisterHotKey(IntPtr hWnd, int id, uint fsModifiers, uint vk);
+
+        [DllImport("user32.dll", SetLastError = true)]
+        private static extern nint SetTimer(IntPtr hWnd, nint id, uint milliseconds, IntPtr callback);
+
+        [DllImport("user32.dll", SetLastError = true)]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        private static extern bool KillTimer(IntPtr hWnd, nint id);
 
         [DllImport("user32.dll", SetLastError = true)]
         [return: MarshalAs(UnmanagedType.Bool)]

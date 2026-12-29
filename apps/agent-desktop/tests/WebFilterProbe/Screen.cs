@@ -100,6 +100,7 @@ internal static class Screen
         ["count"] => CountStarts(),
         ["counted"] => Counted(),
         ["small"] => OnInput(MakeSmall),
+        ["size", var width, var height] => OnInput(() => ChangeSize(uint.Parse(width), uint.Parse(height))),
         // Several at once, as near to each other as it goes.
         ["end", .. var pids] => End([.. pids.Select(int.Parse)]),
         _ => throw new ArgumentException($"unknown: {words[0]}"),
@@ -121,12 +122,12 @@ internal static class Screen
             GetWindowRect(window, out var box);
             if (!IsWindowVisible(window) || box.Right - box.Left < 20 || box.Bottom - box.Top < 20) return true;
             GetWindowThreadProcessId(window, out var pid);
-            var parts = new List<(string Kind, string Text, bool On)>();
+            var parts = new List<(string Kind, string Text, bool On, bool Enabled)>();
             EnumChildWindows(window, (part, _) =>
             {
                 var kind = new StringBuilder(256);
                 GetClassName(part, kind, 256);
-                parts.Add((kind.ToString().ToUpperInvariant(), Read(part), IsWindowVisible(part)));
+                parts.Add((kind.ToString().ToUpperInvariant(), Read(part), IsWindowVisible(part), IsWindowEnabled(part)));
                 return true;
             }, IntPtr.Zero);
             string[] Of(string kind, bool visible) =>
@@ -135,10 +136,41 @@ internal static class Screen
             {
                 pid, program = ProgramOf(pid), front = window == front, width = box.Right - box.Left, height = box.Bottom - box.Top,
                 fields = Of("EDIT", true), words = string.Join(" | ", Of("STATIC", true)), buttons = Of("BUTTON", true),
+                off = parts.Where(p => p.Kind.Contains(".BUTTON.") && p.On && !p.Enabled).Select(p => p.Text).ToArray(),
             });
             return true;
         }
     }
+
+    /// <summary>Another resolution of the screen, on the desktop in front. 0 means that Windows has done it.</summary>
+    private static object ChangeSize(uint width, uint height)
+    {
+        var before = new[] { GetSystemMetrics(0), GetSystemMetrics(1) };
+        var mode = new Mode { Size = (ushort)Marshal.SizeOf<Mode>() };
+        if (!EnumDisplaySettings(null, -1, ref mode)) return new { result = -100, before, after = before };
+        (mode.Width, mode.Height, mode.Fields) = (width, height, 0x180000);
+        var result = ChangeDisplaySettings(ref mode, 0);
+        return new { result, before, after = new[] { GetSystemMetrics(0), GetSystemMetrics(1) } };
+    }
+
+    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+    private struct Mode
+    {
+        [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 32)] public string Device;
+        public ushort Spec, Driver, Size, Extra;
+        public uint Fields;
+        public int X, Y;
+        public uint Orientation, FixedOutput;
+        public short Color, Duplex, YResolution, TTOption, Collate;
+        [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 32)] public string Form;
+        public ushort LogPixels;
+        public uint Bits, Width, Height, Flags, Frequency, IcmMethod, IcmIntent, Media, Dither, Reserved1, Reserved2, PanningWidth, PanningHeight;
+    }
+
+    [DllImport("user32.dll", CharSet = CharSet.Unicode, EntryPoint = "EnumDisplaySettingsW")]
+    private static extern bool EnumDisplaySettings(string? device, int number, ref Mode mode);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode, EntryPoint = "ChangeDisplaySettingsW")]
+    private static extern int ChangeDisplaySettings(ref Mode mode, uint flags);
 
     /// <summary>Asks Windows once to make the window in front small, if it is one of the frame for Windows' apps. Closes nothing.</summary>
     private static object MakeSmall()
@@ -304,25 +336,27 @@ internal static class Screen
     /// <summary>A real click with the mouse, in the middle of the button with these words.</summary>
     private static object ClickOn(string name)
     {
-        var done = false;
+        var (done, on) = (false, false);
         EnumDesktopWindows(IntPtr.Zero, (window, _) =>
         {
             EnumChildWindows(window, (part, _) =>
             {
-                if (done || !IsWindowVisible(part) || Read(part) != name) return true;
+                // Only a button: a PIN field with one digit in it has the same text as the key for that digit.
+                if (done || !IsWindowVisible(part) || !IsButton(part) || Read(part) != name) return true;
                 GetWindowRect(part, out var box);
+                on = IsWindowEnabled(part);
                 done = SetCursorPos((box.Left + box.Right) / 2, (box.Top + box.Bottom) / 2);
                 return true;
             }, IntPtr.Zero);
             return true;
         }, IntPtr.Zero);
-        if (!done) return new { done };
+        if (!done) return new { done, on };
         Thread.Sleep(80);
         mouse_event(2, 0, 0, 0, UIntPtr.Zero);
         Thread.Sleep(60);
         mouse_event(4, 0, 0, 0, UIntPtr.Zero);
         Thread.Sleep(60);
-        return new { done };
+        return new { done, on };
     }
 
     /// <summary>Which part of the window in front gets the keys.</summary>
@@ -664,6 +698,13 @@ internal static class Screen
         return wrong is null ? answer! : throw wrong;
     }
 
+    private static bool IsButton(IntPtr window)
+    {
+        var kind = new StringBuilder(256);
+        GetClassName(window, kind, 256);
+        return kind.ToString().Contains("BUTTON", StringComparison.OrdinalIgnoreCase);
+    }
+
     private static string Read(IntPtr window)
     {
         // With a limit, because a page that hangs must not hang the test.
@@ -769,6 +810,7 @@ internal static class Screen
     [DllImport("user32.dll")] private static extern bool EnumChildWindows(IntPtr parent, Found found, IntPtr unused);
     [DllImport("user32.dll")] private static extern bool GetWindowRect(IntPtr window, out Box box);
     [DllImport("user32.dll")] private static extern bool IsWindowVisible(IntPtr window);
+    [DllImport("user32.dll")] private static extern bool IsWindowEnabled(IntPtr window);
     [DllImport("user32.dll")] private static extern uint GetWindowThreadProcessId(IntPtr window, out int pid);
     [DllImport("user32.dll")] private static extern IntPtr GetForegroundWindow();
     [DllImport("user32.dll", CharSet = CharSet.Unicode, EntryPoint = "GetClassNameW")] private static extern int GetClassName(IntPtr window, StringBuilder name, int length);

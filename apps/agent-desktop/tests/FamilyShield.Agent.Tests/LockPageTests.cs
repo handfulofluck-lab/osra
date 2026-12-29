@@ -1,12 +1,17 @@
 using System.Drawing;
 using System.Globalization;
+using System.Runtime.InteropServices;
 using System.Windows.Forms;
 using FamilyShield.Agent.Services;
 using Xunit;
 
 namespace FamilyShield.Agent.Tests;
 
-/// <summary>#1133: the lock page when the service gives no answer.</summary>
+/// <summary>
+/// #1133: the lock page when the service gives no answer. There is one page in this program, so the classes that look at it take
+/// turns: while <see cref="LockOverlay.Own"/> is set here, another class would wait for a page thread that never starts.
+/// </summary>
+[Collection("The lock page")]
 public sealed class LockPageTests
 {
     // Mutants: open the page without an answer; hide or switch off the field or the button; empty the field; keep the
@@ -111,7 +116,7 @@ public sealed class LockPageTests
         Assert.Equal(language, PageVoice.LanguageOf(CultureInfo.GetCultureInfo(windows)));
 
     // Without Windows' own programs. Mutants: a number that is said; keys that do nothing, also while the field is shut; a key
-    // that takes the keys away from the PIN field; a button for the voice where there is none; no sentence about it.
+    // that takes the keys away from the PIN field; keys that look switched on while the field is shut, or stay off; a button for the voice where there is none; no sentence about it.
     [Theory]
     [InlineData("en")]
     [InlineData("ar")]
@@ -151,6 +156,13 @@ public sealed class LockPageTests
                 Assert.Equal("4821", box.Text);
                 box.ReadOnly = false;
 
+                page.TypeAgain(byWindows: true);
+                Assert.All(keys, key => Assert.False(key.Enabled));
+                WaitUntilOpen(box);
+                Assert.All(keys, key => Assert.True(key.Enabled));
+                keys[0].Press();
+                Assert.Equal(1, box.TextLength);
+
                 All(page).OfType<Button>().Single(button => button.Text == AgentStrings.OverlayUnlockButton()).PerformClick();
                 Assert.Contains(All(page).OfType<Label>(), label => label.Visible && label.Text == AgentStrings.PinWrong());
                 // Where the machine has no loudspeaker nothing is said, and then there is nothing to look at here.
@@ -168,6 +180,118 @@ public sealed class LockPageTests
             PageVoice.Said -= Hear;
         }
     });
+
+    // A right PIN that somebody starts to type while the field is shut. Mutants: ask the service with the rest; count what was typed
+    // before the field opened as nothing; keep refusing after that one time, after the field was emptied, or after an entry that
+    // was over before the field opened; forget it in a new window of the same page.
+    [Fact]
+    public void ThePartOfAPinIsNeverATry() => OnItsOwnThread(() =>
+    {
+        var asked = new List<string>();
+        using var page = new LockOverlay.OverlayForm(() => { }, entered =>
+        {
+            asked.Add(entered);
+            return Task.FromResult<PinReply>(PinAnswer.Wrong);
+        }, AgentStrings.OverlayLockedTitle(), AgentStrings.OverlayLockedMessage(), Screen.PrimaryScreen!.Bounds, showPinInput: true);
+        page.Show();
+        try
+        {
+            var box = Assert.Single(All(page).OfType<TextBox>());
+            var unlock = All(page).OfType<Button>().Single(button => button.Text == AgentStrings.OverlayUnlockButton());
+            bool SaysAgain() => All(page).OfType<Label>().Any(label => label.Text == AgentStrings.PinTypeAgain());
+
+            page.TypeAgain(byWindows: true);
+            Type(box, "48");
+            WaitUntilOpen(box);
+            Type(box, "2137");
+            Assert.Equal("2137", box.Text);
+            Assert.False(SaysAgain());
+            unlock.PerformClick();
+            Assert.Empty(asked);
+            Assert.Equal("", box.Text);
+            Assert.True(SaysAgain());
+            Assert.False(box.ReadOnly);
+            // At once, and only that one time.
+            Type(box, "482137");
+            unlock.PerformClick();
+            Assert.Equal(["482137"], asked);
+
+            // The person empties the field and starts anew.
+            page.TypeAgain(byWindows: true);
+            Type(box, "4");
+            WaitUntilOpen(box);
+            Type(box, "82\b\b482137");
+            unlock.PerformClick();
+            Assert.Equal(2, asked.Count);
+
+            // The whole entry was over before the field opened: the page says so, and the next one counts.
+            page.TypeAgain(byWindows: true);
+            Type(box, "482137");
+            unlock.PerformClick();
+            Assert.True(SaysAgain());
+            WaitUntilOpen(box);
+            Type(box, "482137");
+            unlock.PerformClick();
+            Assert.Equal(["482137", "482137", "482137"], asked);
+
+            // A switch without a key: nothing is refused.
+            page.TypeAgain(byWindows: true);
+            WaitUntilOpen(box);
+            Type(box, "482137");
+            unlock.PerformClick();
+            Assert.Equal(4, asked.Count);
+        }
+        finally
+        {
+            page.AllowCloseAndClose();
+        }
+    });
+
+    // Mutant: the new window for other words asks the service with the part that it took over.
+    [Fact]
+    public void ANewWindowOfTheSamePageKnowsThatAPartIsMissing()
+    {
+        var asked = 0;
+        Task<PinReply> Check(string _)
+        {
+            asked++;
+            return Task.FromResult<PinReply>(PinAnswer.Wrong);
+        }
+        try
+        {
+            LockOverlay.Show(LockReason.Parent, "pause", "m", Check);
+            LockOverlay.OnPages(pages => { pages[0].Typed = "48"; return pages[0].Missed = true; });
+            LockOverlay.Show(LockReason.Parent, "lock", "m", Check);
+            Assert.Equal("48", LockOverlay.OnPages(pages => pages[0].Typed));
+            LockOverlay.OnPages(pages => { All(pages[0]).OfType<Button>().Single().PerformClick(); return 0; });
+            Assert.Equal("", LockOverlay.OnPages(pages => pages[0].Typed));
+            Assert.Equal(0, asked);
+        }
+        finally
+        {
+            LockOverlay.HideAll();
+        }
+    }
+
+    [DllImport("user32.dll", EntryPoint = "SendMessageW")]
+    private static extern IntPtr SendMessage(IntPtr window, uint message, nint first, nint second);
+
+    // As a keyboard does it, so a field that is shut refuses it by itself.
+    private static void Type(TextBox box, string keys)
+    {
+        foreach (var key in keys) SendMessage(box.Handle, 0x0102, key, 1);
+    }
+
+    private static void WaitUntilOpen(TextBox box)
+    {
+        var watch = System.Diagnostics.Stopwatch.StartNew();
+        while (box.ReadOnly && watch.Elapsed < TimeSpan.FromSeconds(30))
+        {
+            Application.DoEvents();
+            Thread.Sleep(20);
+        }
+        Assert.False(box.ReadOnly);
+    }
 
     private static void OnItsOwnThread(Action test)
     {
