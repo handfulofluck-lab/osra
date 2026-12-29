@@ -843,6 +843,17 @@ try {
     $page = @(Get-Pages)[0].ProcessId; $null = Ask "end $page"
     Assert-Ok 'the page was ended: another one comes' (Wait-Until 30 { (Test-Page) -and @(Get-Pages)[0].ProcessId -ne $page })
     Assert-Ok 'and it goes on speaking' (Wait-Until 10 { (Get-Said).Count -ge 1 })
+    # osra#2248. Mutants: the question how long is only shown; the number keys stay there; a time that nobody hears.
+    # Before the next lock, because the page speaks only until it closes.
+    Enter-Pin 'without the note'
+    $ask = "$(Get-Word 'en' 'PinOpenTitle') $(Get-Word 'en' 'PinOpenNote')"
+    Assert-Ok 'the question how long is said, and the number keys are gone' ((Wait-Until 10 { $ask -in (Get-Said) }) -and '5' -notin (Get-Front).buttons)
+    $null = Ask "picture $LogDir\pictures\help-how-long-en.png"
+    $null = Ask 'type 700 09'
+    Assert-Ok "the Tab key goes to the first time, and it is said ($((Get-Said)[-1]))" (Wait-Until 5 { (Get-Said)[-1] -eq $choices[0] })
+    $null = Ask "press $($choices[0])"
+    Assert-Ok 'without the note: the choice leads to the ordinary desktop' ((Ask 'until Default 10').took -ge 0 -and (Wait-Until 10 { @(Get-Pages).Count -eq 0 -and @(Get-Helpers).Count -eq 0 }))
+    $lock = Send-Command 'lock'; $null = Wait-Receipt $lock 'ok'; Assert-Page 'locked again without a note' 10
     # The right PIN, begun while the field is shut. Mutant: ask the service with the rest, which counts as a wrong try.
     $again = Get-Word 'en' 'PinTypeAgain'; $tries = Get-CountedPins
     Assert-Ok 'the check itself: a switch comes through before the PIN' (Switch-Once)
@@ -856,16 +867,6 @@ try {
     Assert-Ok "and it isn't counted as a wrong try ($tries, then $now)" ($now -eq $tries -and (Test-Page))
     $null = Ask "type 40 $(ConvertTo-Keys $digits) 0D"; $asked = Wait-Until 10 { Test-Choices }; $null = Ask "press $($choices[0])"
     Assert-Ok 'and the same PIN, typed again at once, opens' ($asked -and (Ask 'until Default 10').took -ge 0 -and (Wait-Until 10 { @(Get-Pages).Count -eq 0 -and @(Get-Helpers).Count -eq 0 }))
-    $lock = Send-Command 'lock'; $null = Wait-Receipt $lock 'ok'; Assert-Page 'locked again without a note' 10
-    # osra#2248. Mutants: the question how long is only shown; the number keys stay there; a time that nobody hears.
-    Enter-Pin 'without the note'
-    $ask = "$(Get-Word 'en' 'PinOpenTitle') $(Get-Word 'en' 'PinOpenNote')"
-    Assert-Ok 'the question how long is said, and the number keys are gone' ((Wait-Until 10 { $ask -in (Get-Said) }) -and '5' -notin (Get-Front).buttons)
-    $null = Ask "picture $LogDir\pictures\help-how-long-en.png"
-    $null = Ask 'type 700 09'
-    Assert-Ok "the Tab key goes to the first time, and it is said ($((Get-Said)[-1]))" (Wait-Until 5 { (Get-Said)[-1] -eq $choices[0] })
-    $null = Ask "press $($choices[0])"
-    Assert-Ok 'without the note: the choice leads to the ordinary desktop' ((Ask 'until Default 10').took -ge 0 -and (Wait-Until 10 { @(Get-Pages).Count -eq 0 -and @(Get-Helpers).Count -eq 0 }))
     Assert-Ok "and the person's own keyboard is still the same program" ((@(Get-Process osk -ErrorAction SilentlyContinue | ForEach-Object Id) -join ',') -eq ($before -join ','))
     Stop-Keyboard
 
