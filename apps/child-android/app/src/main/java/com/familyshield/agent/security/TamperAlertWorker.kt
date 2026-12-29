@@ -66,13 +66,18 @@ class TamperAlertWorker(context: Context, params: WorkerParameters) : CoroutineW
         val settings = entry.agentSettings()
         val pairing = AlertPairing.of(applicationContext)
         pairing.settle { settings.deviceId() }
-        if (AlertPairing.stepFor(tags, inputData.getString(KEY_ORIGIN_DEVICE_ID), pairing.owed()) == AlertPairing.Step.WAIT) {
-            Log.w(TAG, "tamper alert '$type' waits: its pairing isn't known yet")
-            return Result.retry()
-        }
         val decision = settings.classifyPairingState()
         val childId = settings.childId()
         val deviceId = settings.deviceId()
+        // After the ids are read: a pairing that changed before that has left its mark by now.
+        when (AlertPairing.stepFor(tags, inputData.getString(KEY_ORIGIN_DEVICE_ID), pairing.now())) {
+            AlertPairing.Step.GO_ON -> Unit
+            AlertPairing.Step.WAIT -> {
+                Log.w(TAG, "tamper alert '$type' waits: its pairing isn't known yet")
+                return Result.retry()
+            }
+            AlertPairing.Step.DISCARD -> return Result.success()
+        }
         val originDeviceId = inputData.getString(KEY_ORIGIN_DEVICE_ID)?.takeIf { it.isNotBlank() }
         when (evaluateAlertGate(decision, deviceId, childId, originDeviceId)) {
             AlertGateAction.SEND -> Unit
@@ -695,7 +700,7 @@ class TamperAlertWorker(context: Context, params: WorkerParameters) : CoroutineW
             )
             if (origin.deviceId == null) Log.w(TAG, "tamper alert '$type' queued, its pairing couldn't be read")
             val builder = OneTimeWorkRequestBuilder<TamperAlertWorker>()
-                .addTag(origin.tag)
+                .apply { origin.tag?.let(::addTag) }
                 // #1658: no network constraint. With OSRA's VPN up, Android can leave a CONNECTED job waiting for
                 // hours while the phone is online (Redmi 4 and 10 Dec), so the alert never went out. The worker tries
                 // the POST instead. A network failure always retries (see shouldRetry), and linear backoff keeps the
