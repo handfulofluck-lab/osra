@@ -3,20 +3,17 @@ import { z } from "zod";
 import { prisma } from "../db.js";
 import { guardianPermissions, requireFamily, requireOwner, requireParent, requirePermission, sanitizeDevice } from "../middleware/requireFamily.js";
 import { requireConsent } from "../middleware/requireConsent.js";
+import { refusedAfterReset } from "../lib/resetWait.js";
 import { childForParent, updateChildProfile } from "../lib/childProfile.js";
 import { awaitingTimeZoneAnswer, chooseFamilyTimeZone, fillFamilyTimeZone } from "../lib/familyTimeZone.js";
 import { ageGroup, BirthDateSchema } from "../lib/childAge.js";
 import { familyZone } from "../lib/marketGate.js";
 import { checkActiveConsent, checkConsentRecord, protectionRunningSince } from "../lib/consent.js";
 import { awaitingRestart } from "../lib/deviceRestart.js";
+import { withComputerZoneQuestion } from "../lib/computerZone.js";
 import { enqueueDeviceCommand, expireCommandsBeforeNewStart, expireEndedCommands } from "../lib/deviceCommands.js";
 import { publishFamilyEvent } from "../realtime/gateway.js";
-import {
-  FAMILY_PREVIEW_SELECT,
-  FamilyIncomingPreviewsSchema,
-  familyPreviewState,
-} from "../lib/incomingPreviews.js";
-import { publishFamilyPreviewChange } from "../lib/ruleSync.js";
+import { messagePreviewStatuses } from "../lib/incomingPreviews.js";
 import { familyAppliedVersion } from "../lib/rulesApplied.js";
 import { newChildRuleSetRow } from "../lib/defaultRules.js";
 import { setupFor } from "../lib/capabilities.js";
@@ -24,9 +21,13 @@ import { getRedis } from "../redis.js";
 import { dayKey, eraseChildData, familyUsageCalendar, screenTimeTodayFromDb, usageDay } from "../lib/usageModel.js";
 import { DEVICE_TOKEN_TTL_SECONDS } from "../lib/deviceToken.js";
 import { isValidTimeZone, utcOffsetMinutes } from "../lib/digestSchedule.js";
-import { ReauthSchema, checkReauth, consentHeldElsewhere, eraseFamilyData } from "../lib/accountDeletion.js";
+import { ReauthSchema, checkReauth, consentHeldElsewhere } from "../lib/accountDeletion.js";
+import { eraseFamilyAndTell } from "../lib/familyDeletedMail.js";
+import { parentEmailLocale } from "../lib/mfaResetNotices.js";
+import { confirmedOutside } from "../lib/restoreRecord.js";
 import { raiseAlertOnce } from "../lib/alerts.js";
 import { getEmailSender } from "../lib/email/index.js";
+import { emailVerificationSent } from "../lib/emailVerification.js";
 import { childDeletedEmail } from "../lib/email/templates.js";
 import { AUTH_RATE_LIMIT } from "../lib/rateLimits.js";
 import { entitlement, storeAccountIdFor } from "../lib/entitlement.js";
@@ -89,7 +90,7 @@ type AuthedUser = { sub: string; familyId: string };
  * joined today (ADR-0023), and it must stay that way: listing the relation here would ship the
  * hashes, so the strip is defence in depth against a future `include`.
  */
-const sanitizeParent = ({ passwordHash: _ph, mfaSecret: _ms, mfaRecoveryCodes: _mrc, ...rest }: Record<string, unknown>) => rest;
+const sanitizeParent = ({ passwordHash: _ph, mfaSecret: _ms, mfaRecoveryCodes: _mrc, lastSecurityChangeAt: _lsc, ...rest }: Record<string, unknown>) => rest;
 
 export async function familyRoutes(app: FastifyInstance) {
   /** Every guardian reads the plan; only the owner receives the id used to make a store purchase. */
@@ -122,7 +123,7 @@ export async function familyRoutes(app: FastifyInstance) {
             // made one accepted request) is not in the parent's envelope. The app draws these rows as the
             // family's phones, and the flat `devices` list below is built from them, so excluding it here
             // covers the child cards and the flat list the same way `GET /v1/devices` does.
-            devices: { where: { pairedAt: { not: null } }, include: { pinOpening: true } },
+            devices: { where: { pairedAt: { not: null } }, include: { pinOpening: true, computerZone: true } },
             ruleSet: true,
             consents: true,
             geofences: true,
@@ -143,7 +144,10 @@ export async function familyRoutes(app: FastifyInstance) {
     const caller = parents.find((p) => p.id === user.sub);
     if (caller && caller.emailVerificationRequired && !caller.emailVerified) {
       const { parents: _p, storeAccountId: _s, children: _c, ...familyBare } = family;
-      return { family: { ...familyBare, children: [] }, parent, parents, children: [], devices: [], childDataWithheld: true };
+      // #2251: registration answers the same for every address, so the signed-in parent learns here that the
+      // confirmation email did not go out. Older apps ignore the field.
+      const waiting = { ...caller, emailVerificationSent: await emailVerificationSent(user.sub) };
+      return { family: { ...familyBare, children: [] }, parent: waiting, parents, children: [], devices: [], childDataWithheld: true };
     }
     // Strip internal secrets and push tokens from parent-facing payloads, and include screenTimeTodayMinutes (FLT-02)
     const redis = getRedis();
@@ -151,6 +155,7 @@ export async function familyRoutes(app: FastifyInstance) {
     // Only a child whose protection was off before can have a device that isn't protected yet.
     const restarted = family.children.filter((c) => c.protectionRestartedAt != null).map((c) => c.id);
     const running = restarted.length > 0 ? await protectionRunningSince(restarted, now) : null;
+    const previews = await messagePreviewStatuses(family.children.flatMap((c) => c.devices), now);
     const children = await Promise.all(
       family.children.map(async (c) => {
         let screenTimeTodayMinutes = 0;
@@ -202,7 +207,10 @@ export async function familyRoutes(app: FastifyInstance) {
           // `reportedAt: null` inside it, which is the app's "has not reported yet".
           devices: c.devices.map((d) => ({
             ...sanitizeDevice(d),
-            setup: setupFor({ capabilities: d.capabilities, capabilitiesReportedAt: d.capabilitiesReportedAt }),
+            setup: setupFor(d),
+            // #1133: what the parents are asked about a computer's clock; left out while there is nothing to ask.
+            ...withComputerZoneQuestion(d.computerZone, family),
+            ...(previews.has(d.id) ? { messagePreviews: previews.get(d.id) } : {}),
             ...(running?.has(c.id) && awaitingRestart(d, c.protectionRestartedAt) ? { awaitingRestart: true } : {}),
           })),
         };
@@ -254,50 +262,6 @@ export async function familyRoutes(app: FastifyInstance) {
       return reply.code(status).send(body);
     }
     return { family: result.family };
-  });
-
-  /** ADR-0076 (#1981): the family switch for incoming message previews. Every adult of the family may read it. */
-  app.get("/incoming-previews", { preHandler: requireParent }, async (req, reply) => {
-    const { familyId } = req.user as AuthedUser;
-    const family = await prisma.family.findUnique({ where: { id: familyId }, select: FAMILY_PREVIEW_SELECT });
-    if (!family) return reply.code(404).send({ error: "family_not_found" });
-    return familyPreviewState(family);
-  });
-
-  /**
-   * ADR-0076 (#1981): the owner turns the family switch on or off. The request names the version the owner saw.
-   * A stale version changes nothing and answers 409 with the current state: the app shows it and waits for a new
-   * tap. No child's rules or rules version change here.
-   */
-  app.patch("/incoming-previews", { preHandler: [requireParent, requireOwner] }, async (req, reply) => {
-    const parsed = FamilyIncomingPreviewsSchema.safeParse(req.body);
-    if (!parsed.success) return reply.code(400).send({ error: parsed.error.flatten() });
-    const { sub: parentId, familyId } = req.user as AuthedUser;
-    const { incomingPreviewsEnabled, incomingPreviewsVersion } = parsed.data;
-    // One conditional statement, so two owners' sessions cannot both win from the same version.
-    const changed = await prisma.family.updateMany({
-      where: { id: familyId, incomingPreviewsVersion, incomingPreviewsEnabled: !incomingPreviewsEnabled },
-      data: {
-        incomingPreviewsEnabled,
-        incomingPreviewsVersion: { increment: 1 },
-        incomingPreviewsChangedAt: new Date(),
-        incomingPreviewsChangedBy: parentId,
-      },
-    });
-    if (changed.count === 0) {
-      const family = await prisma.family.findUnique({ where: { id: familyId }, select: FAMILY_PREVIEW_SELECT });
-      if (!family) return reply.code(404).send({ error: "family_not_found" });
-      const current = familyPreviewState(family);
-      // Already the value the owner asked for, seen at the current version: nothing to change.
-      if (current.incomingPreviewsVersion === incomingPreviewsVersion) return current;
-      return reply.code(409).send({ error: "incoming_previews_version_conflict", ...current });
-    }
-    // The change is stored. A phone that misses this notice learns it at its next sync, and the server refuses
-    // its uploads meanwhile, so a failed notice must not answer the owner with an error.
-    await publishFamilyPreviewChange(familyId).catch((err) => {
-      req.log.warn({ err }, "incoming previews notice failed");
-    });
-    return { incomingPreviewsEnabled, incomingPreviewsVersion: incomingPreviewsVersion + 1 };
   });
 
   /** ADR-0020: an authenticated owner's phone may fill an unset zone once. */
@@ -428,6 +392,7 @@ export async function familyRoutes(app: FastifyInstance) {
     if (!parent) return reply.code(404).send({ error: "parent_not_found" });
     const refusal = await checkReauth(parent, parsed.data);
     if (refusal) return reply.code(401).send({ error: refusal });
+    if (await refusedAfterReset(parent.id, reply)) return reply;
 
     const { id } = req.params as { id: string };
     const reqChild = (req as unknown as { child?: { id?: string; displayName?: string; familyId?: string } }).child;
@@ -461,7 +426,7 @@ export async function familyRoutes(app: FastifyInstance) {
       }
     }
 
-    return reply.code(200).send(erased);
+    return reply.code(200).send({ ...erased, ...(await confirmedOutside(id)) });
   });
 
   /** Record a parental-consent event (VPC) for an existing child. */
@@ -578,6 +543,7 @@ export async function familyRoutes(app: FastifyInstance) {
       count: updated.count,
       devicesNotified: devices.length,
       revokedAt: now.toISOString(),
+      ...(await confirmedOutside(id)),
     });
   });
 
@@ -635,6 +601,8 @@ export async function familyRoutes(app: FastifyInstance) {
    * `401 reauth_failed`, counted with the auth routes' limits (`AUTH_RATE_LIMIT`, fails closed), so a
    * stolen session cannot guess the password through this route faster than through `/login`.
    * `409 consent_records_held`: see `consentHeldElsewhere`.
+   *
+   * Every parent of the family gets one email about it (#2401); the answer doesn't wait for them.
    */
   app.delete("/", { preHandler: requireParent, config: { rateLimit: AUTH_RATE_LIMIT } }, async (req, reply) => {
     const parsed = ReauthSchema.safeParse(req.body);
@@ -645,10 +613,13 @@ export async function familyRoutes(app: FastifyInstance) {
     if (parent.role !== "owner") return reply.code(403).send({ error: "owner_role_required" });
     const refusal = await checkReauth(parent, parsed.data);
     if (refusal) return reply.code(401).send({ error: refusal });
+    if (await refusedAfterReset(parent.id, reply)) return reply;
     const parentIds = (await prisma.parent.findMany({ where: { familyId: parent.familyId }, select: { id: true } })).map((p) => p.id);
     if ((await consentHeldElsewhere(parentIds, parent.familyId)) > 0) {
       return reply.code(409).send({ error: "consent_records_held" });
     }
-    return reply.code(200).send(await eraseFamilyData(parent.familyId));
+    const locale = await parentEmailLocale(parent.id, req);
+    const erased = await eraseFamilyAndTell({ id: parent.id, familyId: parent.familyId, from: "app", locale }, req.log);
+    return reply.code(200).send({ ...erased, ...(await confirmedOutside(parent.familyId)) });
   });
 }

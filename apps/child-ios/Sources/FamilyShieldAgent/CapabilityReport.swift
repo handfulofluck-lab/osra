@@ -69,14 +69,22 @@ public struct CapabilityReport: Equatable {
         }
     }
 
+    /// #2288: how many allowed sites fit beside the helplines (`WebFilterPlan`).
+    public var maxAllowedSites: Int
+    /// #2100: whether "Precise Location" is on. Nil while location is off, when the switch says nothing: the report
+    /// then leaves the field out.
+    public var preciseLocation: Bool?
+
     public init(client: Client, screenTime: ScreenTimeStatus, location: LocationGrant, backgroundRefreshOn: Bool,
-                groups: [Group]?, alwaysOpen: AlwaysOpen? = nil) {
+                groups: [Group]?, alwaysOpen: AlwaysOpen? = nil,
+                maxAllowedSites: Int = WebFilterPlan.maxSites) {
         self.client = client
         self.screenTime = screenTime
         self.location = location
         self.backgroundRefreshOn = backgroundRefreshOn
         self.groups = groups
         self.alwaysOpen = alwaysOpen
+        self.maxAllowedSites = maxAllowedSites
     }
 
     /// The features no public iOS API offers (ADR-0034 A1); the server recomputes these from its own table anyway.
@@ -102,7 +110,8 @@ public struct CapabilityReport: Equatable {
         // Picker groups exist since ADR-0037 PR A, so blocking and limits work once Screen Time is allowed.
         features["app_blocking"] = approved ? "ready" : "unavailable"
         features["screen_time"] = approved ? "ready" : "unavailable"
-        // Blocked domains apply through WebContentSettings; blocked categories still need picker tokens.
+        // Blocked domains and the adult category apply through WebContentSettings (`webFilter` below); the other
+        // categories still need picker tokens.
         features["web_filter"] = approved ? "degraded" : "unavailable"
         features["location"] = {
             switch location {
@@ -127,6 +136,15 @@ public struct CapabilityReport: Equatable {
         if let alwaysOpen {
             body["alwaysOpen"] = ["apps": alwaysOpen.apps, "revision": alwaysOpen.revision.uuidString] as [String: Any]
         }
+        // #2288: only while Screen Time is allowed. The server forgets it with the first report that has none.
+        if approved {
+            body["webFilter"] = [
+                "adultFilter": true,
+                "maxBlockedSites": WebFilterPlan.maxSites,
+                "maxAllowedSites": maxAllowedSites,
+            ] as [String: Any]
+        }
+        if let preciseLocation { body["preciseLocation"] = preciseLocation }
         return body
     }
 

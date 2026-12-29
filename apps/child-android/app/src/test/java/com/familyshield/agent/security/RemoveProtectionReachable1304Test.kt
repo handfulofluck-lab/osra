@@ -55,8 +55,10 @@ class RemoveProtectionReachable1304Test {
         assertEquals(1, Regex("""removeAdmin\(""").findAll(activity).count())
         assertFalse(activity.contains("removeAdmin(pinVerified = true)"))
         assertFalse(activity.contains("requirePin(TamperGuardActivity.REASON_REMOVE)"))
-        // The guard passes `true` only on the PIN-verified path; the no-PIN path passes `false`.
-        assertTrue(activity.contains("if (!pinStore.isConfigured()) { action(false); return }"))
+        // The guard passes `true` only on the PIN-verified path; the no-PIN path passes `false` ONLY
+        // when PIN absence is positively confirmed (`CONFIRMED_ABSENT`), while `UNVERIFIABLE` stays closed.
+        assertTrue(activity.contains("ParentPinStatus.CONFIRMED_ABSENT -> { action(false); return }"))
+        assertTrue(activity.contains("ParentPinStatus.UNVERIFIABLE -> { showTemporarilyUnavailableRetry(); return }"))
         assertTrue(activity.contains("pendingGuardedAction = { action(true) }"))
         assertTrue(activity.contains("guardLauncher.launch(Intent(this, TamperGuardActivity::class.java).putExtra(TamperGuardActivity.EXTRA_REASON, reason))"))
         assertTrue(activity.contains("requirePin(TamperGuardActivity.REASON_REPAIR)"))

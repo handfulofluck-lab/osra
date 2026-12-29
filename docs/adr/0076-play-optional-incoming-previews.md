@@ -1,6 +1,6 @@
 # ADR-0076 — Optional incoming message previews on Play (evaluation before any change to ADR-0021 decision 1)
 
-- **Status** — Proposed, 17 December 2026. Decision belongs to Karim, through Codex, after the evaluation below.
+- **Status** — Proposed, 17 December 2026. Decision belongs to Karim, through Codex, after the evaluation below. Item 4 (the two switches) is replaced by [ADR-0090](0090-message-previews-without-their-own-switch.md), 25 December 2026.
 - **Relates to** [ADR-0021](0021-play-policy-review-child-agent.md) decision 1 (no notification listener in `play`). If accepted, this ADR supersedes decision 1 **for this one feature only**; every other part of ADR-0021 stays in force. ADR-0021 is not edited.
 - **Also reads** [ADR-0016](0016-play-vs-full-flavors-and-notification-capture.md) (shared logic, flavor binding), [ADR-0053](0053-flagged-message-context-window.md) (redacted context and drop triggers), [ADR-0065](0065-android-search-in-both-editions.md) (a feature in both editions behind a Play disclosure and Karim's approval of the live form).
 
@@ -40,10 +40,10 @@ If, and only if, the evaluation passes and Karim approves it, the notification l
 7. **Minimum data on the phone, before classification.**
    - Preview text passes through `TextRedaction` at the queue's admission point, before it is stored on the phone or uploaded, so the stored row, the upload and every retry carry the same text. Redaction covers only the formats listed under "Evaluation"; anything else may pass through unmasked, and the evaluation reports it.
    - A queued preview is temporary. It stays in the existing on-device queue only until the server answers for it, and is deleted on that answer. Otherwise it is purged at the queue's existing limits (48 hours or 8 attempts, `ScanQueuePolicy`).
-   - Context lines are held in memory only, within ADR-0053's limits (3 lines before and 3 after, 240 characters each, a 10-minute window and a 30-minute scope expiry).
+   - No surrounding messages (changed 25 December 2026). The phone neither collects nor sends the messages before and after a flagged preview, and the server refuses them on every deployment. ADR-0053 applies to the other sources only.
 8. **Clearing when it stops.** Withdrawn consent, either switch turned off, Android notification access revoked, or the phone unpaired or paired to another child each clear the phone's preview state at once:
    - every unanswered **preview** row (notification source) is deleted, including rows queued before the stop, and its retries are cancelled. Turning off one app's switch clears that app's preview rows only;
-   - preview context lines, open context windows and the listener's in-memory burst state (`BurstTracker`) are dropped;
+   - the listener's in-memory burst state (`BurstTracker`) is dropped;
    - no new preview request leaves the phone, and rows from before a stop are never sent after consent is granted again.
    A request already in flight when the stop happens is not retried; its row is deleted whatever the answer. The server decides that request by its own consent and switch checks (item 4). Screen-capture rows follow their existing rules; this ADR does not change them.
    After a re-pair, the new family starts with previews off and needs its own disclosure tap, even if Android's notification-access grant survived the re-pair.

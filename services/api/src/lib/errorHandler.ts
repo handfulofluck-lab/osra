@@ -1,4 +1,4 @@
-import type { FastifyInstance } from "fastify";
+import type { FastifyError, FastifyInstance } from "fastify";
 import { recordPoolTimeout } from "./stuckPool.js";
 
 /**
@@ -61,7 +61,7 @@ export function isBrokenConnectionError(error: unknown): boolean {
  * rather than in `server.ts` because importing `server.ts` boots Redis, Prisma and the listener.
  */
 export function registerErrorHandler(app: FastifyInstance): void {
-  app.setErrorHandler((error, req, reply) => {
+  app.setErrorHandler<FastifyError>((error, req, reply) => {
     // Checked first: these are Prisma-shaped too, but a retry can succeed, so they must be a 5xx.
     if (isTransientDbError(error)) {
       req.log.error(error);

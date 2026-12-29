@@ -156,6 +156,21 @@ final class IphoneWindowsTests: XCTestCase {
         XCTAssertEqual(running("routine.0", at: november(2, 17)), .none)
     }
 
+    /// Whether iOS still sends the end of the replaced interval afterwards, only a phone can show (docs/TESTING.md 5k).
+    func testARunningRoutineWithANewEndIsReplacedAndNeverStopped() throws {
+        let scheduler = RecordingScheduler()
+        let rest = ", \"days\": [1], \"blockedApps\": [], \"allowedApps\": [], \"blocksIphone\": true"
+        try save(routine: "\"startTime\": \"16:00\", \"endTime\": \"18:00\"" + rest)
+        XCTAssertEqual(scheduler.sync(), [])
+
+        try save(routine: "\"startTime\": \"16:00\", \"endTime\": \"19:00\"" + rest)
+        XCTAssertEqual(scheduler.sync(), [])
+        XCTAssertEqual(scheduler.calls, ["start routine.0 16-19"], "a stop would open the phone for a moment")
+        XCTAssertEqual(running("routine.0", at: november(2, 17)), everything)
+        XCTAssertEqual(running("routine.0", at: november(2, 18, 30)), everything, "past the old end")
+        XCTAssertEqual(running("routine.0", at: november(2, 19)), .none)
+    }
+
     func testARoutineNobodyWasAskedAboutIsStillRegisteredAndARefusalIsReported() throws {
         let scheduler = RecordingScheduler()
         try save(routine: homework + ", \"blockedApps\": [\"com.example.game\"], \"allowedApps\": []")

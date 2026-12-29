@@ -1,6 +1,6 @@
 # ADR-0044: Parent feedback on flagged messages
 
-Status: accepted
+Status: accepted. Decisions 3 and 5 are superseded by [ADR-0082](0082-store-less-with-a-parent-vote.md) once that record is accepted.
 
 ## Context
 
