@@ -136,6 +136,16 @@ function Assert-TypedLineSelfTest {
         ((Get-TypedLine $null) -like '*not there' -and (Get-TypedLine (& $page @())) -like '*not there' -and (Get-NumberCount $null) -eq -1)
     Assert-Ok 'typed numbers self-test: the line says how many numbers there are, and not which' ((Get-TypedLine (& $page @('907'))) -like '*in front: True, numbers in its field: 3')
 }
+# One digit, on this trial branch only. What each one means stands on osra-security#241.
+$digitOf = @{ '9e29489b00' = 0; 'e3b0c44298' = 1; 'ab0171ca04' = 1; 'a93db69cc7' = 2; '434d125bba' = 3 }
+function Get-Digit {
+    try {
+        $bytes = [Text.Encoding]::UTF8.GetBytes([string](Ask 'look').front)
+        $key = -join ([Security.Cryptography.SHA256]::Create().ComputeHash($bytes)[0..4] | ForEach-Object { $_.ToString('x2') })
+        if ($digitOf.ContainsKey($key)) { return $digitOf[$key] } else { return 4 }
+    }
+    catch { return 9 }
+}
 function Test-TrayPage { $front = Get-Front; return $front.program -eq 'OSRA' -and @($front.fields).Count -eq 1 -and @(Get-Pages).Count -eq 0 }
 # As a person ends it, so Windows takes it off the list.
 function Stop-Keyboard {
@@ -577,10 +587,13 @@ try {
         # Mutant: leave our page behind.
         $ours = Wait-Until 10 { Test-TrayPage }; $took = [Math]::Round($since.Elapsed.TotalSeconds, 1)
         Assert-Ok "after it our page is in front within ten seconds ($took s after the last button)" ($ours -and $took -le 10)
+        $row = @(Get-Digit); foreach ($second in 1..10) { Start-Sleep 1; $row += Get-Digit }
+        Write-Host "  trial, that moment and ten seconds after it: $($row -join '')"
         Assert-Ok 'and the service says so' (Wait-Until 5 { (Get-Record).inFront -eq $true })
         Start-Sleep 5; $kept = Test-TrayPage; Assert-Ok 'and it stays there' $kept
         # In some runs the three rows above are red (osra-security#241). These two come at once, before anything else can change
         # what was there. First the page that families get. Mutant: show it on this desktop.
+        Write-Host "  trial, before the own desktop: $(Get-Digit)"
         Remove-ItemProperty HKLM:\SOFTWARE\OSRA LockPageOnItsOwnDesktop
         Assert-Page 'right after it, switched on' 10
         Set-ItemProperty HKLM:\SOFTWARE\OSRA LockPageOnItsOwnDesktop 0 -Type DWord
@@ -589,6 +602,7 @@ try {
         # Then what a parent does on the tray's page: one click into the PIN field, then a number. Without the
         # front nothing is typed, because it would go to another program. Mutant: a page that a click doesn't bring to the front.
         Start-Sleep 3 # the field is shut for two seconds after a switch between desktops
+        Write-Host "  trial, before the click: $(Get-Digit)"
         $hit = (Ask 'field').done; $front = Wait-Until 5 { Test-TrayPage }
         if ($front) { $null = Ask 'type 60 35' }
         Assert-Ok "and after one click into the PIN field a number arrives there (field found $hit, in front $front)" ($hit -and $front -and (Wait-Until 5 { (Get-NumberCount (Get-Front)) -eq 1 }))
@@ -612,6 +626,7 @@ try {
             if (-not $full) { $null = Ask 'type 1500 5B+26' }
             $front = Get-Front; $size = "$(if ($front.program -eq $app) { "$($front.width) x $($front.height)" })"
             # The app of Windows is as large as it gets, above the taskbar.
+            Write-Host "  trial, app ${number}: $(Get-Digit)"
             $large = [bool]($there -and $size -and $front.width -ge 1000 -and $front.height -ge $(if ($full) { 768 } else { 700 }))
             Assert-Ok "$row check, large enough ($size)$(if (-not $large) { '. It was not in front at that size, so Lock was not asked for and this says nothing about it' })" $large
             if (-not $large) {
@@ -630,6 +645,7 @@ try {
             Get-Process msedge, SystemSettings, WWAHost -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
             $null = Wait-Until 10 { (Get-Front).program -ne $app }
         }
+        throw 'trial: this is the end of it'
         Remove-ItemProperty HKLM:\SOFTWARE\OSRA LockPageOnItsOwnDesktop; $null = Wait-Until 10 { @(Get-Pages).Count -eq 0 }
         # The same app 3 against the page on its own desktop. Mutant: end the app, or show the page behind it.
         & powershell.exe -NoProfile -ExecutionPolicy Bypass -File "$PSScriptRoot\full-screen-app.ps1" "$env:TEMP\full-screen-app"
