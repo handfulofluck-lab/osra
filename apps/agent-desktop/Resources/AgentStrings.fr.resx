@@ -66,6 +66,54 @@
   <data name="PairingRefusedExpired" xml:space="preserve">
     <value>Le code a expiré avant que votre parent n’autorise cet ordinateur. Demandez-lui un nouveau code.</value>
   </data>
+  <data name="PinCannotCheck" xml:space="preserve">
+    <value>OSRA Kids ne peut pas vérifier le code PIN pour le moment. Un parent peut déverrouiller cet ordinateur depuis son téléphone.</value>
+  </data>
+  <data name="PinWaitOne" xml:space="preserve">
+    <value>Trop de tentatives. Réessayez dans 1 minute ou demandez à votre parent.</value>
+  </data>
+  <data name="PinWaitTwo" xml:space="preserve">
+    <value>Trop de tentatives. Réessayez dans 2 minutes ou demandez à votre parent.</value>
+  </data>
+  <data name="PinWaitFew" xml:space="preserve">
+    <value>Trop de tentatives. Réessayez dans {0} minutes ou demandez à votre parent.</value>
+  </data>
+  <data name="PinWaitMany" xml:space="preserve">
+    <value>Trop de tentatives. Réessayez dans {0} minutes ou demandez à votre parent.</value>
+  </data>
+  <data name="ServiceNotAnswering" xml:space="preserve">
+    <value>OSRA Kids ne répond pas. Attendez une minute, puis réessayez. Si cela ne suffit pas, redémarrez l’ordinateur.</value>
+  </data>
+  <data name="PinTypeAgain" xml:space="preserve">
+    <value>Un autre programme s’est affiché par-dessus. Attendez un instant, puis saisissez à nouveau le code PIN.</value>
+  </data>
+  <data name="PinWrong" xml:space="preserve">
+    <value>Code incorrect.</value>
+  </data>
+  <data name="ReadAloud" xml:space="preserve">
+    <value>Lire à voix haute</value>
+  </data>
+  <data name="NoVoice" xml:space="preserve">
+    <value>Cet ordinateur n’a pas de voix pour cette langue, cette page ne peut donc pas être lue à voix haute.</value>
+  </data>
+  <data name="DigitEntered" xml:space="preserve">
+    <value>Chiffre saisi</value>
+  </data>
+  <data name="DigitDeleted" xml:space="preserve">
+    <value>Chiffre effacé</value>
+  </data>
+  <data name="Accessibility" xml:space="preserve">
+    <value>Accessibilité</value>
+  </data>
+  <data name="AidNarrator" xml:space="preserve">
+    <value>Narrateur</value>
+  </data>
+  <data name="AidMagnifier" xml:space="preserve">
+    <value>Loupe</value>
+  </data>
+  <data name="AidKeyboard" xml:space="preserve">
+    <value>Clavier visuel</value>
+  </data>
   <data name="OverlayUnlockButton" xml:space="preserve">
     <value>Déverrouiller</value>
   </data>

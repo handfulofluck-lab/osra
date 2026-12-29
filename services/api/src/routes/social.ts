@@ -2,7 +2,7 @@ import type { FastifyInstance, FastifyRequest } from "fastify";
 import type { Prisma } from "@prisma/client";
 import { z } from "zod";
 import { prisma } from "../db.js";
-import { normalizeSocialDirection, recordFlaggedSocialAlert, socialContactKey } from "../lib/socialAlertWindow.js";
+import { messageTimeOf, normalizeSocialDirection, recordFlaggedSocialAlert, showLateRead, socialContactKey } from "../lib/socialAlertWindow.js";
 import { applyVoteMute, findActiveMute, mayMute, muteKindForVote, templateHash, undoVoteMutes } from "../lib/senderMute.js";
 import {
   decryptSocialContext,
@@ -31,6 +31,7 @@ import {
   type Severity,
   type Verdict,
 } from "../lib/aiEngine.js";
+import { messageChecksOn } from "../lib/socialMonitoringMap.js";
 import { checkActiveConsent } from "../lib/consent.js";
 import { CONSENT_PERIOD_ENDED, CONSENT_PERIOD_MAX_CHARS, fromEndedPeriod, loadConsentPeriod } from "../lib/consentPeriod.js";
 import { chatCheckAvailability } from "../lib/marketGate.js";
@@ -51,7 +52,7 @@ import {
 } from "../lib/incomingPreviews.js";
 import { requireFamily, requireGuardianRead, requireParent, requirePermission } from "../middleware/requireFamily.js";
 import { cutPreview } from "../lib/previewCut.js";
-import { replayKey } from "../lib/messageReplay.js";
+import { MAX_CAPTURED_AGO_MS, messageTimes, replayKey } from "../lib/messageReplay.js";
 import {
   EVENT_ID_REUSED,
   UPLOAD_UNFINISHED,
@@ -101,6 +102,14 @@ const ScanSchema = z.object({
    */
   messageAt: z.number().int().positive().max(MAX_DATE_MS).nullish().catch(null),
   messageIndex: z.number().int().min(0).max(999).nullish().transform((v): number | null => v ?? 0).catch(null),
+  /** ADR-0096: how long ago the phone read this message, by its running clock. An unusable value counts as absent. */
+  capturedAgoMs: z.number().int().min(0).max(MAX_CAPTURED_AGO_MS).nullish().catch(null),
+  /**
+   * ADR-0096: the phone may have read this line of an open chat before, but the line is at most this old. When the
+   * phone knows no limit it sends 48 hours plus the time the line waited. An unusable value counts as absent, so the
+   * message notifies.
+   */
+  maybeReadWithinMs: z.number().int().min(0).max(MAX_CAPTURED_AGO_MS).nullish().catch(null),
   /** #1603: the phone's own ID for this item, the same in every attempt. An unusable one counts as absent. */
   eventId: z.string().uuid().transform((id): string | null => id.toLowerCase()).nullish().catch(null),
 });
@@ -259,6 +268,8 @@ type ScanItemResult =
       muted?: boolean;
       /** #1981: the same message was already stored and its alert dealt with, so nothing was added. */
       repeated?: boolean;
+      /** ADR-0096: the line stands in the alert of the first message, and no notification was sent for it. */
+      shownOnly?: boolean;
     }
   | { ok: false; reason: string; status: number; body?: Record<string, unknown> };
 
@@ -320,6 +331,9 @@ function repeatedMessage(event: { severity: string; concernTypes: string[] }): S
   return { ok: true, flagged: true, severity: event.severity as Severity, concernTypes: event.concernTypes, repeated: true };
 }
 
+/** Final for the phone: it deletes the line and never sends it again. */
+const SWITCHED_OFF: ScanItemResult = { ok: false, reason: "social_monitoring_disabled", status: 403 };
+
 const UNFINISHED: ScanItemResult = { ok: false, reason: UPLOAD_UNFINISHED, status: 503 };
 
 /** The claim of the item being scanned, for the code that has to give it back. */
@@ -350,7 +364,7 @@ async function scanOne(input: unknown, device: ScanDevice, log?: FastifyRequest[
 async function scanItem(input: unknown, device: ScanDevice, holder: ClaimHolder, log: FastifyRequest["log"] | undefined, batchDeadline: number, requestFlavour?: string): Promise<ScanItemResult> {
   const parsed = ScanSchema.safeParse(input);
   if (!parsed.success) return { ok: false, reason: "invalid_item", status: 400, body: { error: parsed.error.flatten() } };
-  const { childId, deviceId, app: appName, contact, text, source, contactUncertain, secondCopy, direction, previewToken, consentPeriod, messageAt, messageIndex } = parsed.data;
+  const { childId, deviceId, app: appName, contact, text, source, contactUncertain, secondCopy, direction, previewToken, consentPeriod, messageAt, messageIndex, capturedAgoMs, maybeReadWithinMs } = parsed.data;
   holder.eventId = parsed.data.eventId ?? undefined;
   const isSmsApp = appName.trim().toLowerCase() === "sms";
   const isSmsSource = source === "sms";
@@ -365,13 +379,12 @@ async function scanItem(input: unknown, device: ScanDevice, holder: ClaimHolder,
 
   // The family's zone rides the lookup the route already does, so the day key costs no second query.
   const allChildren = stagingAiAllChildrenEnabled();
-  const crossAppQa = allChildren || (stagingQaModelEnabled() && process.env.OSRA_STAGING_QA_ANDROID_SOURCES === "1");
   const contextEnabled = socialMessageContextEnabled();
   const child = await prisma.child.findUnique({
     where: { id: childId },
     include: {
       family: { select: { timezone: true, region: true, timezoneSource: true } },
-      ruleSet: (crossAppQa || contextEnabled || isSmsApp) && { select: { socialMonitoring: true } },
+      ruleSet: { select: { socialMonitoring: true } },
     },
   });
   if (!child) return { ok: false, reason: "child_not_found", status: 404 };
@@ -389,17 +402,20 @@ async function scanItem(input: unknown, device: ScanDevice, holder: ClaimHolder,
   // #1372: refused before any analysis, counter or storage. The reason is the one agents already treat as
   // final, so the phone deletes the queued text instead of retrying it.
   if (!chatCheckAvailability(child.family).available) {
-    return { ok: false, reason: "social_monitoring_disabled", status: 403 };
+    return SWITCHED_OFF;
   }
-  // osra-security#113 (#1435): enforce the effective SMS monitoring switch at the scan boundary
-  // (single and batch) before any analyzer, localKeywordCheck, usage counter, vault write, or alert.
-  if (isSmsApp && !isSocialMonitoringAppEnabled(child.ruleSet?.socialMonitoring, "sms")) {
-    return { ok: false, reason: "social_monitoring_disabled", status: 403 };
-  }
+  // The parent's switch for the app decides for every message, also for one the phone read before it heard of the
+  // change. Asked before any analyzer, localKeywordCheck, usage counter, vault write or alert, for a single item and
+  // for each item of a batch, and again before the alert. An SMS needs a stored "on" (osra-security#113, #1435); a chat
+  // app without a stored choice is on, as the Parent app shows it. A Play preview has its own check below.
+  const isPlayPreview = previewSwitchesApply({ source, storedFlavour: device?.clientFlavour, requestFlavour });
+  const switchedOff = (ruleSet: { socialMonitoring?: unknown } | null | undefined): boolean => isSmsApp
+    ? !isSocialMonitoringAppEnabled(ruleSet?.socialMonitoring, "sms")
+    : !isPlayPreview && !messageChecksOn(ruleSet, appName);
+  if (switchedOff(child.ruleSet)) return SWITCHED_OFF;
 
   // ADR-0090 (#1981): a message preview from the Play edition needs every condition in lib/incomingPreviews.ts and the
   // current permission token. All of it is read from the server's own records. Checked before any analyzer, usage counter, vault write or alert, for a single item and for each item of a batch.
-  const isPlayPreview = previewSwitchesApply({ source, storedFlavour: device?.clientFlavour, requestFlavour });
   const previewRefusal = async () => isPlayPreview
     ? previewUploadRefusal(await loadPreviewPermission(childId), { deviceId: device?.id, app: appName, token: previewToken })
     : null;
@@ -506,10 +522,17 @@ async function scanItem(input: unknown, device: ScanDevice, holder: ClaimHolder,
     return { ok: true, flagged: false, severity: "info", concernTypes: [] };
   }
 
-  // The model call above can take seconds. A switch turned off or consent withdrawn meanwhile wins: nothing about
-  // this preview is stored and no alert is raised.
+  // The model call above can take seconds. A switch turned off meanwhile wins, and for a Play preview so does consent
+  // withdrawn meanwhile: nothing about this message is stored and no alert is raised.
   const refusedAfter = await previewRefusal();
   if (refusedAfter) return previewRefused(refusedAfter, childId);
+  if (!isPlayPreview) {
+    const latest = await prisma.child.findUnique({
+      where: { id: childId }, select: { ruleSet: { select: { socialMonitoring: true } } },
+    });
+    if (!latest) return { ok: false, reason: "child_not_found", status: 404 };
+    if (switchedOff(latest.ruleSet)) return SWITCHED_OFF;
+  }
 
   // The snippet vault always records flagged messages; alerts are throttled separately.
   const previewCipher = encryptSnippet(cutPreview(text));
@@ -536,6 +559,7 @@ async function scanItem(input: unknown, device: ScanDevice, holder: ClaimHolder,
     path: rulesOnly ? "rules" : model?.path ?? null,
     ...aiStatusColumns(aiStatus),
     ...(replay ? { replayKey: replay } : {}),
+    ...messageTimes(messageAt, capturedAgoMs),
   };
   const store = () => receipt || claim ? prisma.$transaction(async (tx) => {
     const created = await tx.socialEvent.create({ data: eventData });
@@ -603,6 +627,35 @@ async function scanItem(input: unknown, device: ScanDevice, holder: ClaimHolder,
 
   const category = GAMING_APPS.has(appName.toLowerCase()) ? "gaming_chat" : "social_concern";
   const attribution = ai.providers && flaggedProviders(ai.providers);
+  // Only for a line from an open chat: that is where the phone reads a message again.
+  if (typeof maybeReadWithinMs === "number" && source === "screen" && event?.id) {
+    let shownOnly = false;
+    try {
+      shownOnly = await showLateRead({
+        childId,
+        familyId: child.familyId,
+        sourceEventId: event.id,
+        childName: child.displayName,
+        appName,
+        contact,
+        secondCopy,
+        templateHash: templateHash(childId, text),
+        capturedAt: event.capturedAt ?? null,
+        maybeReadWithinMs,
+        flaggedDirection: direction,
+        severity: verdict.severity,
+        concernTypes: verdict.concernTypes,
+        attribution: attribution && Object.keys(attribution).length > 0 ? attribution : undefined,
+      });
+    } catch (err) {
+      // In doubt it notifies.
+      log?.warn({ err }, "late read not matched");
+    }
+    if (shownOnly) {
+      await settle();
+      return { ok: true, flagged: true, severity: verdict.severity, concernTypes: verdict.concernTypes, shownOnly: true };
+    }
+  }
   const alertOutcome = await recordFlaggedSocialAlert({
     childId,
     familyId: child.familyId,
@@ -619,6 +672,7 @@ async function scanItem(input: unknown, device: ScanDevice, holder: ClaimHolder,
     category,
     severity: verdict.severity,
     concernTypes: verdict.concernTypes,
+    message: messageTimeOf(event),
     attribution: attribution && Object.keys(attribution).length > 0 ? attribution : undefined,
   });
   const alertId = alertOutcome.alertId;
@@ -1101,6 +1155,8 @@ export async function socialRoutes(app: FastifyInstance) {
         ...(context.after.length > 0 ? { contextAfter: context.after } : {}),
         concernTypes: row.concernTypes,
         createdAt: row.createdAt,
+        capturedAt: row.capturedAt ?? null,
+        writtenAt: row.writtenAt ?? null,
         latestFeedback: row.feedback?.[0] ? feedbackView(row.feedback[0]) : null,
         ownFeedback: row.feedback?.find((vote) => vote.parentId === parentId) ? feedbackView(row.feedback.find((vote) => vote.parentId === parentId)!) : null,
       };
