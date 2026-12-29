@@ -4,6 +4,7 @@ import { prisma } from "../db.js";
 import { getRedis } from "../redis.js";
 import { publishFamilyEvent } from "../realtime/gateway.js";
 import { raiseAlertOnce } from "./alerts.js";
+import { domainMatches, normalizeDomain } from "./appDomains.js";
 import { notifyParentsOfAlert } from "./push/notify.js";
 import { hostOf } from "./siteNames.js";
 import {
@@ -40,16 +41,70 @@ export function blockedBudgetName(kind: BlockedKind): string {
   return `blocked-${kind}`;
 }
 
+const BLOCKED_DOMAIN_REASON_PREFIX = "blocked_domain:";
+
+function validRuleDomain(raw: string): string {
+  const normalized = normalizeDomain(hostOf(raw) || raw);
+  // Refuse dotless rules (e.g. "com") so a broken/overbroad rule can never collapse unrelated sites.
+  if (!normalized || !normalized.includes(".")) return "";
+  return normalized.slice(0, 120);
+}
+
+/**
+ * #2519: canonical blocked-site subject for a `web_threat` alert.
+ * 1. Longest matching entry from the child's active `RuleSet.blockedDomains` (dot required).
+ * 2. Fallback to `metadata.reason` (`blocked_domain:<entry>`) only when the rule has a dot and
+ *    suffix-matches the queried host (covers app-derived blocked domains and rules removed in flight).
+ * 3. Otherwise the queried host itself.
+ */
+export function canonicalWebSubject(
+  metadata: Record<string, unknown>,
+  siteNames: boolean,
+  blockedDomains?: readonly string[],
+): string {
+  if (!siteNames) return "";
+  const raw =
+    typeof metadata.domain === "string" && metadata.domain.trim()
+      ? metadata.domain
+      : typeof metadata.host === "string"
+        ? metadata.host
+        : "";
+  const queried = hostOf(raw).slice(0, 120);
+  if (!queried) return "";
+
+  let best = "";
+  if (Array.isArray(blockedDomains)) {
+    for (const entry of blockedDomains) {
+      if (typeof entry !== "string") continue;
+      const rule = validRuleDomain(entry);
+      if (!rule || !domainMatches(queried, rule)) continue;
+      if (rule.length > best.length) best = rule;
+    }
+  }
+  if (best) return best;
+
+  const reason = typeof metadata.reason === "string" ? metadata.reason.trim() : "";
+  if (reason.startsWith(BLOCKED_DOMAIN_REASON_PREFIX)) {
+    const rule = validRuleDomain(reason.slice(BLOCKED_DOMAIN_REASON_PREFIX.length));
+    if (rule && domainMatches(queried, rule)) return rule;
+  }
+
+  return queried;
+}
+
 /**
  * What a run is about. With site names off every blocked site is one subject (the parent sees a count with
- * no host); with names on, one host. An app is its package. Anything unusable becomes the empty subject, so
- * an attempt is never dropped for a missing field.
+ * no host); with names on, the canonical blocked site (#2519). An app is its package. Anything unusable
+ * becomes the empty subject, so an attempt is never dropped for a missing field.
  */
-export function blockedSubject(kind: BlockedKind, metadata: Record<string, unknown>, siteNames: boolean): string {
+export function blockedSubject(
+  kind: BlockedKind,
+  metadata: Record<string, unknown>,
+  siteNames: boolean,
+  blockedDomains?: readonly string[],
+): string {
   if (kind === "web") {
-    if (!siteNames) return "";
-    const raw = typeof metadata.domain === "string" ? metadata.domain : "";
-    return hostOf(raw).slice(0, 120);
+    return canonicalWebSubject(metadata, siteNames, blockedDomains);
   }
   const pkg = typeof metadata.packageId === "string" ? metadata.packageId.trim().toLowerCase() : "";
   // As long as the app list allows (255), and with the hyphen Apple's identifiers may hold (#628). Never a colon: it
@@ -218,6 +273,8 @@ export interface RecordBlockedAttemptInput {
   body: string;
   metadata: Record<string, unknown>;
   siteNames: boolean;
+  /** Child's active `RuleSet.blockedDomains`, used to canonicalize `web_threat` subjects (#2519). */
+  blockedDomains?: readonly string[];
   /** The producer's own key and running count, used only to recognise a lost-response retry. */
   producerKey?: string | null;
   producerAttemptCount?: number | null;
@@ -311,7 +368,19 @@ async function rememberSeen(redis: ReturnType<typeof getRedis>, input: RecordBlo
     .catch(() => undefined);
 }
 
-function openRow(childId: string, category: string, prefix: string, request: boolean) {
+async function openRow(childId: string, category: string, prefix: string, request: boolean, exactFirst = false) {
+  if (exactFirst && !request) {
+    const exact = await prisma.alert.findFirst({
+      where: {
+        childId,
+        category,
+        dedupeKey: prefix,
+        heldDuringSetup: false,
+      },
+      orderBy: { createdAt: "desc" },
+    });
+    if (exact) return exact;
+  }
   return prisma.alert.findFirst({
     where: {
       childId,
@@ -324,6 +393,15 @@ function openRow(childId: string, category: string, prefix: string, request: boo
   });
 }
 
+function isStoredRequestRow(alert: Alert, meta: Record<string, unknown>): boolean {
+  if (meta.requestType === "access" || meta.requestType === "time") return true;
+  const withRes = alert as Alert & {
+    accessRequestResolution?: unknown;
+    timeRequestResolution?: unknown;
+  };
+  return Boolean(withRes.accessRequestResolution || withRes.timeRequestResolution);
+}
+
 /** Records one blocked attempt against its run, pushing only inside the (child, kind) budget. */
 export async function recordBlockedAttempt(input: RecordBlockedAttemptInput): Promise<RecordBlockedAttemptResult> {
   const env = input.env ?? process.env;
@@ -332,10 +410,20 @@ export async function recordBlockedAttempt(input: RecordBlockedAttemptInput): Pr
   const nowIso = now.toISOString();
   const windowMs = socialAlertWindowMs(env);
   const kind = blockedKindFor(input.category) as BlockedKind;
-  const subject = blockedSubject(kind, input.metadata, input.siteNames);
+  const subject = blockedSubject(kind, input.metadata, input.siteNames, input.blockedDomains);
+  const canonicalMetadata: Record<string, unknown> =
+    kind === "web" && input.siteNames && subject
+      ? {
+          ...input.metadata,
+          domain: subject,
+          ...(typeof input.metadata.host === "string" ? { host: subject } : {}),
+        }
+      : input.metadata;
+  const normalizedInput = canonicalMetadata === input.metadata ? input : { ...input, metadata: canonicalMetadata };
   const day = familyLocalDay(now, input.timeZone);
-  const requestId = accessRequestId(input.metadata);
-  const timeRequest = requestId === null && isTimeRequest(input.metadata);
+  const requestId = accessRequestId(normalizedInput.metadata);
+  const timeRequest = requestId === null && isTimeRequest(normalizedInput.metadata);
+  const isWebDayCard = kind === "web" && requestId === null && !timeRequest;
   const prefix = requestId
     ? blockedRequestPrefix(input.childId, kind, subject, requestId)
     : timeRequest
@@ -344,10 +432,10 @@ export async function recordBlockedAttempt(input: RecordBlockedAttemptInput): Pr
   const redis = getRedis();
 
   const retryResult = async (): Promise<RecordBlockedAttemptResult | null> => {
-    const existing = await openRow(input.childId, input.category, prefix, requestId !== null || timeRequest);
+    const existing = await openRow(input.childId, input.category, prefix, requestId !== null || timeRequest, isWebDayCard);
     return existing ? { alert: existing, created: false, pushed: false, retry: true } : null;
   };
-  const claim = await claimAttempt(redis, input);
+  const claim = await claimAttempt(redis, normalizedInput);
   if (claim === "lost") {
     const existing = await retryResult();
     if (existing) return existing;
@@ -355,7 +443,7 @@ export async function recordBlockedAttempt(input: RecordBlockedAttemptInput): Pr
     throw Object.assign(new Error("blocked attempt already in flight"), { statusCode: 409 });
   }
   try {
-    return await recordClaimed(input, { env, now, nowMs, nowIso, windowMs, kind, subject, day, prefix, requestId, timeRequest, redis });
+    return await recordClaimed(normalizedInput, { env, now, nowMs, nowIso, windowMs, kind, subject, day, prefix, requestId, timeRequest, redis });
   } catch (err) {
     await releaseClaim(redis, claim);
     throw err;
@@ -413,24 +501,42 @@ async function writeAttempt(input: RecordBlockedAttemptInput, ctx: AttemptContex
   const { nowMs, nowIso, windowMs, kind, subject, day, prefix, requestId, timeRequest, redis } = ctx;
   const entry = attemptEntry(kind, subject, input.metadata, nowIso);
   const isRequest = requestId !== null || timeRequest;
+  // #2519: plain blocked-site alerts stay one card per canonical site and family-local day (including
+  // one hostless card per day when site names are off). Blocked apps keep their 10-minute row window.
+  const isWebDayCard = kind === "web" && !isRequest;
 
   for (let attempt = 0; attempt < 6; attempt += 1) {
-    const open = await openRow(input.childId, input.category, prefix, isRequest);
+    const open = await openRow(input.childId, input.category, prefix, isRequest, isWebDayCard);
     const group = open ? parseBlockedGroup(open.metadata) : null;
     const latestMs = group ? Date.parse(group.latestAt) : Number.NaN;
-    if (open && group && Number.isFinite(latestMs) && nowMs - latestMs < windowMs) {
-      const prevMeta = (open.metadata && typeof open.metadata === "object" && !Array.isArray(open.metadata)
-        ? open.metadata
-        : {}) as Record<string, unknown>;
+    const prevMeta = (open?.metadata && typeof open.metadata === "object" && !Array.isArray(open.metadata)
+      ? open.metadata
+      : {}) as Record<string, unknown>;
+    const canFold = Boolean(
+      open &&
+        group &&
+        Number.isFinite(latestMs) &&
+        (isWebDayCard
+          ? group.day === day && !isStoredRequestRow(open, prevMeta)
+          : nowMs - latestMs < windowMs),
+    );
+    if (open && group && canFold) {
       const prevCount = open.attemptCount ?? 1;
       const nextCount = prevCount + 1;
       // #1432: a request row is never rolled into the 10-minute summary — the parent either got the
       // question when it was asked, or the child is still waiting; a second update only folds into the row.
+      // #2519: on a day card whose last push was more than one window ago, wait a full window from now
+      // rather than making the summary due immediately at `lastPushAt + windowMs`.
+      const lastPushMs = Date.parse(group.lastPushAt ?? group.firstAt);
       const summaryDueAt = pushNow || isRequest
         ? undefined
         : group.summaryPending && group.summaryDueAt
           ? group.summaryDueAt
-          : new Date(Math.max(nowMs, Date.parse(group.lastPushAt ?? group.firstAt) + windowMs)).toISOString();
+          : new Date(
+              Number.isFinite(lastPushMs) && nowMs - lastPushMs < windowMs
+                ? lastPushMs + windowMs
+                : nowMs + windowMs,
+            ).toISOString();
       // Codex (#1228 finding 2): an attempt received earlier can finish later; the group never moves backwards.
       const latestIso = nowMs > latestMs ? nowIso : group.latestAt;
       const nextGroup: BlockedGroupState = {
@@ -512,7 +618,7 @@ async function writeAttempt(input: RecordBlockedAttemptInput, ctx: AttemptContex
         // A silent row carries sequence 0, so the parent app shows nothing for it until its summary.
         ...(pushNow ? nextPushDelivery(undefined, nowIso) : { pushDeliverySeq: 0 }),
       },
-      dedupeKey: requestId ? prefix : `${prefix}${nowMs}`,
+      dedupeKey: requestId || isWebDayCard ? prefix : `${prefix}${nowMs}`,
       attemptCount: 1,
       childName: input.childName ?? undefined,
       skipPush: !pushNow,
@@ -526,7 +632,7 @@ async function writeAttempt(input: RecordBlockedAttemptInput, ctx: AttemptContex
   }
 
   // Every compare-and-set lost to a concurrent attempt: report the newest row rather than fail the device.
-  const latest = await openRow(input.childId, input.category, prefix, isRequest);
+  const latest = await openRow(input.childId, input.category, prefix, isRequest, isWebDayCard);
   if (!latest) throw new Error("blocked attempt could not be recorded");
   return { alert: latest, created: false, pushed: false, retry: false };
 }
