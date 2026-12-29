@@ -83,6 +83,8 @@ const { updateChildProfile } = await import("../src/lib/childProfile.js");
 const { chooseFamilyTimeZone } = await import("../src/lib/familyTimeZone.js");
 const { checkActiveConsent } = await import("../src/lib/consent.js");
 const { isSocialMonitoringAppEnabled } = await import("../src/lib/socialMessageContext.js");
+const { completeUsConsents, withdrawUsConsent } = await import("../src/lib/usChildConsent.js");
+const { settleOverdueChild } = await import("../src/lib/unconfirmedChild.js");
 type EmailMessage = import("../src/lib/email/index.js").EmailMessage;
 type Store = import("../src/lib/restoreRecordStore.js").RestoreRecordStore;
 type ReplayOptions = import("../src/lib/restoreReplay.js").ReplayOptions;
@@ -1075,6 +1077,89 @@ describeDatabase("after a restore from a backup", () => {
     });
   });
 
+  describe("the consent for a US child under 13 (#1477)", () => {
+    const hash = (c: string) => c.repeat(64);
+    const inDays = (days: number) => new Date(Date.now() + days * 86_400_000);
+    beforeEach(() => { vi.stubEnv("US_CHILD_CONSENT_ENABLED", "1"); });
+    afterEach(() => { vi.stubEnv("US_CHILD_CONSENT_ENABLED", ""); });
+
+    async function usFamily() {
+      const f = await family();
+      await prisma.family.update({ where: { id: f.familyId }, data: { region: "US" } });
+      await prisma.child.update({ where: { id: f.child.id }, data: { birthDate: inDays(-9 * 365) } });
+      return f;
+    }
+    const agreed = (f: Made) => prisma.usChildConsent.create({
+      data: { childId: f.child.id, parentId: f.parent.id, noticeVersion: "made-up", noticeHash: hash("a"), openedAt: new Date(), noticeEmailedAt: new Date(), agreedAt: new Date() },
+    });
+    /** What the store's notice and our job leave behind for a real payment that was mailed to the parent. */
+    async function paid({ familyId }: Made, n: number) {
+      const plan = { familyId, source: "google_play", productId: "made.up", storeRefHash: hash(String(n)), periodRefHash: hash(String(n + 4)) };
+      await prisma.familyPurchase.create({ data: { ...plan, status: "active", expiresAt: inDays(30), autoRenews: true, lastVerifiedAt: new Date(), cause: "test" } });
+      await prisma.familyCharge.create({ data: { ...plan, verdict: "counts", amount: "4.99", currency: "USD", chargedAt: new Date(), emailedAt: new Date() } });
+    }
+    const opened = ({ child }: Made) => prisma.consentRecord.count({ where: { childId: child.id, method: "store_payment_notice", revokedAt: null } });
+    const withdraw = ({ child }: Made) => prisma.$transaction((tx) => withdrawUsConsent(tx, child.id, new Date()));
+
+    // Mutants: no trigger; the step without its `where`; the step on every child.
+    it("an agreement withdrawn before the payment came is never completed by a later payment", async () => {
+      const [withdrawn, stands] = [await usFamily(), await usFamily()];
+      await agreed(withdrawn);
+      await agreed(stands);
+      await seal();
+      await backup();
+      await withdraw(withdrawn);
+      await seal();
+      expect(bucket.acts().filter((a) => a.kind === "us_consent_withdrawn")).toMatchObject([{ subjectId: withdrawn.child.id, detail: {} }]);
+
+      await restore();
+      // Without the replay the backup's agreement would count again.
+      expect(await prisma.usChildConsent.count({ where: { childId: withdrawn.child.id, withdrawnAt: null } })).toBe(1);
+      await replay();
+      await paid(withdrawn, 1);
+      await paid(stands, 2);
+      expect(await completeUsConsents()).toBe(1);
+      expect([await opened(withdrawn), await opened(stands)]).toEqual([0, 1]);
+    });
+
+    it("an agreement given again before the backup stays, also when the older withdrawal wasn't copied yet", async () => {
+      const f = await usFamily();
+      await agreed(f);
+      await seal();
+      await withdraw(f);
+      await agreed(f);
+      await backup();
+      await seal();
+      await restore();
+      await replay();
+      await paid(f, 1);
+      expect(await completeUsConsents()).toBe(1);
+      expect(await opened(f)).toBe(1);
+    });
+
+    // Mutant: keep the backup's date.
+    it("a child whose parent consented after the backup isn't deleted before the parent can consent again", async () => {
+      const [f, never] = [await usFamily(), await usFamily()];
+      await prisma.device.deleteMany();
+      await prisma.child.update({ where: { id: f.child.id }, data: { consentDueAt: inDays(-1) } });
+      await agreed(f);
+      await seal();
+      await backup();
+      await paid(f, 1);
+      expect(await completeUsConsents()).toBe(1);
+      expect((await prisma.child.findUniqueOrThrow({ where: { id: f.child.id } })).consentDueAt).toBeNull();
+      await seal();
+
+      await restore();
+      await replay();
+      const settle = (now: Date) => settleOverdueChild({ id: f.child.id, familyId: f.familyId }, now);
+      expect(await settle(new Date())).toBe("waiting");
+      expect(await settle(inDays(29))).toBe("waiting");
+      expect(await settle(inDays(31))).toBe("deleted");
+      expect((await prisma.child.findUniqueOrThrow({ where: { id: never.child.id } })).consentDueAt).toBeNull();
+    });
+  });
+
   it("a gap of more than two minutes needs a decision, and then every parent needs a new password", async () => {
     const [a, b] = [await family(), await family()];
     const session = bearer(await signIn(a.parent.email));
@@ -1421,6 +1506,9 @@ describeDatabase("after a restore from a backup", () => {
     await prisma.digestRecipient.create({ data: { familyId, email: "restore-digest@example.com" } });
     await prisma.parent.update({ where: { id: other.parent.id }, data: { phoneNumber: "+971500000001", phoneVerifiedAt: new Date() } });
     const sos = await prisma.alert.create({ data: { familyId, childId: child.id, severity: "critical", category: "sos", title: "Made up", body: "Made up" } });
+    await prisma.usChildConsent.create({
+      data: { childId: child.id, parentId: parent.id, noticeVersion: "1", noticeHash: "0".repeat(64), openedAt: new Date(), agreedAt: new Date() },
+    });
     await seal();
     // In the backup but not copied yet: withdrawn and given again. The replay must leave the new consent alone.
     await prisma.consentRecord.updateMany({ where: { childId: other.child.id }, data: { revokedAt: new Date() } });
@@ -1458,6 +1546,7 @@ describeDatabase("after a restore from a backup", () => {
     await prisma.consentRecord.updateMany({ where: { childId: child.id }, data: { revokedAt: new Date() } });
     await prisma.device.delete({ where: { id: f.device.id } });
     await prisma.child.update({ where: { id: child.id }, data: { protectionEndConfirmedAt: new Date(), protectionEndConfirmedBy: parent.id } });
+    await prisma.usChildConsent.updateMany({ where: { childId: child.id }, data: { withdrawnAt: new Date() } });
     await eraseParentAccount(coParent);
     const newer = await prisma.family.create({ data: { name: "Made up", region: "AE" } });
     await prisma.parent.update({ where: { id: mover.id }, data: { familyId: newer.id, role: "co-parent" } });
@@ -1489,6 +1578,7 @@ describeDatabase("after a restore from a backup", () => {
       help: await prisma.helpRequest.count({ where: { familyId } }),
       places: await prisma.geofence.count({ where: { childId: child.id } }),
       openConsents: await prisma.consentRecord.count({ where: { childId: child.id, revokedAt: null } }),
+      openAgreements: await prisma.usChildConsent.count({ where: { childId: child.id, withdrawnAt: null } }),
       devices: await prisma.device.count({ where: { childId: child.id } }),
       coParent: await prisma.parent.count({ where: { id: coParent.id } }),
       deletedFamily: await prisma.family.count({ where: { id: gone.familyId } }),

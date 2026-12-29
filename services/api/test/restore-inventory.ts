@@ -44,6 +44,7 @@ export const RESTORE_INVENTORY: Record<string, Answer> = {
       child_deleted: "id", protection_ended: "protectionEndConfirmedAt protectionEndConfirmedBy",
       protection_on_again: "protectionRestartedAt", birth_date_changed: "birthYear birthDate",
     },
+    safe: { "every replay starts the wait for a parent's consent anew": "consentDueAt" },
     notCovered: { "a child's name and picture": "displayName avatarUrl" },
     fact: "familyId createdAt usageLocalStartDay usageCutoverAt",
   },
@@ -61,6 +62,11 @@ export const RESTORE_INVENTORY: Record<string, Answer> = {
   ConsentRecord: {
     recorded: { consent_withdrawn: "revokedAt", consent_narrowed: "thirdPartySharing expiresAt" },
     fact: "id childId parentId method jurisdiction grantedAt ageGroup",
+  },
+  UsChildConsent: {
+    recorded: { us_consent_withdrawn: "withdrawnAt" },
+    notCovered: { "an agreement given after the backup, so the parent reads the notice again": "agreedAt" },
+    fact: "id childId parentId noticeVersion noticeHash openedAt noticeEmailedAt noticeMessageId confirmedAt chargeId consentRecordId",
   },
   ParentConsentEvent: {
     recorded: { parent_consent_withdrawn: "purpose action" },
@@ -146,6 +152,10 @@ export const RESTORE_INVENTORY: Record<string, Answer> = {
   FamilyPurchase: {
     safe: { [STORE]: "familyId status expiresAt endedAt autoRenews heldCoverage" },
     fact: "id source productId storeRefHash periodRefHash periodStartedAt lastVerifiedAt cause createdAt",
+  },
+  FamilyCharge: {
+    notCovered: { "a payment refunded after the backup counts as paid until the store is asked again": "verdict" },
+    fact: "id familyId source storeRefHash periodRefHash productId amount currency chargedAt orderRefEnc emailedAt messageId tries nextTryAt createdAt",
   },
   RefundedPurchase: { safe: { [STORE]: "decidedAt reversed" }, fact: "source storeRefHash createdAt" },
   ReplacedPurchase: { fact: "source storeRefHash familyId createdAt" },

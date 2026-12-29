@@ -13,6 +13,7 @@ import { OPEN_RESET_STATES } from "./mfaReset.js";
 import { RecordIsBroken, advance, databaseHome, hashOf, lockState, parseFile, requireOwnRecord, writeFile, type RecordFile, type RecordedAct } from "./restoreRecord.js";
 import type { RestoreRecordStore } from "./restoreRecordStore.js";
 import { TRAINING_CONSENT_PURPOSE, deleteTrainingFeedbackForVote, purgeTrainingFeedbackForParent } from "./trainingFeedback.js";
+import { CONSENT_WAIT_DAYS } from "./unconfirmedChild.js";
 import { applyRetention, eraseChildData } from "./usageModel.js";
 
 /**
@@ -100,6 +101,11 @@ const STEPS: Record<string, Step> = {
     await prisma.consentRecord.updateMany({ where: { childId: subjectId, revokedAt: null }, data: { revokedAt: new Date(at) } });
     await expireEndedCommands(subjectId);
   },
+  // #1477: the agreement of a US child's parent that no payment had completed yet. A newer agreement is lost with the
+  // database, so the parent reads the notice again.
+  us_consent_withdrawn: ({ subjectId, at }) => prisma.usChildConsent.updateMany({
+    where: { childId: subjectId, withdrawnAt: null }, data: { withdrawnAt: new Date(at) },
+  }),
   // Narrows what is still valid and never gives anything: a consent that was new since the backup is lost.
   consent_narrowed: async (act) => {
     const valid = { childId: act.subjectId, revokedAt: null };
@@ -283,6 +289,16 @@ async function endWaitingCommands(now: Date): Promise<void> {
   await prisma.deviceCommand.updateMany({ where: { ...waiting, type: { not: "reset_pin" } }, data: { status: "expired" } });
 }
 
+/**
+ * #1372: the parent may have consented since the backup, and that consent is lost. The old date would delete the child
+ * before the parent can consent again, so the wait starts anew.
+ */
+async function startConsentWaitAgain(now: Date): Promise<void> {
+  await prisma.child.updateMany({
+    where: { consentDueAt: { not: null } }, data: { consentDueAt: new Date(now.getTime() + CONSENT_WAIT_DAYS * 86_400_000) },
+  });
+}
+
 /** What was due before the loss was sent then. What was due later still goes out. */
 async function markSentMessages(lostAt: Date): Promise<void> {
   const lost = lostAt.toISOString();
@@ -374,6 +390,7 @@ export async function replayRestoreRecord(store: RestoreRecordStore, opts: Repla
   const now = new Date();
   await endLinksAndCodes(now);
   await endWaitingCommands(now);
+  await startConsentWaitAgain(now);
   await markSentMessages(opts.lostAt);
   if (opts.everybody) await lockEverybody();
   if (opts.everybody && opts.waitForEverybody) await startWait({});
