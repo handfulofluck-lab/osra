@@ -83,6 +83,9 @@ const { updateChildProfile } = await import("../src/lib/childProfile.js");
 const { chooseFamilyTimeZone } = await import("../src/lib/familyTimeZone.js");
 const { checkActiveConsent } = await import("../src/lib/consent.js");
 const { isSocialMonitoringAppEnabled } = await import("../src/lib/socialMessageContext.js");
+const { recordApproval2Choice } = await import("../src/lib/approval2Consent.js");
+const { mayCountVotes } = await import("../src/lib/trainingIntakeGate.js");
+const { APPROVAL2_NOTICE_VERSION } = await import("../src/lib/approval2Copy.js");
 type EmailMessage = import("../src/lib/email/index.js").EmailMessage;
 type Store = import("../src/lib/restoreRecordStore.js").RestoreRecordStore;
 type ReplayOptions = import("../src/lib/restoreReplay.js").ReplayOptions;
@@ -1075,6 +1078,86 @@ describeDatabase("after a restore from a backup", () => {
     });
   });
 
+  describe("the choice about AI model learning (#1373)", () => {
+    beforeEach(() => { vi.stubEnv("CONSENT_AI_IMPROVEMENT_VISIBLE", "true"); });
+    afterEach(() => { vi.stubEnv("CONSENT_AI_IMPROVEMENT_VISIBLE", ""); });
+
+    const choose = async (f: Made, action: "consent" | "decline" | "withdraw", childId: string | null = null) => {
+      const answer = await recordApproval2Choice({
+        parentId: f.parent.id, familyId: f.familyId, childId, action, noticeVersion: APPROVAL2_NOTICE_VERSION, checkboxChecked: true, surface: "settings_privacy_ai_learning",
+      });
+      if (!answer.ok) throw new Error(answer.reason);
+    };
+    const withTerms = async () => {
+      const f = await family();
+      await prisma.parentConsentEvent.create({
+        data: { parentId: f.parent.id, purpose: "terms_privacy", action: "granted", textVersion: "1", locale: "en", textHash: "0".repeat(64), surface: "test" },
+      });
+      return f;
+    };
+    const counts = (f: Made, childId = f.child.id) =>
+      mayCountVotes({ parentId: f.parent.id, childId, region: "AE", childInParentsFamily: true, childConsentActive: true });
+    const sample = async ({ parent, child, familyId }: Made) => {
+      const event = await prisma.socialEvent.create({ data: { childId: child.id, app: "made.up" } });
+      await prisma.trainingFeedbackSample.create({
+        data: { parentId: parent.id, socialEventId: event.id, childId: child.id, familyId, verdict: "not_concerning", messageCipher: "made-up", app: "made.up", consentTextVersion: "1" },
+      });
+    };
+    const samples = ({ parent }: Made) => prisma.trainingFeedbackSample.count({ where: { parentId: parent.id } });
+
+    // Mutants: no trigger; only "withdrawn" noted; keep the samples; the step for every parent.
+    it.each(["withdraw", "decline"] as const)("a parent's %s after the backup stays, with its samples gone, and another parent's yes too", async (off) => {
+      const [f, other] = [await withTerms(), await withTerms()];
+      for (const one of [f, other]) {
+        await choose(one, "consent");
+        await sample(one);
+      }
+      await seal();
+      await backup();
+      await choose(f, off);
+      await seal();
+      expect(bucket.acts().filter((a) => a.kind === "ai_learning_off")).toMatchObject([{ subjectId: f.parent.id, detail: { child_id: null } }]);
+
+      await restore();
+      expect(await counts(f)).toBe(true); // the backup's yes
+      await replay();
+      expect([await counts(f), await counts(other)]).toEqual([false, true]);
+      expect([await samples(f), await samples(other)]).toEqual([0, 1]);
+      const rows = await prisma.approval2ConsentEvent.findMany({ where: { parentId: f.parent.id }, orderBy: { createdAt: "asc" } });
+      expect(rows.map((r) => [r.state, r.surface])).toEqual([["consented", "settings_privacy_ai_learning"], ["withdrawn", "restore"]]);
+      expect(rows[1]).toMatchObject({ consentId: rows[0].consentId, intakeStoppedAt: expect.any(Date) });
+    });
+
+    // Mutant: look only at the child's own rows.
+    it("a no for one child holds against the account's yes, and the other child keeps it", async () => {
+      const f = await withTerms();
+      const second = await prisma.child.create({ data: { familyId: f.familyId, displayName: "Made up", birthYear: 2015 } });
+      await choose(f, "consent");
+      await seal();
+      await backup();
+      await choose(f, "decline", f.child.id);
+      await seal();
+      await restore();
+      await replay();
+      expect([await counts(f), await counts(f, second.id)]).toEqual([false, true]);
+    });
+
+    it("a yes given again before the backup stays, and a child deleted since stops nothing", async () => {
+      const f = await withTerms();
+      await choose(f, "consent");
+      await seal();
+      await choose(f, "withdraw");
+      await choose(f, "consent");
+      await backup();
+      const gone = await prisma.child.create({ data: { familyId: f.familyId, displayName: "Made up", birthYear: 2015 } });
+      await choose(f, "decline", gone.id);
+      await seal();
+      await restore();
+      await replay();
+      expect(await counts(f)).toBe(true);
+    });
+  });
+
   it("a gap of more than two minutes needs a decision, and then every parent needs a new password", async () => {
     const [a, b] = [await family(), await family()];
     const session = bearer(await signIn(a.parent.email));
@@ -1435,6 +1518,11 @@ describeDatabase("after a restore from a backup", () => {
     await prisma.mfaResetRequest.update({ where: { id: reset.id }, data: { state: "cancelled", outcomeAt: new Date() } });
     await prisma.familyInvite.update({ where: { id: invite.id }, data: { status: "revoked" } });
     await prisma.parentConsentEvent.create({ data: { ...p, ...granted, action: "withdrawn" } });
+    const learning = {
+      ...p, consentId: "00000000-0000-4000-8000-000000000001", noticeVersion: "1", noticeHash: "0".repeat(64), checkboxWording: "-", buttonWording: "-",
+      locale: "en", awsRegion: "eu-central-1", retentionPolicy: "-", surface: "test",
+    };
+    await prisma.approval2ConsentEvent.create({ data: { ...learning, state: "withdrawn" } });
     await prisma.socialEventFeedback.deleteMany({ where: { socialEventId: event.id } });
     await prisma.helpRequest.delete({ where: { id: help.id } });
     await prisma.geofence.delete({ where: { id: place.id } });

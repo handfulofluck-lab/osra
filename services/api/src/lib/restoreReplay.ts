@@ -1,4 +1,4 @@
-import { randomBytes } from "node:crypto";
+import { randomBytes, randomUUID } from "node:crypto";
 import type { Prisma } from "@prisma/client";
 import argon2 from "argon2";
 import { prisma } from "../db.js";
@@ -169,6 +169,28 @@ const STEPS: Record<string, Step> = {
         });
       }
       if (purpose === TRAINING_CONSENT_PURPOSE) await purgeTrainingFeedbackForParent(parentId, tx);
+    });
+  },
+  // #1373: AI model learning has a ledger of its own, for the account or for one child. The samples go in every case.
+  ai_learning_off: async (act) => {
+    const parentId = act.subjectId;
+    const childId = act.detail.child_id === null ? null : text(act, "child_id");
+    await prisma.$transaction(async (tx) => {
+      const newest = (scope: string | null) => tx.approval2ConsentEvent.findFirst({ where: { parentId, childId: scope }, orderBy: { createdAt: "desc" } });
+      const own = await newest(childId);
+      // A first "no" for one child also ends the account's yes for that child (`latestApproval2Record`).
+      const counts = own ?? (childId && (await tx.child.count({ where: { id: childId } })) ? await newest(null) : null);
+      if (counts?.state === "consented") {
+        const at = new Date(act.at);
+        const { id: _id, consentId, ...shown } = counts;
+        await tx.approval2ConsentEvent.create({
+          data: {
+            ...shown, childId, consentId: own ? consentId : randomUUID(), state: "withdrawn", intakeStoppedAt: at, createdAt: at,
+            buttonWording: "", surface: "restore", clientVersion: null, // which button it was isn't in the record
+          },
+        });
+      }
+      await purgeTrainingFeedbackForParent(parentId, tx);
     });
   },
   vote_withdrawn: async (act) => {
