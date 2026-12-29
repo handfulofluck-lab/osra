@@ -19,6 +19,8 @@ String removeChildErrorText(
   Object error, {
   required String isolatedChildName,
 }) {
+  final notConfirmed = ownerPresenceErrorText(l10n, error);
+  if (notConfirmed != null) return notConfirmed;
   if (error is DioException) {
     final status = error.response?.statusCode;
     final data = error.response?.data;
@@ -31,7 +33,7 @@ String removeChildErrorText(
       return l10n.deleteChildRateLimited;
     }
   }
-  return l10n.deleteChildFailed(isolatedChildName);
+  return waitAfterResetText(l10n, error) ?? l10n.deleteChildFailed(isolatedChildName);
 }
 
 /// #1129: full-screen confirmation + re-authentication route (`/child/:id/remove`)

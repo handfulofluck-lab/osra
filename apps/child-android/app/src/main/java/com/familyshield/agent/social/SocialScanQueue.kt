@@ -1,5 +1,6 @@
 package com.familyshield.agent.social
 
+import android.content.Context
 import android.os.SystemClock
 import android.util.Log
 import com.familyshield.agent.BuildConfig
@@ -79,7 +80,9 @@ class SocialScanQueue @Inject constructor(
     private var flushJob: Job? = null
     private var flushDelayMs: Long = Long.MAX_VALUE
     private var contextExpiryJob: Job? = null
-    private val retry = ScanRetryState()
+    private val retry by lazy {
+        ScanRetryState(runCatching { context.getSharedPreferences(ScanRetryState.STORE_NAME, Context.MODE_PRIVATE) }.getOrNull())
+    }
     private val reconnect = ScanReconnect(context)
 
     /** #1900: set the moment protection or the pairing ends; every waiting row is deleted before anything else happens. */
@@ -153,7 +156,7 @@ class SocialScanQueue @Inject constructor(
         }
         consent.addListener { paused ->
             // A pause alone deletes nothing: only the server's word "final" does, see the end listener.
-            if (paused) onAllContextInvalidated() else scope.launch { flush() }
+            if (paused) onAllContextInvalidated() else sendWithoutOwnWait()
         }
         consent.addEndListener { kind ->
             if (kind == ProtectionEnd.Kind.FINAL) deleteWaitingRows()
@@ -406,7 +409,7 @@ class SocialScanQueue @Inject constructor(
                 } else {
                     FLUSH_DELAY_MS
                 }
-                val targetDelayMs = maxOf(retry.delayMs(normalDelayMs, elapsedClock()), paceWaitMsLocked())
+                val targetDelayMs = maxOf(retry.delayMs(normalDelayMs, waitingClock()), paceWaitMsLocked())
                 if (flushJob == null || flushJob?.isActive != true || targetDelayMs < flushDelayMs) {
                     armFlushLocked(targetDelayMs)
                 }
@@ -426,7 +429,8 @@ class SocialScanQueue @Inject constructor(
      * A row is deleted when the server answers `ok` for it and kept with `attempts + 1` when the server refuses it;
      * [ScanQueuePolicy.shouldKeep]'s limits purge the rest. A try that fails on the way (#1900) counts against
      * nobody: the flush stops there, the rows stay as they are, and the retry is [ScanFlushWorker] with a longer
-     * wait each time, or the moment the phone is online again ([ScanReconnect]).
+     * wait each time, or the moment the phone is online again ([ScanReconnect]). Until the wait is over no call sends
+     * anything, whoever makes it; a timer does it then.
      *
      * Held states (S2/S3/Transition/Unclassified) and a pause stop delivery and delete nothing; the seven days go on.
      * A confirmed unlink (S0) and the server's word "final" delete everything, a verified pairing (S1) deletes the
@@ -468,6 +472,12 @@ class SocialScanQueue @Inject constructor(
             // Repeatable post-S1 validation cleanup (F4 / A16-A17 / Claude Row A unstamped rows).
             runCatching { dao.deleteOtherScopes(valueScope) }
                 .onFailure { if (it is CancellationException) throw it }
+
+            val restMs = retry.restMs(waitingClock())
+            if (restMs > 0L) {
+                if (runCatching { dao.count() }.getOrDefault(0) > 0) armFlushLocked(restMs)
+                return@withLock
+            }
 
             // The pace is for new lines. What waited longer than a minute goes in any case, so no line waits long.
             val paceWaitMs = paceWaitMsLocked()
@@ -517,6 +527,7 @@ class SocialScanQueue @Inject constructor(
                 isImmediateDropReason = { reason -> reason in IMMEDIATE_DROP_REASONS },
                 isPauseReason = { reason -> reason in ScanQueuePolicy.PAUSE_REASONS },
                 isServerFault = { e -> e is retrofit2.HttpException && e.code() >= 500 },
+                retryAfterMs = ScanRetryState::retryAfterMs,
                 mayContinue = { !deleteWaiting && !consent.isPaused() },
                 mayGo = ::mayGo,
             ).send(batch, alone = { row -> retry.isAside(row.id) })
@@ -564,7 +575,9 @@ class SocialScanQueue @Inject constructor(
             val settled = outcome.sent + outcome.dropped
             retry.answered((settled + outcome.rejected).map { it.id })
             val networkFailure = outcome.failed.isNotEmpty()
-            if (networkFailure) retry.failed(outcome.failed.map { it.id }, outcome.serverFault, nowElapsed)
+            if (networkFailure) {
+                retry.failed(outcome.failed.map { it.id }, outcome.serverFault, waitingClock(), outcome.retryAfterMs)
+            }
             if (contextEnabled) {
                 synchronized(contextLock) {
                     rescheduleContextExpiryLocked(nowElapsed)
@@ -573,7 +586,7 @@ class SocialScanQueue @Inject constructor(
             val remaining = runCatching { dao.count() }.getOrDefault(0)
             if (ScanQueuePolicy.retryLater(networkFailure, remaining)) {
                 retryScheduler()
-                reconnectWatcher(::onReconnect)
+                reconnectWatcher(::sendWithoutOwnWait)
             } else if (ScanQueuePolicy.continueBacklog(batch.size, settled.size, networkFailure, remaining)) {
                 armFlushLocked(FLUSH_DELAY_MS)
             } else if (paceWaitMs > 0L && !networkFailure && remaining > 0) {
@@ -585,7 +598,8 @@ class SocialScanQueue @Inject constructor(
         }
     }
 
-    private fun onReconnect() {
+    /** The connection is back or a pause is over: what stopped the tries before is gone. */
+    private fun sendWithoutOwnWait() {
         scope.launch {
             mutex.withLock { retry.reconnected() }
             flush()

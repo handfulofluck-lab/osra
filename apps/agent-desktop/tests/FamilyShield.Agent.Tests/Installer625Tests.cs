@@ -1,3 +1,4 @@
+using System.Text.RegularExpressions;
 using Xunit;
 
 namespace FamilyShield.Agent.Tests;
@@ -92,7 +93,73 @@ public sealed class Installer625Tests
         Assert.Contains("WIX_ACCOUNT_ADMINISTRATORS", wxs);
         Assert.Contains("WIX_ACCOUNT_USERS", wxs);
         Assert.Contains("Exclude Files=\"$(var.PublishDir)\\agent.config.json\"", wxs);
-        Assert.Contains("Exclude Files=\"$(var.PublishDir)\\reset-proxy.bat\"", wxs);
+        // #624: the old reset tool is gone from the build itself, so there is nothing left to leave out.
+        Assert.False(File.Exists(Path.Combine(LocateDesktopRoot(), "reset-proxy.bat")));
+    }
+
+    // #624. Mutants: run the clean-up while the service still holds the filter; after its files have gone; on a repair;
+    // as the person who removes OSRA; let a failure block the removal.
+    [Fact]
+    public void RemovalHandsDnsAndBrowserSettingsBackBeforeTheFilesGo()
+    {
+        var wxs = ReadWxs();
+        Assert.Contains("OSRA.Service.exe&quot; --uninstall-cleanup", wxs);
+        // Mutant: also when an update removes the old version, and with that every site is open until the new service runs.
+        Assert.Contains("<Custom Action=\"WebFilterCleanup\" After=\"PutRecordBack\" Condition=\"REMOVE=&quot;ALL&quot; AND NOT UPGRADINGPRODUCTCODE\" />", wxs);
+        var action = wxs[wxs.IndexOf("<CustomAction Id=\"WebFilterCleanup\"", StringComparison.Ordinal)..];
+        action = action[..action.IndexOf("/>", StringComparison.Ordinal)];
+        Assert.Contains("Execute=\"deferred\"", action);
+        Assert.Contains("Impersonate=\"no\"", action);
+        Assert.Contains("Return=\"ignore\"", action);
+    }
+
+    // #624. Mutants: ask after the service was stopped; give the internet back only after steps that can fail; take the hold away
+    // when an update removes the old version; let one of the steps stop a removal; run them as the person who removes OSRA.
+    [Fact]
+    public void TheRemovalsOwnStepsComeFirstAndNeverStopIt()
+    {
+        var wxs = ReadWxs();
+        const string removed = "Condition=\"REMOVE=&quot;ALL&quot; AND NOT UPGRADINGPRODUCTCODE\" />";
+        // Mutant: without this file Windows looks for .NET Framework 2.0, and then none of the steps runs.
+        Assert.Contains("<supportedRuntime version=\"v4.0\"", File.ReadAllText(Path.Combine(LocateDesktopRoot(), "installer", "WayOut", "CustomAction.config")));
+        Assert.Contains("<Content Include=\"CustomAction.config\" />", File.ReadAllText(Path.Combine(LocateDesktopRoot(), "installer", "WayOut", "OSRA.WayOut.csproj")));
+        Assert.Contains("<Custom Action=\"CheckService\" After=\"InstallInitialize\" " + removed, wxs);
+        Assert.Contains("<Custom Action=\"GiveInternetBack\" After=\"CheckService\" " + removed, wxs);
+        // Mutant: after the service's clean-up, which then has no record of a list that Windows brought back.
+        Assert.Contains("<Custom Action=\"PutRecordBack\" After=\"StopServices\" " + removed, wxs);
+        Assert.Contains("<Custom Action=\"SayWhatStays\" After=\"WebFilterCleanup\" " + removed, wxs);
+        foreach (var step in new[] { "CheckService", "GiveInternetBack", "PutRecordBack", "SayWhatStays" })
+            Assert.Contains($"<CustomAction Id=\"{step}\" BinaryRef=\"WayOut\" DllEntry=\"{step}\" Execute=\"deferred\" Impersonate=\"no\" Return=\"ignore\" />", wxs);
+    }
+
+    // #624. Whether the tray ends and comes back is tried on a real installation. Mutants: close it only for the person who
+    // removes OSRA; close it after the files; let a failure block the removal; let Windows Installer ask about it.
+    [Fact]
+    public void RemovalAndUpdateCloseTheTrayForEverybody()
+    {
+        var wxs = ReadWxs();
+        Assert.Contains("<Custom Action=\"CloseTray\" After=\"WebFilterCleanup\" Condition=\"REMOVE=&quot;ALL&quot;\" />", wxs);
+        Assert.Contains("<Property Id=\"MSIRESTARTMANAGERCONTROL\" Value=\"Disable\" />", wxs);
+        var action = wxs[wxs.IndexOf("<CustomAction Id=\"CloseTray\"", StringComparison.Ordinal)..];
+        action = action[..action.IndexOf("/>", StringComparison.Ordinal)];
+        Assert.Contains("Execute=\"deferred\"", action);
+        Assert.Contains("Impersonate=\"no\"", action);
+        Assert.Contains("Return=\"ignore\"", action);
+    }
+
+    // #2287. The limit itself is tried on a real installation in run-windows-msi-lifecycle.ps1. Mutants: other words; a build
+    // number on the page; ask only one of the two numbers.
+    [Fact]
+    public void AWindowsThatIsTooOldIsToldInPlainWordsWhatToDo()
+    {
+        var launch = System.Xml.Linq.XDocument.Parse(ReadWxs()).Descendants().Single(element => element.Name.LocalName == "Launch");
+        var message = launch.Attribute("Message")!.Value;
+        Assert.Equal("Update Windows first\r\n\r\nOSRA Kids needs Windows 11, or Windows 10 with all its updates. "
+            + "Open Windows Update, install everything it offers, then start this installer again.", message);
+        var condition = launch.Attribute("Condition")!.Value;
+        Assert.StartsWith("Installed OR ", condition);
+        Assert.Contains("OSRAWINDOWSBUILD >= 22000", condition);
+        Assert.Contains("OSRAWINDOWSBUILD = 19045 AND OSRAWINDOWSUPDATE AND", condition);
     }
 
     [Fact]
@@ -118,6 +185,34 @@ public sealed class Installer625Tests
         Assert.Contains("[ValidateSet('win-x64', 'win-arm64')]", script);
         Assert.Contains("WixToolset.Util.wixext/5.0.2", script);
         Assert.Contains("OSRA-Kids-$Version-$RuntimeIdentifier-unsigned.msi", script);
+    }
+
+    // #2210. Mutants: leave one project on another .NET; raise the packages and not the oldest .NET the installer accepts,
+    // or the other way round; let a newer SDK on the computer build it.
+    [Fact]
+    public void EveryProjectThePackagesAndTheInstallerAgreeOnTheDotNetVersion()
+    {
+        var root = LocateDesktopRoot();
+        var projects = Directory.GetFiles(root, "*.csproj", SearchOption.AllDirectories)
+            .Where(path => !path.Contains($"{Path.DirectorySeparatorChar}artifacts{Path.DirectorySeparatorChar}"))
+            .Select(File.ReadAllText).ToList();
+        // The removal's own steps (#624) must run without any .NET of ours, so they use the one that belongs to Windows.
+        var wayOut = Assert.Single(projects, project => project.Contains("<AssemblyName>OSRA.WayOut</AssemblyName>"));
+        Assert.Contains("<TargetFramework>net48</TargetFramework>", wayOut);
+        projects.Remove(wayOut);
+        Assert.Equal(6, projects.Count);
+        Assert.All(projects, project => Assert.Contains("<TargetFramework>net10.0-windows</TargetFramework>", project));
+
+        var script = File.ReadAllText(Path.Combine(root, "installer", "Build-Msi.ps1"));
+        var oldest = Regex.Match(script, @"\$minimumRuntime = \[version\]'(10\.0\.\d+)'").Groups[1].Value;
+        var packages = projects.SelectMany(project => Regex.Matches(project,
+            "Include=\"Microsoft\\.(?:Extensions|Data)\\.[^\"]+\" Version=\"([^\"]+)\"")).Select(match => match.Groups[1].Value).ToList();
+        Assert.Equal(5, packages.Count);
+        Assert.All(packages, version => Assert.Equal(oldest, version));
+
+        var sdk = File.ReadAllText(Path.Combine(root, "global.json"));
+        Assert.Contains("\"version\": \"10.0.100\"", sdk);
+        Assert.Contains("\"rollForward\": \"latestFeature\"", sdk);
     }
 
     [Fact]

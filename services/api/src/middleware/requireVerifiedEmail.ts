@@ -37,7 +37,7 @@ export async function loadEmailVerificationState(req: FastifyRequest): Promise<E
 export const isRequiredUnverified = (state: EmailVerificationState | null): boolean =>
   state !== null && state.required && !state.verified;
 
-/** preHandler (after requireParent): every account, legacy included, must have verified mail. Billing, co-parent invites. */
+/** preHandler (after requireParent): every account, legacy included, must have verified mail. Billing. */
 export async function requireVerifiedEmail(req: FastifyRequest, reply: FastifyReply): Promise<void> {
   const state = await loadEmailVerificationState(req);
   if (!state) {
@@ -55,36 +55,48 @@ export async function requireVerifiedEmailWhenRequired(req: FastifyRequest, repl
 }
 
 /**
- * Child-data reads (ADR-0051 §4): GETs under these prefixes return child, device or activity data. `/v1/family/me`
- * is not here on purpose: it stays the bootstrap/banner response and redacts its own child collections.
+ * What a parent whose required address isn't confirmed can neither read nor change: everything about a child, a device
+ * or an alert, the ticket for the live connection, and the push address, because pushes carry whole alerts. A new route
+ * under one of these paths is covered without a line of its own. `/v1/family/me` isn't here on purpose: it stays the
+ * bootstrap response and redacts its own child collections. Sign-in, confirming the address, invitations, and deleting
+ * the account or the family stay open.
  */
-export const CHILD_DATA_READ_PREFIXES = [
+export const CONFIRMED_ADDRESS_PATHS = [
   "/v1/alerts",
+  "/v1/help-requests",
   "/v1/location",
   "/v1/reports",
   "/v1/digests",
   "/v1/social",
   "/v1/insights",
   "/v1/devices",
+  "/v2/devices",
   "/v1/rules",
   "/v1/controls",
   "/v1/content",
   "/v1/family/children",
   "/v1/family/export",
+  "/v1/ws-ticket",
 ] as const;
 
-export function isChildDataRead(method: string, url: string): boolean {
-  if (method !== "GET") return false;
-  const path = url.split("?")[0];
-  return CHILD_DATA_READ_PREFIXES.some((prefix) => path === prefix || path.startsWith(`${prefix}/`));
+/** Taking something back stays possible: refusing a phone, withdrawing a consent, signing a phone off from pushes. */
+export const ALWAYS_OPEN = new Set(["POST /v1/devices/pair/claims/:claimId/deny", "POST /v1/family/children/:id/consent/revoke"]);
+export const ALSO_COVERED = new Set(["POST /v1/me/push-token"]);
+
+/** `route` is the registered pattern of the route that will answer (`req.routeOptions.url`), not the request's address. */
+export function needsConfirmedAddress(method: string, route: string | undefined): boolean {
+  if (!route) return false;
+  const name = `${method} ${route}`;
+  if (ALWAYS_OPEN.has(name)) return false;
+  return ALSO_COVERED.has(name) || CONFIRMED_ADDRESS_PATHS.some((path) => route === path || route.startsWith(`${path}/`));
 }
 
 /**
  * Global preHandler, registered after `sessionGuardHook` (which verified the JWT): a parent token on a required,
- * unverified account gets 403 on child-data reads. Device tokens and unauthenticated requests are untouched.
+ * unverified account gets 403 there. Device tokens and unauthenticated requests are untouched.
  */
-export async function emailVerificationReadGuard(req: FastifyRequest, reply: FastifyReply): Promise<void> {
-  if (!isChildDataRead(req.method, req.url)) return;
+export async function emailVerificationGuard(req: FastifyRequest, reply: FastifyReply): Promise<void> {
+  if (!needsConfirmedAddress(req.method, req.routeOptions.url)) return;
   const user = req.user as { role?: string; sub?: string } | undefined;
   if (user?.role !== "parent" || !user.sub) return;
   if (isRequiredUnverified(await loadEmailVerificationState(req))) {

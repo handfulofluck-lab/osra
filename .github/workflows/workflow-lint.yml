@@ -97,6 +97,13 @@ jobs:
           node scripts/check-ci-paths.mjs --selftest
           node scripts/check-ci-paths.mjs
 
+      - name: The full-test gate decides as its cases say, and its job table equals the workflows (osra#2100)
+        # scripts/full-test-jobs.json lists the jobs a pull request owes. If a workflow gains, loses, renames or
+        # switches off a job and the table doesn't follow, this is red, so a test can't leave unnoticed.
+        run: |
+          node scripts/full-test-gate.mjs --selftest
+          node scripts/full-test-gate.mjs --check
+
       - name: CI-cost guardrails - iOS paths, weekly schedules, concurrency and Gradle cache (#613)
         # The cheaper-CI edits are structural contracts: ios-ci pushes main-only with its exact path
         # list, seven schedules are weekly Monday, the nine PR suites keep cancel-in-progress, and the
@@ -373,6 +380,9 @@ jobs:
 
       - name: CI test signing is main-scoped and its fingerprint guard fails closed (#1418)
         run: node --test scripts/check-ci-test-signing.mjs scripts/check-staging-update-manifest.mjs
+
+      - name: Uploads to Google Play have no stored key and work only from main (#741)
+        run: node --test scripts/check-play-sign-in.mjs
 
       - name: The staging Parent APK proof is synthetic-only and never a public artifact
         # The build helper also runs on the private channel with real configuration. CI proves the

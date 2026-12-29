@@ -201,6 +201,7 @@ class SearchAlertWordsSection extends ConsumerWidget {
                               primary.createdAt!,
                               l10n: l10n,
                               localeName: context.localeName,
+                              use24Hour: MediaQuery.alwaysUse24HourFormatOf(context),
                               now: nowProvider?.call(),
                             ),
                             style: theme.textTheme.bodySmall
@@ -225,12 +226,9 @@ class SearchAlertWordsSection extends ConsumerWidget {
                         runSpacing: AppSpace.xs,
                         children: [
                           for (final tag in primary.concernTypes)
-                            FittingChip(
+                            WholeNameChip(
                               l10n.searchRiskCategory(tag),
-                              materialTapTargetSize:
-                                  MaterialTapTargetSize.shrinkWrap,
-                              backgroundColor:
-                                  primarySev.withValues(alpha: 0.14),
+                              color: primarySev.withValues(alpha: 0.14),
                               side: BorderSide(
                                   color: primarySev.withValues(alpha: 0.35)),
                               style: theme.textTheme.labelMedium?.copyWith(
@@ -340,6 +338,7 @@ class _AdditionalSearchRow extends StatelessWidget {
                       item.createdAt!,
                       l10n: l10n,
                       localeName: context.localeName,
+                      use24Hour: MediaQuery.alwaysUse24HourFormatOf(context),
                       now: nowProvider?.call(),
                     ),
                     style: theme.textTheme.bodySmall
@@ -363,9 +362,8 @@ class _AdditionalSearchRow extends StatelessWidget {
                 runSpacing: AppSpace.xs,
                 children: [
                   for (final tag in item.concernTypes)
-                    FittingChip(
+                    WholeNameChip(
                       l10n.searchRiskCategory(tag),
-                      materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
                       style: theme.textTheme.labelSmall,
                     ),
                 ],
