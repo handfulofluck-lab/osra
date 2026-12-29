@@ -6333,6 +6333,16 @@ class AppLocalizationsAr extends AppLocalizations {
   }
 
   @override
+  String alertCrossingWasAt(String time) {
+    return 'كان ذلك الساعة $time.';
+  }
+
+  @override
+  String alertCrossingWasOn(String date, String time) {
+    return 'كان ذلك يوم $date الساعة $time.';
+  }
+
+  @override
   String alertBodySocialConcern(String app) {
     return 'تم رصد تنبيه أمان في $app.';
   }

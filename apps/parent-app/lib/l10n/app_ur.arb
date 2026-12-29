@@ -1612,6 +1612,8 @@
   "alertBodyDeviceSilent": "{model} نے {minutes} منٹ سے رپورٹ نہیں بھیجی۔",
   "alertBodyGeofenceEnter": "آپ کا بچہ {label} میں داخل ہوا۔",
   "alertBodyGeofenceExit": "آپ کا بچہ {label} سے نکل گیا۔",
+  "alertCrossingWasAt": "یہ بوقت {time} ہوا۔",
+  "alertCrossingWasOn": "یہ {date}، بوقت {time} ہوا۔",
   "alertBodySocialConcern": "{app} میں حفاظتی تشویش کی نشاندہی ہوئی۔",
   "alertBodyYouTubeFlagged": "ایک نشان زد YouTube ویڈیو دیکھی گئی۔",
   "phoneWhatsAppIntro": "ہم اس نمبر پر WhatsApp کے ذریعے 6 ہندسوں کا کوڈ بھیجیں گے۔",

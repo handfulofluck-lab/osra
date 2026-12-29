@@ -57,6 +57,7 @@ import {
   MFA_RESET_REQUEST_WINDOW_MS,
   MFA_RESET_WITNESS_DEADLINE_MS,
   OPEN_RESET_STATES,
+  cancelOpenResets,
   clearResetCodePayloads,
   generateResetCode,
   hashResetCode,
@@ -560,21 +561,7 @@ export async function authRoutes(app: FastifyInstance) {
     // here, before any session is minted, and `complete` refuses a cancelled request. This covers a
     // request still waiting for its mailbox click as well as one inside the 72-hour window: a parent
     // who signs in has no reason to keep either alive.
-    // #305 review: a cancelled request must not keep a live code on the child's phone for its
-    // remaining 10 minutes. The ids are read first because `updateMany` does not return them.
-    const openBeforeSignIn = (await prisma.mfaResetRequest.findMany({
-      where: { parentId: parent.id, state: { in: [...OPEN_RESET_STATES] } },
-      select: { id: true },
-    })) ?? [];
-    await prisma.mfaResetRequest.updateMany({
-      where: { parentId: parent.id, state: { in: [...OPEN_RESET_STATES] } },
-      data: { state: "cancelled_by_signin", cancelledReason: "signin", outcomeAt: new Date() },
-    });
-    for (const open of openBeforeSignIn) {
-      await clearResetCodePayloads(open.id).catch((err) =>
-        req.log.warn({ err, requestId: open.id }, "[mfa-reset] could not clear the code of a cancelled request"),
-      );
-    }
+    await cancelOpenResets(parent.id, "signin", req.log);
     // osra-security#151: the session is issued only against the row whose password was checked above.
     const session = await mintFencedSession(parent);
     if (!session) return reply.code(401).send({ error: "invalid_credentials" });
@@ -2395,20 +2382,7 @@ export async function authRoutes(app: FastifyInstance) {
       await fillFamilyTimeZone(parent.familyId, zone).catch((err) => req.log.warn({ err }, "timezone fill failed"));
     }
 
-    const openBeforeSignIn =
-      (await prisma.mfaResetRequest.findMany({
-        where: { parentId: parent.id, state: { in: [...OPEN_RESET_STATES] } },
-        select: { id: true },
-      })) ?? [];
-    await prisma.mfaResetRequest.updateMany({
-      where: { parentId: parent.id, state: { in: [...OPEN_RESET_STATES] } },
-      data: { state: "cancelled_by_signin", cancelledReason: "signin", outcomeAt: new Date() },
-    });
-    for (const open of openBeforeSignIn) {
-      await clearResetCodePayloads(open.id).catch((err) =>
-        req.log.warn({ err, requestId: open.id }, "[mfa-reset] could not clear the code of a cancelled request"),
-      );
-    }
+    await cancelOpenResets(parent.id, "signin", req.log);
 
     const session = await mintFencedSession(snapshot);
     if (!session) return reply.code(401).send({ error: "invalid_or_expired_challenge" });

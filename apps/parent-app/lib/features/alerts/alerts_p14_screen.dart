@@ -26,6 +26,7 @@ import 'alert_detail_screen.dart';
 import 'alerts_overflow_menu.dart';
 import 'alerts_screen.dart' show AlertsScreen, mergeAlertsInPlace;
 import 'app_alert_presentation.dart';
+import 'late_crossing_text.dart';
 import 'suggestive_site_action.dart';
 
 /// Feature flag for P-14 Alerts list (#1231).
@@ -851,7 +852,7 @@ class _P14AlertRowCard extends ConsumerWidget {
         viewerIsOwner:
             ref.watch(familyProvider).valueOrNull?.parent.role == 'owner',
       );
-      if (body.isNotEmpty) subtitle = body;
+      if (body.isNotEmpty) subtitle = withCrossingTime(context, alert, body, now: now);
     }
 
     final level = p14LevelForSeverity(alert.severity);
