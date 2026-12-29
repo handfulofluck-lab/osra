@@ -19,13 +19,18 @@ import { authHeader, buildApp, prismaMock, resetPrismaMock } from "./helpers.js"
  */
 
 const store = vi.hoisted(() => new Map<string, string>());
+/** When a key ends, as in Redis: a mark that is gone notes nothing. */
+const endsAt = vi.hoisted(() => new Map<string, number>());
 vi.mock("../src/db.js", async () => ({ prisma: (await import("./helpers.js")).prismaMock }));
 vi.mock("../src/redis.js", () => {
   const redis = {
-    get: async (k: string) => store.get(k) ?? null,
+    get: async (k: string) => ((endsAt.get(k) ?? Infinity) > Date.now() ? store.get(k) ?? null : null),
     set: async (k: string, v: string, ...args: unknown[]) => {
       if (args.includes("NX") && store.has(k)) return null;
       store.set(k, v);
+      const ex = args.indexOf("EX");
+      if (ex >= 0) endsAt.set(k, Date.now() + Number(args[ex + 1]) * 1000);
+      else endsAt.delete(k);
       return "OK";
     },
     incr: async (k: string) => { const n = Number(store.get(k) ?? "0") + 1; store.set(k, String(n)); return n; },
@@ -97,6 +102,7 @@ beforeEach(async () => {
   vi.useFakeTimers({ toFake: ["Date"], now: START });
   resetPrismaMock();
   store.clear();
+  endsAt.clear();
   vi.mocked(argon2.verify).mockReset().mockImplementation(async (_h, given) => given === PASSWORD);
   parents = [{ ...OWNER }];
   membersChangedAt = new Date(START.getTime() - 20 * DAY);
@@ -336,6 +342,15 @@ describe("#2400 deletion without the authenticator, after 14 days", () => {
       await inApp(OWNER.id);
       expect((await tick(14 * DAY)).deleted).toBe(0);
       expect(rows[0]!.state).toBe("ended_used");
+      expect(deleted()).toBe(false);
+    });
+    it.each([1, 13, 20])("also while the job stands still for %s days", async (days) => {
+      await start();
+      await tick(HOUR);
+      vi.setSystemTime(START.getTime() + HOUR + days * DAY);
+      await inApp(OWNER.id);
+      expect(rows[0]!.state).toBe("ended_used");
+      for (const at of [days * DAY + 2 * HOUR, 21 * DAY, 23 * DAY]) await tick(at);
       expect(deleted()).toBe(false);
     });
     it("a request that is refused doesn't count", async () => {
