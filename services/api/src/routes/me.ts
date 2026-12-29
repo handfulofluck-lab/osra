@@ -7,7 +7,7 @@ import { refusedAfterReset } from "../lib/resetWait.js";
 import { SUGGESTIVE_SITE_CATEGORY, suggestiveSiteAlertsEnabled } from "../lib/siteNames.js";
 import { registerParentPushToken, type ParentSessionClaims } from "../lib/sessions.js";
 import { confirmedOutside } from "../lib/restoreRecord.js";
-import { ReauthSchema, checkReauth, consentHeldElsewhere, eraseParentAccount } from "../lib/accountDeletion.js";
+import { ReauthSchema, checkReauth, eraseParentAccount } from "../lib/accountDeletion.js";
 import { TRAINING_CONSENT_PURPOSE, lockTrainingParent, purgeTrainingFeedbackForParent } from "../lib/trainingFeedback.js";
 import { AUTH_RATE_LIMIT } from "../lib/rateLimits.js";
 import {
@@ -331,8 +331,7 @@ export async function meRoutes(app: FastifyInstance) {
    * whole family instead (`DELETE /v1/family`), so here they get `409 owner_must_delete_family`:
    * ownership transfer is a later feature, and a family with no owner could not be managed or deleted.
    *
-   * Same re-authentication as the family deletion: `{ password, mfaCode? }`, `401 reauth_failed`, and
-   * `409 consent_records_held` for a parent who gave consent in an earlier family (`consentHeldElsewhere`).
+   * Same re-authentication as the family deletion: `{ password, mfaCode? }`, `401 reauth_failed`.
    */
   app.delete("/", { preHandler: requireParent, config: { rateLimit: AUTH_RATE_LIMIT } }, async (req, reply) => {
     const parsed = ReauthSchema.safeParse(req.body);
@@ -344,9 +343,6 @@ export async function meRoutes(app: FastifyInstance) {
     const refusal = await checkReauth(parent, parsed.data);
     if (refusal) return reply.code(401).send({ error: refusal });
     if (await refusedAfterReset(parent.id, reply)) return reply;
-    if (await consentHeldElsewhere(parent.id, parent.familyId)) {
-      return reply.code(409).send({ error: "consent_records_held" });
-    }
     return reply.code(200).send({ ...(await eraseParentAccount(parent)), ...(await confirmedOutside(parent.id)) });
   });
 }

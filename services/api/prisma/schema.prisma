@@ -1245,7 +1245,7 @@ model ParentConsentEvent {
 model ConsentRecord {
   id                String   @id @default(dbgenerated("gen_random_uuid()"))
   childId           String
-  /// Who gave it. No relation on purpose (0110): the record belongs to the child and goes with the child, also when
+  /// Who gave it. No relation on purpose (0111): the record belongs to the child and goes with the child, also when
   /// this parent's account is gone.
   parentId          String
   method            String
