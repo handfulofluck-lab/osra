@@ -310,6 +310,26 @@ describeDatabase("a phone opened with the parent PIN for a chosen time, on real 
     }
   });
 
+  /** Mutant: count that Unlock as done -> the app reads "locked" while the phone is open, and hears of no return. */
+  it("the Lock that a waiting Unlock never ended opens with the PIN and comes back", async () => {
+    const d = await phone(["lock"], 60);
+    await command(d.id, "unlock", -30);
+    const id = await open(d, 0);
+    expect(await opening(d)).toMatchObject({ ended: ["lock"], openUntil: at(15) });
+    // The newest of the pair is the opening itself, not the Unlock that ran out.
+    const newest = await prisma.deviceCommand.findFirst({ where: { deviceId: d.id, type: { in: LOCK } }, orderBy: { createdAt: "desc" } });
+    expect(newest).toMatchObject({ type: "unlock", status: "acked", result: { reason: "parent_pin" } });
+    await relock(d, id, 15);
+    expect(await state(d, LOCK)).toMatchObject({ type: "lock", createdAt: at(15) });
+    expect((await opening(d))!.lockedAgainAt).toEqual(at(15));
+
+    // Fetched but not confirmed: the phone may have run it, so nothing says that a Lock was left.
+    const fetched = await phone(["lock"], 60);
+    await command(fetched.id, "unlock", -30, "delivered");
+    await open(fetched, 0);
+    expect(await opening(fetched)).toMatchObject({ ended: [] });
+  });
+
   it("an unknown id changes nothing, and the end of protection removes the opening", async () => {
     const d = await phone(["lock"]);
     await open(d, 0);

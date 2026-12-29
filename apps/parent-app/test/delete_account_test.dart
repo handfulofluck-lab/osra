@@ -137,6 +137,17 @@ void main() {
     expect(find.byKey(const ValueKey('deleteAccountSubmit')), findsOneWidget);
   });
 
+  testWidgets('R4b in the 24 hours after a completed reset it says from when it works', (tester) async {
+    final api = fakeApi(
+      onDelete: (_) => const FakeHttpError(409, {'error': 'recent_two_step_reset', 'retryAt': '2026-12-29T10:30:00.000Z'}),
+    );
+    await pumpScreen(tester, api);
+    await confirmWith(tester, 'qa@osratech.com');
+
+    expect(find.textContaining('Two-step verification was reset on your account.'), findsOneWidget);
+    expect(find.byKey(const ValueKey('deleteAccountSubmit')), findsOneWidget);
+  });
+
   testWidgets('R5 while the overview is in flight the screen shows a spinner and neither copy', (tester) async {
     // Through the real screen and provider: the overview answers only when the row says so. Mutant:
     // default the overview (or the scope) while loading and a deletion copy appears before the role

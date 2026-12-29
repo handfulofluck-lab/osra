@@ -16,6 +16,7 @@ import '../../providers/auth_provider.dart';
 import '../../providers/family_provider.dart';
 import '../../providers/social_provider.dart';
 import '../../theme/app_tokens.dart';
+import '../../widgets/fitting_text.dart';
 import '../coach/coach_card_section.dart';
 import '../coach/coach_content.dart';
 import '../social/chat_identity_uncertainty.dart';
@@ -273,9 +274,9 @@ class _AlertDetailP15BodyState extends ConsumerState<AlertDetailP15Body> {
             ),
             const SizedBox(width: AppSpace.sm),
             Expanded(
-              child: Text(
+              child: WholeWordText(
                 title,
-                key: const ValueKey('p15Title'),
+                textKey: const ValueKey('p15Title'),
                 style: theme.textTheme.titleLarge?.copyWith(
                   color: tokens.onSurface,
                   fontWeight: FontWeight.w700,
@@ -299,12 +300,10 @@ class _AlertDetailP15BodyState extends ConsumerState<AlertDetailP15Body> {
               ),
             ),
             if (appLabel != null)
-              Chip(
+              WholeNameChip(
+                ltrIsolate(appLabel),
                 key: const ValueKey('p15AppChip'),
-                visualDensity: VisualDensity.compact,
-                materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                avatar: Icon(socialAppIcon(appKey), size: 16),
-                label: Text(ltrIsolate(appLabel)),
+                icon: socialAppIcon(appKey),
               ),
           ],
         ),
