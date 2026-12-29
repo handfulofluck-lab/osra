@@ -614,10 +614,10 @@
   "forgotPasswordNetwork": "OSRA سے رابطہ نہیں ہو سکا۔ اپنا کنکشن چیک کریں اور دوبارہ کوشش کریں۔",
   "mfaEnabledOtherDevicesSignedOut": "دو مرحلہ توثیق فعال ہے۔ آپ کی دیگر ڈیوائسز سے سائن آؤٹ کر دیا گیا ہے۔",
   "mfaReauthTitle": "اپنی شناخت کی تصدیق کریں",
-  "mfaReauthExplanation": "اپنا پاس ورڈ یا موجودہ توثیق کار کوڈ درج کریں۔",
   "mfaReauthCode": "توثیق کار کوڈ",
   "mfaReauthRequired": "اپنا پاس ورڈ یا موجودہ توثیق کار کوڈ درج کریں۔",
   "mfaReauthFailed": "یہ پاس ورڈ یا کوڈ قبول نہیں کیا گیا۔",
+  "mfaReauthBoth": "اپنا پاس ورڈ اور موجودہ توثیق کار کوڈ درج کریں۔",
   "mfaReauthPasswordExplanation": "نئے ریکوری کوڈز بنانے کے لیے اپنے اکاؤنٹ کا پاس ورڈ درج کریں۔",
   "mfaReauthPasswordRequired": "اپنا پاس ورڈ درج کریں۔",
   "mfaReauthPasswordFailed": "یہ پاس ورڈ قبول نہیں کیا گیا۔",
@@ -631,7 +631,7 @@
   "mfaVerify": "دو مرحلہ توثیق فعال کریں",
   "mfaVerifying": "جانچ جاری ہے…",
   "mfaInvalidCode": "یہ کوڈ قبول نہیں کیا گیا۔ اپنے فون کا وقت چیک کریں اور اگلا کوڈ آزمائیں۔",
-  "mfaNotEnrolled": "سیٹ اپ دوبارہ شروع کریں — ابھی کوئی توثیق کار رجسٹر نہیں ہے۔",
+  "mfaNotEnrolled": "یہ سیٹ اپ اب کام نہیں کرتا۔ دوبارہ شروع کریں۔",
   "mfaSessionError": "آپ کا سیشن ختم ہو گیا۔ دوبارہ سائن ان کریں اور پھر کوشش کریں۔",
   "mfaRecoveryExpired": "بازیافت کا یہ سیشن ختم ہو گیا ہے۔ بازیافت دوبارہ شروع کریں۔",
   "mfaTooManyAttempts": "بہت زیادہ کوششیں ہو گئیں۔ ایک منٹ انتظار کریں اور دوبارہ کوشش کریں۔",
@@ -948,6 +948,10 @@
   "alertPushBodyGeneric": "تفصیلات دیکھنے کے لیے OSRA کھولیں۔\nہر وقت آپ کے خاندان کا تحفظ۔",
   "alertSosWhereMinutes": "{n, plural, =1{آخری مقام: {coords}، 1 منٹ پہلے} other{آخری مقام: {coords}، {n} منٹ پہلے}}",
   "alertSosWhereHours": "{n, plural, =1{آخری مقام: {coords}، 1 گھنٹے سے زیادہ پہلے} other{آخری مقام: {coords}، {n} گھنٹوں سے زیادہ پہلے}}",
+  "alertSosLocationNoTime": "اس مقام کا وقت معلوم نہیں۔ نقشے پر دیکھنے کے لیے ٹیپ کریں۔",
+  "alertSosWhereNoTime": "آخری مقام: {coords}۔ اس مقام کا وقت معلوم نہیں۔",
+  "alertSosPressedWhen": "SOS {when} دبایا گیا۔",
+  "alertSosPressedLate": "SOS {when} دبایا گیا۔ الرٹ دیر سے پہنچا۔",
   "alertSosLocationMinutes": "{n, plural, =1{1 منٹ پہلے کا مقام۔ نقشے پر دیکھنے کے لیے ٹیپ کریں۔} other{{n} منٹ پہلے کا مقام۔ نقشے پر دیکھنے کے لیے ٹیپ کریں۔}}",
   "alertSosLocationHours": "{n, plural, =1{1 گھنٹے سے زیادہ پہلے کا مقام۔ نقشے پر دیکھنے کے لیے ٹیپ کریں۔} other{{n} گھنٹوں سے زیادہ پہلے کا مقام۔ نقشے پر دیکھنے کے لیے ٹیپ کریں۔}}",
   "alertLocationAccuracy": "تقریباً {m} میٹر تک درست",
@@ -1574,6 +1578,14 @@
   "alertBodyGrooming": "ممکنہ گرومنگ کی نشاندہی ہوئی۔ جائزہ لینے کے لیے OSRA کھولیں۔",
   "alertBodyTamper": "OSRA کے تحفظ کو آپ کی توجہ درکار ہے۔ کیا ہوا یہ دیکھنے کے لیے OSRA کھولیں۔",
   "alertBodyAgentUpdated": "ایک فون پر OSRA Kids اپ ڈیٹ ہوا۔",
+  "alertBodyAgentUpdatedVersioned": "ایک فون پر OSRA Kids کو بلڈ {build} پر اپ ڈیٹ کر دیا گیا۔",
+  "@alertBodyAgentUpdatedVersioned": {
+    "placeholders": {
+      "build": {
+        "type": "String"
+      }
+    }
+  },
   "alertBodyDeviceReplaced": "{newModel} دوبارہ OSRA سے منسلک ہوا اور اس کا پرانا اندراج ہٹا دیا گیا۔ اگر یہ آپ نے نہیں کیا تو اپنے بچے کی ڈیوائسز چیک کریں۔",
   "alertBodyVpnDetected": "ایک ایسا VPN ملا ہے جو OSRA کے تحفظ کو بائی پاس کر سکتا ہے۔",
   "alertBodyAppFirstUsed": "{child} کے فون پر {app} پہلی بار کھولی گئی۔",
@@ -1638,7 +1650,23 @@
   },
   "alertTitleUpdateBlockedGeneric": "آپ کے بچے کے فون پر OSRA Kids کی اپ ڈیٹ درکار ہے",
   "alertBodyUpdateBlocked": "فون OSRA Kids کو خودکار طور پر اپ ڈیٹ نہیں کر سکا۔ اس فون پر OSRA Kids کھولیں اور اپ ڈیٹ کی ہدایات پر عمل کریں۔",
+  "alertBodyUpdateBlockedVersioned": "فون OSRA Kids کا بلڈ {build} خود انسٹال نہیں کر سکا۔ اس فون پر OSRA Kids کھولیں اور “انسٹال جاری رکھیں” پر ٹیپ کریں۔",
+  "@alertBodyUpdateBlockedVersioned": {
+    "placeholders": {
+      "build": {
+        "type": "String"
+      }
+    }
+  },
   "alertBodyUpdateNotificationsBlocked": "اس فون پر OSRA Kids کی اطلاعات بند ہیں۔ اپ ڈیٹ جاری رکھنے کے لیے وہاں OSRA Kids کھولیں۔",
+  "alertBodyUpdateNotificationsBlockedVersioned": "اس فون پر OSRA Kids کی اطلاعات بند ہیں، اس لیے بلڈ {build} انتظار میں ہے۔ وہاں OSRA Kids کھولیں اور “انسٹال جاری رکھیں” پر ٹیپ کریں۔",
+  "@alertBodyUpdateNotificationsBlockedVersioned": {
+    "placeholders": {
+      "build": {
+        "type": "String"
+      }
+    }
+  },
   "alertBodyUpdateVerificationRefused": "Android نے تصدیق کے دوران OSRA Kids کی اپ ڈیٹ روک دی۔ اپ ڈیٹ دیکھنے کے لیے اس فون پر OSRA Kids کھولیں۔",
   "playProtectPairingCardTitle": "اگر Google Play Protect پوچھے",
   "playProtectPairingCardBody": "Google، Play Store سے باہر انسٹال کی جانے والی ایپس کی جانچ کرتا ہے۔ OSRA Kids محفوظ ہے؛ انسٹال یا اپ ڈیٹ کے دوران بہر حال انسٹال کریں پر ٹیپ کریں۔",
@@ -1924,6 +1952,45 @@
   "setupMonitoringInAppSearchOffNote": "اس پروفائل کے لیے آف ہے۔ آپ اسے کسی بھی وقت «سماجی نگرانی» میں تبدیل کر سکتے ہیں۔",
   "setupMonitoringInAppSearchLoading": "موجودہ سیٹنگ چیک کی جا رہی ہے…",
   "setupMonitoringInAppSearchLoadFailed": "موجودہ تلاش کی سیٹنگ لوڈ نہیں ہو سکی۔",
+  "planTitle": "فیملی پلان",
+  "planIntro": "ایک ہی پلان آپ کے خاندان کے تمام بچوں اور آلات کے لیے ہے۔",
+  "planActive": "آپ کا فیملی پلان فعال ہے۔",
+  "planRenewsOn": "تجدید کی تاریخ: {date}",
+  "planEndsOn": "ختم ہونے کی تاریخ: {date}",
+  "planAppStoreName": "App Store",
+  "planGrace": "آپ کی آخری ادائیگی نہیں ہو سکی۔ جلد {store} میں ادائیگی کا طریقہ اپ ڈیٹ کریں، ورنہ OSRA عارضی طور پر رک جائے گا اور آپ کے بچوں کے آلات محفوظ نہیں رہیں گے۔",
+  "planGraceCoParent": "آپ کے فیملی پلان کی آخری ادائیگی نہیں ہو سکی۔ خاندان کے مالک سے کہیں کہ جلد ادائیگی کا طریقہ اپ ڈیٹ کریں، ورنہ OSRA عارضی طور پر رک جائے گا اور آپ کے بچوں کے آلات محفوظ نہیں رہیں گے۔",
+  "planOnHold": "ادائیگی نہ ہونے کی وجہ سے OSRA عارضی طور پر رکا ہوا ہے۔ آپ کے بچوں کے آلات محفوظ نہیں ہیں۔ دوبارہ شروع کرنے کے لیے {store} میں ادائیگی کا طریقہ اپ ڈیٹ کریں۔ آلات جڑے رہیں گے۔",
+  "planOnHoldCoParent": "ایک ادائیگی نہ ہونے کی وجہ سے OSRA عارضی طور پر رکا ہوا ہے۔ آپ کے بچوں کے آلات محفوظ نہیں ہیں۔ خاندان کے مالک سے ادائیگی کا طریقہ اپ ڈیٹ کرنے کو کہیں۔ آلات جڑے رہیں گے۔",
+  "planPaused": "OSRA رکا ہوا ہے کیونکہ سبسکرپشن {store} میں روکی گئی ہے۔ آپ کے بچوں کے آلات محفوظ نہیں ہیں۔ دوبارہ شروع کرنے کے لیے سبسکرپشن وہیں سے بحال کریں۔",
+  "planPausedCoParent": "OSRA رکا ہوا ہے کیونکہ سبسکرپشن روکی گئی ہے۔ آپ کے بچوں کے آلات محفوظ نہیں ہیں۔ خاندان کے مالک سے اسے بحال کرنے کو کہیں۔",
+  "planPending": "آپ کی ادائیگی پر {store} میں ابھی کارروائی ہو رہی ہے۔ ادائیگی مکمل ہونے پر پلان شروع ہو جائے گا۔",
+  "planEnding": "آپ کا فیملی پلان {date} کو ختم ہو رہا ہے۔ اس کے بعد OSRA آپ کے بچوں کے آلات کی حفاظت نہیں کرے گا۔",
+  "planEnded": "آپ کا فیملی پلان ختم ہو گیا ہے۔ آپ کے بچوں کے آلات محفوظ نہیں ہیں۔",
+  "planNone": "آپ کے خاندان کا ابھی کوئی پلان نہیں ہے۔",
+  "planUnknown": "ایپ کا یہ ورژن آپ کا پلان نہیں دکھا سکتا۔ OSRA ایپ اپ ڈیٹ کریں۔",
+  "planMonthly": "ماہانہ",
+  "planYearly": "سالانہ",
+  "planPricePerMonth": "{price} فی مہینہ",
+  "planPricePerYear": "{price} فی سال",
+  "planSubscribe": "سبسکرائب کریں",
+  "planResubscribe": "دوبارہ سبسکرائب کریں",
+  "planAutoRenewNote": "سبسکرپشن خود بخود تجدید ہوتی رہے گی جب تک آپ اسے منسوخ نہ کریں۔ آپ کسی بھی وقت {store} میں منسوخ کر سکتے ہیں۔",
+  "planTermsLink": "استعمال کی شرائط",
+  "planPrivacyLink": "رازداری کی پالیسی",
+  "planRestore": "خریداریاں بحال کریں",
+  "planRestoreNone": "اس اسٹور اکاؤنٹ میں کوئی خریداری نہیں ملی۔",
+  "planManage": "{store} میں نظم کریں",
+  "planUpdatePayment": "ادائیگی اپ ڈیٹ کریں",
+  "planOtherStore": "یہ پلان {store} پر خریدا گیا تھا اور وہیں سے اس کا نظم ہوتا ہے۔",
+  "planOwnerOnly": "صرف خاندان کا مالک سبسکرائب یا پلان تبدیل کر سکتا ہے۔",
+  "planConfirmEmail": "پہلے اپنے ای میل پتے کی تصدیق کریں، پھر سبسکرائب کریں۔ آپ سے کوئی رقم نہیں لی گئی۔",
+  "planStoreUnavailable": "اس وقت {store} سے رابطہ نہیں ہو رہا۔ بعد میں دوبارہ کوشش کریں۔",
+  "planPurchaseFailed": "یہ عمل مکمل نہیں ہوا۔ اگر آپ کو {store} میں ادائیگی نظر آئے تو «خریداریاں بحال کریں» پر ٹیپ کریں۔",
+  "planConfirming": "آپ کی ادائیگی ہو گئی ہے اور ہم ابھی اس کی تصدیق کر رہے ہیں۔ دوبارہ ادائیگی نہ کریں۔",
+  "planCheckAgain": "دوبارہ چیک کریں",
+  "planOtherFamily": "یہ خریداری کسی دوسرے فیملی اکاؤنٹ کی ہے۔",
+  "planLoadFailed": "آپ کا پلان لوڈ نہیں ہو سکا۔",
   "commandResetPin": "PIN ری سیٹ کریں",
   "statusUnconfirmed": "ڈیوائس نے تصدیق نہیں کی",
   "resetPinTitle": "{device} پر PIN ری سیٹ کریں",
@@ -1940,6 +2007,8 @@
   "resetPinWaiting": "بھیج دیا گیا۔ آپ کے بچے کے فون کا انتظار ہے",
   "resetPinWaitingDetail": "فون کا آن اور انٹرنیٹ سے منسلک ہونا ضروری ہے۔ درخواست 15 منٹ بعد ختم ہو جاتی ہے۔",
   "resetPinChanged": "PIN تبدیل ہو گیا",
+  "resetPinStillOpen": "{name} کا فون پرانے PIN سے کھولا گیا تھا اور ہو سکتا ہے اب بھی کھلا ہو۔ آپ اسے ابھی لاک کر سکتے ہیں۔",
+  "resetPinLockNow": "ابھی لاک کریں",
   "resetPinNotDelivered": "فون تک نہیں پہنچا",
   "resetPinNotDeliveredDetail": "آپ کے بچے کے فون کو نیا PIN وقت پر نہیں ملا۔ پرانا PIN اب بھی کام کرتا ہے۔",
   "resetPinUnconfirmed": "تصدیق نہیں ہو سکی کہ PIN تبدیل ہوا یا نہیں",
@@ -2013,5 +2082,13 @@
   "alertTitlePinPaused": "اس کمپیوٹر پر والدین کا PIN موقوف ہے",
   "alertBodyPinPaused": "OSRA Kids اپنے PIN کی کوششوں کی گنتی نہیں پڑھ سکی۔ حفاظت کے لیے، والدین کا PIN 1 گھنٹے میں دوبارہ کام کرے گا۔ آپ کسی بھی وقت اپنے فون سے کمپیوٹر کو ان لاک کر سکتے ہیں۔",
   "authenticatorNeeded": "اس مرحلے کے لیے آپ کو توثیقی ایپ کی ضرورت ہے۔ اسے ایک بار سیٹ اپ کریں، پھر یہاں واپس آئیں۔",
-  "resetPinAfterAuthenticator": "توثیقی ایپ سیٹ اپ کرنے کے 24 گھنٹے بعد آپ PIN ری سیٹ کر سکتے ہیں۔"
+  "resetPinAfterAuthenticator": "توثیقی ایپ سیٹ اپ کرنے کے 24 گھنٹے بعد آپ PIN ری سیٹ کر سکتے ہیں۔",
+  "alertTitleAfterRestore": "براہِ کرم اپنے خاندان کی ترتیبات چیک کریں",
+  "alertBodyAfterRestoreCheckSettings": "ہمیں OSRA کو بیک اپ سے بحال کرنا پڑا۔ {from} اور {to} کے درمیان کی گئی تبدیلیاں غائب ہو سکتی ہیں۔ براہِ کرم ایک بار ان چیزوں کو دیکھ لیں:",
+  "alertAfterRestoreRules": "قواعد، وقت کی حدیں اور بلاک کردہ سائٹس: کیا سب کچھ ویسا ہی ہے جیسا آپ نے سیٹ کیا تھا؟",
+  "alertAfterRestoreNotifications": "اطلاعات اور پیغامات کی جانچ: کیا درست افراد اور الرٹس آن ہیں؟",
+  "alertAfterRestoreBirthDates": "تاریخِ پیدائش: کیا ہر بچے کے لیے اب بھی درست ہے؟",
+  "alertAfterRestoreDevices": "ڈیوائسز: اگر آپ نے اس دوران کوئی ڈیوائس منسلک کی تھی تو اسے دوبارہ منسلک کریں۔ اپنے بچے کا صفحہ کھولیں اور «ڈیوائس جوڑیں» پر ٹیپ کریں۔",
+  "alertAfterRestoreTime": "{time} ({zone})",
+  "alertAfterRestoreButton": "ترتیبات چیک کریں"
 }

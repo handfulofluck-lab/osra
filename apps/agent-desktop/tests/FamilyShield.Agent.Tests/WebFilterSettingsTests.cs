@@ -168,6 +168,56 @@ public sealed class WebFilterSettingsTests
         Assert.Equal("9.9.9.9", filter.Computer.Dns(value: "ProfileNameServer"));
     }
 
+    // Mutants: write only the registry for a connection in use, and Windows keeps asking a resolver that has gone; try
+    // again and again; wait for one that is unplugged.
+    [Theory]
+    [InlineData(true, 1, 2)]
+    [InlineData(true, 9, 2)]
+    [InlineData(false, 9, 1)]
+    public void AListThatWindowsDoesNotTakeBackIsTriedOnceMore(bool inUse, int refusals, int tries)
+    {
+        var filter = new FakeFilter();
+        filter.Computer.Adapters.Add(new AdapterInfo(FakeComputer.Cable, true, false, V4: true, V6: false, []));
+        filter.Controller.Enforce(Rules);
+        Assert.StartsWith("127.0.0.1,", filter.Computer.Dns(FakeComputer.Cable));
+        if (!inUse) filter.Computer.Adapters[1] = filter.Computer.Adapters[1] with { Up = false };
+        var asked = 0;
+        filter.Computer.Refuses = id => id == FakeComputer.Cable && ++asked <= refusals;
+        filter.Controller.Release();
+        Assert.Equal(tries, asked);
+        Assert.Equal("", filter.Computer.Dns(FakeComputer.Cable));
+    }
+
+    // Mutants: don't look again; look only once; put back the saved list over one that somebody chose meanwhile.
+    [Theory]
+    [InlineData("", "")]
+    [InlineData("9.9.9.9", "9.9.9.9")]
+    public void AListOfOursThatComesBackIsTakenAwayAgain(string chosen, string expected)
+    {
+        var filter = new FakeFilter();
+        filter.Controller.Enforce(Rules);
+        var ours = filter.Computer.Dns();
+        if (chosen.Length > 0) filter.Computer.SetServers(FakeComputer.Wifi, new DnsSlot(false, false), chosen);
+        var waits = 0;
+        filter.Waited = () =>
+        {
+            if (++waits is 3 or 6) filter.Computer.SetServers(FakeComputer.Wifi, new DnsSlot(false, false), ours);
+        };
+        filter.Controller.Suspend();
+        Assert.True(waits >= 6);
+        Assert.Equal(expected, filter.Computer.Dns());
+
+        // Every check of a paused plan comes here too. Mutant: wait each time.
+        waits = 0;
+        filter.Controller.Release();
+        Assert.Equal(0, waits);
+
+        // The removal comes after the service has put everything back. Mutant: look only where something was saved.
+        filter.Controller.ReleaseForGood();
+        Assert.True(waits >= 6);
+        Assert.Equal("", filter.Computer.Dns());
+    }
+
     // Mutants: go on with the firewall closed although the connection that carries the internet was not moved;
     // stop for an idle one; report the idle one as tampering at the next check.
     [Fact]

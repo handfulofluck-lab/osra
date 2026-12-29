@@ -26,6 +26,7 @@ import '../coach/coach_card_section.dart';
 import '../coach/coach_content.dart';
 import '../../widgets/english_text.dart';
 import '../../widgets/error_retry_view.dart';
+import 'after_restore_text.dart';
 import 'alert_review.dart';
 import 'alert_detail_screen.dart';
 import 'alerts_overflow_menu.dart';
@@ -36,12 +37,13 @@ import '../map/family_map_screen.dart'
     show FamilyMapScreen, MapFocus, mapAvailableProvider;
 import '../../push/app_read_alerts.dart';
 import '../../push/sos_fix_text.dart';
+import '../../push/sos_pressed_text.dart';
 import '../social/social_direction.dart';
 
 /// U45: formats the alert detail dialog timestamp using the #889 time keys
 /// (`alertAtTime`, `alertYesterdayAtTime`, `alertOnDateAtTime`), 24-hour
-/// `HH:mm` without seconds, Western `0-9` digits, and LRI/PDI isolation. A late notification
-/// uses it too (osra#2088), so both say the same time.
+/// `HH:mm` without seconds, Western `0-9` digits, and LRI/PDI isolation. The SOS notification (#2027)
+/// and a late notification (osra#2088) use it too, so all say the same time.
 String formatAlertDetailTime(
   DateTime createdAt, {
   required AppLocalizations l10n,
@@ -407,6 +409,7 @@ class _AlertsScreenState extends ConsumerState<AlertsScreen> {
     }
     if (alert.category == 'app_blocked' ||
         alert.category == 'child_deleted' ||
+        alert.category == afterRestoreCategory ||
         alert.category == suggestiveSiteCategory) {
       final router = GoRouter.maybeOf(context);
       if (router != null) {
@@ -572,9 +575,12 @@ class _AlertsScreenState extends ConsumerState<AlertsScreen> {
                           now: widget.nowProvider?.call(),
                         );
                         return Text(
-                          isParentDecisionAlert(alert)
+                          sosPressedText(alert,
+                                  l10n: l10n,
+                                  now: widget.nowProvider?.call()) ??
+                              (isParentDecisionAlert(alert)
                               ? l10n.alertDetailSent(formatted)
-                              : l10n.alertDetailRecorded(formatted),
+                              : l10n.alertDetailRecorded(formatted)),
                           key: const ValueKey('alert-detail-time'),
                         );
                       },
