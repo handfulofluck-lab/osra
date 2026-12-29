@@ -123,6 +123,13 @@ class GalleryFamily {
         'deviceId': null,
       };
 
+  /// #2325: the phone reported an arrival later, once today and once another day.
+  Map<String, dynamic> lateArrival(Duration ago) => alert('al-late-arrival', 'info', 'geofence', const Duration(minutes: 20), metadata: {
+        'bodyKey': 'alertBodyGeofenceEnter',
+        'bodyParams': {'label': 'School'},
+        'crossedAt': at(ago),
+      });
+
   Map<String, dynamic> get afterRestoreAlert => {
         ...alert('al-after-restore', 'warning', 'after_restore', const Duration(hours: 1), metadata: {
           'bodyKey': 'alertBodyAfterRestoreCheckSettings',

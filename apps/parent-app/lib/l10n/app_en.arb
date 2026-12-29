@@ -4202,6 +4202,27 @@
       }
     }
   },
+  "alertCrossingWasAt": "This was at {time}.",
+  "@alertCrossingWasAt": {
+    "description": "Second sentence after 'Your child entered/left ...' when the notice came late, and it happened today.",
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "alertCrossingWasOn": "This was on {date} at {time}.",
+  "@alertCrossingWasOn": {
+    "description": "The same as alertCrossingWasAt for any other day.",
+    "placeholders": {
+      "date": {
+        "type": "String"
+      },
+      "time": {
+        "type": "String"
+      }
+    }
+  },
   "alertBodySocialConcern": "A safety concern was detected in {app}.",
   "@alertBodySocialConcern": {
     "placeholders": {
