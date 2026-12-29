@@ -1,5 +1,6 @@
 using System.Security.Principal;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 
 namespace FamilyShield.Agent.Services;
 
@@ -52,8 +53,8 @@ public static class DesktopCapabilities
         return JsonSerializer.SerializeToElement(new { client, grants, features, source = "tray" });
     }
 
-    public static RuntimeFacts CurrentFacts(AgentConfig config, TrayConnectionState? state = null) => new(
-        HasParentPin: ParentPinPolicy.Normalize(config.ParentPin) is not null,
+    public static RuntimeFacts CurrentFacts(bool pinSet, TrayConnectionState? state = null) => new(
+        HasParentPin: pinSet,
         TrayConnected: state?.IsConnected == true,
         ProcessBlocking: true,
         WebFiltering: true);
@@ -71,7 +72,18 @@ public sealed class DesktopCapabilitiesStore
     private bool? _signInAdministrator;
     private string? _lastVerdict;
 
-    public JsonElement? Current() => _current?.Clone();
+    /// <summary>
+    /// The tray's report. The tray cannot know whether the filter runs, but the service does, so the parent never sees a
+    /// web filter that is off as working. "pause_internet" stays: the server refuses a command for a feature that is
+    /// "unavailable", and this report may be five minutes old by then.
+    /// </summary>
+    public JsonElement? Current(bool filterRunning)
+    {
+        if (_current is not { } report || filterRunning) return _current?.Clone();
+        var changed = JsonNode.Parse(report.GetRawText())!;
+        changed["features"]!["web_filter"] = "unavailable";
+        return JsonSerializer.SerializeToElement(changed);
+    }
 
     public void Update(JsonElement report) => Update(report, reporterSid: null, childSid: null, accountState: null);
 
@@ -152,16 +164,16 @@ public sealed class DesktopCapabilitiesReporter : BackgroundService
 {
     private static readonly TimeSpan ReportInterval = TimeSpan.FromMinutes(5);
     private readonly ITrayCommandSink _sink;
-    private readonly AgentConfig _config;
+    private readonly ServiceLink _service;
     private readonly IAccountIdentity _account;
     private readonly TrayConnectionState? _state;
     private readonly ILogger<DesktopCapabilitiesReporter> _log;
 
-    public DesktopCapabilitiesReporter(ITrayCommandSink sink, AgentConfig config, ILogger<DesktopCapabilitiesReporter> log,
+    public DesktopCapabilitiesReporter(ITrayCommandSink sink, ServiceLink service, ILogger<DesktopCapabilitiesReporter> log,
         TrayConnectionState? state = null, IAccountIdentity? account = null)
     {
         _sink = sink;
-        _config = config;
+        _service = service;
         _log = log;
         _state = state;
         _account = account ?? new WindowsAccountIdentity();
@@ -169,6 +181,9 @@ public sealed class DesktopCapabilitiesReporter : BackgroundService
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
+        // Not before the service has said whether a PIN is set: a report without it calls the lock unavailable for five minutes.
+        await _service.WhenPaired(stoppingToken);
+        await _service.Known.WaitAsync(stoppingToken);
         await Report(stoppingToken);
         using var timer = new PeriodicTimer(ReportInterval);
         while (await timer.WaitForNextTickAsync(stoppingToken)) await Report(stoppingToken);
@@ -178,7 +193,7 @@ public sealed class DesktopCapabilitiesReporter : BackgroundService
     {
         try
         {
-            var report = DesktopCapabilities.Create(_account, DesktopCapabilities.CurrentFacts(_config, _state));
+            var report = DesktopCapabilities.Create(_account, DesktopCapabilities.CurrentFacts(_service.PinSet, _state));
             await _sink.SendAsync(new TrayMessage(TrayMessageKind.capabilities, report), cancellationToken);
         }
         catch (OperationCanceledException)

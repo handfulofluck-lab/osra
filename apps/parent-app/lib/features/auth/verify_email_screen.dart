@@ -1,3 +1,4 @@
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -17,8 +18,10 @@ import 'sign_out.dart';
 /// Coming back to the app (from the mail app or the browser) re-reads `/v1/family/me` by itself, and says
 /// nothing when the answer is still "not yet": the parent did not ask. "I've confirmed it" does the same read
 /// on request and does answer; the router moves on by itself when the server says verified.
-/// "Send a new link" answers the same whatever the server did (cooldown, cap), so the line under it never says
-/// whether an email went out.
+/// "Send a new link" answers the same for cooldown, cap and sent, so the line under it never promises an email.
+/// #2251: when our server could not send the email, at sign-up or here, the screen says that instead of naming a
+/// link, and "Send a new link" is the main button until an email went out.
+/// "Check your connection" stays for a request that failed.
 class VerifyEmailScreen extends ConsumerStatefulWidget {
   const VerifyEmailScreen({super.key});
 
@@ -35,6 +38,10 @@ class _VerifyEmailScreenState extends ConsumerState<VerifyEmailScreen> {
   /// waits for the same answer instead of asking twice.
   Future<bool>? _reading;
   bool _sending = false;
+
+  /// What "Send a new link" led to; until then the server's answer counts. A failed email also ends the earlier link.
+  bool? _sent;
+
   _Note _note = _Note.none;
   late final AppLifecycleListener _lifecycle;
 
@@ -77,11 +84,20 @@ class _VerifyEmailScreenState extends ConsumerState<VerifyEmailScreen> {
       _sending = true;
       _note = _Note.none;
     });
-    final ok = await ref.read(authProvider.notifier).resendEmailVerification();
+    final outcome = await ref.read(authProvider.notifier).resendEmailVerification();
     if (!mounted) return;
     setState(() {
       _sending = false;
-      _note = ok ? _Note.resent : _Note.resendFailed;
+      switch (outcome) {
+        case ResendOutcome.accepted:
+          _sent = true;
+          _note = _Note.resent;
+        case ResendOutcome.notSent:
+          _sent = false;
+          _note = _Note.none;
+        case ResendOutcome.requestFailed:
+          _note = _Note.resendFailed;
+      }
     });
   }
 
@@ -89,14 +105,50 @@ class _VerifyEmailScreenState extends ConsumerState<VerifyEmailScreen> {
   Widget build(BuildContext context) {
     final l10n = context.l10n;
     final theme = Theme.of(context);
-    final email = ref.watch(authProvider).parent?.email ?? '';
+    final parent = ref.watch(authProvider).parent;
+    final email = parent?.email ?? '';
+    // FSI…PDI keeps the address and its full stop in order inside an Arabic sentence.
+    final address = '\u2066$email\u2069';
+    final sent = _sent ?? parent?.emailVerificationSent ?? true;
     final note = switch (_note) {
-      _Note.notYet => l10n.verifyEmailNotYet,
+      // Without an email there is no link to open, so "open the link first" would be wrong.
+      _Note.notYet => sent ? l10n.verifyEmailNotYet : null,
       _Note.checkFailed => l10n.verifyEmailCheckFailed,
       _Note.resent => l10n.verifyEmailResent,
       _Note.resendFailed => l10n.verifyEmailResendFailed,
       _Note.none => null,
     };
+    Widget button({
+      required Key key,
+      required bool main,
+      required bool busy,
+      required String label,
+      required VoidCallback onPressed,
+    }) {
+      final child = busy
+          ? const SizedBox.square(dimension: 20, child: CircularProgressIndicator(strokeWidth: 2))
+          : Text(label, textAlign: TextAlign.center);
+      final action = busy ? null : onPressed;
+      return main
+          ? FilledButton(key: key, onPressed: action, child: child)
+          : OutlinedButton(key: key, onPressed: action, child: child);
+    }
+
+    final check = button(
+      key: const ValueKey('verifyEmailCheck'),
+      main: sent,
+      busy: _checking,
+      label: l10n.verifyEmailCheckButton,
+      onPressed: _check,
+    );
+    final resend = button(
+      key: const ValueKey('verifyEmailResend'),
+      main: !sent,
+      busy: _sending,
+      label: l10n.verifyEmailResend,
+      onPressed: _resend,
+    );
+    const gap = SizedBox(height: AppSpace.sm);
     return Scaffold(
       appBar: fittingAppBar(context, title: l10n.verifyEmailTitle, automaticallyImplyLeading: false),
       body: SafeArea(
@@ -108,28 +160,31 @@ class _VerifyEmailScreenState extends ConsumerState<VerifyEmailScreen> {
           children: [
             Icon(Icons.mark_email_unread_outlined, size: 56, color: theme.colorScheme.primary),
             const SizedBox(height: AppSpace.lg),
-            Text(
-              // FSI…PDI keeps the address and its full stop in order inside an Arabic sentence.
-              l10n.verifyEmailBody('\u2066$email\u2069'),
-              key: const ValueKey('verifyEmailBody'),
-              style: theme.textTheme.bodyLarge,
-            ),
+            if (sent)
+              Text(
+                l10n.verifyEmailBody(address),
+                key: const ValueKey('verifyEmailBody'),
+                style: theme.textTheme.bodyLarge,
+              )
+            else
+              // Gone while a request runs, so a screen reader hears it again when it comes back. It keeps its room, so
+              // the buttons don't move under the finger.
+              Visibility(
+                visible: !_sending && !_checking,
+                maintainSize: true,
+                maintainAnimation: true,
+                maintainState: true,
+                child: Semantics(
+                  liveRegion: true,
+                  child: Text(
+                    l10n.verifyEmailSendFailed(address),
+                    key: const ValueKey('verifyEmailNotSent'),
+                    style: theme.textTheme.bodyLarge?.copyWith(color: theme.colorScheme.error),
+                  ),
+                ),
+              ),
             const SizedBox(height: AppSpace.lg),
-            FilledButton(
-              key: const ValueKey('verifyEmailCheck'),
-              onPressed: _checking ? null : _check,
-              child: _checking
-                  ? const SizedBox.square(dimension: 20, child: CircularProgressIndicator(strokeWidth: 2))
-                  : Text(l10n.verifyEmailCheckButton),
-            ),
-            const SizedBox(height: AppSpace.sm),
-            OutlinedButton(
-              key: const ValueKey('verifyEmailResend'),
-              onPressed: _sending ? null : _resend,
-              child: _sending
-                  ? const SizedBox.square(dimension: 20, child: CircularProgressIndicator(strokeWidth: 2))
-                  : Text(l10n.verifyEmailResend),
-            ),
+            if (sent) ...[check, gap, resend] else ...[resend, gap, check],
             if (note != null) ...[
               const SizedBox(height: AppSpace.md),
               Semantics(
@@ -138,9 +193,10 @@ class _VerifyEmailScreenState extends ConsumerState<VerifyEmailScreen> {
                   note,
                   key: const ValueKey('verifyEmailNote'),
                   style: theme.textTheme.bodyMedium?.copyWith(
-                    color: _note == _Note.resendFailed || _note == _Note.checkFailed
-                          ? theme.colorScheme.error
-                          : null,
+                    color: switch (_note) {
+                      _Note.resendFailed || _Note.checkFailed => theme.colorScheme.error,
+                      _ => null,
+                    },
                   ),
                 ),
               ),

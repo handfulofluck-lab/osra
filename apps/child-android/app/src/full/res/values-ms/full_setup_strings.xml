@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="setup_call_sms_invite">Pilihan: benarkan OSRA menyemak panggilan dan SMS demi keselamatan</string>
+    <string name="setup_grant_call_sms">Benarkan panggilan dan SMS</string>
+    <string name="setup_call_sms_done">✓ Panggilan dan SMS: aktif</string>
+    <string name="restricted_settings_step_1">Ketik %1$s sekali. Android akan memaparkan \"Tetapan terhad\". Ketik OK.</string>
+    <string name="restricted_settings_open_app_info">Buka maklumat apl</string>
+    <string name="restricted_settings_step_2">Ketik ⋮ (kanan atas), kemudian \"Benarkan tetapan terhad\", lalu sahkan.</string>
+    <string name="restricted_settings_step_3">Kembali ke Kebolehcapaian dan hidupkan %1$s.</string>
+    <string name="restricted_settings_waiting">Menunggu %1$s dihidupkan…</string>
+    <string name="c05_grant_notification_title">Akses pemberitahuan</string>
+    <string name="c05_grant_notification_why">Membenarkan OSRA menyemak mesej daripada apl sembang demi keselamatan.</string>
+    <string name="c05_grant_notification_button">Benarkan akses pemberitahuan</string>
+    <string name="onboarding_grant_notification_title">Akses pemberitahuan</string>
+    <string name="onboarding_grant_notification_why">Membaca pemberitahuan daripada apl yang dipantau untuk imbasan keselamatan.</string>
+    <string name="onboarding_grant_updates_title">Benarkan OSRA memasang kemas kininya</string>
+    <string name="onboarding_grant_updates_why">Pastikan apl anak ini sentiasa terkini tanpa memuat turun setiap versi sendiri.</string>
+    <string name="onboarding_grant_updates_button">Buka tetapan</string>
+</resources>
