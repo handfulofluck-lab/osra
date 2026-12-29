@@ -113,6 +113,95 @@ void main() {
     expect(reviewed, findsOneWidget);
   });
 
+  /// A server that keeps the rules and their version, and refuses a list built on older ones. [before] runs
+  /// ahead of each PATCH, as another parent would. Version 0 is a child without a saved row.
+  FakeApiClient server(
+    List<Map<String, dynamic>> saved, {
+    required int version,
+    void Function(int patch, void Function(Map<String, dynamic> rule) otherParent)? before,
+  }) {
+    var patches = 0;
+    void write(List<Map<String, dynamic>> next) {
+      saved
+        ..clear()
+        ..addAll(next);
+      version++;
+    }
+
+    return FakeApiClient({
+      ...standardRoutes(alerts: [newApp('install_request')]),
+      'GET /v1/rules/child-1': (_) => {
+            ...rules([...saved]),
+            if (version > 0) 'rulesVersion': version else 'socialMonitoringOrigin': 'seeded',
+          },
+      'PATCH /v1/rules/child-1': (req) {
+        before?.call(++patches, (rule) => write([...saved, rule]));
+        final body = req.data as Map;
+        if (body['expectedRulesVersion'] != version) return const FakeHttpError(409);
+        write([for (final rule in body['appRules'] as List) Map<String, dynamic>.from(rule as Map)]);
+        return {'ok': true};
+      },
+    });
+  }
+
+  Map<String, dynamic> blockRule(String packageId) =>
+      {'packageId': packageId, 'appName': packageId, 'action': 'block'};
+  Iterable<Object?> sentVersions(FakeApiClient api) =>
+      api.calls('PATCH', '/v1/rules/child-1').map((call) => call.body['expectedRulesVersion']);
+  final telegram = AlertDetailScreen(alertId: 'n1', initialAlert: Alert.fromJson(newApp('install_request')));
+
+  testWidgets('two parents block two apps at the same time: both stay', (tester) async {
+    final saved = [blockRule('com.a')];
+    final api = server(saved, version: 7, before: (patch, otherParent) {
+      if (patch == 1) otherParent(blockRule('com.b'));
+    });
+    await pump(tester, telegram, api);
+    await tester.tap(block);
+    await settle(tester);
+    expect(sentVersions(api), [7, 8]);
+    expect(saved.map((rule) => rule['packageId']), ['com.a', 'com.b', 'org.telegram.messenger']);
+    expect(blocked, findsOneWidget);
+    expect(find.byType(SnackBar), findsNothing);
+  });
+
+  testWidgets('the other parent blocks the same app first: nothing more is sent', (tester) async {
+    final saved = <Map<String, dynamic>>[];
+    final api = server(saved, version: 7, before: (_, otherParent) => otherParent(blockRule('org.telegram.messenger')));
+    await pump(tester, telegram, api);
+    await tester.tap(block);
+    await settle(tester);
+    expect(sentVersions(api), [7]);
+    expect(saved, hasLength(1));
+    expect(blocked, findsOneWidget);
+    expect(find.byType(SnackBar), findsNothing);
+  });
+
+  testWidgets('rules that change twice: the known error, and no "blocked" line', (tester) async {
+    final saved = <Map<String, dynamic>>[];
+    final api = server(saved, version: 7, before: (patch, otherParent) => otherParent(blockRule('com.$patch')));
+    await pump(tester, telegram, api);
+    await tester.tap(block);
+    await tester.pump(const Duration(milliseconds: 300));
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(sentVersions(api), [7, 8]);
+    expect(saved.map((rule) => rule['packageId']), ['com.1', 'com.2']);
+    expect(find.text(lookupAppLocalizations(const Locale('en')).blockFailed), findsOneWidget);
+    expect(blocked, findsNothing);
+    expect(tester.widget<FilledButton>(block).onPressed, isNotNull);
+    await tester.pumpAndSettle(const Duration(seconds: 5));
+  });
+
+  testWidgets('a child without saved rules: the first save expects none', (tester) async {
+    final saved = <Map<String, dynamic>>[];
+    final api = server(saved, version: 0);
+    await pump(tester, telegram, api);
+    await tester.tap(block);
+    await settle(tester);
+    expect(sentVersions(api), [0]);
+    expect(saved.single['packageId'], 'org.telegram.messenger');
+    expect(blocked, findsOneWidget);
+  });
+
   testWidgets('an app that is already blocked is not offered again', (tester) async {
     final api = FakeApiClient({
       ...standardRoutes(alerts: [newApp('install_request')]),
@@ -179,12 +268,13 @@ void main() {
   test('no language calls it a request', () {
     for (final locale in AppLocalizations.supportedLocales) {
       final l10n = lookupAppLocalizations(locale);
-      expect(l10n.alertTitleInstallRequest, l10n.alertCategoryInstallRequest, reason: '$locale');
-      expect(
-        l10n.alertTitleInstallRequest.toLowerCase(),
-        isNot(matches(RegExp('request|طلب|istek|isteğ|demande|permintaan|درخواست'))),
-        reason: '$locale',
-      );
+      for (final text in [l10n.alertTitleInstallRequest, l10n.alertCategoryInstallRequest]) {
+        expect(
+          text.toLowerCase(),
+          isNot(matches(RegExp('request|طلب|istek|isteğ|demande|permintaan|درخواست'))),
+          reason: '$locale',
+        );
+      }
     }
   });
 }

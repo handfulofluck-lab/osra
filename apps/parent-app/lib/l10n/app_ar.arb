@@ -377,7 +377,7 @@
   "alertCategoryGrooming": "استدراج",
   "alertCategoryTamper": "الحماية",
   "alertCategoryVpnDetected": "شبكة VPN",
-  "alertCategoryInstallRequest": "تم تثبيت تطبيق جديد",
+  "alertCategoryInstallRequest": "تثبيت تطبيق جديد",
   "alertCategoryUnknownContact": "جهة اتصال غير معروفة",
   "tabScreenTime": "وقت الشاشة",
   "tabWebFilter": "تصفية المواقع",

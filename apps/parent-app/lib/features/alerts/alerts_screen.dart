@@ -561,8 +561,6 @@ class _AlertsScreenState extends ConsumerState<AlertsScreen> {
     return const [];
   }
 
-  /// Appends `{packageId, appName, action: 'block'}` to the child's appRules
-  /// (preserving everything else the ruleset carries, incl. always-allowed).
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;

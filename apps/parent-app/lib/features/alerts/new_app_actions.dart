@@ -1,3 +1,4 @@
+import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -9,6 +10,7 @@ import '../../providers/auth_provider.dart';
 import '../../providers/family_provider.dart';
 import '../../theme/app_tokens.dart';
 import '../../widgets/error_retry_view.dart';
+import '../social/social_app_catalog.dart' show socialMonitoringSelectionVersion;
 import 'alert_detail_screen.dart' show alertAppLabel;
 
 /// The two alerts about an app that is already on the child's phone: it was installed, or opened for the first
@@ -17,6 +19,9 @@ bool isNewAppAlert(Alert alert) =>
     alert.category == 'install_request' || alert.category == 'app_first_used';
 
 String _packageId(Alert alert) => alert.metadata['packageId']?.toString().trim() ?? '';
+
+bool _isBlocked(RuleSet rules, String packageId) =>
+    rules.appRules.any((rule) => rule.packageId == packageId && rule.action == 'block');
 
 /// "Block this app", or the line that says it is blocked.
 ///
@@ -44,17 +49,29 @@ class _NewAppActionsState extends ConsumerState<NewAppActions> {
     setState(() => _saving = true);
     try {
       final api = container.read(apiClientProvider).raw;
-      final res = await api.get('/v1/rules/${alert.childId}');
-      final rules = RuleSet.fromJson(Map<String, dynamic>.from(res.data as Map));
-      // Only appRules are sent (#1856): a change another parent made to the other rules stays.
-      await api.patch('/v1/rules/${alert.childId}', data: {
-        'appRules': [
-          // One rule for each app: the block takes the place of a time limit.
-          for (final rule in rules.appRules)
-            if (rule.packageId != packageId) rule.toJson(),
-          {'packageId': packageId, 'appName': name.isEmpty ? packageId : name, 'action': 'block'},
-        ],
-      });
+      for (var attempt = 0;; attempt++) {
+        final res = await api.get('/v1/rules/${alert.childId}');
+        final rules = RuleSet.fromJson(Map<String, dynamic>.from(res.data as Map));
+        if (_isBlocked(rules, packageId)) break;
+        // The server replaces the whole list, so the save names the version of the rules the list was built on.
+        final version = socialMonitoringSelectionVersion(rules);
+        try {
+          // Only appRules are sent (#1856): a change another parent made to the other rules stays.
+          await api.patch('/v1/rules/${alert.childId}', data: {
+            'appRules': [
+              // One rule for each app: the block takes the place of a time limit.
+              for (final rule in rules.appRules)
+                if (rule.packageId != packageId) rule.toJson(),
+              {'packageId': packageId, 'appName': name.isEmpty ? packageId : name, 'action': 'block'},
+            ],
+            if (version != null) 'expectedRulesVersion': version,
+          });
+          break;
+        } on DioException catch (e) {
+          // The rules changed in between: the block still holds on the newest list, so it is tried once more.
+          if (e.response?.statusCode != 409 || attempt > 0) rethrow;
+        }
+      }
       container.invalidate(rulesProvider(alert.childId));
       // #475: the family snapshot carries the rules version the "applied on the phone" line compares.
       container.invalidate(familyProvider);
@@ -75,9 +92,8 @@ class _NewAppActionsState extends ConsumerState<NewAppActions> {
 
     final l10n = context.l10n;
     final rules = ref.watch(rulesProvider(alert.childId));
-    final blocked = rules.valueOrNull?.appRules
-            .any((rule) => rule.packageId == packageId && rule.action == 'block') ??
-        false;
+    final saved = rules.valueOrNull;
+    final blocked = saved != null && _isBlocked(saved, packageId);
     if (blocked) {
       final name = alertAppLabel(alert);
       return Semantics(

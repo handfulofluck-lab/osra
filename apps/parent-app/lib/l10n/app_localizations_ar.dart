@@ -1384,7 +1384,7 @@ class AppLocalizationsAr extends AppLocalizations {
   String get alertCategoryVpnDetected => 'شبكة VPN';
 
   @override
-  String get alertCategoryInstallRequest => 'تم تثبيت تطبيق جديد';
+  String get alertCategoryInstallRequest => 'تثبيت تطبيق جديد';
 
   @override
   String get alertCategoryUnknownContact => 'جهة اتصال غير معروفة';
