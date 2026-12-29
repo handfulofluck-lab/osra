@@ -47,6 +47,12 @@ async function createFamilyEvent() {
   return { family, parent, child, event };
 }
 
+/** A yes to AI model learning for the account, without which no vote is counted (#1373). */
+function approvalOf(parentId: string) {
+  const { id: _id, ...approval } = approval2Row;
+  return { ...approval, parentId, checkboxWording: "test", buttonWording: "test", locale: "en", retentionPolicy: "test", surface: "settings" };
+}
+
 async function removeFamilyEvent(ids: { family: string; parent: string; child: string }) {
   await db.child.deleteMany({ where: { id: ids.child } });
   await db.parent.deleteMany({ where: { id: ids.parent } });
@@ -177,6 +183,7 @@ describeDatabase("social feedback database migration and cascade (#1065)", () =>
       await db.consentRecord.create({
         data: { childId: child.id, parentId: parent.id, method: "sms_plus", jurisdiction: "EU" },
       });
+      await db.approval2ConsentEvent.create({ data: approvalOf(parent.id) });
       const longAgo = new Date("2026-11-20T10:00:00.000Z");
       const kept = {
         verdict: "concerning", topCategory: "self_harm", modelVersion: "checkpoint-test",
@@ -260,8 +267,7 @@ describeDatabase("social feedback database migration and cascade (#1065)", () =>
       const mine = async () => (await aggregateSocialEventFeedback()).filter((b) => b.modelVersion === labels.modelVersion);
       expect(await mine()).toEqual([]);
 
-      const { id: _id, parentId: _parentId, ...approval } = approval2Row;
-      const record = { ...approval, parentId: parent.id, checkboxWording: "test", buttonWording: "test", locale: "en", retentionPolicy: "test", surface: "settings" };
+      const record = approvalOf(parent.id);
       await db.approval2ConsentEvent.create({ data: record });
       expect(await mine()).toEqual([{ ...labels, concerning: 5, notConcerning: 0, total: 5 }]);
 

@@ -83,7 +83,7 @@ const { updateChildProfile } = await import("../src/lib/childProfile.js");
 const { chooseFamilyTimeZone } = await import("../src/lib/familyTimeZone.js");
 const { checkActiveConsent } = await import("../src/lib/consent.js");
 const { isSocialMonitoringAppEnabled } = await import("../src/lib/socialMessageContext.js");
-const { recordApproval2Choice } = await import("../src/lib/approval2Consent.js");
+const { currentApproval2State, recordApproval2Choice } = await import("../src/lib/approval2Consent.js");
 const { mayCountVotes } = await import("../src/lib/trainingIntakeGate.js");
 const { APPROVAL2_NOTICE_VERSION } = await import("../src/lib/approval2Copy.js");
 type EmailMessage = import("../src/lib/email/index.js").EmailMessage;
@@ -1128,7 +1128,8 @@ describeDatabase("after a restore from a backup", () => {
       expect(rows[1]).toMatchObject({ consentId: rows[0].consentId, intakeStoppedAt: expect.any(Date), noticeHash: rows[0].noticeHash });
     });
 
-    // osra-security#284. Mutants: end nothing for the children; write the account's row only over an account's yes; do it twice.
+    // osra-security#284. Mutants: the reader lets the child's yes stand; write the account's row only over an account's yes; do it
+    // twice; write a "no" for the child too, which the parent never chose.
     it.each((["withdraw", "decline"] as const).flatMap((off) => [[off, "never chosen"], [off, "already off"]] as const))(
       "an account's %s ends a child's older yes, when the account was %s in the backup", async (off, before) => {
         const [f, other] = [await withTerms(), await withTerms()];
@@ -1146,6 +1147,7 @@ describeDatabase("after a restore from a backup", () => {
 
         await restore();
         const { id: _id, ...fromBackup } = await state();
+        const inBackup = await prisma.approval2ConsentEvent.findMany({ where: { parentId: f.parent.id }, select: { id: true } });
         const again = async () => { await prisma.restoreRecordState.updateMany({ data: { ...fromBackup, lookAgain: {} } }); await replay(); };
         expect(await counts(f)).toBe(true); // the backup's yes
         await replay();
@@ -1155,7 +1157,8 @@ describeDatabase("after a restore from a backup", () => {
         const once = await rows();
         const at = new Date(act.at);
         expect(once.find((r) => r.id === live.id)).toMatchObject({ childId: null, state: live.state, buttonWording: live.buttonWording, region: live.region, createdAt: at });
-        expect(once.find((r) => r.childId && r.state === "withdrawn")).toMatchObject({ childId: f.child.id, intakeStoppedAt: at, createdAt: at });
+        expect(once.map((r) => r.id).sort()).toEqual([...inBackup.map((r) => r.id), live.id].sort()); // the parent's own choices, each once
+        expect(await currentApproval2State(f.parent.id, f.child.id)).toMatchObject({ id: live.id, childId: null, effectiveState: live.state });
 
         await again();
         expect(await rows()).toEqual(once);
@@ -1164,6 +1167,44 @@ describeDatabase("after a restore from a backup", () => {
         await again();
         expect([await counts(f), await samples(f)]).toEqual([true, 1]);
       });
+
+    // Mutant: write a "no" for the child too, which then holds against the account's new yes.
+    it.each(["withdraw", "decline"] as const)("on again for the account after its %s counts for the child, live and restored", async (off) => {
+      const f = await withTerms();
+      const now = async () => [await counts(f), (await currentApproval2State(f.parent.id, f.child.id))?.effectiveState];
+      await choose(f, "consent", f.child.id);
+      await seal();
+      await backup();
+      await choose(f, off);
+      await seal();
+      const ended = await now();
+      await choose(f, "consent");
+      const live = await now();
+      expect([ended, live]).toEqual([[false, off === "withdraw" ? "withdrawn" : "declined"], [true, "consented"]]);
+
+      await restore();
+      await replay();
+      expect(await now()).toEqual(ended);
+      await choose(f, "consent");
+      expect(await now()).toEqual(live);
+    });
+
+    // Mutant: take a child's "no" of the same moment for a copy of the account's.
+    it("a no for one child in the same moment as the account's holds, when the account is on again", async () => {
+      const f = await withTerms();
+      await choose(f, "consent", f.child.id);
+      await seal();
+      await backup();
+      await choose(f, "withdraw");
+      await choose(f, "withdraw", f.child.id);
+      await seal();
+      await restore();
+      await replay();
+      const at = new Date();
+      await prisma.approval2ConsentEvent.updateMany({ where: { parentId: f.parent.id, state: "withdrawn" }, data: { createdAt: at, intakeStoppedAt: at } });
+      await choose(f, "consent");
+      expect([await counts(f), (await currentApproval2State(f.parent.id, f.child.id))?.childId]).toEqual([false, f.child.id]);
+    });
 
     // Mutant: look only at the child's own rows.
     it("a no for one child holds against the account's yes, and the other child keeps it", async () => {

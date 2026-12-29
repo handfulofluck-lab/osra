@@ -174,7 +174,8 @@ const STEPS: Record<string, Step> = {
     });
   },
   // #1373: AI model learning has a ledger of its own. The parent's "no" is written again as it was, for the account or for
-  // one child. One for the account also ends every older yes for a child. The samples go in every case.
+  // one child, and nothing the parent didn't choose. One for the account ends every older yes for a child: that is the
+  // reader's rule (`latestApproval2Record`). The samples go in every case.
   ai_learning_off: async (act) => {
     const parentId = act.subjectId;
     const childId = act.detail.child_id === null ? null : text(act, "child_id");
@@ -198,13 +199,6 @@ const STEPS: Record<string, Step> = {
           verificationStatus: refused ? "not_required" : null, ...(refused ? {} : { intakeStoppedAt: null }),
         },
       });
-      if (refused && childId === null) {
-        const rows = await tx.approval2ConsentEvent.findMany({ where: { parentId, childId: { not: null } }, orderBy: { createdAt: "desc" }, distinct: ["childId"] });
-        const older = rows.filter((row) => row.state === "consented"); // a later yes isn't in a backup without this act
-        await tx.approval2ConsentEvent.createMany({
-          data: older.map(({ id: _id, ...yes }) => ({ ...yes, ...noted, state: "withdrawn", buttonWording: "" })), // no button of its own
-        });
-      }
       await purgeTrainingFeedbackForParent(parentId, tx);
     });
   },

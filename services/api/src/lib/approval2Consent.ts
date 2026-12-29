@@ -12,7 +12,7 @@ import { aiImprovementVisible } from "./consentCopy.js";
 import { aiModelLearningReleased } from "./marketGate.js";
 import { TERMS_PURPOSE, currentConsents } from "./parentConsent.js";
 import { lockTrainingParent, purgeTrainingFeedbackForParent } from "./trainingFeedback.js";
-import { isUsRegion, type Approval2State } from "./trainingIntakeGate.js";
+import { isUsRegion, latestApproval2Record, type Approval2State } from "./trainingIntakeGate.js";
 
 /**
  * #1373 (Legal Pack WP3, Schedules 3.1, 3.2, 3.4, 3.5, 3.6, 3.7):
@@ -141,17 +141,17 @@ type Approval2DbClient = Pick<
   | "$queryRaw"
 >;
 
-/** Read the parent's latest Approval 2 row for a scope (`childId` or account-level `null`). */
+/**
+ * What counts now for the account (`null`) or for one child, by the same order as the gate (`latestApproval2Record`). For a
+ * child that can be the account's row: `childId` in the answer says whose it is. What was chosen for the child: `approval2History`.
+ */
 export async function currentApproval2State(
   parentId: string,
   childId: string | null = null,
   client: Pick<PrismaClient, "approval2ConsentEvent"> = prisma,
   now: Date = new Date(),
 ) {
-  const row = await client.approval2ConsentEvent.findFirst({
-    where: { parentId, childId },
-    orderBy: { createdAt: "desc" },
-  });
+  const row = await latestApproval2Record(parentId, childId, client);
   if (!row) return null;
   return {
     id: row.id,

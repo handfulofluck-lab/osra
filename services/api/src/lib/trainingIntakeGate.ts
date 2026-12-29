@@ -352,16 +352,16 @@ type IntakeDbClient = Pick<
 /**
  * The Approval 2 row that counts for this parent and child: the child's own newest row before the account's. A "no" for
  * the whole account ends every yes given for one child before it, also when the account says yes again later. A yes for
- * the child given after that "no" counts. At the same moment the "no" wins.
+ * the child given after that "no" counts. At the same moment the "no" wins. Without a child: the account's newest row.
  */
-async function latestApproval2Record(
+export async function latestApproval2Record(
   parentId: string,
-  childId: string,
+  childId: string | null,
   client: Pick<PrismaClient, "approval2ConsentEvent">,
 ) {
   const newest = (scope: string | null, only: Prisma.Approval2ConsentEventWhereInput = {}) =>
     client.approval2ConsentEvent.findFirst({ where: { parentId, childId: scope, ...only }, orderBy: { createdAt: "desc" } });
-  const own = await newest(childId);
+  const own = childId === null ? null : await newest(childId);
   if (!own) return newest(null);
   if (own.state !== "consented" || own.intakeStoppedAt !== null) return own;
   const endedByAccount = await newest(null, {

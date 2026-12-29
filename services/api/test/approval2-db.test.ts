@@ -38,6 +38,7 @@ const { prisma } = await import("../src/db.js");
 const { approval2Routes } = await import("../src/routes/approval2.js");
 const { meRoutes } = await import("../src/routes/me.js");
 const { APPROVAL2_NOTICE_VERSION } = await import("../src/lib/approval2Copy.js");
+const { currentApproval2State } = await import("../src/lib/approval2Consent.js");
 const { mayCountVotes, verifyTrainingIntakeAtDb } = await import("../src/lib/trainingIntakeGate.js");
 const { approval2Row } = await import("./approval2-row.js");
 
@@ -183,6 +184,8 @@ describeDatabase("the AI model learning choice, on real Postgres", () => {
       stage: "pre_run", parentId: p.parent.id, childId: kid.id, contentCategory: "safety_labels_and_corrections", purpose: "evaluate_test_benchmark",
       buildVersion: "test", region: "AE", approvedBuilds: ["test"], approvedRegions: ["AE"],
     });
+    const shown = await currentApproval2State(p.parent.id, kid.id);
+    expect(shown?.effectiveState === "consented").toBe(votes); // the state shown is the one that counts
     return [votes, intake.reason];
   }
   const OPEN = [true, "no_training_intake_path"];
