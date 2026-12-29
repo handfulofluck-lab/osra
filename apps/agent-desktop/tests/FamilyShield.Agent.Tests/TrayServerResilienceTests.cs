@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Net;
 using System.Text.Json;
 using FamilyShield.Agent.Services;
@@ -8,6 +9,8 @@ namespace FamilyShield.Agent.Tests;
 
 public sealed class TrayServerResilienceTests
 {
+    // Hang guard for async test signals and polling helpers; not a timing measurement.
+    private static readonly TimeSpan TestWatchdog = TimeSpan.FromSeconds(30);
     [Fact]
     public async Task FailedCreateRetainsPendingCommandsAndContinuesOtherSessions()
     {
@@ -108,18 +111,18 @@ public sealed class TrayServerResilienceTests
         using var fixture = new Fixture([new InteractiveSession(7, "user", true)]);
         fixture.Factory.FailCreates.Add(7);
         fixture.Sessions.FailAfter = 1;
-        var delayed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        // Mutant: skipping the retry delay times out at TestWatchdog; requesting any period other than 5 s fails Assert.Equal immediately.
+        var delayed = new TaskCompletionSource<TimeSpan>(TaskCreationOptions.RunContinuationsAsynchronously);
         fixture.Delay = (period, cancellationToken) =>
         {
-            Assert.Equal(TimeSpan.FromSeconds(5), period);
-            delayed.TrySetResult();
+            delayed.TrySetResult(period);
             return Task.Delay(Timeout.InfiniteTimeSpan, cancellationToken);
         };
 
         await fixture.Worker.StartAsync(CancellationToken.None);
         try
         {
-            await delayed.Task.WaitAsync(TimeSpan.FromSeconds(10)); // only how patient the test is; the wait it proves is above
+            Assert.Equal(TimeSpan.FromSeconds(5), await delayed.Task.WaitAsync(TestWatchdog));
         }
         finally
         {
@@ -139,13 +142,15 @@ public sealed class TrayServerResilienceTests
 
     private static async Task WaitUntil(Func<bool> condition)
     {
-        for (var attempt = 0; attempt < 100 && !condition(); attempt++) await Task.Delay(10);
+        var deadline = Stopwatch.StartNew();
+        while (!condition() && deadline.Elapsed < TestWatchdog) await Task.Delay(10);
         Assert.True(condition());
     }
 
     private static async Task<TrayMessage> ReadFrame(FakeServer server)
     {
-        for (var attempt = 0; attempt < 100; attempt++)
+        var deadline = Stopwatch.StartNew();
+        while (deadline.Elapsed < TestWatchdog)
         {
             if (server.Stream is { } stream)
             {

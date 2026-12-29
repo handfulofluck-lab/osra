@@ -1373,10 +1373,10 @@
   "forgotPasswordNetwork": "Couldn't reach OSRA. Check your connection and try again.",
   "mfaEnabledOtherDevicesSignedOut": "Two-step verification is on. Your other devices were signed out.",
   "mfaReauthTitle": "Confirm it is you",
-  "mfaReauthExplanation": "Enter your password or a current authenticator code.",
   "mfaReauthCode": "Authenticator code",
   "mfaReauthRequired": "Enter your password or a current authenticator code.",
   "mfaReauthFailed": "That password or code was not accepted.",
+  "mfaReauthBoth": "Enter your password and a current authenticator code.",
   "mfaReauthPasswordExplanation": "Enter your account password to create new recovery codes.",
   "mfaReauthPasswordRequired": "Enter your password.",
   "mfaReauthPasswordFailed": "That password was not accepted.",
@@ -1393,7 +1393,7 @@
   "mfaVerify": "Turn on two-step verification",
   "mfaVerifying": "Checking…",
   "mfaInvalidCode": "That code was not accepted. Check the clock on your phone and try the next code.",
-  "mfaNotEnrolled": "Start the setup again — no authenticator is enrolled yet.",
+  "mfaNotEnrolled": "This setup no longer works. Start again.",
   "mfaSessionError": "Your session ended. Sign in again and retry.",
   "mfaRecoveryExpired": "This recovery session has ended. Start recovery again.",
   "mfaTooManyAttempts": "Too many attempts. Wait a minute and try again.",
@@ -3997,6 +3997,15 @@
   "alertBodyGrooming": "Possible grooming was detected. Open OSRA to review it.",
   "alertBodyTamper": "OSRA's protection needs attention. Open OSRA to review what happened.",
   "alertBodyAgentUpdated": "OSRA Kids was updated on a phone.",
+  "alertBodyAgentUpdatedVersioned": "OSRA Kids was updated to build {build} on a phone.",
+  "@alertBodyAgentUpdatedVersioned": {
+    "description": "Information row after OSRA Kids was updated; {build} is the installed build in Western digits (#1799).",
+    "placeholders": {
+      "build": {
+        "type": "String"
+      }
+    }
+  },
   "alertBodyDeviceReplaced": "{newModel} was connected to OSRA again, and its older entry was removed. If you didn't do this, check your child's devices.",
   "@alertBodyDeviceReplaced": {
     "placeholders": {
@@ -4140,7 +4149,25 @@
   },
   "alertTitleUpdateBlockedGeneric": "OSRA Kids update needed on your child's phone",
   "alertBodyUpdateBlocked": "The phone could not update OSRA Kids automatically. Open OSRA Kids on that phone and follow the update instructions.",
+  "alertBodyUpdateBlockedVersioned": "The phone couldn't install OSRA Kids build {build} on its own. Open OSRA Kids on that phone and tap Continue to install.",
+  "@alertBodyUpdateBlockedVersioned": {
+    "description": "Alert body when the phone refused to install a Child Full update by itself; {build} is the waiting build in Western digits (#1799). The last words are the button on the child phone, full_update_guide_continue.",
+    "placeholders": {
+      "build": {
+        "type": "String"
+      }
+    }
+  },
   "alertBodyUpdateNotificationsBlocked": "Notifications for OSRA Kids are off on that phone. Open OSRA Kids there to continue the update.",
+  "alertBodyUpdateNotificationsBlockedVersioned": "Notifications for OSRA Kids are off on that phone, so build {build} is waiting. Open OSRA Kids there and tap Continue to install.",
+  "@alertBodyUpdateNotificationsBlockedVersioned": {
+    "description": "Same as alertBodyUpdateBlockedVersioned when OSRA Kids notifications are off on the child phone (#1799).",
+    "placeholders": {
+      "build": {
+        "type": "String"
+      }
+    }
+  },
   "alertBodyUpdateVerificationRefused": "Android blocked the OSRA Kids update during verification. Open OSRA Kids on that phone to check the update.",
   "playProtectPairingCardTitle": "If Google Play Protect asks",
   "playProtectPairingCardBody": "Google checks apps installed outside the Play Store. OSRA Kids is safe; tap Install anyway during install or updates.",
@@ -4986,6 +5013,9 @@
   "resetPinWaiting": "Sent. Waiting for your child's phone",
   "resetPinWaitingDetail": "The phone needs to be on and online. The request ends after 15 minutes.",
   "resetPinChanged": "PIN changed",
+  "resetPinStillOpen": "{name}'s phone was opened with the old PIN and may still be open. You can lock it now.",
+  "@resetPinStillOpen": {"description": "On the page after a PIN reset, only while the phone is still open from an unlock with the parent PIN. {name} is the child.", "placeholders": {"name": {"type": "String"}}},
+  "resetPinLockNow": "Lock now",
   "resetPinNotDelivered": "Not delivered",
   "resetPinNotDeliveredDetail": "Your child's phone didn't receive the new PIN in time. The old PIN still works.",
   "resetPinUnconfirmed": "Couldn't confirm whether the PIN changed",

@@ -3822,12 +3822,6 @@ abstract class AppLocalizations {
   /// **'Confirm it is you'**
   String get mfaReauthTitle;
 
-  /// No description provided for @mfaReauthExplanation.
-  ///
-  /// In en, this message translates to:
-  /// **'Enter your password or a current authenticator code.'**
-  String get mfaReauthExplanation;
-
   /// No description provided for @mfaReauthCode.
   ///
   /// In en, this message translates to:
@@ -3845,6 +3839,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'That password or code was not accepted.'**
   String get mfaReauthFailed;
+
+  /// No description provided for @mfaReauthBoth.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter your password and a current authenticator code.'**
+  String get mfaReauthBoth;
 
   /// Re-authentication dialog before new recovery codes, for a parent with no authenticator app: only the account password is asked (osra-security#150 hardening).
   ///
@@ -3927,7 +3927,7 @@ abstract class AppLocalizations {
   /// No description provided for @mfaNotEnrolled.
   ///
   /// In en, this message translates to:
-  /// **'Start the setup again — no authenticator is enrolled yet.'**
+  /// **'This setup no longer works. Start again.'**
   String get mfaNotEnrolled;
 
   /// No description provided for @mfaSessionError.
@@ -9272,6 +9272,12 @@ abstract class AppLocalizations {
   /// **'OSRA Kids was updated on a phone.'**
   String get alertBodyAgentUpdated;
 
+  /// Information row after OSRA Kids was updated; {build} is the installed build in Western digits (#1799).
+  ///
+  /// In en, this message translates to:
+  /// **'OSRA Kids was updated to build {build} on a phone.'**
+  String alertBodyAgentUpdatedVersioned(String build);
+
   /// No description provided for @alertBodyDeviceReplaced.
   ///
   /// In en, this message translates to:
@@ -9512,11 +9518,23 @@ abstract class AppLocalizations {
   /// **'The phone could not update OSRA Kids automatically. Open OSRA Kids on that phone and follow the update instructions.'**
   String get alertBodyUpdateBlocked;
 
+  /// Alert body when the phone refused to install a Child Full update by itself; {build} is the waiting build in Western digits (#1799). The last words are the button on the child phone, full_update_guide_continue.
+  ///
+  /// In en, this message translates to:
+  /// **'The phone couldn\'t install OSRA Kids build {build} on its own. Open OSRA Kids on that phone and tap Continue to install.'**
+  String alertBodyUpdateBlockedVersioned(String build);
+
   /// No description provided for @alertBodyUpdateNotificationsBlocked.
   ///
   /// In en, this message translates to:
   /// **'Notifications for OSRA Kids are off on that phone. Open OSRA Kids there to continue the update.'**
   String get alertBodyUpdateNotificationsBlocked;
+
+  /// Same as alertBodyUpdateBlockedVersioned when OSRA Kids notifications are off on the child phone (#1799).
+  ///
+  /// In en, this message translates to:
+  /// **'Notifications for OSRA Kids are off on that phone, so build {build} is waiting. Open OSRA Kids there and tap Continue to install.'**
+  String alertBodyUpdateNotificationsBlockedVersioned(String build);
 
   /// No description provided for @alertBodyUpdateVerificationRefused.
   ///
@@ -11305,6 +11323,18 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'PIN changed'**
   String get resetPinChanged;
+
+  /// On the page after a PIN reset, only while the phone is still open from an unlock with the parent PIN. {name} is the child.
+  ///
+  /// In en, this message translates to:
+  /// **'{name}\'s phone was opened with the old PIN and may still be open. You can lock it now.'**
+  String resetPinStillOpen(String name);
+
+  /// No description provided for @resetPinLockNow.
+  ///
+  /// In en, this message translates to:
+  /// **'Lock now'**
+  String get resetPinLockNow;
 
   /// No description provided for @resetPinNotDelivered.
   ///
