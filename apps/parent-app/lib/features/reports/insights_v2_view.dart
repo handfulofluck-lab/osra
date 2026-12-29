@@ -386,7 +386,7 @@ class _InsightsV2ViewState extends State<InsightsV2View> {
         const SizedBox(height: AppSpace.md),
         InsightsSectionsCard(
           rows: [
-            if (hasUsage) timelineRow(),
+            if (hasUsage && !insights.timelineWithheld) timelineRow(),
             if (hasUsage && (hasBreakdown || breakdownUnavailable))
               breakdownRow(),
             if (widget.usagePlaceholder != null || hasUsage)

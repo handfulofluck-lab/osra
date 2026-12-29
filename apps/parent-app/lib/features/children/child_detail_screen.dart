@@ -35,6 +35,7 @@ import '../alerts/access_request_actions.dart';
 import '../alerts/alert_acknowledge_button.dart';
 import '../alerts/alert_detail_screen.dart';
 import '../alerts/app_alert_presentation.dart';
+import '../alerts/blocked_attempt_text.dart';
 import '../alerts/time_request_actions.dart';
 import '../alerts/suggestive_site_action.dart';
 import '../rules/active_window.dart';
@@ -494,7 +495,7 @@ class _OverviewTab extends ConsumerWidget {
                             _DeviceActionsSection(
                               childId: childId,
                               device: d,
-                              onSend: (command, {ringId}) => _sendCommand(
+                              onSend: (command, {ringId}) => sendDeviceCommand(
                                   context, ref, d, command, ringId: ringId),
                               onOpenHistory: () =>
                                   context.push('/child/$childId/commands'),
@@ -1111,7 +1112,7 @@ class _WindDownCard extends ConsumerWidget {
 /// reason}` instead of queueing them — a `locate_now` the phone's last
 /// telemetry says it cannot answer. Reporting "queued" there would be the same
 /// silent failure the refusal exists to remove, so the reason is shown instead.
-Future<void> _sendCommand(
+Future<void> sendDeviceCommand(
   BuildContext context,
   WidgetRef ref,
   Device device,
@@ -1436,7 +1437,7 @@ class _LocationTabState extends ConsumerState<_LocationTab> {
                     // #1529: pressing "Locate now" re-enables follow so the map re-centres on the
                     // last fix immediately and follows the fresh fix when it arrives.
                     setState(() => _followRequest++);
-                    _sendCommand(context, ref, d, 'locate_now');
+                    sendDeviceCommand(context, ref, d, 'locate_now');
                   },
                   icon: const Icon(Icons.my_location, size: 18),
                   label: Text(devices.length == 1
@@ -1471,6 +1472,7 @@ class _LocationTabState extends ConsumerState<_LocationTab> {
             ChildLocationCard(
               ping: p,
               childName: childName,
+              devices: devices,
               followRequest: _followRequest,
             ),
             const SizedBox(height: AppSpace.md),
@@ -2077,6 +2079,7 @@ class AlertTile extends ConsumerWidget {
                     : firstStrongIsolate(contactName)))
         : null;
     final String? socialLatestLine;
+    final blockedAttemptLine = blockedAttemptCountLine(context, alert);
     final String? genericSubtitleText;
     if (alert.hasSocialCountSummary) {
       final appKey =
@@ -2183,7 +2186,10 @@ class AlertTile extends ConsumerWidget {
     final mutedStyle =
         theme.textTheme.bodySmall?.copyWith(color: tokens.onSurfaceVariant);
     final Widget subtitleContent;
-    if (socialContactLine != null || socialLatestLine != null || newBadge != null) {
+    if (socialContactLine != null ||
+        socialLatestLine != null ||
+        blockedAttemptLine != null ||
+        newBadge != null) {
       subtitleContent = Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         mainAxisSize: MainAxisSize.min,
@@ -2209,6 +2215,12 @@ class AlertTile extends ConsumerWidget {
             Text(
               socialLatestLine,
               key: ValueKey('alert-latest-${alert.id}'),
+              style: mutedStyle,
+            ),
+          if (blockedAttemptLine != null)
+            Text(
+              blockedAttemptLine,
+              key: ValueKey('alert-attempt-count-${alert.id}'),
               style: mutedStyle,
             ),
           if (newBadge != null) ...[

@@ -3,10 +3,11 @@ import { Prisma } from "@prisma/client";
 import { z } from "zod";
 import { prisma } from "../db.js";
 import { requireParent } from "../middleware/requireFamily.js";
+import { refusedAfterReset } from "../lib/resetWait.js";
 import { SUGGESTIVE_SITE_CATEGORY, suggestiveSiteAlertsEnabled } from "../lib/siteNames.js";
 import { registerParentPushToken, type ParentSessionClaims } from "../lib/sessions.js";
 import { confirmedOutside } from "../lib/restoreRecord.js";
-import { ReauthSchema, checkReauth, consentHeldElsewhere, eraseParentAccount } from "../lib/accountDeletion.js";
+import { ReauthSchema, checkReauth, eraseParentAccount } from "../lib/accountDeletion.js";
 import { TRAINING_CONSENT_PURPOSE, lockTrainingParent, purgeTrainingFeedbackForParent } from "../lib/trainingFeedback.js";
 import { AUTH_RATE_LIMIT } from "../lib/rateLimits.js";
 import {
@@ -74,16 +75,19 @@ export async function meRoutes(app: FastifyInstance) {
     preHandler: requireParent,
     config: { rateLimit: AUTH_RATE_LIMIT },
   }, async (req, reply) => {
+    // Cooldown, cap, already confirmed and sent all get this one answer (ADR-0051 §1).
     const accept = () => reply.code(202).send({ accepted: true, verificationRequired: true });
+    // #2251: only when a link was due and could not be sent, so the app doesn't say one is on its way. The
+    // account is the caller's own, so this tells nothing about another address.
+    const notSent = () => reply.code(503).send({ error: "verification_unavailable" });
     const user = req.user as AuthedUser;
     let issued;
     try {
       issued = await issueEmailVerificationLinkIfUnverified(user.sub);
     } catch (err) {
-      if (!(err instanceof EmailVerificationResendError)) {
-        req.log.warn("email verification resend issuance failed");
-      }
-      return accept();
+      if (err instanceof EmailVerificationResendError) return accept();
+      req.log.warn("email verification resend issuance failed");
+      return notSent();
     }
     if (!issued) return accept();
 
@@ -103,6 +107,7 @@ export async function meRoutes(app: FastifyInstance) {
       await dropEmailVerificationLink(user.sub, issued.id).catch(() => {
         req.log.warn("unsent email verification resend cleanup failed");
       });
+      return notSent();
     }
     return accept();
   });
@@ -326,8 +331,7 @@ export async function meRoutes(app: FastifyInstance) {
    * whole family instead (`DELETE /v1/family`), so here they get `409 owner_must_delete_family`:
    * ownership transfer is a later feature, and a family with no owner could not be managed or deleted.
    *
-   * Same re-authentication as the family deletion: `{ password, mfaCode? }`, `401 reauth_failed`, and
-   * the same `409 consent_records_held` (`consentHeldElsewhere`).
+   * Same re-authentication as the family deletion: `{ password, mfaCode? }`, `401 reauth_failed`.
    */
   app.delete("/", { preHandler: requireParent, config: { rateLimit: AUTH_RATE_LIMIT } }, async (req, reply) => {
     const parsed = ReauthSchema.safeParse(req.body);
@@ -338,9 +342,7 @@ export async function meRoutes(app: FastifyInstance) {
     if (parent.role === "owner") return reply.code(409).send({ error: "owner_must_delete_family" });
     const refusal = await checkReauth(parent, parsed.data);
     if (refusal) return reply.code(401).send({ error: refusal });
-    if ((await consentHeldElsewhere([parent.id], parent.familyId)) > 0) {
-      return reply.code(409).send({ error: "consent_records_held" });
-    }
+    if (await refusedAfterReset(parent.id, reply)) return reply;
     return reply.code(200).send({ ...(await eraseParentAccount(parent)), ...(await confirmedOutside(parent.id)) });
   });
 }

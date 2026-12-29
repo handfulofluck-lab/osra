@@ -83,6 +83,7 @@ import com.familyshield.agent.security.DeviceAdminManager
 import com.familyshield.agent.security.Digits
 import com.familyshield.agent.security.EnrolmentOutcome
 import com.familyshield.agent.security.ParentPin
+import com.familyshield.agent.security.ParentPinSetReport
 import com.familyshield.agent.security.ParentPinStatus
 import com.familyshield.agent.security.ParentPinStore
 import com.familyshield.agent.security.ProtectionStatusNote
@@ -573,6 +574,7 @@ class PairingActivity : ComponentActivity() {
         guidedFirstRun = savedInstanceState?.getBoolean(KEY_GUIDED_FIRST_RUN, true) ?: true
         forceChecklistView = savedInstanceState?.getBoolean(KEY_FORCE_CHECKLIST_VIEW, false) ?: false
         awaitingExternalSetupReturn = savedInstanceState?.getBoolean(KEY_AWAITING_EXTERNAL_RETURN, false) ?: false
+        pairedInThisVisit = savedInstanceState?.getBoolean(KEY_PAIRED_IN_THIS_VISIT, false) ?: false
         accessibilitySettingsOpened = savedInstanceState?.getBoolean(KEY_ACCESSIBILITY_SETTINGS_OPENED, false) ?: false
         pendingGuideGrant = savedInstanceState?.getString(KEY_PENDING_GUIDE_GRANT)
             ?.let { name -> OnboardingPolicy.Grant.values().firstOrNull { it.name == name } }
@@ -751,6 +753,9 @@ class PairingActivity : ComponentActivity() {
     private var restoredParentSettingsFromConfigChange = false
     private var repairButtonView: Button? = null
     private var repairErrorView: TextView? = null
+    /** The pairing was saved since this page came to the front: the parent who paired is still here. */
+    private var pairedInThisVisit = false
+
     /**
      * True while a prompt this screen opened itself is on top. osra-security#143: setting it also stamps the
      * monotonic clock, because a return is only trusted for a bounded time (see [closeParentSettingsIfReturnIsStale]).
@@ -897,6 +902,7 @@ class PairingActivity : ComponentActivity() {
         if (!isChangingConfigurations) {
             // #1754: Clear any stale Re-pair inline error when leaving the app; fold/rotation keeps it visible.
             RepairHandoffCoordinator.clearFailed()
+            pairedInThisVisit = false
         }
         if (!isChangingConfigurations && SetupResumePolicy.shouldResetToChildHomeOnBackground(
                 paired = settings.isManagedWhenAlreadyActiveSync(),
@@ -928,6 +934,7 @@ class PairingActivity : ComponentActivity() {
             ParentSettingsConfigChangeCarry.arm(settings.deviceIdSync())
             outState.putBoolean(KEY_LEGACY_STATUS_VISIBLE, true)
         }
+        if (isChangingConfigurations) outState.putBoolean(KEY_PAIRED_IN_THIS_VISIT, pairedInThisVisit)
         outState.putBoolean(KEY_AWAITING_EXTERNAL_RETURN, awaitingExternalSetupReturn)
         pendingGuideGrant?.let { outState.putString(KEY_PENDING_GUIDE_GRANT, it.name) }
         outState.putBoolean(KEY_ACCESSIBILITY_SETTINGS_OPENED, accessibilitySettingsOpened)
@@ -1716,6 +1723,7 @@ class PairingActivity : ComponentActivity() {
             result.onSuccess { pairing ->
                 if (settings.savePairing(pairing.baseUrl, pairing.token, pairing.deviceId, pairing.childId, pairing.hmacSecret)) {
                     com.familyshield.agent.network.UnlinkedNotice.cancel(this@PairingActivity)
+                    pairedInThisVisit = lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.STARTED)
                     val pinStatus = resolvePinStatusOnce(pairing.deviceId)
                     val rows = currentOnboardingRows()
                     if (pinStatus == ParentPinStatus.SET && OnboardingPolicy.canComplete(rows)) {
@@ -1792,12 +1800,31 @@ class PairingActivity : ComponentActivity() {
                             error.visibility = View.VISIBLE
                             return@setOnClickListener
                         }
-                        val saved = pinStore.set(p, settings.deviceIdSync())
-                        if (!saved) {
+                        val deviceId = settings.deviceIdSync()
+                        val tellParents = !pairedInThisVisit
+                        val note = if (tellParents) ParentPinSetReport.prepare(this@PairingActivity, deviceId) else null
+                        val result = if (tellParents && note == null) {
+                            ParentPinStore.SetFirstResult.WRITE_FAILED
+                        } else {
+                            pinStore.setFirst(p, deviceId, SetupCompletionStore.isCompletedForDevice(this@PairingActivity, deviceId))
+                        }
+                        if (result != ParentPinStore.SetFirstResult.SAVED && tellParents) {
+                            ParentPinSetReport.discard(this@PairingActivity)
+                        }
+                        if (result == ParentPinStore.SetFirstResult.UNREADABLE) {
+                            showTemporarilyUnavailableRetry()
+                            return@setOnClickListener
+                        }
+                        if (result == ParentPinStore.SetFirstResult.WRITE_FAILED) {
                             error.text = getString(R.string.pairing_secure_store_failed)
                             error.visibility = View.VISIBLE
                             return@setOnClickListener
                         }
+                        if (result == ParentPinStore.SetFirstResult.ALREADY_SET) {
+                            requirePin(TamperGuardActivity.REASON_ALREADY_SET) { showProtectionSetup() }
+                            return@setOnClickListener
+                        }
+                        note?.let { ParentPinSetReport.saved(this@PairingActivity, it) }
                         if (OnboardingPolicy.canComplete(currentOnboardingRows())) {
                             SetupCompletionStore.markCompleted(this@PairingActivity, settings.deviceIdSync())
                         }
@@ -2223,7 +2250,7 @@ class PairingActivity : ComponentActivity() {
                     }
                     else -> null
                 },
-                onSkip = if (precise) {
+                onSkip = if (precise && !ApproximateLocation.isSwitchedOff(this@PairingActivity)) {
                     {
                         ApproximateLocation.keep(this@PairingActivity)
                         onPermissionOrActionReturned()
@@ -2951,6 +2978,8 @@ class PairingActivity : ComponentActivity() {
         WorkScheduler.scheduleAll(this)
         ChildUpdateSchedule.schedule(this)
         CommandPollWorker.requestFetchNow(this)
+        // Issue #1054: hydrate the FCM token right at pairing if onNewToken has not persisted one yet.
+        lifecycleScope.launch(Dispatchers.IO) { com.familyshield.agent.push.PushTokenHydrator.hydrateIfMissing(settings) }
         runCatching {
             val consentPaused = dagger.hilt.android.EntryPointAccessors.fromApplication(
                 applicationContext,
@@ -3292,12 +3321,20 @@ class PairingActivity : ComponentActivity() {
             askMoreTimeLabel = getString(R.string.c01_ask_more_time),
             nextLabel = getString(R.string.c01_next_label),
             nextRoutineLine = nextRoutineLine,
+            nextRoutineName = nextRoutine?.let {
+                com.familyshield.agent.ui.home.AdultsNameFormatter.firstStrongIsolate(it.name)
+            },
+            nextRoutineTime = nextRoutine?.let {
+                com.familyshield.agent.ui.home.AdultsNameFormatter.ltrIsolate(it.startHhMm)
+            },
             bedtimeLabel = getString(R.string.c01_bedtime_label),
             bedtimeValue = bedtime,
             pendingTitle = pendingTitle,
             pendingSentLine = pendingSentLine,
             pendingBadge = pendingBadge,
             pendingIsWaiting = pendingState == com.familyshield.agent.ui.home.PendingRequestStatus.WAITING,
+            pendingTimeSentAtMs = pending?.takeIf { it.requestType == "time" }?.sentAtMs,
+            latestTimeAnswer = childHomeTimeAnswer(storedDecisions),
             latestSectionLabel = getString(R.string.c01_latest_from_adults, adultsSpeaking),
             seeAllLabel = getString(R.string.c01_see_all),
             latestDecision = decisionsUi.firstOrNull(),
@@ -3312,9 +3349,12 @@ class PairingActivity : ComponentActivity() {
             tabMessagesLabel = getString(R.string.c01_tab_messages),
             requestsHeaderTitle = getString(R.string.c01_requests_title),
             requestsGoesToLine = getString(R.string.c01_goes_to, adultsAddressing),
-            request15Label = getString(R.string.c01_request_15_min),
-            request30Label = getString(R.string.c01_request_30_min),
-            request60Label = getString(R.string.c01_request_60_min),
+            requestQuestionLabel = getString(R.string.c03_question_label),
+            requestOptions = childHomeRequestOptions(),
+            requestPreviewEyebrow = getString(R.string.c03_preview_eyebrow, adultsAddressing),
+            requestSendLabel = getString(R.string.c03_send_request),
+            requestSendingLabel = getString(R.string.c03_sending),
+            requestWaitingLabel = getString(R.string.c01_waiting_reply),
             requestsDisabledLine = getString(R.string.c01_requests_no_limit),
             requestFailedLine = getString(R.string.c01_request_failed),
             messagesHeaderTitle = getString(R.string.c01_messages_title),
@@ -3336,6 +3376,45 @@ class PairingActivity : ComponentActivity() {
             activityItems = activityItems,
             activityEmptyLine = getString(R.string.c01_activity_empty),
             dialogCloseLabel = getString(R.string.c01_close),
+        )
+    }
+
+    /** The same three amounts and sentences as the Ask a parent screen (#1577). */
+    private fun childHomeRequestOptions(): List<com.familyshield.agent.ui.request.AskDurationOptionUi> {
+        fun minutes(minutes: Int, amountRes: Int) = com.familyshield.agent.ui.request.AskDurationOptionUi(
+            minutes = minutes,
+            amountLabel = getString(amountRes),
+            previewSentence = getString(
+                R.string.c03_preview_sentence,
+                com.familyshield.agent.ui.home.AdultsNameFormatter.ltrIsolate(
+                    com.familyshield.agent.ui.home.ChildHomePolicy.formatWesternInt(minutes),
+                ),
+            ),
+        )
+        return listOf(
+            minutes(15, R.string.c03_option_15_amount),
+            minutes(30, R.string.c03_option_30_amount),
+            com.familyshield.agent.ui.request.AskDurationOptionUi(
+                minutes = 60,
+                amountLabel = getString(R.string.c03_option_60_amount),
+                previewSentence = getString(R.string.c03_preview_sentence_1h),
+            ),
+        )
+    }
+
+    /** The newest extra time a parent gave, worded as the answer to a request. */
+    private fun childHomeTimeAnswer(
+        decisions: List<com.familyshield.agent.ui.home.ChildDecisionRecord>,
+    ): com.familyshield.agent.ui.home.ChildTimeAnswerUi? {
+        val bonus = decisions.firstOrNull { it.kind == "bonus_time" && (it.minutes ?: 0) > 0 } ?: return null
+        val minutes = com.familyshield.agent.ui.home.AdultsNameFormatter.ltrIsolate(
+            com.familyshield.agent.ui.home.ChildHomePolicy.formatWesternInt(bonus.minutes ?: 0),
+        )
+        return com.familyshield.agent.ui.home.ChildTimeAnswerUi(
+            receivedAtMs = bonus.timestampMs,
+            title = getString(R.string.c03_reply_granted_title, minutes),
+            line = getString(R.string.c03_reply_granted_line),
+            amountLabel = childHomeRequestOptions().firstOrNull { it.minutes == bonus.minutes }?.amountLabel,
         )
     }
 
@@ -3635,6 +3714,7 @@ class PairingActivity : ComponentActivity() {
         private const val KEY_FORCE_CHECKLIST_VIEW = "force_checklist_view"
         private const val KEY_LEGACY_STATUS_VISIBLE = "legacy_status_visible"
         private const val KEY_AWAITING_EXTERNAL_RETURN = "awaiting_external_return"
+        private const val KEY_PAIRED_IN_THIS_VISIT = "paired_in_this_visit"
         private const val KEY_PENDING_GUIDE_GRANT = "pending_guide_grant"
         private const val KEY_ACCESSIBILITY_SETTINGS_OPENED = "accessibility_settings_opened"
         private const val KEY_SKIPPED_GRANTS = "skipped_permission_grants"
