@@ -98,6 +98,13 @@ class _RecoveryCodesScreenState extends State<RecoveryCodesScreen> {
                   ),
                 ),
               ],
+              const SizedBox(height: AppSpace.sm),
+              // ADR-0031 decision 6: said here too, because this is the only time the codes are shown.
+              Text(
+                l10n.mfaResetSetupNote,
+                key: const ValueKey('recoveryCodesFamilyNote'),
+                style: theme.textTheme.bodyMedium,
+              ),
               const SizedBox(height: AppSpace.lg),
               Card(
                 child: Padding(

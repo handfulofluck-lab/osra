@@ -6,6 +6,7 @@
 /* %1$@ is the window (Uyku Vakti, or the routine's name), %2$@ its end time (HH:MM). */
 "block_window_line" = "%1$@ nedeniyle %2$@ saatine kadar engellendi";
 "block_window_bedtime" = "Uyku Vakti";
+"block_window_school" = "Okul Saatleri";
 /* U105: the daily-limit shield. %@ is the reset time, HH:MM with Latin digits, wrapped in FSI/PDI by ShieldText. */
 "daily_title_time_up" = "Bugünkü süren doldu";
 "daily_resets_at" = "Süren saat %@ itibarıyla yenilenir";
@@ -117,6 +118,18 @@
 "ring_notification_title" = "Ebeveynin bu telefonu çaldırıyor";
 "ring_notification_body" = "Ebeveyninin ebeveyn PIN'ini girebilmesi için OSRA Kids'i aç.";
 
+/* Setup, one permission at a time: the same four stages as the Parent app and Android. */
+"setup_stage_line" = "Aşama %1$@/%2$@: %3$@";
+"setup_stage_child_phone" = "Çocuğun telefonu";
+"setup_stage_finish" = "Bitiş";
+"setup_connect_title" = "Ebeveynine bağlan";
+"setup_connect_button" = "Bağlan";
+"setup_skip" = "Şimdilik atla";
+"setup_ringing" = "Çaldırma";
+"setup_done_title" = "Bu cihaz korunuyor";
+"setup_done_missing" = "Bazı izinler hâlâ kapalı";
+"setup_finish" = "Bitti";
+
 /* #2030 SOS: the Android child app's approved lines, word for word (values-tr/strings.xml). %@ is the seconds left, digits 0-9. */
 "sos_need_help" = "Şu anda yardıma mı ihtiyacın var?";
 "sos_button" = "SOS";
@@ -126,8 +139,8 @@
 "sos_cancelled" = "SOS iptal edildi.";
 "sos_sending_title" = "SOS gönderiliyor…";
 "sos_queued_title" = "Sıraya alındı. Çevrimiçi olunca gönderilecek.";
-"sos_sent_title" = "Uyarı gönderildi — olduğun yerde kal";
-"sos_sent_body" = "OSRA uyarıyı aldı.";
+"sos_sent_title" = "Uyarı gönderildi";
+"sos_sent_body" = "OSRA uyarıyı aldı. Telefonunu yanından ayırma. Tehlikedeysen güvenli bir yere git.";
 "sos_failed_title" = "SOS gönderilemedi.";
 "sos_retry" = "Tekrar dene";
 "sos_close" = "Kapat";

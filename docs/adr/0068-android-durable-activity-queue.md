@@ -153,7 +153,7 @@ The reply is 200:
   - `stored`: newly committed, with `storedTs` (the stored occurrence time, which equals `ts`).
   - `duplicate`: stored earlier; returns the original `storedTs`.
   - `discarded`: a terminal policy outcome, with a `reason` of `stale`, `future`, `site_disabled`,
-    `excluded` or `invalid` and **no** `storedTs`. A replay of an ID discarded earlier returns
+    `excluded`, `invalid` or `consent_period_ended` and **no** `storedTs`. A replay of an ID discarded earlier returns
     `discarded` again with its **original** reason, never a new reason and never an invented time.
   - `retry`: a temporary failure for that ID. It leaves no receipt (§6.3), so a later request judges the
     ID afresh.
@@ -177,6 +177,9 @@ The reply is 200:
    with the original reason. Committed IDs are resolved before any clock rule.
 5. New IDs are judged under the current server clock `now` and the current site-name policy. The bound
    is inclusive and applies to the original `ts`, which is **never clamped** in v2:
+   - First the settings period, before anything else in the event is looked at. An event may carry `consentPeriod`, the
+     reference the phone got with its rules. A reference that is not the current one is `consent_period_ended`.
+     Without a reference the event's own `ts` decides, and only when the child had an earlier period.
    - `ts < now − 7d` is `discarded`/`stale` (the same refusal as #1853, not the v1 clamp).
    - `ts > now + 300,000 ms` is `discarded`/`future`. So `ts = now + 5 min` is stored with that exact
      `ts`, and `ts = now + 5 min + 1 ms` is discarded. A phone clock more than 5 minutes fast therefore
@@ -353,6 +356,10 @@ one outstanding batch.
 ### 11. Before the switch goes on
 
 - The Android part is built and reviewed, and the privacy review of this ADR is done.
+- Two conditions of that review, for every server including the test server:
+  1. The settings period rule applies to this route (§6.5), because an event may be seven days old and today's consent
+     alone is not enough. Done.
+  2. A separate security approval of the Android part, with its test rows for a withdrawal and for a new pairing. Open.
 - `/v2/devices/*/activity` is added to the device hostname (`infra/terraform/env/device_host.tf`), or the phone sends
   it to the main hostname. The device hostname answers 404 to routes it does not know, and a 404 pauses the queue.
 
