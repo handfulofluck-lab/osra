@@ -941,6 +941,21 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
+  String alertTitleConsentWithdrawn(String child) {
+    return 'OSRA has stopped for $child';
+  }
+
+  @override
+  String alertBodyConsentWithdrawn(String who, String child) {
+    return '$who withdrew consent for $child. SOS, alerts, location, rules and Lock stop working on $child\'s devices. OSRA collects no new data about $child. Data collected before isn\'t deleted by this. $who can give consent again in the OSRA app, and then OSRA starts again.';
+  }
+
+  @override
+  String alertBodyConsentWithdrawnNoName(String child) {
+    return 'The family owner withdrew consent for $child. SOS, alerts, location, rules and Lock stop working on $child\'s devices. OSRA collects no new data about $child. Data collected before isn\'t deleted by this. The family owner can give consent again in the OSRA app, and then OSRA starts again.';
+  }
+
+  @override
   String get p04AddTitle => 'Add a child';
 
   @override
@@ -3517,6 +3532,75 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
+  String alertSosBannerToday(String time) {
+    return 'At $time.';
+  }
+
+  @override
+  String alertSosBannerTodayLate(String time) {
+    return 'At $time. Arrived late.';
+  }
+
+  @override
+  String alertSosBannerYesterday(String time) {
+    return 'Yesterday at $time.';
+  }
+
+  @override
+  String alertSosBannerYesterdayLate(String time) {
+    return 'Yesterday at $time. Arrived late.';
+  }
+
+  @override
+  String alertSosBannerDate(String date, String time) {
+    return '$date at $time.';
+  }
+
+  @override
+  String alertSosBannerDateLate(String date, String time) {
+    return '$date at $time. Arrived late.';
+  }
+
+  @override
+  String alertSosReceivedToday(String time) {
+    return 'Received at $time.';
+  }
+
+  @override
+  String alertSosReceivedYesterday(String time) {
+    return 'Received yesterday at $time.';
+  }
+
+  @override
+  String alertSosReceivedDate(String date, String time) {
+    return 'Received $date at $time.';
+  }
+
+  @override
+  String alertSosReceivedWhen(String when) {
+    return 'SOS received $when.';
+  }
+
+  @override
+  String get alertSosLocationNoTime =>
+      'The time of this position is not known. Tap to see it on the map.';
+
+  @override
+  String alertSosWhereNoTime(String coords) {
+    return 'Last location: $coords. The time of this position is not known.';
+  }
+
+  @override
+  String alertSosPressedWhen(String when) {
+    return 'SOS pressed $when.';
+  }
+
+  @override
+  String alertSosPressedLate(String when) {
+    return 'SOS pressed $when. It arrived late.';
+  }
+
+  @override
   String alertSosLocationMinutes(int n) {
     String _temp0 = intl.Intl.pluralLogic(
       n,
@@ -5894,6 +5978,16 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
+  String alertCrossingWasAt(String time) {
+    return 'This was at $time.';
+  }
+
+  @override
+  String alertCrossingWasOn(String date, String time) {
+    return 'This was on $date at $time.';
+  }
+
+  @override
   String alertBodySocialConcern(String app) {
     return 'A safety concern was detected in $app.';
   }
@@ -7164,6 +7258,11 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get resetPinNotPaired =>
       'Your child\'s phone is no longer connected. Pair it again first.';
+
+  @override
+  String waitAfterReset(String time) {
+    return 'Two-step verification was reset on your account. To protect your family, you can do this after $time.';
+  }
 
   @override
   String resetPinRecentChange(String time) {

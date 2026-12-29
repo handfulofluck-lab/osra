@@ -16,6 +16,7 @@ import 'alert_notification.dart';
 import 'notification_tap.dart';
 import 'restart_alert_text.dart';
 import 'sos_fix_text.dart';
+import 'sos_pressed_text.dart';
 
 /// The visible half of an alert: what the parent reads on the lock screen.
 ///
@@ -31,6 +32,9 @@ import 'sos_fix_text.dart';
 /// payload carries no text by #410. **No coordinates on a lock screen** (#672 UI/UX review): the numbers are
 /// in the alert's detail, one tap away, where the parent opened it deliberately. [now] is a parameter so the
 /// age is testable, and it rounds up — a fix is never presented as fresher than it is.
+///
+/// Every SOS starts with "SOS pressed at 14:05.": a repeat can arrive hours later and must not look like a
+/// new SOS (#2027).
 @immutable
 class VisibleAlert {
   final String alertId;
@@ -123,7 +127,7 @@ class VisibleAlert {
     // #672 UI/UX review: the lock screen says a location exists and how old it is — **no coordinates**.
     // #889 UI/UX & Arabic Bureau: a warning restart notification uses the localized restart sentence
     // (which carries only device model + time/gap, never the server's English).
-    final String body;
+    String body;
     if (fix != null) {
       body = SosFixText.of(alert, fix, now ?? DateTime.now())
           .notificationBody(l10n);
@@ -150,6 +154,12 @@ class VisibleAlert {
       );
     } else {
       body = l10n.alertPushBodyGeneric;
+    }
+    try {
+      final pressed = sosPressedBanner(alert, l10n: l10n, now: now);
+      if (pressed != null) body = '$pressed $body';
+    } catch (_) {
+      // An SOS without its time is better than no SOS: dates need locale data that may not be loaded.
     }
     final title = alert.requestedScreenTimeMinutes != null
         ? l10n.alertTitleTimeRequest
@@ -280,6 +290,7 @@ class FlutterLocalNotifier implements LocalNotifier {
           quietChannelId,
           l10n.notificationChannelQuietName,
           channelDescription: l10n.notificationChannelQuietDesc,
+          styleInformation: BigTextStyleInformation(alert.body),
           importance: Importance.low,
           priority: Priority.low,
           playSound: false,

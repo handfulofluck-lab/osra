@@ -132,6 +132,8 @@ public struct AgentRootView: View {
     @State private var askingRepairPin = false
     /// Between pairing and the last setup page: the permissions are asked one at a time.
     @State private var settingUp = false
+    /// The app was opened on a phone that is already connected, so the child may be alone with it.
+    @State private var reopened = false
     @State private var locationGrant: LocationGrant = .noAccess
     @State private var locationAction: LocationPermissionAction = .hidden
     /// #602: when the rules were last synced, and the Sync now button's state.
@@ -146,6 +148,8 @@ public struct AgentRootView: View {
     /// #2030: the child's SOS. Its screen covers whatever this view shows, so a ring cannot take Cancel away.
     @StateObject private var sos = SosController.shared
     @State private var showSos = false
+    /// #2031: hidden until the server says it is on.
+    @StateObject private var help = HelpRequestController.shared
     /// #880: the ringing permission, asked here rather than cold at the first ring.
     @StateObject private var alarmPermission = AlarmRingingPermission(authorizer: AlarmRingingAuthorizer.alarmKit())
     #if canImport(ManagedSettings) && canImport(FamilyControls) && canImport(DeviceActivity)
@@ -165,17 +169,20 @@ public struct AgentRootView: View {
                     if identity != nil, !showRepair, !pinConfigured {
                         // ADR-0037: a parent PIN is set right after pairing, and once on a phone paired before this build.
                         PinSetupView { pinConfigured = true }
+                            .environment(\.setupSos, setupSos)
                     } else if identity != nil, !showRepair, settingUp {
                         SetupStepsView(state: setupState, copy: setupCopy, onAction: allow) {
                             SetupProgress.finish()
                             settingUp = false
                         }
+                        .environment(\.setupSos, setupSos)
                     } else if let identity, !showRepair {
                         Form {
                             SosHomeSection(sos: sos) {
                                 sos.start()
                                 showSos = true
                             }
+                            HelpHomeSection(help: help) { help.isOpen = true }
                             Section(header: Text(L10n.tr("pair_section_title"))) {
                                 Label(L10n.tr("status_paired"), systemImage: "checkmark.circle.fill")
                                     .foregroundStyle(.green)
@@ -269,10 +276,20 @@ public struct AgentRootView: View {
                             }
                             #if canImport(ManagedSettings) && canImport(FamilyControls) && canImport(DeviceActivity)
                             Section {
-                                NavigationLink(L10n.tr("groups")) { AppGroupsEntry() }
-                                    .accessibilityIdentifier(A11yID.statusGroups)
+                                NavigationLink(L10n.tr("groups")) {
+                                    PinProtectedPage(title: L10n.tr("groups")) { AppGroupsView() }
+                                }
+                                .accessibilityIdentifier(A11yID.statusGroups)
                             } footer: {
                                 Text(L10n.tr("groups_status_footer"))
+                            }
+                            Section {
+                                NavigationLink(L10n.tr("always_open")) {
+                                    PinProtectedPage(title: L10n.tr("always_open")) { AlwaysOpenView() }
+                                }
+                                .accessibilityIdentifier(A11yID.statusAlwaysOpen)
+                            } footer: {
+                                Text(L10n.tr("always_open_status_footer"))
                             }
                             #endif
                             Section {
@@ -302,6 +319,7 @@ public struct AgentRootView: View {
                             defaultServer: identity?.apiBaseURL.absoluteString ?? "",
                             onPaired: { newIdentity in
                                 identity = newIdentity
+                                reopened = false
                                 showRepair = false
                                 SetupProgress.begin(deviceId: newIdentity.deviceId)
                                 settingUp = true
@@ -326,8 +344,12 @@ public struct AgentRootView: View {
         .fullScreenCover(isPresented: $showSos) {
             SosView(sos: sos) { showSos = false }
         }
+        .sheet(isPresented: $help.isOpen) {
+            HelpRequestView(help: help, sos: sos) { help.isOpen = false }
+        }
         .onAppear {
             identity = AgentIdentityStore.load()
+            reopened = identity != nil
             pinConfigured = ParentPinStore.isConfigured
             settingUp = SetupProgress.isPending(deviceId: identity?.deviceId)
             locationGrant = LocationController.shared.grant
@@ -351,6 +373,7 @@ public struct AgentRootView: View {
             await LocationController.shared.reportGrant()
             syncedAt = RuleStore.syncedAt()
             leaveIfUnpaired()
+            Task { await refreshHelp() } // its own task: the line below can wait a minute
             await confirmRemovalWhileOpen()
         }
         // The grant changes in Settings or at the prompt; the controller reports it, the screen shows it.
@@ -365,6 +388,7 @@ public struct AgentRootView: View {
             sos.resume() // #2030: an SOS that is still waiting goes first
             // #690: iOS keeps a backgrounded app alive for hours, so the revocation check runs on resume too.
             Task { await refreshAfterResume() }
+            Task { await refreshHelp() }
         }
     }
 
@@ -377,13 +401,15 @@ public struct AgentRootView: View {
         await confirmRemovalWhileOpen()
     }
 
-    /// A first "removed" answer needs a second one a minute later (`DeviceRevocation`). While the app stays open,
-    /// it asks by itself, so nobody has to open it again.
+    /// A first "removed" answer needs a second one a minute later (`DeviceRevocation`).
     private func confirmRemovalWhileOpen() async {
-        guard let wait = DeviceRevocation.secondsUntilDue() else { return }
-        try? await Task.sleep(nanoseconds: UInt64((wait + 1) * 1_000_000_000))
-        guard !Task.isCancelled else { return }
-        await DeviceRevocation.confirmIfDue()
+        await DeviceRevocation.confirmWhileOpen()
+        leaveIfUnpaired()
+    }
+
+    /// #2031: this answer can be the first one that says "removed", so it leads to the pairing screen too.
+    private func refreshHelp() async {
+        await help.refreshWhileOpen()
         leaveIfUnpaired()
     }
 
@@ -408,8 +434,17 @@ public struct AgentRootView: View {
         identity = nil
         syncFailed = false
         pinConfigured = ParentPinStore.isConfigured
+        help.forget() // #2031: nothing of the old family waits for the next one
         SetupProgress.finish()
         settingUp = false
+    }
+
+    private var setupSos: SetupSos? {
+        guard reopened else { return nil }
+        return SetupSos(phase: sos.homePhase) {
+            sos.start()
+            showSos = true
+        }
     }
 
     private var setupState: SetupState {
@@ -489,20 +524,22 @@ public struct AgentRootView: View {
     }
 }
 #if canImport(ManagedSettings) && canImport(FamilyControls) && canImport(DeviceActivity)
-/// The PIN first, then the groups (ADR-0037).
-struct AppGroupsEntry: View {
+/// The PIN first, then the parent's page (ADR-0037): the app groups, and the always-open apps (#1627).
+struct PinProtectedPage<Page: View>: View {
+    let title: String
+    @ViewBuilder let page: () -> Page
     @State private var unlocked = false
     @Environment(\.scenePhase) private var scenePhase
 
     var body: some View {
         Group {
             if unlocked {
-                AppGroupsView()
+                page()
             } else {
-                PinGateView(title: L10n.tr("groups")) { unlocked = true }
+                PinGateView(title: title) { unlocked = true }
             }
         }
-        // Relocks when the app leaves the screen, so a parent cannot leave the groups open by accident.
+        // Relocks when the app leaves the screen, so a parent cannot leave the page open by accident.
         .onChange(of: scenePhase) { phase in
             if phase == .background { unlocked = false }
         }

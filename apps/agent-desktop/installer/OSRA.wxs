@@ -43,7 +43,7 @@
                   Execute="deferred"
                   Impersonate="no"
                   Return="check" />
-    <!-- #624: hands DNS and the browser settings back when OSRA is removed or replaced by an update. A failure never
+    <!-- #624: hands DNS and the browser settings back when OSRA is removed. A failure never
          blocks the removal: without the service, Windows already uses the next DNS server in each list. -->
     <SetProperty Id="WebFilterCleanup"
                  Value='&quot;[INSTALLFOLDER]OSRA.Service.exe&quot; --uninstall-cleanup'
@@ -75,8 +75,23 @@
          alone. It does the deleting itself, so a removal that fails half-way puts the file back. -->
     <SetProperty Id="PairingFolder" Value="[INSTALLFOLDER]" Before="RemoveFiles" Sequence="execute"
                  Condition="REMOVE=&quot;ALL&quot; AND NOT UPGRADINGPRODUCTCODE" />
+    <!-- #624: what a removal must be able to do without our service, our folder and the internet. The steps lie in this file
+         (installer/WayOut), and Windows keeps its own copy of it. The first asks whether the service can run, 60 seconds at
+         most; the second takes our rules out of Windows' firewall, before anything else can fail, and copies the record of the
+         family's DNS lists; the third hands that copy to the service's clean-up; the last looks for what is still ours. None of them ever stops a removal, and an update doesn't use them. -->
+    <Binary Id="WayOut" SourceFile="$(var.WayOut)" />
+    <SetProperty Id="CheckService" Value="[INSTALLFOLDER]" Before="CheckService" Sequence="execute" />
+    <CustomAction Id="CheckService" BinaryRef="WayOut" DllEntry="CheckService" Execute="deferred" Impersonate="no" Return="ignore" />
+    <CustomAction Id="GiveInternetBack" BinaryRef="WayOut" DllEntry="GiveInternetBack" Execute="deferred" Impersonate="no" Return="ignore" />
+    <CustomAction Id="PutRecordBack" BinaryRef="WayOut" DllEntry="PutRecordBack" Execute="deferred" Impersonate="no" Return="ignore" />
+    <CustomAction Id="SayWhatStays" BinaryRef="WayOut" DllEntry="SayWhatStays" Execute="deferred" Impersonate="no" Return="ignore" />
     <InstallExecuteSequence>
-      <Custom Action="WebFilterCleanup" After="StopServices" Condition="REMOVE=&quot;ALL&quot;" />
+      <Custom Action="CheckService" After="InstallInitialize" Condition="REMOVE=&quot;ALL&quot; AND NOT UPGRADINGPRODUCTCODE" />
+      <Custom Action="GiveInternetBack" After="CheckService" Condition="REMOVE=&quot;ALL&quot; AND NOT UPGRADINGPRODUCTCODE" />
+      <Custom Action="PutRecordBack" After="StopServices" Condition="REMOVE=&quot;ALL&quot; AND NOT UPGRADINGPRODUCTCODE" />
+      <Custom Action="SayWhatStays" After="WebFilterCleanup" Condition="REMOVE=&quot;ALL&quot; AND NOT UPGRADINGPRODUCTCODE" />
+      <!-- Not when an update removes the old version: the browser settings and the hold on DNS stay until the new one runs. -->
+      <Custom Action="WebFilterCleanup" After="PutRecordBack" Condition="REMOVE=&quot;ALL&quot; AND NOT UPGRADINGPRODUCTCODE" />
       <Custom Action="CloseTray" After="WebFilterCleanup" Condition="REMOVE=&quot;ALL&quot;" />
       <!-- First install and each upgrade install only: never repair or removal. WixQuietExec runs reg.exe
            with no console window. -->
