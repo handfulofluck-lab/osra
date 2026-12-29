@@ -52,7 +52,6 @@ beforeEach(() => {
   prismaMock.child.findUnique.mockResolvedValue({ id: "child-1", familyId: "fam-1", displayName: "Sami" });
   prismaMock.device.findMany.mockResolvedValue([]);
   prismaMock.device.findUnique.mockResolvedValue(DEVICE);
-  prismaMock.consentRecord.count.mockResolvedValue(0);
   prismaMock.family.findUnique.mockResolvedValue({ timezone: "Asia/Dubai" });
   prismaMock.accountDeletionToken.findUnique.mockImplementation(async ({ where }: { where: { tokenHash: string } }) =>
     where.tokenHash === hashDeletionToken(TOKEN) ? { id: "link-1", parentId: "parent-1", usedAt: null, expiresAt: new Date(Date.now() + HOUR) } : null);
