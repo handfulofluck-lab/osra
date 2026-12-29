@@ -736,6 +736,44 @@ describe("#1222 blocked attempts follow the #1139 grouped-alert rule", () => {
     expect(rows[0].metadata).toMatchObject({ requestType: "time", reason: "daily_limit", minutes: "15" });
     expect(rows[0].metadata).not.toHaveProperty("requestId");
   });
+
+  it("#2448 retry after lost reply with same access requestId produces one parent question and one push; a new requestId gets its own", async () => {
+    // Codex 8148992116: save first request (simulating reply dropped on client), retry with the same UUID ->
+    // 1 parent alert row and 1 push total; then a genuinely new request with a fresh UUID -> 2nd row and 2nd push.
+    const firstId = "11111111-2222-4333-8444-555555555551";
+    const secondId = "11111111-2222-4333-8444-555555555552";
+
+    const first = await attempt("app_blocked", 0, {
+      title: "Access requested",
+      metadata: { packageId: "com.zhiliaoapp.musically", appName: "TikTok", requestType: "access", requestId: firstId },
+    });
+    expect(first.created).toBe(true);
+    expect(first.pushed).toBe(true);
+    expect(rows).toHaveLength(1);
+    expect(pushes).toHaveLength(1);
+
+    // Client never saw the 200 reply and retried with the exact same requestId.
+    const retry = await attempt("app_blocked", 1, {
+      title: "Access requested",
+      metadata: { packageId: "com.zhiliaoapp.musically", appName: "TikTok", requestType: "access", requestId: firstId },
+    });
+    expect(retry.created).toBe(false);
+    expect(retry.pushed).toBe(false);
+    expect(retry.alert.id).toBe(first.alert.id);
+    expect(rows).toHaveLength(1);
+    expect(pushes).toHaveLength(1);
+
+    // Genuinely new request (fresh UUID after new block / completed decision) gets its own question and push.
+    const next = await attempt("app_blocked", 2, {
+      title: "Access requested",
+      metadata: { packageId: "com.zhiliaoapp.musically", appName: "TikTok", requestType: "access", requestId: secondId },
+    });
+    expect(next.created).toBe(true);
+    expect(next.pushed).toBe(true);
+    expect(next.alert.id).not.toBe(first.alert.id);
+    expect(rows).toHaveLength(2);
+    expect(pushes).toHaveLength(2);
+  });
 });
 
 describe("#628 what counts as one blocked app", () => {
