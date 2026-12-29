@@ -614,10 +614,10 @@
   "forgotPasswordNetwork": "Tidak dapat menghubungi OSRA. Semak sambungan anda dan cuba lagi.",
   "mfaEnabledOtherDevicesSignedOut": "Pengesahan dua langkah dihidupkan. Peranti anda yang lain telah dilog keluar.",
   "mfaReauthTitle": "Sahkan identiti anda",
-  "mfaReauthExplanation": "Masukkan kata laluan anda atau kod pengesah semasa.",
   "mfaReauthCode": "Kod pengesah",
   "mfaReauthRequired": "Masukkan kata laluan anda atau kod pengesah semasa.",
   "mfaReauthFailed": "Kata laluan atau kod tersebut tidak diterima.",
+  "mfaReauthBoth": "Masukkan kata laluan anda dan kod pengesah semasa.",
   "mfaReauthPasswordExplanation": "Masukkan kata laluan akaun anda untuk menjana kod pemulihan baharu.",
   "mfaReauthPasswordRequired": "Masukkan kata laluan anda.",
   "mfaReauthPasswordFailed": "Kata laluan tersebut tidak diterima.",
@@ -631,7 +631,7 @@
   "mfaVerify": "Hidupkan pengesahan dua langkah",
   "mfaVerifying": "Menyemak…",
   "mfaInvalidCode": "Kod tersebut tidak diterima. Semak jam pada telefon anda dan cuba kod seterusnya.",
-  "mfaNotEnrolled": "Mulakan persediaan semula — belum ada pengesah yang didaftarkan.",
+  "mfaNotEnrolled": "Persediaan ini tidak lagi berfungsi. Mulakan semula.",
   "mfaSessionError": "Sesi anda telah tamat. Log masuk semula dan cuba lagi.",
   "mfaRecoveryExpired": "Sesi pemulihan ini telah tamat. Mulakan pemulihan semula.",
   "mfaTooManyAttempts": "Terlalu banyak percubaan. Tunggu seminit dan cuba lagi.",
@@ -948,6 +948,10 @@
   "alertPushBodyGeneric": "Buka OSRA untuk melihat butiran.\nMelindungi keluarga anda setiap masa.",
   "alertSosWhereMinutes": "{n, plural, =1{Lokasi terakhir: {coords}, 1 min lalu} other{Lokasi terakhir: {coords}, {n} min lalu}}",
   "alertSosWhereHours": "{n, plural, =1{Lokasi terakhir: {coords}, lebih 1 jam lalu} other{Lokasi terakhir: {coords}, lebih {n} jam lalu}}",
+  "alertSosLocationNoTime": "Masa kedudukan ini tidak diketahui. Ketik untuk melihat pada peta.",
+  "alertSosWhereNoTime": "Lokasi terakhir: {coords}. Masa kedudukan ini tidak diketahui.",
+  "alertSosPressedWhen": "SOS ditekan {when}.",
+  "alertSosPressedLate": "SOS ditekan {when}. Amaran tiba lewat.",
   "alertSosLocationMinutes": "{n, plural, =1{Lokasi dari 1 min lalu. Ketik untuk melihat pada peta.} other{Lokasi dari {n} min lalu. Ketik untuk melihat pada peta.}}",
   "alertSosLocationHours": "{n, plural, =1{Lokasi dari lebih 1 jam lalu. Ketik untuk melihat pada peta.} other{Lokasi dari lebih {n} jam lalu. Ketik untuk melihat pada peta.}}",
   "alertLocationAccuracy": "ketepatan kira-kira {m} m",
@@ -1527,6 +1531,14 @@
   "alertBodyGrooming": "Kemungkinan pengantunan dikesan. Buka OSRA untuk menyemaknya.",
   "alertBodyTamper": "Perlindungan OSRA memerlukan perhatian anda. Buka OSRA untuk menyemak perkara yang berlaku.",
   "alertBodyAgentUpdated": "OSRA Kids telah dikemas kini pada sebuah telefon.",
+  "alertBodyAgentUpdatedVersioned": "OSRA Kids telah dikemas kini kepada versi {build} pada sebuah telefon.",
+  "@alertBodyAgentUpdatedVersioned": {
+    "placeholders": {
+      "build": {
+        "type": "String"
+      }
+    }
+  },
   "alertBodyDeviceReplaced": "{newModel} telah disambungkan semula ke OSRA, dan entri lamanya telah dialih keluar. Jika bukan anda yang melakukannya, semak peranti anak anda.",
   "alertBodyVpnDetected": "VPN yang mungkin memintas perlindungan OSRA telah dikesan.",
   "alertBodyAppFirstUsed": "{app} telah dibuka buat kali pertama pada telefon {child}.",
@@ -1591,7 +1603,23 @@
   },
   "alertTitleUpdateBlockedGeneric": "OSRA Kids perlu dikemas kini pada telefon anak anda",
   "alertBodyUpdateBlocked": "Telefon tidak dapat mengemas kini OSRA Kids secara automatik. Buka OSRA Kids pada telefon itu dan ikut arahan kemas kini.",
+  "alertBodyUpdateBlockedVersioned": "Telefon tidak dapat memasang OSRA Kids versi {build} dengan sendirinya. Buka OSRA Kids pada telefon itu dan ketik Teruskan pemasangan.",
+  "@alertBodyUpdateBlockedVersioned": {
+    "placeholders": {
+      "build": {
+        "type": "String"
+      }
+    }
+  },
   "alertBodyUpdateNotificationsBlocked": "Pemberitahuan OSRA Kids dimatikan pada telefon itu. Buka OSRA Kids di situ untuk meneruskan kemas kini.",
+  "alertBodyUpdateNotificationsBlockedVersioned": "Pemberitahuan OSRA Kids dimatikan pada telefon itu, jadi versi {build} sedang menunggu. Buka OSRA Kids di situ dan ketik Teruskan pemasangan.",
+  "@alertBodyUpdateNotificationsBlockedVersioned": {
+    "placeholders": {
+      "build": {
+        "type": "String"
+      }
+    }
+  },
   "alertBodyUpdateVerificationRefused": "Android menyekat kemas kini OSRA Kids semasa pengesahan. Buka OSRA Kids pada telefon itu untuk menyemak kemas kini.",
   "playProtectPairingCardTitle": "Jika Google Play Protect muncul",
   "playProtectPairingCardBody": "Google menyemak apl yang dipasang di luar Play Store. OSRA Kids selamat; ketik \"Pasang juga\" semasa pemasangan atau kemas kini.",
@@ -1877,6 +1905,45 @@
   "setupMonitoringInAppSearchOffNote": "Dimatikan untuk profil ini. Anda boleh menukarnya pada bila-bila masa dalam Pemantauan sosial.",
   "setupMonitoringInAppSearchLoading": "Menyemak tetapan semasa…",
   "setupMonitoringInAppSearchLoadFailed": "Tidak dapat memuatkan tetapan carian semasa.",
+  "planTitle": "Pelan keluarga",
+  "planIntro": "Satu pelan meliputi semua anak dan peranti dalam keluarga anda.",
+  "planActive": "Pelan keluarga anda aktif.",
+  "planRenewsOn": "Diperbaharui pada {date}",
+  "planEndsOn": "Tamat pada {date}",
+  "planAppStoreName": "App Store",
+  "planGrace": "Pembayaran terakhir anda tidak berjaya. Kemas kini kaedah pembayaran di {store} segera, atau OSRA akan dijeda dan berhenti melindungi peranti anak anda.",
+  "planGraceCoParent": "Pembayaran terakhir untuk pelan keluarga anda tidak berjaya. Minta pemilik keluarga mengemas kini kaedah pembayaran segera, atau OSRA akan dijeda dan berhenti melindungi peranti anak anda.",
+  "planOnHold": "OSRA dijeda kerana pembayaran anda tidak berjaya. Peranti anak anda tidak dilindungi. Kemas kini kaedah pembayaran di {store} untuk bermula semula. Peranti kekal dipasangkan.",
+  "planOnHoldCoParent": "OSRA dijeda kerana pembayaran tidak berjaya. Peranti anak anda tidak dilindungi. Minta pemilik keluarga mengemas kini kaedah pembayaran. Peranti kekal dipasangkan.",
+  "planPaused": "OSRA dijeda kerana langganan dijeda di {store}. Peranti anak anda tidak dilindungi. Sambung semula langganan di sana untuk bermula semula.",
+  "planPausedCoParent": "OSRA dijeda kerana langganan dijeda. Peranti anak anda tidak dilindungi. Minta pemilik keluarga menyambungnya semula.",
+  "planPending": "Pembayaran anda masih diproses oleh {store}. Pelan bermula apabila pembayaran berjaya.",
+  "planEnding": "Pelan keluarga anda tamat pada {date}. Selepas itu, OSRA berhenti melindungi peranti anak anda.",
+  "planEnded": "Pelan keluarga anda telah tamat. Peranti anak anda tidak dilindungi.",
+  "planNone": "Keluarga anda belum mempunyai pelan.",
+  "planUnknown": "Versi aplikasi ini tidak dapat memaparkan pelan anda. Kemas kini aplikasi OSRA.",
+  "planMonthly": "Bulanan",
+  "planYearly": "Tahunan",
+  "planPricePerMonth": "{price} sebulan",
+  "planPricePerYear": "{price} setahun",
+  "planSubscribe": "Langgan",
+  "planResubscribe": "Langgan semula",
+  "planAutoRenewNote": "Langganan diperbaharui secara automatik sehingga anda membatalkannya. Anda boleh membatalkan pada bila-bila masa di {store}.",
+  "planTermsLink": "Terma penggunaan",
+  "planPrivacyLink": "Dasar privasi",
+  "planRestore": "Pulihkan pembelian",
+  "planRestoreNone": "Tiada pembelian ditemui untuk akaun gedung ini.",
+  "planManage": "Urus di {store}",
+  "planUpdatePayment": "Kemas kini pembayaran",
+  "planOtherStore": "Pelan ini dibeli di {store} dan diuruskan di sana.",
+  "planOwnerOnly": "Hanya pemilik keluarga boleh melanggan atau menukar pelan.",
+  "planConfirmEmail": "Sahkan alamat e-mel anda dahulu, kemudian langgan. Anda belum dikenakan bayaran.",
+  "planStoreUnavailable": "{store} tidak dapat dihubungi sekarang. Cuba lagi nanti.",
+  "planPurchaseFailed": "Tidak berjaya. Jika anda melihat pembayaran di {store}, ketik Pulihkan pembelian.",
+  "planConfirming": "Pembayaran anda berjaya dan kami masih mengesahkannya. Jangan bayar sekali lagi.",
+  "planCheckAgain": "Semak semula",
+  "planOtherFamily": "Pembelian ini milik akaun keluarga yang lain.",
+  "planLoadFailed": "Pelan anda tidak dapat dimuatkan.",
   "commandResetPin": "Tetapkan semula PIN",
   "statusUnconfirmed": "Tidak disahkan oleh peranti",
   "resetPinTitle": "Tetapkan semula PIN pada {device}",
@@ -1893,6 +1960,8 @@
   "resetPinWaiting": "Dihantar. Menunggu telefon anak anda",
   "resetPinWaitingDetail": "Telefon perlu dihidupkan dan ada sambungan internet. Permintaan tamat selepas 15 minit.",
   "resetPinChanged": "PIN telah ditukar",
+  "resetPinStillOpen": "Telefon {name} dibuka dengan PIN lama dan mungkin masih terbuka. Anda boleh menguncinya sekarang.",
+  "resetPinLockNow": "Kunci sekarang",
   "resetPinNotDelivered": "Tidak sampai ke telefon",
   "resetPinNotDeliveredDetail": "Telefon anak anda tidak menerima PIN baharu tepat pada masanya. PIN lama masih berfungsi.",
   "resetPinUnconfirmed": "Tidak dapat mengesahkan sama ada PIN telah ditukar",
@@ -1966,5 +2035,13 @@
   "alertTitlePinPaused": "PIN ibu bapa dihentikan sementara pada komputer ini",
   "alertBodyPinPaused": "OSRA Kids tidak dapat membaca bilangan cubaan PIN. Demi keselamatan, PIN ibu bapa akan berfungsi semula dalam 1 jam. Anda boleh membuka kunci komputer daripada telefon anda pada bila-bila masa.",
   "authenticatorNeeded": "Untuk langkah ini, anda memerlukan apl pengesah. Sediakan sekali sahaja, kemudian kembali ke sini.",
-  "resetPinAfterAuthenticator": "Anda boleh menetapkan semula PIN 24 jam selepas pengesah disediakan."
+  "resetPinAfterAuthenticator": "Anda boleh menetapkan semula PIN 24 jam selepas pengesah disediakan.",
+  "alertTitleAfterRestore": "Sila semak tetapan keluarga anda",
+  "alertBodyAfterRestoreCheckSettings": "Kami terpaksa memulihkan OSRA daripada sandaran. Perubahan yang dibuat antara {from} hingga {to} mungkin hilang. Sila semak perkara berikut sekali:",
+  "alertAfterRestoreRules": "Peraturan, had masa dan laman disekat: adakah semuanya seperti yang anda tetapkan?",
+  "alertAfterRestoreNotifications": "Pemberitahuan dan semakan mesej: adakah orang dan amaran yang betul dihidupkan?",
+  "alertAfterRestoreBirthDates": "Tarikh lahir: adakah masih betul untuk setiap anak?",
+  "alertAfterRestoreDevices": "Peranti: jika anda menyambungkan peranti dalam tempoh tersebut, sambungkannya semula. Buka halaman anak anda dan ketik Gandingkan peranti.",
+  "alertAfterRestoreTime": "{time} ({zone})",
+  "alertAfterRestoreButton": "Semak tetapan"
 }

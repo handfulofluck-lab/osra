@@ -8,6 +8,9 @@ const bool allowEnvironmentOverrides = true;
 const bool allowEnvironmentOverrides = false;
 #endif
 
+// #624: the lock page on its own desktop. The service's helper starts it, and it does nothing else.
+if (args is [LockPageProgram.Argument, var desktop, var input, var output]) return LockPageProgram.Run(desktop, input, output);
+
 try
 {
     DesktopRuntime.MigrateDataFolder();
@@ -18,36 +21,13 @@ catch (Exception ex)
     return 3;
 }
 
-var config = AgentConfig.Load(AppContext.BaseDirectory, allowEnvironmentOverrides);
-var wasPaired = config is not null;
-string? childAccountSid = null;
-if (config is null)
-{
-    config = PairingDialog.Show();
-    if (config is null)
-    {
-        Console.Error.WriteLine("Pairing cancelled; the tray will not start unpaired.");
-        return 2;
-    }
-    // osra-security#241: after pairing, the parent names the child's Windows account on its own page.
-    childAccountSid = ChildAccountDialog.Show(LocalAccounts.Candidates() ?? [], refresh: () => LocalAccounts.Candidates());
-}
-
 var builder = Host.CreateApplicationBuilder(new HostApplicationBuilderSettings
 {
     Args = args,
     ContentRootPath = AppContext.BaseDirectory,
 });
-DesktopRuntime.AddTray(builder.Services, config);
+// #1133: the tray never reads the pairing file. It only sees that there is one, which every account may.
+DesktopRuntime.AddTray(builder.Services, File.Exists(Path.Combine(AppContext.BaseDirectory, AgentConfig.FileName)), allowEnvironmentOverrides);
 SteadyLog.Use(builder.Services);
-var host = builder.Build();
-if (!wasPaired)
-{
-    var sink = host.Services.GetRequiredService<ITrayCommandSink>();
-    if (childAccountSid is not null)
-        await sink.SendAsync(new TrayMessage(TrayMessageKind.child_account,
-            System.Text.Json.JsonSerializer.SerializeToElement(new { sid = childAccountSid })));
-    await sink.SendAsync(new TrayMessage(TrayMessageKind.pairing_complete));
-}
-await host.RunAsync();
-return 0;
+await builder.Build().RunAsync();
+return Environment.ExitCode; // TrayPairing sets it when the pairing window was closed
