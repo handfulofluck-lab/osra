@@ -138,8 +138,43 @@ class LocateLockedWiringTest {
             hydratorSrc.contains("withTimeoutOrNull(FETCH_TIMEOUT_MS)"),
         )
 
-        val syncPushToken = pollerSrc.substringAfter("suspend fun syncPushToken(")
-        assertTrue("CommandPoller.syncPushToken must hydrate missing push token", syncPushToken.contains("PushTokenHydrator.hydrateIfMissing(settings)"))
+        val syncPushToken = pollerSrc
+            .substringAfter("suspend fun syncPushToken(")
+            .substringBefore("suspend fun hydrateMissingPushToken(")
+        assertTrue(
+            "CommandPoller.syncPushToken must NOT block on PushTokenHydrator.hydrateIfMissing before commands",
+            !syncPushToken.contains("PushTokenHydrator") && !syncPushToken.contains("hydrateIfMissing"),
+        )
+
+        val hydrateMissing = pollerSrc.substringAfter("suspend fun hydrateMissingPushToken(")
+        assertTrue(
+            "CommandPoller.hydrateMissingPushToken must hydrate missing push token",
+            hydrateMissing.contains("PushTokenHydrator.hydrateIfMissing(settings)"),
+        )
+
+        val pollOnce = pollerSrc
+            .substringAfter("suspend fun pollOnce()")
+            .substringBefore("suspend fun runnable(")
+        val pollerSyncIdx = pollOnce.indexOf("syncPushToken(")
+        val pollerDispatchIdx = pollOnce.indexOf("dispatchAll(")
+        val pollerHydrateIdx = pollOnce.indexOf("hydrateMissingPushToken(")
+        assertTrue("CommandPoller.pollOnce must route through runPollAfterResponse", pollOnce.contains("runPollAfterResponse("))
+        assertTrue(
+            "CommandPoller.pollOnce must run syncPushToken < dispatchAll < hydrateMissingPushToken",
+            pollerSyncIdx >= 0 && pollerDispatchIdx > pollerSyncIdx && pollerHydrateIdx > pollerDispatchIdx,
+        )
+
+        val servicePoll = locationServiceSrc
+            .substringAfter("private suspend fun pollCommandsOnce()")
+            .substringBefore("private suspend fun tamperChecksOnce()")
+        val svcSyncIdx = servicePoll.indexOf("commandPoller.syncPushToken(")
+        val svcDispatchIdx = servicePoll.indexOf("CommandBatchRunner.dispatchAll(")
+        val svcHydrateIdx = servicePoll.indexOf("commandPoller.hydrateMissingPushToken(")
+        assertTrue("LocationService.pollCommandsOnce must route through runPollAfterResponse", servicePoll.contains("runPollAfterResponse("))
+        assertTrue(
+            "LocationService.pollCommandsOnce must run syncPushToken < dispatchAll < hydrateMissingPushToken",
+            svcSyncIdx >= 0 && svcDispatchIdx > svcSyncIdx && svcHydrateIdx > svcDispatchIdx,
+        )
 
         val startAgent = pairingSrc
             .substringAfter("private fun startAgent() {")

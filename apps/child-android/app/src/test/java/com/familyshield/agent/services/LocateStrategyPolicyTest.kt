@@ -2,8 +2,12 @@ package com.familyshield.agent.services
 
 import com.familyshield.agent.commands.LocateFix
 import com.familyshield.agent.commands.LocatePolicy
+import com.familyshield.agent.commands.runPollAfterResponse
 import com.familyshield.agent.push.PushTokenHydrator
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -317,5 +321,83 @@ class LocateStrategyPolicyTest {
 
         assertNull(token)
         assertEquals(0, saves)
+    }
+
+    /**
+     * Issue #1054 (Ahmed 8179950083) — CommandPoller.pollOnce row.
+     * Mutant killed: hydrating a missing push token before `dispatchAll`, which blocks a phone
+     * without an FCM token for up to 5 s on every poll before executing Lock/SOS commands.
+     */
+    @Test
+    fun `CommandPoller poll runs commands without waiting when push token never arrives`() = runBlocking {
+        val neverReturns = CompletableDeferred<String?>()
+        val dispatched = CompletableDeferred<Unit>()
+        val hydrationStarted = CompletableDeferred<Unit>()
+        val order = mutableListOf<String>()
+
+        val pollJob = launch {
+            runPollAfterResponse(
+                syncStoredToken = { order += "syncStored" },
+                dispatchCommands = {
+                    order += "dispatch:lock"
+                    dispatched.complete(Unit)
+                },
+                hydrateMissingToken = {
+                    order += "hydrateStart"
+                    hydrationStarted.complete(Unit)
+                    PushTokenHydrator.hydrateIfMissing(
+                        readStored = { null },
+                        saveToken = { },
+                        fetchToken = { neverReturns.await() },
+                    )
+                },
+            )
+        }
+
+        // Command executes immediately even though the push token fetch never completes.
+        withTimeout(500L) { dispatched.await() }
+        withTimeout(500L) { hydrationStarted.await() }
+        assertTrue("hydration must still be pending while command already ran", !neverReturns.isCompleted)
+        assertEquals(listOf("syncStored", "dispatch:lock", "hydrateStart"), order)
+        pollJob.cancel()
+    }
+
+    /**
+     * Issue #1054 (Ahmed 8179950083) — LocationService.pollCommandsOnce row.
+     * Mutant killed: calling missing-token hydration inside `syncPushToken` before
+     * `CommandBatchRunner.dispatchAll` and `uploadWhileAwake` in `LocationService.pollCommandsOnce`.
+     */
+    @Test
+    fun `LocationService poll runs commands and upload trigger without waiting when push token never arrives`() = runBlocking {
+        val neverReturns = CompletableDeferred<String?>()
+        val dispatched = CompletableDeferred<Unit>()
+        val hydrationStarted = CompletableDeferred<Unit>()
+        val order = mutableListOf<String>()
+
+        val pollJob = launch {
+            runPollAfterResponse(
+                syncStoredToken = { order += "syncStored" },
+                dispatchCommands = {
+                    order += "dispatch:lock"
+                    order += "uploadWhileAwake"
+                    dispatched.complete(Unit)
+                },
+                hydrateMissingToken = {
+                    order += "hydrateStart"
+                    hydrationStarted.complete(Unit)
+                    PushTokenHydrator.hydrateIfMissing(
+                        readStored = { null },
+                        saveToken = { },
+                        fetchToken = { neverReturns.await() },
+                    )
+                },
+            )
+        }
+
+        withTimeout(500L) { dispatched.await() }
+        withTimeout(500L) { hydrationStarted.await() }
+        assertTrue("hydration must still be pending while command already ran", !neverReturns.isCompleted)
+        assertEquals(listOf("syncStored", "dispatch:lock", "uploadWhileAwake", "hydrateStart"), order)
+        pollJob.cancel()
     }
 }

@@ -619,31 +619,40 @@ class LocationService : Service() {
             // reach the shared path or the unlink never fires.
             if (commandPoller.onPollAnswer(response)) return
             if (!response.isSuccessful) throw HttpException(response) // keeps the 428 consent path
-            // #383: a token the server cleared is re-sent from here, because this poll is the one that
-            // runs on a paired phone (the worker skips its own while this service is up).
-            commandPoller.syncPushToken(deviceId, response.headers()[PushTokenUploadPolicy.PUSH_TOKEN_HEADER])
-            // #353: the server says how long to wait. An older server sends nothing: 60 s, as before.
-            serverPollMs = IdleCadence.pollAfterMs(response.headers()[IdleCadence.POLL_AFTER_HEADER])
-            lastSuccessfulHttpElapsedMs = SystemClock.elapsedRealtime()
-            val commands = commandPoller.runnable(response.body().orEmpty())
-            if (commands.isNotEmpty()) {
-                Log.i(TAG, com.familyshield.agent.commands.CommandLogFormat.fetchLine("location", response.code(), commands.map { it.type }))
-            }
-            com.familyshield.agent.commands.CommandBatchRunner.dispatchAll(
-                commands = commands,
-                dispatchOne = { command ->
-                    val data = (command.payload ?: emptyMap()).mapValues { it.value.toString() }
-                    // Issue #132: the row id lets a refused locate_now report a `failed` ack.
-                    dispatcher.dispatchAndAck(
-                        command.type, data, command.id,
-                        issuedAtIso = command.ts, expiresAtIso = command.expiresAt, serverClock = serverClock,
-                    )
+            // #383 + #1054 (Ahmed 8179950083): a stored token the server cleared is re-sent right
+            // away, commands run without waiting for Firebase, and missing-token hydration runs last.
+            com.familyshield.agent.commands.runPollAfterResponse(
+                syncStoredToken = {
+                    commandPoller.syncPushToken(deviceId, response.headers()[PushTokenUploadPolicy.PUSH_TOKEN_HEADER])
                 },
-                onFailure = { command, error ->
-                    Log.w(TAG, com.familyshield.agent.commands.CommandLogFormat.dispatchFailureLine(command.type, error))
+                dispatchCommands = {
+                    // #353: the server says how long to wait. An older server sends nothing: 60 s, as before.
+                    serverPollMs = IdleCadence.pollAfterMs(response.headers()[IdleCadence.POLL_AFTER_HEADER])
+                    lastSuccessfulHttpElapsedMs = SystemClock.elapsedRealtime()
+                    val commands = commandPoller.runnable(response.body().orEmpty())
+                    if (commands.isNotEmpty()) {
+                        Log.i(TAG, com.familyshield.agent.commands.CommandLogFormat.fetchLine("location", response.code(), commands.map { it.type }))
+                    }
+                    com.familyshield.agent.commands.CommandBatchRunner.dispatchAll(
+                        commands = commands,
+                        dispatchOne = { command ->
+                            val data = (command.payload ?: emptyMap()).mapValues { it.value.toString() }
+                            // Issue #132: the row id lets a refused locate_now report a `failed` ack.
+                            dispatcher.dispatchAndAck(
+                                command.type, data, command.id,
+                                issuedAtIso = command.ts, expiresAtIso = command.expiresAt, serverClock = serverClock,
+                            )
+                        },
+                        onFailure = { command, error ->
+                            Log.w(TAG, com.familyshield.agent.commands.CommandLogFormat.dispatchFailureLine(command.type, error))
+                        },
+                    )
+                    uploadWhileAwake() // after the commands: a Lock never waits for a position
+                },
+                hydrateMissingToken = {
+                    commandPoller.hydrateMissingPushToken(deviceId, response.headers()[PushTokenUploadPolicy.PUSH_TOKEN_HEADER])
                 },
             )
-            uploadWhileAwake() // after the commands: a Lock never waits for a position
         } catch (e: CancellationException) {
             throw e // #1305 Item 27 review: never swallow coroutine cancellation during poll or inline ack
         } catch (e: Exception) {
