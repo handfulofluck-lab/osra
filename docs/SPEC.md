@@ -145,6 +145,8 @@ minute shows that the record goes on.
   the families that `lookAgain` or an emptied digest list names, or to all after a gap. `DigestSend` remembers who got it, so an
   interrupted run is repeated and sends only the missing ones. The Parent app gets the same words
   once per family, as a notice with the key `alertBodyAfterRestoreCheckSettings`; an app without that key shows English.
+- *Confirmed addresses.* A parent who confirmed their address after the backup is asked to confirm it once more, and until
+  then can't open anything about a child. Alerts still reach their phone.
 - *Gap.* The last line names how long before the loss the record was last complete (`completeTo`): a file that couldn't take
   every waiting act doesn't count. Above two minutes `--everybody` is needed: every
   session ends and every parent sets a new password.
@@ -202,7 +204,9 @@ button on the page. The reset and MFA reset POSTs call the `/v1/auth` routes in-
 The invitation link carries its own secret (256 random bits, only its SHA-256 kept, in Redis for the invite's 7
 days), never `invite.id`: the inviter sees the id, and the page behind the link takes a password.
 `POST /invite/accept` asks for the invited account's password (and authenticator code when MFA is on) with
-`checkReauth`, then runs `acceptInvite`, the function `POST /v1/family/invites/:id/accept` also runs. The page is
+`checkReauth`, then runs `acceptInvite`, the function `POST /v1/family/invites/:id/accept` also runs. Accepting needs a
+confirmed address: the page's secret, sent by mail alone, confirms it together with the password; the route refuses
+with `email_verification_required`. Only the owner's `GET /v1/family/invites` lists invitations. The page is
 the same for every live invitation, whether or not the address has an account or uses MFA, and every refusal (no
 account, wrong password, wrong or missing code) is one page with one status, after one password verification. The
 pages follow the same header rules as the deletion pages above (plus `X-Frame-Options: DENY`), and render nothing a

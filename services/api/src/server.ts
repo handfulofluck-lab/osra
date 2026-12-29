@@ -49,7 +49,7 @@ import { startBlockedAttemptSummaryScheduler } from "./jobs/blockedAttemptSummar
 import { startTrainingFeedbackBatchScheduler } from "./jobs/trainingFeedbackBatch.js";
 import { startSosReminderScheduler } from "./jobs/sosReminder.js";
 import { sessionGuardHook } from "./middleware/sessionGuard.js";
-import { emailVerificationReadGuard } from "./middleware/requireVerifiedEmail.js";
+import { emailVerificationGuard } from "./middleware/requireVerifiedEmail.js";
 import { registerPairedAtHook } from "./middleware/pairedAt.js";
 import { healthRoutes } from "./routes/health.js";
 import { registerEmptyDelete } from "./middleware/emptyDelete.js";
@@ -144,8 +144,8 @@ await app.register(websocket, WEBSOCKET_OPTIONS);
 // cannot be imported by a test. ADR-0032: the `Device` row and `Parent.sessionVersion` are the
 // records; the Redis keys are caches they rebuild on a miss.
 app.addHook("preHandler", sessionGuardHook);
-// ADR-0051 §4: child-data reads need verified mail on accounts that require it (after the JWT is verified above).
-app.addHook("preHandler", emailVerificationReadGuard);
+// ADR-0051 §4: reading or changing child data needs verified mail on accounts that require it (after the JWT is verified above).
+app.addHook("preHandler", emailVerificationGuard);
 
 // ADR-0034 1b: X-OSRA-Client is parsed before the body is read (a 426 must not depend on a request
 // shape the server might not understand), every response carries X-OSRA-Update, and a device's own
