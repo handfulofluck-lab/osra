@@ -49,6 +49,7 @@ $sharedProject = Join-Path $agentDesktopRoot 'FamilyShield.Agent.csproj'
 $serviceProject = Join-Path $agentDesktopRoot 'src/OSRA.Service/OSRA.Service.csproj'
 $trayProject = Join-Path $agentDesktopRoot 'src/OSRA/OSRA.csproj'
 $wxsPath = Join-Path $installerDir 'OSRA.wxs'
+$wayOutProject = Join-Path $installerDir 'WayOut/OSRA.WayOut.csproj'
 $signScript = (Resolve-Path -Path (Join-Path $agentDesktopRoot '..\..\scripts\windows-release\sign-msi.ps1')).Path
 $signing = -not [string]::IsNullOrWhiteSpace($SignHelperPath) -or -not [string]::IsNullOrWhiteSpace($Publisher)
 if ($signing -and ([string]::IsNullOrWhiteSpace($SignHelperPath) -or [string]::IsNullOrWhiteSpace($Publisher))) {
@@ -131,6 +132,18 @@ if ($signing) {
     & $signScript -HelperPath $SignHelperPath -Publisher $Publisher -PublishDir $PublishDir
 }
 
+# #624: the removal's own steps lie inside the installer file, not in the folder of the app.
+$wayOutDir = Join-Path $artifactsRoot 'way-out'
+& $DotnetPath build $wayOutProject -c $Configuration -o $wayOutDir --nologo
+if ($LASTEXITCODE -ne 0) {
+    throw "dotnet build failed for OSRA.WayOut ($LASTEXITCODE)"
+}
+$wayOut = Join-Path $wayOutDir 'OSRA.WayOut.CA.dll'
+if (-not (Test-Path -Path $wayOut -PathType Leaf)) {
+    throw "Missing the removal's own steps: $wayOut"
+}
+$wayOut = (Resolve-Path -Path $wayOut).Path
+
 $msiName = "OSRA-Kids-$Version-$RuntimeIdentifier-unsigned.msi"
 $msiPath = Join-Path $OutputDir $msiName
 
@@ -147,6 +160,7 @@ if (-not ($extensions -match 'WixToolset\.Util\.wixext')) {
     -arch $arch `
     -d "PublishDir=$PublishDir" `
     -d "ProductVersion=$Version" `
+    -d "WayOut=$wayOut" `
     -o $msiPath
 
 if ($LASTEXITCODE -ne 0 -or -not (Test-Path -Path $msiPath -PathType Leaf)) {
