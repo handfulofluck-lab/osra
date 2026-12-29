@@ -14,6 +14,8 @@ import '../../l10n/l10n.dart';
 import '../../providers/auth_provider.dart';
 import '../../providers/family_provider.dart';
 import '../../theme/app_tokens.dart';
+import '../settings/authenticator_needed.dart';
+import 'child_detail_screen.dart' show sendDeviceCommand;
 import 'command_messages.dart';
 
 /// #1108: a child's phone can take a reset, a computer can't yet; the server refuses the others the same way.
@@ -46,7 +48,7 @@ String resetPinErrorText(
   final retryAfter = data['retryAfterSeconds'];
   return switch (data['error']) {
     'reauth_failed' || 'reauth_required' => l10n.resetPinWrongProof,
-    'mfa_reenroll_required' => l10n.authMfaReenrollRequired,
+    'mfa_reenroll_required' => l10n.authenticatorNeeded,
     'command_not_supported' => l10n.resetPinNotSupported,
     'capability_unknown' => l10n.resetPinCannotCheck,
     'device_not_paired' => l10n.resetPinNotPaired,
@@ -94,6 +96,9 @@ class _ResetPinScreenState extends ConsumerState<ResetPinScreen> with WidgetsBin
   bool _passwordObscured = true;
   bool _sending = false;
 
+  /// The server said there is no authenticator, although the status had not told us.
+  bool _reenroll = false;
+
   /// What is wrong with a PIN field, shown under that field. [_error] is only what the server answered.
   String? _pinError;
   String? _repeatError;
@@ -109,6 +114,14 @@ class _ResetPinScreenState extends ConsumerState<ResetPinScreen> with WidgetsBin
   Timer? _poll;
   Timer? _expiry;
 
+  /// The PIN was changed while the phone was still open from an unlock with the old one. Decided when the change is
+  /// confirmed, and over for good once that opening ends: a later unlock is one with the new PIN.
+  bool _openWithOldPin = false;
+  Timer? _openingEnds;
+
+  /// How far the server's clock is ahead of this phone's, by its last answer to this screen.
+  Duration _serverAhead = Duration.zero;
+
   /// True until the parent has touched the form or sent a request: only then may an open request be picked up.
   bool _mayAdopt = true;
 
@@ -122,6 +135,7 @@ class _ResetPinScreenState extends ConsumerState<ResetPinScreen> with WidgetsBin
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     _stopTimers();
+    _openingEnds?.cancel();
     // The typed PIN and password must not outlive the screen.
     for (final c in [_pin, _repeat, _password, _code]) {
       c.clear();
@@ -178,6 +192,37 @@ class _ResetPinScreenState extends ConsumerState<ResetPinScreen> with WidgetsBin
       _checkFailed = false;
       if (!_open) _stopTimers();
     });
+    if (resetPinStateOf(next) == ResetPinState.changed) _lookForOpening();
+  }
+
+  /// Whether the phone counts as open with the old PIN: opened before it confirmed the new one, and not over yet, all
+  /// by the server's clock. No end means until a parent locks it.
+  bool _openNow() {
+    final device = ref.read(familyProvider).valueOrNull?.devicesFor(widget.device.childId)
+        .where((d) => d.id == widget.device.id).firstOrNull;
+    final opening = device == null || device.awaitingRestart ? null : device.pinOpening;
+    _openingEnds?.cancel();
+    if (opening == null || opening.lockedAgainAt != null) return false;
+    final openedAt = opening.openedAt, changedAt = _command?.ackedAt;
+    if (openedAt == null || changedAt == null || !openedAt.isBefore(changedAt)) return false;
+    final until = opening.openUntil;
+    if (until == null) return true;
+    final left = until.difference(DateTime.now().add(_serverAhead));
+    if (left <= Duration.zero) return false;
+    _openingEnds = Timer(left, () {
+      if (mounted) setState(() => _openWithOldPin = false);
+    });
+    return true;
+  }
+
+  Future<void> _lookForOpening() async {
+    try {
+      ref.invalidate(familyProvider);
+      await ref.read(familyProvider.future);
+    } catch (_) {
+      // What the app last knew decides.
+    }
+    if (mounted) setState(() => _openWithOldPin = _openNow());
   }
 
   /// Reads this request's own receipt. A failed read, "not found" included, leaves the outcome unknown.
@@ -188,6 +233,7 @@ class _ResetPinScreenState extends ConsumerState<ResetPinScreen> with WidgetsBin
     DeviceCommand? receipt;
     try {
       final res = await ref.read(apiClientProvider).raw.get('/v1/devices/${widget.device.id}/commands/$id');
+      _noteServerTime(res.headers);
       final raw = res.data is Map ? (res.data as Map)['command'] : null;
       if (raw is Map && raw['id'] == id) {
         receipt = DeviceCommand.fromJson({
@@ -258,6 +304,7 @@ class _ResetPinScreenState extends ConsumerState<ResetPinScreen> with WidgetsBin
         if (mfaEnabled && code.isNotEmpty) 'mfaCode': code,
       });
       if (!mounted) return;
+      _noteServerTime(res.headers);
       final command = Map<String, dynamic>.from((res.data as Map)['command'] as Map);
       for (final c in [_pin, _repeat, _password, _code]) {
         c.clear();
@@ -275,11 +322,26 @@ class _ResetPinScreenState extends ConsumerState<ResetPinScreen> with WidgetsBin
     } catch (e) {
       if (!mounted) return;
       _code.clear(); // a code works once
+      if (isMfaReenrollRequired(e)) {
+        for (final c in [_pin, _repeat, _password]) {
+          c.clear();
+        }
+        setState(() {
+          _sending = false;
+          _reenroll = true;
+        });
+        return;
+      }
       setState(() {
         _sending = false;
         _error = resetPinErrorText(l10n, widget.device.effectiveName, e, formatTime: _formatTime);
       });
     }
+  }
+
+  void _noteServerTime(Headers headers) {
+    final server = _serverTime(headers);
+    if (server != null) _serverAhead = server.difference(DateTime.now());
   }
 
   static DateTime? _serverTime(Headers headers) {
@@ -315,7 +377,11 @@ class _ResetPinScreenState extends ConsumerState<ResetPinScreen> with WidgetsBin
         if (next.valueOrNull case final commands?) _onHistory(commands);
       });
     }
+    ref.listen(familyProvider, (_, next) {
+      if (_openWithOldPin && !next.isLoading) setState(() => _openWithOldPin = _openNow());
+    });
     final mfaEnabled = ref.watch(familyProvider).valueOrNull?.parent.mfaEnabled == true;
+    final noAuthenticator = supported && (_reenroll || hasNoAuthenticator(ref, mfaEnabled: mfaEnabled));
     return PopScope(
       canPop: !_sending,
       child: Scaffold(
@@ -342,7 +408,11 @@ class _ResetPinScreenState extends ConsumerState<ResetPinScreen> with WidgetsBin
                   Text(l10n.resetPinNotSupported, key: const ValueKey('resetPinNotSupported'))
                 else if (_command case final command?)
                   ..._status(context, command)
-                else
+                else if (noAuthenticator) ...[
+                  AuthenticatorNeededText(detail: l10n.resetPinAfterAuthenticator),
+                  const SizedBox(height: AppSpace.lg),
+                  SetUpAuthenticatorButton(onReturn: () => setState(() => _reenroll = false)),
+                ] else
                   ..._form(context, mfaEnabled),
               ],
             ),
@@ -407,6 +477,7 @@ class _ResetPinScreenState extends ConsumerState<ResetPinScreen> with WidgetsBin
         const SizedBox(height: AppSpace.sm),
         Text(detail, key: const ValueKey('resetPinDetail')),
       ],
+      if (_openWithOldPin) ..._stillOpen(context),
       const SizedBox(height: AppSpace.lg),
       if (unknown)
         FilledButton(
@@ -436,6 +507,29 @@ class _ResetPinScreenState extends ConsumerState<ResetPinScreen> with WidgetsBin
           onPressed: () => Navigator.of(context).pop(),
           child: Text(l10n.close),
         ),
+    ];
+  }
+
+  /// The normal Lock, with its normal answer in the bar below. The words go when the phone confirms it.
+  List<Widget> _stillOpen(BuildContext context) {
+    final l10n = context.l10n;
+    final name = ref.watch(familyProvider).valueOrNull?.children
+        .where((c) => c.id == widget.device.childId).firstOrNull?.displayName;
+    if (name == null) return const [];
+    return [
+      const SizedBox(height: AppSpace.lg),
+      Semantics(
+        liveRegion: true,
+        child: Text(l10n.resetPinStillOpen(firstStrongIsolate(name)), key: const ValueKey('resetPinStillOpen')),
+      ),
+      const SizedBox(height: AppSpace.md),
+      FilledButton.icon(
+        key: const ValueKey('resetPinLockNow'),
+        style: _wide,
+        onPressed: () => sendDeviceCommand(context, ref, widget.device, 'lock'),
+        icon: const Icon(Icons.lock),
+        label: Text(l10n.resetPinLockNow, textAlign: TextAlign.center),
+      ),
     ];
   }
 

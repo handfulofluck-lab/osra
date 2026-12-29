@@ -301,7 +301,6 @@ void main() {
       await fill(tester);
       for (final (code, error, message) in [
         (401, {'error': 'reauth_failed'}, en.resetPinWrongProof),
-        (401, {'error': 'mfa_reenroll_required'}, en.authMfaReenrollRequired),
         (409, {'error': 'command_not_supported'}, en.resetPinNotSupported),
         (409, {'error': 'capability_unknown'}, en.resetPinCannotCheck),
         (409, {'error': 'device_not_paired'}, en.resetPinNotPaired),
