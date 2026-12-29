@@ -1,4 +1,5 @@
 import argon2 from "argon2";
+import type { Prisma } from "@prisma/client";
 import { z } from "zod";
 import { prisma } from "../db.js";
 import { getRedis } from "../redis.js";
@@ -138,9 +139,9 @@ export const KEPT_ON_PARENT_DELETION: Record<string, string> = {
   consentRecord: KEPT_ON_DELETION.consentRecord,
 };
 
-const deleteManyOf = (model: string): DeleteMany =>
-  (prisma as unknown as Record<string, { deleteMany: DeleteMany }>)[model].deleteMany.bind(
-    (prisma as unknown as Record<string, unknown>)[model],
+const deleteManyOf = (model: string, db: Prisma.TransactionClient = prisma): DeleteMany =>
+  (db as unknown as Record<string, { deleteMany: DeleteMany }>)[model].deleteMany.bind(
+    (db as unknown as Record<string, unknown>)[model],
   );
 
 export interface FamilyDeletionResult {
@@ -207,6 +208,17 @@ export async function eraseFamilyData(familyId: string, onErased: () => void = (
     await publishFamilyEvent(familyId, { type: "session_revoked", payload: { parentId: id } }).catch(() => {});
   }
   return { deleted: "family", familyId, children: children.length, parents: parentIds.length, rows };
+}
+
+/**
+ * Delete a family that has no child and no parent any more: its only parent has just moved to another one, in the same
+ * transaction. It never deletes a child or a parent. If one is still there, Postgres refuses and nothing happens.
+ */
+export async function eraseEmptyFamily(tx: Prisma.TransactionClient, familyId: string): Promise<void> {
+  for (const [name, where] of Object.entries(FAMILY_SCOPED_DELETES)) {
+    if (name !== "parent") await deleteManyOf(name, tx)({ where: where({ familyId, parentIds: [] }) });
+  }
+  await tx.family.delete({ where: { id: familyId } });
 }
 
 /**

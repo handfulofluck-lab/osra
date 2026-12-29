@@ -257,6 +257,24 @@ function invitePage(token: string, error?: InviteError): string {
   );
 }
 
+/** Only after the password was right: the invited person has a family of their own that still needs them. */
+const INVITE_OWN_FAMILY: Record<string, Copy> = {
+  own_family_in_use: {
+    en: "You already have your own family in OSRA. To join this one, delete your own family first, or ask for an invitation to another email address.",
+    ar: "لديك عائلة خاصة بك في تطبيق أسرة. للانضمام إلى هذه العائلة، احذف عائلتك أولًا، أو اطلب إرسال الدعوة إلى بريد إلكتروني آخر.",
+  },
+  own_plan_running: {
+    en: "Your own family still has a paid plan. Cancel it in the store where you bought it. You can join after the paid time ends.",
+    ar: "ما زالت لعائلتك باقة مدفوعة. ألغِ الاشتراك من المتجر الذي اشتريت منه. يمكنك الانضمام بعد انتهاء المدة المدفوعة.",
+  },
+};
+
+const inviteOwnFamilyPage = (copy: Copy) =>
+  page(
+    h("You have not joined the family") + p(copy.en) + p("Nothing was changed."),
+    h("لم تنضم إلى العائلة") + p(copy.ar) + p("لم يتغيّر شيء."),
+  );
+
 const inviteDonePage = () =>
   page(
     h("You have joined the family") + p("You have been signed out on every device. Open the OSRA app and sign in again to see the family."),
@@ -474,7 +492,10 @@ export async function linkPageRoutes(app: FastifyInstance) {
     if (refused || !parent) return sendPage(reply, 401, invitePage(token, "reauth_failed"));
 
     const result = await acceptInvite(found.id, parent, "mailed_secret", req.log);
-    if (!result.ok) return sendPage(reply, 404, inviteExpiredPage());
+    if (!result.ok) {
+      const own = INVITE_OWN_FAMILY[result.error];
+      return own ? sendPage(reply, 409, inviteOwnFamilyPage(own)) : sendPage(reply, 404, inviteExpiredPage());
+    }
     return sendPage(reply, 200, inviteDonePage());
   });
 
