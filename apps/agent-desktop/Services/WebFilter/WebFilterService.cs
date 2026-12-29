@@ -69,6 +69,7 @@ internal sealed class WebFilterService : BackgroundService
         try
         {
             watchdog.Start();
+            LookAtEarlierStarts(DateTime.UtcNow);
             Tick(DateTime.UtcNow);
             // After the filter and beside it: what it reads is written by the accounts on this computer, and may be a lot.
             new Thread(() => CleanOldSettings(stoppingToken))
@@ -92,6 +93,17 @@ internal sealed class WebFilterService : BackgroundService
             Quietly(_controller.Suspend);
             _store.FilterRunning = false;
         }
+    }
+
+    /// <summary>A new version that crashed again and again could tell nobody. The start that gave the internet back does.</summary>
+    internal void LookAtEarlierStarts(DateTime now)
+    {
+        if (!_config.EnforceWebFilter || _store.ServicePaused) return; // the first check takes everything away
+        var many = true;
+        Quietly(() => many = _controller.EndHoldAfterCrashes());
+        if (!many) return;
+        _log.LogError("After an update the web filter did not come on at the first starts. The rules of the update are gone");
+        _cannotRun.Raise(now);
     }
 
     /// <summary>One check. Internal so that the whole decision can be tested without a computer's real settings.</summary>

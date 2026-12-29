@@ -93,6 +93,51 @@ public sealed class WebFilterServiceTests : IDisposable
         Assert.Single(_api.Alerts); // that one arrived
     }
 
+    // A new version that crashes at each start, before its second failure. Mutants: keep the count only in the process; give the
+    // internet back at the first or second start; never; open the computer and tell nobody; count without an update.
+    [Fact]
+    public void ANewVersionThatCrashesAtEachStartGivesTheInternetBackAtTheThird()
+    {
+        var starts = new UpdateStarts(_filter.Computer.Registry);
+        Assert.False(starts.Count());
+        Assert.Null(_filter.Computer.Registry.Get(UpdateStarts.KeyPath, UpdateStarts.ValueName));
+
+        _service.Tick(Now);
+        _service.HoldForUpdate();
+        _filter.Controller.Suspend();
+        _filter.Server.Fails = new InvalidOperationException("made up");
+        for (var start = 1; start <= 4; start++)
+        {
+            // As the program does it at its very start, and then a new process.
+            if (starts.Count()) _filter.Firewall.EndHold();
+            using var next = new WebFilterService(NullLogger<WebFilterService>.Instance, _store, _api,
+                new AgentConfig { ChildId = "child-1", DeviceId = "device-1" }, _filter.NewController(out _), () => { });
+            _api.Alerts.Clear();
+            next.LookAtEarlierStarts(Now.AddMinutes(start));
+            Assert.Equal(start < 3, _filter.Firewall.Held);
+            Assert.Equal(start < 3 ? 0 : 1, _api.Alerts.Count);
+            if (start == 4)
+            {
+                _filter.Server.Fails = null;
+                next.Tick(Now.AddMinutes(start));
+                Assert.True(_filter.On);
+            }
+        }
+        // The filter answered, so nothing is counted any more.
+        Assert.Null(_filter.Computer.Registry.Get(UpdateStarts.KeyPath, UpdateStarts.ValueName));
+        Assert.False(starts.TooMany);
+    }
+
+    // Mutant: a count that somebody damaged counts as none, and the computer stays without internet.
+    [Fact]
+    public void ADamagedCountGivesTheInternetBack()
+    {
+        var starts = new UpdateStarts(_filter.Computer.Registry);
+        _filter.Computer.Registry.Set(UpdateStarts.KeyPath, UpdateStarts.ValueName, "made up");
+        Assert.True(starts.TooMany);
+        Assert.True(starts.Count());
+    }
+
     // Mutant: wait for the updater's word for ever, and an update that never came leaves its rules in Windows.
     [Fact]
     public void AnUpdateThatNeverComesEndsAfterTenMinutes()

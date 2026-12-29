@@ -39,6 +39,7 @@ if (args is ["rule", var time2])
 if (args is ["hold", var service])
 {
     // As the service does it directly before an update.
+    new UpdateStarts(new WindowsMachineRegistry()).Begin();
     new WfpFirewall(NullLogger.Instance, service).Hold();
     return 0;
 }
