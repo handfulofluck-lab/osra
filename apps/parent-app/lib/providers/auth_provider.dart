@@ -59,6 +59,10 @@ enum SessionWait {
   serverUnavailable,
 }
 
+/// #2251: what "Send a new link" led to. `notSent`: our server could not send the email. `requestFailed`: the request
+/// itself failed, for example without a connection.
+enum ResendOutcome { accepted, notSent, requestFailed }
+
 /// Immutable authentication state for the signed-in parent.
 @immutable
 class AuthState {
@@ -195,7 +199,7 @@ class AuthNotifier extends StateNotifier<AuthState> {
             previous.family?.id != next.family?.id);
     if (identityChanged) {
       notificationTapController.clear();
-      closeUndoSnackBars();
+      clearSessionSnackBars();
       unawaited(_cancelNotifications());
       _sessionScope.advance();
     }
@@ -262,15 +266,18 @@ class AuthNotifier extends StateNotifier<AuthState> {
     }
   }
 
-  /// #1305 item 12: asks the server for a fresh verification link. The server answers the same whether or not
-  /// one was sent (cooldown, cap, already verified), so this only reports whether the request went through.
-  Future<bool> resendEmailVerification() async {
+  /// #1305 item 12: asks the server for a fresh verification link. The server answers the same for sent, cooldown,
+  /// cap and already verified, and says so when the email could not be sent (#2251).
+  Future<ResendOutcome> resendEmailVerification() async {
     try {
       await _api.raw.post('/v1/me/email-verification/resend');
-      return true;
+      return ResendOutcome.accepted;
     } on DioException catch (e) {
       logParentError(e);
-      return false;
+      final body = e.response?.data;
+      return body is Map && body['error'] == 'verification_unavailable'
+          ? ResendOutcome.notSent
+          : ResendOutcome.requestFailed;
     }
   }
 
@@ -525,7 +532,7 @@ class AuthNotifier extends StateNotifier<AuthState> {
         });
         if (superseded()) return false;
         notificationTapController.clear();
-        closeUndoSnackBars();
+        clearSessionSnackBars();
         await _cancelNotifications();
         if (superseded()) return false;
         var recordedSuccessor = false;
@@ -641,7 +648,61 @@ class AuthNotifier extends StateNotifier<AuthState> {
     }
   }
 
-  /// Deletes the stored tokens and resets to the logged-out state.
+  Future<bool>? _signOut;
+
+  /// The parent's own "Sign out" (osra-security#110). False when the server could not be reached for it: the
+  /// parent then stays signed in, because a phone that only looks signed out would go on showing the family's
+  /// alerts. One sign-out at a time.
+  Future<bool> signOut() => _signOut ??= _finishSignOut().whenComplete(() => _signOut = null);
+
+  Future<bool> _finishSignOut() async {
+    final generation = _api.sessionTokenStore.generation;
+    bool sessionEnded() => _disposed || !_api.sessionTokenStore.isCurrent(generation);
+    _loggingOut = true;
+    _restoreAttempt++;
+    final push = _pushRegistration;
+    var wasListed = false;
+    var stays = false;
+    try {
+      // First the push list, which needs the session, then the session itself (see [logout]).
+      final removal = await push.removeFromServer();
+      wasListed = removal.wasListed;
+      stays = !removal.certain;
+      if (sessionEnded()) return true;
+      if (!stays) stays = !await _endSession(generation);
+      if (sessionEnded()) return true;
+      if (stays) return false;
+      final cleared = await _api.sessionTokenStore.clear(generation);
+      if (cleared) {
+        await clearCachedNotificationLevels();
+        _setState(const AuthState());
+      }
+      return true;
+    } finally {
+      _loggingOut = false;
+      // Still signed in, so the alerts must go on. Only where a token was sent before: no prompt can appear.
+      if (stays && wasListed && !sessionEnded()) unawaited(push.ensureRegistered());
+    }
+  }
+
+  /// Ends the session on the server. False only when the request surely never got there. After any other failure
+  /// the server may have used the renewal token up, and sending it once more would sign out every phone of this
+  /// parent, so the session counts as ended.
+  Future<bool> _endSession(int generation) async {
+    try {
+      final refresh = await _api.sessionTokenStore.readRefresh(generation);
+      if (refresh != null) await _api.raw.post('/v1/auth/logout', data: {'refreshToken': refresh});
+    } on DioException catch (e) {
+      return !ApiClient.leftTokenUnused(e);
+    } catch (e) {
+      logParentError(e);
+    }
+    return true;
+  }
+
+  /// Deletes the stored tokens and resets to the logged-out state, whatever the server says. For a session that
+  /// the server has already ended (account deleted, two-step sign-in changed); a parent who taps "Sign out"
+  /// gets [signOut].
   Future<void> logout() async {
     final generation = _api.sessionTokenStore.generation;
     _loggingOut = true;
@@ -724,8 +785,8 @@ class AuthNotifier extends StateNotifier<AuthState> {
       final err = data['error'];
       if (err is String) {
         if (err == 'mfa_reenroll_required') {
-          return 'Two-step verification was reset but not finished. Open "Lost your authenticator?" if '
-              'you still have the setup screen open; otherwise contact support.';
+          return 'Your two-step verification was reset, but the new authenticator isn\'t set up yet. '
+              'Tap "Lost your authenticator?" and request a reset again.';
         }
         // #1305 item 13 / ADR-0052: the SMS sign-in failures keep their own code so the screen can name
         // the way out (recovery code, wait, reset) instead of "invalid authentication code".
@@ -767,7 +828,7 @@ final authProvider = StateNotifierProvider<AuthNotifier, AuthState>((ref) {
   final cleanupNotifications = ref.watch(sessionNotificationCleanupProvider);
   sessionScope.tokenStore.onTerminalSessionRefusal = () {
     notificationTapController.clear();
-    closeUndoSnackBars();
+    clearSessionSnackBars();
     unawaited(cleanupNotifications());
     sessionScope.advance();
   };

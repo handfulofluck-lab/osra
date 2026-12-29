@@ -18,6 +18,8 @@ public struct PairingView: View {
     @State private var errorMessage: String?
     @State private var pairing = false
     @State private var identity: AgentIdentity?
+    /// A store build has its own server, so a parent never needs this; a test build has to be told one.
+    @State private var showServer: Bool
     /// Called after a successful save so the host app can refresh its root state.
     var onPaired: (AgentIdentity) -> Void = { _ in }
 
@@ -26,66 +28,68 @@ public struct PairingView: View {
         // Pre-fill with the previously used server (if any) so re-pairing is fast; a store build shows its own.
         self.builtInServer = builtInServer
         _serverInput = State(initialValue: PairingServerField.field(builtIn: builtInServer, previous: defaultServer).value)
+        _showServer = State(initialValue: builtInServer == nil)
         self.onPaired = onPaired
     }
 
     public var body: some View {
-        Form {
-            Section(header: Text(L10n.tr("pair_section_title"))) {
-                TextField(L10n.tr("pair_server_field"), text: $serverInput)
-                    .keyboardType(.URL)
-                    .textInputAutocapitalization(.never)
-                    .disableAutocorrection(true)
-                    .disabled(builtInServer != nil)
-                    .accessibilityIdentifier(A11yID.pairServer)
-                // Placeholder follows the layout direction (right in Arabic); typed digits stay
-                // visibly LTR ASCII inside the UIKit field.
-                ZStack(alignment: .leading) {
-                    if code.isEmpty {
-                        Text(L10n.tr("pair_code_field"))
-                            .foregroundStyle(.secondary)
-                            .allowsHitTesting(false)
+        SetupPage(stage: .childPhone, title: L10n.tr("setup_connect_title")) {
+            // Plan 2.7: after the claim, nothing is paired until the parent taps Allow on their phone.
+            Text(pairing ? L10n.tr("pair_waiting") : L10n.tr("pair_hint"))
+                .foregroundStyle(BrandColors.muted)
+            // Placeholder follows the layout direction (right in Arabic); typed digits stay
+            // visibly LTR ASCII inside the UIKit field.
+            ZStack(alignment: .leading) {
+                if code.isEmpty {
+                    Text(L10n.tr("pair_code_field"))
+                        .foregroundStyle(BrandColors.muted)
+                        .allowsHitTesting(false)
+                }
+                PairingCodeField(
+                    text: code,
+                    onAccept: { value in
+                        code = value
+                        errorMessage = nil
+                    },
+                    onReject: {
+                        errorMessage = PairingClient.message(for: PairingError.invalidCode)
                     }
-                    PairingCodeField(
-                        text: code,
-                        onAccept: { value in
-                            code = value
-                            errorMessage = nil
-                        },
-                        onReject: {
-                            errorMessage = PairingClient.message(for: PairingError.invalidCode)
-                        }
-                    )
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                TextField(L10n.tr("pair_name_field"), text: $deviceName)
-                    .textInputAutocapitalization(.words)
-                    .accessibilityIdentifier(A11yID.pairName)
+                )
+                .fixedSize(horizontal: false, vertical: true)
             }
-
+            .setupField()
             if let errorMessage {
-                Section {
-                    Text(errorMessage)
-                        .foregroundStyle(.red)
-                        .font(.footnote)
-                        .accessibilityIdentifier(A11yID.pairError)
-                }
+                Text(errorMessage)
+                    .foregroundStyle(.red)
+                    .accessibilityIdentifier(A11yID.pairError)
             }
-
-            Section {
-                Button(pairing ? L10n.tr("pair_button_busy") : L10n.tr("pair_button")) {
-                    Task { await pair() }
-                }
-                .disabled(pairing || !PairingCodeInput.isValidForSubmit(code))
-                .accessibilityIdentifier(A11yID.pairButton)
-            } footer: {
-                // Plan 2.7: after the claim, nothing is paired until the parent taps Allow on their phone.
-                Text(pairing
-                    ? L10n.tr("pair_waiting")
-                    : L10n.tr("pair_hint"))
+            TextField(L10n.tr("pair_name_field"), text: $deviceName,
+                      prompt: Text(L10n.tr("pair_name_field")).foregroundColor(BrandColors.muted))
+                .textInputAutocapitalization(.words)
+                .accessibilityIdentifier(A11yID.pairName)
+                .setupField()
+            DisclosureGroup(L10n.tr("status_technical_details"), isExpanded: $showServer) {
+                serverField
             }
+            .accessibilityIdentifier(A11yID.pairTechnicalDetails)
+        } actions: {
+            Button(pairing ? L10n.tr("pair_button_busy") : L10n.tr("setup_connect_button")) {
+                Task { await pair() }
+            }
+            .buttonStyle(SetupPrimaryButtonStyle())
+            .disabled(pairing || !PairingCodeInput.isValidForSubmit(code))
+            .accessibilityIdentifier(A11yID.pairButton)
         }
-        .navigationTitle(L10n.tr("pair_title"))
+    }
+
+    private var serverField: some View {
+        TextField(L10n.tr("pair_server_field"), text: $serverInput)
+            .keyboardType(.URL)
+            .textInputAutocapitalization(.never)
+            .disableAutocorrection(true)
+            .disabled(builtInServer != nil)
+            .accessibilityIdentifier(A11yID.pairServer)
+            .setupField()
     }
 
     /// Validates input, claims the code, persists the identity and reports success.
@@ -126,6 +130,10 @@ public struct AgentRootView: View {
     @State private var showRepair = false
     @State private var pinConfigured = ParentPinStore.isConfigured
     @State private var askingRepairPin = false
+    /// Between pairing and the last setup page: the permissions are asked one at a time.
+    @State private var settingUp = false
+    /// The app was opened on a phone that is already connected, so the child may be alone with it.
+    @State private var reopened = false
     @State private var locationGrant: LocationGrant = .noAccess
     @State private var locationAction: LocationPermissionAction = .hidden
     /// #602: when the rules were last synced, and the Sync now button's state.
@@ -134,12 +142,14 @@ public struct AgentRootView: View {
     /// When the app last drained and synced, so a resume right after a launch does not do it twice.
     @State private var lastRefresh: Date = .distantPast
     @State private var syncFailed = false
-    /// #661: the server address is for support, so it sits closed at the bottom of the screen.
-    @State private var showTechnicalDetails = false
+    /// What a parent needs sits closed at the bottom, so the page is the child's.
+    @State private var showParentSettings = false
     @StateObject private var ring = RingController.shared
     /// #2030: the child's SOS. Its screen covers whatever this view shows, so a ring cannot take Cancel away.
     @StateObject private var sos = SosController.shared
     @State private var showSos = false
+    /// #2031: hidden until the server says it is on.
+    @StateObject private var help = HelpRequestController.shared
     /// #880: the ringing permission, asked here rather than cold at the first ring.
     @StateObject private var alarmPermission = AlarmRingingPermission(authorizer: AlarmRingingAuthorizer.alarmKit())
     #if canImport(ManagedSettings) && canImport(FamilyControls) && canImport(DeviceActivity)
@@ -159,65 +169,43 @@ public struct AgentRootView: View {
                     if identity != nil, !showRepair, !pinConfigured {
                         // ADR-0037: a parent PIN is set right after pairing, and once on a phone paired before this build.
                         PinSetupView { pinConfigured = true }
+                            .environment(\.setupSos, setupSos)
+                    } else if identity != nil, !showRepair, settingUp {
+                        SetupStepsView(state: setupState, copy: setupCopy, onAction: allow) {
+                            SetupProgress.finish()
+                            settingUp = false
+                        }
+                        .environment(\.setupSos, setupSos)
                     } else if let identity, !showRepair {
                         Form {
                             SosHomeSection(sos: sos) {
                                 sos.start()
                                 showSos = true
                             }
-                            Section(header: Text(L10n.tr("pair_section_title"))) {
-                                Label(L10n.tr("status_paired"), systemImage: "checkmark.circle.fill")
-                                    .foregroundStyle(.green)
-                                    .accessibilityIdentifier(A11yID.statusPaired)
-                                // #602: the child's name, never a raw id; the device id is not shown at all.
-                                if let name = identity.childName {
-                                    LabeledContent(L10n.tr("status_child_name"), value: name)
-                                        .accessibilityIdentifier(A11yID.statusChildName)
-                                }
-                                TimelineView(.periodic(from: .now, by: 60)) { context in
-                                    let state = SyncStatus.state(syncedAt: syncedAt, now: context.date)
-                                    Text(SyncStatus.text(state, now: context.date))
-                                        .foregroundStyle(stale(state) ? Color.orange : Color.secondary)
-                                        .accessibilityIdentifier(A11yID.statusLastSynced)
-                                }
-                            }
+                            HelpHomeSection(help: help) { help.isOpen = true }
                             Section {
-                                Button(syncing ? L10n.tr("status_syncing") : L10n.tr("status_sync_now")) {
-                                    Task {
-                                        await syncNow()
-                                        await confirmRemovalWhileOpen()
+                                TimelineView(.periodic(from: .now, by: 60)) { context in
+                                    PairedCard(state: SyncStatus.state(syncedAt: syncedAt, now: context.date),
+                                               now: context.date, syncing: syncing, syncFailed: syncFailed) {
+                                        Task {
+                                            await syncNow()
+                                            await confirmRemovalWhileOpen()
+                                        }
                                     }
                                 }
-                                .disabled(syncing)
-                                .accessibilityIdentifier(A11yID.statusSyncNow)
-                                if syncFailed {
-                                    Text(L10n.tr("status_sync_failed")).foregroundStyle(.red)
-                                        .accessibilityIdentifier(A11yID.statusSyncFailed)
-                                }
-                            } footer: {
-                                Text(L10n.tr("status_sync_note"))
                             }
                             #if canImport(ManagedSettings) && canImport(FamilyControls) && canImport(DeviceActivity)
                             Section {
-                                LabeledContent(L10n.tr("screen_time"), value: screenTime.row.value)
-                                    .accessibilityIdentifier(A11yID.statusScreenTime)
-                                if screenTime.row.showsButton {
-                                    Button(ScreenTimeRow.buttonTitle) {
-                                        Task {
-                                            // Approved: fetch and apply the parent's rules now, not at the next open.
-                                            if await screenTime.request() { _ = await RuleSyncer.syncNow() }
-                                            await LocationController.shared.reportGrant()
-                                        }
+                                ScreenTimeGrantRows(row: screenTime.row) {
+                                    Task {
+                                        // Approved: fetch and apply the parent's rules now, not at the next open.
+                                        if await screenTime.request() { _ = await RuleSyncer.syncNow() }
+                                        await LocationController.shared.reportGrant()
                                     }
-                                    .accessibilityIdentifier(A11yID.statusScreenTimeButton)
                                 }
                                 if let error = screenTime.errorMessage {
                                     Text(error).foregroundStyle(.red)
                                 }
-                            } header: {
-                                Text(L10n.tr("screen_time"))
-                            } footer: {
-                                Text(screenTime.row.footer)
                             }
                             #endif
                             // #880: the ringing permission, next to Screen Time and before any ring. A child who
@@ -242,46 +230,21 @@ public struct AgentRootView: View {
                                 }
                             }
                             Section {
-                                LabeledContent(L10n.tr("location"), value: Self.label(locationGrant))
-                                    .accessibilityIdentifier(A11yID.statusLocation)
-                                if let title = locationAction.buttonTitle {
-                                    Button(title) {
-                                        LocationController.shared.requestPermission()
-                                        locationAction = LocationController.shared.permissionAction
-                                    }
-                                    .accessibilityIdentifier(A11yID.statusLocationButton)
+                                LocationGrantRows(grant: locationGrant, action: locationAction) {
+                                    LocationController.shared.requestPermission()
+                                    locationAction = LocationController.shared.permissionAction
                                 }
-                            } header: {
-                                Text(L10n.tr("location"))
-                            } footer: {
-                                Text(L10n.tr("location_footer"))
                             }
-                            #if canImport(ManagedSettings) && canImport(FamilyControls) && canImport(DeviceActivity)
-                            Section {
-                                NavigationLink(L10n.tr("groups")) { AppGroupsEntry() }
-                                    .accessibilityIdentifier(A11yID.statusGroups)
-                            } footer: {
-                                Text(L10n.tr("groups_status_footer"))
-                            }
-                            #endif
-                            Section {
-                                // ADR-0037, as on Android: re-pairing needs the parent PIN.
-                                Button(L10n.tr("repair_button")) { askingRepairPin = true }
-                                    .accessibilityIdentifier(A11yID.statusRepair)
-                            }
-                            Section {
-                                DisclosureGroup(L10n.tr("status_technical_details"), isExpanded: $showTechnicalDetails) {
-                                    LabeledContent(L10n.tr("status_server"), value: identity.apiBaseURL.absoluteString)
-                                        .accessibilityIdentifier(A11yID.statusServer)
-                                }
-                                .accessibilityIdentifier(A11yID.statusTechnicalDetails)
-                            }
+                            // ADR-0037, as on Android: re-pairing needs the parent PIN.
+                            ParentSettingsSection(identity: identity, isOpen: $showParentSettings) { askingRepairPin = true }
                         }
-                        .navigationTitle(L10n.tr("status_title"))
+                        .navigationTitle(L10n.tr("pair_section_title"))
+                        .toolbar { OsraMarkToolbarItem() }
                         .sheet(isPresented: $askingRepairPin) {
                             NavigationStack {
                                 PinGateView(title: L10n.tr("repair_title")) {
                                     askingRepairPin = false
+                                    showParentSettings = false
                                     showRepair = true
                                 }
                             }
@@ -291,7 +254,10 @@ public struct AgentRootView: View {
                             defaultServer: identity?.apiBaseURL.absoluteString ?? "",
                             onPaired: { newIdentity in
                                 identity = newIdentity
+                                reopened = false
                                 showRepair = false
+                                SetupProgress.begin(deviceId: newIdentity.deviceId)
+                                settingUp = true
                                 pinConfigured = ParentPinStore.isConfigured
                                 Task {
                                     // Ask for notification authorization at pairing. Without this, a background
@@ -313,9 +279,14 @@ public struct AgentRootView: View {
         .fullScreenCover(isPresented: $showSos) {
             SosView(sos: sos) { showSos = false }
         }
+        .sheet(isPresented: $help.isOpen) {
+            HelpRequestView(help: help, sos: sos) { help.isOpen = false }
+        }
         .onAppear {
             identity = AgentIdentityStore.load()
+            reopened = identity != nil
             pinConfigured = ParentPinStore.isConfigured
+            settingUp = SetupProgress.isPending(deviceId: identity?.deviceId)
             locationGrant = LocationController.shared.grant
             locationAction = LocationController.shared.permissionAction
             #if canImport(UIKit)
@@ -337,6 +308,7 @@ public struct AgentRootView: View {
             await LocationController.shared.reportGrant()
             syncedAt = RuleStore.syncedAt()
             leaveIfUnpaired()
+            Task { await refreshHelp() } // its own task: the line below can wait a minute
             await confirmRemovalWhileOpen()
         }
         // The grant changes in Settings or at the prompt; the controller reports it, the screen shows it.
@@ -351,6 +323,7 @@ public struct AgentRootView: View {
             sos.resume() // #2030: an SOS that is still waiting goes first
             // #690: iOS keeps a backgrounded app alive for hours, so the revocation check runs on resume too.
             Task { await refreshAfterResume() }
+            Task { await refreshHelp() }
         }
     }
 
@@ -363,13 +336,15 @@ public struct AgentRootView: View {
         await confirmRemovalWhileOpen()
     }
 
-    /// A first "removed" answer needs a second one a minute later (`DeviceRevocation`). While the app stays open,
-    /// it asks by itself, so nobody has to open it again.
+    /// A first "removed" answer needs a second one a minute later (`DeviceRevocation`).
     private func confirmRemovalWhileOpen() async {
-        guard let wait = DeviceRevocation.secondsUntilDue() else { return }
-        try? await Task.sleep(nanoseconds: UInt64((wait + 1) * 1_000_000_000))
-        guard !Task.isCancelled else { return }
-        await DeviceRevocation.confirmIfDue()
+        await DeviceRevocation.confirmWhileOpen()
+        leaveIfUnpaired()
+    }
+
+    /// #2031: this answer can be the first one that says "removed", so it leads to the pairing screen too.
+    private func refreshHelp() async {
+        await help.refreshWhileOpen()
         leaveIfUnpaired()
     }
 
@@ -394,18 +369,70 @@ public struct AgentRootView: View {
         identity = nil
         syncFailed = false
         pinConfigured = ParentPinStore.isConfigured
+        help.forget() // #2031: nothing of the old family waits for the next one
+        SetupProgress.finish()
+        settingUp = false
     }
 
-    private func stale(_ state: SyncStatus.State) -> Bool {
-        if case .stale = state { return true }
-        return false
+    private var setupSos: SetupSos? {
+        guard reopened else { return nil }
+        return SetupSos(phase: sos.homePhase) {
+            sos.start()
+            showSos = true
+        }
     }
 
-    private static func label(_ grant: LocationGrant) -> String {
-        switch grant {
-        case .background: return L10n.tr("location_always")
-        case .whileInUse: return L10n.tr("location_while_in_use")
-        case .noAccess: return L10n.tr("location_off")
+    private var setupState: SetupState {
+        var screenTimeOn = false
+        #if canImport(ManagedSettings) && canImport(FamilyControls) && canImport(DeviceActivity)
+        screenTimeOn = screenTime.status == .approved
+        #endif
+        return SetupState(screenTimeOn: screenTimeOn,
+                          locationAlways: locationAction == .hidden,
+                          ringingOn: alarmPermission.available ? alarmPermission.status == .approved : nil)
+    }
+
+    /// The words are those of the status page, so each permission is explained in one way only.
+    private func setupCopy(_ step: SetupStep) -> SetupStepCopy {
+        switch step {
+        case .screenTime:
+            var row = ScreenTimeRow.of(.notDetermined)
+            var error: String?
+            #if canImport(ManagedSettings) && canImport(FamilyControls) && canImport(DeviceActivity)
+            row = screenTime.row
+            error = screenTime.errorMessage
+            #endif
+            return SetupStepCopy(title: ScreenTimeRow.buttonTitle, body: row.footer,
+                                 button: ScreenTimeRow.buttonTitle, error: error)
+        case .location:
+            return SetupStepCopy(title: L10n.tr("location_allow"), body: L10n.tr("location_footer"),
+                                 button: locationAction.buttonTitle ?? L10n.tr("location_allow"))
+        case .ringing:
+            let row = alarmPermission.row
+            return SetupStepCopy(title: L10n.tr("alarm_setup_button"), body: row?.body ?? L10n.tr("alarm_setup_body"),
+                                 button: row?.buttonTitle ?? L10n.tr("alarm_setup_button"))
+        }
+    }
+
+    private func allow(_ step: SetupStep) {
+        switch step {
+        case .screenTime:
+            #if canImport(ManagedSettings) && canImport(FamilyControls) && canImport(DeviceActivity)
+            Task {
+                // Approved: fetch and apply the parent's rules now, not at the next open.
+                if await screenTime.request() { _ = await RuleSyncer.syncNow() }
+                await LocationController.shared.reportGrant()
+            }
+            #endif
+        case .location:
+            LocationController.shared.requestPermission()
+            locationAction = LocationController.shared.permissionAction
+        case .ringing:
+            if alarmPermission.row?.action == .openSettings {
+                Self.openSettings()
+            } else {
+                Task { await alarmPermission.request() }
+            }
         }
     }
 
@@ -418,21 +445,201 @@ public struct AgentRootView: View {
         #endif
     }
 }
+
+/// The home page's one big answer: this phone is paired, and when it last heard from OSRA (#602).
+struct PairedCard: View {
+    let state: SyncStatus.State
+    let now: Date
+    let syncing: Bool
+    let syncFailed: Bool
+    let onSync: () -> Void
+    @ScaledMetric(relativeTo: .title2) private var tickSize: CGFloat = 76
+
+    /// A tick must not say "all fine" on a phone that has heard nothing for a while.
+    private var stale: Bool {
+        if case .stale = state { return true }
+        return false
+    }
+
+    var body: some View {
+        VStack(spacing: 8) {
+            Image(systemName: stale ? "exclamationmark" : "checkmark")
+                .font(.system(size: min(tickSize, 110) * 0.5, weight: .bold))
+                .foregroundStyle(stale ? Color.black : BrandColors.onPrimary)
+                .frame(width: min(tickSize, 110), height: min(tickSize, 110))
+                .background(stale ? Color.orange : BrandColors.primary, in: Circle())
+                .accessibilityHidden(true) // the two lines below say it
+            Text(L10n.tr("status_paired"))
+                .font(.title2.bold())
+                .accessibilityIdentifier(A11yID.statusPaired)
+            Text(SyncStatus.text(state, now: now))
+                .font(.subheadline)
+                .foregroundStyle(stale ? Color.primary : Color.secondary)
+                .accessibilityIdentifier(A11yID.statusLastSynced)
+            Button(action: onSync) {
+                Label(syncing ? L10n.tr("status_syncing") : L10n.tr("status_sync_now"),
+                      systemImage: "arrow.triangle.2.circlepath")
+                    .frame(minHeight: 44)
+            }
+            .buttonStyle(.borderless) // otherwise the whole card is the button
+            .disabled(syncing)
+            .accessibilityIdentifier(A11yID.statusSyncNow)
+            if syncFailed {
+                Text(L10n.tr("status_sync_failed")).foregroundStyle(.red)
+                    .accessibilityIdentifier(A11yID.statusSyncFailed)
+            }
+        }
+        .multilineTextAlignment(.center)
+        .frame(maxWidth: .infinity)
+        .padding(.vertical, 8)
+    }
+}
+
+/// Screen Time on the home page: the line and, while iOS has not allowed it, the button that asks.
+/// The design pictures draw this same view, so they show the button a child sees.
+struct ScreenTimeGrantRows: View {
+    let row: ScreenTimeRow
+    let onTurnOn: () -> Void
+
+    var body: some View {
+        GrantLine(title: L10n.tr("screen_time"), value: row.value, icon: "hourglass",
+                  fix: row.showsButton ? row.footer : nil)
+            .accessibilityIdentifier(A11yID.statusScreenTime)
+        if row.showsButton {
+            Button(ScreenTimeRow.buttonTitle, action: onTurnOn)
+                .accessibilityIdentifier(A11yID.statusScreenTimeButton)
+        }
+    }
+}
+
+/// Location on the home page, the same way.
+struct LocationGrantRows: View {
+    let grant: LocationGrant
+    let action: LocationPermissionAction
+    let onFix: () -> Void
+
+    var body: some View {
+        GrantLine(title: L10n.tr("location"), value: value, icon: "location",
+                  fix: grant == .background ? nil : L10n.tr("location_footer"))
+            .accessibilityIdentifier(A11yID.statusLocation)
+        if let title = action.buttonTitle {
+            Button(title, action: onFix)
+                .accessibilityIdentifier(A11yID.statusLocationButton)
+        }
+    }
+
+    private var value: String {
+        switch grant {
+        case .background: return L10n.tr("location_always")
+        case .whileInUse: return L10n.tr("location_while_in_use")
+        case .noAccess: return L10n.tr("location_off")
+        }
+    }
+}
+
+/// One permission on one line. The explanation is there only while something needs fixing.
+struct GrantLine: View {
+    let title: String
+    let value: String
+    let icon: String
+    let fix: String?
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            LabeledContent {
+                Text(value)
+            } label: {
+                Label(title, systemImage: icon)
+            }
+            if let fix {
+                Text(fix).font(.footnote).foregroundStyle(.secondary)
+            }
+        }
+        .accessibilityElement(children: .combine)
+    }
+}
+
+/// App groups, pairing again and the support details, closed until a parent opens them. Opening shows; it changes
+/// nothing: the groups and pairing again still ask for the parent PIN (ADR-0037).
+struct ParentSettingsSection: View {
+    let identity: AgentIdentity
+    @Binding var isOpen: Bool
+    let onRepair: () -> Void
+    /// #661: the server address is for support, so it sits closed at the bottom of the screen.
+    @State private var showTechnicalDetails = false
+
+    var body: some View {
+        Section {
+            Button { isOpen.toggle() } label: {
+                HStack {
+                    Label(L10n.tr("status_parent_settings"), systemImage: "gearshape")
+                    Spacer()
+                    Image(systemName: isOpen ? "chevron.up" : "chevron.down")
+                        .font(.footnote.weight(.semibold))
+                        .foregroundStyle(.secondary)
+                        .accessibilityHidden(true)
+                }
+                .contentShape(Rectangle())
+            }
+            .foregroundStyle(.primary)
+            .accessibilityIdentifier(A11yID.statusParentSettings)
+            if isOpen {
+                // #602: the child's name, never a raw id; the device id is not shown at all.
+                if let name = identity.childName {
+                    LabeledContent(L10n.tr("status_child_name"), value: name)
+                        .accessibilityIdentifier(A11yID.statusChildName)
+                }
+                #if canImport(ManagedSettings) && canImport(FamilyControls) && canImport(DeviceActivity)
+                NavigationLink(L10n.tr("groups")) {
+                    PinProtectedPage(title: L10n.tr("groups")) { AppGroupsView() }
+                }
+                .accessibilityIdentifier(A11yID.statusGroups)
+                NavigationLink(L10n.tr("always_open")) {
+                    PinProtectedPage(title: L10n.tr("always_open")) { AlwaysOpenView() }
+                }
+                .accessibilityIdentifier(A11yID.statusAlwaysOpen)
+                #endif
+                Button(L10n.tr("repair_button"), action: onRepair)
+                    .accessibilityIdentifier(A11yID.statusRepair)
+                DisclosureGroup(L10n.tr("status_technical_details"), isExpanded: $showTechnicalDetails) {
+                    LabeledContent(L10n.tr("status_server"), value: identity.apiBaseURL.absoluteString)
+                        .accessibilityIdentifier(A11yID.statusServer)
+                }
+                .accessibilityIdentifier(A11yID.statusTechnicalDetails)
+            }
+        } footer: {
+            // The longer explanations, which the child's part of the page no longer repeats.
+            if isOpen {
+                VStack(alignment: .leading, spacing: 8) {
+                    #if canImport(ManagedSettings) && canImport(FamilyControls) && canImport(DeviceActivity)
+                    Text(L10n.tr("groups_status_footer"))
+                    Text(L10n.tr("always_open_status_footer"))
+                    #endif
+                    Text(L10n.tr("location_footer"))
+                    Text(L10n.tr("status_sync_note"))
+                }
+            }
+        }
+    }
+}
+
 #if canImport(ManagedSettings) && canImport(FamilyControls) && canImport(DeviceActivity)
-/// The PIN first, then the groups (ADR-0037).
-struct AppGroupsEntry: View {
+/// The PIN first, then the parent's page (ADR-0037): the app groups, and the always-open apps (#1627).
+struct PinProtectedPage<Page: View>: View {
+    let title: String
+    @ViewBuilder let page: () -> Page
     @State private var unlocked = false
     @Environment(\.scenePhase) private var scenePhase
 
     var body: some View {
         Group {
             if unlocked {
-                AppGroupsView()
+                page()
             } else {
-                PinGateView(title: L10n.tr("groups")) { unlocked = true }
+                PinGateView(title: title) { unlocked = true }
             }
         }
-        // Relocks when the app leaves the screen, so a parent cannot leave the groups open by accident.
+        // Relocks when the app leaves the screen, so a parent cannot leave the page open by accident.
         .onChange(of: scenePhase) { phase in
             if phase == .background { unlocked = false }
         }

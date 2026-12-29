@@ -150,6 +150,12 @@ object AccessibilityRecoveryPolicy {
     /**
      * WorkManager throws `IllegalArgumentException` if `setExpedited` and `setInitialDelay` are
      * combined on the same `OneTimeWorkRequest`. Use expedited only when `initialDelaySeconds <= 0L`.
+     *
+     * The same rule as for SOS jobs: expedited from Android 12 on. On older versions such a job would show a notification
+     * on the child's phone, so there it is an ordinary job without a delay.
      */
-    fun shouldUseExpeditedWork(initialDelaySeconds: Long): Boolean = initialDelaySeconds <= 0L
+    fun shouldUseExpeditedWork(
+        initialDelaySeconds: Long,
+        sdkInt: Int = android.os.Build.VERSION.SDK_INT,
+    ): Boolean = initialDelaySeconds <= 0L && sdkInt >= android.os.Build.VERSION_CODES.S
 }

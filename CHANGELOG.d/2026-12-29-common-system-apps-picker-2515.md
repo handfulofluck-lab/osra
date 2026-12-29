@@ -1,0 +1,1 @@
+- Parent app (#2515): show commonly used preinstalled child apps (every package in `kSocialApps` including YouTube/Facebook/etc., plus browsers and popular preinstalled media apps) in `AppPicker`'s default list without requiring "Show system apps". Core system utilities (Settings, Phone, Contacts, etc.) stay behind "Show system apps".

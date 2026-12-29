@@ -71,10 +71,6 @@ class AppLocalizationsAr extends AppLocalizations {
       'لم تُقبل كلمة المرور أو الرمز. لم يُحذف أي شيء.';
 
   @override
-  String get deleteAccountMfaReenroll =>
-      'يتطلب حسابك التحقق بخطوتين، لكنك لم تُعدّ تطبيق مصادقة بعد. أعدّ تطبيق المصادقة أولًا.';
-
-  @override
   String get deleteAccountConsentHeld =>
       'لديك سجلات موافقة لطفل في عائلة أخرى، لذا لا يمكن حذف هذا الحساب الآن.';
 
@@ -462,13 +458,22 @@ class AppLocalizationsAr extends AppLocalizations {
   }
 
   @override
-  String get pauseInternetBody => 'تظل التطبيقات التعليمية تعمل.';
+  String get pauseInternetBody =>
+      'تتوقف المواقع والتطبيقات التي تحتاج إلى الإنترنت عن العمل حتى تستأنفه. على الهواتف والأجهزة اللوحية، تظل التطبيقات المدرجة في قائمة «مسموح دائمًا» تعمل. وعلى آيفون وآيباد، تُغلق أيضًا جميع التطبيقات الأخرى ما عدا تطبيق «الهاتف».';
 
   @override
   String get internetRetryPause => 'إعادة إرسال الإيقاف إلى جميع الأجهزة';
 
   @override
   String get internetRetryResume => 'إعادة إرسال الاستئناف إلى جميع الأجهزة';
+
+  @override
+  String get internetRetryPauseSentence =>
+      'إعادة إرسال الإيقاف إلى جميع الأجهزة.';
+
+  @override
+  String get internetRetryResumeSentence =>
+      'إعادة إرسال الاستئناف إلى جميع الأجهزة.';
 
   @override
   String get resumeInternetBody =>
@@ -741,17 +746,17 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String commandRefusedBackgroundLocation(String command, String device) {
-    return 'لم يُرسل «$command» إلى $device: لم يمنح الهاتف إذن الموقع «السماح دائمًا»، لذا لا يمكن لطلب تحديد الموقع وتنبيهات النطاقات الجغرافية الوصول إليه. اطلب من طفلك فتح تطبيق أسرة للأطفال ومنح الإذن.';
+    return 'لم يُرسل «$command» إلى $device: لم يمنح الجهاز إذن الموقع «السماح دائمًا»، لذا لا يمكن لطلب تحديد الموقع وتنبيهات النطاقات الجغرافية الوصول إليه. اطلب من طفلك فتح تطبيق أسرة للأطفال ومنح الإذن.';
   }
 
   @override
   String commandRefusedLocationPermission(String command, String device) {
-    return 'لم يُرسل «$command» إلى $device: لا يوجد إذن موقع على الهاتف. اطلب من طفلك فتح تطبيق أسرة للأطفال ومنح إذن الموقع.';
+    return 'لم يُرسل «$command» إلى $device: لا يوجد إذن موقع على الجهاز. اطلب من طفلك فتح تطبيق أسرة للأطفال ومنح إذن الموقع.';
   }
 
   @override
   String get commandRefusedLockScreen =>
-      'لا يمكن تثبيت القفل على هاتف طفلك: فعّل خدمة إمكانية الوصول لتطبيق أسرة للأطفال على ذلك الهاتف.';
+      'لا يمكن تثبيت القفل على جهاز طفلك: فعّل خدمة إمكانية الوصول لتطبيق أسرة للأطفال على ذلك الجهاز.';
 
   @override
   String get commandRefusedLockScreenIos =>
@@ -763,23 +768,23 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get commandRefusedWebFilter =>
-      'تصفية الويب غير مُعدّة على هاتف طفلك، لذا لم يتوقف الإنترنت.';
+      'تصفية الويب غير مُعدّة على جهاز طفلك، لذا لم يتوقف الإنترنت.';
 
   @override
   String get commandRefusedWebFilterStart =>
-      'تعذّر بدء إيقاف الإنترنت على هاتف طفلك. افتح تطبيق أسرة للأطفال على ذلك الهاتف وحاول مرة أخرى.';
+      'تعذّر بدء إيقاف الإنترنت على جهاز طفلك. افتح تطبيق أسرة للأطفال على ذلك الجهاز وحاول مرة أخرى.';
 
   @override
   String get commandRefusedUnsupportedCommand =>
-      'يحتاج هذا الأمر إلى إصدار أحدث من تطبيق أسرة للأطفال على هاتف طفلك.';
+      'يحتاج هذا الأمر إلى إصدار أحدث من تطبيق أسرة للأطفال على جهاز طفلك.';
 
   @override
   String commandRefusedNotSupported(String command, String device) {
-    return '«$command» غير متاح على $device: لا يستطيع هذا الهاتف أو إصدار التطبيق تنفيذه، لذلك لم يُرسل شيء.';
+    return '«$command» غير متاح على $device: لا يستطيع هذا الجهاز أو إصدار التطبيق تنفيذه، لذلك لم يُرسل شيء.';
   }
 
   @override
-  String get commandRefusedInvalidPayload => 'رفض الهاتف إعدادات هذا الأمر.';
+  String get commandRefusedInvalidPayload => 'رفض الجهاز إعدادات هذا الأمر.';
 
   @override
   String get rulesBehindHint => 'لم يستلم الهاتف هذا التغيير بعد.';
@@ -963,6 +968,21 @@ class AppLocalizationsAr extends AppLocalizations {
   @override
   String alertBodyProtectionEnded(String who, String child) {
     return 'تم تأكيد تاريخ ميلاد يُنهي استخدام تطبيق أسرة لـ$child بقرار من $who. لم تعد القواعد والقفل والموقع والتنبيهات والاستغاثة تعمل على أجهزة $child.';
+  }
+
+  @override
+  String alertTitleConsentWithdrawn(String child) {
+    return 'توقّفت حماية تطبيق أسرة لـ$child';
+  }
+
+  @override
+  String alertBodyConsentWithdrawn(String who, String child) {
+    return 'سُحبت الموافقة الخاصة بـ$child بقرار من $who. تتوقف الاستغاثة والتنبيهات والموقع والقواعد والقفل عن العمل على أجهزة $child. ولا يجمع تطبيق أسرة بيانات جديدة عن $child. سحب الموافقة لا يحذف البيانات التي سبق جمعها. يمكن لـ$who منح الموافقة مجددًا في تطبيق أسرة، وعندها تعود الحماية إلى العمل.';
+  }
+
+  @override
+  String alertBodyConsentWithdrawnNoName(String child) {
+    return 'سُحبت الموافقة الخاصة بـ$child بقرار من مدير العائلة. تتوقف الاستغاثة والتنبيهات والموقع والقواعد والقفل عن العمل على أجهزة $child. ولا يجمع تطبيق أسرة بيانات جديدة عن $child. سحب الموافقة لا يحذف البيانات التي سبق جمعها. يمكن لمدير العائلة منح الموافقة مجددًا في تطبيق أسرة، وعندها تعود الحماية إلى العمل.';
   }
 
   @override
@@ -1519,7 +1539,7 @@ class AppLocalizationsAr extends AppLocalizations {
   String get enforceSafeSearch => 'تفعيل البحث الآمن';
 
   @override
-  String get youtubeRestrictedMode => 'الوضع المحظور في يوتيوب';
+  String get youtubeRestrictedMode => 'وضع تقييد المحتوى في يوتيوب';
 
   @override
   String get youtubeRestrictedDesc =>
@@ -2128,6 +2148,14 @@ class AppLocalizationsAr extends AppLocalizations {
       'تعذّر حفظ التغييرات. ما زالت تغييراتك هنا، فحاول مرة أخرى.';
 
   @override
+  String unsavedChildChange(String child) {
+    return 'تعذّر حفظ التغيير الخاص بـ$child.';
+  }
+
+  @override
+  String get unsavedChildChangeOpen => 'فتح';
+
+  @override
   String get saveMonitoring => 'حفظ إعدادات المراقبة';
 
   @override
@@ -2473,10 +2501,6 @@ class AppLocalizationsAr extends AppLocalizations {
   String get mfaReauthTitle => 'أكّد هويتك';
 
   @override
-  String get mfaReauthExplanation =>
-      'أدخل كلمة المرور أو رمزًا حاليًا من تطبيق المصادقة.';
-
-  @override
   String get mfaReauthCode => 'رمز تطبيق المصادقة';
 
   @override
@@ -2485,6 +2509,10 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get mfaReauthFailed => 'لم يتم قبول كلمة المرور أو الرمز.';
+
+  @override
+  String get mfaReauthBoth =>
+      'أدخل كلمة المرور ورمزًا حاليًا من تطبيق المصادقة.';
 
   @override
   String get mfaReauthPasswordExplanation =>
@@ -2530,8 +2558,7 @@ class AppLocalizationsAr extends AppLocalizations {
       'لم يتم قبول هذا الرمز. تحقّق من ساعة هاتفك وجرّب الرمز التالي.';
 
   @override
-  String get mfaNotEnrolled =>
-      'ابدأ الإعداد من جديد — لا يوجد تطبيق مصادقة مسجّل بعد.';
+  String get mfaNotEnrolled => 'لم يعد هذا الإعداد صالحًا. ابدأ من جديد.';
 
   @override
   String get mfaSessionError =>
@@ -3269,7 +3296,7 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get mfaResetSetupNote =>
-      'إذا فقدت تطبيق المصادقة وكل هذه الرموز، فلا سبيل للعودة إلا بشاهد من العائلة: جهاز طفل مقترن، أو مدير آخر للعائلة أو والد مشارك.';
+      'إذا فقدت وسيلة تسجيل الدخول وكل هذه الرموز، فلن تتمكن من الدخول مرة أخرى إلا بمساعدة عائلتك: رمز على هاتف طفل مقترن، أو موافقة مدير آخر للعائلة أو والد مشارك.';
 
   @override
   String get mfaResetWaitingTitle => 'إعادة التعيين قيد الانتظار';
@@ -3597,6 +3624,19 @@ class AppLocalizationsAr extends AppLocalizations {
       'لا تُجمع أسماء المواقع حاليًا، لذا يظهر الحظر فقط.';
 
   @override
+  String get blockedSiteNameDeleted =>
+      'يُحذف اسم الموقع الإلكتروني بعد 90 يومًا.';
+
+  @override
+  String get blockedSiteNameWithheld =>
+      'يمكن لمدير العائلة منحك حق الوصول إلى أسماء المواقع الإلكترونية.';
+
+  @override
+  String alertBodySuggestiveSiteNoName(String childName) {
+    return 'فُتح على جهاز $childName موقع إلكتروني قد لا يناسب عمر طفلك.';
+  }
+
+  @override
   String get alertTitleDailyLimit => 'تم بلوغ الحد اليومي';
 
   @override
@@ -3636,6 +3676,9 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get alertTitleAppUninstalled => 'أُزيل تطبيق أسرة';
+
+  @override
+  String get alertTitleLockScreenMissing => 'شاشة القفل لا تظهر';
 
   @override
   String get alertTitleProtectionRemovedForUninstall =>
@@ -3689,6 +3732,75 @@ class AppLocalizationsAr extends AppLocalizations {
       one: 'آخر موقع: $coords، قبل أكثر من ساعة',
     );
     return '$_temp0';
+  }
+
+  @override
+  String alertSosBannerToday(String time) {
+    return 'الساعة $time.';
+  }
+
+  @override
+  String alertSosBannerTodayLate(String time) {
+    return 'الساعة $time. وصل متأخرًا.';
+  }
+
+  @override
+  String alertSosBannerYesterday(String time) {
+    return 'أمس الساعة $time.';
+  }
+
+  @override
+  String alertSosBannerYesterdayLate(String time) {
+    return 'أمس الساعة $time. وصل متأخرًا.';
+  }
+
+  @override
+  String alertSosBannerDate(String date, String time) {
+    return 'يوم $date الساعة $time.';
+  }
+
+  @override
+  String alertSosBannerDateLate(String date, String time) {
+    return 'يوم $date الساعة $time. وصل متأخرًا.';
+  }
+
+  @override
+  String alertSosReceivedToday(String time) {
+    return 'وصل الساعة $time.';
+  }
+
+  @override
+  String alertSosReceivedYesterday(String time) {
+    return 'وصل أمس الساعة $time.';
+  }
+
+  @override
+  String alertSosReceivedDate(String date, String time) {
+    return 'وصل يوم $date الساعة $time.';
+  }
+
+  @override
+  String alertSosReceivedWhen(String when) {
+    return 'وصل تنبيه الاستغاثة $when.';
+  }
+
+  @override
+  String get alertSosLocationNoTime =>
+      'وقت تحديد هذا الموقع غير معروف. اضغط لعرضه.';
+
+  @override
+  String alertSosWhereNoTime(String coords) {
+    return 'آخر موقع: $coords. وقت تحديد هذا الموقع غير معروف.';
+  }
+
+  @override
+  String alertSosPressedWhen(String when) {
+    return 'تم الضغط على زر الاستغاثة $when.';
+  }
+
+  @override
+  String alertSosPressedLate(String when) {
+    return 'تم الضغط على زر الاستغاثة $when. وصل التنبيه متأخرًا.';
   }
 
   @override
@@ -3888,6 +4000,13 @@ class AppLocalizationsAr extends AppLocalizations {
       'تعذّر على هذا الهاتف التحقّق من أحدث تحديث لتطبيق أسرة.';
 
   @override
+  String get updateWindowsFirstTitle => 'حدّث ويندوز أولًا';
+
+  @override
+  String get updateWindowsFirstBody =>
+      'لا يمكن تحديث تطبيق أسرة للأطفال على هذا الكمبيوتر إلا بعد تثبيت كل تحديثات ويندوز.';
+
+  @override
   String get phoneSetupRulesNotActive =>
       'لم تُفعَّل أحدث قواعدك على هذا الآيفون بعد. افتح تطبيق أسرة للأطفال عليه وهو متصل بالإنترنت، وسيحاول مرة أخرى.';
 
@@ -4073,7 +4192,7 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get authMfaReenrollRequired =>
-      'أُعيد تعيين التحقق بخطوتين، لكن إعداده لم يكتمل. إذا كانت شاشة الإعداد لا تزال مفتوحة، فافتح «هل فقدت تطبيق المصادقة؟»، وإلا فتواصل مع فريق الدعم.';
+      'أُعيد تعيين التحقق بخطوتين لحسابك، لكن لم يتم إعداد تطبيق المصادقة الجديد بعد. اضغط «هل فقدت تطبيق المصادقة؟» واطلب إعادة التعيين مرة أخرى.';
 
   @override
   String get familyInviteFailed =>
@@ -4521,6 +4640,11 @@ class AppLocalizationsAr extends AppLocalizations {
   }
 
   @override
+  String alertBodyLockScreenMissing(String model) {
+    return 'يتعذّر على تطبيق أسرة الآن إظهار شاشة القفل على $model، وهو يواصل المحاولة. وقد يكون السبب أيضًا خطأ تقنيًا. يُرجى التحقّق من الكمبيوتر بنفسك.';
+  }
+
+  @override
   String get alertBodyProtectionRemovedForUninstall =>
       'استُخدم رمز PIN للوالدين لإيقاف حماية تطبيق أسرة على جهاز طفلك، ويمكن الآن إلغاء تثبيت التطبيق. إن لم يكن ذلك منك أو من وليّ أمر آخر، فتحقّق من الجهاز.';
 
@@ -4875,6 +4999,32 @@ class AppLocalizationsAr extends AppLocalizations {
     );
     return '$_temp0';
   }
+
+  @override
+  String webCategoryNotBlockedOn(String device) {
+    return 'غير محظور على $device';
+  }
+
+  @override
+  String webFilterIphoneCan(String device) {
+    return 'على $device، يمكن لتطبيق أسرة حظر المواقع الإباحية والمواقع التي تضيفها فقط.';
+  }
+
+  @override
+  String get webCategoryNotOnIphone => 'غير متاح على آيفون';
+
+  @override
+  String webSitesFirstOnly(int count, String device) {
+    final intl.NumberFormat countNumberFormat =
+        intl.NumberFormat.decimalPattern(localeName);
+    final String countString = countNumberFormat.format(count);
+
+    return 'على $device، تُحتسب أول $countString من مواقع هذه القائمة فقط.';
+  }
+
+  @override
+  String get webFilterIphoneBrowsers =>
+      'على آيفون، يعمل ذلك في Safari والمتصفحات الأخرى. أما البحث الآمن ووضع تقييد المحتوى في يوتيوب فلا يتوفران بعد على آيفون.';
 
   @override
   String get p12NotBlockingYet => 'لم يبدأ الحظر بعد';
@@ -5530,6 +5680,11 @@ class AppLocalizationsAr extends AppLocalizations {
       'تعذّر إرسال الرابط. تحقّق من اتصال الإنترنت ثم حاول مرة أخرى.';
 
   @override
+  String verifyEmailSendFailed(String email) {
+    return 'تعذّر علينا إرسال الرسالة إلى $email. حاول مرة أخرى بعد بضع دقائق.';
+  }
+
+  @override
   String get phoneSectionTitle => 'رموز الرسائل النصية';
 
   @override
@@ -5762,7 +5917,12 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String alertBodyChildDeleted(String who, String child) {
-    return 'تمت إزالة $child من عائلتك في خدمة أسرة بطلب من $who. حُذفت بيانات $child، ولم تعد الهواتف التي كانت مقترنة محمية. إن حدث ذلك بالخطأ، فبإمكان $who إضافة $child من جديد وإقران الهواتف.';
+    return 'تمت إزالة $child من عائلتك في تطبيق أسرة بطلب من $who. حُذفت بيانات $child، ولم تعد الهواتف التي كانت مقترنة محمية. إن حدث ذلك بالخطأ، فبإمكان $who إضافة $child من جديد وإقران الهواتف.';
+  }
+
+  @override
+  String alertBodyChildDeletedNoName(String who) {
+    return 'تمت إزالة طفل من عائلتك في تطبيق أسرة بطلب من $who. حُذفت بيانات هذا الطفل، ولم تعد أجهزته محمية. تُظهر قائمة العائلة من بقي فيها. إن حدث ذلك بالخطأ، فبإمكان $who إضافة الطفل من جديد وإقران الأجهزة.';
   }
 
   @override
@@ -5788,7 +5948,7 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String commandRefusedLocationServicesDisabled(String command, String device) {
-    return 'تعذّر تنفيذ $command لأن خدمة الموقع متوقفة على $device. شغّل الموقع من إعدادات الهاتف ثم حاول مرة أخرى.';
+    return 'تعذّر تنفيذ $command لأن خدمة الموقع متوقفة على $device. شغّل الموقع من إعدادات الجهاز ثم حاول مرة أخرى.';
   }
 
   @override
@@ -6036,7 +6196,7 @@ class AppLocalizationsAr extends AppLocalizations {
       'تم تحديث تطبيق أسرة للأطفال على أحد الهواتف';
 
   @override
-  String get alertTitleDeviceSilent => 'توقّف أحد الهواتف عن إرسال حالته';
+  String get alertTitleDeviceSilent => 'توقّف أحد الأجهزة عن إرسال حالته';
 
   @override
   String get alertTitleProtectionOff => 'تم إيقاف حماية تطبيق أسرة للأطفال';
@@ -6114,6 +6274,11 @@ class AppLocalizationsAr extends AppLocalizations {
       'تم تحديث تطبيق أسرة للأطفال على أحد الهواتف.';
 
   @override
+  String alertBodyAgentUpdatedVersioned(String build) {
+    return 'تم تحديث تطبيق أسرة للأطفال إلى الإصدار $build على أحد الهواتف.';
+  }
+
+  @override
   String alertBodyDeviceReplaced(String newModel) {
     return 'أُعيد إقران $newModel بتطبيق أسرة، وأُزيل إدخاله القديم من قائمة الأجهزة. إذا لم تفعل ذلك، فتحقّق من أجهزة طفلك.';
   }
@@ -6149,6 +6314,10 @@ class AppLocalizationsAr extends AppLocalizations {
   String get alertBodyGeneric => 'افتح تطبيق أسرة لمراجعة هذا التنبيه.';
 
   @override
+  String get alertOnlyInEnglish =>
+      'هذا التنبيه غير متاح بلغتك بعد، لذلك يظهر بالإنجليزية. قد يتغيّر ذلك بعد تحديث تطبيق أسرة.';
+
+  @override
   String alertBodyDeviceSilent(String model, int minutes) {
     return 'لم يُرسِل $model أي تحديث منذ $minutes دقيقة.';
   }
@@ -6161,6 +6330,16 @@ class AppLocalizationsAr extends AppLocalizations {
   @override
   String alertBodyGeofenceExit(String label) {
     return 'غادر طفلك $label.';
+  }
+
+  @override
+  String alertCrossingWasAt(String time) {
+    return 'كان ذلك الساعة $time.';
+  }
+
+  @override
+  String alertCrossingWasOn(String date, String time) {
+    return 'كان ذلك يوم $date الساعة $time.';
   }
 
   @override
@@ -6201,7 +6380,7 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get whatsappSectionBody =>
-      'احصل على رمز تسجيل دخول من 6 أرقام عبر واتساب. إذا أعددتَ تطبيق مصادقة أيضًا، يطلب أسرة رمزه بدلًا من ذلك.';
+      'احصل على رمز تسجيل دخول من 6 أرقام عبر واتساب. إذا أعددت تطبيق المصادقة أيضًا، فسيطلب تطبيق أسرة رمز تطبيق المصادقة بدلًا منه.';
 
   @override
   String get whatsappStatusOn => 'رموز واتساب مفعّلة';
@@ -6235,7 +6414,7 @@ class AppLocalizationsAr extends AppLocalizations {
       'هذا الرمز غير صحيح. تحقّق من واتساب وحاول مرة أخرى.';
 
   @override
-  String get alertCategoryUpdateDeclined => 'تحديث أسرة';
+  String get alertCategoryUpdateDeclined => 'تحديث تطبيق أسرة للأطفال';
 
   @override
   String get alertTitleUpdateDeclined => 'لم يُثبَّت تحديث تطبيق أسرة للأطفال';
@@ -6268,8 +6447,18 @@ class AppLocalizationsAr extends AppLocalizations {
       'تعذّر على الهاتف تحديث تطبيق أسرة للأطفال تلقائيًا. افتح التطبيق على ذلك الهاتف واتبع تعليمات التحديث.';
 
   @override
+  String alertBodyUpdateBlockedVersioned(String build) {
+    return 'تعذّر على الهاتف تثبيت الإصدار $build من تطبيق أسرة للأطفال تلقائيًا. افتح التطبيق على ذلك الهاتف واضغط «المتابعة للتثبيت».';
+  }
+
+  @override
   String get alertBodyUpdateNotificationsBlocked =>
       'إشعارات تطبيق أسرة للأطفال متوقفة على ذلك الهاتف. افتح التطبيق هناك لمتابعة التحديث.';
+
+  @override
+  String alertBodyUpdateNotificationsBlockedVersioned(String build) {
+    return 'إشعارات تطبيق أسرة للأطفال متوقفة على ذلك الهاتف، فالإصدار $build في انتظار التثبيت. افتح التطبيق هناك واضغط «المتابعة للتثبيت».';
+  }
 
   @override
   String get alertBodyUpdateVerificationRefused =>
@@ -6325,6 +6514,14 @@ class AppLocalizationsAr extends AppLocalizations {
   @override
   String alertBodyUnlockedByParentPin(String device) {
     return 'فُتح قفل $device برمز PIN للوالدين. إذا لم يفعل ذلك أحد الوالدين، فغيّر الرمز.';
+  }
+
+  @override
+  String get alertTitleParentPinSet => 'تم تعيين رمز PIN للوالدين';
+
+  @override
+  String alertBodyParentPinSet(String childName) {
+    return 'تم تعيين رمز PIN للوالدين في تطبيق أسرة للأطفال على هاتف $childName. إذا لم يفعل ذلك أحد الوالدين، فغيّر الرمز.';
   }
 
   @override
@@ -6518,6 +6715,14 @@ class AppLocalizationsAr extends AppLocalizations {
   @override
   String get alertBodyNotificationsOff =>
       'لا يمكن لتطبيق أسرة للأطفال عرض إشعاره على هاتف طفلك، لأن إشعاراته متوقفة. افتح التطبيق على ذلك الهاتف وفعّل الإشعارات.';
+
+  @override
+  String get alertTitlePreciseLocationOff => 'تم إيقاف الموقع الدقيق';
+
+  @override
+  String alertBodyPreciseLocationOff(String childName) {
+    return 'يشارك هاتف $childName الآن موقعًا تقريبيًا فقط. وقد لا يصلك تنبيه عند وصول $childName إلى مكان محفوظ أو عند المغادرة. على ذلك الهاتف، فعّل الموقع الدقيق لتطبيق أسرة للأطفال.';
+  }
 
   @override
   String get alertTitleBatteryExemptionLost =>
@@ -7152,6 +7357,348 @@ class AppLocalizationsAr extends AppLocalizations {
       'تعذّر تحميل إعداد البحث الحالي.';
 
   @override
+  String get planTitle => 'باقة العائلة';
+
+  @override
+  String get planIntro => 'باقة واحدة تشمل جميع الأطفال والأجهزة في عائلتك.';
+
+  @override
+  String get planActive => 'باقة عائلتك مفعّلة.';
+
+  @override
+  String planRenewsOn(String date) {
+    return 'تتجدد في $date';
+  }
+
+  @override
+  String planEndsOn(String date) {
+    return 'تنتهي في $date';
+  }
+
+  @override
+  String get planAppStoreName => 'متجر App Store';
+
+  @override
+  String planGrace(String store) {
+    return 'لم تنجح آخر عملية دفع. حدّث طريقة الدفع في $store قريبًا، وإلا فستتوقف الخدمة مؤقتًا ولن تعود أجهزة أطفالك محمية.';
+  }
+
+  @override
+  String get planGraceCoParent =>
+      'لم تنجح آخر عملية دفع لباقة عائلتك. اطلب من مدير العائلة تحديث طريقة الدفع قريبًا، وإلا فستتوقف الخدمة مؤقتًا ولن تعود أجهزة أطفالك محمية.';
+
+  @override
+  String planOnHold(String store) {
+    return 'الخدمة متوقفة مؤقتًا لأن الدفع لم ينجح. أجهزة أطفالك غير محمية. حدّث طريقة الدفع في $store لتعود الخدمة. تبقى الأجهزة مقترنة.';
+  }
+
+  @override
+  String get planOnHoldCoParent =>
+      'الخدمة متوقفة مؤقتًا لأن عملية دفع لم تنجح. أجهزة أطفالك غير محمية. اطلب من مدير العائلة تحديث طريقة الدفع. تبقى الأجهزة مقترنة.';
+
+  @override
+  String planPaused(String store) {
+    return 'الخدمة متوقفة مؤقتًا لأن الاشتراك موقوف مؤقتًا في $store. أجهزة أطفالك غير محمية. استأنف الاشتراك من هناك لتعود الخدمة.';
+  }
+
+  @override
+  String get planPausedCoParent =>
+      'الخدمة متوقفة مؤقتًا لأن الاشتراك موقوف مؤقتًا. أجهزة أطفالك غير محمية. اطلب من مدير العائلة استئناف الاشتراك.';
+
+  @override
+  String planPending(String store) {
+    return 'لا تزال عملية الدفع قيد المعالجة في $store. تبدأ الباقة عند اكتمالها.';
+  }
+
+  @override
+  String planEnding(String date) {
+    return 'تنتهي باقة عائلتك في $date. بعد ذلك لن تعود أجهزة أطفالك محمية.';
+  }
+
+  @override
+  String get planEnded => 'انتهت باقة عائلتك. أجهزة أطفالك غير محمية.';
+
+  @override
+  String get planNone => 'ليس لدى عائلتك باقة بعد.';
+
+  @override
+  String get planUnknown =>
+      'لا يمكن لهذا الإصدار من التطبيق عرض باقتك. حدّث التطبيق.';
+
+  @override
+  String get planMonthly => 'شهري';
+
+  @override
+  String get planYearly => 'سنوي';
+
+  @override
+  String planPricePerMonth(String price) {
+    return '$price في الشهر';
+  }
+
+  @override
+  String planPricePerYear(String price) {
+    return '$price في السنة';
+  }
+
+  @override
+  String get planSubscribe => 'اشترك';
+
+  @override
+  String get planResubscribe => 'اشترك من جديد';
+
+  @override
+  String planAutoRenewNote(String store) {
+    return 'يتجدد الاشتراك تلقائيًا حتى تلغيه. يمكنك الإلغاء في أي وقت من $store.';
+  }
+
+  @override
+  String get planTermsLink => 'شروط الاستخدام';
+
+  @override
+  String get planPrivacyLink => 'سياسة الخصوصية';
+
+  @override
+  String get planRestore => 'استعادة المشتريات';
+
+  @override
+  String get planRestoreNone => 'لم نعثر على عملية شراء في حساب المتجر هذا.';
+
+  @override
+  String planManage(String store) {
+    return 'إدارة الاشتراك في $store';
+  }
+
+  @override
+  String get planUpdatePayment => 'تحديث طريقة الدفع';
+
+  @override
+  String planOtherStore(String store) {
+    return 'تم شراء هذه الباقة من $store وتُدار من هناك.';
+  }
+
+  @override
+  String get planOwnerOnly =>
+      'مدير العائلة فقط يمكنه الاشتراك أو تغيير الباقة.';
+
+  @override
+  String get planConfirmEmail =>
+      'أكّد بريدك الإلكتروني أولًا، ثم اشترك. لم يُخصم منك أي مبلغ.';
+
+  @override
+  String planStoreUnavailable(String store) {
+    return 'يتعذّر الوصول إلى $store الآن. حاول مرة أخرى لاحقًا.';
+  }
+
+  @override
+  String planPurchaseFailed(String store) {
+    return 'لم تنجح العملية. إذا ظهرت لك عملية دفع في $store، فاضغط على «استعادة المشتريات».';
+  }
+
+  @override
+  String get planConfirming =>
+      'تم الدفع، وما زلنا نتحقّق منه. لا تدفع مرة أخرى.';
+
+  @override
+  String get planCheckAgain => 'تحقّق مرة أخرى';
+
+  @override
+  String get planOtherFamily => 'عملية الشراء هذه تخص حساب عائلة أخرى.';
+
+  @override
+  String get planLoadFailed => 'تعذّر تحميل باقتك.';
+
+  @override
+  String get commandResetPin => 'إعادة تعيين رمز PIN';
+
+  @override
+  String get statusUnconfirmed => 'لم يؤكده الجهاز';
+
+  @override
+  String resetPinTitle(String device) {
+    return 'إعادة تعيين رمز PIN على $device';
+  }
+
+  @override
+  String get resetPinIntro =>
+      'اختر رمز PIN جديدًا للوالدين لاستخدامه على هاتف طفلك. سيُخبَر طفلك بأن الرمز أُعيد تعيينه، لكنه لن يراه.';
+
+  @override
+  String get resetPinNew => 'رمز PIN الجديد';
+
+  @override
+  String get showPin => 'إظهار رمز PIN';
+
+  @override
+  String get hidePin => 'إخفاء رمز PIN';
+
+  @override
+  String get resetPinRepeat => 'كرّر رمز PIN الجديد';
+
+  @override
+  String get resetPinRule => 'استخدم من 4 إلى 8 أرقام.';
+
+  @override
+  String get resetPinWeak => 'هذا الرمز سهل التخمين. اختر رمزًا آخر.';
+
+  @override
+  String get resetPinMismatch => 'الرمزان غير متطابقين.';
+
+  @override
+  String resetPinOpenIphone(String button) {
+    return 'افتح تطبيق أسرة للأطفال على آيفون طفلك، ثم اضغط هنا على «$button».';
+  }
+
+  @override
+  String get resetPinProof => 'أكّد هويتك';
+
+  @override
+  String get resetPinWrongProof =>
+      'كلمة المرور أو الرمز غير صحيح. لم يتغيّر رمز PIN.';
+
+  @override
+  String get resetPinWaiting => 'أُرسل. بانتظار هاتف طفلك';
+
+  @override
+  String get resetPinWaitingDetail =>
+      'يجب أن يكون الهاتف قيد التشغيل ومتصلًا بالإنترنت. ينتهي الطلب بعد 15 دقيقة.';
+
+  @override
+  String get resetPinChanged => 'تم تغيير رمز PIN';
+
+  @override
+  String resetPinStillOpen(String name) {
+    return 'فُتح هاتف $name بالرمز القديم، وربما لا يزال مفتوحًا. يمكنك قفله الآن.';
+  }
+
+  @override
+  String get resetPinLockNow => 'قفل الآن';
+
+  @override
+  String get resetPinNotDelivered => 'لم يصل إلى الهاتف';
+
+  @override
+  String get resetPinNotDeliveredDetail =>
+      'لم يستلم هاتف طفلك الرمز الجديد في الوقت المحدد. ما زال الرمز القديم يعمل.';
+
+  @override
+  String get resetPinUnconfirmed => 'تعذّر تأكيد ما إذا كان رمز PIN قد تغيّر';
+
+  @override
+  String get resetPinUnconfirmedDetail =>
+      'استلم هاتف طفلك الطلب، لكن لم يصل منه رد. جرّب الرمز الجديد عليه أولًا. إذا لم يعمل، فاستخدم الرمز القديم.';
+
+  @override
+  String get resetPinReplaced => 'استُبدل بطلب أحدث';
+
+  @override
+  String get resetPinUnknown => 'تعذّر التحقّق من النتيجة';
+
+  @override
+  String get resetPinCheckAgain => 'تحقّق مرة أخرى';
+
+  @override
+  String get resetPinNotSupported => 'غير مدعوم على هذا الجهاز بعد';
+
+  @override
+  String get resetPinCannotCheck =>
+      'تعذّر التحقّق من هاتف طفلك. افتح تطبيق أسرة للأطفال عليه ثم حاول مرة أخرى.';
+
+  @override
+  String get resetPinNotPaired => 'لم يعد هاتف طفلك متصلًا. أعد إقرانه أولًا.';
+
+  @override
+  String waitAfterReset(String time) {
+    return 'أُعيد تعيين التحقق بخطوتين لحسابك. لحماية عائلتك، لا يمكنك فعل ذلك قبل هذا الموعد: $time.';
+  }
+
+  @override
+  String familyDeletionTitle(String time) {
+    return 'ستُحذف عائلتك يوم $time';
+  }
+
+  @override
+  String get familyDeletionMine =>
+      'طُلب ذلك عبر الويب باستخدام كلمة مرورك. إن كنت لا تريد الحذف، فألغِه هنا.';
+
+  @override
+  String get familyDeletionByOwner =>
+      'طلب مدير العائلة ذلك عبر الويب. إن لم تكن تتوقع ذلك، فتحدّث إلى مدير العائلة أو ألغِ الحذف هنا.';
+
+  @override
+  String familyDeletionOwnerOnly(String email) {
+    return 'طلب مدير العائلة ذلك مرة أخرى عبر الويب. هذه المرة، لا يمكن لغير مدير العائلة إلغاء الحذف. إن كنت تعتقد أن مدير العائلة لم يطلب ذلك، فراسلنا على $email.';
+  }
+
+  @override
+  String get familyDeletionCancel => 'إلغاء الحذف';
+
+  @override
+  String get familyDeletionCancelled => 'أُلغي الحذف';
+
+  @override
+  String get familyDeletionCancelledMine =>
+      'لم يُحذف شيء. إن لم تكن أنت من طلب الحذف، فهناك من يعرف كلمة مرورك. اختر كلمة مرور جديدة الآن.';
+
+  @override
+  String get familyDeletionNothingDeleted => 'لم يُحذف شيء.';
+
+  @override
+  String get familyDeletionTooLate => 'لم يعد إلغاء الحذف ممكنًا';
+
+  @override
+  String get familyDeletionTooLateBody => 'بدأ الحذف أو اكتمل بالفعل.';
+
+  @override
+  String get familyDeletionEnded => 'أُوقف حذف العائلة';
+
+  @override
+  String get familyDeletionEndedBody =>
+      'لم يُحذف شيء. إن كنت لا تزال تريد حذف العائلة، فاطلب رابطًا جديدًا.';
+
+  @override
+  String get familyDeletionEndedChanged =>
+      'تغيّرت كلمة مرورك أو إحدى طرق تسجيل الدخول، لذلك أوقفنا الحذف. لم يُحذف شيء. إن كنت لا تزال تريد حذف العائلة، فاطلب رابطًا جديدًا.';
+
+  @override
+  String get familyDeletionEndedFamily =>
+      'تغيّر شيء في العائلة، لذلك أوقفنا الحذف. لم يُحذف شيء. إن كنت لا تزال تريد حذف العائلة، فاطلب رابطًا جديدًا.';
+
+  @override
+  String resetPinRecentChange(String time) {
+    return 'تغيّرت كلمة مرورك أو رموز تسجيل الدخول مؤخرًا. لحماية عائلتك، يمكنك إعادة تعيين رمز PIN بعد $time.';
+  }
+
+  @override
+  String resetPinLimit(String time) {
+    return 'طلبات كثيرة لإعادة تعيين الرمز على هذا الجهاز. حاول مرة أخرى بعد $time.';
+  }
+
+  @override
+  String get commandRefusedPinNotChanged =>
+      'لم يتغيّر رمز PIN على هاتف طفلك. ما زال الرمز الحالي يعمل.';
+
+  @override
+  String get commandRefusedPinExpired =>
+      'لم يتغيّر رمز PIN. تحقّق من التاريخ والوقت على هاتف طفلك، ثم حاول مرة أخرى.';
+
+  @override
+  String get alertTitleDevicePinReset => 'أُرسل طلب إعادة تعيين رمز PIN';
+
+  @override
+  String get alertTitleDevicePinResetRefused => 'رُفضت إعادة تعيين رمز PIN';
+
+  @override
+  String alertBodyDevicePinReset(String who, String device) {
+    return 'أُرسل رمز PIN جديد إلى $device بطلب من $who. يتوقف الرمز القديم عن العمل عندما يستلم الهاتف الرمز الجديد.';
+  }
+
+  @override
+  String alertBodyDevicePinResetRefused(String who, String device) {
+    return 'رفض تطبيق أسرة طلبًا من $who لإعادة تعيين رمز PIN على $device، لأن كلمة المرور أو رموز تسجيل الدخول لذلك الحساب تغيّرت خلال آخر 24 ساعة.';
+  }
+
+  @override
   String get childNotAvailableYet => 'تطبيق أسرة غير متاح لهذا الطفل بعد.';
 
   @override
@@ -7312,6 +7859,10 @@ class AppLocalizationsAr extends AppLocalizations {
       'لن يُسجَّل خروجك من هذا الهاتف. يواصل تطبيق أسرة محاولة الاتصال.';
 
   @override
+  String get signOutFailed =>
+      'تعذّر تسجيل الخروج. تحقّق من اتصالك وحاول مرة أخرى.';
+
+  @override
   String get insightsTimeByAppTitle => 'الوقت حسب التطبيق والفئة';
 
   @override
@@ -7422,4 +7973,44 @@ class AppLocalizationsAr extends AppLocalizations {
   @override
   String get alertBodyPinPaused =>
       'تعذّر على تطبيق أسرة للأطفال قراءة عدد محاولات إدخال رمز PIN للوالدين. ومن باب الاحتياط، لن يعمل الرمز إلا بعد ساعة. يمكنك فتح قفل الكمبيوتر من هاتفك في أي وقت.';
+
+  @override
+  String get authenticatorNeeded =>
+      'تتطلب هذه الخطوة تطبيق مصادقة. أعدّه مرة واحدة، ثم ارجع إلى هنا.';
+
+  @override
+  String get resetPinAfterAuthenticator =>
+      'يمكنك إعادة تعيين رمز PIN بعد 24 ساعة من إعداد تطبيق المصادقة.';
+
+  @override
+  String get alertTitleAfterRestore => 'يُرجى مراجعة إعدادات عائلتك';
+
+  @override
+  String alertBodyAfterRestoreCheckSettings(String from, String to) {
+    return 'اضطررنا إلى استعادة بيانات تطبيق أسرة من نسخة احتياطية. قد تكون التغييرات التي أُجريت بين يوم $from ويوم $to مفقودة. يُرجى مراجعة ما يلي:';
+  }
+
+  @override
+  String get alertAfterRestoreRules =>
+      'القواعد والحدود الزمنية والمواقع المحظورة: هل كل شيء كما ضبطته؟';
+
+  @override
+  String get alertAfterRestoreNotifications =>
+      'الإشعارات وفحص الرسائل: هل فُعّلت التنبيهات المناسبة للأشخاص المناسبين؟';
+
+  @override
+  String get alertAfterRestoreBirthDates =>
+      'تواريخ الميلاد: هل ما زالت صحيحة لكل طفل؟';
+
+  @override
+  String get alertAfterRestoreDevices =>
+      'الأجهزة: إذا أقرنت جهازًا خلال تلك الفترة، فأقرنه مرة أخرى. افتح صفحة طفلك واضغط على «إقران جهاز».';
+
+  @override
+  String alertAfterRestoreTime(String time, String zone) {
+    return '$time بتوقيت $zone';
+  }
+
+  @override
+  String get alertAfterRestoreButton => 'مراجعة الإعدادات';
 }

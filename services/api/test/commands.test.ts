@@ -193,7 +193,7 @@ describe("peek and single-command claim (#760 device row)", () => {
     expect(out.map((c) => c.id)).toEqual(["a", "b"]);
     expect(prismaMock.deviceCommand.findMany).toHaveBeenCalledWith(
       expect.objectContaining({
-        where: { deviceId: "dev-1", status: "pending", expiresAt: { gt: expect.any(Date) } },
+        where: { deviceId: "dev-1", status: "pending", supersededAt: null, expiresAt: { gt: expect.any(Date) } },
         orderBy: { createdAt: "asc" },
       }),
     );
@@ -211,7 +211,7 @@ describe("peek and single-command claim (#760 device row)", () => {
     expect(out).not.toBeNull();
     expect(out?.id).toBe("c1");
     expect(prismaMock.deviceCommand.updateMany).toHaveBeenCalledWith({
-      where: { id: "c1", deviceId: "dev-1", status: "pending", expiresAt: { gt: expect.any(Date) } },
+      where: { id: "c1", deviceId: "dev-1", status: "pending", supersededAt: null, expiresAt: { gt: expect.any(Date) } },
       data: { status: "delivered", deliveredAt: expect.any(Date), attempts: { increment: 1 } },
     });
   });
@@ -409,7 +409,8 @@ describe("command routes (Phase 2b)", () => {
     expect(prismaMock.deviceCommand.findMany).toHaveBeenCalledWith(expect.objectContaining({ where: { deviceId: "dev-1" }, take: 5 }));
     expect(prismaMock.$queryRaw).not.toHaveBeenCalled();
 
-    const foreign = await app.inject({ method: "GET", url: "/v1/devices/dev-1/commands/history", headers: authHeader(app, "fam-2") });
+    prismaMock.device.findUnique.mockResolvedValueOnce({ id: "dev-1", childId: "child-2", child: { id: "child-2", familyId: "fam-2" }, pairedAt: new Date(0) });
+    const foreign = await app.inject({ method: "GET", url: "/v1/devices/dev-1/commands/history", headers: authHeader(app) });
     expect(foreign.statusCode).toBe(403);
 
     prismaMock.$queryRaw.mockResolvedValue([]);
@@ -428,7 +429,7 @@ describe("command routes (Phase 2b)", () => {
     expect(peek.statusCode).toBe(200);
     expect(peek.json()).toEqual([expect.objectContaining({ id: "c1", type: "ring" })]);
     expect(prismaMock.deviceCommand.findMany).toHaveBeenCalledWith(
-      expect.objectContaining({ where: { deviceId: "dev-1", status: "pending", expiresAt: { gt: expect.any(Date) } } }),
+      expect.objectContaining({ where: { deviceId: "dev-1", status: "pending", supersededAt: null, expiresAt: { gt: expect.any(Date) } } }),
     );
     expect(prismaMock.$queryRaw).not.toHaveBeenCalled();
     expect(prismaMock.$executeRaw).not.toHaveBeenCalled();
@@ -448,7 +449,7 @@ describe("command routes (Phase 2b)", () => {
     expect(ok.statusCode).toBe(200);
     expect(ok.json().command).toMatchObject({ id: "c1", type: "ring" });
     expect(prismaMock.deviceCommand.updateMany).toHaveBeenCalledWith({
-      where: { id: "c1", deviceId: "dev-1", status: "pending", expiresAt: { gt: expect.any(Date) } },
+      where: { id: "c1", deviceId: "dev-1", status: "pending", supersededAt: null, expiresAt: { gt: expect.any(Date) } },
       data: { status: "delivered", deliveredAt: expect.any(Date), attempts: { increment: 1 } },
     });
 
