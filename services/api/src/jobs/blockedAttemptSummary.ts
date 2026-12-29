@@ -32,7 +32,9 @@ export async function runBlockedAttemptSummarySweep(
   const rows = await prisma.alert.findMany({
     where: {
       category: { in: [...BLOCKED_GROUP_CATEGORIES] },
-      createdAt: { gte: new Date(nowMs - LOOKBACK_MS) },
+      // #2519: query by `lastActivityAt` rather than `createdAt` so a day card created early in the day
+      // (e.g. 00:05) with a late try at 23:58 due at 00:08 is still picked up after midnight.
+      lastActivityAt: { gte: new Date(nowMs - LOOKBACK_MS) },
       heldDuringSetup: false,
       // A summary must never put an answered request back on Home (#1433, #1711).
       accessRequestResolution: { is: null },
@@ -43,7 +45,7 @@ export async function runBlockedAttemptSummarySweep(
       accessRequestResolution: { select: { alertId: true } },
       timeRequestResolution: { select: { alertId: true } },
     },
-    orderBy: { createdAt: "desc" },
+    orderBy: { lastActivityAt: "desc" },
   });
   if (!Array.isArray(rows)) return { checked: 0, pushed: [] };
 
@@ -157,7 +159,17 @@ export async function runBlockedAttemptSummarySweep(
     return item;
   };
 
+  const candidateLatestMs = (c: GroupCandidate): number => {
+    const groupMs = Date.parse(c.group.latestAt);
+    if (Number.isFinite(groupMs)) return groupMs;
+    const activityMs = c.row.lastActivityAt instanceof Date ? c.row.lastActivityAt.getTime() : Number.NaN;
+    return Number.isFinite(activityMs) ? activityMs : c.row.createdAt.getTime();
+  };
+
   for (const candidates of groups.values()) {
+    // #2519: pick the carrier by latest try (`latestAt` / `lastActivityAt`), not `createdAt`, so an
+    // older day card with a fresher try wins over a card created later with an earlier last try.
+    candidates.sort((a, b) => candidateLatestMs(b) - candidateLatestMs(a));
     let carrier: BlockedSummaryPushed | null = null;
     const deferred: GroupCandidate[] = [];
     let carrierIndex = candidates.length;
