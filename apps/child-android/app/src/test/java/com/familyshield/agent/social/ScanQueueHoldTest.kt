@@ -10,6 +10,7 @@ import androidx.datastore.preferences.core.stringPreferencesKey
 import com.familyshield.agent.data.AgentSettings
 import com.familyshield.agent.data.ConsentState
 import com.familyshield.agent.data.RuleRepository
+import com.familyshield.agent.data.WaitingData
 import com.familyshield.agent.data.db.PendingScanDao
 import com.familyshield.agent.data.db.PendingScanEntity
 import com.familyshield.agent.data.db.SmsHarvestOccurrenceEntity
@@ -29,6 +30,7 @@ import java.util.Collections
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.atomic.AtomicLong
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.map
@@ -113,6 +115,8 @@ class ScanQueueHoldTest {
         override suspend fun oldest(limit: Int): List<PendingScanEntity> = synchronized(rows) {
             rows.sortedBy { it.createdAt }.take(limit)
         }
+        override suspend fun newestForScope(scope: String, notAfter: Long, limit: Int): List<PendingScanEntity> =
+            rows.filter { it.scanScope == scope && it.createdAt <= notAfter }.sortedBy { it.createdAt }.takeLast(limit).reversed()
         override suspend fun oldestForScope(scope: String, limit: Int): List<PendingScanEntity> = synchronized(rows) {
             rows.filter { it.scanScope == scope }.sortedBy { it.createdAt }.take(limit)
         }
@@ -135,6 +139,8 @@ class ScanQueueHoldTest {
             rows.removeAll { it.scanScope != scope }
             victims.size
         }
+        override suspend fun deleteForAppUpTo(app: String, upTo: Long): Int = 0
+        override suspend fun newestOf(app: String): Long? = null
         override suspend fun deleteForApp(app: String): Int = synchronized(rows) {
             val before = rows.size
             rows.removeIf { it.app == app }
@@ -145,9 +151,11 @@ class ScanQueueHoldTest {
             rows.clear()
             before
         }
+        override suspend fun deleteOldestOfFullestChat(): Int = 0
+        override suspend fun apps(): List<String> = emptyList()
         override suspend fun purge(olderThanMs: Long, maxAttempts: Int): Int = synchronized(rows) {
             val before = rows.size
-            rows.removeIf { it.createdAt < olderThanMs || it.attempts >= maxAttempts }
+            rows.removeIf { it.createdAt <= olderThanMs || it.attempts >= maxAttempts }
             before - rows.size
         }
     }
@@ -233,7 +241,9 @@ class ScanQueueHoldTest {
         dao: FakeDao,
         posts: CopyOnWriteArrayList<SocialScanBatchDto> = CopyOnWriteArrayList(),
         consentPaused: AtomicBoolean = AtomicBoolean(false),
+        protectionEnded: AtomicBoolean = AtomicBoolean(false),
         appEnabled: AtomicBoolean = AtomicBoolean(true),
+        pauses: AtomicLong = AtomicLong(0),
     ): SocialScanQueue {
         val api = object : ApiService by Mockito.mock(ApiService::class.java) {
             override suspend fun postSocialScanBatch(batch: SocialScanBatchDto): SocialScanBatchResultDto {
@@ -243,9 +253,42 @@ class ScanQueueHoldTest {
         }
         val consent = Mockito.mock(ConsentState::class.java)
         Mockito.`when`(consent.isPaused()).thenAnswer { consentPaused.get() }
+        Mockito.`when`(consent.pauseEpoch()).thenAnswer { pauses.get() }
+        Mockito.`when`(consent.removalReleased()).thenAnswer { protectionEnded.get() }
         val rules = Mockito.mock(RuleRepository::class.java)
         Mockito.`when`(rules.socialMonitoringEnabled(Mockito.anyString())).thenAnswer { appEnabled.get() }
         return SocialScanQueue(api, settings, rules, dao, Mockito.mock(Context::class.java), consent)
+    }
+
+    /** ADR-0073 (Ahmed on #1575): what the phone has checked is forgotten with every pause. */
+    @Test
+    fun `a pause and the end of protection empty the memory of checked messages`() = runBlocking {
+        val disk = MutableDisk()
+        val settings = newSettings(disk, FakeDataStore())
+        assertTrue(settings.savePairing("https://example.test", "jwt-A", "dev-A", "child-A", "hmac-A"))
+        val dao = FakeDao(emptyList())
+        val paused = AtomicBoolean(false)
+        val pauses = AtomicLong(0)
+        val queue = newQueue(settings, dao, consentPaused = paused, pauses = pauses)
+        var now = System.currentTimeMillis()
+        /** One more copy of the same message. True when it is checked. Two sources in turn, so a kept memory would match. */
+        suspend fun checked(source: String): Boolean {
+            now += 1_000L
+            queue.enqueueDurable("whatsapp", "Alex", "ok", now, source, "$source-$now", readAtMs = now)
+            return dao.rows.toList().any { it.createdAt == now }
+        }
+
+        assertTrue("first copy", checked("notification"))
+        pauses.incrementAndGet()
+        assertTrue("a pause that ended before the queue ran", checked("screen"))
+
+        // The end of protection is a pause too. This time a message comes while it lasts.
+        paused.set(true)
+        assertFalse("nothing is taken during the pause", checked("notification"))
+        paused.set(false)
+        assertTrue("after the end of protection", checked("notification"))
+
+        assertFalse("without any of this the copy is known", checked("screen"))
     }
 
     @Test
@@ -387,7 +430,8 @@ class ScanQueueHoldTest {
         assertTrue(settings.savePairing("https://example.test", "jwt-A", "dev-A", "child-A", "hmac-A"))
         val dao = FakeDao()
         val posts = CopyOnWriteArrayList<SocialScanBatchDto>()
-        val queue = newQueue(settings, dao, posts, consentPaused = consentPaused)
+        val protectionEnded = AtomicBoolean(false)
+        val queue = newQueue(settings, dao, posts, consentPaused = consentPaused, protectionEnded = protectionEnded)
 
         // S2 after verified S1 in-process + active consent -> admits locally under A scope, 0 upload
         disk.unreadable.set(true)
@@ -397,10 +441,16 @@ class ScanQueueHoldTest {
         queue.flush()
         assertTrue("No upload in S2", posts.isEmpty())
 
-        // Consent withdrawn in S2 -> pauses collection and deletes held rows per A20
+        // Paused in S2 -> stops collection and keeps the held row (rule of #2307: a pause alone deletes nothing)
         consentPaused.set(true)
+        assertFalse(queue.enqueueDurable("whatsapp", "c", "paused", nowMs = now + 1, source = "notification"))
+        assertEquals(1, dao.count())
+
+        // Consent withdrawn, the server's word "final", in S2 -> deletes the held row per A20
+        protectionEnded.set(true)
         assertFalse(queue.enqueueDurable("whatsapp", "c", "consent-off", nowMs = now + 1, source = "notification"))
         assertEquals(0, dao.count())
+        protectionEnded.set(false)
 
         // Cold restart in S2 (inProcessVerifiedScope == null) -> pauses new collection even when consent active
         consentPaused.set(false)
@@ -418,7 +468,7 @@ class ScanQueueHoldTest {
         assertTrue(settings.savePairing("https://example.test", "jwt-A", "dev-A", "child-A", "hmac-A"))
         disk.unreadable.set(true) // Hold S2
 
-        val expiredOld = now - ScanQueuePolicy.MAX_AGE_MS - 1_000L
+        val expiredOld = now - WaitingData.MAX_AGE_MS - 1_000L
         val dao = FakeDao(
             listOf(
                 PendingScanEntity(1, "whatsapp", "c", "expired", "notification", expiredOld, scanScope = "child-A:dev-A"),

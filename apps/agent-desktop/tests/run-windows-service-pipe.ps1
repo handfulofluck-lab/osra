@@ -7,7 +7,10 @@ if ($env:OSRA_WINDOWS_SERVICE_TEST -ne '1') {
 $serviceName = 'OSRAPipeProbe-K31'
 $sessionId = (Get-Process -Id $PID).SessionId
 $userSid = [System.Security.Principal.WindowsIdentity]::GetCurrent().User.Value
-$probeDir = Join-Path (Get-Location) 'artifacts/windows-pipe-probe'
+$probeDir = [IO.Path]::GetFullPath((Join-Path (Get-Location) 'artifacts/windows-pipe-probe'))
+function Get-ProbeProcess {
+    return @(Get-Process | Where-Object { $_.Path -and $_.Path.StartsWith("$probeDir\", [StringComparison]::OrdinalIgnoreCase) })
+}
 $created = $false
 
 try {
@@ -19,6 +22,8 @@ try {
         throw "The probe service name is already in use: $serviceName"
     }
     $clientProcess = Start-Process -FilePath $exe -ArgumentList 'client' -NoNewWindow -PassThru
+    # The clean-up below looks for what is still running. It must be able to see this one.
+    if (@(Get-ProbeProcess).Count -eq 0) { throw 'The running probe client was not found by its folder.' }
     $binary = '"{0}" server {1} {2} {3} "{4}"' -f $exe, $sessionId, $userSid, $clientProcess.Id, $exe
     & sc.exe create $serviceName binPath= $binary
     if ($LASTEXITCODE -ne 0) { throw 'Could not create the CI-only service.' }
@@ -48,11 +53,20 @@ try {
     Write-Output $result
     Write-Output 'Real Windows service and restriction-store checks passed.'
 }
+catch {
+    Write-Output "The check itself failed: $_" # said here, so that a fault in the clean-up below cannot take its place
+    throw
+}
 finally {
     if ($clientProcess -and -not $clientProcess.HasExited) {
         Stop-Process -Id $clientProcess.Id -Force
+        if (-not $clientProcess.WaitForExit(30000)) { throw 'The probe client did not end within 30 seconds.' }
     }
     if ($created) {
+        # Taken before the stop: Windows forgets the number, but this object stays on the right process.
+        $serviceId = (Get-CimInstance Win32_Service -Filter "Name='$serviceName'").ProcessId
+        $serviceProcess = if ($serviceId) { Get-Process -Id $serviceId -ErrorAction SilentlyContinue }
+        if ($serviceProcess) { $null = $serviceProcess.Handle }
         & sc.exe stop $serviceName | Out-Null
         & sc.exe delete $serviceName | Out-Null
         if ($LASTEXITCODE -ne 0) { throw 'Could not delete the CI-only service.' }
@@ -63,9 +77,25 @@ finally {
             }
             Start-Sleep -Milliseconds 250
         }
+        # A stopped service can hold its files a moment longer. One that never ends is a real fault, so this stays red.
+        if ($serviceProcess -and -not $serviceProcess.WaitForExit(30000)) {
+            throw "The service's process $serviceId did not end within 30 seconds after the stop."
+        }
     }
     if (Test-Path -LiteralPath $probeDir) {
-        Remove-Item -Recurse -Force $probeDir
+        # A program of the probe that is still running is a fault. Only when none is left, the delete may take a few tries:
+        # Windows itself can hold a file for a moment, on Windows 11 for about a second.
+        $left = @(Get-ProbeProcess)
+        if ($left.Count -gt 0) { throw "Still running after the clean-up: $($left.ProcessName -join ', ')" }
+        $removeDeadline = [DateTime]::UtcNow.AddSeconds(30)
+        while ($true) {
+            try { Remove-Item -Recurse -Force $probeDir -ErrorAction Stop; break }
+            catch [IO.IOException], [UnauthorizedAccessException] {
+                if ([DateTime]::UtcNow -ge $removeDeadline) { throw }
+                Write-Output "The probe directory is still in use: $($_.Exception.Message)"
+                Start-Sleep -Seconds 1
+            }
+        }
     }
     if (Test-Path -LiteralPath $probeDir) {
         throw 'The probe directory still exists after cleanup.'

@@ -8,6 +8,7 @@ import { lockDeviceWithOwner } from "../lib/deviceOwnerLock.js";
 import { storeAppUninstalledAlert } from "../lib/uninstallAlert.js";
 import { deviceDisplayName } from "../lib/deviceDisplayName.js";
 import { protectionRunningSince } from "../lib/consent.js";
+import { recentRestore } from "../lib/restoreRecord.js";
 
 /**
  * Device-silence watch (found by the plan-1.9 bypass probe: `pm clear` wipes the agent's pairing with
@@ -360,7 +361,7 @@ function deviceSilentAlert(d: SilentDevice, elapsedMinutes: number, windowMinute
     // The sentence names the time the phone has ACTUALLY been quiet, not the window that fired: a parent
     // reading "360 minutes" about a phone unseen for seven hours is being told something untrue in the one
     // number they will act on. The window goes in the metadata, where the test and the audit read it.
-    body: `${deviceDisplayName(d, d.model)} has not reported for ${elapsedMinutes} minutes. The agent may have been removed, its data wiped, or the phone switched off.`,
+    body: `${deviceDisplayName(d, d.model)} has not reported for ${elapsedMinutes} minutes. The agent may have been removed, its data wiped, or the device switched off.`,
     bodyKey: "alertBodyDeviceSilent",
     params: { model: deviceDisplayName(d, d.model), minutes: elapsedMinutes },
     metadata: {
@@ -396,11 +397,13 @@ export async function runDeviceSilenceCheck(now: Date = new Date(), env: NodeJS.
   // off is the server's own record; nothing a phone sends can silence this watch. The uninstall probe above is
   // separate and still reports a removed app.
   const runningSince = await protectionRunningSince(devices.map((d) => d.childId), now);
+  // After a restore every phone's last report is old. The time counts from the opening of the server.
+  const openedAt = devices.length > 0 ? (await recentRestore(now))?.openedAt : undefined;
   for (const d of devices) {
     const windowMinutes = silentMinutesForPlatform(d.platform, minutes, env);
     const since = runningSince.get(d.childId);
     if (!since) continue;
-    const quietSince = since > d.lastSeen ? since : d.lastSeen;
+    const quietSince = new Date(Math.max(since.getTime(), d.lastSeen.getTime(), openedAt?.getTime() ?? 0));
     if (!isSilent(d.status, quietSince, now, windowMinutes)) continue;
     // One alert per silence episode: the claim lives until the device is seen again (TTL as a backstop).
     const claimKey = `jobs:device-silent:${d.id}:${d.lastSeen.toISOString()}`;

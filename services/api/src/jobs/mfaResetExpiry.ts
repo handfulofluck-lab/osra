@@ -1,4 +1,7 @@
+import { sendDueSecurityChangeNotices } from "../lib/securityNotices.js";
 import { prisma } from "../db.js";
+import { scrubExpiredPinHashes } from "../lib/deviceCommands.js";
+import { type SignCancelToken, sendDueResetNotices } from "../lib/mfaResetNotices.js";
 import {
   MFA_RESET_RETENTION_MS,
   MFA_RESET_WINDOW_GRACE_MS,
@@ -26,9 +29,8 @@ import {
  * (claim 6). Ack and a passed/cancelled witness clear it earlier; this is the backstop for a phone
  * that never acknowledged.
  *
- * It deliberately does **not** send the 24-hour reminder (ADR-0031 decision 4, "24 hours before the
- * window ends"): the email and push templates are not built in this change, and inventing a sender
- * here would make the job look finished when the notification half is not.
+ * The same tick sends the reminder "24 hours before the window ends" (decision 4) and repeats an email that
+ * could not be sent earlier (#2397, `lib/mfaResetNotices.ts`).
  */
 
 const TICK_MS = 5 * 60_000;
@@ -42,6 +44,8 @@ export interface MfaResetExpiryRun {
   witnessPassedExpired: number;
   /** show_reset_code payloads cleared because their command expired. */
   codesCleared: number;
+  /** #1108: reset_pin hashes cleared because their command expired. */
+  pinHashesCleared: number;
   /** rows deleted by the 12-month retention rule. */
   retentionDeleted: number;
 }
@@ -70,6 +74,8 @@ export async function runMfaResetExpiry(now: Date = new Date()): Promise<MfaRese
     UPDATE "DeviceCommand"
     SET "payload" = '{}'::jsonb
     WHERE "type" = 'show_reset_code' AND "expiresAt" <= ${now} AND "payload" ? 'code'`;
+  // #1108 (Ahmed's R3, condition 2): the backstop for a phone that never drained or acknowledged.
+  const pinHashes = await scrubExpiredPinHashes(now);
   const retentionCutoff = new Date(now.getTime() - MFA_RESET_RETENTION_MS);
   const retained = await prisma.mfaResetRequest.deleteMany({
     where: { outcomeAt: { lt: retentionCutoff } },
@@ -79,13 +85,14 @@ export async function runMfaResetExpiry(now: Date = new Date()): Promise<MfaRese
     mailboxExpired: mailbox.count,
     witnessPassedExpired: passed.count,
     codesCleared: Number(cleared),
+    pinHashesCleared: pinHashes,
     retentionDeleted: retained.count,
   };
 }
 
 let timer: NodeJS.Timeout | null = null;
 
-export function startMfaResetExpiryScheduler(env: NodeJS.ProcessEnv = process.env): void {
+export function startMfaResetExpiryScheduler(signCancelToken: SignCancelToken, env: NodeJS.ProcessEnv = process.env): void {
   if (env.JOBS_ENABLED === "0" || env.NODE_ENV === "test") return;
   if (timer) return;
   const tick = () =>
@@ -95,17 +102,22 @@ export function startMfaResetExpiryScheduler(env: NodeJS.ProcessEnv = process.en
         // ~288 lines a day that say "nothing happened". A non-zero run is worth a line, because each
         // count is a state transition somebody might later ask about.
         const total =
-          run.witnessExpired + run.mailboxExpired + run.witnessPassedExpired + run.codesCleared + run.retentionDeleted;
+          run.witnessExpired + run.mailboxExpired + run.witnessPassedExpired + run.codesCleared + run.pinHashesCleared + run.retentionDeleted;
         if (total === 0) return;
         console.log(
           `[mfa-reset] expiry: ${run.witnessExpired} witness deadlines, ${run.mailboxExpired} unclicked links, ` +
-            `${run.witnessPassedExpired} missed windows expired; ${run.codesCleared} codes cleared, ${run.retentionDeleted} rows deleted by retention`,
+            `${run.witnessPassedExpired} missed windows expired; ${run.codesCleared} codes cleared, ${run.pinHashesCleared} PIN hashes cleared, ${run.retentionDeleted} rows deleted by retention`,
         );
       })
-      .catch((err) => console.error("[mfa-reset] expiry tick failed", err));
+      .catch((err) => console.error("[mfa-reset] expiry tick failed", err))
+      // After the sweep, so a request that has just ended gets no notice.
+      .then(() => sendDueResetNotices(signCancelToken))
+      .catch((err) => console.error("[mfa-reset] notice tick failed", err))
+      .then(() => sendDueSecurityChangeNotices())
+      .catch((err) => console.error("[security-change] notice tick failed", err));
   timer = setInterval(tick, TICK_MS);
   timer.unref();
-  console.log(`[mfa-reset] expiry scheduler started (tick=${TICK_MS / 60000}m; the 24-hour reminder is not sent — templates deferred)`);
+  console.log(`[mfa-reset] expiry scheduler started (tick=${TICK_MS / 60000}m)`);
 }
 
 export function stopMfaResetExpiryScheduler(): void {

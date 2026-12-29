@@ -66,6 +66,54 @@
   <data name="PairingRefusedExpired" xml:space="preserve">
     <value>The code expired before your parent allowed this PC. Ask them for a new code.</value>
   </data>
+  <data name="PinCannotCheck" xml:space="preserve">
+    <value>OSRA Kids can't check the PIN right now. A parent can unlock this computer from their phone.</value>
+  </data>
+  <data name="PinWaitOne" xml:space="preserve">
+    <value>Too many tries. Try again in 1 minute, or ask your parent.</value>
+  </data>
+  <data name="PinWaitTwo" xml:space="preserve">
+    <value>Too many tries. Try again in 2 minutes, or ask your parent.</value>
+  </data>
+  <data name="PinWaitFew" xml:space="preserve">
+    <value>Too many tries. Try again in {0} minutes, or ask your parent.</value>
+  </data>
+  <data name="PinWaitMany" xml:space="preserve">
+    <value>Too many tries. Try again in {0} minutes, or ask your parent.</value>
+  </data>
+  <data name="ServiceNotAnswering" xml:space="preserve">
+    <value>OSRA Kids isn't answering. Wait a minute, then try again. If that doesn't help, restart the computer.</value>
+  </data>
+  <data name="PinTypeAgain" xml:space="preserve">
+    <value>Another program got in the way. Wait a moment, then type the PIN again.</value>
+  </data>
+  <data name="PinWrong" xml:space="preserve">
+    <value>Wrong PIN.</value>
+  </data>
+  <data name="ReadAloud" xml:space="preserve">
+    <value>Read aloud</value>
+  </data>
+  <data name="NoVoice" xml:space="preserve">
+    <value>This computer has no voice for this language, so this page can't be read aloud.</value>
+  </data>
+  <data name="DigitEntered" xml:space="preserve">
+    <value>Digit entered</value>
+  </data>
+  <data name="DigitDeleted" xml:space="preserve">
+    <value>Digit deleted</value>
+  </data>
+  <data name="Accessibility" xml:space="preserve">
+    <value>Accessibility</value>
+  </data>
+  <data name="AidNarrator" xml:space="preserve">
+    <value>Narrator</value>
+  </data>
+  <data name="AidMagnifier" xml:space="preserve">
+    <value>Magnifier</value>
+  </data>
+  <data name="AidKeyboard" xml:space="preserve">
+    <value>On-Screen Keyboard</value>
+  </data>
   <data name="OverlayUnlockButton" xml:space="preserve">
     <value>Unlock</value>
   </data>
@@ -107,5 +155,20 @@
   </data>
   <data name="WebFilterBlockedHeading" xml:space="preserve">
     <value>Blocked by OSRA Kids</value>
+  </data>
+  <data name="ChildAccountTitle" xml:space="preserve">
+    <value>Your child's account</value>
+  </data>
+  <data name="ChildAccountIntro" xml:space="preserve">
+    <value>Choose the Windows account your child uses on this computer.</value>
+  </data>
+  <data name="ChildAccountAdminNote" xml:space="preserve">
+    <value>Administrator. Your child needs a standard account.</value>
+  </data>
+  <data name="ChildAccountNoAccountHint" xml:space="preserve">
+    <value>No account for your child yet? Add a standard account in Windows Settings, then come back.</value>
+  </data>
+  <data name="ChildAccountContinue" xml:space="preserve">
+    <value>Continue</value>
   </data>
 </root>
