@@ -5,7 +5,6 @@ import { waitAfterReset } from "../lib/resetWait.js";
 import {
   ReauthSchema,
   checkReauth,
-  consentHeldElsewhere,
   eraseParentAccount,
 } from "../lib/accountDeletion.js";
 import {
@@ -114,7 +113,7 @@ function publicPage(error?: Copy): string {
   const en = [
     h("Delete your OSRA account"),
     err(error?.en),
-    p("<strong>In the app:</strong> open OSRA and, on the dashboard, tap the <strong>⋮</strong> menu at the top right, then <strong>Delete account</strong>. Enter your password, and your authenticator code if two-step verification is on, and confirm."),
+    p("<strong>In the OSRA app:</strong> open <strong>Settings</strong> and tap <strong>Delete account</strong>, under <strong>Account</strong>. Enter your password, and your authenticator code if two-step verification is on, and confirm."),
     p("<strong>If you created the family</strong> (the owner), this deletes the whole family: every child's activity, locations, alerts, rules and linked phones, and every other parent's and guardian's access. <strong>If you joined someone else's family</strong>, it deletes only your own account; the family and the children stay."),
     p("<strong>What is kept:</strong> the IDs of signed-out sessions until those sessions would have expired (at most 8 days), encrypted database backups until they rotate out, and server logs, which hold IDs but no messages or content, until their retention ends. Everything else is deleted at once. There is no undo."),
     p("<strong>Without the app:</strong> enter your account's email. If an account uses it, we send a link that works once, for 30 minutes. The link asks for your password (and a code, if two-step verification is on) before anything is deleted."),
@@ -123,7 +122,7 @@ function publicPage(error?: Copy): string {
   const ar = [
     h("حذف حسابك في تطبيق أسرة"),
     err(error?.ar),
-    p("<strong>من التطبيق:</strong> افتح تطبيق أسرة، ثم اضغط على قائمة ⋮ أعلى اليسار في لوحة التحكم، ثم اختر «حذف الحساب». أدخل كلمة المرور، ورمز تطبيق المصادقة إذا كان التحقق بخطوتين مفعّلًا، ثم أكّد الحذف."),
+    p("<strong>في تطبيق أسرة:</strong> افتح «الإعدادات»، ثم اضغط على «حذف الحساب» ضمن قسم «الحساب». أدخل كلمة المرور، ورمز تطبيق المصادقة إذا كان التحقق بخطوتين مفعّلًا، ثم أكّد الحذف."),
     p("<strong>إن كنت أنت من أنشأ العائلة</strong> (مدير العائلة)، فسيُحذف كل شيء في العائلة: نشاط كل طفل ومواقعه وتنبيهاته وقواعده والهواتف المقترنة، ووصول كل والد أو وليّ أمر آخر. <strong>وإن كنت قد انضممت إلى عائلة غيرك</strong>، فسيُحذف حسابك أنت فقط، وتبقى العائلة والأطفال."),
     p("<strong>ما يُحتفظ به:</strong> معرّفات الجلسات التي سُجّل الخروج منها حتى ينتهي وقتها (8 أيام على الأكثر)، والنسخ الاحتياطية المشفّرة لقاعدة البيانات حتى تُستبدل، وسجلات الخادم التي تحوي معرّفات دون أي رسائل أو محتوى حتى تنتهي مدة حفظها. ويُحذف كل ما عدا ذلك فورًا، ولا يمكن التراجع عن ذلك."),
     p("<strong>من دون التطبيق:</strong> أدخل البريد الإلكتروني لحسابك. إن كان هناك حساب يستخدمه، فسنرسل إليه رابطًا صالحًا لمرة واحدة ولمدة 30 دقيقة. ستُطلب منك كلمة المرور (ورمز إذا كان التحقق بخطوتين مفعّلًا) قبل حذف أي شيء."),
@@ -198,10 +197,6 @@ const CONFIRM_ERRORS = {
     ar: "لا يوجد في هذا الحساب رقم هاتف يمكننا إرسال رمز إليه. استخدم رمز استرداد. لم يُحذف شيء.",
   },
   password_required: { en: "Enter your password.", ar: "أدخل كلمة المرور." },
-  consent_records_held: {
-    en: "This account still holds a parental consent record for a child in another family. Withdraw it in the app first. Nothing was deleted.",
-    ar: "ما زال في هذا الحساب سجل موافقة الوالدين لطفل في عائلة أخرى. اسحب الموافقة من تطبيق أسرة أولًا. لم يُحذف شيء.",
-  },
 } satisfies Record<string, Copy>;
 
 type ConfirmError = keyof typeof CONFIRM_ERRORS;
@@ -428,17 +423,9 @@ const whoFor = (parent: ParentRow): Who => ({
   proof: !parent.mfaEnabled ? "none" : needsDeletionCode(parent) ? "code" : "authenticator",
 });
 
-async function holdsConsentElsewhere({ parent, who }: Confirmation): Promise<boolean> {
-  const parentIds = who.owner
-    ? (await prisma.parent.findMany({ where: { familyId: parent.familyId }, select: { id: true } })).map((row) => row.id)
-    : [parent.id];
-  return (await consentHeldElsewhere(parentIds, parent.familyId)) > 0;
-}
-
-/** Steps 3 to 5 of the delete route, once every proof is in. */
+/** Steps 3 and 4 of the delete route, once every proof is in. */
 async function finishDeletion(req: FastifyRequest, reply: FastifyReply, c: Confirmation): Promise<FastifyReply> {
   const { token, link, parent, who } = c;
-  if (await holdsConsentElsewhere(c)) return sendPage(reply, 409, confirmPage(token, who, "consent_records_held"));
   // Read before the erase: afterwards there is no family to ask for its time zone.
   const family = await prisma.family
     .findUnique({ where: { id: parent.familyId }, select: { timezone: true } })
@@ -491,8 +478,6 @@ async function deleteWithCode(
   const password = str(body.password) ?? "";
   if (!password || password.length > 256) return show(400, "password_required");
   if (!(await passwordMatches(parent, password))) return show(401, recovery ? "recovery_wrong" : "password_wrong");
-  // Before a code is sent or spent for a deletion that would be refused anyway.
-  if (await holdsConsentElsewhere(c)) return show(409, "consent_records_held");
 
   if (recovery) {
     const refusal = await checkDeletionRecoveryCode(parent.id, (str(body.recoveryCode) ?? "").slice(0, 64));
@@ -572,10 +557,9 @@ export async function accountRoutes(app: FastifyInstance) {
    *    and no completed reset in the last 24 hours (`waitAfterReset`), as in the app;
    * 2. the password, and the code when MFA is on, must pass `checkReauth` — a wrong one shows the form
    *    again and **leaves the link usable**, while the route's rate limit counts the attempt;
-   * 3. the same `409 consent_records_held` refusal as the app, before anything is spent;
-   * 4. the link is spent by one conditional update, so of two racing submits only one continues;
+   * 3. the link is spent by one conditional update, so of two racing submits only one continues;
    *    (A parent without an authenticator goes through `deleteWithCode` instead of step 2.)
-   * 5. the erase PR 1's routes run, chosen by the role read now, not when the link was mailed.
+   * 4. the erase PR 1's routes run, chosen by the role read now, not when the link was mailed.
    */
   app.post("/delete/confirm", { config: { rateLimit: AUTH_RATE_LIMIT } }, async (req, reply) => {
     const body = (req.body ?? {}) as Record<string, unknown>;

@@ -313,6 +313,7 @@ extension CapabilityReport {
         return CapabilityReport(client: .current(), screenTime: screenTime, location: location,
                                 backgroundRefreshOn: app.backgroundRefreshStatus == .available,
                                 groups: groups,
+                                alwaysOpen: AlwaysOpen.saved(ApplicationToken.self),
                                 maxAllowedSites: WebFilterPlan.maxAllowedSites(helplines: HelplineStore.domains()))
     }
 }

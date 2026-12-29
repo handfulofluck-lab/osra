@@ -92,6 +92,14 @@
 "groups_error_choose" = "En az bir uygulama, kategori veya web sitesi seçin.";
 "groups_error_name" = "Gruba bir ad verin.";
 "groups_error_max" = "En fazla 20 grup olabilir.";
+"always_open" = "Her zaman açık uygulamalar";
+"always_open_status_footer" = "Yalnızca ebeveynler: bu iPhone'da açık kalacak uygulamaları seçin.";
+"always_open_count" = "%1$d / %2$d";
+"always_open_footer" = "Bu uygulamalar kilit, uyku vakti, okul saatleri ve rutinler sırasında ve günlük sınırdan sonra açık kalır. Engellenen bir gruptaki uygulama engelli kalır. İnterneti duraklatmak onları da kapatır.";
+"always_open_remove" = "Tümünü kaldır";
+"always_open_error_single" = "Kategori veya web sitesi değil, tek tek uygulama seçin.";
+"always_open_error_max" = "En fazla %d uygulama seçin.";
+"always_open_error_save" = "Uygulamalar kaydedilemedi. Tekrar deneyin.";
 
 /* #602 Status screen: child name, last sync, Sync now. */
 "status_child_name" = "Çocuk";
@@ -117,6 +125,7 @@
 "ring_pin_title" = "Ebeveyn PIN'i";
 "ring_notification_title" = "Ebeveynin bu telefonu çaldırıyor";
 "ring_notification_body" = "Ebeveyninin ebeveyn PIN'ini girebilmesi için OSRA Kids'i aç.";
+"pin_reset_notice" = "Ebeveynin PIN'i sıfırladı";
 
 /* Setup, one permission at a time: the same four stages as the Parent app and Android. */
 "setup_stage_line" = "Aşama %1$@/%2$@: %3$@";
@@ -167,3 +176,6 @@
 "help_take_back" = "Geri al";
 "help_take_back_note" = "Mesajı geri almak onu siler. Biri onu zaten okumuş olabilir.";
 "help_not_deleted" = "Silinmedi. Tekrar dene.";
+
+/* The row at the bottom of the home page, in the Android app's words (c01_parent_settings). */
+"status_parent_settings" = "Ebeveyn ayarları";

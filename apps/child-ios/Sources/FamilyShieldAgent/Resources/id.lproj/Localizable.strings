@@ -92,6 +92,14 @@
 "groups_error_choose" = "Pilih minimal satu aplikasi, kategori, atau situs web.";
 "groups_error_name" = "Beri nama untuk grup ini.";
 "groups_error_max" = "Maksimal hanya boleh ada 20 grup.";
+"always_open" = "Aplikasi selalu terbuka";
+"always_open_status_footer" = "Khusus orang tua: pilih aplikasi yang tetap terbuka di iPhone ini.";
+"always_open_count" = "%1$d dari %2$d";
+"always_open_footer" = "Aplikasi ini tetap terbuka saat ponsel dikunci, waktu tidur, jam sekolah, dan rutinitas, serta setelah batas harian habis. Aplikasi dalam grup yang diblokir tetap diblokir. Menjeda internet juga menutupnya.";
+"always_open_remove" = "Hapus semua";
+"always_open_error_single" = "Pilih aplikasi satu per satu, bukan kategori atau situs web.";
+"always_open_error_max" = "Pilih maksimal %d aplikasi.";
+"always_open_error_save" = "Aplikasi tidak dapat disimpan. Coba lagi.";
 
 /* #602 Status screen: child name, last sync, Sync now. */
 "status_child_name" = "Anak";
@@ -116,6 +124,7 @@
 "ring_pin_title" = "PIN orang tua";
 "ring_notification_title" = "Orang tuamu sedang membunyikan ponsel ini";
 "ring_notification_body" = "Buka OSRA Kids agar orang tuamu dapat memasukkan PIN orang tua.";
+"pin_reset_notice" = "Orang tuamu telah mengatur ulang PIN";
 
 /* Setup, one permission at a time: the same four stages as the Parent app and Android. */
 "setup_stage_line" = "Tahap %1$@ dari %2$@: %3$@";
@@ -166,3 +175,6 @@
 "help_take_back" = "Tarik kembali";
 "help_take_back_note" = "Menarik kembali pesan akan menghapusnya. Mungkin sudah ada yang membacanya.";
 "help_not_deleted" = "Tidak terhapus. Coba lagi.";
+
+/* The row at the bottom of the home page, in the Android app's words (c01_parent_settings). */
+"status_parent_settings" = "Pengaturan orang tua";

@@ -104,12 +104,32 @@ public sealed class Installer625Tests
     {
         var wxs = ReadWxs();
         Assert.Contains("OSRA.Service.exe&quot; --uninstall-cleanup", wxs);
-        Assert.Contains("<Custom Action=\"WebFilterCleanup\" After=\"StopServices\" Condition=\"REMOVE=&quot;ALL&quot;\" />", wxs);
+        // Mutant: also when an update removes the old version, and with that every site is open until the new service runs.
+        Assert.Contains("<Custom Action=\"WebFilterCleanup\" After=\"PutRecordBack\" Condition=\"REMOVE=&quot;ALL&quot; AND NOT UPGRADINGPRODUCTCODE\" />", wxs);
         var action = wxs[wxs.IndexOf("<CustomAction Id=\"WebFilterCleanup\"", StringComparison.Ordinal)..];
         action = action[..action.IndexOf("/>", StringComparison.Ordinal)];
         Assert.Contains("Execute=\"deferred\"", action);
         Assert.Contains("Impersonate=\"no\"", action);
         Assert.Contains("Return=\"ignore\"", action);
+    }
+
+    // #624. Mutants: ask after the service was stopped; give the internet back only after steps that can fail; take the hold away
+    // when an update removes the old version; let one of the steps stop a removal; run them as the person who removes OSRA.
+    [Fact]
+    public void TheRemovalsOwnStepsComeFirstAndNeverStopIt()
+    {
+        var wxs = ReadWxs();
+        const string removed = "Condition=\"REMOVE=&quot;ALL&quot; AND NOT UPGRADINGPRODUCTCODE\" />";
+        // Mutant: without this file Windows looks for .NET Framework 2.0, and then none of the steps runs.
+        Assert.Contains("<supportedRuntime version=\"v4.0\"", File.ReadAllText(Path.Combine(LocateDesktopRoot(), "installer", "WayOut", "CustomAction.config")));
+        Assert.Contains("<Content Include=\"CustomAction.config\" />", File.ReadAllText(Path.Combine(LocateDesktopRoot(), "installer", "WayOut", "OSRA.WayOut.csproj")));
+        Assert.Contains("<Custom Action=\"CheckService\" After=\"InstallInitialize\" " + removed, wxs);
+        Assert.Contains("<Custom Action=\"GiveInternetBack\" After=\"CheckService\" " + removed, wxs);
+        // Mutant: after the service's clean-up, which then has no record of a list that Windows brought back.
+        Assert.Contains("<Custom Action=\"PutRecordBack\" After=\"StopServices\" " + removed, wxs);
+        Assert.Contains("<Custom Action=\"SayWhatStays\" After=\"WebFilterCleanup\" " + removed, wxs);
+        foreach (var step in new[] { "CheckService", "GiveInternetBack", "PutRecordBack", "SayWhatStays" })
+            Assert.Contains($"<CustomAction Id=\"{step}\" BinaryRef=\"WayOut\" DllEntry=\"{step}\" Execute=\"deferred\" Impersonate=\"no\" Return=\"ignore\" />", wxs);
     }
 
     // #624. Whether the tray ends and comes back is tried on a real installation. Mutants: close it only for the person who
@@ -176,6 +196,10 @@ public sealed class Installer625Tests
         var projects = Directory.GetFiles(root, "*.csproj", SearchOption.AllDirectories)
             .Where(path => !path.Contains($"{Path.DirectorySeparatorChar}artifacts{Path.DirectorySeparatorChar}"))
             .Select(File.ReadAllText).ToList();
+        // The removal's own steps (#624) must run without any .NET of ours, so they use the one that belongs to Windows.
+        var wayOut = Assert.Single(projects, project => project.Contains("<AssemblyName>OSRA.WayOut</AssemblyName>"));
+        Assert.Contains("<TargetFramework>net48</TargetFramework>", wayOut);
+        projects.Remove(wayOut);
         Assert.Equal(6, projects.Count);
         Assert.All(projects, project => Assert.Contains("<TargetFramework>net10.0-windows</TargetFramework>", project));
 

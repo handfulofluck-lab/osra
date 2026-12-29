@@ -26,7 +26,7 @@ final class SosScreenshotsTests: XCTestCase {
         }
         let waiting = SosController()
         waiting.phase = .queued
-        let home = NavigationStack { Form { SosHomeSection(sos: waiting) {} }.navigationTitle(L10n.tr("status_title")) }
+        let home = NavigationStack { Form { SosHomeSection(sos: waiting) {} }.navigationTitle(L10n.tr("pair_section_title")) }
         try await captureLooks(home, to: "\(directory)/sos-\(language)-home")
     }
 
@@ -53,7 +53,7 @@ final class SosScreenshotsTests: XCTestCase {
             Form {
                 SosHomeSection(sos: SosController()) {}
                 HelpHomeSection(help: offered) {}
-            }.navigationTitle(L10n.tr("status_title"))
+            }.navigationTitle(L10n.tr("pair_section_title"))
         }, to: "\(directory)/help-\(language)-home")
         for (name, phase, problem, checking) in steps {
             // A server that never answers: `refresh()` must not replace the state that is being drawn.
@@ -89,21 +89,65 @@ final class SosScreenshotsTests: XCTestCase {
         }
     }
 
+    /// The home page's own pieces: all well, something to fix, and Parent settings open. The name is an example.
+    func testCaptureTheHomePage() async throws {
+        let environment = ProcessInfo.processInfo.environment
+        guard let directory = environment["OSRA_RING_SCREENSHOT_DIR"] else {
+            throw XCTSkip("Manual screenshot capture only")
+        }
+        let language = try XCTUnwrap(environment["OSRA_RING_SCREENSHOT_LANGUAGE"])
+        try FileManager.default.createDirectory(atPath: directory, withIntermediateDirectories: true)
+        let now = Date()
+        let identity = AgentIdentity(apiBaseURL: URL(string: "https://api.example.invalid")!, deviceToken: "t", deviceId: "d",
+                                     childId: "c", familyId: "f", hmacSecret: "h", childName: language == "ar" ? "سارة" : "Sara")
+        for (name, well, open) in [("well", true, false), ("fix", false, false), ("parent", true, true)] {
+            let synced = now.addingTimeInterval(well ? -300 : -7200)
+            let page = NavigationStack {
+                Form {
+                    SosHomeSection(sos: SosController()) {}
+                    Section {
+                        PairedCard(state: SyncStatus.state(syncedAt: synced, now: now), now: now,
+                                   syncing: false, syncFailed: !well) {}
+                    }
+                    Section {
+                        ScreenTimeGrantRows(row: ScreenTimeRow.of(well ? .approved : .denied)) {}
+                    }
+                    Section {
+                        LocationGrantRows(grant: well ? .background : .noAccess, action: well ? .hidden : .openSettings) {}
+                    }
+                    ParentSettingsSection(identity: identity, isOpen: .constant(open)) {}
+                }
+                .navigationTitle(L10n.tr("pair_section_title"))
+                .toolbar { OsraMarkToolbarItem() }
+            }
+            let path = "\(directory)/kids-\(language)-home-\(name)"
+            try await captureLooks(page.tint(BrandColors.primary), to: path)
+            // The rest of the page, at both sizes.
+            guard name != "well" else { continue }
+            try await capture(page.tint(BrandColors.primary), scrolledToEnd: true, to: "\(path)-end.png")
+            try await capture(page.tint(BrandColors.primary).environment(\.dynamicTypeSize, .accessibility3),
+                              scrolledToEnd: true, to: "\(path)-large-text-end.png")
+        }
+    }
+
     /// Light, dark and large text.
     private func captureLooks<Content: View>(_ view: Content, to path: String) async throws {
         try await capture(view, to: "\(path).png")
         try await capture(view, dark: true, to: "\(path)-dark.png")
         try await capture(view.environment(\.dynamicTypeSize, .accessibility3), to: "\(path)-large-text.png")
     }
+}
 
+@MainActor
+extension XCTestCase {
     private func scrollView(in view: UIView) -> UIScrollView? {
         if let found = view as? UICollectionView { return found }
         return view.subviews.lazy.compactMap { self.scrollView(in: $0) }.first
     }
 
-    private func capture<Content: View>(_ view: Content, dark: Bool = false, scrolledToEnd: Bool = false,
-                                        largeSystemText: Bool = false, asking: (() -> Void)? = nil,
-                                        to path: String) async throws {
+    func capture<Content: View>(_ view: Content, dark: Bool = false, scrolledToEnd: Bool = false,
+                                largeSystemText: Bool = false, asking: (() -> Void)? = nil,
+                                to path: String) async throws {
         let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
         let window = UIWindow(windowScene: scene)
         window.frame = scene.screen.bounds

@@ -123,6 +123,19 @@ function Push-Word([string[]]$Names) {
     return $word.text
 }
 # Our page on the ordinary desktop is the one in front.
+# How many numbers are in the page's only field. -1 without a page, or without that field. Never which numbers.
+function Get-NumberCount($Page) { if (-not $Page -or @($Page.fields).Count -ne 1) { return -1 }; return ([string]@($Page.fields)[0]).Length }
+function Get-TypedLine($Page) {
+    if ((Get-NumberCount $Page) -lt 0) { return '  the page was in front before the first number; now the page or its field is not there' }
+    return "  the page was in front before the first number; now in front: $([bool]$Page.front), numbers in its field: $(Get-NumberCount $Page)"
+}
+# Mutant: read the page without asking whether it is there. The script would stop, and no row would have failed by name.
+function Assert-TypedLineSelfTest {
+    $page = { param($Fields) [pscustomobject]@{ program = 'OSRA'; front = $true; fields = $Fields } }
+    Assert-Ok 'typed numbers self-test: without a page, and without its field, there is a line and no count' `
+        ((Get-TypedLine $null) -like '*not there' -and (Get-TypedLine (& $page @())) -like '*not there' -and (Get-NumberCount $null) -eq -1)
+    Assert-Ok 'typed numbers self-test: the line says how many numbers there are, and not which' ((Get-TypedLine (& $page @('907'))) -like '*in front: True, numbers in its field: 3')
+}
 function Test-TrayPage { $front = Get-Front; return $front.program -eq 'OSRA' -and @($front.fields).Count -eq 1 -and @(Get-Pages).Count -eq 0 }
 # As a person ends it, so Windows takes it off the list.
 function Stop-Keyboard {
@@ -215,6 +228,7 @@ try {
     Register-ScheduledTask 'osra-test-screen' -Action $task -User 'S-1-5-18' -RunLevel Highest | Out-Null
     Start-ScheduledTask 'osra-test-screen'
     Assert-Ok 'the check itself: the ordinary desktop is in front' ((Ask 'input').input -eq 'Default')
+    Assert-TypedLineSelfTest
 
     # This runner answers for OSRA's server, with a certificate that only this runner trusts.
     Set-Content $commands '[]' -Encoding ascii
@@ -622,9 +636,19 @@ try {
     Assert-Ok "switched off: the tray's page is the one in front, and it is written down so" ((Wait-Until 20 { (Get-Record).page -eq 'tray' }) -and (Ask 'until Default 10').took -ge 0 -and (Wait-Until 20 { $front = Get-Front; $front -and $front.program -eq 'OSRA' -and @($front.fields).Count -eq 1 -and @(Get-Pages).Count -eq 0 }))
     # A PIN typed while the page takes the front back. The app may send an Escape then, so one comes after each number here.
     # Mutant: let Escape empty the field or close the page.
-    $null = Wait-Until 10 { Test-TrayPage }
-    $null = Ask "type 60 $((ConvertTo-Keys $digits.Substring(0, 3)).Replace(' ', ' 1B ')) 1B"
-    Assert-Ok 'three numbers typed on that page with Escape in between are all in the field, and the page stays' (Wait-Until 5 { (Test-TrayPage) -and ([string]@((Get-Front).fields)[0]).Length -eq 3 })
+    $row = 'three numbers typed on that page with Escape in between are all in the field, and the page stays'
+    if (Wait-Until 10 { Test-TrayPage }) {
+        $null = Ask "type 60 $((ConvertTo-Keys $digits.Substring(0, 3)).Replace(' ', ' 1B ')) 1B"
+        $stayed = Wait-Until 5 { (Test-TrayPage) -and (Get-NumberCount (Get-Front)) -eq 3 }
+        if (-not $stayed) {
+            # Lost numbers, a page that lost the front, or no page at all?
+            $page = (Ask 'look').windows | Where-Object { $_.program -eq 'OSRA' -and @($_.fields).Count -eq 1 } | Select-Object -First 1
+            Write-Host (Get-TypedLine $page)
+        }
+        Assert-Ok $row $stayed
+    }
+    # Without the front the numbers would go to another program. It is red all the same.
+    else { Assert-Ok "${row}: not measured, because the page didn't come to the front, and nothing was typed" $false }
     # Ctrl+Alt+Del. Mutant: pull the page in front of Windows' own.
     Start-ScheduledTask 'osra-test-sas'
     Assert-Ok "the check itself: Windows' own page comes over the tray's" ((Ask 'until Winlogon 15').took -ge 0)
@@ -792,6 +816,9 @@ try {
     Assert-Ok "and the person's own keyboard is still the same program" ((@(Get-Process osk -ErrorAction SilentlyContinue | ForEach-Object Id) -join ',') -eq ($before -join ','))
     Stop-Keyboard
 
+    # Mutant: read what an older page with the same process number has said.
+    $old = Start-Other @('said'); $null = $old.WaitForExit(15000)
+    Assert-Ok 'the check itself: what an older page with the same number has said is gone' ($old.HasExited -and $old.ExitCode -eq 0)
     # These machines have only English voices. Mutants: read with the wrong one; offer a button that leads to nothing; say nothing about it.
     foreach ($language in 'ar', 'fr') {
         Use-Language $languages[$language]
@@ -800,7 +827,8 @@ try {
         Assert-Ok "a sentence says that the page can't be read aloud, and there is no button for it" ($front.words -like "*$(Get-Word $language 'NoVoice')*" -and (Get-Word $language 'ReadAloud') -notin $front.buttons -and '5' -in $front.buttons)
         $null = Ask 'click 5'
         Assert-Ok 'its number keys work' (Wait-Until 5 { ([string]@((Get-Front).fields)[0]).Length -eq 1 })
-        Assert-Ok 'and it never speaks with a voice of another language' ((Get-Said).Count -eq 0)
+        $said = Get-Said
+        Assert-Ok "and it never speaks with a voice of another language (page $(@(Get-Pages | ForEach-Object ProcessId) -join ', '); said: $($said -join ' / '))" ($said.Count -eq 0)
         $unlock = Send-Command 'unlock'; $null = Wait-Receipt $unlock 'ok'; $null = Wait-Until 10 { @(Get-Pages).Count -eq 0 }
     }
     Remove-ItemProperty HKLM:\SOFTWARE\OSRA LockPageNotes; [IO.File]::WriteAllBytes($program, $programBefore)

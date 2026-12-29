@@ -83,6 +83,16 @@ public static class Ui {
     [DllImport("ntdll.dll")] static extern int NtSuspendProcess(IntPtr process);
     static uint OwnerOf(IntPtr window) { uint owner; GetWindowThreadProcessId(window, out owner); return owner; }
     public static uint At(int x, int y) { return OwnerOf(WindowFromPoint(new Place { X = x, Y = y })); }
+    [StructLayout(LayoutKind.Sequential)] struct ThreadState { public int Size; public uint Flags; public IntPtr Active, Focus, Capture, MenuOwner, MoveSize, Caret; public Box CaretBox; }
+    [DllImport("user32.dll")] static extern bool GetGUIThreadInfo(uint thread, ref ThreadState state);
+    // Which window is in front, whose it is, and which part of it gets the keys. Never what is in it.
+    public static string Front(IntPtr page, IntPtr field) {
+        var front = GetForegroundWindow(); uint owner; var thread = GetWindowThreadProcessId(front, out owner);
+        var state = new ThreadState(); state.Size = Marshal.SizeOf(typeof(ThreadState));
+        var known = GetGUIThreadInfo(thread, ref state); var kind = new StringBuilder(256); GetClassName(state.Focus, kind, 256);
+        return (front == page ? "page" : "window " + front + " of program " + owner) + ", keys go to " +
+            (!known ? "an unknown part" : state.Focus == field ? "the field" : state.Focus == IntPtr.Zero ? "no part" : kind.ToString());
+    }
     public static uint HasTheKeys() { return OwnerOf(GetForegroundWindow()); }
     public static int[] Screen() { return new[] { GetSystemMetrics(0), GetSystemMetrics(1) }; }
     public static int[] Area(IntPtr window) { Box b; GetWindowRect(window, out b); return new[] { b.Left, b.Top, b.Right - b.Left, b.Bottom - b.Top }; }
@@ -410,15 +420,22 @@ try {
     # Mutants: empty the field or open a new window when the page takes the front back.
     Open-Window "`$f.TopMost = `$true; `$t = [Windows.Forms.Timer]::new(); `$t.Interval = 300; `$t.Add_Tick({ `$f.TopMost = `$false; `$f.TopMost = `$true }); `$t.Start()"
     Assert-InFront 'while another window wants to be in front all the time'
-    $before = Get-CountedPins
+    $before = Get-CountedPins; $seen = @()
     # Where the page doesn't have the keys, the PIN goes straight into the field.
-    if (Get-InFrontOfThePage) { Send-Entry @(Get-TypingWindows)[0] 'Unlock' @($digits) }
+    $way = if (Get-InFrontOfThePage) { 'straight into the field' } else { 'with real keys' }
+    if ($way -eq 'straight into the field') { Send-Entry @(Get-TypingWindows)[0] 'Unlock' @($digits) }
     else {
-        foreach ($digit in $digits.ToCharArray()) { [Ui]::Keys([byte][char]$digit); Start-Sleep -Milliseconds 250 }
+        # For the day a digit is lost: who was in front at each key, and how many digits there were. Never which.
+        $typing = @(Get-TypingWindows)[0]; $field = @([Ui]::Parts($typing, 'EDIT'))[0]; $seen = @(); $clock = [Diagnostics.Stopwatch]::StartNew()
+        foreach ($digit in $digits.ToCharArray()) {
+            $who = [Ui]::Front($typing, $field); [Ui]::Keys([byte][char]$digit); Start-Sleep -Milliseconds 250
+            $seen += "$($clock.ElapsedMilliseconds) ms: before the key $who; after it $([Ui]::Front($typing, $field)); $([Ui]::Read($field).Length) in the field"
+        }
         Send-Keys Enter
     }
     $opened20 = Wait-Until 20 { @(Get-TypingWindows).Count -eq 0 }
-    if (-not $opened20) { Show-Entry $before }
+    Write-Host "  the PIN went $way"
+    if (-not $opened20) { if ($seen) { $seen | ForEach-Object { Write-Host "  $_" } }; Show-Entry $before }
     Assert-Ok 'the PIN that was typed meanwhile is complete and opens the page' $opened20
     Close-Windows
     # The page comes while the second virtual desktop is there, and then somebody goes to it.
