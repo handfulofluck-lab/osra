@@ -26,6 +26,7 @@ import '../coach/coach_card_section.dart';
 import '../coach/coach_content.dart';
 import '../../widgets/english_text.dart';
 import '../../widgets/error_retry_view.dart';
+import 'after_restore_text.dart';
 import 'alert_review.dart';
 import 'alert_detail_screen.dart';
 import 'alerts_overflow_menu.dart';
@@ -408,6 +409,7 @@ class _AlertsScreenState extends ConsumerState<AlertsScreen> {
     }
     if (alert.category == 'app_blocked' ||
         alert.category == 'child_deleted' ||
+        alert.category == afterRestoreCategory ||
         alert.category == suggestiveSiteCategory) {
       final router = GoRouter.maybeOf(context);
       if (router != null) {

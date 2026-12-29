@@ -96,7 +96,32 @@ final class PairingCodeFieldTests: XCTestCase {
         }
         XCTAssertTrue(localizedPaste.waitForExistence(timeout: 5), "localized Paste menu item not found")
         localizedPaste.tap()
+        allowPasteIfAsked()
         RunLoop.current.run(until: Date().addingTimeInterval(0.8))
+    }
+
+    /// iOS' own question "“OSRA Kids” would like to paste from “OSRAAgentUITests-Runner”". It belongs to
+    /// SpringBoard, not to the app, and the app gets the text only after the answer (red run 51921499601).
+    private var pasteQuestion: XCUIElement {
+        XCUIApplication(bundleIdentifier: "com.apple.springboard").alerts
+            .matching(NSPredicate(format: "label CONTAINS %@", "OSRAAgentUITests-Runner")).firstMatch
+    }
+
+    /// iOS asks once per installed app, so a run may see the question or not. Both are written to the log.
+    private func allowPasteIfAsked() {
+        let question = pasteQuestion
+        guard question.waitForExistence(timeout: 3) else {
+            print("pairing paste: iOS did not ask")
+            return
+        }
+        print("pairing paste: iOS asked, allowing")
+        // The question is in the simulator's language, English, also when the app runs in Arabic.
+        let allow = question.buttons["Allow Paste"]
+        XCTAssertTrue(allow.exists, "blocked by iOS' question: it has no \"Allow Paste\" button")
+        allow.tap()
+        let gone = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == false"), object: question)
+        XCTAssertEqual(XCTWaiter().wait(for: [gone], timeout: 5), .completed,
+                       "blocked by iOS' question: it is still there after \"Allow Paste\"")
     }
 
     private func assertVisible(_ field: XCUIElement, expects expected: String, language: String,
@@ -163,8 +188,11 @@ final class PairingCodeFieldTests: XCTestCase {
         XCTAssertTrue(app2.buttons["pair.button"].isEnabled, "leading zero still completes six digits")
 
         paste("1234567", into: field2, in: app2)
-        XCTAssertTrue(app2.staticTexts["pair.error"].waitForExistence(timeout: 8),
-                      "an overlong paste must be refused with the error line")
+        let refused = app2.staticTexts["pair.error"].waitForExistence(timeout: 8)
+        print("pairing paste: error line there: \(refused), value: \(field2.value as? String ?? "none")")
+        XCTAssertTrue(refused, pasteQuestion.exists
+                      ? "blocked by iOS' question: it came late and covers the app"
+                      : "an overlong paste must be refused with the error line")
         waitFor(field2, value: "024680")
         assertVisible(field2, expects: "024680", language: language)
         app2.terminate()

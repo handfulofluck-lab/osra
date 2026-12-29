@@ -34,6 +34,7 @@ import '../social/social_screen.dart' show socialAppIcon, socialAppLabel;
 import '../social/social_vote_controls.dart';
 import '../social/chat_identity_uncertainty.dart';
 import 'access_request_actions.dart';
+import 'after_restore_text.dart';
 import 'alert_safety_notes.dart';
 import 'alert_acknowledge_button.dart';
 import 'alert_review.dart';
@@ -215,6 +216,7 @@ String formatGeneralAlertBody(
     'alertBodyUpdateOverdue',
     'alertBodyUnpairedByParentPin',
     'alertBodyParentPinSet',
+    'alertBodyPreciseLocationOff',
     'alertBodyDevicePinReset',
     'alertBodyDevicePinResetRefused',
     'alertBodyUnlockedByParentPin',
@@ -309,6 +311,9 @@ String formatGeneralAlertBody(
     case 'alertBodyParentPinSet':
       final childName = stringParam('childName');
       if (childName.isNotEmpty) return l10n.alertBodyParentPinSet(firstStrongIsolate(childName));
+    case 'alertBodyPreciseLocationOff':
+      final childName = stringParam('childName');
+      if (childName.isNotEmpty) return l10n.alertBodyPreciseLocationOff(firstStrongIsolate(childName));
     case 'alertBodyUnlockedByParentPin':
       final model = stringParam('model');
       if (model.isNotEmpty) return l10n.alertBodyUnlockedByParentPin(isolateDeviceLabel(model));
@@ -424,7 +429,7 @@ String formatGeneralAlertBody(
     case 'alertBodyTamper':
       return l10n.alertBodyTamper;
     case 'alertBodyAgentUpdated':
-      return l10n.alertBodyAgentUpdated;
+      return l10n.agentUpdatedBody(alert.metadata['build']);
     // #1108: every parent is told, the one who sent it included.
     case 'alertBodyDevicePinReset' || 'alertBodyDevicePinResetRefused':
       final who = stringParam('who');
@@ -436,6 +441,9 @@ String formatGeneralAlertBody(
             ? l10n.alertBodyDevicePinReset(by, phone)
             : l10n.alertBodyDevicePinResetRefused(by, phone);
       }
+    case 'alertBodyAfterRestoreCheckSettings':
+      final afterRestore = afterRestoreBody(params, l10n, localeName);
+      if (afterRestore != null) return afterRestore;
     case 'alertBodyDeviceReplaced':
       final newModel = stringParam('newModel');
       if (newModel.isNotEmpty) {
@@ -477,7 +485,10 @@ String formatGeneralAlertBody(
     case 'alertBodyUpdateBlocked':
     case null when alert.category == 'update_declined' &&
         alert.metadata['type'] == 'update_blocked':
-      return l10n.blockedUpdateBody(alert.metadata['reason']);
+      return l10n.blockedUpdateBody(
+        alert.metadata['reason'],
+        targetBuild: alert.metadata['targetBuild'],
+      );
     case 'alertBodyUnknownContact':
       return l10n.alertBodyUnknownContact;
     case 'alertBodyRingGeneric':
@@ -1628,6 +1639,18 @@ class _GeneralAlertDetailBody extends ConsumerWidget {
               key: const ValueKey('alertDetailBody'),
               style: theme.textTheme.bodyLarge,
             ),
+          const SizedBox(height: AppSpace.md),
+        ],
+        if (alert.category == afterRestoreCategory) ...[
+          FilledButton(
+            key: const ValueKey('alertDetailCheckSettings'),
+            // Rules, dates of birth and pairing are on the child's page. With several children Home lists them.
+            onPressed: () {
+              final children = overview?.children ?? const <Child>[];
+              children.length == 1 ? context.push('/child/${children.single.id}') : context.go('/');
+            },
+            child: Text(l10n.alertAfterRestoreButton),
+          ),
           const SizedBox(height: AppSpace.md),
         ],
         // #2248: the time that was chosen with the PIN. An older server sends no `openUntil`.
