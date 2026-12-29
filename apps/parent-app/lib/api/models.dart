@@ -2551,6 +2551,10 @@ class ChildInsightsV2 {
   final InsightsDailyLimitRing dailyRing;
   final List<InsightsAppLimitRing> appRings;
   final List<InsightsTimelineItem> timeline;
+
+  /// The server holds the timeline back from this reader. An empty list alone
+  /// means that nothing happened.
+  final bool timelineWithheld;
   final ReportSummary summary;
 
   const ChildInsightsV2({
@@ -2564,6 +2568,7 @@ class ChildInsightsV2 {
     this.dailyRing = const InsightsDailyLimitRing(),
     this.appRings = const [],
     this.timeline = const [],
+    this.timelineWithheld = false,
     this.summary = const ReportSummary(),
   });
 
@@ -2601,6 +2606,7 @@ class ChildInsightsV2 {
         for (final m in _mapList(json['timeline']))
           InsightsTimelineItem.fromJson(m),
       ],
+      timelineWithheld: json['timelineWithheld'] == true,
       summary: ReportSummary.fromJson(summaryRaw),
     );
   }

@@ -1,4 +1,5 @@
 import { prisma } from "../db.js";
+import { isHomeScreenLauncher, isSocialConcernSeverity, socialConcernWhere } from "./activitySummary.js";
 import { isAutoBlockedAppDomainHidden } from "./appDomains.js";
 import { effectiveDeviceStatus } from "./deviceStatus.js";
 import { isValidTimeZone, localParts } from "./digestSchedule.js";
@@ -420,7 +421,7 @@ export async function buildChildInsights(
       : Promise.resolve([]),
     includeSocial
       ? prisma.socialEvent.findMany({
-          where: { childId, createdAt: { gte: since } },
+          where: socialConcernWhere(childId, since),
           select: { id: true, app: true, severity: true, createdAt: true },
           orderBy: { createdAt: "desc" },
           take: 100,
@@ -579,7 +580,7 @@ export async function buildChildInsights(
       const rawApp = typeof payload.app === "string" && payload.app.trim() ? payload.app.trim() : "unknown";
       const key = ensureMeta(rawApp);
       const meta = appMeta.get(key)!;
-      if (minutes > 0 && includeSocial) {
+      if (minutes > 0 && includeSocial && !isHomeScreenLauncher(meta.packageId)) {
         timelineItems.push({
           id,
           ts: tsIso,
@@ -705,8 +706,11 @@ export async function buildChildInsights(
   }
 
   // Fold SocialEvent rows only when includeSocial (metadata only, zero message text).
+  // #2518: guard in memory as well as in the DB query so `info` rows never count or enter timeline.
   const socialList = includeSocial
-    ? ((socialRows ?? []) as Array<{ id?: string; app?: string; severity?: string; createdAt?: Date | string }>)
+    ? ((socialRows ?? []) as Array<{ id?: string; app?: string; severity?: string; createdAt?: Date | string }>).filter(
+        (row) => isSocialConcernSeverity(row?.severity),
+      )
     : [];
   const socialConcerns = socialList.length;
   for (let i = 0; i < socialList.length; i += 1) {
@@ -753,6 +757,9 @@ export async function buildChildInsights(
     if (todayMinutes > 0) reconciledTodayByApp.set(key, todayMinutes);
     if (minutes <= 0) continue;
     const meta = appMeta.get(key)!;
+    // #2518: the home screen launcher is not an app a child uses; omit from "Time by app" and categories
+    // while keeping the measured daily total (`recordedWindow.minutes`) unchanged.
+    if (isHomeScreenLauncher(meta.packageId)) continue;
     const limit = limitByKey.get(key)?.rule.dailyLimitMinutes ?? null;
     apps.push({
       packageId: meta.packageId,

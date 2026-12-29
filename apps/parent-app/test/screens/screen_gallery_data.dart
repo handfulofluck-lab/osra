@@ -815,6 +815,7 @@ class GalleryFamily {
             ],
           },
       'GET /v1/auth/mfa/reset/pending': (_) => {'requests': <dynamic>[]},
+      'GET /v1/family/deletion': (_) => {'deletion': null, 'ended': null},
       'GET /v1/devices/pair/482916/claim': (_) => {'status': 'waiting'},
       'POST /v1/devices/pair': (_) => {'code': '482916', 'expiresAt': ahead(const Duration(minutes: 9, seconds: 40))},
     };
