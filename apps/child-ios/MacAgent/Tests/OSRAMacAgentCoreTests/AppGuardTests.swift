@@ -224,12 +224,15 @@ final class AppGuardTests: XCTestCase {
         XCTAssertEqual(sleeper.terminationReason, .uncaughtSignal)
     }
 
-    // Mutant: a helper inside an app taken for the app, or the Finder taken for something to close.
+    // Mutant: a helper inside an app taken for the app, or the Finder taken for something to close; or what a
+    // person installed in /usr/local taken for macOS.
     func testWhichProgramIsTheApp() {
         XCTAssertEqual(AppProcesses.bundle(path: "/Applications/Game.app/Contents/MacOS/game")?.path, "/Applications/Game.app")
         XCTAssertNil(AppProcesses.bundle(path: "/Applications/B.app/Contents/Frameworks/H.app/Contents/MacOS/H"))
         XCTAssertNil(AppProcesses.bundle(path: "/usr/local/bin/game"))
         XCTAssertTrue(AppProcesses.isPartOfMacOS("/System/Library/CoreServices/Finder.app/Contents/MacOS/Finder"))
+        XCTAssertTrue(AppProcesses.isPartOfMacOS("/usr/bin/true"))
+        XCTAssertFalse(AppProcesses.isPartOfMacOS("/usr/local/bin/game"))
         XCTAssertFalse(AppProcesses.isPartOfMacOS("/System/Applications/Chess.app/Contents/MacOS/Chess"))
     }
 }
