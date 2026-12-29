@@ -389,6 +389,26 @@ class GalleryFamily {
         },
       );
 
+  /// #2519 (UI/UX 8182778483): a blocked site tried three times with a visible canonical site name.
+  Map<String, dynamic> get blockedSiteThreeTries => alert(
+        'al-web-three',
+        'warning',
+        'web_threat',
+        const Duration(minutes: 24),
+        title: 'Blocked site',
+        body: 'This device tried to connect to a blocked site, and OSRA stopped it.',
+        metadata: {
+          'domain': 'youtube.com',
+          'bodyKey': 'alertBodyWebThreat',
+          'latestAt': at(const Duration(minutes: 15)),
+        },
+        extra: {
+          'attemptCount': 3,
+          'lastActivityAt': at(const Duration(minutes: 15)),
+          'updatedAt': at(const Duration(minutes: 4)),
+        },
+      );
+
   List<Map<String, dynamic>> get alerts => [
         sosAlert,
         timeRequest,
@@ -399,6 +419,7 @@ class GalleryFamily {
             body: 'A blocked site was opened.',
             metadata: {'bodyKey': 'alertBodyWebThreat'}),
         alert('al-setup', 'warning', 'tamper', const Duration(hours: 3), child: 'child-2', device: 'dev-2', metadata: {
+          'type': 'setup_incomplete',
           'bodyKey': 'alertBodySetupIncomplete',
           'bodyParams': {'childName': 'Omar', 'count': 2},
           'missing': ['accessibility', 'battery'],
@@ -597,7 +618,7 @@ class GalleryFamily {
               deviceId: device, ackedAt: now.subtract(const Duration(minutes: 49)))
             ..['payload'] = const {'minutes': 15},
         commandJson('c2-$device', 'ring', 'pending', now.subtract(const Duration(minutes: 3)), deviceId: device),
-        commandJson('c3-$device', 'locate', 'failed', now.subtract(const Duration(hours: 2)),
+        commandJson('c3-$device', 'locate_now', 'failed', now.subtract(const Duration(hours: 2)),
             deviceId: device, result: const {'reason': 'background_location_missing'}),
         commandJson('c4-$device', 'pause_internet', 'expired', now.subtract(const Duration(hours: 26)),
             deviceId: device),
