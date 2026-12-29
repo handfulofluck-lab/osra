@@ -100,6 +100,7 @@ export async function acceptInvite(
   }
   // ADR-0051 §4: accepting any invitation needs a confirmed address, on every account.
   if (proof === "mailed_secret") {
+    // Its own step: if the move below fails, the address stays confirmed. It was proven either way.
     await verifyEmailFromRecovery(parent.id);
   } else {
     const row = await prisma.parent.findUnique({ where: { id: parent.id }, select: { emailVerifiedAt: true } });
