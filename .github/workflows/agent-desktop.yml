@@ -15,6 +15,9 @@ on:
       - "apps/child-android/app/src/main/java/com/familyshield/agent/security/PinLockout.kt"
       - "apps/child-android/app/src/main/java/com/familyshield/agent/security/TamperAlertWorker.kt"
       - ".github/workflows/agent-desktop.yml"
+      - "scripts/full-or-short.mjs"
+      - "scripts/full-test-jobs.json"
+      - "scripts/check-ci-paths.mjs"
   pull_request:
     paths:
       - "apps/agent-desktop/**"
@@ -22,6 +25,9 @@ on:
       - "apps/child-android/app/src/main/java/com/familyshield/agent/security/PinLockout.kt"
       - "apps/child-android/app/src/main/java/com/familyshield/agent/security/TamperAlertWorker.kt"
       - ".github/workflows/agent-desktop.yml"
+      - "scripts/full-or-short.mjs"
+      - "scripts/full-test-jobs.json"
+      - "scripts/check-ci-paths.mjs"
   schedule:
     - cron: "11 2 * * 1"
   workflow_dispatch:
@@ -31,7 +37,52 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # osra#2100 step C. An ordinary push to a pull request runs only the quick checks. The full tests run once a day for
+  # a changed branch (daily-full-tests.yml), on the head that is merged, on main, weekly, and always when a change
+  # touches more than ordinary source: scripts/full-or-short.mjs. By hand: gh workflow run agent-desktop.yml --ref <branch>
+  plan:
+    name: Full tests or quick checks?
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      full: ${{ steps.plan.outputs.full }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: ${{ github.event_name != 'workflow_dispatch' && 2 || 0 }}
+          filter: blob:none
+      - id: plan
+        env:
+          EVENT: ${{ github.event_name }}
+          BRANCH: ${{ github.ref_name }}
+          BEFORE: ${{ github.event.before }}
+          FORK: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository }}
+        run: node scripts/full-or-short.mjs agent-desktop.yml
+
+  # The quick check of a short run: the app, the service and their tests still compile. Linux can do that.
+  quick:
+    name: Quick Windows check, not the full tests
+    needs: plan
+    if: needs.plan.outputs.full == 'false'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: apps/agent-desktop
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "10.0.x"
+      - name: Compile the app, the service and their tests
+        run: |
+          for project in src/OSRA src/OSRA.Service tests/FamilyShield.Agent.Tests tests/WebFilterProbe tests/WindowsPipeProbe; do
+            dotnet build "$project" -c Release --nologo -p:EnableWindowsTargeting=true
+          done
+
   agent-desktop:
+    needs: plan
+    if: needs.plan.outputs.full == 'true'
     runs-on: windows-latest
     defaults:
       run:
@@ -119,6 +170,8 @@ jobs:
   # rows wait minutes on purpose, so they have a machine to themselves. The lock page's own part takes about 45
   # minutes, so the page that helps by itself ("lock-help") has one more.
   web-filter:
+    needs: plan
+    if: needs.plan.outputs.full == 'true'
     runs-on: windows-latest
     timeout-minutes: 60
     strategy:
@@ -183,6 +236,8 @@ jobs:
   # the package for most families, and there Windows runs it through its own translation. A real x64 computer with
   # Windows 11 is a hand check (docs/TESTING.md).
   windows-11:
+    needs: plan
+    if: needs.plan.outputs.full == 'true'
     runs-on: windows-11-arm
     timeout-minutes: 60
     strategy:
@@ -278,6 +333,8 @@ jobs:
   # #2287: GitHub has no Windows 10. Windows Server 2022 is the oldest Windows it offers, so this is a hint and not a check
   # of Windows 10, which is done by hand. The installer refuses this server, as it should; the registry says Windows 10 here.
   oldest-windows:
+    needs: plan
+    if: needs.plan.outputs.full == 'true'
     runs-on: windows-2022
     timeout-minutes: 60
     strategy:

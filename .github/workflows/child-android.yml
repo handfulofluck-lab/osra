@@ -26,6 +26,9 @@ on:
       - "scripts/run-e06-2004-rows.py"
       - ".github/child-android-publish-hold"
       - ".github/workflows/child-android.yml"
+      - "scripts/full-or-short.mjs"
+      - "scripts/full-test-jobs.json"
+      - "scripts/check-ci-paths.mjs"
   pull_request:
     paths:
       - "apps/child-android/**"
@@ -43,6 +46,9 @@ on:
       - "scripts/run-e06-2004-rows.py"
       - ".github/child-android-publish-hold"
       - ".github/workflows/child-android.yml"
+      - "scripts/full-or-short.mjs"
+      - "scripts/full-test-jobs.json"
+      - "scripts/check-ci-paths.mjs"
   schedule:
     - cron: "11 2 * * 1"
   workflow_dispatch:
@@ -82,9 +88,52 @@ env:
 # passes the old one again. See the `OSRA_VERSION_CODE` line on the build step.
 
 jobs:
+  # osra#2100 step C. An ordinary push to a pull request runs only the quick checks. The full tests run once a day for
+  # a changed branch (daily-full-tests.yml), on the head that is merged, on main, weekly, and always when a change
+  # touches more than ordinary source: scripts/full-or-short.mjs. By hand: gh workflow run child-android.yml --ref <branch>
+  plan:
+    name: Full tests or quick checks?
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      full: ${{ steps.plan.outputs.full }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: ${{ github.event_name != 'workflow_dispatch' && 2 || 0 }}
+          filter: blob:none
+      - id: plan
+        env:
+          EVENT: ${{ github.event_name }}
+          BRANCH: ${{ github.ref_name }}
+          BEFORE: ${{ github.event.before }}
+          FORK: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository }}
+        run: node scripts/full-or-short.mjs child-android.yml
+
+  # The quick check of a short run: both editions, their unit tests and the emulator's tests still compile.
+  quick:
+    name: Quick Android check, not the full tests
+    needs: plan
+    if: needs.plan.outputs.full == 'false'
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    defaults:
+      run:
+        working-directory: apps/child-android
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: gradle/actions/setup-gradle@ed408507eac070d1f99cc633dbcf757c94c7933a # v4.4.3
+      - name: Compile the app and its tests
+        run: ./gradlew compilePlayDebugKotlin compileFullDebugKotlin compilePlayReleaseKotlin compilePlayDebugUnitTestKotlin compileFullDebugUnitTestKotlin compilePlayDebugAndroidTestKotlin --console=plain
+
   child-android:
+    needs: plan
     # A series started by hand that only needs the emulator doesn't build and test everything else again.
-    if: github.event_name != 'workflow_dispatch' || (inputs.version_code == '' && inputs.e06_mode == '' && !inputs.emulator_only)
+    if: needs.plan.outputs.full == 'true' && (github.event_name != 'workflow_dispatch' || (inputs.version_code == '' && inputs.e06_mode == '' && !inputs.emulator_only))
     # NOTE: this job used `macos-13`, which GitHub has since retired — the job sat "queued" forever
     # and never ran, so the Android suite and the assemble guard were never actually exercised
     # in CI (same class as #37: a gate that looks configured but never executes). Ubuntu runners ship
@@ -435,7 +484,8 @@ jobs:
     # and paired Child Home setup/re-pair PIN gate AY01).
     # Runs in parallel with `child-android` so emulator boot never delays `publish-staging`,
     # and inherits the workflow's path filter + weekly Monday 02:11 cron (#613 guardrails).
-    if: github.event_name != 'workflow_dispatch' || inputs.version_code == ''
+    needs: plan
+    if: needs.plan.outputs.full == 'true' && (github.event_name != 'workflow_dispatch' || inputs.version_code == '')
     runs-on: ubuntu-latest
     # The 96 tests alone take about 20 minutes, the build before them 6 to 8. On a slow runner the whole
     # job needs more than 30, and then it was cut off although every test had passed.
@@ -489,6 +539,7 @@ jobs:
               sys.exit(1)
 
           tests = failures = errors = skipped = 0
+          seconds = []
           for f in xml_files:
               tree = ET.parse(f)
               suite = tree.getroot()
@@ -498,6 +549,7 @@ jobs:
               skipped += int(suite.attrib.get("skipped", "0"))
               for tc in suite.findall("testcase"):
                   name = f"{tc.attrib.get('classname', '?')}#{tc.attrib.get('name', '?')}"
+                  seconds.append((float(tc.attrib.get("time", "0")), name))
                   fail = tc.find("failure")
                   err = tc.find("error")
                   if fail is not None:
@@ -507,6 +559,9 @@ jobs:
                   else:
                       print(f"  PASS {name}")
 
+          print(f"Slowest rows of {len(seconds)}, {sum(t for t, _ in seconds):.0f} seconds together:")
+          for took, name in sorted(seconds, reverse=True)[:40]:
+              print(f"  {took:6.1f} s  {name}")
           print(f"Emulator instrumentation summary (mode={mode or 'full'}): tests={tests} failures={failures} errors={errors} skipped={skipped}")
           if mode == "forced20_off":
               if tests < 1 or failures < 1:

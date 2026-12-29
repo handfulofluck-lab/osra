@@ -1,0 +1,45 @@
+name: Daily full tests
+
+# osra#2100 step C: an ordinary push to a pull request runs only the quick checks. Every night at 02:07 UAE this starts
+# the full tests for each head that had only those, so a fault is known after a day at most and not first at the merge.
+#
+# Trust: it runs from main and starts the four workflows on branches of this repository, as every member can by hand.
+# The token can start runs and read. It can't write code, comments, checks or releases, and it sees no secret.
+on:
+  schedule:
+    - cron: "7 22 * * *"
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: "Only say what would be started"
+        required: false
+        default: true
+        type: boolean
+
+concurrency:
+  group: daily-full-tests
+  cancel-in-progress: false
+
+permissions:
+  actions: write
+  contents: read
+  pull-requests: read
+
+jobs:
+  start:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Start what is missing
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+          DRY: ${{ inputs.dry_run }}
+        run: |
+          if [ "$DRY" = true ]; then
+            node scripts/daily-full-tests.mjs --dry-run
+          else
+            node scripts/daily-full-tests.mjs
+          fi

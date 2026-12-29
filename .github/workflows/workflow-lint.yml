@@ -103,6 +103,10 @@ jobs:
         run: |
           node scripts/full-test-gate.mjs --selftest
           node scripts/full-test-gate.mjs --check
+      - name: Full or short, and what the night starts, decide as their cases say (osra#2100 step C)
+        run: |
+          node scripts/full-or-short.mjs --selftest
+          node scripts/daily-full-tests.mjs --selftest
 
       - name: CI-cost guardrails - iOS paths, weekly schedules, concurrency and Gradle cache (#613)
         # The cheaper-CI edits are structural contracts: ios-ci pushes main-only with its exact path
