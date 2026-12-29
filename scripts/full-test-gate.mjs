@@ -86,11 +86,20 @@ const quickNames = (entry) => Object.values(entry.jobs).filter((j) => j.need ===
 
 /** What the newest quick checks of this head still hold back: null, or {state, why}. */
 function quickHolds(runs, ctx) {
-  const quick = quickNames(ctx.entry);
+  const quick = quickNames(ctx.entry), plan = ctx.entry.jobs.plan?.names ?? [];
+  if (!quick.length) return null;
   for (const run of runs.filter((r) => !whyNot(r, ctx)).sort(newestFirst)) {
-    const jobs = run.jobs.filter((j) => quick.includes(j.name) && j.conclusion !== "skipped");
-    if (!jobs.length) continue;
+    if (run.event !== "pull_request") continue; // started by hand it is always full
     const at = `run ${run.id}, attempt ${run.attempt}`;
+    const all = run.jobs.filter((j) => quick.includes(j.name)), jobs = all.filter((j) => j.conclusion !== "skipped");
+    if (!jobs.length) {
+      // Planned and the quick job skipped: a full run, so there was no quick check to pass.
+      if (all.length && plan.every((n) => run.jobs.some((j) => j.name === n && j.conclusion === "success"))) continue;
+      // Nobody knows yet what this one is. A repeat hides the attempt before it, which may have been a red quick check.
+      if (run.status !== "completed") return { state: "waiting", why: `${at} is still going, and it isn't known yet whether it is a quick check` };
+      if (run.attempt > 1) return { state: "waiting", why: `${at} was a repeat and ended before the quick check; repeat it` };
+      continue;
+    }
     if (jobs.some((j) => RED.has(j.conclusion))) return { state: "red", why: `${at}: the quick check failed and has not passed on this head since; repeat it` };
     if (jobs.every((j) => j.conclusion === "success")) return null;
     if (run.status !== "completed") return { state: "waiting", why: `${at}: the quick check is still going` };
@@ -612,6 +621,27 @@ function selftest() {
     ["the same, the quick check passed in a repeat", ask(A, [short(A, "success", { attempt: 2 }), make(A, need(A), { ...hand, ...later })]), "green"],
     ["the same, its repeat still goes", ask(A, [short(A, null, { attempt: 2, status: "in_progress", conclusion: null }), make(A, need(A), { ...hand, ...later })]), "waiting"],
     ["the same, its repeat was cancelled", ask(A, [short(A, "cancelled", { attempt: 2, conclusion: "cancelled" }), make(A, need(A), { ...hand, ...later })]), "waiting"],
+    ...[A, W, P, I].flatMap((w) => {
+      const [first] = need(w), q = quickNames(table[w])[0];
+      const full = (over) => make(w, need(w), { ...hand, title: table[w].fullTitle ?? "x", ...over, id: 6 }), again = (over) => make(w, [], { attempt: 2, id: 5, ...over });
+      const shapes = {
+        "its repeat waits without jobs": { status: "queued", conclusion: null, jobs: [] },
+        "its repeat is still planning": { status: "in_progress", conclusion: null, jobs: [{ name: first, conclusion: null }] },
+        "its repeat was cancelled while planning": { conclusion: "cancelled", jobs: [{ name: first, conclusion: "cancelled" }, { name: q, conclusion: "skipped" }] },
+        "its repeat was cancelled without jobs": { conclusion: "cancelled", jobs: [] },
+      };
+      return [
+        ...Object.entries(shapes).flatMap(([n, shape]) => [
+          [`${w}: ${n}, then a full run`, ask(w, [again(shape), full(later)]), "waiting"],
+          [`${w}: a full run, then ${n}`, ask(w, [full({}), again({ ...shape, ...later })]), "waiting"],
+        ]),
+        [`${w}: the repeat passed, then a full run`, ask(w, [short(w, "success", { attempt: 3, id: 5 }), full(later)]), "green"],
+        [`${w}: a full run, then the repeat passed`, ask(w, [full({}), short(w, "success", { attempt: 3, id: 5, ...later })]), "green"],
+        [`${w}: a repeat that was planned as full holds nothing`, ask(w, [make(w, [...need(w)], { attempt: 2, id: 5, jobs: [...ok(need(w)), { name: q, conclusion: "skipped" }] }), full(later)]), "green"],
+      ];
+    }),
+    ["a first run cancelled while planning, then a full run", ask(A, [make(A, [], { conclusion: "cancelled" }), make(A, need(A), { ...hand, ...later, id: 6 })]), "green"],
+    ["a red quick check, a newer one cancelled while planning, and a full run", ask(A, [short(A, "failure"), make(A, [], { ...later, conclusion: "cancelled", id: 5 }), make(A, need(A), { ...hand, ...later, id: 6 })]), "red"],
     ["a red quick check, a newer one passed, and a full run", ask(A, [short(A, "failure"), short(A, "success", { ...later, id: 5 }), make(A, need(A), { ...hand, ...later, id: 6 })]), "green"],
     ["a red quick check of another head doesn't hold", ask(A, [short(A, "failure", { headSha: O }), make(A, need(A), { ...hand, ...later })]), "green"],
     ["a red full run isn't hidden by a green short one", ask(A, [make(A, need(A), { ...hand, ...red(A) }), short(A, "success", later)]), "red"],
