@@ -4,7 +4,7 @@ import { prisma } from "../db.js";
 import { guardianPermissions, requireFamily, requireGuardianRead, requireParent } from "../middleware/requireFamily.js";
 import { computeWellbeingScore, currentIsoWeek, summarizeChildActivity } from "../lib/activitySummary.js";
 import { buildChildInsights } from "../lib/insightsV2.js";
-import { usageSeries, webHistory } from "../lib/usageModel.js";
+import { readFamilyUsageCalendar, usageSeriesReport, webHistory } from "../lib/usageModel.js";
 import { siteNamesEnabled } from "../lib/siteNames.js";
 
 const ActivityReportQuerySchema = z.object({
@@ -97,12 +97,20 @@ export async function reportsRoutes(app: FastifyInstance) {
   app.get("/usage", { preHandler: [requireParent, requireFamily({ param: "childId", model: "child", source: "query" })] }, async (req, reply) => {
     const parsed = UsageQuerySchema.safeParse(req.query ?? {});
     if (!parsed.success) return reply.code(400).send({ error: parsed.error.flatten() });
-    const days = await usageSeries(parsed.data.childId, parsed.data.days);
+    const calendar = await readFamilyUsageCalendar(parsed.data.childId);
+    const { series: days, archiveTail, archiveOverlaps, totalMinutes } = await usageSeriesReport(
+      parsed.data.childId,
+      parsed.data.days,
+      new Date(),
+      calendar,
+    );
     return {
       childId: parsed.data.childId,
       days: parsed.data.days,
-      totalMinutes: days.reduce((n, d) => n + d.minutes, 0),
+      totalMinutes,
       series: days,
+      archiveOverlaps,
+      ...(archiveTail ? { archiveTail } : {}),
     };
   });
 

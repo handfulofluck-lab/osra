@@ -29,7 +29,7 @@ const registerBody = {
   displayName: "Demo Parent",
   familyName: "Demo Family",
   region: "US",
-  // ADR-0043 D3: required — an account may not exist without its acceptance row.
+  // ADR-0059 D3: required — an account may not exist without its acceptance row.
   consents: SIGNUP_CONSENTS,
 };
 
@@ -145,7 +145,7 @@ const confirmReset = (app: FastifyInstance, token: string, password = "NewCorrec
  * By field, not by count: since ADR-0032 `invalidateSessionsBefore` increments
  * `Parent.sessionVersion` through the same `prisma.parent.update`, so "how many times was a parent
  * updated" stopped being one fact — `/reset/confirm` writes the password *and* the counter, and
- * `/mfa/enroll` writes the secret *and* the counter. The assertions below are about the first write,
+ * `/mfa/verify` writes the secret *and* the counter. The assertions below are about the first write,
  * so they select it and count it; a bare `toHaveBeenCalledTimes(1)` would be counting two different
  * facts and could pass or fail for the wrong reason.
  */
@@ -385,29 +385,24 @@ describe("auth routes", () => {
 
   it("enrolls and verifies MFA TOTP", async () => {
     const app = await buildApp(authRoutes, "/v1/auth");
-    let storedSecret = "";
-    prismaMock.parent.update.mockImplementation(({ data }: { data: Record<string, unknown> }) => {
-      if (typeof data.mfaSecret === "string") storedSecret = data.mfaSecret;
-      return Promise.resolve({ id: "parent-1", email: registerBody.email });
-    });
-    prismaMock.parent.findUnique.mockImplementation(() =>
-      Promise.resolve({ id: "parent-1", mfaSecret: storedSecret }),
-    );
+    const redis = wireRedisStore();
+    const parent = { id: "parent-1", email: registerBody.email, passwordHash: await argon2.hash(PASSWORD), mfaEnabled: false, mfaSecret: null as string | null };
+    prismaMock.parent.update.mockImplementation(async ({ data }: { data: Record<string, unknown> }) => Object.assign(parent, data));
+    prismaMock.parent.findUnique.mockImplementation(async () => ({ ...parent }));
 
     const enroll = await app.inject({
       method: "POST",
       url: "/v1/auth/mfa/enroll",
       headers: authHeader(app),
-      payload: {},
+      payload: { password: PASSWORD },
     });
     expect(enroll.statusCode).toBe(200);
     const { secret, otpauthUrl } = enroll.json();
     expect(secret).toMatch(/^[A-Z2-7]{32}$/);
     expect(otpauthUrl).toContain(`secret=${secret}`);
-    // ADR-0014: the row holds the ENCRYPTED secret, never the plaintext the authenticator app gets.
-    expect(storedSecret).not.toBe(secret);
-    expect(storedSecret.startsWith("enc1:")).toBe(true);
-    expect(decryptSecret(storedSecret)).toBe(secret);
+    // #894: nothing in the account changes before a code from the new authenticator is accepted.
+    expect(prismaMock.parent.update).not.toHaveBeenCalled();
+    expect(JSON.stringify([...redis.store.values()])).not.toContain(secret);
 
     // Wrong code is rejected.
     const wrong = await app.inject({
@@ -417,77 +412,53 @@ describe("auth routes", () => {
       payload: { code: "000000" },
     });
     expect(wrong.statusCode).toBe(401);
+    expect(parent.mfaSecret).toBeNull();
 
     // Correct current-window code enables MFA.
     const counter = Math.floor(Date.now() / 1000 / 30);
-    const code = totpAtCounter(secret, counter);
     const verify = await app.inject({
       method: "POST",
       url: "/v1/auth/mfa/verify",
       headers: authHeader(app),
-      payload: { code },
+      payload: { code: totpAtCounter(secret, counter) },
     });
     expect(verify.statusCode).toBe(200);
     expect(verify.json()).toMatchObject({ ok: true, mfaEnabled: true });
+    // ADR-0014: the row holds the ENCRYPTED secret, never the plaintext the authenticator app gets.
+    expect(parent.mfaSecret!.startsWith("enc1:")).toBe(true);
+    expect(decryptSecret(parent.mfaSecret)).toBe(secret);
     await app.close();
   });
 
-  it("replacing an existing MFA secret requires re-authentication (password or current TOTP)", async () => {
+  it("#894: a new authenticator needs the password and a current code from the old one", async () => {
     const app = await buildApp(authRoutes, "/v1/auth");
-    const passwordHash = await argon2.hash(PASSWORD);
+    wireRedisStore();
     const oldSecret = "JBSWY3DPEHPK3PXP";
     prismaMock.parent.findUnique.mockResolvedValue({
       id: "parent-1",
       email: registerBody.email,
-      passwordHash,
+      passwordHash: await argon2.hash(PASSWORD),
       mfaSecret: oldSecret,
       mfaEnabled: true,
     });
-    prismaMock.parent.update.mockResolvedValue({ id: "parent-1", email: registerBody.email });
+    const code = totpAtCounter(oldSecret, Math.floor(Date.now() / 1000 / 30));
+    const enroll = (payload: Record<string, unknown>) =>
+      app.inject({ method: "POST", url: "/v1/auth/mfa/enroll", headers: authHeader(app), payload });
 
-    const h = authHeader(app);
-    // A bare session token can no longer rebind the second factor.
-    const noReauth = await app.inject({ method: "POST", url: "/v1/auth/mfa/enroll", headers: h, payload: {} });
-    expect(noReauth.statusCode).toBe(401);
-    expect(noReauth.json().error).toBe("reauth_required");
-    const wrongPassword = await app.inject({
-      method: "POST",
-      url: "/v1/auth/mfa/enroll",
-      headers: h,
-      payload: { password: "WrongHorseBatteryStaple!" },
-    });
-    expect(wrongPassword.statusCode).toBe(401);
-    expect(wrongPassword.json().error).toBe("reauth_required");
-    const wrongCode = await app.inject({ method: "POST", url: "/v1/auth/mfa/enroll", headers: h, payload: { code: "000000" } });
-    expect(wrongCode.statusCode).toBe(401);
+    const refused = [{}, { password: PASSWORD }, { code }, { password: "WrongHorseBatteryStaple!", code }, { password: PASSWORD, code: "000000" }];
+    for (const payload of refused) {
+      const res = await enroll(payload);
+      expect(res.statusCode).toBe(401);
+      expect(res.json()).toEqual({ error: "reauth_required" });
+    }
+    const ok = await enroll({ password: PASSWORD, code });
+    expect(ok.statusCode).toBe(200);
+    expect(ok.json().secret).toMatch(/^[A-Z2-7]{32}$/);
+    expect(ok.json().secret).not.toBe(oldSecret);
     expect(prismaMock.parent.update).not.toHaveBeenCalled();
 
-    // The account password is enough to rotate the secret.
-    const byPassword = await app.inject({
-      method: "POST",
-      url: "/v1/auth/mfa/enroll",
-      headers: h,
-      payload: { password: PASSWORD },
-    });
-    expect(byPassword.statusCode).toBe(200);
-    expect(byPassword.json().secret).toMatch(/^[A-Z2-7]{32}$/);
-    expect(byPassword.json().secret).not.toBe(oldSecret);
-    expect(prismaMock.parent.update).toHaveBeenCalledWith({
-      where: { id: "parent-1" },
-      data: { mfaSecret: expect.stringMatching(/^enc1:/) },
-    });
-
-    // A current TOTP code from the existing authenticator is the alternative.
-    prismaMock.parent.update.mockClear();
-    const counter = Math.floor(Date.now() / 1000 / 30);
-    const byCode = await app.inject({
-      method: "POST",
-      url: "/v1/auth/mfa/enroll",
-      headers: h,
-      payload: { code: totpAtCounter(oldSecret, counter) },
-    });
-    expect(byCode.statusCode).toBe(200);
-    expect(parentWritesOf("mfaSecret")).toHaveLength(1);
+    // The same code can't be used a second time.
+    expect((await enroll({ password: PASSWORD, code })).statusCode).toBe(401);
     await app.close();
   });
 
@@ -575,8 +546,13 @@ describe("auth routes", () => {
 
   it("rejects an expired TOTP code outside the ±1 step window (401)", async () => {
     const app = await buildApp(authRoutes, "/v1/auth");
-    const secret = "JBSWY3DPEHPK3PXP";
-    prismaMock.parent.findUnique.mockResolvedValue({ id: "parent-1", mfaSecret: secret });
+    wireRedisStore();
+    prismaMock.parent.findUnique.mockResolvedValue({
+      id: "parent-1", email: registerBody.email, passwordHash: await argon2.hash(PASSWORD), mfaEnabled: false, mfaSecret: null,
+    });
+    const secret = (await app.inject({
+      method: "POST", url: "/v1/auth/mfa/enroll", headers: authHeader(app), payload: { password: PASSWORD },
+    })).json().secret as string;
 
     // A code from several steps ago must not verify; skip astronomically unlikely
     // collisions with the current ±1 window.
@@ -1027,11 +1003,44 @@ describe("auth routes", () => {
     const failed = await confirmReset(app, token);
     expect(failed.statusCode).toBe(503);
     expect(failed.json().error).toBe("reset_unavailable");
-    expect(prismaMock.parent.findUnique).toHaveBeenCalledTimes(1);
+    // No re-read of the account to classify the error: the only later read is the sessions-version load
+    // that the password write now commits together with (osra-security#151), never a whole-row lookup.
+    const laterReads = prismaMock.parent.findUnique.mock.calls.slice(1).map((c: unknown[]) => c[0]);
+    expect(laterReads).toEqual([{ where: { id: "parent-1" }, select: { sessionVersion: true } }]);
     expect(store.get(`reset:${claims.jti}`)).toBe("parent-1");
 
     const retry = await confirmReset(app, token);
     expect(retry.statusCode).toBe(200);
+  });
+
+  // osra-security#151 (the session fence point from private review): the reset's new hash and the sessions-version
+  // bump that ends every session are one transaction. Mutant: write the hash in its own `$transaction` and run
+  // `revokeAllRefreshTokens(sub)` after it (the old order), and the two writes land in different transactions.
+  it("#151: a reset writes the new hash in the same transaction as the sessions-version bump", async () => {
+    const app = await buildApp(authRoutes, "/v1/auth");
+    wireRedisStore();
+    prismaMock.parent.findUnique.mockResolvedValue({ id: "parent-1", familyId: "fam-1", email: registerBody.email, passwordHash: await argon2.hash(PASSWORD), sessionVersion: 0 });
+    const token = await requestResetToken(app);
+    let txCount = 0;
+    let currentTx: number | null = null;
+    prismaMock.$transaction.mockImplementation(async (arg: unknown) => {
+      if (typeof arg !== "function") return Promise.all(arg as Promise<unknown>[]);
+      const outer = currentTx;
+      currentTx = ++txCount;
+      try { return await (arg as (tx: unknown) => unknown)(prismaMock); } finally { currentTx = outer; }
+    });
+    const seen: { fields: string[]; tx: number | null }[] = [];
+    prismaMock.parent.update.mockImplementation(async ({ data }: { data: Record<string, unknown> }) => {
+      seen.push({ fields: Object.keys(data), tx: currentTx });
+      return { id: "parent-1", sessionVersion: 1 };
+    });
+    const res = await confirmReset(app, token);
+    expect(res.statusCode).toBe(200);
+    const hashWrite = seen.find((w) => w.fields.includes("passwordHash"));
+    const bump = seen.find((w) => w.fields.includes("sessionVersion"));
+    expect(hashWrite?.tx).not.toBeNull();
+    expect(hashWrite?.tx).toBe(bump?.tx);
+    await app.close();
   });
 
   // #167 review, blocker 2: a Prisma-shaped error from the update used to be rethrown, and server.ts's
@@ -1113,7 +1122,7 @@ describe("auth routes", () => {
         "\nInvalid `prisma.parent.update()` invocation:\n\nCan't reach database server at `localhost:5432`",
         { code: "P1001", clientVersion: "5.14.0" },
       );
-    prismaMock.parent.update.mockRejectedValueOnce(outage());
+    prismaMock.parent.update.mockRejectedValue(outage());
     // "Any subsequent call rejects": if the route re-reads the parent to classify the error, that
     // read fails too, and a `.catch(() => null)` would answer 404 here.
     prismaMock.parent.findUnique.mockRejectedValue(outage());
@@ -1916,7 +1925,7 @@ describe("auth routes", () => {
       const refresh = (refreshToken: string) =>
         app.inject({ method: "POST", url: "/v1/auth/token/refresh", payload: { refreshToken } });
 
-      const enroll = await app.inject({ method: "POST", url: "/v1/auth/mfa/enroll", headers: { authorization: `Bearer ${phoneA.token}` }, payload: {} });
+      const enroll = await app.inject({ method: "POST", url: "/v1/auth/mfa/enroll", headers: { authorization: `Bearer ${phoneA.token}` }, payload: { password: PASSWORD } });
       expect(enroll.statusCode).toBe(200);
       const code = totpAtCounter(enroll.json().secret as string, Math.floor(Date.now() / 1000 / 30));
       const verify = await app.inject({ method: "POST", url: "/v1/auth/mfa/verify", headers: { authorization: `Bearer ${phoneA.token}` }, payload: { code } });
@@ -2030,10 +2039,10 @@ describe("auth routes", () => {
         method: "POST",
         url: "/v1/auth/mfa/enroll",
         headers: { authorization: `Bearer ${token0}` },
-        payload: {},
+        payload: { password: PASSWORD },
       });
       expect(enrollRes.statusCode).toBe(200);
-      const totpSecret = enrollRes.json().secret as string;
+      let totpSecret = enrollRes.json().secret as string;
       const counterNow = Math.floor(Date.now() / 1000 / 30);
 
       // Pre-commit failure path: if the MFA + recovery-hash + `sessionVersion` transaction fails before commit,
@@ -2069,6 +2078,13 @@ describe("auth routes", () => {
       // Post-commit failure path: once the MFA + recovery-hash + `sessionVersion` transaction commits, even if
       // both `parentPushToken.deleteMany` AND Redis reconciliation (`incrby`) fail, `/mfa/verify` returns 200 + all 10 codes,
       // drops the stale cache marker via `DEL`, and fences pre-MFA push rows.
+      // #894: the new secret belongs to the session that asked, and this is a new one, so it asks again.
+      totpSecret = (await app.inject({
+        method: "POST",
+        url: "/v1/auth/mfa/enroll",
+        headers: { authorization: `Bearer ${token0Rotated}` },
+        payload: { password: PASSWORD },
+      })).json().secret as string;
       const totpCode = totpAtCounter(totpSecret, counterNow);
       prismaMock.parentPushToken.deleteMany.mockRejectedValueOnce(new Error("transient push cleanup failure"));
       redis.incrby.mockRejectedValueOnce(new Error("OOM command not allowed"));

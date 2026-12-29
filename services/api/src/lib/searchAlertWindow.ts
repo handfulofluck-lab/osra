@@ -4,6 +4,7 @@ import { getRedis } from "../redis.js";
 import { publishFamilyEvent } from "../realtime/gateway.js";
 import { storeAlertOnce } from "./alerts.js";
 import { notifyParentsOfAlert } from "./push/notify.js";
+import { addEventNotices, newestMessageTime, parseMessageTime, type MessageTime } from "./socialAlertWindow.js";
 
 /** #1517: 5-minute alert throttle & aggregation window per (child, engine). */
 export const SEARCH_ALERT_THROTTLE_SECONDS = 300;
@@ -112,6 +113,8 @@ export interface RecordFlaggedSearchAlertInput {
   concernTypes: string[];
   childName?: string;
   sourceEventId?: string;
+  /** When the phone read the search, for the parent. Absent when the phone gave no time. */
+  message?: MessageTime;
   now?: Date;
 }
 
@@ -147,14 +150,25 @@ export async function recordFlaggedSearchAlert(
 
   const createFreshAlert = async (db: Prisma.TransactionClient): Promise<RecordFlaggedSearchAlertOutcome> => {
     const sourceEventIds = input.sourceEventId ? [input.sourceEventId] : [];
+    const isInApp = engineLower === "in_app";
+    const isGoogleApp = engineLower === "google_app";
+    const engineFallbackLabel = isGoogleApp ? "Google app" : input.engine;
     const stored = await storeAlertOnce({
       childId: input.childId,
       familyId: input.familyId,
       deviceId: input.deviceId,
       severity: input.severity,
       category: normalizedConcerns.includes("self_harm") ? "self_harm" : "ai_concern",
-      title: `Search query concern on ${input.engine}`,
-      body: `A concerning search was conducted on ${input.engine}`,
+      title: isInApp
+        ? "Search query concern inside an app"
+        : isGoogleApp
+          ? "Search query concern in the Google app"
+          : `Search query concern on ${engineFallbackLabel}`,
+      body: isInApp
+        ? "A concerning search was made inside an app."
+        : isGoogleApp
+          ? "A concerning search was made in the Google app."
+          : `A concerning search was conducted on ${engineFallbackLabel}`,
       bodyKey: "alertBodySearchFlagged",
       params: { engine: input.engine },
       metadata: {
@@ -163,7 +177,9 @@ export async function recordFlaggedSearchAlert(
         // osra-security#123: the full search URL can hold the query, so it is never stored on the alert.
         ...(input.sourceEventId ? { primarySocialEventId: input.sourceEventId, latestSourceEventId: input.sourceEventId } : {}),
         ...(sourceEventIds.length > 0 ? { sourceEventIds } : {}),
+        ...addEventNotices(null, [input.sourceEventId]),
         flaggedCount: 1,
+        ...(input.message ? { newestMessage: input.message } : {}),
       },
       childName: input.childName,
     }, db);
@@ -259,7 +275,16 @@ export async function recordFlaggedSearchAlert(
     ...(primarySocialEventId ? { primarySocialEventId } : {}),
     ...(latestSourceEventId ? { latestSourceEventId } : {}),
     ...(nextSourceEventIds.length > 0 ? { sourceEventIds: nextSourceEventIds } : {}),
+    // Which searches are counted here, by the name the chat alerts use (#1603). `sourceEventIds` keeps only 25.
+    ...(input.sourceEventId
+      ? { appliedDeferredIds: [...(Array.isArray(existingMeta.appliedDeferredIds) ? existingMeta.appliedDeferredIds : []), input.sourceEventId].slice(-100) }
+      : {}),
+    ...(escalated ? addEventNotices(existingMeta, [input.sourceEventId]) : {}),
     flaggedCount: nextFlaggedCount,
+    // Null as soon as one search of the alert has no time, because then nobody knows which is the newest.
+    ...(existingMeta.newestMessage
+      ? { newestMessage: newestMessageTime([parseMessageTime(existingMeta.newestMessage), input.message]) ?? null }
+      : {}),
   };
 
   const updated = await db.alert.update({

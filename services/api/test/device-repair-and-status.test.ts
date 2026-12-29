@@ -280,12 +280,13 @@ function wireDeviceStore(
       where,
       data,
     }: {
-      where: { deviceId: string; status?: { in: string[] } };
+      where: { deviceId: string; type?: string; status?: { in: string[] } };
       data: Partial<StoredCommand>;
     }) => {
       let count = 0;
       for (const c of commands) {
         if (c.deviceId !== where.deviceId) continue;
+        if (where.type && c.type !== where.type) continue;
         if (where.status?.in && !where.status.in.includes(c.status)) continue;
         Object.assign(c, data);
         count++;
@@ -416,7 +417,9 @@ describe("#1409 + osra-security#114: exact-match re-pair retirement, history pre
     const notice = alerts[0]!;
     expect(notice.category).toBe("tamper");
     expect(notice.severity).toBe("warning");
-    expect(String(notice.body)).toContain("SM-F721B");
+    // #2167: it is the same device, so neither text may speak of a new one that replaced another.
+    expect(notice.title).toBe("A device was connected again");
+    expect(String(notice.body)).toMatch(/^.*SM-F721B.* was connected to OSRA again, and its older entry was removed\./);
     expect((notice.metadata as Record<string, unknown>).type).toBe("device_replaced");
     expect((notice.metadata as Record<string, unknown>).replacedDeviceId).toBe("dev-old");
     expect(JSON.stringify(notice)).not.toContain(FP_FLIP_A);
@@ -585,8 +588,20 @@ describe("#1409 + osra-security#114: exact-match re-pair retirement, history pre
     // Location AND command history survived deletion; pending/delivered commands expired so stale locks never fire.
     expect(pings).toEqual([{ id: "p-1", childId: "child-1", deviceId: "dev-new", lat: 25.2, lng: 55.3 }]);
     expect(commands).toEqual([
-      { id: "cmd-pending", deviceId: "dev-new", type: "lock", status: "expired" },
-      { id: "cmd-delivered", deviceId: "dev-new", type: "pause_internet", status: "expired" },
+      {
+        id: "cmd-pending",
+        deviceId: "dev-new",
+        type: "lock",
+        status: "expired",
+        result: { reason: "not_delivered", cause: "device_repaired", supersededDeviceId: "dev-old" },
+      },
+      {
+        id: "cmd-delivered",
+        deviceId: "dev-new",
+        type: "pause_internet",
+        status: "expired",
+        result: { reason: "not_delivered", cause: "device_repaired", supersededDeviceId: "dev-old" },
+      },
       { id: "cmd-acked", deviceId: "dev-new", type: "ring", status: "acked" },
     ]);
 
@@ -832,7 +847,7 @@ describe("#1409: stale or PIN-removed device never keeps showing 'online' on par
             device_admin: "granted",
             web_filter: "granted",
             location: "granted",
-            private_dns: "granted",
+            private_dns: "granted", battery: "granted",
           },
           features: {},
         },

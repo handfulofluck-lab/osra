@@ -8,6 +8,10 @@
 # crashed in FullUpdatePolicy's static init ("Cannot serialize abstract class"), so no phone could update.
 -keep class com.familyshield.agent.update.FullUpdateManifest { *; }
 -keepclassmembers class com.familyshield.agent.update.FullUpdateManifest { *; }
+# Issue #1729: SealedUsageBatch is persisted via Moshi's reflective KotlinJsonAdapterFactory before
+# the first HTTP send so dropped responses replay the exact windowIds and contents.
+-keep class com.familyshield.agent.telemetry.SealedUsageBatch { *; }
+-keepclassmembers class com.familyshield.agent.telemetry.SealedUsageBatch { *; }
 -keep class kotlin.Metadata { *; }
 -keep class kotlin.reflect.jvm.internal.** { *; }
 -dontwarn kotlin.reflect.jvm.internal.**

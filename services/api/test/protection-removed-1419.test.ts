@@ -26,7 +26,7 @@ const ALL_REQUIRED = {
   device_admin: "granted",
   web_filter: "granted",
   location: "granted",
-  private_dns: "granted",
+  private_dns: "granted", battery: "granted",
 } as const;
 
 function android(grants: Capabilities["grants"]): Capabilities {
@@ -233,7 +233,15 @@ describe("#1419 protection removed — telemetry keeps it off the online list", 
     expect(res.statusCode).toBe(202);
     expect(prismaMock.device.updateMany).toHaveBeenCalledWith(
       expect.objectContaining({
-        where: { id: "dev-1", protectionRemovedAt: removedAt },
+        where: {
+          id: "dev-1",
+          protectionRemovedAt: removedAt,
+          OR: [
+            { protectionRemovedReason: null },
+            { protectionRemovedReason: { not: "unpaired_by_parent_pin" } },
+            { protectionRemovedAt: { lte: expect.any(Date) } },
+          ],
+        },
         data: expect.objectContaining({ status: "online", protectionRemovedAt: null, protectionRemovedReason: null }),
       }),
     );

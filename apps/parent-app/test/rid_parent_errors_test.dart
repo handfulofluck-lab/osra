@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:intl/date_symbol_data_local.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:familyshield_parent/api/permission_errors.dart';
@@ -21,10 +22,12 @@ import 'fake_api_client.dart';
 import 'test_app.dart';
 
 void main() {
+  installNoopLocalNotifications();
   TestWidgetsFlutterBinding.ensureInitialized();
   final en = lookupAppLocalizations(const Locale('en'));
 
   setUp(() {
+    installNoopLocalNotifications();
     FlutterSecureStorage.setMockInitialValues({});
     SharedPreferences.setMockInitialValues({kOnboardingCompleteKey: true});
   });
@@ -72,6 +75,31 @@ void main() {
         en.mfaTooManyAttempts,
       );
       expect(friendlyErrorText(en, StateError('secret stack trace'), () => en.familyLoadFailed), en.familyLoadFailed);
+    });
+
+    test('the 24 hours after a completed reset say from when it works again', () async {
+      await initializeDateFormatting();
+      final opts = RequestOptions(path: '/v1/family', method: 'DELETE');
+      DioException refused(int status, Map<String, dynamic> body) => DioException(
+            requestOptions: opts,
+            response: Response(requestOptions: opts, statusCode: status, data: body),
+            type: DioExceptionType.badResponse,
+          );
+      // 17 seconds past 14:29 on this phone: the wait is over at the time shown, so it says 14:30.
+      final until = DateTime(2026, 12, 29, 14, 29, 17).toUtc().toIso8601String();
+      final body = {'error': 'recent_two_step_reset', 'retryAt': until};
+      final text = waitAfterResetText(en, refused(409, body))!;
+      expect(text, startsWith('Two-step verification was reset on your account.'));
+      expect(text, contains('Dec 29, 2026'));
+      expect(text, contains('14:30'));
+      expect(friendlyErrorText(en, refused(409, body), () => 'fallback'), text);
+      for (final other in [
+        refused(400, body),
+        refused(409, {'error': 'consent_records_held', 'retryAt': until}),
+        refused(409, {'error': 'recent_two_step_reset'}),
+      ]) {
+        expect(waitAfterResetText(en, other), isNull);
+      }
     });
 
     testWidgets('alerts screen failure hides DioException/HTTP codes and offers Retry', (tester) async {

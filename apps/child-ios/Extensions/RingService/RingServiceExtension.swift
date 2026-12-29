@@ -27,8 +27,9 @@ final class RingServiceExtension: UNNotificationServiceExtension {
         guard let contentHandler else { return }
         self.contentHandler = nil
         bestAttemptContent = nil
-        content.title = L10n.tr("ring_notification_title")
-        content.body = L10n.tr("ring_notification_body")
+        let language = ShieldText.resolvedLanguage()
+        content.title = L10n.tr("ring_notification_title", language: language)
+        content.body = L10n.tr("ring_notification_body", language: language)
         // Preserve the server-supplied bundled sound (`ring.wav`). If the payload carried no sound,
         // fall back to the default so the time-sensitive alert is still audible.
         if content.sound == nil {

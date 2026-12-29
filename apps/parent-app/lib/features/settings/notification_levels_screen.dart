@@ -25,6 +25,7 @@ class NotificationLevelsScreen extends ConsumerWidget {
     'sos',
     'tamper',
     'self_harm',
+    'helpline_visit',
     'grooming',
     'cyberbullying',
     'ai_concern',
@@ -36,7 +37,9 @@ class NotificationLevelsScreen extends ConsumerWidget {
   static IconData iconFor(String category) => switch (category) {
         'sos' => Icons.sos_outlined,
         'tamper' => Icons.shield_outlined,
+        'device_pin_reset' => Icons.pin_outlined,
         'self_harm' => Icons.health_and_safety_outlined,
+        'helpline_visit' => Icons.support_outlined,
         'grooming' => Icons.report_outlined,
         'cyberbullying' => Icons.sentiment_dissatisfied_outlined,
         'ai_concern' => Icons.psychology_outlined,
@@ -44,13 +47,18 @@ class NotificationLevelsScreen extends ConsumerWidget {
         'gaming_chat' => Icons.sports_esports_outlined,
         'unknown_contact' => Icons.person_search_outlined,
         'web_threat' => Icons.public_off_outlined,
+        'suggestive_site' => Icons.language_outlined,
         'app_blocked' => Icons.block_outlined,
         'install_request' => Icons.get_app_outlined,
+        // #1066 Part E: a used app, not a download request — same family, different event.
+        'app_first_used' => Icons.play_circle_outline,
+        'update_declined' => Icons.system_update_alt_outlined,
         'vpn_detected' => Icons.vpn_lock_outlined,
         'screen_time_exceeded' => Icons.hourglass_bottom_outlined,
         'geofence' => Icons.place_outlined,
         'device_restarted' => Icons.restart_alt_outlined,
         'child_deleted' => Icons.person_remove_outlined,
+        'after_restore' => Icons.settings_backup_restore_outlined,
         _ => Icons.notifications_outlined,
       };
 
@@ -167,6 +175,8 @@ class _CategoryRow extends ConsumerWidget {
         context: context,
         builder: (ctx) => AlertDialog(
           key: ValueKey(off ? 'notifyLevelsOffDialog-$category' : 'notifyLevelsQuietDialog-$category'),
+          // Large text on a small phone doesn't fit: the title and the text scroll together above the buttons.
+          scrollable: true,
           title: Text(off ? l10n.notifyLevelsOffConfirmTitle(name) : l10n.notifyLevelsQuietConfirmTitle(name)),
           content: Text(off ? l10n.notifyLevelsOffConfirmBody : l10n.notifyLevelsQuietConfirmBody),
           actions: [

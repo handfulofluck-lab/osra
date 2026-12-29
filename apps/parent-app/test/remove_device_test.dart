@@ -125,6 +125,22 @@ void main() {
     expect(find.text('Pixel 7a'), findsOneWidget);
   });
 
+  testWidgets('in the 24 hours after a completed reset it says from when it works, and keeps the device', (tester) async {
+    await _pump(
+      tester,
+      deleteHandler: (_) => const FakeHttpError(409, {'error': 'recent_two_step_reset', 'retryAt': '2026-12-29T10:30:00.000Z'}),
+    );
+
+    await _openConfirmation(tester);
+    await tester.enterText(find.byKey(const ValueKey('removeDevicePasswordField')), 'SomePass!');
+    await tester.pump();
+    await tester.tap(find.byKey(const ValueKey('removeDeviceConfirmButton')));
+    await tester.pumpAndSettle();
+
+    expect(find.textContaining('Two-step verification was reset on your account.'), findsOneWidget);
+    expect(find.text('Pixel 7a'), findsOneWidget);
+  });
+
   testWidgets('MFA-enabled parent sees authenticator code field and sends normalized Arabic digits', (tester) async {
     final fixture = await _pump(tester, mfaEnabled: true);
 
@@ -181,7 +197,18 @@ void main() {
       parent: const {'role': 'guardian', 'permissions': <String>['alerts']},
     );
 
-    expect(find.byKey(const ValueKey('deviceActionsMenu-dev-1')), findsNothing);
+    // #1687 (UI/UX Bureau 7630200786): a view-only parent has the menu for "About this device" only;
+    // it never offers Remove or Rename, enabled or disabled.
+    final menu = find.byKey(const ValueKey('deviceActionsMenu-dev-1'));
+    expect(menu, findsOneWidget);
+    await tester.ensureVisible(menu);
+    await tester.pumpAndSettle();
+    await tester.tap(menu);
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('aboutDeviceMenuItem-dev-1')), findsOneWidget);
+    expect(find.byKey(const ValueKey('removeDeviceMenuItem-dev-1')), findsNothing);
+    expect(find.byKey(const ValueKey('renameDeviceMenuItem-dev-1')), findsNothing);
+    expect(find.text('Remove device'), findsNothing);
   });
 
   testWidgets('guardian with devices permission keeps Remove device', (tester) async {
@@ -199,7 +226,18 @@ void main() {
       parent: const {'role': 'co-parent', 'permissions': <String>['alerts']},
     );
 
-    expect(find.byKey(const ValueKey('deviceActionsMenu-dev-1')), findsNothing);
+    // #1687 (UI/UX Bureau 7630200786): a view-only parent has the menu for "About this device" only;
+    // it never offers Remove or Rename, enabled or disabled.
+    final menu = find.byKey(const ValueKey('deviceActionsMenu-dev-1'));
+    expect(menu, findsOneWidget);
+    await tester.ensureVisible(menu);
+    await tester.pumpAndSettle();
+    await tester.tap(menu);
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('aboutDeviceMenuItem-dev-1')), findsOneWidget);
+    expect(find.byKey(const ValueKey('removeDeviceMenuItem-dev-1')), findsNothing);
+    expect(find.byKey(const ValueKey('renameDeviceMenuItem-dev-1')), findsNothing);
+    expect(find.text('Remove device'), findsNothing);
   });
 
   testWidgets('co-parent with devices permission keeps Remove device', (tester) async {
@@ -282,7 +320,12 @@ void main() {
         await tester.pumpAndSettle();
         await tester.tap(find.byKey(const ValueKey('deviceActionsMenu-dev-1')));
         await tester.pumpAndSettle();
-        await tester.tap(find.text(locale.languageCode == 'ar' ? 'إزالة الجهاز' : 'Remove device'));
+        // #1687: with a third entry the menu is taller than this 320x568 screen at 3.1x text, so the
+        // parent scrolls the menu to reach Remove.
+        final removeEntry = find.text(locale.languageCode == 'ar' ? 'إزالة الجهاز' : 'Remove device');
+        await tester.ensureVisible(removeEntry);
+        await tester.pumpAndSettle();
+        await tester.tap(removeEntry);
         await tester.pumpAndSettle();
 
         // Item 1: full-screen page on compact viewport, not AlertDialog.

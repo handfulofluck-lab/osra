@@ -233,13 +233,18 @@ describeRedis("social alert window Lua rollover against real Redis (#1029)", () 
     };
 
     prismaMock.alert.findMany.mockResolvedValue([oldRow]);
-    prismaMock.alert.update.mockImplementation((async ({ data }: { data: Record<string, unknown> }) => ({
-      ...oldRow,
-      ...data,
-    })) as never);
+    prismaMock.alert.updateMany.mockResolvedValue({ count: 1 });
 
     const sweep = await runSocialAlertSummarySweep(new Date("2026-11-24T01:10:30.000Z"));
     expect(sweep.pushed.map((p) => p.alertId)).toEqual([oldAlertId]);
+    expect(prismaMock.alert.updateMany).toHaveBeenCalledWith(expect.objectContaining({
+      where: {
+        id: oldAlertId,
+        acknowledged: false,
+        attemptCount: oldRow.attemptCount,
+        metadata: { equals: oldRow.metadata },
+      },
+    }));
     // Real Redis evaluated SOCIAL_WINDOW_ROLLOVER_SCRIPT and kept the newer window intact.
     expect(await client.get(throttleKey)).toBe(newerState);
   });

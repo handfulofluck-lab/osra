@@ -1,10 +1,20 @@
 using FamilyShield.Agent.Services;
+using OSRA.Service.LockScreen;
 
 namespace OSRA.Service;
 
 internal static class ServiceHostComposition
 {
-    public static void ConfigureServices(IServiceCollection services, AgentConfig? config, RuntimeCoordinator? coordinator = null)
+#if DEBUG
+    internal const bool DefaultAllowEnvironmentOverrides = true;
+#else
+    internal const bool DefaultAllowEnvironmentOverrides = false;
+#endif
+
+    public static void ConfigureServices(
+        IServiceCollection services,
+        RuntimeCoordinator? coordinator = null,
+        bool allowEnvironmentOverrides = DefaultAllowEnvironmentOverrides)
     {
         services.AddSingleton<IInteractiveSessionSource, WtsInteractiveSessionSource>();
         services.AddSingleton<INativeProcessLauncher, NativeProcessLauncher>();
@@ -14,13 +24,8 @@ internal static class ServiceHostComposition
         services.AddSingleton<TraySupervisor>();
         services.AddSingleton<ITrayProcessRegistry>(provider => provider.GetRequiredService<TraySupervisor>());
         services.AddHostedService(provider => provider.GetRequiredService<TraySupervisor>());
-        if (config is not null)
-        {
-            DesktopRuntime.AddService(services, config);
-            return;
-        }
 
-        var transportConfig = new AgentConfig { ApiBase = AgentConfig.ProductionApiBase };
+        var transportConfig = AgentConfig.CreateUnpairedTransport(allowEnvironmentOverrides);
         services.AddSingleton(transportConfig);
         if (coordinator is null)
         {
@@ -32,15 +37,14 @@ internal static class ServiceHostComposition
             services.AddSingleton(coordinator);
             services.AddHostedService<RuntimeCoordinator>(_ => coordinator);
         }
-        services.AddSingleton(serviceProvider => new TrayServerEvents
-        {
-            PairingComplete = (sessionId, ct) => serviceProvider.GetRequiredService<RuntimeCoordinator>().StartPairedRuntime(sessionId, ct),
-            Capabilities = (report, ct) =>
-            {
-                serviceProvider.GetRequiredService<DesktopCapabilitiesStore>().Update(report);
-                return Task.CompletedTask;
-            },
-        });
+        services.AddSingleton(serviceProvider => new ServicePairing(AppContext.BaseDirectory, allowEnvironmentOverrides,
+            (sessionId, ct) => serviceProvider.GetRequiredService<RuntimeCoordinator>().StartPairedRuntime(sessionId, ct),
+            serviceProvider.GetRequiredService<PinTries>(), serviceProvider.GetRequiredService<ILogger<ServicePairing>>()));
+        services.AddSingleton(serviceProvider => DesktopRuntime.Events(serviceProvider, serviceProvider.GetRequiredService<ServicePairing>()));
         DesktopRuntime.AddServiceTransport(services, transportConfig);
+        DesktopRuntime.AddPinTries(services);
+        services.AddHostedService<RemovalPipe>();
+        services.AddSingleton<LockScreenHost>();
+        services.AddHostedService(provider => provider.GetRequiredService<LockScreenHost>());
     }
 }

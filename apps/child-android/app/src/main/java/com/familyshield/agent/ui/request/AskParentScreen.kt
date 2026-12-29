@@ -2,6 +2,7 @@ package com.familyshield.agent.ui.request
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -177,7 +178,7 @@ fun AskParentScreen(
                             text = copy.title,
                             modifier = Modifier.weight(1f).padding(end = spaces.sm),
                             style = MaterialTheme.typography.headlineSmall.copy(
-                                textDirection = TextDirection.Content,
+                                textDirection = TextDirection.Unspecified,
                             ),
                             color = palette.ink,
                         )
@@ -188,7 +189,7 @@ fun AskParentScreen(
                             Text(
                                 text = copy.closeLabel,
                                 style = MaterialTheme.typography.labelLarge.copy(
-                                    textDirection = TextDirection.Content,
+                                    textDirection = TextDirection.Unspecified,
                                 ),
                                 color = palette.primary,
                             )
@@ -213,7 +214,7 @@ fun AskParentScreen(
                                 Text(
                                     text = copy.replyTitle,
                                     style = MaterialTheme.typography.titleMedium.copy(
-                                        textDirection = TextDirection.Content,
+                                        textDirection = TextDirection.Unspecified,
                                     ),
                                     color = if (isGranted) palette.ok else palette.onWarnContainer,
                                 )
@@ -221,7 +222,7 @@ fun AskParentScreen(
                                     Text(
                                         text = line,
                                         style = MaterialTheme.typography.bodyMedium.copy(
-                                            textDirection = TextDirection.Content,
+                                            textDirection = TextDirection.Unspecified,
                                         ),
                                         color = if (isGranted) palette.ink else palette.onWarnContainer,
                                     )
@@ -245,13 +246,13 @@ fun AskParentScreen(
                                 Text(
                                     text = copy.pendingTitle,
                                     style = MaterialTheme.typography.titleMedium.copy(
-                                        textDirection = TextDirection.Content,
+                                        textDirection = TextDirection.Unspecified,
                                     ),
                                 )
                                 Text(
                                     text = copy.pendingSentLine,
                                     style = MaterialTheme.typography.bodySmall.copy(
-                                        textDirection = TextDirection.Content,
+                                        textDirection = TextDirection.Unspecified,
                                     ),
                                 )
                                 Surface(
@@ -264,7 +265,7 @@ fun AskParentScreen(
                                         modifier = Modifier.padding(horizontal = spaces.md, vertical = spaces.xs),
                                         style = MaterialTheme.typography.labelMedium.copy(
                                             fontWeight = FontWeight.SemiBold,
-                                            textDirection = TextDirection.Content,
+                                            textDirection = TextDirection.Unspecified,
                                         ),
                                     )
                                 }
@@ -281,7 +282,7 @@ fun AskParentScreen(
                                 text = copy.noDailyLimitLine,
                                 modifier = Modifier.padding(spaces.lg),
                                 style = MaterialTheme.typography.bodyMedium.copy(
-                                    textDirection = TextDirection.Content,
+                                    textDirection = TextDirection.Unspecified,
                                 ),
                                 color = palette.muted,
                             )
@@ -292,7 +293,7 @@ fun AskParentScreen(
                             text = copy.questionLabel,
                             style = MaterialTheme.typography.labelMedium.copy(
                                 fontWeight = FontWeight.SemiBold,
-                                textDirection = TextDirection.Content,
+                                textDirection = TextDirection.Unspecified,
                             ),
                             color = palette.muted,
                         )
@@ -351,21 +352,21 @@ fun AskParentScreen(
                                     text = copy.previewEyebrow,
                                     style = MaterialTheme.typography.labelMedium.copy(
                                         fontWeight = FontWeight.SemiBold,
-                                        textDirection = TextDirection.Content,
+                                        textDirection = TextDirection.Unspecified,
                                     ),
                                     color = palette.muted,
                                 )
                                 Text(
                                     text = activeOption.previewSentence,
                                     style = MaterialTheme.typography.titleMedium.copy(
-                                        textDirection = TextDirection.Content,
+                                        textDirection = TextDirection.Unspecified,
                                     ),
                                     color = palette.ink,
                                 )
                                 Text(
                                     text = copy.goesToLine,
                                     style = MaterialTheme.typography.bodySmall.copy(
-                                        textDirection = TextDirection.Content,
+                                        textDirection = TextDirection.Unspecified,
                                     ),
                                     color = palette.muted,
                                 )
@@ -399,7 +400,7 @@ fun AskParentScreen(
                                     text = copy.sendFailedLine,
                                     modifier = Modifier.padding(horizontal = spaces.md, vertical = spaces.sm),
                                     style = MaterialTheme.typography.bodySmall.copy(
-                                        textDirection = TextDirection.Content,
+                                        textDirection = TextDirection.Unspecified,
                                     ),
                                     textAlign = TextAlign.Center,
                                 )
@@ -424,7 +425,7 @@ fun AskParentScreen(
                             Text(
                                 text = if (isSending) copy.sendingButtonLabel else copy.sendButtonLabel,
                                 style = MaterialTheme.typography.labelLarge.copy(
-                                    textDirection = TextDirection.Content,
+                                    textDirection = TextDirection.Unspecified,
                                 ),
                                 textAlign = TextAlign.Center,
                             )
@@ -433,7 +434,7 @@ fun AskParentScreen(
                     Text(
                         text = copy.footerHonestNote,
                         style = MaterialTheme.typography.bodySmall.copy(
-                            textDirection = TextDirection.Content,
+                            textDirection = TextDirection.Unspecified,
                         ),
                         color = palette.muted,
                         textAlign = TextAlign.Center,
@@ -445,11 +446,13 @@ fun AskParentScreen(
 }
 
 @Composable
-private fun DurationTile(
+internal fun DurationTile(
     option: AskDurationOptionUi,
     selected: Boolean,
     shape: RoundedCornerShape,
     modifier: Modifier,
+    /** Keeps the tick's place above the amount, so a long word ("دقيقة") has the whole width of a narrow tile. */
+    checkAboveText: Boolean = false,
     onClick: () -> Unit,
 ) {
     val palette = OsraTheme.LocalOsraPalette.current
@@ -474,15 +477,9 @@ private fun DurationTile(
         color = if (selected) palette.tint else palette.card,
         border = border,
     ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = spaces.md, vertical = spaces.lg),
-            horizontalArrangement = Arrangement.spacedBy(spaces.xs, Alignment.CenterHorizontally),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
+        val checkIconSize = with(LocalDensity.current) { DURATION_CHECK_ICON_SIZE_SP.sp.toDp() }
+        val check: @Composable () -> Unit = {
             if (presentation.showCheckIcon) {
-                val checkIconSize = with(LocalDensity.current) { DURATION_CHECK_ICON_SIZE_SP.sp.toDp() }
                 Icon(
                     painter = painterResource(id = R.drawable.ic_check_24),
                     contentDescription = null,
@@ -490,14 +487,40 @@ private fun DurationTile(
                     modifier = Modifier.size(checkIconSize),
                 )
             }
+        }
+        val amount: @Composable () -> Unit = {
             Text(
                 text = option.amountLabel,
                 style = MaterialTheme.typography.titleLarge.copy(
                     fontWeight = FontWeight.Bold,
-                    textDirection = TextDirection.Content,
+                    textDirection = TextDirection.Unspecified,
                 ),
                 color = palette.ink,
+                textAlign = TextAlign.Center,
             )
+        }
+        if (checkAboveText) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = spaces.xs, vertical = spaces.sm),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(spaces.xs),
+            ) {
+                Box(modifier = Modifier.size(checkIconSize)) { check() }
+                amount()
+            }
+        } else {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = spaces.md, vertical = spaces.lg),
+                horizontalArrangement = Arrangement.spacedBy(spaces.xs, Alignment.CenterHorizontally),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                check()
+                amount()
+            }
         }
     }
 }

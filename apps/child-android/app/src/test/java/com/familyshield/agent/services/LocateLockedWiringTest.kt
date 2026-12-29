@@ -58,13 +58,13 @@ class LocateLockedWiringTest {
 
     /**
      * Mutants killed:
-     *  - calling `startUpdates(STATIONARY_INTERVAL_MS)` unconditionally in `onStartCommand`
-     *    (tearing down active fused callbacks on every `ACTION_PING_NOW`);
-     *  - failing to reset `updatesStarted = false` in `onDestroy`;
+     *  - calling `updates.start(STATIONARY_INTERVAL_MS)` unconditionally in `onStartCommand`
+     *    (resetting active fused cadence on every `ACTION_PING_NOW`);
+     *  - failing to call `updates.stop()` in `onDestroy`;
      *  - omitting `LocateWakeLock.release()` in `finally` inside `locateNowOnce` or on `!fgsStarted`.
      */
     @Test
-    fun `LocationService guards startUpdates with updatesStarted and always releases LocateWakeLock`() {
+    fun `LocationService keeps PositionUpdates cadence and always releases LocateWakeLock`() {
         val onStart = locationServiceSrc
             .substringAfter("override fun onStartCommand(")
             .substringBefore("override fun onDestroy()")
@@ -75,10 +75,9 @@ class LocateLockedWiringTest {
             .substringAfter("private suspend fun locateNowOnce(")
             .substringBefore("private fun onLocation(")
 
-        assertTrue("LocationService must declare updatesStarted", locationServiceSrc.contains("private var updatesStarted = false"))
-        assertTrue("onStartCommand must guard startUpdates with if (!updatesStarted)", onStart.contains("if (!updatesStarted)"))
+        assertTrue("onStartCommand must keep current PositionUpdates cadence via updates.start()", onStart.contains("updates.start()"))
         assertTrue("onStartCommand must release LocateWakeLock if startForegroundCompat fails", onStart.contains("if (holdsWakeLock) LocateWakeLock.release()"))
-        assertTrue("onDestroy must reset updatesStarted = false", onDestroy.contains("updatesStarted = false"))
+        assertTrue("onDestroy must stop PositionUpdates via updates.stop()", onDestroy.contains("updates.stop()"))
 
         assertTrue("locateNowOnce must delegate to LocationFixFetcher.fetchLocation(fused)", locateNowOnce.contains("LocationFixFetcher.fetchLocation(fused)"))
         val finallyIdx = locateNowOnce.indexOf("finally")
@@ -89,15 +88,20 @@ class LocateLockedWiringTest {
     /**
      * Mutants killed:
      *  - dropping `PRIORITY_BALANCED_POWER_ACCURACY` from `LocationFixFetcher` (no Stage 2 fallback);
-     *  - removing `consentState.isPaused()` guard in `runDirectLocate` (uploading during withdrawn consent).
+     *  - removing `consentState.isPaused()` guard or `positions.periodForRequest()` before asking in `runDirectLocate`;
+     *  - bypassing `PositionUploads` (`positions.add` / `positions.flush`) on direct fallback.
      */
     @Test
-    fun `LocationFixFetcher wires two-stage priorities and respects consent pause on direct fallback`() {
+    fun `LocationFixFetcher wires two-stage priorities and routes direct fallback through PositionUploads`() {
         assertTrue(fetcherSrc.contains("Priority.PRIORITY_HIGH_ACCURACY"))
         assertTrue(fetcherSrc.contains("Priority.PRIORITY_BALANCED_POWER_ACCURACY"))
         assertTrue(fetcherSrc.contains("fused.lastLocation"))
         assertTrue(fetcherSrc.contains("consentState.isPaused()"))
-        assertTrue(fetcherSrc.contains("LocationService.FLUSH_MUTEX.withLock"))
+        val periodIdx = fetcherSrc.indexOf("val askedIn = positions.periodForRequest()")
+        val fetchIdx = fetcherSrc.indexOf("val fetched = fetchLocation(fused)")
+        assertTrue("runDirectLocate must note collection period before fetching", periodIdx >= 0 && periodIdx < fetchIdx)
+        assertTrue(fetcherSrc.contains("positions.add("))
+        assertTrue(fetcherSrc.contains("positions.flush()"))
     }
 
     /**

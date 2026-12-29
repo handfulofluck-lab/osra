@@ -66,6 +66,60 @@ class SocialScanQueueFlushTest {
         assertEquals(0, posts.size)
     }
 
+    // ADR-0073 row S2. Mutants: match by the time the notification carries; drop arrivedAfterMs on the way.
+    @Test
+    fun `a late notification matches by the time the phone handled it, not by its own`() = runBlocking {
+        val dao = FakePendingScanDao()
+        val queue = queue(dao, CopyOnWriteArrayList())
+        val now = 100 * 60_000L
+        queue.enqueueDurable("whatsapp", "Alex", "ok", now, "screen", "s-1")
+        assertTrue(
+            queue.enqueueDurable("whatsapp", "Alex", "ok", now - 31 * 60_000L, "notification", "n-1", admittedAtMs = now + 60_000L),
+        )
+        assertEquals("one message, one row", 1, dao.rows().size)
+        queue.enqueueDurable("whatsapp", "Alex", "hi", now, "notification", "n-2")
+        queue.enqueueDurable("whatsapp", "Alex", "hi", now + 60_000L, "screen", "s-2", arrivedAfterMs = now + 50_000L)
+        assertEquals("a new line in the open chat is a message of its own", 3, dao.rows().size)
+    }
+
+    // Mutant: remember the copy under the time the notification carries.
+    @Test
+    fun `a chat opened after a late notification matches it by the time the phone handled it`() = runBlocking {
+        val dao = FakePendingScanDao()
+        val queue = queue(dao, CopyOnWriteArrayList())
+        val now = 100 * 60_000L
+        queue.enqueueDurable("whatsapp", "Alex", "ok", now - 31 * 60_000L, "notification", "n-1", admittedAtMs = now)
+        queue.enqueueDurable("whatsapp", "Alex", "ok", now + 60_000L, "screen", "s-1")
+        assertEquals("one message, one row", 1, dao.rows().size)
+    }
+
+    // ADR-0073 (Ahmed on #1575). Mutant: the memory outlives a new pairing.
+    @Test
+    fun `a new pairing empties the memory of checked messages, also when the queue did not run in between`() = runBlocking {
+        val dao = FakePendingScanDao()
+        val settings = Mockito.mock(AgentSettings::class.java)
+        val queue = queue(dao, CopyOnWriteArrayList(), settings = settings)
+        val now = 100 * 60_000L
+        queue.enqueueDurable("whatsapp", "Alex", "ok", now, "notification", "n-1")
+        stubPairedSettings(settings, "child:device-2")
+        queue.enqueueDurable("whatsapp", "Alex", "ok", now + 1_000L, "screen", "s-1")
+        assertEquals("the new family's phone checks it", 2, dao.rows().size)
+        queue.enqueueDurable("whatsapp", "Alex", "ok", now + 2_000L, "notification", "n-2")
+        assertEquals("within one pairing the copy is known", 2, dao.rows().size)
+    }
+
+    // Mutant: forget by the time the notification carries.
+    @Test
+    fun `a notification dated in the future does not make the phone forget a copy`() = runBlocking {
+        val dao = FakePendingScanDao()
+        val queue = queue(dao, CopyOnWriteArrayList())
+        val now = 100 * 60_000L
+        queue.enqueueDurable("whatsapp", "Alex", "ok", now, "screen", "s-1")
+        queue.enqueueDurable("whatsapp", "Sam", "hi", now + 40 * 60_000L, "notification", "n-1", admittedAtMs = now + 60_000L)
+        queue.enqueueDurable("whatsapp", "Alex", "ok", now, "notification", "n-2", admittedAtMs = now + 120_000L)
+        assertEquals("the copy of the first message adds no row", 2, dao.rows().size)
+    }
+
     @Test
     fun `failed durable insert leaves the occurrence retryable`() = runBlocking {
         val dao = FakePendingScanDao(failInserts = 1)
@@ -80,6 +134,28 @@ class SocialScanQueueFlushTest {
         }
         assertEquals(1, dao.rows().size)
         assertEquals(0, posts.size)
+    }
+
+    @Test
+    fun `an invalidated caller is refused after waiting for the queue lock`() = runBlocking {
+        // Mutant: omitting isValid inside the queue mutex lets the second caller insert after invalidation.
+        val dao = FakePendingScanDao(gateInsert = true)
+        val queue = queue(dao, CopyOnWriteArrayList())
+        val first = launch {
+            queue.enqueueDurable("whatsapp", "Alex", "first", source = "notification", occurrenceId = "n-1")
+        }
+        dao.insertStarted.await()
+        var secondResult: Boolean? = null
+        val second = launch {
+            secondResult = queue.enqueueDurable("whatsapp", "Alex", "second", source = "notification", occurrenceId = "n-2", isValid = { false })
+        }
+        yield()
+        dao.releaseInsert.complete(Unit)
+        first.join()
+        second.join()
+
+        assertTrue(secondResult == false)
+        assertEquals(listOf("first"), dao.rows().map { it.text })
     }
 
     @Test
@@ -204,6 +280,8 @@ class SocialScanQueueFlushTest {
         val context = Mockito.mock(Context::class.java)
         Mockito.`when`(settings.childId()).thenReturn("child")
         Mockito.`when`(settings.deviceId()).thenReturn("device")
+        stubPairedSettings(settings, "child:device")
+        Mockito.`when`(rules.socialMonitoringEnabled(Mockito.anyString())).thenReturn(true)
         val queue = SocialScanQueue(api, settings, rules, dao, context, Mockito.mock(com.familyshield.agent.data.ConsentState::class.java))
         val now = System.currentTimeMillis()
 
@@ -280,10 +358,61 @@ class SocialScanQueueFlushTest {
         assertEquals("durable occurrence key prevents duplicate queued row after restart", 1, dao.rows().size)
     }
 
+    @Test
+    fun `screen occurrence uses ordinary inserts and no permanent marker after restart`() = runBlocking {
+        // Mutant: routing screen IDs to insertOnce suppresses this direct queue replay permanently.
+        // SeenTracker owns actual viewport redraw suppression; this control isolates the queue boundary.
+        val dao = FakePendingScanDao()
+        val posts = CopyOnWriteArrayList<SocialScanBatchDto>()
+        val now = System.currentTimeMillis()
+        val firstQueue = queue(dao, posts)
+        assertTrue(firstQueue.enqueueDurable("whatsapp", "Alice", "synthetic chat fixture", nowMs = now, source = "screen", occurrenceId = "chat:one"))
+        firstQueue.flush()
+        assertEquals(0, dao.rows().size)
+        assertEquals(1, posts.size)
+
+        val restartedQueue = queue(dao, posts)
+        assertTrue(restartedQueue.enqueueDurable("whatsapp", "Alice", "synthetic chat fixture", nowMs = now + 1_000L, source = "screen", occurrenceId = "chat:one"))
+        restartedQueue.flush()
+        assertEquals(0, dao.rows().size)
+        assertEquals("screen ID never becomes a permanent queue marker", 2, posts.size)
+        assertEquals(emptySet<String>(), dao.markerIds())
+    }
+
+    @Test
+    fun `permanent markers require unique SMS or positive timestamp notification identity`() = runBlocking {
+        // Mutant: the old nonblank-ID branch marks all five rows instead of only SMS and the timestamped notification.
+        val dao = FakePendingScanDao()
+        val queue = queue(dao, CopyOnWriteArrayList())
+        val signature = "a".repeat(64)
+        val timestamped = "0|com.whatsapp|1|null|10123:1000:0:$signature"
+        val fallback = "0|com.whatsapp|1|null|10123:fallback:0:$signature"
+        val zeroTimestamp = "0|com.whatsapp|1|null|10123:0:0:$signature"
+
+        assertTrue(queue.enqueueDurable("sms", "Alex", "sms", source = "sms", occurrenceId = "sms:1"))
+        assertTrue(queue.enqueueDurable("whatsapp", "Alex", "timestamped", source = "notification", occurrenceId = timestamped))
+        assertTrue(queue.enqueueDurable("whatsapp", "Alex", "fallback", source = "notification", occurrenceId = fallback))
+        assertTrue(queue.enqueueDurable("whatsapp", "Alex", "zero", source = "notification", occurrenceId = zeroTimestamp))
+        assertTrue(queue.enqueueDurable("whatsapp", "Alex", "screen", source = "screen", occurrenceId = "chat:1"))
+
+        assertEquals(5, dao.rows().size)
+        assertEquals(setOf("sms:1", timestamped), dao.markerIds())
+    }
+
+    @Test
+    fun `new chat occurrence with the same text is admitted after a restart`() = runBlocking {
+        val dao = FakePendingScanDao()
+        val posts = CopyOnWriteArrayList<SocialScanBatchDto>()
+        queue(dao, posts).enqueueDurable("whatsapp", "Alice", "repeat me", nowMs = 20_000L, source = "screen", occurrenceId = "chat:one")
+        queue(dao, posts).enqueueDurable("whatsapp", "Alice", "repeat me", nowMs = 21_000L, source = "screen", occurrenceId = "chat:two")
+        assertEquals("both distinct occurrences are admitted", 2, dao.rows().size)
+    }
+
     private fun queue(
         dao: PendingScanDao,
         posts: MutableList<SocialScanBatchDto>,
         posted: CompletableDeferred<Unit> = CompletableDeferred(),
+        settings: AgentSettings = Mockito.mock(AgentSettings::class.java),
     ): SocialScanQueue {
         val api = Mockito.mock(
             ApiService::class.java,
@@ -297,13 +426,28 @@ class SocialScanQueueFlushTest {
                 SocialScanBatchResultDto(batch.items.map { SocialScanItemResultDto(ok = true) })
             },
         )
-        val settings = Mockito.mock(AgentSettings::class.java)
         val rules = Mockito.mock(RuleRepository::class.java)
         val context = Mockito.mock(Context::class.java)
         return runBlocking {
             Mockito.`when`(settings.childId()).thenReturn("child")
             Mockito.`when`(settings.deviceId()).thenReturn("device")
+            stubPairedSettings(settings, "child:device")
+            Mockito.`when`(rules.socialMonitoringEnabled(Mockito.anyString())).thenReturn(true)
             SocialScanQueue(api, settings, rules, dao, context, Mockito.mock(com.familyshield.agent.data.ConsentState::class.java))
+        }
+    }
+
+    private fun stubPairedSettings(settings: AgentSettings, scope: String) {
+        val pairedDecision = com.familyshield.agent.setup.PairingDecision(
+            state = com.familyshield.agent.setup.PairingLifecycleState.PAIRED,
+            canSignAndUpload = true,
+            managed = com.familyshield.agent.setup.ManagedDecision.MANAGED,
+            mayCollect = true,
+            scanScopeDecision = com.familyshield.agent.setup.ScanScopeDecision.Value(scope),
+            collectScope = scope,
+        )
+        runBlocking {
+            Mockito.`when`(settings.classifyPairingState(Mockito.any(), Mockito.any())).thenReturn(pairedDecision)
         }
     }
 
@@ -312,17 +456,28 @@ class SocialScanQueueFlushTest {
         private val suspendOldest: Boolean = false,
         private val cancelOldest: Boolean = false,
         private val failInserts: Int = 0,
+        private val gateInsert: Boolean = false,
     ) : PendingScanDao {
         private var insertAttempts = 0
         val inserted = CompletableDeferred<Unit>()
         val deleted = CompletableDeferred<Unit>()
         val oldestEntered = CompletableDeferred<Unit>()
+        val insertStarted = CompletableDeferred<Unit>()
+        val releaseInsert = CompletableDeferred<Unit>()
         private val data = Collections.synchronizedList(initialRows.toMutableList())
         private val markers = Collections.synchronizedSet(HashSet<Pair<String, String>>())
         private var nextId = initialRows.maxOfOrNull { it.id }?.plus(1) ?: 1
 
+        fun markerIds(): Set<String> = synchronized(markers) {
+            markers.mapTo(mutableSetOf()) { it.second }
+        }
+
         override suspend fun insert(scan: PendingScanEntity): Long {
             if (insertAttempts++ < failInserts) throw IllegalStateException("synthetic insert failure")
+            if (gateInsert) {
+                insertStarted.complete(Unit)
+                releaseInsert.await()
+            }
             yield()
             val id = synchronized(data) {
                 val id = nextId++
@@ -336,6 +491,21 @@ class SocialScanQueueFlushTest {
         override suspend fun insertOccurrenceMarker(marker: com.familyshield.agent.data.db.SmsHarvestOccurrenceEntity): Long =
             if (markers.add(marker.stage to marker.occurrenceId)) 1L else -1L
 
+        override suspend fun insertOnce(
+            occurrenceId: String,
+            scan: PendingScanEntity,
+            committedAtMs: Long,
+        ): Long? {
+            val marker = com.familyshield.agent.data.db.SmsHarvestOccurrenceEntity("scan", occurrenceId, committedAtMs)
+            if (insertOccurrenceMarker(marker) == -1L) return null
+            return try {
+                insert(scan)
+            } catch (error: Throwable) {
+                markers.remove(marker.stage to marker.occurrenceId)
+                throw error
+            }
+        }
+
         override suspend fun pruneOccurrenceMarkers(stage: String, keep: Int, maxPrunableTs: Long) {}
 
         override suspend fun oldest(limit: Int): List<PendingScanEntity> {
@@ -346,6 +516,21 @@ class SocialScanQueueFlushTest {
             }
             yield()
             return synchronized(data) { data.sortedBy { it.createdAt }.take(limit) }
+        }
+
+        override suspend fun newestForScope(scope: String, notAfter: Long, limit: Int): List<PendingScanEntity> =
+            synchronized(data) {
+                data.filter { it.scanScope == scope && it.createdAt <= notAfter }.sortedBy { it.createdAt }.takeLast(limit).reversed()
+            }
+
+        override suspend fun oldestForScope(scope: String, limit: Int): List<PendingScanEntity> {
+            oldestEntered.complete(Unit)
+            when {
+                suspendOldest -> awaitCancellation()
+                cancelOldest -> throw CancellationException("DAO cancelled")
+            }
+            yield()
+            return synchronized(data) { data.filter { it.scanScope == scope }.sortedBy { it.createdAt }.take(limit) }
         }
 
         override suspend fun delete(id: Long) {
@@ -363,11 +548,35 @@ class SocialScanQueueFlushTest {
 
         override suspend fun count(): Int = synchronized(data) { data.size }
 
+        override suspend fun countForScope(scope: String): Int = synchronized(data) { data.count { it.scanScope == scope } }
+
+        override suspend fun deleteOtherScopes(scope: String): Int = synchronized(data) {
+            val before = data.size
+            data.removeAll { it.scanScope != scope }
+            before - data.size
+        }
+
+        override suspend fun deleteForAppUpTo(app: String, upTo: Long): Int = 0
+        override suspend fun newestOf(app: String): Long? = null
+        override suspend fun deleteForApp(app: String): Int = synchronized(data) {
+            val before = data.size
+            data.removeAll { it.app == app }
+            before - data.size
+        }
+
+        override suspend fun deleteAll(): Int = synchronized(data) {
+            val before = data.size
+            data.clear()
+            before
+        }
+
+        override suspend fun deleteOldestOfFullestChat(): Int = 0
+        override suspend fun apps(): List<String> = emptyList()
         override suspend fun purge(olderThanMs: Long, maxAttempts: Int): Int {
             yield()
             return synchronized(data) {
                 val before = data.size
-                data.removeAll { it.createdAt < olderThanMs || it.attempts >= maxAttempts }
+                data.removeAll { it.createdAt <= olderThanMs || it.attempts >= maxAttempts }
                 before - data.size
             }
         }
@@ -383,6 +592,7 @@ class SocialScanQueueFlushTest {
             text = "synthetic scan fixture",
             source = "notification",
             createdAt = System.currentTimeMillis(),
+            scanScope = "child:device",
         )
     }
 }

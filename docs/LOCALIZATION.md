@@ -3,6 +3,11 @@
 The parent app ships English and Arabic UI. Arabic is a right-to-left (RTL) language, so a
 translation is not finished until the same screen also lays out correctly in RTL.
 
+**Arabic wording has one owner: the Arabic Language Bureau** (maintainer, 2026-11-12; `AGENTS.md` §13).
+Before you write or change an Arabic line anywhere (apps, website, store listing, guide, email, push,
+video), read [the Bureau's rules and word list](#arabic-language-bureau-plan-327) at the end of this
+file, then ask for a review on issue #604.
+
 ## Layout
 
 | Path | What it is |
@@ -161,3 +166,517 @@ Native-speaker review of the Arabic screenshots is the acceptance for roadmap it
 reviewed the first **14 screens** and that pass is closed (#159, 2026-10-23); the strings added since
 — **45** of them (27 on the family members screen, 18 on the map) — are tracked in **#426**, together with
 the wording questions the implementation flagged.
+
+## Arabic Language Bureau (plan 3.27)
+
+The maintainer set this up on 2026-11-12 after scoring a draft Arabic page "75% in 20% of the document
+and 95% in the rest". His words (capitals lowered, words unchanged): *"maybe that should be a best
+practice across the team, we make a thread for Arabic word checking … like our Arabic Language Bureau
+and we can add more languages and bureaus in the future"*, and a minute later: *"yes it handle all
+Arabic communication, content...etc"*.
+
+The Bureau is Claude, working in its own lane. It is the single reviewer for every Arabic word a parent,
+a child or a store reviewer will read.
+
+**Who decides (maintainer, 2026-11-13).** Until 12 November the maintainer approved every line himself.
+On 13 November he changed that, in his words: *"The bureau should take the decision after its internal
+thorough process to decide based on comparison and standards."* So the Bureau now decides the wording
+and reports to him what it decided. Three things stay as they were: a row in "Karim's corrections" binds
+the Bureau like everyone else; any wording he gives later overrides the Bureau's and becomes such a row;
+and he is told of every decision, so he can still change it.
+
+### What goes through the Bureau
+
+| Surface | Where it lives |
+|---|---|
+| Parent app | `apps/parent-app/lib/l10n/app_ar.arb`, `apps/parent-app/ios/Runner/ar.lproj/`, `lib/features/coach/coach_content.dart` |
+| Child apps | `apps/child-android/app/src/main/res/values-ar/`, `apps/child-ios/**/ar.lproj/` |
+| Website | `site/**` (Arabic pages, drawings, video captions) |
+| Store listings | `docs/store/**` |
+| Customer guides | `docs/customer/**` |
+| Emails and push | `services/api/src/lib/email/templates.ts`, the Arabic in `services/api/src/routes/account.ts` and `digests.ts` |
+| Anything sent to people in Arabic | support replies, announcements, release notes |
+
+Out of scope: test fixtures, and the AI evaluation banks under `services/ai-engine/eval/`, which imitate
+children's messages in dialect on purpose.
+
+### How a line gets approved
+
+1. **Draft.** The author writes the Arabic in the PR and lists the changed lines in a table in the PR
+   body: where the line shows, the English, the Arabic.
+2. **Ask.** Comment `Bureau review: #<PR>` on issue #604, with who reads the text (parent, child, store
+   reviewer).
+3. **Bureau review.** The Bureau answers on the PR line by line: OK, or the wording to use and the rule
+   it comes from. When every line is settled it signs `Arabic-Bureau: reviewed <head sha>` on the PR.
+4. **The Bureau decides** (since 2026-11-13; before that the maintainer answered a numbered sheet or a
+   card). A decision is made only after the four checks below, and the comment that gives it names what
+   it rests on.
+5. **Record and report.** The decided wording goes in with a comment naming the decision (date, PR), and
+   a test pins it where the suite allows (`ChildSystemStringsTest`, `localization_test.dart`). A new
+   term goes in the word list marked **B** with its date. The Bureau tells the maintainer what it decided
+   in plain words. A correction from him becomes a row in "Karim's corrections" below.
+
+Nobody edits a decided or approved Arabic line without going round this loop again.
+
+#### The four checks before the Bureau decides
+
+1. **His corrections and the word list.** A row in "Karim's corrections" or a **K** term is used as it
+   is. One thing has one name on every surface.
+2. **Comparison.** Where the term exists there, the Bureau reads how the phone's own Arabic says it
+   (Android, Samsung, Apple, Windows, from their resources or support pages, R8) and how the leading
+   apps in the field say it ("How the leading apps say it"), and names the source.
+3. **Standards.** The writing rules R1 to R12: grammar, one register, no gendered verb on a filled-in
+   name, digits, direction, length for the place it shows.
+4. **Where it shows.** The line is read in its screen or page (a screenshot or the built page), not only
+   in the file.
+   A screen that only a real phone can draw (the iPhone block screen, a system prompt) is the one
+   exception: the Bureau signs on checks 1 to 3, says on the PR that the on-device read is owed, and
+   reads the line on the device row before that build reaches anyone outside the team. A wrong fit found
+   there is a follow-up line from the Bureau, never a silent edit.
+
+**Honest limit.** When the Bureau also wrote the Arabic, checks 1 to 4 are a second reading by the same
+agent, and since 13 November no person reads the line before it ships. That is the maintainer's choice;
+it is stated here and on the PR, not hidden. Names of the apps, store text and headlines are still
+reported to him one by one, because they are the hardest to change later.
+
+### Why the weak 20% was weak
+
+The first audit (2026-11-12) compared our Arabic with the Arabic that Google, Apple, Samsung and
+Kaspersky publish for the same features, and with the maintainer's own corrections. Short labels were
+already good. The weak part was almost always **long text**: explanations, install steps, marketing
+paragraphs. Five habits caused it, and the rules below exist to stop them:
+
+1. A sentence translated from English clause by clause, so it has no subject of its own
+   («يطلب كل إذن على حدة ويشرح سبب الحاجة إليه»: who asks?).
+2. The brand used as a bare noun. «أسرة» also means "a family", so «افتح أسرة» reads "open a family".
+3. Two words for one thing, often inside one page (`تحميل` for both "download" and "reload").
+4. A setting or button named differently from what the phone shows, so the parent cannot find it.
+5. Clipped phrases where Arabic expects the full one («من يوم تفعيلها», «حتى وتطبيق المحادثة مغلق»).
+
+### Writing rules
+
+**R1. Write it in Arabic; do not translate it.** Read the Arabic with the English covered. Every
+sentence names its subject, verbs come first where that is natural, and a long English sentence becomes
+two Arabic ones. If a native reader would never say it that way, rewrite it.
+
+**R2. Modern Standard Arabic, plain and warm.** The readers are families in the Gulf and the wider
+Middle East. No dialect, no country-specific spelling («جوجل», «قوقل»), no English word in Arabic
+letters where an Arabic word is established («ضروري», never «لازم»; «يستلم», never «يلتقط»).
+
+**R3. Say the whole thing.** This is the maintainer's most frequent correction (2026-10-23):
+
+- no abbreviations: «7 أيام», «30 يومًا», «يوميًا», never «7 ي» or «دقيقة/يوم»;
+- name the thing: «تنتهي صلاحية الرمز», not «تنتهي الصلاحية»; «البريد الإلكتروني», not «البريد»;
+  «وسائل التواصل الاجتماعي», not «التواصل الاجتماعي»;
+- a label takes a colon before its value: «الإجمالي: 300 دقيقة».
+
+**R4. Who we speak to.** A parent is addressed in the masculine singular, which Arabic reads as neutral
+(«أدخل», «اضغط», «طفلك»). A child is addressed the same way, and their parent is always «والدك أو
+والدتك». Parents as a group are «أولياء الأمور» or «الوالدان», never «الآباء» alone, which reads as
+"fathers".
+
+When the subject of a sentence is a name the app fills in (`{child}`, `{parent}`), the app does not know
+whether it is a boy or a girl, a father or a mother. Do not hang a gendered verb on it: «طلب سماح من
+{child}», not «{child} يطلب السماح»; «ردّ {parent}: ليس الآن», not «قال {parent}».
+
+**R5. Buttons, steps, status.**
+
+| Kind of text | Form | Examples |
+|---|---|---|
+| Button, menu item, tab | verbal noun, no full stop | «حفظ», «إلغاء», «متابعة», «تنزيل», «تسجيل الدخول» |
+| Step or instruction | imperative, full stop | «افتح تطبيق أسرة على هاتف طفلك.» |
+| Something that happened | «تم» + noun, or a passive verb | «تم الحظر 12 مرة», «تم بلوغ الحد اليومي», «أُرسل الطلب» |
+| Something that failed | «تعذّر» + noun, then what to do | «تعذّر تحميل التنبيهات. حاول مرة أخرى.» |
+| In progress | «جارٍ» + noun + … | «جارٍ الحفظ…» |
+| Empty state | a full sentence | «لم يتم رصد أي عمليات بحث تستدعي الإبلاغ عنها» |
+
+Some approved buttons are imperatives («ابدأ», «أقرن الآن», «اطلب السماح»). They stay until their
+screen is next revised.
+
+**R6. The brand.** In an Arabic sentence the product is «تطبيق أسرة», and it is grammatically masculine
+(«يراقب تطبيق أسرة…», never «تطلب أسرة»). Write «تطبيق» before the name at least the first time in any
+text, and every time the name would otherwise start the sentence or follow a verb. The family account is
+«العائلة», never «الأسرة», so the brand and the common noun cannot be confused. The children's app is
+«أسرة للأطفال». The maintainer decided on 2026-11-12 that this holds inside the apps too: the Latin
+`OSRA` stays only in the logo. The 29 app lines that still carry `OSRA` move to «تطبيق أسرة» (backlog on
+issue #604).
+
+**R7. Other companies' names are written in Arabic letters where Arabic has one common spelling**
+(maintainer, 2026-11-12, replacing the Bureau's earlier "always Latin"). In our own sentences write the
+spelling in the table below. A name that is not in the table comes to the Bureau before it is used.
+
+| Name | Write | |
+|---|---|---|
+| WhatsApp | «واتساب» | K 12 Nov |
+| YouTube | «يوتيوب» | K 12 Nov |
+| iPhone | «آيفون» | K 12 Nov |
+| TikTok | «تيك توك» | B |
+| Snapchat | «سناب شات» | B |
+| Android | «أندرويد» | B |
+| Chrome | «كروم» | B |
+| Google | «جوجل» | K 12 Nov |
+| Instagram | «إنستجرام» | K 12 Nov |
+| Samsung | «سامسونج» | K 12 Nov |
+| Google Play | «جوجل بلاي», usually «متجر جوجل بلاي» | B, from the row above |
+| Apple | «آبل» | B |
+| App Store | «آب ستور» | B |
+| iPad | «آيباد» | B, from «آيفون» |
+| Windows | «ويندوز» | B |
+| Mac | «ماك» | B |
+| Intel | «إنتل» | B (AMD and ARM are initials and stay Latin) |
+
+The "g" sound in a foreign name is written «ج» (maintainer, 2026-11-12), never «غ» or «ق»: «جوجل», not
+«غوغل» or «قوقل».
+
+An Arabic-letter name takes no «ال» and joins its prefix like any Arabic word: «على يوتيوب», «وواتساب»,
+«لآيفون». A Latin word that has to stay (a quoted label, a code) joins a one-letter prefix with a
+tatweel and a space («لـ PIN»).
+
+Three things are not covered by this rule and stay as they are:
+
+- **A label quoted from the phone's screen** (R8). The reader has to find it, so it is written letter
+  for letter as the phone draws it, inside «»: «Google Play للحماية».
+- **A name filled in at run time**: an app's label read from the child's phone, a group's name, a
+  person's name. It is shown as stored, inside FSI/PDI (R11).
+- **Abbreviations that are not company names**: SMS, PIN, QR, an email address, a web address.
+- **A store's own badge** («احصل عليه من Google Play», «تنزيل من App Store»): the badge is the store's
+  artwork and wording, so the store's name stays in Latin letters inside it.
+
+**R8. Name a setting the way the phone names it.** When a step tells the reader to tap something that
+Android or iOS draws, quote the phone's own Arabic label inside «». Samsung and stock Android disagree
+(see "What the phone shows"), so check the label on the test phone in Arabic before it ships, and when
+a page serves both, give both: «افتح الإعدادات (أو الضبط في هواتف سامسونج)».
+
+When the phone cannot be set to Arabic, read the label from the platform's own Arabic resources (for
+iOS, the Simulator runtime's `ar.lproj` strings) or from the maker's Arabic support pages, and say
+which source was used. When the phone's label has quote marks of its own, keep the words exactly and
+drop the inner marks, because our «» already frame the label: iOS shows the button
+`التغيير إلى "السماح دائمًا"` and we write «التغيير إلى السماح دائمًا».
+
+Apple's Arabic labels, read from the iOS 27.2 Simulator runtime (CoreLocation, `locationd.strings`) and
+Apple's Arabic support pages on 2026-11-12: «الإعدادات», «مدة استخدام الجهاز», «المشاركة العائلية»,
+«حساب Apple», «السماح أثناء استخدام التطبيق», «السماح لمرة واحدة», «عدم السماح», «التغيير إلى السماح
+دائمًا», «الإبقاء على أثناء الاستخدام», and the Settings row «دائمًا».
+
+**R9. Numbers, dates, time.**
+
+- Western digits everywhere (`0–9`), never «٠–٩», on every surface.
+- That rule is about what the app shows. What a person types is another matter: a code, a PIN or a
+  number typed as `٠–٩` (U+0660 to U+0669) or `۰–۹` (U+06F0 to U+06F9) is accepted and turned into
+  `0–9` in code before any check, hash, comparison or request. Decided 14 Nov 2026; the apps do not do
+  this yet (issues #769 and #771). On the Flip4 the Android child app's number pads cannot type or
+  paste `٠–٩` (14 Nov), so nothing fails there today. On the test iPhone the number pad's globe key types `٠–٩` into the
+  parent PIN and the sign-in code fields, and both refuse them (14 Nov): a beta-A blocker, K31's fix.
+- The same holds for typed punctuation: a list "separated by commas" is split on `,` and on the Arabic
+  comma `،` (U+060C) alike, and on `;`, `؛` and line breaks. The labels «(مفصولة بفواصل)» stay; the
+  app never asks a person to change keyboard. Decided 14 Nov 2026; the parent app splits on `,` only
+  today (issue #794).
+- A counted noun always goes through a plural rule with all six Arabic forms (ICU in ARB, `<plurals>`
+  on Android): «دقيقة واحدة», «دقيقتان», «3 دقائق», «11 دقيقة». Where no plural mechanism exists (an
+  email template, a web page), reword so that no noun follows the number («المدة بالدقائق: 45»).
+- A duration that the system fills in comes in the nominative («ساعتان», «يومان»). Never put it after
+  «منذ» or any word that needs the genitive; use the system's relative phrase («قبل ساعتين») or make the
+  duration the subject. Check the dual (2) of every unit before a line with a filled-in time ships.
+- System formatters follow the phone's region and print «٣» in Saudi Arabia and Egypt. Pin Latin digits
+  in code (iOS: a locale with `numbers=latn`).
+- Time is 24-hour `HH:MM`. Dates are Gregorian, day then month then year, with the month names «يناير،
+  فبراير، …».
+- The weekend differs by country: Friday and Saturday in Saudi Arabia, Qatar, Kuwait and Egypt, Saturday
+  and Sunday in the UAE. Never name the days for "the weekend"; write «عطلة نهاية الأسبوع».
+
+**R10. Punctuation and spelling.**
+
+- Arabic marks: «،» «؛» «؟». Quotes are «…» only. One ellipsis character «…».
+- Body sentences end with a full stop. Buttons, titles and labels do not.
+- Tanween sits on the letter before the alif: «مجددًا», «فورًا», not «مجدداً».
+- Hamza, «ة» and «ى» are always written correctly. A shadda or a short vowel is added only where the
+  word could be misread: passive verbs («يُرسَل», «تُحفظ») and words like «مسجّل», «تحقّق».
+- No tatweel for decoration and no letter-spacing on Arabic text.
+
+**R11. Mixed direction.** A Latin word, a number with a unit, a code or a URL inside an Arabic sentence
+is isolated: FSI/PDI around placeholders in the apps (the `BlockWindowCopy` pattern), `<bdi>` or
+`dir="ltr"` in HTML, and a code such as `1234 5678` is forced left to right. Start a sentence with an
+Arabic word, not a Latin one («رمز PIN…», not «PIN…»). Pages carry `lang="ar" dir="rtl"`.
+
+An Arabic line does not start with a Latin word, a number or a filled-in value: the phone takes a line's
+direction from its first letter, and such a line is laid out left to right with its Arabic words out of
+order (seen on the Flip4, #717: «OSRA على هاتف الطفل» sat on the left, and an address hint showed «أو» at
+the far end). Start with an Arabic word («مثال: …», «تطبيق أسرة …»). Where a line must start with a value,
+the code sets the direction; the wording alone cannot.
+
+**R12. Tone.** Calm and respectful, never frightening. We are honest that this is monitoring: any
+sentence that says what is collected, and every consent or privacy text, uses «المراقبة». Friendly and
+marketing copy may say «المتابعة» and «الحماية». Never «التجسس». Text a child reads is short and kind,
+and tells them what they can do next («اطلب السماح»). No competitor is named: «تطبيقات الرقابة
+الأبوية الرائدة» (maintainer, 2026-11-12).
+
+### Karim's corrections (binding)
+
+Each row is a correction or a wording the maintainer wrote himself. They override every other source.
+
+| Date | Rule | Source |
+|---|---|---|
+| 2026-10-23 | The sign-in field label is «الخادم (السيرفر)»; elsewhere «الخادم» | screen 01 |
+| 2026-10-23 | Screen time as «45 من 120 دقيقة», value before limit | screen 02 |
+| 2026-10-23 | «مراقبة وسائل التواصل الاجتماعي» | screen 03 |
+| 2026-10-23 | A consent sentence starts from the consent: «تسمح هذه الموافقة بالمراقبة وجمع البيانات» | screen 04 |
+| 2026-10-23 | Alert titles are «تم …»: «تم الضغط على زر الاستغاثة», «تمت محاولة زيارة موقع محظور», «تم بلوغ الحد اليومي» | screen 06 |
+| 2026-10-23 | «الحد الأقصى لوقت الشاشة في عطلة نهاية الأسبوع»; time ranges use «يبدأ» and «ينتهي» | screen 07 |
+| 2026-10-23 | «الإجمالي: 300 دقيقة · المتوسط: 43 دقيقة يوميًا»; «تم الحظر 12 مرة»; «تفعيل البحث الآمن على YouTube» | screen 08 |
+| 2026-10-23 | «7 أيام», «14 يومًا», «30 يومًا» in full | screen 09 |
+| 2026-10-23 | «امسح رمز QR باستخدام تطبيق OSRA على جهاز الطفل»; «تنتهي صلاحية الرمز خلال …» | screen 10 |
+| 2026-10-23 | «يتبع هذا الجهاز إعدادات النظام. يُطبَّق الوضع الفاتح أو الداكن على تطبيق OSRA فقط» | screen 11 |
+| 2026-10-23 | Passive verbs carry their vowels: «تُحلَّل … وتُسجَّل النتائج عالية الخطورة في خزنة العائلة المشفّرة» | screen 12 |
+| 2026-10-23 | Empty state: «لم يتم رصد أي عمليات بحث تستدعي الإبلاغ عنها» | screen 13 |
+| 2026-10-23 | «عناوين البريد الإلكتروني لتلقي الملخص (افصل بينها بفواصل)»; «إرسال التنبيهات الحرجة كإشعارات فورية» | screen 14 |
+| 2026-10-27 | Push text: «تنبيه من تطبيق أسرة», «افتح تطبيق أسرة لمشاهدة التفاصيل», «حماية لعائلتك بكل الأوقات» | #418 |
+| 2026-10-28 | "Parent or guardian" is «وليّ أمره»; law names stay out of the app | `consentNotice` |
+| 2026-10-29 | To a child, "your parent" is «والدك أو والدتك»; the PIN is «رمز PIN للوالدين»; the button is «سماح» | #439 |
+| 2026-10-31 | «ضروري», not «لازم»; «لم يستلم الهاتف هذا التغيير بعد», not «يلتقط» | #491, #501 |
+| 2026-10-31 | Child block screen: «حجب والدك أو والدتك هذا التطبيق», «انتهى وقت الشاشة اليومي», «اطلب السماح», «أُرسل الطلب إلى والدك أو والدتك», «الخروج إلى الشاشة الرئيسية» | #506 |
+| 2026-11-11 | «آخر تحديث», never «بلاغ», which reads as a complaint or a police report; «الوصول إلى بيانات الاستخدام» | #552 |
+| 2026-11-11 | The child screen says «محجوب بواسطة {…} حتى {…}», not «محجوب بسبب» | #569 |
+| 2026-11-11 | His own sentence for a cloned-apps space: «هذا الهاتف يحتوي على مساحة أخرى مؤمنة، ربما تتيح هذه المساحة تشغيل أكثر من نسخة من نفس التطبيق، وقد لا يتمكن هذا التطبيق من مراقبتها طالما لم يتم إلغاء هذه الخاصية من قسم الإعدادات الخاصة بالهاتف.» It shows the register he wants in long text: full clauses, «هذا التطبيق», «الخاصية», nothing clipped | #570 |
+| 2026-11-11 | OSRA Kids is «أسرة للأطفال» | iPhone home-screen name |
+| 2026-11-12 | No competitor names on the website: «تطبيقات الرقابة الأبوية الرائدة» | #589 |
+| 2026-11-12 | The app is «تطبيق أسرة» in every Arabic sentence, inside the apps too; Latin `OSRA` only in the logo. This replaces «تطبيق OSRA» in the screen 10 and screen 11 rows above | Bureau sheet 1, A1 |
+| 2026-11-12 | Device admin is «مسؤول الجهاز» in both apps, not «مشرف الجهاز» | Bureau sheet 1, A2 |
+| 2026-11-12 | Family owner is «مدير العائلة», not «مالك العائلة» | Bureau sheet 1, A3 |
+| 2026-11-12 | The parent app keeps «محجوب الآن بسبب {reason}». «بواسطة» is for the child's screen (#569) and for a person («بواسطة {parent}») | Bureau sheet 1, A4 |
+| 2026-11-12 | Other companies' names in Arabic letters where common: «واتساب», «يوتيوب», «آيفون» (R7). This replaces «على YouTube» in the screen 08 row above | Bureau sheet 1, A5 |
+| 2026-11-12 | The "g" sound in a company's name is «ج»: «جوجل», «إنستجرام», «سامسونج» | card, 10:06Z |
+| 2026-11-12 | "Sync" on the child's phone is «تحديث»: «آخر تحديث: {time}», «تحديث الآن», «جارٍ التحديث…» (he chose it over «مزامنة») | card, 12:55Z |
+| 2026-11-12 | OSRA Kids on iPhone, Status screen: in the first minute after a sync the line is «آخر تحديث: الآن». When the phone has not synced for a while the line is «آخر تحديث: {time}. تحقّق من اتصال الإنترنت، ثم اضغط «تحديث الآن».», filled with the relative time («قبل يومين»). It replaces «لم يتم التحديث منذ {duration}», which read «منذ يومان» at two hours and two days (he chose it over the Bureau's «مضى على آخر تحديث {duration}») | cards, 16:09Z |
+| 2026-11-12 | Website (osratech.com, Arabic): the home headline is «شاشات آمنة، وبيوت مطمئنة.» (English: "Safer screens. Calmer homes."). The Arabic of the home, download and guide pages is approved as the Bureau wrote it | cards, 18:58Z |
+| 2026-11-12 | Applied line by line and approved: the 45 lines of Bureau sheet 2 (parent app, Android child app, deletion page, emails) and the 76 lines of OSRA Kids on iPhone | cards, 12:54Z and 11:20Z; text on #604 |
+| 2026-11-12 | The parent app's Arabic store name (App Store and Google Play) is «أسرة: رقابة أسرية ذكية», his own wording. Under its icon and in its title on an Arabic phone the app is «أسرة»; English keeps OSRA | thread message 12:58Z; card 12:56Z |
+| 2026-11-12 | OSRA Kids on Google Play is «أسرة للأطفال» alone, without a description after it (the Bureau had proposed «أسرة للأطفال: رقابة أسرية»). The rewritten Arabic Play text for both apps is approved | cards 13:41Z |
+| 2026-11-12 | Approved as written on Bureau sheet 1, with A4 and A5 applied: the 11 new lines of #583, #587, #588 and #572; the 28 "Ask parent" lines of #606; the 16 fixes in the backlog on #604 | Bureau sheet 1, B, C, D |
+| 2026-11-13 | OSRA Kids on iPhone, Status screen: the collapsed support section is titled «التفاصيل التقنية» (over «التفاصيل الفنية» and «معلومات للدعم») | card 07:12Z; `status_technical_details`, #661 |
+
+### Bureau decisions (since 2026-11-13)
+
+Wording the Bureau decided itself under the maintainer's rule of 2026-11-13, each with what it rests on.
+A row here is final unless he says otherwise; if he does, the row moves to "Karim's corrections".
+
+| Date | Line | Decision | Rests on |
+|---|---|---|---|
+| 2026-11-13 | Website, Windows and Mac pages (#687) | The `computer` block of `copy.ar.mjs` as signed at e0bef67d; a Standard account is «حساب قياسي» | Pairing is «إقران» (K); «قياسي» and «مسؤول» are the systems' own words, still to be read once on a PC and a Mac in Arabic |
+| 2026-11-13 | Parent app, `restrictedModeNote` | «يتطلب الوضع المقيّد فحص HTTPS على كمبيوتر الطفل (راجع الدليل)» | Word list: «كمبيوتر», not «حاسوب» |
+| 2026-11-13 | OSRA Kids on iPhone, block screen button `block_exit_home` (English now "Close app", #696) | «إغلاق التطبيق». Android keeps «الخروج إلى الشاشة الرئيسية» (his row of 2026-10-31) | Android `aerr_close_app` (`frameworks/base`, `values-ar`); Apple's Arabic support page ar-sa/109359; the old line was longer than the English that already wrapped |
+| 2026-11-13 | OSRA Kids on iPhone, `pin_set_reason` (#696) | «عيّن رمز PIN للوالدين حتى لا يستطيع غيرهما تغيير إعدادات تطبيق أسرة للأطفال أو إعادة إقران هذا الهاتف.» | «رمز PIN للوالدين» (K), the screen title «تعيين …», `repair_button`, A1 |
+| 2026-11-13 | OSRA Kids on Android, pairing could not be saved (#682) | «تعذّر على تطبيق أسرة للأطفال حفظ الإقران بأمان على هذا الهاتف، لذلك لم يصبح محميًا بعد. أعد تشغيله ثم أقرنه مرة أخرى. إذا تكرّرت المشكلة، راسلنا على support@osratech.com.» | The sister line `wipe_detected_notice` (sheet 2, row 42); Android `global_action_restart` «إعادة التشغيل»; the guide's «راسلنا على …» |
+| 2026-11-13 | Parent app, a bedtime that overlaps school hours, `scheduleOverlapSchool` (#642) | «يتداخل هذا الوقت مع «الساعات المدرسية» ({days}). غيّر أحد الوقتين.» The days are full names joined with «و» («الاثنين والأربعاء والجمعة»), never a range with a dash; seven days read «كل الأيام». The mirror line names «وقت النوم» | The app's labels `schoolHours` and `bedtime` (K); Android's «يتداخل … مع» (`permdesc_systemAlertWindow`); brackets because the word before a day list changes with the count |
+| 2026-11-13 | English text in the apps that had no Arabic (#614, the sweep at `1ed24f83`): the Android child app's setup list, status, PIN, ring, SOS and QR screens and notifications; the Windows child app's pairing window, pairing answers, SOS message and block page; four iPhone and parent app lines; the parent-app titles and bodies for alerts written on a child's device; `app_name` and `sos_tile_label` | The whole sheet: [`localization/2026-11-13-sweep-614-arabic.md`](localization/2026-11-13-sweep-614-arabic.md). Copy from it byte for byte. Held, not decided: seven phone-maker menu hints and one Samsung path (R8); the terms page (legal text) | Checks 1 to 3. The ten setup titles are the parent app's approved `grant…` lines; Cancel, Close, Back, OK are Android's own («إلغاء», «إغلاق», «رجوع», «حسنًا» in `frameworks/base` `values-ar`); the Windows pairing answers copy the approved Android `pair_…` lines; the block page follows the child block screen (K 2026-10-31). Check 4 is owed for every screen: none of these lines is in a build yet, so the PR that adds them brings Arabic screenshots |
+| 2026-11-13 | Parent app, a child's device on the child card: online or last seen (#676, English from the UI/UX Bureau) | Chip: «آخر ظهور قبل {count} دقيقة» with every plural form, «لم يتصل بعد». Line: «آخر ظهور قبل {count} ساعة» with every plural form, «آخر ظهور أمس الساعة {time}», «آخر ظهور في {date}». Pause or resume while offline: «هاتف {name} غير متصل الآن. سيُطبَّق التغيير عندما يتصل من جديد.» («جهاز {name} …» if one line must serve a tablet or a computer). The exact ARB lines are in #604 comment 6858340998 | «آخر ظهور» is the app's approved `lastSeenLabel` and the phrase readers know from WhatsApp; «قبل …» follows the approved `relativeMinutesAgo` (R9); «غير متصل» is the app's `statusOffline` and Android's own `disconnected`. Check 4 owed: Kimi's PR brings the Arabic screenshots |
+| 2026-11-13 | Parent app, the sentence under an alert's title, built in the app from the server's key and values (#711, keys of #718) | Twelve ARB lines in #604 comment 6859619100: device silent (minutes or "about N hours"), entered or left a place with an optional location-gap sentence, concerning search, concerning message with or without the contact's name, YouTube video with or without the channel; and the missing title `alertTitleDeviceSilent` «تم انقطاع الاتصال بالجهاز» | «مثير للقلق» is the category's approved word (K); «تحديث», never «بلاغ» (K); «نصف القطر: {n} م» is `familyMapRadius`; «دخل», «غادر» from the approved geofence title; no verb on `{contact}` (R4); a missing value picks another whole line, never a gap in a sentence. Check 4 owed: the app PR brings the Arabic screenshots |
+| 2026-11-13 | OSRA Kids on Android, the server-address hint on the pairing form, `pair_server_hint` (found on the Flip4 once #717 turned the app right to left) | «مثال: https://your-server أو 192.168.1.5:3000» | The old line started in Latin, so the phone drew «أو» at the far right. Starting in Arabic orders the whole line with nothing hidden in the string; drawn in a browser with Android's first-strong rule, old and new, and the old one matches the Flip4 picture. Check 4 on the phone owed with Kimi's strings PR |
+| 2026-11-13 | OSRA Kids on Android and iPhone, the redesigned pairing screen (UI/UX Bureau, #650 comment 6861894747) | New lines: title «أقرن هذا الجهاز بعائلتك»; «افتح تطبيق أسرة على هاتف أحد الوالدين، واختر «إقران جهاز»، ثم امسح الرمز الذي يظهر.»; divider «أو اكتب رمز الإقران»; example «هاتف سارة»; waiting button «بانتظار السماح…»; reassurance «لا تبدأ المراقبة إلا بعد أن يسمح أحد الوالدين بهذا الجهاز في تطبيق أسرة.»; link «استخدم خادمك الخاص». Everything else on the screen keeps its approved line. The whole table: #650 comment 6861943604 | «إقران» is his word (K 29 Oct) and «أقرن هذا الجهاز» his button; the sentence names the parent app's own button (`pairADevice`); the reassurance says «المراقبة» plainly (R12) and replaces a draft ("nothing is shared") that was not true; drawn in the UI/UX mockup at its own sizes, Arabic fits (title one line, buttons one line). Check 4 on a phone owed with each client's PR |
+| 2026-11-13 | Parent app, the check that it is the parent before a change (fingerprint, face or screen lock; #742, design in #650 comment 6864489687) | Sixteen lines in #650 comment 6864555778. The system sheet's reason: «أكّد هويتك لتغيير القواعد», «أكّد هويتك للمتابعة», «أكّد هويتك لإتمام الإزالة», «أكّد هويتك لإجراء هذا التغيير»; after cancel «لم يتغيّر شيء.»; the sheet on a phone with no lock: «هذا الهاتف بلا قفل شاشة», its text, the buttons «ضبط قفل الشاشة» (Android only), «استخدام كلمة مرور حسابي», «تأكيد»; on iPhone, which cannot open the passcode screen for the parent, the line «لتعيين رمز دخول، افتح تطبيق «الإعدادات» على هذا الآيفون.» (#650 comment 6864594136); the Face ID sentence, the Home box and the Settings row | «أكّد هويتك» is the app's approved title (`mfaReauthTitle`); «قفل الشاشة», «للمتابعة» and «ضبط» are Android's own (`frameworks/base`, `values-ar`); «بصمة الوجه» and «رمز الدخول» are Apple's Arabic. Six English drafts were changed because they were not exactly true ("phone PIN" for a lock that may be a pattern; "pause or lock" for a group that includes bonus time). Check 4 owed: one line in the real system sheet, on the PR's pictures |
+| 2026-11-14 | Parent app, the same check after it became fingerprint or face only (Ahmed and Karim; #742, PR #774; UI/UX Bureau's English in #650 comment 6883943747) | Thirteen lines in #650 comment 6883983676. Not set up: «لم يتم إعداد بصمة الإصبع أو الوجه» (Android), «لم يتم إعداد بصمة الوجه», «لم يتم إعداد بصمة الإصبع» (iPhone); the text «يتأكد تطبيق أسرة من هويتك ببصمة إصبعك أو وجهك قبل أي تغيير. ولا يُستخدم قفل الشاشة لهذا الغرض، لأن الأطفال كثيرًا ما يعرفون طريقة فتحه.» (on iPhone «ببصمة الوجه» or «ببصمة الإصبع», and «رمز الدخول … يعرفونه»); the Android button «إعداد بصمة الإصبع أو الوجه»; the iPhone path «لإعداد بصمة الوجه، افتح «الإعدادات» ثم «بصمة الوجه ورمز الدخول».» and the Touch ID one; the Home box; a phone that cannot do it «لا يستطيع هذا الهاتف التأكد من هويتك ببصمة الإصبع أو الوجه، لذلك يطلب تطبيق أسرة كلمة مرورك.»; not usable now «لا يمكن استخدام بصمة إصبعك أو وجهك الآن. استخدم كلمة مرور حسابك.»; the Settings row «التغييرات تتطلب بصمة إصبعك أو وجهك». The no-screen-lock title, text, buttons, Home box and passcode path lines of 13 Nov are withdrawn | Apple's Arabic: «بصمة الوجه», «بصمة الإصبع», «بصمة الوجه ورمز الدخول» (read off the test iPhone), «بصمة الإصبع ورمز الدخول» (Apple's page only; no phone with a Home button to read it from). Android's own: «إعداد بصمة الإصبع», «فتح الجهاز ببصمة الوجه». English asked to move where it was not exactly true: "your family's rules change" for a check that also guards pause and removal; "unlock code" for a lock that may be a pattern. The UI/UX Bureau accepted all of it (#650 comment 6884020211) and added a state for phones whose face unlock is not in the strong class (a parent who had set up their face would otherwise read that nothing is set up): «يحتاج هذا الهاتف إلى بصمة إصبع», «بصمة الوجه على هذا الهاتف ليست آمنة بما يكفي لتأكيد أي تغيير. يمكنك إعداد بصمة إصبع، أو استخدام كلمة مرور حسابك.», button «إعداد بصمة الإصبع» (#650 comment 6884029962; it waits on Ahmed). «يمكنك إعداد» and not the bare command, which is written «أعد» and read as "repeat". No line offers the phone's own code as a way to confirm. Check 4 owed: the Arabic pictures on #774 |
+| 2026-11-14 | Android child app, the screens moved to string resources (#709, Kimi's PR #725) and the PIN gate's lockout line (#792) | #725 signed at 4aea1542: 137 new Arabic values, all from the Bureau's sheet letter for letter, with «إعداد DNS الخاص غير مضبوط على مزوّد», «الناقص: %1$s» joined with «، », and the nine lock, pause and SOS lines. New plural `pin_locked_notice` (six forms): «محاولات كثيرة. حاول مرة أخرى بعد %1$d دقائق، أو اطلب المساعدة من والدك أو والدتك.»; the older `pin_gate_too_many` gains «المساعدة» in #792 | An Android plural in Arabic needs all six forms (1, 2, 3 to 10 and 11 to 99 are four shapes); two forms give «2 دقيقة». "Ask your parent" needs its object in Arabic: «اطلب المساعدة من …». The minutes are rounded up, which is the true direction for "try again in". Raised apart: Android draws `%d` in the phone's own digits (issue to follow). Check 4 owed: the Arabic screens on the Flip4 |
+| 2026-11-15 | Android child app, Arabic phrases that match the phone's own Settings screens (`SPECIAL_ACCESS_WORDS` in `TamperScreenPolicy.kt`, Kimi's PR #817) | Signed at 623fa00b (PR comment 6908042788): the fourteen phrases from Google's Arabic, each the text of a real Settings string on Android 12 to 16 (first signed at e131c080, comment 6899486772), and seven from One UI 8.0, each found in the raw screen text of a Samsung phone set to Arabic (ar-AE). Not signed at d17ac873 (comment 6896382491): the phrases had no source. Rules set: a phrase in a matching list is the text of a real screen, with its source (phone or Android version) in a code comment; every phrase has a test row that feeds the screen's string through `classify()`; `normalize()` drops direction marks. Samsung's wording is owed from a phone set to Arabic and is a new read | These lists are not text the Bureau writes: they must equal what the phone prints, and Google's Arabic changes between versions (Android 15 began writing «شبكة VPN»; Android 16 renamed pages), so every version is checked, not one. A translation of the English matches nothing |
+| 2026-11-16 | Parent app, the older Arabic of all ten coaching cards (`coach_content.dart`, after #727) | A 33-edit patch in #727 comment 6911437731, for a follow-up PR by Kimi: e.g. «لا تُلامه» → «فلا تلُمه», «اطمئن طفلك» → «طمئن طفلك», «وسعيد أنك أخبرتني» → «ويسعدني أنك أخبرتني», «الأسرارية» → «الحثّ على التكتّم», «تدخّل المدرسة» → «أشرك المدرسة», «كن فضوليًا» → «اسأل باهتمام» | The cards were written before the Bureau; errors of grammar, calques and one man's word about the parent. «فضولي» reads "nosy"; an action done «معًا» takes the dual verb |
+| 2026-11-16 | Parent app, "Add a computer" (PR #657, ADR-0041 D5) | Not signed at 64d51b5e: no Arabic in the PR. Fourteen lines in PR comment 6910855103, against the UI/UX Bureau's amended English (6838258198): «إضافة كمبيوتر», «ويندوز» / «ماك», «ما نوع الكمبيوتر المراد إضافته؟», «حساب المسؤول» / «حسابًا قياسيًا», the pairing lines as the phone's with «الكمبيوتر», «نسخ الرابط», «الحماية ضعيفة على هذا الكمبيوتر لأن حساب طفلك حساب مسؤول.» | The computer terms decided for the website (#687, 12 Nov) carried into the app unchanged; a question about the reader takes a participle, not a gendered verb |
+| 2026-11-16 | Parent app, the activity report: a row per lock period and the Play build's empty web report (issue #830, K31; English by the UI/UX Bureau in 6908261347) | Lines in #830 comment 6908270922: `activityLockRow` «الجهاز مقفل»; `activityLockRowDetail` «لم تظهر شاشة القفل» / «ظهرت شاشة القفل مرة واحدة» / «… مرتين» / «… {count} مرات» / «… {count} مرة»; `webReportEmptyPlay` «لا يعرض هذا الإصدار من تطبيق أسرة للأطفال المواقع التي تُزار على جهاز {childName}. أما المواقع المحظورة التي جرت محاولة فتحها على هذا الجهاز فتظهر في «التنبيهات».» (first sentence alone if blocked-site alerts are not live). `webReportEmptyPlay` withdrawn the same day: Karim chose to show site names on the Play build, so the empty state reuses `noBrowsingHistory`. New lines in #830 comment 6908809767: `webSiteNamesOnlyNote` «أسماء المواقع والخدمات على الإنترنت التي وصل إليها هذا الهاتف، لا الصفحات التي فُتحت. تُحفظ لمدة 90 يومًا.» («وصل إليها», not «اتصل بها», which after a phone reads "called"); `webSiteVisits` «زيارة واحدة» / «زيارتان» / «{count} زيارات» / «{count} زيارة»; `webSiteSeenRange` «من {first} إلى {last}»; `webSitesSummary` «لم تتم زيارة أي موقع» / «تمت زيارة موقع واحد» / «… موقعين» / «… {count} مواقع» / «… {count} موقعًا» / «… {count} موقع». Site names stay Latin, in an LTR isolate | A row that names a state, not «قفل الجهاز», which is the Lock button's text and reads as a command. No verb with the child as subject: an Arabic verb shows gender and the app cannot know the child's. A child's name takes a first-strong isolate, since it may be Arabic |
+| 2026-11-16 | Parent app, U23 PR B (Hydrogen's PR #823): the authenticator-code field and its helper line, the consent method «رسالة نصية مع تأكيد», the device row's platform | Signed at 98b0a64d (PR comment 6907816005) on Arabic pictures from the iPhone Simulator: sign-in at default and largest, the device row, a dashboard card with no limit, the pause dialog at largest, the consent record. Found on `main`, not in the PR: dates drawn in «٠–٩» because `DateFormat` with `ar` uses native digits; asked as its own fix (`DateFormat.useNativeDigitsByDefaultFor('ar', false)` and a test) | Western digits on every surface (decided 14 Nov) means the date formatter too, not only typed input |
+| 2026-11-15 | E-mails: the invitation and the digest (issue #796) | Lines in #796 comment 6885473282. Invitation body by role: «تمت دعوتك بصفة والد مشارك. …», «تمت دعوتك بصفة ولي أمر. …», and for any other role «تمت دعوتك للانضمام إلى العائلة. …». Title, four whole lines by which names are known: «دعوة من {inviterName} للانضمام إلى عائلة {familyName} في تطبيق أسرة» down to «دعوة للانضمام إلى عائلة في تطبيق أسرة». Digest line: «{name} — وقت الشاشة: {screen}؛ أكثر التطبيقات استخدامًا: {apps}؛ المواقع التي فُتحت: {sites}؛ المواقع المحجوبة: {blocked}؛ تنبيهات وسائل التواصل الاجتماعي: {concerns}؛ المكالمات: {calls}؛ الرسائل النصية: {sms}.» with `{screen}` in the app's own six minute forms; title «ملخّص عائلة {familyName} من تطبيق أسرة: اليوم» / «… آخر {days} أيام» | The old title «{inviterName} دعاك» used the verb for a man; «دعوة من …» is right when a mother invites. A role is a whole sentence per role, so a wire value (`co-parent`) can never show. A label, a colon and the number needs no plural and no verb about the child (R9 for e-mails; five of six counts). «في تطبيق أسرة» per R6. Names are isolated in code (`<bdi>` in HTML, U+2068/U+2069 in text). «د» for minutes in the apps list is Unicode's own Arabic short form. Check 4 owed: an Arabic picture of each e-mail |
+| 2026-11-15 | The web pages our e-mails open: new password, two-step reset confirm and cancel, invitation, "open the app" (#789, PR #804, `services/api/src/routes/linkPages.ts`) | Read at 1cb1d053: 23 lines replaced, with a patch, in PR comment 6887665086. Signed at 20485d16 (comment 6887687086): the push is the patch byte for byte. Signed again at 2ba5ed47 (comment 6888183054) after the security review made the invitation one page: new label «رمز تطبيق المصادقة (إن كنت تستخدمه)» and the paragraph opening «ليس لديك حساب بعد؟», both accepted as written; the no-account page and the set-up-an-authenticator message are gone. Invitation title «دعوة للانضمام إلى عائلة في تطبيق أسرة» (the e-mail's own line); button «نعم، متابعة إعادة التعيين»; «لم يعد هذا الطلب قائمًا»; «سبق أن انتهى هذا الطلب» with «لم يُلغِه هذا الرابط.»; «يجب الآن أن يوافق والد آخر في عائلتك على إعادة التعيين من تطبيق أسرة على هاتفه.»; «اطلب من الشخص الذي دعاك إرسال دعوة جديدة.»; «لوحة التحكم الخاصة بعائلتك موجودة في تطبيق أسرة على هاتفك.»; the digest e-mail's button becomes «فتح لوحة التحكم» (#796) | A page reuses the app's line when the English sentence is the same («لم يتغيّر شيء.», «محاولات كثيرة جدًا. انتظر دقيقة ثم حاول مجددًا.», «يجب أن تتكون كلمة المرور من 12 حرفًا على الأقل.»); the dashboard is «لوحة التحكم» (K), never «لوحة المتابعة»; no man's word about the reader or the inviter («صاحب الطلب», «ممن دعاك أن يرسل»): a mother reads these pages; a request is «قائم», not «مفتوح», and «مغلق بالفعل» copies the English. The two web forms' code fields refuse ٠–٩ (added to #771). Check 4 passed in the browser pictures at the signed head (phone width, nine pages): the title wraps on two lines without breaking a word and every button is on one line |
+| 2026-11-15 | The other e-mails (password reset, recovery code used, digest confirmation, account deletion), the delete-account pages and the digest confirmation pages (K31's PR #805 for #796; `lib/email/templates.ts`, `routes/account.ts`, `routes/digests.ts`) | Exact text given as two patches in PR comment 6889242782 (37 changes; copies and the Bureau's own renders in the project files, `arabic-bureau/2026-11-15-emails-805/`). Subjects: «دعوة إلى عائلة في تطبيق أسرة», «ملخّص تطبيق أسرة — {family}», «تأكيد استلام ملخّص من تطبيق أسرة», «حذف حسابك في تطبيق أسرة». Digest button «فتح لوحة التحكم». Recovery-code mail: «استُخدم أحد رموز الاسترداد الخاصة بحسابك لإيقاف التحقق بخطوتين. …». Deletion pages: «(مدير العائلة)», «الهواتف المقترنة», «وليّ أمر», «ويُلغى إقران كل هاتف مقترن.», «تبقى العائلة وأطفالها وبقية أفرادها.», button «إرسال رابط الحذف», «يمكنك الآن إلغاء تثبيت التطبيق.» Signed 15 Nov at 2a7f7093006e0119c709948f9a67e0ecb93cc72d (PR comment 6891916137) after K31 pushed patches A, B and C byte for byte; signed again at 6c8387baf2280058a5a692fa3d83afdd3fc8fe29 (comment 6893202267) after the same PR took patch D: the invitation sentence now has the shadda, «وليّ أمر», as the app and the deletion pages do | A subject line is held to R6 too: «دعوة إلى أسرة» and «ملخص أسرة» read as "a family"; an order after «إذا» or «إن» takes «فـ» («فتجاهل», «فافتح»); «الوالدان الآخران» says exactly two parents where the English says "the other parents"; a link does not ask, the person is asked («ستُطلب منك كلمة المرور»); a guardian is «وليّ أمر» and a paired phone «مقترن» on these pages as in the app. The generated HTML rendered in a browser is accepted as the picture for an e-mail; one look in a real mail client is owed before the beta |
+| 2026-11-15 | Android child app, the lock, pause and block screens: slogan and emergency line (UI/UX row U30, asked by Karim 15 Nov) | «أجهزة آمنة، وبيوت مطمئنة.» for "Safe devices, peaceful homes."; «تظل مكالمات الطوارئ متاحة.» for "Emergency calls still work." Given on #650 (comment 6899192481). Not built yet; the Bureau signs the PR on Arabic pictures | The slogan keeps the shape and second half of the website's approved headline «شاشات آمنة، وبيوت مطمئنة.»; «آمنة» and «مطمئنة» are a classical pair; "peaceful" is «مطمئنة» (at ease), not «هادئة» (quiet), «هانئة» (happy) or «مسالمة» (not hostile); «بيوت» is homes, «منازل» houses, and «أُسَر» would collide with the product's name (R6); two phrases are joined with «و» after the comma. «مكالمات الطوارئ» is Android's term; the sentence is built like «تظل التطبيقات التعليمية تعمل.», with «متاحة» because a call is available, it does not "work". 158 px wide at 15 px semi-bold, against 210 px for the English |
+| 2026-11-15 | The digest e-mail's new shape (UI/UX row U27, mock-up in #650 comment 6889217687; no PR yet) and a correction to the Bureau's own digest line | Lines in #650 comment 6889276617: titles «ملخّص عائلة {familyName} لهذا الأسبوع» / «… لليوم»; dates «من 8 إلى 14 نوفمبر», «من 28 أكتوبر إلى 3 نوفمبر»; labels «وقت الشاشة», «الأكثر استخدامًا», «المواقع التي فُتحت», «المواقع المحجوبة», «تنبيهات وسائل التواصل الاجتماعي», «المكالمات», «الرسائل النصية»; durations in whole words, «5 ساعات و10 دقائق», «YouTube، ساعتان»; «لم يُسجَّل أي نشاط هذا الأسبوع.»; the last line and the whole "stop these e-mails" path (extra recipients, two pages, two app lines) in #650 comments 6889286510 and 6889312090: «إيقاف هذه الرسائل», «تم إيقاف الملخّصات», «أوقف المستلم الملخّصات». Corrected: the app item «{app} {minutes} د» given on #796 is withdrawn; it is «YouTube 45 دقيقة», and «أقل من دقيقة» for a listed app at 0 (patch C on #805, comment 6889266341) | R3 holds for units of time whatever Unicode's short form is: no «س», no «د». Two plural rows may be joined with «و» only where both stand alone after a label and every pair was read. A date range is joined with words, never by `formatRange`. In a mail's table the value cell is aligned by language (`align` does not follow `dir`) and does not wrap ([Arabic render](https://github.com/handfulofluck-lab/osra/issues/650#issuecomment-6889276617)) |
+| 2026-11-13 | Parent app, an SOS alert that carries the device's last location (#672, PR #743) | In the alert's detail: `alertSosWhereMinutes` «آخر موقع: {coords}، قبل 3 دقائق» and `alertSosWhereHours` «آخر موقع: {coords}، قبل أكثر من ساعتين», each one whole plural line; under it `alertLocationAccuracy` «الدقة: نحو {m} م»; buttons «عرض على الخريطة», «نسخ الإحداثيات» (then «تم نسخ الإحداثيات»), «فتح في تطبيق الخرائط». On the lock screen, with no coordinates: «سُجّل آخر موقع قبل 3 دقائق. اضغط لعرضه.» (`alertSosLocationMinutes`, `…Hours`). On the map pin, hours rounded down take «أكثر من» (`relativeOverHoursAgo`). Exact ARB lines: the two reviews on #743. The code wraps `{coords}` in LRI and PDI: without them a right-to-left line draws the two numbers in the wrong order ([picture](localization/img/2026-11-13-sos-743-coords-direction.png)) | The title already says «تم الضغط على زر الاستغاثة», so the body does not repeat it; the minutes are the age of the location, not of the SOS, so «آخر موقع» and not «قرب»; «قبل دقيقتين», «قبل 3 دقائق» are the app's own forms (`relativeMinutesAgo`); hours first took «نحو» (see the correction at the end of this row); a button is a verbal noun (R5). Signed at f9dd80aa on 13 Nov (all ten Arabic values verbatim, no hidden mark) and again at 5feacbd1, where the coordinates went to five decimals on the screen and the clipboard alike (accepted: no word moved, one number in both places). 14 Nov, from the Simulator pictures: the detail's lines read right (latitude first, one line); the Bureau's own first ask to round hours up was wrong (3 h 08 min read «قبل نحو 4 ساعات»); agreed with the UI/UX Bureau: hours round down and the three hour lines say «قبل أكثر من …» in place of «قبل نحو …» (`alertSosWhereHours`, `alertSosLocationHours`, `relativeOverHoursAgo`; exact lines in PR comment 6868500778); raw English rows go behind «التفاصيل التقنية» (`alertTechnicalDetails`, #755); date digits are #758; the device's English body is #722. The lock-screen lines reach Android only at this head. Check 4 owed: the Android notification on the Flip4 Signed again 14 Nov at 9e1e4a2d (PR comment 6873175905) and at 8f471bc4 (a text-style change, no Arabic moved): the three hour lines with «أكثر من» and «التفاصيل التقنية» are in byte for byte, the hours are rounded down in code, and the rows at 60, 119, 120, 182 and 239 minutes are pinned in Arabic. Check 4 passed on a real iPhone 13 at 8f471bc4 (PR comment 6875907127): «قبل أكثر من 13 ساعة» with the coordinates on one line. The Android notification was read on the Flip4 the same day (picture by the team, PR comment 6876555712): the title and the three bodies are as approved, «قبل أكثر من ساعة» is whole, and Android cuts only the end of «اضغط لعرضه» in the closed row. Check 4 for #743 is complete |
+| 2026-11-14 | Parent app on iPhone, an urgent alert on the lock screen until the extension of #757 exists; the SOS body (#755) | Urgent push, naming no category, child or place: title «تنبيه عاجل من تطبيق أسرة», body «افتح تطبيق أسرة الآن لمشاهدة التفاصيل», one line, without the slogan. An SOS has no body sentence: the title «تم الضغط على زر الاستغاثة» is the sentence, so the device's English body is not drawn for `sos`. If the screen names the child, it is a labelled row «الطفل: {name}» | The app's general push lines with one word added to each; «عاجل» is Android's own word («الإشعارات العاجلة», AOSP Settings); a slogan under an urgent alert delays the one thing the parent has to do; a sentence with the child's name needs a different verb for a girl, and the app does not know which. Lines on #757 and #755; nothing is built yet |
+| 2026-11-14 | Parent app, numbers that keep their order in Arabic (#751, K31's PR #759) | Reviewed at 7dd38eee; signed at 9cc675cb once both were in, and again at 03e03457 (one test line, no Arabic moved). The six places of #751 are isolated correctly. Two more asked for: the location history line ends «الدقة ±{meters} م» from a new ARB line (`accuracyShort`; English "±{meters} m") in place of `±8 m` joined in code; the bonus-time buttons `+15`, `+30`, `+60` are isolated ([picture](localization/img/2026-11-14-isolates-759-order.png)) | `±8 m` is drawn `m ±8` and `+15` is drawn `15+` in a right-to-left line; «الدقة ±{meters} م» is the first half of `accuracyLabel`, already on main, and matches «الدقة غير معروفة» on the same row. The bonus-time buttons were missing from the Bureau's own list in #751 |
+| 2026-11-14 | Parent app, opening hours beside a help number (#723, Kimi's PR #727) | Signed 16 Nov at 2b98ce63 (PR comment 6910141624), with the emergency sentence of 15 Nov, on pictures from the Flip4 in Arabic and renders without numbers. Lines given in PR comment 6869947527. A bracket directly after the number, one whole string per row (form set by the UI/UX Bureau): «(يعمل على مدار الساعة)»; «(يعمل يوميًا من 07:00 إلى 23:00)»; «(يعمل من 08:00 إلى 20:00، ويوم السبت من 13:00 إلى 20:00)»; «(يعمل يوميًا من 08:00 إلى 20:00، وفي رمضان من 12:00 إلى منتصف الليل)»; «(يعمل من السبت إلى الخميس من 08:00 إلى 18:00)»; «(يعمل من الأحد إلى الخميس من 08:00 إلى 20:00، ويومي الجمعة والسبت من 09:00 إلى 17:00)». Qatar's step before the bracket: «ثم اختر الرقم 4». Hours unknown: no bracket. The UK row is held until its hours are confirmed ([picture](localization/img/2026-11-14-help-hours-727.png)) | «يعمل» and «على مدار» are the Saudi Ministry of Health's words for its own line; «منتصف الليل» is Android's; «من … إلى …» is Android's Arabic range (`zen_mode_trigger_summary_range_symbol_combination`); «واختيار الرقم 4» is how Hamad Medical Corporation's call was reported in Arabic. Two rows did not match their source on 14 Nov: the Saudi crisis line has shorter Saturday hours, and NSPCC Learning gives 10:00 to 16:00 on weekdays for the UK line |
+| 2026-11-14 | OSRA Kids on iPhone, the parent's ring (#750, K31-Mac's PR #760) | Signed 15 Nov at 4b768cef30310fc597e5f86655ab63d7938c1b68 (PR comment 6899355420) on pictures from the test iPhone in Arabic; the two notification lines also live in the app's own `Localizable.strings`, so a push reads the same sentence when the notification extension does not run. Lines given on #650 (comment 6871470046). Final, for the parent: «انتهى الرنين بعد إعادة تشغيل الهاتف.» For the child, following the UI/UX Bureau's proposed English: title, system alert and notification «هذا الهاتف يرنّ بطلب من والدك أو والدتك»; explanation «يحاول والدك أو والدتك العثور على هذا الهاتف أو التواصل معك. يتوقف الرنين عند إيقافه من تطبيق الوالدين، أو عند إدخال رمز PIN للوالدين هنا. ويتوقف تلقائيًا بعد 5 دقائق.»; notification body «افتح تطبيق أسرة للأطفال ليُدخل والدك أو والدتك رمز PIN للوالدين.»; the alert's button «فتح تطبيق أسرة للأطفال» or «حسنًا»; AlarmKit permission «يُصدر تطبيق أسرة للأطفال رنينًا مسموعًا على هذا الهاتف عندما يطلب والدك أو والدتك ذلك، حتى في النمط الصامت، أو عند تشغيل تركيز، أو عند خفض مستوى الصوت.» The title the child's phone sends to the parent is not put into Arabic; the parent app draws its own, `alertTitleRing` «رنين الهاتف». The parent's other lines (#650 comment 6871506670): alert closed on the phone «أُغلق تنبيه الرنين على الهاتف. عاد الهاتف إلى الرنين.», and counted «أُغلق تنبيه الرنين على الهاتف مرتين / 3 مرات / 11 مرة. ما زال الهاتف يرنّ.» (one plural line); «أُوقف الرنين على الهاتف برمز PIN للوالدين.»; «أوقف أحد الوالدين الرنين من تطبيق أسرة.»; «انتهى الرنين تلقائيًا بعد 5 دقائق.»; «لا يمكن أن يرنّ هذا الآيفون حاليًا. يحتاج إلى iOS 26 أو أحدث.» | The title is the Android child app's line for the same moment (the #614 sheet); «رمز PIN للوالدين» is `pin_parent`; «النمط الصامت», «تشغيل تركيز» and «مستوى الصوت» are from Apple's Arabic iPhone User Guide; «إعادة التشغيل» is Android's `global_action_restart`. Without a parent-app title an Arabic parent reads only «تنبيه» for a ring. "Dismissed" is «أُغلق», Android's `dismiss_action` «إغلاق»; «تجاهل» would say the child ignored the ring. The AlarmKit permission sentence is one sentence for the app and for its RingService extension: the extension's `InfoPlist.strings` copies the app's line byte for byte in each language (PR comment 6894200650, 15 Nov) |
+| 2026-11-14 | Windows child app, the service and tray (#623, K31's PR #754) | Signed at 34430c1a (PR comment 6874085319): the PR contains no Arabic. Two pairing lines change when the server address goes: «أدخل رمز الإقران المكوّن من 6 أرقام.», «رُفض الإقران. تحقّق من الرمز.» The sheet gains the Windows lock screen and four pairing lines it was missing ([sheet](localization/2026-11-13-sweep-614-arabic.md), section 2). Three new alerts to the parent (`tray_pipe_create_failed`, `tray_offline_fallback`, `restriction_store_write_failed`) were in developer English; once the UI/UX Bureau gave plain English the Bureau wrote them (PR comment 6874123730; titles «تم انقطاع الحماية على الكمبيوتر» and, for the failed save, «تعذّر حفظ إعداد على الكمبيوتر»; bodies in the sheet, group 4), for the parent app to draw by type (#722) | The Windows app is English only until #710; nothing reaches an Arabic family before then. The lock-screen lines follow the Android lock and pause titles and the parent app's command words. The Bureau does not put developer wording ("tray pipe") into Arabic |
+| 2026-11-14 | Parent app, sign-in when the service cannot be reached (#763) | All lines in one place on the issue (comment 6875941010) for the UI/UX Bureau's English; only in builds that show the server field a second line follows the first, «إذا كنت قد أدخلت عنوان خادم، فتحقّق منه أيضًا.»; the wrong-password line stays `onboardingWrongPassword`. The lines: «تعذّر الاتصال بخدمة أسرة. تحقّق من اتصالك بالإنترنت ثم حاول مجددًا.»; «خدمة أسرة لا تستجيب الآن. حاول مجددًا بعد بضع دقائق.»; «محاولات كثيرة جدًا. انتظر دقيقة ثم حاول مجددًا.» (`mfaTooManyAttempts`, reused); «حدث خطأ. حاول مجددًا.» | The UI/UX Bureau ruled that a parent is not told about "the server". The app is plainly open, so what cannot be reached is named «خدمة أسرة»; «حدث خطأ.» and «… لا يستجيب» are Android's own (`frameworks/base` `values-ar`). A real iPhone showed the library's raw English error on the Arabic sign-in screen |
+| 2026-11-13 | Parent app, the coaching cards' help numbers (self-harm and grooming cards; #723, PR #727) | Six clauses: «اتصل برقم الطوارئ في بلدك» or «اتصل بالطوارئ على الرقم …»; «اتصل بخط الدعم النفسي في بلدك» or «… على الرقم …»; «أبلغ جهة حماية الطفل في بلدك» or «اتصل بخط حماية الطفل على الرقم …». Four sentences that take them, with «فـ» before the token after «إذا» (exact text in the review on #727). Added 15 Nov (PR comment 6899383505, English confirmed by the UI/UX Bureau in 6899416572): the grooming card's body and tip 5 end with «أما إذا كان هناك خطر داهم ف{emergency}.» for "If there is immediate danger, {emergency}."; self-harm tip 4 is corrected to «إذا كان هناك خطر داهم فابقَ معه و{emergency}.». The code wraps every number in LRI and PDI: a number with a space is otherwise drawn with its groups in the wrong order ([picture](localization/img/2026-11-13-help-numbers-727-number-direction.png)) | A clause names the service before its number, so the parent knows who answers; «في بلدك» says which number to look for; «خط حماية الطفل» is the card's earlier wording; every combination of sentence and clause was read. Check 4 owed: the two cards in Arabic, with and without numbers |
+
+### Word list
+
+**K** = approved by the maintainer (in the line or PR named). **B** = the Bureau's decision (his rule of
+2026-11-13 makes it final unless he says otherwise). A new term is added here in the PR that introduces it.
+
+#### Names and people
+
+| English | Use | Do not use | |
+|---|---|---|---|
+| OSRA, in a sentence | «تطبيق أسرة» | bare «أسرة» where it can read as "a family"; «الأسرة» | K (#418), B for the «تطبيق» rule |
+| OSRA, when the sentence is about the online service the app connects to (it cannot be reached, it is not responding) | «خدمة أسرة»: «تعذّر الاتصال بخدمة أسرة» | «الخادم» said to a parent; «تطبيق أسرة لا يستجيب» (reads as the app itself being frozen); bare «أسرة» | B 14 Nov, #763; the brand keeps a common noun before it, as R6 asks |
+| OSRA Kids | «أسرة للأطفال» | «أسرة للطفل» | K 11 Nov |
+| The parent app, name under the icon and in the title | «أسرة» | | K 12 Nov |
+| The parent app, store name | «أسرة: رقابة أسرية ذكية» | | K 12 Nov (the English store name is "OSRA Parental Control") |
+| OSRA Kids, store name (App Store and Google Play) | «أسرة للأطفال» | «أسرة للأطفال: رقابة أسرية» | K 12 Nov (the English Play name is "OSRA Kids – Parental Control") |
+| The Full edition | «النسخة الكاملة» | «الكامل» chained after the name | B |
+| Computer | «كمبيوتر», «أجهزة الكمبيوتر» | «حاسوب» | B (the word Google, Apple and Microsoft use in Arabic) |
+| Family plan (the subscription) | «خطة عائلية» | | B |
+| The parent app | «تطبيق الوالدين» | | K (#439) |
+| Tagline | «أسرة — رقابة أبوية لعائلتك» | | K (screen 01). Kept on 15 Nov when the English lost its opening word (UI/UX row U26): the logo above it is in Latin letters, so this line is where the name is read in Arabic |
+| Slogan (child lock screens; may stand wherever the English one may) | «أجهزة آمنة، وبيوت مطمئنة.» ("Safe devices, peaceful homes."); sibling of the website headline «شاشات آمنة، وبيوت مطمئنة.» | «بيوت هادئة», «منازل», «أُسَر», a bare comma without «و» | B 15 Nov (U30) |
+| Text message plus confirmation (a consent method; was "SMS +") | «رسالة نصية مع تأكيد» | «رسالة نصية +» | B 15 Nov (UI/UX row U26, #650 comment 6888661876): a noun phrase like the other methods, no sign |
+| The family (account) | «العائلة» | «الأسرة» | K |
+| Parent or guardian | «وليّ الأمر», plural «أولياء الأمور» | «الآباء» alone; «الوصي» outside legal text | K 28 Oct |
+| Your parent (to a child) | «والدك أو والدتك» | «والديك» for one parent; «أبوك» | K 29 Oct |
+| Family owner | «مدير العائلة» | «مالك العائلة» | K 12 Nov |
+| Device admin (the phone setting) | «مسؤول الجهاز» | «مشرف الجهاز» | K 12 Nov |
+| Co-parent | «والد مشارك» | | K 28 Oct |
+| Family member | «فرد من العائلة» | | K |
+| Child | «الطفل», «طفلك» | «الولد», «العيال» | K |
+
+#### Features
+
+| English | Use | Do not use | |
+|---|---|---|---|
+| Parental control | «الرقابة الأبوية» | «رقابة الأهل», «التحكم الأبوي» | K |
+| Monitoring | «المراقبة» (consent, privacy, what is collected); «المتابعة», «الحماية» (friendly copy) | «التجسس»; «التتبع» for monitoring | K, B |
+| Screen time | «وقت الشاشة» | «مدة النظر إلى الشاشة», «مدة استخدام الجهاز» (see R8 for the iPhone setting) | K |
+| Daily limit | «الحد اليومي» | | K |
+| Bedtime | «وقت النوم» | | K |
+| School hours | «الساعات المدرسية» | «ساعات الدراسة» | K 31 Oct |
+| Always allowed | «مسموح دائمًا» | | K 31 Oct |
+| Bonus time | «وقت إضافي» | | K |
+| Block (the parent's rule, a list) | «حظر», «محظور» | | K |
+| Blocked (what the child's screen says) | «محجوب بواسطة …», «حجب والدك أو والدتك هذا التطبيق» | «محجوب بسبب» on the child's screen | K 11 Nov |
+| Blocked, with the reason (parent app) | «محجوب الآن بسبب {reason}», «محجوب بسبب وقت النوم» | «بواسطة» before a rule's name in the parent app | K 12 Nov |
+| Allow | «سماح» (button), «السماح بـ …» | | K |
+| Request access | «اطلب السماح» | | K 31 Oct |
+| Web filter | «تصفية المواقع» | «تصفية الويب», «عامل تصفية الويب», «تصفية الإنترنت», «فلاتر» | K 11 Nov |
+| SafeSearch | «البحث الآمن» | | K |
+| Pause | «إيقاف مؤقت» in new text; the approved labels «إيقاف الإنترنت» and «استئناف الإنترنت» stay | bare «إيقاف» for a new pause, since it also means "off" and "stop" | K, B |
+| Lock, unlock | «قفل», «فتح القفل» | | K |
+| Ring | «رنين الجهاز» | «رن» | K 28 Oct |
+| Location, location history | «الموقع», «سجل المواقع» | | K |
+| Place (geofence) | «مكان», «الأماكن»; «نطاق جغرافي» only in the add-geofence dialog | | K 28 Oct |
+| Alert | «تنبيه» | | K |
+| Notification (the system's) | «إشعار»; push is «الإشعارات الفورية» | | K |
+| SOS | «الاستغاثة», «زر الاستغاثة», «تنبيه استغاثة» | `SOS` in an Arabic sentence | K 23 Oct |
+| Concerning content | «محتوى مثير للقلق» | «محادثات مؤذية» | K |
+| Bullying, grooming, self-harm | «تنمّر», «استدراج», «إيذاء النفس» | | K |
+| Report, digest | «تقرير», «ملخّص» | | K |
+| Dashboard | «لوحة التحكم» | «لوحة المتابعة» | K |
+
+#### Setup and account
+
+| English | Use | Do not use | |
+|---|---|---|---|
+| Pair, pairing, paired | «أقرن», «إقران», «مقترن» | «ربط», «مقرون» | K 29 Oct |
+| Pairing code, QR code | «رمز الإقران», «رمز QR» | «رمز الربط» | K |
+| Scan | «امسح» | | K |
+| Parent PIN | «رمز PIN للوالدين» | | K |
+| Confirm it's you (before a guarded change) | «أكّد هويتك» + the purpose: «أكّد هويتك للمتابعة» | «مصادقة», «التحقق من الهوية» in a title | B 13 Nov, from the approved `mfaReauthTitle` |
+| Screen lock (PIN, pattern or password); the iPhone passcode | «قفل الشاشة», set with «ضبط»; «رمز الدخول» where the iPhone's own setting is named, set with «تعيين» (Apple's verb) | «رمز PIN للهاتف» for the lock in general | B 13 Nov: Android's and Apple's own words |
+| Fingerprint, Face ID | «بصمة الإصبع», «بصمة الوجه»; in a sentence to the parent «بصمة إصبعك أو وجهك» | «المقاييس الحيوية» in our own sentences | B 13 Nov: Android's and Apple's own words |
+| Nothing was changed | «لم يتغيّر شيء.» | | the app's own lines |
+| Coordinates, a phone number, a number with a plus or minus sign (`+15`), or any value made of more than one number, in an Arabic line | the code isolates the value (LRI … PDI) so it is drawn as one left-to-right piece | the bare value: its parts change places (`+15` is drawn `15+`) | B 13 Nov, drawn for #743 and #727; the sign added 14 Nov, drawn for #759 |
+| A number with a unit | the unit is Arabic, in the ARB line: «الدقة ±8 م» | a Latin unit joined in code: `±8 m` is drawn `m ±8` in an Arabic line | B 14 Nov, drawn for #759 |
+| Two times that make a range (opening hours) | joined with words: «من 08:00 إلى 20:00»; 24:00 is «منتصف الليل»; the Arabic string is written whole, never built from the English one | a dash: in `08:00–20:00` the later time is drawn on the left and the range can be read either way | B 14 Nov, drawn for #727 |
+| Emergency number, crisis line, child-protection line (with a number) | «اتصل بالطوارئ على الرقم …», «اتصل بخط الدعم النفسي على الرقم …», «اتصل بخط حماية الطفل على الرقم …» | «اتصل بـ 999» with no service named; «تواصل مع» before a number; «خط الأزمات» | B 13 Nov |
+| Show on map (button) | «عرض على الخريطة» | «اعرض على الخريطة» | B 13 Nov (R5) |
+| Administrator account, Standard account (Windows, macOS) | «حساب مسؤول», «حساب قياسي» | «حساب عادي» | B: the systems' own Arabic; to be read once on a PC and a Mac set to Arabic before the Windows and Mac pages are public. The Windows requirements line also shows (Administrator) and (Standard) |
+| Add a computer (parent app) | «إضافة كمبيوتر», then «ويندوز» or «ماك» | | B: the Windows and Mac pages quote these, so the app uses them when the feature is built |
+| OSRA Kids on a computer | «تطبيق أسرة للأطفال على الكمبيوتر», «… على جهاز ماك» | «تطبيق أسرة» for the app on the child's computer | B |
+| Consent | «الموافقة», «موافقة الوالدين», «سحب الموافقة», «سارية» | | K |
+| Server | «الخادم» | | K |
+| Sign in, sign out | «تسجيل الدخول», «تسجيل الخروج» | | K |
+| Two-step verification | «التحقق بخطوتين» | «المصادقة الثنائية», «عامل التحقق الثاني» | K |
+| Authenticator app | «تطبيق المصادقة» | | K |
+| Email | «البريد الإلكتروني» | «البريد», «الإيميل» | K 23 Oct |
+| Download | «تنزيل» | «تحميل», which in our apps means "load" («تحميل المزيد») | B: Android's and Samsung's own Arabic say «تنزيل» |
+| Install, uninstall | «تثبيت», «إلغاء التثبيت» | | K |
+| Version; edition (Play or Full) | «الإصدار»; «النسخة» | | B |
+| Support | «الدعم» | | B |
+| Technical details | «التفاصيل التقنية» | «التفاصيل الفنية» | K 13 Nov |
+| Close app (iPhone block screen) | «إغلاق التطبيق» | | B 13 Nov: Android and Apple both say «إغلاق» |
+| Restart (the phone) | «أعد تشغيل …», «إعادة التشغيل» | «ريستارت» | B 13 Nov: Android's own word |
+| Overlaps (two time windows) | «يتداخل … مع» | | B 13 Nov |
+| A list of weekdays | full names joined with «و»: «الاثنين والثلاثاء» | a dash range («الاثنين–الجمعة»), commas | B 13 Nov |
+| Write to us (support address) | «راسلنا على support@osratech.com» | «اكتب إلى» | B 13 Nov: the approved guide page |
+| Permission (the phone's), to grant one | «إذن», «أذونات»; «امنح» | «صلاحية», which is a family member's permission («الصلاحيات») | B 13 Nov: Android's own word |
+| Online, offline, not connected yet (a device) | «متصل», «غير متصل», «لم يتصل بعد» | «أونلاين», «غير متاح» | the first two are the app's own lines (`statusOnline`, `statusOffline`); B 13 Nov |
+| Concerning, flagged, sensitive (a search, a message, a video) | «مثير للقلق» for all three | «حسّاس», «مُبلَّغ عنه» in an alert sentence | B 13 Nov, from K's «محتوى مثير للقلق» |
+| A long wait in an alert | under 60 minutes in minutes; from 60 in hours. The word must be true of the number shown: «نحو» or «تقريبًا» only with a number rounded to the nearest hour (30 minutes and more go up); «أكثر من» with a number rounded down | «منذ 420 دقيقة»; any rounding up (3 h 08 min read «قبل نحو 4 ساعات» in #743's pictures); «نحو» with a number rounded down | B 13 Nov, corrected 14 Nov |
+| The age of a place in an alert, an hour or more old | rounded down, «قبل أكثر من ساعة», «قبل أكثر من ساعتين», «قبل أكثر من 3 ساعات» (agreed with the UI/UX Bureau: never staler than it is, and true for the whole hour) | «قبل نحو 4 ساعات» for 3 h 08 min; «قبل نحو 3 ساعات» for 3 h 59 min | B 14 Nov, #743 |
+| Last seen | «آخر ظهور» with «قبل …», «أمس الساعة …», «في {date}» | «شوهد», «منذ» before a filled-in duration | B 13 Nov |
+| Protection checklist (child app) | «قائمة الحماية» | | B 13 Nov |
+| Alert-only protection | «حماية بالتنبيه فقط», «الحماية: بالتنبيه فقط» | | B 13 Nov |
+| Cancel, Close, Back, OK (buttons) | «إلغاء», «إغلاق», «رجوع», «حسنًا» | | B 13 Nov: Android's own (`frameworks/base`) |
+| OSRA Kids under the Android icon; the SOS tile | «أسرة للأطفال»; «الاستغاثة» | Latin `OSRA`, `OSRA SOS` | B 13 Nov, from K 11 and 12 Nov |
+| A sentence with a number or a list in it | one whole line per case, with all the plural forms | joining pieces in code («… و…», "N to grant") | B 13 Nov |
+| Privacy policy | «سياسة الخصوصية» | | K |
+| Tap | «اضغط», «اضغط على» | «انقر» | K |
+| Try again | «حاول مرة أخرى» | | K |
+
+### What the phone shows
+
+When a step names a system screen, use the column for the phone in hand (R8). The stock Android column
+is copied from Android's own Arabic resources (`packages/apps/Settings` and `PackageInstaller`,
+`values-ar`). The Samsung column is from Samsung's Arabic support pages where it has no mark, and
+**must be read off the test phone** where it says "check".
+
+| English | Our own sentences say | Stock Android (Pixel) shows | Samsung One UI shows |
+|---|---|---|---|
+| Settings | «الإعدادات» | «الإعدادات» | «الضبط» |
+| Accessibility | «إمكانية الوصول» | «تسهيل الاستخدام» | check |
+| Usage access | «الوصول إلى بيانات الاستخدام» | «الوصول إلى بيانات الاستخدام» | check |
+| Display over other apps | «العرض فوق التطبيقات الأخرى» | «إظهار فوق التطبيقات الأخرى» | check |
+| Device admin apps | «مسؤول الجهاز» (K 12 Nov; the child PIN step still says «مشرف الجهاز», backlog #604) | «تطبيقات مشرف الجهاز» | «تطبيقات مسؤول الجهاز» |
+| Allow from this source | none yet | «السماح بتثبيت تطبيقات من هذا المصدر» | check |
+| Installer buttons | none yet | «تثبيت», «فتح», «تم», «الإعدادات» | check |
+| Full-screen notifications | «تنبيهات ملء الشاشة» | «عرض الإشعارات بملء الشاشة» | check |
+| Unrestricted battery | «البطارية: بدون قيود» | «الاستخدام غير المحدّد بقيود» | check |
+| Location | «الموقع» | «الموقع الجغرافي» | check |
+| Auto Blocker | none yet | none | «أداة الحظر التلقائي», under «الضبط» then «الحماية والخصوصية» |
+
+Two notes. Samsung's Auto Blocker is on by default on recent Samsung phones and stops an app being
+installed from a website, so an install guide for Samsung has to name it. On an iPhone, Apple's own
+name for Screen Time is «مدة استخدام الجهاز»: our feature stays «وقت الشاشة», and a step that sends the
+reader into the iPhone's Settings uses Apple's name.
+
+### How the leading apps say it
+
+Read on 2026-11-12 from each company's Arabic pages. The three do not agree with each other, so being
+consistent inside OSRA matters more than copying any one of them.
+
+| Idea | Google (Android, Family Link) | Apple | OSRA |
+|---|---|---|---|
+| Parental controls | «أدوات رقابة الأهل» | «أدوات الإشراف العائلي» | «الرقابة الأبوية» |
+| Screen time | «مدّة مشاهدة الشاشة», «وقت النظر إلى الشاشة» | «مدة استخدام الجهاز» | «وقت الشاشة» |
+| Daily limit | «الحدّ اليومي» | | «الحد اليومي» |
+| Block an app | «حظر تطبيق» | | «حظر» |
+| Web filter | «فلاتر محتوى الويب» | | «تصفية المواقع» |
+| PIN | «رقم التعريف الشخصي» | «رمز الدخول» | «رمز PIN» |
+| Parents | «الوالدَين» | «أولياء الأمور» | «وليّ الأمر», «الوالدان» |
+
+What they share, and we follow: full sentences with a stated subject («يمكن لأولياء الأمور وضع جداول
+زمنية يومية…»); steps as imperatives that name the app with «تطبيق» before it («افتح تطبيق "الإعدادات"
+على الجهاز.»); «تنزيل» for download; Western digits. They also write product names in Latin letters; there the
+maintainer chose differently (R7). Kaspersky's guide
+for parents speaks to the parent as «أنت» and calls the child «طفلك», and it is open with the child
+about what the app is for, which is the tone R12 asks for.
+
+### Open questions for Karim
+
+The answers he gave are recorded here. Since his standing decision of 2026-11-13 (`AGENTS.md` §13.5)
+the Bureau decides new wording and reports it, so questions no longer wait on him.
+
+None open. The child notification line for "Ask parent" (`request_answered`) was once put to him on a card;
+it is now the Bureau's to write when that notification is built (no such child string is on `main` as of
+2026-12-09).
+
+Answered on 2026-11-12 (Bureau sheet 1, cards A1 to A5; each is a row in "Karim's corrections"):
+
+- The brand inside the apps' Arabic sentences: «تطبيق أسرة» everywhere, Latin `OSRA` only in the logo.
+- One name for device admin: «مسؤول الجهاز».
+- Family owner: «مدير العائلة».
+- The parent app's blocked line: keeps «بسبب» (the Bureau had recommended «بواسطة»).
+- Other companies' names: Arabic letters where common (the Bureau had recommended Latin always).
+- The "g" sound in those names: «ج» (the Bureau had recommended leaving those few in Latin).
+
+### Known gaps
+
+The first audit's list of lines on `main` that break these rules, each with its fix, is the backlog on
+issue #604. Under his standing decision of 2026-11-13 (`AGENTS.md` §13.5) the Bureau decides each fix and
+reports it; no row in it needs an owner decision. Where a row applies one of his approvals or corrections
+(for example rows 4, 7, 8 and 13), his wording stands as recorded in "Karim's corrections".

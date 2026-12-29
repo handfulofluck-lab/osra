@@ -11,13 +11,13 @@ enum MfaFailureKind {
   /// 401 `unauthorized` / `session_revoked`, or an expired recovery token.
   unauthorized,
 
-  /// 401 `reauth_required` — the password or current TOTP did not match.
+  /// 401 `reauth_required` — the password or the current code did not match.
   reauthRequired,
 
   /// 401 `invalid_code` — a valid-shaped code from the wrong time step.
   invalidCode,
 
-  /// 400 `mfa_not_enrolled` — there is no secret to verify.
+  /// 400 `mfa_not_enrolled` — no new authenticator is waiting for a code (any more).
   mfaNotEnrolled,
 
   /// 401 `invalid_recovery` — the deliberately indistinguishable recovery failure.
@@ -82,6 +82,7 @@ class MfaApi {
   /// only time the plaintext recovery codes exist; a failed call returns no
   /// codes and leaves MFA unchanged.
   Future<RecoveryCodeBatch> verify(String code, {String? bearerToken}) async {
+    final generation = _client.sessionTokenStore.generation;
     final data = await _post(
       '/v1/auth/mfa/verify',
       {'code': code},
@@ -95,7 +96,11 @@ class MfaApi {
     if (bearerToken == null && token is String && token.isNotEmpty) {
       final refresh = data['refreshToken'];
       try {
-        await _client.storeSession(token, refresh is String ? refresh : null);
+        await _client.storeSession(
+          token,
+          refresh is String ? refresh : null,
+          generation: generation,
+        );
         return batch.withSessionKept();
       } catch (_) {
         // Storage failed: fall back to the sign-in-again path; the codes still show.
@@ -105,8 +110,8 @@ class MfaApi {
   }
 
   /// Issues a replacement batch (generation and regeneration are the same
-  /// operation). Replacing an existing list invalidates it, so the API requires
-  /// the #139 proof: the account password or a current authenticator code.
+  /// operation). Replacing an existing list invalidates it, so the API asks for
+  /// the same proof as a new authenticator (#894).
   Future<RecoveryCodeBatch> regenerate({String? password, String? code}) async {
     final data = await _post('/v1/auth/mfa/recovery-codes', {
       if (password != null && password.isNotEmpty) 'password': password,

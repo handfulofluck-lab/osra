@@ -17,6 +17,7 @@ import androidx.core.content.ContextCompat
 import com.familyshield.agent.R
 import com.familyshield.agent.data.AgentSettings
 import com.familyshield.agent.data.ConsentState
+import com.familyshield.agent.data.ProtectionEnd
 import com.familyshield.agent.data.RuleRepository
 import com.familyshield.agent.network.ApiService
 import com.familyshield.agent.security.EnforceabilityPolicy
@@ -25,6 +26,7 @@ import com.familyshield.agent.services.LocateWakeLock
 import com.familyshield.agent.services.LocationFixFetcher
 import com.familyshield.agent.services.LocationService
 import com.familyshield.agent.services.LocationStartPolicy
+import com.familyshield.agent.services.PositionUploads
 import com.familyshield.agent.sos.SosActivity
 import dagger.hilt.android.qualifiers.ApplicationContext
 import java.time.Instant
@@ -41,7 +43,7 @@ import kotlinx.coroutines.launch
  * Dispatches parent commands delivered over FCM: lock, unlock, ring, sos_clear,
  * rules_updated (forces a rule refresh), locate_now (immediate location ping),
  * pause_internet/resume_internet (Feature #11), bonus_time (Feature #10),
- * wind_down (Feature #22) and show_reset_code (ADR-0031's family witness).
+ * wind_down (Feature #22), show_reset_code (ADR-0031's family witness) and reset_pin (#1108).
  */
 @Singleton
 class CommandDispatcher @Inject constructor(
@@ -52,6 +54,8 @@ class CommandDispatcher @Inject constructor(
     private val deviceAdmin: com.familyshield.agent.security.DeviceAdminManager,
     private val api: ApiService,
     private val settings: AgentSettings,
+    private val parentPin: com.familyshield.agent.security.ParentPinStore,
+    private val positions: PositionUploads,
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private var windDownJob: Job? = null
@@ -80,8 +84,8 @@ class CommandDispatcher @Inject constructor(
      * [EnforceabilityPolicy] finds a path that can actually show the screen. `unlock`/`resume` are
      * always `ok` and carry `detail.screen = dismissed|not_showing` instead (issue #233 review).
      */
-    fun dispatch(type: String, data: Map<String, String>, commandId: String? = null, issuedAtIso: String? = null) {
-        val outcome = executeCommand(type, data, commandId, issuedAtIso)
+    fun dispatch(type: String, data: Map<String, String>, commandId: String? = null, issuedAtIso: String? = null, expiresAtIso: String? = null) {
+        val outcome = executeCommand(type, data, commandId, issuedAtIso, expiresAtIso, serverClock = null)
         reportOutcome(commandId, outcome)
     }
 
@@ -95,8 +99,10 @@ class CommandDispatcher @Inject constructor(
         data: Map<String, String>,
         commandId: String? = null,
         issuedAtIso: String? = null,
+        expiresAtIso: String? = null,
+        serverClock: ServerClock? = null,
     ) {
-        val outcome = executeCommand(type, data, commandId, issuedAtIso)
+        val outcome = executeCommand(type, data, commandId, issuedAtIso, expiresAtIso, serverClock)
         val id = commandId?.takeIf { it.isNotBlank() } ?: return
         val ack = CommandAckPolicy.ackFor(id, outcome) ?: return
         ackSender.sendOnce(id, ack)
@@ -107,7 +113,13 @@ class CommandDispatcher @Inject constructor(
         data: Map<String, String>,
         commandId: String?,
         issuedAtIso: String?,
+        expiresAtIso: String?,
+        serverClock: ServerClock?,
     ): CommandOutcome {
+        // An old Lock, ring or pause that arrives after the end must not act on a phone that has let go.
+        if (!ProtectionEnd.mayRun(ended = consent.protectionEnd() != null, type = type)) {
+            return CommandOutcome.Refused(REASON_PROTECTION_ENDED)
+        }
         // ADR-0008 §3: consent lifecycle commands pause/resume the whole agent.
         if (consent.onCommand(type)) {
             if (consent.isPaused()) {
@@ -119,7 +131,7 @@ class CommandDispatcher @Inject constructor(
             return CommandOutcome.Applied()
         }
         return CommandAckPolicy.outcomeOf(
-            { runHandler(type, data, commandId, issuedAtIso) },
+            { runHandler(type, data, commandId, issuedAtIso, expiresAtIso, serverClock) },
             onFailure = { Log.w(TAG, "command '$type' failed", it) },
         )
     }
@@ -130,6 +142,8 @@ class CommandDispatcher @Inject constructor(
         data: Map<String, String>,
         commandId: String?,
         issuedAtIso: String?,
+        expiresAtIso: String?,
+        serverClock: ServerClock?,
     ): CommandOutcome =
         when (type) {
             "lock" -> lock()
@@ -276,6 +290,19 @@ class CommandDispatcher @Inject constructor(
             }
             // ADR-0031: the family witness. Deferred, not acked at display: see [showResetCode].
             "show_reset_code" -> showResetCode(data, commandId)
+            // #1108: the parent reset the PIN from the parent app. The payload is the API-derived hash and is
+            // never logged; see [ResetPinCommand].
+            ResetPinCommand.TYPE -> ResetPinCommand.apply(
+                data = data,
+                commandId = commandId,
+                issuedAtIso = issuedAtIso,
+                expiresAtIso = expiresAtIso,
+                now = serverClock?.now() ?: Instant.now(),
+                store = { hash, id, issuedAtMs ->
+                    parentPin.setPrehashed(hash, id, issuedAtMs) { !settings.deviceIdSync().isNullOrBlank() }
+                },
+                onStored = ::postPinResetNotification,
+            )
             // Issue #231 review: a type this agent does not know must not stay `delivered` forever.
             // `unsupported_command` lets the parent say "update OSRA on the child's phone".
             else -> {
@@ -373,7 +400,7 @@ class CommandDispatcher @Inject constructor(
                 PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
             )
             val notification = NotificationCompat.Builder(context, CHANNEL_COMMANDS)
-                .setSmallIcon(android.R.drawable.ic_dialog_info)
+                .setSmallIcon(R.drawable.ic_stat_osra)
                 .setContentTitle(context.getString(R.string.reset_code_title))
                 .setContentText(context.getString(R.string.reset_code_notification_text))
                 .setPriority(NotificationCompat.PRIORITY_HIGH)
@@ -385,6 +412,28 @@ class CommandDispatcher @Inject constructor(
                 .build()
             nm.notify(RESET_CODE_NOTIFICATION_ID, notification)
         }
+    }
+
+    /** #1108: tells the child, openly, that the PIN changed. It names no PIN and offers no way to choose one. */
+    private fun postPinResetNotification() {
+        val nm = context.getSystemService(NotificationManager::class.java) ?: return
+        nm.createNotificationChannel(
+            NotificationChannel(
+                CHANNEL_COMMANDS,
+                context.getString(R.string.notification_channel_commands),
+                NotificationManager.IMPORTANCE_HIGH,
+            ),
+        )
+        nm.notify(
+            PIN_RESET_NOTIFICATION_ID,
+            NotificationCompat.Builder(context, CHANNEL_COMMANDS)
+                .setSmallIcon(R.drawable.ic_stat_osra)
+                .setContentTitle(context.getString(R.string.pin_reset_notice))
+                .setPriority(NotificationCompat.PRIORITY_HIGH)
+                .setCategory(NotificationCompat.CATEGORY_STATUS)
+                .setAutoCancel(true)
+                .build(),
+        )
     }
 
     private fun cancelResetCodeNotification() {
@@ -475,7 +524,14 @@ class CommandDispatcher @Inject constructor(
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                 .putExtra(LockActivity.EXTRA_MODE, LockActivity.MODE_LOCKED),
         )
-        return outcome
+        // Issue #1183 after-test follow-up (gated behind LockForceCloseFlags.enabled, Lock only):
+        // best-effort background process cleanup + honest ack detail after LockActivity takes foreground.
+        val closeDetail = com.familyshield.agent.enforcement.LockAppCloser.closeForLock(
+            context = context,
+            rules = rules,
+            devicePolicyManager = devicePolicyManager,
+        )
+        return com.familyshield.agent.enforcement.LockForceClosePolicy.mergeAckDetail(outcome, closeDetail)
     }
 
     /**
@@ -523,6 +579,30 @@ class CommandDispatcher @Inject constructor(
             )
         }
         return EnforceabilityPolicy.unlockOutcome(lockScreenShowing = showing)
+    }
+
+    /**
+     * The server said that protection has ended: let go of everything this phone holds. Bedtime, limits, blocked apps
+     * and the web filter are already off through [ConsentState.isPaused]. What stays on without this is the parent's
+     * own Lock, the paused internet and a running ring. After a final end the app gives up its removal protection too.
+     * Safe to run again on a phone that already let go.
+     */
+    fun releaseForProtectionEnd(kind: ProtectionEnd.Kind) {
+        runCatching { clearManualOverlay() }.onFailure { Log.w(TAG, "lock not released", it) }
+        runCatching {
+            if (rules.isInternetPaused() ||
+                com.familyshield.agent.vpn.FilterVpnService.tunnelMode == com.familyshield.agent.vpn.FilterVpnService.MODE_SINKHOLE_ALL
+            ) {
+                resumeInternet()
+            }
+        }.onFailure { Log.w(TAG, "internet not released", it) }
+        runCatching { if (Ringer.isRinging) Ringer.stop(context, RingPolicy.StopSource.PARENT_COMMAND) }
+            .onFailure { Log.w(TAG, "ring not stopped", it) }
+        runCatching { rules.recheckOpenScreens() }.onFailure { Log.w(TAG, "open screens not rechecked", it) }
+        if (kind == ProtectionEnd.Kind.FINAL) {
+            runCatching { if (deviceAdmin.isAdminActive()) deviceAdmin.removeAdmin() }
+                .onFailure { Log.w(TAG, "removal protection not released", it) }
+        }
     }
 
     /**
@@ -601,9 +681,11 @@ class CommandDispatcher @Inject constructor(
                 ),
             )
             val notification = NotificationCompat.Builder(context, CHANNEL_COMMANDS)
-                .setSmallIcon(android.R.drawable.ic_dialog_info)
+                .setSmallIcon(R.drawable.ic_stat_osra)
                 .setContentTitle(context.getString(R.string.lock_paused_internet_title))
                 .setContentText(context.getString(R.string.notification_paused_internet_body))
+                // Closed, the notice cuts the sentence after one line; opened, it shows all of it.
+                .setStyle(NotificationCompat.BigTextStyle().bigText(context.getString(R.string.notification_paused_internet_body)))
                 .setPriority(NotificationCompat.PRIORITY_DEFAULT)
                 .setCategory(NotificationCompat.CATEGORY_STATUS)
                 .setOngoing(true)
@@ -641,7 +723,7 @@ class CommandDispatcher @Inject constructor(
                 ),
             )
             val notification = NotificationCompat.Builder(context, CHANNEL_COMMANDS)
-                .setSmallIcon(android.R.drawable.ic_dialog_info)
+                .setSmallIcon(R.drawable.ic_stat_osra)
                 .setContentTitle(context.getString(R.string.notification_wind_down_title))
                 .setContentText(
                     context.resources.getQuantityString(R.plurals.notification_wind_down_text, minutes, minutes),
@@ -688,7 +770,7 @@ class CommandDispatcher @Inject constructor(
      */
     private fun locateNow(commandId: String?): CommandOutcome {
         val decision = locateNowDecision(
-            isPaired = settings.isPairedSync(),
+            isPaired = settings.isSignAndUploadAllowedSync(),
             hasFineLocation = granted(Manifest.permission.ACCESS_FINE_LOCATION),
             hasCoarseLocation = granted(Manifest.permission.ACCESS_COARSE_LOCATION),
             hasBackgroundLocation = granted(Manifest.permission.ACCESS_BACKGROUND_LOCATION),
@@ -733,8 +815,9 @@ class CommandDispatcher @Inject constructor(
                     try {
                         LocationFixFetcher.runDirectLocate(
                             context = context,
-                            api = api,
+                            positions = positions,
                             consentState = consent,
+                            onUploaded = { settings.recordLocationFix(System.currentTimeMillis()) },
                             onComplete = { fix, uploaded -> ackLocateNow(commandId, fix, uploaded) },
                         )
                     } finally {
@@ -755,11 +838,17 @@ class CommandDispatcher @Inject constructor(
 
     companion object {
         private const val TAG = "CommandDispatcher"
-        private const val CHANNEL_COMMANDS = "commands"
+
+        /** A restricting command that arrived after protection had ended. */
+        internal const val REASON_PROTECTION_ENDED = "protection_ended"
+        internal const val CHANNEL_COMMANDS = "commands"
         private const val WIND_DOWN_NOTIFICATION_ID = 42
 
         /** The ADR-0031 notice's notification; [ResetCodeActivity] cancels it when the notice ends. */
         internal const val RESET_CODE_NOTIFICATION_ID = 43
+
+        /** #1108: "Your parent reset the PIN". */
+        internal const val PIN_RESET_NOTIFICATION_ID = 45
 
         /** Issue #1183: non-blocking ongoing notice while internet is paused (network-only). */
         internal const val PAUSED_INTERNET_NOTIFICATION_ID = 44

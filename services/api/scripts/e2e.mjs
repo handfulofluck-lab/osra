@@ -12,6 +12,7 @@
  */
 import { createHmac, randomBytes } from "node:crypto";
 import { spawn } from "node:child_process";
+import { readFileSync } from "node:fs";
 import { Redis } from "ioredis";
 
 // Node 20 hides the global WebSocket behind a flag — re-exec ourselves with it.
@@ -200,11 +201,11 @@ const alex = me.data.children.find((c) => c.displayName === "Alex");
 check("seeded child Alex present with device + ruleset", !!alex && alex.devices.length >= 1 && !!alex.ruleSet);
 
 // --- 2. Consent gate: child without consent -> 428 ---
-const noConsent = await call("POST", "/v1/family/children", { token, body: { displayName: "GateCheck", birthYear: 2015 } });
+const noConsent = await call("POST", "/v1/family/children", { token, body: { displayName: "GateCheck", birthDate: "2015-06-15" } });
 check("child without consent -> 428", noConsent.status === 428, `got ${noConsent.status}`);
 
 // --- 3. Child with inline consent -> 201 ---
-const withConsent = await call("POST", "/v1/family/children", { token, body: { displayName: "Sam", birthYear: 2014, consent: { method: "sms_plus", jurisdiction: "US" } } });
+const withConsent = await call("POST", "/v1/family/children", { token, body: { displayName: "Sam", birthDate: "2014-06-15", consent: { method: "sms_plus", jurisdiction: "US" } } });
 check("child with inline consent -> 201", withConsent.status === 201 && !!withConsent.data?.child?.id && withConsent.data?.consent?.method === "sms_plus", `got ${withConsent.status}`);
 const sam = withConsent.data?.child;
 
@@ -233,7 +234,7 @@ check("PUT rules -> 200 with nested shape", putRules.status === 200 && putRules.
 const publishedRules = await rulesPromise;
 check("rules published to Redis child channel", publishedRules?.screenTime?.dailyLimitMinutes === 120);
 
-const overlap = await call("PUT", `/v1/rules/${sam.id}`, { token, body: { ...rulesBody, screenTime: { ...rulesBody.screenTime, bedtimeStart: "09:00", bedtimeEnd: "12:00" } } });
+const overlap = await call("PUT", `/v1/rules/${sam.id}`, { token, body: { ...rulesBody, screenTime: { ...rulesBody.screenTime, bedtimeEnabled: true, schoolHoursEnabled: true, bedtimeStart: "09:00", bedtimeEnd: "12:00" } } }); // #1172: a new family has both routines off, so the deliberate collision turns both on
 check("overlapping bedtime/school window -> 400", overlap.status === 400, `got ${overlap.status}`);
 await call("PUT", `/v1/rules/${sam.id}`, { token, body: rulesBody }); // restore
 
@@ -383,7 +384,15 @@ check("cross-family device command -> 403", crossDevice.status === 403, `got ${c
 
 // --- 11. World-class spot checks (blocklists, bonus, social AI vault, invites, reports) ---
 const bl = await call("GET", "/v1/blocklists", { token });
-check("blocklist pack serves 13 categories", bl.status === 200 && bl.data?.categories?.length === 13 && bl.data.categories.every((c) => c.domains.length > 0));
+// #1779: the expected categories come from the pack in this tree (14 since #1657 added the optional `lgbt`),
+// so a new category is one edit to pack.json, not a second edit here. Same names, same count, none empty.
+const packCategories = JSON.parse(readFileSync(new URL("../data/blocklists/pack.json", import.meta.url), "utf8"))
+  .categories.map((c) => c.category).sort();
+const servedCategories = (bl.data?.categories ?? []).map((c) => c.category).sort();
+check(`blocklist pack serves its ${packCategories.length} categories, each with domains`,
+  bl.status === 200 && packCategories.length > 0 && JSON.stringify(servedCategories) === JSON.stringify(packCategories) &&
+    bl.data.categories.every((c) => c.domains.length > 0),
+  `got ${bl.status}: [${servedCategories.join(", ")}] vs pack [${packCategories.join(", ")}]`);
 
 const bonus = await call("POST", `/v1/controls/children/${sam.id}/bonus`, { token, body: { minutes: 15 } });
 check("bonus time grants + queues command", bonus.status === 200 && bonus.data?.bonusMinutesToday >= 15, `got ${bonus.status}`);

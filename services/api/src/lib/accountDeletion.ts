@@ -59,12 +59,13 @@ type DeleteMany = (args: { where: unknown }) => Promise<{ count: number }>;
  * The order respects the foreign keys: the parent-scoped rows before `parent`. `family` itself is
  * deleted last, outside this list, because it is `delete`, not `deleteMany`.
  *
- * `consentRecord` is not here: the child cascade removes every consent of this family's children, and
- * the routes refuse first when a parent holds one for a child elsewhere ([consentHeldElsewhere]).
+ * `consentRecord` is not here: the child cascade removes every consent of this family's children. One that a
+ * parent gave in an earlier family belongs to that family's child and stays there.
  */
 export const FAMILY_SCOPED_DELETES: Record<string, (s: FamilyScope) => unknown> = {
   familyInvite: (s) => ({ familyId: s.familyId }),
   familyPurchase: (s) => ({ familyId: s.familyId }),
+  replacedPurchase: (s) => ({ familyId: s.familyId }),
   digestRecipient: (s) => ({ familyId: s.familyId }),
   digestSend: (s) => ({ familyId: s.familyId }),
   digestPrefs: (s) => ({ familyId: s.familyId }),
@@ -80,6 +81,9 @@ export const FAMILY_SCOPED_DELETES: Record<string, (s: FamilyScope) => unknown> 
   mfaResetRequest: (s) => ({ parentId: { in: s.parentIds } }),
   phoneVerificationChallenge: (s) => ({ parentId: { in: s.parentIds } }),
   parentPushToken: (s) => ({ parentId: { in: s.parentIds } }),
+  // ADR-0088: which flagged lines a parent saw, and the summaries not sent because of it.
+  socialLineSeen: (s) => ({ parentId: { in: s.parentIds } }),
+  alertSummarySkip: (s) => ({ parentId: { in: s.parentIds } }),
   parentMfaRecoveryCode: (s) => ({ parentId: { in: s.parentIds } }),
   accountDeletionToken: (s) => ({ parentId: { in: s.parentIds } }),
   emailVerificationToken: (s) => ({ parentId: { in: s.parentIds } }),
@@ -98,11 +102,13 @@ export const PARENT_SCOPED_DELETES: Record<string, (s: ParentScope) => unknown> 
   mfaResetRequest: (s) => ({ parentId: s.parentId }),
   phoneVerificationChallenge: (s) => ({ parentId: s.parentId }),
   parentPushToken: (s) => ({ parentId: s.parentId }),
+  socialLineSeen: (s) => ({ parentId: s.parentId }),
+  alertSummarySkip: (s) => ({ parentId: s.parentId }),
   parentMfaRecoveryCode: (s) => ({ parentId: s.parentId }),
   familyInvite: (s) => ({ familyId: s.familyId, email: s.email }),
   accountDeletionToken: (s) => ({ parentId: s.parentId }),
   emailVerificationToken: (s) => ({ parentId: s.parentId }),
-  // ADR-0043 D2: the adult's own consent rows. The FK cascades from `Parent` anyway, so this line only
+  // ADR-0059 D2: the adult's own consent rows. The FK cascades from `Parent` anyway, so this line only
   // makes the decision explicit to the §4 coverage guard — and it is the decision that matches the
   // account-deletion promise: the proof of a consent goes with the account it authorised.
   parentConsentEvent: (s) => ({ parentId: s.parentId }),
@@ -115,18 +121,9 @@ export const PARENT_SCOPED_DELETES: Record<string, (s: ParentScope) => unknown> 
 export const KEPT_ON_DELETION: Record<string, string> = {
   revokedToken:
     "the record that a logged-out token is dead; holds only the token id and the parent id, and the nightly prune deletes it when the token would have expired (at most 8 days)",
+  consentRecord:
+    "only one that a parent gave for a child of an earlier family: it is that child's record and goes with that child; it holds the parent id, no name and no address",
 };
-
-/**
- * How many consent records these parents hold for children **outside** this family. A parent who was an
- * owner, then joined another family by invite, still holds the first family's consents, and
- * `ConsentRecord` has a foreign key to the parent. Deleting the account would have to delete them,
- * which would switch off monitoring of children in a family this person no longer manages, so both
- * routes answer `409 consent_records_held` instead.
- */
-export async function consentHeldElsewhere(parentIds: string[], familyId: string): Promise<number> {
-  return prisma.consentRecord.count({ where: { parentId: { in: parentIds }, child: { familyId: { not: familyId } } } });
-}
 
 /**
  * Tables with a `parentId` that `DELETE /v1/me` leaves, because the row belongs to the family, not to
@@ -135,7 +132,8 @@ export async function consentHeldElsewhere(parentIds: string[], familyId: string
 export const KEPT_ON_PARENT_DELETION: Record<string, string> = {
   revokedToken: KEPT_ON_DELETION.revokedToken,
   pairingDecision: "the child's record of who allowed or refused a phone; it is child data and goes with the child",
-  consentRecord: "the child's consent record; a non-owner holds none in their own family, and one held elsewhere refuses the deletion (consentHeldElsewhere)",
+  childBirthYearChange: "the child's record of who corrected the date of birth; it is child data and goes with the child",
+  consentRecord: KEPT_ON_DELETION.consentRecord,
 };
 
 const deleteManyOf = (model: string): DeleteMany =>
@@ -171,8 +169,11 @@ export interface ParentDeletionResult {
  * A failure after step 2 leaves a family with some children erased and its parents logged out. The
  * owner can sign in again (their row still exists) and repeat the deletion, which finishes the job:
  * every step is idempotent.
+ *
+ * `onErased` runs once the rows of step 3 are gone, so also when step 4 fails and the request answers 5xx: by then
+ * there is no family left to repeat the deletion for (#2401).
  */
-export async function eraseFamilyData(familyId: string): Promise<FamilyDeletionResult> {
+export async function eraseFamilyData(familyId: string, onErased: () => void = () => {}): Promise<FamilyDeletionResult> {
   const parents = await prisma.parent.findMany({ where: { familyId }, select: { id: true } });
   const parentIds = parents.map((p) => p.id);
   for (const id of parentIds) await invalidateSessionsBefore(id);
@@ -190,6 +191,7 @@ export async function eraseFamilyData(familyId: string): Promise<FamilyDeletionR
     ...names.map((name) => deleteManyOf(name)({ where: FAMILY_SCOPED_DELETES[name](scope) })),
     prisma.family.delete({ where: { id: familyId } }),
   ] as never[]);
+  onErased();
   names.forEach((name, i) => {
     const r = results[i] as { count?: number } | undefined;
     rows[name] = (rows[name] ?? 0) + (typeof r?.count === "number" ? r.count : 0);

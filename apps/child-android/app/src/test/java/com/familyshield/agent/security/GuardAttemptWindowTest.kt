@@ -2,6 +2,7 @@ package com.familyshield.agent.security
 
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -123,5 +124,100 @@ class GuardAttemptWindowTest {
         dispatcher.dispatch(key) { posted += attempt.state.count }
 
         assertEquals(listOf(1), posted)
+    }
+
+    @Test
+    fun `MIUI dual-windowId splash burst on one screen open does not double-count (#1085)`() {
+        // Ahmed Redmi logcat: app_info fired at +421 ms and protection_settings at +221 ms before
+        // TamperGuardTaskActivity resumed. Mutant: returning false inflates 1 action to count=2.
+        assertTrue(
+            GuardAttemptWindow.isSameOpeningBurst(
+                nowMs = t0 + 421L,
+                lastCountedMs = t0,
+                lastCountedScreen = "app_info",
+                lastCountedPackage = "com.miui.securitycenter",
+                currentScreen = "app_info",
+                currentPackage = "com.miui.securitycenter",
+                gateResumedSinceLastCount = false,
+            ),
+        )
+        assertTrue(
+            GuardAttemptWindow.isSameOpeningBurst(
+                nowMs = t0 + 221L,
+                lastCountedMs = t0,
+                lastCountedScreen = "protection_settings",
+                lastCountedPackage = "com.android.settings",
+                currentScreen = "protection_settings",
+                currentPackage = "com.android.settings",
+                gateResumedSinceLastCount = false,
+            ),
+        )
+    }
+
+    @Test
+    fun `a genuine retry after gate resume, different screen, multi-window, or past burst window still counts (#1085)`() {
+        // Mutant: ignoring gateResumedSinceLastCount, screen/package identity, multi-window, or
+        // SAME_OPENING_BURST_MS would drop real repeat tamper attempts.
+        assertFalse(
+            "gate already resumed -> genuine Recents retry must count",
+            GuardAttemptWindow.isSameOpeningBurst(
+                nowMs = t0 + 500L,
+                lastCountedMs = t0,
+                lastCountedScreen = "app_info",
+                lastCountedPackage = "com.miui.securitycenter",
+                currentScreen = "app_info",
+                currentPackage = "com.miui.securitycenter",
+                gateResumedSinceLastCount = true,
+            ),
+        )
+        assertFalse(
+            "different screen must count",
+            GuardAttemptWindow.isSameOpeningBurst(
+                nowMs = t0 + 200L,
+                lastCountedMs = t0,
+                lastCountedScreen = "app_info",
+                lastCountedPackage = "com.miui.securitycenter",
+                currentScreen = "uninstall",
+                currentPackage = "com.miui.securitycenter",
+                gateResumedSinceLastCount = false,
+            ),
+        )
+        assertFalse(
+            "multi-window gate must never suppress counting (osra-security#7)",
+            GuardAttemptWindow.isSameOpeningBurst(
+                nowMs = t0 + 200L,
+                lastCountedMs = t0,
+                lastCountedScreen = "app_info",
+                lastCountedPackage = "com.miui.securitycenter",
+                currentScreen = "app_info",
+                currentPackage = "com.miui.securitycenter",
+                gateResumedSinceLastCount = false,
+                gateMultiWindow = true,
+            ),
+        )
+        assertFalse(
+            "at/past SAME_OPENING_BURST_MS must count",
+            GuardAttemptWindow.isSameOpeningBurst(
+                nowMs = t0 + GuardAttemptWindow.SAME_OPENING_BURST_MS,
+                lastCountedMs = t0,
+                lastCountedScreen = "app_info",
+                lastCountedPackage = "com.miui.securitycenter",
+                currentScreen = "app_info",
+                currentPackage = "com.miui.securitycenter",
+                gateResumedSinceLastCount = false,
+            ),
+        )
+        assertFalse(
+            "backward clock jump must fail closed and count",
+            GuardAttemptWindow.isSameOpeningBurst(
+                nowMs = t0 - 1L,
+                lastCountedMs = t0,
+                lastCountedScreen = "app_info",
+                lastCountedPackage = "com.miui.securitycenter",
+                currentScreen = "app_info",
+                currentPackage = "com.miui.securitycenter",
+                gateResumedSinceLastCount = false,
+            ),
+        )
     }
 }

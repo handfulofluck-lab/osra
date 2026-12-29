@@ -1,0 +1,1 @@
+- **Child Android (`#1754`):** Show a localized inline error directly under the Re-pair button (error color token + `accessibilityLiveRegion="polite"`) if Re-pair handoff fails, clear it on retry, and observe `RepairHandoffCoordinator.state` (`StateFlow`) across Activity recreation so folding or rotating mid-handoff still delivers completion or failure to the new Activity.

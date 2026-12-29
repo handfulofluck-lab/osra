@@ -60,7 +60,13 @@ export function requestAccepted(statusCode: number): boolean {
  */
 export async function markDevicePaired(deviceId: string, now: Date = new Date(), log?: FastifyRequest["log"]): Promise<void> {
   try {
-    const updated = await prisma.device.updateMany({ where: { id: deviceId, pairedAt: null }, data: { pairedAt: now } });
+    const device = await prisma.device.findUnique({ where: { id: deviceId }, select: { childId: true } });
+    const updated = device
+      ? await prisma.$transaction(async (tx) => {
+          await tx.$queryRaw`SELECT id FROM "Child" WHERE id = ${device.childId} FOR UPDATE`;
+          return tx.device.updateMany({ where: { id: deviceId, pairedAt: null }, data: { pairedAt: now } });
+        })
+      : await prisma.device.updateMany({ where: { id: deviceId, pairedAt: null }, data: { pairedAt: now } });
     // #1409: only on the atomic `null -> now` transition (first accepted proof after parent Allow)
     // retire any superseded row belonging to this same child/physical handset.
     if ((updated?.count ?? 0) > 0) {

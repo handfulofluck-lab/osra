@@ -1,9 +1,9 @@
-# OSRA Agent for the Mac (roadmap 5.9, build step ii)
+# OSRA Agent for the Mac (roadmap 5.9, build steps ii to iv)
 
-The Mac's background agent: a launch daemon that runs as root with no window. It **pairs** with the server,
-**syncs the child's rules** and **sends heartbeats**. It enforces nothing yet: web filtering is step (iii)
-and the lock screen and app blocking are step (iv) of [ADR-0036](../../../docs/adr/0036-macos-child-agent-on-macos-27.md).
-Issue #775.
+The Mac's background agent: a launch daemon that runs as root with no window, and the OSRA menu with the child's SOS. It **pairs** with the server,
+**syncs the child's rules** and **sends heartbeats**. The web filter (step iii) is a separate system extension,
+built here but not yet run on a signed Mac; app blocking is in step (iv) of [ADR-0036](../../../docs/adr/0036-macos-child-agent-on-macos-27.md).
+Issues #775 and #988.
 
 ## Where the code is, and why
 
@@ -11,6 +11,11 @@ Issue #775.
 |---|---|
 | `Package.swift` | Its own Swift package, nested in the shared package's folder. It depends on the package above (`..`) and copies nothing from it |
 | `Sources/OSRAMacAgentCore/` | Everything testable: the cycle (`AgentLoop`), the System keychain store, the secret proof, the heartbeat, the capability report, the child-account check, the commands |
+| `Sources/OSRAMacAgentFilter/` | The web filter's decisions: the rules, a connection's name, the policy file, the liveness file. No Network Extension, so all of it is unit-tested |
+| `Sources/OSRAMacAgentFilterProvider/`, `SystemExtension/`, `FilterExtension/` | The system extension: the class macOS calls, its entry point, its Info.plist and entitlements |
+| `Sources/OSRAMacMenu/` | The OSRA menu: the SOS panel, its words in seven languages, the line to the daemon |
+| `Sources/OSRAMacMenuLink/` | What the menu and the daemon say to each other, and nothing else |
+| `Host/`, `project.yml` | The app that carries the extension, turns the filter on and shows the menu, and the Xcode project that assembles it |
 | `Sources/osra-agent/` | The binary, one line: it hands its arguments to `AgentCLI` |
 | `Tests/OSRAMacAgentCoreTests/` | Unit tests; each names the fault that would break it |
 | `launchd/com.osratech.agent.plist` | The launch daemon: `RunAtLoad`, `KeepAlive` |
@@ -44,12 +49,12 @@ the Mac can say `platform: "macos"` and send its capability report with the clai
   `failed: not_supported`, never left silent. At start and every 15 minutes it also syncs the rules and sends
   a heartbeat (`POST /v1/devices/:id/telemetry` with the capability report), which is what shows the Mac as
   online in the parent app.
-- **Honest report.** Every feature planned for the Mac is reported `unavailable`, and no "applied rules
-  version" is sent, because nothing is enforced yet.
+- **Honest report.** Every feature planned for the Mac is reported `unavailable`, except `web_filter`, which
+  is `degraded` while the filter runs (below), and `child_account_admin` (next point). No "applied rules version" is sent.
 - **Child account.** `pair --child-user <account>` checks whether that macOS account is an administrator
-  (ADR-0036 rule 4) and prints `warning: child_account_admin`; the daemon logs `child_account=…`. The warning
-  the parent reads in the app needs the `child_account_admin` capability on the server and Bureau wording:
-  a later change.
+  (ADR-0036 rule 4) and prints `warning: child_account_admin`; the daemon logs `child_account=…`. The claim
+  and every heartbeat report it as `child_account_admin` (#663), and the parent app then shows its warning. Without
+  `--child-user` nothing is reported.
 - **Log.** Subsystem `com.osratech.agent`. Lines are fixed words and numbers only (state, HTTP status, rules
   version, counts): no ids, names, codes, tokens or rule contents.
 
@@ -63,7 +68,11 @@ first and reads the body second. `401` means the signature was refused (`invalid
 `400` means it was accepted and the empty batch refused; nothing is stored either way. Pairing stores the
 identity only after `accepted`. The daemon repeats the proof at every start and for every new pairing, and
 while it is refused it sends nothing as the device: no poll, no heartbeat, so the parent sees the Mac go
-offline.
+offline. If the reason is one that a removal can cause (the server knows no such device), it asks the rules route every five minutes whether the Mac was removed: a
+removal is confirmed twice before the device lets go (#690).
+
+A Mac without a pairing also ends its web filter and its internet pause, however the pairing ended: removed by the
+parent, found at start, or `unpair`. A failure is tried again on every cycle and at the next start.
 
 ## Commands (all but `version` need root)
 
@@ -71,12 +80,174 @@ offline.
 osra-agent run                      the daemon (launchd starts it)
 osra-agent pair [<code>] [--child-user <account>] [--device-name <name>]
 osra-agent status                   paired | not_paired | secret_refused …, rules version, last sync
-osra-agent unpair                   clears this Mac's side only
+osra-agent unpair                   clears this Mac's side only, with the filter's rules
 osra-agent version
 ```
 
 With no code on the command line, `pair` reads it from standard input. The words these print are for the
 test bed and the installer, not for families: this step has no screen and no translated text.
+
+## The web filter (#988)
+
+The daemon writes the family's web rules, and the helplines that are never blocked (#1811), to
+`/Library/Application Support/OSRA/filter-policy.json` (root, `0600`). The extension reads that file, never the
+server. For each outgoing connection it finds the site's name (from macOS, or from the connection's first bytes)
+and allows or drops it. Without a policy file it allows everything.
+
+The extension writes `filter-status.json` once a minute: that it runs, and **which policy version it holds**.
+The daemon reports from that, never from its own copy of the policy:
+
+| `web_filter` | When |
+|---|---|
+| `unavailable` | the extension is not running, or its file is older than 5 minutes |
+| `degraded` | it runs. This is the best any build can say until the signed row below has passed |
+| `ready` | not reported by any build yet (`FilterStatus.coverageProven`) |
+
+Known limits: SafeSearch cannot be enforced by a content filter (it cannot redirect); blocked categories need the
+blocklist pack; a connection opened while the family had no web rule at all has no recorded name, so the first rule
+does not end it.
+
+### Pause internet (#990)
+
+`pause_internet` writes the pause into the same policy file. The extension looks at the file every two seconds, ends
+the open connections the new policy forbids, and then says which version it holds. Only then is the command
+acknowledged. Without that answer the command stays unacknowledged ("waiting" for the parent), the request is kept
+in `pause-state.json`, and it takes effect when the filter is back. A Mac with no filter answers
+`filter_not_installed`.
+
+During a pause these stay reachable: OSRA's server (for Resume), the helplines, address look-ups (DNS, DHCP) and the
+home network. A pause ends by itself after 24 hours, the iPhone's rule; the extension checks this too, so it holds
+even if the daemon has died. A Mac removed from the family is released at once: no pause, no blocked sites.
+
+`pause_internet` is still reported `unavailable` until the signed row below passes.
+
+**Signing** needs two Developer ID profiles, both with Network Extensions: `com.osratech.agent.filter` and
+`com.osratech.agent.host` (which also needs System Extension). `scripts/build-filter-extension.sh` builds, embeds
+the profiles and signs. `scripts/check-filter-bundle.sh` checks the shape of the result; CI runs it unsigned.
+
+### Test-Mac row (signed build)
+
+| Do | Expect |
+|---|---|
+| Notarise, copy to `/Applications`, run `…/OSRAMacHost activate`, allow both prompts | `result: extension_active`, `result: filter_on`; `status` prints `filter: on` |
+| `log stream --predicate 'subsystem == "com.osratech.agent"' --level info` | `event=filter_started`, `event=policy_applied version=N`; no `policy_unreadable` or `liveness_write_failed` |
+| Block a site in the parent app, open it in Safari, Chrome, Firefox and Edge | it does not load; other sites do; a listed helpline still opens |
+| Play a video, then pause the internet in the parent app | the video stops within about a minute (one poll); `event=pause_applied`; new pages do not load in any browser; a helpline does |
+| Resume | pages load again; `event=resume_applied` |
+| Restart the Mac during a pause | still paused, and Resume still works |
+| Damage the policy file (`echo x \| sudo tee "/Library/Application Support/OSRA/filter-policy.json"`), then remove the Mac in the parent app | within about ten minutes `state=not_paired`, and the blocked site opens again |
+| With no pause: a video call, a large download, a copy to a network drive | all work at normal speed (every internet connection now stays under the filter) |
+| Read the next heartbeat in the parent app | web filter `degraded` |
+| Run `OSRAMacHost deactivate` | `result: extension_removed`; within 5 minutes `web_filter` is `unavailable` |
+
+## SOS (#2032)
+
+Opened without a command, `OSRAMacHost` is the OSRA menu in the menu bar. The menu only draws. **The daemon owns the
+SOS** (`SosDesk`): it counts down, sends and keeps trying, so an SOS also goes out when the menu is closed or crashes,
+the child logs out or the Mac restarts.
+
+| The child reads | When |
+|---|---|
+| Sending SOS in 5… | the five seconds in which Cancel stops it |
+| Sending SOS… | until the first answer, 10 seconds at most |
+| Alert sent | only after the server confirmed that it stored the alert |
+| Not sent yet | no answer; the daemon tries for 24 hours (#1507), and at once when the connection returns |
+| Alert not sent | at once when the server refuses, when the Mac has no family or the daemon does not answer; and after 24 hours |
+
+- Every try carries the same key, so the server stores one alert. A press within 60 seconds of one that is waiting
+  or sent changes nothing; later it is a second alert.
+- `sos-pending.json` (root, `0600`) holds what is on its way, and goes when nothing is. No position: the Mac agent has
+  no location service.
+- The menu asks over XPC (`com.osratech.agent.sos`). A signed daemon answers only the OSRA app of its own team. The
+  daemon takes the account from macOS, so one account never sees another's SOS.
+- An internet pause does not stop an SOS: OSRA's server stays reachable, and the daemon never asks the rules first.
+
+| Test-Mac row | Expect |
+|---|---|
+| Open the app as the child, press SOS, wait | countdown, "Sending SOS…", "Alert sent"; one alert in the parent app |
+| Press SOS, then Cancel; again with Escape | nothing arrives |
+| Press SOS, then hit Return, Space and SOS during the countdown | the countdown goes on; one alert arrives |
+| Press SOS and end the app during the countdown | the alert arrives |
+| Wi-Fi off, press SOS, restart the Mac, Wi-Fi on | "Not sent yet", the warning icon in the menu bar after the restart, then "Alert sent"; one alert |
+| Pause the internet, then press SOS | "Alert sent" |
+| As the child: `cat "/Library/Application Support/OSRA/sos-pending.json"` | refused |
+| Signed build: `log show` after the start | `event=sos_listening peer_check=on` |
+
+## Lock and bedtime (#628)
+
+The daemon decides, and the OSRA menu in the child's session covers every display. Every two seconds the menu says what
+its windows really show and hears what they should. **Lock is acknowledged only after that report**; with nobody logged
+in it stays "waiting" for the parent and takes effect when the child logs in.
+
+- Only the child's account is covered: the one named at pairing, or every standard account. A parent's is never.
+- The SOS is on the lock screen too.
+- A Lock ends with the parent's Unlock, or by itself after 24 hours (the iPhone's rule). A restart does not lift it. A
+  Mac removed from the family is released.
+- If the daemon is silent for 10 minutes, the menu uncovers the screen: a fault of ours must not shut a child out.
+- There is no parent PIN on the Mac yet, so Unlock comes only from the parent app.
+- School hours and routines do not lock the Mac, because it may be needed for school.
+- Still reported `unavailable` until the signed rows below pass.
+
+| Test-Mac row | Expect |
+|---|---|
+| Lock in the parent app, child logged in | covered within about a minute (one poll); `event=lock_applied`; the parent reads "locked" |
+| While locked: Cmd-Tab, Cmd-Space, Mission Control, Cmd-Q, Force Quit, a full-screen app, a second display | nothing gets in front of it |
+| While locked: press SOS, then Escape; press SOS again and wait | cancelled; then "Alert sent" |
+| Restart while locked | covered again after the child logs in |
+| Unlock | uncovered; `event=unlock_applied` |
+| Lock with nobody logged in | the parent reads "waiting"; covered at login |
+| Log in as the parent while locked | not covered |
+| Bedtime a few minutes ahead | covered with the end time; uncovered at the end |
+
+## Blocked apps (#628)
+
+The daemon looks at the child's running programs every two seconds and ends the ones the parent blocked, or that a
+running routine blocks. It recognises an app by its bundle identifier and by the identifier it was signed with. The
+menu tells the child which app and why.
+
+- When a routine closes several apps, each gets its own window and its own time to save.
+- An app opened while it is blocked closes at once. One that was already open is asked to quit and gets 20 seconds, so
+  the child can save their work. The window that says so is at the top of the screen, clear of the app's own "Save?"
+  question, and stays until the app has closed.
+- Parts of macOS (the Finder, the Dock, the login window) and OSRA are never closed. "Always allowed" wins over a block.
+- A routine that lists only *allowed* apps closes nothing on the Mac: that list may name phone apps alone.
+- Not yet: the daily limit for the whole computer, school hours and blocked categories.
+- The parent's list of apps is sent after a rule sync when it changed, and once a day: identifier, name, icon. Never
+  what was opened, or when. The log never holds an app's name.
+- Still reported `unavailable` until the signed rows below pass.
+
+| Test-Mac row | Expect |
+|---|---|
+| Open the Mac's apps in the parent app | the Mac's apps with their icons |
+| Block Chess, open it as the child | closes within about two seconds; the child reads why; `event=app_blocked was_open=false` |
+| Write a line in TextEdit, then block TextEdit | it asks to save, and OSRA's window doesn't cover the question; closed after 20 seconds at the latest, then the window goes |
+| Open the blocked app as the parent | stays open |
+| Unblock it | opens again |
+
+## Usage and daily limits per app (#628)
+
+The menu tells the daemon every five seconds the number of the program in front. The daemon looks up itself what it is,
+adds the time, and closes an app whose minutes for the day are used up, in the way described above.
+
+- Not counted: a locked screen, a dark display, a sleeping Mac, another account's session, parts of macOS, OSRA itself.
+  A video that runs in front does count.
+- The parent gets identifiers and whole minutes in dated windows with the heartbeat (`usageWindows`, #1729). A window
+  never crosses midnight. It is kept on disk until the server has stored it, for up to 29 days. One that the server
+  refuses three times by itself is dropped, so it can't hold up the others. One that is only ahead of the server's
+  clock is kept.
+- Without a pairing or the family's consent nothing is counted, and the count is deleted.
+- Minutes are counted on this Mac alone: an hour on the phone does not shorten the hour here.
+- `screen_time` is still reported `unavailable` until the signed rows below pass.
+
+| Test-Mac row | Expect |
+|---|---|
+| Use Chess for five minutes, wait for a heartbeat | about five minutes for Chess in the parent app, on today's date |
+| Lock the screen for five minutes with Chess in front | the count does not rise |
+| Limit Chess to one minute more than was used | after that minute the child reads "You reached today's limit for Chess."; Chess closes within 20 seconds and closes again when opened |
+| Give Chess a limit it has already passed, while it is open | the child reads "You reached today's limit for Chess." and has 20 seconds to save; then it closes |
+| Restart the Mac, open Chess | still closed |
+| Network off, use an app, network on | the minutes arrive once |
+| Pair with an administrator as `--child-user` | the parent app shows its warning about the account |
 
 ## Build and test
 
@@ -111,6 +282,5 @@ log stream --predicate 'subsystem == "com.osratech.agent"' --level info
 
 ## Not in this step
 
-The pairing window and the parent PIN (step iv), the content filter (iii), the lock overlay and app blocking
-(iv), the Safeguard check (v), the notarised installer and `SMAppService` registration (vi), push wake, and
-the `child_account_admin` capability.
+The pairing window and the parent PIN (step iv), starting the menu at login (vi), the Safeguard check (v), the notarised installer and `SMAppService` registration (vi), and
+push wake.

@@ -141,9 +141,13 @@ describe("A3 / claim 10 — the build is written only by the device it belongs t
   beforeEach(() => resetPrismaMock());
 
   it("a device's own request records its build on its own row", async () => {
+    // ADR-0060 (#1683): the write is one SQL statement (`lib/deviceBuildHistory.ts`) that also keeps the previous
+    // build and adds a history row; what it does on a real database is pinned in
+    // `device-build-history-1683-db.test.ts`. Here: the hook sends THIS device's id and THIS request's values.
     const app = await appWith(undefined);
     prismaMock.device.findUnique.mockResolvedValue(DEVICE);
     prismaMock.device.update.mockResolvedValue(DEVICE);
+    prismaMock.$queryRaw.mockResolvedValue([]);
 
     await app.inject({
       method: "GET",
@@ -151,21 +155,20 @@ describe("A3 / claim 10 — the build is written only by the device it belongs t
       headers: { ...deviceHeader(app), "x-osra-client": "child-android/0.2.0+7 (full)" },
     });
 
-    expect(prismaMock.device.updateMany).toHaveBeenCalledWith(
-      expect.objectContaining({
-        where: expect.objectContaining({ id: "dev-1" }),
-        data: expect.objectContaining({ clientBuild: 7, clientApp: "child-android", clientFlavour: "full" }),
-      }),
-    );
+    // The change statement (the prune that follows it in the same transaction carries only the device id).
+    const sql = prismaMock.$queryRaw.mock.calls
+      .map((c: unknown[]) => c[0] as { values?: unknown[]; strings?: string[] })
+      .find((q) => (q?.strings ?? []).join("$").includes('UPDATE "Device"'));
+    expect(sql?.values).toEqual(expect.arrayContaining(["dev-1", "child-android", "0.2.0", 7, "full"]));
   });
 
-  it("the write's where clause is null-safe, so a first report is not skipped", async () => {
-    // Claude's advisory 1, and the trap inside it: `{ clientBuild: { not: 7 } }` does not match a NULL
-    // column, so a device reporting its build for the first time would never satisfy the predicate and
-    // the write would silently not happen. Every field therefore reads `IS NULL OR != value`.
+  it("the write's change guard is null-safe, so a first report is not skipped", async () => {
+    // Claude's advisory 1, and the trap inside it: `column != value` is not true for a NULL column, so a device
+    // reporting its build for the first time would never satisfy it. Every field uses `IS DISTINCT FROM`.
+    // Mutant: `"clientBuild" <> $n` → this row fails here, and the first-report row in the -db test fails.
     const app = await appWith(undefined);
     prismaMock.device.findUnique.mockResolvedValue(DEVICE);
-    prismaMock.device.updateMany.mockResolvedValue({ count: 1 });
+    prismaMock.$queryRaw.mockResolvedValue([]);
 
     await app.inject({
       method: "GET",
@@ -173,17 +176,12 @@ describe("A3 / claim 10 — the build is written only by the device it belongs t
       headers: { ...deviceHeader(app), "x-osra-client": "child-android/0.2.0+7 (full)" },
     });
 
-    // Exact, not only the shape (#529 review): each column is compared with THIS request's value, so a
-    // guard that compared against the wrong value or the wrong column fails here.
-    expect(prismaMock.device.updateMany.mock.calls.at(-1)?.[0]?.where).toEqual({
-      id: "dev-1",
-      OR: [
-        { OR: [{ clientApp: null }, { clientApp: { not: "child-android" } }] },
-        { OR: [{ clientVersion: null }, { clientVersion: { not: "0.2.0" } }] },
-        { OR: [{ clientBuild: null }, { clientBuild: { not: 7 } }] },
-        { OR: [{ clientFlavour: null }, { clientFlavour: { not: "full" } }] },
-      ],
-    });
+    const text = prismaMock.$queryRaw.mock.calls
+      .map((c: unknown[]) => ((c[0] as { strings?: string[] })?.strings ?? []).join("$"))
+      .find((t: string) => t.includes('UPDATE "Device"')) ?? "";
+    for (const column of ["clientApp", "clientVersion", "clientBuild", "clientFlavour"]) {
+      expect(text).toContain(`"${column}" IS DISTINCT FROM`);
+    }
   });
 
   it("a parent's build write is guarded the same way, on its own push-token rows", async () => {
@@ -202,11 +200,13 @@ describe("A3 / claim 10 — the build is written only by the device it belongs t
       parentId: expect.any(String),
       OR: [
         { OR: [{ clientApp: null }, { clientApp: { not: "parent-app" } }] },
+        { OR: [{ clientVersion: null }, { clientVersion: { not: "0.9.0" } }] },
         { OR: [{ clientBuild: null }, { clientBuild: { not: 9 } }] },
         { OR: [{ clientFlavour: null }, { clientFlavour: { not: "android" } }] },
       ],
     });
-    expect(call?.data).toEqual({ clientApp: "parent-app", clientBuild: 9, clientFlavour: "android" });
+    // ADR-0060 decision 5: the parent's version string is kept beside its build.
+    expect(call?.data).toEqual({ clientApp: "parent-app", clientVersion: "0.9.0", clientBuild: 9, clientFlavour: "android" });
   });
 
   it("claim 10 — a PARENT's request to the same device leaves the stored build alone", async () => {
@@ -224,5 +224,65 @@ describe("A3 / claim 10 — the build is written only by the device it belongs t
       (c) => c[0]?.data ?? {},
     );
     expect(deviceWrites.some((d) => d.clientBuild !== undefined)).toBe(false);
+    // ADR-0060: nor the one-statement build write, which is the only raw query this hook makes.
+    expect(prismaMock.$queryRaw).not.toHaveBeenCalled();
+  });
+});
+
+describe("#2027: the language the parent's app shows is kept for the messages an SOS sends", () => {
+  beforeEach(() => resetPrismaMock());
+
+  // Mutant: write on every request, believe a caller that is not the parent app, or store any tag it sends.
+  it("stores a supported language from the parent app only, and only when it changes", async () => {
+    const app = await appWith(undefined);
+    prismaMock.device.findUnique.mockResolvedValue(DEVICE);
+    prismaMock.parentPushToken.updateMany.mockResolvedValue({ count: 0 });
+    prismaMock.parent.updateMany.mockResolvedValue({ count: 1 });
+    const get = (headers: Record<string, string>) =>
+      app.inject({ method: "GET", url: "/v1/devices/dev-1", headers });
+    const client = { "x-osra-client": "parent-app/0.9.0+9 (android)" };
+
+    await get({ ...authHeader(app), ...client, "accept-language": "tr-TR" });
+    expect(prismaMock.parent.updateMany).toHaveBeenCalledTimes(1);
+    const call = prismaMock.parent.updateMany.mock.calls[0][0];
+    expect(call.data).toEqual({ language: "tr" });
+    expect(call.where.OR).toEqual([{ language: null }, { language: { not: "tr" } }]);
+
+    await get({ ...authHeader(app), ...client, "accept-language": "de" });
+    await get({ ...authHeader(app), ...client });
+    await get({ ...authHeader(app), "accept-language": "tr" });
+    await get({ ...deviceHeader(app), "x-osra-client": "child-android/0.2.0+2 (full)", "accept-language": "tr" });
+    expect(prismaMock.parent.updateMany).toHaveBeenCalledTimes(1);
+  });
+
+  // Mutants: accept any known app for a parent, or any caller that names the parent app. Each half has its own case.
+  it.each([
+    ["a parent with another app", "parent", "child-android/0.2.0+2 (full)", 0],
+    ["a device that names the parent app", "device", "parent-app/0.9.0+9 (android)", 0],
+    ["a parent with the parent app", "parent", "parent-app/0.9.0+9 (android)", 1],
+  ])("%s", async (_who, caller, client, writes) => {
+    const app = await appWith(undefined);
+    prismaMock.device.findUnique.mockResolvedValue(DEVICE);
+    prismaMock.parentPushToken.updateMany.mockResolvedValue({ count: 0 });
+    prismaMock.parent.updateMany.mockResolvedValue({ count: 1 });
+    const auth = caller === "parent" ? authHeader(app) : deviceHeader(app);
+    await app.inject({
+      method: "GET",
+      url: "/v1/devices/dev-1",
+      headers: { ...auth, "x-osra-client": client, "accept-language": "tr" },
+    });
+    expect(prismaMock.parent.updateMany).toHaveBeenCalledTimes(writes);
+  });
+
+  it("still answers the request when the write fails", async () => {
+    const app = await appWith(undefined);
+    prismaMock.device.findUnique.mockResolvedValue(DEVICE);
+    prismaMock.parent.updateMany.mockRejectedValue(new Error("db down"));
+    const res = await app.inject({
+      method: "GET",
+      url: "/v1/devices/dev-1",
+      headers: { ...authHeader(app), "x-osra-client": "parent-app/0.9.0+9 (android)", "accept-language": "ar" },
+    });
+    expect(res.statusCode).toBe(200);
   });
 });

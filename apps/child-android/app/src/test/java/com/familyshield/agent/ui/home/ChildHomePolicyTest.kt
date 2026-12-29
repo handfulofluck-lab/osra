@@ -299,12 +299,12 @@ class ChildHomePolicyTest {
         assertTrue(arStrings.contains("المستخدم اليوم: %1\$s"))
         assertTrue(arStrings.contains("الوقت المتبقي قبل قفل الشاشة: %1\$s"))
         assertTrue(arStrings.contains("التالي: %1\$s %2\$s · الوقت المتبقي: %3\$s"))
-        assertTrue(arStrings.contains("بالدقائق"))
+        assertTrue(arStrings.contains("المتبقي بالدقائق"))
         assertFalse(arStrings.contains("الدقائق المتبقية"))
         assertTrue(arStrings.contains("إرسال استغاثة إلى %1\$s"))
         assertTrue(arStrings.contains("الاتصال بأهلي"))
         assertTrue(arStrings.contains("ما الذي يُعرض على %1\$s؟"))
-        assertTrue(screen.contains("ChildHomePolicy.shouldShowRingCaption(fontScale)"))
+        assertTrue(screen.contains("ChildHomePolicy.shouldShowRingCaption(density.fontScale)"))
     }
 
     @Test
@@ -367,7 +367,7 @@ class ChildHomePolicyTest {
             }
         }
 
-        assertEquals("بالدقائق", arStrings["c01_ring_unit_min"])
+        assertEquals("المتبقي بالدقائق", arStrings["c01_ring_unit_min"])
 
         // Format under an Arabic locale that uses Arabic-Indic digits for `%d`, proving Western digits win.
         val arIndicLocale = java.util.Locale.forLanguageTag("ar-AE-u-nu-arab")
@@ -419,9 +419,15 @@ class ChildHomePolicyTest {
             java.util.Locale.setDefault(defaultBefore)
         }
 
-        // PairingActivity wiring checks for Western-digit formatting at all 5 call sites:
-        assertTrue(activityCode.contains("resources.getQuantityString(R.plurals.c01_hours, hours, hoursWestern)"))
-        assertTrue(activityCode.contains("resources.getQuantityString(R.plurals.c01_minutes, mins, minsWestern)"))
+        // PairingActivity wiring checks for Western-digit formatting at all 5 call sites
+        // (#1710: duration plural formatting is delegated to shared TimeRequestReplyNotice.formatDuration):
+        val noticeHelperCode = File(
+            root,
+            "java/com/familyshield/agent/enforcement/TimeRequestReplyNotice.kt",
+        ).readText(Charsets.UTF_8)
+        assertTrue(activityCode.contains("TimeRequestReplyNotice.formatDuration(this, totalMinutes)"))
+        assertTrue(noticeHelperCode.contains("res.getQuantityString(R.plurals.c01_hours, hours, hoursWestern)"))
+        assertTrue(noticeHelperCode.contains("res.getQuantityString(R.plurals.c01_minutes, mins, minsWestern)"))
         assertTrue(activityCode.contains("R.string.c01_pending_time_title,\n                com.familyshield.agent.ui.home.ChildHomePolicy.formatWesternInt("))
         assertTrue(activityCode.contains("R.string.c01_decision_bonus_named,\n                            minsWestern,"))
         assertTrue(activityCode.contains("getString(R.string.c01_decision_bonus_unnamed, minsWestern)"))

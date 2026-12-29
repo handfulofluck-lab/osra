@@ -4,13 +4,14 @@ import android.Manifest
 import android.content.Context
 import android.content.pm.PackageManager
 import android.location.Location
+import android.os.SystemClock
 import android.util.Log
 import androidx.core.content.ContextCompat
 import com.familyshield.agent.commands.LocateFix
 import com.familyshield.agent.commands.LocatePolicy
 import com.familyshield.agent.data.ConsentState
-import com.familyshield.agent.network.ApiService
-import com.familyshield.agent.network.dto.LocationPingBatchDto
+import com.familyshield.agent.location.FixPoint
+import com.familyshield.agent.location.LocationFreshnessPolicy
 import com.familyshield.agent.network.dto.LocationPingDto
 import com.google.android.gms.location.FusedLocationProviderClient
 import com.google.android.gms.location.LocationServices
@@ -20,7 +21,6 @@ import java.time.Instant
 import kotlin.coroutines.resume
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.suspendCancellableCoroutine
-import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withTimeoutOrNull
 
 /**
@@ -103,14 +103,16 @@ object LocationFixFetcher {
 
     /**
      * Direct one-shot fallback when `startForegroundService(LocationService)` throws on API 31+ in
-     * background. Respects consent pause (ADR-0008 §3) and location permission checks, uploads the
-     * obtained fix under [LocationService.FLUSH_MUTEX], and reports `(fix, uploaded)` to [onComplete]
-     * so the dispatcher calls `ackLocateNow`.
+     * background. Respects consent pause (ADR-0008 §3), location permission checks, and the shared
+     * [PositionUploads] queue (#1867/#2166: notes the collection period before asking, queues and
+     * flushes only through [PositionUploads]), and reports `(fix, uploaded)` to [onComplete] so the
+     * dispatcher calls `ackLocateNow`.
      */
     suspend fun runDirectLocate(
         context: Context,
-        api: ApiService,
+        positions: PositionUploads,
         consentState: ConsentState,
+        onUploaded: suspend () -> Unit = {},
         onComplete: (LocateFix?, Boolean) -> Unit,
     ) {
         if (consentState.isPaused()) {
@@ -125,6 +127,11 @@ object LocationFixFetcher {
             onComplete(null, false)
             return
         }
+        val askedIn = positions.periodForRequest()
+        if (askedIn == null) {
+            onComplete(null, false)
+            return
+        }
         val fused = LocationServices.getFusedLocationProviderClient(context)
         val fetched = fetchLocation(fused)
         val location = fetched.location
@@ -134,7 +141,7 @@ object LocationFixFetcher {
             onComplete(null, false)
             return
         }
-        val uploaded = uploadSingleLocation(location, api, consentState)
+        val uploaded = uploadSingleLocation(askedIn, location, positions, onUploaded)
         if (!uploaded) {
             Log.w(TAG, "locate_now (direct fallback): fix obtained but not uploaded; no ack, the command is re-offered at 120 s")
         }
@@ -142,26 +149,50 @@ object LocationFixFetcher {
     }
 
     private suspend fun uploadSingleLocation(
+        askedIn: CollectionPeriod,
         location: Location,
-        api: ApiService,
-        consentState: ConsentState,
-    ): Boolean = LocationService.FLUSH_MUTEX.withLock {
-        if (consentState.isPaused()) return@withLock false
+        positions: PositionUploads,
+        onUploaded: suspend () -> Unit,
+    ): Boolean {
+        val takenAt = LocationFreshnessPolicy.takenAtMs(
+            fixElapsedNanos = location.elapsedRealtimeNanos,
+            fixWallMs = location.time,
+            nowMs = SystemClock.elapsedRealtime(),
+            nowWallMs = System.currentTimeMillis(),
+        )
         val ping = LocationPingDto(
             lat = location.latitude,
             lng = location.longitude,
             accuracyM = location.accuracy,
             timestamp = Instant.ofEpochMilli(location.time).toString(),
         )
-        try {
-            api.postLocationPings(LocationPingBatchDto(listOf(ping)))
-            true
+        positions.add(
+            askedIn,
+            FixPoint(
+                takenAtMs = takenAt,
+                lat = location.latitude,
+                lng = location.longitude,
+                accuracyM = location.accuracy,
+                speedMps = if (location.hasSpeed()) location.speed else null,
+            ),
+            ping,
+        )
+        val flushed = try {
+            val outcome = positions.flush()
+            if (outcome == PositionUploads.Outcome.UPLOADED) {
+                runCatching { onUploaded() }
+                true
+            } else {
+                false
+            }
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
             Log.w(TAG, "locate_now (direct fallback): ping upload failed", e)
             false
         }
+        val samePeriod = askedIn == positions.periodForRequest()
+        return samePeriod && (flushed || positions.isOnServer(takenAt))
     }
 
     private suspend fun requestCurrentLocation(

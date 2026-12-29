@@ -1,4 +1,3 @@
-using System.Runtime.InteropServices;
 using System.Text.Json;
 
 namespace FamilyShield.Agent.Services;
@@ -14,17 +13,19 @@ public sealed class RuleSyncService : BackgroundService
     private readonly AgentConfig _config;
 
     private readonly ITrayCommandSink? _tray;
+    private static readonly TimeSpan FirstRetry = TimeSpan.FromSeconds(10);
+    private static readonly TimeSpan LastRetry = TimeSpan.FromMinutes(10);
+    private readonly List<Receipt> _unconfirmed = [];
+    private bool _confirming;
+    private readonly ConfirmedLock _confirmed;
 
-    // Feature #19/#20 test seams (same pattern as Delay): production defaults touch the registry /
-    // status flag / NIC table; tests substitute fakes.
-    internal Func<string, object?> ReadRegistryValue = TamperChecks.RegistryReader;
-    internal Func<bool> ProxyRunningReader = () => AgentStatus.ProxyRunning;
+    internal Func<TimeSpan, CancellationToken, Task> ConfirmDelay = Task.Delay;
+    internal Task Confirming { get; private set; } = Task.CompletedTask;
+
+    // Feature #20 test seam: production reads the NIC table; tests substitute a fake.
     internal Func<IReadOnlyList<TamperChecks.VpnInterfaceInfo>> VpnInterfacesReader = TamperChecks.ListInterfaces;
-    internal Action EnsureProxyEnforced = () => WebFilterProxy.EnsureSystemProxy();
 
-    // Feature #19/#20: each alert family is throttled to one per hour so a persistent tamper
-    // state cannot spam the parent; internal set so tests can rewind the throttle window.
-    internal DateTime LastTamperAlertUtc { get; set; } = DateTime.MinValue;
+    // Feature #20: throttled to one per hour so a tunnel that stays up cannot spam the parent; internal set so tests can rewind the throttle window.
     internal DateTime LastVpnAlertUtc { get; set; } = DateTime.MinValue;
 
     /// <summary>Creates the sync service.</summary>
@@ -36,14 +37,18 @@ public sealed class RuleSyncService : BackgroundService
         _api = api;
         _config = config;
         _tray = tray;
+        _confirmed = new ConfirmedLock(() => _store.ConfirmedLock, saved => _store.ConfirmedLock = saved);
     }
 
     /// <summary>Syncs rules and dispatches commands until the worker stops; failures are logged, never thrown.</summary>
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
         using var timer = new PeriodicTimer(PollInterval);
+        var watching = WatchThePage(stoppingToken);
         try
         {
+            // The service may have stopped halfway through letting go.
+            if (_store.ProtectionEnded) LetGo();
             while (await timer.WaitForNextTickAsync(stoppingToken))
             {
                 try
@@ -60,10 +65,43 @@ public sealed class RuleSyncService : BackgroundService
         {
             // normal shutdown
         }
+        await watching;
     }
 
-    private async Task Tick(CancellationToken ct)
+    private async Task WatchThePage(CancellationToken ct)
     {
+        using var timer = new PeriodicTimer(TimeSpan.FromSeconds(1));
+        try
+        {
+            while (await timer.WaitForNextTickAsync(ct))
+            {
+                try
+                {
+                    await LookAtThePage(TimeSpan.FromMilliseconds(Environment.TickCount64), ct);
+                }
+                catch (Exception ex) when (ex is not OperationCanceledException)
+                {
+                    _log.LogError(ex, "The look at the lock page failed");
+                }
+            }
+        }
+        catch (OperationCanceledException)
+        {
+            // normal shutdown
+        }
+    }
+
+    internal Task LookAtThePage(TimeSpan now, CancellationToken ct) =>
+        _confirmed.Look(_tray?.LockPageHolds, now, (commandId, holds) =>
+        {
+            _log.LogInformation(holds ? "The lock page is in front again" : "The lock page is not in front, or not all the time");
+            return _api.PostHolds(_config.DeviceId!, commandId, holds, ct);
+        }, _tray?.LockPageDisturbed == true);
+
+    internal async Task Tick(CancellationToken ct)
+    {
+        // Every time, also without a network: a lock that was kept for a tray must not come back.
+        if (_store.ProtectionEnded) LetGo();
         var childId = _config.ChildId;
         if (string.IsNullOrEmpty(childId))
         {
@@ -71,12 +109,8 @@ public sealed class RuleSyncService : BackgroundService
         }
         else
         {
-            var rules = await _api.GetRules(childId, ct);
-            if (rules is not null)
+            if (await SyncRules(childId, ct))
             {
-                _store.Sync(rules);
-                if (_tray is not null)
-                    _ = _tray.SendAsync(new TrayMessage(TrayMessageKind.rules, JsonSerializer.SerializeToElement(rules)));
                 _log.LogDebug("Rule set synced for child {ChildId}", childId);
             }
             else
@@ -113,67 +147,155 @@ public sealed class RuleSyncService : BackgroundService
             return;
         }
 
-        foreach (var command in await _api.GetCommands(deviceId, ct))
+        var commands = await _api.GetCommands(deviceId, ct);
+        OnPaused(commands.Paused, ct);
+        foreach (var command in commands.Value ?? [])
         {
-            Dispatch(command.Type, command.Payload);
+            // An old lock or pause from before the end is thrown away. Bonus time isn't confirmed, so it stays waiting.
+            if (!PausedAnswer.MayRun(_store.ProtectionEnded, command.Type)) continue;
+            if (command.Type == "bonus_time" && !string.IsNullOrEmpty(command.Id))
+            {
+                var now = DateTime.Now;
+                _store.RecordBonusCommand(deviceId, command.Id, BonusMinutesFor(command.Payload, command.IssuedAt, now), now);
+            }
+            else
+            {
+                Dispatch(command.Type, command.Payload, command.IssuedAt);
+                Confirm(deviceId, command, ct);
+            }
+        }
+        foreach (var (commandId, applied) in _store.PendingBonusReceipts(deviceId))
+        {
+            if (!await _api.PostReceipt(deviceId, commandId, applied, ct)) break;
+            _store.CompleteBonusReceipt(deviceId, commandId, DateTime.Now);
         }
 
-        // Feature #19/#20: tamper (proxy disabled) + VPN detection ride the same 60 s cadence.
+        // Feature #20: VPN detection rides the same 60 s cadence.
         try
         {
-            CheckTamperAndVpn();
+            CheckVpn();
         }
         catch (Exception ex)
         {
-            _log.LogError(ex, "Tamper/VPN check failed");
+            _log.LogError(ex, "VPN check failed");
         }
     }
 
     /// <summary>
-    /// One cadence pass of the Feature #19 tamper check and the Feature #20 VPN check; internal so
-    /// the wiring (decision → throttled alert) is unit-testable without a 60 s timer.
+    /// A Lock or a Pause is confirmed to the parent only when the page has been seen in front. Until then the parent reads
+    /// that this computer has not confirmed it yet. What ends them is confirmed too: the Parent app shows the last confirmed one.
     /// </summary>
-    internal void CheckTamperAndVpn()
+    private void Confirm(string deviceId, DeviceCommandDto command, CancellationToken ct)
     {
-        if (string.IsNullOrEmpty(_config.ChildId) || string.IsNullOrEmpty(_config.DeviceId)) return;
+        if (string.IsNullOrEmpty(command.Id)) return;
+        lock (_unconfirmed)
+        {
+            switch (command.Type)
+            {
+                case "lock" or "pause" when !_store.ServicePaused:
+                    _unconfirmed.Add(new Receipt(command.Id, NeedsPage: true, command.Type));
+                    break;
+                case "unlock" or "resume":
+                    _unconfirmed.RemoveAll(receipt => receipt.NeedsPage);
+                    _confirmed.Ended();
+                    _unconfirmed.Add(new Receipt(command.Id, NeedsPage: false, command.Type));
+                    break;
+                default:
+                    return;
+            }
+            if (_confirming) return;
+            _confirming = true;
+        }
+        Confirming = SendReceipts(deviceId, ct);
+    }
 
-        // Feature #19: the agent proxy is running but the WinINET proxy is off or repointed —
-        // the child disabled it in Windows settings.
+    private async Task SendReceipts(string deviceId, CancellationToken ct)
+    {
+        var again = FirstRetry;
         try
         {
-            if (_config.SetSystemProxy)
+            while (true)
             {
-                var settings = TamperChecks.ReadProxySettings(ReadRegistryValue);
-                if (TamperChecks.ShouldAlertProxyDisabled(ProxyRunningReader(), settings))
+                await ConfirmDelay(TimeSpan.FromSeconds(1), ct);
+                var inFront = _tray?.LockPageInFront == true;
+                Receipt? next;
+                lock (_unconfirmed)
                 {
-                    // Re-enforce proxy automatically if disabled by child (WIN-06 self-healing)
-                    EnsureProxyEnforced();
-
-                    if ((DateTime.UtcNow - LastTamperAlertUtc) >= TimeSpan.FromHours(1))
+                    if (_unconfirmed.Count == 0)
                     {
-                        LastTamperAlertUtc = DateTime.UtcNow;
-                        _log.LogWarning("OSRA proxy disabled in Windows settings; re-enforced and raising tamper alert");
-                        _ = _api.PostAlert(new AlertDto
-                        {
-                            ChildId = _config.ChildId,
-                            DeviceId = _config.DeviceId,
-                            Severity = "critical",
-                            Category = "tamper",
-                            Title = "Web filter was bypassed",
-                            Body = "The OSRA proxy was disabled in Windows settings",
-                            Metadata = new Dictionary<string, object> { ["type"] = "proxy_disabled" },
-                        });
+                        _confirming = false;
+                        return;
                     }
+                    next = _unconfirmed.Find(receipt => inFront || !receipt.NeedsPage);
                 }
+                if (next is null) continue;
+                if (await _api.PostReceipt(deviceId, next.CommandId, true, ct))
+                {
+                    // False when an Unlock came while the confirmation was on its way.
+                    lock (_unconfirmed) if (_unconfirmed.Remove(next) && next.NeedsPage) _confirmed.Confirmed(next.Type, next.CommandId);
+                    again = FirstRetry;
+                    continue;
+                }
+                // Without a network, or while the server refuses: less and less often, at least every ten minutes.
+                await ConfirmDelay(again, ct);
+                again = again * 2 < LastRetry ? again * 2 : LastRetry;
             }
         }
-        catch (Exception ex)
+        catch (OperationCanceledException)
         {
-            _log.LogError(ex, "Proxy tamper check failed");
+            // normal shutdown
         }
+    }
+
+    private sealed record Receipt(string CommandId, bool NeedsPage, string Type);
+
+    /// <summary>Reads the rules and applies the answer; false when there were none.</summary>
+    private async Task<bool> SyncRules(string childId, CancellationToken ct)
+    {
+        var answer = await _api.GetRules(childId, ct);
+        OnPaused(answer.Paused, ct);
+        if (answer.Value is not { } rules) return false;
+        _store.Sync(rules);
+        return true;
+    }
+
+    /// <summary>
+    /// A 428 to a signed-in read. The mark ends protection on this computer; the parent's waiting safe commands run
+    /// with or without it. No network, a timeout or any other status never gets here with an answer.
+    /// </summary>
+    private void OnPaused(PausedAnswer? answer, CancellationToken ct)
+    {
+        if (answer is null) return;
+        if (answer.ProtectionEnded && !_store.ProtectionEnded)
+        {
+            _log.LogInformation("Protection has ended; letting go of this computer");
+            _store.EndProtection();
+            LetGo();
+        }
+        foreach (var command in answer.ReleaseCommands)
+        {
+            Dispatch(command.Type);
+            if (_config.DeviceId is { Length: > 0 } deviceId) Confirm(deviceId, command, ct);
+        }
+    }
+
+    /// <summary>
+    /// The tray's part. Before an unlock it hears that no page is due any more, so its screen does not come back. The web
+    /// filter lets go by itself as soon as the store says so.
+    /// </summary>
+    private void LetGo()
+    {
+        if (_tray is not null) _ = _tray.SendAsync(new TrayMessage(TrayMessageKind.unlock));
+    }
+
+    /// <summary>One pass of the Feature #20 VPN check; internal so it is testable without a 60 s timer.</summary>
+    internal void CheckVpn()
+    {
+        if (string.IsNullOrEmpty(_config.ChildId) || string.IsNullOrEmpty(_config.DeviceId)) return;
+        if (_store.ServicePaused) return; // #2024: the filter is off, so there is nothing to bypass
 
         // Feature #20: an up tap/tun/wireguard interface means a VPN tunnel may route traffic
-        // around the filter (HTTPS would then bypass the proxy entirely).
+        // around the filter.
         try
         {
             foreach (var ni in VpnInterfacesReader())
@@ -204,8 +326,19 @@ public sealed class RuleSyncService : BackgroundService
     // NOTE: acking is handled server-side (commands are consumed by this GET), so no ack call is made here.
     // internal so the command→action mapping (Feature #11 pause/resume, #10 bonus_time, #22 wind_down)
     // is unit-testable.
-    internal void Dispatch(string? type, JsonElement? payload = null)
+    private static int BonusMinutesFor(JsonElement? payload, DateTimeOffset? issuedAt, DateTime observedAt) =>
+        issuedAt is { } issued && issued.LocalDateTime.Date != observedAt.Date
+            ? 0
+            : TrayCommandRouter.ParseMinutes(payload);
+
+    internal void Dispatch(string? type, JsonElement? payload = null, DateTimeOffset? issuedAt = null)
     {
+        // #2024: a command that waited since before the pause. The ones that release, ring or refresh go on.
+        if (_store.ServicePaused && type is ("lock" or "pause" or "wind_down" or "pause_internet"))
+        {
+            _log.LogInformation("Command: {Type} dropped, the family's plan is paused", type);
+            return;
+        }
         var routed = TrayCommandRouter.Route(new DeviceCommandDto { Type = type, Payload = payload });
         if (routed is not null)
         {
@@ -215,7 +348,7 @@ public sealed class RuleSyncService : BackgroundService
         switch (type)
         {
             case "pause_internet":
-                // Feature #11: sinkhole all web traffic at the proxy except allowedDomains.
+                // Feature #11: from now on no website resolves.
                 _log.LogInformation("Command: pause_internet");
                 _store.SetPaused(true);
                 break;
@@ -227,21 +360,16 @@ public sealed class RuleSyncService : BackgroundService
                 // NOTE: SOS state lives server-side; there is no local SOS UI to clear on desktop.
                 _log.LogInformation("Command: sos_clear (no-op locally)");
                 break;
-            case "bonus_time":
-                // Feature #10: grant N extra screen-time minutes for today only. The rules
-                // payload republished by the API carries the same total (bonusMinutesToday);
-                // the local counter makes the grant durable immediately, without waiting for
-                // the next 60 s rule poll.
-                if (TrayCommandRouter.ParseMinutes(payload) is > 0 and var bonus)
-                {
-                    _log.LogInformation("Command: bonus_time +{Minutes} min", bonus);
-                    _store.AddBonusMinutes(bonus);
-                }
-                else
-                {
-                    _log.LogWarning("Command: bonus_time with missing/invalid minutes; ignored");
-                }
+            case "stop_ring":
+                // The ring stops by itself after five tones.
+                _log.LogInformation("Command: stop_ring (no-op locally)");
                 break;
+            case "bonus_time":
+            {
+                var now = DateTime.Now;
+                _store.AddBonusMinutes(BonusMinutesFor(payload, issuedAt, now), now);
+                break;
+            }
             case "rules_updated":
                 _log.LogInformation("Command: rules_updated; re-syncing");
                 _ = RefreshRulesAsync();
@@ -258,13 +386,7 @@ public sealed class RuleSyncService : BackgroundService
         {
             var childId = _config.ChildId;
             if (string.IsNullOrEmpty(childId)) return;
-            var rules = await _api.GetRules(childId);
-            if (rules is not null)
-            {
-                _store.Sync(rules);
-                if (_tray is not null)
-                    _ = _tray.SendAsync(new TrayMessage(TrayMessageKind.rules, JsonSerializer.SerializeToElement(rules)));
-            }
+            await SyncRules(childId, CancellationToken.None);
             var pack = await _api.GetBlocklists();
             if (pack is not null) _store.SyncBlocklists(pack);
             else _log.LogWarning("Blocklist pack fetch failed during rules_updated; keeping existing lists");

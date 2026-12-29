@@ -10,14 +10,14 @@ import {
 } from "./consentCopy.js";
 
 /**
- * ADR-0043 D2 / #846 part A step 2: the adult's consent, recorded at sign-up.
+ * ADR-0059 D2 / #846 part A step 2: the adult's consent, recorded at sign-up.
  *
  * One rule for the whole module: **the server decides what the copy was, the client only says which version
  * it showed**. The hash and the document version are read from the copy table `GET /v1/consent-copy` serves
  * (#875), never from the request, so a client cannot mint a proof of text nobody was shown.
  */
 export const TERMS_PURPOSE = "terms_privacy";
-/** ADR-0043 box 2: the AI-training opt-in. Offered only while `CONSENT_AI_IMPROVEMENT_VISIBLE=true` (#1305 F1). */
+/** ADR-0059 box 2: the AI-training opt-in. Offered only while `CONSENT_AI_IMPROVEMENT_VISIBLE=true` (#1305 F1). */
 export const AI_IMPROVEMENT_PURPOSE = "ai_improvement";
 export const SIGNUP_SURFACE = "app_signup";
 /** Surface for an existing parent accepting a revised Approval 1 version (#1371). */
@@ -34,7 +34,7 @@ export interface SignupConsents {
   textVersion: string;
   locale: string;
   /**
-   * ADR-0043 box 2. While its switch is off it is parked (counsel's amendment A2/A8) and `true` is refused,
+   * ADR-0059 box 2. While its switch is off it is parked (counsel's amendment A2/A8) and `true` is refused,
    * because no build offers the text. While it is on, `true` records a second row; `false` or absent never does.
    */
   aiImprovement?: boolean;
@@ -137,7 +137,7 @@ function fieldsFor(copy: ConsentCopy, key: typeof TERMS_PURPOSE | typeof AI_IMPR
 
 /**
  * Write the sign-up row(s). Takes a transaction client so the account and its acceptance rows commit together:
- * an account that exists without its row is exactly the state ADR-0043 forbids. Box 2's row, when the parent
+ * an account that exists without its row is exactly the state ADR-0059 forbids. Box 2's row, when the parent
  * ticked it, goes through the same client, so a failed insert of either rolls the account back.
  */
 export async function recordSignupConsent(
@@ -225,10 +225,10 @@ export function offeredPurposes(env: NodeJS.ProcessEnv = process.env): string[] 
 const KNOWN_PURPOSES = [TERMS_PURPOSE, AI_IMPROVEMENT_PURPOSE, "marketing_email"] as const;
 
 /**
- * ADR-0043 D3/D5/D8: whether a write may be recorded, and with what proof.
+ * ADR-0059 D3/D5/D8: whether a write may be recorded, and with what proof.
  *
  * - an unknown purpose is a caller bug, not a choice;
- * - `terms_privacy` is required to hold an account, so withdrawing it is account deletion (ADR-0043 D3),
+ * - `terms_privacy` is required to hold an account, so withdrawing it is account deletion (ADR-0059 D3),
  *   not a write this route can make;
  * - a parked purpose is refused for a new grant while its switch is off. `marketing_email` has no switch;
  *   `ai_improvement` grants need its switch, but an existing AI grant must remain withdrawable after the
@@ -253,7 +253,7 @@ export function consentWriteFor(
   return { ok: true, action: input.granted ? "granted" : "withdrawn", fields };
 }
 
-/** One row of the parent's own consent history (a data-subject answer, ADR-0043 D3). */
+/** One row of the parent's own consent history (a data-subject answer, ADR-0059 D3). */
 export async function consentHistory(parentId: string) {
   const rows = await prisma.parentConsentEvent.findMany({
     where: { parentId },

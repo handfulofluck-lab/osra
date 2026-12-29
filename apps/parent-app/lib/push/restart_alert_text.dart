@@ -1,12 +1,13 @@
 import 'package:intl/intl.dart';
-import 'package:timezone/data/latest.dart' as tz_data;
 import 'package:timezone/timezone.dart' as tz;
 
 import '../api/models.dart';
 import '../core/digits.dart';
+import '../core/timezone_data.dart';
 import '../core/ltr_isolate.dart';
 import '../features/settings/timezone_catalog.dart';
 import '../l10n/l10n.dart';
+import '../providers/locale_provider.dart' show isRtlLanguageCode;
 
 /// Issue #889: shared formatter for `device_restarted` alert bodies across the Alerts detail dialog
 /// and push notifications (`VisibleAlert`), enforcing the Bureau date, rounding, isolation, and
@@ -83,14 +84,9 @@ class RestartAlertText {
   }) =>
       tryParse(alert)?.format(l10n, localeName: localeName, now: now);
 
-  static bool _tzInitialized = false;
-
   static tz.Location? _resolveLocation(String? timeZone) {
     if (timeZone == null || timeZone.isEmpty) return null;
-    if (!_tzInitialized) {
-      tz_data.initializeTimeZones();
-      _tzInitialized = true;
-    }
+    ensureTimeZoneDatabaseInitialized();
     try {
       return tz.getLocation(timeZone);
     } catch (_) {
@@ -120,7 +116,7 @@ class RestartAlertText {
     // Pure Gregorian day step in UTC avoids any local phone DST anomaly on yesterday comparison.
     final yesterday = DateTime.utc(familyNow.year, familyNow.month, familyNow.day - 1);
 
-    final isolatedDevice = ltrIsolate(model);
+    final isolatedDevice = isolateDeviceLabel(model);
     final clock = normalizeDigits(DateFormat('HH:mm', 'en').format(familyBoot));
     final isolatedClock = ltrIsolate(clock);
 
@@ -130,10 +126,13 @@ class RestartAlertText {
     } else if (_sameDay(familyBoot, yesterday)) {
       when = l10n.alertYesterdayAtTime(isolatedClock);
     } else {
-      final isArabic = localeName.toLowerCase().startsWith('ar');
+      final isRtl = isRtlLanguageCode(localeName);
       final sameYear = familyBoot.year == familyNow.year;
-      final pattern = isArabic ? (sameYear ? 'd MMMM' : 'd MMMM y') : (sameYear ? 'd MMM' : 'd MMM y');
-      final dateLabel = normalizeDigits(DateFormat(pattern, isArabic ? 'ar' : 'en').format(familyBoot));
+      final pattern = isRtl ? (sameYear ? 'd MMMM' : 'd MMMM y') : (sameYear ? 'd MMM' : 'd MMM y');
+      final resolvedLocale = DateFormat.localeExists(localeName)
+          ? localeName
+          : (isRtl ? 'ar' : 'en');
+      final dateLabel = normalizeDigits(DateFormat(pattern, resolvedLocale).format(familyBoot));
       when = l10n.alertOnDateAtTime(dateLabel, isolatedClock);
     }
 

@@ -2,9 +2,15 @@ import { prisma } from "../db.js";
 import { publishJson } from "../redis.js";
 import { DEFAULT_RULESET } from "./defaultRules.js";
 import { enqueueDeviceCommand } from "./deviceCommands.js";
+import { chatCheckAvailability, closeChatCheckSwitches } from "./marketGate.js";
+import { loadConsentPeriod } from "./consentPeriod.js";
 import { hasEnforcingPlan, PREMIUM_FEATURES } from "./planGate.js";
-import { siteNamesEnabled } from "./siteNames.js";
+import { siteNamesEnabled, suggestiveSiteAlertsEnabled } from "./siteNames.js";
+import { activityV2Enabled } from "./activityV2.js";
 import { normalizeE164Phone } from "./sms/index.js";
+import { normalizeSocialMonitoring } from "./socialMonitoringMap.js";
+
+export { normalizeSocialMonitoring };
 
 /** Explicit parent reply projected into the child's rule sync so open C-02/C-03 screens update live (#1295). */
 export interface RequestDecisionProjection {
@@ -81,9 +87,83 @@ export async function loadRecentRequestDecisions(
   return out;
 }
 
-/** Parents keep their stored rules after a lapse; only the agent's enforcement projection is filtered. */
-export async function filterAgentRules<T extends Record<string, unknown>>(childId: string, ruleSet: T): Promise<T> {
-  const child = await prisma.child.findUnique({ where: { id: childId }, select: { familyId: true } });
+/**
+ * F7: at most this many adults' names reach a child device, each cut to this many Unicode code points
+ * (not UTF-16 code units, so an emoji is never split into a lone surrogate the client's JSON decoder rejects).
+ */
+export const AGENT_ADULT_NAMES_MAX = 4;
+export const AGENT_ADULT_NAME_CHARS = 40;
+
+/**
+ * F7 (child screens C-01 / C-03): the family adults' display names the child app may show, such as
+ * "Ask Karim". Owner first, then in join order. Names only, never ids, emails or roles. An empty list
+ * means the client uses its "your parents" fallback; the client picks the wording with ICU plural/select.
+ */
+export async function agentAdultNames(familyId: string): Promise<string[]> {
+  const parents = await prisma.parent.findMany({
+    where: { familyId },
+    select: { displayName: true, role: true, createdAt: true },
+    orderBy: { createdAt: "asc" },
+  });
+  return [...(parents ?? [])]
+    .sort((a, b) => (a.role === "owner" ? 0 : 1) - (b.role === "owner" ? 0 : 1))
+    .map((p) => (typeof p.displayName === "string" ? Array.from(p.displayName.trim()).slice(0, AGENT_ADULT_NAME_CHARS).join("").trim() : ""))
+    .filter((name) => name.length > 0)
+    .slice(0, AGENT_ADULT_NAMES_MAX);
+}
+
+/**
+ * #1172: what an agent receives for a Bedtime the parent switched off. The times are blanked, because every
+ * agent build already ignores a bedtime it cannot parse (Android `parseHhMm`, Windows `TryTime`, iOS
+ * `parseHHMM`), so an older build that has never heard of `bedtimeEnabled` stops enforcing it too. The parent
+ * keeps the stored times, so switching Bedtime back on restores them.
+ */
+export function agentBedtime<T extends Record<string, unknown>>(ruleSet: T): T {
+  const st = ruleSet.screenTime as Record<string, unknown> | undefined;
+  if (!st || st.bedtimeEnabled !== false) return ruleSet;
+  return { ...ruleSet, screenTime: { ...st, bedtimeStart: "", bedtimeEnd: "" } };
+}
+
+/**
+ * #1172 / #1202: what an agent receives for School hours the parent switched off: no school-window days
+ * (`schoolHours.days = []`), so every older and newer agent build disables the school-hours block window,
+ * while preserving the family's configured weekday set on `screenTime.schoolDays` so #1202 weekend-day
+ * limits (e.g. Fri/Sat for a Sun–Thu family) still match the parent editor when School hours are off.
+ */
+export function agentSchoolHours<T extends Record<string, unknown>>(ruleSet: T): T {
+  const st = ruleSet.screenTime as Record<string, unknown> | undefined;
+  if (!st || st.schoolHoursEnabled !== false) return ruleSet;
+  const school = (st.schoolHours as Record<string, unknown> | undefined) ?? {};
+  const schoolDays = Array.isArray(st.schoolDays)
+    ? st.schoolDays
+    : Array.isArray(school.days)
+      ? school.days
+      : [];
+  return { ...ruleSet, screenTime: { ...st, schoolDays, schoolHours: { ...school, days: [] } } };
+}
+
+/**
+ * The agent's view of a ruleset: premium features dropped when the family has no enforcing plan, and
+ * (F7) `adultNames` added. Every device-facing path (GET as a device, the Redis publish) goes through here.
+ * Parents keep their stored rules after a lapse; only the agent's enforcement projection is filtered.
+ */
+export async function filterAgentRules<T extends Record<string, unknown>>(childId: string, input: T): Promise<T> {
+  const ruleSet = { ...agentSchoolHours(agentBedtime(input)) };
+  delete ruleSet.socialMonitoringOrigin;
+  const child = await prisma.child.findUnique({
+    where: { id: childId },
+    select: {
+      familyId: true,
+      family: { select: { region: true, timezone: true, timezoneSource: true } },
+    },
+  });
+  // #1372: where Chat Check is not released the phone is told to read no chat app and no message preview, whatever
+  // the parent stored.
+  const noSignals = { region: null, timezone: null, timezoneSource: null };
+  const chatCheckOpen = chatCheckAvailability(child?.family ?? noSignals).available;
+  if (!chatCheckOpen) {
+    Object.assign(ruleSet, { socialMonitoring: closeChatCheckSwitches(ruleSet.socialMonitoring) });
+  }
   const parents = child ? await prisma.parent.findMany({
     where: { familyId: child.familyId },
     select: { id: true, displayName: true, role: true, phoneNumber: true, phoneVerifiedAt: true, createdAt: true },
@@ -98,9 +178,17 @@ export async function filterAgentRules<T extends Record<string, unknown>>(childI
     a.parent.id.localeCompare(b.parent.id)
   ).slice(0, 2).map(({ parent, phoneE164 }) => ({ displayName: parent.displayName, phoneE164 }));
   const recentRequestDecisions = await loadRecentRequestDecisions(childId);
+  // F7: a names lookup that fails must not stop rules reaching the phone: the client falls back to "your parents".
+  const adultNames = child?.familyId ? await agentAdultNames(child.familyId).catch(() => []) : [];
+  // The reference the phone keeps beside what it collects. Left out when it can't be read or no period is open: a
+  // phone then keeps the one it has.
+  const period = await loadConsentPeriod(childId).catch(() => null);
   const projected = {
     ...ruleSet,
+    ...(period ? { consentPeriod: period.reference } : {}),
+    suggestiveSiteAlerts: suggestiveSiteAlertsEnabled(),
     parentCall: { contacts },
+    adultNames,
     ...(recentRequestDecisions.length > 0 ? { recentRequestDecisions } : {}),
   };
   const features = Object.keys(PREMIUM_FEATURES);
@@ -109,16 +197,6 @@ export async function filterAgentRules<T extends Record<string, unknown>>(childI
   const filtered = { ...projected };
   for (const feature of features) delete filtered[feature];
   return filtered;
-}
-
-/** Normalize legacy `"x"` socialMonitoring key to canonical `"twitter"` when `"twitter"` is absent (#1036). */
-export function normalizeSocialMonitoring(raw: unknown): Record<string, boolean> {
-  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return {};
-  const out: Record<string, boolean> = { ...(raw as Record<string, boolean>) };
-  if (!Object.hasOwn(out, "twitter") && Object.hasOwn(out, "x") && typeof out.x === "boolean") {
-    out.twitter = out.x;
-  }
-  return out;
 }
 
 /** Map a flat Prisma RuleSet row to the nested API shape shared with agents. */
@@ -131,6 +209,11 @@ export function toApiRuleSet(row: Record<string, unknown>) {
       weekendLimitMinutes: row.weekendLimitMinutes,
       bedtimeStart: row.bedtimeStart,
       bedtimeEnd: row.bedtimeEnd,
+      // #1172: rows from before the column read true, the migration's default.
+      bedtimeEnabled: (row.bedtimeEnabled as boolean | undefined) ?? true,
+      schoolHoursEnabled: (row.schoolHoursEnabled as boolean | undefined) ?? true,
+      // #1627: no answer reads as no, so an iPhone never starts to block by an update alone.
+      schoolHoursOnIphone: (row.schoolHoursOnIphone as boolean | undefined) ?? false,
       schoolHours: {
         start: row.schoolHoursStart,
         end: row.schoolHoursEnd,
@@ -156,7 +239,12 @@ export function toApiRuleSet(row: Record<string, unknown>) {
      * that has not synced since the flag went on behaves like one on a server where it is off.
      */
     siteNames: siteNamesEnabled(),
+    /** ADR-0068 §3 (#1912): the phone uses the v2 activity route only after it has seen this as true. */
+    activityEventResultsV2: activityV2Enabled(),
     socialMonitoring: normalizeSocialMonitoring(row.socialMonitoring),
+    socialMonitoringOrigin: row.socialMonitoringOrigin === "seeded"
+      ? "seeded"
+      : row.socialMonitoringOrigin === "submitted" ? "submitted" : "unknown",
     contactAllowlist: (row.contactAllowlist as string[]) ?? [],
     updatedAt: row.updatedAt,
     // Issue #475: the version the parent app compares against what the device has applied. Older rows

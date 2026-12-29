@@ -69,7 +69,14 @@ describe("GET /v1/reports/insights", () => {
     const today = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()));
     const yesterday = new Date(today.getTime() - 86_400_000);
 
-    prismaMock.child.findUnique.mockResolvedValue(CHILD);
+    prismaMock.child.findUnique.mockResolvedValue({
+      ...CHILD,
+      family: { timezone: "UTC" },
+      devices: [{ id: "dev-1", platform: "android", status: "online", lastSeen: now }],
+    });
+    prismaMock.deviceCommand.findMany.mockResolvedValue([
+      { createdAt: today, payload: { minutes: 15 } },
+    ]);
     prismaMock.deviceApp.findMany.mockResolvedValue([
       { packageId: "com.google.android.youtube", label: "YouTube" },
       { packageId: "com.roblox.client", label: "Roblox" },
@@ -79,7 +86,7 @@ describe("GET /v1/reports/insights", () => {
       childId: "child-1",
       dailyLimitMinutes: 120,
       weekendLimitMinutes: 180,
-      bonusMinutesToday: 15,
+      bonusMinutesToday: 1440,
       appRules: [
         { packageId: "com.google.android.youtube", appName: "YouTube", action: "time_limit", dailyLimitMinutes: 60 },
         { packageId: "com.roblox.client", appName: "Roblox", action: "time_limit", dailyLimitMinutes: 30 },
@@ -282,7 +289,7 @@ describe("GET /v1/reports/insights", () => {
     await app.close();
   });
 
-  it("strips web, social, call, and sms data for a guardian without social permission", async () => {
+  it("gives a guardian without social permission the sums, and none of the single rows", async () => {
     process.env.SITE_NAMES_ENABLED = "true";
     const app = await buildApp(reportsRoutes, "/v1/reports");
     const now = Date.now();
@@ -299,6 +306,7 @@ describe("GET /v1/reports/insights", () => {
     prismaMock.activityEvent.findMany.mockResolvedValue([
       { id: "a1", childId: "child-1", type: "app_usage", ts: new Date(now - 60_000), payload: { app: "YouTube", minutes: 25 } },
       { id: "u1", childId: "child-1", type: "url", ts: new Date(now - 120_000), payload: { domain: "tiktok.com", blocked: true } },
+      { id: "l1", childId: "child-1", type: "lock_period", ts: new Date(now - 150_000), payload: { minutes: 5 } },
       { id: "c1", childId: "child-1", type: "call", ts: new Date(now - 180_000), payload: {} },
       { id: "m1", childId: "child-1", type: "sms", ts: new Date(now - 240_000), payload: {} },
     ]);
@@ -319,7 +327,10 @@ describe("GET /v1/reports/insights", () => {
     expect(body.summary.socialConcerns).toBe(0);
     expect(body.summary.calls).toBe(0);
     expect(body.summary.sms).toBe(0);
-    expect(body.timeline.map((t: { kind: string }) => t.kind)).toEqual(["app_usage"]);
+    // Mutant: leave app or lock rows in: `/reports/activity` refuses this reader the same rows (ADR-0014, decision 2).
+    expect(body.timeline).toEqual([]);
+    expect(body.timelineWithheld).toBe(true);
+    expect(body.totalAppMinutes).toBe(25);
     await app.close();
   });
 

@@ -1,5 +1,7 @@
 // #1443: turning on two-step verification keeps this phone signed in, and the
 // login screen offers "Forgot password?".
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
@@ -16,6 +18,7 @@ import 'fake_api_client.dart';
 import 'test_app.dart';
 
 void main() {
+  installNoopLocalNotifications();
   TestWidgetsFlutterBinding.ensureInitialized();
   const storage = FlutterSecureStorage();
 
@@ -28,6 +31,7 @@ void main() {
 
   Map<String, FakeRoute> routes({FakeRoute? verify, FakeRoute? reset}) => {
         ...standardRoutes(),
+        'GET /v1/auth/mfa/status': (_) => {'mfaEnabled': false, 'totpEnabled': false, 'otpChannel': 'sms'},
         'POST /v1/auth/mfa/enroll': (_) => {
               'secret': 'JBSWY3DPEHPK3PXP',
               'otpauthUrl': 'otpauth://totp/OSRA:qa%40osratech.com?secret=JBSWY3DPEHPK3PXP&issuer=OSRA',
@@ -87,10 +91,19 @@ void main() {
         ),
       );
 
+  /// #894: a first authenticator asks for the password.
+  Future<void> givePassword(WidgetTester tester) async {
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const ValueKey('reauthPassword')), 'good-password');
+    await tester.tap(find.byKey(const ValueKey('reauthConfirm')));
+    await flush(tester);
+    await tester.pumpAndSettle();
+  }
+
   Future<void> enrolAndSaveCodes(WidgetTester tester) async {
     await tester.tap(find.byKey(const ValueKey('openEnroll')));
     await flush(tester);
-    await tester.pumpAndSettle();
+    await givePassword(tester);
     await tester.enterText(find.byKey(const ValueKey('mfaEnrollCode')), '123456');
     await tester.tap(find.byKey(const ValueKey('mfaVerifyButton')));
     await flush(tester);
@@ -125,7 +138,7 @@ void main() {
       await pump(tester, settingsHome(), api);
       await tester.tap(find.byKey(const ValueKey('openEnroll')));
       await flush(tester);
-      await tester.pumpAndSettle();
+      await givePassword(tester);
       await tester.enterText(find.byKey(const ValueKey('mfaEnrollCode')), '123456');
       await tester.tap(find.byKey(const ValueKey('mfaVerifyButton')));
       await flush(tester);
@@ -146,6 +159,38 @@ void main() {
       final codesScreen = tester.widget<RecoveryCodesScreen>(find.byType(RecoveryCodesScreen));
       expect(codesScreen.batch.sessionKept, isFalse);
       expect(await storage.read(key: 'jwt'), 'old-access');
+    });
+
+    testWidgets('a delayed MFA verify cannot replace a successor session',
+        (tester) async {
+      // Mutants: capture generation after the response, or omit it when
+      // ApiClient.storeSession is called; either replaces successor-access.
+      final response = Completer<Object?>();
+      final api = FakeApiClient(routes(
+        verify: (_) => FakeDeferred(response.future),
+      ));
+      await pump(tester, const MfaEnrollScreen(), api);
+      await givePassword(tester);
+      await tester.enterText(find.byKey(const ValueKey('mfaEnrollCode')), '123456');
+      await tester.tap(find.byKey(const ValueKey('mfaVerifyButton')));
+      await flush(tester);
+      api.sessionTokenStore.advanceGeneration();
+      await api.sessionTokenStore.writeSession(
+          1, 'successor-access', 'successor-refresh');
+      response.complete({
+        'ok': true,
+        'mfaEnabled': true,
+        'recoveryCodes': codes,
+        'recoveryCodesIssuedAt': '2026-12-03T07:00:00.000Z',
+        'token': 'old-mfa-access',
+        'refreshToken': 'old-mfa-refresh',
+        'otherSessionsSignedOut': true,
+      });
+      await flush(tester);
+      await tester.pumpAndSettle();
+
+      expect(await storage.read(key: 'jwt'), 'successor-access');
+      expect(await storage.read(key: 'refresh'), 'successor-refresh');
     });
   });
 

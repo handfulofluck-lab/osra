@@ -1,0 +1,9 @@
+- On the iPhone, the cause of each block screen now lives in a file in the shared app container. The block screen writes it under a lock, and the file is replaced in one step. Before, it lived in shared `UserDefaults`, updated without a lock. Two block screens drawn at the same moment could drop each other's entry, and the separate process that handles the button could read an old copy. "Ask for more time" on the daily-limit screen then found nothing and sent an ordinary "asked for access" alert instead of a time request (#1787, test iPhone, 12 Dec). The old `UserDefaults` copy is removed when the phone is unpaired.
+- Two fixed log lines now appear in every build, and they carry only kinds and counts, never an app, token or family id. `shield_cause drawn daily=… app_keys=… category_keys=… recorded=…` is written when a block screen is drawn. `shield_tap handler=app|web|category cause=daily|window|missing` is written when its button is tapped. Together they show on a real phone whether the screen and its button agree (#1787, #1279).
+- On the test iPhone, the block screen's own write still failed. The log showed `recorded=false`, and the tap arrived through the app's category, not the app itself. So the button now decides for itself when it finds no saved cause. It asks for more time only when all four of these hold:
+  - the daily limit is used up right now;
+  - no routine or bedtime is running;
+  - none of OSRA's other blocks (the parent's rules, app groups, Lock, Pause internet) covers that category;
+  - the tap came through a category.
+
+  In every other case it still sends an ordinary access request. The log lines now say why a save failed (`failure=no_container|directory|lock_open|lock_acquire|write`) and where the button's answer came from (`source=recorded|derived|none`) (#1787).

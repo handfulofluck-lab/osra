@@ -1,0 +1,1 @@
+- Chat alerts can carry the flagged message’s direction when the child app can confirm it. Older and unconfirmed messages still appear. (#1708)

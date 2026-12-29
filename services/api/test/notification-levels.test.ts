@@ -48,6 +48,14 @@ describe("notification levels: pure rules", () => {
       app_blocked: "app_only",
     });
   });
+
+  it("#1066 B: app_first_used is notifiable and not locked", () => {
+    // Additive category: a parent who has never chosen gets the safe default (a push), and the
+    // first-use notice is ordinary news rather than a safety event, so it can be quieted.
+    expect(NOTIFICATION_CATEGORIES).toContain("app_first_used");
+    expect(levelFor({}, "app_first_used")).toBe("alert");
+    expect(levelFor({ app_first_used: "app_only" }, "app_first_used")).toBe("app_only");
+  });
 });
 
 describe("GET/PUT /v1/me/notification-levels", () => {
@@ -59,20 +67,20 @@ describe("GET/PUT /v1/me/notification-levels", () => {
   afterEach(async () => app.close());
 
   it("answers every category, all alert by default, with SOS and tamper locked", async () => {
-    prismaMock.parent.findUnique.mockResolvedValue({ notificationLevels: {} });
+    prismaMock.parent.findUnique.mockResolvedValue({ familyId: "fam-1", notificationLevels: {} });
     const res = await app.inject({ method: "GET", url: "/v1/me/notification-levels", headers: authHeader(app) });
     expect(res.statusCode).toBe(200);
     const body = res.json();
-    expect(body.categories).toEqual([...NOTIFICATION_CATEGORIES]);
+    expect(body.categories).toEqual(NOTIFICATION_CATEGORIES.filter((category) => category !== "suggestive_site"));
     expect(Object.values(body.levels).every((v) => v === "alert")).toBe(true);
-    expect(body.locked).toEqual(["sos", "tamper"]);
+    expect(body.locked).toEqual(["sos", "tamper", "device_pin_reset"]);
     expect(body.allowedLevels).toEqual(["alert", "quiet", "app_only"]);
     expect(body.familyPushMuted).toBe(false);
     expect(body.receivesAlerts).toBe(true);
   });
 
   it("tells the screen when nothing will arrive: family mute, or a guardian without alerts", async () => {
-    prismaMock.parent.findUnique.mockResolvedValue({ notificationLevels: {}, role: "guardian", permissions: ["location"] });
+    prismaMock.parent.findUnique.mockResolvedValue({ familyId: "fam-1", notificationLevels: {}, role: "guardian", permissions: ["location"] });
     prismaMock.digestPrefs.findUnique.mockResolvedValue({ pushEnabled: false });
     const res = await app.inject({ method: "GET", url: "/v1/me/notification-levels", headers: authHeader(app) });
     expect(res.json().familyPushMuted).toBe(true);
@@ -80,7 +88,7 @@ describe("GET/PUT /v1/me/notification-levels", () => {
   });
 
   it("merges a partial write into this parent's own row only", async () => {
-    prismaMock.parent.findUnique.mockResolvedValue({ notificationLevels: { geofence: "quiet" } });
+    prismaMock.parent.findUnique.mockResolvedValue({ familyId: "fam-1", notificationLevels: { geofence: "quiet" } });
     prismaMock.parent.update.mockResolvedValue({});
     const res = await app.inject({
       method: "PUT",
@@ -98,7 +106,7 @@ describe("GET/PUT /v1/me/notification-levels", () => {
   });
 
   it("stamps the time a category is turned back on from app_only, and keeps earlier stamps (Codex #1512)", async () => {
-    prismaMock.parent.findUnique.mockResolvedValue({
+    prismaMock.parent.findUnique.mockResolvedValue({ familyId: "fam-1",
       notificationLevels: { geofence: "app_only", app_blocked: "app_only" },
       notificationLevelsOnSince: { web_threat: "2026-12-01T00:00:00.000Z", bogus: "x" },
     });
@@ -120,7 +128,7 @@ describe("GET/PUT /v1/me/notification-levels", () => {
   });
 
   it("GET returns the on-since map", async () => {
-    prismaMock.parent.findUnique.mockResolvedValue({
+    prismaMock.parent.findUnique.mockResolvedValue({ familyId: "fam-1",
       notificationLevels: {},
       notificationLevelsOnSince: { geofence: "2026-12-06T10:00:00.000Z", sos: "2026-12-06T10:00:00.000Z" },
     });

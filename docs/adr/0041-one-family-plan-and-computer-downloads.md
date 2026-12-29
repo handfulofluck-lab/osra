@@ -122,7 +122,10 @@ What exists today (checked on `main@4d3a291`):
 - **Plan active, bought on the other store:** "Your family's plan is active. It was bought on Google Play
   (or App Store) and is managed there." No buy button (that would bill the family twice), no link to any
   payment page.
-- **Lapse:** the stores' own grace and account-hold periods count as active. After the plan ends, the
+- **Lapse:** the store's own grace period counts as active. *Amended 2026-12-23 (Karim's decision, #617):*
+  account hold, a pause in the store and a payment that has not cleared do not; the service pauses until the
+  payment works and nothing is unpaired. *Amended 2026-12-19 (#617, 7863813884):* there is no free tier after
+  the plan ends; the family gets a safe disconnect. After the plan ends, the
   family keeps its children, devices, rules and history; nothing is unpaired or deleted, and a child is
   never left suddenly unprotected at night: the change takes effect at the next family-local 10:00.
   What a family without a plan keeps is the free tier (**M3**).
@@ -191,7 +194,8 @@ What exists today (checked on `main@4d3a291`):
   `HttpsInterception.cs` stays out of any build a family gets.
 - **Release builds ignore every environment variable** that names the server, an identity, a secret or
   the PIN; only debug builds read them.
-- **Installer: MSI (WiX), per-machine, x64 and ARM64**, Windows 10 22H2 and Windows 11. Uninstall needs
+- **Installer: MSI (WiX), per-machine, x64 and ARM64**, Windows 10 22H2 and Windows 11. On
+  an older Windows, or Windows 10 without KB5066791, it changes nothing and asks for the updates (#2287). Uninstall needs
   an administrator (the parent); a Standard user cannot stop the service or remove it. Uninstall or a
   stopped heartbeat raises the existing tamper alert.
 - **Signed** with the code-signing certificate (M1); the private key stays in the CA's cloud HSM, and the
