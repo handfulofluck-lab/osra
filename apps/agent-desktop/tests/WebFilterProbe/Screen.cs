@@ -20,6 +20,7 @@ internal static class Screen
         ["host", var session, var pipe] => Host(int.Parse(session), pipe),
         ["serve", var pipe] => Serve(pipe),
         ["sas"] => SecureKeys(),
+        ["said"] => StartupHook.OldWordsAreGone(),
         ["closed", var seconds] => ClosedDesktop(int.Parse(seconds)),
         ["switch", var every, var seconds] => SwitchAway(int.Parse(every), int.Parse(seconds)),
         ["hear", var file, var seconds] => Hear(file, int.Parse(seconds)),
