@@ -149,7 +149,8 @@ export async function acceptInvite(
     });
     // The owner was the last person there, so the empty family goes with the move. Everybody else leaves an owner behind.
     if (owner) await eraseEmptyFamily(tx, left);
-    else if (left !== token.familyId) await tx.family.updateMany({ where: { id: left }, data: { membersChangedAt: new Date() } });
+    // #2400: the family remembers when a parent last left it, and when a co-parent last became a guardian.
+    else if (left !== token.familyId || (mover.role !== "guardian" && token.role === "guardian")) await tx.family.updateMany({ where: { id: left }, data: { membersChangedAt: new Date() } });
     return { updated };
   });
   if ("refused" in moved) {

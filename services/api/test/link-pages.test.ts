@@ -533,26 +533,6 @@ describe("family invite page", () => {
     expectNoWrites();
   });
 
-  it.each([
-    ["a child", () => prismaMock.child.count.mockResolvedValue(1), "delete your own family first", "احذف عائلتك"],
-    ["a paid plan", () => prismaMock.familyPurchase.findMany.mockResolvedValue([{ source: "app_store", status: "on_hold", expiresAt: null }]), "still has a paid plan", "باقة مدفوعة"],
-  ])("L13b an owner whose own family has %s is told so, in both languages, and only after the right password", async (_name, arrange, en, ar) => {
-    // Mutants: answer with the page for an ended invitation; show the reason before the password was checked.
-    prismaMock.parent.findUnique.mockResolvedValue(PARENT);
-    arrange();
-    const a = await app();
-    const post = (password: string) => a.inject({ method: "POST", url: "/invite/accept", ...form({ token: SECRET, password }) });
-    const wrong = await post("wrong-password");
-    expect(wrong.statusCode).toBe(401);
-    expect(wrong.body).not.toContain(en);
-    const res = await post(PASSWORD);
-    expect(res.statusCode).toBe(409);
-    expect(res.body).toContain(en);
-    expect(res.body).toContain(ar);
-    expect(res.body).toContain("Nothing was changed.");
-    expect(invite.status).toBe("pending");
-  });
-
   it("L14 the invite id, which the inviter can see, opens nothing (Ahmed's B1)", async () => {
     // Mutant: accept `invite.id` as the link's token, as the first version did.
     const a = await app();
@@ -583,6 +563,27 @@ describe("family invite page", () => {
     const again = await a.inject({ method: "POST", url: "/invite/accept", ...form({ token: SECRET, password: PASSWORD }) });
     expect(again.statusCode).toBe(404);
     expect(again.body).toContain("expired or was already used");
+  });
+
+  it.each([
+    ["a child", () => prismaMock.child.count.mockResolvedValue(1), "delete your own family first", "احذف عائلتك"],
+    ["a paid plan", () => prismaMock.familyPurchase.findMany.mockResolvedValue([{ source: "app_store", status: "on_hold", expiresAt: null }]), "still has a paid plan", "باقة مدفوعة"],
+  ])("L15c an owner whose own family has %s is told so, in both languages, and only after the right password", async (_name, arrange, en, ar) => {
+    // Mutants: answer with the page for an ended invitation; show the reason before the password was checked.
+    prismaMock.parent.findUnique.mockResolvedValue(PARENT);
+    arrange();
+    const a = await app();
+    const post = (password: string) => a.inject({ method: "POST", url: "/invite/accept", ...form({ token: SECRET, password }) });
+    vi.mocked(argon2.verify).mockResolvedValueOnce(false);
+    const wrong = await post("wrong-password");
+    expect(wrong.statusCode).toBe(401);
+    expect(wrong.body).not.toContain(en);
+    const res = await post(PASSWORD);
+    expect(res.statusCode).toBe(409);
+    expect(res.body).toContain(en);
+    expect(res.body).toContain(ar);
+    expect(res.body).toContain("Nothing was changed.");
+    expect(invite.status).toBe("pending");
   });
 
   it("L15b the mailed secret together with the password confirms the address; the page or the secret alone doesn't", async () => {
