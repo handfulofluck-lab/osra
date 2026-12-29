@@ -237,6 +237,24 @@ function Write-RestartEvidence {
     }
 }
 
+# Windows gives the number of a program that has ended to a new one: on 29 Dec 2026 the third restart came in time and had the
+# number of the program before it (run 52440644860). So a process is its number and its start. One whose start can't be
+# read counts as not there.
+function Get-ProcessName([int]$Number) {
+    if ($Number -le 0) { return '' }
+    try { return "$Number $((Get-Process -Id $Number -ErrorAction Stop).StartTime.ToUniversalTime().Ticks)" } catch { return '' }
+}
+function Test-NewProcess([string]$Before, [string]$Now) { return $Before -ne '' -and $Now -ne '' -and $Now -ne $Before }
+# Mutants: compare only the number; take a process that can't be read for a new one.
+function Assert-NewProcessSelfTest {
+    Assert-Ok 'new process self-test: the same process is not a new one' (-not (Test-NewProcess '1948 100' '1948 100'))
+    Assert-Ok 'new process self-test: another number is a new one' (Test-NewProcess '1948 100' '1950 200')
+    Assert-Ok 'new process self-test: the same number with another start is a new one' (Test-NewProcess '1948 100' '1948 200')
+    Assert-Ok 'new process self-test: one that cannot be read is not a new one' (-not (Test-NewProcess '1948 100' '') -and -not (Test-NewProcess '' '1948 100'))
+    $own = Get-ProcessName $PID
+    Assert-Ok 'new process self-test: the start of a process can be read, and it stays the same' ($own -match "^$PID \d+$" -and (Get-ProcessName $PID) -eq $own)
+}
+
 function Stop-ServiceHardAndWaitForNewProcess {
     param([int]$MinSeconds, [int]$MaxSeconds, [string]$Label)
     $before = Get-OsraService
@@ -244,6 +262,8 @@ function Stop-ServiceHardAndWaitForNewProcess {
         throw "FAILED: ${Label} - service or PID missing before the hard stop"
     }
     $oldPid = [int]$before.ProcessId
+    $oldProcess = Get-ProcessName $oldPid
+    if ($oldProcess -eq '') { throw "FAILED: ${Label} - the start of process $oldPid could not be read" }
     $from = Get-Date
     $seen = [System.Collections.Generic.List[string]]::new()
     $last = ''
@@ -257,7 +277,7 @@ function Stop-ServiceHardAndWaitForNewProcess {
         $now = Get-OsraService
         $look = if ($null -eq $now) { 'no service' } else { "$($now.State), PID $($now.ProcessId)" }
         if ($look -ne $last) { $seen.Add(("{0:N1} s: {1}" -f $stopwatch.Elapsed.TotalSeconds, $look)); $last = $look }
-        if ($null -ne $now -and $now.State -eq 'Running' -and [int]$now.ProcessId -gt 0 -and [int]$now.ProcessId -ne $oldPid) {
+        if ($null -ne $now -and $now.State -eq 'Running' -and (Test-NewProcess $oldProcess (Get-ProcessName ([int]$now.ProcessId)))) {
             $restarted = $now
             break
         }
@@ -265,13 +285,13 @@ function Stop-ServiceHardAndWaitForNewProcess {
     $elapsed = $stopwatch.Elapsed.TotalSeconds
     if ($null -eq $restarted) {
         try { Write-RestartEvidence -From $from -Since $stopwatch -OldPid $oldPid -Seen $seen } catch { Write-Output "the evidence is not complete: $($_.Exception.Message)" }
-        throw "FAILED: ${Label} - service did not come back with a new PID within $($MaxSeconds + 10) s"
+        throw "FAILED: ${Label} - service did not come back with a new process within $($MaxSeconds + 10) s"
     }
     Write-Output ("{0}: PID {1} -> {2} after {3:N1} s" -f $Label, $oldPid, [int]$restarted.ProcessId, $elapsed)
     if ($elapsed -lt $MinSeconds -or $elapsed -gt $MaxSeconds) {
         try { Write-RestartEvidence -From $from -Since $stopwatch -OldPid $oldPid -Seen $seen -Back } catch { Write-Output "the evidence is not complete: $($_.Exception.Message)" }
     }
-    Assert-Ok "${Label}: new PID and restarted not before $MinSeconds s, no later than $MaxSeconds s ($([math]::Round($elapsed, 1)) s)" ($elapsed -ge $MinSeconds -and $elapsed -le $MaxSeconds)
+    Assert-Ok "${Label}: new process and restarted not before $MinSeconds s, no later than $MaxSeconds s ($([math]::Round($elapsed, 1)) s)" ($elapsed -ge $MinSeconds -and $elapsed -le $MaxSeconds)
 }
 
 function Get-MsiVersionFromName {
@@ -307,6 +327,7 @@ function Assert-RefusedForOldWindows {
 
 # --- 0. The recovery predicate, with its negative cases ---------------------------------------
 Invoke-RecoverySelfTest
+Assert-NewProcessSelfTest
 
 # --- 0b. A Windows that is too old is refused, and nothing is left on the computer (#2287) ----
 # Mutants: accept 22H2 without its updates; accept an older Windows with a high update number; accept a missing number;

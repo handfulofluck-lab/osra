@@ -35,6 +35,7 @@ import '../alerts/access_request_actions.dart';
 import '../alerts/alert_acknowledge_button.dart';
 import '../alerts/alert_detail_screen.dart';
 import '../alerts/app_alert_presentation.dart';
+import '../alerts/blocked_attempt_text.dart';
 import '../alerts/time_request_actions.dart';
 import '../alerts/suggestive_site_action.dart';
 import '../rules/active_window.dart';
@@ -2078,6 +2079,7 @@ class AlertTile extends ConsumerWidget {
                     : firstStrongIsolate(contactName)))
         : null;
     final String? socialLatestLine;
+    final blockedAttemptLine = blockedAttemptCountLine(context, alert);
     final String? genericSubtitleText;
     // #2519: show the canonical blocked site under the title on the Alerts list only when the parent
     // has a visible site name (never when withheld or deleted).
@@ -2191,6 +2193,7 @@ class AlertTile extends ConsumerWidget {
     if (socialContactLine != null ||
         socialLatestLine != null ||
         webThreatSiteLine != null ||
+        blockedAttemptLine != null ||
         newBadge != null) {
       subtitleContent = Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -2223,6 +2226,12 @@ class AlertTile extends ConsumerWidget {
             Text(
               socialLatestLine,
               key: ValueKey('alert-latest-${alert.id}'),
+              style: mutedStyle,
+            ),
+          if (blockedAttemptLine != null)
+            Text(
+              blockedAttemptLine,
+              key: ValueKey('alert-attempt-count-${alert.id}'),
               style: mutedStyle,
             ),
           if (newBadge != null) ...[
