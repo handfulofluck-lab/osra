@@ -42,7 +42,7 @@ export interface OtpMessage {
   to: string;
   /** Validated 6-digit numeric OTP code; never logged by senders. */
   code: string;
-  /** Challenge purpose for copy/telemetry (`link_phone`, `change_phone`, `login`). */
+  /** Challenge purpose for copy/telemetry (`link_phone`, `change_phone`, `login`, `delete_account`). */
   purpose: PhoneChallengePurpose;
   /**
    * The parent's app language when the caller knows it (a BCP-47 tag such as `ar` or `fr-FR`). Only the
@@ -254,7 +254,9 @@ function buildStagingWhatsAppMirrorEmail(code: string, purpose: PhoneChallengePu
   const body =
     purpose === "login"
       ? `OSRA WhatsApp sign-in code: ${code}. Expires in ${ttlMin} minutes. Never share this code.`
-      : `OSRA WhatsApp verification code: ${code}. Expires in ${ttlMin} minutes. Never share this code.`;
+      : purpose === "delete_account"
+        ? `OSRA WhatsApp code to DELETE your account: ${code}. Expires in ${ttlMin} minutes. Never share this code.`
+        : `OSRA WhatsApp verification code: ${code}. Expires in ${ttlMin} minutes. Never share this code.`;
   const safeHtmlBody = escapeHtml(body);
   const text = [
     "OSRA staging copy of your WhatsApp verification code:",
