@@ -6034,6 +6034,16 @@ class AppLocalizationsUr extends AppLocalizations {
   }
 
   @override
+  String alertCrossingWasAt(String time) {
+    return 'یہ بوقت $time ہوا۔';
+  }
+
+  @override
+  String alertCrossingWasOn(String date, String time) {
+    return 'یہ $date، بوقت $time ہوا۔';
+  }
+
+  @override
   String alertBodySocialConcern(String app) {
     return '$app میں حفاظتی تشویش کی نشاندہی ہوئی۔';
   }

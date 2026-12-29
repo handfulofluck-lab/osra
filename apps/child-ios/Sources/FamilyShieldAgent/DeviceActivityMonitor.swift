@@ -218,6 +218,7 @@ enum RoutineShield {
         case .allExcept(let allowed):
             // Everything but the allowed apps. A bundle id with no token stays shielded: fails closed.
             let exceptions = Set(allowed.compactMap { Application(bundleIdentifier: $0).token })
+                .union(AlwaysOpenApps.tokens())
             store.shield.applicationCategories = .all(except: exceptions)
             // And every website: the app-category shield leaves the built-in browser open (ShieldPolicy.shieldsAllWeb).
             if policy.shieldsAllWeb { store.shield.webDomainCategories = .all() }

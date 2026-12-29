@@ -6026,6 +6026,16 @@ class AppLocalizationsMs extends AppLocalizations {
   }
 
   @override
+  String alertCrossingWasAt(String time) {
+    return 'Ini berlaku pada $time.';
+  }
+
+  @override
+  String alertCrossingWasOn(String date, String time) {
+    return 'Ini berlaku pada $date jam $time.';
+  }
+
+  @override
   String alertBodySocialConcern(String app) {
     return 'Isu keselamatan dikesan dalam $app.';
   }

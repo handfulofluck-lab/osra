@@ -6008,6 +6008,16 @@ class AppLocalizationsTr extends AppLocalizations {
   }
 
   @override
+  String alertCrossingWasAt(String time) {
+    return 'Bu, $time saatinde oldu.';
+  }
+
+  @override
+  String alertCrossingWasOn(String date, String time) {
+    return 'Bu, $date günü $time saatinde oldu.';
+  }
+
+  @override
   String alertBodySocialConcern(String app) {
     return '$app içinde bir güvenlik endişesi algılandı.';
   }

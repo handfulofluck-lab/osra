@@ -42,6 +42,7 @@ import 'alert_review.dart';
 import 'alert_detail_p15.dart';
 import 'alerts_screen.dart' show formatAlertDetailTime;
 import 'app_alert_presentation.dart';
+import 'late_crossing_text.dart';
 import 'search_alert_words_section.dart';
 import 'time_request_actions.dart';
 import 'sos_alert_actions.dart';
@@ -1647,7 +1648,7 @@ class _GeneralAlertDetailBody extends ConsumerWidget {
             ),
           ] else
             Text(
-              body,
+              withCrossingTime(context, alert, body, now: nowProvider?.call()),
               key: const ValueKey('alertDetailBody'),
               style: theme.textTheme.bodyLarge,
             ),
