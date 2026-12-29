@@ -372,6 +372,17 @@ jobs:
           xcodebuild -version
           swift --version
 
+      # One simulator, started once, for every test step of this job (#2100). Before, each
+      # `xcodebuild test` waited one to three minutes between its build and its first test. The steps already used
+      # the same simulator with the same stored data, so they share no more data than before. It starts here and warms up while the package builds.
+      - name: Start the simulator
+        run: |
+          # The first available iPhone simulator: device names change with each Xcode.
+          DEVICE_ID="$(xcrun simctl list devices available -j | python3 -c 'import json,sys; d=json.load(sys.stdin)["devices"]; print(next(x["udid"] for r,l in d.items() if "iOS" in r for x in l if x["name"].startswith("iPhone")))')"
+          echo "Simulator: $DEVICE_ID"
+          echo "DEVICE_ID=$DEVICE_ID" >> "$GITHUB_ENV"
+          xcrun simctl boot "$DEVICE_ID"
+
       # The package steps run before the project is generated: with OSRAAgent.xcodeproj in the
       # directory, `xcodebuild -scheme FamilyShieldAgent` would open the project, not the package.
       - name: Build the package for the iOS Simulator SDK
@@ -386,9 +397,7 @@ jobs:
       - name: Run Headless iOS Simulator Tests
         working-directory: apps/child-ios
         run: |
-          # The first available iPhone simulator: device names change with each Xcode.
-          DEVICE_ID="$(xcrun simctl list devices available -j | python3 -c 'import json,sys; d=json.load(sys.stdin)["devices"]; print(next(x["udid"] for r,l in d.items() if "iOS" in r for x in l if x["name"].startswith("iPhone")))')"
-          echo "Simulator: $DEVICE_ID"
+          xcrun simctl bootstatus "$DEVICE_ID" -b
           xcodebuild test \
             -scheme FamilyShieldAgent \
             -destination "id=$DEVICE_ID" \
@@ -442,16 +451,16 @@ jobs:
 
       # The real Keychain, inside the simulator app: ad-hoc signed ("-", project.yml), so it carries its
       # entitlements and the shared access group (5.5 PR B). Debug, as tests run.
+      # The launch and escape steps below use the same build folder: the same project, target, Debug configuration
+      # and simulator, so the app and its extensions are compiled once and not twice (#2100).
       - name: Run the Keychain tests inside the simulator app
         working-directory: apps/child-ios
         run: |
-          DEVICE_ID="$(xcrun simctl list devices available -j | python3 -c 'import json,sys; d=json.load(sys.stdin)["devices"]; print(next(x["udid"] for r,l in d.items() if "iOS" in r for x in l if x["name"].startswith("iPhone")))')"
-          echo "Simulator: $DEVICE_ID"
           xcodebuild test \
             -project OSRAAgent.xcodeproj \
             -scheme OSRAAgent \
             -destination "id=$DEVICE_ID" \
-            -derivedDataPath .build/hostedDerivedData
+            -derivedDataPath .build/testDerivedData
 
       # #739: the escape rows that need no Family Controls. KP01's xcui half drives the real screens; the
       # shield rows stay on the device. Same runner, same simulator, same triggers and concurrency group as
@@ -463,8 +472,6 @@ jobs:
       - name: Run the launch smoke case, retrying only a simulator start failure
         working-directory: apps/child-ios
         run: |
-          DEVICE_ID="$(xcrun simctl list devices available -j | python3 -c 'import json,sys; d=json.load(sys.stdin)["devices"]; print(next(x["udid"] for r,l in d.items() if "iOS" in r for x in l if x["name"].startswith("iPhone")))')"
-          echo "Simulator: $DEVICE_ID"
           mkdir -p .build/uiResults
           RESULTS=.build/uiResults
           run_launch() {
@@ -472,7 +479,7 @@ jobs:
               -project OSRAAgent.xcodeproj \
               -scheme OSRAAgentUI \
               -destination "id=$DEVICE_ID" \
-              -derivedDataPath .build/uiDerivedData \
+              -derivedDataPath .build/testDerivedData \
               -only-testing:OSRAAgentUITests/AgentLaunchTests \
               -resultBundlePath "$RESULTS/$1.xcresult" \
               2>&1 | tee "$RESULTS/$1.log"
@@ -519,6 +526,9 @@ jobs:
             echo "::warning title=Simulator launch flake::the first run failed while launching the app on the simulator, so that case is retried once. Both result bundles are kept; read launch-1 before believing the green."
           fi
           first_kind="$verdict"
+          # A stalled simulator must not decide the second run too.
+          xcrun simctl shutdown "$DEVICE_ID" || true
+          xcrun simctl bootstatus "$DEVICE_ID" -b
           set +e
           run_launch launch-2
           second=$?
@@ -582,13 +592,11 @@ jobs:
       - name: Run the escape rows (KP01's screens) inside the simulator, with no retry
         working-directory: apps/child-ios
         run: |
-          DEVICE_ID="$(xcrun simctl list devices available -j | python3 -c 'import json,sys; d=json.load(sys.stdin)["devices"]; print(next(x["udid"] for r,l in d.items() if "iOS" in r for x in l if x["name"].startswith("iPhone")))')"
-          echo "Simulator: $DEVICE_ID"
           xcodebuild test \
             -project OSRAAgent.xcodeproj \
             -scheme OSRAAgentUI \
             -destination "id=$DEVICE_ID" \
-            -derivedDataPath .build/uiDerivedData \
+            -derivedDataPath .build/testDerivedData \
             -skip-testing:OSRAAgentUITests/AgentLaunchTests \
             -resultBundlePath .build/uiResults/escape-rows.xcresult
 
