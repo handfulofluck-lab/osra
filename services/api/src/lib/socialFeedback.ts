@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import type { PrismaClient, SocialEventFeedback } from "@prisma/client";
 import { prisma } from "../db.js";
 import { checkActiveConsent } from "./consent.js";
+import { mayCountVotes } from "./trainingIntakeGate.js";
 
 export const SOCIAL_FEEDBACK_MIN_BUCKET = 5;
 
@@ -14,25 +15,33 @@ type Bucket = {
 };
 
 export async function aggregateSocialEventFeedback(): Promise<Bucket[]> {
-  // This query only finds candidates; it makes no consent decision of its own. Every child goes
-  // through the same jurisdiction/revocation/expiry gate as processing, evaluated at export time.
-  const candidates = await prisma.$queryRaw<Array<{ childId: string; region: string }>>`
-    SELECT DISTINCT event."childId", family."region"::text AS "region"
+  // This query only finds candidates; it makes no consent decision of its own. Every parent and child go through the
+  // same gates as processing, evaluated now: the consent for the child, and the separate approval for AI model learning
+  // of the parent who voted (#1373). A parent without it is not counted, whatever another parent chose.
+  const candidates = await prisma.$queryRaw<
+    Array<{ parentId: string; childId: string; region: string; sameFamily: boolean }>
+  >`
+    SELECT DISTINCT feedback."parentId", event."childId", family."region"::text AS "region",
+      (voter."familyId" = child."familyId") AS "sameFamily"
     FROM "SocialEventFeedback" AS feedback
     JOIN "SocialEvent" AS event ON event."id" = feedback."socialEventId"
     JOIN "Child" AS child ON child."id" = event."childId"
     JOIN "Family" AS family ON family."id" = child."familyId"
+    JOIN "Parent" AS voter ON voter."id" = feedback."parentId"
   `;
-  const allowedChildIds: string[] = [];
-  for (const candidate of candidates) {
-    const consent = await checkActiveConsent(candidate.childId, candidate.region);
-    if (consent.active) allowedChildIds.push(candidate.childId);
+  const allowed: Array<{ parentId: string; socialEvent: { childId: string } }> = [];
+  for (const { parentId, childId, region, sameFamily } of candidates) {
+    const consent = await checkActiveConsent(childId, region);
+    const counted = await mayCountVotes({
+      parentId, childId, region, childInParentsFamily: sameFamily, childConsentActive: consent.active,
+    });
+    if (counted) allowed.push({ parentId, socialEvent: { childId } });
   }
-  if (allowedChildIds.length === 0) return [];
+  if (allowed.length === 0) return [];
 
   const rows = await prisma.socialEventFeedback.groupBy({
     by: ["topCategory", "modelVersion", "verdict"],
-    where: { socialEvent: { childId: { in: allowedChildIds } } },
+    where: { OR: allowed },
     _count: { _all: true },
   });
   const buckets = new Map<string, Bucket>();

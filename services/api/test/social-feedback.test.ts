@@ -3,6 +3,7 @@ import { fileURLToPath } from "node:url";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { eraseFamilyData } from "../src/lib/accountDeletion.js";
 import { applyRetention, eraseChildData } from "../src/lib/usageModel.js";
+import { approval2Row } from "./approval2-row.js";
 import { MockRedis, prismaMock, resetPrismaMock } from "./helpers.js";
 
 vi.mock("../src/db.js", async () => {
@@ -121,7 +122,8 @@ describe("counts-only social feedback aggregation (#1065)", () => {
   it("suppresses buckets below five and excludes a withdrawn current vote on the next run", async () => {
     const { aggregateSocialEventFeedback } = await import("../src/lib/socialFeedback.js");
     const dimensions = { topCategory: "self_harm", modelVersion: "v9b" };
-    prismaMock.$queryRaw.mockResolvedValue([{ childId: "child-1", region: "EU" }]);
+    prismaMock.$queryRaw.mockResolvedValue([{ parentId: "parent-1", childId: "child-1", region: "EU", sameFamily: true }]);
+    prismaMock.approval2ConsentEvent.findFirst.mockResolvedValue(approval2Row);
     prismaMock.consentRecord.findFirst.mockResolvedValue({
       id: "consent-1", childId: "child-1", parentId: "parent-1", method: "sms_plus", jurisdiction: "EU",
       grantedAt: new Date("2026-01-01T00:00:00Z"), expiresAt: null, revokedAt: null, thirdPartySharing: false,
@@ -137,7 +139,7 @@ describe("counts-only social feedback aggregation (#1065)", () => {
     ]);
     expect(prismaMock.socialEventFeedback.groupBy).toHaveBeenCalledWith({
       by: ["topCategory", "modelVersion", "verdict"],
-      where: { socialEvent: { childId: { in: ["child-1"] } } },
+      where: { OR: [{ parentId: "parent-1", socialEvent: { childId: "child-1" } }] },
       _count: { _all: true },
     });
 

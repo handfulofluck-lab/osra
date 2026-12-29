@@ -1,7 +1,6 @@
 import { Prisma } from "@prisma/client";
 import { prisma } from "../db.js";
 import {
-  aiImprovementVisible,
   approval1DocumentVersionSummary,
   approval1ExactWording,
   consentCopyFor,
@@ -17,7 +16,7 @@ import {
  * (#875), never from the request, so a client cannot mint a proof of text nobody was shown.
  */
 export const TERMS_PURPOSE = "terms_privacy";
-/** ADR-0059 box 2: the AI-training opt-in. Offered only while `CONSENT_AI_IMPROVEMENT_VISIBLE=true` (#1305 F1). */
+/** ADR-0059 box 2, retired by Approval 2 (#1373): never granted any more, but an old yes can be withdrawn. */
 export const AI_IMPROVEMENT_PURPOSE = "ai_improvement";
 export const SIGNUP_SURFACE = "app_signup";
 /** Surface for an existing parent accepting a revised Approval 1 version (#1371). */
@@ -34,8 +33,7 @@ export interface SignupConsents {
   textVersion: string;
   locale: string;
   /**
-   * ADR-0059 box 2. While its switch is off it is parked (counsel's amendment A2/A8) and `true` is refused,
-   * because no build offers the text. While it is on, `true` records a second row; `false` or absent never does.
+   * ADR-0059 box 2, retired: `true` is always refused. AI model learning has its own screen (Approval 2, #1373).
    */
   aiImprovement?: boolean;
   marketingEmail?: boolean;
@@ -68,20 +66,16 @@ export interface ConsentRecordContext {
  * - `termsPrivacy` not exactly `true` → `terms_not_accepted`: the box is the account's legal basis.
  * - a `textVersion` that is not the one served → `consent_text_outdated`: the app refetches the copy and
  *   asks again. A retired version fails here too, which is the point of versioning the text.
- * - a parked purpose sent as `true` → `consent_purpose_not_offered`: nobody was shown that wording. Marketing
- *   is always parked; `ai_improvement` is parked unless `CONSENT_AI_IMPROVEMENT_VISIBLE=true`.
- * - `aiImprovement: true` with the switch on → a second set of fields, for the box-2 row, from box 2's own
- *   entry in the same served copy (its own hash, and the locale its text was actually served in).
+ * - marketing or the retired AI box sent as `true` → `consent_purpose_not_offered`: nobody was shown that wording.
  */
 export function consentEventFor(
   input: SignupConsents,
   env: NodeJS.ProcessEnv = process.env,
 ):
-  | { ok: true; fields: ConsentEventFields; aiImprovement: ConsentEventFields | null }
+  | { ok: true; fields: ConsentEventFields }
   | { ok: false; reason: ConsentRefusal } {
   if (input.termsPrivacy !== true) return { ok: false, reason: "terms_not_accepted" };
-  const aiOffered = aiImprovementVisible(env);
-  if ((input.aiImprovement === true && !aiOffered) || input.marketingEmail === true) {
+  if (input.aiImprovement === true || input.marketingEmail === true) {
     return { ok: false, reason: "consent_purpose_not_offered" };
   }
   const copy = consentCopyFor(input.locale, env);
@@ -90,12 +84,7 @@ export function consentEventFor(
   }
   const fields = fieldsFor(copy, TERMS_PURPOSE);
   if (!fields) return { ok: false, reason: "consent_text_outdated" };
-  let aiImprovement: ConsentEventFields | null = null;
-  if (input.aiImprovement === true) {
-    aiImprovement = fieldsFor(copy, AI_IMPROVEMENT_PURPOSE);
-    if (!aiImprovement) return { ok: false, reason: "consent_purpose_not_offered" };
-  }
-  return { ok: true, fields, aiImprovement };
+  return { ok: true, fields };
 }
 
 /**
@@ -136,43 +125,35 @@ function fieldsFor(copy: ConsentCopy, key: typeof TERMS_PURPOSE | typeof AI_IMPR
 }
 
 /**
- * Write the sign-up row(s). Takes a transaction client so the account and its acceptance rows commit together:
- * an account that exists without its row is exactly the state ADR-0059 forbids. Box 2's row, when the parent
- * ticked it, goes through the same client, so a failed insert of either rolls the account back.
+ * Write the sign-up row. Takes a transaction client so the account and its acceptance row commit together:
+ * an account that exists without its row is exactly the state ADR-0059 forbids.
  */
 export async function recordSignupConsent(
   tx: Prisma.TransactionClient,
   parentId: string,
   fields: ConsentEventFields,
   clientVersion: string | null,
-  aiImprovement: ConsentEventFields | null = null,
   context: ConsentRecordContext = {},
 ): Promise<void> {
-  const rows: Array<[string, ConsentEventFields]> = [[TERMS_PURPOSE, fields]];
-  if (aiImprovement) rows.push([AI_IMPROVEMENT_PURPOSE, aiImprovement]);
-  const authEvent = context.authEvent ?? AUTH_EVENT_REGISTRATION_UNVERIFIED;
-  const region = context.region ?? null;
-  for (const [purpose, row] of rows) {
-    await tx.parentConsentEvent.create({
-      data: {
-        parentId,
-        purpose,
-        action: "granted",
-        textVersion: row.textVersion,
-        documentVersion: row.documentVersion,
-        locale: row.locale,
-        textHash: row.textHash,
-        surface: SIGNUP_SURFACE,
-        clientVersion,
-        eventType: row.eventType,
-        documentHashes: row.documentHashes ? (row.documentHashes as unknown as Prisma.InputJsonValue) : Prisma.JsonNull,
-        exactWording: row.exactWording,
-        authEvent,
-        authorityConfirmed: row.authorityConfirmed,
-        region,
-      },
-    });
-  }
+  await tx.parentConsentEvent.create({
+    data: {
+      parentId,
+      purpose: TERMS_PURPOSE,
+      action: "granted",
+      textVersion: fields.textVersion,
+      documentVersion: fields.documentVersion,
+      locale: fields.locale,
+      textHash: fields.textHash,
+      surface: SIGNUP_SURFACE,
+      clientVersion,
+      eventType: fields.eventType,
+      documentHashes: fields.documentHashes ? (fields.documentHashes as unknown as Prisma.InputJsonValue) : Prisma.JsonNull,
+      exactWording: fields.exactWording,
+      authEvent: context.authEvent ?? AUTH_EVENT_REGISTRATION_UNVERIFIED,
+      authorityConfirmed: fields.authorityConfirmed,
+      region: context.region ?? null,
+    },
+  });
 }
 
 export interface CurrentConsent {
@@ -215,13 +196,8 @@ export type ConsentWriteRefusal =
   | "terms_withdrawal_is_account_deletion"
   | "consent_purpose_not_offered";
 
-/**
- * The purposes this build can record: box 1 always, box 2 while `CONSENT_AI_IMPROVEMENT_VISIBLE=true`.
- * A parked purpose stays known so a write is refused by name rather than as an unknown purpose.
- */
-export function offeredPurposes(env: NodeJS.ProcessEnv = process.env): string[] {
-  return aiImprovementVisible(env) ? [TERMS_PURPOSE, AI_IMPROVEMENT_PURPOSE] : [TERMS_PURPOSE];
-}
+/** The purposes a new grant can name. The others stay known, so a write is refused by name. */
+const OFFERED_PURPOSES: readonly string[] = [TERMS_PURPOSE];
 const KNOWN_PURPOSES = [TERMS_PURPOSE, AI_IMPROVEMENT_PURPOSE, "marketing_email"] as const;
 
 /**
@@ -230,9 +206,8 @@ const KNOWN_PURPOSES = [TERMS_PURPOSE, AI_IMPROVEMENT_PURPOSE, "marketing_email"
  * - an unknown purpose is a caller bug, not a choice;
  * - `terms_privacy` is required to hold an account, so withdrawing it is account deletion (ADR-0059 D3),
  *   not a write this route can make;
- * - a parked purpose is refused for a new grant while its switch is off. `marketing_email` has no switch;
- *   `ai_improvement` grants need its switch, but an existing AI grant must remain withdrawable after the
- *   switch turns off so #1314's purge still runs.
+ * - a parked purpose is refused for a new grant. An old `ai_improvement` yes stays withdrawable, so #1314's purge
+ *   still runs.
  */
 export function consentWriteFor(
   input: ConsentWrite,
@@ -240,11 +215,11 @@ export function consentWriteFor(
 ): { ok: true; fields: ConsentEventFields; action: "granted" | "withdrawn" } | { ok: false; reason: ConsentWriteRefusal } {
   if (!(KNOWN_PURPOSES as readonly string[]).includes(input.purpose)) return { ok: false, reason: "unknown_purpose" };
   const aiWithdrawal = input.purpose === AI_IMPROVEMENT_PURPOSE && !input.granted;
-  if (!aiWithdrawal && !offeredPurposes(env).includes(input.purpose)) return { ok: false, reason: "consent_purpose_not_offered" };
+  if (!aiWithdrawal && !OFFERED_PURPOSES.includes(input.purpose)) return { ok: false, reason: "consent_purpose_not_offered" };
   if (input.purpose === TERMS_PURPOSE && !input.granted) {
     return { ok: false, reason: "terms_withdrawal_is_account_deletion" };
   }
-  const copy = consentCopyFor(input.locale, aiWithdrawal ? { ...env, CONSENT_AI_IMPROVEMENT_VISIBLE: "true" } : env);
+  const copy = consentCopyFor(input.locale, env, aiWithdrawal);
   if (input.textVersion !== copy.textVersion) {
     return { ok: false, reason: "consent_text_outdated" };
   }

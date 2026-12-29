@@ -10,6 +10,7 @@ import '../../l10n/l10n.dart';
 import '../../providers/auth_provider.dart' show apiClientProvider;
 import '../../providers/family_provider.dart';
 import '../../theme/app_tokens.dart';
+import 'ai_learning_screen.dart';
 import '../../widgets/fitting_text.dart';
 
 /// `GET /v1/family/privacy`: what is kept and for how long, and where it is stored.
@@ -94,6 +95,8 @@ class PrivacyScreen extends ConsumerWidget {
     final summary = ref.watch(privacySummaryProvider);
     final familyAsync = ref.watch(familyProvider);
     final family = familyAsync.valueOrNull;
+    // #1373: no row while the server doesn't offer it, or can't be asked. Production never offers it today.
+    final aiLearning = ref.watch(aiLearningProvider(aiLearningLocale(context))).valueOrNull;
 
     return Scaffold(
       appBar: fittingAppBar(context, title: l10n.privacyTitle),
@@ -136,6 +139,18 @@ class PrivacyScreen extends ConsumerWidget {
             ),
           ]),
           const SizedBox(height: AppSpace.lg),
+          if (aiLearning != null && aiLearning.visible) ...[
+            _Section(children: [
+              _ActionRow(
+                key: const ValueKey('privacyAiLearning'),
+                title: l10n.aiLearningTitle,
+                subtitle: aiLearningStateText(l10n, aiLearning),
+                action: l10n.privacyOpen,
+                onTap: () => context.push(aiLearningRoute),
+              ),
+            ]),
+            const SizedBox(height: AppSpace.lg),
+          ],
           if (family != null) ...[
             _Section(children: [
               _ActionRow(

@@ -907,15 +907,8 @@ describe("monthly training batch job & 2,000-vote threshold (#1305 item 8)", () 
     prismaMock.trainingFeedbackSample.deleteMany.mockResolvedValue({ count: 1 });
 
     try {
-      vi.stubEnv("CONSENT_AI_IMPROVEMENT_VISIBLE", "true");
-      const granted = await app.inject({
-        method: "PUT",
-        url: "/v1/me/consents/ai_improvement",
-        headers: { authorization: `Bearer ${token}` },
-        payload: { granted: true, textVersion: "signup-v1", locale: "en" },
-      });
-      expect(granted.statusCode).toBe(201);
-
+      // The yes comes from an account that ticked the box before Approval 2 retired it (#1373).
+      committedEvents.push({ action: "granted", textVersion: "signup-v1", locale: "en" });
       vi.stubEnv("CONSENT_AI_IMPROVEMENT_VISIBLE", "false");
       const withdrawn = await app.inject({
         method: "PUT",
