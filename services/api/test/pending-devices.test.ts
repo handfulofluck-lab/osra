@@ -84,7 +84,12 @@ describe("a device request that is ACTED ON clears pending (#790)", () => {
 
   it("the first accepted request sets pairedAt, and a repeated one does not rewrite it", async () => {
     const devices = [row()];
-    prismaMock.device.findUnique.mockImplementation(async ({ where }: { where: { id: string } }) => devices.find((d) => d.id === where.id) ?? null);
+    // Like the database: only the selected fields come back, so the hook has to ask for `pairedAt` itself.
+    prismaMock.device.findUnique.mockImplementation(async ({ where, select }: { where: { id: string }; select?: Record<string, unknown> }) => {
+      const found = devices.find((d) => d.id === where.id);
+      if (!found || !select) return found ?? null;
+      return Object.fromEntries(Object.entries(found).filter(([field]) => select[field]));
+    });
     wireStatefulUpdate(devices);
     const app = await deviceApp();
 
