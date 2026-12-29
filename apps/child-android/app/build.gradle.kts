@@ -120,6 +120,7 @@ android {
     // android.jar throws on every Log call, which made any test of a logging path impossible. Returning
     // defaults is the standard AGP setting for this; it changes no device behaviour.
     testOptions {
+        unitTests.isIncludeAndroidResources = true // screens drawn in unit tests need the texts
         unitTests.isReturnDefaultValues = true
     }
     // Plan 1.8: targetSdk 35 (Play's 2025 requirement). compileSdk 35 is one above what AGP 8.4 lists as
@@ -467,6 +468,7 @@ val copyRobolectricAndroid by tasks.registering(Copy::class) {
 tasks.withType<Test>().configureEach {
     dependsOn(copyRobolectricAndroid)
     systemProperty("robolectric.offline", "true")
+    System.getProperty("osra.lockPagePictures")?.let { systemProperty("osra.lockPagePictures", it) }
     systemProperty("robolectric.dependency.dir", layout.buildDirectory.dir("robolectric-android").get().asFile.absolutePath)
 }
 

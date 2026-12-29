@@ -12,7 +12,6 @@ import androidx.activity.ComponentActivity
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.isSystemInDarkTheme
@@ -20,7 +19,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
@@ -29,8 +27,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -45,14 +41,11 @@ import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDirection
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.core.graphics.drawable.toBitmap
@@ -486,7 +479,7 @@ class LockActivity : ComponentActivity() {
 }
 
 @Composable
-private fun OverlayScreen(
+internal fun OverlayScreen(
     mode: String,
     alwaysAllowedApps: List<AlwaysAllowedShortcut> = emptyList(),
     onOpenAllowedApp: (String) -> Unit = {},
@@ -567,20 +560,8 @@ private fun OverlayScreen(
                         textAlign = TextAlign.Center,
                     )
                     Spacer(modifier = Modifier.height(spaces.md))
-                    alwaysAllowedApps.chunked(3).forEach { rowApps ->
-                        Row(
-                            modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
-                            horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterHorizontally),
-                        ) {
-                            rowApps.forEach { app ->
-                                AllowedAppIconTile(
-                                    app = app,
-                                    onClick = { onOpenAllowedApp(app.packageId) },
-                                )
-                            }
-                        }
-                    }
-        }
+                    LockAllowedApps(alwaysAllowedApps, onOpenAllowedApp)
+                }
                 // osra-security#95/#97 L4: emergency calling and calling a parent stay directly reachable
                 // under Lock/Pause even when the parent has configured no always-allowed apps.
                 // #829 (U30): no red on lock screens — a lock is not a danger.
@@ -646,70 +627,6 @@ private fun OverlayScreen(
             OsraSloganFooter(
                 slogan = stringResource(R.string.brand_slogan),
                 domain = stringResource(R.string.brand_domain),
-            )
-        }
-    }
-}
-
-@Composable
-private fun AllowedAppIconTile(
-    app: AlwaysAllowedShortcut,
-    onClick: () -> Unit,
-) {
-    val palette = OsraTheme.LocalOsraPalette.current
-    val radii = OsraTheme.LocalOsraRadii.current
-    val tileShape = RoundedCornerShape(radii.card)
-    val tileBorder = BorderStroke(
-        1.dp,
-        if (palette.cardBorder == OsraTheme.Transparent) palette.border else palette.cardBorder,
-    )
-    Surface(
-        modifier = Modifier
-            .width(92.dp)
-            .heightIn(min = 92.dp)
-            .clip(tileShape)
-            .clickable(role = Role.Button, onClick = onClick),
-        shape = tileShape,
-        color = palette.card,
-        border = tileBorder,
-    ) {
-        Column(
-            modifier = Modifier.padding(horizontal = 8.dp, vertical = 10.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.Center,
-        ) {
-            if (app.icon != null) {
-                Image(
-                    bitmap = app.icon,
-                    contentDescription = null,
-                    modifier = Modifier.size(48.dp).clip(RoundedCornerShape(radii.control)),
-                )
-            } else {
-                val initial = app.label.trim().firstOrNull()?.uppercaseChar()?.toString() ?: "?"
-                Box(
-                    modifier = Modifier
-                        .size(48.dp)
-                        .clip(RoundedCornerShape(radii.control))
-                        .background(palette.tint),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Text(
-                        text = initial,
-                        style = MaterialTheme.typography.titleMedium,
-                        color = palette.primary,
-                    )
-                }
-            }
-            Spacer(modifier = Modifier.height(6.dp))
-            Text(
-                text = app.label,
-                style = MaterialTheme.typography.labelMedium.copy(
-                    textDirection = TextDirection.Unspecified,
-                ),
-                color = palette.ink,
-                textAlign = TextAlign.Center,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
             )
         }
     }
