@@ -178,8 +178,11 @@ export interface ParentDeletionResult {
  * A failure after step 2 leaves a family with some children erased and its parents logged out. The
  * owner can sign in again (their row still exists) and repeat the deletion, which finishes the job:
  * every step is idempotent.
+ *
+ * `onErased` runs once the rows of step 3 are gone, so also when step 4 fails and the request answers 5xx: by then
+ * there is no family left to repeat the deletion for (#2401).
  */
-export async function eraseFamilyData(familyId: string): Promise<FamilyDeletionResult> {
+export async function eraseFamilyData(familyId: string, onErased: () => void = () => {}): Promise<FamilyDeletionResult> {
   const parents = await prisma.parent.findMany({ where: { familyId }, select: { id: true } });
   const parentIds = parents.map((p) => p.id);
   for (const id of parentIds) await invalidateSessionsBefore(id);
@@ -197,6 +200,7 @@ export async function eraseFamilyData(familyId: string): Promise<FamilyDeletionR
     ...names.map((name) => deleteManyOf(name)({ where: FAMILY_SCOPED_DELETES[name](scope) })),
     prisma.family.delete({ where: { id: familyId } }),
   ] as never[]);
+  onErased();
   names.forEach((name, i) => {
     const r = results[i] as { count?: number } | undefined;
     rows[name] = (rows[name] ?? 0) + (typeof r?.count === "number" ? r.count : 0);

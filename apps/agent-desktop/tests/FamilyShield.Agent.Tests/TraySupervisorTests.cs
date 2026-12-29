@@ -75,6 +75,36 @@ public sealed class TraySupervisorTests
         }
     }
 
+    // #624. Mutants: end every program named OSRA.exe; end only the first one.
+    [Fact]
+    public void ClosingTheTrayEndsEveryInstalledOneAndNoOtherProgram()
+    {
+        var installed = Directory.CreateTempSubdirectory("osra-close-tray").FullName;
+        var other = Directory.CreateTempSubdirectory("osra-close-tray-other").FullName;
+        var source = Path.Combine(Environment.SystemDirectory, "PING.EXE");
+        foreach (var dir in new[] { installed, other }) File.Copy(source, Path.Combine(dir, "OSRA.exe"));
+        System.Diagnostics.Process Start(string dir) => System.Diagnostics.Process.Start(
+            new System.Diagnostics.ProcessStartInfo(Path.Combine(dir, "OSRA.exe"), "-n 60 127.0.0.1") { CreateNoWindow = true, UseShellExecute = false })!;
+        var trays = new[] { Start(installed), Start(installed) };
+        var stranger = Start(other);
+        try
+        {
+            new SessionProcess(new FakeNativeLauncher(), installed).CloseInstalledTrays();
+            Assert.All(trays, tray => Assert.True(tray.WaitForExit(5000)));
+            Assert.False(stranger.HasExited);
+        }
+        finally
+        {
+            foreach (var process in trays.Append(stranger))
+            {
+                if (!process.HasExited) process.Kill();
+                process.WaitForExit(5000);
+                process.Dispose();
+            }
+            foreach (var dir in new[] { installed, other }) try { Directory.Delete(dir, recursive: true); } catch (Exception) { }
+        }
+    }
+
     [Fact]
     public void MissingInstalledTrayIsRejectedWithoutCallingNativeLaunch()
     {
@@ -97,7 +127,7 @@ public sealed class TraySupervisorTests
     public void ServiceRegistrationHasNoInteractiveWorkers()
     {
         var services = new ServiceCollection();
-        ServiceHostComposition.ConfigureServices(services, new AgentConfig());
+        ServiceHostComposition.ConfigureServices(services);
 
         var hosted = services.Select(s => s.ImplementationType).Where(t => t is not null && typeof(IHostedService).IsAssignableFrom(t)).ToArray();
         Assert.Contains(typeof(TraySupervisor), hosted);
@@ -115,7 +145,10 @@ public sealed class TraySupervisorTests
     public void TrayRegistrationHasNoServiceEnforcementWorkers()
     {
         var services = new ServiceCollection();
-        DesktopRuntime.AddTray(services, new AgentConfig());
+        DesktopRuntime.AddTray(services, pairingFileExists: true, allowEnvironmentOverrides: false);
+
+        // #1133. Mutant: hand the pairing file's content, or a client that needs it, to the tray.
+        Assert.DoesNotContain(services, s => s.ServiceType == typeof(AgentConfig) || s.ServiceType == typeof(ApiClient));
 
         var hosted = services.Select(s => s.ImplementationType).Where(t => t is not null && typeof(IHostedService).IsAssignableFrom(t)).ToArray();
         Assert.Contains(typeof(ScreenTimeEnforcer), hosted);

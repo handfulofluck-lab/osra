@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using FamilyShield.Agent.Services;
 using Microsoft.Extensions.Logging.Abstractions;
 using Xunit;
@@ -6,6 +7,8 @@ namespace FamilyShield.Agent.Tests;
 
 public sealed class TrayServerWorkerTests
 {
+    // Hang guard for in-memory fake-pipe polling loops; not a timing measurement.
+    private static readonly TimeSpan TestWatchdog = TimeSpan.FromSeconds(30);
     [Fact]
     public async Task CompletedSessionIsReplacedOnNextSynchronize()
     {
@@ -23,7 +26,8 @@ public sealed class TrayServerWorkerTests
 
             worker.Synchronize();
             var first = Assert.Single(factory.Servers);
-            for (var attempt = 0; attempt < 100 && !first.Disposed; attempt++)
+            var deadline = Stopwatch.StartNew();
+            while (!first.Disposed && deadline.Elapsed < TestWatchdog)
                 await Task.Delay(10);
             Assert.True(first.Disposed, "The fake pipe must reach EOF before the next synchronization pass.");
 
@@ -55,7 +59,8 @@ public sealed class TrayServerWorkerTests
             worker.Synchronize();
             var first = Assert.Single(factory.Servers);
             await worker.SendAsync(new TrayMessage(TrayMessageKind.@lock));
-            for (var attempt = 0; attempt < 100 && !first.Disposed; attempt++)
+            var firstDeadline = Stopwatch.StartNew();
+            while (!first.Disposed && firstDeadline.Elapsed < TestWatchdog)
                 await Task.Delay(10);
             Assert.True(first.Disposed);
 
@@ -63,7 +68,8 @@ public sealed class TrayServerWorkerTests
 
             Assert.Equal(2, factory.Servers.Count);
             var second = factory.Servers[1];
-            for (var attempt = 0; attempt < 100 && second.Stream is null; attempt++)
+            var secondDeadline = Stopwatch.StartNew();
+            while (second.Stream is null && secondDeadline.Elapsed < TestWatchdog)
                 await Task.Delay(10);
             Assert.NotNull(second.Stream);
             var message = await TrayProtocol.ReadAsync(new MemoryStream(second.Stream.ToArray()), TrayDirection.ToTray);
