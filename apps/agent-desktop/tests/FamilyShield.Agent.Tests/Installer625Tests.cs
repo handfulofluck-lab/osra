@@ -112,6 +112,21 @@ public sealed class Installer625Tests
         Assert.Contains("Return=\"ignore\"", action);
     }
 
+    // #624. Whether the tray ends and comes back is tried on a real installation. Mutants: close it only for the person who
+    // removes OSRA; close it after the files; let a failure block the removal; let Windows Installer ask about it.
+    [Fact]
+    public void RemovalAndUpdateCloseTheTrayForEverybody()
+    {
+        var wxs = ReadWxs();
+        Assert.Contains("<Custom Action=\"CloseTray\" After=\"WebFilterCleanup\" Condition=\"REMOVE=&quot;ALL&quot;\" />", wxs);
+        Assert.Contains("<Property Id=\"MSIRESTARTMANAGERCONTROL\" Value=\"Disable\" />", wxs);
+        var action = wxs[wxs.IndexOf("<CustomAction Id=\"CloseTray\"", StringComparison.Ordinal)..];
+        action = action[..action.IndexOf("/>", StringComparison.Ordinal)];
+        Assert.Contains("Execute=\"deferred\"", action);
+        Assert.Contains("Impersonate=\"no\"", action);
+        Assert.Contains("Return=\"ignore\"", action);
+    }
+
     // #2287. The limit itself is tried on a real installation in run-windows-msi-lifecycle.ps1. Mutants: other words; a build
     // number on the page; ask only one of the two numbers.
     [Fact]

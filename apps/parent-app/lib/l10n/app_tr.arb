@@ -614,10 +614,10 @@
   "forgotPasswordNetwork": "OSRA'ya ulaşılamadı. Bağlantınızı kontrol edin ve tekrar deneyin.",
   "mfaEnabledOtherDevicesSignedOut": "İki adımlı doğrulama açık. Diğer cihazlarınızda oturum kapatıldı.",
   "mfaReauthTitle": "Kimliğinizi doğrulayın",
-  "mfaReauthExplanation": "Şifrenizi veya güncel bir kimlik doğrulama kodu girin.",
   "mfaReauthCode": "Kimlik doğrulama kodu",
   "mfaReauthRequired": "Şifrenizi veya güncel bir kimlik doğrulama kodu girin.",
   "mfaReauthFailed": "Bu şifre veya kod kabul edilmedi.",
+  "mfaReauthBoth": "Şifrenizi ve güncel bir kimlik doğrulama kodu girin.",
   "mfaReauthPasswordExplanation": "Yeni kurtarma kodları oluşturmak için hesap şifrenizi girin.",
   "mfaReauthPasswordRequired": "Şifrenizi girin.",
   "mfaReauthPasswordFailed": "Bu şifre kabul edilmedi.",
@@ -631,7 +631,7 @@
   "mfaVerify": "İki adımlı doğrulamayı aç",
   "mfaVerifying": "Kontrol ediliyor…",
   "mfaInvalidCode": "Bu kod kabul edilmedi. Telefonunuzun saatini kontrol edin ve sonraki kodu deneyin.",
-  "mfaNotEnrolled": "Kurulumu yeniden başlatın — henüz kayıtlı bir kimlik doğrulayıcı yok.",
+  "mfaNotEnrolled": "Bu kurulum artık çalışmıyor. Yeniden başlatın.",
   "mfaSessionError": "Oturumunuz sona erdi. Tekrar giriş yapın ve yeniden deneyin.",
   "mfaRecoveryExpired": "Bu kurtarma oturumu sona erdi. Kurtarma işlemini yeniden başlatın.",
   "mfaTooManyAttempts": "Çok fazla deneme yapıldı. Bir dakika bekleyin ve tekrar deneyin.",
@@ -948,6 +948,10 @@
   "alertPushBodyGeneric": "Ayrıntıları görmek için OSRA'yı açın.\nAilenizi her an koruyoruz.",
   "alertSosWhereMinutes": "{n, plural, =1{Son konum: {coords}, 1 dk önce} other{Son konum: {coords}, {n} dk önce}}",
   "alertSosWhereHours": "{n, plural, =1{Son konum: {coords}, 1 saatten uzun süre önce} other{Son konum: {coords}, {n} saatten uzun süre önce}}",
+  "alertSosLocationNoTime": "Bu konumun alındığı zaman bilinmiyor. Haritada görmek için dokunun.",
+  "alertSosWhereNoTime": "Son konum: {coords}. Bu konumun alındığı zaman bilinmiyor.",
+  "alertSosPressedWhen": "SOS düğmesine basıldı ({when}).",
+  "alertSosPressedLate": "SOS düğmesine basıldı ({when}). Uyarı geç ulaştı.",
   "alertSosLocationMinutes": "{n, plural, =1{1 dk önceki konum. Haritada görmek için dokunun.} other{{n} dk önceki konum. Haritada görmek için dokunun.}}",
   "alertSosLocationHours": "{n, plural, =1{1 saatten uzun süre önceki konum. Haritada görmek için dokunun.} other{{n} saatten uzun süre önceki konum. Haritada görmek için dokunun.}}",
   "alertLocationAccuracy": "yaklaşık {m} m doğrulukta",
@@ -1574,6 +1578,14 @@
   "alertBodyGrooming": "Olası istismar amaçlı yaklaşım algılandı. İncelemek için OSRA'yı açın.",
   "alertBodyTamper": "OSRA koruması ilginizi gerektiriyor. Ne olduğunu incelemek için OSRA'yı açın.",
   "alertBodyAgentUpdated": "OSRA Kids bir telefonda güncellendi.",
+  "alertBodyAgentUpdatedVersioned": "OSRA Kids bir telefonda {build} numaralı sürüme güncellendi.",
+  "@alertBodyAgentUpdatedVersioned": {
+    "placeholders": {
+      "build": {
+        "type": "String"
+      }
+    }
+  },
   "alertBodyDeviceReplaced": "{newModel} OSRA'ya yeniden bağlandı ve eski kaydı kaldırıldı. Bunu siz yapmadıysanız çocuğunuzun cihazlarını kontrol edin.",
   "alertBodyVpnDetected": "OSRA korumasını atlatabilecek bir VPN algılandı.",
   "alertBodyAppFirstUsed": "{app}, {child} adlı çocuğunuzun telefonunda ilk kez açıldı.",
@@ -1638,7 +1650,23 @@
   },
   "alertTitleUpdateBlockedGeneric": "Çocuğunuzun telefonunda OSRA Kids güncellemesi gerekli",
   "alertBodyUpdateBlocked": "Telefon OSRA Kids uygulamasını otomatik olarak güncelleyemedi. O telefonda OSRA Kids uygulamasını açın ve güncelleme talimatlarını izleyin.",
+  "alertBodyUpdateBlockedVersioned": "Telefon, OSRA Kids’in {build} numaralı sürümünü kendi başına yükleyemedi. O telefonda OSRA Kids’i açın ve Yüklemeye devam et’e dokunun.",
+  "@alertBodyUpdateBlockedVersioned": {
+    "placeholders": {
+      "build": {
+        "type": "String"
+      }
+    }
+  },
   "alertBodyUpdateNotificationsBlocked": "O telefonda OSRA Kids bildirimleri kapalı. Güncellemeye devam etmek için o telefonda OSRA Kids uygulamasını açın.",
+  "alertBodyUpdateNotificationsBlockedVersioned": "O telefonda OSRA Kids bildirimleri kapalı, bu yüzden {build} numaralı sürüm bekliyor. OSRA Kids’i orada açın ve Yüklemeye devam et’e dokunun.",
+  "@alertBodyUpdateNotificationsBlockedVersioned": {
+    "placeholders": {
+      "build": {
+        "type": "String"
+      }
+    }
+  },
   "alertBodyUpdateVerificationRefused": "Android, doğrulama sırasında OSRA Kids güncellemesini engelledi. Güncellemeyi kontrol etmek için o telefonda OSRA Kids uygulamasını açın.",
   "playProtectPairingCardTitle": "Google Play Protect sorarsa",
   "playProtectPairingCardBody": "Google, Play Store dışından yüklenen uygulamaları kontrol eder. OSRA Kids güvenlidir; kurulum veya güncelleme sırasında Yine de yükle seçeneğine dokunun.",
@@ -1924,6 +1952,45 @@
   "setupMonitoringInAppSearchOffNote": "Bu profil için kapalı. Bunu istediğin zaman Sosyal izleme bölümünden değiştirebilirsin.",
   "setupMonitoringInAppSearchLoading": "Mevcut ayar kontrol ediliyor…",
   "setupMonitoringInAppSearchLoadFailed": "Mevcut arama ayarı yüklenemedi.",
+  "planTitle": "Aile planı",
+  "planIntro": "Tek plan, ailenizdeki tüm çocukları ve cihazları kapsar.",
+  "planActive": "Aile planınız etkin.",
+  "planRenewsOn": "Yenilenme tarihi: {date}",
+  "planEndsOn": "Bitiş tarihi: {date}",
+  "planAppStoreName": "App Store",
+  "planGrace": "Son ödemeniz alınamadı. {store} üzerinden ödeme yönteminizi kısa sürede güncelleyin, aksi halde OSRA duraklatılacak ve çocuklarınızın cihazlarını korumayı bırakacak.",
+  "planGraceCoParent": "Aile planınızın son ödemesi alınamadı. Aile sahibinden ödeme yöntemini kısa sürede güncellemesini isteyin, aksi halde OSRA duraklatılacak ve çocuklarınızın cihazlarını korumayı bırakacak.",
+  "planOnHold": "Ödemeniz alınamadığı için OSRA duraklatıldı. Çocuklarınızın cihazları korunmuyor. Yeniden başlatmak için {store} üzerinden ödeme yönteminizi güncelleyin. Cihazlar eşleştirilmiş kalır.",
+  "planOnHoldCoParent": "Bir ödeme alınamadığı için OSRA duraklatıldı. Çocuklarınızın cihazları korunmuyor. Aile sahibinden ödeme yöntemini güncellemesini isteyin. Cihazlar eşleştirilmiş kalır.",
+  "planPaused": "Abonelik {store} üzerinde duraklatıldığı için OSRA duraklatıldı. Çocuklarınızın cihazları korunmuyor. Yeniden başlatmak için aboneliği oradan sürdürün.",
+  "planPausedCoParent": "Abonelik duraklatıldığı için OSRA duraklatıldı. Çocuklarınızın cihazları korunmuyor. Aile sahibinden aboneliği sürdürmesini isteyin.",
+  "planPending": "Ödemeniz {store} tarafından hâlâ işleniyor. Ödeme tamamlandığında plan başlar.",
+  "planEnding": "Aile planınızın bitiş tarihi: {date}. Bu tarihten sonra OSRA çocuklarınızın cihazlarını korumayı bırakır.",
+  "planEnded": "Aile planınız sona erdi. Çocuklarınızın cihazları korunmuyor.",
+  "planNone": "Ailenizin henüz bir planı yok.",
+  "planUnknown": "Uygulamanın bu sürümü planınızı gösteremiyor. OSRA uygulamasını güncelleyin.",
+  "planMonthly": "Aylık",
+  "planYearly": "Yıllık",
+  "planPricePerMonth": "Ayda {price}",
+  "planPricePerYear": "Yılda {price}",
+  "planSubscribe": "Abone ol",
+  "planResubscribe": "Yeniden abone ol",
+  "planAutoRenewNote": "Abonelik, siz iptal edene kadar otomatik olarak yenilenir. İstediğiniz zaman {store} üzerinden iptal edebilirsiniz.",
+  "planTermsLink": "Kullanım koşulları",
+  "planPrivacyLink": "Gizlilik politikası",
+  "planRestore": "Satın alımları geri yükle",
+  "planRestoreNone": "Bu mağaza hesabında satın alım bulunamadı.",
+  "planManage": "{store} üzerinden yönet",
+  "planUpdatePayment": "Ödemeyi güncelle",
+  "planOtherStore": "Bu plan {store} üzerinden satın alındı ve oradan yönetiliyor.",
+  "planOwnerOnly": "Yalnızca aile sahibi abone olabilir veya planı değiştirebilir.",
+  "planConfirmEmail": "Önce e-posta adresinizi doğrulayın, ardından abone olun. Sizden ücret alınmadı.",
+  "planStoreUnavailable": "{store} şu anda yanıt vermiyor. Daha sonra tekrar deneyin.",
+  "planPurchaseFailed": "İşlem tamamlanamadı. {store} üzerinde bir ödeme görüyorsanız Satın alımları geri yükle’ye dokunun.",
+  "planConfirming": "Ödemeniz alındı, onaylamamız sürüyor. Tekrar ödeme yapmayın.",
+  "planCheckAgain": "Yeniden kontrol et",
+  "planOtherFamily": "Bu satın alım başka bir aile hesabına ait.",
+  "planLoadFailed": "Planınız yüklenemedi.",
   "commandResetPin": "PIN'i sıfırla",
   "statusUnconfirmed": "Cihaz onaylamadı",
   "resetPinTitle": "{device} cihazında PIN sıfırlama",
@@ -1940,6 +2007,8 @@
   "resetPinWaiting": "Gönderildi. Çocuğunuzun telefonu bekleniyor",
   "resetPinWaitingDetail": "Telefon açık ve internete bağlı olmalıdır. İstek 15 dakika sonra sona erer.",
   "resetPinChanged": "PIN değiştirildi",
+  "resetPinStillOpen": "{name} adlı çocuğunuzun telefonu eski PIN ile açıldı ve hâlâ açık olabilir. Şimdi kilitleyebilirsiniz.",
+  "resetPinLockNow": "Şimdi kilitle",
   "resetPinNotDelivered": "Teslim edilmedi",
   "resetPinNotDeliveredDetail": "Çocuğunuzun telefonu yeni PIN'i zamanında almadı. Eski PIN hâlâ geçerli.",
   "resetPinUnconfirmed": "PIN'in değişip değişmediği doğrulanamadı",
@@ -2013,5 +2082,13 @@
   "alertTitlePinPaused": "Bu bilgisayarda ebeveyn PIN’i duraklatıldı",
   "alertBodyPinPaused": "OSRA Kids, PIN deneme sayısını okuyamadı. Güvenlik için ebeveyn PIN’i 1 saat sonra yeniden çalışacaktır. Bilgisayarın kilidini istediğiniz zaman telefonunuzdan açabilirsiniz.",
   "authenticatorNeeded": "Bu adım için bir kimlik doğrulayıcı uygulamasına ihtiyacınız var. Bir kez kurun, sonra buraya dönün.",
-  "resetPinAfterAuthenticator": "Kimlik doğrulayıcı uygulamasını kurduktan 24 saat sonra PIN sıfırlayabilirsiniz."
+  "resetPinAfterAuthenticator": "Kimlik doğrulayıcı uygulamasını kurduktan 24 saat sonra PIN sıfırlayabilirsiniz.",
+  "alertTitleAfterRestore": "Lütfen ailenizin ayarlarını kontrol edin",
+  "alertBodyAfterRestoreCheckSettings": "OSRA’yı bir yedekten geri yüklememiz gerekti. {from} ile {to} arasında yapılan değişiklikler eksik olabilir. Lütfen bunları bir kez kontrol edin:",
+  "alertAfterRestoreRules": "Kurallar, süre sınırları ve engellenen siteler: her şey ayarladığınız gibi mi?",
+  "alertAfterRestoreNotifications": "Bildirimler ve mesaj kontrolleri: doğru kişiler ve uyarılar açık mı?",
+  "alertAfterRestoreBirthDates": "Doğum tarihleri: her çocuk için hâlâ doğru mu?",
+  "alertAfterRestoreDevices": "Cihazlar: bu süre içinde bir cihaz bağladıysanız yeniden bağlayın. Çocuğunuzun sayfasını açın ve \"Cihaz eşleştir\" seçeneğine dokunun.",
+  "alertAfterRestoreTime": "{time} ({zone})",
+  "alertAfterRestoreButton": "Ayarları kontrol et"
 }
