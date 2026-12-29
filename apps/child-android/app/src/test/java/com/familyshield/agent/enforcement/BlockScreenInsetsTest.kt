@@ -22,8 +22,9 @@ class BlockScreenInsetsTest {
 
     @Test
     fun `the lock screen's root column applies the safe-drawing insets`() {
+        // Its own padding above and below is smaller on a low screen.
         val text = source("commands/LockActivity.kt")
-        assertTrue("OverlayScreen's root must pad by the insets", text.contains(rootModifier))
+        assertTrue("OverlayScreen's root must pad by the insets", text.contains(rootModifier.replace("32.dp", "horizontal = 32.dp, vertical = edge")))
     }
 
     @Test

@@ -21,7 +21,7 @@ import org.w3c.dom.Element
  *   [footer domain is plain non-clickable text];
  * - adding `brand_slogan` or `OsraSloganFooter` to `TamperGuardActivity`, `RingActivity`, or `SosActivity` fails
  *   [slogan stays out of PIN gate, ring, and SOS screens];
- * - dropping `OsraTheme.OsraTheme`, `OsraBrandBlock`, `OsraStateBadge`, or `OsraSloganFooter` from `LockActivity`
+ * - dropping `OsraTheme.OsraTheme`, `OsraBrandTile`, `OsraBrandName`, `OsraStateBadge`, or `OsraSloganFooter` from `LockActivity`
  *   or `BlockActivity` fails [lock and block screens wire U30 brand chrome on OsraTheme].
  */
 class LockAndBlockBrand829Test {
@@ -81,7 +81,11 @@ class LockAndBlockBrand829Test {
         val c02 = codeOnly(readMain("java/com/familyshield/agent/ui/block/BlockedAppScreen.kt"))
 
         assertTrue("LockActivity must wrap content in OsraTheme", lock.contains("OsraTheme.OsraTheme(darkTheme = darkTheme)"))
-        assertTrue("LockActivity must render OsraBrandBlock with brand_header", lock.contains("OsraBrandBlock(brandLabel = stringResource(R.string.brand_header))"))
+        assertTrue(
+            "LockActivity must render the brand tile and name with brand_header",
+            lock.contains("logo = { OsraBrandTile(size = 72.dp, cornerRadius = 20.dp) }") &&
+                lock.contains("name = { OsraBrandName(stringResource(R.string.brand_header)) }"),
+        )
         assertTrue("LockActivity must render OsraStateBadge", lock.contains("OsraStateBadge(iconRes = stateIcon)"))
         assertTrue("LockActivity must select lock and internet-paused state drawables", lock.contains("R.drawable.ic_state_lock_24") && lock.contains("R.drawable.ic_state_internet_paused_24"))
         assertTrue("LockActivity must render OsraEmergencyNoteBox", lock.contains("OsraEmergencyNoteBox(text = stringResource(R.string.lock_emergency_note))"))
