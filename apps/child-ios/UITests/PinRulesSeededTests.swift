@@ -54,17 +54,39 @@ final class PinRulesSeededTests: XCTestCase {
         return element.exists && element.isHittable
     }
 
-    /// Taps `field` and waits for the software keyboard to settle before typing or opening a Paste callout.
+    /// Taps `field`, waits until **this** field has the focus, and for the software keyboard to settle before typing
+    /// or opening a Paste callout.
+    ///
+    /// A keyboard on screen is no proof: with two PIN fields it can still belong to the first one. In the red run
+    /// 52408314715 the keyboard was up from `pin.new`, no character reached `pin.repeat`, and the second tap below
+    /// was never made.
     private func focus(_ field: XCUIElement, in app: XCUIApplication) {
         XCTAssertTrue(field.waitForExistence(timeout: 10), "the field never appeared")
         XCTAssertTrue(waitForHittable(field, timeout: 5), "the field never became hittable")
+        let identifier = field.identifier
         field.tap()
-        if !app.keyboards.element.waitForExistence(timeout: 3) {
+        if !hasFocus(identifier, in: app, timeout: 3) {
             // Without the focus animation the first tap can land before the field is ready to take it. One more tap
             // is the smallest remedy, and it cannot hide a wrong value — only a tap that never registered.
             field.tap()
-            _ = app.keyboards.element.waitForExistence(timeout: 3)
+            if !hasFocus(identifier, in: app, timeout: 3) {
+                return XCTFail("two taps did not give \(identifier) the focus; it is on: \(focusedFields(in: app))")
+            }
         }
+        _ = app.keyboards.element.waitForExistence(timeout: 3)
+    }
+
+    private let keyboardFocus = NSPredicate(format: "hasKeyboardFocus == true")
+
+    private func hasFocus(_ identifier: String, in app: XCUIApplication, timeout: TimeInterval) -> Bool {
+        app.secureTextFields.matching(identifier: identifier).matching(keyboardFocus)
+            .firstMatch.waitForExistence(timeout: timeout)
+    }
+
+    /// Which PIN field has the focus, for the message of a red run. Never a value, only the identifier.
+    private func focusedFields(in app: XCUIApplication) -> String {
+        let names = app.secureTextFields.matching(keyboardFocus).allElementsBoundByIndex.map(\.identifier)
+        return names.isEmpty ? "no PIN field" : names.joined(separator: ", ")
     }
 
     private func type(_ text: String, into field: XCUIElement, in app: XCUIApplication) {
@@ -74,7 +96,7 @@ final class PinRulesSeededTests: XCTestCase {
         let typed = Date().addingTimeInterval(3)
         while ((field.value as? String) ?? "") == before && Date() < typed { usleep(100_000) }
         XCTAssertNotEqual((field.value as? String) ?? "", before,
-                          "no character reached the field: the tap did not give it focus")
+                          "no character reached the field; the focus is on: \(focusedFields(in: app))")
     }
 
     private func save(_ app: XCUIApplication) {
