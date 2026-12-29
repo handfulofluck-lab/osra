@@ -393,7 +393,7 @@ test("the publish hold file stops both publication and promotion, and holds noth
   assert.match(hold, /active: \$\{\{ steps\.hold\.outputs\.active \}\}/);
   assert.doesNotMatch(hold, /secrets\.|environment:|contents: write/);
   assert.equal([...workflow.matchAll(/- "\.github\/child-android-publish-hold"/g)].length, 2, "lifting the hold must run the workflow");
-  const script = hold.split("        run: |\n")[1].replace(/^          /gm, "");
+  const script = hold.split("- id: hold\n")[1].split("        run: |\n")[1].replace(/^          /gm, "");
   const answer = (held) => {
     const temp = scratch();
     fs.mkdirSync(path.join(temp, ".github"));
@@ -405,6 +405,29 @@ test("the publish hold file stops both publication and promotion, and holds noth
   };
   assert.equal(answer(true), "active=true\n");
   assert.equal(answer(false), "active=false\n");
+});
+
+test("a version together with an emulator series is refused before anything is promoted", () => {
+  const workflow = fs.readFileSync(".github/workflows/child-android.yml", "utf8");
+  const hold = workflowJob(workflow, "publish-hold");
+  const first = hold.split("    steps:\n")[1].split(/^      - (?=uses:|id:)/m)[0];
+  // Mutants: move it behind another step, take one input out, or let promotion run without this job.
+  assert.match(first, /^      - name: Refuse a version together with an emulator series$/m);
+  for (const [name, input] of [["VERSION_CODE", "version_code"], ["EMULATOR_ONLY", "emulator_only"], ["E06_MODE", "e06_mode"]]) {
+    assert.ok(first.includes(`          ${name}: \${{ inputs.${input} }}\n`), name);
+  }
+  assert.match(workflowJob(workflow, "promote-staging"), /^    needs: publish-hold$/m);
+  assert.doesNotMatch(hold, /continue-on-error/);
+  assert.doesNotMatch(workflowJob(workflow, "promote-staging"), /always\(\)|!cancelled\(\)|failure\(\)/);
+  const script = first.split("        run: |\n")[1].replace(/^          /gm, "");
+  const status = (VERSION_CODE, EMULATOR_ONLY, E06_MODE) =>
+    spawnSync("bash", ["-e", "-c", script], { env: { PATH: process.env.PATH, VERSION_CODE, EMULATOR_ONLY, E06_MODE }, encoding: "utf8" }).status;
+  assert.equal(status("2508", "true", ""), 1, "a version and emulator_only");
+  assert.equal(status("2508", "false", "swipes100"), 1, "a version and an E06 mode");
+  assert.equal(status("2508", "true", "swipes100"), 1, "all three");
+  assert.equal(status("2508", "false", ""), 0, "a version alone promotes as before");
+  assert.equal(status("", "true", "swipes100"), 0, "a series alone");
+  assert.equal(status("", "", ""), 0, "a push has no inputs");
 });
 
 test("the publish hold also stops a manual Google Play upload of the child app, before anything is fetched or sent", () => {
