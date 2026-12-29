@@ -181,6 +181,101 @@ object SystemDialogPolicy {
         return false
     }
 
+    data class TreeScan<N>(
+        val panelScan: PanelScanState,
+        val viewIds: Set<String>,
+        val nodeClassNames: Set<String>,
+        val safeDismissNode: N?,
+    )
+
+    /**
+     * Bounded breadth-first scan of a focused SystemUI window tree.
+     *
+     * Preserves failed reads on every node getter (`className`, `viewIdResourceName`,
+     * `isClickable && isEnabled`, `childCount`, `getChild`) as well as node-cap truncation,
+     * mapping any unreadable/incomplete scan to [PanelScanState.UNKNOWN] while allowing ordinary
+     * null fields to produce [PanelScanState.ABSENT] when no panel marker is present.
+     */
+    fun <N> scanTree(
+        root: N,
+        readClassName: (N) -> String?,
+        readViewId: (N) -> String?,
+        isClickableAndEnabled: (N) -> Boolean,
+        readChildCount: (N) -> Int,
+        readChild: (N, Int) -> N?,
+        onAcquire: (N) -> Unit = {},
+        maxNodes: Int = MAX_DIALOG_SCAN_NODES,
+    ): TreeScan<N> {
+        var hasPanelMarker = false
+        var scanTruncatedOrUnreadable = false
+        val viewIds = HashSet<String>()
+        val nodeClassNames = HashSet<String>()
+        var safeDismissNode: N? = null
+        var acquiredCount = 1
+        val queue = ArrayDeque<N>().apply { add(root) }
+        while (queue.isNotEmpty()) {
+            val node = queue.removeFirst()
+            val clsRes = runCatching { readClassName(node) }
+            if (clsRes.isFailure) {
+                scanTruncatedOrUnreadable = true
+            } else {
+                clsRes.getOrNull()?.let(nodeClassNames::add)
+            }
+            val idRes = runCatching { readViewId(node) }
+            if (idRes.isFailure) {
+                scanTruncatedOrUnreadable = true
+            } else {
+                val id = idRes.getOrNull()
+                if (id != null) {
+                    viewIds.add(id)
+                    if (ShadePolicy.isPanelMarker(id)) {
+                        hasPanelMarker = true
+                    }
+                    if (safeDismissNode == null && isSafeDismissButton(id)) {
+                        val clickableRes = runCatching { isClickableAndEnabled(node) }
+                        if (clickableRes.isFailure) {
+                            scanTruncatedOrUnreadable = true
+                        } else if (clickableRes.getOrDefault(false)) {
+                            safeDismissNode = node
+                        }
+                    }
+                }
+            }
+            val kidsRes = runCatching { readChildCount(node) }
+            if (kidsRes.isFailure) {
+                scanTruncatedOrUnreadable = true
+                continue
+            }
+            val kids = kidsRes.getOrDefault(0)
+            for (i in 0 until kids) {
+                if (acquiredCount >= maxNodes) {
+                    scanTruncatedOrUnreadable = true
+                    break
+                }
+                val childRes = runCatching { readChild(node, i) }
+                val child = childRes.getOrNull()
+                if (childRes.isFailure || child == null) {
+                    scanTruncatedOrUnreadable = true
+                } else {
+                    acquiredCount += 1
+                    onAcquire(child)
+                    queue.add(child)
+                }
+            }
+        }
+        val panelScan = when {
+            hasPanelMarker -> PanelScanState.PRESENT
+            scanTruncatedOrUnreadable -> PanelScanState.UNKNOWN
+            else -> PanelScanState.ABSENT
+        }
+        return TreeScan(
+            panelScan = panelScan,
+            viewIds = viewIds,
+            nodeClassNames = nodeClassNames,
+            safeDismissNode = safeDismissNode,
+        )
+    }
+
     fun decide(snapshot: Snapshot): Action {
         if (!snapshot.locked || !snapshot.lockShowing) return Action.NONE
         if (snapshot.keyguardLocked || snapshot.sosShowing || snapshot.inCall ||

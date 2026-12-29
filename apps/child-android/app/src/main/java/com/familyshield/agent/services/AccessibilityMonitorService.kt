@@ -2306,55 +2306,19 @@ class AccessibilityMonitorService : AccessibilityService() {
             val isSystemType = runCatching { focused.type == AccessibilityWindowInfo.TYPE_SYSTEM }.getOrNull()
             val focusedPkg = runCatching { root.packageName?.toString() }.getOrNull()
             val windowClass = lastClassByPkg[ShadePolicy.SHADE_PACKAGE]
-            var hasPanelMarker = false
-            var scanTruncatedOrUnreadable = false
-            val viewIds = HashSet<String>()
-            val nodeClassNames = HashSet<String>()
-            var safeDismissNode: AccessibilityNodeInfo? = null
-            val queue = ArrayDeque<AccessibilityNodeInfo>().apply { add(root) }
-            while (queue.isNotEmpty()) {
-                val node = queue.removeFirst()
-                val cls = runCatching { node.className?.toString() }.getOrNull()
-                if (cls != null) nodeClassNames.add(cls)
-                val id = runCatching { node.viewIdResourceName }.getOrNull()
-                if (id != null) {
-                    viewIds.add(id)
-                    if (ShadePolicy.isPanelMarker(id)) {
-                        hasPanelMarker = true
-                    }
-                    if (safeDismissNode == null &&
-                        SystemDialogPolicy.isSafeDismissButton(id) &&
-                        runCatching { node.isClickable && node.isEnabled }.getOrDefault(false)
-                    ) {
-                        safeDismissNode = node
-                    }
-                }
-                val kidsRes = runCatching { node.childCount }
-                if (kidsRes.isFailure) {
-                    scanTruncatedOrUnreadable = true
-                    continue
-                }
-                val kids = kidsRes.getOrDefault(0)
-                for (i in 0 until kids) {
-                    if (acquired.size >= SystemDialogPolicy.MAX_DIALOG_SCAN_NODES) {
-                        scanTruncatedOrUnreadable = true
-                        break
-                    }
-                    val childRes = runCatching { node.getChild(i) }
-                    val child = childRes.getOrNull()
-                    if (childRes.isFailure || child == null) {
-                        scanTruncatedOrUnreadable = true
-                    } else {
-                        acquired.add(child)
-                        queue.add(child)
-                    }
-                }
-            }
-            val panelScan = when {
-                hasPanelMarker -> SystemDialogPolicy.PanelScanState.PRESENT
-                scanTruncatedOrUnreadable -> SystemDialogPolicy.PanelScanState.UNKNOWN
-                else -> SystemDialogPolicy.PanelScanState.ABSENT
-            }
+            val scan = SystemDialogPolicy.scanTree(
+                root = root,
+                readClassName = { it.className?.toString() },
+                readViewId = { it.viewIdResourceName },
+                isClickableAndEnabled = { it.isClickable && it.isEnabled },
+                readChildCount = { it.childCount },
+                readChild = { node, index -> node.getChild(index) },
+                onAcquire = { acquired.add(it) },
+            )
+            val panelScan = scan.panelScan
+            val viewIds = scan.viewIds
+            val nodeClassNames = scan.nodeClassNames
+            val safeDismissNode = scan.safeDismissNode
             val locked = isEffectiveLockActive()
             val keyguardLocked = shadeKeyguardLocked()
             val inCall = ShadePolicy.callBlocksShadeResync(shadeAudioModeNormal(), calls.isRinging())

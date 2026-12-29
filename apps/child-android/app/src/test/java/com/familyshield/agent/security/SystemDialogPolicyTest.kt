@@ -328,6 +328,96 @@ class SystemDialogPolicyTest {
         }
     }
 
+    private class FakeNode(
+        val cls: () -> String? = { null },
+        val viewId: () -> String? = { null },
+        val clickable: () -> Boolean = { false },
+        val children: () -> List<FakeNode?> = { emptyList() },
+    )
+
+    private fun scanFake(root: FakeNode): SystemDialogPolicy.TreeScan<FakeNode> =
+        SystemDialogPolicy.scanTree(
+            root = root,
+            readClassName = { it.cls() },
+            readViewId = { it.viewId() },
+            isClickableAndEnabled = { it.clickable() },
+            readChildCount = { it.children().size },
+            readChild = { node, i -> node.children()[i] },
+        )
+
+    /**
+     * Mutants killed:
+     *  - using `getOrNull()` on `className` or `viewIdResourceName` reads (hiding IPC exceptions as
+     *    normal nulls and producing `ABSENT` instead of `UNKNOWN`);
+     *  - allowing a safe-dismiss button on another node to override an incomplete/unreadable scan.
+     */
+    @Test
+    fun scanTreeMarksThrowingFieldReadsUnknownAndForcesNoneEvenWithSafeDismissSibling() {
+        // Positive control: ordinary null fields with no children -> ABSENT.
+        val normalNull = scanFake(FakeNode())
+        assertEquals(SystemDialogPolicy.PanelScanState.ABSENT, normalNull.panelScan)
+
+        // Each throwing getter must fail closed to UNKNOWN -> decide returns NONE.
+        val throwingCases = listOf(
+            "childCount" to FakeNode(children = { throw RuntimeException("ipc childCount") }),
+            "className" to FakeNode(cls = { throw RuntimeException("ipc className") }),
+            "viewIdResourceName" to FakeNode(viewId = { throw RuntimeException("ipc viewId") }),
+            "clickable" to FakeNode(
+                viewId = { "com.android.systemui:id/done_button" },
+                clickable = { throw RuntimeException("ipc clickable") },
+            ),
+        )
+        for ((label, node) in throwingCases) {
+            val scan = scanFake(node)
+            assertEquals("throwing $label must yield UNKNOWN", SystemDialogPolicy.PanelScanState.UNKNOWN, scan.panelScan)
+            assertEquals(
+                "throwing $label must force Action.NONE",
+                SystemDialogPolicy.Action.NONE,
+                SystemDialogPolicy.decide(
+                    baseSnapshot(
+                        panelScan = scan.panelScan,
+                        safeDismissButtonPresent = scan.safeDismissNode != null,
+                        viewIds = scan.viewIds,
+                        nodeClassNames = scan.nodeClassNames,
+                        homeFallbackBuildEnabled = true,
+                    ),
+                ),
+            )
+        }
+
+        // Sibling has clickable safe-dismiss ID while another node throws on className or viewIdResourceName:
+        // scan MUST still yield UNKNOWN and decide MUST return NONE (never CLICK_SAFE_DISMISS or CLOSE_VIA_HOME).
+        val dismissNode = FakeNode(
+            cls = { "android.widget.Button" },
+            viewId = { "com.android.systemui:id/done_button" },
+            clickable = { true },
+        )
+        for ((label, badSibling) in listOf(
+            "className" to FakeNode(cls = { throw RuntimeException("ipc sibling className") }),
+            "viewIdResourceName" to FakeNode(viewId = { throw RuntimeException("ipc sibling viewId") }),
+        )) {
+            val root = FakeNode(
+                cls = { "android.widget.FrameLayout" },
+                children = { listOf(dismissNode, badSibling) },
+            )
+            val scan = scanFake(root)
+            assertEquals("sibling throwing $label must yield UNKNOWN", SystemDialogPolicy.PanelScanState.UNKNOWN, scan.panelScan)
+            assertEquals(
+                "incomplete scan with dismiss sibling ($label) must return NONE",
+                SystemDialogPolicy.Action.NONE,
+                SystemDialogPolicy.decide(
+                    baseSnapshot(
+                        panelScan = scan.panelScan,
+                        safeDismissButtonPresent = scan.safeDismissNode != null,
+                        viewIds = scan.viewIds,
+                        nodeClassNames = scan.nodeClassNames,
+                        homeFallbackBuildEnabled = true,
+                    ),
+                ),
+            )
+        }
+    }
+
     @Test
     fun accessibilityServiceWiresSystemDialogPolicyAndResetsBudget() {
         val dir = generateSequence(File(System.getProperty("user.dir") ?: ".")) { it.parentFile }
@@ -336,9 +426,14 @@ class SystemDialogPolicyTest {
             dir,
             "apps/child-android/app/src/main/java/com/familyshield/agent/services/AccessibilityMonitorService.kt",
         ).readText()
+        val policySrc = File(
+            dir,
+            "apps/child-android/app/src/main/java/com/familyshield/agent/security/SystemDialogPolicy.kt",
+        ).readText()
+        assertTrue(src.contains("SystemDialogPolicy.scanTree("))
         assertTrue(src.contains("SystemDialogPolicy.decide("))
-        assertTrue(src.contains("SystemDialogPolicy.PanelScanState.UNKNOWN"))
-        assertTrue(src.contains("scanTruncatedOrUnreadable"))
+        assertTrue(policySrc.contains("PanelScanState.UNKNOWN"))
+        assertTrue(policySrc.contains("scanTruncatedOrUnreadable"))
         assertTrue(src.contains("isBatteryLowOrPowerSave()"))
         assertTrue(src.contains("SystemDialogPolicy.Action.CLICK_SAFE_DISMISS"))
         assertTrue(src.contains("SystemDialogPolicy.Action.CLOSE_VIA_HOME"))
