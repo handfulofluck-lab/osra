@@ -138,6 +138,9 @@ class Parent {
   final bool emailVerified;
   final bool emailVerificationRequired;
 
+  /// #2251: false only when the server says that no confirmation email went out. An older server doesn't send it.
+  final bool emailVerificationSent;
+
   const Parent({
     required this.id,
     required this.familyId,
@@ -148,6 +151,7 @@ class Parent {
     this.permissions = const [],
     this.emailVerified = true,
     this.emailVerificationRequired = false,
+    this.emailVerificationSent = true,
   });
 
   /// True while the parent must still confirm their address: the banner shows and the server holds back
@@ -167,6 +171,7 @@ class Parent {
             ? json['emailVerified'] as bool
             : true,
         emailVerificationRequired: json['emailVerificationRequired'] == true,
+        emailVerificationSent: json['emailVerificationSent'] != false,
       );
 }
 
@@ -499,6 +504,9 @@ class DeviceSetup {
   /// allowed sites that fit. Null on an older OSRA Kids, without Screen Time access, and on every other device.
   final ({int maxBlockedSites, int maxAllowedSites})? iphoneWebFilter;
   final bool updateStale;
+
+  /// #2287: a computer whose Windows is too old for the waiting update of OSRA Kids.
+  final bool windowsTooOld;
   final PendingUpdate? pendingUpdate;
 
   /// When OSRA Kids' own notifications went off; null while they are on or when the phone did not say.
@@ -514,6 +522,7 @@ class DeviceSetup {
     this.groups,
     this.iphoneWebFilter,
     this.updateStale = false,
+    this.windowsTooOld = false,
     this.pendingUpdate,
     this.notificationsOffSince,
   });
@@ -524,6 +533,7 @@ class DeviceSetup {
         reportedAt: DateTime.tryParse(_str(json['reportedAt'])),
         stale: json['stale'] == true,
         updateStale: json['updateStatus'] == 'update_stale',
+        windowsTooOld: json['updateStatus'] == 'windows_too_old',
         pendingUpdate: json['pendingUpdate'] is Map
             ? PendingUpdate.tryFromJson(
                 Map<String, dynamic>.from(json['pendingUpdate'] as Map))
@@ -624,7 +634,7 @@ class DeviceProfiles {
 /// #2248: how long a phone that was opened with the parent PIN stays open. All times are the server's.
 @immutable
 class PinOpening {
-  /// When the PIN was entered.
+  /// When the phone was opened, by the server's clock.
   final DateTime? openedAt;
 
   /// Null: until a parent locks it again.
