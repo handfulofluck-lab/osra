@@ -856,7 +856,7 @@ class _AlertDetailDialogContentState
       _captureReadBaseline();
     } else {
       final next = widget.alert;
-      if (isGroupedBlockedAlertCategory(next.category)) {
+      if (isGroupedBlockedAlert(next)) {
         final changedSnapshot = !identical(next, oldWidget.alert);
         final nextWithheld = next.metadata['siteNameWithheld'] == true;
         final nextDeleted = next.metadata['siteNameDeleted'] == true;
@@ -894,7 +894,7 @@ class _AlertDetailDialogContentState
   Widget build(BuildContext context) {
     final l10n = context.l10n;
     final Alert activeAlert;
-    if (isGroupedBlockedAlertCategory(widget.alert.category)) {
+    if (isGroupedBlockedAlert(widget.alert)) {
       final remote = ref.watch(alertByIdProvider(widget.alert.id));
       final baseline = _retainedBlockedAlert ?? widget.alert;
       if (remote.hasError) {

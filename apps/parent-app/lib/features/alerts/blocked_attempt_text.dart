@@ -14,12 +14,16 @@ import 'app_alert_presentation.dart' show isParentDecisionAlert;
 bool isGroupedBlockedAlertCategory(String category) =>
     category == 'app_blocked' || category == 'web_threat';
 
+/// Whether [alert] is a grouped blocked-app or blocked-site alert (excluding parent-decision
+/// access/time requests that share the `app_blocked` category).
+bool isGroupedBlockedAlert(Alert alert) =>
+    isGroupedBlockedAlertCategory(alert.category) &&
+    !isParentDecisionAlert(alert);
+
 /// Whether [alert] represents repeated blocked attempts (`attemptCount > 1`) rather than a single
 /// event or a parent-decision request (time / access request).
 bool hasGroupedBlockedAttempts(Alert alert) =>
-    isGroupedBlockedAlertCategory(alert.category) &&
-    !isParentDecisionAlert(alert) &&
-    alert.attemptCount > 1;
+    isGroupedBlockedAlert(alert) && alert.attemptCount > 1;
 
 /// Explicit activity timestamp reported by the server (`lastActivityAt` or legacy `latestAt`/`lastAt`
 /// metadata), ignoring `createdAt` and unrelated `updatedAt`.

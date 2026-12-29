@@ -786,7 +786,7 @@ class _AlertDetailScreenState extends ConsumerState<AlertDetailScreen> {
       _captureReadBaseline();
     } else {
       final next = widget.initialAlert;
-      if (next != null && isGroupedBlockedAlertCategory(next.category)) {
+      if (next != null && isGroupedBlockedAlert(next)) {
         final changedSnapshot = !identical(next, oldWidget.initialAlert);
         final nextWithheld = next.metadata['siteNameWithheld'] == true;
         final nextDeleted = next.metadata['siteNameDeleted'] == true;
@@ -914,12 +914,12 @@ class _AlertDetailScreenState extends ConsumerState<AlertDetailScreen> {
         );
       } else {
         final blockedBaseline = _retainedBlockedAlert ??
-            (initial != null && isGroupedBlockedAlertCategory(initial.category)
+            (initial != null && isGroupedBlockedAlert(initial)
                 ? initial
                 : null);
         if (result.status == AlertLookupStatus.found &&
             result.alert != null &&
-            isGroupedBlockedAlertCategory(result.alert!.category)) {
+            isGroupedBlockedAlert(result.alert!)) {
           final selected = blockedBaseline != null
               ? selectFresherBlockedAlert(
                   blockedBaseline,
