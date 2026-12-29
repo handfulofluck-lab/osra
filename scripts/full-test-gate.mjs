@@ -33,7 +33,8 @@
  *        node scripts/full-test-gate.mjs --sha <commit> [--post]   every open pull request with that head or tree
  */
 import { execFileSync } from "node:child_process";
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { covered, parsePaths } from "./check-ci-paths.mjs";
@@ -238,11 +239,23 @@ function githubTime() {
   return at;
 }
 
+/**
+ * A job's whole log, for the parsers here only: it holds colour codes and is never printed.
+ * Newer versions of gh refuse such a log without this flag, and older ones don't know the flag.
+ */
+export function jobLog(repo, id, env = process.env) {
+  const read = (...flags) => run("gh", ["api", ...flags, `repos/${repo}/actions/jobs/${id}/logs`], { stdio: ["ignore", "pipe", "pipe"], env });
+  try { return read("--allow-escape-sequences"); } catch (e) {
+    if (/unknown flag: --allow-escape-sequences/.test(e.stderr ?? "")) return read();
+    throw e;
+  }
+}
+
 /** All jobs of a run test the same commit, so the first finished job with a checkout answers for all. */
 function testedBy(jobs, logOf, head) {
   for (const j of jobs.filter((x) => ["success", "failure"].includes(x.conclusion)).slice(0, 4)) {
     let tested = null;
-    try { tested = testedFrom(logOf(j.id)); } catch { /* the next job's log */ }
+    try { tested = testedFrom(logOf(j.id)); } catch { console.log(`the log of job ${j.id} can't be read`); }
     if (tested) return { ...tested, baseInHead: known(tested.base) && isAncestor(tested.base, head) };
   }
   return null;
@@ -255,7 +268,7 @@ export const allowRows = (ask, logOf) => (run, job, notes) => {
   if (!ROW_LOGS.has(workflow) || job.conclusion !== "failure") return null;
   if (job.steps.filter((s) => s.conclusion !== "success" && s.conclusion !== "skipped").length !== 1) { notes.push(`${job.name}: more than one step didn't succeed, so no exception can cover it`); return null; }
   let rows = null;
-  try { rows = rowsFrom(logOf(job.id)); } catch { /* unreadable stays red */ }
+  try { rows = rowsFrom(logOf(job.id)); } catch { notes.push(`${job.name}: its log can't be read`); return null; }
   if (!rows) { notes.push(`${job.name}: its log doesn't name every failed row, so it needs a clean run`); return null; }
   notes.push(`${job.name}: ${rows.failed.length} row(s) failed, ${rows.passed} passed: ${rows.failed.join("; ")}`);
   return ask({ kind: "rows", run: `${run.id} attempt ${run.attempt}`, workflow, job: job.name, passed: rows.passed, items: rows.failed });
@@ -281,7 +294,7 @@ function evaluate(repo, pr, lookBack) {
   const blocks = [];
   const ask = (wanted) => { const by = matches(signed, wanted, who, now); if (!by) blocks.push(blockFor(wanted, who)); return by; };
   const lessAllowed = less.length ? ask({ kind: "weaker", items: less }) : null;
-  const logOf = (id) => run("gh", ["api", `repos/${repo}/actions/jobs/${id}/logs`], { stdio: ["pipe", "pipe", "ignore"] });
+  const logOf = (id) => jobLog(repo, id);
   const allow = allowRows(ask, logOf);
   const since = new Date(Date.now() - 14 * 864e5).toISOString().slice(0, 10);
   const needed = [];
@@ -532,6 +545,32 @@ function selftest() {
     ["a checkout of a branch", said(checkout("/usr/bin/git").replace("refs/remotes/pull/7/merge", "refs/remotes/origin/x")), "nothing"],
     ["the line comes from a later step", said(checkout("/usr/bin/git", ["##[endgroup]"])), "nothing"],
     ["an empty log", said(""), "nothing"],
+  );
+  // A real process on a real pipe, once like a new gh, once like an old one, once without a log.
+  const coloured = `\u001b[36;1mgit version\u001b[0m\r\n${checkout("/usr/bin/git")}`;
+  const throughGh = (kind) => {
+    const dir = mkdtempSync(join(tmpdir(), "gate-gh-"));
+    try {
+      writeFileSync(join(dir, "log"), coloured);
+      writeFileSync(join(dir, "gh"), `#!/bin/sh
+case "${kind} $*" in
+  *"--allow-escape-sequences repos/o/r/actions/jobs/5/logs") flag=1 ;;
+  *" api repos/o/r/actions/jobs/5/logs") flag=0 ;;
+  *) echo "wrong call" >&2; exit 2 ;;
+esac
+if [ ${kind} = none ]; then echo "HTTP 410" >&2; exit 1; fi
+if [ ${kind} = new ] && [ $flag = 0 ]; then echo "the response contains terminal escape sequences" >&2; exit 1; fi
+if [ ${kind} = old ] && [ $flag = 1 ]; then echo "unknown flag: --allow-escape-sequences" >&2; exit 1; fi
+cat "${dir}/log"
+`, { mode: 0o755 });
+      const log = jobLog("o/r", 5, { ...process.env, PATH: `${dir}:${process.env.PATH}` });
+      return `${log === coloured} ${said(log)}`;
+    } catch (e) { return `error ${e.status}`; } finally { rmSync(dir, { recursive: true, force: true }); }
+  };
+  cases.push(
+    ["a log with colour codes, new gh", throughGh("new"), "true 7 true true"],
+    ["a log with colour codes, old gh", throughGh("old"), "true 7 true true"],
+    ["a log that is gone is an error, not an empty log", throughGh("none"), "error 1"],
   );
   let bad = 0;
   for (const [name, got, want] of cases) { if (got !== want) bad += 1; console.log(`${got === want ? "PASS" : "FAIL"}  ${name}${got === want ? "" : `: ${got}, expected ${want}`}`); }
