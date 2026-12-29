@@ -33,6 +33,10 @@
     <Compile Remove="src/**/*.cs" />
     <EmbeddedResource Remove="src/**/*" />
     <None Remove="src/**/*" />
+    <!-- The removal's own steps are a program for .NET Framework. -->
+    <Compile Remove="installer/**/*.cs" />
+    <EmbeddedResource Remove="installer/**/*" />
+    <None Remove="installer/**/*" />
   </ItemGroup>
   <ItemGroup>
     <!-- Command dispatch mapping (Feature #11) is tested from the xunit project. -->

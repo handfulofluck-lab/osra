@@ -9458,6 +9458,18 @@ abstract class AppLocalizations {
   /// **'Your child left {label}.'**
   String alertBodyGeofenceExit(String label);
 
+  /// Second sentence after 'Your child entered/left ...' when the notice came late, and it happened today.
+  ///
+  /// In en, this message translates to:
+  /// **'This was at {time}.'**
+  String alertCrossingWasAt(String time);
+
+  /// The same as alertCrossingWasAt for any other day.
+  ///
+  /// In en, this message translates to:
+  /// **'This was on {date} at {time}.'**
+  String alertCrossingWasOn(String date, String time);
+
   /// No description provided for @alertBodySocialConcern.
   ///
   /// In en, this message translates to:
