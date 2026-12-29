@@ -35,6 +35,8 @@ import 'features/rules/web_filter_p12_screen.dart' show WebFilterP12Route;
 import 'features/settings/about_screen.dart';
 import 'features/rules/screen_time_screen.dart';
 import 'features/settings/appearance_screen.dart';
+import 'features/plan/family_plan.dart';
+import 'features/plan/plan_screen.dart';
 import 'features/settings/settings_screen.dart';
 import 'features/settings/digest_prefs_screen.dart';
 import 'features/settings/notification_levels_screen.dart';
@@ -166,6 +168,13 @@ final List<RouteBase> appRoutes = [
   _childRoute('/child/:id/searches', (s, childId) => SearchSafetyScreen(childId: childId)),
   // P-22 (#1179): the grouped Settings list, behind `OSRA_UX_P22`.
   GoRoute(path: '/settings', builder: (_, __) => const SettingsScreen()),
+  // Settings and Home hide the way here while the plan is off. A link must not get past that.
+  GoRoute(
+    path: '/settings/plan',
+    redirect: (context, _) =>
+        ProviderScope.containerOf(context, listen: false).read(planEnabledProvider) ? null : '/settings',
+    builder: (_, __) => const PlanScreen(),
+  ),
   GoRoute(path: '/settings/about', builder: (_, __) => const AboutScreen()),
 
   // #1229 P-12: one entry point for the web filter. The switch decides between the
@@ -385,8 +394,8 @@ final appWideRefreshProvider = Provider<AlertsBadgeRefresh>((ref) {
   }
 
   // Social concerns keep their own resume listener: the badge's poll is started by the widget below, and the
-  // two signals answer different caches. On iOS resume we also catch up on locations and reopen the realtime
-  // channel — main's `_appRefreshProvider` did that; #1056 replaced that provider with this one, so its
+  // two signals answer different caches. On resume we also catch up on locations and reopen the realtime
+  // channel (iOS always, others when it is down) — main's `_appRefreshProvider` did that; #1056 replaced that provider with this one, so its
   // behaviour lives here.
   final lifecycle = AppLifecycleListener(
     onResume: () {
@@ -394,8 +403,10 @@ final appWideRefreshProvider = Provider<AlertsBadgeRefresh>((ref) {
       if (ref.read(authProvider).isAuthenticated) {
         unawaited(ref.read(apiClientProvider).renewSessionIfOld());
       }
-      if (defaultTargetPlatform == TargetPlatform.iOS &&
-          ref.read(authProvider).isAuthenticated) {
+      // #1867: iOS drops the channel in the background without telling us, so it is always reopened there.
+      // Elsewhere only when it is known to be down, so a quick look at another app opens nothing new.
+      final reopen = defaultTargetPlatform == TargetPlatform.iOS || ref.read(wsRetryCountProvider) != 0;
+      if (reopen && ref.read(authProvider).isAuthenticated) {
         ref.invalidate(locationProvider);
         ref.read(wsRetryCountProvider.notifier).state = 0;
         ref.invalidate(wsProvider);

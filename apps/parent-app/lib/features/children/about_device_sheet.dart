@@ -47,13 +47,16 @@ String? aboutDeviceEdition(AppLocalizations l10n, Device device) {
   };
 }
 
-/// `Android 14`, `iOS 18.1`: the system's own name and its version. Null when neither is known.
+/// `Android 14`, `iOS 18.1`, `Windows 10 (10.0.19045)`: the system's own name and its version. Null when neither is known.
 String? aboutDeviceSystem(Device device) {
   final platform = device.platform.trim();
+  if (platform.toLowerCase() == 'windows') {
+    final build = windowsBuildNumber(device.osVersion);
+    return [windowsName(device.osVersion), if (build != null) '($build)'].join(' ');
+  }
   final name = switch (platform.toLowerCase()) {
     'android' => 'Android',
     'ios' => 'iOS',
-    'windows' => 'Windows',
     'macos' => 'macOS',
     _ => platform,
   };

@@ -39,29 +39,7 @@ public static class DesktopRuntime
         if (transport is null)
         {
             services.AddSingleton<ForegroundActivityAccumulator>();
-            services.AddSingleton(serviceProvider => new TrayServerEvents
-            {
-                PairingComplete = (sessionId, ct) =>
-                {
-                    var child = serviceProvider.GetRequiredService<IChildAccountSource>();
-                    if (!child.AdoptForPairing(sessionId))
-                        serviceProvider.GetService<ILogger<TrayServerWorker>>()?.LogWarning(
-                            "Could not save the child's account choice for this pairing; the report stays not known");
-                    return Task.CompletedTask;
-                },
-                ChildAccount = (sessionId, sid, ct) =>
-                {
-                    serviceProvider.GetRequiredService<IChildAccountSource>().Stage(sessionId, sid);
-                    return Task.CompletedTask;
-                },
-                Capabilities = (userSid, report, ct) =>
-                {
-                    // osra-security#241: the service decides from its own read of the local Administrators group.
-                    var child = serviceProvider.GetRequiredService<IChildAccountSource>();
-                    serviceProvider.GetRequiredService<DesktopCapabilitiesStore>().Update(report, userSid, child.ChildSid, sid => AdministratorsGroup.LocalState(sid));
-                    return Task.CompletedTask;
-                },
-            });
+            services.AddSingleton(serviceProvider => Events(serviceProvider));
             services.AddSingleton<ITrayServerFactory, TrayPipeServerFactory>();
             services.AddSingleton<TrayServerWorker>();
             services.AddSingleton<ITrayCommandSink>(provider => provider.GetRequiredService<TrayServerWorker>());
@@ -78,6 +56,47 @@ public static class DesktopRuntime
         return services;
     }
 
+    /// <summary>What the service does with the words of a tray.</summary>
+    internal static TrayServerEvents Events(IServiceProvider provider, ServicePairing? pairing = null)
+    {
+        return new TrayServerEvents
+        {
+            Pairing = pairing,
+            // osra-security#241: the named account belongs to one pairing, so the earlier one goes. The trays' worker lets only
+            // the window that has just paired the computer name a new one, once.
+            NewPairing = Adopt,
+            ChildAccount = (sessionId, sid, _) =>
+            {
+                provider.GetRequiredService<IChildAccountSource>().Stage(sessionId, sid);
+                Adopt(sessionId);
+                return Task.CompletedTask;
+            },
+            Capabilities = (userSid, report, _) =>
+            {
+                // osra-security#241: the service decides from its own read of the local Administrators group.
+                var child = provider.GetRequiredService<IChildAccountSource>();
+                provider.GetRequiredService<DesktopCapabilitiesStore>().Update(report, userSid, child.ChildSid, sid => AdministratorsGroup.LocalState(sid));
+                return Task.CompletedTask;
+            },
+        };
+
+        void Adopt(int sessionId)
+        {
+            if (!provider.GetRequiredService<IChildAccountSource>().AdoptForPairing(sessionId))
+                provider.GetService<ILogger<TrayServerWorker>>()?.LogWarning(
+                    "Could not save the child's account choice for this pairing; the report stays not known");
+        }
+    }
+
+    /// <summary>Once for the computer, beside the pipe that every page's question comes through.</summary>
+    public static void AddPinTries(IServiceCollection services)
+    {
+        services.AddSingleton<PinTries>();
+        services.AddHostedService(provider => new PinTriesService(provider.GetRequiredService<PinTries>(),
+            provider.GetRequiredService<ApiClient>(), provider.GetRequiredService<AgentConfig>(),
+            provider.GetRequiredService<ILogger<PinTriesService>>()));
+    }
+
     private static void AddRestrictionState(IServiceCollection services)
     {
         if (services.Any(descriptor => descriptor.ServiceType == typeof(IRestrictionStore))) return;
@@ -85,21 +104,22 @@ public static class DesktopRuntime
         services.AddSingleton<DesktopRestrictionState>();
     }
 
-    public static IServiceCollection AddTray(IServiceCollection services, AgentConfig config)
+    /// <summary>#1133: no <see cref="AgentConfig"/>, no <see cref="ApiClient"/> and no <see cref="LocalRuleStore"/> here. The tray asks the service.</summary>
+    public static IServiceCollection AddTray(IServiceCollection services, bool pairingFileExists, bool allowEnvironmentOverrides)
     {
-        services.AddSingleton(config);
-        services.AddHttpClient<ApiClient>(client => client.BaseAddress = new Uri(config.ApiBase ?? AgentConfig.ProductionApiBase));
-        services.AddSingleton<LocalRuleStore>();
+        services.AddSingleton(new ServiceLink(pairingFileExists));
         services.AddSingleton<TrayConnectionState>();
         services.AddSingleton<TrayUserActions>();
         services.AddSingleton<ITrayClient, TrayPipeClient>();
         services.AddSingleton<TrayPipeClientWorker>();
         services.AddSingleton<ITrayCommandSink>(provider => provider.GetRequiredService<TrayPipeClientWorker>());
         services.AddHostedService(provider => provider.GetRequiredService<TrayPipeClientWorker>());
+        services.AddHostedService<TrayPairing>();
+        services.AddHostedService<PageReporter>();
         services.AddHostedService<ForegroundActivityReporter>();
         services.AddHostedService<DesktopCapabilitiesReporter>();
         services.AddHostedService<ScreenTimeEnforcer>();
-        if (!config.AllowEnvironmentOverrides || SosHotkey.IsEnabled)
+        if (!allowEnvironmentOverrides || SosHotkey.IsEnabled)
             services.AddHostedService<SosHotkey>();
         return services;
     }
