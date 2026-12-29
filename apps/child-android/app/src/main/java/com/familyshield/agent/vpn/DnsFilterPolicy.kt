@@ -133,7 +133,12 @@ object DnsFilterPolicy {
         // #825: a parent's block beats any rewrite; only an explicit allow outranks it. The enforcement
         // hosts are checked *after* this, so a direct query for restrict.youtube.com under a blocked
         // youtube.com sinks instead of resolving YouTube (Fable, R3 on #825).
-        config.blocked.firstOrNull { matches(name, it) }?.let { return Decision(Action.SINK, reason = "blocked_domain:$it") }
+        // #2519: pick the longest matching dotted rule so rule order never changes which canonical
+        // site is reported, and a bare dotless label cannot match an entire TLD.
+        config.blocked
+            .filter { it.contains('.') && matches(name, it) }
+            .maxByOrNull { it.length }
+            ?.let { return Decision(Action.SINK, reason = "blocked_domain:$it") }
         config.categories.entries.firstOrNull { matches(name, it.key) }?.let { return Decision(Action.SINK, reason = "category:${it.value}") }
 
         // A rewrite never targets another enforcement host, so forwarding these here cannot loop; when
@@ -165,6 +170,24 @@ object DnsFilterPolicy {
     /** DNS-label suffix match: [name] equals [domain] or ends with ".[domain]". */
     internal fun matches(name: String, domain: String): Boolean =
         name == domain || name.endsWith(".$domain")
+
+    /**
+     * #2519: canonical blocked site for alert grouping, quiet-window throttling, and the parent card.
+     * When [reason] names a dotted `blocked_domain:<rule>` that matches the queried [host] by DNS-label
+     * suffix, returns `<rule>` so `www.youtube.com`, `m.youtube.com`, and `youtube.com` share one quiet
+     * window and one daily alert. Otherwise returns the normalized [host].
+     */
+    fun blockedAlertSubject(host: String, reason: String): String {
+        val name = normalize(host)
+        if (name.isEmpty()) return ""
+        if (reason.startsWith("blocked_domain:")) {
+            val rule = normalize(reason.removePrefix("blocked_domain:"))
+            if (rule.isNotEmpty() && rule.contains('.') && matches(name, rule)) {
+                return rule
+            }
+        }
+        return name
+    }
 
     internal fun normalize(raw: String): String {
         val name = raw.trim().trimEnd('.').lowercase().removePrefix("*.")
