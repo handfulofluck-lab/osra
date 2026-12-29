@@ -42,6 +42,7 @@ import com.familyshield.agent.enforcement.IncomingRingWindow
 import com.familyshield.agent.enforcement.LockEnforcementPolicy
 import com.familyshield.agent.enforcement.LockState
 import com.familyshield.agent.enforcement.OverlayRetryBudget
+import com.familyshield.agent.enforcement.OwnPages
 import com.familyshield.agent.enforcement.PackageFacts
 import com.familyshield.agent.enforcement.RetryDecision
 import com.familyshield.agent.enforcement.VisibleBlockStep
@@ -933,7 +934,12 @@ class AccessibilityMonitorService : AccessibilityService() {
         // coverSharedProtectionScreens() so a floating dialog (such as GrantPermissionsActivity over
         // PairingActivity) is never classified with a stale PermissionController management class.
         if (event.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) {
-            event.className?.toString()?.let { lastClassByPkg[eventPkg] = it }
+            if (eventPkg == packageName) {
+                OwnPages.nameToKeep(lastClassByPkg[eventPkg], event.className?.toString(), com.familyshield.agent.commands.LockActivity.isShowing)
+                    ?.let { lastClassByPkg[eventPkg] = it }
+            } else {
+                event.className?.toString()?.let { lastClassByPkg[eventPkg] = it }
+            }
             val nextSystemUi = ShadePolicy.nextSystemUiClass(
                 current = lastClassByPkg[ShadePolicy.SHADE_PACKAGE],
                 eventPkg = eventPkg,
@@ -972,6 +978,10 @@ class AccessibilityMonitorService : AccessibilityService() {
             // osra-security#95: run lock enforcement for our own non-enforcement screens (e.g. Child Home
             // PairingActivity) before returning; LockEnforcementPolicy exempts LockActivity/PIN/Ring/SOS.
             enforceLockState(windowSnapshot(), packageName)
+            if (leftLock.lookIsDue(lastClassByPkg[packageName], com.familyshield.agent.commands.LockActivity.isShowing)) {
+                main.removeCallbacks(leftLockLook)
+                main.postDelayed(leftLockLook, OwnPages.LOOK_AFTER_MS)
+            }
             enforceLocationOffBlock(windowSnapshot(), packageName, event)
             return
         }
@@ -3289,7 +3299,19 @@ class AccessibilityMonitorService : AccessibilityService() {
         )
     }
 
-    private fun enforceLockState(snapshot: WindowSnapshot, fallbackPackage: String?) {
+    private val leftLock = OwnPages.LeftLock()
+
+    private val leftLockLook = Runnable {
+        if (!isRunning) return@Runnable
+        val snapshot = windowSnapshot()
+        val lockShowing = com.familyshield.agent.commands.LockActivity.isShowing
+        if (OwnPages.LeftLock.lockComesBack(snapshot.activePackage, packageName, lastClassByPkg[packageName], lockShowing)) {
+            enforceLockState(snapshot, packageName, ownPageUnknown = true)
+        }
+    }
+
+    /** [ownPageUnknown] = the page of ours in front isn't Lock's, whatever its last name was. */
+    private fun enforceLockState(snapshot: WindowSnapshot, fallbackPackage: String?, ownPageUnknown: Boolean = false) {
         val mode = effectiveLockMode()
         if (!LockEnforcementPolicy.isLockingMode(mode)) {
             clearLockBackstop()
@@ -3301,7 +3323,7 @@ class AccessibilityMonitorService : AccessibilityService() {
         // Issue #1183: parent-configured always-allowed apps stay usable while locked, while any
         // non-allowed app (alone or alongside an allowed app in split-screen/PiP) still raises lock.
         val alwaysAllowed = rules.cachedRules()?.alwaysAllowedApps?.toSet().orEmpty()
-        val ownWindowClass = resolveOwnLockWindowClass()
+        val ownWindowClass = resolveOwnLockWindowClass().takeUnless { ownPageUnknown } ?: LockEnforcementPolicy.UNKNOWN_OWN_WINDOW_CLASS.takeIf { ownPageUnknown }
         val protectedOwnScreenShowing = GuardGateState.showing || SosActivity.isShowing
         var shouldRaise = LockEnforcementPolicy.shouldReraise(
             mode,
