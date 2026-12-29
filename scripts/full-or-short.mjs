@@ -33,7 +33,7 @@ export const ORDINARY = {
   ],
   "child-android.yml": [
     /^apps\/child-android\/app\/src\/(main|test|androidTest|testDebug|testFull)\/java\/.*\.(kt|java)$/,
-    /^apps\/child-android\/app\/src\/main\/res\/(values|drawable|layout|raw|font|color|anim|mipmap)[a-z0-9A-Z+-]*\//,
+    /^apps\/child-android\/app\/src\/main\/res\/((values|drawable|layout|color|anim|mipmap)[a-z0-9A-Z+-]*\/[^/]+\.(xml|png|webp)|font\/[^/]+\.ttf|raw\/[^/]+\.(wav|mp3|ogg))$/,
     /^apps\/child-android\/.*\.md$/,
   ],
   "agent-desktop.yml": [
@@ -42,12 +42,24 @@ export const ORDINARY = {
     /^apps\/child-android\/app\/src\/main\/java\/com\/familyshield\/agent\/security\/(PinLockout|TamperAlertWorker)\.kt$/,
   ],
   "parent-app.yml": [
-    /^apps\/parent-app\/(lib|test)\//,
+    /^apps\/parent-app\/(lib|test)\/.*\.(dart|arb|png)$/,
     /^apps\/parent-app\/.*\.md$/,
-    /^packages\/shared-types\/src\//,
+    /^packages\/shared-types\/src\/.*\.ts$/,
     /^services\/api\/src\/routes\/alerts\.ts$/,
   ],
 };
+
+/**
+ * Source that is always full, looked at before ORDINARY (Codex on #2545, 8186306004). By words in the file's name or
+ * folders, so a new file about the same thing is full too: account access, which server an app talks to, and what decides
+ * about variants, updates and installers. Lock, blocking and SOS are open for Ahmed: with them 69% of the long minutes
+ * stay, without them 50% (changes on main, 15 to 29 December). Either way the full tests run before every merge. A word too many costs minutes, never a test.
+ */
+export const SENSITIVE = [
+  /auth|login|sign_?(in|up|out)|session|password|passkey|mfa|recovery|two_?(step|factor)|pin(?![a-z])|pin_|Pin[A-Z]|pairing|token|credential|keychain|keystore/i,
+  /manifest|flavou?r|variant|update|release|installer|entitlement|environment|(^|[/_])env|config|api_?base/i,
+  /^apps\/parent-app\/lib\/api\/client\.dart$/, // reads API_BASE and carries the sign-in
+];
 
 /** `files` = what changed, or null when nobody could read it. `globs` = the workflow's own path list. */
 export function fullOrShort({ workflow, event, fork, files, globs }) {
@@ -58,7 +70,9 @@ export function fullOrShort({ workflow, event, fork, files, globs }) {
   if (!ordinary || !globs?.length) return { full: true, why: `no rule for ${workflow}` };
   const mine = files.filter((f) => covered(f, globs));
   if (!mine.length) return { full: true, why: "none of the changed files is known to this workflow" };
-  const special = mine.filter((f) => !ordinary.some((r) => r.test(f)));
+  // The old product name stands in every path and holds one of the words.
+  const plain = (f) => f.replace(/family_?shield/gi, "");
+  const special = mine.filter((f) => SENSITIVE.some((r) => r.test(plain(f))) || !ordinary.some((r) => r.test(f)));
   if (special.length) return { full: true, why: `more than ordinary source changed: ${special.slice(0, 5).join(", ")}${special.length > 5 ? ` and ${special.length - 5} more` : ""}` };
   return { full: false, why: `only ordinary source, test and text files changed (${mine.length})` };
 }
@@ -112,6 +126,7 @@ function selftest() {
     ["only foreign files", ask(A, "docs/x.md"), true],
     ["an unknown workflow", fullOrShort({ workflow: "x.yml", event: "pull_request", fork: false, files: [kt], globs: ["**"] }).full, true],
     ["a path list that can't be read", ask(A, kt, { globs: undefined }), true],
+    ["one sensitive file among ordinary ones", ask(A, [kt, "apps/child-android/app/src/main/java/com/x/ParentPinStore.kt"]), true],
     ["one special file among ordinary ones", ask(A, [kt, "apps/child-android/app/build.gradle.kts"]), true],
     ...[
       [A, "apps/child-android/gradle.properties"], [A, "apps/child-android/gradle/libs.versions.toml"], [A, "apps/child-android/app/proguard-rules.pro"],
@@ -122,10 +137,17 @@ function selftest() {
       [W, "apps/agent-desktop/installer/OSRA.wxs"], [W, "apps/agent-desktop/src/OSRA/OSRA.csproj"], [W, "apps/agent-desktop/tests/run-windows-tray.ps1"], [W, "apps/agent-desktop/global.json"], [W, "scripts/windows-release/sign-msi.ps1"],
       [I, "apps/child-ios/project.yml"], [I, "apps/child-ios/App/OSRAAgent.entitlements"], [I, "apps/child-ios/App/Info.plist"], [I, "apps/child-ios/MacAgent/Package.swift"], [I, "apps/child-ios/Package.swift"], [I, "apps/child-ios/scripts/live-api.mjs"],
       ...[A, P, W, I].map((w) => [w, `.github/workflows/${w}`]),
+      // Codex on #2545 (8186306004): each of these alone was short.
+      [A, "apps/child-android/app/src/test/java/com/familyshield/agent/PlayMergedManifestTest.kt"], [A, "apps/child-android/app/src/testFull/java/com/familyshield/agent/update/FullUpdatePolicyTest.kt"],
+      [W, "apps/agent-desktop/tests/FamilyShield.Agent.Tests/Installer625Tests.cs"], [W, "apps/agent-desktop/tests/FamilyShield.Agent.Tests/ReleaseConfigurationTests.cs"],
+      [P, "apps/parent-app/lib/api/client.dart"], [P, "apps/parent-app/lib/api/mfa_reset_api.dart"],
+      [P, "apps/parent-app/test/new-build.sh"], [P, "packages/shared-types/src/new.bin"], [A, "apps/child-android/app/src/main/res/raw/new.bin"],
+      [P, "apps/parent-app/lib/features/auth/login_page.dart"], [A, "apps/child-android/app/src/main/java/com/familyshield/agent/security/PinLockout.kt"],
+      [I, "apps/child-ios/App/PairingCodeInput.swift"], [A, "apps/child-android/app/src/main/java/com/familyshield/agent/data/TokenStore.kt"],
     ].map(([w, f]) => [`${w}: ${f}`, ask(w, f), true]),
     ...[
       [P, "apps/parent-app/lib/l10n/app_ar.arb"], [P, "apps/parent-app/test/a_test.dart"], [P, "services/api/src/routes/alerts.ts"],
-      [W, "apps/agent-desktop/Services/LockOverlay.cs"], [W, "apps/agent-desktop/Resources/AgentStrings.ar.resx"],
+      [W, "apps/agent-desktop/Services/TrayMenu.cs"], [W, "apps/agent-desktop/tests/FamilyShield.Agent.Tests/TrayMenuTests.cs"], [P, "apps/parent-app/lib/features/home/clock_label.dart"], [A, "apps/child-android/app/src/main/java/com/familyshield/agent/social/SendingPace.kt"], [W, "apps/agent-desktop/Resources/AgentStrings.ar.resx"],
       [I, "apps/child-ios/App/A.swift"], [I, "apps/child-ios/MacAgent/Sources/X/A.swift"], [I, "services/api/src/routes/devices.ts"], [I, "apps/parent-app/ios/Runner/Info.plist"],
       [A, "apps/child-android/app/src/main/res/values-ar/strings.xml"], [A, "apps/child-android/app/src/androidTest/java/A.kt"],
     ].map(([w, f]) => [`${w}: ${f}`, ask(w, f), false]),
