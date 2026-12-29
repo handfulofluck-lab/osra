@@ -3,7 +3,7 @@ import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import { z } from "zod";
 import { prisma } from "../db.js";
 import { storeAlertOnce, type StoredAlert } from "../lib/alerts.js";
-import { geofenceTransition, pickTransitionPair, type GeofencePoint } from "../lib/geo.js";
+import { crossingsToTell, pingsInOrder, type GeofencePoint } from "../lib/geo.js";
 import { publishChildRules } from "../lib/ruleSync.js";
 import { refreshOpenSosLocation } from "../lib/sosLocation.js";
 import { publishFamilyEvent } from "../realtime/gateway.js";
@@ -115,6 +115,9 @@ function formatStaleGap(minutes: number): string {
   return rest === 0 ? `${hours} h` : `${hours} h ${rest} min`;
 }
 
+/** From this delay on, a notice says when the arrival or departure was. */
+const LATE_CROSSING_MINUTES = 10;
+
 type GeofenceContext = { fences: Geofence[]; previous: LocationPing | null };
 
 /** What a crossing is judged against. Read before the upload is saved: afterwards the newest row is the upload itself. */
@@ -185,9 +188,9 @@ async function storeAlertOrGoOn(
 /**
  * Store geofence transitions in the same transaction as the new fixes.
  *
- * `upload` is the batch as received, in whatever order the agent sent it: `pickTransitionPair` sorts
- * it and chooses the two pings to judge, so an unordered `mem + stored` upload is read from its
- * newest ping (issue #243 review, F2).
+ * `upload` is the batch as received, in whatever order the agent sent it: `pingsInOrder` sorts it (issue #243
+ * review, F2). Everything up to the newest stored ping was judged when it was stored, so that ping is the lasting
+ * record of how far the places were judged (#2325).
  */
 async function storeGeofenceTransitions(
   tx: Prisma.TransactionClient,
@@ -200,24 +203,31 @@ async function storeGeofenceTransitions(
   log: FastifyRequest["log"],
 ) {
   const dispatch: Array<() => Promise<void>> = [];
-  // Issue #243: `null` means the upload is not newer than what is stored; `{ baseline: true }` means
-  // there is no `before` at all (first ping ever, or retention deleted the history). Neither raises
-  // an alert, and neither fires the school-routine nudge.
-  const pair = pickTransitionPair(previous, upload, receivedAt);
-  if (!pair || "baseline" in pair) return dispatch;
+  const pings = pingsInOrder(previous, upload, receivedAt);
   let device: string | null | undefined;
-  for (const fence of fences) {
-    const transition = geofenceTransition(pair.before, pair.now, fence);
-    if (transition.kind !== "entered" && transition.kind !== "exited") continue;
-    const entered = transition.kind === "entered";
+  for (const fence of fences) for (const crossing of crossingsToTell(pings, fence, receivedAt)) {
+    const entered = crossing.kind === "entered";
+    // Feature #23: nudge rule sync for a routine entrance only after the ping commits. Only while the child is there,
+    // and also when the parent wants no notice about the arrival.
+    if (entered && crossing.newest && fence.routineId) {
+      dispatch.push(() => publishChildRules(childId, "geofence_routine"));
+    }
     const notifyEnter = entered && fence.notifyOnEnter;
     const notifyExit = !entered && fence.notifyOnExit;
     if (!notifyEnter && !notifyExit) continue;
     if (device === undefined) device = await nameAmongSeveral(tx, childId, deviceId);
     const title = `${entered ? "Entered" : "Left"} ${fence.label}${device ? ` · ${device}` : ""}`;
-    const gapNote = transition.gapMinutes === null
+    const gapNote = crossing.gapMinutes === null
       ? ""
-      : ` No location for ${formatStaleGap(transition.gapMinutes)} before this.`;
+      : ` No location for ${formatStaleGap(crossing.gapMinutes)} before this.`;
+    // #243: an old crossing is never told as if it were fresh.
+    const lateMinutes = Math.floor((receivedAt.getTime() - crossing.ms) / 60000);
+    const late = lateMinutes >= LATE_CROSSING_MINUTES;
+    const lateNote = late ? ` This was ${formatStaleGap(lateMinutes)} before the phone could report it.` : "";
+    const ages = {
+      ...(crossing.gapMinutes === null ? {} : { gapMinutes: crossing.gapMinutes }),
+      ...(late ? { crossedAt: new Date(crossing.ms).toISOString() } : {}),
+    };
     const announce = await storeAlertOrGoOn(tx, log, () => storeAlertOnce({
       childId,
       familyId,
@@ -225,31 +235,28 @@ async function storeGeofenceTransitions(
       severity: "info",
       category: "geofence",
       title,
-      body: `${title} (geofence "${fence.label}", ${fence.radiusM} m radius).${gapNote}`,
+      body: `${title} (geofence "${fence.label}", ${fence.radiusM} m radius).${gapNote}${lateNote}`,
       bodyKey: entered ? "alertBodyGeofenceEnter" : "alertBodyGeofenceExit",
       params: {
         label: fence.label,
         radiusM: fence.radiusM,
         // An app that doesn't know this param goes on showing its sentence without the device.
         ...(device ? { device } : {}),
-        ...(transition.gapMinutes === null ? {} : { gapMinutes: transition.gapMinutes }),
+        ...ages,
       },
       // Privacy (Claude's #242 review): the alert names the fence, never the child's position. A
       // geofence crossing used to carry lat/lng in metadata, and Alert rows are not touched by the
       // retention job — so exact coordinates would have outlived the 30-day location window this PR
       // introduces, contradicting the consent copy. The fence's own position is in `Geofence`.
-      // Issue #243 adds only the age of the previous position, in minutes — still no coordinates.
+      // Issue #243 adds only the age of the previous position, in minutes, and #2325 the time of a
+      // crossing that was reported late — still no coordinates.
       metadata: {
         geofenceId: fence.id,
         label: fence.label,
-        ...(transition.gapMinutes === null ? {} : { gapMinutes: transition.gapMinutes }),
+        ...ages,
       },
     }, tx));
     if (announce) dispatch.push(announce);
-    // Feature #23: nudge rule sync for a routine entrance only after the ping commits.
-    if (entered && fence.routineId) {
-      dispatch.push(() => publishChildRules(childId, "geofence_routine"));
-    }
   }
   return dispatch;
 }
