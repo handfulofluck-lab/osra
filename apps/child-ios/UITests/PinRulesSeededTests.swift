@@ -395,4 +395,26 @@ final class PinRulesSeededTests: XCTestCase {
                         + "the gate still says \"\(locked)\"")
         XCTAssertNotEqual(now, Optional(locked), "the countdown did not move between the two taps")
     }
+
+    /// #749 (catalogue KN02): opening Re-pair from Status shows Cancel; tapping it returns to Status
+    /// with the old pairing intact and never unpairs the phone.
+    func testRepairFormCancelReturnsToStatusWithPairingIntact() {
+        let app = launchSeeded()
+        setUpPin(app)
+        openGate(in: app)
+
+        type(goodPin, into: app.secureTextFields["pin.gate"], in: app)
+        app.buttons["pin.continue"].tap()
+
+        let pair = app.buttons["pair.button"]
+        XCTAssertTrue(pair.waitForExistence(timeout: 10), "the re-pair form did not open after the parent PIN")
+        let cancel = app.buttons["pair.cancel"]
+        XCTAssertTrue(cancel.waitForExistence(timeout: 5), "the re-pair form has no Cancel button (#749)")
+        XCTAssertTrue(waitForHittable(cancel, timeout: 5), "the re-pair Cancel button never became hittable")
+        cancel.tap()
+
+        XCTAssertTrue(app.staticTexts["status.paired"].waitForExistence(timeout: 10),
+                      "Cancel on the re-pair form did not return to the status screen")
+        XCTAssertFalse(pair.exists, "the re-pair form remained visible after Cancel")
+    }
 }
