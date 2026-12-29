@@ -1079,7 +1079,7 @@ account without a password; and a removal during a lock. Three programs try all 
 Windows' three programs and the desktop, also while the page and its helper start again after a crash and at a later lock: one
 of the same person with ordinary rights and one in a second standard account must get no right at all. The third runs as
 administrator and gets some. That is **not a pass but the known limit**: whoever is an administrator can switch OSRA off anyway.
-The resolution is changed while the page is on its own desktop: it covers the whole screen within two seconds, and what is typed stays.
+The page of a used-up day comes there too, and goes when a parent gives more time. The resolution is changed while the page is on its own desktop: it covers the whole screen within two seconds, and what is typed stays.
 The same script has a second part (`-Part lock-help`, a job of its own): Windows doesn't let its three programs come to the
 page. The value `LockPageNotes` in `HKLM\SOFTWARE\OSRA`, which only an administrator can write, says how many of them still
 may, so every run has the refusal from the start and the one in the middle. The page then speaks by itself and has number keys;
@@ -1095,7 +1095,10 @@ computer gets an answer from the service with the server out of reach, and says 
 stays for a wrong PIN and without the service, and opens for the PIN from before the update.
 It is still the same window after the screen time has been checked, once a minute. A standard account tries to read,
 write, delete and copy the file, before the update (it must get a yes, or the check proves nothing) and after it. The PIN
-pages share one count: the fifth wrong PIN has a wait of a minute, which a restart of the service does not end. The removal
+pages share one count: the fifth wrong PIN has a wait of a minute, which a restart of the service does not end. A
+store in the account's own folder must go, and must not decide about a page. A used-up daily limit
+must show the page until a parent gives more time, and again when that is used too; also for a program that starts in a
+time zone where it is another day. The run writes down whether a standard account may change the time zone. The removal
 must leave nothing in the folder. An OSRA folder that was there before the installation stays, empty: Windows
 Installer removes only what it made. So the script begins without one. The desktop there belongs to an administrator, and nothing is paired with the real server:
 pairing and the PIN in the child's own standard account are step 2 of the check by hand.
