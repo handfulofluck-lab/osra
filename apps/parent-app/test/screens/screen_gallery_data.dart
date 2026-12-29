@@ -294,6 +294,13 @@ class GalleryFamily {
         ...extra,
       };
 
+  /// A parent withdrew consent for the child. Without a name it is "the family owner".
+  Map<String, dynamic> consentWithdrawn(String? who) => alert('al-consent', 'critical', 'tamper', const Duration(minutes: 20), metadata: {
+        'type': 'consent_withdrawn',
+        'bodyKey': who == null ? 'alertBodyConsentWithdrawnNoName' : 'alertBodyConsentWithdrawn',
+        'bodyParams': {if (who != null) 'who': who, 'childName': 'Maya'},
+      });
+
   Map<String, dynamic> get sosAlert => alert('al-sos', 'critical', 'sos', const Duration(minutes: 6), metadata: {
         'bodyKey': 'alertBodySos',
         'lat': '25.2048',
