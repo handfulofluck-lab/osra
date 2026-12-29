@@ -94,7 +94,9 @@ internal static class Screen
         ["with", var pid, var desktop] => WithRightsOf(int.Parse(pid), desktop),
         ["names", .. var file] => WriteNames(string.Join(' ', file)),
         ["thread", var pid] => new { list = ListOfFirstThread(int.Parse(pid)) },
-        ["click", .. var name] => OnInput(() => ClickOn(string.Join(' ', name))),
+        // Only a button: a PIN field with one digit in it has the same text as the key for that digit.
+        ["click", .. var name] => OnInput(() => ClickOn((_, part) => IsButton(part) && Read(part) == string.Join(' ', name))),
+        ["field"] => OnInput(() => ClickOn((window, part) => IsField(part) && ProgramOf(PidOf(window)) == "OSRA")),
         ["focus"] => OnInput(Focus),
         ["watch"] => WatchForNote(),
         ["watched"] => Watched(),
@@ -335,15 +337,14 @@ internal static class Screen
     }
 
     /// <summary>A real click with the mouse, in the middle of the button with these words.</summary>
-    private static object ClickOn(string name)
+    private static object ClickOn(Func<IntPtr, IntPtr, bool> wanted)
     {
         var (done, on) = (false, false);
         EnumDesktopWindows(IntPtr.Zero, (window, _) =>
         {
             EnumChildWindows(window, (part, _) =>
             {
-                // Only a button: a PIN field with one digit in it has the same text as the key for that digit.
-                if (done || !IsWindowVisible(part) || !IsButton(part) || Read(part) != name) return true;
+                if (done || !IsWindowVisible(part) || !wanted(window, part)) return true;
                 GetWindowRect(part, out var box);
                 on = IsWindowEnabled(part);
                 done = SetCursorPos((box.Left + box.Right) / 2, (box.Top + box.Bottom) / 2);
@@ -699,11 +700,14 @@ internal static class Screen
         return wrong is null ? answer! : throw wrong;
     }
 
-    private static bool IsButton(IntPtr window)
+    private static bool IsButton(IntPtr window) => IsA(window, "BUTTON");
+    private static bool IsField(IntPtr window) => IsA(window, "EDIT");
+
+    private static bool IsA(IntPtr window, string what)
     {
         var kind = new StringBuilder(256);
         GetClassName(window, kind, 256);
-        return kind.ToString().Contains("BUTTON", StringComparison.OrdinalIgnoreCase);
+        return kind.ToString().Contains(what, StringComparison.OrdinalIgnoreCase);
     }
 
     private static string Read(IntPtr window)

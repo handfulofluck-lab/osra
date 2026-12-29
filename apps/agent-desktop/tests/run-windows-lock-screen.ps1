@@ -578,7 +578,20 @@ try {
         $ours = Wait-Until 10 { Test-TrayPage }; $took = [Math]::Round($since.Elapsed.TotalSeconds, 1)
         Assert-Ok "after it our page is in front within ten seconds ($took s after the last button)" ($ours -and $took -le 10)
         Assert-Ok 'and the service says so' (Wait-Until 5 { (Get-Record).inFront -eq $true })
-        Start-Sleep 5; Assert-Ok 'and it stays there' (Test-TrayPage)
+        Start-Sleep 5; $kept = Test-TrayPage; Assert-Ok 'and it stays there' $kept
+        # In some runs the three rows above are red (osra-security#241). These two come at once, before anything else can change
+        # what was there. First the page that families get. Mutant: show it on this desktop.
+        Remove-ItemProperty HKLM:\SOFTWARE\OSRA LockPageOnItsOwnDesktop
+        Assert-Page 'right after it, switched on' 10
+        Set-ItemProperty HKLM:\SOFTWARE\OSRA LockPageOnItsOwnDesktop 0 -Type DWord
+        $null = Wait-Until 20 { (Get-Record).page -eq 'tray' -and @(Get-Pages).Count -eq 0 }
+        Write-Host "  measured: the tray's page was in front before that $kept, and after it $(Wait-Until 5 { Test-TrayPage })"
+        # Then what a parent does on the tray's page: one click into the PIN field, then a number. Without the
+        # front nothing is typed, because it would go to another program. Mutant: a page that a click doesn't bring to the front.
+        Start-Sleep 3 # the field is shut for two seconds after a switch between desktops
+        $hit = (Ask 'field').done; $front = Wait-Until 5 { Test-TrayPage }
+        if ($front) { $null = Ask 'type 60 35' }
+        Assert-Ok "and after one click into the PIN field a number arrives there (field found $hit, in front $front)" ($hit -and $front -and (Wait-Until 5 { (Get-NumberCount (Get-Front)) -eq 1 }))
         $unlock = Send-Command 'unlock'; $null = Wait-Receipt $unlock 'ok'
         # An ordinary program over the whole screen, Windows' Settings, and an ordinary app that runs in the same program as
         # Windows' own first page. Mutants: leave our page behind one of them; make an exception for that program's name.
@@ -599,7 +612,12 @@ try {
             if (-not $full) { $null = Ask 'type 1500 5B+26' }
             $front = Get-Front; $size = "$(if ($front.program -eq $app) { "$($front.width) x $($front.height)" })"
             # The app of Windows is as large as it gets, above the taskbar.
-            Assert-Ok "$row check, large enough ($size)" ($there -and $size -and $front.width -ge 1000 -and $front.height -ge $(if ($full) { 768 } else { 700 }))
+            $large = [bool]($there -and $size -and $front.width -ge 1000 -and $front.height -ge $(if ($full) { 768 } else { 700 }))
+            Assert-Ok "$row check, large enough ($size)$(if (-not $large) { '. It was not in front at that size, so Lock was not asked for and this says nothing about it' })" $large
+            if (-not $large) {
+                Get-Process msedge, SystemSettings, WWAHost -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
+                continue
+            }
             $lock = Send-Command 'lock'; $null = Wait-Until 90 { (Get-Record).page -ne '(none)' }
             Assert-Ok "$row front" (Wait-Until 10 { Test-TrayPage })
             Assert-Ok "$row report" ((Wait-Until 5 { (Get-Record).inFront -eq $true }) -and (Wait-Receipt $lock 'ok' 40))
