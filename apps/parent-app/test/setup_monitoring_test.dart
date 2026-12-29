@@ -11,6 +11,7 @@ import 'package:familyshield_parent/features/social/social_screen.dart'
 import 'package:familyshield_parent/l10n/app_localizations.dart';
 import 'package:familyshield_parent/theme/app_theme.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'fake_api_client.dart';
@@ -79,6 +80,34 @@ void main() {
         await tester.pump(const Duration(milliseconds: 50));
       }
     }
+  }
+
+  for (final locale in AppLocalizations.supportedLocales) {
+    testWidgets('app names are whole on a small phone at 200 % text ($locale)',
+        (tester) async {
+      await pump(tester, locale: locale, textScale: 2);
+      for (final app in kSocialApps) {
+        final name = find.descendant(
+          of: find.byKey(ValueKey('setupMonitoring_${app.appKey}')),
+          matching: find.text(app.label),
+        );
+        await tester.scrollUntilVisible(name, 200,
+            scrollable: find.byType(Scrollable).first);
+        final text = tester.renderObject<RenderParagraph>(
+            find.descendant(of: name, matching: find.byType(RichText)));
+        expect(text.didExceedMaxLines, isFalse, reason: '${app.label} ends in "…"');
+        expect(text.overflow, isNot(TextOverflow.ellipsis), reason: app.label);
+        // No word is broken: every word stands in one box.
+        for (final word in RegExp(r'[^ ]+').allMatches(app.label)) {
+          final tops = text
+              .getBoxesForSelection(TextSelection(
+                  baseOffset: word.start, extentOffset: word.end))
+              .map((box) => box.top.round())
+              .toSet();
+          expect(tops, hasLength(1), reason: '"${word[0]}" is split');
+        }
+      }
+    });
   }
 
   testWidgets('every supported app is offered, and every one starts ticked',
@@ -253,9 +282,9 @@ void main() {
                 find.byKey(const ValueKey('setupMonitoring_whatsapp')))
             .value,
         isTrue);
-    expect(tester.widget<Text>(find.text('WhatsApp')).maxLines, 1);
-    expect(tester.widget<Text>(find.text('WhatsApp')).overflow,
-        TextOverflow.ellipsis);
+    // A name is never cut off, it goes on to a second line.
+    expect(tester.widget<Text>(find.text('WhatsApp')).maxLines, isNull);
+    expect(tester.widget<Text>(find.text('WhatsApp')).overflow, isNull);
     expect(
         tester
             .widget<CheckboxListTile>(
