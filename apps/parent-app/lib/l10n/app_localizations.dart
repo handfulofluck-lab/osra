@@ -1650,6 +1650,24 @@ abstract class AppLocalizations {
   /// **'{who} confirmed a date of birth that ends OSRA for {child}. Rules, Lock, location, alerts and SOS no longer work on {child}\'s devices.'**
   String alertBodyProtectionEnded(String who, String child);
 
+  /// No description provided for @alertTitleConsentWithdrawn.
+  ///
+  /// In en, this message translates to:
+  /// **'OSRA has stopped for {child}'**
+  String alertTitleConsentWithdrawn(String child);
+
+  /// No description provided for @alertBodyConsentWithdrawn.
+  ///
+  /// In en, this message translates to:
+  /// **'{who} withdrew consent for {child}. SOS, alerts, location, rules and Lock stop working on {child}\'s devices. OSRA collects no new data about {child}. Data collected before isn\'t deleted by this. {who} can give consent again in the OSRA app, and then OSRA starts again.'**
+  String alertBodyConsentWithdrawn(String who, String child);
+
+  /// No description provided for @alertBodyConsentWithdrawnNoName.
+  ///
+  /// In en, this message translates to:
+  /// **'The family owner withdrew consent for {child}. SOS, alerts, location, rules and Lock stop working on {child}\'s devices. OSRA collects no new data about {child}. Data collected before isn\'t deleted by this. The family owner can give consent again in the OSRA app, and then OSRA starts again.'**
+  String alertBodyConsentWithdrawnNoName(String child);
+
   /// No description provided for @p04AddTitle.
   ///
   /// In en, this message translates to:
@@ -5826,6 +5844,66 @@ abstract class AppLocalizations {
   /// **'{n, plural, =1{Last location: {coords}, more than 1 hour ago} other{Last location: {coords}, more than {n} hours ago}}'**
   String alertSosWhereHours(int n, String coords);
 
+  /// #2027: start of the SOS notification below its title 'SOS pressed', when the SOS was pressed today. Short, because a closed notification shows one line. A text of its own, not built from alertSosPressedWhen.
+  ///
+  /// In en, this message translates to:
+  /// **'At {time}.'**
+  String alertSosBannerToday(String time);
+
+  /// #2027: start of the SOS notification below its title 'SOS pressed', when the SOS was pressed today and it reached OSRA late. Short, because a closed notification shows one line. A text of its own, not built from alertSosPressedWhen.
+  ///
+  /// In en, this message translates to:
+  /// **'At {time}. Arrived late.'**
+  String alertSosBannerTodayLate(String time);
+
+  /// #2027: start of the SOS notification below its title 'SOS pressed', when the SOS was pressed yesterday. Short, because a closed notification shows one line. A text of its own, not built from alertSosPressedWhen.
+  ///
+  /// In en, this message translates to:
+  /// **'Yesterday at {time}.'**
+  String alertSosBannerYesterday(String time);
+
+  /// #2027: start of the SOS notification below its title 'SOS pressed', when the SOS was pressed yesterday and it reached OSRA late. Short, because a closed notification shows one line. A text of its own, not built from alertSosPressedWhen.
+  ///
+  /// In en, this message translates to:
+  /// **'Yesterday at {time}. Arrived late.'**
+  String alertSosBannerYesterdayLate(String time);
+
+  /// #2027: start of the SOS notification below its title 'SOS pressed', when the SOS was pressed on an earlier day. Short, because a closed notification shows one line. A text of its own, not built from alertSosPressedWhen.
+  ///
+  /// In en, this message translates to:
+  /// **'{date} at {time}.'**
+  String alertSosBannerDate(String date, String time);
+
+  /// #2027: start of the SOS notification below its title 'SOS pressed', when the SOS was pressed on an earlier day and it reached OSRA late. Short, because a closed notification shows one line. A text of its own, not built from alertSosPressedWhen.
+  ///
+  /// In en, this message translates to:
+  /// **'{date} at {time}. Arrived late.'**
+  String alertSosBannerDateLate(String date, String time);
+
+  /// #2027: as alertSosBannerToday, when only the arrival of the SOS is known. Never 'pressed', and no 'late'.
+  ///
+  /// In en, this message translates to:
+  /// **'Received at {time}.'**
+  String alertSosReceivedToday(String time);
+
+  /// #2027: as alertSosBannerYesterday, when only the arrival of the SOS is known. Never 'pressed', and no 'late'.
+  ///
+  /// In en, this message translates to:
+  /// **'Received yesterday at {time}.'**
+  String alertSosReceivedYesterday(String time);
+
+  /// #2027: as alertSosBannerDate, when only the arrival of the SOS is known. Never 'pressed', and no 'late'.
+  ///
+  /// In en, this message translates to:
+  /// **'Received {date} at {time}.'**
+  String alertSosReceivedDate(String date, String time);
+
+  /// #2027: the open alert, when only the arrival of an SOS is known, for example because the phone was restarted while it waited. Never 'pressed'. {when} as in alertSosPressedWhen.
+  ///
+  /// In en, this message translates to:
+  /// **'SOS received {when}.'**
+  String alertSosReceivedWhen(String when);
+
   /// No description provided for @alertSosLocationNoTime.
   ///
   /// In en, this message translates to:
@@ -9380,6 +9458,18 @@ abstract class AppLocalizations {
   /// **'Your child left {label}.'**
   String alertBodyGeofenceExit(String label);
 
+  /// Second sentence after 'Your child entered/left ...' when the notice came late, and it happened today.
+  ///
+  /// In en, this message translates to:
+  /// **'This was at {time}.'**
+  String alertCrossingWasAt(String time);
+
+  /// The same as alertCrossingWasAt for any other day.
+  ///
+  /// In en, this message translates to:
+  /// **'This was on {date} at {time}.'**
+  String alertCrossingWasOn(String date, String time);
+
   /// No description provided for @alertBodySocialConcern.
   ///
   /// In en, this message translates to:
@@ -11318,6 +11408,12 @@ abstract class AppLocalizations {
   /// **'The two PINs don\'t match.'**
   String get resetPinMismatch;
 
+  /// On Reset PIN for an iPhone, just above the button. button is the text of that button (commandResetPin).
+  ///
+  /// In en, this message translates to:
+  /// **'Open OSRA Kids on your child\'s iPhone, then tap \"{button}\" here.'**
+  String resetPinOpenIphone(String button);
+
   /// No description provided for @resetPinProof.
   ///
   /// In en, this message translates to:
@@ -11419,6 +11515,96 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Your child\'s phone is no longer connected. Pair it again first.'**
   String get resetPinNotPaired;
+
+  /// In place of the error when a parent removes a device or a child, or deletes the account, within 24 hours of a completed reset of two-step verification.
+  ///
+  /// In en, this message translates to:
+  /// **'Two-step verification was reset on your account. To protect your family, you can do this after {time}.'**
+  String waitAfterReset(String time);
+
+  /// Home page, while a family waits seven days for its deletion (#2400).
+  ///
+  /// In en, this message translates to:
+  /// **'Your family will be deleted on {time}'**
+  String familyDeletionTitle(String time);
+
+  /// No description provided for @familyDeletionMine.
+  ///
+  /// In en, this message translates to:
+  /// **'Somebody with your password asked for this on the web. If you don\'t want it, cancel it here.'**
+  String get familyDeletionMine;
+
+  /// No description provided for @familyDeletionByOwner.
+  ///
+  /// In en, this message translates to:
+  /// **'The owner asked for this on the web. If it surprises you, talk to the owner or cancel it here.'**
+  String get familyDeletionByOwner;
+
+  /// No description provided for @familyDeletionOwnerOnly.
+  ///
+  /// In en, this message translates to:
+  /// **'The owner asked for this again on the web. This time only the owner can cancel. If you think the owner didn\'t ask for it, write to {email}.'**
+  String familyDeletionOwnerOnly(String email);
+
+  /// No description provided for @familyDeletionCancel.
+  ///
+  /// In en, this message translates to:
+  /// **'Cancel the deletion'**
+  String get familyDeletionCancel;
+
+  /// No description provided for @familyDeletionCancelled.
+  ///
+  /// In en, this message translates to:
+  /// **'The deletion is cancelled'**
+  String get familyDeletionCancelled;
+
+  /// No description provided for @familyDeletionCancelledMine.
+  ///
+  /// In en, this message translates to:
+  /// **'Nothing was deleted. If you didn\'t ask for it, somebody knows your password. Choose a new one now.'**
+  String get familyDeletionCancelledMine;
+
+  /// No description provided for @familyDeletionNothingDeleted.
+  ///
+  /// In en, this message translates to:
+  /// **'Nothing was deleted.'**
+  String get familyDeletionNothingDeleted;
+
+  /// No description provided for @familyDeletionTooLate.
+  ///
+  /// In en, this message translates to:
+  /// **'This can\'t be cancelled any more'**
+  String get familyDeletionTooLate;
+
+  /// No description provided for @familyDeletionTooLateBody.
+  ///
+  /// In en, this message translates to:
+  /// **'The deletion has started or is already finished.'**
+  String get familyDeletionTooLateBody;
+
+  /// No description provided for @familyDeletionEnded.
+  ///
+  /// In en, this message translates to:
+  /// **'Deletion stopped'**
+  String get familyDeletionEnded;
+
+  /// No description provided for @familyDeletionEndedBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Nothing was deleted. If you still want to delete the family, ask for a new link.'**
+  String get familyDeletionEndedBody;
+
+  /// No description provided for @familyDeletionEndedChanged.
+  ///
+  /// In en, this message translates to:
+  /// **'Your password or a way to sign in was changed, so we stopped it. Nothing was deleted. If you still want to delete the family, ask for a new link.'**
+  String get familyDeletionEndedChanged;
+
+  /// No description provided for @familyDeletionEndedFamily.
+  ///
+  /// In en, this message translates to:
+  /// **'Something in the family changed, so we stopped it. Nothing was deleted. If you still want to delete the family, ask for a new link.'**
+  String get familyDeletionEndedFamily;
 
   /// No description provided for @resetPinRecentChange.
   ///

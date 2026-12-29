@@ -219,6 +219,35 @@ public sealed class LockScreenTests : IDisposable
         Assert.Empty(withoutPin.Opened);
     }
 
+    // Mutants: leave the page about the times to the tray; close a parent's lock with it; let it come back at once after
+    // the PIN, or never; keep it while the plan is paused.
+    [Fact]
+    public async Task ThePageOfAUsedUpDayIsOnItsOwnDesktopToo()
+    {
+        using var home = new Home(_dir);
+        var uptime = TimeSpan.FromHours(5);
+        home.Worker.Uptime = () => uptime;
+        void Rules(string? service, int version) => Assert.True(home.Store.Sync(new RuleSetDto
+        {
+            Service = service, ServiceVersion = version, ScreenTime = new ScreenTimeRuleDto { DailyLimitMinutes = 60 },
+        }));
+        Rules("running", 1);
+        home.Worker.TellPageDue();
+        Assert.Null(home.Worker.PageFor(7));
+        home.Store.AddAppMinutes("made-up", 60);
+        home.Worker.TellPageDue();
+        Assert.Equal(PageReason.UsedUp, home.Worker.PageFor(7));
+        await home.Lock();
+        Assert.Equal(PageReason.Locked, home.Worker.PageFor(7));
+        await home.Host.CheckPin(7, new ScreenMessage(ScreenMessageKind.pin) { Id = Guid.NewGuid().ToString("N"), Text = "4821" });
+        Assert.Null(home.Worker.PageFor(7));
+        uptime += TimeSpan.FromSeconds(61);
+        Assert.Equal(PageReason.UsedUp, home.Worker.PageFor(7));
+        Rules("paused", 2);
+        home.Worker.TellPageDue();
+        Assert.Null(home.Worker.PageFor(7));
+    }
+
     // Mutants: confirm while the page is on its way; go by the tray's word; confirm while another program takes it away.
     [Fact]
     public async Task OnlyThePageInFrontConfirmsALock()
@@ -545,6 +574,7 @@ public sealed class LockScreenTests : IDisposable
         public int RefuseAlerts { get; set; }
         public TimeSpan AlertTakes { get; set; }
         public int Alerts => Volatile.Read(ref _alerts);
+        public LocalRuleStore Store => _store;
         public TrayServerWorker Worker { get; }
         public LockScreenHost Host { get; }
 
@@ -562,10 +592,12 @@ public sealed class LockScreenTests : IDisposable
             var pairing = new ServicePairing(dir, allowEnvironmentOverrides: false, (_, _) => Task.CompletedTask, tries,
                 NullLogger.Instance, (_, _, _, _, _) => throw new InvalidOperationException());
             _store = new LocalRuleStore(NullLogger<LocalRuleStore>.Instance, Path.Combine(dir, "agent.db"), Path.Combine(dir, "status.json"));
+            _store.Initialize();
+            _store.CommitEnrollmentBoundary("enrollment-1", hasFractionalCarry: false);
             Worker = new TrayServerWorker(this, new NoPipes(), NullLogger<TrayServerWorker>.Instance,
                 new ForegroundActivityAccumulator(_store),
                 new ApiClient(new HttpClient(this) { BaseAddress = new Uri("https://unit.test") }, config),
-                config, new TrayServerEvents { Pairing = pairing });
+                config, new TrayServerEvents { Pairing = pairing }, store: _store);
             Host = new LockScreenHost(Worker, this, NullLogger<LockScreenHost>.Instance)
             {
                 SwitchedOn = () => SwitchedOn,

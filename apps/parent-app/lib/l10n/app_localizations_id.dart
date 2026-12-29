@@ -949,6 +949,21 @@ class AppLocalizationsId extends AppLocalizations {
   }
 
   @override
+  String alertTitleConsentWithdrawn(String child) {
+    return 'OSRA telah berhenti untuk $child';
+  }
+
+  @override
+  String alertBodyConsentWithdrawn(String who, String child) {
+    return '$who mencabut persetujuan untuk $child. SOS, peringatan, lokasi, aturan, dan Kunci berhenti berfungsi di perangkat $child. OSRA tidak mengumpulkan data baru tentang $child. Data yang sudah dikumpulkan tidak terhapus karena hal ini. $who dapat memberikan persetujuan lagi di aplikasi OSRA, lalu OSRA berjalan kembali.';
+  }
+
+  @override
+  String alertBodyConsentWithdrawnNoName(String child) {
+    return 'Pemilik keluarga mencabut persetujuan untuk $child. SOS, peringatan, lokasi, aturan, dan Kunci berhenti berfungsi di perangkat $child. OSRA tidak mengumpulkan data baru tentang $child. Data yang sudah dikumpulkan tidak terhapus karena hal ini. Pemilik keluarga dapat memberikan persetujuan lagi di aplikasi OSRA, lalu OSRA berjalan kembali.';
+  }
+
+  @override
   String get p04AddTitle => 'Tambah anak';
 
   @override
@@ -3546,6 +3561,56 @@ class AppLocalizationsId extends AppLocalizations {
   }
 
   @override
+  String alertSosBannerToday(String time) {
+    return 'Pukul $time.';
+  }
+
+  @override
+  String alertSosBannerTodayLate(String time) {
+    return 'Pukul $time. Tiba terlambat.';
+  }
+
+  @override
+  String alertSosBannerYesterday(String time) {
+    return 'Kemarin pukul $time.';
+  }
+
+  @override
+  String alertSosBannerYesterdayLate(String time) {
+    return 'Kemarin pukul $time. Tiba terlambat.';
+  }
+
+  @override
+  String alertSosBannerDate(String date, String time) {
+    return '$date pukul $time.';
+  }
+
+  @override
+  String alertSosBannerDateLate(String date, String time) {
+    return '$date pukul $time. Tiba terlambat.';
+  }
+
+  @override
+  String alertSosReceivedToday(String time) {
+    return 'Diterima pukul $time.';
+  }
+
+  @override
+  String alertSosReceivedYesterday(String time) {
+    return 'Diterima kemarin pukul $time.';
+  }
+
+  @override
+  String alertSosReceivedDate(String date, String time) {
+    return 'Diterima $date pukul $time.';
+  }
+
+  @override
+  String alertSosReceivedWhen(String when) {
+    return 'SOS diterima $when.';
+  }
+
+  @override
   String get alertSosLocationNoTime =>
       'Waktu posisi ini tidak diketahui. Ketuk untuk melihat di peta.';
 
@@ -5960,6 +6025,16 @@ class AppLocalizationsId extends AppLocalizations {
   }
 
   @override
+  String alertCrossingWasAt(String time) {
+    return 'Ini terjadi pukul $time.';
+  }
+
+  @override
+  String alertCrossingWasOn(String date, String time) {
+    return 'Ini terjadi pada $date pukul $time.';
+  }
+
+  @override
   String alertBodySocialConcern(String app) {
     return 'Masalah keamanan terdeteksi di $app.';
   }
@@ -7189,6 +7264,11 @@ class AppLocalizationsId extends AppLocalizations {
   String get resetPinMismatch => 'Kedua PIN tidak cocok.';
 
   @override
+  String resetPinOpenIphone(String button) {
+    return 'Buka OSRA Kids di iPhone anak Anda, lalu ketuk \"$button\" di sini.';
+  }
+
+  @override
   String get resetPinProof => 'Konfirmasi bahwa ini Anda';
 
   @override
@@ -7247,6 +7327,64 @@ class AppLocalizationsId extends AppLocalizations {
   @override
   String get resetPinNotPaired =>
       'Ponsel anak Anda tidak lagi terhubung. Pasangkan lagi terlebih dahulu.';
+
+  @override
+  String waitAfterReset(String time) {
+    return 'Verifikasi dua langkah akun Anda telah diatur ulang. Untuk melindungi keluarga Anda, ini dapat dilakukan setelah $time.';
+  }
+
+  @override
+  String familyDeletionTitle(String time) {
+    return 'Keluarga Anda akan dihapus pada $time';
+  }
+
+  @override
+  String get familyDeletionMine =>
+      'Seseorang yang mengetahui kata sandi Anda memintanya di web. Jika Anda tidak menginginkannya, batalkan di sini.';
+
+  @override
+  String get familyDeletionByOwner =>
+      'Pemilik keluarga memintanya di web. Jika ini mengejutkan Anda, bicarakan dengan pemilik keluarga atau batalkan di sini.';
+
+  @override
+  String familyDeletionOwnerOnly(String email) {
+    return 'Pemilik keluarga kembali memintanya di web. Kali ini hanya pemilik keluarga yang dapat membatalkannya. Jika menurut Anda bukan pemilik keluarga yang memintanya, tulis ke $email.';
+  }
+
+  @override
+  String get familyDeletionCancel => 'Batalkan penghapusan';
+
+  @override
+  String get familyDeletionCancelled => 'Penghapusan dibatalkan';
+
+  @override
+  String get familyDeletionCancelledMine =>
+      'Tidak ada yang dihapus. Jika Anda tidak memintanya, seseorang mengetahui kata sandi Anda. Pilih kata sandi baru sekarang.';
+
+  @override
+  String get familyDeletionNothingDeleted => 'Tidak ada yang dihapus.';
+
+  @override
+  String get familyDeletionTooLate => 'Ini tidak dapat dibatalkan lagi';
+
+  @override
+  String get familyDeletionTooLateBody =>
+      'Penghapusan telah dimulai atau sudah selesai.';
+
+  @override
+  String get familyDeletionEnded => 'Penghapusan dihentikan';
+
+  @override
+  String get familyDeletionEndedBody =>
+      'Tidak ada yang dihapus. Jika Anda masih ingin menghapus keluarga, minta tautan baru.';
+
+  @override
+  String get familyDeletionEndedChanged =>
+      'Kata sandi atau cara masuk Anda berubah, jadi kami menghentikannya. Tidak ada yang dihapus. Jika Anda masih ingin menghapus keluarga, minta tautan baru.';
+
+  @override
+  String get familyDeletionEndedFamily =>
+      'Ada yang berubah dalam keluarga, jadi kami menghentikannya. Tidak ada yang dihapus. Jika Anda masih ingin menghapus keluarga, minta tautan baru.';
 
   @override
   String resetPinRecentChange(String time) {

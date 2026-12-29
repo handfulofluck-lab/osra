@@ -24,7 +24,7 @@ public sealed class RuleSyncDispatchTests : IDisposable
         var api = new ApiClient(new HttpClient(), new AgentConfig());
         _sync = new RuleSyncService(NullLogger<RuleSyncService>.Instance, _store, api, _config, _sink);
         // Not the real page: another class shows it at the same time, and an Unlock from here would close it.
-        _tray = new TrayUserActions(ServiceLinks.Told(pinSet: true), _store, NullLogger<TrayUserActions>.Instance) { HideOverlay = () => { } };
+        _tray = new TrayUserActions(ServiceLinks.Told(pinSet: true), NullLogger<TrayUserActions>.Instance) { HideOverlay = () => { } };
     }
 
     [Fact]
@@ -243,7 +243,7 @@ public sealed class RuleSyncDispatchTests : IDisposable
     }
 
     private TrayUserActions NewTray(bool pinSet) =>
-        new(ServiceLinks.Told(pinSet), _store, NullLogger<TrayUserActions>.Instance);
+        new(ServiceLinks.Told(pinSet), NullLogger<TrayUserActions>.Instance);
 
     private static JsonElement? MinutesPayload(int minutes) => Payload($"{{\"minutes\":{minutes}}}");
 

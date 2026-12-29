@@ -1703,7 +1703,8 @@ class AlertFix {
 
   /// How old the fix is *now*: the platform time when the alert dated it (a cache older than the alert is
   /// then aged past what the phone thought), else the phone's own figure plus the time since the alert, so
-  /// a notification read ten minutes later does not claim the fix is still fresh.
+  /// a notification read ten minutes later does not claim the fix is still fresh. The phone measured its figure
+  /// at the press, so without the press ([alertCreatedAt] null) the age is not known.
   Duration? ageAt(DateTime now, {DateTime? alertCreatedAt}) {
     final taken = takenAt;
     if (taken != null) {
@@ -1711,9 +1712,9 @@ class AlertFix {
       return byTime.isNegative ? Duration.zero : byTime;
     }
     final sent = age;
-    if (sent == null) return null;
     final created = alertCreatedAt;
-    final since = created == null ? Duration.zero : now.difference(created);
+    if (sent == null || created == null) return null;
+    final since = now.difference(created);
     return sent + (since.isNegative ? Duration.zero : since);
   }
 }
@@ -1859,6 +1860,7 @@ class Alert {
     DateTime? updatedAt,
     DateTime? lastActivityAt,
     bool? acknowledged,
+    int? attemptCount,
     TimeRequestResolution? timeRequestResolution,
     AccessRequestResolution? accessRequestResolution,
     String? timeRequestDay,
@@ -1877,7 +1879,7 @@ class Alert {
         updatedAt: updatedAt ?? this.updatedAt,
         lastActivityAt: lastActivityAt ?? this.lastActivityAt,
         acknowledged: acknowledged ?? this.acknowledged,
-        attemptCount: attemptCount,
+        attemptCount: attemptCount ?? this.attemptCount,
         timeRequestResolution:
             timeRequestResolution ?? this.timeRequestResolution,
         accessRequestResolution:
@@ -1960,14 +1962,19 @@ class Alert {
     return lastActivityAt ?? updatedAt ?? createdAt;
   }
 
-  /// When the child pressed SOS (#2027). The server works it out; without it, the arrival.
-  DateTime? get sosPressedAt =>
-      DateTime.tryParse(_strOrNull(metadata['sosPressedAt']) ?? '') ??
-      createdAt;
+  /// When the child pressed SOS (#2027). The server works it out; without it, the arrival. See [sosPressKnown].
+  DateTime? get sosPressedAt => _sosPressedAt ?? createdAt;
+
+  DateTime? get _sosPressedAt =>
+      DateTime.tryParse(_strOrNull(metadata['sosPressedAt']) ?? '');
+
+  /// False when only the arrival is known, for example because the phone was restarted while the SOS waited. Then
+  /// nothing may say "pressed at".
+  bool get sosPressKnown => _sosPressedAt != null;
 
   /// The SOS reached OSRA well after it was pressed, for example because the phone was offline.
   bool get sosArrivedLate =>
-      metadata['sosPressedAt'] != null && metadata['sosArrivedLate'] == true;
+      sosPressKnown && metadata['sosArrivedLate'] == true;
 
   /// #1029 / #1349: timestamp used for feed ordering and day grouping so in-place updated alerts move to top.
   /// Server `lastActivityAt` wins when present; legacy metadata (`latestAt`/`lastAt`/`updatedAt`) and
@@ -2066,6 +2073,54 @@ class Alert {
   AlertFix? get location => AlertFix.fromMetadata(metadata);
 }
 
+/// Monotonic network-read counter for `/v1/alerts` responses within a single
+/// `ProviderScope` / `ApiClient` / session generation.
+///
+/// Every live `GET /v1/alerts` reserves its sequence number via
+/// [reserveRequestSeq] **before** awaiting the HTTP call and attaches an
+/// [AlertReadProvenance] to the parsed response only if that HTTP call
+/// succeeds. Views opened at `epoch.current` can then verify whether a
+/// candidate lookup came from a live network request started strictly after
+/// open in the same session context — never a pre-open cache hit, a pre-open
+/// in-flight request, or a failed revalidation retaining an earlier value.
+class AlertsNetworkEpoch {
+  final int sessionGeneration;
+  int _seq = 0;
+
+  AlertsNetworkEpoch({required this.sessionGeneration});
+
+  int get current => _seq;
+  int reserveRequestSeq() => ++_seq;
+}
+
+/// Explicit provenance carried by a live `/v1/alerts` network response.
+@immutable
+class AlertReadProvenance {
+  final AlertsNetworkEpoch epoch;
+  final int startedSeq;
+  final int sessionGeneration;
+
+  const AlertReadProvenance({
+    required this.epoch,
+    required this.startedSeq,
+    required this.sessionGeneration,
+  });
+
+  /// True only when this response came from a live HTTP request started
+  /// strictly after [openedAtSeq] on the exact same [openedEpoch] and active
+  /// [currentSessionGeneration].
+  bool isPostOpenNetworkRead({
+    required AlertsNetworkEpoch? openedEpoch,
+    required int openedAtSeq,
+    required int currentSessionGeneration,
+  }) =>
+      openedEpoch != null &&
+      identical(epoch, openedEpoch) &&
+      sessionGeneration == currentSessionGeneration &&
+      epoch.sessionGeneration == currentSessionGeneration &&
+      startedSeq > openedAtSeq;
+}
+
 /// One page of alerts from `GET /v1/alerts`.
 @immutable
 class AlertsPage {
@@ -2073,19 +2128,28 @@ class AlertsPage {
   final int total;
   final int page;
   final int limit;
+  final AlertReadProvenance? readProvenance;
 
   const AlertsPage(
       {required this.items,
       required this.total,
       this.page = 1,
-      this.limit = 20});
+      this.limit = 20,
+      this.readProvenance});
 
-  factory AlertsPage.fromJson(dynamic json) {
+  factory AlertsPage.fromJson(
+    dynamic json, {
+    AlertReadProvenance? readProvenance,
+  }) {
     if (json is List) {
-      return AlertsPage(items: [
-        for (final a in json)
-          Alert.fromJson(Map<String, dynamic>.from(a as Map))
-      ], total: json.length);
+      return AlertsPage(
+        items: [
+          for (final a in json)
+            Alert.fromJson(Map<String, dynamic>.from(a as Map))
+        ],
+        total: json.length,
+        readProvenance: readProvenance,
+      );
     }
     final map = json is Map
         ? Map<String, dynamic>.from(json)
@@ -2099,6 +2163,7 @@ class AlertsPage {
       total: _int(map['total'] ?? meta['total'], items.length),
       page: _int(map['page'] ?? meta['page'], 1),
       limit: _int(map['limit'] ?? meta['limit'], 20),
+      readProvenance: readProvenance,
     );
   }
 }
@@ -2486,6 +2551,10 @@ class ChildInsightsV2 {
   final InsightsDailyLimitRing dailyRing;
   final List<InsightsAppLimitRing> appRings;
   final List<InsightsTimelineItem> timeline;
+
+  /// The server holds the timeline back from this reader. An empty list alone
+  /// means that nothing happened.
+  final bool timelineWithheld;
   final ReportSummary summary;
 
   const ChildInsightsV2({
@@ -2499,6 +2568,7 @@ class ChildInsightsV2 {
     this.dailyRing = const InsightsDailyLimitRing(),
     this.appRings = const [],
     this.timeline = const [],
+    this.timelineWithheld = false,
     this.summary = const ReportSummary(),
   });
 
@@ -2536,6 +2606,7 @@ class ChildInsightsV2 {
         for (final m in _mapList(json['timeline']))
           InsightsTimelineItem.fromJson(m),
       ],
+      timelineWithheld: json['timelineWithheld'] == true,
       summary: ReportSummary.fromJson(summaryRaw),
     );
   }

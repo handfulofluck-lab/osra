@@ -2,6 +2,7 @@ import 'package:dio/dio.dart';
 import 'package:familyshield_parent/api/models.dart' as models;
 import 'package:familyshield_parent/api/phone_mfa_api.dart';
 import 'package:familyshield_parent/core/owner_presence.dart';
+import 'package:familyshield_parent/features/alerts/alerts_p14_screen.dart' show p14AlertsEnabledProvider;
 import 'package:familyshield_parent/features/auth/forgot_password_screen.dart';
 import 'package:familyshield_parent/features/auth/login_screen.dart';
 import 'package:familyshield_parent/features/auth/mfa_recovery_screen.dart';
@@ -231,6 +232,20 @@ final _home = [
                   'requests': [f.resetRequest('mailbox_confirmed')],
                 },
           }),
+  // #2400: seven days before the family is deleted.
+  ScreenCase('home.family-deletion', route: '/', routes: (f) => _familyDeletion(f)),
+  ScreenCase('home.family-deletion-guardian', route: '/', routes: (f) => _familyDeletion(f, byMe: false)),
+  ScreenCase('home.family-deletion-owner-only',
+      route: '/', routes: (f) => _familyDeletion(f, byMe: false, canCancel: false)),
+  ScreenCase('home.family-deletion-cancelled',
+      route: '/', routes: (f) => _familyDeletion(f), open: (d) => d.tap('familyDeletionCancel')),
+  ScreenCase('home.family-deletion-cancelled-guardian',
+      route: '/', routes: (f) => _familyDeletion(f, byMe: false), open: (d) => d.tap('familyDeletionCancel')),
+  ScreenCase('home.family-deletion-ended', route: '/', routes: (f) => _familyDeletionEnded(f, reason: 'ended_changed')),
+  ScreenCase('home.family-deletion-ended-family', route: '/', routes: (f) => _familyDeletionEnded(f, reason: 'ended_family')),
+  ScreenCase('home.family-deletion-ended-guardian', route: '/', routes: (f) => _familyDeletionEnded(f)),
+  ScreenCase('home.family-deletion-too-late',
+      route: '/', routes: (f) => _familyDeletion(f, tooLate: true), open: (d) => d.tap('familyDeletionCancel')),
   ScreenCase('home.time-zone-question',
       route: '/',
       routes: (f) => f.routes(me: {
@@ -309,12 +324,39 @@ final _alerts = [
   ScreenCase('alert-computer-zone',
       route: '/alerts/al-computer-zone',
       routes: (f) => f.routes(me: f.me(devices: [f.mayaComputer()]), alerts: [f.computerZoneAlert])),
+  ScreenCase('alert-consent-withdrawn',
+      route: '/alerts/al-consent', routes: (f) => f.routes(alerts: [f.consentWithdrawn('Omar')])),
+  ScreenCase('alert-consent-withdrawn.no-name',
+      route: '/alerts/al-consent', routes: (f) => f.routes(alerts: [f.consentWithdrawn(null)])),
+  ScreenCase('alerts.consent-withdrawn', route: '/alerts', routes: (f) => f.routes(alerts: [f.consentWithdrawn('Omar')])),
   ScreenCase('alert-child-removed',
       route: '/alerts/al-child-removed', routes: (f) => f.routes(alerts: [f.childRemovedAlert])),
+  ScreenCase('alert-late-arrival',
+      route: '/alerts/al-late-arrival', routes: (f) => f.routes(alerts: [f.lateArrival(const Duration(hours: 2))])),
+  ScreenCase('alert-late-arrival.other-day',
+      route: '/alerts/al-late-arrival', routes: (f) => f.routes(alerts: [f.lateArrival(const Duration(hours: 50))])),
+  ScreenCase('alerts.late-arrival',
+      route: '/alerts', routes: (f) => f.routes(alerts: [f.lateArrival(const Duration(hours: 50))])),
   ScreenCase('alert-after-restore',
       route: '/alerts/al-after-restore', routes: (f) => f.routes(alerts: [f.afterRestoreAlert])),
   ScreenCase('alert-newer', route: '/alerts/al-newer', routes: (f) => f.routes(alerts: [f.newerAlert])),
   ScreenCase('alerts.newer', route: '/alerts', routes: (f) => f.routes(alerts: [f.newerAlert])),
+  // #2517: repeated blocked app and blocked site attempts in P-14 list, legacy list, detail pages, and legacy dialog.
+  ScreenCase('alerts.blocked-grouped',
+      route: '/alerts', routes: (f) => f.routes(alerts: [f.blockedAppGrouped, f.blockedSiteGrouped])),
+  ScreenCase('alerts.blocked-grouped-legacy',
+      route: '/alerts',
+      overrides: [p14AlertsEnabledProvider.overrideWithValue(false)],
+      routes: (f) => f.routes(alerts: [f.blockedAppGrouped, f.blockedSiteGrouped])),
+  ScreenCase('alert-app-blocked.grouped',
+      route: '/alerts/al-app-grouped', routes: (f) => f.routes(alerts: [f.blockedAppGrouped])),
+  ScreenCase('alert-web.grouped',
+      route: '/alerts/al-web-grouped', routes: (f) => f.routes(alerts: [f.blockedSiteGrouped])),
+  ScreenCase('alerts.web-grouped-dialog',
+      route: '/alerts',
+      overrides: [p14AlertsEnabledProvider.overrideWithValue(false)],
+      routes: (f) => f.routes(alerts: [f.blockedSiteGrouped]),
+      open: (d) => d.tap('alert-card-al-web-grouped')),
   const ScreenCase('alert-missing', route: '/alerts/al-unknown'),
   // The advice for parents, one card after another as they look once opened.
   for (final (part, cards) in [CoachCardId.values.take(6), CoachCardId.values.skip(6)].indexed)
@@ -330,6 +372,42 @@ final _alerts = [
           }
         }),
 ];
+
+/// The server's answer in the 24 hours after a completed reset of two-step verification.
+Map<String, FakeRoute> _familyDeletionEnded(GalleryFamily f, {String? reason}) => {
+      ...f.routes(),
+      'GET /v1/family/deletion': (_) => {
+            'deletion': null,
+            'ended': {'id': 'fd-1', 'byMe': reason != null, if (reason != null) 'reason': reason},
+          },
+    };
+
+Map<String, FakeRoute> _familyDeletion(GalleryFamily f, {bool byMe = true, bool tooLate = false, bool canCancel = true}) => {
+      ...f.routes(),
+      'GET /v1/family/deletion': (_) => {
+            'deletion': {
+              'id': 'fd-1',
+              'deleteAt': f.now.add(const Duration(days: 7)).toUtc().toIso8601String(),
+              'byMe': byMe,
+              'canCancel': canCancel,
+            },
+          },
+      'POST /v1/family/deletion/cancel': (_) =>
+          tooLate ? const FakeHttpError(409, {'error': 'deletion_not_waiting'}) : {'ok': true},
+    };
+
+Map<String, FakeRoute> _waitAfterReset(GalleryFamily f) {
+  Object wait(RecordedRequest _) => FakeHttpError(409, {
+        'error': 'recent_two_step_reset',
+        'retryAt': f.now.add(const Duration(hours: 23)).toUtc().toIso8601String(),
+      });
+  return {
+    ...f.routes(),
+    'DELETE /v1/devices/dev-1': wait,
+    'DELETE /v1/family/children/child-1': wait,
+    'DELETE /v1/family': wait,
+  };
+}
 
 // A computer whose Windows is too old for the waiting update (#2287).
 Map<String, FakeRoute> _oldWindows(GalleryFamily f) => f.routes(
@@ -400,12 +478,21 @@ final _child = [
     await d.tap('deviceActionsMenu-dev-1');
     await d.tap('resetPinMenuItem-dev-1');
   }),
+  ScreenCase('child.reset-pin-iphone', route: '/child/child-2', routes: _iphoneOnly, open: (d) async {
+    await d.tap('deviceActionsMenu-dev-3');
+    await d.tap('resetPinMenuItem-dev-3');
+  }),
   // #2375: this parent has no authenticator, so the page says what to do instead of asking for a code.
   ScreenCase('child.reset-pin-text-codes-only', route: '/child/child-1', routes: _textCodesOnly, open: (d) async {
     await d.tap('deviceActionsMenu-dev-1');
     await d.tap('resetPinMenuItem-dev-1');
   }),
   ScreenCase('child.remove-device-dialog', route: '/child/child-1', open: (d) => _deviceMenu(d, 'remove')),
+  ScreenCase('child.remove-device-dialog-wait', route: '/child/child-1', routes: _waitAfterReset, open: (d) async {
+    await _deviceMenu(d, 'remove');
+    await d.type('removeDevicePasswordField', 'a-made-up-password');
+    await d.tap('removeDeviceConfirmButton');
+  }),
   ScreenCase('child.remove-device-dialog-text-codes-only',
       route: '/child/child-1', routes: _textCodesOnly, open: (d) => _deviceMenu(d, 'remove')),
   // The parent closed the phone's own unlock window, or the phone has no screen lock: nothing was sent.
@@ -475,6 +562,10 @@ final _child = [
       open: (d) => d.tap('consentGrantButton')),
   const ScreenCase('child-consent-revoke', route: '/child/child-1/consent/revoke', extra: 'Maya'),
   const ScreenCase('child-remove', route: '/child/child-1/remove', extra: 'Maya'),
+  ScreenCase('child-remove.wait', route: '/child/child-1/remove', extra: 'Maya', routes: _waitAfterReset, open: (d) async {
+    await d.type('removeChildPasswordField', 'a-made-up-password');
+    await d.tap('removeChildConfirmButton');
+  }),
   const ScreenCase('child-remove.text-codes-only',
       route: '/child/child-1/remove', extra: 'Maya', routes: _textCodesOnly),
   for (final (name, result) in _notConfirmed)
@@ -742,6 +833,12 @@ final _settings = [
   ScreenCase('settings-privacy.choose-child-sheet',
       route: '/settings/privacy', open: (d) => d.tap('privacyConsent')),
   const ScreenCase('settings-delete-account', route: '/settings/delete-account'),
+  ScreenCase('settings-delete-account.wait', route: '/settings/delete-account', routes: _waitAfterReset, open: (d) async {
+    await d.type('deleteAccountConfirm', 'parent@example.com');
+    await d.tap('deleteAccountSubmit');
+    await d.type('reauthPassword', 'a-made-up-password');
+    await d.tap('reauthConfirm');
+  }),
   const ScreenCase('settings-delete-account.text-codes-only', route: '/settings/delete-account', routes: _textCodesOnly),
 ];
 

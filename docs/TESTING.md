@@ -170,6 +170,9 @@ runs `python3 ../../scripts/run-e06-2004-rows.py`, which defaults to wrapping th
 `python3 ../../scripts/extract-e06-diag.py --inject-run-arg -- ./gradlew :app:connectedPlayDebugAndroidTest --console=plain`
 followed by `python3 ../../scripts/report-e06-switch-off.py`, and supports `workflow_dispatch` `e06_mode` targeted rows
 (`forced20_on`, `forced20_off`, `launcher_tap20`, `swipes100`, `vetoes5`).
+A series that needs only the emulator is started with `-f emulator_only=true`; an `e06_mode` does it by itself.
+Such a run skips the `child-android` job, says "Emulator only, not a full run" in its name, and never counts as
+the green full run before a merge.
 The wrapper generates a per-run 128-bit hex argument (omitted from the extracted report; carries no
 identifying data even if Gradle logging is raised to `--info`), preserves the Gradle exit code on every
 error path, and emits at most one complete, closed-grammar, CRC32-checked multi-line frame. Verify offline
@@ -768,6 +771,7 @@ only for publication on `refs/heads/main`; local contract tests never create a r
 | `api-image.yml` | PRs touching what the image is built from: `services/api/**`, `packages/**`, the root package files, `.dockerignore` | Builds `services/api/Dockerfile` from the repo root (`docker/build-push-action`, `push: false`, `linux/arm64` on GitHub's arm64 runner) and runs `services/api/scripts/verify-image.sh` inside the result, then migrates, seeds twice and boots the image against Postgres and Redis. `verify-image.sh` also checks that the single `eu-central-1` RDS root CA is at `/app/certs/rds-eu-central-1-rsa2048-g1.pem` (exactly one certificate, readable and not writable by the API's user, #919), that with `DATABASE_TLS_VERIFY=required` the image refuses to boot on an unverified database URL or on a multi-certificate `sslcert` bundle (`/app/certs/rds-global-bundle.pem`) without printing the URL (#766 item 3, #919), and runs `scripts/check-db-tls.mjs` inside the `linux/arm64` image against a local TLS PostgreSQL wire server to prove right-first 2-cert bundles connect while wrong-first 2-cert bundles are refused on OpenSSL (#924 review). The Dockerfile has no `|| true`, so a failed install or build fails the PR, and a build that cannot migrate or seed fails it too. ECR stores images rather than building them; publishing needs an OIDC role scoped to the one repository (#258) |
 | `workflow-lint.yml` | every PR | `scripts/check-workflows.mjs --strict` — a YAML file GitHub rejects means **zero jobs run**, so this is checked in its own file — and `scripts/check-docs-links.mjs` in the same job, with the self-tests of the other gates. Among them `scripts/check-verified-gate-signers.mjs` (2026-10-23): it fails if `verified-gate.yml` could read a verification from any account but the agent account, structurally and by running the gate's own jq filter over fixture comments (`--selftest` proves both layers fail on the pre-fix filter; without `jq` it runs the structural layer only, and in CI a missing `jq` is exit 2). Since 2026-10-24 also `scripts/check-ci-paths.mjs` (below) and `scripts/verified-gate-carry.mjs --selftest` (below). Since 2026-11-13 also `scripts/check-ci-cost-guardrails.mjs` (below). Since 2026-11-12 also `scripts/check-site-design.mjs` (roadmap 3.19): `site/style.css` must carry the values of `docs/design/tokens.json` under the same names in both themes, no colour outside those two blocks, nothing loaded from another site, `dir="rtl"` on an Arabic page and no physical side in the sheet; rules and fixtures in `docs/design/WEBSITE.md` §5. Since 2026-11-12 also `scripts/check-user-visible-brand.mjs` (issue #608): fails any tracked or untracked repo file carrying the pre-OSRA user-visible forms, with exact-path exemptions for the dated QA audit records and only the two named legacy demo-email migration constants; rules, fixtures and CLI wiring in `--selftest` |
 | `verified-gate.yml` | On every PR to `main`: `state:verified` **and** a `Verified-sha:` line at the head, in a comment written by the agent account `handfulofluck-lab` and signed by a verifier (`AGENTS.md` §6.4, §6.5 rule 6). A comment by any other account is never read: the run log prints how many were left out. Since 2026-10-24 the carry-forward decision is `scripts/verified-gate-carry.mjs <signed-sha> <head-sha>`, run from `origin/main` so a PR's edit to the script does not judge its own carry-forward (the workflow file still comes from the PR; see #359). It exits 0 when only clean merges of main followed the signature and the PR's own `-U0` patch is unchanged; 1 when that patch moved, or when a merge after the signature was not a clean merge of its parents (a conflict, a resolution, an evil merge, or a merge with other than two parents); 2 when it cannot decide (missing or unknown sha, not an ancestor, a non-merge commit after the signature, git older than 2.38 so a merge cannot be re-run). Context is ignored, so position is not compared — a line moved by a hand-edited merge is refused by the clean-merge rule, and the only remaining limit is a line moved by a clean merge, which is git's own result. `--selftest` runs seven cases on real git repositories. Local: `node scripts/check-verified-gate-signers.mjs --selftest` and `node scripts/verified-gate-carry.mjs --selftest`. Since 2026-10-31 the trigger list also carries **`edited`**: when a stacked PR's base branch is deleted GitHub retargets the PR to `main` and announces it only as `edited` (`changes.base`), so without that event the required check is never created at all and the PR cannot merge while every visible check is green (#501; measured on the scratch PR #503 — see §6) |
+| `full-tests-report.yml` | When `verified-gate`, iOS CI, Child Android, Agent desktop or Parent app ends | **Report only, blocks nothing** (osra#2100, 29 Dec 2026). `scripts/full-test-gate.mjs` posts the grey check `full-tests`: would the results of the four long workflows allow a merge of this head? Asking less of the tests than `main` is "would block" by itself. Exceptions: `scripts/full-test-exceptions.mjs`. Rules are in the script's header, required jobs in `scripts/full-test-jobs.json`. Local: `--selftest`, `--check`, `--pr <number>`, and `--pr <number> --base <commit>` to look back at a merged one |
 | `terraform.yml` | On a PR touching `infra/terraform/**`: `terraform fmt -check -recursive` plus `init -backend=false` and `validate` in `base/` and `env/` (Terraform 1.13.4, no credentials, no `plan`). `plan` and `apply` stay human steps — see `infra/terraform/README.md` |
 
 | `main-guard.yml` | Detects a commit on `main` that did not arrive through a pull request |
@@ -1045,9 +1049,28 @@ server name at `127.0.0.1`, so production is never contacted. Rows:
 - on Windows 11 only: the three browsers with open windows, and an SSTP VPN that the child makes in Windows' own settings
   with a DNS server of its own that would open the blocked site. The other end is `WebFilterProbe`. Only the VPN's own network
   goes through the tunnel, not all traffic;
+- an update as the service does it, with its rules for that time in place: a program asks for the blocked site ten times a
+  second and never gets an address, the filter is back afterwards and those rules are gone. That an update which never comes
+  ends after ten minutes is a unit test;
+- those rules while the old service still runs (its own questions pass) and with no service: questions over IPv4 and IPv6 are
+  stopped, and none of the three browsers opens the blocked site. When the service that comes back can't run its filter, the
+  computer has its internet after the second try and the parent is told. **Not tested here:** Windows' fast startup, which is on
+  the list for the check by hand;
+- the same rules with no service at all: no name is answered, and the removal takes them away;
+- a removal when OSRA itself is broken. The steps for it lie in the installer file (`installer/WayOut`), so they need neither the
+  service nor its folder. With the rules for an update in place, the service's program is missing, damaged after a crash (then the
+  DNS lists go back too, for IPv4 and IPv6, also those of a network card that isn't there now; a package without that step
+  shows that these rows can fail), stopped by hand or switched off by hand; another program answers in its place; the service hangs (that
+  is a case of its own and not "can't run"); others could have read the name it answers under; a program of the child asks for
+  that place all the time; the service's entry in Windows names another program, which must not be started; and a later step of the removal fails, so that Windows puts OSRA back. Each time names are answered again, and the
+  installer's log says whether the service can run. An update must not use these steps. **Not tested here:** a removal in Windows'
+  safe mode, where services don't start. Only a unit test covers it, and it is on the list for the check by hand;
 - on Windows 11 only: ten rounds of "VPN on, VPN off, stop the service", and a removal right after a VPN. Five seconds later no
   connection may have a DNS list that starts with this computer, for IPv4 and for IPv6. In one run Windows had brought such a list
-  back; since then the service looks for a second whether it stays away, and the log of the run says how often it did not;
+  back; since then the service looks for a second whether it stays away, and the log of the run says how often it did not. Windows calls the
+  service stopped only after that second; before 28 Dec 2026 its process could end while the lists were still being put back.
+  What each connection had after the stop stays written down until the next start has looked, so a list that comes back later is
+  replaced by the family's own too;
 - ten stops of the service: in the moment in which Windows calls it stopped, every DNS list is back;
 - five stops that are cut off between IPv4 and IPv6, as Windows may do when the computer shuts down: the next start and a normal
   stop bring both back. A real restart in the middle of a stop is part of the check by hand;
@@ -1079,7 +1102,7 @@ account without a password; and a removal during a lock. Three programs try all 
 Windows' three programs and the desktop, also while the page and its helper start again after a crash and at a later lock: one
 of the same person with ordinary rights and one in a second standard account must get no right at all. The third runs as
 administrator and gets some. That is **not a pass but the known limit**: whoever is an administrator can switch OSRA off anyway.
-The resolution is changed while the page is on its own desktop: it covers the whole screen within two seconds, and what is typed stays.
+The page of a used-up day comes there too, and goes when a parent gives more time. The resolution is changed while the page is on its own desktop: it covers the whole screen within two seconds, and what is typed stays.
 The same script has a second part (`-Part lock-help`, a job of its own): Windows doesn't let its three programs come to the
 page. The value `LockPageNotes` in `HKLM\SOFTWARE\OSRA`, which only an administrator can write, says how many of them still
 may, so every run has the refusal from the start and the one in the middle. The page then speaks by itself and has number keys;
@@ -1095,7 +1118,10 @@ computer gets an answer from the service with the server out of reach, and says 
 stays for a wrong PIN and without the service, and opens for the PIN from before the update.
 It is still the same window after the screen time has been checked, once a minute. A standard account tries to read,
 write, delete and copy the file, before the update (it must get a yes, or the check proves nothing) and after it. The PIN
-pages share one count: the fifth wrong PIN has a wait of a minute, which a restart of the service does not end. The removal
+pages share one count: the fifth wrong PIN has a wait of a minute, which a restart of the service does not end. A
+store in the account's own folder must go, and must not decide about a page. A used-up daily limit
+must show the page until a parent gives more time, and again when that is used too; also for a program that starts in a
+time zone where it is another day. The run writes down whether a standard account may change the time zone. The removal
 must leave nothing in the folder. An OSRA folder that was there before the installation stays, empty: Windows
 Installer removes only what it made. So the script begins without one. The desktop there belongs to an administrator, and nothing is paired with the real server:
 pairing and the PIN in the child's own standard account are step 2 of the check by hand.

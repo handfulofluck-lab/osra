@@ -87,7 +87,8 @@ exists; `records` is up to 20 rows ordered by `grantedAt` descending **including
 expired ones**, so a client can show the real method, dates and `revokedAt` after withdrawal
 instead of inferring "no record". `POST /v1/family/children/:id/consent/revoke` sets
 `revokedAt = now()` on every non-revoked row for the child, queues `consent_revoked` to each of its
-devices and publishes the family event; from then on parent configuration writes and device
+devices, publishes the family event and tells every parent of the family (one critical alert with push and one email
+each, once per withdrawal; never a reason to delay or undo it); from then on parent configuration writes and device
 ingestion/reads answer 428, while safe-direction actions stay available. Withdrawal itself deletes
 nothing: existing rows stay until the retention job (`RETENTION_DAYS`, default 90 for raw events;
 message texts, calls, text messages and the sender's name in an alert 90 days at most, ADR-0097;
@@ -102,8 +103,13 @@ the same erasure as `DELETE /v1/family/children/:id`, then the family's rows, ev
 `DELETE /v1/me` (co-parent or guardian) deletes only the caller's account. Both take
 `{ password, mfaCode? }` and answer `401 reauth_failed` on a wrong value; `403 owner_role_required` and
 `409 owner_must_delete_family` route each role to its operation. Nothing is kept except `RevokedToken`
-ids until their tokens would have expired (at most 8 days) and the database backups until they rotate
+ids until their tokens would have expired (at most 8 days), a consent record that a parent gave for a child of an
+earlier family (it stays with that child and names the parent only by id) and the database backups until they rotate
 out. A deleted parent's tokens answer `401 session_revoked` from then on.
+**24 hours after a completed reset (ADR-0031, amendment of 28 December 2026).** The two routes above, `DELETE
+/v1/family/children/:id` and `DELETE /v1/devices/:id` answer `409 recent_two_step_reset` with `retryAt` for the parent whose
+two-step verification was reset, once the password and the code are right. The web page below shows the time in the
+place of the form. Another parent who may do the step doesn't wait.
 **After a restore from a backup.** What a family ended stays ended. Triggers (migration 0107) write one `RestoreAct` row
 in the same transaction as every deletion, withdrawal, ended access and closed SOS: the kind, a technical id, a few settings
 and the time, never a name, address, phone number, birth date or text. With `RESTORE_RECORD_BUCKET` set, the API copies the rows within seconds into
@@ -118,7 +124,7 @@ minute shows that the record goes on.
   bucket and never writes into another one.
 - *Replay.* `node dist/scripts/restore-replay.js check --lost-at <time>` counts the acts by kind. After a person compared
   them, `replay` with `--acts <number> --by <who>` does them again in order. It also ends every waiting command, link, code,
-  invitation, pairing and running reset, and marks summaries and digests from before the loss as sent. It can be repeated
+  invitation, pairing, running reset and waiting deletion of a family, and marks summaries and digests from before the loss as sent. It can be repeated
   after an interruption.
 - *Age rules.* `check` and `replay` print whether they apply where the command runs. Protection a parent ended stays ended only
   where they do, so it runs with the live server's own task settings. Each child whose protection this record
@@ -139,6 +145,8 @@ minute shows that the record goes on.
   the families that `lookAgain` or an emptied digest list names, or to all after a gap. `DigestSend` remembers who got it, so an
   interrupted run is repeated and sends only the missing ones. The Parent app gets the same words
   once per family, as a notice with the key `alertBodyAfterRestoreCheckSettings`; an app without that key shows English.
+- *Confirmed addresses.* A parent who confirmed their address after the backup is asked to confirm it once more, and until
+  then can't open anything about a child. Alerts still reach their phone.
 - *Gap.* The last line names how long before the loss the record was last complete (`completeTo`): a file that couldn't take
   every waiting act doesn't count. Above two minutes `--everybody` is needed: every
   session ends and every parent sets a new password.
@@ -160,7 +168,7 @@ an account exists; a malformed one is `400`. A known address is mailed a link to
 request within a minute of the last mail sends nothing. Opening the link spends nothing; the page asks for
 the password, and the authenticator code when MFA is on. `POST /v1/account/delete/confirm` checks them with
 the same `checkReauth` as the in-app routes (a wrong value shows the form again, `401`, and the link stays
-usable), refuses with the same `409 consent_records_held`, then spends the link with one conditional update
+usable), then spends the link with one conditional update
 and runs the same erase: the owner deletes the whole family (`DELETE /v1/family`'s `eraseFamilyData`),
 anyone else only their own account (`DELETE /v1/me`'s `eraseParentAccount`). An unknown, used, expired or
 malformed link gets one "expired" page. Both POSTs carry `AUTH_RATE_LIMIT` (20 a minute, fails closed).
@@ -172,6 +180,18 @@ password sends a six-digit code to the phone the parent signs in with (`step=cod
 `way=recovery` the page takes the password and one unused recovery code instead (`step=recovery`). The code lives
 10 minutes, belongs to that one link, and a number verified less than 24 hours ago gets none. After any deletion
 on this page the account's address gets one mail with what was deleted and when.
+**Deleting the family after seven days (#2400, ADR-0052 amendment).** An owner who has no authenticator, no phone for a
+code, no recovery code, no paired child device and no other owner or co-parent gets this offer after the right password
+(`step=wait`, with the password again). A changed password, phone or second step in the last seven days gives a page with
+the time from which it works. The start needs a first email that was sent. Every parent of the family gets an email and a
+push at the start, after three and a half days, a day before and at the end; the stored phone number gets one text message
+at the start. `GET /v1/family/deletion` tells every signed-in parent about it, and `POST /v1/family/deletion/cancel {id}`
+and the link in the owner's emails (`/v1/account/delete/cancel?token=`, the button on that page) cancel it without a
+password. A five-minute job checks the conditions in every round. When one doesn't hold any more, or the password, phone or
+a second step changed since the start, it ends the request at once and says so by email and, for seven days, in the app
+(`ended` in the same answer; only the owner gets the `reason`). Otherwise it runs the same erase at the end. It never deletes less than 24 hours after the last reminder to the owner; `deleteAt` moves instead. After another parent has cancelled
+a request, the next one waits 14 days: only its owner can cancel it (`canCancel`, `403 owner_only`), or support with
+`scripts/family-wait-stop.ts`. No route starts, shortens or finishes it for somebody else (`lib/familyDeletionWait.ts`, table `FamilyDeletionRequest`).
 **When the owner deletes the family, every parent is told (#2401).** In the app and on the page alike: the owner gets
 the mail above, every other parent and guardian one that says the family and their account are gone and the
 children's devices are no longer protected. The addresses are read before the deletion, kept in memory only and used
@@ -184,7 +204,9 @@ button on the page. The reset and MFA reset POSTs call the `/v1/auth` routes in-
 The invitation link carries its own secret (256 random bits, only its SHA-256 kept, in Redis for the invite's 7
 days), never `invite.id`: the inviter sees the id, and the page behind the link takes a password.
 `POST /invite/accept` asks for the invited account's password (and authenticator code when MFA is on) with
-`checkReauth`, then runs `acceptInvite`, the function `POST /v1/family/invites/:id/accept` also runs. The page is
+`checkReauth`, then runs `acceptInvite`, the function `POST /v1/family/invites/:id/accept` also runs. Accepting needs a
+confirmed address: the page's secret, sent by mail alone, confirms it together with the password; the route refuses
+with `email_verification_required`. Only the owner's `GET /v1/family/invites` lists invitations. The page is
 the same for every live invitation, whether or not the address has an account or uses MFA, and every refusal (no
 account, wrong password, wrong or missing code) is one page with one status, after one password verification. The
 pages follow the same header rules as the deletion pages above (plus `X-Frame-Options: DENY`), and render nothing a
@@ -424,7 +446,7 @@ factor by hand.
 | `requested` | `POST /mfa/reset/confirm` (the mailbox link, single use) | `mailbox_confirmed` (and only now a `show_reset_code` command per paired device) |
 | `requested` / `mailbox_confirmed` | a new `request` from the same parent | the old row `expired` (`outcomeAt` = now, its code payloads cleared) and a new `requested` row; the superseded attempt still counts |
 | `witness_passed` | a new `request` from the same parent | refused `409 reset_already_pending` |
-| `requested` / `mailbox_confirmed` / `witness_passed` | a successful `POST /login` by that parent | `cancelled_by_signin` (its code payloads cleared) |
+| `requested` / `mailbox_confirmed` / `witness_passed` | a successful `POST /login` by that parent, or they accept an invitation to another family | `cancelled_by_signin` (its code payloads cleared) |
 | any of those three | the cancel link | `cancelled_by_link` |
 | any of those three | another `owner`/`co-parent` cancels from their app | `cancelled_by_parent` |
 | `mailbox_confirmed` | 8-digit code accepted, or an owner/co-parent approves | `witness_passed` (every session revoked; `windowEndsAt` = now + 72 h) |

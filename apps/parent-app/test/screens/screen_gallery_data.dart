@@ -123,6 +123,13 @@ class GalleryFamily {
         'deviceId': null,
       };
 
+  /// #2325: the phone reported an arrival later, once today and once another day.
+  Map<String, dynamic> lateArrival(Duration ago) => alert('al-late-arrival', 'info', 'geofence', const Duration(minutes: 20), metadata: {
+        'bodyKey': 'alertBodyGeofenceEnter',
+        'bodyParams': {'label': 'School'},
+        'crossedAt': at(ago),
+      });
+
   Map<String, dynamic> get afterRestoreAlert => {
         ...alert('al-after-restore', 'warning', 'after_restore', const Duration(hours: 1), metadata: {
           'bodyKey': 'alertBodyAfterRestoreCheckSettings',
@@ -294,6 +301,13 @@ class GalleryFamily {
         ...extra,
       };
 
+  /// A parent withdrew consent for the child. Without a name it is "the family owner".
+  Map<String, dynamic> consentWithdrawn(String? who) => alert('al-consent', 'critical', 'tamper', const Duration(minutes: 20), metadata: {
+        'type': 'consent_withdrawn',
+        'bodyKey': who == null ? 'alertBodyConsentWithdrawnNoName' : 'alertBodyConsentWithdrawn',
+        'bodyParams': {if (who != null) 'who': who, 'childName': 'Maya'},
+      });
+
   Map<String, dynamic> get sosAlert => alert('al-sos', 'critical', 'sos', const Duration(minutes: 6), metadata: {
         'bodyKey': 'alertBodySos',
         'lat': '25.2048',
@@ -333,6 +347,47 @@ class GalleryFamily {
         'bodyKey': 'alertBodyUpdateOverdue',
         'bodyParams': {'childName': 'Omar'},
       });
+
+  /// #2517: a blocked app opened four times in one window (first try 18 min ago, latest 12 min ago).
+  Map<String, dynamic> get blockedAppGrouped => alert(
+        'al-app-grouped',
+        'info',
+        'app_blocked',
+        const Duration(minutes: 18),
+        title: 'YouTube was blocked',
+        body: 'Maya tried to open YouTube.',
+        metadata: {
+          'packageId': 'com.google.android.youtube',
+          'appName': 'YouTube',
+          'bodyKey': 'alertBodyAppBlocked',
+          'latestAt': at(const Duration(minutes: 12)),
+        },
+        extra: {
+          'attemptCount': 4,
+          'lastActivityAt': at(const Duration(minutes: 12)),
+          'updatedAt': at(const Duration(minutes: 5)),
+        },
+      );
+
+  /// #2517: a blocked site opened four times in one window (first try 24 min ago, latest 15 min ago).
+  Map<String, dynamic> get blockedSiteGrouped => alert(
+        'al-web-grouped',
+        'warning',
+        'web_threat',
+        const Duration(minutes: 24),
+        title: 'Blocked site opened',
+        body: 'Your child tried to open a blocked site.',
+        metadata: {
+          'domain': 'casino.example.com',
+          'bodyKey': 'alertBodyWebThreat',
+          'latestAt': at(const Duration(minutes: 15)),
+        },
+        extra: {
+          'attemptCount': 4,
+          'lastActivityAt': at(const Duration(minutes: 15)),
+          'updatedAt': at(const Duration(minutes: 4)),
+        },
+      );
 
   List<Map<String, dynamic>> get alerts => [
         sosAlert,
@@ -741,6 +796,7 @@ class GalleryFamily {
             ],
           },
       'GET /v1/auth/mfa/reset/pending': (_) => {'requests': <dynamic>[]},
+      'GET /v1/family/deletion': (_) => {'deletion': null, 'ended': null},
       'GET /v1/devices/pair/482916/claim': (_) => {'status': 'waiting'},
       'POST /v1/devices/pair': (_) => {'code': '482916', 'expiresAt': ahead(const Duration(minutes: 9, seconds: 40))},
     };

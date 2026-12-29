@@ -127,6 +127,29 @@ interface EmailCatalog {
   familyDeletedNext: string;
   accountDeletedSelfBody: string;
   accountDeletedNotYou: string;
+  familyWaitTitle: string;
+  familyWaitBody: string;
+  familyWaitLastTitle: string;
+  familyWaitLastBody: string;
+  familyWaitCancelCta: string;
+  familyWaitStoppedTitle: string;
+  familyWaitStoppedBody: string;
+  familyWaitStoppedChangedBody: string;
+  familyWaitStoppedFamilyBody: string;
+  familyWaitStoppedMemberBody: string;
+  familyWaitCancelledTitle: string;
+  familyWaitCancelledBody: string;
+  familyWaitCancelledOtherBody: string;
+  familyWaitCancelledSupportBody: string;
+  familyWaitMemberTitle: string;
+  familyWaitMemberBody: string;
+  familyWaitMemberOwnerOnlyBody: string;
+  familyWaitMemberStoppedTitle: string;
+  familyWaitMemberStoppedBody: string;
+  familyWaitPush: string;
+  familyWaitPushOwnerOnly: string;
+  familyWaitPushDone: string;
+  familyWaitSms: string;
   sosSubjectNamed: string;
   sosSubjectGeneric: string;
   sosTitleNamed: string;
@@ -134,6 +157,8 @@ interface EmailCatalog {
   sosZoneSuffix: string;
   sosBodyPressedNamed: string;
   sosBodyPressedGeneric: string;
+  sosBodyReceivedNamed: string;
+  sosBodyReceivedGeneric: string;
   sosMapLinkLabel: string;
   sosArrivedLate: string;
   sosPositionTime: string;
@@ -163,6 +188,10 @@ interface EmailCatalog {
   protectionEndedTitle: string;
   protectionEndedBody: string;
   timeZoneEndedBody: string;
+  consentWithdrawnTitle: string;
+  consentWithdrawnBody: string;
+  consentWithdrawnNoNameBody: string;
+  consentWithdrawnOwnBody: string;
   timeZoneCheckTitle: string;
   timeZoneCheckOwnerBody: string;
   timeZoneCheckBody: string;
@@ -303,7 +332,7 @@ function shell(buildSection: (lang: EmailLanguage) => EmailSection, locale: Loca
     <div dir="${dir}" style="font-family:-apple-system,Segoe UI,Roboto,Arial,sans-serif;max-width:560px;margin:0 auto;padding:24px;color:#1f2430">
       <h2 style="margin:0 0 12px;font-size:20px">${htmlPart(t.title)}</h2>
       ${t.body.map((p) => `<p style="margin:0 0 12px;line-height:1.5">${htmlPart(p)}</p>`).join("")}
-      ${t.cta ? `<p style="margin:20px 0"><a href="${esc(t.cta.href)}" style="background:#3949ab;color:#fff;text-decoration:none;padding:12px 18px;border-radius:8px;display:inline-block">${esc(t.cta.label)}</a></p><p style="font-size:12px;color:#667">${esc(t.cta.href)}</p>` : ""}
+      ${t.cta ? `<p style="margin:20px 0"><a href="${esc(t.cta.href)}" style="background:#3949ab;color:#fff;text-decoration:none;padding:12px 18px;border-radius:8px;display:inline-block">${esc(t.cta.label)}</a></p><p style="font-size:12px;color:#667;word-break:break-all">${esc(t.cta.href)}</p>` : ""}
       ${t.stop ? `<p style="margin:0 0 12px;line-height:1.5">${htmlPart(t.stop.body)}</p><p style="margin:0"><a href="${esc(t.stop.href)}" style="display:inline-block;padding:10px 0;line-height:1.5">${esc(t.stop.label)}</a></p>` : ""}
     </div>`;
   const text = (t: EmailSection) =>
@@ -698,6 +727,58 @@ export function familyDeletedEmail(
   return { to, subject: combineSubjects(locale, (lang) => catalogFor(lang).familyDeletedTitle), html, text };
 }
 
+/**
+ * #2400: the wait goes on ("waiting"), it is the last day ("last"), the server ended it ("ended…", see
+ * FamilyWaitEnd), the owner cancelled it or the cancel link was used ("cancelled"), or another parent cancelled it in the
+ * app ("cancelled_by_other"), or support did it.
+ */
+export type FamilyWaitStage = "waiting" | "last" | "ended" | "ended_changed" | "ended_family" | "cancelled" | "cancelled_by_other" | "cancelled_by_support";
+
+/**
+ * #2400: the family will be deleted at `deleteAt`, or not any more. `cancelLink` is only for the owner. The other
+ * parents (`cancelLink` null) cancel in the app, or write to support when `ownerOnly`.
+ */
+export function familyWaitEmail(
+  to: string,
+  opts: { stage: FamilyWaitStage; deleteAt: Date; timeZone?: string | null; cancelLink: string | null; ownerOnly?: boolean; supportEmail: string },
+  locale: Locale = "both",
+): EmailMessage {
+  const over = opts.stage !== "waiting" && opts.stage !== "last";
+  const words = (lang: EmailLanguage): [title: string, body: string] => {
+    const c = catalogFor(lang);
+    if (opts.cancelLink === null && opts.stage.startsWith("ended")) return [c.familyWaitStoppedTitle, c.familyWaitStoppedMemberBody];
+    if (opts.cancelLink === null) return over ? [c.familyWaitMemberStoppedTitle, c.familyWaitMemberStoppedBody] : [c.familyWaitMemberTitle, opts.ownerOnly ? c.familyWaitMemberOwnerOnlyBody : c.familyWaitMemberBody];
+    return ({
+      waiting: [c.familyWaitTitle, c.familyWaitBody],
+      last: [c.familyWaitLastTitle, c.familyWaitLastBody],
+      ended: [c.familyWaitStoppedTitle, c.familyWaitStoppedBody],
+      ended_changed: [c.familyWaitStoppedTitle, c.familyWaitStoppedChangedBody],
+      ended_family: [c.familyWaitStoppedTitle, c.familyWaitStoppedFamilyBody],
+      cancelled: [c.familyWaitCancelledTitle, c.familyWaitCancelledBody],
+      cancelled_by_other: [c.familyWaitCancelledTitle, c.familyWaitCancelledOtherBody],
+      cancelled_by_support: [c.familyWaitCancelledTitle, c.familyWaitCancelledSupportBody],
+    } satisfies Record<FamilyWaitStage, [string, string]>)[opts.stage];
+  };
+  const titleFor = (lang: EmailLanguage) => interpolateText(words(lang)[0], { date: dateInZone(lang, opts.deleteAt, opts.timeZone) });
+  const { html, text } = shell((lang) => ({
+    title: titleFor(lang),
+    body: [interpolatePart(words(lang)[1], { when: timeWithZone(lang, opts.deleteAt, opts.timeZone), support: ltrIsolatedPart(opts.supportEmail) })],
+    ...(over || opts.cancelLink === null ? {} : { cta: { label: catalogFor(lang).familyWaitCancelCta, href: opts.cancelLink } }),
+  }), locale);
+  return { to, subject: combineSubjects(locale, titleFor), html, text };
+}
+
+export const FAMILY_WAIT_PUSHES = ["soon", "soon_owner_only", "done"] as const;
+export type FamilyWaitPushAbout = (typeof FAMILY_WAIT_PUSHES)[number];
+
+/** Fixed text for a push, or for the one text message at the start ("sms"). */
+export function familyWaitShortText(about: FamilyWaitPushAbout | "sms", locale: Locale = "both"): string {
+  return resolveLanguages(locale).map((lang) => {
+    const c = catalogFor(lang);
+    return { soon: c.familyWaitPush, soon_owner_only: c.familyWaitPushOwnerOnly, done: c.familyWaitPushDone, sms: c.familyWaitSms }[about];
+  }).join("\n");
+}
+
 /** ADR-0031 / #2397: the link that continues a reset of two-step verification, and the one that cancels it. */
 export function mfaResetConfirmEmail(
   to: string,
@@ -790,6 +871,13 @@ export function mfaResetNoticeEmail(
   return { to, subject: combineSubjects(locale, titleFor), html, text };
 }
 
+/** Only the day, in the family's time zone. For a subject. */
+function dateInZone(lang: EmailLanguage, at: Date, timeZone: string | null | undefined): string {
+  return new Intl.DateTimeFormat(lang === "en" ? "en-GB" : `${lang}-u-nu-latn`, {
+    day: "numeric", month: "long", year: "numeric", timeZone: resolveValidTimeZone(timeZone),
+  }).format(at);
+}
+
 /** A moment in the family's time zone, with the zone's name: the page and the mail of a web deletion say it alike. */
 export function timeWithZone(lang: EmailLanguage, at: Date, timeZone: string | null | undefined): string {
   const zone = resolveValidTimeZone(timeZone);
@@ -844,6 +932,8 @@ export function sosAlertEmail(
     childName: string;
     /** When the child pressed, or the arrival when that is not known. */
     triggeredAtIso: string;
+    /** `triggeredAtIso` is only the arrival: the text says "received" and never "pressed" (#2027). */
+    pressTimeUnknown?: boolean;
     /** It reached OSRA well after the press, for example because the phone was offline. */
     arrivedLate?: boolean;
     timeZone?: string | null;
@@ -874,9 +964,12 @@ export function sosAlertEmail(
     const zoneSuffix = showZone ? interpolateText(c.sosZoneSuffix, { timeZone }) : "";
     const when = `${formattedWhen}${zoneSuffix}`;
 
+    const [named, generic] = opts.pressTimeUnknown
+      ? [c.sosBodyReceivedNamed, c.sosBodyReceivedGeneric]
+      : [c.sosBodyPressedNamed, c.sosBodyPressedGeneric];
     const pressedLine: TextPart = name
-      ? interpolatePart(c.sosBodyPressedNamed, { childName: isolatedNamePart(name), when })
-      : interpolateText(c.sosBodyPressedGeneric, { when });
+      ? interpolatePart(named, { childName: isolatedNamePart(name), when })
+      : interpolateText(generic, { when });
 
     const body: TextPart[] = [
       pressedLine,
@@ -1007,6 +1100,31 @@ export function protectionEndedEmail(
     };
   }, locale);
   return { to, subject: combineSubjects(locale, (lang) => catalogFor(lang).protectionEndedTitle), html, text };
+}
+
+/** A parent withdrew consent for a child. `by` is "you" in the email to that parent, else their name, if there is one. */
+export function consentWithdrawnEmail(
+  to: string,
+  opts: { childName: string; by: "you" | { name: string | null } },
+  locale: Locale = "both",
+): EmailMessage {
+  const childName = optionalName(opts.childName);
+  const who = opts.by === "you" ? null : optionalName(opts.by.name);
+  const { html, text } = shell((lang) => {
+    const c = catalogFor(lang);
+    const child = isolatedNamePart(childName ?? c.childDeletedFallbackChild);
+    const body = opts.by === "you"
+      ? interpolatePart(c.consentWithdrawnOwnBody, { child })
+      : who
+        ? interpolatePart(c.consentWithdrawnBody, { child, who: isolatedNamePart(who) })
+        : interpolatePart(c.consentWithdrawnNoNameBody, { child });
+    return { title: interpolatePart(c.consentWithdrawnTitle, { child }), body: [body] };
+  }, locale);
+  const subject = combineSubjects(locale, (lang) => {
+    const c = catalogFor(lang);
+    return interpolateText(c.consentWithdrawnTitle, { child: childName ?? c.childDeletedFallbackChild });
+  });
+  return { to, subject, html, text };
 }
 
 /** The same notice when the family's time zone ends OSRA for a child. It doesn't name the zone. */
