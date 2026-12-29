@@ -70,6 +70,11 @@
                   Execute="deferred"
                   Impersonate="no"
                   Return="ignore" />
+    <!-- #1133: a removal takes the pairing file with it; an update keeps it. An update removes the old version first, and only
+         UPGRADINGPRODUCTCODE tells the two apart. Without a folder in this property, Windows Installer leaves the file
+         alone. It does the deleting itself, so a removal that fails half-way puts the file back. -->
+    <SetProperty Id="PairingFolder" Value="[INSTALLFOLDER]" Before="RemoveFiles" Sequence="execute"
+                 Condition="REMOVE=&quot;ALL&quot; AND NOT UPGRADINGPRODUCTCODE" />
     <InstallExecuteSequence>
       <Custom Action="WebFilterCleanup" After="StopServices" Condition="REMOVE=&quot;ALL&quot;" />
       <Custom Action="CloseTray" After="WebFilterCleanup" Condition="REMOVE=&quot;ALL&quot;" />
@@ -102,6 +107,8 @@
           <util:PermissionEx User="[WIX_ACCOUNT_ADMINISTRATORS]" GenericAll="yes" />
           <util:PermissionEx User="[WIX_ACCOUNT_USERS]" GenericRead="yes" GenericExecute="yes" />
         </CreateFolder>
+        <RemoveFile Id="PairingFile" Name="agent.config.json" Property="PairingFolder" On="uninstall" />
+        <RemoveFile Id="PairingFileHalfWritten" Name="agent.config.json.tmp" Property="PairingFolder" On="uninstall" />
       </Component>
 
       <Component Id="OsraServiceComponent">

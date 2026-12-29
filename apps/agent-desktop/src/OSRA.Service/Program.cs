@@ -1,5 +1,6 @@
 using FamilyShield.Agent.Services;
 using OSRA.Service;
+using OSRA.Service.LockScreen;
 
 #if DEBUG
 const bool allowEnvironmentOverrides = true;
@@ -22,6 +23,9 @@ if (args is ["--close-tray"])
     return 0;
 }
 
+// #624: the lock page's helper in one person's session.
+if (args is [LockScreenHelper.Argument, var input, var output]) return LockScreenHelper.Run(input, output);
+
 try
 {
     DesktopRuntime.MigrateDataFolder();
@@ -32,16 +36,39 @@ catch (Exception ex)
     return 3;
 }
 
-var config = AgentConfig.Load(AppContext.BaseDirectory, allowEnvironmentOverrides)?.ForService();
+if (!allowEnvironmentOverrides)
+{
+    try
+    {
+        AgentConfig.Protect(AppContext.BaseDirectory);
+    }
+    catch (Exception ex)
+    {
+        // The rules still apply. The next start tries again.
+        Console.Error.WriteLine($"OSRA: could not protect the pairing file: {ex.Message}");
+    }
+}
+
+AgentConfig? config = null;
+try
+{
+    config = AgentConfig.Load(AppContext.BaseDirectory, allowEnvironmentOverrides)?.ForService();
+}
+catch (PairingFileException ex)
+{
+    // The coordinator tries again soon, and starts the protection when the file can be read.
+    Console.Error.WriteLine($"OSRA: {ex.Message}");
+}
 var builder = Host.CreateApplicationBuilder(new HostApplicationBuilderSettings
 {
     Args = args,
     ContentRootPath = AppContext.BaseDirectory,
 });
 builder.Services.AddWindowsService(options => options.ServiceName = "OSRA Service");
-ServiceHostComposition.ConfigureServices(builder.Services, config);
+ServiceHostComposition.ConfigureServices(builder.Services);
 SteadyLog.Use(builder.Services);
 // Not paired: whatever an earlier pairing or a crash left behind goes away. Paired: the filter takes it over.
+// Not known: it goes away too, because the computer must not wait without internet; the filter comes back with the pairing.
 if (config is null) WebFilterCleanup.Run();
 builder.Services.Configure<HostOptions>(options => options.ShutdownTimeout = ServiceEnd.Limit);
 var host = builder.Build();

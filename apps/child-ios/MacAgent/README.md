@@ -2,7 +2,7 @@
 
 The Mac's background agent: a launch daemon that runs as root with no window, and the OSRA menu with the child's SOS. It **pairs** with the server,
 **syncs the child's rules** and **sends heartbeats**. The web filter (step iii) is a separate system extension,
-built here but not yet run on a signed Mac; the lock screen and app blocking are the rest of step (iv) of [ADR-0036](../../../docs/adr/0036-macos-child-agent-on-macos-27.md).
+built here but not yet run on a signed Mac; app blocking is in step (iv) of [ADR-0036](../../../docs/adr/0036-macos-child-agent-on-macos-27.md).
 Issues #775 and #988.
 
 ## Where the code is, and why
@@ -50,11 +50,11 @@ the Mac can say `platform: "macos"` and send its capability report with the clai
   a heartbeat (`POST /v1/devices/:id/telemetry` with the capability report), which is what shows the Mac as
   online in the parent app.
 - **Honest report.** Every feature planned for the Mac is reported `unavailable`, except `web_filter`, which
-  is `degraded` while the filter runs (below). No "applied rules version" is sent.
+  is `degraded` while the filter runs (below), and `child_account_admin` (next point). No "applied rules version" is sent.
 - **Child account.** `pair --child-user <account>` checks whether that macOS account is an administrator
-  (ADR-0036 rule 4) and prints `warning: child_account_admin`; the daemon logs `child_account=…`. The warning
-  the parent reads in the app needs the `child_account_admin` capability on the server and Bureau wording:
-  a later change.
+  (ADR-0036 rule 4) and prints `warning: child_account_admin`; the daemon logs `child_account=…`. The claim
+  and every heartbeat report it as `child_account_admin` (#663), and the parent app then shows its warning. Without
+  `--child-user` nothing is reported.
 - **Log.** Subsystem `com.osratech.agent`. Lines are fixed words and numbers only (state, HTTP status, rules
   version, counts): no ids, names, codes, tokens or rule contents.
 
@@ -173,6 +173,82 @@ the child logs out or the Mac restarts.
 | As the child: `cat "/Library/Application Support/OSRA/sos-pending.json"` | refused |
 | Signed build: `log show` after the start | `event=sos_listening peer_check=on` |
 
+## Lock and bedtime (#628)
+
+The daemon decides, and the OSRA menu in the child's session covers every display. Every two seconds the menu says what
+its windows really show and hears what they should. **Lock is acknowledged only after that report**; with nobody logged
+in it stays "waiting" for the parent and takes effect when the child logs in.
+
+- Only the child's account is covered: the one named at pairing, or every standard account. A parent's is never.
+- The SOS is on the lock screen too.
+- A Lock ends with the parent's Unlock, or by itself after 24 hours (the iPhone's rule). A restart does not lift it. A
+  Mac removed from the family is released.
+- If the daemon is silent for 10 minutes, the menu uncovers the screen: a fault of ours must not shut a child out.
+- There is no parent PIN on the Mac yet, so Unlock comes only from the parent app.
+- School hours and routines do not lock the Mac, because it may be needed for school.
+- Still reported `unavailable` until the signed rows below pass.
+
+| Test-Mac row | Expect |
+|---|---|
+| Lock in the parent app, child logged in | covered within about a minute (one poll); `event=lock_applied`; the parent reads "locked" |
+| While locked: Cmd-Tab, Cmd-Space, Mission Control, Cmd-Q, Force Quit, a full-screen app, a second display | nothing gets in front of it |
+| While locked: press SOS, then Escape; press SOS again and wait | cancelled; then "Alert sent" |
+| Restart while locked | covered again after the child logs in |
+| Unlock | uncovered; `event=unlock_applied` |
+| Lock with nobody logged in | the parent reads "waiting"; covered at login |
+| Log in as the parent while locked | not covered |
+| Bedtime a few minutes ahead | covered with the end time; uncovered at the end |
+
+## Blocked apps (#628)
+
+The daemon looks at the child's running programs every two seconds and ends the ones the parent blocked, or that a
+running routine blocks. It recognises an app by its bundle identifier and by the identifier it was signed with. The
+menu tells the child which app and why.
+
+- When a routine closes several apps, each gets its own window and its own time to save.
+- An app opened while it is blocked closes at once. One that was already open is asked to quit and gets 20 seconds, so
+  the child can save their work. The window that says so is at the top of the screen, clear of the app's own "Save?"
+  question, and stays until the app has closed.
+- Parts of macOS (the Finder, the Dock, the login window) and OSRA are never closed. "Always allowed" wins over a block.
+- A routine that lists only *allowed* apps closes nothing on the Mac: that list may name phone apps alone.
+- Not yet: the daily limit for the whole computer, school hours and blocked categories.
+- The parent's list of apps is sent after a rule sync when it changed, and once a day: identifier, name, icon. Never
+  what was opened, or when. The log never holds an app's name.
+- Still reported `unavailable` until the signed rows below pass.
+
+| Test-Mac row | Expect |
+|---|---|
+| Open the Mac's apps in the parent app | the Mac's apps with their icons |
+| Block Chess, open it as the child | closes within about two seconds; the child reads why; `event=app_blocked was_open=false` |
+| Write a line in TextEdit, then block TextEdit | it asks to save, and OSRA's window doesn't cover the question; closed after 20 seconds at the latest, then the window goes |
+| Open the blocked app as the parent | stays open |
+| Unblock it | opens again |
+
+## Usage and daily limits per app (#628)
+
+The menu tells the daemon every five seconds the number of the program in front. The daemon looks up itself what it is,
+adds the time, and closes an app whose minutes for the day are used up, in the way described above.
+
+- Not counted: a locked screen, a dark display, a sleeping Mac, another account's session, parts of macOS, OSRA itself.
+  A video that runs in front does count.
+- The parent gets identifiers and whole minutes in dated windows with the heartbeat (`usageWindows`, #1729). A window
+  never crosses midnight. It is kept on disk until the server has stored it, for up to 29 days. One that the server
+  refuses three times by itself is dropped, so it can't hold up the others. One that is only ahead of the server's
+  clock is kept.
+- Without a pairing or the family's consent nothing is counted, and the count is deleted.
+- Minutes are counted on this Mac alone: an hour on the phone does not shorten the hour here.
+- `screen_time` is still reported `unavailable` until the signed rows below pass.
+
+| Test-Mac row | Expect |
+|---|---|
+| Use Chess for five minutes, wait for a heartbeat | about five minutes for Chess in the parent app, on today's date |
+| Lock the screen for five minutes with Chess in front | the count does not rise |
+| Limit Chess to one minute more than was used | after that minute the child reads "You reached today's limit for Chess."; Chess closes within 20 seconds and closes again when opened |
+| Give Chess a limit it has already passed, while it is open | the child reads "You reached today's limit for Chess." and has 20 seconds to save; then it closes |
+| Restart the Mac, open Chess | still closed |
+| Network off, use an app, network on | the minutes arrive once |
+| Pair with an administrator as `--child-user` | the parent app shows its warning about the account |
+
 ## Build and test
 
 ```bash
@@ -206,6 +282,5 @@ log stream --predicate 'subsystem == "com.osratech.agent"' --level info
 
 ## Not in this step
 
-The pairing window and the parent PIN (step iv), the lock overlay and app blocking
-(iv), starting the menu at login (vi), the Safeguard check (v), the notarised installer and `SMAppService` registration (vi), push wake, and
-the `child_account_admin` capability.
+The pairing window and the parent PIN (step iv), starting the menu at login (vi), the Safeguard check (v), the notarised installer and `SMAppService` registration (vi), and
+push wake.
