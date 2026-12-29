@@ -106,6 +106,12 @@ interface EmailCatalog {
   digestConfirmBody1: string;
   digestConfirmBody2: string;
   digestConfirmCta: string;
+  securityAddedTitle: string;
+  securityAddedBody: string;
+  securityReplacedTitle: string;
+  securityReplacedBody: string;
+  securityCodesTitle: string;
+  securityCodesBody: string;
   accountDeletionSubject: string;
   accountDeletionTitle: string;
   accountDeletionBody1: string;
@@ -115,6 +121,10 @@ interface EmailCatalog {
   accountDeletedTitle: string;
   accountDeletedFamilyTitle: string;
   accountDeletedFamilyBody: string;
+  accountDeletedFamilyAppBody: string;
+  familyDeletedTitle: string;
+  familyDeletedBody: string;
+  familyDeletedNext: string;
   accountDeletedSelfBody: string;
   accountDeletedNotYou: string;
   sosSubjectNamed: string;
@@ -653,27 +663,42 @@ export function accountDeletionEmail(to: string, opts: { link: string }, locale:
 }
 
 /**
- * #2379: the account was deleted from the web page. It goes to the address the account had, says what was
+ * #2379: the account was deleted from the web page, or the family also in the app (#2401). It goes to the address the account had, says what was
  * deleted and when, and where to write if it was somebody else. No name and no phone number in it.
  */
 export function accountDeletedEmail(
   to: string,
-  opts: { family: boolean; deletedAt: Date; timeZone?: string | null; supportEmail: string },
+  opts: { family: boolean; from?: "app" | "web"; deletedAt: Date; timeZone?: string | null; supportEmail: string },
   locale: Locale = "both",
 ): EmailMessage {
   const { html, text } = shell((lang) => {
     const c = catalogFor(lang);
     const when = timeWithZone(lang, opts.deletedAt, opts.timeZone);
+    const familyBody = opts.from === "app" ? c.accountDeletedFamilyAppBody : c.accountDeletedFamilyBody;
     return {
       title: opts.family ? c.accountDeletedFamilyTitle : c.accountDeletedTitle,
       body: [
-        interpolatePart(opts.family ? c.accountDeletedFamilyBody : c.accountDeletedSelfBody, { when }),
+        interpolatePart(opts.family ? familyBody : c.accountDeletedSelfBody, { when }),
         interpolatePart(c.accountDeletedNotYou, { support: ltrIsolatedPart(opts.supportEmail) }),
       ],
     };
   }, locale);
   return { to, subject: combineSubjects(locale, (lang) =>
     opts.family ? catalogFor(lang).accountDeletedFamilyTitle : catalogFor(lang).accountDeletedSubject), html, text };
+}
+
+/** #2401: to every other parent of a family its owner deleted. No name and no address in it, and no link: nothing is left to open. */
+export function familyDeletedEmail(
+  to: string,
+  opts: { deletedAt: Date; timeZone?: string | null },
+  locale: Locale = "both",
+): EmailMessage {
+  const { html, text } = shell((lang) => {
+    const c = catalogFor(lang);
+    const when = timeWithZone(lang, opts.deletedAt, opts.timeZone);
+    return { title: c.familyDeletedTitle, body: [interpolatePart(c.familyDeletedBody, { when }), c.familyDeletedNext] };
+  }, locale);
+  return { to, subject: combineSubjects(locale, (lang) => catalogFor(lang).familyDeletedTitle), html, text };
 }
 
 /** ADR-0031 / #2397: the link that continues a reset of two-step verification, and the one that cancels it. */
@@ -694,10 +719,32 @@ export function mfaResetConfirmEmail(
   return { to, subject: combineSubjects(locale, (lang) => catalogFor(lang).mfaResetConfirmTitle), html, text };
 }
 
+export type SecurityChange = "authenticator_added" | "authenticator_replaced" | "recovery_codes";
+
+/** #894: the second step of the account changed. No code, phone or place in it, and no link. */
+export function securityChangeEmail(
+  to: string,
+  opts: { what: SecurityChange; at: Date; timeZone?: string | null },
+  locale: Locale = "both",
+): EmailMessage {
+  const words = (lang: EmailLanguage): [title: string, body: string] => {
+    const c = catalogFor(lang);
+    if (opts.what === "recovery_codes") return [c.securityCodesTitle, c.securityCodesBody];
+    return opts.what === "authenticator_added" ? [c.securityAddedTitle, c.securityAddedBody] : [c.securityReplacedTitle, c.securityReplacedBody];
+  };
+  const { html, text } = shell((lang) => {
+    const [title, body] = words(lang);
+    // The same way out as after a reset: a new password first, then the authenticator.
+    return { title, body: [interpolatePart(body, { when: timeWithZone(lang, opts.at, opts.timeZone) }), catalogFor(lang).mfaResetDoneNotYou] };
+  }, locale);
+  return { to, subject: combineSubjects(locale, (lang) => words(lang)[0]), html, text };
+}
+
 export type MfaResetStage = "started" | "reminder" | "done";
 
 /** "own": the one push to the phones of the parent it is about. Else the stage, for the other parents. */
-export type MfaResetPushAbout = "own" | MfaResetStage;
+export const MFA_RESET_PUSHES = ["own", "started", "reminder", "done"] as const satisfies readonly ("own" | MfaResetStage)[];
+export type MfaResetPushAbout = (typeof MFA_RESET_PUSHES)[number];
 
 /** The push that belongs to these emails: fixed text, nothing filled in. It is here because the words are in the same catalogs. */
 export function mfaResetPushText(about: MfaResetPushAbout, locale: Locale = "both"): { title: string; body: string } {

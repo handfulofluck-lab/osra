@@ -20,7 +20,7 @@ import { FakeRateLimitRedis } from "./helpers.js";
  * 127.0.0.1, which plays the ALB: the client address is the `X-Forwarded-For` entry the ALB appends.
  */
 
-async function buildApp(redis: FakeRateLimitRedis, trustProxy: number | false = trustProxyFromEnv("1")) {
+async function buildApp(redis: FakeRateLimitRedis, trustProxy: ReturnType<typeof trustProxyFromEnv> = trustProxyFromEnv("1")) {
   const app = Fastify({ logger: false, trustProxy });
   await registerRateLimits(app, redis as unknown as Redis);
   registerErrorHandler(app);
@@ -32,15 +32,27 @@ async function buildApp(redis: FakeRateLimitRedis, trustProxy: number | false = 
 }
 
 type App = Awaited<ReturnType<typeof buildApp>>;
-const from = (app: App, method: "GET" | "POST", url: string, xff?: string) =>
-  app.inject({ method, url, headers: xff ? { "x-forwarded-for": xff } : {} });
+const from = (app: App, method: "GET" | "POST", url: string, xff?: string, remoteAddress = "10.20.1.5") =>
+  app.inject({ method, url, remoteAddress, headers: xff ? { "x-forwarded-for": xff } : {} });
 
 describe("trustProxyFromEnv", () => {
   it("is a hop count, and trusts nothing when unset", () => {
     expect(trustProxyFromEnv(undefined)).toBe(false);
     expect(trustProxyFromEnv("")).toBe(false);
-    expect(trustProxyFromEnv(" 1 ")).toBe(1);
-    expect(trustProxyFromEnv("2")).toBe(2);
+    expect(trustProxyFromEnv("0")).toBe(false);
+    const trusted = (hops: string, address: string) => [0, 1, 2].map((hop) => (trustProxyFromEnv(hops) as (a: string, h: number) => boolean)(address, hop));
+    expect(trusted(" 1 ", "10.20.1.5")).toEqual([true, false, false]);
+    expect(trusted("2", "10.20.1.5")).toEqual([true, true, false]);
+  });
+
+  it("counts the header only when the direct peer is in our own network", () => {
+    const trust = trustProxyFromEnv("1") as (a: string, h: number) => boolean;
+    for (const own of ["10.20.1.5", "::ffff:10.20.1.5", "172.16.0.1", "192.168.1.1", "127.0.0.1", "::1", "fd00::1"]) {
+      expect(trust(own, 0), own).toBe(true);
+    }
+    for (const outside of ["203.0.113.9", "::ffff:203.0.113.9", "172.32.0.1", "2001:db8::1", "", "unix:"]) {
+      expect(trust(outside, 0), outside).toBe(false);
+    }
   });
 
   it("refuses `true` and anything else that is not a hop count", () => {
@@ -72,6 +84,15 @@ describe("rate limits behind one proxy hop (plan 2.7)", () => {
     }
     expect((await from(app, "POST", "/auth", "192.0.2.250, 198.51.100.7")).statusCode).toBe(429);
     expect((await from(app, "POST", "/auth", "198.51.100.7")).statusCode).toBe(429);
+    await app.close();
+  });
+
+  it("a caller that reaches the API directly cannot name another address", async () => {
+    const app = await buildApp(new FakeRateLimitRedis());
+    for (let i = 0; i < AUTH_RATE_LIMIT.max; i++) {
+      expect((await from(app, "POST", "/auth", `192.0.2.${i}`, "203.0.113.9")).statusCode).toBe(200);
+    }
+    expect((await from(app, "POST", "/auth", "192.0.2.250", "203.0.113.9")).statusCode).toBe(429);
     await app.close();
   });
 

@@ -99,7 +99,7 @@ class GalleryFamily {
         'childId': 'child-1',
         'platform': 'windows',
         'model': 'Home laptop',
-        'osVersion': '11',
+        'osVersion': 'Microsoft Windows NT 10.0.26200.0',
         'status': 'online',
         'lastSeen': at(const Duration(minutes: 1)),
         'setupCompletedAt': at(const Duration(days: 60)),
@@ -118,6 +118,21 @@ class GalleryFamily {
         ...alert('al-child-removed', 'warning', 'child_deleted', const Duration(hours: 1), title: 'Child removed', metadata: {
           'bodyKey': 'alertBodyChildDeletedNoName',
           'bodyParams': {'who': 'Nadia'},
+        }),
+        'childId': null,
+        'deviceId': null,
+      };
+
+  Map<String, dynamic> get afterRestoreAlert => {
+        ...alert('al-after-restore', 'warning', 'after_restore', const Duration(hours: 1), metadata: {
+          'bodyKey': 'alertBodyAfterRestoreCheckSettings',
+          'bodyParams': {
+            'from': at(const Duration(hours: 14)),
+            'to': at(const Duration(hours: 3)),
+            'timeZone': 'Asia/Dubai',
+            'notifications': true,
+            'datesOfBirth': true,
+          },
         }),
         'childId': null,
         'deviceId': null,

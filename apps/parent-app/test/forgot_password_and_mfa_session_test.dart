@@ -31,6 +31,7 @@ void main() {
 
   Map<String, FakeRoute> routes({FakeRoute? verify, FakeRoute? reset}) => {
         ...standardRoutes(),
+        'GET /v1/auth/mfa/status': (_) => {'mfaEnabled': false, 'totpEnabled': false, 'otpChannel': 'sms'},
         'POST /v1/auth/mfa/enroll': (_) => {
               'secret': 'JBSWY3DPEHPK3PXP',
               'otpauthUrl': 'otpauth://totp/OSRA:qa%40osratech.com?secret=JBSWY3DPEHPK3PXP&issuer=OSRA',
@@ -90,10 +91,19 @@ void main() {
         ),
       );
 
+  /// #894: a first authenticator asks for the password.
+  Future<void> givePassword(WidgetTester tester) async {
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const ValueKey('reauthPassword')), 'good-password');
+    await tester.tap(find.byKey(const ValueKey('reauthConfirm')));
+    await flush(tester);
+    await tester.pumpAndSettle();
+  }
+
   Future<void> enrolAndSaveCodes(WidgetTester tester) async {
     await tester.tap(find.byKey(const ValueKey('openEnroll')));
     await flush(tester);
-    await tester.pumpAndSettle();
+    await givePassword(tester);
     await tester.enterText(find.byKey(const ValueKey('mfaEnrollCode')), '123456');
     await tester.tap(find.byKey(const ValueKey('mfaVerifyButton')));
     await flush(tester);
@@ -128,7 +138,7 @@ void main() {
       await pump(tester, settingsHome(), api);
       await tester.tap(find.byKey(const ValueKey('openEnroll')));
       await flush(tester);
-      await tester.pumpAndSettle();
+      await givePassword(tester);
       await tester.enterText(find.byKey(const ValueKey('mfaEnrollCode')), '123456');
       await tester.tap(find.byKey(const ValueKey('mfaVerifyButton')));
       await flush(tester);
@@ -160,6 +170,7 @@ void main() {
         verify: (_) => FakeDeferred(response.future),
       ));
       await pump(tester, const MfaEnrollScreen(), api);
+      await givePassword(tester);
       await tester.enterText(find.byKey(const ValueKey('mfaEnrollCode')), '123456');
       await tester.tap(find.byKey(const ValueKey('mfaVerifyButton')));
       await flush(tester);

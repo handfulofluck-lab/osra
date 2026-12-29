@@ -879,6 +879,7 @@ void main() {
         'accessibility_restored',
         'battery_exemption_lost',
         'notifications_off',
+        'precise_location_off',
         'replaced',
         'device_silent',
         'accessibility',

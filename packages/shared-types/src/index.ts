@@ -113,6 +113,7 @@ export const ALERT_BODY_KEYS = [
   "alertBodyAccessibilityRestored",
   "alertBodyBatteryExemptionLost",
   "alertBodyNotificationsOff",
+  "alertBodyPreciseLocationOff",
   "alertBodyPermissionMissing",
   "alertBodyPhoneBlockedScreen",
   "alertBodyComputerPartNotStarted",
