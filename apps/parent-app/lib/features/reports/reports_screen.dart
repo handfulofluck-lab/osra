@@ -307,6 +307,9 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen>
         !noDeviceReportsCalls(devices) || summary.calls > 0 || summary.sms > 0;
 
     Widget buildInsightsBody() {
+      // The server sends this reader no single rows and zeros for calls and social concerns. A row that says
+      // "none" would be wrong, so these rows aren't there.
+      final withheld = insightsData!.timelineWithheld;
       if (iphoneOnly) {
         // #1046 (UI/UX Bureau 7120870405): never show "0 min" or an empty app-usage chart
         // for an iPhone-only child on Reports; show the neutral "stays on {child}'s iPhone" card.
@@ -315,10 +318,10 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen>
           const SizedBox(height: AppSpace.md),
           InsightsSectionsCard(
             rows: [
-              if (insightsData!.summary.blockedDomainsVisible)
+              if (insightsData.summary.blockedDomainsVisible)
                 _webRow(context, insightsData.summary),
-              _callsAndTextsRow(context, null),
-              if (!insightsData.summary.isEmpty)
+              if (!withheld) _callsAndTextsRow(context, null),
+              if (!withheld && !insightsData.summary.isEmpty)
                 _socialRow(context, insightsData.summary),
               _historyRow(context),
             ],
@@ -326,16 +329,13 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen>
         ]);
       }
       final placeholder = deviceKnown ? null : familyPlaceholder();
-      if (placeholder != null && insightsData!.isEmpty) {
+      if (placeholder != null && insightsData.isEmpty) {
         return statusBody(
           familyPending
               ? _pendingIndicator()
               : _familyErrorRetry(context, familyAsync.error),
         );
       }
-      // The server sends this reader no single rows and zeros for calls and social concerns. A row that says
-      // "none" would be wrong, so these rows aren't there.
-      final withheld = insightsData!.timelineWithheld;
       return InsightsV2View(
         insights: insightsData,
         days: _days,

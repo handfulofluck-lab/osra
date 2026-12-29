@@ -1,5 +1,6 @@
 import 'dart:ui' as ui;
 
+import 'package:familyshield_parent/features/children/iphone_app_details_card.dart';
 import 'package:familyshield_parent/features/reports/insights_v2_view.dart';
 import 'package:familyshield_parent/features/reports/reports_screen.dart';
 import 'package:familyshield_parent/l10n/app_localizations.dart';
@@ -141,6 +142,26 @@ void main() {
     await tester.pumpWidget(const SizedBox());
     await pump(tester, height: 1000, insights: () => payload(withheld: false));
     expect(find.text('No recent activity in this period'), findsOneWidget);
+    expect(find.byKey(insightsSocialRow), findsOneWidget);
+  });
+
+  testWidgets('the same rows are left out for a child who has only an iPhone', (tester) async {
+    // Mutant: drop `!withheld` from either row of the iPhone page.
+    Map<String, dynamic> payload({required bool withheld}) {
+      final summary = {...frameInsightsPayload()['summary'] as Map, 'calls': 0, 'sms': 0, 'urlVisits': 1, 'socialConcerns': 0};
+      return {...frameInsightsPayload(), 'timeline': const [], 'summary': summary, if (withheld) 'timelineWithheld': true};
+    }
+
+    final iphone = <String, FakeRoute>{'GET /v1/family/me': (_) => familyMeTwoChildren(alexModel: 'iPhone 15', alexPlatform: 'ios')};
+    await pump(tester, insights: () => payload(withheld: true), routes: iphone);
+    expect(find.byType(IphoneAppDetailsCard), findsOneWidget);
+    expect(find.byKey(insightsCallsRow), findsNothing);
+    expect(find.byKey(insightsSocialRow), findsNothing);
+    expect(find.byKey(historyRow), findsOneWidget);
+
+    await tester.pumpWidget(const SizedBox());
+    await pump(tester, insights: () => payload(withheld: false), routes: iphone);
+    expect(find.byKey(insightsCallsRow), findsOneWidget);
     expect(find.byKey(insightsSocialRow), findsOneWidget);
   });
 
