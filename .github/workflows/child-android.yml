@@ -54,7 +54,7 @@ on:
   workflow_dispatch:
     inputs:
       version_code:
-        description: "Verified versionCode from the staging Child Full test channel"
+        description: "Verified versionCode from the staging Child Full test channel. Promotes it; not together with the two inputs below."
         required: false
         default: ""
         type: string
@@ -583,6 +583,18 @@ jobs:
     outputs:
       active: ${{ steps.hold.outputs.active }}
     steps:
+      # A version means "promote this", the other two mean "only test". Promotion waits for this job, so a red one
+      # here stops it (osra#2100).
+      - name: Refuse a version together with an emulator series
+        env:
+          VERSION_CODE: ${{ inputs.version_code }}
+          EMULATOR_ONLY: ${{ inputs.emulator_only }}
+          E06_MODE: ${{ inputs.e06_mode }}
+        run: |
+          if [ -n "$VERSION_CODE" ] && { [ "$EMULATOR_ONLY" = true ] || [ -n "$E06_MODE" ]; }; then
+            echo "::error::version_code promotes a tested version, emulator_only and e06_mode start a test series. Give one or the other. Nothing was promoted."
+            exit 1
+          fi
       - uses: actions/checkout@v4
       - id: hold
         name: Read the publish hold

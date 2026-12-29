@@ -105,10 +105,17 @@ EOC
 
     echo "==> production env: plan ($phase) -> env/production.tfplan"
     init_stack env
-    env_state=$(terraform -chdir="$HERE/env" state list 2>/dev/null || true)
     if [ "$phase" = schema ]; then
+      # A state that can't be read is not an empty one: planned as a first installation, a running service would go.
+      if ! env_state=$(terraform -chdir="$HERE/env" state list 2>&1); then
+        case "${OSRA_PROD_FIRST:-}:$env_state" in
+          yes:*"No state file was found"*) env_state="" ;;
+          *) printf '%s\n' "$env_state" "refusing: env's state can't be read. Only for the very first installation: OSRA_PROD_FIRST=yes." >&2; exit 1 ;;
+        esac
+      fi
       case "$env_state" in
-        *aws_ecs_service.api*) set -- -target=aws_ecs_task_definition.api ;;
+        # Both: the db-admin task runs the migrations, so with the old image it would find nothing to do.
+        *aws_ecs_service.api*) set -- -target=aws_ecs_task_definition.api -target=aws_ecs_task_definition.db_admin ;;
         *) set -- -var api_service_enabled=false ;;
       esac
     else
@@ -185,6 +192,21 @@ EOC
     echo "refusing: production has no backup vault or backup role output; the pre-migration backup needs both." >&2
     exit 1
   fi
+  # Production migrates only: no demo family in the real database. The db-admin task (env/db_admin.tf)
+  # runs the migration as the master user and grants the osra_api role the API connects as (#766 item 3).
+  if [ -z "$db_admin_taskdef" ] || [ "$db_admin_taskdef" = null ]; then
+    echo "refusing: production has no db-admin task definition (secrets_out_of_band must be true)." >&2
+    exit 1
+  fi
+  api_image=$(aws ecs describe-task-definition --task-definition "$taskdef" --query 'taskDefinition.containerDefinitions[0].image' --output text)
+  db_admin_image=$(aws ecs describe-task-definition --task-definition "$db_admin_taskdef" --query 'taskDefinition.containerDefinitions[0].image' --output text)
+  for image in "$api_image" "$db_admin_image"; do
+    case "$image" in ""|None|null) echo "refusing: the image of the API's or the db-admin task can't be read." >&2; exit 1 ;; esac
+  done
+  if [ "$api_image" != "$db_admin_image" ]; then
+    echo "refusing: the db-admin task and the API have different images, so the new migrations would not run." >&2
+    exit 1
+  fi
   db_arn=$(aws rds describe-db-instances --db-instance-identifier "$db_id" --query 'DBInstances[0].DBInstanceArn' --output text)
   echo "==> pre-migration backup of $db_id (kept 14 days)"
   job=$(aws backup start-backup-job --backup-vault-name "$backup_vault" --resource-arn "$db_arn" \
@@ -200,12 +222,6 @@ EOC
     esac
   done
 
-  # Production migrates only: no demo family in the real database. The db-admin task (env/db_admin.tf)
-  # runs the migration as the master user and grants the osra_api role the API connects as (#766 item 3).
-  if [ -z "$db_admin_taskdef" ] || [ "$db_admin_taskdef" = null ]; then
-    echo "refusing: production has no db-admin task definition (secrets_out_of_band must be true)." >&2
-    exit 1
-  fi
   migrate_command=""
 else
 

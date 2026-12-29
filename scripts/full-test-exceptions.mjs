@@ -134,18 +134,23 @@ const same = (a, b) => a.length === b.length && a.every((x, i) => x === b[i]);
 
 /**
  * Do these exceptions allow exactly this case? `pr` = {headRef, kimiCommits, files, head, tree}.
- * Returns the names that did, or null.
+ * Returns the names that did, with `ends` (when the exception stops counting), or null.
  */
 export function matches(exceptions, wanted, pr, now) {
-  const names = exceptions.filter((e) => {
+  const valid = exceptions.filter((e) => {
     const ends = Date.parse(e.expires), made = Date.parse(e.created);
     return /^\d{4}-\d\d-\d\dT\d\d:\d\d(:\d\d)?Z$/.test(e.expires) && ends > now && ends - made <= LONGEST_DAYS * 864e5 &&
       e.kind === wanted.kind && e.head === pr.head && e.tree === pr.tree && same(e.items, [...wanted.items].sort()) &&
       (wanted.kind === "weaker" || (e.run === wanted.run && e.workflow === wanted.workflow && e.job === wanted.job && e.passed === String(wanted.passed)));
-  }).map((e) => e.name);
+  });
+  const names = valid.map((e) => e.name);
   const verdict = policy({ headRef: pr.headRef, kimiCommits: pr.kimiCommits, labels: ["risk:R3"], files: ["docs/exception.md"],
     signatures: names.map((name) => ({ kind: "verify", name })) });
-  return verdict.ok ? [...new Set(verdict.counted)] : null;
+  if (!verdict.ok) return null;
+  // It ends when the first counted signature ends. A member who signed twice counts until the later end.
+  const counted = [...new Set(verdict.counted)];
+  const ends = Math.min(...counted.map((n) => Math.max(...valid.filter((e) => e.name === n).map((e) => Date.parse(e.expires)))));
+  return Object.assign(counted, { ends });
 }
 
 /** The block a reader would sign, ready to copy. */
