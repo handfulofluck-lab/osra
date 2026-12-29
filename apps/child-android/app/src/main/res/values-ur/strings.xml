@@ -268,6 +268,7 @@
     <string name="pin_gate_reason_ring">گھنٹی بند کرنے کے لیے آپ کے والدین کا پِن درکار ہے۔</string>
     <string name="pin_gate_reason_settings">اس ترتیب کو تبدیل کرنے کے لیے آپ کے والدین کا پِن درکار ہے۔\nآپ کے والدین کو مطلع کر دیا گیا ہے۔</string>
     <string name="pin_gate_reason_parent_settings">والدین کی ترتیبات کھولنے کے لیے آپ کے والدین کا پِن درکار ہے۔</string>
+    <string name="pin_gate_reason_already_set">OSRA ایپ میں والدین کا پِن پہلے ہی سیٹ کیا جا چکا ہے۔ وہی پِن درج کریں۔</string>
 
     <!-- RingActivity: ring screen, read by the child. -->
     <string name="ring_title">🔔 آپ کے والدین اس فون پر گھنٹی بجا رہے ہیں</string>

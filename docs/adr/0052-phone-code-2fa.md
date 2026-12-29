@@ -42,3 +42,14 @@ Parents need an optional phone-code (SMS) second factor for accounts that do not
 
 - **Good:** Parents without an authenticator app can protect accounts with 2FA; verified phones are stored cleanly for SOS SMS (`#1316`) and lock-screen emergency call; zero AWS coupling or PII leakage in logs.
 - **Costs:** Requires R3 additive migration (`0050_phone_code_2fa`) and dedicated secret (`SMS_CODE_HMAC_SECRET`) in production Secrets Manager; live carrier SMS delivery waits on Codex's Frankfurt SNS adapter and UAE sender registration (sandbox capped at US\$1/month); Parent Flutter UI screens for phone linking/SMS 2FA are tracked separately from this API PR.
+
+## Amendment 2026-12-27: a code for deleting the account on the web (#2379)
+
+A parent whose second step is a text message could not finish the web deletion page: it asked for an authenticator code. Ahmed agreed to this way on 26 Dec 2026, with six conditions, on #2379.
+
+- `purpose` gains `delete_account`. The code goes out only after the mailed link and the password are right, only to the phone the parent signs in with. It signs nobody in and proves no phone number, and no other code deletes an account.
+- The digest is bound to the mailed link as well (`<challengeId>:<link id>`), and a new link invalidates the open code. The challenge also keeps the sessions version whose password was checked.
+- It lives 10 minutes, never longer than the link. The send limits, the five tries for each code and the account-wide budget of ten wrong codes in 15 minutes are the ones above, and they count this purpose too.
+- A phone number verified less than 24 hours ago gets no code (`recentSecurityChange`, the same check as the other security changes).
+- One unused recovery code works in place of the message, with the password. Wrong recovery codes on this page count in the same budget.
+- An account with an authenticator still needs its code. A text message never replaces it.

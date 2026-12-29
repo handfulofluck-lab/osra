@@ -80,6 +80,9 @@ internal sealed class WebFilterController(
     /// <summary>Everything goes back to how it was before OSRA. Also cleans up after an earlier run that crashed.</summary>
     public void Release() => Stop(keepPolicies: false);
 
+    /// <summary>The same before OSRA is removed. Nobody looks after that, so this always looks for a second.</summary>
+    public void ReleaseForGood() => Stop(keepPolicies: false, forGood: true);
+
     /// <summary>
     /// Called by the watchdog when the resolver has stopped answering. Without the lock, because the thread that holds it
     /// may be the one that hangs. Windows then uses the next DNS server in each connection's list.
@@ -88,13 +91,13 @@ internal sealed class WebFilterController(
 
     public bool Answers() => _server?.Probe(ProbeTime) ?? true;
 
-    private void Stop(bool keepPolicies)
+    private void Stop(bool keepPolicies, bool forGood = false)
     {
         firewall.Release();
         lock (_gate)
         {
             firewall.Release(); // again, for a start that was in progress
-            dns.Restore();
+            dns.Restore(forGood);
             if (!keepPolicies) policies.Restore();
             var server = _server;
             _server = null;
@@ -120,7 +123,7 @@ public static class WebFilterCleanup
         log ??= NullLogger.Instance;
         try
         {
-            WebFilterController.ForWindows(log, (_, _) => { }).Release();
+            WebFilterController.ForWindows(log, (_, _) => { }).ReleaseForGood();
             var registry = new WindowsMachineRegistry();
             new OldProxyCleanup(registry, log).Run();
             // A setting that could not be put back stays saved for the next try.
