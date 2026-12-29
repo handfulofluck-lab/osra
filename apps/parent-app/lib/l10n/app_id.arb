@@ -1980,6 +1980,7 @@
   "resetPinNotSupported": "Belum didukung di perangkat ini",
   "resetPinCannotCheck": "Tidak dapat memeriksa ponsel anak Anda. Buka OSRA Kids di ponsel itu dan coba lagi.",
   "resetPinNotPaired": "Ponsel anak Anda tidak lagi terhubung. Pasangkan lagi terlebih dahulu.",
+  "waitAfterReset": "Verifikasi dua langkah akun Anda telah diatur ulang. Untuk melindungi keluarga Anda, ini dapat dilakukan setelah {time}.",
   "resetPinRecentChange": "Kata sandi atau kode masuk Anda baru saja berubah. Untuk melindungi keluarga Anda, PIN dapat diatur ulang setelah {time}.",
   "resetPinLimit": "Terlalu banyak pengaturan ulang PIN di perangkat ini. Coba lagi setelah {time}.",
   "commandRefusedPinNotChanged": "PIN di ponsel anak Anda tidak berubah. PIN saat ini masih berlaku.",

@@ -104,6 +104,10 @@ the same erasure as `DELETE /v1/family/children/:id`, then the family's rows, ev
 `409 owner_must_delete_family` route each role to its operation. Nothing is kept except `RevokedToken`
 ids until their tokens would have expired (at most 8 days) and the database backups until they rotate
 out. A deleted parent's tokens answer `401 session_revoked` from then on.
+**24 hours after a completed reset (ADR-0031, amendment of 28 December 2026).** The two routes above, `DELETE
+/v1/family/children/:id` and `DELETE /v1/devices/:id` answer `409 recent_two_step_reset` with `retryAt` for the parent whose
+two-step verification was reset, once the password and the code are right. The web page below shows the time in the
+place of the form. Another parent who may do the step doesn't wait.
 **After a restore from a backup.** What a family ended stays ended. Triggers (migration 0107) write one `RestoreAct` row
 in the same transaction as every deletion, withdrawal, ended access and closed SOS: the kind, a technical id, a few settings
 and the time, never a name, address, phone number, birth date or text. With `RESTORE_RECORD_BUCKET` set, the API copies the rows within seconds into
