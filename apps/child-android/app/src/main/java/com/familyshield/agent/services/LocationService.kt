@@ -168,7 +168,9 @@ class LocationService : Service() {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        val holdsWakeLock = intent?.getBooleanExtra(EXTRA_HOLDS_WAKE_LOCK, false) == true
         if (intent?.action == ACTION_STOP) {
+            if (holdsWakeLock) LocateWakeLock.release()
             explicitStopRequested = true
             stopRequestedFromCaller = true
             isServiceRunning = false
@@ -177,6 +179,7 @@ class LocationService : Service() {
         }
         val fgsStarted = startForegroundCompat()
         if (!fgsStarted) {
+            if (holdsWakeLock) LocateWakeLock.release()
             explicitStopRequested = true
             isServiceRunning = false
             stopSelf()
@@ -297,7 +300,9 @@ class LocationService : Service() {
             // Issue #231: the row id travels with the intent so this service can ack `locate_now`
             // once it knows whether a fix exists — the dispatcher deliberately does not.
             val commandId = intent.getStringExtra(EXTRA_COMMAND_ID)
-            serviceScope.launch { locateNowOnce(commandId) }
+            serviceScope.launch { locateNowOnce(commandId, holdsWakeLock) }
+        } else if (holdsWakeLock) {
+            LocateWakeLock.release()
         }
         return START_STICKY
     }
@@ -346,77 +351,56 @@ class LocationService : Service() {
     override fun onBind(intent: Intent?): IBinder? = null
 
     /**
-     * Plan 1.7: `locate_now` asks the fused provider for a **fresh high-accuracy fix** and waits up to
-     * [com.familyshield.agent.commands.LocatePolicy.FRESH_FIX_TIMEOUT_MS] for it; only if that fails is
-     * the last known fix used, and only while it is recent ([LocatePolicy.MAX_CACHED_AGE_MS]). Either way
-     * the ping is flushed at once so the parent's map moves within the timeout, not at the next batch.
+     * Plan 1.7 + Issue #1054: `locate_now` runs the two-stage fresh-fix strategy via
+     * [LocationFixFetcher.fetchLocation] (Stage 1: high-accuracy up to
+     * [com.familyshield.agent.commands.LocatePolicy.HIGH_ACCURACY_TIMEOUT_MS]; Stage 2:
+     * balanced-power fallback up to [com.familyshield.agent.commands.LocatePolicy.BALANCED_FALLBACK_TIMEOUT_MS];
+     * Stage 3: last known fix if within [com.familyshield.agent.commands.LocatePolicy.MAX_CACHED_AGE_MS]).
+     * Either way the ping is flushed at once so the parent's map moves within the timeout, not at
+     * the next batch, and any wake lock handed over by [CommandDispatcher] is always released in `finally`.
      *
      * Issue #231: [commandId] is the durable row from the poll (null on the FCM path, which has no
      * row). The ack is sent after the flush attempt and says whether a fix was obtained — a started
      * service is not an effect the parent can see, so the dispatcher defers this ack to here.
      */
-    private suspend fun locateNowOnce(commandId: String?) {
-        if (!isSystemLocationEnabled(this)) {
-            Log.w(TAG, "locate_now: system location services are disabled; acking failed immediately")
-            dispatcher.ackLocateNow(commandId, null, uploaded = false, locationServicesEnabled = false)
-            return
-        }
-        // While paused nothing is asked for. No ack, so the command is offered again.
-        val askedIn = positions.periodForRequest() ?: return
-        val fresh: Location? = try {
-            kotlinx.coroutines.withTimeoutOrNull(com.familyshield.agent.commands.LocatePolicy.FRESH_FIX_TIMEOUT_MS) {
-                kotlinx.coroutines.suspendCancellableCoroutine { cont ->
-                    val cts = com.google.android.gms.tasks.CancellationTokenSource()
-                    cont.invokeOnCancellation { cts.cancel() }
-                    try {
-                        fused.getCurrentLocation(Priority.PRIORITY_HIGH_ACCURACY, cts.token)
-                            .addOnSuccessListener { if (cont.isActive) cont.resume(it) {} }
-                            .addOnFailureListener { if (cont.isActive) cont.resume(null) {} }
-                    } catch (e: SecurityException) {
-                        if (cont.isActive) cont.resume(null) {}
-                    }
+    private suspend fun locateNowOnce(commandId: String?, holdsWakeLock: Boolean = false) {
+        try {
+            if (!isSystemLocationEnabled(this)) {
+                Log.w(TAG, "locate_now: system location services are disabled; acking failed immediately")
+                dispatcher.ackLocateNow(commandId, null, uploaded = false, locationServicesEnabled = false)
+                return
+            }
+            // While paused nothing is asked for. No ack, so the command is offered again.
+            val askedIn = positions.periodForRequest() ?: return
+            val fetched = LocationFixFetcher.fetchLocation(fused)
+            val fix: LocateFix? = when (fetched.choice) {
+                com.familyshield.agent.commands.LocatePolicy.Choice.FRESH -> {
+                    onLocation(askedIn, fetched.location!!)
+                    LocateFix.FRESH
+                }
+                com.familyshield.agent.commands.LocatePolicy.Choice.CACHED -> {
+                    onLocation(askedIn, fetched.location!!)
+                    LocateFix.CACHED
+                }
+                com.familyshield.agent.commands.LocatePolicy.Choice.NONE -> {
+                    Log.w(TAG, "locate_now: no fix within the timeout and nothing recent cached")
+                    null
                 }
             }
-        } catch (e: Exception) {
-            null
-        }
-        val cached: Location? = if (fresh == null) {
-            try {
-                kotlinx.coroutines.suspendCancellableCoroutine { cont ->
-                    try {
-                        fused.lastLocation
-                            .addOnSuccessListener { if (cont.isActive) cont.resume(it) {} }
-                            .addOnFailureListener { if (cont.isActive) cont.resume(null) {} }
-                    } catch (e: SecurityException) { if (cont.isActive) cont.resume(null) {} }
-                }
-            } catch (e: Exception) { null }
-        } else null
-        val now = System.currentTimeMillis()
-        val fix: LocateFix? = when (com.familyshield.agent.commands.LocatePolicy.choose(fresh != null, cached?.time, now)) {
-            com.familyshield.agent.commands.LocatePolicy.Choice.FRESH -> {
-                onLocation(askedIn, fresh!!)
-                LocateFix.FRESH
+            // Issue #231 review: the ack may only claim a point the server has. An upload failure keeps
+            // the ping buffered, so no ack goes out and the row is re-offered at 120 s.
+            // #1867: a fix the server already has (a cached one we sent before) is not sent twice, and counts.
+            val flushed = runCatching { flushPings() }.getOrDefault(false)
+            // A command from before a pause or another pairing gets no ok: its position was refused.
+            val samePeriod = askedIn == positions.periodForRequest()
+            val uploaded = samePeriod && (flushed || fetched.location?.let(::isOnServer) == true)
+            if (fix != null && !uploaded) {
+                Log.w(TAG, "locate_now: fix obtained but not uploaded; no ack, the command is re-offered at 120 s")
             }
-            com.familyshield.agent.commands.LocatePolicy.Choice.CACHED -> {
-                onLocation(askedIn, cached!!)
-                LocateFix.CACHED
-            }
-            com.familyshield.agent.commands.LocatePolicy.Choice.NONE -> {
-                Log.w(TAG, "locate_now: no fix within the timeout and nothing recent cached")
-                null
-            }
+            dispatcher.ackLocateNow(commandId, fix, uploaded)
+        } finally {
+            if (holdsWakeLock) LocateWakeLock.release()
         }
-        // Issue #231 review: the ack may only claim a point the server has. An upload failure keeps
-        // the ping buffered, so no ack goes out and the row is re-offered at 120 s.
-        // #1867: a fix the server already has (a cached one we sent before) is not sent twice, and counts.
-        val flushed = runCatching { flushPings() }.getOrDefault(false)
-        // A command from before a pause or another pairing gets no ok: its position was refused.
-        val samePeriod = askedIn == positions.periodForRequest()
-        val uploaded = samePeriod && (flushed || (fresh ?: cached)?.let(::isOnServer) == true)
-        if (fix != null && !uploaded) {
-            Log.w(TAG, "locate_now: fix obtained but not uploaded; no ack, the command is re-offered at 120 s")
-        }
-        dispatcher.ackLocateNow(commandId, fix, uploaded)
     }
 
     /** When [location] was taken, in ms since boot. */
@@ -635,31 +619,40 @@ class LocationService : Service() {
             // reach the shared path or the unlink never fires.
             if (commandPoller.onPollAnswer(response)) return
             if (!response.isSuccessful) throw HttpException(response) // keeps the 428 consent path
-            // #383: a token the server cleared is re-sent from here, because this poll is the one that
-            // runs on a paired phone (the worker skips its own while this service is up).
-            commandPoller.syncPushToken(deviceId, response.headers()[PushTokenUploadPolicy.PUSH_TOKEN_HEADER])
-            // #353: the server says how long to wait. An older server sends nothing: 60 s, as before.
-            serverPollMs = IdleCadence.pollAfterMs(response.headers()[IdleCadence.POLL_AFTER_HEADER])
-            lastSuccessfulHttpElapsedMs = SystemClock.elapsedRealtime()
-            val commands = commandPoller.runnable(response.body().orEmpty())
-            if (commands.isNotEmpty()) {
-                Log.i(TAG, com.familyshield.agent.commands.CommandLogFormat.fetchLine("location", response.code(), commands.map { it.type }))
-            }
-            com.familyshield.agent.commands.CommandBatchRunner.dispatchAll(
-                commands = commands,
-                dispatchOne = { command ->
-                    val data = (command.payload ?: emptyMap()).mapValues { it.value.toString() }
-                    // Issue #132: the row id lets a refused locate_now report a `failed` ack.
-                    dispatcher.dispatchAndAck(
-                        command.type, data, command.id,
-                        issuedAtIso = command.ts, expiresAtIso = command.expiresAt, serverClock = serverClock,
-                    )
+            // #383 + #1054 (Ahmed 8179950083): a stored token the server cleared is re-sent right
+            // away, commands run without waiting for Firebase, and missing-token hydration runs last.
+            com.familyshield.agent.commands.runPollAfterResponse(
+                syncStoredToken = {
+                    commandPoller.syncPushToken(deviceId, response.headers()[PushTokenUploadPolicy.PUSH_TOKEN_HEADER])
                 },
-                onFailure = { command, error ->
-                    Log.w(TAG, com.familyshield.agent.commands.CommandLogFormat.dispatchFailureLine(command.type, error))
+                dispatchCommands = {
+                    // #353: the server says how long to wait. An older server sends nothing: 60 s, as before.
+                    serverPollMs = IdleCadence.pollAfterMs(response.headers()[IdleCadence.POLL_AFTER_HEADER])
+                    lastSuccessfulHttpElapsedMs = SystemClock.elapsedRealtime()
+                    val commands = commandPoller.runnable(response.body().orEmpty())
+                    if (commands.isNotEmpty()) {
+                        Log.i(TAG, com.familyshield.agent.commands.CommandLogFormat.fetchLine("location", response.code(), commands.map { it.type }))
+                    }
+                    com.familyshield.agent.commands.CommandBatchRunner.dispatchAll(
+                        commands = commands,
+                        dispatchOne = { command ->
+                            val data = (command.payload ?: emptyMap()).mapValues { it.value.toString() }
+                            // Issue #132: the row id lets a refused locate_now report a `failed` ack.
+                            dispatcher.dispatchAndAck(
+                                command.type, data, command.id,
+                                issuedAtIso = command.ts, expiresAtIso = command.expiresAt, serverClock = serverClock,
+                            )
+                        },
+                        onFailure = { command, error ->
+                            Log.w(TAG, com.familyshield.agent.commands.CommandLogFormat.dispatchFailureLine(command.type, error))
+                        },
+                    )
+                    uploadWhileAwake() // after the commands: a Lock never waits for a position
+                },
+                hydrateMissingToken = {
+                    commandPoller.hydrateMissingPushToken(deviceId, response.headers()[PushTokenUploadPolicy.PUSH_TOKEN_HEADER])
                 },
             )
-            uploadWhileAwake() // after the commands: a Lock never waits for a position
         } catch (e: CancellationException) {
             throw e // #1305 Item 27 review: never swallow coroutine cancellation during poll or inline ack
         } catch (e: Exception) {
@@ -957,6 +950,9 @@ class LocationService : Service() {
 
         /** Issue #231: durable `DeviceCommand.id` carried from the dispatcher for the deferred ack. */
         const val EXTRA_COMMAND_ID: String = "com.familyshield.agent.extra.COMMAND_ID"
+
+        /** Issue #1054: true when [CommandDispatcher] acquired [LocateWakeLock] for this locate_now handoff. */
+        const val EXTRA_HOLDS_WAKE_LOCK: String = "com.familyshield.agent.extra.HOLDS_WAKE_LOCK"
 
         /** True while LocationService is active in foreground with updates running. */
         @Volatile

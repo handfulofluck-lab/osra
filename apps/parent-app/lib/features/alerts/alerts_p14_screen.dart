@@ -26,6 +26,7 @@ import 'alert_detail_screen.dart';
 import 'alerts_overflow_menu.dart';
 import 'alerts_screen.dart' show AlertsScreen, mergeAlertsInPlace;
 import 'app_alert_presentation.dart';
+import 'blocked_attempt_text.dart';
 import 'late_crossing_text.dart';
 import 'suggestive_site_action.dart';
 
@@ -831,9 +832,12 @@ class _P14AlertRowCard extends ConsumerWidget {
       );
     }
 
+    final blockedAttemptLine = blockedAttemptCountLine(context, alert);
     final groupCount = p14GroupCount(alert);
     String? subtitle;
-    if (groupCount > 1 && latestClock != null) {
+    if (blockedAttemptLine != null) {
+      subtitle = blockedAttemptLine;
+    } else if (groupCount > 1 && latestClock != null) {
       subtitle = l10n.p14GroupedCount(groupCount, latestClock!);
     } else if (isAppBlocked) {
       subtitle = appAlertBody(
