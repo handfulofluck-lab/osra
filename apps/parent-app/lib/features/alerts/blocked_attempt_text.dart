@@ -60,10 +60,15 @@ DateTime? _laterOf(DateTime? a, DateTime? b) {
 ///   so neither a higher count missing `lastActivityAt`, a higher count with an older timestamp, nor
 ///   a stale refresh can ever move the displayed attempt time backwards.
 /// - `siteNameDeleted` is permanent across reordered/stale replies (always removing `domain`).
-/// - `siteNameWithheld` stays private across stale replies and is cleared only when a fresh
-///   permitted reply explicitly carries non-withheld metadata without deletion.
+/// - `siteNameWithheld` stays private across cached, stale, or older/missing-time replies, and is
+///   cleared only when [allowWithheldRestore] is true (a fresh post-open network load) and the
+///   permitted reply is neither stale nor older/missing on activity time.
 /// - An unchanged tie leaves [baseline] untouched (#1708).
-Alert selectFresherBlockedAlert(Alert baseline, Alert? candidate) {
+Alert selectFresherBlockedAlert(
+  Alert baseline,
+  Alert? candidate, {
+  bool allowWithheldRestore = false,
+}) {
   if (candidate == null ||
       candidate.id != baseline.id ||
       candidate.childId != baseline.childId ||
@@ -83,14 +88,20 @@ Alert selectFresherBlockedAlert(Alert baseline, Alert? candidate) {
   final baseWithheld = _isSiteNameWithheld(baseline);
   final candWithheld = _isSiteNameWithheld(candidate);
 
+  final candidateTimeIsOlderOrMissing = baseActivity != null &&
+      (candActivity == null || baseActivity.isAfter(candActivity));
   final candidateIsStale = candidate.attemptCount < baseline.attemptCount ||
       (candidate.attemptCount == baseline.attemptCount &&
-          baseActivity != null &&
-          (candActivity == null || baseActivity.isAfter(candActivity)));
+          candidateTimeIsOlderOrMissing);
+  final canRestoreWithheld = allowWithheldRestore &&
+      !mergedDeleted &&
+      !candWithheld &&
+      !candidateIsStale &&
+      !candidateTimeIsOlderOrMissing;
 
   final mergedWithheld = mergedDeleted
       ? false
-      : (candWithheld || (baseWithheld && candidateIsStale));
+      : (candWithheld || (baseWithheld && !canRestoreWithheld));
 
   final countChanged = mergedCount != baseline.attemptCount;
   final activityAdvanced = mergedActivity != null &&

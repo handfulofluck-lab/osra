@@ -747,6 +747,7 @@ class _AlertDetailScreenState extends ConsumerState<AlertDetailScreen> {
   /// regresses back to an older `initialAlert` snapshot.
   Alert? _retainedSocialAlert;
   Alert? _retainedBlockedAlert;
+  bool _sawBlockedLoading = false;
 
   @override
   void initState() {
@@ -764,6 +765,7 @@ class _AlertDetailScreenState extends ConsumerState<AlertDetailScreen> {
         widget.initialAlert?.category != oldWidget.initialAlert?.category) {
       _retainedSocialAlert = null;
       _retainedBlockedAlert = null;
+      _sawBlockedLoading = false;
     }
   }
 
@@ -844,7 +846,11 @@ class _AlertDetailScreenState extends ConsumerState<AlertDetailScreen> {
               result.alert != null &&
               isGroupedBlockedAlertCategory(result.alert!.category)) {
             final selected = blockedBaseline != null
-                ? selectFresherBlockedAlert(blockedBaseline, result.alert)
+                ? selectFresherBlockedAlert(
+                    blockedBaseline,
+                    result.alert,
+                    allowWithheldRestore: _sawBlockedLoading,
+                  )
                 : result.alert!;
             _retainedBlockedAlert = selected;
             return AsyncValue<AlertLookupResult>.data(
@@ -863,6 +869,7 @@ class _AlertDetailScreenState extends ConsumerState<AlertDetailScreen> {
           );
         },
         loading: () {
+          _sawBlockedLoading = true;
           final fallback =
               _retainedSocialAlert ?? _retainedBlockedAlert ?? initial;
           return fallback == null

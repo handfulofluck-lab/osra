@@ -333,7 +333,8 @@ void main() {
       expect(keepDeleted3.metadata['siteNameDeleted'], isTrue);
       expect(keepDeleted3.metadata.containsKey('domain'), isFalse);
 
-      // Withheld stays private on a stale reply, and restores only on a fresh permitted reply.
+      // Withheld stays private across cached (allowWithheldRestore: false), stale, and older/missing-time replies,
+      // and restores only on a fresh permitted reply whose time is not older/missing.
       final withheldAt5 = Alert.fromJson(_webThreatJson(
         attemptCount: 5,
         lastHour: 11,
@@ -346,9 +347,46 @@ void main() {
         lastMinute: 48,
         metadataOverride: const {'domain': 'private.example.test', 'bodyKey': 'alertBodyWebThreat'},
       ));
-      final stillWithheld = selectFresherBlockedAlert(withheldAt5, stalePermitted4);
-      expect(stillWithheld.metadata['siteNameWithheld'], isTrue);
-      expect(stillWithheld.metadata.containsKey('domain'), isFalse);
+      final stillWithheldStale = selectFresherBlockedAlert(
+        withheldAt5,
+        stalePermitted4,
+        allowWithheldRestore: true,
+      );
+      expect(stillWithheldStale.metadata['siteNameWithheld'], isTrue);
+      expect(stillWithheldStale.metadata.containsKey('domain'), isFalse);
+
+      final reorderedOlder6 = Alert.fromJson(_webThreatJson(
+        attemptCount: 6,
+        lastHour: 11,
+        lastMinute: 48,
+        metadataOverride: const {'domain': 'private.example.test', 'bodyKey': 'alertBodyWebThreat'},
+      ));
+      final stillWithheldOlder = selectFresherBlockedAlert(
+        withheldAt5,
+        reorderedOlder6,
+        allowWithheldRestore: true,
+      );
+      expect(stillWithheldOlder.attemptCount, 6);
+      expect(blockedAttemptLatestAt(stillWithheldOlder), withheldAt5.lastActivityAt);
+      expect(stillWithheldOlder.metadata['siteNameWithheld'], isTrue);
+      expect(stillWithheldOlder.metadata.containsKey('domain'), isFalse);
+
+      final reorderedNoTime6 = Alert.fromJson(_webThreatJson(
+        attemptCount: 6,
+        lastDay: null,
+        lastHour: null,
+        lastMinute: null,
+        metadataOverride: const {'domain': 'private.example.test', 'bodyKey': 'alertBodyWebThreat'},
+      ));
+      final stillWithheldNoTime = selectFresherBlockedAlert(
+        withheldAt5,
+        reorderedNoTime6,
+        allowWithheldRestore: true,
+      );
+      expect(stillWithheldNoTime.attemptCount, 6);
+      expect(blockedAttemptLatestAt(stillWithheldNoTime), withheldAt5.lastActivityAt);
+      expect(stillWithheldNoTime.metadata['siteNameWithheld'], isTrue);
+      expect(stillWithheldNoTime.metadata.containsKey('domain'), isFalse);
 
       final freshPermitted5 = Alert.fromJson(_webThreatJson(
         attemptCount: 5,
@@ -356,7 +394,20 @@ void main() {
         lastMinute: 51,
         metadataOverride: const {'domain': 'permitted.example.test', 'bodyKey': 'alertBodyWebThreat'},
       ));
-      final restored = selectFresherBlockedAlert(withheldAt5, freshPermitted5);
+      // Cached reply at mount (allowWithheldRestore: false) keeps site withheld.
+      final stillWithheldCached = selectFresherBlockedAlert(
+        withheldAt5,
+        freshPermitted5,
+      );
+      expect(stillWithheldCached.metadata['siteNameWithheld'], isTrue);
+      expect(stillWithheldCached.metadata.containsKey('domain'), isFalse);
+
+      // Fresh post-open authorized refresh (allowWithheldRestore: true) restores the domain.
+      final restored = selectFresherBlockedAlert(
+        withheldAt5,
+        freshPermitted5,
+        allowWithheldRestore: true,
+      );
       expect(restored.metadata['siteNameWithheld'], isNull);
       expect(restored.metadata['domain'], 'permitted.example.test');
     },
@@ -798,6 +849,137 @@ void main() {
       expect(detailCount, contains('11:51'));
       expect(detailCount, isNot(contains('11:48')));
       expect(find.textContaining('stale-leaked.test'), findsNothing);
+    },
+  );
+
+  testWidgets(
+    '#2517 withheld site ignores reordered older-time reply and restores only on a fresh authorized refresh in both AlertDetailScreen and legacy AlertDialog',
+    (tester) async {
+      var alerts = [
+        _webThreatJson(
+          id: 'al-web-withheld',
+          attemptCount: 5,
+          lastHour: 11,
+          lastMinute: 51,
+          metadataOverride: const {
+            'siteNameWithheld': true,
+            'bodyKey': 'alertBodyWebThreat',
+          },
+        ),
+      ];
+      final api = _buildApi((req) => _alertsPage(alerts, req));
+
+      // 1) Legacy AlertDialog.
+      await tester.pumpWidget(_wrap(
+        AlertsScreen(
+          nowProvider: () => DateTime(2026, 12, 29, 12, 0),
+          liveRefreshInterval: Duration.zero,
+        ),
+        api: api,
+      ));
+      await _flush(tester);
+      await tester.tap(find.byKey(const ValueKey('alert-card-al-web-withheld')));
+      await _flush(tester);
+      expect(find.byType(AlertDialog), findsOneWidget);
+
+      final dialogContainer = ProviderScope.containerOf(
+        tester.element(find.byType(AlertDialog)),
+      );
+      // Reordered 6@11:48 with domain must stay withheld while advancing count to 6@11:51.
+      alerts = [
+        _webThreatJson(
+          id: 'al-web-withheld',
+          attemptCount: 6,
+          lastHour: 11,
+          lastMinute: 48,
+          metadataOverride: const {
+            'domain': 'reordered-private.test',
+            'bodyKey': 'alertBodyWebThreat',
+          },
+        ),
+      ];
+      dialogContainer.invalidate(alertsProvider);
+      dialogContainer.invalidate(alertByIdProvider('al-web-withheld'));
+      await _flush(tester);
+      expect(find.textContaining('reordered-private.test'), findsNothing);
+
+      // Fresh authorized refresh at 6@11:52 legitimately restores the domain.
+      alerts = [
+        _webThreatJson(
+          id: 'al-web-withheld',
+          attemptCount: 6,
+          lastHour: 11,
+          lastMinute: 52,
+          metadataOverride: const {
+            'domain': 'restored-permitted.test',
+            'bodyKey': 'alertBodyWebThreat',
+          },
+        ),
+      ];
+      dialogContainer.invalidate(alertsProvider);
+      dialogContainer.invalidate(alertByIdProvider('al-web-withheld'));
+      await _flush(tester);
+      expect(find.textContaining('restored-permitted.test'), findsOneWidget);
+
+      // 2) Full AlertDetailScreen.
+      alerts = [
+        _webThreatJson(
+          id: 'al-web-withheld',
+          attemptCount: 5,
+          lastHour: 11,
+          lastMinute: 51,
+          metadataOverride: const {
+            'siteNameWithheld': true,
+            'bodyKey': 'alertBodyWebThreat',
+          },
+        ),
+      ];
+      await tester.pumpWidget(_wrap(
+        AlertDetailScreen(
+          alertId: 'al-web-withheld',
+          initialAlert: Alert.fromJson(alerts.single),
+          nowProvider: () => DateTime(2026, 12, 29, 12, 0),
+        ),
+        api: api,
+      ));
+      await _flush(tester);
+
+      final detailContainer = ProviderScope.containerOf(
+        tester.element(find.byType(AlertDetailScreen)),
+      );
+      alerts = [
+        _webThreatJson(
+          id: 'al-web-withheld',
+          attemptCount: 6,
+          lastHour: 11,
+          lastMinute: 48,
+          metadataOverride: const {
+            'domain': 'reordered-private.test',
+            'bodyKey': 'alertBodyWebThreat',
+          },
+        ),
+      ];
+      detailContainer.invalidate(alertsProvider);
+      detailContainer.invalidate(alertByIdProvider('al-web-withheld'));
+      await _flush(tester);
+      expect(find.textContaining('reordered-private.test'), findsNothing);
+
+      alerts = [
+        _webThreatJson(
+          id: 'al-web-withheld',
+          attemptCount: 6,
+          lastHour: 11,
+          lastMinute: 52,
+          metadataOverride: const {
+            'domain': 'restored-permitted.test',
+            'bodyKey': 'alertBodyWebThreat',
+          },
+        ),
+      ];
+      detailContainer.invalidate(alertsProvider);
+      detailContainer.invalidate(alertByIdProvider('al-web-withheld'));
+      await _flush(tester);
+      expect(find.textContaining('restored-permitted.test'), findsOneWidget);
     },
   );
 

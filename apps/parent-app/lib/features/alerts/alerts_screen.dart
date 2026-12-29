@@ -804,6 +804,7 @@ class _AlertDetailDialogContent extends ConsumerStatefulWidget {
 class _AlertDetailDialogContentState
     extends ConsumerState<_AlertDetailDialogContent> {
   Alert? _retainedBlockedAlert;
+  bool _sawBlockedLoading = false;
 
   @override
   void didUpdateWidget(covariant _AlertDetailDialogContent oldWidget) {
@@ -812,6 +813,7 @@ class _AlertDetailDialogContentState
         widget.alert.childId != oldWidget.alert.childId ||
         widget.alert.category != oldWidget.alert.category) {
       _retainedBlockedAlert = null;
+      _sawBlockedLoading = false;
     }
   }
 
@@ -825,11 +827,17 @@ class _AlertDetailDialogContentState
         return Text(l10n.readPermissionRequired);
       }
       final baseline = _retainedBlockedAlert ?? widget.alert;
-      if (!remote.isLoading &&
-          remote.hasValue &&
+      if (remote.isLoading) {
+        _sawBlockedLoading = true;
+        activeAlert = baseline;
+      } else if (remote.hasValue &&
           remote.value?.status == AlertLookupStatus.found &&
           remote.value?.alert != null) {
-        final selected = selectFresherBlockedAlert(baseline, remote.value!.alert);
+        final selected = selectFresherBlockedAlert(
+          baseline,
+          remote.value!.alert,
+          allowWithheldRestore: _sawBlockedLoading,
+        );
         _retainedBlockedAlert = selected;
         activeAlert = selected;
       } else {
