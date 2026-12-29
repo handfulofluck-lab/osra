@@ -5,9 +5,7 @@ import Foundation
 /// user". A Standard user cannot unload a root daemon; an administrator can. So pairing checks the child's
 /// macOS account and says when protection is weak.
 ///
-/// This step only detects it and reports it on the command line and in the log. The warning the parent reads
-/// in the parent app needs the `child_account_admin` capability, which ADR-0041 adds to the server's
-/// vocabulary as its own change, with the Bureaus' wording.
+/// The heartbeat reports it as `child_account_admin`, and the parent app then warns the parent (#663).
 public enum ChildAccount {
     /// macOS's `admin` group.
     public static let adminGroupID: gid_t = 80
@@ -28,6 +26,14 @@ public enum ChildAccount {
     public static func kind(ofUser name: String) -> Kind {
         guard let entry = getpwnam(name) else { return .unknown }
         return kind(userID: entry.pointee.pw_uid, groupIDs: groupIDs(ofUser: name, primary: entry.pointee.pw_gid))
+    }
+
+    /// Whether the rules of this Mac apply to an account: the child's, when the parent named it at pairing. Otherwise
+    /// every standard account, so an administrator, the parent, is never locked out.
+    static func isChild(user: uid_t, named name: String?) -> Bool {
+        if let name { return getpwnam(name).map { $0.pointee.pw_uid == user } ?? false }
+        guard let entry = getpwuid(user) else { return false }
+        return kind(ofUser: String(cString: entry.pointee.pw_name)) == .standard
     }
 
     /// Every group the account is in, the primary one included; nil when the system cannot say.

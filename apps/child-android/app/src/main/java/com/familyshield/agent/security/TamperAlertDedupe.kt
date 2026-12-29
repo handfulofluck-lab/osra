@@ -111,6 +111,10 @@ object TamperAlertDedupe {
     fun batteryExemptionLostKey(deviceId: String?, eventAtMs: Long): String =
         "${deviceId ?: "unknown"}|${TamperAlertWorker.TYPE_BATTERY_EXEMPTION_LOST}|$eventAtMs"
 
+    /** One alert each time the exact location is switched off; a repeat of the same time is the same alert. */
+    fun preciseLocationOffKey(deviceId: String?, eventAtMs: Long): String =
+        "${deviceId ?: "unknown"}|${TamperAlertWorker.TYPE_PRECISE_LOCATION_OFF}|$eventAtMs"
+
     /**
      * #1438: one recovery alert when location is turned back on after an off episode.
      */

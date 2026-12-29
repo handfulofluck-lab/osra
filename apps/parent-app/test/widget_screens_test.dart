@@ -1,3 +1,4 @@
+import 'package:familyshield_parent/features/rules/rules_overview_list.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
@@ -5,7 +6,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/intl.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-import 'package:familyshield_parent/api/models.dart' show kRecommendedCategories;
+import 'package:familyshield_parent/api/models.dart' show Child, kRecommendedCategories;
 import 'package:familyshield_parent/app.dart' show FamilyShieldApp, routerProvider;
 import 'package:familyshield_parent/features/alerts/alerts_screen.dart';
 import 'package:familyshield_parent/features/auth/login_screen.dart';
@@ -15,12 +16,15 @@ import 'package:familyshield_parent/features/rules/rules_editor_screen.dart';
 import 'package:familyshield_parent/features/settings/permissions_screen.dart';
 import 'package:familyshield_parent/l10n/app_localizations.dart';
 import 'package:familyshield_parent/providers/auth_provider.dart';
+import 'package:familyshield_parent/providers/controls_provider.dart' show ChildInternetStatus;
 import 'package:familyshield_parent/providers/onboarding_provider.dart';
 import 'package:familyshield_parent/providers/server_provider.dart';
+import 'package:familyshield_parent/widgets/play_protect_update_card.dart' show debugFullChildHelp;
 
 import 'birth_date_picker.dart';
 import 'fake_api_client.dart';
 import 'test_app.dart';
+import 'rules_sections.dart';
 
 void main() {
   installNoopLocalNotifications();
@@ -461,7 +465,7 @@ void main() {
       await pumpScreen(tester, const ChildDetailScreen(childId: 'child-1'), api);
 
       expect(
-        find.textContaining("The lock can't hold on your child's phone"),
+        find.textContaining("The lock can't hold on your child's device"),
         findsOneWidget,
       );
     });
@@ -536,7 +540,7 @@ void main() {
       await tester.tap(find.descendant(of: alexCard, matching: find.text('Internet')));
       await tester.pumpAndSettle();
       expect(find.text('Pause internet for Alex?'), findsOneWidget);
-      expect(find.text('Educational apps keep working.'), findsOneWidget);
+      expect(find.text(lookupAppLocalizations(const Locale('en')).pauseInternetBody), findsOneWidget);
 
       await tester.tap(find.text('Pause'));
       await flushFakeHttp(tester);
@@ -544,6 +548,71 @@ void main() {
 
       expect(api.calls('POST', '/v1/controls/children/child-1/pause'), hasLength(1));
       expect(find.descendant(of: alexCard, matching: find.text('Internet paused')), findsOneWidget);
+    });
+
+    // The question is three sentences. Mutant: drop `scrollable` from the dialog.
+    testWidgets('pause and cancel stay reachable on a small screen with large text, in every language', (tester) async {
+      tester.view.physicalSize = const Size(320, 568);
+      tester.view.devicePixelRatio = 1;
+      tester.platformDispatcher.textScaleFactorTestValue = 2;
+      addTearDown(tester.view.reset);
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+      for (final locale in AppLocalizations.supportedLocales) {
+        await tester.pumpWidget(ProviderScope(
+          key: ValueKey(locale),
+          overrides: [apiClientProvider.overrideWithValue(pausedApi(startPaused: false))],
+          child: localizedTestApp(
+            Consumer(
+              builder: (context, ref, _) => TextButton(
+                onPressed: () => toggleInternetWithConfirm(
+                    context, ref, const Child(id: 'child-1', familyId: 'fam-1', displayName: 'Alex'), false),
+                child: const Text('open'),
+              ),
+            ),
+            locale: locale,
+          ),
+        ));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('open'));
+        await tester.pumpAndSettle();
+        final l10n = lookupAppLocalizations(locale);
+        final dialog = find.byType(AlertDialog);
+        expect(find.descendant(of: dialog, matching: find.text(l10n.pause)).hitTestable(), findsOneWidget, reason: '$locale');
+        expect(find.descendant(of: dialog, matching: find.text(l10n.cancel)).hitTestable(), findsOneWidget, reason: '$locale');
+        expect(drainExceptions(tester), isEmpty, reason: '$locale');
+      }
+    });
+
+    // The same words stand on the button of the home page, and a button has no full stop.
+    testWidgets('the window about sending again speaks in whole sentences, in every language', (tester) async {
+      for (final locale in AppLocalizations.supportedLocales) {
+        final l10n = lookupAppLocalizations(locale);
+        final stop = locale.languageCode == 'ur' ? '۔' : '.';
+        for (final pause in [true, false]) {
+          await tester.pumpWidget(ProviderScope(
+            key: ValueKey('$locale $pause'),
+            overrides: [apiClientProvider.overrideWithValue(pausedApi(startPaused: pause))],
+            child: localizedTestApp(
+              Consumer(
+                builder: (context, ref, _) => TextButton(
+                  onPressed: () => toggleInternetWithConfirm(
+                      context, ref, const Child(id: 'child-1', familyId: 'fam-1', displayName: 'Alex'), !pause,
+                      retry: ChildInternetStatus(action: pause ? 'pause' : 'resume')),
+                  child: const Text('open'),
+                ),
+              ),
+              locale: locale,
+            ),
+          ));
+          await tester.pumpAndSettle();
+          await tester.tap(find.text('open'));
+          await tester.pumpAndSettle();
+          final button = pause ? l10n.internetRetryPause : l10n.internetRetryResume;
+          expect(find.descendant(of: find.byType(AlertDialog), matching: find.text('$button$stop')), findsOneWidget,
+              reason: '$locale, pause: $pause');
+          expect(button.endsWith(stop), isFalse, reason: '$locale, pause: $pause');
+        }
+      }
     });
 
     testWidgets('cancel on the confirm dialog keeps the pill unchanged and skips the POST', (tester) async {
@@ -693,6 +762,7 @@ void main() {
       final api = FakeApiClient(standardRoutes());
       await pumpRules(tester, api);
 
+      await openRule(tester, RulesSection.limits);
       expect(find.text('Daily limit: 2 hours'), findsOneWidget);
       // #1577: a 200 px drag now reaches the 24 h cap, where the label reads "No limit";
       // a small drag keeps this test about the label following the thumb.
@@ -869,15 +939,22 @@ void main() {
         await reveal(tester, categoryTile(c));
         expect(categoryChecked(tester, c), isTrue, reason: '$c should be checked');
       }
-      // Flip4, 11 Dec: recommended protection never switches on an optional category.
-      await reveal(tester, categoryTile('lgbt'));
-      expect(categoryChecked(tester, 'lgbt'), isFalse);
+      // Flip4, 11 Dec: recommended protection never switches on an optional category. Karim, 25 Dec: a normal
+      // build doesn't list one, so this also reads what is saved.
+      expect(categoryTile('lgbt'), findsNothing);
+      await tester.tap(find.text('Save'));
+      await tester.pumpAndSettle();
+      final saved = api.calls('PATCH', '/v1/rules/child-1').single.body['webFilter'] as Map;
+      expect(saved['blockedCategories'], unorderedEquals(kRecommendedCategories));
     });
 
     // Flip4, 11 Dec (Karim): LGBT is an optional category a parent turns on by itself, and it is saved.
-    // Mutant: dropping kOptionalWebCategories from the list fails the reveal; adding 'lgbt' to the
-    // recommended list fails the "stays unchecked" line above.
-    testWidgets('the optional LGBT category is listed, off by default, and saved when checked', (tester) async {
+    // Mutant: dropping the optional categories from the list fails the reveal; adding 'lgbt' to the
+    // recommended list fails the saved list above. Karim, 25 Dec: only in a build that goes with Full.
+    testWidgets('with Full, the optional LGBT category is listed, off by default, and saved when checked',
+        (tester) async {
+      debugFullChildHelp = true;
+      addTearDown(() => debugFullChildHelp = false);
       final api = FakeApiClient(standardRoutes(blockedCategories: kRecommendedCategories));
       await pumpWebFilter(tester, api);
 

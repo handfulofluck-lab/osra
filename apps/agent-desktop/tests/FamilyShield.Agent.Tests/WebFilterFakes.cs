@@ -108,6 +108,29 @@ internal sealed class FakeFirewall(List<string> log) : IFirewallBackend
 
     public void FreePort() => PortReserved = false;
 
+    public bool Held { get; set; }
+    public bool HoldFails { get; set; }
+    public int EndsRefused { get; set; }
+
+    public void Hold()
+    {
+        if (HoldFails) throw new InvalidOperationException("no hold");
+        log.Add("hold on");
+        Held = true;
+    }
+
+    public bool EndHold()
+    {
+        if (EndsRefused > 0)
+        {
+            EndsRefused--;
+            return false;
+        }
+        if (Held) log.Add("hold off");
+        Held = false;
+        return true;
+    }
+
     public void Apply()
     {
         if (Fails is not null) throw Fails;
@@ -115,7 +138,14 @@ internal sealed class FakeFirewall(List<string> log) : IFirewallBackend
         Active = true;
     }
 
-    public bool IsActive() => Active;
+    /// <summary>Runs in the middle of a check, after the DNS settings.</summary>
+    public Action? Checked { get; set; }
+
+    public bool IsActive()
+    {
+        Checked?.Invoke();
+        return Active;
+    }
 
     public void Release()
     {
@@ -144,6 +174,7 @@ internal sealed class FakeDnsServer(List<string> log) : IDnsServer
 internal sealed class FakeFilter
 {
     public long Milliseconds { get; set; }
+    public Action Waited { get; set; } = () => { };
     public FakeComputer Computer { get; } = new();
     public FakeFirewall Firewall { get; }
     public FakeDnsServer Server { get; }
@@ -161,7 +192,7 @@ internal sealed class FakeFilter
     /// <summary>As after a crash: the rules and the resolver have gone, the registry is as it was.</summary>
     public WebFilterController NewController(out AdapterDns dns)
     {
-        dns = new AdapterDns(Computer.Registry, Computer, NullLogger.Instance, () => Milliseconds);
+        dns = new AdapterDns(Computer.Registry, Computer, NullLogger.Instance, () => Milliseconds, _ => Waited());
         return new WebFilterController(dns, Firewall, new BrowserPolicies(Computer.Registry, NullLogger.Instance),
             (_, _) => Server, Computer.FlushCache);
     }

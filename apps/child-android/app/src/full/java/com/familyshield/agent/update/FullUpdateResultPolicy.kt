@@ -93,9 +93,20 @@ internal object FullUpdateResultPolicy {
         return if (sessionId >= 0 && storedSessionId >= 0) storedSessionId == sessionId else true
     }
 
-    /** One-alert-per-version rule: never repeat the declined alert for the same [targetVersion]. */
+    /**
+     * One-alert-per-version rule: monotonically advance so repeats and delayed older callbacks
+     * never re-alert.
+     *
+     * Ordering assumption (#1646 / ADR-0057): a lower [targetVersion] than [lastAlertedVersion]
+     * can only arrive as a deferred callback from an earlier superseded install session, never as
+     * a first-time lower-version offer. The shared anti-rollback checkpoint (`accepted_version`,
+     * persisted durably in `full_update_state` by [FullUpdateState.accept] and enforced across
+     * channels by [FullUpdatePolicy.verifyManifest]) refuses first-time lower manifests as
+     * `STALE_MANIFEST` before any install session exists, and clearing app data resets both
+     * `accepted_version` and `declined_alerted_version` together.
+     */
     fun shouldAlertDeclined(targetVersion: Long, lastAlertedVersion: Long): Boolean =
-        targetVersion > 0L && targetVersion != lastAlertedVersion
+        targetVersion > 0L && targetVersion > lastAlertedVersion.coerceAtLeast(0L)
 
     fun dedupeKey(deviceId: String?, targetVersion: Long): String? {
         if (deviceId.isNullOrBlank() || targetVersion <= 0L) return null
