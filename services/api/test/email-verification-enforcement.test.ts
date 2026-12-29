@@ -2,14 +2,18 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
+  ALSO_COVERED,
+  ALWAYS_OPEN,
   emailVerificationGuard,
   needsConfirmedAddress,
   requireVerifiedEmail,
   requireVerifiedEmailWhenRequired,
 } from "../src/middleware/requireVerifiedEmail.js";
 import { getRedis } from "../src/redis.js";
+import { deviceRoutes } from "../src/routes/devices.js";
 import { familyRoutes } from "../src/routes/family.js";
 import { inviteRoutes } from "../src/routes/invites.js";
+import { meRoutes } from "../src/routes/me.js";
 import { authHeader, buildApp, deviceHeader, prismaMock, type MockRedis, resetPrismaMock } from "./helpers.js";
 
 vi.mock("../src/db.js", async () => {
@@ -132,6 +136,31 @@ describe("route guards", () => {
     expect(devices).toContain('action === "approve" ? [requireParent, requirePermission("devices"), requireVerifiedEmailWhenRequired] : [requireParent, requirePermission("devices")]');
     expect(devices).toContain('app.post("/pair/claim", { config: { rateLimit: PAIR_CLAIM_RATE_LIMIT } }');
     expect(devices).toContain('app.post("/register", { preHandler: [requireParent, requirePermission("devices")] }');
+  });
+});
+
+describe("the names in the lists", () => {
+  // A renamed route would leave its old name behind here: closed when it should stay open, or open when it should not.
+  it("E10 each one is a route the server registers", async () => {
+    const modules = { deviceRoutes, familyRoutes, meRoutes };
+    const server = read("../src/server.ts");
+    // Collected as registered: `hasRoute` treats `:id` and `:claimId` alike, the guard does not.
+    const registered = new Set<string>();
+    await Promise.all(
+      Object.entries(modules).map(([name, routes]) => {
+        const prefix = new RegExp(`app\\.register\\(${name}, \\{ prefix: "([^"]+)" \\}\\)`).exec(server)?.[1];
+        expect(prefix, name).toBeDefined();
+        return buildApp(async (app) => {
+          app.addHook("onRoute", (route) => {
+            for (const method of [route.method].flat()) registered.add(`${method} ${route.url}`);
+          });
+          await app.register(routes);
+        }, prefix!);
+      }),
+    );
+    for (const name of [...ALWAYS_OPEN, ...ALSO_COVERED]) {
+      expect(registered).toContain(name);
+    }
   });
 });
 
