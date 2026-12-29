@@ -2150,6 +2150,16 @@ First run on Karim's MacBook and iPhone 13, 11 Nov 2026 (#372). The ids are the 
    already active still apply after release. The Swift tests cover explicit exemptions. Verify Apple's automatic
    exemption for Kids on the handset.
 
+9. **School hours and routines (#1627).** On the signed test iPhone, with Karim's own yes for the run. No build goes
+   to a family before these four rows are green:
+   - School hours run: Phone opens (don't place a call), and OSRA Kids opens with SOS in reach. Record the family's
+     always-allowed list too, because it adds exceptions.
+   - A routine runs and gets a new end time in the Parent app: the phone is still blocked two minutes later. iOS may
+     send the end of the replaced interval late, and that end clears the shield.
+   - The window ends without internet, after a restart, and after a new time zone. Removing the phone from the family
+     ends the block at once.
+   - School hours end while bedtime, a routine or a Lock runs: the phone stays blocked.
+
 ### iPhone ring (#750): KR01 and the §1 escape rows
 
 The Mac test bed owns these physical rows on the signed test iPhone; the author does not claim them from a simulator.
