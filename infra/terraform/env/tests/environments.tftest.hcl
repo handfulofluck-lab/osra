@@ -306,6 +306,27 @@ run "staging_with_waf_and_audit_logs" {
     condition     = length(aws_sns_topic.alarms) == 0 && length(aws_cloudwatch_metric_alarm.this) == 0
     error_message = "turning on the WAF and logs must not turn on staging's production alarms"
   }
+  assert {
+    condition = (
+      one([for r in aws_wafv2_web_acl.api[0].rule : one(r.rule_label).name if r.name == "pairing-code" && length(r.action[0].count) == 1]) == "pairing-code" &&
+      one([for r in aws_wafv2_web_acl.api[0].rule : one(one(r.statement).byte_match_statement).search_string if r.name == "pairing-code"]) == "/v1/devices/pair/" &&
+      one([for r in aws_wafv2_web_acl.api[0].rule : one(one(r.statement).byte_match_statement).positional_constraint if r.name == "pairing-code"]) == "STARTS_WITH" &&
+      one([for r in aws_wafv2_web_acl.api[0].rule : length(one(one(one(r.statement).byte_match_statement).field_to_match).uri_path) if r.name == "pairing-code"]) == 1 &&
+      one([for r in aws_wafv2_web_acl.api[0].rule : one(r.visibility_config).sampled_requests_enabled if r.name == "pairing-code"]) == false &&
+      one([for r in aws_wafv2_web_acl.api[0].rule : toset([for t in one(one(r.statement).byte_match_statement).text_transformation : "${t.priority} ${t.type}"]) if r.name == "pairing-code"]) == toset(["0 URL_DECODE", "1 LOWERCASE"])
+    )
+    error_message = "every way to write a pairing address must get the mark, and the mark must refuse nothing"
+  }
+  assert {
+    condition = (
+      one(aws_wafv2_web_acl_logging_configuration.api[0].logging_filter).default_behavior == "KEEP" &&
+      one(one(aws_wafv2_web_acl_logging_configuration.api[0].logging_filter).filter).behavior == "DROP" &&
+      one(one(aws_wafv2_web_acl_logging_configuration.api[0].logging_filter).filter).requirement == "MEETS_ALL" &&
+      flatten([for c in one(one(aws_wafv2_web_acl_logging_configuration.api[0].logging_filter).filter).condition : c.action_condition[*].action]) == ["ALLOW"] &&
+      one(flatten([for c in one(one(aws_wafv2_web_acl_logging_configuration.api[0].logging_filter).filter).condition : c.label_name_condition[*].label_name])) == "awswaf:${data.aws_caller_identity.current.account_id}:webacl:${aws_wafv2_web_acl.api[0].name}:pairing-code"
+    )
+    error_message = "the log must leave out allowed pairing requests and nothing else"
+  }
 }
 
 run "armed_qa_analyzer_plans_only_the_private_scoped_route" {
@@ -1178,6 +1199,14 @@ run "production_settings" {
     condition     = length(aws_cloudwatch_metric_alarm.redis_memory) == 2 && length(aws_cloudwatch_metric_alarm.this) == 10
     error_message = "production needs a memory alarm per cache node, the eight service alarms and the two e-mail reputation alarms"
   }
+  # Either node can be the primary, and one that is out of credits slows every request (drill of 29 Dec 2026, #1501).
+  assert {
+    condition = (length(aws_cloudwatch_metric_alarm.redis_cpu_credits) == 2
+      && alltrue([for a in aws_cloudwatch_metric_alarm.redis_cpu_credits : a.metric_name == "CPUCreditBalance" && a.comparison_operator == "LessThanThreshold" && length(a.alarm_actions) == 1])
+      && alltrue([for a in aws_cloudwatch_metric_alarm.redis_cpu_credits : a.statistic == "Minimum" && a.threshold == 30 && a.period == 300 && a.evaluation_periods == 3])
+    && length(distinct([for a in aws_cloudwatch_metric_alarm.redis_cpu_credits : a.dimensions.CacheClusterId])) == 2)
+    error_message = "production needs an alarm per burstable cache node when its lowest CPU credit balance stays under 30 for three five-minute readings, sent to the alarm topic"
+  }
   assert {
     condition     = length(aws_wafv2_web_acl_association.api) == 1 && length(aws_sns_topic_subscription.alarms_email) == 1
     error_message = "production needs the WAF on the ALB and the alarm e-mail subscription"
@@ -1237,6 +1266,10 @@ run "production_settings" {
   assert {
     condition     = one([for x in jsondecode(aws_ecs_task_definition.db_admin[0].container_definitions)[0].environment : x.value if x.name == "CHECKPOINT_DISABLE"]) == "1"
     error_message = "the db-admin task must not look up Prisma's update server"
+  }
+  assert {
+    condition     = strcontains(local.db_admin_script, "&options=-c%20lock_timeout%3D5s\"\nnode_modules/.bin/prisma migrate deploy")
+    error_message = "a migration must give up on a held table after 5 seconds"
   }
   assert {
     condition     = [for x in jsondecode(aws_ecs_task_definition.db_admin[0].container_definitions)[0].secrets : x.valueFrom][0] == "arn:aws:secretsmanager:eu-central-1:000000000000:secret:rds-master:password::"
@@ -3767,6 +3800,33 @@ run "closed_exit_needs_the_private_aws_endpoints" {
   }
 
   expect_failures = [var.closed_exit]
+}
+
+run "staging_cache_credit_alarm_tells_nobody" {
+  command = plan
+
+  variables {
+    api_image = "example/api:test"
+  }
+
+  assert {
+    condition     = length(aws_cloudwatch_metric_alarm.redis_cpu_credits) == 1 && length(coalesce(aws_cloudwatch_metric_alarm.redis_cpu_credits[0].alarm_actions, [])) == 0
+    error_message = "staging has one alarm on low CPU credits, for its one cache node, and it sends nothing"
+  }
+}
+
+run "a_cache_node_without_credits_has_no_credit_alarm" {
+  command = plan
+
+  variables {
+    api_image       = "example/api:test"
+    redis_node_type = "cache.m7g.large"
+  }
+
+  assert {
+    condition     = length(aws_cloudwatch_metric_alarm.redis_cpu_credits) == 0
+    error_message = "a cache node that is not burstable has no CPU credits, so there is nothing to watch"
+  }
 }
 
 run "staging_has_no_closed_exit" {
