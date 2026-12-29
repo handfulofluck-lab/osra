@@ -25,7 +25,10 @@ internal static class ParentPinPolicy
     /// <summary>Longest accepted PIN (inclusive).</summary>
     public const int MaxLength = 8;
 
-    /// <summary>PBKDF2 iteration count matching Android <c>ParentPin.kt</c> and iOS <c>ParentPin.swift</c>.</summary>
+    /// <summary>
+    /// PBKDF2 iteration count matching Android <c>ParentPin.kt</c> and iOS <c>ParentPin.swift</c>. OSRA never stored a hash
+    /// with fewer, so a stored one with fewer counts as no PIN (#1133).
+    /// </summary>
     public const int Iterations = 120_000;
 
     /// <summary>Random salt size in bytes (128-bit).</summary>
@@ -128,7 +131,7 @@ internal static class ParentPinPolicy
     /// and legacy <c>plain:</c> strings always return false.
     /// </summary>
     public static bool IsStoredHash(string? candidate) =>
-        TryParseStoredHash(candidate, out _, out _, out _);
+        TryParseStoredHash(candidate, Iterations, out _, out _, out _);
 
     /// <summary>
     /// Returns the trimmed stored hash when <paramref name="candidate"/> is a valid PBKDF2 hash,
@@ -192,13 +195,19 @@ internal static class ParentPinPolicy
     /// Constant-time verification of <paramref name="entered"/> against a stored
     /// <c>pbkdf2$...</c> hash. Never throws on malformed input and never matches plaintext.
     /// </summary>
-    public static bool Verify(string? entered, string? storedHash)
+    public static bool Verify(string? entered, string? storedHash) => VerifyFrom(Iterations, entered, storedHash);
+
+    /// <summary>
+    /// Only the shared test vectors call this with another number: one of them has 1,000 iterations, to show that all
+    /// platforms read the number from the hash.
+    /// </summary>
+    internal static bool VerifyFrom(int leastIterations, string? entered, string? storedHash)
     {
         if (string.IsNullOrWhiteSpace(storedHash) || entered is null) return false;
         var normalized = NormalizeDigits(entered);
         // Reject out-of-range / non-digit inputs before running the KDF (osra-security#17 parity).
         if (!IsWellFormed(normalized)) return false;
-        if (!TryParseStoredHash(storedHash.Trim(), out var iterations, out var salt, out var expected))
+        if (!TryParseStoredHash(storedHash.Trim(), leastIterations, out var iterations, out var salt, out var expected))
             return false;
 
         try
@@ -240,7 +249,7 @@ internal static class ParentPinPolicy
         }
     }
 
-    private static bool TryParseStoredHash(string? candidate, out int iterations, out byte[] salt, out byte[] hash)
+    private static bool TryParseStoredHash(string? candidate, int leastIterations, out int iterations, out byte[] salt, out byte[] hash)
     {
         iterations = 0;
         salt = [];
@@ -252,7 +261,7 @@ internal static class ParentPinPolicy
             return false;
 
         if (!int.TryParse(parts[1], NumberStyles.None, CultureInfo.InvariantCulture, out iterations) ||
-            iterations <= 0 || iterations > MaxVerifyIterations)
+            iterations <= 0 || iterations < leastIterations || iterations > MaxVerifyIterations)
             return false;
 
         try

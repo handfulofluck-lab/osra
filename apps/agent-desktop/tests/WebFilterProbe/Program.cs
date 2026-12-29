@@ -13,7 +13,8 @@ using Microsoft.Win32;
 // a change of the family's plan (#2024) also <paused|running|ended> <version>.
 // More uses, most of them in the child's account: "flood" keeps the filter busy, "link" makes a registry link, "listen"
 // tries to take a port, "ask" asks a DNS server, "why" says how Windows refuses that question, "rule" puts the filter's firewall rule in place around this program, and
-// "api" stands in for OSRA's server on the runner and writes down the alerts that it gets. "vpn" is the other end of a VPN
+// "api" stands in for OSRA's server on the runner and writes down the alerts that it gets; with a file it also hands out the
+// commands in it and writes down the receipts. "screen" (Screen.cs) is the eyes and hands at the lock page. "vpn" is the other end of a VPN
 // that somebody makes in Windows' own settings.
 if (args is ["flood", var kind, var seconds, var site, var outside]) return await Load.Run(kind, int.Parse(seconds), site, outside);
 if (args is ["link", var link, var target]) return Link.Create(link, target);
@@ -21,7 +22,9 @@ if (args is ["listen", var address, var time]) return Ports.Listen(address, int.
 if (args is ["ask", var server, var name]) return Load.AskOnce(server, name);
 if (args is ["why", var server2, var name2]) return Load.SayWhy(server2, name2);
 if (args is ["vpn", var here, var certificate2]) return await Vpn.Run(here, certificate2);
-if (args is ["api", var certificate]) return await Api.Run(certificate);
+if (args is ["api", var certificate]) return await Api.Run(certificate, null);
+if (args is ["api", var certificate3, var commands]) return await Api.Run(certificate3, commands);
+if (args is ["screen", ..]) return Screen.Run(args[1..]);
 if (args is ["rule", var time2])
 {
     var firewall = new WfpFirewall(NullLogger.Instance);
@@ -235,7 +238,7 @@ internal static class Load
 /// </summary>
 internal static class Api
 {
-    public static async Task<int> Run(string thumbprint)
+    public static async Task<int> Run(string thumbprint, string? commands)
     {
         using var store = new X509Store(StoreName.My, StoreLocation.LocalMachine);
         store.Open(OpenFlags.ReadOnly);
@@ -251,7 +254,7 @@ internal static class Api
                 using var limit = new CancellationTokenSource(5000);
                 await using var tls = new SslStream(client.GetStream());
                 await tls.AuthenticateAsServerAsync(new SslServerAuthenticationOptions { ServerCertificate = certificate }, limit.Token);
-                await Answer(tls, limit.Token);
+                await Answer(tls, commands, limit.Token);
             }
             catch (Exception ex)
             {
@@ -260,13 +263,14 @@ internal static class Api
         }
     }
 
-    private static async Task Answer(Stream stream, CancellationToken stop)
+    private static async Task Answer(Stream stream, string? commands, CancellationToken stop)
     {
         var text = "";
         var buffer = new byte[8192];
         var end = -1;
         var length = 0;
-        while (end < 0 || text.Length < end + 4 + length)
+        var pieces = false; // a body whose length .NET doesn't know before
+        while (end < 0 || (pieces ? !text.EndsWith("\r\n0\r\n\r\n", StringComparison.Ordinal) : text.Length < end + 4 + length))
         {
             var read = await stream.ReadAsync(buffer, stop);
             if (read == 0) break;
@@ -274,11 +278,16 @@ internal static class Api
             if (end >= 0 || (end = text.IndexOf("\r\n\r\n", StringComparison.Ordinal)) < 0) continue;
             var header = text[..end].Split("\r\n").FirstOrDefault(line => line.StartsWith("Content-Length:", StringComparison.OrdinalIgnoreCase));
             if (header is not null) length = int.Parse(header.Split(':')[1]);
+            pieces = text[..end].Contains("Transfer-Encoding: chunked", StringComparison.OrdinalIgnoreCase);
         }
         var alert = text.StartsWith("POST /v1/alerts/internal ", StringComparison.Ordinal);
         if (alert) Console.WriteLine($"alert={text[(end + 4)..]}");
-        await stream.WriteAsync(Encoding.ASCII.GetBytes(alert
-            ? "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: 2\r\nConnection: close\r\n\r\n{}"
+        var path = text.Split(' ', 3) is [_, var asked, _] ? asked : "";
+        var receipt = commands is not null && path.EndsWith("/ack", StringComparison.Ordinal);
+        if (receipt) Console.WriteLine($"receipt={path.Split('/')[^2]} {text[(end + 4)..].ReplaceLineEndings(" ")}");
+        var body = commands is not null && path.Contains("/commands?", StringComparison.Ordinal) ? File.ReadAllText(commands).Trim() : "{}";
+        await stream.WriteAsync(Encoding.ASCII.GetBytes(alert || receipt || body != "{}"
+            ? $"HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {body.Length}\r\nConnection: close\r\n\r\n{body}"
             : "HTTP/1.1 503 Service Unavailable\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"), stop);
     }
 }
