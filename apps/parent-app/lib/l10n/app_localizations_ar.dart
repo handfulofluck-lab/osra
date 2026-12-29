@@ -3720,6 +3720,56 @@ class AppLocalizationsAr extends AppLocalizations {
   }
 
   @override
+  String alertSosBannerToday(String time) {
+    return 'الساعة $time.';
+  }
+
+  @override
+  String alertSosBannerTodayLate(String time) {
+    return 'الساعة $time. وصل متأخرًا.';
+  }
+
+  @override
+  String alertSosBannerYesterday(String time) {
+    return 'أمس الساعة $time.';
+  }
+
+  @override
+  String alertSosBannerYesterdayLate(String time) {
+    return 'أمس الساعة $time. وصل متأخرًا.';
+  }
+
+  @override
+  String alertSosBannerDate(String date, String time) {
+    return 'يوم $date الساعة $time.';
+  }
+
+  @override
+  String alertSosBannerDateLate(String date, String time) {
+    return 'يوم $date الساعة $time. وصل متأخرًا.';
+  }
+
+  @override
+  String alertSosReceivedToday(String time) {
+    return 'وصل الساعة $time.';
+  }
+
+  @override
+  String alertSosReceivedYesterday(String time) {
+    return 'وصل أمس الساعة $time.';
+  }
+
+  @override
+  String alertSosReceivedDate(String date, String time) {
+    return 'وصل يوم $date الساعة $time.';
+  }
+
+  @override
+  String alertSosReceivedWhen(String when) {
+    return 'وصل تنبيه الاستغاثة $when.';
+  }
+
+  @override
   String get alertSosLocationNoTime =>
       'وقت تحديد هذا الموقع غير معروف. اضغط لعرضه.';
 
