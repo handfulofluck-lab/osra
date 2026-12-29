@@ -92,11 +92,15 @@ object UnboundTamperWatch {
                 continue
             }
             val settings = entry.agentSettings()
-            val paired = settings.isPairedSync()
+            val paired = settings.isManagedWhenAlreadyActiveSync()
             val unlinkPending = settings.unlinkPendingSync()
             val deviceId = settings.deviceIdSync()
             val setupCompleted = SetupCompletionStore.isCompletedForDevice(appContext, deviceId)
-            val pinConfigured = entry.parentPinStore().isConfigured()
+            val pinStatus = entry.parentPinStore().resolveStatus(
+                deviceId = deviceId,
+                setupCompletedOnce = setupCompleted,
+            )
+            val pinConfigured = pinStatus.guardsArmed
             val removalReleased = entry.consentState().removalReleased()
             val canOverlay = Settings.canDrawOverlays(appContext)
             val hasUsage = hasUsageAccess(appContext)

@@ -136,15 +136,18 @@ final class SosScreenshotsTests: XCTestCase {
         try await capture(view, dark: true, to: "\(path)-dark.png")
         try await capture(view.environment(\.dynamicTypeSize, .accessibility3), to: "\(path)-large-text.png")
     }
+}
 
+@MainActor
+extension XCTestCase {
     private func scrollView(in view: UIView) -> UIScrollView? {
         if let found = view as? UICollectionView { return found }
         return view.subviews.lazy.compactMap { self.scrollView(in: $0) }.first
     }
 
-    private func capture<Content: View>(_ view: Content, dark: Bool = false, scrolledToEnd: Bool = false,
-                                        largeSystemText: Bool = false, asking: (() -> Void)? = nil,
-                                        to path: String) async throws {
+    func capture<Content: View>(_ view: Content, dark: Bool = false, scrolledToEnd: Bool = false,
+                                largeSystemText: Bool = false, asking: (() -> Void)? = nil,
+                                to path: String) async throws {
         let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
         let window = UIWindow(windowScene: scene)
         window.frame = scene.screen.bounds

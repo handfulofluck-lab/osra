@@ -41,7 +41,9 @@ final class KidsHomeEasierTests: XCTestCase {
         let repair = try position(of: "showRepair = true", in: text)
         XCTAssertLessThan(gate, repair)
         XCTAssertEqual(text.components(separatedBy: "showRepair = true").count, 2, "the only way in is behind the gate")
-        XCTAssertTrue(text.contains("PinGateView(title: L10n.tr(\"groups\")) { unlocked = true }"))
+        XCTAssertTrue(text.contains("PinProtectedPage(title: L10n.tr(\"groups\")) { AppGroupsView() }"))
+        XCTAssertTrue(text.contains("PinProtectedPage(title: L10n.tr(\"always_open\")) { AlwaysOpenView() }"))
+        XCTAssertTrue(text.contains("PinGateView(title: title) { unlocked = true }"))
     }
 
     func testEveryLanguageHasTheRow() {

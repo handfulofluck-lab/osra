@@ -1,9 +1,10 @@
 import { createHash, randomBytes } from "node:crypto";
-import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
+import type { FastifyBaseLogger, FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import { z } from "zod";
 import { prisma } from "../db.js";
 import { appPublicUrl, emailConfigured, getEmailSender } from "../lib/email/index.js";
 import { inviteEmail } from "../lib/email/templates.js";
+import { cancelOpenResets } from "../lib/mfaReset.js";
 import { getJson, getRedis, setJson } from "../redis.js";
 import { requireAuth, requireOwner, requireParent } from "../middleware/requireFamily.js";
 import { invalidateSessionsBefore, signParentToken } from "../lib/sessions.js";
@@ -55,7 +56,7 @@ export async function inviteIdForSecret(secret: string): Promise<string | null> 
 }
 
 /** Strip credential material from a parent row before it leaves the API. */
-const sanitizeParent = ({ passwordHash: _ph, mfaSecret: _ms, ...rest }: Record<string, unknown>) => rest;
+const sanitizeParent = ({ passwordHash: _ph, mfaSecret: _ms, lastSecurityChangeAt: _lsc, ...rest }: Record<string, unknown>) => rest;
 
 type AcceptRefusal = { ok: false; status: 401 | 403 | 404 | 409; error: string };
 type AcceptDone = { ok: true; familyId: string; role: string; parent: { id: string } & Record<string, unknown> };
@@ -81,6 +82,7 @@ export async function findOpenInvite(id: string): Promise<{ email: string } | nu
 export async function acceptInvite(
   id: string,
   parent: { id: string; email: string } | null,
+  log: Pick<FastifyBaseLogger, "warn">,
   missingParentError = "unauthorized",
 ): Promise<AcceptRefusal | AcceptDone> {
   const token = await getJson<InviteToken>(inviteKey(id));
@@ -101,6 +103,8 @@ export async function acceptInvite(
     if (!proof?.emailVerifiedAt) return { ok: false, status: 403, error: "email_verification_required" };
   }
 
+  // Before the move, so that an open reset of two-step verification never belongs to the family this parent left.
+  await cancelOpenResets(parent.id, "joined_family", log);
   const updated = await prisma.parent.update({
     where: { id: parent.id },
     data: { familyId: token.familyId, role: token.role, permissions: token.permissions },
@@ -177,7 +181,7 @@ export async function inviteRoutes(app: FastifyInstance) {
     const user = req.user as AuthedUser;
     const parent = await prisma.parent.findUnique({ where: { id: user.sub } });
     // An unknown invite answers 404 before the caller's own row is judged, as it always has.
-    const result = await acceptInvite(id, parent, "unauthorized");
+    const result = await acceptInvite(id, parent, req.log, "unauthorized");
     if (!result.ok) return reply.code(result.status).send({ error: result.error });
     const family = await prisma.family.findUnique({
       where: { id: result.familyId },

@@ -1,5 +1,6 @@
 import 'dart:io';
 
+import 'package:familyshield_parent/features/rules/rules_overview_list.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
@@ -32,6 +33,7 @@ import 'package:familyshield_parent/theme/app_theme.dart';
 import 'package:familyshield_parent/widgets/layout_helpers.dart';
 
 import 'fake_api_client.dart';
+import 'rules_sections.dart';
 
 typedef _MatrixCase = ({
   Size size,
@@ -963,7 +965,7 @@ void main() {
     }
   });
 
-  group('5c. Rules editor heading, tabs, timeTile & slider semantics (Items 4, 7, 9, 11)', () {
+  group('5c. Rules editor heading, list, timeTile & slider semantics (Items 4, 7, 9, 11)', () {
     for (final matrix in _kNarrowScale2Cases) {
       testWidgets('RulesEditorScreen [${_caseLabel(matrix)}]', (tester) async {
         final semantics = tester.ensureSemantics();
@@ -990,18 +992,20 @@ void main() {
             reason: 'U43: Save button stays at least 52 dp tall',
           );
 
-          final fadingTabBarFinder = find.byType(FadingScrollableTabBar);
-          expect(fadingTabBarFinder, findsOneWidget);
-          final tabBarFinder = find.descendant(
-            of: fadingTabBarFinder,
-            matching: find.byType(TabBar),
-          );
-          expect(tabBarFinder, findsOneWidget);
-          expect(tester.widget<TabBar>(tabBarFinder).isScrollable, isTrue);
-          expect(
-            find.descendant(of: fadingTabBarFinder, matching: find.byType(ShaderMask)),
-            findsOneWidget,
-          );
+          // The list: every rule's name reads whole at 200 %, and the way in is a tap on it.
+          for (final section in RulesSection.values) {
+            final name = find.text(rulesSectionTitle(l10n, section));
+            await tester.scrollUntilVisible(
+              name,
+              100,
+              scrollable: find.descendant(of: find.byType(RulesOverviewList), matching: find.byType(Scrollable)).first,
+            );
+            expectNoMidWordBreak(tester, name, reason: 'rule row "${section.name}"');
+          }
+          expectNoOverflow(tester, contextLabel: 'Rules list [${_caseLabel(matrix)}]');
+          await tester.drag(find.byType(RulesOverviewList), const Offset(0, 2000));
+          await tester.pumpAndSettle();
+          await openRule(tester, RulesSection.limits);
 
           // Both limit Sliders expose localized semanticValue via semanticFormatterCallback & Semantics.
           String? firstNonEmptySemanticValue(SemanticsNode node) {
@@ -1029,18 +1033,10 @@ void main() {
             formatLimitDuration(l10n, 240),
           );
 
-          // Scroll to timeTile rows (Bedtime / School hours Starts & Ends).
-          await tester.scrollUntilVisible(
-            find.text(l10n.starts),
-            150,
-            scrollable: find
-                .descendant(
-                  of: find.byType(TabBarView),
-                  matching: find.byWidgetPredicate((w) => w is Scrollable && w.axis == Axis.vertical),
-                )
-                .first,
-          );
-          await tester.pumpAndSettle();
+          // The timeTile rows (Starts & Ends) are on the Bedtime page.
+          expectNoOverflow(tester, contextLabel: 'Daily limit [${_caseLabel(matrix)}]');
+          await backToRules(tester);
+          await openRule(tester, RulesSection.bedtime);
 
           final labelValueRows = find.byType(LabelValueRow);
           expect(labelValueRows, findsWidgets);
@@ -1158,7 +1154,7 @@ void main() {
         );
 
         expect(formatDevicePlatformLabel('android', '16'), 'Android 16');
-        expect(formatDevicePlatformLabel('ios', '18'), 'iPhone 18');
+        expect(formatDevicePlatformLabel('ios', '18'), 'iOS 18');
         expect(formatDevicePlatformLabel('', '16'), '16');
         expect(formatDevicePlatformLabel('  ', ''), '');
         expect(formatDevicePlatformLabel('android', ''), 'Android');
@@ -1185,16 +1181,16 @@ void main() {
         // M4 (#1305): PhoneSetupSection moved off the device card into Settings > Permissions.
         expect(find.byKey(const ValueKey('phoneSetupSection')), findsNothing);
 
-        // Scroll to the second device card to verify iPhone 18 label.
+        // Scroll to the second device card to verify iOS 18 label.
         await tester.scrollUntilVisible(
-          find.textContaining('iPhone 18'),
+          find.textContaining('iOS 18'),
           200,
           scrollable: verticalScrollable,
         );
         await tester.pumpAndSettle();
-        expect(find.textContaining('iPhone 18'), findsOneWidget);
+        expect(find.textContaining('iOS 18'), findsOneWidget);
 
-        // Switch to Alerts tab and verify AlertTile allows maxLines == 2.
+        // Switch to Alerts tab and verify AlertTile never cuts its title.
         final alertsTabFinder = find.text(l10n.tabAlerts);
         await tester.ensureVisible(alertsTabFinder);
         await tester.pumpAndSettle();
@@ -1203,11 +1199,14 @@ void main() {
 
         final alertTileFinder = find.byType(AlertTile);
         expect(alertTileFinder, findsOneWidget);
+        // The dot stands above the title on a narrow phone with large text, so the title is looked up inside.
         final listTile = tester.widget<ListTile>(
           find.descendant(of: alertTileFinder, matching: find.byType(ListTile)),
         );
-        final titleText = listTile.title! as Text;
-        expect(titleText.maxLines, 2);
+        final titleText = tester.widget<Text>(
+          find.descendant(of: find.byWidget(listTile.title!), matching: find.byType(Text), matchRoot: true),
+        );
+        expect(titleText.maxLines, isNull);
 
         expectNoOverflow(tester, contextLabel: 'ChildDetailScreen [${_caseLabel(matrix)}]');
       });
@@ -1497,7 +1496,7 @@ void main() {
         expectNoOverflow(tester, contextLabel: 'B7 Dashboard end scroll [${_caseLabel(matrix)}]');
       });
 
-      testWidgets('B4 ChildDetail & RulesEditor tabs scale height cleanly at 3.1x [${_caseLabel(matrix)}]', (tester) async {
+      testWidgets('B4 ChildDetail tabs & the Rules list scale height cleanly at 3.1x [${_caseLabel(matrix)}]', (tester) async {
         final l10n = lookupAppLocalizations(matrix.locale);
         await pumpMatrix(
           tester,
@@ -1526,15 +1525,11 @@ void main() {
           matrix: matrix,
           api: bureauApi(locale: matrix.locale),
         );
-        final rulesBar = find.byType(FadingScrollableTabBar);
-        expect(rulesBar, findsOneWidget);
-        final rulesWidget = tester.widget<FadingScrollableTabBar>(rulesBar);
-        expect(rulesWidget.preferredSize.height, greaterThan(54.0));
-        final rulesBarRect = tester.getRect(rulesBar);
-        final screenTimeTabRect = tester.getRect(find.text(l10n.tabScreenTime));
-        expect(screenTimeTabRect.top, greaterThanOrEqualTo(rulesBarRect.top - 0.5));
-        expect(screenTimeTabRect.bottom, lessThanOrEqualTo(rulesBarRect.bottom + 0.5));
-        expectNoOverflow(tester, contextLabel: 'B4 RulesEditor tabs [${_caseLabel(matrix)}]');
+        final limitsRow = tester.getRect(find.byKey(const ValueKey('rulesRow-limits')));
+        final limitsText = tester.getRect(find.text(rulesSectionTitle(l10n, RulesSection.limits)));
+        expect(limitsText.top, greaterThanOrEqualTo(limitsRow.top - 0.5));
+        expect(limitsText.bottom, lessThanOrEqualTo(limitsRow.bottom + 0.5));
+        expectNoOverflow(tester, contextLabel: 'B4 Rules list [${_caseLabel(matrix)}]');
       });
 
       testWidgets('B1 SetupChild sign-out & RulesEditor disable-recommended confirm dialogs [${_caseLabel(matrix)}]', (tester) async {
@@ -1580,11 +1575,7 @@ void main() {
         );
         expectTextNotClipped(tester, saveLabelFinder, reason: 'RulesEditor Save label at 3.1x');
 
-        final webFilterTab = find.text(l10n.tabWebFilter);
-        await tester.ensureVisible(webFilterTab);
-        await tester.pumpAndSettle();
-        await tester.tap(webFilterTab);
-        await tester.pumpAndSettle();
+        await openRule(tester, RulesSection.webFilter);
         final recSwitch = find.descendant(
           of: find.widgetWithText(SwitchListTile, l10n.recommendedProtection),
           matching: find.byType(Switch),

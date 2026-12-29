@@ -1,4 +1,6 @@
 using System.Globalization;
+using System.Security.Cryptography;
+using System.Text;
 using System.Text.Json;
 using Microsoft.Data.Sqlite;
 
@@ -80,6 +82,8 @@ public sealed class LocalRuleStore : IDisposable
 
     private const string ServicePausedStateKey = "servicePaused";
     private const string ServiceVersionStateKey = "serviceVersion";
+    private const string ProtectionEndedStateKey = "protectionEnded";
+    private const string ConfirmedLockStateKey = "confirmedLock";
 
     private readonly Func<DateTime> _utcClock;
     private readonly TimeZoneInfo _timeZone;
@@ -95,8 +99,12 @@ public sealed class LocalRuleStore : IDisposable
     private bool _servicePaused;
     /// <summary>The highest version that came with "running". A "paused" answer needs a higher one.</summary>
     private int _serviceVersion;
+    private bool _protectionEnded;
+    private DnsFilterTable? _filterTable;
+    private string? _filterTableHost;
 
-    internal Func<bool> HttpsInspectConfigured = () => HttpsInterception.IsActive;
+    /// <summary>Raised after a change that the web filter must follow at once. Never raised while the store is locked.</summary>
+    internal event Action? FilterChanged;
 
     /// <summary>Latest synced rule set snapshot; null before the first successful sync.</summary>
     public RuleSetSnapshot? Current
@@ -104,7 +112,7 @@ public sealed class LocalRuleStore : IDisposable
         get { lock (_gate) return _current; }
     }
 
-    /// <summary>True while the internet is paused (Feature #11): the proxy sinkholes everything except allowedDomains.</summary>
+    /// <summary>True while the internet is paused (Feature #11): no name resolves except OSRA's own server. Helpline calls stay open.</summary>
     public bool Paused
     {
         get { lock (_gate) return _paused; }
@@ -116,23 +124,22 @@ public sealed class LocalRuleStore : IDisposable
     /// </summary>
     public bool ServicePaused
     {
-        get { lock (_gate) return _servicePaused; }
+        get { lock (_gate) return _servicePaused || _protectionEnded; }
     }
 
     /// <summary>
-    /// Sets/clears the Feature #11 pause flag. The flag is in-memory for the proxy gate and
+    /// Sets/clears the Feature #11 pause flag. The flag is in-memory for the web filter and
     /// persisted in the agent_state table (NOT the ruleset JSON blob) so a rule re-sync cannot
     /// wipe a parent's pause decision and a restart keeps it. Also refreshes status.json.
-    /// #2024: does not set it while the family's plan is paused; a command that waited must not block then.
+    /// #2024: does not set it while the family's plan is paused or after the end; a command that waited must not block then.
     /// </summary>
     public void SetPaused(bool paused)
     {
         EnsureOpen();
-        bool inspect;
         lock (_gate)
         {
-            if (paused && _servicePaused) return;
-            inspect = !_servicePaused;
+            if (paused && (_servicePaused || _protectionEnded)) return;
+            _filterTable = null;
             _paused = paused;
             using var cmd = _db!.CreateCommand();
             cmd.CommandText = """
@@ -142,7 +149,54 @@ public sealed class LocalRuleStore : IDisposable
             cmd.Parameters.AddWithValue("$v", paused ? "1" : "0");
             cmd.ExecuteNonQuery();
         }
-        AgentStatus.Write(paused, inspect && HttpsInspectConfigured(), _statusPath);
+        AgentStatus.Write(paused, _filterRunning, _statusPath);
+        FilterChanged?.Invoke();
+    }
+
+    /// <summary>Which Lock or Pause the server has as confirmed. Saved, so it can be taken back after a restart too.</summary>
+    internal string? ConfirmedLock
+    {
+        get
+        {
+            EnsureOpen();
+            lock (_gate) return ReadAgentState(ConfirmedLockStateKey);
+        }
+        set
+        {
+            EnsureOpen();
+            lock (_gate) WriteAgentState(ConfirmedLockStateKey, value ?? "");
+        }
+    }
+
+    /// <summary>The server said that protection has ended. Saved, so a restart without a network keeps it.</summary>
+    public bool ProtectionEnded
+    {
+        get { lock (_gate) return _protectionEnded; }
+    }
+
+    /// <summary>
+    /// Protection has ended: no rule and no internet pause is left, in memory or saved, and nothing is blocked, logged or
+    /// counted. The plan's state and version stay, so a late "paused" answer still doesn't count afterwards.
+    /// </summary>
+    public bool EndProtection()
+    {
+        EnsureOpen();
+        lock (_gate)
+        {
+            using var tx = _db!.BeginTransaction();
+            WriteAgentState(ProtectionEndedStateKey, "1", tx);
+            WriteAgentState("paused", "0", tx);
+            Exec("DELETE FROM ruleset");
+            Exec("DELETE FROM blocklist_domains WHERE category = 'custom'");
+            tx.Commit();
+            _current = null;
+            _paused = false;
+            _protectionEnded = true;
+            _filterTable = null;
+        }
+        AgentStatus.Write(false, _filterRunning, _statusPath);
+        FilterChanged?.Invoke();
+        return true;
     }
 
     /// <summary>Opens the database, creates tables and reloads the last synced rule set.</summary>
@@ -190,6 +244,7 @@ public sealed class LocalRuleStore : IDisposable
                     _paused = stateCmd.ExecuteScalar() as string == "1";
                 }
                 _servicePaused = ReadAgentState(ServicePausedStateKey) == "1";
+                _protectionEnded = ReadAgentState(ProtectionEndedStateKey) == "1";
                 _serviceVersion = int.TryParse(ReadAgentState(ServiceVersionStateKey), out var version) ? version : 0;
                 using var cmd = _db.CreateCommand();
                 cmd.CommandText = "SELECT json FROM ruleset WHERE id = 1";
@@ -237,15 +292,19 @@ public sealed class LocalRuleStore : IDisposable
     {
         var snapshot = RuleSetMapper.FromDto(dto);
         EnsureOpen();
-        bool serviceChanged, internetPaused;
+        var internetResumed = false;
         lock (_gate)
         {
+            // The end wins over a plan pause: only rules that are not "paused" bring protection back.
+            if (_protectionEnded && dto.Service == "paused") return false;
             var servicePaused = dto.Service switch { "paused" => true, "running" => false, _ => _servicePaused };
             if (servicePaused && !_servicePaused && !(dto.ServiceVersion > _serviceVersion)) return false;
             var serviceVersion = dto.Service == "running" ? Math.Max(_serviceVersion, dto.ServiceVersion ?? 0) : _serviceVersion;
             using var tx = _db!.BeginTransaction();
             WriteAgentState(ServicePausedStateKey, servicePaused ? "1" : "0", tx);
             WriteAgentState(ServiceVersionStateKey, serviceVersion.ToString(CultureInfo.InvariantCulture), tx);
+            // Only the rules mean that protection is back; a good read of the commands does not.
+            DeleteAgentState(ProtectionEndedStateKey, tx);
             // An internet pause does not outlast the service that set it.
             if (servicePaused && _paused) WriteAgentState("paused", "0", tx);
             Exec("DELETE FROM ruleset");
@@ -291,13 +350,18 @@ public sealed class LocalRuleStore : IDisposable
             }
             tx.Commit();
             _current = snapshot;
-            serviceChanged = _servicePaused != servicePaused;
             _servicePaused = servicePaused;
             _serviceVersion = serviceVersion;
-            if (servicePaused) _paused = false;
-            internetPaused = _paused;
+            _protectionEnded = false;
+            _filterTable = null;
+            if (servicePaused && _paused)
+            {
+                _paused = false;
+                internetResumed = true;
+            }
         }
-        if (serviceChanged) AgentStatus.Write(internetPaused, !ServicePaused && HttpsInspectConfigured(), _statusPath);
+        if (internetResumed) AgentStatus.Write(false, _filterRunning, _statusPath);
+        FilterChanged?.Invoke();
         return true;
     }
 
@@ -373,7 +437,9 @@ public sealed class LocalRuleStore : IDisposable
                 }
             }
             tx.Commit();
+            _filterTable = null;
         }
+        FilterChanged?.Invoke();
     }
 
     /// <summary>Blocklist category for a running process name (exact, case-insensitive), or null when not listed.</summary>
@@ -394,21 +460,82 @@ public sealed class LocalRuleStore : IDisposable
     /// <summary>True when the process name appears in the synced blocklist pack apps (exact, case-insensitive).</summary>
     public bool IsBlockedApp(string processName) => LookupAppCategory(processName) is not null;
 
-    /// <summary>True when the host (or its URL) must be blocked under the synced rule set.</summary>
-    public bool ShouldBlock(string host, string url)
+    /// <summary>
+    /// The web filter's rules as one table, built once after each change so that a DNS question needs no database.
+    /// <paramref name="apiHost"/> stays open during an internet pause, so the parent's "resume" can arrive.
+    /// </summary>
+    internal DnsFilterTable FilterTable(string? apiHost)
     {
-        var rs = Current;
-        if (rs is null || string.IsNullOrWhiteSpace(host) || ServicePaused) return false;
-        // #1811: alert-only helplines are never blocked, even if listed in blockedDomains or a category.
-        if (MatchHelpline(host, url) is not null) return false;
-        if (rs.AllowedDomains.Any(d => DomainMatches(host, d))) return false;
-        // NOTE: blocked domains are matched exactly and by suffix (parent-domain match covers subdomains);
-        // category blocking is evaluated via LookupCategory against the synced blockedCategories list.
-        if (rs.BlockedDomains.Any(d => DomainMatches(host, d))) return true;
-        var category = LookupCategory(host);
-        return category is not null &&
-               rs.BlockedCategories.Contains(category, StringComparer.OrdinalIgnoreCase);
+        EnsureOpen();
+        lock (_gate)
+        {
+            if (_filterTable is not null && _filterTableHost == apiHost) return _filterTable;
+            _filterTableHost = apiHost;
+            if (_servicePaused || _protectionEnded) return _filterTable = DnsFilterTable.Open;
+            var blockedCategories = (_current?.BlockedCategories ?? []).ToHashSet(StringComparer.OrdinalIgnoreCase);
+            // The parent's own list comes from the rule set itself; 'custom' rows are its copy.
+            return _filterTable = new DnsFilterTable(
+                paused: _paused,
+                safeSearch: _current?.SafeSearchEnforced ?? false,
+                youtubeMode: _current?.YoutubeRestrictedMode,
+                allowed: _current?.AllowedDomains,
+                blocked: _current?.BlockedDomains,
+                categoryDomains: Pairs("SELECT domain, category FROM blocklist_domains WHERE category <> 'custom'")
+                    .Where(row => blockedCategories.Contains(row.Value)),
+                helplines: Pairs("SELECT domain, service_id FROM helpline_domains"),
+                apiHost: apiHost);
+        }
     }
+
+    private List<KeyValuePair<string, string>> Pairs(string sql)
+    {
+        using var command = _db!.CreateCommand();
+        command.CommandText = sql;
+        using var reader = command.ExecuteReader();
+        var rows = new List<KeyValuePair<string, string>>();
+        while (reader.Read()) rows.Add(new(reader.GetString(0), reader.GetString(1)));
+        return rows;
+    }
+
+    /// <summary>
+    /// The next number for a blocked site today (#830). The server ignores a number that is not higher than the last, so
+    /// it has to survive a restart. The site is saved only as a keyed hash; the key and all counts go with the UTC day.
+    /// </summary>
+    internal int NextBlockedAttempt(string site, string day)
+    {
+        EnsureOpen();
+        lock (_gate)
+        {
+            var saved = ReadAgentState(BlockedAttemptsStateKey) is { } json ? JsonSerializer.Deserialize<BlockedAttempts>(json) : null;
+            if (saved?.Day != day) saved = new BlockedAttempts(day, RandomNumberGenerator.GetBytes(32), []);
+            var key = Convert.ToHexString(HMACSHA256.HashData(saved.Key, Encoding.UTF8.GetBytes(site)));
+            var next = saved.Counts.GetValueOrDefault(key) + 1;
+            saved.Counts[key] = next;
+            WriteAgentState(BlockedAttemptsStateKey, JsonSerializer.Serialize(saved));
+            return next;
+        }
+    }
+
+    private const string BlockedAttemptsStateKey = "blockedAttempts";
+
+    private sealed record BlockedAttempts(string Day, byte[] Key, Dictionary<string, int> Counts);
+
+    private volatile bool _filterRunning;
+
+    /// <summary>True while the whole-computer web filter is in place. <see cref="WebFilterService"/> sets it.</summary>
+    internal bool FilterRunning
+    {
+        get => _filterRunning;
+        set
+        {
+            if (_filterRunning == value) return;
+            _filterRunning = value;
+            AgentStatus.Write(Paused, value, _statusPath);
+        }
+    }
+
+    /// <summary>True when the web filter closes this host now.</summary>
+    internal bool ShouldBlock(string host) => FilterTable(null).Decide(host).Action is DnsAction.Sink or DnsAction.NxDomain;
 
     /// <summary>#1811: returns the matched helpline serviceId for a host/URL, or null when not a helpline.</summary>
     public string? MatchHelpline(string? host, string? url)
@@ -798,10 +925,13 @@ public sealed class LocalRuleStore : IDisposable
                 Run("DELETE FROM agent_state WHERE key LIKE 'bonusMinutes:%'");
                 Run("UPDATE bonus_command_receipts SET pending = 0");
                 DeleteAgentState(ReportedBuildKey, tx);
+                DeleteAgentState(BlockedAttemptsStateKey, tx); // another child's count
                 WriteAgentState("paused", "0", tx);
                 // #2024: another family's plan says nothing about this one.
                 DeleteAgentState(ServicePausedStateKey, tx);
                 DeleteAgentState(ServiceVersionStateKey, tx);
+                DeleteAgentState(ProtectionEndedStateKey, tx);
+                DeleteAgentState(ConfirmedLockStateKey, tx);
             }
             WriteAgentState(CommittedEnrollmentIdStateKey, configEnrollmentId, tx);
             WriteAgentState(EnrollmentCutoverStateKey, outcome, tx);
@@ -814,7 +944,9 @@ public sealed class LocalRuleStore : IDisposable
                 _paused = false;
                 _servicePaused = false;
                 _serviceVersion = 0;
-                AgentStatus.Write(false, HttpsInterception.IsActive, _statusPath);
+                _protectionEnded = false;
+                _filterTable = null;
+                AgentStatus.Write(false, _filterRunning, _statusPath);
             }
             return new EnrollmentBoundaryResult(kind, outcome);
         }

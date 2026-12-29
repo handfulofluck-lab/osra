@@ -108,8 +108,9 @@ resource "aws_cloudwatch_log_group" "staging_qa_analyzer" {
 resource "aws_iam_role" "staging_qa_analyzer_task" {
   count = local.staging_qa_enabled ? 1 : 0
 
-  name               = "${local.name_prefix}-qa-ai-engine-task"
-  assume_role_policy = local.staging_qa_task_trust
+  name                 = "${local.name_prefix}-qa-ai-engine-task"
+  permissions_boundary = var.permissions_boundary_arn
+  assume_role_policy   = local.staging_qa_task_trust
 }
 
 resource "aws_iam_role_policy" "staging_qa_analyzer_task" {
@@ -135,8 +136,9 @@ resource "aws_iam_role_policy" "staging_qa_analyzer_task" {
 resource "aws_iam_role" "staging_qa_analyzer_execution" {
   count = local.staging_qa_enabled ? 1 : 0
 
-  name               = "${local.name_prefix}-qa-ai-engine-execution"
-  assume_role_policy = local.staging_qa_task_trust
+  name                 = "${local.name_prefix}-qa-ai-engine-execution"
+  permissions_boundary = var.permissions_boundary_arn
+  assume_role_policy   = local.staging_qa_task_trust
 }
 
 resource "aws_iam_role_policy" "staging_qa_analyzer_execution" {

@@ -132,10 +132,11 @@ object ShadePolicy {
      * animation, every later `GLOBAL_ACTION_DISMISS_NOTIFICATION_SHADE` returned false (SystemUI registers that action
      * only while it counts the panel as expanded), yet `dumpsys window visible` still listed NotificationShade above
      * LockActivity and it kept focus for the test's whole 8 s. SystemUI's two views of the panel disagree, so no
-     * dismissal can close it. Re-sync: from the second follow-up on, when the dismissal was refused and the focused
-     * window is SystemUI's system window, ask SystemUI to expand the panel (`GLOBAL_ACTION_NOTIFICATIONS`, which
-     * acts on the notification panel only), then dismiss it [SHADE_RESYNC_DISMISS_MS] later, when the dismiss action
-     * is registered again. At most [MAX_SHADE_RESYNCS] per episode.
+     * dismissal can close it. Re-sync: from the first follow-up (~1,000 ms after focus loss, once the immediate
+     * dismiss pulses have already failed), when the dismissal was refused and the focused window is SystemUI's
+     * marked notification panel, ask SystemUI to expand the panel (`GLOBAL_ACTION_NOTIFICATIONS`, which acts on
+     * the notification panel only), then dismiss it [SHADE_RESYNC_DISMISS_MS] later, when the dismiss action is
+     * registered again. At most [MAX_SHADE_RESYNCS] per episode.
      *
      * Never over a locked keyguard (#87 / osra-security#95), and, like every Lock raise in the service
      * (#1852/#1854), never while SOS, a call ([callBlocksShadeResync]), the PIN gate or the Ring alarm is showing.
@@ -143,7 +144,7 @@ object ShadePolicy {
      * identifies SystemUI's focused system-type window (package and type), not the panel view itself; the panel is
      * what the two platform actions act on.
      */
-    const val SHADE_RESYNC_FROM_FOLLOWUP = 2
+    const val SHADE_RESYNC_FROM_FOLLOWUP = 1
     const val MAX_SHADE_RESYNCS = 2
     const val SHADE_RESYNC_DISMISS_MS = 250L
 

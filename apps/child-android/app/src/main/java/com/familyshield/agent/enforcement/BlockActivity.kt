@@ -114,22 +114,23 @@ class BlockActivity : ComponentActivity() {
     // onCreate. These are Compose state, replaced by onNewIntent through [session]; the screen, the
     // label and both actions then follow the block that is actually in front.
     private var request by mutableStateOf(BlockRequest())
+
+    /** #2133: this block came before the first rules; it is reported once they are here and block the app too. */
+    private var reportWhenRulesArrive = false
     private var appLabel by mutableStateOf("")
     private var callParentChoices by mutableStateOf<List<ParentCallContactDto>>(emptyList())
     private var showNoParentNumberDialog by mutableStateOf(false)
     // #1295: live rules/decision state so C-02 clears "Waiting for a reply" when the parent allows
     // or explicitly keeps the app blocked while this screen stays open.
     private var rulesRevision by mutableStateOf(0)
+    private val requestTracker = BlockRequestSendTracker()
     private var accessRequestState by mutableStateOf(AccessRequestUiState.IDLE)
-    private var activeRequestId: String? = null
-    private var activeRequestSentAtMs: Long = 0L
     private val session = BlockSession(
         labelOf = { pkg -> applicationLabel(pkg) },
         onChanged = { newRequest, newLabel ->
             if (request.packageId != newRequest.packageId || request.reason != newRequest.reason) {
-                accessRequestState = AccessRequestUiState.IDLE
-                activeRequestId = null
-                activeRequestSentAtMs = 0L
+                requestTracker.onBlockChanged()
+                accessRequestState = requestTracker.state
             }
             request = newRequest
             appLabel = newLabel
@@ -195,6 +196,7 @@ class BlockActivity : ComponentActivity() {
                 // #830: every confirmed block the child meets is reported, not only the "Request access"
                 // tap, so the parent sees "tried to open X" with a growing attempt count.
                 reportBlockedAttempt(request.packageId, request.reason)
+            BlockRecheckPolicy.LaunchAction.KEEP_UNTIL_FIRST_RULES -> reportWhenRulesArrive = true
             BlockRecheckPolicy.LaunchAction.KEEP_WITHOUT_REPORT -> Unit
         }
 
@@ -281,6 +283,7 @@ class BlockActivity : ComponentActivity() {
                                 appLabel = appLabel,
                                 timeLimit = request.timeLimit,
                                 window = request.window,
+                                requestState = accessRequestState,
                                 onRequestAccess = { requestAccess(session.requestAccessPackage(), request.reason) },
                                 onExit = { goHome() },
                             )
@@ -301,7 +304,7 @@ class BlockActivity : ComponentActivity() {
     private val unlinkedReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
             when (intent?.action) {
-                DeviceUnlinker.ACTION_UNLINKED -> if (!settings.isPairedSync()) finish()
+                DeviceUnlinker.ACTION_UNLINKED -> if (!settings.isManagedWhenAlreadyActiveSync()) finish()
                 VpnState.ACTION_FILTER_LOSS_CHANGED ->
                     if (request.reason == REASON_FILTER_LOST) closeIfNoLongerBlocked()
             }
@@ -348,7 +351,7 @@ class BlockActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         // Issue #488: the unlink happened while this screen was in the background.
-        if (!settings.isPairedSync()) finish()
+        if (!settings.isManagedWhenAlreadyActiveSync()) finish()
         // Issue #671: the screen may be coming back from the ring, or from the keyguard. If the rules no
         // longer block its app, it must come down now — not show a block that was lifted minutes ago.
         closeIfNoLongerBlocked()
@@ -378,26 +381,29 @@ class BlockActivity : ComponentActivity() {
         val decision = rules.verdict(pkg).decision
         if (BlockRecheckPolicy.decide(pkg, decision) == BlockRecheckPolicy.Action.FINISH) {
             finish()
+        } else if (reportWhenRulesArrive && !rules.noRulesYet()) {
+            reportWhenRulesArrive = false
+            reportBlockedAttempt(pkg, session.request.reason)
         }
     }
 
     private fun refreshAccessRequestDecision() {
         val nextState = RequestReplyPolicy.resolveAccessRequestState(
-            currentState = accessRequestState,
+            currentState = requestTracker.state,
             activePackageId = session.request.packageId,
-            activeRequestId = activeRequestId,
-            requestSentAtMs = activeRequestSentAtMs,
+            activeRequestId = requestTracker.activeRequestId,
+            requestSentAtMs = requestTracker.activeRequestSentAtMs,
             decisions = rules.cachedRules()?.recentRequestDecisions.orEmpty(),
         )
-        if (nextState != accessRequestState) {
-            accessRequestState = nextState
+        if (requestTracker.onDecisionResolved(nextState)) {
+            accessRequestState = requestTracker.state
         }
     }
 
     private fun evaluateLaunchAction(): BlockRecheckPolicy.LaunchAction {
         val isFilterRecovery = request.reason == REASON_FILTER_LOST
         val pkg = session.request.packageId
-        val paired = settings.isPairedSync()
+        val paired = settings.isManagedWhenAlreadyActiveSync()
         val consentPaused = consent.isPaused()
         val filterLost = isFilterRecovery && VpnState.isFilterLost(this, settings, consent)
         val decision = if (isFilterRecovery || !paired || consentPaused) {
@@ -412,6 +418,7 @@ class BlockActivity : ComponentActivity() {
             consentPaused = consentPaused,
             filterLost = filterLost,
             decision = decision,
+            noRulesYet = rules.noRulesYet(),
         )
     }
 
@@ -422,6 +429,7 @@ class BlockActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
+        reportWhenRulesArrive = false
         applyIntent(intent)
         // Hydrogen's #836 blocker: a `singleTask` reuse skipped the attempt report, which runs only in
         // onCreate — so a second block of the same or another app never incremented the parent's row.
@@ -430,6 +438,7 @@ class BlockActivity : ComponentActivity() {
             BlockRecheckPolicy.LaunchAction.FINISH_SILENTLY -> finish()
             BlockRecheckPolicy.LaunchAction.KEEP_AND_REPORT ->
                 reportBlockedAttempt(request.packageId, request.reason)
+            BlockRecheckPolicy.LaunchAction.KEEP_UNTIL_FIRST_RULES -> reportWhenRulesArrive = true
             BlockRecheckPolicy.LaunchAction.KEEP_WITHOUT_REPORT -> Unit
         }
     }
@@ -470,17 +479,19 @@ class BlockActivity : ComponentActivity() {
         // Recovery has one incident alert from the VPN service, independent of app attempts.
         // Issue #1174 / Ahmed acceptance (7200575366): no app_blocked alert before initial setup completes.
         if (reason == REASON_FILTER_LOST || consent.isPaused()) return
-        if (settings.isPairedSync()) {
+        if (settings.isManagedWhenAlreadyActiveSync()) {
             val deviceId = settings.deviceIdSync()
             com.familyshield.agent.setup.SetupCompletionStore.seedUpgradeLatchIfNeeded(this, deviceId)
             if (!com.familyshield.agent.setup.SetupCompletionStore.isCompletedForDevice(this, deviceId)) return
         }
+        if (!settings.isSignAndUploadAllowedSync()) return
         // #741 AB01/AB05: a repeated raise is the same attempt.
         if (!attemptOnce.firstTime(intent.getStringExtra(EXTRA_RAISE_ID))) return
         val day = java.time.LocalDate.now(java.time.ZoneOffset.UTC).toString()
         val attempts = AttemptCounter.next(this, "app", pkg, day)
         val appLabelSnapshot = appLabel
         scope.launch {
+            if (!settings.isSignAndUploadAllowed()) return@launch
             runCatching {
                 api.postInternalAlert(
                     AlertDto(
@@ -499,12 +510,21 @@ class BlockActivity : ComponentActivity() {
         }
     }
 
-    /** POSTs an app_blocked alert for the blocked package; failures are swallowed (best effort). */
+    /** POSTs an app_blocked alert for the blocked package; shows the existing failure sentence if it cannot be sent (no queue) and reuses the request UUID on retry. */
     private fun requestAccess(pkg: String, reason: String) {
-        val requestId = UUID.randomUUID().toString()
+        val attempt = requestTracker.beginAccessSend(
+            enrollmentKey = settings.durableEnrollmentKeySync(),
+            packageId = pkg,
+        ) { UUID.randomUUID().toString() } ?: return
+        val token = attempt.token
+        val requestId = attempt.requestId
         val appLabelSnapshot = appLabel
+        accessRequestState = requestTracker.state
         scope.launch {
-            runCatching {
+            val sent = runCatching {
+                if (!settings.isSignAndUploadAllowed() || consent.isPaused()) {
+                    error("request_upload_unavailable")
+                }
                 api.postInternalAlert(
                     AlertDto(
                         childId = settings.childId(),
@@ -522,11 +542,25 @@ class BlockActivity : ComponentActivity() {
                         ),
                     ),
                 )
+            }.isSuccess
+            runOnUiThread {
+                if (isFinishing || isDestroyed) return@runOnUiThread
+                val updated = if (sent) {
+                    requestTracker.onSendSuccess(token, requestId, System.currentTimeMillis())
+                } else {
+                    requestTracker.onSendFailure(token)
+                }
+                if (updated) {
+                    accessRequestState = requestTracker.state
+                    if (sent) {
+                        refreshAccessRequestDecision()
+                    }
+                }
             }
         }
     }
 
-    /** C-02 (#1179, G2/G3, #1116): posts either a daily-limit time request (`requestType = "time"`) or an app access request (`requestType = "access"`), carrying the snapshotted `appName`. */
+    /** C-02 (#1179, G2/G3, #1116): posts either a daily-limit time request (`requestType = "time"`) or an app access request (`requestType = "access"`), carrying the snapshotted `appName`. Enters WAITING only on HTTP success; otherwise enters FAILED with no queue and reuses the pending access request UUID on retry. */
     private fun sendChildRequest(pkg: String, explanation: BlockExplanation, fallbackReason: String) {
         val appLabelSnapshot = appLabel
         val payload = BlockExplainPolicy.buildRequestPayload(
@@ -536,18 +570,28 @@ class BlockActivity : ComponentActivity() {
             requestedMinutes = 15,
             appName = appLabelSnapshot,
         )
-        val requestMetadata = if (payload.metadata["requestType"] == "access") {
-            payload.metadata + ("requestId" to UUID.randomUUID().toString())
+        val token: Long
+        val requestMetadata: Map<String, String>
+        val requestIdForTracking: String?
+        if (payload.metadata["requestType"] == "access") {
+            val attempt = requestTracker.beginAccessSend(
+                enrollmentKey = settings.durableEnrollmentKeySync(),
+                packageId = pkg,
+            ) { UUID.randomUUID().toString() } ?: return
+            token = attempt.token
+            requestIdForTracking = attempt.requestId
+            requestMetadata = payload.metadata + ("requestId" to attempt.requestId)
         } else {
-            payload.metadata
+            token = requestTracker.beginSend() ?: return
+            requestIdForTracking = null
+            requestMetadata = payload.metadata
         }
-        if (requestMetadata["requestType"] == "access") {
-            activeRequestId = requestMetadata["requestId"]
-            activeRequestSentAtMs = System.currentTimeMillis()
-        }
-        accessRequestState = AccessRequestUiState.WAITING
+        accessRequestState = requestTracker.state
         scope.launch {
-            runCatching {
+            val sent = runCatching {
+                if (!settings.isSignAndUploadAllowed() || consent.isPaused()) {
+                    error("request_upload_unavailable")
+                }
                 api.postInternalAlert(
                     AlertDto(
                         childId = settings.childId(),
@@ -559,6 +603,20 @@ class BlockActivity : ComponentActivity() {
                         metadata = requestMetadata,
                     ),
                 )
+            }.isSuccess
+            runOnUiThread {
+                if (isFinishing || isDestroyed) return@runOnUiThread
+                val updated = if (sent) {
+                    requestTracker.onSendSuccess(token, requestIdForTracking, System.currentTimeMillis())
+                } else {
+                    requestTracker.onSendFailure(token)
+                }
+                if (updated) {
+                    accessRequestState = requestTracker.state
+                    if (sent) {
+                        refreshAccessRequestDecision()
+                    }
+                }
             }
         }
     }
@@ -758,6 +816,8 @@ class BlockActivity : ComponentActivity() {
             stillOpenLabel = getString(R.string.c02_still_open_label),
             stillOpenApps = stillOpenRows,
             primaryRequestLabel = primaryLabel,
+            requestSendingLabel = getString(R.string.c03_sending),
+            requestFailedLine = getString(R.string.c01_request_failed),
             requestSentTitle = getString(R.string.block_request_sent),
             requestWaitingLine = getString(R.string.c02_waiting_reply),
             requestDeniedTitle = getString(R.string.c02_request_kept_blocked_title),
@@ -864,13 +924,13 @@ private fun BlockScreen(
     appLabel: String,
     timeLimit: Boolean,
     window: WindowReason?,
+    requestState: AccessRequestUiState,
     onRequestAccess: () -> Unit,
     onExit: () -> Unit,
 ) {
     val palette = OsraTheme.LocalOsraPalette.current
     val radii = OsraTheme.LocalOsraRadii.current
     val spaces = OsraTokens.spaces
-    var sent by remember { mutableStateOf(false) }
     // #489: at targetSdk 35 the screen is drawn edge to edge, so in landscape the title sat under the
     // status bar and the cutout. The root keeps its 32 dp and adds whatever the system bars take.
     // #829 (U30): OsraTheme ground, brand block, 56 dp state badge, calm emergency note, slogan footer.
@@ -935,35 +995,80 @@ private fun BlockScreen(
                     )
                 }
                 Spacer(modifier = Modifier.height(spaces.xl))
-                if (sent) {
-                    Text(
-                        text = stringResource(R.string.block_request_sent),
-                        style = MaterialTheme.typography.labelLarge.copy(
-                            textDirection = TextDirection.Unspecified,
-                        ),
-                        color = palette.ok,
-                        textAlign = TextAlign.Center,
-                    )
-                } else {
-                    Button(
-                        onClick = {
-                            onRequestAccess()
-                            sent = true
-                        },
-                        modifier = Modifier.fillMaxWidth().heightIn(min = OsraTokens.sizes.primaryButtonHeight),
-                        shape = RoundedCornerShape(radii.control),
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = palette.primary,
-                            contentColor = palette.onPrimary,
-                        ),
-                    ) {
+                when (requestState) {
+                    AccessRequestUiState.WAITING -> {
                         Text(
-                            text = stringResource(R.string.block_request_access),
+                            text = stringResource(R.string.block_request_sent),
                             style = MaterialTheme.typography.labelLarge.copy(
                                 textDirection = TextDirection.Unspecified,
                             ),
+                            color = palette.ok,
                             textAlign = TextAlign.Center,
                         )
+                    }
+                    AccessRequestUiState.DENIED -> {
+                        Surface(
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(radii.control),
+                            color = palette.warnContainer,
+                            contentColor = palette.onWarnContainer,
+                        ) {
+                            Text(
+                                text = stringResource(R.string.c02_request_kept_blocked_line),
+                                modifier = Modifier.padding(horizontal = spaces.md, vertical = spaces.sm),
+                                style = MaterialTheme.typography.bodySmall.copy(
+                                    textDirection = TextDirection.Unspecified,
+                                ),
+                                textAlign = TextAlign.Center,
+                            )
+                        }
+                    }
+                    AccessRequestUiState.IDLE,
+                    AccessRequestUiState.SENDING,
+                    AccessRequestUiState.FAILED,
+                    -> {
+                        if (requestState == AccessRequestUiState.FAILED) {
+                            Surface(
+                                modifier = Modifier.fillMaxWidth(),
+                                shape = RoundedCornerShape(radii.control),
+                                color = palette.warnContainer,
+                                contentColor = palette.onWarnContainer,
+                            ) {
+                                Text(
+                                    text = stringResource(R.string.c01_request_failed),
+                                    modifier = Modifier.padding(horizontal = spaces.md, vertical = spaces.sm),
+                                    style = MaterialTheme.typography.bodySmall.copy(
+                                        textDirection = TextDirection.Unspecified,
+                                    ),
+                                    textAlign = TextAlign.Center,
+                                )
+                            }
+                            Spacer(modifier = Modifier.height(spaces.sm))
+                        }
+                        Button(
+                            onClick = onRequestAccess,
+                            enabled = requestState != AccessRequestUiState.SENDING,
+                            modifier = Modifier.fillMaxWidth().heightIn(min = OsraTokens.sizes.primaryButtonHeight),
+                            shape = RoundedCornerShape(radii.control),
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = palette.primary,
+                                contentColor = palette.onPrimary,
+                            ),
+                        ) {
+                            Text(
+                                text = stringResource(
+                                    if (requestState == AccessRequestUiState.SENDING) {
+                                        R.string.c03_sending
+                                    } else {
+                                        R.string.block_request_access
+                                    },
+                                ),
+                                style = MaterialTheme.typography.labelLarge.copy(
+                                    textDirection = TextDirection.Unspecified,
+                                ),
+                                textAlign = TextAlign.Center,
+                            )
+                        }
                     }
                 }
                 Spacer(modifier = Modifier.height(spaces.md))
