@@ -527,7 +527,7 @@ jobs:
           fi
           first_kind="$verdict"
           # A stalled simulator must not decide the second run too.
-          xcrun simctl shutdown "$DEVICE_ID" || true
+          if ! xcrun simctl shutdown "$DEVICE_ID"; then echo "it was already off"; fi
           xcrun simctl bootstatus "$DEVICE_ID" -b
           set +e
           run_launch launch-2
