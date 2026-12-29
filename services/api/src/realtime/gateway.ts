@@ -97,8 +97,11 @@ async function checkSession(ws: { close: (code: number, reason: string) => void 
       ws.close(4001, "unauthorized");
       return false;
     }
-    const row = await prisma.parent.findUnique({ where: { id: parentId }, select: { familyId: true } });
-    if (!row || row.familyId !== reader.familyId) {
+    const row = await prisma.parent.findUnique({
+      where: { id: parentId }, select: { familyId: true, emailVerifiedAt: true, emailVerificationRequiredAt: true },
+    });
+    // The ticket route refuses an account whose required address isn't confirmed. A socket from before doesn't go on either.
+    if (!row || row.familyId !== reader.familyId || (row.emailVerificationRequiredAt && !row.emailVerifiedAt)) {
       ws.close(4001, "unauthorized");
       return false;
     }
@@ -241,7 +244,7 @@ export function registerRealtime(app: FastifyInstance) {
     return { ticket, expiresIn: 60 };
   });
 
-  // NOTE: @fastify/websocket v10 passes the ws.WebSocket directly (older versions
+  // NOTE: @fastify/websocket passes the ws.WebSocket directly since v10 (older versions
   // passed a connection object with a `.socket` property).
   app.get(
     "/v1/ws",

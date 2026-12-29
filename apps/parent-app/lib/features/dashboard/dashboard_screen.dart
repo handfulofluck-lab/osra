@@ -449,7 +449,13 @@ class ChildCard extends ConsumerWidget {
                     ],
                   ),
                   const SizedBox(height: AppSpace.sm),
-                  ChildLocationRow(child: child, fix: location, places: places, refused: locationRefused),
+                  ChildLocationRow(
+                    child: child,
+                    fix: location,
+                    places: places,
+                    refused: locationRefused,
+                    devices: devices,
+                  ),
                 ],
               ),
               const SizedBox(height: AppSpace.md),
@@ -796,7 +802,7 @@ Future<void> toggleInternetWithConfirm(
         crossAxisAlignment: CrossAxisAlignment.start,
         mainAxisSize: MainAxisSize.min,
         children: [
-          if (retry != null) Text(retry.paused ? l10n.internetRetryPause : l10n.internetRetryResume),
+          if (retry != null) Text(retry.paused ? l10n.internetRetryPauseSentence : l10n.internetRetryResumeSentence),
           Text(paused ? l10n.resumeInternetBody : l10n.pauseInternetBody),
         ],
       ),

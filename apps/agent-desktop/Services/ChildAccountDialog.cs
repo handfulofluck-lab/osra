@@ -26,7 +26,7 @@ internal static class ChildAccountDialog
             Application.Run(shown);
         })
         {
-            IsBackground = false,
+            IsBackground = true, // the tray runs already, and an open page must not keep it from ending
             Name = "OSRAChildAccount",
         };
         thread.SetApartmentState(ApartmentState.STA);

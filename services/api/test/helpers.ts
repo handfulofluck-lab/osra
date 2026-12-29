@@ -74,6 +74,7 @@ export const MOCKED_MODELS = [
   "alertSummarySkip",
   "accountDeletionToken",
   "familyDeletionRequest",
+  "restoreRecordState",
   "emailVerificationToken",
   // Issue #890: per-family, per-day scan counters.
   "aiScanUsage",

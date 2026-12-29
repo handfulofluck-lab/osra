@@ -116,7 +116,6 @@ beforeEach(() => {
     where.id === parent.id || where.email === parent.email ? { ...parent } : null);
   prismaMock.parent.findMany.mockResolvedValue([{ id: OWNER.id, email: OWNER.email }]);
   prismaMock.child.findMany.mockResolvedValue([{ id: "child-1" }]);
-  prismaMock.consentRecord.count.mockResolvedValue(0);
   prismaMock.family.findUnique.mockResolvedValue({ timezone: "Asia/Dubai" });
 });
 afterEach(() => {
@@ -252,15 +251,6 @@ describe("#2379 deleting the account on the web page without an authenticator", 
     expectKept();
   });
 
-  it("consent held in another family refuses before a message is sent or a recovery code is spent", async () => {
-    prismaMock.consentRecord.count.mockResolvedValue(1);
-    const a = await app();
-    const token = await newLink(a);
-    expect((await password(a, token)).statusCode).toBe(409);
-    expect((await useRecovery(a, token)).statusCode).toBe(409);
-    expect(codes).toHaveLength(0);
-    expect(recovery[0]!.usedAt).toBeNull();
-  });
 });
 
 describe("#2379 Ahmed's conditions", () => {

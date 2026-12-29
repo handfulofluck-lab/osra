@@ -1,3 +1,4 @@
+import { BlockList, isIP } from "node:net";
 import type { FastifyInstance } from "fastify";
 import rateLimit from "@fastify/rate-limit";
 import type { Redis } from "ioredis";
@@ -50,6 +51,21 @@ export const PAIR_POLL_RATE_LIMIT = {
 /** Redis key prefix for the limiter's counters; each key expires with its window. */
 export const RATE_LIMIT_KEY_PREFIX = "rl:";
 
+/** Where our own load balancer can sit: the VPC's private ranges, or the same machine. */
+const OWN_NETWORK = new BlockList();
+OWN_NETWORK.addSubnet("10.0.0.0", 8);
+OWN_NETWORK.addSubnet("172.16.0.0", 12);
+OWN_NETWORK.addSubnet("192.168.0.0", 16);
+OWN_NETWORK.addSubnet("127.0.0.0", 8);
+OWN_NETWORK.addAddress("::1", "ipv6");
+OWN_NETWORK.addSubnet("fc00::", 7, "ipv6");
+
+function inOwnNetwork(address: string | undefined): boolean {
+  const plain = (address ?? "").replace(/^::ffff:(?=\d+\.)/i, ""); // an IPv4 peer on a dual-stack socket
+  const version = isIP(plain);
+  return version !== 0 && OWN_NETWORK.check(plain, version === 6 ? "ipv6" : "ipv4");
+}
+
 /**
  * Fastify's `trustProxy` from `TRUST_PROXY`: the number of proxy hops in front of the API.
  *
@@ -58,14 +74,22 @@ export const RATE_LIMIT_KEY_PREFIX = "rl:";
  * its own bucket by sending the header. `true` would trust the leftmost entry, which the caller
  * controls, and is refused. Unset or empty trusts nothing (the API is reached directly, as in local
  * development and the test suites).
+ *
+ * Fastify 5 no longer takes the count itself: it would trust nobody, so all phones behind the load balancer
+ * would share one address and one budget. This returns the same rule as a function, and adds the check that
+ * Fastify asks for: the header counts only when the direct peer is in our own network.
  */
-export function trustProxyFromEnv(value: string | undefined = process.env.TRUST_PROXY): number | false {
+export function trustProxyFromEnv(
+  value: string | undefined = process.env.TRUST_PROXY,
+): false | ((address: string, hop: number) => boolean) {
   const raw = value?.trim();
   if (!raw) return false;
   if (!/^\d+$/.test(raw)) {
     throw new Error(`TRUST_PROXY must be a hop count (for example 1 behind the ALB), got "${raw}"`);
   }
-  return Number(raw);
+  const hops = Number(raw);
+  if (hops === 0) return false;
+  return (address, hop) => hop < hops && (hop > 0 || inOwnNetwork(address));
 }
 
 /**

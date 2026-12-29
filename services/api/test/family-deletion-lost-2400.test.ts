@@ -156,7 +156,6 @@ beforeEach(async () => {
   prismaMock.device.count.mockImplementation(async () => pairedDevices);
   prismaMock.parentPushToken.findMany.mockImplementation(async ({ where }: { where: { parentId: string } }) => [{ id: `push-${where.parentId}`, token: `phone-of-${where.parentId}` }]);
   prismaMock.child.findMany.mockResolvedValue([]);
-  prismaMock.consentRecord.count.mockResolvedValue(0);
   prismaMock.family.findUnique.mockImplementation(async () => ({ timezone: "Asia/Dubai", membersChangedAt }));
   prismaMock.family.delete.mockImplementation(async () => { rows = []; parents = []; return {}; });
   app = await buildApp(async (root) => {
@@ -274,8 +273,6 @@ describe("#2400 deletion without the authenticator, after 14 days", () => {
       ({ codesLeft, pairedDevices, membersChangedAt } = before);
       parents = [before.owner];
     }
-    prismaMock.consentRecord.count.mockResolvedValue(1);
-    answers.add((await step(await newLink(), "lost")).body);
     expect(answers.size).toBe(1);
     expect(rows).toHaveLength(0);
   });

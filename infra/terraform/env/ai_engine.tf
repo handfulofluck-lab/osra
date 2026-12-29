@@ -75,13 +75,20 @@ resource "aws_vpc_endpoint" "ai_engine_s3" {
   # ECR serves image layers from this AWS-owned bucket.
   policy = jsonencode({
     Version = "2012-10-17"
-    Statement = [{
+    Statement = concat([{
       Sid       = "ReadReleasesAndImageLayers"
       Effect    = "Allow"
       Principal = "*"
       Action    = ["s3:GetObject"]
       Resource  = ["${local.ai_engine_bucket_arn}/own-model/*", "arn:aws:s3:::prod-${var.region}-starport-layer-bucket/*"]
-    }]
+      }], var.restore_record_enabled ? [{
+      # Behind the closed exit the API comes this way too. Who may do it is decided by its role and the bucket's policy.
+      Sid       = "RestoreRecord"
+      Effect    = "Allow"
+      Principal = "*"
+      Action    = ["s3:GetObject", "s3:PutObject", "s3:ListBucket"]
+      Resource  = ["arn:aws:s3:::${local.restore_record_bucket}", "arn:aws:s3:::${local.restore_record_bucket}/restore-record/*"]
+    }] : [])
   })
 
   tags = {

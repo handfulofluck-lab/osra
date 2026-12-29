@@ -59,8 +59,8 @@ type DeleteMany = (args: { where: unknown }) => Promise<{ count: number }>;
  * The order respects the foreign keys: the parent-scoped rows before `parent`. `family` itself is
  * deleted last, outside this list, because it is `delete`, not `deleteMany`.
  *
- * `consentRecord` is not here: the child cascade removes every consent of this family's children, and
- * the routes refuse first when a parent holds one for a child elsewhere ([consentHeldElsewhere]).
+ * `consentRecord` is not here: the child cascade removes every consent of this family's children. One that a
+ * parent gave in an earlier family belongs to that family's child and stays there.
  */
 export const FAMILY_SCOPED_DELETES: Record<string, (s: FamilyScope) => unknown> = {
   familyInvite: (s) => ({ familyId: s.familyId }),
@@ -123,18 +123,9 @@ export const PARENT_SCOPED_DELETES: Record<string, (s: ParentScope) => unknown> 
 export const KEPT_ON_DELETION: Record<string, string> = {
   revokedToken:
     "the record that a logged-out token is dead; holds only the token id and the parent id, and the nightly prune deletes it when the token would have expired (at most 8 days)",
+  consentRecord:
+    "only one that a parent gave for a child of an earlier family: it is that child's record and goes with that child; it holds the parent id, no name and no address",
 };
-
-/**
- * How many consent records these parents hold for children **outside** this family. A parent who was an
- * owner, then joined another family by invite, still holds the first family's consents, and
- * `ConsentRecord` has a foreign key to the parent. Deleting the account would have to delete them,
- * which would switch off monitoring of children in a family this person no longer manages, so both
- * routes answer `409 consent_records_held` instead.
- */
-export async function consentHeldElsewhere(parentIds: string[], familyId: string): Promise<number> {
-  return prisma.consentRecord.count({ where: { parentId: { in: parentIds }, child: { familyId: { not: familyId } } } });
-}
 
 /**
  * Tables with a `parentId` that `DELETE /v1/me` leaves, because the row belongs to the family, not to
@@ -144,7 +135,7 @@ export const KEPT_ON_PARENT_DELETION: Record<string, string> = {
   revokedToken: KEPT_ON_DELETION.revokedToken,
   pairingDecision: "the child's record of who allowed or refused a phone; it is child data and goes with the child",
   childBirthYearChange: "the child's record of who corrected the date of birth; it is child data and goes with the child",
-  consentRecord: "the child's consent record; a non-owner holds none in their own family, and one held elsewhere refuses the deletion (consentHeldElsewhere)",
+  consentRecord: KEPT_ON_DELETION.consentRecord,
 };
 
 const deleteManyOf = (model: string): DeleteMany =>

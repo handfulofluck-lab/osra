@@ -1,7 +1,6 @@
 import type { FastifyBaseLogger } from "fastify";
 import { prisma } from "../db.js";
 import { getRedis } from "../redis.js";
-import { consentHeldElsewhere } from "./accountDeletion.js";
 import { watchAccountUse } from "./accountUse.js";
 import { deletionPhone, needsDeletionCode, type DeletionCodeParent } from "./accountDeletionCode.js";
 import { appPublicUrl, getEmailSender } from "./email/index.js";
@@ -243,8 +242,6 @@ async function judge(request: WaitRequest): Promise<{ why: FamilyWaitEnd } | { w
   }
   const check = request.withoutAuthenticator ? ({ ok: true } as const) : await checkFamilyWait(owner, request.createdAt);
   if (!check.ok) return { why: check.reason === "other_way" && check.because === "family" ? "ended_family" : "ended_changed" };
-  const parents = await prisma.parent.findMany({ where: { familyId: request.familyId }, select: { id: true } });
-  if ((await consentHeldElsewhere(parents.map((p) => p.id), request.familyId)) > 0) return { why: "ended_family" };
   return { why: null, changedAt: owner.lastSecurityChangeAt };
 }
 

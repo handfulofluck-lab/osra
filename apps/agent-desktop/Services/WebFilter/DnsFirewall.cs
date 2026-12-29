@@ -21,6 +21,15 @@ internal interface IFirewallBackend
 
     /// <summary>Takes the rules away. Safe from any thread at any time, and never waits for the filter's own lock.</summary>
     void Release();
+
+    /// <summary>
+    /// The same rules once more, and these stay without the service, also after a restart: for the seconds of an update.
+    /// Throws when they are not all there afterwards, and then none of them is.
+    /// </summary>
+    void Hold();
+
+    /// <summary>Takes the rules of <see cref="Hold"/> away. False when one may still be there. Never throws.</summary>
+    bool EndHold();
 }
 
 /// <summary>
@@ -31,11 +40,12 @@ internal interface IFirewallBackend
 /// left that could keep the computer from its internet.
 /// </para>
 /// <para>
-/// Only the reservation of the port stays. It closes no connection: it says who may listen on port 53 here, and looking
-/// a name up never needs that. The end of protection and the uninstaller remove it.
+/// Two things can stay. The hold (#624) is there only while an update replaces the service: the new or the old service
+/// takes it away once its own filter answers, and so does a removal. The reservation of the port is the other. It closes
+/// no connection: it says who may listen on port 53 here, and looking a name up never needs that. The end of protection and the uninstaller remove it.
 /// </para>
 /// </summary>
-internal sealed class WfpFirewall(ILogger log) : IFirewallBackend
+internal sealed class WfpFirewall(ILogger log, string? program = null) : IFirewallBackend
 {
     private static readonly Guid Provider = new("6f1c7b52-0f5e-4b7f-9d0e-5a4f3c0a6241");
     private static readonly Guid SubLayer = new("6f1c7b52-0f5e-4b7f-9d0e-5a4f3c0a6242");
@@ -60,13 +70,21 @@ internal sealed class WfpFirewall(ILogger log) : IFirewallBackend
         "O:SYG:SYD:(D;;CC;;;SY)(D;;CC;;;LS)(D;;CC;;;NS)(D;;CC;;;SU)(D;;CC;;;BA)(A;;CC;;;WD)";
 
     private const uint Persistent = 0x1;
-    private const uint AlreadyExists = 0x80320009, NotFound = 0x80320003;
+    private const uint AlreadyExists = 0x80320009, NotFound = 0x80320003, ProviderNotFound = 0x80320005, SubLayerNotFound = 0x80320007;
     private const uint DynamicSession = 0x1;
     private const uint Block = 0x1001;
     private const uint Permit = 0x1002;
     private const uint TypeUInt8 = 1, TypeUInt16 = 2, TypeUInt32 = 3, TypeByteBlob = 12, TypeSecurity = 14;
     private const uint MatchEqual = 0, MatchAllFlags = 6;
     private const uint IsLoopback = 0x1;
+
+    internal static readonly Guid HoldProvider = new("6f1c7b52-0f5e-4b7f-9d0e-5a4f3c0a6250");
+    internal static readonly Guid HoldLayer = new("6f1c7b52-0f5e-4b7f-9d0e-5a4f3c0a6251");
+    private static readonly Guid[] HoldRules =
+        [.. Enumerable.Range(0x6252, 8).Select(last => new Guid($"6f1c7b52-0f5e-4b7f-9d0e-5a4f3c0a{last:x4}"))];
+
+    /// <summary>Every rule that can outlast the service. The removal knows the same numbers (installer/WayOut).</summary>
+    internal static IEnumerable<Guid> LastingRules => Reservations.Select(rule => rule.Key).Concat(HoldRules);
 
     private readonly List<Guid> _filters = [];
     private IntPtr _engine;
@@ -76,23 +94,44 @@ internal sealed class WfpFirewall(ILogger log) : IFirewallBackend
         Release();
         var session = new Session { Display = new Display { Name = "OSRA web filter" }, Flags = DynamicSession };
         Check(FwpmEngineOpen0(null, uint.MaxValue, IntPtr.Zero, in session, out var engine), "open");
+        try
+        {
+            using var me = WindowsIdentity.GetCurrent();
+            var added = AddRules(engine, Provider, SubLayer, me.User!.Value, 0, null);
+            lock (_filters)
+            {
+                _filters.Clear();
+                _filters.AddRange(added);
+            }
+            _engine = engine;
+        }
+        catch
+        {
+            FwpmEngineClose0(engine); // also drops an open transaction
+            throw;
+        }
+    }
+
+    /// <summary>Nobody reaches a DNS server but this program in this one account. All rules come together or not at all.</summary>
+    private List<Guid> AddRules(IntPtr engine, Guid providerId, Guid layerId, string account, uint lasting, Guid[]? keys)
+    {
         var app = IntPtr.Zero;
         var service = IntPtr.Zero;
         try
         {
-            Check(FwpmGetAppIdFromFileName0(Environment.ProcessPath!, out app), "app id");
-            using (var me = WindowsIdentity.GetCurrent()) service = Accounts($"O:SYG:SYD:(A;;CC;;;{me.User!.Value})");
+            Check(FwpmGetAppIdFromFileName0(program ?? Environment.ProcessPath!, out app), "app id");
+            service = Accounts($"O:SYG:SYD:(A;;CC;;;{account})");
             Check(FwpmTransactionBegin0(engine, 0), "begin");
-            var provider = new ProviderEntry { Key = Provider, Display = new Display { Name = "OSRA" } };
+            var provider = new ProviderEntry { Key = providerId, Display = new Display { Name = "OSRA" }, Flags = lasting };
             Check(FwpmProviderAdd0(engine, in provider, IntPtr.Zero), "provider");
             var added = new List<Guid>();
             var providerKey = Marshal.AllocHGlobal(16);
             try
             {
-                Marshal.StructureToPtr(Provider, providerKey, false);
+                Marshal.StructureToPtr(providerId, providerKey, false);
                 var layer = new SubLayerEntry
                 {
-                    Key = SubLayer, Display = new Display { Name = "OSRA web filter" }, ProviderKey = providerKey, Weight = 0xFFFF,
+                    Key = layerId, Display = new Display { Name = "OSRA web filter" }, Flags = lasting, ProviderKey = providerKey, Weight = 0xFFFF,
                 };
                 Check(FwpmSubLayerAdd0(engine, in layer, IntPtr.Zero), "sublayer");
                 foreach (var where in new[] { ConnectV4, ConnectV6 })
@@ -109,22 +148,18 @@ internal sealed class WfpFirewall(ILogger log) : IFirewallBackend
                 Marshal.FreeHGlobal(providerKey);
             }
             Check(FwpmTransactionCommit0(engine), "commit");
-            lock (_filters)
-            {
-                _filters.Clear();
-                _filters.AddRange(added);
-            }
-            _engine = engine;
+            return added;
 
             void Add(Guid where, byte weight, uint action, params Condition[] conditions)
             {
                 var filter = new FilterEntry
                 {
-                    Key = Guid.NewGuid(),
+                    Key = keys is null ? Guid.NewGuid() : keys[added.Count],
+                    Flags = lasting,
                     Display = new Display { Name = action == Block ? "OSRA: DNS only through the filter" : "OSRA: allowed DNS" },
                     ProviderKey = providerKey,
                     Layer = where,
-                    SubLayer = SubLayer,
+                    SubLayer = layerId,
                     WeightType = TypeUInt8,
                     Weight = weight,
                     Action = action,
@@ -132,11 +167,6 @@ internal sealed class WfpFirewall(ILogger log) : IFirewallBackend
                 Check(AddFilter(engine, filter, conditions), "filter");
                 added.Add(filter.Key);
             }
-        }
-        catch
-        {
-            FwpmEngineClose0(engine); // also drops an open transaction
-            throw;
         }
         finally
         {
@@ -212,20 +242,75 @@ internal sealed class WfpFirewall(ILogger log) : IFirewallBackend
         }
     });
 
+    public void Hold()
+    {
+        if (!EndHold()) throw new InvalidOperationException("Rules of an earlier update are still there");
+        // The two marks of FWPM_*_FLAG_PERSISTENT are the same number for the provider, the sublayer and the rules.
+        WithEngine("OSRA update", engine => AddRules(engine, HoldProvider, HoldLayer, "SY", Persistent, HoldRules));
+        try
+        {
+            WithEngine("OSRA update", engine =>
+            {
+                foreach (var key in HoldRules)
+                {
+                    Check(FwpmFilterGetByKey0(engine, in key, out var found), "hold");
+                    FwpmFreeMemory0(ref found);
+                }
+            });
+        }
+        catch
+        {
+            EndHold();
+            throw;
+        }
+    }
+
+    public bool EndHold()
+    {
+        try
+        {
+            WithEngine("OSRA update", engine =>
+            {
+                // One by one, so that one that can't be deleted doesn't keep the others.
+                uint failed = 0;
+                foreach (var key in HoldRules) Note(FwpmFilterDeleteByKey0(engine, in key));
+                Note(FwpmSubLayerDeleteByKey0(engine, in HoldLayer));
+                Note(FwpmProviderDeleteByKey0(engine, in HoldProvider));
+                Check(failed, "end of the hold");
+
+                void Note(uint error)
+                {
+                    if (error is not (0 or NotFound or SubLayerNotFound or ProviderNotFound)) failed = error;
+                }
+            });
+            return true;
+        }
+        catch (Exception ex)
+        {
+            log.LogError("The rules for an update could not be taken away: {Error}", ex.Message);
+            return false;
+        }
+    }
+
+    private static void WithEngine(string name, Action<IntPtr> work)
+    {
+        var session = new Session { Display = new Display { Name = name } };
+        Check(FwpmEngineOpen0(null, uint.MaxValue, IntPtr.Zero, in session, out var engine), "open");
+        try
+        {
+            work(engine);
+        }
+        finally
+        {
+            FwpmEngineClose0(engine); // also drops an open transaction
+        }
+    }
+
     private void Reservation(string what, Action<IntPtr> change)
     {
         try
         {
-            var session = new Session { Display = new Display { Name = "OSRA web filter port" } };
-            Check(FwpmEngineOpen0(null, uint.MaxValue, IntPtr.Zero, in session, out var engine), "open");
-            try
-            {
-                change(engine);
-            }
-            finally
-            {
-                FwpmEngineClose0(engine);
-            }
+            WithEngine("OSRA web filter port", change);
         }
         catch (Exception ex)
         {
@@ -365,6 +450,12 @@ internal sealed class WfpFirewall(ILogger log) : IFirewallBackend
 
     [DllImport("fwpuclnt.dll")]
     private static extern uint FwpmFilterDeleteByKey0(IntPtr engine, in Guid key);
+
+    [DllImport("fwpuclnt.dll")]
+    private static extern uint FwpmSubLayerDeleteByKey0(IntPtr engine, in Guid key);
+
+    [DllImport("fwpuclnt.dll")]
+    private static extern uint FwpmProviderDeleteByKey0(IntPtr engine, in Guid key);
 
     [DllImport("fwpuclnt.dll")]
     private static extern uint FwpmFilterGetByKey0(IntPtr engine, in Guid key, out IntPtr filter);
