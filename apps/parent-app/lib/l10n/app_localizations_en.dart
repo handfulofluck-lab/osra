@@ -3517,6 +3517,25 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
+  String get alertSosLocationNoTime =>
+      'The time of this position is not known. Tap to see it on the map.';
+
+  @override
+  String alertSosWhereNoTime(String coords) {
+    return 'Last location: $coords. The time of this position is not known.';
+  }
+
+  @override
+  String alertSosPressedWhen(String when) {
+    return 'SOS pressed $when.';
+  }
+
+  @override
+  String alertSosPressedLate(String when) {
+    return 'SOS pressed $when. It arrived late.';
+  }
+
+  @override
   String alertSosLocationMinutes(int n) {
     String _temp0 = intl.Intl.pluralLogic(
       n,
