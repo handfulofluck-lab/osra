@@ -5,7 +5,6 @@ import { waitAfterReset } from "../lib/resetWait.js";
 import {
   ReauthSchema,
   checkReauth,
-  consentHeldElsewhere,
   eraseParentAccount,
 } from "../lib/accountDeletion.js";
 import {
@@ -198,10 +197,6 @@ const CONFIRM_ERRORS = {
     ar: "لا يوجد في هذا الحساب رقم هاتف يمكننا إرسال رمز إليه. استخدم رمز استرداد. لم يُحذف شيء.",
   },
   password_required: { en: "Enter your password.", ar: "أدخل كلمة المرور." },
-  consent_records_held: {
-    en: "This account still holds a parental consent record for a child in another family. Withdraw it in the app first. Nothing was deleted.",
-    ar: "ما زال في هذا الحساب سجل موافقة الوالدين لطفل في عائلة أخرى. اسحب الموافقة من تطبيق أسرة أولًا. لم يُحذف شيء.",
-  },
 } satisfies Record<string, Copy>;
 
 type ConfirmError = keyof typeof CONFIRM_ERRORS;
@@ -428,14 +423,9 @@ const whoFor = (parent: ParentRow): Who => ({
   proof: !parent.mfaEnabled ? "none" : needsDeletionCode(parent) ? "code" : "authenticator",
 });
 
-async function holdsConsentElsewhere({ parent, who }: Confirmation): Promise<boolean> {
-  return !who.owner && (await consentHeldElsewhere(parent.id, parent.familyId));
-}
-
-/** Steps 3 to 5 of the delete route, once every proof is in. */
+/** Steps 3 and 4 of the delete route, once every proof is in. */
 async function finishDeletion(req: FastifyRequest, reply: FastifyReply, c: Confirmation): Promise<FastifyReply> {
   const { token, link, parent, who } = c;
-  if (await holdsConsentElsewhere(c)) return sendPage(reply, 409, confirmPage(token, who, "consent_records_held"));
   // Read before the erase: afterwards there is no family to ask for its time zone.
   const family = await prisma.family
     .findUnique({ where: { id: parent.familyId }, select: { timezone: true } })
@@ -488,8 +478,6 @@ async function deleteWithCode(
   const password = str(body.password) ?? "";
   if (!password || password.length > 256) return show(400, "password_required");
   if (!(await passwordMatches(parent, password))) return show(401, recovery ? "recovery_wrong" : "password_wrong");
-  // Before a code is sent or spent for a deletion that would be refused anyway.
-  if (await holdsConsentElsewhere(c)) return show(409, "consent_records_held");
 
   if (recovery) {
     const refusal = await checkDeletionRecoveryCode(parent.id, (str(body.recoveryCode) ?? "").slice(0, 64));
@@ -569,10 +557,9 @@ export async function accountRoutes(app: FastifyInstance) {
    *    and no completed reset in the last 24 hours (`waitAfterReset`), as in the app;
    * 2. the password, and the code when MFA is on, must pass `checkReauth` — a wrong one shows the form
    *    again and **leaves the link usable**, while the route's rate limit counts the attempt;
-   * 3. for a parent who isn't the owner the same `409 consent_records_held` as the app, before anything is spent;
-   * 4. the link is spent by one conditional update, so of two racing submits only one continues;
+   * 3. the link is spent by one conditional update, so of two racing submits only one continues;
    *    (A parent without an authenticator goes through `deleteWithCode` instead of step 2.)
-   * 5. the erase PR 1's routes run, chosen by the role read now, not when the link was mailed.
+   * 4. the erase PR 1's routes run, chosen by the role read now, not when the link was mailed.
    */
   app.post("/delete/confirm", { config: { rateLimit: AUTH_RATE_LIMIT } }, async (req, reply) => {
     const body = (req.body ?? {}) as Record<string, unknown>;

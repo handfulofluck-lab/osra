@@ -97,7 +97,8 @@ vi.mock("../src/lib/push/notify.js", () => ({
 
 const { prisma } = await import("../src/db.js");
 const { eraseChildData } = await import("../src/lib/usageModel.js");
-const { eraseFamilyData } = await import("../src/lib/accountDeletion.js");
+const { eraseFamilyData, eraseParentAccount } = await import("../src/lib/accountDeletion.js");
+const { checkConsentRecord } = await import("../src/lib/consent.js");
 
 async function runMigrateDeploy() {
   try {
@@ -382,6 +383,22 @@ describeDatabase("Prisma applied migrations: erasure, FKs and DB-generated IDs (
       .toEqual([{ parentId: earlier.parentId, revokedAt: null }]);
     await eraseChildData(earlier.childId, 60);
     expect(await countFor("ConsentRecord", "childId", earlier.childId)).toBe(0);
+  });
+
+  it("#442: a co-parent deletes their own account; the consent they gave in an earlier family stays, and stays valid", async () => {
+    const earlier = await seedFamily("OwnEarlier");
+    const now = await seedFamily("OwnNow");
+    await seedLinkedChild(earlier, "OwnEarlier");
+    const parent = await prisma.parent.update({ where: { id: earlier.parentId }, data: { familyId: now.familyId, role: "co-parent" } });
+
+    await eraseParentAccount(parent);
+
+    expect(await countFor("Parent", "id", parent.id)).toBe(0);
+    expect(await countFor("Parent", "familyId", now.familyId)).toBe(1);
+    expect(await countFor("Child", "id", earlier.childId)).toBe(1);
+    expect(await prisma.consentRecord.findMany({ where: { childId: earlier.childId }, select: { parentId: true, revokedAt: true } }))
+      .toEqual([{ parentId: parent.id, revokedAt: null }]);
+    expect((await checkConsentRecord(earlier.childId, "EU")).active).toBe(true);
   });
 
   it("the consent record of a deleted parent stays with the child", async () => {

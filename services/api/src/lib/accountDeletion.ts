@@ -126,15 +126,6 @@ export const KEPT_ON_DELETION: Record<string, string> = {
 };
 
 /**
- * Whether this parent gave consent for a child **outside** this family: they were an owner, then joined another
- * family by invitation. Deleting only their own account answers `409 consent_records_held` then. The owner who
- * deletes the whole family isn't asked: they can't change another member's record, and it stays with its child.
- */
-export async function consentHeldElsewhere(parentId: string, familyId: string): Promise<boolean> {
-  return (await prisma.consentRecord.count({ where: { parentId, child: { familyId: { not: familyId } } } })) > 0;
-}
-
-/**
  * Tables with a `parentId` that `DELETE /v1/me` leaves, because the row belongs to the family, not to
  * the person leaving it. The id left behind no longer resolves to anyone.
  */
@@ -142,7 +133,7 @@ export const KEPT_ON_PARENT_DELETION: Record<string, string> = {
   revokedToken: KEPT_ON_DELETION.revokedToken,
   pairingDecision: "the child's record of who allowed or refused a phone; it is child data and goes with the child",
   childBirthYearChange: "the child's record of who corrected the date of birth; it is child data and goes with the child",
-  consentRecord: "the child's consent record; a non-owner holds none in their own family, and one held elsewhere refuses the deletion (consentHeldElsewhere)",
+  consentRecord: KEPT_ON_DELETION.consentRecord,
 };
 
 const deleteManyOf = (model: string): DeleteMany =>

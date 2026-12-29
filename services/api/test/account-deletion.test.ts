@@ -76,7 +76,6 @@ function seedFamily(caller = OWNER) {
   prismaMock.child.findMany.mockResolvedValue([{ id: "child-1" }, { id: "child-2" }]);
   prismaMock.child.delete.mockResolvedValue({});
   prismaMock.family.delete.mockResolvedValue({});
-  prismaMock.consentRecord.count.mockResolvedValue(0);
   for (const model of new Set([...CHILD_SCOPED_DELETE_ORDER, ...Object.keys(FAMILY_SCOPED_DELETES)])) {
     if (model !== "child") (prismaMock as unknown as Record<string, Record<string, ReturnType<typeof vi.fn>>>)[model].deleteMany.mockResolvedValue({ count: 1 });
   }
@@ -191,7 +190,6 @@ describe("DELETE /v1/family — the owner deletes the whole family", () => {
   it("D5 a consent that a member gave in an earlier family doesn't stop the owner, and isn't deleted with this family", async () => {
     wireRedisStore();
     seedFamily();
-    prismaMock.consentRecord.count.mockResolvedValue(1);
     const app = await appWith(familyRoutes, "/v1/family");
     const res = await app.inject({ method: "DELETE", url: "/v1/family", headers: tokenFor(app, OWNER, 3), payload: BODY });
     expect(res.statusCode).toBe(200);
@@ -224,6 +222,8 @@ describe("DELETE /v1/me — a co-parent or guardian deletes only themselves", ()
     // The family, the children and the other parent stay.
     expect(prismaMock.family.delete).not.toHaveBeenCalled();
     expect(prismaMock.child.delete).not.toHaveBeenCalled();
+    // A consent they gave, here or in an earlier family, stays with its child.
+    expect(prismaMock.consentRecord.deleteMany).not.toHaveBeenCalled();
     expect(store.get(sessionVersionKey(CO.id))).toBe("deleted");
     expect(store.has(sessionVersionKey(OWNER.id))).toBe(false);
   });

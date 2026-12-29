@@ -104,7 +104,7 @@ the same erasure as `DELETE /v1/family/children/:id`, then the family's rows, ev
 `409 owner_must_delete_family` route each role to its operation. Nothing is kept except `RevokedToken`
 ids until their tokens would have expired (at most 8 days), a consent record that a parent gave for a child of an
 earlier family (it stays with that child and names the parent only by id) and the database backups until they rotate
-out. A co-parent or guardian with such a record gets `409 consent_records_held` for their own account. A deleted parent's tokens answer `401 session_revoked` from then on.
+out. A deleted parent's tokens answer `401 session_revoked` from then on.
 **24 hours after a completed reset (ADR-0031, amendment of 28 December 2026).** The two routes above, `DELETE
 /v1/family/children/:id` and `DELETE /v1/devices/:id` answer `409 recent_two_step_reset` with `retryAt` for the parent whose
 two-step verification was reset, once the password and the code are right. The web page below shows the time in the
@@ -165,7 +165,7 @@ an account exists; a malformed one is `400`. A known address is mailed a link to
 request within a minute of the last mail sends nothing. Opening the link spends nothing; the page asks for
 the password, and the authenticator code when MFA is on. `POST /v1/account/delete/confirm` checks them with
 the same `checkReauth` as the in-app routes (a wrong value shows the form again, `401`, and the link stays
-usable), refuses a co-parent or guardian with the same `409 consent_records_held`, then spends the link with one conditional update
+usable), then spends the link with one conditional update
 and runs the same erase: the owner deletes the whole family (`DELETE /v1/family`'s `eraseFamilyData`),
 anyone else only their own account (`DELETE /v1/me`'s `eraseParentAccount`). An unknown, used, expired or
 malformed link gets one "expired" page. Both POSTs carry `AUTH_RATE_LIMIT` (20 a minute, fails closed).
