@@ -14,7 +14,7 @@
   "child-android.yml": {
     "fullTitle": "Child Android (full)",
     "jobs": {
-      "child-android": { "need": "always", "if": "github.event_name != 'workflow_dispatch' || inputs.version_code == ''", "names": ["child-android"] },
+      "child-android": { "need": "always", "if": "github.event_name != 'workflow_dispatch' || (inputs.version_code == '' && inputs.e06_mode == '' && !inputs.emulator_only)", "names": ["child-android"] },
       "child-android-emulator": { "need": "always", "if": "github.event_name != 'workflow_dispatch' || inputs.version_code == ''", "names": ["child-android-emulator"] },
       "publish-hold": { "need": "main", "if": "github.ref == 'refs/heads/main'", "names": ["publish-hold"] },
       "publish-staging": { "need": "main", "if": "github.ref == 'refs/heads/main' && github.event_name == 'push' && needs.publish-hold.outputs.active == 'false'", "names": ["publish-staging"] },

@@ -7,16 +7,16 @@
  * REPORT ONLY for now: the answer is posted as a grey (`neutral`) check run named `full-tests`. It blocks nothing.
  *
  * What counts as a result for head H, per workflow:
- *   - H must contain the current base. A pull request run tests H joined with the base of that moment. That base is
- *     an ancestor of today's base, so once H contains today's base the joined tree IS H's own tree, for old runs of
- *     H too. Behind the base, nothing counts and the answer is "waiting". A run from before the pull request changed
- *     its base branch doesn't count either: it may have been joined with something else.
- *   - A pull_request run of H itself, or a run started by hand on a commit of this repository with exactly H's tree.
- *     The same tree means the same workflow file too. A pull request run of ANOTHER head never counts.
+ *   - H must contain the current base. Behind it, nothing counts and the answer is "waiting".
+ *   - A pull_request run of H itself, for this pull request. It tests H joined with a base commit of that moment, and
+ *     GitHub's run record doesn't say which. The checkout in the run's own log does: "Merge <head> into <base>" of
+ *     "pull/<number>/merge". Only when H contains that base is the joined tree H's own tree. A run of another pull
+ *     request with the same head doesn't count, and one whose log doesn't say it is no evidence: "waiting".
+ *   - Or a run started by hand on a commit of this repository with exactly H's tree, so with the same workflow file.
  *   - A workflow with inputs counts by hand only under its exact full title (`run-name`), so an emulator-only run, a
  *     special mode, a filter or a promotion never counts.
  *   - The NEWEST counted run decides. An early green never hides a later red. A cancelled run is passed over, unless
- *     a required job in it had already failed.
+ *     a job in it had already failed. A cancelled REPEAT is an unfinished second look at a result: "waiting".
  *   - Every required job must be there and `success`. Missing, skipped, cancelled and red are all "no".
  *
  * Which jobs are required comes from scripts/full-test-jobs.json on main, and that is the floor. A pull request may
@@ -55,12 +55,14 @@ export function requiredJobs(entry, files) {
 }
 
 /** Can this run be evidence for the head at all? Returns "" or the reason why not. */
-export function whyNot(run, { repo, head, tree, workflow, entry, baseChangedAt }) {
+export function whyNot(run, { repo, head, tree, workflow, entry, number }) {
   if (run.repo !== repo) return "another repository";
   if (run.path.split("@")[0] !== WF + workflow) return "another workflow";
   if (run.event === "pull_request") {
     if (run.headSha !== head) return "a pull request run of another head";
-    if (baseChangedAt && run.createdAt <= baseChangedAt) return "from before the pull request changed its base branch";
+    if (run.tested && run.tested.number !== number) return `it tested pull request #${run.tested.number}`;
+    if (run.tested && run.tested.head !== head) return "its log says it tested another head";
+    if (run.tested && !run.tested.baseInHead) return "it tested this head joined with a base that the head doesn't contain";
     return "";
   }
   if (run.event !== "workflow_dispatch") return `event ${run.event}`;
@@ -92,6 +94,8 @@ export function judge(runs, required, ctx) {
     const failed = red.filter((j) => !allowed.has(j.name)).map((j) => j.name);
     if (failed.length) return { state: "red", why: `${at}: failed: ${failed.join("; ")}`, notes };
     if (run.status !== "completed") return { state: "waiting", why: `${at} is still going`, notes };
+    if (run.conclusion === "cancelled" && run.attempt > 1) return { state: "waiting", why: `${at} was a repeat and was cancelled before it had an answer`, notes };
+    if (run.event === "pull_request" && !run.tested && run.conclusion !== "cancelled") return { state: "waiting", why: `${at}: its log doesn't say which tree it tested`, notes };
     if (run.conclusion === "cancelled") { notes.push(`${at} was cancelled`); continue; }
     const bad = required.filter((n) => !allowed.has(n) && !(by.get(n)?.length && by.get(n).every((j) => j.conclusion === "success")))
       .map((n) => `${n}: ${by.has(n) ? by.get(n).map((j) => j.conclusion).join("/") : "missing"}`);
@@ -108,12 +112,26 @@ export function judge(runs, required, ctx) {
  * `less` = what the change asks less of the tests than main; `lessAllowed` = who signed an exception for exactly that.
  */
 export function decide({ containsBase, files, needed, ctx, less = [], lessAllowed = null }) {
-  if (!containsBase && (needed.length || less.length)) return { state: "waiting", rows: [], why: "the branch doesn't contain the current base; no result counts before it does" };
+  if (!containsBase) return { state: "waiting", rows: [], why: "the branch doesn't contain the current base; no result counts before it does" };
   const rows = needed.map(({ workflow, entry, runs }) =>
     ({ workflow, ...judge(runs, requiredJobs(entry, files), { ...ctx, workflow, entry }) }));
   if (less.length) rows.unshift({ workflow: "required tests", notes: less, ...(lessAllowed ? { state: "excepted", why: `asks less than main, allowed by ${lessAllowed.join(", ")}` } : { state: "red", why: "asks less than main, and no exception is signed for exactly this" }) });
   const state = ["red", "waiting", "excepted"].find((s) => rows.some((r) => r.state === s)) ?? "green";
   return { state, rows, why: rows.length ? "" : "the change touches none of the four workflows' paths" };
+}
+
+/** A file that decides what is owed can't be read: never "nothing is owed". */
+export const unreadable = (path) => ({ state: "red", rows: [], why: `${path} can't be read, so nobody knows which tests are owed` });
+
+/** What a run's own checkout says it tested: {number, head, base}, or null. `git` prints both lines itself. */
+export function testedFrom(log) {
+  const lines = String(log).split(/\r?\n/).map((l) => l.replace(/^\uFEFF?\d{4}-\d\d-\d\dT[\d:.]+Z /, ""));
+  const at = lines.findIndex((l) => /^\[command\].*git(\.exe)?"? checkout --progress --force refs\/remotes\/pull\/\d+\/merge$/.test(l));
+  if (at < 0) return null;
+  // The first checkout only, and before the next step starts: a later step could print anything.
+  const end = lines.findIndex((l, i) => i > at && l.startsWith("##["));
+  const now = lines.slice(at + 1, end < 0 ? undefined : end).map((l) => l.match(/^HEAD is now at [0-9a-f]{7,40} Merge ([0-9a-f]{40}) into ([0-9a-f]{40})$/)).find(Boolean);
+  return now ? { number: Number(lines[at].match(/pull\/(\d+)\/merge$/)[1]), head: now[1], base: now[2] } : null;
 }
 
 /** What a pull request asks less. `at(rev, path)` reads a file; the head's table must also equal the head's workflows. */
@@ -213,6 +231,24 @@ const shape = (r) => ({
   createdAt: r.created_at, startedAt: r.run_started_at ?? r.created_at,
 });
 
+/** GitHub's clock, not this machine's: an exception must end when it says. */
+function githubTime() {
+  const at = Date.parse(run("gh", ["api", "-i", "rate_limit"]).match(/^date: (.+?)\r?$/im)?.[1] ?? "");
+  if (Number.isNaN(at)) throw new Error("GitHub's answer has no time");
+  return at;
+}
+
+/** All jobs of a run test the same commit, so the first finished job with a checkout answers for all. */
+function testedBy(jobs, logOf, head) {
+  for (const j of jobs.filter((x) => ["success", "failure"].includes(x.conclusion)).slice(0, 4)) {
+    let tested = null;
+    try { tested = testedFrom(logOf(j.id)); } catch { /* the next job's log */ }
+    if (tested) return { ...tested, baseInHead: known(tested.base) && isAncestor(tested.base, head) };
+  }
+  return null;
+}
+const known = (sha) => { try { run("git", ["-C", ROOT, "cat-file", "-e", `${sha}^{commit}`], { stdio: ["pipe", "pipe", "ignore"] }); return true; } catch { return false; } };
+
 /** May this red job stand? Only when its log names each failed row and an exception names exactly those. */
 export const allowRows = (ask, logOf) => (run, job, notes) => {
   const workflow = run.path.split("@")[0].slice(WF.length);
@@ -230,25 +266,31 @@ function evaluate(repo, pr, lookBack) {
   const mainTable = JSON.parse(readFileSync(join(ROOT, TABLE), "utf8"));
   const files = git("-c", "core.quotepath=off", "diff", "--name-only", "--no-renames", `${base}...${head}`).split("\n").filter(Boolean);
   let table = mainTable;
-  if (files.includes(TABLE)) table = JSON.parse(show(head, TABLE) ?? "{}");
+  if (files.includes(TABLE)) {
+    try { table = JSON.parse(show(head, TABLE)); if (!table || typeof table !== "object") throw new Error("empty"); }
+    catch { return { ...unreadable(TABLE), changes: [], blocks: [], head, number: pr.number }; }
+  }
   const changes = tableChanges(mainTable, table).filter((c) => c.startsWith("added"));
-  const timeline = pages(`repos/${repo}/issues/${pr.number}/events`, undefined, 30);
-  const baseChangedAt = timeline.filter((e) => e.event === "base_ref_changed").map((e) => e.created_at).sort().at(-1);
   const tree = git("rev-parse", `${head}^{tree}`);
   const containsBase = isAncestor(base, head);
   const less = containsBase ? asksLess(mainTable, table, files, (p) => show(base, p), (p) => show(head, p)) : [];
   const kimiCommits = pages(`repos/${repo}/pulls/${pr.number}/commits`).filter((c) => c.parents.length === 1 && c.commit.author?.email === "kimi@familyshield.local").length;
   const who = { headRef: pr.head.ref, kimiCommits, head, tree };
+  const now = githubTime();
   const signed = exceptionsFrom(pages(`repos/${repo}/issues/${pr.number}/comments`, undefined, 30).map((c) => ({ login: c.user?.login, body: c.body, created: c.created_at, updated: c.updated_at })));
   const blocks = [];
-  const ask = (wanted) => { const by = matches(signed, wanted, who, Date.now()); if (!by) blocks.push(blockFor(wanted, who)); return by; };
+  const ask = (wanted) => { const by = matches(signed, wanted, who, now); if (!by) blocks.push(blockFor(wanted, who)); return by; };
   const lessAllowed = less.length ? ask({ kind: "weaker", items: less }) : null;
-  const allow = allowRows(ask, (id) => run("gh", ["api", `repos/${repo}/actions/jobs/${id}/logs`]));
+  const logOf = (id) => run("gh", ["api", `repos/${repo}/actions/jobs/${id}/logs`], { stdio: ["pipe", "pipe", "ignore"] });
+  const allow = allowRows(ask, logOf);
   const since = new Date(Date.now() - 14 * 864e5).toISOString().slice(0, 10);
   const needed = [];
   // main's workflows as well as the table's: a pull request can't leave a workflow out by editing its own copy.
   for (const workflow of new Set([...Object.keys(mainTable), ...Object.keys(table)])) {
-    const lists = [show(base, WF + workflow), show(head, WF + workflow)].filter(Boolean).map((t) => parsePaths(t).pull_request ?? ["**"]);
+    const texts = [show(base, WF + workflow), show(head, WF + workflow)];
+    // A workflow main has and nobody can read is not "no tests needed".
+    if (!texts[0] && mainTable[workflow] || texts.some((t) => t !== null && !/^jobs:\s*$/m.test(t))) return { ...unreadable(WF + workflow), changes, blocks, head, number: pr.number };
+    const lists = texts.filter(Boolean).map((t) => parsePaths(t).pull_request ?? ["**"]);
     if (!files.some((f) => lists.some((globs) => covered(f, globs)))) continue;
     const entry = table[workflow] ?? mainTable[workflow];
     let runs = [];
@@ -258,12 +300,15 @@ function evaluate(repo, pr, lookBack) {
       for (const r of pages(`repos/${repo}/actions/workflows/${workflow}/runs?head_sha=${head}`, pick)) seen.set(r.id, shape(r));
       for (const r of pages(`repos/${repo}/actions/workflows/${workflow}/runs?event=workflow_dispatch&created=%3E%3D${since}`, pick)) if (r.head_commit?.tree_id === tree) seen.set(r.id, shape(r));
       runs = [...seen.values()];
-      const ctx = { repo, head, tree, workflow, entry, baseChangedAt };
-      for (const r of runs) r.jobs = whyNot(r, ctx) ? [] : pages(`repos/${repo}/actions/runs/${r.id}/jobs?filter=latest`, (x) => x.jobs).map((j) => ({ id: j.id, name: j.name, conclusion: j.conclusion, steps: j.steps ?? [] }));
+      const ctx = { repo, head, tree, workflow, entry, number: pr.number };
+      for (const r of runs) {
+        r.jobs = whyNot(r, ctx) ? [] : pages(`repos/${repo}/actions/runs/${r.id}/jobs?filter=latest`, (x) => x.jobs).map((j) => ({ id: j.id, name: j.name, conclusion: j.conclusion, steps: j.steps ?? [] }));
+        if (r.event === "pull_request" && r.jobs.length) r.tested = testedBy(r.jobs, logOf, head);
+      }
     }
     needed.push({ workflow, entry, runs });
   }
-  return { ...decide({ containsBase, files, needed, less, lessAllowed, ctx: { repo, head, tree, baseChangedAt, allow } }), changes, blocks, head, number: pr.number };
+  return { ...decide({ containsBase, files, needed, less, lessAllowed, ctx: { repo, head, tree, number: pr.number, allow } }), changes, blocks, head, number: pr.number };
 }
 
 function report(a) {
@@ -323,11 +368,11 @@ function check() {
 function selftest() {
   const table = JSON.parse(readFileSync(join(ROOT, TABLE), "utf8"));
   const H = "a".repeat(40), O = "b".repeat(40), repo = "o/r";
-  const base = { repo, head: H, tree: "T" };
+  const base = { repo, head: H, tree: "T", number: 7 };
   const ok = (names) => names.map((name) => ({ name, conclusion: "success" }));
   const make = (workflow, names, over = {}) => ({
     id: 1, attempt: 1, event: "pull_request", status: "completed", conclusion: "success", title: "a change", branch: "x/y", headSha: H, tree: "T",
-    path: WF + workflow, repo, headRepo: repo, createdAt: "2026-12-29T10:00:00Z", startedAt: over.createdAt ?? "2026-12-29T10:00:00Z", jobs: ok(names), ...over,
+    path: WF + workflow, repo, headRepo: repo, createdAt: "2026-12-29T10:00:00Z", startedAt: over.createdAt ?? "2026-12-29T10:00:00Z", tested: { number: 7, head: H, base: O, baseInHead: true }, jobs: ok(names), ...over,
   });
   const A = "child-android.yml", W = "agent-desktop.yml", P = "parent-app.yml", I = "ios-ci.yml";
   const file = { [A]: "apps/child-android/x.kt", [W]: "apps/agent-desktop/x.cs", [P]: "apps/parent-app/lib/x.dart", [I]: "apps/parent-app/ios/x.swift" };
@@ -357,7 +402,13 @@ function selftest() {
     ["a cancelled run in which a job had failed", ask(A, [make(A, need(A)), make(A, [], { ...later, conclusion: "cancelled", jobs: without(A, "child-android", "failure") })]), "red"],
     ["only a cancelled run", ask(A, [make(A, [], { conclusion: "cancelled" })]), "red"],
     ["the branch doesn't contain the base (it moved)", ask(A, [make(A, need(A))], { containsBase: false }), "waiting"],
-    ["a run from before the base branch was changed", ask(A, [make(A, need(A))], { ctx: { baseChangedAt: "2026-12-29T10:30:00Z" } }), "red"],
+    ["the same head joined with a base it doesn't contain (another tree)", ask(A, [make(A, need(A), { tested: { number: 7, head: H, base: O, baseInHead: false } })]), "red"],
+    ["the same head in another pull request", ask(A, [make(A, need(A), { tested: { number: 8, head: H, base: O, baseInHead: true } })]), "red"],
+    ["two pull requests from one head: only the own run counts", ask(A, [make(A, need(A)), make(A, need(A), { ...later, ...red(A), tested: { number: 8, head: H, base: O, baseInHead: false } })]), "green"],
+    ["the same two, seen from the other pull request", ask(A, [make(A, need(A)), make(A, need(A), { ...later, ...red(A), tested: { number: 8, head: H, base: O, baseInHead: true } })], { ctx: { number: 8 } }), "red"],
+    ["no log says which tree was tested", ask(A, [make(A, need(A), { tested: null })]), "waiting"],
+    ["a log that names another head", ask(A, [make(A, need(A), { tested: { number: 7, head: O, base: O, baseInHead: true } })]), "red"],
+    ["a repeat that was cancelled, after a green run", ask(A, [make(A, need(A)), make(A, [], { ...later, attempt: 2, conclusion: "cancelled" })]), "waiting"],
     ["a full run by hand on the same tree", ask(A, [make(A, need(A), hand)]), "green"],
     ["the same with another tree", ask(A, [make(A, need(A), { ...hand, tree: "U" })]), "red"],
     ["yesterday's green of an older head", ask(A, [make(A, need(A), { headSha: O, tree: "U" })]), "red"],
@@ -377,7 +428,9 @@ function selftest() {
     ["no iOS build owed for a Dart file, both picture jobs are (#2514)", String(need(P).includes("iOS build (no code signing)")) + need(P).includes("Pictures of every screen") + need(P).includes("Generate ring UI screenshots"), "falsetruetrue"],
     ["the iOS build is owed for the pubspec", ask(P, [make(P, need(P))], { files: ["apps/parent-app/pubspec.lock"] }), "red"],
     ["a job nobody asked for is red", ask(P, [make(P, need(P), { conclusion: "failure", jobs: [...ok(need(P)), { name: "new", conclusion: "failure" }] })]), "red"],
-    ["a change that touches none of the four", decide({ containsBase: false, files: ["docs/x.md"], needed: [], ctx: base }).state, "green"],
+    ["a change that touches none of the four, behind the base", decide({ containsBase: false, files: ["docs/x.md"], needed: [], ctx: base }).state, "waiting"],
+    ["a file that decides what is owed can't be read", unreadable(TABLE).state, "red"],
+    ["a change that touches none of the four", decide({ containsBase: true, files: ["docs/x.md"], needed: [], ctx: base }).state, "green"],
     ["one green and one red workflow", decide({ containsBase: true, files: Object.values(file), needed: [{ workflow: A, entry: table[A], runs: [make(A, need(A))] }, { workflow: W, entry: table[W], runs: [] }], ctx: base }).state, "red"],
   ];
   // The table against the workflow files: each change on one side alone is found.
@@ -469,6 +522,16 @@ function selftest() {
     ["an Android job can't be excepted", ask(A, [make(A, need(A), red(A))], { ctx: { allow: allowRows(() => ["Codex", "Ahmed"], () => log(two)) } }), "red"],
     ["a signed exception for asking less", (matches(exceptionsFrom(both({ wanted: { kind: "weaker", items: ["x: job y is gone"] } })), { kind: "weaker", items: ["x: job y is gone"] }, who, now) ?? []).join(), "Codex,Ahmed"],
     ["the same for one more change", String(matches(exceptionsFrom(both({ wanted: { kind: "weaker", items: ["x: job y is gone"] } })), { kind: "weaker", items: ["x: job y is gone", "x: job z is gone"] }, who, now)), "null"],
+  );
+  // What the checkout prints, as it stands in real logs (Linux, macOS and Windows).
+  const checkout = (git, middle = [], merged = `HEAD is now at c3df30c Merge ${H} into ${O}`) => [`[command]${git} checkout --progress --force refs/remotes/pull/7/merge`, ...middle, merged, "##[endgroup]"].map((l) => `2026-12-29T09:02:13.8998150Z ${l}`).join("\r\n");
+  const said = (log) => { const t = testedFrom(log); return t ? `${t.number} ${t.head === H} ${t.base === O}` : "nothing"; };
+  cases.push(
+    ["the checkout on Linux", said(checkout("/usr/bin/git", ["Note: switching to 'refs/remotes/pull/7/merge'."])), "7 true true"],
+    ["the checkout on Windows", said(checkout('"C:\\Program Files\\Git\\bin\\git.exe"')), "7 true true"],
+    ["a checkout of a branch", said(checkout("/usr/bin/git").replace("refs/remotes/pull/7/merge", "refs/remotes/origin/x")), "nothing"],
+    ["the line comes from a later step", said(checkout("/usr/bin/git", ["##[endgroup]"])), "nothing"],
+    ["an empty log", said(""), "nothing"],
   );
   let bad = 0;
   for (const [name, got, want] of cases) { if (got !== want) bad += 1; console.log(`${got === want ? "PASS" : "FAIL"}  ${name}${got === want ? "" : `: ${got}, expected ${want}`}`); }
