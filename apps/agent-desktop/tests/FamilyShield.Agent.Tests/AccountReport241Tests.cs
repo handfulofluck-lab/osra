@@ -400,3 +400,4 @@ public sealed class AccountReport241Tests
         public IReadOnlyList<string>? LocalGroupsOf(string accountName) => Groups;
     }
 }
+internal static class BrokenOnPurpose { internal const int X = "text"; }

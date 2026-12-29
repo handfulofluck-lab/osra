@@ -485,3 +485,4 @@ tasks.withType<Test>().configureEach {
         inputs.dir(it).withPathSensitivity(PathSensitivity.RELATIVE)
     }
 }
+// osra#2100: only a comment, a change to a build file must run in full.
