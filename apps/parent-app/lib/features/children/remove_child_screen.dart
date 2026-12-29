@@ -33,7 +33,7 @@ String removeChildErrorText(
       return l10n.deleteChildRateLimited;
     }
   }
-  return l10n.deleteChildFailed(isolatedChildName);
+  return waitAfterResetText(l10n, error) ?? l10n.deleteChildFailed(isolatedChildName);
 }
 
 /// #1129: full-screen confirmation + re-authentication route (`/child/:id/remove`)

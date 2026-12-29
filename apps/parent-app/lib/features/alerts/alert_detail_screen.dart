@@ -17,6 +17,7 @@ import '../../providers/social_provider.dart';
 import '../../push/app_read_alerts.dart';
 import '../../push/restart_alert_text.dart';
 import '../../push/sos_fix_text.dart';
+import '../../push/sos_pressed_text.dart';
 import '../../theme/app_tokens.dart';
 import '../../widgets/english_text.dart';
 import '../../widgets/error_retry_view.dart';
@@ -202,6 +203,8 @@ String formatGeneralAlertBody(
     'alertBodyChildDeleted',
     'alertBodyChildDeletedNoName',
     'alertBodyProtectionEnded',
+    'alertBodyConsentWithdrawn',
+    'alertBodyConsentWithdrawnNoName',
     'alertBodyTimeZoneEnded',
     'alertBodyTimeZoneCheck',
     'alertBodyComputerZone',
@@ -356,6 +359,15 @@ String formatGeneralAlertBody(
       if (who.isNotEmpty && child.isNotEmpty) {
         return l10n.alertBodyProtectionEnded(firstStrongIsolate(who), firstStrongIsolate(child));
       }
+    case 'alertBodyConsentWithdrawn':
+      final who = stringParam('who');
+      final child = stringParam('childName');
+      if (who.isNotEmpty && child.isNotEmpty) {
+        return l10n.alertBodyConsentWithdrawn(firstStrongIsolate(who), firstStrongIsolate(child));
+      }
+    case 'alertBodyConsentWithdrawnNoName':
+      final child = stringParam('childName');
+      if (child.isNotEmpty) return l10n.alertBodyConsentWithdrawnNoName(firstStrongIsolate(child));
     case 'alertBodyTimeZoneEnded':
       final child = stringParam('child');
       if (child.isNotEmpty) return l10n.alertBodyTimeZoneEnded(firstStrongIsolate(child));
@@ -1602,7 +1614,8 @@ class _GeneralAlertDetailBody extends ConsumerWidget {
         ],
         if (alert.createdAt != null) ...[
           Text(
-            isTimeRequest
+            sosPressedText(alert, l10n: l10n, now: nowProvider?.call()) ??
+                (isTimeRequest
                 ? l10n.alertDetailSent(l10n.alertAtTime(
                     formatTimeRequestTimestamp(
                       context,
@@ -1617,7 +1630,7 @@ class _GeneralAlertDetailBody extends ConsumerWidget {
                     localeName: context.localeName,
                     now: nowProvider?.call(),
                     sent: isAccessRequestAlert(alert),
-                  ),
+                  )),
             key: const ValueKey('alertDetailTime'),
             style: theme.textTheme.bodySmall
                 ?.copyWith(color: tokens.onSurfaceVariant),

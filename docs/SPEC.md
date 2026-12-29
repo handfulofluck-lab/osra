@@ -87,7 +87,8 @@ exists; `records` is up to 20 rows ordered by `grantedAt` descending **including
 expired ones**, so a client can show the real method, dates and `revokedAt` after withdrawal
 instead of inferring "no record". `POST /v1/family/children/:id/consent/revoke` sets
 `revokedAt = now()` on every non-revoked row for the child, queues `consent_revoked` to each of its
-devices and publishes the family event; from then on parent configuration writes and device
+devices, publishes the family event and tells every parent of the family (one critical alert with push and one email
+each, once per withdrawal; never a reason to delay or undo it); from then on parent configuration writes and device
 ingestion/reads answer 428, while safe-direction actions stay available. Withdrawal itself deletes
 nothing: existing rows stay until the retention job (`RETENTION_DAYS`, default 90 for raw events;
 message texts, calls, text messages and the sender's name in an alert 90 days at most, ADR-0097;
@@ -104,6 +105,10 @@ the same erasure as `DELETE /v1/family/children/:id`, then the family's rows, ev
 `409 owner_must_delete_family` route each role to its operation. Nothing is kept except `RevokedToken`
 ids until their tokens would have expired (at most 8 days) and the database backups until they rotate
 out. A deleted parent's tokens answer `401 session_revoked` from then on.
+**24 hours after a completed reset (ADR-0031, amendment of 28 December 2026).** The two routes above, `DELETE
+/v1/family/children/:id` and `DELETE /v1/devices/:id` answer `409 recent_two_step_reset` with `retryAt` for the parent whose
+two-step verification was reset, once the password and the code are right. The web page below shows the time in the
+place of the form. Another parent who may do the step doesn't wait.
 **After a restore from a backup.** What a family ended stays ended. Triggers (migration 0107) write one `RestoreAct` row
 in the same transaction as every deletion, withdrawal, ended access and closed SOS: the kind, a technical id, a few settings
 and the time, never a name, address, phone number, birth date or text. With `RESTORE_RECORD_BUCKET` set, the API copies the rows within seconds into
@@ -867,9 +872,9 @@ and are deleted explicitly in the GDPR erasure cascade.
 - Replace env-var identity with `AgentConfig` (JSON file `agent.config.json` beside the
   exe, path from AppContext.BaseDirectory; env vars remain as overrides): { apiBase,
   deviceJwt, deviceId, childId }. ApiClient base address + token come from AgentConfig.
-- First run (no config): WinForms dialog (reuse the existing overlay thread approach):
-  server URL + pairing code → POST /v1/devices/pair/claim → write config → start services.
-  Console fallback if no interactive session.
+- First run (no config): the tray program shows a WinForms dialog for the pairing code and the PIN and
+  hands both to `OSRA Service`, which calls POST /v1/devices/pair/claim, writes the config and starts the
+  protection. Only the service reads the config; the tray program asks it about a PIN (ADR-0093).
 - RuleSyncService/TelemetryUploader/ProcessMonitor read ids from AgentConfig instead of
   env (keep env override). Verify `dotnet build` + the xunit tests still pass.
 

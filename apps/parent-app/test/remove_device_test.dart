@@ -125,6 +125,22 @@ void main() {
     expect(find.text('Pixel 7a'), findsOneWidget);
   });
 
+  testWidgets('in the 24 hours after a completed reset it says from when it works, and keeps the device', (tester) async {
+    await _pump(
+      tester,
+      deleteHandler: (_) => const FakeHttpError(409, {'error': 'recent_two_step_reset', 'retryAt': '2026-12-29T10:30:00.000Z'}),
+    );
+
+    await _openConfirmation(tester);
+    await tester.enterText(find.byKey(const ValueKey('removeDevicePasswordField')), 'SomePass!');
+    await tester.pump();
+    await tester.tap(find.byKey(const ValueKey('removeDeviceConfirmButton')));
+    await tester.pumpAndSettle();
+
+    expect(find.textContaining('Two-step verification was reset on your account.'), findsOneWidget);
+    expect(find.text('Pixel 7a'), findsOneWidget);
+  });
+
   testWidgets('MFA-enabled parent sees authenticator code field and sends normalized Arabic digits', (tester) async {
     final fixture = await _pump(tester, mfaEnabled: true);
 
