@@ -84,7 +84,7 @@ public sealed class RuntimeCoordinatorRecoveryTests : IDisposable
         await coordinator.StartAsync(CancellationToken.None);
         // #626 (run 51930398172; Codex 8090253666/8090684702; lead 8090800210): a first-start timeout, cause not
         // confirmed. The boundary: up to 30 s until the background attempt enters the injected load callback, then the
-        // original TestWatchdog (2 s) from that entry to host A's start signal, so a slow load or commit still turns
+        // original TestWatchdog from that entry to host A's start signal, so a slow load or commit still turns
         // this row red. A timeout reports what became of the coordinator (its log, hosts, loop iterations).
         await WaitForFirstHostAsync(loadEntered.Task, aStarted.Task, coordinator, hosts, log);
 
@@ -1496,21 +1496,24 @@ public sealed class RuntimeCoordinatorRecoveryTests : IDisposable
             CoordinatorState(coordinator, hosts, log));
     }
 
-    // #626 (Codex 8091603024): the two-second boundary read from the recorded instants, never from when the observer
-    // wakes. No sleeps: the load is entered at 0 ms, host A starts at 2,000 or 2,001 ms, and the observer only looks at
-    // 3,000 ms, when both signals are long complete. A fast start (500 ms) with the same late observer passes.
+    // #626 (Codex 8091603024): the boundary is read from the recorded instants, never from when the observer
+    // wakes. No sleeps: the load is entered at 0 ms, host A starts exactly at the limit or 1 ms after it, and the observer
+    // only looks a second after the limit, when both signals are long complete. A fast start (500 ms) with the same late
+    // observer passes. The limit is TestWatchdog itself, which #2495 changed.
     [Theory]
-    [InlineData(2_000, true)]
-    [InlineData(2_001, false)]
-    public void TheTwoSecondBoundaryIsReadFromTheRecordedInstantsNotFromWhenTheObserverWakes(int milliseconds, bool within)
+    [InlineData(0, true)]
+    [InlineData(1, false)]
+    public void TheBoundaryIsReadFromTheRecordedInstantsNotFromWhenTheObserverWakes(int millisecondsAfterTheLimit, bool within)
     {
+        var limit = (int)TestWatchdog.TotalMilliseconds;
+        var milliseconds = limit + millisecondsAfterTheLimit;
         var frequency = Stopwatch.Frequency;
         long Ticks(int ms) => (long)ms * frequency / 1000;
         var loadEntered = new TaskCompletionSource<long>(TaskCreationOptions.RunContinuationsAsynchronously);
         var started = new TaskCompletionSource<long>(TaskCreationOptions.RunContinuationsAsynchronously);
         loadEntered.SetResult(Ticks(0));
         started.SetResult(Ticks(milliseconds));
-        var observedAt = Ticks(3_000); // the late observer: both tasks were complete before it looked
+        var observedAt = Ticks(limit + 1_000); // the late observer: both tasks were complete before it looked
         Assert.True(observedAt > Ticks(milliseconds));
 
         Assert.Equal(within, StartedWithin(loadEntered.Task.Result, started.Task.Result, TestWatchdog));
