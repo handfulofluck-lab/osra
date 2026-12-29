@@ -84,6 +84,7 @@ object CapabilitiesPolicy {
         val pendingUpdateBuild: Long? = null,
         /** #1646: epoch ms when [pendingUpdateBuild] was first accepted on this device. */
         val pendingUpdateDetectedAtMs: Long? = null,
+        val update: com.familyshield.agent.update.UpdateProgressReport? = null,
         /**
          * Issue #1079, Claude's fail-visible ruling: what the filter can promise, from
          * [com.familyshield.agent.vpn.DnsFilterPolicy.enforcement]. The parent must never be told a category is
@@ -133,9 +134,29 @@ object CapabilitiesPolicy {
                 out["pendingUpdate"] = pending
             }
         }
+        facts.update?.let { update ->
+            if (facts.fullBuild) {
+                out["update"] = linkedMapOf(
+                    "channel" to update.channel,
+                    "lastCheckAt" to update.lastCheckAt,
+                    "lastResult" to update.lastResult,
+                    "failureCode" to update.failureCode,
+                )
+            }
+        }
         facts.profiles?.let { out["profiles"] = mapOf("others" to it.others, "kinds" to it.kinds) }
         return out
     }
+
+    /** The grants this build on this phone can have. ADR-0098: a phone may have no battery switch for OSRA. */
+    fun applicableGrants(fullBuild: Boolean, batterySwitchAvailable: Boolean): Set<String> =
+        GRANT_WIRE.filterTo(LinkedHashSet()) {
+            when (it) {
+                "notification_listener" -> fullBuild
+                "battery" -> batterySwitchAvailable
+                else -> true
+            }
+        }
 
     /**
      * #1108: the report as a pairing claim may carry it. An API older than `reset_pin` rejects the whole claim over a
