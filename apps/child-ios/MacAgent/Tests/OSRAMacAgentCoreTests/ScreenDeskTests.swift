@@ -135,6 +135,21 @@ final class ScreenDeskTests: XCTestCase {
         XCTAssertNil(store.read())
     }
 
+    // Mutant: a Lock taken while the clock was ahead, lasting longer than a day after the clock is put right.
+    func testALockFromAClockThatWasAheadStillEndsAfterADay() async {
+        let desk = makeDesk()
+        obedientMenu(desk)
+        clock += 90 * 86_400
+        _ = await desk.shield(.lock)
+        clock -= 90 * 86_400
+        let corrected = await desk.screen(of: Self.child, showing: .locked)
+        XCTAssertEqual(corrected, ScreenNotice(.locked))
+        XCTAssertEqual(store.read(), ScreenLock(lockedAt: clock, confirmed: true))
+        clock += ShieldSet.failsafeSeconds
+        let nextDay = await desk.screen(of: Self.child, showing: .locked)
+        XCTAssertEqual(nextDay, .open)
+    }
+
     // Mutant: the server's repeated offer of one command moving the end, or a new Lock not moving it.
     func testOnlyANewLockMovesTheEnd() async {
         let desk = makeDesk()
