@@ -110,7 +110,7 @@
 "ring_explanation" = "يحاول والدك أو والدتك العثور على هذا الهاتف أو التواصل معك. يتوقف الرنين عند إيقافه من تطبيق الوالدين، أو عند إدخال رمز PIN للوالدين هنا. ويتوقف تلقائيًا بعد 5 دقائق.";
 /* #880: Arabic Language Bureau (604 7122208660), copied verbatim. «غير مفعّل» because "off" is a state, and
    «المنبّهات» quotes Apple's own Settings label (rule R8). */
-"alarm_setup_body" = "ليتمكّن والدك أو والدتك من جعل هذا الهاتف يرنّ بصوت عالٍ إذا ضاع.";
+"alarm_setup_body" = "ليتمكّن والدك أو والدتك من جعل هذا الهاتف يرنّ بصوت مرتفع إذا ضاع.";
 "alarm_setup_button" = "السماح بالرنين";
 "alarm_denied_row" = "الرنين غير مفعّل على هذا الجهاز.";
 "alarm_denied_button" = "التفعيل من الإعدادات";

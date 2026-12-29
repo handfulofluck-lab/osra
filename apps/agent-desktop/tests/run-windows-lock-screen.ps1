@@ -810,6 +810,15 @@ try {
     Remove-ItemProperty HKLM:\SOFTWARE\OSRA LockPageNotes; [IO.File]::WriteAllBytes($program, $programBefore)
     Set-Lock; Assert-Page 'and with the note again' 60
     Assert-Ok 'its button for accessibility is there' (Wait-Until 10 { 'Accessibility' -in (Get-Front).buttons })
+
+    # The service itself decides that the day is used up, without a command from the phone. Mutants: leave this page to the
+    # program in the account, on the ordinary desktop; let it stay although a parent has given more time.
+    Stop-Service $service; Remove-Item $locks -Force; & $probe limit $database 'ci-screen'; if ($LASTEXITCODE) { throw 'The daily limit was not written' }
+    Start-Service $service
+    Assert-Page 'the time of the day is used up' 120
+    Assert-Ok 'and the page says so' ((Get-Front).words -like "*$(Get-Word 'en' 'OverlayScreenTimeMessage')*")
+    & $probe more $database 'ci-screen' 15 0; if ($LASTEXITCODE) { throw 'The extra time was not written' }
+    Assert-Ok 'with extra time from a parent the ordinary desktop is back by itself' ((Wait-Until 90 { @(Get-Pages).Count -eq 0 -and @(Get-Helpers).Count -eq 0 }) -and (Ask 'input').input -eq 'Default')
     }
 }
 finally {
