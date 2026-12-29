@@ -35,6 +35,7 @@ import '../settings/timezone_catalog.dart' show formatTimezoneLabel;
 import '../social/social_screen.dart' show socialAppIcon, socialAppLabel;
 import '../social/social_vote_controls.dart';
 import '../social/chat_identity_uncertainty.dart';
+import 'new_app_actions.dart';
 import 'access_request_actions.dart';
 import 'after_restore_text.dart';
 import 'alert_safety_notes.dart';
@@ -1892,6 +1893,10 @@ class _GeneralAlertDetailBody extends ConsumerWidget {
                 ?.copyWith(color: theme.colorScheme.error),
           ),
           const SizedBox(height: AppSpace.lg),
+        ],
+        if (isNewAppAlert(alert)) ...[
+          NewAppActions(key: ValueKey('newApp-${alert.id}'), alert: alert),
+          const SizedBox(height: AppSpace.md),
         ],
         if (footerReady &&
             !isAccessRequestAlert(alert) &&

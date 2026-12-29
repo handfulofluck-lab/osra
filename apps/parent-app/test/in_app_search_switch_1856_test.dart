@@ -420,7 +420,7 @@ void main() {
       final api = FakeApiClient({
         ...standardRoutes(alerts: [
           {
-            ...alertJson('i1', 'info', 'install_request', 'App install requested', DateTime.now()),
+            ...alertJson('i1', 'info', 'install_request', 'New app installed', DateTime.now()),
             'metadata': {'packageId': 'com.vile.app', 'appName': 'Vile App'},
           },
         ]),
@@ -460,7 +460,7 @@ void main() {
       }
       await tester.pumpAndSettle();
 
-      await tester.tap(find.text('App install request'));
+      await tester.tap(find.text('New app installed'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Block this app'));
       for (var i = 0; i < 10; i++) {

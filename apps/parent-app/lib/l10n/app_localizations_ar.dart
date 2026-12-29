@@ -1335,9 +1335,6 @@ class AppLocalizationsAr extends AppLocalizations {
   String get blockThisApp => 'حظر هذا التطبيق';
 
   @override
-  String get allowedSnack => 'تم السماح';
-
-  @override
   String get appBlockedSnack => 'تم حظر التطبيق';
 
   @override
@@ -1387,7 +1384,7 @@ class AppLocalizationsAr extends AppLocalizations {
   String get alertCategoryVpnDetected => 'شبكة VPN';
 
   @override
-  String get alertCategoryInstallRequest => 'طلب تثبيت تطبيق';
+  String get alertCategoryInstallRequest => 'تم تثبيت تطبيق جديد';
 
   @override
   String get alertCategoryUnknownContact => 'جهة اتصال غير معروفة';
@@ -3688,7 +3685,7 @@ class AppLocalizationsAr extends AppLocalizations {
   String get alertTitleVpnDetected => 'تم اكتشاف شبكة VPN';
 
   @override
-  String get alertTitleInstallRequest => 'طلب تثبيت تطبيق';
+  String get alertTitleInstallRequest => 'تم تثبيت تطبيق جديد';
 
   @override
   String get alertTitleAppFirstUsed => 'استُخدم تطبيق جديد لأول مرة';

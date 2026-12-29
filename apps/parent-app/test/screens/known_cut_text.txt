@@ -63,7 +63,6 @@ fr | 320-200 | settings-digests | wordBroken | Notifications push
 fr | 320-200 | settings-digests | wordBroken | Résumé hebdomadaire par e-mail
 fr | 320-200 | settings-notifications | wordBroken | Automutilation
 fr | 320-200 | settings-notifications | wordBroken | Contenu préoccupant
-fr | 320-200 | settings-notifications | wordBroken | Demande d’installation d’application
 fr | 320-200 | settings-notifications | wordBroken | Harcèlement
 fr | 320-200 | settings-notifications | wordBroken | Redémarrage de l’appareil
 fr | 320-200 | settings-notifications | wordBroken | Silencieux
@@ -104,7 +103,6 @@ id | 320-200 | map | shortened | Alamat tidak tersedia
 id | 320-200 | settings-delete-account | shortened | Ketik email Anda untuk konfirmasi: parent@example.com
 id | 320-200 | settings-notifications | wordBroken | Bersuara
 id | 320-200 | settings-notifications | wordBroken | Konten mengkhawatirkan
-id | 320-200 | settings-notifications | wordBroken | Permintaan pasang aplikasi
 id | 320-200 | settings-notifications | wordBroken | Perundungan
 id | 320-200 | settings-notifications.turn-off-dialog | boxTooSmall | Anda tidak akan menerima notifikasi untuk peringatan ini. Peringatan tetap akan muncul di Peringatan.
 id | 320-200 | settings.sign-out-everywhere-dialog | boxTooSmall | Anda harus masuk kembali di setiap perangkat yang menggunakan akun Anda, termasuk perangkat ini.
@@ -147,7 +145,6 @@ ms | 320-200 | settings-notifications | wordBroken | Keselamatan sosial
 ms | 320-200 | settings-notifications | wordBroken | Mencederakan diri
 ms | 320-200 | settings-notifications | wordBroken | Pengantunan
 ms | 320-200 | settings-notifications | wordBroken | Perkhidmatan bantuan dan krisis
-ms | 320-200 | settings-notifications | wordBroken | Permintaan pemasangan apl
 ms | 320-200 | settings-notifications | wordBroken | Tiada pemberitahuan. Ditunjukkan dalam Amaran sahaja
 ms | 320-200 | settings-notifications.turn-off-dialog | boxTooSmall | Anda tidak akan mendapat pemberitahuan untuk amaran ini. Ia masih akan dipaparkan dalam Amaran.
 ms | 320-200 | settings-notifications.turn-off-dialog | wordBroken | Matikan pemberitahuan untuk Mencederakan diri?

@@ -1305,9 +1305,6 @@ class AppLocalizationsTr extends AppLocalizations {
   String get blockThisApp => 'Bu uygulamayı engelle';
 
   @override
-  String get allowedSnack => 'İzin verildi';
-
-  @override
   String get appBlockedSnack => 'Uygulama engellendi';
 
   @override
@@ -1357,7 +1354,7 @@ class AppLocalizationsTr extends AppLocalizations {
   String get alertCategoryVpnDetected => 'VPN';
 
   @override
-  String get alertCategoryInstallRequest => 'Uygulama yükleme isteği';
+  String get alertCategoryInstallRequest => 'Yeni uygulama yüklendi';
 
   @override
   String get alertCategoryUnknownContact => 'Bilinmeyen kişi';
@@ -3509,7 +3506,7 @@ class AppLocalizationsTr extends AppLocalizations {
   String get alertTitleVpnDetected => 'VPN algılandı';
 
   @override
-  String get alertTitleInstallRequest => 'Uygulama yükleme isteği';
+  String get alertTitleInstallRequest => 'Yeni uygulama yüklendi';
 
   @override
   String get alertTitleAppFirstUsed => 'Yeni uygulama ilk kez kullanıldı';

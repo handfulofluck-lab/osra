@@ -133,9 +133,9 @@ void main() {
     });
   });
 
-  group('Install request approval (Feature #8)', () {
+  group('A newly installed app (Feature #8, #2544)', () {
     Map<String, dynamic> installAlert() => {
-          ...alertJson('i1', 'info', 'install_request', 'App install requested', DateTime.now()),
+          ...alertJson('i1', 'info', 'install_request', 'New app installed', DateTime.now()),
           'metadata': {'packageId': 'com.vile.app', 'appName': 'Vile App'},
         };
 
@@ -143,7 +143,7 @@ void main() {
       final api = FakeApiClient(standardRoutes(alerts: [installAlert()]));
       await pumpScreen(tester, const AlertsScreen(), api);
 
-      await tester.tap(find.text('App install request'));
+      await tester.tap(find.text('New app installed'));
       await tester.pumpAndSettle();
 
       expect(find.widgetWithText(FilledButton, 'Block this app'), findsOneWidget);
@@ -162,24 +162,6 @@ void main() {
         'appName': 'Vile App',
         'action': 'block',
       });
-      expect(find.text('App blocked'), findsOneWidget);
-      await runOutSnackbar(tester);
-    });
-
-    testWidgets('Allow just dismisses the dialog with a snackbar', (tester) async {
-      final api = FakeApiClient(standardRoutes(alerts: [installAlert()]));
-      await pumpScreen(tester, const AlertsScreen(), api);
-
-      await tester.tap(find.text('App install request'));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('Allow'));
-      await tester.pumpAndSettle();
-
-      expect(find.byType(AlertDialog), findsNothing);
-      expect(api.calls('PATCH', '/v1/rules/child-1'), isEmpty);
-      expect(api.calls('PUT', '/v1/rules/child-1'), isEmpty);
-      expect(find.text('Allowed'), findsOneWidget);
-      await runOutSnackbar(tester);
     });
   });
 
