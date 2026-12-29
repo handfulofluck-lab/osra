@@ -42,14 +42,42 @@ const serverAlertCategories = <String>[
   'helpline_visit',
 ];
 
+/// A build number from alert metadata (the phone sends text, the server a number), in Western digits
+/// and isolated for right-to-left text. Null when it is not a positive whole number.
+String? updateBuildLabel(Object? raw) {
+  final text = switch (raw) {
+    int() => '$raw',
+    String() => raw.trim(),
+    _ => '',
+  };
+  return RegExp(r'^[1-9][0-9]{0,9}$').hasMatch(text) ? ltrIsolate(text) : null;
+}
+
 /// Human labels for values that cross the API boundary. Unknown values fall
 /// back to the raw API value rather than disappearing.
 extension AppLocalizationsLabels on AppLocalizations {
-  String blockedUpdateBody(Object? reason) => switch (reason) {
-        'notifications_blocked' => alertBodyUpdateNotificationsBlocked,
-        'verification_refused' => alertBodyUpdateVerificationRefused,
-        _ => alertBodyUpdateBlocked,
-      };
+  /// #1799: with a known [targetBuild] the parent reads which build is waiting and which button to
+  /// tap. Rows without a build number keep the older wording.
+  String blockedUpdateBody(Object? reason, {Object? targetBuild}) {
+    final build = updateBuildLabel(targetBuild);
+    return switch (reason) {
+      'notifications_blocked' => build == null
+          ? alertBodyUpdateNotificationsBlocked
+          : alertBodyUpdateNotificationsBlockedVersioned(build),
+      'verification_refused' => alertBodyUpdateVerificationRefused,
+      _ => build == null
+          ? alertBodyUpdateBlocked
+          : alertBodyUpdateBlockedVersioned(build),
+    };
+  }
+
+  /// #1799: the information row after an update, naming the installed build when the phone sent it.
+  String agentUpdatedBody(Object? build) {
+    final label = updateBuildLabel(build);
+    return label == null
+        ? alertBodyAgentUpdated
+        : alertBodyAgentUpdatedVersioned(label);
+  }
 
   /// #1798: chooses content wording for video/watch/browse alerts (e.g. YouTube)
   /// and keeps chat-message wording for messaging apps.
@@ -163,6 +191,8 @@ extension AppLocalizationsLabels on AppLocalizations {
         'gaming_chat' => alertCategoryGamingChat,
         'child_deleted' => alertCategoryChildDeleted,
         'helpline_visit' => alertCategoryHelplineVisit,
+        'device_pin_reset' => commandResetPin,
+        'after_restore' => alertTitleAfterRestore,
         _ => category,
       };
 
@@ -201,9 +231,13 @@ extension AppLocalizationsLabels on AppLocalizations {
             'block_bypass' => alertTitleBlockBypass,
             'agent_data_cleared' => alertTitleDataCleared,
             'app_uninstalled' => alertTitleAppUninstalled,
+            // A computer could not put up the lock screen for a Lock or a bedtime (#628).
+            'lock_screen_missing' => alertTitleLockScreenMissing,
             'protection_removed_for_uninstall' =>
               alertTitleProtectionRemovedForUninstall,
             'protection_ended' => alertTitleProtectionEnded,
+            'consent_withdrawn' => alertTitleConsentWithdrawn(
+                (childName ?? '').trim().isEmpty ? childFallback : firstStrongIsolate(childName!.trim())),
             'time_zone_check' => alertTitleTimeZoneCheck,
             'protection_on_again' => alertTitleProtectionOnAgain,
             'setup_complete' => alertTitleSetupComplete,
@@ -225,13 +259,17 @@ extension AppLocalizationsLabels on AppLocalizations {
             'accessibility_restored' => alertTitleAccessibilityRestored,
             // #1707: the child phone is not exempt from battery limits (sent once per episode).
             'battery_exemption_lost' => alertTitleBatteryExemptionLost,
+            // ADR-0098: the parent PIN opened OSRA's battery setting on the child's phone.
+            'battery_setting_opened' => alertTitleBatterySettingOpened,
             'notifications_off' => alertTitleNotificationsOff,
+            'precise_location_off' => alertTitlePreciseLocationOff,
             'replaced' => alertTitleAgentUpdated,
             'device_silent' => alertTitleDeviceSilent,
             // `AccessibilityOffReceiver` sends 'accessibility'; `TamperAlertWorker` sends 'accessibility_off'.
             'accessibility' || 'accessibility_off' => alertTitleProtectionOff,
             'device_admin_removed' => alertTitleAdminRemoved,
             'unpaired_by_parent_pin' => alertTitleUnpairedByParentPin,
+            'parent_pin_set' => alertTitleParentPinSet,
             // #2024: a locked child phone was opened with the parent PIN.
             'unlocked_by_parent_pin' => alertTitleUnlockedByParentPin,
             'protection_screen_opened' => alertTitleRemovalAttempt,
@@ -258,6 +296,10 @@ extension AppLocalizationsLabels on AppLocalizations {
         'social_concern' => alertTitleSocialConcern,
         'gaming_chat' => alertTitleGamingChat,
         'helpline_visit' => alertTitleHelplineVisit,
+        'device_pin_reset' => tamperType == 'device_pin_reset_refused'
+            ? alertTitleDevicePinResetRefused
+            : alertTitleDevicePinReset,
+        'after_restore' => alertTitleAfterRestore,
         _ => isEnglish ? serverTitle : alertTitleGeneric,
       };
 
@@ -305,6 +347,7 @@ extension AppLocalizationsLabels on AppLocalizations {
         'rules_updated' => commandRulesUpdated,
         'consent_granted' => commandConsentGranted,
         'consent_revoked' => commandConsentRevoked,
+        'reset_pin' => commandResetPin,
         _ => type.replaceAll('_', ' '),
       };
 
@@ -313,6 +356,7 @@ extension AppLocalizationsLabels on AppLocalizations {
         'delivered' => statusDelivered,
         'failed' => statusFailed,
         'expired' => statusExpired,
+        'unconfirmed' => statusUnconfirmed,
         _ => statusPending,
       };
 }

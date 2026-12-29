@@ -138,12 +138,36 @@ describe("POST /v1/location/ping when the position cannot be saved", () => {
       expect(prismaMock.alert.create).toHaveBeenCalledTimes(1);
     });
 
-    it("when the alert cannot be stored after a good save, the answer stays 201", async () => {
-      // Mutant: 503 here (the phone would store the same positions a second time).
-      prismaMock.alert.create.mockRejectedValue(dbError("P1001"));
+    for (const code of ["P1008", "P2034"]) {
+      it(`a temporary fault of the alert (${code}) is 503, and the repeat stores the position and one alert`, async () => {
+        // Mutants: 201 here; leave P2034 out. The save is undone together with the alert
+        // (location-freshness-db.test.ts), so a phone that is told 201 would throw away positions the server does not have.
+        prismaMock.alert.create.mockRejectedValueOnce(dbError(code));
+        const answers = await upload(2);
+        expect(answers.map((res) => res.statusCode)).toEqual([503, 201]);
+        expect(prismaMock.alert.create).toHaveBeenCalledTimes(2);
+        expect(routinePushes()).toBe(1);
+      });
+    }
+
+    it("an alert that can never be stored costs neither the position nor the routine", async () => {
+      // Mutants: throw every fault (503 for good); skip the routine together with the alert (0 pushes).
+      prismaMock.alert.create.mockRejectedValue(dbError("P2004"));
       const [res] = await upload();
       expect(res.statusCode).toBe(201);
-      expect(prismaMock.locationPing.createManyAndReturn).toHaveBeenCalledTimes(1);
+      expect(res.json().count).toBe(1);
+      expect(routinePushes()).toBe(1);
+    });
+
+    it("when the connection is gone after the alert's fault, nothing is confirmed", async () => {
+      // Mutant: swallow a failed way back to the savepoint (201 for positions that are not saved).
+      prismaMock.alert.create.mockRejectedValue(dbError("P2004"));
+      prismaMock.$executeRaw.mockImplementation(async (sql: TemplateStringsArray) => {
+        if (sql.join("").startsWith("ROLLBACK TO")) throw dbError("P2010");
+        return 0;
+      });
+      const [res] = await upload();
+      expect(res.statusCode).toBe(503);
     });
   });
 

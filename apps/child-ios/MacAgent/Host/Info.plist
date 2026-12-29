@@ -22,7 +22,21 @@
     <string>0.1.0</string>
     <key>CFBundleVersion</key>
     <string>1</string>
+    <!-- macOS picks the app's language from this list; the words themselves are in the menu's own bundle. -->
+    <key>CFBundleLocalizations</key>
+    <array>
+        <string>en</string>
+        <string>ar</string>
+        <string>fr</string>
+        <string>id</string>
+        <string>ms</string>
+        <string>tr</string>
+        <string>ur</string>
+    </array>
     <key>LSMinimumSystemVersion</key>
     <string>$(MACOSX_DEPLOYMENT_TARGET)</string>
+    <!-- In the menu bar only: no Dock icon and no window of its own (#2032). -->
+    <key>LSUIElement</key>
+    <true/>
 </dict>
 </plist>

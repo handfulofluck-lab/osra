@@ -100,7 +100,8 @@ open class TamperGuardActivity : ComponentActivity() {
                     REASON_REPAIR -> R.string.pin_gate_reason_repair
                     REASON_REMOVE -> R.string.pin_gate_reason_remove
                     REASON_RING -> R.string.pin_gate_reason_ring
-                    REASON_PARENT_SETTINGS -> R.string.pin_gate_reason_parent_settings
+                    REASON_PARENT_SETTINGS, REASON_BATTERY -> R.string.pin_gate_reason_parent_settings
+                    REASON_ALREADY_SET -> R.string.pin_gate_reason_already_set
                     else -> R.string.pin_gate_reason_settings
                 },
             )
@@ -228,7 +229,7 @@ open class TamperGuardActivity : ComponentActivity() {
             if (pinStore.verify(entered)) {
                 // The only thing that resets the count.
                 attemptStore.clear()
-                TamperState.grantGrace(this, now + TamperScreenPolicy.GRACE_MS)
+                if (opensSettings(reason)) TamperState.grantGrace(this, now + TamperScreenPolicy.GRACE_MS)
                 if (intent.getBooleanExtra(EXTRA_MANAGE_SPACE, false)) {
                     openManagementScreen(this)
                 }
@@ -457,6 +458,12 @@ open class TamperGuardActivity : ComponentActivity() {
             finish()
             return
         }
+        if (returnsToRing()) {
+            // The ring screen that opened this gate is right underneath, in the same task. Closing the gate shows it
+            // at once; going Home first would leave its return to a window event of the launcher.
+            finish()
+            return
+        }
         startActivity(
             android.content.Intent(android.content.Intent.ACTION_MAIN)
                 .addCategory(android.content.Intent.CATEGORY_HOME)
@@ -464,6 +471,11 @@ open class TamperGuardActivity : ComponentActivity() {
         )
         finish()
     }
+
+    /** Only the gate the ring screen opened, and only while the ring still runs; every other gate goes Home. */
+    private fun returnsToRing(): Boolean =
+        !guardGate && callingActivity?.className == com.familyshield.agent.commands.RingActivity::class.java.name &&
+            com.familyshield.agent.commands.Ringer.isRinging
 
     /**
      * osra-security#7: true only for the gate the accessibility guard opens. An in-app gate protects an action
@@ -487,9 +499,14 @@ open class TamperGuardActivity : ComponentActivity() {
         const val EXTRA_MANAGE_SPACE = "manage_space"
         const val REASON_SETTINGS = "settings"
         const val REASON_PARENT_SETTINGS = "parent_settings"
+        const val REASON_ALREADY_SET = "already_set"
         const val REASON_REPAIR = "repair"
         const val REASON_REMOVE = "remove"
         const val REASON_RING = "ring"
+        const val REASON_BATTERY = "battery"
+
+        /** ADR-0098: the PIN for the battery steps opens those steps and nothing else. */
+        internal fun opensSettings(reason: String): Boolean = reason != REASON_BATTERY
 
         internal fun openManagementScreen(context: android.content.Context) {
             runCatching {
