@@ -1,0 +1,62 @@
+name: Full tests report
+
+# osra#2100 (8180739817 step B, 8180777585): says on each pull request whether the results of the four long test
+# workflows would allow a merge. REPORT ONLY: the check run `full-tests` is grey and blocks nothing.
+#
+# Why `workflow_run`: a pull request event can't tell that a test finished later, so an answer given too early would
+# stay wrong. This starts when any of the four ends, and when `verified-gate` ends, which is every push, label and
+# change of the base branch. Signatures and tests can therefore come in any order, and each stays its own check.
+#
+# Trust: `workflow_run` always takes this file and the scripts from main. Nothing from a pull request is run here.
+# Its commits are only fetched, and its own copy of scripts/full-test-jobs.json is read as data. The token can write
+# check runs and nothing else: it can't start, publish, merge or push anything.
+on:
+  workflow_run:
+    workflows: [verified-gate, iOS CI, Child Android, Agent desktop, Parent app]
+    types: [completed]
+  workflow_dispatch:
+    inputs:
+      pr:
+        description: "Number of the pull request to look at again"
+        required: true
+        type: string
+
+# One look at a time per commit. A newer one replaces a waiting one and reads everything again.
+concurrency:
+  group: full-tests-${{ github.event.workflow_run.head_sha || inputs.pr }}
+  cancel-in-progress: false
+
+permissions:
+  actions: read
+  checks: write
+  contents: read
+  pull-requests: read
+
+jobs:
+  report:
+    # A run on main belongs to no pull request.
+    if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.head_branch != 'main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+          fetch-tags: false
+          filter: blob:none
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Read the results and say what they would mean
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+          SHA: ${{ github.event.workflow_run.head_sha }}
+          PR: ${{ inputs.pr }}
+        run: |
+          if [ -n "$PR" ]; then
+            node scripts/full-test-gate.mjs --pr "$PR" --post
+          else
+            node scripts/full-test-gate.mjs --sha "$SHA" --post
+          fi

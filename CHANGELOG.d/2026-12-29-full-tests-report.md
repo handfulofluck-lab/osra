@@ -1,0 +1,6 @@
+### CI — a report whether the test results allow a merge, blocking nothing yet
+
+- New grey check `full-tests` on pull requests: it reads the results of iOS CI, Child Android, Agent desktop and Parent app for exactly the tree that would merge. Until now `verified-gate` read only the label and the signatures.
+- A missing, skipped, cancelled or red required job, an older head, another tree, an emulator-only or filtered run and a run on `main` never count. The newest full run decides, and the answer is given again each time a run ends.
+- `scripts/full-test-jobs.json` lists the jobs a pull request owes. `workflow-lint` fails when a workflow gains, loses, renames or switches off a job and the list doesn't follow.
+- An iOS run started by hand says in its title whether it was full or filtered.
