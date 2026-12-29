@@ -179,10 +179,12 @@ The daemon decides, and the OSRA menu in the child's session covers every displa
 its windows really show and hears what they should. **Lock is acknowledged only after that report**; with nobody logged
 in it stays "waiting" for the parent and takes effect when the child logs in.
 
-- Only the child's account is covered: the one named at pairing, or every standard account. A parent's is never.
+- Only the child's account is covered: the one named at pairing, or every standard account. A parent's is never. On a
+  Mac with more than one standard account, always name the child's at pairing, so "locked" means the child's screen.
 - The SOS is on the lock screen too.
-- A Lock ends with the parent's Unlock, or by itself after 24 hours (the iPhone's rule). A restart does not lift it. A
-  Mac removed from the family is released.
+- A Lock ends with the parent's Unlock, or by itself after 24 hours (the iPhone's rule). A restart does not lift it. If
+  the clock was ahead when the Lock came, the 24 hours start when the clock is put right. A Mac removed from the family
+  is released.
 - If the daemon is silent for 10 minutes, the menu uncovers the screen: a fault of ours must not shut a child out.
 - There is no parent PIN on the Mac yet, so Unlock comes only from the parent app.
 - School hours and routines do not lock the Mac, because it may be needed for school.
@@ -202,14 +204,14 @@ in it stays "waiting" for the parent and takes effect when the child logs in.
 ## Blocked apps (#628)
 
 The daemon looks at the child's running programs every two seconds and ends the ones the parent blocked, or that a
-running routine blocks. It recognises an app by its bundle identifier and by the identifier it was signed with. The
-menu tells the child which app and why.
+running routine blocks. It recognises an app by its bundle identifier and by the identifier it was signed with.
+A program is recognised again when it changes. The menu tells the child which app and why.
 
 - When a routine closes several apps, each gets its own window and its own time to save.
 - An app opened while it is blocked closes at once. One that was already open is asked to quit and gets 20 seconds, so
   the child can save their work. The window that says so is at the top of the screen, clear of the app's own "Save?"
   question, and stays until the app has closed.
-- Parts of macOS (the Finder, the Dock, the login window) and OSRA are never closed. "Always allowed" wins over a block.
+- Parts of macOS (the Finder, the Dock, the login window) and OSRA are never closed. What people installed in `/usr/local` is not macOS. "Always allowed" wins over a block.
 - A routine that lists only *allowed* apps closes nothing on the Mac: that list may name phone apps alone.
 - Not yet: the daily limit for the whole computer, school hours and blocked categories.
 - The parent's list of apps is sent after a rule sync when it changed, and once a day: identifier, name, icon. Never
