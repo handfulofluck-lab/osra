@@ -153,6 +153,10 @@ function blockedTimeRequestPrefix(childId: string, kind: BlockedKind, subject: s
   return `request:${childId}:${kind}:${subject}:time:`;
 }
 
+function blockedAccessNoIdPrefix(childId: string, kind: BlockedKind, subject: string): string {
+  return `request:${childId}:${kind}:${subject}:access:`;
+}
+
 /**
  * One accepted attempt in a group (#1222, lead 00:35 UAE: "each attempt still listed"). Newest first, capped at
  * BLOCKED_ATTEMPTS_CAP; the full total stays in alert.attemptCount. `site` only when site names are on; `app` is the
@@ -402,6 +406,40 @@ function isStoredRequestRow(alert: Alert, meta: Record<string, unknown>): boolea
   return Boolean(withRes.accessRequestResolution || withRes.timeRequestResolution);
 }
 
+function isUsableWebDayRow(alert: Alert, day: string): boolean {
+  const meta = (alert.metadata && typeof alert.metadata === "object" && !Array.isArray(alert.metadata)
+    ? alert.metadata
+    : {}) as Record<string, unknown>;
+  const group = parseBlockedGroup(meta);
+  if (!group || group.day !== day) return false;
+  if (!Number.isFinite(Date.parse(group.latestAt))) return false;
+  return !isStoredRequestRow(alert, meta);
+}
+
+async function findFallbackWebDayRow(
+  childId: string,
+  category: string,
+  prefix: string,
+  day: string,
+): Promise<Alert | null> {
+  const rows = await prisma.alert.findMany({
+    where: {
+      childId,
+      category,
+      dedupeKey: { startsWith: prefix },
+      heldDuringSetup: false,
+    },
+    orderBy: { createdAt: "desc" },
+  });
+  if (!Array.isArray(rows)) return null;
+  for (const row of rows) {
+    if (row.childId !== childId || row.category !== category || row.heldDuringSetup) continue;
+    if (!row.dedupeKey?.startsWith(prefix)) continue;
+    if (isUsableWebDayRow(row, day)) return row;
+  }
+  return null;
+}
+
 /** Records one blocked attempt against its run, pushing only inside the (child, kind) budget. */
 export async function recordBlockedAttempt(input: RecordBlockedAttemptInput): Promise<RecordBlockedAttemptResult> {
   const env = input.env ?? process.env;
@@ -423,16 +461,21 @@ export async function recordBlockedAttempt(input: RecordBlockedAttemptInput): Pr
   const day = familyLocalDay(now, input.timeZone);
   const requestId = accessRequestId(normalizedInput.metadata);
   const timeRequest = requestId === null && isTimeRequest(normalizedInput.metadata);
-  const isWebDayCard = kind === "web" && requestId === null && !timeRequest;
+  // #2519 (Ahmed 8181525170): a web_threat access request without a usable requestId must never
+  // land on the day's plain card and poison its fixed key; give it its own request row.
+  const webAccessNoId = kind === "web" && requestId === null && normalizedInput.metadata.requestType === "access";
+  const isWebDayCard = kind === "web" && requestId === null && !timeRequest && !webAccessNoId;
   const prefix = requestId
     ? blockedRequestPrefix(input.childId, kind, subject, requestId)
     : timeRequest
       ? blockedTimeRequestPrefix(input.childId, kind, subject)
-      : blockedGroupPrefix(kind, subject, day);
+      : webAccessNoId
+        ? blockedAccessNoIdPrefix(input.childId, kind, subject)
+        : blockedGroupPrefix(kind, subject, day);
   const redis = getRedis();
 
   const retryResult = async (): Promise<RecordBlockedAttemptResult | null> => {
-    const existing = await openRow(input.childId, input.category, prefix, requestId !== null || timeRequest, isWebDayCard);
+    const existing = await openRow(input.childId, input.category, prefix, requestId !== null || timeRequest || webAccessNoId, isWebDayCard);
     return existing ? { alert: existing, created: false, pushed: false, retry: true } : null;
   };
   const claim = await claimAttempt(redis, normalizedInput);
@@ -443,7 +486,7 @@ export async function recordBlockedAttempt(input: RecordBlockedAttemptInput): Pr
     throw Object.assign(new Error("blocked attempt already in flight"), { statusCode: 409 });
   }
   try {
-    return await recordClaimed(normalizedInput, { env, now, nowMs, nowIso, windowMs, kind, subject, day, prefix, requestId, timeRequest, redis });
+    return await recordClaimed(normalizedInput, { env, now, nowMs, nowIso, windowMs, kind, subject, day, prefix, requestId, timeRequest, webAccessNoId, redis });
   } catch (err) {
     await releaseClaim(redis, claim);
     throw err;
@@ -462,17 +505,18 @@ interface AttemptContext {
   prefix: string;
   requestId: string | null;
   timeRequest: boolean;
+  webAccessNoId: boolean;
   redis: ReturnType<typeof getRedis>;
 }
 
 async function recordClaimed(input: RecordBlockedAttemptInput, ctx: AttemptContext): Promise<RecordBlockedAttemptResult> {
-  const { env, kind, subject, requestId, timeRequest, redis } = ctx;
+  const { env, kind, subject, requestId, timeRequest, webAccessNoId, redis } = ctx;
   // #1432: a child's request (access or more time) is a question, not an attempt. It pushes outside the
   // #1222 blocked-attempt budget, so the attempts that usually precede it cannot spend the notification it
   // needs, and it never spends that budget itself. Plain attempts keep the budget.
   const slotKey = requestId
     ? accessRequestPushKey(input.childId, requestId)
-    : timeRequest
+    : timeRequest || webAccessNoId
       ? timeRequestPushKey(input.childId, kind, subject)
       : null;
   const slot = slotKey
@@ -498,15 +542,28 @@ async function recordClaimed(input: RecordBlockedAttemptInput, ctx: AttemptConte
 }
 
 async function writeAttempt(input: RecordBlockedAttemptInput, ctx: AttemptContext, pushNow: boolean): Promise<RecordBlockedAttemptResult> {
-  const { nowMs, nowIso, windowMs, kind, subject, day, prefix, requestId, timeRequest, redis } = ctx;
+  const { nowMs, nowIso, windowMs, kind, subject, day, prefix, requestId, timeRequest, webAccessNoId, redis } = ctx;
   const entry = attemptEntry(kind, subject, input.metadata, nowIso);
-  const isRequest = requestId !== null || timeRequest;
+  const isRequest = requestId !== null || timeRequest || webAccessNoId;
   // #2519: plain blocked-site alerts stay one card per canonical site and family-local day (including
   // one hostless card per day when site names are off). Blocked apps keep their 10-minute row window.
   const isWebDayCard = kind === "web" && !isRequest;
+  let useFallbackKey = false;
 
   for (let attempt = 0; attempt < 6; attempt += 1) {
-    const open = await openRow(input.childId, input.category, prefix, isRequest, isWebDayCard);
+    let open = await openRow(input.childId, input.category, prefix, isRequest, isWebDayCard);
+    if (isWebDayCard && open && !isUsableWebDayRow(open, day)) {
+      // #2519 (Ahmed 8181525170): the fixed day key is held by an unusable row (e.g. a legacy request
+      // or malformed metadata). Look for an existing usable fallback card under the same day prefix,
+      // and if none exists yet, create one with a non-colliding key instead of dropping later tries.
+      const fallback = await findFallbackWebDayRow(input.childId, input.category, prefix, day);
+      if (fallback) {
+        open = fallback;
+      } else {
+        if (open.dedupeKey === prefix) useFallbackKey = true;
+        open = null;
+      }
+    }
     const group = open ? parseBlockedGroup(open.metadata) : null;
     const latestMs = group ? Date.parse(group.latestAt) : Number.NaN;
     const prevMeta = (open?.metadata && typeof open.metadata === "object" && !Array.isArray(open.metadata)
@@ -618,13 +675,14 @@ async function writeAttempt(input: RecordBlockedAttemptInput, ctx: AttemptContex
         // A silent row carries sequence 0, so the parent app shows nothing for it until its summary.
         ...(pushNow ? nextPushDelivery(undefined, nowIso) : { pushDeliverySeq: 0 }),
       },
-      dedupeKey: requestId || isWebDayCard ? prefix : `${prefix}${nowMs}`,
+      dedupeKey: requestId || (isWebDayCard && !useFallbackKey) ? prefix : `${prefix}${nowMs}`,
       attemptCount: 1,
       childName: input.childName ?? undefined,
       skipPush: !pushNow,
     });
     if (deduplicated) {
       if (requestId) return { alert, created: false, pushed: false, retry: true };
+      if (isWebDayCard && !isUsableWebDayRow(alert, day)) useFallbackKey = true;
       continue;
     }
     await rememberSeen(redis, input);
@@ -632,7 +690,10 @@ async function writeAttempt(input: RecordBlockedAttemptInput, ctx: AttemptContex
   }
 
   // Every compare-and-set lost to a concurrent attempt: report the newest row rather than fail the device.
-  const latest = await openRow(input.childId, input.category, prefix, isRequest, isWebDayCard);
+  let latest = await openRow(input.childId, input.category, prefix, isRequest, isWebDayCard);
+  if (isWebDayCard && latest && !isUsableWebDayRow(latest, day)) {
+    latest = (await findFallbackWebDayRow(input.childId, input.category, prefix, day)) ?? latest;
+  }
   if (!latest) throw new Error("blocked attempt could not be recorded");
   return { alert: latest, created: false, pushed: false, retry: false };
 }

@@ -348,6 +348,66 @@ describe("#2519 one alert card per blocked site and family-local day", () => {
     expect(rows[2].metadata).not.toHaveProperty("requestType");
   });
 
+  it("keeps an access request without a usable requestId off the day card so later tries are never lost (Ahmed 8181525170)", async () => {
+    await webAttempt(0, "www.youtube.com");
+    await webAttempt(1, "youtube.com", {
+      title: "Access requested",
+      metadata: { domain: "youtube.com", requestType: "access" },
+    });
+    await webAttempt(2, "youtube.com", {
+      title: "Access requested",
+      metadata: { domain: "youtube.com", requestType: "access", requestId: "not-a-uuid" },
+    });
+    for (const m of [3, 4, 5, 6]) {
+      await webAttempt(m, "m.youtube.com");
+    }
+
+    const plainCard = rows.find((r) => r.dedupeKey === "grp:web:youtube.com:2026-12-29:")!;
+    const reqCards = rows.filter((r) => r.dedupeKey?.startsWith("request:child-1:web:youtube.com:access:"));
+    expect(plainCard).toBeDefined();
+    expect(plainCard.metadata).not.toHaveProperty("requestType");
+    expect(plainCard.attemptCount).toBe(5); // initial try + 4 later tries
+    expect(reqCards).toHaveLength(1); // second request within window folds into its own request row
+    expect(reqCards[0].metadata).toMatchObject({ requestType: "access" });
+  });
+
+  it("opens a fallback day card and counts all later tries if the fixed day key is held by an unusable row (Ahmed 8181525170)", async () => {
+    // Plant an unusable row occupying the exact fixed day key.
+    rows.push({
+      id: "poisoned-fixed-key",
+      childId: "child-1",
+      deviceId: "dev-1",
+      category: "web_threat",
+      dedupeKey: "grp:web:youtube.com:2026-12-29:",
+      attemptCount: 1,
+      metadata: {
+        domain: "youtube.com",
+        requestType: "access",
+        blockGroup: { kind: "web", day: "2026-12-29", firstAt: at(0).toISOString(), latestAt: at(0).toISOString(), pushedCount: 1, summaryPending: false },
+      },
+      createdAt: at(0),
+      lastActivityAt: at(0),
+      acknowledged: false,
+      heldDuringSetup: false,
+      severity: "info",
+      title: "Access requested",
+      body: "Request",
+    });
+
+    for (const m of [5, 10, 20, 40]) {
+      await webAttempt(m, "m.youtube.com");
+    }
+
+    const poisoned = rows.find((r) => r.id === "poisoned-fixed-key")!;
+    const fallback = rows.find((r) => r.id !== "poisoned-fixed-key")!;
+    expect(rows).toHaveLength(2);
+    expect(poisoned.attemptCount).toBe(1);
+    expect(poisoned.metadata).toMatchObject({ requestType: "access" });
+    expect(fallback.dedupeKey).toMatch(/^grp:web:youtube\.com:2026-12-29:\d+$/);
+    expect(fallback.attemptCount).toBe(4);
+    expect(fallback.metadata).not.toHaveProperty("requestType");
+  });
+
   it("handles mid-day rule edits cleanly without losing or doubling counts (Lead point 3)", async () => {
     await webAttempt(0, "m.youtube.com", { blockedDomains: ["youtube.com"] });
     // Parent adds m.youtube.com beside youtube.com mid-day.
