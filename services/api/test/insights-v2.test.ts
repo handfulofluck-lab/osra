@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { reportsRoutes } from "../src/routes/reports.js";
+import { isHomeScreenLauncher } from "../src/lib/activitySummary.js";
 import { classifyAppCategory } from "../src/lib/insightsV2.js";
 import { MockRedis, authHeader, buildApp, prismaMock, resetPrismaMock } from "./helpers.js";
 
@@ -472,4 +473,261 @@ describe("GET /v1/reports/insights", () => {
     expect(body.trend[6].minutes).toBe(40);
     await app.close();
   });
+
+  it("excludes severity=info socialEvent rows from both socialConcerns count and timeline using the shared where (#2518)", async () => {
+    const app = await buildApp(reportsRoutes, "/v1/reports");
+    const now = new Date();
+    const today = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()));
+
+    prismaMock.child.findUnique.mockResolvedValue(CHILD);
+    prismaMock.deviceApp.findMany.mockResolvedValue([]);
+    prismaMock.ruleSet.findUnique.mockResolvedValue(null);
+    prismaMock.appUsageDaily.findMany.mockResolvedValue([]);
+    prismaMock.activityEvent.findMany.mockResolvedValue([]);
+
+    // Case 1: one harmless `info` search row + one `warning` row -> count is 1 and timeline contains only the warning row.
+    // Mutant: remove `severity: { not: "info" }` from `socialConcernWhere` or drop the in-memory filter -> returns 2 and leaks info row into timeline.
+    prismaMock.socialEvent.findMany.mockResolvedValue([
+      { id: "soc-info", app: "youtube", severity: "info", createdAt: new Date(today.getTime() + 1_000) },
+      { id: "soc-warn", app: "whatsapp", severity: "warning", createdAt: new Date(today.getTime() + 2_000) },
+    ]);
+
+    const mixedRes = await app.inject({
+      method: "GET",
+      url: "/v1/reports/insights?childId=child-1&days=7",
+      headers: authHeader(app),
+    });
+    expect(mixedRes.statusCode).toBe(200);
+    const mixed = mixedRes.json();
+    expect(prismaMock.socialEvent.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: expect.objectContaining({
+          childId: "child-1",
+          severity: { not: "info" },
+        }),
+      }),
+    );
+    expect(mixed.summary.socialConcerns).toBe(1);
+    const mixedSocialTimeline = mixed.timeline.filter((item: { kind: string }) => item.kind === "social");
+    expect(mixedSocialTimeline).toHaveLength(1);
+    expect(mixedSocialTimeline[0]).toMatchObject({ id: "soc-soc-warn", severity: "warning" });
+
+    // Case 2: only a harmless `info` row -> socialConcerns is 0 (rendered as "none" in Parent app) and timeline has no social row.
+    prismaMock.socialEvent.findMany.mockResolvedValue([
+      { id: "soc-info-only", app: "google", severity: "info", createdAt: new Date(today.getTime() + 3_000) },
+    ]);
+
+    const infoOnlyRes = await app.inject({
+      method: "GET",
+      url: "/v1/reports/insights?childId=child-1&days=7",
+      headers: authHeader(app),
+    });
+    expect(infoOnlyRes.statusCode).toBe(200);
+    const infoOnly = infoOnlyRes.json();
+    expect(infoOnly.summary.socialConcerns).toBe(0);
+    expect(infoOnly.timeline.filter((item: { kind: string }) => item.kind === "social")).toEqual([]);
+
+    // Summary route shares the exact same `severity: { not: "info" }` where clause.
+    prismaMock.socialEvent.count.mockResolvedValue(1);
+    const summaryRes = await app.inject({
+      method: "GET",
+      url: "/v1/reports/summary?childId=child-1&days=7",
+      headers: authHeader(app),
+    });
+    expect(summaryRes.statusCode).toBe(200);
+    expect(prismaMock.socialEvent.count).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: expect.objectContaining({
+          childId: "child-1",
+          severity: { not: "info" },
+        }),
+      }),
+    );
+
+    await app.close();
+  });
+
+  it("omits home-screen launchers from Time by app, categories, and timeline while keeping total daily minutes unchanged (#2518)", async () => {
+    // Unit check across OEM, AOSP, third-party, and generic launchers vs real child apps.
+    for (const launcher of [
+      "com.sec.android.app.launcher",
+      "com.sec.android.app.easylauncher",
+      "com.google.android.apps.nexuslauncher",
+      "com.android.launcher3",
+      "com.miui.home",
+      "com.mi.android.globallauncher",
+      "com.huawei.android.launcher",
+      "com.hihonor.android.launcher",
+      "com.oppo.launcher",
+      "com.oneplus.launcher",
+      "com.realme.launcher",
+      "com.bbk.launcher2",
+      "com.motorola.launcher3",
+      "com.sonyericsson.home",
+      "com.teslacoilsw.launcher",
+      "app.lawnchair",
+      "com.vendor.oemlauncher3",
+    ]) {
+      expect(isHomeScreenLauncher(launcher)).toBe(true);
+    }
+    for (const realApp of [
+      "com.google.android.youtube",
+      "com.roblox.client",
+      "com.whatsapp",
+      "com.android.chrome",
+      "com.mojang.minecraftpe",
+      "com.epicgames.launcher",
+    ]) {
+      expect(isHomeScreenLauncher(realApp)).toBe(false);
+    }
+
+    const app = await buildApp(reportsRoutes, "/v1/reports");
+    const now = new Date();
+    const today = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()));
+
+    prismaMock.child.findUnique.mockResolvedValue({
+      ...CHILD,
+      family: { timezone: "UTC" },
+      devices: [{ id: "dev-1", platform: "android", status: "online", lastSeen: now }],
+    });
+    prismaMock.deviceCommand.findMany.mockResolvedValue([]);
+    prismaMock.deviceApp.findMany.mockResolvedValue([
+      { packageId: "com.google.android.youtube", label: "YouTube" },
+      { packageId: "com.sec.android.app.launcher", label: "One UI Home" },
+      { packageId: "com.google.android.apps.nexuslauncher", label: "Pixel Launcher" },
+      { packageId: "com.miui.home", label: "System launcher" },
+    ]);
+    prismaMock.ruleSet.findUnique.mockResolvedValue(null);
+    prismaMock.appUsageDaily.findMany.mockResolvedValue([
+      { day: today, app: "com.google.android.youtube", minutes: 40, deviceId: "dev-1" },
+      { day: today, app: "com.sec.android.app.launcher", minutes: 1, deviceId: "dev-1" },
+      { day: today, app: "com.google.android.apps.nexuslauncher", minutes: 2, deviceId: "dev-1" },
+      { day: today, app: "com.miui.home", minutes: 1, deviceId: "dev-1" },
+      { day: today, app: "*", minutes: 44, deviceId: "dev-1" },
+    ]);
+    prismaMock.activityEvent.findMany.mockResolvedValue([
+      {
+        id: "ev-launcher",
+        childId: "child-1",
+        type: "app_usage",
+        ts: new Date(today.getTime() + 1_000),
+        payload: { app: "com.sec.android.app.launcher", minutes: 1 },
+      },
+      {
+        id: "ev-yt",
+        childId: "child-1",
+        type: "app_usage",
+        ts: new Date(today.getTime() + 2_000),
+        payload: { app: "com.google.android.youtube", minutes: 20 },
+      },
+    ]);
+    prismaMock.socialEvent.findMany.mockResolvedValue([]);
+
+    const res = await app.inject({
+      method: "GET",
+      url: "/v1/reports/insights?childId=child-1&days=7",
+      headers: authHeader(app),
+    });
+    expect(res.statusCode).toBe(200);
+    const body = res.json();
+
+    // Mutant: omit `isHomeScreenLauncher` filter -> leaks launchers into `apps`, `categories`, and `timeline`.
+    expect(body.apps).toEqual([
+      {
+        packageId: "com.google.android.youtube",
+        name: "YouTube",
+        category: "video",
+        minutes: 40,
+        todayMinutes: 40,
+        dailyLimitMinutes: null,
+      },
+    ]);
+    expect(body.categories.map((c: { category: string }) => c.category)).toEqual(["video"]);
+    expect(
+      body.timeline.filter((item: { kind: string; title: string }) => item.kind === "app_usage").map((i: { title: string }) => i.title),
+    ).toEqual(["YouTube"]);
+
+    // Measured daily totals remain untouched (44 min including the launcher time measured by the OS).
+    expect(body.totalAppMinutes).toBe(44);
+    expect(body.summary.totalAppMinutes).toBe(44);
+    expect(body.trend[6].minutes).toBe(44);
+    expect(body.limitRings.daily.usedMinutes).toBe(44);
+
+    // Summary `topApps` also leaves out launchers while keeping `totalAppMinutes` unchanged.
+    prismaMock.socialEvent.count.mockResolvedValue(0);
+    const summaryRes = await app.inject({
+      method: "GET",
+      url: "/v1/reports/summary?childId=child-1&days=7",
+      headers: authHeader(app),
+    });
+    expect(summaryRes.statusCode).toBe(200);
+    const summary = summaryRes.json();
+    expect(summary.totalAppMinutes).toBe(44);
+    expect(summary.topApps).toEqual([{ name: "YouTube", minutes: 40 }]);
+
+    await app.close();
+  });
+
+  // #2518 (Codex regression check): launcher exclusion runs on package IDs BEFORE grouping by display name,
+  // so an ordinary app sharing a label like "Home" with a phone launcher keeps its 17 min while total stays 18.
+  // Mutant: filter display names after grouping -> drops ordinary "Home" app (topApps becomes []).
+  for (const mode of ["daily_only", "events_only", "both"] as const) {
+    it(`#2518 preserves an ordinary app sharing the "Home" label with a launcher in /summary (${mode})`, async () => {
+      const app = await buildApp(reportsRoutes, "/v1/reports");
+      const now = new Date();
+      const today = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()));
+
+      prismaMock.child.findUnique.mockResolvedValue({
+        ...CHILD,
+        family: { timezone: "UTC" },
+        devices: [{ id: "dev-1", platform: "android", status: "online", lastSeen: now }],
+      });
+      prismaMock.deviceApp.findMany.mockResolvedValue([
+        { packageId: "com.sec.android.app.launcher", label: "Home" },
+        { packageId: "com.example.smarthome", label: "Home" },
+      ]);
+      prismaMock.ruleSet.findUnique.mockResolvedValue(null);
+      prismaMock.socialEvent.count.mockResolvedValue(0);
+      prismaMock.appUsageDaily.findMany.mockResolvedValue(
+        mode === "events_only"
+          ? []
+          : [
+              { day: today, app: "com.sec.android.app.launcher", minutes: 1, deviceId: "dev-1" },
+              { day: today, app: "com.example.smarthome", minutes: 17, deviceId: "dev-1" },
+            ],
+      );
+      prismaMock.activityEvent.findMany.mockResolvedValue(
+        mode === "daily_only"
+          ? []
+          : [
+              {
+                id: "ev-launcher-home",
+                childId: "child-1",
+                type: "app_usage",
+                ts: new Date(today.getTime() + 1_000),
+                payload: { app: "com.sec.android.app.launcher", minutes: 1 },
+              },
+              {
+                id: "ev-ordinary-home",
+                childId: "child-1",
+                type: "app_usage",
+                ts: new Date(today.getTime() + 2_000),
+                payload: { app: "com.example.smarthome", minutes: 17 },
+              },
+            ],
+      );
+
+      const summaryRes = await app.inject({
+        method: "GET",
+        url: "/v1/reports/summary?childId=child-1&days=7",
+        headers: authHeader(app),
+      });
+      expect(summaryRes.statusCode).toBe(200);
+      const summary = summaryRes.json();
+      expect(summary.totalAppMinutes).toBe(18);
+      expect(summary.topApps).toEqual([{ name: "Home", minutes: 17 }]);
+
+      await app.close();
+    });
+  }
 });
