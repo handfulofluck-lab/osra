@@ -14,7 +14,6 @@ import 'package:intl/intl.dart';
 import '../../api/models.dart';
 import '../../core/date_formatting.dart';
 import '../../core/digits.dart';
-import '../../core/ltr_isolate.dart';
 import '../../core/session_scope.dart';
 import '../../l10n/l10n.dart';
 import '../../providers/alerts_bulk_provider.dart';
@@ -42,19 +41,22 @@ import '../../push/app_read_alerts.dart';
 import '../../push/sos_fix_text.dart';
 import '../../push/sos_pressed_text.dart';
 import '../social/social_direction.dart';
+import '../../core/phone_clock.dart';
 
 /// U45: formats the alert detail dialog timestamp using the #889 time keys
-/// (`alertAtTime`, `alertYesterdayAtTime`, `alertOnDateAtTime`), 24-hour
-/// `HH:mm` without seconds, Western `0-9` digits, and LRI/PDI isolation. The SOS notification (#2027)
+/// (`alertAtTime`, `alertYesterdayAtTime`, `alertOnDateAtTime`), the phone's own
+/// 12 or 24-hour clock without seconds, Western `0-9` digits, and isolation. The SOS notification (#2027)
 /// and a late notification (osra#2088) use it too, so all say the same time.
 String formatAlertDetailTime(
   DateTime createdAt, {
   required AppLocalizations l10n,
   required String localeName,
+  required bool use24Hour,
   DateTime? now,
 }) =>
     alertTimeByDay(createdAt,
         localeName: localeName,
+        use24Hour: use24Hour,
         now: now,
         today: l10n.alertAtTime,
         yesterday: l10n.alertYesterdayAtTime,
@@ -64,6 +66,7 @@ String formatAlertDetailTime(
 String alertTimeByDay(
   DateTime createdAt, {
   required String localeName,
+  required bool use24Hour,
   required DateTime? now,
   required String Function(String time) today,
   required String Function(String time) yesterday,
@@ -76,8 +79,8 @@ String alertTimeByDay(
   final dayBefore =
       DateTime.utc(refLocal.year, refLocal.month, refLocal.day - 1);
 
-  final clock = normalizeDigits(DateFormat('HH:mm', 'en').format(localTime));
-  final isolatedClock = ltrIsolate(clock);
+  final isolatedClock =
+      phoneClockText(localTime, localeName: localeName, use24Hour: use24Hour);
 
   if (localDay == refDay) {
     return today(isolatedClock);
@@ -450,7 +453,12 @@ class _AlertsScreenState extends ConsumerState<AlertsScreen> {
     // UI/UX Bureau (#760, #1297): only a concern with a dedicated card is coached; ring, a blocked
     // site or app, requests, tamper and anything unknown get none.
     final coachCard = coachCardForAlert(
-        alert.category, _concernTypesOf(alert), alertFlaggedDirection(alert));
+      alert.category,
+      _concernTypesOf(alert),
+      alertFlaggedDirection(alert),
+      alert.senderIsService,
+      alert.severity,
+    );
     showDialog(
       context: context,
       builder: (dialogContext) {
@@ -945,6 +953,7 @@ class _AlertDetailDialogContentState
             activeAlert,
             l10n: l10n,
             localeName: context.localeName,
+            use24Hour: MediaQuery.alwaysUse24HourFormatOf(context),
             now: widget.nowProvider?.call(),
             childName: childName,
             viewerIsOwner: family?.parent.role == 'owner',
@@ -1025,11 +1034,14 @@ class _AlertDetailDialogContentState
                 activeAlert.createdAt!,
                 l10n: l10n,
                 localeName: context.localeName,
+                use24Hour: MediaQuery.alwaysUse24HourFormatOf(context),
                 now: widget.nowProvider?.call(),
               );
               return Text(
                 sosPressedText(activeAlert,
-                        l10n: l10n, now: widget.nowProvider?.call()) ??
+                        l10n: l10n,
+                        use24Hour: MediaQuery.alwaysUse24HourFormatOf(context),
+                        now: widget.nowProvider?.call()) ??
                     (isParentDecisionAlert(activeAlert)
                         ? l10n.alertDetailSent(formatted)
                         : l10n.alertDetailRecorded(formatted)),

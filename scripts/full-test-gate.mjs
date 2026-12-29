@@ -4,7 +4,11 @@
  * (osra#2100 8180739817, step B, with Codex's four conditions in 8180777585). `verified-gate` reads the label
  * and the signatures; until now nothing read the test results.
  *
- * REPORT ONLY for now: the answer is posted as a grey (`neutral`) check run named `full-tests`. It blocks nothing.
+ * The answer is the check run `full-tests`: green = the results allow a merge, red = they don't, unfinished = waiting.
+ * It is never grey, because GitHub lets grey pass. It stops a merge only once main's protection asks for it.
+ * An answer is of its moment: an exception ends without any event. So whoever merges runs `--merge` right before. It
+ * reads everything again with GitHub's clock, and an exception never goes together with auto-merge. An exception also
+ * ends when main moves, because the head must contain main: a row repaired on main can't stay excepted.
  *
  * What counts as a result for head H, per workflow:
  *   - H must contain the current base. Behind it, nothing counts and the answer is "waiting".
@@ -28,12 +32,13 @@
  * `--check` (workflow-lint) keeps the file equal to the workflow files, so neither can change alone.
  *
  * Usage: node scripts/full-test-gate.mjs --selftest | --check
- *        node scripts/full-test-gate.mjs --pr <number> [--post]
+ *        node scripts/full-test-gate.mjs --pr <number> [--post]   posting only for an open pull request into main
+ *        node scripts/full-test-gate.mjs --merge <number> --head <commit>   the last look; exit 0 = may be merged now
  *        node scripts/full-test-gate.mjs --pr <number> --base <commit>   look back at a merged one; never posts
  *        node scripts/full-test-gate.mjs --sha <commit> [--post]   every open pull request with that head or tree
  */
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -292,7 +297,12 @@ function evaluate(repo, pr, lookBack) {
   const now = githubTime();
   const signed = exceptionsFrom(pages(`repos/${repo}/issues/${pr.number}/comments`, undefined, 30).map((c) => ({ login: c.user?.login, body: c.body, created: c.created_at, updated: c.updated_at })));
   const blocks = [];
-  const ask = (wanted) => { const by = matches(signed, wanted, who, now); if (!by) blocks.push(blockFor(wanted, who)); return by; };
+  let ends = null; // the first end of the exceptions this answer rests on
+  const ask = (wanted) => {
+    const by = matches(signed, wanted, who, now);
+    if (by) ends = Math.min(ends ?? Infinity, by.ends); else blocks.push(blockFor(wanted, who));
+    return by;
+  };
   const lessAllowed = less.length ? ask({ kind: "weaker", items: less }) : null;
   const logOf = (id) => jobLog(repo, id);
   const allow = allowRows(ask, logOf);
@@ -321,7 +331,8 @@ function evaluate(repo, pr, lookBack) {
     }
     needed.push({ workflow, entry, runs });
   }
-  return { ...decide({ containsBase, files, needed, less, lessAllowed, ctx: { repo, head, tree, number: pr.number, allow } }), changes, blocks, head, number: pr.number };
+  const answer = decide({ containsBase, files, needed, less, lessAllowed, ctx: { repo, head, tree, number: pr.number, allow } });
+  return { ...answer, ends: answer.state === "excepted" ? ends : null, changes, blocks, head, number: pr.number };
 }
 
 function report(a) {
@@ -332,47 +343,158 @@ function report(a) {
   return lines.join("\n");
 }
 
-const TITLE = { green: "would allow the merge", excepted: "would allow the merge, with a signed exception; the red result stays", waiting: "would wait", red: "would block" };
+const TITLE = { green: "the results allow the merge", excepted: "allows the merge with a signed exception; the red result stays", waiting: "waiting", red: "the results don't allow the merge" };
+
+/** Several pull requests can share a head, and a head has one check: the worst answer stands. */
+export const worst = (answers) => ["red", "waiting", "excepted", "green"].map((s) => answers.find((a) => a.state === s)).find(Boolean);
+
+/** What is posted. Never `neutral` or `skipped`: GitHub counts both as passed. An unknown state is red. */
+export function checkBody(a) {
+  const end = a.ends ? ` until ${new Date(a.ends).toISOString()}` : "";
+  const output = { title: `${TITLE[a.state] ?? "unknown answer"}${end}`, summary: `${a.ends ? `Valid until: ${new Date(a.ends).toISOString()}\n\n` : ""}${report(a)}`.slice(0, 60000) };
+  if (a.state === "waiting") return { name: CHECK_NAME, status: "in_progress", output };
+  return { name: CHECK_NAME, status: "completed", conclusion: ["green", "excepted"].includes(a.state) ? "success" : "failure", output };
+}
+
+/** Post one answer. `call(method, path, body)` returns GitHub's record of the check. */
+export function postWith(call, repo, a, old) {
+  const body = checkBody(a);
+  // One check per head, brought up to date, so an old answer never stands beside a new one.
+  const took = (now) => now?.status === body.status && (now.conclusion ?? null) === (body.conclusion ?? null);
+  let now = null, why = "GitHub's reply shows another answer";
+  try { now = old ? call("PATCH", `repos/${repo}/check-runs/${old.id}`, body) : call("POST", `repos/${repo}/check-runs`, { ...body, head_sha: a.head }); }
+  catch (e) { why = String(e.message).split("\n")[0]; }
+  if (took(now)) return;
+  // GitHub refused it, or didn't open a finished check again. The old green must not stand: make it red.
+  const id = old?.id ?? now?.id;
+  if (!id) throw new Error(`the answer wasn't posted: ${why}`);
+  const red = call("PATCH", `repos/${repo}/check-runs/${id}`, { ...body, status: "completed", conclusion: "failure" });
+  if (red?.status !== "completed" || red.conclusion !== "failure") throw new Error(`check ${id} may still show an old answer: ${why}`);
+}
+
+/** The answer when the look itself broke off. */
+export const unread = (p, e) => ({ state: "red", number: p.number, head: p.head.sha, rows: [], changes: [], blocks: [], ends: null, why: `the results can't be read now (${String(e.message).split("\n")[0].slice(0, 200)}); start the report again` });
 
 function post(repo, a) {
-  const body = {
-    name: CHECK_NAME, head_sha: a.head, status: "completed", conclusion: "neutral",
-    output: { title: `Report only: ${TITLE[a.state]}`, summary: report(a).slice(0, 60000) },
-  };
-  // One check per head, brought up to date, so an old answer never stands beside a new one.
-  const old = api(`repos/${repo}/commits/${a.head}/check-runs?check_name=${CHECK_NAME}&filter=latest`).check_runs.find((c) => c.app?.slug === "github-actions");
-  if (old) delete body.head_sha;
-  run("gh", ["api", "-X", old ? "PATCH" : "POST", `repos/${repo}/check-runs${old ? `/${old.id}` : ""}`, "--input", "-"], { input: JSON.stringify(body) });
+  const call = (method, path, body) => JSON.parse(run("gh", ["api", "-X", method, path, "--input", "-"], { input: JSON.stringify(body) }));
+  postWith(call, repo, a, api(`repos/${repo}/commits/${a.head}/check-runs?check_name=${CHECK_NAME}&filter=latest`).check_runs.find((c) => c.app?.slug === "github-actions"));
+}
+
+/** Why nothing may be posted for this pull request, or "". */
+export const notPostable = (p, repo) => (p.state !== "open" ? "it isn't open" : p.base.ref !== "main" || p.base.repo.full_name !== repo ? "it doesn't go into main" : "");
+
+/**
+ * The last look before a merge: "" or the reason to stop. `before` and `after` are the pull request read around it,
+ * `mainRead` is the commit of main the answer was made with and `mainNow` the one at the end. The pull request's own
+ * `base.sha` isn't used for that: GitHub doesn't bring it up to date each time main moves.
+ */
+export function mergeStop({ repo, head, before, after, mainRead, mainNow, answer, now }) {
+  for (const p of [before, after]) {
+    if (p.head.sha !== head) return `the head is ${p.head.sha}, not ${head}`;
+    const why = notPostable(p, repo);
+    if (why) return why;
+  }
+  if (!mainRead || mainRead !== mainNow) return "main moved during the look";
+  if (!["green", "excepted"].includes(answer.state)) return `the answer is ${answer.state}`;
+  if (answer.state === "excepted") {
+    if (!(answer.ends > now)) return "the exception has ended";
+    if (after.auto_merge) return "auto-merge is on, and an exception could end before it merges";
+  }
+  return "";
+}
+
+/** Lines of the other workflows that could post a `full-tests` answer of their own. */
+export function impostors(name, text) {
+  if (name === "full-tests-report.yml") return [];
+  const out = [];
+  text.split(/\r?\n/).forEach((line, i) => {
+    const l = line.replace(/(^|\s)#.*$/, "");
+    if (/["']?\b(checks|statuses)\b["']?\s*:\s*["']?write\b/i.test(l) || /\bwrite-all\b/i.test(l)) out.push(`${name}:${i + 1}: only full-tests-report.yml may write checks or statuses`);
+    if (/(^|[^\w/.-])full-tests(?![\w.-])/i.test(l)) out.push(`${name}:${i + 1}: the name full-tests belongs to full-tests-report.yml`);
+  });
+  return out;
+}
+
+/**
+ * One answer per pull request, by head. Once its head is known, whatever breaks off while posting (the fetch too)
+ * becomes a red answer for it: an old green must not stand because the results can't be read now. The others go on.
+ */
+export function look(list, { repo, posting, fetched, evaluate, say = console.log }) {
+  const answers = new Map();
+  let failed = false;
+  for (const p of list) {
+    const no = posting ? notPostable(p, repo) : "";
+    if (no) { say(`#${p.number}: nothing is posted, ${no}`); failed = true; continue; }
+    let a;
+    try {
+      if (!fetched(p)) { say(`#${p.number} has a newer head; its own run answers`); continue; }
+      a = evaluate(p);
+    } catch (e) {
+      if (!posting) throw e;
+      a = unread(p, e);
+      failed = true;
+    }
+    say(report(a));
+    answers.set(a.head, [...(answers.get(a.head) ?? []), a]);
+  }
+  return { answers, failed };
 }
 
 function main(args) {
   const value = (flag) => (args.includes(flag) ? args[args.indexOf(flag) + 1] : null);
   const repo = process.env.REPO ?? "handfulofluck-lab/osra";
+  if (args.includes("--merge")) return lastLook(repo, value("--merge"), value("--head"));
   const pr = value("--pr"), sha = value("--sha"), lookBack = value("--base");
   if (pr ? !/^\d+$/.test(pr) : !/^[0-9a-f]{40}$/.test(sha ?? "")) { console.error("give --pr <number> or --sha <full commit>"); process.exit(2); }
   if (lookBack && (!/^[0-9a-f]{40}$/.test(lookBack) || args.includes("--post"))) { console.error("--base takes a full commit and never posts"); process.exit(2); }
   let list;
-  if (pr) list = [api(`repos/${repo}/pulls/${pr}`)];
+  if (pr) {
+    list = [api(`repos/${repo}/pulls/${pr}`)];
+    // The check belongs to the head, so the others with this head are asked too before one is posted.
+    if (args.includes("--post") && !notPostable(list[0], repo)) list.push(...pages(`repos/${repo}/pulls?state=open&base=main`).filter((p) => p.head.sha === list[0].head.sha && p.number !== list[0].number));
+  }
   else {
     const tree = api(`repos/${repo}/git/commits/${sha}`).tree.sha;
     const treeOf = (s) => { try { return run("git", ["-C", ROOT, "rev-parse", "--verify", "-q", `${s}^{tree}`], { stdio: ["pipe", "pipe", "ignore"] }).trim(); } catch { return null; } };
     list = pages(`repos/${repo}/pulls?state=open&base=main`).filter((p) => p.head.sha === sha || treeOf(p.head.sha) === tree);
   }
   if (!list.length) console.log("no open pull request has this head or tree");
-  for (const p of list) {
-    git("fetch", "-q", "--no-tags", "origin", `+refs/heads/${p.base.ref}:refs/remotes/origin/${p.base.ref}`, `+refs/pull/${p.number}/head:refs/full-tests/${p.number}`);
-    const now = git("rev-parse", `refs/full-tests/${p.number}`);
-    if (now !== p.head.sha) { console.log(`#${p.number} has a newer head; its own run answers`); continue; }
-    const a = evaluate(repo, p, lookBack);
-    console.log(report(a));
-    if (args.includes("--post")) post(repo, a);
+  const posting = args.includes("--post");
+  const { answers, failed } = look(list, { repo, posting, fetched, evaluate: (p) => evaluate(repo, p, lookBack) });
+  if (failed) process.exitCode = 1;
+  if (posting) for (const same of answers.values()) {
+    // One that fails doesn't keep the others from being posted, but the job is red.
+    try { post(repo, worst(same)); } catch (e) { console.error(`::error::${same[0].head}: ${e.message}`); process.exitCode = 1; }
   }
+}
+
+/** main and the pull request's head, freshly fetched. False when the head has moved on. */
+function fetched(p) {
+  git("fetch", "-q", "--no-tags", "origin", `+refs/heads/${p.base.ref}:refs/remotes/origin/${p.base.ref}`, `+refs/pull/${p.number}/head:refs/full-tests/${p.number}`);
+  return git("rev-parse", `refs/full-tests/${p.number}`) === p.head.sha;
+}
+
+function lastLook(repo, number, head) {
+  if (!/^\d+$/.test(number ?? "") || !/^[0-9a-f]{40}$/.test(head ?? "")) { console.error("give --merge <number> --head <full commit>"); process.exit(2); }
+  const read = () => api(`repos/${repo}/pulls/${number}`);
+  const before = read();
+  let answer = { state: "red" }, mainRead = null;
+  if (before.head.sha === head && !notPostable(before, repo) && fetched(before)) {
+    mainRead = git("rev-parse", "origin/main");
+    answer = evaluate(repo, before);
+    console.log(report(answer));
+  }
+  const after = read(), mainNow = api(`repos/${repo}/git/ref/heads/main`).object.sha;
+  const stop = mergeStop({ repo, head, before, after, mainRead, mainNow, answer, now: githubTime() });
+  console.log(stop ? `STOP, don't merge #${number}: ${stop}` : `#${number} may be merged now, and only with sha=${head}${answer.ends ? `, before ${new Date(answer.ends).toISOString()}` : ""}`);
+  process.exit(stop ? 1 : 0);
 }
 
 function check() {
   const table = JSON.parse(readFileSync(join(ROOT, TABLE), "utf8"));
   const problems = Object.entries(table).flatMap(([w, e]) => (existsSync(join(ROOT, WF, w)) ? checkEntry(w, e, readFileSync(join(ROOT, WF, w), "utf8")) : [`${w}: missing`]));
   for (const w of ["ios-ci.yml", "child-android.yml", "agent-desktop.yml", "parent-app.yml"]) if (!table[w]) problems.push(`${w} is not in ${TABLE}`);
+  for (const f of readdirSync(join(ROOT, WF)).filter((x) => /\.ya?ml$/.test(x))) problems.push(...impostors(f, readFileSync(join(ROOT, WF, f), "utf8")));
   for (const p of problems) console.log(`ERROR ${p}`);
   console.log(`full-test table: ${Object.keys(table).length} workflow(s), ${problems.length} problem(s)`);
   process.exit(problems.length ? 1 : 0);
@@ -534,6 +656,9 @@ function selftest() {
     ["the red job timed out", ruled(both(), { runs: [withJob(LOCK, "timed_out")] }), "red"],
     ["an Android job can't be excepted", ask(A, [make(A, need(A), red(A))], { ctx: { allow: allowRows(() => ["Codex", "Ahmed"], () => log(two)) } }), "red"],
     ["a signed exception for asking less", (matches(exceptionsFrom(both({ wanted: { kind: "weaker", items: ["x: job y is gone"] } })), { kind: "weaker", items: ["x: job y is gone"] }, who, now) ?? []).join(), "Codex,Ahmed"],
+    ["an exception ends with its first signature, and a second one of the same member can be later", String(new Date(matches(
+      ["2026-12-30T12:00:00Z", "2026-12-31T00:00:00Z"].map((expires) => ({ name: "Codex", expires })).concat({ name: "Ahmed", expires: "2026-12-31T06:00:00Z" })
+        .map((e) => ({ ...e, created: "2026-12-29T09:00:00Z", kind: "weaker", head: who.head, tree: who.tree, items: ["x"] })), { kind: "weaker", items: ["x"] }, who, Date.parse("2026-12-29T10:00:00Z"))?.ends).toISOString()), "2026-12-31T00:00:00.000Z"],
     ["the same for one more change", String(matches(exceptionsFrom(both({ wanted: { kind: "weaker", items: ["x: job y is gone"] } })), { kind: "weaker", items: ["x: job y is gone", "x: job z is gone"] }, who, now)), "null"],
   );
   // What the checkout prints, as it stands in real logs (Linux, macOS and Windows).
@@ -571,6 +696,83 @@ cat "${dir}/log"
     ["a log with colour codes, new gh", throughGh("new"), "true 7 true true"],
     ["a log with colour codes, old gh", throughGh("old"), "true 7 true true"],
     ["a log that is gone is an error, not an empty log", throughGh("none"), "error 1"],
+  );
+  // What is posted, and the last look.
+  const answerOf = (state, more = {}) => ({ state, number: 7, head: H, why: "", rows: [], changes: [], blocks: [], ...more });
+  const shown = (state) => { const b = checkBody(answerOf(state)); return `${b.status} ${b.conclusion ?? "-"}`; };
+  const END = Date.parse("2026-12-31T12:00:00Z");
+  // `replies`: what GitHub answers to each call in turn; "ok" takes it, "throw" refuses it, else the record it returns.
+  const talk = (old, a, ...replies) => {
+    const said = [];
+    try {
+      postWith((m, path, b) => {
+        said.push(`${m} ${b.status} ${b.conclusion ?? "-"}`);
+        const reply = replies.shift() ?? "ok";
+        if (reply === "throw") throw new Error("HTTP 422");
+        return reply === "ok" ? { id: 9, status: b.status, conclusion: b.conclusion ?? null } : { id: 9, ...reply };
+      }, repo, a, old);
+    } catch { said.push("ERROR"); }
+    return said.join(", ");
+  };
+  const OLD = { id: 9 }, kept = { status: "completed", conclusion: "success" }, half = { status: "in_progress", conclusion: "success" };
+  const seen = (p) => answerOf("green", { number: p.number, head: p.head.sha });
+  const looked = (numbers, over) => {
+    const { answers, failed } = look(numbers.map((n) => ({ ...pull({ head: { sha: String(n).repeat(40) } }), number: n })), { repo, posting: true, fetched: () => true, evaluate: seen, say: () => {}, ...over });
+    return `${failed ? "failed: " : ""}${[...answers.values()].map((same) => `${worst(same).number} ${worst(same).state}`).join(", ")}`;
+  };
+  const pull = (over = {}) => ({ state: "open", head: { sha: H }, base: { ref: "main", repo: { full_name: repo } }, auto_merge: null, ...over });
+  const last = (over) => mergeStop({ repo, head: H, before: pull(), after: pull(), mainRead: O, mainNow: O, answer: answerOf("green"), now: END - 1, ...over }) || "go";
+  const excepted = answerOf("excepted", { ends: END });
+  const hits = (text, name = "x.yml") => impostors(name, text).length;
+  cases.push(
+    ["posted: green", shown("green"), "completed success"],
+    ["posted: a signed exception", shown("excepted"), "completed success"],
+    ["posted: red", shown("red"), "completed failure"],
+    ["posted: waiting is unfinished, never grey", shown("waiting"), "in_progress -"],
+    ["posted: an unknown state is red", shown("other"), "completed failure"],
+    ["the end of an exception is in the answer", String(checkBody(excepted).output.summary.startsWith("Valid until: 2026-12-31T12:00:00.000Z")), "true"],
+    ["a new answer", talk(null, answerOf("green")), "POST completed success"],
+    ["waiting again after a green", talk(OLD, answerOf("waiting")), "PATCH in_progress -"],
+    ["GitHub keeps the old green: it is made red", talk(OLD, answerOf("waiting"), kept), "PATCH in_progress -, PATCH completed failure"],
+    ["GitHub refuses to open it again: it is made red", talk(OLD, answerOf("waiting"), "throw"), "PATCH in_progress -, PATCH completed failure"],
+    ["open again but still a success: it is made red", talk(OLD, answerOf("waiting"), half), "PATCH in_progress -, PATCH completed failure"],
+    ["the red is refused too: the job fails", talk(OLD, answerOf("waiting"), "throw", "throw"), "PATCH in_progress -, PATCH completed failure, ERROR"],
+    ["the red isn't taken: the job fails", talk(OLD, answerOf("waiting"), "throw", kept), "PATCH in_progress -, PATCH completed failure, ERROR"],
+    ["the red isn't finished: the job fails", talk(OLD, answerOf("waiting"), kept, { status: "in_progress", conclusion: "failure" }), "PATCH in_progress -, PATCH completed failure, ERROR"],
+    ["a red answer that is refused once is tried again", talk(OLD, answerOf("red"), "throw"), "PATCH completed failure, PATCH completed failure"],
+    ["a first answer that is refused: the job fails", talk(null, answerOf("green"), "throw"), "POST completed success, ERROR"],
+    ["a first waiting answer that comes back as success is made red", talk(null, answerOf("waiting"), kept), "POST in_progress -, PATCH completed failure"],
+    ["the fetch breaks off for one of two: red for it, the other goes on", looked([1, 2], { fetched: (p) => { if (p.number === 1) throw new Error("fetch"); return true; } }), "failed: 1 red, 2 green"],
+    ["reading breaks off for one of two", looked([1, 2], { evaluate: (p) => { if (p.number === 1) throw new Error("HTTP 502"); return seen(p); } }), "failed: 1 red, 2 green"],
+    ["the fetch breaks off for one of two with the same head: the worst is posted", looked([1, 1], { fetched: (() => { let n = 0; return () => { n += 1; if (n === 1) throw new Error("fetch"); return true; }; })() }), "failed: 1 red"],
+    ["a newer head is a skip, not a red", looked([1, 2], { fetched: (p) => p.number !== 1 }), "2 green"],
+    ["without posting a break-off stays an error", (() => { try { return looked([1], { posting: false, fetched: () => { throw new Error("fetch"); } }); } catch (e) { return `threw ${e.message}`; } })(), "threw fetch"],
+    ["results that can't be read are posted red", checkBody(unread({ number: 7, head: { sha: H } }, new Error("HTTP 502"))).conclusion, "failure"],
+    ["two pull requests, one head: the worst stands", worst([answerOf("green"), answerOf("red"), answerOf("waiting")]).state, "red"],
+    ["two pull requests, one head: waiting before excepted", worst([excepted, answerOf("waiting")]).state, "waiting"],
+    ["by hand: a closed pull request", notPostable(pull({ state: "closed" }), repo), "it isn't open"],
+    ["by hand: another base", notPostable(pull({ base: { ref: "x", repo: { full_name: repo } } }), repo), "it doesn't go into main"],
+    ["by hand: open into main", notPostable(pull(), repo), ""],
+    ["last look: green", last({}), "go"],
+    ["last look: another head", last({ after: pull({ head: { sha: O } }) }), `the head is ${O}, not ${H}`],
+    ["last look: main moved", last({ mainNow: H }), "main moved during the look"],
+    ["last look: waiting", last({ answer: answerOf("waiting") }), "the answer is waiting"],
+    ["last look: red", last({ answer: answerOf("red") }), "the answer is red"],
+    ["last look: closed meanwhile", last({ after: pull({ state: "closed" }) }), "it isn't open"],
+    ["last look: an exception that holds", last({ answer: excepted }), "go"],
+    ["last look: an exception that has just ended", last({ answer: excepted, now: END }), "the exception has ended"],
+    ["last look: an exception without an end", last({ answer: answerOf("excepted") }), "the exception has ended"],
+    ["last look: an exception with auto-merge", last({ answer: excepted, after: pull({ auto_merge: {} }) }), "auto-merge is on, and an exception could end before it merges"],
+    ["last look: green with auto-merge", last({ after: pull({ auto_merge: {} }) }), "go"],
+    ["another workflow writes checks", String(hits("permissions:\n  checks: write\n")), "1"],
+    ["another workflow writes checks, in braces and quotes", String(hits("permissions: { contents: read, 'checks': 'write' }")), "1"],
+    ["another workflow writes statuses", String(hits("permissions:\n  statuses: write\n")), "1"],
+    ["another workflow writes everything", String(hits("permissions: write-all")), "1"],
+    ["a job key full-tests", String(hits("jobs:\n  full-tests:\n")), "1"],
+    ["a job called full-tests", String(hits('jobs:\n  a:\n    name: "full-tests"\n')), "1"],
+    ["a matrix value full-tests", String(hits("        name: [a, full-tests]")), "1"],
+    ["reading checks, a comment and longer names are fine", String(hits("permissions:\n  checks: read # checks: write\n# full-tests\n  daily-full-tests:\n    run: node scripts/full-tests.mjs")), "0"],
+    ["the report itself may", String(hits("checks: write", "full-tests-report.yml")), "0"],
   );
   let bad = 0;
   for (const [name, got, want] of cases) { if (got !== want) bad += 1; console.log(`${got === want ? "PASS" : "FAIL"}  ${name}${got === want ? "" : `: ${got}, expected ${want}`}`); }
