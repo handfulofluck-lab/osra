@@ -2,6 +2,7 @@ import type { Prisma } from "@prisma/client";
 import { prisma } from "../db.js";
 import { publishFamilyEvent } from "../realtime/gateway.js";
 import { ALERT_LOCATION_KEYS, readAlertLocation } from "./alertLocation.js";
+import { readSosPressed } from "./sosDelivery.js";
 
 /**
  * Keeps the place on an open SOS current (#2027).
@@ -38,11 +39,13 @@ export function withFresherLocation(
   if (pingMs > now.getTime() + MAX_CLOCK_SKEW_MS || pingMs < sosMs - MAX_BEFORE_SOS_MS) return null;
 
   const stored = readAlertLocation(alert.metadata, now.getTime());
+  // The phone measured the age at the press. Counted from a late arrival, an old place would look newer than it is.
+  const pressedAt = readSosPressed(alert.metadata).at;
+  const storedMs =
+    stored?.takenAt?.getTime() ??
+    (stored?.ageSeconds !== undefined && pressedAt !== null ? Date.parse(pressedAt) - stored.ageSeconds * 1000 : null);
   // A place without a known time may be of any age, so any dated position is better.
-  if (stored && (stored.takenAt || stored.ageSeconds !== undefined)) {
-    const storedMs = stored.takenAt?.getTime() ?? sosMs - (stored.ageSeconds ?? 0) * 1000;
-    if (pingMs <= storedMs) return null;
-  }
+  if (storedMs !== null && pingMs <= storedMs) return null;
 
   const base: Record<string, unknown> =
     typeof alert.metadata === "object" && alert.metadata !== null && !Array.isArray(alert.metadata)

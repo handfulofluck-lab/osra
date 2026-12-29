@@ -25,8 +25,8 @@ class SosFixText {
 
   final bool underAnHour;
 
-  /// False when the alert does not say when the phone was there. Then no line gives an age: "1 min ago" would
-  /// send a parent to an old place (#2036).
+  /// False when neither the place nor the press has a known time. Then no line gives an age: "1 min ago" would
+  /// send a parent to an old place (#2027, #2036).
   final bool ageKnown;
 
   const SosFixText._(
@@ -35,7 +35,7 @@ class SosFixText {
   /// The fix's age at [now]: from the platform time when the alert dated it, else the phone's own figure
   /// plus the time since the alert (see [AlertFix.ageAt]).
   factory SosFixText.of(Alert alert, AlertFix fix, DateTime now) {
-    final known = fix.ageAt(now, alertCreatedAt: alert.sosPressedAt);
+    final known = fix.ageAt(now, alertCreatedAt: alert.sosPressKnown ? alert.sosPressedAt : null);
     final age = known ?? Duration.zero;
     final minutes = age.inMinutes < 1 ? 1 : age.inMinutes;
     // Hours round DOWN, and the line says «more than» (Arabic Bureau, #743): 3 h 59 reads
