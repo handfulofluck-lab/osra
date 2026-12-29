@@ -20,8 +20,22 @@ python3 - "$OSRA_SCREENS_DIR" ../../docs/store/play/images <<'PY'
 import glob, os, sys
 from PIL import Image
 source, target = sys.argv[1:]
+pictures = {}
 for path in sorted(glob.glob(f'{source}/*/*.light.store.png')):
-    language, number = path.split(os.sep)[-2], os.path.basename(path)[0]
+    slot = path.split(os.sep)[-2], os.path.basename(path)[0]
+    pictures.setdefault(slot, []).append(path)
+
+# Checked before anything is replaced: with one picture missing, last time's would stay in the listing unseen.
+wanted = {(language, str(number)) for language in ('en', 'ar') for number in range(1, 6)}
+wrong = []
+for slot in sorted(wanted | pictures.keys()):
+    drawn, needed = len(pictures.get(slot, [])), int(slot in wanted)
+    if drawn != needed:
+        wrong.append(f'{"-".join(slot)}: {drawn} drawn, {needed} wanted')
+if wrong:
+    sys.exit('No picture replaced. ' + '; '.join(wrong))
+
+for (language, number), (path,) in sorted(pictures.items()):
     name = f'{target}/parent-screenshot-{language}-{number}.png'
     Image.open(path).convert('RGB').save(name)
     print(name)
