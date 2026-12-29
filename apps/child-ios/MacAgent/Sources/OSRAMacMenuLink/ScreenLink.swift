@@ -32,15 +32,18 @@ public struct ClosedApp: Equatable, Sendable {
     public var until: String
     /// It was open when the block began, so it closes only after a few seconds.
     public var wasOpen: Bool
+    /// Its time for today is used up.
+    public var isLimit: Bool
 
     public init(number: Int, pid: Int32, name: String, routine: String = "", until: String = "",
-                wasOpen: Bool = false) {
+                wasOpen: Bool = false, isLimit: Bool = false) {
         self.number = number
         self.pid = pid
         self.name = name
         self.routine = routine
         self.until = until
         self.wasOpen = wasOpen
+        self.isLimit = isLimit
     }
 
     public static let none = ClosedApp(number: 0, pid: 0, name: "")
@@ -52,5 +55,7 @@ public struct ClosedApp: Equatable, Sendable {
     /// has that a Lock reached the child, so it must be read from the windows and never from what was asked for.
     func screen(showing: String, reply: @escaping (String, String) -> Void)
     /// The app closed next after that number, or the last one when there is none.
-    func closedApp(after number: Int, reply: @escaping (Int, Int32, String, String, String, Bool) -> Void)
+    func closedApp(after number: Int, reply: @escaping (Int, Int32, String, String, String, Bool, Bool) -> Void)
+    /// The number of the program in front, or 0. The daemon looks up what it is, and only counts it for this account.
+    func inFront(pid: Int32, reply: @escaping () -> Void)
 }

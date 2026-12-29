@@ -13,6 +13,7 @@ final class AppGuardTests: XCTestCase {
     private var running: [AppProcess] = []
     private var ended: [pid_t] = []
     private var canEnd = true
+    private var used: [String: TimeInterval] = [:]
     private var lines: [String] = []
 
     private var calendar: Calendar {
@@ -29,7 +30,8 @@ final class AppGuardTests: XCTestCase {
                 return self.canEnd
             },
             now: { [unowned self] in self.clock }, calendar: { [unowned self] in self.calendar },
-            log: { [unowned self] in self.lines.append($0) }))
+            log: { [unowned self] in self.lines.append($0) },
+            used: { [unowned self] in self.used }))
     }
 
     private func process(_ identifier: String, pid: pid_t = 10, age: TimeInterval = 1) -> AppProcess {
@@ -89,7 +91,37 @@ final class AppGuardTests: XCTestCase {
         XCTAssertFalse(isBlocked("a.b", at: noon + 34 * 3600), "Saturday 22:00")
     }
 
+    // Mutant: a limit of 0 read as "no time at all"; a limit that ends one minute early; or "always allowed" losing to it.
+    func testADailyLimitBlocksOnceItsMinutesAreUsed() {
+        func reason(_ used: TimeInterval, limit: Int, alwaysAllowed: [String] = []) -> AppRules.Reason? {
+            AppRules(blocked: [], alwaysAllowed: alwaysAllowed, routines: [], limits: ["com.example.Game": limit])
+                .reason(for: ["com.example.Game"], at: noon, calendar: calendar, used: ["com.example.game": used])
+        }
+        XCTAssertNil(reason(30 * 60 - 1, limit: 30))
+        XCTAssertEqual(reason(30 * 60, limit: 30), AppRules.Reason(isLimit: true))
+        XCTAssertNil(reason(30 * 60, limit: 0))
+        XCTAssertNil(reason(30 * 60, limit: 30, alwaysAllowed: ["com.example.Game"]))
+    }
+
     // MARK: - Closing
+
+    // Mutant: an app that reaches its limit ended without time to save, or explained as blocked by the parent.
+    func testAnAppAtItsLimitGetsTimeToSaveAndAReason() async {
+        rules = AppRules(blocked: [], alwaysAllowed: [], routines: [], limits: ["com.example.Game": 30])
+        let guarding = makeGuard()
+        running = [process("com.example.Game", age: 1800)]
+        await guarding.look()
+        let before = await guarding.closedApp(of: Self.child)
+        XCTAssertEqual(before, ClosedApp.none)
+        used = ["com.example.game": 1800]
+        await guarding.look()
+        XCTAssertEqual(ended, [])
+        let shown = await guarding.closedApp(of: Self.child)
+        XCTAssertTrue(shown.isLimit)
+        clock += AppGuard.timeToSave
+        await guarding.look()
+        XCTAssertEqual(ended, [10])
+    }
 
     // Mutant: a blocked app that the child just opened left open for the time to save.
     func testAnAppOpenedWhileBlockedIsClosedAtOnce() async {
