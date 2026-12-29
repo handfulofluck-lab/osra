@@ -118,9 +118,13 @@ public enum AgentCLI {
         // First, and apart from the cycle below: an SOS waits for no rule sync and no proof (#2032).
         let sos = SosDesk(.live())
         await sos.resume()
-        let menu = SosListener(desk: sos)
+        let screen = ScreenDesk(.live())
+        let usage = AppUsage(.live())
+        let apps = AppGuard(.live(usage: usage))
+        Task { await apps.run() }
+        let menu = SosListener(desk: sos, screen: screen, apps: apps, usage: usage)
         menu.start()
-        let loop = AgentLoop(.live(sos: sos))
+        let loop = AgentLoop(.live(sos: sos, screen: screen, usage: usage))
         while true {
             let wait = await loop.tick()
             try? await Task.sleep(nanoseconds: UInt64(wait * 1_000_000_000))
@@ -158,7 +162,7 @@ public enum AgentCLI {
         do {
             identity = try await PairingClient().claim(baseURL: MacAgentServer.builtIn, code: code,
                                                        deviceName: deviceName ?? MacDevice.computerName(),
-                                                       device: MacDevice.claimDevice())
+                                                       device: MacDevice.claimDevice(report: MacCapabilityReport(childAccount: childKind)))
         } catch {
             say("error: \(word(for: error))")
             return Exit.failed

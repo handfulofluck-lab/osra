@@ -13,5 +13,5 @@ if launchctl print "system/$LABEL" >/dev/null 2>&1; then launchctl bootout "syst
 if [ -x "$BINARY" ]; then "$BINARY" unpair || true; fi
 rm -f "$BINARY" "$PLIST"
 # An SOS that never got out has nobody to go to once the agent is gone (#2032). An update keeps it.
-rm -f "/Library/Application Support/OSRA/sos-pending.json"
+rm -f "/Library/Application Support/OSRA/sos-pending.json" "/Library/Application Support/OSRA/screen-lock.json"
 echo "removed"
