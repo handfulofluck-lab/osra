@@ -42,7 +42,8 @@ can be one message or two. The phone can't tell, so it can't decide alone that a
    line is only shown when the phone and its pairing, the app, the copy of the app, the name and the words are the same.
    The name is compared letter by letter and must be a real one: no name, "unknown" or a hidden number never matches. A
    line the child wrote never uses it, and a line written later than the message was read notifies. Points 2 to 6 hold
-   here too. A line from a notification always notifies.
+   here too. A line from a notification always notifies. The app decides which rule holds: an age that a phone sends for a
+   line of another app is ignored.
 
 ## Alternatives
 

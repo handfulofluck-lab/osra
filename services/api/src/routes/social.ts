@@ -617,8 +617,11 @@ async function scanItem(input: unknown, device: ScanDevice, holder: ClaimHolder,
   const attribution = ai.providers && flaggedProviders(ai.providers);
   // Only for a line from an open chat: that is where the phone reads a message again. WhatsApp says itself whether it may
   // have read the line before; for every other app the message its notification told is asked (ADR-0096 §8).
-  const markDeviceId = typeof maybeReadWithinMs !== "number" && !countsItsLines(appName) ? device?.id : undefined;
-  if ((typeof maybeReadWithinMs === "number" || markDeviceId) && source === "screen" && event?.id) {
+  // The app decides, not the phone's number: from another app that number is ignored (osra-security#283).
+  const readBefore = countsItsLines(appName)
+    ? (typeof maybeReadWithinMs === "number" ? { maybeReadWithinMs } : undefined)
+    : (device ? { usesNoticeOf: { deviceId: device.id, writtenAt: event?.writtenAt ?? null } } : undefined);
+  if (readBefore && source === "screen" && event?.id) {
     let shownOnly = false;
     try {
       shownOnly = await showLateRead({
@@ -631,9 +634,7 @@ async function scanItem(input: unknown, device: ScanDevice, holder: ClaimHolder,
         secondCopy,
         templateHash: templateHash(childId, text),
         capturedAt: event.capturedAt ?? null,
-        ...(markDeviceId
-          ? { usesNoticeOf: { deviceId: markDeviceId, writtenAt: event.writtenAt ?? null } }
-          : { maybeReadWithinMs: maybeReadWithinMs ?? 0 }),
+        ...readBefore,
         flaggedDirection: direction,
         severity: verdict.severity,
         concernTypes: verdict.concernTypes,

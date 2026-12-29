@@ -425,6 +425,35 @@ describeDatabase("a chat that is opened late is shown, and doesn't notify again 
       expect((await line()).notified).toBe(1);
     });
 
+    describe("a phone's number for the age of the line changes nothing here (osra-security#283)", () => {
+      // Mutant: the number is asked first, and the app after it.
+      const hint = { maybeReadWithinMs: 48 * HOUR };
+
+      it("uses the mark as without it", async () => {
+        await told(2, tg);
+        expect((await line(hint)).notified).toBe(0);
+        expect(await marks()).toEqual([[true, true], [false, false]]);
+        expect((await line(hint)).notified).toBe(1);
+      });
+
+      it("another phone of the same child notifies", async () => {
+        await told(1, tg);
+        device = await pair();
+        expect((await line(hint)).notified).toBe(1);
+      });
+
+      it.each(["", "Unknown", "Unknown sender", "[phone]", "Telegram"])("the name %j notifies", async (contact) => {
+        await told(1, { ...tg, contact });
+        expect((await line({ ...hint, contact })).notified).toBe(1);
+      });
+
+      it.each([" WhatsApp ", "WHATSAPP"])("%j is WhatsApp, with its own rule", async (app) => {
+        await told(2, { app });
+        expect((await send({ app })).notified).toBe(1);
+        expect((await send({ app, ...hint })).notified).toBe(0);
+      });
+    });
+
     it("the same words by a new notification always notify, and leave a mark of their own", async () => {
       await told(1, tg);
       expect((await line({ source: "notification" })).notified).toBe(1);
