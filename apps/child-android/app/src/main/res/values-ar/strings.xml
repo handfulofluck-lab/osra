@@ -318,6 +318,7 @@
     <string name="pin_gate_reason_ring">إيقاف الرنين يتطلب رمز PIN للوالدين.</string>
     <string name="pin_gate_reason_settings">تغيير هذا الإعداد يتطلب رمز PIN للوالدين.\nأُرسل تنبيه إلى والدك أو والدتك.</string>
     <string name="pin_gate_reason_parent_settings">فتح إعدادات الوالدين يتطلب رمز PIN للوالدين.</string>
+    <string name="pin_gate_reason_already_set">سبق تعيين رمز PIN للوالدين في تطبيق أسرة. أدخل هذا الرمز.</string>
 
     <string name="ring_title">🔔 هذا الهاتف يرنّ بطلب من والدك أو والدتك</string>
     <string name="ring_body">سيستمر الرنين إلى أن يوقفه أحد الوالدين.</string>
@@ -479,7 +480,7 @@
     <string name="c01_used_of_limit">المستخدم: %1$s · الحد: %2$s</string>
     <string name="c01_no_daily_limit">بلا حد</string>
     <string name="c01_used_today_only">المستخدم اليوم: %1$s</string>
-    <string name="c01_ring_unit_min">بالدقائق</string>
+    <string name="c01_ring_unit_min">المتبقي بالدقائق</string>
     <string name="c01_ask_more_time">طلب وقت إضافي</string>
     <string name="c01_wind_down_banner">الوقت المتبقي قبل قفل الشاشة: %1$s</string>
     <string name="c01_next_label">التالي</string>

@@ -17,11 +17,16 @@ import com.familyshield.agent.security.DeviceAdminManager
 import com.familyshield.agent.security.NoopSharedPreferences
 import com.familyshield.agent.security.ParentPinStatus
 import com.familyshield.agent.security.ParentPinStore
+import com.familyshield.agent.security.PendingProtectionRemoved
 import com.familyshield.agent.security.PinAttemptStorage
 import com.familyshield.agent.security.PinAttemptStore
+import com.familyshield.agent.security.PreSendGateDecision
+import com.familyshield.agent.security.PriorPairingEvidenceStore
+import com.familyshield.agent.security.ProtectionRemovedEventId
 import com.familyshield.agent.security.SecureStore
 import com.familyshield.agent.security.SecureStoreOpener
 import com.familyshield.agent.security.SharedPrefsParentPinMarkerStore
+import com.familyshield.agent.security.TamperState
 import com.familyshield.agent.setup.AppInfoSharing
 import com.familyshield.agent.setup.PairingClassifier
 import com.familyshield.agent.social.ScanQueuePolicy
@@ -29,9 +34,9 @@ import com.familyshield.agent.social.SocialScanQueue
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.flow
-import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -120,7 +125,7 @@ class RemovedAndPairedAgainTest {
         ).apply { showNotice = { notices++ } }
 
         /** What FamilyShieldApp does. */
-        suspend fun start() = apply { if (settings.unlinkPending()) unlinker.unlink() }
+        suspend fun start() = apply { settings.finishSavedPairing(); if (settings.unlinkPending()) unlinker.unlink() }
 
         suspend fun pair(id: String) = settings.savePairing("https://example.test", "jwt-$id", id, "child-$id", "hmac-$id")
 
@@ -162,6 +167,45 @@ class RemovedAndPairedAgainTest {
         val hold = { wait: (suspend () -> Unit)? -> phone.duringClear = { wait?.let { runBlocking { it() } } } }
         readingOutlivesTheChange(phone, hold) { phone.settings.clearPairing() }
         assertFalse("the phone no longer counts as paired", phone.settings.isManagedWhenAlreadyActiveSync())
+    }
+
+    /** In every [Phone] here `testAfterSaveHook` replaces what follows the last write of a pairing. */
+    @Test
+    fun `a pairing that was interrupted is finished at the next start`() = runBlocking {
+        val first = Phone(realClear = true).start()
+        assertTrue(first.pair("dev-A"))
+        val earlierKey = first.settings.durableEnrollmentKey()!!
+        first.settings.clearPairing()
+        assertTrue(first.pair("dev-B"))
+        val key = first.settings.durableEnrollmentKey()!!
+
+        fun removal(device: String, enrollmentKey: String) = PendingProtectionRemoved(
+            atMs = 1L, enrollmentKey = enrollmentKey, deviceId = device,
+            eventId = ProtectionRemovedEventId.generate(),
+        )
+        val waiting = removal("dev-B", key)
+        TamperState.setPendingProtectionRemoved(context, waiting)
+        assertEquals("not finished yet", PreSendGateDecision.HOLD_RETRY, first.settings.confirmProtectionRemovedPreSend(waiting))
+
+        val next = Phone(realClear = true).start()
+        assertEquals("a removal of this pairing stays", waiting, TamperState.pendingProtectionRemoved(context))
+        assertEquals("and may go out", PreSendGateDecision.ALLOW_SEND, next.settings.confirmProtectionRemovedPreSend(waiting))
+        assertTrue(PriorPairingEvidenceStore.hasPriorPairing(context))
+
+        next.settings.clearPairing()
+        assertTrue(next.pair("dev-C"))
+        TamperState.setPendingProtectionRemoved(context, removal("dev-A", earlierKey))
+        Phone(realClear = true).start()
+        assertNull("one of an earlier pairing goes", TamperState.pendingProtectionRemoved(context))
+    }
+
+    @Test
+    fun `an app start never marks a phone that is not paired`() = runBlocking {
+        val phone = Phone(realClear = true).start()
+        assertTrue(phone.pair("dev-A"))
+        phone.settings.clearPairing()
+        Phone(realClear = true).start()
+        assertFalse(PriorPairingEvidenceStore.hasPriorPairing(context))
     }
 
     private suspend fun pairedWithPin(): Phone = Phone().start().also {
