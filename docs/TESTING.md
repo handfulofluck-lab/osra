@@ -170,6 +170,9 @@ runs `python3 ../../scripts/run-e06-2004-rows.py`, which defaults to wrapping th
 `python3 ../../scripts/extract-e06-diag.py --inject-run-arg -- ./gradlew :app:connectedPlayDebugAndroidTest --console=plain`
 followed by `python3 ../../scripts/report-e06-switch-off.py`, and supports `workflow_dispatch` `e06_mode` targeted rows
 (`forced20_on`, `forced20_off`, `launcher_tap20`, `swipes100`, `vetoes5`).
+A series that needs only the emulator is started with `-f emulator_only=true`; an `e06_mode` does it by itself.
+Such a run skips the `child-android` job, says "Emulator only, not a full run" in its name, and never counts as
+the green full run before a merge.
 The wrapper generates a per-run 128-bit hex argument (omitted from the extracted report; carries no
 identifying data even if Gradle logging is raised to `--info`), preserves the Gradle exit code on every
 error path, and emits at most one complete, closed-grammar, CRC32-checked multi-line frame. Verify offline
