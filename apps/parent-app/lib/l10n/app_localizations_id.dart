@@ -7264,6 +7264,11 @@ class AppLocalizationsId extends AppLocalizations {
   String get resetPinMismatch => 'Kedua PIN tidak cocok.';
 
   @override
+  String resetPinOpenIphone(String button) {
+    return 'Buka OSRA Kids di iPhone anak Anda, lalu ketuk \"$button\" di sini.';
+  }
+
+  @override
   String get resetPinProof => 'Konfirmasi bahwa ini Anda';
 
   @override

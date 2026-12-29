@@ -1968,6 +1968,7 @@
   "resetPinRule": "Gunakan 4 sampai 8 angka.",
   "resetPinWeak": "PIN ini terlalu mudah ditebak. Pilih yang lain.",
   "resetPinMismatch": "Kedua PIN tidak cocok.",
+  "resetPinOpenIphone": "Buka OSRA Kids di iPhone anak Anda, lalu ketuk \"{button}\" di sini.",
   "resetPinProof": "Konfirmasi bahwa ini Anda",
   "resetPinWrongProof": "Kata sandi atau kode salah. PIN tidak diubah.",
   "resetPinWaiting": "Terkirim. Menunggu ponsel anak Anda",
