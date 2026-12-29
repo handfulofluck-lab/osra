@@ -136,6 +136,7 @@ export const KEPT_ON_PARENT_DELETION: Record<string, string> = {
   pairingDecision: "the child's record of who allowed or refused a phone; it is child data and goes with the child",
   childBirthYearChange: "the child's record of who corrected the date of birth; it is child data and goes with the child",
   consentRecord: KEPT_ON_DELETION.consentRecord,
+  usChildConsent: "which notice the owner agreed to for the child, the proof behind its consent record; it is child data and goes with the child",
 };
 
 const deleteManyOf = (model: string): DeleteMany =>

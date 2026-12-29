@@ -2,6 +2,7 @@ import type { Prisma } from "@prisma/client";
 import { prisma } from "../db.js";
 import { ageBounds } from "./childAge.js";
 import { isValidTimeZone } from "./digestSchedule.js";
+import { PLACEHOLDER_US_CONSENT_TEXT, SIGNED_US_CONSENT_TEXT, type UsConsentText } from "./usConsentText.js";
 
 /**
  * #1372: which restricted features are released, and for whom (final legal pack of 29 Nov 2026).
@@ -39,7 +40,7 @@ export const US_UNDER_13_PAIRING_RELEASED: boolean = false;
 /** Protection ends on this birthday (Terms section 3). */
 export const ADULT_AGE = 18;
 /** The US under-13 block ends on this birthday. */
-const US_CONSENT_AGE = 13;
+export const US_CONSENT_AGE = 13;
 
 /**
  * Whether the gates apply. They do in every `NODE_ENV=production` stack except staging and load test, which
@@ -149,6 +150,38 @@ export async function callAndTextListOpenFor(childId: string): Promise<boolean> 
     select: { family: { select: { region: true, timezone: true, timezoneSource: true } } },
   });
   return callAndTextListOpen(child?.family);
+}
+
+/**
+ * #1477: whether a parent can consent for a US child under 13. In production only the reviewed constant and the signed
+ * text decide. Elsewhere `US_CHILD_CONSENT_ENABLED=1` opens the step for testing, with a placeholder text.
+ */
+export function usConsentStepOn(env: NodeJS.ProcessEnv = process.env): boolean {
+  if (releaseGatesEnforced(env)) return US_UNDER_13_PAIRING_RELEASED && SIGNED_US_CONSENT_TEXT !== null;
+  return env.US_CHILD_CONSENT_ENABLED === "1";
+}
+
+/** The text to show, or null when the step is off. */
+export function usConsentText(env: NodeJS.ProcessEnv = process.env): UsConsentText | null {
+  if (!usConsentStepOn(env)) return null;
+  return SIGNED_US_CONSENT_TEXT ?? (releaseGatesEnforced(env) ? null : PLACEHOLDER_US_CONSENT_TEXT);
+}
+
+/** `ConsentRecord.method` of the consent that opens a US child under 13. Only the server stores it; no app can send it. */
+export const US_CONSENT_METHOD = "store_payment_notice";
+
+export type StoredConsent = { method: string; revokedAt: Date | null; expiresAt: Date | null };
+export const STORED_CONSENT_SELECT = { method: true, revokedAt: true, expiresAt: true } as const;
+
+/** Whether the parent's consent by notice and payment stands. A caller that did not load the records gets no. */
+export function hasUsConsent(consents: readonly StoredConsent[] | undefined, now: Date = new Date()): boolean {
+  return (consents ?? []).some((c) => c.method === US_CONSENT_METHOD && !c.revokedAt && (!c.expiresAt || c.expiresAt > now));
+}
+
+export function isUsUnder13(birthDate: Date | null | undefined, signals: MarketSignals, now: Date = new Date()): boolean {
+  const mayBeUs = signals.region?.trim().toUpperCase() === "US" || zoneMarket(signals) === "US";
+  const age = ageBounds(birthDate, familyZone(signals), now);
+  return mayBeUs && age !== null && age.youngest < US_CONSENT_AGE;
 }
 
 /** Neutral codes: neither says why, because the answer also reaches the child's phone. */
