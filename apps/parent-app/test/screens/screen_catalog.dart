@@ -848,7 +848,8 @@ final _settings = [
           },
       open: (d) => d.tapText(d.l10n.digestPrefsSendNow)),
   ScreenCase('settings-digests.leave-dialog', route: '/settings/digests', open: (d) async {
-    await d.tapText(d.l10n.digestPrefsWeeklyTitle);
+    // At large text the title stands above the switch and takes no tap.
+    await d.tapText(d.l10n.digestPrefsWeeklyBody);
     await d.back();
   }),
   const ScreenCase('settings-notifications', route: '/settings/notifications'),
