@@ -622,9 +622,19 @@ try {
     Assert-Ok "switched off: the tray's page is the one in front, and it is written down so" ((Wait-Until 20 { (Get-Record).page -eq 'tray' }) -and (Ask 'until Default 10').took -ge 0 -and (Wait-Until 20 { $front = Get-Front; $front -and $front.program -eq 'OSRA' -and @($front.fields).Count -eq 1 -and @(Get-Pages).Count -eq 0 }))
     # A PIN typed while the page takes the front back. The app may send an Escape then, so one comes after each number here.
     # Mutant: let Escape empty the field or close the page.
-    $null = Wait-Until 10 { Test-TrayPage }
-    $null = Ask "type 60 $((ConvertTo-Keys $digits.Substring(0, 3)).Replace(' ', ' 1B ')) 1B"
-    Assert-Ok 'three numbers typed on that page with Escape in between are all in the field, and the page stays' (Wait-Until 5 { (Test-TrayPage) -and ([string]@((Get-Front).fields)[0]).Length -eq 3 })
+    $row = 'three numbers typed on that page with Escape in between are all in the field, and the page stays'
+    if (Wait-Until 10 { Test-TrayPage }) {
+        $null = Ask "type 60 $((ConvertTo-Keys $digits.Substring(0, 3)).Replace(' ', ' 1B ')) 1B"
+        $stayed = Wait-Until 5 { (Test-TrayPage) -and ([string]@((Get-Front).fields)[0]).Length -eq 3 }
+        if (-not $stayed) {
+            # Lost numbers, or a page that lost the front? Never which numbers.
+            $page = (Ask 'look').windows | Where-Object { $_.program -eq 'OSRA' -and @($_.fields).Count -eq 1 } | Select-Object -First 1
+            Write-Host "  the page was in front before the first number; now in front: $([bool]$page.front), numbers in its field: $(([string]@($page.fields)[0]).Length)"
+        }
+        Assert-Ok $row $stayed
+    }
+    # Without the front the numbers would go to another program. It is red all the same.
+    else { Assert-Ok "${row}: not measured, because the page didn't come to the front, and nothing was typed" $false }
     # Ctrl+Alt+Del. Mutant: pull the page in front of Windows' own.
     Start-ScheduledTask 'osra-test-sas'
     Assert-Ok "the check itself: Windows' own page comes over the tray's" ((Ask 'until Winlogon 15').took -ge 0)
