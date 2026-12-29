@@ -67,6 +67,9 @@ object BatteryExemptionWatchdog {
         private val settings: AgentSettings,
     ) : BatteryEpisodeIo {
 
+        /** ADR-0098: the way back is "Finish setup" on OSRA's home page. Read once a sample, so notice and alert agree. */
+        private val finishSetup by lazy { runCatching { finishSetupShown(context) }.getOrDefault(false) }
+
         /**
          * `null` when the service is missing: an absent service is not a lost exemption. Also `null` on a phone without
          * any screen for the setting (ADR-0098): a notice there would ask for something that nobody can do.
@@ -123,7 +126,7 @@ object BatteryExemptionWatchdog {
         override suspend fun postedAlertInstant(): Long? =
             TamperAlertDedupe.batteryExemptionLostInstant(TamperState.postedTamperAlertKeys(context), settings.deviceId())
 
-        override fun showNotice() = BatteryDropNotice.show(context, namesFinishSetup())
+        override fun showNotice() = BatteryDropNotice.show(context, finishSetup)
         override fun cancelNotice() = BatteryDropNotice.cancel(context)
 
         /**
@@ -135,12 +138,10 @@ object BatteryExemptionWatchdog {
                 context,
                 TamperAlertWorker.TYPE_BATTERY_EXEMPTION_LOST,
                 eventAtMs = startedAtMs,
-                app = if (namesFinishSetup()) TamperAlertWorker.FINISH_SETUP else "",
+                app = if (finishSetup) TamperAlertWorker.FINISH_SETUP else "",
                 existingWorkPolicy = ExistingWorkPolicy.KEEP,
             )
         }
-
-        private fun namesFinishSetup(): Boolean = runCatching { finishSetupShown(context) }.getOrDefault(false)
 
         override fun log(line: String) {
             Log.i(TAG, line)

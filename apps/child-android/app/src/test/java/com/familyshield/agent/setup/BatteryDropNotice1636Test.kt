@@ -128,7 +128,8 @@ class BatteryDropNotice1636Test {
     fun theWatchdogRunsTheTestedFlowAgainstTheRealPhone() {
         val watchdog = readSource("src/main/java/com/familyshield/agent/setup/BatteryExemptionWatchdog.kt")
         assertTrue(watchdog.contains("BatteryEpisodeRunner(AndroidBatteryEpisodeIo(context, settings)"))
-        assertTrue(watchdog.contains("fun showNotice() = BatteryDropNotice.show(context, namesFinishSetup())"))
+        assertTrue(watchdog.contains("fun showNotice() = BatteryDropNotice.show(context, finishSetup)"))
+        assertTrue("the notice and the alert name the same way back", watchdog.contains("app = if (finishSetup) TamperAlertWorker.FINISH_SETUP else \"\","))
         assertTrue(watchdog.contains("fun cancelNotice() = BatteryDropNotice.cancel(context)"))
         assertTrue(watchdog.contains("fun clearEpisode() = settings.clearBatteryEpisode()"))
         assertTrue(watchdog.contains("fun paired(): Boolean? = settings.classifyPairingState().pairedOrUnknown()"))

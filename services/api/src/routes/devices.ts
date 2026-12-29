@@ -8,6 +8,7 @@ import { getRedis, getJson, publishJson, setJson, setJsonNx } from "../redis.js"
 import { CHILD_REF, guardianPermissions, requireAuth, requireFamily, requireOwnDevice, requireParent, requirePermission, sanitizeDevice } from "../middleware/requireFamily.js";
 import { deviceLargeBodyGate } from "../middleware/largeBody.js";
 import { requireConsent } from "../middleware/requireConsent.js";
+import { refusedAfterReset } from "../lib/resetWait.js";
 import { checkActiveConsent, assertDeviceReadAllowed, assertProcessingAllowed } from "../lib/consent.js";
 import { storeOneUploadAtATime, withoutStoredEvents } from "../lib/repeatedUpload.js";
 import { CONSENT_PERIOD_ENDED, CONSENT_PERIOD_MAX_CHARS, fromEndedPeriod, loadConsentPeriod } from "../lib/consentPeriod.js";
@@ -28,6 +29,7 @@ import {
 } from "../lib/deviceSetup.js";
 import { clearOpenUpdateBlockedAlertsForBuild } from "../lib/updateBlockedRecovery.js";
 import { messagePreviewStatuses } from "../lib/incomingPreviews.js";
+import { CALL_AND_TEXT_TYPES, callAndTextListOpenFor } from "../lib/marketGate.js";
 import { childAccountSinceUpdate, commandRefusal, parseCapabilities, resetPinRefusal, setupFor, withStoredAlwaysOpen, withStoredGroups, withStoredProfiles } from "../lib/capabilities.js";
 import {
   POLL_AFTER_HEADER,
@@ -1853,11 +1855,19 @@ export async function deviceRoutes(app: FastifyInstance) {
     const acceptedInputEvents: typeof parsed.data.events = [];
     let refusedStaleAppUsage = 0;
     let refusedEnded = 0;
+    let refusedCallsAndTexts = 0;
     const period = await loadConsentPeriod(device.childId);
+    const callsAndTextsOpen = !parsed.data.events.some((event) => CALL_AND_TEXT_TYPES.includes(event.type)) ||
+      await callAndTextListOpenFor(device.childId);
     for (const event of parsed.data.events) {
       // An event from an earlier settings period is never stored or counted.
       if (fromEndedPeriod(period, { reference: event.consentPeriod, capturedAt: event.ts })) {
         refusedEnded++;
+        continue;
+      }
+      // No calls and no text messages for a family in the United States. Counted, never logged with content.
+      if (!callsAndTextsOpen && CALL_AND_TEXT_TYPES.includes(event.type)) {
+        refusedCallsAndTexts++;
         continue;
       }
       if (isStaleAppUsageEvent(event, at)) {
@@ -1968,12 +1978,13 @@ export async function deviceRoutes(app: FastifyInstance) {
     await touchLastSeen(device);
     return reply.code(202).send({
       accepted: acceptedInputEvents.length,
-      ...(refusedStaleAppUsage + refusedEnded > 0
+      ...(refusedStaleAppUsage + refusedEnded + refusedCallsAndTexts > 0
         ? {
-            refused: refusedStaleAppUsage + refusedEnded,
+            refused: refusedStaleAppUsage + refusedEnded + refusedCallsAndTexts,
             refusedReasons: {
               ...(refusedStaleAppUsage > 0 ? { stale_app_usage_timestamp: refusedStaleAppUsage } : {}),
               ...(refusedEnded > 0 ? { [CONSENT_PERIOD_ENDED]: refusedEnded } : {}),
+              ...(refusedCallsAndTexts > 0 ? { calls_and_texts_not_available: refusedCallsAndTexts } : {}),
             },
           }
         : {}),
@@ -1996,6 +2007,7 @@ export async function deviceRoutes(app: FastifyInstance) {
     if (!parent) return reply.code(404).send({ error: "parent_not_found" });
     const refusal = await checkReauth(parent, parsed.data);
     if (refusal) return reply.code(401).send({ error: refusal });
+    if (await refusedAfterReset(parent.id, reply)) return reply;
 
     const { id } = req.params as { id: string };
     const target = (

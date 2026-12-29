@@ -357,6 +357,11 @@ object TamperState {
         protectionRemovedStore(context).setActiveEnrollmentKey(enrollmentKey)
     }
 
+    /** [setActiveProtectionRemovedEnrollmentKey] for a pairing that was interrupted; nothing otherwise. */
+    fun finishActiveProtectionRemovedEnrollmentKey(context: Context, enrollmentKey: String) {
+        protectionRemovedStore(context).finishActiveEnrollmentKey(enrollmentKey)
+    }
+
     /**
      * Final atomic pre-send eligibility check under [PROTECTION_REMOVED_LOCK] (called from
      * `AgentSettings.confirmProtectionRemovedPreSend` while `transitionMutex` is held, preserving
@@ -647,6 +652,22 @@ object TamperState {
                 prefs.edit()
                     .putString(KEY_PROTECTION_REMOVED_ACTIVE_ENROLLMENT_KEY, trimmed)
                     .apply()
+            }
+        }
+
+        /**
+         * [enrollmentKey] belongs to the pairing on disk. An empty mark, or that of an earlier pairing, means that the
+         * pairing was interrupted before [setActiveEnrollmentKey]. No mark at all is an older version's:
+         * [confirmPreSendEligibility] fills that one in.
+         */
+        fun finishActiveEnrollmentKey(enrollmentKey: String) {
+            synchronized(lock) {
+                val key = enrollmentKey.trim()
+                val stored = prefs.getString(KEY_PROTECTION_REMOVED_ACTIVE_ENROLLMENT_KEY, null) ?: return
+                if (key.isEmpty() || stored == key) return
+                // What an earlier pairing left goes, a removal of this one that still waits stays.
+                if (readPendingLocked()?.enrollmentKey != key) clearForRepair()
+                setActiveEnrollmentKey(key)
             }
         }
 

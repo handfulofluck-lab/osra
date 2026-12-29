@@ -192,6 +192,7 @@ extension AppLocalizationsLabels on AppLocalizations {
         'child_deleted' => alertCategoryChildDeleted,
         'helpline_visit' => alertCategoryHelplineVisit,
         'device_pin_reset' => commandResetPin,
+        'after_restore' => alertTitleAfterRestore,
         _ => category,
       };
 
@@ -235,6 +236,8 @@ extension AppLocalizationsLabels on AppLocalizations {
             'protection_removed_for_uninstall' =>
               alertTitleProtectionRemovedForUninstall,
             'protection_ended' => alertTitleProtectionEnded,
+            'consent_withdrawn' => alertTitleConsentWithdrawn(
+                (childName ?? '').trim().isEmpty ? childFallback : firstStrongIsolate(childName!.trim())),
             'time_zone_check' => alertTitleTimeZoneCheck,
             'protection_on_again' => alertTitleProtectionOnAgain,
             'setup_complete' => alertTitleSetupComplete,
@@ -259,6 +262,7 @@ extension AppLocalizationsLabels on AppLocalizations {
             // ADR-0098: the parent PIN opened OSRA's battery setting on the child's phone.
             'battery_setting_opened' => alertTitleBatterySettingOpened,
             'notifications_off' => alertTitleNotificationsOff,
+            'precise_location_off' => alertTitlePreciseLocationOff,
             'replaced' => alertTitleAgentUpdated,
             'device_silent' => alertTitleDeviceSilent,
             // `AccessibilityOffReceiver` sends 'accessibility'; `TamperAlertWorker` sends 'accessibility_off'.
@@ -295,6 +299,7 @@ extension AppLocalizationsLabels on AppLocalizations {
         'device_pin_reset' => tamperType == 'device_pin_reset_refused'
             ? alertTitleDevicePinResetRefused
             : alertTitleDevicePinReset,
+        'after_restore' => alertTitleAfterRestore,
         _ => isEnglish ? serverTitle : alertTitleGeneric,
       };
 

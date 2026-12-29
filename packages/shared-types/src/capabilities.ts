@@ -194,6 +194,12 @@ export interface DeviceCapabilitiesV1 {
   webFilter?: IphoneWebFilterReport;
   /** #1627, `child-ios` only and optional: a report without it keeps the stored one. */
   alwaysOpen?: AlwaysOpenReport;
+  /**
+   * #2100, `child-ios` only: whether "Precise Location" is on for OSRA Kids. Sent only while location is allowed.
+   * Not a grant: a family may choose the rough location on purpose, so it must not stand on the "what to fix" list.
+   * Not carried over: a report without it says nothing about it.
+   */
+  preciseLocation?: boolean;
   /** Windows: the interactive tray supplied this report; it is not a service attestation. */
   source?: "tray";
   /**
@@ -247,7 +253,8 @@ export const UPDATE_FAILURE_CODES = [
   "gatekeeper_off",
   "wrong_contents",
   "installer_failed",
-  // Windows below the installer's own limit (#2287, #626): asked again at every check, uses no try.
+  // Windows below the installer's own limit (#2287, #626): asked again at every check, uses no try. The only code
+  // a parent is told about.
   "windows_too_old",
   "not_started",
   "interrupted",
@@ -308,7 +315,10 @@ export interface DeviceSetup {
   webFilter?: IphoneWebFilterReport;
   /** #1627: absent until the iPhone has reported a choice. [changedAt] is the server's time, never the phone's. */
   alwaysOpen?: { apps: number; changedAt: string | null };
-  updateStatus?: DeviceCapabilitiesV1["updateStatus"];
+  /** #2100: absent unless the last report of an iPhone carried it. False: the phone shares only a rough location. */
+  preciseLocation?: boolean;
+  /** `windows_too_old` is the server's reading of a Windows report's `update` (#2287); the device never sends it here. */
+  updateStatus?: DeviceCapabilitiesV1["updateStatus"] | "windows_too_old";
   pendingUpdate?: PendingUpdateReport;
   /** When OSRA's own notifications went off, by the phone's clock. Present only while `notifications` is missing. */
   notificationsOffSince?: string;

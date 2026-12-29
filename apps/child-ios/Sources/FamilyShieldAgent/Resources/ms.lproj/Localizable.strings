@@ -6,6 +6,7 @@
 /* %1$@ is the window (Bedtime, or the routine's name), %2$@ its end time (HH:MM). */
 "block_window_line" = "Disekat oleh %1$@ hingga %2$@";
 "block_window_bedtime" = "Waktu tidur";
+"block_window_school" = "Waktu sekolah";
 /* U105: the daily-limit shield (UI/UX Bureau, 27 Nov). %@ is the reset time, HH:MM with Latin digits, wrapped in FSI/PDI by ShieldText. */
 "daily_title_time_up" = "Masa harian sudah tamat";
 "daily_resets_at" = "Masa anda ditetapkan semula pada %@";
@@ -63,7 +64,7 @@
 "pin_new_field" = "PIN baharu (4-8 digit)";
 "pin_repeat_field" = "Ulang PIN";
 "pin_save" = "Simpan PIN";
-"pin_set_reason" = "Tetapkan PIN ibu bapa supaya hanya ibu bapa boleh menukar OSRA Kids atau menggandingkan telefon ini semula.";
+"pin_set_reason" = "Tetapkan PIN ibu bapa supaya hanya ibu bapa boleh menukar OSRA Kids atau memautkan telefon ini semula.";
 "pin_set_footer" = "Untuk ibu bapa sahaja. PIN melindungi kumpulan apl dan penggandingan semula pada telefon ini. Ia kekal pada telefon ini dan tidak pernah dihantar ke mana-mana.";
 "pin_mismatch" = "Kedua-dua PIN tidak sama.";
 "pin_save_failed" = "PIN tidak dapat disimpan. Cuba lagi.";
@@ -91,6 +92,14 @@
 "groups_error_choose" = "Pilih sekurang-kurangnya satu apl, kategori atau laman web.";
 "groups_error_name" = "Berikan nama untuk kumpulan ini.";
 "groups_error_max" = "Maksimum 20 kumpulan sahaja dibenarkan.";
+"always_open" = "Apl sentiasa terbuka";
+"always_open_status_footer" = "Ibu bapa sahaja: pilih apl yang kekal terbuka pada iPhone ini.";
+"always_open_count" = "%1$d daripada %2$d";
+"always_open_footer" = "Apl ini kekal terbuka semasa telefon dikunci, waktu tidur, waktu sekolah dan rutin, serta selepas had harian tamat. Apl dalam kumpulan yang disekat kekal disekat. Menjeda internet juga menutupnya.";
+"always_open_remove" = "Alih keluar semua";
+"always_open_error_single" = "Pilih apl satu demi satu, bukan kategori atau laman web.";
+"always_open_error_max" = "Pilih maksimum %d apl.";
+"always_open_error_save" = "Apl tidak dapat disimpan. Cuba lagi.";
 
 /* #602 Status screen: child name, last sync, Sync now. */
 "status_child_name" = "Anak";
@@ -116,6 +125,18 @@
 "ring_notification_title" = "Ibu bapa anda sedang membunyikan telefon ini";
 "ring_notification_body" = "Buka OSRA Kids supaya ibu bapa anda boleh memasukkan PIN ibu bapa.";
 
+/* Setup, one permission at a time: the same four stages as the Parent app and Android. */
+"setup_stage_line" = "Peringkat %1$@ daripada %2$@: %3$@";
+"setup_stage_child_phone" = "Telefon anak";
+"setup_stage_finish" = "Selesai";
+"setup_connect_title" = "Sambungkan kepada ibu bapa anda";
+"setup_connect_button" = "Sambungkan";
+"setup_skip" = "Langkau buat masa ini";
+"setup_ringing" = "Deringan";
+"setup_done_title" = "Peranti ini dilindungi";
+"setup_done_missing" = "Beberapa kebenaran masih dimatikan";
+"setup_finish" = "Selesai";
+
 /* #2030 SOS: the Android child app's approved lines, word for word (values-ms/strings.xml). %@ is the seconds left, digits 0-9. */
 "sos_need_help" = "Perlukan bantuan sekarang?";
 "sos_button" = "SOS";
@@ -130,3 +151,26 @@
 "sos_failed_title" = "SOS tidak dapat dihantar.";
 "sos_retry" = "Cuba lagi";
 "sos_close" = "Tutup";
+
+/* #2031 Ask for help. Drafts until the UI/UX, Arabic and language reviewers have read them. */
+"help_title" = "Minta bantuan";
+"help_not_emergency" = "Ini bukan untuk kecemasan. Jika anda dalam bahaya, gunakan SOS.";
+"help_readers" = "Siapa yang boleh membaca mesej anda";
+"help_about_reader" = "Jika masalah ini tentang salah seorang daripada mereka, bercakaplah dengan orang dewasa lain yang anda percayai.";
+"help_message" = "Mesej anda";
+"help_next" = "Seterusnya";
+"help_check" = "Semak sebelum menghantar";
+"help_send" = "Hantar";
+"help_change" = "Ubah mesej";
+"help_sending" = "Menghantar…";
+"help_sent" = "Dihantar";
+"help_sent_body" = "OSRA telah menerima mesej anda. Orang dalam senarai boleh membacanya sehingga 30 hari.";
+"help_not_sent" = "Tidak dihantar. Cuba lagi.";
+"help_changed" = "Senarai orang telah berubah. Semak nama, kemudian hantar semula.";
+"help_too_many" = "Anda telah menghantar banyak mesej. Cuba lagi nanti. Jika anda dalam bahaya, gunakan SOS.";
+"help_refused" = "Mesej ini tidak boleh dihantar dari telefon ini sekarang.";
+"help_unavailable" = "Halaman ini tidak boleh dibuka sekarang. Semak sambungan anda dan cuba lagi.";
+"help_earlier" = "Mesej yang anda hantar";
+"help_take_back" = "Tarik balik";
+"help_take_back_note" = "Menarik balik mesej akan memadamkannya. Mungkin ada yang sudah membacanya.";
+"help_not_deleted" = "Tidak dipadam. Cuba lagi.";

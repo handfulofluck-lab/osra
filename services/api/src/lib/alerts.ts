@@ -81,8 +81,11 @@ const ALERT_BODY_REQUIRED_PARAMS = {
   alertBodyProtectionRemovedForUninstall: [],
   alertBodyProtectionEnded: ["who", "child"],
   alertBodyTimeZoneEnded: ["child"],
+  alertBodyConsentWithdrawn: ["who", "childName"],
+  alertBodyConsentWithdrawnNoName: ["childName"],
   alertBodyTimeZoneCheck: ["child", "zone"],
   alertBodyProtectionOnAgain: ["child"],
+  alertBodyAfterRestoreCheckSettings: ["from", "to", "timeZone", "notifications", "datesOfBirth"],
   alertBodyUnpairedByParentPin: ["childName"],
   alertBodyParentPinSet: ["childName"],
   alertBodyUnlockedByParentPin: ["model"],
@@ -111,6 +114,7 @@ const ALERT_BODY_REQUIRED_PARAMS = {
   alertBodyBatteryExemptionLost: [],
   alertBodyBatterySettingOpened: [],
   alertBodyNotificationsOff: [],
+  alertBodyPreciseLocationOff: ["childName"],
   alertBodyPermissionMissing: ["childName", "steps"],
   alertBodyPhoneBlockedScreen: [],
   alertBodyComputerPartNotStarted: [],
@@ -213,6 +217,7 @@ export function isCriticalPrefsBypassAlert(alert: Pick<Alert, "category" | "meta
     record.type === "parent_pin_set" ||
     record.type === "battery_setting_opened" ||
     record.type === "protection_ended" ||
+    record.type === "consent_withdrawn" ||
     record.type === "time_zone_check" ||
     record.type === "protection_on_again" ||
     record.type === "unlocked_by_parent_pin" ||

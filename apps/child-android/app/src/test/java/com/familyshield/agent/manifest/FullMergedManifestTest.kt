@@ -93,6 +93,11 @@ class FullMergedManifestTest {
     }
 
     @Test
+    fun `full merged manifest looks for the one-tap battery question`() {
+        assertTrue(merged.hasQuery("android.settings.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS"))
+    }
+
+    @Test
     fun `full merged manifest keeps isMonitoringTool and the required queries`() {
         val violations = PlayManifestPolicy.monitoringViolations(merged) +
             PlayManifestPolicy.queryViolations(merged)
