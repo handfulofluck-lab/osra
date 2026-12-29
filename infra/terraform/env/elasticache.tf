@@ -134,3 +134,32 @@ moved {
   from = aws_cloudwatch_metric_alarm.redis_memory
   to   = aws_cloudwatch_metric_alarm.redis_memory[0]
 }
+
+# A burstable node (cache.t…) uses its whole processor only while it has CPU credits. At zero it falls to its base
+# share (10% on cache.t4g.micro) and every API request waits for it: in the drill of 29 Dec 2026 throughput halved
+# while the database and the API stood half idle (osra#1501). A full cache.t4g.micro holds 288 credits and earns
+# 12 an hour. A new or replaced node starts near zero, so this alarm is on for its first hours.
+resource "aws_cloudwatch_metric_alarm" "redis_cpu_credits" {
+  count = startswith(var.redis_node_type, "cache.t") ? var.redis_num_nodes : 0
+
+  alarm_name          = "${local.name_prefix}-redis-cpu-credits-low-${format("%03d", count.index + 1)}"
+  alarm_description   = "Cache (Valkey) node has under 30 CPU credits left. At zero every request slows down: find the load, or take a larger node. Expected for some hours after a node is new."
+  namespace           = "AWS/ElastiCache"
+  metric_name         = "CPUCreditBalance"
+  statistic           = "Minimum"
+  period              = 300
+  evaluation_periods  = 3
+  threshold           = 30
+  comparison_operator = "LessThanThreshold"
+  treat_missing_data  = "notBreaching"
+  alarm_actions       = local.alarm_actions
+  ok_actions          = local.alarm_actions
+
+  dimensions = {
+    CacheClusterId = "${aws_elasticache_replication_group.main.replication_group_id}-${format("%03d", count.index + 1)}"
+  }
+
+  tags = {
+    Name = "${local.name_prefix}-redis-cpu-credits-low-${format("%03d", count.index + 1)}"
+  }
+}
