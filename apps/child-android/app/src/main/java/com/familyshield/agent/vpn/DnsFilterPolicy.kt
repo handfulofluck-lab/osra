@@ -133,10 +133,11 @@ object DnsFilterPolicy {
         // #825: a parent's block beats any rewrite; only an explicit allow outranks it. The enforcement
         // hosts are checked *after* this, so a direct query for restrict.youtube.com under a blocked
         // youtube.com sinks instead of resolving YouTube (Fable, R3 on #825).
-        // #2519: pick the longest matching dotted rule so rule order never changes which canonical
-        // site is reported, and a bare dotless label cannot match an entire TLD.
+        // #2519 (Ahmed 8182165083): pick the longest matching rule among all blocked entries (with or
+        // without a dot, so existing dotless rules keep blocking); only blockedAlertSubject requires a
+        // dot before replacing the card's displayed site name.
         config.blocked
-            .filter { it.contains('.') && matches(name, it) }
+            .filter { matches(name, it) }
             .maxByOrNull { it.length }
             ?.let { return Decision(Action.SINK, reason = "blocked_domain:$it") }
         config.categories.entries.firstOrNull { matches(name, it.key) }?.let { return Decision(Action.SINK, reason = "category:${it.value}") }

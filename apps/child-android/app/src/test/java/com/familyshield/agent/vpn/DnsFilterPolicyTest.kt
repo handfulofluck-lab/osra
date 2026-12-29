@@ -256,9 +256,13 @@ class DnsFilterPolicyTest {
     }
 
     @Test
-    fun `dotless blocked rule is ignored in decide and blockedAlertSubject (#2519)`() {
+    fun `dotless blocked rule still blocks in decide while blockedAlertSubject keeps the queried host (#2519)`() {
         val c = Config(blockedDomains = listOf("com", "youtube.com"))
-        assertEquals(Action.FORWARD, DnsFilterPolicy.decide("example.com", c).action)
+        val dotlessMatch = DnsFilterPolicy.decide("example.com", c)
+        assertEquals(Action.SINK, dotlessMatch.action)
+        assertEquals("blocked_domain:com", dotlessMatch.reason)
+        assertEquals("example.com", DnsFilterPolicy.blockedAlertSubject("example.com", dotlessMatch.reason))
+        // Longer dotted rule still beats the shorter dotless rule regardless of order.
         assertEquals("blocked_domain:youtube.com", DnsFilterPolicy.decide("www.youtube.com", c).reason)
         assertEquals("www.youtube.com", DnsFilterPolicy.blockedAlertSubject("www.youtube.com", "blocked_domain:com"))
     }
