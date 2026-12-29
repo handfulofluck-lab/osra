@@ -507,7 +507,10 @@ export function setupFor(
   if (!parsed.success || at == null) {
     return { reportedAt: null, stale: true, features: {}, missing: [], profiles: null, groups: null };
   }
-  const { client, grants, features, profiles, groups, alwaysOpen, webFilter, preciseLocation, updateStatus, notificationsOffSince } = parsed.data;
+  const { client, grants, features, profiles, groups, alwaysOpen, webFilter, preciseLocation, update, notificationsOffSince } = parsed.data;
+  // #2287: of all the updater's failures, only this one is something the parent can put right.
+  const windowsTooOld = client.app === "agent-desktop" && update?.failureCode === "windows_too_old";
+  const updateStatus = windowsTooOld ? "windows_too_old" : parsed.data.updateStatus;
   const shownFeatures: Partial<Record<FeatureKey, string>> = {};
   for (const [feature, state] of Object.entries(features)) {
     // #1108: not a protection to show as on or off, and a Parent build that predates it would print the raw key.

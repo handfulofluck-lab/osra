@@ -241,7 +241,7 @@ export function registerRealtime(app: FastifyInstance) {
     return { ticket, expiresIn: 60 };
   });
 
-  // NOTE: @fastify/websocket v10 passes the ws.WebSocket directly (older versions
+  // NOTE: @fastify/websocket passes the ws.WebSocket directly since v10 (older versions
   // passed a connection object with a `.socket` property).
   app.get(
     "/v1/ws",

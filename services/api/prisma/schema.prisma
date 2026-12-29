@@ -160,6 +160,9 @@ model Parent {
   phoneNumber     String?
   phoneVerifiedAt DateTime?
   mfaSmsEnabled   Boolean      @default(false)
+  /// #2027: the language this parent's app shows (`en`, `ar`, `tr`, `ur`, `id`, `ms` or `fr`), taken from
+  /// `Accept-Language`. An SOS email or text uses it. Null: not known yet, so both English and Arabic go out.
+  language        String?
   /// ADR-0032 / roadmap 2.7: the parent's sessions version, the durable record behind
   /// `auth:session-version:<parentId>`. Every revocation of this parent's sessions increments it;
   /// Redis is a cache of this column and is rebuilt from it on a miss. `default(0)` means "nothing
@@ -1041,7 +1044,10 @@ model DigestPrefs {
   dailyEmail  Boolean  @default(true)
   weeklyEmail Boolean  @default(true)
   pushEnabled Boolean  @default(true)
+  /// Empty: every parent of the family.
   emails      String[] @default([])
+  /// After a restore the list may be longer than the family's last choice. Nobody gets a digest until the owner saves one.
+  recipientsUnknown Boolean @default(false)
 }
 
 /// Roadmap 2.7 (osra-security#2): an address that is not a parent of the family has to confirm before a
@@ -1244,6 +1250,15 @@ model DeviceClientBuild {
   @@index([deviceId, seq])
 }
 
+/// #2027: what this month's texts cost by our own estimate, in millionths of a US dollar, for all families
+/// together. One row per UTC month ("2026-12"). No family, parent or number. See `lib/sms/spend.ts`.
+model SmsSpend {
+  month        String    @id
+  micro        BigInt
+  /// When the limit first stopped an SOS text this month. Set once, so the team is alarmed once.
+  sosRefusedAt DateTime? @db.Timestamptz(3)
+}
+
 /// #2031 "Ask for help" (ADR-0081): a message the child wrote and sent by hand. Deleted for real by the
 /// child ("take back"), by a parent, or after 30 days. `messageEncrypted` is a snippet-vault payload.
 /// `recipientIds` are the owner and co-parents whose names the child saw before sending; nobody else reads it.
@@ -1263,4 +1278,37 @@ model HelpRequest {
   @@index([childId, createdAt])
   @@index([createdAt])
   @@map("help_requests")
+}
+
+/// What has to be done again after a restore from a backup. Written only by the triggers of migration 0107, copied out of
+/// the database and then deleted by `lib/restoreRecord.ts`. No name, address, text or hash.
+model RestoreAct {
+  id        String   @id @default(dbgenerated("gen_random_uuid()"))
+  seq       BigInt   @unique @default(autoincrement())
+  kind      String
+  subjectId String
+  detail    Json     @default("{}")
+  at        DateTime @default(dbgenerated("clock_timestamp()")) @db.Timestamptz(3)
+}
+
+/// One row: the newest file of that record this database knows (an older number than outside means: restored), the address
+/// of this database (a copy has another one), and the last restore it was repaired for.
+model RestoreRecordState {
+  id        Int       @id @default(1)
+  lastFile  Int       @default(0)
+  lastHash  String    @default("")
+  sealedAt  DateTime? @db.Timestamptz(3)
+  /// Every act committed before this moment is outside. A full file with more acts waiting doesn't move it.
+  completeTo DateTime? @db.Timestamptz(3)
+  /// The record this database belongs to. It never writes into another one.
+  bucket    String    @default("")
+  home      String    @default("")
+  /// Written every minute by a running server, with the database's clock. A database from a backup carries an old one.
+  aliveAt   DateTime? @db.Timestamptz(3)
+  restoreId String    @default("")
+  /// When the database before the last restore was lost, and when a server first opened after it.
+  lostAt    DateTime? @db.Timestamptz(3)
+  openedAt  DateTime? @db.Timestamptz(3)
+  /// After the last restore: the children whose parents have to look at something again, by kind of act (`lookAgain`).
+  lookAgain Json      @default("{}")
 }

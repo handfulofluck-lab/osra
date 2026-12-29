@@ -1,15 +1,20 @@
+import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { authHeader, buildApp, prismaMock, resetPrismaMock } from "./helpers.js";
 
 const fakeRedisStore = new Map<string, string>();
+async function redisGet(key: string): Promise<string | null> {
+  return fakeRedisStore.get(key) ?? null;
+}
+async function redisSet(key: string, value: string, ...args: unknown[]): Promise<string | null> {
+  if (args.includes("NX") && fakeRedisStore.has(key)) return null;
+  fakeRedisStore.set(key, value);
+  return "OK";
+}
 const fakeRedis = {
-  get: vi.fn(async (key: string) => fakeRedisStore.get(key) ?? null),
-  set: vi.fn(async (key: string, value: string, ...args: unknown[]) => {
-    const hasNx = args.includes("NX");
-    if (hasNx && fakeRedisStore.has(key)) return null;
-    fakeRedisStore.set(key, value);
-    return "OK";
-  }),
+  get: vi.fn(redisGet),
+  set: vi.fn(redisSet),
   incr: vi.fn(async (key: string) => {
     const next = Number(fakeRedisStore.get(key) ?? "0") + 1;
     fakeRedisStore.set(key, String(next));
@@ -49,7 +54,7 @@ import {
 } from "../src/lib/push/notify.js";
 import type { PushMessage, PushProvider, PushResult } from "../src/lib/push/types.js";
 import { ConsoleEmailSender, setEmailSender, type EmailMessage, type EmailSender } from "../src/lib/email/index.js";
-import { sosAlertEmail } from "../src/lib/email/templates.js";
+import { SUPPORTED_EMAIL_LOCALES, sosAlertEmail } from "../src/lib/email/templates.js";
 import {
   DisabledSmsSender,
   maskPhoneNumber,
@@ -70,9 +75,15 @@ import {
   readSosDeliveryMetadata,
   resetSosDeliveryFallbackState,
   setSosPhoneResolver,
+  sosSmsHourlyCap,
 } from "../src/lib/sosDelivery.js";
 import { raiseAlertOnce } from "../src/lib/alerts.js";
-import { runSosReminderSweep } from "../src/jobs/sosReminder.js";
+import {
+  SOS_REPEAT_BLOCKED_EVENT,
+  SOS_REPEAT_MISSED_EVENT,
+  resetSosReminderStateForTest,
+  runSosReminderSweep,
+} from "../src/jobs/sosReminder.js";
 import { alertsRoutes } from "../src/routes/alerts.js";
 import { signV2 } from "../src/lib/internalAuth.js";
 import { publishFamilyEvent } from "../src/realtime/gateway.js";
@@ -136,14 +147,17 @@ describe("Item 10 server: SOS push, email, SMS seam, and persistent reminder unt
     setSmsSender(null);
     setSosPhoneResolver(null);
     delete process.env.APNS_CRITICAL_ALERTS_ENABLED;
+    process.env.SOS_SMS_ENABLED = "true";
     delete process.env.SOS_SMS_HOURLY_CAP_PER_FAMILY;
     delete process.env.SOS_REMINDER_INTERVAL_SECONDS;
+    resetSosReminderStateForTest();
     delete process.env.SOS_REMINDER_MAX_ATTEMPTS;
     delete process.env.SOS_REMINDER_MAX_WINDOW_MINUTES;
     process.env.INTERNAL_HMAC_SECRET = "sos-test-secret";
   });
 
   afterEach(() => {
+    delete process.env.SOS_SMS_ENABLED;
     setPushProviders(null);
     setEmailSender(null);
     setSmsSender(null);
@@ -237,8 +251,8 @@ describe("Item 10 server: SOS push, email, SMS seam, and persistent reminder unt
         createdAt: "2026-11-29T00:10:00.000Z",
         metadata: { lat: 25.27698, lng: 55.29624 },
       },
-      '<b>Nadia & "Co"</b>',
-      { APP_PUBLIC_URL: "https://app.osratech.com", SOS_SMS_HOURLY_CAP_PER_FAMILY: "2" },
+      '<b>Nadia&"Co"</b>',
+      { APP_PUBLIC_URL: "https://app.osratech.com", SOS_SMS_ENABLED: "true", SOS_SMS_HOURLY_CAP_PER_FAMILY: "2" },
     );
     logSpy.mockRestore();
 
@@ -250,7 +264,7 @@ describe("Item 10 server: SOS push, email, SMS seam, and persistent reminder unt
     const ownerMail = emailSender.sent.find((m) => m.to === "owner@example.invalid")!;
     expect(ownerMail.idempotencyKey).toBe("sos-email:sos-alert-1:owner-1");
     expect(ownerMail.text).toContain("25.27698, 55.29624");
-    expect(ownerMail.html).toContain("&lt;b&gt;Nadia &amp; &quot;Co&quot;&lt;/b&gt;");
+    expect(ownerMail.html).toContain("&lt;b&gt;Nadia&amp;&quot;Co&quot;&lt;/b&gt;");
     expect(ownerMail.html).not.toContain("<b>Nadia");
 
     const guardLocMail = emailSender.sent.find((m) => m.to === "guard-loc@example.invalid")!;
@@ -393,6 +407,7 @@ describe("Item 10 server: SOS push, email, SMS seam, and persistent reminder unt
     };
 
     prismaMock.alert.findMany.mockResolvedValue([activeRow]);
+    prismaMock.alert.findUnique.mockResolvedValue(activeRow);
     prismaMock.alert.updateMany.mockResolvedValue({ count: 1 });
     prismaMock.parent.findMany.mockResolvedValue([{ id: "p-1", sessionVersion: 0 }]);
     prismaMock.parentPushToken.findMany.mockResolvedValue([
@@ -426,10 +441,272 @@ describe("Item 10 server: SOS push, email, SMS seam, and persistent reminder unt
       metadata: nextSosReminderMetadata(initialMeta, "2026-11-29T00:02:00.000Z", VALID_UUID_2),
     };
     prismaMock.alert.findMany.mockResolvedValue([seq2Row]);
+    prismaMock.alert.findUnique.mockResolvedValueOnce(seq2Row).mockResolvedValue({ ...seq2Row, acknowledged: true });
     prismaMock.alert.updateMany.mockResolvedValue({ count: 0 });
     const afterConcurrentAck = await runSosReminderSweep(new Date("2026-11-29T00:04:05.000Z"));
     expect(afterConcurrentAck.pushed).toHaveLength(0);
     expect(push.sent).toHaveLength(1);
+  });
+
+  /** An SOS at 00:00 that nobody dismisses, swept every 30 seconds until `untilMinute` like the real job. */
+  type SweepOptions = {
+    dismissedAt?: number;
+    raisedBeforeDeploy?: boolean;
+    offsetSeconds?: number;
+    /** The server does not run in these minutes. */
+    down?: (minute: number) => boolean;
+    /** Redis refuses in these minutes. */
+    redisDown?: (minute: number) => boolean;
+    /** What the fresh read right before a repeat finds. */
+    read?: (minute: number) => "open" | "dismissed" | "held" | "gone" | "fails";
+    /** The server was lost at the first minute and opened from a backup at the second, with an empty Redis. */
+    restored?: [lost: number, opened: number];
+  };
+  async function sweepSos(untilMinute: number, options: SweepOptions = {}) {
+    const { dismissedAt = Infinity, offsetSeconds = 0, down = () => false, redisDown = () => false, read = () => "open", restored } = options;
+    const start = Date.parse("2026-11-29T00:00:00.000Z");
+    let minute = 0;
+    const row = {
+      id: "sos-long-1",
+      childId: "child-1",
+      severity: "critical",
+      category: "sos",
+      title: "SOS",
+      body: "SOS pressed",
+      acknowledged: false,
+      heldDuringSetup: false,
+      createdAt: new Date(start),
+      metadata: initialSosMetadata({}, new Date(start).toISOString(), VALID_UUID_1) as Record<string, unknown>,
+      child: { familyId: "fam-1", displayName: "Lina Haddad" },
+    };
+    if (options.raisedBeforeDeploy) delete row.metadata.sosPlan;
+    prismaMock.alert.findMany.mockImplementation(async (args: { where: { createdAt: { gte: Date } } }) =>
+      minute < dismissedAt && row.createdAt >= args.where.createdAt.gte ? [{ ...row }] : [],
+    );
+    prismaMock.alert.updateMany.mockImplementation(async (args: { data: { metadata: Record<string, unknown> } }) => {
+      row.metadata = args.data.metadata;
+      return { count: 1 };
+    });
+    prismaMock.alert.findUnique.mockImplementation(async () => {
+      const found = read(minute);
+      if (found === "fails") throw new Error("read_failed");
+      return found === "gone" ? null : { ...row, acknowledged: found === "dismissed", heldDuringSetup: found === "held" };
+    });
+    prismaMock.parent.findMany.mockResolvedValue([
+      { id: "p-1", email: "p1@example.invalid", role: "owner", permissions: [], phoneNumber: "+971501112233", phoneVerifiedAt: new Date(start) },
+    ]);
+    const missed: string[] = [];
+    const blocked: string[] = [];
+    vi.spyOn(console, "error").mockImplementation((line: unknown) => {
+      const event = JSON.parse(String(line));
+      if (event.event === SOS_REPEAT_BLOCKED_EVENT) {
+        expect(Object.keys(event)).toEqual(["event", "channel", "dueMinute"]);
+        blocked.push(`${event.channel}:${event.dueMinute}@${minute}`);
+        return;
+      }
+      expect(event.event).toBe(SOS_REPEAT_MISSED_EVENT);
+      missed.push(`${event.channel}:${event.dueMinute}@${minute}`);
+    });
+    const pushMinutes: number[] = [];
+    const followUps: string[] = [];
+    for (let ms = offsetSeconds * 1000; ms <= untilMinute * 60_000; ms += 30_000) {
+      minute = ms / 60_000;
+      if (down(minute) || (restored && minute > restored[0] && minute < restored[1])) continue;
+      if (restored && minute === restored[1]) {
+        fakeRedisStore.clear();
+        const [lostAt, openedAt] = restored.map((m) => new Date(start + m * 60_000));
+        prismaMock.restoreRecordState.findUnique.mockResolvedValue({ lostAt, openedAt });
+      }
+      if (redisDown(minute)) {
+        fakeRedis.get.mockRejectedValueOnce(new Error("redis_down"));
+        fakeRedis.set.mockRejectedValueOnce(new Error("redis_down"));
+      }
+      const run = await runSosReminderSweep(new Date(start + ms));
+      fakeRedis.get.mockReset().mockImplementation(redisGet);
+      fakeRedis.set.mockReset().mockImplementation(redisSet);
+      for (const _ of run.pushed) pushMinutes.push(minute);
+      for (const f of run.followUps) followUps.push(`${f.channel}${f.attempt}@${minute}`);
+    }
+    return { pushMinutes, followUps, missed, blocked };
+  }
+
+  // Mutants: count from the last repeat (a late sweep then moves every later one), or start one after 24 hours.
+  it.each([0, 15, 29])(
+    "repeats the app alert 30 times in the first hour and 91 times until 23:45 h, with the timer %i s off (#2027)",
+    async (offsetSeconds) => {
+      const { pushMinutes, missed } = await sweepSos(25 * 60, { offsetSeconds });
+      const dueMinutes = pushMinutes.map((minute) => Math.round(minute - offsetSeconds / 60));
+      expect(dueMinutes.slice(0, 30)).toEqual(Array.from({ length: 30 }, (_, i) => (i + 1) * 2));
+      expect(dueMinutes.slice(30)).toEqual(Array.from({ length: 91 }, (_, i) => 60 + (i + 1) * 15));
+      expect(missed).toEqual([]);
+    },
+  );
+
+  // Mutant: send one alert for each time that was missed, or move the later ones.
+  it("sends one app alert for all the times missed in an outage (#2027)", async () => {
+    const { pushMinutes } = await sweepSos(95, { down: (m) => (m > 54 && m < 59) || (m > 70 && m < 87) });
+    expect(pushMinutes.slice(26)).toEqual([54, 59, 60, 87, 90]);
+  });
+
+  // Mutants: count the time away, send what was sent before again, or call it missed because Redis forgot it.
+  it("goes on where it stopped after a restore, with the same repeats as ever (#2027)", async () => {
+    const away = 180;
+    const run = await sweepSos(28 * 60, { restored: [26, 26 + away] });
+    const usual = [...Array.from({ length: 30 }, (_, i) => (i + 1) * 2), ...Array.from({ length: 91 }, (_, i) => 60 + (i + 1) * 15)];
+    expect(run.pushMinutes).toEqual(usual.map((minute) => (minute <= 26 ? minute : minute + away)));
+    expect(run.followUps).toEqual(["sms2@5", "email2@15", `email3@${30 + away}`]);
+    expect(run.missed).toEqual([]);
+  });
+
+  // Mutant: fall back to the row the sweep began with when the fresh read finds nothing or fails.
+  it.each([
+    ["is still open", "open", ["sms2@5", "email2@15", "email3@30"], 15],
+    ["was dismissed", "dismissed", [], 2],
+    ["is held", "held", [], 2],
+    ["is gone", "gone", [], 2],
+    ["cannot be read", "fails", [], 2],
+  ] as const)("repeats only what a fresh read allows: the SOS %s (#2027)", async (_what, found, followUps, pushes) => {
+    const email = new CaptureEmailSender();
+    const sms = new CaptureSmsSender();
+    setEmailSender(email);
+    setSmsSender(sms);
+    const run = await sweepSos(31, { read: (minute) => (minute < 5 ? "open" : found) });
+    expect(run.followUps).toEqual(followUps);
+    expect(run.pushMinutes).toHaveLength(pushes);
+    expect([sms.sent.length, email.sent.length]).toEqual(found === "open" ? [1, 2] : [0, 0]);
+    if (found !== "fails") expect(run.missed).toEqual([]);
+  });
+
+  // Mutant: claim before the read, and the attempt is lost; or keep trying after the parent dismissed it.
+  it("tries again after a failed read, once, and only if the SOS is still open (#2027)", async () => {
+    const open = await sweepSos(12, { read: (m) => (m >= 5 && m < 8 ? "fails" : "open") });
+    expect(open.followUps).toEqual(["sms2@8"]);
+    expect(open.pushMinutes).toEqual([2, 4, 8, 10, 12]);
+    expect(open.missed).toEqual([]);
+    fakeRedisStore.clear();
+    const dismissed = await sweepSos(12, { read: (m) => (m < 5 ? "open" : m < 8 ? "fails" : "dismissed") });
+    expect(dismissed.followUps).toEqual([]);
+    expect(dismissed.pushMinutes).toEqual([2, 4]);
+  });
+
+  // Mutant: try for longer than 10 minutes, or drop an attempt without telling anyone.
+  it("drops a repeat 10 minutes after its due time, alarms once, and still sends the next one (#2027)", async () => {
+    const early = await sweepSos(20, { read: (m) => (m >= 5 && m <= 15.5 ? "fails" : "open") });
+    expect(early.followUps).toEqual(["email2@16"]);
+    expect(early.missed).toEqual(["sms:5@15", "app:6@16"]);
+    expect(early.pushMinutes).toEqual([2, 4, 16, 18, 20]);
+    fakeRedisStore.clear();
+    const late = await sweepSos(95, { read: (m) => (m >= 75 && m < 86 ? "fails" : "open") });
+    expect(late.pushMinutes.slice(29)).toEqual([60, 90]);
+    expect(late.missed).toEqual(["app:75@85"]);
+  });
+
+  // Mutants: clear the mark only when this server saw it at the start, or set it without a look at the claim.
+  it.each(["before the other one sends", "after the other one has sent"])(
+    "a repeat that one server sent is not reported as missed when another could not read the SOS, %s (#2027)",
+    async (order) => {
+      await sweepSos(60);
+      const at = (minute: number) => new Date(Date.parse("2026-11-29T00:00:00.000Z") + minute * 60_000);
+      const lines: string[] = [];
+      vi.spyOn(console, "error").mockImplementation((line: unknown) => void lines.push(String(line)));
+      // sweepSos keeps serving the same row, open and readable.
+      const readOpen = prismaMock.alert.findUnique.getMockImplementation()!;
+      let other: Awaited<ReturnType<typeof runSosReminderSweep>> | undefined;
+      prismaMock.alert.findUnique.mockImplementationOnce(async (args: unknown) => {
+        if (order === "after the other one has sent") {
+          other = await runSosReminderSweep(at(75));
+          throw new Error("read_failed");
+        }
+        prismaMock.alert.findUnique.mockImplementationOnce(async () => {
+          throw new Error("read_failed");
+        });
+        other = await runSosReminderSweep(at(75));
+        return readOpen(args);
+      });
+      const first = await runSosReminderSweep(at(75));
+      expect([...first.pushed, ...other!.pushed]).toHaveLength(1);
+      expect((await runSosReminderSweep(at(90))).pushed).toHaveLength(1);
+      expect(lines).toEqual([]);
+    },
+  );
+
+  // Mutant: stay silent while Redis is away, report every sweep, or report when no repeat is due.
+  it("tells the team while Redis holds the repeats up, at most every 10 minutes (#2027)", async () => {
+    const run = await sweepSos(30, { redisDown: (m) => m >= 4.5 && m < 27 });
+    expect(run.blocked).toEqual(["sms:5@5", "app:14@15", "app:24@25"]);
+    expect(run.pushMinutes).toEqual([2, 4, 27, 28, 30]);
+    // The text was due at 5 and is too late at 27; the email due at 15 is too late as well.
+    expect(run.missed).toEqual(["sms:5@27", "email:15@27"]);
+    expect(run.followUps).toEqual(["email3@30"]);
+    fakeRedisStore.clear();
+    expect((await sweepSos(1.5, { redisDown: () => true })).blocked).toEqual([]);
+  });
+
+  // Mutant: wait for Redis without a limit. The sweep would hang, and nobody would be told.
+  it("does not hang with a Redis that never answers (#2027)", async () => {
+    await sweepSos(0);
+    resetSosReminderStateForTest();
+    const lines: string[] = [];
+    vi.spyOn(console, "error").mockImplementation((line: unknown) => void lines.push(String(line)));
+    fakeRedis.get.mockReturnValueOnce(new Promise(() => undefined));
+    const run = await runSosReminderSweep(new Date("2026-11-29T00:02:00.000Z"));
+    expect(run.pushed).toEqual([]);
+    expect(lines).toEqual([JSON.stringify({ event: SOS_REPEAT_BLOCKED_EVENT, channel: "app", dueMinute: 2 })]);
+  });
+
+  it("the alarms match the events the job writes (#2027)", () => {
+    const tf = readFileSync(
+      fileURLToPath(new URL("../../../infra/terraform/env/sos_repeat_alarms.tf", import.meta.url)),
+      "utf8",
+    );
+    for (const event of [SOS_REPEAT_MISSED_EVENT, SOS_REPEAT_BLOCKED_EVENT]) {
+      expect(tf).toContain(`{ $.event = \\"${event}\\" }`);
+    }
+  });
+
+  // Mutant: give the 24-hour plan to every open SOS. An SOS from yesterday would ring again after the deploy.
+  it("keeps the old, short repeats for an SOS raised before the deploy (#2027)", async () => {
+    const { pushMinutes, followUps } = await sweepSos(25 * 60, { raisedBeforeDeploy: true });
+    expect(pushMinutes).toEqual(Array.from({ length: 11 }, (_, i) => (i + 1) * 2));
+    expect(followUps).toEqual([]);
+  });
+
+  // Mutant: drop the follow-up claim, reuse the first message's key, or send both channels each time.
+  it("sends 3 emails over 30 minutes and 2 texts 5 minutes apart for each SOS (#2027)", async () => {
+    const email = new CaptureEmailSender();
+    const sms = new CaptureSmsSender();
+    setEmailSender(email);
+    setSmsSender(sms);
+    prismaMock.parent.findMany.mockResolvedValue([
+      { id: "p-1", email: "p1@example.invalid", role: "owner", permissions: [], phoneNumber: "+971501112233", phoneVerifiedAt: new Date() },
+    ]);
+    await dispatchSosOutOfBandChannels("fam-1", { id: "sos-long-1", childId: "child-1", category: "sos", metadata: {} }, "Lina Haddad");
+    const { followUps } = await sweepSos(120);
+    expect(followUps).toEqual(["sms2@5", "email2@15", "email3@30"]);
+    expect(sms.sent).toHaveLength(2);
+    expect(sms.sent.every((m) => m.purpose === "sos")).toBe(true);
+    expect(email.sent.map((m) => m.idempotencyKey)).toEqual([
+      "sos-email:sos-long-1:p-1",
+      "sos-email:sos-long-1:p-1:2",
+      "sos-email:sos-long-1:p-1:3",
+    ]);
+  });
+
+  it("stops every channel once a parent dismisses the SOS (#2027)", async () => {
+    const email = new CaptureEmailSender();
+    const sms = new CaptureSmsSender();
+    setEmailSender(email);
+    setSmsSender(sms);
+    const { pushMinutes, followUps } = await sweepSos(60, { dismissedAt: 5 });
+    expect(pushMinutes).toEqual([2, 4]);
+    expect(followUps).toEqual([]);
+    expect(email.sent).toHaveLength(0);
+    expect(sms.sent).toHaveLength(0);
+  });
+
+  it("does not let a setting raise the family's 10 texts an hour (#2027)", async () => {
+    expect(sosSmsHourlyCap({})).toBe(10);
+    expect(sosSmsHourlyCap({ SOS_SMS_HOURLY_CAP_PER_FAMILY: "50" })).toBe(10);
   });
 
   /**
@@ -624,6 +901,7 @@ describe("Item 10 server: SOS push, email, SMS seam, and persistent reminder unt
       child: { familyId: "fam-1", displayName: "Lina" },
     };
     prismaMock.alert.findMany.mockResolvedValue([activeRow]);
+    prismaMock.alert.findUnique.mockResolvedValue(activeRow);
     const outageSweep = await runSosReminderSweep(new Date("2026-11-29T00:05:00.000Z"));
     expect(outageSweep.pushed).toHaveLength(0);
 
@@ -633,7 +911,7 @@ describe("Item 10 server: SOS push, email, SMS seam, and persistent reminder unt
       "fam-outage",
       { id: "sos-o1", childId: "child-1", category: "sos", metadata: {} },
       "Lina",
-      { SOS_SMS_HOURLY_CAP_PER_FAMILY: "1" },
+      { SOS_SMS_ENABLED: "true", SOS_SMS_HOURLY_CAP_PER_FAMILY: "1" },
     );
     expect(first.smsAccepted).toBe(1);
 
@@ -642,7 +920,7 @@ describe("Item 10 server: SOS push, email, SMS seam, and persistent reminder unt
       "fam-outage",
       { id: "sos-o1", childId: "child-1", category: "sos", metadata: {} },
       "Lina",
-      { SOS_SMS_HOURLY_CAP_PER_FAMILY: "1" },
+      { SOS_SMS_ENABLED: "true", SOS_SMS_HOURLY_CAP_PER_FAMILY: "1" },
     );
     expect(dup.smsDeduplicated).toBe(1);
 
@@ -651,7 +929,7 @@ describe("Item 10 server: SOS push, email, SMS seam, and persistent reminder unt
       "fam-outage",
       { id: "sos-o2", childId: "child-1", category: "sos", metadata: {} },
       "Lina",
-      { SOS_SMS_HOURLY_CAP_PER_FAMILY: "1" },
+      { SOS_SMS_ENABLED: "true", SOS_SMS_HOURLY_CAP_PER_FAMILY: "1" },
     );
     expect(capped.smsRateLimited).toBe(1);
     expect(capture.sent).toHaveLength(1);
@@ -688,16 +966,18 @@ describe("Item 10 server: SOS push, email, SMS seam, and persistent reminder unt
     };
 
     prismaMock.alert.findMany.mockResolvedValue([activeRow]);
-    prismaMock.alert.updateMany.mockResolvedValue({ count: 1 });
-    // Simulate Parent A acknowledging AFTER updateMany and BEFORE notifyParentsOfAlert runs:
-    prismaMock.alert.findUnique.mockResolvedValue({ acknowledged: true });
-
+    // Parent A dismisses after the fresh read: the conditional write finds nothing, and the next read says why.
+    prismaMock.alert.findUnique.mockResolvedValueOnce(activeRow).mockResolvedValueOnce({ ...activeRow, acknowledged: true });
+    prismaMock.alert.updateMany.mockResolvedValueOnce({ count: 0 });
     const sweep = await runSosReminderSweep(new Date("2026-11-29T00:03:00.000Z"));
-    // Push was suppressed by the post-publish ack re-check.
     expect(sweep.pushed).toHaveLength(0);
     expect(push.sent).toHaveLength(0);
+    expect(publishFamilyEvent).not.toHaveBeenCalled();
 
-    // Capture the minimal in-flight `sos_reminder` event that left before ack settled.
+    // Capture the minimal event of a repeat that was already on its way when the SOS was dismissed.
+    prismaMock.alert.findUnique.mockResolvedValue(activeRow);
+    prismaMock.alert.updateMany.mockResolvedValue({ count: 1 });
+    await runSosReminderSweep(new Date("2026-11-29T00:04:00.000Z"));
     expect(publishFamilyEvent).toHaveBeenCalledTimes(1);
     const [, publishedEvent] = vi.mocked(publishFamilyEvent).mock.calls[0];
     expect(publishedEvent.type).toBe("sos_reminder");
@@ -774,7 +1054,7 @@ describe("Item 10 server: SOS push, email, SMS seam, and persistent reminder unt
           `fam-syn-${i}`,
           { id: `sos-syn-${i}`, childId: "c-1", category: "sos", metadata: {} },
           "Lina",
-          { SOS_SMS_HOURLY_CAP_PER_FAMILY: "1" },
+          { SOS_SMS_ENABLED: "true", SOS_SMS_HOURLY_CAP_PER_FAMILY: "1" },
         );
         expect(res.smsAccepted).toBe(1);
       }
@@ -785,7 +1065,7 @@ describe("Item 10 server: SOS push, email, SMS seam, and persistent reminder unt
         "fam-syn-overflow",
         { id: "sos-syn-overflow", childId: "c-1", category: "sos", metadata: {} },
         "Lina",
-        { SOS_SMS_HOURLY_CAP_PER_FAMILY: "1" },
+        { SOS_SMS_ENABLED: "true", SOS_SMS_HOURLY_CAP_PER_FAMILY: "1" },
       );
       expect(overflow.smsAccepted).toBe(0);
       expect(overflow.smsDeduplicated + overflow.smsRateLimited).toBe(1);
@@ -798,7 +1078,7 @@ describe("Item 10 server: SOS push, email, SMS seam, and persistent reminder unt
         "fam-syn-0",
         { id: "sos-syn-0", childId: "c-1", category: "sos", metadata: {} },
         "Lina",
-        { SOS_SMS_HOURLY_CAP_PER_FAMILY: "1" },
+        { SOS_SMS_ENABLED: "true", SOS_SMS_HOURLY_CAP_PER_FAMILY: "1" },
       );
       expect(replay0.smsAccepted).toBe(0);
       expect(replay0.smsDeduplicated).toBe(1);
@@ -809,7 +1089,7 @@ describe("Item 10 server: SOS push, email, SMS seam, and persistent reminder unt
         "fam-syn-overflow",
         { id: "sos-syn-overflow-after", childId: "c-1", category: "sos", metadata: {} },
         "Lina",
-        { SOS_SMS_HOURLY_CAP_PER_FAMILY: "1" },
+        { SOS_SMS_ENABLED: "true", SOS_SMS_HOURLY_CAP_PER_FAMILY: "1" },
       );
       expect(afterExpiry.smsAccepted).toBe(1);
       expect(sms.sent).toHaveLength(FALLBACK_MAX_ENTRIES + 1);
@@ -824,14 +1104,14 @@ describe("Item 10 server: SOS push, email, SMS seam, and persistent reminder unt
           `fam-b-${i}`,
           { id: `sos-b-${i}`, childId: "c-1", category: "sos", metadata: {} },
           "Lina",
-          { SOS_SMS_HOURLY_CAP_PER_FAMILY: "1" },
+          { SOS_SMS_ENABLED: "true", SOS_SMS_HOURLY_CAP_PER_FAMILY: "1" },
         );
       }
       const budgetOverflow = await dispatchSosOutOfBandChannels(
         "fam-b-overflow",
         { id: "sos-b-overflow", childId: "c-1", category: "sos", metadata: {} },
         "Lina",
-        { SOS_SMS_HOURLY_CAP_PER_FAMILY: "1" },
+        { SOS_SMS_ENABLED: "true", SOS_SMS_HOURLY_CAP_PER_FAMILY: "1" },
       );
       expect(budgetOverflow.smsAccepted).toBe(0);
       expect(budgetOverflow.smsRateLimited).toBe(1);
@@ -840,7 +1120,7 @@ describe("Item 10 server: SOS push, email, SMS seam, and persistent reminder unt
         "fam-b-0",
         { id: "sos-b-0-second", childId: "c-1", category: "sos", metadata: {} },
         "Lina",
-        { SOS_SMS_HOURLY_CAP_PER_FAMILY: "1" },
+        { SOS_SMS_ENABLED: "true", SOS_SMS_HOURLY_CAP_PER_FAMILY: "1" },
       );
       expect(retainedFirst.smsAccepted).toBe(0);
       expect(retainedFirst.smsRateLimited).toBe(1);
@@ -851,7 +1131,7 @@ describe("Item 10 server: SOS push, email, SMS seam, and persistent reminder unt
         "fam-b-overflow",
         { id: "sos-b-overflow-after", childId: "c-1", category: "sos", metadata: {} },
         "Lina",
-        { SOS_SMS_HOURLY_CAP_PER_FAMILY: "1" },
+        { SOS_SMS_ENABLED: "true", SOS_SMS_HOURLY_CAP_PER_FAMILY: "1" },
       );
       expect(budgetAfterHour.smsAccepted).toBe(1);
     } finally {
@@ -869,7 +1149,7 @@ describe("Item 10 server: SOS push, email, SMS seam, and persistent reminder unt
       childName: "Lina",
       triggeredAtIso: "2026-11-29T13:05:12.000Z",
       timeZone: "Asia/Dubai",
-      location: { lat: 25.11, lng: 55.2 },
+      location: { lat: 25.11, lng: 55.2, takenAt: new Date("2026-11-28T21:30:00.000Z") },
       link: "https://app.osratech.com/dashboard",
     });
 
@@ -885,6 +1165,10 @@ describe("Item 10 server: SOS push, email, SMS seam, and persistent reminder unt
     expect(email.text).toContain("افتح تطبيق أسرة فورًا لترى التنبيه، ثم أغلقه بعد الاطمئنان على طفلك.");
     expect(email.subject).toContain("نداء استغاثة من \u2068Lina\u2069");
 
+    // The position is dated: 21:30 UTC the day before is 01:30 on the 29th in Dubai.
+    expect(email.text).toContain("Position from 29 Nov 2026, 01:30 (Asia/Dubai).");
+    expect(email.text).toMatch(/وقت تحديد الموقع: 29 نوفمبر 2026.*01:30 بتوقيت Asia\/Dubai\./);
+
     // Guardian without location permission gets zero map URL / coordinates.
     const noLoc = sosAlertEmail("guardian@example.invalid", {
       childName: "",
@@ -894,21 +1178,196 @@ describe("Item 10 server: SOS push, email, SMS seam, and persistent reminder unt
       link: "https://app.osratech.com/dashboard",
     });
     expect(noLoc.text).not.toContain("maps.google.com");
+    expect(noLoc.text).not.toContain("osition");
     expect(noLoc.text).not.toContain("(UTC)");
     expect(noLoc.subject).toBe("OSRA SOS: your child needs help · نداء استغاثة من طفلك");
 
     // SMS separates EN and AR with newline, uses map link, and uses Arabic fallback when name missing.
-    const smsWithLoc = buildSosSmsBody({ childName: "Lina", location: { lat: 25.11, lng: 55.2 } });
+    const smsWithLoc = buildSosSmsBody({
+      childName: "Lina",
+      location: { lat: 25.11, lng: 55.2, takenAt: new Date("2026-11-29T10:05:00.000Z") },
+      timeZone: "Asia/Dubai",
+      now: new Date("2026-11-29T13:05:12.000Z"),
+    });
     const [smsEn, smsAr] = smsWithLoc.split("\n");
-    expect(smsEn).toBe("OSRA SOS: Lina needs help. Location: https://maps.google.com/?q=25.11000,55.20000 Open OSRA now.");
+    expect(smsEn).toBe("OSRA SOS: Lina needs help. Location at 14:05: https://maps.google.com/?q=25.11000,55.20000 Open OSRA now.");
     expect(smsAr).toBe(
-      "استغاثة من تطبيق أسرة: ضغط \u2068Lina\u2069 على زر الاستغاثة. الموقع: https://maps.google.com/?q=25.11000,55.20000 افتح تطبيق أسرة الآن.",
+      "استغاثة من \u2068Lina\u2069 عبر تطبيق أسرة. الموقع المسجَّل في 14:05: https://maps.google.com/?q=25.11000,55.20000 افتح التطبيق الآن.",
     );
 
     const smsNoName = buildSosSmsBody({ childName: "   ", location: null });
     expect(smsNoName).toBe(
-      "OSRA SOS: Your child needs help. Open OSRA now.\nاستغاثة من تطبيق أسرة: ضغط طفلك على زر الاستغاثة. افتح تطبيق أسرة الآن.",
+      "OSRA SOS: Your child needs help. Open OSRA now.\nاستغاثة من طفلك عبر تطبيق أسرة. افتح التطبيق الآن.",
     );
+  });
+
+  /**
+   * #2027: the phone comes from the parent row, not from a replaced resolver. The mock honours `select`, as the
+   * database does. Mutant: drop `phoneNumber` or `phoneVerifiedAt` from the select, and no SOS text is ever sent.
+   */
+  it("texts the verified number stored on the parent, and never an unverified one", async () => {
+    const sms = new CaptureSmsSender();
+    setSmsSender(sms);
+    setEmailSender(new CaptureEmailSender());
+    const rows: Array<Record<string, unknown>> = [
+      { id: "p1", email: "a@example.invalid", role: "owner", permissions: [], phoneNumber: "+971501112233", phoneVerifiedAt: new Date() },
+      { id: "p2", email: "b@example.invalid", role: "co-parent", permissions: [], phoneNumber: "+971504445566", phoneVerifiedAt: null },
+    ];
+    prismaMock.parent.findMany.mockImplementation(async (args: { select: Record<string, boolean> }) =>
+      rows.map((row) => Object.fromEntries(Object.entries(row).filter(([key]) => args.select[key]))),
+    );
+    const outcome = await dispatchSosOutOfBandChannels(
+      "fam-1",
+      { id: "sos-real-phone", childId: "c1", category: "sos", metadata: {} },
+      "Lina",
+    );
+    expect(sms.sent.map((m) => m.to)).toEqual(["+971501112233"]);
+    expect(outcome.smsAccepted).toBe(1);
+    expect(outcome.smsSkippedNoPhone).toBe(1);
+  });
+
+  /** Mutant: ignore `language`, drop it from the select, or put the map link in a text to Turkey. */
+  it("writes the SOS email and text in the parent's own language, and sends no link to a Turkish number", async () => {
+    const sms = new CaptureSmsSender();
+    const email = new CaptureEmailSender();
+    setSmsSender(sms);
+    setEmailSender(email);
+    const verified = { role: "owner", permissions: [], phoneVerifiedAt: new Date() };
+    const rows: Array<Record<string, unknown>> = [
+      { ...verified, id: "fr", email: "fr@example.invalid", phoneNumber: "+33612345678", language: "fr" },
+      { ...verified, id: "tr", email: "tr@example.invalid", phoneNumber: "+905321234567", language: "tr" },
+      { ...verified, id: "none", email: "none@example.invalid", phoneNumber: "+971501112233", language: null },
+    ];
+    prismaMock.parent.findMany.mockImplementation(async (args: { select: Record<string, boolean> }) =>
+      rows.map((row) => Object.fromEntries(Object.entries(row).filter(([key]) => args.select[key]))),
+    );
+    await dispatchSosOutOfBandChannels(
+      "fam-1",
+      { id: "sos-lang", childId: "c1", category: "sos", metadata: { lat: 25.11, lng: 55.2, ageSeconds: 0 } },
+      "Lina",
+    );
+    const text = (to: string) => sms.sent.find((m) => m.to === to)!.body;
+    const link = "https://maps.google.com/?q=25.11000,55.20000";
+    expect(text("+33612345678")).toMatch(
+      /^SOS OSRA : Lina a besoin d'aide\. Position \(\d\d:\d\d UTC\) : https:\S+ Ouvrez OSRA maintenant\.$/,
+    );
+    expect(text("+33612345678")).toContain(link);
+    expect(text("+905321234567")).toBe("OSRA SOS: Lina yardım istiyor. Yerini görmek için OSRA’yı açın.");
+    expect(text("+971501112233").split("\n")).toHaveLength(2);
+    const mail = (to: string) => email.sent.find((m) => m.to === to)!;
+    expect(mail("fr@example.invalid").subject).toBe("SOS OSRA : \u2068Lina\u2069 a besoin d’aide");
+    expect(mail("tr@example.invalid").text).toContain(link);
+    expect(mail("none@example.invalid").subject).toContain(" · ");
+  });
+
+  // Mutant: count back from any age. The email then throws on the date, and the parent gets no SOS email.
+  it("still sends the email and the text when the age of the position is impossible (#2036)", async () => {
+    const sms = new CaptureSmsSender();
+    const email = new CaptureEmailSender();
+    setSmsSender(sms);
+    setEmailSender(email);
+    setSosPhoneResolver(() => "+971501112233");
+    prismaMock.parent.findMany.mockResolvedValue([
+      { id: "p1", email: "a@example.invalid", role: "owner", permissions: [], language: "en" },
+    ]);
+    const outcome = await dispatchSosOutOfBandChannels(
+      "fam-1",
+      { id: "sos-age", childId: "c1", category: "sos", metadata: { lat: 25.11, lng: 55.2, ageSeconds: 10_000_000_000_000 } },
+      "Lina",
+    );
+    expect(outcome).toMatchObject({ emailSent: 1, emailFailed: 0, smsAccepted: 1 });
+    expect(email.sent[0].text).toContain("The time of this position is not known.");
+    expect(sms.sent[0].body).toBe("OSRA SOS: Lina needs help. Open OSRA to see where.");
+  });
+
+  // Mutant: name the child without looking at the family, or let that look-up stop the SOS.
+  it("tells two children with the same first name apart, and never waits for it (#2027)", async () => {
+    const send = async (id: string) => {
+      const sms = new CaptureSmsSender();
+      const email = new CaptureEmailSender();
+      setSmsSender(sms);
+      setEmailSender(email);
+      setSosPhoneResolver(() => "+971501112233");
+      prismaMock.parent.findMany.mockResolvedValue([
+        { id: "p1", email: "a@example.invalid", role: "owner", permissions: [], language: "en" },
+      ]);
+      await dispatchSosOutOfBandChannels("fam-1", { id, childId: "c1", category: "sos", metadata: {} }, "Mohammed Ali Hassan");
+      return [sms.sent[0].body, email.sent[0].subject];
+    };
+    const family = [{ id: "c1", displayName: "Mohammed Ali Hassan" }, { id: "c2", displayName: "Mohammed Omar Hassan" }];
+    prismaMock.child.findMany.mockResolvedValue(family);
+    for (const text of await send("sos-brothers")) expect(text).toMatch(/Mohammed Ali(?! Hassan)/);
+    prismaMock.child.findMany.mockResolvedValue(family.slice(0, 1));
+    for (const text of await send("sos-only-child")) expect(text).not.toContain("Ali");
+    prismaMock.child.findMany.mockRejectedValue(new Error("db_down"));
+    for (const text of await send("sos-family-fails")) expect(text).toMatch(/Mohammed(?! Ali)/);
+    prismaMock.child.findMany.mockReturnValue(new Promise(() => undefined));
+    for (const text of await send("sos-family-hangs")) expect(text).toMatch(/Mohammed(?! Ali)/);
+    prismaMock.child.findMany.mockResolvedValue([]);
+  });
+
+  /** Mutant: default the switch to on, or accept any value but "true". */
+  it("sends no SOS text while SOS_SMS_ENABLED is off, and still emails", async () => {
+    const sms = new CaptureSmsSender();
+    const email = new CaptureEmailSender();
+    setSmsSender(sms);
+    setEmailSender(email);
+    setSosPhoneResolver(() => "+971501112233");
+    prismaMock.parent.findMany.mockResolvedValue([
+      { id: "p1", email: "a@example.invalid", role: "owner", permissions: [] },
+    ]);
+    for (const [i, value] of [undefined, "false", "1", "TRUE"].entries()) {
+      const outcome = await dispatchSosOutOfBandChannels(
+        "fam-1",
+        { id: `sos-off-${i}`, childId: "c1", category: "sos", metadata: {} },
+        "Lina",
+        { SOS_SMS_ENABLED: value },
+      );
+      expect(outcome.smsDisabled).toBe(1);
+      expect(outcome.emailSent).toBe(1);
+    }
+    expect(sms.sent).toHaveLength(0);
+    expect(email.sent).toHaveLength(4);
+  });
+
+  // Mutant: send an undated link, or tell a guardian without the permission that there is a place.
+  it("dates every position, and sends one it cannot date to the app instead (#2027)", () => {
+    const now = new Date("2026-12-23T12:00:00.000Z");
+    const at = (takenAt: Date | null, timeZone: string | null = "Asia/Dubai", mayCarryLink = true) =>
+      buildSosSmsBody({ childName: "Lina", location: { lat: 25.11, lng: 55.2, takenAt }, timeZone, now, mayCarryLink }, "en");
+    expect(at(new Date("2026-12-23T10:05:00.000Z"))).toContain("Location at 14:05: https://");
+    expect(at(new Date("2026-12-22T10:05:00.000Z"))).toContain("Location at 22 Dec, 14:05: https://");
+    expect(at(new Date("2026-12-23T10:05:00.000Z"), null)).toContain("Location at 10:05 UTC: https://");
+    const arabic = (takenAt: Date, timeZone: string | null) =>
+      buildSosSmsBody({ childName: "لينا", location: { lat: 25.11, lng: 55.2, takenAt }, timeZone, now }, "ar");
+    expect(arabic(new Date("2026-12-22T10:05:00.000Z"), "Asia/Dubai")).toContain("الموقع المسجَّل في 22 ديسمبر، 14:05: https://");
+    expect(arabic(new Date("2026-12-23T10:05:00.000Z"), null)).toContain("الموقع المسجَّل في 10:05 بتوقيت UTC: https://");
+    const inApp = "OSRA SOS: Lina needs help. Open OSRA to see where.";
+    expect(at(null)).toBe(inApp);
+    expect(at(new Date("2026-12-23T10:05:00.000Z"), "Asia/Dubai", false)).toBe(inApp);
+    expect(buildSosSmsBody({ childName: "Lina", location: null }, "en")).toBe("OSRA SOS: Lina needs help. Open OSRA now.");
+  });
+
+  /** Mutant: ignore the locale, leave a placeholder unfilled, or add a letter that turns English into a longer text. */
+  it("writes the SOS text in each of the seven languages, one line, with the name and map link", () => {
+    const opts = {
+      childName: "Lina",
+      location: { lat: 25.11, lng: 55.2, takenAt: new Date("2026-12-22T10:05:00.000Z") },
+      now: new Date("2026-12-23T12:00:00.000Z"),
+    };
+    const all = SUPPORTED_EMAIL_LOCALES.map((lang) => buildSosSmsBody(opts, lang));
+    expect(new Set(all).size).toBe(7);
+    for (const body of all) {
+      expect(body).toContain("Lina");
+      expect(body).toContain("https://maps.google.com/?q=25.11000,55.20000 ");
+      expect(body).not.toMatch(/[{}\n]/);
+    }
+    // English and French stay in the basic SMS alphabet, so each is one billed part.
+    for (const lang of ["en", "fr"] as const) {
+      const body = buildSosSmsBody(opts, lang);
+      expect(body).toMatch(/^[\x20-\x5F\x61-\x7Aé]+$/);
+      expect(body.length).toBeLessThanOrEqual(160);
+    }
   });
 
   /**

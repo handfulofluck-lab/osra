@@ -20,6 +20,9 @@ export function ltDevices(family) {
   return out;
 }
 
+/** The computer of a family: its third device. Only even families have one. */
+export const ltComputer = (family) => ltDevices(family)[2];
+
 /** Device number n (0-based) across all families, for arrival-rate scenarios that pick a random device. */
 export function ltDeviceByIndex(families, n) {
   const fam = Math.floor(n / 2.5) % families; // close enough for random picking
