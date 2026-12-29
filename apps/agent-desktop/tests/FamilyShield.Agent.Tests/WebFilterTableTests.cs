@@ -11,6 +11,9 @@ namespace FamilyShield.Agent.Tests;
 public sealed class WebFilterTableTests
 {
     private const int MaxPortBindAttempts = 10;
+    private const int RetryPortRangeStart = 20_000;
+    private const int RetryPortRangeEnd = 45_000;
+    private const int RetryPortBandCount = MaxPortBindAttempts - 1;
     private readonly ITestOutputHelper _output;
 
     public WebFilterTableTests(ITestOutputHelper output) => _output = output;
@@ -214,21 +217,26 @@ public sealed class WebFilterTableTests
     }
 
     /// <summary>
-    /// Picks a free loopback port by binding TCP to port 0 first (Windows TCP never hands out a
-    /// TCP-excluded port range), checks UDP and IPv6 availability while the TCP probe is held,
-    /// disposes the probes, then starts <see cref="DnsResolver"/> on that port. Every failed
-    /// attempt is logged with attempt number, port, family, protocol, stage, and socket error;
-    /// exhausting all <see cref="MaxPortBindAttempts"/> attempts fails with the full log.
+    /// Picks a free loopback port: attempt 1 requests port 0 so Windows assigns a free ephemeral
+    /// port, and attempts 2..<see cref="MaxPortBindAttempts"/> disperse across
+    /// <see cref="RetryPortBandCount"/> equal bands in [<see cref="RetryPortRangeStart"/>,
+    /// <see cref="RetryPortRangeEnd"/>) in random order so retries jump out of any Windows
+    /// UDP-excluded port block. For each candidate, checks TCP, UDP, and IPv6 availability while
+    /// the TCP probe is held, disposes the probes, then starts <see cref="DnsResolver"/> on that
+    /// port. Every failed attempt is logged with attempt number, port, family, protocol, stage,
+    /// and socket error; exhausting all <see cref="MaxPortBindAttempts"/> attempts fails with the
+    /// full log.
     /// </summary>
     private DnsResolver StartOnAFreePort(
         Func<byte[], IPAddress, bool, CancellationToken, Task<byte[]?>>? exchange = null,
         Func<int, int>? pickCandidatePort = null,
         Action<string>? onAttemptFailure = null)
     {
+        var picker = pickCandidatePort ?? CreateCandidatePortPicker();
         var failures = new List<string>(MaxPortBindAttempts);
         for (var attempt = 1; ; attempt++)
         {
-            var requestedPort = pickCandidatePort?.Invoke(attempt) ?? 0;
+            var requestedPort = picker(attempt);
             var candidatePort = requestedPort;
             var stage = "tcp-probe";
             var family = "IPv4";
@@ -321,6 +329,122 @@ public sealed class WebFilterTableTests
         }
     }
 
+    private static int BandStart(int band) =>
+        RetryPortRangeStart + (band * (RetryPortRangeEnd - RetryPortRangeStart)) / RetryPortBandCount;
+
+    private static int BandEnd(int band) =>
+        RetryPortRangeStart + ((band + 1) * (RetryPortRangeEnd - RetryPortRangeStart)) / RetryPortBandCount;
+
+    private static int BandIndexOf(int port)
+    {
+        if (port < RetryPortRangeStart || port >= RetryPortRangeEnd)
+        {
+            return -1;
+        }
+
+        for (var band = 0; band < RetryPortBandCount; band++)
+        {
+            if (port >= BandStart(band) && port < BandEnd(band))
+            {
+                return band;
+            }
+        }
+
+        return -1;
+    }
+
+    private static Func<int, int> CreateCandidatePortPicker(Random? rng = null)
+    {
+        var random = rng ?? Random.Shared;
+        var bandOrder = new int[RetryPortBandCount];
+        for (var i = 0; i < RetryPortBandCount; i++)
+        {
+            bandOrder[i] = i;
+        }
+
+        for (var i = RetryPortBandCount - 1; i > 0; i--)
+        {
+            var j = random.Next(i + 1);
+            (bandOrder[i], bandOrder[j]) = (bandOrder[j], bandOrder[i]);
+        }
+
+        return attempt =>
+        {
+            if (attempt == 1)
+            {
+                return 0;
+            }
+
+            if (attempt < 1 || attempt > MaxPortBindAttempts)
+            {
+                throw new ArgumentOutOfRangeException(nameof(attempt), attempt,
+                    $"Attempt must be between 1 and {MaxPortBindAttempts}.");
+            }
+
+            var band = bandOrder[attempt - 2];
+            return random.Next(BandStart(band), BandEnd(band));
+        };
+    }
+
+    // Mutants: request a non-zero port on attempt 1; return 0 or out-of-range ports on attempts 2..10; leave gaps between bands; reuse a band across retries; skip shuffling band order; share picker state across calls.
+    [Fact]
+    public void StartOnAFreePortDispersesRetryAttemptsAcrossNineBands()
+    {
+        Assert.Equal(RetryPortRangeStart, BandStart(0));
+        Assert.Equal(RetryPortRangeEnd, BandEnd(RetryPortBandCount - 1));
+        for (var band = 0; band < RetryPortBandCount; band++)
+        {
+            var expectedStart = 20_000 + (band * 25_000) / 9;
+            var expectedEnd = 20_000 + ((band + 1) * 25_000) / 9;
+            Assert.Equal(expectedStart, BandStart(band));
+            Assert.Equal(expectedEnd, BandEnd(band));
+            Assert.True(BandStart(band) < BandEnd(band));
+            if (band > 0)
+            {
+                Assert.Equal(BandEnd(band - 1), BandStart(band));
+            }
+        }
+
+        var pickerA = CreateCandidatePortPicker(new Random(12345));
+        var pickerB = CreateCandidatePortPicker(new Random(67890));
+        var defaultPicker = CreateCandidatePortPicker();
+
+        Assert.Equal(0, pickerA(1));
+        Assert.Equal(0, pickerB(1));
+        Assert.Equal(0, defaultPicker(1));
+        Assert.Throws<ArgumentOutOfRangeException>(() => { _ = pickerA(0); });
+        Assert.Throws<ArgumentOutOfRangeException>(() => { _ = pickerA(MaxPortBindAttempts + 1); });
+
+        var bandsA = new List<int>(RetryPortBandCount);
+        var bandsB = new List<int>(RetryPortBandCount);
+        var bandsDefault = new List<int>(RetryPortBandCount);
+        for (var attempt = 2; attempt <= MaxPortBindAttempts; attempt++)
+        {
+            var portA = pickerA(attempt);
+            var portB = pickerB(attempt);
+            var portDefault = defaultPicker(attempt);
+
+            Assert.InRange(portA, RetryPortRangeStart, RetryPortRangeEnd - 1);
+            Assert.InRange(portB, RetryPortRangeStart, RetryPortRangeEnd - 1);
+            Assert.InRange(portDefault, RetryPortRangeStart, RetryPortRangeEnd - 1);
+
+            bandsA.Add(BandIndexOf(portA));
+            bandsB.Add(BandIndexOf(portB));
+            bandsDefault.Add(BandIndexOf(portDefault));
+        }
+
+        var expectedAllBands = Enumerable.Range(0, RetryPortBandCount).ToArray();
+        var expectedDescending = Enumerable.Range(0, RetryPortBandCount)
+            .Select(i => RetryPortBandCount - 1 - i)
+            .ToArray();
+        Assert.Equal(expectedAllBands, bandsA.OrderBy(b => b).ToArray());
+        Assert.Equal(expectedAllBands, bandsB.OrderBy(b => b).ToArray());
+        Assert.Equal(expectedAllBands, bandsDefault.OrderBy(b => b).ToArray());
+        Assert.False(expectedAllBands.SequenceEqual(bandsA));
+        Assert.False(expectedDescending.SequenceEqual(bandsA));
+        Assert.False(bandsA.SequenceEqual(bandsB));
+    }
+
     // Mutants: swallow the failed attempt without logging port/protocol/error; omit socket/native error code; stop after the first SocketException; reuse the occupied port.
     [Fact]
     public void StartOnAFreePortSkipsAnOccupiedTcpCandidateAndLogsTheFailure()
@@ -333,9 +457,10 @@ public sealed class WebFilterTableTests
         occupiedTcp.Listen(1);
         var occupiedPort = ((IPEndPoint)occupiedTcp.LocalEndPoint!).Port;
 
+        var fallbackPicker = CreateCandidatePortPicker();
         var failures = new List<string>();
         using var resolver = StartOnAFreePort(
-            pickCandidatePort: attempt => attempt == 1 ? occupiedPort : 0,
+            pickCandidatePort: attempt => attempt == 1 ? occupiedPort : fallbackPicker(attempt),
             onAttemptFailure: failures.Add);
 
         Assert.NotEqual(occupiedPort, resolver.BoundPort);
@@ -353,9 +478,10 @@ public sealed class WebFilterTableTests
     [Fact]
     public void StartOnAFreePortSkipsAUdpOccupiedCandidate()
     {
+        var setupPicker = CreateCandidatePortPicker();
         Socket? occupiedUdp = null;
         var occupiedPort = 0;
-        for (var i = 0; i < MaxPortBindAttempts; i++)
+        for (var attempt = 1; attempt <= MaxPortBindAttempts; attempt++)
         {
             var stage = "";
             var family = "";
@@ -363,7 +489,7 @@ public sealed class WebFilterTableTests
             var candidate = 0;
             try
             {
-                ProbeFreePort(0, ref stage, ref family, ref protocol, ref candidate);
+                ProbeFreePort(setupPicker(attempt), ref stage, ref family, ref protocol, ref candidate);
                 var udp = new Socket(AddressFamily.InterNetwork, SocketType.Dgram, ProtocolType.Udp)
                 {
                     ExclusiveAddressUse = true,
@@ -387,9 +513,10 @@ public sealed class WebFilterTableTests
         Assert.NotNull(occupiedUdp);
         using var occupiedUdpGuard = occupiedUdp;
 
+        var fallbackPicker = CreateCandidatePortPicker();
         var failures = new List<string>();
         using var resolver = StartOnAFreePort(
-            pickCandidatePort: attempt => attempt == 1 ? occupiedPort : 0,
+            pickCandidatePort: attempt => attempt == 1 ? occupiedPort : fallbackPicker(attempt),
             onAttemptFailure: failures.Add);
 
         Assert.NotEqual(occupiedPort, resolver.BoundPort);
