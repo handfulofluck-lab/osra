@@ -31,6 +31,7 @@ import {
   type Severity,
   type Verdict,
 } from "../lib/aiEngine.js";
+import { messageChecksOn } from "../lib/socialMonitoringMap.js";
 import { checkActiveConsent } from "../lib/consent.js";
 import { CONSENT_PERIOD_ENDED, CONSENT_PERIOD_MAX_CHARS, fromEndedPeriod, loadConsentPeriod } from "../lib/consentPeriod.js";
 import { chatCheckAvailability } from "../lib/marketGate.js";
@@ -330,6 +331,9 @@ function repeatedMessage(event: { severity: string; concernTypes: string[] }): S
   return { ok: true, flagged: true, severity: event.severity as Severity, concernTypes: event.concernTypes, repeated: true };
 }
 
+/** Final for the phone: it deletes the line and never sends it again. */
+const SWITCHED_OFF: ScanItemResult = { ok: false, reason: "social_monitoring_disabled", status: 403 };
+
 const UNFINISHED: ScanItemResult = { ok: false, reason: UPLOAD_UNFINISHED, status: 503 };
 
 /** The claim of the item being scanned, for the code that has to give it back. */
@@ -375,13 +379,12 @@ async function scanItem(input: unknown, device: ScanDevice, holder: ClaimHolder,
 
   // The family's zone rides the lookup the route already does, so the day key costs no second query.
   const allChildren = stagingAiAllChildrenEnabled();
-  const crossAppQa = allChildren || (stagingQaModelEnabled() && process.env.OSRA_STAGING_QA_ANDROID_SOURCES === "1");
   const contextEnabled = socialMessageContextEnabled();
   const child = await prisma.child.findUnique({
     where: { id: childId },
     include: {
       family: { select: { timezone: true, region: true, timezoneSource: true } },
-      ruleSet: (crossAppQa || contextEnabled || isSmsApp) && { select: { socialMonitoring: true } },
+      ruleSet: { select: { socialMonitoring: true } },
     },
   });
   if (!child) return { ok: false, reason: "child_not_found", status: 404 };
@@ -399,17 +402,20 @@ async function scanItem(input: unknown, device: ScanDevice, holder: ClaimHolder,
   // #1372: refused before any analysis, counter or storage. The reason is the one agents already treat as
   // final, so the phone deletes the queued text instead of retrying it.
   if (!chatCheckAvailability(child.family).available) {
-    return { ok: false, reason: "social_monitoring_disabled", status: 403 };
+    return SWITCHED_OFF;
   }
-  // osra-security#113 (#1435): enforce the effective SMS monitoring switch at the scan boundary
-  // (single and batch) before any analyzer, localKeywordCheck, usage counter, vault write, or alert.
-  if (isSmsApp && !isSocialMonitoringAppEnabled(child.ruleSet?.socialMonitoring, "sms")) {
-    return { ok: false, reason: "social_monitoring_disabled", status: 403 };
-  }
+  // The parent's switch for the app decides for every message, also for one the phone read before it heard of the
+  // change. Asked before any analyzer, localKeywordCheck, usage counter, vault write or alert, for a single item and
+  // for each item of a batch, and again before the alert. An SMS needs a stored "on" (osra-security#113, #1435); a chat
+  // app without a stored choice is on, as the Parent app shows it. A Play preview has its own check below.
+  const isPlayPreview = previewSwitchesApply({ source, storedFlavour: device?.clientFlavour, requestFlavour });
+  const switchedOff = (ruleSet: { socialMonitoring?: unknown } | null | undefined): boolean => isSmsApp
+    ? !isSocialMonitoringAppEnabled(ruleSet?.socialMonitoring, "sms")
+    : !isPlayPreview && !messageChecksOn(ruleSet, appName);
+  if (switchedOff(child.ruleSet)) return SWITCHED_OFF;
 
   // ADR-0090 (#1981): a message preview from the Play edition needs every condition in lib/incomingPreviews.ts and the
   // current permission token. All of it is read from the server's own records. Checked before any analyzer, usage counter, vault write or alert, for a single item and for each item of a batch.
-  const isPlayPreview = previewSwitchesApply({ source, storedFlavour: device?.clientFlavour, requestFlavour });
   const previewRefusal = async () => isPlayPreview
     ? previewUploadRefusal(await loadPreviewPermission(childId), { deviceId: device?.id, app: appName, token: previewToken })
     : null;
@@ -516,10 +522,17 @@ async function scanItem(input: unknown, device: ScanDevice, holder: ClaimHolder,
     return { ok: true, flagged: false, severity: "info", concernTypes: [] };
   }
 
-  // The model call above can take seconds. A switch turned off or consent withdrawn meanwhile wins: nothing about
-  // this preview is stored and no alert is raised.
+  // The model call above can take seconds. A switch turned off meanwhile wins, and for a Play preview so does consent
+  // withdrawn meanwhile: nothing about this message is stored and no alert is raised.
   const refusedAfter = await previewRefusal();
   if (refusedAfter) return previewRefused(refusedAfter, childId);
+  if (!isPlayPreview) {
+    const latest = await prisma.child.findUnique({
+      where: { id: childId }, select: { ruleSet: { select: { socialMonitoring: true } } },
+    });
+    if (!latest) return { ok: false, reason: "child_not_found", status: 404 };
+    if (switchedOff(latest.ruleSet)) return SWITCHED_OFF;
+  }
 
   // The snippet vault always records flagged messages; alerts are throttled separately.
   const previewCipher = encryptSnippet(cutPreview(text));
