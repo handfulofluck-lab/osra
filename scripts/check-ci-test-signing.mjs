@@ -335,8 +335,21 @@ test("empty manual versionCode runs the Android suite and skips staging promotio
   assert.match(workflow, /^  workflow_dispatch:\n    inputs:\n      version_code:\n(?:        [^\n]+\n)*        required: false\n        default: ""\n/m);
   const child = workflowJob(workflow, "child-android");
   const promote = workflowJob(workflow, "promote-staging");
-  assert.match(child, /^    if: github\.event_name != 'workflow_dispatch' \|\| inputs\.version_code == ''$/m);
+  assert.match(child, /^    if: github\.event_name != 'workflow_dispatch' \|\| \(inputs\.version_code == '' && inputs\.e06_mode == '' && !inputs\.emulator_only\)$/m);
   assert.match(promote, /^    if: github\.ref == 'refs\/heads\/main' && github\.event_name == 'workflow_dispatch' && inputs\.version_code != '' && needs\.publish-hold\.outputs\.active == 'false'$/m);
+});
+
+test("an emulator-only run is by hand, off by default, marked, and can't cancel a full run", () => {
+  const workflow = fs.readFileSync(".github/workflows/child-android.yml", "utf8");
+  // Mutant: default true would turn every manual full run into an emulator-only one.
+  assert.match(workflow, /^      emulator_only:\n(?:        [^\n]+\n)*        default: false\n        type: boolean\n/m);
+  // Mutant: skip the emulator job too, and the run is green without a single test.
+  const emulator = workflowJob(workflow, "child-android-emulator");
+  assert.match(emulator, /^    if: github\.event_name != 'workflow_dispatch' \|\| inputs\.version_code == ''$/m);
+  // Mutant: share the full run's group, and a series cancels a full run on the same branch.
+  assert.match(workflow, /^  group: child-android-.*github\.event_name == 'workflow_dispatch' && \(inputs\.emulator_only \|\| inputs\.e06_mode != ''\) && '-emulator-only' \|\| '' \}\}$/m);
+  // Mutant: name every run by hand "(full)", and a series would pass for the full run before a merge.
+  assert.match(workflow, /^run-name: \$\{\{ github\.event_name == 'workflow_dispatch' && inputs\.version_code == '' && \(\(inputs\.emulator_only \|\| inputs\.e06_mode != ''\) && format\('Emulator only, not a full run \(\{0\}\)', github\.ref_name\) \|\| 'Child Android \(full\)'\) \|\| '' \}\}$/m);
 });
 
 test("rolling publication is a main push job and stable promotion is a main dispatch job", () => {
