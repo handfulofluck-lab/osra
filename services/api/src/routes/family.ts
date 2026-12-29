@@ -26,6 +26,7 @@ import { parentEmailLocale } from "../lib/mfaResetNotices.js";
 import { confirmedOutside } from "../lib/restoreRecord.js";
 import { raiseAlertOnce } from "../lib/alerts.js";
 import { getEmailSender } from "../lib/email/index.js";
+import { emailVerificationSent } from "../lib/emailVerification.js";
 import { childDeletedEmail } from "../lib/email/templates.js";
 import { AUTH_RATE_LIMIT } from "../lib/rateLimits.js";
 import { entitlement, storeAccountIdFor } from "../lib/entitlement.js";
@@ -142,7 +143,10 @@ export async function familyRoutes(app: FastifyInstance) {
     const caller = parents.find((p) => p.id === user.sub);
     if (caller && caller.emailVerificationRequired && !caller.emailVerified) {
       const { parents: _p, storeAccountId: _s, children: _c, ...familyBare } = family;
-      return { family: { ...familyBare, children: [] }, parent, parents, children: [], devices: [], childDataWithheld: true };
+      // #2251: registration answers the same for every address, so the signed-in parent learns here that the
+      // confirmation email did not go out. Older apps ignore the field.
+      const waiting = { ...caller, emailVerificationSent: await emailVerificationSent(user.sub) };
+      return { family: { ...familyBare, children: [] }, parent: waiting, parents, children: [], devices: [], childDataWithheld: true };
     }
     // Strip internal secrets and push tokens from parent-facing payloads, and include screenTimeTodayMinutes (FLT-02)
     const redis = getRedis();

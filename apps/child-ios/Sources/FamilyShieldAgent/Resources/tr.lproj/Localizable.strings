@@ -6,6 +6,7 @@
 /* %1$@ is the window (Uyku Vakti, or the routine's name), %2$@ its end time (HH:MM). */
 "block_window_line" = "%1$@ nedeniyle %2$@ saatine kadar engellendi";
 "block_window_bedtime" = "Uyku Vakti";
+"block_window_school" = "Okul Saatleri";
 /* U105: the daily-limit shield. %@ is the reset time, HH:MM with Latin digits, wrapped in FSI/PDI by ShieldText. */
 "daily_title_time_up" = "Bugünkü süren doldu";
 "daily_resets_at" = "Süren saat %@ itibarıyla yenilenir";
