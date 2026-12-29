@@ -126,6 +126,7 @@
 "ring_pin_title" = "Parent PIN";
 "ring_notification_title" = "Your parent is ringing this phone";
 "ring_notification_body" = "Open OSRA Kids so your parent can enter the parent PIN.";
+"pin_reset_notice" = "Your parent reset the PIN";
 
 /* Setup, one permission at a time: the same four stages as the Parent app and Android. */
 "setup_stage_line" = "Stage %1$@ of %2$@: %3$@";
@@ -176,3 +177,6 @@
 "help_take_back" = "Take back";
 "help_take_back_note" = "Taking a message back deletes it. Someone may already have read it.";
 "help_not_deleted" = "Not deleted. Try again.";
+
+/* The row at the bottom of the home page, in the Android app's words (c01_parent_settings). */
+"status_parent_settings" = "Parent settings";

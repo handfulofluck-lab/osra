@@ -124,6 +124,7 @@
 "ring_pin_title" = "PIN ibu bapa";
 "ring_notification_title" = "Ibu bapa anda sedang membunyikan telefon ini";
 "ring_notification_body" = "Buka OSRA Kids supaya ibu bapa anda boleh memasukkan PIN ibu bapa.";
+"pin_reset_notice" = "Ibu bapa anda telah menetapkan semula PIN";
 
 /* Setup, one permission at a time: the same four stages as the Parent app and Android. */
 "setup_stage_line" = "Peringkat %1$@ daripada %2$@: %3$@";
@@ -174,3 +175,6 @@
 "help_take_back" = "Tarik balik";
 "help_take_back_note" = "Menarik balik mesej akan memadamkannya. Mungkin ada yang sudah membacanya.";
 "help_not_deleted" = "Tidak dipadam. Cuba lagi.";
+
+/* The row at the bottom of the home page, in the Android app's words (c01_parent_settings). */
+"status_parent_settings" = "Tetapan ibu bapa";
