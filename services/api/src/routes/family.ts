@@ -28,6 +28,7 @@ import { parentEmailLocale } from "../lib/mfaResetNotices.js";
 import { confirmedOutside } from "../lib/restoreRecord.js";
 import { raiseAlertOnce } from "../lib/alerts.js";
 import { getEmailSender } from "../lib/email/index.js";
+import { MAY_READ_ALERTS } from "../lib/push/notify.js";
 import { emailVerificationSent } from "../lib/emailVerification.js";
 import { childDeletedEmail } from "../lib/email/templates.js";
 import { AUTH_RATE_LIMIT } from "../lib/rateLimits.js";
@@ -240,8 +241,10 @@ export async function familyRoutes(app: FastifyInstance) {
         : {};
     // #1372: the server filled the zone, that stopped OSRA for these children, and the owner has not answered yet.
     const awaiting = caller?.role === "owner" ? awaitingTimeZoneAnswer(family.children, family) : [];
+    // Whether somebody else is told: the parents `MAY_READ_ALERTS` finds.
+    const othersTold = family.parents.some((p) => p.id !== user.sub && (p.role !== "guardian" || p.permissions.includes("alerts")));
     const timezoneQuestion = awaiting.length > 0
-      ? { timezoneQuestion: { children: awaiting, otherParents: parents.length > 1 } }
+      ? { timezoneQuestion: { children: awaiting, otherParents: othersTold } }
       : {};
     return { family: { ...familyRest, ...offset, ...timezoneQuestion, children: childrenOut }, parent, parents, children: childrenOut, devices };
   });
@@ -400,7 +403,7 @@ export async function familyRoutes(app: FastifyInstance) {
     const childName = (reqChild?.displayName ?? "").trim() || "Child";
     const actorName = (parent.displayName ?? "").trim() || parent.email;
     const otherParents = await prisma.parent.findMany({
-      where: { familyId: parent.familyId, id: { not: parent.id } },
+      where: { familyId: parent.familyId, id: { not: parent.id }, ...MAY_READ_ALERTS }, // the mail goes where the push goes
       select: { id: true, email: true },
     });
 

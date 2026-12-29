@@ -18,12 +18,13 @@ const socketsByFamily = new Map<string, Set<any>>();
  * never withheld. `alert_acknowledged`, `sos_reminder`, and `sos_dismissed` are alert-family
  * lifecycle events and require `alerts` (osra-security#99, #1515).
  */
-const EVENT_PERMISSION: Record<string, "alerts" | "location"> = {
+const EVENT_PERMISSION: Record<string, "alerts" | "location" | "social"> = {
   alert: "alerts",
   alert_acknowledged: "alerts",
   sos_reminder: "alerts",
   sos_dismissed: "alerts",
   location: "location",
+  live_activity: "social",
 };
 
 /**

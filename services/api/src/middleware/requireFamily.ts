@@ -150,6 +150,13 @@ export async function requireParent(req: FastifyRequest, reply: FastifyReply): P
     await reply.code(401).send({ error: "session_revoked" });
     return;
   }
+  // The parent's row says which family this is, the token only repeats it. Every parent route passes here, so a route
+  // that reads `user.familyId` afterwards reads the row's family. Same answer as `requireFamily` for a stale token.
+  const familyId = (user as { familyId?: string }).familyId;
+  const parent = await loadParentRole(req);
+  if (parent && familyId && parent.familyId !== familyId) {
+    await reply.code(403).send({ error: "forbidden" });
+  }
 }
 
 /** The permission names an invite may grant; the owner implicitly holds all of them. */

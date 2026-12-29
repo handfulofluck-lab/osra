@@ -206,3 +206,13 @@ exists yet, so no stored invite needs migrating.
 - a push fan-out test where a guardian without `alerts` receives nothing;
 - probe Q6c keeps only the reads that stay open for a guardian, a new refusal row walks the gated reads, and
   the matrix's guardian column changes to match.
+
+**Added 2026-12-29: four places that had not followed the rule yet.** No new decision; decisions 2 and 3 applied.
+
+- `GET /v1/reports/insights` sends a guardian without `social` no single rows. `timeline` is empty and
+  `timelineWithheld: true` says why. The sums per app and per day stay (decision 5).
+- The live event `live_activity` (the app in use right now) needs `social`, like the rows it is made from.
+- The mail that accompanies an alert goes where its push goes: a removed child, protection that ended, a time zone
+  to check. A guardian without `alerts` gets neither.
+- Every parent route compares the family in the token with the parent's row, as `requireFamily` does. A token
+  that names another family gets `403 forbidden`.

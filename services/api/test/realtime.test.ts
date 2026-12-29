@@ -259,6 +259,24 @@ describe("realtime gateway — `ready` frame contract (TR-05)", () => {
     guardian.ws.close();
   });
 
+  it("sends which app is used right now only to a guardian who holds `social`", async () => {
+    // Mutant: leave `live_activity` out of EVENT_PERMISSION; an unlisted type goes to everybody.
+    const frame = JSON.stringify({ type: "live_activity", payload: { childId: "child-1", app: "YouTube" } });
+    const next = JSON.stringify({ type: "consent_revoked", payload: { childId: "child-1" } });
+    for (const [permissions, types] of [
+      [["alerts", "location"], ["ready", "consent_revoked"]],
+      [["social"], ["ready", "live_activity", "consent_revoked"]],
+    ] as const) {
+      prismaMock.parent.findUnique.mockResolvedValue({ role: "guardian", permissions, familyId: "fam-1" });
+      const c = await subscribe(`guardian-${permissions[0]}`);
+      subscriberPmessageHandler()("family:*:events", "family:fam-1:events", frame);
+      subscriberPmessageHandler()("family:*:events", "family:fam-1:events", next);
+      await c.waitFor(() => c.frames.length >= types.length);
+      expect(c.frames.map((f) => f.type).sort()).toEqual([...types].sort());
+      c.ws.close();
+    }
+  });
+
   it("sends an alert frame to a guardian that holds `alerts`, and to a co-parent with no permissions", async () => {
     prismaMock.parent.findUnique.mockImplementation(async ({ where }: { where: { id: string } }) =>
       where.id === "guardian-2" ? { role: "guardian", permissions: ["alerts"], familyId: "fam-1" } : { role: "co-parent", permissions: [], familyId: "fam-1" },
