@@ -129,9 +129,9 @@ describe.skipIf(!schemaUrl)("location fix freshness on PostgreSQL (#1867)", () =
     await prisma.geofence.create({ data: { childId: child.id, label: "School", lat: 1, lng: 2, radiusM: 200 } });
     const app = await buildApp(locationRoutes, "/v1/location");
     const start = Date.parse("2026-12-01T10:00:00.000Z");
-    // 499 different minutes and one repeat, newest first as the phone sends them; only the newest is inside.
+    // 499 different minutes and one repeat, newest first as the phone sends them; the arrival is the third newest (#2325).
     const pings = Array.from({ length: 499 }, (_, i) => ({
-      lat: i === 0 ? 1 : 1.5, lng: 2, accuracyM: 5, timestamp: new Date(start - i * 60_000).toISOString(),
+      lat: i < 3 ? 1 : 1.5, lng: 2, accuracyM: 5, timestamp: new Date(start - i * 60_000).toISOString(),
     }));
     pings.push(pings[7]);
     const upload = () => app.inject({

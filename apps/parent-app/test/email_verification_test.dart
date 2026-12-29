@@ -30,11 +30,12 @@ void main() {
 
   final en = lookupAppLocalizations(const Locale('en'));
 
-  Map<String, dynamic> familyMe({bool? verified, bool? required}) {
+  Map<String, dynamic> familyMe({bool? verified, bool? required, bool? sent}) {
     final base = familyMeTwoChildren();
     final parent = Map<String, dynamic>.from(base['parent'] as Map);
     if (verified != null) parent['emailVerified'] = verified;
     if (required != null) parent['emailVerificationRequired'] = required;
+    if (sent != null) parent['emailVerificationSent'] = sent;
     return {...base, 'parent': parent, if (required == true && verified == false) 'children': <dynamic>[]};
   }
 
@@ -215,7 +216,7 @@ void main() {
       expect(container.read(authProvider).parent?.needsEmailVerification, isFalse);
     });
 
-    testWidgets('resend posts once and shows the same line whatever the server did', (tester) async {
+    testWidgets('resend posts once and shows one line for sent, cooldown and daily limit', (tester) async {
       final api = await pump(tester, familyMeSequence: [familyMe(verified: false, required: true)]);
       await tester.tap(find.byKey(const ValueKey('verifyEmailResend')));
       await tester.pumpAndSettle();
@@ -231,6 +232,86 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text(en.verifyEmailResendFailed), findsOneWidget);
       expect(tester.widget<OutlinedButton>(find.byKey(const ValueKey('verifyEmailResend'))).onPressed, isNotNull);
+    });
+
+    final notSent = en.verifyEmailSendFailed('\u2066qa@osratech.com\u2069');
+    final check = find.byKey(const ValueKey('verifyEmailCheck'));
+    final resendButton = find.byKey(const ValueKey('verifyEmailResend'));
+
+    /// The next step is the filled button and stands first.
+    void expectMainButton(WidgetTester tester, {required Finder main, required Finder other}) {
+      expect(tester.widget(main), isA<FilledButton>());
+      expect(tester.widget(other), isA<OutlinedButton>());
+      expect(tester.getTopLeft(main).dy, lessThan(tester.getTopLeft(other).dy));
+    }
+
+    /// The reason stands above both buttons, in the error colour, and a screen reader hears it when it appears.
+    void expectNotSentPage(WidgetTester tester) {
+      expectMainButton(tester, main: resendButton, other: check);
+      final reason = find.text(notSent);
+      expect(tester.getBottomLeft(reason).dy, lessThan(tester.getTopLeft(resendButton).dy));
+      expect(tester.widget<Text>(reason).style?.color, Theme.of(tester.element(reason)).colorScheme.error);
+      expect(
+        find.ancestor(of: reason, matching: find.byWidgetPredicate((w) => w is Semantics && w.properties.liveRegion == true)),
+        findsOneWidget,
+      );
+    }
+
+    testWidgets('without a connection the parent reads about the connection, not about our sending (#2251)',
+        (tester) async {
+      await pump(tester,
+          familyMeSequence: [familyMe(verified: false, required: true)], resend: const FakeNetworkError());
+      await tester.tap(find.byKey(const ValueKey('verifyEmailResend')));
+      await tester.pumpAndSettle();
+      expect(find.text(en.verifyEmailResendFailed), findsOneWidget);
+      expect(find.text(notSent), findsNothing);
+      expect(find.byKey(const ValueKey('verifyEmailBody')), findsOneWidget);
+    });
+
+    testWidgets('a new link that our server could not send also ends the earlier one (#2251)', (tester) async {
+      await pump(tester,
+          familyMeSequence: [familyMe(verified: false, required: true, sent: true)],
+          resend: const FakeHttpError(503, {'error': 'verification_unavailable'}));
+      expect(find.byKey(const ValueKey('verifyEmailBody')), findsOneWidget);
+      expectMainButton(tester, main: check, other: resendButton);
+      await tester.tap(find.byKey(const ValueKey('verifyEmailResend')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('verifyEmailBody')), findsNothing);
+      expect(find.text(notSent), findsOneWidget);
+      expect(find.text(en.verifyEmailResendFailed), findsNothing);
+      expectNotSentPage(tester);
+      // The earlier link no longer works, so "open the link first" would be wrong.
+      await tester.tap(find.byKey(const ValueKey('verifyEmailCheck')));
+      await tester.pumpAndSettle();
+      expect(find.text(en.verifyEmailNotYet), findsNothing);
+      expect(find.text(notSent), findsOneWidget);
+    });
+
+    testWidgets('an email that never went out is not announced, and a new link can be sent (#2251)', (tester) async {
+      await pump(tester, familyMeSequence: [familyMe(verified: false, required: true, sent: false)]);
+      expect(find.byKey(const ValueKey('verifyEmailBody')), findsNothing);
+      expect(find.text(notSent), findsOneWidget);
+      expectNotSentPage(tester);
+      await tester.tap(find.byKey(const ValueKey('verifyEmailCheck')));
+      await tester.pumpAndSettle();
+      expect(find.text(en.verifyEmailNotYet), findsNothing);
+      expect(find.text(notSent), findsOneWidget);
+      await tester.tap(find.byKey(const ValueKey('verifyEmailResend')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('verifyEmailBody')), findsOneWidget);
+      expect(find.text(en.verifyEmailResent), findsOneWidget);
+      expect(find.text(notSent), findsNothing);
+      expectMainButton(tester, main: check, other: resendButton);
+    });
+
+    testWidgets('when the new link fails too, the screen still names no link (#2251)', (tester) async {
+      await pump(tester,
+          familyMeSequence: [familyMe(verified: false, required: true, sent: false)],
+          resend: const FakeHttpError(503, {'error': 'verification_unavailable'}));
+      await tester.tap(find.byKey(const ValueKey('verifyEmailResend')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('verifyEmailBody')), findsNothing);
+      expect(find.text(notSent), findsOneWidget);
     });
 
     for (final locale in const [Locale('en'), Locale('ar')]) {
