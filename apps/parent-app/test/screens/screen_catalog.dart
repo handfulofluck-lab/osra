@@ -631,6 +631,24 @@ final _rules = [
   }),
   const ScreenCase('child-rules.apps-tab', route: '/child/child-1/rules?tab=apps'),
   ScreenCase('child-rules.app-picker', screen: (_) => const AppPicker(childId: 'child-1', childName: 'Maya')),
+  // #2515: preinstalled YouTube and browsers appear without tapping "Show system apps"; Settings/Phone stay hidden.
+  ScreenCase(
+    'child-rules.app-picker.preinstalled',
+    screen: (_) => const AppPicker(childId: 'child-1', childName: 'Maya'),
+    routes: (f) => {
+      'GET /v1/devices/dev-1/apps': (_) => installedAppsPayload(
+            apps: [
+              installedAppJson('com.google.android.youtube', 'YouTube', isSystem: true),
+              installedAppJson('com.android.chrome', 'Chrome', isSystem: true),
+              installedAppJson('com.sec.android.app.sbrowser', 'Samsung Internet', isSystem: true),
+              installedAppJson('org.khanacademy.android', 'Khan Academy'),
+              installedAppJson('com.android.settings', 'Settings', isSystem: true),
+              installedAppJson('com.android.dialer', 'Phone', isSystem: true),
+            ],
+            reportedAt: f.at(const Duration(minutes: 12)),
+          ),
+    },
+  ),
   ScreenCase('child-rules.routines-tab',
       route: '/child/child-1/rules', open: (d) => d.tap('rulesRow-routines')),
   ScreenCase('child-rules.routine-dialog', route: '/child/child-1/rules', open: (d) async {
