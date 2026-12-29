@@ -321,6 +321,8 @@ class FirstRunOrderPolicyTest {
         val blockActivity = File(root, "java/com/familyshield/agent/enforcement/BlockActivity.kt").readText()
         val settings = File(root, "java/com/familyshield/agent/data/AgentSettings.kt").readText()
         val enStrings = File(root, "res/values/strings.xml").readText()
+        val fullEnStrings = File(root, "../full/res/values/full_setup_strings.xml").readText()
+        val fullArStrings = File(root, "../full/res/values-ar/full_setup_strings.xml").readText()
         val arStrings = File(root, "res/values-ar/strings.xml").readText()
 
         // U74 fix 1: Open app info button sits inside the step loop right after step 1 (index == 0).
@@ -348,8 +350,8 @@ class FirstRunOrderPolicyTest {
         assertTrue(enStrings.contains("<string name=\"c05_pair_code_hint\">6-digit code</string>"))
         assertTrue(enStrings.contains("<string name=\"c05_pair_connect\">Connect</string>"))
         assertTrue(enStrings.contains("<string name=\"c05_pair_scan_qr\">Scan QR code</string>"))
-        assertTrue(enStrings.contains("<string name=\"setup_call_sms_invite\">Optional: let OSRA check calls and texts for safety</string>"))
-        assertTrue(enStrings.contains("<string name=\"setup_grant_call_sms\">Allow calls and texts</string>"))
+        assertTrue(fullEnStrings.contains("<string name=\"setup_call_sms_invite\">Optional: let OSRA check calls and texts for safety</string>"))
+        assertTrue(fullEnStrings.contains("<string name=\"setup_grant_call_sms\">Allow calls and texts</string>"))
         assertTrue(enStrings.contains("<string name=\"onboarding_progress\">%1\$s of %2\$s steps done</string>"))
         assertTrue(enStrings.contains("<string name=\"onboarding_progress_complete\">All done. Your phone is protected.</string>"))
         assertTrue(enStrings.contains("<string name=\"setup_grant_button\">Allow %1\$s</string>"))
@@ -363,8 +365,8 @@ class FirstRunOrderPolicyTest {
         assertTrue(arStrings.contains("<string name=\"onboarding_progress\">الخطوات المكتملة: %1\$s من %2\$s</string>"))
         assertTrue(arStrings.contains("<string name=\"onboarding_progress_complete\">اكتمل كل شيء. هاتفك محمي الآن.</string>"))
         assertTrue(arStrings.contains("<string name=\"setup_grant_button\">منح إذن: %1\$s</string>"))
-        assertTrue(arStrings.contains("<string name=\"setup_call_sms_invite\">اختياري: السماح لتطبيق أسرة للأطفال بفحص المكالمات والرسائل القصيرة حفاظًا على سلامتك.</string>"))
-        assertTrue(arStrings.contains("<string name=\"setup_grant_call_sms\">السماح بالمكالمات والرسائل القصيرة</string>"))
+        assertTrue(fullArStrings.contains("<string name=\"setup_call_sms_invite\">اختياري: السماح لتطبيق أسرة للأطفال بفحص المكالمات والرسائل القصيرة حفاظًا على سلامتك.</string>"))
+        assertTrue(fullArStrings.contains("<string name=\"setup_grant_call_sms\">السماح بالمكالمات والرسائل القصيرة</string>"))
 
         // #1174 + osra-security#80: PairingActivity routes unpaired flow and latches completion.
         val policySource = File(root, "java/com/familyshield/agent/setup/FirstRunOrderPolicy.kt").readText()

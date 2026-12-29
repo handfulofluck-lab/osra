@@ -2,9 +2,7 @@ import 'dart:convert';
 import 'dart:io' show SocketException;
 
 import 'package:dio/dio.dart';
-import 'package:flutter/material.dart' show SnackBar, Text;
 
-import '../app_messenger.dart';
 import '../core/owner_presence.dart';
 import '../l10n/app_copy.dart';
 import 'client_identity.dart';
@@ -283,18 +281,9 @@ class ApiClient {
               reason: reason,
             );
           } on OwnerPresenceRequired catch (e) {
-            // Speak once, with the short line that matches the answer; never with an identifier
-            // (Ahmed, #742 condition 5). Then reject before any byte is written: a refused or
-            // impossible prompt must never fall through to "allow".
-            final copy = AppCopy.current;
-            final message = e.result == OwnerPresence.unavailable
-                ? copy?.ownerPresenceNoLockTitle
-                : copy?.ownerPresenceCancelled;
-            if (message != null && message.isNotEmpty) {
-              appMessengerKey.currentState?.showSnackBar(
-                SnackBar(content: Text(message)),
-              );
-            }
+            // Reject before any byte is written: a refused or impossible prompt must never fall through
+            // to "allow". The page that asked says it, once, with the short line that matches the answer
+            // (`ownerPresenceErrorText`); a snackbar from here lay behind that page's own dialog.
             handler.reject(DioException(
               requestOptions: opts,
               type: DioExceptionType.cancel,

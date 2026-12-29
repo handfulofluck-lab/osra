@@ -69,30 +69,37 @@ class FamilyShieldApp : Application() {
             )
         }
         appScope.launch {
+            // A pairing that was interrupted is finished, and a report that still waits is sent.
+            runCatching { entry.agentSettings().finishSavedPairing() }
+            runCatching { com.familyshield.agent.security.ParentPinSetReport.enqueue(this@FamilyShieldApp) }
             val unlinkPending = entry.agentSettings().unlinkPending()
             if (unlinkPending) {
                 com.familyshield.agent.recovery.ServiceRevivalScheduler.cancelAll(this@FamilyShieldApp)
                 entry.deviceUnlinker().unlink()
-            } else if (com.familyshield.agent.recovery.ServiceRevivalPolicy.shouldRunStartupRecovery(unlinkPending)) {
-                val paired = entry.agentSettings().isManagedToStartNew()
-                // #1658 Part B: belt-and-braces one-time migration for MIUI/force-stopped updates where
-                // ACTION_MY_PACKAGE_REPLACED may not have fired, dropping legacy NetworkType.CONNECTED jobs.
-                runCatching {
-                    com.familyshield.agent.recovery.WorkConstraintMigration.runOnceIfNeeded(
-                        context = this@FamilyShieldApp,
-                        paired = paired,
-                        unlinkPending = unlinkPending,
-                    )
+            } else {
+                if (com.familyshield.agent.recovery.ServiceRevivalPolicy.shouldRunStartupRecovery(unlinkPending)) {
+                    val paired = entry.agentSettings().isManagedToStartNew()
+                    // #1658 Part B: belt-and-braces one-time migration for MIUI/force-stopped updates where
+                    // ACTION_MY_PACKAGE_REPLACED may not have fired, dropping legacy NetworkType.CONNECTED jobs.
+                    runCatching {
+                        com.familyshield.agent.recovery.WorkConstraintMigration.runOnceIfNeeded(
+                            context = this@FamilyShieldApp,
+                            paired = paired,
+                            unlinkPending = unlinkPending,
+                        )
+                    }
+                    runCatching { com.familyshield.agent.recovery.ServiceRecovery.run(this@FamilyShieldApp, reportUnboundAccessibility = false) }
+                    runCatching {
+                        com.familyshield.agent.recovery.ServiceRevivalScheduler.armStandingWatchdogIfNeeded(
+                            context = this@FamilyShieldApp,
+                            paired = paired,
+                            consentPaused = entry.consentState().isPaused(),
+                            unlinkPending = unlinkPending,
+                        )
+                    }
                 }
-                runCatching { com.familyshield.agent.recovery.ServiceRecovery.run(this@FamilyShieldApp, reportUnboundAccessibility = false) }
-                runCatching {
-                    com.familyshield.agent.recovery.ServiceRevivalScheduler.armStandingWatchdogIfNeeded(
-                        context = this@FamilyShieldApp,
-                        paired = paired,
-                        consentPaused = entry.consentState().isPaused(),
-                        unlinkPending = unlinkPending,
-                    )
-                }
+                // Issue #1054: proactively hydrate the FCM token at startup when DataStore holds none.
+                com.familyshield.agent.push.PushTokenHydrator.hydrateIfMissing(entry.agentSettings())
             }
         }
     }
