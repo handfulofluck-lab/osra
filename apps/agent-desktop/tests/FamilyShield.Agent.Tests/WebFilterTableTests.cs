@@ -321,7 +321,7 @@ public sealed class WebFilterTableTests
         }
     }
 
-    // Mutants: swallow the failed attempt without logging port/protocol/error; stop after the first SocketException; reuse the occupied port.
+    // Mutants: swallow the failed attempt without logging port/protocol/error; omit socket/native error code; stop after the first SocketException; reuse the occupied port.
     [Fact]
     public void StartOnAFreePortSkipsAnOccupiedTcpCandidateAndLogsTheFailure()
     {
@@ -341,17 +341,17 @@ public sealed class WebFilterTableTests
         Assert.NotEqual(occupiedPort, resolver.BoundPort);
         Assert.True(resolver.Probe(TimeSpan.FromSeconds(5)));
         Assert.NotEmpty(failures);
-        Assert.Contains($"attempt 1/{MaxPortBindAttempts}", failures[0]);
+        Assert.Contains("attempt 1/10", failures[0]);
         Assert.Contains($"port={occupiedPort}", failures[0]);
         Assert.Contains("family=IPv4", failures[0]);
         Assert.Contains("protocol=TCP", failures[0]);
         Assert.Contains("stage=tcp-probe", failures[0]);
-        Assert.Contains("error=", failures[0]);
+        Assert.Matches(@"error=[A-Za-z]+ \(\d+\)", failures[0]);
     }
 
-    // Mutants: skip the UDP probe while the TCP probe is held; omit UDP protocol/stage from the failure log.
+    // Mutants: skip the UDP availability probe; omit UDP protocol/stage or socket/native error code from the failure log.
     [Fact]
-    public void StartOnAFreePortSkipsAUdpOccupiedCandidateWhileHoldingTcpProbe()
+    public void StartOnAFreePortSkipsAUdpOccupiedCandidate()
     {
         Socket? occupiedUdp = null;
         var occupiedPort = 0;
@@ -395,15 +395,15 @@ public sealed class WebFilterTableTests
         Assert.NotEqual(occupiedPort, resolver.BoundPort);
         Assert.True(resolver.Probe(TimeSpan.FromSeconds(5)));
         Assert.NotEmpty(failures);
-        Assert.Contains($"attempt 1/{MaxPortBindAttempts}", failures[0]);
+        Assert.Contains("attempt 1/10", failures[0]);
         Assert.Contains($"port={occupiedPort}", failures[0]);
         Assert.Contains("family=IPv4", failures[0]);
         Assert.Contains("protocol=UDP", failures[0]);
         Assert.Contains("stage=udp-probe", failures[0]);
-        Assert.Contains("error=", failures[0]);
+        Assert.Matches(@"error=[A-Za-z]+ \(\d+\)", failures[0]);
     }
 
-    // Mutants: retry past ten attempts; omit attempted port/protocol/error from exhaustion failure; drop the underlying SocketException.
+    // Mutants: change attempt cutoff to 9 or 11; ask candidate callback for attempt 11; emit empty error= or drop the underlying SocketException/codes.
     [Fact]
     public void StartOnAFreePortFailsAfterTenOccupiedCandidatesWithFullLog()
     {
@@ -417,22 +417,29 @@ public sealed class WebFilterTableTests
 
         var failures = new List<string>();
         var ex = Assert.Throws<InvalidOperationException>(() => StartOnAFreePort(
-            pickCandidatePort: _ => occupiedPort,
+            pickCandidatePort: attempt =>
+            {
+                Assert.InRange(attempt, 1, 10);
+                return occupiedPort;
+            },
             onAttemptFailure: failures.Add));
 
-        Assert.Equal(MaxPortBindAttempts, failures.Count);
-        Assert.IsType<SocketException>(ex.InnerException);
-        for (var attempt = 1; attempt <= MaxPortBindAttempts; attempt++)
+        Assert.Equal(10, failures.Count);
+        var inner = Assert.IsType<SocketException>(ex.InnerException);
+        Assert.NotEqual(SocketError.Success, inner.SocketErrorCode);
+        Assert.NotEqual(0, inner.ErrorCode);
+        for (var attempt = 1; attempt <= 10; attempt++)
         {
             var entry = failures[attempt - 1];
-            Assert.Contains($"attempt {attempt}/{MaxPortBindAttempts}", entry);
+            Assert.Contains($"attempt {attempt}/10", entry);
             Assert.Contains($"port={occupiedPort}", entry);
             Assert.Contains("family=IPv4", entry);
             Assert.Contains("protocol=TCP", entry);
             Assert.Contains("stage=tcp-probe", entry);
-            Assert.Contains("error=", entry);
+            Assert.Matches(@"error=[A-Za-z]+ \(\d+\)", entry);
             Assert.Contains(entry, ex.Message);
         }
+        Assert.Contains($"error={inner.SocketErrorCode} ({inner.ErrorCode})", failures[^1]);
     }
 
     // The real sockets on a free port. Mutants: listen on every network; answer only one of UDP and TCP.
