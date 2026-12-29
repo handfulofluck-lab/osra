@@ -1,0 +1,3 @@
+### Windows — Windows alerts carry only what the parent needs, also after an update (#231, #165; draft)
+- On the first start after an update, a local URL log written by an older build is brought to the domain-only form: rows already sent and rows still waiting keep their id, time, category, blocked flag and upload state. A blocked visit not yet sent whose address cannot be read keeps its row without the address; any other unreadable row is dropped. Running it again changes nothing; the count line names no address.
+- Rows: `UrlLogUpgradeCleanup231Tests` (`TheUpgradeCleanupRewritesOldRowsOnceAndKeepsIdsTimesAndFlags`), red without the cleanup.
