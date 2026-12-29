@@ -156,7 +156,7 @@ export const RESTORE_INVENTORY: Record<string, Answer> = {
   LocationPing: { safe: { [BY_AGE]: "lat lng accuracyM" }, fact: "id childId deviceId timestamp receivedAt" },
   SocialEvent: {
     safe: { [BY_AGE]: "contact previewCipher contextCipher" },
-    fact: "id childId app severity modelVersion lang topCategory topScore cutoff path aiStatus aiReason templateHash contactUncertain direction origin replayKey "
+    fact: "id childId app severity modelVersion lang topCategory topScore cutoff path aiStatus aiReason templateHash contactUncertain direction senderIsService origin replayKey "
       + "alertSettledAt capturedAt writtenAt concernTypes createdAt",
   },
   DeviceApp: { safe: { [REPORTED]: "packageId label isSystem essential icon" }, fact: "id deviceId updatedAt" },

@@ -766,6 +766,7 @@ class CommsLogger @Inject constructor(
                     markerTimestampMs = candidate.timestampMs,
                     contactUncertain = false,
                     direction = candidate.direction,
+                    senderIsService = candidate.senderIsService,
                     readAtMs = readAt,
                 )
                 if (admitted) {
