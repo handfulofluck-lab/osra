@@ -7139,6 +7139,59 @@ class AppLocalizationsFr extends AppLocalizations {
       'Impossible de charger le réglage de recherche actuel.';
 
   @override
+  String setupStageLine(String number, String total, String name) {
+    return 'Étape $number sur $total : $name';
+  }
+
+  @override
+  String get setupStageAccount => 'Compte';
+
+  @override
+  String get setupStageChild => 'Enfant';
+
+  @override
+  String get setupStagePhone => 'Téléphone de l’enfant';
+
+  @override
+  String get setupStageFinish => 'Fin';
+
+  @override
+  String setupPickUpPhone(String child) {
+    return 'Prenez maintenant le téléphone de $child';
+  }
+
+  @override
+  String get setupPickUpPhoneGeneric =>
+      'Prenez maintenant le téléphone de l’enfant';
+
+  @override
+  String get setupPhoneStep1 => 'Installez OSRA Kids.';
+
+  @override
+  String get setupPhoneStep2 =>
+      'Suivez ses étapes et autorisez ce qu’il demande.';
+
+  @override
+  String get setupPhoneStep3 =>
+      'Quand il demande le code, scannez ou saisissez celui-ci.';
+
+  @override
+  String get setupCodeRenews =>
+      'Un nouveau code s’affiche ici toutes les quelques minutes. Utilisez celui que vous voyez maintenant.';
+
+  @override
+  String get setupOpeningNext => 'Ouverture de l’étape suivante…';
+
+  @override
+  String setupPhoneProtected(String child) {
+    return 'Le téléphone de $child est protégé';
+  }
+
+  @override
+  String get setupPhoneProtectedGeneric =>
+      'Le téléphone de l’enfant est protégé';
+
+  @override
   String get planTitle => 'Forfait famille';
 
   @override

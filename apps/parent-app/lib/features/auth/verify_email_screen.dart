@@ -1,4 +1,3 @@
-import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -6,6 +5,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../l10n/l10n.dart';
 import '../../providers/auth_provider.dart';
 import '../../theme/app_tokens.dart';
+import '../../widgets/fitting_text.dart';
+import '../../widgets/setup_stages.dart';
 import 'sign_out.dart';
 
 /// #1305 item 12 (ADR-0051): a new parent confirms their email before OSRA shows the family or pairs a phone.
@@ -14,7 +15,9 @@ import 'sign_out.dart';
 /// is opened it holds back child data and refuses pairing. So this is a step, not a banner over an empty home:
 /// a banner would sit on top of a family that looks empty for a reason the parent cannot see.
 ///
-/// "I've confirmed it" re-reads `/v1/family/me`; the router moves on by itself when the server says verified.
+/// Coming back to the app (from the mail app or the browser) re-reads `/v1/family/me` by itself, and says
+/// nothing when the answer is still "not yet": the parent did not ask. "I've confirmed it" does the same read
+/// on request and does answer; the router moves on by itself when the server says verified.
 /// "Send a new link" answers the same for cooldown, cap and sent, so the line under it never promises an email.
 /// #2251: when our server could not send the email, at sign-up or here, the screen says that instead of naming a
 /// link, and "Send a new link" is the main button until an email went out.
@@ -30,19 +33,44 @@ enum _Note { none, notYet, checkFailed, resent, resendFailed }
 
 class _VerifyEmailScreenState extends ConsumerState<VerifyEmailScreen> {
   bool _checking = false;
+
+  /// The read that is under way. The one on return is silent, so the button stays as it is; a tap during it
+  /// waits for the same answer instead of asking twice.
+  Future<bool>? _reading;
   bool _sending = false;
 
   /// What "Send a new link" led to; until then the server's answer counts. A failed email also ends the earlier link.
   bool? _sent;
 
   _Note _note = _Note.none;
+  late final AppLifecycleListener _lifecycle;
+
+  @override
+  void initState() {
+    super.initState();
+    _lifecycle = AppLifecycleListener(onResume: _checkOnReturn);
+  }
+
+  @override
+  void dispose() {
+    _lifecycle.dispose();
+    super.dispose();
+  }
+
+  Future<void> _checkOnReturn() async {
+    if (_reading != null || _sending) return;
+    await _read();
+  }
+
+  Future<bool> _read() => _reading ??=
+      ref.read(authProvider.notifier).refreshVerification().whenComplete(() => _reading = null);
 
   Future<void> _check() async {
     setState(() {
       _checking = true;
       _note = _Note.none;
     });
-    final checked = await ref.read(authProvider.notifier).refreshVerification();
+    final checked = await _read();
     if (!mounted) return;
     final stillWaiting = ref.read(authProvider).parent?.needsEmailVerification ?? false;
     setState(() {
@@ -90,9 +118,6 @@ class _VerifyEmailScreenState extends ConsumerState<VerifyEmailScreen> {
       _Note.resendFailed => l10n.verifyEmailResendFailed,
       _Note.none => null,
     };
-    // The title may take two lines at large text, so the bar grows with it.
-    final titleSize = theme.textTheme.titleLarge?.fontSize ?? 22;
-    final titleScale = MediaQuery.textScalerOf(context).scale(titleSize) / titleSize;
     Widget button({
       required Key key,
       required bool main,
@@ -125,12 +150,10 @@ class _VerifyEmailScreenState extends ConsumerState<VerifyEmailScreen> {
     );
     const gap = SizedBox(height: AppSpace.sm);
     return Scaffold(
-      appBar: AppBar(
-        toolbarHeight: kToolbarHeight * math.max(1.0, titleScale),
-        title: Text(l10n.verifyEmailTitle, maxLines: 2, softWrap: true, overflow: TextOverflow.ellipsis),
-        automaticallyImplyLeading: false,
-      ),
+      appBar: fittingAppBar(context, title: l10n.verifyEmailTitle, automaticallyImplyLeading: false),
       body: SafeArea(
+        child: SetupStages(
+        stage: SetupStage.account,
         child: ListView(
           key: const ValueKey('verifyEmailList'),
           padding: const EdgeInsets.all(AppSpace.lg),
@@ -185,6 +208,7 @@ class _VerifyEmailScreenState extends ConsumerState<VerifyEmailScreen> {
               child: Text(l10n.settingsSignOut),
             ),
           ],
+        ),
         ),
       ),
     );

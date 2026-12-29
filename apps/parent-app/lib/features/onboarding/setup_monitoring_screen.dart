@@ -14,6 +14,8 @@ import '../../providers/family_provider.dart';
 import '../../providers/locale_provider.dart' show isRtlLanguageCode;
 import '../../providers/onboarding_provider.dart';
 import '../../theme/app_tokens.dart';
+import '../../widgets/fitting_text.dart';
+import '../../widgets/setup_stages.dart';
 import '../rules/app_picker.dart' show AppIconBadge;
 import '../social/social_app_catalog.dart';
 import '../social/social_screen.dart' show socialAppIcon;
@@ -189,7 +191,7 @@ class _SetupMonitoringScreenState extends ConsumerState<SetupMonitoringScreen>
       value: selected,
       horizontalTitleGap: AppSpace.sm,
       title: Text(app.label, maxLines: 1, overflow: TextOverflow.ellipsis),
-      subtitle: Text(app.appKey == 'youtube'
+      subtitle: WholeWordText(app.appKey == 'youtube'
           ? l10n.socialCommentsAndChats
           : selected
               ? l10n.socialChecking
@@ -289,7 +291,7 @@ class _SetupMonitoringScreenState extends ConsumerState<SetupMonitoringScreen>
                   const Icon(Icons.search, size: 18),
                   const SizedBox(width: AppSpace.sm),
                   Expanded(
-                    child: Text(
+                    child: WholeWordText(
                       l10n.socialInAppSearchTitle,
                       style: theme.textTheme.titleSmall,
                     ),
@@ -343,7 +345,7 @@ class _SetupMonitoringScreenState extends ConsumerState<SetupMonitoringScreen>
                   const Icon(Icons.search, size: 18),
                   const SizedBox(width: AppSpace.sm),
                   Expanded(
-                    child: Text(
+                    child: WholeWordText(
                       l10n.socialInAppSearchTitle,
                       style: theme.textTheme.titleSmall,
                     ),
@@ -383,7 +385,7 @@ class _SetupMonitoringScreenState extends ConsumerState<SetupMonitoringScreen>
                 const Icon(Icons.search, size: 18),
                 const SizedBox(width: AppSpace.sm),
                 Expanded(
-                  child: Text(
+                  child: WholeWordText(
                     l10n.socialInAppSearchTitle,
                     style: theme.textTheme.titleSmall,
                   ),
@@ -501,13 +503,16 @@ class _SetupMonitoringScreenState extends ConsumerState<SetupMonitoringScreen>
         if (!didPop && !_saving) _backToPair();
       },
       child: Scaffold(
-      appBar: AppBar(
-        title: Text(l10n.setupMonitoringAppBarTitle),
+      appBar: fittingAppBar(
+        context,
+        title: l10n.setupMonitoringAppBarTitle,
         leading: BackButton(
           onPressed: _saving ? null : _backToPair,
         ),
       ),
-      body: ListView(
+      body: SetupStages(
+        stage: SetupStage.finish,
+        child: ListView(
         padding: const EdgeInsets.all(AppSpace.lg),
         children: [
           Text(l10n.setupMonitoringTitle,
@@ -544,6 +549,7 @@ class _SetupMonitoringScreenState extends ConsumerState<SetupMonitoringScreen>
               data: (report) => _appList(report, childId),
             ),
         ],
+        ),
       ),
       bottomNavigationBar: SafeArea(
         child: Padding(

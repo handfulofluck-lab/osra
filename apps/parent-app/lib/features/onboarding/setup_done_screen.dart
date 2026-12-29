@@ -10,6 +10,9 @@ import '../../l10n/l10n.dart';
 import '../../providers/family_provider.dart';
 import '../../providers/onboarding_provider.dart';
 import '../../theme/app_tokens.dart';
+import '../../widgets/fitting_text.dart';
+import '../../widgets/layout_helpers.dart';
+import '../../widgets/setup_stages.dart';
 import '../children/phone_setup_section.dart';
 
 /// Final wizard step. It completes only for the child being onboarded and only
@@ -103,7 +106,9 @@ class _SetupDoneScreenState extends ConsumerState<SetupDoneScreen> {
         leading: BackButton(onPressed: backFromDone),
       ),
       body: SafeArea(
-        child: RefreshIndicator(
+        child: SetupStages(
+          stage: SetupStage.finish,
+          child: RefreshIndicator(
           onRefresh: _refreshFamily,
           child: ref.watch(familyProvider).when(
                 loading: () => const Center(child: CircularProgressIndicator()),
@@ -159,14 +164,26 @@ class _SetupDoneScreenState extends ConsumerState<SetupDoneScreen> {
                             ),
                           ),
                           const SizedBox(height: AppSpace.lg),
+                          if (allSet) ...[
+                            ExcludeSemantics(
+                              child: Icon(Icons.verified_user,
+                                  key: const ValueKey('setupProtectedIcon'),
+                                  size: 56,
+                                  color: tokens.ok),
+                            ),
+                            const SizedBox(height: AppSpace.sm),
+                          ],
                           Semantics(
                             header: true,
-                            child: Text(
-                              allSet
-                                  ? l10n.onboardingDoneTitle
-                                  : l10n.p06ProgressTitle(
-                                      firstStrongIsolate(childName)),
-                              key: const ValueKey('onboardingDoneTitle'),
+                            child: WholeWordText(
+                              !allSet
+                                  ? l10n.p06ProgressTitle(
+                                      firstStrongIsolate(childName))
+                                  : childName.trim().isEmpty
+                                      ? l10n.setupPhoneProtectedGeneric
+                                      : l10n.setupPhoneProtected(
+                                          firstStrongIsolate(childName)),
+                              textKey: const ValueKey('onboardingDoneTitle'),
                               style: Theme.of(context).textTheme.headlineSmall,
                             ),
                           ),
@@ -225,6 +242,7 @@ class _SetupDoneScreenState extends ConsumerState<SetupDoneScreen> {
                   );
                 },
               ),
+          ),
         ),
       ),
       ),
@@ -236,7 +254,9 @@ class _SetupDoneScreenState extends ConsumerState<SetupDoneScreen> {
     showDialog<void>(
       context: context,
       builder: (dialogContext) => AlertDialog(
-        title: Text(l10n.p06GuideTitle(firstStrongIsolate(childName))),
+        // A small phone at 200 % text doesn't fit all of it.
+        scrollable: true,
+        title: FittingDialogTitle(l10n.p06GuideTitle(firstStrongIsolate(childName))),
         content: Text(l10n.p06GuideBody(firstStrongIsolate(childName))),
         actions: [
           TextButton(
@@ -351,11 +371,11 @@ class _PendingBody extends StatelessWidget {
             ExcludeSemantics(
                 child: Icon(Icons.schedule, size: 64, color: tokens.warn)),
             const SizedBox(height: AppSpace.lg),
-            Text(title,
+            WholeWordText(title,
                 textAlign: TextAlign.center,
                 style: Theme.of(context).textTheme.headlineMedium),
             const SizedBox(height: AppSpace.sm),
-            Text(body,
+            WholeWordText(body,
                 textAlign: TextAlign.center,
                 style: Theme.of(context).textTheme.bodyLarge),
             const SizedBox(height: AppSpace.xl),
