@@ -59,7 +59,7 @@ export const RESTORE_INVENTORY: Record<string, Answer> = {
   },
   ConsentRecord: {
     recorded: { consent_withdrawn: "revokedAt", consent_narrowed: "thirdPartySharing expiresAt" },
-    fact: "id childId parentId method jurisdiction grantedAt ageGroup",
+    fact: "id childId parentId method jurisdiction grantedAt ageGroup childAgreementConfirmedAt",
   },
   ParentConsentEvent: {
     recorded: { parent_consent_withdrawn: "purpose action" },

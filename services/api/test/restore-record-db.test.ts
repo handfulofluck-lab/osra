@@ -863,7 +863,7 @@ describeDatabase("after a restore from a backup", () => {
       await backup();
       const give = async (f: Made, more: object) => {
         const answer = await app.inject({
-          method: "POST", url: `/v1/family/children/${f.child.id}/consent`, headers: bearer(await signIn(f.parent.email)), payload: { method: "sms_plus", jurisdiction: "AE", ...more },
+          method: "POST", url: `/v1/family/children/${f.child.id}/consent`, headers: bearer(await signIn(f.parent.email)), payload: { method: "sms_plus", jurisdiction: "AE", childAgreed: true, ...more },
         });
         expect(answer.statusCode, answer.body).toBe(201);
       };
