@@ -971,6 +971,21 @@ class AppLocalizationsAr extends AppLocalizations {
   }
 
   @override
+  String alertTitleConsentWithdrawn(String child) {
+    return 'توقّفت حماية تطبيق أسرة لـ$child';
+  }
+
+  @override
+  String alertBodyConsentWithdrawn(String who, String child) {
+    return 'سُحبت الموافقة الخاصة بـ$child بقرار من $who. تتوقف الاستغاثة والتنبيهات والموقع والقواعد والقفل عن العمل على أجهزة $child. ولا يجمع تطبيق أسرة بيانات جديدة عن $child. سحب الموافقة لا يحذف البيانات التي سبق جمعها. يمكن لـ$who منح الموافقة مجددًا في تطبيق أسرة، وعندها تعود الحماية إلى العمل.';
+  }
+
+  @override
+  String alertBodyConsentWithdrawnNoName(String child) {
+    return 'سُحبت الموافقة الخاصة بـ$child بقرار من مدير العائلة. تتوقف الاستغاثة والتنبيهات والموقع والقواعد والقفل عن العمل على أجهزة $child. ولا يجمع تطبيق أسرة بيانات جديدة عن $child. سحب الموافقة لا يحذف البيانات التي سبق جمعها. يمكن لمدير العائلة منح الموافقة مجددًا في تطبيق أسرة، وعندها تعود الحماية إلى العمل.';
+  }
+
+  @override
   String get p04AddTitle => 'إضافة طفل';
 
   @override
@@ -6318,6 +6333,16 @@ class AppLocalizationsAr extends AppLocalizations {
   }
 
   @override
+  String alertCrossingWasAt(String time) {
+    return 'كان ذلك الساعة $time.';
+  }
+
+  @override
+  String alertCrossingWasOn(String date, String time) {
+    return 'كان ذلك يوم $date الساعة $time.';
+  }
+
+  @override
   String alertBodySocialConcern(String app) {
     return 'تم رصد تنبيه أمان في $app.';
   }
@@ -7576,6 +7601,11 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get resetPinNotPaired => 'لم يعد هاتف طفلك متصلًا. أعد إقرانه أولًا.';
+
+  @override
+  String waitAfterReset(String time) {
+    return 'أُعيد تعيين التحقق بخطوتين لحسابك. لحماية عائلتك، لا يمكنك فعل ذلك قبل هذا الموعد: $time.';
+  }
 
   @override
   String resetPinRecentChange(String time) {

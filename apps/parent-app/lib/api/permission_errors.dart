@@ -1,7 +1,9 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:dio/dio.dart';
+import 'package:intl/intl.dart';
 
+import '../core/ltr_isolate.dart';
 import '../core/owner_presence.dart';
 import '../l10n/l10n.dart';
 
@@ -103,6 +105,19 @@ String? childNotAvailableText(AppLocalizations l10n, Object error) {
   };
 }
 
+/// ADR-0031: after a completed reset of two-step verification, the server answers some steps with `409` and
+/// the time from which they work again. Null when [error] is anything else.
+String? waitAfterResetText(AppLocalizations l10n, Object error) {
+  if (error is! DioException || error.response?.statusCode != 409) return null;
+  final body = error.response?.data;
+  if (body is! Map || body['error'] != 'recent_two_step_reset') return null;
+  final until = DateTime.tryParse('${body['retryAt']}');
+  if (until == null) return null;
+  // The next full minute, so the wait is over at the time shown.
+  final minute = DateTime.fromMillisecondsSinceEpoch((until.millisecondsSinceEpoch / 60000).ceil() * 60000);
+  return l10n.waitAfterReset(firstStrongIsolate(DateFormat.yMMMd(l10n.localeName).add_Hm().format(minute)));
+}
+
 /// Issue #437 A2: the region a consent refusal names, already mapped to the app's own label.
 ///
 /// The server sends a code (`EU`); an Arabic sentence must not carry it. Null when the refusal is not a
@@ -188,6 +203,8 @@ String friendlyErrorText(
   if (refusal != null) return l10n.readPermissionRequired;
   final consent = consentWriteError(l10n, error);
   if (consent != null) return consent;
+  final wait = waitAfterResetText(l10n, error);
+  if (wait != null) return wait;
   logParentError(error);
   if (error is DioException) {
     if (isNetworkDioError(error)) return l10n.errorNoConnection;

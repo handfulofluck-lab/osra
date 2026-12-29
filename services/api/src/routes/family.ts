@@ -3,11 +3,13 @@ import { z } from "zod";
 import { prisma } from "../db.js";
 import { guardianPermissions, requireFamily, requireOwner, requireParent, requirePermission, sanitizeDevice } from "../middleware/requireFamily.js";
 import { requireConsent } from "../middleware/requireConsent.js";
+import { refusedAfterReset } from "../lib/resetWait.js";
 import { childForParent, updateChildProfile } from "../lib/childProfile.js";
 import { awaitingTimeZoneAnswer, chooseFamilyTimeZone, fillFamilyTimeZone } from "../lib/familyTimeZone.js";
 import { ageGroup, BirthDateSchema } from "../lib/childAge.js";
 import { familyZone } from "../lib/marketGate.js";
 import { checkActiveConsent, checkConsentRecord, protectionRunningSince } from "../lib/consent.js";
+import { startConsentWithdrawnNotice } from "../lib/consentWithdrawn.js";
 import { awaitingRestart } from "../lib/deviceRestart.js";
 import { withComputerZoneQuestion } from "../lib/computerZone.js";
 import { enqueueDeviceCommand, expireCommandsBeforeNewStart, expireEndedCommands } from "../lib/deviceCommands.js";
@@ -20,7 +22,7 @@ import { getRedis } from "../redis.js";
 import { dayKey, eraseChildData, familyUsageCalendar, screenTimeTodayFromDb, usageDay } from "../lib/usageModel.js";
 import { DEVICE_TOKEN_TTL_SECONDS } from "../lib/deviceToken.js";
 import { isValidTimeZone, utcOffsetMinutes } from "../lib/digestSchedule.js";
-import { ReauthSchema, checkReauth, consentHeldElsewhere } from "../lib/accountDeletion.js";
+import { ReauthSchema, checkReauth } from "../lib/accountDeletion.js";
 import { eraseFamilyAndTell } from "../lib/familyDeletedMail.js";
 import { parentEmailLocale } from "../lib/mfaResetNotices.js";
 import { confirmedOutside } from "../lib/restoreRecord.js";
@@ -391,6 +393,7 @@ export async function familyRoutes(app: FastifyInstance) {
     if (!parent) return reply.code(404).send({ error: "parent_not_found" });
     const refusal = await checkReauth(parent, parsed.data);
     if (refusal) return reply.code(401).send({ error: refusal });
+    if (await refusedAfterReset(parent.id, reply)) return reply;
 
     const { id } = req.params as { id: string };
     const reqChild = (req as unknown as { child?: { id?: string; displayName?: string; familyId?: string } }).child;
@@ -535,6 +538,8 @@ export async function familyRoutes(app: FastifyInstance) {
       payload: { childId: id, revokedBy: user.sub, revokedAt: now.toISOString(), devicesNotified: devices.length },
       ts: now.toISOString(),
     }).catch(() => undefined);
+    // Once per withdrawal: a second tap finds no consent left to withdraw.
+    if (updated.count > 0) startConsentWithdrawnNotice({ childId: id, familyId: user.familyId, parentId: user.sub }, req.log, req);
     return reply.code(200).send({
       revoked: true,
       childId: id,
@@ -598,7 +603,6 @@ export async function familyRoutes(app: FastifyInstance) {
    * The body is required: `{ password, mfaCode? }`, the code when MFA is on. A wrong value is
    * `401 reauth_failed`, counted with the auth routes' limits (`AUTH_RATE_LIMIT`, fails closed), so a
    * stolen session cannot guess the password through this route faster than through `/login`.
-   * `409 consent_records_held`: see `consentHeldElsewhere`.
    *
    * Every parent of the family gets one email about it (#2401); the answer doesn't wait for them.
    */
@@ -611,10 +615,7 @@ export async function familyRoutes(app: FastifyInstance) {
     if (parent.role !== "owner") return reply.code(403).send({ error: "owner_role_required" });
     const refusal = await checkReauth(parent, parsed.data);
     if (refusal) return reply.code(401).send({ error: refusal });
-    const parentIds = (await prisma.parent.findMany({ where: { familyId: parent.familyId }, select: { id: true } })).map((p) => p.id);
-    if ((await consentHeldElsewhere(parentIds, parent.familyId)) > 0) {
-      return reply.code(409).send({ error: "consent_records_held" });
-    }
+    if (await refusedAfterReset(parent.id, reply)) return reply;
     const locale = await parentEmailLocale(parent.id, req);
     const erased = await eraseFamilyAndTell({ id: parent.id, familyId: parent.familyId, from: "app", locale }, req.log);
     return reply.code(200).send({ ...erased, ...(await confirmedOutside(parent.familyId)) });
