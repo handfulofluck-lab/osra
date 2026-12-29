@@ -5880,6 +5880,11 @@ class AppLocalizationsMs extends AppLocalizations {
       'OSRA Kids telah dikemas kini pada sebuah telefon.';
 
   @override
+  String alertBodyAgentUpdatedVersioned(String build) {
+    return 'OSRA Kids telah dikemas kini kepada versi $build pada sebuah telefon.';
+  }
+
+  @override
   String alertBodyDeviceReplaced(String newModel) {
     return '$newModel telah disambungkan semula ke OSRA, dan entri lamanya telah dialih keluar. Jika bukan anda yang melakukannya, semak peranti anak anda.';
   }
@@ -6041,8 +6046,18 @@ class AppLocalizationsMs extends AppLocalizations {
       'Telefon tidak dapat mengemas kini OSRA Kids secara automatik. Buka OSRA Kids pada telefon itu dan ikut arahan kemas kini.';
 
   @override
+  String alertBodyUpdateBlockedVersioned(String build) {
+    return 'Telefon tidak dapat memasang OSRA Kids versi $build dengan sendirinya. Buka OSRA Kids pada telefon itu dan ketik Teruskan pemasangan.';
+  }
+
+  @override
   String get alertBodyUpdateNotificationsBlocked =>
       'Pemberitahuan OSRA Kids dimatikan pada telefon itu. Buka OSRA Kids di situ untuk meneruskan kemas kini.';
+
+  @override
+  String alertBodyUpdateNotificationsBlockedVersioned(String build) {
+    return 'Pemberitahuan OSRA Kids dimatikan pada telefon itu, jadi versi $build sedang menunggu. Buka OSRA Kids di situ dan ketik Teruskan pemasangan.';
+  }
 
   @override
   String get alertBodyUpdateVerificationRefused =>
@@ -7169,6 +7184,14 @@ class AppLocalizationsMs extends AppLocalizations {
 
   @override
   String get resetPinChanged => 'PIN telah ditukar';
+
+  @override
+  String resetPinStillOpen(String name) {
+    return 'Telefon $name dibuka dengan PIN lama dan mungkin masih terbuka. Anda boleh menguncinya sekarang.';
+  }
+
+  @override
+  String get resetPinLockNow => 'Kunci sekarang';
 
   @override
   String get resetPinNotDelivered => 'Tidak sampai ke telefon';

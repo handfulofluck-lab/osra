@@ -12,6 +12,7 @@ namespace FamilyShield.Agent.Tests;
 /// The service learns whether the lock page is in front: a Lock is confirmed only then, and a tray that hangs is started
 /// again. That the page is really in front is checked by run-windows-tray.ps1 with other programs on the screen.
 /// </summary>
+[Collection("The lock page")]
 public sealed class PageInFrontTests : IDisposable
 {
     private static readonly TimeSpan Limit = TimeSpan.FromSeconds(20);
