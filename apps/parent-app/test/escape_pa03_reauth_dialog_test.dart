@@ -115,44 +115,47 @@ void main() {
       '#2521 places accountPasswordLabel above field with single semantics (${locale.languageCode} ${size.width.toInt()}/${(textScale * 100).toInt()}%)',
       (tester) async {
         final semantics = tester.ensureSemantics();
-        addTearDown(semantics.dispose);
-        final l10n = lookupAppLocalizations(locale);
-        await open(tester, locale: locale, size: size, textScale: textScale);
+        try {
+          final l10n = lookupAppLocalizations(locale);
+          await open(tester, locale: locale, size: size, textScale: textScale);
 
-        final fieldFinder = find.byKey(const ValueKey('reauthPassword'));
-        expect(fieldFinder, findsOneWidget);
-        final field = tester.widget<TextField>(fieldFinder);
-        expect(field.decoration?.labelText, isNull,
-            reason: 'label stands above the field inside AlertDialog so narrow dialogs never shorten it');
-        expect(find.text(l10n.accountPasswordLabel), findsOneWidget);
-        expect(find.text(l10n.passwordLabel), findsNothing);
-        expect(find.text(l10n.accountPasswordNotPin), findsNothing,
-            reason: 'Confirm it is you uses label only, no helper line');
-        expect(
-          tester.getRect(find.text(l10n.accountPasswordLabel)).bottom,
-          lessThanOrEqualTo(tester.getRect(fieldFinder).top),
-        );
+          final fieldFinder = find.byKey(const ValueKey('reauthPassword'));
+          expect(fieldFinder, findsOneWidget);
+          final field = tester.widget<TextField>(fieldFinder);
+          expect(field.decoration?.labelText, isNull,
+              reason: 'label stands above the field inside AlertDialog so narrow dialogs never shorten it');
+          expect(find.text(l10n.accountPasswordLabel), findsOneWidget);
+          expect(find.text(l10n.passwordLabel), findsNothing);
+          expect(find.text(l10n.accountPasswordNotPin), findsNothing,
+              reason: 'Confirm it is you uses label only, no helper line');
+          expect(
+            tester.getRect(find.text(l10n.accountPasswordLabel)).bottom,
+            lessThanOrEqualTo(tester.getRect(fieldFinder).top),
+          );
 
-        final named = <SemanticsData>[];
-        bool visit(SemanticsNode node) {
-          final data = node.getSemanticsData();
-          if (data.label.contains(l10n.accountPasswordLabel)) named.add(data);
-          node.visitChildren(visit);
-          return true;
+          final named = <SemanticsData>[];
+          bool visit(SemanticsNode node) {
+            final data = node.getSemanticsData();
+            if (data.label.contains(l10n.accountPasswordLabel)) named.add(data);
+            node.visitChildren(visit);
+            return true;
+          }
+
+          tester.binding.renderViews.first.owner!.semanticsOwner!.rootSemanticsNode!.visitChildren(visit);
+          expect(named, hasLength(1), reason: 'screen reader must hear the account password label exactly once');
+          expect(named.single.flagsCollection.isTextField, isTrue);
+
+          expect(field.obscureText, isTrue);
+          final toggleFinder = find.byIcon(Icons.visibility);
+          await tester.ensureVisible(toggleFinder);
+          await tester.pumpAndSettle();
+          await tester.tap(toggleFinder);
+          await tester.pump();
+          expect(tester.widget<TextField>(fieldFinder).obscureText, isFalse);
+          expect(tester.takeException(), isNull);
+        } finally {
+          semantics.dispose();
         }
-
-        tester.binding.renderViews.first.owner!.semanticsOwner!.rootSemanticsNode!.visitChildren(visit);
-        expect(named, hasLength(1), reason: 'screen reader must hear the account password label exactly once');
-        expect(named.single.flagsCollection.isTextField, isTrue);
-
-        expect(field.obscureText, isTrue);
-        final toggleFinder = find.byIcon(Icons.visibility);
-        await tester.ensureVisible(toggleFinder);
-        await tester.pumpAndSettle();
-        await tester.tap(toggleFinder);
-        await tester.pump();
-        expect(tester.widget<TextField>(fieldFinder).obscureText, isFalse);
-        expect(tester.takeException(), isNull);
       },
     );
   }
