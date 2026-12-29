@@ -142,7 +142,7 @@ const currentCounter = () => Math.floor(Date.now() / 1000 / 30);
 /** Enrol a secret and verify it, returning the response that is allowed to carry the plaintext codes. */
 async function enrolAndVerify(app: Awaited<ReturnType<typeof setup>>["app"]) {
   const h = authHeader(app);
-  const enroll = await app.inject({ method: "POST", url: "/v1/auth/mfa/enroll", headers: h, payload: {} });
+  const enroll = await app.inject({ method: "POST", url: "/v1/auth/mfa/enroll", headers: h, payload: { password: PASSWORD } });
   expect(enroll.statusCode).toBe(200);
   const secret = enroll.json().secret as string;
   const verify = await app.inject({
@@ -492,7 +492,7 @@ describe("MFA recovery codes (ADR-0023)", () => {
     await app.close();
   });
 
-  it("issuing recovery codes requires the #139 re-authentication and replaces the old batch", async () => {
+  it("#894: issuing recovery codes needs the password and a current code, and replaces the old batch", async () => {
     const { app } = await setup({ secret: OLD_SECRET, mfaEnabled: true });
     const h = authHeader(app);
 
@@ -503,9 +503,15 @@ describe("MFA recovery codes (ADR-0023)", () => {
       method: "POST",
       url: "/v1/auth/mfa/recovery-codes",
       headers: h,
-      payload: { password: "WrongHorseBatteryStaple!" },
+      payload: { password: "WrongHorseBatteryStaple!", code: totpAtCounter(OLD_SECRET, currentCounter() - 1) },
     });
     expect(wrong.statusCode).toBe(401);
+    // One of the two alone is refused with the same answer.
+    for (const payload of [{ password: PASSWORD }, { code: totpAtCounter(OLD_SECRET, currentCounter() - 1) }]) {
+      const half = await app.inject({ method: "POST", url: "/v1/auth/mfa/recovery-codes", headers: h, payload });
+      expect(half.statusCode).toBe(401);
+      expect(half.json()).toEqual({ error: "reauth_required" });
+    }
     expect(prismaMock.parentMfaRecoveryCode.createMany).not.toHaveBeenCalled();
 
     // Seed the batch that is about to be replaced.
@@ -513,19 +519,19 @@ describe("MFA recovery codes (ADR-0023)", () => {
       method: "POST",
       url: "/v1/auth/mfa/recovery-codes",
       headers: h,
-      payload: { password: PASSWORD },
+      payload: { password: PASSWORD, code: totpAtCounter(OLD_SECRET, currentCounter() - 1) },
     });
     expect(seeded.statusCode).toBe(200);
     const oldCodes: string[] = seeded.json().recoveryCodes;
     expect(oldCodes).toHaveLength(10);
     expect(oldCodes.every((c) => CODE_FORMAT.test(c))).toBe(true);
 
-    // The authenticator is the alternative proof, and the new batch invalidates the old codes.
+    // The new batch invalidates the old codes.
     const rotated = await app.inject({
       method: "POST",
       url: "/v1/auth/mfa/recovery-codes",
       headers: h,
-      payload: { code: totpAtCounter(OLD_SECRET, currentCounter() + 1) },
+      payload: { password: PASSWORD, code: totpAtCounter(OLD_SECRET, currentCounter() + 1) },
     });
     expect(rotated.statusCode).toBe(200);
     const newCodes: string[] = rotated.json().recoveryCodes;
@@ -579,7 +585,7 @@ describe("MFA recovery codes (ADR-0023)", () => {
       method: "POST",
       url: "/v1/auth/mfa/recovery-codes",
       headers: authHeader(app),
-      payload: { password: PASSWORD },
+      payload: { password: PASSWORD, code: totpAtCounter(OLD_SECRET, currentCounter()) },
     });
     const codes: string[] = issued.json().recoveryCodes;
 
@@ -641,7 +647,7 @@ describe("MFA recovery codes (ADR-0023)", () => {
     const session = authHeader(app);
     // Verify one window *behind* now, so the recovery re-verification and the login after it both
     // have a strictly newer counter to present (replay protection is per parent, not per secret).
-    const firstEnroll = await app.inject({ method: "POST", url: "/v1/auth/mfa/enroll", headers: session, payload: {} });
+    const firstEnroll = await app.inject({ method: "POST", url: "/v1/auth/mfa/enroll", headers: session, payload: { password: PASSWORD } });
     expect(firstEnroll.statusCode).toBe(200);
     const firstSecret = firstEnroll.json().secret as string;
     const firstVerify = await app.inject({

@@ -6,6 +6,7 @@
 /* %1$@ is the window (Bedtime, or the routine's name), %2$@ its end time (HH:MM). */
 "block_window_line" = "Diblokir oleh %1$@ hingga %2$@";
 "block_window_bedtime" = "Waktu tidur";
+"block_window_school" = "Jam sekolah";
 /* U105: the daily-limit shield (UI/UX Bureau, 27 Nov). %@ is the reset time, HH:MM with Latin digits, wrapped in FSI/PDI by ShieldText. */
 "daily_title_time_up" = "Waktu harian sudah habis";
 "daily_resets_at" = "Waktumu direset pukul %@";
@@ -115,6 +116,18 @@
 "ring_pin_title" = "PIN orang tua";
 "ring_notification_title" = "Orang tuamu sedang membunyikan ponsel ini";
 "ring_notification_body" = "Buka OSRA Kids agar orang tuamu dapat memasukkan PIN orang tua.";
+
+/* Setup, one permission at a time: the same four stages as the Parent app and Android. */
+"setup_stage_line" = "Tahap %1$@ dari %2$@: %3$@";
+"setup_stage_child_phone" = "Ponsel anak";
+"setup_stage_finish" = "Selesai";
+"setup_connect_title" = "Hubungkan ke orang tuamu";
+"setup_connect_button" = "Hubungkan";
+"setup_skip" = "Lewati dulu";
+"setup_ringing" = "Dering";
+"setup_done_title" = "Perangkat ini terlindungi";
+"setup_done_missing" = "Beberapa izin masih nonaktif";
+"setup_finish" = "Selesai";
 
 /* #2030 SOS: the Android child app's approved lines, word for word (values-in/strings.xml). %@ is the seconds left, digits 0-9. */
 "sos_need_help" = "Butuh bantuan sekarang?";
