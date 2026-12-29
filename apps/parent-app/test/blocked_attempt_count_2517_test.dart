@@ -252,6 +252,113 @@ void main() {
       expect(redacted.attemptCount, 5);
       expect(redacted.metadata['siteNameWithheld'], isTrue);
       expect(redacted.metadata.containsKey('domain'), isFalse);
+
+      // Independent count & time monotonicity (8181413169):
+      // 5@11:51 -> 6 without activity time stays at 11:51 (never 11:42).
+      final at6NoTime = Alert.fromJson(
+        _appBlockedJson(attemptCount: 6, lastDay: null, lastHour: null, lastMinute: null),
+      );
+      final step4 = selectFresherBlockedAlert(at5, at6NoTime);
+      expect(step4.attemptCount, 6);
+      expect(blockedAttemptLatestAt(step4), at5.lastActivityAt);
+
+      // 5@11:51 -> 6 with older 11:48 keeps 6@11:51 (never moves backwards to 11:48).
+      final at6Older = Alert.fromJson(
+        _appBlockedJson(attemptCount: 6, lastHour: 11, lastMinute: 48),
+      );
+      final step5 = selectFresherBlockedAlert(at5, at6Older);
+      expect(step5.attemptCount, 6);
+      expect(blockedAttemptLatestAt(step5), at5.lastActivityAt);
+
+      // Legacy metadata.latestAt (11:51) beats an equal-count older explicit lastActivityAt (11:48).
+      final legacyAt4 = Alert.fromJson(_webThreatJson(
+        attemptCount: 4,
+        lastDay: null,
+        lastHour: null,
+        lastMinute: null,
+        metadataOverride: {
+          'domain': 'casino.example.com',
+          'latestAt': _localIso(2026, 12, 29, 11, 51),
+          'bodyKey': 'alertBodyWebThreat',
+        },
+      ));
+      final explicitOlderAt4 = Alert.fromJson(
+        _webThreatJson(attemptCount: 4, lastHour: 11, lastMinute: 48),
+      );
+      final step6 = selectFresherBlockedAlert(legacyAt4, explicitOlderAt4);
+      expect(step6.attemptCount, 4);
+      expect(blockedAttemptLatestAt(step6), blockedAttemptLatestAt(legacyAt4));
+
+      // Deletion monotonicity in BOTH orders: deleted site stays deleted across newer count/time replies.
+      final deletedAt5 = Alert.fromJson(_webThreatJson(
+        attemptCount: 5,
+        lastHour: 11,
+        lastMinute: 51,
+        metadataOverride: const {'siteNameDeleted': true, 'bodyKey': 'alertBodyWebThreat'},
+      ));
+      final staleDomain5NewerTime = Alert.fromJson(_webThreatJson(
+        attemptCount: 5,
+        lastHour: 11,
+        lastMinute: 52,
+        metadataOverride: const {'domain': 'stale.example.test', 'bodyKey': 'alertBodyWebThreat'},
+      ));
+      final keepDeleted1 = selectFresherBlockedAlert(deletedAt5, staleDomain5NewerTime);
+      expect(keepDeleted1.attemptCount, 5);
+      expect(blockedAttemptLatestAt(keepDeleted1), staleDomain5NewerTime.lastActivityAt);
+      expect(keepDeleted1.metadata['siteNameDeleted'], isTrue);
+      expect(keepDeleted1.metadata.containsKey('domain'), isFalse);
+
+      final staleDomain6OlderTime = Alert.fromJson(_webThreatJson(
+        attemptCount: 6,
+        lastHour: 11,
+        lastMinute: 48,
+        metadataOverride: const {'domain': 'stale.example.test', 'bodyKey': 'alertBodyWebThreat'},
+      ));
+      final keepDeleted2 = selectFresherBlockedAlert(deletedAt5, staleDomain6OlderTime);
+      expect(keepDeleted2.attemptCount, 6);
+      expect(blockedAttemptLatestAt(keepDeleted2), deletedAt5.lastActivityAt);
+      expect(keepDeleted2.metadata['siteNameDeleted'], isTrue);
+      expect(keepDeleted2.metadata.containsKey('domain'), isFalse);
+
+      // Forward order: domain at 5@11:51 followed by deleted at 4@11:48 removes domain and keeps 5@11:51.
+      final deletedAt4 = Alert.fromJson(_webThreatJson(
+        attemptCount: 4,
+        lastHour: 11,
+        lastMinute: 48,
+        metadataOverride: const {'siteNameDeleted': true, 'bodyKey': 'alertBodyWebThreat'},
+      ));
+      final keepDeleted3 = selectFresherBlockedAlert(siteAt5, deletedAt4);
+      expect(keepDeleted3.attemptCount, 5);
+      expect(blockedAttemptLatestAt(keepDeleted3), siteAt5.lastActivityAt);
+      expect(keepDeleted3.metadata['siteNameDeleted'], isTrue);
+      expect(keepDeleted3.metadata.containsKey('domain'), isFalse);
+
+      // Withheld stays private on a stale reply, and restores only on a fresh permitted reply.
+      final withheldAt5 = Alert.fromJson(_webThreatJson(
+        attemptCount: 5,
+        lastHour: 11,
+        lastMinute: 51,
+        metadataOverride: const {'siteNameWithheld': true, 'bodyKey': 'alertBodyWebThreat'},
+      ));
+      final stalePermitted4 = Alert.fromJson(_webThreatJson(
+        attemptCount: 4,
+        lastHour: 11,
+        lastMinute: 48,
+        metadataOverride: const {'domain': 'private.example.test', 'bodyKey': 'alertBodyWebThreat'},
+      ));
+      final stillWithheld = selectFresherBlockedAlert(withheldAt5, stalePermitted4);
+      expect(stillWithheld.metadata['siteNameWithheld'], isTrue);
+      expect(stillWithheld.metadata.containsKey('domain'), isFalse);
+
+      final freshPermitted5 = Alert.fromJson(_webThreatJson(
+        attemptCount: 5,
+        lastHour: 11,
+        lastMinute: 51,
+        metadataOverride: const {'domain': 'permitted.example.test', 'bodyKey': 'alertBodyWebThreat'},
+      ));
+      final restored = selectFresherBlockedAlert(withheldAt5, freshPermitted5);
+      expect(restored.metadata['siteNameWithheld'], isNull);
+      expect(restored.metadata['domain'], 'permitted.example.test');
     },
   );
 
@@ -569,6 +676,128 @@ void main() {
       await _flush(tester);
       expect(tester.widget<Text>(detailCount).data, contains('6 times'));
       expect(tester.widget<Text>(detailCount).data, contains('11:52'));
+    },
+  );
+
+  testWidgets(
+    '#2517 deleted site stays deleted across non-redacted refresh on both AlertDetailScreen and legacy AlertDialog, and 403 drops cached domain',
+    (tester) async {
+      var alerts = [
+        _webThreatJson(
+          id: 'al-web-del',
+          attemptCount: 5,
+          lastHour: 11,
+          lastMinute: 51,
+          metadataOverride: const {
+            'siteNameDeleted': true,
+            'bodyKey': 'alertBodyWebThreat',
+          },
+        ),
+      ];
+      FakeHttpError? nextError;
+      final api = _buildApi((req) {
+        if (nextError != null) return nextError;
+        return _alertsPage(alerts, req);
+      });
+
+      // 1) Legacy Alerts list -> inline AlertDialog.
+      await tester.pumpWidget(_wrap(
+        AlertsScreen(
+          nowProvider: () => DateTime(2026, 12, 29, 12, 0),
+          liveRefreshInterval: Duration.zero,
+        ),
+        api: api,
+      ));
+      await _flush(tester);
+
+      await tester.tap(find.byKey(const ValueKey('alert-card-al-web-del')));
+      await _flush(tester);
+      expect(find.byType(AlertDialog), findsOneWidget);
+
+      final dialogContainer = ProviderScope.containerOf(
+        tester.element(find.byType(AlertDialog)),
+      );
+      // Stale non-redacted candidate with count 6 at older 11:48 must keep deletion and 6@11:51.
+      alerts = [
+        _webThreatJson(
+          id: 'al-web-del',
+          attemptCount: 6,
+          lastHour: 11,
+          lastMinute: 48,
+          metadataOverride: const {
+            'domain': 'stale-leaked.test',
+            'bodyKey': 'alertBodyWebThreat',
+          },
+        ),
+      ];
+      dialogContainer.invalidate(alertsProvider);
+      dialogContainer.invalidate(alertByIdProvider('al-web-del'));
+      await _flush(tester);
+
+      final dialogCount =
+          tester.widget<Text>(find.byKey(const ValueKey('alert-detail-attempt-count'))).data!;
+      expect(dialogCount, contains('6 times'));
+      expect(dialogCount, contains('11:51'));
+      expect(dialogCount, isNot(contains('11:48')));
+      expect(find.textContaining('stale-leaked.test'), findsNothing);
+
+      // 403 access loss on legacy dialog drops cached alert body/domain.
+      nextError = const FakeHttpError(403, {'error': 'permission_required'});
+      dialogContainer.invalidate(alertsProvider);
+      dialogContainer.invalidate(alertByIdProvider('al-web-del'));
+      await _flush(tester);
+      expect(find.byKey(const ValueKey('alert-detail-attempt-count')), findsNothing);
+      expect(find.textContaining('stale-leaked.test'), findsNothing);
+
+      // 2) Full AlertDetailScreen opened on the same deleted alert.
+      nextError = null;
+      alerts = [
+        _webThreatJson(
+          id: 'al-web-del',
+          attemptCount: 5,
+          lastHour: 11,
+          lastMinute: 51,
+          metadataOverride: const {
+            'siteNameDeleted': true,
+            'bodyKey': 'alertBodyWebThreat',
+          },
+        ),
+      ];
+      await tester.pumpWidget(_wrap(
+        AlertDetailScreen(
+          alertId: 'al-web-del',
+          initialAlert: Alert.fromJson(alerts.single),
+          nowProvider: () => DateTime(2026, 12, 29, 12, 0),
+        ),
+        api: api,
+      ));
+      await _flush(tester);
+
+      final detailContainer = ProviderScope.containerOf(
+        tester.element(find.byType(AlertDetailScreen)),
+      );
+      alerts = [
+        _webThreatJson(
+          id: 'al-web-del',
+          attemptCount: 6,
+          lastHour: 11,
+          lastMinute: 48,
+          metadataOverride: const {
+            'domain': 'stale-leaked.test',
+            'bodyKey': 'alertBodyWebThreat',
+          },
+        ),
+      ];
+      detailContainer.invalidate(alertsProvider);
+      detailContainer.invalidate(alertByIdProvider('al-web-del'));
+      await _flush(tester);
+
+      final detailCount =
+          tester.widget<Text>(find.byKey(const ValueKey('alertDetailAttemptCount'))).data!;
+      expect(detailCount, contains('6 times'));
+      expect(detailCount, contains('11:51'));
+      expect(detailCount, isNot(contains('11:48')));
+      expect(find.textContaining('stale-leaked.test'), findsNothing);
     },
   );
 

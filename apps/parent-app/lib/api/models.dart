@@ -1860,6 +1860,7 @@ class Alert {
     DateTime? updatedAt,
     DateTime? lastActivityAt,
     bool? acknowledged,
+    int? attemptCount,
     TimeRequestResolution? timeRequestResolution,
     AccessRequestResolution? accessRequestResolution,
     String? timeRequestDay,
@@ -1878,7 +1879,7 @@ class Alert {
         updatedAt: updatedAt ?? this.updatedAt,
         lastActivityAt: lastActivityAt ?? this.lastActivityAt,
         acknowledged: acknowledged ?? this.acknowledged,
-        attemptCount: attemptCount,
+        attemptCount: attemptCount ?? this.attemptCount,
         timeRequestResolution:
             timeRequestResolution ?? this.timeRequestResolution,
         accessRequestResolution:

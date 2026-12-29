@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/widgets.dart';
 import 'package:intl/intl.dart';
 
@@ -19,40 +21,48 @@ bool hasGroupedBlockedAttempts(Alert alert) =>
     !isParentDecisionAlert(alert) &&
     alert.attemptCount > 1;
 
-/// The latest blocked-attempt timestamp for [alert], preferring the server's `lastActivityAt`
-/// (and legacy `latestAt`/`lastAt` metadata) over any later unrelated `updatedAt` (e.g. an ack).
-DateTime? blockedAttemptLatestAt(Alert alert) {
-  if (alert.lastActivityAt != null) return alert.lastActivityAt;
+/// Explicit activity timestamp reported by the server (`lastActivityAt` or legacy `latestAt`/`lastAt`
+/// metadata), ignoring `createdAt` and unrelated `updatedAt`.
+DateTime? _explicitBlockedAttemptAt(Alert alert) {
+  DateTime? latest = alert.lastActivityAt;
   for (final key in const ['latestAt', 'lastAt']) {
     final raw = alert.metadata[key];
     if (raw is String && raw.trim().isNotEmpty) {
       final parsed = DateTime.tryParse(raw.trim());
-      if (parsed != null) return parsed;
+      if (parsed != null && (latest == null || parsed.isAfter(latest))) {
+        latest = parsed;
+      }
     }
   }
-  return alert.createdAt ?? alert.updatedAt;
+  return latest;
 }
 
-bool _isSiteNameRedacted(Alert alert) =>
-    alert.metadata['siteNameWithheld'] == true ||
+/// The latest blocked-attempt timestamp for [alert], preferring the newest explicit attempt time
+/// (`lastActivityAt` / legacy `latestAt` / `lastAt`) over `createdAt` or any unrelated `updatedAt`.
+DateTime? blockedAttemptLatestAt(Alert alert) =>
+    _explicitBlockedAttemptAt(alert) ?? alert.createdAt ?? alert.updatedAt;
+
+bool _isSiteNameDeleted(Alert alert) =>
     alert.metadata['siteNameDeleted'] == true;
 
-Map<String, dynamic> _redactedMetadata(Alert baseline, Alert candidate) {
-  final merged = Map<String, dynamic>.from(baseline.metadata)..remove('domain');
-  if (candidate.metadata['siteNameWithheld'] == true) {
-    merged['siteNameWithheld'] = true;
-  }
-  if (candidate.metadata['siteNameDeleted'] == true) {
-    merged['siteNameDeleted'] = true;
-  }
-  return merged;
+bool _isSiteNameWithheld(Alert alert) =>
+    alert.metadata['siteNameWithheld'] == true;
+
+DateTime? _laterOf(DateTime? a, DateTime? b) {
+  if (a == null) return b;
+  if (b == null) return a;
+  return b.isAfter(a) ? b : a;
 }
 
-/// Picks the fresher copy when both an adopted snapshot ([baseline]) and a live lookup ([candidate])
-/// exist for a grouped blocked alert, so a stale refresh or an equal-count response missing
-/// `lastActivityAt` never rolls back `attemptCount` or the latest attempt time, an unchanged tie
-/// leaves the original snapshot untouched (#1708), and review state or site-name redaction stays
-/// authoritative.
+/// Merges a live lookup ([candidate]) with the adopted snapshot ([baseline]) for a grouped blocked
+/// alert:
+/// - `attemptCount` and the explicit latest attempt time each advance monotonically and independently,
+///   so neither a higher count missing `lastActivityAt`, a higher count with an older timestamp, nor
+///   a stale refresh can ever move the displayed attempt time backwards.
+/// - `siteNameDeleted` is permanent across reordered/stale replies (always removing `domain`).
+/// - `siteNameWithheld` stays private across stale replies and is cleared only when a fresh
+///   permitted reply explicitly carries non-withheld metadata without deletion.
+/// - An unchanged tie leaves [baseline] untouched (#1708).
 Alert selectFresherBlockedAlert(Alert baseline, Alert? candidate) {
   if (candidate == null ||
       candidate.id != baseline.id ||
@@ -60,41 +70,70 @@ Alert selectFresherBlockedAlert(Alert baseline, Alert? candidate) {
       candidate.category != baseline.category) {
     return baseline;
   }
-  final baseTime = blockedAttemptLatestAt(baseline);
-  final candTime = blockedAttemptLatestAt(candidate);
 
-  final candidateHigherCount = candidate.attemptCount > baseline.attemptCount;
-  final baselineHigherCount = baseline.attemptCount > candidate.attemptCount;
-  final candidateNewerTime = !baselineHigherCount &&
-      candTime != null &&
-      (baseTime == null ||
-          (baseline.lastActivityAt == null && candidate.lastActivityAt != null) ||
-          candTime.isAfter(baseTime));
-  final baselineNewerTime = baseTime != null &&
-      (candTime == null ||
-          (baseline.lastActivityAt != null && candidate.lastActivityAt == null) ||
-          baseTime.isAfter(candTime));
-  final candidateRedactsSite =
-      _isSiteNameRedacted(candidate) && !_isSiteNameRedacted(baseline);
+  final baseActivity = _explicitBlockedAttemptAt(baseline);
+  final candActivity = _explicitBlockedAttemptAt(candidate);
+  final mergedCount = math.max(baseline.attemptCount, candidate.attemptCount);
+  final mergedActivity = _laterOf(baseActivity, candActivity);
 
-  if (candidateHigherCount || candidateNewerTime) {
-    return candidate;
+  final baseDeleted = _isSiteNameDeleted(baseline);
+  final candDeleted = _isSiteNameDeleted(candidate);
+  final mergedDeleted = baseDeleted || candDeleted;
+
+  final baseWithheld = _isSiteNameWithheld(baseline);
+  final candWithheld = _isSiteNameWithheld(candidate);
+
+  final candidateIsStale = candidate.attemptCount < baseline.attemptCount ||
+      (candidate.attemptCount == baseline.attemptCount &&
+          baseActivity != null &&
+          (candActivity == null || baseActivity.isAfter(candActivity)));
+
+  final mergedWithheld = mergedDeleted
+      ? false
+      : (candWithheld || (baseWithheld && candidateIsStale));
+
+  final countChanged = mergedCount != baseline.attemptCount;
+  final activityAdvanced = mergedActivity != null &&
+      (baseActivity == null || mergedActivity.isAfter(baseActivity));
+  final ackChanged = candidate.acknowledged != baseline.acknowledged;
+  final deletionChanged = mergedDeleted != baseDeleted;
+  final withheldChanged = mergedWithheld != baseWithheld;
+
+  // Unchanged tie: keep the original snapshot untouched (#1708).
+  if (!countChanged &&
+      !activityAdvanced &&
+      !ackChanged &&
+      !deletionChanged &&
+      !withheldChanged) {
+    return baseline;
   }
-  if (baselineHigherCount || baselineNewerTime) {
-    return baseline.copyWith(
-      acknowledged: candidate.acknowledged,
-      updatedAt: candidate.updatedAt ?? baseline.updatedAt,
-      metadata: candidateRedactsSite ? _redactedMetadata(baseline, candidate) : null,
-    );
+
+  final useCandidateBase = !candidateIsStale &&
+      (candidate.attemptCount > baseline.attemptCount ||
+          (candActivity != null &&
+              (baseActivity == null || candActivity.isAfter(baseActivity))) ||
+          (baseWithheld && !mergedWithheld));
+
+  final source = useCandidateBase ? candidate : baseline;
+  final mergedMeta = Map<String, dynamic>.from(source.metadata);
+  if (mergedDeleted) {
+    mergedMeta['siteNameDeleted'] = true;
+    mergedMeta.remove('siteNameWithheld');
+    mergedMeta.remove('domain');
+  } else if (mergedWithheld) {
+    mergedMeta['siteNameWithheld'] = true;
+    mergedMeta.remove('domain');
+  } else if (baseWithheld && !candWithheld) {
+    mergedMeta.remove('siteNameWithheld');
   }
-  if (candidateRedactsSite || candidate.acknowledged != baseline.acknowledged) {
-    return baseline.copyWith(
-      acknowledged: candidate.acknowledged,
-      updatedAt: candidate.updatedAt ?? baseline.updatedAt,
-      metadata: candidateRedactsSite ? _redactedMetadata(baseline, candidate) : null,
-    );
-  }
-  return baseline;
+
+  return source.copyWith(
+    attemptCount: mergedCount,
+    lastActivityAt: mergedActivity ?? source.lastActivityAt,
+    acknowledged: candidate.acknowledged,
+    updatedAt: candidate.updatedAt ?? source.updatedAt,
+    metadata: mergedMeta,
+  );
 }
 
 /// Localized repeat-count line (`p14GroupedCount`, e.g. "4 times · last 11:48") for grouped
