@@ -1,7 +1,7 @@
 import 'dart:async';
 
 import 'package:dio/dio.dart';
-import 'package:flutter/foundation.dart' show defaultTargetPlatform;
+import 'package:flutter/foundation.dart' show defaultTargetPlatform, visibleForTesting;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart' show Clipboard, ClipboardData;
 import 'package:url_launcher/url_launcher.dart' show launchUrl, LaunchMode;
@@ -783,11 +783,28 @@ class _AlertsScreenState extends ConsumerState<AlertsScreen> {
   }
 }
 
+/// Test seam exposing [_AlertDetailDialogContent] so same-key widget-update
+/// transitions (e.g. permitted -> withheld/deleted) can be verified directly.
+@visibleForTesting
+Widget buildAlertDetailDialogContentForTest({
+  Key? key,
+  required Alert alert,
+  CoachCard? coachCard,
+  DateTime Function()? nowProvider,
+}) =>
+    _AlertDetailDialogContent(
+      key: key,
+      alert: alert,
+      coachCard: coachCard,
+      nowProvider: nowProvider,
+    );
+
 /// Stateful dialog body for inline alert details so grouped blocked-site alerts retain their
 /// freshest accepted count and activity time across subsequent refreshes, loading reloads, and
 /// stale responses while still respecting access loss (#2517).
 class _AlertDetailDialogContent extends ConsumerStatefulWidget {
   const _AlertDetailDialogContent({
+    super.key,
     required this.alert,
     required this.coachCard,
     required this.nowProvider,
@@ -837,9 +854,39 @@ class _AlertDetailDialogContentState
         widget.alert.category != oldWidget.alert.category) {
       _retainedBlockedAlert = null;
       _captureReadBaseline();
-    } else if (widget.alert.metadata['siteNameWithheld'] == true &&
-        oldWidget.alert.metadata['siteNameWithheld'] != true) {
-      _captureReadBaseline();
+    } else {
+      final next = widget.alert;
+      if (isGroupedBlockedAlertCategory(next.category)) {
+        final changedSnapshot = !identical(next, oldWidget.alert);
+        final nextWithheld = next.metadata['siteNameWithheld'] == true;
+        final nextDeleted = next.metadata['siteNameDeleted'] == true;
+        final prevWithheld = oldWidget.alert.metadata['siteNameWithheld'] == true;
+        final prevDeleted = oldWidget.alert.metadata['siteNameDeleted'] == true;
+        final retainedWasWithheld =
+            _retainedBlockedAlert?.metadata['siteNameWithheld'] == true;
+        final retainedWasDeleted =
+            _retainedBlockedAlert?.metadata['siteNameDeleted'] == true;
+        final becameWithheld = nextWithheld &&
+            (!prevWithheld ||
+                (changedSnapshot &&
+                    _retainedBlockedAlert != null &&
+                    !retainedWasWithheld));
+        final becameDeleted = nextDeleted &&
+            (!prevDeleted ||
+                (changedSnapshot &&
+                    _retainedBlockedAlert != null &&
+                    !retainedWasDeleted));
+        if (becameWithheld) {
+          _captureReadBaseline();
+        }
+        if ((becameWithheld || becameDeleted) && _retainedBlockedAlert != null) {
+          _retainedBlockedAlert = selectFresherBlockedAlert(
+            _retainedBlockedAlert!,
+            next,
+            allowWithheldRestore: false,
+          );
+        }
+      }
     }
   }
 

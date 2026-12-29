@@ -784,9 +784,41 @@ class _AlertDetailScreenState extends ConsumerState<AlertDetailScreen> {
       _retainedSocialAlert = null;
       _retainedBlockedAlert = null;
       _captureReadBaseline();
-    } else if (widget.initialAlert?.metadata['siteNameWithheld'] == true &&
-        oldWidget.initialAlert?.metadata['siteNameWithheld'] != true) {
-      _captureReadBaseline();
+    } else {
+      final next = widget.initialAlert;
+      if (next != null && isGroupedBlockedAlertCategory(next.category)) {
+        final changedSnapshot = !identical(next, oldWidget.initialAlert);
+        final nextWithheld = next.metadata['siteNameWithheld'] == true;
+        final nextDeleted = next.metadata['siteNameDeleted'] == true;
+        final prevWithheld =
+            oldWidget.initialAlert?.metadata['siteNameWithheld'] == true;
+        final prevDeleted =
+            oldWidget.initialAlert?.metadata['siteNameDeleted'] == true;
+        final retainedWasWithheld =
+            _retainedBlockedAlert?.metadata['siteNameWithheld'] == true;
+        final retainedWasDeleted =
+            _retainedBlockedAlert?.metadata['siteNameDeleted'] == true;
+        final becameWithheld = nextWithheld &&
+            (!prevWithheld ||
+                (changedSnapshot &&
+                    _retainedBlockedAlert != null &&
+                    !retainedWasWithheld));
+        final becameDeleted = nextDeleted &&
+            (!prevDeleted ||
+                (changedSnapshot &&
+                    _retainedBlockedAlert != null &&
+                    !retainedWasDeleted));
+        if (becameWithheld) {
+          _captureReadBaseline();
+        }
+        if ((becameWithheld || becameDeleted) && _retainedBlockedAlert != null) {
+          _retainedBlockedAlert = selectFresherBlockedAlert(
+            _retainedBlockedAlert!,
+            next,
+            allowWithheldRestore: false,
+          );
+        }
+      }
     }
   }
 

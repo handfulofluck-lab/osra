@@ -1239,6 +1239,154 @@ void main() {
   );
 
   testWidgets(
+    '#2517 same-key mounted update from permitted to withheld/deleted hides domain across loading, cache hit, and offline error; only withholding restores on a fresh read',
+    (tester) async {
+      Future<void> verifyMountedTransition({
+        required bool useDialog,
+        required bool deleteInsteadOfWithhold,
+      }) async {
+        final alertId =
+            'al-web-upd-${useDialog ? 'dlg' : 'scr'}-${deleteInsteadOfWithhold ? 'del' : 'wh'}';
+        var alertReadCount = 0;
+        Completer<Object?>? pending;
+        FakeHttpError? nextError;
+        var alerts = [
+          _webThreatJson(
+            id: alertId,
+            attemptCount: 5,
+            lastHour: 11,
+            lastMinute: 51,
+            metadataOverride: const {
+              'domain': 'previously-permitted.test',
+              'bodyKey': 'alertBodyWebThreat',
+            },
+          ),
+        ];
+        final api = _buildApi((req) {
+          alertReadCount++;
+          if (nextError != null) return nextError;
+          final deferred = pending;
+          if (deferred != null) return FakeDeferred(deferred.future);
+          return _alertsPage(alerts, req);
+        });
+
+        final container = ProviderContainer(
+          overrides: [
+            apiClientProvider.overrideWithValue(api),
+            wsProvider.overrideWith((_) async => null),
+          ],
+        );
+        addTearDown(container.dispose);
+
+        final widgetKey = ValueKey('mounted-$alertId');
+        Widget buildView(Alert alert) => UncontrolledProviderScope(
+              container: container,
+              child: MaterialApp(
+                locale: const Locale('en'),
+                theme: AppTheme.light,
+                localizationsDelegates: AppLocalizations.localizationsDelegates,
+                supportedLocales: AppLocalizations.supportedLocales,
+                home: useDialog
+                    ? Scaffold(
+                        body: buildAlertDetailDialogContentForTest(
+                          key: widgetKey,
+                          alert: alert,
+                          nowProvider: () => DateTime(2026, 12, 29, 12, 0),
+                        ),
+                      )
+                    : AlertDetailScreen(
+                        key: widgetKey,
+                        alertId: alertId,
+                        initialAlert: alert,
+                        nowProvider: () => DateTime(2026, 12, 29, 12, 0),
+                      ),
+              ),
+            );
+
+        // 1) Mount permitted 5@11:51 and adopt into retained state.
+        final permitted5 = Alert.fromJson(alerts.single);
+        await tester.pumpWidget(buildView(permitted5));
+        await _flush(tester);
+        expect(find.textContaining('previously-permitted.test'), findsAtLeastNWidgets(1));
+
+        // 2) Update the ALREADY-MOUNTED view (same key & identity) with withheld or deleted 5@11:51.
+        final restrictive5 = Alert.fromJson(
+          _webThreatJson(
+            id: alertId,
+            attemptCount: 5,
+            lastHour: 11,
+            lastMinute: 51,
+            metadataOverride: deleteInsteadOfWithhold
+                ? const {
+                    'siteNameDeleted': true,
+                    'bodyKey': 'alertBodyWebThreat',
+                  }
+                : const {
+                    'siteNameWithheld': true,
+                    'bodyKey': 'alertBodyWebThreat',
+                  },
+          ),
+        );
+        final readsBeforeUpdate = alertReadCount;
+        await tester.pumpWidget(buildView(restrictive5));
+        await _flush(tester);
+
+        // Cache hit (0 new reads): domain must already be hidden, count still 5@11:51.
+        expect(alertReadCount - readsBeforeUpdate, 0);
+        expect(find.textContaining('previously-permitted.test'), findsNothing);
+
+        // Loading state: domain must stay hidden while refresh is in flight.
+        pending = Completer<Object?>();
+        container.invalidate(alertsProvider);
+        container.invalidate(alertByIdProvider(alertId));
+        await tester.pump();
+        expect(find.textContaining('previously-permitted.test'), findsNothing);
+
+        // Offline error with Riverpod retaining previous permitted value (hasError && hasValue): stays hidden.
+        final inflight = pending;
+        pending = null;
+        nextError = const FakeHttpError(503, {'error': 'service_unavailable'});
+        inflight.complete(
+          const FakeHttpError(503, {'error': 'service_unavailable'}),
+        );
+        container.invalidate(alertsProvider);
+        container.invalidate(alertByIdProvider(alertId));
+        await _flush(tester);
+        expect(find.textContaining('previously-permitted.test'), findsNothing);
+
+        // Fresh post-open network read returning permitted domain:
+        // restores ONLY when withheld; deletion remains permanent.
+        nextError = null;
+        alerts = [
+          _webThreatJson(
+            id: alertId,
+            attemptCount: 6,
+            lastHour: 11,
+            lastMinute: 55,
+            metadataOverride: const {
+              'domain': 'post-update-fresh.test',
+              'bodyKey': 'alertBodyWebThreat',
+            },
+          ),
+        ];
+        container.invalidate(alertsProvider);
+        container.invalidate(alertByIdProvider(alertId));
+        await _flush(tester);
+        if (deleteInsteadOfWithhold) {
+          expect(find.textContaining('post-update-fresh.test'), findsNothing);
+        } else {
+          expect(find.textContaining('post-update-fresh.test'), findsAtLeastNWidgets(1));
+        }
+      }
+
+      await verifyMountedTransition(useDialog: false, deleteInsteadOfWithhold: false);
+      await verifyMountedTransition(useDialog: false, deleteInsteadOfWithhold: true);
+      await verifyMountedTransition(useDialog: true, deleteInsteadOfWithhold: false);
+      await verifyMountedTransition(useDialog: true, deleteInsteadOfWithhold: true);
+    },
+  );
+
+  testWidgets(
     '#2517 three-day-old grouped alert keeps its date visible in active list, full detail page, and inline site dialog',
     (tester) async {
       final now = DateTime(2026, 12, 29, 12, 0);

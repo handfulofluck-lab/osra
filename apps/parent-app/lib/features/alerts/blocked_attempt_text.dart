@@ -119,11 +119,15 @@ Alert selectFresherBlockedAlert(
     return baseline;
   }
 
-  final useCandidateBase = !candidateIsStale &&
-      (candidate.attemptCount > baseline.attemptCount ||
-          (candActivity != null &&
-              (baseActivity == null || candActivity.isAfter(baseActivity))) ||
-          (baseWithheld && !mergedWithheld));
+  final newlyRedacted = (candDeleted && !baseDeleted) ||
+      (!mergedDeleted && candWithheld && !baseWithheld);
+  final useCandidateBase = newlyRedacted ||
+      (!candidateIsStale &&
+          (candidate.attemptCount > baseline.attemptCount ||
+              (candActivity != null &&
+                  (baseActivity == null ||
+                      candActivity.isAfter(baseActivity))) ||
+              (baseWithheld && !mergedWithheld)));
 
   final source = useCandidateBase ? candidate : baseline;
   final mergedMeta = Map<String, dynamic>.from(source.metadata);
