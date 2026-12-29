@@ -6380,7 +6380,7 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get whatsappSectionBody =>
-      'احصل على رمز تسجيل دخول من 6 أرقام عبر واتساب. إذا أعددتَ تطبيق مصادقة أيضًا، يطلب أسرة رمزه بدلًا من ذلك.';
+      'احصل على رمز تسجيل دخول من 6 أرقام عبر واتساب. إذا أعددت تطبيق المصادقة أيضًا، فسيطلب تطبيق أسرة رمز تطبيق المصادقة بدلًا منه.';
 
   @override
   String get whatsappStatusOn => 'رموز واتساب مفعّلة';
@@ -6414,7 +6414,7 @@ class AppLocalizationsAr extends AppLocalizations {
       'هذا الرمز غير صحيح. تحقّق من واتساب وحاول مرة أخرى.';
 
   @override
-  String get alertCategoryUpdateDeclined => 'تحديث أسرة';
+  String get alertCategoryUpdateDeclined => 'تحديث تطبيق أسرة للأطفال';
 
   @override
   String get alertTitleUpdateDeclined => 'لم يُثبَّت تحديث تطبيق أسرة للأطفال';

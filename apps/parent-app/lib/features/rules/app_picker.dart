@@ -8,6 +8,7 @@ import '../../l10n/l10n.dart';
 import '../../providers/family_provider.dart';
 import '../../theme/app_tokens.dart';
 import '../../widgets/fitting_text.dart';
+import '../social/social_app_catalog.dart' show socialAppKeyForPackage;
 import 'app_info_off_notice.dart';
 
 /// U33 (#868): the one picker every app choice in the parent app opens.
@@ -420,7 +421,8 @@ class AppIconBadge extends StatelessWidget {
     // #929 (Arabic Language Bureau): `?` is the Latin question mark. In an Arabic screen the badge
     // draws the mirrored Arabic one (U+061F), so the only glyph on the badge belongs to the script the
     // parent is reading. Nothing changes in English.
-    final missing = _firstLetter(app.label);
+    // An older version of the app X still calls itself "Twitter" on the phone.
+    final missing = socialAppKeyForPackage(app.packageId) == 'twitter' ? 'X' : _firstLetter(app.label);
     final letter = missing == '?' && Directionality.of(context) == TextDirection.rtl ? '؟' : missing;
     final avatar = Container(
       width: size,
