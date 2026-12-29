@@ -3,8 +3,10 @@ import type { Alert, Prisma } from "@prisma/client";
 import { prisma } from "../db.js";
 import { publishFamilyEvent } from "../realtime/gateway.js";
 import { storeAlertOnce } from "./alerts.js";
+import { checkActiveConsent } from "./consent.js";
 import { computerNameInSentence } from "./deviceDisplayName.js";
 import { deviceLifecycleLockKey } from "./deviceCommands.js";
+import { recentRestore } from "./restoreRecord.js";
 
 /**
  * #624: while OSRA Kids is replaced on a Windows computer, nothing on it can say that something went wrong. So the
@@ -14,7 +16,7 @@ import { deviceLifecycleLockKey } from "./deviceCommands.js";
  */
 export const UPDATE_NOT_CONFIRMED = "update_not_confirmed";
 
-/** From the registered start until the parents are told, by the server's clock. A time until a message, no limit for a family. */
+/** From the first try that nobody confirmed until the parents are told, by the server's clock. A time until a message, no limit for a family. */
 export const UPDATE_CONFIRM_WITHIN_MS = 10 * 60_000;
 
 /** `updateId` is made by the computer, a new one for every try. */
@@ -27,19 +29,25 @@ export const lockComputer = (tx: Prisma.TransactionClient, deviceId: string) =>
   tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${deviceLifecycleLockKey(deviceId)}))`;
 
 /**
- * `started` also answers a repeat, whose time still counts from the first one. `ended`: this try was confirmed already,
+ * The time counts from the first try since the last confirmation, so tries close together can't keep the message away.
+ * `started` also answers a repeat. `ended`: this try was confirmed already,
  * so nobody would notice if it began now; the computer needs a new id.
  */
 export async function registerUpdateStart(
   device: UpdatingDevice, update: z.infer<typeof UpdateStartSchema>, now: Date = new Date(),
 ): Promise<"started" | "ended"> {
+  const openedAt = (await recentRestore(now))?.openedAt;
   return prisma.$transaction(async (tx) => {
     await lockComputer(tx, device.id);
     const row = (await tx.computerUpdate.findUnique({ where: { deviceId: device.id } })) ?? null;
     if (row?.updateId === update.updateId) return row.confirmedAt ? "ended" : "started";
-    // The parents know that this computer hasn't confirmed. The next try doesn't tell them again.
-    const alertedAt = row && !row.confirmedAt ? row.alertedAt : null;
-    const data = { updateId: update.updateId, build: update.build, startedAt: now, confirmedAt: null, alertedAt };
+    // A row from before a restore may have been confirmed since: it doesn't count.
+    const open = row && !row.confirmedAt && !(openedAt && row.startedAt < openedAt) ? row : null;
+    // Once the parents know that this computer hasn't confirmed, the next try doesn't tell them again.
+    const data = {
+      updateId: update.updateId, build: update.build, confirmedAt: null,
+      startedAt: open?.startedAt ?? now, alertedAt: open?.alertedAt ?? null,
+    };
     await tx.computerUpdate.upsert({ where: { deviceId: device.id }, create: { deviceId: device.id, ...data }, update: data });
     return "started";
   });
@@ -78,6 +86,11 @@ export async function tellUpdateNotConfirmed(deviceId: string, now: Date): Promi
       include: { device: { include: { child: { select: { familyId: true } } } } },
     });
     if (!row) return null;
+    // Protection may have ended in the moment in which the start was stored.
+    if (!(await checkActiveConsent(row.device.childId, undefined, tx)).active) {
+      await tx.computerUpdate.delete({ where: { deviceId } });
+      return null;
+    }
     await tx.computerUpdate.update({ where: { deviceId }, data: { alertedAt: now } });
     const computer = computerNameInSentence(row.device);
     return storeAlertOnce({

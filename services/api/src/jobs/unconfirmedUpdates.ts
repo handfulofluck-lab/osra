@@ -12,12 +12,16 @@ const TICK_MS = 60_000;
 export async function runUnconfirmedUpdateCheck(now: Date = new Date()): Promise<number> {
   const rows = await prisma.computerUpdate.findMany({ where: overdue(now), select: { deviceId: true, startedAt: true } });
   if (rows.length === 0) return 0;
-  // A database from a backup doesn't know what was confirmed after it. An update from before the restore tells nothing.
+  // A database from a backup doesn't know what was confirmed after it. An update from before the restore tells nothing,
+  // also not when the restore is long ago.
   const openedAt = (await recentRestore(now))?.openedAt;
   let told = 0;
   for (const { deviceId, startedAt } of rows) {
-    if (openedAt && startedAt < openedAt) continue;
     try {
+      if (openedAt && startedAt < openedAt) {
+        await prisma.computerUpdate.deleteMany({ where: { deviceId, startedAt, confirmedAt: null } });
+        continue;
+      }
       if (await tellUpdateNotConfirmed(deviceId, now)) told += 1;
     } catch (err) {
       // One computer must not keep the others' parents from hearing.

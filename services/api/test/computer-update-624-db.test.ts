@@ -48,6 +48,8 @@ const at = (minutes: number) => new Date(START + minutes * 60_000);
 async function computer(over: Record<string, unknown> = {}) {
   const family = await prisma.family.create({ data: { name: "Computer Update Test", region: "EU" } });
   const child = await prisma.child.create({ data: { familyId: family.id, displayName: "Test Child", birthYear: 2015 } });
+  const parent = await prisma.parent.create({ data: { familyId: family.id, role: "owner", displayName: "Owner", email: `${family.id}@example.test`, passwordHash: "x" } });
+  await prisma.consentRecord.create({ data: { childId: child.id, parentId: parent.id, method: "checkbox_attestation", jurisdiction: "EU" } });
   return prisma.device.create({
     data: { childId: child.id, platform: "windows", model: "Test Computer", osVersion: "11", pairedAt: at(-9999), ...over },
     include: { child: true },
@@ -123,9 +125,38 @@ describeDatabase("an update of OSRA Kids that nobody confirms (#624)", () => {
     await start(d, second, 5);
     await confirmUpdate(d, first, at(6));
     expect((await row(d))?.confirmedAt).toBeNull();
-    // The time counts from the second start.
-    expect(await runUnconfirmedUpdateCheck(at(14))).toBe(0);
-    expect(await runUnconfirmedUpdateCheck(at(15))).toBe(1);
+    expect(await runUnconfirmedUpdateCheck(at(10))).toBe(1);
+  });
+
+  // Mutant: count from the newest try.
+  it("tries close together don't keep the message away: the first one that nobody confirmed counts", async () => {
+    const d = await computer();
+    await start(d, randomUUID());
+    await start(d, randomUUID(), 9);
+    expect(await runUnconfirmedUpdateCheck(new Date(at(10).getTime() - 1))).toBe(0);
+    expect(await runUnconfirmedUpdateCheck(at(10))).toBe(1);
+    expect(await alerts(d)).toHaveLength(1);
+  });
+
+  // Mutant: count from the last start also after a confirmation.
+  it("after a confirmation the time begins anew", async () => {
+    const d = await computer();
+    const first = randomUUID();
+    await start(d, first);
+    await confirmUpdate(d, first, at(3));
+    await start(d, randomUUID(), 9);
+    expect(await runUnconfirmedUpdateCheck(at(18))).toBe(0);
+    expect(await runUnconfirmedUpdateCheck(at(19))).toBe(1);
+  });
+
+  // Mutant: write the message without looking at consent again.
+  it("consent that ended while the start was stored: no message, and the row goes", async () => {
+    const d = await computer();
+    await start(d, randomUUID());
+    await prisma.consentRecord.updateMany({ where: { childId: d.childId }, data: { revokedAt: new Date() } });
+    expect(await runUnconfirmedUpdateCheck(at(10))).toBe(0);
+    expect(await alerts(d)).toHaveLength(0);
+    expect(await row(d)).toBeNull();
   });
 
   // Mutant: write a new start time for a repeat.
@@ -176,16 +207,20 @@ describeDatabase("an update of OSRA Kids that nobody confirms (#624)", () => {
     expect(await runUnconfirmedUpdateCheck(at(60))).toBe(0);
   });
 
-  // Mutant: leave the restore out.
+  // Mutants: leave the restore out; keep the old row, or its time, for the next try.
   it("after a restore nothing about an update from before it", async () => {
-    const [before, after] = [await computer(), await computer()];
+    const [before, after, again] = [await computer(), await computer(), await computer()];
     await start(before, randomUUID(), 0);
+    await start(again, randomUUID(), 0);
     const state = { lostAt: at(1), openedAt: at(5) };
     await prisma.restoreRecordState.upsert({ where: { id: 1 }, create: { id: 1, ...state }, update: state });
     try {
       await start(after, randomUUID(), 6);
+      await start(again, randomUUID(), 8);
       expect(await runUnconfirmedUpdateCheck(at(16))).toBe(1);
       expect(await alerts(before)).toHaveLength(0);
+      expect(await row(before)).toBeNull();
+      expect((await row(again))?.startedAt).toEqual(at(8));
       expect(await alerts(after)).toHaveLength(1);
     } finally {
       await prisma.restoreRecordState.update({ where: { id: 1 }, data: { lostAt: null, openedAt: null } });

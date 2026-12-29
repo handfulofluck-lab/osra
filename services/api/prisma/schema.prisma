@@ -615,14 +615,13 @@ model ComputerZone {
   device Device @relation(fields: [deviceId], references: [id], onDelete: Cascade)
 }
 
-/// #1133: who answered the question about a computer's time zone, when, and what the computer follows since then.
-/// The child's record, like `PairingDecision`: it stays when that parent leaves, and goes with the computer or the child.
+/// #624: the update of OSRA Kids that a Windows computer has registered (`lib/computerUpdate.ts`). It goes with the computer.
 model ComputerUpdate {
   deviceId String @id
   /// Made by the computer, a new one for every try.
   updateId String
   build Int
-  /// The server's time of the first word about this try.
+  /// The server's time of the first try since the last confirmation. A later try doesn't move it.
   startedAt DateTime @db.Timestamptz(3)
   /// The version that ran afterwards said that its service runs and its web filter answers.
   confirmedAt DateTime? @db.Timestamptz(3)
@@ -631,6 +630,8 @@ model ComputerUpdate {
   device Device @relation(fields: [deviceId], references: [id], onDelete: Cascade)
 }
 
+/// #1133: who answered the question about a computer's time zone, when, and what the computer follows since then.
+/// The child's record, like `PairingDecision`: it stays when that parent leaves, and goes with the computer or the child.
 model ComputerZoneAnswer {
   id String @id @default(uuid())
   deviceId String

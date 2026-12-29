@@ -2964,7 +2964,7 @@ What the computer and the server agree on:
 
 - Before the installer starts, the computer makes a new `updateId` (a UUID, a new one for every try), keeps it on disk and sends
   `POST /v1/devices/:id/update-start` with `updateId` and `build`. **It begins only after a 204.** It may repeat the same
-  id; the time counts from the first one. When it doesn't begin after all, it confirms that id too.
+  id. The time counts from the first try since the last confirmation. When it doesn't begin after all, it confirms that id too.
 - The version that runs afterwards, new or old, sends `POST /v1/devices/:id/update-confirmed` with that `updateId` once its service
   runs and its web filter answers, or once it knows that this family has no web filter. It repeats that until it gets a 204.
 - After ten minutes without a confirmation the parents get one alert (`update_not_confirmed`), and a later confirmation closes it.

@@ -11837,7 +11837,7 @@ abstract class AppLocalizations {
   /// The sentence below alertTitleUpdateNotConfirmed. The message goes away by itself when the computer reports back.
   ///
   /// In en, this message translates to:
-  /// **'OSRA Kids is being updated on {computer} and hasn't reported back yet. Until it does, Lock, the web filter and SOS may not work there. If this message stays, restart the computer.'**
+  /// **'OSRA Kids is being updated on {computer} and hasn\'t reported back yet. Until it does, Lock, the web filter and SOS may not work there. If this message stays, restart the computer.'**
   String alertBodyUpdateNotConfirmed(String computer);
 
   /// Button: the computer's bedtime and time limits follow this new zone (#1133).
