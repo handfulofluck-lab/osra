@@ -66,6 +66,8 @@ export const FAMILY_SCOPED_DELETES: Record<string, (s: FamilyScope) => unknown> 
   familyInvite: (s) => ({ familyId: s.familyId }),
   familyPurchase: (s) => ({ familyId: s.familyId }),
   replacedPurchase: (s) => ({ familyId: s.familyId }),
+  // #1477: what the store charged, for the parent of a US child under 13.
+  familyCharge: (s) => ({ familyId: s.familyId }),
   digestRecipient: (s) => ({ familyId: s.familyId }),
   digestSend: (s) => ({ familyId: s.familyId }),
   digestPrefs: (s) => ({ familyId: s.familyId }),
