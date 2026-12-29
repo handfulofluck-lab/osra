@@ -55,8 +55,10 @@ others had no limit in time, and most were deleted at every pause.
 5. **What ends the waiting early.** Everything that waits is deleted, and nothing of it is sent, as soon as the phone hears
    that protection has ended for good (`endKind: "final"`), when it is unpaired, and when it is paired again. If a parent
    switches one kind off, what waits of that kind is deleted as soon as the phone hears of it.
-   The server asks the app's switch for every message too, before the check and again before the alert. It refuses a
-   message of an app that is off for good, so the phone deletes it instead of trying for seven days.
+   The server asks the app's switch for every message too, before the check and again before a
+   flagged result is stored or reported. It refuses a message of an app that is off for good, so the phone deletes it
+   instead of trying for seven days. The server can't recognise a message read before the switch went off that arrives
+   after it is on again. If the phone was offline for both changes, it doesn't know of the "off" either and sends it.
    A switch that is off stays off for what was read before, also when it goes on again and the app restarts. If neither
    the phone's note of it nor the deletion nor the new settings can be stored, and the app ends at that moment, the phone
    can't know it any more.

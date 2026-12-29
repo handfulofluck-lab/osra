@@ -2984,7 +2984,7 @@ the phone part exists: switch an app off while a preview waits on the phone, and
 
 From `services/api`, with `OSRA_TEST_DATABASE_URL` set: `npx vitest run --pool=forks
 test/app-switch-every-message-db.test.ts`. The app off before the message, off while it is being checked, off and on
-again, no stored choice, a damaged map, both names of X, and a batch with one app on and one off.
+again, no stored choice, a damaged map or value, both names of X, and a batch with one app on and one off.
 
 On a real phone: open a chat of a watched app, take the phone offline, switch the app off in the Parent app, write a
 test message, and go online again. No alert comes.

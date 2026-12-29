@@ -199,9 +199,10 @@ describeDatabase("the parent's switch for an app is asked for every message", ()
   it.each([
     ["no stored choice for this app", { whatsapp: false }],
     ["an empty map", {}],
-  ])("counts as on: %s", async (_name, map) => {
+    ["an app name nobody knows", { telegram: false }, "newchat"],
+  ])("counts as on: %s", async (_name, map, name = "telegram") => {
     await setMap(map);
-    expect(await send()).toMatchObject({ ok: true, flagged: true });
+    expect(await send({ app: name })).toMatchObject({ ok: true, flagged: true });
     expect(await stored()).toEqual(ONE);
   });
 
@@ -226,6 +227,27 @@ describeDatabase("the parent's switch for an app is asked for every message", ()
     await setMap(map);
     expect(await send({ app: name })).toEqual(OFF);
     expect(await stored()).toEqual(NOTHING);
+  });
+
+  describe.each(["twitter", "x"])("a damaged choice under the old name of X, asked as %s", (name) => {
+    it.each([["no"], ["true"], [1], [null], [{}]])("counts as off: %j", async (value) => {
+      await setMap({ x: value });
+      expect(await send({ app: name })).toEqual(OFF);
+      expect({ ...(await stored()), asked }).toEqual({ ...NOTHING, asked: 0 });
+      expect(await prisma.aiScanUsage.count()).toBe(0);
+    });
+
+    it("stores and reports nothing when it is damaged while the message is being checked", async () => {
+      await setMap({ x: true });
+      meanwhile = () => setMap({ x: "no" });
+      expect(await send({ app: name })).toEqual(OFF);
+      expect({ ...(await stored()), asked }).toEqual({ ...NOTHING, asked: 1 });
+    });
+
+    it("the new name decides when both are stored", async () => {
+      await setMap({ twitter: true, x: "no" });
+      expect(await send({ app: name })).toMatchObject({ ok: true, flagged: true });
+    });
   });
 
   it("decides each message of a batch by its own app", async () => {
