@@ -6,6 +6,7 @@
 /* %1$@ is the window (Bedtime, or the routine's name), %2$@ its end time (HH:MM). */
 "block_window_line" = "Disekat oleh %1$@ hingga %2$@";
 "block_window_bedtime" = "Waktu tidur";
+"block_window_school" = "Waktu sekolah";
 /* U105: the daily-limit shield (UI/UX Bureau, 27 Nov). %@ is the reset time, HH:MM with Latin digits, wrapped in FSI/PDI by ShieldText. */
 "daily_title_time_up" = "Masa harian sudah tamat";
 "daily_resets_at" = "Masa anda ditetapkan semula pada %@";

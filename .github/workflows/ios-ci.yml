@@ -260,10 +260,11 @@ jobs:
           # #2288 adds five cases for Apple's adult filter (551 -> 556).
           # #2100 adds seven cases for "Precise Location" switched off (556 -> 563).
           # #2100 adds one case for the state of "Precise Location" in the report (563 -> 564).
+          # #1627 adds 13 cases for school hours and routines on an iPhone (564 -> 577).
           # The exact count catches a suite that silently stops being discovered.
-          if len(tests) != 564:
-              print(f"macOS test count changed: expected 564, discovered {len(tests)}", file=sys.stderr)
-          if missing or len(tests) != 564:
+          if len(tests) != 577:
+              print(f"macOS test count changed: expected 577, discovered {len(tests)}", file=sys.stderr)
+          if missing or len(tests) != 577:
               print("Discovered macOS test identifiers:", *sorted(tests), sep="\n", file=sys.stderr)
               sys.exit(1)
           print(f"macOS portable tests discovered: {len(tests)}; pairing, signer, rules, strings and #882 wording present")
