@@ -18,7 +18,8 @@
  *   - The NEWEST counted run decides. An early green never hides a later red. A cancelled run is passed over, unless
  *     a job in it had already failed. A cancelled REPEAT is an unfinished second look at a result: "waiting".
  *   - Every required job must be there and `success`. Missing, skipped, cancelled and red are all "no".
- *   - A run that did only the quick checks (scripts/full-or-short.mjs) is passed over, unless it is red.
+ *   - A run that did only the quick checks (scripts/full-or-short.mjs) is passed over, unless it is red. A later full
+ *     run doesn't clear a red quick check: that has to pass on this head itself, by a repeat (Codex, 8186338040).
  *
  * Which jobs are required comes from scripts/full-test-jobs.json on main, and that is the floor. A pull request may
  * add jobs. One that asks less (a job, matrix value, condition, scope or step gone or changed) is red, whatever its
@@ -75,8 +76,31 @@ export function whyNot(run, { repo, head, tree, workflow, entry, number }) {
   return "";
 }
 
+const newestFirst = (a, b) => (a.startedAt < b.startedAt ? 1 : a.startedAt > b.startedAt ? -1 : b.id - a.id);
+const quickNames = (entry) => Object.values(entry.jobs).filter((j) => j.need === "short").flatMap((j) => j.names);
+
+/** What the newest quick checks of this head still hold back: null, or {state, why}. */
+function quickHolds(runs, ctx) {
+  const quick = quickNames(ctx.entry);
+  for (const run of runs.filter((r) => !whyNot(r, ctx)).sort(newestFirst)) {
+    const jobs = run.jobs.filter((j) => quick.includes(j.name) && j.conclusion !== "skipped");
+    if (!jobs.length) continue;
+    const at = `run ${run.id}, attempt ${run.attempt}`;
+    if (jobs.some((j) => RED.has(j.conclusion))) return { state: "red", why: `${at}: the quick check failed and has not passed on this head since; repeat it` };
+    if (jobs.every((j) => j.conclusion === "success")) return null;
+    if (run.status !== "completed") return { state: "waiting", why: `${at}: the quick check is still going` };
+    if (run.attempt > 1) return { state: "waiting", why: `${at}: the repeat of the quick check has no answer` };
+  }
+  return null;
+}
+
 /** One workflow: `runs` with their jobs, in any order. */
 export function judge(runs, required, ctx) {
+  const full = judgeFull(runs, required, ctx), hold = full.state === "red" ? null : quickHolds(runs, ctx);
+  return hold && (hold.state === "red" || full.state !== "waiting") ? { ...hold, notes: [...full.notes, full.why] } : full;
+}
+
+function judgeFull(runs, required, ctx) {
   const notes = [];
   const usable = [];
   for (const run of runs) {
@@ -84,7 +108,7 @@ export function judge(runs, required, ctx) {
     if (why) notes.push(`run ${run.id} doesn't count: ${why}`);
     else usable.push(run);
   }
-  usable.sort((a, b) => (a.startedAt < b.startedAt ? 1 : a.startedAt > b.startedAt ? -1 : b.id - a.id));
+  usable.sort(newestFirst);
   for (const run of usable) {
     const at = `run ${run.id}, attempt ${run.attempt}`;
     const by = new Map();
@@ -96,7 +120,7 @@ export function judge(runs, required, ctx) {
     const failed = red.filter((j) => !allowed.has(j.name)).map((j) => j.name);
     if (failed.length) return { state: "red", why: `${at}: failed: ${failed.join("; ")}`, notes };
     // Step C: a push that ran only the quick checks. Green or still going, it says nothing about the full tests.
-    const quick = Object.values(ctx.entry.jobs).filter((j) => j.need === "short").flatMap((j) => j.names);
+    const quick = quickNames(ctx.entry);
     if (run.jobs.some((j) => quick.includes(j.name) && j.conclusion !== "skipped")) { notes.push(`${at} ran only the quick checks`); continue; }
     if (run.status !== "completed") return { state: "waiting", why: `${at} is still going`, notes };
     if (run.conclusion === "cancelled" && run.attempt > 1) return { state: "waiting", why: `${at} was a repeat and was cancelled before it had an answer`, notes };
@@ -461,6 +485,12 @@ function selftest() {
     ["a short run, then a full run by hand on the same head", ask(A, [short(A), make(A, need(A), { ...hand, ...later })]), "green"],
     ["a full run, then a green short run of the same head", ask(A, [make(A, need(A), hand), short(A, "success", later)]), "green"],
     ["a full run, then a red quick check on the same head", ask(A, [make(A, need(A), hand), short(A, "failure", later)]), "red"],
+    ["a red quick check, then a green full run", ask(A, [short(A, "failure"), make(A, need(A), { ...hand, ...later })]), "red"],
+    ["the same, the quick check passed in a repeat", ask(A, [short(A, "success", { attempt: 2 }), make(A, need(A), { ...hand, ...later })]), "green"],
+    ["the same, its repeat still goes", ask(A, [short(A, null, { attempt: 2, status: "in_progress", conclusion: null }), make(A, need(A), { ...hand, ...later })]), "waiting"],
+    ["the same, its repeat was cancelled", ask(A, [short(A, "cancelled", { attempt: 2, conclusion: "cancelled" }), make(A, need(A), { ...hand, ...later })]), "waiting"],
+    ["a red quick check, a newer one passed, and a full run", ask(A, [short(A, "failure"), short(A, "success", { ...later, id: 5 }), make(A, need(A), { ...hand, ...later, id: 6 })]), "green"],
+    ["a red quick check of another head doesn't hold", ask(A, [short(A, "failure", { headSha: O }), make(A, need(A), { ...hand, ...later })]), "green"],
     ["a red full run isn't hidden by a green short one", ask(A, [make(A, need(A), { ...hand, ...red(A) }), short(A, "success", later)]), "red"],
     ["a short run while the full run by hand still goes", ask(A, [short(A), make(A, [], { ...hand, ...later, status: "in_progress", conclusion: null })]), "waiting"],
     ["a full run skipped one long job", ask(A, [make(A, [], { ...hand, jobs: without(A, "child-android", "skipped") })]), "red"],
