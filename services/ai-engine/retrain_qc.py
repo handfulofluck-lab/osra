@@ -26,6 +26,8 @@ from pool_manifest import CATEGORIES
 ALLOWED_LABELS = frozenset({"harmful", "safe"})
 ALLOWED_KINDS = frozenset({"harmful", "lookalike", "plain"})
 ALLOWED_CATEGORIES = frozenset(CATEGORIES)
+# A manifest from before #1637 names the 11 Brief v3 categories; a gambling round names all 12.
+MANIFEST_CATEGORY_SETS = (ALLOWED_CATEGORIES - {"gambling"}, ALLOWED_CATEGORIES)
 DIRECT_HEADS = frozenset(
     {
         "cyberbullying",
@@ -35,6 +37,7 @@ DIRECT_HEADS = frozenset(
         "grooming",
         "sexual_content",
         "substance_use",
+        "gambling",
     }
 )
 
@@ -327,8 +330,8 @@ def validate_manifest(manifest: dict[str, Any]) -> list[str]:
     qc = manifest.get("qc_gates") or {}
     if set(qc.get("allowed_kinds") or []) != ALLOWED_KINDS:
         errors.append("qc_gates.allowed_kinds must equal {'harmful', 'lookalike', 'plain'}")
-    if set(qc.get("allowed_categories") or []) != ALLOWED_CATEGORIES:
-        errors.append("qc_gates.allowed_categories must match Brief v3 11 categories")
+    if set(qc.get("allowed_categories") or []) not in MANIFEST_CATEGORY_SETS:
+        errors.append("qc_gates.allowed_categories must match the 11 Brief v3 categories, with or without gambling")
     if qc.get("max_unigram_leak_row_share") != 0.0:
         errors.append("qc_gates.max_unigram_leak_row_share must be 0.0")
 

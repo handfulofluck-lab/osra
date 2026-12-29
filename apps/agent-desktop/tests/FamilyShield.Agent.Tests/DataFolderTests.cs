@@ -18,6 +18,26 @@ public sealed class DataFolderTests
         Assert.Equal(Path.Combine(LocalAppData, "OSRA"), DataFolder.DefaultPath);
     }
 
+    // Mutants: leave a store in the account's folder, or a part of it; take something else along; fail without a folder.
+    [Fact]
+    public void OnlyTheStoreLeavesTheAccountsFolder()
+    {
+        var folder = Path.Combine(Path.GetTempPath(), "osra-account-folder", Guid.NewGuid().ToString("N"));
+        DataFolder.RemoveAccountsStore(folder);
+        Directory.CreateDirectory(folder);
+        try
+        {
+            foreach (var name in new[] { "agent.db", "agent.db-journal", "agent.db-wal", "agent.db-shm", "status.json", "other.txt" })
+                File.WriteAllText(Path.Combine(folder, name), "old-list.example");
+            DataFolder.RemoveAccountsStore(folder);
+            Assert.Equal(["other.txt"], Directory.GetFiles(folder).Select(Path.GetFileName));
+        }
+        finally
+        {
+            Directory.Delete(folder, recursive: true);
+        }
+    }
+
     [Fact]
     public void StatusFileLivesUnderOsra()
     {

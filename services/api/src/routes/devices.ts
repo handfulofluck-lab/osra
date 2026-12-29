@@ -8,10 +8,17 @@ import { getRedis, getJson, publishJson, setJson, setJsonNx } from "../redis.js"
 import { CHILD_REF, guardianPermissions, requireAuth, requireFamily, requireOwnDevice, requireParent, requirePermission, sanitizeDevice } from "../middleware/requireFamily.js";
 import { deviceLargeBodyGate } from "../middleware/largeBody.js";
 import { requireConsent } from "../middleware/requireConsent.js";
+import { refusedAfterReset } from "../lib/resetWait.js";
 import { checkActiveConsent, assertDeviceReadAllowed, assertProcessingAllowed } from "../lib/consent.js";
+import { storeOneUploadAtATime, withoutStoredEvents } from "../lib/repeatedUpload.js";
 import { CONSENT_PERIOD_ENDED, CONSENT_PERIOD_MAX_CHARS, fromEndedPeriod, loadConsentPeriod } from "../lib/consentPeriod.js";
 import { digitsSchema, normalizeDigits } from "../lib/digits.js";
-import { SAFE_DIRECTION_COMMANDS, ackDeviceCommand, claimDeviceCommand, claimPendingCommands, claimReleaseCommands, enqueueDeviceCommand, enqueueFailedDeviceCommand, isReleaseCommand, listDeviceCommands, peekPendingCommands, peekReleaseCommands } from "../lib/deviceCommands.js";
+import { COMMAND_WAIT_HEADER, commandWaits, mayWait } from "../lib/commandWait.js";
+import { noteWaited } from "../lib/requestLog.js";
+import { leaveInFlight } from "../middleware/loadShedding.js";
+import { SAFE_DIRECTION_COMMANDS, ackDeviceCommand, claimDeviceCommand, claimPendingCommands, claimReleaseCommands, commandReceipt, enqueueDeviceCommand, enqueueFailedDeviceCommand, enqueueResetPin, isReleaseCommand, listDeviceCommands, peekPendingCommands, peekReleaseCommands, takeBackConfirmation } from "../lib/deviceCommands.js";
+import { hashParentPin, parentPinRefusalCode } from "../lib/parentPin.js";
+import { recentSecurityChange } from "../lib/securityChange.js";
 import { ATTRIBUTED_COMMANDS, actingAdultName, withByName } from "../lib/actingAdult.js";
 import { BUDGET_WINDOW_MINUTES, RETENTION_MINUTES, countingEnabled, idleBudgetThreshold, readDeviceCounts, summarise, withinBudget } from "../lib/idleBudget.js";
 import { LOCATION_GRANT_STATES, locateNowRefusal } from "../lib/locationGrant.js";
@@ -21,7 +28,9 @@ import {
   UNPAIRED_BY_PARENT_PIN_STICKY_MS,
 } from "../lib/deviceSetup.js";
 import { clearOpenUpdateBlockedAlertsForBuild } from "../lib/updateBlockedRecovery.js";
-import { commandRefusal, parseCapabilities, setupFor, withStoredGroups, withStoredProfiles } from "../lib/capabilities.js";
+import { messagePreviewStatuses } from "../lib/incomingPreviews.js";
+import { CALL_AND_TEXT_TYPES, callAndTextListOpenFor } from "../lib/marketGate.js";
+import { childAccountSinceUpdate, commandRefusal, parseCapabilities, resetPinRefusal, setupFor, withStoredAlwaysOpen, withStoredGroups, withStoredProfiles } from "../lib/capabilities.js";
 import {
   POLL_AFTER_HEADER,
   PUSH_TOKEN_HEADER,
@@ -59,6 +68,7 @@ import { AUTH_RATE_LIMIT, PAIR_CLAIM_RATE_LIMIT, PAIR_POLL_RATE_LIMIT } from "..
 import { checkReauth, ReauthSchema } from "../lib/accountDeletion.js";
 import { cleanDeviceText, decideClaim, markPaired, pollSecretMatches, readClaim, readClaimForCode, recordPollMiss, releaseClaim, reserveClaim, takeApprovedClaim } from "../lib/pairApproval.js";
 import { raiseAlertOnce } from "../lib/alerts.js";
+import { answerComputerZone, recordComputerZone, type ZoneDevice } from "../lib/computerZone.js";
 import { recordPinRelock, recordPinUnlock, type PinUnlockDevice } from "../lib/pinUnlock.js";
 import { bootReportBody, decideBootReport, zonedUtcOffsetMinutes } from "../lib/bootReport.js";
 import { deviceDisplayName, validateDeviceDisplayName } from "../lib/deviceDisplayName.js";
@@ -70,6 +80,7 @@ import {
 } from "../lib/deviceSetupTransitions.js";
 import { encryptSecret } from "../lib/secretVault.js";
 import { markOpenAccessibilityOffAlertsRestored } from "../lib/accessibilityRecovery.js";
+import { noteAdminAfterBatterySetting } from "../lib/batterySettingOpened.js";
 // Re-exported for existing importers/tests; the constant and its contract live in lib/deviceToken.ts.
 export { DEVICE_TOKEN_TTL_SECONDS };
 
@@ -107,8 +118,12 @@ const CommandSchema = z.object({
   payload: z.record(z.unknown()).optional(),
 });
 
+/** #1108: the body of `POST /:id/reset-pin`. The PIN's own rules are `parentPinRefusalCode`'s, not this shape's. */
+const ResetPinSchema = z.object({ pin: z.string().min(1).max(32) }).merge(ReauthSchema).strict();
+
 const AckSchema = z.object({
-  status: z.enum(["ok", "failed"]),
+  // `lost`: a Windows computer takes back the `ok` it gave to a Lock or Pause.
+  status: z.enum(["ok", "failed", "lost"]),
   detail: z.record(z.unknown()).optional(),
 });
 
@@ -215,6 +230,8 @@ const TelemetrySchema = z
     // #442: false while nobody has agreed on the phone that its app list and screen time are sent. Typed
     // `unknown` like `osVersion`: a bad value is ignored and never costs the check-in beside it.
     appInfoShared: z.unknown().optional(),
+    // #1133: what a computer's clock says and what its rules follow, `{ now, follows }`. Typed `unknown` like the two above.
+    computerZone: z.unknown().optional(),
     usageWindows: z
       .array(
         z.object({
@@ -670,9 +687,10 @@ export async function deviceRoutes(app: FastifyInstance) {
     // ADR-0060 decision 2 (#1683): the build the claim's report named becomes the device's build and its first
     // history row, so a freshly paired device is never "unknown". Read through the same strict parser as at
     // claim time; a claim without a report (an older client) leaves both empty until its first request.
-    const claimedClient =
+    const claimedReport =
       record.capabilities !== undefined ? parseCapabilities(record.capabilities, record.platform) : null;
-    const firstBuild = claimedClient?.ok ? claimedClient.value.client : null;
+    const firstBuild = claimedReport?.ok ? claimedReport.value.client : null;
+    const claimReportedAt = new Date(record.capabilitiesReportedAt ?? Date.now());
     const device = await prisma.device.create({
       data: {
         ...(firstBuild
@@ -706,8 +724,9 @@ export async function deviceRoutes(app: FastifyInstance) {
         internalSecret: encryptSecret(internalSecret),
         // ADR-0034: the report the phone sent with its claim, and the time the server received it.
         ...(record.capabilities !== undefined
-          ? { capabilities: record.capabilities as Prisma.InputJsonValue, capabilitiesReportedAt: new Date(record.capabilitiesReportedAt ?? Date.now()) }
+          ? { capabilities: record.capabilities as Prisma.InputJsonValue, capabilitiesReportedAt: claimReportedAt }
           : {}),
+        ...(claimedReport?.ok ? childAccountSinceUpdate(claimedReport.value, null, claimReportedAt) : {}),
       },
     });
     await markPaired(record, device.id);
@@ -719,7 +738,7 @@ export async function deviceRoutes(app: FastifyInstance) {
     // parent typed, for the child this claim was approved for; null when it cannot be read.
     const child = await prisma.child.findUnique({ where: { id: record.childId }, select: { displayName: true } });
     // The phone gets its key once, as `hmacSecret`; the stored (encrypted) column and fingerprint are not echoed back.
-    const { internalSecret: _stored, deviceFingerprint: _fp, updateChannel: _updateChannel, legacyFullSeenAt: _legacy, ...shownDevice } = device;
+    const { internalSecret: _stored, deviceFingerprint: _fp, updateChannel: _updateChannel, legacyFullSeenAt: _legacy, childAccountSince: _accountSince, ...shownDevice } = device;
     return reply.code(201).send({
       device: shownDevice,
       token,
@@ -745,8 +764,13 @@ export async function deviceRoutes(app: FastifyInstance) {
     // ADR-0034 decision 3: each device carries its "Phone setup" projection. `stale` is the server's
     // judgement (A4) and `not_supported` is recomputed from the build table (A1), so the screen cannot be
     // talked into greying out a fault by a modified agent.
+    const previews = await messagePreviewStatuses(devices);
     return {
-      devices: devices.map((d) => ({ ...sanitizeDevice(d), setup: setupFor({ capabilities: d.capabilities, capabilitiesReportedAt: d.capabilitiesReportedAt }) })),
+      devices: devices.map((d) => ({
+        ...sanitizeDevice(d),
+        setup: setupFor(d),
+        ...(previews.has(d.id) ? { messagePreviews: previews.get(d.id) } : {}),
+      })),
     };
   });
 
@@ -789,6 +813,7 @@ export async function deviceRoutes(app: FastifyInstance) {
       },
     });
     await prisma.pinOpening.deleteMany({ where: { deviceId: id } });
+    await prisma.computerZone.deleteMany({ where: { deviceId: id } });
     return reply.code(204).send();
   });
 
@@ -843,8 +868,8 @@ export async function deviceRoutes(app: FastifyInstance) {
           )
         : stored;
     // ADR-0034 decision 3: the same setup projection as the list, on the device the parent opened.
-    const storedDevice = await prisma.device.findUnique({ where: { id: device.id }, select: { capabilities: true, capabilitiesReportedAt: true } });
-    const setup = setupFor({ capabilities: storedDevice?.capabilities ?? null, capabilitiesReportedAt: storedDevice?.capabilitiesReportedAt ?? null });
+    const storedDevice = await prisma.device.findUnique({ where: { id: device.id }, select: { capabilities: true, capabilitiesReportedAt: true, childAccountSince: true } });
+    const setup = setupFor(storedDevice ?? { capabilities: null, capabilitiesReportedAt: null });
     const sanitized = sanitizeDevice(device);
     if (user.role === "device" && "displayName" in sanitized) {
       const { displayName: _hiddenFromChild, ...forChild } = sanitized as Record<string, unknown>;
@@ -877,6 +902,30 @@ export async function deviceRoutes(app: FastifyInstance) {
         data: { displayName: checked.value },
       });
       return sanitizeDevice(updated);
+    },
+  );
+
+  /**
+   * #1133: the answer to "the time zone on this computer was changed". Every parent who may change this child's rules
+   * may answer. `zone` is the one the question was about: when the computer says another one by now, this answers 409
+   * and that zone asks its own question.
+   */
+  const ComputerZoneAnswerSchema = z.object({ answer: z.enum(["use", "keep"]), zone: z.string().max(64) }).strict();
+
+  app.post(
+    "/:id/time-zone-answer",
+    { preHandler: [requireParent, requirePermission("rules"), requireFamily({ model: "device", hidePending: true })] },
+    async (req, reply) => {
+      const parsed = ComputerZoneAnswerSchema.safeParse(req.body);
+      if (!parsed.success) return reply.code(400).send({ error: parsed.error.flatten() });
+      const device = (req as unknown as { device: ZoneDevice & { child: { familyId: string } } }).device;
+      const outcome = await answerComputerZone(
+        device,
+        { id: (req.user as AuthedUser).sub, name: await actingAdultName(req) },
+        parsed.data.answer,
+        parsed.data.zone,
+      );
+      return outcome.ok ? { follows: outcome.follows } : reply.code(409).send({ error: "computer_zone_changed" });
     },
   );
 
@@ -1015,6 +1064,109 @@ export async function deviceRoutes(app: FastifyInstance) {
     const message = await enqueueDeviceCommand(id, parsed.data.command, payload, { requestedBy: user.sub });
     return { published: true, status: "pending", ...message };
   });
+
+  /**
+   * #1108 / #894: "Reset child's PIN". A parent who forgot the OSRA PIN on a child's phone types a new one here;
+   * nobody can read the old one, in this API or anywhere (threat model #894, Ahmed's R3 ruling on #1108).
+   *
+   * - Its own route, not `CommandSchema`: a parent supplies a PIN, never a payload. The API derives the hash.
+   * - Order matters. The device check comes before anything is hashed or stored, so a phone that cannot take
+   *   the command never has a row (`resetPinRefusal`). Then re-auth (password, plus a fresh code when MFA is
+   *   on): the parent phone's own lock is not enough, because children often know it. A failed re-auth writes
+   *   nothing and never touches the child phone's own PIN lockout.
+   * - An account whose password or second factor changed in the last 24 hours is refused, and every parent is
+   *   told. It is checked only after re-auth, so a wrong password learns nothing about the account.
+   * - The PIN lives only in this handler's memory. Its hash lives in one 15-minute row (`enqueueResetPin`) and
+   *   never in a response, the history, pub/sub, a push or a log.
+   * - Every parent gets a `device_pin_reset` alert, the sender included, that no setting can silence.
+   */
+  app.post(
+    "/:id/reset-pin",
+    {
+      preHandler: [requireParent, requirePermission("devices"), requireFamily({ model: "device", hidePending: true })],
+      config: { rateLimit: AUTH_RATE_LIMIT },
+    },
+    async (req, reply) => {
+      const parsed = ResetPinSchema.safeParse(req.body);
+      // The zod error is not echoed: its issues can quote the value, and the value here is a PIN or a password.
+      if (!parsed.success) return reply.code(400).send({ error: "invalid_body" });
+      const { id } = req.params as { id: string };
+      const user = req.user as AuthedUser & { sub: string };
+      const device = (req as unknown as {
+        device: {
+          id: string;
+          childId: string;
+          platform: string;
+          model?: string | null;
+          pairedAt: Date | string | null;
+          capabilities?: unknown;
+          capabilitiesReportedAt?: Date | string | null;
+          child?: { familyId?: string };
+        };
+      }).device;
+      const unsupported = resetPinRefusal({
+        platform: device.platform,
+        pairedAt: device.pairedAt,
+        capabilities: device.capabilities ?? null,
+        capabilitiesReportedAt: device.capabilitiesReportedAt ?? null,
+      });
+      if (unsupported) return reply.code(409).send({ error: unsupported });
+      const weak = parentPinRefusalCode(parsed.data.pin);
+      if (weak) return reply.code(400).send({ error: weak });
+      // A new PIN keeps protection on, so it needs active consent like `lock`.
+      if (!(await assertProcessingAllowed(device.childId, reply))) return;
+      const parent = await prisma.parent.findUnique({ where: { id: user.sub } });
+      if (!parent) return reply.code(404).send({ error: "parent_not_found" });
+      const reauth = await checkReauth(parent, { password: parsed.data.password, mfaCode: parsed.data.mfaCode });
+      if (reauth) return reply.code(401).send({ error: reauth });
+
+      const familyId = device.child?.familyId ?? user.familyId;
+      const who = parent.displayName?.trim() || "A parent";
+      const phone = device.model?.trim() || "a phone";
+      const alertBase = { childId: device.childId, familyId, deviceId: id, severity: "warning" as const, category: "device_pin_reset" };
+
+      const waitUntil = recentSecurityChange(parent.lastSecurityChangeAt);
+      if (waitUntil) {
+        try {
+          await raiseAlertOnce({
+            ...alertBase,
+            title: "PIN reset refused",
+            body: `${who} tried to reset the PIN on ${phone}. OSRA refused because the password or sign-in codes on that account changed in the last 24 hours.`,
+            bodyKey: "alertBodyDevicePinResetRefused",
+            params: { who, device: phone },
+            metadata: { type: "device_pin_reset_refused", requestedBy: user.sub },
+            // One notice per phone and account change: repeated tries say nothing new.
+            dedupeKey: `pin_reset_refused|${user.sub}|${parent.lastSecurityChangeAt!.toISOString()}`,
+          });
+        } catch (err) {
+          req.log.error({ err, metric: "pin_reset_alert_not_recorded" }, "refused PIN reset alert not recorded");
+        }
+        return reply.code(409).send({ error: "recent_account_change", retryAt: waitUntil.toISOString() });
+      }
+
+      const queued = await enqueueResetPin(id, await hashParentPin(parsed.data.pin), { requestedBy: user.sub });
+      if (!queued.ok) {
+        if (queued.error === "device_not_paired") return reply.code(409).send({ error: queued.error });
+        reply.header("retry-after", String(queued.retryAfterSeconds));
+        return reply.code(429).send({ error: queued.error, retryAfterSeconds: queued.retryAfterSeconds });
+      }
+      try {
+        await raiseAlertOnce({
+          ...alertBase,
+          title: "PIN reset sent",
+          body: `${who} sent a new PIN to ${phone}. The old PIN stops working when the phone receives it.`,
+          bodyKey: "alertBodyDevicePinReset",
+          params: { who, device: phone },
+          metadata: { type: "device_pin_reset", requestedBy: user.sub, commandId: queued.message.id },
+          dedupeKey: `pin_reset|${queued.message.id}`,
+        });
+      } catch (err) {
+        // The command has committed; failing the request would make the parent send a second one.
+        req.log.error({ err, metric: "pin_reset_alert_not_recorded" }, "PIN reset alert not recorded");
+      }
+      return reply.code(202).send({ command: { id: queued.message.id, status: "pending", expiresAt: queued.message.expiresAt } });
+    },
+  );
   /**
    * Agent drain (Phase 2b). Device JWT only — a parent token used to be able to consume the queue
    * (probe note B11); parents read `/commands/history` instead. `?ack=1` declares an ack-capable
@@ -1027,6 +1179,10 @@ export async function deviceRoutes(app: FastifyInstance) {
    * #760 device row: `?peek=1` returns pending rows without claiming them, so the notification service
    * extension can look for a `ring` before it commits AlarmKit. A peek still counts as a poll, so the
    * cadence headers and last-seen refresh behave the same way.
+   *
+   * #2354: `?wait=1` from a computer lets a question with nothing to fetch wait (`lib/commandWait.ts`). The answer
+   * carries `X-Command-Wait`: `again` = ask once more now, `off` = after `X-Poll-After`. No header, from an older
+   * server or with any other status, means `off` too.
    */
   app.get("/:id/commands", { preHandler: requireFamily({ model: "device" }) }, async (req, reply) => {
     const { id } = req.params as { id: string };
@@ -1036,13 +1192,21 @@ export async function deviceRoutes(app: FastifyInstance) {
     // ADR-0008 §2b: an agent polling for commands learns from a 428 that monitoring is paused. The same answer
     // carries the parent's waiting safe commands (Unlock and the like), so no phone stays locked. `?release=1` says
     // that this build runs them from there. Without it they stay waiting: an older build would throw them away.
-    const device = (req as unknown as { device: PolledDevice & { childId: string; updateChannel: string | null } }).device;
+    const device = (req as unknown as { device: PolledDevice & { childId: string; updateChannel: string | null; pairedAt: Date | null } }).device;
     const peek = (req.query as { peek?: string })?.peek === "1";
     const runsReleases = (req.query as { release?: string })?.release === "1";
     const waiting = async () => {
       if (peek) return { releaseCommands: await peekReleaseCommands(id) };
       return runsReleases ? { releaseCommands: await claimReleaseCommands(id) } : {};
     };
+    // It listens before consent and queue are read, so a change in between ends the wait. It waits after them.
+    const asksToWait = !peek && (req.query as { wait?: string })?.wait === "1" && mayWait(device);
+    const wait = asksToWait ? await commandWaits.open(id) : null;
+    // Sent, failed or hung up: the place is free again.
+    if (wait) {
+      if (reply.raw.destroyed) wait.close();
+      else reply.raw.once("close", () => wait.close());
+    }
     if (device?.childId && !(await assertDeviceReadAllowed(device.childId, reply, waiting))) return;
     // ADR-0047: lazy timeout even with JOBS_ENABLED=0; completion itself is never inferred from this poll.
     if (device) {
@@ -1087,6 +1251,14 @@ export async function deviceRoutes(app: FastifyInstance) {
       reply.header(UPDATE_CHANNEL_HEADER, "test");
     }
     if (device) await touchLastSeen(device);
+    if (wait && commands.length === 0) {
+      const since = performance.now();
+      leaveInFlight(req);
+      reply.header(COMMAND_WAIT_HEADER, await wait.over);
+      noteWaited(req, performance.now() - since);
+    } else if (asksToWait) {
+      reply.header(COMMAND_WAIT_HEADER, wait?.answerNow() ?? "off");
+    }
     return commands;
   });
 
@@ -1109,7 +1281,9 @@ export async function deviceRoutes(app: FastifyInstance) {
     if (user.role !== "device" || (user.deviceId ?? user.sub) !== id) return reply.code(403).send({ error: "forbidden" });
     const parsed = AckSchema.safeParse(req.body ?? {});
     if (!parsed.success) return reply.code(400).send({ error: parsed.error.flatten() });
-    const row = await ackDeviceCommand(id, commandId, parsed.data.status, parsed.data.detail);
+    const row = parsed.data.status === "lost"
+      ? await takeBackConfirmation(id, commandId)
+      : await ackDeviceCommand(id, commandId, parsed.data.status, parsed.data.detail);
     if (!row) {
       console.info(`[commands] ack device=${id} commandId=${commandId} outcome=not_delivered status=${parsed.data.status}`);
       return reply.code(404).send({ error: "no_delivered_command" });
@@ -1184,6 +1358,17 @@ export async function deviceRoutes(app: FastifyInstance) {
     const limit = Number((req.query as { limit?: string })?.limit ?? 20);
     const items = await listDeviceCommands(id, Number.isFinite(limit) ? limit : 20);
     return { items };
+  });
+
+  /**
+   * #1108: one command's receipt by id, for a parent waiting on it. The history above stops at 100 rows, so a
+   * command that fell out of it would otherwise look lost. Never the payload; an id of another device is 404.
+   */
+  app.get("/:id/commands/:commandId", { preHandler: [requireParent, requireFamily({ model: "device", hidePending: true })] }, async (req, reply) => {
+    const { id, commandId } = req.params as { id: string; commandId: string };
+    const command = await commandReceipt(id, commandId);
+    if (!command) return reply.code(404).send({ error: "command_not_found" });
+    return { command };
   });
 
   /**
@@ -1278,11 +1463,21 @@ export async function deviceRoutes(app: FastifyInstance) {
     const capabilityParse = parsed.data.capabilities === undefined ? null : parseCapabilities(parsed.data.capabilities, device?.platform);
     const capabilitiesOk = capabilityParse?.ok ?? false;
     let capabilitiesParsed = capabilityParse?.ok ? capabilityParse.value : undefined;
+    let childAccountSince: ReturnType<typeof childAccountSinceUpdate> = {};
     // osra-security#6 item 2: a report without `profiles` keeps the stored value (decision 2, one level down).
-    // ADR-0037: and a report without `groups` keeps the stored groups. One read serves both.
-    if (capabilitiesParsed && (capabilitiesParsed.profiles === undefined || capabilitiesParsed.groups === undefined)) {
-      const stored = await prisma.device.findUnique({ where: { id }, select: { capabilities: true } });
-      capabilitiesParsed = withStoredGroups(withStoredProfiles(capabilitiesParsed, stored?.capabilities ?? null), stored?.capabilities ?? null);
+    // ADR-0037: and a report without `groups` keeps the stored groups; #1627: the same for the always-open apps, whose
+    // time of change also comes from the stored value. One read serves all, and the child-account time: no app sends both
+    // `profiles` and `groups`, so a computer's report always comes through here.
+    if (
+      capabilitiesParsed &&
+      (capabilitiesParsed.profiles === undefined ||
+        capabilitiesParsed.groups === undefined ||
+        capabilitiesParsed.client.app === "child-ios")
+    ) {
+      const stored = await prisma.device.findUnique({ where: { id }, select: { capabilities: true, childAccountSince: true } });
+      childAccountSince = childAccountSinceUpdate(capabilitiesParsed, stored, now);
+      const before = stored?.capabilities ?? null;
+      capabilitiesParsed = withStoredAlwaysOpen(withStoredGroups(withStoredProfiles(capabilitiesParsed, before), before), before, now);
     }
     const capabilitiesIssue = capabilityParse && !capabilityParse.ok ? capabilityParse.issue : undefined;
 
@@ -1461,6 +1656,7 @@ export async function deviceRoutes(app: FastifyInstance) {
         ...(capabilitiesOk
           ? { capabilities: capabilitiesParsed as Prisma.InputJsonValue, capabilitiesReportedAt: new Date() }
           : {}),
+        ...childAccountSince,
         // Issue #867: a new boot and a first report both write the baseline that the next tick compares
         // against, in the same update that refreshes `lastSeen`. A tick that repeats the same boot writes
         // nothing — not even a moved instant, which here means the clock moved rather than the phone.
@@ -1513,6 +1709,10 @@ export async function deviceRoutes(app: FastifyInstance) {
         data: { status: "online" },
       });
     }
+    if (device?.childId && parsed.data.computerZone !== undefined) {
+      await recordComputerZone({ id, childId: device.childId, platform: device.platform ?? "" }, parsed.data.computerZone, now)
+        .catch((err) => req.log.warn({ err, deviceId: id }, "computer time zone report failed (telemetry)"));
+    }
     // ADR-0047: only this authenticated telemetry report may complete setup. Pair-claim and stored
     // reports are deliberately excluded; a failed protected-alert write rolls back this attempt, and
     // a failed rollback is recovered by retrying the deduped alert on a later all-ready report.
@@ -1530,6 +1730,11 @@ export async function deviceRoutes(app: FastifyInstance) {
           .catch((err) => req.log.warn({ err, deviceId: id }, "clear open update_blocked alerts failed (telemetry)"));
       }
       const recoveryFamilyId = (device as unknown as SetupTransitionDevice).child?.familyId;
+      const admin = capabilitiesParsed.grants.device_admin;
+      if (recoveryFamilyId && (admin === "granted" || admin === "missing")) {
+        await noteAdminAfterBatterySetting({ deviceId: id, familyId: recoveryFamilyId, admin, now })
+          .catch((err) => req.log.warn({ err, deviceId: id }, "device admin after battery setting failed (telemetry)"));
+      }
       if (
         recoveryFamilyId &&
         capabilitiesParsed.grants.accessibility === "granted" &&
@@ -1650,11 +1855,19 @@ export async function deviceRoutes(app: FastifyInstance) {
     const acceptedInputEvents: typeof parsed.data.events = [];
     let refusedStaleAppUsage = 0;
     let refusedEnded = 0;
+    let refusedCallsAndTexts = 0;
     const period = await loadConsentPeriod(device.childId);
+    const callsAndTextsOpen = !parsed.data.events.some((event) => CALL_AND_TEXT_TYPES.includes(event.type)) ||
+      await callAndTextListOpenFor(device.childId);
     for (const event of parsed.data.events) {
       // An event from an earlier settings period is never stored or counted.
       if (fromEndedPeriod(period, { reference: event.consentPeriod, capturedAt: event.ts })) {
         refusedEnded++;
+        continue;
+      }
+      // No calls and no text messages for a family in the United States. Counted, never logged with content.
+      if (!callsAndTextsOpen && CALL_AND_TEXT_TYPES.includes(event.type)) {
+        refusedCallsAndTexts++;
         continue;
       }
       if (isStaleAppUsageEvent(event, at)) {
@@ -1681,14 +1894,16 @@ export async function deviceRoutes(app: FastifyInstance) {
     );
     if (persistentEvents.length > 0) {
       const calendar = await readFamilyUsageCalendar(device.childId);
-      const datedEvents = persistentEvents.map((event) => ({
+      const dated = (events: typeof persistentEvents) => events.map((event) => ({
         ...event, ts: activityEventTs(event.ts, at).toISOString(),
       }));
       if (calendar) {
         // Retain the assigned calendar date alongside each raw event and commit both writes together.
         // Resolve the child's cutover inside the transaction under `usage-cutover:${childId}` so
         // `rawRows[i].usageLocalDay` and `recordActivityUsage` agree with any concurrent writer.
-        await prisma.$transaction(async (tx) => {
+        await storeOneUploadAtATime(id, async (tx) => {
+          const datedEvents = dated(await withoutStoredEvents(tx, device.childId, id, persistentEvents));
+          if (datedEvents.length === 0) return;
           const resolvedCutover = await resolveUsageCutoverInTx(tx, device.childId, calendar);
           const resolvedCalendar = resolvedCutover.startDay
             ? { ...calendar, startDay: resolvedCutover.startDay, cutoverAt: resolvedCutover.cutoverAt }
@@ -1715,16 +1930,23 @@ export async function deviceRoutes(app: FastifyInstance) {
           });
         });
       } else {
-        const rawRows = datedEvents.map((e) => ({
-          childId: device.childId,
-          deviceId: id,
-          ts: new Date(e.ts),
-          type: e.type,
-          payload: e.payload as Prisma.InputJsonValue,
-        }));
-        await prisma.activityEvent.createMany({ data: rawRows });
+        const freshEvents = await storeOneUploadAtATime(id, async (tx) => {
+          const fresh = await withoutStoredEvents(tx, device.childId, id, persistentEvents);
+          if (fresh.length > 0) {
+            await tx.activityEvent.createMany({
+              data: dated(fresh).map((e) => ({
+                childId: device.childId,
+                deviceId: id,
+                ts: new Date(e.ts),
+                type: e.type,
+                payload: e.payload as Prisma.InputJsonValue,
+              })),
+            });
+          }
+          return fresh;
+        });
         try {
-          await recordActivityUsage(device.childId, id, persistentEvents, { siteNames, at });
+          await recordActivityUsage(device.childId, id, freshEvents, { siteNames, at });
         } catch (err) {
           req.log.warn({ err }, "usage rollup write failed (activity)");
         }
@@ -1756,12 +1978,13 @@ export async function deviceRoutes(app: FastifyInstance) {
     await touchLastSeen(device);
     return reply.code(202).send({
       accepted: acceptedInputEvents.length,
-      ...(refusedStaleAppUsage + refusedEnded > 0
+      ...(refusedStaleAppUsage + refusedEnded + refusedCallsAndTexts > 0
         ? {
-            refused: refusedStaleAppUsage + refusedEnded,
+            refused: refusedStaleAppUsage + refusedEnded + refusedCallsAndTexts,
             refusedReasons: {
               ...(refusedStaleAppUsage > 0 ? { stale_app_usage_timestamp: refusedStaleAppUsage } : {}),
               ...(refusedEnded > 0 ? { [CONSENT_PERIOD_ENDED]: refusedEnded } : {}),
+              ...(refusedCallsAndTexts > 0 ? { calls_and_texts_not_available: refusedCallsAndTexts } : {}),
             },
           }
         : {}),
@@ -1784,6 +2007,7 @@ export async function deviceRoutes(app: FastifyInstance) {
     if (!parent) return reply.code(404).send({ error: "parent_not_found" });
     const refusal = await checkReauth(parent, parsed.data);
     if (refusal) return reply.code(401).send({ error: refusal });
+    if (await refusedAfterReset(parent.id, reply)) return reply;
 
     const { id } = req.params as { id: string };
     const target = (

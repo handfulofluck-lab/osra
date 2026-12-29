@@ -51,6 +51,8 @@ export interface RaiseAlertInput {
    * first-N budget is spent; its summary sweep pushes later.
    */
   skipPush?: boolean;
+  /** Runs after a stored alert's dispatch if the push service accepted the push for at least one parent phone. Must not throw. */
+  onPushed?: (alert: Alert) => Promise<void>;
   /** Optional acting parent id to exclude from push notifications (e.g. #1129 co-parent notice). */
   excludeParentId?: string;
 }
@@ -75,12 +77,17 @@ const ALERT_BODY_REQUIRED_PARAMS = {
   alertBodySetupIncomplete: ["childName", "count"],
   alertBodyDataCleared: ["model"],
   alertBodyAppUninstalled: ["childName", "model"],
+  alertBodyLockScreenMissing: ["model"],
   alertBodyProtectionRemovedForUninstall: [],
   alertBodyProtectionEnded: ["who", "child"],
   alertBodyTimeZoneEnded: ["child"],
+  alertBodyConsentWithdrawn: ["who", "childName"],
+  alertBodyConsentWithdrawnNoName: ["childName"],
   alertBodyTimeZoneCheck: ["child", "zone"],
   alertBodyProtectionOnAgain: ["child"],
+  alertBodyAfterRestoreCheckSettings: ["from", "to", "timeZone", "notifications", "datesOfBirth"],
   alertBodyUnpairedByParentPin: ["childName"],
+  alertBodyParentPinSet: ["childName"],
   alertBodyUnlockedByParentPin: ["model"],
   alertBodyChildDeleted: ["who", "child"],
   alertBodyRingChildDismissed: ["ringId", "dismissalCount"],
@@ -105,11 +112,16 @@ const ALERT_BODY_REQUIRED_PARAMS = {
   alertBodyVpnDetected: [],
   alertBodyAccessibilityRestored: [],
   alertBodyBatteryExemptionLost: [],
+  alertBodyBatterySettingOpened: [],
+  alertBodyNotificationsOff: [],
+  alertBodyPreciseLocationOff: ["childName"],
   alertBodyPermissionMissing: ["childName", "steps"],
   alertBodyPhoneBlockedScreen: [],
   alertBodyComputerPartNotStarted: [],
   alertBodyComputerLocked: [],
   alertBodyRestrictionNotSaved: [],
+  alertBodyComputerZone: ["newZone", "oldZone"],
+  alertBodyPinPaused: [],
   alertBodyUnknownContact: [],
   alertBodyRingGeneric: [],
   alertBodyGeneric: [],
@@ -125,6 +137,8 @@ const ALERT_BODY_REQUIRED_PARAMS = {
   alertBodyUpdateBlocked: ["childName"],
   alertBodyHelplineVisit: ["service"],
   alertBodyHelplineVisitNoName: [],
+  alertBodyDevicePinReset: ["who", "device"],
+  alertBodyDevicePinResetRefused: ["who", "device"],
 } as const satisfies Record<AlertBodyKey, readonly string[]>;
 
 const DEFAULT_ALERT_BODY_KEYS: Record<string, AlertBodyKey> = {
@@ -151,10 +165,12 @@ function defaultAlertBodyFields(input: RaiseAlertInput): { bodyKey: AlertBodyKey
     const type = typeof input.metadata?.type === "string" ? input.metadata.type : "";
     if (type === "accessibility_restored") return { bodyKey: "alertBodyAccessibilityRestored", params: {} };
     if (type === "battery_exemption_lost") return { bodyKey: "alertBodyBatteryExemptionLost", params: {} };
+    if (type === "notifications_off") return { bodyKey: "alertBodyNotificationsOff", params: {} };
     if (type === "miui_launch_blocked") return { bodyKey: "alertBodyPhoneBlockedScreen", params: {} };
     if (type === "tray_pipe_create_failed") return { bodyKey: "alertBodyComputerPartNotStarted", params: {} };
     if (type === "tray_offline_fallback") return { bodyKey: "alertBodyComputerLocked", params: {} };
     if (type === "restriction_store_write_failed") return { bodyKey: "alertBodyRestrictionNotSaved", params: {} };
+    if (type === "parent_pin_count_reset") return { bodyKey: "alertBodyPinPaused", params: {} };
     if (type === "replaced") return { bodyKey: "alertBodyAgentUpdated", params: {} };
     if (type === "location_disabled") return { bodyKey: "alertBodyLocationDisabled", params: {} };
     if (type === "location_restored") return { bodyKey: "alertBodyLocationRestored", params: {} };
@@ -185,9 +201,12 @@ function defaultAlertBodyFields(input: RaiseAlertInput): { bodyKey: AlertBodyKey
  */
 const RESERVED_ALERT_BODY_FIELDS = ["titleKey", "bodyKey", "bodyParams"] as const;
 
-function isCriticalPrefsBypassAlert(alert: Pick<Alert, "category" | "metadata"> | null | undefined): boolean {
+/** An alert that rings even when the family switched notifications off. */
+export function isCriticalPrefsBypassAlert(alert: Pick<Alert, "category" | "metadata"> | null | undefined): boolean {
   if (!alert) return false;
-  if (alert.category === "sos") return true;
+  // #1108 (P7): the notice to every parent is what catches a misused parent phone, so whoever holds that
+  // phone cannot switch it off for the family first.
+  if (alert.category === "sos" || alert.category === "device_pin_reset") return true;
   if (alert.category !== "tamper") return false;
   const meta = alert.metadata;
   if (typeof meta !== "object" || meta === null || Array.isArray(meta)) return false;
@@ -195,7 +214,10 @@ function isCriticalPrefsBypassAlert(alert: Pick<Alert, "category" | "metadata"> 
   return (
     record.type === "app_uninstalled" ||
     record.type === "unpaired_by_parent_pin" ||
+    record.type === "parent_pin_set" ||
+    record.type === "battery_setting_opened" ||
     record.type === "protection_ended" ||
+    record.type === "consent_withdrawn" ||
     record.type === "time_zone_check" ||
     record.type === "protection_on_again" ||
     record.type === "unlocked_by_parent_pin" ||
@@ -397,10 +419,11 @@ export function newAlertDispatch(input: RaiseAlertInput, alert: Alert): () => Pr
             ...(input.excludeParentId ? { excludeParentId: input.excludeParentId } : {}),
           }
         : undefined;
-    await notifyParentsOfAlert(input.familyId, alert, childName, notifyOpts);
+    const outcome = await notifyParentsOfAlert(input.familyId, alert, childName, notifyOpts);
     if (isSos) {
       await dispatchSosOutOfBandChannels(input.familyId, alert, childName);
     }
+    if (outcome?.delivered > 0) await input.onPushed?.(alert);
   };
 }
 

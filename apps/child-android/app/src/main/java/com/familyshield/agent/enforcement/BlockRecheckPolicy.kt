@@ -47,6 +47,9 @@ object BlockRecheckPolicy {
         /** Keep the screen up, but do not record or report an `app_blocked` attempt. */
         KEEP_WITHOUT_REPORT,
 
+        /** Keep the screen up; report the attempt only if the first rules block the app too (#2133). */
+        KEEP_UNTIL_FIRST_RULES,
+
         /** Keep the screen up and record/report the blocked attempt (`#830` / `#836`). */
         KEEP_AND_REPORT,
     }
@@ -64,6 +67,9 @@ object BlockRecheckPolicy {
      * warrants a block) finishes immediately without incrementing the attempt counter or notifying
      * the parent. Blank packages remain fail-closed (`KEEP_WITHOUT_REPORT`) without emitting an
      * empty-package alert.
+     *
+     * #2133: until the first rules are here ([noRulesYet]) every app is blocked and no parent chose that,
+     * so nothing is reported yet. The block itself is the same.
      */
     fun onLaunch(
         packageId: String,
@@ -72,16 +78,17 @@ object BlockRecheckPolicy {
         consentPaused: Boolean,
         filterLost: Boolean,
         decision: Decision,
+        noRulesYet: Boolean,
     ): LaunchAction {
         if (isFilterRecovery) {
             return if (filterLost) LaunchAction.KEEP_WITHOUT_REPORT else LaunchAction.FINISH_SILENTLY
         }
         if (!paired || consentPaused) return LaunchAction.FINISH_SILENTLY
         if (packageId.isBlank()) return LaunchAction.KEEP_WITHOUT_REPORT
-        return if (decide(packageId, decision) == Action.FINISH) {
-            LaunchAction.FINISH_SILENTLY
-        } else {
-            LaunchAction.KEEP_AND_REPORT
+        return when {
+            decide(packageId, decision) == Action.FINISH -> LaunchAction.FINISH_SILENTLY
+            noRulesYet -> LaunchAction.KEEP_UNTIL_FIRST_RULES
+            else -> LaunchAction.KEEP_AND_REPORT
         }
     }
 }

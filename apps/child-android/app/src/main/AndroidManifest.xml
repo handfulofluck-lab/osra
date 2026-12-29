@@ -28,9 +28,18 @@
         <intent>
             <action android:name="android.net.VpnService" />
         </intent>
+        <!-- ADR-0098: does this phone have a battery screen on which a parent can let OSRA run? -->
+        <intent>
+            <action android:name="android.settings.IGNORE_BATTERY_OPTIMIZATION_SETTINGS" />
+        </intent>
+        <!-- Xiaomi's own battery screen. Without this line Android hides it from the store edition, and the
+             battery step on a Xiaomi phone opens the wrong page (MiuiAutostartPolicy). -->
+        <package android:name="com.miui.powerkeeper" />
     </queries>
     <uses-permission android:name="android.permission.INTERNET"/>
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION"/>
+    <!-- Asked together with the exact one: since Android 12 a parent may choose "Approximate". -->
+    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION"/>
     <uses-permission android:name="android.permission.ACCESS_BACKGROUND_LOCATION"/>
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE"/>
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_LOCATION"/>
@@ -120,6 +129,13 @@
             </intent-filter>
         </receiver>
 
+        <!-- ADR-0094: a changed date must not change how long data has waited. -->
+        <receiver android:name=".data.WaitingClockReceiver" android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.TIME_SET"/>
+            </intent-filter>
+        </receiver>
+
         <!-- Feature #8: install approval — detect new packages and alert the parent. -->
         <receiver android:name=".receivers.PackageAddedReceiver" android:exported="true">
             <intent-filter>
@@ -195,6 +211,11 @@
             android:theme="@android:style/Theme.Material.NoActionBar"/>
 
         <!-- ADR-0021 decision 6 (#442): the disclosure before Accessibility, background location and the web filter. -->
+        <!-- ADR-0098: the battery setting in 3 steps. Turning the phone must not end what the PIN allowed. -->
+        <activity android:name=".setup.BatteryWayOutActivity"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|uiMode|keyboard|keyboardHidden"
+            android:exported="false"
+            android:theme="@android:style/Theme.Material.NoActionBar"/>
         <activity android:name=".setup.DisclosureActivity"
             android:exported="false"
             android:theme="@android:style/Theme.Material.NoActionBar"/>

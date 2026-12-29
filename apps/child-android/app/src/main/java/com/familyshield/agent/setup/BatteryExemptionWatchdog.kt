@@ -1,13 +1,17 @@
 package com.familyshield.agent.setup
 
 import android.content.Context
+import android.os.Build
 import android.os.PowerManager
 import android.util.Log
 import androidx.work.ExistingWorkPolicy
+import com.familyshield.agent.BuildConfig
 import com.familyshield.agent.data.AgentSettings
+import com.familyshield.agent.di.WorkerEntryPoint
 import com.familyshield.agent.security.TamperAlertDedupe
 import com.familyshield.agent.security.TamperAlertWorker
 import com.familyshield.agent.security.TamperState
+import dagger.hilt.android.EntryPointAccessors
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
@@ -63,10 +67,21 @@ object BatteryExemptionWatchdog {
         private val settings: AgentSettings,
     ) : BatteryEpisodeIo {
 
-        /** `null` when the service is missing: an absent service is not a lost exemption. */
-        override fun exemptNow(): Boolean? =
-            context.getSystemService(PowerManager::class.java)
-                ?.isIgnoringBatteryOptimizations(context.packageName)
+        /** ADR-0098: the way back is "Finish setup" on OSRA's home page. Read once a sample, so notice and alert agree. */
+        private val finishSetup by lazy { runCatching { finishSetupShown(context) }.getOrDefault(false) }
+
+        /**
+         * `null` when the service is missing: an absent service is not a lost exemption. Also `null` on a phone without
+         * any screen for the setting (ADR-0098): a notice there would ask for something that nobody can do.
+         */
+        override fun exemptNow(): Boolean? {
+            val exempt = context.getSystemService(PowerManager::class.java)
+                ?.isIgnoringBatteryOptimizations(context.packageName) ?: return null
+            if (exempt || MiuiAutostartPolicy.hasBatterySaverScreen(context)) return exempt
+            return exempt.takeIf {
+                BatterySwitchPolicy.routeFor(context, activeDeviceAdmin = false) != BatterySwitchRoute.NONE
+            }
+        }
 
         /** #1707: the validated parent confirmation of the MIUI PowerKeeper step. */
         override fun powerKeeperAttested(): Boolean = MiuiAutostartPolicy.isBatterySaverConfirmed(context)
@@ -103,7 +118,7 @@ object BatteryExemptionWatchdog {
         override suspend fun postedAlertInstant(): Long? =
             TamperAlertDedupe.batteryExemptionLostInstant(TamperState.postedTamperAlertKeys(context), settings.deviceId())
 
-        override fun showNotice() = BatteryDropNotice.show(context)
+        override fun showNotice() = BatteryDropNotice.show(context, finishSetup)
         override fun cancelNotice() = BatteryDropNotice.cancel(context)
 
         /**
@@ -115,6 +130,7 @@ object BatteryExemptionWatchdog {
                 context,
                 TamperAlertWorker.TYPE_BATTERY_EXEMPTION_LOST,
                 eventAtMs = startedAtMs,
+                app = if (finishSetup) TamperAlertWorker.FINISH_SETUP else "",
                 existingWorkPolicy = ExistingWorkPolicy.KEEP,
             )
         }
@@ -122,5 +138,19 @@ object BatteryExemptionWatchdog {
         override fun log(line: String) {
             Log.i(TAG, line)
         }
+    }
+
+    /** ADR-0098: OSRA's home page has "Finish setup" now, so the child's notice and the parent's alert can name it. */
+    internal fun finishSetupShown(context: Context): Boolean {
+        val deviceAdmin = EntryPointAccessors.fromApplication(context.applicationContext, WorkerEntryPoint::class.java)
+            .deviceAdminManager()
+        if (BatteryWayOut(context, deviceAdmin).offered()) return true
+        val grants = GrantChecks(context, deviceAdmin)
+        val rows = OnboardingPolicy.rows(
+            BuildConfig.CAPTURE_NOTIFICATIONS,
+            Build.MANUFACTURER,
+            batterySwitchAvailable = grants.batterySwitchAvailable(),
+        ) { grants.isGranted(it) }
+        return !OnboardingPolicy.canComplete(OnboardingPolicy.withAppInfoChoice(rows, AppInfoSharing.choice(context)))
     }
 }

@@ -15,6 +15,7 @@ import {
   socialAlertSummaryMinutes,
   socialAlertWindowMs,
   socialContactKey,
+  recordFlaggedSocialAlert,
 } from "../src/lib/socialAlertWindow.js";
 import { SOCIAL_WINDOW_ROLLOVER_SCRIPT, runSocialAlertSummarySweep } from "../src/jobs/socialAlertSummary.js";
 import { setPushProviders } from "../src/lib/push/notify.js";
@@ -588,6 +589,23 @@ describe("social alert per-contact window (#1029)", () => {
     }
     expect(pushRounds()).toBe(3);
     await app.close();
+  });
+
+  // #1375: the alert's own list has to carry the urgent concern, because the message preview can expire.
+  it("a grouped alert keeps an urgent concern that arrives after five others", async () => {
+    const say = (concernTypes: string[]) => recordFlaggedSocialAlert({
+      childId: CHILD.id, familyId: CHILD.familyId, childName: CHILD.displayName, appName: "WhatsApp",
+      contact: "FullList", category: "social_concern", severity: "warning", concernTypes,
+    });
+    const full = ["cyberbullying", "drugs", "profanity", "sexual_content", "hate_speech"];
+    await say(full);
+    vi.setSystemTime(Date.now() + 30_000);
+    await say(["gambling"]);
+    expect([...alerts.values()][0]!.metadata.concernTypes).toEqual(full);
+    vi.setSystemTime(Date.now() + 30_000);
+    await say(["grooming_risk"]);
+    expect(alerts.size).toBe(1);
+    expect([...alerts.values()][0]!.metadata.concernTypes).toEqual(["cyberbullying", "drugs", "sexual_content", "hate_speech", "grooming_risk"]);
   });
 
   // Mutants: `slice(0, 3)` on the message, or `slice(0, 5)` on the alert: self-harm came last both times and is cut.

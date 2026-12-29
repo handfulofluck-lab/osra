@@ -98,6 +98,30 @@ final class MacAgentContractTests: XCTestCase {
         XCTAssertEqual(Set(body.keys), ["capabilities"])
     }
 
+    // #663. Mutant: a weak account reported as fine, or a guess when the parent named no account.
+    func testTheReportSaysWhetherTheChildIsAnAdministrator() {
+        func state(_ kind: ChildAccount.Kind?) -> String? {
+            (MacCapabilityReport(childAccount: kind).json["features"] as? [String: String])?["child_account_admin"]
+        }
+        XCTAssertEqual(state(.administrator), "degraded")
+        XCTAssertEqual(state(.standard), "ready")
+        XCTAssertEqual(state(.unknown), "unavailable")
+        XCTAssertNil(state(nil))
+    }
+
+    // Mutant: a limit kept after the parent took it away, or a plain rule read as a limit.
+    func testOnlyTimeLimitRulesBecomeLimits() throws {
+        defer { MacAgentState.setAppLimits([]) }
+        let rules = """
+        [{"packageId": "a.b", "appName": "A", "action": "time_limit", "dailyLimitMinutes": 45},
+         {"packageId": "c.d", "appName": "C", "action": "block", "dailyLimitMinutes": 45}]
+        """
+        MacAgentState.setAppLimits(try JSONDecoder().decode([RuleSet.AppRule].self, from: Data(rules.utf8)))
+        XCTAssertEqual(MacAgentState.appLimits(), ["a.b": 45])
+        MacAgentState.setAppLimits([])
+        XCTAssertEqual(MacAgentState.appLimits(), [:])
+    }
+
     // ADR-0036 rule 4. Mutant: missing group 80, or calling an account nobody could look up "standard".
     func testAnAccountInTheAdminGroupIsAnAdministrator() {
         XCTAssertEqual(ChildAccount.kind(userID: 502, groupIDs: [20, 12, 61]), .standard)

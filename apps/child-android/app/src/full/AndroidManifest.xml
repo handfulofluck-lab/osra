@@ -5,7 +5,8 @@
   both; FlavorManifestTest asserts that difference, because a flavor split regresses silently the
   moment someone "simplifies" a manifest.
 -->
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
 
     <uses-permission android:name="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE" />
     <!--
@@ -22,8 +23,8 @@
     <uses-permission android:name="android.permission.UPDATE_PACKAGES_WITHOUT_USER_ACTION" />
     <!--
       #1636 (11 Dec): the battery grant's one-tap Allow dialog, Full only. Without this permission
-      Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS degrades to the app LIST, so a parent taps a
-      list instead of an Allow and OSRA never reaches `deviceidle`. Samsung is the case that proved it: One
+      Android closes Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS at once, so the app has to open the LIST
+      (BatterySwitchPolicy, ADR-0098). Samsung is the case that proved it: One
       UI shows "Unrestricted" greyed out for an active device admin while `isIgnoringBatteryOptimizations`
       stays false, so the phone tells the parent one thing and Doze does another.
       Full only on purpose: Play's policy limits this permission, and the Play artefact keeps the settings
@@ -31,7 +32,21 @@
     -->
     <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
 
+    <!-- Does this phone have the one-tap battery question? Only this edition may ask it (BatterySwitchPolicy). -->
+    <queries>
+        <intent>
+            <action android:name="android.settings.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
+            <data android:scheme="package" />
+        </intent>
+    </queries>
+
     <application>
+        <receiver android:name=".receivers.PackageReplacedReceiver" tools:node="remove" />
+        <receiver android:name=".receivers.FullPackageReplacedReceiver" android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+            </intent-filter>
+        </receiver>
         <receiver android:name=".update.FullUpdater$ResultReceiver" android:exported="false" />
         <!-- #1704: private FileProvider serving only the signature-verified pending Full update APK. -->
         <provider
