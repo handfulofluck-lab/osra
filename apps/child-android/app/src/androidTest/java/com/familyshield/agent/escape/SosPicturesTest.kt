@@ -47,6 +47,9 @@ class SosPicturesTest {
         // A paired phone without rules blocks every window, so load the empty ones first.
         assertNotNull("rules load", runBlocking { entry.ruleRepository().refresh() })
         EscapeTestSupport.clearBlockAndDismiss(instrumentation, context, entry)
+        // The slow hosted emulator shows "isn't responding" windows for its own home screen over the page.
+        shell("settings put global hide_error_dialogs 1")
+        EscapeTestSupport.dismissSystemNotRespondingDialog(device)
         shell("mkdir -p /sdcard/Download/sos")
         for (large in listOf(false, true)) {
             if (large) {
@@ -78,6 +81,7 @@ class SosPicturesTest {
         EscapeTestSupport.awaitActivityResumed(app, SosActivity::class.java) {
             app.startActivity(Intent(app, SosActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
         }
+        EscapeTestSupport.dismissSystemNotRespondingDialog(device)
         val button = find(language, R.string.sos_button, 20_000L)
         if (button == null) {
             shot("debug-$language")
