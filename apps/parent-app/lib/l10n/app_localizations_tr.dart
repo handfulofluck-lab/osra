@@ -170,6 +170,12 @@ class AppLocalizationsTr extends AppLocalizations {
   String get passwordLabel => 'Şifre';
 
   @override
+  String get accountPasswordLabel => 'OSRA hesap şifresi';
+
+  @override
+  String get accountPasswordNotPin => 'Ebeveyn PIN\'i değil.';
+
+  @override
   String get mfaLoginStepTitle => '6 haneli kodunuzu girin';
 
   @override
@@ -1305,9 +1311,6 @@ class AppLocalizationsTr extends AppLocalizations {
   String get blockThisApp => 'Bu uygulamayı engelle';
 
   @override
-  String get allowedSnack => 'İzin verildi';
-
-  @override
   String get appBlockedSnack => 'Uygulama engellendi';
 
   @override
@@ -1357,7 +1360,7 @@ class AppLocalizationsTr extends AppLocalizations {
   String get alertCategoryVpnDetected => 'VPN';
 
   @override
-  String get alertCategoryInstallRequest => 'Uygulama yükleme isteği';
+  String get alertCategoryInstallRequest => 'Yeni uygulama yüklendi';
 
   @override
   String get alertCategoryUnknownContact => 'Bilinmeyen kişi';
@@ -2006,6 +2009,16 @@ class AppLocalizationsTr extends AppLocalizations {
   @override
   String get saveFailedServer =>
       'Değişiklikleriniz kaydedilemedi. Değişiklikleriniz hâlâ burada — tekrar deneyin.';
+
+  @override
+  String unsentChildPause(String child) {
+    return '$child için internet duraklatılamadı.';
+  }
+
+  @override
+  String unsentChildResume(String child) {
+    return '$child için internet yeniden açılamadı.';
+  }
 
   @override
   String unsavedChildChange(String child) {
@@ -3509,7 +3522,7 @@ class AppLocalizationsTr extends AppLocalizations {
   String get alertTitleVpnDetected => 'VPN algılandı';
 
   @override
-  String get alertTitleInstallRequest => 'Uygulama yükleme isteği';
+  String get alertTitleInstallRequest => 'Yeni uygulama yüklendi';
 
   @override
   String get alertTitleAppFirstUsed => 'Yeni uygulama ilk kez kullanıldı';
@@ -7360,6 +7373,10 @@ class AppLocalizationsTr extends AppLocalizations {
   @override
   String get familyDeletionEndedChanged =>
       'Şifreniz veya bir giriş yönteminiz değişti, bu yüzden silme işlemini durdurduk. Hiçbir şey silinmedi. Aileyi hâlâ silmek istiyorsanız yeni bir bağlantı isteyin.';
+
+  @override
+  String get familyDeletionEndedUsed =>
+      'Birisi OSRA uygulamasında hesabınızı kullandığı için silme işlemini durdurduk. Hiçbir şey silinmedi. Aileyi hâlâ silmek istiyorsanız yeni bir bağlantı isteyin.';
 
   @override
   String get familyDeletionEndedFamily =>

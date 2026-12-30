@@ -493,6 +493,10 @@ end
 return 0
 `;
 
+export function normalizeSenderIsService(raw: unknown): boolean | null {
+  return typeof raw === "boolean" ? raw : null;
+}
+
 /** When a message was written by its app's own time, or, when only that is known, when the phone read it. */
 export interface MessageTime {
   at: string;
@@ -535,6 +539,8 @@ export interface DeferredSocialObservation {
   observedAt: string;
   sourceEventId?: string;
   flaggedDirection?: SocialDirection | null;
+  /** #1575: boolean reported from raw Full SMS sender address, or null when absent. */
+  senderIsService?: boolean | null;
   attribution?: Record<string, unknown>;
   /** When the message was written, or when the phone read it. Absent when neither is known. */
   message?: MessageTime;
@@ -557,6 +563,7 @@ function parseDeferredObservation(raw: unknown): DeferredSocialObservation | nul
       observedAt: parsed.observedAt,
       ...(typeof parsed.sourceEventId === "string" ? { sourceEventId: parsed.sourceEventId } : {}),
       flaggedDirection: normalizeSocialDirection(parsed.flaggedDirection),
+      senderIsService: normalizeSenderIsService(parsed.senderIsService),
       ...(parsed.attribution && typeof parsed.attribution === "object" && !Array.isArray(parsed.attribution)
         ? { attribution: parsed.attribution as Record<string, unknown> }
         : {}),
@@ -657,6 +664,8 @@ export interface RecordFlaggedSocialAlertInput {
   concernTypes: string[];
   /** Separate uncertain chats from the certain contact's alert window; scanning still proceeds. */
   contactUncertain?: boolean;
+  /** #1575: boolean reported from raw Full SMS sender address, or null/undefined when absent. */
+  senderIsService?: boolean | null;
   /** #1642: true when captured from a second app copy (Samsung Dual Messenger / Xiaomi Dual Apps). */
   secondCopy?: boolean;
   /** #1798: capture source (`screen`, `notification`, `sms`, `watch`, `video`, `browse`, ...). */
@@ -776,8 +785,11 @@ async function applyObservationsToAlert(
     let latestSourceAt = existingMeta?.latestAt ?? "";
     // Missing or mixed direction remains unknown even as the window receives more scans.
     let flaggedDirection = normalizeSocialDirection(existingMetaObj.flaggedDirection);
+    // #1575: missing or mixed service classification fails safe to null (never wrongly hides block/advice).
+    let senderIsService = normalizeSenderIsService(existingMetaObj.senderIsService);
     for (const obs of unapplied) {
       if (flaggedDirection !== obs.flaggedDirection) flaggedDirection = null;
+      if (senderIsService !== normalizeSenderIsService(obs.senderIsService)) senderIsService = null;
       if (SOCIAL_SEVERITY_RANK[obs.severity] > SOCIAL_SEVERITY_RANK[highestIncomingSeverity]) {
         highestIncomingSeverity = obs.severity;
       }
@@ -880,6 +892,7 @@ async function applyObservationsToAlert(
       concernTypes: mergedConcerns,
       flaggedCount: nextCount,
       flaggedDirection,
+      ...(senderIsService !== null ? { senderIsService } : {}),
       latestAt: effectiveLatestAt,
       // A line that was perhaps read before is no newer message (ADR-0096).
       ...(ctx.shownOnly || !existingMetaObj.newestMessage ? {} : {
@@ -907,6 +920,9 @@ async function applyObservationsToAlert(
       ...(ctx.shownOnly ? { maybeRepeatEventIds: maybeRepeatEventIds(existingMetaObj, unapplied.map((o) => o.sourceEventId)) } : {}),
       ...(delivery ? { ...delivery, ...addEventNotices(existingMetaObj, announced, delivery) } : {}),
     };
+    if (senderIsService === null) {
+      delete nextMetadata.senderIsService;
+    }
 
     const displayApp = socialAlertDisplayApp(ctx.appName, ctx.secondCopy === true);
     const nextBody = formatSocialAlertBody({
@@ -1075,6 +1091,17 @@ export const LATE_READ_MS = 48 * 60 * 60_000;
 /** Two uploads take different time to arrive, so the times worked out from them can be a little apart. */
 const LATE_READ_SLACK_MS = 60_000;
 
+/** Only WhatsApp's open chat says how many lines it has, so there the phone itself marks a line that may be old. */
+export const countsItsLines = (appName: string) => appName.trim().toLowerCase() === "whatsapp";
+
+/** Not a name: a placeholder for a hidden number or address, a word for "nobody known", the app's own name. */
+const NOT_A_NAME = /\[[a-z]+\]|^unknown(?: (?:contact|sender|number|user))?$/i;
+const literalName = (contact: string) => contact.normalize("NFC").trim();
+export function isRealName(contact: string, appName: string): boolean {
+  const name = literalName(contact);
+  return /[\p{L}\p{N}]/u.test(name) && !NOT_A_NAME.test(name) && name.toLowerCase() !== appName.trim().toLowerCase();
+}
+
 export interface LateReadInput {
   childId: string;
   familyId: string;
@@ -1088,7 +1115,12 @@ export interface LateReadInput {
   /** When the phone read this line, if it said so. */
   capturedAt?: Date | null;
   /** The line is at most this old. */
-  maybeReadWithinMs: number;
+  maybeReadWithinMs?: number;
+  /**
+   * §8, for an app that can't say whether a line is old: the line may use, once, a message that a notification of this
+   * phone told. [writtenAt] is the line's own time, when the app gave one.
+   */
+  usesNoticeOf?: { deviceId: string; writtenAt: Date | null };
   flaggedDirection?: SocialDirection | null;
   severity: SocialSeverity;
   concernTypes: string[];
@@ -1105,8 +1137,13 @@ export async function showLateRead(input: LateReadInput): Promise<boolean> {
   const now = input.now ?? new Date();
   const name = cleanName(input.contact);
   if (!name || !input.templateHash) return false;
+  const notice = input.usesNoticeOf;
+  if (!notice && input.maybeReadWithinMs === undefined) return false;
+  // The child's own line is not a second reading of a message from somebody else (Codex, Ahmed on #2549).
+  if (notice && (!isRealName(input.contact, input.appName) || normalizeSocialDirection(input.flaggedDirection) === "outbound")) return false;
   const readAt = input.capturedAt?.getTime() ?? now.getTime();
-  const oldest = Math.max(readAt - LATE_READ_MS, now.getTime() - input.maybeReadWithinMs - LATE_READ_SLACK_MS);
+  const oldest = notice ? readAt - LATE_READ_MS
+    : Math.max(readAt - LATE_READ_MS, now.getTime() - input.maybeReadWithinMs! - LATE_READ_SLACK_MS);
   // A message is stored after it is read, so this finds every candidate. What counts is when it was read: a message that
   // waited on the phone is older than its row.
   const events = await prisma.socialEvent.findMany({
@@ -1116,8 +1153,9 @@ export async function showLateRead(input: LateReadInput): Promise<boolean> {
       templateHash: input.templateHash,
       id: { not: input.sourceEventId },
       createdAt: { gte: new Date(oldest) },
+      ...(notice ? { noticeDeviceId: notice.deviceId, OR: [{ noticeUsedById: null }, { noticeUsedById: input.sourceEventId }] } : {}),
     },
-    select: { id: true, contact: true, severity: true, direction: true, createdAt: true, capturedAt: true },
+    select: { id: true, contact: true, severity: true, direction: true, createdAt: true, capturedAt: true, writtenAt: true },
     orderBy: { createdAt: "desc" },
     take: 25,
   });
@@ -1126,13 +1164,21 @@ export async function showLateRead(input: LateReadInput): Promise<boolean> {
     // Both times are known, and the other message was read later than this one: it can't be the one read before.
     if (input.capturedAt && event.capturedAt && event.capturedAt.getTime() > readAt + LATE_READ_SLACK_MS) continue;
     if (cleanName(event.contact) !== name) continue;
+    if (notice) {
+      if (literalName(event.contact) !== literalName(input.contact)) continue;
+      // Written after the first one was written, or after it was read: a new message.
+      const lineAt = notice.writtenAt?.getTime();
+      if (lineAt !== undefined && (event.writtenAt ? lineAt > event.writtenAt.getTime()
+        : lineAt > (event.capturedAt ?? event.createdAt).getTime() + LATE_READ_SLACK_MS)) continue;
+    }
     // The name is the chat's, so both sides have the same one. The child's own words are not the contact's message.
     const [writer, before] = [normalizeSocialDirection(input.flaggedDirection), normalizeSocialDirection(event.direction)];
     if (writer && before && writer !== before) continue;
     if (SOCIAL_SEVERITY_RANK[input.severity] > SOCIAL_SEVERITY_RANK[normalizeSocialSeverity(event.severity)]) continue;
+    // The column holds UTC without a zone, so the bound is turned into the same, whatever zone the session is in.
     const [alert] = await prisma.$queryRaw<Alert[]>`
       SELECT * FROM "Alert"
-      WHERE "childId" = ${input.childId} AND "lastActivityAt" >= ${new Date(event.createdAt.getTime() - LATE_READ_SLACK_MS)}
+      WHERE "childId" = ${input.childId} AND "lastActivityAt" >= ${new Date(event.createdAt.getTime() - LATE_READ_SLACK_MS)}::timestamptz AT TIME ZONE 'UTC'
         AND "category" IN ('social_concern', 'gaming_chat') AND NOT "heldDuringSetup"
         AND "metadata"->'sourceEventIds' @> ${JSON.stringify([event.id])}::jsonb
       ORDER BY "createdAt" DESC LIMIT 1`;
@@ -1143,7 +1189,9 @@ export async function showLateRead(input: LateReadInput): Promise<boolean> {
     if (maybeRepeatEventIds(metadata).includes(event.id)) continue;
     const onlyUnread = input.severity === "critical";
     const throttleKey = `social:alert:${input.childId}:${window.app.trim().toLowerCase()}:${window.contactKey}`;
-    const result = await withThrottleKeyLock(throttleKey, () => applyObservationsToAlert(alert, null, [{
+    // One step in the database, so two lines that arrive together can't both use it.
+    if (notice && !(await useNotice(event.id, notice.deviceId, input.sourceEventId))) continue;
+    const show = () => withThrottleKeyLock(throttleKey, () => applyObservationsToAlert(alert, null, [{
       id: input.sourceEventId,
       sourceEventId: input.sourceEventId,
       severity: input.severity,
@@ -1168,9 +1216,28 @@ export async function showLateRead(input: LateReadInput): Promise<boolean> {
       redis: getRedis(),
       shownOnly: { onlyUnread },
     }));
-    return result.committed;
+    if (!notice) return (await show()).committed;
+    let shown = false;
+    try {
+      shown = (await show()).committed;
+    } finally {
+      if (!shown) await giveNoticeBack(event.id, input.sourceEventId);
+    }
+    return shown;
   }
   return false;
+}
+
+async function useNotice(eventId: string, deviceId: string, lineId: string): Promise<boolean> {
+  const { count } = await prisma.socialEvent.updateMany({
+    where: { id: eventId, noticeDeviceId: deviceId, OR: [{ noticeUsedById: null }, { noticeUsedById: lineId }] },
+    data: { noticeUsedById: lineId },
+  });
+  return count === 1;
+}
+
+async function giveNoticeBack(eventId: string, lineId: string): Promise<void> {
+  await prisma.socialEvent.updateMany({ where: { id: eventId, noticeUsedById: lineId }, data: { noticeUsedById: null } });
 }
 
 /**
@@ -1197,6 +1264,7 @@ export async function recordFlaggedSocialAlert(
   const { childId, familyId, sourceEventId, childName, deviceId, appName, category, severity, concernTypes, attribution } = input;
   const contact = input.contact.trim();
   const flaggedDirection = normalizeSocialDirection(input.flaggedDirection);
+  const senderIsService = normalizeSenderIsService(input.senderIsService);
   const secondCopy = input.secondCopy === true;
   const contactKey = socialContactKey(childId, contact, process.env, input.contactUncertain === true, secondCopy);
   const throttleKey = socialAlertThrottleKey(childId, appName, contact, process.env, input.contactUncertain === true, secondCopy);
@@ -1221,6 +1289,7 @@ export async function recordFlaggedSocialAlert(
       concernTypes,
       observedAt: nowIso,
       flaggedDirection,
+      senderIsService,
       ...(sourceEventId ? { sourceEventId } : {}),
       ...(input.message ? { message: input.message } : {}),
       ...(attribution && Object.keys(attribution).length > 0 ? { attribution } : {}),
@@ -1295,6 +1364,7 @@ export async function recordFlaggedSocialAlert(
               contentKind,
               ...(input.source ? { source: input.source } : {}),
               ...(input.contactUncertain === true && { contactUncertain: true }),
+              ...(senderIsService !== null && { senderIsService }),
               ...(secondCopy && { secondCopy: true }),
               windowClaimId: claimId,
               concernTypes,

@@ -1093,6 +1093,11 @@ which applications to close, when a tray program or a file is left, or when the 
 The two accounts share one desktop there; two people signed in at once are part of the check by hand.
 A row checks that the page is in front, and the log says after how many seconds. This script switches the lock page's own
 desktop off (`LockPageOnItsOwnDesktop` = 0 in `HKLM\SOFTWARE\OSRA`), so its rows are about the page of the tray.
+Being in front is not enough: Windows can put the page in front and give the keys to none of its parts. The script does that
+on purpose, once while a PIN is half typed and once on the button. Within two seconds the same part must have the keys again,
+and the PIN must be complete. The log lists each change of what is in front and which kind of part has the keys, never a digit.
+On Windows 11 the rows before that run behind Windows' own first page for a new account. The script answers it there, as a person
+does, and from then on that page in front is a red row.
 
 `tests/run-windows-lock-screen.ps1` is about the page on its own desktop (#624), on a machine of its own. **It locks the
 computer: never run it on a PC that somebody uses.** This runner answers for OSRA's server, so the script locks and unlocks
