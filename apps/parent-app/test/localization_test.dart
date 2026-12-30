@@ -777,9 +777,12 @@ void main() {
       expect(ar.screenTimeValue(120, 180), '120 من 180 دقيقة');
     });
 
-    test('the retention explanation is split into paragraphs', () async {
-      final ar = await arabic();
-      expect(ar.consentRevokeDataRetention, contains('\n\n'));
+    // Mutant: "alerts are kept until the child's data is erased" back in one language. The server deletes them.
+    test('the page for withdrawing consent gives the same three periods in every language', () {
+      for (final locale in AppLocalizations.supportedLocales) {
+        final text = lookupAppLocalizations(locale).consentRevokeDataRetention;
+        expect(RegExp(r'\d+').allMatches(text).map((m) => m[0]), ['30', '90', '12'], reason: locale.languageCode);
+      }
     });
 
     test('the consent warning names the child instead of a dangling لـ', () async {

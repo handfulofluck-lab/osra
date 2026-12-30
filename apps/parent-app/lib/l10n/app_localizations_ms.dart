@@ -2886,7 +2886,7 @@ class AppLocalizationsMs extends AppLocalizations {
 
   @override
   String get consentRevokeDataRetention =>
-      'Data lokasi mentah dipadamkan oleh tugas pengekalan selepas 30 hari secara lalai; data mentah apl, web dan sembang selepas 90 hari.\n\nRingkasan penggunaan disimpan selama 365 hari. Amaran disimpan sehingga data anak dipadamkan.';
+      'Sejarah lokasi dipadamkan selepas 30 hari. Data apl, laman web dan mesej dipadamkan selepas 90 hari. Amaran dan ringkasan penggunaan dipadamkan selepas 12 bulan.';
 
   @override
   String get consentRevokeDataErase =>

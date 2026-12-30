@@ -2861,7 +2861,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get consentRevokeDataRetention =>
-      'Raw location data is deleted by the retention job after 30 days by default; raw app, web and chat data after 90 days.\n\nUsage summaries are kept for 365 days. Alerts are kept until the child\'s data is erased.';
+      'Location history is deleted after 30 days. App, website and message data is deleted after 90 days. Alerts and usage summaries are deleted after 12 months.';
 
   @override
   String get consentRevokeDataErase =>

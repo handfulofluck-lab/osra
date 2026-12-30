@@ -2877,7 +2877,7 @@ class AppLocalizationsTr extends AppLocalizations {
 
   @override
   String get consentRevokeDataRetention =>
-      'Ham konum verileri varsayılan olarak 30 gün sonra; ham uygulama, web ve sohbet verileri ise 90 gün sonra saklama işlemiyle silinir.\n\nKullanım özetleri 365 gün saklanır. Uyarılar, çocuğun verileri silinene kadar tutulur.';
+      'Konum geçmişi 30 gün sonra silinir. Uygulama, web sitesi ve mesaj verileri 90 gün sonra silinir. Uyarılar ve kullanım özetleri 12 ay sonra silinir.';
 
   @override
   String get consentRevokeDataErase =>

@@ -1572,7 +1572,7 @@
   "consentRevokeKeepsSafe": "Vous pouvez toujours déverrouiller l’appareil de votre enfant et mettre fin à la pause après avoir retiré votre consentement.",
   "consentRevokeDataTitle": "Qu’advient-il des données déjà collectées",
   "consentRevokeDataRetained": "Rien n’est supprimé ni anonymisé pour le moment. Les rapports, les alertes et l’historique de localisation déjà collectés restent dans votre compte familial.",
-  "consentRevokeDataRetention": "Les données de localisation brutes sont supprimées automatiquement après 30 jours par défaut ; les données brutes d’applications, de navigation Web et de conversations après 90 jours.\n\nLes résumés d’utilisation sont conservés pendant 365 jours. Les alertes sont conservées jusqu’à ce que les données de l’enfant soient effacées.",
+  "consentRevokeDataRetention": "L’historique de localisation est supprimé après 30 jours. Les données d’applications, de sites Web et de messages sont supprimées après 90 jours. Les alertes et les résumés d’utilisation sont supprimés après 12 mois.",
   "consentRevokeDataErase": "La suppression du profil de votre enfant est une action distincte qui supprime toutes ses données immédiatement. Cela ne fait pas partie du retrait du consentement.",
   "consentRevokeTypePrompt": "Tapez {childName} pour confirmer",
   "@consentRevokeTypePrompt": {

@@ -769,7 +769,7 @@
   "consentRevokeKeepsSafe": "Membuka kunci dan menyambung semula peranti anak anda masih berfungsi semasa persetujuan ditarik balik.",
   "consentRevokeDataTitle": "Apa yang berlaku kepada data yang telah dikumpulkan",
   "consentRevokeDataRetained": "Tiada apa-apa yang dipadamkan atau diawanamakan sekarang. Laporan, amaran dan sejarah lokasi yang telah dikumpulkan kekal dalam akaun keluarga anda.",
-  "consentRevokeDataRetention": "Data lokasi mentah dipadamkan oleh tugas pengekalan selepas 30 hari secara lalai; data mentah apl, web dan sembang selepas 90 hari.\n\nRingkasan penggunaan disimpan selama 365 hari. Amaran disimpan sehingga data anak dipadamkan.",
+  "consentRevokeDataRetention": "Sejarah lokasi dipadamkan selepas 30 hari. Data apl, laman web dan mesej dipadamkan selepas 90 hari. Amaran dan ringkasan penggunaan dipadamkan selepas 12 bulan.",
   "consentRevokeDataErase": "Memadamkan profil anak anda ialah tindakan berasingan yang mengalih keluar semua datanya serta-merta. Ia bukan sebahagian daripada penarikan balik persetujuan.",
   "consentRevokeTypePrompt": "Taip {childName} untuk mengesahkan",
   "consentRevokeTypeHint": "Nama mestilah sepadan.",

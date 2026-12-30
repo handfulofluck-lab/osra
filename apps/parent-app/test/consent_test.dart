@@ -341,12 +341,11 @@ void main() {
       expect(find.textContaining('Safety alerts stop'), findsOneWidget);
       expect(find.textContaining('Nothing is deleted or anonymised now'),
           findsOneWidget);
-      // The retention copy is a promise: location 30 days (#238, ADR-0028 decision 5), the rest 90.
+      // The retention copy is a promise: location 30 days (#238, ADR-0028 decision 5), app, website and
+      // message data 90, alerts and usage summaries 12 months.
       expect(
-          find.textContaining(
-              'location data is deleted by the retention job after 30 days'),
-          findsOneWidget);
-      expect(find.textContaining('app, web and chat data after 90 days'),
+          find.text('Location history is deleted after 30 days. App, website and message data is deleted '
+              'after 90 days. Alerts and usage summaries are deleted after 12 months.'),
           findsOneWidget);
 
       FilledButton confirm() => tester.widget<FilledButton>(

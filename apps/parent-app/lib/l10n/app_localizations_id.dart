@@ -2887,7 +2887,7 @@ class AppLocalizationsId extends AppLocalizations {
 
   @override
   String get consentRevokeDataRetention =>
-      'Data lokasi mentah dihapus otomatis oleh sistem penyimpanan setelah 30 hari secara default; data mentah aplikasi, web, dan obrolan setelah 90 hari.\n\nRingkasan penggunaan disimpan selama 365 hari. Peringatan disimpan hingga data anak dihapus.';
+      'Riwayat lokasi dihapus setelah 30 hari. Data aplikasi, situs web, dan pesan dihapus setelah 90 hari. Peringatan dan ringkasan penggunaan dihapus setelah 12 bulan.';
 
   @override
   String get consentRevokeDataErase =>

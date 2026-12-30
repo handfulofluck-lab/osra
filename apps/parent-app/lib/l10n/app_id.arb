@@ -769,7 +769,7 @@
   "consentRevokeKeepsSafe": "Membuka kunci dan melanjutkan perangkat anak Anda tetap berfungsi saat persetujuan dicabut.",
   "consentRevokeDataTitle": "Yang terjadi pada data yang sudah dikumpulkan",
   "consentRevokeDataRetained": "Tidak ada yang dihapus atau dianonimkan sekarang. Laporan, peringatan, dan riwayat lokasi yang sudah dikumpulkan tetap tersimpan di akun keluarga Anda.",
-  "consentRevokeDataRetention": "Data lokasi mentah dihapus otomatis oleh sistem penyimpanan setelah 30 hari secara default; data mentah aplikasi, web, dan obrolan setelah 90 hari.\n\nRingkasan penggunaan disimpan selama 365 hari. Peringatan disimpan hingga data anak dihapus.",
+  "consentRevokeDataRetention": "Riwayat lokasi dihapus setelah 30 hari. Data aplikasi, situs web, dan pesan dihapus setelah 90 hari. Peringatan dan ringkasan penggunaan dihapus setelah 12 bulan.",
   "consentRevokeDataErase": "Menghapus profil anak Anda adalah tindakan terpisah yang langsung menghapus semua datanya. Ini bukan bagian dari pencabutan persetujuan.",
   "consentRevokeTypePrompt": "Ketik {childName} untuk mengonfirmasi",
   "consentRevokeTypeHint": "Nama harus sesuai.",

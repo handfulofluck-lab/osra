@@ -2908,7 +2908,7 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get consentRevokeDataRetention =>
-      'Les données de localisation brutes sont supprimées automatiquement après 30 jours par défaut ; les données brutes d’applications, de navigation Web et de conversations après 90 jours.\n\nLes résumés d’utilisation sont conservés pendant 365 jours. Les alertes sont conservées jusqu’à ce que les données de l’enfant soient effacées.';
+      'L’historique de localisation est supprimé après 30 jours. Les données d’applications, de sites Web et de messages sont supprimées après 90 jours. Les alertes et les résumés d’utilisation sont supprimés après 12 mois.';
 
   @override
   String get consentRevokeDataErase =>
