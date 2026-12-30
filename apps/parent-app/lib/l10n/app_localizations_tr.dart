@@ -728,7 +728,7 @@ class AppLocalizationsTr extends AppLocalizations {
 
   @override
   String commandRefusedBackgroundLocation(String command, String device) {
-    return '$device cihazına \"$command\" gönderilemedi: cihazda \"Her zaman izin ver\" konum izni verilmemiş; bu nedenle Konum Bul ve güvenli bölge uyarıları ulaşamıyor. Çocuğunuzdan OSRA Kids uygulamasını açıp izin vermesini isteyin.';
+    return '$device cihazına \"$command\" gönderilemedi. Bu cihazda konum \"Her zaman izin ver\" olarak ayarlı değil. Konum Bul ve yer uyarılarının çalışması için $device cihazında OSRA Kids\'i açıp izin verin.';
   }
 
   @override
@@ -1065,7 +1065,7 @@ class AppLocalizationsTr extends AppLocalizations {
   String get familyMapTitle => 'Aile haritası';
 
   @override
-  String get familyMapAddGeofence => 'Güvenli bölge ekle';
+  String get familyMapAddGeofence => 'Yer ekle';
 
   @override
   String familyMapLastUpdate(String time) {
@@ -1108,7 +1108,7 @@ class AppLocalizationsTr extends AppLocalizations {
 
   @override
   String familyMapGeofenceAdded(String name) {
-    return '\"$name\" güvenli bölgesi eklendi';
+    return '\"$name\" yeri eklendi';
   }
 
   @override
@@ -1461,7 +1461,7 @@ class AppLocalizationsTr extends AppLocalizations {
   String get categoryDating => 'Flört';
 
   @override
-  String get categorySocialMediaNsfw => 'Uygunsuz sosyal medya';
+  String get categorySocialMediaNsfw => 'Yetişkinlere yönelik sosyal medya';
 
   @override
   String get categoryChatRandom => 'Rastgele sohbet';
@@ -1983,7 +1983,7 @@ class AppLocalizationsTr extends AppLocalizations {
 
   @override
   String get languageDesc =>
-      'Sistem, bu cihazı izler. İngilizce veya Arapça seçimi yalnızca OSRA için bunu geçersiz kılar.';
+      'Sistem, bu cihazın dilini kullanır. Dili yalnızca OSRA\'da değiştirmek için bir dil seçin.';
 
   @override
   String followingLanguage(String language) {
@@ -2114,7 +2114,7 @@ class AppLocalizationsTr extends AppLocalizations {
   String get noPreviewAvailable => 'Önizleme yok';
 
   @override
-  String get viewInDecryptionVault => 'Şifre Çözme Kasasında Görüntüle';
+  String get viewInDecryptionVault => 'Ayrıntıları gör';
 
   @override
   String get socialMessage => 'Sosyal mesaj';
@@ -2192,17 +2192,13 @@ class AppLocalizationsTr extends AppLocalizations {
   }
 
   @override
-  String get decryptedVaultContent => 'Şifresi Çözülmüş Kasa İçeriği';
+  String get decryptedVaultContent => 'Mesaj';
 
   @override
-  String get encryptedFamilyVault => 'Şifreli Aile Kasası';
+  String get encryptedFamilyVault => 'Şifreli olarak saklanır';
 
   @override
-  String get vaultEncryptionDesc =>
-      'AES-256-GCM şifreleme ile korunur. Yalnızca kimliği doğrulanmış ebeveynler için isteğe bağlı olarak şifresi çözülür.';
-
-  @override
-  String get decryptedContent => 'Şifresi çözülmüş içerik';
+  String get decryptedContent => 'Alıntı';
 
   @override
   String get copy => 'Kopyala';
@@ -2539,7 +2535,7 @@ class AppLocalizationsTr extends AppLocalizations {
 
   @override
   String get onboardingChildPrivacy =>
-      'Çocuğunuzun adı ve doğum tarihi ailenizin sunucusunda saklanır. Ad yalnızca koruma ve raporlar için kullanılır. Doğum tarihi yalnızca yaş kurallarını uygulamak ve çocuğunuz yetişkin olduğunda korumayı sona erdirmek için kullanılır.';
+      'Çocuğunuzun adı ve doğum tarihi OSRA sunucularında saklanır. Ad yalnızca koruma ve raporlar için kullanılır. Doğum tarihi yalnızca yaş kurallarını uygulamak ve çocuğunuz yetişkin olduğunda korumayı sona erdirmek için kullanılır.';
 
   @override
   String get onboardingExistingChildren =>
@@ -2959,7 +2955,7 @@ class AppLocalizationsTr extends AppLocalizations {
 
   @override
   String get searchSafetyVaultNotice =>
-      'Arama sorguları güvenlik riskleri açısından incelenir. Yüksek önemdeki eşleşmeler şifreli aile kasasına kaydedilir.';
+      'OSRA, aramaları tehlike belirtileri açısından kontrol eder ve şifreli olarak saklar.';
 
   @override
   String searchSafetyFlaggedCount(int count) {
@@ -2973,7 +2969,7 @@ class AppLocalizationsTr extends AppLocalizations {
   String get searchSafetyEmptyQuery => '(Boş sorgu)';
 
   @override
-  String get searchSafetyViewVault => 'Kasa ayrıntılarını görüntüle';
+  String get searchSafetyViewVault => 'Ayrıntıları gör';
 
   @override
   String searchSafetyVaultTitle(String query) {
@@ -5791,7 +5787,7 @@ class AppLocalizationsTr extends AppLocalizations {
 
   @override
   String get searchAlertWordsUnavailable =>
-      'Arama kelimeleri artık kasada bulunmuyor.';
+      'Arama kelimeleri artık kullanılamıyor.';
 
   @override
   String scheduleOverlapSchool(String days) {

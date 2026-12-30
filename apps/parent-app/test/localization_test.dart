@@ -535,7 +535,7 @@ void main() {
       expect(find.text('تحذير'), findsOneWidget);
       // The engine name stays a brand, but the relative time is translated.
       expect(find.text('Google · قبل ساعتين'), findsOneWidget);
-      expect(find.text('عرض تفاصيل الخزنة'), findsOneWidget);
+      expect(find.text('عرض التفاصيل'), findsOneWidget);
       expectRtlAndNoOverflow(tester);
     });
 
@@ -673,7 +673,7 @@ void main() {
     test('commandRefusedBackgroundLocation', () {
       expect(
         ar.commandRefusedBackgroundLocation('رن', 'Pixel 7'),
-        'لم يُرسل «رن» إلى Pixel 7: لم يمنح الجهاز إذن الموقع «السماح دائمًا»، لذا لا يمكن لطلب تحديد الموقع وتنبيهات النطاقات الجغرافية الوصول إليه. اطلب من طفلك فتح تطبيق أسرة للأطفال ومنح الإذن.',
+        'لم يُرسل «رن» إلى Pixel 7. إذن الموقع عليه ليس «السماح دائمًا». افتح تطبيق أسرة للأطفال على Pixel 7 وامنح هذا الإذن ليعمل تحديد الموقع وتنبيهات الأماكن.',
       );
     });
 
@@ -722,7 +722,7 @@ void main() {
     });
 
     test('languageDesc', () {
-      expect(ar.languageDesc, 'يتبع هذا الجهاز إعدادات النظام. تُطبَّق اللغة الإنجليزية أو العربية على تطبيق أسرة فقط.');
+      expect(ar.languageDesc, 'يتبع خيار «النظام» لغة هذا الجهاز. اختر لغة لتغييرها في تطبيق أسرة فقط.');
     });
 
     test('onboardingWelcomeTitle', () {

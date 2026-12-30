@@ -752,7 +752,7 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String commandRefusedBackgroundLocation(String command, String device) {
-    return 'لم يُرسل «$command» إلى $device: لم يمنح الجهاز إذن الموقع «السماح دائمًا»، لذا لا يمكن لطلب تحديد الموقع وتنبيهات النطاقات الجغرافية الوصول إليه. اطلب من طفلك فتح تطبيق أسرة للأطفال ومنح الإذن.';
+    return 'لم يُرسل «$command» إلى $device. إذن الموقع عليه ليس «السماح دائمًا». افتح تطبيق أسرة للأطفال على $device وامنح هذا الإذن ليعمل تحديد الموقع وتنبيهات الأماكن.';
   }
 
   @override
@@ -1089,7 +1089,7 @@ class AppLocalizationsAr extends AppLocalizations {
   String get familyMapTitle => 'خريطة العائلة';
 
   @override
-  String get familyMapAddGeofence => 'إضافة نطاق جغرافي';
+  String get familyMapAddGeofence => 'إضافة مكان';
 
   @override
   String familyMapLastUpdate(String time) {
@@ -1132,7 +1132,7 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String familyMapGeofenceAdded(String name) {
-    return 'أُضيف النطاق «$name»';
+    return 'أُضيف المكان «$name»';
   }
 
   @override
@@ -1509,7 +1509,7 @@ class AppLocalizationsAr extends AppLocalizations {
   String get categoryDating => 'المواعدة';
 
   @override
-  String get categorySocialMediaNsfw => 'وسائل تواصل غير لائقة';
+  String get categorySocialMediaNsfw => 'وسائل تواصل للبالغين';
 
   @override
   String get categoryChatRandom => 'دردشة عشوائية';
@@ -2123,7 +2123,7 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get languageDesc =>
-      'يتبع هذا الجهاز إعدادات النظام. تُطبَّق اللغة الإنجليزية أو العربية على تطبيق أسرة فقط.';
+      'يتبع خيار «النظام» لغة هذا الجهاز. اختر لغة لتغييرها في تطبيق أسرة فقط.';
 
   @override
   String followingLanguage(String language) {
@@ -2252,7 +2252,7 @@ class AppLocalizationsAr extends AppLocalizations {
   String get noPreviewAvailable => 'لا تتوفر معاينة';
 
   @override
-  String get viewInDecryptionVault => 'عرض في خزنة فك التشفير';
+  String get viewInDecryptionVault => 'عرض التفاصيل';
 
   @override
   String get socialMessage => 'رسالة على وسائل التواصل الاجتماعي';
@@ -2369,17 +2369,13 @@ class AppLocalizationsAr extends AppLocalizations {
   }
 
   @override
-  String get decryptedVaultContent => 'محتوى الخزنة بعد فك التشفير';
+  String get decryptedVaultContent => 'رسالة';
 
   @override
-  String get encryptedFamilyVault => 'خزنة العائلة المشفّرة';
+  String get encryptedFamilyVault => 'تخزين مشفّر';
 
   @override
-  String get vaultEncryptionDesc =>
-      'محميّة بتشفير AES-256-GCM. يُفكّ التشفير عند الطلب، ولأولياء الأمور الذين تم التحقق من هويتهم فقط.';
-
-  @override
-  String get decryptedContent => 'المحتوى بعد فك التشفير';
+  String get decryptedContent => 'مقتطف';
 
   @override
   String get copy => 'نسخ';
@@ -2716,7 +2712,7 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get onboardingChildPrivacy =>
-      'يُخزَّن اسم طفلك وتاريخ ميلاده على خادم عائلتك. يُستخدم الاسم فقط للحماية والتقارير. ويُستخدم تاريخ الميلاد فقط لتطبيق قواعد العمر ولإنهاء الحماية عندما يبلغ طفلك سن الرشد.';
+      'يُخزَّن اسم طفلك وتاريخ ميلاده على خوادم تطبيق أسرة. يُستخدم الاسم فقط للحماية والتقارير. ويُستخدم تاريخ الميلاد فقط لتطبيق قواعد العمر ولإنهاء الحماية عندما يبلغ طفلك سن الرشد.';
 
   @override
   String get onboardingExistingChildren =>
@@ -3137,7 +3133,7 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get searchSafetyVaultNotice =>
-      'تُحلَّل عبارات البحث للكشف عن مخاطر السلامة، وتُسجَّل النتائج عالية الخطورة في خزنة العائلة المشفّرة.';
+      'يفحص تطبيق أسرة عمليات البحث بحثًا عن مؤشرات الخطر ويخزّنها مشفّرة.';
 
   @override
   String searchSafetyFlaggedCount(int count) {
@@ -3151,7 +3147,7 @@ class AppLocalizationsAr extends AppLocalizations {
   String get searchSafetyEmptyQuery => '(عبارة فارغة)';
 
   @override
-  String get searchSafetyViewVault => 'عرض تفاصيل الخزنة';
+  String get searchSafetyViewVault => 'عرض التفاصيل';
 
   @override
   String searchSafetyVaultTitle(String query) {
@@ -6117,8 +6113,7 @@ class AppLocalizationsAr extends AppLocalizations {
   }
 
   @override
-  String get searchAlertWordsUnavailable =>
-      'عبارات البحث لم تعد متاحة في الخزنة.';
+  String get searchAlertWordsUnavailable => 'عبارات البحث لم تعد متاحة.';
 
   @override
   String scheduleOverlapSchool(String days) {

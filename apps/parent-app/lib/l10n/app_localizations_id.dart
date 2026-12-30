@@ -730,7 +730,7 @@ class AppLocalizationsId extends AppLocalizations {
 
   @override
   String commandRefusedBackgroundLocation(String command, String device) {
-    return '$command tidak terkirim ke $device: perangkat belum memberikan izin lokasi “Izinkan sepanjang waktu”, sehingga fitur Temukan dan peringatan geofence tidak dapat menjangkaunya. Minta anak Anda membuka OSRA Kids dan memberikan izin tersebut.';
+    return '$command tidak terkirim ke $device. Lokasi di sana belum disetel ke “Izinkan sepanjang waktu”. Buka OSRA Kids di $device dan berikan izin itu agar Temukan dan peringatan tempat berfungsi.';
   }
 
   @override
@@ -1067,7 +1067,7 @@ class AppLocalizationsId extends AppLocalizations {
   String get familyMapTitle => 'Peta keluarga';
 
   @override
-  String get familyMapAddGeofence => 'Tambah zona aman';
+  String get familyMapAddGeofence => 'Tambah tempat';
 
   @override
   String familyMapLastUpdate(String time) {
@@ -1110,7 +1110,7 @@ class AppLocalizationsId extends AppLocalizations {
 
   @override
   String familyMapGeofenceAdded(String name) {
-    return 'Zona aman \"$name\" ditambahkan';
+    return 'Tempat \"$name\" ditambahkan';
   }
 
   @override
@@ -1986,7 +1986,7 @@ class AppLocalizationsId extends AppLocalizations {
 
   @override
   String get languageDesc =>
-      'Sistem mengikuti perangkat ini. Bahasa Inggris atau Arab hanya berlaku untuk OSRA.';
+      'Sistem mengikuti perangkat ini. Pilih bahasa untuk mengubahnya di OSRA saja.';
 
   @override
   String followingLanguage(String language) {
@@ -2118,7 +2118,7 @@ class AppLocalizationsId extends AppLocalizations {
   String get noPreviewAvailable => 'Pratinjau tidak tersedia';
 
   @override
-  String get viewInDecryptionVault => 'Lihat di Brankas Dekripsi';
+  String get viewInDecryptionVault => 'Lihat detail';
 
   @override
   String get socialMessage => 'Pesan sosial';
@@ -2196,17 +2196,13 @@ class AppLocalizationsId extends AppLocalizations {
   }
 
   @override
-  String get decryptedVaultContent => 'Konten Brankas Terdekripsi';
+  String get decryptedVaultContent => 'Pesan';
 
   @override
-  String get encryptedFamilyVault => 'Brankas Keluarga Terenkripsi';
+  String get encryptedFamilyVault => 'Disimpan terenkripsi';
 
   @override
-  String get vaultEncryptionDesc =>
-      'Dilindungi enkripsi AES-256-GCM. Didekripsi sesuai permintaan hanya untuk wali yang terautentikasi.';
-
-  @override
-  String get decryptedContent => 'Konten terdekripsi';
+  String get decryptedContent => 'Cuplikan';
 
   @override
   String get copy => 'Salin';
@@ -2547,7 +2543,7 @@ class AppLocalizationsId extends AppLocalizations {
 
   @override
   String get onboardingChildPrivacy =>
-      'Nama dan tanggal lahir anak Anda disimpan di server keluarga Anda. Nama hanya digunakan untuk perlindungan dan laporan. Tanggal lahir hanya digunakan untuk menerapkan aturan usia dan mengakhiri perlindungan saat anak Anda menjadi dewasa.';
+      'Nama dan tanggal lahir anak Anda disimpan di server OSRA. Nama hanya digunakan untuk perlindungan dan laporan. Tanggal lahir hanya digunakan untuk menerapkan aturan usia dan mengakhiri perlindungan saat anak Anda menjadi dewasa.';
 
   @override
   String get onboardingExistingChildren =>
@@ -2969,7 +2965,7 @@ class AppLocalizationsId extends AppLocalizations {
 
   @override
   String get searchSafetyVaultNotice =>
-      'Kueri pencarian dianalisis untuk mendeteksi risiko keamanan. Temuan berisiko tinggi dicatat ke brankas keluarga terenkripsi.';
+      'OSRA memeriksa pencarian untuk menemukan tanda bahaya dan menyimpannya dalam bentuk terenkripsi.';
 
   @override
   String searchSafetyFlaggedCount(int count) {
@@ -2983,7 +2979,7 @@ class AppLocalizationsId extends AppLocalizations {
   String get searchSafetyEmptyQuery => '(Kueri kosong)';
 
   @override
-  String get searchSafetyViewVault => 'Lihat detail brankas';
+  String get searchSafetyViewVault => 'Lihat detail';
 
   @override
   String searchSafetyVaultTitle(String query) {
@@ -5805,7 +5801,7 @@ class AppLocalizationsId extends AppLocalizations {
 
   @override
   String get searchAlertWordsUnavailable =>
-      'Kata pencarian tidak lagi tersedia di brankas.';
+      'Kata pencarian tidak lagi tersedia.';
 
   @override
   String scheduleOverlapSchool(String days) {

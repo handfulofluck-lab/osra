@@ -735,7 +735,7 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String commandRefusedBackgroundLocation(String command, String device) {
-    return '$command n’a pas été envoyé à $device : l’autorisation de localisation « Toujours autoriser » n’est pas accordée sur l’appareil ; la localisation et les alertes de zone géographique ne peuvent donc pas fonctionner. Demandez à votre enfant d’ouvrir OSRA Kids et de l’accorder.';
+    return '$command n’a pas été envoyé à $device. La localisation n’y est pas réglée sur « Toujours autoriser ». Ouvrez OSRA Kids sur $device et autorisez-la pour que la localisation et les alertes de lieu fonctionnent.';
   }
 
   @override
@@ -1077,7 +1077,7 @@ class AppLocalizationsFr extends AppLocalizations {
   String get familyMapTitle => 'Carte familiale';
 
   @override
-  String get familyMapAddGeofence => 'Ajouter une zone géographique';
+  String get familyMapAddGeofence => 'Ajouter un lieu';
 
   @override
   String familyMapLastUpdate(String time) {
@@ -1120,7 +1120,7 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String familyMapGeofenceAdded(String name) {
-    return 'Zone géographique « $name » ajoutée';
+    return 'Lieu « $name » ajouté';
   }
 
   @override
@@ -2006,7 +2006,7 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get languageDesc =>
-      '« Système » suit le réglage de cet appareil. L’anglais ou l’arabe le remplace uniquement pour OSRA.';
+      '« Système » suit le réglage de cet appareil. Choisissez une langue pour la changer uniquement dans OSRA.';
 
   @override
   String followingLanguage(String language) {
@@ -2138,8 +2138,7 @@ class AppLocalizationsFr extends AppLocalizations {
   String get noPreviewAvailable => 'Aucun aperçu disponible';
 
   @override
-  String get viewInDecryptionVault =>
-      'Voir dans le coffre-fort de déchiffrement';
+  String get viewInDecryptionVault => 'Voir les détails';
 
   @override
   String get socialMessage => 'Message de réseau social';
@@ -2217,17 +2216,13 @@ class AppLocalizationsFr extends AppLocalizations {
   }
 
   @override
-  String get decryptedVaultContent => 'Contenu déchiffré du coffre-fort';
+  String get decryptedVaultContent => 'Message';
 
   @override
-  String get encryptedFamilyVault => 'Coffre-fort familial chiffré';
+  String get encryptedFamilyVault => 'Stockage chiffré';
 
   @override
-  String get vaultEncryptionDesc =>
-      'Protégé par le chiffrement AES-256-GCM. Déchiffré à la demande pour les tuteurs authentifiés uniquement.';
-
-  @override
-  String get decryptedContent => 'Contenu déchiffré';
+  String get decryptedContent => 'Extrait';
 
   @override
   String get copy => 'Copier';
@@ -2569,7 +2564,7 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get onboardingChildPrivacy =>
-      'Le nom et la date de naissance de votre enfant sont stockés sur le serveur de votre famille. Le nom n’est utilisé que pour la protection et les rapports. La date de naissance n’est utilisée que pour appliquer les règles d’âge et mettre fin à la protection lorsque votre enfant devient majeur.';
+      'Le nom et la date de naissance de votre enfant sont stockés sur les serveurs d’OSRA. Le nom n’est utilisé que pour la protection et les rapports. La date de naissance n’est utilisée que pour appliquer les règles d’âge et mettre fin à la protection lorsque votre enfant devient majeur.';
 
   @override
   String get onboardingExistingChildren =>
@@ -2992,7 +2987,7 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get searchSafetyVaultNotice =>
-      'Les requêtes de recherche sont analysées pour détecter d’éventuels risques. Les résultats de gravité élevée sont enregistrés dans le coffre-fort familial chiffré.';
+      'OSRA vérifie les recherches pour repérer des signes de danger et les stocke sous forme chiffrée.';
 
   @override
   String searchSafetyFlaggedCount(int count) {
@@ -3006,7 +3001,7 @@ class AppLocalizationsFr extends AppLocalizations {
   String get searchSafetyEmptyQuery => '(Requête vide)';
 
   @override
-  String get searchSafetyViewVault => 'Voir les détails du coffre-fort';
+  String get searchSafetyViewVault => 'Voir les détails';
 
   @override
   String searchSafetyVaultTitle(String query) {
@@ -5851,7 +5846,7 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get searchAlertWordsUnavailable =>
-      'Les mots de recherche ne sont plus disponibles dans le coffre-fort.';
+      'Les mots de recherche ne sont plus disponibles.';
 
   @override
   String scheduleOverlapSchool(String days) {

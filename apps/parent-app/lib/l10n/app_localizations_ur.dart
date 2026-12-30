@@ -730,7 +730,7 @@ class AppLocalizationsUr extends AppLocalizations {
 
   @override
   String commandRefusedBackgroundLocation(String command, String device) {
-    return '$command کو $device پر نہیں بھیجا گیا: آلے میں مقام کی \"ہر وقت اجازت دیں\" کی اجازت نہیں دی گئی، اس لیے مقام کی تلاش اور محفوظ علاقہ الرٹس اس تک نہیں پہنچ سکتے۔ اپنے بچے سے کہیں کہ OSRA Kids کھول کر یہ اجازت دے۔';
+    return '$command کو $device پر نہیں بھیجا گیا۔ وہاں مقام \"ہر وقت اجازت دیں\" پر سیٹ نہیں ہے۔ $device پر OSRA Kids کھولیں اور اجازت دیں، تاکہ مقام کی تلاش اور مقام کے الرٹس کام کریں۔';
   }
 
   @override
@@ -1067,7 +1067,7 @@ class AppLocalizationsUr extends AppLocalizations {
   String get familyMapTitle => 'خاندان کا نقشہ';
 
   @override
-  String get familyMapAddGeofence => 'محفوظ علاقہ شامل کریں';
+  String get familyMapAddGeofence => 'مقام شامل کریں';
 
   @override
   String familyMapLastUpdate(String time) {
@@ -1110,7 +1110,7 @@ class AppLocalizationsUr extends AppLocalizations {
 
   @override
   String familyMapGeofenceAdded(String name) {
-    return 'محفوظ علاقہ \"$name\" شامل کر دیا گیا';
+    return 'مقام \"$name\" شامل کر دیا گیا';
   }
 
   @override
@@ -1463,7 +1463,7 @@ class AppLocalizationsUr extends AppLocalizations {
   String get categoryDating => 'ڈیٹنگ';
 
   @override
-  String get categorySocialMediaNsfw => 'غیر مناسب سوشل میڈیا';
+  String get categorySocialMediaNsfw => 'بالغوں کا سوشل میڈیا';
 
   @override
   String get categoryChatRandom => 'بے ترتیب چیٹ';
@@ -1990,7 +1990,7 @@ class AppLocalizationsUr extends AppLocalizations {
 
   @override
   String get languageDesc =>
-      'سسٹم اس ڈیوائس کی پیروی کرتا ہے۔ انگریزی یا عربی صرف OSRA کے لیے اسے تبدیل کر دیتی ہے۔';
+      'سسٹم اس ڈیوائس کی زبان استعمال کرتا ہے۔ صرف OSRA میں زبان بدلنے کے لیے کوئی زبان منتخب کریں۔';
 
   @override
   String followingLanguage(String language) {
@@ -2121,7 +2121,7 @@ class AppLocalizationsUr extends AppLocalizations {
   String get noPreviewAvailable => 'کوئی پیش منظر دستیاب نہیں';
 
   @override
-  String get viewInDecryptionVault => 'ڈکرپشن والٹ میں دیکھیں';
+  String get viewInDecryptionVault => 'تفصیلات دیکھیں';
 
   @override
   String get socialMessage => 'سوشل پیغام';
@@ -2211,17 +2211,13 @@ class AppLocalizationsUr extends AppLocalizations {
   }
 
   @override
-  String get decryptedVaultContent => 'ڈکرپٹ شدہ والٹ کا مواد';
+  String get decryptedVaultContent => 'پیغام';
 
   @override
-  String get encryptedFamilyVault => 'انکرپٹ شدہ خاندانی والٹ';
+  String get encryptedFamilyVault => 'انکرپٹ شدہ حالت میں محفوظ';
 
   @override
-  String get vaultEncryptionDesc =>
-      'AES-256-GCM انکرپشن سے محفوظ۔ صرف تصدیق شدہ سرپرستوں کے لیے درخواست پر ڈکرپٹ کیا جاتا ہے۔';
-
-  @override
-  String get decryptedContent => 'ڈکرپٹ شدہ مواد';
+  String get decryptedContent => 'اقتباس';
 
   @override
   String get copy => 'کاپی کریں';
@@ -2555,7 +2551,7 @@ class AppLocalizationsUr extends AppLocalizations {
 
   @override
   String get onboardingChildPrivacy =>
-      'آپ کے بچے کا نام اور تاریخِ پیدائش آپ کے خاندان کے سرور پر محفوظ ہوتے ہیں۔ نام صرف تحفظ اور رپورٹس کے لیے استعمال ہوتا ہے۔ تاریخِ پیدائش صرف عمر کے اصول لاگو کرنے اور بچے کے بالغ ہونے پر تحفظ ختم کرنے کے لیے استعمال ہوتی ہے۔';
+      'آپ کے بچے کا نام اور تاریخِ پیدائش OSRA کے سرورز پر محفوظ ہوتے ہیں۔ نام صرف تحفظ اور رپورٹس کے لیے استعمال ہوتا ہے۔ تاریخِ پیدائش صرف عمر کے اصول لاگو کرنے اور بچے کے بالغ ہونے پر تحفظ ختم کرنے کے لیے استعمال ہوتی ہے۔';
 
   @override
   String get onboardingExistingChildren =>
@@ -2977,7 +2973,7 @@ class AppLocalizationsUr extends AppLocalizations {
 
   @override
   String get searchSafetyVaultNotice =>
-      'تلاش کی عبارات کا تحفظ کے خدشات کے لیے تجزیہ کیا جاتا ہے۔ زیادہ سنگین نتائج انکرپٹڈ خاندانی والٹ میں محفوظ ہوتے ہیں۔';
+      'OSRA تلاشوں میں خطرے کی علامات دیکھتا ہے اور انہیں انکرپٹ شدہ حالت میں محفوظ کرتا ہے۔';
 
   @override
   String searchSafetyFlaggedCount(int count) {
@@ -2991,7 +2987,7 @@ class AppLocalizationsUr extends AppLocalizations {
   String get searchSafetyEmptyQuery => '(خالی تلاش)';
 
   @override
-  String get searchSafetyViewVault => 'والٹ کی تفصیلات دیکھیں';
+  String get searchSafetyViewVault => 'تفصیلات دیکھیں';
 
   @override
   String searchSafetyVaultTitle(String query) {
@@ -5817,8 +5813,7 @@ class AppLocalizationsUr extends AppLocalizations {
   }
 
   @override
-  String get searchAlertWordsUnavailable =>
-      'تلاش کے الفاظ اب والٹ میں دستیاب نہیں ہیں۔';
+  String get searchAlertWordsUnavailable => 'تلاش کے الفاظ اب دستیاب نہیں ہیں۔';
 
   @override
   String scheduleOverlapSchool(String days) {
