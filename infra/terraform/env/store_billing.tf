@@ -92,3 +92,19 @@ output "play_billing_role_arn" {
   description = "The AWS role that the Google workload identity provider must trust, and no other. Null while Play is off."
   value       = var.play_billing == null ? null : var.closed_exit ? one(aws_iam_role.exit_task[*].arn) : local.api_task_role_arn
 }
+
+# #815: one `billing.recheck` line per run says how many purchases the store's answer repaired and how many stay
+# unresolved. Counters only; an alarm needs an agreed number.
+resource "aws_cloudwatch_log_metric_filter" "billing_recheck" {
+  for_each = var.alarms_enabled && (var.play_billing != null || var.apple_iap != null) ? { repaired = "BillingRecheckRepaired", unresolved = "BillingRecheckUnresolved" } : {}
+
+  name           = "${local.name_prefix}-billing-recheck-${each.key}"
+  log_group_name = data.terraform_remote_state.base.outputs.log_group_name
+  pattern        = "{ $.event = \"billing.recheck\" }"
+
+  metric_transformation {
+    name      = each.value
+    namespace = "OSRA/${local.name_prefix}"
+    value     = "$.${each.key}"
+  }
+}

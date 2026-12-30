@@ -66,7 +66,7 @@ class SosQueueStepTest {
         var stored = 0
         var reruns = 0
         var runs = 0
-        while (SosDeliveryPolicy.shouldKeepRetrying(now, 0L)) {
+        while (SosDeliveryPolicy.shouldKeepRetrying(now)) {
             // A step that reports DONE without queueing the next link would leave `now` unchanged: fail, don't spin.
             runs += 1
             assertTrue("bounded number of runs ($runs)", runs < 100)

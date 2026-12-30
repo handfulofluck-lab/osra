@@ -11,9 +11,12 @@ using Microsoft.Win32;
 // #624, only for run-windows-web-filter.ps1 on a disposable runner: writes a family's rules into the service's own
 // store, as if the server had sent them. Arguments: <agent.db> <enrollment id> <blocked,sites> <allowed,sites>, and with
 // a change of the family's plan (#2024) also <paused|running|ended> <version>.
+// "limit" <agent.db> <enrollment id> writes a daily limit that is used up, and "more" <agent.db> <enrollment id> <extra> <used> adds minutes to both.
 // More uses, most of them in the child's account: "flood" keeps the filter busy, "link" makes a registry link, "listen"
-// tries to take a port, "ask" asks a DNS server, "why" says how Windows refuses that question, "rule" puts the filter's firewall rule in place around this program, and
-// "api" stands in for OSRA's server on the runner and writes down the alerts that it gets. "vpn" is the other end of a VPN
+// tries to take a port, "ask" asks a DNS server, "why" says how Windows refuses that question, "rule" puts the filter's firewall rule in place around this program, "hold" puts the rules
+// for an update in place, "answers" asks Windows for a name the whole time, and
+// "api" stands in for OSRA's server on the runner and writes down the alerts that it gets; with a file it also hands out the
+// commands in it and writes down the receipts. "screen" (Screen.cs) is the eyes and hands at the lock page. "vpn" is the other end of a VPN
 // that somebody makes in Windows' own settings.
 if (args is ["flood", var kind, var seconds, var site, var outside]) return await Load.Run(kind, int.Parse(seconds), site, outside);
 if (args is ["link", var link, var target]) return Link.Create(link, target);
@@ -21,7 +24,9 @@ if (args is ["listen", var address, var time]) return Ports.Listen(address, int.
 if (args is ["ask", var server, var name]) return Load.AskOnce(server, name);
 if (args is ["why", var server2, var name2]) return Load.SayWhy(server2, name2);
 if (args is ["vpn", var here, var certificate2]) return await Vpn.Run(here, certificate2);
-if (args is ["api", var certificate]) return await Api.Run(certificate);
+if (args is ["api", var certificate]) return await Api.Run(certificate, null);
+if (args is ["api", var certificate3, var commands]) return await Api.Run(certificate3, commands);
+if (args is ["screen", ..]) return Screen.Run(args[1..]);
 if (args is ["rule", var time2])
 {
     var firewall = new WfpFirewall(NullLogger.Instance);
@@ -31,13 +36,76 @@ if (args is ["rule", var time2])
     firewall.Release();
     return 0;
 }
+if (args is ["hold", var service])
+{
+    // As the service does it directly before an update.
+    new UpdateStarts(new WindowsMachineRegistry()).Begin();
+    new WfpFirewall(NullLogger.Instance, service).Hold();
+    return 0;
+}
+if (args is ["pretend", var name5])
+{
+    // Another program that says what the service says to the removal, for as long as it runs.
+    while (true)
+    {
+        await using var pipe = new System.IO.Pipes.NamedPipeServerStream(name5, System.IO.Pipes.PipeDirection.InOut, 1,
+            System.IO.Pipes.PipeTransmissionMode.Byte, System.IO.Pipes.PipeOptions.Asynchronous);
+        await pipe.WaitForConnectionAsync();
+        try
+        {
+            await pipe.WriteAsync("OSRA 1"u8.ToArray());
+            Console.WriteLine($"asked, and got {await pipe.ReadAsync(new byte[64])} bytes");
+        }
+        catch (IOException)
+        {
+            Console.WriteLine("asked, and got 0 bytes");
+        }
+    }
+}
+if (args is ["answers", var name4, var stopFile])
+{
+    // Asks Windows for a name until the file is there, and ends with 1 if it ever got a real address.
+    var (asked, got) = (0, false);
+    while (!File.Exists(stopFile))
+    {
+        try
+        {
+            asked++;
+            got |= Dns.GetHostAddresses(name4).Any(a => !a.Equals(IPAddress.Any) && !a.Equals(IPAddress.IPv6Any));
+        }
+        catch (SocketException)
+        {
+            // no answer
+        }
+        Thread.Sleep(100);
+    }
+    Console.WriteLine($"asked={asked}");
+    return got ? 1 : 0;
+}
+if (args is ["limit", var path, var pairing])
+{
+    // One minute a day, and five are used.
+    using var limited = new LocalRuleStore(NullLogger<LocalRuleStore>.Instance, path, Path.Combine(Path.GetTempPath(), "osra-probe-status.json"));
+    if (limited.CommittedEnrollmentId() != pairing) return 66;
+    limited.Sync(new RuleSetDto { ScreenTime = new ScreenTimeRuleDto { DailyLimitMinutes = 1 } });
+    limited.AddAppMinutes("made-up", 5);
+    return 0;
+}
+if (args is ["more", var path2, var pairing2, var extra, var used])
+{
+    // What a parent gives and what is used, while the service runs.
+    using var counted = new LocalRuleStore(NullLogger<LocalRuleStore>.Instance, path2, Path.Combine(Path.GetTempPath(), "osra-probe-status.json"));
+    if (counted.CommittedEnrollmentId() != pairing2) return 66;
+    counted.AddBonusMinutes(int.Parse(extra));
+    counted.AddAppMinutes("made-up", int.Parse(used));
+    return 0;
+}
 if (args.Length is not (4 or 6)) return 64;
 using var store = new LocalRuleStore(NullLogger<LocalRuleStore>.Instance, args[0], Path.Combine(Path.GetTempPath(), "osra-probe-status.json"));
 store.Initialize();
 if (store.CommittedEnrollmentId() != args[1]) store.CommitEnrollmentBoundary(args[1], hasFractionalCarry: false);
-var stored = store.Sync(new RuleSetDto
+var stored = args is [_, _, _, _, "ended", _] ? store.EndProtection() : store.Sync(new RuleSetDto
 {
-    LocalProtectionEnded = args.Length == 6 && args[4] == "ended",
     Service = args.Length == 6 ? args[4] : null,
     ServiceVersion = args.Length == 6 ? int.Parse(args[5]) : null,
     WebFilter = new WebFilterRuleDto
@@ -235,7 +303,7 @@ internal static class Load
 /// </summary>
 internal static class Api
 {
-    public static async Task<int> Run(string thumbprint)
+    public static async Task<int> Run(string thumbprint, string? commands)
     {
         using var store = new X509Store(StoreName.My, StoreLocation.LocalMachine);
         store.Open(OpenFlags.ReadOnly);
@@ -245,13 +313,24 @@ internal static class Api
         Console.WriteLine("api=ready");
         while (true)
         {
-            using var client = await listener.AcceptTcpClientAsync();
+            TcpClient accepted;
+            try
+            {
+                accepted = await listener.AcceptTcpClientAsync();
+            }
+            catch (SocketException ex)
+            {
+                // The caller was ended before its turn came. That must not end this program for everybody after it.
+                Console.WriteLine($"failed at accept: {ex.SocketErrorCode}");
+                continue;
+            }
+            using var client = accepted;
             try
             {
                 using var limit = new CancellationTokenSource(5000);
                 await using var tls = new SslStream(client.GetStream());
                 await tls.AuthenticateAsServerAsync(new SslServerAuthenticationOptions { ServerCertificate = certificate }, limit.Token);
-                await Answer(tls, limit.Token);
+                await Answer(tls, commands, limit.Token);
             }
             catch (Exception ex)
             {
@@ -260,13 +339,14 @@ internal static class Api
         }
     }
 
-    private static async Task Answer(Stream stream, CancellationToken stop)
+    private static async Task Answer(Stream stream, string? commands, CancellationToken stop)
     {
         var text = "";
         var buffer = new byte[8192];
         var end = -1;
         var length = 0;
-        while (end < 0 || text.Length < end + 4 + length)
+        var pieces = false; // a body whose length .NET doesn't know before
+        while (end < 0 || (pieces ? !text.EndsWith("\r\n0\r\n\r\n", StringComparison.Ordinal) : text.Length < end + 4 + length))
         {
             var read = await stream.ReadAsync(buffer, stop);
             if (read == 0) break;
@@ -274,11 +354,16 @@ internal static class Api
             if (end >= 0 || (end = text.IndexOf("\r\n\r\n", StringComparison.Ordinal)) < 0) continue;
             var header = text[..end].Split("\r\n").FirstOrDefault(line => line.StartsWith("Content-Length:", StringComparison.OrdinalIgnoreCase));
             if (header is not null) length = int.Parse(header.Split(':')[1]);
+            pieces = text[..end].Contains("Transfer-Encoding: chunked", StringComparison.OrdinalIgnoreCase);
         }
         var alert = text.StartsWith("POST /v1/alerts/internal ", StringComparison.Ordinal);
-        if (alert) Console.WriteLine($"alert={text[(end + 4)..]}");
-        await stream.WriteAsync(Encoding.ASCII.GetBytes(alert
-            ? "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: 2\r\nConnection: close\r\n\r\n{}"
+        if (alert) Console.WriteLine($"alert={text[(end + 4)..]}\ntaken at {DateTime.Now:HH:mm:ss}");
+        var path = text.Split(' ', 3) is [_, var asked, _] ? asked : "";
+        var receipt = commands is not null && path.EndsWith("/ack", StringComparison.Ordinal);
+        if (receipt) Console.WriteLine($"receipt={path.Split('/')[^2]} {text[(end + 4)..].ReplaceLineEndings(" ")}");
+        var body = commands is not null && path.Contains("/commands?", StringComparison.Ordinal) ? File.ReadAllText(commands).Trim() : "{}";
+        await stream.WriteAsync(Encoding.ASCII.GetBytes(alert || receipt || body != "{}"
+            ? $"HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {body.Length}\r\nConnection: close\r\n\r\n{body}"
             : "HTTP/1.1 503 Service Unavailable\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"), stop);
     }
 }

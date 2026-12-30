@@ -204,5 +204,8 @@ function selftest() {
   process.exit(bad ? 1 : 0);
 }
 
-if (process.argv.includes("--selftest")) selftest();
-else runRepo();
+// Only when run as a program: scripts/full-test-gate.mjs imports the path functions above.
+if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  if (process.argv.includes("--selftest")) selftest();
+  else runRepo();
+}

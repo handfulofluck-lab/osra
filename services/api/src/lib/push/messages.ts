@@ -1,4 +1,8 @@
 import { isDeepStrictEqual } from "node:util";
+import {
+  FAMILY_WAIT_PUSHES, MFA_RESET_PUSHES, SUPPORTED_EMAIL_LOCALES, familyWaitShortText, mfaResetPushText,
+  type FamilyWaitPushAbout, type Locale, type MfaResetPushAbout,
+} from "../email/templates.js";
 import type { NotificationLevel } from "../notificationLevels.js";
 import type { PushMessage, PushPlatform } from "./types.js";
 
@@ -180,6 +184,19 @@ export function buildDeviceRingMessage(): PushMessage {
   };
 }
 
+/** One key, so a later message about the same reset takes the place of the one before. */
+const ACCOUNT_KEY = "osra-account";
+
+/** A reset of two-step verification (ADR-0031, decision 4): finished, fixed text. mfaResetPush.ts says why it isn't a wake. */
+export function buildResetPushMessage(about: MfaResetPushAbout, locale: Locale): PushMessage {
+  return { ...mfaResetPushText(about, locale), data: {}, priority: "high", collapseKey: ACCOUNT_KEY, threadId: ACCOUNT_KEY };
+}
+
+/** A family that is deleted after seven days (#2400). Finished text too: at the end there is no account left to fetch anything with. */
+export function buildFamilyWaitPushMessage(about: FamilyWaitPushAbout, locale: Locale): PushMessage {
+  return { title: "OSRA", body: familyWaitShortText(about, locale), data: {}, priority: "high", collapseKey: ACCOUNT_KEY, threadId: ACCOUNT_KEY };
+}
+
 /**
  * The message from this file that [claimed] equals, or null. The sender sends the copy it built itself. The only free
  * value is a delivery id, and only in the shape of a UUID. The API's own words, names or fields never match.
@@ -196,6 +213,8 @@ export function knownMessage(platform: PushPlatform, claimed: unknown): PushMess
       buildParentAlertMessage("android", sos("00000000-0000-4000-8000-000000000000")), // the id is not in this message
       buildParentAlertMessage("ios"),
       buildParentAlertMessage("ios", undefined, {}, "quiet"),
+      ...MFA_RESET_PUSHES.flatMap((about) => (["both", ...SUPPORTED_EMAIL_LOCALES] as const).map((locale) => buildResetPushMessage(about, locale))),
+      ...FAMILY_WAIT_PUSHES.flatMap((about) => (["both", ...SUPPORTED_EMAIL_LOCALES] as const).map((locale) => buildFamilyWaitPushMessage(about, locale))),
     );
     if (typeof id === "string") {
       const grouped = { category: "social_concern", metadata: { pushDeliveryId: id, pushDeliverySeq: 1 } };

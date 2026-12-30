@@ -34,7 +34,7 @@ export type GeofencePoint = { lat: number; lng: number; timestamp?: Date | strin
 /**
  * A ping with the millisecond value the pair was ordered by (issue #247).
  *
- * `pickTransitionPair` already resolves a missing `timestamp` to the request's receive time in order
+ * `pingsInOrder` already resolves a missing `timestamp` to the request's receive time in order
  * to sort, and then threw that value away — so a timestamp-less ping was ordered as "now" but had no
  * `timestamp` for the gap, and a real 14-hour silence went unmentioned. Carrying `ms` makes the gap
  * use the same clock as the ordering, so the note cannot disagree with the comparison.
@@ -45,17 +45,6 @@ export type GeofenceTransition =
   | { kind: "none"; gapMinutes: null }
   | { kind: "entered" | "exited"; gapMinutes: number | null };
 
-/**
- * What to judge, or why there is nothing to judge:
- * - `{ before, now }` — compare these two.
- * - `{ baseline: true }` — the first ping we have ever stored, so there is nothing to arrive from.
- * - `null` — the upload is not newer than what is already stored: nothing new happened.
- */
-export type TransitionPair =
-  | { before: TransitionPoint; now: TransitionPoint }
-  | { baseline: true }
-  | null;
-
 /** A ping's time in ms; a ping without one counts as received at `fallback`. */
 function timestampMs(point: GeofencePoint, fallback: number): number {
   if (point.timestamp === null || point.timestamp === undefined) return fallback;
@@ -64,44 +53,60 @@ function timestampMs(point: GeofencePoint, fallback: number): number {
 }
 
 /**
- * Choose the two pings a geofence transition is judged between (issue #243 review, F1 + F2).
+ * The pings a geofence is judged on, oldest first (issue #243 review, F1 + F2; #2325).
  *
  * An upload is not in time order: the Android agent sends fresh in-memory pings first and the older
- * Room-buffered ones after (`LocationService.kt:262`). So the upload is sorted by `timestamp` — a
- * ping without one counts as received now — and the stored previous ping is merged in. The **newest**
- * entry is "now"; the entry **just before it** is "before". A batch of buffered pings therefore gives
- * a short gap by itself, and a hole inside a batch is named by the age of the ping either side of it.
+ * Room-buffered ones after. So it is sorted by `timestamp` — a ping without one counts as received
+ * now — and starts at the stored previous ping. What isn't newer than that is left out: a re-sent or
+ * delayed batch must not raise an old alert as if it were fresh.
  *
- * - Upload not newer than the stored previous (`latest.ts <= previous.ts`): `null`, nothing to
- *   evaluate — a re-sent or delayed batch must not raise an old alert as if it were fresh.
- * - No previous ping and a single-ping upload: `{ baseline: true }`. You cannot arrive somewhere we
- *   never knew you were, so there is no alert and no routine nudge.
- * - No previous ping but two or more upload pings: "before" is the second-newest upload ping — a real
- *   transition, not a baseline.
- * - A previous ping with no usable timestamp is treated as older than the upload (there is nothing to
- *   order it by) and gives no `gapMinutes`, so the age is not claimed either way.
+ * One entry means there is nothing to compare: the first ping ever is a baseline (you cannot arrive
+ * somewhere we never knew you were), and an upload with nothing new leaves only the previous ping.
+ * A previous ping with no usable timestamp counts as older than the upload.
  */
-export function pickTransitionPair(
+export function pingsInOrder(
   previous: GeofencePoint | null | undefined,
   upload: GeofencePoint[],
   receivedAt: Date | number = Date.now(),
-): TransitionPair {
+): TransitionPoint[] {
   const receivedMs = typeof receivedAt === "number" ? receivedAt : receivedAt.getTime();
-  const entries = upload.map((point, index) => ({ point, ms: timestampMs(point, receivedMs), index }));
-  if (previous) entries.unshift({ point: previous, ms: timestampMs(previous, Number.NEGATIVE_INFINITY), index: -1 });
-  // Ascending by time; the array position breaks ties, so the same upload always picks the same pair.
-  entries.sort((a, b) => a.ms - b.ms || a.index - b.index);
-  if (entries.length === 0) return null;
+  // A stable sort: the array position breaks ties, so the same upload is always read the same way.
+  const fresh = upload.map((point) => ({ ...point, ms: timestampMs(point, receivedMs) })).sort((a, b) => a.ms - b.ms);
+  if (!previous) return fresh;
+  const start = { ...previous, ms: timestampMs(previous, Number.NEGATIVE_INFINITY) };
+  return [start, ...fresh.filter((point) => point.ms > start.ms)];
+}
 
-  const newest = entries[entries.length - 1];
-  if (previous && newest.ms <= timestampMs(previous, Number.NEGATIVE_INFINITY)) return null;
-  if (entries.length === 1) return { baseline: true };
-  const before = entries[entries.length - 2];
-  return { before: { ...before.point, ms: before.ms }, now: { ...newest.point, ms: newest.ms } };
+/** An arrival or departure, and whether it is the newest one: then the child is still there, or still away. */
+export type PlaceCrossing = { kind: "entered" | "exited"; gapMinutes: number | null; ms: number; newest: boolean };
+
+/** A crossing that was already followed by another one is told for a day. The newest one is always told. */
+const PAST_CROSSING_MS = 24 * 60 * 60 * 1000;
+
+/**
+ * The arrivals and departures at one place that a parent is told, oldest first (#2325).
+ *
+ * Every step is judged, not only the last one: a phone that was offline during the arrival sends
+ * [outside, inside, inside]. Told are the last arrival and the last departure, so at most two for one
+ * upload, however often the positions jump at the edge of the place.
+ */
+export function crossingsToTell(
+  pings: TransitionPoint[],
+  fence: { lat: number; lng: number; radiusM: number },
+  receivedAt: Date,
+): PlaceCrossing[] {
+  const last = new Map<PlaceCrossing["kind"], PlaceCrossing>();
+  for (let i = 1; i < pings.length; i++) {
+    const { kind, gapMinutes } = geofenceTransition(pings[i - 1], pings[i], fence);
+    if (kind !== "none") last.set(kind, { kind, gapMinutes, ms: pings[i].ms, newest: false });
+  }
+  const told = [...last.values()].sort((a, b) => a.ms - b.ms);
+  if (told.length > 0) told[told.length - 1].newest = true;
+  return told.filter((crossing) => crossing.newest || receivedAt.getTime() - crossing.ms <= PAST_CROSSING_MS);
 }
 
 /**
- * Decide a geofence enter/exit between two pings chosen by `pickTransitionPair` (issue #243).
+ * Decide a geofence enter/exit between two pings of `pingsInOrder` (issue #243).
  *
  * A previous position at any age is compared normally: suppressing the alert on age would drop the
  * ordinary case where a phone is off at home overnight and on at school in the morning. Only when

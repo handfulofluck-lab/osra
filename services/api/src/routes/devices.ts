@@ -8,6 +8,7 @@ import { getRedis, getJson, publishJson, setJson, setJsonNx } from "../redis.js"
 import { CHILD_REF, guardianPermissions, requireAuth, requireFamily, requireOwnDevice, requireParent, requirePermission, sanitizeDevice } from "../middleware/requireFamily.js";
 import { deviceLargeBodyGate } from "../middleware/largeBody.js";
 import { requireConsent } from "../middleware/requireConsent.js";
+import { refusedAfterReset } from "../lib/resetWait.js";
 import { checkActiveConsent, assertDeviceReadAllowed, assertProcessingAllowed } from "../lib/consent.js";
 import { storeOneUploadAtATime, withoutStoredEvents } from "../lib/repeatedUpload.js";
 import { CONSENT_PERIOD_ENDED, CONSENT_PERIOD_MAX_CHARS, fromEndedPeriod, loadConsentPeriod } from "../lib/consentPeriod.js";
@@ -28,7 +29,8 @@ import {
 } from "../lib/deviceSetup.js";
 import { clearOpenUpdateBlockedAlertsForBuild } from "../lib/updateBlockedRecovery.js";
 import { messagePreviewStatuses } from "../lib/incomingPreviews.js";
-import { CALL_AND_TEXT_TYPES, callAndTextListOpenFor } from "../lib/marketGate.js";
+import { callTextListRefusalFor } from "../lib/callTextList.js";
+import { CALL_AND_TEXT_TYPES } from "../lib/marketGate.js";
 import { mayConnectDevice } from "../lib/planGate.js";
 import { childAccountSinceUpdate, commandRefusal, parseCapabilities, resetPinRefusal, setupFor, withStoredAlwaysOpen, withStoredGroups, withStoredProfiles } from "../lib/capabilities.js";
 import {
@@ -80,6 +82,7 @@ import {
 } from "../lib/deviceSetupTransitions.js";
 import { encryptSecret } from "../lib/secretVault.js";
 import { markOpenAccessibilityOffAlertsRestored } from "../lib/accessibilityRecovery.js";
+import { noteAdminAfterBatterySetting } from "../lib/batterySettingOpened.js";
 // Re-exported for existing importers/tests; the constant and its contract live in lib/deviceToken.ts.
 export { DEVICE_TOKEN_TTL_SECONDS };
 
@@ -1736,6 +1739,11 @@ export async function deviceRoutes(app: FastifyInstance) {
           .catch((err) => req.log.warn({ err, deviceId: id }, "clear open update_blocked alerts failed (telemetry)"));
       }
       const recoveryFamilyId = (device as unknown as SetupTransitionDevice).child?.familyId;
+      const admin = capabilitiesParsed.grants.device_admin;
+      if (recoveryFamilyId && (admin === "granted" || admin === "missing")) {
+        await noteAdminAfterBatterySetting({ deviceId: id, familyId: recoveryFamilyId, admin, now })
+          .catch((err) => req.log.warn({ err, deviceId: id }, "device admin after battery setting failed (telemetry)"));
+      }
       if (
         recoveryFamilyId &&
         capabilitiesParsed.grants.accessibility === "granted" &&
@@ -1858,16 +1866,18 @@ export async function deviceRoutes(app: FastifyInstance) {
     let refusedEnded = 0;
     let refusedCallsAndTexts = 0;
     const period = await loadConsentPeriod(device.childId);
-    const callsAndTextsOpen = !parsed.data.events.some((event) => CALL_AND_TEXT_TYPES.includes(event.type)) ||
-      await callAndTextListOpenFor(device.childId);
+    const callsAndTextsRefusal = parsed.data.events.some((event) => CALL_AND_TEXT_TYPES.includes(event.type))
+      ? await callTextListRefusalFor(device.childId)
+      : null;
     for (const event of parsed.data.events) {
       // An event from an earlier settings period is never stored or counted.
       if (fromEndedPeriod(period, { reference: event.consentPeriod, capturedAt: event.ts })) {
         refusedEnded++;
         continue;
       }
-      // No calls and no text messages for a family in the United States. Counted, never logged with content.
-      if (!callsAndTextsOpen && CALL_AND_TEXT_TYPES.includes(event.type)) {
+      // No calls and no text messages for a family in the United States, or without the parent's yes to the list.
+      // Counted, never logged with content.
+      if (callsAndTextsRefusal && CALL_AND_TEXT_TYPES.includes(event.type)) {
         refusedCallsAndTexts++;
         continue;
       }
@@ -1985,7 +1995,7 @@ export async function deviceRoutes(app: FastifyInstance) {
             refusedReasons: {
               ...(refusedStaleAppUsage > 0 ? { stale_app_usage_timestamp: refusedStaleAppUsage } : {}),
               ...(refusedEnded > 0 ? { [CONSENT_PERIOD_ENDED]: refusedEnded } : {}),
-              ...(refusedCallsAndTexts > 0 ? { calls_and_texts_not_available: refusedCallsAndTexts } : {}),
+              ...(callsAndTextsRefusal && refusedCallsAndTexts > 0 ? { [callsAndTextsRefusal]: refusedCallsAndTexts } : {}),
             },
           }
         : {}),
@@ -2008,16 +2018,18 @@ export async function deviceRoutes(app: FastifyInstance) {
     if (!parent) return reply.code(404).send({ error: "parent_not_found" });
     const refusal = await checkReauth(parent, parsed.data);
     if (refusal) return reply.code(401).send({ error: refusal });
+    if (await refusedAfterReset(parent.id, reply)) return reply;
 
     const { id } = req.params as { id: string };
     const target = (
-      req as unknown as { device?: { id?: string; childId?: string; pushToken?: string | null; platform?: string | null } }
+      req as unknown as { device?: { id?: string; childId?: string; pushToken?: string | null; platform?: string | null; pairedAt?: Date | null } }
     ).device;
     await prisma.$transaction(async (tx) => {
       if (target?.childId) {
         await tx.$queryRaw`SELECT id FROM "Child" WHERE id = ${target.childId} FOR UPDATE`;
       }
       await tx.device.delete({ where: { id } });
+      if (target?.pairedAt) await tx.family.updateMany({ where: { id: parent.familyId }, data: { membersChangedAt: new Date() } });
     });
     // Security state, not residue (#56, ADR-0032): once the row is gone, the row's absence is what
     // makes the device's 10-year JWT answer 401 (server.ts preHandler, and the hook below). The keys
