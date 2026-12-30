@@ -1,5 +1,5 @@
 # Reads the words in a picture, with Windows' own reader, and says where they are. Only Windows PowerShell can call it, so
-# run-windows-lock-screen.ps1 starts it with powershell.exe. It is for pages whose parts Windows doesn't give to other programs.
+# run-windows-lock-screen.ps1 and run-windows-tray.ps1 start it with powershell.exe. It is for pages whose parts Windows doesn't give to other programs.
 param([string]$File)
 $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName System.Runtime.WindowsRuntime
