@@ -72,6 +72,8 @@ public sealed class DesktopCompositionTests
             var sink = pairedProvider.GetRequiredService<ITrayCommandSink>();
             var worker = pairedProvider.GetRequiredService<IEnumerable<IHostedService>>().OfType<TrayServerWorker>().Single();
             Assert.Same(sink, worker);
+            // The last one is stopped first: no other worker may use up the time in which the DNS lists come back (#624).
+            Assert.IsType<WebFilterService>(pairedProvider.GetRequiredService<IEnumerable<IHostedService>>().Last());
 
             var unpaired = new ServiceCollection().AddLogging();
             ServiceHostComposition.ConfigureServices(unpaired);
