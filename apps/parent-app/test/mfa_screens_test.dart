@@ -59,15 +59,19 @@ void main() {
     FakeRoute? verify,
     FakeRoute? regenerate,
     FakeRoute? recover,
+    FakeRoute? changeCode,
     bool authenticator = true,
+    bool textCodesOnly = false,
   }) =>
       {
         ...standardRoutes(),
         'GET /v1/auth/mfa/status': (_) => {
-              'mfaEnabled': authenticator,
-              'totpEnabled': authenticator,
+              'mfaEnabled': authenticator || textCodesOnly,
+              'totpEnabled': authenticator && !textCodesOnly,
               'otpChannel': 'sms',
             },
+        'POST /v1/auth/mfa/change-code':
+            changeCode ?? (_) => {'maskedPhone': '***01', 'channel': 'sms', 'resendAfterSeconds': 60},
         'POST /v1/auth/mfa/enroll':
             enroll ?? (_) => {'secret': secret, 'otpauthUrl': otpauthUrl},
         'POST /v1/auth/mfa/verify':
@@ -246,7 +250,7 @@ void main() {
               },
         };
 
-    testWidgets('no authenticator: the dialog asks for the password only and sends only it', (tester) async {
+    testWidgets('no authenticator: the dialog asks for the password, then for the code from the message', (tester) async {
       final api = FakeApiClient(textOnlyRoutes());
       await pumpScreen(tester, const MfaSettingsScreen(mfaEnabledOverride: true), api);
 
@@ -265,15 +269,21 @@ void main() {
       await tester.tap(find.byKey(const ValueKey('reauthConfirm')));
       await flush(tester);
       await tester.pumpAndSettle();
+      expect(api.calls('POST', '/v1/auth/mfa/recovery-codes'), isEmpty);
+      await tester.enterText(find.byKey(const ValueKey('changeCode')), '123456');
+      await tester.tap(find.byKey(const ValueKey('changeCodeConfirm')));
+      await flush(tester);
+      await tester.pumpAndSettle();
       final call = api.calls('POST', '/v1/auth/mfa/recovery-codes').single;
-      expect(call.body, {'password': 'good-password'});
+      expect(call.body, {'password': 'good-password', 'code': '123456'});
       expect(find.byType(RecoveryCodesScreen), findsOneWidget);
     });
 
     testWidgets('no authenticator: a refused password says the password, not "password or code"', (tester) async {
-      final api = FakeApiClient(textOnlyRoutes(
-        regenerate: (_) => const FakeHttpError(401, {'error': 'reauth_required'}),
-      ));
+      final api = FakeApiClient({
+        ...textOnlyRoutes(),
+        'POST /v1/auth/mfa/change-code': (_) => const FakeHttpError(401, {'error': 'reauth_required'}),
+      });
       await pumpScreen(tester, const MfaSettingsScreen(mfaEnabledOverride: true), api);
 
       await tester.tap(find.byKey(const ValueKey('mfaRegenerateButton')));
@@ -389,6 +399,64 @@ void main() {
       await prove(tester, code: null);
       expect(api.calls('POST', '/v1/auth/mfa/enroll').single.body, {'password': 'good-password'});
       expect(find.byKey(const ValueKey('mfaEnrollQr')), findsOneWidget);
+    });
+
+    Future<void> typeCode(WidgetTester tester, String field, String code) async {
+      await tester.enterText(find.byKey(ValueKey(field)), code);
+      await tester.tap(find.byKey(const ValueKey('changeCodeConfirm')));
+      await flush(tester);
+    }
+
+    testWidgets('with text-message codes only it asks for the password, then the code from the message', (tester) async {
+      final api = FakeApiClient(mfaRoutes(textCodesOnly: true));
+      await pumpScreen(tester, const MfaEnrollScreen(), api);
+      await prove(tester, code: null);
+
+      expect(api.calls('POST', '/v1/auth/mfa/change-code').single.body, {'password': 'good-password'});
+      expect(find.byKey(const ValueKey('changeCodeSent')), findsOneWidget);
+      expect(api.calls('POST', '/v1/auth/mfa/enroll'), isEmpty);
+      await typeCode(tester, 'changeCode', '١٢٣٤٥٦');
+      expect(api.calls('POST', '/v1/auth/mfa/enroll').single.body, {'password': 'good-password', 'code': '123456'});
+      expect(find.byKey(const ValueKey('mfaEnrollQr')), findsOneWidget);
+    });
+
+    testWidgets('a recovery code works in place of the message', (tester) async {
+      final api = FakeApiClient(mfaRoutes(
+        textCodesOnly: true,
+        changeCode: (_) => const FakeHttpError(409, {'error': 'phone_too_new'}),
+      ));
+      await pumpScreen(tester, const MfaEnrollScreen(), api);
+      await prove(tester, code: null);
+
+      expect(find.textContaining('less than 24 hours ago'), findsOneWidget);
+      await typeCode(tester, 'changeRecoveryCode', recoveryCodes.first);
+      expect(api.calls('POST', '/v1/auth/mfa/enroll').single.body,
+          {'password': 'good-password', 'recoveryCode': recoveryCodes.first});
+    });
+
+    testWidgets('a wrong password is asked for again, and a server without this step gets the password', (tester) async {
+      final api = FakeApiClient(mfaRoutes(
+        textCodesOnly: true,
+        changeCode: (req) => req.body['password'] == 'good-password'
+            ? const FakeHttpError(404, {'error': 'Not Found'})
+            : const FakeHttpError(401, {'error': 'reauth_required'}),
+      ));
+      await pumpScreen(tester, const MfaEnrollScreen(), api);
+      await prove(tester, password: 'wrong-password', code: null);
+      expect(find.text('That password was not accepted.'), findsOneWidget);
+      await prove(tester, code: null);
+      expect(api.calls('POST', '/v1/auth/mfa/enroll').single.body, {'password': 'good-password'});
+    });
+
+    testWidgets('the message step fits on a small Arabic screen', (tester) async {
+      final api = FakeApiClient(mfaRoutes(textCodesOnly: true));
+      await pumpScreen(tester, const MfaEnrollScreen(), api,
+          locale: const Locale('ar'), direction: TextDirection.rtl, size: const Size(320, 568));
+      await prove(tester, code: null);
+      expect(find.byKey(const ValueKey('changeCode')), findsOneWidget);
+      expectNoOverflow(tester);
+      await tester.tap(find.text('إلغاء').last);
+      await flush(tester);
     });
 
     testWidgets('a refused proof says so, and Try again asks again', (tester) async {

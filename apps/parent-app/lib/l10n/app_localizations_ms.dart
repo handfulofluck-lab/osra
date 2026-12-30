@@ -2365,6 +2365,20 @@ class AppLocalizationsMs extends AppLocalizations {
   String get mfaReauthPasswordFailed => 'Kata laluan tersebut tidak diterima.';
 
   @override
+  String get mfaMessageUseRecovery => 'Gunakan kod pemulihan sebaliknya';
+
+  @override
+  String get mfaMessageUseMessage => 'Gunakan kod daripada mesej sebaliknya';
+
+  @override
+  String get mfaMessageRecoveryBody =>
+      'Masukkan satu kod pemulihan yang belum digunakan. Setiap kod hanya boleh digunakan sekali.';
+
+  @override
+  String get mfaPhoneTooNew =>
+      'Nombor telefon ini ditambah kurang daripada 24 jam yang lalu, jadi ia belum boleh digunakan untuk ini. Gunakan kod pemulihan, atau cuba lagi kemudian.';
+
+  @override
   String get mfaEnrollTitle => 'Sediakan pengesahan dua langkah';
 
   @override

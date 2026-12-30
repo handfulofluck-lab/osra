@@ -2367,6 +2367,20 @@ class AppLocalizationsId extends AppLocalizations {
   String get mfaReauthPasswordFailed => 'Kata sandi tersebut tidak diterima.';
 
   @override
+  String get mfaMessageUseRecovery => 'Gunakan kode pemulihan saja';
+
+  @override
+  String get mfaMessageUseMessage => 'Gunakan kode dari pesan saja';
+
+  @override
+  String get mfaMessageRecoveryBody =>
+      'Masukkan satu kode pemulihan yang belum digunakan. Setiap kode hanya berlaku sekali.';
+
+  @override
+  String get mfaPhoneTooNew =>
+      'Nomor telepon ini ditambahkan kurang dari 24 jam yang lalu, jadi belum dapat digunakan untuk ini. Gunakan kode pemulihan, atau coba lagi nanti.';
+
+  @override
   String get mfaEnrollTitle => 'Atur verifikasi dua langkah';
 
   @override

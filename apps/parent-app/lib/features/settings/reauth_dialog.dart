@@ -12,7 +12,10 @@ class ReauthProof {
   final String password;
   final String code;
 
-  const ReauthProof({this.password = '', this.code = ''});
+  /// In place of [code], see [ReauthAsk.message].
+  final String recoveryCode;
+
+  const ReauthProof({this.password = '', this.code = '', this.recoveryCode = ''});
 
   bool get isEmpty => password.trim().isEmpty && code.trim().isEmpty;
 }
@@ -28,6 +31,10 @@ enum ReauthAsk {
   /// A new authenticator or new recovery codes, for a parent who has an
   /// authenticator (#894).
   both,
+
+  /// The same for a parent with two steps and no authenticator: the password,
+  /// then a code from a message or a recovery code. `showMfaChangeProof` asks.
+  message,
 }
 
 /// Returns null when the parent cancels — the caller must then do nothing
@@ -70,7 +77,7 @@ class _ReauthDialogState extends State<ReauthDialog> {
   String _askText(AppLocalizations l10n) => switch (widget.ask) {
         ReauthAsk.either => l10n.mfaReauthRequired,
         ReauthAsk.password => l10n.mfaReauthPasswordRequired,
-        ReauthAsk.both => l10n.mfaReauthBoth,
+        ReauthAsk.both || ReauthAsk.message => l10n.mfaReauthBoth,
       };
 
   void _submit() {
@@ -79,7 +86,7 @@ class _ReauthDialogState extends State<ReauthDialog> {
     final missing = switch (widget.ask) {
       ReauthAsk.either => proof.isEmpty,
       ReauthAsk.password => proof.password.trim().isEmpty,
-      ReauthAsk.both => proof.password.trim().isEmpty || proof.code.isEmpty,
+      ReauthAsk.both || ReauthAsk.message => proof.password.trim().isEmpty || proof.code.isEmpty,
     };
     if (missing) {
       setState(() => _error = _askText(context.l10n));

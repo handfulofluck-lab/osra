@@ -2361,6 +2361,20 @@ class AppLocalizationsTr extends AppLocalizations {
   String get mfaReauthPasswordFailed => 'Bu şifre kabul edilmedi.';
 
   @override
+  String get mfaMessageUseRecovery => 'Bunun yerine kurtarma kodu kullanın';
+
+  @override
+  String get mfaMessageUseMessage => 'Bunun yerine mesajla gelen kodu kullanın';
+
+  @override
+  String get mfaMessageRecoveryBody =>
+      'Kullanılmamış bir kurtarma kodu girin. Her kod bir kez çalışır.';
+
+  @override
+  String get mfaPhoneTooNew =>
+      'Bu telefon numarası 24 saatten kısa süre önce eklendi, bu yüzden burada henüz kullanılamaz. Bir kurtarma kodu kullanın veya daha sonra tekrar deneyin.';
+
+  @override
   String get mfaEnrollTitle => 'İki adımlı doğrulamayı kurun';
 
   @override

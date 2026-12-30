@@ -2388,6 +2388,20 @@ class AppLocalizationsFr extends AppLocalizations {
   String get mfaReauthPasswordFailed => 'Ce mot de passe n’a pas été accepté.';
 
   @override
+  String get mfaMessageUseRecovery => 'Utiliser plutôt un code de récupération';
+
+  @override
+  String get mfaMessageUseMessage => 'Utiliser plutôt un code reçu par message';
+
+  @override
+  String get mfaMessageRecoveryBody =>
+      'Entrez un code de récupération inutilisé. Chaque code ne fonctionne qu’une fois.';
+
+  @override
+  String get mfaPhoneTooNew =>
+      'Ce numéro de téléphone a été ajouté il y a moins de 24 heures et ne peut pas encore être utilisé ici. Utilisez un code de récupération ou réessayez plus tard.';
+
+  @override
   String get mfaEnrollTitle => 'Configurer la vérification en deux étapes';
 
   @override

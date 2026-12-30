@@ -15,6 +15,7 @@ import '../../providers/mfa_provider.dart';
 import '../../theme/app_tokens.dart';
 import '../../widgets/fitting_text.dart';
 import 'mfa_messages.dart';
+import 'message_code_dialog.dart';
 import 'reauth_dialog.dart';
 import 'recovery_codes_screen.dart';
 
@@ -75,7 +76,7 @@ class _MfaEnrollScreenState extends ConsumerState<MfaEnrollScreen> {
       _ask = ask;
       // Nothing is loading while the parent types.
       setState(() => _starting = false);
-      proof = await showReauthDialog(context, ask: ask);
+      proof = await showMfaChangeProof(context, ask: ask);
       if (!mounted) return;
       if (proof == null) {
         _proofCancelled = true;
@@ -87,6 +88,7 @@ class _MfaEnrollScreenState extends ConsumerState<MfaEnrollScreen> {
       final enrollment = await ref.read(mfaApiProvider).enroll(
             password: proof?.password,
             code: proof?.code,
+            recoveryCode: proof?.recoveryCode,
             bearerToken: widget.recoveryToken,
           );
       if (!mounted) return;
@@ -107,7 +109,7 @@ class _MfaEnrollScreenState extends ConsumerState<MfaEnrollScreen> {
   String _startErrorText(AppLocalizations l10n) {
     final passwordOnly = _ask == ReauthAsk.password;
     if (_proofCancelled) {
-      return passwordOnly ? l10n.mfaReauthPasswordRequired : l10n.mfaReauthBoth;
+      return _ask == ReauthAsk.both ? l10n.mfaReauthBoth : l10n.mfaReauthPasswordRequired;
     }
     if (_startError == MfaFailureKind.malformed) return l10n.mfaEnrollError;
     if (_startError == MfaFailureKind.reauthRequired && passwordOnly) {

@@ -6,12 +6,14 @@ import '../../providers/phone_mfa_provider.dart';
 import 'reauth_dialog.dart';
 
 /// What a new authenticator and new recovery codes ask for (#894): the password,
-/// and a current code too when there is an authenticator. Always read fresh. Null
+/// and a current code too when there is an authenticator, or a code from a message
+/// when there are two steps without one. Always read fresh. Null
 /// when the server can't be reached.
 Future<ReauthAsk?> askForMfaChange(WidgetRef ref) async {
   try {
     final status = await ref.read(phoneMfaApiProvider).status();
-    return status.totpEnabled ? ReauthAsk.both : ReauthAsk.password;
+    if (status.totpEnabled) return ReauthAsk.both;
+    return status.mfaEnabled ? ReauthAsk.message : ReauthAsk.password;
   } catch (_) {
     return null;
   }

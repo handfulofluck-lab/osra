@@ -451,11 +451,11 @@ describe("re-auth, the account cooldown and the hourly limit (P2, P6, finding 3)
         await root.register(deviceRoutes, { prefix: "/v1/devices" });
       }, "");
     };
-    const enroll = () =>
-      app.inject({ method: "POST", url: "/v1/auth/mfa/enroll", headers: authHeader(app), payload: { password: PASSWORD, code: "123456" } });
+    const enroll = (proof: Record<string, string> = { code: "123456" }) =>
+      app.inject({ method: "POST", url: "/v1/auth/mfa/enroll", headers: authHeader(app), payload: { password: PASSWORD, ...proof } });
     /** Set up and accept: only this changes the account (#894). */
-    const change = async () => {
-      expect((await enroll()).statusCode).toBe(200);
+    const change = async (proof?: Record<string, string>) => {
+      expect((await enroll(proof)).statusCode).toBe(200);
       const res = await app.inject({ method: "POST", url: "/v1/auth/mfa/verify", headers: authHeader(app), payload: { code: "123456" } });
       expect(res.statusCode).toBe(200);
     };
@@ -494,7 +494,8 @@ describe("re-auth, the account cooldown and the hourly limit (P2, P6, finding 3)
 
     it("(b) on an account that had only text messages does the same", async () => {
       await start({ mfaEnabled: true, mfaSmsEnabled: true });
-      await change();
+      prismaMock.parentMfaRecoveryCode.updateMany.mockResolvedValue({ count: 1 });
+      await change({ recoveryCode: "ABCD-1234-ABCD-1234" });
       await expectRefused();
     });
 

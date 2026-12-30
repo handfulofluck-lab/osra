@@ -157,7 +157,8 @@ describe("what a new authenticator and new recovery codes ask for", () => {
     // Text messages only.
     Object.assign(account, { mfaSecret: null, mfaSmsEnabled: true });
     expect((await post(path, {})).statusCode).toBe(401);
-    expect((await post(path, { password: PASSWORD })).statusCode).toBe(200);
+    // Text-message codes only: its own proof, see authenticator-text-codes-894.test.ts.
+    expect((await post(path, { password: PASSWORD })).statusCode).toBe(401);
     // No second step at all, and a set-up from before #894 that was never finished.
     for (const mfaSecret of [null, encryptSecret(OLD)]) {
       Object.assign(account, { mfaEnabled: false, mfaSmsEnabled: false, mfaSecret });

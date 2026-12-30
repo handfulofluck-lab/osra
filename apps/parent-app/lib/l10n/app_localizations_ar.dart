@@ -2538,6 +2538,20 @@ class AppLocalizationsAr extends AppLocalizations {
   String get mfaReauthPasswordFailed => 'لم يتم قبول كلمة المرور.';
 
   @override
+  String get mfaMessageUseRecovery => 'استخدم رمز استرداد بدلًا من ذلك';
+
+  @override
+  String get mfaMessageUseMessage => 'استخدم رمزًا من رسالة بدلًا من ذلك';
+
+  @override
+  String get mfaMessageRecoveryBody =>
+      'أدخل رمز استرداد لم يُستخدم من قبل. كل رمز صالح لمرة واحدة.';
+
+  @override
+  String get mfaPhoneTooNew =>
+      'أُضيف رقم الهاتف هذا قبل أقل من 24 ساعة، لذلك لا يمكن استخدامه هنا بعد. استخدم رمز استرداد أو حاول لاحقًا.';
+
+  @override
   String get mfaEnrollTitle => 'إعداد التحقق بخطوتين';
 
   @override

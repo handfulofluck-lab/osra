@@ -1405,6 +1405,10 @@
   "mfaReauthPasswordExplanation": "Enter your account password to create new recovery codes.",
   "mfaReauthPasswordRequired": "Enter your password.",
   "mfaReauthPasswordFailed": "That password was not accepted.",
+  "mfaMessageUseRecovery": "Use a recovery code instead",
+  "mfaMessageUseMessage": "Use a code from a message instead",
+  "mfaMessageRecoveryBody": "Enter one unused recovery code. Each code works once.",
+  "mfaPhoneTooNew": "This phone number was added less than 24 hours ago, so it can't be used for this yet. Use a recovery code, or try again later.",
   "@mfaReauthPasswordExplanation": {
     "description": "Re-authentication dialog before new recovery codes, for a parent with no authenticator app: only the account password is asked (osra-security#150 hardening)."
   },
