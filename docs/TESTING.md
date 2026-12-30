@@ -1060,15 +1060,18 @@ server name at `127.0.0.1`, so production is never contacted. Rows:
   ends after ten minutes is a unit test;
 - those rules while the old service still runs (its own questions pass) and with no service: questions over IPv4 and IPv6 are
   stopped, and none of the three browsers opens the blocked site. When the service that comes back can't run its filter, the
-  computer has its internet after the second try and the parent is told. **Not tested here:** Windows' fast startup, which is on
-  the list for the check by hand;
+  computer has its internet after the second try and the parent is told. When it crashes at each start, before a second try, the
+  third start gives the internet back; the two starts before it must still find no name answered. **Not tested here:** Windows' fast
+  startup, an update with nobody signed in, and a computer that signs somebody in by itself. GitHub's machines always have somebody
+  signed in, so these are on the list for the check by hand;
 - the same rules with no service at all: no name is answered, and the removal takes them away;
 - a removal when OSRA itself is broken. The steps for it lie in the installer file (`installer/WayOut`), so they need neither the
   service nor its folder. With the rules for an update in place, the service's program is missing, damaged after a crash (then the
   DNS lists go back too, for IPv4 and IPv6, also those of a network card that isn't there now; a package without that step
   shows that these rows can fail), stopped by hand or switched off by hand; another program answers in its place; the service hangs (that
   is a case of its own and not "can't run"); others could have read the name it answers under; a program of the child asks for
-  that place all the time; the service's entry in Windows names another program, which must not be started; and a later step of the removal fails, so that Windows puts OSRA back. Each time names are answered again, and the
+  that place all the time; the service's entry in Windows names another program, which must not be started and is a case of its own too; whoever starts the removal
+  names another folder in the command line, which changes nothing; and a later step of the removal fails, so that Windows puts OSRA back. Each time names are answered again, and the
   installer's log says whether the service can run. An update must not use these steps. **Not tested here:** a removal in Windows'
   safe mode, where services don't start. Only a unit test covers it, and it is on the list for the check by hand;
 - on Windows 11 only: ten rounds of "VPN on, VPN off, stop the service", and a removal right after a VPN. Five seconds later no
