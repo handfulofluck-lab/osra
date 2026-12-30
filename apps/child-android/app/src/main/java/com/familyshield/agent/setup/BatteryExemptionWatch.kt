@@ -57,6 +57,26 @@ enum class BatteryNoticeAction { SHOW, WITHDRAW, NONE }
 
 object BatteryExemptionWatch {
 
+    /** How long after an app update a "still exempt" read has to wait before it is believed. */
+    const val SETTLE_AFTER_UPDATE_MS = 15L * 60L * 1_000L
+
+    /**
+     * #1636 (lead's rule on PR #2023): whether an "exempt" read may be believed yet.
+     *
+     * MIUI adds the exemption during an update and removes it seconds later (osra-security#78), so a read that
+     * lands in between is neither a recovery nor the start of a new loss. Only a regular health sample counts, and
+     * after an update only one taken at least [SETTLE_AFTER_UPDATE_MS] later. The boot and update events are the
+     * moments the flicker happens, so they never count. A "not exempt" read is always believed.
+     *
+     * @param lastUpdateAtMs when the app was last updated, or `null` on a phone that has only the first install.
+     */
+    fun heldReadCounts(regularHealthSample: Boolean, lastUpdateAtMs: Long?, nowMs: Long): Boolean {
+        if (!regularHealthSample) return false
+        val sinceUpdateMs = nowMs - (lastUpdateAtMs ?: return true)
+        // A clock set back since the update cannot measure the wait; do not hold the state open for days.
+        return sinceUpdateMs < 0L || sinceUpdateMs >= SETTLE_AFTER_UPDATE_MS
+    }
+
     /**
      * @param observedExemptBefore whether Android has ever reported `true` for this install.
      * @param androidExemptNow the current `PowerManager.isIgnoringBatteryOptimizations` read, or `null` when the
