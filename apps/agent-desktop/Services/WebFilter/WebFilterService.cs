@@ -15,6 +15,12 @@ internal sealed class WebFilterService : BackgroundService
     private static readonly TimeSpan AlertInterval = TimeSpan.FromHours(1);
     private static readonly TimeSpan BlockedSiteQuiet = TimeSpan.FromMinutes(10);
     private const int MissedProbesBeforeOpening = 3;
+    /// <summary>An update that hasn't stopped this service by then doesn't come any more.</summary>
+    internal static readonly TimeSpan LongestUpdate = TimeSpan.FromMinutes(10);
+    // The running clock, so that a changed date neither ends nor keeps it.
+    internal Func<TimeSpan> Uptime = () => TimeSpan.FromMilliseconds(Environment.TickCount64);
+    private readonly object _updateGate = new();
+    private TimeSpan? _updateSince;
 
     private readonly ILogger<WebFilterService> _log;
     private readonly LocalRuleStore _store;
@@ -30,6 +36,8 @@ internal sealed class WebFilterService : BackgroundService
     private readonly HourlyAlert _bypassed;
     private readonly HourlyAlert _cannotRun;
     private volatile bool _stoppedAnswering;
+    private volatile bool _noticeLost;
+    private int _failures;
 
     public WebFilterService(ILogger<WebFilterService> log, LocalRuleStore store, ApiClient api, AgentConfig config)
         : this(log, store, api, config, null, null)
@@ -62,6 +70,7 @@ internal sealed class WebFilterService : BackgroundService
         try
         {
             watchdog.Start();
+            LookAtEarlierStarts(DateTime.UtcNow);
             Tick(DateTime.UtcNow);
             // After the filter and beside it: what it reads is written by the accounts on this computer, and may be a lot.
             new Thread(() => CleanOldSettings(stoppingToken))
@@ -87,9 +96,22 @@ internal sealed class WebFilterService : BackgroundService
         }
     }
 
+    /// <summary>A new version that crashed again and again could tell nobody. The start that gave the internet back does.</summary>
+    internal void LookAtEarlierStarts(DateTime now)
+    {
+        if (!_config.EnforceWebFilter || _store.ServicePaused) return; // the first check takes everything away
+        var many = true;
+        Quietly(() => many = _controller.EndHoldAfterCrashes());
+        if (!many) return;
+        _log.LogError("After an update the web filter did not come on at the first starts. The rules of the update are gone");
+        _cannotRun.Raise(now);
+    }
+
     /// <summary>One check. Internal so that the whole decision can be tested without a computer's real settings.</summary>
     internal void Tick(DateTime now)
     {
+        lock (_updateGate)
+            if (_updateSince is { } since && Uptime() - since >= LongestUpdate) ForgetUpdate();
         // #2024 and the end of protection: nothing of the filter stays on the computer.
         if (!_config.EnforceWebFilter || _store.ServicePaused)
         {
@@ -115,6 +137,7 @@ internal sealed class WebFilterService : BackgroundService
             var host = Uri.TryCreate(_config.ApiBase ?? AgentConfig.ProductionApiBase, UriKind.Absolute, out var api) ? api.Host : null;
             var tampered = _controller.Enforce(_store.FilterTable(host));
             _store.FilterRunning = true;
+            _failures = 0;
             if (!tampered) _bypassed.SendAgainIfLost(now);
             else if (_bypassed.Raise(now)) _log.LogWarning("The web filter's settings were changed; they are back in place");
         }
@@ -124,11 +147,37 @@ internal sealed class WebFilterService : BackgroundService
         }
     }
 
+    /// <summary>For the updater, directly before it hands over to Windows Installer. When it throws, there may be no update.</summary>
+    internal void HoldForUpdate()
+    {
+        lock (_updateGate)
+        {
+            _controller.HoldForUpdate();
+            _updateSince = Uptime();
+        }
+    }
+
+    /// <summary>For the updater, when this service still runs after its try.</summary>
+    internal void UpdateIsOver()
+    {
+        lock (_updateGate) ForgetUpdate();
+        Wake();
+    }
+
+    private void ForgetUpdate()
+    {
+        _updateSince = null;
+        _controller.UpdateIsOver();
+    }
+
     /// <summary>The computer keeps its internet without a filter, the parent is told, and it tries again later.</summary>
     private void Fail(DateTime now, string why)
     {
         _log.LogError("The web filter cannot run; this computer is open until it can: {Reason}", why);
         Quietly(_controller.Suspend);
+        // After an update nobody can look a name up until the filter runs. One failure can be a slow start; the second one
+        // opens the computer, and only then the parent can be told.
+        if (++_failures >= 2) Quietly(_controller.EndHold);
         _store.FilterRunning = false;
         _retryAtUtc = now + RetryAfterFailure;
         _cannotRun.Raise(now);
@@ -332,6 +381,10 @@ internal sealed class WebFilterService : BackgroundService
             Body = body,
             Metadata = new Dictionary<string, object> { ["type"] = type },
         });
+        // Once, and not at every try: a computer can be without a network for days.
+        if (!arrived && !_noticeLost) _log.LogWarning("A notice to the parent did not arrive. It goes again at a later check");
+        if (arrived && _noticeLost) _log.LogWarning("The notice to the parent has arrived now");
+        _noticeLost = !arrived;
         return arrived ? Sent.Arrived : Sent.Failed;
     }
 

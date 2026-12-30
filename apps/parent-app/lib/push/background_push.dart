@@ -23,6 +23,7 @@ import '../providers/notification_levels_provider.dart'
         parseWakeNotificationLevels;
 import '../providers/server_provider.dart'
     show effectiveServerUrl, kDefaultServerUrl, kServerUrlKey;
+import '../core/phone_clock.dart';
 import 'alert_notification.dart';
 import 'local_notifier.dart';
 import 'notification_history.dart';
@@ -568,6 +569,7 @@ Future<BackgroundAlertWake> buildWake({
   final language = resolveAlertLanguage(
       prefs.getString(kAppLocaleKey), PlatformDispatcher.instance.locale);
   final l10n = lookupAppLocalizations(Locale(language));
+  final use24Hour = savedPhoneUses24Hour(prefs);
   final dio = base == null ? null : createParentDio(base);
   dio?.options
     ?..connectTimeout = const Duration(seconds: 10)
@@ -589,7 +591,7 @@ Future<BackgroundAlertWake> buildWake({
     unreadNotice: defaultTargetPlatform == TargetPlatform.iOS
         ? null
         : ({required bool sos}) => VisibleAlert.unread(l10n: l10n, sos: sos),
-    lateLine: (delivery) => lateAlertLine(delivery, l10n: l10n),
+    lateLine: (delivery) => lateAlertLine(delivery, l10n: l10n, use24Hour: use24Hour),
     appRenewsSignIn: appRenewsSignIn,
     readLevels: (jwt) async {
       if (dio == null) return WakeNotificationLevels.none;
@@ -630,6 +632,6 @@ Future<BackgroundAlertWake> buildWake({
     readShown: history.read,
     writeShown: history.record,
     toVisible: (alert) =>
-        VisibleAlert.from(alert, l10n: l10n, isEnglish: language == 'en'),
+        VisibleAlert.from(alert, l10n: l10n, isEnglish: language == 'en', use24Hour: use24Hour),
   );
 }

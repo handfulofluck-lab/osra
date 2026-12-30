@@ -513,7 +513,8 @@ describe("POST /v1/billing/google/verify", () => {
       payload: { purchaseToken: TOKEN, productId: PRODUCT },
     });
 
-    expect(res.statusCode).toBe(403);
+    expect(res.statusCode).toBe(401);
+    expect(res.json()).toEqual({ error: "session_revoked" });
     expect(play.verifySubscription).not.toHaveBeenCalled();
     expect(store.grant).not.toHaveBeenCalled();
     await app.close();

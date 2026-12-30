@@ -2,7 +2,7 @@
 # production-secrets.sh — writes production's secret VALUES straight into Secrets Manager, so none of them
 # is ever in Terraform state, a file in the repository, a log or a terminal (#766 items 1 and 3).
 #
-#   AWS_PROFILE=<management profile> ./infra/terraform/production-secrets.sh [--rotate-all]
+#   AWS_PROFILE=<management profile> ./infra/terraform/production-secrets.sh [--rotate-all | --database-url]
 #
 # Run it after base and env are applied and before the first schema phase. Without a flag it is idempotent:
 # a secret that already has a current value is left alone, so a second run changes nothing.
@@ -13,6 +13,9 @@
 # db-admin task (up.sh's schema phase) so osra_api's password matches. Rotating JWT signs every user out and
 # rotating the vault key orphans data sealed with the old one, so on a stack with users this is a planned
 # operation, never a routine one.
+# --database-url writes only the database URL again, for the address env reports now and the password that is
+# already stored. It is the step after a restore (README, "After a restore"); --rotate-all there would lose the
+# vault key, and with it everything families have sealed.
 #
 # What it writes (names from base/env outputs):
 #   jwt-secret        64 random characters
@@ -30,11 +33,15 @@ HERE="$(cd "$(dirname "$0")" && pwd)"
 # shellcheck source=lib/secret-gen.sh
 . "$HERE/lib/secret-gen.sh"
 
+# Two options at once would do the opposite of one of them, so nothing is even read.
+[ $# -le 1 ] || { echo "usage: $0 [--rotate-all | --database-url]" >&2; exit 2; }
 rotate_all=false
+only_dburl=false
 case "${1:-}" in
   "") ;;
+  --database-url) only_dburl=true ;;
   --rotate-all) rotate_all=true ;;
-  *) echo "usage: $0 [--rotate-all]" >&2; exit 2 ;;
+  *) echo "usage: $0 [--rotate-all | --database-url]" >&2; exit 2 ;;
 esac
 [ -n "${AWS_PROFILE:-}" ] || { echo "set AWS_PROFILE explicitly" >&2; exit 1; }
 export AWS_PAGER=""
@@ -47,6 +54,7 @@ want_account=$(out env allowed_account_id)
 redis_group=$(out env redis_replication_group_id)
 redis_host=$(out env redis_primary_endpoint)
 db_host=$(out env rds_endpoint | cut -d: -f1)
+db_id=$(out env rds_identifier)
 jwt_arn=$(out base jwt_secret_arn)
 vault_arn=$(out base vault_key_secret_arn)
 hmac_arn=$(out base internal_hmac_secret_arn)
@@ -58,6 +66,14 @@ dburl_arn=$(out base database_url_secret_arn)
 for v in apidb_arn token_arn redis_url_arn hmac_arn; do
   case "${!v}" in ""|null) echo "base has no $v: secrets_out_of_band must be true" >&2; exit 1 ;; esac
 done
+
+# database-url is the one value that is written again on a running stack, so its target is proven, not assumed:
+# this account, this region and base's own name for it (base/secrets.tf), with the six signs AWS adds.
+dburl_name=osra-production/database-url
+if ! [[ "$want_account" =~ ^[0-9]{12}$ && "$region" =~ ^[a-z0-9-]+$ &&
+  "$dburl_arn" =~ ^arn:aws:secretsmanager:$region:$want_account:secret:$dburl_name-[A-Za-z0-9]{6}$ ]]; then
+  echo "refusing: base's database_url_secret_arn is not $dburl_name in this account and region." >&2; exit 1
+fi
 
 # Act as the production role, and prove the account, exactly as up.sh does.
 creds=$(aws sts assume-role --role-arn "$role" --role-session-name osra-production-secrets \
@@ -79,6 +95,9 @@ if command -v cygpath >/dev/null 2>&1; then tmp=$(cygpath -m "$tmp"); fi
 
 # keep <arn>: true when the secret already has a value and this run must leave it alone.
 keep() {
+  if $only_dburl; then
+    [ "$1" != "$dburl_arn" ]; return
+  fi
   $rotate_all && return 1
   aws secretsmanager describe-secret --secret-id "$1" --query 'VersionIdsToStages' --output text 2>/dev/null | grep -q AWSCURRENT
 }
@@ -121,11 +140,25 @@ if keep "$redis_url_arn"; then echo "    redis-url: exists, unchanged"; else
   put "$redis_url_arn" "$tmp/redis_url" redis-url; fi
 
 if keep "$dburl_arn"; then echo "    database-url: exists, unchanged"; else
-  fetch "$apidb_arn" >"$tmp/apidb2"
+  target=$(aws secretsmanager describe-secret --secret-id "$dburl_arn" --query '[ARN,Name]' --output text | tr -s '[:space:]' ' ' | sed 's/ $//') || target=""
+  [ "$target" = "$dburl_arn $dburl_name" ] || { echo "refusing: AWS does not know $dburl_name under this address." >&2; exit 1; }
+  # The address must be that of the database Terraform knows, as AWS reports it now, and that one must be up.
+  live=$(aws rds describe-db-instances --db-instance-identifier "$db_id" \
+    --query 'DBInstances[0].[DBInstanceStatus,Endpoint.Address]' --output text | tr -s '[:space:]' ' ' | sed 's/ $//')
+  case "$db_host" in "$db_id".?*) ;; *) live="" ;; esac
+  if [ -z "$db_id" ] || [ "$live" != "available $db_host" ]; then
+    echo "refusing: env's database address is not the one of an available $db_id." >&2; exit 1
+  fi
+  fetch "$apidb_arn" | tr -d '\r\n' >"$tmp/apidb2"
+  [[ "$(cat "$tmp/apidb2")" =~ ^[A-Za-z0-9]{40}$ ]] || { echo "refusing: there is no usable api-db-password." >&2; exit 1; }
   # Prisma 5 verifies chain and host name only in this form (#777), and loads only the first PEM block of
   # sslcert (#919), so sslcert points at the single eu-central-1 rds-ca-rsa2048-g1 root; the host is the RDS name.
   printf 'postgresql://osra_api:%s@%s:5432/osra?schema=public&sslmode=require&sslaccept=strict&sslcert=/app/certs/rds-eu-central-1-rsa2048-g1.pem&connection_limit=10' \
     "$(cat "$tmp/apidb2")" "$db_host" >"$tmp/dburl"
-  put "$dburl_arn" "$tmp/dburl" database-url; fi
+  put "$dburl_arn" "$tmp/dburl" database-url
+  [ "$(fetch "$dburl_arn" | tr -d '\r\n')" = "$(cat "$tmp/dburl")" ] || { echo "the stored database-url is not the one just written; start nothing." >&2; exit 1; }
+  echo "    database-url: read back, it points at $db_id"; fi
+
+if $only_dburl; then echo "Done. The servers read it when they start."; exit 0; fi
 
 echo "Done. Next: the schema phase (up.sh) runs the db-admin task, which sets osra_api's password from api-db-password."

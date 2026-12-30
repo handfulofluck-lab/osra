@@ -142,15 +142,6 @@ export function callAndTextListOpen(signals: MarketSignals | null | undefined): 
   return signals.region?.trim().toUpperCase() !== "US" && zoneMarket(signals) !== "US";
 }
 
-/** [callAndTextListOpen] for a stored child. */
-export async function callAndTextListOpenFor(childId: string): Promise<boolean> {
-  const child = await prisma.child.findUnique({
-    where: { id: childId },
-    select: { family: { select: { region: true, timezone: true, timezoneSource: true } } },
-  });
-  return callAndTextListOpen(child?.family);
-}
-
 /** Neutral codes: neither says why, because the answer also reaches the child's phone. */
 export type ChildGateReason = "not_yet_available" | "monitoring_ended";
 

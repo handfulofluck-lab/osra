@@ -1,4 +1,5 @@
 using FamilyShield.Agent.Services;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using Xunit;
 
@@ -48,6 +49,162 @@ public sealed class WebFilterServiceTests : IDisposable
         _service.Tick(Now);
         Assert.True(_filter.Off);
         Assert.Empty(_api.Alerts);
+    }
+
+    // #624, an update. Mutants: end the hold with the old service; end it before the new filter answers; never end it.
+    [Fact]
+    public void TheHoldOfAnUpdateStaysUntilTheNextFilterAnswers()
+    {
+        _service.Tick(Now);
+        _service.HoldForUpdate();
+        _service.Tick(Now.AddSeconds(10)); // Windows Installer has not stopped the old service yet
+        Assert.True(_filter.Firewall.Held);
+        _filter.Controller.Suspend();
+        Assert.True(_filter.Firewall.Held);
+
+        using var next = new WebFilterService(NullLogger<WebFilterService>.Instance, _store, _api,
+            new AgentConfig { ChildId = "child-1", DeviceId = "device-1" }, _filter.NewController(out _), () => { });
+        _filter.Computer.Log.Clear();
+        _filter.Firewall.EndsRefused = 1;
+        next.Tick(Now.AddMinutes(1));
+        Assert.True(_filter.On);
+        Assert.True(_filter.Firewall.Held);
+        next.Tick(Now.AddMinutes(1).AddSeconds(10));
+        Assert.False(_filter.Firewall.Held);
+        var log = _filter.Computer.Log;
+        Assert.True(log.IndexOf("firewall on") >= 0 && log.IndexOf("firewall on") < log.IndexOf("hold off"));
+        Assert.Empty(_api.Alerts);
+    }
+
+    // Mutants: open the computer at the first failure; keep it without internet when the new filter can't run at all; tell
+    // the parent before the computer is open, or not again after that alert was lost.
+    [Fact]
+    public void AFilterThatCannotRunAfterAnUpdateOpensTheComputerAtTheSecondTry()
+    {
+        _filter.Firewall.Held = true;
+        _filter.Server.Fails = new InvalidOperationException("made up");
+        _api.HeldByUpdate = () => _filter.Firewall.Held;
+        _service.Tick(Now);
+        Assert.True(_filter.Firewall.Held);
+        _api.Alerts.Clear(); // lost: nobody could reach the server
+        _service.Tick(Now + WebFilterService.RetryAfterFailure);
+        Assert.False(_filter.Firewall.Held);
+        Assert.Equal("proxy_failed", Assert.Single(_api.Alerts).Metadata!["type"]);
+        _service.Tick(Now + 2 * WebFilterService.RetryAfterFailure);
+        Assert.Single(_api.Alerts); // that one arrived
+    }
+
+    // A new version that crashes at each start, before its second failure. Mutants: keep the count only in the process; give the
+    // internet back at the first or second start; never; open the computer and tell nobody; count without an update.
+    [Fact]
+    public void ANewVersionThatCrashesAtEachStartGivesTheInternetBackAtTheThird()
+    {
+        var starts = new UpdateStarts(_filter.Computer.Registry);
+        Assert.False(starts.Count());
+        Assert.Null(_filter.Computer.Registry.Get(UpdateStarts.KeyPath, UpdateStarts.ValueName));
+
+        _service.Tick(Now);
+        _service.HoldForUpdate();
+        _filter.Controller.Suspend();
+        _filter.Server.Fails = new InvalidOperationException("made up");
+        for (var start = 1; start <= 4; start++)
+        {
+            // As the program does it at its very start, and then a new process.
+            if (starts.Count()) _filter.Firewall.EndHold();
+            using var next = new WebFilterService(NullLogger<WebFilterService>.Instance, _store, _api,
+                new AgentConfig { ChildId = "child-1", DeviceId = "device-1" }, _filter.NewController(out _), () => { });
+            _api.Alerts.Clear();
+            next.LookAtEarlierStarts(Now.AddMinutes(start));
+            Assert.Equal(start < 3, _filter.Firewall.Held);
+            Assert.Equal(start < 3 ? 0 : 1, _api.Alerts.Count);
+            if (start == 4)
+            {
+                _filter.Server.Fails = null;
+                next.Tick(Now.AddMinutes(start));
+                Assert.True(_filter.On);
+            }
+        }
+        // The filter answered, so nothing is counted any more.
+        Assert.Null(_filter.Computer.Registry.Get(UpdateStarts.KeyPath, UpdateStarts.ValueName));
+        Assert.False(starts.TooMany);
+    }
+
+    // Whoever reads the log can see whether the parent was told. Mutants: say nothing; say it at every try.
+    [Fact]
+    public void ANoticeThatDidNotArriveIsWrittenDownOnce()
+    {
+        var log = new Lines();
+        _filter.Server.Fails = new InvalidOperationException("made up");
+        using var service = new WebFilterService(log, _store, _api,
+            new AgentConfig { ChildId = "child-1", DeviceId = "device-1" }, _filter.Controller, () => { });
+        _api.Offline = true;
+        service.Tick(Now);
+        service.Tick(Now.AddMinutes(2));
+        Assert.Equal(2, _api.Alerts.Count);
+        Assert.Single(log.Written, line => line.StartsWith("A notice to the parent did not arrive", StringComparison.Ordinal));
+        Assert.DoesNotContain("The notice to the parent has arrived now", log.Written);
+        _api.Offline = false;
+        service.Tick(Now.AddMinutes(4));
+        Assert.Single(log.Written, line => line == "The notice to the parent has arrived now");
+    }
+
+    private sealed class Lines : ILogger<WebFilterService>
+    {
+        public System.Collections.Concurrent.ConcurrentQueue<string> Written { get; } = new();
+        public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+        public bool IsEnabled(LogLevel logLevel) => true;
+        public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception,
+            Func<TState, Exception?, string> formatter) => Written.Enqueue(formatter(state, exception));
+    }
+
+    // Mutant: a count that somebody damaged counts as none, and the computer stays without internet.
+    [Fact]
+    public void ADamagedCountGivesTheInternetBack()
+    {
+        var starts = new UpdateStarts(_filter.Computer.Registry);
+        _filter.Computer.Registry.Set(UpdateStarts.KeyPath, UpdateStarts.ValueName, "made up");
+        Assert.True(starts.TooMany);
+        Assert.True(starts.Count());
+    }
+
+    // Mutant: wait for the updater's word for ever, and an update that never came leaves its rules in Windows.
+    [Fact]
+    public void AnUpdateThatNeverComesEndsAfterTenMinutes()
+    {
+        var time = TimeSpan.FromHours(3);
+        _service.Uptime = () => time;
+        _service.Tick(Now);
+        _service.HoldForUpdate();
+        time += WebFilterService.LongestUpdate - TimeSpan.FromSeconds(1);
+        _service.Tick(Now.AddMinutes(1));
+        Assert.True(_filter.Firewall.Held);
+        time += TimeSpan.FromSeconds(1);
+        _service.Tick(Now.AddMinutes(2));
+        Assert.False(_filter.Firewall.Held);
+        Assert.True(_filter.On);
+    }
+
+    // Mutants: update without a hold; hold a computer that has no filter; keep the hold when the update hasn't come.
+    [Fact]
+    public void WithoutAHoldThereIsNoUpdateAndWithoutAnUpdateNoHold()
+    {
+        _service.HoldForUpdate();
+        Assert.False(_filter.Firewall.Held);
+
+        _service.Tick(Now);
+        _filter.Firewall.HoldFails = true;
+        Assert.Throws<InvalidOperationException>(_service.HoldForUpdate);
+        _filter.Firewall.HoldFails = false;
+        _service.HoldForUpdate();
+        _service.UpdateIsOver();
+        _service.Tick(Now.AddSeconds(10));
+        Assert.False(_filter.Firewall.Held);
+
+        // The plan is paused while the update runs, or an unpaired service cleans up.
+        _service.HoldForUpdate();
+        _store.Sync(new RuleSetDto { Service = "paused", ServiceVersion = 1 });
+        _service.Tick(Now.AddSeconds(20));
+        Assert.False(_filter.Firewall.Held);
     }
 
     // Mutant: skip the event, and a pause waits for the next check.
@@ -541,6 +698,8 @@ public sealed class WebFilterServiceTests : IDisposable
     {
         public List<AlertDto> Alerts { get; } = [];
         public bool Offline { get; set; }
+        /// <summary>During the hold of an update Windows finds no server by its name.</summary>
+        public Func<bool> HeldByUpdate { get; set; } = () => false;
 
         /// <summary>While set, the answer waits until the test gives it.</summary>
         public TaskCompletionSource<bool>? Held { get; set; }
@@ -548,7 +707,7 @@ public sealed class WebFilterServiceTests : IDisposable
         public override Task<bool> PostAlert(AlertDto alert, CancellationToken ct = default)
         {
             Alerts.Add(alert);
-            return Held?.Task ?? Task.FromResult(!Offline);
+            return Held?.Task ?? Task.FromResult(!Offline && !HeldByUpdate());
         }
     }
 }

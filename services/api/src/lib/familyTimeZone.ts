@@ -4,6 +4,7 @@ import { checkActiveConsent } from "./consent.js";
 import { raiseAlertOnce, type RaiseAlertInput } from "./alerts.js";
 import { utcOffsetMinutes } from "./digestSchedule.js";
 import { getEmailSender, type EmailMessage } from "./email/index.js";
+import { MAY_READ_ALERTS } from "./push/notify.js";
 import { timeZoneCheckEmail, timeZoneProtectionEndedEmail } from "./email/templates.js";
 import { expireCommandsBeforeNewStart, expireEndedCommands } from "./deviceCommands.js";
 import { childGate, closedByTimeZone, lastNewStart, type MarketSignals } from "./marketGate.js";
@@ -67,7 +68,7 @@ export async function chooseFamilyTimeZone(input: {
       if (start && start.getTime() !== child.protectionRestartedAt?.getTime()) byBirthday.set(child.id, start);
     }
     if (closing.length > 0 && !confirmEndsProtection) {
-      const otherParents = (await tx.parent.count({ where: { familyId, id: { not: parentId } } })) > 0;
+      const otherParents = (await tx.parent.count({ where: { familyId, id: { not: parentId }, ...MAY_READ_ALERTS } })) > 0;
       return { ok: false as const, status: 409 as const, error: "timezone_closes_child" as const, children: closing.map(named), otherParents };
     }
     const family = await tx.family.update({ where: { id: familyId }, data: { timezone, timezoneSource: "parent" } });
@@ -157,7 +158,7 @@ async function mail(childId: string, message: EmailMessage): Promise<void> {
 /** The owner confirmed: every other parent is told. Names neither the zone nor the rule. */
 async function tellConfirmed(familyId: string, children: NamedChild[], ownerId: string): Promise<void> {
   const others = await prisma.parent
-    .findMany({ where: { familyId, id: { not: ownerId } }, select: { email: true } }).catch(() => []);
+    .findMany({ where: { familyId, id: { not: ownerId }, ...MAY_READ_ALERTS }, select: { email: true } }).catch(() => []);
   for (const child of children) {
     const { id, displayName } = child;
     await notify(familyId, child, {
@@ -196,7 +197,7 @@ async function tellOnAgain(familyId: string, children: NamedChild[]): Promise<vo
  * is true for all of them; the app shows the owner the question instead, and only the owner's email asks.
  */
 async function askToCheck(familyId: string, children: NamedChild[], timezone: string): Promise<void> {
-  const parents = await prisma.parent.findMany({ where: { familyId }, select: { email: true, role: true } }).catch(() => []);
+  const parents = await prisma.parent.findMany({ where: { familyId, ...MAY_READ_ALERTS }, select: { email: true, role: true } }).catch(() => []);
   for (const child of children) {
     const { id, displayName } = child;
     await notify(familyId, child, {

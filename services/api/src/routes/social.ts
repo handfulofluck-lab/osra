@@ -2,8 +2,8 @@ import type { FastifyInstance, FastifyRequest } from "fastify";
 import type { Prisma } from "@prisma/client";
 import { z } from "zod";
 import { prisma } from "../db.js";
-import { messageTimeOf, normalizeSocialDirection, recordFlaggedSocialAlert, showLateRead, socialContactKey } from "../lib/socialAlertWindow.js";
-import { applyVoteMute, findActiveMute, mayMute, muteKindForVote, templateHash, undoVoteMutes } from "../lib/senderMute.js";
+import { countsItsLines, isRealName, messageTimeOf, normalizeSocialDirection, recordFlaggedSocialAlert, showLateRead, socialContactKey } from "../lib/socialAlertWindow.js";
+import { findActiveMute, mayMute, saveFeedbackVote, templateHash, withdrawFeedbackVote } from "../lib/senderMute.js";
 import {
   decryptSocialContext,
   encryptSocialContext,
@@ -15,7 +15,6 @@ import {
   socialMessageContextEnabled,
   verifyContextReceipt,
 } from "../lib/socialMessageContext.js";
-import { writeSocialEventFeedback } from "../lib/socialFeedback.js";
 import { deleteTrainingFeedbackForVote, lockTrainingParent, syncTrainingFeedbackSample } from "../lib/trainingFeedback.js";
 import { registerRawBodyParser, authenticateInternalRequest } from "../lib/internalAuth.js";
 import {
@@ -31,6 +30,7 @@ import {
   type Severity,
   type Verdict,
 } from "../lib/aiEngine.js";
+import { messageChecksOn } from "../lib/socialMonitoringMap.js";
 import { checkActiveConsent } from "../lib/consent.js";
 import { CONSENT_PERIOD_ENDED, CONSENT_PERIOD_MAX_CHARS, fromEndedPeriod, loadConsentPeriod } from "../lib/consentPeriod.js";
 import { chatCheckAvailability } from "../lib/marketGate.js";
@@ -91,6 +91,8 @@ const ScanSchema = z.object({
   secondCopy: z.boolean().optional().default(false),
   /** #1708: classify the line even when its direction is unavailable or unrecognized. */
   direction: z.unknown().transform(normalizeSocialDirection),
+  /** #1575: boolean reported by Full SMS from the raw sender address; omitted/null when absent. */
+  senderIsService: z.boolean().nullish().transform((v) => (typeof v === "boolean" ? v : null)),
   /** ADR-0076 (#1981): the permission a Play preview was read under. Ignored for everything else. */
   previewToken: z.string().max(128).optional(),
   /** The settings period the line was captured in, as the phone got it with its rules. */
@@ -330,6 +332,9 @@ function repeatedMessage(event: { severity: string; concernTypes: string[] }): S
   return { ok: true, flagged: true, severity: event.severity as Severity, concernTypes: event.concernTypes, repeated: true };
 }
 
+/** Final for the phone: it deletes the line and never sends it again. */
+const SWITCHED_OFF: ScanItemResult = { ok: false, reason: "social_monitoring_disabled", status: 403 };
+
 const UNFINISHED: ScanItemResult = { ok: false, reason: UPLOAD_UNFINISHED, status: 503 };
 
 /** The claim of the item being scanned, for the code that has to give it back. */
@@ -360,13 +365,15 @@ async function scanOne(input: unknown, device: ScanDevice, log?: FastifyRequest[
 async function scanItem(input: unknown, device: ScanDevice, holder: ClaimHolder, log: FastifyRequest["log"] | undefined, batchDeadline: number, requestFlavour?: string): Promise<ScanItemResult> {
   const parsed = ScanSchema.safeParse(input);
   if (!parsed.success) return { ok: false, reason: "invalid_item", status: 400, body: { error: parsed.error.flatten() } };
-  const { childId, deviceId, app: appName, contact, text, source, contactUncertain, secondCopy, direction, previewToken, consentPeriod, messageAt, messageIndex, capturedAgoMs, maybeReadWithinMs } = parsed.data;
+  const { childId, deviceId, app: appName, contact, text, source, contactUncertain, secondCopy, direction, senderIsService, previewToken, consentPeriod, messageAt, messageIndex, capturedAgoMs, maybeReadWithinMs } = parsed.data;
   holder.eventId = parsed.data.eventId ?? undefined;
   const isSmsApp = appName.trim().toLowerCase() === "sms";
   const isSmsSource = source === "sms";
   if (isSmsApp !== isSmsSource) {
     return { ok: false, reason: "invalid_sms_source", status: 400 };
   }
+  // #1575: only the authenticated Full SMS source inspects raw carrier addresses; ignore on non-SMS sources.
+  const effectiveSenderIsService = isSmsSource ? senderIsService : null;
 
   if (device) {
     if (device.childId !== childId) return { ok: false, reason: "cross_child_forbidden", status: 400 };
@@ -375,13 +382,12 @@ async function scanItem(input: unknown, device: ScanDevice, holder: ClaimHolder,
 
   // The family's zone rides the lookup the route already does, so the day key costs no second query.
   const allChildren = stagingAiAllChildrenEnabled();
-  const crossAppQa = allChildren || (stagingQaModelEnabled() && process.env.OSRA_STAGING_QA_ANDROID_SOURCES === "1");
   const contextEnabled = socialMessageContextEnabled();
   const child = await prisma.child.findUnique({
     where: { id: childId },
     include: {
       family: { select: { timezone: true, region: true, timezoneSource: true } },
-      ruleSet: (crossAppQa || contextEnabled || isSmsApp) && { select: { socialMonitoring: true } },
+      ruleSet: { select: { socialMonitoring: true } },
     },
   });
   if (!child) return { ok: false, reason: "child_not_found", status: 404 };
@@ -399,17 +405,20 @@ async function scanItem(input: unknown, device: ScanDevice, holder: ClaimHolder,
   // #1372: refused before any analysis, counter or storage. The reason is the one agents already treat as
   // final, so the phone deletes the queued text instead of retrying it.
   if (!chatCheckAvailability(child.family).available) {
-    return { ok: false, reason: "social_monitoring_disabled", status: 403 };
+    return SWITCHED_OFF;
   }
-  // osra-security#113 (#1435): enforce the effective SMS monitoring switch at the scan boundary
-  // (single and batch) before any analyzer, localKeywordCheck, usage counter, vault write, or alert.
-  if (isSmsApp && !isSocialMonitoringAppEnabled(child.ruleSet?.socialMonitoring, "sms")) {
-    return { ok: false, reason: "social_monitoring_disabled", status: 403 };
-  }
+  // The parent's switch for the app decides for every message, also for one the phone read before it heard of the
+  // change. Asked before any analyzer, localKeywordCheck, usage counter, vault write or alert, for a single item and
+  // for each item of a batch, and again before the alert. An SMS needs a stored "on" (osra-security#113, #1435); a chat
+  // app without a stored choice is on, as the Parent app shows it. A Play preview has its own check below.
+  const isPlayPreview = previewSwitchesApply({ source, storedFlavour: device?.clientFlavour, requestFlavour });
+  const switchedOff = (ruleSet: { socialMonitoring?: unknown } | null | undefined): boolean => isSmsApp
+    ? !isSocialMonitoringAppEnabled(ruleSet?.socialMonitoring, "sms")
+    : !isPlayPreview && !messageChecksOn(ruleSet, appName);
+  if (switchedOff(child.ruleSet)) return SWITCHED_OFF;
 
   // ADR-0090 (#1981): a message preview from the Play edition needs every condition in lib/incomingPreviews.ts and the
   // current permission token. All of it is read from the server's own records. Checked before any analyzer, usage counter, vault write or alert, for a single item and for each item of a batch.
-  const isPlayPreview = previewSwitchesApply({ source, storedFlavour: device?.clientFlavour, requestFlavour });
   const previewRefusal = async () => isPlayPreview
     ? previewUploadRefusal(await loadPreviewPermission(childId), { deviceId: device?.id, app: appName, token: previewToken })
     : null;
@@ -516,10 +525,17 @@ async function scanItem(input: unknown, device: ScanDevice, holder: ClaimHolder,
     return { ok: true, flagged: false, severity: "info", concernTypes: [] };
   }
 
-  // The model call above can take seconds. A switch turned off or consent withdrawn meanwhile wins: nothing about
-  // this preview is stored and no alert is raised.
+  // The model call above can take seconds. A switch turned off meanwhile wins, and for a Play preview so does consent
+  // withdrawn meanwhile: nothing about this message is stored and no alert is raised.
   const refusedAfter = await previewRefusal();
   if (refusedAfter) return previewRefused(refusedAfter, childId);
+  if (!isPlayPreview) {
+    const latest = await prisma.child.findUnique({
+      where: { id: childId }, select: { ruleSet: { select: { socialMonitoring: true } } },
+    });
+    if (!latest) return { ok: false, reason: "child_not_found", status: 404 };
+    if (switchedOff(latest.ruleSet)) return SWITCHED_OFF;
+  }
 
   // The snippet vault always records flagged messages; alerts are throttled separately.
   const previewCipher = encryptSnippet(cutPreview(text));
@@ -531,6 +547,7 @@ async function scanItem(input: unknown, device: ScanDevice, holder: ClaimHolder,
     contact,
     contactUncertain,
     direction,
+    ...(effectiveSenderIsService !== null ? { senderIsService: effectiveSenderIsService } : {}),
     ...(isPlayPreview ? { origin: PLAY_PREVIEW_ORIGIN } : {}),
     severity: verdict.severity,
     previewCipher,
@@ -547,6 +564,7 @@ async function scanItem(input: unknown, device: ScanDevice, holder: ClaimHolder,
     ...aiStatusColumns(aiStatus),
     ...(replay ? { replayKey: replay } : {}),
     ...messageTimes(messageAt, capturedAgoMs),
+    ...(source === "notification" && device && isRealName(contact, appName) ? { noticeDeviceId: device.id } : {}),
   };
   const store = () => receipt || claim ? prisma.$transaction(async (tx) => {
     const created = await tx.socialEvent.create({ data: eventData });
@@ -614,8 +632,13 @@ async function scanItem(input: unknown, device: ScanDevice, holder: ClaimHolder,
 
   const category = GAMING_APPS.has(appName.toLowerCase()) ? "gaming_chat" : "social_concern";
   const attribution = ai.providers && flaggedProviders(ai.providers);
-  // Only for a line from an open chat: that is where the phone reads a message again.
-  if (typeof maybeReadWithinMs === "number" && source === "screen" && event?.id) {
+  // Only for a line from an open chat: that is where the phone reads a message again. WhatsApp says itself whether it may
+  // have read the line before; for every other app the message its notification told is asked (ADR-0096 §8).
+  // The app decides, not the phone's number: from another app that number is ignored (osra-security#283).
+  const readBefore = countsItsLines(appName)
+    ? (typeof maybeReadWithinMs === "number" ? { maybeReadWithinMs } : undefined)
+    : (device ? { usesNoticeOf: { deviceId: device.id, writtenAt: event?.writtenAt ?? null } } : undefined);
+  if (readBefore && source === "screen" && event?.id) {
     let shownOnly = false;
     try {
       shownOnly = await showLateRead({
@@ -628,7 +651,7 @@ async function scanItem(input: unknown, device: ScanDevice, holder: ClaimHolder,
         secondCopy,
         templateHash: templateHash(childId, text),
         capturedAt: event.capturedAt ?? null,
-        maybeReadWithinMs,
+        ...readBefore,
         flaggedDirection: direction,
         severity: verdict.severity,
         concernTypes: verdict.concernTypes,
@@ -653,6 +676,7 @@ async function scanItem(input: unknown, device: ScanDevice, holder: ClaimHolder,
     appName,
     contact,
     contactUncertain,
+    senderIsService: effectiveSenderIsService,
     secondCopy,
     text,
     source,
@@ -998,6 +1022,7 @@ export async function socialRoutes(app: FastifyInstance) {
       app?: string;
       contact?: string;
       contactUncertain?: boolean;
+      senderIsService?: boolean | null;
       templateHash?: string;
       origin?: string | null;
       previewCipher?: string;
@@ -1011,66 +1036,25 @@ export async function socialRoutes(app: FastifyInstance) {
       path: string | null;
       child?: { id?: string; familyId?: string } | null;
     } }).socialEvent;
-    const where = { socialEventId_parentId: { socialEventId: event.id, parentId } };
-    const existing = await prisma.socialEventFeedback.findUnique({
-      where,
-      include: { parent: { select: { displayName: true } } },
-    });
-    const verdictUnchanged = existing?.verdict === parsed.data.verdict;
-    const parent = verdictUnchanged
-      ? null
-      : await prisma.parent.findUnique({ where: { id: parentId }, select: { familyId: true } });
-    let feedbackRow = existing;
-    if (!verdictUnchanged) {
-      await writeSocialEventFeedback({
-        socialEventId: event.id,
-        parentId,
-        verdict: parsed.data.verdict,
-        modelVersion: event.modelVersion,
-        topCategory: event.topCategory,
-      });
-      feedbackRow = await prisma.socialEventFeedback.findUniqueOrThrow({
-        where,
-        include: { parent: { select: { displayName: true } } },
-      });
-    }
-    if (!feedbackRow) throw new Error("feedback_write_failed");
     const childId = event.childId ?? event.child?.id;
-    const familyId = event.child?.familyId ?? parent?.familyId ?? (req.user as { familyId?: string }).familyId;
-    // #1531: the vote is also the mute control. "Not concerning" mutes per the ruling (business sender
-    // until undone, a person's template for seven days); "Concerning" removes what it muted, which is the
-    // undo path the parent reaches from the alert.
-    //
-    // The response reports what the vote actually applied, so the parent can be told the truth (#1531
-    // follow-up, Claude 6 Dec): a business sender is "sender_muted", a person's template is
-    // "template_suppressed", and a vote that wrote no mute is "no_mute". A "Concerning" vote is the undo,
-    // not a mute, so it returns null rather than inventing a fourth kind. The default is set by verdict
-    // before the sender guard: an event with no sender label still wrote nothing and must say so.
-    let mute: { kind: "sender_muted" | "template_suppressed" | "no_mute" } | null =
-      parsed.data.verdict === "not_concerning" ? { kind: "no_mute" } : null;
-    if (childId && familyId && event.contact) {
-      // The ingest key includes the uncertain flag; deriving it without it wrote a mute nothing ever
-      // looked up (Ahmed S1 note 1), so the vote uses the event's own flag.
-      const senderKey = socialContactKey(childId, event.contact, process.env, event.contactUncertain === true);
-      if (parsed.data.verdict === "not_concerning") {
-        if (mayMute(event.severity, event.concernTypes ?? [])) {
-          // Only the authenticated SMS source may create a permanent sender mute (osra-security#121).
-          const kind = muteKindForVote(event.app ?? "", event.contact);
-          const applied = await applyVoteMute({
-            familyId,
-            childId,
-            senderKey,
-            kind,
-            app: event.app ?? "",
-            templateHash: event.templateHash ?? "",
-          });
-          // A personal mute with no usable template applies nothing, so it must not claim to have muted.
-          if (applied) mute = { kind: kind === "business" ? "sender_muted" : "template_suppressed" };
-        }
-      } else {
-        await undoVoteMutes({ childId, senderKey, app: event.app ?? "" });
-      }
+    let familyId = event.child?.familyId ?? (req.user as { familyId?: string }).familyId;
+    if (!familyId) {
+      const parent = await prisma.parent.findUnique({ where: { id: parentId }, select: { familyId: true } });
+      familyId = parent?.familyId;
     }
+    // #1531 / #1575: save the vote and apply/undo the mute atomically inside ONE transaction under
+    // the same lock order as DELETE /events/:id/feedback (parent lock first, exact-mute advisory lock
+    // second), so concurrent save and withdrawal cannot leave a mute standing without a vote.
+    const { feedbackRow, verdictUnchanged, mute } = await saveFeedbackVote(
+      {
+        event: { ...event, childId },
+        parentId,
+        familyId,
+        verdict: parsed.data.verdict,
+      },
+      prisma,
+      { lockParent: lockTrainingParent },
+    );
     if (childId && familyId && event.previewCipher) {
       await syncTrainingFeedbackSample({
         socialEventId: event.id,
@@ -1097,12 +1081,29 @@ export async function socialRoutes(app: FastifyInstance) {
 
   app.delete("/events/:id/feedback", { preHandler: [requireParent, feedbackWriteGuard, feedbackFamilyGuard] }, async (req) => {
     const parentId = (req.user as { sub: string }).sub;
-    const event = (req as unknown as { socialEvent: { id: string } }).socialEvent;
-    await prisma.$transaction(async (tx) => {
-      if (!(await lockTrainingParent(parentId, tx))) throw new Error("parent_not_found");
-      await tx.socialEventFeedback.deleteMany({ where: { socialEventId: event.id, parentId } });
-      await deleteTrainingFeedbackForVote(event.id, parentId, tx);
-    });
+    const event = (req as unknown as { socialEvent: {
+      id: string;
+      childId?: string;
+      app?: string;
+      contact?: string;
+      contactUncertain?: boolean;
+      senderIsService?: boolean | null;
+      templateHash?: string;
+      concernTypes?: string[];
+      severity?: string;
+      child?: { id?: string } | null;
+    } }).socialEvent;
+    await withdrawFeedbackVote(
+      {
+        event: { ...event, childId: event.childId ?? event.child?.id },
+        parentId,
+      },
+      prisma,
+      {
+        lockParent: lockTrainingParent,
+        deleteTraining: deleteTrainingFeedbackForVote,
+      },
+    );
     return { feedback: null, latestFeedback: await latestFeedback(event.id) };
   });
 
@@ -1136,6 +1137,7 @@ export async function socialRoutes(app: FastifyInstance) {
         contact: row.contact,
         contactUncertain: row.contactUncertain ?? false,
         flaggedDirection: row.direction ?? null,
+        senderIsService: (row as { senderIsService?: boolean | null }).senderIsService ?? null,
         severity: row.severity,
         preview: decryptSnippet(row.previewCipher),
         ...(context.before.length > 0 ? { contextBefore: context.before } : {}),

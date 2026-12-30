@@ -74,15 +74,15 @@ void main() {
 
   test('both times are the family\'s, with the zone named', () {
     String first(String code, [Map<String, dynamic> params = const {}]) => body(code, params).split('\n\n').first;
-    expect(first('en'), contains('between 27 Dec 2026, \u206602:30\u2069 (\u2066Asia/Dubai\u2069) and 27 Dec 2026, \u206613:05\u2069 (\u2066Asia/Dubai\u2069)'));
+    expect(first('en'), contains('between 27 Dec 2026, \u206802:30\u2069 (\u2066Asia/Dubai\u2069) and 27 Dec 2026, \u206813:05\u2069 (\u2066Asia/Dubai\u2069)'));
     // "day" stands before each time, so the name of the day follows.
-    expect(first('ar'), contains('بين يوم الأحد 27 ديسمبر 2026 في \u206602:30\u2069 بتوقيت \u2066Asia/Dubai\u2069'));
+    expect(first('ar'), contains('بين يوم الأحد 27 ديسمبر 2026 في \u206802:30\u2069 بتوقيت \u2066Asia/Dubai\u2069'));
     for (final code in kSupportedLanguageCodes) {
-      expect(first(code), contains('\u206602:30\u2069'), reason: code);
-      expect(first(code), contains('\u206613:05\u2069'), reason: code);
+      expect(first(code), contains(code == 'id' ? '\u206802.30\u2069' : '\u206802:30\u2069'), reason: code);
+      expect(first(code), contains(code == 'id' ? '\u206813.05\u2069' : '\u206813:05\u2069'), reason: code);
       expect(first(code), isNot(matches(RegExp('[٠-٩۰-۹]'))), reason: code);
     }
-    expect(first('en', {'timeZone': 'Not/AZone'}), contains('26 Dec 2026, \u206622:30\u2069 (\u2066UTC\u2069)'));
+    expect(first('en', {'timeZone': 'Not/AZone'}), contains('26 Dec 2026, \u206822:30\u2069 (\u2066UTC\u2069)'));
   });
 
   test('a line the server leaves out stays out', () {
