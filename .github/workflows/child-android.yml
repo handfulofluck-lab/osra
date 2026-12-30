@@ -690,6 +690,7 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           KEPT: child-update-test-${{ needs.update-test-gate.outputs.commit }}
         run: |
+          trap 'echo "::error::The file or its hash may be only half kept. Both commits are stopped. Start, delete and upload nothing, and write on osra#2481."' ERR
           mkdir "$RUNNER_TEMP/kept"
           cp "$STAGING_APK_OUT" "$RUNNER_TEMP/kept/$KEPT.apk"
           (cd "$RUNNER_TEMP/kept" && sha256sum "$KEPT.apk" | tee "$KEPT.sha256")

@@ -2883,8 +2883,11 @@ Sat 2 Jan 2027, 18:00 UAE. The stable channel, the promotion and Google Play sta
    one (`com.osratech.child.full`), so it is paired anew.
 5. The second run's file reaches the phone only over the air.
 
+6. Before the second run, compare by hand the kept first APK, its `.sha256` file and the hash in the first run's log.
+
 A run that fails before "Keep this exact file and its hash" can be started again as a new run. After that step the
-commit counts as used. `node --test scripts/check-child-update-test.mjs` runs every refusal and the job's own
+commit counts as used. **If that step fails, or a run says that a kept file is missing, unfinished or unclear, both
+commits are stopped.** Then do nothing: start no run, delete no file, upload no file, and write on osra#2481. `node --test scripts/check-child-update-test.mjs` runs every refusal and the job's own
 condition. After the test, remove the file, its script and the gate job.
 
 ### Self-update status in the capability report (#1684)

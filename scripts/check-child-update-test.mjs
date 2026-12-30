@@ -24,13 +24,13 @@ function step(text, name) {
   return rest.split(/\n      (?:- |#)/)[0];
 }
 
-function ask({ kept = [], onMain = [A, B], ordered = true, passed = [A, B], ...run } = {}) {
+function ask({ kept = [], unclear = [], onMain = [A, B], ordered = true, passed = [A, B], ...run } = {}) {
   const input = {
     passText: PASS, commit: A, phones: "1", versionCode: "", event: "workflow_dispatch",
     ref: "refs/heads/main", mainSha: MAIN, attempt: "1", now: Date.parse(END) - 1, ...run,
   };
   return decide(input, {
-    isKept: (commit) => kept.includes(commit),
+    kept: (commit) => (unclear.includes(commit) ? "unclear" : kept.includes(commit) ? "complete" : "none"),
     contains: (newer, older) => (newer === MAIN ? onMain.includes(older) : ordered && newer === B && older === A),
     testsPassed: (commit) => passed.includes(commit),
   });
@@ -51,6 +51,10 @@ test("everything else is refused", () => {
     ["the second commit twice", { commit: B, kept: [A, B] }, /already used/],
     ["the first commit after the second", { kept: [B] }, /second commit was already used/],
     ["the second commit first", { commit: B }, /first commit comes first/],
+    ["the first commit, its own file half kept", { unclear: [A] }, /both commits are stopped/],
+    ["the second commit, the first file half kept", { commit: B, unclear: [A] }, /both commits are stopped/],
+    ["the first commit, the second file half kept", { unclear: [B] }, /both commits are stopped/],
+    ["the second commit, its own file half kept", { commit: B, kept: [A], unclear: [B] }, /both commits are stopped/],
     ["exactly at the end", { now: Date.parse(END) }, /has ended/],
     ["after the end", { now: Date.parse(END) + 1 }, /has ended/],
     ["an unreadable clock", { now: NaN }, /has ended/],
@@ -87,12 +91,9 @@ test("an incomplete pass file publishes nothing", () => {
 
 test("no answer from GitHub is a refusal, never a yes", () => {
   const facts = (answer) => githubFacts("o/r", () => answer);
-  assert.throws(() => facts({}).isKept(A), /no clear answer/);
-  assert.throws(() => facts({ assets: [] }).isKept(A), /no clear answer/);
-  const held = (name) => facts({ assets: [{ name: "latest.json" }, { name }] });
-  assert.equal(held(`${keptName(B)}.apk`).isKept(A), false);
-  assert.equal(held(`${keptName(A)}.apk`).isKept(A), true);
-  assert.equal(held(`${keptName(A)}.sha256`).isKept(A), true);
+  assert.throws(() => facts({}).kept(A), /no clear answer/);
+  assert.throws(() => facts({ assets: [] }).kept(A), /no clear answer/);
+  assert.throws(() => facts({ assets: [{}] }).kept(A), /no clear answer/);
   assert.equal(facts({}).contains(MAIN, A), false);
   assert.equal(facts({ status: "diverged" }).contains(MAIN, A), false);
   assert.equal(facts({ status: "behind" }).contains(MAIN, A), false);
@@ -111,6 +112,49 @@ test("no answer from GitHub is a refusal, never a yes", () => {
     passText: PASS, commit: A, phones: "1", versionCode: "", event: "workflow_dispatch",
     ref: "refs/heads/main", mainSha: MAIN, attempt: "1", now: 0,
   }, githubFacts("o/r", () => { throw new Error("offline"); })), /offline/);
+});
+
+test("only a whole first pair opens the second commit, and any half or unclear pair stops both (osra#2481)", () => {
+  // Mutants: accept one file, a name that only starts alike, an unfinished upload or an empty file.
+  const file = (commit, ending, change = {}) => ({ name: keptName(commit) + ending, state: "uploaded", size: 9, ...change });
+  const outcome = (commit, assets) => {
+    const github = (path) => {
+      if (path.includes("/releases/")) return { assets: [{ name: "latest.json", state: "uploaded", size: 9 }, ...assets] };
+      if (path.includes("/compare/")) return { status: "ahead" };
+      return { check_runs: [{ name: "child-android", app: { slug: "github-actions" }, conclusion: "success" }] };
+    };
+    try {
+      return decide({
+        passText: PASS, commit, phones: "1", versionCode: "", event: "workflow_dispatch",
+        ref: "refs/heads/main", mainSha: MAIN, attempt: "1", now: 0,
+      }, githubFacts("o/r", github)) && "go";
+    } catch (error) {
+      return error.message.includes("both commits are stopped") ? "stop" : "no";
+    }
+  };
+  const [apk, hash] = [file(A, ".apk"), file(A, ".sha256")];
+  const second = [file(B, ".apk"), file(B, ".sha256")];
+  const rows = [
+    ["nothing kept", [], "go", "no"],
+    ["the whole first pair", [apk, hash], "no", "go"],
+    ["the whole first pair, other order", [hash, apk], "no", "go"],
+    ["both pairs", [apk, hash, ...second], "no", "no"],
+    ["only the second pair", second, "no", "no"],
+    ["the APK alone", [apk], "stop", "stop"],
+    ["the hash alone", [hash], "stop", "stop"],
+    ["another ending", [file(A, ".txt")], "stop", "stop"],
+    ["a longer APK name", [file(A, ".apk.1"), hash], "stop", "stop"],
+    ["a longer hash name", [apk, file(A, ".sha256.1")], "stop", "stop"],
+    ["a third file beside the pair", [apk, hash, file(A, "-2.apk")], "stop", "stop"],
+    ["half of the second pair", [apk, hash, second[0]], "stop", "stop"],
+  ];
+  for (const change of [{ state: "starter" }, { state: undefined }, { size: 0 }, { size: undefined }, { size: "9" }]) {
+    rows.push([`APK ${JSON.stringify(change)}`, [file(A, ".apk", change), hash], "stop", "stop"]);
+    rows.push([`hash ${JSON.stringify(change)}`, [apk, file(A, ".sha256", change)], "stop", "stop"]);
+  }
+  for (const [name, assets, first, then] of rows) {
+    assert.deepEqual([outcome(A, assets), outcome(B, assets)], [first, then], name);
+  }
 });
 
 test("the committed pass ends on Sat 2 Jan 2027 at 18:00 UAE at the latest", () => {
@@ -201,6 +245,7 @@ test("the file is checked again and kept with its hash before it is published, a
   // Mutant: add `--clobber`, and one commit can be published twice.
   assert.equal([...keep.matchAll(/gh release upload staging-child-test /g)].length, 2);
   assert.doesNotMatch(keep, /clobber|staging-child-latest/);
+  assert.match(keep, /trap 'echo "::error::[^"]*Start, delete and upload nothing, and write on osra#2481[^"]*"' ERR/);
   assert.match(step(publish, "The update test may still go on"), /child-update-test\.mjs recheck/);
   const after = step(publish, "The stable channel did not move");
   assert.match(after, /if: always\(\)/);

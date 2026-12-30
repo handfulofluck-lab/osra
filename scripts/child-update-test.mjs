@@ -13,7 +13,7 @@ const SHA = /^[0-9a-f]{40}$/;
 
 const TEST_RELEASE = "staging-child-test";
 
-/** The name of a commit's kept file in the test release. Its existence is the record that the commit was used. */
+/** The name, without its ending, of a commit's two kept files in the test release: `.apk` and `.sha256`. */
 export function keptName(commit) {
   return `child-update-test-${commit}`;
 }
@@ -35,7 +35,7 @@ export function parsePass(text) {
 
 /**
  * Throws unless this run may publish `commit` now.
- * `facts.isKept(commit)`, `facts.contains(newer, older)` and `facts.testsPassed(commit)` ask GitHub and throw when
+ * `facts.kept(commit)` ("none", "complete" or "unclear"), `facts.contains(newer, older)` and `facts.testsPassed(commit)` ask GitHub and throw when
  * there is no clear answer.
  */
 export function decide({ passText, commit, phones, versionCode, event, ref, mainSha, attempt, now }, facts) {
@@ -48,9 +48,15 @@ export function decide({ passText, commit, phones, versionCode, event, ref, main
   if (!(now < pass.endsAt)) throw new Error("the update test has ended");
   const turn = pass.commits.indexOf(commit);
   if (turn === -1) throw new Error("this commit is not named in the pass");
-  if (facts.isKept(commit)) throw new Error("this commit was already used");
-  if (turn === 0 && facts.isKept(pass.commits[1])) throw new Error("the second commit was already used");
-  if (turn === 1 && !facts.isKept(pass.commits[0])) throw new Error("the first commit comes first");
+  // Anything but a clean "none" or a whole pair stops both commits: the first file and its hash must be safe
+  // before the second run, and a half-kept file is no proof of what was published.
+  const kept = pass.commits.map((named) => facts.kept(named));
+  if (!kept.every((state) => state === "none" || state === "complete")) {
+    throw new Error("a kept file or its hash is missing, unfinished or unclear, so both commits are stopped. Start, delete and upload nothing, and write on osra#2481");
+  }
+  if (kept[turn] === "complete") throw new Error("this commit was already used");
+  if (turn === 0 && kept[1] === "complete") throw new Error("the second commit was already used");
+  if (turn === 1 && kept[0] !== "complete") throw new Error("the first commit comes first");
   if (!facts.contains(mainSha, commit)) throw new Error("this commit is not on main");
   if (!facts.contains(pass.commits[1], pass.commits[0])) throw new Error("the second commit must contain the first");
   if (!facts.testsPassed(commit)) throw new Error("the Android suite did not pass on this commit");
@@ -68,11 +74,16 @@ function api(path) {
 /** The three questions, asked through `ask(path)`, which returns GitHub's JSON or throws. */
 export function githubFacts(repo, ask = api) {
   return {
-    isKept(commit) {
+    kept(commit) {
       const { assets } = ask(`repos/${repo}/releases/tags/${TEST_RELEASE}`);
       // The release always holds the published file and its manifest, so an empty list is not an answer.
       if (!Array.isArray(assets) || assets.length === 0) throw new Error("GitHub gave no clear answer about kept files");
-      return assets.some(({ name }) => name.startsWith(keptName(commit)));
+      if (!assets.every((asset) => typeof asset?.name === "string")) throw new Error("GitHub gave no clear answer about kept files");
+      const found = assets.filter(({ name }) => name.includes(keptName(commit)));
+      if (found.length === 0) return "none";
+      const whole = [".apk", ".sha256"].every((ending) => found.some(({ name, state, size }) =>
+        name === keptName(commit) + ending && state === "uploaded" && Number.isInteger(size) && size > 0));
+      return whole && found.length === 2 ? "complete" : "unclear";
     },
     contains(newer, older) {
       // Page 2 leaves out the changed files. With them the answer is several MB for two commits a day apart.
