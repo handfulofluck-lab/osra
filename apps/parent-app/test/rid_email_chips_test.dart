@@ -32,7 +32,7 @@ void main() {
             'emails': initialEmails,
             'recipients': const [],
           },
-      'PUT /v1/digests/prefs': (_) => {'ok': true},
+      'PUT /v1/digests/prefs': (req) => req.body,
       'GET /v1/family/me': (_) => {
             'family': {'id': 'fam-1', 'name': 'Demo', 'region': 'US', 'timezone': 'Asia/Dubai', 'children': []},
           },

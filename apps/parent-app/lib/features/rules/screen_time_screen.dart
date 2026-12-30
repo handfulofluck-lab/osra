@@ -11,6 +11,7 @@ import '../../l10n/l10n.dart';
 import '../../providers/auth_provider.dart';
 import '../../providers/clock_provider.dart';
 import '../../providers/controls_provider.dart';
+import '../../providers/extra_time_hold.dart';
 import '../../providers/family_provider.dart';
 import '../children/child_platform.dart' show noDeviceSendsMinutes;
 import '../dashboard/home_p07_screen.dart'
@@ -112,13 +113,6 @@ class _ScreenTimeScreenState extends ConsumerState<ScreenTimeScreen> {
   /// #1677 (Claude 23:01): "Rest of today" is a 1440 bonus on the existing route, held for the same
   /// undo window as the home card's extras before it is sent.
   bool _restOfTodayPending = false;
-  Timer? _restOfTodayTimer;
-
-  @override
-  void dispose() {
-    _restOfTodayTimer?.cancel();
-    super.dispose();
-  }
   int? _lastWeekendLimited;
 
   /// Holds the rest-of-today grant behind an Undo, the same shape as the home card's extras.
@@ -128,26 +122,33 @@ class _ScreenTimeScreenState extends ConsumerState<ScreenTimeScreen> {
     // The parent chose this child. Picking another one during the hold must not move the extra time.
     final childId = _childId;
     setState(() => _restOfTodayPending = true);
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(SnackBar(
-        duration: const Duration(seconds: 4),
-        content: Text(l10n.stRestOfTodayHold),
-        action: SnackBarAction(
-          label: l10n.undo,
-          onPressed: () {
-            _restOfTodayTimer?.cancel();
-            if (mounted) setState(() => _restOfTodayPending = false);
-          },
-        ),
-      ));
-    _restOfTodayTimer = Timer(const Duration(seconds: 4), () async {
-      if (!mounted) return;
-      setState(() => _restOfTodayPending = false);
-      // _grant owns the messaging: on failure it shows the error and this line never appears, and on
-      // success it shows the rest-of-today sentence instead of "+1440 minutes".
-      await _grant(kNoLimitMinutes, childId: childId, successLine: l10n.homeBonusRestOfTodayGranted);
-    });
+    final messenger = ScaffoldMessenger.of(context)..hideCurrentSnackBar();
+    final undoBar = messenger.showSnackBar(SnackBar(
+      duration: const Duration(seconds: 4),
+      content: Text(l10n.stRestOfTodayHold),
+      action: SnackBarAction(
+        label: l10n.undo,
+        onPressed: () {
+          cancelExtraTimeHold(childId);
+          if (mounted) setState(() => _restOfTodayPending = false);
+        },
+      ),
+    ));
+    holdExtraTime(
+      context,
+      childId: childId,
+      minutes: kNoLimitMinutes,
+      hold: const Duration(seconds: 4),
+      undoBar: undoBar,
+      onPage: () => mounted,
+      onReplaced: () => setState(() => _restOfTodayPending = false),
+      send: () {
+        setState(() => _restOfTodayPending = false);
+        // _grant owns the messaging: on failure it shows the error and this line never appears, and on
+        // success it shows the rest-of-today sentence instead of "+1440 minutes".
+        _grant(kNoLimitMinutes, childId: childId, successLine: l10n.homeBonusRestOfTodayGranted);
+      },
+    );
   }
 
   /// Sends one bonus. Returns true only when the server accepted it, and shows [successLine] (or the
@@ -163,17 +164,7 @@ class _ScreenTimeScreenState extends ConsumerState<ScreenTimeScreen> {
     final container = ProviderScope.containerOf(context, listen: false);
     setState(() => _granting = true);
     try {
-      await container.read(apiClientProvider).raw.post(
-        '/v1/controls/children/$target/bonus',
-        data: {'minutes': minutes},
-      );
-      container.invalidate(rulesProvider(target));
-      container.invalidate(familyProvider);
-      // The ring reads today's grants from the command history (computeHomeTimeSummary), so that
-      // provider has to be refreshed too or the number cannot move until the screen is left.
-      for (final device in container.read(familyProvider).valueOrNull?.devicesFor(target) ?? const <Device>[]) {
-        container.invalidate(deviceCommandHistoryProvider(device.id));
-      }
+      await sendExtraTime(container, target, minutes);
       if (mounted) {
         ScaffoldMessenger.of(context)
           ..hideCurrentSnackBar()
@@ -195,17 +186,24 @@ class _ScreenTimeScreenState extends ConsumerState<ScreenTimeScreen> {
 
   Future<void> _togglePause(bool paused) async {
     final l10n = context.l10n;
+    final target = _childId;
+    final unsent = UnsavedChildNotice.internet(context, childId: target, pause: !paused);
     setState(() => _pausing = true);
     try {
       if (paused) {
-        await resumeInternet(ref, _childId);
+        await resumeInternet(ref, target);
       } else {
-        await pauseInternet(ref, _childId);
+        await pauseInternet(ref, target);
       }
-    } on ControlsRefusal catch (r) {
-      if (mounted) showErrorSnackBar(context, friendlyErrorText(l10n, r.error, () => l10n.commandFailed));
     } catch (e) {
-      if (mounted) showErrorSnackBar(context, friendlyErrorText(l10n, e, () => l10n.commandFailed));
+      if (mounted && target == _childId) {
+        showErrorSnackBar(
+          context,
+          friendlyErrorText(l10n, e is ControlsRefusal ? e.error : e, () => l10n.commandFailed),
+        );
+      } else {
+        unsent.show();
+      }
     } finally {
       if (mounted) setState(() => _pausing = false);
     }

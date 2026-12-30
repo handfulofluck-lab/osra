@@ -2050,7 +2050,9 @@ class SocialCaptureTest {
             moment = 999L
             while (turns.isNotEmpty()) turns.removeFirst().run()
 
-            assertEquals(appKey, listOf(777L), enqueueInvocations(queue).map { it.arguments[13] })
+            val calls = enqueueInvocations(queue)
+            assertEquals(appKey, listOf("enqueueDurable"), calls.map { it.method.name })
+            assertEquals(appKey, listOf(777L), calls.map { it.arguments[14] })
         }
     }
 
@@ -2069,6 +2071,8 @@ class SocialCaptureTest {
             override suspend fun insertOccurrenceMarker(
                 marker: com.familyshield.agent.data.db.SmsHarvestOccurrenceEntity,
             ): Long = if (occurrenceMarkers.add(marker.stage to marker.occurrenceId)) 1L else -1L
+            override suspend fun scanMarksBetween(from: String, until: String): List<String> =
+                occurrenceMarkers.filter { it.first == "scan" && it.second >= from && it.second < until }.map { it.second }
             override suspend fun pruneOccurrenceMarkers(stage: String, keep: Int, maxPrunableTs: Long) {}
             override suspend fun oldest(limit: Int): List<PendingScanEntity> = rows.sortedBy { it.createdAt }.take(limit)
             override suspend fun newestForScope(scope: String, notAfter: Long, limit: Int): List<PendingScanEntity> =

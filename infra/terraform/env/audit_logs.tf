@@ -153,6 +153,28 @@ resource "aws_wafv2_web_acl_logging_configuration" "api" {
   redacted_fields {
     query_string {}
   }
+
+  # An allowed pairing request carries a code that works for ten minutes, so it is not kept here. The API logs it without
+  # the code. A refused one stays with its address: a row of them is how guessing shows (Ahmed, 28 Dec 2026).
+  logging_filter {
+    default_behavior = "KEEP"
+
+    filter {
+      behavior    = "DROP"
+      requirement = "MEETS_ALL"
+
+      condition {
+        action_condition {
+          action = "ALLOW"
+        }
+      }
+      condition {
+        label_name_condition {
+          label_name = "awswaf:${data.aws_caller_identity.current.account_id}:webacl:${aws_wafv2_web_acl.api[0].name}:${local.waf_pairing_label}"
+        }
+      }
+    }
+  }
 }
 
 # Created before RDS exports to it, so it is kept 90 days instead of forever.

@@ -11,6 +11,7 @@ import '../core/bounded_refetch.dart';
 import '../core/session_scope.dart';
 import '../api/session_token_store.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:web_socket_channel/io.dart';
 import 'package:web_socket_channel/web_socket_channel.dart';
 
 import '../api/models.dart';
@@ -76,12 +77,30 @@ class AlertFilter {
   int get hashCode => Object.hash(childId, severity, acknowledged);
 }
 
+/// Monotonic network-read epoch scoped to the active [apiClientProvider] and
+/// [sessionScopeControllerProvider] generation.
+final alertsNetworkEpochProvider = Provider<AlertsNetworkEpoch>((ref) {
+  ref.watch(apiClientProvider);
+  final sessionGen = ref.watch(sessionScopeControllerProvider).generation;
+  return AlertsNetworkEpoch(sessionGeneration: sessionGen);
+});
+
 /// Paginated alerts for the given [AlertFilter].
 final alertsProvider = FutureProvider.family<AlertsPage, AlertFilter>((ref, filter) async {
   final api = ref.watch(apiClientProvider);
+  final epoch = ref.watch(alertsNetworkEpochProvider);
+  final sessionGen = ref.read(sessionScopeControllerProvider).generation;
+  final startedSeq = epoch.reserveRequestSeq();
   final res = await api.raw.get('/v1/alerts', queryParameters: {'page': 1, 'limit': 50, ...filter.toQuery()});
   noteAlertsRead();
-  return AlertsPage.fromJson(res.data);
+  return AlertsPage.fromJson(
+    res.data,
+    readProvenance: AlertReadProvenance(
+      epoch: epoch,
+      startedSeq: startedSeq,
+      sessionGeneration: sessionGen,
+    ),
+  );
 });
 
 /// Outcome of resolving a single alert by ID within the guardian's `/v1/alerts` scope.
@@ -101,14 +120,18 @@ enum AlertLookupStatus {
 class AlertLookupResult {
   final AlertLookupStatus status;
   final Alert? alert;
+  final AlertReadProvenance? readProvenance;
 
-  const AlertLookupResult.found(Alert this.alert) : status = AlertLookupStatus.found;
+  const AlertLookupResult.found(Alert this.alert, {this.readProvenance})
+      : status = AlertLookupStatus.found;
   const AlertLookupResult.notFound()
       : status = AlertLookupStatus.notFound,
-        alert = null;
+        alert = null,
+        readProvenance = null;
   const AlertLookupResult.incompleteScan()
       : status = AlertLookupStatus.incompleteScan,
-        alert = null;
+        alert = null,
+        readProvenance = null;
 }
 
 /// Resolves a single alert by [alertId] within the guardian's authorized `/v1/alerts` scope,
@@ -120,20 +143,35 @@ final alertByIdProvider = FutureProvider.family<AlertLookupResult, String>((ref,
   const maxPages = 20;
   final cachedFirstPage = await ref.watch(alertsProvider(const AlertFilter()).future);
   final cachedHit = cachedFirstPage.items.where((a) => a.id == alertId).firstOrNull;
-  if (cachedHit != null) return AlertLookupResult.found(cachedHit);
+  if (cachedHit != null) {
+    return AlertLookupResult.found(
+      cachedHit,
+      readProvenance: cachedFirstPage.readProvenance,
+    );
+  }
 
   // #1298 / Ahmed's 1499 fail 5: a push for a brand-new alert is tapped while the app already holds
   // page 1 from before it existed. That cached page (and its `total`) is stale, so concluding
   // "not found" from it showed "Alert unavailable". Ask the server for page 1 again before deciding,
   // and paginate from that fresh page's total.
   final api = ref.watch(apiClientProvider);
+  final epoch = ref.watch(alertsNetworkEpochProvider);
+  final sessionGen = ref.read(sessionScopeControllerProvider).generation;
+  final firstStartedSeq = epoch.reserveRequestSeq();
   final freshRes = await api.raw.get(
     '/v1/alerts',
     queryParameters: {'page': 1, 'limit': pageLimit},
   );
-  final firstPage = AlertsPage.fromJson(freshRes.data);
+  final firstProvenance = AlertReadProvenance(
+    epoch: epoch,
+    startedSeq: firstStartedSeq,
+    sessionGeneration: sessionGen,
+  );
+  final firstPage = AlertsPage.fromJson(freshRes.data, readProvenance: firstProvenance);
   final firstHit = firstPage.items.where((a) => a.id == alertId).firstOrNull;
-  if (firstHit != null) return AlertLookupResult.found(firstHit);
+  if (firstHit != null) {
+    return AlertLookupResult.found(firstHit, readProvenance: firstProvenance);
+  }
 
   var seen = firstPage.items.length;
   final total = firstPage.total;
@@ -141,17 +179,25 @@ final alertByIdProvider = FutureProvider.family<AlertLookupResult, String>((ref,
 
   var exhausted = false;
   for (var page = 2; page <= maxPages && seen < total; page++) {
+    final pageStartedSeq = epoch.reserveRequestSeq();
     final res = await api.raw.get(
       '/v1/alerts',
       queryParameters: {'page': page, 'limit': pageLimit},
     );
-    final nextPage = AlertsPage.fromJson(res.data);
+    final pageProvenance = AlertReadProvenance(
+      epoch: epoch,
+      startedSeq: pageStartedSeq,
+      sessionGeneration: sessionGen,
+    );
+    final nextPage = AlertsPage.fromJson(res.data, readProvenance: pageProvenance);
     if (nextPage.items.isEmpty) {
       exhausted = true;
       break;
     }
     final hit = nextPage.items.where((a) => a.id == alertId).firstOrNull;
-    if (hit != null) return AlertLookupResult.found(hit);
+    if (hit != null) {
+      return AlertLookupResult.found(hit, readProvenance: pageProvenance);
+    }
     seen += nextPage.items.length;
   }
   if (!exhausted && seen < total) {
@@ -1081,7 +1127,9 @@ final wsProvider = FutureProvider<WebSocketChannel?>((ref) async {
   final base = Uri.parse(baseUrl);
   final scheme = base.scheme == 'https' ? 'wss' : 'ws';
   final uri = Uri(scheme: scheme, host: base.host, port: base.port, path: '/v1/ws', queryParameters: {'ticket': ticket});
-  final channel = WebSocketChannel.connect(uri);
+  // A connection can die without a word, for example while the phone sleeps: this side only listens, so it would
+  // wait on it forever. A ping without an answer ends it, and the reconnect below reads the positions again.
+  final WebSocketChannel channel = IOWebSocketChannel.connect(uri, pingInterval: ref.read(wsPingEveryProvider));
 
   ref.onDispose(() {
     channel.sink.close();
@@ -1115,6 +1163,10 @@ const int kWsFastTries = 10;
 
 /// #1867: after the fast tries an open app used to stay without live updates until it was restarted.
 const Duration kWsSlowRetryEvery = Duration(minutes: 1);
+
+/// #1867: how often the live connection is asked for a sign of life. A dead one is noticed after at most twice this.
+/// A provider so tests needn't wait.
+final wsPingEveryProvider = Provider<Duration>((ref) => const Duration(seconds: 30));
 
 /// Whether the parent can see the app right now. A provider so tests can hide it.
 final appVisibleProvider = Provider<bool Function()>((ref) => () {

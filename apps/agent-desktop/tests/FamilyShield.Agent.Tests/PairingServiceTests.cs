@@ -72,7 +72,7 @@ public sealed class PairingServiceTests
         Assert.DoesNotContain(Pin, config.ParentPin!, StringComparison.Ordinal);
         Assert.Equal(new[] { "/v1/devices/pair/claim", "/v1/devices/pair/claims/c-1/poll", "/v1/devices/pair/claims/c-1/poll" }, handler.Paths);
         Assert.Contains("\"pollSecret\":\"s-1\"", handler.Bodies[1]);
-        Assert.All(handler.ClientHeaders, header => Assert.Equal("agent-desktop/0.1.0+1 (windows)", header));
+        Assert.All(handler.ClientHeaders, header => Assert.Equal("agent-desktop/0.1.1+1 (windows)", header));
         var claim = JsonDocument.Parse(handler.Bodies[0]);
         Assert.Equal("degraded", claim.RootElement.GetProperty("capabilities").GetProperty("features").GetProperty("child_account_admin").GetString());
         Assert.Equal("degraded", claim.RootElement.GetProperty("capabilities").GetProperty("features").GetProperty("lock_screen").GetString());
@@ -86,7 +86,8 @@ public sealed class PairingServiceTests
         var handler = new ScriptedHandler((202, Ticket), (410, """{"error":"claim_denied"}"""));
         var ex = await Assert.ThrowsAsync<PairingRefusedException>(() =>
             PairingService.ClaimAsync(Api, "123456", parentPin: Pin, handler: handler, delay: NoDelay));
-        Assert.Contains("declined", ex.Message);
+        Assert.Equal(PairingStatus.declined, ex.Reason);
+        Assert.Contains("declined", PairingDialog.TextFor(new PairingAnswer(ex.Reason)));
         Assert.Equal(2, handler.Paths.Count);
     }
 
@@ -95,11 +96,13 @@ public sealed class PairingServiceTests
     {
         var expired = await Assert.ThrowsAsync<PairingRefusedException>(() =>
             PairingService.ClaimAsync(Api, "123456", parentPin: Pin, handler: new ScriptedHandler((202, Ticket), (404, "{}")), delay: NoDelay));
-        Assert.Contains("expired", expired.Message);
+        Assert.Equal(PairingStatus.expired, expired.Reason);
+        Assert.Contains("expired", PairingDialog.TextFor(new PairingAnswer(expired.Reason)));
 
         var inUse = await Assert.ThrowsAsync<PairingRefusedException>(() =>
             PairingService.ClaimAsync(Api, "123456", parentPin: Pin, handler: new ScriptedHandler((409, """{"error":"claim_pending"}""")), delay: NoDelay));
-        Assert.Contains("already being used", inUse.Message);
+        Assert.Equal(PairingStatus.code_in_use, inUse.Reason);
+        Assert.Contains("already being used", PairingDialog.TextFor(new PairingAnswer(inUse.Reason)));
     }
 
     [Fact]
@@ -124,7 +127,11 @@ public sealed class PairingServiceTests
         Assert.DoesNotContain("_serverBox", source);
         Assert.DoesNotContain("Server URL:", source);
         Assert.Equal(3, source.Split("new TextBox").Length - 1);
-        Assert.Contains("PairingService.ClaimAsync(AgentConfig.ProductionApiBase", source);
+        // #1133: the service claims and keeps the answer. Mutant: let the window claim, or read or write the pairing file.
+        Assert.DoesNotContain("ClaimAsync", source);
+        Assert.DoesNotContain("AgentConfig", source);
+        // Which server the service asks: RuntimeCoordinatorTests.AReleaseBuildPairsOnlyWithTheLiveServer.
+        Assert.Contains("PairingService.ClaimAsync(ApiBase", ReadDesktopSource("ServicePairing.cs"));
         Assert.DoesNotContain("check the code and server URL", source);
     }
 
@@ -136,6 +143,62 @@ public sealed class PairingServiceTests
         await PairingService.ClaimAsync(Api, "123456", parentPin: Pin, handler: handler,
             delay: (d, _) => { delays.Add(d); return Task.CompletedTask; });
         Assert.Equal(new[] { TimeSpan.FromSeconds(2), TimeSpan.FromSeconds(2) }, delays);
+    }
+
+    // Mutant: no limit of its own, so a claim that nobody answers holds the window for 100 seconds.
+    [Fact]
+    public async Task A_claim_that_nobody_answers_ends_by_its_own_limit()
+    {
+        Assert.Equal(TimeSpan.FromSeconds(15), PairingService.RequestLimit);
+        var handler = new SilentHandler(answerFrom: int.MaxValue);
+        await Assert.ThrowsAsync<TaskCanceledException>(() => PairingService.ClaimAsync(Api, "123456", parentPin: Pin,
+            handler: handler, delay: NoDelay, requestLimit: TimeSpan.FromMilliseconds(200)).WaitAsync(TimeSpan.FromSeconds(30)));
+    }
+
+    // Mutants: catch only a broken connection; count a slow poll like a quick one.
+    [Fact]
+    public async Task A_poll_without_an_answer_in_time_is_a_missed_poll()
+    {
+        var handler = new SilentHandler(answerFrom: 3);
+        var config = await PairingService.ClaimAsync(Api, "123456", parentPin: Pin,
+            handler: handler, delay: NoDelay, requestLimit: TimeSpan.FromMilliseconds(200));
+        Assert.Equal("jwt-9", config!.DeviceJwt);
+        Assert.Equal(4, handler.Asked); // the claim, two polls without an answer, the answer
+
+        var never = new SilentHandler(answerFrom: int.MaxValue, claimAnswered: true);
+        var ended = await Assert.ThrowsAsync<PairingRefusedException>(() => PairingService.ClaimAsync(Api, "123456", parentPin: Pin,
+            handler: never, delay: NoDelay, requestLimit: TimeSpan.FromMilliseconds(100)));
+        Assert.Equal(PairingStatus.expired, ended.Reason);
+        Assert.Equal(1 + 42, never.Asked); // each took the time of eight polls
+    }
+
+    // Mutant: take the end of the service for a missed poll, and go on.
+    [Fact]
+    public async Task The_end_of_the_service_ends_the_wait()
+    {
+        using var stop = new CancellationTokenSource();
+        var handler = new SilentHandler(answerFrom: int.MaxValue, claimAnswered: true);
+        var claim = PairingService.ClaimAsync(Api, "123456", parentPin: Pin, onWaiting: () => stop.CancelAfter(100),
+            ct: stop.Token, handler: handler, delay: NoDelay);
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => claim.WaitAsync(TimeSpan.FromSeconds(10)));
+        Assert.Equal(2, handler.Asked);
+    }
+
+    /// <summary>A server that takes a request and says nothing, up to the poll with this number.</summary>
+    private sealed class SilentHandler(int answerFrom, bool claimAnswered = false) : HttpMessageHandler
+    {
+        public int Asked { get; private set; }
+
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
+        {
+            var poll = Asked++;
+            if (poll == 0 ? !claimAnswered && answerFrom == int.MaxValue : poll < answerFrom)
+                await Task.Delay(Timeout.InfiniteTimeSpan, ct);
+            return new HttpResponseMessage(poll == 0 ? HttpStatusCode.Accepted : HttpStatusCode.Created)
+            {
+                Content = new StringContent(poll == 0 ? Ticket : Paired, Encoding.UTF8, "application/json"),
+            };
+        }
     }
 
     private static string ReadDesktopSource(string fileName)

@@ -2,7 +2,8 @@ import { prisma } from "../db.js";
 import { publishJson } from "../redis.js";
 import { DEFAULT_RULESET } from "./defaultRules.js";
 import { enqueueDeviceCommand } from "./deviceCommands.js";
-import { chatCheckAvailability, closeChatCheckSwitches } from "./marketGate.js";
+import { CALL_TEXT_LIST_KEY, callTextListOn } from "./callTextList.js";
+import { callAndTextListOpen, chatCheckAvailability, closeChatCheckSwitches } from "./marketGate.js";
 import { loadConsentPeriod } from "./consentPeriod.js";
 import { hasEnforcingPlan, PREMIUM_FEATURES } from "./planGate.js";
 import { siteNamesEnabled, suggestiveSiteAlertsEnabled } from "./siteNames.js";
@@ -163,6 +164,10 @@ export async function filterAgentRules<T extends Record<string, unknown>>(childI
   const chatCheckOpen = chatCheckAvailability(child?.family ?? noSignals).available;
   if (!chatCheckOpen) {
     Object.assign(ruleSet, { socialMonitoring: closeChatCheckSwitches(ruleSet.socialMonitoring) });
+  }
+  // OSRA Kids Full: where the list of calls and texts is not available, the phone reads none. A missing key is off.
+  if (callTextListOn(ruleSet.socialMonitoring) && !callAndTextListOpen(child?.family)) {
+    Object.assign(ruleSet, { socialMonitoring: { ...(ruleSet.socialMonitoring as object), [CALL_TEXT_LIST_KEY]: false } });
   }
   const parents = child ? await prisma.parent.findMany({
     where: { familyId: child.familyId },

@@ -129,6 +129,19 @@ export function aiModelLearningReleased(
   return us ? LEGAL_FLAGS.ai_model_learning_us : LEGAL_FLAGS.ai_model_learning_other_regions;
 }
 
+/** Activity rows OSRA Kids Full sends from the phone's call list, its text messages and WhatsApp call notifications. */
+export const CALL_AND_TEXT_TYPES: readonly string[] = ["call", "sms"];
+
+/**
+ * Whether calls and text messages may be stored for this family. The United States is out. As in [childGate], the
+ * signals need not agree: a US region or a US time zone is enough. A family that cannot be read is closed. Like
+ * message previews this also holds on the test server, so it can be tested there.
+ */
+export function callAndTextListOpen(signals: MarketSignals | null | undefined): boolean {
+  if (!signals) return false;
+  return signals.region?.trim().toUpperCase() !== "US" && zoneMarket(signals) !== "US";
+}
+
 /** Neutral codes: neither says why, because the answer also reaches the child's phone. */
 export type ChildGateReason = "not_yet_available" | "monitoring_ended";
 

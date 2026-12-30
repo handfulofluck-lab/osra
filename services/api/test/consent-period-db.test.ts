@@ -89,7 +89,7 @@ describeDatabase("uploads and the settings period on real PostgreSQL", () => {
   });
 
   beforeEach(async () => {
-    familyId = (await prisma.family.create({ data: { name: "Settings period test", region: "US", timezone: "UTC" } })).id;
+    familyId = (await prisma.family.create({ data: { name: "Settings period test", region: "OTHER", timezone: "UTC" } })).id;
     ownerId = (await prisma.parent.create({
       data: { familyId, email: `${crypto.randomUUID()}@example.invalid`, passwordHash: "not-a-login", displayName: "Owner", role: "owner" },
     })).id;
@@ -98,7 +98,8 @@ describeDatabase("uploads and the settings period on real PostgreSQL", () => {
 
   async function addChild(grantedAt: Date, expiresAt: Date | null = null) {
     const child = await prisma.child.create({ data: { familyId, displayName: "Synthetic", birthYear: 2012 } });
-    await prisma.consentRecord.create({ data: { childId: child.id, parentId: ownerId, method: "sms_plus", jurisdiction: "US", grantedAt, expiresAt } });
+    await prisma.ruleSet.create({ data: { ...defaultRuleSetRow(child.id), socialMonitoring: { call_text_list: true } } });
+    await prisma.consentRecord.create({ data: { childId: child.id, parentId: ownerId, method: "sms_plus", jurisdiction: "OTHER", grantedAt, expiresAt } });
     const device = await prisma.device.create({
       data: { childId: child.id, platform: "android", model: "Test phone", osVersion: "15", internalSecret: KEY, pairedAt: grantedAt },
     });
@@ -107,9 +108,14 @@ describeDatabase("uploads and the settings period on real PostgreSQL", () => {
 
   const parent = () => authHeader(app, familyId, ownerId);
   const phone = () => deviceHeader(app, { deviceId, childId, familyId });
-  const withdraw = async () =>
+  /** Each withdrawal tells the parents once. That alert is taken away here: the rows below count what the phone sent. */
+  const withdraw = async () => {
     expect((await app.inject({ method: "POST", url: `/v1/family/children/${childId}/consent/revoke`, headers: parent() })).statusCode).toBe(200);
-  const grant = async (jurisdiction = "US") =>
+    await (await import("../src/lib/consentWithdrawn.js")).settleConsentWithdrawnNotices();
+    const told = await prisma.alert.deleteMany({ where: { childId, metadata: { path: ["type"], equals: "consent_withdrawn" } } });
+    expect(told.count).toBe(1);
+  };
+  const grant = async (jurisdiction = "OTHER") =>
     expect((await app.inject({
       method: "POST", url: `/v1/family/children/${childId}/consent`, headers: parent(), payload: { method: "sms_plus", jurisdiction },
     })).statusCode).toBe(201);
@@ -210,7 +216,7 @@ describeDatabase("uploads and the settings period on real PostgreSQL", () => {
     };
     const home = await reference();
     const away = await move("EU");
-    const back = await move("US");
+    const back = await move("OTHER");
     expect(new Set([home, away, back]).size).toBe(3);
     const res = await signedScan({ items: [line(home), line(away), line(back)] });
     expect(res.json().results).toEqual([{ ok: false, reason: ENDED }, { ok: false, reason: ENDED }, expect.objectContaining({ ok: true })]);
@@ -271,7 +277,7 @@ describeDatabase("uploads and the settings period on real PostgreSQL", () => {
   it("leaves out usage from the earlier period, and never counts the top-level minutes in its place", async () => {
     const old = await reference();
     await prisma.consentRecord.updateMany({ where: { childId }, data: { revokedAt: ago(5) } });
-    await prisma.consentRecord.create({ data: { childId, parentId: ownerId, method: "sms_plus", jurisdiction: "US", grantedAt: ago(4) } });
+    await prisma.consentRecord.create({ data: { childId, parentId: ownerId, method: "sms_plus", jurisdiction: "OTHER", grantedAt: ago(4) } });
     const res = await telemetry({ totalMinutes: 30, usageWindows: [usage("a", ago(6)), usage("b", ago(2)), usage("c", ago(1), old)] });
     expect(res.statusCode).toBe(202);
     expect(res.json()).toEqual({ accepted: true, refused: 2, refusedReasons: { [ENDED]: 2 } });
@@ -588,7 +594,7 @@ describeDatabase("uploads and the settings period on real PostgreSQL", () => {
         deviceId, receipt: issueContextReceipt({ eventId, childId, deviceId }), before: [{ direction: "inbound", text: "made-up line" }], consentPeriod,
       });
       const hasLines = async (id: string) => (await prisma.socialEvent.findUniqueOrThrow({ where: { id } })).contextCipher !== null;
-      await prisma.ruleSet.create({ data: { ...defaultRuleSetRow(childId), socialMonitoring: { whatsapp: true } } });
+      await prisma.ruleSet.update({ where: { childId }, data: { socialMonitoring: { whatsapp: true } } });
       const old = await flagged();
       const { before, now } = await breakConsent();
       const fresh = await flagged();

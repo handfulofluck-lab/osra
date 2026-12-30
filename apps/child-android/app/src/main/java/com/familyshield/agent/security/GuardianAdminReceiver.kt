@@ -8,6 +8,7 @@ import android.util.Log
 import com.familyshield.agent.di.WorkerEntryPoint
 import com.familyshield.agent.recovery.ServiceRecovery
 import com.familyshield.agent.services.AccessibilityMonitorService
+import com.familyshield.agent.setup.BatteryWayOut
 import com.familyshield.agent.setup.SetupCompletionStore
 import dagger.hilt.android.EntryPointAccessors
 import kotlinx.coroutines.CoroutineScope
@@ -51,6 +52,7 @@ class GuardianAdminReceiver : DeviceAdminReceiver() {
         TamperState.clearSanctionedRemovalPinVerified(context)
         runCatching { ProtectionRemovedWorker.cancel(context) }
             .onFailure { Log.w(TAG, "could not cancel pending protection-removed work", it) }
+        BatteryWayOut.onAdminChanged(context, active = true)
     }
 
     override fun onDisableRequested(context: Context, intent: Intent): CharSequence {
@@ -192,6 +194,7 @@ class GuardianAdminReceiver : DeviceAdminReceiver() {
                         }
                     },
                 )
+                BatteryWayOut.onAdminChanged(context, active = false)
             }
 
             AdminDisabledOutcome.TAMPER_ALERT -> {
