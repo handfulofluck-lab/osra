@@ -89,6 +89,7 @@ final class ClosedAppTests: XCTestCase {
             XCTAssertFalse(text.reason(parent).isEmpty, language)
             XCTAssertTrue(text.reason(limit).contains("Chess"), "\(language): one app's limit, not the whole day's")
             XCTAssertNotNil(text.saveNow(open), language)
+            XCTAssertNotNil(text.line("ring_alert_ok"), language)
             XCTAssertTrue(text.reason(routine).contains("Homework") && text.reason(routine).contains("18:00"), language)
             for (name, app) in [("parent", parent), ("parent-was-open", open), ("routine", routine), ("limit", limit)] {
                 let renderer = ImageRenderer(content: ClosedAppPanel(app: app, text: text) {})
