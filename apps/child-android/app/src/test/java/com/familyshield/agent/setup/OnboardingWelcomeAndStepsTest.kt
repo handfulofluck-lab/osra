@@ -91,6 +91,23 @@ class OnboardingWelcomeAndStepsTest {
     }
 
     @Test
+    fun `the battery row of the checklist opens the step while the parent's confirmation is what is left (#1636)`() {
+        val activitySrc = locate("src/main/java/com/familyshield/agent/setup/PairingActivity.kt").readText().replace("\r\n", "\n")
+        val checklistFn = activitySrc.substringAfter("private fun showChecklist(").substringBefore("private fun nextUngrantedPermissionStep(")
+        assertTrue(
+            checklistFn.contains(
+                "if (precise || waitsForBatteryConfirmation(row)) showPermissionStep(rows, row, firstRun)\n" +
+                    "                        else requestGrant(g)",
+            ),
+        )
+        val rule = activitySrc.substringAfter("private fun waitsForBatteryConfirmation(").substringBefore("private fun currentOnboardingRows(")
+        assertTrue(rule.contains("row.grant == OnboardingPolicy.Grant.BATTERY && !row.granted &&"))
+        assertTrue(rule.contains("MiuiAutostartPolicy.evaluateForDevice(this).shouldOfferConfirmation"))
+        // The step offers its button by the same rule, so the row never leads to a step without one.
+        assertTrue(activitySrc.contains("val showMiuiAutostartConfirm = (miuiBatteryEval?.shouldOfferConfirmation == true) ||"))
+    }
+
+    @Test
     fun `U85 lock_locked_body drops brand tail in EN and uses Arabic Bureau house term in AR`() {
         val en = loadStrings("src/main/res/values/strings.xml")
         val ar = loadStrings("src/main/res/values-ar/strings.xml")
