@@ -6,6 +6,7 @@
 /* %1$@ is the window (Uyku Vakti, or the routine's name), %2$@ its end time (HH:MM). */
 "block_window_line" = "%1$@ nedeniyle %2$@ saatine kadar engellendi";
 "block_window_bedtime" = "Uyku Vakti";
+"block_window_school" = "Okul Saatleri";
 /* U105: the daily-limit shield. %@ is the reset time, HH:MM with Latin digits, wrapped in FSI/PDI by ShieldText. */
 "daily_title_time_up" = "Bugünkü süren doldu";
 "daily_resets_at" = "Süren saat %@ itibarıyla yenilenir";
@@ -91,6 +92,14 @@
 "groups_error_choose" = "En az bir uygulama, kategori veya web sitesi seçin.";
 "groups_error_name" = "Gruba bir ad verin.";
 "groups_error_max" = "En fazla 20 grup olabilir.";
+"always_open" = "Her zaman açık uygulamalar";
+"always_open_status_footer" = "Yalnızca ebeveynler: bu iPhone'da açık kalacak uygulamaları seçin.";
+"always_open_count" = "%1$d / %2$d";
+"always_open_footer" = "Bu uygulamalar kilit, uyku vakti, okul saatleri ve rutinler sırasında ve günlük sınırdan sonra açık kalır. Engellenen bir gruptaki uygulama engelli kalır. İnterneti duraklatmak onları da kapatır.";
+"always_open_remove" = "Tümünü kaldır";
+"always_open_error_single" = "Kategori veya web sitesi değil, tek tek uygulama seçin.";
+"always_open_error_max" = "En fazla %d uygulama seçin.";
+"always_open_error_save" = "Uygulamalar kaydedilemedi. Tekrar deneyin.";
 
 /* #602 Status screen: child name, last sync, Sync now. */
 "status_child_name" = "Çocuk";
@@ -116,6 +125,19 @@
 "ring_pin_title" = "Ebeveyn PIN'i";
 "ring_notification_title" = "Ebeveynin bu telefonu çaldırıyor";
 "ring_notification_body" = "Ebeveyninin ebeveyn PIN'ini girebilmesi için OSRA Kids'i aç.";
+"pin_reset_notice" = "Ebeveynin PIN'i sıfırladı";
+
+/* Setup, one permission at a time: the same four stages as the Parent app and Android. */
+"setup_stage_line" = "Aşama %1$@/%2$@: %3$@";
+"setup_stage_child_phone" = "Çocuğun telefonu";
+"setup_stage_finish" = "Bitiş";
+"setup_connect_title" = "Ebeveynine bağlan";
+"setup_connect_button" = "Bağlan";
+"setup_skip" = "Şimdilik atla";
+"setup_ringing" = "Çaldırma";
+"setup_done_title" = "Bu cihaz korunuyor";
+"setup_done_missing" = "Bazı izinler hâlâ kapalı";
+"setup_finish" = "Bitti";
 
 /* #2030 SOS: the Android child app's approved lines, word for word (values-tr/strings.xml). %@ is the seconds left, digits 0-9. */
 "sos_need_help" = "Şu anda yardıma mı ihtiyacın var?";
@@ -131,3 +153,29 @@
 "sos_failed_title" = "SOS gönderilemedi.";
 "sos_retry" = "Tekrar dene";
 "sos_close" = "Kapat";
+
+/* #2031 Ask for help. Drafts until the UI/UX, Arabic and language reviewers have read them. */
+"help_title" = "Yardım iste";
+"help_not_emergency" = "Bu, acil durumlar için değildir. Tehlikedeysen SOS’u kullan.";
+"help_readers" = "Mesajını kimler okuyabilir";
+"help_about_reader" = "Sorun bu kişilerden biriyle ilgiliyse güvendiğin başka bir yetişkinle konuş.";
+"help_message" = "Mesajın";
+"help_next" = "İleri";
+"help_check" = "Göndermeden önce kontrol et";
+"help_send" = "Gönder";
+"help_change" = "Mesajı değiştir";
+"help_sending" = "Gönderiliyor…";
+"help_sent" = "Gönderildi";
+"help_sent_body" = "Mesajın OSRA’ya ulaştı. Listedeki kişiler onu en fazla 30 gün boyunca okuyabilir.";
+"help_not_sent" = "Gönderilmedi. Tekrar dene.";
+"help_changed" = "Kişi listesi değişti. İsimleri kontrol et, sonra tekrar gönder.";
+"help_too_many" = "Çok fazla mesaj gönderdin. Daha sonra tekrar dene. Tehlikedeysen SOS’u kullan.";
+"help_refused" = "Bu mesaj şu anda bu telefondan gönderilemiyor.";
+"help_unavailable" = "Bu sayfa şu anda açılamıyor. Bağlantını kontrol edip tekrar dene.";
+"help_earlier" = "Gönderdiğin mesajlar";
+"help_take_back" = "Geri al";
+"help_take_back_note" = "Mesajı geri almak onu siler. Biri onu zaten okumuş olabilir.";
+"help_not_deleted" = "Silinmedi. Tekrar dene.";
+
+/* The row at the bottom of the home page, in the Android app's words (c01_parent_settings). */
+"status_parent_settings" = "Ebeveyn ayarları";

@@ -78,6 +78,7 @@ const { digestRoutes } = await import("../src/routes/digests.js");
 const { rulesRoutes } = await import("../src/routes/rules.js");
 const { defaultRuleSetRow } = await import("../src/lib/defaultRules.js");
 const { setEmailSender } = await import("../src/lib/email/index.js");
+const { cancelFamilyWait, runFamilyWaits } = await import("../src/lib/familyDeletionWait.js");
 const { updateChildProfile } = await import("../src/lib/childProfile.js");
 const { chooseFamilyTimeZone } = await import("../src/lib/familyTimeZone.js");
 const { checkActiveConsent } = await import("../src/lib/consent.js");
@@ -88,6 +89,104 @@ type ReplayOptions = import("../src/lib/restoreReplay.js").ReplayOptions;
 type ActRow = { kind: string; subjectId: string; detail: Record<string, unknown> };
 
 afterAll(() => { if (redisUrl) getRedis().disconnect(); });
+
+// Only for this fixture. Other restore actions can have non-UUID subjects.
+// Check keys before removing generated values so a new field never escapes the privacy check.
+function checkLookAgainFiles(files: Iterable<string>) {
+  const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
+  let lastHash = "";
+  let count = 0;
+  let sawBirthDateChanged = false;
+  for (const body of files) {
+    expect(body).not.toMatch(/971500000009|made-up-sender/);
+    const file: import("../src/lib/restoreRecord.js").RecordFile = JSON.parse(body);
+    expect(Object.keys(file).sort()).toEqual(["acts", "completeTo", "file", "previousHash", "sealedAt", "version", "writer"]);
+    const { previousHash, writer, acts, ...header } = file;
+    expect(header.file).toBe(++count);
+    expect(previousHash).toBe(lastHash);
+    if (count > 1) expect(previousHash).toMatch(/^[a-f0-9]{64}$/);
+    expect(writer).toMatch(/^[a-f0-9]{12}$/);
+    expect(writer).toBe(record.databaseHome({ DATABASE_URL: liveUrl }));
+    lastHash = record.hashOf(body);
+    const payload = acts.map((act) => {
+      expect(Object.keys(act).sort()).toEqual(["at", "detail", "id", "kind", "subjectId"]);
+      const { id, subjectId, ...content } = act;
+      expect(id).toMatch(uuid);
+      expect(subjectId).toMatch(uuid);
+      // #2496: stay right for any birth year, not only 2014 — `birth_date_changed` must carry an empty
+      // detail and no action's detail may hold a birth-date/dob key even with an unrelated value.
+      if (act.kind === "birth_date_changed") {
+        sawBirthDateChanged = true;
+        expect(act.detail).toEqual({});
+      }
+      expect(JSON.stringify(act.detail)).not.toMatch(/"[^"]*(?:birth|dob)[^"]*"\s*:/i);
+      return content;
+    });
+    expect(JSON.stringify({ ...header, acts: payload })).not.toContain("2014");
+  }
+  expect(count).toBeGreaterThan(0);
+  expect(sawBirthDateChanged).toBe(true);
+}
+
+describe("the look-again privacy check", () => {
+  const at = "2026-12-29T00:00:00.000Z";
+  const act = {
+    id: "aa2014bb-aaaa-4aaa-8aaa-aaaaaaaaaaaa", subjectId: "bbbbbbbb-bbbb-4bbb-8bbb-2014bbbbbbbb",
+    kind: "birth_date_changed", at, detail: {},
+  };
+  const file = {
+    version: 1, file: 1, previousHash: "", sealedAt: at, completeTo: null,
+    writer: record.databaseHome({ DATABASE_URL: liveUrl }), acts: [act],
+  };
+
+  it("accepts the digits in generated IDs and checks the chain", () => {
+    const first = JSON.stringify(file);
+    checkLookAgainFiles([first, JSON.stringify({ ...file, file: 2, previousHash: record.hashOf(first) })]);
+  });
+
+  // Each mutation must fail, even a bare year or an extra field whose name looks harmless.
+  it.each([
+    { detail: { year: 2014 } }, { detail: { nested: [{ id: "2014" }] } }, { extra: "2014" },
+    { extra: "unexpected" }, { id: "2014" }, { subjectId: "not-an-id" },
+    { detail: { sender: "made-up-sender" } }, { id: "aaaaaaaa-aaaa-4aaa-8aaa-971500000009" },
+  ])("rejects misplaced data in an action (%#)", (change) => {
+    expect(() => checkLookAgainFiles([JSON.stringify({ ...file, acts: [{ ...act, ...change }] })])).toThrow();
+  });
+
+  it.each([{ year: 2014 }, { writer: "2014" }, { previousHash: "a".repeat(64) }, { sealedAt: "2014-05-06" }])(
+    "rejects misplaced data in the file header (%#)", (change) => {
+      expect(() => checkLookAgainFiles([JSON.stringify({ ...file, ...change })])).toThrow();
+    },
+  );
+
+  // Mutant: drop the `birth_date_changed` presence/empty-detail check or the `/birth|dob/i` key check -> fails.
+  it("rejects a non-date detail on birth_date_changed, a birth-related key on another action, or no birth_date_changed action (#2496)", () => {
+    const otherAct = {
+      id: "cccccccc-cccc-4ccc-8ccc-cccccccccccc",
+      subjectId: "dddddddd-dddd-4ddd-8ddd-dddddddddddd",
+      kind: "contacts_changed",
+      at,
+      detail: {},
+    };
+    expect(() =>
+      checkLookAgainFiles([JSON.stringify({ ...file, acts: [{ ...act, detail: { note: "changed" } }] })]),
+    ).toThrow();
+    expect(() =>
+      checkLookAgainFiles([
+        JSON.stringify({ ...file, acts: [act, { ...otherAct, detail: { dob: "unrelated" } }] }),
+      ]),
+    ).toThrow();
+    expect(() =>
+      checkLookAgainFiles([
+        JSON.stringify({ ...file, acts: [act, { ...otherAct, detail: { nested: { birthMonth: 5 } } }] }),
+      ]),
+    ).toThrow();
+    expect(() => checkLookAgainFiles([JSON.stringify({ ...file, acts: [otherAct] })])).toThrow();
+    checkLookAgainFiles([
+      JSON.stringify({ ...file, acts: [act, { ...otherAct, detail: { count: 1 } }] }),
+    ]);
+  });
+});
 
 /** The bucket: outside the database, so a restore doesn't touch it. */
 class Bucket implements Store {
@@ -595,6 +694,36 @@ describeDatabase("after a restore from a backup", () => {
       expect(await redis.get("refresh:made-up")).toBe("stays");
     });
 
+    // #2400, asked for by Ahmed (osra-security#266).
+    it("the deletion of a family that a parent stopped after the backup doesn't come back", async () => {
+      setEmailSender({ name: "stub", send: async () => ({ ok: true }) });
+      const day = 86_400_000;
+      const f = await family();
+      // Nothing else would end this request: two steps are on, and nothing is left to prove who the owner is.
+      await prisma.device.delete({ where: { id: f.device.id } });
+      await prisma.parent.update({ where: { id: f.parent.id }, data: { mfaEnabled: true } });
+      const { id } = await prisma.familyDeletionRequest.create({
+        data: { familyId: f.familyId, parentId: f.parent.id, createdAt: new Date(Date.now() - 8 * day), deleteAt: new Date(Date.now() - 1000), remindedAt: new Date(Date.now() - 2 * day) },
+      });
+      await seal();
+      await backup();
+      expect(await cancelFamilyWait({ id, parentId: f.parent.id }, () => "made-up", console)).toBe("cancelled");
+      await seal();
+      await restore();
+      expect(await prisma.familyDeletionRequest.findFirst()).toMatchObject({ state: "waiting" });
+      const before = new Date();
+      await replay();
+      expect(await runFamilyWaits(() => "made-up")).toEqual({ deleted: 0, ended: 0, failed: 0 });
+      expect(await prisma.familyDeletionRequest.findFirst()).toMatchObject({ state: "ended" });
+      const kept = await prisma.family.findUniqueOrThrow({ where: { id: f.familyId } });
+      expect(kept.membersChangedAt.getTime()).toBeGreaterThanOrEqual(before.getTime());
+      // The proof that this row tests something: with the request still open, the same round deletes the family.
+      await prisma.familyDeletionRequest.updateMany({ data: { state: "waiting", outcomeAt: null } });
+      expect(await runFamilyWaits(() => "made-up")).toEqual({ deleted: 1, ended: 0, failed: 0 });
+      expect(await prisma.family.count({ where: { id: f.familyId } })).toBe(0);
+      setEmailSender(null);
+    });
+
     it.each(["lock", "unlock", "ring", "reset_pin"])("a waiting %s isn't sent again", async (type) => {
       const f = await family();
       await enqueueDeviceCommand(f.device.id, type, type === "reset_pin" ? { pinHash: "made-up" } : {});
@@ -625,7 +754,7 @@ describeDatabase("after a restore from a backup", () => {
       await prisma.alert.update({ where: { id: closed.id }, data: { acknowledged: true } });
       await seal();
       await restore();
-      await getRedis().set(`jobs:sos-reminder:${stillOpen.id}:2`, "sent before the loss, which the backup doesn't know");
+      await getRedis().set(`jobs:sos-reminder:${stillOpen.id}:${10 * 60_000}`, "sent before the loss, which the backup doesn't know");
       await replay(lostAt);
       await open(RESTORED);
       const opened = lostAt.getTime() + 3 * hour; // the server was away for three hours
@@ -975,19 +1104,7 @@ describeDatabase("after a restore from a backup", () => {
       await prisma.socialSenderMute.deleteMany({ where: { childId: { in: [unmuted.child.id, quiet.child.id] } } }); // the quiet one had expired
       await updateChildProfile({ childId: birthday.child.id, parentId: birthday.parent.id, data: { birthDate: new Date("2014-05-06") } });
       await lose();
-      const sealed = [...bucket.files.values()].join("");
-      expect(sealed).not.toMatch(/971500000009|made-up-sender|2014-05-06/);
-      // Mutants: storing any field on `birth_date_changed` (even another date or a non-birth key), or adding any
-      // birth-date/birth-year/dob field anywhere in the sealed record, must still fail even without matching "2014".
-      const recordedActs = [...bucket.files.values()].flatMap(
-        (body) => (JSON.parse(body) as { acts: Array<{ kind: string; detail: Record<string, unknown> }> }).acts,
-      );
-      expect(recordedActs.some((act) => act.kind === "birth_date_changed")).toBe(true);
-      for (const act of recordedActs) {
-        if (act.kind === "birth_date_changed") expect(act.detail).toEqual({});
-        expect(Object.keys(act.detail).some((key) => /birth|dob/i.test(key))).toBe(false);
-      }
-      expect(sealed).not.toMatch(/"[^"]*(?:birth|dob)[^"]*"\s*:/i);
+      checkLookAgainFiles(bucket.files.values());
       await twice();
       expect((await state()).lookAgain).toEqual({
         everybody: false, contacts_changed: [contact.child.id, firstRules.child.id], mutes_changed: [muted.child.id, unmuted.child.id], birth_date_changed: [birthday.child.id],

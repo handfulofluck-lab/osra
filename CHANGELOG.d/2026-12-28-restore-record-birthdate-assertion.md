@@ -1,2 +1,2 @@
 ### Changed
-- Server restore-record DB test (`restore-record-db.test.ts`): replaced the bare `"2014"` substring check (which could collide with random hashes/IDs) with the full birth date (`2014-05-06`), and added explicit assertions that `birth_date_changed` records an empty `detail` and that no sealed record field names a date/year of birth.
+- Server restore-record DB test (`restore-record-db.test.ts`): on top of `#2528`'s `checkLookAgainFiles` envelope and bare-year checks, assert that a `birth_date_changed` action is present with an empty `detail` (`{}`) and that no action's `detail` carries a `birth`/`dob` key (even with a non-date or unrelated value), with unit mutation controls (#2496).

@@ -68,11 +68,26 @@ public sealed class AgentConfigTests : IDisposable
         Assert.Null(AgentConfig.Load(_dir, allowEnvironmentOverrides: true));
     }
 
-    [Fact]
-    public void CorruptFileReturnsNull()
+    // Mutant: answer null, which means "not paired", for a file that is there.
+    [Theory]
+    [InlineData("{ not valid json")]
+    [InlineData("")]
+    [InlineData("null")]
+    [InlineData("{}")]
+    public void ADamagedFileIsNotTheSameAsNoFile(string damaged)
     {
-        File.WriteAllText(Path.Combine(_dir, AgentConfig.FileName), "{ not valid json");
-        Assert.Null(AgentConfig.Load(_dir, allowEnvironmentOverrides: true));
+        File.WriteAllText(Path.Combine(_dir, AgentConfig.FileName), damaged);
+        Assert.Throws<PairingFileException>(() => AgentConfig.Load(_dir, allowEnvironmentOverrides: false));
+    }
+
+    [Fact]
+    public void AFileThatAnotherProgramHoldsIsNotTheSameAsNoFile()
+    {
+        var path = Path.Combine(_dir, AgentConfig.FileName);
+        File.WriteAllText(path, """{"deviceJwt":"made-up"}""");
+        using (new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.None))
+            Assert.Throws<PairingFileException>(() => AgentConfig.Load(_dir, allowEnvironmentOverrides: false));
+        Assert.NotNull(AgentConfig.Load(_dir, allowEnvironmentOverrides: false));
     }
 
     [Fact]
