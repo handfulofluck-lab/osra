@@ -36,6 +36,7 @@
 "pair_error_save" = "Eşleştirme bu telefona kaydedilemedi. Tekrar dene.";
 "status_title" = "Durum";
 "status_paired" = "Eşleştirildi";
+"status_out_of_date" = "Bir süredir eşitlenmedi";
 "status_child" = "Çocuk";
 "status_server" = "Sunucu";
 "status_technical_details" = "Teknik ayrıntılar";
@@ -83,6 +84,8 @@
 "groups_nothing" = "Hiçbir şey seçilmedi";
 "groups_change" = "Uygulamaları değiştir";
 "groups_delete" = "Grubu sil";
+"groups_delete_ask" = "Bu grup silinsin mi?";
+"groups_delete_note" = "Bu grup artık uygulamalarını engellemeyecek.";
 "groups_empty_footer" = "Hiçbir şey seçilmediği için bu grup hiçbir şeyi engellemez. Tekrar seçmek için \"Uygulamaları değiştir\" seçeneğine dokunun.";
 "groups_by_parent" = "Ebeveyn uygulamasından engellendi.";
 "groups_new" = "Yeni grup";
@@ -98,6 +101,7 @@
 "always_open_count" = "%1$d / %2$d";
 "always_open_footer" = "Bu uygulamalar kilit, uyku vakti, okul saatleri ve rutinler sırasında ve günlük sınırdan sonra açık kalır. Engellenen bir gruptaki uygulama engelli kalır. İnterneti duraklatmak onları da kapatır.";
 "always_open_remove" = "Tümünü kaldır";
+"always_open_remove_ask" = "Her zaman açık uygulamaların tümü kaldırılsın mı?";
 "always_open_error_single" = "Kategori veya web sitesi değil, tek tek uygulama seçin.";
 "always_open_error_max" = "En fazla %d uygulama seçin.";
 "always_open_error_save" = "Uygulamalar kaydedilemedi. Tekrar deneyin.";
@@ -148,10 +152,12 @@
 "sos_cancel" = "İptal";
 "sos_cancelled" = "SOS iptal edildi.";
 "sos_sending_title" = "SOS gönderiliyor…";
-"sos_queued_title" = "Sıraya alındı. Çevrimiçi olunca gönderilecek.";
+"sos_queued_title" = "Henüz gönderilmedi";
+"sos_queued_body" = "Telefonun internete bağlanır bağlanmaz SOS'u gönderecek.";
 "sos_sent_title" = "Uyarı gönderildi";
 "sos_sent_body" = "OSRA uyarıyı aldı. Telefonunu yanından ayırma. Tehlikedeysen güvenli bir yere git.";
-"sos_failed_title" = "SOS gönderilemedi.";
+"sos_failed_title" = "Uyarı gönderilemedi";
+"sos_failed_body" = "Ebeveynlerin yardıma ihtiyacın olduğunu bilmiyor olabilir. Tehlikedeysen güvenli bir yere git ve bir yetişkinden yardım iste ya da acil durum numarasını ara.";
 "sos_retry" = "Tekrar dene";
 "sos_close" = "Kapat";
 

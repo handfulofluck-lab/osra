@@ -185,7 +185,7 @@ public struct AgentRootView: View {
                             HelpHomeSection(help: help) { help.isOpen = true }
                             Section {
                                 TimelineView(.periodic(from: .now, by: 60)) { context in
-                                    PairedCard(state: SyncStatus.state(syncedAt: syncedAt, now: context.date),
+                                    PairedCard(state: SyncStatus.state(syncedAt: syncedAt, now: context.date), missing: setupState.missing,
                                                now: context.date, syncing: syncing, syncFailed: syncFailed) {
                                         Task {
                                             await syncNow()
@@ -446,16 +446,19 @@ public struct AgentRootView: View {
     }
 }
 
-/// The home page's one big answer: this phone is paired, and when it last heard from OSRA (#602).
+/// The home page's one big answer (`HomeStatus`), and when the phone last heard from OSRA (#602).
 struct PairedCard: View {
     let state: SyncStatus.State
+    /// The permissions that are off; the rows below the card say which and how to turn them on.
+    let missing: [SetupStep]
     let now: Date
     let syncing: Bool
     let syncFailed: Bool
     let onSync: () -> Void
     @ScaledMetric(relativeTo: .title2) private var tickSize: CGFloat = 76
 
-    /// A tick must not say "all fine" on a phone that has heard nothing for a while.
+    private var status: HomeStatus { .of(state, missing: missing) }
+    private var warns: Bool { status != .fine }
     private var stale: Bool {
         if case .stale = state { return true }
         return false
@@ -463,14 +466,15 @@ struct PairedCard: View {
 
     var body: some View {
         VStack(spacing: 8) {
-            Image(systemName: stale ? "exclamationmark" : "checkmark")
+            Image(systemName: warns ? "exclamationmark" : "checkmark")
                 .font(.system(size: min(tickSize, 110) * 0.5, weight: .bold))
-                .foregroundStyle(stale ? Color.black : BrandColors.onPrimary)
+                .foregroundStyle(warns ? Color.black : BrandColors.onPrimary)
                 .frame(width: min(tickSize, 110), height: min(tickSize, 110))
-                .background(stale ? Color.orange : BrandColors.primary, in: Circle())
+                .background(warns ? Color.orange : BrandColors.primary, in: Circle())
                 .accessibilityHidden(true) // the two lines below say it
-            Text(L10n.tr("status_paired"))
+            Text(status.title)
                 .font(.title2.bold())
+                .fixedSize(horizontal: false, vertical: true)
                 .accessibilityIdentifier(A11yID.statusPaired)
             Text(SyncStatus.text(state, now: now))
                 .font(.subheadline)

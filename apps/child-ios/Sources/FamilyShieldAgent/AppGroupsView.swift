@@ -15,11 +15,17 @@ public struct AppGroupsView: View {
     @State private var pickingEdit = false
     @State private var error: String?
     @State private var serverBlocked = RuleStore.blockedGroupIds()
+    /// The group the open question is about.
+    @State private var askingToDelete: String?
 
     public init() {}
 
+    /// For the pictures of the question.
+    init(askingToDelete id: String) { _askingToDelete = State(initialValue: id) }
+
     public var body: some View {
         Form {
+            PageTitle(text: L10n.tr("groups"))
             if list.groups.isEmpty {
                 Section { Text(L10n.tr("groups_empty")).foregroundStyle(.secondary) }
             }
@@ -42,11 +48,8 @@ public struct AppGroupsView: View {
                         pickingEdit = true
                     }
                     .accessibilityIdentifier(A11yID.group(group.id, .change))
-                    Button(L10n.tr("groups_delete"), role: .destructive) {
-                        list.remove(id: group.id)
-                        commit()
-                    }
-                    .accessibilityIdentifier(A11yID.group(group.id, .delete))
+                    Button(L10n.tr("groups_delete"), role: .destructive) { askingToDelete = group.id }
+                        .accessibilityIdentifier(A11yID.group(group.id, .delete))
                 } header: {
                     Text(group.label)
                 } footer: {
@@ -74,6 +77,20 @@ public struct AppGroupsView: View {
             }
         }
         .navigationTitle(L10n.tr("groups"))
+        .navigationBarTitleDisplayMode(.inline)
+        .alert(L10n.tr("groups_delete_ask"), isPresented: Binding(
+            get: { askingToDelete != nil }, set: { if !$0 { askingToDelete = nil } }
+        ), presenting: askingToDelete) { id in
+            Button(L10n.tr("groups_delete"), role: .destructive) {
+                list.remove(id: id)
+                commit()
+            }
+            .accessibilityIdentifier(A11yID.groupsDeleteConfirm)
+            Button(L10n.tr("sos_cancel"), role: .cancel) {}
+                .accessibilityIdentifier(A11yID.groupsDeleteCancel)
+        } message: { _ in
+            Text(L10n.tr("groups_delete_note"))
+        }
         .familyActivityPicker(isPresented: $pickingNew, selection: $newSelection)
         .familyActivityPicker(isPresented: $pickingEdit, selection: $editSelection)
         .onChange(of: pickingEdit) { stillPicking in

@@ -89,7 +89,7 @@ final class SosScreenshotsTests: XCTestCase {
         }
     }
 
-    /// The home page's own pieces: all well, something to fix, and Parent settings open. The name is an example.
+    /// The home page's own pieces: all well, something off, no contact for a while, and Parent settings open. The name is an example.
     func testCaptureTheHomePage() async throws {
         let environment = ProcessInfo.processInfo.environment
         guard let directory = environment["OSRA_RING_SCREENSHOT_DIR"] else {
@@ -100,14 +100,15 @@ final class SosScreenshotsTests: XCTestCase {
         let now = Date()
         let identity = AgentIdentity(apiBaseURL: URL(string: "https://api.example.invalid")!, deviceToken: "t", deviceId: "d",
                                      childId: "c", familyId: "f", hmacSecret: "h", childName: language == "ar" ? "سارة" : "Sara")
-        for (name, well, open) in [("well", true, false), ("fix", false, false), ("parent", true, true)] {
-            let synced = now.addingTimeInterval(well ? -300 : -7200)
+        for (name, well, synced, open) in [("well", true, true, false), ("fix", false, true, false), ("stale", true, false, false),
+                                           ("parent", true, true, true)] {
+            let syncedAt = now.addingTimeInterval(synced ? -300 : -7200)
             let page = NavigationStack {
                 Form {
                     SosHomeSection(sos: SosController()) {}
                     Section {
-                        PairedCard(state: SyncStatus.state(syncedAt: synced, now: now), now: now,
-                                   syncing: false, syncFailed: !well) {}
+                        PairedCard(state: SyncStatus.state(syncedAt: syncedAt, now: now), missing: well ? [] : SetupStep.allCases,
+                                   now: now, syncing: false, syncFailed: !synced) {}
                     }
                     Section {
                         ScreenTimeGrantRows(row: ScreenTimeRow.of(well ? .approved : .denied)) {}
@@ -123,7 +124,7 @@ final class SosScreenshotsTests: XCTestCase {
             let path = "\(directory)/kids-\(language)-home-\(name)"
             try await captureLooks(page.tint(BrandColors.primary), to: path)
             // The rest of the page, at both sizes.
-            guard name != "well" else { continue }
+            guard name == "fix" || name == "parent" else { continue }
             try await capture(page.tint(BrandColors.primary), scrolledToEnd: true, to: "\(path)-end.png")
             try await capture(page.tint(BrandColors.primary).environment(\.dynamicTypeSize, .accessibility3),
                               scrolledToEnd: true, to: "\(path)-large-text-end.png")

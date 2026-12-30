@@ -91,8 +91,9 @@ final class A11yIDTests: XCTestCase {
                      "pinSetReason", "pinNew", "pinRepeat", "pinSetError", "pinSave", "pinGate", "pinGateMessage", "pinContinue", "ringView",
                      "sosOpen", "sosHomeStatus", "sosTitle", "sosStart", "sosCancel", "sosRetry", "sosClose",
                      "helpOpen", "helpMessage", "helpNext", "helpSend", "helpChange", "helpSent", "helpProblem", "helpRetry", "helpSos", "helpTakeBack", "helpTakeBackConfirm", "helpTakeBackCancel", "helpClose",
-                     "groupsNewName", "groupsNewChoose", "groupsNewChosen", "groupsNewAdd", "groupsError",
-                     "statusAlwaysOpen", "alwaysOpenChosen", "alwaysOpenChoose", "alwaysOpenRemove", "alwaysOpenError"]
+                     "groupsNewName", "groupsNewChoose", "groupsNewChosen", "groupsNewAdd", "groupsError", "groupsDeleteConfirm", "groupsDeleteCancel",
+                     "statusAlwaysOpen", "alwaysOpenChosen", "alwaysOpenChoose", "alwaysOpenRemove", "alwaysOpenError",
+                     "alwaysOpenRemoveConfirm", "alwaysOpenRemoveCancel"]
         XCTAssertEqual(names.count, A11yID.all.count, "every identifier in A11yID.all is listed here")
         for name in names {
             XCTAssertTrue(Self.usesIdentifier(name, in: sources), name)

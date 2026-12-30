@@ -31,6 +31,7 @@
 "pair_error_save" = "L’association n’a pas pu être enregistrée sur ce téléphone. Réessayez.";
 "status_title" = "État";
 "status_paired" = "Associé";
+"status_out_of_date" = "Aucune synchronisation récente";
 "status_child" = "Enfant";
 "status_server" = "Serveur";
 "status_technical_details" = "Détails techniques";
@@ -78,6 +79,8 @@
 "groups_nothing" = "Aucun élément sélectionné";
 "groups_change" = "Modifier les apps";
 "groups_delete" = "Supprimer le groupe";
+"groups_delete_ask" = "Supprimer ce groupe ?";
+"groups_delete_note" = "Ses apps ne seront plus bloquées par ce groupe.";
 "groups_empty_footer" = "Aucun élément sélectionné. Ce groupe ne bloque rien. Touchez « Modifier les apps » pour faire une nouvelle sélection.";
 "groups_by_parent" = "Bloqué depuis l’app parentale.";
 "groups_new" = "Nouveau groupe";
@@ -93,6 +96,7 @@
 "always_open_count" = "%1$d sur %2$d";
 "always_open_footer" = "Ces apps restent ouvertes pendant un verrouillage, l’heure du coucher, les heures de cours et les routines, et après la limite quotidienne. Une app d’un groupe bloqué reste bloquée. La pause d’Internet les ferme aussi.";
 "always_open_remove" = "Tout retirer";
+"always_open_remove_ask" = "Retirer toutes les apps toujours ouvertes ?";
 "always_open_error_single" = "Choisissez des apps une par une, pas des catégories ni des sites web.";
 "always_open_error_max" = "Choisissez %d apps au maximum.";
 "always_open_error_save" = "Impossible d’enregistrer les apps. Réessayez.";
@@ -138,10 +142,12 @@
 "sos_cancel" = "Annuler";
 "sos_cancelled" = "SOS annulé.";
 "sos_sending_title" = "Envoi du SOS…";
-"sos_queued_title" = "En file d’attente. Sera envoyé dès le retour de la connexion.";
+"sos_queued_title" = "Pas encore envoyée";
+"sos_queued_body" = "Votre téléphone enverra l’alerte dès qu’il sera connecté à Internet.";
 "sos_sent_title" = "Alerte envoyée";
 "sos_sent_body" = "OSRA a reçu l’alerte. Gardez votre téléphone avec vous. Si vous êtes en danger, allez dans un endroit sûr.";
-"sos_failed_title" = "SOS n’a pas pu être envoyé.";
+"sos_failed_title" = "Alerte non envoyée";
+"sos_failed_body" = "Vos parents ne savent peut-être pas que vous avez besoin d’aide. Si vous êtes en danger, allez dans un endroit sûr et demandez de l’aide à un adulte, ou appelez le numéro d’urgence.";
 "sos_retry" = "Réessayez";
 "sos_close" = "Fermer";
 

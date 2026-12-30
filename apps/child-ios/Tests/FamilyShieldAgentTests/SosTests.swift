@@ -192,10 +192,42 @@ final class SosTests: XCTestCase {
         XCTAssertEqual(backgroundTime, 0, "the time iOS gave is handed back")
     }
 
+    /// Ahmed's condition of 30 Dec 2026 (#2599). Mutant: drop the guard in `cancel` -> a double tap on SOS cancels it.
+    func testCancelDoesNothingInTheFirstSecond() async {
+        let sos = makeController()
+        sos.environment.sleep = { _ in try await Task.sleep(nanoseconds: 60_000_000_000) }
+        sos.start()
+        now += 0.9
+        sos.cancel()
+        XCTAssertEqual(sos.phase, .counting(secondsLeft: 5), "nothing to see either")
+        XCTAssertEqual(SosPendingStore.load().count, 1)
+        now += 0.2
+        sos.cancel()
+        XCTAssertEqual(sos.phase, .cancelled)
+        XCTAssertTrue(SosPendingStore.load().isEmpty)
+        // The date set back by an hour does not take Cancel away.
+        sos.environment.clock = { nil }
+        sos.start()
+        now -= 3600
+        sos.cancel()
+        XCTAssertEqual(sos.phase, .cancelled)
+    }
+
+    /// The second tap lands on Cancel, which stands where SOS was.
+    func testTwoQuickTapsInTheSamePlaceStillSendOneSos() async {
+        let sos = makeController()
+        sos.start()
+        sos.cancel()
+        await wait("sent") { sos.phase == .delivered }
+        try? await Task.sleep(nanoseconds: 50_000_000)
+        XCTAssertEqual(sent.count, 1)
+    }
+
     func testCancelSendsNothingAndDropsThePosition() async {
         fresh = fix(ageSeconds: 0)
         let sos = makeController()
         sos.start()
+        now += 1
         sos.cancel()
         try? await Task.sleep(nanoseconds: 50_000_000)
         XCTAssertEqual(sos.phase, .cancelled)
@@ -254,6 +286,7 @@ final class SosTests: XCTestCase {
         fresh = fix(ageSeconds: 0)
         let sos = makeController()
         sos.start()
+        now += 1
         sos.cancel()
         now += 31
         try? await Task.sleep(nanoseconds: 50_000_000)
@@ -332,7 +365,7 @@ final class SosTests: XCTestCase {
         await wait("queued") { sos.phase == .queued }
         XCTAssertEqual(titleWhileSending, L10n.tr("sos_sending_title"))
         XCTAssertEqual(SosText.title(sos.phase), L10n.tr("sos_queued_title"))
-        XCTAssertNil(SosText.detail(sos.phase))
+        XCTAssertEqual(SosText.detail(sos.phase), L10n.tr("sos_queued_body"))
         XCTAssertEqual(SosPendingStore.load().count, 1)
         XCTAssertEqual(scheduled.count, 1, "iOS has it too, for when the app is suspended")
         await wait("watching the connection") { self.reconnect != nil }
@@ -523,6 +556,7 @@ final class SosTests: XCTestCase {
         XCTAssertEqual(sent.dropFirst(before).map(\.dedupeKey), [older])
         guard case .counting = sos.phase else { return XCTFail("the countdown goes on") }
         XCTAssertEqual(SosPendingStore.load().count, 1, "saving the older one's end keeps the new press")
+        now += 1
         sos.cancel()
         XCTAssertTrue(SosPendingStore.load().isEmpty)
         let relaunched = makeController()
@@ -729,6 +763,27 @@ final class SosTests: XCTestCase {
             for word in ["RuleStore", "ShieldSet", "ShieldPolicy", "entitlement"] {
                 XCTAssertFalse(source.contains(word), "\(file) reads \(word)")
             }
+        }
+    }
+
+    /// UI/UX Bureau, 31 Dec 2026. Mutant: return nil for `.failed` in `SosText.detail` -> a child whose alert never left
+    /// reads no advice.
+    func testAnSosThatWaitsOrFailedSaysWhatToDo() throws {
+        let view = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+            .deletingLastPathComponent().appendingPathComponent("Sources/FamilyShieldAgent/SosView.swift")
+        let page = try String(contentsOf: view, encoding: .utf8)
+        let retry = try XCTUnwrap(page.range(of: "sos.retry()")), text = try XCTUnwrap(page.range(of: "Text(detail)"))
+        XCTAssertLessThan(retry.lowerBound, text.lowerBound, "Try again stands above the text")
+        XCTAssertEqual(L10n.tr("sos_queued_title", language: "en"), "Not sent yet")
+        XCTAssertEqual(L10n.tr("sos_queued_title", language: "ar"), "لم تُرسل الاستغاثة بعد")
+        XCTAssertEqual(L10n.tr("sos_failed_title", language: "en"), "Alert not sent")
+        XCTAssertEqual(L10n.tr("sos_failed_title", language: "ar"), "لم تُرسل الاستغاثة")
+        XCTAssertEqual(SosText.detail(.queued), L10n.tr("sos_queued_body"))
+        XCTAssertEqual(SosText.detail(.failed), L10n.tr("sos_failed_body"))
+        XCTAssertEqual(SosText.home(.failed), L10n.tr("sos_failed_title"), "the home page shows the title only")
+        for key in ["sos_queued_title", "sos_queued_body", "sos_failed_title", "sos_failed_body"] {
+            let lines = Set(SharedLanguage.supportedLanguages.map { L10n.tr(key, language: $0) })
+            XCTAssertEqual(lines.count, SharedLanguage.supportedLanguages.count, "\(key): a language falls back to English")
         }
     }
 

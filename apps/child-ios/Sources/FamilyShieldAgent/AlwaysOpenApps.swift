@@ -94,6 +94,7 @@ public struct AlwaysOpenView: View {
     /// What Apple's list shows as ticked. A refused choice stays here, so the parent only unticks what was refused.
     @State private var selection: FamilyActivitySelection
     @State private var picking = false
+    @State private var askingToRemove: Bool
     @State private var error: String?
 
     public init() {
@@ -101,14 +102,16 @@ public struct AlwaysOpenView: View {
     }
 
     /// Also for the pictures of the page.
-    init(saved: Set<ApplicationToken>, error: String? = nil) {
+    init(saved: Set<ApplicationToken>, error: String? = nil, askingToRemove: Bool = false) {
         _saved = State(initialValue: saved)
         _selection = State(initialValue: Self.selection(of: saved))
         _error = State(initialValue: error)
+        _askingToRemove = State(initialValue: askingToRemove)
     }
 
     public var body: some View {
         Form {
+            PageTitle(text: L10n.tr("always_open"))
             Section {
                 LabeledContent(L10n.tr("groups_chosen"),
                                value: L10n.tr("always_open_count", saved.count, AlwaysOpenChoice<ApplicationToken>.maxApps))
@@ -119,7 +122,7 @@ public struct AlwaysOpenView: View {
                     Text(error).foregroundStyle(.red).accessibilityIdentifier(A11yID.alwaysOpenError)
                 }
                 if !saved.isEmpty {
-                    Button(L10n.tr("always_open_remove"), role: .destructive) { save(FamilyActivitySelection()) }
+                    Button(L10n.tr("always_open_remove"), role: .destructive) { askingToRemove = true }
                         .accessibilityIdentifier(A11yID.alwaysOpenRemove)
                 }
             } footer: {
@@ -130,6 +133,13 @@ public struct AlwaysOpenView: View {
             }
         }
         .navigationTitle(L10n.tr("always_open"))
+        .navigationBarTitleDisplayMode(.inline)
+        .alert(L10n.tr("always_open_remove_ask"), isPresented: $askingToRemove) {
+            Button(L10n.tr("always_open_remove"), role: .destructive) { save(FamilyActivitySelection()) }
+                .accessibilityIdentifier(A11yID.alwaysOpenRemoveConfirm)
+            Button(L10n.tr("sos_cancel"), role: .cancel) {}
+                .accessibilityIdentifier(A11yID.alwaysOpenRemoveCancel)
+        }
         .familyActivityPicker(isPresented: $picking, selection: $selection)
         .onChange(of: picking) { stillPicking in
             if !stillPicking { save(selection) }

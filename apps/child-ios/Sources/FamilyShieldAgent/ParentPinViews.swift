@@ -56,6 +56,24 @@ public struct PinSetupView: View {
     }
 }
 
+/// The whole title of a parent page, as a line that may wrap. iOS cuts a long title in the bar with "…", in Arabic
+/// already at the normal text size, so the bar keeps only the small one (UI/UX Bureau, 31 Dec 2026).
+struct PageTitle: View {
+    let text: String
+
+    var body: some View {
+        Section {
+            Text(text)
+                .font(.title2.bold())
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .accessibilityAddTraits(.isHeader)
+                .listRowBackground(Color.clear)
+                .listRowInsets(EdgeInsets())
+        }
+    }
+}
+
 /// Asks for the parent PIN; after five wrong PINs it locks with a growing delay and wipes nothing.
 public struct PinGateView: View {
     @State private var internalPin = ""
@@ -102,7 +120,7 @@ public struct PinGateView: View {
         // The bar name is applied only when the caller gives one: an embedded form inside a screen that already
         // explains itself must not add a second title, which is what got cut at the largest text size (#760).
         if let title {
-            form.navigationTitle(title)
+            form.navigationTitle(title).navigationBarTitleDisplayMode(.inline)
         } else {
             form
         }
@@ -110,6 +128,7 @@ public struct PinGateView: View {
 
     private var form: some View {
         Form {
+            if let title { PageTitle(text: title) }
             Section {
                 SecureField(L10n.tr("pin_parent"), text: pin).keyboardType(.numberPad)
                     .accessibilityIdentifier(A11yID.pinGate)

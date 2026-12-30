@@ -36,6 +36,7 @@
 "pair_error_save" = "Tidak dapat menyimpan gandingan pada telefon ini. Cuba lagi.";
 "status_title" = "Status";
 "status_paired" = "Digandingkan";
+"status_out_of_date" = "Sudah lama tidak disegerakkan";
 "status_child" = "Anak";
 "status_server" = "Pelayan";
 "status_technical_details" = "Butiran teknikal";
@@ -83,6 +84,8 @@
 "groups_nothing" = "Tiada yang dipilih";
 "groups_change" = "Tukar apl";
 "groups_delete" = "Padam kumpulan";
+"groups_delete_ask" = "Padam kumpulan ini?";
+"groups_delete_note" = "Kumpulan ini tidak akan menyekat aplnya lagi.";
 "groups_empty_footer" = "Tiada yang dipilih, jadi kumpulan ini tidak menyekat apa-apa. Ketik \"Tukar apl\" untuk memilih semula.";
 "groups_by_parent" = "Disekat daripada apl ibu bapa.";
 "groups_new" = "Kumpulan baharu";
@@ -98,6 +101,7 @@
 "always_open_count" = "%1$d daripada %2$d";
 "always_open_footer" = "Apl ini kekal terbuka semasa telefon dikunci, waktu tidur, waktu sekolah dan rutin, serta selepas had harian tamat. Apl dalam kumpulan yang disekat kekal disekat. Menjeda internet juga menutupnya.";
 "always_open_remove" = "Alih keluar semua";
+"always_open_remove_ask" = "Alih keluar semua apl sentiasa terbuka?";
 "always_open_error_single" = "Pilih apl satu demi satu, bukan kategori atau laman web.";
 "always_open_error_max" = "Pilih maksimum %d apl.";
 "always_open_error_save" = "Apl tidak dapat disimpan. Cuba lagi.";
@@ -147,10 +151,12 @@
 "sos_cancel" = "Batal";
 "sos_cancelled" = "SOS dibatalkan.";
 "sos_sending_title" = "Menghantar SOS…";
-"sos_queued_title" = "Dalam giliran. Akan dihantar apabila dalam talian.";
+"sos_queued_title" = "Belum dihantar";
+"sos_queued_body" = "Telefon anda akan menghantar SOS sebaik sahaja ada internet.";
 "sos_sent_title" = "Amaran dihantar";
 "sos_sent_body" = "OSRA telah menerima amaran tersebut. Pastikan telefon sentiasa bersama anda. Jika anda dalam bahaya, pergi ke tempat yang selamat.";
-"sos_failed_title" = "SOS tidak dapat dihantar.";
+"sos_failed_title" = "Amaran tidak dihantar";
+"sos_failed_body" = "Ibu bapa anda mungkin tidak tahu bahawa anda perlukan bantuan. Jika anda dalam bahaya, pergi ke tempat yang selamat dan minta bantuan orang dewasa, atau hubungi nombor kecemasan.";
 "sos_retry" = "Cuba lagi";
 "sos_close" = "Tutup";
 

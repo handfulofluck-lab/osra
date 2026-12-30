@@ -277,10 +277,12 @@ jobs:
           # #1108 adds fourteen cases for a parent PIN set from the Parent app (608 -> 622).
           # #1179 adds seven child home and block screen cases (622 -> 629).
           # #1179 adds two cases for the location line (629 -> 631).
+          # The UI/UX Bureau's repairs of 31 Dec add five cases (631 -> 636).
+          # Cancel as a button adds two cases (636 -> 638).
           # The exact count catches a suite that silently stops being discovered.
-          if len(tests) != 631:
-              print(f"macOS test count changed: expected 631, discovered {len(tests)}", file=sys.stderr)
-          if missing or len(tests) != 631:
+          if len(tests) != 638:
+              print(f"macOS test count changed: expected 638, discovered {len(tests)}", file=sys.stderr)
+          if missing or len(tests) != 638:
               print("Discovered macOS test identifiers:", *sorted(tests), sep="\n", file=sys.stderr)
               sys.exit(1)
           print(f"macOS portable tests discovered: {len(tests)}; pairing, signer, rules, strings and #882 wording present")
@@ -816,8 +818,8 @@ jobs:
           test "$(find "$RUNNER_TEMP/ring-screenshots" -name 'ring-*.png' | wc -l)" -eq 8
           test "$(find "$RUNNER_TEMP/ring-screenshots" -name 'sos-*.png' | wc -l)" -eq 30
           test "$(find "$RUNNER_TEMP/ring-screenshots" -name 'help-*.png' | wc -l)" -eq 92
-          test "$(find "$RUNNER_TEMP/ring-screenshots" -name 'kids-*.png' | wc -l)" -eq 26
-          test "$(find "$RUNNER_TEMP/ring-screenshots" -name 'apps-*.png' | wc -l)" -eq 12
+          test "$(find "$RUNNER_TEMP/ring-screenshots" -name 'kids-*.png' | wc -l)" -eq 32
+          test "$(find "$RUNNER_TEMP/ring-screenshots" -name 'apps-*.png' | wc -l)" -eq 28
       - name: Capture the setup pages in all seven languages
         working-directory: apps/child-ios
         run: |

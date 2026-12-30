@@ -63,6 +63,7 @@ public final class SosController: ObservableObject {
     private var deliveredAt: Date?
     /// The press whose countdown runs. It is on the phone already, but it waits for its five seconds and for Cancel.
     private var countingKey: String?
+    private var countingSince: (date: Date, clock: SosClock?)?
     private var press = 0
     private var pressFired = false
     private var pressFix: CLLocation?
@@ -101,6 +102,7 @@ public final class SosController: ObservableObject {
         // Read here and not in the task: the time until the task gets its first turn counts too.
         let pressedAt = environment.now()
         let tapClock = environment.clock()
+        countingSince = (pressedAt, tapClock)
         let pairing = environment.identity()
         if let pairing {
             // On the phone from the first moment: if the app is closed before the countdown ends, the next launch
@@ -118,9 +120,11 @@ public final class SosController: ObservableObject {
         }
     }
 
-    /// Stops the countdown. Nothing was sent, and the position that was being read is dropped.
+    /// Stops the countdown. Nothing was sent, and the position that was being read is dropped. In the first second
+    /// (`cancelWaits`) it does nothing. A negative age means the phone's date moved, and then Cancel works at once.
     public func cancel() {
         guard case .counting = phase else { return }
+        if let since = countingSince, (0..<SosDeliveryPolicy.cancelWaits).contains(age(since.date, since.clock)) { return }
         press += 1
         pressFix = nil
         dropCounting()
