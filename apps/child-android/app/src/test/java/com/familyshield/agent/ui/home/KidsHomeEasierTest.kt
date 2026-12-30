@@ -16,6 +16,8 @@ import java.io.File
  * - M4: move SOS below Parent settings, or shrink it -> `SOS keeps its place and size` fails.
  * - M5: stop reading the routine sentence to TalkBack -> `the picture signs still say the whole sentence` fails.
  * - M6: show the caption at any width, or drop the sentence that replaces it -> `the child always reads that ...` fails.
+ * - M7: drop the group around the tabs, the role of the "Finish setup" row or the merge of an activity row ->
+ *   `TalkBack hears what each part is` fails.
  */
 class KidsHomeEasierTest {
 
@@ -91,6 +93,16 @@ class KidsHomeEasierTest {
             val colors = Regex("#[0-9A-Fa-f]{6,8}").findAll(xml).map { it.value }.toSet()
             assertEquals("$name is one plain shape the screen colours", setOf("#000000"), colors)
         }
+    }
+
+    @Test
+    fun `TalkBack hears what each part is`() {
+        val tabs = screen.substringBefore("BottomTabButton(").substringAfterLast("Row(")
+        assertTrue("a tab is one of three", tabs.contains(".selectableGroup()"))
+        val row = screen.functionBody("private fun NavigationListRow(")
+        assertTrue("the row is a button", row.contains(".clickable(role = Role.Button, onClick = onClick)"))
+        val activity = screen.substringAfter("copy.activityItems.forEach { item ->").substringBefore("Text(")
+        assertTrue("an app is read with its time", activity.contains(".semantics(mergeDescendants = true) {}"))
     }
 
     private fun String.functionBody(signature: String): String {
