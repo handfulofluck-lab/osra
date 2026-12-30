@@ -227,12 +227,13 @@
     <string name="ring_title">🔔 Ibu bapa anda sedang menderingkan telefon ini</string>
     <string name="ring_body">Ia terus berdering sehingga ibu bapa menghentikannya.</string>
     <string name="ring_stop">Hentikan deringan (PIN ibu bapa)</string>
-    <string name="sos_sending">Menghantar SOS dalam %1$d…</string>
+    <string name="sos_sending">Menghantar SOS dalam %1$s…</string>
     <string name="sos_stay_calm">Bertenang — ketik Batal jika ini tidak disengajakan.</string>
     <string name="sos_cancel">Batal</string>
     <string name="sos_sent_title">Amaran dihantar</string>
     <string name="sos_sending_title">Menghantar SOS…</string>
-    <string name="sos_queued_title">Dalam giliran. Akan dihantar apabila dalam talian.</string>
+    <string name="sos_queued_title">Belum dihantar</string>
+    <string name="sos_queued_body">Telefon anda akan menghantar SOS sebaik sahaja ada internet.</string>
     <string name="sos_failed_title">SOS tidak dapat dihantar.</string>
     <string name="sos_retry">Cuba lagi</string>
     <string name="sos_sent_body">OSRA telah menerima amaran tersebut. Pastikan telefon sentiasa bersama anda. Jika anda dalam bahaya, pergi ke tempat yang selamat.</string>

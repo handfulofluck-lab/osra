@@ -316,12 +316,13 @@
     <string name="ring_stop">Stop ringing (parent PIN)</string>
 
     <!-- SosActivity: the SOS screen, read by the child. -->
-    <string name="sos_sending">Sending SOS in %1$d…</string>
+    <string name="sos_sending">Sending SOS in %1$s…</string>
     <string name="sos_stay_calm">Stay calm — tap Cancel if this was accidental.</string>
     <string name="sos_cancel">Cancel</string>
     <string name="sos_sent_title">Alert sent</string>
     <string name="sos_sending_title">Sending SOS…</string>
-    <string name="sos_queued_title">Queued. Will send when online.</string>
+    <string name="sos_queued_title">Not sent yet</string>
+    <string name="sos_queued_body">Your phone sends the SOS as soon as it is online.</string>
     <string name="sos_failed_title">SOS could not be sent.</string>
     <string name="sos_retry">Try again</string>
     <string name="sos_sent_body">OSRA received the alert. Keep your phone with you. If you are in danger, go to a safe place.</string>

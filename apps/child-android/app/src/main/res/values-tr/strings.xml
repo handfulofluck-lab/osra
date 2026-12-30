@@ -280,12 +280,13 @@
     <string name="ring_stop">Çalmayı durdur (ebeveyn PIN\'i)</string>
 
     <!-- SosActivity -->
-    <string name="sos_sending">%1$d saniye içinde SOS gönderiliyor…</string>
+    <string name="sos_sending">%1$s saniye içinde SOS gönderiliyor…</string>
     <string name="sos_stay_calm">Sakin ol — yanlışlıkla bastıysan İptal\'e dokun.</string>
     <string name="sos_cancel">İptal</string>
     <string name="sos_sent_title">Uyarı gönderildi</string>
     <string name="sos_sending_title">SOS gönderiliyor…</string>
-    <string name="sos_queued_title">Sıraya alındı. Çevrimiçi olunca gönderilecek.</string>
+    <string name="sos_queued_title">Henüz gönderilmedi</string>
+    <string name="sos_queued_body">Telefonun internete bağlanır bağlanmaz SOS\'u gönderecek.</string>
     <string name="sos_failed_title">SOS gönderilemedi.</string>
     <string name="sos_retry">Tekrar dene</string>
     <string name="sos_sent_body">OSRA uyarıyı aldı. Telefonunu yanından ayırma. Tehlikedeysen güvenli bir yere git.</string>

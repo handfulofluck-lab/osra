@@ -276,12 +276,13 @@
     <string name="ring_stop">گھنٹی بند کریں (والدین کا پِن)</string>
 
     <!-- SosActivity: SOS screen, read by the child. -->
-    <string name="sos_sending">%1$d میں SOS بھیجا جا رہا ہے…</string>
+    <string name="sos_sending">%1$s میں SOS بھیجا جا رہا ہے…</string>
     <string name="sos_stay_calm">پرسکون رہیں — اگر یہ غلطی سے دبا ہو تو منسوخ کریں پر ٹیپ کریں۔</string>
     <string name="sos_cancel">منسوخ کریں</string>
     <string name="sos_sent_title">الرٹ بھیج دیا گیا</string>
     <string name="sos_sending_title">SOS بھیجا جا رہا ہے…</string>
-    <string name="sos_queued_title">قطار میں ہے۔ آن لائن ہونے پر بھیج دیا جائے گا۔</string>
+    <string name="sos_queued_title">ابھی نہیں بھیجا گیا</string>
+    <string name="sos_queued_body">آن لائن ہوتے ہی آپ کا فون SOS بھیج دے گا۔</string>
     <string name="sos_failed_title">SOS بھیجا نہیں جا سکا۔</string>
     <string name="sos_retry">دوبارہ کوشش کریں</string>
     <string name="sos_sent_body">OSRA کو الرٹ موصول ہو گیا ہے۔ اپنا فون اپنے پاس رکھیں۔ اگر آپ خطرے میں ہیں تو کسی محفوظ جگہ چلے جائیں۔</string>

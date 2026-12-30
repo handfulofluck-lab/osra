@@ -5,7 +5,6 @@ import com.familyshield.agent.sos.SosDeliveryProgress.Status
 import java.io.File
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -13,20 +12,21 @@ import org.junit.Test
  * #2030: what the child reads after an SOS. Staying in place can be dangerous advice, and "received" may only be
  * said once the server has confirmed it.
  *
- * Mutants: show the sent words while sending or queued; put the old title back in one language.
+ * Mutants: show the sent words, or the green tick, while sending or queued; put the old title back in one language;
+ * write the countdown with `%1$d`, which gives ٥ in Arabic while the rest of the app shows 5.
  */
 class SosWordsTest {
 
     @Test
     fun `sending, offline and failed never say that the alert arrived`() {
-        val titles = mapOf(
-            Status.SENDING to R.string.sos_sending_title,
-            Status.QUEUED to R.string.sos_queued_title,
-            Status.FAILED to R.string.sos_failed_title,
+        val expected = mapOf(
+            Status.SENDING to (R.string.sos_sending_title to null),
+            Status.QUEUED to (R.string.sos_queued_title to R.string.sos_queued_body),
+            Status.FAILED to (R.string.sos_failed_title to null),
         )
-        for ((status, title) in titles) {
-            assertEquals("$status", title, sosWordsFor(status).title)
-            assertNull("$status", sosWordsFor(status).body)
+        for ((status, words) in expected) {
+            assertEquals("$status", words, sosWordsFor(status).title to sosWordsFor(status).body)
+            assertFalse("$status: no green tick", sosWordsFor(status).received)
         }
     }
 
@@ -34,6 +34,7 @@ class SosWordsTest {
     fun `only a confirmed alert says that OSRA received it`() {
         assertEquals(R.string.sos_sent_title, sosWordsFor(Status.DELIVERED).title)
         assertEquals(R.string.sos_sent_body, sosWordsFor(Status.DELIVERED).body)
+        assertTrue("green with a tick", sosWordsFor(Status.DELIVERED).received)
     }
 
     @Test
@@ -43,6 +44,17 @@ class SosWordsTest {
             "OSRA received the alert. Keep your phone with you. If you are in danger, go to a safe place.",
             string("values", "sos_sent_body"),
         )
+        assertEquals("Not sent yet", string("values", "sos_queued_title"))
+        assertEquals("Your phone sends the SOS as soon as it is online.", string("values", "sos_queued_body"))
+    }
+
+    @Test
+    fun `the countdown shows the same digits as the rest of the app`() {
+        for (folder in FOLDERS) {
+            val countdown = string(folder, "sos_sending")
+            assertTrue("$folder: $countdown", countdown.contains("%1\$s"))
+            assertFalse("$folder: $countdown", countdown.contains("%1\$d"))
+        }
     }
 
     /** "أسرة" alone also means "a family", so the bare word could read as "a family received the alert". */
@@ -56,7 +68,7 @@ class SosWordsTest {
         val stay = listOf(
             "stay where", "ابق", "restez où", "tetap di", "kekal di", "yerde kal", "وہیں رہیں",
         )
-        for (folder in listOf("values", "values-ar", "values-fr", "values-in", "values-ms", "values-tr", "values-ur")) {
+        for (folder in FOLDERS) {
             val title = string(folder, "sos_sent_title")
             val body = string(folder, "sos_sent_body")
             for (words in stay) assertFalse("$folder: $title $body", "$title $body".contains(words, ignoreCase = true))
@@ -69,5 +81,9 @@ class SosWordsTest {
         val xml = File("src/main/res/$folder/strings.xml").takeIf { it.isFile }
             ?: File("app/src/main/res/$folder/strings.xml")
         return Regex("<string name=\"$name\">([^<]*)</string>").find(xml.readText())!!.groupValues[1]
+    }
+
+    private companion object {
+        val FOLDERS = listOf("values", "values-ar", "values-fr", "values-in", "values-ms", "values-tr", "values-ur")
     }
 }

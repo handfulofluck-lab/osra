@@ -131,6 +131,10 @@ class SosEscapeInstrumentedTest {
 
         val cancelBtn = device.wait(Until.findObject(By.pkg(ownPkg).text(cancelPattern)), 3_000L)
         assertNotNull("Cancel button must be visible during SOS countdown", cancelBtn)
+        // UI/UX Bureau (#2056, 8236591126): under stress a small word is hard to hit. 32 dp is free on each side.
+        val button = generateSequence(cancelBtn) { it.parent }.first { it.isClickable }.visibleBounds
+        val full = device.displayWidth - 64 * targetContext.resources.displayMetrics.density
+        assertTrue("Cancel must be as wide as the page: ${button.width()} of $full px", button.width() >= full - 2)
         cancelBtn.click()
 
         val cancelledVisible = device.wait(Until.hasObject(By.pkg(ownPkg).text(cancelledText)), 4_000L)

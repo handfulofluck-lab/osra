@@ -248,12 +248,13 @@
     <string name="ring_title">🔔 Votre parent fait sonner ce téléphone</string>
     <string name="ring_body">Le téléphone sonne jusqu’à ce qu’un parent l’arrête.</string>
     <string name="ring_stop">Arrêter la sonnerie (code parental)</string>
-    <string name="sos_sending">Envoi du SOS dans %1$d…</string>
+    <string name="sos_sending">Envoi du SOS dans %1$s…</string>
     <string name="sos_stay_calm">Restez calme - appuyez sur Annuler si c’était accidentel.</string>
     <string name="sos_cancel">Annuler</string>
     <string name="sos_sent_title">Alerte envoyée</string>
     <string name="sos_sending_title">Envoi du SOS…</string>
-    <string name="sos_queued_title">En file d’attente. Sera envoyé dès le retour de la connexion.</string>
+    <string name="sos_queued_title">Pas encore envoyée</string>
+    <string name="sos_queued_body">Votre téléphone enverra l’alerte dès qu’il sera connecté à Internet.</string>
     <string name="sos_failed_title">SOS n’a pas pu être envoyé.</string>
     <string name="sos_retry">Réessayez</string>
     <string name="sos_sent_body">OSRA a reçu l’alerte. Gardez votre téléphone avec vous. Si vous êtes en danger, allez dans un endroit sûr.</string>

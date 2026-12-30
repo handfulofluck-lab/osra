@@ -16,14 +16,18 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -39,6 +43,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -54,6 +59,8 @@ import com.familyshield.agent.enforcement.LockState
 import com.familyshield.agent.network.ApiService
 import com.familyshield.agent.network.dto.AlertDto
 import com.familyshield.agent.services.LocationService
+import com.familyshield.agent.ui.home.ChildHomePolicy
+import com.familyshield.agent.ui.theme.OsraTokens
 import com.google.android.gms.location.LocationServices
 import dagger.hilt.android.AndroidEntryPoint
 import dagger.hilt.android.EntryPointAccessors
@@ -325,8 +332,8 @@ class SosActivity : ComponentActivity() {
     }
 }
 
-/** The words after an SOS was pressed. */
-internal class SosWords(@StringRes val title: Int, @StringRes val body: Int? = null)
+/** The words after an SOS was pressed. [received]: the server has it, so the title is green with a tick. */
+internal class SosWords(@StringRes val title: Int, @StringRes val body: Int? = null, val received: Boolean = false)
 
 /**
  * "Alert sent" and "OSRA received the alert" only once the server has confirmed it (#2030). While sending or
@@ -334,8 +341,8 @@ internal class SosWords(@StringRes val title: Int, @StringRes val body: Int? = n
  */
 internal fun sosWordsFor(status: SosDeliveryProgress.Status): SosWords = when (status) {
     SosDeliveryProgress.Status.SENDING -> SosWords(R.string.sos_sending_title)
-    SosDeliveryProgress.Status.QUEUED -> SosWords(R.string.sos_queued_title)
-    SosDeliveryProgress.Status.DELIVERED -> SosWords(R.string.sos_sent_title, R.string.sos_sent_body)
+    SosDeliveryProgress.Status.QUEUED -> SosWords(R.string.sos_queued_title, R.string.sos_queued_body)
+    SosDeliveryProgress.Status.DELIVERED -> SosWords(R.string.sos_sent_title, R.string.sos_sent_body, received = true)
     SosDeliveryProgress.Status.FAILED -> SosWords(R.string.sos_failed_title)
 }
 
@@ -375,7 +382,7 @@ private fun SosScreen(
         when (val s = state) {
             is SosStateMachine.State.Counting -> {
                 Text(
-                    text = stringResource(R.string.sos_sending, s.secondsLeft),
+                    text = stringResource(R.string.sos_sending, ChildHomePolicy.formatWesternInt(s.secondsLeft)),
                     style = MaterialTheme.typography.headlineMedium,
                     color = Color.White,
                     textAlign = TextAlign.Center,
@@ -387,16 +394,37 @@ private fun SosScreen(
                     textAlign = TextAlign.Center,
                 )
                 Spacer(modifier = Modifier.height(40.dp))
-                TextButton(onClick = { state = machine.cancel() }) {
-                    Text(stringResource(R.string.sos_cancel), color = Color.White)
+                Button(
+                    onClick = { state = machine.cancel() },
+                    modifier = Modifier.fillMaxWidth().heightIn(min = OsraTokens.sizes.primaryButtonHeight),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = OsraTokens.dark.ink,
+                        contentColor = OsraTokens.dark.page,
+                    ),
+                ) {
+                    Text(
+                        text = stringResource(R.string.sos_cancel),
+                        style = MaterialTheme.typography.titleMedium,
+                        textAlign = TextAlign.Center,
+                    )
                 }
             }
             SosStateMachine.State.Fired -> {
                 val words = sosWordsFor(delivery)
+                if (words.received) {
+                    Icon(
+                        painter = painterResource(R.drawable.ic_check_24),
+                        // The title below says it.
+                        contentDescription = null,
+                        modifier = Modifier.size(48.dp),
+                        tint = OsraTokens.dark.ok,
+                    )
+                    Spacer(modifier = Modifier.height(8.dp))
+                }
                 Text(
                     text = stringResource(words.title),
                     style = MaterialTheme.typography.headlineMedium,
-                    color = Color(0xFFEF9A9A),
+                    color = if (words.received) OsraTokens.dark.ok else Color(0xFFEF9A9A),
                     textAlign = TextAlign.Center,
                 )
                 if (words.body != null) {

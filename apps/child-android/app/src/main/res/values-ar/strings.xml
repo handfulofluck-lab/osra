@@ -324,12 +324,13 @@
     <string name="ring_body">سيستمر الرنين إلى أن يوقفه أحد الوالدين.</string>
     <string name="ring_stop">إيقاف الرنين (رمز PIN للوالدين)</string>
 
-    <string name="sos_sending">إرسال الاستغاثة بعد %1$d…</string>
+    <string name="sos_sending">إرسال الاستغاثة بعد %1$s…</string>
     <string name="sos_stay_calm">لا تقلق. إذا ضغطت بالخطأ فاضغط «إلغاء».</string>
     <string name="sos_cancel">إلغاء</string>
     <string name="sos_sent_title">أُرسل التنبيه</string>
     <string name="sos_sending_title">جارٍ إرسال الاستغاثة…</string>
-    <string name="sos_queued_title">الاستغاثة في قائمة الانتظار. ستُرسل عند عودة الاتصال.</string>
+    <string name="sos_queued_title">لم تُرسل الاستغاثة بعد</string>
+    <string name="sos_queued_body">سيرسل هاتفك الاستغاثة فور اتصاله بالإنترنت.</string>
     <string name="sos_failed_title">تعذّر إرسال الاستغاثة.</string>
     <string name="sos_retry">حاول مرة أخرى</string>
     <string name="sos_sent_body">استلم تطبيق أسرة التنبيه. أبقِ هاتفك معك. إذا كنت في خطر، فاذهب إلى مكان آمن.</string>
