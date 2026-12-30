@@ -959,6 +959,9 @@ class AgentSettings internal constructor(
             publishDecision(runCatching { classifyReadOnly(saveLockHeld = false) }.getOrElse { cachedDecision })
             pairingGeneration.advance()
             true
+        }.also { paired ->
+            // osra-security#219: monitoring starts with the pairing, so the notice does too.
+            if (paired && testAfterSaveHook == null) runCatching { com.familyshield.agent.monitoring.MonitoringNoticeWatch.check(context, "paired") }
         }
     }
 
@@ -1018,6 +1021,7 @@ class AgentSettings internal constructor(
                 com.familyshield.agent.ui.request.AskParentActivity.clearPendingRequest(context)
                 com.familyshield.agent.enforcement.TimeRequestNoticeStore.clear(context)
                 com.familyshield.agent.vpn.VpnState.clearFilterLoss(context)
+                com.familyshield.agent.monitoring.MonitoringNoticeWatch.onPairingCleared(context)
                 com.familyshield.agent.recovery.ServiceRevivalScheduler.cancelAll(context)
             }
             secure.putStringCommitted(SECURE_DEVICE_TOKEN, null)

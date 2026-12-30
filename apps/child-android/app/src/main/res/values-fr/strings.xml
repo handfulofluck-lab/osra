@@ -158,7 +158,8 @@
     <string name="c05_grant_location_why">Permet à votre parent de voir où se trouve ce téléphone, même lorsqu’OSRA est fermé.</string>
     <string name="c05_grant_location_button">Toujours autoriser la localisation</string>
     <string name="c05_grant_notifications_title">Notifications</string>
-    <string name="c05_grant_notifications_why">OSRA Kids peut indiquer lorsque le partage de position ou le filtre web est activé. L’application peut aussi vous prévenir lorsque votre parent a lancé un compte à rebours avant le verrouillage de l’écran, répondu à votre demande de temps supplémentaire ou modifié le code parental.</string>
+    <string name="c05_grant_notifications_why">Permet à ce téléphone d’afficher une notification tant qu’OSRA Kids fonctionne. L’application peut aussi vous prévenir lorsque votre parent a lancé un compte à rebours avant le verrouillage de l’écran, répondu à votre demande de temps supplémentaire ou modifié le code parental.</string>
+    <string name="c05_grant_notifications_button">Autoriser les notifications</string>
     <string name="c05_grant_private_dns_title">DNS privé</string>
     <string name="c05_grant_private_dns_why">Un fournisseur DNS privé contourne le filtre Web. Définissez-le sur Automatique ou Désactivé.</string>
     <string name="c05_grant_private_dns_button">Ouvrir les paramètres de DNS privé</string>
@@ -167,6 +168,10 @@
     <string name="c05_grant_battery_button">Autoriser l’utilisation en arrière-plan</string>
     <string name="c05_grant_usb_title">Débogage USB</string>
     <string name="c05_grant_usb_button">Ouvrir les options pour les développeurs</string>
+    <string name="notifications_off_title">Réactivez les notifications</string>
+    <string name="notifications_off_body">OSRA Kids doit afficher une notification sur ce téléphone tant qu’il fonctionne. Les notifications sont actuellement désactivées. Veuillez les réactiver. Votre parent peut voir qu’elles sont désactivées.</string>
+    <string name="monitoring_notice_title">OSRA Kids est actif</string>
+    <string name="monitoring_notice_text">Appuyez pour voir ce qu’OSRA Kids vérifie sur ce téléphone.</string>
     <string name="setup_protect_title">Protégez cet appareil</string>
     <string name="setup_protect_body">Sur l’écran suivant, appuyez sur « Activer » pour donner à OSRA les droits d’administrateur de l’appareil. Avec cette autorisation, cette application ne peut pas être désinstallée sans le code parental et votre parent peut verrouiller l’appareil à distance. Sans elle, la protection se limite aux alertes.</string>
     <string name="setup_activate_admin">Activer l’administrateur de l’appareil</string>

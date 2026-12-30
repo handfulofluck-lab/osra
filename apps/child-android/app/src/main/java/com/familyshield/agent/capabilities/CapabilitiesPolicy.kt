@@ -35,6 +35,7 @@ object CapabilitiesPolicy {
         "battery",
         "usb_debugging",
         "notification_listener",
+        "notifications",
         "install_updates",
         // `full_screen_intent` is iOS/desktop vocabulary and Android has no row for it on this build.
     )
@@ -94,6 +95,8 @@ object CapabilitiesPolicy {
             com.familyshield.agent.vpn.DnsFilterPolicy.EnforcementState.NOT_APPLICABLE,
         /** Issue #1236: optional `grants.miui_popup` wire state (`granted` / `missing` / `confirmed_unverified` / `not_applicable`). */
         val miuiPopupState: String? = null,
+        /** osra-security#219: when OSRA's own notifications went off, or null while they are on. */
+        val notificationsOffSinceMs: Long? = null,
         /** #1108: the encrypted store opens, so a PIN reset from the parent app can be kept. */
         val pinStoreWritable: Boolean = false,
     )
@@ -132,6 +135,11 @@ object CapabilitiesPolicy {
                     pending["detectedAt"] = java.time.Instant.ofEpochMilli(ms).toString()
                 }
                 out["pendingUpdate"] = pending
+            }
+        }
+        if (grantedState(facts, "notifications") == MISSING) {
+            facts.notificationsOffSinceMs?.let {
+                out["notificationsOffSince"] = java.time.Instant.ofEpochMilli(it).toString()
             }
         }
         facts.update?.let { update ->

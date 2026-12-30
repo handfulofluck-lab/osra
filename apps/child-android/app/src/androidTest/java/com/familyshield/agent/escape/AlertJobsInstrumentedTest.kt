@@ -40,6 +40,9 @@ class AlertJobsInstrumentedTest {
 
     @Before
     fun setUp() {
+        // Without this the phone rightly reports its own notifications as off, and that is an alert too (#442).
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        EscapeTestSupport.runShell(instrumentation, "pm grant ${app.packageName} android.permission.POST_NOTIFICATIONS")
         server = LocalRulesServer()
         EscapeTestSupport.seedParentCode(app)
         assertTrue(runBlocking { settings.savePairing(server.baseUrl, "test-jwt", DEVICE_ID, "test-child-alert-jobs", "test-hmac") })

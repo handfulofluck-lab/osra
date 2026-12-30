@@ -141,7 +141,8 @@
     <string name="c05_grant_location_why">Membenarkan ibu bapa anda melihat lokasi telefon ini, walaupun semasa OSRA ditutup.</string>
     <string name="c05_grant_location_button">Benarkan lokasi sepanjang masa</string>
     <string name="c05_grant_notifications_title">Pemberitahuan</string>
-    <string name="c05_grant_notifications_why">OSRA Kids boleh menunjukkan apabila perkongsian lokasi atau penapis web sedang aktif. Ia juga boleh memaklumkan anda apabila ibu bapa anda memulakan kiraan detik untuk mengunci skrin, menjawab permintaan masa tambahan anda atau menukar PIN ibu bapa.</string>
+    <string name="c05_grant_notifications_why">Membenarkan telefon ini memaparkan notis semasa OSRA Kids sedang berjalan. Ia juga boleh memaklumkan anda apabila ibu bapa anda memulakan kiraan detik untuk mengunci skrin, menjawab permintaan masa tambahan anda atau menukar PIN ibu bapa.</string>
+    <string name="c05_grant_notifications_button">Benarkan pemberitahuan</string>
     <string name="c05_grant_private_dns_title">DNS Peribadi</string>
     <string name="c05_grant_private_dns_why">Pembekal DNS Peribadi memintas penapis web. Tetapkannya kepada Automatik atau Mati.</string>
     <string name="c05_grant_private_dns_button">Buka tetapan DNS Peribadi</string>
@@ -150,6 +151,10 @@
     <string name="c05_grant_battery_button">Benarkan penggunaan latar belakang</string>
     <string name="c05_grant_usb_title">Nyahpepijat USB</string>
     <string name="c05_grant_usb_button">Buka Pilihan pembangun</string>
+    <string name="notifications_off_title">Hidupkan semula pemberitahuan</string>
+    <string name="notifications_off_body">OSRA Kids mesti memaparkan notis pada telefon ini semasa ia sedang berjalan. Pemberitahuan dimatikan sekarang. Sila hidupkannya semula. Ibu bapa anda boleh melihat bahawa pemberitahuan dimatikan.</string>
+    <string name="monitoring_notice_title">OSRA Kids aktif</string>
+    <string name="monitoring_notice_text">Ketik untuk melihat perkara yang disemak pada telefon ini.</string>
     <string name="setup_protect_title">Lindungi peranti ini</string>
     <string name="setup_protect_body">Pada skrin seterusnya, ketik \"Aktifkan\" untuk memberi OSRA hak pentadbir peranti. Dengannya, apl ini tidak boleh dinyahpasang tanpa PIN ibu bapa dan ibu bapa anda boleh mengunci peranti dari jauh. Tanpanya, perlindungan hanyalah amaran sahaja.</string>
     <string name="setup_activate_admin">Aktifkan pentadbir peranti</string>

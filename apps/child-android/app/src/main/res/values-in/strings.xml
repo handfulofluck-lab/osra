@@ -141,7 +141,8 @@
     <string name="c05_grant_location_why">Memungkinkan orang tuamu melihat lokasi ponsel ini, bahkan saat OSRA ditutup.</string>
     <string name="c05_grant_location_button">Izinkan lokasi sepanjang waktu</string>
     <string name="c05_grant_notifications_title">Notifikasi</string>
-    <string name="c05_grant_notifications_why">OSRA Kids bisa menampilkan saat berbagi lokasi atau filter web sedang aktif. OSRA Kids juga bisa memberi tahumu saat orang tuamu memulai hitung mundur penguncian layar, menjawab permintaan tambahan waktumu, atau mengubah PIN orang tua.</string>
+    <string name="c05_grant_notifications_why">Memungkinkan ponsel ini menampilkan pemberitahuan saat OSRA Kids bekerja. OSRA Kids juga bisa memberi tahumu saat orang tuamu memulai hitung mundur penguncian layar, menjawab permintaan tambahan waktumu, atau mengubah PIN orang tua.</string>
+    <string name="c05_grant_notifications_button">Izinkan notifikasi</string>
     <string name="c05_grant_private_dns_title">DNS Pribadi</string>
     <string name="c05_grant_private_dns_why">Penyedia DNS Pribadi bisa melewati filter web. Atur ke Otomatis atau Nonaktif.</string>
     <string name="c05_grant_private_dns_button">Buka pengaturan DNS Pribadi</string>
@@ -150,6 +151,10 @@
     <string name="c05_grant_battery_button">Izinkan penggunaan latar belakang</string>
     <string name="c05_grant_usb_title">Debugging USB</string>
     <string name="c05_grant_usb_button">Buka Opsi pengembang</string>
+    <string name="notifications_off_title">Aktifkan kembali notifikasi</string>
+    <string name="notifications_off_body">OSRA Kids harus menampilkan pemberitahuan di ponsel ini saat bekerja. Notifikasi saat ini nonaktif. Mohon aktifkan kembali. Orang tuamu bisa melihat bahwa notifikasi sedang nonaktif.</string>
+    <string name="monitoring_notice_title">OSRA Kids aktif</string>
+    <string name="monitoring_notice_text">Ketuk untuk melihat apa yang diperiksa di ponsel ini.</string>
     <string name="setup_protect_title">Lindungi perangkat ini</string>
     <string name="setup_protect_body">Di layar berikutnya, ketuk \"Aktifkan\" untuk memberi OSRA hak admin perangkat. Dengan ini, aplikasi tidak bisa dicopot tanpa PIN orang tua dan orang tua dapat mengunci perangkat dari jarak jauh. Tanpanya, perlindungan hanya berupa peringatan.</string>
     <string name="setup_activate_admin">Aktifkan admin perangkat</string>
