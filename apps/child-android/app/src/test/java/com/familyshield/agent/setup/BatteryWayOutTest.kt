@@ -4,6 +4,7 @@ import android.app.Application
 import android.app.Notification
 import android.app.NotificationManager
 import android.app.admin.DevicePolicyManager
+import android.content.BroadcastReceiver
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
@@ -23,6 +24,7 @@ import com.familyshield.agent.security.TamperGuardActivity
 import com.familyshield.agent.security.TamperScreen
 import com.familyshield.agent.security.TamperScreenPolicy
 import com.familyshield.agent.security.TamperState
+import com.familyshield.agent.services.AccessibilityMonitorService
 import com.familyshield.agent.setup.BatteryWayOutPolicy.Page
 import com.familyshield.agent.setup.BatteryWayOutSteps.AdminOff
 import com.familyshield.agent.ui.pairing.hintFirst
@@ -42,6 +44,7 @@ import org.junit.Assume.assumeFalse
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
@@ -214,6 +217,14 @@ class BatteryWayOutTest {
         receiver.onDisabled(context, Intent())
         adminOn()
         assertFalse("Device admin is on again", open())
+
+        step1()
+        receiver.onDisabled(context, Intent())
+        assertTrue(open())
+        val service = Robolectric.buildService(AccessibilityMonitorService::class.java).get()
+        val screen = AccessibilityMonitorService::class.java.getDeclaredField("screenStateReceiver").apply { isAccessible = true }
+        (screen.get(service) as BroadcastReceiver).onReceive(context, Intent(Intent.ACTION_SCREEN_OFF))
+        assertFalse("the screen went off", open())
     }
 
     // Mutants: come back at once; come back over Lock or SOS; wait for ever.
