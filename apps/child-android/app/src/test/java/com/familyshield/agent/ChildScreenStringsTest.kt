@@ -195,6 +195,7 @@ class ChildScreenStringsTest {
                 "R.string.sos_queued_title",
                 "R.string.sos_queued_body",
                 "R.string.sos_failed_title",
+                "R.string.sos_failed_body",
                 "R.string.sos_retry",
                 "R.string.sos_cancelled",
                 "R.string.sos_cancel",

@@ -22,7 +22,7 @@ class SosWordsTest {
         val expected = mapOf(
             Status.SENDING to (R.string.sos_sending_title to null),
             Status.QUEUED to (R.string.sos_queued_title to R.string.sos_queued_body),
-            Status.FAILED to (R.string.sos_failed_title to null),
+            Status.FAILED to (R.string.sos_failed_title to R.string.sos_failed_body),
         )
         for ((status, words) in expected) {
             assertEquals("$status", words, sosWordsFor(status).title to sosWordsFor(status).body)
@@ -46,6 +46,12 @@ class SosWordsTest {
         )
         assertEquals("Not sent yet", string("values", "sos_queued_title"))
         assertEquals("Your phone sends the SOS as soon as it is online.", string("values", "sos_queued_body"))
+        assertEquals("Alert not sent", string("values", "sos_failed_title"))
+        assertEquals(
+            "Your parents may not know that you need help. If you are in danger, go to a safe place and ask an adult " +
+                "for help, or call the emergency number.",
+            string("values", "sos_failed_body"),
+        )
     }
 
     @Test

@@ -343,7 +343,26 @@ internal fun sosWordsFor(status: SosDeliveryProgress.Status): SosWords = when (s
     SosDeliveryProgress.Status.SENDING -> SosWords(R.string.sos_sending_title)
     SosDeliveryProgress.Status.QUEUED -> SosWords(R.string.sos_queued_title, R.string.sos_queued_body)
     SosDeliveryProgress.Status.DELIVERED -> SosWords(R.string.sos_sent_title, R.string.sos_sent_body, received = true)
-    SosDeliveryProgress.Status.FAILED -> SosWords(R.string.sos_failed_title)
+    SosDeliveryProgress.Status.FAILED -> SosWords(R.string.sos_failed_title, R.string.sos_failed_body)
+}
+
+/** Under stress a small word is hard to hit, so the button is as wide as the page (UI/UX Bureau). */
+@Composable
+private fun WideButton(@StringRes label: Int, onClick: () -> Unit) {
+    Button(
+        onClick = onClick,
+        modifier = Modifier.fillMaxWidth().heightIn(min = OsraTokens.sizes.primaryButtonHeight),
+        colors = ButtonDefaults.buttonColors(
+            containerColor = OsraTokens.dark.ink,
+            contentColor = OsraTokens.dark.page,
+        ),
+    ) {
+        Text(
+            text = stringResource(label),
+            style = MaterialTheme.typography.titleMedium,
+            textAlign = TextAlign.Center,
+        )
+    }
 }
 
 @Composable
@@ -394,20 +413,7 @@ private fun SosScreen(
                     textAlign = TextAlign.Center,
                 )
                 Spacer(modifier = Modifier.height(40.dp))
-                Button(
-                    onClick = { state = machine.cancel() },
-                    modifier = Modifier.fillMaxWidth().heightIn(min = OsraTokens.sizes.primaryButtonHeight),
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = OsraTokens.dark.ink,
-                        contentColor = OsraTokens.dark.page,
-                    ),
-                ) {
-                    Text(
-                        text = stringResource(R.string.sos_cancel),
-                        style = MaterialTheme.typography.titleMedium,
-                        textAlign = TextAlign.Center,
-                    )
-                }
+                WideButton(R.string.sos_cancel, onClick = { state = machine.cancel() })
             }
             SosStateMachine.State.Fired -> {
                 val words = sosWordsFor(delivery)
@@ -436,9 +442,9 @@ private fun SosScreen(
                     )
                 }
                 if (delivery == SosDeliveryProgress.Status.FAILED) {
-                    TextButton(onClick = onRetry) {
-                        Text(stringResource(R.string.sos_retry), color = Color.White)
-                    }
+                    Spacer(modifier = Modifier.height(24.dp))
+                    WideButton(R.string.sos_retry, onClick = onRetry)
+                    Spacer(modifier = Modifier.height(8.dp))
                 }
                 TextButton(onClick = onClose) {
                     Text(stringResource(R.string.sos_close), color = Color.White)
