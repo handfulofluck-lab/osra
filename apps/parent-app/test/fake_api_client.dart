@@ -489,10 +489,11 @@ Map<String, FakeRoute> standardRoutes({
         ruleSetPayload('child-1', blockedCategories: blockedCategories),
     'GET /v1/rules/child-2': (_) =>
         ruleSetPayload('child-2', blockedCategories: blockedCategories),
-    'PUT /v1/rules/child-1': (_) => {'ok': true},
-    'PUT /v1/rules/child-2': (_) => {'ok': true},
-    'PATCH /v1/rules/child-1': (_) => {'ok': true},
-    'PATCH /v1/rules/child-2': (_) => {'ok': true},
+    // The server answers a save with the rules it holds then.
+    'PUT /v1/rules/child-1': (req) => {...ruleSetPayload('child-1'), ...req.body},
+    'PUT /v1/rules/child-2': (req) => {...ruleSetPayload('child-2'), ...req.body},
+    'PATCH /v1/rules/child-1': (req) => {...ruleSetPayload('child-1'), ...req.body},
+    'PATCH /v1/rules/child-2': (req) => {...ruleSetPayload('child-2'), ...req.body},
     // Roadmap 3.4: the Rules-editor app picker reads the child's device inventories.
     'GET /v1/devices/dev-1/apps': (_) => installedAppsPayload(),
     'GET /v1/devices/dev-2/apps': (_) => installedAppsPayload(
