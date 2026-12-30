@@ -145,6 +145,25 @@ object BatteryExemptionWatch {
         else -> BatteryNoticeAction.SHOW
     }
 
+    /**
+     * #1636: whether the parent is still owed the alert for an episode whose child notice was already shown.
+     *
+     * The same quiet cases as [noticeAction] apply: any unreadable input, an exempt, unpaired or not set-up phone,
+     * and a phone held by attestation. A phone upgraded from the #1673 build is owed one here, because that build
+     * showed the notice and had no parent alert.
+     */
+    fun parentAlertOutstanding(
+        observedExemptBefore: Boolean?,
+        androidExemptNow: Boolean?,
+        episode: BatteryEpisode,
+        paired: Boolean?,
+        setupComplete: Boolean?,
+        powerKeeperAttested: Boolean?,
+    ): Boolean = observedExemptBefore != null && powerKeeperAttested != null &&
+        androidExemptNow == false && paired == true && setupComplete == true &&
+        episode.noticeShown && !episode.alertDelivered &&
+        !(powerKeeperAttested && !observedExemptBefore)
+
     /** The log line the two receivers write; both events share it so the capture can be grepped once. */
     fun logLine(verdict: BatteryExemptionVerdict, reason: String): String =
         "battery_exemption verdict=" + verdict.name.lowercase() + " reason=" + reason
