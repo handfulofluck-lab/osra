@@ -1,6 +1,7 @@
 import type { FamilyPurchase, Prisma } from "@prisma/client";
 import { prisma } from "../db.js";
 import { AnswerOvertaken, openStoreRef } from "../lib/entitlement.js";
+import { reportUnansweredRefunds, retryUnansweredRefunds } from "./unansweredRefunds.js";
 import { acknowledgeIfPending, applyPurchase, effectiveAt, refundAppStorePurchase, storeFailureReason, type BillingLog } from "../lib/billing/apply.js";
 import { AppStoreUnavailable } from "../lib/billing/apple.js";
 import { PlayUnavailable, type PlayClient, type VerifiedPurchase } from "../lib/billing/google.js";
@@ -17,7 +18,10 @@ import { statusReaderFromEnv } from "../routes/billingApple.js";
  * Only the store's own answer changes a plan. No answer, a refusal, "not found" and a reference that does not
  * open all leave the row as it is and count as unresolved.
  *
- * Off unless `PLAY_RECHECK_ENABLED=true` or `APPLE_RECHECK_ENABLED=true`, each for its own store. The numbers below are limits and need Karim's approval first.
+ * Refunds that still wait for Google's answer are asked about first, inside the same hourly number (osra-security#230).
+ *
+ * Asking is off unless `PLAY_RECHECK_ENABLED=true` or `APPLE_RECHECK_ENABLED=true`, each for its own store. The numbers
+ * below are limits and need Karim's approval first.
  */
 const HOUR_MS = 3_600_000;
 const DAY_MS = 24 * HOUR_MS;
@@ -78,7 +82,13 @@ function dueRows(now: Date, source: string): Prisma.FamilyPurchaseWhereInput {
 
 export async function runBillingRecheck(stores: RecheckStores, clock: () => Date = () => new Date(), log: BillingLog = logLine): Promise<RecheckRun> {
   const run: RecheckRun = { asked: 0, repaired: 0, unchanged: 0, unresolved: 0 };
-  const sources = (Object.keys(stores) as Array<keyof RecheckStores>).filter((source) => stores[source]);
+  // Half at most for the refunds that wait, so they never take the whole hour from Apple.
+  const refunds = stores.google_play
+    ? await retryUnansweredRefunds(stores.google_play, clock, log, stores.app_store ? MAX_PER_RUN / 2 : MAX_PER_RUN)
+    : { asked: 0, playDown: false };
+  // Google is down: its other purchases wait for the next hour too, and Apple is still asked.
+  const sources = (Object.keys(stores) as Array<keyof RecheckStores>)
+    .filter((source) => stores[source] && (source !== "google_play" || !refunds.playDown));
   const due = await Promise.all(sources.map((source) => prisma.familyPurchase.findMany({
     where: dueRows(clock(), source),
     orderBy: { nextCheckAt: { sort: "asc", nulls: "first" } },
@@ -86,7 +96,7 @@ export async function runBillingRecheck(stores: RecheckStores, clock: () => Date
   })));
   // In turn, one of each store, so a long queue in one never takes the whole hour from the other.
   const rows = due.flatMap((list) => list.map((row, turn) => ({ row, turn })))
-    .sort((a, b) => a.turn - b.turn).slice(0, MAX_PER_RUN).map(({ row }) => row);
+    .sort((a, b) => a.turn - b.turn).slice(0, MAX_PER_RUN - refunds.asked).map(({ row }) => row);
   const failures: Record<string, number> = {};
   for (const row of rows) {
     if ((failures[row.source] ?? 0) >= MAX_FAILURES_IN_A_ROW) continue;
@@ -155,15 +165,17 @@ class Unresolved extends Error {
 let timer: NodeJS.Timeout | null = null;
 
 export function startBillingRecheckScheduler(env: NodeJS.ProcessEnv = process.env): void {
-  const google = env.PLAY_RECHECK_ENABLED === "true";
-  const apple = env.APPLE_RECHECK_ENABLED === "true";
-  if (!(google || apple) || env.JOBS_ENABLED === "0" || env.NODE_ENV === "test") return;
+  if (env.JOBS_ENABLED === "0" || env.NODE_ENV === "test") return;
   if (timer) return;
   const tick = async () => {
     try {
+      // Also with the switches off, and before asking: an unanswered refund must be known after a day.
+      await reportUnansweredRefunds(new Date(), logLine);
       const stores: RecheckStores = {};
-      if (google) await playFromEnv(logLine).then((play) => { if (play) stores.google_play = play; }, () => logLine("billing.recheck.play_not_ready"));
-      const reader = apple ? statusReaderFromEnv() : null;
+      if (env.PLAY_RECHECK_ENABLED === "true") {
+        await playFromEnv(logLine).then((play) => { if (play) stores.google_play = play; }, () => logLine("billing.recheck.play_not_ready"));
+      }
+      const reader = env.APPLE_RECHECK_ENABLED === "true" ? statusReaderFromEnv() : null;
       if (reader) stores.app_store = reader;
       if (Object.keys(stores).length > 0) await runBillingRecheck(stores);
     } catch (err) {

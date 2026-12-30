@@ -10,15 +10,20 @@ public struct DeviceCommand: Decodable, Equatable {
     public var payload: [String: String]?
     /// The grant in a well-formed `bonus_time` command. A malformed grant leaves the command poll usable.
     let bonusGrant: DailyScreenTimeGrant?
+    /// The server's times for this command; nil when missing or unreadable. `reset_pin` refuses without them.
+    let issuedAt: Date?
+    let expiresAt: Date?
 
-    public init(id: String, type: String, payload: [String: String]? = nil) {
+    public init(id: String, type: String, payload: [String: String]? = nil, issuedAt: Date? = nil, expiresAt: Date? = nil) {
         self.id = id
         self.type = type
         self.payload = payload
+        self.issuedAt = issuedAt
+        self.expiresAt = expiresAt
         self.bonusGrant = nil
     }
 
-    private enum CodingKeys: String, CodingKey { case id, type, payload, ts }
+    private enum CodingKeys: String, CodingKey { case id, type, payload, ts, expiresAt }
 
     private struct BonusPayload: Decodable {
         let minutes: Int
@@ -28,6 +33,8 @@ public struct DeviceCommand: Decodable, Equatable {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         id = try container.decode(String.self, forKey: .id)
         type = try container.decode(String.self, forKey: .type)
+        issuedAt = (try? container.decode(String.self, forKey: .ts)).flatMap(Self.serverDate)
+        expiresAt = (try? container.decode(String.self, forKey: .expiresAt)).flatMap(Self.serverDate)
         if container.contains(.payload) {
             // A malformed payload is not an absent ring target.
             payload = (try? container.decode([String: String].self, forKey: .payload)) ?? ["ringId": "\u{0}"]
@@ -36,15 +43,14 @@ public struct DeviceCommand: Decodable, Equatable {
         }
         guard type == "bonus_time",
               let bonus = try? container.decode(BonusPayload.self, forKey: .payload), bonus.minutes > 0,
-              let timestamp = try? container.decode(String.self, forKey: .ts),
-              let issuedAt = Self.bonusIssuedAt(timestamp) else {
+              let issuedAt else {
             bonusGrant = nil
             return
         }
         bonusGrant = DailyScreenTimeGrant(id: id, minutes: bonus.minutes, issuedAt: issuedAt)
     }
 
-    private static func bonusIssuedAt(_ timestamp: String) -> Date? {
+    private static func serverDate(_ timestamp: String) -> Date? {
         let formatter = ISO8601DateFormatter()
         formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
         if let date = formatter.date(from: timestamp) { return date }
@@ -64,6 +70,8 @@ public enum CommandAction: Equatable {
     case consentRevoked
     /// A fresh point for the parent's map, uploaded before the ack (5.5 PR E).
     case locateNow
+    /// #1108: a new parent PIN from the Parent app.
+    case resetPin
     case ring
     case stopRing
     /// #1089: shield (or clear) a Screen Time store — a device lock, or the apps-and-websites pause.
@@ -78,6 +86,7 @@ public enum CommandAction: Equatable {
         case "consent_revoked": return .consentRevoked
         case "bonus_time": return .bonusTime
         case "locate_now": return .locateNow
+        case "reset_pin": return .resetPin
         case "ring": return .ring
         case "stop_ring": return .stopRing
         // #1089: `pause` is the device pause and shares the lock store, so one Unlock clears either. The
@@ -97,10 +106,42 @@ public struct CommandPoll: Equatable {
     /// `X-Push-Token` (#383): false only on an explicit `none`. An older server sends no header, and then
     /// nothing changes.
     public var serverHasPushToken: Bool
+    /// The server's time in this same answer; nil when its `Date` header is missing or unreadable.
+    var serverClock: ServerClock?
 
     public init(commands: [DeviceCommand], serverHasPushToken: Bool = true) {
         self.commands = commands
         self.serverHasPushToken = serverHasPushToken
+    }
+}
+
+/// #1108: the server's time, carried on by the phone's running clock, which counts sleep and which nobody can set. A
+/// child who changes the phone's date can neither stop a PIN reset nor bring an expired one back.
+struct ServerClock: Equatable {
+    let date: Date
+    let ticks: TimeInterval
+
+    init(date: Date, ticks: TimeInterval = Self.runningClock()) {
+        self.date = date
+        self.ticks = ticks
+    }
+
+    /// An HTTP `Date` header, always in GMT: `Sat, 26 Dec 2026 15:00:00 GMT`.
+    init?(header: String?, ticks: TimeInterval = Self.runningClock()) {
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.timeZone = TimeZone(identifier: "GMT")
+        formatter.dateFormat = "EEE, dd MMM yyyy HH:mm:ss 'GMT'"
+        guard let header, let date = formatter.date(from: header) else { return nil }
+        self.init(date: date, ticks: ticks)
+    }
+
+    func now(ticks: TimeInterval = Self.runningClock()) -> Date {
+        date.addingTimeInterval(max(0, ticks - self.ticks))
+    }
+
+    static func runningClock() -> TimeInterval {
+        TimeInterval(clock_gettime_nsec_np(CLOCK_MONOTONIC_RAW)) / 1_000_000_000
     }
 }
 
@@ -114,7 +155,7 @@ public struct CommandClient {
     public enum CommandError: Error, Equatable {
         case httpError(status: Int)
         case unusableResponse
-        /// #690: `401 device_revoked`, the parent removed this phone.
+        /// #690: `401 device_revoked`. This route alone never confirms a removal (`DeviceRevocation`).
         case deviceRevoked
     }
 
@@ -133,15 +174,21 @@ public struct CommandClient {
         var request = URLRequest(url: url)
         request.setValue("Bearer \(identity.deviceToken)", forHTTPHeaderField: "Authorization")
         request.timeoutInterval = timeout
+        // A stored answer would carry an old `Date`.
+        request.cachePolicy = .reloadIgnoringLocalCacheData
         let (data, response) = try await session.data(for: request)
+        let serverClock = ServerClock(header: (response as? HTTPURLResponse)?.value(forHTTPHeaderField: "Date"))
         let status = (response as? HTTPURLResponse)?.statusCode ?? 0
+        DeviceRevocation.handle(status: status, body: data)
         if DeviceRevocation.isRevoked(status: status, body: data) { throw CommandError.deviceRevoked }
         guard status == 200 else { throw CommandError.httpError(status: status) }
         guard let commands = try? JSONDecoder().decode([DeviceCommand].self, from: data) else {
             throw CommandError.unusableResponse
         }
         let pushToken = (response as? HTTPURLResponse)?.value(forHTTPHeaderField: "X-Push-Token")
-        return CommandPoll(commands: commands, serverHasPushToken: pushToken != "none")
+        var poll = CommandPoll(commands: commands, serverHasPushToken: pushToken != "none")
+        poll.serverClock = serverClock
+        return poll
     }
 
     /// Claims one specific pending command so it can be acked. Returns `.httpError(status: 404)`
@@ -225,7 +272,8 @@ public enum CommandDrainer {
         public var refused: [String] = []
         /// The poll answered 428: consent was withdrawn, and the rules were synced (and so cleared).
         public var consentWithdrawn = false
-        /// #690: the poll answered `device_revoked`; the phone was unpaired and nothing else ran.
+        /// #690: the poll answered `device_revoked` and the rules route confirmed it; the phone was unpaired and
+        /// nothing else ran.
         public var deviceRevoked = false
         /// The poll said the server holds no push token, and the stored one was sent again (#383).
         public var pushTokenResent = false
@@ -241,17 +289,20 @@ public enum CommandDrainer {
         var result = Result()
         guard let identity = AgentIdentityStore.load() else { return result }
         let commands: [DeviceCommand]
+        let serverClock: ServerClock?
         do {
             let poll = try await client.poll(identity)
             commands = poll.commands
+            serverClock = poll.serverClock
             if !poll.serverHasPushToken {
                 // #383: without a token on file the server cannot wake this phone; heal it on this drain.
                 let resent = await PushTokenRegistrar.resendAfterServerCleared(session: tokenSession)
                 result.pushTokenResent = resent == .uploaded
             }
         } catch CommandClient.CommandError.deviceRevoked {
-            DeviceRevocation.unpair()
-            result.deviceRevoked = true
+            // Only a rule sync can confirm the removal, and only once the first answer is old enough.
+            if DeviceRevocation.secondsUntilDue() == 0 { _ = await sync() }
+            result.deviceRevoked = AgentIdentityStore.load() == nil
             return result
         } catch CommandClient.CommandError.httpError(status: 428) {
             // ADR-0008 §2b: monitoring is paused. The rules endpoint answers 428 too, which clears them.
@@ -344,6 +395,17 @@ public enum CommandDrainer {
                     break // the point was not stored: no ack, so the server offers the command again in 120 s
                 }
                 result.handled.append(command.type)
+            case .resetPin:
+                let outcome = ParentPinReset.apply(command, now: serverClock?.now() ?? Date())
+                switch outcome {
+                case .refused(let reason):
+                    try? await client.ack(identity, commandId: command.id, ok: false, detail: ["reason": reason.rawValue])
+                    result.refused.append(command.type)
+                case .stored, .alreadyApplied:
+                    try? await client.ack(identity, commandId: command.id, ok: true)
+                    result.handled.append(command.type)
+                }
+                if outcome == .stored { await ParentPinReset.notifyChild() }
             case .ring:
                 if let error = await ring.startRing(id: command.id) {
                     try? await client.ack(identity, commandId: command.id, ok: false,
@@ -365,13 +427,17 @@ public enum CommandDrainer {
                 }
             case .shield(let set):
                 let outcome = await shield.shield(set)
-                try? await client.ack(identity, commandId: command.id,
-                                      ok: outcome.isApplied, detail: Self.shieldDetail(outcome))
+                if outcome != .pending {
+                    try? await client.ack(identity, commandId: command.id,
+                                          ok: outcome.isApplied, detail: Self.shieldDetail(outcome))
+                }
                 result.handled.append(command.type)
             case .unshield(let set):
                 let outcome = await shield.unshield(set)
-                try? await client.ack(identity, commandId: command.id,
-                                      ok: outcome == .cleared, detail: Self.shieldDetail(outcome))
+                if outcome != .pending {
+                    try? await client.ack(identity, commandId: command.id,
+                                          ok: outcome == .cleared, detail: Self.shieldDetail(outcome))
+                }
                 result.handled.append(command.type)
             case .unsupported:
                 try? await client.ack(identity, commandId: command.id, ok: false,
@@ -390,7 +456,7 @@ extension CommandDrainer {
         switch outcome {
         case .failed(let reason): return ["reason": reason]
         case .appliedWithNote(let note): return ["note": note]
-        case .applied, .cleared: return [:]
+        case .applied, .cleared, .pending: return [:]
         }
     }
 }

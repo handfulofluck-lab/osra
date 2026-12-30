@@ -4,7 +4,8 @@ import Fastify, { type FastifyInstance } from "fastify";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { signV2 } from "../src/lib/internalAuth.js";
 import { assertStagingAiScope } from "../src/lib/stagingQaModel.js";
-import { AI_FALLBACK_LOG_MSG, socialRoutes } from "../src/routes/social.js";
+import { AI_FALLBACK_LOG_MSG } from "../src/lib/aiEngine.js";
+import { socialRoutes } from "../src/routes/social.js";
 import { prismaMock, resetPrismaMock } from "./helpers.js";
 
 const reserve = vi.hoisted(() => vi.fn());
@@ -123,7 +124,7 @@ describe("staging own-model scoring for opted-in pairings", () => {
 
   it.each([false, undefined, "true"])("does not reserve a slot with app setting %j", async (setting) => {
     monitoring = { whatsapp: setting };
-    expect((await scan()).statusCode).toBe(200);
+    expect((await scan()).statusCode).toBe(403);
     expect(reserve).not.toHaveBeenCalled();
     expect(analyze).not.toHaveBeenCalled();
   });

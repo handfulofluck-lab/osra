@@ -30,8 +30,9 @@ import shutil
 import tarfile
 import tempfile
 import threading
+import time
 import unicodedata
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from time import monotonic
@@ -40,7 +41,12 @@ from typing import Callable, Literal, Mapping, Sequence
 from fastapi import APIRouter, FastAPI, HTTPException, Request
 from pydantic import BaseModel, ConfigDict, Field, UUID4, ValidationError
 
-from staging_own_model import APPROVED_PROMPT_SHA256, consented_staging_scoring, is_in_process_cpu_call
+from staging_own_model import (
+    APPROVED_PROMPT_SHA256,
+    MAX_TEXT_CHARS,
+    consented_staging_scoring,
+    is_in_process_cpu_call,
+)
 
 LABELS: tuple[str, ...] = (
     "cyberbullying",
@@ -52,6 +58,14 @@ LABELS: tuple[str, ...] = (
     "hate_speech",
 )
 
+# #1637: the eight-class checkpoints keep the seven heads in place and add `gambling` last. A serving
+# config names the tags that carry it in `labels_by_tag`; every other tag stays on the seven above, so
+# old and new checkpoints can serve different languages side by side. No other label set is accepted.
+LABELS_WITH_GAMBLING: tuple[str, ...] = (*LABELS, "gambling")
+SUPPORTED_LABEL_SETS: tuple[tuple[str, ...], ...] = (LABELS, LABELS_WITH_GAMBLING)
+# Gambling alone is never `critical`, the same as the search rule in `gamblingSearchBridge.ts`.
+WARNING_ONLY_LABELS: frozenset[str] = frozenset({"gambling"})
+
 MANIFEST_FILES: tuple[str, ...] = (
     "model.safetensors",
     "config.json",
@@ -61,7 +75,7 @@ MANIFEST_FILES: tuple[str, ...] = (
     "special_tokens_map.json",
 )
 
-SUPPORTED_MODEL_TAGS: tuple[str, ...] = ("v9", "v9b", "v11", "v11b")
+SUPPORTED_MODEL_TAGS: tuple[str, ...] = ("v9", "v9b", "v11", "v11b", "r14b")
 
 DEFAULT_SERVING_CONFIG_PATH = Path(__file__).resolve().parent / "serving-v9-v9b.json"
 # Canonical LF SHA-256 of serving-v9-v9b.json (Windows CRLF copy on PC is 12cccbf4e1700d82...).
@@ -72,8 +86,8 @@ SWAP_PREP_V11_CONFIG_PATH = Path(__file__).resolve().parent / "serving-v11-swap-
 SWAP_PREP_V11_CONFIG_SHA256 = "2a81438f994ef84c07128c381d1d2c41dd57d57423fe23580093277d83c99d9f"
 
 REGION_DEFAULT = "eu-central-1"
-MAX_REQUEST_BYTES = 8192
-MAX_TEXT_BYTES = 1024
+# MAX_TEXT_CHARS as JSON with every character escaped to six bytes, and room for the other fields.
+MAX_REQUEST_BYTES = 131_072
 MAX_APPROVAL_WINDOW = timedelta(hours=1)
 DEFAULT_INFERENCE_TIMEOUT_SECONDS = 5.0
 STAGING_OWN_MODEL_INFERENCE_TIMEOUT_SECONDS = 8.0
@@ -147,6 +161,80 @@ _ARABIZI_SUPPORTING_WORD_RE = re.compile(
 _LATIN_LETTERS_RE = re.compile(r"[A-Za-z]")
 
 
+# #1981: ordinary grammar words, counted, so that a message with none of the few words above still reaches its own
+# language. They only choose the route; they never raise an alert. No names, topics or slurs: those would tie a language
+# to a subject. A weak word also occurs in other languages (French "tu" in Spanish, Turkish "da" in German), so weak
+# words need company.
+def _words(text: str) -> re.Pattern[str]:
+    longest_first = sorted(text.split(), key=len, reverse=True)
+    return re.compile(r"(?<![^\W_])(?:" + "|".join(longest_first).replace("'", "['’]") + r")(?![^\W_])", re.IGNORECASE)
+
+
+# Indonesian only, chat spellings included.
+_INDONESIAN_WORDS = _words(
+    "aja bahwa banget bgt bilang bisa cuma dgn doang dong elo emang engga enggak ga gak gimana gini gitu gue gw "
+    "jgn kalian kalo karena kayak kayanya kenapa ketemu kok krn loh lu mending ngapain ngga nggak nih pengen saat "
+    "sdh setelah sih tdk temen tetapi tidak udah udh utk yg "
+)
+# Malay only.
+_MALAY_WORDS = _words(
+    "awak awek boleh cakap camni camtu cikgu dah diorang dorang hendak ialah janganlah jom kenape kerana kitorang "
+    "korang macam mcm nak ni pasal sahaja saje selepas seorang takda takde tengok teruk xde "
+)
+# Shared by Indonesian and Malay: they show the pair, not which of the two.
+_MALAYIC_WORDS = _words(
+    "ada adalah akan aku anak antara apa atau bagi banyak bodoh buat bukan dalam dan dari datang dekat dengan di "
+    "dia gila hanya hari harus hingga ini itu jadi jalan jangan juga kalau kami kamu kau kawan ke kembali kepada "
+    "kita lagi lain lebih makin malam mana masih mau menjadi mereka oleh orang pada paling pergi punya rumah sama "
+    "sampai sangat saya sebab sebagai sekarang semua sendiri seperti siapa sudah tahun tak tanpa tapi telah "
+    "tempat terhadap terus untuk yang "
+)
+_FRENCH_WORDS = _words(
+    "aussi avec avoir beaucoup bonjour c'est cette ceux chez d'un d'une dans elle etre faire fait faut ils j'ai "
+    "jamais l'on leur leurs mais merci meuf n'ai n'est nous oui parce pas pour pourquoi putain qu'elle qu'il "
+    "qu'on quand quoi rien s'est salut sont suis t'as t'es toujours tous toutes vous vraiment y'a être "
+)
+_FRENCH_WEAK_WORDS = _words(
+    "au aux bien ce ces comme contre cul de des du en est et il je le les ma mec mes moi mon ne on ou par plus "
+    "qui ses sur ta tes toi ton tout trop tu une va "
+)
+# With and without Turkish letters, because chats often drop them.
+_TURKISH_WORDS = _words(
+    "amk amq aq aynen bana bence beni benim bir boyle bugun bugün böyle cok degil degilsin değil diye diyen evet "
+    "gerizekali gibi guzel gün güzel hangi hayir hayır icin için kimse merhaba misin mq musun mısın nasil nasıl "
+    "neden niye niçin olacak oldu olmaz olsun olur oyle peki sadece sen seni senin siktir simdi sonra tesekkur "
+    "teşekkür ulan veya yok zaten çok öyle şey şimdi "
+)
+_TURKISH_WEAK_WORDS = _words(
+    "abi ama ben bi bile biz bu da daha de hem her ile kadar ki lan mi mu mü mı ne sana siz var ya "
+)
+
+
+def _different(pattern: re.Pattern[str], text: str) -> int:
+    return len({match.lower() for match in pattern.findall(text)})
+
+
+def _by_grammar_words(text: str) -> str | None:
+    """`fr`, `id`, `ms` or `tr` when their grammar words clearly outnumber the English ones, `"id/ms"` when the text is
+    one of the two and nothing says which, else None."""
+    only_id, only_ms, shared = (_different(p, text) for p in (_INDONESIAN_WORDS, _MALAY_WORDS, _MALAYIC_WORDS))
+    french, french_weak = _different(_FRENCH_WORDS, text), _different(_FRENCH_WEAK_WORDS, text)
+    french += bool(_FRENCH_DIACRITIC_RE.search(text))
+    turkish, turkish_weak = _different(_TURKISH_WORDS, text), _different(_TURKISH_WEAK_WORDS, text)
+    scores = {
+        "id/ms": 2 * (only_id + only_ms) + shared if only_id + only_ms or shared >= 2 else 0,
+        "fr": 2 * french + french_weak if french or french_weak >= 3 else 0,
+        "tr": 2 * turkish + turkish_weak if turkish or turkish_weak >= 3 else 0,
+    }
+    best = max(scores.values())
+    if best <= 2 * _different(_ENGLISH_WORD_RE, text) or list(scores.values()).count(best) > 1:
+        return None
+    lang = max(scores, key=scores.__getitem__)
+    if lang != "id/ms" or only_id == only_ms:
+        return lang
+    return "id" if only_id > only_ms else "ms"
+
+
 def _looks_like_arabizi(text: str) -> bool:
     strong = {m.lower() for m in _ARABIZI_DIGIT_WORD_RE.findall(text)}
     strong |= {m.lower() for m in _ARABIZI_STRONG_WORD_RE.findall(text)}
@@ -177,7 +265,7 @@ class UncertainLanguageError(RuntimeError):
 class OwnModelQaRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    text: str = Field(min_length=1, max_length=1024)
+    text: str = Field(min_length=1, max_length=MAX_TEXT_CHARS)
     trace_id: UUID4
     lang: Literal["en", "ar", "fr", "id", "ms", "tr", "ur"] | None = None
 
@@ -197,6 +285,8 @@ class OwnModelQaResponse(BaseModel):
     model_sha256: str
     thresholds_sha256: str
     trace_id: UUID4
+    parts_read: int = 1
+    parts_total: int = 1
 
 
 @dataclass(frozen=True)
@@ -208,6 +298,7 @@ class ServingConfig:
     activation: str
     sha256: str
     hybrid_second_look_langs: frozenset[str] = frozenset()
+    labels_by_tag: Mapping[str, tuple[str, ...]] = field(default_factory=dict)
 
     @property
     def active_tags(self) -> tuple[str, ...]:
@@ -216,6 +307,9 @@ class ServingConfig:
     def languages_for_tag(self, tag: str) -> frozenset[str]:
         return frozenset(lang for lang, mapped in self.model_by_lang.items() if mapped == tag)
 
+    def labels_for_tag(self, tag: str) -> tuple[str, ...]:
+        return self.labels_by_tag.get(tag, self.labels)
+
 
 @dataclass(frozen=True)
 class LoadedModel:
@@ -223,6 +317,11 @@ class LoadedModel:
     model_name: str
     model_sha256: str
     scorer: Callable[[str], Mapping[str, float]]
+    # The same model may serve several languages, and each language has its own part size for long texts.
+    scorer_for_lang: Callable[[str, str], Mapping[str, float]] | None = None
+
+    def score(self, text: str, lang: str) -> Mapping[str, float]:
+        return self.scorer_for_lang(text, lang) if self.scorer_for_lang else self.scorer(text)
 
 
 def sha256_file(path: Path) -> str:
@@ -233,14 +332,14 @@ def sha256_file(path: Path) -> str:
     return digest.hexdigest()
 
 
-def verify_labels(id2label: Mapping[str | int, str]) -> None:
+def verify_labels(id2label: Mapping[str | int, str], labels: tuple[str, ...] = LABELS) -> None:
     try:
         ordered = [id2label[key] for key in sorted(id2label, key=lambda k: int(k))]
     except (TypeError, ValueError) as exc:
         raise AdapterUnavailable("checkpoint id2label keys must be integers") from exc
-    if tuple(ordered) != LABELS:
+    if tuple(ordered) != labels:
         raise AdapterUnavailable(
-            f"checkpoint labels do not match the verified seven: expected {list(LABELS)}, found {ordered}"
+            f"checkpoint labels do not match the serving config: expected {list(labels)}, found {ordered}"
         )
 
 
@@ -287,8 +386,13 @@ def load_serving_config(
         raise AdapterUnavailable("serving config must be a JSON object")
 
     labels = raw.get("labels")
-    if not isinstance(labels, list) or tuple(labels) != LABELS:
-        raise AdapterUnavailable(f"serving config labels must match {list(LABELS)}")
+    if (
+        not isinstance(labels, list)
+        or not all(isinstance(item, str) for item in labels)
+        or tuple(labels) not in SUPPORTED_LABEL_SETS
+    ):
+        raise AdapterUnavailable("serving config labels must be a supported label set")
+    default_labels = tuple(labels)
     activation = raw.get("activation")
     if activation != "sigmoid":
         raise AdapterUnavailable("serving config activation must be 'sigmoid'")
@@ -309,14 +413,30 @@ def load_serving_config(
             raise AdapterUnavailable(f"unsupported model tag for language {lang!r}")
         model_by_lang[lang] = tag
 
+    labels_by_tag_raw = raw.get("labels_by_tag", {})
+    if not isinstance(labels_by_tag_raw, dict):
+        raise AdapterUnavailable("serving config labels_by_tag must be a map")
+    labels_by_tag: dict[str, tuple[str, ...]] = {}
+    for tag, tag_labels in labels_by_tag_raw.items():
+        if tag not in model_by_lang.values():
+            raise AdapterUnavailable(f"serving config labels_by_tag names unused model tag {tag!r}")
+        if (
+            not isinstance(tag_labels, list)
+            or not all(isinstance(item, str) for item in tag_labels)
+            or tuple(tag_labels) not in SUPPORTED_LABEL_SETS
+        ):
+            raise AdapterUnavailable(f"serving config labels_by_tag for {tag!r} is not a supported label set")
+        labels_by_tag[tag] = tuple(tag_labels)
+
     thresholds: dict[str, dict[str, float]] = {}
     for lang, mapping in thresholds_raw.items():
         if not isinstance(mapping, dict):
             raise AdapterUnavailable(f"thresholds for {lang!r} must be a map")
-        if set(mapping) != set(LABELS):
-            raise AdapterUnavailable(f"thresholds for {lang!r} must name exactly {list(LABELS)}")
+        lang_labels = labels_by_tag.get(model_by_lang.get(lang, ""), default_labels)
+        if set(mapping) != set(lang_labels):
+            raise AdapterUnavailable(f"thresholds for {lang!r} must name exactly {list(lang_labels)}")
         resolved: dict[str, float] = {}
-        for label in LABELS:
+        for label in lang_labels:
             value = mapping[label]
             if isinstance(value, bool) or not isinstance(value, (int, float)):
                 raise AdapterUnavailable(f"threshold for {lang}/{label} is not numeric")
@@ -344,11 +464,12 @@ def load_serving_config(
     return ServingConfig(
         model_by_lang=model_by_lang,
         thresholds=thresholds,
-        labels=LABELS,
+        labels=default_labels,
         max_len=max_len,
         activation=activation,
         sha256=actual_sha,
         hybrid_second_look_langs=hybrid_second_look_langs,
+        labels_by_tag=labels_by_tag,
     )
 
 
@@ -367,7 +488,14 @@ def detect_language(text: str) -> str | None:
         if _URDU_ONLY_RE.search(text):
             return "ur"
         return "ar"
-    if _TURKISH_DIACRITIC_RE.search(text) or _TURKISH_WORD_RE.search(text):
+    if _TURKISH_DIACRITIC_RE.search(text):
+        return "tr"
+    counted = _by_grammar_words(text)
+    if counted == "id/ms":
+        return None  # osra-security#72: never guess between the two; `score` takes the strictest Latin cut-offs
+    if counted is not None:
+        return counted
+    if _TURKISH_WORD_RE.search(text):
         return "tr"
     if _FRENCH_DIACRITIC_RE.search(text) or _FRENCH_WORD_RE.search(text):
         return "fr"
@@ -411,17 +539,18 @@ def strict_latin_fallback(cfg) -> tuple[str, dict[str, float]] | None:
     tag = cfg.model_by_lang["en"]
     langs = [lang for lang in LATIN_FALLBACK_LANGS
              if cfg.model_by_lang.get(lang) == tag and lang in cfg.thresholds]
-    return "en", {label: max(float(cfg.thresholds[lang][label]) for lang in langs) for label in LABELS}
+    # Same tag, same label set, so `en` names every class the others have.
+    return "en", {label: max(float(cfg.thresholds[lang][label]) for lang in langs) for label in cfg.thresholds["en"]}
 
 
-def validate_probs(raw_probs: Mapping[str, float]) -> dict[str, float]:
-    """Validate that scorer output covers exactly LABELS with finite probabilities in [0, 1]."""
+def validate_probs(raw_probs: Mapping[str, float], labels: tuple[str, ...] = LABELS) -> dict[str, float]:
+    """Validate that scorer output covers exactly `labels` with finite probabilities in [0, 1]."""
     if not isinstance(raw_probs, Mapping):
         raise AdapterUnavailable(f"scorer returned {type(raw_probs).__name__}, expected mapping")
-    if set(raw_probs) != set(LABELS):
-        raise AdapterUnavailable("scorer probabilities do not cover the verified seven labels")
+    if set(raw_probs) != set(labels):
+        raise AdapterUnavailable("scorer probabilities do not cover the model's labels")
     cleaned: dict[str, float] = {}
-    for label in LABELS:
+    for label in labels:
         value = raw_probs[label]
         if isinstance(value, bool) or not isinstance(value, (int, float)):
             raise AdapterUnavailable(f"score for {label} is not numeric")
@@ -432,18 +561,21 @@ def validate_probs(raw_probs: Mapping[str, float]) -> dict[str, float]:
     return cleaned
 
 
-def apply_thresholds(probs: Mapping[str, float], thresholds: Mapping[str, float]) -> tuple[str, ...]:
-    cleaned = validate_probs(probs)
-    if set(thresholds) != set(LABELS):
-        raise AdapterUnavailable("thresholds do not cover the verified seven labels")
-    return tuple(label for label in LABELS if cleaned[label] >= float(thresholds[label]))
+def apply_thresholds(
+    probs: Mapping[str, float], thresholds: Mapping[str, float], labels: tuple[str, ...] = LABELS
+) -> tuple[str, ...]:
+    cleaned = validate_probs(probs, labels)
+    if set(thresholds) != set(labels):
+        raise AdapterUnavailable("thresholds do not cover the model's labels")
+    return tuple(label for label in labels if cleaned[label] >= float(thresholds[label]))
 
 
 def severity_for_flagged(probs: Mapping[str, float], flagged: Sequence[str]) -> Literal["info", "warning", "critical"]:
     if not flagged:
         return "info"
-    top_flagged = max(float(probs[label]) for label in flagged)
-    if top_flagged >= CRITICAL_SEVERITY_THRESHOLD:
+    if any(
+        float(probs[label]) >= CRITICAL_SEVERITY_THRESHOLD for label in flagged if label not in WARNING_ONLY_LABELS
+    ):
         return "critical"
     return "warning"
 
@@ -553,11 +685,113 @@ def ensure_model_dir(
         shutil.rmtree(tmp_dir, ignore_errors=True)
 
 
+# A model reads at most `max_len` word pieces at once and gives one score for all of them. So a text is read twice: its
+# start in one go, as before, and then line by line, newest first, because a chat screen shows its newest message last.
+# Neighbouring short lines share a part, up to the language's part size; without an entry a part is as long as the model
+# allows. The sizes were measured, one language at a time: change one only with a new measurement.
+# A single line longer than the model's limit is cut into full parts that overlap by PART_OVERLAP, so a sentence cut by
+# one is whole in the next. MAX_PIECES and the time budget bound the time one text takes: an answer after the timeout is
+# no answer at all.
+PART_PIECES: Mapping[str, int] = {"ar": 64, "en": 64, "id": 64, "ms": 40}
+PART_OVERLAP = 32
+MAX_PIECES = 2_048
+BATCH_PIECES = 256
+PARTS_TIME_SHARE = 0.5
+
+
+class PartScores(dict[str, float]):
+    """The highest score per category over all parts read, and how much of the text that covers."""
+
+    def __init__(self, scores: Mapping[str, float], *, parts_read: int, parts_total: int) -> None:
+        super().__init__(scores)
+        self.parts_read = parts_read
+        self.parts_total = parts_total
+
+
+def _windows(line: Sequence[int], room: int) -> list[list[int]]:
+    """A line in parts of at most `room`, in text order. The last one is full, never a few pieces without context."""
+    if len(line) <= room:
+        return [list(line)]
+    starts = [*range(0, len(line) - room, max(1, room - PART_OVERLAP)), len(line) - room]
+    return [list(line[start:start + room]) for start in starts]
+
+
+def part_size(lang: str | None, room: int) -> int:
+    return min(PART_PIECES.get(lang or "", room), room)
+
+
+def split_parts(whole: Sequence[int], lines: Sequence[Sequence[int]], room: int, size: int) -> list[list[int]]:
+    """The parts to read, the most important first: the start of `whole`, then its `lines` from the newest backwards.
+
+    Short lines are put together up to `size` pieces; `room` is what the model can read at once.
+    """
+    first = list(whole[:room])
+    parts: list[list[int]] = []
+    group: list[int] = []
+    for line in reversed(lines):
+        if not line:
+            continue
+        if group and len(group) + len(line) > size:
+            parts.append(group)
+            group = []
+        if len(line) > room:
+            parts.extend(reversed(_windows(line, room)))
+        else:
+            group = [*line, *group]
+    if group:
+        parts.append(group)
+    return [first, *(part for part in parts if part != first)]
+
+
+def score_in_parts(
+    parts: Sequence[list[int]],
+    run_batch: Callable[[list[list[int]]], list[list[float]]],
+    *,
+    labels: tuple[str, ...] = LABELS,
+    budget_seconds: float = math.inf,
+    clock: Callable[[], float] = time.monotonic,
+) -> PartScores:
+    """Score the parts and keep the highest score per category, as if each part were a message of its own.
+
+    Another batch starts only when one as slow as the slowest so far still fits the budget. The first always runs, and it
+    always holds the first two parts, the start of the text and its newest end, however long a part may be.
+    """
+    rows: list[list[float]] = []
+    started = clock()
+    now = started
+    slowest = 0.0
+    read = 0
+    pieces = 0
+    while read < len(parts) and (read == 0 or now - started + slowest <= budget_seconds):
+        batch = [parts[read]]
+        for part in parts[read + 1:]:
+            # Every row of a batch is as long as its longest one.
+            full = max(len(part), *map(len, batch)) * (len(batch) + 1) > BATCH_PIECES
+            if full and (read or len(batch) > 1):
+                break
+            batch.append(part)
+        pieces += sum(map(len, batch))
+        if read and pieces > MAX_PIECES:
+            break
+        rows.extend(run_batch(batch))
+        read += len(batch)
+        before, now = now, clock()
+        slowest = max(slowest, now - before)
+    if len(rows) != read or any(len(row) != len(labels) for row in rows):
+        raise AdapterUnavailable("model returned unexpected logit shape")
+    # Each part is checked on its own: max() could hide a NaN.
+    scored = [validate_probs(dict(zip(labels, row)), labels) for row in rows]
+    return PartScores(
+        {label: max(part[label] for part in scored) for label in labels}, parts_read=read, parts_total=len(parts)
+    )
+
+
 def load_hf_cpu_model(
     tag: str,
     model_dir: Path,
     *,
     max_len: int = 128,
+    labels: tuple[str, ...] = LABELS,
     expected_manifest: Mapping[str, str] | None = None,
     cpu_threads: int = 2,
 ) -> LoadedModel:
@@ -576,7 +810,7 @@ def load_hf_cpu_model(
     id2label = config.get("id2label")
     if not isinstance(id2label, dict) or not id2label:
         raise AdapterUnavailable("config.json carries no id2label map")
-    verify_labels(id2label)
+    verify_labels(id2label, labels)
 
     try:
         import torch
@@ -595,25 +829,34 @@ def load_hf_cpu_model(
     except Exception as exc:
         raise AdapterUnavailable(f"checkpoint {tag} did not load: {type(exc).__name__}") from exc
 
-    def _score(text: str) -> dict[str, float]:
-        with torch.no_grad():
-            encoded = tokenizer(
-                text,
-                return_tensors="pt",
-                truncation=True,
-                max_length=max_len,
+    room = max_len - tokenizer.num_special_tokens_to_add(pair=False)
+
+    def _score(text: str, lang: str | None = None) -> PartScores:
+        def run_batch(parts: list[list[int]]) -> list[list[float]]:
+            rows = [tokenizer.build_inputs_with_special_tokens(part) for part in parts]
+            longest = max(map(len, rows))
+            # Shorter parts are filled up at the end, and the mask keeps the filling out of the result.
+            input_ids = torch.tensor(
+                [row + [tokenizer.pad_token_id] * (longest - len(row)) for row in rows], dtype=torch.long
             )
-            logits = model(**encoded).logits[0]
-            probs = torch.sigmoid(logits).cpu().tolist()
-        if not isinstance(probs, list) or len(probs) != len(LABELS):
-            raise AdapterUnavailable("model returned unexpected logit shape")
-        return {label: float(probs[idx]) for idx, label in enumerate(LABELS)}
+            mask = torch.tensor([[1] * len(row) + [0] * (longest - len(row)) for row in rows], dtype=torch.long)
+            with torch.no_grad():
+                logits = model(input_ids=input_ids, attention_mask=mask).logits
+            return torch.sigmoid(logits).cpu().tolist()
+
+        def pieces(piece_text: str) -> list[int]:
+            return tokenizer(piece_text, add_special_tokens=False, truncation=False)["input_ids"]
+
+        parts = split_parts(pieces(text), [pieces(line) for line in text.splitlines()], room, part_size(lang, room))
+        budget = effective_inference_timeout_seconds() * PARTS_TIME_SHARE
+        return score_in_parts(parts, run_batch, labels=labels, budget_seconds=budget)
 
     return LoadedModel(
         tag=tag,
         model_name=f"osra-own-{tag}",
         model_sha256=actual_manifest["model.safetensors"],
         scorer=_score,
+        scorer_for_lang=_score,
     )
 
 
@@ -686,6 +929,7 @@ class OwnModelRegistry:
             tag,
             model_dir,
             max_len=cfg.max_len,
+            labels=cfg.labels_for_tag(tag),
             expected_manifest=expected_manifest,
             cpu_threads=cpu_threads,
         )
@@ -715,13 +959,20 @@ class OwnModelRegistry:
         tag = cfg.model_by_lang[resolved_lang]
         loaded = self.get_model(tag)
         try:
-            raw_probs = loaded.scorer(text)
+            raw_probs = loaded.score(text, resolved_lang)
         except AdapterUnavailable:
             raise
         except Exception as exc:
             raise AdapterUnavailable(f"scoring failed: {type(exc).__name__}") from exc
-        probs = validate_probs(raw_probs)
-        flagged = apply_thresholds(probs, thresholds or cfg.thresholds[resolved_lang])
+        labels = cfg.labels_for_tag(tag)
+        probs = PartScores(
+            validate_probs(raw_probs, labels),
+            parts_read=getattr(raw_probs, "parts_read", 1),
+            parts_total=getattr(raw_probs, "parts_total", 1),
+        )
+        if probs.parts_read < probs.parts_total:
+            logger.warning("own model read part of a message parts_read=%d parts_total=%d", probs.parts_read, probs.parts_total)
+        flagged = apply_thresholds(probs, thresholds or cfg.thresholds[resolved_lang], labels)
         return resolved_lang, loaded, probs, flagged, cfg.sha256
 
     def loaded_summary(self) -> dict[str, str]:
@@ -863,7 +1114,7 @@ async def analyze_staging_qa_own(request: Request) -> OwnModelQaResponse:
         text_bytes = data.text.encode("utf-8")
     except (ValidationError, UnicodeEncodeError):
         raise HTTPException(status_code=422, detail="invalid_request") from None
-    if len(text_bytes) > MAX_TEXT_BYTES or not data.text.strip():
+    if not data.text.strip():
         raise HTTPException(status_code=422, detail="invalid_request")
     if digests is not None and hashlib.sha256(text_bytes).hexdigest() not in digests:
         raise HTTPException(status_code=403, detail="fixture_not_approved")
@@ -923,8 +1174,8 @@ async def analyze_staging_qa_own(request: Request) -> OwnModelQaResponse:
         )
         raise HTTPException(status_code=502, detail="model_unavailable") from None
 
-    top_harmful = max(probs[label] for label in LABELS)
-    categories = {label: round(probs[label], 6) for label in LABELS}
+    top_harmful = max(probs.values())
+    categories = {label: round(score, 6) for label, score in probs.items()}
     categories["safe"] = round(max(0.0, 1.0 - top_harmful), 6)
     severity = severity_for_flagged(probs, flagged)
     logger.info(
@@ -946,6 +1197,8 @@ async def analyze_staging_qa_own(request: Request) -> OwnModelQaResponse:
         model_sha256=loaded.model_sha256,
         thresholds_sha256=thresholds_sha,
         trace_id=data.trace_id,
+        parts_read=probs.parts_read,
+        parts_total=probs.parts_total,
     )
 
 

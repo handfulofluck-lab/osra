@@ -6,7 +6,7 @@ import 'package:flutter/material.dart' show Color, Colors;
 import '../core/social_sender.dart';
 
 /// Plain Dart models mirroring `packages/shared-types/src/index.ts` field
-/// names (displayName, birthYear, batteryPct, lastSeen, blockedCategories,
+/// names (displayName, birthDate, batteryPct, lastSeen, blockedCategories,
 /// dailyLimitMinutes, bedtimeStart, ...). All `fromJson` factories tolerate
 /// missing/extra keys and never throw on absent optional fields.
 
@@ -76,6 +76,9 @@ class Family {
   final String? timezone;
   final String? timezoneSource;
 
+  /// #1372: set for the owner while a filled zone has stopped OSRA for children and the owner has not answered.
+  final TimeZoneQuestion? timezoneQuestion;
+
   const Family(
       {required this.id,
       required this.name,
@@ -83,7 +86,8 @@ class Family {
       this.createdAt,
       this.utcOffsetMinutes,
       this.timezone,
-      this.timezoneSource});
+      this.timezoneSource,
+      this.timezoneQuestion});
 
   factory Family.fromJson(Map<String, dynamic> json) => Family(
         id: _str(json['id']),
@@ -93,7 +97,29 @@ class Family {
         utcOffsetMinutes: _intOrNull(json['utcOffsetMinutes']),
         timezone: _strOrNull(json['timezone']),
         timezoneSource: _strOrNull(json['timezoneSource']),
+        timezoneQuestion: TimeZoneQuestion.fromJson(json['timezoneQuestion']),
       );
+}
+
+/// #1372: the children for whom a time zone ends OSRA, by name, and whether another parent is told.
+@immutable
+class TimeZoneQuestion {
+  final List<String> children;
+  final bool otherParents;
+
+  const TimeZoneQuestion({required this.children, required this.otherParents});
+
+  /// Null when the server names no child: then there is nothing to ask.
+  static TimeZoneQuestion? fromJson(Object? json) {
+    final rows = json is Map ? json['children'] : null;
+    if (rows is! List) return null;
+    final names = [
+      for (final row in rows)
+        if (row is Map) _str(row['displayName']),
+    ].where((name) => name.isNotEmpty).toList();
+    if (names.isEmpty) return null;
+    return TimeZoneQuestion(children: names, otherParents: (json as Map)['otherParents'] == true);
+  }
 }
 
 /// A parent/guardian account. `role` is owner/co-parent/guardian.
@@ -112,6 +138,9 @@ class Parent {
   final bool emailVerified;
   final bool emailVerificationRequired;
 
+  /// #2251: false only when the server says that no confirmation email went out. An older server doesn't send it.
+  final bool emailVerificationSent;
+
   const Parent({
     required this.id,
     required this.familyId,
@@ -122,6 +151,7 @@ class Parent {
     this.permissions = const [],
     this.emailVerified = true,
     this.emailVerificationRequired = false,
+    this.emailVerificationSent = true,
   });
 
   /// True while the parent must still confirm their address: the banner shows and the server holds back
@@ -141,8 +171,13 @@ class Parent {
             ? json['emailVerified'] as bool
             : true,
         emailVerificationRequired: json['emailVerificationRequired'] == true,
+        emailVerificationSent: json['emailVerificationSent'] != false,
       );
 }
+
+/// A calendar day from the server. It arrives as midnight UTC, and reading that as a moment would show the day
+/// before in every country west of Greenwich, so only the first ten characters count.
+DateTime? _calendarDay(dynamic v) => v is String && v.length >= 10 ? DateTime.tryParse(v.substring(0, 10)) : null;
 
 /// A child profile. `screenTimeTodayMinutes` is a server-side aggregation
 /// convenience used by the dashboard progress bar (not in shared-types).
@@ -151,7 +186,9 @@ class Child {
   final String id;
   final String familyId;
   final String displayName;
-  final int birthYear;
+
+  /// The calendar day the child was born (#1372). Null only for a child added before OSRA asked for the date.
+  final DateTime? birthDate;
   final String? avatarUrl;
   final String consentRecordId;
   final int screenTimeTodayMinutes;
@@ -175,7 +212,7 @@ class Child {
     required this.id,
     required this.familyId,
     required this.displayName,
-    required this.birthYear,
+    this.birthDate,
     this.avatarUrl,
     this.consentRecordId = '',
     this.screenTimeTodayMinutes = 0,
@@ -197,7 +234,7 @@ class Child {
         id: _str(json['id']),
         familyId: _str(json['familyId']),
         displayName: _str(json['displayName']),
-        birthYear: _int(json['birthYear']),
+        birthDate: _calendarDay(json['birthDate']),
         avatarUrl: _strOrNull(json['avatarUrl']),
         consentRecordId: _str(json['consentRecordId']),
         screenTimeTodayMinutes: _int(rawMinutes),
@@ -275,8 +312,26 @@ class Device {
   /// The app's edition as reported (`full` or `play` on Android).
   final String? clientFlavour;
 
+  /// OSRA Kids from Google Play. The last request names the edition; the capability report is the fallback.
+  bool get hasStoreEdition => (clientFlavour ?? capabilityFlavour) == 'play';
+
   /// When the server last saw the reported app change (an update). Null on servers before #1683.
   final DateTime? clientChangedAt;
+
+  /// #442: false when this phone says it doesn't send its app list and screen time. Null when it has never said.
+  final bool? appInfoShared;
+
+  /// #1372: protection started again, but this device has not come back since. OSRA may have been removed from it.
+  final bool awaitingRestart;
+
+  /// A parent took OSRA's protection off this device with the PIN (`protectionRemovedAt`), and it is not back.
+  final bool protectionRemoved;
+
+  /// #2248: this phone was opened with the parent PIN and no parent's Lock or Unlock came after it. Null otherwise.
+  final PinOpening? pinOpening;
+
+  /// #1133: what the parents are asked about this computer's time zone. Null: nothing to ask.
+  final ComputerTimeZoneQuestion? timeZoneQuestion;
 
   const Device({
     required this.id,
@@ -299,6 +354,11 @@ class Device {
     this.clientBuild,
     this.clientFlavour,
     this.clientChangedAt,
+    this.appInfoShared,
+    this.awaitingRestart = false,
+    this.protectionRemoved = false,
+    this.pinOpening,
+    this.timeZoneQuestion,
   });
 
   factory Device.fromJson(Map<String, dynamic> json) => Device(
@@ -324,6 +384,11 @@ class Device {
             : null,
         clientFlavour: _blankToNull(_strOrNull(json['clientFlavour'])),
         clientChangedAt: DateTime.tryParse(_str(json['clientChangedAt'])),
+        appInfoShared: json['appInfoShared'] is bool ? json['appInfoShared'] as bool : null,
+        awaitingRestart: json['awaitingRestart'] == true,
+        protectionRemoved: json['protectionRemovedAt'] != null,
+        pinOpening: PinOpening.fromJson(json['pinOpening']),
+        timeZoneQuestion: ComputerTimeZoneQuestion.fromJson(json['timeZoneQuestion']),
         setup: json['setup'] is Map
             ? DeviceSetup.fromJson(
                 Map<String, dynamic>.from(json['setup'] as Map))
@@ -405,7 +470,14 @@ class Device {
         clientBuild: clientBuild,
         clientFlavour: clientFlavour,
         clientChangedAt: clientChangedAt,
+        appInfoShared: appInfoShared,
+        protectionRemoved: protectionRemoved,
+        pinOpening: pinOpening,
+        timeZoneQuestion: timeZoneQuestion,
       );
+
+  /// Only an explicit "no" from the phone counts as off.
+  bool get appInfoOff => appInfoShared == false;
 }
 
 /// ADR-0034 decision 3 — the "Phone setup" answer for one device.
@@ -427,8 +499,18 @@ class DeviceSetup {
 
   /// ADR-0037: the iPhone's app groups, null until the phone has reported any (and always for Android).
   final List<AppGroupReport>? groups;
+
+  /// #2288: there when this iPhone blocks adult websites with Apple's own filter, with the number of blocked and
+  /// allowed sites that fit. Null on an older OSRA Kids, without Screen Time access, and on every other device.
+  final ({int maxBlockedSites, int maxAllowedSites})? iphoneWebFilter;
   final bool updateStale;
+
+  /// #2287: a computer whose Windows is too old for the waiting update of OSRA Kids.
+  final bool windowsTooOld;
   final PendingUpdate? pendingUpdate;
+
+  /// When OSRA Kids' own notifications went off; null while they are on or when the phone did not say.
+  final DateTime? notificationsOffSince;
 
   const DeviceSetup({
     this.reportedAt,
@@ -438,14 +520,20 @@ class DeviceSetup {
     this.confirmedUnverified = const [],
     this.profiles,
     this.groups,
+    this.iphoneWebFilter,
     this.updateStale = false,
+    this.windowsTooOld = false,
     this.pendingUpdate,
+    this.notificationsOffSince,
   });
 
   factory DeviceSetup.fromJson(Map<String, dynamic> json) => DeviceSetup(
+        notificationsOffSince:
+            DateTime.tryParse(_str(json['notificationsOffSince'])),
         reportedAt: DateTime.tryParse(_str(json['reportedAt'])),
         stale: json['stale'] == true,
         updateStale: json['updateStatus'] == 'update_stale',
+        windowsTooOld: json['updateStatus'] == 'windows_too_old',
         pendingUpdate: json['pendingUpdate'] is Map
             ? PendingUpdate.tryFromJson(
                 Map<String, dynamic>.from(json['pendingUpdate'] as Map))
@@ -478,6 +566,13 @@ class DeviceSetup {
                   if (AppGroupReport.tryFromJson(m) case final g?) g,
               ]
             : null,
+        iphoneWebFilter: switch (json['webFilter']) {
+          {'adultFilter': true, 'maxBlockedSites': final int blocked, 'maxAllowedSites': final int allowed} => (
+              maxBlockedSites: blocked,
+              maxAllowedSites: allowed,
+            ),
+          _ => null,
+        },
       );
 
   /// The state of one feature, or null when this device never mentioned it.
@@ -536,6 +631,64 @@ class DeviceProfiles {
       );
 }
 
+/// #2248: how long a phone that was opened with the parent PIN stays open. All times are the server's.
+@immutable
+class PinOpening {
+  /// When the phone was opened, by the server's clock.
+  final DateTime? openedAt;
+
+  /// Null: until a parent locks it again.
+  final DateTime? openUntil;
+
+  /// When the phone locked again by itself, as it reported.
+  final DateTime? lockedAgainAt;
+
+  const PinOpening({this.openedAt, this.openUntil, this.lockedAgainAt});
+
+  static PinOpening? fromJson(Object? json) => json is! Map
+      ? null
+      : PinOpening(
+          openedAt: DateTime.tryParse(_str(json['openedAt'])),
+          openUntil: DateTime.tryParse(_str(json['openUntil'])),
+          lockedAgainAt: DateTime.tryParse(_str(json['lockedAgainAt'])),
+        );
+}
+
+/// #1133: the time zone on a computer was changed: which one do its bedtime and time limits follow?
+@immutable
+class ComputerTimeZoneQuestion {
+  /// What the computer reported; the answer names it.
+  final String asked;
+
+  /// The two zones to show.
+  final String now;
+  final String follows;
+
+  /// Their offsets from UTC when the server answered, in minutes. Null from an older server.
+  final int? nowOffset;
+  final int? followsOffset;
+
+  /// A parent has said "keep". Nothing is asked, but the two clocks still differ.
+  final bool kept;
+
+  const ComputerTimeZoneQuestion(
+      {required this.asked, required this.now, required this.follows, this.nowOffset, this.followsOffset, this.kept = false});
+
+  static ComputerTimeZoneQuestion? fromJson(Object? json) {
+    if (json is! Map) return null;
+    final asked = _str(json['asked']), now = _str(json['now']), follows = _str(json['follows']);
+    return asked.isEmpty || now.isEmpty || follows.isEmpty
+        ? null
+        : ComputerTimeZoneQuestion(
+            asked: asked,
+            now: now,
+            follows: follows,
+            nowOffset: _intOrNull(json['nowOffset']),
+            followsOffset: _intOrNull(json['followsOffset']),
+            kept: json['kept'] == true);
+  }
+}
+
 /// One durable device command from `GET /v1/devices/:id/commands/history`.
 ///
 /// `status` is one of `pending`, `delivered`, `acked`, `failed`, `expired`
@@ -552,6 +705,9 @@ class DeviceCommand {
   final DateTime? expiresAt;
   final DateTime? deliveredAt;
   final DateTime? ackedAt;
+
+  /// #1108: when a newer `reset_pin` replaced this one. Kept apart from [status], which still says what became of it.
+  final DateTime? supersededAt;
   final int attempts;
 
   /// Issue #231: what the agent reported when it settled the row — `{'reason': ...}` for a
@@ -569,6 +725,7 @@ class DeviceCommand {
     this.expiresAt,
     this.deliveredAt,
     this.ackedAt,
+    this.supersededAt,
     this.attempts = 0,
     this.payload,
     this.result,
@@ -583,6 +740,7 @@ class DeviceCommand {
         expiresAt: DateTime.tryParse(_str(json['expiresAt'])),
         deliveredAt: DateTime.tryParse(_str(json['deliveredAt'])),
         ackedAt: DateTime.tryParse(_str(json['ackedAt'])),
+        supersededAt: DateTime.tryParse(_str(json['supersededAt'])),
         attempts: _int(json['attempts']),
         payload: json['payload'] is Map
             ? Map<String, dynamic>.from(json['payload'] as Map)
@@ -598,7 +756,10 @@ class DeviceCommand {
   /// The agent's own refusal reason (`lock_screen_unavailable`, `background_location_missing`, …),
   /// or null when the row carries none. Issue #231: a device-side refusal arrives as an ack, long
   /// after the POST returned, so this is the only place the parent can learn why it failed.
-  String? get refusalReason => result != null && result!['reason'] is String
+  ///
+  /// #2249: only on a failed row. The server also writes a `reason` on rows that didn't fail: an Unlock
+  /// made with the parent PIN (`parent_pin`, acked) and a command a newer one replaced (`superseded`, expired).
+  String? get refusalReason => status == 'failed' && result?['reason'] is String
       ? result!['reason'] as String
       : null;
 }
@@ -655,6 +816,30 @@ class ScreenTimeRule {
     );
   }
 
+  /// A copy with only the fields given changed.
+  ScreenTimeRule copyWith({
+    int? dailyLimitMinutes,
+    int? weekendLimitMinutes,
+    String? bedtimeStart,
+    String? bedtimeEnd,
+    bool? bedtimeEnabled,
+    bool? schoolHoursEnabled,
+    String? schoolStart,
+    String? schoolEnd,
+    List<int>? schoolDays,
+  }) =>
+      ScreenTimeRule(
+        dailyLimitMinutes: dailyLimitMinutes ?? this.dailyLimitMinutes,
+        weekendLimitMinutes: weekendLimitMinutes ?? this.weekendLimitMinutes,
+        bedtimeStart: bedtimeStart ?? this.bedtimeStart,
+        bedtimeEnd: bedtimeEnd ?? this.bedtimeEnd,
+        bedtimeEnabled: bedtimeEnabled ?? this.bedtimeEnabled,
+        schoolHoursEnabled: schoolHoursEnabled ?? this.schoolHoursEnabled,
+        schoolStart: schoolStart ?? this.schoolStart,
+        schoolEnd: schoolEnd ?? this.schoolEnd,
+        schoolDays: schoolDays ?? this.schoolDays,
+      );
+
   Map<String, dynamic> toJson() => {
         'dailyLimitMinutes': dailyLimitMinutes,
         'weekendLimitMinutes': weekendLimitMinutes,
@@ -692,6 +877,8 @@ const kRecommendedCategories = [
 
 /// Flip4, 11 Dec (Karim): categories a parent can turn on that are **not** part of recommended protection or
 /// any default. Mirror of `OPTIONAL_BLOCK_CATEGORIES` in packages/shared-types/src/world-class.ts.
+///
+/// Karim, 25 Dec: not part of a store build. Screens ask `offeredOptionalCategories` (features/rules/).
 const kOptionalWebCategories = ['lgbt'];
 
 /// Web-filtering policy. Categories are free-form strings
@@ -891,10 +1078,14 @@ class DeviceApps {
 
   final InstalledAppsReport report;
 
+  /// #442: the phone says its app list is switched off, so an empty [report] is not "no apps".
+  final bool appInfoOff;
+
   const DeviceApps({
     required this.deviceId,
     required this.label,
     this.report = const InstalledAppsReport(),
+    this.appInfoOff = false,
   });
 }
 
@@ -960,6 +1151,7 @@ class RuleSet {
   final List<AppGroupRule> appGroupRules;
   final DateTime? updatedAt;
   final int? rulesVersion;
+  final String? socialMonitoringOrigin;
 
   const RuleSet({
     this.id = '',
@@ -974,6 +1166,7 @@ class RuleSet {
     this.appGroupRules = const [],
     this.updatedAt,
     this.rulesVersion,
+    this.socialMonitoringOrigin,
   });
 
   factory RuleSet.fromJson(Map<String, dynamic> json) {
@@ -1012,6 +1205,7 @@ class RuleSet {
       ],
       updatedAt: DateTime.tryParse(_str(root['updatedAt'])),
       rulesVersion: root['rulesVersion'] is num ? _int(root['rulesVersion']) : null,
+      socialMonitoringOrigin: _strOrNull(root['socialMonitoringOrigin']),
     );
   }
 
@@ -1174,6 +1368,8 @@ class SocialConcernEvent {
   final String severity;
   final String preview;
   final String? flaggedDirection;
+  /// #1575: true/false reported by Full SMS from the raw sender address; null when absent.
+  final bool? senderIsService;
   final List<SocialContextLine> contextBefore;
   final List<SocialContextLine> contextAfter;
   final List<String> concernTypes;
@@ -1196,6 +1392,7 @@ class SocialConcernEvent {
     required this.severity,
     required this.preview,
     this.flaggedDirection,
+    this.senderIsService,
     this.contextBefore = const [],
     this.contextAfter = const [],
     this.concernTypes = const [],
@@ -1231,6 +1428,8 @@ class SocialConcernEvent {
       severity: _str(json['severity'], 'info'),
       preview: _str(json['preview']),
       flaggedDirection: flaggedDirection,
+      senderIsService:
+          json['senderIsService'] is bool ? json['senderIsService'] as bool : null,
       contextBefore: SocialContextLine.listFromJson(json['contextBefore']),
       contextAfter: SocialContextLine.listFromJson(json['contextAfter']),
       concernTypes: _strList(json['concernTypes']),
@@ -1474,12 +1673,17 @@ class AlertFix {
     if (lat < -90 || lat > 90 || lng < -180 || lng > 180) return null;
     final accuracy = _doubleOrNull(metadata['accuracyM']);
     final ageSeconds = _doubleOrNull(metadata['ageSeconds']);
+    // Same rule as the server: an age that leads back before 2001 is a broken number, so it is not known (#2036).
+    final maxAgeSeconds =
+        DateTime.now().difference(DateTime.utc(2001, 9, 9)).inSeconds;
     return AlertFix(
       lat: lat,
       lng: lng,
       accuracyM: accuracy != null && accuracy >= 0 ? accuracy : null,
       takenAt: DateTime.tryParse(_strOrNull(metadata['takenAt']) ?? ''),
-      age: ageSeconds != null && ageSeconds >= 0
+      age: ageSeconds != null &&
+              ageSeconds >= 0 &&
+              ageSeconds < maxAgeSeconds
           ? Duration(seconds: ageSeconds.round())
           : null,
     );
@@ -1504,7 +1708,8 @@ class AlertFix {
 
   /// How old the fix is *now*: the platform time when the alert dated it (a cache older than the alert is
   /// then aged past what the phone thought), else the phone's own figure plus the time since the alert, so
-  /// a notification read ten minutes later does not claim the fix is still fresh.
+  /// a notification read ten minutes later does not claim the fix is still fresh. The phone measured its figure
+  /// at the press, so without the press ([alertCreatedAt] null) the age is not known.
   Duration? ageAt(DateTime now, {DateTime? alertCreatedAt}) {
     final taken = takenAt;
     if (taken != null) {
@@ -1512,9 +1717,9 @@ class AlertFix {
       return byTime.isNegative ? Duration.zero : byTime;
     }
     final sent = age;
-    if (sent == null) return null;
     final created = alertCreatedAt;
-    final since = created == null ? Duration.zero : now.difference(created);
+    if (sent == null || created == null) return null;
+    final since = now.difference(created);
     return sent + (since.isNegative ? Duration.zero : since);
   }
 }
@@ -1660,6 +1865,7 @@ class Alert {
     DateTime? updatedAt,
     DateTime? lastActivityAt,
     bool? acknowledged,
+    int? attemptCount,
     TimeRequestResolution? timeRequestResolution,
     AccessRequestResolution? accessRequestResolution,
     String? timeRequestDay,
@@ -1678,7 +1884,7 @@ class Alert {
         updatedAt: updatedAt ?? this.updatedAt,
         lastActivityAt: lastActivityAt ?? this.lastActivityAt,
         acknowledged: acknowledged ?? this.acknowledged,
-        attemptCount: attemptCount,
+        attemptCount: attemptCount ?? this.attemptCount,
         timeRequestResolution:
             timeRequestResolution ?? this.timeRequestResolution,
         accessRequestResolution:
@@ -1749,6 +1955,10 @@ class Alert {
 
   bool get contactUncertain => metadata['contactUncertain'] == true;
 
+  /// #1575: boolean reported from raw Full SMS sender address, or null when not reported.
+  bool? get senderIsService =>
+      metadata['senderIsService'] is bool ? metadata['senderIsService'] as bool : null;
+
   /// #1029: latest flagged-message timestamp in the throttle window, if present.
   DateTime? get socialLatestAt {
     for (final k in const ['latestAt', 'lastAt', 'updatedAt']) {
@@ -1761,11 +1971,35 @@ class Alert {
     return lastActivityAt ?? updatedAt ?? createdAt;
   }
 
+  /// When the child pressed SOS (#2027). The server works it out; without it, the arrival. See [sosPressKnown].
+  DateTime? get sosPressedAt => _sosPressedAt ?? createdAt;
+
+  DateTime? get _sosPressedAt =>
+      DateTime.tryParse(_strOrNull(metadata['sosPressedAt']) ?? '');
+
+  /// False when only the arrival is known, for example because the phone was restarted while the SOS waited. Then
+  /// nothing may say "pressed at".
+  bool get sosPressKnown => _sosPressedAt != null;
+
+  /// The SOS reached OSRA well after it was pressed, for example because the phone was offline.
+  bool get sosArrivedLate =>
+      sosPressKnown && metadata['sosArrivedLate'] == true;
+
   /// #1029 / #1349: timestamp used for feed ordering and day grouping so in-place updated alerts move to top.
   /// Server `lastActivityAt` wins when present; legacy metadata (`latestAt`/`lastAt`/`updatedAt`) and
   /// `updatedAt`/`createdAt` remain fallbacks when `lastActivityAt` is absent.
   DateTime? get effectiveTimestamp =>
       lastActivityAt ?? socialLatestAt ?? updatedAt ?? createdAt;
+
+  /// True when something happened on this alert after [other], another copy of it: one more attempt or
+  /// message, or the same setup problem raised again. A resent notification changes neither.
+  bool isNewerThan(Alert other) {
+    if (attemptCount != other.attemptCount) {
+      return attemptCount > other.attemptCount;
+    }
+    final mine = lastActivityAt, theirs = other.lastActivityAt;
+    return mine != null && theirs != null && mine.isAfter(theirs);
+  }
 
   /// #1349: authoritative grouped SocialEvent IDs linked to this alert (deduplicated, ordered).
   /// Falls back to `[primarySocialEventId, latestSourceEventId]` for alerts created before `sourceEventIds`.
@@ -1848,6 +2082,54 @@ class Alert {
   AlertFix? get location => AlertFix.fromMetadata(metadata);
 }
 
+/// Monotonic network-read counter for `/v1/alerts` responses within a single
+/// `ProviderScope` / `ApiClient` / session generation.
+///
+/// Every live `GET /v1/alerts` reserves its sequence number via
+/// [reserveRequestSeq] **before** awaiting the HTTP call and attaches an
+/// [AlertReadProvenance] to the parsed response only if that HTTP call
+/// succeeds. Views opened at `epoch.current` can then verify whether a
+/// candidate lookup came from a live network request started strictly after
+/// open in the same session context — never a pre-open cache hit, a pre-open
+/// in-flight request, or a failed revalidation retaining an earlier value.
+class AlertsNetworkEpoch {
+  final int sessionGeneration;
+  int _seq = 0;
+
+  AlertsNetworkEpoch({required this.sessionGeneration});
+
+  int get current => _seq;
+  int reserveRequestSeq() => ++_seq;
+}
+
+/// Explicit provenance carried by a live `/v1/alerts` network response.
+@immutable
+class AlertReadProvenance {
+  final AlertsNetworkEpoch epoch;
+  final int startedSeq;
+  final int sessionGeneration;
+
+  const AlertReadProvenance({
+    required this.epoch,
+    required this.startedSeq,
+    required this.sessionGeneration,
+  });
+
+  /// True only when this response came from a live HTTP request started
+  /// strictly after [openedAtSeq] on the exact same [openedEpoch] and active
+  /// [currentSessionGeneration].
+  bool isPostOpenNetworkRead({
+    required AlertsNetworkEpoch? openedEpoch,
+    required int openedAtSeq,
+    required int currentSessionGeneration,
+  }) =>
+      openedEpoch != null &&
+      identical(epoch, openedEpoch) &&
+      sessionGeneration == currentSessionGeneration &&
+      epoch.sessionGeneration == currentSessionGeneration &&
+      startedSeq > openedAtSeq;
+}
+
 /// One page of alerts from `GET /v1/alerts`.
 @immutable
 class AlertsPage {
@@ -1855,19 +2137,28 @@ class AlertsPage {
   final int total;
   final int page;
   final int limit;
+  final AlertReadProvenance? readProvenance;
 
   const AlertsPage(
       {required this.items,
       required this.total,
       this.page = 1,
-      this.limit = 20});
+      this.limit = 20,
+      this.readProvenance});
 
-  factory AlertsPage.fromJson(dynamic json) {
+  factory AlertsPage.fromJson(
+    dynamic json, {
+    AlertReadProvenance? readProvenance,
+  }) {
     if (json is List) {
-      return AlertsPage(items: [
-        for (final a in json)
-          Alert.fromJson(Map<String, dynamic>.from(a as Map))
-      ], total: json.length);
+      return AlertsPage(
+        items: [
+          for (final a in json)
+            Alert.fromJson(Map<String, dynamic>.from(a as Map))
+        ],
+        total: json.length,
+        readProvenance: readProvenance,
+      );
     }
     final map = json is Map
         ? Map<String, dynamic>.from(json)
@@ -1881,6 +2172,7 @@ class AlertsPage {
       total: _int(map['total'] ?? meta['total'], items.length),
       page: _int(map['page'] ?? meta['page'], 1),
       limit: _int(map['limit'] ?? meta['limit'], 20),
+      readProvenance: readProvenance,
     );
   }
 }
@@ -2268,6 +2560,10 @@ class ChildInsightsV2 {
   final InsightsDailyLimitRing dailyRing;
   final List<InsightsAppLimitRing> appRings;
   final List<InsightsTimelineItem> timeline;
+
+  /// The server holds the timeline back from this reader. An empty list alone
+  /// means that nothing happened.
+  final bool timelineWithheld;
   final ReportSummary summary;
 
   const ChildInsightsV2({
@@ -2281,6 +2577,7 @@ class ChildInsightsV2 {
     this.dailyRing = const InsightsDailyLimitRing(),
     this.appRings = const [],
     this.timeline = const [],
+    this.timelineWithheld = false,
     this.summary = const ReportSummary(),
   });
 
@@ -2318,6 +2615,7 @@ class ChildInsightsV2 {
         for (final m in _mapList(json['timeline']))
           InsightsTimelineItem.fromJson(m),
       ],
+      timelineWithheld: json['timelineWithheld'] == true,
       summary: ReportSummary.fromJson(summaryRaw),
     );
   }
@@ -2704,6 +3002,11 @@ class FamilyOverview {
   /// Devices belonging to one child.
   List<Device> devicesFor(String childId) =>
       devices.where((d) => d.childId == childId).toList();
+
+  /// osra#2355: a child of this family has a connected device. The server lists a device only once it is paired;
+  /// one whose protection a parent took off no longer counts.
+  bool get hasConnectedDevice =>
+      children.any((child) => devicesFor(child.id).any((device) => !device.protectionRemoved));
 }
 
 /// `POST /v1/auth/mfa/enroll` — a new TOTP secret and the `otpauth://` URL the

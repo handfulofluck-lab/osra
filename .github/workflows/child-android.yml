@@ -1,4 +1,6 @@
 name: Child Android
+# A run without the `child-android` job says so in its name, so nobody takes it for the full suite.
+run-name: ${{ github.event_name == 'workflow_dispatch' && inputs.version_code == '' && ((inputs.emulator_only || inputs.e06_mode != '') && format('Emulator only, not a full run ({0})', github.ref_name) || 'Child Android (full)') || '' }}
 
 # The child agent (Android JVM unit tests, no emulator). Until 2026-10-24 this was the `child-android` job of
 # ci.yml and ran on every pull request; now it runs when the agent changes, on main when it changes, and
@@ -17,6 +19,11 @@ on:
       - "scripts/check-ci-test-signing.mjs"
       - "scripts/staging-update-manifest.mjs"
       - "scripts/check-staging-update-manifest.mjs"
+      - "scripts/extract-e06-diag.py"
+      - "scripts/test-extract-e06-diag.py"
+      - "scripts/report-e06-switch-off.py"
+      - "scripts/test-report-e06-switch-off.py"
+      - "scripts/run-e06-2004-rows.py"
       - ".github/child-android-publish-hold"
       - ".github/workflows/child-android.yml"
   pull_request:
@@ -29,6 +36,11 @@ on:
       - "scripts/check-ci-test-signing.mjs"
       - "scripts/staging-update-manifest.mjs"
       - "scripts/check-staging-update-manifest.mjs"
+      - "scripts/extract-e06-diag.py"
+      - "scripts/test-extract-e06-diag.py"
+      - "scripts/report-e06-switch-off.py"
+      - "scripts/test-report-e06-switch-off.py"
+      - "scripts/run-e06-2004-rows.py"
       - ".github/child-android-publish-hold"
       - ".github/workflows/child-android.yml"
   schedule:
@@ -36,17 +48,34 @@ on:
   workflow_dispatch:
     inputs:
       version_code:
-        description: "Verified versionCode from the staging Child Full test channel"
+        description: "Verified versionCode from the staging Child Full test channel. Promotes it; not together with the two inputs below."
         required: false
         default: ""
         type: string
+      e06_mode:
+        description: "Optional emulator verification mode (blank=full suite, forced20_on, forced20_off, launcher_tap20, swipes100, vetoes5)"
+        required: false
+        default: ""
+        type: string
+      emulator_only:
+        description: "Run only the emulator job, for a test series. Never counts as a full run. An e06_mode does this by itself."
+        required: false
+        default: false
+        type: boolean
 
 concurrency:
-  group: child-android-${{ github.event_name }}-${{ github.event_name == 'workflow_dispatch' && inputs.version_code != '' && github.run_id || github.ref }}
+  group: child-android-${{ github.event_name }}-${{ github.event_name == 'workflow_dispatch' && inputs.version_code != '' && github.run_id || github.ref }}${{ github.event_name == 'workflow_dispatch' && (inputs.emulator_only || inputs.e06_mode != '') && '-emulator-only' || '' }}
   cancel-in-progress: true
 
 permissions:
   contents: read
+
+env:
+  # Maven Central answers "429 Too Many Requests" when many jobs run at once. Gradle tries again by itself, but
+  # by default only three times within three seconds. Seven tries, waiting 2, 4, 8, 16, 32 and 64 seconds.
+  GRADLE_OPTS: >-
+    -Dorg.gradle.internal.repository.max.tentatives=7
+    -Dorg.gradle.internal.repository.initial.backoff=2000
 
 # **Do not rename this file.** Play's versionCode comes from this workflow's `run_number`; renaming or
 # recreating the workflow restarts the counter at 1, and Play then refuses every upload until the new count
@@ -54,7 +83,8 @@ permissions:
 
 jobs:
   child-android:
-    if: github.event_name != 'workflow_dispatch' || inputs.version_code == ''
+    # A series started by hand that only needs the emulator doesn't build and test everything else again.
+    if: github.event_name != 'workflow_dispatch' || (inputs.version_code == '' && inputs.e06_mode == '' && !inputs.emulator_only)
     # NOTE: this job used `macos-13`, which GitHub has since retired — the job sat "queued" forever
     # and never ran, so the Android suite and the assemble guard were never actually exercised
     # in CI (same class as #37: a gate that looks configured but never executes). Ubuntu runners ship
@@ -72,6 +102,23 @@ jobs:
           distribution: temurin
           java-version: "17"
       - uses: gradle/actions/setup-gradle@ed408507eac070d1f99cc633dbcf757c94c7933a # v4.4.3
+      # The unit tests need Robolectric's large Android 14 file. setup-gradle often restores the Parent app's or
+      # the emulator job's downloads, which don't contain it, so it was fetched again in every run. It gets a
+      # saved copy of its own. The version comes from the build file, so a new version starts a new copy.
+      - name: Read the version of Robolectric's Android file
+        id: robolectric
+        run: |
+          version="$(sed -n 's/.*org\.robolectric:android-all-instrumented:\([^"]*\)".*/\1/p' app/build.gradle.kts)"
+          if [ -z "$version" ]; then
+            echo "::error::No android-all-instrumented version found in app/build.gradle.kts"
+            exit 1
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+      - name: Keep Robolectric's Android file between runs
+        uses: actions/cache@v4
+        with:
+          path: ~/.gradle/caches/modules-2/files-2.1/org.robolectric/android-all-instrumented
+          key: robolectric-android-${{ steps.robolectric.outputs.version }}
       # Plan 1.8: same upload keystore as the parent app, materialised from the secret when present.
       # The build refuses a signed release without google-services.json (#409), and refuses a half-configured
       # one (any of the four OSRA_UPLOAD_* variables without the rest). So the keystore and its three passwords
@@ -139,7 +186,8 @@ jobs:
             https://*) echo "built-in server: $OSRA_API_BASE" ;;
             *) echo "::error::OSRA_API_BASE must start with https://"; exit 1 ;;
           esac
-          ./gradlew testPlayDebugUnitTest testFullDebugUnitTest lintPlayDebug lintFullDebug lintPlayRelease lintFullRelease assemblePlayDebug assembleFullDebug assemblePlayRelease assembleFullRelease bundlePlayRelease --console=plain
+          # Four lint variants and the dex merges run at the same time here and ran out of the project's 2 GB.
+          ./gradlew -Dorg.gradle.jvmargs="-Xmx4g -Dfile.encoding=UTF-8" testPlayDebugUnitTest testFullDebugUnitTest lintPlayDebug lintFullDebug lintPlayRelease lintFullRelease assemblePlayDebug assembleFullDebug assemblePlayRelease assembleFullRelease bundlePlayRelease --console=plain
       - name: Debug APKs have the expected CI-test signer on main
         env:
           OSRA_CI_TEST_CERT_SHA256: ${{ vars.OSRA_CI_TEST_CERT_SHA256 }}
@@ -350,6 +398,9 @@ jobs:
           Path("app/google-services.json").write_text(json.dumps(config), encoding="utf-8")
           print("Synthetic Child Firebase config written; no real configuration is used or uploaded")
           PY
+      - name: Run Python CI helper tests
+        working-directory: .
+        run: python3 -m unittest scripts/test-extract-e06-diag.py scripts/test-report-e06-switch-off.py -v
       - name: Prove staging Child Full APK without publishing it
         env:
           CI_SYNTHETIC: "1"
@@ -386,7 +437,9 @@ jobs:
     # and inherits the workflow's path filter + weekly Monday 02:11 cron (#613 guardrails).
     if: github.event_name != 'workflow_dispatch' || inputs.version_code == ''
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    # The 96 tests alone take about 20 minutes, the build before them 6 to 8. On a slow runner the whole
+    # job needs more than 30, and then it was cut off although every test had passed.
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
@@ -405,6 +458,8 @@ jobs:
           sudo udevadm trigger --name-match=kvm
       - name: Run child-escape instrumentation tests on API 34 emulator
         uses: reactivecircus/android-emulator-runner@5d6e86df22ab11632167a1a6b0c9ab0dc3469586 # v2.36.0
+        env:
+          E06_MODE: ${{ inputs.e06_mode || '' }}
         with:
           api-level: 34
           arch: x86_64
@@ -414,13 +469,19 @@ jobs:
           force-avd-creation: false
           emulator-boot-timeout: 300
           working-directory: apps/child-android
-          script: ./gradlew :app:connectedPlayDebugAndroidTest --console=plain
+          script: |
+            set -e
+            python3 ../../scripts/run-e06-2004-rows.py
       - name: Verify non-zero instrumentation test execution
         if: always()
+        env:
+          E06_MODE: ${{ inputs.e06_mode || '' }}
         run: |
           python3 - <<'PY'
-          import pathlib, sys, xml.etree.ElementTree as ET
+          import os, pathlib, sys, xml.etree.ElementTree as ET
 
+          mode = os.environ.get("E06_MODE", "").strip()
+          min_tests = 1 if mode else 65
           root = pathlib.Path("apps/child-android/app/build/outputs/androidTest-results/connected")
           xml_files = sorted(root.rglob("TEST-*.xml")) if root.exists() else []
           if not xml_files:
@@ -446,9 +507,14 @@ jobs:
                   else:
                       print(f"  PASS {name}")
 
-          print(f"Emulator instrumentation summary: tests={tests} failures={failures} errors={errors} skipped={skipped}")
-          if tests < 38 or failures != 0 or errors != 0 or skipped != 0:
-              print("::error::Expected >=38 executed instrumentation tests with 0 failures, 0 errors, and 0 skipped")
+          print(f"Emulator instrumentation summary (mode={mode or 'full'}): tests={tests} failures={failures} errors={errors} skipped={skipped}")
+          if mode == "forced20_off":
+              if tests < 1 or failures < 1:
+                  print("::error::Negative control forced20_off must fail without the fallback switch")
+                  sys.exit(1)
+              print("Negative control forced20_off failed as expected without the switch.")
+          elif tests < min_tests or failures != 0 or errors != 0 or skipped != 0:
+              print(f"::error::Expected >={min_tests} executed instrumentation tests with 0 failures, 0 errors, and 0 skipped")
               sys.exit(1)
           PY
 
@@ -462,6 +528,18 @@ jobs:
     outputs:
       active: ${{ steps.hold.outputs.active }}
     steps:
+      # A version means "promote this", the other two mean "only test". Promotion waits for this job, so a red one
+      # here stops it (osra#2100).
+      - name: Refuse a version together with an emulator series
+        env:
+          VERSION_CODE: ${{ inputs.version_code }}
+          EMULATOR_ONLY: ${{ inputs.emulator_only }}
+          E06_MODE: ${{ inputs.e06_mode }}
+        run: |
+          if [ -n "$VERSION_CODE" ] && { [ "$EMULATOR_ONLY" = true ] || [ -n "$E06_MODE" ]; }; then
+            echo "::error::version_code promotes a tested version, emulator_only and e06_mode start a test series. Give one or the other. Nothing was promoted."
+            exit 1
+          fi
       - uses: actions/checkout@v4
       - id: hold
         name: Read the publish hold

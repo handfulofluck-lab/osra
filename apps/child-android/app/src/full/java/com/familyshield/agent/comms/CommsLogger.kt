@@ -83,6 +83,7 @@ class CommsLogger @Inject constructor(
         if (!BuildConfig.CAPTURE_CALL_SMS) return
         if (started) return
         started = true
+        rules.addRulesChangedListener { onRulesChanged() }
         val initialNewlyRegistered = registerObservers()
         scope.launch {
             if (initialNewlyRegistered) {
@@ -121,7 +122,7 @@ class CommsLogger @Inject constructor(
      * flush it must precede. `start()` awaits this before its first flush; the public entry point keeps
      * launching it, because its callers are synchronous Android callbacks.
      */
-    private suspend fun harvestNow() {
+    internal suspend fun harvestNow() {
         val newlyRegistered = runCatching { registerObservers() }.getOrDefault(false)
         if (newlyRegistered) {
             // #1454 item 4: report the updated call_sms_log capability immediately when a grant is
@@ -129,9 +130,47 @@ class CommsLogger @Inject constructor(
             runCatching { usageReporter.get().reportCapabilitiesIfChanged() }
         }
         runCatching { noteConsentState(db.agentStateDao()) }
+        runCatching { commsMutex.withLock { closeListIfOff() } }
         if (consent.isPaused()) return // ADR-0008 §3
         if (callObserverRegistered) runCatching { harvestCalls() }
         if (smsObserverRegistered) runCatching { harvestSms() }
+    }
+
+    private fun listOn(): Boolean = rules.socialMonitoringEnabled(CallTextListPolicy.KEY)
+
+    /** The two switches as they were last heard, so that other changes of the rules start no extra round. */
+    @Volatile private var switchesHeard: Pair<Boolean, Boolean>? = null
+
+    /** A switch counts when the phone hears it, not five minutes later. */
+    private fun onRulesChanged() {
+        val now = listOn() to rules.socialMonitoringEnabled(CommsSmsScanPolicy.APP_KEY)
+        if (now == switchesHeard) return
+        switchesHeard = now
+        scope.launch { harvestNow() }
+    }
+
+    /**
+     * #1372: while the list is off, what waited for it is deleted and its beginning is forgotten, so that it begins anew
+     * when it goes on. Rules that are not known yet, just after a start, are not "off". Runs under [commsMutex].
+     *
+     * The first time it is on, what waits is deleted too: only a version from before the switch can have left it there,
+     * and it is from before the yes. Everything that adds a row or sends one comes through here first.
+     */
+    private suspend fun closeListIfOff(): Boolean {
+        if (rules.currentRules() == null) return false
+        val state = db.agentStateDao()
+        if (listOn()) {
+            if (state.get(KEY_LIST_BEGUN) != 1L) {
+                db.commsEventDao().clear()
+                state.set(AgentStateEntity(KEY_LIST_BEGUN, 1L))
+            }
+            return false
+        }
+        db.commsEventDao().clear()
+        for (key in listOf(KEY_LIST_BEGUN, KEY_CALL_LIST_OPEN, KEY_SMS_LIST_OPEN)) {
+            if (state.get(key) != 0L) state.set(AgentStateEntity(key, 0L))
+        }
+        return true
     }
 
     // Issue #229: four call sites can now reach this (boot, permission result, resume, the loop), two
@@ -292,6 +331,7 @@ class CommsLogger @Inject constructor(
      * advance the watermark, so they are not re-read every five minutes.
      */
     private suspend fun harvestCalls() = commsMutex.withLock {
+        if (rules.currentRules() == null || closeListIfOff()) return@withLock
         when (CommsAccessPolicy.decide(granted(Manifest.permission.READ_CALL_LOG), warnedCallPermission)) {
             CommsAccessPolicy.Decision.HARVEST -> Unit
             CommsAccessPolicy.Decision.SKIP_QUIETLY -> return@withLock
@@ -304,6 +344,14 @@ class CommsLogger @Inject constructor(
         noteConsentState(dao)
         if (consent.isPaused()) return@withLock // ADR-0008 §3
         val now = System.currentTimeMillis()
+        if (dao.get(KEY_CALL_LIST_OPEN) != 1L) {
+            // #1372: the list was just switched on. Only ids and times are looked at, to know where it begins.
+            dao.set(AgentStateEntity(KEY_CALL_ID_WATERMARK, newestCallIdEndedBy(now, now)))
+            dao.set(AgentStateEntity(KEY_CALL_WATERMARK, now))
+            dao.set(AgentStateEntity(KEY_CALL_SINCE, now))
+            dao.set(AgentStateEntity(KEY_CALL_LIST_OPEN, 1L))
+            return@withLock
+        }
         // Issue #260: the call watermark is `CallLog._ID`, not `DATE`. `DATE` is when a call *started*
         // but the row is written when it *ends*, so a long call that ends after a shorter call answered
         // during it carries the older `DATE`: the short call raised the watermark past it and the long
@@ -505,6 +553,20 @@ class CommsLogger @Inject constructor(
      * one INFO line, guarded by [warnedSmsPermission], never a stack.
      */
     private suspend fun harvestSms() = commsMutex.withLock {
+        if (rules.currentRules() == null) return@withLock
+        closeListIfOff()
+        val state = db.agentStateDao()
+        val listOn = listOn()
+        val round = CallTextListPolicy.textRound(
+            listOn = listOn,
+            checkOn = rules.socialMonitoringEnabled(CommsSmsScanPolicy.APP_KEY),
+            reading = state.get(KEY_SMS_READING)?.let { it == 1L },
+            listOpen = state.get(KEY_SMS_LIST_OPEN)?.let { it == 1L },
+        )
+        if (round == CallTextListPolicy.TextRound.NOTHING) {
+            state.set(AgentStateEntity(KEY_SMS_READING, 0L))
+            return@withLock
+        }
         when (CommsAccessPolicy.decide(granted(Manifest.permission.READ_SMS), warnedSmsPermission)) {
             CommsAccessPolicy.Decision.HARVEST -> Unit
             CommsAccessPolicy.Decision.SKIP_QUIETLY -> return@withLock
@@ -517,6 +579,20 @@ class CommsLogger @Inject constructor(
         noteConsentState(dao)
         if (consent.isPaused()) return@withLock // ADR-0008 §3
         val now = System.currentTimeMillis()
+        // #1372: from here on every text is newer than the parent's yes.
+        suspend fun listBegins() {
+            if (listOn) dao.set(AgentStateEntity(KEY_SMS_LIST_OPEN, 1L))
+        }
+        if (round == CallTextListPolicy.TextRound.BEGIN_HERE) {
+            dao.set(AgentStateEntity(KEY_SMS_ID_FLOOR, newestSmsId()))
+            dao.set(AgentStateEntity(KEY_SMS_WATERMARK, now))
+            dao.set(AgentStateEntity(KEY_SMS_SINCE, now))
+            db.commsEventDao().clearPendingOutboundWatch()
+            listBegins()
+            dao.set(AgentStateEntity(KEY_SMS_READING, 1L))
+            return@withLock
+        }
+        val readAt = scanQueue.readMoment(CommsSmsScanPolicy.APP_KEY)
         val stored = CommsWatermarkPolicy.normalize(dao.get(KEY_SMS_WATERMARK))
         var grantTime = CommsWatermarkPolicy.normalize(dao.get(KEY_SMS_SINCE))
         // Issue #260 review: a grant time in the future hides every message for as long as it is stored,
@@ -556,6 +632,7 @@ class CommsLogger @Inject constructor(
             // Issue #264 review (D2): the window opens here, so the newest id at this moment is the
             // boundary between "already there" and "arrived after collection was allowed".
             dao.set(AgentStateEntity(KEY_SMS_ID_FLOOR, newestSmsId()))
+            listBegins()
             return@withLock
         }
         val harvestedRows = mutableListOf<CommsSmsHarvestCommitter.HarvestedSmsRow>()
@@ -609,7 +686,7 @@ class CommsLogger @Inject constructor(
                         type = "sms",
                         number = address,
                         direction = smsDirection(smsType),
-                        bodyPreview = rawBody.take(SMS_PREVIEW_CHARS),
+                        bodyPreview = SmsPreviewPolicy.preview(rawBody),
                         timestamp = ts,
                     ),
                     scanCandidate = candidate,
@@ -747,7 +824,7 @@ class CommsLogger @Inject constructor(
             pendingWatchToAdd = pendingWatchToAdd,
             pendingWatchToRemove = pendingWatchToRemove,
             admitInsightsOnce = { occurrenceId, event ->
-                db.commsEventDao().insertSmsOnce(
+                round == CallTextListPolicy.TextRound.LIST && db.commsEventDao().insertSmsOnce(
                     occurrenceId = occurrenceId,
                     event = event,
                     committedAtMs = event.timestamp,
@@ -765,6 +842,8 @@ class CommsLogger @Inject constructor(
                     markerTimestampMs = candidate.timestampMs,
                     contactUncertain = false,
                     direction = candidate.direction,
+                    senderIsService = candidate.senderIsService,
+                    readAtMs = readAt,
                 )
                 if (admitted) {
                     scanQueue.recordContextLine(
@@ -820,6 +899,7 @@ class CommsLogger @Inject constructor(
         // every five minutes". Written only after the harvest committed cleanly so a failed scan admission
         // retries future rows too.
         if (outcome.watermarkCommitted && futureSeenChanged) settings.setFutureSmsSeen(futureSeen)
+        if (outcome.watermarkCommitted) listBegins()
     }
 
     private suspend fun persist(events: List<CommsEventEntity>, newest: Long, watermarkKey: String, now: Long) {
@@ -837,6 +917,7 @@ class CommsLogger @Inject constructor(
 
     /** Uploads all buffered comms events; the Room table is cleared only on success. */
     override suspend fun flush() {
+        if (!settings.isSignAndUploadAllowed()) return
         val deviceId = settings.deviceId() ?: return
         // Issue #229: the same mutex as a harvest — otherwise `all()` + `clear()` can drop a row a
         // concurrent harvest inserted between them, and its watermark has already moved past it.
@@ -847,6 +928,9 @@ class CommsLogger @Inject constructor(
                 dao.clear() // ADR-0008 §3: withdrawal stops collection; nothing buffered may be uploaded later
                 return@withLock
             }
+            if (closeListIfOff()) return@withLock
+            // Rules not loaded yet on a phone that was just updated: whose rows these are is not known yet, so they wait.
+            if (db.agentStateDao().get(KEY_LIST_BEGUN) != 1L) return@withLock
             val events = dao.all()
             if (events.isEmpty()) return@withLock
             val batch = ActivityEventBatchDto(
@@ -886,7 +970,7 @@ class CommsLogger @Inject constructor(
         val timestamp = if (call.startMs > 0L) call.startMs else nowMs
         scope.launch {
             commsMutex.withLock {
-                if (consent.isPaused()) return@withLock
+                if (consent.isPaused() || !listOn() || closeListIfOff()) return@withLock
                 db.commsEventDao().insert(
                     CommsEventEntity(
                         type = "call",
@@ -905,6 +989,7 @@ class CommsLogger @Inject constructor(
 
     /** Feature #27: at most one unknown_contact alert per hour per unknown number (allowlist non-empty). */
     private suspend fun maybeAlertUnknownContact(number: String, nowMs: Long) {
+        if (!listOn()) return
         val digits = Allowlist.normalizeNumber(number)
         if (digits.length < Allowlist.MIN_NUMBER_DIGITS) return
         if (!Allowlist.isUnknownContact(number, rules.contactAllowlist())) return
@@ -927,13 +1012,6 @@ class CommsLogger @Inject constructor(
         }
     }
 
-    private fun callDirection(type: Int): String = when (type) {
-        CallLog.Calls.INCOMING_TYPE -> "incoming"
-        CallLog.Calls.OUTGOING_TYPE -> "outgoing"
-        CallLog.Calls.MISSED_TYPE -> "missed"
-        else -> "other"
-    }
-
     private fun smsDirection(type: Int): String = when (type) {
         Telephony.Sms.MESSAGE_TYPE_INBOX -> "incoming"
         Telephony.Sms.MESSAGE_TYPE_SENT -> "outgoing"
@@ -943,11 +1021,15 @@ class CommsLogger @Inject constructor(
     companion object {
         private const val TAG = "CommsLogger"
 
+        internal fun callDirection(type: Int): String = when (type) {
+            CallLog.Calls.INCOMING_TYPE -> "incoming"
+            CallLog.Calls.OUTGOING_TYPE -> "outgoing"
+            CallLog.Calls.MISSED_TYPE -> "missed"
+            else -> "other"
+        }
+
         /** In-process flush cadence (the 15-min TelemetryWorker is the reboot-proof backstop). */
         const val FLUSH_PERIOD_MS: Long = 5 * 60_000L
-
-        /** SMS body preview length. */
-        const val SMS_PREVIEW_CHARS: Int = 120
 
         /** Min delay between unknown_contact alerts for the same number. */
         const val ALERT_THROTTLE_MS: Long = 60 * 60_000L
@@ -965,6 +1047,16 @@ class CommsLogger @Inject constructor(
 
         /** Issue #264 (F1/D2): the newest SMS id when the SMS window opened, and the future rows seen. */
         private const val KEY_SMS_ID_FLOOR = "comms_sms_id_floor"
+
+        /** #1372: 1 once this version has begun the list, so nothing that waits is from before the yes. */
+        private const val KEY_LIST_BEGUN = "comms_list_begun"
+
+        /** #1372: 1 once the parent's list has its beginning, 0 while it is off. One per stream, like the permissions. */
+        private const val KEY_CALL_LIST_OPEN = "comms_call_list_open"
+        private const val KEY_SMS_LIST_OPEN = "comms_sms_list_open"
+
+        /** #1372: 0 once neither the list nor the check for signs of danger wants the texts. */
+        private const val KEY_SMS_READING = "comms_sms_reading"
 
         /** Issue #229: a withdrawal was observed; the next grant restarts the window at the grant. */
         private const val KEY_CONSENT_EPOCH = "comms_consent_epoch"

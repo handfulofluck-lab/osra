@@ -133,6 +133,9 @@ class RepairHandoffEngine(
     private val currentPairingIdentity: suspend () -> String?,
     private val sendUnpairedAlert: suspend () -> Unit,
     private val clearPairing: suspend () -> Unit,
+    private val classifyPairingState: suspend () -> PairingLifecycleState = {
+        if (currentPairingIdentity().isNullOrBlank()) PairingLifecycleState.UNPAIRED else PairingLifecycleState.PAIRED
+    },
     private val inProgress: AtomicBoolean = AtomicBoolean(false),
     private val stateFlow: MutableStateFlow<RepairHandoffState> = MutableStateFlow(RepairHandoffState.IDLE),
 ) {
@@ -191,20 +194,47 @@ class RepairHandoffEngine(
         if (!inProgress.compareAndSet(false, true)) return false
         return try {
             val pendingIdentity = runCatching { storage.readPendingIdentity() }.getOrNull() ?: return false
-            val activeIdentity = currentPairingIdentity()?.trim().orEmpty()
-            if (activeIdentity.isNotEmpty() && activeIdentity != pendingIdentity) {
-                // Confirmed replacement pairing: never wipe the new pairing; clean up the stale marker instead.
-                runCatching { storage.clearPending() }
-                return false
+            // Classify pairing state first; never run clearPairing() or remove the pending marker
+            // while the state is TEMPORARILY_UNAVAILABLE, UNCLASSIFIED, or TRANSITION_IN_PROGRESS.
+            val lifecycleState = runCatching { classifyPairingState() }.getOrNull() ?: return false
+            when (lifecycleState) {
+                PairingLifecycleState.TEMPORARILY_UNAVAILABLE,
+                PairingLifecycleState.UNCLASSIFIED,
+                PairingLifecycleState.TRANSITION_IN_PROGRESS,
+                -> return false
+
+                PairingLifecycleState.UNPAIRED -> {
+                    // Confirmed-absent pairing (interrupted mid-cleanup after identifiers were removed):
+                    // resume idempotent clearPairing() to finish trailing enrolment cleanup.
+                    clearPairing()
+                    val cleared = runCatching { storage.clearPending() }.getOrDefault(false)
+                    if (cleared) {
+                        stateFlow.value = RepairHandoffState.COMPLETED
+                    }
+                    cleared
+                }
+
+                PairingLifecycleState.PAIRED,
+                PairingLifecycleState.PAIRING_REQUIRED,
+                -> {
+                    val activeIdentity = currentPairingIdentity()?.trim().orEmpty()
+                    if (activeIdentity.isEmpty()) {
+                        // Cannot confirm active identity against pending marker: retain marker and do nothing.
+                        return false
+                    }
+                    if (activeIdentity != pendingIdentity) {
+                        // Confirmed replacement pairing: never wipe the new pairing; clean up the stale marker instead.
+                        runCatching { storage.clearPending() }
+                        return false
+                    }
+                    clearPairing()
+                    val cleared = runCatching { storage.clearPending() }.getOrDefault(false)
+                    if (cleared) {
+                        stateFlow.value = RepairHandoffState.COMPLETED
+                    }
+                    cleared
+                }
             }
-            // Active identity either matches the pending enrolment OR is absent (interrupted mid-cleanup
-            // after pairing identifiers were removed): resume idempotent clearPairing() to finish cleanup.
-            clearPairing()
-            val cleared = runCatching { storage.clearPending() }.getOrDefault(false)
-            if (cleared) {
-                stateFlow.value = RepairHandoffState.COMPLETED
-            }
-            cleared
         } catch (t: Throwable) {
             if (t is CancellationException) throw t
             // Retain the pending marker so a subsequent resume/launch can finish cleanup.
@@ -263,6 +293,7 @@ object RepairHandoffCoordinator {
             currentPairingIdentity = { pairingIdentityOf(settings) },
             sendUnpairedAlert = { UninstallAlertNotifier.postUnpairedByParentPinBeforeClear(appContext) },
             clearPairing = { settings.clearPairing() },
+            classifyPairingState = { settings.classifyPairingState().state },
             inProgress = inProgress,
             stateFlow = stateFlow,
         )

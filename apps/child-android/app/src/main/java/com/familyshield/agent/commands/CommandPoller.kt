@@ -4,6 +4,9 @@ import android.content.Context
 import android.util.Log
 import com.familyshield.agent.BuildConfig
 import com.familyshield.agent.data.AgentSettings
+import com.familyshield.agent.data.ConsentState
+import com.familyshield.agent.data.ProtectionEnd
+import com.familyshield.agent.data.RuleRepository
 import com.familyshield.agent.data.WorkScheduler
 import dagger.hilt.android.qualifiers.ApplicationContext
 import com.familyshield.agent.network.DeviceRevoked
@@ -12,6 +15,7 @@ import com.familyshield.agent.network.DeviceUnlinker
 import com.familyshield.agent.network.UnlinkPolicy
 import com.familyshield.agent.network.ApiService
 import com.familyshield.agent.network.dto.PushTokenDto
+import com.familyshield.agent.push.PushTokenHydrator
 import com.familyshield.agent.push.PushTokenUploadPolicy
 import com.familyshield.agent.update.ChildUpdateSchedule
 import kotlinx.coroutines.sync.Mutex
@@ -39,6 +43,8 @@ class CommandPoller @Inject constructor(
     private val dispatcher: CommandDispatcher,
     private val unlinkPolicy: UnlinkPolicy,
     private val unlinker: DeviceUnlinker,
+    private val consent: ConsentState,
+    private val rules: RuleRepository,
 ) {
     private val updateChannelPoll = Mutex()
 
@@ -57,29 +63,58 @@ class CommandPoller @Inject constructor(
 
     /** Fetches and dispatches pending commands; per-command failures are swallowed and logged. */
     suspend fun pollOnce() {
+        if (!settings.isSignAndUploadAllowed()) return
         val deviceId = settings.deviceId()
             ?: return // NOTE: not paired yet — nothing to poll
         // Issue #383: the poll is where the server says whether it still holds this phone's token, so
         // the response is read before anything is uploaded. The cadence call keeps the headers; the
         // body is what the dispatcher needs.
         val response = fetchCommands(deviceId)
+        val serverClock = ServerClock.from(response.headers())
         // Issue #465: a revoked device is not a transient failure to retry forever. The answer is read in
         // one place so both polls — this one and LocationService's — reach the same decision.
         if (onPollAnswer(response)) return
         if (!response.isSuccessful) throw retrofit2.HttpException(response)
-        // Issue #319: the poll is also the retry path for a token minted before pairing. Never throws,
-        // so a failed token upload does not turn a good poll red.
-        syncPushToken(deviceId, response.headers()[PushTokenUploadPolicy.PUSH_TOKEN_HEADER])
-        val commands = response.body().orEmpty()
-        if (commands.isNotEmpty()) {
-            Log.i(TAG, CommandLogFormat.fetchLine("poller", response.code(), commands.map { it.type }))
-        }
+        // Issue #319 + #1054 (Ahmed 8179950083): an already-stored token uploads right away;
+        // missing-token hydration runs only after commands have been dispatched so a phone without
+        // a push address never waits up to 5 s before running a Lock or SOS command.
+        runPollAfterResponse(
+            syncStoredToken = {
+                syncPushToken(deviceId, response.headers()[PushTokenUploadPolicy.PUSH_TOKEN_HEADER])
+            },
+            dispatchCommands = {
+                val commands = runnable(response.body().orEmpty())
+                if (commands.isNotEmpty()) {
+                    Log.i(TAG, CommandLogFormat.fetchLine("poller", response.code(), commands.map { it.type }))
+                }
+                dispatchAll(commands, serverClock)
+            },
+            hydrateMissingToken = {
+                hydrateMissingPushToken(deviceId, response.headers()[PushTokenUploadPolicy.PUSH_TOKEN_HEADER])
+            },
+        )
+    }
+
+    /**
+     * A good read of the commands does not say that protection is back; only the rules do. So a paused phone reads the
+     * rules first. If they do not arrive, only the safe commands run: an Unlock must never wait. The others stay without
+     * an ack, and the server offers them again.
+     */
+    suspend fun runnable(commands: List<DeviceCommandDto>): List<DeviceCommandDto> {
+        if (consent.isPaused()) rules.refresh()
+        return if (consent.isPaused()) commands.filter { it.type in ProtectionEnd.SAFE_COMMANDS } else commands
+    }
+
+    private suspend fun dispatchAll(commands: List<DeviceCommandDto>, serverClock: ServerClock?) {
         CommandBatchRunner.dispatchAll(
             commands = commands,
             dispatchOne = { command ->
                 // NOTE: server payload values are untyped JSON; dispatcher takes strings.
                 val payload = command.payload?.mapValues { (_, v) -> v.toString() } ?: emptyMap()
-                dispatcher.dispatchAndAck(command.type, payload, command.id, issuedAtIso = command.ts)
+                dispatcher.dispatchAndAck(
+                    command.type, payload, command.id,
+                    issuedAtIso = command.ts, expiresAtIso = command.expiresAt, serverClock = serverClock,
+                )
             },
             onFailure = { command, error ->
                 Log.w(TAG, CommandLogFormat.dispatchFailureLine(command.type, error))
@@ -109,11 +144,20 @@ class CommandPoller @Inject constructor(
         }
         // One definite signal, and only one: a network error, a 5xx or a plain 401 a refresh could fix
         // must never unlink a phone, so the decision reads the status and the body's error code.
-        val code = DeviceRevoked.codeFromBody(runCatching { response.errorBody()?.string() }.getOrNull())
+        val body = runCatching { response.errorBody()?.string() }.getOrNull()
+        val refused = consent.onReadRefused(response.code(), body)
+        if (refused != null) {
+            // While protection is off the parent's Unlock travels in the refusal itself. Each is acked as usual. The
+            // caller still sees the 428, so its own pause handling and poll cadence stay as they are.
+            dispatchAll(refused.releaseCommands, serverClock = null)
+            return false
+        }
+        val code = DeviceRevoked.codeFromBody(body)
         if (!DeviceRevoked.isRevoked(response.code(), code)) return false
         val previousRevokedAtMs = unlinkPolicy.pendingSinceMs()
         if (unlinkPolicy.onDeviceRevoked(System.currentTimeMillis())) {
             unlinker.unlink()
+            if (settings.deviceId().isNullOrBlank()) unlinkPolicy.onUnlinkFinished()
             return true
         }
         // Issue #1073: the first answer is not a confirmation, so ask again shortly. Without this the second
@@ -127,17 +171,33 @@ class CommandPoller @Inject constructor(
     }
 
     /**
-     * Issue #319: publishes the stored FCM token when [PushTokenUploadPolicy] says the server does not
-     * have it yet. The marker is only advanced after the POST succeeds, so a 401/500/offline attempt is
-     * retried on the next poll instead of being forgotten — the exact failure the old `onNewToken`-only
-     * path had no recovery from.
+     * Issue #319: publishes an already-stored FCM token when [PushTokenUploadPolicy] says the
+     * server does not have it yet. Never waits to hydrate a missing token (see
+     * [hydrateMissingPushToken]), so commands never block on Play Services. The marker is only
+     * advanced after the POST succeeds, so a 401/500/offline attempt is retried on the next poll
+     * instead of being forgotten — the exact failure the old `onNewToken`-only path had no
+     * recovery from.
      */
     suspend fun syncPushToken(deviceId: String, pushTokenHeader: String?) {
-        val stored = settings.pushToken() ?: return
+        val stored = settings.pushToken()?.takeIf { it.isNotBlank() } ?: return
         val serverHasToken = PushTokenUploadPolicy.serverHasToken(pushTokenHeader)
         if (!PushTokenUploadPolicy.shouldUpload(stored, settings.uploadedPushToken(), deviceId, serverHasToken)) return
         runCatching { api.postPushToken(deviceId, PushTokenDto(stored)) }
             .onSuccess { settings.recordUploadedPushToken(stored) }
+            .onFailure { Log.w(TAG, "push token upload failed; retried on the next poll", it) }
+    }
+
+    /**
+     * Issue #1054 (Ahmed 8179950083): hydrates a missing FCM token and uploads it **after**
+     * commands have been dispatched so a phone without a push address never delays Lock/SOS.
+     */
+    suspend fun hydrateMissingPushToken(deviceId: String, pushTokenHeader: String?) {
+        if (!settings.pushToken().isNullOrBlank()) return
+        val hydrated = PushTokenHydrator.hydrateIfMissing(settings)?.takeIf { it.isNotBlank() } ?: return
+        val serverHasToken = PushTokenUploadPolicy.serverHasToken(pushTokenHeader)
+        if (!PushTokenUploadPolicy.shouldUpload(hydrated, settings.uploadedPushToken(), deviceId, serverHasToken)) return
+        runCatching { api.postPushToken(deviceId, PushTokenDto(hydrated)) }
+            .onSuccess { settings.recordUploadedPushToken(hydrated) }
             .onFailure { Log.w(TAG, "push token upload failed; retried on the next poll", it) }
     }
 
@@ -159,4 +219,20 @@ internal suspend fun <T> pollWithUpdateChannel(
     } finally {
         record(useTest)
     }
+}
+
+/**
+ * Issue #1054 (Ahmed 8179950083): shared post-response poll order for both [CommandPoller.pollOnce]
+ * and `LocationService.pollCommandsOnce`. An already-stored push token uploads immediately, commands
+ * run next without waiting for Firebase, and missing-token hydration runs last so a phone whose push
+ * address never arrives never delays a Lock or SOS command.
+ */
+internal suspend fun runPollAfterResponse(
+    syncStoredToken: suspend () -> Unit,
+    dispatchCommands: suspend () -> Unit,
+    hydrateMissingToken: suspend () -> Unit,
+) {
+    syncStoredToken()
+    dispatchCommands()
+    hydrateMissingToken()
 }
