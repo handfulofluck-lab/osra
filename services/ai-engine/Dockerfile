@@ -11,11 +11,12 @@ COPY . .
 EXPOSE 8000
 CMD ["uvicorn", "app:app", "--host", "0.0.0.0", "--port", "8000"]
 
-# Everything Python needs, and nothing it doesn't: no pip, no SQLite, no terminal or old database modules. The four
+# Everything Python needs, and nothing it doesn't: no pip or setuptools, no SQLite, no terminal or old database modules. The four
 # system libraries are the ones the base below doesn't have; `ldd` names them, and a missing one stops the build.
 FROM full AS parts
 RUN set -eu; python=/usr/local/lib/python3.11; \
-    rm -rf "$python"/site-packages/pip* "$python"/ensurepip "$python"/idlelib "$python"/test "$python"/tkinter "$python"/sqlite3 \
+    rm -rf "$python"/site-packages/pip* "$python"/site-packages/setuptools* "$python"/site-packages/pkg_resources \
+      "$python"/site-packages/wheel* "$python"/site-packages/*distutils* "$python"/ensurepip "$python"/idlelib "$python"/test "$python"/tkinter "$python"/sqlite3 \
       "$python"/lib-dynload/_sqlite3.* "$python"/lib-dynload/_curses* "$python"/lib-dynload/readline.* \
       "$python"/lib-dynload/_dbm.* "$python"/lib-dynload/_gdbm.* "$python"/lib-dynload/_crypt.* "$python"/lib-dynload/_tkinter.* \
       /usr/local/bin/pip* /usr/local/bin/idle*; \
