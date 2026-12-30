@@ -169,7 +169,7 @@ object TamperScreenPolicy {
      * language-independently and whatever the toolbar says. The VPN gear page is `SubSettings` and split-screen
      * passes a null class, so the words still carry those.
      */
-    enum class SpecialAccess { OVERLAY, USAGE, NOTIFICATIONS, VPN }
+    enum class SpecialAccess { OVERLAY, USAGE, NOTIFICATIONS, VPN, BATTERY }
 
     /**
      * The five pages whose activity class names the access, from the Flip4 pass (One UI 8.0, SDK 36) and AOSP. A class
@@ -181,6 +181,8 @@ object TamperScreenPolicy {
         "AppUsageAccessSettingsActivity" to SpecialAccess.USAGE,
         "NotificationAccessSettingsActivity" to SpecialAccess.NOTIFICATIONS,
         "NotificationAccessDetailsActivity" to SpecialAccess.NOTIFICATIONS,
+        // ADR-0098: the list where OSRA's battery setting can be taken back. Android's own class, also on One UI.
+        "HighPowerApplicationsActivity" to SpecialAccess.BATTERY,
     )
 
     private val SPECIAL_ACCESS_WORDS: Map<SpecialAccess, List<String>> = mapOf(
@@ -511,6 +513,10 @@ object TamperScreenPolicy {
             return TamperClassification(TamperScreen.SPACE_SETUP, TamperMatchRule.SPACE_SETUP_CLASS)
         }
         if (packageName == null || packageName !in SYSTEM_PACKAGES) return none
+        // ADR-0098: the battery list counts with every app on it. OSRA may stand further down, or under another name.
+        if (packageName == "com.android.settings" && SpecialAccess.BATTERY in ourSpecialAccess &&
+            SPECIAL_ACCESS_CLASSES[simpleName(windowClass)] == SpecialAccess.BATTERY
+        ) return TamperClassification(TamperScreen.SPECIAL_ACCESS, TamperMatchRule.CLASS_SPECIAL_ACCESS)
         val lower = texts.filterNotNull().map { normalize(it.toString()) }
         if (lower.isEmpty()) return none
         val joinedAll = lower.joinToString(" | ")

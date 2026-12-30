@@ -390,6 +390,18 @@ abstract class AppLocalizations {
   /// **'Password'**
   String get passwordLabel;
 
+  /// No description provided for @accountPasswordLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'OSRA account password'**
+  String get accountPasswordLabel;
+
+  /// No description provided for @accountPasswordNotPin.
+  ///
+  /// In en, this message translates to:
+  /// **'Not the parent PIN.'**
+  String get accountPasswordNotPin;
+
   /// No description provided for @mfaLoginStepTitle.
   ///
   /// In en, this message translates to:
@@ -2244,12 +2256,6 @@ abstract class AppLocalizations {
   /// **'Block this app'**
   String get blockThisApp;
 
-  /// No description provided for @allowedSnack.
-  ///
-  /// In en, this message translates to:
-  /// **'Allowed'**
-  String get allowedSnack;
-
   /// No description provided for @appBlockedSnack.
   ///
   /// In en, this message translates to:
@@ -2349,7 +2355,7 @@ abstract class AppLocalizations {
   /// No description provided for @alertCategoryInstallRequest.
   ///
   /// In en, this message translates to:
-  /// **'App install request'**
+  /// **'New app installed'**
   String get alertCategoryInstallRequest;
 
   /// No description provided for @alertCategoryUnknownContact.
@@ -3311,6 +3317,18 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Couldn\'t save your changes. Your changes are still here — try again.'**
   String get saveFailedServer;
+
+  /// Shown on another page after the request to pause the internet for {child} failed. The button beside it is unsavedChildChangeOpen.
+  ///
+  /// In en, this message translates to:
+  /// **'Couldn\'t pause the internet for {child}.'**
+  String unsentChildPause(String child);
+
+  /// Shown on another page after the request to resume the internet for {child} failed. The button beside it is unsavedChildChangeOpen.
+  ///
+  /// In en, this message translates to:
+  /// **'Couldn\'t resume the internet for {child}.'**
+  String unsentChildResume(String child);
 
   /// Shown on another page after a save for {child} failed. {child} is the child's name.
   ///
@@ -5799,7 +5817,7 @@ abstract class AppLocalizations {
   /// No description provided for @alertTitleInstallRequest.
   ///
   /// In en, this message translates to:
-  /// **'App install request'**
+  /// **'New app installed'**
   String get alertTitleInstallRequest;
 
   /// No description provided for @alertTitleAppFirstUsed.
@@ -10082,6 +10100,30 @@ abstract class AppLocalizations {
   /// **'This phone is not letting OSRA Kids run in the background, so protection may stop. On the phone, open OSRA Kids and set battery to \"No restrictions\".'**
   String get alertBodyBatteryExemptionLost;
 
+  /// No description provided for @alertBodyBatteryExemptionLostSteps.
+  ///
+  /// In en, this message translates to:
+  /// **'OSRA Kids can\'t keep running in the background on this phone, so protection may stop. On the phone, open OSRA Kids, tap Finish setup and enter your parent PIN. The app shows you the steps.'**
+  String get alertBodyBatteryExemptionLostSteps;
+
+  /// No description provided for @alertTitleBatterySettingOpened.
+  ///
+  /// In en, this message translates to:
+  /// **'OSRA\'s battery setting was opened'**
+  String get alertTitleBatterySettingOpened;
+
+  /// No description provided for @alertBodyBatterySettingOpened.
+  ///
+  /// In en, this message translates to:
+  /// **'The parent PIN was used on your child\'s device to change OSRA\'s battery setting. Device admin, which protects OSRA from being removed, is off until the last step is done. If you or another parent didn\'t do this, check the device.'**
+  String get alertBodyBatterySettingOpened;
+
+  /// No description provided for @alertBodyBatterySettingOpenedAdminOn.
+  ///
+  /// In en, this message translates to:
+  /// **'The parent PIN was used on your child\'s device to change OSRA\'s battery setting. Device admin is on again. If you or another parent didn\'t do this, check the device.'**
+  String get alertBodyBatterySettingOpenedAdminOn;
+
   /// Tamper alert metadata.type 'permission_missing': setup was completed before, and a permission is now off or was added by an update.
   ///
   /// In en, this message translates to:
@@ -11600,6 +11642,12 @@ abstract class AppLocalizations {
   /// **'Your password or a way to sign in was changed, so we stopped it. Nothing was deleted. If you still want to delete the family, ask for a new link.'**
   String get familyDeletionEndedChanged;
 
+  /// No description provided for @familyDeletionEndedUsed.
+  ///
+  /// In en, this message translates to:
+  /// **'Somebody used your account in the OSRA app, so we stopped it. Nothing was deleted. If you still want to delete the family, ask for a new link.'**
+  String get familyDeletionEndedUsed;
+
   /// No description provided for @familyDeletionEndedFamily.
   ///
   /// In en, this message translates to:
@@ -12037,6 +12085,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Check settings'**
   String get alertAfterRestoreButton;
+
+  /// On the delete account screen, before the final confirmation. Shown to the family owner while a store bills the family.
+  ///
+  /// In en, this message translates to:
+  /// **'Deleting your account doesn’t cancel your subscription. Cancel it in {store} first, or you’ll keep being charged.'**
+  String deleteAccountStillBilled(String store);
 }
 
 class _AppLocalizationsDelegate

@@ -171,6 +171,12 @@ class AppLocalizationsId extends AppLocalizations {
   String get passwordLabel => 'Kata sandi';
 
   @override
+  String get accountPasswordLabel => 'Kata sandi akun OSRA';
+
+  @override
+  String get accountPasswordNotPin => 'Bukan PIN orang tua.';
+
+  @override
   String get mfaLoginStepTitle => 'Masukkan kode 6 digit Anda';
 
   @override
@@ -1308,9 +1314,6 @@ class AppLocalizationsId extends AppLocalizations {
   String get blockThisApp => 'Blokir aplikasi ini';
 
   @override
-  String get allowedSnack => 'Diizinkan';
-
-  @override
   String get appBlockedSnack => 'Aplikasi diblokir';
 
   @override
@@ -1360,7 +1363,7 @@ class AppLocalizationsId extends AppLocalizations {
   String get alertCategoryVpnDetected => 'VPN';
 
   @override
-  String get alertCategoryInstallRequest => 'Permintaan pasang aplikasi';
+  String get alertCategoryInstallRequest => 'Aplikasi baru dipasang';
 
   @override
   String get alertCategoryUnknownContact => 'Kontak tidak dikenal';
@@ -2009,6 +2012,16 @@ class AppLocalizationsId extends AppLocalizations {
   @override
   String get saveFailedServer =>
       'Tidak dapat menyimpan perubahan Anda. Perubahan masih tersimpan di layar — coba lagi.';
+
+  @override
+  String unsentChildPause(String child) {
+    return 'Tidak dapat menjeda internet untuk $child.';
+  }
+
+  @override
+  String unsentChildResume(String child) {
+    return 'Tidak dapat melanjutkan internet untuk $child.';
+  }
 
   @override
   String unsavedChildChange(String child) {
@@ -3519,7 +3532,7 @@ class AppLocalizationsId extends AppLocalizations {
   String get alertTitleVpnDetected => 'VPN terdeteksi';
 
   @override
-  String get alertTitleInstallRequest => 'Permintaan pasang aplikasi';
+  String get alertTitleInstallRequest => 'Aplikasi baru dipasang';
 
   @override
   String get alertTitleAppFirstUsed =>
@@ -5745,10 +5758,10 @@ class AppLocalizationsId extends AppLocalizations {
   String get screenTimeTodayChip => 'Hari ini';
 
   @override
-  String get screenTimeLimitDaily => 'Harian';
+  String get screenTimeLimitDaily => 'harian';
 
   @override
-  String get screenTimeLimitWeekend => 'Akhir pekan';
+  String get screenTimeLimitWeekend => 'akhir pekan';
 
   @override
   String alertBodySearchFlagged(String engine) {
@@ -6425,6 +6438,21 @@ class AppLocalizationsId extends AppLocalizations {
   @override
   String get alertBodyBatteryExemptionLost =>
       'Ponsel ini tidak mengizinkan OSRA Kids berjalan di latar belakang, sehingga perlindungan bisa berhenti. Di ponsel tersebut, buka OSRA Kids dan atur baterai ke \"Tidak ada pembatasan\".';
+
+  @override
+  String get alertBodyBatteryExemptionLostSteps =>
+      'OSRA Kids tidak dapat terus berjalan di latar belakang pada ponsel ini, sehingga perlindungan bisa berhenti. Di ponsel tersebut, buka OSRA Kids, ketuk Selesaikan penyiapan, lalu masukkan PIN orang tua. Aplikasi akan menunjukkan langkah-langkahnya.';
+
+  @override
+  String get alertTitleBatterySettingOpened => 'Pengaturan baterai OSRA dibuka';
+
+  @override
+  String get alertBodyBatterySettingOpened =>
+      'PIN orang tua digunakan di perangkat anak Anda untuk mengubah pengaturan baterai OSRA. Admin perangkat, yang melindungi OSRA agar tidak dihapus, nonaktif sampai langkah terakhir selesai. Jika bukan Anda atau orang tua lain yang melakukannya, periksa perangkat itu.';
+
+  @override
+  String get alertBodyBatterySettingOpenedAdminOn =>
+      'PIN orang tua digunakan di perangkat anak Anda untuk mengubah pengaturan baterai OSRA. Admin perangkat sudah aktif lagi. Jika bukan Anda atau orang tua lain yang melakukannya, periksa perangkat itu.';
 
   @override
   String get alertTitlePermissionMissing => 'Ada izin yang belum diberikan';
@@ -7383,6 +7411,10 @@ class AppLocalizationsId extends AppLocalizations {
       'Kata sandi atau cara masuk Anda berubah, jadi kami menghentikannya. Tidak ada yang dihapus. Jika Anda masih ingin menghapus keluarga, minta tautan baru.';
 
   @override
+  String get familyDeletionEndedUsed =>
+      'Seseorang menggunakan akun Anda di aplikasi OSRA, jadi kami menghentikan penghapusan. Tidak ada yang dihapus. Jika Anda masih ingin menghapus keluarga, minta tautan baru.';
+
+  @override
   String get familyDeletionEndedFamily =>
       'Ada yang berubah dalam keluarga, jadi kami menghentikannya. Tidak ada yang dihapus. Jika Anda masih ingin menghapus keluarga, minta tautan baru.';
 
@@ -7713,4 +7745,9 @@ class AppLocalizationsId extends AppLocalizations {
 
   @override
   String get alertAfterRestoreButton => 'Periksa pengaturan';
+
+  @override
+  String deleteAccountStillBilled(String store) {
+    return 'Menghapus akun tidak membatalkan langganan Anda. Batalkan dulu di $store, atau Anda akan terus ditagih.';
+  }
 }

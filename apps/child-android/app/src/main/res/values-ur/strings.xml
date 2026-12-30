@@ -531,6 +531,16 @@
     <!-- #1636: child-phone notice when Android stops exempting OSRA from battery limits (Bureau text, #1636 7577493035). -->
     <string name="battery_drop_notice_title">بیٹری کی ترتیب بدل گئی</string>
     <string name="battery_drop_notice_body">آپ کے فون نے OSRA کو پسِ منظر میں چلنے سے روک دیا ہے۔ بیٹری کو دوبارہ \"کوئی پابندی نہیں\" پر سیٹ کرنے کے لیے ٹیپ کریں۔</string>
+    <string name="battery_way_out_title">بیٹری کو 3 مراحل میں سیٹ کریں</string>
+    <string name="battery_way_out_why">اس فون پر OSRA کی بیٹری کی ترتیب صرف اس وقت بدلی جا سکتی ہے جب ڈیوائس ایڈمن بند ہو۔ تینوں مراحل ابھی مکمل کریں۔ اس میں تقریباً ایک منٹ لگتا ہے۔</string>
+    <string name="battery_way_out_admin_off">ڈیوائس ایڈمن بند کریں</string>
+    <string name="battery_way_out_admin_on">ڈیوائس ایڈمن آن کریں</string>
+    <string name="battery_way_out_last_step">بیٹری کی ترتیب آن ہے۔ اب ڈیوائس ایڈمن دوبارہ آن کریں تاکہ OSRA اس فون کی حفاظت کر سکے۔</string>
+    <string name="battery_way_out_done">ہو گیا۔ OSRA پسِ منظر میں چل سکتا ہے، اور ڈیوائس ایڈمن دوبارہ آن ہے۔</string>
+    <string name="battery_way_out_still_off">بیٹری کی ترتیب ابھی بھی بند ہے۔ دوبارہ کوشش کریں، یا ابھی ڈیوائس ایڈمن آن کریں اور یہ بعد میں کریں۔</string>
+    <string name="battery_way_out_admin_still_off">ڈیوائس ایڈمن ابھی بھی بند ہے۔ اسے دوبارہ آن کریں تاکہ OSRA اس فون کی حفاظت کر سکے۔</string>
+    <string name="battery_finish_notice_title">OSRA Kids کو آپ کے والدین کی ضرورت ہے</string>
+    <string name="battery_finish_notice_body">اپنے والدین سے کہیں کہ OSRA Kids کھولیں اور سیٹ اپ مکمل کریں۔</string>
 
     <!-- #1148 remaining user-visible Android strings -->
     <string name="pin_error_too_short">PIN کم از کم %1$s ہندسوں کا ہونا چاہیے۔</string>

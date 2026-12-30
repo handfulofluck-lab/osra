@@ -349,6 +349,14 @@ prove it arrives; staging then gets no notices.
 **4. App Store Connect** (account holder). Copy the Parent app's numeric Apple ID. Set the production and sandbox
 server URLs to `https://API_HOST/v1/billing/apple/notifications`, version 2. Switch on Billing Grace Period.
 
+Asking Apple again about a purchase (#815) also needs an **In-App Purchase key** (Users and Access, Integrations,
+In-App Purchase; Account Holder or Admin). Apple names no way to limit it to the sandbox, to one app or to reading, so
+treat it as opening live purchases:
+- **Production:** only the closed exit holds it. `check-production-taskdef.mjs` refuses it on the API.
+- **Staging:** its own key, only until the first real sale. **Revoke that key before then.**
+- **To revoke:** the same page, Revoke Key. Account Holder or Admin. It cannot be undone; make a new key instead.
+- The key file downloads once. Never send it through chat, the repo or a log.
+
 **5. The stack.** Put `play_billing` and `apple_iap` in its tfvars (see `store_billing.tf`), never in the repo, and apply.
 With one missing, that store's routes answer 503 and everything else works.
 
@@ -884,13 +892,30 @@ without the closed exit. If the roles have an upper limit (`permissions_boundary
    read it back from the task definition **before** `DATABASE_URL` points anywhere else.
 3. Restore the database under a **new** address and never give it the old name: the address is one of the signs by which
    the API knows a restored database. Write down how long the restore took. It must be more than 10 minutes.
-4. Point `DATABASE_URL` at it and run the migrations with the db-admin task. Then take a fresh copy of this database.
+   Give the restore the old database's subnet group, security group, parameter group, two zones and
+   `--deletion-protection`, and call it `osra-production-postgres-<end>`. Then
+   `aws rds modify-db-instance --manage-master-user-password --apply-immediately`: a restore does not take that over.
+4. Hand the new database to Terraform. The old one stays as it is, and Terraform no longer knows it:
+   1. Keep a copy of the state: `terraform -chdir=infra/terraform/env state pull > <private file>`.
+   2. Set `db_restored_as = "<end>"` in `env/production.tfvars`, then `state rm aws_db_instance.main` and
+      `import -var-file=production.tfvars -var environment=production aws_db_instance.main osra-production-postgres-<end>`.
+   3. Plan with `-target` for `aws_db_instance.main`, `aws_ecs_task_definition.api`, `aws_ecs_task_definition.db_admin`,
+      `aws_iam_role_policy.db_admin_secrets` and `aws_route53_resolver_firewall_domain_list.allowed`. Without the last
+      one no task can look up the new address. No full plan yet: it would start the API. `up.sh` refuses to apply a plan
+      that renames, replaces or deletes the database.
+   4. Write `schema` to `env/production.tfplan.phase` and apply with `up.sh`. It takes a backup of the new database and
+      runs the migrations there.
+   5. `production-secrets.sh --database-url` writes the new address and reads it back. It must name the new database.
+      **Never `--rotate-all` here.**
+   6. Take a fresh copy of this database.
 5. Run `node dist/scripts/restore-replay.js check --lost-at <time>` as a one-off task from the **API's** task definition,
    in its subnets and security group. The db-admin task has neither Redis nor the role.
 6. A person compares the numbers of each kind and says go.
-7. The same task with `replay --lost-at <time> --acts <number from check> --by <who>`. The script's own text explains
+7. Right before it, look twice more: the API has 0 running tasks, and the database it was read back for in step 4 is still
+   the new one. Then the same task with `replay --lost-at <time> --acts <number from check> --by <who>`. The script's own text explains
    when it asks for `--everybody`.
-8. Scaling back on, start the API. A deleted test family stays deleted, one phone checks in, and an SOS from a made-up
+8. A full plan and apply: scaling is back, alarms and daily backups follow the new database. Set the API to 2 tasks if
+   scaling has not done it. A deleted test family stays deleted, one phone checks in, and an SOS from a made-up
    phone arrives.
 
 **A rehearsal** uses its own bucket, its own Redis and its own role. The live bucket refuses every other role. If a copy of

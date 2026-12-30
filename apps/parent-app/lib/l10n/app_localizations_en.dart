@@ -171,6 +171,12 @@ class AppLocalizationsEn extends AppLocalizations {
   String get passwordLabel => 'Password';
 
   @override
+  String get accountPasswordLabel => 'OSRA account password';
+
+  @override
+  String get accountPasswordNotPin => 'Not the parent PIN.';
+
+  @override
   String get mfaLoginStepTitle => 'Enter your 6-digit code';
 
   @override
@@ -1299,9 +1305,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get blockThisApp => 'Block this app';
 
   @override
-  String get allowedSnack => 'Allowed';
-
-  @override
   String get appBlockedSnack => 'App blocked';
 
   @override
@@ -1351,7 +1354,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get alertCategoryVpnDetected => 'VPN';
 
   @override
-  String get alertCategoryInstallRequest => 'App install request';
+  String get alertCategoryInstallRequest => 'New app installed';
 
   @override
   String get alertCategoryUnknownContact => 'Unknown contact';
@@ -1992,6 +1995,16 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get saveFailedServer =>
       'Couldn\'t save your changes. Your changes are still here — try again.';
+
+  @override
+  String unsentChildPause(String child) {
+    return 'Couldn\'t pause the internet for $child.';
+  }
+
+  @override
+  String unsentChildResume(String child) {
+    return 'Couldn\'t resume the internet for $child.';
+  }
 
   @override
   String unsavedChildChange(String child) {
@@ -3491,7 +3504,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get alertTitleVpnDetected => 'VPN detected';
 
   @override
-  String get alertTitleInstallRequest => 'App install request';
+  String get alertTitleInstallRequest => 'New app installed';
 
   @override
   String get alertTitleAppFirstUsed => 'New app used for the first time';
@@ -6376,6 +6389,22 @@ class AppLocalizationsEn extends AppLocalizations {
       'This phone is not letting OSRA Kids run in the background, so protection may stop. On the phone, open OSRA Kids and set battery to \"No restrictions\".';
 
   @override
+  String get alertBodyBatteryExemptionLostSteps =>
+      'OSRA Kids can\'t keep running in the background on this phone, so protection may stop. On the phone, open OSRA Kids, tap Finish setup and enter your parent PIN. The app shows you the steps.';
+
+  @override
+  String get alertTitleBatterySettingOpened =>
+      'OSRA\'s battery setting was opened';
+
+  @override
+  String get alertBodyBatterySettingOpened =>
+      'The parent PIN was used on your child\'s device to change OSRA\'s battery setting. Device admin, which protects OSRA from being removed, is off until the last step is done. If you or another parent didn\'t do this, check the device.';
+
+  @override
+  String get alertBodyBatterySettingOpenedAdminOn =>
+      'The parent PIN was used on your child\'s device to change OSRA\'s battery setting. Device admin is on again. If you or another parent didn\'t do this, check the device.';
+
+  @override
   String get alertTitlePermissionMissing => 'A permission is missing';
 
   @override
@@ -7319,6 +7348,10 @@ class AppLocalizationsEn extends AppLocalizations {
       'Your password or a way to sign in was changed, so we stopped it. Nothing was deleted. If you still want to delete the family, ask for a new link.';
 
   @override
+  String get familyDeletionEndedUsed =>
+      'Somebody used your account in the OSRA app, so we stopped it. Nothing was deleted. If you still want to delete the family, ask for a new link.';
+
+  @override
   String get familyDeletionEndedFamily =>
       'Something in the family changed, so we stopped it. Nothing was deleted. If you still want to delete the family, ask for a new link.';
 
@@ -7652,4 +7685,9 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get alertAfterRestoreButton => 'Check settings';
+
+  @override
+  String deleteAccountStillBilled(String store) {
+    return 'Deleting your account doesn’t cancel your subscription. Cancel it in $store first, or you’ll keep being charged.';
+  }
 }

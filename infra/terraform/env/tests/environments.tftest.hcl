@@ -898,6 +898,131 @@ run "v11b_slot_serving_r14b_reads_and_preloads_the_override_key" {
   }
 }
 
+run "an_extra_read_key_changes_only_the_read_policy" {
+  command = plan
+
+  variables {
+    api_image           = "example/api:test"
+    allowed_account_ids = [format("%012d", 0)]
+    staging_qa_model_archives = {
+      v9_sha256         = sha256("archive-nine")
+      v9b_sha256        = sha256("archive-nine-b")
+      v11_sha256        = sha256("archive-eleven")
+      v11b_sha256       = sha256("archive-r14b")
+      allow_read        = true
+      v9_model_sha256   = sha256("weights-nine")
+      v9b_model_sha256  = sha256("weights-nine-b")
+      v11_model_sha256  = sha256("weights-eleven")
+      v11b_model_sha256 = sha256("weights-r14b")
+      thresholds_sha256 = sha256("thresholds")
+      s3_keys = {
+        v11b = "own-model/r14b.tar.gz"
+      }
+      extra_read_keys = ["own-model/r19frs2.tar.gz"]
+    }
+    staging_qa_analyzer = {
+      armed                     = true
+      allow_synthetic_pair_text = true
+      engine                    = "own"
+      image_digest              = "sha256:${sha256("qa-image")}"
+      frankfurt_vpc_cidr        = format("%d.%d.%d.%d/%d", 10, 40, 0, 0, 24)
+      prompt_secret_arn         = format("arn:aws:secretsmanager:eu-north-1:%012d:secret:test-prompt", 0)
+      approval_secret_arn       = format("arn:aws:secretsmanager:eu-north-1:%012d:secret:test-approval", 0)
+      pairing_secret_arn        = format("arn:aws:secretsmanager:eu-north-1:%012d:secret:test-pairing", 0)
+    }
+  }
+
+  override_resource {
+    target          = aws_vpc_endpoint.staging_qa_bedrock[0]
+    override_during = plan
+
+    values = {
+      id = "vpce-test"
+      dns_entry = [{
+        dns_name       = "vpce-0123456789abcdef0-osratest.bedrock-runtime.eu-central-1.vpce.amazonaws.com"
+        hosted_zone_id = "ZTEST"
+      }]
+    }
+  }
+
+  override_resource {
+    target          = aws_iam_role.staging_qa_analyzer_task[0]
+    override_during = plan
+
+    values = {
+      arn = "arn:aws:iam::000000000000:role/test-analyzer-task"
+    }
+  }
+
+  # Mutant: an extra file that takes a slot, or is preloaded, changes the container.
+  assert {
+    condition = alltrue([
+      for pair in [
+        ["OSRA_OWN_MODEL_V11B_S3_KEY", "own-model/r14b.tar.gz"],
+        ["OSRA_OWN_MODEL_PRELOAD_TAGS", "v11,v11b,v9,v9b"],
+      ] : one([for item in jsondecode(aws_ecs_task_definition.staging_qa_analyzer[0].container_definitions)[0].environment : item.value if item.name == pair[0]]) == pair[1]
+    ]) && !strcontains(aws_ecs_task_definition.staging_qa_analyzer[0].container_definitions, "r19frs2")
+    error_message = "An extra read key must not reach the container."
+  }
+
+  # Mutant: replacing a slot's file, a wildcard, or a second action.
+  assert {
+    condition = (
+      length(jsondecode(aws_iam_role_policy.staging_model_archive_read[0].policy).Statement) == 1 &&
+      jsondecode(aws_iam_role_policy.staging_model_archive_read[0].policy).Statement[0].Action == ["s3:GetObject"] &&
+      jsondecode(aws_iam_role_policy.staging_model_archive_read[0].policy).Statement[0].Resource == [
+        for key in ["v11", "r14b", "v9", "v9b", "r19frs2"] : "${local.staging_model_bucket_arn}/own-model/${key}.tar.gz"
+      ]
+    )
+    error_message = "An extra read key must be added behind the slots' files, as one full name."
+  }
+}
+
+run "an_extra_read_key_with_a_wildcard_fails_plan" {
+  command = plan
+
+  variables {
+    api_image           = "example/api:test"
+    allowed_account_ids = [format("%012d", 0)]
+    staging_qa_model_archives = {
+      v9b_sha256      = sha256("archive-nine-b")
+      extra_read_keys = ["own-model/*"]
+    }
+  }
+
+  expect_failures = [var.staging_qa_model_archives]
+}
+
+run "an_extra_read_key_outside_own_model_fails_plan" {
+  command = plan
+
+  variables {
+    api_image           = "example/api:test"
+    allowed_account_ids = [format("%012d", 0)]
+    staging_qa_model_archives = {
+      v9b_sha256      = sha256("archive-nine-b")
+      extra_read_keys = ["eval/r19fr/s2/model.tar.gz"]
+    }
+  }
+
+  expect_failures = [var.staging_qa_model_archives]
+}
+
+run "an_extra_read_key_named_twice_fails_plan" {
+  command = plan
+
+  variables {
+    api_image           = "example/api:test"
+    allowed_account_ids = [format("%012d", 0)]
+    staging_qa_model_archives = {
+      v9b_sha256      = sha256("archive-nine-b")
+      extra_read_keys = ["own-model/r19frs2.tar.gz", "own-model/r19frs2.tar.gz"]
+    }
+  }
+
+  expect_failures = [var.staging_qa_model_archives]
+}
+
 run "s3_keys_override_for_an_unpinned_slot_fails_plan" {
   command = plan
 
@@ -1340,8 +1465,8 @@ run "production_settings" {
     error_message = "osra_api's password must reach PostgreSQL only as a SCRAM verifier (#781 review B3)"
   }
   assert {
-    condition     = length(aws_cloudwatch_log_metric_filter.family_plan) == 2 && length(aws_cloudwatch_metric_alarm.family_plan) == 2 && aws_cloudwatch_log_metric_filter.family_plan["family-plan-recovery-ceiling"].pattern == "{ $.event = \"family_plan_recovery_ceiling\" }" && aws_cloudwatch_log_metric_filter.family_plan["family-plan-missing-expiry"].pattern == "{ $.event = \"family_plan_missing_expiry\" }"
-    error_message = "production must alarm on both family plan entitlement warnings (#811, #816)"
+    condition     = length(aws_cloudwatch_log_metric_filter.family_plan) == 3 && length(aws_cloudwatch_metric_alarm.family_plan) == 3 && aws_cloudwatch_log_metric_filter.family_plan["refund-unanswered"].pattern == "{ $.event = \"billing.refund_unanswered\" }" && aws_cloudwatch_metric_alarm.family_plan["refund-unanswered"].period == 7200 && aws_cloudwatch_log_metric_filter.family_plan["family-plan-recovery-ceiling"].pattern == "{ $.event = \"family_plan_recovery_ceiling\" }" && aws_cloudwatch_log_metric_filter.family_plan["family-plan-missing-expiry"].pattern == "{ $.event = \"family_plan_missing_expiry\" }"
+    error_message = "production must alarm on both family plan entitlement warnings and on refunds without an answer (#811, #816)"
   }
   assert {
     condition     = alltrue([for a in aws_cloudwatch_metric_alarm.family_plan : length(a.alarm_actions) == 1 && length(coalesce(a.ok_actions, [])) == 0])
@@ -4206,6 +4331,31 @@ run "restore_record_needs_the_bucket_first" {
   }
 
   expect_failures = [terraform_data.production_guard]
+}
+
+run "a_restored_database_keeps_its_new_name" {
+  command = plan
+
+  variables {
+    api_image      = "example/api:test"
+    db_restored_as = "r20270106"
+  }
+
+  assert {
+    condition     = endswith(aws_db_instance.main.identifier, "-postgres-r20270106")
+    error_message = "the restored database must keep the name it was restored under"
+  }
+}
+
+run "the_restored_name_is_one_short_word" {
+  command = plan
+
+  variables {
+    api_image      = "example/api:test"
+    db_restored_as = "-Old"
+  }
+
+  expect_failures = [var.db_restored_as]
 }
 
 run "restore_id_needs_the_record" {

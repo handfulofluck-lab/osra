@@ -279,6 +279,25 @@ export const allowRows = (ask, logOf) => (run, job, notes) => {
   return ask({ kind: "rows", run: `${run.id} attempt ${run.attempt}`, workflow, job: job.name, passed: rows.passed, items: rows.failed });
 };
 
+// GitHub can include the report we posted in an Actions run's jobs (#2485). It has a check URL,
+// no runner and no steps. Verify its exact identity against the Checks API before excluding it.
+// Keep ambiguous rows. Errors reading the receipt go through the usual fail-closed path.
+function workflowJobs(repo, r, jobs, receipt) {
+  return jobs.filter((j) => {
+    if (j.name !== CHECK_NAME || j.run_id !== r.id || j.head_sha !== r.headSha || !Number.isSafeInteger(j.id) ||
+        j.runner_id !== null || !Array.isArray(j.steps) || j.steps.length !== 0 ||
+        j.html_url !== `https://github.com/${repo}/runs/${j.id}` ||
+        j.check_run_url !== `https://api.github.com/repos/${repo}/check-runs/${j.id}`) return true;
+    const c = receipt();
+    return !(c?.id === j.id && c.head_sha === j.head_sha && c.name === CHECK_NAME &&
+      c.app?.slug === "github-actions" && c.html_url === j.html_url);
+  });
+}
+
+function reportCheck(repo, head) {
+  return api(`repos/${repo}/commits/${head}/check-runs?check_name=${CHECK_NAME}&filter=latest`).check_runs.find((c) => c.app?.slug === "github-actions");
+}
+
 function evaluate(repo, pr, lookBack) {
   const head = pr.head.sha, base = lookBack ?? `origin/${pr.base.ref}`;
   const mainTable = JSON.parse(readFileSync(join(ROOT, TABLE), "utf8"));
@@ -325,7 +344,9 @@ function evaluate(repo, pr, lookBack) {
       runs = [...seen.values()];
       const ctx = { repo, head, tree, workflow, entry, number: pr.number };
       for (const r of runs) {
-        r.jobs = whyNot(r, ctx) ? [] : pages(`repos/${repo}/actions/runs/${r.id}/jobs?filter=latest`, (x) => x.jobs).map((j) => ({ id: j.id, name: j.name, conclusion: j.conclusion, steps: j.steps ?? [] }));
+        const listed = whyNot(r, ctx) ? [] : pages(`repos/${repo}/actions/runs/${r.id}/jobs?filter=latest`, (x) => x.jobs);
+        r.jobs = workflowJobs(repo, r, listed, () => reportCheck(repo, r.headSha))
+          .map((j) => ({ id: j.id, name: j.name, conclusion: j.conclusion, steps: j.steps ?? [] }));
         if (r.event === "pull_request" && r.jobs.length) r.tested = testedBy(r.jobs, logOf, head);
       }
     }
@@ -377,7 +398,7 @@ export const unread = (p, e) => ({ state: "red", number: p.number, head: p.head.
 
 function post(repo, a) {
   const call = (method, path, body) => JSON.parse(run("gh", ["api", "-X", method, path, "--input", "-"], { input: JSON.stringify(body) }));
-  postWith(call, repo, a, api(`repos/${repo}/commits/${a.head}/check-runs?check_name=${CHECK_NAME}&filter=latest`).check_runs.find((c) => c.app?.slug === "github-actions"));
+  postWith(call, repo, a, reportCheck(repo, a.head));
 }
 
 /** Why nothing may be posted for this pull request, or "". */
@@ -517,7 +538,35 @@ function selftest() {
   const hand = { event: "workflow_dispatch", headSha: O, title: "Child Android (full)" };
   const without = (w, name, conclusion) => need(w).filter((n) => conclusion || n !== name).map((n) => ({ name: n, conclusion: n === name ? conclusion : "success" }));
   const red = (w) => ({ conclusion: "failure", jobs: without(w, need(w)[0], "failure") });
+  // Mutants: counting the report as its own failed job blocks a green build. Dropping by name alone can hide a real failure.
+  const reportRow = { name: CHECK_NAME, id: 77, head_sha: H, run_id: 1, conclusion: "failure", steps: [], runner_id: null,
+    html_url: "https://github.com/o/r/runs/77", check_run_url: "https://api.github.com/repos/o/r/check-runs/77" };
+  const check = { name: CHECK_NAME, id: 77, head_sha: H, app: { slug: "github-actions" }, html_url: reportRow.html_url };
+  const recorded = (change = {}, receipt = check, jobs = ok(need(P))) => {
+    const r = make(P, []);
+    r.jobs = workflowJobs(repo, r, [...jobs, { ...reportRow, ...change }], () => receipt);
+    return ask(P, [r]);
+  };
   const cases = [
+    ["a previous red report in the jobs list is not a test failure", recorded(), "green"],
+    ["a real job even with the same name", recorded({ html_url: "https://github.com/o/r/actions/runs/1/job/77" }), "red"],
+    ["a real job whose check has the same address", recorded({ html_url: "https://github.com/o/r/actions/runs/1/job/77" }, { ...check, html_url: "https://github.com/o/r/actions/runs/1/job/77" }), "red"],
+    ["a runner is never the report", recorded({ runner_id: 9 }), "red"],
+    ["an entry with a step is never the report", recorded({ steps: [{}] }), "red"],
+    ["no check receipt", recorded({}, null), "red"],
+    ["a different check id", recorded({}, { ...check, id: 78 }), "red"],
+    ["another app", recorded({}, { ...check, app: { slug: "other" } }), "red"],
+    ["another head", recorded({}, { ...check, head_sha: O }), "red"],
+    ["another run", recorded({ run_id: 2 }), "red"],
+    ["a row for another head", recorded({ head_sha: O }), "red"],
+    ["a missing runner field", recorded({ runner_id: undefined }), "red"],
+    ["a missing steps field", recorded({ steps: undefined }), "red"],
+    ["a different check URL", recorded({ check_run_url: "other" }), "red"],
+    ["a different receipt URL", recorded({}, { ...check, html_url: "other" }), "red"],
+    ["another check name", recorded({}, { ...check, name: "other" }), "red"],
+    ["another job name", recorded({ name: "other" }), "red"],
+    ["the report cannot cover a missing job", recorded({}, check, []), "red"],
+    ["the report cannot hide an unrelated failure", recorded({}, check, [...ok(need(P)), { name: "another", conclusion: "failure" }]), "red"],
     ["a green pull request run of the head", ask(A, [make(A, need(A))]), "green"],
     ["main-only and manual jobs aren't owed", need(A).join() + need(I).length, "child-android,child-android-emulator2"],
     ["no run at all", ask(A, []), "red"],
