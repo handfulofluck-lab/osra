@@ -1,5 +1,26 @@
 import Foundation
 
+/// The home page's one big answer. A tick says "all fine", so it needs every permission and a recent contact
+/// (UI/UX Bureau, 31 Dec 2026).
+public enum HomeStatus: Equatable {
+    case fine, somethingOff, outOfDate
+
+    /// A missing permission comes first: the sentence under the title already says when the phone last synced.
+    public static func of(_ sync: SyncStatus.State, missing: [SetupStep]) -> HomeStatus {
+        guard missing.isEmpty else { return .somethingOff }
+        if case .stale = sync { return .outOfDate }
+        return .fine
+    }
+
+    public var title: String {
+        switch self {
+        case .fine: return L10n.tr("status_paired")
+        case .somethingOff: return L10n.tr("setup_done_missing")
+        case .outOfDate: return L10n.tr("status_out_of_date")
+        }
+    }
+}
+
 /// #602 items 3 and 4: what the status screen says about the last sync. "Paired" alone could not tell anyone
 /// that the server had not been reached for hours; now the screen shows when it last synced, and turns amber
 /// after `staleAfter`. Pure, with the clock and locale passed in.

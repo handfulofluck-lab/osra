@@ -26,6 +26,29 @@ final class AlwaysOpenScreenshotsTests: XCTestCase {
             try await capture(page.environment(\.dynamicTypeSize, .accessibility3),
                               to: "\(directory)/apps-\(language)-\(name)-large-text.png")
         }
+
+        // The questions before something is deleted, and the PIN page with the longest title.
+        let store = AppGroupStore<FamilyActivitySelection>()
+        let before = store.load()
+        defer { store.save(before) }
+        var games = FamilyActivitySelection()
+        games.applicationTokens = three
+        var list = AppGroupList<FamilyActivitySelection>()
+        let added = list.add(label: language == "ar" ? "ألعاب" : "Games", selection: games, blocked: true)
+        let id = try XCTUnwrap(added)
+        store.save(list)
+        let gate = NavigationStack { PinGateView(title: L10n.tr("always_open")) {} }
+        for (look, large) in [("", false), ("-large-text", true)] {
+            let path = "\(directory)/apps-\(language)"
+            let size: DynamicTypeSize = large ? .accessibility3 : .large
+            try await capture(gate.environment(\.dynamicTypeSize, size), to: "\(path)-pin\(look).png")
+            try await capture(NavigationStack { AppGroupsView() }.environment(\.dynamicTypeSize, size), to: "\(path)-groups\(look).png")
+            // The question is open from the start, so there is nothing to tap; `asking` waits for it.
+            try await capture(NavigationStack { AppGroupsView(askingToDelete: id) }, largeSystemText: large, asking: {},
+                              to: "\(path)-ask-delete\(look).png")
+            try await capture(NavigationStack { AlwaysOpenView(saved: three, askingToRemove: true) }, largeSystemText: large, asking: {},
+                              to: "\(path)-ask-remove\(look).png")
+        }
     }
 
     private func token(_ byte: UInt8) throws -> ApplicationToken {

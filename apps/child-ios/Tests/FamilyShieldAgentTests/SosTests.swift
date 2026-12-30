@@ -332,7 +332,7 @@ final class SosTests: XCTestCase {
         await wait("queued") { sos.phase == .queued }
         XCTAssertEqual(titleWhileSending, L10n.tr("sos_sending_title"))
         XCTAssertEqual(SosText.title(sos.phase), L10n.tr("sos_queued_title"))
-        XCTAssertNil(SosText.detail(sos.phase))
+        XCTAssertEqual(SosText.detail(sos.phase), L10n.tr("sos_queued_body"))
         XCTAssertEqual(SosPendingStore.load().count, 1)
         XCTAssertEqual(scheduled.count, 1, "iOS has it too, for when the app is suspended")
         await wait("watching the connection") { self.reconnect != nil }
@@ -729,6 +729,22 @@ final class SosTests: XCTestCase {
             for word in ["RuleStore", "ShieldSet", "ShieldPolicy", "entitlement"] {
                 XCTAssertFalse(source.contains(word), "\(file) reads \(word)")
             }
+        }
+    }
+
+    /// UI/UX Bureau, 31 Dec 2026. Mutant: return nil for `.failed` in `SosText.detail` -> a child whose alert never left
+    /// reads no advice.
+    func testAnSosThatWaitsOrFailedSaysWhatToDo() {
+        XCTAssertEqual(L10n.tr("sos_queued_title", language: "en"), "Not sent yet")
+        XCTAssertEqual(L10n.tr("sos_queued_title", language: "ar"), "لم تُرسل الاستغاثة بعد")
+        XCTAssertEqual(L10n.tr("sos_failed_title", language: "en"), "Alert not sent")
+        XCTAssertEqual(L10n.tr("sos_failed_title", language: "ar"), "لم تُرسل الاستغاثة")
+        XCTAssertEqual(SosText.detail(.queued), L10n.tr("sos_queued_body"))
+        XCTAssertEqual(SosText.detail(.failed), L10n.tr("sos_failed_body"))
+        XCTAssertEqual(SosText.home(.failed), L10n.tr("sos_failed_title"), "the home page shows the title only")
+        for key in ["sos_queued_title", "sos_queued_body", "sos_failed_title", "sos_failed_body"] {
+            let lines = Set(SharedLanguage.supportedLanguages.map { L10n.tr(key, language: $0) })
+            XCTAssertEqual(lines.count, SharedLanguage.supportedLanguages.count, "\(key): a language falls back to English")
         }
     }
 

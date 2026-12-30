@@ -19,7 +19,9 @@ enum SosText {
         case .counting: return L10n.tr("sos_stay_calm")
         case .cancelled: return L10n.tr("sos_cancelled")
         case .delivered: return L10n.tr("sos_sent_body")
-        case .idle, .sending, .queued, .failed: return nil
+        case .queued: return L10n.tr("sos_queued_body")
+        case .failed: return L10n.tr("sos_failed_body")
+        case .idle, .sending: return nil
         }
     }
 
@@ -143,18 +145,11 @@ struct SosView: View {
             Button { sos.cancel() } label: { plain(L10n.tr("sos_cancel")) }
                 .accessibilityIdentifier(A11yID.sosCancel)
         case .idle, .cancelled:
-            Button { sos.start() } label: {
-                Text(L10n.tr("sos_button"))
-                    .font(.largeTitle.bold())
-                    .foregroundStyle(.white)
-                    .padding(.horizontal, 40)
-                    .padding(.vertical, 16)
-                    .background(Self.red, in: Capsule())
-            }
-            .accessibilityIdentifier(A11yID.sosStart)
+            Button { sos.start() } label: { redButton(L10n.tr("sos_button"), font: .largeTitle) }
+                .accessibilityIdentifier(A11yID.sosStart)
             closeButton
         case .failed:
-            Button { sos.retry() } label: { plain(L10n.tr("sos_retry")) }
+            Button { sos.retry() } label: { redButton(L10n.tr("sos_retry"), font: .title) }
                 .accessibilityIdentifier(A11yID.sosRetry)
             closeButton
         case .sending, .queued, .delivered:
@@ -168,6 +163,15 @@ struct SosView: View {
             onClose()
         } label: { plain(L10n.tr("sos_close")) }
         .accessibilityIdentifier(A11yID.sosClose)
+    }
+
+    private func redButton(_ text: String, font: Font) -> some View {
+        Text(text)
+            .font(font.bold())
+            .foregroundStyle(.white)
+            .padding(.horizontal, 40)
+            .padding(.vertical, 16)
+            .background(Self.red, in: Capsule())
     }
 
     private func plain(_ text: String) -> some View {

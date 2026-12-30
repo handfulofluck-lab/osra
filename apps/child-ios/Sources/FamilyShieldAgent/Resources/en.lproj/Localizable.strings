@@ -36,6 +36,7 @@
 "pair_error_save" = "Could not save the pairing on this phone. Try again.";
 "status_title" = "Status";
 "status_paired" = "Paired";
+"status_out_of_date" = "Not up to date";
 "status_child" = "Child";
 "status_server" = "Server";
 "status_technical_details" = "Technical details";
@@ -83,6 +84,8 @@
 "groups_nothing" = "Nothing chosen";
 "groups_change" = "Change apps";
 "groups_delete" = "Delete group";
+"groups_delete_ask" = "Delete this group?";
+"groups_delete_note" = "Its apps are no longer blocked by it.";
 "groups_empty_footer" = "Nothing is chosen, so this group blocks nothing. Tap \"Change apps\" to choose again.";
 "groups_by_parent" = "Blocked from the parent app.";
 "groups_new" = "New group";
@@ -98,6 +101,7 @@
 "always_open_count" = "%1$d of %2$d";
 "always_open_footer" = "These apps stay open during a Lock, bedtime, school hours and routines, and after the daily limit. An app in a blocked group stays blocked. Pausing the internet closes them too.";
 "always_open_remove" = "Remove all";
+"always_open_remove_ask" = "Remove all always-open apps?";
 "always_open_error_single" = "Choose single apps, not categories or websites.";
 "always_open_error_max" = "Choose at most %d apps.";
 "always_open_error_save" = "The apps couldn't be saved. Try again.";
@@ -149,10 +153,12 @@
 "sos_cancel" = "Cancel";
 "sos_cancelled" = "SOS cancelled.";
 "sos_sending_title" = "Sending SOS…";
-"sos_queued_title" = "Queued. Will send when online.";
+"sos_queued_title" = "Not sent yet";
+"sos_queued_body" = "Your phone sends the SOS as soon as it is online.";
 "sos_sent_title" = "Alert sent";
 "sos_sent_body" = "OSRA received the alert. Keep your phone with you. If you are in danger, go to a safe place.";
-"sos_failed_title" = "SOS could not be sent.";
+"sos_failed_title" = "Alert not sent";
+"sos_failed_body" = "Your parents may not know that you need help. If you are in danger, go to a safe place and ask an adult for help, or call the emergency number.";
 "sos_retry" = "Try again";
 "sos_close" = "Close";
 

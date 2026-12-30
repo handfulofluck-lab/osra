@@ -84,12 +84,16 @@ public enum A11yID {
     public static let groupsNewChosen = "groups.new.chosen"
     public static let groupsNewAdd = "groups.new.add"
     public static let groupsError = "groups.error"
+    public static let groupsDeleteConfirm = "groups.delete.confirm"
+    public static let groupsDeleteCancel = "groups.delete.cancel"
 
     // Always-open apps (#1627)
     public static let alwaysOpenChosen = "alwaysOpen.chosen"
     public static let alwaysOpenChoose = "alwaysOpen.choose"
     public static let alwaysOpenRemove = "alwaysOpen.remove"
     public static let alwaysOpenError = "alwaysOpen.error"
+    public static let alwaysOpenRemoveConfirm = "alwaysOpen.remove.confirm"
+    public static let alwaysOpenRemoveCancel = "alwaysOpen.remove.cancel"
 
     /// A control in one group's section, keyed by the group's id so a script can find a group it created.
     public static func group(_ id: String, _ part: GroupPart) -> String { "groups.\(id).\(part.rawValue)" }
@@ -110,7 +114,8 @@ public enum A11yID {
         sosOpen, sosHomeStatus, sosTitle, sosStart, sosCancel, sosRetry, sosClose,
         helpOpen, helpMessage, helpNext, helpSend, helpChange, helpSent, helpProblem, helpRetry, helpSos, helpTakeBack,
         helpTakeBackConfirm, helpTakeBackCancel, helpClose,
-        groupsNewName, groupsNewChoose, groupsNewChosen, groupsNewAdd, groupsError,
+        groupsNewName, groupsNewChoose, groupsNewChosen, groupsNewAdd, groupsError, groupsDeleteConfirm, groupsDeleteCancel,
         statusAlwaysOpen, alwaysOpenChosen, alwaysOpenChoose, alwaysOpenRemove, alwaysOpenError,
+        alwaysOpenRemoveConfirm, alwaysOpenRemoveCancel,
     ]
 }

@@ -26,7 +26,7 @@ public struct RingView: View {
                                 .frame(width: 88, height: 88)
                             Image(systemName: "bell.fill")
                                 .font(.system(size: 36))
-                                .foregroundStyle(color(0x0B5D57, 0x7DB4FF))
+                                .foregroundStyle(BrandColors.primary)
                                 .accessibilityHidden(true)
                         }
                         .padding(.top, 24)
@@ -56,23 +56,26 @@ public struct RingView: View {
                 .padding(.vertical, 16)
             }
             .scrollDismissesKeyboard(.interactively)
-            .background(color(0xF1F5F4, 0x0E1417).ignoresSafeArea())
+            .background(pageColor.ignoresSafeArea())
             .accessibilityIdentifier(A11yID.ringView)
             .interactiveDismissDisabled()
             .safeAreaInset(edge: .bottom) {
                 Button(action: checkPin) {
                     Text(L10n.tr("pin_continue"))
                         .font(.body.bold())
-                        .frame(maxWidth: .infinity)
-                        .frame(height: 52)
+                        .multilineTextAlignment(.center)
+                        .padding(8)
+                        .frame(maxWidth: .infinity, minHeight: 52) // grows with the text
                 }
                 .disabled(pin.count < ParentPin.minLength)
-                .foregroundStyle(color(0xFFFFFF, 0x0E1417))
-                .background(pin.count < ParentPin.minLength ? color(0xC9D6D3, 0x3A4A53) : continueButtonColor)
+                .foregroundStyle(BrandColors.onPrimary)
+                .background(pin.count < ParentPin.minLength ? color(0xC9D6D3, 0x3A4A53) : BrandColors.primary)
                 .clipShape(RoundedRectangle(cornerRadius: 12))
                 .padding(.horizontal, 16)
                 .padding(.vertical, 8)
                 .accessibilityIdentifier(A11yID.pinContinue)
+                // Solid, or the text that scrolls below shows around the button.
+                .background(pageColor.ignoresSafeArea(edges: .bottom))
             }
             .onChange(of: scenePhase) { phase in
                 if phase == .background {
@@ -85,11 +88,7 @@ public struct RingView: View {
         }
     }
 
-    private var continueButtonColor: Color {
-        colorScheme == .dark
-            ? Color(red: 125 / 255, green: 180 / 255, blue: 255 / 255)
-            : Color(red: 11 / 255, green: 93 / 255, blue: 87 / 255)
-    }
+    private var pageColor: Color { color(0xF1F5F4, 0x0E1417) }
 
     private func checkPin() {
         let result = ParentPinStore.check(pin)

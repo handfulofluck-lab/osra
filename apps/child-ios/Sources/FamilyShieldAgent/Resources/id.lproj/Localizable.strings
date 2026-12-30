@@ -36,6 +36,7 @@
 "pair_error_save" = "Tidak dapat menyimpan pemasangan di ponsel ini. Coba lagi.";
 "status_title" = "Status";
 "status_paired" = "Terpasang";
+"status_out_of_date" = "Sudah lama tidak disinkronkan";
 "status_child" = "Anak";
 "status_server" = "Server";
 "status_technical_details" = "Detail teknis";
@@ -83,6 +84,8 @@
 "groups_nothing" = "Belum ada yang dipilih";
 "groups_change" = "Ubah aplikasi";
 "groups_delete" = "Hapus grup";
+"groups_delete_ask" = "Hapus grup ini?";
+"groups_delete_note" = "Grup ini tidak akan memblokir aplikasinya lagi.";
 "groups_empty_footer" = "Belum ada yang dipilih, sehingga grup ini tidak memblokir apa pun. Ketuk \"Ubah aplikasi\" untuk memilih lagi.";
 "groups_by_parent" = "Diblokir dari aplikasi orang tua.";
 "groups_new" = "Grup baru";
@@ -98,6 +101,7 @@
 "always_open_count" = "%1$d dari %2$d";
 "always_open_footer" = "Aplikasi ini tetap terbuka saat ponsel dikunci, waktu tidur, jam sekolah, dan rutinitas, serta setelah batas harian habis. Aplikasi dalam grup yang diblokir tetap diblokir. Menjeda internet juga menutupnya.";
 "always_open_remove" = "Hapus semua";
+"always_open_remove_ask" = "Hapus semua aplikasi selalu terbuka?";
 "always_open_error_single" = "Pilih aplikasi satu per satu, bukan kategori atau situs web.";
 "always_open_error_max" = "Pilih maksimal %d aplikasi.";
 "always_open_error_save" = "Aplikasi tidak dapat disimpan. Coba lagi.";
@@ -147,10 +151,12 @@
 "sos_cancel" = "Batal";
 "sos_cancelled" = "SOS dibatalkan.";
 "sos_sending_title" = "Mengirim SOS…";
-"sos_queued_title" = "Dalam antrean. Akan terkirim saat online.";
+"sos_queued_title" = "Belum terkirim";
+"sos_queued_body" = "Ponselmu akan mengirim SOS begitu terhubung ke internet.";
 "sos_sent_title" = "Peringatan terkirim";
 "sos_sent_body" = "OSRA sudah menerima peringatanmu. Bawa terus ponselmu. Jika kamu dalam bahaya, pergilah ke tempat yang aman.";
-"sos_failed_title" = "SOS tidak dapat dikirim.";
+"sos_failed_title" = "Peringatan tidak terkirim";
+"sos_failed_body" = "Orang tuamu mungkin tidak tahu bahwa kamu butuh bantuan. Jika kamu dalam bahaya, pergilah ke tempat yang aman dan minta bantuan orang dewasa, atau hubungi nomor darurat.";
 "sos_retry" = "Coba lagi";
 "sos_close" = "Tutup";
 
