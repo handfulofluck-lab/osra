@@ -61,6 +61,9 @@ object TamperState {
     private val PROTECTION_REMOVED_LOCK = Any()
     private val ACCESSIBILITY_RECOVERY_LOCK = Any()
 
+    /** A finished alert and a new removal can meet: the time, the pairing and "still to be sent" change together. */
+    private val ADMIN_REMOVED_LOCK = Any()
+
     /** Issue #1539: bounded in-process window while OSRA is waiting on its own runtime permission prompt. */
     internal const val OWN_PERMISSION_PROMPT_TIMEOUT_MS = 60_000L
     @Volatile private var ownPermissionPromptUntilMs = 0L
@@ -85,37 +88,63 @@ object TamperState {
     internal fun isOwnPermissionPromptActive(untilMs: Long, nowMs: Long): Boolean =
         untilMs > 0L && nowMs < untilMs
 
-    fun setAdminDisabledPending(context: Context, pending: Boolean) {
-        prefs(context).edit().putBoolean(KEY_ADMIN_DISABLED_PENDING, pending).apply()
-    }
-
     fun isAdminDisabledPending(context: Context): Boolean =
         prefs(context).getBoolean(KEY_ADMIN_DISABLED_PENDING, false)
 
+    /** Writes down a removed admin whose alert the parent still has to get. It replaces an earlier one. */
+    internal fun noteAdminRemoved(context: Context, event: AdminRemovedEvent) =
+        synchronized(ADMIN_REMOVED_LOCK) { writeAdminRemoved(context, event, pending = true) }
+
+    /** The event that is written down, or else [event], which is then written down. Nothing becomes "still to be sent". */
+    internal fun adminRemovedOr(context: Context, event: AdminRemovedEvent): AdminRemovedEvent =
+        synchronized(ADMIN_REMOVED_LOCK) {
+            readAdminRemoved(context) ?: event.also { writeAdminRemoved(context, it, isAdminDisabledPending(context)) }
+        }
+
     /**
-     * Issue #225: the wall-clock time [GuardianAdminReceiver.onDisabled] observed the removal. It is
-     * half of the alert's idempotency key, so every retry path (the expedited worker and the 60-s
-     * drain) derives the same key for the same deactivation.
+     * The event whose alert is still to be sent, as one reading. A record without a time comes from an earlier version:
+     * it gets [nowMs] and no pairing, and [AlertPairing] has a rule for that.
      */
-    fun adminDisabledAtMs(context: Context): Long =
-        prefs(context).getLong(KEY_ADMIN_DISABLED_AT_MS, 0L)
+    internal fun pendingAdminRemoved(context: Context, nowMs: Long = System.currentTimeMillis()): AdminRemovedEvent? =
+        synchronized(ADMIN_REMOVED_LOCK) {
+            if (!isAdminDisabledPending(context)) return null
+            adminRemovedOr(context, AdminRemovedEvent(nowMs, originDeviceId = null, originTag = null))
+        }
 
-    fun setAdminDisabledAt(context: Context, atMs: Long) = setAdminDisabledAt(context, atMs, null)
+    /** Nothing is left to do for the event of [atMs]. A newer one stays "still to be sent". */
+    internal fun adminRemovedDone(context: Context, atMs: Long) = synchronized(ADMIN_REMOVED_LOCK) {
+        if (atMs > 0L && prefs(context).getLong(KEY_ADMIN_DISABLED_AT_MS, 0L) == atMs) {
+            prefs(context).edit().putBoolean(KEY_ADMIN_DISABLED_PENDING, false).apply()
+        }
+    }
 
-    /** [origin]: the pairing the phone was in then. The time and the pairing are one record. */
-    internal fun setAdminDisabledAt(context: Context, atMs: Long, origin: AlertPairing.Origin?) {
+    /** The admin is on again, so the next removal is a new event. */
+    fun forgetAdminRemoved(context: Context) = synchronized(ADMIN_REMOVED_LOCK) {
         prefs(context).edit()
-            .putLong(KEY_ADMIN_DISABLED_AT_MS, atMs)
-            .putString(KEY_ADMIN_DISABLED_DEVICE_ID, origin?.deviceId)
-            .putString(KEY_ADMIN_DISABLED_PAIRING_TAG, origin?.tag)
+            .remove(KEY_ADMIN_DISABLED_PENDING)
+            .remove(KEY_ADMIN_DISABLED_AT_MS)
+            .remove(KEY_ADMIN_DISABLED_DEVICE_ID)
+            .remove(KEY_ADMIN_DISABLED_PAIRING_TAG)
             .apply()
     }
 
-    /** Neither an id nor a tag in a record of an earlier version: [AlertPairing] has a rule for that. */
-    internal fun adminDisabledOrigin(context: Context): AlertPairing.Origin = AlertPairing.Origin(
-        prefs(context).getString(KEY_ADMIN_DISABLED_DEVICE_ID, null),
-        prefs(context).getString(KEY_ADMIN_DISABLED_PAIRING_TAG, null),
-    )
+    private fun readAdminRemoved(context: Context): AdminRemovedEvent? =
+        prefs(context).getLong(KEY_ADMIN_DISABLED_AT_MS, 0L).takeIf { it > 0L }?.let {
+            AdminRemovedEvent(
+                atMs = it,
+                originDeviceId = prefs(context).getString(KEY_ADMIN_DISABLED_DEVICE_ID, null),
+                originTag = prefs(context).getString(KEY_ADMIN_DISABLED_PAIRING_TAG, null),
+            )
+        }
+
+    private fun writeAdminRemoved(context: Context, event: AdminRemovedEvent, pending: Boolean) {
+        prefs(context).edit()
+            .putLong(KEY_ADMIN_DISABLED_AT_MS, event.atMs)
+            .putString(KEY_ADMIN_DISABLED_DEVICE_ID, event.originDeviceId)
+            .putString(KEY_ADMIN_DISABLED_PAIRING_TAG, event.originTag)
+            .putBoolean(KEY_ADMIN_DISABLED_PENDING, pending)
+            .apply()
+    }
 
     /** True when the server already accepted an admin-removal alert with this dedupe key (#225). */
     fun isTamperAlertPosted(context: Context, key: String): Boolean =

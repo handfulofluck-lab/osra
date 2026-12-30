@@ -172,13 +172,13 @@ class DirectAlertGateTest {
         assertEquals("one place builds the gate", 1, worker.split("DirectAlertGate(").size - 1)
         assertEquals("the four direct sends and the queued one", 5, worker.split("postInternalAlert(").size - 1)
         val ways = mapOf(
-            "suspend fun postAdminRemovedNow(" to "directTarget(appContext, originFor(appContext, TYPE_ADMIN_REMOVED, eventAtMs), settings) ?: return false",
+            "suspend fun sendAdminRemoved(" to "directTarget(appContext, event.origin, settings) ?: return false",
             "fun enqueueAndPostGuardTriggeredImmediately(" to "directTarget(appContext, origin, settings) ?: return@withTimeout",
             "fun enqueueAndPostLocationEventImmediately(" to "directTarget(appContext, origin, settings) ?: return@withTimeout",
         )
         for ((way, gate) in ways) {
             val body = worker.substringAfter(way).substringBefore("\n        }\n")
-            val order = listOf(gate, "seedUpgradeLatchIfNeeded(", "postInternalAlert(").map(body::indexOf)
+            val order = listOf(gate, "seedUpgradeLatchIfNeeded(", "AlertDto(\n").map(body::indexOf)
             assertFalse("$way $order", order.any { it < 0 })
             assertEquals(way, order.sorted(), order)
             if ("directAlertScope.launch" in body) {
@@ -189,13 +189,24 @@ class DirectAlertGateTest {
         }
     }
 
-    /** The note of a removed admin outlives a restart, and with it the pairing it was made in. */
+    /** The time and the pairing of a removed admin are read in one place and handed on together. */
     @Test
-    fun `whoever notes a removed admin notes the pairing with it`() {
-        assertTrue(source("security/GuardianAdminReceiver.kt").contains("TamperAlertWorker.noteAdminDisabled(context, disabledAtMs)"))
-        assertTrue(source("services/LocationService.kt").contains("TamperAlertWorker.noteAdminDisabled(this, it)"))
+    fun `a removed admin reaches both ways as one event`() {
+        val receiver = source("security/GuardianAdminReceiver.kt").substringAfter("AdminDisabledOutcome.TAMPER_ALERT ->")
+        val order = listOf(
+            "val event = TamperAlertWorker.adminRemovedNow(context)",
+            "TamperState.noteAdminRemoved(context, event)",
+            "TamperAlertWorker.enqueue(context, event)",
+            "TamperAlertWorker.postAdminRemovedNow(context, event)",
+        ).map(receiver::indexOf)
+        assertFalse("$order", order.any { it < 0 })
+        assertEquals(order.sorted(), order)
+        val service = source("services/LocationService.kt")
+        assertTrue(service.contains("TamperAlertWorker.postAdminRemovedNow(this, event)"))
+        assertEquals("both checks read the note once", 2, service.split("TamperState.pendingAdminRemoved(this)").size - 1)
         val worker = source("security/TamperAlertWorker.kt")
-        assertTrue("the queued job takes it from the note", worker.contains("origin = originFor(context, type, eventAtMs),"))
+        assertTrue(worker.contains("enqueue(origin = event.origin, context = context, type = TYPE_ADMIN_REMOVED, eventAtMs = event.atMs)"))
+        assertTrue("the queued job ends only its own event", worker.contains("adminRemovedDone(applicationContext, adminRemovedAtMs)"))
         val job = worker.substringAfter("private suspend fun doWorkInternal()").substringBefore("SetupCompletionStore")
         assertEquals("a note of another pairing isn't queued again", 2, job.split("forgetAdminDisabledOfAnotherPairing(type)").size - 1)
     }

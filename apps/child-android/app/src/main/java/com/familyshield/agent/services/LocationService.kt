@@ -746,10 +746,9 @@ class LocationService : Service() {
 
     /** #1658 Part B (item 4): drains pending admin/protection-removed/tamper alerts directly in-process. */
     private suspend fun drainPendingTamperAlertsInProcess() {
-        if (TamperState.isAdminDisabledPending(this)) {
-            val atMs = TamperState.adminDisabledAtMs(this).takeIf { it > 0L } ?: System.currentTimeMillis()
+        TamperState.pendingAdminRemoved(this)?.let { event ->
             runCatching {
-                com.familyshield.agent.security.TamperAlertWorker.postAdminRemovedNow(this, atMs)
+                com.familyshield.agent.security.TamperAlertWorker.postAdminRemovedNow(this, event)
             }.onFailure { Log.w(TAG, "stall watchdog direct admin-removed POST failed", it) }
         }
         if (TamperState.pendingProtectionRemoved(this) != null) {
@@ -882,20 +881,11 @@ class LocationService : Service() {
             ?.let { runCatching { com.familyshield.agent.security.ProtectionTier.valueOf(it) }.getOrNull() }
         com.familyshield.agent.security.TamperState.setLastTier(this, tier.name)
         val dropped = previous != null && com.familyshield.agent.security.TamperPolicy.shouldAlertOnTier(previous, tier)
-        if (com.familyshield.agent.security.TamperState.isAdminDisabledPending(this) || dropped) {
-            // Issue #225: reuse the timestamp onDisabled recorded so this enqueue and the receiver's
-            // expedited work carry the same dedupe key; only a drop with no recorded event stamps now.
-            val eventAtMs = com.familyshield.agent.security.TamperState.adminDisabledAtMs(this)
-                .takeIf { it > 0L }
-                ?: System.currentTimeMillis().also {
-                    com.familyshield.agent.security.TamperAlertWorker.noteAdminDisabled(this, it)
-                }
-            com.familyshield.agent.security.TamperAlertWorker.enqueue(
-                this,
-                com.familyshield.agent.security.TamperAlertWorker.TYPE_ADMIN_REMOVED,
-                eventAtMs = eventAtMs,
-            )
-        }
+        // Issue #225: reuse the event onDisabled recorded so this enqueue and the receiver's
+        // expedited work carry the same dedupe key; only a drop with no recorded event stamps now.
+        val event = com.familyshield.agent.security.TamperState.pendingAdminRemoved(this)
+            ?: if (dropped) com.familyshield.agent.security.TamperAlertWorker.adminRemovedWithoutNotice(this) else null
+        event?.let { com.familyshield.agent.security.TamperAlertWorker.enqueue(this, it) }
     }
 
     /** Feature #20: posts a vpn_detected warning when the active network routes through a VPN. */

@@ -13,6 +13,7 @@ import com.familyshield.agent.data.RuleRepository
 import com.familyshield.agent.data.db.PendingScanDao
 import com.familyshield.agent.data.db.PendingScanEntity
 import com.familyshield.agent.recovery.ServiceRecoveryPolicy
+import com.familyshield.agent.security.AdminRemovedEvent
 import com.familyshield.agent.security.AlertPairing
 import com.familyshield.agent.security.DeviceAdminManager
 import com.familyshield.agent.security.DirectAlertGate
@@ -28,9 +29,11 @@ import com.familyshield.agent.security.ProtectionRemovedEventId
 import com.familyshield.agent.security.SecureStore
 import com.familyshield.agent.security.SecureStoreOpener
 import com.familyshield.agent.security.SharedPrefsParentPinMarkerStore
+import com.familyshield.agent.security.TamperAlertWorker
 import com.familyshield.agent.security.TamperState
 import com.familyshield.agent.setup.AppInfoSharing
 import com.familyshield.agent.setup.PairingClassifier
+import com.familyshield.agent.setup.SetupCompletionStore
 import com.familyshield.agent.setup.pairedOrUnknown
 import com.familyshield.agent.social.ScanQueuePolicy
 import com.familyshield.agent.social.SocialScanQueue
@@ -463,27 +466,111 @@ class RemovedAndPairedAgainTest {
         assertEquals("child-dev-B", target(pairing.originOf(phone.settings.deviceIdSync()))?.childId)
     }
 
+    /** The real direct send of a removed admin; only the request is ours. */
+    private inner class AdminAlerts(val phone: Phone) {
+        val posts = ArrayList<String>()
+        var duringPost: suspend () -> Unit = {}
+
+        fun removed(atMs: Long) = AlertPairing.of(context).originOf(phone.settings.deviceIdSync())
+            .let { AdminRemovedEvent(atMs, it.deviceId, it.tag) }.also { TamperState.noteAdminRemoved(context, it) }
+
+        suspend fun send(event: AdminRemovedEvent) = TamperAlertWorker.sendAdminRemoved(context, event, phone.settings) {
+            posts += "${it.childId} ${it.dedupeKey}"
+            duringPost()
+        }
+
+        suspend fun pair(id: String) {
+            assertTrue(phone.pair(id))
+            SetupCompletionStore.markCompleted(context, id)
+        }
+    }
+
+    private fun pendingAt(): Long? = TamperState.pendingAdminRemoved(context, nowMs = 99L)?.atMs
+
+    // Mutant: look the pairing of the event up when it is sent, and take today's when the note is gone or another one.
     @Test
-    fun `the note of a removed admin keeps the pairing it was made in`() = runBlocking {
-        val phone = Phone(realSave = true).start()
-        assertTrue(phone.pair("dev-A"))
-        val pairing = AlertPairing.of(context)
-        suspend fun target() = DirectAlertGate(pairing, TamperState.adminDisabledOrigin(context)).target(
-            decision = { phone.settings.classifyPairingState() },
-            childId = { phone.settings.childId() },
-            deviceId = { phone.settings.deviceId() },
+    fun `a late removed-admin event of the last pairing never posts in the next one`() = runBlocking {
+        val changes = mapOf<String, (AdminAlerts) -> Unit>(
+            "the note is still there" to {},
+            "the note was cleared" to { TamperState.forgetAdminRemoved(context) },
+            "a newer event took its place" to { it.removed(6L) },
         )
-        TamperState.setAdminDisabledAt(context, 5L, pairing.originOf(phone.settings.deviceIdSync()))
-        assertEquals("child-dev-A", target()?.childId)
-        phone.settings.clearPairing()
-        assertTrue(phone.pair("dev-B"))
-        assertNull("not in the next pairing", target())
+        for ((label, change) in changes) {
+            val alerts = AdminAlerts(Phone(realSave = true).start())
+            alerts.pair("dev-A")
+            val event = alerts.removed(5L)
+            alerts.phone.settings.clearPairing()
+            alerts.pair("dev-B")
+            change(alerts)
+            val before = pendingAt()
+            assertFalse(label, alerts.send(event))
+            assertEquals(label, emptyList<String>(), alerts.posts)
+            assertEquals("$label: marks", emptySet<String>(), TamperState.postedTamperAlertKeys(context))
+            assertEquals("$label: still to be sent", before, pendingAt())
 
-        TamperState.setAdminDisabledAt(context, 6L, pairing.originOf(phone.settings.deviceIdSync()))
-        assertEquals("a new one goes out", "child-dev-B", target()?.childId)
+            val own = alerts.removed(7L)
+            assertTrue("$label: an event of this pairing goes out", alerts.send(own))
+            assertEquals(label, listOf("child-dev-B dev-B|device_admin_removed|7"), alerts.posts)
+            assertNull(label, pendingAt())
+            alerts.phone.settings.clearPairing()
+            TamperState.forgetAdminRemoved(context)
+            context.getSharedPreferences("osra_tamper_state", Context.MODE_PRIVATE).edit().clear().commit()
+        }
+    }
 
-        TamperState.setAdminDisabledAt(context, 0L)
-        assertNull(TamperState.adminDisabledOrigin(context).deviceId)
+    // Mutant: clear "still to be sent" without asking which event has ended.
+    @Test
+    fun `an alert that ends late leaves a newer removed-admin event to be sent`() = runBlocking {
+        val alerts = AdminAlerts(Phone(realSave = true).start())
+        alerts.pair("dev-A")
+        val first = alerts.removed(5L)
+        alerts.duringPost = { alerts.duringPost = {}; alerts.removed(6L) }
+        assertTrue(alerts.send(first))
+        assertEquals("the newer one is still to be sent", 6L, pendingAt())
+        assertFalse("a repeat of the first is not posted again", alerts.send(first))
+        assertEquals(6L, pendingAt())
+        assertTrue(alerts.send(TamperState.pendingAdminRemoved(context)!!))
+        assertNull(pendingAt())
+        assertEquals(listOf(5, 6).map { "child-dev-A dev-A|device_admin_removed|$it" }, alerts.posts)
+    }
+
+    @Test
+    fun `an event read after a restart is the one that was written down, with its pairing`() = runBlocking {
+        val alerts = AdminAlerts(Phone(realSave = true).start())
+        alerts.pair("dev-A")
+        val event = alerts.removed(5L)
+        assertEquals(event, TamperState.pendingAdminRemoved(context))
+        assertEquals("a drop without a notice is this event", event, TamperState.adminRemovedOr(context, event.copy(atMs = 8L)))
+        alerts.phone.settings.clearPairing()
+        alerts.pair("dev-B")
+        assertEquals("a new pairing doesn't change it", event, TamperState.pendingAdminRemoved(context))
+        assertFalse(alerts.send(TamperState.pendingAdminRemoved(context)!!))
+        assertEquals(emptyList<String>(), alerts.posts)
+    }
+
+    /** Written by a version that kept no pairing with it, first with a time and then without. */
+    @Test
+    fun `a note of an earlier version is sent in its own pairing only`() = runBlocking {
+        val prefs = context.getSharedPreferences("osra_tamper_state", Context.MODE_PRIVATE)
+        for (atMs in listOf(5L, 0L)) {
+            val alerts = AdminAlerts(Phone(realSave = true).start())
+            // As after an update: paired, and nothing written down about the round.
+            alerts.pair("dev-A")
+            java.io.File(context.filesDir, AlertPairing.COPY).delete()
+            prefs.edit().clear().putLong("admin_disabled_at_ms", atMs).putBoolean("admin_disabled_pending", true).commit()
+            val event = TamperState.pendingAdminRemoved(context, nowMs = 40L)!!
+            assertEquals(AdminRemovedEvent(if (atMs > 0L) atMs else 40L, null, null), event)
+            assertEquals("the same event the next time", event, TamperState.pendingAdminRemoved(context, nowMs = 41L))
+            assertTrue(alerts.send(event))
+            assertEquals(1, alerts.posts.size)
+            assertNull(pendingAt())
+            alerts.phone.settings.clearPairing()
+            alerts.pair("dev-B")
+            prefs.edit().clear().commit()
+            assertFalse("not in the next pairing", alerts.send(event))
+            assertEquals(1, alerts.posts.size)
+            alerts.phone.settings.clearPairing()
+        }
     }
 
     @Test
