@@ -10,6 +10,7 @@ import 'package:go_router/go_router.dart';
 
 import '../../api/models.dart';
 import '../../l10n/l10n.dart';
+import '../../widgets/close_own_route.dart';
 import '../../widgets/field_question.dart';
 import '../../providers/auth_provider.dart';
 import '../../providers/clock_provider.dart';
@@ -920,7 +921,7 @@ class _AddChildDialogState extends ConsumerState<AddChildDialog> {
         'consent': {'method': kConsentDeclarationMethod, 'jurisdiction': _jurisdiction},
       });
       ref.invalidate(familyProvider);
-      if (mounted) Navigator.of(context).pop();
+      if (mounted) closeOwnRoute(context);
     } on DioException catch (e) {
       // Issue #437 review: this is child *creation*, so the child's own Parental consent page does not
       // exist yet — the generic consent sentences would point at a page that is not there. The one case

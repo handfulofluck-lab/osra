@@ -8,6 +8,7 @@ import '../../l10n/l10n.dart';
 import '../../providers/mfa_provider.dart';
 import '../../providers/mfa_reset_provider.dart';
 import '../../theme/app_tokens.dart';
+import '../../widgets/close_own_route.dart';
 import '../../widgets/fitting_text.dart';
 import '../settings/mfa_enroll_screen.dart';
 import '../../widgets/time_entry.dart' show phoneDayAndClock;
@@ -662,7 +663,7 @@ class _FinishResetDialogState extends ConsumerState<_FinishResetDialog> {
             requestId: widget.requestId,
           );
       if (!mounted) return;
-      Navigator.of(context).pop(result.recoveryToken);
+      closeOwnRoute(context, result.recoveryToken);
     } on MfaResetFailure catch (failure) {
       if (!mounted) return;
       setState(() {

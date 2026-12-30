@@ -9,6 +9,7 @@ import '../../providers/auth_provider.dart';
 import '../../providers/child_visit.dart';
 import '../../providers/family_provider.dart';
 import '../../theme/app_tokens.dart';
+import '../../widgets/close_own_route.dart';
 import '../../widgets/fitting_text.dart';
 import '../../widgets/unsaved_child_notice.dart';
 import '../rules/rules_behind_banner.dart';
@@ -165,7 +166,7 @@ class _CallTextListSheetState extends ConsumerState<CallTextListSheet> with Chil
     try {
       await saveCallTextList(ref.read(apiClientProvider).raw, widget.childId, show: _show!);
       refresh();
-      if (mounted) Navigator.of(context).pop();
+      if (mounted) closeOwnRoute(context);
     } catch (e) {
       // In the sheet: a snack bar would be behind it.
       if (mounted) {

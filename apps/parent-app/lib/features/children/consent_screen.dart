@@ -9,6 +9,7 @@ import '../../l10n/l10n.dart';
 import '../../providers/auth_provider.dart' show apiClientProvider;
 import '../../providers/family_provider.dart';
 import '../../theme/app_tokens.dart';
+import '../../widgets/close_own_route.dart';
 import '../../widgets/layout_helpers.dart';
 import '../../widgets/time_entry.dart' show phoneDayAndClock;
 import 'consent_step.dart';
@@ -412,10 +413,6 @@ class _GrantCard extends ConsumerWidget {
       ),
     );
     if (granted != true || !context.mounted) return;
-    // The status is what this screen renders; the overview carries the child's
-    // `consentRecordId`, so both are refreshed rather than left stale.
-    ref.invalidate(consentStatusProvider(childId));
-    ref.invalidate(familyProvider);
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(content: Text(context.l10n.consentGrantDone)),
     );
@@ -450,6 +447,18 @@ class _GrantCard extends ConsumerWidget {
   }
 }
 
+/// Take it before the first `await` of a save and call it when the save worked. The page below shows the consent, and
+/// it must not stay on the old one when the parent closed the question before the answer came.
+///
+/// The status is what that page renders; the overview carries the child's `consentRecordId`, so both are refreshed.
+VoidCallback _consentRefresher(BuildContext context, String childId) {
+  final container = ProviderScope.containerOf(context, listen: false);
+  return () {
+    container.invalidate(consentStatusProvider(childId));
+    container.invalidate(familyProvider);
+  };
+}
+
 /// The confirmation step of granting consent: the shared [GuardianDeclaration] tick-box plus the
 /// region the record will carry (#1291). It stays open on a failure so the parent can retry.
 class _GrantDialog extends ConsumerStatefulWidget {
@@ -475,6 +484,7 @@ class _GrantDialogState extends ConsumerState<_GrantDialog> {
   Future<void> _submit() async {
     if (!_affirmed) return;
     final l10n = context.l10n;
+    final refresh = _consentRefresher(context, widget.childId);
     setState(() {
       _busy = true;
       _error = null;
@@ -486,7 +496,8 @@ class _GrantDialogState extends ConsumerState<_GrantDialog> {
             // (`428 consent_jurisdiction_mismatch`), so the family's is sent.
             data: {'method': kConsentDeclarationMethod, 'jurisdiction': widget.jurisdiction},
           );
-      if (mounted) Navigator.of(context).pop(true);
+      refresh();
+      if (mounted) closeOwnRoute(context, true);
     } on DioException catch (e) {
       final region = consentRefusalRegionLabel(l10n, e);
       if (!mounted) return;
@@ -594,7 +605,6 @@ class _WithdrawCard extends ConsumerWidget {
       extra: childName,
     );
     if (result == null || !context.mounted) return;
-    ref.invalidate(consentStatusProvider(childId));
     final message = result.count == 0
         ? l10n.consentRevokeNoActive
         : '${l10n.consentRevokeDone} ${l10n.consentRevokeDevices(result.devicesNotified)}';
@@ -735,6 +745,7 @@ class _ConsentRevokeScreenState extends ConsumerState<ConsentRevokeScreen> {
   Future<void> _submit() async {
     if (_busy || !_matches) return;
     final l10n = context.l10n;
+    final refresh = _consentRefresher(context, widget.childId);
     setState(() {
       _busy = true;
       _error = null;
@@ -752,7 +763,8 @@ class _ConsentRevokeScreenState extends ConsumerState<ConsentRevokeScreen> {
             ? (data['devicesNotified'] as num).toInt()
             : 0,
       );
-      if (mounted) Navigator.of(context).pop(result);
+      refresh();
+      if (mounted) closeOwnRoute(context, result);
     } on DioException catch (e) {
       final forbidden = e.response?.statusCode == 403;
       if (mounted) {

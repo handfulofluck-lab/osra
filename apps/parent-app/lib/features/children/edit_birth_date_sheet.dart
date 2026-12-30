@@ -10,6 +10,7 @@ import '../../l10n/l10n.dart';
 import '../../providers/auth_provider.dart';
 import '../../providers/family_provider.dart';
 import '../../theme/app_tokens.dart';
+import '../../widgets/close_own_route.dart';
 import 'birth_date_field.dart';
 
 /// #1372: lets a parent correct a child's date of birth. The server decides whether the change is allowed.
@@ -73,7 +74,7 @@ class _EditBirthDateSheetState extends ConsumerState<EditBirthDateSheet> {
         if (confirmed) 'confirmEndsProtection': true,
       });
       ref.invalidate(familyProvider);
-      if (mounted) Navigator.of(context).pop();
+      if (mounted) closeOwnRoute(context);
     } catch (e) {
       if (!mounted) return;
       setState(() {

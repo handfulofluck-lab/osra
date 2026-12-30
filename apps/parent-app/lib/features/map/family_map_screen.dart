@@ -15,6 +15,7 @@ import '../../providers/auth_provider.dart';
 import '../../providers/family_provider.dart';
 import '../../theme/app_tokens.dart';
 import '../../api/permission_errors.dart';
+import '../../widgets/close_own_route.dart';
 import '../../widgets/error_retry_view.dart';
 import '../../widgets/fitting_text.dart';
 import '../children/command_messages.dart';
@@ -716,7 +717,7 @@ class _GeofenceCreateDialogState extends ConsumerState<GeofenceCreateDialog> {
       if (!mounted) return;
       // Read the copy before the pop: the dialog's context is gone with it.
       final added = context.l10n.familyMapGeofenceAdded(label);
-      Navigator.of(context).pop();
+      closeOwnRoute(context);
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(added)));
     } on DioException catch (e) {
       if (!mounted) return;
