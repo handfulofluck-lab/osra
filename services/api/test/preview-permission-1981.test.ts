@@ -247,6 +247,7 @@ describe("which apps are on", () => {
     ["no rules row: the defaults", null, 14],
     ["a stored false", { whatsapp: false }, 13],
     ["the old name of X", { x: false }, 13],
+    ["a damaged value under the old name of X", { x: "no" }, 13],
     // The Parent app shows a missing app as on, and the phone reads it as on.
     ["an empty map", {}, 14],
     ["a value that is not a yes", { whatsapp: "true", telegram: 1 }, 12],

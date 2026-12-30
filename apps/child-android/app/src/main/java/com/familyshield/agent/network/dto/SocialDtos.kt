@@ -27,6 +27,8 @@ data class SocialScanDto(
     val secondCopy: Boolean? = null,
     /** #1708: "inbound" | "outbound" when direction is verified, or null when not confirmed. */
     val direction: String? = null,
+    /** #1575: true when raw Full SMS address is alphanumeric or <= 6 digits, false for a private phone number, null when absent. */
+    val senderIsService: Boolean? = null,
 )
 
 /** One signed flush. The envelope names the device before the API validates each item. */

@@ -299,8 +299,9 @@ void main() {
 
     testWidgets('saving another app keeps both answers', (tester) async {
       await pump(tester, social, social: {'whatsapp': true, 'sms': false, kCallTextListKey: true});
+      await tap(tester, 'socialAppRow-whatsapp');
       await tap(tester, 'socialSaveMonitoring');
-      expect((stored['sms'], stored[kCallTextListKey]), (false, true));
+      expect((stored['whatsapp'], stored['sms'], stored[kCallTextListKey]), (false, false, true));
     });
 
     testWidgets('a missing value is off, as on the phone', (tester) async {
@@ -317,6 +318,16 @@ void main() {
     testWidgets('an unreadable value is never shown as off', (tester) async {
       await pump(tester, social, social: {'whatsapp': true, 'sms': 'broken'});
       expect(state(tester), 'Unknown');
+    });
+
+    testWidgets('"Off" for an unreadable value is a choice, and saved', (tester) async {
+      await pump(tester, social, social: {'whatsapp': true, 'sms': 'broken'});
+      await tap(tester, 'socialAppRow-sms');
+      await tap(tester, 'socialAppRow-sms');
+      expect(state(tester), 'Off');
+      await tap(tester, 'socialSaveMonitoring');
+      expect(stored['sms'], isFalse);
+      expect(state(tester), 'Off');
     });
 
     testWidgets('a parent who may not change the rules cannot switch it', (tester) async {

@@ -92,7 +92,7 @@ const _dialogsAndSheets = <String, int>{
   'features/onboarding/setup_child_screen.dart': 1,
   'features/onboarding/setup_done_screen.dart': 1,
   'features/onboarding/setup_routine_screen.dart': 1,
-  'features/rules/rules_editor_screen.dart': 3,
+  'features/rules/rules_editor_screen.dart': 2,
   'features/rules/web_filter_p12_screen.dart': 2,
   'features/settings/digest_prefs_screen.dart': 2,
   'features/settings/notification_levels_screen.dart': 1,
@@ -104,5 +104,6 @@ const _dialogsAndSheets = <String, int>{
   'features/social/call_text_list.dart': 1,
   'features/social/chat_identity_uncertainty.dart': 1,
   'features/social/social_screen.dart': 1,
+  'widgets/leave_unsaved.dart': 1,
   'widgets/time_entry.dart': 1,
 };
