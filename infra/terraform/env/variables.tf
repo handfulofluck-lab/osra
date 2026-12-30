@@ -294,8 +294,31 @@ variable "api_requests_per_target" {
   }
 }
 
+variable "api_command_wait_max_open" {
+  description = "How many computers may wait for a command at one API task (#2354, command_wait.tf). 0 = nobody waits. A usage limit: Karim agrees the number before it is set anywhere."
+  type        = number
+  default     = 0
+
+  validation {
+    condition     = var.api_command_wait_max_open == floor(var.api_command_wait_max_open) && var.api_command_wait_max_open >= 0 && var.api_command_wait_max_open <= 2000
+    error_message = "api_command_wait_max_open must be a whole number from 0 to 2000 (2000 is the most that was measured)."
+  }
+}
+
+variable "api_deployment_maximum_percent" {
+  description = "How many API tasks may run during a deployment, in percent of the desired count. 200 doubles them; production uses 150, because each task may need up to 22 database connections (production.tfvars.example)."
+  type        = number
+  default     = 200
+
+  validation {
+    # The service keeps 100% healthy and ECS rounds down: below 150 a service of 2 tasks could never start a new one.
+    condition     = var.api_deployment_maximum_percent >= 150 && var.api_deployment_maximum_percent <= 200
+    error_message = "api_deployment_maximum_percent must be between 150 and 200."
+  }
+}
+
 variable "api_max_count" {
-  description = "Autoscaling ceiling for API tasks: 4 in staging; production sizes it from expected peak (ADR-0056), 20 at launch."
+  description = "Autoscaling ceiling for API tasks: 4 in staging; production sizes it from expected peak (ADR-0056) and from the connections its database allows (production.tfvars.example)."
   type        = number
   default     = 4
 
@@ -388,6 +411,21 @@ variable "email_from" {
   description = "EMAIL_FROM for the API, e.g. \"OSRA <no-reply@osratech.com>\". Empty = not set."
   type        = string
   default     = ""
+}
+
+variable "signup_allowed" {
+  description = "Who may create an account (SIGNUP_ALLOWED_SHA256): \"open\", or up to 100 SHA-256 digests of the allowed e-mail addresses (trimmed, lower case), separated by commas. Empty = not set, which leaves sign-up open; production MUST set it."
+  type        = string
+  default     = ""
+
+  validation {
+    # Entry by entry: Terraform's regex engine refuses one pattern for the whole list (over 1,000 repeats).
+    condition = contains(["", "open"], var.signup_allowed) || (
+      length(split(",", var.signup_allowed)) <= 100 &&
+      alltrue([for d in split(",", var.signup_allowed) : can(regex("^[0-9a-f]{64}$", d))])
+    )
+    error_message = "signup_allowed must be \"open\" or 1 to 100 SHA-256 digests (64 lower-case hex characters), separated by commas without spaces."
+  }
 }
 
 variable "audit_logs_enabled" {
@@ -539,5 +577,100 @@ variable "staging_whatsapp" {
       alltrue([for language in var.staging_whatsapp.template_languages : contains(["en", "ar", "fr", "id", "ms", "tr", "ur"], language)])
     )
     error_message = "staging_whatsapp requires Stockholm staging, one pinned account, a concrete AWS phone-number-id, and an authentication template with a Meta language code. Approved template languages must be drawn from en, ar, fr, id, ms, tr, and ur."
+  }
+}
+
+variable "ai_engine" {
+  description = "Production's private AI service (ai_engine.tf, ADR-0077): the image digest, the release record it serves, and the serving configurations the API accepts. Null = no service, and the API scores with its local rules."
+  type = object({
+    image_digest           = string
+    release                = string
+    release_sha256         = string
+    approval_sha256        = optional(string, "") # empty: the release can be proved, not served
+    serving_config_sha256  = string
+    accepted_config_sha256 = list(string)
+    tasks                  = optional(number, 1)
+  })
+  default = null
+
+  validation {
+    condition = var.ai_engine == null ? true : (
+      var.environment == "production" &&
+      can(regex("^sha256:[0-9a-f]{64}$", var.ai_engine.image_digest)) &&
+      can(regex("^release-[a-z0-9.-]+\\.json$", var.ai_engine.release)) &&
+      can(regex("^[0-9a-f]{64}$", var.ai_engine.release_sha256)) &&
+      can(regex("^([0-9a-f]{64})?$", var.ai_engine.approval_sha256)) &&
+      contains([1, 2], length(var.ai_engine.accepted_config_sha256)) &&
+      alltrue([for sha in var.ai_engine.accepted_config_sha256 : can(regex("^[0-9a-f]{64}$", sha))]) &&
+      contains(var.ai_engine.accepted_config_sha256, var.ai_engine.serving_config_sha256) &&
+      contains([1, 2], var.ai_engine.tasks)
+    )
+    error_message = "ai_engine is for production only. It needs an image digest, a release-*.json name with its SHA-256, an approval SHA-256 or none, one or two accepted serving configurations that include the one being served, and 1 or 2 tasks."
+  }
+}
+
+variable "closed_exit" {
+  description = "Production: the API's tasks get no route to the internet, only a small service that sends the push messages (closed_exit.tf, ADR-0077 D1). It uses the network pieces that come with ai_engine."
+  type        = bool
+  default     = false
+
+  validation {
+    condition     = !var.closed_exit || (var.environment == "production" && var.ai_engine != null)
+    error_message = "closed_exit is for production only and needs ai_engine, whose private AWS endpoints it uses."
+  }
+
+  validation {
+    condition     = !var.closed_exit || var.push_enabled
+    error_message = "closed_exit needs push_enabled: the exit's only task is to send pushes, and it does not start without the Google key."
+  }
+}
+
+variable "restore_record_enabled" {
+  description = "Production: the API copies deletions, withdrawals and ended sign-ins out of the database, and does not start on a database that is older than that record (restore_record.tf). Base must have restore_record_enabled first."
+  type        = bool
+  default     = false
+
+  validation {
+    condition     = !var.restore_record_enabled || var.environment == "production"
+    error_message = "restore_record_enabled is for production only."
+  }
+}
+
+variable "db_restored_as" {
+  description = "Only after a restore: the end of the restored database's name, <prefix>-postgres-<this>. Set it together with the import of that database (README, 'After a restore'). Empty = the first database."
+  type        = string
+  default     = ""
+
+  validation {
+    condition     = can(regex("^([a-z0-9]{1,20})?$", var.db_restored_as))
+    error_message = "db_restored_as is 1 to 20 small letters and digits, such as r20270106."
+  }
+}
+
+variable "restore_id" {
+  description = "The word of the last restore: a new one for each, the same that the replay got. Empty = never restored. Keep it until the next restore, or the API does not start."
+  type        = string
+  default     = ""
+
+  validation {
+    condition     = var.restore_id == "" || (var.restore_record_enabled && can(regex("^[A-Za-z0-9._:-]{1,64}$", var.restore_id)))
+    error_message = "restore_id needs restore_record_enabled, and is 1 to 64 letters, digits, dots, colons, dashes or underscores."
+  }
+}
+
+variable "test_plan_time" {
+  description = "For the tests only: the moment a plan counts as made (RFC 3339). Empty = now."
+  type        = string
+  default     = ""
+}
+
+variable "permissions_boundary_arn" {
+  description = "Upper limit (IAM permissions boundary) of every role this stack makes. Null = none. Once the roles carry one, keep it set: a plan with null would take it off again."
+  type        = string
+  default     = null
+
+  validation {
+    condition     = var.permissions_boundary_arn == null || can(regex("^arn:aws:iam::[0-9]{12}:policy/([A-Za-z0-9+=,.@_-]+/)*[A-Za-z0-9+=,.@_-]+$", var.permissions_boundary_arn))
+    error_message = "Give the full ARN of a policy in the account that this stack is applied to, or leave it out."
   }
 }

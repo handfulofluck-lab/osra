@@ -303,7 +303,7 @@ void main() {
 
     testWidgets('a routine overriding an allowed app is named with its end time', (tester) async {
       await pumpApps(tester, monday(17, 30));
-      expect(find.text('Blocked now by Homework (until 19:00)'), findsOneWidget);
+      expect(find.text('Blocked now by Homework (until \u20687:00\u00A0PM\u2069)'), findsOneWidget);
       // The app whose own rule is a time limit carries no window sentence: a wrong reason is worse
       // than none.
       expect(find.textContaining('Blocked now by'), findsOneWidget);
@@ -317,7 +317,7 @@ void main() {
     testWidgets('an explicitly allowed app is described as blocked during school hours (#1444)', (tester) async {
       await pumpApps(tester, monday(10, 0));
       expect(find.byKey(const ValueKey('blocked-now-com.example.meet')), findsOneWidget);
-      expect(find.text('Blocked now by School hours (until 15:00)'), findsWidgets);
+      expect(find.text('Blocked now by School hours (until \u20683:00\u00A0PM\u2069)'), findsWidgets);
     });
   });
   /// #476: the child's phone enforces a routine in the family's zone, so the sentence is read there.
@@ -392,12 +392,12 @@ void main() {
     testWidgets('with the family an hour ahead, 16:30 parent time is 17:30 there and in the window', (tester) async {
       final parent = monday(16, 30);
       await pumpApps(tester, parent, parent.timeZoneOffset.inMinutes + 60);
-      expect(find.text('Blocked now by Homework (until 19:00)'), findsOneWidget);
+      expect(find.text('Blocked now by Homework (until \u20687:00\u00A0PM\u2069)'), findsOneWidget);
     });
 
     testWidgets('with no family zone set, the parent clock is used', (tester) async {
       await pumpApps(tester, monday(17, 30), null);
-      expect(find.text('Blocked now by Homework (until 19:00)'), findsOneWidget);
+      expect(find.text('Blocked now by Homework (until \u20687:00\u00A0PM\u2069)'), findsOneWidget);
     });
   });
 }

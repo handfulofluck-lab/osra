@@ -115,10 +115,20 @@ public enum AgentCLI {
     private static func run() async -> Int32 {
         AgentLog.write("event=start client=\(MacCapabilityReport().clientHeader)")
         if SecretProof.plantedWrongKey { AgentLog.write("planted_fault=wrong_hmac_key") }
-        let loop = AgentLoop(.live())
+        // First, and apart from the cycle below: an SOS waits for no rule sync and no proof (#2032).
+        let sos = SosDesk(.live())
+        await sos.resume()
+        let screen = ScreenDesk(.live())
+        let usage = AppUsage(.live())
+        let apps = AppGuard(.live(usage: usage))
+        Task { await apps.run() }
+        let menu = SosListener(desk: sos, screen: screen, apps: apps, usage: usage)
+        menu.start()
+        let loop = AgentLoop(.live(sos: sos, screen: screen, usage: usage))
         while true {
             let wait = await loop.tick()
             try? await Task.sleep(nanoseconds: UInt64(wait * 1_000_000_000))
+            withExtendedLifetime(menu) {}
         }
     }
 
@@ -152,7 +162,7 @@ public enum AgentCLI {
         do {
             identity = try await PairingClient().claim(baseURL: MacAgentServer.builtIn, code: code,
                                                        deviceName: deviceName ?? MacDevice.computerName(),
-                                                       device: MacDevice.claimDevice())
+                                                       device: MacDevice.claimDevice(report: MacCapabilityReport(childAccount: childKind)))
         } catch {
             say("error: \(word(for: error))")
             return Exit.failed
@@ -232,10 +242,13 @@ public enum AgentCLI {
 
     /// Clears this Mac's side only (a test-bed and reinstall hook). The parent removes the device in the app.
     private static func unpair() -> Int32 {
-        AgentIdentityStore.clear()
-        AgentIdentityStore.clearOrphanedSecrets()
-        MacAgentState.clear()
+        let released = AgentRuntime.unpair(MacInternetPause(log: AgentLog.write))
         AgentLog.write("event=unpaired_on_command_line")
+        // The daemon tries again on every cycle; without one, run the command again.
+        guard released else {
+            say("error: filter_rules_not_cleared")
+            return Exit.failed
+        }
         say("unpaired")
         return Exit.ok
     }

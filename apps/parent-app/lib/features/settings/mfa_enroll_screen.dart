@@ -13,6 +13,7 @@ import '../../l10n/l10n.dart';
 import '../../providers/auth_provider.dart';
 import '../../providers/mfa_provider.dart';
 import '../../theme/app_tokens.dart';
+import '../../widgets/fitting_text.dart';
 import 'mfa_messages.dart';
 import 'reauth_dialog.dart';
 import 'recovery_codes_screen.dart';
@@ -20,10 +21,8 @@ import 'recovery_codes_screen.dart';
 /// Two-step enrolment: fetch a secret, show it as a QR, verify a six-digit
 /// code, then hand off to the show-once recovery-code screen.
 ///
-/// A first enrolment needs only the session. Replacing a secret needs the #139
-/// proof — the screen does not assume which case it is in; when the API answers
-/// `401 reauth_required` it asks for the password (or a current code) and
-/// retries exactly once with that proof.
+/// It first asks for the password, and for a current code too when there is an
+/// authenticator (#894). Until the new one is verified the old one counts.
 ///
 /// [recoveryToken] is the 15-minute `purpose:"mfa_recovery"` token issued by
 /// `/mfa/recover`. It is used only for `/mfa/enroll` and `/mfa/verify` and is
@@ -46,6 +45,7 @@ class _MfaEnrollScreenState extends ConsumerState<MfaEnrollScreen> {
   MfaFailureKind? _verifyError;
   bool _noCodes = false;
   bool _proofCancelled = false;
+  ReauthAsk? _ask;
 
   bool get _recoveryFlow => widget.recoveryToken != null;
 
@@ -61,12 +61,28 @@ class _MfaEnrollScreenState extends ConsumerState<MfaEnrollScreen> {
     super.dispose();
   }
 
-  Future<void> _start({ReauthProof? proof}) async {
+  Future<void> _start() async {
     setState(() {
       _starting = true;
       _startError = null;
       _proofCancelled = false;
     });
+    ReauthProof? proof;
+    if (!_recoveryFlow) {
+      final ask = await askForMfaChange(ref);
+      if (!mounted) return;
+      if (ask == null) return _failStart(MfaFailureKind.network);
+      _ask = ask;
+      // Nothing is loading while the parent types.
+      setState(() => _starting = false);
+      proof = await showReauthDialog(context, ask: ask);
+      if (!mounted) return;
+      if (proof == null) {
+        _proofCancelled = true;
+        return _failStart(MfaFailureKind.reauthRequired);
+      }
+      setState(() => _starting = true);
+    }
     try {
       final enrollment = await ref.read(mfaApiProvider).enroll(
             password: proof?.password,
@@ -79,28 +95,25 @@ class _MfaEnrollScreenState extends ConsumerState<MfaEnrollScreen> {
         _starting = false;
       });
     } on MfaFailure catch (failure) {
-      if (!mounted) return;
-      // A replacement secret needs proof. Ask once, then either retry with it
-      // or show the honest reason (the parent cancelled / the proof was wrong).
-      if (failure.kind == MfaFailureKind.reauthRequired && !_recoveryFlow && proof == null) {
-        setState(() => _starting = false);
-        final next = await showReauthDialog(context);
-        if (!mounted) return;
-        if (next != null) {
-          await _start(proof: next);
-        } else {
-          setState(() {
-            _startError = MfaFailureKind.reauthRequired;
-            _proofCancelled = true;
-          });
-        }
-        return;
-      }
-      setState(() {
-        _starting = false;
-        _startError = failure.kind;
-      });
+      if (mounted) _failStart(failure.kind);
     }
+  }
+
+  void _failStart(MfaFailureKind kind) => setState(() {
+        _starting = false;
+        _startError = kind;
+      });
+
+  String _startErrorText(AppLocalizations l10n) {
+    final passwordOnly = _ask == ReauthAsk.password;
+    if (_proofCancelled) {
+      return passwordOnly ? l10n.mfaReauthPasswordRequired : l10n.mfaReauthBoth;
+    }
+    if (_startError == MfaFailureKind.malformed) return l10n.mfaEnrollError;
+    if (_startError == MfaFailureKind.reauthRequired && passwordOnly) {
+      return l10n.mfaReauthPasswordFailed;
+    }
+    return mfaFailureText(l10n, _startError!, recoveryFlow: _recoveryFlow);
   }
 
   Future<void> _copySecret() async {
@@ -153,7 +166,14 @@ class _MfaEnrollScreenState extends ConsumerState<MfaEnrollScreen> {
       if (!mounted) return;
       setState(() {
         _verifying = false;
-        _verifyError = failure.kind;
+        if (failure.kind == MfaFailureKind.mfaNotEnrolled) {
+          // The 15 minutes are over, or a newer set-up replaced this one.
+          _code.clear();
+          _enrollment = null;
+          _startError = failure.kind;
+        } else {
+          _verifyError = failure.kind;
+        }
       });
     }
   }
@@ -197,7 +217,7 @@ class _MfaEnrollScreenState extends ConsumerState<MfaEnrollScreen> {
     final l10n = context.l10n;
     final theme = Theme.of(context);
     return Scaffold(
-      appBar: AppBar(title: Text(l10n.mfaEnrollTitle)),
+      appBar: fittingAppBar(context, title: l10n.mfaEnrollTitle),
       body: SafeArea(
         child: ListView(
           padding: const EdgeInsets.all(AppSpace.lg),
@@ -226,11 +246,7 @@ class _MfaEnrollScreenState extends ConsumerState<MfaEnrollScreen> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Text(
-          _proofCancelled
-              ? l10n.mfaReauthRequired
-              : _startError == MfaFailureKind.malformed
-                  ? l10n.mfaEnrollError
-                  : mfaFailureText(l10n, _startError!, recoveryFlow: _recoveryFlow),
+          _startErrorText(l10n),
           key: const ValueKey('mfaEnrollError'),
           style: theme.textTheme.bodyMedium?.copyWith(color: context.tokens.danger),
         ),
@@ -284,18 +300,21 @@ class _MfaEnrollScreenState extends ConsumerState<MfaEnrollScreen> {
         ],
       ),
       const SizedBox(height: AppSpace.xl),
-      TextField(
-        key: const ValueKey('mfaEnrollCode'),
-        controller: _code,
-        keyboardType: TextInputType.number,
-        autofillHints: const [AutofillHints.oneTimeCode],
-        decoration: InputDecoration(
-          labelText: l10n.mfaCodeFieldLabel,
-          border: const OutlineInputBorder(),
+      FittingLabel(
+        label: l10n.mfaCodeFieldLabel,
+        builder: (context, label) => TextField(
+          key: const ValueKey('mfaEnrollCode'),
+          controller: _code,
+          keyboardType: TextInputType.number,
+          autofillHints: const [AutofillHints.oneTimeCode],
+          decoration: InputDecoration(
+            labelText: label,
+            border: const OutlineInputBorder(),
+          ),
+          onSubmitted: (_) {
+            if (!_verifying) _verify();
+          },
         ),
-        onSubmitted: (_) {
-          if (!_verifying) _verify();
-        },
       ),
       if (_noCodes) ...[
         const SizedBox(height: AppSpace.md),

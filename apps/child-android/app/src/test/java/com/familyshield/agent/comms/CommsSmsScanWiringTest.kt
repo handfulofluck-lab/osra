@@ -43,6 +43,8 @@ class CommsSmsScanWiringTest {
         assertTrue("harvestSms must commit via CommsSmsHarvestCommitter", harvest.contains("CommsSmsHarvestCommitter.commit("))
         assertTrue("harvestSms must admit Insights atomically via insertSmsOnce", harvest.contains("db.commsEventDao().insertSmsOnce("))
         assertTrue("harvestSms must admit scans durably via scanQueue.enqueueDurable", harvest.contains("scanQueue.enqueueDurable("))
+        val moment = harvest.indexOf("val readAt = scanQueue.readMoment(CommsSmsScanPolicy.APP_KEY)")
+        assertTrue("ADR-0094: an SMS carries the moment the harvest began", moment in 0 until harvest.indexOf("scanQueue.enqueueDurable(") && harvest.contains("readAtMs = readAt,"))
         assertTrue("harvestSms must load durable pending-outbound watch set", harvest.contains("db.commsEventDao().pendingOutboundWatch()"))
         assertTrue("harvestSms must reconcile pending-outbound watch via CommsSmsHarvestCommitter", harvest.contains("CommsSmsHarvestCommitter.reconcileOutboundWatch("))
         assertTrue("harvestSms must pass maxPrunableTs to pruneOccurrenceMarkers", harvest.contains("maxPrunableTs = maxPrunableTs"))
@@ -54,12 +56,16 @@ class CommsSmsScanWiringTest {
             "harvestSms must preserve null watch cursor instead of treating provider failure as empty",
             harvest.contains("val watchCursor: Cursor? = context.contentResolver.query("),
         )
-        assertTrue("SocialScanQueue must admit SMS scans atomically via dao.insertOnce", scanQueue.contains("dao.insertOnce("))
+        assertTrue(
+            "SocialScanQueue must admit SMS scans with their occurrence in one transaction (SevenDaysWaitingTest runs it)",
+            scanQueue.contains("dao.insertAndMakeRoom(entity, onceId, markerTimestampMs,"),
+        )
         assertTrue("SocialScanQueue must define IMMEDIATE_DROP_REASONS", scanQueue.contains("val IMMEDIATE_DROP_REASONS"))
         assertTrue("harvestSms must pass candidate.occurrenceId for dedupe", harvest.contains("occurrenceId = candidate.occurrenceId"))
         assertTrue("harvestSms must pass candidate.source", harvest.contains("source = candidate.source"))
         assertTrue("harvestSms must feed admitted scans into context", harvest.contains("scanQueue.recordContextLine("))
         assertTrue("harvestSms must preserve candidate direction", harvest.contains("direction = candidate.direction"))
+        assertTrue("harvestSms must pass candidate senderIsService boolean only (#1575)", harvest.contains("senderIsService = candidate.senderIsService"))
         assertTrue("SMS scans must preserve the provider sender identity and existing mute keys", harvest.contains("contactUncertain = false"))
         assertFalse("harvestSms must not use fire-and-forget scanQueue.enqueue", harvest.contains("scanQueue.enqueue("))
 

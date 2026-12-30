@@ -35,11 +35,17 @@ interface WorkerEntryPoint {
     /** Room database (DAOs). */
     fun database(): FamilyShieldDatabase
 
+    /** The positions that wait for an upload, shared with the location service (#1867). */
+    fun positionUploads(): com.familyshield.agent.services.PositionUploads
+
     /** Retrofit API. */
     fun apiService(): ApiService
 
     /** One command fetch-and-dispatch pass (§14.2, #319) — shared by the poll worker and the push wake. */
     fun commandPoller(): CommandPoller
+
+    /** Runs parent commands, and lets go of the phone when protection has ended. */
+    fun commandDispatcher(): com.familyshield.agent.commands.CommandDispatcher
 
     /** DataStore-backed settings. */
     fun agentSettings(): AgentSettings

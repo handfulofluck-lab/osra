@@ -18,8 +18,10 @@ class CapabilityWiringTest {
 
     @Test
     fun `the change-triggered upload records the fingerprint only after the POST succeeds`() {
-        val start = reporter.indexOf("suspend fun reportCapabilitiesIfChanged()")
-        assertTrue("the change-triggered upload exists", start >= 0)
+        val changed = reporter.substringAfter("suspend fun reportCapabilitiesIfChanged()").substringBefore("suspend fun ")
+        assertTrue("the change-triggered upload sends the report", changed.contains("postCapabilities(deviceId, report)"))
+        val start = reporter.indexOf("suspend fun postCapabilities(")
+        assertTrue("the upload exists", start >= 0)
         val end = reporter.indexOf("suspend fun ", start + 1).let { if (it < 0) reporter.length else it }
         val body = reporter.substring(start, end)
         val post = body.indexOf("api.postTelemetry(")
@@ -37,6 +39,16 @@ class CapabilityWiringTest {
             "a claim without the report leaves a new phone undescribed until its first periodic upload",
             pairing.contains("""put("capabilities", JSONObject(it))"""),
         )
+    }
+
+    @Test
+    fun `the claim sends and fingerprints one report, without the PIN reset (#1108)`() {
+        assertTrue(
+            pairing.contains(
+                Regex("val capabilityReport = capabilityReporter\\.report\\(\\)\\s+\\?\\.let\\([\\w.]*CapabilitiesPolicy::forPairingClaim\\)"),
+            ),
+        )
+        assertTrue("the report is read once", pairing.split("capabilityReporter.report()").size == 2)
     }
 
     @Test

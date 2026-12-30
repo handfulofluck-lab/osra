@@ -1,13 +1,14 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
-    <TargetFramework>net8.0-windows</TargetFramework>
+    <TargetFramework>net10.0-windows</TargetFramework>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <UseWindowsForms>true</UseWindowsForms>
     <AssemblyName>OSRA</AssemblyName>
     <RootNamespace>OSRA</RootNamespace>
-    <Product>OSRA</Product>
+    <Product>OSRA Kids</Product>
+    <AssemblyTitle>OSRA Kids</AssemblyTitle>
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="..\..\FamilyShield.Agent.csproj" />

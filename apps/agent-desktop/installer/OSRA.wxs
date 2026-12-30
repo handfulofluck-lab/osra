@@ -1,0 +1,171 @@
+<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs"
+     xmlns:util="http://wixtoolset.org/schemas/v4/wxs/util">
+  <!-- Per-machine MSI per ADR-0041 D6 (installed to ProgramFiles64Folder\OSRA; uninstall/modify requires Administrator UAC).
+       Visible name is "OSRA Kids" (#625, #2078); folder, file, process and service names stay OSRA / OSRA Service. -->
+  <Package Name="OSRA Kids"
+           Manufacturer="OSRA"
+           Version="$(var.ProductVersion)"
+           UpgradeCode="B7E4F3D2-9A61-4C5E-8B1A-2D3F4E5A6C7B"
+           Scope="perMachine">
+    <MajorUpgrade DowngradeErrorMessage="A newer version of [ProductName] is already installed."
+                  Schedule="afterInstallInitialize" />
+    <MediaTemplate EmbedCab="yes" />
+
+    <!-- #2287: Windows 11, or Windows 10 22H2 (19045) with KB5066791 (19045.6456) or later. Asked before anything changes,
+         so an update that is refused leaves the running version alone; "Installed" keeps repair and removal possible.
+         Windows Installer's own version properties stop at Windows 8.1. A registry number arrives as text ("#6456") and is
+         compared as text, where "#10000" is less than "#6456": hence the second half. 22H2 began at 19045.1865, so
+         below "#18" there are only numbers from 10000 on. -->
+    <Property Id="OSRAWINDOWSBUILD" Secure="yes">
+      <RegistrySearch Id="WindowsBuild" Root="HKLM" Key="SOFTWARE\Microsoft\Windows NT\CurrentVersion"
+                      Name="CurrentBuild" Type="raw" Bitness="always64" />
+    </Property>
+    <Property Id="OSRAWINDOWSUPDATE" Secure="yes">
+      <RegistrySearch Id="WindowsUpdate" Root="HKLM" Key="SOFTWARE\Microsoft\Windows NT\CurrentVersion"
+                      Name="UBR" Type="raw" Bitness="always64" />
+    </Property>
+    <Launch Condition="Installed OR OSRAWINDOWSBUILD &gt;= 22000 OR (OSRAWINDOWSBUILD = 19045 AND OSRAWINDOWSUPDATE AND (OSRAWINDOWSUPDATE &gt;= &quot;#6456&quot; OR OSRAWINDOWSUPDATE &lt; &quot;#18&quot;))"
+            Message="Update Windows first&#13;&#10;&#13;&#10;OSRA Kids needs Windows 11, or Windows 10 with all its updates. Open Windows Update, install everything it offers, then start this installer again." />
+
+    <!-- ADR-0072 section 6: three restarts (15 s, 60 s, 300 s), then an explicit no-further-action entry,
+         failure-free reset 86,400 s, and no non-crash-failures flag. util:ServiceConfig cannot express
+         different delays per action or the terminal none, so the SCM FailureActions value is written
+         directly after InstallServices in the SCM binary layout: reset 86400, reboot-message offset 0,
+         command offset 0, action count 4, actions offset 20, then RESTART/15000, RESTART/60000,
+         RESTART/300000, NONE/0 (SC_ACTION_NONE = 0); 52 bytes. -->
+    <SetProperty Id="ConfigureServiceRecovery"
+                 Value='&quot;[System64Folder]reg.exe&quot; add &quot;HKLM\SYSTEM\CurrentControlSet\Services\OSRA Service&quot; /v FailureActions /t REG_BINARY /d 805101000000000000000000040000001400000001000000983a00000100000060ea000001000000e09304000000000000000000 /f'
+                 Before="ConfigureServiceRecovery"
+                 Sequence="execute" />
+    <CustomAction Id="ConfigureServiceRecovery"
+                  BinaryRef="Wix4UtilCA_$(sys.BUILDARCHSHORT)"
+                  DllEntry="WixQuietExec"
+                  Execute="deferred"
+                  Impersonate="no"
+                  Return="check" />
+    <!-- #624: hands DNS and the browser settings back when OSRA is removed. A failure never
+         blocks the removal: without the service, Windows already uses the next DNS server in each list. -->
+    <SetProperty Id="WebFilterCleanup"
+                 Value='&quot;[INSTALLFOLDER]OSRA.Service.exe&quot; --uninstall-cleanup'
+                 Before="WebFilterCleanup"
+                 Sequence="execute" />
+    <CustomAction Id="WebFilterCleanup"
+                  BinaryRef="Wix4UtilCA_$(sys.BUILDARCHSHORT)"
+                  DllEntry="WixQuietExec"
+                  Execute="deferred"
+                  Impersonate="no"
+                  Return="ignore" />
+    <!-- #624: neither the service nor Windows Installer ends the tray program (OSRA.exe). It ran on after a removal, and a
+         removal with a window stopped to ask about it. So Windows Installer does not look for programs that use the files,
+         and OSRA closes the tray for everybody who is signed in while the service is stopped. An update removes the old
+         version first, so it closes the tray too, and the new service starts it again. -->
+    <Property Id="MSIRESTARTMANAGERCONTROL" Value="Disable" />
+    <SetProperty Id="CloseTray"
+                 Value='&quot;[INSTALLFOLDER]OSRA.Service.exe&quot; --close-tray'
+                 Before="CloseTray"
+                 Sequence="execute" />
+    <CustomAction Id="CloseTray"
+                  BinaryRef="Wix4UtilCA_$(sys.BUILDARCHSHORT)"
+                  DllEntry="WixQuietExec"
+                  Execute="deferred"
+                  Impersonate="no"
+                  Return="ignore" />
+    <!-- #1133: a removal takes the pairing file with it; an update keeps it. An update removes the old version first, and only
+         UPGRADINGPRODUCTCODE tells the two apart. Without a folder in this property, Windows Installer leaves the file
+         alone. It does the deleting itself, so a removal that fails half-way puts the file back. -->
+    <SetProperty Id="PairingFolder" Value="[INSTALLFOLDER]" Before="RemoveFiles" Sequence="execute"
+                 Condition="REMOVE=&quot;ALL&quot; AND NOT UPGRADINGPRODUCTCODE" />
+    <!-- #624: what a removal must be able to do without our service, our folder and the internet. The steps lie in this file
+         (installer/WayOut), and Windows keeps its own copy of it. The first asks whether the service can run, 60 seconds at
+         most; the second takes our rules out of Windows' firewall, before anything else can fail, and copies the record of the
+         family's DNS lists; the third hands that copy to the service's clean-up; the last looks for what is still ours. None of them ever stops a removal, and an update doesn't use them. -->
+    <Binary Id="WayOut" SourceFile="$(var.WayOut)" />
+    <CustomAction Id="CheckService" BinaryRef="WayOut" DllEntry="CheckService" Execute="deferred" Impersonate="no" Return="ignore" />
+    <CustomAction Id="GiveInternetBack" BinaryRef="WayOut" DllEntry="GiveInternetBack" Execute="deferred" Impersonate="no" Return="ignore" />
+    <CustomAction Id="PutRecordBack" BinaryRef="WayOut" DllEntry="PutRecordBack" Execute="deferred" Impersonate="no" Return="ignore" />
+    <CustomAction Id="SayWhatStays" BinaryRef="WayOut" DllEntry="SayWhatStays" Execute="deferred" Impersonate="no" Return="ignore" />
+    <InstallExecuteSequence>
+      <Custom Action="CheckService" After="InstallInitialize" Condition="REMOVE=&quot;ALL&quot; AND NOT UPGRADINGPRODUCTCODE" />
+      <Custom Action="GiveInternetBack" After="CheckService" Condition="REMOVE=&quot;ALL&quot; AND NOT UPGRADINGPRODUCTCODE" />
+      <Custom Action="PutRecordBack" After="StopServices" Condition="REMOVE=&quot;ALL&quot; AND NOT UPGRADINGPRODUCTCODE" />
+      <Custom Action="SayWhatStays" After="WebFilterCleanup" Condition="REMOVE=&quot;ALL&quot; AND NOT UPGRADINGPRODUCTCODE" />
+      <!-- Not when an update removes the old version: the browser settings and the hold on DNS stay until the new one runs. -->
+      <Custom Action="WebFilterCleanup" After="PutRecordBack" Condition="REMOVE=&quot;ALL&quot; AND NOT UPGRADINGPRODUCTCODE" />
+      <Custom Action="CloseTray" After="WebFilterCleanup" Condition="REMOVE=&quot;ALL&quot;" />
+      <!-- First install and each upgrade install only: never repair or removal. WixQuietExec runs reg.exe
+           with no console window. -->
+      <Custom Action="ConfigureServiceRecovery" After="InstallServices" Condition="NOT Installed" />
+    </InstallExecuteSequence>
+
+    <!-- Locale-independent well-known SID properties for localized Windows installations. -->
+    <util:QueryWindowsWellKnownSIDs />
+
+    <StandardDirectory Id="ProgramFiles64Folder">
+      <Directory Id="INSTALLFOLDER" Name="OSRA" />
+    </StandardDirectory>
+
+    <StandardDirectory Id="ProgramMenuFolder">
+      <Directory Id="ApplicationProgramsFolder" Name="OSRA Kids" />
+    </StandardDirectory>
+
+    <Feature Id="ProductFeature" Title="OSRA Kids" Level="1">
+      <ComponentGroupRef Id="ProductComponents" />
+      <ComponentGroupRef Id="HarvestedPayloads" />
+    </Feature>
+
+    <ComponentGroup Id="ProductComponents" Directory="INSTALLFOLDER">
+      <!-- Restrict install directory writes to SYSTEM and Administrators so a child account cannot tamper with binaries or config. -->
+      <Component Id="InstallDirPermissions" Guid="8E51A1C4-43A2-4918-9A4C-52B1E13C1D01">
+        <CreateFolder>
+          <util:PermissionEx User="[WIX_ACCOUNT_LOCALSYSTEM]" GenericAll="yes" />
+          <util:PermissionEx User="[WIX_ACCOUNT_ADMINISTRATORS]" GenericAll="yes" />
+          <util:PermissionEx User="[WIX_ACCOUNT_USERS]" GenericRead="yes" GenericExecute="yes" />
+        </CreateFolder>
+        <RemoveFile Id="PairingFile" Name="agent.config.json" Property="PairingFolder" On="uninstall" />
+        <RemoveFile Id="PairingFileHalfWritten" Name="agent.config.json.tmp" Property="PairingFolder" On="uninstall" />
+      </Component>
+
+      <Component Id="OsraServiceComponent">
+        <File Id="OsraServiceExe" Source="$(var.PublishDir)\OSRA.Service.exe" KeyPath="yes" />
+        <ServiceInstall Id="OsraServiceInstall"
+                        Name="OSRA Service"
+                        DisplayName="OSRA Service"
+                        Description="OSRA Kids parental safety enforcement service."
+                        Type="ownProcess"
+                        Start="auto"
+                        Account="LocalSystem"
+                        ErrorControl="normal"
+                        Vital="yes" />
+        <ServiceControl Id="OsraServiceControl"
+                        Name="OSRA Service"
+                        Start="install"
+                        Stop="both"
+                        Remove="uninstall"
+                        Wait="yes" />
+      </Component>
+
+      <!-- OSRA Service (TraySupervisor) launches and tracks the per-session tray once paired; no duplicate HKLM Run key. -->
+      <Component Id="OsraTrayComponent">
+        <File Id="OsraTrayExe" Source="$(var.PublishDir)\OSRA.exe" KeyPath="yes" />
+      </Component>
+
+      <Component Id="StartMenuShortcut" Directory="ApplicationProgramsFolder" Guid="C2B917B0-1284-4094-A31B-8B8E00F1E84D">
+        <Shortcut Id="OsraStartMenuShortcut"
+                  Name="OSRA Kids"
+                  Target="[INSTALLFOLDER]OSRA.exe"
+                  WorkingDirectory="INSTALLFOLDER" />
+        <RemoveFolder Id="RemoveApplicationProgramsFolder" On="uninstall" />
+        <RegistryValue Root="HKLM" Key="Software\OSRA\Installer" Name="installed" Type="integer" Value="1" KeyPath="yes" />
+      </Component>
+    </ComponentGroup>
+
+    <ComponentGroup Id="HarvestedPayloads" Directory="INSTALLFOLDER">
+      <Files Include="$(var.PublishDir)\**">
+        <Exclude Files="$(var.PublishDir)\OSRA.Service.exe" />
+        <Exclude Files="$(var.PublishDir)\OSRA.exe" />
+        <Exclude Files="$(var.PublishDir)\agent.config.json" />
+        <Exclude Files="$(var.PublishDir)\*.pdb" />
+      </Files>
+    </ComponentGroup>
+  </Package>
+</Wix>
