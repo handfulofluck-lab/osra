@@ -3,12 +3,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart' show Clipboard, ClipboardData;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
-import 'package:intl/intl.dart';
 import 'package:url_launcher/url_launcher.dart' show LaunchMode, launchUrl;
 
 import '../../api/models.dart';
 import '../../api/permission_errors.dart';
-import '../../core/digits.dart';
 import '../../core/ltr_isolate.dart';
 import '../../core/session_scope.dart';
 import '../../l10n/l10n.dart';
@@ -35,6 +33,7 @@ import '../settings/timezone_catalog.dart' show formatTimezoneLabel;
 import '../social/social_screen.dart' show socialAppIcon, socialAppLabel;
 import '../social/social_vote_controls.dart';
 import '../social/chat_identity_uncertainty.dart';
+import '../../widgets/time_entry.dart' show phoneClockLabel;
 import 'access_request_actions.dart';
 import 'after_restore_text.dart';
 import 'alert_safety_notes.dart';
@@ -135,6 +134,7 @@ String formatGeneralAlertBody(
   Alert alert, {
   required AppLocalizations l10n,
   required String localeName,
+  bool use24Hour = true,
   DateTime? now,
   String? childName,
   bool viewerIsOwner = false,
@@ -173,6 +173,7 @@ String formatGeneralAlertBody(
           alert,
           l10n: l10n,
           localeName: localeName,
+          use24Hour: use24Hour,
           now: now,
         ) ??
         (isEnglish ? alert.body : '');
@@ -456,7 +457,7 @@ String formatGeneralAlertBody(
             : l10n.alertBodyDevicePinResetRefused(by, phone);
       }
     case 'alertBodyAfterRestoreCheckSettings':
-      final afterRestore = afterRestoreBody(params, l10n, localeName);
+      final afterRestore = afterRestoreBody(params, l10n, localeName, use24Hour: use24Hour);
       if (afterRestore != null) return afterRestore;
     case 'alertBodyDeviceReplaced':
       final newModel = stringParam('newModel');
@@ -603,11 +604,13 @@ String formatAlertLocalTime(
   DateTime at, {
   required AppLocalizations l10n,
   required String localeName,
+  required bool use24Hour,
   DateTime? now,
   bool sent = false,
 }) {
   final when =
-      formatAlertDetailTime(at, l10n: l10n, localeName: localeName, now: now);
+      formatAlertDetailTime(at,
+          l10n: l10n, localeName: localeName, use24Hour: use24Hour, now: now);
   return sent ? l10n.alertDetailSent(when) : l10n.alertDetailRecorded(when);
 }
 
@@ -1170,8 +1173,7 @@ class _SocialAlertDetailBodyState
     final latestAt = alert.effectiveTimestamp;
     final latestClock = latestAt == null
         ? ''
-        : ltrIsolate(normalizeDigits(
-            DateFormat('HH:mm', 'en').format(latestAt.toLocal())));
+        : phoneClockLabel(context, latestAt);
     final contactName = alert.socialContactName;
     final contactDisplay = contactName != null
         ? firstStrongIsolate(contactName)
@@ -1209,12 +1211,14 @@ class _SocialAlertDetailBodyState
             ?.where((event) => event.id == concernId)
             .firstOrNull;
     final flaggedDirection = alertFlaggedDirection(alert, flaggedEvent);
+    final senderIsService = alertSenderIsService(alert, flaggedEvent);
     final senderLine = alert.isContentSocialAlert
         ? (contactName != null ? firstStrongIsolate(contactName) : null)
         : socialContactHeaderLine(l10n, flaggedDirection, contactDisplay);
-    // #1297: a card only where the category has a dedicated one; routine alerts get none.
-    final coachCard =
-        coachCardForAlert(alert.category, concernTypes, flaggedDirection);
+    // #1297 / #1575: a card only where the category has a dedicated one, and hidden for
+    // non-protected concerns from a reported service sender.
+    final coachCard = coachCardForAlert(
+        alert.category, concernTypes, flaggedDirection, senderIsService, alert.severity);
 
     return ListView(
       key: const ValueKey('alertDetailScroll'),
@@ -1308,6 +1312,7 @@ class _SocialAlertDetailBodyState
               alert.createdAt!,
               l10n: l10n,
               localeName: context.localeName,
+              use24Hour: MediaQuery.alwaysUse24HourFormatOf(context),
               now: nowProvider?.call(),
             ),
             key: const ValueKey('alertDetailTime'),
@@ -1646,6 +1651,7 @@ class _GeneralAlertDetailBody extends ConsumerWidget {
             alert,
             l10n: l10n,
             localeName: context.localeName,
+            use24Hour: MediaQuery.alwaysUse24HourFormatOf(context),
             now: nowProvider?.call(),
             // #1066: the real name only — an unknown child must take the Bureau's NoName line
             // rather than read "on Your child's phone" inside the named sentence.
@@ -1710,7 +1716,10 @@ class _GeneralAlertDetailBody extends ConsumerWidget {
         ],
         if (alert.createdAt != null) ...[
           Text(
-            sosPressedText(alert, l10n: l10n, now: nowProvider?.call()) ??
+            sosPressedText(alert,
+                    l10n: l10n,
+                    use24Hour: MediaQuery.alwaysUse24HourFormatOf(context),
+                    now: nowProvider?.call()) ??
                 (isTimeRequest
                 ? l10n.alertDetailSent(l10n.alertAtTime(
                     formatTimeRequestTimestamp(
@@ -1724,6 +1733,7 @@ class _GeneralAlertDetailBody extends ConsumerWidget {
                     alert.createdAt!,
                     l10n: l10n,
                     localeName: context.localeName,
+                    use24Hour: MediaQuery.alwaysUse24HourFormatOf(context),
                     now: nowProvider?.call(),
                     sent: isAccessRequestAlert(alert),
                   )),

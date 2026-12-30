@@ -7362,6 +7362,10 @@ class AppLocalizationsTr extends AppLocalizations {
       'Şifreniz veya bir giriş yönteminiz değişti, bu yüzden silme işlemini durdurduk. Hiçbir şey silinmedi. Aileyi hâlâ silmek istiyorsanız yeni bir bağlantı isteyin.';
 
   @override
+  String get familyDeletionEndedUsed =>
+      'Birisi OSRA uygulamasında hesabınızı kullandığı için silme işlemini durdurduk. Hiçbir şey silinmedi. Aileyi hâlâ silmek istiyorsanız yeni bir bağlantı isteyin.';
+
+  @override
   String get familyDeletionEndedFamily =>
       'Ailede bir şey değişti, bu yüzden silme işlemini durdurduk. Hiçbir şey silinmedi. Aileyi hâlâ silmek istiyorsanız yeni bir bağlantı isteyin.';
 

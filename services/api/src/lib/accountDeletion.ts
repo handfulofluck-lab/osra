@@ -3,6 +3,7 @@ import { z } from "zod";
 import { prisma } from "../db.js";
 import { getRedis } from "../redis.js";
 import { publishFamilyEvent } from "../realtime/gateway.js";
+import { accountUseMark } from "./accountUse.js";
 import { DEVICE_TOKEN_TTL_SECONDS } from "./deviceToken.js";
 import { verifyTotpFresh } from "./mfaVerify.js";
 import { digitsSchema } from "./digits.js";
@@ -245,7 +246,7 @@ async function forgetParentKeys(parentId: string): Promise<void> {
     const hashes = await redis.smembers(`refresh:index:${parentId}`);
     for (const hash of hashes) await redis.del(`refresh:${hash}`, `refresh:jwt:${hash}`, `refresh:owner:${hash}`);
     // `auth:invalid-before:<id>` stays: it is what refuses a pre-#117 token (no `sv`) until it expires.
-    await redis.del(`refresh:index:${parentId}`, `mfa:lastcounter:${parentId}`, `reset:latest:${parentId}`);
+    await redis.del(`refresh:index:${parentId}`, `mfa:lastcounter:${parentId}`, `reset:latest:${parentId}`, accountUseMark(parentId));
   } catch {
     /* expires on its own; the tombstone is what refuses the tokens */
   }
