@@ -290,8 +290,11 @@ class NotificationCaptureService : NotificationListenerService() {
     ): Boolean {
         if (destroyed) return false
         if (expectedToken == 0L || !liveNoticeTokens.remove(notice.key, expectedToken)) return false
+        if (notice.postTimeMs <= 0L) return false
         val currentSbn = activeNoticesProvider()?.firstOrNull { it.key == notice.key } ?: return false
         val currentNotice = missedCallNoticeOf(currentSbn)
+        if (currentNotice.postTimeMs <= 0L || currentNotice.postTimeMs != notice.postTimeMs) return false
+        if (currentNotice.packageId != notice.packageId) return false
         val shouldDismiss = PausedMissedCallDismissPolicy.shouldDismiss(
             notice = currentNotice,
             internetPaused = rules.isInternetPaused(),
@@ -350,6 +353,7 @@ class NotificationCaptureService : NotificationListenerService() {
                 isGroupSummary = (flags and Notification.FLAG_GROUP_SUMMARY) != 0,
                 isClearable = sbn.isClearable,
                 isOngoing = (flags and Notification.FLAG_ONGOING_EVENT) != 0,
+                postTimeMs = sbn.postTime,
             )
         }
 

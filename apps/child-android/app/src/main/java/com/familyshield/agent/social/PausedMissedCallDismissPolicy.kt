@@ -28,6 +28,7 @@ object PausedMissedCallDismissPolicy {
         val isGroupSummary: Boolean,
         val isClearable: Boolean,
         val isOngoing: Boolean,
+        val postTimeMs: Long = 0L,
     )
 
     /** Result of recording the call for the parent's timeline before any dismissal is considered. */

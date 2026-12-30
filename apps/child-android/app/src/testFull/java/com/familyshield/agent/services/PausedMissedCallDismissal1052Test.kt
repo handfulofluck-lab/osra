@@ -166,6 +166,7 @@ class PausedMissedCallDismissal1052Test {
         text: String? = "Missed voice call",
         flags: Int = 0,
         clearable: Boolean = true,
+        postTime: Long = 1_700_000_000_000L,
     ): StatusBarNotification {
         val extras = Bundle().apply {
             if (title != null) putCharSequence(Notification.EXTRA_TITLE, title)
@@ -182,7 +183,7 @@ class PausedMissedCallDismissal1052Test {
                 "getKey" -> key
                 "getNotification" -> n
                 "isClearable" -> clearable
-                "getPostTime" -> 1_700_000_000_000L
+                "getPostTime" -> postTime
                 else -> null
             }
         }
@@ -468,23 +469,128 @@ class PausedMissedCallDismissal1052Test {
             internetPaused = true
         }
 
-        // Case D: unchanged delayed-save control -> Room row commits, then cancels and logs count = 1.
+        // Case D: live active list swapped to a different postTime (or missing postTime <= 0)
+        // WITHOUT a second onNotificationPosted callback -> old token still matches, but postTime check aborts.
         run {
-            val key = "0|com.whatsapp|404|control|10001"
+            val key = "0|com.whatsapp|404|posttime-diff|10001"
             val insertEntered = CompletableDeferred<Unit>()
             val allowInsert = CompletableDeferred<Unit>()
             comms.beforeCallInsertForTest = {
                 insertEntered.complete(Unit)
                 allowInsert.await()
             }
-            postNotice(sbn(pkg = "com.whatsapp", key = key, category = Notification.CATEGORY_MISSED_CALL, title = "Control"))
+            postNotice(
+                sbn(
+                    pkg = "com.whatsapp",
+                    key = key,
+                    category = Notification.CATEGORY_MISSED_CALL,
+                    title = "TimeDiff",
+                    postTime = 1_000L,
+                ),
+            )
+            withTimeout(3_000L) { insertEntered.await() }
+            // Swap ONLY the live list entry without firing onNotificationPosted.
+            activeNotices[key] = sbn(
+                pkg = "com.whatsapp",
+                key = key,
+                category = Notification.CATEGORY_MISSED_CALL,
+                title = "TimeDiff",
+                postTime = 2_000L,
+            )
+            allowInsert.complete(Unit)
+            awaitUntil { db.commsEventDao().all().size >= 4 }
+            delay(100)
+            drainMain()
+            assertTrue("different live postTime must keep notice", cancelledKeys.isEmpty())
+            assertTrue("different live postTime must not log count", loggedDismissCounts.isEmpty())
+        }
+
+        // Case E: missing/zero postTime on original or live notice -> keep notice, 0 cancellations, 0 counts.
+        run {
+            val key = "0|com.whatsapp|405|posttime-missing|10001"
+            val insertEntered = CompletableDeferred<Unit>()
+            val allowInsert = CompletableDeferred<Unit>()
+            comms.beforeCallInsertForTest = {
+                insertEntered.complete(Unit)
+                allowInsert.await()
+            }
+            postNotice(
+                sbn(
+                    pkg = "com.whatsapp",
+                    key = key,
+                    category = Notification.CATEGORY_MISSED_CALL,
+                    title = "TimeMissing",
+                    postTime = 1_000L,
+                ),
+            )
+            withTimeout(3_000L) { insertEntered.await() }
+            activeNotices[key] = sbn(
+                pkg = "com.whatsapp",
+                key = key,
+                category = Notification.CATEGORY_MISSED_CALL,
+                title = "TimeMissing",
+                postTime = 0L,
+            )
+            allowInsert.complete(Unit)
+            awaitUntil { db.commsEventDao().all().size >= 5 }
+            delay(100)
+            drainMain()
+            assertTrue("missing live postTime must keep notice", cancelledKeys.isEmpty())
+            assertTrue("missing live postTime must not log count", loggedDismissCounts.isEmpty())
+        }
+
+        // Case F: original notice missing postTime (0L) -> keep notice, 0 cancellations, 0 counts.
+        run {
+            val key = "0|com.whatsapp|406|orig-posttime-missing|10001"
+            val insertEntered = CompletableDeferred<Unit>()
+            val allowInsert = CompletableDeferred<Unit>()
+            comms.beforeCallInsertForTest = {
+                insertEntered.complete(Unit)
+                allowInsert.await()
+            }
+            postNotice(
+                sbn(
+                    pkg = "com.whatsapp",
+                    key = key,
+                    category = Notification.CATEGORY_MISSED_CALL,
+                    title = "OrigTimeMissing",
+                    postTime = 0L,
+                ),
+            )
+            withTimeout(3_000L) { insertEntered.await() }
+            allowInsert.complete(Unit)
+            awaitUntil { db.commsEventDao().all().size >= 6 }
+            delay(100)
+            drainMain()
+            assertTrue("missing original postTime must keep notice", cancelledKeys.isEmpty())
+            assertTrue("missing original postTime must not log count", loggedDismissCounts.isEmpty())
+        }
+
+        // Case G: unchanged delayed-save control -> Room row commits, then cancels and logs count = 1.
+        run {
+            val key = "0|com.whatsapp|407|control|10001"
+            val insertEntered = CompletableDeferred<Unit>()
+            val allowInsert = CompletableDeferred<Unit>()
+            comms.beforeCallInsertForTest = {
+                insertEntered.complete(Unit)
+                allowInsert.await()
+            }
+            postNotice(
+                sbn(
+                    pkg = "com.whatsapp",
+                    key = key,
+                    category = Notification.CATEGORY_MISSED_CALL,
+                    title = "Control",
+                    postTime = 1_000L,
+                ),
+            )
             withTimeout(3_000L) { insertEntered.await() }
             drainMain()
             assertTrue("must not cancel while save is still pending", cancelledKeys.isEmpty())
 
             allowInsert.complete(Unit)
             awaitUntil { cancelledKeys.contains(key) }
-            assertEquals(4, db.commsEventDao().all().size)
+            assertEquals(7, db.commsEventDao().all().size)
             assertEquals(listOf(key), cancelledKeys.toList())
             assertEquals(listOf(1), loggedDismissCounts.toList())
         }
@@ -542,6 +648,7 @@ class PausedMissedCallDismissal1052Test {
                 "getKey" -> "0|com.whatsapp|99|null|10001"
                 "getNotification" -> n
                 "isClearable" -> true
+                "getPostTime" -> 1_234L
                 else -> null
             }
         }
@@ -553,6 +660,7 @@ class PausedMissedCallDismissal1052Test {
         assertFalse(extracted.isGroupSummary)
         assertTrue(extracted.isClearable)
         assertFalse(extracted.isOngoing)
+        assertEquals(1_234L, extracted.postTimeMs)
 
         val serviceSource = File("src/full/java/com/familyshield/agent/services/NotificationCaptureService.kt").readText()
         assertTrue(
