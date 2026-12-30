@@ -16,8 +16,8 @@
     <string name="reset_code_intro">%1$s کو اپنے OSRA اکاؤنٹ میں واپس جانے کے لیے اس کوڈ کی ضرورت ہے۔</string>
     <string name="reset_code_intro_unnamed">آپ کے والدین کو اپنے OSRA اکاؤنٹ میں واپس جانے کے لیے اس کوڈ کی ضرورت ہے۔</string>
     <plurals name="reset_code_valid_for">
-        <item quantity="one">%1$d منٹ کے لیے کارآمد</item>
-        <item quantity="other">%1$d منٹ کے لیے کارآمد</item>
+        <item quantity="one">%1$s منٹ کے لیے کارآمد</item>
+        <item quantity="other">%1$s منٹ کے لیے کارآمد</item>
     </plurals>
     <string name="reset_code_expired_title">یہ کوڈ اب کارآمد نہیں رہا</string>
     <string name="reset_code_expired_body">اپنے والدین سے دوبارہ شروع کرنے کو کہیں۔ پرانا کوڈ کبھی کسی کے ساتھ شیئر نہ کریں۔</string>
@@ -61,8 +61,8 @@
     <string name="pair_pin_save">پِن محفوظ کریں</string>
     <string name="pair_pin_mismatch">دونوں پِن ایک جیسے نہیں ہیں۔</string>
     <plurals name="pin_locked_notice">
-        <item quantity="one">بہت زیادہ کوششیں ہو گئیں۔ %1$d منٹ بعد دوبارہ کوشش کریں، یا اپنے والدین سے پوچھیں۔</item>
-        <item quantity="other">بہت زیادہ کوششیں ہو گئیں۔ %1$d منٹ بعد دوبارہ کوشش کریں، یا اپنے والدین سے پوچھیں۔</item>
+        <item quantity="one">بہت زیادہ کوششیں ہو گئیں۔ %1$s منٹ بعد دوبارہ کوشش کریں، یا اپنے والدین سے پوچھیں۔</item>
+        <item quantity="other">بہت زیادہ کوششیں ہو گئیں۔ %1$s منٹ بعد دوبارہ کوشش کریں، یا اپنے والدین سے پوچھیں۔</item>
     </plurals>
     <string name="pair_qr_invalid">یہ QR کوڈ OSRA کا درست جوڑنے کا کوڈ نہیں ہے۔ تفصیلات خود درج کریں یا دوبارہ اسکین کریں۔</string>
     <string name="pair_scan_empty">اسکینر سے کوئی کوڈ نہیں ملا۔ تفصیلات خود درج کریں یا دوبارہ اسکین کریں۔</string>
@@ -217,13 +217,13 @@
     <string name="status_remove_protection">تحفظ ہٹائیں (والدین کا پِن)</string>
 
     <string name="setup_error_server_url_required">سرور کا URL درکار ہے</string>
-    <string name="setup_error_http">سرور نے HTTP %1$d واپس کیا</string>
+    <string name="setup_error_http">سرور نے HTTP %1$s واپس کیا</string>
     <string name="setup_error_no_device_id">جوڑنے کے جواب میں ڈیوائس ID موجود نہیں ہے</string>
     <string name="setup_error_unfinished">جوڑنے کا عمل مکمل نہیں ہوا</string>
 
     <plurals name="setup_finish_protection">
-        <item quantity="one">تحفظ مکمل کریں (%1$d اجازت باقی)</item>
-        <item quantity="other">تحفظ مکمل کریں (%1$d اجازتیں باقی)</item>
+        <item quantity="one">تحفظ مکمل کریں (%1$s اجازت باقی)</item>
+        <item quantity="other">تحفظ مکمل کریں (%1$s اجازتیں باقی)</item>
     </plurals>
 
     <!-- OnboardingPolicy: the ten rows of the setup checklist. -->
@@ -276,7 +276,7 @@
     <string name="ring_stop">گھنٹی بند کریں (والدین کا پِن)</string>
 
     <!-- SosActivity: SOS screen, read by the child. -->
-    <string name="sos_sending">%1$d میں SOS بھیجا جا رہا ہے…</string>
+    <string name="sos_sending">%1$s میں SOS بھیجا جا رہا ہے…</string>
     <string name="sos_stay_calm">پرسکون رہیں — اگر یہ غلطی سے دبا ہو تو منسوخ کریں پر ٹیپ کریں۔</string>
     <string name="sos_cancel">منسوخ کریں</string>
     <string name="sos_sent_title">الرٹ بھیج دیا گیا — جہاں ہیں وہیں رہیں</string>
@@ -321,8 +321,8 @@
     <string name="notification_channel_commands">والدین کے احکامات</string>
     <string name="notification_wind_down_title">اسکرین ٹائم ختم ہونے والا ہے</string>
     <plurals name="notification_wind_down_text">
-        <item quantity="one">اسکرین %1$d منٹ میں لاک ہو جائے گی</item>
-        <item quantity="other">اسکرین %1$d منٹ میں لاک ہو جائے گی</item>
+        <item quantity="one">اسکرین %1$s منٹ میں لاک ہو جائے گی</item>
+        <item quantity="other">اسکرین %1$s منٹ میں لاک ہو جائے گی</item>
     </plurals>
     <string name="notification_channel_command_checks">احکامات کی جانچ</string>
     <string name="notification_checking_commands">والدین کے احکامات چیک کیے جا رہے ہیں</string>

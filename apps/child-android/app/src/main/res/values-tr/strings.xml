@@ -15,8 +15,8 @@
     <string name="reset_code_intro">OSRA hesabına yeniden giriş yapmak için %1$s bu koda ihtiyaç duyuyor.</string>
     <string name="reset_code_intro_unnamed">Ebeveynin, OSRA hesabına yeniden giriş yapmak için bu koda ihtiyaç duyuyor.</string>
     <plurals name="reset_code_valid_for">
-        <item quantity="one">%1$d dakika geçerli</item>
-        <item quantity="other">%1$d dakika geçerli</item>
+        <item quantity="one">%1$s dakika geçerli</item>
+        <item quantity="other">%1$s dakika geçerli</item>
     </plurals>
     <string name="reset_code_expired_title">Bu kod artık geçerli değil</string>
     <string name="reset_code_expired_body">Ebeveyninden işlemi yeniden başlatmasını iste. Eski bir kodu asla paylaşma.</string>
@@ -60,8 +60,8 @@
     <string name="pair_pin_save">PIN\'i kaydet</string>
     <string name="pair_pin_mismatch">İki PIN eşleşmiyor.</string>
     <plurals name="pin_locked_notice">
-        <item quantity="one">Çok fazla deneme yapıldı. %1$d dakika sonra tekrar dene veya ebeveyninden yardım iste.</item>
-        <item quantity="other">Çok fazla deneme yapıldı. %1$d dakika sonra tekrar dene veya ebeveyninden yardım iste.</item>
+        <item quantity="one">Çok fazla deneme yapıldı. %1$s dakika sonra tekrar dene veya ebeveyninden yardım iste.</item>
+        <item quantity="other">Çok fazla deneme yapıldı. %1$s dakika sonra tekrar dene veya ebeveyninden yardım iste.</item>
     </plurals>
     <string name="pair_qr_invalid">Bu QR kod geçerli bir OSRA eşleştirme kodu değil. Bilgileri elle girin veya tekrar tarayın.</string>
     <string name="pair_scan_empty">Tarayıcı bir kod okuyamadı. Bilgileri elle girin veya tekrar tarayın.</string>
@@ -221,13 +221,13 @@
 
     <!-- Pairing refusal details -->
     <string name="setup_error_server_url_required">Sunucu URL\'si gerekli</string>
-    <string name="setup_error_http">sunucu HTTP %1$d yanıtı döndürdü</string>
+    <string name="setup_error_http">sunucu HTTP %1$s yanıtı döndürdü</string>
     <string name="setup_error_no_device_id">eşleştirme yanıtında cihaz kimliği yok</string>
     <string name="setup_error_unfinished">eşleştirme tamamlanmadı</string>
 
     <plurals name="setup_finish_protection">
-        <item quantity="one">Korumayı tamamla (%1$d izin kaldı)</item>
-        <item quantity="other">Korumayı tamamla (%1$d izin kaldı)</item>
+        <item quantity="one">Korumayı tamamla (%1$s izin kaldı)</item>
+        <item quantity="other">Korumayı tamamla (%1$s izin kaldı)</item>
     </plurals>
 
     <!-- OnboardingPolicy checklist rows -->
@@ -280,7 +280,7 @@
     <string name="ring_stop">Çalmayı durdur (ebeveyn PIN\'i)</string>
 
     <!-- SosActivity -->
-    <string name="sos_sending">%1$d saniye içinde SOS gönderiliyor…</string>
+    <string name="sos_sending">%1$s saniye içinde SOS gönderiliyor…</string>
     <string name="sos_stay_calm">Sakin ol — yanlışlıkla bastıysan İptal\'e dokun.</string>
     <string name="sos_cancel">İptal</string>
     <string name="sos_sent_title">Uyarı gönderildi — olduğun yerde kal</string>
@@ -325,8 +325,8 @@
     <string name="notification_channel_commands">Ebeveyn komutları</string>
     <string name="notification_wind_down_title">Ekran süresi bitiyor</string>
     <plurals name="notification_wind_down_text">
-        <item quantity="one">Ekran %1$d dakika içinde kilitlenecek</item>
-        <item quantity="other">Ekran %1$d dakika içinde kilitlenecek</item>
+        <item quantity="one">Ekran %1$s dakika içinde kilitlenecek</item>
+        <item quantity="other">Ekran %1$s dakika içinde kilitlenecek</item>
     </plurals>
     <string name="notification_channel_command_checks">Komut kontrolleri</string>
     <string name="notification_checking_commands">Ebeveyn komutları kontrol ediliyor</string>
