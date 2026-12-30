@@ -33,11 +33,11 @@ public sealed class DesktopClientIdentityTests
     [Fact]
     public void DefaultHeaderAndCapabilityClientShareOneIdentity()
     {
-        Assert.Equal("agent-desktop/0.1.0+1 (windows)", DesktopClientIdentity.Header);
+        Assert.Equal("agent-desktop/0.1.1+1 (windows)", DesktopClientIdentity.Header);
         var client = DesktopClientIdentity.CapabilityClient();
         Assert.NotNull(client);
         Assert.Equal("agent-desktop", client["app"]);
-        Assert.Equal("0.1.0", client["version"]);
+        Assert.Equal("0.1.1", client["version"]);
         Assert.Equal(1, client["build"]);
         Assert.Equal("dev", client["flavour"]);
         Assert.Equal(4, client.Count);

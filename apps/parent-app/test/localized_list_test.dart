@@ -202,7 +202,7 @@ void main() {
               'emails': ['qa@osratech.com'],
               'recipients': const [],
             },
-        'PUT /v1/digests/prefs': (_) => {'ok': true},
+        'PUT /v1/digests/prefs': (req) => req.body,
       });
       await pumpScreen(tester, const DigestPrefsScreen(), api);
 

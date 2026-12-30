@@ -187,6 +187,35 @@ void main() {
       expect(find.textContaining('Nothing was removed'), findsNothing);
     });
 
+    // #2521: Remove child shows accountPasswordLabel + accountPasswordNotPin, and hides helper on error.
+    testWidgets('#2521 shows account password label and hides helper while a refused-password error stands',
+        (tester) async {
+      final en = lookupAppLocalizations(const Locale('en'));
+      final api = buildClient(
+        onDeleteChild: (_) => const FakeHttpError(401, {'error': 'reauth_failed'}),
+      );
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [apiClientProvider.overrideWithValue(api)],
+          child: localizedTestApp(const RemoveChildScreen(childId: 'child-1')),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text(en.accountPasswordLabel), findsOneWidget);
+      expect(find.text(en.passwordLabel), findsNothing);
+      expect(find.text(en.accountPasswordNotPin), findsOneWidget);
+
+      await tester.enterText(find.byKey(const ValueKey('removeChildPasswordField')), 'bad-pass');
+      await tester.pump();
+      await tester.tap(find.byKey(const ValueKey('removeChildConfirmButton')));
+      await tester.pumpAndSettle();
+
+      expect(find.byKey(const ValueKey('removeChildError')), findsOneWidget);
+      expect(find.text(en.accountPasswordNotPin), findsNothing,
+          reason: 'helper line must be hidden while the refused-password error stands');
+    });
+
     testWidgets('shows spinner + readOnly fields while saving, then routes to / with snackbar on 200', (tester) async {
       final completer = Completer<Object?>();
       final api = buildClient(onDeleteChild: (_) => FakeDeferred(completer.future));

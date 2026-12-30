@@ -328,7 +328,8 @@ describe("family roles — co-parent tokens work, permissions are enforced (ADR-
     prismaMock.child.findUnique.mockResolvedValue({ id: "child-1", familyId: "fam-1" });
     prismaMock.ruleSet.findUnique.mockResolvedValue({ childId: "child-1", appRules: [], routines: [] });
     const oldScope = await app.inject({ method: "GET", url: "/v1/rules/child-1", headers: authHeader(app, "fam-1", "p1") });
-    expect(oldScope.statusCode).toBe(403);
+    expect(oldScope.statusCode).toBe(401);
+    expect(oldScope.json()).toEqual({ error: "session_revoked" });
     expect(prismaMock.ruleSet.findUnique).not.toHaveBeenCalled();
 
     // A token minted after the move reaches the new family's child.

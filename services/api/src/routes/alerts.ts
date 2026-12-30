@@ -835,6 +835,14 @@ export async function alertsRoutes(app: FastifyInstance) {
     // push, later ones are grouped and summarised every window, a quiet window starts a new row, and the day
     // follows the family's zone. The producer's per-UTC-day key only recognises a lost-response retry now.
     if ((category === "web_threat" || category === "app_blocked") && !heldDuringSetup) {
+      let blockedDomains: string[] | undefined;
+      if (category === "web_threat" && !redactSite) {
+        const ruleSet = await prisma.ruleSet?.findUnique?.({
+          where: { childId },
+          select: { blockedDomains: true },
+        });
+        if (Array.isArray(ruleSet?.blockedDomains)) blockedDomains = ruleSet.blockedDomains;
+      }
       const result = await recordBlockedAttempt({
         childId,
         familyId: child.familyId,
@@ -847,6 +855,7 @@ export async function alertsRoutes(app: FastifyInstance) {
         body: redactSite ? GENERIC_WEB_THREAT_BODY : body,
         metadata: sanitizeAlertMetadata(safeMetadata) ?? {},
         siteNames: !redactSite,
+        blockedDomains,
         producerKey: dedupeKey ?? null,
         producerAttemptCount: attemptCount ?? null,
       });
