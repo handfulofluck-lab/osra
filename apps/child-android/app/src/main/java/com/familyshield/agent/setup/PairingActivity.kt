@@ -57,6 +57,11 @@ import com.familyshield.agent.ui.pairing.PermissionStepCopy
 import com.familyshield.agent.ui.pairing.RestrictedSettingsGuideCopy
 import com.familyshield.agent.ui.pairing.RoadmapCardCopy
 import com.familyshield.agent.ui.pairing.ScannedPairingReviewCopy
+import com.familyshield.agent.ui.pairing.SetupPinCopy
+import com.familyshield.agent.ui.pairing.SetupPinScreen
+import com.familyshield.agent.ui.pairing.SetupProtectCopy
+import com.familyshield.agent.ui.pairing.SetupProtectScreen
+import com.familyshield.agent.ui.pairing.SetupStage
 import com.familyshield.agent.ui.pairing.TransparencyCardCopy
 import com.familyshield.agent.ui.pairing.TransparencyItemCopy
 import com.familyshield.agent.ui.pairing.WelcomeCopy
@@ -376,7 +381,7 @@ class PairingActivity : ComponentActivity() {
         ) {
             askedForPreciseLocation = false
             awaitingExternalSetupReturn = true
-            runCatching { startActivity(grants.appInfoIntent()) }
+            runCatching { openSettingsPage(grants.appInfoIntent()) }
             return@registerForActivityResult
         }
         lifecycleScope.launch {
@@ -438,11 +443,13 @@ class PairingActivity : ComponentActivity() {
 
     private fun openNotificationSettings() {
         awaitingExternalSetupReturn = true
-        runCatching { startActivity(NotificationQuestion.settingsIntent(this)) }
+        runCatching { openSettingsPage(NotificationQuestion.settingsIntent(this)) }
     }
 
     private fun launchBackgroundLocationPermission() {
         awaitingExternalSetupReturn = true
+        // Android 11+ answers this request on a Settings page that stays open after the choice.
+        watchForReturn(OnboardingPolicy.Grant.LOCATION)
         TamperState.beginOwnPermissionPrompt()
         runCatching { backgroundLocationLauncher.launch(android.Manifest.permission.ACCESS_BACKGROUND_LOCATION) }
             .onFailure { TamperState.endOwnPermissionPrompt() }
@@ -964,6 +971,7 @@ class PairingActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         activityResumed = true
+        settingsReturnWatch?.cancel()
         // osra-security#143 (Codex): a dialog-style prompt pauses this screen without stopping it, so `onStart`
         // never runs on the way back. The age of the return is checked here too, before the flag is consumed.
         closeParentSettingsIfReturnIsStale()
@@ -1223,7 +1231,7 @@ class PairingActivity : ComponentActivity() {
                     title = getString(R.string.setup_welcome_title),
                     body = getString(R.string.setup_welcome_body),
                     start = getString(R.string.setup_welcome_start),
-                    stepBadge = if (c05) getString(R.string.c05_step_badge_1) else null,
+                    stage = if (c05) SetupStage.CHILD_PHONE else null,
                     transparencyCard = if (c05) buildTransparencyCard() else null,
                     roadmapCard = if (c05) {
                         RoadmapCardCopy(
@@ -1535,7 +1543,7 @@ class PairingActivity : ComponentActivity() {
         }
         val copy = PairingStepCopy(
             brandLabel = brand,
-            stepBadge = getString(R.string.c05_step_badge_2),
+            stage = SetupStage.CHILD_PHONE,
             title = getString(R.string.c05_pair_title),
             codeLabel = getString(R.string.c05_pair_code_label),
             codeHint = getString(R.string.c05_pair_code_hint),
@@ -1770,81 +1778,70 @@ class PairingActivity : ComponentActivity() {
         statusScreenShown = false
         activeGuidedStage = GuidedStage.SET_PIN
         guidedFirstRun = true
-        replaceWith {
-            addView(label(getString(R.string.title_brand_suffix, getString(R.string.pair_pin_title))))
-            addView(
-                label(getString(R.string.pair_pin_body)),
+        replaceWithCompose {
+            SetupPinScreen(
+                copy = SetupPinCopy(
+                    brandLabel = getString(R.string.brand_header),
+                    title = getString(R.string.pair_pin_title),
+                    body = getString(R.string.pair_pin_body),
+                    pinLabel = getString(R.string.pair_pin_label),
+                    repeatLabel = getString(R.string.pair_pin_repeat),
+                    hint = getString(R.string.pair_pin_hint),
+                    saveButton = getString(R.string.pair_pin_save),
+                ),
+                maxLength = ParentPin.MAX_LENGTH,
+                onSave = ::saveNewPin,
             )
-            val pin = editText("", InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_VARIATION_PASSWORD).apply {
-                hint = getString(R.string.pair_pin_hint)
-                filters = arrayOf(InputFilter.LengthFilter(ParentPin.MAX_LENGTH))
-            }
-            val again = editText("", InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_VARIATION_PASSWORD).apply {
-                hint = getString(R.string.pair_pin_repeat)
-                filters = arrayOf(InputFilter.LengthFilter(ParentPin.MAX_LENGTH))
-            }
-            val error = TextView(this@PairingActivity).apply { setTextColor(0xFFB00020.toInt()); visibility = View.GONE }
-            addView(labeled(getString(R.string.pair_pin_label), pin))
-            addView(labeled(getString(R.string.pair_pin_repeat), again))
-            addView(
-                Button(this@PairingActivity).apply {
-                    text = getString(R.string.pair_pin_save)
-                    setOnClickListener {
-                        val p = Digits.normalize(pin.text.toString())
-                        val reason = when (ParentPin.validationReason(p)) {
-                            ParentPin.ValidationReason.TOO_SHORT -> getString(
-                                R.string.pin_error_too_short,
-                                OnboardingPolicy.formatWesternInt(ParentPin.MIN_LENGTH),
-                            )
-                            ParentPin.ValidationReason.TOO_LONG -> getString(
-                                R.string.pin_error_too_long,
-                                OnboardingPolicy.formatWesternInt(ParentPin.MAX_LENGTH),
-                            )
-                            ParentPin.ValidationReason.DIGITS_ONLY -> getString(R.string.pin_error_digits_only)
-                            ParentPin.ValidationReason.ALL_SAME_DIGIT -> getString(R.string.pin_error_same_digit)
-                            ParentPin.ValidationReason.WEAK_PIN -> getString(R.string.pin_error_weak)
-                            null -> if (p != Digits.normalize(again.text.toString())) getString(R.string.pair_pin_mismatch) else null
-                        }
-                        if (reason != null) {
-                            error.text = reason
-                            error.visibility = View.VISIBLE
-                            return@setOnClickListener
-                        }
-                        val deviceId = settings.deviceIdSync()
-                        val tellParents = !pairedInThisVisit
-                        val note = if (tellParents) ParentPinSetReport.prepare(this@PairingActivity, deviceId) else null
-                        val result = if (tellParents && note == null) {
-                            ParentPinStore.SetFirstResult.WRITE_FAILED
-                        } else {
-                            pinStore.setFirst(p, deviceId, SetupCompletionStore.isCompletedForDevice(this@PairingActivity, deviceId))
-                        }
-                        if (result != ParentPinStore.SetFirstResult.SAVED && tellParents) {
-                            ParentPinSetReport.discard(this@PairingActivity)
-                        }
-                        if (result == ParentPinStore.SetFirstResult.UNREADABLE) {
-                            showTemporarilyUnavailableRetry()
-                            return@setOnClickListener
-                        }
-                        if (result == ParentPinStore.SetFirstResult.WRITE_FAILED) {
-                            error.text = getString(R.string.pairing_secure_store_failed)
-                            error.visibility = View.VISIBLE
-                            return@setOnClickListener
-                        }
-                        if (result == ParentPinStore.SetFirstResult.ALREADY_SET) {
-                            requirePin(TamperGuardActivity.REASON_ALREADY_SET) { showProtectionSetup() }
-                            return@setOnClickListener
-                        }
-                        note?.let { ParentPinSetReport.saved(this@PairingActivity, it) }
-                        if (OnboardingPolicy.canComplete(currentOnboardingRows())) {
-                            SetupCompletionStore.markCompleted(this@PairingActivity, settings.deviceIdSync())
-                        }
-                        showProtectionSetup()
-                    }
-                },
-            )
-            addView(error)
         }
         pinPageShown = true
+    }
+
+    /** Saves the PIN and moves on, or returns why it was refused. */
+    private fun saveNewPin(typed: String, repeated: String): String? {
+        val p = Digits.normalize(typed)
+        val reason = when (ParentPin.validationReason(p)) {
+            ParentPin.ValidationReason.TOO_SHORT -> getString(
+                R.string.pin_error_too_short,
+                OnboardingPolicy.formatWesternInt(ParentPin.MIN_LENGTH),
+            )
+            ParentPin.ValidationReason.TOO_LONG -> getString(
+                R.string.pin_error_too_long,
+                OnboardingPolicy.formatWesternInt(ParentPin.MAX_LENGTH),
+            )
+            ParentPin.ValidationReason.DIGITS_ONLY -> getString(R.string.pin_error_digits_only)
+            ParentPin.ValidationReason.ALL_SAME_DIGIT -> getString(R.string.pin_error_same_digit)
+            ParentPin.ValidationReason.WEAK_PIN -> getString(R.string.pin_error_weak)
+            null -> if (p != Digits.normalize(repeated)) getString(R.string.pair_pin_mismatch) else null
+        }
+        if (reason != null) return reason
+        val deviceId = settings.deviceIdSync()
+        val tellParents = !pairedInThisVisit
+        val note = if (tellParents) ParentPinSetReport.prepare(this@PairingActivity, deviceId) else null
+        val result = if (tellParents && note == null) {
+            ParentPinStore.SetFirstResult.WRITE_FAILED
+        } else {
+            pinStore.setFirst(p, deviceId, SetupCompletionStore.isCompletedForDevice(this@PairingActivity, deviceId))
+        }
+        if (result != ParentPinStore.SetFirstResult.SAVED && tellParents) {
+            ParentPinSetReport.discard(this@PairingActivity)
+        }
+        if (result == ParentPinStore.SetFirstResult.UNREADABLE) {
+            showTemporarilyUnavailableRetry()
+            return null
+        }
+        if (result == ParentPinStore.SetFirstResult.WRITE_FAILED) {
+            return getString(R.string.pairing_secure_store_failed)
+        }
+        if (result == ParentPinStore.SetFirstResult.ALREADY_SET) {
+            requirePin(TamperGuardActivity.REASON_ALREADY_SET) { showProtectionSetup() }
+            return null
+        }
+        note?.let { ParentPinSetReport.saved(this@PairingActivity, it) }
+        if (OnboardingPolicy.canComplete(currentOnboardingRows())) {
+            SetupCompletionStore.markCompleted(this, settings.deviceIdSync())
+        }
+        showProtectionSetup()
+        return null
     }
 
     /** ADR-0010 step 2: activate Device Admin (uninstall needs the PIN from then on; remote lock works). */
@@ -1857,14 +1854,15 @@ class PairingActivity : ComponentActivity() {
             showComplete()
             return
         }
-        replaceWith {
-            addView(label(getString(R.string.setup_protect_title)))
-            addView(label(getString(R.string.setup_protect_body)))
-            addView(
-                Button(this@PairingActivity).apply {
-                    text = getString(R.string.setup_activate_admin)
-                    setOnClickListener { launchAdminSheet() }
-                },
+        replaceWithCompose {
+            SetupProtectScreen(
+                copy = SetupProtectCopy(
+                    brandLabel = getString(R.string.brand_header),
+                    title = getString(R.string.setup_protect_title),
+                    paragraphs = listOf(getString(R.string.setup_protect_body)),
+                    primaryButton = getString(R.string.setup_activate_admin),
+                ),
+                onPrimary = { launchAdminSheet() },
             )
         }
     }
@@ -1878,31 +1876,24 @@ class PairingActivity : ComponentActivity() {
         statusScreenShown = false
         activeGuidedStage = GuidedStage.STALE_KNOX_ADMIN
         val message = AdminEnrolmentMessages.resForOutcome(EnrolmentOutcome.STALE_KNOX_ADMIN) ?: return
-        replaceWith {
-            addView(
-                label(getString(R.string.title_brand_suffix, getString(message.titleRes))).apply {
-                    setTextColor(0xFFB00020.toInt())
-                },
-            )
-            addView(label(getString(message.bodyRes)))
-            addView(label(message.recovery))
-            addView(
-                Button(this@PairingActivity).apply {
-                    text = getString(message.actionRes)
-                    setOnClickListener { openDeviceAdminSettings() }
-                },
-            )
-            addView(
-                Button(this@PairingActivity).apply {
-                    text = getString(R.string.setup_try_activate_again)
-                    setOnClickListener { launchAdminSheet() }
-                },
-            )
-            addView(
-                Button(this@PairingActivity).apply {
-                    text = getString(R.string.setup_continue_without)
-                    setOnClickListener {
-                        if (settings.isSignAndUploadAllowedSync()) showComplete() else showForm()
+        replaceWithCompose {
+            SetupProtectScreen(
+                copy = SetupProtectCopy(
+                    brandLabel = getString(R.string.brand_header),
+                    title = getString(message.titleRes),
+                    paragraphs = listOf(getString(message.bodyRes), message.recovery),
+                    primaryButton = getString(message.actionRes),
+                    secondaryButtons = listOf(
+                        getString(R.string.setup_try_activate_again),
+                        getString(R.string.setup_continue_without),
+                    ),
+                    isProblem = true,
+                ),
+                onPrimary = { openDeviceAdminSettings() },
+                onSecondary = { index ->
+                    when (index) {
+                        0 -> launchAdminSheet()
+                        else -> if (settings.isSignAndUploadAllowedSync()) showComplete() else showForm()
                     }
                 },
             )
@@ -2228,6 +2219,21 @@ class PairingActivity : ComponentActivity() {
                 else -> null
             },
             checklistLabel = getString(R.string.setup_checklist_button),
+            stage = when {
+                !firstRun -> null
+                settings.isSignAndUploadAllowedSync() -> SetupStage.FINISH
+                else -> SetupStage.CHILD_PHONE
+            },
+            // The Full test builds play a whole guide instead. Usage access has none: OSRA's own page about app
+            // information comes next there (#442), not the one with the switch.
+            nextPageSwitch = if (
+                !BuildConfig.PERMISSION_GUIDE_ENABLED && !row.granted && !overlayPart2 && g == OnboardingPolicy.Grant.OVERLAY
+            ) {
+                getString(R.string.setup_next_page_switch)
+            } else {
+                null
+            },
+            appName = getString(R.string.app_name),
         )
         replaceWithCompose {
             OnboardingPermissionStepScreen(
@@ -2236,7 +2242,7 @@ class PairingActivity : ComponentActivity() {
                 onOpenAppInfo = if (restrictedGuide != null) {
                     {
                         awaitingExternalSetupReturn = true
-                        runCatching { startActivity(grants.appInfoIntent()) }
+                        runCatching { openSettingsPage(grants.appInfoIntent()) }
                     }
                 } else {
                     null
@@ -2335,8 +2341,10 @@ class PairingActivity : ComponentActivity() {
     /** #442: what Agree opens. Called only with a topic the person has just agreed to. */
     private fun openAfterAgreement(topic: DisclosureTopic) {
         when (topic) {
-            DisclosureTopic.ACCESSIBILITY ->
+            DisclosureTopic.ACCESSIBILITY -> {
+                watchForReturn(OnboardingPolicy.Grant.ACCESSIBILITY)
                 grants.fixIntent(OnboardingPolicy.Grant.ACCESSIBILITY)?.let(::launchAccessibilitySettings)
+            }
             DisclosureTopic.APP_INFO -> {
                 val noPairing = hasNoPairing()
                 if (!AppInfoSharing.answerCounts(disclosureOpenedWithoutPairing, noPairing)) {
@@ -2349,8 +2357,8 @@ class PairingActivity : ComponentActivity() {
                     onPermissionOrActionReturned()
                 } else {
                     grants.fixIntent(OnboardingPolicy.Grant.USAGE_ACCESS)?.let { intent ->
-                        awaitingExternalSetupReturn = true
-                        runCatching { startActivity(intent) }
+                        watchForReturn(OnboardingPolicy.Grant.USAGE_ACCESS)
+                        launchUsageAccessSettings(intent)
                     }
                 }
             }
@@ -2384,9 +2392,10 @@ class PairingActivity : ComponentActivity() {
             OnboardingPolicy.Grant.DEVICE_ADMIN -> launchAdminSheet()
             OnboardingPolicy.Grant.NOTIFICATIONS -> requestNotifications()
             OnboardingPolicy.Grant.BATTERY -> {
+                watchForReturn(g)
                 awaitingExternalSetupReturn = true
                 val plan = grants.planBatteryLaunch()
-                val primaryLaunched = runCatching { startActivity(plan.primaryIntent) }.isSuccess
+                val primaryLaunched = runCatching { openSettingsPage(plan.primaryIntent) }.isSuccess
                 if (MiuiAutostartPolicy.shouldRecordBatterySaverOpened(
                         manufacturer = Build.MANUFACTURER,
                         step = plan.evaluation.nextStep,
@@ -2397,14 +2406,82 @@ class PairingActivity : ComponentActivity() {
                     MiuiAutostartPolicy.recordBatterySaverOpened(this, plan.miuiOemBatteryComponent)
                 } else if (!primaryLaunched && plan.fallbackIntent != null) {
                     if (plan.isMiuiOemBatteryScreen) MiuiAutostartPolicy.batterySaverScreenDidNotOpen(this)
-                    runCatching { startActivity(plan.fallbackIntent) }
+                    runCatching { openSettingsPage(plan.fallbackIntent) }
                 }
             }
             else -> grants.fixIntent(g)?.let { intent ->
+                watchForReturn(g)
                 awaitingExternalSetupReturn = true
-                runCatching { startActivity(intent) }
+                runCatching { openSettingsPage(intent) }
             }
         }
+    }
+
+    /** Every Settings page of the setup opens here. See [SettingsReturnPolicy.startsSettingsAfresh]. */
+    private fun openSettingsPage(intent: Intent) {
+        if (SettingsReturnPolicy.startsSettingsAfresh(paired = settings.isManagedWhenAlreadyActiveSync(), action = intent.action)) {
+            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
+        }
+        startActivity(intent)
+    }
+
+    private var settingsReturnWatch: kotlinx.coroutines.Job? = null
+    private var usageDirectTried = false
+
+    /** First run: brings OSRA Kids back once [g] is on. See [SettingsReturnPolicy]; stopped by the next resume. */
+    private fun watchForReturn(g: OnboardingPolicy.Grant) {
+        settingsReturnWatch?.cancel()
+        // The overlay step has a second half on Xiaomi; coming back after the first one shows it.
+        val isOn = {
+            when (g) {
+                OnboardingPolicy.Grant.OVERLAY -> Settings.canDrawOverlays(this)
+                OnboardingPolicy.Grant.BATTERY -> grants.batteryIgnoringOptimizations()
+                else -> grants.isGranted(g)
+            }
+        }
+        val watch = SettingsReturnPolicy.shouldWatch(
+            g,
+            paired = settings.isManagedWhenAlreadyActiveSync(),
+            alreadyGranted = isOn(),
+            manufacturer = Build.MANUFACTURER,
+            brand = Build.BRAND,
+        )
+        if (!watch) return
+        settingsReturnWatch = lifecycleScope.launch {
+            val until = SystemClock.elapsedRealtime() + SettingsReturnPolicy.WATCH_MS
+            while (SystemClock.elapsedRealtime() < until) {
+                kotlinx.coroutines.delay(SettingsReturnPolicy.POLL_MS)
+                if (activityResumed || !isOn()) continue
+                runCatching {
+                    startActivity(
+                        Intent(this@PairingActivity, PairingActivity::class.java).addFlags(
+                            Intent.FLAG_ACTIVITY_NEW_TASK or
+                                Intent.FLAG_ACTIVITY_CLEAR_TOP or
+                                Intent.FLAG_ACTIVITY_SINGLE_TOP,
+                        ),
+                    )
+                }.onFailure { android.util.Log.w("PairingActivity", "could not return from Settings", it) }
+                return@launch
+            }
+        }
+    }
+
+    /** Opens "Usage access" at OSRA Kids where the phone can, else (or if that page is missing) at the list. */
+    private fun launchUsageAccessSettings(list: Intent) {
+        awaitingExternalSetupReturn = true
+        val direct = SettingsReturnPolicy.opensUsageAccessDirectly(
+            sdkInt = Build.VERSION.SDK_INT,
+            manufacturer = Build.MANUFACTURER,
+            brand = Build.BRAND,
+            guideEnabled = BuildConfig.PERMISSION_GUIDE_ENABLED,
+            directTriedBefore = usageDirectTried,
+        )
+        if (direct) {
+            usageDirectTried = true
+            val own = Intent(list).setData(android.net.Uri.fromParts("package", packageName, null))
+            if (runCatching { openSettingsPage(own) }.isSuccess) return
+        }
+        runCatching { openSettingsPage(list) }
     }
 
     /**
@@ -2419,7 +2496,7 @@ class PairingActivity : ComponentActivity() {
             fallback = AccessibilitySettingsIntent.fallbackAction(intent.action.orEmpty())?.let { action ->
                 Intent(action).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             },
-            launch = { startActivity(it) },
+            launch = ::openSettingsPage,
         )
         outcome.primaryFailure?.let {
             android.util.Log.w("PairingActivity", "primary accessibility settings launch failed", it)
@@ -3590,7 +3667,7 @@ class PairingActivity : ComponentActivity() {
         val callSmsDone = BuildConfig.CAPTURE_CALL_SMS && callSmsGranted
         val copy = FamilyAgreementCopy(
             brandLabel = brand,
-            stepBadge = getString(R.string.c05_step_badge_3),
+            stage = SetupStage.FINISH,
             title = getString(R.string.c05_agreement_title),
             body = getString(R.string.c05_agreement_body),
             progressLine = progressLine(rows),
