@@ -83,6 +83,13 @@ object SosDeliveryPolicy {
     }
 
     /**
+     * Gap to the next second wake-up after an attempt that was not a link of the timed chain. The stored retry index
+     * stands still while the timed job is late, so the time since the tap makes these gaps grow to the same cap.
+     */
+    fun wakeGapMs(sinceTapMs: Long): Long =
+        if (sinceTapMs < 0) PERSISTENT_MAX_DELAY_MS else sinceTapMs.coerceIn(PERSISTENT_FIRST_DELAY_MS, PERSISTENT_MAX_DELAY_MS)
+
+    /**
      * True while the SOS is still worth sending. [ageMs] comes from [SosAlertCodec.Queued.ageMs], never from the date
      * alone. A clock set backwards gives a negative age: that is fresh, never expired.
      */

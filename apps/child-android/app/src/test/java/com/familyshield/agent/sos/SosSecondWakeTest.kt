@@ -140,4 +140,70 @@ class SosSecondWakeTest {
         wake("a")
         assertTrue(sent.isEmpty())
     }
+
+    @Test
+    fun `each failed attempt moves the one alarm to the next attempt`() {
+        SosPendingStore.save(context, queued("a"))
+        SosReconnect.armSecondWake("a")
+        for (gap in listOf(10_000L, 20_000L, 60_000L)) {
+            SosSecondWake.moveToNext(context, queued("a"), gap, nowMs = 1L)
+            assertEquals(gap - 500L, alarms.single().triggerAtTime - SystemClock.elapsedRealtime())
+        }
+    }
+
+    @Test
+    fun `half an hour after the press only the timed jobs go on`() {
+        SosPendingStore.save(context, queued("a"))
+        val window = SosDeliveryPolicy.PERSISTENT_FRESH_WINDOW_MS
+        SosSecondWake.moveToNext(context, queued("a"), 60_000L, nowMs = 1L + window)
+        assertTrue(alarms.isEmpty())
+        SosSecondWake.moveToNext(context, queued("a"), 60_000L, nowMs = window)
+        assertEquals(1, alarms.size)
+    }
+
+    @Test
+    fun `a date that jumps forward does not take the alarm from a fresh SOS`() {
+        android.provider.Settings.Global.putInt(context.contentResolver, android.provider.Settings.Global.BOOT_COUNT, 3)
+        val fresh = queued("a").copy(tap = SosTap.now(context)!!)
+        SosPendingStore.save(context, fresh)
+        SosSecondWake.moveToNext(context, fresh, 60_000L, nowMs = 1L + 48L * 60L * 60_000L)
+        assertEquals(1, alarms.size)
+    }
+
+    @Test
+    fun `the SOS ended while an attempt was failing - no alarm is left`() {
+        SosPendingStore.save(context, queued("a"))
+        SosReconnect.armSecondWake("a")
+        SosPendingStore.remove(context, "a")
+        SosReconnect.finish("a", delivered = true)
+        SosSecondWake.moveToNext(context, queued("a"), 20_000L, nowMs = 1L)
+        assertTrue(alarms.isEmpty())
+    }
+
+    @Test
+    fun `moving the alarm of one press leaves the other press its own`() {
+        listOf("sos:Aa", "sos:BB").forEach { SosPendingStore.save(context, queued(it)); SosReconnect.armSecondWake(it) }
+        SosSecondWake.moveToNext(context, queued("sos:Aa"), 60_000L, nowMs = 1L)
+        assertEquals(
+            mapOf("sos:Aa" to 59_500L, "sos:BB" to 9_500L),
+            alarms.associate {
+                shadowOf(it.operation).savedIntent.data?.schemeSpecificPart to it.triggerAtTime - SystemClock.elapsedRealtime()
+            },
+        )
+    }
+
+    @Test
+    fun `the timed job ran during its head start - the alarm sends nothing more`() = runBlocking {
+        SosPendingStore.save(context, queued("a"))
+        wake("a", whileWaiting = { SosPendingStore.advance(context, queued("a", retryIndex = 1)) })
+        assertTrue(sent.isEmpty())
+    }
+
+    @Test
+    fun `gaps after a second wake-up grow with the time since the press`() {
+        assertEquals(
+            listOf(10_000L, 13_000L, 26_000L, 60_000L, 60_000L, 60_000L),
+            listOf(500L, 13_000L, 26_000L, 60_000L, 900_000L, -5_000L).map(SosDeliveryPolicy::wakeGapMs),
+        )
+    }
 }
