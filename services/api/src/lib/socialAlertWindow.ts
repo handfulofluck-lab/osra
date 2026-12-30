@@ -1175,9 +1175,10 @@ export async function showLateRead(input: LateReadInput): Promise<boolean> {
     const [writer, before] = [normalizeSocialDirection(input.flaggedDirection), normalizeSocialDirection(event.direction)];
     if (writer && before && writer !== before) continue;
     if (SOCIAL_SEVERITY_RANK[input.severity] > SOCIAL_SEVERITY_RANK[normalizeSocialSeverity(event.severity)]) continue;
+    // The column holds UTC without a zone, so the bound is turned into the same, whatever zone the session is in.
     const [alert] = await prisma.$queryRaw<Alert[]>`
       SELECT * FROM "Alert"
-      WHERE "childId" = ${input.childId} AND "lastActivityAt" >= ${new Date(event.createdAt.getTime() - LATE_READ_SLACK_MS)}
+      WHERE "childId" = ${input.childId} AND "lastActivityAt" >= ${new Date(event.createdAt.getTime() - LATE_READ_SLACK_MS)}::timestamptz AT TIME ZONE 'UTC'
         AND "category" IN ('social_concern', 'gaming_chat') AND NOT "heldDuringSetup"
         AND "metadata"->'sourceEventIds' @> ${JSON.stringify([event.id])}::jsonb
       ORDER BY "createdAt" DESC LIMIT 1`;

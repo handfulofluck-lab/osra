@@ -20,6 +20,9 @@ if (target && (!["127.0.0.1", "localhost", "::1"].includes(target.hostname) ||
   throw new Error("The late read tests require a dedicated, trust-only osra_test_* database on loopback");
 }
 if (target) target.searchParams.set("schema", SCHEMA);
+// Every row here runs in a session that is not in UTC, as docs/TESTING.md asks for: a lookup that compares a column without a
+// zone with a bare instant then misses the alert (Codex on #2557).
+if (target) target.searchParams.set("options", "-c TimeZone=Asia/Dubai");
 const schemaUrl = target?.toString() ?? "";
 
 vi.mock("../src/db.js", async () => {
@@ -158,6 +161,11 @@ describeDatabase("a chat that is opened late is shown, and doesn't notify again 
     device = { id: row.id, secret };
     pushes = 0;
     setPushProviders([{ platform: "android", send: async () => { pushes += 1; return { ok: true }; } }]);
+  });
+
+  it("runs in a session that is not in UTC", async () => {
+    // Mutant: the bound without `AT TIME ZONE 'UTC'`. This row keeps the others from passing in UTC unseen.
+    expect(await prisma.$queryRaw`SHOW timezone`).toEqual([{ TimeZone: "Asia/Dubai" }]);
   });
 
   it("puts the line into the first alert, unread and without a notification or a summary", async () => {
