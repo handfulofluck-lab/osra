@@ -133,16 +133,16 @@ class TamperAlertWorker(context: Context, params: WorkerParameters) : CoroutineW
             )
         }
         val guardWindow = guardWindow()
-        val adminRemovedAtMs = if (type == TYPE_ADMIN_REMOVED) adminRemovedAtMs() else 0L
+        val adminRemoved = if (type == TYPE_ADMIN_REMOVED) adminRemovedOfThisJob() else null
         val dedupeKey = dedupeKeyFor(
             type = type,
             deviceId = deviceId,
             guardWindow = guardWindow,
             app = app,
             layout = layout,
-            // Never adminRemovedAtMs(): its fallback is the time of a removed admin, which is not this event's.
+            // Never the one of adminRemovedOfThisJob(): its fallback is the time of a removed admin, which is not this event's.
             eventAtMs = inputData.getLong(KEY_EVENT_AT_MS, 0L),
-            adminRemovedAtMs = adminRemovedAtMs,
+            adminRemovedAtMs = adminRemoved?.atMs ?: 0L,
             // #792 B1: the count is part of the lockout key, so attempt N+1 is posted and a WorkManager retry of
             // attempt N is not.
             attemptCount = inputData.getInt(KEY_ATTEMPT_COUNT, 0),
@@ -217,7 +217,7 @@ class TamperAlertWorker(context: Context, params: WorkerParameters) : CoroutineW
                 }
             }
             // Only for the event of this job: another one may have been noted while it was being sent.
-            if (type == TYPE_ADMIN_REMOVED) TamperState.adminRemovedDone(applicationContext, adminRemovedAtMs)
+            adminRemoved?.let { TamperState.adminRemovedDone(applicationContext, it) }
             Result.success()
         } catch (e: Exception) {
             Log.w(TAG, "tamper alert '$type' failed; retrying", e)
@@ -247,7 +247,7 @@ class TamperAlertWorker(context: Context, params: WorkerParameters) : CoroutineW
 
     /** Otherwise the 60-second check would queue the same alert again and again, only to have it dropped here. */
     private fun forgetAdminDisabledOfAnotherPairing(type: String) {
-        if (type == TYPE_ADMIN_REMOVED) TamperState.adminRemovedDone(applicationContext, inputData.getLong(KEY_EVENT_AT_MS, 0L))
+        if (type == TYPE_ADMIN_REMOVED) TamperState.adminRemovedDone(applicationContext, eventOfThisJob())
     }
 
     /**
@@ -298,16 +298,20 @@ class TamperAlertWorker(context: Context, params: WorkerParameters) : CoroutineW
      * re-enable (`onEnabled`) cannot redirect a late retry to a different key; the persisted value
      * is the fallback, and a tier drop observed without `onDisabled` stamps itself now.
      */
-    private fun adminRemovedAtMs(): Long {
-        val fromInput = inputData.getLong(KEY_EVENT_AT_MS, 0L)
-        if (fromInput > 0L) return fromInput
-        val own = AdminRemovedEvent(
-            atMs = System.currentTimeMillis(),
-            originDeviceId = inputData.getString(KEY_ORIGIN_DEVICE_ID),
-            originTag = AlertPairing.tagOf(tags),
-        )
-        return TamperState.adminRemovedOr(applicationContext, own).atMs
+    private fun adminRemovedOfThisJob(): AdminRemovedEvent {
+        val event = eventOfThisJob()
+        if (event.atMs > 0L) return event
+        // Only the time is taken from what is written down, so an event of another pairing isn't ended here.
+        val now = event.copy(atMs = System.currentTimeMillis())
+        return event.copy(atMs = TamperState.adminRemovedOr(applicationContext, now).atMs)
     }
+
+    /** Time, device id and tag as the job was given them. */
+    private fun eventOfThisJob() = AdminRemovedEvent(
+        atMs = inputData.getLong(KEY_EVENT_AT_MS, 0L),
+        originDeviceId = inputData.getString(KEY_ORIGIN_DEVICE_ID),
+        originTag = AlertPairing.tagOf(tags),
+    )
 
     /** Retry decision for a failed [TamperAlertWorker] attempt (osra-security#149). */
     internal enum class RetryAction {
@@ -914,7 +918,7 @@ class TamperAlertWorker(context: Context, params: WorkerParameters) : CoroutineW
                     )
                 }
             }
-            TamperState.adminRemovedDone(appContext, event.atMs)
+            TamperState.adminRemovedDone(appContext, event)
             if (posted) Log.i(TAG, "admin-removed tamper alert sent directly from onDisabled")
             return posted
         }

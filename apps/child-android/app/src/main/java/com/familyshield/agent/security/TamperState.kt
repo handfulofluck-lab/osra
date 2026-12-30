@@ -111,9 +111,9 @@ object TamperState {
             adminRemovedOr(context, AdminRemovedEvent(nowMs, originDeviceId = null, originTag = null))
         }
 
-    /** Nothing is left to do for the event of [atMs]. A newer one stays "still to be sent". */
-    internal fun adminRemovedDone(context: Context, atMs: Long) = synchronized(ADMIN_REMOVED_LOCK) {
-        if (atMs > 0L && prefs(context).getLong(KEY_ADMIN_DISABLED_AT_MS, 0L) == atMs) {
+    /** Nothing is left to do for [event]. Any other one stays "still to be sent". */
+    internal fun adminRemovedDone(context: Context, event: AdminRemovedEvent) = synchronized(ADMIN_REMOVED_LOCK) {
+        if (readAdminRemoved(context) == event) {
             prefs(context).edit().putBoolean(KEY_ADMIN_DISABLED_PENDING, false).apply()
         }
     }

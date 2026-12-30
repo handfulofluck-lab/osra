@@ -534,6 +534,19 @@ class RemovedAndPairedAgainTest {
         assertEquals(listOf(5, 6).map { "child-dev-A dev-A|device_admin_removed|$it" }, alerts.posts)
     }
 
+    // Mutants: compare only the time; leave out the device id; leave out the tag.
+    @Test
+    fun `an event with the same time but another origin is not ended with it`() {
+        val ended = AdminRemovedEvent(5L, "dev-A", "first")
+        for (other in listOf(ended.copy(atMs = 6L), ended.copy(originDeviceId = "dev-B"), ended.copy(originTag = "second"), AdminRemovedEvent(5L, null, null))) {
+            TamperState.noteAdminRemoved(context, other)
+            TamperState.adminRemovedDone(context, ended)
+            assertEquals("still to be sent", other, TamperState.pendingAdminRemoved(context))
+            TamperState.adminRemovedDone(context, other)
+            assertNull("its own end", TamperState.pendingAdminRemoved(context))
+        }
+    }
+
     @Test
     fun `an event read after a restart is the one that was written down, with its pairing`() = runBlocking {
         val alerts = AdminAlerts(Phone(realSave = true).start())

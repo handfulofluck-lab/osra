@@ -13,7 +13,7 @@ import org.junit.Test
  * branch or the uncapped retry failed no test. These do.
  *
  * Mutants: drop the unbind branch from [TamperAlertWorker.dedupeKeyFor] → [the unbind key is the moment of the
- * unbind]; use `adminRemovedAtMs()` for it → same row; drop the unbind exemption from [TamperAlertWorker.shouldRetry]
+ * unbind]; use `adminRemovedOfThisJob()` for it → same row; drop the unbind exemption from [TamperAlertWorker.shouldRetry]
  * → [the unbind alert never gives up]; make it always true → [an ordinary alert still gives up after five tries].
  */
 class TamperAlertWorkerPolicyTest {

@@ -206,7 +206,7 @@ class DirectAlertGateTest {
         assertEquals("both checks read the note once", 2, service.split("TamperState.pendingAdminRemoved(this)").size - 1)
         val worker = source("security/TamperAlertWorker.kt")
         assertTrue(worker.contains("enqueue(origin = event.origin, context = context, type = TYPE_ADMIN_REMOVED, eventAtMs = event.atMs)"))
-        assertTrue("the queued job ends only its own event", worker.contains("adminRemovedDone(applicationContext, adminRemovedAtMs)"))
+        assertTrue("the queued job ends only its own event", worker.contains("adminRemoved?.let { TamperState.adminRemovedDone(applicationContext, it) }"))
         val job = worker.substringAfter("private suspend fun doWorkInternal()").substringBefore("SetupCompletionStore")
         assertEquals("a note of another pairing isn't queued again", 2, job.split("forgetAdminDisabledOfAnotherPairing(type)").size - 1)
     }
