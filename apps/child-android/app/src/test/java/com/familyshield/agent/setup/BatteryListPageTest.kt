@@ -51,17 +51,20 @@ class BatteryListPageTest {
         pkg: String = "com.android.settings",
         list: BatteryListPage? = page,
         texts: List<String> = listOf("Battery optimization", "Clock"),
+        afterPin: Boolean = false,
+        admin: Boolean = true,
     ) = TamperScreenPolicy.classify(
         packageName = pkg,
         texts = texts,
         agentLabel = "OSRA Kids",
         adminLabel = "OSRA",
         agentPackage = context.packageName,
-        ourAdminActive = true,
+        ourAdminActive = admin,
         windowClass = windowClass,
         ourSpecialAccess = if (held) setOf(TamperScreenPolicy.SpecialAccess.BATTERY) else emptySet(),
         windowTitle = title,
         batteryList = list,
+        batteryPagesOpen = afterPin,
     )
 
     private fun phoneAnswers(
@@ -116,6 +119,48 @@ class BatteryListPageTest {
             }
         }
         assertEquals("how much each app used", TamperScreen.NONE, screen(general, "Battery usage", texts = listOf("OSRA Kids", "Optimized", "3%")))
+    }
+
+    private val withForceStop = listOf("OSRA Kids", "Unrestricted", "Optimized", "Restricted", "Force stop", "Uninstall")
+
+    // Mutants: ignore the PIN; open the pages of other apps' settings too; forget OSRA's name.
+    @Test fun `in the way out, the battery pages don't ask a second time`() {
+        for (held in listOf(false, true)) {
+            assertNotEquals("without the PIN", TamperScreen.NONE, screen(general, "Battery", held, texts = withForceStop, admin = false))
+            assertEquals(TamperScreen.NONE, screen(general, "Battery", held, texts = withForceStop, afterPin = true, admin = false))
+            for ((type, title) in listOf(upTo13 to null, from14 to null, general to "App battery usage")) {
+                assertEquals("$type", TamperScreen.NONE, screen(type, title, held, afterPin = true, admin = false))
+            }
+        }
+    }
+
+    /** Texts and classes read on a Galaxy A33 with Android 16 in English (UK), 31 Dec 2026. */
+    @Test fun `in the way out, a Galaxy's battery page doesn't ask, right after the tap and later`() {
+        val galaxy = page.copy(windowClass = from14, names = setOf("manage battery usage"), choices = setOf("unrestricted", "optimised"))
+        val texts = listOf(
+            "Navigate up", "Battery", "OSRA Kids", "Version 0.2.0",
+            "Unrestricted", "Allow this app to use battery in the background without restrictions. This may reduce your battery life.",
+            "Optimised", "Optimise based on your usage of this app. Recommended for most apps.",
+            "Restricted", "Restrict battery usage while this app is running in the background.",
+            "Uninstall", "Force stop",
+        )
+        for (type in listOf(null, general)) {
+            assertEquals(TamperScreen.APP_INFO, screen(type, "Battery", held = false, list = galaxy, texts = texts, admin = false))
+            assertEquals(TamperScreen.NONE, screen(type, "Battery", held = false, list = galaxy, texts = texts, afterPin = true, admin = false))
+        }
+    }
+
+    // Mutants: any page that says "Unrestricted"; any page of Settings; a phone that can't answer opens everything.
+    @Test fun `in the way out, everything next to the battery pages asks as always`() {
+        val appInfo = listOf("OSRA Kids", "Battery", "Unrestricted", "Force stop", "Uninstall")
+        assertEquals(TamperScreen.APP_INFO, screen(general, "App info", held = false, texts = appInfo, afterPin = true, admin = false))
+        for (type in listOf("InstalledAppDetails", "AppInfoDashboardActivity", "UninstallerActivity", "SecAccessibilityDetailsActivity", "SecDeviceAdminAdd")) {
+            for (title in listOf("Battery", "App battery usage")) {
+                assertNotEquals(type, TamperScreen.NONE, screen("com.android.settings.$type", title, held = false, texts = withForceStop, afterPin = true))
+            }
+        }
+        assertEquals(TamperScreen.UNINSTALL, screen(null, null, pkg = "com.google.android.packageinstaller", texts = listOf("OSRA Kids", "Do you want to uninstall this app?"), afterPin = true))
+        assertEquals("the phone can't say", TamperScreen.APP_INFO, screen(general, "Battery", held = false, list = null, texts = withForceStop, afterPin = true, admin = false))
     }
 
     // Mutant: look at the title before the app.
@@ -201,5 +246,7 @@ class BatteryListPageTest {
         val asked = "batteryList = com.familyshield.agent.setup.BatteryListPage.of(this)"
         assertTrue(asked in shared && "windowTitle = runCatching { window.title }.getOrNull()" in shared)
         assertTrue(asked in service.replace(shared, "") && "windowTitle = windowTitle" in service)
+        val afterPin = "batteryPagesOpen = com.familyshield.agent.setup.BatteryWayOut.pagesOpen(this)"
+        assertTrue("only a window that has the whole screen", afterPin in service && afterPin !in shared)
     }
 }

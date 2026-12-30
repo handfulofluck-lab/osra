@@ -2866,6 +2866,7 @@ class AccessibilityMonitorService : AccessibilityService() {
             ownPermissionPromptPending = TamperState.hasPendingOwnPermissionPrompt(),
             windowTitle = windowTitle,
             batteryList = com.familyshield.agent.setup.BatteryListPage.of(this),
+            batteryPagesOpen = com.familyshield.agent.setup.BatteryWayOut.pagesOpen(this),
         )
         val screen = classification.screen
         if (screen == TamperScreen.PRIVATE_DNS && !com.familyshield.agent.vpn.VpnState.isEnabled(this)) {

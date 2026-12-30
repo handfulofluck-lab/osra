@@ -436,6 +436,7 @@ object TamperScreenPolicy {
         ownPermissionPromptPending: Boolean = false,
         windowTitle: CharSequence? = null,
         batteryList: BatteryListPage? = null,
+        batteryPagesOpen: Boolean = false,
     ): TamperScreen = classifyWithReason(
         packageName = packageName,
         texts = texts,
@@ -452,6 +453,7 @@ object TamperScreenPolicy {
         ownPermissionPromptPending = ownPermissionPromptPending,
         windowTitle = windowTitle,
         batteryList = batteryList,
+        batteryPagesOpen = batteryPagesOpen,
     ).screen
 
     /**
@@ -487,6 +489,8 @@ object TamperScreenPolicy {
         windowTitle: CharSequence? = null,
         /** ADR-0098: what the phone itself says about its battery list. */
         batteryList: BatteryListPage? = null,
+        /** The parent is in the battery way out after the PIN: see `BatteryWayOut.pagesOpen`. */
+        batteryPagesOpen: Boolean = false,
     ): TamperClassification {
         val none = TamperClassification(TamperScreen.NONE)
         if (packageName == VPN_DIALOG_PACKAGE) {
@@ -522,6 +526,11 @@ object TamperScreenPolicy {
             return TamperClassification(TamperScreen.SPACE_SETUP, TamperMatchRule.SPACE_SETUP_CLASS)
         }
         if (packageName == null || packageName !in SYSTEM_PACKAGES) return none
+        // ADR-0098: only these two pages, and only by the phone's own answer. The page of OSRA's battery use can carry
+        // "Force stop", so its words would make it an app info page.
+        if (batteryPagesOpen && packageName == "com.android.settings" &&
+            isBatteryPageOfWayOut(windowClass, windowTitle, texts, batteryList, listOf(agentLabel, adminLabel, agentPackage))
+        ) return none
         // ADR-0098: the battery list counts with every app on it. OSRA may stand further down, or under another name.
         if (packageName == "com.android.settings" && SpecialAccess.BATTERY in ourSpecialAccess &&
             SPECIAL_ACCESS_CLASSES[simpleName(windowClass)] == SpecialAccess.BATTERY
@@ -658,6 +667,21 @@ object TamperScreenPolicy {
                 TamperClassification(TamperScreen.APP_INFO, TamperMatchRule.WORDS_APP_INFO, "APP_INFO_VERBS")
             else -> none
         }
+    }
+
+    private fun isBatteryPageOfWayOut(
+        windowClass: String?,
+        windowTitle: CharSequence?,
+        texts: List<CharSequence?>,
+        batteryList: BatteryListPage?,
+        ourNames: List<String>,
+    ): Boolean {
+        val type = simpleName(windowClass)
+        if (type in ADMIN_CLASSES || type in UNINSTALL_CLASSES || type in APP_INFO_CLASSES || type in PROTECTION_SETTINGS_CLASSES) return false
+        if (type?.let { SPECIAL_ACCESS_CLASSES[it] } == SpecialAccess.BATTERY || batteryList?.isShown(windowClass, windowTitle) == true) return true
+        val names = ourNames.map { normalize(it) }.filter { it.isNotEmpty() }
+        return batteryList?.isOneAppsPage(texts) == true &&
+            texts.filterNotNull().any { text -> normalize(text.toString()).let { shown -> names.any { it in shown } } }
     }
 
     /**

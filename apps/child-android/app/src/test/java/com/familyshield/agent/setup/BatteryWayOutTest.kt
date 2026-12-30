@@ -27,6 +27,12 @@ import com.familyshield.agent.setup.BatteryWayOutPolicy.Page
 import com.familyshield.agent.setup.BatteryWayOutSteps.AdminOff
 import com.familyshield.agent.ui.pairing.hintFirst
 import java.util.concurrent.Executors
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -175,6 +181,61 @@ class BatteryWayOutTest {
         assertEquals("used up", AdminOff.ASK_PIN, steps.turnAdminOff())
         assertTrue(admin.isAdminActive())
         assertFalse(BatteryWayOut.isOpen(context))
+    }
+
+    // Mutants: open the pages with the PIN alone; keep them open for longer, after the setting is given, or with Device admin on.
+    @Test
+    fun `after step 1 the battery pages stay open for 2 minutes, and only until the setting is given`() {
+        needsTheList()
+        fun open() = BatteryWayOut.pagesOpen(context, now)
+        fun step1() = steps().apply { pinAccepted(); assertFalse("the PIN alone", open()); assertEquals(AdminOff.DONE, turnAdminOff()) }
+        assertFalse(open())
+        val steps = step1()
+        receiver.onDisabled(context, Intent())
+        assertTrue(open())
+        steps.left()
+        steps.listOpened = true
+        assertEquals(Page.STILL_OFF, steps.page())
+        now += BatteryWayOutPolicy.PERMISSION_MS - 1
+        assertTrue("the parent is in the list", open())
+        now += 1
+        assertFalse(open())
+
+        adminOn()
+        step1()
+        receiver.onDisabled(context, Intent())
+        setSetting(true)
+        assertEquals(Page.TURN_ADMIN_ON, steps.page())
+        assertFalse("nothing left to do there", open())
+
+        setSetting(false)
+        adminOn()
+        step1()
+        receiver.onDisabled(context, Intent())
+        adminOn()
+        assertFalse("Device admin is on again", open())
+    }
+
+    // Mutants: come back at once; come back over Lock or SOS; wait for ever.
+    @Test
+    fun `the page comes back by itself once the setting is on, never over Lock, Ring or SOS`() = runBlocking<Unit> {
+        val did = mutableListOf<String>()
+        var looks = 0
+        suspend fun wait(held: () -> Boolean, busy: Boolean = false): List<String> {
+            did.clear()
+            BatteryWayOutPolicy.comeBackByItself(
+                held, { busy }, { did += "back" }, { did += "pages end" }, waitMs = 3 * BatteryWayOutPolicy.LOOK_MS, leaveMs = 300,
+            )
+            return did.toList()
+        }
+        assertEquals("a phone that doesn't let the app come to the front", listOf("back", "pages end"), wait({ ++looks == 3 }))
+        assertEquals(3, looks)
+        assertEquals("Lock, Ring or SOS", listOf("pages end"), wait({ true }, busy = true))
+        assertEquals("not given", listOf("pages end"), wait({ false }))
+        val job = launch(start = CoroutineStart.UNDISPATCHED) { wait({ true }) }
+        withTimeout(5_000) { while ("back" !in did) delay(5) }
+        job.cancelAndJoin()
+        assertEquals("the page is back and ends them itself", listOf("back"), did)
     }
 
     // Mutants: drop `busy`, or accept a PIN state other than SET.
