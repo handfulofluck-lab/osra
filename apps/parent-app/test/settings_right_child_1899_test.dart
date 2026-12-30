@@ -161,9 +161,12 @@ void main() {
       expect(chip('333'), findsNothing);
       expect(tester.widget<TextField>(find.byType(TextField)).controller!.text, isEmpty);
 
+      // #2550: nothing was changed for this child yet, so there is nothing to save.
+      expect(tester.widget<FilledButton>(find.byKey(const ValueKey('socialSaveAllowlist'))).onPressed, isNull);
+      await add(tester, '555');
       await save(tester);
       expect(a.saves, isEmpty);
-      expect(b.saves.single['contactAllowlist'], ['222']);
+      expect(b.saves.single['contactAllowlist'], ['222', '555']);
       expect(b.saves.single['expectedRulesVersion'], 7);
     });
 

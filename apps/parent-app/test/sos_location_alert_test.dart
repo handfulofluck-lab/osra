@@ -134,10 +134,11 @@ void main() {
     });
   }
 
-  // Before the date words are loaded. Mutant: let the time throw, and the parent gets no SOS notification.
-  test('an SOS is shown without its time when the time cannot be written', () {
+  // Before the app has loaded the date words. Mutant: write the time with them, and the notification loses it.
+  test('an SOS says its time even before the date words are loaded', () {
     final visible = VisibleAlert.from(sos(metadata: fixAgo(3)), l10n: en, isEnglish: true, now: alertAt);
-    expect(visible.body, 'Location from 3 min ago. Tap to see it on the map.');
+    expect(visible.body, startsWith('Received at \u2068'));
+    expect(visible.body, endsWith('\u2069. Location from 3 min ago. Tap to see it on the map.'));
   });
 
   group('the notification body', () {
@@ -199,7 +200,8 @@ void main() {
             isEnglish: l10n.localeName == 'en',
             now: now,
           ).body;
-      const clock = '\u206614:05\u2069';
+      const clock = '\u206814:05\u2069';
+      const clockId = '\u206814.05\u2069'; // Indonesian writes a full stop, as on every page.
       final pressed = DateTime(2026, 12, 23, 14, 5);
       final sameDay = DateTime(2026, 12, 23, 18, 20);
       expect(body(en, pressed, sameDay), startsWith('At $clock. Location from'));
@@ -208,7 +210,7 @@ void main() {
       const first = {
         'ar': 'الساعة $clock. ',
         'fr': 'À $clock. ',
-        'id': 'Pukul $clock. ',
+        'id': 'Pukul $clockId. ',
         'ms': 'Pada $clock. ',
         'tr': 'Saat $clock. ',
         'ur': '$clock پر۔ ',
@@ -232,7 +234,8 @@ void main() {
     test('an SOS that waited offline shows when it was pressed, and that it arrived late', () {
       final pressed = DateTime(2026, 12, 23, 14, 5);
       final arrived = DateTime(2026, 12, 23, 22, 0);
-      const clock = '\u206614:05\u2069';
+      const clock = '\u206814:05\u2069';
+      const clockId = '\u206814.05\u2069'; // Indonesian writes a full stop, as on every page.
       String body(AppLocalizations l10n, {required bool late}) => VisibleAlert.from(
             sos(metadata: {
               ...fixAgo(3),
@@ -255,7 +258,7 @@ void main() {
       };
       for (final MapEntry(key: locale, value: sentence) in second.entries) {
         final text = body(lookupAppLocalizations(Locale(locale)), late: true);
-        expect(text, contains(clock));
+        expect(text, contains(locale == 'id' ? clockId : clock));
         expect(text, contains(sentence));
       }
     });
@@ -263,20 +266,22 @@ void main() {
     // The open alert has room for the whole sentence. Mutant: show the short notification text there.
     test('the open alert keeps the full sentence', () {
       final pressed = DateTime(2026, 12, 23, 14, 5);
-      const clock = '\u206614:05\u2069';
+      const clock = '\u206814:05\u2069';
+      const clockId = '\u206814.05\u2069'; // Indonesian writes a full stop, as on every page.
       String? text(String locale, {required bool late}) => sosPressedText(
             sos(metadata: {
               'sosPressedAt': pressed.toUtc().toIso8601String(),
               if (late) 'sosArrivedLate': true,
             }),
             l10n: lookupAppLocalizations(Locale(locale)),
+            use24Hour: true,
             now: DateTime(2026, 12, 23, 22, 0),
           );
       const sentences = {
         'en': ('SOS pressed at $clock.', 'It arrived late.'),
         'ar': ('تم الضغط على زر الاستغاثة الساعة $clock.', 'وصل التنبيه متأخرًا.'),
         'fr': ('SOS déclenché à $clock.', 'L’alerte est arrivée en retard.'),
-        'id': ('SOS ditekan pukul $clock.', 'Peringatan tiba terlambat.'),
+        'id': ('SOS ditekan pukul $clockId.', 'Peringatan tiba terlambat.'),
         'ms': ('SOS ditekan pada $clock.', 'Amaran tiba lewat.'),
         'tr': ('SOS düğmesine basıldı (saat $clock).', 'Uyarı geç ulaştı.'),
         'ur': ('SOS بوقت $clock دبایا گیا۔', 'الرٹ دیر سے پہنچا۔'),
@@ -291,12 +296,13 @@ void main() {
     // Mutant: take the arrival for the press.
     test('without the time of the press every text says received, never pressed', () {
       final arrived = DateTime(2026, 12, 23, 22, 0);
-      const clock = '\u206622:00\u2069';
+      const clock = '\u206822:00\u2069';
+      const clockId = '\u206822.00\u2069'; // Indonesian writes a full stop, as on every page.
       const texts = {
         'en': ('Received at $clock.', 'SOS received at $clock.'),
         'ar': ('وصل الساعة $clock.', 'وصل تنبيه الاستغاثة الساعة $clock.'),
         'fr': ('Reçue à $clock.', 'SOS reçu à $clock.'),
-        'id': ('Diterima pukul $clock.', 'SOS diterima pukul $clock.'),
+        'id': ('Diterima pukul $clockId.', 'SOS diterima pukul $clockId.'),
         'ms': ('Diterima pada $clock.', 'SOS diterima pada $clock.'),
         'tr': ('Ulaşma saati: $clock.', 'SOS uyarısı ulaştı (saat $clock).'),
         'ur': ('$clock پر پہنچا۔', 'SOS کا الرٹ بوقت $clock پہنچا۔'),
@@ -307,7 +313,7 @@ void main() {
         for (final MapEntry(key: locale, value: (short, full)) in texts.entries) {
           final l10n = lookupAppLocalizations(Locale(locale));
           expect(VisibleAlert.from(alert, l10n: l10n, isEnglish: locale == 'en', now: arrived).body, startsWith('$short '));
-          expect(sosPressedText(alert, l10n: l10n, now: arrived), full);
+          expect(sosPressedText(alert, l10n: l10n, use24Hour: true, now: arrived), full);
         }
       }
       String onDay(int day) => VisibleAlert.from(
@@ -322,7 +328,7 @@ void main() {
     test('without the time of the press an undated place has no age anywhere', () {
       final arrived = DateTime(2026, 12, 23, 22, 0);
       const place = {'lat': 25.2769, 'lng': 51.5211};
-      final clock = RegExp(r'\u2066\d\d:\d\d\u2069');
+      final clock = RegExp(r'\u2068\d\d[:.]\d\d\u2069');
       for (final metadata in [<String, dynamic>{...place, 'ageSeconds': 300}, <String, dynamic>{...place}]) {
         final alert = sos(metadata: metadata, at: arrived.toUtc().toIso8601String());
         final text = SosFixText.of(alert, alert.location!, arrived.add(const Duration(hours: 3)));

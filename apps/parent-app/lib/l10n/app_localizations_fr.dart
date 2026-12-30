@@ -171,6 +171,12 @@ class AppLocalizationsFr extends AppLocalizations {
   String get passwordLabel => 'Mot de passe';
 
   @override
+  String get accountPasswordLabel => 'Mot de passe du compte OSRA';
+
+  @override
+  String get accountPasswordNotPin => 'Pas le code parental.';
+
+  @override
   String get mfaLoginStepTitle => 'Saisissez votre code à 6 chiffres';
 
   @override
@@ -1320,9 +1326,6 @@ class AppLocalizationsFr extends AppLocalizations {
   String get blockThisApp => 'Bloquer cette application';
 
   @override
-  String get allowedSnack => 'Autorisé';
-
-  @override
   String get appBlockedSnack => 'App bloquée';
 
   @override
@@ -1372,8 +1375,7 @@ class AppLocalizationsFr extends AppLocalizations {
   String get alertCategoryVpnDetected => 'VPN';
 
   @override
-  String get alertCategoryInstallRequest =>
-      'Demande d’installation d’application';
+  String get alertCategoryInstallRequest => 'Nouvelle application installée';
 
   @override
   String get alertCategoryUnknownContact => 'Contact inconnu';
@@ -2030,6 +2032,16 @@ class AppLocalizationsFr extends AppLocalizations {
   @override
   String get saveFailedServer =>
       'Impossible d’enregistrer vos modifications. Elles sont toujours là — réessayez.';
+
+  @override
+  String unsentChildPause(String child) {
+    return 'Impossible de suspendre l’accès à Internet pour $child.';
+  }
+
+  @override
+  String unsentChildResume(String child) {
+    return 'Impossible de rétablir l’accès à Internet pour $child.';
+  }
 
   @override
   String unsavedChildChange(String child) {
@@ -3552,7 +3564,7 @@ class AppLocalizationsFr extends AppLocalizations {
   String get alertTitleVpnDetected => 'VPN détecté';
 
   @override
-  String get alertTitleInstallRequest => 'Demande d’installation d’application';
+  String get alertTitleInstallRequest => 'Nouvelle application installée';
 
   @override
   String get alertTitleAppFirstUsed =>

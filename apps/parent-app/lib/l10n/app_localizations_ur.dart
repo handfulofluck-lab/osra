@@ -171,6 +171,12 @@ class AppLocalizationsUr extends AppLocalizations {
   String get passwordLabel => 'پاس ورڈ';
 
   @override
+  String get accountPasswordLabel => 'OSRA اکاؤنٹ کا پاس ورڈ';
+
+  @override
+  String get accountPasswordNotPin => 'والدین کا PIN نہیں۔';
+
+  @override
   String get mfaLoginStepTitle => 'اپنا 6 ہندسوں کا کوڈ درج کریں';
 
   @override
@@ -1307,9 +1313,6 @@ class AppLocalizationsUr extends AppLocalizations {
   String get blockThisApp => 'اس ایپ کو بلاک کریں';
 
   @override
-  String get allowedSnack => 'اجازت دے دی گئی';
-
-  @override
   String get appBlockedSnack => 'ایپ بلاک کر دی گئی';
 
   @override
@@ -1359,7 +1362,7 @@ class AppLocalizationsUr extends AppLocalizations {
   String get alertCategoryVpnDetected => 'VPN';
 
   @override
-  String get alertCategoryInstallRequest => 'ایپ انسٹال کرنے کی درخواست';
+  String get alertCategoryInstallRequest => 'نئی ایپ انسٹال ہوئی';
 
   @override
   String get alertCategoryUnknownContact => 'نامعلوم رابطہ';
@@ -2013,6 +2016,16 @@ class AppLocalizationsUr extends AppLocalizations {
   @override
   String get saveFailedServer =>
       'آپ کی تبدیلیاں محفوظ نہیں ہو سکیں۔ آپ کی تبدیلیاں اب بھی یہاں موجود ہیں — دوبارہ کوشش کریں۔';
+
+  @override
+  String unsentChildPause(String child) {
+    return '$child کے لیے انٹرنیٹ روکا نہیں جا سکا۔';
+  }
+
+  @override
+  String unsentChildResume(String child) {
+    return '$child کے لیے انٹرنیٹ بحال نہیں ہو سکا۔';
+  }
 
   @override
   String unsavedChildChange(String child) {
@@ -3526,7 +3539,7 @@ class AppLocalizationsUr extends AppLocalizations {
   String get alertTitleVpnDetected => 'VPN کا پتا چلا';
 
   @override
-  String get alertTitleInstallRequest => 'ایپ انسٹال کرنے کی درخواست';
+  String get alertTitleInstallRequest => 'نئی ایپ انسٹال ہوئی';
 
   @override
   String get alertTitleAppFirstUsed => 'نئی ایپ پہلی بار استعمال ہوئی';

@@ -753,9 +753,6 @@ String _homeTimeRequestSnackText(
       : l10n.homeTimeRequestGrantedSnack(child, minutes);
 }
 
-bool _isRequestAlert(Alert a) =>
-    a.category == 'install_request' || isParentDecisionAlert(a);
-
 /// #1440: Only owners and co-parents populate `parentCall.contacts` in `ruleSync.ts`.
 /// Show the Home "Needs you" prompt when their verified phone number is still missing,
 /// and stay quiet while status is loading/unavailable or for guardians.
@@ -831,7 +828,7 @@ class _NeedsYouSection extends ConsumerWidget {
     // before this, every answered card stayed on Home with its receipt until the tab was left.
     final requestAlerts = <Alert>[
       for (final a in filteredUnacked)
-        if (_isRequestAlert(a) &&
+        if (isParentDecisionAlert(a) &&
             a.accessRequestResolution == null &&
             a.timeRequestResolution == null &&
             !a.timeRequestExpired &&
@@ -841,7 +838,7 @@ class _NeedsYouSection extends ConsumerWidget {
     ];
     final safetyAlerts = [
       for (final a in filteredUnacked)
-        if (!_isRequestAlert(a) &&
+        if (!isParentDecisionAlert(a) &&
             !bulk.isCleared(a) &&
             (a.severity == 'critical' || a.severity == 'warning'))
           a,
@@ -1810,7 +1807,7 @@ class _HomeP07ChildCardState extends ConsumerState<HomeP07ChildCard> {
           );
       }
     } catch (e) {
-      if (pageIsShown(this)) {
+      if (mounted && pageIsShown(context)) {
         showErrorSnackBar(
           context,
           friendlyErrorText(l10n, e, () => l10n.bonusFailed),
@@ -1826,15 +1823,19 @@ class _HomeP07ChildCardState extends ConsumerState<HomeP07ChildCard> {
   Future<void> _toggleChildInternet(bool currentlyPaused) async {
     if (_busyInternet || ref.read(internetPostingProvider(widget.child.id))) return;
     final l10n = context.l10n;
+    final childId = widget.child.id;
+    final devices = widget.overview.devicesFor(childId);
+    final container = ProviderScope.containerOf(context, listen: false);
+    final unsent = UnsavedChildNotice.internet(context, childId: childId, pause: !currentlyPaused);
     setState(() => _busyInternet = true);
     try {
       if (currentlyPaused) {
-        await resumeInternet(ref, widget.child.id);
+        await resumeInternet(ref, childId);
       } else {
-        await pauseInternet(ref, widget.child.id);
+        await pauseInternet(ref, childId);
       }
-      for (final d in widget.overview.devicesFor(widget.child.id)) {
-        ref.invalidate(deviceCommandHistoryProvider(d.id));
+      for (final d in devices) {
+        container.invalidate(deviceCommandHistoryProvider(d.id));
       }
       if (mounted) {
         final nextLabel = currentlyPaused
@@ -1847,19 +1848,14 @@ class _HomeP07ChildCardState extends ConsumerState<HomeP07ChildCard> {
           onUndo: () => unawaited(_toggleChildInternet(!currentlyPaused)),
         );
       }
-    } on ControlsRefusal catch (r) {
-      if (mounted) {
-        showErrorSnackBar(
-          context,
-          friendlyErrorText(l10n, r.error, () => l10n.internetChangeFailed),
-        );
-      }
     } catch (e) {
-      if (mounted) {
+      if (mounted && pageIsShown(context)) {
         showErrorSnackBar(
           context,
-          friendlyErrorText(l10n, e, () => l10n.internetChangeFailed),
+          friendlyErrorText(l10n, e is ControlsRefusal ? e.error : e, () => l10n.internetChangeFailed),
         );
+      } else {
+        unsent.show();
       }
     } finally {
       if (mounted) setState(() => _busyInternet = false);

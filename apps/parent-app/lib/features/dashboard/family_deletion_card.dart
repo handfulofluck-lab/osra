@@ -5,7 +5,9 @@ import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
 
 import '../../api/permission_errors.dart';
+import '../../core/digits.dart';
 import '../../core/ltr_isolate.dart';
+import '../../core/phone_clock.dart';
 import '../../l10n/l10n.dart';
 import '../../providers/auth_provider.dart';
 import '../../providers/family_deletion_provider.dart';
@@ -199,8 +201,8 @@ class _FamilyDeletionCardState extends ConsumerState<FamilyDeletionCard> {
 /// These languages have the word "at" between the day and the hour, or the hour reads like a part of the date.
 String _time(AppLocalizations l10n, DateTime when) {
   final local = when.toLocal();
-  final day = DateFormat.yMMMd(l10n.localeName);
+  final day = normalizeDigits(DateFormat.yMMMd(l10n.localeName).format(local));
+  final clock = phoneClockText(local, localeName: l10n.localeName, use24Hour: phoneUses24HourNow());
   final at = switch (l10n.localeName.split('_').first) { 'ar' => 'في', 'en' => 'at', 'id' => 'pukul', 'ms' => 'jam', _ => null };
-  if (at != null) return '${day.format(local)} $at ${DateFormat.Hm(l10n.localeName).format(local)}';
-  return day.add_Hm().format(local);
+  return [day, if (at != null) at, clock].join(' ');
 }

@@ -1368,6 +1368,8 @@ class SocialConcernEvent {
   final String severity;
   final String preview;
   final String? flaggedDirection;
+  /// #1575: true/false reported by Full SMS from the raw sender address; null when absent.
+  final bool? senderIsService;
   final List<SocialContextLine> contextBefore;
   final List<SocialContextLine> contextAfter;
   final List<String> concernTypes;
@@ -1390,6 +1392,7 @@ class SocialConcernEvent {
     required this.severity,
     required this.preview,
     this.flaggedDirection,
+    this.senderIsService,
     this.contextBefore = const [],
     this.contextAfter = const [],
     this.concernTypes = const [],
@@ -1425,6 +1428,8 @@ class SocialConcernEvent {
       severity: _str(json['severity'], 'info'),
       preview: _str(json['preview']),
       flaggedDirection: flaggedDirection,
+      senderIsService:
+          json['senderIsService'] is bool ? json['senderIsService'] as bool : null,
       contextBefore: SocialContextLine.listFromJson(json['contextBefore']),
       contextAfter: SocialContextLine.listFromJson(json['contextAfter']),
       concernTypes: _strList(json['concernTypes']),
@@ -1860,6 +1865,7 @@ class Alert {
     DateTime? updatedAt,
     DateTime? lastActivityAt,
     bool? acknowledged,
+    int? attemptCount,
     TimeRequestResolution? timeRequestResolution,
     AccessRequestResolution? accessRequestResolution,
     String? timeRequestDay,
@@ -1878,7 +1884,7 @@ class Alert {
         updatedAt: updatedAt ?? this.updatedAt,
         lastActivityAt: lastActivityAt ?? this.lastActivityAt,
         acknowledged: acknowledged ?? this.acknowledged,
-        attemptCount: attemptCount,
+        attemptCount: attemptCount ?? this.attemptCount,
         timeRequestResolution:
             timeRequestResolution ?? this.timeRequestResolution,
         accessRequestResolution:
@@ -1948,6 +1954,10 @@ class Alert {
       socialSenderDisplayName(metadata['contact']?.toString());
 
   bool get contactUncertain => metadata['contactUncertain'] == true;
+
+  /// #1575: boolean reported from raw Full SMS sender address, or null when not reported.
+  bool? get senderIsService =>
+      metadata['senderIsService'] is bool ? metadata['senderIsService'] as bool : null;
 
   /// #1029: latest flagged-message timestamp in the throttle window, if present.
   DateTime? get socialLatestAt {
@@ -2072,6 +2082,54 @@ class Alert {
   AlertFix? get location => AlertFix.fromMetadata(metadata);
 }
 
+/// Monotonic network-read counter for `/v1/alerts` responses within a single
+/// `ProviderScope` / `ApiClient` / session generation.
+///
+/// Every live `GET /v1/alerts` reserves its sequence number via
+/// [reserveRequestSeq] **before** awaiting the HTTP call and attaches an
+/// [AlertReadProvenance] to the parsed response only if that HTTP call
+/// succeeds. Views opened at `epoch.current` can then verify whether a
+/// candidate lookup came from a live network request started strictly after
+/// open in the same session context — never a pre-open cache hit, a pre-open
+/// in-flight request, or a failed revalidation retaining an earlier value.
+class AlertsNetworkEpoch {
+  final int sessionGeneration;
+  int _seq = 0;
+
+  AlertsNetworkEpoch({required this.sessionGeneration});
+
+  int get current => _seq;
+  int reserveRequestSeq() => ++_seq;
+}
+
+/// Explicit provenance carried by a live `/v1/alerts` network response.
+@immutable
+class AlertReadProvenance {
+  final AlertsNetworkEpoch epoch;
+  final int startedSeq;
+  final int sessionGeneration;
+
+  const AlertReadProvenance({
+    required this.epoch,
+    required this.startedSeq,
+    required this.sessionGeneration,
+  });
+
+  /// True only when this response came from a live HTTP request started
+  /// strictly after [openedAtSeq] on the exact same [openedEpoch] and active
+  /// [currentSessionGeneration].
+  bool isPostOpenNetworkRead({
+    required AlertsNetworkEpoch? openedEpoch,
+    required int openedAtSeq,
+    required int currentSessionGeneration,
+  }) =>
+      openedEpoch != null &&
+      identical(epoch, openedEpoch) &&
+      sessionGeneration == currentSessionGeneration &&
+      epoch.sessionGeneration == currentSessionGeneration &&
+      startedSeq > openedAtSeq;
+}
+
 /// One page of alerts from `GET /v1/alerts`.
 @immutable
 class AlertsPage {
@@ -2079,19 +2137,28 @@ class AlertsPage {
   final int total;
   final int page;
   final int limit;
+  final AlertReadProvenance? readProvenance;
 
   const AlertsPage(
       {required this.items,
       required this.total,
       this.page = 1,
-      this.limit = 20});
+      this.limit = 20,
+      this.readProvenance});
 
-  factory AlertsPage.fromJson(dynamic json) {
+  factory AlertsPage.fromJson(
+    dynamic json, {
+    AlertReadProvenance? readProvenance,
+  }) {
     if (json is List) {
-      return AlertsPage(items: [
-        for (final a in json)
-          Alert.fromJson(Map<String, dynamic>.from(a as Map))
-      ], total: json.length);
+      return AlertsPage(
+        items: [
+          for (final a in json)
+            Alert.fromJson(Map<String, dynamic>.from(a as Map))
+        ],
+        total: json.length,
+        readProvenance: readProvenance,
+      );
     }
     final map = json is Map
         ? Map<String, dynamic>.from(json)
@@ -2105,6 +2172,7 @@ class AlertsPage {
       total: _int(map['total'] ?? meta['total'], items.length),
       page: _int(map['page'] ?? meta['page'], 1),
       limit: _int(map['limit'] ?? meta['limit'], 20),
+      readProvenance: readProvenance,
     );
   }
 }
@@ -2492,6 +2560,10 @@ class ChildInsightsV2 {
   final InsightsDailyLimitRing dailyRing;
   final List<InsightsAppLimitRing> appRings;
   final List<InsightsTimelineItem> timeline;
+
+  /// The server holds the timeline back from this reader. An empty list alone
+  /// means that nothing happened.
+  final bool timelineWithheld;
   final ReportSummary summary;
 
   const ChildInsightsV2({
@@ -2505,6 +2577,7 @@ class ChildInsightsV2 {
     this.dailyRing = const InsightsDailyLimitRing(),
     this.appRings = const [],
     this.timeline = const [],
+    this.timelineWithheld = false,
     this.summary = const ReportSummary(),
   });
 
@@ -2542,6 +2615,7 @@ class ChildInsightsV2 {
         for (final m in _mapList(json['timeline']))
           InsightsTimelineItem.fromJson(m),
       ],
+      timelineWithheld: json['timelineWithheld'] == true,
       summary: ReportSummary.fromJson(summaryRaw),
     );
   }
