@@ -382,7 +382,7 @@ private fun SosScreen(
         when (val s = state) {
             is SosStateMachine.State.Counting -> {
                 Text(
-                    text = stringResource(R.string.sos_sending, ChildHomePolicy.formatWesternInt(s.secondsLeft)),
+                    text = stringResource(R.string.sos_sending, ChildHomePolicy.formatWesternInt(s.secondsLeft.toInt())),
                     style = MaterialTheme.typography.headlineMedium,
                     color = Color.White,
                     textAlign = TextAlign.Center,
