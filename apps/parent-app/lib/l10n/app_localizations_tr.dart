@@ -2477,6 +2477,10 @@ class AppLocalizationsTr extends AppLocalizations {
       'Bu hesap için e-posta adresini, şifreyi ve kullanılmamış bir kurtarma kodunu girin. Bu işlem, yeniden kurabilmeniz için iki adımlı doğrulamayı kapatır.';
 
   @override
+  String get mfaRecoveryMailboxFirst =>
+      'İki adımlı doğrulamanızı başka biri değiştirdiyse önce e-posta hesabınızın şifresini değiştirin ve orada diğer tüm cihazların oturumunu kapatın.';
+
+  @override
   String get mfaRecoveryCodeLabel => 'Kurtarma kodu';
 
   @override

@@ -4098,6 +4098,12 @@ abstract class AppLocalizations {
   /// **'Enter the email, password and one unused recovery code for this account. This turns off two-step verification so you can set it up again.'**
   String get mfaRecoveryIntro;
 
+  /// No description provided for @mfaRecoveryMailboxFirst.
+  ///
+  /// In en, this message translates to:
+  /// **'If somebody else changed your two-step verification, first change the password of your email account and sign out all other devices there.'**
+  String get mfaRecoveryMailboxFirst;
+
   /// No description provided for @mfaRecoveryCodeLabel.
   ///
   /// In en, this message translates to:

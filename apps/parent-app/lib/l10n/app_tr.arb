@@ -660,6 +660,7 @@
   "mfaRecoveryLink": "Kimlik doğrulama uygulamanızı mı kaybettiniz?",
   "mfaRecoveryTitle": "Hesabınızı kurtarın",
   "mfaRecoveryIntro": "Bu hesap için e-posta adresini, şifreyi ve kullanılmamış bir kurtarma kodunu girin. Bu işlem, yeniden kurabilmeniz için iki adımlı doğrulamayı kapatır.",
+  "mfaRecoveryMailboxFirst": "İki adımlı doğrulamanızı başka biri değiştirdiyse önce e-posta hesabınızın şifresini değiştirin ve orada diğer tüm cihazların oturumunu kapatın.",
   "mfaRecoveryCodeLabel": "Kurtarma kodu",
   "mfaRecoveryCodeHint": "XXXX-XXXX-XXXX-XXXX",
   "mfaRecoverySubmit": "Hesabı kurtar",

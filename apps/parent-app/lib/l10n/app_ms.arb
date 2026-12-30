@@ -660,6 +660,7 @@
   "mfaRecoveryLink": "Hilang pengesah anda?",
   "mfaRecoveryTitle": "Pulihkan akaun anda",
   "mfaRecoveryIntro": "Masukkan e-mel, kata laluan dan satu kod pemulihan yang belum digunakan untuk akaun ini. Ini akan mematikan pengesahan dua langkah supaya anda boleh menyediakannya semula.",
+  "mfaRecoveryMailboxFirst": "Jika orang lain mengubah pengesahan dua langkah anda, tukar dahulu kata laluan akaun e-mel anda dan log keluar semua peranti lain di sana.",
   "mfaRecoveryCodeLabel": "Kod pemulihan",
   "mfaRecoveryCodeHint": "XXXX-XXXX-XXXX-XXXX",
   "mfaRecoverySubmit": "Pulihkan akaun",

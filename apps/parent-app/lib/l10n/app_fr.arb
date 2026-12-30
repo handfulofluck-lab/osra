@@ -1328,6 +1328,7 @@
   "mfaRecoveryLink": "Vous avez perdu votre authentificateur ?",
   "mfaRecoveryTitle": "Récupérer votre compte",
   "mfaRecoveryIntro": "Entrez l’adresse e-mail, le mot de passe et un code de récupération inutilisé pour ce compte. Cela désactive la vérification en deux étapes afin que vous puissiez la configurer à nouveau.",
+  "mfaRecoveryMailboxFirst": "Si quelqu’un d’autre a modifié votre vérification en deux étapes, modifiez d’abord le mot de passe de votre compte e-mail et déconnectez-y tous les autres appareils.",
   "mfaRecoveryCodeLabel": "Code de récupération",
   "mfaRecoveryCodeHint": "XXXX-XXXX-XXXX-XXXX",
   "mfaRecoverySubmit": "Récupérer le compte",

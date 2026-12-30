@@ -2493,6 +2493,10 @@ class AppLocalizationsUr extends AppLocalizations {
       'اس اکاؤنٹ کا ای میل، پاس ورڈ اور ایک غیر استعمال شدہ بازیافتی کوڈ درج کریں۔ اس سے دو مرحلہ توثیق بند ہو جائے گی تاکہ آپ اسے دوبارہ سیٹ اپ کر سکیں۔';
 
   @override
+  String get mfaRecoveryMailboxFirst =>
+      'اگر کسی اور نے آپ کی دو مرحلہ توثیق تبدیل کی ہے تو پہلے اپنے ای میل اکاؤنٹ کا پاس ورڈ تبدیل کریں اور وہاں باقی تمام ڈیوائسز کو سائن آؤٹ کریں۔';
+
+  @override
   String get mfaRecoveryCodeLabel => 'بازیافتی کوڈ';
 
   @override

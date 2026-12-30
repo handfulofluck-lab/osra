@@ -2505,6 +2505,10 @@ class AppLocalizationsFr extends AppLocalizations {
       'Entrez l’adresse e-mail, le mot de passe et un code de récupération inutilisé pour ce compte. Cela désactive la vérification en deux étapes afin que vous puissiez la configurer à nouveau.';
 
   @override
+  String get mfaRecoveryMailboxFirst =>
+      'Si quelqu’un d’autre a modifié votre vérification en deux étapes, modifiez d’abord le mot de passe de votre compte e-mail et déconnectez-y tous les autres appareils.';
+
+  @override
   String get mfaRecoveryCodeLabel => 'Code de récupération';
 
   @override

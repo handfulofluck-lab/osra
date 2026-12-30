@@ -2484,6 +2484,10 @@ class AppLocalizationsId extends AppLocalizations {
       'Masukkan email, kata sandi, dan satu kode pemulihan yang belum digunakan untuk akun ini. Ini akan menonaktifkan verifikasi dua langkah agar Anda dapat mengaturnya lagi.';
 
   @override
+  String get mfaRecoveryMailboxFirst =>
+      'Jika orang lain mengubah verifikasi dua langkah Anda, ubah dulu kata sandi akun email Anda dan keluarkan semua perangkat lain di sana.';
+
+  @override
   String get mfaRecoveryCodeLabel => 'Kode pemulihan';
 
   @override
