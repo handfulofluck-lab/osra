@@ -214,6 +214,21 @@ void main() {
     expect(find.text('open editor'), findsOneWidget);
   });
 
+  for (final (language, days, words) in const [
+    ('ar', [1, 2, 3], 'من الاثنين إلى الأربعاء'),
+    ('ar', [1, 3], 'الاثنين والأربعاء'),
+    ('en', [1, 2, 3], 'Mon–Wed'),
+    ('en', [1, 3], 'Mon, Wed'),
+  ]) {
+    testWidgets('a routine names its days as a range or a list ($language $days)', (tester) async {
+      final homework = {...routine('Homework', '17:00', '19:00'), 'days': days};
+      await pump(tester, payload(routines: [homework]),
+          locale: Locale(language), initialSection: RulesSection.routines);
+      final line = tester.widget<ListTile>(find.widgetWithText(ListTile, 'Homework')).subtitle! as Text;
+      expect(line.data!.replaceAll(RegExp('[\u2066-\u2069]'), ''), endsWith(' · $words'));
+    });
+  }
+
   for (final (use24, from, to) in const [(false, '5:00 PM', '7:00 PM'), (true, '17:00', '19:00')]) {
     testWidgets('a routine shows its times in the phone\'s clock on every page, 24-hour phone: $use24', (tester) async {
       String plain(Finder text) => (tester.widget<Text>(text).data!)
@@ -224,7 +239,7 @@ void main() {
       final api = await pump(tester, payload(routines: [routine('Homework', '17:00', '19:00')]), use24: use24);
       expect(linesOf(tester, RulesSection.routines).last.replaceAll('\u00A0', ' '), 'Homework, $from to $to');
       await openRule(tester, RulesSection.routines);
-      expect(plain(textWith(from)), '$from to $to · Mon Tue');
+      expect(plain(textWith(from)), '$from to $to · Mon–Tue');
       await tester.tap(find.text('Homework'));
       await tester.pumpAndSettle();
       final dialog = find.byType(AlertDialog);

@@ -53,6 +53,10 @@ class TelemetryWorker(
                 settings = entryPoint.agentSettings(),
             ).scan()
             entryPoint.commsCapture().flush() // Feature #6 backstop alongside the 5-min in-process loop
+            // The same check runs in LocationService; this one is for a phone where that service doesn't run.
+            runCatching {
+                com.familyshield.agent.setup.ApproximateLocation.check(applicationContext, entryPoint.agentSettings())
+            }
             // #1636: the baseline and the late-drop read. Last, and guarded, so a battery read can never fail or
             // delay the upload above; only paired phones are watched.
             runCatching {

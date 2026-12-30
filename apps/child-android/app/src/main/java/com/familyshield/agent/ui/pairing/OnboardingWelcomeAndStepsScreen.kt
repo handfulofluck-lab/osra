@@ -188,6 +188,8 @@ data class PermissionStepCopy(
     val optionalBadge: String? = null,
     /** ADR-0098: the way through the list that the button opens. */
     val listHint: String? = null,
+    /** At large text [listHint] stands above the reason, except where the reason is the news: "still off". */
+    val reasonFirst: Boolean = false,
     val oemHint: String? = null,
     val restrictedSettingsGuide: RestrictedSettingsGuideCopy? = null,
     val confirmHint: String? = null,
@@ -450,7 +452,7 @@ fun OnboardingPermissionStepScreen(
     val radii = OsraTheme.LocalOsraRadii.current
     val scroll = rememberScrollState()
     val hint = shownHint(copy.listHint, copy.oemHint)
-    val hintFirst = copy.listHint != null && LocalDensity.current.fontScale >= ONE_HINT_FONT_SCALE
+    val hintFirst = hintFirst(copy, LocalDensity.current.fontScale)
     val placement = permissionStepActionPlacement(
         fontScale = LocalDensity.current.fontScale,
         hasConfirmHint = copy.confirmHint != null,
@@ -1975,3 +1977,6 @@ fun OnboardingFamilyAgreementScreen(
         }
     }
 }
+
+internal fun hintFirst(copy: PermissionStepCopy, fontScale: Float): Boolean =
+    copy.listHint != null && !copy.reasonFirst && fontScale >= ONE_HINT_FONT_SCALE

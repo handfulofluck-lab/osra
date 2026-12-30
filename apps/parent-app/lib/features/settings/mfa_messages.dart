@@ -1,5 +1,21 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
 import '../../api/mfa_api.dart';
 import '../../l10n/l10n.dart';
+import '../../providers/phone_mfa_provider.dart';
+import 'reauth_dialog.dart';
+
+/// What a new authenticator and new recovery codes ask for (#894): the password,
+/// and a current code too when there is an authenticator. Always read fresh. Null
+/// when the server can't be reached.
+Future<ReauthAsk?> askForMfaChange(WidgetRef ref) async {
+  try {
+    final status = await ref.read(phoneMfaApiProvider).status();
+    return status.totpEnabled ? ReauthAsk.both : ReauthAsk.password;
+  } catch (_) {
+    return null;
+  }
+}
 
 /// Human copy for one API failure. The API deliberately returns one generic
 /// answer for several recovery failures, so the text says what was rejected,

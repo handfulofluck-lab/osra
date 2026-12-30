@@ -77,6 +77,9 @@ export const ALERT_BODY_KEYS = [
   "alertBodyProtectionEnded",
   // #1372: the family's time zone ends OSRA for a child.
   "alertBodyTimeZoneEnded",
+  // A parent withdrew the consent for a child.
+  "alertBodyConsentWithdrawn",
+  "alertBodyConsentWithdrawnNoName",
   // The server filled the zone and nobody has confirmed it. The app shows the owner the question instead.
   "alertBodyTimeZoneCheck",
   // The owner put the zone right, and protection started again without a new pairing.
@@ -109,7 +112,10 @@ export const ALERT_BODY_KEYS = [
   "alertBodyVpnDetected",
   "alertBodyAccessibilityRestored",
   "alertBodyBatteryExemptionLost",
+  // ADR-0098: the parent PIN opened OSRA's battery setting on a phone where Android greyed it out.
+  "alertBodyBatterySettingOpened",
   "alertBodyNotificationsOff",
+  "alertBodyPreciseLocationOff",
   "alertBodyPermissionMissing",
   "alertBodyPhoneBlockedScreen",
   "alertBodyComputerPartNotStarted",

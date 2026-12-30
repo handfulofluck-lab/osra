@@ -872,6 +872,7 @@ describe("device enrollment & management", () => {
   it("activity: the device's own event time is kept, and a clock set forward is clamped (#260)", async () => {
     const app = await buildApp(deviceRoutes, "/v1/devices");
     prismaMock.device.findUnique.mockResolvedValue(DEVICE);
+    prismaMock.child.findUnique.mockResolvedValue({ family: { region: "OTHER", timezone: "UTC", timezoneSource: "default" }, ruleSet: { socialMonitoring: { call_text_list: true } } });
     prismaMock.activityEvent.createMany.mockResolvedValue({ count: 5 });
 
     // Relative to now, deliberately: a hard-coded date would start clamping on its own anniversary.

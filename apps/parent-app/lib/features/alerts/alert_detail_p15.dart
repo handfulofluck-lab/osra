@@ -3,11 +3,9 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
-import 'package:intl/intl.dart';
 
 import '../../api/models.dart';
 import '../../api/permission_errors.dart';
-import '../../core/digits.dart';
 import '../../core/ltr_isolate.dart';
 import '../children/rename_device_sheet.dart' show formatChildDeviceHeader;
 import '../../l10n/l10n.dart';
@@ -23,6 +21,7 @@ import '../social/chat_identity_uncertainty.dart';
 import '../social/social_context_thread.dart';
 import '../social/social_screen.dart' show socialAppIcon, socialAppLabel;
 import '../social/social_vote_controls.dart';
+import '../../widgets/time_entry.dart' show phoneClockLabel;
 import 'alert_acknowledge_button.dart';
 import 'alert_safety_notes.dart';
 import 'alert_review.dart';
@@ -223,6 +222,9 @@ class _AlertDetailP15BodyState extends ConsumerState<AlertDetailP15Body> {
     final flaggedDirection = newestIsMissing
         ? null
         : alertFlaggedDirection(alert, null, groupEvents);
+    final senderIsService = newestIsMissing
+        ? null
+        : alertSenderIsService(alert, null, groupEvents);
     final senderLine = alert.isContentSocialAlert
         ? (contactName != null ? firstStrongIsolate(contactName) : null)
         : socialContactHeaderLine(l10n, flaggedDirection, contactDisplay);
@@ -231,12 +233,13 @@ class _AlertDetailP15BodyState extends ConsumerState<AlertDetailP15Body> {
           flaggedDirection: flaggedDirection,
           category: alert.category,
           concernTypes: concernTypes,
+          senderIsService: senderIsService,
         );
 
     final latestAt = alert.effectiveTimestamp;
     final latestClock = latestAt == null
         ? ''
-        : ltrIsolate(normalizeDigits(DateFormat('HH:mm', 'en').format(latestAt.toLocal())));
+        : phoneClockLabel(context, latestAt);
     final timeLine = alert.hasSocialCountSummary && latestClock.isNotEmpty
         ? l10n.socialAlertLatestAtFor(alert, latestClock)
         : (alert.createdAt != null
@@ -244,6 +247,7 @@ class _AlertDetailP15BodyState extends ConsumerState<AlertDetailP15Body> {
                 alert.createdAt!,
                 l10n: l10n,
                 localeName: context.localeName,
+                use24Hour: MediaQuery.alwaysUse24HourFormatOf(context),
                 now: widget.nowProvider?.call(),
               )
             : null);
@@ -255,7 +259,13 @@ class _AlertDetailP15BodyState extends ConsumerState<AlertDetailP15Body> {
     final footerReady = !eventsAsync.isLoading || eventsAsync.hasValue;
     final hasReviewNotice = ref.watch(
         alertReviewProvider(alert.id).select((review) => review.outcome != null));
-    final coachCard = coachCardFor(alert.category, concernTypes, flaggedDirection);
+    final coachCard = coachCardForSender(
+      alert.category,
+      concernTypes: concernTypes,
+      flaggedDirection: flaggedDirection,
+      senderIsService: senderIsService,
+      severity: alert.severity,
+    );
 
     return SeenLinesScope(
       key: ValueKey('p15SeenLines-${alert.id}'),
@@ -300,12 +310,10 @@ class _AlertDetailP15BodyState extends ConsumerState<AlertDetailP15Body> {
               ),
             ),
             if (appLabel != null)
-              Chip(
+              WholeNameChip(
+                ltrIsolate(appLabel),
                 key: const ValueKey('p15AppChip'),
-                visualDensity: VisualDensity.compact,
-                materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                avatar: Icon(socialAppIcon(appKey), size: 16),
-                label: Text(ltrIsolate(appLabel)),
+                icon: socialAppIcon(appKey),
               ),
           ],
         ),
@@ -466,6 +474,7 @@ class _AlertDetailP15BodyState extends ConsumerState<AlertDetailP15Body> {
                                     sub.createdAt!,
                                     l10n: l10n,
                                     localeName: context.localeName,
+                                    use24Hour: MediaQuery.alwaysUse24HourFormatOf(context),
                                     now: widget.nowProvider?.call(),
                                   ),
                                   style: theme.textTheme.labelSmall?.copyWith(
@@ -498,14 +507,16 @@ class _AlertDetailP15BodyState extends ConsumerState<AlertDetailP15Body> {
         ),
         const SizedBox(height: AppSpace.lg),
 
-        // 3. Calm guidance.
-        Container(
-          key: _coachKey,
-          child: CoachCardSection(card: coachCard),
-        ),
-        const SizedBox(height: AppSpace.lg),
+        // 3. Calm guidance (#1575: hidden for non-protected concerns from a reported service sender).
+        if (coachCard != null) ...[
+          Container(
+            key: _coachKey,
+            child: CoachCardSection(card: coachCard),
+          ),
+          const SizedBox(height: AppSpace.lg),
+        ],
 
-        // 4. Four calm action tiles (Fix 2: "Help {child} block {contact}", no Call as primary).
+        // 4. Calm action tiles (Fix 2: "Help {child} block {contact}", no Call as primary).
         Text(
           l10n.p15ActionsHeader,
           style: theme.textTheme.titleMedium?.copyWith(
@@ -514,19 +525,21 @@ class _AlertDetailP15BodyState extends ConsumerState<AlertDetailP15Body> {
           ),
         ),
         const SizedBox(height: AppSpace.sm),
-        _ActionTile(
-          tileKey: const ValueKey('p15Action-talk'),
-          icon: Icons.chat_bubble_outline,
-          title: l10n.p15TalkWithChild(childName),
-          onTap: () {
-            final ctx = _coachKey.currentContext;
-            if (ctx != null) {
-              Scrollable.ensureVisible(ctx, duration: const Duration(milliseconds: 250));
-            }
-          },
-        ),
-        if (showHelpBlock) ...[
+        if (coachCard != null) ...[
+          _ActionTile(
+            tileKey: const ValueKey('p15Action-talk'),
+            icon: Icons.chat_bubble_outline,
+            title: l10n.p15TalkWithChild(childName),
+            onTap: () {
+              final ctx = _coachKey.currentContext;
+              if (ctx != null) {
+                Scrollable.ensureVisible(ctx, duration: const Duration(milliseconds: 250));
+              }
+            },
+          ),
           const SizedBox(height: AppSpace.xs),
+        ],
+        if (showHelpBlock) ...[
           _ActionTile(
             tileKey: const ValueKey('p15Action-helpBlock'),
             icon: Icons.person_off_outlined,
@@ -538,8 +551,8 @@ class _AlertDetailP15BodyState extends ConsumerState<AlertDetailP15Body> {
               appDisplay: appDisplay,
             ),
           ),
+          const SizedBox(height: AppSpace.xs),
         ],
-        const SizedBox(height: AppSpace.xs),
         _ActionTile(
           tileKey: const ValueKey('p15Action-limits'),
           icon: Icons.timer_outlined,
