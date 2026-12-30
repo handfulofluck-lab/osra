@@ -251,6 +251,21 @@ class ChildHomePolicyTest {
     }
 
     @Test
+    fun `a long name is shortened, the word SOS never`() {
+        // Mutants: cut the end of the label (Urdu and Turkish order), leave an isolate open, cut although it fits.
+        val name = AdultsNameFormatter.firstStrongIsolate("Abdulrahman Alexander Montgomery")
+        for (pattern in listOf("Send SOS to %s", "%s کو SOS بھیجیں", "إرسال استغاثة إلى %s", "SOS gönder: %s")) {
+            val label = pattern.format(name)
+            assertEquals(label, ChildHomePolicy.sosLabelThatFits(label, name) { true })
+            val shown = ChildHomePolicy.sosLabelThatFits(label, name) { it.length <= label.length - 10 }
+            assertTrue(shown, shown.length <= label.length - 10 && shown.contains("Abdulrahman…".take(5)) && shown.contains("…"))
+            for (part in pattern.split("%s")) assertTrue(shown, shown.contains(part))
+            assertEquals(shown.count { it == '\u2068' }, shown.count { it == '\u2069' })
+            assertEquals("nothing fits: the whole label", label, ChildHomePolicy.sosLabelThatFits(label, name) { false })
+        }
+    }
+
+    @Test
     fun `C-01 screen uses calm SOS row, keeps legacy fallback, and has EN-AR parity`() {
         val root = findAppSrcRoot()
         val screen = File(root, "java/com/familyshield/agent/ui/home/ChildHomeScreen.kt").readText()

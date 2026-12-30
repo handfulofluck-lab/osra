@@ -56,6 +56,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -67,6 +68,7 @@ import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -81,6 +83,9 @@ private const val DEFAULT_REQUEST_MINUTES = 15
 
 /** From this text scale on, tiles stand below each other and SOS stays above the tabs. */
 private const val LARGE_TEXT_SCALE = 1.5f
+
+/** The sign in front of a button's words. */
+private val BUTTON_ICON_SIZE = 20.dp
 
 /** The largest text scale the bottom tab labels follow. */
 private const val MAX_TAB_LABEL_SCALE = 1.3f
@@ -150,6 +155,8 @@ data class ChildHomeCopy(
     val myActivitySubtitle: String,
     val openLabel: String,
     val sendSosLabel: String,
+    /** The part of [sendSosLabel] that may be shortened when the button stands above the tabs. */
+    val sendSosName: String,
     val tabTodayLabel: String,
     val tabRequestsLabel: String,
     val tabMessagesLabel: String,
@@ -310,7 +317,7 @@ fun ChildHomeScreen(
             // With large text the page is several screens long, so SOS leaves the page and stays above the tabs.
             if (sosStaysInView && activeTab == ChildHomeTab.TODAY) {
                 Column(modifier = Modifier.padding(horizontal = spaces.lg, vertical = spaces.sm)) {
-                    SosRow(label = copy.sendSosLabel, shape = controlShape, onClick = onSendSos)
+                    PinnedSosRow(label = copy.sendSosLabel, name = copy.sendSosName, shape = controlShape, onClick = onSendSos)
                 }
             }
 
@@ -834,9 +841,33 @@ private fun TodayTabContent(
     }
 }
 
+/** SOS above the tabs takes two lines at most, so the page keeps its room. Only the name is shortened, never "SOS". */
+@Composable
+private fun PinnedSosRow(label: String, name: String, shape: RoundedCornerShape, onClick: () -> Unit) {
+    BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+        val style = sosLabelStyle()
+        val density = LocalDensity.current
+        val measurer = rememberTextMeasurer()
+        val direction = LocalLayoutDirection.current
+        val padding = ButtonDefaults.ContentPadding
+        val room = maxWidth - padding.calculateLeftPadding(direction) - padding.calculateRightPadding(direction) -
+            BUTTON_ICON_SIZE - OsraTokens.spaces.sm
+        val shown = remember(label, name, room, density, style, measurer) {
+            val limits = Constraints(maxWidth = with(density) { room.roundToPx() }.coerceAtLeast(0))
+            ChildHomePolicy.sosLabelThatFits(label, name) {
+                measurer.measure(AnnotatedString(it), style = style, constraints = limits).lineCount <= 2
+            }
+        }
+        SosRow(label = shown, spokenLabel = label, shape = shape, onClick = onClick)
+    }
+}
+
+@Composable
+private fun sosLabelStyle() = MaterialTheme.typography.labelLarge.copy(textDirection = TextDirection.Unspecified)
+
 /** Calm SOS row (Build Condition 5 / F5, Karim 26 Nov 10:27 — NEVER a red button). */
 @Composable
-private fun SosRow(label: String, shape: RoundedCornerShape, onClick: () -> Unit) {
+private fun SosRow(label: String, shape: RoundedCornerShape, onClick: () -> Unit, spokenLabel: String = label) {
     val palette = OsraTheme.LocalOsraPalette.current
     OutlinedButton(
         onClick = onClick,
@@ -853,7 +884,8 @@ private fun SosRow(label: String, shape: RoundedCornerShape, onClick: () -> Unit
         ButtonIcon(R.drawable.ic_kids_sos_help_24)
         Text(
             text = label,
-            style = MaterialTheme.typography.labelLarge.copy(textDirection = TextDirection.Unspecified),
+            modifier = if (spokenLabel == label) Modifier else Modifier.semantics { contentDescription = spokenLabel },
+            style = sosLabelStyle(),
             textAlign = TextAlign.Center,
         )
     }
@@ -1239,7 +1271,7 @@ private fun KidsIcon(iconRes: Int, tint: Color, size: Dp = 24.dp) {
 /** The picture in front of a button's words, in the button's own colour. */
 @Composable
 private fun ButtonIcon(iconRes: Int) {
-    KidsIcon(iconRes, tint = LocalContentColor.current, size = 20.dp)
+    KidsIcon(iconRes, tint = LocalContentColor.current, size = BUTTON_ICON_SIZE)
     Spacer(modifier = Modifier.width(OsraTokens.spaces.sm))
 }
 

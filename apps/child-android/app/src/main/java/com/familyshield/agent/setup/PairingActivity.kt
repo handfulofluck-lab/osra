@@ -90,6 +90,7 @@ import com.familyshield.agent.security.ParentPinStore
 import com.familyshield.agent.security.ProtectionStatusNote
 import com.familyshield.agent.security.ProtectionTier
 import com.familyshield.agent.security.TamperGuardActivity
+import com.familyshield.agent.security.TamperPolicy
 import com.familyshield.agent.security.TamperState
 import com.familyshield.agent.services.LocationService
 import com.familyshield.agent.services.LocationStartPolicy
@@ -2647,6 +2648,22 @@ class PairingActivity : ComponentActivity() {
         val missing = OnboardingPolicy.missingRequired(rows)
         val openChecklist = { showChecklist(currentOnboardingRows(), firstRun = false) }
         val lines = buildList {
+            add(
+                ParentSettingsLine(
+                    text = if (missing.isEmpty()) {
+                        stepsLine(rows)
+                    } else {
+                        stepsLine(rows) + "\n" + getString(
+                            R.string.status_missing,
+                            missing.joinToString(getString(R.string.list_separator)) { getString(it.titleRes) },
+                        )
+                    },
+                    tone = if (missing.isEmpty()) ParentSettingsTone.OK else ParentSettingsTone.ALERT,
+                    actionLabel = getString(R.string.status_open_accessibility)
+                        .takeUnless { grants.isGranted(OnboardingPolicy.Grant.ACCESSIBILITY) },
+                    onAction = { requestDisclosure(DisclosureTopic.ACCESSIBILITY) },
+                ),
+            )
             addAll(protectionLines())
             add(
                 ParentSettingsLine(
@@ -2661,22 +2678,6 @@ class PairingActivity : ComponentActivity() {
                 ),
             )
             add(webFilterLine())
-            add(
-                ParentSettingsLine(
-                    text = if (missing.isEmpty()) {
-                        progressLine(rows)
-                    } else {
-                        progressLine(rows) + "\n" + getString(
-                            R.string.status_missing,
-                            missing.joinToString(getString(R.string.list_separator)) { getString(it.titleRes) },
-                        )
-                    },
-                    tone = if (missing.isEmpty()) ParentSettingsTone.OK else ParentSettingsTone.ALERT,
-                    actionLabel = getString(R.string.status_open_accessibility)
-                        .takeUnless { grants.isGranted(OnboardingPolicy.Grant.ACCESSIBILITY) },
-                    onAction = { requestDisclosure(DisclosureTopic.ACCESSIBILITY) },
-                ),
-            )
             OnboardingPolicy.captureNoticeRes(BuildConfig.CAPTURE_NOTIFICATIONS, BuildConfig.CAPTURE_CALL_SMS)?.let {
                 add(ParentSettingsLine(getString(it), ParentSettingsTone.NOTE))
             }
@@ -2714,20 +2715,25 @@ class PairingActivity : ComponentActivity() {
         }
     }
 
+    /** "All 6 protection steps are on", or how many are. The numbers have one source: [OnboardingPolicy]. */
+    private fun stepsLine(rows: List<OnboardingPolicy.Row>): String =
+        OnboardingPolicy.progressLineRes(rows).let { line ->
+            val done = OnboardingPolicy.formatWesternInt(line.done)
+            val total = OnboardingPolicy.formatWesternInt(line.total)
+            if (line.done == line.total) {
+                getString(R.string.status_steps_all_on, total)
+            } else {
+                getString(R.string.status_steps_some_on, done, total)
+            }
+        }
+
     private fun protectionLines(): List<ParentSettingsLine> {
         val tier = deviceAdmin.tier()
-        val text = getString(
-            when (tier) {
-                ProtectionTier.OWNER -> R.string.status_protection_owner
-                ProtectionTier.ADMIN -> R.string.status_protection_admin
-                ProtectionTier.NONE -> R.string.status_protection_alert_only
-            },
-        )
-        if (tier != ProtectionTier.NONE) return listOf(ParentSettingsLine(text, ParentSettingsTone.OK))
+        val safe = TamperPolicy.removalNeedsParentPin(tier, screenGuardOn = grants.isGranted(OnboardingPolicy.Grant.ACCESSIBILITY))
         val line = ParentSettingsLine(
-            text = text,
-            tone = ParentSettingsTone.ALERT,
-            actionLabel = getString(R.string.setup_activate_admin),
+            text = getString(if (safe) R.string.status_protection_admin else R.string.status_protection_alert_only),
+            tone = if (safe) ParentSettingsTone.OK else ParentSettingsTone.ALERT,
+            actionLabel = getString(R.string.status_turn_on).takeIf { tier == ProtectionTier.NONE },
             onAction = { launchAdminSheet() },
         )
         // Knox merely existing is not evidence of a stale row (#188): a parent-PIN removal
@@ -3384,6 +3390,7 @@ class PairingActivity : ComponentActivity() {
             myActivitySubtitle = getString(R.string.c01_same_numbers, adultsSpeaking),
             openLabel = getString(R.string.c01_open),
             sendSosLabel = getString(R.string.c01_send_sos, adultsSpeaking),
+            sendSosName = adultsSpeaking,
             tabTodayLabel = getString(R.string.c01_tab_today),
             tabRequestsLabel = getString(R.string.c01_tab_requests),
             tabMessagesLabel = getString(R.string.c01_tab_messages),

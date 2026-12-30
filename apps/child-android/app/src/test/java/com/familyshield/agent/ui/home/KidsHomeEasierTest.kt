@@ -77,7 +77,9 @@ class KidsHomeEasierTest {
         val scroll = home.indexOf(".verticalScroll(")
         val pinned = home.indexOf("if (sosStaysInView && activeTab == ChildHomeTab.TODAY) {")
         assertTrue("outside the scrolling page, above the tabs", scroll in 0 until pinned && pinned < home.indexOf("// Bottom 3-tab bar"))
-        assertEquals("once on the page, once above the tabs", 2, Regex("""(?<!fun )SosRow\(""").findAll(screen).count())
+        assertEquals("once on the page, once above the tabs", 1, Regex("""(?<!fun )PinnedSosRow\(""").findAll(home).count())
+        assertEquals(0, Regex("""(?<!Pinned)SosRow\(""").findAll(home).count())
+        assertEquals(1, Regex("""SosRow\(""").findAll(screen.functionBody("private fun TodayTabContent(")).count())
     }
 
     @Test
