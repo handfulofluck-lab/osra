@@ -1979,6 +1979,12 @@ In both Parent apps, use **Mark all as read** on a child with ordinary safety al
 segment and Home safety count should clear while the feed rows remain. Undo should restore the
 read marks, and an open SOS should stay visible. The menu no longer offers **Dismiss all**.
 
+After a sign-in, alerts from before it stay unread in the list and don't ring; an SOS that is still
+open rings, and everything after the sign-in rings once (#2088). `flutter test test/first_wake_after_sign_in_test.dart`
+from `apps/parent-app` signs in through the app's own code and runs the real wake. On a phone: leave a few alerts
+unread, delete the Parent app, install it again and sign in. The next alert must be the only one that rings, and the
+old ones must still be unread in Alerts. Repeat with an SOS left open: that one rings again.
+
 Run `flutter test test/push_delivery_grouping_test.dart test/background_push_test.dart test/foreground_push_test.dart test/notification_history_test.dart`
 from `apps/parent-app`. The grouping fixture sends the authenticated alert snapshots through the
 same planner and notification plugin used by a Parent wake. Check that SDK notification IDs

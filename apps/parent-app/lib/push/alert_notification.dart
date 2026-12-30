@@ -178,6 +178,14 @@ int _compareDeliveries(NotificationDelivery a, NotificationDelivery b) {
   return sequenceOrder == 0 ? a.key.compareTo(b.key) : sequenceOrder;
 }
 
+/// osra#2088: a phone that was just signed in has no history, so every unread alert of the family would ring on it.
+/// What the server recorded before the sign-in waits in the list, unread. An open SOS always rings, and so does an
+/// alert without a time. Both times are the server's, so the phone's clock doesn't matter.
+bool _isFromBeforeSignIn(NotificationDelivery delivery, DateTime? signedInAt) =>
+    signedInAt != null &&
+    delivery.alert.category != 'sos' &&
+    (delivery.createdAt?.isBefore(signedInAt) ?? false);
+
 /// Plan notifications from one authenticated snapshot. Acknowledged alerts
 /// stay quiet. Repeated wakes and silent updates to a grouped alert must not
 /// replay a delivery. The history lets one coalesced wake recover several
@@ -187,6 +195,7 @@ NotificationPlan planNotifications({
   required Set<String> alreadyShown,
   bool presentGroupedDeliveries = true,
   bool Function(NotificationDelivery)? inAppOnly,
+  DateTime? signedInAt,
   int max = 5,
 }) {
   final fresh = <NotificationDelivery>[];
@@ -200,6 +209,7 @@ NotificationPlan planNotifications({
     for (final delivery in _deliveriesFor(alert)) {
       if (alreadyShown.contains(delivery.key) ||
           (progress[alert.id]?.contains(delivery.sequence) ?? false) ||
+          _isFromBeforeSignIn(delivery, signedInAt) ||
           !seen.add(delivery.key)) {
         continue;
       }
