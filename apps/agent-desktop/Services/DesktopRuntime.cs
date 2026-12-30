@@ -1,3 +1,4 @@
+using FamilyShield.Agent.Services.Update;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 namespace FamilyShield.Agent.Services;
 
@@ -52,6 +53,9 @@ public static class DesktopRuntime
         services.AddHostedService<WebFilterService>();
         services.AddHostedService<ProcessMonitor>();
         services.AddHostedService<RuleSyncService>();
+        services.AddSingleton<WindowsUpdateRunner>();
+        services.AddSingleton<IUpdateReporter>(provider => provider.GetRequiredService<WindowsUpdateRunner>());
+        services.AddHostedService(provider => provider.GetRequiredService<WindowsUpdateRunner>());
         services.AddHostedService<TelemetryUploader>();
         return services;
     }

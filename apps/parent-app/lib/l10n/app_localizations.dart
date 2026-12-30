@@ -390,6 +390,18 @@ abstract class AppLocalizations {
   /// **'Password'**
   String get passwordLabel;
 
+  /// No description provided for @accountPasswordLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'OSRA account password'**
+  String get accountPasswordLabel;
+
+  /// No description provided for @accountPasswordNotPin.
+  ///
+  /// In en, this message translates to:
+  /// **'Not the parent PIN.'**
+  String get accountPasswordNotPin;
+
   /// No description provided for @mfaLoginStepTitle.
   ///
   /// In en, this message translates to:
@@ -2244,12 +2256,6 @@ abstract class AppLocalizations {
   /// **'Block this app'**
   String get blockThisApp;
 
-  /// No description provided for @allowedSnack.
-  ///
-  /// In en, this message translates to:
-  /// **'Allowed'**
-  String get allowedSnack;
-
   /// No description provided for @appBlockedSnack.
   ///
   /// In en, this message translates to:
@@ -2349,7 +2355,7 @@ abstract class AppLocalizations {
   /// No description provided for @alertCategoryInstallRequest.
   ///
   /// In en, this message translates to:
-  /// **'App install request'**
+  /// **'New app installed'**
   String get alertCategoryInstallRequest;
 
   /// No description provided for @alertCategoryUnknownContact.
@@ -3311,6 +3317,18 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Couldn\'t save your changes. Your changes are still here — try again.'**
   String get saveFailedServer;
+
+  /// Shown on another page after the request to pause the internet for {child} failed. The button beside it is unsavedChildChangeOpen.
+  ///
+  /// In en, this message translates to:
+  /// **'Couldn\'t pause the internet for {child}.'**
+  String unsentChildPause(String child);
+
+  /// Shown on another page after the request to resume the internet for {child} failed. The button beside it is unsavedChildChangeOpen.
+  ///
+  /// In en, this message translates to:
+  /// **'Couldn\'t resume the internet for {child}.'**
+  String unsentChildResume(String child);
 
   /// Shown on another page after a save for {child} failed. {child} is the child's name.
   ///
@@ -5799,7 +5817,7 @@ abstract class AppLocalizations {
   /// No description provided for @alertTitleInstallRequest.
   ///
   /// In en, this message translates to:
-  /// **'App install request'**
+  /// **'New app installed'**
   String get alertTitleInstallRequest;
 
   /// No description provided for @alertTitleAppFirstUsed.
@@ -11408,6 +11426,12 @@ abstract class AppLocalizations {
   /// **'The two PINs don\'t match.'**
   String get resetPinMismatch;
 
+  /// On Reset PIN for an iPhone, just above the button. button is the text of that button (commandResetPin).
+  ///
+  /// In en, this message translates to:
+  /// **'Open OSRA Kids on your child\'s iPhone, then tap \"{button}\" here.'**
+  String resetPinOpenIphone(String button);
+
   /// No description provided for @resetPinProof.
   ///
   /// In en, this message translates to:
@@ -11515,6 +11539,96 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Two-step verification was reset on your account. To protect your family, you can do this after {time}.'**
   String waitAfterReset(String time);
+
+  /// Home page, while a family waits seven days for its deletion (#2400).
+  ///
+  /// In en, this message translates to:
+  /// **'Your family will be deleted on {time}'**
+  String familyDeletionTitle(String time);
+
+  /// No description provided for @familyDeletionMine.
+  ///
+  /// In en, this message translates to:
+  /// **'Somebody with your password asked for this on the web. If you don\'t want it, cancel it here.'**
+  String get familyDeletionMine;
+
+  /// No description provided for @familyDeletionByOwner.
+  ///
+  /// In en, this message translates to:
+  /// **'The owner asked for this on the web. If it surprises you, talk to the owner or cancel it here.'**
+  String get familyDeletionByOwner;
+
+  /// No description provided for @familyDeletionOwnerOnly.
+  ///
+  /// In en, this message translates to:
+  /// **'The owner asked for this again on the web. This time only the owner can cancel. If you think the owner didn\'t ask for it, write to {email}.'**
+  String familyDeletionOwnerOnly(String email);
+
+  /// No description provided for @familyDeletionCancel.
+  ///
+  /// In en, this message translates to:
+  /// **'Cancel the deletion'**
+  String get familyDeletionCancel;
+
+  /// No description provided for @familyDeletionCancelled.
+  ///
+  /// In en, this message translates to:
+  /// **'The deletion is cancelled'**
+  String get familyDeletionCancelled;
+
+  /// No description provided for @familyDeletionCancelledMine.
+  ///
+  /// In en, this message translates to:
+  /// **'Nothing was deleted. If you didn\'t ask for it, somebody knows your password. Choose a new one now.'**
+  String get familyDeletionCancelledMine;
+
+  /// No description provided for @familyDeletionNothingDeleted.
+  ///
+  /// In en, this message translates to:
+  /// **'Nothing was deleted.'**
+  String get familyDeletionNothingDeleted;
+
+  /// No description provided for @familyDeletionTooLate.
+  ///
+  /// In en, this message translates to:
+  /// **'This can\'t be cancelled any more'**
+  String get familyDeletionTooLate;
+
+  /// No description provided for @familyDeletionTooLateBody.
+  ///
+  /// In en, this message translates to:
+  /// **'The deletion has started or is already finished.'**
+  String get familyDeletionTooLateBody;
+
+  /// No description provided for @familyDeletionEnded.
+  ///
+  /// In en, this message translates to:
+  /// **'Deletion stopped'**
+  String get familyDeletionEnded;
+
+  /// No description provided for @familyDeletionEndedBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Nothing was deleted. If you still want to delete the family, ask for a new link.'**
+  String get familyDeletionEndedBody;
+
+  /// No description provided for @familyDeletionEndedChanged.
+  ///
+  /// In en, this message translates to:
+  /// **'Your password or a way to sign in was changed, so we stopped it. Nothing was deleted. If you still want to delete the family, ask for a new link.'**
+  String get familyDeletionEndedChanged;
+
+  /// No description provided for @familyDeletionEndedUsed.
+  ///
+  /// In en, this message translates to:
+  /// **'Somebody used your account in the OSRA app, so we stopped it. Nothing was deleted. If you still want to delete the family, ask for a new link.'**
+  String get familyDeletionEndedUsed;
+
+  /// No description provided for @familyDeletionEndedFamily.
+  ///
+  /// In en, this message translates to:
+  /// **'Something in the family changed, so we stopped it. Nothing was deleted. If you still want to delete the family, ask for a new link.'**
+  String get familyDeletionEndedFamily;
 
   /// No description provided for @resetPinRecentChange.
   ///

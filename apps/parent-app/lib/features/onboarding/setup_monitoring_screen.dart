@@ -7,6 +7,7 @@ import '../../api/models.dart';
 import '../../api/permission_errors.dart';
 import '../../l10n/l10n.dart';
 import '../../widgets/error_retry_view.dart';
+import '../../widgets/fitting_text.dart';
 import '../../widgets/unsaved_child_notice.dart';
 import '../../providers/auth_provider.dart';
 import '../../providers/child_visit.dart';
@@ -188,7 +189,7 @@ class _SetupMonitoringScreenState extends ConsumerState<SetupMonitoringScreen>
       key: ValueKey('setupMonitoring_${app.appKey}'),
       value: selected,
       horizontalTitleGap: AppSpace.sm,
-      title: Text(app.label, maxLines: 1, overflow: TextOverflow.ellipsis),
+      title: WholeWordText(app.label),
       subtitle: Text(app.appKey == 'youtube'
           ? l10n.socialCommentsAndChats
           : selected

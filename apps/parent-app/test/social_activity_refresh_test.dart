@@ -59,6 +59,14 @@ void main() {
     addTearDown(container.dispose);
   });
 
+  /// Lets a refresh arrive. The page keeps what it shows meanwhile (#2550), so no frame is due until the answer is in.
+  Future<void> arrive(WidgetTester tester) async {
+    for (var i = 0; i < 5; i++) {
+      await tester.pump(const Duration(milliseconds: 10));
+    }
+    await tester.pumpAndSettle();
+  }
+
   Future<void> openSocial(WidgetTester tester) async {
     tester.view.physicalSize = const Size(420, 1100);
     tester.view.devicePixelRatio = 1;
@@ -129,7 +137,7 @@ void main() {
     ]) {
       tester.binding.handleAppLifecycleStateChanged(state);
     }
-    await tester.pumpAndSettle();
+    await arrive(tester);
     expect(find.text('Recent sender'), findsOneWidget);
 
     // #1056: the resume read has its own row in alerts_badge_refresh_test.dart; here it leaves a poll and a
@@ -242,20 +250,20 @@ void main() {
       'type': 'alert',
       'payload': {'childId': 'child-1', 'category': 'sos'},
     });
-    await tester.pumpAndSettle();
+    await arrive(tester);
     expect(api.calls('GET', '/v1/social/events'), hasLength(requestsBefore));
     applyRealtimeMessage(input, {
       'type': 'alert',
       'payload': {'childId': 'child-1', 'category': 'social_concern'},
     });
-    await tester.pumpAndSettle();
+    await arrive(tester);
     expect(find.text('Recent sender'), findsOneWidget);
     final requests = api.calls('GET', '/v1/social/events');
     expect(requests, hasLength(requestsBefore + 1));
     expect(requests.last.query['childId'], 'child-1');
     // Let the scheduled unread-count refetch run before test teardown.
     await tester.pump(kAlertRefetchDelay);
-    await tester.pumpAndSettle();
+    await arrive(tester);
   });
 
   testWidgets(
@@ -338,7 +346,7 @@ void main() {
     messages.add(const {'w': '1'});
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 50));
-    await tester.pumpAndSettle();
+    await arrive(tester);
     await expectCards(
       current: 'Same sender one',
       stale: const ['First sender'],
@@ -350,7 +358,7 @@ void main() {
       'type': 'alert',
       'payload': {'childId': 'child-1', 'category': 'social_concern'},
     });
-    await tester.pumpAndSettle();
+    await arrive(tester);
     await expectCards(
       current: 'Same sender two',
       stale: const ['First sender', 'Same sender one'],
@@ -368,7 +376,7 @@ void main() {
     ]) {
       tester.binding.handleAppLifecycleStateChanged(state);
     }
-    await tester.pumpAndSettle();
+    await arrive(tester);
     await expectCards(
       current: 'Same sender three',
       stale: const ['First sender', 'Same sender one', 'Same sender two'],

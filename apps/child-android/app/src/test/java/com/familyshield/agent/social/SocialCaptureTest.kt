@@ -2050,7 +2050,9 @@ class SocialCaptureTest {
             moment = 999L
             while (turns.isNotEmpty()) turns.removeFirst().run()
 
-            assertEquals(appKey, listOf(777L), enqueueInvocations(queue).map { it.arguments[13] })
+            val calls = enqueueInvocations(queue)
+            assertEquals(appKey, listOf("enqueueDurable"), calls.map { it.method.name })
+            assertEquals(appKey, listOf(777L), calls.map { it.arguments[14] })
         }
     }
 

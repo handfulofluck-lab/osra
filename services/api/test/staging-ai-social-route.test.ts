@@ -124,7 +124,7 @@ describe("staging own-model scoring for opted-in pairings", () => {
 
   it.each([false, undefined, "true"])("does not reserve a slot with app setting %j", async (setting) => {
     monitoring = { whatsapp: setting };
-    expect((await scan()).statusCode).toBe(200);
+    expect((await scan()).statusCode).toBe(403);
     expect(reserve).not.toHaveBeenCalled();
     expect(analyze).not.toHaveBeenCalled();
   });

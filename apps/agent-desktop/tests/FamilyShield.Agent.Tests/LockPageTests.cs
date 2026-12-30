@@ -291,6 +291,62 @@ public sealed class LockPageTests
         }
     }
 
+    // The window is there, and none of its parts has the keys. Mutants: always the PIN field; a button that can't have them;
+    // empty or select what is typed; put the next character in another place; say that all is well.
+    [Fact]
+    public void ThePageGivesTheKeysBackToThePartThatHadThem() => OnItsOwnThread(() =>
+    {
+        using var page = new LockOverlay.OverlayForm(() => { }, _ => Task.FromResult<PinReply>(PinAnswer.Wrong),
+            "t", "m", Screen.PrimaryScreen!.Bounds, showPinInput: true);
+        page.Show();
+        try
+        {
+            var box = Assert.Single(All(page).OfType<TextBox>());
+            var unlock = Assert.Single(All(page).OfType<Button>());
+            box.Focus();
+            Type(box, "48");
+            Assert.True(page.APartHasTheKeys);
+            SetFocus(IntPtr.Zero);
+            Assert.False(page.APartHasTheKeys);
+            page.TakeTheKeysBack();
+            Assert.True(box.Focused && page.APartHasTheKeys);
+            Type(box, "21");
+            Assert.Equal("4821", box.Text);
+
+            unlock.Focus();
+            SetFocus(IntPtr.Zero);
+            page.TakeTheKeysBack();
+            Assert.True(unlock.Focused && page.APartHasTheKeys);
+
+            SetFocus(IntPtr.Zero);
+            unlock.Enabled = false; // the service is being asked
+            page.TakeTheKeysBack();
+            Assert.True(box.Focused);
+            Assert.Equal("4821", box.Text);
+            Assert.Equal(0, box.SelectionLength);
+
+            // The place of the next character, and what the person has marked.
+            box.Select(1, 0);
+            SetFocus(IntPtr.Zero);
+            page.TakeTheKeysBack();
+            Type(box, "7");
+            Assert.Equal("47821", box.Text);
+            box.Select(1, 2);
+            SetFocus(IntPtr.Zero);
+            page.TakeTheKeysBack();
+            Assert.Equal((1, 2), (box.SelectionStart, box.SelectionLength));
+            Type(box, "9");
+            Assert.Equal("4921", box.Text);
+        }
+        finally
+        {
+            page.AllowCloseAndClose();
+        }
+    });
+
+    [DllImport("user32.dll")]
+    private static extern IntPtr SetFocus(IntPtr window);
+
     [DllImport("user32.dll", EntryPoint = "SendMessageW")]
     private static extern IntPtr SendMessage(IntPtr window, uint message, nint first, nint second);
 
