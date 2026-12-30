@@ -301,7 +301,7 @@ try {
     # Mutant: close the tray's page. It is the way back.
     Assert-Ok "the tray's page is there on the ordinary desktop" (Wait-Until 20 { @((Ask 'on Default').windows | Where-Object { $_.program -eq 'OSRA' -and @($_.fields).Count -eq 1 }).Count -ge 1 })
     # Mutant: leave the error windows of Windows in front.
-    # Twenty that were in front. Mutant: take the helper's part out.
+    # Twenty that were in front. Mutant: let the page try only once.
     $counted = 0; $slow = 0; $times = @()
     foreach ($try in 1..30) {
         $box = Ask 'box 12'
@@ -315,7 +315,7 @@ try {
     Write-Host "  the page was in front again after (ms): $($times -join ', ')"
     Assert-Ok "the check itself: twenty error boxes came to the front of our desktop ($counted)" ($counted -eq 20)
     Assert-Ok "and each time the page was in front again within 5 seconds ($slow not)" ($counted -gt 0 -and $slow -eq 0)
-    # The helper writes only what lasted, or once a minute.
+    # The log has only what lasted three seconds, at most once a minute.
     Get-WinEvent -FilterHashtable @{ LogName = 'Application'; Level = 3 } -MaxEvents 60 -ErrorAction SilentlyContinue | Where-Object Message -like '*Lock page front:*' |
         Sort-Object TimeCreated | ForEach-Object { Write-Host "  $(($_.Message -split "`n" | Where-Object { $_ -like '*Lock page front:*' }) -join ' ')" }
     Assert-Page 'with the last box' 5

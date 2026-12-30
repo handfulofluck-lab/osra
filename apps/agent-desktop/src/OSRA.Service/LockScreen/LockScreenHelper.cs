@@ -56,7 +56,7 @@ internal sealed class LockScreenHelper : IDisposable
     private int _notesLeft = ReadNotesLeft();
     private volatile Page? _page;
     private bool _aidsStarted;
-    private Thread? _hand;
+    private Thread? _watch;
     private int _openings;
     private readonly HashSet<Aid> _ranBefore = [];
     private readonly HashSet<Aid> _ours = [];
@@ -132,10 +132,9 @@ internal sealed class LockScreenHelper : IDisposable
             return NotPossible;
         }
 
-        var hand = new FrontHand(_desktop, () => InputDesktop() == _name,
-            () => _page is { Ready: true } page ? (page.Program.ProcessId, page.Try) : null, text => Trouble(text, null));
-        _hand = new Thread(() => hand.Run(_over)) { IsBackground = true };
-        _hand.Start();
+        _watch = new Thread(() => FrontWatch.Run(_desktop, () => InputDesktop() == _name,
+            () => _page is { Ready: true } page ? (page.Program.ProcessId, page.Try) : null, text => Trouble(text, null), _over)) { IsBackground = true };
+        _watch.Start();
 
         // Asked before the page comes, so it never shows buttons that lead to nothing.
         try
@@ -660,7 +659,7 @@ internal sealed class LockScreenHelper : IDisposable
     public void Dispose()
     {
         _over.Set();
-        _hand?.Join(1000); // it belongs to the desktop that is closed below
+        _watch?.Join(1000); // it belongs to the desktop that is closed below
         lock (_gate)
         {
             foreach (var aid in _aids.Values)

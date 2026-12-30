@@ -51,8 +51,8 @@ internal enum ScreenMessageKind
     trouble,
 }
 
-/// <summary>One try to take the keys back: for which window, and what Windows' SendInput and SetForegroundWindow answered.</summary>
-internal sealed record FrontTry(long Window, uint Sent, bool Allowed);
+/// <summary>One try to take the keys back: what Windows' SendInput and SetForegroundWindow answered.</summary>
+internal sealed record FrontTry(uint Sent, bool Allowed);
 
 internal sealed record ScreenMessage([property: JsonIgnore(Condition = JsonIgnoreCondition.Never)] ScreenMessageKind Kind)
 {

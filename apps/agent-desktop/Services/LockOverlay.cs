@@ -72,7 +72,7 @@ internal static class LockOverlay
     /// <summary>What a person sees at this moment. It waits for the page's own thread, so it never answers when that one hangs.</summary>
     internal static (bool Open, bool InFront) Look() => Instance.Look();
 
-    /// <summary>The page's last try to take the keys back; null while it has them. For the helper of the page on its own desktop.</summary>
+    /// <summary>The page's last try to take the keys back; null while it has them. For the log.</summary>
     internal static volatile FrontTry? LastTry;
 
     /// <summary>For tests: looks at the windows of the page on their own thread.</summary>
@@ -345,7 +345,7 @@ internal static class LockOverlay
             else
             {
                 var (sent, allowed) = ScreenFront.TakeTheKeys(main.Handle);
-                LastTry = new FrontTry(main.Handle, sent, allowed);
+                LastTry = new FrontTry(sent, allowed);
             }
             // On its own desktop there are no menus.
             var now = Environment.TickCount64;
