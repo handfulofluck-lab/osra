@@ -766,6 +766,7 @@ class CommsLogger @Inject constructor(
                     markerTimestampMs = candidate.timestampMs,
                     contactUncertain = false,
                     direction = candidate.direction,
+                    senderIsService = candidate.senderIsService,
                     readAtMs = readAt,
                 )
                 if (admitted) {
@@ -930,13 +931,6 @@ class CommsLogger @Inject constructor(
         }
     }
 
-    private fun callDirection(type: Int): String = when (type) {
-        CallLog.Calls.INCOMING_TYPE -> "incoming"
-        CallLog.Calls.OUTGOING_TYPE -> "outgoing"
-        CallLog.Calls.MISSED_TYPE -> "missed"
-        else -> "other"
-    }
-
     private fun smsDirection(type: Int): String = when (type) {
         Telephony.Sms.MESSAGE_TYPE_INBOX -> "incoming"
         Telephony.Sms.MESSAGE_TYPE_SENT -> "outgoing"
@@ -945,6 +939,13 @@ class CommsLogger @Inject constructor(
 
     companion object {
         private const val TAG = "CommsLogger"
+
+        internal fun callDirection(type: Int): String = when (type) {
+            CallLog.Calls.INCOMING_TYPE -> "incoming"
+            CallLog.Calls.OUTGOING_TYPE -> "outgoing"
+            CallLog.Calls.MISSED_TYPE -> "missed"
+            else -> "other"
+        }
 
         /** In-process flush cadence (the 15-min TelemetryWorker is the reboot-proof backstop). */
         const val FLUSH_PERIOD_MS: Long = 5 * 60_000L

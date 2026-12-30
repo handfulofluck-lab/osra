@@ -13,6 +13,7 @@ import '../../providers/notification_levels_provider.dart';
 import '../../providers/theme_provider.dart';
 import '../../theme/app_tokens.dart';
 import '../../widgets/error_retry_view.dart';
+import '../plan/family_plan.dart';
 import 'timezone_catalog.dart';
 import 'timezone_picker_sheet.dart';
 import 'timezone_question.dart';
@@ -90,6 +91,8 @@ class _SettingsP22BodyState extends ConsumerState<SettingsP22Body> {
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
+        // Large text on a small phone doesn't fit: the title and the text scroll together above the buttons.
+        scrollable: true,
         key: const ValueKey('settingsSignOutAllDialog'),
         title: Text(l10n.settingsSignOutAllTitle),
         content: Text(l10n.settingsSignOutAllBody),
@@ -387,6 +390,13 @@ class _SettingsP22BodyState extends ConsumerState<SettingsP22Body> {
           ),
         ]),
         group(l10n.settingsGroupAccount, [
+          if (ref.watch(planEnabledProvider))
+            row(
+              key: const ValueKey('settingsRow-plan'),
+              label: l10n.planTitle,
+              icon: Icons.workspace_premium_outlined,
+              onTap: () => context.push('/settings/plan'),
+            ),
           row(
             key: const ValueKey('settingsRow-about'),
             label: l10n.appAboutThisApp,

@@ -35,6 +35,8 @@ import 'features/rules/web_filter_p12_screen.dart' show WebFilterP12Route;
 import 'features/settings/about_screen.dart';
 import 'features/rules/screen_time_screen.dart';
 import 'features/settings/appearance_screen.dart';
+import 'features/plan/family_plan.dart';
+import 'features/plan/plan_screen.dart';
 import 'features/settings/settings_screen.dart';
 import 'features/settings/digest_prefs_screen.dart';
 import 'features/settings/notification_levels_screen.dart';
@@ -59,6 +61,7 @@ import 'push/foreground_push.dart';
 import 'push/notification_permission_service.dart';
 import 'push/notification_tap.dart';
 import 'theme/app_theme.dart';
+import 'core/phone_clock.dart';
 import 'widgets/fitting_text.dart';
 
 const _setupRoutes = {'/no-connection', '/verify-email', '/welcome', '/sign-in', '/create-account', '/setup/child', '/setup/routine', '/setup/pair', '/setup/monitoring', '/setup/done'};
@@ -166,6 +169,13 @@ final List<RouteBase> appRoutes = [
   _childRoute('/child/:id/searches', (s, childId) => SearchSafetyScreen(childId: childId)),
   // P-22 (#1179): the grouped Settings list, behind `OSRA_UX_P22`.
   GoRoute(path: '/settings', builder: (_, __) => const SettingsScreen()),
+  // Settings and Home hide the way here while the plan is off. A link must not get past that.
+  GoRoute(
+    path: '/settings/plan',
+    redirect: (context, _) =>
+        ProviderScope.containerOf(context, listen: false).read(planEnabledProvider) ? null : '/settings',
+    builder: (_, __) => const PlanScreen(),
+  ),
   GoRoute(path: '/settings/about', builder: (_, __) => const AboutScreen()),
 
   // #1229 P-12: one entry point for the web filter. The switch decides between the
@@ -490,7 +500,7 @@ class FamilyShieldApp extends ConsumerWidget {
       // locale's copy where it can read it. Set from exactly one place, so it always matches the screen.
       builder: (context, child) {
         AppCopy.set(AppLocalizations.of(context));
-        return LargeTextTheme(child: child ?? const SizedBox.shrink());
+        return RememberPhoneClock(child: LargeTextTheme(child: child ?? const SizedBox.shrink()));
       },
       ),
     );

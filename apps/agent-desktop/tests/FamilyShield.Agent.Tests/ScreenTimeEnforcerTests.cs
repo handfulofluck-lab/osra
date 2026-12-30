@@ -18,34 +18,34 @@ public sealed class ScreenTimeEnforcerTests
     [Fact]
     public void WeekdayLimitIncludesBonus()
     {
-        Assert.Equal(150, ScreenTimeEnforcer.EffectiveLimit(Rules(120, 300), DayOfWeek.Monday, 30));
-        Assert.Equal(150, ScreenTimeEnforcer.EffectiveLimit(Rules(120, 300), DayOfWeek.Friday, 30));
+        Assert.Equal(150, DuePage.EffectiveLimit(Rules(120, 300), DayOfWeek.Monday, 30));
+        Assert.Equal(150, DuePage.EffectiveLimit(Rules(120, 300), DayOfWeek.Friday, 30));
     }
 
     [Fact]
     public void WeekendOverrideLimitIncludesBonus()
     {
-        Assert.Equal(330, ScreenTimeEnforcer.EffectiveLimit(Rules(120, 300), DayOfWeek.Saturday, 30));
-        Assert.Equal(330, ScreenTimeEnforcer.EffectiveLimit(Rules(120, 300), DayOfWeek.Sunday, 30));
+        Assert.Equal(330, DuePage.EffectiveLimit(Rules(120, 300), DayOfWeek.Saturday, 30));
+        Assert.Equal(330, DuePage.EffectiveLimit(Rules(120, 300), DayOfWeek.Sunday, 30));
     }
 
     [Fact]
     public void WeekendFallsBackToDailyPlusBonus()
     {
-        Assert.Equal(150, ScreenTimeEnforcer.EffectiveLimit(Rules(120, 0), DayOfWeek.Saturday, 30));
+        Assert.Equal(150, DuePage.EffectiveLimit(Rules(120, 0), DayOfWeek.Saturday, 30));
     }
 
     [Fact]
     public void RulesPayloadBonusIsIgnored()
     {
-        Assert.Equal(120, ScreenTimeEnforcer.EffectiveLimit(Rules(120, 300, bonus: 60), DayOfWeek.Monday, 0));
-        Assert.Equal(300, ScreenTimeEnforcer.EffectiveLimit(Rules(120, 300, bonus: 60), DayOfWeek.Saturday, 0));
+        Assert.Equal(120, DuePage.EffectiveLimit(Rules(120, 300, bonus: 60), DayOfWeek.Monday, 0));
+        Assert.Equal(300, DuePage.EffectiveLimit(Rules(120, 300, bonus: 60), DayOfWeek.Saturday, 0));
     }
 
     [Fact]
     public void ExtraTimeCannotAddACapOrOverflowTheNoLimitThreshold()
     {
-        Assert.Equal(0, ScreenTimeEnforcer.EffectiveLimit(Rules(0), DayOfWeek.Monday, 30));
-        Assert.Equal(1440, ScreenTimeEnforcer.EffectiveLimit(Rules(120), DayOfWeek.Monday, int.MaxValue));
+        Assert.Equal(0, DuePage.EffectiveLimit(Rules(0), DayOfWeek.Monday, 30));
+        Assert.Equal(1440, DuePage.EffectiveLimit(Rules(120), DayOfWeek.Monday, int.MaxValue));
     }
 }

@@ -444,6 +444,7 @@ dependencies {
 
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.mockito:mockito-core:5.14.2")
+    testImplementation("com.squareup.okhttp3:mockwebserver:4.12.0")
     // Runs the pairing, PIN and settings code on real Android classes. Tests only; not in any build.
     testImplementation("org.robolectric:robolectric:4.13")
 

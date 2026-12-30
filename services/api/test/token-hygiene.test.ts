@@ -123,10 +123,12 @@ describe("token hygiene — refresh store with reuse detection (handoff item 1)"
 
     // MFA enable path.
     const login2 = await app.inject({ method: "POST", url: "/v1/auth/login", payload: { email: "a@b.co", password: PASSWORD } });
-    prismaMock.parent.findUnique.mockResolvedValue({ id: "p1", familyId: "fam-1", email: "a@b.co", mfaEnabled: false, mfaSecret: "JBSWY3DPEHPK3PXP" });
+    prismaMock.parent.findUnique.mockResolvedValue({ id: "p1", familyId: "fam-1", email: "a@b.co", passwordHash: "hash", mfaEnabled: false, mfaSecret: null });
     const { totpAtCounter } = await import("../src/lib/totp.js");
-    const code = totpAtCounter("JBSWY3DPEHPK3PXP", Math.floor(Date.now() / 1000 / 30));
-    const mfa = await app.inject({ method: "POST", url: "/v1/auth/mfa/verify", headers: authHeader(app), payload: { code } });
+    const h = authHeader(app);
+    const enroll = await app.inject({ method: "POST", url: "/v1/auth/mfa/enroll", headers: h, payload: { password: PASSWORD } });
+    const code = totpAtCounter(enroll.json().secret, Math.floor(Date.now() / 1000 / 30));
+    const mfa = await app.inject({ method: "POST", url: "/v1/auth/mfa/verify", headers: h, payload: { code } });
     expect(mfa.statusCode).toBe(200);
     expect((await app.inject({ method: "POST", url: "/v1/auth/token/refresh", payload: { refreshToken: login2.json().refreshToken } })).statusCode).toBe(401);
     await app.close();

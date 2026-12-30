@@ -55,7 +55,8 @@ public sealed class ServicePauseProxyTests : IDisposable
         Plan("paused");
         _service.Tick(Now);
         Assert.True(_filter.Off);
-        Assert.Equal(before, _filter.Computer.Registry.Snapshot());
+        // Only the note of the last list stays, for a list of ours that comes back late.
+        Assert.Equal(before, _filter.Computer.Registry.Snapshot().Where(v => !v.Key.StartsWith(AdapterDns.LastPath, StringComparison.Ordinal)).ToDictionary());
 
         Plan("running");
         _service.Tick(Now);
