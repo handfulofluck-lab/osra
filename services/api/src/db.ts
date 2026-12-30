@@ -11,8 +11,65 @@ const logConfig: Prisma.LogDefinition[] = [
   { emit: "stdout", level: "error" },
 ];
 
+/**
+ * Ensures every Postgres connection opened by this process runs with session `TimeZone=UTC`, whatever the
+ * database's own `timezone` setting says (#2100, 8204376022). Prisma's `$queryRaw`/`$executeRaw` binds JS
+ * `Date` parameters as bare `TIMESTAMP WITHOUT TIME ZONE` (UTC wall-clock digits); on a non-UTC session,
+ * Postgres interprets that bare timestamp in the session zone and shifts raw comparisons and writes by the
+ * session offset.
+ *
+ * Existing `options` entries (such as `-c lock_timeout=5s` used in the migration step) stay in order ahead of
+ * `-c TimeZone=UTC`, and every other query parameter (such as `sslcert=/...`) stays byte-for-byte untouched.
+ */
+export function withUtcSessionTimeZone(rawUrl: string | undefined): string | undefined {
+  if (!rawUrl) return undefined;
+  const trimmed = rawUrl.trim();
+  if (!trimmed) return undefined;
+  let url: URL;
+  try {
+    url = new URL(trimmed);
+  } catch {
+    return trimmed;
+  }
+  if (url.protocol !== "postgres:" && url.protocol !== "postgresql:") return trimmed;
+
+  const existing = url.searchParams
+    .getAll("options")
+    .map((v) => v.trim())
+    .filter(Boolean);
+  const joinedExisting = existing.join(" ");
+  const optionsValue = /(?:^| )-c TimeZone=UTC$/.test(joinedExisting)
+    ? joinedExisting
+    : joinedExisting
+      ? `${joinedExisting} -c TimeZone=UTC`
+      : "-c TimeZone=UTC";
+
+  const hashIdx = trimmed.indexOf("#");
+  const withoutHash = hashIdx >= 0 ? trimmed.slice(0, hashIdx) : trimmed;
+  const hash = hashIdx >= 0 ? trimmed.slice(hashIdx) : "";
+  const queryIdx = withoutHash.indexOf("?");
+  const base = queryIdx >= 0 ? withoutHash.slice(0, queryIdx) : withoutHash;
+  const rawQuery = queryIdx >= 0 ? withoutHash.slice(queryIdx + 1) : "";
+  const keptPairs = rawQuery.split("&").filter((pair) => {
+    if (!pair) return false;
+    const eqIdx = pair.indexOf("=");
+    const rawKey = eqIdx >= 0 ? pair.slice(0, eqIdx) : pair;
+    try {
+      return decodeURIComponent(rawKey.replace(/\+/g, " ")) !== "options";
+    } catch {
+      return rawKey !== "options";
+    }
+  });
+  keptPairs.push(`options=${encodeURIComponent(optionsValue)}`);
+  return `${base}?${keptPairs.join("&")}${hash}`;
+}
+
 function createClient(): PrismaClient {
-  return new PrismaClient({ log: logConfig } as Prisma.PrismaClientOptions);
+  const url = withUtcSessionTimeZone(process.env.DATABASE_URL);
+  return new PrismaClient({
+    log: logConfig,
+    ...(url ? { datasources: { db: { url } } } : {}),
+  } as Prisma.PrismaClientOptions);
 }
 
 /** The handler ignores the event: query text and parameters are never read. */
