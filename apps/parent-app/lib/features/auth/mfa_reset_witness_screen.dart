@@ -7,6 +7,7 @@ import '../../api/mfa_reset_api.dart';
 import '../../l10n/l10n.dart';
 import '../../providers/mfa_provider.dart';
 import '../../theme/app_tokens.dart';
+import '../../widgets/close_own_route.dart';
 import '../../widgets/fitting_text.dart';
 import 'mfa_reset_messages.dart';
 
@@ -69,7 +70,7 @@ class _MfaResetWitnessScreenState extends ConsumerState<MfaResetWitnessScreen> {
           .submitWitness(requestId: widget.requestId, code: code);
       if (!mounted) return;
       setState(() => _submitting = false);
-      Navigator.of(context).pop(accepted);
+      closeOwnRoute(context, accepted);
     } on MfaResetFailure catch (failure) {
       if (!mounted) return;
       setState(() {

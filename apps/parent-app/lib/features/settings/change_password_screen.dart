@@ -8,6 +8,7 @@ import '../../l10n/l10n.dart';
 import '../../providers/auth_provider.dart' show apiClientProvider, authProvider;
 import '../../providers/family_provider.dart';
 import '../../theme/app_tokens.dart';
+import '../../widgets/close_own_route.dart';
 import '../../widgets/fitting_text.dart';
 
 /// The server's rule for a new password (register, reset and change all use it).
@@ -133,12 +134,7 @@ class _ChangePasswordScreenState extends ConsumerState<ChangePasswordScreen> {
     }
     if (!mounted) return;
     ScaffoldMessenger.maybeOf(context)?.showSnackBar(SnackBar(content: Text(l10n.cpDone)));
-    final router = GoRouter.maybeOf(context);
-    if (router != null) {
-      if (router.canPop()) router.pop();
-    } else {
-      Navigator.maybeOf(context)?.maybePop();
-    }
+    closeOwnRoute(context);
   }
 
   Widget _field(String key, TextEditingController c, String label, {String? helper, bool secret = true}) {

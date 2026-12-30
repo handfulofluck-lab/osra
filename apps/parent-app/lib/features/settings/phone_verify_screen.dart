@@ -12,6 +12,7 @@ import '../../providers/auth_provider.dart';
 import '../../providers/mfa_provider.dart';
 import '../../providers/phone_mfa_provider.dart';
 import '../../theme/app_tokens.dart';
+import '../../widgets/close_own_route.dart';
 import '../../widgets/fitting_text.dart';
 import 'phone_mfa_messages.dart';
 import 'reauth_dialog.dart';
@@ -144,7 +145,7 @@ class _PhoneVerifyScreenState extends ConsumerState<PhoneVerifyScreen> {
       ScaffoldMessenger.maybeOf(context)?.showSnackBar(
         SnackBar(content: Text(l10n.phoneVerifiedDone(phoneEnding(result.maskedPhone ?? challenge.maskedPhone)))),
       );
-      Navigator.of(context).pop(true);
+      closeOwnRoute(context, true);
     } on PhoneMfaFailure catch (failure) {
       // A challenge that ended takes its proof with it; a new code asks for the password again.
       if (kChallengeEndedErrors.contains(failure.code)) {

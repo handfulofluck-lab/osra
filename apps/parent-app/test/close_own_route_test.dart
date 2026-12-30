@@ -7,12 +7,15 @@ import 'package:familyshield_parent/features/children/consent_screen.dart';
 import 'package:familyshield_parent/features/children/edit_birth_date_sheet.dart';
 import 'package:familyshield_parent/features/dashboard/dashboard_screen.dart';
 import 'package:familyshield_parent/features/map/family_map_screen.dart';
+import 'package:familyshield_parent/features/settings/change_password_screen.dart';
 import 'package:familyshield_parent/features/settings/mfa_enroll_screen.dart';
+import 'package:familyshield_parent/features/settings/phone_verify_screen.dart';
 import 'package:familyshield_parent/features/social/call_text_list.dart';
 import 'package:familyshield_parent/l10n/app_localizations.dart';
 import 'package:familyshield_parent/providers/auth_provider.dart';
 import 'package:familyshield_parent/providers/clock_provider.dart';
 import 'package:familyshield_parent/theme/app_theme.dart';
+import 'package:familyshield_parent/widgets/close_own_route.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
@@ -171,7 +174,62 @@ void main() {
       answer: {'recoveryToken': 'recovery-token'},
       own: key('mfaResetFinishSubmit'),
     ),
+    'the code of a two-step reset': (
+      page: () => MfaResetWaitingScreen(
+            progress: MfaResetProgress(
+              requestId: 'req-1',
+              stage: MfaResetStage.awaitingWitness,
+              email: 'qa@osratech.com',
+              codeExpiresAt: DateTime.now().toUtc().add(const Duration(minutes: 8)),
+            ),
+          ),
+      fill: (tester) async {
+        await tap(tester, key('mfaResetHaveCode'));
+        await tester.enterText(key('mfaResetWitnessCode'), '12345678');
+        await frames(tester);
+      },
+      save: key('mfaResetWitnessSubmit'),
+      route: 'POST /v1/auth/mfa/reset/witness',
+      answer: {
+        'ok': true,
+        'state': 'witness_passed',
+        'windowEndsAt': DateTime.now().toUtc().add(const Duration(hours: 72)).toIso8601String(),
+      },
+      own: key('mfaResetWitnessSubmit'),
+    ),
+    'a phone number': (
+      page: () => opener((context) => Navigator.of(context)
+          .push<bool>(MaterialPageRoute(builder: (_) => const PhoneVerifyScreen()))),
+      fill: (tester) async {
+        await tap(tester, key('open'));
+        await tester.enterText(key('phoneNumberField'), '+971501234567');
+        await tap(tester, key('phoneSendCode'));
+        await tester.enterText(key('phoneCodeField'), '654321');
+        await frames(tester);
+      },
+      save: key('phoneConfirm'),
+      route: 'POST /v1/auth/phone/confirm',
+      answer: {'ok': true, 'phoneVerified': true, 'maskedPhone': '***67', 'sessionsRevoked': false},
+      own: find.byType(PhoneVerifyScreen),
+    ),
+    'a new password': (
+      page: () => opener((context) => context.push('/settings/password')),
+      fill: (tester) async {
+        await tap(tester, key('open'));
+        await tester.enterText(key('cpCurrent'), 'old-password-1');
+        await tester.enterText(key('cpNew'), 'brand-new-password');
+        await tester.enterText(key('cpAgain'), 'brand-new-password');
+        await frames(tester);
+      },
+      save: key('cpSubmit'),
+      route: 'POST /v1/auth/password',
+      answer: {'ok': true, 'token': 'new-jwt', 'refreshToken': 'new-refresh'},
+      own: find.byType(ChangePasswordScreen),
+    ),
   };
+
+  /// These are pages of the router, and those close only from the top.
+  const routerPages = {'consent withdrawn', 'a new password'};
 
   for (final MapEntry(key: name, value: c) in cases.entries) {
     group(name, () {
@@ -199,6 +257,15 @@ void main() {
           'GET /v1/rules/child-1': (_) => rules(),
           if (name == 'consent given')
             'GET /v1/family/children/child-1/consent': (_) => consentStatusPayload(active: false, records: const []),
+          'POST /v1/auth/phone/start': (_) => {
+                'challengeId': 'ch-1',
+                'purpose': 'link_phone',
+                'maskedPhone': '***67',
+                'expiresAt': '2026-12-23T08:10:00.000Z',
+                'deliveryStatus': 'accepted',
+                'channel': 'whatsapp',
+                'resendAfterSeconds': 60,
+              },
           c.route: (_) => FakeDeferred(held.future),
         });
         router = GoRouter(initialLocation: '/first', routes: [
@@ -270,10 +337,21 @@ void main() {
         await frames(tester);
         // After the reset the app goes on to set up the new two-step sign-in, in place of whatever is on top.
         expect(name == 'the end of a two-step reset' ? find.byType(MfaEnrollScreen) : find.text('on top'), findsOneWidget);
-        // The withdrawal is a page of the router, and that closes only from the top.
-        expect(c.own, name == 'consent withdrawn' ? findsWidgets : findsNothing);
+        expect(c.own, routerPages.contains(name) ? findsWidgets : findsNothing);
         expect(tester.takeException(), isNull);
       });
     });
   }
+
+  testWidgets('a page with nothing below it stays', (tester) async {
+    late BuildContext page;
+    await tester.pumpWidget(MaterialApp(home: Builder(builder: (context) {
+      page = context;
+      return const Text('only page');
+    })));
+    closeOwnRoute(page);
+    await tester.pumpAndSettle();
+    expect(find.text('only page'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
 }

@@ -12,7 +12,8 @@ void closeOwnRoute(BuildContext context, [Object? result]) {
   if (route == null || !route.isActive) return;
   final navigator = Navigator.of(context);
   if (route.isCurrent) {
-    navigator.pop(result);
+    // A page that was opened directly has nothing below it to go back to.
+    if (navigator.canPop()) navigator.pop(result);
   } else if (route.settings is! Page) {
     navigator.removeRoute(route, result);
   }
