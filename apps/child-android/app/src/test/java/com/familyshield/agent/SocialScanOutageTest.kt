@@ -453,6 +453,7 @@ class SocialScanOutageTest {
         val changes = mapOf<String, (Rig) -> Unit>(
             "another new pairing" to { it.changePairing() },
             "the app off and on again" to { it.marks.rulesArrived(mapOf("whatsapp" to false)); it.marks.rulesArrived(mapOf("whatsapp" to true)) },
+            "a mark ahead of the clock, after a lost date" to { it.marks.takeBack(mapOf("whatsapp" to 3_601_000L)) },
         )
         for ((label, change) in changes) for (ticks in 0L..1L) for (last in listOf("whatsapp", "instagram")) {
             val rig = Rig()
