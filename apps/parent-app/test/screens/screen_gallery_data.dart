@@ -123,6 +123,28 @@ class GalleryFamily {
         'deviceId': null,
       };
 
+  /// #2325: the phone reported an arrival later, once today and once another day.
+  Map<String, dynamic> lateArrival(Duration ago) => alert('al-late-arrival', 'info', 'geofence', const Duration(minutes: 20), metadata: {
+        'bodyKey': 'alertBodyGeofenceEnter',
+        'bodyParams': {'label': 'School'},
+        'crossedAt': at(ago),
+      });
+
+  Map<String, dynamic> get afterRestoreAlert => {
+        ...alert('al-after-restore', 'warning', 'after_restore', const Duration(hours: 1), metadata: {
+          'bodyKey': 'alertBodyAfterRestoreCheckSettings',
+          'bodyParams': {
+            'from': at(const Duration(hours: 14)),
+            'to': at(const Duration(hours: 3)),
+            'timeZone': 'Asia/Dubai',
+            'notifications': true,
+            'datesOfBirth': true,
+          },
+        }),
+        'childId': null,
+        'deviceId': null,
+      };
+
   /// The server knows a kind of alert that this app has no text for.
   Map<String, dynamic> get newerAlert => alert('al-newer', 'warning', 'child_deleted', const Duration(hours: 1),
       body: "Maya's profile was moved to another family (a made-up text). Ask the other parent about it.",
@@ -279,6 +301,13 @@ class GalleryFamily {
         ...extra,
       };
 
+  /// A parent withdrew consent for the child. Without a name it is "the family owner".
+  Map<String, dynamic> consentWithdrawn(String? who) => alert('al-consent', 'critical', 'tamper', const Duration(minutes: 20), metadata: {
+        'type': 'consent_withdrawn',
+        'bodyKey': who == null ? 'alertBodyConsentWithdrawnNoName' : 'alertBodyConsentWithdrawn',
+        'bodyParams': {if (who != null) 'who': who, 'childName': 'Maya'},
+      });
+
   Map<String, dynamic> get sosAlert => alert('al-sos', 'critical', 'sos', const Duration(minutes: 6), metadata: {
         'bodyKey': 'alertBodySos',
         'lat': '25.2048',
@@ -319,6 +348,82 @@ class GalleryFamily {
         'bodyParams': {'childName': 'Omar'},
       });
 
+  /// #2517: a blocked app opened four times in one window (first try 18 min ago, latest 12 min ago).
+  /// #2544: an app that was just installed. The gallery's rules block Roblox and not Snapchat.
+  Map<String, dynamic> newApp({bool blocked = false}) => alert(
+        'al-new-app',
+        'info',
+        'install_request',
+        const Duration(minutes: 9),
+        title: 'New app installed',
+        metadata: {
+          'packageId': blocked ? 'com.roblox.client' : 'com.snapchat.android',
+          'appName': blocked ? 'Roblox' : 'Snapchat',
+          'bodyKey': 'alertBodyAppInstalled',
+          'bodyParams': {'app': blocked ? 'Roblox' : 'Snapchat'},
+        },
+      );
+
+  Map<String, dynamic> get blockedAppGrouped => alert(
+        'al-app-grouped',
+        'info',
+        'app_blocked',
+        const Duration(minutes: 18),
+        title: 'YouTube was blocked',
+        body: 'Maya tried to open YouTube.',
+        metadata: {
+          'packageId': 'com.google.android.youtube',
+          'appName': 'YouTube',
+          'bodyKey': 'alertBodyAppBlocked',
+          'latestAt': at(const Duration(minutes: 12)),
+        },
+        extra: {
+          'attemptCount': 4,
+          'lastActivityAt': at(const Duration(minutes: 12)),
+          'updatedAt': at(const Duration(minutes: 5)),
+        },
+      );
+
+  /// #2517: a blocked site opened four times in one window (first try 24 min ago, latest 15 min ago).
+  Map<String, dynamic> get blockedSiteGrouped => alert(
+        'al-web-grouped',
+        'warning',
+        'web_threat',
+        const Duration(minutes: 24),
+        title: 'Blocked site opened',
+        body: 'Your child tried to open a blocked site.',
+        metadata: {
+          'domain': 'casino.example.com',
+          'bodyKey': 'alertBodyWebThreat',
+          'latestAt': at(const Duration(minutes: 15)),
+        },
+        extra: {
+          'attemptCount': 4,
+          'lastActivityAt': at(const Duration(minutes: 15)),
+          'updatedAt': at(const Duration(minutes: 4)),
+        },
+      );
+
+  /// #2519 (UI/UX 8182778483): a blocked site tried three times with a visible canonical site name.
+  Map<String, dynamic> get blockedSiteThreeTries => alert(
+        'al-web-three',
+        'warning',
+        'web_threat',
+        const Duration(minutes: 24),
+        title: 'Blocked site',
+        body: 'This device tried to connect to a blocked site, and OSRA stopped it.',
+        metadata: {
+          'domain': 'youtube.com',
+          'bodyKey': 'alertBodyWebThreat',
+          'latestAt': at(const Duration(minutes: 15)),
+        },
+        extra: {
+          'attemptCount': 3,
+          'lastActivityAt': at(const Duration(minutes: 15)),
+          'updatedAt': at(const Duration(minutes: 4)),
+        },
+      );
+
   List<Map<String, dynamic>> get alerts => [
         sosAlert,
         timeRequest,
@@ -329,16 +434,21 @@ class GalleryFamily {
             body: 'A blocked site was opened.',
             metadata: {'bodyKey': 'alertBodyWebThreat'}),
         alert('al-setup', 'warning', 'tamper', const Duration(hours: 3), child: 'child-2', device: 'dev-2', metadata: {
+          'type': 'setup_incomplete',
           'bodyKey': 'alertBodySetupIncomplete',
           'bodyParams': {'childName': 'Omar', 'count': 2},
           'missing': ['accessibility', 'battery'],
         }),
         updateOverdue,
         alert('al-install', 'info', 'install_request', const Duration(hours: 26), acknowledged: true, metadata: {
+          'packageId': 'com.snapchat.android',
+          'appName': 'Snapchat',
           'bodyKey': 'alertBodyAppInstalled',
           'bodyParams': {'app': 'Snapchat'},
         }),
         alert('al-first', 'info', 'app_first_used', const Duration(hours: 27), acknowledged: true, metadata: {
+          'packageId': 'com.discord',
+          'appName': 'Discord',
           'bodyKey': 'alertBodyAppFirstUsed',
           'bodyParams': {'app': 'Discord'},
         }),
@@ -527,7 +637,7 @@ class GalleryFamily {
               deviceId: device, ackedAt: now.subtract(const Duration(minutes: 49)))
             ..['payload'] = const {'minutes': 15},
         commandJson('c2-$device', 'ring', 'pending', now.subtract(const Duration(minutes: 3)), deviceId: device),
-        commandJson('c3-$device', 'locate', 'failed', now.subtract(const Duration(hours: 2)),
+        commandJson('c3-$device', 'locate_now', 'failed', now.subtract(const Duration(hours: 2)),
             deviceId: device, result: const {'reason': 'background_location_missing'}),
         commandJson('c4-$device', 'pause_internet', 'expired', now.subtract(const Duration(hours: 26)),
             deviceId: device),
@@ -726,6 +836,7 @@ class GalleryFamily {
             ],
           },
       'GET /v1/auth/mfa/reset/pending': (_) => {'requests': <dynamic>[]},
+      'GET /v1/family/deletion': (_) => {'deletion': null, 'ended': null},
       'GET /v1/devices/pair/482916/claim': (_) => {'status': 'waiting'},
       'POST /v1/devices/pair': (_) => {'code': '482916', 'expiresAt': ahead(const Duration(minutes: 9, seconds: 40))},
     };

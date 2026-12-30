@@ -16,12 +16,15 @@ import {
   type SendTextMessageCommandInput,
 } from "@aws-sdk/client-pinpoint-sms-voice-v2";
 import { getEmailSender, type EmailSender } from "../email/index.js";
+import { SpendLimitedSmsSender } from "./spend.js";
 
 export interface SmsMessage {
   /** Validated E.164 destination phone number (e.g. "+971501234567"). */
   to: string;
   /** Already-rendered transactional text body; never logged by senders. */
   body: string;
+  /** Only `"sos"` may use the last part of the monthly limit (`spend.ts`). */
+  purpose?: "sos";
 }
 
 export type SmsResult =
@@ -359,7 +362,7 @@ function resolveSenderFromEnv(env: NodeJS.ProcessEnv): SmsSender {
       console.warn("[sms] SMS_PROVIDER=aws but AWS_SMS_REGION/AWS_REGION missing; SMS disabled");
       base = new DisabledSmsSender();
     } else {
-      base = buildAwsSmsSender(region, env);
+      base = new SpendLimitedSmsSender(buildAwsSmsSender(region, env));
     }
   } else {
     base = new DisabledSmsSender();

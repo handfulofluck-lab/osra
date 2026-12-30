@@ -772,6 +772,14 @@ export async function alertsRoutes(app: FastifyInstance) {
       effectiveSeverity = "warning";
     }
 
+    // The phone doesn't know the child's name, so the server writes the sentence.
+    const isPreciseLocationOff = category === "tamper" && acceptedMetadata.type === "precise_location_off";
+    if (isPreciseLocationOff) {
+      acceptedMetadata = { type: "precise_location_off" };
+      effectiveTitle = "Precise location was switched off";
+      effectiveBody = `${child.displayName}'s phone now shares only a rough location. You may not get alerts when ${child.displayName} arrives or leaves. On that phone, turn on precise location for OSRA Kids.`;
+    }
+
     if (isAccessibilityRestored) {
       acceptedMetadata = {
         type: "accessibility_restored",
@@ -808,6 +816,14 @@ export async function alertsRoutes(app: FastifyInstance) {
     // push, later ones are grouped and summarised every window, a quiet window starts a new row, and the day
     // follows the family's zone. The producer's per-UTC-day key only recognises a lost-response retry now.
     if ((category === "web_threat" || category === "app_blocked") && !heldDuringSetup) {
+      let blockedDomains: string[] | undefined;
+      if (category === "web_threat" && !redactSite) {
+        const ruleSet = await prisma.ruleSet?.findUnique?.({
+          where: { childId },
+          select: { blockedDomains: true },
+        });
+        if (Array.isArray(ruleSet?.blockedDomains)) blockedDomains = ruleSet.blockedDomains;
+      }
       const result = await recordBlockedAttempt({
         childId,
         familyId: child.familyId,
@@ -820,6 +836,7 @@ export async function alertsRoutes(app: FastifyInstance) {
         body: redactSite ? GENERIC_WEB_THREAT_BODY : body,
         metadata: sanitizeAlertMetadata(safeMetadata) ?? {},
         siteNames: !redactSite,
+        blockedDomains,
         producerKey: dedupeKey ?? null,
         producerAttemptCount: attemptCount ?? null,
       });
@@ -862,7 +879,9 @@ export async function alertsRoutes(app: FastifyInstance) {
                 ? { bodyKey: "alertBodyLockScreenMissing" as const, params: { model: lockScreenMissingOn } }
                 : isParentPinSet
                   ? { bodyKey: "alertBodyParentPinSet" as const, params: { childName: child.displayName } }
-                  : ringAlertFields(category, acceptedMetadata, dedupeKey)),
+                  : isPreciseLocationOff
+                    ? { bodyKey: "alertBodyPreciseLocationOff" as const, params: { childName: child.displayName } }
+                    : ringAlertFields(category, acceptedMetadata, dedupeKey)),
       // #1066 B+E: the app alerts' body key is server-owned, because raiseAlert strips one a caller
       // supplies. Neon's adcfca98 finding 1: without this the row carried no key and every locale
       // rendered the agent's English. `appAlertBodyFields` returns {} for every other category, so it

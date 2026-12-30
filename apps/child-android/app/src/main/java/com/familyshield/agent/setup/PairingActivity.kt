@@ -1713,15 +1713,20 @@ class PairingActivity : ComponentActivity() {
                 return@launch
             }
             val result = runCatching {
-                claim(serverUrl, code, name) {
-                    // Plan 2.7: the code is claimed; nothing is paired until the parent taps Allow.
-                    onWaiting(getString(R.string.pair_waiting))
+                lateinit var pairing: PairingResult
+                val saved = com.familyshield.agent.security.AlertPairing.of(this@PairingActivity).during({ settings.deviceId() }) {
+                    pairing = claim(serverUrl, code, name) {
+                        // Plan 2.7: the code is claimed; nothing is paired until the parent taps Allow.
+                        onWaiting(getString(R.string.pair_waiting))
+                    }
+                    settings.savePairing(pairing.baseUrl, pairing.token, pairing.deviceId, pairing.childId, pairing.hmacSecret)
                 }
+                pairing to saved
             }
             onBusyChanged(false)
             onError(null)
-            result.onSuccess { pairing ->
-                if (settings.savePairing(pairing.baseUrl, pairing.token, pairing.deviceId, pairing.childId, pairing.hmacSecret)) {
+            result.onSuccess { (pairing, saved) ->
+                if (saved) {
                     com.familyshield.agent.network.UnlinkedNotice.cancel(this@PairingActivity)
                     pairedInThisVisit = lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.STARTED)
                     val pinStatus = resolvePinStatusOnce(pairing.deviceId)
@@ -2250,7 +2255,7 @@ class PairingActivity : ComponentActivity() {
                     }
                     else -> null
                 },
-                onSkip = if (precise) {
+                onSkip = if (precise && !ApproximateLocation.isSwitchedOff(this@PairingActivity)) {
                     {
                         ApproximateLocation.keep(this@PairingActivity)
                         onPermissionOrActionReturned()
@@ -2892,6 +2897,7 @@ class PairingActivity : ComponentActivity() {
     private fun userMessage(e: Throwable): String = when (e) {
         is InvalidCodeException -> getString(R.string.pair_invalid_code)
         is PairingRefusedException -> e.message.orEmpty()
+        is com.familyshield.agent.security.AlertPairing.CannotNote -> getString(R.string.pairing_secure_store_failed)
         else -> getString(R.string.pair_failed, e.message ?: getString(R.string.pair_network_error))
     }
 
@@ -2978,6 +2984,8 @@ class PairingActivity : ComponentActivity() {
         WorkScheduler.scheduleAll(this)
         ChildUpdateSchedule.schedule(this)
         CommandPollWorker.requestFetchNow(this)
+        // Issue #1054: hydrate the FCM token right at pairing if onNewToken has not persisted one yet.
+        lifecycleScope.launch(Dispatchers.IO) { com.familyshield.agent.push.PushTokenHydrator.hydrateIfMissing(settings) }
         runCatching {
             val consentPaused = dagger.hilt.android.EntryPointAccessors.fromApplication(
                 applicationContext,
@@ -3319,12 +3327,20 @@ class PairingActivity : ComponentActivity() {
             askMoreTimeLabel = getString(R.string.c01_ask_more_time),
             nextLabel = getString(R.string.c01_next_label),
             nextRoutineLine = nextRoutineLine,
+            nextRoutineName = nextRoutine?.let {
+                com.familyshield.agent.ui.home.AdultsNameFormatter.firstStrongIsolate(it.name)
+            },
+            nextRoutineTime = nextRoutine?.let {
+                com.familyshield.agent.ui.home.AdultsNameFormatter.ltrIsolate(it.startHhMm)
+            },
             bedtimeLabel = getString(R.string.c01_bedtime_label),
             bedtimeValue = bedtime,
             pendingTitle = pendingTitle,
             pendingSentLine = pendingSentLine,
             pendingBadge = pendingBadge,
             pendingIsWaiting = pendingState == com.familyshield.agent.ui.home.PendingRequestStatus.WAITING,
+            pendingTimeSentAtMs = pending?.takeIf { it.requestType == "time" }?.sentAtMs,
+            latestTimeAnswer = childHomeTimeAnswer(storedDecisions),
             latestSectionLabel = getString(R.string.c01_latest_from_adults, adultsSpeaking),
             seeAllLabel = getString(R.string.c01_see_all),
             latestDecision = decisionsUi.firstOrNull(),
@@ -3339,9 +3355,12 @@ class PairingActivity : ComponentActivity() {
             tabMessagesLabel = getString(R.string.c01_tab_messages),
             requestsHeaderTitle = getString(R.string.c01_requests_title),
             requestsGoesToLine = getString(R.string.c01_goes_to, adultsAddressing),
-            request15Label = getString(R.string.c01_request_15_min),
-            request30Label = getString(R.string.c01_request_30_min),
-            request60Label = getString(R.string.c01_request_60_min),
+            requestQuestionLabel = getString(R.string.c03_question_label),
+            requestOptions = childHomeRequestOptions(),
+            requestPreviewEyebrow = getString(R.string.c03_preview_eyebrow, adultsAddressing),
+            requestSendLabel = getString(R.string.c03_send_request),
+            requestSendingLabel = getString(R.string.c03_sending),
+            requestWaitingLabel = getString(R.string.c01_waiting_reply),
             requestsDisabledLine = getString(R.string.c01_requests_no_limit),
             requestFailedLine = getString(R.string.c01_request_failed),
             messagesHeaderTitle = getString(R.string.c01_messages_title),
@@ -3363,6 +3382,45 @@ class PairingActivity : ComponentActivity() {
             activityItems = activityItems,
             activityEmptyLine = getString(R.string.c01_activity_empty),
             dialogCloseLabel = getString(R.string.c01_close),
+        )
+    }
+
+    /** The same three amounts and sentences as the Ask a parent screen (#1577). */
+    private fun childHomeRequestOptions(): List<com.familyshield.agent.ui.request.AskDurationOptionUi> {
+        fun minutes(minutes: Int, amountRes: Int) = com.familyshield.agent.ui.request.AskDurationOptionUi(
+            minutes = minutes,
+            amountLabel = getString(amountRes),
+            previewSentence = getString(
+                R.string.c03_preview_sentence,
+                com.familyshield.agent.ui.home.AdultsNameFormatter.ltrIsolate(
+                    com.familyshield.agent.ui.home.ChildHomePolicy.formatWesternInt(minutes),
+                ),
+            ),
+        )
+        return listOf(
+            minutes(15, R.string.c03_option_15_amount),
+            minutes(30, R.string.c03_option_30_amount),
+            com.familyshield.agent.ui.request.AskDurationOptionUi(
+                minutes = 60,
+                amountLabel = getString(R.string.c03_option_60_amount),
+                previewSentence = getString(R.string.c03_preview_sentence_1h),
+            ),
+        )
+    }
+
+    /** The newest extra time a parent gave, worded as the answer to a request. */
+    private fun childHomeTimeAnswer(
+        decisions: List<com.familyshield.agent.ui.home.ChildDecisionRecord>,
+    ): com.familyshield.agent.ui.home.ChildTimeAnswerUi? {
+        val bonus = decisions.firstOrNull { it.kind == "bonus_time" && (it.minutes ?: 0) > 0 } ?: return null
+        val minutes = com.familyshield.agent.ui.home.AdultsNameFormatter.ltrIsolate(
+            com.familyshield.agent.ui.home.ChildHomePolicy.formatWesternInt(bonus.minutes ?: 0),
+        )
+        return com.familyshield.agent.ui.home.ChildTimeAnswerUi(
+            receivedAtMs = bonus.timestampMs,
+            title = getString(R.string.c03_reply_granted_title, minutes),
+            line = getString(R.string.c03_reply_granted_line),
+            amountLabel = childHomeRequestOptions().firstOrNull { it.minutes == bonus.minutes }?.amountLabel,
         )
     }
 

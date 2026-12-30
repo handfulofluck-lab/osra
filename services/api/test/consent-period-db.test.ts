@@ -108,8 +108,13 @@ describeDatabase("uploads and the settings period on real PostgreSQL", () => {
 
   const parent = () => authHeader(app, familyId, ownerId);
   const phone = () => deviceHeader(app, { deviceId, childId, familyId });
-  const withdraw = async () =>
+  /** Each withdrawal tells the parents once. That alert is taken away here: the rows below count what the phone sent. */
+  const withdraw = async () => {
     expect((await app.inject({ method: "POST", url: `/v1/family/children/${childId}/consent/revoke`, headers: parent() })).statusCode).toBe(200);
+    await (await import("../src/lib/consentWithdrawn.js")).settleConsentWithdrawnNotices();
+    const told = await prisma.alert.deleteMany({ where: { childId, metadata: { path: ["type"], equals: "consent_withdrawn" } } });
+    expect(told.count).toBe(1);
+  };
   const grant = async (jurisdiction = "OTHER") =>
     expect((await app.inject({
       method: "POST", url: `/v1/family/children/${childId}/consent`, headers: parent(), payload: { method: "sms_plus", jurisdiction },
