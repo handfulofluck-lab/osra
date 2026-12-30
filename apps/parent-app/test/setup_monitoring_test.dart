@@ -10,6 +10,7 @@ import 'package:familyshield_parent/features/social/social_screen.dart'
     show kSocialApps;
 import 'package:familyshield_parent/l10n/app_localizations.dart';
 import 'package:familyshield_parent/theme/app_theme.dart';
+import 'package:familyshield_parent/widgets/fitting_text.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -87,8 +88,12 @@ void main() {
         (tester) async {
       await pump(tester, locale: locale, textScale: 2);
       for (final app in kSocialApps) {
+        // Not the app's letter tile, which also reads "X" for X (#2563).
         final name = find.descendant(
-          of: find.byKey(ValueKey('setupMonitoring_${app.appKey}')),
+          of: find.descendant(
+            of: find.byKey(ValueKey('setupMonitoring_${app.appKey}')),
+            matching: find.byType(WholeWordText),
+          ),
           matching: find.text(app.label),
         );
         await tester.scrollUntilVisible(name, 200,
