@@ -21,6 +21,8 @@ internal sealed class WebFilterController(
     private volatile DnsFilterTable _table = DnsFilterTable.Open;
     private volatile IDnsServer? _server;
     private bool _portFreed;
+    private bool _holdEnded;
+    private volatile bool _updating;
 
     public static WebFilterController ForWindows(ILogger log, Action<DnsDecision, string> observe)
     {
@@ -68,6 +70,8 @@ internal sealed class WebFilterController(
                 tampered |= !starting;
             }
             tampered |= policies.Apply(table);
+            // Last: from here on this filter answers by itself. In the service that an update is about to stop, the hold stays.
+            if (!_updating && !_holdEnded) _holdEnded = firewall.EndHold();
             if (starting || changed) flushCache();
             // While the service was not running, a new list can also be the family's own choice.
             return tampered && !starting;
@@ -80,21 +84,60 @@ internal sealed class WebFilterController(
     /// <summary>Everything goes back to how it was before OSRA. Also cleans up after an earlier run that crashed.</summary>
     public void Release() => Stop(keepPolicies: false);
 
+    /// <summary>The same before OSRA is removed. Nobody looks after that, so this always looks for a second.</summary>
+    public void ReleaseForGood() => Stop(keepPolicies: false, forGood: true);
+
     /// <summary>
     /// Called by the watchdog when the resolver has stopped answering. Without the lock, because the thread that holds it
     /// may be the one that hangs. Windows then uses the next DNS server in each connection's list.
     /// </summary>
-    public void OpenNow() => firewall.Release();
+    public void OpenNow()
+    {
+        firewall.Release();
+        firewall.EndHold();
+    }
+
+    /// <summary>
+    /// #624: directly before an update, so that no site is open while there is no service. Throws when it can't be done, and
+    /// then there may be no update. The next service ends it, once its own filter answers.
+    /// </summary>
+    public void HoldForUpdate()
+    {
+        lock (_gate)
+        {
+            if (_server is null) return; // no filter for this family now, so there is nothing to keep
+            _updating = true;
+            try
+            {
+                firewall.Hold();
+                _holdEnded = false;
+            }
+            catch
+            {
+                _updating = false;
+                throw;
+            }
+        }
+    }
+
+    /// <summary>The update hasn't come, and this service goes on. Its next check ends the hold.</summary>
+    public void UpdateIsOver() => _updating = false;
+
+    /// <summary>This service runs without a filter, so nobody else would end the hold.</summary>
+    public void EndHold()
+    {
+        lock (_gate) if (!_holdEnded) _holdEnded = firewall.EndHold();
+    }
 
     public bool Answers() => _server?.Probe(ProbeTime) ?? true;
 
-    private void Stop(bool keepPolicies)
+    private void Stop(bool keepPolicies, bool forGood = false)
     {
         firewall.Release();
         lock (_gate)
         {
             firewall.Release(); // again, for a start that was in progress
-            dns.Restore();
+            dns.Restore(forGood);
             if (!keepPolicies) policies.Restore();
             var server = _server;
             _server = null;
@@ -103,6 +146,11 @@ internal sealed class WebFilterController(
             {
                 firewall.FreePort();
                 _portFreed = true; // this runs at every check while the plan is paused
+            }
+            if (!keepPolicies)
+            {
+                _updating = false;
+                if (!_holdEnded) _holdEnded = firewall.EndHold();
             }
             if (server is not null) flushCache();
         }
@@ -120,11 +168,11 @@ public static class WebFilterCleanup
         log ??= NullLogger.Instance;
         try
         {
-            WebFilterController.ForWindows(log, (_, _) => { }).Release();
+            WebFilterController.ForWindows(log, (_, _) => { }).ReleaseForGood();
             var registry = new WindowsMachineRegistry();
             new OldProxyCleanup(registry, log).Run();
             // A setting that could not be put back stays saved for the next try.
-            foreach (var path in new[] { AdapterDns.JournalPath, BrowserPolicies.JournalPath, @"HKLM\SOFTWARE\OSRA\WebFilter" })
+            foreach (var path in new[] { AdapterDns.JournalPath, AdapterDns.LastPath, BrowserPolicies.JournalPath, @"HKLM\SOFTWARE\OSRA\WebFilter" })
                 registry.DeleteKeyIfEmpty(path);
         }
         catch (Exception ex)

@@ -1,6 +1,7 @@
 import type { FastifyReply, FastifyRequest } from "fastify";
 import { deviceVerdict } from "../lib/deviceRevocation.js";
-import { isParentSessionLive } from "../lib/sessions.js";
+import { noteAccountUse } from "../lib/accountUse.js";
+import { isBearerSession, isParentSessionLive } from "../lib/sessions.js";
 
 /**
  * The global auth gate that runs before every route (ADR-0032, ADR-0025, handoff item 4).
@@ -36,7 +37,12 @@ export async function sessionGuardHook(req: FastifyRequest, reply: FastifyReply)
       return;
     }
   }
-  if (user?.role === "parent" && !(await isParentSessionLive(user))) {
-    await reply.code(401).send({ error: "session_revoked" });
+  if (user?.role === "parent") {
+    if (!(await isParentSessionLive(user))) {
+      await reply.code(401).send({ error: "session_revoked" });
+      return;
+    }
+    // #2400: this account is in use, so a deletion asked for without its authenticator ends.
+    if (user.sub && isBearerSession(user as { purpose?: unknown })) await noteAccountUse(user.sub);
   }
 }

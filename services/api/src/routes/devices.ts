@@ -8,6 +8,7 @@ import { getRedis, getJson, publishJson, setJson, setJsonNx } from "../redis.js"
 import { CHILD_REF, guardianPermissions, requireAuth, requireFamily, requireOwnDevice, requireParent, requirePermission, sanitizeDevice } from "../middleware/requireFamily.js";
 import { deviceLargeBodyGate } from "../middleware/largeBody.js";
 import { requireConsent } from "../middleware/requireConsent.js";
+import { refusedAfterReset } from "../lib/resetWait.js";
 import { checkActiveConsent, assertDeviceReadAllowed, assertProcessingAllowed } from "../lib/consent.js";
 import { storeOneUploadAtATime, withoutStoredEvents } from "../lib/repeatedUpload.js";
 import { CONSENT_PERIOD_ENDED, CONSENT_PERIOD_MAX_CHARS, fromEndedPeriod, loadConsentPeriod } from "../lib/consentPeriod.js";
@@ -2000,16 +2001,18 @@ export async function deviceRoutes(app: FastifyInstance) {
     if (!parent) return reply.code(404).send({ error: "parent_not_found" });
     const refusal = await checkReauth(parent, parsed.data);
     if (refusal) return reply.code(401).send({ error: refusal });
+    if (await refusedAfterReset(parent.id, reply)) return reply;
 
     const { id } = req.params as { id: string };
     const target = (
-      req as unknown as { device?: { id?: string; childId?: string; pushToken?: string | null; platform?: string | null } }
+      req as unknown as { device?: { id?: string; childId?: string; pushToken?: string | null; platform?: string | null; pairedAt?: Date | null } }
     ).device;
     await prisma.$transaction(async (tx) => {
       if (target?.childId) {
         await tx.$queryRaw`SELECT id FROM "Child" WHERE id = ${target.childId} FOR UPDATE`;
       }
       await tx.device.delete({ where: { id } });
+      if (target?.pairedAt) await tx.family.updateMany({ where: { id: parent.familyId }, data: { membersChangedAt: new Date() } });
     });
     // Security state, not residue (#56, ADR-0032): once the row is gone, the row's absence is what
     // makes the device's 10-year JWT answer 401 (server.ts preHandler, and the hook below). The keys

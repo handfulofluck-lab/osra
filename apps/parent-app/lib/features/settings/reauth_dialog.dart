@@ -5,9 +5,8 @@ import '../../l10n/l10n.dart';
 import '../../theme/app_tokens.dart';
 import '../../widgets/fitting_text.dart';
 
-/// The #139 proof of parentage: the account password, or a code from the
-/// current authenticator. The API accepts either; the dialog requires at least
-/// one and refuses to send an empty proof.
+/// What the parent typed to prove who they are: the account password, a code
+/// from the current authenticator, or both. See [ReauthAsk].
 @immutable
 class ReauthProof {
   final String password;
@@ -18,24 +17,36 @@ class ReauthProof {
   bool get isEmpty => password.trim().isEmpty && code.trim().isEmpty;
 }
 
+/// What the API asks for before the step the dialog is for.
+enum ReauthAsk {
+  /// One of the two is enough.
+  either,
+
+  /// The parent has no authenticator app, so there is no code to ask for.
+  password,
+
+  /// A new authenticator or new recovery codes, for a parent who has an
+  /// authenticator (#894).
+  both,
+}
+
 /// Returns null when the parent cancels — the caller must then do nothing
 /// rather than retrying the privileged call without proof.
 ///
-/// [passwordOnly] is for a parent with no authenticator app: the API can then
-/// accept only the account password, so the code field is not shown and the
-/// words ask for the password alone (osra-security#150 hardening).
+/// [explanation] replaces the sentence above the fields.
 Future<ReauthProof?> showReauthDialog(BuildContext context,
-    {bool passwordOnly = false}) {
+    {ReauthAsk ask = ReauthAsk.either, String? explanation}) {
   return showDialog<ReauthProof>(
     context: context,
-    builder: (_) => ReauthDialog(passwordOnly: passwordOnly),
+    builder: (_) => ReauthDialog(ask: ask, explanation: explanation),
   );
 }
 
 class ReauthDialog extends StatefulWidget {
-  const ReauthDialog({super.key, this.passwordOnly = false});
+  const ReauthDialog({super.key, this.ask = ReauthAsk.either, this.explanation});
 
-  final bool passwordOnly;
+  final ReauthAsk ask;
+  final String? explanation;
 
   @override
   State<ReauthDialog> createState() => _ReauthDialogState();
@@ -54,19 +65,28 @@ class _ReauthDialogState extends State<ReauthDialog> {
     super.dispose();
   }
 
+  bool get _passwordOnly => widget.ask == ReauthAsk.password;
+
+  String _askText(AppLocalizations l10n) => switch (widget.ask) {
+        ReauthAsk.either => l10n.mfaReauthRequired,
+        ReauthAsk.password => l10n.mfaReauthPasswordRequired,
+        ReauthAsk.both => l10n.mfaReauthBoth,
+      };
+
   void _submit() {
     final proof = ReauthProof(
         password: _password.text, code: normalizeDigits(_code.text.trim()));
-    final missing =
-        widget.passwordOnly ? proof.password.trim().isEmpty : proof.isEmpty;
+    final missing = switch (widget.ask) {
+      ReauthAsk.either => proof.isEmpty,
+      ReauthAsk.password => proof.password.trim().isEmpty,
+      ReauthAsk.both => proof.password.trim().isEmpty || proof.code.isEmpty,
+    };
     if (missing) {
-      setState(() => _error = widget.passwordOnly
-          ? context.l10n.mfaReauthPasswordRequired
-          : context.l10n.mfaReauthRequired);
+      setState(() => _error = _askText(context.l10n));
       return;
     }
-    Navigator.of(context).pop(
-        widget.passwordOnly ? ReauthProof(password: proof.password) : proof);
+    Navigator.of(context)
+        .pop(_passwordOnly ? ReauthProof(password: proof.password) : proof);
   }
 
   @override
@@ -79,14 +99,11 @@ class _ReauthDialogState extends State<ReauthDialog> {
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Text(widget.passwordOnly
-              ? l10n.mfaReauthPasswordExplanation
-              : l10n.mfaReauthExplanation),
+          Text(widget.explanation ?? _askText(l10n)),
           const SizedBox(height: AppSpace.md),
           FittingLabel(
-            label: l10n.passwordLabel,
-            iconsInField: 1,
-            width: FittingLabel.dialogFieldWidth(context),
+            label: l10n.accountPasswordLabel,
+            alwaysAbove: true,
             builder: (context, label) => TextField(
               key: const ValueKey('reauthPassword'),
               controller: _password,
@@ -104,7 +121,7 @@ class _ReauthDialogState extends State<ReauthDialog> {
               onSubmitted: (_) => _submit(),
             ),
           ),
-          if (!widget.passwordOnly) ...[
+          if (!_passwordOnly) ...[
             const SizedBox(height: AppSpace.md),
             FittingLabel(
               label: l10n.mfaReauthCode,

@@ -1,0 +1,1 @@
+- **Infra (staging only):** `staging_qa_model_archives` takes `extra_read_keys`, full names of further model archives that the AI engine's role may read. They change the read policy and nothing else: no slot, no environment value, no preload. A wildcard, a key outside `own-model/` or a name given twice fails the plan. Nothing is applied by this change.

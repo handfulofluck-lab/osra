@@ -314,14 +314,53 @@ CoachCard _forDirection(CoachCard card, String? flaggedDirection) {
   };
 }
 
+/// #1575: coaching cards that stay even when the sender is a confirmed service/operator
+/// (self-harm, grooming, and sexual content keep their alert and advice; only the block button goes).
+const Set<CoachCardId> _serviceKeptCoachCards = <CoachCardId>{
+  CoachCardId.selfHarm,
+  CoachCardId.grooming,
+  CoachCardId.sexualContent,
+};
+
+/// Returns the coaching card for a social/alert screen, returning `null` for a confirmed
+/// service/operator sender (`senderIsService == true`) only when the server would also allow
+/// muting (`mayMute`: not `critical` severity and none of self-harm, grooming, or sexual content;
+/// #1575 Claude 8021309838). When `senderIsService` is `false` or `null`, behaves identically to
+/// [coachCardFor].
+CoachCard? coachCardForSender(
+  String category, {
+  List<String> concernTypes = const [],
+  String? flaggedDirection,
+  bool? senderIsService,
+  String? severity,
+}) {
+  final card = coachCardFor(category, concernTypes, flaggedDirection);
+  final isCritical = severity?.trim().toLowerCase() == 'critical';
+  if (senderIsService == true && !isCritical && !_serviceKeptCoachCards.contains(card.id)) {
+    return null;
+  }
+  return card;
+}
+
 /// The card an **alert** shows, or `null` when the alert gets none (UI/UX Bureau, #1297): coaching
 /// belongs on a real concern, so only a category with a dedicated card has one. A blocked site or app,
 /// an app request, tamper, data cleared, ring and anything unknown show no card, and the generic
 /// "A calm first conversation" card never appears on an alert. `social_concern` still resolves
 /// through [concernTypes], and the cyberbullying card follows [flaggedDirection] (#1735).
+/// For a confirmed service/operator sender (`senderIsService == true`, #1575), coaching stays for
+/// critical alerts and for self-harm, grooming, and sexual content, and is hidden otherwise.
 CoachCard? coachCardForAlert(String category,
-    [List<String> concernTypes = const [], String? flaggedDirection]) {
+    [List<String> concernTypes = const [],
+    String? flaggedDirection,
+    bool? senderIsService,
+    String? severity]) {
   final cat = category.trim().toLowerCase();
   if (!_categoryCards.containsKey(cat)) return null;
-  return coachCardFor(cat, concernTypes, flaggedDirection);
+  return coachCardForSender(
+    cat,
+    concernTypes: concernTypes,
+    flaggedDirection: flaggedDirection,
+    senderIsService: senderIsService,
+    severity: severity,
+  );
 }

@@ -4,7 +4,7 @@ namespace OSRA.Service;
 
 internal sealed class TraySupervisor : BackgroundService, ITrayProcessRegistry
 {
-    private static readonly TimeSpan PollInterval = TimeSpan.FromSeconds(15);
+    private static readonly TimeSpan PollInterval = TimeSpan.FromSeconds(2);
     private readonly IInteractiveSessionSource _sessions;
     private readonly ITrayLauncher _launcher;
     private readonly ITrayProcessDiscovery? _discovery;
@@ -30,6 +30,22 @@ internal sealed class TraySupervisor : BackgroundService, ITrayProcessRegistry
         {
             return _processes.TryGetValue(sessionId, out var process) && !process.HasExited ? process.ProcessId : null;
         }
+    }
+
+    public void Restart(int sessionId)
+    {
+        lock (_gate)
+        {
+            if (_processes.TryGetValue(sessionId, out var process))
+            {
+                // Out of the list only when it has gone: two trays for one person would both show a page.
+                process.End();
+                if (!process.HasExited) return;
+                process.Dispose();
+                _processes.Remove(sessionId);
+            }
+        }
+        Synchronize();
     }
 
     public void Synchronize()

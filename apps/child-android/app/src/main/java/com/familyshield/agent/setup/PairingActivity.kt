@@ -1713,15 +1713,20 @@ class PairingActivity : ComponentActivity() {
                 return@launch
             }
             val result = runCatching {
-                claim(serverUrl, code, name) {
-                    // Plan 2.7: the code is claimed; nothing is paired until the parent taps Allow.
-                    onWaiting(getString(R.string.pair_waiting))
+                lateinit var pairing: PairingResult
+                val saved = com.familyshield.agent.security.AlertPairing.of(this@PairingActivity).during({ settings.deviceId() }) {
+                    pairing = claim(serverUrl, code, name) {
+                        // Plan 2.7: the code is claimed; nothing is paired until the parent taps Allow.
+                        onWaiting(getString(R.string.pair_waiting))
+                    }
+                    settings.savePairing(pairing.baseUrl, pairing.token, pairing.deviceId, pairing.childId, pairing.hmacSecret)
                 }
+                pairing to saved
             }
             onBusyChanged(false)
             onError(null)
-            result.onSuccess { pairing ->
-                if (settings.savePairing(pairing.baseUrl, pairing.token, pairing.deviceId, pairing.childId, pairing.hmacSecret)) {
+            result.onSuccess { (pairing, saved) ->
+                if (saved) {
                     com.familyshield.agent.network.UnlinkedNotice.cancel(this@PairingActivity)
                     pairedInThisVisit = lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.STARTED)
                     val pinStatus = resolvePinStatusOnce(pairing.deviceId)
@@ -2892,6 +2897,7 @@ class PairingActivity : ComponentActivity() {
     private fun userMessage(e: Throwable): String = when (e) {
         is InvalidCodeException -> getString(R.string.pair_invalid_code)
         is PairingRefusedException -> e.message.orEmpty()
+        is com.familyshield.agent.security.AlertPairing.CannotNote -> getString(R.string.pairing_secure_store_failed)
         else -> getString(R.string.pair_failed, e.message ?: getString(R.string.pair_network_error))
     }
 
@@ -2978,6 +2984,8 @@ class PairingActivity : ComponentActivity() {
         WorkScheduler.scheduleAll(this)
         ChildUpdateSchedule.schedule(this)
         CommandPollWorker.requestFetchNow(this)
+        // Issue #1054: hydrate the FCM token right at pairing if onNewToken has not persisted one yet.
+        lifecycleScope.launch(Dispatchers.IO) { com.familyshield.agent.push.PushTokenHydrator.hydrateIfMissing(settings) }
         runCatching {
             val consentPaused = dagger.hilt.android.EntryPointAccessors.fromApplication(
                 applicationContext,
