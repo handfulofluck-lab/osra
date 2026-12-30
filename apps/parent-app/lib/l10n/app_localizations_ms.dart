@@ -2882,7 +2882,7 @@ class AppLocalizationsMs extends AppLocalizations {
 
   @override
   String get consentRevokeDataRetained =>
-      'Tiada apa-apa yang dipadamkan atau diawanamakan sekarang. Laporan, amaran dan sejarah lokasi yang telah dikumpulkan kekal dalam akaun keluarga anda.';
+      'Menarik balik persetujuan tidak memadamkan apa-apa dengan sendirinya. Laporan, amaran dan sejarah lokasi yang telah dikumpulkan kekal dalam akaun keluarga anda sehingga tempoh di bawah tamat.';
 
   @override
   String get consentRevokeDataRetention =>

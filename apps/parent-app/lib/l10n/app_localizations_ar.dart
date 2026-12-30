@@ -752,7 +752,7 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String commandRefusedBackgroundLocation(String command, String device) {
-    return 'لم يُرسل «$command» إلى $device. إذن الموقع عليه ليس «السماح دائمًا». افتح تطبيق أسرة للأطفال على $device وامنح هذا الإذن ليعمل تحديد الموقع وتنبيهات الأماكن.';
+    return 'لم يُرسل «$command» إلى $device. إذن الموقع على هذا الجهاز ليس مضبوطًا على «السماح طوال الوقت». افتح تطبيق أسرة للأطفال على $device وامنح هذا الإذن ليعمل تحديد الموقع وتنبيهات الأماكن.';
   }
 
   @override
@@ -1128,7 +1128,7 @@ class AppLocalizationsAr extends AppLocalizations {
   String get familyMapNoChildren => 'لا يوجد أطفال لعرضهم';
 
   @override
-  String get familyMapEnterLabel => 'أدخل اسمًا للنطاق';
+  String get familyMapEnterLabel => 'أدخل اسمًا للمكان';
 
   @override
   String familyMapGeofenceAdded(String name) {
@@ -3047,11 +3047,11 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get consentRevokeDataRetained =>
-      'لا تُحذف أي بيانات الآن ولا تُخفى هوية صاحبها. تبقى التقارير والتنبيهات وسجل المواقع التي سبق جمعها في حساب عائلتك.';
+      'سحب الموافقة وحده لا يحذف أي بيانات. تبقى التقارير والتنبيهات وسجل المواقع التي سبق جمعها في حساب عائلتك حتى انتهاء المدد التالية.';
 
   @override
   String get consentRevokeDataRetention =>
-      'يُحذف سجل المواقع بعد 30 يومًا. وتُحذف بيانات التطبيقات والمواقع الإلكترونية والرسائل بعد 90 يومًا. وتُحذف التنبيهات وملخصات الاستخدام بعد 12 شهرًا.';
+      'يُحذف سجل المواقع بعد 30 يومًا. وتُحذف بيانات التطبيقات ومواقع الويب والرسائل بعد 90 يومًا. وتُحذف التنبيهات وملخصات الاستخدام بعد 12 شهرًا.';
 
   @override
   String get consentRevokeDataErase =>
@@ -3133,7 +3133,7 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get searchSafetyVaultNotice =>
-      'يفحص تطبيق أسرة عمليات البحث بحثًا عن مؤشرات الخطر ويخزّنها مشفّرة.';
+      'يخزّن تطبيق أسرة عمليات البحث مشفّرة، ويفحصها لرصد مؤشرات الخطر.';
 
   @override
   String searchSafetyFlaggedCount(int count) {

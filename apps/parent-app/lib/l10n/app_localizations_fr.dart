@@ -2904,7 +2904,7 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get consentRevokeDataRetained =>
-      'Rien n’est supprimé ni anonymisé pour le moment. Les rapports, les alertes et l’historique de localisation déjà collectés restent dans votre compte familial.';
+      'Le retrait du consentement ne supprime rien à lui seul. Les rapports, les alertes et l’historique de localisation déjà collectés restent dans votre compte familial jusqu’à la fin des délais indiqués ci-dessous.';
 
   @override
   String get consentRevokeDataRetention =>

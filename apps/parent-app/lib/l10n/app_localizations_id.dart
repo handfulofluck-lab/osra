@@ -2883,7 +2883,7 @@ class AppLocalizationsId extends AppLocalizations {
 
   @override
   String get consentRevokeDataRetained =>
-      'Tidak ada yang dihapus atau dianonimkan sekarang. Laporan, peringatan, dan riwayat lokasi yang sudah dikumpulkan tetap tersimpan di akun keluarga Anda.';
+      'Mencabut persetujuan tidak otomatis menghapus apa pun. Laporan, peringatan, dan riwayat lokasi yang sudah dikumpulkan tetap tersimpan di akun keluarga Anda sampai jangka waktu di bawah ini berakhir.';
 
   @override
   String get consentRevokeDataRetention =>

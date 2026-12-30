@@ -2873,7 +2873,7 @@ class AppLocalizationsTr extends AppLocalizations {
 
   @override
   String get consentRevokeDataRetained =>
-      'Şu anda hiçbir şey silinmez veya anonimleştirilmez. Daha önce toplanan raporlar, uyarılar ve konum geçmişi aile hesabınızda kalır.';
+      'Onayı geri çekmek tek başına hiçbir şeyi silmez. Daha önce toplanan raporlar, uyarılar ve konum geçmişi, aşağıdaki süreler dolana kadar aile hesabınızda kalır.';
 
   @override
   String get consentRevokeDataRetention =>

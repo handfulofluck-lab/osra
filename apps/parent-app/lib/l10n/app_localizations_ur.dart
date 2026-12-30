@@ -2891,7 +2891,7 @@ class AppLocalizationsUr extends AppLocalizations {
 
   @override
   String get consentRevokeDataRetained =>
-      'ابھی کچھ بھی حذف یا گمنام نہیں کیا جاتا۔ پہلے سے اکٹھی کی گئی رپورٹس، الرٹس اور مقام کی تاریخ آپ کے خاندانی اکاؤنٹ میں رہتی ہے۔';
+      'رضامندی واپس لینے سے خود بخود کچھ حذف نہیں ہوتا۔ پہلے سے اکٹھی کی گئی رپورٹس، الرٹس اور مقام کی تاریخ نیچے دی گئی مدت پوری ہونے تک آپ کے خاندانی اکاؤنٹ میں رہتی ہے۔';
 
   @override
   String get consentRevokeDataRetention =>

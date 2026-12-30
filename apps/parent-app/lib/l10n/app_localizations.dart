@@ -4749,7 +4749,7 @@ abstract class AppLocalizations {
   /// No description provided for @consentRevokeDataRetained.
   ///
   /// In en, this message translates to:
-  /// **'Nothing is deleted or anonymised now. Reports, alerts and location history already collected stay in your family account.'**
+  /// **'Withdrawing consent doesn\'t delete anything by itself. Reports, alerts and location history already collected stay in your family account until the times below are over.'**
   String get consentRevokeDataRetained;
 
   /// No description provided for @consentRevokeDataRetention.

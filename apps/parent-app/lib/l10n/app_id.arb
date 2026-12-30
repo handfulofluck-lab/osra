@@ -768,7 +768,7 @@
   "consentRevokeStopsRules": "Pemantauan dijeda di semua perangkat. Aturan yang disimpan tetap ada, tetapi tidak diterapkan hingga persetujuan diberikan lagi.",
   "consentRevokeKeepsSafe": "Membuka kunci dan melanjutkan perangkat anak Anda tetap berfungsi saat persetujuan dicabut.",
   "consentRevokeDataTitle": "Yang terjadi pada data yang sudah dikumpulkan",
-  "consentRevokeDataRetained": "Tidak ada yang dihapus atau dianonimkan sekarang. Laporan, peringatan, dan riwayat lokasi yang sudah dikumpulkan tetap tersimpan di akun keluarga Anda.",
+  "consentRevokeDataRetained": "Mencabut persetujuan tidak otomatis menghapus apa pun. Laporan, peringatan, dan riwayat lokasi yang sudah dikumpulkan tetap tersimpan di akun keluarga Anda sampai jangka waktu di bawah ini berakhir.",
   "consentRevokeDataRetention": "Riwayat lokasi dihapus setelah 30 hari. Data aplikasi, situs web, dan pesan dihapus setelah 90 hari. Peringatan dan ringkasan penggunaan dihapus setelah 12 bulan.",
   "consentRevokeDataErase": "Menghapus profil anak Anda adalah tindakan terpisah yang langsung menghapus semua datanya. Ini bukan bagian dari pencabutan persetujuan.",
   "consentRevokeTypePrompt": "Ketik {childName} untuk mengonfirmasi",

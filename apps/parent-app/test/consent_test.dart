@@ -339,7 +339,7 @@ void main() {
           find.text('What happens to data already collected'), findsOneWidget);
       expect(find.textContaining('New data collection stops'), findsOneWidget);
       expect(find.textContaining('Safety alerts stop'), findsOneWidget);
-      expect(find.textContaining('Nothing is deleted or anonymised now'),
+      expect(find.textContaining("Withdrawing consent doesn't delete anything by itself"),
           findsOneWidget);
       // The retention copy is a promise: location 30 days (#238, ADR-0028 decision 5), app, website and
       // message data 90, alerts and usage summaries 12 months.
@@ -770,9 +770,9 @@ void main() {
     // The data-handling copy sits below the fold on a 568 px screen; scroll to
     // it so the overflow check covers the whole confirmation page.
     await tester.scrollUntilVisible(
-        find.textContaining('لا تُحذف أي بيانات الآن'), 200);
+        find.textContaining('سحب الموافقة وحده لا يحذف أي بيانات'), 200);
     await tester.pumpAndSettle();
-    expect(find.textContaining('لا تُحذف أي بيانات الآن'), findsOneWidget);
+    expect(find.textContaining('سحب الموافقة وحده لا يحذف أي بيانات'), findsOneWidget);
     expect(drainExceptions(tester), isEmpty);
   });
 }
