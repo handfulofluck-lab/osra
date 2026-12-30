@@ -433,6 +433,12 @@ private fun SosScreen(
                     color = if (words.received) OsraTokens.dark.ok else Color(0xFFEF9A9A),
                     textAlign = TextAlign.Center,
                 )
+                // Above the text, so that it is in view without scrolling, with large text too (UI/UX Bureau).
+                if (delivery == SosDeliveryProgress.Status.FAILED) {
+                    Spacer(modifier = Modifier.height(24.dp))
+                    WideButton(R.string.sos_retry, onClick = onRetry)
+                    Spacer(modifier = Modifier.height(8.dp))
+                }
                 if (words.body != null) {
                     Spacer(modifier = Modifier.height(16.dp))
                     Text(
@@ -440,11 +446,6 @@ private fun SosScreen(
                         color = Color(0xFFAEB0B8),
                         textAlign = TextAlign.Center,
                     )
-                }
-                if (delivery == SosDeliveryProgress.Status.FAILED) {
-                    Spacer(modifier = Modifier.height(24.dp))
-                    WideButton(R.string.sos_retry, onClick = onRetry)
-                    Spacer(modifier = Modifier.height(8.dp))
                 }
                 TextButton(onClick = onClose) {
                     Text(stringResource(R.string.sos_close), color = Color.White)
