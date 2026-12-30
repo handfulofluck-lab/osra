@@ -2,6 +2,7 @@ import type { FamilyPurchase, ServicePause } from "@prisma/client";
 import { prisma } from "../db.js";
 import { raiseAlertOnce } from "../lib/alerts.js";
 import { deviceDisplayName } from "../lib/deviceDisplayName.js";
+import { effectiveDeviceStatus } from "../lib/deviceStatus.js";
 import { isValidTimeZone, localParts } from "../lib/digestSchedule.js";
 import { getEmailSender, type EmailSender } from "../lib/email/index.js";
 import { pauseWarningEmail } from "../lib/email/templates.js";
@@ -157,13 +158,15 @@ async function warn(run: Run, pause: ServicePause, hold: FamilyPurchase, family:
     prisma.pauseWarning.findMany({ where: { familyId } }),
     prisma.device.findMany({ where: { child: { familyId }, pairedAt: { not: null }, protectionRemovedAt: null }, orderBy: { id: "asc" } }),
   ]);
+  // As the parents' app shows it. A silent device may have no OSRA any more, so nothing is promised for it.
+  const offline = (device: (typeof devices)[number]) => effectiveDeviceStatus(device, run.clock()) === "offline";
   const facts = {
     pausesAt: pause.pausesAt!,
     timeZone: zoneOf(family),
     store: hold.source === "app_store" ? ("app_store" as const) : ("google_play" as const),
     pausedInStore: hold.status === "paused",
-    offline: devices.filter((device) => device.status === "offline").map((device) => ({ name: deviceDisplayName(device), since: device.lastSeen })),
-    withSos: devices.filter((device) => HAS_SOS.has(device.platform)).map((device) => deviceDisplayName(device)),
+    offline: devices.filter(offline).map((device) => ({ name: deviceDisplayName(device), since: device.lastSeen })),
+    withSos: devices.filter((device) => HAS_SOS.has(device.platform) && !offline(device)).map((device) => deviceDisplayName(device)),
   };
   let missing = 0;
   for (const parent of family.parents) {

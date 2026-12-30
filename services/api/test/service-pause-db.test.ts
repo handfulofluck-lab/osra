@@ -290,13 +290,16 @@ describeDatabase("pausing protection when a payment failed (real Postgres)", () 
     await bought(id, "on_hold");
     const child = await prisma.child.create({ data: { familyId: id, displayName: "C", birthYear: 2016 } });
     const device = (platform: string, model: string, status: string) =>
-      prisma.device.create({ data: { childId: child.id, platform, model, status, osVersion: "1", pairedAt: new Date(MONDAY - DAY), lastSeen: new Date(MONDAY - DAY) } });
+      prisma.device.create({ data: { childId: child.id, platform, model, status, osVersion: "1", pairedAt: new Date(MONDAY - DAY), lastSeen: new Date(status === "online" ? MONDAY : MONDAY - DAY) } });
     await device("android", "Tab A9", "offline");
+    await device("android", "Pixel 8", "online");
     await device("ios", "iPhone 12", "online");
     await run();
     const [owner, coParent] = mails.map((mail) => mail.text.replace(/[\u2066-\u2069]/g, ""));
     expect(owner).toContain("Tab A9 has been offline since 3 Jan 2027, 12:00 (Asia/Dubai). If it's locked, it stays locked until it's online again.");
-    expect(owner).toContain("SOS still works on Tab A9 when it's online.");
+    expect(owner).toContain("SOS still works on Pixel 8 when it's online.");
+    expect(owner).not.toContain("SOS still works on Tab A9");
+    expect(owner).not.toContain("Pixel 8 has been offline");
     expect(owner).not.toContain("iPhone");
     expect(owner).toContain("https://play.google.com/store/account/subscriptions");
     expect(coParent).toContain("Ask the family owner to update the payment method.");
@@ -312,6 +315,17 @@ describeDatabase("pausing protection when a payment failed (real Postgres)", () 
     await run();
     expect(pushed).toHaveBeenCalledWith(id, expect.objectContaining({ body: `${short} Open the family plan to see when protection pauses.` }), undefined, { bypassPrefs: true });
     expect(mails[0].text.replace(/[\u2066-\u2069]/g, "")).toContain(long);
+  });
+
+  // Mutant: trust the stored status, which stays "online" until the next silence check.
+  it("promises no SOS for a phone that has been silent for a day, although nothing has marked it offline yet", async () => {
+    const id = await heldFamily();
+    const child = await prisma.child.create({ data: { familyId: id, displayName: "C", birthYear: 2016 } });
+    await prisma.device.create({ data: { childId: child.id, platform: "android", model: "Tab A9", status: "online", osVersion: "1", pairedAt: new Date(MONDAY - 2 * DAY), lastSeen: new Date(MONDAY - DAY) } });
+    await run();
+    const text = mails[0].text.replace(/[\u2066-\u2069]/g, "");
+    expect(text).toContain("Tab A9 has been offline since");
+    expect(text).not.toContain("SOS still works");
   });
 
   it("promises SOS only for a device whose app has it", async () => {
