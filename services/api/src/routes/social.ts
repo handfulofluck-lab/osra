@@ -2,7 +2,7 @@ import type { FastifyInstance, FastifyRequest } from "fastify";
 import type { Prisma } from "@prisma/client";
 import { z } from "zod";
 import { prisma } from "../db.js";
-import { messageTimeOf, normalizeSocialDirection, recordFlaggedSocialAlert, showLateRead, socialContactKey } from "../lib/socialAlertWindow.js";
+import { countsItsLines, isRealName, messageTimeOf, normalizeSocialDirection, recordFlaggedSocialAlert, showLateRead, socialContactKey } from "../lib/socialAlertWindow.js";
 import { findActiveMute, mayMute, saveFeedbackVote, templateHash, withdrawFeedbackVote } from "../lib/senderMute.js";
 import {
   decryptSocialContext,
@@ -564,6 +564,7 @@ async function scanItem(input: unknown, device: ScanDevice, holder: ClaimHolder,
     ...aiStatusColumns(aiStatus),
     ...(replay ? { replayKey: replay } : {}),
     ...messageTimes(messageAt, capturedAgoMs),
+    ...(source === "notification" && device && isRealName(contact, appName) ? { noticeDeviceId: device.id } : {}),
   };
   const store = () => receipt || claim ? prisma.$transaction(async (tx) => {
     const created = await tx.socialEvent.create({ data: eventData });
@@ -631,8 +632,13 @@ async function scanItem(input: unknown, device: ScanDevice, holder: ClaimHolder,
 
   const category = GAMING_APPS.has(appName.toLowerCase()) ? "gaming_chat" : "social_concern";
   const attribution = ai.providers && flaggedProviders(ai.providers);
-  // Only for a line from an open chat: that is where the phone reads a message again.
-  if (typeof maybeReadWithinMs === "number" && source === "screen" && event?.id) {
+  // Only for a line from an open chat: that is where the phone reads a message again. WhatsApp says itself whether it may
+  // have read the line before; for every other app the message its notification told is asked (ADR-0096 §8).
+  // The app decides, not the phone's number: from another app that number is ignored (osra-security#283).
+  const readBefore = countsItsLines(appName)
+    ? (typeof maybeReadWithinMs === "number" ? { maybeReadWithinMs } : undefined)
+    : (device ? { usesNoticeOf: { deviceId: device.id, writtenAt: event?.writtenAt ?? null } } : undefined);
+  if (readBefore && source === "screen" && event?.id) {
     let shownOnly = false;
     try {
       shownOnly = await showLateRead({
@@ -645,7 +651,7 @@ async function scanItem(input: unknown, device: ScanDevice, holder: ClaimHolder,
         secondCopy,
         templateHash: templateHash(childId, text),
         capturedAt: event.capturedAt ?? null,
-        maybeReadWithinMs,
+        ...readBefore,
         flaggedDirection: direction,
         severity: verdict.severity,
         concernTypes: verdict.concernTypes,
