@@ -370,20 +370,6 @@ export async function locationRoutes(app: FastifyInstance) {
 
     // ADR-0008 §2b: withdrawal of consent stops collection.
     if (!(await assertProcessingAllowed(effectiveChildId, reply))) return;
-    // #2024: during a pause the check-in counts and the places are dropped. Only an SOS that is still open gets its
-    // fresh place (#2027), on the alert alone: the phone sends it with the SOS as its last known one, maybe hours old.
-    if (await isPaused({ familyId: child.familyId })) {
-      await touchLastSeen({ id: effectiveDeviceId }, new Date(), { markOnline: false });
-      const period = await loadConsentPeriod(effectiveChildId);
-      const [freshest] = pingsList
-        .filter((p) => !fromEndedPeriod(period, { reference: p.consentPeriod, capturedAt: p.timestamp }))
-        .map((p) => ({ lat: p.lat, lng: p.lng, accuracyM: p.accuracyM, timestamp: p.timestamp ? new Date(p.timestamp) : receivedAt }))
-        .sort((a, b) => b.timestamp.getTime() - a.timestamp.getTime());
-      if (freshest) {
-        await refreshOpenSosLocation({ familyId: child.familyId, childId: effectiveChildId, deviceId: effectiveDeviceId }, freshest);
-      }
-      return reply.code(201).send({ ping: null, pings: [], count: 0 });
-    }
 
     // Pings from an earlier settings period are left out; the rest of the upload counts. The answer stays 2xx, so
     // the phone deletes what it sent and does not send it again.
@@ -392,6 +378,17 @@ export async function locationRoutes(app: FastifyInstance) {
     pingsList = pingsList.filter((p) => !fromEndedPeriod(period, { reference: p.consentPeriod, capturedAt: p.timestamp }));
     const ended = uploaded - pingsList.length;
     const refusal = ended > 0 ? { refused: ended, refusedReasons: { [CONSENT_PERIOD_ENDED]: ended } } : {};
+
+    const sosPhone = { familyId: child.familyId, childId: effectiveChildId, deviceId: effectiveDeviceId };
+    // #2024: during a pause the check-in counts and the places are dropped. Only an SOS that is still open gets its
+    // fresh place (#2027), on the alert alone: the phone sends it with the SOS as its last known one, maybe hours old.
+    if (await isPaused({ familyId: child.familyId })) {
+      await touchLastSeen({ id: effectiveDeviceId }, new Date(), { markOnline: false });
+      await refreshOpenSosLocation(sosPhone, pingsList.map((p) => ({
+        lat: p.lat, lng: p.lng, accuracyM: p.accuracyM, timestamp: p.timestamp ? new Date(p.timestamp) : receivedAt,
+      })));
+      return reply.code(201).send({ ping: null, pings: [], count: 0 });
+    }
 
     let createdPings: LocationPing[];
     let announcements: Array<() => Promise<void>>;
@@ -470,10 +467,7 @@ export async function locationRoutes(app: FastifyInstance) {
     }).catch(() => undefined);
 
     // #2027: the phone sends a fresh position right after an SOS; put it on the open alert.
-    await refreshOpenSosLocation(
-      { familyId: child.familyId, childId: effectiveChildId, deviceId: effectiveDeviceId },
-      freshest,
-    );
+    await refreshOpenSosLocation(sosPhone, createdPings);
 
     return reply.code(201).send({ ping: last, pings: createdPings, count: createdPings.length, ...refusal });
   });

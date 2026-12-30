@@ -6,3 +6,4 @@
 - What an older app still sends about the child is answered with success and dropped.
 - A phone that was away is told again.
 - Parents still hear during a pause that OSRA was uninstalled, a phone was replaced or its data was cleared.
+- An open SOS takes the newest usable place of an upload, paused or not: one from a wrong phone clock no longer blocks a good one.

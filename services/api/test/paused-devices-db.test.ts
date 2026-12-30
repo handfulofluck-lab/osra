@@ -329,6 +329,23 @@ describeDatabase("a paused family's devices (real Postgres)", () => {
         expect(await prisma.locationPing.count({ where: { childId: child } })).toBe(paused ? 0 : 3);
       });
 
+      it.each([[true, "first"], [true, "last"], [false, "first"], [false, "last"]])("is the good one when a fix from a wrong clock is in the upload (paused %s, the wrong one %s)", async (paused, where) => {
+        if (paused) await pause();
+        await sos();
+        const pings = [ping(25.9, 1000), ping(1, -120_000)];
+        expect((await send(where === "first" ? pings.reverse() : pings)).status).toBe(201);
+        expect(await place()).toMatchObject({ lat: 25.9, lng: 55.4 });
+        expect(await prisma.locationPing.count({ where: { childId: child } })).toBe(paused ? 0 : 2);
+      });
+
+      it.each([true, false])("stays when every fix is ahead of the clock (paused %s)", async (paused) => {
+        if (paused) await pause();
+        await sos();
+        expect((await send([ping(1, -120_000), ping(2, -600_000)])).status).toBe(201);
+        expect(await place()).toMatchObject({ lat: 25.2, lng: 55.3 });
+        expect(await prisma.locationPing.count({ where: { childId: child } })).toBe(paused ? 0 : 2);
+      });
+
       it("isn't taken from before the parents' newest consent", async () => {
         await pause();
         await sos();
