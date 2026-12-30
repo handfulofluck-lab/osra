@@ -171,6 +171,12 @@ class AppLocalizationsFr extends AppLocalizations {
   String get passwordLabel => 'Mot de passe';
 
   @override
+  String get accountPasswordLabel => 'Mot de passe du compte OSRA';
+
+  @override
+  String get accountPasswordNotPin => 'Pas le code parental.';
+
+  @override
   String get mfaLoginStepTitle => 'Saisissez votre code à 6 chiffres';
 
   @override

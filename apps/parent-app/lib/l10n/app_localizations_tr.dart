@@ -170,6 +170,12 @@ class AppLocalizationsTr extends AppLocalizations {
   String get passwordLabel => 'Şifre';
 
   @override
+  String get accountPasswordLabel => 'OSRA hesap şifresi';
+
+  @override
+  String get accountPasswordNotPin => 'Ebeveyn PIN\'i değil.';
+
+  @override
   String get mfaLoginStepTitle => '6 haneli kodunuzu girin';
 
   @override

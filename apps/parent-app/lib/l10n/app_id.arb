@@ -47,6 +47,8 @@
   "invalidServer": "Masukkan server yang valid, mis. http://192.168.1.5:3000",
   "emailLabel": "Email",
   "passwordLabel": "Kata sandi",
+  "accountPasswordLabel": "Kata sandi akun OSRA",
+  "accountPasswordNotPin": "Bukan PIN orang tua.",
   "mfaLoginStepTitle": "Masukkan kode 6 digit Anda",
   "mfaLoginStepBody": "Verifikasi dua langkah aktif di akun ini. Buka aplikasi autentikator Anda dan masukkan kode yang ditampilkan untuk OSRA.",
   "mfaLoginVerify": "Verifikasi",

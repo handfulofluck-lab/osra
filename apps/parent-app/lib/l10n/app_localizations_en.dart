@@ -171,6 +171,12 @@ class AppLocalizationsEn extends AppLocalizations {
   String get passwordLabel => 'Password';
 
   @override
+  String get accountPasswordLabel => 'OSRA account password';
+
+  @override
+  String get accountPasswordNotPin => 'Not the parent PIN.';
+
+  @override
   String get mfaLoginStepTitle => 'Enter your 6-digit code';
 
   @override
