@@ -987,17 +987,54 @@ check("G32 authenticated all-ready telemetry completes setup with one protected 
 
 // ── I. every alert category the clients actually send (AND-01) ──────────────
 console.log("\n── I. agent alert category coverage ──");
+// #1372: outside the US an unknown caller or sender is reported only after a parent's yes to the list of calls and
+// texts. Child B has no answer yet, so the first alert is refused; then parent B says yes, as the Parent app does.
+const sendUnknownContactB = () => call("POST", "/v1/alerts/internal", {
+  hmac: true,
+  body: { childId: kidB, severity: "info", category: "unknown_contact", title: "cat unknown_contact", body: "coverage" },
+});
+const unknownContactNoAnswer = await sendUnknownContactB();
+check(
+  `I category "unknown_contact" refused without a parent's yes (403 calls_and_texts_off)`,
+  unknownContactNoAnswer.status === 403 && unknownContactNoAnswer.data?.error === "calls_and_texts_off",
+  `got ${unknownContactNoAnswer.status} ${JSON.stringify(unknownContactNoAnswer.data ?? {})}`,
+);
+const rulesB = await call("GET", `/v1/rules/${kidB}`, { token: tokenB });
+const listYesB = await call("PUT", `/v1/rules/${kidB}`, {
+  token: tokenB,
+  body: {
+    ...rulesBody,
+    socialMonitoring: { ...rulesB.data?.socialMonitoring, call_text_list: true },
+    expectedRulesVersion: rulesB.data?.rulesVersion ?? 0,
+  },
+});
+check(
+  "I setup: parent B says yes to the list of calls and texts (versioned PUT -> 200)",
+  listYesB.status === 200 && listYesB.data?.socialMonitoring?.call_text_list === true,
+  `get=${rulesB.status} put=${listYesB.status} saved=${listYesB.data?.socialMonitoring?.call_text_list}`,
+);
 for (const category of [
   "web_threat", "app_blocked", "screen_time_exceeded", "geofence", "sos", "ai_concern",
   "cyberbullying", "self_harm", "grooming", // server enum today
   "tamper", "vpn_detected", "install_request", "unknown_contact", // sent by the agents
 ]) {
-  const res = await call("POST", "/v1/alerts/internal", {
+  // #1372: `unknown_contact` carries the other person's number. It is open only outside the US and after the yes above,
+  // so verify acceptance on child B and refusal on US child A below.
+  const res = category === "unknown_contact" ? await sendUnknownContactB() : await call("POST", "/v1/alerts/internal", {
     hmac: true,
     body: { childId: kidA, deviceId: deviceIdA, severity: "info", category, title: `cat ${category}`, body: "coverage" },
   });
   check(`I category "${category}" accepted`, [200, 201].includes(res.status), `got ${res.status}`);
 }
+const unknownContactUs = await call("POST", "/v1/alerts/internal", {
+  hmac: true,
+  body: { childId: kidA, deviceId: deviceIdA, severity: "info", category: "unknown_contact", title: "cat unknown_contact us", body: "coverage" },
+});
+check(
+  `I category "unknown_contact" refused for US child (403 calls_and_texts_not_available)`,
+  unknownContactUs.status === 403 && unknownContactUs.data?.error === "calls_and_texts_not_available",
+  `got ${unknownContactUs.status} ${JSON.stringify(unknownContactUs.data ?? {})}`,
+);
 
 // ── J. error hygiene and input bounds ───────────────────────────────────────
 console.log("\n── J. error hygiene & bounds ──");

@@ -171,6 +171,12 @@ class AppLocalizationsId extends AppLocalizations {
   String get passwordLabel => 'Kata sandi';
 
   @override
+  String get accountPasswordLabel => 'Kata sandi akun OSRA';
+
+  @override
+  String get accountPasswordNotPin => 'Bukan PIN orang tua.';
+
+  @override
   String get mfaLoginStepTitle => 'Masukkan kode 6 digit Anda';
 
   @override
@@ -1308,9 +1314,6 @@ class AppLocalizationsId extends AppLocalizations {
   String get blockThisApp => 'Blokir aplikasi ini';
 
   @override
-  String get allowedSnack => 'Diizinkan';
-
-  @override
   String get appBlockedSnack => 'Aplikasi diblokir';
 
   @override
@@ -1360,7 +1363,7 @@ class AppLocalizationsId extends AppLocalizations {
   String get alertCategoryVpnDetected => 'VPN';
 
   @override
-  String get alertCategoryInstallRequest => 'Permintaan pasang aplikasi';
+  String get alertCategoryInstallRequest => 'Aplikasi baru dipasang';
 
   @override
   String get alertCategoryUnknownContact => 'Kontak tidak dikenal';
@@ -2009,6 +2012,16 @@ class AppLocalizationsId extends AppLocalizations {
   @override
   String get saveFailedServer =>
       'Tidak dapat menyimpan perubahan Anda. Perubahan masih tersimpan di layar — coba lagi.';
+
+  @override
+  String unsentChildPause(String child) {
+    return 'Tidak dapat menjeda internet untuk $child.';
+  }
+
+  @override
+  String unsentChildResume(String child) {
+    return 'Tidak dapat melanjutkan internet untuk $child.';
+  }
 
   @override
   String unsavedChildChange(String child) {
@@ -3519,7 +3532,7 @@ class AppLocalizationsId extends AppLocalizations {
   String get alertTitleVpnDetected => 'VPN terdeteksi';
 
   @override
-  String get alertTitleInstallRequest => 'Permintaan pasang aplikasi';
+  String get alertTitleInstallRequest => 'Aplikasi baru dipasang';
 
   @override
   String get alertTitleAppFirstUsed =>
@@ -5745,10 +5758,10 @@ class AppLocalizationsId extends AppLocalizations {
   String get screenTimeTodayChip => 'Hari ini';
 
   @override
-  String get screenTimeLimitDaily => 'Harian';
+  String get screenTimeLimitDaily => 'harian';
 
   @override
-  String get screenTimeLimitWeekend => 'Akhir pekan';
+  String get screenTimeLimitWeekend => 'akhir pekan';
 
   @override
   String alertBodySearchFlagged(String engine) {
@@ -7279,6 +7292,11 @@ class AppLocalizationsId extends AppLocalizations {
   String get resetPinMismatch => 'Kedua PIN tidak cocok.';
 
   @override
+  String resetPinOpenIphone(String button) {
+    return 'Buka OSRA Kids di iPhone anak Anda, lalu ketuk \"$button\" di sini.';
+  }
+
+  @override
   String get resetPinProof => 'Konfirmasi bahwa ini Anda';
 
   @override
@@ -7342,6 +7360,63 @@ class AppLocalizationsId extends AppLocalizations {
   String waitAfterReset(String time) {
     return 'Verifikasi dua langkah akun Anda telah diatur ulang. Untuk melindungi keluarga Anda, ini dapat dilakukan setelah $time.';
   }
+
+  @override
+  String familyDeletionTitle(String time) {
+    return 'Keluarga Anda akan dihapus pada $time';
+  }
+
+  @override
+  String get familyDeletionMine =>
+      'Seseorang yang mengetahui kata sandi Anda memintanya di web. Jika Anda tidak menginginkannya, batalkan di sini.';
+
+  @override
+  String get familyDeletionByOwner =>
+      'Pemilik keluarga memintanya di web. Jika ini mengejutkan Anda, bicarakan dengan pemilik keluarga atau batalkan di sini.';
+
+  @override
+  String familyDeletionOwnerOnly(String email) {
+    return 'Pemilik keluarga kembali memintanya di web. Kali ini hanya pemilik keluarga yang dapat membatalkannya. Jika menurut Anda bukan pemilik keluarga yang memintanya, tulis ke $email.';
+  }
+
+  @override
+  String get familyDeletionCancel => 'Batalkan penghapusan';
+
+  @override
+  String get familyDeletionCancelled => 'Penghapusan dibatalkan';
+
+  @override
+  String get familyDeletionCancelledMine =>
+      'Tidak ada yang dihapus. Jika Anda tidak memintanya, seseorang mengetahui kata sandi Anda. Pilih kata sandi baru sekarang.';
+
+  @override
+  String get familyDeletionNothingDeleted => 'Tidak ada yang dihapus.';
+
+  @override
+  String get familyDeletionTooLate => 'Ini tidak dapat dibatalkan lagi';
+
+  @override
+  String get familyDeletionTooLateBody =>
+      'Penghapusan telah dimulai atau sudah selesai.';
+
+  @override
+  String get familyDeletionEnded => 'Penghapusan dihentikan';
+
+  @override
+  String get familyDeletionEndedBody =>
+      'Tidak ada yang dihapus. Jika Anda masih ingin menghapus keluarga, minta tautan baru.';
+
+  @override
+  String get familyDeletionEndedChanged =>
+      'Kata sandi atau cara masuk Anda berubah, jadi kami menghentikannya. Tidak ada yang dihapus. Jika Anda masih ingin menghapus keluarga, minta tautan baru.';
+
+  @override
+  String get familyDeletionEndedUsed =>
+      'Seseorang menggunakan akun Anda di aplikasi OSRA, jadi kami menghentikan penghapusan. Tidak ada yang dihapus. Jika Anda masih ingin menghapus keluarga, minta tautan baru.';
+
+  @override
+  String get familyDeletionEndedFamily =>
+      'Ada yang berubah dalam keluarga, jadi kami menghentikannya. Tidak ada yang dihapus. Jika Anda masih ingin menghapus keluarga, minta tautan baru.';
 
   @override
   String resetPinRecentChange(String time) {

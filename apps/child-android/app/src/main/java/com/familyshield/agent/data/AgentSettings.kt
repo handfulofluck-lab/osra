@@ -859,6 +859,12 @@ class AgentSettings internal constructor(
                 publishDecision(runCatching { classifyReadOnly(saveLockHeld = false) }.getOrElse { cachedDecision })
                 return@withLock false
             }
+            // A waiting alert stays with the pairing it belongs to.
+            if (testAfterSaveHook == null && !com.familyshield.agent.security.AlertPairing.of(context).begin()) {
+                com.familyshield.agent.setup.AppInfoSharing.pairingNotStored(context)
+                publishDecision(runCatching { classifyReadOnly(saveLockHeld = false) }.getOrElse { cachedDecision })
+                return@withLock false
+            }
             if (!secureWriter.writePairing(SECURE_DEVICE_TOKEN, deviceJwt, SECURE_HMAC_SECRET, hmacSecret)) {
                 if (testAfterSaveHook == null) com.familyshield.agent.setup.AppInfoSharing.pairingNotStored(context)
                 tokenCache = null
@@ -1004,6 +1010,7 @@ class AgentSettings internal constructor(
                 pinAttempts.clear()
                 com.familyshield.agent.security.SharedPrefsParentPinMarkerStore(context).clearCommitted()
                 com.familyshield.agent.security.PriorPairingEvidenceStore.clearCommitted(context)
+                com.familyshield.agent.security.AlertPairing.of(context).forgetCopy()
                 com.familyshield.agent.setup.SetupCompletionStore.clear(context)
                 com.familyshield.agent.setup.AppInfoSharing.clear(context)
                 com.familyshield.agent.setup.ApproximateLocation.clear(context)
