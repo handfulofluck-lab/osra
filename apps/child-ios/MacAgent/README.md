@@ -189,7 +189,7 @@ account on this Mac. The daemon claims the code, waits for the parent's Allow, a
 | Do on a signed build | Expect |
 |---|---|
 | Install in the parent's account | the window opens; the child's account is chosen |
-| Enter the code, press the button, tap Allow | "Waiting…", then "Paired"; the menu leaves the parent's account within half a minute after the window is closed |
+| Enter the code, press the button, tap Allow | "Waiting…", then "Paired" and where to set the rules; the menu leaves the parent's account within half a minute after the window is closed |
 | Log in as the child | the OSRA menu is there and no window opens |
 | Tap Deny instead; use an old code; turn the network off | each says its own reason and takes a new code |
 | Remove the Mac in the parent app | at the next start of the menu the window is back |
