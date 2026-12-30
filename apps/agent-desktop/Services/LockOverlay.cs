@@ -841,16 +841,23 @@ internal static class LockOverlay
         public bool APartHasTheKeys => ContainsFocus && !Focused;
 
         /// <summary>
-        /// To the part that had them last, so a person who was on a button stays there; otherwise to the PIN field. What is
-        /// typed stays as it is, also the place of the next character. Says which kind of part it was.
+        /// To the part that had them last, so a person who was on a button stays there; otherwise to the PIN field, or to the
+        /// heading while a parent chooses for how long. What is typed stays as it is, also the place of the next character.
+        /// Says which kind of part it was.
         /// </summary>
         public string TakeTheKeysBack()
         {
             if (_pinBox is null) return "nothing";
-            if (ActiveControl is { CanFocus: true } last && last != _pinBox)
+            if (ActiveControl is { CanFocus: true } last && last != _pinBox && last != _heading)
             {
                 last.Focus();
                 return "a button";
+            }
+            // The PIN field is hidden then, and all three buttons are off until the service has answered.
+            if (IsChoosing)
+            {
+                _heading.Focus();
+                return "the heading";
             }
             var (start, length) = (_pinBox.SelectionStart, _pinBox.SelectionLength);
             _pinBox.Focus();

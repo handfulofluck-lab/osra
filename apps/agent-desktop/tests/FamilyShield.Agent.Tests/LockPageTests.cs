@@ -296,13 +296,13 @@ public sealed class LockPageTests
     [Fact]
     public void ThePageGivesTheKeysBackToThePartThatHadThem() => OnItsOwnThread(() =>
     {
-        using var page = new LockOverlay.OverlayForm(() => { }, _ => Task.FromResult<PinReply>(PinAnswer.Wrong),
+        using var page = new LockOverlay.OverlayForm(() => { }, _ => Task.FromResult<PinReply>(PinAnswer.Wrong), Choose,
             "t", "m", Screen.PrimaryScreen!.Bounds, showPinInput: true);
         page.Show();
         try
         {
             var box = Assert.Single(All(page).OfType<TextBox>());
-            var unlock = Assert.Single(All(page).OfType<Button>());
+            var unlock = Assert.Single(All(page).OfType<Button>(), each => each.Visible);
             box.Focus();
             Type(box, "48");
             Assert.True(page.APartHasTheKeys);
@@ -337,6 +337,44 @@ public sealed class LockPageTests
             Assert.Equal((1, 2), (box.SelectionStart, box.SelectionLength));
             Type(box, "9");
             Assert.Equal("4921", box.Text);
+        }
+        finally
+        {
+            page.AllowCloseAndClose();
+        }
+    });
+
+    // While a parent chooses for how long, the PIN field is hidden and the three buttons can be off. Mutants: give the keys to
+    // the hidden PIN field; call the heading a button; leave a button that a person was on.
+    [Fact]
+    public void TheHeadingGetsTheKeysBackWhileAParentChooses() => OnItsOwnThread(() =>
+    {
+        var answer = new TaskCompletionSource<bool>();
+        using var page = new LockOverlay.OverlayForm(() => { }, _ => Task.FromResult<PinReply>(PinAnswer.Right), _ => answer.Task,
+            "t", "m", Screen.PrimaryScreen!.Bounds, showPinInput: true);
+        page.Show();
+        try
+        {
+            var box = Assert.Single(All(page).OfType<TextBox>());
+            box.Text = "4821";
+            Assert.Single(All(page).OfType<Button>(), each => each.Visible).PerformClick();
+            Assert.True(page.IsChoosing);
+            SetFocus(IntPtr.Zero);
+            Assert.Equal("the heading", page.TakeTheKeysBack());
+            Assert.True(page.APartHasTheKeys);
+
+            var choices = All(page).OfType<Button>().Where(each => each.Visible).ToArray();
+            choices[1].Focus();
+            SetFocus(IntPtr.Zero);
+            Assert.Equal("a button", page.TakeTheKeysBack());
+            Assert.True(choices[1].Focused);
+
+            choices[1].PerformClick(); // the service is being asked
+            Assert.All(choices, each => Assert.False(each.Enabled));
+            SetFocus(IntPtr.Zero);
+            Assert.Equal("the heading", page.TakeTheKeysBack());
+            Assert.True(page.APartHasTheKeys);
+            Assert.False(box.Focused);
         }
         finally
         {
