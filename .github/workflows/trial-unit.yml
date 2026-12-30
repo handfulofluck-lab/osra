@@ -1,0 +1,28 @@
+name: Trial unit tests
+
+on:
+  push:
+    branches: [claude/624-keys-try]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: keys-try
+  cancel-in-progress: true
+
+jobs:
+  unit:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: apps/agent-desktop
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "10.0.x"
+      - run: dotnet build tests/WebFilterProbe -c Release --nologo
+      - run: dotnet build installer/WayOut -c Release --nologo
+      - run: dotnet test tests/FamilyShield.Agent.Tests -c Release --nologo --blame-hang-timeout 4m --blame-hang-dump-type none --logger "console;verbosity=normal"
