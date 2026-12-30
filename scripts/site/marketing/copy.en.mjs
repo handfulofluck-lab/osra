@@ -15,7 +15,7 @@ export default {
 
   hero: {
     h1: "Let them explore. Stay close.",
-    lede: "Friends, learning, games: there is so much good on a phone. OSRA helps you guard your child against the dangers that come with it, and tells you when something needs you.",
+    lede: "Friends, learning, games: there is so much good on a phone. OSRA helps you guard your child against the dangers that come with it, and can alert you when something looks wrong.",
     primary: "Join the beta",
     secondary: "See an ordinary day",
     fine: "Coming soon for Android, iPhone and Windows. Mac in 2027.",
@@ -43,7 +43,7 @@ export default {
     bands: { sleep: "Bedtime", school: "School hours", free: "Free time", home: "Homework" },
     moments: [
       { time: "07:50", title: "Maya arrives at school", text: "You get a place alert. No need to call and ask.", who: "you" },
-      { time: "15:10", title: "Friends, games, videos", text: "Free time is hers. You hear from OSRA only if something needs you.", who: "child" },
+      { time: "15:10", title: "Friends, games, videos", text: "Free time is hers. OSRA stays in the background.", who: "child" },
       { time: "19:20", title: "“Can I have 30 more minutes?”", text: "She asks from her phone. You answer from yours, in one tap.", who: "both" },
       { time: "21:00", title: "Bedtime", text: "Her apps close until morning. Emergency calls still work.", who: "both" },
     ],
@@ -61,7 +61,7 @@ export default {
   },
 
   alert: {
-    h2: "When it matters, you hear about it",
+    h2: "OSRA can tell you when something looks wrong",
     lede: "A cruel message. A stranger who gets too friendly. Children often keep these to themselves. OSRA gives you a chance to notice, and helps you find the first words.",
     cardLabel: "Safety alert",
     cardTitle: "Possible cyberbullying",
@@ -71,7 +71,7 @@ export default {
     coachNote: "From the advice in the OSRA app",
     facts: [
       { title: "Alerts, not transcripts", text: "You see a short excerpt of what raised the concern. You don't get a copy of every conversation." },
-      { title: "The rest is let go", text: "Chat text that raises no concern is not kept on our servers." },
+      { title: "Not a collection of chats", text: "Chat text that raises no concern is not kept on our servers." },
       { title: "A help, not a guarantee", text: "The check can miss a message or get one wrong. Your conversations with your child matter most." },
     ],
   },

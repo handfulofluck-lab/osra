@@ -205,7 +205,7 @@ html { scroll-behavior: smooth; }
 
 .open { position: relative; overflow: hidden; background: var(--primary); color: var(--onPrimary); }
 .open .wrap { position: relative; z-index: 1; }
-.open .lede { color: inherit; opacity: 0.92; font-size: 1.25rem; line-height: 2rem; max-width: 30em; }
+.open .lede { color: inherit; opacity: 0.92; font-size: 1.25rem; line-height: 2rem; max-width: 30em; text-wrap: pretty; }
 .open .fine { color: inherit; opacity: 0.85; font-size: 0.875rem; }
 .open .button { background: var(--onPrimary); color: var(--primary); }
 .open .button.ghost { background: transparent; color: inherit; border-color: color-mix(in srgb, var(--onPrimary) 50%, transparent); }
