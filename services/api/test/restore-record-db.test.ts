@@ -82,6 +82,8 @@ const { cancelFamilyWait, runFamilyWaits } = await import("../src/lib/familyDele
 const { updateChildProfile } = await import("../src/lib/childProfile.js");
 const { chooseFamilyTimeZone } = await import("../src/lib/familyTimeZone.js");
 const { checkActiveConsent } = await import("../src/lib/consent.js");
+const { entitlement, grantEntitlement, revokeEntitlement } = await import("../src/lib/entitlement.js");
+const { runBillingRecheck } = await import("../src/jobs/billingRecheck.js");
 const { isSocialMonitoringAppEnabled } = await import("../src/lib/socialMessageContext.js");
 type EmailMessage = import("../src/lib/email/index.js").EmailMessage;
 type Store = import("../src/lib/restoreRecordStore.js").RestoreRecordStore;
@@ -728,6 +730,48 @@ describeDatabase("after a restore from a backup", () => {
       expect(await prisma.family.count({ where: { id: f.familyId } })).toBe(0);
       setEmailSender(null);
     });
+
+    // #815: Google doesn't repeat a notice we confirmed, and without the mark nobody asks before the paid time is over.
+    it.each([["monthly", 20, true], ["yearly", 360, true], ["yearly, not renewing", 360, false]] as const)(
+      "a %s plan that Google ended after the backup ends again, and one that is still paid stays", async (_name, days, autoRenews) => {
+        const day = 86_400_000;
+        const expiresAt = new Date(Date.now() + days * day).toISOString();
+        const [ended, paid] = [await family(), await family()];
+        const bought = (f: Made, storeRef: string) => ({
+          familyId: f.familyId, source: "google_play" as const, productId: "made-up", storeRef, expiresAt, autoRenews,
+          effectiveAt: new Date(Date.now() - day).toISOString(), cause: "test",
+        });
+        await grantEntitlement({ ...bought(ended, "made-up-ended"), state: "active" });
+        await grantEntitlement({ ...bought(paid, "made-up-paid"), state: "active" });
+        await seal();
+        await backup();
+        await revokeEntitlement({ ...bought(ended, "made-up-ended"), state: "expired", effectiveAt: new Date().toISOString() });
+        expect((await entitlement(ended.familyId)).plan).toBeNull();
+        await seal();
+        await restore();
+        const asked: string[] = [];
+        const play: Parameters<typeof runBillingRecheck>[0] = {
+          verifySubscription: async (storeRef) => {
+            asked.push(storeRef);
+            const over = storeRef === "made-up-ended";
+            return {
+              familyIdFromObfuscatedAccountId: null, state: over ? "expired" : "active", storeRef, productId: "made-up", linkedStoreRef: null,
+              expiryTime: over ? new Date().toISOString() : expiresAt, autoRenews: over ? false : autoRenews, acknowledgementState: "acknowledged",
+            };
+          },
+          acknowledgeSubscription: async () => undefined,
+        };
+        const run = () => runBillingRecheck(play, () => new Date(), () => undefined);
+        // The proof that this row tests something: before the replay the plan is back, and the job asks nothing.
+        await run();
+        expect(asked).toEqual([]);
+        expect((await entitlement(ended.familyId)).plan).toBe("family");
+        await replay();
+        await run();
+        expect(asked.sort()).toEqual(["made-up-ended", "made-up-paid"]);
+        expect((await entitlement(ended.familyId)).plan).toBeNull();
+        expect((await entitlement(paid.familyId)).plan).toBe("family");
+      });
 
     it.each(["lock", "unlock", "ring", "reset_pin"])("a waiting %s isn't sent again", async (type) => {
       const f = await family();

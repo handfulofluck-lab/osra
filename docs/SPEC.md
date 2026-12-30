@@ -124,7 +124,8 @@ minute shows that the record goes on.
   bucket and never writes into another one.
 - *Replay.* `node dist/scripts/restore-replay.js check --lost-at <time>` counts the acts by kind. After a person compared
   them, `replay` with `--acts <number> --by <who>` does them again in order. It also ends every waiting command, link, code,
-  invitation, pairing, running reset and waiting deletion of a family, and marks summaries and digests from before the loss as sent. It can be repeated
+  invitation, pairing, running reset and waiting deletion of a family, and marks summaries and digests from before the loss as sent.
+  Every running Google plan is due at once for the question of §15 (#815), because the backup can't know that Google ended it. It can be repeated
   after an interruption.
 - *Age rules.* `check` and `replay` print whether they apply where the command runs. Protection a parent ended stays ended only
   where they do, so it runs with the live server's own task settings. Each child whose protection this record
