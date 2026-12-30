@@ -40,12 +40,13 @@ namespace OSRA.WayOut
         bool Answers(string program);
     }
 
-    internal enum CanRun { Yes, No, RunsButDoesNotAnswer, NotKnownInSafeMode }
+    internal enum CanRun { Yes, No, RunsButDoesNotAnswer, NotKnownInSafeMode, NamesAnotherProgram }
 
     /// <summary>
     /// #624: can OSRA's service run? A service that somebody stopped or switched off can run, so that is tried here. The later
     /// question for the parent PIN depends on this: only "No" may skip it. Silence alone is not "No": while Windows says that the
-    /// service runs, it is a case of its own, and the way out of it is to start the computer again.
+    /// service runs, it is a case of its own, and the way out of it is to start the computer again. An entry that names another
+    /// program is a case of its own too: somebody changed it, and that is no damage.
     /// </summary>
     internal static class ServiceCheck
     {
@@ -65,7 +66,7 @@ namespace OSRA.WayOut
             if (!IsOurs(entry, program))
             {
                 log("The entry of the OSRA service names another program or another account. It is not started.");
-                return CanRun.No;
+                return CanRun.NamesAnotherProgram;
             }
             if (service.SafeMode())
             {
