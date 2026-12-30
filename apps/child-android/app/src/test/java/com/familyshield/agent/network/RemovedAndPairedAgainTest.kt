@@ -464,6 +464,29 @@ class RemovedAndPairedAgainTest {
     }
 
     @Test
+    fun `the note of a removed admin keeps the pairing it was made in`() = runBlocking {
+        val phone = Phone(realSave = true).start()
+        assertTrue(phone.pair("dev-A"))
+        val pairing = AlertPairing.of(context)
+        suspend fun target() = DirectAlertGate(pairing, TamperState.adminDisabledOrigin(context)).target(
+            decision = { phone.settings.classifyPairingState() },
+            childId = { phone.settings.childId() },
+            deviceId = { phone.settings.deviceId() },
+        )
+        TamperState.setAdminDisabledAt(context, 5L, pairing.originOf(phone.settings.deviceIdSync()))
+        assertEquals("child-dev-A", target()?.childId)
+        phone.settings.clearPairing()
+        assertTrue(phone.pair("dev-B"))
+        assertNull("not in the next pairing", target())
+
+        TamperState.setAdminDisabledAt(context, 6L, pairing.originOf(phone.settings.deviceIdSync()))
+        assertEquals("a new one goes out", "child-dev-B", target()?.childId)
+
+        TamperState.setAdminDisabledAt(context, 0L)
+        assertNull(TamperState.adminDisabledOrigin(context).deviceId)
+    }
+
+    @Test
     fun `the answer about the app list goes with the removal, so the next family is asked`() = runBlocking {
         val answers = mapOf(
             AppInfoSharing.Choice.DECLINED to { AppInfoSharing.decline(context) },

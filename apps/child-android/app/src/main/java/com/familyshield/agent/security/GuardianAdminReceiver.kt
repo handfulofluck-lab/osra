@@ -214,7 +214,7 @@ class GuardianAdminReceiver : DeviceAdminReceiver() {
                 }.getOrNull()
                 runCatching { TamperState.handleUnauthorizedAdminDisabled(context, currentEnrollmentKey) }
                     .onFailure { Log.w(TAG, "could not reconcile pending parent-removal notice on tamper", it) }
-                TamperState.setAdminDisabledAt(context, disabledAtMs)
+                TamperAlertWorker.noteAdminDisabled(context, disabledAtMs)
                 // No parent-removal record here: an out-of-band removal stays a tamper alert.
                 TamperState.setAdminDisabledPending(context, true)
                 // Tell the parent now, not at the next poll: expedited work survives the process

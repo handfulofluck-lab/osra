@@ -888,7 +888,7 @@ class LocationService : Service() {
             val eventAtMs = com.familyshield.agent.security.TamperState.adminDisabledAtMs(this)
                 .takeIf { it > 0L }
                 ?: System.currentTimeMillis().also {
-                    com.familyshield.agent.security.TamperState.setAdminDisabledAt(this, it)
+                    com.familyshield.agent.security.TamperAlertWorker.noteAdminDisabled(this, it)
                 }
             com.familyshield.agent.security.TamperAlertWorker.enqueue(
                 this,

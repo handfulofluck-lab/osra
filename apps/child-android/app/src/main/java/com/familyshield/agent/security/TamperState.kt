@@ -14,6 +14,8 @@ object TamperState {
     private const val PREFS = "osra_tamper_state"
     private const val KEY_ADMIN_DISABLED_PENDING = "admin_disabled_pending"
     private const val KEY_ADMIN_DISABLED_AT_MS = "admin_disabled_at_ms"
+    private const val KEY_ADMIN_DISABLED_DEVICE_ID = "admin_disabled_device_id"
+    private const val KEY_ADMIN_DISABLED_PAIRING_TAG = "admin_disabled_pairing_tag"
     private const val KEY_ADMIN_ALERTS_POSTED = "admin_alerts_posted"
     private const val KEY_GRACE_UNTIL = "guard_grace_until_ms"
 
@@ -98,9 +100,22 @@ object TamperState {
     fun adminDisabledAtMs(context: Context): Long =
         prefs(context).getLong(KEY_ADMIN_DISABLED_AT_MS, 0L)
 
-    fun setAdminDisabledAt(context: Context, atMs: Long) {
-        prefs(context).edit().putLong(KEY_ADMIN_DISABLED_AT_MS, atMs).apply()
+    fun setAdminDisabledAt(context: Context, atMs: Long) = setAdminDisabledAt(context, atMs, null)
+
+    /** [origin]: the pairing the phone was in then. The time and the pairing are one record. */
+    internal fun setAdminDisabledAt(context: Context, atMs: Long, origin: AlertPairing.Origin?) {
+        prefs(context).edit()
+            .putLong(KEY_ADMIN_DISABLED_AT_MS, atMs)
+            .putString(KEY_ADMIN_DISABLED_DEVICE_ID, origin?.deviceId)
+            .putString(KEY_ADMIN_DISABLED_PAIRING_TAG, origin?.tag)
+            .apply()
     }
+
+    /** Neither an id nor a tag in a record of an earlier version: [AlertPairing] has a rule for that. */
+    internal fun adminDisabledOrigin(context: Context): AlertPairing.Origin = AlertPairing.Origin(
+        prefs(context).getString(KEY_ADMIN_DISABLED_DEVICE_ID, null),
+        prefs(context).getString(KEY_ADMIN_DISABLED_PAIRING_TAG, null),
+    )
 
     /** True when the server already accepted an admin-removal alert with this dedupe key (#225). */
     fun isTamperAlertPosted(context: Context, key: String): Boolean =
