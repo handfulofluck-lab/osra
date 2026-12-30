@@ -627,6 +627,10 @@ final _child = [
   const ScreenCase('child-history', route: '/child/child-1/history'),
   const ScreenCase('child-social', route: '/child/child-1/social'),
   ScreenCase('child-social.app-sheet', route: '/child/child-1/social', open: (d) => d.tapText('WhatsApp')),
+  ScreenCase('child-social.leave-dialog', route: '/child/child-1/social', open: (d) async {
+    await d.tap('socialInAppSearchSwitch');
+    await d.back();
+  }),
   const ScreenCase('child-searches', route: '/child/child-1/searches'),
   ScreenCase('child-searches.details-sheet',
       route: '/child/child-1/searches', open: (d) => d.tapText('made-up search about feeling very sad')),
@@ -848,6 +852,11 @@ final _settings = [
             'POST /v1/digests/send-now': (_) => {'markdown': '# Made-up digest\n\nMaya used YouTube for 35 minutes.'},
           },
       open: (d) => d.tapText(d.l10n.digestPrefsSendNow)),
+  ScreenCase('settings-digests.leave-dialog', route: '/settings/digests', open: (d) async {
+    // At large text the title stands above the switch and takes no tap.
+    await d.tapText(d.l10n.digestPrefsWeeklyBody);
+    await d.back();
+  }),
   const ScreenCase('settings-notifications', route: '/settings/notifications'),
   ScreenCase('settings-notifications.turn-off-dialog',
       route: '/settings/notifications', open: (d) => d.tapOn(find.byType(Switch))),

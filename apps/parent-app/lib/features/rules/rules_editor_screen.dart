@@ -28,6 +28,7 @@ import '../../widgets/error_retry_view.dart';
 import '../../widgets/fitting_text.dart';
 import '../../widgets/layout_helpers.dart';
 import '../../widgets/time_entry.dart';
+import '../../widgets/leave_unsaved.dart';
 import '../../widgets/unsaved_child_notice.dart';
 
 const kLegacyWebCategories = ['pornography', 'gambling', 'violence', 'drugs', 'social_media', 'chat']; // legacy extras; the recommended 13 live in kRecommendedCategories (models.dart)
@@ -197,31 +198,7 @@ class _RulesEditorScreenState extends ConsumerState<RulesEditorScreen> {
   /// #1221: Back with unsaved edits asks once. "Leave anyway" drops the edits and leaves; "Stay" keeps
   /// the form as it is. The wording is the app's existing leave prompt, in every language.
   Future<void> _confirmDiscard() async {
-    final l10n = context.l10n;
-    final leave = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        key: const ValueKey('rules-discard-dialog'),
-        scrollable: true,
-        title: FittingDialogTitle(l10n.mfaCodesLeaveTitle),
-        // UI/UX Bureau (#1664): Stay is the default action, so it is the filled button and holds focus;
-        // leaving is the deliberate, quieter choice.
-        actions: [
-          TextButton(
-            key: const ValueKey('rules-discard-leave'),
-            onPressed: () => Navigator.of(ctx).pop(true),
-            child: Text(l10n.mfaCodesLeave),
-          ),
-          FilledButton(
-            key: const ValueKey('rules-discard-stay'),
-            autofocus: true,
-            onPressed: () => Navigator.of(ctx).pop(false),
-            child: Text(l10n.mfaCodesStay),
-          ),
-        ],
-      ),
-    );
-    if (leave != true || !mounted) return;
+    if (!await confirmLeaveUnsaved(context) || !mounted) return;
     final saved = _saved;
     setState(() {
       if (saved != null) {
