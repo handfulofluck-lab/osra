@@ -2080,5 +2080,6 @@
   "alertAfterRestoreBirthDates": "Tanggal lahir: apakah sudah benar untuk setiap anak?",
   "alertAfterRestoreDevices": "Perangkat: jika Anda menghubungkan perangkat dalam rentang waktu tersebut, hubungkan kembali. Buka halaman anak Anda lalu ketuk Pasangkan perangkat.",
   "alertAfterRestoreTime": "{time} ({zone})",
-  "alertAfterRestoreButton": "Periksa pengaturan"
+  "alertAfterRestoreButton": "Periksa pengaturan",
+  "deleteAccountStillBilled": "Menghapus akun tidak membatalkan langganan Anda. Batalkan dulu di {store}, atau Anda akan terus ditagih."
 }

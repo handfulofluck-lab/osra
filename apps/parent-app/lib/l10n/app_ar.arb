@@ -2706,5 +2706,6 @@
   "alertAfterRestoreBirthDates": "تواريخ الميلاد: هل ما زالت صحيحة لكل طفل؟",
   "alertAfterRestoreDevices": "الأجهزة: إذا أقرنت جهازًا خلال تلك الفترة، فأقرنه مرة أخرى. افتح صفحة طفلك واضغط على «إقران جهاز».",
   "alertAfterRestoreTime": "{time} بتوقيت {zone}",
-  "alertAfterRestoreButton": "مراجعة الإعدادات"
+  "alertAfterRestoreButton": "مراجعة الإعدادات",
+  "deleteAccountStillBilled": "حذف حسابك لا يلغي اشتراكك. ألغِه أولًا من {store}، وإلا فسيستمر خصم المبالغ منك."
 }

@@ -242,7 +242,7 @@ startUploadReceiptPurgeScheduler();
 startDeviceSilenceScheduler();
 // ADR-0031: the 24-hour witness deadline and the 12-month retention of MFA reset rows.
 startMfaResetExpiryScheduler(cancelTokenSigner((payload) => app.jwt.sign(payload)));
-// #815: ask Google again about purchases whose notice got lost. Off until PLAY_RECHECK_ENABLED=true.
+// #815: ask the store again about purchases whose notice got lost. Off until PLAY_/APPLE_RECHECK_ENABLED=true.
 startBillingRecheckScheduler();
 // #2400: a family that is deleted after seven days.
 startFamilyDeletionWaitScheduler((payload) => app.jwt.sign(payload));
