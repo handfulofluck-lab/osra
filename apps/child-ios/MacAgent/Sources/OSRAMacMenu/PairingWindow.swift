@@ -166,7 +166,8 @@ struct PairingPanel: View {
     @ViewBuilder private var paired: some View {
         Label(text.line("status_paired") ?? "", systemImage: "checkmark.circle.fill")
             .font(.system(size: 17 * textScale, weight: .bold))
-        Button(text.line("sos_close") ?? "", action: close)
+        words(text.line("pair_paired_next"))
+        Button(text.line("setup_finish") ?? "", action: close)
             .buttonStyle(PairingButton(isMain: false, textScale: textScale))
             .focusEffectDisabled()
             .keyboardShortcut(.defaultAction)
@@ -195,7 +196,7 @@ struct PairingPanel: View {
         let line: String?
         switch new.phase {
         case .waiting: line = text.line("pair_parent_waiting")
-        case .paired: line = text.line("status_paired")
+        case .paired: line = [text.line("status_paired"), text.line("pair_paired_next")].compactMap { $0 }.joined(separator: ". ")
         case .notPaired: line = new.problem.flatMap(text.problem)
         }
         if let line { AccessibilityNotification.Announcement(line).post() }

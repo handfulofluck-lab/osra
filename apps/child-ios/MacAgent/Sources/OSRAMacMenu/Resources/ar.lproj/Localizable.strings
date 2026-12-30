@@ -33,6 +33,7 @@
 "pair_button" = "أقرن هذا الجهاز";
 "pair_button_busy" = "جارٍ الإقران…";
 "status_paired" = "مقترن";
+"setup_finish" = "تم";
 /* The Parent app's p06AdminWarning. The two characters around the name keep it in one piece. */
 "pair_account_admin" = "حساب \U2068%@\U2069 على هذا الكمبيوتر حساب مسؤول، لذا يمكنه إيقاف تطبيق أسرة للأطفال. استخدم حسابًا قياسيًا لحماية كاملة.";
 /* The Mac's own, from the Arabic Bureau (#2198). */

@@ -34,6 +34,7 @@
 "pair_button" = "Bu cihazı eşleştir";
 "pair_button_busy" = "Eşleştiriliyor…";
 "status_paired" = "Eşleştirildi";
+"setup_finish" = "Bitti";
 /* The Parent app's p06AdminWarning, unchanged. */
 "pair_account_admin" = "Bu bilgisayardaki %@ hesabı yönetici yetkisine sahip olduğundan OSRA'yı kapatabilir. Tam koruma için standart bir hesap kullanın.";
 /* The Mac's own. From Neon (#2198). */

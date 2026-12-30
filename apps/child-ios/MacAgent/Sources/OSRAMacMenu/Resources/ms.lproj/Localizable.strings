@@ -33,6 +33,7 @@
 "pair_button" = "Gandingkan peranti ini";
 "pair_button_busy" = "Menggandingkan…";
 "status_paired" = "Digandingkan";
+"setup_finish" = "Selesai";
 /* The Parent app's p06AdminWarning, unchanged. */
 "pair_account_admin" = "Akaun %@ pada komputer ini ialah pentadbir, jadi ia boleh mematikan OSRA. Gunakan akaun standard untuk perlindungan penuh.";
 /* The Mac's own. From Antigravity (#2198). */
