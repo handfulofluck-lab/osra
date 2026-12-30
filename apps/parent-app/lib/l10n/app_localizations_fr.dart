@@ -7823,4 +7823,9 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get alertAfterRestoreButton => 'Vérifier les paramètres';
+
+  @override
+  String deleteAccountStillBilled(String store) {
+    return 'La suppression de votre compte n’annule pas votre abonnement. Annulez-le d’abord dans $store, sinon les prélèvements continueront.';
+  }
 }

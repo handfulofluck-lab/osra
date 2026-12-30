@@ -2129,5 +2129,6 @@
   "alertAfterRestoreBirthDates": "تاریخِ پیدائش: کیا ہر بچے کے لیے اب بھی درست ہے؟",
   "alertAfterRestoreDevices": "ڈیوائسز: اگر آپ نے اس دوران کوئی ڈیوائس منسلک کی تھی تو اسے دوبارہ منسلک کریں۔ اپنے بچے کا صفحہ کھولیں اور «ڈیوائس جوڑیں» پر ٹیپ کریں۔",
   "alertAfterRestoreTime": "{time} ({zone})",
-  "alertAfterRestoreButton": "ترتیبات چیک کریں"
+  "alertAfterRestoreButton": "ترتیبات چیک کریں",
+  "deleteAccountStillBilled": "اکاؤنٹ حذف کرنے سے آپ کی سبسکرپشن منسوخ نہیں ہوتی۔ پہلے اسے {store} میں منسوخ کریں، ورنہ آپ سے رقم لی جاتی رہے گی۔"
 }
