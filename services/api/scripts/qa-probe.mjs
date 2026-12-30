@@ -836,8 +836,8 @@ console.log("\n── G2. location & rules authorization ──");
 // #1127 / ADR-0047: the server, not the phone, decides the bounded setup window. A grant-matched
 // tamper is persisted quietly, an unrelated SOS remains visible, and authenticated all-ready
 // telemetry completes setup once. The parent list is the same surface a family would read.
-// osra-security#82 / #1230: a Full build requires notification access as its eighth grant.
-const setupCapabilities = (accessibility, notificationListener = "granted") => ({
+// osra-security#82 / #1230: a Full build requires notification access; ADR-0098: every phone requires battery.
+const setupCapabilities = (accessibility, notificationListener = "granted", battery = "granted") => ({
   client: { app: "child-android", version: "0.2.0", build: 42, flavour: "full" },
   grants: {
     accessibility,
@@ -847,6 +847,7 @@ const setupCapabilities = (accessibility, notificationListener = "granted") => (
     web_filter: "granted",
     location: "granted",
     private_dns: "granted",
+    battery,
     notification_listener: notificationListener,
   },
   features: {},
@@ -873,13 +874,19 @@ const setupSosBody = JSON.stringify({ childId: kidA2, deviceId: d2.deviceId, sev
 const setupSos = await call("POST", "/v1/alerts/internal", { rawBody: setupSosBody, headers: signV2(d2.secret, setupSosBody) });
 const setupSosList = await call("GET", `/v1/alerts?childId=${kidA2}&category=sos`, { token: tokenA });
 check("G31 SOS remains visible during the same setup window", setupSos.status === 201 && (setupSosList.data?.items ?? []).some((row) => row.category === "sos" && row.heldDuringSetup === false), `alert=${setupSos.status} listed=${setupSosList.data?.items?.length}`);
-// The seven older grants alone no longer complete a Full build: it stays open until notification access.
+// Without notification access the other grants no longer complete a Full build: it stays open until notification access.
 const setupSevenReport = await call("POST", `/v1/devices/${d2.deviceId}/telemetry`, {
   token: d2.token,
   body: { capabilities: setupCapabilities("granted", "missing") },
 });
 const setupSevenDevice = await call("GET", `/v1/devices/${d2.deviceId}`, { token: tokenA });
 check("G32a a Full report with seven grants but no notification access stays incomplete", setupSevenReport.status === 202 && setupSevenDevice.status === 200 && setupSevenDevice.data?.device != null && setupSevenDevice.data.device.setupCompletedAt === null, `telemetry=${setupSevenReport.status} read=${setupSevenDevice.status} completed=${setupSevenDevice.data?.device?.setupCompletedAt}`);
+const setupBatteryReport = await call("POST", `/v1/devices/${d2.deviceId}/telemetry`, {
+  token: d2.token,
+  body: { capabilities: setupCapabilities("granted", "granted", "missing") },
+});
+const setupBatteryDevice = await call("GET", `/v1/devices/${d2.deviceId}`, { token: tokenA });
+check("G32b a report without the battery setting stays incomplete (ADR-0098)", setupBatteryReport.status === 202 && setupBatteryDevice.status === 200 && setupBatteryDevice.data?.device?.setupCompletedAt === null, `telemetry=${setupBatteryReport.status} read=${setupBatteryDevice.status} completed=${setupBatteryDevice.data?.device?.setupCompletedAt}`);
 const setupCompleteReport = await call("POST", `/v1/devices/${d2.deviceId}/telemetry`, {
   token: d2.token,
   body: { capabilities: setupCapabilities("granted") },
@@ -980,17 +987,54 @@ check("G32 authenticated all-ready telemetry completes setup with one protected 
 
 // ── I. every alert category the clients actually send (AND-01) ──────────────
 console.log("\n── I. agent alert category coverage ──");
+// #1372: outside the US an unknown caller or sender is reported only after a parent's yes to the list of calls and
+// texts. Child B has no answer yet, so the first alert is refused; then parent B says yes, as the Parent app does.
+const sendUnknownContactB = () => call("POST", "/v1/alerts/internal", {
+  hmac: true,
+  body: { childId: kidB, severity: "info", category: "unknown_contact", title: "cat unknown_contact", body: "coverage" },
+});
+const unknownContactNoAnswer = await sendUnknownContactB();
+check(
+  `I category "unknown_contact" refused without a parent's yes (403 calls_and_texts_off)`,
+  unknownContactNoAnswer.status === 403 && unknownContactNoAnswer.data?.error === "calls_and_texts_off",
+  `got ${unknownContactNoAnswer.status} ${JSON.stringify(unknownContactNoAnswer.data ?? {})}`,
+);
+const rulesB = await call("GET", `/v1/rules/${kidB}`, { token: tokenB });
+const listYesB = await call("PUT", `/v1/rules/${kidB}`, {
+  token: tokenB,
+  body: {
+    ...rulesBody,
+    socialMonitoring: { ...rulesB.data?.socialMonitoring, call_text_list: true },
+    expectedRulesVersion: rulesB.data?.rulesVersion ?? 0,
+  },
+});
+check(
+  "I setup: parent B says yes to the list of calls and texts (versioned PUT -> 200)",
+  listYesB.status === 200 && listYesB.data?.socialMonitoring?.call_text_list === true,
+  `get=${rulesB.status} put=${listYesB.status} saved=${listYesB.data?.socialMonitoring?.call_text_list}`,
+);
 for (const category of [
   "web_threat", "app_blocked", "screen_time_exceeded", "geofence", "sos", "ai_concern",
   "cyberbullying", "self_harm", "grooming", // server enum today
   "tamper", "vpn_detected", "install_request", "unknown_contact", // sent by the agents
 ]) {
-  const res = await call("POST", "/v1/alerts/internal", {
+  // #1372: `unknown_contact` carries the other person's number. It is open only outside the US and after the yes above,
+  // so verify acceptance on child B and refusal on US child A below.
+  const res = category === "unknown_contact" ? await sendUnknownContactB() : await call("POST", "/v1/alerts/internal", {
     hmac: true,
     body: { childId: kidA, deviceId: deviceIdA, severity: "info", category, title: `cat ${category}`, body: "coverage" },
   });
   check(`I category "${category}" accepted`, [200, 201].includes(res.status), `got ${res.status}`);
 }
+const unknownContactUs = await call("POST", "/v1/alerts/internal", {
+  hmac: true,
+  body: { childId: kidA, deviceId: deviceIdA, severity: "info", category: "unknown_contact", title: "cat unknown_contact us", body: "coverage" },
+});
+check(
+  `I category "unknown_contact" refused for US child (403 calls_and_texts_not_available)`,
+  unknownContactUs.status === 403 && unknownContactUs.data?.error === "calls_and_texts_not_available",
+  `got ${unknownContactUs.status} ${JSON.stringify(unknownContactUs.data ?? {})}`,
+);
 
 // ── J. error hygiene and input bounds ───────────────────────────────────────
 console.log("\n── J. error hygiene & bounds ──");
@@ -1360,7 +1404,7 @@ const recReg = await registerSignInVerify(
   { email: recEmail, password: PASSWORD, displayName: "QA Recovery", familyName: "QA Recovery Family", region: "US", consents: SIGNUP_CONSENTS },
 );
 let recToken = recReg.token;
-const recEnroll = await call("POST", "/v1/auth/mfa/enroll", { token: recToken, body: {} });
+const recEnroll = await call("POST", "/v1/auth/mfa/enroll", { token: recToken, body: { password: PASSWORD } });
 const recSecret = recEnroll.data?.secret ?? "";
 const recVerify = await call("POST", "/v1/auth/mfa/verify", {
   token: recToken,
@@ -1378,7 +1422,7 @@ const recLogin = await call("POST", "/v1/auth/login", {
 let recSession = recLogin.data?.token;
 const genNoAuth = await call("POST", "/v1/auth/mfa/recovery-codes", { token: recSession, body: {} });
 const genWrongPw = await call("POST", "/v1/auth/mfa/recovery-codes", { token: recSession, body: { password: "WrongPassw0rd!" } });
-check("O2 generating recovery codes needs the password or a current TOTP, never the session alone (401 reauth_required)", recLogin.status === 200 && genNoAuth.status === 401 && genNoAuth.data?.error === "reauth_required" && genWrongPw.status === 401 && genWrongPw.data?.error === "reauth_required", `login=${recLogin.status} noBody=${genNoAuth.status}/${genNoAuth.data?.error} wrongPw=${genWrongPw.status}/${genWrongPw.data?.error}`);
+check("O2 generating recovery codes needs the password and a current TOTP, never the session alone (401 reauth_required)", recLogin.status === 200 && genNoAuth.status === 401 && genNoAuth.data?.error === "reauth_required" && genWrongPw.status === 401 && genWrongPw.data?.error === "reauth_required", `login=${recLogin.status} noBody=${genNoAuth.status}/${genNoAuth.data?.error} wrongPw=${genWrongPw.status}/${genWrongPw.data?.error}`);
 
 const recWrongCode = await call("POST", "/v1/auth/mfa/recover", { body: { email: recEmail, password: PASSWORD, code: "0000-0000-0000-0000" } });
 const recWrongPassword = await call("POST", "/v1/auth/mfa/recover", { body: { email: recEmail, password: "WrongPassw0rd!", code: recCodes[0] } });
@@ -1431,10 +1475,12 @@ const recLogin2 = await call("POST", "/v1/auth/login", {
   body: { email: recEmail, password: PASSWORD, code: newSecret ? nextTotp(newSecret) : "000000" },
 });
 recSession = recLogin2.data?.token;
-const regen = await call("POST", "/v1/auth/mfa/recovery-codes", { token: recSession, body: { password: PASSWORD } });
+// #894: the password and a current code, and the login just used this window's.
+await waitForNextTotpWindow();
+const regen = await call("POST", "/v1/auth/mfa/recovery-codes", { token: recSession, body: { password: PASSWORD, code: newSecret ? nextTotp(newSecret) : "000000" } });
 const regenCodes = Array.isArray(regen.data?.recoveryCodes) ? regen.data.recoveryCodes : [];
 const oldAfterRegen = await call("POST", "/v1/auth/mfa/recover", { body: { email: recEmail, password: PASSWORD, code: newCodes[0] } });
-check("O11 regenerating with the password replaces the batch: the old set is refused, ten new codes are issued", recLogin2.status === 200 && regen.status === 200 && regenCodes.length === 10 && newCodes.every((c) => !regenCodes.includes(c)) && oldAfterRegen.status === 401, `login=${recLogin2.status} regen=${regen.status} new=${regenCodes.length} oldCode=${oldAfterRegen.status}`);
+check("O11 regenerating with the password and a code replaces the batch: the old set is refused, ten new codes are issued", recLogin2.status === 200 && regen.status === 200 && regenCodes.length === 10 && newCodes.every((c) => !regenCodes.includes(c)) && oldAfterRegen.status === 401, `login=${recLogin2.status} regen=${regen.status} new=${regenCodes.length} oldCode=${oldAfterRegen.status}`);
 
 // #183: recovery clears the authenticator, not the policy. The password alone must not produce a
 // session — nor the re-enrolment credential that would let it bind one — and the account must still
@@ -1539,7 +1585,7 @@ const mrCoParentAccept = mrCoParentInviteId && mrCoParentToken
   : { status: 0 };
 if (mrCoParentAccept.data?.token) mrCoParentToken = mrCoParentAccept.data.token;
 
-const mrEnroll = await call("POST", "/v1/auth/mfa/enroll", { token: mrToken, body: {} });
+const mrEnroll = await call("POST", "/v1/auth/mfa/enroll", { token: mrToken, body: { password: PASSWORD } });
 const mrSecret = mrEnroll.data?.secret ?? "";
 // One window back, so the login below can present a strictly newer counter (the replay guard refuses
 // a counter it has already seen).
@@ -1702,7 +1748,7 @@ const nwEmail = `qa-mfa-nowitness-${stamp}@example.com`;
 const nwReg = await registerSignInVerify(
   { email: nwEmail, password: PASSWORD, displayName: "QA No Witness", familyName: "QA No Witness Family", region: "US", consents: SIGNUP_CONSENTS },
 );
-const nwEnroll = await call("POST", "/v1/auth/mfa/enroll", { token: nwReg.token, body: {} });
+const nwEnroll = await call("POST", "/v1/auth/mfa/enroll", { token: nwReg.token, body: { password: PASSWORD } });
 const nwSecret = nwEnroll.data?.secret ?? "";
 const nwVerify = await call("POST", "/v1/auth/mfa/verify", { token: nwReg.token, body: { code: nwSecret ? totpCode(nwSecret) : "000000" } });
 // A second refusal alone proves nothing: `no_witness` is answered before any row is read, so it would

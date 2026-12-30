@@ -46,6 +46,8 @@ describe("agent rule sync with no enforceable plan", () => {
     expect(toApiRuleSet({ id: "rs-3", childId: "child-1", socialMonitoring: { twitter: true, x: false } }).socialMonitoring.twitter).toBe(true);
     expect(toApiRuleSet({ id: "rs-4", childId: "child-1", socialMonitoring: { twitter: false, x: true } }).socialMonitoring.twitter).toBe(false);
     expect(normalizeSocialMonitoring({ whatsapp: true })).toEqual({ whatsapp: true });
+    // A damaged old value is off for the phone and the Parent app too, not "no choice".
+    expect(toApiRuleSet({ id: "rs-5", childId: "child-1", socialMonitoring: { x: "no" } }).socialMonitoring.twitter).toBe(false);
     expect(normalizeSocialMonitoring(undefined)).toEqual({});
   });
 });

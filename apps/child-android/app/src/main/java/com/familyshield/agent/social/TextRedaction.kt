@@ -12,7 +12,9 @@ import java.time.LocalDate
  */
 object TextRedaction {
 
-    private val EMAIL = Regex("[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,}")
+    // The search begins only where an address can begin: at its first letter, or right behind the address before (\G).
+    // It hides exactly what it hid before.
+    private val EMAIL = Regex("(?:\\G|(?<![A-Za-z0-9._%+-]))[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,}")
     // NOTE: needs at least 8 chars (start digit + 6 separators/digits + end digit); short codes survive.
     // \p{Nd} is what \d means on Android: any script's digits. The JVM reads \d as 0-9 only, so with \d the unit
     // tests could not cover Arabic digits.

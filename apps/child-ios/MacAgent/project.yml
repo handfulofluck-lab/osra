@@ -28,7 +28,7 @@ packages:
     path: .
 
 targets:
-  # Installs the extension and turns the filter on. It has no UI.
+  # Installs the extension and turns the filter on; opened without a command it is the OSRA menu (#2032).
   OSRAMacHost:
     type: application
     platform: macOS
@@ -39,6 +39,8 @@ targets:
           - "*.entitlements"
     dependencies:
       - target: OSRAFilter
+      - package: OSRAMacAgent
+        product: OSRAMenu
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.osratech.agent.host

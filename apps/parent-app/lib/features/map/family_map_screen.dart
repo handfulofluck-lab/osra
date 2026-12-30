@@ -7,7 +7,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_map/flutter_map.dart' as fm;
 import 'package:google_maps_flutter/google_maps_flutter.dart';
 import 'package:latlong2/latlong.dart' as ll;
-import 'package:intl/intl.dart';
 
 import '../../api/models.dart';
 import '../../core/command_in_flight.dart';
@@ -20,6 +19,7 @@ import '../../widgets/error_retry_view.dart';
 import '../../widgets/fitting_text.dart';
 import '../children/command_messages.dart';
 import '../children/command_queued_snack.dart';
+import '../../widgets/time_entry.dart' show phoneDayAndClock;
 import 'child_location_view.dart';
 import 'location_p13_screen.dart';
 import 'map_engine.dart';
@@ -151,7 +151,7 @@ class ChildMapSheet extends ConsumerWidget {
             Text(context.l10n.familyMapLastUpdate(
               ping.timestamp == null
                   ? context.l10n.familyMapLastUpdateUnknown
-                  : DateFormat.yMMMd(context.localeName).add_Hms().format(ping.timestamp!.toLocal()),
+                  : phoneDayAndClock(context, ping.timestamp!),
             )),
             const SizedBox(height: AppSpace.xs),
             // Karim 22 Nov: the phone's own reverse geocoder names the place; never raw coordinates.
@@ -530,22 +530,25 @@ class _MapBodyState extends ConsumerState<_MapBody> with GoogleMapWatchdog {
                     width: (140 * textScale).clamp(140.0, 220.0),
                     height: (72 * textScale).clamp(72.0, 144.0),
                     alignment: Alignment.topCenter,
-                    child: GestureDetector(
-                      key: ValueKey('osmPin-${pin.child.id}'),
-                      onTap: () => _showChildSheet(context, ref, pin.child, pin.ping),
-                      child: Column(
-                        mainAxisAlignment: MainAxisAlignment.end,
-                        children: [
-                          Material(
-                            elevation: 1,
-                            borderRadius: BorderRadius.circular(8),
-                            child: Padding(
-                              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                              child: Text(pin.child.displayName, maxLines: 1, overflow: TextOverflow.ellipsis),
+                    child: Semantics(
+                      button: true,
+                      child: GestureDetector(
+                        key: ValueKey('osmPin-${pin.child.id}'),
+                        onTap: () => _showChildSheet(context, ref, pin.child, pin.ping),
+                        child: Column(
+                          mainAxisAlignment: MainAxisAlignment.end,
+                          children: [
+                            Material(
+                              elevation: 1,
+                              borderRadius: BorderRadius.circular(8),
+                              child: Padding(
+                                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                                child: Text(pin.child.displayName, maxLines: 1, overflow: TextOverflow.ellipsis),
+                              ),
                             ),
-                          ),
-                          OutlinedPin(color: context.tokens.primary),
-                        ],
+                            OutlinedPin(color: context.tokens.primary),
+                          ],
+                        ),
                       ),
                     ),
                   ),

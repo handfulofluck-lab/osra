@@ -11,6 +11,8 @@ import '../../l10n/l10n.dart';
 import '../../providers/auth_provider.dart' show apiClientProvider;
 import '../../providers/family_provider.dart';
 import '../../theme/app_tokens.dart';
+import '../../widgets/fitting_text.dart';
+import '../settings/authenticator_needed.dart';
 
 /// Resolves the inline error sentence for `DELETE /v1/family/children/:id` (#1129).
 String removeChildErrorText(
@@ -18,18 +20,21 @@ String removeChildErrorText(
   Object error, {
   required String isolatedChildName,
 }) {
+  final notConfirmed = ownerPresenceErrorText(l10n, error);
+  if (notConfirmed != null) return notConfirmed;
   if (error is DioException) {
     final status = error.response?.statusCode;
     final data = error.response?.data;
     final code = data is Map ? data['error'] : null;
-    if (status == 401 || code == 'reauth_failed' || code == 'mfa_reenroll_required') {
+    if (code == 'mfa_reenroll_required') return l10n.authenticatorNeeded;
+    if (status == 401 || code == 'reauth_failed') {
       return l10n.deleteChildWrongProof;
     }
     if (status == 429) {
       return l10n.deleteChildRateLimited;
     }
   }
-  return l10n.deleteChildFailed(isolatedChildName);
+  return waitAfterResetText(l10n, error) ?? l10n.deleteChildFailed(isolatedChildName);
 }
 
 /// #1129: full-screen confirmation + re-authentication route (`/child/:id/remove`)
@@ -56,6 +61,9 @@ class _RemoveChildScreenState extends ConsumerState<RemoveChildScreen> {
   final _codeController = TextEditingController();
   bool _saving = false;
   String? _error;
+
+  /// The server said there is no authenticator, although the status had not told us.
+  bool _reenroll = false;
 
   @override
   void dispose() {
@@ -105,6 +113,15 @@ class _RemoveChildScreenState extends ConsumerState<RemoveChildScreen> {
     } catch (e) {
       if (!mounted) return;
       logParentError(e);
+      if (isMfaReenrollRequired(e)) {
+        _passwordController.clear();
+        _codeController.clear();
+        setState(() {
+          _saving = false;
+          _reenroll = true;
+        });
+        return;
+      }
       setState(() {
         _saving = false;
         _error = removeChildErrorText(
@@ -124,6 +141,7 @@ class _RemoveChildScreenState extends ConsumerState<RemoveChildScreen> {
     final rawChildName = _resolvedChildName(overview, l10n);
     final isolatedName = firstStrongIsolate(rawChildName);
     final mfaEnabled = overview?.parent.mfaEnabled == true;
+    final noAuthenticator = _reenroll || hasNoAuthenticator(ref, mfaEnabled: mfaEnabled);
     final canSubmit = !_saving && _passwordController.text.isNotEmpty;
 
     final cancelButton = TextButton(
@@ -142,31 +160,33 @@ class _RemoveChildScreenState extends ConsumerState<RemoveChildScreen> {
       child: Text(l10n.cancel),
     );
 
-    final confirmButton = FilledButton(
-      key: const ValueKey('removeChildConfirmButton'),
-      style: FilledButton.styleFrom(
-        backgroundColor: theme.colorScheme.error,
-        foregroundColor: theme.colorScheme.onError,
-        minimumSize: const Size(0, 48),
-      ),
-      onPressed: canSubmit
-          ? () => _submit(
-                isolatedChildName: isolatedName,
-                mfaEnabled: mfaEnabled,
-              )
-          : null,
-      child: _saving
-          ? SizedBox(
-              key: const ValueKey('removeChildSavingSpinner'),
-              width: 20,
-              height: 20,
-              child: CircularProgressIndicator(
-                strokeWidth: 2,
-                color: theme.colorScheme.onError,
-              ),
-            )
-          : Text(l10n.deleteChildConfirm, textAlign: TextAlign.center),
-    );
+    final Widget confirmButton = noAuthenticator
+        ? SetUpAuthenticatorButton(onReturn: () => setState(() => _reenroll = false))
+        : FilledButton(
+            key: const ValueKey('removeChildConfirmButton'),
+            style: FilledButton.styleFrom(
+              backgroundColor: theme.colorScheme.error,
+              foregroundColor: theme.colorScheme.onError,
+              minimumSize: const Size(0, 48),
+            ),
+            onPressed: canSubmit
+                ? () => _submit(
+                      isolatedChildName: isolatedName,
+                      mfaEnabled: mfaEnabled,
+                    )
+                : null,
+            child: _saving
+                ? SizedBox(
+                    key: const ValueKey('removeChildSavingSpinner'),
+                    width: 20,
+                    height: 20,
+                    child: CircularProgressIndicator(
+                      strokeWidth: 2,
+                      color: theme.colorScheme.onError,
+                    ),
+                  )
+                : Text(l10n.deleteChildConfirm, textAlign: TextAlign.center),
+          );
 
     return Scaffold(
       appBar: AppBar(
@@ -193,48 +213,57 @@ class _RemoveChildScreenState extends ConsumerState<RemoveChildScreen> {
               style: theme.textTheme.bodyLarge,
             ),
             const SizedBox(height: AppSpace.xl),
-            TextField(
-              key: const ValueKey('removeChildPasswordField'),
-              controller: _passwordController,
-              readOnly: _saving,
-              obscureText: true,
-              autocorrect: false,
-              enableSuggestions: false,
-              textInputAction: mfaEnabled ? TextInputAction.next : TextInputAction.done,
-              decoration: InputDecoration(
-                labelText: l10n.passwordLabel,
-                border: const OutlineInputBorder(),
-              ),
-              onChanged: (_) => setState(() {
-                if (_error != null) _error = null;
-              }),
-            ),
-            if (mfaEnabled) ...[
-              const SizedBox(height: AppSpace.md),
-              TextField(
-                key: const ValueKey('removeChildCodeField'),
-                controller: _codeController,
-                readOnly: _saving,
-                keyboardType: TextInputType.number,
-                autocorrect: false,
-                enableSuggestions: false,
-                textInputAction: TextInputAction.done,
-                decoration: InputDecoration(
-                  labelText: l10n.mfaReauthCode,
-                  border: const OutlineInputBorder(),
+            if (noAuthenticator)
+              const AuthenticatorNeededText()
+            else ...[
+              FittingLabel(
+                label: l10n.accountPasswordLabel,
+                builder: (context, labelInField) => TextField(
+                  key: const ValueKey('removeChildPasswordField'),
+                  controller: _passwordController,
+                  readOnly: _saving,
+                  obscureText: true,
+                  autocorrect: false,
+                  enableSuggestions: false,
+                  textInputAction: mfaEnabled ? TextInputAction.next : TextInputAction.done,
+                  decoration: InputDecoration(
+                    labelText: labelInField,
+                    helperText: _error != null ? null : l10n.accountPasswordNotPin,
+                    helperMaxLines: 2,
+                    border: const OutlineInputBorder(),
+                  ),
+                  onChanged: (_) => setState(() {
+                    if (_error != null) _error = null;
+                  }),
                 ),
-                onChanged: (_) => setState(() {
-                  if (_error != null) _error = null;
-                }),
               ),
-            ],
-            if (_error != null) ...[
-              const SizedBox(height: AppSpace.md),
-              Text(
-                _error!,
-                key: const ValueKey('removeChildError'),
-                style: theme.textTheme.bodyMedium?.copyWith(color: theme.colorScheme.error),
-              ),
+              if (mfaEnabled) ...[
+                const SizedBox(height: AppSpace.md),
+                TextField(
+                  key: const ValueKey('removeChildCodeField'),
+                  controller: _codeController,
+                  readOnly: _saving,
+                  keyboardType: TextInputType.number,
+                  autocorrect: false,
+                  enableSuggestions: false,
+                  textInputAction: TextInputAction.done,
+                  decoration: InputDecoration(
+                    labelText: l10n.mfaReauthCode,
+                    border: const OutlineInputBorder(),
+                  ),
+                  onChanged: (_) => setState(() {
+                    if (_error != null) _error = null;
+                  }),
+                ),
+              ],
+              if (_error != null) ...[
+                const SizedBox(height: AppSpace.md),
+                Text(
+                  _error!,
+                  key: const ValueKey('removeChildError'),
+                  style: theme.textTheme.bodyMedium?.copyWith(color: theme.colorScheme.error),
+                ),
+              ],
             ],
             const SizedBox(height: AppSpace.xl),
             LayoutBuilder(

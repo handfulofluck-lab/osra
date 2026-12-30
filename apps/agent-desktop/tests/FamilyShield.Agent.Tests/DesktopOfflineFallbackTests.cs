@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Net;
 using System.Text;
 using System.Text.Json;
@@ -9,6 +10,8 @@ namespace FamilyShield.Agent.Tests;
 
 public sealed class DesktopOfflineFallbackTests
 {
+    // Hang guard for in-memory test signals and polling loops; not a timing measurement.
+    private static readonly TimeSpan TestWatchdog = TimeSpan.FromSeconds(30);
     [Fact]
     public async Task RestrictedSessionFallsBackOnceAndReplaysLockOnReconnect()
     {
@@ -41,6 +44,9 @@ public sealed class DesktopOfflineFallbackTests
             await worker.EnforceFallback();
             Assert.Equal([7], fallback.Sessions);
             Assert.Equal(1, alerts.Count);
+            // #2167: OSRA did the locking, and nobody needs to have closed anything.
+            Assert.Contains("\"title\":\"OSRA locked the computer\"", alerts.LastBody);
+            Assert.Contains("This can happen by itself or if someone closed it.", alerts.LastBody);
             await worker.EnforceFallback();
             Assert.Equal([7], fallback.Sessions);
             Assert.Equal(1, alerts.Count);
@@ -48,6 +54,40 @@ public sealed class DesktopOfflineFallbackTests
             worker.Synchronize();
             var second = factory.Servers[1];
             await ReadKind(second, TrayMessageKind.@lock);
+        }
+        finally
+        {
+            store.Dispose();
+            try { Directory.Delete(directory, recursive: true); } catch (Exception) { }
+        }
+    }
+
+    // Mutant: await the alert. The service then stood still until the network gave up, and a stop took 30 seconds.
+    [Fact]
+    public async Task TheAlertAboutALockDoesNotHoldUpTheService()
+    {
+        var directory = Path.Combine(Path.GetTempPath(), "osra-offline-tests", Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(directory);
+        var store = new LocalRuleStore(NullLogger<LocalRuleStore>.Instance,
+            Path.Combine(directory, "rules.db"), Path.Combine(directory, "status.json"));
+        var now = new DateTime(2026, 12, 26, 12, 0, 0, DateTimeKind.Utc);
+        try
+        {
+            var fallback = new RecordingSessionFallback();
+            var network = new SilentNetwork();
+            var config = new AgentConfig { DeviceId = "device-test", ChildId = "child-test", HmacSecret = "unit-test-secret" };
+            using var worker = new TrayServerWorker(
+                new FakeSessions([new InteractiveSession(7, "user", true)]), new FakeServerFactory(),
+                NullLogger<TrayServerWorker>.Instance, new ForegroundActivityAccumulator(store),
+                new ApiClient(new HttpClient(network) { BaseAddress = new Uri("https://unit.test") }, config), config,
+                new TrayServerEvents(), new FakeProcessRegistry(42), new DesktopRestrictionState(), fallback, () => now);
+            await worker.SendAsync(new TrayMessage(TrayMessageKind.@lock));
+            now = now.AddSeconds(20);
+
+            await worker.EnforceFallback().WaitAsync(TimeSpan.FromSeconds(10));
+
+            Assert.Equal([7], fallback.Sessions);
+            await network.Asked.Task.WaitAsync(TimeSpan.FromSeconds(10));
         }
         finally
         {
@@ -145,7 +185,7 @@ public sealed class DesktopOfflineFallbackTests
                 new TrayServerEvents(), new FakeProcessRegistry(42), restrictions, new RecordingSessionFallback());
 
             await worker.SendAsync(new TrayMessage(TrayMessageKind.@lock));
-            await alerts.AlertReceived.WaitAsync(TimeSpan.FromSeconds(1));
+            await alerts.AlertReceived.WaitAsync(TestWatchdog);
             Assert.Equal(TrayMessageKind.@lock, Assert.Single(restrictions.MessagesFor(7, DateTime.UtcNow)).Kind);
             await worker.SendAsync(new TrayMessage(TrayMessageKind.pause));
 
@@ -165,7 +205,7 @@ public sealed class DesktopOfflineFallbackTests
         var server = new FakeServer(7, "user", new DelayedMemoryStream());
         var slot = new TrayServerWorker.SessionSlot(
             new InteractiveSession(7, "user", true), server,
-            (_, _, _) => Task.FromResult<TrayMessage?>(null), NullLogger<TrayServerWorker>.Instance);
+            (_, _, _, _) => Task.FromResult<TrayMessage?>(null), NullLogger<TrayServerWorker>.Instance);
 
         var running = slot.RunAsync();
         slot.Enqueue(new TrayMessage(TrayMessageKind.@lock));
@@ -181,7 +221,7 @@ public sealed class DesktopOfflineFallbackTests
         var server = new FakeServer(7, "user", stream);
         var slot = new TrayServerWorker.SessionSlot(
             new InteractiveSession(7, "user", true), server,
-            (_, _, _) => Task.FromResult<TrayMessage?>(null), NullLogger<TrayServerWorker>.Instance);
+            (_, _, _, _) => Task.FromResult<TrayMessage?>(null), NullLogger<TrayServerWorker>.Instance);
         slot.Enqueue(new TrayMessage(TrayMessageKind.wind_down, Minutes(1)));
         var running = slot.RunAsync();
         await stream.FirstWriteStarted;
@@ -204,7 +244,8 @@ public sealed class DesktopOfflineFallbackTests
 
     private static async Task ReadKind(FakeServer server, TrayMessageKind expected)
     {
-        for (var attempt = 0; attempt < 100 && !server.Disposed; attempt++)
+        var deadline = Stopwatch.StartNew();
+        while (!server.Disposed && deadline.Elapsed < TestWatchdog)
             await Task.Delay(10);
         Assert.NotNull(server.Stream);
         var message = await TrayProtocol.ReadAsync(new MemoryStream(server.Stream.ToArray()), TrayDirection.ToTray);
@@ -235,15 +276,27 @@ public sealed class DesktopOfflineFallbackTests
     {
         private readonly TaskCompletionSource _alertReceived = new(TaskCreationOptions.RunContinuationsAsynchronously);
         public int Count { get; private set; }
+        public string LastBody { get; private set; } = "";
         public Task AlertReceived => _alertReceived.Task;
-        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         {
+            LastBody = await request.Content!.ReadAsStringAsync(cancellationToken);
             Count++;
             _alertReceived.TrySetResult();
-            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.Created)
+            return new HttpResponseMessage(HttpStatusCode.Created)
             {
                 Content = new StringContent("{}", Encoding.UTF8, "application/json"),
-            });
+            };
+        }
+    }
+
+    private sealed class SilentNetwork : HttpMessageHandler
+    {
+        public TaskCompletionSource Asked { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            Asked.TrySetResult();
+            return new TaskCompletionSource<HttpResponseMessage>().Task;
         }
     }
 

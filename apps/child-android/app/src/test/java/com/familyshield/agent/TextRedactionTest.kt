@@ -170,4 +170,38 @@ class TextRedactionTest {
         val chat = "hey, are you coming to the game tonight?"
         assertEquals(chat, TextRedaction.redact(chat))
     }
+
+    /** Mutant: the pattern without its beginning. */
+    @Test(timeout = 20_000)
+    fun `a very long message is hidden in a moment`() {
+        for (part in listOf("a", "5x", "a.", "a@", "a@b", "@a.")) {
+            val long = part.repeat(40_000 / part.length)
+            TextRedaction.redact(long)
+            assertEquals(part, "[email] ", TextRedaction.redact("a@b.co " + long).take(8))
+        }
+    }
+
+    /** Mutant: no `\G`, so the second address stays. */
+    @Test
+    fun `two addresses without a space between them are both hidden`() {
+        assertEquals("[email][email]", TextRedaction.redact("a@b.co1x@c.com"))
+        assertEquals("[email][email]", TextRedaction.redact("a@b.co_x@c.com"))
+        assertEquals("[email], [email]", TextRedaction.redact("a@b.co, x@c.com"))
+    }
+
+    /** The pattern as it was before: the same words are hidden, in made-up texts of all kinds. */
+    @Test
+    fun `the faster pattern hides exactly what the old one hid`() {
+        val before = Regex("[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,}")
+        val random = java.util.Random(7)
+        var hidden = 0
+        repeat(200_000) {
+            val text = buildString { repeat(4 + random.nextInt(16)) { append("abc1@@.._ -م"[random.nextInt(12)]) } }
+            // Without digit runs and phone numbers in it, only the address pattern can change the text.
+            val old = text.replace(before, "[email]")
+            if (old != text) hidden++
+            assertEquals(text, TextRedaction.redact(old), TextRedaction.redact(text))
+        }
+        assertTrue("$hidden", hidden > 500)
+    }
 }

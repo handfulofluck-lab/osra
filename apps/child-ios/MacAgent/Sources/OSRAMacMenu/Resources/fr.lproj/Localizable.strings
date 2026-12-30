@@ -1,0 +1,29 @@
+/* The OSRA menu on the Mac (#2032). The words are the approved ones of #2066 and #2032, unchanged. */
+"menu_name" = "OSRA Kids";
+"sos_need_help" = "Besoin d’aide maintenant ?";
+"sos_button" = "SOS";
+"sos_sending" = "Envoi du SOS dans %@…";
+"sos_stay_calm" = "Restez calme — appuyez sur Annuler si c’était accidentel.";
+"sos_cancel" = "Annuler";
+"sos_cancelled" = "SOS annulé.";
+"sos_sending_title" = "Envoi du SOS…";
+"sos_sent_title" = "Alerte envoyée";
+"sos_sent_body" = "OSRA a reçu l’alerte. Si vous êtes en danger, allez dans un endroit sûr.";
+"sos_not_sent_yet_title" = "Pas encore envoyée";
+"sos_not_sent_yet_body" = "Cet ordinateur ne parvient pas à joindre OSRA pour le moment et continue d’essayer. Si vous êtes en danger, allez dans un endroit sûr et demandez de l’aide à un adulte, ou appelez le numéro d’urgence.";
+"sos_not_sent_title" = "Alerte non envoyée";
+"sos_refused_body" = "Vos parents ne savent peut-être pas que vous avez besoin d’aide. Si vous êtes en danger, allez dans un endroit sûr et demandez de l’aide à un adulte, ou appelez le numéro d’urgence.";
+"sos_expired_body" = "Cet ordinateur est resté trop longtemps sans Internet. Si vous avez encore besoin d’aide, appuyez de nouveau sur SOS ou appelez le numéro d’urgence.";
+"sos_close" = "Fermer";
+"block_title_blocked" = "Cette app est bloquée par votre parent";
+"closed_app_save_now" = "Enregistrez votre travail maintenant. L’app va se fermer dans quelques secondes.";
+/* The Android app's c02_subtitle_app_limit, unchanged. */
+"app_limit_reached" = "Vous avez atteint la limite d’aujourd’hui pour %@.";
+/* The lock screen (#628). The first two lines are the Android phone's, the other two the iPhone's, unchanged. */
+"lock_locked_title" = "Votre parent a verrouillé cet appareil";
+"lock_locked_body" = "Votre parent peut le déverrouiller.";
+"block_window_line" = "Bloquée (%1$@) jusqu’à %2$@";
+"block_window_bedtime" = "Heure du coucher";
+/* For the whole computer (Neon, 25 December 2026). */
+"bedtime_title" = "C’est l’heure du coucher";
+"bedtime_body" = "Cet ordinateur s’ouvrira de nouveau à %@.";
