@@ -27,8 +27,9 @@ Two things in Android's own code matter for a required step (Settings and Settin
 2. **The Play edition opens the phone's list**, and the app's own settings page if the list can't be opened. The Full
    edition keeps the one-tap question, with the list behind it.
    Android's list begins with the apps that are already allowed, so OSRA isn't on its first page. The step's page therefore
-   says how to get there: "All apps", OSRA Kids, "Don't optimize", "Done", in Android's own words for each language. Samsung's
-   list has a switch instead and gets its own sentence. At large text the sentence stands above the reason, and the maker's
+   says how to get there: "All apps", OSRA Kids, "Don't optimize", "Done", in Android's own words for each language. Samsung
+   gets its own sentence: its list opens a page per app with "Unrestricted" (seen on a Galaxy A33, Android 16, 31 Dec 2026), and
+   the sentence also covers a list with a switch. At large text the sentence stands above the reason, and the maker's
    older hint is left out. A Xiaomi phone without the maker's own battery screen gets the sentence on the second part.
 3. **The step comes before Device admin.** After Device admin the list no longer offers the switch. A setting that was given
    before stays.

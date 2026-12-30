@@ -373,5 +373,5 @@ object OnboardingPolicy {
     fun captureNoticeRes(notificationCaptureAvailable: Boolean, callSmsCaptureAvailable: Boolean): Int? =
         if (notificationCaptureAvailable && callSmsCaptureAvailable) null else R.string.onboarding_capture_screen_only
 
-    private const val CAPTURE_SCREEN_ONLY = "This version captures messages from the screen only."
+    private const val CAPTURE_SCREEN_ONLY = "OSRA Kids checks messages only while they are on the screen."
 }

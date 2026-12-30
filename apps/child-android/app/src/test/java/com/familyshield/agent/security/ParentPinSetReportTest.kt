@@ -190,7 +190,7 @@ class ParentPinSetReportTest {
         assertTrue("without the note there is no PIN", page.contains("val result = if (tellParents && note == null) {"))
         assertTrue(
             "a PIN that a parent has set already gives no alert",
-            page.substringAfter("SetFirstResult.ALREADY_SET) {").substringBefore("ParentPinSetReport.saved(").contains("return@setOnClickListener"),
+            page.substringAfter("SetFirstResult.ALREADY_SET) {").substringBefore("ParentPinSetReport.saved(").contains("return null"),
         )
         assertTrue("the same note goes back", page.contains("note?.let { ParentPinSetReport.saved(this@PairingActivity, it) }"))
         val order = listOf("ParentPinSetReport.prepare(", "pinStore.setFirst(p, deviceId", "ParentPinSetReport.discard(", "ParentPinSetReport.saved(")

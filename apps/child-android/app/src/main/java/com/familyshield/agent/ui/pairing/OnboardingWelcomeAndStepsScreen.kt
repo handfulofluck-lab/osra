@@ -87,7 +87,7 @@ data class WelcomeCopy(
     val title: String,
     val body: String,
     val start: String,
-    val stepBadge: String? = null,
+    val stage: SetupStage? = null,
     val transparencyCard: TransparencyCardCopy? = null,
     val roadmapCard: RoadmapCardCopy? = null,
     val footerHint: String? = null,
@@ -131,7 +131,7 @@ data class ScannedPairingReviewCopy(
  */
 data class PairingStepCopy(
     val brandLabel: String,
-    val stepBadge: String,
+    val stage: SetupStage,
     val title: String,
     val codeLabel: String,
     val codeHint: String,
@@ -152,7 +152,7 @@ data class PairingStepCopy(
  */
 data class FamilyAgreementCopy(
     val brandLabel: String,
-    val stepBadge: String,
+    val stage: SetupStage,
     val title: String,
     val body: String,
     val progressLine: String,
@@ -200,6 +200,10 @@ data class PermissionStepCopy(
     val stillOffWarning: String? = null,
     val skipLabel: String? = null,
     val checklistLabel: String? = null,
+    val stage: SetupStage? = null,
+    /** "On the next page, turn this on", above a drawing of this app's row; null when the page has no such row. */
+    val nextPageSwitch: String? = null,
+    val appName: String = brandLabel,
 )
 
 /**
@@ -233,26 +237,13 @@ fun OnboardingWelcomeScreen(
                 .padding(top = OsraTokens.spaces.md),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            OsraBrandMark(brandLabel = copy.brandLabel, compact = copy.transparencyCard != null)
-            copy.stepBadge?.let { badge ->
-                Spacer(modifier = Modifier.height(OsraTokens.spaces.sm))
-                Box(
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(radii.bar))
-                        .background(palette.tint)
-                        .padding(horizontal = OsraTokens.spaces.md, vertical = OsraTokens.spaces.xs),
-                ) {
-                    Text(
-                        text = badge,
-                        style = MaterialTheme.typography.labelMedium.copy(
-                            textDirection = TextDirection.Unspecified,
-                        ),
-                        color = palette.primary,
-                    )
-                }
+            copy.stage?.let { stage ->
+                SetupStageLine(stage = stage)
+                Spacer(modifier = Modifier.height(OsraTokens.spaces.md))
             }
+            OsraBrandMark(brandLabel = copy.brandLabel, compact = copy.transparencyCard != null)
             Spacer(modifier = Modifier.height(OsraTokens.spaces.md))
-            Text(
+            SetupTitle(
                 text = copy.title,
                 style = MaterialTheme.typography.headlineMedium.copy(
                     textDirection = TextDirection.Unspecified,
@@ -477,6 +468,10 @@ fun OnboardingPermissionStepScreen(
                 .verticalScroll(scroll),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
+            copy.stage?.let { stage ->
+                SetupStageLine(stage = stage)
+                Spacer(modifier = Modifier.height(OsraTokens.spaces.md))
+            }
             OsraBrandMark(brandLabel = copy.brandLabel, compact = true)
             Spacer(modifier = Modifier.height(OsraTokens.spaces.sm))
             Text(
@@ -525,7 +520,7 @@ fun OnboardingPermissionStepScreen(
                         }
                     }
 
-                    Text(
+                    SetupTitle(
                         text = copy.title,
                         style = MaterialTheme.typography.titleLarge.copy(
                             textDirection = TextDirection.Unspecified,
@@ -592,6 +587,10 @@ fun OnboardingPermissionStepScreen(
                                 color = palette.muted,
                             )
                         }
+                    }
+
+                    copy.nextPageSwitch?.let { caption ->
+                        NextPageSwitchPicture(caption = caption, appName = copy.appName)
                     }
 
                     if (!hintFirst) StepHint(hint)
@@ -804,7 +803,7 @@ private fun RenderPermissionStepActionSlot(
 }
 
 @Composable
-private fun OsraBrandMark(brandLabel: String, compact: Boolean = false) {
+internal fun OsraBrandMark(brandLabel: String, compact: Boolean = false) {
     val palette = OsraTheme.LocalOsraPalette.current
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -913,7 +912,7 @@ fun OnboardingLoadingScreen(
     ) {
         OsraBrandMark(brandLabel = brandLabel)
         Spacer(modifier = Modifier.height(OsraTokens.spaces.lg))
-        Text(
+        SetupTitle(
             text = title,
             style = MaterialTheme.typography.titleLarge.copy(textDirection = TextDirection.Unspecified),
             color = palette.ink,
@@ -991,7 +990,7 @@ fun OnboardingChecklistScreen(
         ) {
             OsraBrandMark(brandLabel = copy.brandLabel)
             Spacer(modifier = Modifier.height(OsraTokens.spaces.md))
-            Text(
+            SetupTitle(
                 text = copy.title,
                 style = MaterialTheme.typography.headlineSmall.copy(textDirection = TextDirection.Unspecified),
                 color = palette.ink,
@@ -1255,7 +1254,7 @@ private fun OsraTransparencyCard(
 }
 
 /**
- * C-05 (#1208 B1, #1452): Step 2 of 3 pairing hand-off screen on [OsraTheme] tokens, matching the
+ * C-05 (#1208 B1, #1452): Pairing hand-off screen on [OsraTheme] tokens, matching the
  * welcome, permission, and agreement step chrome in light and dark mode, RTL, and 320/200%.
  * When a server is preset or scanned, the server field stays hidden; on debug builds without a
  * preset/scanned server ([PairingStepCopy.serverLabel] + [onServerChange]), an editable Server URL
@@ -1297,22 +1296,9 @@ fun OnboardingPairingStepScreen(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(OsraTokens.spaces.md),
         ) {
+            SetupStageLine(stage = copy.stage)
             OsraBrandMark(brandLabel = copy.brandLabel, compact = true)
-            Box(
-                modifier = Modifier
-                    .clip(RoundedCornerShape(radii.bar))
-                    .background(palette.tint)
-                    .padding(horizontal = OsraTokens.spaces.md, vertical = OsraTokens.spaces.xs),
-            ) {
-                Text(
-                    text = copy.stepBadge,
-                    style = MaterialTheme.typography.labelMedium.copy(
-                        textDirection = TextDirection.Unspecified,
-                    ),
-                    color = palette.primary,
-                )
-            }
-            Text(
+            SetupTitle(
                 text = copy.title,
                 style = MaterialTheme.typography.headlineSmall.copy(
                     textDirection = TextDirection.Unspecified,
@@ -1342,7 +1328,7 @@ fun OnboardingPairingStepScreen(
                             .padding(OsraTokens.spaces.md),
                         verticalArrangement = Arrangement.spacedBy(OsraTokens.spaces.xs),
                     ) {
-                        Text(
+                        SetupTitle(
                             text = title,
                             style = MaterialTheme.typography.titleMedium.copy(
                                 textDirection = TextDirection.Unspecified,
@@ -1812,22 +1798,9 @@ fun OnboardingFamilyAgreementScreen(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(OsraTokens.spaces.md),
         ) {
+            SetupStageLine(stage = copy.stage)
             OsraBrandMark(brandLabel = copy.brandLabel, compact = true)
-            Box(
-                modifier = Modifier
-                    .clip(RoundedCornerShape(radii.bar))
-                    .background(palette.tint)
-                    .padding(horizontal = OsraTokens.spaces.md, vertical = OsraTokens.spaces.xs),
-            ) {
-                Text(
-                    text = copy.stepBadge,
-                    style = MaterialTheme.typography.labelMedium.copy(
-                        textDirection = TextDirection.Unspecified,
-                    ),
-                    color = palette.primary,
-                )
-            }
-            Text(
+            SetupTitle(
                 text = copy.title,
                 style = MaterialTheme.typography.headlineSmall.copy(
                     textDirection = TextDirection.Unspecified,
