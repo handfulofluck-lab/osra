@@ -89,6 +89,10 @@ class SocialScanQueue @Inject constructor(
     @Volatile
     private var deleteWaiting = false
 
+    /** On the [WaitingClock]: whatever was read up to here belongs to the time before protection or the pairing last ended. */
+    @Volatile
+    private var endedAtMs = Long.MIN_VALUE
+
     /** Test seams: the WorkManager retry and the "online again" watch need a real Android context. */
     internal var retryScheduler: () -> Unit = { ScanFlushWorker.scheduleRetry(context) }
     internal var reconnectWatcher: (onReconnect: () -> Unit) -> Unit = reconnect::watch
@@ -198,6 +202,7 @@ class SocialScanQueue @Inject constructor(
      * stored end of protection does the same, and lines of an earlier pairing are told by their own scope.
      */
     private fun deleteWaitingRows() {
+        endedAtMs = waitingClock()
         deleteWaiting = true
         scope.launch { mutex.withLock { deleteWaitingLocked() } }
     }
@@ -283,8 +288,8 @@ class SocialScanQueue @Inject constructor(
         }
     }
 
-    /** ADR-0094: the value on the [WaitingClock] for a line of [app] that is read now; behind the last time the app was switched off. */
-    fun readMoment(app: String): Long = switchOffMarks.readMoment(app, waitingClock())
+    /** ADR-0094: the value on the [WaitingClock] for a line of [app] that is read now; behind the last time the app was switched off and behind the last end. */
+    fun readMoment(app: String): Long = switchOffMarks.readMoment(app, maxOf(waitingClock(), endedAtMs + 1))
 
     /**
      * Queues one capture **durably** (plan 2.6: a Room row, so a kill, a reboot or an offline stretch
@@ -446,6 +451,7 @@ class SocialScanQueue @Inject constructor(
             }
             // Read before a parent switched the app off, and only now its turn. It is done with: reading it again would bring it back.
             if (switchOffMarks.isBeforeOff(app, readAt)) return@withLock true
+            if (readAt <= endedAtMs) return@withLock true // the same for the end of protection or of the pairing
             // The queue may not have run during a pause or between two pairings, so nothing emptied the memory then.
             val owner = activeCollectScope to consent.pauseEpoch()
             if (dedupeOwner != owner) dedupe.clear()

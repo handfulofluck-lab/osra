@@ -24,8 +24,10 @@ import java.io.IOException
 import java.util.Collections
 import java.util.concurrent.CopyOnWriteArrayList
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import okhttp3.ResponseBody.Companion.toResponseBody
@@ -402,6 +404,69 @@ class SocialScanOutageTest {
         assertTrue(rig.dao.rows().isEmpty())
         assertTrue(rig.posts.isEmpty())
     }
+
+    // Mutant: asking only when a line gets its turn takes the lines that waited for it into the new pairing.
+    @Test
+    fun `a line that was read before an end or a new pairing is not stored after it`() = runBlocking {
+        val ends = mapOf<String, (Rig) -> Unit>(
+            "new pairing" to { it.changePairing() },
+            "final end, then protection again" to { it.end(ProtectionEnd.Kind.FINAL); it.pause(); it.resume() },
+        )
+        val ways = mapOf<String, (Rig) -> Unit>(
+            "read in the open chat" to { it.queue.enqueue("whatsapp", "Peer", "before", occurrenceId = "b") },
+            "notification" to { it.queue.enqueueNotification(listOf(notificationLine("before"))) { false } },
+            "a caller that waits" to { launch(start = CoroutineStart.UNDISPATCHED) { it.queue.enqueueDurable("sms", "Peer", "before", occurrenceId = "b") } },
+        )
+        for ((end, change) in ends) for ((way, read) in ways) {
+            val rig = Rig()
+            rig.dao.insertStarted = CompletableDeferred()
+            rig.dao.releaseInsert = CompletableDeferred()
+            val first = async { rig.queue.enqueueDurable("whatsapp", "Peer", "being stored", occurrenceId = "s") }
+            rig.dao.insertStarted!!.await()
+            read(rig)
+            delay(50) // it now waits for the line that is being stored
+            change(rig)
+            rig.dao.releaseInsert!!.complete(Unit)
+            first.await()
+            delay(50)
+            assertTrue(rig.queue.enqueueDurable("whatsapp", "Peer", "after", occurrenceId = "a"))
+            assertEquals("$way, $end: on the phone", listOf("after"), rig.dao.rows().map { it.text })
+            rig.flush()
+            assertEquals("$way, $end: sent", listOf("after"), rig.delivered)
+        }
+    }
+
+    // Mutant: reading only the clock loses the first line of the new pairing when both fall on one millisecond.
+    @Test
+    fun `a line read right after a new pairing is taken, also at the same millisecond`() = runBlocking {
+        val rig = Rig()
+        rig.queue.waitingClock = { 1_000L }
+        rig.changePairing()
+        assertTrue(rig.queue.enqueueDurable("whatsapp", "Peer", "after", occurrenceId = "a"))
+        assertEquals(listOf("after"), rig.dao.rows().map { it.text })
+    }
+
+    @Test
+    fun `a pause alone keeps the line that is being stored`() = runBlocking {
+        val rig = Rig()
+        rig.dao.insertStarted = CompletableDeferred()
+        rig.dao.releaseInsert = CompletableDeferred()
+        val storing = async { rig.queue.enqueueDurable("whatsapp", "Peer", "before the pause", occurrenceId = "s") }
+        rig.dao.insertStarted!!.await()
+        rig.pause()
+        rig.dao.releaseInsert!!.complete(Unit)
+        assertTrue(storing.await())
+        rig.flush()
+        assertTrue(rig.posts.isEmpty())
+        rig.resume()
+        rig.flush()
+        assertEquals(listOf("before the pause"), rig.delivered)
+    }
+
+    private fun notificationLine(text: String) = SocialScanQueue.NotificationLine(
+        app = "whatsapp", appPackage = "com.whatsapp", contact = "Peer", text = text, redactedText = text,
+        atMs = 1_000L, occurrenceId = text, sourceIdentity = "notification:key",
+    )
 
     private class Rig(
         rows: List<PendingScanEntity> = emptyList(),
