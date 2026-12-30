@@ -178,13 +178,19 @@ int _compareDeliveries(NotificationDelivery a, NotificationDelivery b) {
   return sequenceOrder == 0 ? a.key.compareTo(b.key) : sequenceOrder;
 }
 
+/// How far back an urgent alert still rings on a phone that was just signed in.
+const kUrgentBeforeSignIn = Duration(hours: 24);
+
 /// osra#2088: a phone that was just signed in has no history, so every unread alert of the family would ring on it.
-/// What the server recorded before the sign-in waits in the list, unread. An open SOS always rings, and so does an
-/// alert without a time. Both times are the server's, so the phone's clock doesn't matter.
-bool _isFromBeforeSignIn(NotificationDelivery delivery, DateTime? signedInAt) =>
-    signedInAt != null &&
-    delivery.alert.category != 'sos' &&
-    (delivery.createdAt?.isBefore(signedInAt) ?? false);
+/// What the server recorded before the sign-in waits in the list, unread. Three kinds ring all the same: an open
+/// SOS, an urgent alert from the last [kUrgentBeforeSignIn] (nobody may have seen it while the phone was signed
+/// out), and an alert without a time. Both times are the server's, so the phone's clock doesn't matter.
+bool _isFromBeforeSignIn(NotificationDelivery delivery, DateTime? signedInAt) {
+  final at = delivery.createdAt;
+  if (signedInAt == null || at == null || delivery.alert.category == 'sos') return false;
+  final urgent = delivery.alert.severity == 'critical';
+  return at.isBefore(urgent ? signedInAt.subtract(kUrgentBeforeSignIn) : signedInAt);
+}
 
 /// Plan notifications from one authenticated snapshot. Acknowledged alerts
 /// stay quiet. Repeated wakes and silent updates to a grouped alert must not

@@ -57,6 +57,7 @@ class FamilyServer implements HttpClientAdapter {
     String id, {
     required DateTime at,
     String category = 'tamper',
+    String severity = 'warning',
     List<DateTime> deliveries = const [],
     bool acknowledged = false,
   }) {
@@ -68,7 +69,7 @@ class FamilyServer implements HttpClientAdapter {
       ..removeWhere((a) => a['id'] == id)
       ..add({
         'id': id,
-        'severity': 'critical',
+        'severity': severity,
         'category': category,
         'title': 'server words',
         'body': 'server words',
@@ -240,13 +241,50 @@ void main() {
       () async {
     server
       ..alert('old', at: ago(const Duration(days: 2)))
-      ..alert('open-sos', category: 'sos', at: ago(const Duration(days: 2)))
+      ..alert('open-sos', category: 'sos', severity: 'critical', at: ago(const Duration(days: 2)))
       ..alert('answered-sos',
-          category: 'sos', at: ago(const Duration(days: 1)), acknowledged: true);
+          category: 'sos',
+          severity: 'critical',
+          at: ago(const Duration(hours: 1)),
+          acknowledged: true);
     await signIn();
     expect(await ring(), ['open-sos']);
     expect(await ring(), isEmpty);
   });
+
+  // Mutants: silence urgent ones too; let every urgent one through; let ordinary ones through for a day.
+  test('an urgent alert from the 24 hours before the sign-in rings once', () async {
+    server
+      ..alert('urgent-25h', severity: 'critical', at: ago(const Duration(hours: 25)))
+      ..alert('urgent-23h', severity: 'critical', at: ago(const Duration(hours: 23)))
+      ..alert('ordinary-1h', at: ago(const Duration(hours: 1)))
+      ..alert('info-1h', severity: 'info', at: ago(const Duration(hours: 1)));
+    await signIn();
+    expect(await ring(), ['urgent-23h']);
+    expect(await ring(), isEmpty);
+    expect(server.writes, isEmpty);
+  });
+
+  // Mutant: count the 24 hours from now instead of from the sign-in.
+  test('the 24 hours count back from the sign-in, not from the push', () async {
+    server.alert('urgent', severity: 'critical', at: ago(const Duration(hours: 20)));
+    await signIn();
+    server.now = server.now.add(const Duration(hours: 10));
+    expect(await ring(), ['urgent']);
+  });
+
+  // Mutant: post urgent alerts outside the limit.
+  for (final count in [5, 7]) {
+    test('$count urgent alerts together stay within five per push, the open SOS first', () async {
+      server.alert('sos', category: 'sos', severity: 'critical', at: ago(const Duration(days: 3)));
+      for (var hour = 1; hour <= count; hour++) {
+        server.alert('urgent-$hour', severity: 'critical', at: ago(Duration(hours: hour)));
+      }
+      await signIn();
+      expect(await ring(), ['sos', 'urgent-4', 'urgent-3', 'urgent-2', 'urgent-1']);
+      expect(await ring(), isEmpty);
+    });
+  }
 
   // Mutant: go by the alert's own time instead of the time of each delivery.
   test('an old group of messages rings for its new message only', () async {
