@@ -824,7 +824,10 @@ private fun TodayTabContent(
     }
 }
 
-/** SOS above the tabs takes two lines at most, so the page keeps its room. Only the name is shortened, never "SOS". */
+/**
+ * SOS above the tabs takes two lines, so the page keeps its room; more only where the words without the name need more.
+ * Only the name is shortened, never "SOS".
+ */
 @Composable
 private fun PinnedSosRow(label: String, name: String, shape: RoundedCornerShape, onClick: () -> Unit) {
     BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
@@ -837,8 +840,8 @@ private fun PinnedSosRow(label: String, name: String, shape: RoundedCornerShape,
             BUTTON_ICON_SIZE - OsraTokens.spaces.sm
         val shown = remember(label, name, room, density, style, measurer) {
             val limits = Constraints(maxWidth = with(density) { room.roundToPx() }.coerceAtLeast(0))
-            ChildHomePolicy.sosLabelThatFits(label, name) {
-                measurer.measure(AnnotatedString(it), style = style, constraints = limits).lineCount <= 2
+            ChildHomePolicy.sosLabelInFewestLines(label, name) {
+                measurer.measure(AnnotatedString(it), style = style, constraints = limits).lineCount
             }
         }
         SosRow(label = shown, spokenLabel = label, shape = shape, onClick = onClick)

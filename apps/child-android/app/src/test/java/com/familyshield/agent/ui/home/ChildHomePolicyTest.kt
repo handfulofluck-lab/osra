@@ -267,6 +267,21 @@ class ChildHomePolicyTest {
     }
 
     @Test
+    fun `the SOS button takes a third line only when its own words need it, and then no fourth`() {
+        // Mutants: the whole name when two lines are too few (six lines on a narrow Arabic phone); one letter of the
+        // name although the third line has room.
+        val name = AdultsNameFormatter.firstStrongIsolate("Abdulrahman Alexander Montgomery")
+        val label = "Send SOS to $name"
+        fun lines(width: Int) = { text: String -> (text.length + width - 1) / width }
+        val two = ChildHomePolicy.sosLabelInFewestLines(label, name, lines(12))
+        assertEquals(2, lines(12)(two))
+        val three = ChildHomePolicy.sosLabelInFewestLines(label, name, lines(7))
+        assertEquals("the words alone need three lines of seven", 3, lines(7)(three))
+        assertEquals("the third line is used", 21, three.length)
+        assertTrue(three, three.startsWith("Send SOS to "))
+    }
+
+    @Test
     fun `C-01 screen uses calm SOS row, keeps legacy fallback, and has EN-AR parity`() {
         val root = findAppSrcRoot()
         val screen = File(root, "java/com/familyshield/agent/ui/home/ChildHomeScreen.kt").readText()

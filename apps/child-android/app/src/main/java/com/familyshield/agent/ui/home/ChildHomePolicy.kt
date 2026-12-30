@@ -113,6 +113,14 @@ object ChildHomePolicy {
         return shortest
     }
 
+    /** [sosLabelThatFits] in two lines, or in as many as [lines] counts for the shortest name when two are too few. */
+    fun sosLabelInFewestLines(label: String, name: String, lines: (String) -> Int): String {
+        val shown = sosLabelThatFits(label, name) { lines(it) <= SOS_LINES }
+        val needed = lines(shown)
+        return if (needed <= SOS_LINES) shown else sosLabelThatFits(label, name) { lines(it) <= needed }
+    }
+
+    private const val SOS_LINES = 2
     private const val ISOLATE_STARTS = "\u2066\u2067\u2068"
     private const val ISOLATE_END = '\u2069'
 
