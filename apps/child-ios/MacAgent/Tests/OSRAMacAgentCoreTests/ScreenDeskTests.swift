@@ -142,11 +142,11 @@ final class ScreenDeskTests: XCTestCase {
         clock += 90 * 86_400
         _ = await desk.shield(.lock)
         clock -= 90 * 86_400
-        let corrected = await desk.screen(of: Self.child, showing: .locked)
+        let corrected = await desk.screen(of: Self.child, showing: .locked, pid: 7)
         XCTAssertEqual(corrected, ScreenNotice(.locked))
         XCTAssertEqual(store.read(), ScreenLock(lockedAt: clock, confirmed: true))
         clock += ShieldSet.failsafeSeconds
-        let nextDay = await desk.screen(of: Self.child, showing: .locked)
+        let nextDay = await desk.screen(of: Self.child, showing: .locked, pid: 7)
         XCTAssertEqual(nextDay, .open)
     }
 
