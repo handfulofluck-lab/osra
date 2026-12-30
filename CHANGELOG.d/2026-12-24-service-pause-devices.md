@@ -5,3 +5,4 @@
 - `GET /v1/family/entitlement` says whether protection runs, when an announced pause begins and when the last one ended.
 - What an older app still sends about the child is answered with success and dropped.
 - A phone that was away is told again.
+- Parents still hear during a pause that OSRA was uninstalled, a phone was replaced or its data was cleared.

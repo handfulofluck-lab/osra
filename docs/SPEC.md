@@ -1050,7 +1050,8 @@ release stands after its last lock. `lock`, `pause`, `wind_down`, `pause_interne
 refused with 409 `service_paused` and expire if they were waiting. Messages, searches, videos, places, activity, app
 lists, usage and alerts from the device are answered with success and dropped. **SOS never asks about the plan.** Ringing,
 check-in, battery, permission reports and removal with the parent PIN go on. Alerts about the protection itself are kept
-hidden. A fault while reading the pause changes nothing on the device.
+hidden, except those that come only once, such as an uninstall, a replaced phone or a use of the parent PIN:
+parents get them during a pause too. A silence that begins in a pause is told after it. A fault while reading the pause changes nothing on the device.
 
 `PREMIUM_FEATURES` is the sole feature table and starts empty until maintainer decision M3. Agent rule
 reads, rule-sync publication and parent-write fan-out omit listed fields when enforcement has lapsed;
