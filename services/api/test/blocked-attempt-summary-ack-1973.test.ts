@@ -196,14 +196,14 @@ function attempt(
 }
 
 async function seedPrimaryAndCompanion(): Promise<{ primary: Row; companion: Row }> {
-  // 3 TikTok attempts spend the #1139 push budget (summaryDueAt=at(12)). A Roblox attempt at m=3 queues
-  // a newer due row (createdAt=at(3), summaryDueAt=at(13)) as the primary; TikTok's 4th attempt at m=8
-  // keeps companion within the 10-minute window past at(14) while retaining older createdAt=at(0).
-  for (const m of [0, 1, 2]) await attempt("app_blocked", m);
-  await attempt("app_blocked", 3, {
+  // 3 TikTok attempts spend the #1139 push budget (summaryDueAt=at(12)). TikTok's 4th attempt at m=3
+  // queues a due companion (createdAt=at(0), latestAt=at(3), summaryDueAt=at(12), attemptCount=4, seq=3).
+  // A Roblox attempt at m=4 queues a newer due row (createdAt=at(4), latestAt=at(4), summaryDueAt=at(14))
+  // so primary is newest under both createdAt and latestAt ordering (#2519).
+  for (const m of [0, 1, 2, 3]) await attempt("app_blocked", m);
+  await attempt("app_blocked", 4, {
     metadata: { packageId: "com.roblox.client", appName: "Roblox" },
   });
-  await attempt("app_blocked", 8);
   expect(rows).toHaveLength(2);
   expect(pushes).toHaveLength(3);
   events.length = 0;
@@ -382,9 +382,18 @@ describe("#1973 blockedAttemptSummary must preserve explicit acknowledgement wit
       { id: companion.id, acknowledged: false },
     ]);
 
-    // Real subsequent attempt still adds exact +1 (not double-counted by summary).
+    // Real subsequent attempt inside an open window still adds exact +1 (not double-counted by summary).
+    rows = [];
+    pushes.length = 0;
+    events.length = 0;
+    kv.clear();
+    installPrisma();
+    for (const m of [0, 1, 2, 8]) await attempt("app_blocked", m);
+    nowMs = at(14).getTime();
+    await runBlockedAttemptSummarySweep(at(14), env);
+    expect(rows[0].attemptCount).toBe(4);
     await attempt("app_blocked", 15);
-    expect(companion.attemptCount).toBe(5);
+    expect(rows[0].attemptCount).toBe(5);
   });
 
   it("control: answered access request guard preserves acknowledgement before read and between read and write", async () => {

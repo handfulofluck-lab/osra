@@ -150,6 +150,14 @@ export async function requireParent(req: FastifyRequest, reply: FastifyReply): P
     await reply.code(401).send({ error: "session_revoked" });
     return;
   }
+  // The parent's row says which family this is, the token only repeats it. Every parent route passes here, so a route
+  // that reads `user.familyId` afterwards reads the row's family. 401 and not 403: the app then goes to the sign-in, and a new
+  // session has the right family. It can happen after a restore, when the row is back in the family from before a move.
+  const familyId = (user as { familyId?: string }).familyId;
+  const parent = await loadParentRole(req);
+  if (parent && familyId && parent.familyId !== familyId) {
+    await reply.code(401).send({ error: "session_revoked" });
+  }
 }
 
 /** The permission names an invite may grant; the owner implicitly holds all of them. */
@@ -296,9 +304,8 @@ export function requireFamily({ param = "id", source = "params", model, deviceAc
         return;
       }
       if (user.familyId !== parent.familyId) {
-        // Stale token: revoked-but-not-yet-expired, or minted before a family move. 403 keeps the
-        // family-isolation contract (the caller is not a member of the family it names).
-        await reply.code(403).send({ error: "forbidden" });
+        // Stale token: minted before a family move. The same answer as in `requireParent`.
+        await reply.code(401).send({ error: "session_revoked" });
         return;
       }
       familyId = parent.familyId;

@@ -1,4 +1,5 @@
 import { createHash, randomInt, timingSafeEqual } from "node:crypto";
+import type { FastifyBaseLogger } from "fastify";
 import { prisma } from "../db.js";
 import { normalizeDigits } from "./digits.js";
 
@@ -14,7 +15,7 @@ import { normalizeDigits } from "./digits.js";
  *       └──24 h without a click──▶ expired
  *   requested / mailbox_confirmed ──a new request from the same parent (amendment 2026-10-22)──▶ expired
  *   from requested / mailbox_confirmed / witness_passed:
- *       a successful /login ─▶ cancelled_by_signin · cancel link ─▶ cancelled_by_link
+ *       a successful /login, or accepting an invitation ─▶ cancelled_by_signin · cancel link ─▶ cancelled_by_link
  *       another owner/co-parent ─▶ cancelled_by_parent
  *   five wrong device codes ─▶ too_many_attempts
  * ```
@@ -61,6 +62,13 @@ export const MFA_RESET_WINDOW_MS = 72 * 60 * 60 * 1000;
  * fresh witness.
  */
 export const MFA_RESET_WINDOW_GRACE_MS = 7 * 24 * 60 * 60 * 1000;
+
+/** The last moment a request can still be finished, and so the end of its cancel links (#2397). */
+export const resetEndsAt = (windowEndsAt: Date) => new Date(windowEndsAt.getTime() + MFA_RESET_WINDOW_GRACE_MS);
+
+/** The same moment at the latest, for a request made now. The hour is for the job that ends the steps in between. */
+export const latestResetEnd = (now: Date = new Date()) =>
+  resetEndsAt(new Date(now.getTime() + MFA_RESET_MAILBOX_TTL_SECONDS * 1000 + MFA_RESET_WITNESS_DEADLINE_MS + MFA_RESET_WINDOW_MS + 60 * 60 * 1000));
 
 /** The device code's life (decision 2.3). */
 export const MFA_RESET_CODE_LENGTH = 8;
@@ -112,4 +120,28 @@ export async function clearResetCodePayloads(requestId: string): Promise<number>
     UPDATE "DeviceCommand"
     SET "payload" = '{}'::jsonb
     WHERE "type" = 'show_reset_code' AND "payload"->>'requestId' = ${requestId}`;
+}
+
+/**
+ * End this parent's open requests: they just showed that they can sign in (decision 3), or they did and join another
+ * family (`joined_family`), whose people are not the ones the request asked.
+ */
+export async function cancelOpenResets(
+  parentId: string,
+  reason: "signin" | "joined_family",
+  log: Pick<FastifyBaseLogger, "warn">,
+): Promise<void> {
+  const where = { parentId, state: { in: [...OPEN_RESET_STATES] } };
+  // #305 review: a cancelled request must not keep a live code on the child's phone for its
+  // remaining 10 minutes. The ids are read first because `updateMany` does not return them.
+  const open = (await prisma.mfaResetRequest.findMany({ where, select: { id: true } })) ?? [];
+  await prisma.mfaResetRequest.updateMany({
+    where,
+    data: { state: "cancelled_by_signin", cancelledReason: reason, outcomeAt: new Date() },
+  });
+  for (const { id } of open) {
+    await clearResetCodePayloads(id).catch((err) =>
+      log.warn({ err, requestId: id }, "[mfa-reset] could not clear the code of a cancelled request"),
+    );
+  }
 }

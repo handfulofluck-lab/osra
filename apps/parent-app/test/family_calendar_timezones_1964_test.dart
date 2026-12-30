@@ -53,7 +53,7 @@ void main() {
       gapMinutes: 5,
       timeZone: zone,
     );
-    return text.format(en, localeName: 'en', now: midnight.add(const Duration(minutes: 5)));
+    return text.format(en, localeName: 'en', use24Hour: true, now: midnight.add(const Duration(minutes: 5)));
   }
 
   test('restart-alert formatting first, then FamilyCalendar resolves the four selectable zones', () {

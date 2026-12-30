@@ -14,6 +14,8 @@ import '../../api/phone_mfa_api.dart';
 import '../../core/ltr_isolate.dart';
 import '../../app_messenger.dart';
 import '../../l10n/l10n.dart';
+import '../plan/family_plan.dart';
+import '../plan/plan_screen.dart';
 import '../alerts/alert_acknowledge_button.dart' show kAckAccessibleUndoWindow, kAckUndoWindow;
 import '../../providers/alerts_bulk_provider.dart';
 import '../../providers/auth_provider.dart';
@@ -21,6 +23,7 @@ import '../../providers/clock_provider.dart';
 import '../../providers/controls_provider.dart';
 import '../../providers/extra_time_hold.dart';
 import '../../providers/family_provider.dart';
+import '../../providers/family_deletion_provider.dart';
 import '../../providers/mfa_reset_provider.dart';
 import '../../providers/onboarding_provider.dart';
 import '../../providers/pairing_session_provider.dart';
@@ -50,6 +53,7 @@ import '../rules/active_window.dart';
 import '../rules/rules_editor_screen.dart' show kNoLimitMinutes;
 import '../rules/screen_time_today.dart';
 import 'child_location_row.dart';
+import 'family_deletion_card.dart';
 import 'dashboard_screen.dart' show childInternetReceiptLabel, InternetReceiptDetails, internetRetryButton, openAddChildFlow;
 
 /// Feature switch for UX Final Decisions P-07 Home + P-07-RTL (#1179).
@@ -585,6 +589,7 @@ class _HomeP07ScreenState extends ConsumerState<HomeP07Screen> {
           onRefresh: () async {
             ref.invalidate(familyProvider);
             ref.invalidate(mfaResetPendingProvider);
+            ref.invalidate(familyDeletionProvider);
             ref.invalidate(childInternetStatusProvider);
             ref.invalidate(unacknowledgedAlertsProvider);
             ref.invalidate(unacknowledgedCountProvider);
@@ -603,6 +608,7 @@ class _HomeP07ScreenState extends ConsumerState<HomeP07Screen> {
               AppSpace.xl,
             ),
             children: [
+              const FamilyDeletionCard(),
               if (overview.family.timezoneQuestion != null)
                 TimeZoneQuestionCard(
                   family: overview.family,
@@ -616,6 +622,7 @@ class _HomeP07ScreenState extends ConsumerState<HomeP07Screen> {
                 ),
                 const SizedBox(height: AppSpace.md),
               ],
+              const PlanBanner(),
               if (showAlertsOff)
                 const AlertsOffBanner(
                   margin: EdgeInsetsDirectional.only(bottom: AppSpace.md),
@@ -746,9 +753,6 @@ String _homeTimeRequestSnackText(
       : l10n.homeTimeRequestGrantedSnack(child, minutes);
 }
 
-bool _isRequestAlert(Alert a) =>
-    a.category == 'install_request' || isParentDecisionAlert(a);
-
 /// #1440: Only owners and co-parents populate `parentCall.contacts` in `ruleSync.ts`.
 /// Show the Home "Needs you" prompt when their verified phone number is still missing,
 /// and stay quiet while status is loading/unavailable or for guardians.
@@ -824,7 +828,7 @@ class _NeedsYouSection extends ConsumerWidget {
     // before this, every answered card stayed on Home with its receipt until the tab was left.
     final requestAlerts = <Alert>[
       for (final a in filteredUnacked)
-        if (_isRequestAlert(a) &&
+        if (isParentDecisionAlert(a) &&
             a.accessRequestResolution == null &&
             a.timeRequestResolution == null &&
             !a.timeRequestExpired &&
@@ -834,7 +838,7 @@ class _NeedsYouSection extends ConsumerWidget {
     ];
     final safetyAlerts = [
       for (final a in filteredUnacked)
-        if (!_isRequestAlert(a) &&
+        if (!isParentDecisionAlert(a) &&
             !bulk.isCleared(a) &&
             (a.severity == 'critical' || a.severity == 'warning'))
           a,
@@ -2936,6 +2940,13 @@ class _HomeSettingsTab extends ConsumerWidget {
       );
     }
     final items = <(Key, IconData, String, VoidCallback)>[
+      if (ref.watch(planEnabledProvider))
+        (
+          const ValueKey('homeSettingsPlan'),
+          Icons.workspace_premium_outlined,
+          l10n.planTitle,
+          () => context.push('/settings/plan'),
+        ),
       (
         const ValueKey('homeSettingsPermissions'),
         Icons.fact_check_outlined,

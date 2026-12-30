@@ -12,9 +12,8 @@ vi.mock("ioredis", async () => {
 });
 
 /**
- * ADR-0031 expiry job. It does one thing per request kind and nothing else — in particular it sends
- * no mail, no push and no 24-hour reminder: those are templates that are not built yet (decision 4's
- * reminder step is deferred, recorded in the changelog fragment).
+ * ADR-0031 expiry job. The sweep does one thing per request kind and nothing else. The emails the same tick sends
+ * (#2397) are tested in mfa-reset.test.ts.
  */
 
 const HOUR = 60 * 60 * 1000;
@@ -159,7 +158,7 @@ describe("MFA reset expiry job (ADR-0031 decision 3 'expiry', decision 8 retenti
     expect(rows.map((r) => r.id).sort()).toEqual(["open", "recent"]);
   });
 
-  it("sends no email, push or reminder (the templates are not built)", async () => {
+  it("the sweep itself sends nothing", async () => {
     rows.push(row({ id: "expiring", emailConfirmedAt: new Date(NOW.getTime() - 25 * HOUR) }));
     await runMfaResetExpiry(NOW);
     expect(prismaMock.parentPushToken.findMany).not.toHaveBeenCalled();
@@ -168,8 +167,8 @@ describe("MFA reset expiry job (ADR-0031 decision 3 'expiry', decision 8 retenti
   });
 
   it("respects JOBS_ENABLED=0 and NODE_ENV=test (no timer started)", () => {
-    expect(() => startMfaResetExpiryScheduler({ JOBS_ENABLED: "0" } as NodeJS.ProcessEnv)).not.toThrow();
-    expect(() => startMfaResetExpiryScheduler({ NODE_ENV: "test" } as NodeJS.ProcessEnv)).not.toThrow();
+    expect(() => startMfaResetExpiryScheduler(() => "", { JOBS_ENABLED: "0" } as NodeJS.ProcessEnv)).not.toThrow();
+    expect(() => startMfaResetExpiryScheduler(() => "", { NODE_ENV: "test" } as NodeJS.ProcessEnv)).not.toThrow();
     stopMfaResetExpiryScheduler();
   });
 });

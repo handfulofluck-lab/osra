@@ -306,6 +306,27 @@ run "staging_with_waf_and_audit_logs" {
     condition     = length(aws_sns_topic.alarms) == 0 && length(aws_cloudwatch_metric_alarm.this) == 0
     error_message = "turning on the WAF and logs must not turn on staging's production alarms"
   }
+  assert {
+    condition = (
+      one([for r in aws_wafv2_web_acl.api[0].rule : one(r.rule_label).name if r.name == "pairing-code" && length(r.action[0].count) == 1]) == "pairing-code" &&
+      one([for r in aws_wafv2_web_acl.api[0].rule : one(one(r.statement).byte_match_statement).search_string if r.name == "pairing-code"]) == "/v1/devices/pair/" &&
+      one([for r in aws_wafv2_web_acl.api[0].rule : one(one(r.statement).byte_match_statement).positional_constraint if r.name == "pairing-code"]) == "STARTS_WITH" &&
+      one([for r in aws_wafv2_web_acl.api[0].rule : length(one(one(one(r.statement).byte_match_statement).field_to_match).uri_path) if r.name == "pairing-code"]) == 1 &&
+      one([for r in aws_wafv2_web_acl.api[0].rule : one(r.visibility_config).sampled_requests_enabled if r.name == "pairing-code"]) == false &&
+      one([for r in aws_wafv2_web_acl.api[0].rule : toset([for t in one(one(r.statement).byte_match_statement).text_transformation : "${t.priority} ${t.type}"]) if r.name == "pairing-code"]) == toset(["0 URL_DECODE", "1 LOWERCASE"])
+    )
+    error_message = "every way to write a pairing address must get the mark, and the mark must refuse nothing"
+  }
+  assert {
+    condition = (
+      one(aws_wafv2_web_acl_logging_configuration.api[0].logging_filter).default_behavior == "KEEP" &&
+      one(one(aws_wafv2_web_acl_logging_configuration.api[0].logging_filter).filter).behavior == "DROP" &&
+      one(one(aws_wafv2_web_acl_logging_configuration.api[0].logging_filter).filter).requirement == "MEETS_ALL" &&
+      flatten([for c in one(one(aws_wafv2_web_acl_logging_configuration.api[0].logging_filter).filter).condition : c.action_condition[*].action]) == ["ALLOW"] &&
+      one(flatten([for c in one(one(aws_wafv2_web_acl_logging_configuration.api[0].logging_filter).filter).condition : c.label_name_condition[*].label_name])) == "awswaf:${data.aws_caller_identity.current.account_id}:webacl:${aws_wafv2_web_acl.api[0].name}:pairing-code"
+    )
+    error_message = "the log must leave out allowed pairing requests and nothing else"
+  }
 }
 
 run "armed_qa_analyzer_plans_only_the_private_scoped_route" {
@@ -877,6 +898,131 @@ run "v11b_slot_serving_r14b_reads_and_preloads_the_override_key" {
   }
 }
 
+run "an_extra_read_key_changes_only_the_read_policy" {
+  command = plan
+
+  variables {
+    api_image           = "example/api:test"
+    allowed_account_ids = [format("%012d", 0)]
+    staging_qa_model_archives = {
+      v9_sha256         = sha256("archive-nine")
+      v9b_sha256        = sha256("archive-nine-b")
+      v11_sha256        = sha256("archive-eleven")
+      v11b_sha256       = sha256("archive-r14b")
+      allow_read        = true
+      v9_model_sha256   = sha256("weights-nine")
+      v9b_model_sha256  = sha256("weights-nine-b")
+      v11_model_sha256  = sha256("weights-eleven")
+      v11b_model_sha256 = sha256("weights-r14b")
+      thresholds_sha256 = sha256("thresholds")
+      s3_keys = {
+        v11b = "own-model/r14b.tar.gz"
+      }
+      extra_read_keys = ["own-model/r19frs2.tar.gz"]
+    }
+    staging_qa_analyzer = {
+      armed                     = true
+      allow_synthetic_pair_text = true
+      engine                    = "own"
+      image_digest              = "sha256:${sha256("qa-image")}"
+      frankfurt_vpc_cidr        = format("%d.%d.%d.%d/%d", 10, 40, 0, 0, 24)
+      prompt_secret_arn         = format("arn:aws:secretsmanager:eu-north-1:%012d:secret:test-prompt", 0)
+      approval_secret_arn       = format("arn:aws:secretsmanager:eu-north-1:%012d:secret:test-approval", 0)
+      pairing_secret_arn        = format("arn:aws:secretsmanager:eu-north-1:%012d:secret:test-pairing", 0)
+    }
+  }
+
+  override_resource {
+    target          = aws_vpc_endpoint.staging_qa_bedrock[0]
+    override_during = plan
+
+    values = {
+      id = "vpce-test"
+      dns_entry = [{
+        dns_name       = "vpce-0123456789abcdef0-osratest.bedrock-runtime.eu-central-1.vpce.amazonaws.com"
+        hosted_zone_id = "ZTEST"
+      }]
+    }
+  }
+
+  override_resource {
+    target          = aws_iam_role.staging_qa_analyzer_task[0]
+    override_during = plan
+
+    values = {
+      arn = "arn:aws:iam::000000000000:role/test-analyzer-task"
+    }
+  }
+
+  # Mutant: an extra file that takes a slot, or is preloaded, changes the container.
+  assert {
+    condition = alltrue([
+      for pair in [
+        ["OSRA_OWN_MODEL_V11B_S3_KEY", "own-model/r14b.tar.gz"],
+        ["OSRA_OWN_MODEL_PRELOAD_TAGS", "v11,v11b,v9,v9b"],
+      ] : one([for item in jsondecode(aws_ecs_task_definition.staging_qa_analyzer[0].container_definitions)[0].environment : item.value if item.name == pair[0]]) == pair[1]
+    ]) && !strcontains(aws_ecs_task_definition.staging_qa_analyzer[0].container_definitions, "r19frs2")
+    error_message = "An extra read key must not reach the container."
+  }
+
+  # Mutant: replacing a slot's file, a wildcard, or a second action.
+  assert {
+    condition = (
+      length(jsondecode(aws_iam_role_policy.staging_model_archive_read[0].policy).Statement) == 1 &&
+      jsondecode(aws_iam_role_policy.staging_model_archive_read[0].policy).Statement[0].Action == ["s3:GetObject"] &&
+      jsondecode(aws_iam_role_policy.staging_model_archive_read[0].policy).Statement[0].Resource == [
+        for key in ["v11", "r14b", "v9", "v9b", "r19frs2"] : "${local.staging_model_bucket_arn}/own-model/${key}.tar.gz"
+      ]
+    )
+    error_message = "An extra read key must be added behind the slots' files, as one full name."
+  }
+}
+
+run "an_extra_read_key_with_a_wildcard_fails_plan" {
+  command = plan
+
+  variables {
+    api_image           = "example/api:test"
+    allowed_account_ids = [format("%012d", 0)]
+    staging_qa_model_archives = {
+      v9b_sha256      = sha256("archive-nine-b")
+      extra_read_keys = ["own-model/*"]
+    }
+  }
+
+  expect_failures = [var.staging_qa_model_archives]
+}
+
+run "an_extra_read_key_outside_own_model_fails_plan" {
+  command = plan
+
+  variables {
+    api_image           = "example/api:test"
+    allowed_account_ids = [format("%012d", 0)]
+    staging_qa_model_archives = {
+      v9b_sha256      = sha256("archive-nine-b")
+      extra_read_keys = ["eval/r19fr/s2/model.tar.gz"]
+    }
+  }
+
+  expect_failures = [var.staging_qa_model_archives]
+}
+
+run "an_extra_read_key_named_twice_fails_plan" {
+  command = plan
+
+  variables {
+    api_image           = "example/api:test"
+    allowed_account_ids = [format("%012d", 0)]
+    staging_qa_model_archives = {
+      v9b_sha256      = sha256("archive-nine-b")
+      extra_read_keys = ["own-model/r19frs2.tar.gz", "own-model/r19frs2.tar.gz"]
+    }
+  }
+
+  expect_failures = [var.staging_qa_model_archives]
+}
+
 run "s3_keys_override_for_an_unpinned_slot_fails_plan" {
   command = plan
 
@@ -1178,6 +1324,14 @@ run "production_settings" {
     condition     = length(aws_cloudwatch_metric_alarm.redis_memory) == 2 && length(aws_cloudwatch_metric_alarm.this) == 10
     error_message = "production needs a memory alarm per cache node, the eight service alarms and the two e-mail reputation alarms"
   }
+  # Either node can be the primary, and one that is out of credits slows every request (drill of 29 Dec 2026, #1501).
+  assert {
+    condition = (length(aws_cloudwatch_metric_alarm.redis_cpu_credits) == 2
+      && alltrue([for a in aws_cloudwatch_metric_alarm.redis_cpu_credits : a.metric_name == "CPUCreditBalance" && a.comparison_operator == "LessThanThreshold" && length(a.alarm_actions) == 1])
+      && alltrue([for a in aws_cloudwatch_metric_alarm.redis_cpu_credits : a.statistic == "Minimum" && a.threshold == 30 && a.period == 300 && a.evaluation_periods == 3])
+    && length(distinct([for a in aws_cloudwatch_metric_alarm.redis_cpu_credits : a.dimensions.CacheClusterId])) == 2)
+    error_message = "production needs an alarm per burstable cache node when its lowest CPU credit balance stays under 30 for three five-minute readings, sent to the alarm topic"
+  }
   assert {
     condition     = length(aws_wafv2_web_acl_association.api) == 1 && length(aws_sns_topic_subscription.alarms_email) == 1
     error_message = "production needs the WAF on the ALB and the alarm e-mail subscription"
@@ -1237,6 +1391,10 @@ run "production_settings" {
   assert {
     condition     = one([for x in jsondecode(aws_ecs_task_definition.db_admin[0].container_definitions)[0].environment : x.value if x.name == "CHECKPOINT_DISABLE"]) == "1"
     error_message = "the db-admin task must not look up Prisma's update server"
+  }
+  assert {
+    condition     = strcontains(local.db_admin_script, "&options=-c%20lock_timeout%3D5s\"\nnode_modules/.bin/prisma migrate deploy")
+    error_message = "a migration must give up on a held table after 5 seconds"
   }
   assert {
     condition     = [for x in jsondecode(aws_ecs_task_definition.db_admin[0].container_definitions)[0].secrets : x.valueFrom][0] == "arn:aws:secretsmanager:eu-central-1:000000000000:secret:rds-master:password::"
@@ -2482,6 +2640,66 @@ run "environment_must_be_staging_or_production" {
 
 # --- Load-test stack (loadtest/README.md, plan of 27 Nov 2026) ---------------------------------------------------
 
+# Staging with nothing optional on: its base makes no service credential (#637).
+run "minimal_staging_says_it_has_no_service_credential" {
+  command = apply
+
+  variables {
+    api_image = "example/api:test"
+  }
+
+  override_data {
+    target = data.terraform_remote_state.base
+    values = {
+      outputs = {
+        certificate_arn                = "arn:aws:acm:eu-central-1:000000000000:certificate/test"
+        domain_name                    = "api.example.test"
+        hosted_zone_id                 = "ZTEST"
+        execution_role_arn             = "arn:aws:iam::000000000000:role/test-execution"
+        api_task_role_arn              = "arn:aws:iam::000000000000:role/osra-production-api-task"
+        database_url_secret_arn        = "arn:aws:secretsmanager:eu-central-1:000000000000:secret:db"
+        jwt_secret_arn                 = "arn:aws:secretsmanager:eu-central-1:000000000000:secret:jwt"
+        vault_key_secret_arn           = "arn:aws:secretsmanager:eu-central-1:000000000000:secret:vault"
+        demo_password_secret_arn       = "arn:aws:secretsmanager:eu-central-1:000000000000:secret:demo"
+        fcm_service_account_secret_arn = "arn:aws:secretsmanager:eu-central-1:000000000000:secret:fcm"
+        apns_key_p8_secret_arn         = "arn:aws:secretsmanager:eu-central-1:000000000000:secret:apns"
+        log_group_name                 = "/ecs/test-api"
+        internal_hmac_secret_arn       = ""
+        execution_role_name            = "test-execution"
+        api_db_password_secret_arn     = "arn:aws:secretsmanager:eu-central-1:000000000000:secret:apidb"
+        redis_url_secret_arn           = "arn:aws:secretsmanager:eu-central-1:000000000000:secret:redisurl"
+        ai_engine_repository_url       = "000000000000.dkr.ecr.eu-central-1.amazonaws.com/osra-production/ai-engine"
+        ai_release_bucket              = "osra-production-ai-releases-000000000000"
+      }
+    }
+  }
+
+  assert {
+    condition = alltrue([
+      one([for x in jsondecode(aws_ecs_task_definition.api.container_definitions)[0].environment : x.value if x.name == "OSRA_NO_SERVICE_CREDENTIAL"]) == "1",
+      !contains([for x in jsondecode(aws_ecs_task_definition.api.container_definitions)[0].secrets : x.name], "INTERNAL_HMAC_SECRET"),
+      !contains([for x in jsondecode(aws_ecs_task_definition.api.container_definitions)[0].environment : x.name], "OSRA_DEPLOYMENT_SCOPE"),
+    ])
+    error_message = "without this setting the API would refuse to start on a plain staging stack"
+  }
+}
+
+run "staging_with_a_service_credential_must_use_it" {
+  command = apply
+
+  variables {
+    api_image = "example/api:test"
+  }
+
+  assert {
+    condition = alltrue([
+      !contains([for x in jsondecode(aws_ecs_task_definition.api.container_definitions)[0].environment : x.name], "OSRA_NO_SERVICE_CREDENTIAL"),
+      contains([for x in jsondecode(aws_ecs_task_definition.api.container_definitions)[0].secrets : x.name], "INTERNAL_HMAC_SECRET"),
+    ])
+    error_message = "a stack that has the credential gets no excuse"
+  }
+}
+
 run "loadtest_mode_is_off_by_default" {
   command = apply
 
@@ -3049,6 +3267,12 @@ run "api_deployment_ceiling" {
   assert {
     condition     = aws_ecs_service.api[0].deployment_maximum_percent == 150 && aws_ecs_service.api[0].deployment_minimum_healthy_percent == 100
     error_message = "the deployment ceiling comes from api_deployment_maximum_percent, and no healthy task stops early"
+  }
+
+  # A new task that refuses its settings (services/api/src/lib/startSettings.ts) never gets healthy.
+  assert {
+    condition     = one(aws_ecs_service.api[0].deployment_circuit_breaker).enable && one(aws_ecs_service.api[0].deployment_circuit_breaker).rollback
+    error_message = "a deployment whose new tasks don't start goes back by itself, while the old tasks keep serving"
   }
 }
 
@@ -3701,6 +3925,33 @@ run "closed_exit_needs_the_private_aws_endpoints" {
   }
 
   expect_failures = [var.closed_exit]
+}
+
+run "staging_cache_credit_alarm_tells_nobody" {
+  command = plan
+
+  variables {
+    api_image = "example/api:test"
+  }
+
+  assert {
+    condition     = length(aws_cloudwatch_metric_alarm.redis_cpu_credits) == 1 && length(coalesce(aws_cloudwatch_metric_alarm.redis_cpu_credits[0].alarm_actions, [])) == 0
+    error_message = "staging has one alarm on low CPU credits, for its one cache node, and it sends nothing"
+  }
+}
+
+run "a_cache_node_without_credits_has_no_credit_alarm" {
+  command = plan
+
+  variables {
+    api_image       = "example/api:test"
+    redis_node_type = "cache.m7g.large"
+  }
+
+  assert {
+    condition     = length(aws_cloudwatch_metric_alarm.redis_cpu_credits) == 0
+    error_message = "a cache node that is not burstable has no CPU credits, so there is nothing to watch"
+  }
 }
 
 run "staging_has_no_closed_exit" {

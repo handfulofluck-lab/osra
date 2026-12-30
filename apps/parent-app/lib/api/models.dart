@@ -138,6 +138,9 @@ class Parent {
   final bool emailVerified;
   final bool emailVerificationRequired;
 
+  /// #2251: false only when the server says that no confirmation email went out. An older server doesn't send it.
+  final bool emailVerificationSent;
+
   const Parent({
     required this.id,
     required this.familyId,
@@ -148,6 +151,7 @@ class Parent {
     this.permissions = const [],
     this.emailVerified = true,
     this.emailVerificationRequired = false,
+    this.emailVerificationSent = true,
   });
 
   /// True while the parent must still confirm their address: the banner shows and the server holds back
@@ -167,6 +171,7 @@ class Parent {
             ? json['emailVerified'] as bool
             : true,
         emailVerificationRequired: json['emailVerificationRequired'] == true,
+        emailVerificationSent: json['emailVerificationSent'] != false,
       );
 }
 
@@ -629,7 +634,7 @@ class DeviceProfiles {
 /// #2248: how long a phone that was opened with the parent PIN stays open. All times are the server's.
 @immutable
 class PinOpening {
-  /// When the PIN was entered.
+  /// When the phone was opened, by the server's clock.
   final DateTime? openedAt;
 
   /// Null: until a parent locks it again.
@@ -1363,6 +1368,8 @@ class SocialConcernEvent {
   final String severity;
   final String preview;
   final String? flaggedDirection;
+  /// #1575: true/false reported by Full SMS from the raw sender address; null when absent.
+  final bool? senderIsService;
   final List<SocialContextLine> contextBefore;
   final List<SocialContextLine> contextAfter;
   final List<String> concernTypes;
@@ -1385,6 +1392,7 @@ class SocialConcernEvent {
     required this.severity,
     required this.preview,
     this.flaggedDirection,
+    this.senderIsService,
     this.contextBefore = const [],
     this.contextAfter = const [],
     this.concernTypes = const [],
@@ -1420,6 +1428,8 @@ class SocialConcernEvent {
       severity: _str(json['severity'], 'info'),
       preview: _str(json['preview']),
       flaggedDirection: flaggedDirection,
+      senderIsService:
+          json['senderIsService'] is bool ? json['senderIsService'] as bool : null,
       contextBefore: SocialContextLine.listFromJson(json['contextBefore']),
       contextAfter: SocialContextLine.listFromJson(json['contextAfter']),
       concernTypes: _strList(json['concernTypes']),
@@ -1663,12 +1673,17 @@ class AlertFix {
     if (lat < -90 || lat > 90 || lng < -180 || lng > 180) return null;
     final accuracy = _doubleOrNull(metadata['accuracyM']);
     final ageSeconds = _doubleOrNull(metadata['ageSeconds']);
+    // Same rule as the server: an age that leads back before 2001 is a broken number, so it is not known (#2036).
+    final maxAgeSeconds =
+        DateTime.now().difference(DateTime.utc(2001, 9, 9)).inSeconds;
     return AlertFix(
       lat: lat,
       lng: lng,
       accuracyM: accuracy != null && accuracy >= 0 ? accuracy : null,
       takenAt: DateTime.tryParse(_strOrNull(metadata['takenAt']) ?? ''),
-      age: ageSeconds != null && ageSeconds >= 0
+      age: ageSeconds != null &&
+              ageSeconds >= 0 &&
+              ageSeconds < maxAgeSeconds
           ? Duration(seconds: ageSeconds.round())
           : null,
     );
@@ -1693,7 +1708,8 @@ class AlertFix {
 
   /// How old the fix is *now*: the platform time when the alert dated it (a cache older than the alert is
   /// then aged past what the phone thought), else the phone's own figure plus the time since the alert, so
-  /// a notification read ten minutes later does not claim the fix is still fresh.
+  /// a notification read ten minutes later does not claim the fix is still fresh. The phone measured its figure
+  /// at the press, so without the press ([alertCreatedAt] null) the age is not known.
   Duration? ageAt(DateTime now, {DateTime? alertCreatedAt}) {
     final taken = takenAt;
     if (taken != null) {
@@ -1701,9 +1717,9 @@ class AlertFix {
       return byTime.isNegative ? Duration.zero : byTime;
     }
     final sent = age;
-    if (sent == null) return null;
     final created = alertCreatedAt;
-    final since = created == null ? Duration.zero : now.difference(created);
+    if (sent == null || created == null) return null;
+    final since = now.difference(created);
     return sent + (since.isNegative ? Duration.zero : since);
   }
 }
@@ -1849,6 +1865,7 @@ class Alert {
     DateTime? updatedAt,
     DateTime? lastActivityAt,
     bool? acknowledged,
+    int? attemptCount,
     TimeRequestResolution? timeRequestResolution,
     AccessRequestResolution? accessRequestResolution,
     String? timeRequestDay,
@@ -1867,7 +1884,7 @@ class Alert {
         updatedAt: updatedAt ?? this.updatedAt,
         lastActivityAt: lastActivityAt ?? this.lastActivityAt,
         acknowledged: acknowledged ?? this.acknowledged,
-        attemptCount: attemptCount,
+        attemptCount: attemptCount ?? this.attemptCount,
         timeRequestResolution:
             timeRequestResolution ?? this.timeRequestResolution,
         accessRequestResolution:
@@ -1938,6 +1955,10 @@ class Alert {
 
   bool get contactUncertain => metadata['contactUncertain'] == true;
 
+  /// #1575: boolean reported from raw Full SMS sender address, or null when not reported.
+  bool? get senderIsService =>
+      metadata['senderIsService'] is bool ? metadata['senderIsService'] as bool : null;
+
   /// #1029: latest flagged-message timestamp in the throttle window, if present.
   DateTime? get socialLatestAt {
     for (final k in const ['latestAt', 'lastAt', 'updatedAt']) {
@@ -1949,6 +1970,20 @@ class Alert {
     }
     return lastActivityAt ?? updatedAt ?? createdAt;
   }
+
+  /// When the child pressed SOS (#2027). The server works it out; without it, the arrival. See [sosPressKnown].
+  DateTime? get sosPressedAt => _sosPressedAt ?? createdAt;
+
+  DateTime? get _sosPressedAt =>
+      DateTime.tryParse(_strOrNull(metadata['sosPressedAt']) ?? '');
+
+  /// False when only the arrival is known, for example because the phone was restarted while the SOS waited. Then
+  /// nothing may say "pressed at".
+  bool get sosPressKnown => _sosPressedAt != null;
+
+  /// The SOS reached OSRA well after it was pressed, for example because the phone was offline.
+  bool get sosArrivedLate =>
+      sosPressKnown && metadata['sosArrivedLate'] == true;
 
   /// #1029 / #1349: timestamp used for feed ordering and day grouping so in-place updated alerts move to top.
   /// Server `lastActivityAt` wins when present; legacy metadata (`latestAt`/`lastAt`/`updatedAt`) and
@@ -2047,6 +2082,54 @@ class Alert {
   AlertFix? get location => AlertFix.fromMetadata(metadata);
 }
 
+/// Monotonic network-read counter for `/v1/alerts` responses within a single
+/// `ProviderScope` / `ApiClient` / session generation.
+///
+/// Every live `GET /v1/alerts` reserves its sequence number via
+/// [reserveRequestSeq] **before** awaiting the HTTP call and attaches an
+/// [AlertReadProvenance] to the parsed response only if that HTTP call
+/// succeeds. Views opened at `epoch.current` can then verify whether a
+/// candidate lookup came from a live network request started strictly after
+/// open in the same session context — never a pre-open cache hit, a pre-open
+/// in-flight request, or a failed revalidation retaining an earlier value.
+class AlertsNetworkEpoch {
+  final int sessionGeneration;
+  int _seq = 0;
+
+  AlertsNetworkEpoch({required this.sessionGeneration});
+
+  int get current => _seq;
+  int reserveRequestSeq() => ++_seq;
+}
+
+/// Explicit provenance carried by a live `/v1/alerts` network response.
+@immutable
+class AlertReadProvenance {
+  final AlertsNetworkEpoch epoch;
+  final int startedSeq;
+  final int sessionGeneration;
+
+  const AlertReadProvenance({
+    required this.epoch,
+    required this.startedSeq,
+    required this.sessionGeneration,
+  });
+
+  /// True only when this response came from a live HTTP request started
+  /// strictly after [openedAtSeq] on the exact same [openedEpoch] and active
+  /// [currentSessionGeneration].
+  bool isPostOpenNetworkRead({
+    required AlertsNetworkEpoch? openedEpoch,
+    required int openedAtSeq,
+    required int currentSessionGeneration,
+  }) =>
+      openedEpoch != null &&
+      identical(epoch, openedEpoch) &&
+      sessionGeneration == currentSessionGeneration &&
+      epoch.sessionGeneration == currentSessionGeneration &&
+      startedSeq > openedAtSeq;
+}
+
 /// One page of alerts from `GET /v1/alerts`.
 @immutable
 class AlertsPage {
@@ -2054,19 +2137,28 @@ class AlertsPage {
   final int total;
   final int page;
   final int limit;
+  final AlertReadProvenance? readProvenance;
 
   const AlertsPage(
       {required this.items,
       required this.total,
       this.page = 1,
-      this.limit = 20});
+      this.limit = 20,
+      this.readProvenance});
 
-  factory AlertsPage.fromJson(dynamic json) {
+  factory AlertsPage.fromJson(
+    dynamic json, {
+    AlertReadProvenance? readProvenance,
+  }) {
     if (json is List) {
-      return AlertsPage(items: [
-        for (final a in json)
-          Alert.fromJson(Map<String, dynamic>.from(a as Map))
-      ], total: json.length);
+      return AlertsPage(
+        items: [
+          for (final a in json)
+            Alert.fromJson(Map<String, dynamic>.from(a as Map))
+        ],
+        total: json.length,
+        readProvenance: readProvenance,
+      );
     }
     final map = json is Map
         ? Map<String, dynamic>.from(json)
@@ -2080,6 +2172,7 @@ class AlertsPage {
       total: _int(map['total'] ?? meta['total'], items.length),
       page: _int(map['page'] ?? meta['page'], 1),
       limit: _int(map['limit'] ?? meta['limit'], 20),
+      readProvenance: readProvenance,
     );
   }
 }
@@ -2467,6 +2560,10 @@ class ChildInsightsV2 {
   final InsightsDailyLimitRing dailyRing;
   final List<InsightsAppLimitRing> appRings;
   final List<InsightsTimelineItem> timeline;
+
+  /// The server holds the timeline back from this reader. An empty list alone
+  /// means that nothing happened.
+  final bool timelineWithheld;
   final ReportSummary summary;
 
   const ChildInsightsV2({
@@ -2480,6 +2577,7 @@ class ChildInsightsV2 {
     this.dailyRing = const InsightsDailyLimitRing(),
     this.appRings = const [],
     this.timeline = const [],
+    this.timelineWithheld = false,
     this.summary = const ReportSummary(),
   });
 
@@ -2517,6 +2615,7 @@ class ChildInsightsV2 {
         for (final m in _mapList(json['timeline']))
           InsightsTimelineItem.fromJson(m),
       ],
+      timelineWithheld: json['timelineWithheld'] == true,
       summary: ReportSummary.fromJson(summaryRaw),
     );
   }

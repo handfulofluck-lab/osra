@@ -113,7 +113,14 @@ void main() {
         await tap(tester, key('rules-save-button'));
       }
     ),
-    'monitored apps': ('social', (tester) => tap(tester, key('socialSaveMonitoring'))),
+    'monitored apps': (
+      'social',
+      (tester) async {
+        await tap(tester, key('socialInAppSearchSwitch'));
+        await tester.pumpAndSettle();
+        await tap(tester, key('socialSaveMonitoring'));
+      }
+    ),
     'trusted contacts': (
       'social',
       (tester) async {
@@ -160,7 +167,11 @@ void main() {
         await frames(tester);
         router.go('/child/$first/reports');
         await frames(tester);
-        answer.complete({...ruleSetPayload(first), 'rulesVersion': 5});
+        answer.complete({
+          ...ruleSetPayload(first),
+          'rulesVersion': 5,
+          ...api.requests.lastWhere((r) => r.method != 'GET').body, // what was sent is what is stored
+        });
         await frames(tester);
         expect(notice, findsNothing);
       });

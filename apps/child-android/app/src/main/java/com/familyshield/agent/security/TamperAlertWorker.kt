@@ -64,9 +64,20 @@ class TamperAlertWorker(context: Context, params: WorkerParameters) : CoroutineW
         val recheckBeforeSend = inputData.getBoolean(KEY_RECHECK_BEFORE_SEND, false)
         val entry = EntryPointAccessors.fromApplication(applicationContext, WorkerEntryPoint::class.java)
         val settings = entry.agentSettings()
+        val pairing = AlertPairing.of(applicationContext)
+        pairing.settle { settings.deviceId() }
         val decision = settings.classifyPairingState()
         val childId = settings.childId()
         val deviceId = settings.deviceId()
+        // After the ids are read: a pairing that changed before that has left its mark by now.
+        when (AlertPairing.stepFor(tags, inputData.getString(KEY_ORIGIN_DEVICE_ID), pairing.now())) {
+            AlertPairing.Step.GO_ON -> Unit
+            AlertPairing.Step.WAIT -> {
+                Log.w(TAG, "tamper alert '$type' waits: its pairing isn't known yet")
+                return Result.retry()
+            }
+            AlertPairing.Step.DISCARD -> return Result.success()
+        }
         val originDeviceId = inputData.getString(KEY_ORIGIN_DEVICE_ID)?.takeIf { it.isNotBlank() }
         when (evaluateAlertGate(decision, deviceId, childId, originDeviceId)) {
             AlertGateAction.SEND -> Unit
@@ -232,6 +243,7 @@ class TamperAlertWorker(context: Context, params: WorkerParameters) : CoroutineW
             .setInitialDelay(TLS_SLOW_RETRY_DELAY_SECONDS, TimeUnit.SECONDS)
             .setBackoffCriteria(BackoffPolicy.LINEAR, RETRY_BACKOFF_SECONDS, TimeUnit.SECONDS)
             .setInputData(copyOfInput(inputData))
+            .apply { AlertPairing.tagOf(tags)?.let(::addTag) }
             .build()
         WorkManager.getInstance(applicationContext).enqueueUniqueWork(
             uniqueWorkName(type, workNameInstant(type, eventAtMs, windowStartMs), app),
@@ -315,6 +327,8 @@ class TamperAlertWorker(context: Context, params: WorkerParameters) : CoroutineW
          * episode by `BatteryExemptionWatchdog`, together with the child-phone notice.
          */
         const val TYPE_BATTERY_EXEMPTION_LOST = "battery_exemption_lost"
+        /** The exact location was switched off after the setup; the phone shares only an approximate one. */
+        const val TYPE_PRECISE_LOCATION_OFF = "precise_location_off"
         private const val KEY_TYPE = "type"
         private const val KEY_DETAIL = "detail"
         private const val KEY_EVENT_AT_MS = "event_at_ms"
@@ -373,6 +387,7 @@ class TamperAlertWorker(context: Context, params: WorkerParameters) : CoroutineW
             TYPE_LOCATION_DISABLED to "Location was turned off",
             TYPE_LOCATION_RESTORED to "Location was turned back on",
             TYPE_BATTERY_EXEMPTION_LOST to "Battery setting needs attention",
+            TYPE_PRECISE_LOCATION_OFF to "Precise location was switched off",
         )
         private val BODIES = mapOf(
             TYPE_ACCESSIBILITY_OFF to "The OSRA accessibility service was turned off on this device",
@@ -386,6 +401,7 @@ class TamperAlertWorker(context: Context, params: WorkerParameters) : CoroutineW
             TYPE_LOCATION_DISABLED to "Location services were turned off on this device. Other apps are blocked until location is turned back on.",
             TYPE_LOCATION_RESTORED to "Location is back on for this device. Normal use has resumed.",
             TYPE_BATTERY_EXEMPTION_LOST to "This phone is not letting OSRA run in the background, so protection may stop. On the phone, open OSRA and set Battery to \"No restrictions\".",
+            TYPE_PRECISE_LOCATION_OFF to "This phone now shares only a rough location. Alerts for saved places may not arrive. On the phone, turn on precise location for OSRA Kids.",
         )
 
         /** Issue #175 / #1359: structured alert metadata (e.g. block bypass layout or MIUI accessibility recovery route). */
@@ -454,6 +470,8 @@ class TamperAlertWorker(context: Context, params: WorkerParameters) : CoroutineW
             // #1707: one row per episode; a retry of the same episode carries the same instant.
             TYPE_BATTERY_EXEMPTION_LOST ->
                 eventAtMs.takeIf { it > 0L }?.let { TamperAlertDedupe.batteryExemptionLostKey(deviceId, it) }
+            TYPE_PRECISE_LOCATION_OFF ->
+                eventAtMs.takeIf { it > 0L }?.let { TamperAlertDedupe.preciseLocationOffKey(deviceId, it) }
             else -> null
         }
 
@@ -589,6 +607,7 @@ class TamperAlertWorker(context: Context, params: WorkerParameters) : CoroutineW
                 "tamper_alert_${type}_$windowStartMs"
             // #1707: one work item per battery episode, so a later episode cannot cancel this one's retry.
             type == TYPE_BATTERY_EXEMPTION_LOST && windowStartMs > 0L -> "tamper_alert_${type}_$windowStartMs"
+            type == TYPE_PRECISE_LOCATION_OFF && windowStartMs > 0L -> "tamper_alert_${type}_$windowStartMs"
             else -> "tamper_alert_$type"
         }
 
@@ -606,7 +625,8 @@ class TamperAlertWorker(context: Context, params: WorkerParameters) : CoroutineW
                 type == TYPE_VPN_REVOKED ||
                 type == TYPE_LOCATION_DISABLED ||
                 type == TYPE_LOCATION_RESTORED ||
-                type == TYPE_BATTERY_EXEMPTION_LOST
+                type == TYPE_BATTERY_EXEMPTION_LOST ||
+                type == TYPE_PRECISE_LOCATION_OFF
             ) {
                 eventAtMs
             } else {
@@ -670,7 +690,17 @@ class TamperAlertWorker(context: Context, params: WorkerParameters) : CoroutineW
             initialDelaySeconds: Long = 0L,
             recheckBeforeSend: Boolean = false,
         ) {
+            val origin = AlertPairing.of(context).originOf(
+                runCatching {
+                    EntryPointAccessors.fromApplication(
+                        context.applicationContext,
+                        WorkerEntryPoint::class.java,
+                    ).agentSettings().deviceIdSync()
+                }.getOrNull(),
+            )
+            if (origin.deviceId == null) Log.w(TAG, "tamper alert '$type' queued, its pairing couldn't be read")
             val builder = OneTimeWorkRequestBuilder<TamperAlertWorker>()
+                .apply { origin.tag?.let(::addTag) }
                 // #1658: no network constraint. With OSRA's VPN up, Android can leave a CONNECTED job waiting for
                 // hours while the phone is online (Redmi 4 and 10 Dec), so the alert never went out. The worker tries
                 // the POST instead. A network failure always retries (see shouldRetry), and linear backoff keeps the
@@ -690,12 +720,7 @@ class TamperAlertWorker(context: Context, params: WorkerParameters) : CoroutineW
                         accessibilityState = accessibilityState,
                         recoveryRoute = recoveryRoute,
                         recheckBeforeSend = recheckBeforeSend,
-                        originDeviceId = runCatching {
-                            EntryPointAccessors.fromApplication(
-                                context.applicationContext,
-                                WorkerEntryPoint::class.java,
-                            ).agentSettings().deviceIdSync()
-                        }.getOrNull(),
+                        originDeviceId = origin.deviceId,
                     ),
                 )
             if (AccessibilityRecoveryPolicy.shouldUseExpeditedWork(initialDelaySeconds)) {
