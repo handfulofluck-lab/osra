@@ -20,9 +20,7 @@ export default {
     secondary: "See an ordinary day",
     fine: "Coming soon for Android, iPhone and Windows. Mac in 2027.",
     parentAlt: "OSRA on a parent's phone: Maya asks to open a game, one safety alert is waiting, and Maya's card says she is at school.",
-    kidsAlt: "OSRA Kids on Maya's phone: 45 minutes left today, a button to ask for more time, and what her parents can see.",
-    parentCap: "Your phone",
-    kidsCap: "Your child's phone",
+    kidsAlt: "OSRA Kids on Maya's phone: 50 minutes left today, a button to ask for more time, and what her parents can see.",
   },
 
   worries: {
@@ -39,7 +37,7 @@ export default {
 
   day: {
     h2: "Clear limits. Real free time.",
-    lede: "Agree on the rules once, and the arguments get shorter. Here is a school day with OSRA.",
+    lede: "Agree on the rules together, so everyone knows what to expect. Here is a school day with OSRA.",
     note: "An example day. You choose the times and the rules.",
     hours: ["00:00", "07:00", "08:00", "15:00", "17:00", "19:00", "21:00", "24:00"],
     bands: { sleep: "Bedtime", school: "School hours", free: "Free time", home: "Homework" },
@@ -53,13 +51,13 @@ export default {
 
   room: {
     h2: "They grow up with it, not against it",
-    lede: "Children handle rules better when they can see them. So OSRA Kids is made for your child too.",
+    lede: "Rules feel fairer when you can see them. So OSRA Kids is made for your child too.",
     items: [
       { title: "They see their own time", text: "What is left today and what comes next, so the end of screen time is no surprise." },
       { title: "They can ask", text: "For more time, or for an app you have blocked. The answer is yours." },
       { title: "They know what you see", text: "OSRA Kids shows your child what is shared with you. It never hides on their phone." },
     ],
-    alt: "OSRA Kids home screen, called My day: 45 minutes left, homework at 17:00, bedtime at 21:00, and buttons to call a parent or send an SOS.",
+    alt: "OSRA Kids home screen, called My day: 50 minutes left, homework at 17:00, bedtime at 21:00, and buttons to call a parent or send an SOS.",
   },
 
   alert: {
@@ -108,7 +106,7 @@ export default {
     lede: "Each system allows different things. We would rather tell you now.",
     items: [
       { icon: "android", title: "Android", status: "Coming soon", cls: "", lines: ["Everything on this page", "Android 8.0 or later", "Parent app and OSRA Kids"] },
-      { icon: "phone", title: "iPhone and iPad", status: "Coming soon", cls: "", lines: ["App blocking, bedtime, location, requests and SOS, through Apple's Screen Time", "Single sites can be blocked", "No chat checks on a child's iPhone", "Parent app and OSRA Kids"] },
+      { icon: "phone", title: "iPhone and iPad", status: "Coming soon", cls: "", lines: ["App blocking and bedtime, through Apple's Screen Time", "Location, requests and SOS", "Single sites can be blocked", "No chat checks on a child's iPhone", "Parent app and OSRA Kids"] },
       { icon: "windows", title: "Windows", status: "Coming soon", cls: "", lines: ["OSRA Kids for your child's PC", "What it can do differs from a phone"] },
       { icon: "laptop", title: "Mac", status: "2027", cls: "later", lines: ["OSRA Kids for your child's Mac"] },
     ],
@@ -130,7 +128,7 @@ export default {
     h2: "Questions parents ask",
     items: [
       { q: "Will my child know OSRA is there?", a: "Yes. The OSRA Kids icon stays on their phone, and the app shows them what is shared with you. We recommend telling them what it does and why. OSRA is for parents and legal guardians supervising their own children, and must not be installed on anyone else's phone." },
-      { q: "Does OSRA read my child's messages?", a: "On Android, it checks the text on screen in supported chat, social, video and game apps for warning signs. You can switch off any of these apps. When something raises a concern, you see an alert and a short excerpt, kept encrypted. OSRA does not read SMS, call logs or the content of notifications." },
+      { q: "Does OSRA read my child's messages?", a: "On Android, it checks the text on screen in supported chat, social, video and game apps for warning signs. You can switch off any of these apps. When something raises a concern, you see an alert and a short excerpt, kept encrypted." },
       { q: "Will it block things my child needs?", a: "You choose. Keep school apps always open, allow a site the filter blocks, or give extra time for one evening. Your child can ask you from their own phone." },
       { q: "When can I get OSRA, and what does it cost?", a: "A closed beta is coming soon on Android, iPhone and Windows. Email us to join it. Plans are announced at launch, and you buy inside the app, through Google Play or the App Store." },
       { q: "Can two parents use it?", a: "Yes. The family owner invites a second parent or guardian, who manages the same children with their own login." },

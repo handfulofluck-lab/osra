@@ -89,11 +89,13 @@ page differs from its sources.
 - **Home (redesigned 2026-12-31).** Asked by the maintainer: impressive, focused on the key advantages, speaking to a
   parent who wants to protect a child without limiting their use of technology. The idea is the logo itself, a
   parent's arm around a child, left open. The page opens and closes on `primary` with the Embrace mark very large
-  behind the words (geometry of `scripts/brand/render.mjs`, never mirrored; in Arabic it moves instead). Then, in this
+  behind the words (geometry of `scripts/brand/render.mjs`, never mirrored; in Arabic the two phones keep their order and the mark
+  moves with them). Then, in this
   order: the questions a parent carries, a day drawn to scale, the child's side, the serious moment, the controls,
   trust, setup, what works on which device, questions.
-- **Home type.** Headlines are larger than `type.scale`: `h1` 42 to 80 px, `h2` 30 to 48 px, by window width. The other
-  pages keep their sizes.
+- **Home type.** Headlines are larger than `type.scale`: `h1` 42 to 80 px at the normal text size, `h2` 30 to 48 px, by window width. The other
+  pages keep their sizes. All text sizes in the sheet are in `rem`, so they follow the reader's own setting; the home
+  page is also checked at 320 px with the text doubled.
 - **Home pictures** are the apps' own screens with a made-up family (`site/art/`): the parent screens are the Play
   listing's pictures, OSRA Kids' home is drawn from the app's code. Replace them when the listing's pictures change.
   They show the light theme in both themes.

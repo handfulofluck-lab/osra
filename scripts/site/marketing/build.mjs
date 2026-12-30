@@ -136,8 +136,8 @@ function home(c) {
 <p class="fine">${esc(h.fine)}</p>
 </div>
 <div class="pair">
-<figure class="a">${shot(c, "parent-home", h.parentAlt, { eager: true })}<figcaption>${esc(h.parentCap)}</figcaption></figure>
-<figure class="b">${shot(c, "kids-home", h.kidsAlt, { ...KIDS, eager: true })}<figcaption>${esc(h.kidsCap)}</figcaption></figure>
+<figure class="a">${shot(c, "parent-home", h.parentAlt, { eager: true })}</figure>
+<figure class="b">${shot(c, "kids-home", h.kidsAlt, { ...KIDS, eager: true })}</figure>
 </div>
 </div></section>
 
@@ -153,6 +153,7 @@ ${head2(c.day)}
 <div class="strip" aria-hidden="true">
 <div class="parts">${DAY.map(([k, n]) => `<span class="${k}" style="flex-grow: ${n}"><b>${n > 1 ? esc(c.day.bands[k]) : ""}</b></span>`).join("")}</div>
 <div class="hours">${DAY.map(([, n], i) => `<span style="flex-grow: ${n}">${c.day.hours[i]}</span>`).join("")}</div>
+<ul class="legend">${["sleep", "school", "free", "home"].map((k) => `<li><i class="${k}"></i>${esc(c.day.bands[k])}</li>`).join("")}</ul>
 </div>
 <ol class="moments">
 ${c.day.moments.map((m) => `<li class="${m.who}"><time>${m.time}</time><h3>${esc(m.title)}</h3><p>${esc(m.text)}</p></li>`).join("\n")}
