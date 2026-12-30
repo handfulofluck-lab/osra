@@ -1,6 +1,6 @@
 import { execFile } from "node:child_process";
 import { randomUUID } from "node:crypto";
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 import fastifyJwt from "@fastify/jwt";
@@ -483,13 +483,27 @@ describeDatabase("a paused family's devices (real Postgres)", () => {
       expect([(row!.metadata as { type: string }).type, row!.heldDuringSetup]).toEqual(["device_silent", false]);
     });
 
-    // The parents' app names every type it can show. A type that it doesn't know is not found here.
-    it("have a rule for a pause for every type that the parents' app knows", () => {
-      const app = readFileSync(new URL("../../../apps/parent-app/lib/l10n/l10n.dart", import.meta.url), "utf8");
-      const named = /'tamper' => switch \(tamperType\) \{([\s\S]*?)\n\s+_ =>/.exec(app)![1]!;
-      const types = [...named.matchAll(/'([a-z_]+)'/g)].map((found) => found[1]!);
-      expect(types.length).toBeGreaterThanOrEqual(30);
-      expect(types.filter((type) => !Object.hasOwn(TAMPER_WHILE_PAUSED, type))).toEqual([]);
+    it("have a rule for a pause for every type that the phone, the computer and the parents' app know", () => {
+      // Whole paths: scripts/check-ci-paths.mjs reads them, so that this test runs when one of these files changes.
+      const read = (path: string) => readFileSync(new URL(path, import.meta.url), "utf8");
+      const services = "../../../apps/agent-desktop/Services";
+      const computer = readdirSync(new URL(services, import.meta.url), { recursive: true, encoding: "utf8" })
+        .filter((name) => name.endsWith(".cs")).map((name) => read(`${services}/${name.replaceAll("\\", "/")}`)).join("\n");
+      const all = (text: string, pattern: RegExp) => [...text.matchAll(pattern)].map((found) => found[1]!);
+      const app = /'tamper' => switch \(tamperType\) \{([\s\S]*?)\n\s+_ =>/.exec(read("../../../apps/parent-app/lib/l10n/l10n.dart"))![1]!;
+      const found = {
+        parentApp: all(app, /'([a-z_]+)'/g),
+        android: [
+          ...all(read("../../../apps/child-android/app/src/main/java/com/familyshield/agent/security/TamperAlertWorker.kt"), /const val TYPE_[A-Z_]+ = "([a-z_]+)"/g),
+          ...all(read("../../../apps/child-android/app/src/main/java/com/familyshield/agent/security/UninstallAlertNotifier.kt"), /const val TYPE_[A-Z_]+ = "([a-z_]+)"/g),
+        ],
+        windows: [
+          ...all(computer, /PostTamperAlert\("([a-z_]+)"/g),
+          ...all(read("../../../apps/agent-desktop/Services/WebFilter/WebFilterService.cs"), /PostTamper\([\s\S]*?, "([a-z_]+)"\)/g),
+        ],
+      };
+      for (const [where, least] of [["parentApp", 30], ["android", 15], ["windows", 5]] as const) expect(found[where].length, where).toBeGreaterThanOrEqual(least);
+      expect([...new Set(Object.values(found).flat())].filter((type) => !Object.hasOwn(TAMPER_WHILE_PAUSED, type))).toEqual([]);
     });
 
     // Mutant: hold every alert of this category, or drop the phone's own report of a new PIN.
