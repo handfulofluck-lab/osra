@@ -76,6 +76,20 @@ public sealed class WebFilterServiceTests : IDisposable
         Assert.Empty(_api.Alerts);
     }
 
+    // The updater is still there when the filter has stopped. Mutant: say nothing, and the update begins without a hold.
+    [Fact]
+    public async Task AFilterThatHasStoppedTakesNoHoldForAnUpdate()
+    {
+        await _service.StartAsync(CancellationToken.None);
+        var watch = System.Diagnostics.Stopwatch.StartNew();
+        while (!_filter.On && watch.Elapsed < TimeSpan.FromSeconds(10)) await Task.Delay(20);
+        Assert.True(_filter.On);
+        await _service.StopAsync(CancellationToken.None);
+
+        Assert.Throws<InvalidOperationException>(_service.HoldForUpdate);
+        Assert.False(_filter.Firewall.Held);
+    }
+
     // Mutants: open the computer at the first failure; keep it without internet when the new filter can't run at all; tell
     // the parent before the computer is open, or not again after that alert was lost.
     [Fact]
