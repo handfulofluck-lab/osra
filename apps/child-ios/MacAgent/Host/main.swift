@@ -1,13 +1,15 @@
 import Foundation
 import NetworkExtension
+import OSRAMacMenu
 import SystemExtensions
 
 /// The app that carries the Mac content filter (roadmap 5.9, step (iii), #988).
 ///
 /// The system accepts a system extension only from an app bundle that has it in
 /// `Contents/Library/SystemExtensions/`, and a filter runs only once an app has saved a filter configuration
-/// that is switched on. This does both, prints what the system said and exits. It has no window: the OSRA menu
-/// is build step (iv).
+/// that is switched on. This does both, prints what the system said and exits.
+///
+/// Opened without a command it is the OSRA menu in the menu bar (step (iv), #2032).
 ///
 ///     /Applications/OSRAMacHost.app/Contents/MacOS/OSRAMacHost activate     install the extension, turn it on
 ///     /Applications/OSRAMacHost.app/Contents/MacOS/OSRAMacHost status       what the system has saved
@@ -119,7 +121,9 @@ case "status":
         let state = manager.providerConfiguration == nil ? "not_configured" : (manager.isEnabled ? "on" : "off")
         finish("filter: \(state)", code: 0)
     }
+case .none:
+    OSRAMenuApp.main()
 default:
-    finish("usage: OSRAMacHost activate | status | deactivate", code: 2)
+    finish("usage: OSRAMacHost [activate | status | deactivate]", code: 2)
 }
 RunLoop.main.run()

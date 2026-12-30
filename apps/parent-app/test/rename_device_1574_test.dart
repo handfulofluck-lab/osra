@@ -1,3 +1,4 @@
+import 'package:familyshield_parent/widgets/layout_helpers.dart';
 import 'package:familyshield_parent/api/models.dart';
 import 'package:familyshield_parent/core/ltr_isolate.dart';
 import 'package:familyshield_parent/features/alerts/alert_detail_screen.dart';
@@ -136,6 +137,23 @@ void main() {
       );
     });
 
+    // The computer sends `Environment.OSVersion.VersionString`. Windows 11 calls itself 10.0 too.
+    test('a computer reads Windows once, 10 or 11 by its build', () {
+      String label(String version) => formatDevicePlatformLabel('windows', version);
+      expect(label('Microsoft Windows NT 10.0.19045.0'), 'Windows 10');
+      expect(label('windows 10.0.19045'), 'Windows 10');
+      expect(label('10.0.19045.6456'), 'Windows 10');
+      expect(label('Microsoft Windows NT 10.0.21999.0'), 'Windows 10');
+      expect(label('Microsoft Windows NT 10.0.22000.0'), 'Windows 11');
+      expect(label('Microsoft Windows NT 10.0.26200.0'), 'Windows 11');
+      expect(formatDevicePlatformLabel(' Windows ', 'Microsoft Windows NT 10.0.26200.0'), 'Windows 11');
+      // Without a build nobody can tell 10 from 11, so the card doesn't guess.
+      for (final unknown in ['', '  ', '11', 'Microsoft Windows NT 6.3.9600.0', '110.0.22000']) {
+        expect(label(unknown), 'Windows', reason: unknown);
+      }
+      expect(formatDevicePlatformLabel('macos', '15.2'), 'macOS 15.2');
+    });
+
     test('formatChildDeviceHeader and RestartAlertText isolate Arabic names with FSI', () {
       const arDevice = Device(
         id: 'd1',
@@ -167,7 +185,7 @@ void main() {
       );
       final arBody = restart.format(
         AppLocalizationsAr(),
-        localeName: 'ar',
+        localeName: 'ar', use24Hour: true,
         now: DateTime.utc(2026, 12, 7, 10, 10),
       );
       expect(arBody, contains(firstStrongIsolate('هاتف المدرسة')));

@@ -15,7 +15,8 @@
 #
 # Either way it only creates and then deletes `<name>-restore-drill-<time>`. A trap deletes that instance on
 # ANY exit once the restore job has started (failure, timeout, Ctrl-C), so a copy of production's data is
-# never left running. Every wait has a ceiling. The log (no data, no secrets) is the #637 evidence.
+# never left running. Every wait has a ceiling. The production sign-in lasts one hour, so it is renewed before each
+# question to AWS once it is 40 minutes old. The log (no data, no secrets) is the #637 evidence.
 set -euo pipefail
 
 HERE="$(cd "$(dirname "$0")" && pwd)"
@@ -31,6 +32,24 @@ case "${1:-}" in
 esac
 
 RESTORE_TIMEOUT_MIN="${RESTORE_TIMEOUT_MIN:-120}"
+CLEANUP_TIMEOUT_MIN="${CLEANUP_TIMEOUT_MIN:-60}"
+
+# A new sign-in with the caller's own profile, never with the role that is about to end.
+base_profile="$AWS_PROFILE"
+signed_in_at=0
+sign_in() {
+  [ "$mode" = production ] || return 0
+  [ $(( $(date +%s) - signed_in_at )) -ge 2400 ] || return 0
+  local creds id key token
+  creds=$(env -u AWS_ACCESS_KEY_ID -u AWS_SECRET_ACCESS_KEY -u AWS_SESSION_TOKEN AWS_PROFILE="$base_profile" \
+    aws sts assume-role --role-arn "$role" --role-session-name osra-restore-drill \
+    --query 'Credentials.[AccessKeyId,SecretAccessKey,SessionToken]' --output text) || return 1
+  read -r id key token <<EOC
+$creds
+EOC
+  export AWS_ACCESS_KEY_ID="$id" AWS_SECRET_ACCESS_KEY="$key" AWS_SESSION_TOKEN="$token"
+  signed_in_at=$(date +%s)
+}
 
 if [ "$mode" = production ]; then
   role=$(out env deploy_role_arn)
@@ -38,12 +57,8 @@ if [ "$mode" = production ]; then
   db_id=$(out env rds_identifier)
   region=$(out env region)
 
-  creds=$(aws sts assume-role --role-arn "$role" --role-session-name osra-restore-drill \
-    --query 'Credentials.[AccessKeyId,SecretAccessKey,SessionToken]' --output text)
-  read -r AWS_ACCESS_KEY_ID AWS_SECRET_ACCESS_KEY AWS_SESSION_TOKEN <<EOC
-$creds
-EOC
-  export AWS_ACCESS_KEY_ID AWS_SECRET_ACCESS_KEY AWS_SESSION_TOKEN AWS_REGION="$region"
+  sign_in
+  export AWS_REGION="$region"
   unset AWS_PROFILE
   [ "$(aws sts get-caller-identity --query Account --output text)" = "$want_account" ] \
     || { echo "refusing: credentials are for another account" >&2; exit 1; }
@@ -51,7 +66,7 @@ EOC
   db_arn=$(aws rds describe-db-instances --db-instance-identifier "$db_id" --query 'DBInstances[0].DBInstanceArn' --output text)
   subnet_group=$(aws rds describe-db-instances --db-instance-identifier "$db_id" --query 'DBInstances[0].DBSubnetGroup.DBSubnetGroupName' --output text)
   sgs=$(aws rds describe-db-instances --db-instance-identifier "$db_id" --query 'DBInstances[0].VpcSecurityGroups[].VpcSecurityGroupId' --output text)
-  restore_role=$(aws iam get-role --role-name "${db_id%-postgres}-backup" --query Role.Arn --output text)
+  restore_role=$(aws iam get-role --role-name "${db_id%%-postgres*}-backup" --query Role.Arn --output text)
   rp=$(aws backup list-recovery-points-by-resource --resource-arn "$db_arn" \
     --query 'reverse(sort_by(RecoveryPoints[?Status==`COMPLETED`], &CreationDate))[0].RecoveryPointArn' --output text)
   name="$db_id"
@@ -82,15 +97,31 @@ echo "restore drill $drill ($mode, $AWS_REGION)"
 echo "  source recovery point: ${rp##*:}"
 echo "  started: $(date -u +%FT%TZ)"
 
+# Says "deleted" only when AWS itself answers that the instance doesn't exist AND the restore job has ended. A refused
+# or failed question is not that answer, a restore job that still runs can create the instance later, and a delete can
+# be refused while the instance is being created, so all three are tried again until the ceiling.
 cleanup() {
   status=$?
-  if aws rds describe-db-instances --db-instance-identifier "$drill" >/dev/null 2>&1; then
-    echo "  cleanup: deleting $drill (exit status $status)"
-    aws rds delete-db-instance --db-instance-identifier "$drill" --skip-final-snapshot --delete-automated-backups >/dev/null 2>&1 || true
-    aws rds wait db-instance-deleted --db-instance-identifier "$drill" 2>/dev/null \
-      && echo "  deleted: $(date -u +%FT%TZ)" \
-      || echo "  WARNING: $drill may still exist; delete it by hand" >&2
-  fi
+  trap - EXIT INT TERM
+  set +e
+  echo "  cleanup: deleting $drill (exit status $status)"
+  local until answer job_state
+  until=$(( $(date +%s) + CLEANUP_TIMEOUT_MIN * 60 ))
+  while :; do
+    sign_in
+    job_state=$(aws backup describe-restore-job --restore-job-id "$job" --query Status --output text 2>/dev/null)
+    if answer=$(aws rds describe-db-instances --db-instance-identifier "$drill" --query 'DBInstances[0].DBInstanceStatus' --output text 2>&1); then
+      [ "$answer" = deleting ] \
+        || aws rds delete-db-instance --db-instance-identifier "$drill" --skip-final-snapshot --delete-automated-backups >/dev/null 2>&1
+    elif [[ "$answer" == *DBInstanceNotFound* && "$job_state" =~ ^(COMPLETED|FAILED|ABORTED)$ ]]; then
+      echo "  deleted: $(date -u +%FT%TZ)"
+      exit "$status"
+    fi
+    [ "$(date +%s)" -lt "$until" ] || break
+    sleep 30
+  done
+  echo "  WARNING: $drill may still exist; delete it by hand" >&2
+  [ "$status" -ne 0 ] || status=1
   exit "$status"
 }
 
@@ -102,6 +133,7 @@ echo "  restore job: $job"
 
 deadline=$(( $(date +%s) + RESTORE_TIMEOUT_MIN * 60 ))
 while :; do
+  sign_in
   status=$(aws backup describe-restore-job --restore-job-id "$job" --query Status --output text)
   case "$status" in
     COMPLETED) break ;;
@@ -110,6 +142,7 @@ while :; do
   [ "$(date +%s)" -lt "$deadline" ] || { echo "  restore job still $status after ${RESTORE_TIMEOUT_MIN} min" >&2; exit 1; }
   sleep 60
 done
+sign_in
 aws rds wait db-instance-available --db-instance-identifier "$drill"
 aws rds describe-db-instances --db-instance-identifier "$drill" \
   --query 'DBInstances[0].[DBInstanceStatus,Engine,EngineVersion,StorageEncrypted,PubliclyAccessible]' --output text \

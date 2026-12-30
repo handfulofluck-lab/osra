@@ -20,6 +20,7 @@ import 'rules_behind_banner.dart';
 import 'rules_overview_list.dart';
 import 'app_display.dart';
 import 'app_picker.dart';
+import 'iphone_web_filter.dart';
 import 'optional_categories.dart';
 import 'web_filter_p12_screen.dart' show WebFilterP12Screen, p12WebFilterEnabledProvider;
 import '../../theme/app_tokens.dart';
@@ -27,6 +28,8 @@ import '../../widgets/error_retry_view.dart';
 import '../../widgets/fitting_text.dart';
 import '../../widgets/layout_helpers.dart';
 import '../../widgets/time_entry.dart';
+import '../../widgets/leave_unsaved.dart';
+import '../../widgets/unsaved_child_notice.dart';
 
 const kLegacyWebCategories = ['pornography', 'gambling', 'violence', 'drugs', 'social_media', 'chat']; // legacy extras; the recommended 13 live in kRecommendedCategories (models.dart)
 
@@ -195,31 +198,7 @@ class _RulesEditorScreenState extends ConsumerState<RulesEditorScreen> {
   /// #1221: Back with unsaved edits asks once. "Leave anyway" drops the edits and leaves; "Stay" keeps
   /// the form as it is. The wording is the app's existing leave prompt, in every language.
   Future<void> _confirmDiscard() async {
-    final l10n = context.l10n;
-    final leave = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        key: const ValueKey('rules-discard-dialog'),
-        scrollable: true,
-        title: FittingDialogTitle(l10n.mfaCodesLeaveTitle),
-        // UI/UX Bureau (#1664): Stay is the default action, so it is the filled button and holds focus;
-        // leaving is the deliberate, quieter choice.
-        actions: [
-          TextButton(
-            key: const ValueKey('rules-discard-leave'),
-            onPressed: () => Navigator.of(ctx).pop(true),
-            child: Text(l10n.mfaCodesLeave),
-          ),
-          FilledButton(
-            key: const ValueKey('rules-discard-stay'),
-            autofocus: true,
-            onPressed: () => Navigator.of(ctx).pop(false),
-            child: Text(l10n.mfaCodesStay),
-          ),
-        ],
-      ),
-    );
-    if (leave != true || !mounted) return;
+    if (!await confirmLeaveUnsaved(context) || !mounted) return;
     final saved = _saved;
     setState(() {
       if (saved != null) {
@@ -248,6 +227,7 @@ class _RulesEditorScreenState extends ConsumerState<RulesEditorScreen> {
     // rulesProvider(childId) and related caches for other mounted views.
     final container = ProviderScope.containerOf(context, listen: false);
     final childId = widget.childId;
+    final unsaved = UnsavedChildNotice.of(context, childId: childId, page: 'rules');
     setState(() {
       _saving = true;
       _error = null;
@@ -280,7 +260,7 @@ class _RulesEditorScreenState extends ConsumerState<RulesEditorScreen> {
       _saved = submitted;
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(l10n.rulesSaved)));
     } on DioException catch (e) {
-      if (!mounted) return;
+      if (!mounted) return unsaved.show();
       // Issue #437 & U43: consent refusals name consent, offline errors keep connection wording,
       // and server refusals keep edits intact with saveFailedServer.
       setState(() => _error = saveErrorText(l10n, e));
@@ -467,6 +447,7 @@ class _RulesEditorScreenState extends ConsumerState<RulesEditorScreen> {
   Widget _editorBody() => switch (_section) {
         null => RulesOverviewList(
             draft: _draft,
+            devices: ref.watch(familyProvider).valueOrNull?.devicesFor(widget.childId) ?? const <Device>[],
             displayTime: _onPhoneClock,
             onOpen: _open,
             onBedtimeChanged: _setBedtimeEnabled,
@@ -861,6 +842,7 @@ class _RulesEditorScreenState extends ConsumerState<RulesEditorScreen> {
     void update(WebFilterRule Function(WebFilterRule) f) =>
         setState(() => _draft = RuleSet(id: _draft.id, childId: _draft.childId, screenTime: _draft.screenTime, webFilter: f(wf), appRules: _draft.appRules, routines: _draft.routines, socialMonitoring: _draft.socialMonitoring, contactAllowlist: _draft.contactAllowlist, alwaysAllowedApps: _draft.alwaysAllowedApps, appGroupRules: _draft.appGroupRules, updatedAt: _draft.updatedAt));
 
+    final devices = ref.watch(familyProvider).valueOrNull?.devicesFor(widget.childId) ?? const <Device>[];
     // Recommended categories first, then any legacy extras still editable.
     final categories = [...kRecommendedCategories, ...offeredOptionalCategories(wf.blockedCategories), for (final c in kLegacyWebCategories) if (!kRecommendedCategories.contains(c)) c];
 
@@ -876,11 +858,18 @@ class _RulesEditorScreenState extends ConsumerState<RulesEditorScreen> {
         ),
         const Divider(height: AppSpace.xl),
         Text(l10n.blockedCategories, style: Theme.of(context).textTheme.titleMedium),
+        IphoneWebFilterLines(devices: devices),
         for (final c in categories)
           CheckboxListTile(
             key: ValueKey('category-$c'),
             dense: true,
             title: Text(l10n.webCategory(c)),
+            subtitle: switch (phonesNotBlocking(c, devices)) {
+              final phones when phones.isNotEmpty && wf.blockedCategories.contains(c) =>
+                NotBlockedOnNote(category: c, phones: phones),
+              _ when wf.blockedCategories.contains(c) && notOnIphone(c, devices) => Text(l10n.webCategoryNotOnIphone),
+              _ => null,
+            },
             value: wf.blockedCategories.contains(c),
             onChanged: (v) => update((w) {
               final cats = {...w.blockedCategories};
@@ -1154,7 +1143,7 @@ class _RulesEditorScreenState extends ConsumerState<RulesEditorScreen> {
               leading: isTightForWords(context) ? null : const Icon(Icons.schedule),
               title: Text(r.name),
               subtitle: Text('${l10n.rulesTimeRange(_onPhoneClock(r.startTime), _onPhoneClock(r.endTime))}'
-                  ' · ${r.days.map(l10n.weekdayShort).join(' ')}'),
+                  ' · ${ruleDaysText(context, r.days)}'),
               trailing: IconButton(
                 icon: const Icon(Icons.delete_outline),
                 tooltip: l10n.removeNamedItem(r.name),

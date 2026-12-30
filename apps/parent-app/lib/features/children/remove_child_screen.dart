@@ -11,6 +11,7 @@ import '../../l10n/l10n.dart';
 import '../../providers/auth_provider.dart' show apiClientProvider;
 import '../../providers/family_provider.dart';
 import '../../theme/app_tokens.dart';
+import '../../widgets/fitting_text.dart';
 import '../settings/authenticator_needed.dart';
 
 /// Resolves the inline error sentence for `DELETE /v1/family/children/:id` (#1129).
@@ -19,6 +20,8 @@ String removeChildErrorText(
   Object error, {
   required String isolatedChildName,
 }) {
+  final notConfirmed = ownerPresenceErrorText(l10n, error);
+  if (notConfirmed != null) return notConfirmed;
   if (error is DioException) {
     final status = error.response?.statusCode;
     final data = error.response?.data;
@@ -31,7 +34,7 @@ String removeChildErrorText(
       return l10n.deleteChildRateLimited;
     }
   }
-  return l10n.deleteChildFailed(isolatedChildName);
+  return waitAfterResetText(l10n, error) ?? l10n.deleteChildFailed(isolatedChildName);
 }
 
 /// #1129: full-screen confirmation + re-authentication route (`/child/:id/remove`)
@@ -213,21 +216,26 @@ class _RemoveChildScreenState extends ConsumerState<RemoveChildScreen> {
             if (noAuthenticator)
               const AuthenticatorNeededText()
             else ...[
-              TextField(
-                key: const ValueKey('removeChildPasswordField'),
-                controller: _passwordController,
-                readOnly: _saving,
-                obscureText: true,
-                autocorrect: false,
-                enableSuggestions: false,
-                textInputAction: mfaEnabled ? TextInputAction.next : TextInputAction.done,
-                decoration: InputDecoration(
-                  labelText: l10n.passwordLabel,
-                  border: const OutlineInputBorder(),
+              FittingLabel(
+                label: l10n.accountPasswordLabel,
+                builder: (context, labelInField) => TextField(
+                  key: const ValueKey('removeChildPasswordField'),
+                  controller: _passwordController,
+                  readOnly: _saving,
+                  obscureText: true,
+                  autocorrect: false,
+                  enableSuggestions: false,
+                  textInputAction: mfaEnabled ? TextInputAction.next : TextInputAction.done,
+                  decoration: InputDecoration(
+                    labelText: labelInField,
+                    helperText: _error != null ? null : l10n.accountPasswordNotPin,
+                    helperMaxLines: 2,
+                    border: const OutlineInputBorder(),
+                  ),
+                  onChanged: (_) => setState(() {
+                    if (_error != null) _error = null;
+                  }),
                 ),
-                onChanged: (_) => setState(() {
-                  if (_error != null) _error = null;
-                }),
               ),
               if (mfaEnabled) ...[
                 const SizedBox(height: AppSpace.md),

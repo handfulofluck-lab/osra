@@ -11,7 +11,7 @@
     <string name="lock_emergency_note">Emergency calls still work.</string>
     <string name="sos_tile_label">OSRA SOS</string>
     <string name="accessibility_service_label">OSRA Kids accessibility</string>
-    <string name="accessibility_description">OSRA Kids uses Accessibility to block apps, keep screen-time limits, protect its own settings, and check searches and the text on the screen in chat, social and video apps, unless your parent turned that off.</string>
+    <string name="accessibility_description">OSRA Kids uses Accessibility to block apps and web pages, keep screen-time limits, protect its own settings, check searches, and check the text on the screen in chat, social and video apps, unless your parent turned that off.</string>
     <string name="device_admin_label">OSRA Kids parental controls</string>
     <string name="device_admin_description">Lets OSRA lock the device and prevents the app being removed without the parent PIN.</string>
 
@@ -195,6 +195,9 @@
     <string name="c05_grant_location_title">Location</string>
     <string name="c05_grant_location_why">Lets your parent see where this phone is, even when OSRA is closed.</string>
     <string name="c05_grant_location_button">Allow location all the time</string>
+    <!-- #2100: OSRA Kids' own notices. c05_grant_notification_* (no s, src/full) reads other apps' notifications. -->
+    <string name="c05_grant_notifications_title">Notifications</string>
+    <string name="c05_grant_notifications_why">OSRA Kids can show when location sharing or the web filter is on. It can also tell you when your parent has started a countdown to a screen lock, answered your request for more time or changed the parent PIN.</string>
     <string name="c05_grant_private_dns_title">Private DNS</string>
     <string name="c05_grant_private_dns_why">A Private DNS provider gets around the web filter. Set it to Automatic or Off.</string>
     <string name="c05_grant_private_dns_button">Open Private DNS settings</string>
@@ -203,9 +206,6 @@
     <string name="c05_grant_battery_button">Allow background use</string>
     <string name="c05_grant_usb_title">USB debugging</string>
     <string name="c05_grant_usb_button">Open Developer options</string>
-    <string name="c05_grant_notification_title">Notification access</string>
-    <string name="c05_grant_notification_why">Lets OSRA check messages from chat apps for safety.</string>
-    <string name="c05_grant_notification_button">Allow notification access</string>
 
     <!-- PairingActivity: "protect this device", setup complete, the checklist and the status screen. -->
     <string name="setup_protect_title">Protect this device</string>
@@ -216,9 +216,6 @@
     <string name="setup_continue_without">Continue without protection</string>
     <string name="setup_complete_title">Setup complete</string>
     <string name="setup_complete_body">The agent is now monitoring this device.</string>
-    <string name="setup_call_sms_invite">Optional: let OSRA check calls and texts for safety</string>
-    <string name="setup_grant_call_sms">Allow calls and texts</string>
-    <string name="setup_call_sms_done">✓ Calls and texts: on</string>
     <string name="setup_open_status">Open status</string>
     <string name="setup_checklist_first_title">Finish protecting this device</string>
     <string name="setup_checklist_title">Protection checklist</string>
@@ -228,7 +225,7 @@
     <string name="setup_done">Done</string>
     <string name="setup_recommended">Recommended</string>
     <string name="setup_grant_button">Allow %1$s</string>
-    <string name="setup_web_filter_missing">⚠️ Web filter not set up — allow the OSRA VPN (it only filters web addresses on this phone; nothing leaves the device).</string>
+    <string name="setup_web_filter_missing">⚠️ Web filter not set up. Allow the OSRA VPN, which filters web addresses on this phone.</string>
     <string name="setup_web_filter_setup">Set up web filter</string>
     <string name="setup_web_filter_connected">✓ Web filter: connected (SafeSearch, blocked sites, pause-internet)</string>
     <string name="setup_web_filter_disconnected">⚠️ Web filter: not connected</string>
@@ -267,12 +264,6 @@
          `grantAccessibility` … `grantNotificationListener`, so both phones name a permission the same way. -->
     <string name="onboarding_grant_accessibility_title">Accessibility service</string>
     <string name="onboarding_grant_accessibility_why">Blocks apps, keeps limits, guards the uninstall screens, and checks searches and the text on the screen in chat, social and video apps, unless your parent turned that off. Nothing works without it.</string>
-    <!-- Issue #1131: Android 13+ non-store install "Allow restricted settings" guide on the Accessibility step. -->
-    <string name="restricted_settings_step_1">Tap %1$s once. Android will say \"Restricted setting\". Tap OK.</string>
-    <string name="restricted_settings_open_app_info">Open app info</string>
-    <string name="restricted_settings_step_2">Tap ⋮ (top right), then \"Allow restricted settings\", then confirm.</string>
-    <string name="restricted_settings_step_3">Go back to Accessibility and switch %1$s on.</string>
-    <string name="restricted_settings_waiting">Waiting for %1$s to turn on…</string>
     <string name="onboarding_grant_usage_title">Usage access</string>
     <string name="onboarding_grant_usage_why">Counts screen time per app so daily limits and reports are right.</string>
     <string name="onboarding_grant_overlay_title">Display over other apps</string>
@@ -290,8 +281,6 @@
     <string name="onboarding_grant_usb_title">USB debugging off</string>
     <!-- The sweep drops "(Phase 2.6)" from this line: an internal plan number a parent should not read. -->
     <string name="onboarding_grant_usb_why">With USB debugging on, anyone with a computer can clear OSRA\'s data on this phone. Turn it off in Developer options.</string>
-    <string name="onboarding_grant_notification_title">Notification access</string>
-    <string name="onboarding_grant_notification_why">Reads notifications from monitored apps for the safety scan.</string>
 
     <!-- The progress line, as two whole lines: the sweep forbids building it from pieces. -->
     <string name="onboarding_progress">%1$s of %2$s steps done</string>
@@ -319,6 +308,7 @@
     <string name="pin_gate_reason_ring">Stopping the ring needs your parent\'s PIN.</string>
     <string name="pin_gate_reason_settings">Changing this setting needs your parent\'s PIN.\nYour parent has been notified.</string>
     <string name="pin_gate_reason_parent_settings">Opening parent settings needs your parent\'s PIN.</string>
+    <string name="pin_gate_reason_already_set">A parent PIN was already set in the OSRA app. Enter that PIN.</string>
 
     <!-- RingActivity: the ring screen, read by the child. -->
     <string name="ring_title">🔔 Your parent is ringing this phone</string>
@@ -362,6 +352,10 @@
     <string name="location_status_active">✓ Location tracking: Active</string>
     <string name="location_action_grant">Grant location permission</string>
     <string name="location_action_allow_all_time">Allow location all the time</string>
+    <string name="location_status_approximate">⚠️ Location: only approximate. Locate shows a wide area, and alerts for saved places can be wrong or missing.</string>
+    <string name="location_action_precise">Allow precise location</string>
+    <string name="location_approximate_why">This phone shares only its approximate location now. Your parent sees a wide area, and alerts for saved places can be wrong or missing. To share the exact place, allow the precise location.</string>
+    <string name="location_approximate_keep">Keep approximate location</string>
     <string name="location_action_start">Start location service</string>
 
     <!-- Notifications the child's phone shows. A channel name is user-visible in Settings, so it is here too. -->
@@ -407,7 +401,7 @@
     <string name="overlay_part2_title">Background pop-ups and lock screen</string>
     <string name="overlay_part2_why">Display over other apps is on. Now allow background pop-ups and Show on Lock screen, so OSRA\'s screens can appear even when the phone is locked.</string>
     <string name="overlay_part2_button">Allow pop-ups and lock screen</string>
-    <string name="notification_paused_internet_body">Offline apps still work while internet is paused.</string>
+    <string name="notification_paused_internet_body">Offline apps and apps your parent always allows still work.</string>
     <string name="lock_always_allowed_heading">Always allowed</string>
     <string name="lock_emergency_call">Emergency call</string>
 
@@ -490,7 +484,7 @@
     <string name="c01_what_adults_see">What %1$s can see</string>
     <string name="c01_rules_and_shared">Your rules and what is shared</string>
     <string name="c01_my_activity">My activity</string>
-    <string name="c01_same_numbers">The same numbers %1$s see</string>
+    <string name="c01_same_numbers">The same numbers that %1$s can see</string>
     <string name="c01_open">Open</string>
     <string name="c01_send_sos">Send SOS to %1$s</string>
     <string name="c01_requests_title">Ask for more time</string>
@@ -513,6 +507,8 @@
     <string name="c01_transparency_safety">Safety alerts when configured by %1$s</string>
     <string name="c01_open_device_setup">Device setup &amp; status</string>
     <string name="c01_activity_empty">No app activity recorded yet today.</string>
+    <string name="c01_activity_own_app">OSRA Kids</string>
+    <string name="c01_activity_other_apps">Other apps</string>
     <string name="c01_close">Close</string>
     <string name="c01_request_failed">Could not send your request right now. Check your connection and try again.</string>
     <plurals name="c01_hours">
@@ -555,9 +551,6 @@
     <string name="c03_sent_to_line">Sent to %1$s · %2$s</string>
     <string name="c03_no_daily_limit">No daily screen-time limit is active right now.</string>
     <string name="c03_footer_honest">You\'ll see the answer in Requests. One request at a time.</string>
-    <string name="onboarding_grant_updates_title">Allow OSRA to install its updates</string>
-    <string name="onboarding_grant_updates_why">Keep this child app up to date without downloading each version yourself.</string>
-    <string name="onboarding_grant_updates_button">Open settings</string>
     <!-- #1304: Remove protection reachable in the final UX -->
     <string name="c01_parent_settings">Parent settings</string>
     <string name="c01_parent_settings_subtitle">Re-pair or remove protection (parent PIN)</string>
@@ -586,6 +579,17 @@
     <!-- #1636: child-phone notice when Android stops exempting OSRA from battery limits (Bureau text, #1636 7577493035). -->
     <string name="battery_drop_notice_title">Battery setting changed</string>
     <string name="battery_drop_notice_body">Your phone stopped letting OSRA run in the background. Tap to set battery to \"No restrictions\" again.</string>
+    <!-- ADR-0098: the battery setting on a phone where Android greyed it out. English agreed by UI/UX. -->
+    <string name="battery_way_out_title">Set the battery in 3 steps</string>
+    <string name="battery_way_out_why">On this phone, OSRA\'s battery setting can only be changed while Device admin is off. Do all 3 steps now. It takes about a minute.</string>
+    <string name="battery_way_out_admin_off">Turn Device admin off</string>
+    <string name="battery_way_out_admin_on">Turn Device admin on</string>
+    <string name="battery_way_out_last_step">The battery setting is on. Now turn Device admin on again so OSRA can protect this phone.</string>
+    <string name="battery_way_out_done">Done. OSRA can run in the background, and Device admin is on again.</string>
+    <string name="battery_way_out_still_off">The battery setting is still off. Try again, or turn Device admin on now and do this later.</string>
+    <string name="battery_way_out_admin_still_off">Device admin is still off. Turn it on again so OSRA can protect this phone.</string>
+    <string name="battery_finish_notice_title">OSRA Kids needs your parent</string>
+    <string name="battery_finish_notice_body">Ask your parent to open OSRA Kids and finish the setup.</string>
 
     <!-- #1148 remaining user-visible Android strings -->
     <string name="pin_error_too_short">PIN must be at least %1$s digits.</string>

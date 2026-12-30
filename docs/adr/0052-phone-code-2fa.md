@@ -42,3 +42,39 @@ Parents need an optional phone-code (SMS) second factor for accounts that do not
 
 - **Good:** Parents without an authenticator app can protect accounts with 2FA; verified phones are stored cleanly for SOS SMS (`#1316`) and lock-screen emergency call; zero AWS coupling or PII leakage in logs.
 - **Costs:** Requires R3 additive migration (`0050_phone_code_2fa`) and dedicated secret (`SMS_CODE_HMAC_SECRET`) in production Secrets Manager; live carrier SMS delivery waits on Codex's Frankfurt SNS adapter and UAE sender registration (sandbox capped at US\$1/month); Parent Flutter UI screens for phone linking/SMS 2FA are tracked separately from this API PR.
+
+## Amendment 2026-12-27: a code for deleting the account on the web (#2379)
+
+A parent whose second step is a text message could not finish the web deletion page: it asked for an authenticator code. Ahmed agreed to this way on 26 Dec 2026, with six conditions, on #2379.
+
+- `purpose` gains `delete_account`. The code goes out only after the mailed link and the password are right, only to the phone the parent signs in with. It signs nobody in and proves no phone number, and no other code deletes an account.
+- The digest is bound to the mailed link as well (`<challengeId>:<link id>`), and a new link invalidates the open code. The challenge also keeps the sessions version whose password was checked.
+- It lives 10 minutes, never longer than the link. The send limits, the five tries for each code and the account-wide budget of ten wrong codes in 15 minutes are the ones above, and they count this purpose too.
+- A phone number verified less than 24 hours ago gets no code (`recentSecurityChange`, the same check as the other security changes).
+- One unused recovery code works in place of the message, with the password. Wrong recovery codes on this page count in the same budget.
+- An account with an authenticator still needs its code. A text message never replaces it.
+
+## Amendment 2026-12-28: seven days when nothing else is left (#2400)
+
+An owner can have two steps on and no second step left: no authenticator, no phone for a code, no recovery code, no paired child device and no other owner or co-parent. The page above then had no way to delete the family. Karim agreed on 28 December 2026 to a wait of seven days, Ahmed set seven conditions on #2400.
+
+- The mailed link and the right password start the wait. The conditions are checked at the start, then every five minutes and right before the deletion. If one doesn't hold any more, the request ends at once and nothing is deleted. A password, phone number or second step changed during the wait always ends it, however long ago that was. The owner reads which kind of change it was, the other parents only that it has ended.
+- Not within seven days after a changed password, phone number or second step. OSRA has no way to change the email address.
+- Emails and push messages at the start, in the middle, a day before and at the end, to every parent. One text message to the stored number at the start. The wait goes on when the text message fails, but doesn't start without the first email.
+- Every signed-in parent, a guardian too, sees it in the app and can cancel without a password until the last minute. The owner's emails have a cancel link. When another parent cancels, the owner's email and the page behind the link say so. Starting to delete and cancelling are one conditional update each, so only one happens.
+- **After another parent has cancelled a request, the next one waits 14 days, with one reminder more, and only its owner or support can stop it** (Karim, 28 December 2026). Otherwise one parent could keep the owner from ever deleting the family. The other parents read that, with the address of support. The request after that one is a normal one again.
+- Nothing is deleted less than 24 hours after the last reminder went to the owner. If it could not be sent, the time moves; after another seven days without it the request ends.
+- An authenticator that is set up is not replaced by this wait. For a lost one, see the next amendment.
+- **After a restore from a backup every open request ends** and the parents get the email that it was stopped. A parent may have stopped it since the backup. The job starts only after the server has compared its database with the restore record.
+- The row holds ids and times only and is removed 12 months after the outcome, like a reset request, or with the family.
+
+## Amendment 2026-12-28 (2): 14 days when the authenticator is lost (#2400)
+
+An only parent who lost the phone with the authenticator, and has no recovery code and no paired child device, had no way to delete the family. Karim agreed on 28 December 2026 to a wait of 14 days for them.
+
+- "Lost your authenticator?" stands on the deletion page of every account with an authenticator. The mailed link and the right password lead to the offer, or to one page that doesn't say what is missing.
+- It is offered only when there is no recovery code, no paired child device and no other parent of any role, and when none of the password, the second step, the phone number, the parents or the devices changed in the last 14 days. `Family.membersChangedAt` holds the day a parent or a paired device last left, also by accepting an invitation, or a co-parent became a guardian. The server checks all of it again every five minutes and right before the deletion.
+- **It ends as soon as anybody still signed in uses the account.** Every request with a live session counts, also one the app makes by itself. A refused request doesn't.
+- Emails and text messages at the start, in the middle and a day before. The first one already says that the authenticator is passed over and how to stop it. The text message goes to the stored number and only warns.
+- The owner can cancel with the link in every email, and support can stop it.
+- It only deletes. It never opens a session, and it never changes the password or the second step.

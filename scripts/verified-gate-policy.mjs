@@ -105,6 +105,9 @@ const R3_PATHS = [
   /^scripts\/(verified-gate|check-verified-gate|check-workflows|check-no-pins|check-no-service-account-keys|check-pr-diff-scope|check-production-taskdef|check-ai-approval|play-upload)/,
   // The file that holds the child app's publication: removing it ends the hold.
   /^\.github\/child-android-publish-hold$/,
+  // The one named way past that hold, its rules and their check (#1425).
+  /^\.github\/child-android-update-test\.json$/,
+  /^scripts\/(check-)?child-update-test\.mjs$/,
   // Which AI models serve families, with which limits, and the code that refuses an unapproved or changed one.
   /^services\/ai-engine\/(releases\/|(production_scoring|own_model_service)\.py$)/,
   /^AGENTS\.md$/,
@@ -164,8 +167,8 @@ const UIUX_PATHS = [
   /^apps\/child-ios\/(App|Extensions)\//, // app shell, icons, shield screens, extension strings
   /^apps\/child-ios\/Sources\/[^/]+\/(Resources\/|L10n\.swift$|Shield[^/]*\.swift$)/,
   /Views?\.swift$/,
-  // Desktop agents: the lock overlay, dialogs, the SOS prompt and the web block page the proxy serves.
-  /^apps\/agent-(desktop|macos)\/(?!tests\/).*(Overlay|Dialog|Alert|Window|Form|View|Tray|Notification|Sos|WebFilterProxy)[^/]*\.cs$/,
+  // Desktop agents: the lock overlay, dialogs, the SOS prompt and the web filter's alert texts.
+  /^apps\/agent-(desktop|macos)\/(?!tests\/).*(Overlay|Dialog|Alert|Window|Form|View|Tray|Notification|Sos|WebFilterService)[^/]*\.cs$/,
   /^apps\/agent-(desktop|macos)\/(?!tests\/)(.*\/)?Resources\//, // strings, icons
   /\.xaml$/,
   /(^|\/)Assets\.xcassets\//,
@@ -500,6 +503,9 @@ function selftest() {
     'scripts/check-production-taskdef.mjs',
     'scripts/check-ai-approval.mjs',
     '.github/child-android-publish-hold',
+    '.github/child-android-update-test.json',
+    'scripts/child-update-test.mjs',
+    'scripts/check-child-update-test.mjs',
     '.github/workflows/child-android.yml',
     'services/ai-engine/releases/release-2026-12-23.json',
     'services/ai-engine/production_scoring.py',
@@ -534,9 +540,8 @@ function selftest() {
     'apps/parent-app/ios/Runner/Base.lproj/LaunchScreen.storyboard',
     'apps/agent-desktop/Services/LockOverlay.cs',
     'apps/agent-desktop/Services/PairingDialog.cs',
-    'apps/agent-desktop/Services/ProxyStartupAlert.cs',
     'apps/agent-desktop/Services/SosHotkey.cs',
-    'apps/agent-desktop/Services/WebFilterProxy.cs',
+    'apps/agent-desktop/Services/WebFilter/WebFilterService.cs',
     'apps/child-android/app/src/main/java/com/familyshield/agent/enforcement/BlockWindowCopy.kt',
     'apps/child-android/app/src/main/java/com/familyshield/agent/sos/SosTileService.kt',
     'apps/child-android/app/src/full/res/values/ic_app_colors.xml',
