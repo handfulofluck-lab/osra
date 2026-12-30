@@ -57,6 +57,11 @@ Two things in Android's own code matter for a required step (Settings and Settin
      24 hours counts as "OSRA was removed" only while Device admin isn't on again.
 8. **The list is protected after setup.** While OSRA has the setting, Android's list asks for the parent PIN, whichever
    apps it shows, like the pages of the other permissions.
+   - The same on every Android version: OSRA asks the phone which page shows the list and what Settings call it, and compares
+     a window's class and title with the answer. No word list.
+   - A class or a title that many pages of Settings share doesn't count. A phone that can't answer is asked again after a
+     minute.
+   - The page of OSRA's own battery use belongs to it. That of another app asks only where Android gives it the list's title.
 
 ## Reasoning
 

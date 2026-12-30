@@ -1,5 +1,7 @@
 package com.familyshield.agent.security
 
+import com.familyshield.agent.setup.BatteryListPage
+
 /**
  * Pure classifier for the OS screens a child uses to strip the agent's protection (ADR-0010 §3):
  * the Settings "deactivate device admin" confirmation, the package installer's uninstall dialog and
@@ -432,6 +434,8 @@ object TamperScreenPolicy {
         filterProtectionActive: Boolean = false,
         ownVpnConsentPending: Boolean = false,
         ownPermissionPromptPending: Boolean = false,
+        windowTitle: CharSequence? = null,
+        batteryList: BatteryListPage? = null,
     ): TamperScreen = classifyWithReason(
         packageName = packageName,
         texts = texts,
@@ -446,6 +450,8 @@ object TamperScreenPolicy {
         filterProtectionActive = filterProtectionActive,
         ownVpnConsentPending = ownVpnConsentPending,
         ownPermissionPromptPending = ownPermissionPromptPending,
+        windowTitle = windowTitle,
+        batteryList = batteryList,
     ).screen
 
     /**
@@ -478,6 +484,9 @@ object TamperScreenPolicy {
         filterProtectionActive: Boolean = false,
         ownVpnConsentPending: Boolean = false,
         ownPermissionPromptPending: Boolean = false,
+        windowTitle: CharSequence? = null,
+        /** ADR-0098: what the phone itself says about its battery list. */
+        batteryList: BatteryListPage? = null,
     ): TamperClassification {
         val none = TamperClassification(TamperScreen.NONE)
         if (packageName == VPN_DIALOG_PACKAGE) {
@@ -517,6 +526,9 @@ object TamperScreenPolicy {
         if (packageName == "com.android.settings" && SpecialAccess.BATTERY in ourSpecialAccess &&
             SPECIAL_ACCESS_CLASSES[simpleName(windowClass)] == SpecialAccess.BATTERY
         ) return TamperClassification(TamperScreen.SPECIAL_ACCESS, TamperMatchRule.CLASS_SPECIAL_ACCESS)
+        if (packageName == "com.android.settings" && SpecialAccess.BATTERY in ourSpecialAccess &&
+            batteryList?.isShown(windowClass, windowTitle) == true
+        ) return TamperClassification(TamperScreen.SPECIAL_ACCESS, TamperMatchRule.WORDS_SPECIAL_ACCESS, "BATTERY_LIST_PAGE")
         val lower = texts.filterNotNull().map { normalize(it.toString()) }
         if (lower.isEmpty()) return none
         val joinedAll = lower.joinToString(" | ")
@@ -608,6 +620,10 @@ object TamperScreenPolicy {
                 } else {
                     none
                 }
+            }
+            // ADR-0098: the page on which only OSRA's own battery use is set. It takes the same setting back as the list.
+            if (SpecialAccess.BATTERY in ourSpecialAccess && batteryList?.isOneAppsPage(texts) == true) {
+                return TamperClassification(TamperScreen.SPECIAL_ACCESS, TamperMatchRule.WORDS_SPECIAL_ACCESS, "BATTERY_PAGE_OF_ONE_APP")
             }
             val matchedSpecial = SPECIAL_ACCESS_WORDS.entries.firstOrNull { (access, words) ->
                 access in ourSpecialAccess && words.any { joinedAll.contains(normalize(it)) }
