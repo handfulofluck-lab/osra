@@ -3,13 +3,12 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart' show Clipboard, ClipboardData;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
-import 'package:intl/intl.dart';
 import 'package:url_launcher/url_launcher.dart' show LaunchMode, launchUrl;
 
 import '../../api/models.dart';
 import '../../api/permission_errors.dart';
-import '../../core/digits.dart';
 import '../../core/ltr_isolate.dart';
+import '../../core/session_scope.dart';
 import '../../l10n/l10n.dart';
 import '../social/social_direction.dart';
 import '../../providers/family_provider.dart';
@@ -17,6 +16,7 @@ import '../../providers/social_provider.dart';
 import '../../push/app_read_alerts.dart';
 import '../../push/restart_alert_text.dart';
 import '../../push/sos_fix_text.dart';
+import '../../push/sos_pressed_text.dart';
 import '../../theme/app_tokens.dart';
 import '../../widgets/english_text.dart';
 import '../../widgets/error_retry_view.dart';
@@ -33,13 +33,18 @@ import '../settings/timezone_catalog.dart' show formatTimezoneLabel;
 import '../social/social_screen.dart' show socialAppIcon, socialAppLabel;
 import '../social/social_vote_controls.dart';
 import '../social/chat_identity_uncertainty.dart';
+import '../../widgets/time_entry.dart' show phoneClockLabel;
 import 'access_request_actions.dart';
+import 'after_restore_text.dart';
 import 'alert_safety_notes.dart';
 import 'alert_acknowledge_button.dart';
 import 'alert_review.dart';
 import 'alert_detail_p15.dart';
 import 'alerts_screen.dart' show formatAlertDetailTime;
 import 'app_alert_presentation.dart';
+import 'blocked_attempt_text.dart';
+import 'late_crossing_text.dart';
+import 'new_app_actions.dart';
 import 'search_alert_words_section.dart';
 import 'time_request_actions.dart';
 import 'sos_alert_actions.dart';
@@ -130,6 +135,7 @@ String formatGeneralAlertBody(
   Alert alert, {
   required AppLocalizations l10n,
   required String localeName,
+  bool use24Hour = true,
   DateTime? now,
   String? childName,
   bool viewerIsOwner = false,
@@ -168,6 +174,7 @@ String formatGeneralAlertBody(
           alert,
           l10n: l10n,
           localeName: localeName,
+          use24Hour: use24Hour,
           now: now,
         ) ??
         (isEnglish ? alert.body : '');
@@ -200,6 +207,8 @@ String formatGeneralAlertBody(
     'alertBodyChildDeleted',
     'alertBodyChildDeletedNoName',
     'alertBodyProtectionEnded',
+    'alertBodyConsentWithdrawn',
+    'alertBodyConsentWithdrawnNoName',
     'alertBodyTimeZoneEnded',
     'alertBodyTimeZoneCheck',
     'alertBodyComputerZone',
@@ -214,6 +223,7 @@ String formatGeneralAlertBody(
     'alertBodyUpdateOverdue',
     'alertBodyUnpairedByParentPin',
     'alertBodyParentPinSet',
+    'alertBodyPreciseLocationOff',
     'alertBodyDevicePinReset',
     'alertBodyDevicePinResetRefused',
     'alertBodyUnlockedByParentPin',
@@ -308,6 +318,9 @@ String formatGeneralAlertBody(
     case 'alertBodyParentPinSet':
       final childName = stringParam('childName');
       if (childName.isNotEmpty) return l10n.alertBodyParentPinSet(firstStrongIsolate(childName));
+    case 'alertBodyPreciseLocationOff':
+      final childName = stringParam('childName');
+      if (childName.isNotEmpty) return l10n.alertBodyPreciseLocationOff(firstStrongIsolate(childName));
     case 'alertBodyUnlockedByParentPin':
       final model = stringParam('model');
       if (model.isNotEmpty) return l10n.alertBodyUnlockedByParentPin(isolateDeviceLabel(model));
@@ -350,6 +363,15 @@ String formatGeneralAlertBody(
       if (who.isNotEmpty && child.isNotEmpty) {
         return l10n.alertBodyProtectionEnded(firstStrongIsolate(who), firstStrongIsolate(child));
       }
+    case 'alertBodyConsentWithdrawn':
+      final who = stringParam('who');
+      final child = stringParam('childName');
+      if (who.isNotEmpty && child.isNotEmpty) {
+        return l10n.alertBodyConsentWithdrawn(firstStrongIsolate(who), firstStrongIsolate(child));
+      }
+    case 'alertBodyConsentWithdrawnNoName':
+      final child = stringParam('childName');
+      if (child.isNotEmpty) return l10n.alertBodyConsentWithdrawnNoName(firstStrongIsolate(child));
     case 'alertBodyTimeZoneEnded':
       final child = stringParam('child');
       if (child.isNotEmpty) return l10n.alertBodyTimeZoneEnded(firstStrongIsolate(child));
@@ -423,7 +445,7 @@ String formatGeneralAlertBody(
     case 'alertBodyTamper':
       return l10n.alertBodyTamper;
     case 'alertBodyAgentUpdated':
-      return l10n.alertBodyAgentUpdated;
+      return l10n.agentUpdatedBody(alert.metadata['build']);
     // #1108: every parent is told, the one who sent it included.
     case 'alertBodyDevicePinReset' || 'alertBodyDevicePinResetRefused':
       final who = stringParam('who');
@@ -435,6 +457,9 @@ String formatGeneralAlertBody(
             ? l10n.alertBodyDevicePinReset(by, phone)
             : l10n.alertBodyDevicePinResetRefused(by, phone);
       }
+    case 'alertBodyAfterRestoreCheckSettings':
+      final afterRestore = afterRestoreBody(params, l10n, localeName, use24Hour: use24Hour);
+      if (afterRestore != null) return afterRestore;
     case 'alertBodyDeviceReplaced':
       final newModel = stringParam('newModel');
       if (newModel.isNotEmpty) {
@@ -476,7 +501,10 @@ String formatGeneralAlertBody(
     case 'alertBodyUpdateBlocked':
     case null when alert.category == 'update_declined' &&
         alert.metadata['type'] == 'update_blocked':
-      return l10n.blockedUpdateBody(alert.metadata['reason']);
+      return l10n.blockedUpdateBody(
+        alert.metadata['reason'],
+        targetBuild: alert.metadata['targetBuild'],
+      );
     case 'alertBodyUnknownContact':
       return l10n.alertBodyUnknownContact;
     case 'alertBodyRingGeneric':
@@ -577,11 +605,13 @@ String formatAlertLocalTime(
   DateTime at, {
   required AppLocalizations l10n,
   required String localeName,
+  required bool use24Hour,
   DateTime? now,
   bool sent = false,
 }) {
   final when =
-      formatAlertDetailTime(at, l10n: l10n, localeName: localeName, now: now);
+      formatAlertDetailTime(at,
+          l10n: l10n, localeName: localeName, use24Hour: use24Hour, now: now);
   return sent ? l10n.alertDetailSent(when) : l10n.alertDetailRecorded(when);
 }
 
@@ -721,10 +751,29 @@ class _AlertDetailScreenState extends ConsumerState<AlertDetailScreen> {
   /// detail screen stays mounted so a subsequent loading/error/stale reload never
   /// regresses back to an older `initialAlert` snapshot.
   Alert? _retainedSocialAlert;
+  Alert? _retainedBlockedAlert;
+  AlertsNetworkEpoch? _openedReadEpoch;
+  int _openedAtReadSeq = 0;
+
+  void _captureReadBaseline() {
+    final epoch = ref.read(alertsNetworkEpochProvider);
+    _openedReadEpoch = epoch;
+    _openedAtReadSeq = epoch.current;
+  }
+
+  bool _isPostOpenFreshLookup(AlertLookupResult result) =>
+      result.readProvenance?.isPostOpenNetworkRead(
+        openedEpoch: _openedReadEpoch,
+        openedAtSeq: _openedAtReadSeq,
+        currentSessionGeneration:
+            ref.read(sessionScopeControllerProvider).generation,
+      ) ??
+      false;
 
   @override
   void initState() {
     super.initState();
+    _captureReadBaseline();
     final opened = widget.initialAlert;
     if (opened != null) noteAlertsSeen([opened]);
   }
@@ -737,6 +786,43 @@ class _AlertDetailScreenState extends ConsumerState<AlertDetailScreen> {
         widget.initialAlert?.childId != oldWidget.initialAlert?.childId ||
         widget.initialAlert?.category != oldWidget.initialAlert?.category) {
       _retainedSocialAlert = null;
+      _retainedBlockedAlert = null;
+      _captureReadBaseline();
+    } else {
+      final next = widget.initialAlert;
+      if (next != null && isGroupedBlockedAlert(next)) {
+        final changedSnapshot = !identical(next, oldWidget.initialAlert);
+        final nextWithheld = next.metadata['siteNameWithheld'] == true;
+        final nextDeleted = next.metadata['siteNameDeleted'] == true;
+        final prevWithheld =
+            oldWidget.initialAlert?.metadata['siteNameWithheld'] == true;
+        final prevDeleted =
+            oldWidget.initialAlert?.metadata['siteNameDeleted'] == true;
+        final retainedWasWithheld =
+            _retainedBlockedAlert?.metadata['siteNameWithheld'] == true;
+        final retainedWasDeleted =
+            _retainedBlockedAlert?.metadata['siteNameDeleted'] == true;
+        final becameWithheld = nextWithheld &&
+            (!prevWithheld ||
+                (changedSnapshot &&
+                    _retainedBlockedAlert != null &&
+                    !retainedWasWithheld));
+        final becameDeleted = nextDeleted &&
+            (!prevDeleted ||
+                (changedSnapshot &&
+                    _retainedBlockedAlert != null &&
+                    !retainedWasDeleted));
+        if (becameWithheld) {
+          _captureReadBaseline();
+        }
+        if ((becameWithheld || becameDeleted) && _retainedBlockedAlert != null) {
+          _retainedBlockedAlert = selectFresherBlockedAlert(
+            _retainedBlockedAlert!,
+            next,
+            allowWithheldRestore: false,
+          );
+        }
+      }
     }
   }
 
@@ -781,57 +867,94 @@ class _AlertDetailScreenState extends ConsumerState<AlertDetailScreen> {
         ),
       );
     } else if (initial != null &&
-        initial.category != 'app_blocked' &&
+        !isGroupedBlockedAlertCategory(initial.category) &&
         !isFlaggedSearchAlert(initial)) {
       alertAsync = AsyncValue<AlertLookupResult>.data(
         AlertLookupResult.found(initial),
       );
-    } else {
-      alertAsync = remoteAlert.when(
-        data: (result) {
-          if (initial == null &&
-              result.status == AlertLookupStatus.found &&
-              result.alert != null &&
-              isSocialAlertCategory(result.alert!.category)) {
-            final baseline = _retainedSocialAlert ?? result.alert!;
-            final selected = selectFreshSocialAlert(
-              baseline: baseline,
-              candidate: result.alert,
-              alertId: widget.alertId,
+    } else if (remoteAlert.hasError) {
+      final error = remoteAlert.error!;
+      final stackTrace = remoteAlert.stackTrace ?? StackTrace.current;
+      final dioError = error;
+      if (dioError is DioException &&
+          ReadPermissionRequired.from(dioError) != null) {
+        alertAsync = AsyncValue<AlertLookupResult>.error(error, stackTrace);
+      } else {
+        final fallback =
+            _retainedSocialAlert ?? _retainedBlockedAlert ?? initial;
+        alertAsync = fallback == null
+            ? AsyncValue<AlertLookupResult>.error(error, stackTrace)
+            : AsyncValue<AlertLookupResult>.data(
+                AlertLookupResult.found(fallback),
+              );
+      }
+    } else if (remoteAlert.isLoading) {
+      final fallback =
+          _retainedSocialAlert ?? _retainedBlockedAlert ?? initial;
+      alertAsync = fallback == null
+          ? const AsyncValue<AlertLookupResult>.loading()
+          : AsyncValue<AlertLookupResult>.data(
+              AlertLookupResult.found(fallback),
             );
-            _retainedSocialAlert = selected;
-            return AsyncValue<AlertLookupResult>.data(
-              AlertLookupResult.found(selected),
-            );
-          }
-          if (initial == null && _retainedSocialAlert != null) {
-            return AsyncValue<AlertLookupResult>.data(
-              AlertLookupResult.found(_retainedSocialAlert!),
-            );
-          }
-          return AsyncValue<AlertLookupResult>.data(
+    } else if (remoteAlert.hasValue) {
+      final result = remoteAlert.requireValue;
+      if (initial == null &&
+          result.status == AlertLookupStatus.found &&
+          result.alert != null &&
+          isSocialAlertCategory(result.alert!.category)) {
+        final baseline = _retainedSocialAlert ?? result.alert!;
+        final selected = selectFreshSocialAlert(
+          baseline: baseline,
+          candidate: result.alert,
+          alertId: widget.alertId,
+        );
+        _retainedSocialAlert = selected;
+        alertAsync = AsyncValue<AlertLookupResult>.data(
+          AlertLookupResult.found(selected),
+        );
+      } else if (initial == null && _retainedSocialAlert != null) {
+        alertAsync = AsyncValue<AlertLookupResult>.data(
+          AlertLookupResult.found(_retainedSocialAlert!),
+        );
+      } else {
+        final blockedBaseline = _retainedBlockedAlert ??
+            (initial != null && isGroupedBlockedAlert(initial)
+                ? initial
+                : null);
+        if (result.status == AlertLookupStatus.found &&
+            result.alert != null &&
+            isGroupedBlockedAlert(result.alert!)) {
+          final selected = blockedBaseline != null
+              ? selectFresherBlockedAlert(
+                  blockedBaseline,
+                  result.alert,
+                  allowWithheldRestore: _isPostOpenFreshLookup(result),
+                )
+              : result.alert!;
+          _retainedBlockedAlert = selected;
+          alertAsync = AsyncValue<AlertLookupResult>.data(
+            AlertLookupResult.found(selected),
+          );
+        } else if (blockedBaseline != null) {
+          alertAsync = AsyncValue<AlertLookupResult>.data(
+            AlertLookupResult.found(blockedBaseline),
+          );
+        } else {
+          alertAsync = AsyncValue<AlertLookupResult>.data(
             initial != null && result.status != AlertLookupStatus.found
                 ? AlertLookupResult.found(initial)
                 : result,
           );
-        },
-        loading: () {
-          final fallback = _retainedSocialAlert ?? initial;
-          return fallback == null
-              ? const AsyncValue<AlertLookupResult>.loading()
-              : AsyncValue<AlertLookupResult>.data(
-                  AlertLookupResult.found(fallback),
-                );
-        },
-        error: (error, stackTrace) {
-          final fallback = _retainedSocialAlert ?? initial;
-          return fallback == null
-              ? AsyncValue<AlertLookupResult>.error(error, stackTrace)
-              : AsyncValue<AlertLookupResult>.data(
-                  AlertLookupResult.found(fallback),
-                );
-        },
-      );
+        }
+      }
+    } else {
+      final fallback =
+          _retainedSocialAlert ?? _retainedBlockedAlert ?? initial;
+      alertAsync = fallback == null
+          ? const AsyncValue<AlertLookupResult>.loading()
+          : AsyncValue<AlertLookupResult>.data(
+              AlertLookupResult.found(fallback),
+            );
     }
 
     void openAllAlerts() {
@@ -1051,8 +1174,7 @@ class _SocialAlertDetailBodyState
     final latestAt = alert.effectiveTimestamp;
     final latestClock = latestAt == null
         ? ''
-        : ltrIsolate(normalizeDigits(
-            DateFormat('HH:mm', 'en').format(latestAt.toLocal())));
+        : phoneClockLabel(context, latestAt);
     final contactName = alert.socialContactName;
     final contactDisplay = contactName != null
         ? firstStrongIsolate(contactName)
@@ -1090,12 +1212,14 @@ class _SocialAlertDetailBodyState
             ?.where((event) => event.id == concernId)
             .firstOrNull;
     final flaggedDirection = alertFlaggedDirection(alert, flaggedEvent);
+    final senderIsService = alertSenderIsService(alert, flaggedEvent);
     final senderLine = alert.isContentSocialAlert
         ? (contactName != null ? firstStrongIsolate(contactName) : null)
         : socialContactHeaderLine(l10n, flaggedDirection, contactDisplay);
-    // #1297: a card only where the category has a dedicated one; routine alerts get none.
-    final coachCard =
-        coachCardForAlert(alert.category, concernTypes, flaggedDirection);
+    // #1297 / #1575: a card only where the category has a dedicated one, and hidden for
+    // non-protected concerns from a reported service sender.
+    final coachCard = coachCardForAlert(
+        alert.category, concernTypes, flaggedDirection, senderIsService, alert.severity);
 
     return ListView(
       key: const ValueKey('alertDetailScroll'),
@@ -1127,26 +1251,20 @@ class _SocialAlertDetailBodyState
             runSpacing: AppSpace.xs,
             children: [
               if (appLabel != null)
-                Chip(
+                WholeNameChip(
+                  ltrIsolate(appLabel),
                   key: const ValueKey('alertDetailAppChip'),
-                  visualDensity: VisualDensity.compact,
-                  materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                  avatar: Icon(socialAppIcon(appKey), size: 16),
-                  label: Text(ltrIsolate(appLabel)),
+                  icon: socialAppIcon(appKey),
                 ),
               for (final tag in concernTypes)
-                Chip(
+                WholeNameChip(
+                  l10n.searchRiskCategory(tag),
                   key: ValueKey('alertDetailConcern-$tag'),
-                  visualDensity: VisualDensity.compact,
-                  materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                  backgroundColor: sevDot.withValues(alpha: 0.14),
+                  color: sevDot.withValues(alpha: 0.14),
                   side: BorderSide(color: sevDot.withValues(alpha: 0.4)),
-                  label: Text(
-                    l10n.searchRiskCategory(tag),
-                    style: theme.textTheme.labelMedium?.copyWith(
-                      color: sevText,
-                      fontWeight: FontWeight.w600,
-                    ),
+                  style: theme.textTheme.labelMedium?.copyWith(
+                    color: sevText,
+                    fontWeight: FontWeight.w600,
                   ),
                 ),
             ],
@@ -1195,6 +1313,7 @@ class _SocialAlertDetailBodyState
               alert.createdAt!,
               l10n: l10n,
               localeName: context.localeName,
+              use24Hour: MediaQuery.alwaysUse24HourFormatOf(context),
               now: nowProvider?.call(),
             ),
             key: const ValueKey('alertDetailTime'),
@@ -1533,6 +1652,7 @@ class _GeneralAlertDetailBody extends ConsumerWidget {
             alert,
             l10n: l10n,
             localeName: context.localeName,
+            use24Hour: MediaQuery.alwaysUse24HourFormatOf(context),
             now: nowProvider?.call(),
             // #1066: the real name only — an unknown child must take the Bureau's NoName line
             // rather than read "on Your child's phone" inside the named sentence.
@@ -1540,6 +1660,7 @@ class _GeneralAlertDetailBody extends ConsumerWidget {
             viewerIsOwner: overview?.parent.role == 'owner',
           );
     final onlyInEnglish = isAlertTextOnlyInEnglish(alert, body, context.localeName);
+    final blockedAttemptLine = blockedAttemptCountLine(context, alert);
     final latestEventId = socialVoteEventId(alert);
     final voteEvents = latestEventId == null
         ? const AsyncData<List<SocialConcernEvent>>([])
@@ -1596,7 +1717,11 @@ class _GeneralAlertDetailBody extends ConsumerWidget {
         ],
         if (alert.createdAt != null) ...[
           Text(
-            isTimeRequest
+            sosPressedText(alert,
+                    l10n: l10n,
+                    use24Hour: MediaQuery.alwaysUse24HourFormatOf(context),
+                    now: nowProvider?.call()) ??
+                (isTimeRequest
                 ? l10n.alertDetailSent(l10n.alertAtTime(
                     formatTimeRequestTimestamp(
                       context,
@@ -1609,12 +1734,26 @@ class _GeneralAlertDetailBody extends ConsumerWidget {
                     alert.createdAt!,
                     l10n: l10n,
                     localeName: context.localeName,
+                    use24Hour: MediaQuery.alwaysUse24HourFormatOf(context),
                     now: nowProvider?.call(),
                     sent: isAccessRequestAlert(alert),
-                  ),
+                  )),
             key: const ValueKey('alertDetailTime'),
             style: theme.textTheme.bodySmall
                 ?.copyWith(color: tokens.onSurfaceVariant),
+          ),
+          SizedBox(
+            height: blockedAttemptLine != null ? AppSpace.xs : AppSpace.md,
+          ),
+        ],
+        if (blockedAttemptLine != null) ...[
+          Text(
+            blockedAttemptLine,
+            key: const ValueKey('alertDetailAttemptCount'),
+            style: theme.textTheme.bodyMedium?.copyWith(
+              color: tokens.onSurfaceVariant,
+              fontWeight: FontWeight.w600,
+            ),
           ),
           const SizedBox(height: AppSpace.md),
         ],
@@ -1629,10 +1768,22 @@ class _GeneralAlertDetailBody extends ConsumerWidget {
             ),
           ] else
             Text(
-              body,
+              withCrossingTime(context, alert, body, now: nowProvider?.call()),
               key: const ValueKey('alertDetailBody'),
               style: theme.textTheme.bodyLarge,
             ),
+          const SizedBox(height: AppSpace.md),
+        ],
+        if (alert.category == afterRestoreCategory) ...[
+          FilledButton(
+            key: const ValueKey('alertDetailCheckSettings'),
+            // Rules, dates of birth and pairing are on the child's page. With several children Home lists them.
+            onPressed: () {
+              final children = overview?.children ?? const <Child>[];
+              children.length == 1 ? context.push('/child/${children.single.id}') : context.go('/');
+            },
+            child: Text(l10n.alertAfterRestoreButton),
+          ),
           const SizedBox(height: AppSpace.md),
         ],
         // #2248: the time that was chosen with the PIN. An older server sends no `openUntil`.
@@ -1752,6 +1903,10 @@ class _GeneralAlertDetailBody extends ConsumerWidget {
                 ?.copyWith(color: theme.colorScheme.error),
           ),
           const SizedBox(height: AppSpace.lg),
+        ],
+        if (isNewAppAlert(alert)) ...[
+          NewAppActions(key: ValueKey('newApp-${alert.id}'), alert: alert),
+          const SizedBox(height: AppSpace.md),
         ],
         if (footerReady &&
             !isAccessRequestAlert(alert) &&

@@ -75,8 +75,11 @@ class DataClearedClaimWiringTest {
 
     @Test
     fun `a failed secure write starts nothing and never caches a pairing`() {
-        val onSuccess = pairing.substringAfter("result.onSuccess { pairing ->").substringBefore("}.onFailure")
-        val saveIf = onSuccess.indexOf("if (settings.savePairing(")
+        // The save is the last word of the block that says whether the pairing was saved.
+        val asked = pairing.substringAfter("val saved = com.familyshield.agent.security.AlertPairing").substringBefore("pairing to saved")
+        assertTrue("saved is what savePairing says", Regex("settings\\.savePairing\\([^)]*\\)\\s*}\\s*$").containsMatchIn(asked))
+        val onSuccess = pairing.substringAfter("result.onSuccess { (pairing, saved) ->").substringBefore("}.onFailure")
+        val saveIf = onSuccess.indexOf("if (saved) {")
         val start = onSuccess.indexOf("startAgent()")
         assertTrue("the claim result must be gated on the save", saveIf >= 0)
         assertTrue(

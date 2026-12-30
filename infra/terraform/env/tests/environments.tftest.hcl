@@ -306,6 +306,27 @@ run "staging_with_waf_and_audit_logs" {
     condition     = length(aws_sns_topic.alarms) == 0 && length(aws_cloudwatch_metric_alarm.this) == 0
     error_message = "turning on the WAF and logs must not turn on staging's production alarms"
   }
+  assert {
+    condition = (
+      one([for r in aws_wafv2_web_acl.api[0].rule : one(r.rule_label).name if r.name == "pairing-code" && length(r.action[0].count) == 1]) == "pairing-code" &&
+      one([for r in aws_wafv2_web_acl.api[0].rule : one(one(r.statement).byte_match_statement).search_string if r.name == "pairing-code"]) == "/v1/devices/pair/" &&
+      one([for r in aws_wafv2_web_acl.api[0].rule : one(one(r.statement).byte_match_statement).positional_constraint if r.name == "pairing-code"]) == "STARTS_WITH" &&
+      one([for r in aws_wafv2_web_acl.api[0].rule : length(one(one(one(r.statement).byte_match_statement).field_to_match).uri_path) if r.name == "pairing-code"]) == 1 &&
+      one([for r in aws_wafv2_web_acl.api[0].rule : one(r.visibility_config).sampled_requests_enabled if r.name == "pairing-code"]) == false &&
+      one([for r in aws_wafv2_web_acl.api[0].rule : toset([for t in one(one(r.statement).byte_match_statement).text_transformation : "${t.priority} ${t.type}"]) if r.name == "pairing-code"]) == toset(["0 URL_DECODE", "1 LOWERCASE"])
+    )
+    error_message = "every way to write a pairing address must get the mark, and the mark must refuse nothing"
+  }
+  assert {
+    condition = (
+      one(aws_wafv2_web_acl_logging_configuration.api[0].logging_filter).default_behavior == "KEEP" &&
+      one(one(aws_wafv2_web_acl_logging_configuration.api[0].logging_filter).filter).behavior == "DROP" &&
+      one(one(aws_wafv2_web_acl_logging_configuration.api[0].logging_filter).filter).requirement == "MEETS_ALL" &&
+      flatten([for c in one(one(aws_wafv2_web_acl_logging_configuration.api[0].logging_filter).filter).condition : c.action_condition[*].action]) == ["ALLOW"] &&
+      one(flatten([for c in one(one(aws_wafv2_web_acl_logging_configuration.api[0].logging_filter).filter).condition : c.label_name_condition[*].label_name])) == "awswaf:${data.aws_caller_identity.current.account_id}:webacl:${aws_wafv2_web_acl.api[0].name}:pairing-code"
+    )
+    error_message = "the log must leave out allowed pairing requests and nothing else"
+  }
 }
 
 run "armed_qa_analyzer_plans_only_the_private_scoped_route" {
@@ -877,6 +898,131 @@ run "v11b_slot_serving_r14b_reads_and_preloads_the_override_key" {
   }
 }
 
+run "an_extra_read_key_changes_only_the_read_policy" {
+  command = plan
+
+  variables {
+    api_image           = "example/api:test"
+    allowed_account_ids = [format("%012d", 0)]
+    staging_qa_model_archives = {
+      v9_sha256         = sha256("archive-nine")
+      v9b_sha256        = sha256("archive-nine-b")
+      v11_sha256        = sha256("archive-eleven")
+      v11b_sha256       = sha256("archive-r14b")
+      allow_read        = true
+      v9_model_sha256   = sha256("weights-nine")
+      v9b_model_sha256  = sha256("weights-nine-b")
+      v11_model_sha256  = sha256("weights-eleven")
+      v11b_model_sha256 = sha256("weights-r14b")
+      thresholds_sha256 = sha256("thresholds")
+      s3_keys = {
+        v11b = "own-model/r14b.tar.gz"
+      }
+      extra_read_keys = ["own-model/r19frs2.tar.gz"]
+    }
+    staging_qa_analyzer = {
+      armed                     = true
+      allow_synthetic_pair_text = true
+      engine                    = "own"
+      image_digest              = "sha256:${sha256("qa-image")}"
+      frankfurt_vpc_cidr        = format("%d.%d.%d.%d/%d", 10, 40, 0, 0, 24)
+      prompt_secret_arn         = format("arn:aws:secretsmanager:eu-north-1:%012d:secret:test-prompt", 0)
+      approval_secret_arn       = format("arn:aws:secretsmanager:eu-north-1:%012d:secret:test-approval", 0)
+      pairing_secret_arn        = format("arn:aws:secretsmanager:eu-north-1:%012d:secret:test-pairing", 0)
+    }
+  }
+
+  override_resource {
+    target          = aws_vpc_endpoint.staging_qa_bedrock[0]
+    override_during = plan
+
+    values = {
+      id = "vpce-test"
+      dns_entry = [{
+        dns_name       = "vpce-0123456789abcdef0-osratest.bedrock-runtime.eu-central-1.vpce.amazonaws.com"
+        hosted_zone_id = "ZTEST"
+      }]
+    }
+  }
+
+  override_resource {
+    target          = aws_iam_role.staging_qa_analyzer_task[0]
+    override_during = plan
+
+    values = {
+      arn = "arn:aws:iam::000000000000:role/test-analyzer-task"
+    }
+  }
+
+  # Mutant: an extra file that takes a slot, or is preloaded, changes the container.
+  assert {
+    condition = alltrue([
+      for pair in [
+        ["OSRA_OWN_MODEL_V11B_S3_KEY", "own-model/r14b.tar.gz"],
+        ["OSRA_OWN_MODEL_PRELOAD_TAGS", "v11,v11b,v9,v9b"],
+      ] : one([for item in jsondecode(aws_ecs_task_definition.staging_qa_analyzer[0].container_definitions)[0].environment : item.value if item.name == pair[0]]) == pair[1]
+    ]) && !strcontains(aws_ecs_task_definition.staging_qa_analyzer[0].container_definitions, "r19frs2")
+    error_message = "An extra read key must not reach the container."
+  }
+
+  # Mutant: replacing a slot's file, a wildcard, or a second action.
+  assert {
+    condition = (
+      length(jsondecode(aws_iam_role_policy.staging_model_archive_read[0].policy).Statement) == 1 &&
+      jsondecode(aws_iam_role_policy.staging_model_archive_read[0].policy).Statement[0].Action == ["s3:GetObject"] &&
+      jsondecode(aws_iam_role_policy.staging_model_archive_read[0].policy).Statement[0].Resource == [
+        for key in ["v11", "r14b", "v9", "v9b", "r19frs2"] : "${local.staging_model_bucket_arn}/own-model/${key}.tar.gz"
+      ]
+    )
+    error_message = "An extra read key must be added behind the slots' files, as one full name."
+  }
+}
+
+run "an_extra_read_key_with_a_wildcard_fails_plan" {
+  command = plan
+
+  variables {
+    api_image           = "example/api:test"
+    allowed_account_ids = [format("%012d", 0)]
+    staging_qa_model_archives = {
+      v9b_sha256      = sha256("archive-nine-b")
+      extra_read_keys = ["own-model/*"]
+    }
+  }
+
+  expect_failures = [var.staging_qa_model_archives]
+}
+
+run "an_extra_read_key_outside_own_model_fails_plan" {
+  command = plan
+
+  variables {
+    api_image           = "example/api:test"
+    allowed_account_ids = [format("%012d", 0)]
+    staging_qa_model_archives = {
+      v9b_sha256      = sha256("archive-nine-b")
+      extra_read_keys = ["eval/r19fr/s2/model.tar.gz"]
+    }
+  }
+
+  expect_failures = [var.staging_qa_model_archives]
+}
+
+run "an_extra_read_key_named_twice_fails_plan" {
+  command = plan
+
+  variables {
+    api_image           = "example/api:test"
+    allowed_account_ids = [format("%012d", 0)]
+    staging_qa_model_archives = {
+      v9b_sha256      = sha256("archive-nine-b")
+      extra_read_keys = ["own-model/r19frs2.tar.gz", "own-model/r19frs2.tar.gz"]
+    }
+  }
+
+  expect_failures = [var.staging_qa_model_archives]
+}
+
 run "s3_keys_override_for_an_unpinned_slot_fails_plan" {
   command = plan
 
@@ -1178,6 +1324,14 @@ run "production_settings" {
     condition     = length(aws_cloudwatch_metric_alarm.redis_memory) == 2 && length(aws_cloudwatch_metric_alarm.this) == 10
     error_message = "production needs a memory alarm per cache node, the eight service alarms and the two e-mail reputation alarms"
   }
+  # Either node can be the primary, and one that is out of credits slows every request (drill of 29 Dec 2026, #1501).
+  assert {
+    condition = (length(aws_cloudwatch_metric_alarm.redis_cpu_credits) == 2
+      && alltrue([for a in aws_cloudwatch_metric_alarm.redis_cpu_credits : a.metric_name == "CPUCreditBalance" && a.comparison_operator == "LessThanThreshold" && length(a.alarm_actions) == 1])
+      && alltrue([for a in aws_cloudwatch_metric_alarm.redis_cpu_credits : a.statistic == "Minimum" && a.threshold == 30 && a.period == 300 && a.evaluation_periods == 3])
+    && length(distinct([for a in aws_cloudwatch_metric_alarm.redis_cpu_credits : a.dimensions.CacheClusterId])) == 2)
+    error_message = "production needs an alarm per burstable cache node when its lowest CPU credit balance stays under 30 for three five-minute readings, sent to the alarm topic"
+  }
   assert {
     condition     = length(aws_wafv2_web_acl_association.api) == 1 && length(aws_sns_topic_subscription.alarms_email) == 1
     error_message = "production needs the WAF on the ALB and the alarm e-mail subscription"
@@ -1233,6 +1387,14 @@ run "production_settings" {
   assert {
     condition     = length(aws_ecs_task_definition.db_admin) == 1 && strcontains(local.db_admin_script, "sslaccept=strict&sslcert=/app/certs/rds-eu-central-1-rsa2048-g1.pem") && !strcontains(local.db_admin_script, "rds-global-bundle.pem") && !strcontains(local.db_admin_script, "verify-full")
     error_message = "the db-admin task must exist and connect with Prisma's verifying TLS form against the single eu-central-1 RDS root (#919)"
+  }
+  assert {
+    condition     = one([for x in jsondecode(aws_ecs_task_definition.db_admin[0].container_definitions)[0].environment : x.value if x.name == "CHECKPOINT_DISABLE"]) == "1"
+    error_message = "the db-admin task must not look up Prisma's update server"
+  }
+  assert {
+    condition     = strcontains(local.db_admin_script, "&options=-c%20lock_timeout%3D5s\"\nnode_modules/.bin/prisma migrate deploy")
+    error_message = "a migration must give up on a held table after 5 seconds"
   }
   assert {
     condition     = [for x in jsondecode(aws_ecs_task_definition.db_admin[0].container_definitions)[0].secrets : x.valueFrom][0] == "arn:aws:secretsmanager:eu-central-1:000000000000:secret:rds-master:password::"
@@ -2478,6 +2640,66 @@ run "environment_must_be_staging_or_production" {
 
 # --- Load-test stack (loadtest/README.md, plan of 27 Nov 2026) ---------------------------------------------------
 
+# Staging with nothing optional on: its base makes no service credential (#637).
+run "minimal_staging_says_it_has_no_service_credential" {
+  command = apply
+
+  variables {
+    api_image = "example/api:test"
+  }
+
+  override_data {
+    target = data.terraform_remote_state.base
+    values = {
+      outputs = {
+        certificate_arn                = "arn:aws:acm:eu-central-1:000000000000:certificate/test"
+        domain_name                    = "api.example.test"
+        hosted_zone_id                 = "ZTEST"
+        execution_role_arn             = "arn:aws:iam::000000000000:role/test-execution"
+        api_task_role_arn              = "arn:aws:iam::000000000000:role/osra-production-api-task"
+        database_url_secret_arn        = "arn:aws:secretsmanager:eu-central-1:000000000000:secret:db"
+        jwt_secret_arn                 = "arn:aws:secretsmanager:eu-central-1:000000000000:secret:jwt"
+        vault_key_secret_arn           = "arn:aws:secretsmanager:eu-central-1:000000000000:secret:vault"
+        demo_password_secret_arn       = "arn:aws:secretsmanager:eu-central-1:000000000000:secret:demo"
+        fcm_service_account_secret_arn = "arn:aws:secretsmanager:eu-central-1:000000000000:secret:fcm"
+        apns_key_p8_secret_arn         = "arn:aws:secretsmanager:eu-central-1:000000000000:secret:apns"
+        log_group_name                 = "/ecs/test-api"
+        internal_hmac_secret_arn       = ""
+        execution_role_name            = "test-execution"
+        api_db_password_secret_arn     = "arn:aws:secretsmanager:eu-central-1:000000000000:secret:apidb"
+        redis_url_secret_arn           = "arn:aws:secretsmanager:eu-central-1:000000000000:secret:redisurl"
+        ai_engine_repository_url       = "000000000000.dkr.ecr.eu-central-1.amazonaws.com/osra-production/ai-engine"
+        ai_release_bucket              = "osra-production-ai-releases-000000000000"
+      }
+    }
+  }
+
+  assert {
+    condition = alltrue([
+      one([for x in jsondecode(aws_ecs_task_definition.api.container_definitions)[0].environment : x.value if x.name == "OSRA_NO_SERVICE_CREDENTIAL"]) == "1",
+      !contains([for x in jsondecode(aws_ecs_task_definition.api.container_definitions)[0].secrets : x.name], "INTERNAL_HMAC_SECRET"),
+      !contains([for x in jsondecode(aws_ecs_task_definition.api.container_definitions)[0].environment : x.name], "OSRA_DEPLOYMENT_SCOPE"),
+    ])
+    error_message = "without this setting the API would refuse to start on a plain staging stack"
+  }
+}
+
+run "staging_with_a_service_credential_must_use_it" {
+  command = apply
+
+  variables {
+    api_image = "example/api:test"
+  }
+
+  assert {
+    condition = alltrue([
+      !contains([for x in jsondecode(aws_ecs_task_definition.api.container_definitions)[0].environment : x.name], "OSRA_NO_SERVICE_CREDENTIAL"),
+      contains([for x in jsondecode(aws_ecs_task_definition.api.container_definitions)[0].secrets : x.name], "INTERNAL_HMAC_SECRET"),
+    ])
+    error_message = "a stack that has the credential gets no excuse"
+  }
+}
+
 run "loadtest_mode_is_off_by_default" {
   command = apply
 
@@ -3046,6 +3268,12 @@ run "api_deployment_ceiling" {
     condition     = aws_ecs_service.api[0].deployment_maximum_percent == 150 && aws_ecs_service.api[0].deployment_minimum_healthy_percent == 100
     error_message = "the deployment ceiling comes from api_deployment_maximum_percent, and no healthy task stops early"
   }
+
+  # A new task that refuses its settings (services/api/src/lib/startSettings.ts) never gets healthy.
+  assert {
+    condition     = one(aws_ecs_service.api[0].deployment_circuit_breaker).enable && one(aws_ecs_service.api[0].deployment_circuit_breaker).rollback
+    error_message = "a deployment whose new tasks don't start goes back by itself, while the old tasks keep serving"
+  }
 }
 
 # With two tasks and 100% kept healthy, anything below 150% rounds down to no new task: the deployment would hang.
@@ -3211,12 +3439,12 @@ run "production_ai_engine_is_private_and_pinned" {
   # The whole list, so a new name fails this test until someone changes it here on purpose.
   assert {
     condition = setsubtract(aws_route53_resolver_firewall_domain_list.allowed[0].domains, [
-      aws_db_instance.main.address, aws_elasticache_replication_group.main.primary_endpoint_address,
+      "${aws_db_instance.main.address}.", "${aws_elasticache_replication_group.main.primary_endpoint_address}.",
       ]) == toset([
-      "email.eu-central-1.amazonaws.com", "secretsmanager.eu-central-1.amazonaws.com", "logs.eu-central-1.amazonaws.com",
-      "api.ecr.eu-central-1.amazonaws.com", "000000000000.dkr.ecr.eu-central-1.amazonaws.com",
-      "prod-eu-central-1-starport-layer-bucket.s3.eu-central-1.amazonaws.com",
-      "ai.osra-production.internal", "osra-production-ai-releases-000000000000.s3.eu-central-1.amazonaws.com",
+      "email.eu-central-1.amazonaws.com.", "secretsmanager.eu-central-1.amazonaws.com.", "logs.eu-central-1.amazonaws.com.",
+      "api.ecr.eu-central-1.amazonaws.com.", "000000000000.dkr.ecr.eu-central-1.amazonaws.com.",
+      "prod-eu-central-1-starport-layer-bucket.s3.eu-central-1.amazonaws.com.",
+      "ai.osra-production.internal.", "osra-production-ai-releases-000000000000.s3.eu-central-1.amazonaws.com.",
     ])
     error_message = "with both push settings off, production may look up only the reviewed names and no push provider (ADR-0077 D1)"
   }
@@ -3225,7 +3453,7 @@ run "production_ai_engine_is_private_and_pinned" {
       aws_route53_resolver_firewall_rule.allow[0].action == "ALLOW" &&
       aws_route53_resolver_firewall_rule.block[0].action == "BLOCK" &&
       aws_route53_resolver_firewall_rule.allow[0].priority < aws_route53_resolver_firewall_rule.block[0].priority &&
-      aws_route53_resolver_firewall_domain_list.everything[0].domains == toset(["*"]) &&
+      aws_route53_resolver_firewall_domain_list.everything[0].domains == toset(["*."]) &&
       aws_route53_resolver_firewall_config.main[0].firewall_fail_open == "DISABLED" &&
       aws_route53_resolver_firewall_rule_group_association.main[0].vpc_id == aws_vpc.main.id
     )
@@ -3290,13 +3518,13 @@ run "production_dns_list_adds_google_push_only_when_on" {
 
   assert {
     condition = setsubtract(aws_route53_resolver_firewall_domain_list.allowed[0].domains, [
-      aws_db_instance.main.address, aws_elasticache_replication_group.main.primary_endpoint_address,
+      "${aws_db_instance.main.address}.", "${aws_elasticache_replication_group.main.primary_endpoint_address}.",
       ]) == toset([
-      "oauth2.googleapis.com", "fcm.googleapis.com",
-      "email.eu-central-1.amazonaws.com", "secretsmanager.eu-central-1.amazonaws.com", "logs.eu-central-1.amazonaws.com",
-      "api.ecr.eu-central-1.amazonaws.com", "000000000000.dkr.ecr.eu-central-1.amazonaws.com",
-      "prod-eu-central-1-starport-layer-bucket.s3.eu-central-1.amazonaws.com",
-      "ai.osra-production.internal", "osra-production-ai-releases-000000000000.s3.eu-central-1.amazonaws.com",
+      "oauth2.googleapis.com.", "fcm.googleapis.com.",
+      "email.eu-central-1.amazonaws.com.", "secretsmanager.eu-central-1.amazonaws.com.", "logs.eu-central-1.amazonaws.com.",
+      "api.ecr.eu-central-1.amazonaws.com.", "000000000000.dkr.ecr.eu-central-1.amazonaws.com.",
+      "prod-eu-central-1-starport-layer-bucket.s3.eu-central-1.amazonaws.com.",
+      "ai.osra-production.internal.", "osra-production-ai-releases-000000000000.s3.eu-central-1.amazonaws.com.",
     ])
     error_message = "Android push adds its two names and nothing else (ADR-0077 D1)"
   }
@@ -3353,13 +3581,13 @@ run "production_dns_list_adds_apple_push_only_when_on" {
 
   assert {
     condition = setsubtract(aws_route53_resolver_firewall_domain_list.allowed[0].domains, [
-      aws_db_instance.main.address, aws_elasticache_replication_group.main.primary_endpoint_address,
+      "${aws_db_instance.main.address}.", "${aws_elasticache_replication_group.main.primary_endpoint_address}.",
       ]) == toset([
-      "api.push.apple.com",
-      "email.eu-central-1.amazonaws.com", "secretsmanager.eu-central-1.amazonaws.com", "logs.eu-central-1.amazonaws.com",
-      "api.ecr.eu-central-1.amazonaws.com", "000000000000.dkr.ecr.eu-central-1.amazonaws.com",
-      "prod-eu-central-1-starport-layer-bucket.s3.eu-central-1.amazonaws.com",
-      "ai.osra-production.internal", "osra-production-ai-releases-000000000000.s3.eu-central-1.amazonaws.com",
+      "api.push.apple.com.",
+      "email.eu-central-1.amazonaws.com.", "secretsmanager.eu-central-1.amazonaws.com.", "logs.eu-central-1.amazonaws.com.",
+      "api.ecr.eu-central-1.amazonaws.com.", "000000000000.dkr.ecr.eu-central-1.amazonaws.com.",
+      "prod-eu-central-1-starport-layer-bucket.s3.eu-central-1.amazonaws.com.",
+      "ai.osra-production.internal.", "osra-production-ai-releases-000000000000.s3.eu-central-1.amazonaws.com.",
     ])
     error_message = "Apple push adds its own name and nothing else (ADR-0077 D1)"
   }
@@ -3489,7 +3717,7 @@ run "production_closed_exit_is_the_only_way_out" {
       aws_vpc_security_group_ingress_rule.exit_from_api[0].referenced_security_group_id == aws_security_group.api.id &&
       aws_vpc_security_group_ingress_rule.exit_from_api[0].cidr_ipv4 == null &&
       toset(aws_ecs_service.exit[0].network_configuration[0].security_groups) == toset([aws_security_group.exit[0].id]) &&
-      aws_ecs_task_definition.exit[0].task_role_arn == null &&
+      aws_ecs_task_definition.exit[0].task_role_arn == null && length(aws_iam_role.exit_task) == 0 &&
       jsondecode(aws_iam_role_policy.exit_push_keys[0].policy).Statement == [{
         Sid      = "ReadPushKeys"
         Effect   = "Allow"
@@ -3543,7 +3771,7 @@ run "production_closed_exit_is_the_only_way_out" {
   }
   assert {
     condition = (
-      contains(aws_route53_resolver_firewall_domain_list.allowed[0].domains, "exit.osra-production.internal") &&
+      contains(aws_route53_resolver_firewall_domain_list.allowed[0].domains, "exit.osra-production.internal.") &&
       length(aws_appautoscaling_scheduled_action.team_proof_ends) == 0 &&
       aws_cloudwatch_metric_alarm.exit["refused"].threshold == 0 &&
       aws_cloudwatch_metric_alarm.exit_down[0].treat_missing_data == "breaching"
@@ -3562,6 +3790,93 @@ run "production_closed_exit_is_the_only_way_out" {
   assert {
     condition     = aws_cloudwatch_metric_alarm.exit_volume["burst"].threshold == 100 && aws_cloudwatch_metric_alarm.exit_volume["hour"].threshold == 400
     error_message = "an unusual number of pushes must ring"
+  }
+}
+
+run "play_payments_go_through_the_closed_exit" {
+  command = apply
+
+  variables {
+    environment              = "production"
+    region                   = "eu-central-1"
+    api_image                = "example/api:test"
+    api_cpu                  = 1024
+    api_memory               = 2048
+    api_min_count            = 2
+    api_max_count            = 6
+    nat_gateway_count        = 2
+    closed_exit              = true
+    push_enabled             = true
+    test_plan_time           = "2027-01-05T08:00:00Z"
+    apns_enabled             = true
+    apns_key_id              = "KEY1234567"
+    apns_team_id             = "TEAM123456"
+    db_instance_class        = "db.t4g.small"
+    db_multi_az              = true
+    db_allocated_storage     = 50
+    db_max_allocated_storage = 200
+    db_backup_retention_days = 14
+    db_deletion_protection   = true
+    db_skip_final_snapshot   = false
+    db_performance_insights  = true
+    redis_num_nodes          = 2
+    redis_failover           = true
+    redis_transit_encryption = true
+    alb_deletion_protection  = true
+    waf_enabled              = true
+    alarms_enabled           = true
+    alarm_email              = "alerts@example.test"
+    alarm_email_secondary    = "oncall@example.test"
+    secrets_out_of_band      = true
+    audit_logs_enabled       = true
+    db_customer_kms_key      = true
+    backup_copy_account_id   = "111111111111"
+    backup_copy_vault_arn    = "arn:aws:backup:eu-west-1:111111111111:backup-vault:osra-production-copy"
+    cors_origin              = "https://app.example.test"
+    allowed_account_ids      = ["000000000000"]
+    assume_role_arn          = "arn:aws:iam::000000000000:role/test-deploy"
+    ai_engine = {
+      image_digest           = "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      release                = "release-test.json"
+      release_sha256         = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+      approval_sha256        = "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"
+      serving_config_sha256  = "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+      accepted_config_sha256 = ["dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd", "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"]
+    }
+    play_billing = {
+      wif_provider               = "projects/123456789/locations/global/workloadIdentityPools/osra-production/providers/aws"
+      service_account_email      = "play-billing@osra-test.iam.gserviceaccount.com"
+      rtdn_audience              = "https://api.example.com/v1/billing/google/rtdn"
+      rtdn_service_account_email = "play-push@osra-test.iam.gserviceaccount.com"
+    }
+  }
+
+  assert {
+    condition = (
+      aws_iam_role.exit_task[0].name == "osra-production-exit" &&
+      aws_ecs_task_definition.exit[0].task_role_arn == aws_iam_role.exit_task[0].arn &&
+      output.play_billing_role_arn == aws_iam_role.exit_task[0].arn &&
+      length(aws_iam_role.api_billing) == 0 &&
+      aws_ecs_task_definition.api.task_role_arn == "arn:aws:iam::000000000000:role/osra-production-api-task"
+    )
+    error_message = "Google must recognise the exit's own role, and the API keeps its one reviewed role (#637)"
+  }
+  assert {
+    condition = (
+      toset([for x in jsondecode(aws_ecs_task_definition.exit[0].container_definitions)[0].environment : x.name if startswith(x.name, "PLAY_")]) == toset(["PLAY_PACKAGE_NAME", "PLAY_WIF_PROVIDER", "PLAY_SERVICE_ACCOUNT_EMAIL"]) &&
+      toset([for x in jsondecode(aws_ecs_task_definition.api.container_definitions)[0].environment : x.name if startswith(x.name, "PLAY_")]) == toset(["PLAY_PACKAGE_NAME", "PLAY_RTDN_AUDIENCE", "PLAY_RTDN_SERVICE_ACCOUNT_EMAIL"])
+    )
+    error_message = "the exit signs in to Google; the API knows only that Play is on and who sends its notices"
+  }
+  assert {
+    condition = (
+      toset([for d in aws_route53_resolver_firewall_domain_list.allowed[0].domains : d if endswith(d, "googleapis.com.")]) == toset([
+        "oauth2.googleapis.com.", "fcm.googleapis.com.",
+        "sts.googleapis.com.", "iamcredentials.googleapis.com.", "androidpublisher.googleapis.com.", "www.googleapis.com.",
+      ]) &&
+      aws_cloudwatch_metric_alarm.exit["billing"].threshold == 0
+    )
+    error_message = "Play adds four reviewed names, and a question that Google does not answer rings"
   }
 }
 
@@ -3610,6 +3925,33 @@ run "closed_exit_needs_the_private_aws_endpoints" {
   }
 
   expect_failures = [var.closed_exit]
+}
+
+run "staging_cache_credit_alarm_tells_nobody" {
+  command = plan
+
+  variables {
+    api_image = "example/api:test"
+  }
+
+  assert {
+    condition     = length(aws_cloudwatch_metric_alarm.redis_cpu_credits) == 1 && length(coalesce(aws_cloudwatch_metric_alarm.redis_cpu_credits[0].alarm_actions, [])) == 0
+    error_message = "staging has one alarm on low CPU credits, for its one cache node, and it sends nothing"
+  }
+}
+
+run "a_cache_node_without_credits_has_no_credit_alarm" {
+  command = plan
+
+  variables {
+    api_image       = "example/api:test"
+    redis_node_type = "cache.m7g.large"
+  }
+
+  assert {
+    condition     = length(aws_cloudwatch_metric_alarm.redis_cpu_credits) == 0
+    error_message = "a cache node that is not burstable has no CPU credits, so there is nothing to watch"
+  }
 }
 
 run "staging_has_no_closed_exit" {
@@ -3822,4 +4164,193 @@ run "role_upper_limit_needs_a_policy_name" {
     permissions_boundary_arn = "arn:aws:iam::000000000000:policy/team/"
   }
   expect_failures = [var.permissions_boundary_arn]
+}
+
+run "restore_record_works_behind_the_closed_exit" {
+  command = apply
+
+  override_data {
+    target = data.terraform_remote_state.base
+    values = {
+      outputs = {
+        certificate_arn                = "arn:aws:acm:eu-central-1:000000000000:certificate/test"
+        domain_name                    = "api.example.test"
+        hosted_zone_id                 = "ZTEST"
+        execution_role_arn             = "arn:aws:iam::000000000000:role/test-execution"
+        api_task_role_arn              = "arn:aws:iam::000000000000:role/osra-production-api-task"
+        database_url_secret_arn        = "arn:aws:secretsmanager:eu-central-1:000000000000:secret:db"
+        jwt_secret_arn                 = "arn:aws:secretsmanager:eu-central-1:000000000000:secret:jwt"
+        vault_key_secret_arn           = "arn:aws:secretsmanager:eu-central-1:000000000000:secret:vault"
+        demo_password_secret_arn       = "arn:aws:secretsmanager:eu-central-1:000000000000:secret:demo"
+        fcm_service_account_secret_arn = "arn:aws:secretsmanager:eu-central-1:000000000000:secret:fcm"
+        apns_key_p8_secret_arn         = "arn:aws:secretsmanager:eu-central-1:000000000000:secret:apns"
+        log_group_name                 = "/ecs/test-api"
+        internal_hmac_secret_arn       = "arn:aws:secretsmanager:eu-central-1:000000000000:secret:hmac"
+        execution_role_name            = "test-execution"
+        api_db_password_secret_arn     = "arn:aws:secretsmanager:eu-central-1:000000000000:secret:apidb"
+        redis_url_secret_arn           = "arn:aws:secretsmanager:eu-central-1:000000000000:secret:redisurl"
+        ai_engine_repository_url       = "000000000000.dkr.ecr.eu-central-1.amazonaws.com/osra-production/ai-engine"
+        ai_release_bucket              = "osra-production-ai-releases-000000000000"
+        restore_record_bucket          = "osra-production-restore-record-000000000000"
+      }
+    }
+  }
+
+  variables {
+    restore_record_enabled   = true
+    restore_id               = "2027-01-06-a"
+    environment              = "production"
+    region                   = "eu-central-1"
+    api_image                = "example/api:test"
+    api_cpu                  = 1024
+    api_memory               = 2048
+    api_min_count            = 2
+    api_max_count            = 6
+    nat_gateway_count        = 2
+    closed_exit              = true
+    push_enabled             = true
+    test_plan_time           = "2027-01-05T08:00:00Z"
+    apns_enabled             = true
+    apns_key_id              = "KEY1234567"
+    apns_team_id             = "TEAM123456"
+    db_instance_class        = "db.t4g.small"
+    db_multi_az              = true
+    db_allocated_storage     = 50
+    db_max_allocated_storage = 200
+    db_backup_retention_days = 14
+    db_deletion_protection   = true
+    db_skip_final_snapshot   = false
+    db_performance_insights  = true
+    redis_num_nodes          = 2
+    redis_failover           = true
+    redis_transit_encryption = true
+    alb_deletion_protection  = true
+    waf_enabled              = true
+    alarms_enabled           = true
+    alarm_email              = "alerts@example.test"
+    alarm_email_secondary    = "oncall@example.test"
+    secrets_out_of_band      = true
+    audit_logs_enabled       = true
+    db_customer_kms_key      = true
+    backup_copy_account_id   = "111111111111"
+    backup_copy_vault_arn    = "arn:aws:backup:eu-west-1:111111111111:backup-vault:osra-production-copy"
+    cors_origin              = "https://app.example.test"
+    allowed_account_ids      = ["000000000000"]
+    assume_role_arn          = "arn:aws:iam::000000000000:role/test-deploy"
+    ai_engine = {
+      image_digest           = "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      release                = "release-test.json"
+      release_sha256         = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+      approval_sha256        = "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"
+      serving_config_sha256  = "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+      accepted_config_sha256 = ["dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd", "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"]
+    }
+  }
+
+  assert {
+    condition = { for x in jsondecode(aws_ecs_task_definition.api.container_definitions)[0].environment : x.name => x.value if startswith(x.name, "RESTORE_") } == {
+      RESTORE_RECORD_BUCKET = "osra-production-restore-record-000000000000"
+      RESTORE_ID            = "2027-01-06-a"
+    }
+    error_message = "the API must be told the bucket and the word of the last restore"
+  }
+  assert {
+    condition     = contains(aws_route53_resolver_firewall_domain_list.allowed[0].domains, "osra-production-restore-record-000000000000.s3.eu-central-1.amazonaws.com.")
+    error_message = "the bucket's name must resolve"
+  }
+  assert {
+    condition = jsondecode(aws_vpc_endpoint.ai_engine_s3[0].policy).Statement[1] == {
+      Sid       = "RestoreRecord"
+      Effect    = "Allow"
+      Principal = "*"
+      Action    = ["s3:GetObject", "s3:PutObject", "s3:ListBucket"]
+      Resource  = ["arn:aws:s3:::osra-production-restore-record-000000000000", "arn:aws:s3:::osra-production-restore-record-000000000000/restore-record/*"]
+    }
+    error_message = "the private way to S3 must allow this one bucket, without delete"
+  }
+  assert {
+    condition = (
+      { for k, f in aws_cloudwatch_log_metric_filter.restore_record : k => f.pattern } == { "restore-record-late" = "restore_record_late", "restore-record-closed" = "\"restore record:\"" } &&
+      alltrue([for a in aws_cloudwatch_metric_alarm.restore_record : a.threshold == 0 && length(a.alarm_actions) > 0])
+    )
+    error_message = "a record that is late or does not fit must ring"
+  }
+}
+
+run "restore_record_needs_the_bucket_first" {
+  command = plan
+
+  variables {
+    restore_record_enabled   = true
+    environment              = "production"
+    region                   = "eu-central-1"
+    api_image                = "example/api:test"
+    api_cpu                  = 1024
+    api_memory               = 2048
+    api_min_count            = 2
+    api_max_count            = 6
+    nat_gateway_count        = 2
+    closed_exit              = true
+    push_enabled             = true
+    test_plan_time           = "2027-01-05T08:00:00Z"
+    apns_enabled             = true
+    apns_key_id              = "KEY1234567"
+    apns_team_id             = "TEAM123456"
+    db_instance_class        = "db.t4g.small"
+    db_multi_az              = true
+    db_allocated_storage     = 50
+    db_max_allocated_storage = 200
+    db_backup_retention_days = 14
+    db_deletion_protection   = true
+    db_skip_final_snapshot   = false
+    db_performance_insights  = true
+    redis_num_nodes          = 2
+    redis_failover           = true
+    redis_transit_encryption = true
+    alb_deletion_protection  = true
+    waf_enabled              = true
+    alarms_enabled           = true
+    alarm_email              = "alerts@example.test"
+    alarm_email_secondary    = "oncall@example.test"
+    secrets_out_of_band      = true
+    audit_logs_enabled       = true
+    db_customer_kms_key      = true
+    backup_copy_account_id   = "111111111111"
+    backup_copy_vault_arn    = "arn:aws:backup:eu-west-1:111111111111:backup-vault:osra-production-copy"
+    cors_origin              = "https://app.example.test"
+    allowed_account_ids      = ["000000000000"]
+    assume_role_arn          = "arn:aws:iam::000000000000:role/test-deploy"
+    ai_engine = {
+      image_digest           = "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      release                = "release-test.json"
+      release_sha256         = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+      approval_sha256        = "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"
+      serving_config_sha256  = "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+      accepted_config_sha256 = ["dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd", "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"]
+    }
+  }
+
+  expect_failures = [terraform_data.production_guard]
+}
+
+run "restore_id_needs_the_record" {
+  command = plan
+
+  variables {
+    api_image  = "example/api:test"
+    restore_id = "2027-01-06-a"
+  }
+
+  expect_failures = [var.restore_id]
+}
+
+run "staging_has_no_restore_record" {
+  command = plan
+
+  variables {
+    api_image              = "example/api:test"
+    restore_record_enabled = true
+  }
+
+  expect_failures = [var.restore_record_enabled]
 }

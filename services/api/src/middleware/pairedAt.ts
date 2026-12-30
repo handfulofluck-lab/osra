@@ -40,8 +40,12 @@ import { retireSupersededDevices } from "../lib/deviceRetirement.js";
  *
  * **Idempotent by predicate, not by reading.** `where: { id, pairedAt: null }` makes the write a
  * zero-row no-op from the second accepted request on — `pairedAt` is never rewritten, so it stays the
- * first-proof time the parent's "added" line and the 30-minute sweep both read. A read-then-write pair
- * would cost two round trips and still race the sweep.
+ * first-proof time the parent's "added" line and the 30-minute sweep both read.
+ *
+ * **A paired device stops after one read.** The write runs in a transaction that locks the child's row, and this hook
+ * runs after every accepted device request: without the read, each one of them held a pooled connection for five
+ * statements that changed nothing (drill of 29 Dec 2026, 10,000 families). Skipping is safe because nothing sets
+ * `pairedAt` back to null. The read never decides a write: a row it saw as pending still goes through the predicate.
  *
  * **Not a gate.** Nothing reads `pairedAt` to authorise anything: a pending device may use every device
  * route it could use before (that is how it stops being pending). The column only decides whether
@@ -60,7 +64,8 @@ export function requestAccepted(statusCode: number): boolean {
  */
 export async function markDevicePaired(deviceId: string, now: Date = new Date(), log?: FastifyRequest["log"]): Promise<void> {
   try {
-    const device = await prisma.device.findUnique({ where: { id: deviceId }, select: { childId: true } });
+    const device = await prisma.device.findUnique({ where: { id: deviceId }, select: { childId: true, pairedAt: true } });
+    if (device?.pairedAt) return;
     const updated = device
       ? await prisma.$transaction(async (tx) => {
           await tx.$queryRaw`SELECT id FROM "Child" WHERE id = ${device.childId} FOR UPDATE`;

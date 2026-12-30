@@ -21,9 +21,9 @@ api_image = "<prod-account-id>.dkr.ecr.eu-central-1.amazonaws.com/osra-productio
 # api_max_count x api_deployment_maximum_percent x 1 vCPU, plus one-off tasks.
 # The database must fit the ceiling too. A task keeps up to 10 connections, and up to 22 for a minute while it replaces
 # its pool after a failover; a one-off task adds 10. 5 tasks need 120, and 164 in the middle of a deployment at 150%
-# (7 tasks). db.t4g.small allows at most 225 by AWS's formula, less in practice. 6 tasks (208) only if at least 220 are
-# usable: `SHOW max_connections` minus the reserved ones, read on the real database. More needs a larger database or a
-# connection pooler first.
+# (7 tasks). The live db.t4g.small allows 181, and 176 are usable (`SHOW max_connections` minus the reserved ones, read
+# on 26 Dec 2026). So never run two one-off tasks during a deployment, and never set 6 tasks (208) without a larger
+# database or a connection pooler first.
 api_cpu                 = 1024
 api_memory              = 2048
 api_min_count           = 2
@@ -119,3 +119,8 @@ backup_offsite_copy_enabled = false
 #   serving_config_sha256  = "<64 hex>"
 #   accepted_config_sha256 = ["<64 hex>"]
 # }
+
+# The record of what a restore must not undo (restore_record.tf). Needs the same setting in base first.
+# restore_record_enabled = true
+# Only after a restore, and then until the next one: the word that the replay got.
+# restore_id = "<new word>"

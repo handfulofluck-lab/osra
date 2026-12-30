@@ -154,7 +154,7 @@ describe("social routes", () => {
         prismaMock.child.findUnique.mockResolvedValue({ ...CHILD, ruleSet: { socialMonitoring: { [appKey]: false } } });
         const disabled = await scan({ text: sample });
         expect(disabled.statusCode).toBe(200);
-        expect(disabled.json().results[0]).toMatchObject({ flagged: false });
+        expect(disabled.json().results[0]).toEqual({ ok: false, reason: "social_monitoring_disabled" });
         expect(analyze).toHaveBeenCalledTimes(2);
       }
     } finally {
@@ -1025,6 +1025,8 @@ describe("social routes", () => {
       prismaMock.socialEventFeedback.findUnique.mockResolvedValue(null);
       let row: Record<string, unknown> | null = null;
       prismaMock.$queryRaw.mockImplementation(async (...values: unknown[]) => {
+        const query = String(values[0]);
+        if (query.includes('"Parent"') && query.includes("FOR UPDATE")) return [{ id: values[1] }];
         row = {
           id: values[1], socialEventId: values[2], parentId: values[3], verdict: values[4], parent: { displayName: "Parent One" },
           firstVotedAt: values[5], lastChangedAt: values[6], changeCount: 0, modelVersion: values[7],
@@ -1054,8 +1056,12 @@ describe("social routes", () => {
         topCategory: "self_harm",
       });
       // D6 (#1375): the event's language, score, cutoff, path and severity never reach the vote.
-      expect(prismaMock.$queryRaw.mock.calls[0]).toHaveLength(9);
-      expect(prismaMock.$queryRaw.mock.calls[0][0].join("")).toContain('WHERE "SocialEventFeedback"."verdict" <> EXCLUDED."verdict"');
+      const insertCalls = prismaMock.$queryRaw.mock.calls.filter((call) =>
+        String(call[0]).includes('INSERT INTO "SocialEventFeedback"'),
+      );
+      expect(insertCalls).toHaveLength(1);
+      expect(insertCalls[0]).toHaveLength(9);
+      expect(insertCalls[0]![0].join("")).toContain('WHERE "SocialEventFeedback"."verdict" <> EXCLUDED."verdict"');
       expect(res.json().feedback).toMatchObject({ verdict: "concerning", parentDisplayName: "Parent One", changeCount: 0 });
       expect(res.json().latestFeedback).toEqual(res.json().feedback);
       await app.close();
@@ -1068,6 +1074,8 @@ describe("social routes", () => {
       let row: Record<string, unknown> | null = null;
       prismaMock.$queryRaw.mockImplementation(async (...values: unknown[]) => {
         await Promise.resolve();
+        const query = String(values[0]);
+        if (query.includes('"Parent"') && query.includes("FOR UPDATE")) return [{ id: values[1] }];
         if (row) return [];
         row = {
           id: values[1], socialEventId: values[2], parentId: values[3], verdict: values[4], parent: { displayName: "Parent One" },
@@ -1085,7 +1093,10 @@ describe("social routes", () => {
 
       expect(first.statusCode).toBe(200);
       expect(second.statusCode).toBe(200);
-      expect(prismaMock.$queryRaw).toHaveBeenCalledTimes(2);
+      const insertCalls = prismaMock.$queryRaw.mock.calls.filter((call) =>
+        String(call[0]).includes('INSERT INTO "SocialEventFeedback"'),
+      );
+      expect(insertCalls).toHaveLength(2);
       expect(row).toMatchObject({ verdict: "concerning", changeCount: 0 });
       expect(first.json().feedback).toEqual(second.json().feedback);
       expect(first.json().latestFeedback).toEqual(first.json().feedback);
@@ -1099,6 +1110,8 @@ describe("social routes", () => {
       let row: Record<string, unknown> | null = null;
       prismaMock.$queryRaw.mockImplementation(async (...values: unknown[]) => {
         await Promise.resolve();
+        const query = String(values[0]);
+        if (query.includes('"Parent"') && query.includes("FOR UPDATE")) return [{ id: values[1] }];
         const verdict = values[4] as string;
         if (row?.verdict === verdict) return [];
         row = row
@@ -1585,8 +1598,8 @@ describe("social routes", () => {
     const device = await app.inject({ method: "GET", url: "/v1/social/events?childId=child-1", headers: deviceHeader(app) });
     expect(device.statusCode).toBe(403);
 
-    prismaMock.child.findUnique.mockResolvedValue(CHILD);
-    const foreign = await app.inject({ method: "GET", url: "/v1/social/events?childId=child-1", headers: authHeader(app, "fam-2") });
+    prismaMock.child.findUnique.mockResolvedValue({ ...CHILD, familyId: "fam-2" });
+    const foreign = await app.inject({ method: "GET", url: "/v1/social/events?childId=child-1", headers: authHeader(app) });
     expect(foreign.statusCode).toBe(403);
     expect(prismaMock.socialEvent.findMany).not.toHaveBeenCalled();
     await app.close();
@@ -1602,6 +1615,7 @@ describe("activity ingest and reports", () => {
   it("ingests an activity batch with a device JWT (202) and persists via createMany", async () => {
     const app = await buildApp(deviceRoutes, "/v1/devices");
     prismaMock.device.findUnique.mockResolvedValue({ id: "dev-1", childId: "child-1", child: { familyId: "fam-1" } });
+    prismaMock.child.findUnique.mockResolvedValue({ family: { region: "OTHER", timezone: "UTC", timezoneSource: "default" }, ruleSet: { socialMonitoring: { call_text_list: true } } });
     // #841: an unblocked url is kept only with the site-name flag on; with it off this batch would be
     // reduced to the call row, which `site-names.test.ts` asserts separately.
     vi.stubEnv("SITE_NAMES_ENABLED", "true");
@@ -1716,8 +1730,8 @@ describe("activity ingest and reports", () => {
     const noAuth = await app.inject({ method: "GET", url: "/v1/reports/activity?childId=child-1" });
     expect(noAuth.statusCode).toBe(401);
 
-    prismaMock.child.findUnique.mockResolvedValue(CHILD);
-    const foreign = await app.inject({ method: "GET", url: "/v1/reports/activity?childId=child-1", headers: authHeader(app, "fam-2") });
+    prismaMock.child.findUnique.mockResolvedValue({ ...CHILD, familyId: "fam-2" });
+    const foreign = await app.inject({ method: "GET", url: "/v1/reports/activity?childId=child-1", headers: authHeader(app) });
     expect(foreign.statusCode).toBe(403);
     expect(prismaMock.activityEvent.findMany).not.toHaveBeenCalled();
     await app.close();

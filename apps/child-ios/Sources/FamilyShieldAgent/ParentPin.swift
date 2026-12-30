@@ -125,6 +125,23 @@ public enum ParentPinStore {
         return true
     }
 
+    /// #1108: stores a hash the server made, then `note` in `noteAccount`. True only when both were written and the
+    /// PIN reads back; only then is the wrong-try count cleared. Otherwise the old PIN is put back. The PIN goes
+    /// first: if the app ends in between, the same command comes again and writes the same PIN.
+    /// The caller has checked the shape (`ParentPinReset`).
+    static func setPrehashed(_ hashed: String, thenWrite note: String, for noteAccount: String) -> Bool {
+        let secrets = AgentIdentityStore.secrets
+        let previous = secrets.read(account)
+        // A refused write leaves the item as it was, so there is nothing to put back.
+        guard secrets.write(hashed, for: account) else { return false }
+        guard secrets.read(account) == hashed, secrets.write(note, for: noteAccount) else {
+            if let previous { secrets.write(previous, for: account) } else { secrets.delete(account) }
+            return false
+        }
+        saveLockout(PinLockout())
+        return true
+    }
+
     /// Checks `pin`, counting failures; while locked, the PIN is not even compared.
     public static func check(_ pin: String, now: Date = Date()) -> Check {
         var lockout = loadLockout()
@@ -142,6 +159,7 @@ public enum ParentPinStore {
 
     static func clear() {
         AgentIdentityStore.secrets.delete(account)
+        AgentIdentityStore.secrets.delete(ParentPinReset.account)
         defaults?.removeObject(forKey: lockoutKey)
     }
 
