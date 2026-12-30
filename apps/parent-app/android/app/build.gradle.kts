@@ -57,6 +57,15 @@ if (releaseStoreFile != null) {
             "OSRA_FULL_CHILD_HELP is for test APKs only; this is a store build (OSRA_UPLOAD_KEYSTORE is set).",
         )
     }
+    // The Family plan screen takes real money (lib/features/plan/family_plan.dart). Only production may confirm it: a
+    // purchase that another server hears of gives the family nothing, and Google refunds it after three days.
+    if (dartDefines.any { it.startsWith("OSRA_PLAN=") && it != "OSRA_PLAN=false" } &&
+        "API_BASE=https://api.osratech.com" !in dartDefines
+    ) {
+        throw GradleException(
+            "OSRA_PLAN needs the production server; this is a store build (OSRA_UPLOAD_KEYSTORE is set).",
+        )
+    }
     if (mapsApiKey.isBlank() || "MAPS_API_KEY_CONFIGURED=true" !in dartDefines) {
         throw GradleException(
             "A store build (OSRA_UPLOAD_KEYSTORE is set) needs Google's map: set MAPS_API_KEY and pass " +

@@ -68,6 +68,8 @@
   "invalidServer": "Enter a valid server, e.g. http://192.168.1.5:3000",
   "emailLabel": "Email",
   "passwordLabel": "Password",
+  "accountPasswordLabel": "OSRA account password",
+  "accountPasswordNotPin": "Not the parent PIN.",
   "mfaLoginStepTitle": "Enter your 6-digit code",
   "mfaLoginStepBody": "Two-step verification is on for this account. Open your authenticator app and enter the code it shows for OSRA.",
   "mfaLoginVerify": "Verify",
@@ -788,7 +790,6 @@
   },
   "allowAction": "Allow",
   "blockThisApp": "Block this app",
-  "allowedSnack": "Allowed",
   "appBlockedSnack": "App blocked",
   "blockFailed": "Couldn't block app. Check your connection and try again.",
   "severityCritical": "Critical",
@@ -805,7 +806,7 @@
   "alertCategoryGrooming": "Grooming",
   "alertCategoryTamper": "Protection",
   "alertCategoryVpnDetected": "VPN",
-  "alertCategoryInstallRequest": "App install request",
+  "alertCategoryInstallRequest": "New app installed",
   "alertCategoryUnknownContact": "Unknown contact",
   "tabScreenTime": "Screen time",
   "tabWebFilter": "Web filter",
@@ -1207,6 +1208,24 @@
   "monitoringSaved": "Monitoring saved",
   "saveFailed": "Couldn't save changes. Check your connection and try again.",
   "saveFailedServer": "Couldn't save your changes. Your changes are still here — try again.",
+  "unsentChildPause": "Couldn't pause the internet for {child}.",
+  "@unsentChildPause": {
+    "description": "Shown on another page after the request to pause the internet for {child} failed. The button beside it is unsavedChildChangeOpen.",
+    "placeholders": {
+      "child": {
+        "type": "String"
+      }
+    }
+  },
+  "unsentChildResume": "Couldn't resume the internet for {child}.",
+  "@unsentChildResume": {
+    "description": "Shown on another page after the request to resume the internet for {child} failed. The button beside it is unsavedChildChangeOpen.",
+    "placeholders": {
+      "child": {
+        "type": "String"
+      }
+    }
+  },
   "unsavedChildChange": "Couldn't save your change for {child}.",
   "@unsavedChildChange": {
     "description": "Shown on another page after a save for {child} failed. {child} is the child's name.",
@@ -2001,7 +2020,7 @@
   "alertTitleLockScreenMissing": "The lock screen isn't showing",
   "alertTitleProtectionRemovedForUninstall": "OSRA protection turned off",
   "alertTitleVpnDetected": "VPN detected",
-  "alertTitleInstallRequest": "App install request",
+  "alertTitleInstallRequest": "New app installed",
   "alertTitleAppFirstUsed": "New app used for the first time",
   "alertTitleUnknownContact": "Unknown contact",
   "alertTitleGeneric": "Alert",
@@ -4542,6 +4561,10 @@
   },
   "alertTitleBatteryExemptionLost": "Battery setting needs attention",
   "alertBodyBatteryExemptionLost": "This phone is not letting OSRA Kids run in the background, so protection may stop. On the phone, open OSRA Kids and set battery to \"No restrictions\".",
+  "alertBodyBatteryExemptionLostSteps": "OSRA Kids can't keep running in the background on this phone, so protection may stop. On the phone, open OSRA Kids, tap Finish setup and enter your parent PIN. The app shows you the steps.",
+  "alertTitleBatterySettingOpened": "OSRA's battery setting was opened",
+  "alertBodyBatterySettingOpened": "The parent PIN was used on your child's device to change OSRA's battery setting. Device admin, which protects OSRA from being removed, is off until the last step is done. If you or another parent didn't do this, check the device.",
+  "alertBodyBatterySettingOpenedAdminOn": "The parent PIN was used on your child's device to change OSRA's battery setting. Device admin is on again. If you or another parent didn't do this, check the device.",
   "alertTitlePermissionMissing": "A permission is missing",
   "@alertTitlePermissionMissing": {
     "description": "Tamper alert metadata.type 'permission_missing': setup was completed before, and a permission is now off or was added by an update."
@@ -5190,6 +5213,23 @@
   "resetPinNotPaired": "Your child's phone is no longer connected. Pair it again first.",
   "waitAfterReset": "Two-step verification was reset on your account. To protect your family, you can do this after {time}.",
   "@waitAfterReset": {"description": "In place of the error when a parent removes a device or a child, or deletes the account, within 24 hours of a completed reset of two-step verification.", "placeholders": {"time": {"type": "String"}}},
+  "familyDeletionTitle": "Your family will be deleted on {time}",
+  "@familyDeletionTitle": {"description": "Home page, while a family waits seven days for its deletion (#2400).", "placeholders": {"time": {"type": "String"}}},
+  "familyDeletionMine": "Somebody with your password asked for this on the web. If you don't want it, cancel it here.",
+  "familyDeletionByOwner": "The owner asked for this on the web. If it surprises you, talk to the owner or cancel it here.",
+  "familyDeletionOwnerOnly": "The owner asked for this again on the web. This time only the owner can cancel. If you think the owner didn't ask for it, write to {email}.",
+  "@familyDeletionOwnerOnly": {"placeholders": {"email": {"type": "String"}}},
+  "familyDeletionCancel": "Cancel the deletion",
+  "familyDeletionCancelled": "The deletion is cancelled",
+  "familyDeletionCancelledMine": "Nothing was deleted. If you didn't ask for it, somebody knows your password. Choose a new one now.",
+  "familyDeletionNothingDeleted": "Nothing was deleted.",
+  "familyDeletionTooLate": "This can't be cancelled any more",
+  "familyDeletionTooLateBody": "The deletion has started or is already finished.",
+  "familyDeletionEnded": "Deletion stopped",
+  "familyDeletionEndedBody": "Nothing was deleted. If you still want to delete the family, ask for a new link.",
+  "familyDeletionEndedChanged": "Your password or a way to sign in was changed, so we stopped it. Nothing was deleted. If you still want to delete the family, ask for a new link.",
+  "familyDeletionEndedUsed": "Somebody used your account in the OSRA app, so we stopped it. Nothing was deleted. If you still want to delete the family, ask for a new link.",
+  "familyDeletionEndedFamily": "Something in the family changed, so we stopped it. Nothing was deleted. If you still want to delete the family, ask for a new link.",
   "resetPinRecentChange": "Your password or sign-in codes changed recently. To protect your family, you can reset a PIN after {time}.",
   "@resetPinRecentChange": {"placeholders": {"time": {"type": "String"}}},
   "resetPinLimit": "Too many PIN resets on this device. Try again after {time}.",
@@ -5537,5 +5577,15 @@
   "alertAfterRestoreTime": "{time} ({zone})",
   "@alertAfterRestoreTime": {"description": "{from} and {to} of alertBodyAfterRestoreCheckSettings: date and time, then the family's time zone, like the email.", "placeholders": {"time": {"type": "String"}, "zone": {"type": "String"}}},
   "alertAfterRestoreButton": "Check settings",
-  "@alertAfterRestoreButton": {"description": "Below the alert. Opens Settings."}
+  "@alertAfterRestoreButton": {"description": "Below the alert. Opens Settings."},
+  "deleteAccountStillBilled": "Deleting your account doesn’t cancel your subscription. Cancel it in {store} first, or you’ll keep being charged.",
+  "@deleteAccountStillBilled": {
+    "description": "On the delete account screen, before the final confirmation. Shown to the family owner while a store bills the family.",
+    "placeholders": {
+      "store": {
+        "type": "String",
+        "example": "App Store"
+      }
+    }
+  }
 }

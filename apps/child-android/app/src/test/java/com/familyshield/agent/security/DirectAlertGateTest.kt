@@ -1,0 +1,169 @@
+package com.familyshield.agent.security
+
+import com.familyshield.agent.setup.PairingClassifier
+import com.familyshield.agent.setup.PairingDecision
+import com.familyshield.agent.setup.PairingSeal
+import com.familyshield.agent.setup.PairingSnapshot
+import java.io.File
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.yield
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.TemporaryFolder
+
+/** An alert that is sent straight away stays with the pairing it was raised in, as a queued one does. */
+class DirectAlertGateTest {
+    @get:Rule
+    val folder = TemporaryFolder()
+
+    private val pairing by lazy { AlertPairing(folder.root) }
+
+    private var stored: String? = null
+    private var signs = true
+    private val posts = ArrayList<String>()
+    private val marks = ArrayList<String>()
+    private val dispatcher = TamperAlertDispatcher(wasPosted = { it in marks }, recordPosted = { marks += it })
+
+    private fun decision(): PairingDecision {
+        val id = stored.orEmpty()
+        val child = "child of $id"
+        return PairingClassifier.classify(
+            if (stored == null) PairingSnapshot(initialized = true, settingsReadable = true, secureReadable = true)
+            else PairingSnapshot(
+                initialized = true,
+                settingsReadable = true,
+                secureReadable = signs,
+                deviceId = id,
+                childId = child,
+                enrollmentKey = "env",
+                scanScope = "$child:$id",
+                pairingFormat = PairingSeal.FORMAT_V1,
+                pairingSeal = PairingSeal.compute("tok", "sec", id, child, "env", "$child:$id"),
+                deviceToken = "tok".takeIf { signs },
+                hmacSecret = "sec".takeIf { signs },
+                inProcessVerifiedScope = "$child:$id",
+            ),
+        )
+    }
+
+    private suspend fun pair(id: String) {
+        assertTrue(pairing.begin())
+        stored = id
+        assertTrue(pairing.settle { stored })
+    }
+
+    /** What the direct send does with an alert raised with [origin]. */
+    private suspend fun send(origin: AlertPairing.Origin, readDecision: suspend () -> PairingDecision = { decision() }) {
+        val target = DirectAlertGate(AlertPairing(folder.root), origin).target(
+            decision = readDecision,
+            childId = { stored?.let { "child of $it" } },
+            deviceId = { stored },
+        ) ?: return
+        dispatcher.dispatch("${target.deviceId}|alert") { posts += target.childId }
+    }
+
+    /** The alert is raised now, and its send starts only after [between]. */
+    private suspend fun delayed(settingsSay: String?, between: suspend () -> Unit) = coroutineScope {
+        val origin = pairing.originOf(settingsSay)
+        val start = CompletableDeferred<Unit>()
+        val sending = async { start.await(); send(origin) }
+        yield()
+        between()
+        start.complete(Unit)
+        sending.await()
+    }
+
+    private fun nothingWent() {
+        assertEquals("posts", emptyList<String>(), posts)
+        assertEquals("marks", emptyList<String>(), marks)
+    }
+
+    @Test
+    fun `a delayed send across a new pairing posts and marks nothing`() = runBlocking {
+        pair("one")
+        delayed(settingsSay = "one") { pair("two") }
+        nothingWent()
+    }
+
+    @Test
+    fun `a delayed send in the same pairing posts and marks exactly once`() = runBlocking {
+        pair("one")
+        delayed(settingsSay = "one") {}
+        delayed(settingsSay = "one") {}
+        assertEquals(listOf("child of one"), posts)
+        assertEquals(listOf("one|alert"), marks)
+    }
+
+    @Test
+    fun `an alert that could not name its pairing is held to the same rule`() = runBlocking {
+        val before = pairing.originOf(null)
+        pair("one")
+        send(before)
+        nothingWent()
+
+        assertTrue(pairing.begin())
+        val during = pairing.originOf(null)
+        stored = "two"
+        assertTrue(pairing.settle { stored })
+        send(during)
+        assertEquals("raised in the round of this pairing", listOf("child of two"), posts)
+
+        pair("three")
+        send(during)
+        assertEquals(1, posts.size)
+        assertEquals(1, marks.size)
+    }
+
+    @Test
+    fun `an unclear origin is left to the queued job`() = runBlocking {
+        pair("one")
+        send(AlertPairing(File(folder.root, "not there")).originOf(null))
+        nothingWent()
+    }
+
+    @Test
+    fun `a removed or unreadable pairing sends nothing`() = runBlocking {
+        pair("one")
+        delayed(settingsSay = "one") { stored = null }
+        nothingWent()
+        stored = "one"
+        signs = false
+        delayed(settingsSay = "one") {}
+        nothingWent()
+    }
+
+    @Test
+    fun `a pairing that changes while the state is read sends nothing`() = runBlocking {
+        pair("one")
+        send(pairing.originOf("one")) { decision().also { pair("two") } }
+        nothingWent()
+    }
+
+    /** What the rows above rest on: every caller of the direct send goes through the gate, with one origin for both ways. */
+    @Test
+    fun `the direct send reads its origin once and asks the gate before anything else`() {
+        val worker = listOf(File("src/main/java"), File("app/src/main/java")).first(File::exists)
+            .resolve("com/familyshield/agent/security/TamperAlertWorker.kt").readText()
+        val direct = worker.substringAfter("fun enqueueAndPostImmediately(").substringBefore("internal fun emitAccessibilityRestoredNow(")
+        assertEquals(1, direct.split("originNow(").size - 1)
+        val order = listOf(
+            "val origin = originNow(appContext)",
+            "origin = origin,",
+            "directAlertScope.launch",
+            "DirectAlertGate(AlertPairing.of(appContext), origin).target(",
+            ") ?: return@withTimeout",
+            "seedUpgradeLatchIfNeeded(",
+            "settings.recordTamperAlert(",
+            "postInternalAlert(",
+            "settings.markBatteryAlertDelivered(",
+        ).map(direct::indexOf)
+        assertFalse("each step is there: $order", order.any { it < 0 })
+        assertEquals("and in this order", order.sorted(), order)
+    }
+}

@@ -13,7 +13,9 @@ import com.familyshield.agent.data.RuleRepository
 import com.familyshield.agent.data.db.PendingScanDao
 import com.familyshield.agent.data.db.PendingScanEntity
 import com.familyshield.agent.recovery.ServiceRecoveryPolicy
+import com.familyshield.agent.security.AlertPairing
 import com.familyshield.agent.security.DeviceAdminManager
+import com.familyshield.agent.security.DirectAlertGate
 import com.familyshield.agent.security.NoopSharedPreferences
 import com.familyshield.agent.security.ParentPinStatus
 import com.familyshield.agent.security.ParentPinStore
@@ -29,6 +31,7 @@ import com.familyshield.agent.security.SharedPrefsParentPinMarkerStore
 import com.familyshield.agent.security.TamperState
 import com.familyshield.agent.setup.AppInfoSharing
 import com.familyshield.agent.setup.PairingClassifier
+import com.familyshield.agent.setup.pairedOrUnknown
 import com.familyshield.agent.social.ScanQueuePolicy
 import com.familyshield.agent.social.SocialScanQueue
 import kotlinx.coroutines.CompletableDeferred
@@ -422,6 +425,42 @@ class RemovedAndPairedAgainTest {
         assertTrue(AppInfoSharing.isShared(context))
         assertTrue(fresh.start().pair("dev-A"))
         assertEquals(AppInfoSharing.Choice.UNDECIDED, AppInfoSharing.choice(context))
+    }
+
+    @Test
+    fun `an open battery warning goes with the removal and with the next pairing`() = runBlocking {
+        val none = com.familyshield.agent.setup.BatteryEpisode()
+        val phone = Phone().start()
+        assertTrue(phone.pair("dev-A"))
+        assertEquals(true, phone.settings.classifyPairingState().pairedOrUnknown())
+        phone.settings.saveBatteryEpisode(startedAtMs = 900L, alertDelivered = true)
+        phone.settings.clearPairing()
+        assertEquals("the removal clears it", none, phone.settings.batteryEpisode())
+
+        phone.settings.saveBatteryEpisode(startedAtMs = 950L, alertDelivered = true)
+        assertTrue(phone.pair("dev-B"))
+        assertEquals("the next pairing clears what was left", none, phone.settings.batteryEpisode())
+        phone.settings.markBatteryAlertDelivered(900L)
+        assertEquals("a late delivery of the old pairing changes nothing", none, phone.settings.batteryEpisode())
+    }
+
+    @Test
+    fun `an alert sent straight away does not cross into the next pairing`() = runBlocking {
+        val phone = Phone(realSave = true).start()
+        assertTrue(phone.pair("dev-A"))
+        val pairing = AlertPairing.of(context)
+        suspend fun target(origin: AlertPairing.Origin) = DirectAlertGate(pairing, origin).target(
+            decision = { phone.settings.classifyPairingState() },
+            childId = { phone.settings.childId() },
+            deviceId = { phone.settings.deviceId() },
+        )
+        val raised = pairing.originOf(phone.settings.deviceIdSync())
+        assertEquals("child-dev-A", target(raised)?.childId)
+        phone.settings.clearPairing()
+        assertNull("nothing goes after the removal", target(raised))
+        assertTrue(phone.pair("dev-B"))
+        assertNull("nor in the next pairing", target(raised))
+        assertEquals("child-dev-B", target(pairing.originOf(phone.settings.deviceIdSync()))?.childId)
     }
 
     @Test

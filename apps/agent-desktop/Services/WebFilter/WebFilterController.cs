@@ -13,7 +13,8 @@ internal sealed class WebFilterController(
     IFirewallBackend firewall,
     BrowserPolicies policies,
     Func<Func<DnsFilterTable>, Func<IReadOnlyList<IPAddress>>, IDnsServer> createServer,
-    Action flushCache) : IDisposable
+    Action flushCache,
+    UpdateStarts starts) : IDisposable
 {
     private static readonly TimeSpan ProbeTime = TimeSpan.FromSeconds(2);
 
@@ -30,7 +31,7 @@ internal sealed class WebFilterController(
         var backend = new WindowsAdapterBackend();
         return new WebFilterController(new AdapterDns(registry, backend, log), new WfpFirewall(log),
             new BrowserPolicies(registry, log),
-            (table, upstreams) => new DnsResolver(table, upstreams, observe, log), backend.FlushCache);
+            (table, upstreams) => new DnsResolver(table, upstreams, observe, log), backend.FlushCache, new UpdateStarts(registry));
     }
 
     public bool Running => _server is not null;
@@ -71,7 +72,7 @@ internal sealed class WebFilterController(
             }
             tampered |= policies.Apply(table);
             // Last: from here on this filter answers by itself. In the service that an update is about to stop, the hold stays.
-            if (!_updating && !_holdEnded) _holdEnded = firewall.EndHold();
+            if (!_updating) EndHold();
             if (starting || changed) flushCache();
             // While the service was not running, a new list can also be the family's own choice.
             return tampered && !starting;
@@ -109,8 +110,9 @@ internal sealed class WebFilterController(
             _updating = true;
             try
             {
-                firewall.Hold();
+                starts.Begin();
                 _holdEnded = false;
+                firewall.Hold();
             }
             catch
             {
@@ -126,7 +128,26 @@ internal sealed class WebFilterController(
     /// <summary>This service runs without a filter, so nobody else would end the hold.</summary>
     public void EndHold()
     {
-        lock (_gate) if (!_holdEnded) _holdEnded = firewall.EndHold();
+        // The count goes last: while the rules may still be there, it must stay.
+        lock (_gate) if (!_holdEnded) _holdEnded = firewall.EndHold() && starts.Forget();
+    }
+
+    /// <summary>
+    /// True when the new version has crashed at its first starts, again and again. The rules of the update are gone then. The
+    /// count stays until a filter answers, so that the next start tells the parent too, if this one also ends early.
+    /// </summary>
+    public bool EndHoldAfterCrashes()
+    {
+        var many = true; // also when nobody can look: internet first
+        try
+        {
+            many = starts.TooMany;
+        }
+        finally
+        {
+            if (many) firewall.EndHold();
+        }
+        return many;
     }
 
     public bool Answers() => _server?.Probe(ProbeTime) ?? true;
@@ -150,7 +171,7 @@ internal sealed class WebFilterController(
             if (!keepPolicies)
             {
                 _updating = false;
-                if (!_holdEnded) _holdEnded = firewall.EndHold();
+                EndHold();
             }
             if (server is not null) flushCache();
         }
@@ -162,6 +183,24 @@ internal sealed class WebFilterController(
 /// <summary>For the service without a paired child, and for the uninstaller.</summary>
 public static class WebFilterCleanup
 {
+    /// <summary>
+    /// The very first thing that the service does, so that a crash anywhere after it is counted. Never throws. At the third
+    /// start after an update without a filter that answered, the computer has its internet back.
+    /// </summary>
+    public static void CountStart()
+    {
+        var many = true;
+        try
+        {
+            many = new UpdateStarts(new WindowsMachineRegistry()).Count();
+        }
+        catch (Exception)
+        {
+            // A count that can't be kept must not leave the computer without internet.
+        }
+        if (many) new WfpFirewall(NullLogger.Instance).EndHold();
+    }
+
     /// <summary>Puts every setting back and removes what the older filter left. Never throws.</summary>
     public static void Run(ILogger? log = null)
     {

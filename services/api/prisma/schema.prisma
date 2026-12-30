@@ -20,6 +20,9 @@ model Family {
   createdAt DateTime @default(now())
   /// ADR-0041 D1: opaque random purchase-account identifier, created on first owner purchase use.
   storeAccountId String? @unique @map("store_account_id") @db.Char(32)
+  /// #2400: when a parent or a paired device last left this family, or a co-parent became a guardian (for families from before migration 0106, that day).
+  /// Only the server reads it.
+  membersChangedAt DateTime @default(now()) @db.Timestamptz(3)
   /// Not read since ADR-0090 (#1981): previews have no switch of their own. Dropped in a later migration.
   /// ADR-0076 (#1981): the family switch for incoming message previews. Off until the owner turns it on. The
   /// version rises by one with every accepted change, so a phone or a parent screen can tell an old state.
@@ -75,6 +78,13 @@ model FamilyPurchase {
   storeRefHash   String   @map("store_ref") @db.Char(64)
   status         String
   expiresAt      DateTime? @map("expires_at") @db.Timestamptz(3)
+  /// The store's reference itself, encrypted (`secretVault.ts`), only to ask the store again (#815). Never logged,
+  /// returned or used to find a row. Open it with `openStoreRef`, which ties it to this row's hash.
+  storeRefEnc    String?   @map("store_ref_enc")
+  /// Not before this time is the store asked about this row again.
+  nextCheckAt    DateTime? @map("next_check_at") @db.Timestamptz(3)
+  /// When the store last told us something new: any notice, or an answer that changed the state or the date.
+  storeNewsAt    DateTime? @map("store_news_at") @db.Timestamptz(3)
   /// SHA-256 of the store's reference of the paid period this row stands for, and when that period began. Apart
   /// from `expiresAt`, which grace moves past the paid end. Null when the store names no periods (Google).
   periodRefHash  String?   @map("period_ref") @db.Char(64)
@@ -107,6 +117,23 @@ model RefundedPurchase {
 
   @@id([source, storeRefHash], name: "source_storeRefHash")
   @@map("refunded_purchases")
+}
+
+/// A refund the store has told us about, while the store cannot say which paid period is current. The plan stays on
+/// until it can. Only the SHA-256 of the purchase and of the refunded order, and times; gone once applied.
+model UnansweredRefund {
+  source        String
+  storeRefHash  String   @map("store_ref") @db.Char(64)
+  /// Empty when the notice named no order.
+  periodRefHash String   @default("") @map("period_ref") @db.VarChar(64)
+  /// The store's time of the refund.
+  refundedAt    DateTime @map("refunded_at") @db.Timestamptz(3)
+  firstTriedAt  DateTime @map("first_tried_at") @db.Timestamptz(3)
+  tries         Int      @default(1)
+  nextTryAt     DateTime @map("next_try_at") @db.Timestamptz(3)
+
+  @@id([source, storeRefHash, periodRefHash])
+  @@map("unanswered_refunds")
 }
 
 /// A purchase that a newer paid one of the same family replaced (an upgrade, a downgrade, a resubscribe),
@@ -188,6 +215,7 @@ model Parent {
   mfaResetRequests MfaResetRequest[]
   phoneVerificationChallenges PhoneVerificationChallenge[]
   accountDeletionTokens AccountDeletionToken[]
+  familyDeletionRequests FamilyDeletionRequest[]
   emailVerificationTokens EmailVerificationToken[]
   socialEventFeedback SocialEventFeedback[]
   trainingFeedbackSamples TrainingFeedbackSample[]
@@ -260,6 +288,34 @@ model AccountDeletionToken {
   parent    Parent    @relation(fields: [parentId], references: [id], onDelete: Cascade)
 
   @@index([parentId])
+}
+
+/// #2400: the family that is deleted after seven days (lib/familyDeletionWait.ts). One row for each family.
+model FamilyDeletionRequest {
+  id         String    @id @default(uuid())
+  /// No FK, like MfaResetRequest.familyId: the family deletion removes the row itself.
+  familyId   String    @unique
+  /// The owner it was asked for.
+  parentId   String
+  /// `waiting`, then `deleting`, or one of the states in which nothing was deleted (KEPT in lib/familyDeletionWait.ts).
+  state      String    @default("waiting")
+  /// How long it waits: 7, or 14 when another parent cancelled the last request.
+  days       Int       @default(7)
+  /// After another parent cancelled the last request: only the owner or support can stop this one.
+  ownerOnly  Boolean   @default(false)
+  /// The account has an authenticator, and the owner asked without it.
+  withoutAuthenticator Boolean @default(false)
+  createdAt  DateTime  @default(now())
+  deleteAt   DateTime
+  /// When the last reminder to the owner went out. Nothing is deleted less than 24 hours after it.
+  remindedAt DateTime?
+  /// When a server last began to delete. Another one goes on only when this one has stopped.
+  claimedAt  DateTime?
+  outcomeAt  DateTime?
+  parent     Parent    @relation(fields: [parentId], references: [id], onDelete: Cascade)
+
+  @@index([parentId])
+  @@index([state, deleteAt])
 }
 
 model EmailVerificationToken {
@@ -536,6 +592,7 @@ model Device {
   apps       DeviceApp[]
   activityReceipts   ActivityEventReceipt[]
   uploadReceipts     UploadReceipt[]
+  toldMessages       SocialEvent[]
   activityGapCounter ActivityGapCounter?
   pinOpening PinOpening?
   computerZone ComputerZone?
@@ -876,6 +933,9 @@ model SocialEvent {
   contactUncertain Boolean @default(false)
   /// Direction of this flagged line as supplied by the agent. Null means unconfirmed.
   direction     String?
+  /// #1575: boolean reported by Full SMS from the raw sender address (alphanumeric or <= 6 digits).
+  /// Null means not reported (older app or non-SMS source); never stores the raw address itself.
+  senderIsService Boolean?
   /// ADR-0076 (#1981): `play_preview` for a message preview from the Play edition, else null. Such an event is
   /// never used as a training sample, and its context upload is held to the preview switches.
   origin        String?
@@ -889,9 +949,16 @@ model SocialEvent {
   capturedAt    DateTime?
   /// The message's own time, as its app gave it. Null when it is not known or can't be right.
   writtenAt     DateTime?
+  /// ADR-0096 §8 (#2549): the phone whose notification told this message. One line of an open chat with the same name and
+  /// words may use it once instead of notifying again. A new pairing is a new Device row, so it never fits there.
+  noticeDeviceId String?
+  noticeDevice   Device?  @relation(fields: [noticeDeviceId], references: [id], onDelete: SetNull)
+  /// The event of the line that used it. Null: not used yet.
+  noticeUsedById String?
   concernTypes  String[] @default([])
   createdAt     DateTime @default(now())
   @@index([childId, createdAt])
+  @@index([noticeDeviceId])
 }
 
 /// ADR-0088 (#1139): this parent had this flagged line on the screen, in the alert's details. Only the ten-minute

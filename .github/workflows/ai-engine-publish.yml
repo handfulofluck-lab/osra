@@ -66,6 +66,7 @@ jobs:
         with:
           context: services/ai-engine
           file: services/ai-engine/Dockerfile
+          target: production # without a shell and system tools; its build fails when a package can't be loaded
           platforms: linux/amd64
           provenance: false
           push: true
