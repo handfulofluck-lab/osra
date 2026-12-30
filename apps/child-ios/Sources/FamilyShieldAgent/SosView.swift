@@ -114,6 +114,11 @@ struct SosView: View {
                         .fixedSize(horizontal: false, vertical: true)
                         .accessibilityAddTraits(.isHeader)
                         .accessibilityIdentifier(A11yID.sosTitle)
+                    // Above the text, so a child sees it without scrolling at every text size (UI/UX Bureau, 31 Dec 2026).
+                    if sos.phase == .failed {
+                        Button { sos.retry() } label: { redButton(L10n.tr("sos_retry"), font: .title) }
+                            .accessibilityIdentifier(A11yID.sosRetry)
+                    }
                     if let detail = SosText.detail(sos.phase) {
                         Text(detail)
                             .foregroundStyle(Self.muted)
@@ -156,11 +161,7 @@ struct SosView: View {
             Button { sos.start() } label: { redButton(L10n.tr("sos_button"), font: .largeTitle) }
                 .accessibilityIdentifier(A11yID.sosStart)
             closeButton
-        case .failed:
-            Button { sos.retry() } label: { redButton(L10n.tr("sos_retry"), font: .title) }
-                .accessibilityIdentifier(A11yID.sosRetry)
-            closeButton
-        case .sending, .queued, .delivered:
+        case .sending, .queued, .delivered, .failed:
             closeButton
         }
     }

@@ -768,7 +768,12 @@ final class SosTests: XCTestCase {
 
     /// UI/UX Bureau, 31 Dec 2026. Mutant: return nil for `.failed` in `SosText.detail` -> a child whose alert never left
     /// reads no advice.
-    func testAnSosThatWaitsOrFailedSaysWhatToDo() {
+    func testAnSosThatWaitsOrFailedSaysWhatToDo() throws {
+        let view = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+            .deletingLastPathComponent().appendingPathComponent("Sources/FamilyShieldAgent/SosView.swift")
+        let page = try String(contentsOf: view, encoding: .utf8)
+        let retry = try XCTUnwrap(page.range(of: "sos.retry()")), text = try XCTUnwrap(page.range(of: "Text(detail)"))
+        XCTAssertLessThan(retry.lowerBound, text.lowerBound, "Try again stands above the text")
         XCTAssertEqual(L10n.tr("sos_queued_title", language: "en"), "Not sent yet")
         XCTAssertEqual(L10n.tr("sos_queued_title", language: "ar"), "لم تُرسل الاستغاثة بعد")
         XCTAssertEqual(L10n.tr("sos_failed_title", language: "en"), "Alert not sent")
