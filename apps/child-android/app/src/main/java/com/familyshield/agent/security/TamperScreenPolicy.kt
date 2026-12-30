@@ -169,7 +169,7 @@ object TamperScreenPolicy {
      * language-independently and whatever the toolbar says. The VPN gear page is `SubSettings` and split-screen
      * passes a null class, so the words still carry those.
      */
-    enum class SpecialAccess { OVERLAY, USAGE, NOTIFICATIONS, VPN, BATTERY }
+    enum class SpecialAccess { OVERLAY, USAGE, NOTIFICATIONS, VPN, BATTERY, OWN_NOTICES }
 
     /**
      * The five pages whose activity class names the access, from the Flip4 pass (One UI 8.0, SDK 36) and AOSP. A class
@@ -181,6 +181,10 @@ object TamperScreenPolicy {
         "AppUsageAccessSettingsActivity" to SpecialAccess.USAGE,
         "NotificationAccessSettingsActivity" to SpecialAccess.NOTIFICATIONS,
         "NotificationAccessDetailsActivity" to SpecialAccess.NOTIFICATIONS,
+        // osra-security#219: OSRA's own notification page and its channel page. Android also opens both in a shared
+        // host class, where [isOwnNoticePage] knows them by our own texts.
+        "AppNotificationSettingsActivity" to SpecialAccess.OWN_NOTICES,
+        "ChannelNotificationSettingsActivity" to SpecialAccess.OWN_NOTICES,
         // ADR-0098: the list where OSRA's battery setting can be taken back. Android's own class, also on One UI.
         "HighPowerApplicationsActivity" to SpecialAccess.BATTERY,
     )
@@ -432,6 +436,9 @@ object TamperScreenPolicy {
         filterProtectionActive: Boolean = false,
         ownVpnConsentPending: Boolean = false,
         ownPermissionPromptPending: Boolean = false,
+        ownNoticeName: String = "",
+        ownNoticeDescription: String = "",
+        ownChannelNames: List<String> = emptyList(),
     ): TamperScreen = classifyWithReason(
         packageName = packageName,
         texts = texts,
@@ -446,6 +453,9 @@ object TamperScreenPolicy {
         filterProtectionActive = filterProtectionActive,
         ownVpnConsentPending = ownVpnConsentPending,
         ownPermissionPromptPending = ownPermissionPromptPending,
+        ownNoticeName = ownNoticeName,
+        ownNoticeDescription = ownNoticeDescription,
+        ownChannelNames = ownChannelNames,
     ).screen
 
     /**
@@ -478,6 +488,10 @@ object TamperScreenPolicy {
         filterProtectionActive: Boolean = false,
         ownVpnConsentPending: Boolean = false,
         ownPermissionPromptPending: Boolean = false,
+        /** osra-security#219: our notice channel's name and description, and the names of all our channels, as Android prints them. */
+        ownNoticeName: String = "",
+        ownNoticeDescription: String = "",
+        ownChannelNames: List<String> = emptyList(),
     ): TamperClassification {
         val none = TamperClassification(TamperScreen.NONE)
         if (packageName == VPN_DIALOG_PACKAGE) {
@@ -609,6 +623,11 @@ object TamperScreenPolicy {
                     none
                 }
             }
+            if (SpecialAccess.OWN_NOTICES in ourSpecialAccess &&
+                isOwnNoticePage(lower, names, normalize(ownNoticeName), normalize(ownNoticeDescription), ownChannelNames.map { normalize(it) })
+            ) {
+                return TamperClassification(TamperScreen.SPECIAL_ACCESS, TamperMatchRule.WORDS_SPECIAL_ACCESS, "OWN_NOTICE_TEXTS")
+            }
             val matchedSpecial = SPECIAL_ACCESS_WORDS.entries.firstOrNull { (access, words) ->
                 access in ourSpecialAccess && words.any { joinedAll.contains(normalize(it)) }
             }
@@ -642,6 +661,23 @@ object TamperScreenPolicy {
                 TamperClassification(TamperScreen.APP_INFO, TamperMatchRule.WORDS_APP_INFO, "APP_INFO_VERBS")
             else -> none
         }
+    }
+
+    /**
+     * osra-security#219: both pages print the name of our notice channel, which is a phrase of our own. Its
+     * description and two other channel names are the fallback when that row is out of sight. None of this depends on
+     * the class or the language. One other name is not enough, because it can be an ordinary word.
+     */
+    private fun isOwnNoticePage(
+        texts: List<String>,
+        appNames: List<String>,
+        noticeName: String,
+        description: String,
+        channelNames: List<String>,
+    ): Boolean {
+        if (noticeName.isNotEmpty() && noticeName !in appNames && noticeName in texts) return true
+        if (description.length >= 24 && texts.any { it.contains(description) }) return true
+        return channelNames.filter { it.isNotEmpty() && it !in appNames }.distinct().count { it in texts } >= 2
     }
 
     /**

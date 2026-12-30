@@ -338,6 +338,8 @@ class TamperAlertWorker(context: Context, params: WorkerParameters) : CoroutineW
          * episode by `BatteryExemptionWatchdog`, together with the child-phone notice.
          */
         const val TYPE_BATTERY_EXEMPTION_LOST = "battery_exemption_lost"
+        /** osra-security#219: OSRA's own notifications were turned off on a set-up phone. Once per loss. */
+        const val TYPE_NOTIFICATIONS_OFF = "notifications_off"
 
         /**
          * ADR-0098: the parent PIN opened the battery steps, for which Device admin goes off. Once per use of the PIN. `app`
@@ -408,6 +410,7 @@ class TamperAlertWorker(context: Context, params: WorkerParameters) : CoroutineW
             TYPE_LOCATION_DISABLED to "Location was turned off",
             TYPE_LOCATION_RESTORED to "Location was turned back on",
             TYPE_BATTERY_EXEMPTION_LOST to "Battery setting needs attention",
+            TYPE_NOTIFICATIONS_OFF to "OSRA Kids notifications are off",
             TYPE_BATTERY_SETTING_OPENED to "OSRA's battery setting was opened",
             TYPE_PRECISE_LOCATION_OFF to "Precise location was switched off",
         )
@@ -422,6 +425,7 @@ class TamperAlertWorker(context: Context, params: WorkerParameters) : CoroutineW
             TYPE_MIUI_LAUNCH_BLOCKED to com.familyshield.agent.setup.MiuiLaunchBackstopPolicy.ALERT_BODY,
             TYPE_LOCATION_DISABLED to "Location services were turned off on this device. Other apps are blocked until location is turned back on.",
             TYPE_LOCATION_RESTORED to "Location is back on for this device. Normal use has resumed.",
+            TYPE_NOTIFICATIONS_OFF to "OSRA Kids can't show its notice on your child's phone, because its notifications are off. On that phone, open OSRA Kids and turn them on.",
             TYPE_BATTERY_EXEMPTION_LOST to "This phone is not letting OSRA run in the background, so protection may stop. On the phone, open OSRA and set Battery to \"No restrictions\".",
             TYPE_BATTERY_SETTING_OPENED to "The parent PIN was used on your child's device to change OSRA's battery setting. Device admin, which protects OSRA from being removed, is off until the last step is done. If you or another parent didn't do this, check the device.",
             TYPE_PRECISE_LOCATION_OFF to "This phone now shares only a rough location. Alerts for saved places may not arrive. On the phone, turn on precise location for OSRA Kids.",
@@ -508,6 +512,7 @@ class TamperAlertWorker(context: Context, params: WorkerParameters) : CoroutineW
             }
             TYPE_LOCATION_DISABLED -> eventAtMs.takeIf { it > 0L }?.let { TamperAlertDedupe.locationDisabledKey(deviceId, it) }
             TYPE_LOCATION_RESTORED -> eventAtMs.takeIf { it > 0L }?.let { TamperAlertDedupe.locationRestoredKey(deviceId, it) }
+            TYPE_NOTIFICATIONS_OFF -> eventAtMs.takeIf { it > 0L }?.let { TamperAlertDedupe.notificationsOffKey(deviceId, it) }
             // #1707: one row per episode; a retry of the same episode carries the same instant.
             TYPE_BATTERY_EXEMPTION_LOST ->
                 eventAtMs.takeIf { it > 0L }?.let { TamperAlertDedupe.batteryExemptionLostKey(deviceId, it) }
@@ -650,8 +655,8 @@ class TamperAlertWorker(context: Context, params: WorkerParameters) : CoroutineW
             (type == TYPE_LOCATION_DISABLED || type == TYPE_LOCATION_RESTORED) && windowStartMs > 0L ->
                 "tamper_alert_${type}_$windowStartMs"
             // #1707: one work item per battery episode, so a later episode cannot cancel this one's retry.
-            (type == TYPE_BATTERY_EXEMPTION_LOST || type == TYPE_BATTERY_SETTING_OPENED || type == TYPE_PRECISE_LOCATION_OFF) &&
-                windowStartMs > 0L -> "tamper_alert_${type}_$windowStartMs"
+            (type == TYPE_BATTERY_EXEMPTION_LOST || type == TYPE_BATTERY_SETTING_OPENED || type == TYPE_PRECISE_LOCATION_OFF ||
+                type == TYPE_NOTIFICATIONS_OFF) && windowStartMs > 0L -> "tamper_alert_${type}_$windowStartMs"
             else -> "tamper_alert_$type"
         }
 
@@ -671,7 +676,8 @@ class TamperAlertWorker(context: Context, params: WorkerParameters) : CoroutineW
                 type == TYPE_LOCATION_RESTORED ||
                 type == TYPE_BATTERY_EXEMPTION_LOST ||
                 type == TYPE_BATTERY_SETTING_OPENED ||
-                type == TYPE_PRECISE_LOCATION_OFF
+                type == TYPE_PRECISE_LOCATION_OFF ||
+                type == TYPE_NOTIFICATIONS_OFF
             ) {
                 eventAtMs
             } else {

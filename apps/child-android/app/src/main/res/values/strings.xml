@@ -198,7 +198,8 @@
     <string name="c05_grant_location_button">Allow location all the time</string>
     <!-- #2100: OSRA Kids' own notices. c05_grant_notification_* (no s, src/full) reads other apps' notifications. -->
     <string name="c05_grant_notifications_title">Notifications</string>
-    <string name="c05_grant_notifications_why">OSRA Kids can show when location sharing or the web filter is on. It can also tell you when your parent has started a countdown to a screen lock, answered your request for more time or changed the parent PIN.</string>
+    <string name="c05_grant_notifications_why">Lets this phone show a notice while OSRA Kids is working. It can also tell you when your parent has started a countdown to a screen lock, answered your request for more time or changed the parent PIN.</string>
+    <string name="c05_grant_notifications_button">Allow notifications</string>
     <string name="c05_grant_private_dns_title">Private DNS</string>
     <string name="c05_grant_private_dns_why">A Private DNS provider gets around the web filter. Set it to Automatic or Off.</string>
     <string name="c05_grant_private_dns_button">Open Private DNS settings</string>
@@ -207,6 +208,10 @@
     <string name="c05_grant_battery_button">Allow background use</string>
     <string name="c05_grant_usb_title">USB debugging</string>
     <string name="c05_grant_usb_button">Open Developer options</string>
+    <string name="notifications_off_title">Turn notifications back on</string>
+    <string name="notifications_off_body">OSRA Kids must show a notice on this phone while it is working. Notifications are off now. Please turn them on. Your parent can see that they are off.</string>
+    <string name="monitoring_notice_title">OSRA Kids is on</string>
+    <string name="monitoring_notice_text">Tap to see what it checks on this phone.</string>
 
     <!-- PairingActivity: "protect this device", setup complete, the checklist and the status screen. -->
     <string name="setup_protect_title">Protect this device</string>

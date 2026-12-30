@@ -63,7 +63,7 @@ import com.familyshield.agent.ui.pairing.SetupProtectCopy
 import com.familyshield.agent.ui.pairing.SetupProtectScreen
 import com.familyshield.agent.ui.pairing.SetupStage
 import com.familyshield.agent.ui.pairing.TransparencyCardCopy
-import com.familyshield.agent.ui.pairing.TransparencyItemCopy
+import com.familyshield.agent.ui.pairing.transparencyCardCopy
 import com.familyshield.agent.ui.pairing.WelcomeCopy
 import com.familyshield.agent.ui.theme.ChildUxFlags
 import com.familyshield.agent.ui.theme.OsraTheme
@@ -94,6 +94,9 @@ import com.familyshield.agent.security.ParentPinStore
 import com.familyshield.agent.security.ProtectionStatusNote
 import com.familyshield.agent.security.ProtectionTier
 import com.familyshield.agent.security.TamperGuardActivity
+import com.familyshield.agent.monitoring.MonitoringNotice
+import com.familyshield.agent.monitoring.MonitoringNoticeWatch
+import com.familyshield.agent.monitoring.NotificationsOffActivity
 import com.familyshield.agent.security.TamperState
 import com.familyshield.agent.services.LocationService
 import com.familyshield.agent.services.LocationStartPolicy
@@ -440,7 +443,7 @@ class PairingActivity : ComponentActivity() {
 
     private fun openNotificationSettings() {
         awaitingExternalSetupReturn = true
-        runCatching { openSettingsPage(NotificationQuestion.settingsIntent(this)) }
+        runCatching { openSettingsPage(MonitoringNotice.settingsIntent(this)) }
     }
 
     private fun launchBackgroundLocationPermission() {
@@ -566,6 +569,10 @@ class PairingActivity : ComponentActivity() {
         }
         setContentView(root)
         showLoading()
+        // Opened by hand while the notifications are off: ask again, once per opening.
+        if (savedInstanceState == null && MonitoringNoticeWatch.shouldAsk(this)) {
+            startActivity(NotificationsOffActivity.intent(this))
+        }
         // Roadmap 3.2: a rotation must not lose a scanned review; the encoded payload is re-validated
         // through the same state machine, so a tampered bundle cannot smuggle a different code in.
         val restoredScan = savedInstanceState?.getString(KEY_SCANNED_QR)
@@ -1183,28 +1190,7 @@ class PairingActivity : ComponentActivity() {
 
     // ---- states ----
 
-    private fun buildTransparencyCard(): TransparencyCardCopy = TransparencyCardCopy(
-        title = getString(R.string.c05_checks_title),
-        badge = getString(R.string.c05_checks_badge),
-        items = listOf(
-            TransparencyItemCopy(
-                title = getString(R.string.c05_checks_screen_time_title),
-                subtitle = getString(R.string.c05_checks_screen_time_subtitle),
-            ),
-            TransparencyItemCopy(
-                title = getString(R.string.c05_checks_location_title),
-                subtitle = getString(R.string.c05_checks_location_subtitle),
-            ),
-            TransparencyItemCopy(
-                title = getString(R.string.c05_checks_messages_title),
-                subtitle = getString(R.string.c05_checks_messages_subtitle),
-            ),
-            TransparencyItemCopy(
-                title = getString(R.string.c05_checks_searches_title),
-                subtitle = getString(R.string.c05_checks_searches_subtitle),
-            ),
-        ),
-    )
+    private fun buildTransparencyCard(): TransparencyCardCopy = transparencyCardCopy(this)
 
     private fun showWelcome(
         prefillServer: String = "",

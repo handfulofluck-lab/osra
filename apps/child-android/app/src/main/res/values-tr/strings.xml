@@ -175,7 +175,8 @@
     <string name="c05_grant_location_why">OSRA kapalıyken bile ebeveyninin bu telefonun nerede olduğunu görmesini sağlar.</string>
     <string name="c05_grant_location_button">Konuma her zaman izin ver</string>
     <string name="c05_grant_notifications_title">Bildirimler</string>
-    <string name="c05_grant_notifications_why">OSRA Kids, konum paylaşımının veya web filtresinin açık olduğunu gösterebilir. Ayrıca ebeveynin ekran kilidi için geri sayım başlattığında, ek süre isteğine yanıt verdiğinde veya ebeveyn PIN’ini değiştirdiğinde sana haber verebilir.</string>
+    <string name="c05_grant_notifications_why">OSRA Kids çalışırken bu telefonun bildirim göstermesini sağlar. Ayrıca ebeveynin ekran kilidi için geri sayım başlattığında, ek süre isteğine yanıt verdiğinde veya ebeveyn PIN’ini değiştirdiğinde sana haber verebilir.</string>
+    <string name="c05_grant_notifications_button">Bildirimlere izin ver</string>
     <string name="c05_grant_private_dns_title">Özel DNS</string>
     <string name="c05_grant_private_dns_why">Bir Özel DNS sağlayıcısı web filtresini aşabilir. Bunu Otomatik veya Kapalı olarak ayarla.</string>
     <string name="c05_grant_private_dns_button">Özel DNS ayarlarını aç</string>
@@ -184,6 +185,10 @@
     <string name="c05_grant_battery_button">Arka planda kullanıma izin ver</string>
     <string name="c05_grant_usb_title">USB hata ayıklama</string>
     <string name="c05_grant_usb_button">Geliştirici seçeneklerini aç</string>
+    <string name="notifications_off_title">Bildirimleri tekrar aç</string>
+    <string name="notifications_off_body">OSRA Kids çalışırken bu telefonda bir bildirim göstermelidir. Bildirimler şu anda kapalı. Lütfen bildirimleri aç. Ebeveynin bunların kapalı olduğunu görebilir.</string>
+    <string name="monitoring_notice_title">OSRA Kids açık</string>
+    <string name="monitoring_notice_text">Bu telefonda neleri kontrol ettiğini görmek için dokun.</string>
 
     <!-- PairingActivity: protect device, setup complete, checklist, status -->
     <string name="setup_protect_title">Bu cihazı koruyun</string>

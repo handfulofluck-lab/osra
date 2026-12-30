@@ -111,6 +111,23 @@ class TamperGuardDecisionLogTest {
         assertEquals(TamperMatchRule.WORDS_SPECIAL_ACCESS, overlayByWords.rule)
         assertEquals("SPECIAL_ACCESS_WORDS.OVERLAY", overlayByWords.wordList)
 
+        // Our own notice page, known by our own texts (mutant: a page text as the word list -> fails)
+        val ownNotice = TamperScreenPolicy.classifyWithReason(
+            packageName = "com.android.settings",
+            texts = listOf(agentLabel, "What OSRA checks"),
+            agentLabel = agentLabel,
+            adminLabel = adminLabel,
+            agentPackage = agentPackage,
+            ourAdminActive = true,
+            windowClass = "com.android.settings.SubSettings",
+            ourSpecialAccess = setOf(TamperScreenPolicy.SpecialAccess.OWN_NOTICES),
+            ownNoticeName = "What OSRA checks",
+        )
+        assertEquals(TamperScreen.SPECIAL_ACCESS, ownNotice.screen)
+        assertEquals("words", ownNotice.ruleKind)
+        assertEquals(TamperMatchRule.WORDS_SPECIAL_ACCESS, ownNotice.rule)
+        assertEquals("OWN_NOTICE_TEXTS", ownNotice.wordList)
+
         // Word match: service description
         val serviceDesc = TamperScreenPolicy.classifyWithReason(
             packageName = "com.android.settings",

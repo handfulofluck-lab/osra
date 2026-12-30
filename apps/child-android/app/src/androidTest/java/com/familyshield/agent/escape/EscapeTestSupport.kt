@@ -138,9 +138,18 @@ internal object EscapeTestSupport {
      * Grants SYSTEM_ALERT_WINDOW, enables Location (so LocationOffBlockActivity never intercepts),
      * enables AccessibilityMonitorService, wakes/unlocks the emulator screen, and waits on
      * AccessibilityMonitorService.runningState until onServiceConnected runs.
+     *
+     * Notifications are a required setup step (osra-security#219), so a phone that finished setup has them. Without the
+     * permission, OSRA Kids opens its "Turn notifications back on" screen over the app a test is looking at. Tests about
+     * that very state pass [allowNotifications] = false.
      */
-    fun ensureAccessibilityMonitorBound(instrumentation: Instrumentation, targetContext: Context) {
+    fun ensureAccessibilityMonitorBound(
+        instrumentation: Instrumentation,
+        targetContext: Context,
+        allowNotifications: Boolean = true,
+    ) {
         val pkg = targetContext.packageName
+        if (allowNotifications) runShell(instrumentation, "pm grant $pkg android.permission.POST_NOTIFICATIONS")
         val serviceComponent = "$pkg/${AccessibilityMonitorService::class.java.name}"
         runShell(instrumentation, "appops set $pkg SYSTEM_ALERT_WINDOW allow")
         runShell(instrumentation, "settings put secure location_mode 3")
@@ -424,8 +433,8 @@ internal object EscapeTestSupport {
  * RuleRepository.refresh() through DynamicBaseUrlInterceptor + Moshi + DataStore (zero production
  * test seams and zero external test dependencies).
  */
-internal class LocalRulesServer : Closeable {
-    private val socket = ServerSocket(0, 16, InetAddress.getByName("127.0.0.1"))
+internal class LocalRulesServer(port: Int = 0) : Closeable {
+    private val socket = ServerSocket(port, 16, InetAddress.getByName("127.0.0.1"))
     private val running = AtomicBoolean(true)
 
     @Volatile
@@ -445,6 +454,8 @@ internal class LocalRulesServer : Closeable {
 
     /** Every SOS as it reaches the server, with the elapsed-realtime clock at its first line. */
     val sosPosts = java.util.concurrent.LinkedBlockingQueue<SosPost>()
+    /** The body of every alert the phone posted, in order. */
+    val alertBodies = java.util.concurrent.CopyOnWriteArrayList<String>()
 
     /** The first line of every POST, in order. */
     val posts = java.util.concurrent.CopyOnWriteArrayList<String>()
@@ -495,6 +506,7 @@ internal class LocalRulesServer : Closeable {
                     val poll = requestLine.contains("/v1/devices/pair/claims/$PAIRING_CLAIM_ID/poll")
                     if (claim) pairingBodies.add(posted)
                     if (requestLine.contains("/v1/alerts")) {
+                        alertBodies.add(posted)
                         alertPostCount.incrementAndGet()
                     }
                     if (silent) return@use

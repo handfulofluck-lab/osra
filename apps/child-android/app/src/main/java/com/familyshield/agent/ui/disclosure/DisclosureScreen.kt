@@ -51,9 +51,9 @@ data class DisclosureCopy(
     val intro: String,
     val points: List<String>,
     val closing: String?,
-    val privacyPolicy: String,
+    val privacyPolicy: String?,
     /** Speaks to whoever holds the phone: often the parent, not the child (Karim, 23 Dec). */
-    val whoAgrees: String,
+    val whoAgrees: String?,
     val agree: String,
     val notNow: String,
 )
@@ -74,7 +74,7 @@ fun DisclosureScreen(
     copy: DisclosureCopy,
     onAgree: () -> Unit,
     onNotNow: () -> Unit,
-    onPrivacyPolicy: () -> Unit,
+    onPrivacyPolicy: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val palette = OsraTheme.LocalOsraPalette.current
@@ -117,21 +117,23 @@ fun DisclosureScreen(
                 }
             }
             copy.closing?.let { Paragraph(it, MaterialTheme.typography.bodyLarge, palette.ink) }
-            TextButton(
-                onClick = onPrivacyPolicy,
-                modifier = Modifier.defaultMinSize(minHeight = 48.dp),
-                // The button's own round corners cut letters off a label of two or more lines.
-                shape = RectangleShape,
-                contentPadding = PaddingValues(0.dp),
-                colors = ButtonDefaults.textButtonColors(contentColor = palette.primary),
-            ) {
-                Text(
-                    text = copy.privacyPolicy,
-                    style = MaterialTheme.typography.bodyLarge.copy(
-                        textDirection = TextDirection.Unspecified,
-                        textDecoration = TextDecoration.Underline,
-                    ),
-                )
+            copy.privacyPolicy?.let { policy ->
+                TextButton(
+                    onClick = onPrivacyPolicy,
+                    modifier = Modifier.defaultMinSize(minHeight = 48.dp),
+                    // The button's own round corners cut letters off a label of two or more lines.
+                    shape = RectangleShape,
+                    contentPadding = PaddingValues(0.dp),
+                    colors = ButtonDefaults.textButtonColors(contentColor = palette.primary),
+                ) {
+                    Text(
+                        text = policy,
+                        style = MaterialTheme.typography.bodyLarge.copy(
+                            textDirection = TextDirection.Unspecified,
+                            textDecoration = TextDecoration.Underline,
+                        ),
+                    )
+                }
             }
             if (footerScrolls) Footer(copy, onAgree, onNotNow)
         }
@@ -148,7 +150,7 @@ fun DisclosureScreen(
 @Composable
 private fun Footer(copy: DisclosureCopy, onAgree: () -> Unit, onNotNow: () -> Unit, modifier: Modifier = Modifier) {
     Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(OsraTokens.spaces.md)) {
-        Paragraph(copy.whoAgrees, MaterialTheme.typography.bodyLarge, OsraTheme.LocalOsraPalette.current.ink)
+        copy.whoAgrees?.let { Paragraph(it, MaterialTheme.typography.bodyLarge, OsraTheme.LocalOsraPalette.current.ink) }
         Choices(copy, onAgree, onNotNow)
     }
 }

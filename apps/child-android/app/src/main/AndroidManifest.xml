@@ -129,6 +129,14 @@
             </intent-filter>
         </receiver>
 
+        <!-- osra-security#219: sent by the system to this app only, plus the notice's own swipe-away. -->
+        <receiver android:name=".receivers.MonitoringNoticeReceiver" android:exported="false">
+            <intent-filter>
+                <action android:name="android.app.action.APP_BLOCK_STATE_CHANGED"/>
+                <action android:name="android.app.action.NOTIFICATION_CHANNEL_BLOCK_STATE_CHANGED"/>
+            </intent-filter>
+        </receiver>
+
         <!-- ADR-0094: a changed date must not change how long data has waited. -->
         <receiver android:name=".data.WaitingClockReceiver" android:exported="false">
             <intent-filter>
@@ -218,6 +226,15 @@
             android:theme="@android:style/Theme.Material.NoActionBar"/>
         <activity android:name=".setup.DisclosureActivity"
             android:exported="false"
+            android:theme="@android:style/Theme.Material.NoActionBar"/>
+        <!-- osra-security#219: what a tap on the ongoing notice opens. -->
+        <activity android:name=".monitoring.WhatOsraChecksActivity"
+            android:exported="false"
+            android:theme="@android:style/Theme.Material.NoActionBar"/>
+        <!-- osra-security#219: shown to the child when OSRA Kids' own notifications are off. -->
+        <activity android:name=".monitoring.NotificationsOffActivity"
+            android:exported="false"
+            android:launchMode="singleTop"
             android:theme="@android:style/Theme.Material.NoActionBar"/>
         <!-- C-03 Ask a parent (#1179): internal child time-request screen, no duplicate native title bar. -->
         <activity android:name=".ui.request.AskParentActivity"

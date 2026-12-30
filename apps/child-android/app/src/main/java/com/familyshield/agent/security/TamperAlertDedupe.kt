@@ -108,6 +108,9 @@ object TamperAlertDedupe {
      * retries dedupe on the client and the server while a later episode (after the exemption came back and
      * was lost again) is a new row.
      */
+    fun notificationsOffKey(deviceId: String?, eventAtMs: Long): String =
+        "${deviceId ?: "unknown"}|${TamperAlertWorker.TYPE_NOTIFICATIONS_OFF}|$eventAtMs"
+
     fun batteryExemptionLostKey(deviceId: String?, eventAtMs: Long): String =
         "${deviceId ?: "unknown"}|${TamperAlertWorker.TYPE_BATTERY_EXEMPTION_LOST}|$eventAtMs"
 

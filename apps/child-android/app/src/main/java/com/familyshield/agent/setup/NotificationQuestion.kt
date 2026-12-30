@@ -1,9 +1,6 @@
 package com.familyshield.agent.setup
 
 import android.content.Context
-import android.content.Intent
-import android.provider.Settings
-import androidx.core.app.NotificationManagerCompat
 
 /**
  * #2100: OSRA Kids' own notifications are asked for on their own, after their own sentence, never together with the
@@ -25,11 +22,6 @@ object NotificationQuestion {
         answeredAfterMs: Long,
     ): Boolean = !granted && answeredBefore && !couldExplainBefore && !couldExplainAfter &&
         ApproximateLocation.noQuestionWasShown(answeredAfterMs)
-
-    fun areOn(context: Context): Boolean = NotificationManagerCompat.from(context).areNotificationsEnabled()
-
-    fun settingsIntent(context: Context): Intent =
-        Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
 
     fun isAnswered(context: Context): Boolean = prefs(context).getBoolean(KEY_ANSWERED, false)
 
