@@ -64,9 +64,20 @@ class TamperAlertWorker(context: Context, params: WorkerParameters) : CoroutineW
         val recheckBeforeSend = inputData.getBoolean(KEY_RECHECK_BEFORE_SEND, false)
         val entry = EntryPointAccessors.fromApplication(applicationContext, WorkerEntryPoint::class.java)
         val settings = entry.agentSettings()
+        val pairing = AlertPairing.of(applicationContext)
+        pairing.settle { settings.deviceId() }
         val decision = settings.classifyPairingState()
         val childId = settings.childId()
         val deviceId = settings.deviceId()
+        // After the ids are read: a pairing that changed before that has left its mark by now.
+        when (AlertPairing.stepFor(tags, inputData.getString(KEY_ORIGIN_DEVICE_ID), pairing.now())) {
+            AlertPairing.Step.GO_ON -> Unit
+            AlertPairing.Step.WAIT -> {
+                Log.w(TAG, "tamper alert '$type' waits: its pairing isn't known yet")
+                return Result.retry()
+            }
+            AlertPairing.Step.DISCARD -> return Result.success()
+        }
         val originDeviceId = inputData.getString(KEY_ORIGIN_DEVICE_ID)?.takeIf { it.isNotBlank() }
         when (evaluateAlertGate(decision, deviceId, childId, originDeviceId)) {
             AlertGateAction.SEND -> Unit
@@ -256,6 +267,7 @@ class TamperAlertWorker(context: Context, params: WorkerParameters) : CoroutineW
             .setInitialDelay(TLS_SLOW_RETRY_DELAY_SECONDS, TimeUnit.SECONDS)
             .setBackoffCriteria(BackoffPolicy.LINEAR, RETRY_BACKOFF_SECONDS, TimeUnit.SECONDS)
             .setInputData(copyOfInput(inputData))
+            .apply { AlertPairing.tagOf(tags)?.let(::addTag) }
             .build()
         WorkManager.getInstance(applicationContext).enqueueUniqueWork(
             uniqueWorkName(type, workNameInstant(type, eventAtMs, windowStartMs), app),
@@ -736,8 +748,56 @@ class TamperAlertWorker(context: Context, params: WorkerParameters) : CoroutineW
             initialDelaySeconds: Long = 0L,
             recheckBeforeSend: Boolean = false,
             existingWorkPolicy: ExistingWorkPolicy = ExistingWorkPolicy.REPLACE,
+        ) = enqueue(
+            origin = originNow(context),
+            context = context,
+            type = type,
+            detail = detail,
+            eventAtMs = eventAtMs,
+            windowStartMs = windowStartMs,
+            attemptCount = attemptCount,
+            screens = screens,
+            app = app,
+            layout = layout,
+            accessibilityState = accessibilityState,
+            recoveryRoute = recoveryRoute,
+            initialDelaySeconds = initialDelaySeconds,
+            recheckBeforeSend = recheckBeforeSend,
+            existingWorkPolicy = existingWorkPolicy,
+        )
+
+        /** The pairing an alert belongs to, read when it is raised. Never throws: what can't be read is "unknown". */
+        private fun originNow(context: Context): AlertPairing.Origin = runCatching {
+            AlertPairing.of(context).originOf(
+                runCatching {
+                    EntryPointAccessors.fromApplication(
+                        context.applicationContext,
+                        WorkerEntryPoint::class.java,
+                    ).agentSettings().deviceIdSync()
+                }.getOrNull(),
+            )
+        }.getOrElse { AlertPairing.Origin(null, AlertPairing.UNKNOWN_UNREAD) }
+
+        private fun enqueue(
+            origin: AlertPairing.Origin,
+            context: Context,
+            type: String,
+            detail: String,
+            eventAtMs: Long,
+            windowStartMs: Long,
+            attemptCount: Int,
+            screens: List<String>,
+            app: String,
+            layout: String,
+            accessibilityState: String,
+            recoveryRoute: String,
+            initialDelaySeconds: Long,
+            recheckBeforeSend: Boolean,
+            existingWorkPolicy: ExistingWorkPolicy,
         ) {
+            if (origin.deviceId == null) Log.w(TAG, "tamper alert '$type' queued, its pairing couldn't be read")
             val builder = OneTimeWorkRequestBuilder<TamperAlertWorker>()
+                .apply { origin.tag?.let(::addTag) }
                 // #1658: no network constraint. With OSRA's VPN up, Android can leave a CONNECTED job waiting for
                 // hours while the phone is online (Redmi 4 and 10 Dec), so the alert never went out. The worker tries
                 // the POST instead. A network failure always retries (see shouldRetry), and linear backoff keeps the
@@ -757,12 +817,7 @@ class TamperAlertWorker(context: Context, params: WorkerParameters) : CoroutineW
                         accessibilityState = accessibilityState,
                         recoveryRoute = recoveryRoute,
                         recheckBeforeSend = recheckBeforeSend,
-                        originDeviceId = runCatching {
-                            EntryPointAccessors.fromApplication(
-                                context.applicationContext,
-                                WorkerEntryPoint::class.java,
-                            ).agentSettings().deviceIdSync()
-                        }.getOrNull(),
+                        originDeviceId = origin.deviceId,
                     ),
                 )
             if (AccessibilityRecoveryPolicy.shouldUseExpeditedWork(initialDelaySeconds)) {
@@ -1002,17 +1057,24 @@ class TamperAlertWorker(context: Context, params: WorkerParameters) : CoroutineW
             existingWorkPolicy: ExistingWorkPolicy = ExistingWorkPolicy.REPLACE,
         ) {
             val appContext = context.applicationContext
+            // Read once, here: the queued job and the direct send belong to the same pairing.
+            val origin = originNow(appContext)
             runCatching {
                 enqueue(
+                    origin = origin,
                     context = appContext,
                     type = type,
                     detail = detail,
                     eventAtMs = eventAtMs,
+                    windowStartMs = 0L,
                     attemptCount = attemptCount,
+                    screens = emptyList(),
                     app = app,
                     layout = layout,
                     accessibilityState = accessibilityState,
                     recoveryRoute = recoveryRoute,
+                    initialDelaySeconds = 0L,
+                    recheckBeforeSend = false,
                     existingWorkPolicy = existingWorkPolicy,
                 )
             }.onFailure { Log.w(TAG, "could not enqueue expedited tamper alert '$type'", it) }
@@ -1022,9 +1084,14 @@ class TamperAlertWorker(context: Context, params: WorkerParameters) : CoroutineW
                     kotlinx.coroutines.withTimeout(DIRECT_ALERT_TIMEOUT_MS) {
                         val entry = EntryPointAccessors.fromApplication(appContext, WorkerEntryPoint::class.java)
                         val settings = entry.agentSettings()
-                        if (!settings.isSignAndUploadAllowed()) return@withTimeout
-                        val childId = settings.childId() ?: return@withTimeout
-                        val deviceId = settings.deviceId()
+                        // Anything but a clear yes is left to the queued job, which waits or drops by the same rule.
+                        val target = DirectAlertGate(AlertPairing.of(appContext), origin).target(
+                            decision = { settings.classifyPairingState() },
+                            childId = { settings.childId() },
+                            deviceId = { settings.deviceId() },
+                        ) ?: return@withTimeout
+                        val childId = target.childId
+                        val deviceId = target.deviceId
                         com.familyshield.agent.setup.SetupCompletionStore.seedUpgradeLatchIfNeeded(appContext, deviceId)
                         val setupCompleted = com.familyshield.agent.setup.SetupCompletionStore.isCompletedForDevice(appContext, deviceId)
                         val upgradeSeeded = com.familyshield.agent.setup.SetupCompletionStore.isUpgradeSeededForDevice(appContext, deviceId)

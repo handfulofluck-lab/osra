@@ -214,7 +214,8 @@ void main() {
     expect(find.textContaining('appName:'), findsNothing);
     expect(find.textContaining('bodyKey:'), findsNothing);
     expect(find.text('Kid installed Fun Game'), findsOneWidget);
-    expect(find.text('Child: Alex'), findsOneWidget);
+    // #2544: this alert opens the full page, which names the child beside the phone.
+    expect(find.textContaining('Alex'), findsWidgets);
     expect(find.text('Block this app'), findsOneWidget);
   });
 

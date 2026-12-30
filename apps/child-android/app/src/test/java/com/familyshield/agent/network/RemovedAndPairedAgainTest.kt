@@ -13,7 +13,9 @@ import com.familyshield.agent.data.RuleRepository
 import com.familyshield.agent.data.db.PendingScanDao
 import com.familyshield.agent.data.db.PendingScanEntity
 import com.familyshield.agent.recovery.ServiceRecoveryPolicy
+import com.familyshield.agent.security.AlertPairing
 import com.familyshield.agent.security.DeviceAdminManager
+import com.familyshield.agent.security.DirectAlertGate
 import com.familyshield.agent.security.NoopSharedPreferences
 import com.familyshield.agent.security.ParentPinStatus
 import com.familyshield.agent.security.ParentPinStore
@@ -440,6 +442,25 @@ class RemovedAndPairedAgainTest {
         assertEquals("the next pairing clears what was left", none, phone.settings.batteryEpisode())
         phone.settings.markBatteryAlertDelivered(900L)
         assertEquals("a late delivery of the old pairing changes nothing", none, phone.settings.batteryEpisode())
+    }
+
+    @Test
+    fun `an alert sent straight away does not cross into the next pairing`() = runBlocking {
+        val phone = Phone(realSave = true).start()
+        assertTrue(phone.pair("dev-A"))
+        val pairing = AlertPairing.of(context)
+        suspend fun target(origin: AlertPairing.Origin) = DirectAlertGate(pairing, origin).target(
+            decision = { phone.settings.classifyPairingState() },
+            childId = { phone.settings.childId() },
+            deviceId = { phone.settings.deviceId() },
+        )
+        val raised = pairing.originOf(phone.settings.deviceIdSync())
+        assertEquals("child-dev-A", target(raised)?.childId)
+        phone.settings.clearPairing()
+        assertNull("nothing goes after the removal", target(raised))
+        assertTrue(phone.pair("dev-B"))
+        assertNull("nor in the next pairing", target(raised))
+        assertEquals("child-dev-B", target(pairing.originOf(phone.settings.deviceIdSync()))?.childId)
     }
 
     @Test

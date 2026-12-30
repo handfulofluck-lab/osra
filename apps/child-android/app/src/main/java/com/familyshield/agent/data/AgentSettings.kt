@@ -862,6 +862,12 @@ class AgentSettings internal constructor(
                 publishDecision(runCatching { classifyReadOnly(saveLockHeld = false) }.getOrElse { cachedDecision })
                 return@withLock false
             }
+            // A waiting alert stays with the pairing it belongs to.
+            if (testAfterSaveHook == null && !com.familyshield.agent.security.AlertPairing.of(context).begin()) {
+                com.familyshield.agent.setup.AppInfoSharing.pairingNotStored(context)
+                publishDecision(runCatching { classifyReadOnly(saveLockHeld = false) }.getOrElse { cachedDecision })
+                return@withLock false
+            }
             // #1636: likewise, what a parent confirmed on Xiaomi's pages is kept for the same child only.
             if (testAfterSaveHook == null && !com.familyshield.agent.setup.MiuiAutostartPolicy.takeOverForPairing(context, childId)) {
                 com.familyshield.agent.setup.AppInfoSharing.pairingNotStored(context)
@@ -1013,6 +1019,7 @@ class AgentSettings internal constructor(
                 pinAttempts.clear()
                 com.familyshield.agent.security.SharedPrefsParentPinMarkerStore(context).clearCommitted()
                 com.familyshield.agent.security.PriorPairingEvidenceStore.clearCommitted(context)
+                com.familyshield.agent.security.AlertPairing.of(context).forgetCopy()
                 com.familyshield.agent.setup.SetupCompletionStore.clear(context)
                 com.familyshield.agent.setup.AppInfoSharing.clear(context)
                 com.familyshield.agent.setup.ApproximateLocation.clear(context)
