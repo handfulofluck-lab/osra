@@ -223,6 +223,15 @@ function coverage(row: { status: string; expiresAt: Date | null }, now: Date): C
   return now.getTime() < row.expiresAt.getTime() + STORE_MAX_RECOVERY_DAYS * DAY_MS ? "covers" : "recovery_ceiling";
 }
 
+/**
+ * Whether the store may still take money for this purchase, or the paid time isn't over: also after a cancellation, and
+ * also while a payment is open, on hold or paused. A plan OSRA gave itself is never paid for.
+ */
+export function paidPlanRuns(row: { source: string; status: string; expiresAt: Date | null }, now = new Date()): boolean {
+  if (row.source === "grant") return false;
+  return isSuspended(row.status as EntitlementState) || ["covers", "missing_expiry"].includes(coverage(row, now));
+}
+
 /** The state to report for a stored purchase: one stored as on, but without cover now, has ended. */
 function reportedState(row: { status: string; expiresAt: Date | null }): EntitlementState {
   const status = row.status as EntitlementState;
