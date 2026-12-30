@@ -182,6 +182,11 @@ describe("the look-again privacy check", () => {
       ]),
     ).toThrow();
     expect(() => checkLookAgainFiles([JSON.stringify({ ...file, acts: [otherAct] })])).toThrow();
+    for (const detail of [{ year: 2014 }, { nested: [{ id: "2014" }] }]) {
+      expect(() =>
+        checkLookAgainFiles([JSON.stringify({ ...file, acts: [act, { ...otherAct, detail }] })]),
+      ).toThrow();
+    }
     checkLookAgainFiles([
       JSON.stringify({ ...file, acts: [act, { ...otherAct, detail: { count: 1 } }] }),
     ]);
