@@ -17,6 +17,7 @@
 "sos_close" = "إغلاق";
 "block_title_blocked" = "حجب والدك أو والدتك هذا التطبيق";
 "closed_app_save_now" = "احفظ عملك الآن. سيُغلق التطبيق بعد ثوان قليلة.";
+"ring_alert_ok" = "حسنًا";
 /* The Android app's c02_subtitle_app_limit, unchanged. */
 "app_limit_reached" = "انتهى الوقت المحدد لتطبيق \U2068%@\U2069 اليوم.";
 /* The lock screen (#628). The first two lines are the Android phone's, the other two the iPhone's, unchanged. */
@@ -46,3 +47,4 @@
 "pair_parent_error_denied" = "رُفض إقران هذا الكمبيوتر في تطبيق أسرة. إذا حدث ذلك بالخطأ، فأنشئ رمزًا جديدًا وحاول مرة أخرى.";
 "pair_parent_error_expired" = "انتهت صلاحية الرمز قبل أن تضغط «السماح». أنشئ رمزًا جديدًا في تطبيق أسرة.";
 "pair_parent_error_consent" = "امنح موافقتك في تطبيق أسرة أولًا، ثم يمكنك إقران هذا الكمبيوتر.";
+"pair_paired_next" = "افتح تطبيق أسرة على هاتفك لضبط قواعد هذا الكمبيوتر.";
