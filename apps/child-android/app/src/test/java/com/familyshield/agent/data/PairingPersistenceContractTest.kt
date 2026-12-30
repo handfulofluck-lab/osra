@@ -506,8 +506,9 @@ class PairingPersistenceContractTest {
             dir = dir.parentFile
         }
         val text = pairingFile!!.readText()
-        val submitBlock = text.substringAfter("result.onSuccess { pairing ->")
-            .substringBefore("if (settings.savePairing(")
+        assertTrue(text.indexOf("pairing = claim(serverUrl, code, name)") in 0 until text.indexOf("settings.savePairing("))
+        val submitBlock = text.substringAfter("pairing = claim(serverUrl, code, name)")
+            .substringBefore("settings.savePairing(")
         assertFalse("submit path must not write pairing keys before savePairing", submitBlock.contains("store.edit"))
         assertFalse("submit path must not clear pairing before savePairing", submitBlock.contains("clearPairing"))
         assertFalse("submit path must not purge scans before savePairing", submitBlock.contains("clearPending"))

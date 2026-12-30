@@ -17,27 +17,28 @@ public struct PinSetupView: View {
     }
 
     public var body: some View {
-        Form {
+        SetupPage(stage: .childPhone, title: L10n.tr("pin_set_title")) {
             // U11 (#696): the screen cannot be skipped, so it says why first.
-            Section {
-                Text(L10n.tr("pin_set_reason"))
-                    .accessibilityIdentifier(A11yID.pinSetReason)
-            }
-            Section {
-                SecureField(L10n.tr("pin_new_field"), text: $pin).keyboardType(.numberPad)
-                    .accessibilityIdentifier(A11yID.pinNew)
-                SecureField(L10n.tr("pin_repeat_field"), text: $confirm).keyboardType(.numberPad)
-                    .accessibilityIdentifier(A11yID.pinRepeat)
-                if let error { Text(error).foregroundStyle(.red).accessibilityIdentifier(A11yID.pinSetError) }
-                Button(L10n.tr("pin_save")) { save() }
-                    .accessibilityIdentifier(A11yID.pinSave)
-            } header: {
-                Text(L10n.tr("pin_parent"))
-            } footer: {
-                Text(L10n.tr("pin_set_footer"))
-            }
+            Text(L10n.tr("pin_set_reason"))
+                .foregroundStyle(BrandColors.muted)
+                .accessibilityIdentifier(A11yID.pinSetReason)
+            SecureField(L10n.tr("pin_new_field"), text: $pin,
+                        prompt: Text(L10n.tr("pin_new_field")).foregroundColor(BrandColors.muted)).keyboardType(.numberPad)
+                .accessibilityIdentifier(A11yID.pinNew)
+                .setupField()
+            SecureField(L10n.tr("pin_repeat_field"), text: $confirm,
+                        prompt: Text(L10n.tr("pin_repeat_field")).foregroundColor(BrandColors.muted)).keyboardType(.numberPad)
+                .accessibilityIdentifier(A11yID.pinRepeat)
+                .setupField()
+            if let error { Text(error).foregroundStyle(.red).accessibilityIdentifier(A11yID.pinSetError) }
+            Text(L10n.tr("pin_set_footer"))
+                .font(.footnote)
+                .foregroundStyle(BrandColors.muted)
+        } actions: {
+            Button(L10n.tr("pin_save")) { save() }
+                .buttonStyle(SetupPrimaryButtonStyle())
+                .accessibilityIdentifier(A11yID.pinSave)
         }
-        .navigationTitle(L10n.tr("pin_set_title"))
     }
 
     private func save() {

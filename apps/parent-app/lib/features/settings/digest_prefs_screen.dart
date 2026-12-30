@@ -1,4 +1,5 @@
 import 'package:dio/dio.dart';
+import 'package:flutter/foundation.dart' show setEquals;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -11,6 +12,8 @@ import '../../l10n/l10n.dart';
 import '../../theme/app_tokens.dart';
 import '../../widgets/error_retry_view.dart';
 import '../../widgets/field_question.dart';
+import '../../widgets/leave_unsaved.dart';
+import '../../widgets/fitting_text.dart';
 import 'timezone_catalog.dart';
 import 'timezone_picker_sheet.dart';
 import 'timezone_question.dart';
@@ -38,6 +41,9 @@ class _DigestPrefsScreenState extends ConsumerState<DigestPrefsScreen> {
   List<String> _emailsList = [];
   String? _emailError;
   bool _initialized = false;
+
+  /// What the server holds: the choices as loaded, or as the last save answered them.
+  _DigestChoices? _saved;
   bool _saving = false;
   bool _sending = false;
   /// Per-address confirmation state from the server (roadmap 2.7): a pending address
@@ -131,6 +137,26 @@ class _DigestPrefsScreenState extends ConsumerState<DigestPrefsScreen> {
     }
   }
 
+  _DigestChoices get _chosen => _DigestChoices(_daily, _weekly, _push, _emailsList);
+
+  /// #2550: leaving now would lose a switch, an address, or an address that is still in the field.
+  bool get _unsaved {
+    final saved = _saved;
+    return saved != null && (!_chosen.sameAs(saved) || _emailInput.text.trim().isNotEmpty);
+  }
+
+  void _discard() {
+    final saved = _saved!;
+    setState(() {
+      _daily = saved.daily;
+      _weekly = saved.weekly;
+      _push = saved.push;
+      _emailsList = saved.emails;
+      _emailInput.clear();
+      _emailError = null;
+    });
+  }
+
   bool _addPendingEmail() {
     final candidate = _emailInput.text.trim();
     if (candidate.isEmpty) {
@@ -154,13 +180,14 @@ class _DigestPrefsScreenState extends ConsumerState<DigestPrefsScreen> {
 
   Future<void> _save() async {
     if (!_addPendingEmail()) return;
+    final sent = _chosen;
     setState(() => _saving = true);
     try {
       final res = await ref.read(apiClientProvider).raw.put('/v1/digests/prefs', data: {
-        'dailyEmail': _daily,
-        'weeklyEmail': _weekly,
-        'pushEnabled': _push,
-        'emails': List<String>.from(_emailsList),
+        'dailyEmail': sent.daily,
+        'weeklyEmail': sent.weekly,
+        'pushEnabled': sent.push,
+        'emails': sent.emails,
       });
       // The PUT answers each address `confirmed` or `pending` (roadmap 2.7); take that answer, so a
       // freshly added address shows that its confirmation was sent without a reload.
@@ -170,8 +197,13 @@ class _DigestPrefsScreenState extends ConsumerState<DigestPrefsScreen> {
           if (r is Map) DigestRecipientStatus.fromJson(Map<String, dynamic>.from(r)),
       ];
       if (mounted && recipients.isNotEmpty) setState(() => _recipients = recipients);
+      if (!mounted) return;
       ref.invalidate(digestPrefsProvider);
-      if (mounted) {
+      if (!sent.isHeldBy(data)) {
+        // #2550: the server took the request but holds another value, so nothing may say "saved".
+        showErrorSnackBar(context, context.l10n.saveFailedServer, onRetry: _save);
+      } else {
+        _saved = sent;
         ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(context.l10n.digestPrefsSaved)));
       }
     } catch (e) {
@@ -239,8 +271,11 @@ class _DigestPrefsScreenState extends ConsumerState<DigestPrefsScreen> {
   Widget build(BuildContext context) {
     final prefs = ref.watch(digestPrefsProvider);
     final l10n = context.l10n;
-    return Scaffold(
-      appBar: AppBar(title: Text(context.l10n.digestPrefsTitle)),
+    return LeaveUnsavedGuard(
+      unsaved: _unsaved && !_saving,
+      onDiscard: _discard,
+      child: Scaffold(
+      appBar: fittingAppBar(context, title: context.l10n.digestPrefsTitle),
       body: prefs.when(
         loading: () => const Center(child: CircularProgressIndicator()),
         error: (e, _) => ErrorRetryView(
@@ -255,25 +290,26 @@ class _DigestPrefsScreenState extends ConsumerState<DigestPrefsScreen> {
             _push = data.pushEnabled;
             _emailsList = List<String>.from(data.emails);
             _recipients = data.recipients;
+            _saved = _chosen;
             _initialized = true;
           }
           return ListView(
             padding: const EdgeInsets.all(AppSpace.lg),
             children: [
-              SwitchListTile(
-                title: Text(l10n.digestPrefsDailyTitle),
+              FittingSwitchTile(
+                title: l10n.digestPrefsDailyTitle,
                 subtitle: Text(l10n.digestPrefsDailyBody),
                 value: _daily,
                 onChanged: (v) => setState(() => _daily = v),
               ),
-              SwitchListTile(
-                title: Text(l10n.digestPrefsWeeklyTitle),
+              FittingSwitchTile(
+                title: l10n.digestPrefsWeeklyTitle,
                 subtitle: Text(l10n.digestPrefsWeeklyBody),
                 value: _weekly,
                 onChanged: (v) => setState(() => _weekly = v),
               ),
-              SwitchListTile(
-                title: Text(l10n.digestPrefsPushTitle),
+              FittingSwitchTile(
+                title: l10n.digestPrefsPushTitle,
                 subtitle: Text(l10n.digestPrefsPushBody),
                 value: _push,
                 onChanged: (v) => setState(() => _push = v),
@@ -308,9 +344,8 @@ class _DigestPrefsScreenState extends ConsumerState<DigestPrefsScreen> {
                   controller: _emailInput,
                   keyboardType: TextInputType.emailAddress,
                   textInputAction: TextInputAction.done,
-                  onChanged: (_) {
-                    if (_emailError != null) setState(() => _emailError = null);
-                  },
+                  // Typing an address is a change too, so Save wakes up.
+                  onChanged: (_) => setState(() => _emailError = null),
                   onSubmitted: (_) => _addPendingEmail(),
                   decoration: InputDecoration(
                     errorText: _emailError,
@@ -406,13 +441,7 @@ class _DigestPrefsScreenState extends ConsumerState<DigestPrefsScreen> {
                             child: Text(l10n.digestPrefsSendHourLabel, style: Theme.of(context).textTheme.bodySmall),
                           ),
                           const SizedBox(width: AppSpace.md),
-                          Expanded(
-                            child: Text(
-                              _sendHour,
-                              style: Theme.of(context).textTheme.bodyMedium,
-                              textAlign: TextAlign.end,
-                            ),
-                          ),
+                          Text(_sendHour, style: Theme.of(context).textTheme.bodyMedium),
                         ],
                       ),
                       const SizedBox(height: AppSpace.sm),
@@ -449,7 +478,8 @@ class _DigestPrefsScreenState extends ConsumerState<DigestPrefsScreen> {
               ),
               const SizedBox(height: AppSpace.lg),
               FilledButton.icon(
-                onPressed: _saving ? null : _save,
+                // An address that got no mail says "save again", so Save stays there for it.
+                onPressed: _saving || !(_unsaved || _recipients.any((r) => r.isUnsent)) ? null : _save,
                 icon: const Icon(Icons.save),
                 label: Text(_saving ? l10n.digestPrefsSaving : l10n.digestPrefsSave),
               ),
@@ -463,8 +493,34 @@ class _DigestPrefsScreenState extends ConsumerState<DigestPrefsScreen> {
           );
         },
       ),
+      ),
     );
   }
+}
+
+/// The choices that Save sends.
+@immutable
+class _DigestChoices {
+  _DigestChoices(this.daily, this.weekly, this.push, List<String> emails) : emails = List.unmodifiable(emails);
+
+  final bool daily;
+  final bool weekly;
+  final bool push;
+  final List<String> emails;
+
+  bool sameAs(_DigestChoices other) =>
+      daily == other.daily && weekly == other.weekly && push == other.push && setEquals(_addresses, other._addresses);
+
+  Set<String> get _addresses => {for (final e in emails) e.toLowerCase()};
+
+  /// Whether the server's answer to the save holds these choices.
+  bool isHeldBy(Map<String, dynamic> answer) =>
+      answer['dailyEmail'] == daily &&
+      answer['weeklyEmail'] == weekly &&
+      answer['pushEnabled'] == push &&
+      setEquals({
+        for (final e in answer['emails'] is List ? answer['emails'] as List : const []) '$e'.toLowerCase(),
+      }, _addresses);
 }
 
 /// A removable email chip whose address wraps across lines at 320 px / 200 %

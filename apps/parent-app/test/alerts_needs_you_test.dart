@@ -235,21 +235,23 @@ void main() {
     }
   }
 
-  testWidgets('an install request names the app and the child under its title', (tester) async {
+  testWidgets('a newly installed app is not a request, and its row names the app and the child', (tester) async {
     await pump(tester, feed: [
       alert('install',
           category: 'install_request',
-          title: 'App install requested',
+          title: 'New app installed',
           metadata: {
-            'bodyParams': {'app': 'Snapchat'},
+            'packageId': 'com.snapchat.android',
+            'appName': 'Snapchat',
           }),
     ]);
     final l10n = await AppLocalizations.delegate.load(const Locale('en'));
     expect(find.text(l10n.alertTitleInstallRequest), findsOneWidget);
-    final line = tester
-        .widgetList<Text>(find.descendant(of: find.byKey(const ValueKey('alert-card-install')), matching: find.byType(Text)))
+    final words = tester
+        .widgetList<Text>(find.descendant(of: row('install'), matching: find.byType(Text)))
         .map((t) => (t.data ?? '').replaceAll(RegExp('[\u2066-\u2069]'), ''));
-    expect(line, contains(startsWith('Snapchat · Layla · ')));
+    expect(words, containsAll(['Layla', "Snapchat was installed on Layla's phone."]));
+    expect(find.text(l10n.alertsNothingNeedsYou), findsOneWidget);
   });
 
   testWidgets('a screen reader can use every control on the list', (tester) async {

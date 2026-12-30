@@ -509,11 +509,15 @@ class FilterVpnService : VpnService() {
         // exclusion list. One normalised name, and an excluded or empty one is not reported at all.
         val name = DnsFilterPolicy.normalize(host)
         if (name.isEmpty() || SiteVisitGate.isExcludedHost(name)) return
+        // #2519: collapse subdomains (`www.youtube.com`, `m.youtube.com`) onto the matching blocked
+        // rule (`youtube.com`) for the quiet window, attempt counter, metadata domain, and dedupeKey
+        // so one blocked site produces one calm daily alert instead of a stack of subdomain cards.
+        val siteSubject = DnsFilterPolicy.blockedAlertSubject(name, reason)
         // Fable's blocker D: one read of the flag for the whole alert, so a single row cannot be built
         // half in each state; while it is off the quiet window and the counter use a hostless key, so the
         // parent's count is the day's total rather than the largest single host's.
         val siteNames = config.siteNamesEnabled
-        val alertKey = if (siteNames) name else "blocked-day"
+        val alertKey = if (siteNames) siteSubject else "blocked-day"
         val now = System.currentTimeMillis()
         val last = lastSiteAlert[alertKey]
         if (!com.familyshield.agent.enforcement.AlertKeys.siteAlertDue(last, now, SITE_ALERT_QUIET_MS)) return
@@ -539,12 +543,12 @@ class FilterVpnService : VpnService() {
                         // reported, but the parent gets a count with no host — no domain, a coarse reason
                         // (never the blocked word itself) and one row per day.
                         metadata = if (siteNames) {
-                            mapOf("domain" to name, "reason" to reason)
+                            mapOf("domain" to siteSubject, "reason" to reason)
                         } else {
                             mapOf("reason" to reason.substringBefore(':'))
                         },
                         dedupeKey = if (siteNames) {
-                            com.familyshield.agent.enforcement.AlertKeys.blockedSite(name, day)
+                            com.familyshield.agent.enforcement.AlertKeys.blockedSite(siteSubject, day)
                         } else {
                             "web:$day"
                         },
