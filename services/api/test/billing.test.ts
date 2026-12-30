@@ -310,7 +310,7 @@ describe("POST /v1/billing/google/verify", () => {
     setEntitlementStore(store as unknown as EntitlementStore);
     const play = fakePlay({
       verifySubscription: vi.fn(async () => {
-        throw new PlayUnavailable("transport:ECONNRESET");
+        throw new PlayUnavailable("transport");
       }),
     });
     const app = await buildApp((a) => billingRoutes(a, deps({ play })), "/v1/billing");

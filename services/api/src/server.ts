@@ -35,6 +35,7 @@ import { startUploadReceiptPurgeScheduler } from "./jobs/uploadReceiptPurge.js";
 import { startDeviceSilenceScheduler } from "./jobs/deviceSilence.js";
 import { startOutdatedFullUpdateJob } from "./jobs/outdatedFullUpdate.js";
 import { startClientVersionCensusJob } from "./jobs/clientVersionCensus.js";
+import { startBillingRecheckScheduler } from "./jobs/billingRecheck.js";
 import { cancelTokenSigner } from "./lib/mfaResetNotices.js";
 import { startMfaResetExpiryScheduler } from "./jobs/mfaResetExpiry.js";
 import { startFamilyDeletionWaitScheduler } from "./jobs/familyDeletionWait.js";
@@ -241,6 +242,8 @@ startUploadReceiptPurgeScheduler();
 startDeviceSilenceScheduler();
 // ADR-0031: the 24-hour witness deadline and the 12-month retention of MFA reset rows.
 startMfaResetExpiryScheduler(cancelTokenSigner((payload) => app.jwt.sign(payload)));
+// #815: ask Google again about purchases whose notice got lost. Off until PLAY_RECHECK_ENABLED=true.
+startBillingRecheckScheduler();
 // #2400: a family that is deleted after seven days.
 startFamilyDeletionWaitScheduler((payload) => app.jwt.sign(payload));
 // ADR-0032: single-logout records are pruned once the token they revoked could no longer be shown.

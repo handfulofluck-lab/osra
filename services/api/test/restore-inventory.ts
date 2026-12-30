@@ -144,8 +144,8 @@ export const RESTORE_INVENTORY: Record<string, Answer> = {
     safe: { "a refused phone has no row of its own, and every open pairing ends": "decision" }, fact: "id familyId childId parentId claimId platform model createdAt",
   },
   FamilyPurchase: {
-    safe: { [STORE]: "familyId status expiresAt endedAt autoRenews heldCoverage" },
-    fact: "id source productId storeRefHash periodRefHash periodStartedAt lastVerifiedAt cause createdAt",
+    safe: { [STORE]: "familyId status expiresAt endedAt autoRenews heldCoverage nextCheckAt storeNewsAt" },
+    fact: "id source productId storeRefHash storeRefEnc periodRefHash periodStartedAt lastVerifiedAt cause createdAt",
   },
   RefundedPurchase: { safe: { [STORE]: "decidedAt reversed" }, fact: "source storeRefHash createdAt" },
   ReplacedPurchase: { fact: "source storeRefHash familyId createdAt" },
