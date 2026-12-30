@@ -176,7 +176,8 @@ function Start-Reach([string]$When) {
     $started.Add((Start-Process "$share\probe\$(Split-Path $probe -Leaf)" -ArgumentList 'screen', 'reach', 'other', $names, "$share\other-$file.txt", "$share\end-$file", $others -Credential $second `
                 -LoadUserProfile -WorkingDirectory $share -PassThru -WindowStyle Hidden))
 }
-function Stop-Reach([string]$When, [string[]]$Must) {
+function Get-Missed([string[]]$Text, [string[]]$Must) { return @($Must | Where-Object { $name = $_; @($Text | Where-Object { $_ -like "  seen: $name *" }).Count -eq 0 }) }
+function Stop-Reach([string]$When, [string[]]$Must, [string]$Never) {
     $end = $When -replace ' ', '-'; Set-Content "$share\end-$end" 'x'
     foreach ($who in @('low', "the same person's ordinary programs"), @('other', 'a second standard account'), @('high', 'an administrator')) {
         $file = "$share\$($who[0])-$end.txt"; $null = Wait-Until 30 { Test-Path $file }; Start-Sleep 1
@@ -185,7 +186,8 @@ function Stop-Reach([string]$When, [string[]]$Must) {
             Assert-Ok "the check itself, ${When}: an administrator's program has looked too" ($text.Count -gt 0 -and $text[0] -match '^high: [1-9]\d* looks')
             Write-Host "  not a pass, a known limit: whoever is an administrator can switch us off anyway"; continue
         }
-        $missed = @($Must | Where-Object { $name = $_; @($text | Where-Object { $_ -like "  seen: $name *" }).Count -eq 0 })
+        $missed = @(Get-Missed $text $Must)
+        if ($Never) { Assert-Ok "the check itself, ${When}: $Never did not run, and the check notices that" (@(Get-Missed $text $Never).Count -eq 1) }
         Assert-Ok "the check itself, ${When}: that program sees all of them (not: $($missed -join ', ')), tries the desktop by its name, and can do it to itself" (
             $text.Count -gt 0 -and $missed.Count -eq 0 -and $text[0] -match ', [1-9]\d* tries' -and @($text | Where-Object { $_ -like '  GOT ITSELF: end *' }).Count -eq 1)
         # Mutants: a program or a thread without its list; leave the note out of the desktop's list; let the page's helper be ended,
@@ -271,6 +273,10 @@ try {
     $before = @(Get-Process osk -ErrorAction SilentlyContinue | ForEach-Object Id)
     $null = Wait-Until 10 { (Get-AidList) -eq 'osk' }; $listBefore = Get-AidList
     Assert-Ok "the check itself: Windows has the keyboard on its list, and nothing else ($listBefore)" ($listBefore -eq 'osk')
+    # Windows gives the number of a program that has ended to another one. Mutants: know a program only by its number; leave a
+    # number out for good.
+    $numbers = @(& $probe screen reach-numbers); $mistakes = $LASTEXITCODE; $numbers | ForEach-Object { Write-Host "  $_" }
+    Assert-Ok "the check itself: a number that comes back belongs to the new program ($mistakes wrong)" ($mistakes -eq 0 -and $numbers.Count -gt 0)
     Start-Reach 'the first lock'
     # Mutants: confirm before the page is in front; confirm never.
     $lock = Send-Command 'lock'
@@ -502,7 +508,7 @@ try {
     Assert-Ok 'the check itself: Narrator is on Windows'' list' (Wait-Until 20 { (Get-AidList) -like '*narrator*' })
     $one = @(Get-Helpers)[0].ProcessId; $null = Ask "end $one"
     Assert-Ok 'the helper was ended while Narrator ran: another one comes' (Wait-Until 30 { (Test-Page) -and $one -notin @(Get-Helpers | ForEach-Object ProcessId) })
-    Stop-Reach 'a later lock and two crashes' @('OSRA.exe', 'OSRA.Service.exe', 'osk.exe', 'Narrator.exe')
+    Stop-Reach 'a later lock and two crashes' @('OSRA.exe', 'OSRA.Service.exe', 'osk.exe', 'Narrator.exe') 'Magnify.exe'
     Unlock 'after the crashes'
     Assert-Ok 'and the keyboard is back on the ordinary desktop' ((Wait-Until 15 { @((Ask 'on Default').windows | Where-Object program -eq 'osk').Count -ge 1 }) -and @(Get-Process osk).Count -eq 1)
     Assert-Ok "and only the keyboard ($(Get-AidList))" ((Wait-Until 10 { (Get-AidList) -eq 'osk' }) -and @(Get-Process Narrator -ErrorAction SilentlyContinue).Count -eq 0)

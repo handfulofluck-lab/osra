@@ -10,6 +10,7 @@ locals {
     AWSManagedRulesKnownBadInputsRuleSet  = 20
     AWSManagedRulesCommonRuleSet          = 30
   }
+  waf_pairing_label = "pairing-code"
 }
 
 resource "aws_wafv2_web_acl" "api" {
@@ -20,6 +21,47 @@ resource "aws_wafv2_web_acl" "api" {
 
   default_action {
     allow {}
+  }
+
+  # Only marks a pairing request, so that the log can leave it out: the code is part of the address (audit_logs.tf).
+  # Decoded and in small letters, or another way to write the same address would still reach the log.
+  rule {
+    name     = "pairing-code"
+    priority = 0
+
+    action {
+      count {}
+    }
+
+    rule_label {
+      name = local.waf_pairing_label
+    }
+
+    statement {
+      byte_match_statement {
+        search_string         = "/v1/devices/pair/"
+        positional_constraint = "STARTS_WITH"
+
+        field_to_match {
+          uri_path {}
+        }
+
+        text_transformation {
+          priority = 0
+          type     = "URL_DECODE"
+        }
+        text_transformation {
+          priority = 1
+          type     = "LOWERCASE"
+        }
+      }
+    }
+
+    visibility_config {
+      cloudwatch_metrics_enabled = true
+      metric_name                = "${local.name_prefix}-pairing-code"
+      sampled_requests_enabled   = false
+    }
   }
 
   dynamic "rule" {

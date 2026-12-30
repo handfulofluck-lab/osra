@@ -17,6 +17,7 @@ namespace OSRA.WayOut
         internal const string Root = @"SOFTWARE\OSRA\WebFilter";
         internal const string Lists = Root + @"\Dns";
         internal const string Last = Root + @"\LastDns";
+        internal const string UpdateStarts = "UpdateStarts";
         internal const string Copy = @"SOFTWARE\OSRA\RemovalDns";
         internal const string Rights = "D:P(A;CI;KA;;;SY)(A;CI;KA;;;BA)";
 
@@ -51,6 +52,18 @@ namespace OSRA.WayOut
 
         /// <summary>The very last: nobody comes after the removal who could need it.</summary>
         public static void DropLast(RegistryKey machine) => machine.DeleteSubKeyTree(Last, false);
+
+        /// <summary>How often a service has started after an update. When nothing else is left beside it, the key goes too.</summary>
+        public static void DropCount(RegistryKey machine)
+        {
+            using (var key = machine.OpenSubKey(Root, true))
+            {
+                if (key == null) return;
+                key.DeleteValue(UpdateStarts, false);
+                if (key.SubKeyCount > 0 || key.ValueCount > 0) return;
+            }
+            machine.DeleteSubKey(Root, false);
+        }
 
         /// <summary>Null when it isn't there, or when an ordinary account could read or write it: then it counts as not there.</summary>
         internal static RegistryKey? Open(RegistryKey machine, string path, bool write, Action<string> log)

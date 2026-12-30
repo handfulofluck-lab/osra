@@ -1457,8 +1457,9 @@ export interface EraseResult {
  * revocation nobody can see.
  */
 export async function eraseChildData(childId: string, deviceTokenTtlSeconds: number): Promise<EraseResult> {
-  const devices = await prisma.device.findMany({ where: { childId }, select: { id: true, pushToken: true, platform: true } });
+  const devices = await prisma.device.findMany({ where: { childId }, select: { id: true, pushToken: true, platform: true, pairedAt: true, child: { select: { familyId: true } } } });
   const deviceIds = devices.map((d) => d.id);
+  const leftFamily = devices.find((d) => d.pairedAt)?.child?.familyId;
   const [, ...results] = await prisma.$transaction([
     // Serialize against child-wide internet requests before deleting their rows or device commands.
     prisma.$queryRaw`SELECT id FROM "Child" WHERE id = ${childId} FOR UPDATE`,
@@ -1486,6 +1487,7 @@ export async function eraseChildData(childId: string, deviceTokenTtlSeconds: num
     prisma.pairingDecision.deleteMany({ where: { childId } }),
     prisma.childBirthYearChange.deleteMany({ where: { childId } }),
     prisma.child.delete({ where: { id: childId } }),
+    ...(leftFamily ? [prisma.family.updateMany({ where: { id: leftFamily }, data: { membersChangedAt: new Date() } })] : []),
   ]);
   const rows: Record<string, number> = {};
   CHILD_SCOPED_DELETE_ORDER.forEach((name, i) => {
