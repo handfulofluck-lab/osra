@@ -93,6 +93,10 @@ class SocialScanQueue @Inject constructor(
     @Volatile
     private var endedAtMs = Long.MIN_VALUE
 
+    /** The highest value [readMoment] has given out, for whatever app. Guarded by [readLock]. */
+    private var newestReadMs = Long.MIN_VALUE
+    private val readLock = Any()
+
     /** Test seams: the WorkManager retry and the "online again" watch need a real Android context. */
     internal var retryScheduler: () -> Unit = { ScanFlushWorker.scheduleRetry(context) }
     internal var reconnectWatcher: (onReconnect: () -> Unit) -> Unit = reconnect::watch
@@ -202,7 +206,8 @@ class SocialScanQueue @Inject constructor(
      * stored end of protection does the same, and lines of an earlier pairing are told by their own scope.
      */
     private fun deleteWaitingRows() {
-        endedAtMs = waitingClock()
+        // Not the clock alone: a value that was given out can be ahead of it.
+        synchronized(readLock) { endedAtMs = maxOf(waitingClock(), newestReadMs, endedAtMs) }
         deleteWaiting = true
         scope.launch { mutex.withLock { deleteWaitingLocked() } }
     }
@@ -289,7 +294,9 @@ class SocialScanQueue @Inject constructor(
     }
 
     /** ADR-0094: the value on the [WaitingClock] for a line of [app] that is read now; behind the last time the app was switched off and behind the last end. */
-    fun readMoment(app: String): Long = switchOffMarks.readMoment(app, maxOf(waitingClock(), endedAtMs + 1))
+    fun readMoment(app: String): Long = synchronized(readLock) {
+        switchOffMarks.readMoment(app, maxOf(waitingClock(), endedAtMs + 1)).also { newestReadMs = maxOf(newestReadMs, it) }
+    }
 
     /**
      * Queues one capture **durably** (plan 2.6: a Room row, so a kill, a reboot or an offline stretch

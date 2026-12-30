@@ -20,6 +20,7 @@ import com.familyshield.agent.setup.ScanScopeDecision
 import com.familyshield.agent.social.ScanQueuePolicy
 import com.familyshield.agent.social.ScanRetryState
 import com.familyshield.agent.social.SocialScanQueue
+import com.familyshield.agent.social.SwitchOffMarks
 import java.io.IOException
 import java.util.Collections
 import java.util.concurrent.CopyOnWriteArrayList
@@ -446,6 +447,31 @@ class SocialScanOutageTest {
         assertEquals(listOf("after"), rig.dao.rows().map { it.text })
     }
 
+    // Mutants: an end that takes the clock alone, or the last value of one app only.
+    @Test
+    fun `a new pairing on the same tick as an earlier change still tells the lines apart`() = runBlocking {
+        val changes = mapOf<String, (Rig) -> Unit>(
+            "another new pairing" to { it.changePairing() },
+            "the app off and on again" to { it.marks.rulesArrived(mapOf("whatsapp" to false)); it.marks.rulesArrived(mapOf("whatsapp" to true)) },
+        )
+        for ((label, change) in changes) for (ticks in 0L..1L) for (last in listOf("whatsapp", "instagram")) {
+            val rig = Rig()
+            var now = 1_000L
+            rig.queue.waitingClock = { now }
+            change(rig)
+            val before = rig.queue.readMoment("whatsapp")
+            rig.queue.readMoment(last)
+            now += ticks
+            rig.changePairing()
+            val after = rig.queue.readMoment("whatsapp")
+            assertTrue(rig.queue.enqueueDurable("whatsapp", "Peer", "before", occurrenceId = "b", readAtMs = before))
+            assertTrue(rig.queue.enqueueDurable("whatsapp", "Peer", "after", occurrenceId = "a", readAtMs = after))
+            assertEquals("$label, $ticks, $last: on the phone", listOf("after"), rig.dao.rows().map { it.text })
+            rig.queue.flush()
+            assertEquals("$label, $ticks, $last: sent", listOf("after"), rig.delivered)
+        }
+    }
+
     @Test
     fun `a pause alone keeps the line that is being stored`() = runBlocking {
         val rig = Rig()
@@ -551,8 +577,9 @@ class SocialScanOutageTest {
         private val rules = Mockito.mock(RuleRepository::class.java).also {
             Mockito.`when`(it.socialMonitoringEnabled(Mockito.anyString())).thenReturn(true)
         }
+        val marks = SwitchOffMarks(null) { 1_000L }
         val queue = SocialScanQueue(
-            api, settings, rules, dao, Mockito.mock(Context::class.java), consent,
+            api, settings, rules, dao, Mockito.mock(Context::class.java), consent, marks,
         ).also {
             it.retryScheduler = { retries += 1 }
             it.reconnectWatcher = { callback -> onReconnect = callback }
