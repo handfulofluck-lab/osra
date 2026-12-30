@@ -7403,6 +7403,63 @@ class AppLocalizationsFr extends AppLocalizations {
   }
 
   @override
+  String familyDeletionTitle(String time) {
+    return 'Votre famille sera supprimée le $time';
+  }
+
+  @override
+  String get familyDeletionMine =>
+      'Quelqu’un disposant de votre mot de passe a demandé cette suppression sur le web. Si vous ne le souhaitez pas, annulez-la ici.';
+
+  @override
+  String get familyDeletionByOwner =>
+      'Le propriétaire a demandé cette suppression sur le web. Si cela vous surprend, parlez-en au propriétaire ou annulez-la ici.';
+
+  @override
+  String familyDeletionOwnerOnly(String email) {
+    return 'Le propriétaire a de nouveau demandé cette suppression sur le web. Cette fois, seul le propriétaire peut annuler. Si vous pensez que le propriétaire ne l’a pas demandée, écrivez à $email.';
+  }
+
+  @override
+  String get familyDeletionCancel => 'Annuler la suppression';
+
+  @override
+  String get familyDeletionCancelled => 'La suppression est annulée';
+
+  @override
+  String get familyDeletionCancelledMine =>
+      'Rien n’a été supprimé. Si vous n’êtes pas à l’origine de cette demande, quelqu’un connaît votre mot de passe. Choisissez-en un nouveau dès maintenant.';
+
+  @override
+  String get familyDeletionNothingDeleted => 'Rien n’a été supprimé.';
+
+  @override
+  String get familyDeletionTooLate => 'Cela ne peut plus être annulé';
+
+  @override
+  String get familyDeletionTooLateBody =>
+      'La suppression a commencé ou est déjà terminée.';
+
+  @override
+  String get familyDeletionEnded => 'Suppression arrêtée';
+
+  @override
+  String get familyDeletionEndedBody =>
+      'Rien n’a été supprimé. Si vous voulez toujours supprimer la famille, demandez un nouveau lien.';
+
+  @override
+  String get familyDeletionEndedChanged =>
+      'Votre mot de passe ou un moyen de connexion a changé, nous avons donc arrêté la suppression. Rien n’a été supprimé. Si vous voulez toujours supprimer la famille, demandez un nouveau lien.';
+
+  @override
+  String get familyDeletionEndedUsed =>
+      'Quelqu’un a utilisé votre compte dans l’application OSRA, nous avons donc arrêté la suppression. Rien n’a été supprimé. Si vous souhaitez toujours supprimer la famille, demandez un nouveau lien.';
+
+  @override
+  String get familyDeletionEndedFamily =>
+      'Quelque chose a changé dans la famille, nous avons donc arrêté la suppression. Rien n’a été supprimé. Si vous voulez toujours supprimer la famille, demandez un nouveau lien.';
+
+  @override
   String resetPinRecentChange(String time) {
     return 'Votre mot de passe ou vos codes de connexion ont changé récemment. Pour protéger votre famille, vous pourrez réinitialiser un code parental après $time.';
   }

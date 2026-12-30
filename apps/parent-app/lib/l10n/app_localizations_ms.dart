@@ -5743,10 +5743,10 @@ class AppLocalizationsMs extends AppLocalizations {
   String get screenTimeTodayChip => 'Hari ini';
 
   @override
-  String get screenTimeLimitDaily => 'Harian';
+  String get screenTimeLimitDaily => 'harian';
 
   @override
-  String get screenTimeLimitWeekend => 'Hujung minggu';
+  String get screenTimeLimitWeekend => 'hujung minggu';
 
   @override
   String alertBodySearchFlagged(String engine) {
@@ -7332,6 +7332,63 @@ class AppLocalizationsMs extends AppLocalizations {
   String waitAfterReset(String time) {
     return 'Pengesahan dua langkah akaun anda telah ditetapkan semula. Untuk melindungi keluarga anda, ini boleh dilakukan selepas $time.';
   }
+
+  @override
+  String familyDeletionTitle(String time) {
+    return 'Keluarga anda akan dipadam pada $time';
+  }
+
+  @override
+  String get familyDeletionMine =>
+      'Seseorang yang mengetahui kata laluan anda telah memintanya di web. Jika anda tidak mahukannya, batalkan di sini.';
+
+  @override
+  String get familyDeletionByOwner =>
+      'Pemilik keluarga telah memintanya di web. Jika ini mengejutkan anda, bincang dengan pemilik keluarga atau batalkan di sini.';
+
+  @override
+  String familyDeletionOwnerOnly(String email) {
+    return 'Pemilik keluarga sekali lagi memintanya di web. Kali ini hanya pemilik keluarga boleh membatalkannya. Jika anda rasa bukan pemilik keluarga yang memintanya, tulis kepada $email.';
+  }
+
+  @override
+  String get familyDeletionCancel => 'Batalkan pemadaman';
+
+  @override
+  String get familyDeletionCancelled => 'Pemadaman telah dibatalkan';
+
+  @override
+  String get familyDeletionCancelledMine =>
+      'Tiada apa-apa dipadam. Jika anda tidak memintanya, seseorang mengetahui kata laluan anda. Pilih kata laluan baharu sekarang.';
+
+  @override
+  String get familyDeletionNothingDeleted => 'Tiada apa-apa dipadam.';
+
+  @override
+  String get familyDeletionTooLate => 'Ini tidak boleh dibatalkan lagi';
+
+  @override
+  String get familyDeletionTooLateBody =>
+      'Pemadaman telah bermula atau sudah selesai.';
+
+  @override
+  String get familyDeletionEnded => 'Pemadaman dihentikan';
+
+  @override
+  String get familyDeletionEndedBody =>
+      'Tiada apa-apa dipadam. Jika anda masih mahu memadam keluarga, minta pautan baharu.';
+
+  @override
+  String get familyDeletionEndedChanged =>
+      'Kata laluan atau cara log masuk anda telah berubah, jadi kami menghentikannya. Tiada apa-apa dipadam. Jika anda masih mahu memadam keluarga, minta pautan baharu.';
+
+  @override
+  String get familyDeletionEndedUsed =>
+      'Seseorang menggunakan akaun anda dalam apl OSRA, jadi kami menghentikan pemadaman. Tiada apa-apa dipadam. Jika anda masih mahu memadam keluarga, minta pautan baharu.';
+
+  @override
+  String get familyDeletionEndedFamily =>
+      'Ada yang berubah dalam keluarga, jadi kami menghentikannya. Tiada apa-apa dipadam. Jika anda masih mahu memadam keluarga, minta pautan baharu.';
 
   @override
   String resetPinRecentChange(String time) {

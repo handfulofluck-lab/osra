@@ -24,7 +24,7 @@ export async function pushTargetsOf(tx: Pick<Prisma.TransactionClient, "parent" 
 }
 
 /** Send to these phones, once each and all at the same time. Never throws. Returns how many the provider took. */
-export async function sendResetPush(targets: PushTarget[], message: PushMessage, log: Pick<FastifyBaseLogger, "error">): Promise<number> {
+export async function sendResetPush(targets: PushTarget[], message: PushMessage, log: Pick<FastifyBaseLogger, "error">, about = "mfa-reset"): Promise<number> {
   // A parent's token is an FCM token on every platform (lib/push/notify.ts, providerFor).
   const provider = getPushProviders().get("android");
   if (!provider) return 0;
@@ -32,10 +32,10 @@ export async function sendResetPush(targets: PushTarget[], message: PushMessage,
     try {
       const result = await sendPush(provider, target.token, message);
       if (result.ok) return true;
-      log.error({ errorClass: classifyPushError(result) }, "[mfa-reset] push failed");
+      log.error({ errorClass: classifyPushError(result) }, `[${about}] push failed`);
       if (result.invalidToken) await prisma.parentPushToken.deleteMany({ where: { id: target.id, token: target.token } });
     } catch {
-      log.error({ errorClass: "threw" }, "[mfa-reset] push failed");
+      log.error({ errorClass: "threw" }, `[${about}] push failed`);
     }
     return false;
   }));

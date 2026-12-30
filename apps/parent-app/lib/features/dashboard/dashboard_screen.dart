@@ -7,7 +7,6 @@ import '../../core/ltr_isolate.dart';
 import '../../api/permission_errors.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
-import 'package:intl/intl.dart';
 
 import '../../api/models.dart';
 import '../../l10n/l10n.dart';
@@ -17,6 +16,7 @@ import '../../providers/clock_provider.dart';
 import '../../providers/controls_provider.dart';
 import '../../providers/family_provider.dart';
 import '../../providers/mfa_reset_provider.dart';
+import '../../providers/family_deletion_provider.dart';
 import '../../providers/onboarding_provider.dart';
 import '../../providers/world_class_provider.dart';
 import '../../theme/app_tokens.dart';
@@ -34,10 +34,12 @@ import '../children/child_platform.dart';
 import '../children/consent_step.dart';
 import '../children/internet_state.dart';
 import '../settings/settings_screen.dart' show p22SettingsEnabledProvider;
+import 'family_deletion_card.dart';
 import 'home_p07_screen.dart';
 import 'child_location_row.dart';
 import '../children/birth_date_field.dart';
 import '../../core/date_formatting.dart';
+import '../../widgets/time_entry.dart' show phoneDayAndClock;
 
 /// Parent dashboard: grid of child cards with live status, pull-to-refresh
 /// and a consent-first "Add child" flow.
@@ -144,6 +146,11 @@ class DashboardScreen extends ConsumerWidget {
           );
           final setupBanner = _finishSetupBanner(context, ref, overview);
           final banners = <Widget>[
+            // It stands above the list here, so with a very large font it scrolls instead of taking the whole page.
+            FamilyDeletionCard(
+              margin: const EdgeInsetsDirectional.fromSTEB(AppSpace.md, AppSpace.md, AppSpace.md, 0),
+              maxHeight: MediaQuery.sizeOf(context).height * 0.6,
+            ),
             if (overview.family.timezoneQuestion != null)
               TimeZoneQuestionCard(
                 family: overview.family,
@@ -206,17 +213,16 @@ class DashboardScreen extends ConsumerWidget {
             onRefresh: () async {
               ref.invalidate(familyProvider);
               ref.invalidate(mfaResetPendingProvider);
+              ref.invalidate(familyDeletionProvider);
               ref.invalidate(childInternetStatusProvider);
               ref.invalidate(wellbeingProvider);
             },
-            child: banners.isEmpty
-                ? content
-                : Column(
-                    children: [
-                      ...banners,
-                      Expanded(child: content),
-                    ],
-                  ),
+            child: Column(
+              children: [
+                ...banners,
+                Expanded(child: content),
+              ],
+            ),
           );
         },
       ),
@@ -1025,4 +1031,4 @@ class _AddChildDialogState extends ConsumerState<AddChildDialog> {
 /// Formats a device last-seen timestamp for display in the app locale.
 String formatLastSeen(BuildContext context, DateTime? lastSeen) => lastSeen == null
     ? context.l10n.never
-    : DateFormat.yMMMd(context.localeName).add_Hm().format(lastSeen.toLocal());
+    : phoneDayAndClock(context, lastSeen);
