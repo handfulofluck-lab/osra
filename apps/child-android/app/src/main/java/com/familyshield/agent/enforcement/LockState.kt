@@ -19,8 +19,10 @@ object LockState {
     private const val KEY_MODE = "mode"
     private const val KEY_SINCE = "since_ms"
 
-    fun set(context: Context, mode: String, nowMs: Long = System.currentTimeMillis()) {
-        prefs(context).edit().putString(KEY_MODE, mode).putLong(KEY_SINCE, nowMs).apply()
+    /** [durable] waits until the mode is on the disk. */
+    fun set(context: Context, mode: String, nowMs: Long = System.currentTimeMillis(), durable: Boolean = false) {
+        val edit = prefs(context).edit().putString(KEY_MODE, mode).putLong(KEY_SINCE, nowMs)
+        if (durable) edit.commit() else edit.apply()
     }
 
     fun clear(context: Context) {
@@ -183,6 +185,7 @@ object LockEnforcementPolicy {
         "com.familyshield.agent.commands.ResetCodeActivity",
         "com.familyshield.agent.security.TamperGuardActivity",
         "com.familyshield.agent.security.TamperGuardTaskActivity",
+        "com.familyshield.agent.security.LockPinActivity",
         "com.familyshield.agent.sos.SosActivity",
     )
 

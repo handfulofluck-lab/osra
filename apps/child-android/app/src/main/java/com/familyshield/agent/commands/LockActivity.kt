@@ -38,6 +38,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -160,6 +161,7 @@ class LockActivity : ComponentActivity() {
     private val allowedAppsState = mutableStateOf<List<AlwaysAllowedShortcut>>(emptyList())
     private val callParentChoices = mutableStateOf<List<ParentCallContactDto>>(emptyList())
     private val showNoParentNumberDialog = mutableStateOf(false)
+    private val parentPinSet = mutableStateOf(false)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -241,7 +243,10 @@ class LockActivity : ComponentActivity() {
         // (manual LockState or active scheduled bedtime) is the truth.
         val decision = LockScreenPolicy.resolve(currentEffectiveMode(), intent.getStringExtra(EXTRA_MODE))
         if (decision !is LockScreenPolicy.Decision.Show) finish()
-        else allowedAppsState.value = loadAlwaysAllowedShortcuts(decision.mode)
+        else {
+            allowedAppsState.value = loadAlwaysAllowedShortcuts(decision.mode)
+            parentPinSet.value = isParentPinSet()
+        }
     }
 
     override fun onUserLeaveHint() {
@@ -301,6 +306,7 @@ class LockActivity : ComponentActivity() {
                                     onEmergencyCall = ::openEmergencyDialer,
                                     onCallParent = ::openCallParent,
                                     onSendSos = ::openSos,
+                                    onParentPin = if (parentPinSet.value) ::openParentPin else null,
                                 )
                                 // #1394 review (Claude, 7319905824): the parent button uses the same
                                 // policy and chooser as BlockActivity. One parent is dialled directly;
@@ -440,6 +446,21 @@ class LockActivity : ComponentActivity() {
         }
     }
 
+    /** osra#2024: no button without a PIN. One that can't be read shows it, and the gate then says so. */
+    private fun isParentPinSet(): Boolean = runCatching {
+        val entry = EntryPointAccessors.fromApplication(applicationContext, WorkerEntryPoint::class.java)
+        val deviceId = entry.agentSettings().deviceIdSync()
+        entry.parentPinStore().resolveStatus(
+            deviceId = deviceId,
+            setupCompletedOnce = com.familyshield.agent.setup.SetupCompletionStore.isCompletedForDevice(applicationContext, deviceId),
+        ).guardsArmed
+    }.getOrDefault(false)
+
+    /** In this task, so that every way out of it leads back here. */
+    private fun openParentPin() {
+        runCatching { startActivity(Intent(this, com.familyshield.agent.security.LockPinActivity::class.java)) }
+    }
+
     companion object {
         private const val APP_ICON_PX: Int = 96
 
@@ -493,6 +514,7 @@ private fun OverlayScreen(
     onEmergencyCall: () -> Unit = {},
     onCallParent: () -> Unit = {},
     onSendSos: () -> Unit = {},
+    onParentPin: (() -> Unit)? = null,
 ) {
     val palette = OsraTheme.LocalOsraPalette.current
     val radii = OsraTheme.LocalOsraRadii.current
@@ -638,6 +660,22 @@ private fun OverlayScreen(
                         ),
                         textAlign = TextAlign.Center,
                     )
+                }
+                if (onParentPin != null) {
+                    TextButton(
+                        onClick = onParentPin,
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(vertical = 4.dp),
+                        shape = controlShape,
+                        colors = ButtonDefaults.textButtonColors(contentColor = palette.ink),
+                    ) {
+                        Text(
+                            text = stringResource(R.string.pin_unlock),
+                            style = MaterialTheme.typography.labelLarge.copy(
+                                textDirection = TextDirection.Unspecified,
+                            ),
+                            textAlign = TextAlign.Center,
+                        )
+                    }
                 }
                 Spacer(modifier = Modifier.height(spaces.md))
                 OsraEmergencyNoteBox(text = stringResource(R.string.lock_emergency_note))

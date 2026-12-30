@@ -23,6 +23,7 @@ object EnforcementScreenTracker {
         "RingActivity",
         "TamperGuardActivity",
         "TamperGuardTaskActivity",
+        "LockPinActivity",
         "SosActivity",
     )
 

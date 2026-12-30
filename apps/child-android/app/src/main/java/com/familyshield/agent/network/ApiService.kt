@@ -11,6 +11,8 @@ import com.familyshield.agent.network.dto.PushTokenDto
 import com.familyshield.agent.network.dto.RuleSetDto
 import com.familyshield.agent.network.dto.SearchEventDto
 import com.familyshield.agent.network.dto.SuggestiveSiteVisitDto
+import com.familyshield.agent.network.dto.PinRelockDto
+import com.familyshield.agent.network.dto.PinUnlockDto
 import com.familyshield.agent.network.dto.SocialContextUploadDto
 import com.familyshield.agent.network.dto.SocialContextUploadResultDto
 import com.familyshield.agent.network.dto.SocialScanBatchDto
@@ -120,6 +122,14 @@ interface ApiService {
         @Path("commandId") commandId: String,
         @Body body: CommandAckDto,
     )
+
+    /** osra#2024: the parent PIN opened this phone. Sent before the commands are asked for, see `PinReports`. */
+    @POST("v1/devices/{id}/pin-unlock")
+    suspend fun postPinUnlock(@Path("id") deviceId: String, @Body body: PinUnlockDto): Response<Unit>
+
+    /** osra#2248: the time chosen with the PIN is over. */
+    @POST("v1/devices/{id}/pin-relock")
+    suspend fun postPinRelock(@Path("id") deviceId: String, @Body body: PinRelockDto): Response<Unit>
 
     /** Fetches the default blocklist pack (device JWT or parent, Feature #1). */
     @GET("v1/blocklists")

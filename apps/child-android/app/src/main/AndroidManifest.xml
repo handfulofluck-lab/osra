@@ -196,6 +196,16 @@
             android:resizeableActivity="false"
             android:theme="@android:style/Theme.Material.NoActionBar"/>
 
+        <!-- osra#2024: the parent PIN on the closed screen, in that screen's own task and just as hard to shrink. -->
+        <activity android:name=".security.LockPinActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:launchMode="singleTop"
+            android:taskAffinity=""
+            android:resizeableActivity="false"
+            android:supportsPictureInPicture="false"
+            android:theme="@android:style/Theme.Material.NoActionBar"/>
+
         <activity android:name=".setup.PairingActivity"
             android:exported="true"
             android:theme="@android:style/Theme.Material.Light.NoActionBar">

@@ -33,6 +33,7 @@ object LocationOffPolicy {
         "com.familyshield.agent.sos.SosActivity",
         "com.familyshield.agent.security.PinGateActivity",
         "com.familyshield.agent.security.TamperGuardActivity",
+        "com.familyshield.agent.security.LockPinActivity",
         "com.familyshield.agent.security.ResetCodeActivity",
     )
 

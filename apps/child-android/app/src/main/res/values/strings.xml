@@ -629,4 +629,10 @@
     <string name="pin_gate_unverifiable_title">OSRA Kids can\'t check the parent PIN right now</string>
     <string name="pin_gate_unverifiable_message">You can\'t continue right now. Try again, or call a parent.</string>
     <string name="setup_retry_temporarily_unavailable">OSRA Kids can\'t continue on this phone right now. Try again in a moment. If this keeps happening, write to support@osratech.com.</string>
+    <string name="pin_unlock">Unlock with parent PIN</string>
+    <string name="pin_open_title">How long should this phone stay open?</string>
+    <string name="pin_open_note">When the time is up, it locks again by itself.</string>
+    <string name="pin_open_15_minutes">15 minutes</string>
+    <string name="pin_open_1_hour">1 hour</string>
+    <string name="pin_open_until_locked">Until a parent locks it again</string>
 </resources>

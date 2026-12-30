@@ -63,6 +63,10 @@ class BootReceiver : BroadcastReceiver() {
         guardStep("web filter") {
             if (VpnState.isEnabled(ctx)) FilterVpnService.start(ctx)
         }
+        // osra#2248: a restart ends the time after the parent PIN.
+        guardStep("PIN time") {
+            EntryPointAccessors.fromApplication(ctx, WorkerEntryPoint::class.java).commandDispatcher().pinOpening.lockIfOver()
+        }
         // Plan 1.3: a lock/pause the parent set before the reboot is still in force after it.
         guardStep("lock screen") {
             val mode = LockState.mode(ctx)
