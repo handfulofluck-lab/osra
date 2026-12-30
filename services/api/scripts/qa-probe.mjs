@@ -992,12 +992,24 @@ for (const category of [
   "cyberbullying", "self_harm", "grooming", // server enum today
   "tamper", "vpn_detected", "install_request", "unknown_contact", // sent by the agents
 ]) {
+  // #1372: `unknown_contact` carries the other person's number and is open only outside the US,
+  // so verify acceptance on consented non-US child B and refusal on US child A below.
+  const alertTarget = category === "unknown_contact" ? { childId: kidB } : { childId: kidA, deviceId: deviceIdA };
   const res = await call("POST", "/v1/alerts/internal", {
     hmac: true,
-    body: { childId: kidA, deviceId: deviceIdA, severity: "info", category, title: `cat ${category}`, body: "coverage" },
+    body: { ...alertTarget, severity: "info", category, title: `cat ${category}`, body: "coverage" },
   });
   check(`I category "${category}" accepted`, [200, 201].includes(res.status), `got ${res.status}`);
 }
+const unknownContactUs = await call("POST", "/v1/alerts/internal", {
+  hmac: true,
+  body: { childId: kidA, deviceId: deviceIdA, severity: "info", category: "unknown_contact", title: "cat unknown_contact us", body: "coverage" },
+});
+check(
+  `I category "unknown_contact" refused for US child (403 calls_and_texts_not_available)`,
+  unknownContactUs.status === 403 && unknownContactUs.data?.error === "calls_and_texts_not_available",
+  `got ${unknownContactUs.status} ${JSON.stringify(unknownContactUs.data ?? {})}`,
+);
 
 // ── J. error hygiene and input bounds ───────────────────────────────────────
 console.log("\n── J. error hygiene & bounds ──");
