@@ -226,13 +226,13 @@
     <string name="c05_grant_usb_button">فتح خيارات المطوّرين</string>
 
     <string name="setup_protect_title">احمِ هذا الجهاز</string>
-    <string name="setup_protect_body">في الشاشة التالية، اضغط زر التفعيل ليصبح تطبيق أسرة للأطفال مسؤول الجهاز. بذلك لا يمكن إلغاء تثبيته دون رمز PIN للوالدين، ويمكن قفل الجهاز عن بُعد من تطبيق الوالدين. وبدونه تقتصر الحماية على التنبيه.</string>
+    <string name="setup_protect_body">في الشاشة التالية، اضغط زر التفعيل ليصبح تطبيق أسرة للأطفال مسؤول الجهاز. بذلك لا يمكن إلغاء تثبيته دون رمز PIN للوالدين، ويمكن قفل الجهاز عن بُعد من تطبيق الوالدين. وبدونه يمكن إزالة تطبيق أسرة للأطفال دون رمز PIN للوالدين.</string>
     <string name="setup_activate_admin">تفعيل مسؤول الجهاز</string>
     <string name="setup_skip">التخطي الآن</string>
     <string name="setup_try_activate_again">إعادة محاولة التفعيل</string>
     <string name="setup_continue_without">المتابعة دون حماية</string>
     <string name="setup_complete_title">اكتمل الإعداد</string>
-    <string name="setup_complete_body">بدأ تطبيق أسرة للأطفال مراقبة هذا الجهاز.</string>
+    <string name="setup_complete_body">تطبيق أسرة للأطفال يعمل الآن على هذا الهاتف.</string>
     <string name="setup_open_status">فتح الحالة</string>
     <string name="setup_checklist_first_title">أكمل حماية هذا الجهاز</string>
     <string name="setup_checklist_title">قائمة الحماية</string>
@@ -289,13 +289,13 @@
     <string name="onboarding_grant_web_filter_title">تصفية المواقع (السماح بشبكة VPN)</string>
     <string name="onboarding_grant_web_filter_why">تحظر المواقع والفئات، وتفرض البحث الآمن، وتجعل إيقاف الإنترنت يعمل فعلًا.</string>
     <string name="onboarding_grant_location_title">الموقع (السماح طوال الوقت)</string>
-    <string name="onboarding_grant_location_why">لتحديد موقع الجهاز ولتنبيهات الأماكن. الإذن في الخلفية يبقيهما يعملان حتى عندما يكون التطبيق مغلقًا.</string>
+    <string name="onboarding_grant_location_why">ليتمكّن أحد الوالدين من معرفة مكان هذا الهاتف وتلقّي تنبيهات الأماكن، حتى عندما يكون التطبيق مغلقًا.</string>
     <!-- #725 Bureau change 1 (13 Nov, comment 6861740969): the «إعداد » prefix keeps the line from starting
          with a Latin word, which Android lays out left to right (#717's Flip4 pictures). -->
     <string name="onboarding_grant_private_dns_title">إعداد DNS الخاص غير مضبوط على مزوّد</string>
     <string name="onboarding_grant_private_dns_why">تحديد مزوّد في «نظام أسماء النطاقات الخاص» يتجاوز تصفية المواقع. اضبطه على «تلقائي» أو «غير مفعّل».</string>
     <string name="onboarding_grant_battery_title">البطارية: بدون قيود</string>
-    <string name="onboarding_grant_battery_why">بدونه قد يوقف الهاتف تطبيق أسرة للأطفال في الخلفية، فتتأخر الأوامر.</string>
+    <string name="onboarding_grant_battery_why">بدونه قد يوقف الهاتف تطبيق أسرة للأطفال مؤقتًا، فتتأخر التغييرات التي يجريها أحد الوالدين.</string>
     <string name="onboarding_grant_usb_title">إيقاف تصحيح أخطاء USB</string>
     <string name="onboarding_grant_usb_why">إذا كان «تصحيح أخطاء USB» مفعّلًا، يستطيع أي شخص معه كمبيوتر مسح بيانات تطبيق أسرة للأطفال على هذا الهاتف. أوقفه من «خيارات المطورين».</string>
 
@@ -363,8 +363,8 @@
     <string name="qr_camera_failed">تعذّر تشغيل الكاميرا. أدخل عنوان الخادم ورمز الإقران أدناه.</string>
     <string name="qr_camera_ready">الكاميرا جاهزة. وجّه الهاتف نحو رمز QR الظاهر على شاشة والدك أو والدتك.</string>
 
-    <string name="location_status_missing_permission">⚠️ إذن الموقع مطلوب لمشاركة الموقع المباشرة ولتنبيهات الأماكن.</string>
-    <string name="location_status_missing_background">⚠️ الموقع: يحتاج إلى «السماح طوال الوقت». بدونه لا يعمل تحديد الموقع ولا تنبيهات الأماكن على هذا الهاتف عندما يكون التطبيق مغلقًا.</string>
+    <string name="location_status_missing_permission">⚠️ إذن الموقع غير ممنوح. امنحه ليتمكّن أحد الوالدين من معرفة مكان هذا الهاتف وتلقّي تنبيهات الأماكن.</string>
+    <string name="location_status_missing_background">⚠️ الموقع غير مضبوط على «السماح طوال الوقت». وحتى يُضبط، لا يمكن لأحد الوالدين معرفة مكان هذا الهاتف ولا تلقّي تنبيهات الأماكن عندما يكون التطبيق مغلقًا.</string>
     <string name="location_status_service_stopped">⚠️ خدمة الموقع متوقفة.</string>
     <string name="location_status_active">✓ مشاركة الموقع: تعمل</string>
     <string name="location_action_grant">منح إذن الموقع</string>

@@ -184,13 +184,13 @@
 
     <!-- PairingActivity: "protect this device", setup complete, checklist and status screen. -->
     <string name="setup_protect_title">اس ڈیوائس کو محفوظ بنائیں</string>
-    <string name="setup_protect_body">اگلی اسکرین پر، OSRA کو ڈیوائس ایڈمن کے حقوق دینے کے لیے \"فعال کریں\" پر ٹیپ کریں۔ اس کے ساتھ، یہ ایپ والدین کے پِن کے بغیر ان انسٹال نہیں ہو سکتی اور آپ کے والدین ڈیوائس کو دور سے لاک کر سکتے ہیں۔ اس کے بغیر، تحفظ صرف الرٹ تک محدود رہے گا۔</string>
+    <string name="setup_protect_body">اگلی اسکرین پر، OSRA کو ڈیوائس ایڈمن کے حقوق دینے کے لیے \"فعال کریں\" پر ٹیپ کریں۔ اس کے ساتھ، یہ ایپ والدین کے پِن کے بغیر ان انسٹال نہیں ہو سکتی اور آپ کے والدین ڈیوائس کو دور سے لاک کر سکتے ہیں۔ اس کے بغیر، والدین کے پِن کے بغیر OSRA Kids کو ہٹایا جا سکتا ہے۔</string>
     <string name="setup_activate_admin">ڈیوائس ایڈمن فعال کریں</string>
     <string name="setup_skip">ابھی چھوڑ دیں</string>
     <string name="setup_try_activate_again">دوبارہ فعال کرنے کی کوشش کریں</string>
     <string name="setup_continue_without">تحفظ کے بغیر جاری رکھیں</string>
     <string name="setup_complete_title">سیٹ اپ مکمل</string>
-    <string name="setup_complete_body">ایجنٹ اب اس ڈیوائس کی نگرانی کر رہا ہے۔</string>
+    <string name="setup_complete_body">OSRA Kids اب اس فون پر فعال ہے۔</string>
     <string name="setup_open_status">صورتحال کھولیں</string>
     <string name="setup_checklist_first_title">اس ڈیوائس کا تحفظ مکمل کریں</string>
     <string name="setup_checklist_title">تحفظ کی چیک لسٹ</string>
@@ -239,11 +239,11 @@
     <string name="onboarding_grant_web_filter_title">ویب فلٹر (VPN رضامندی)</string>
     <string name="onboarding_grant_web_filter_why">ویب سائٹس اور زمرے بلاک کرتا ہے، محفوظ تلاش نافذ کرتا ہے اور انٹرنیٹ روکنے کو یقینی بناتا ہے۔</string>
     <string name="onboarding_grant_location_title">مقام (ہر وقت اجازت دیں)</string>
-    <string name="onboarding_grant_location_why">ڈیوائس کا مقام معلوم کرنے اور محفوظ علاقے کے الرٹس کے لیے؛ پسِ منظر میں رسائی ایپ بند ہونے پر بھی اسے فعال رکھتی ہے۔</string>
+    <string name="onboarding_grant_location_why">تاکہ والدین یہ فون ڈھونڈ سکیں اور مقام کے الرٹس پا سکیں، چاہے ایپ بند ہو۔</string>
     <string name="onboarding_grant_private_dns_title">نجی DNS کسی فراہم کنندہ پر سیٹ نہ ہو</string>
     <string name="onboarding_grant_private_dns_why">مخصوص نجی DNS فراہم کنندہ ویب فلٹر کو بائی پاس کر دیتا ہے۔ اسے \"خودکار\" یا \"بند\" پر سیٹ کریں۔</string>
     <string name="onboarding_grant_battery_title">بیٹری: غیر محدود</string>
-    <string name="onboarding_grant_battery_why">اس کے بغیر فون پسِ منظر میں ایجنٹ کو روک سکتا ہے اور احکامات دیر سے پہنچتے ہیں۔</string>
+    <string name="onboarding_grant_battery_why">اس کے بغیر فون OSRA Kids کو روک سکتا ہے اور والدین کی تبدیلیاں دیر سے پہنچتی ہیں۔</string>
     <string name="onboarding_grant_usb_title">USB ڈیبگنگ بند</string>
     <string name="onboarding_grant_usb_why">USB ڈیبگنگ آن ہونے پر کمپیوٹر کے ذریعے کوئی بھی اس فون سے OSRA کا ڈیٹا صاف کر سکتا ہے۔ اسے ڈویلپر کے اختیارات میں بند کریں۔</string>
 
@@ -307,8 +307,8 @@
     <string name="qr_camera_ready">کیمرہ تیار ہے۔ فون کو والدین کی اسکرین پر موجود QR کوڈ کی طرف رکھیں۔</string>
 
     <!-- LocationStatusPolicy: status screen location line and fix button. -->
-    <string name="location_status_missing_permission">⚠️ لائیو GPS ٹریکنگ اور محفوظ علاقے کے الرٹس کے لیے مقام کی اجازت درکار ہے۔</string>
-    <string name="location_status_missing_background">⚠️ مقام: \"ہر وقت اجازت دیں\" درکار ہے — اس کے بغیر ایپ بند ہونے پر مقام کی تلاش اور محفوظ علاقے کے الرٹس اس فون تک نہیں پہنچ سکتے۔</string>
+    <string name="location_status_missing_permission">⚠️ مقام کی اجازت نہیں ہے۔ اجازت دیں تاکہ والدین یہ فون ڈھونڈ سکیں اور مقام کے الرٹس پا سکیں۔</string>
+    <string name="location_status_missing_background">⚠️ مقام \"ہر وقت اجازت دیں\" پر سیٹ نہیں ہے۔ جب تک ایسا نہ ہو، ایپ بند ہونے پر والدین یہ فون نہیں ڈھونڈ سکتے اور نہ مقام کے الرٹس پا سکتے ہیں۔</string>
     <string name="location_status_service_stopped">⚠️ مقام کی سروس چل نہیں رہی ہے۔</string>
     <string name="location_status_active">✓ مقام کی ٹریکنگ: فعال</string>
     <string name="location_action_grant">مقام کی اجازت دیں</string>

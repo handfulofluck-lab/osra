@@ -187,13 +187,13 @@
 
     <!-- PairingActivity: protect device, setup complete, checklist, status -->
     <string name="setup_protect_title">Bu cihazı koruyun</string>
-    <string name="setup_protect_body">Sonraki ekranda OSRA\'ya cihaz yöneticisi yetkisi vermek için \"Etkinleştir\" seçeneğine dokunun. Bu yetkiyle uygulama ebeveyn PIN\'i olmadan kaldırılamaz ve ebeveyn cihazı uzaktan kilitleyebilir. Bu olmadan koruma yalnızca uyarı verir.</string>
+    <string name="setup_protect_body">Sonraki ekranda OSRA\'ya cihaz yöneticisi yetkisi vermek için \"Etkinleştir\" seçeneğine dokunun. Bu yetkiyle uygulama ebeveyn PIN\'i olmadan kaldırılamaz ve ebeveyn cihazı uzaktan kilitleyebilir. Bu olmadan OSRA Kids, ebeveyn PIN\'i olmadan kaldırılabilir.</string>
     <string name="setup_activate_admin">Cihaz yöneticisini etkinleştir</string>
     <string name="setup_skip">Şimdilik atla</string>
     <string name="setup_try_activate_again">Etkinleştirmeyi tekrar dene</string>
     <string name="setup_continue_without">Koruma olmadan devam et</string>
     <string name="setup_complete_title">Kurulum tamamlandı</string>
-    <string name="setup_complete_body">OSRA artık bu cihazı koruyor.</string>
+    <string name="setup_complete_body">OSRA Kids artık bu telefonda etkin.</string>
     <string name="setup_open_status">Durumu aç</string>
     <string name="setup_checklist_first_title">Bu cihazı korumayı tamamlayın</string>
     <string name="setup_checklist_title">Koruma kontrol listesi</string>
@@ -243,11 +243,11 @@
     <string name="onboarding_grant_web_filter_title">Web filtresi (VPN onayı)</string>
     <string name="onboarding_grant_web_filter_why">Siteleri ve kategorileri engeller, Güvenli Arama\'yı zorunlu kılar ve interneti duraklatmayı etkinleştirir.</string>
     <string name="onboarding_grant_location_title">Konum (her zaman izin ver)</string>
-    <string name="onboarding_grant_location_why">Cihazın konumunu bulur ve güvenli bölge uyarıları gönderir; arka plan erişimi uygulama kapalıyken de çalışmasını sağlar.</string>
+    <string name="onboarding_grant_location_why">Uygulama kapalıyken bile bir ebeveynin bu telefonu bulabilmesi ve yer uyarıları alabilmesi için.</string>
     <string name="onboarding_grant_private_dns_title">Özel DNS bir sağlayıcıya ayarlı olmamalı</string>
     <string name="onboarding_grant_private_dns_why">Belirli bir Özel DNS sağlayıcısı web filtresini aşar. Bunu Otomatik veya Kapalı olarak ayarlayın.</string>
     <string name="onboarding_grant_battery_title">Pil: kısıtlanmamış</string>
-    <string name="onboarding_grant_battery_why">Bu izin olmadan telefon uygulamayı arka planda duraklatabilir ve komutlar geç ulaşabilir.</string>
+    <string name="onboarding_grant_battery_why">Bu olmadan telefon OSRA Kids\'i duraklatabilir ve bir ebeveynin yaptığı değişiklikler geç ulaşır.</string>
     <string name="onboarding_grant_usb_title">USB hata ayıklama kapalı</string>
     <string name="onboarding_grant_usb_why">USB hata ayıklama açıkken bilgisayara erişimi olan herkes bu telefondaki OSRA verilerini silebilir. Geliştirici seçenekleri\'nden kapatın.</string>
 
@@ -311,8 +311,8 @@
     <string name="qr_camera_ready">Kamera hazır. Telefonu ebeveynin ekranındaki QR koda doğrultun.</string>
 
     <!-- LocationStatusPolicy -->
-    <string name="location_status_missing_permission">⚠️ Canlı GPS takibi ve güvenli bölge uyarıları için konum izni gerekir.</string>
-    <string name="location_status_missing_background">⚠️ Konum: \"Her zaman izin ver\" gerekir — bu olmadan uygulama kapalıyken konum bulma ve güvenli bölge uyarıları bu telefona ulaşamaz.</string>
+    <string name="location_status_missing_permission">⚠️ Konuma izin verilmedi. Bir ebeveynin bu telefonu bulabilmesi ve yer uyarıları alabilmesi için izin verin.</string>
+    <string name="location_status_missing_background">⚠️ Konum \"Her zaman izin ver\" olarak ayarlanmadı. Ayarlanana kadar uygulama kapalıyken bir ebeveyn bu telefonu bulamaz ve yer uyarıları alamaz.</string>
     <string name="location_status_service_stopped">⚠️ Konum hizmeti çalışmıyor.</string>
     <string name="location_status_active">✓ Konum takibi: Etkin</string>
     <string name="location_action_grant">Konum izni ver</string>

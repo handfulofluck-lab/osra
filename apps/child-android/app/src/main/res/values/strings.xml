@@ -210,13 +210,13 @@
 
     <!-- PairingActivity: "protect this device", setup complete, the checklist and the status screen. -->
     <string name="setup_protect_title">Protect this device</string>
-    <string name="setup_protect_body">On the next screen, tap \"Activate\" to give OSRA device-admin rights. With it, this app cannot be uninstalled without the parent PIN and your parent can lock the device remotely. Without it, protection is alert-only.</string>
+    <string name="setup_protect_body">On the next screen, tap \"Activate\" to give OSRA device-admin rights. With it, this app cannot be uninstalled without the parent PIN and your parent can lock the device remotely. Without it, OSRA Kids can be removed without the parent PIN.</string>
     <string name="setup_activate_admin">Activate device admin</string>
     <string name="setup_skip">Skip for now</string>
     <string name="setup_try_activate_again">Try Activate again</string>
     <string name="setup_continue_without">Continue without protection</string>
     <string name="setup_complete_title">Setup complete</string>
-    <string name="setup_complete_body">The agent is now monitoring this device.</string>
+    <string name="setup_complete_body">OSRA Kids is now active on this phone.</string>
     <string name="setup_open_status">Open status</string>
     <string name="setup_checklist_first_title">Finish protecting this device</string>
     <string name="setup_checklist_title">Protection checklist</string>
@@ -274,11 +274,11 @@
     <string name="onboarding_grant_web_filter_title">Web filter (VPN consent)</string>
     <string name="onboarding_grant_web_filter_why">Blocks sites and categories, forces SafeSearch, and makes pause-internet real.</string>
     <string name="onboarding_grant_location_title">Location (allow all the time)</string>
-    <string name="onboarding_grant_location_why">Locate the device and geofence alerts; background access keeps it working with the app closed.</string>
+    <string name="onboarding_grant_location_why">So a parent can find this phone and get place alerts, even when the app is closed.</string>
     <string name="onboarding_grant_private_dns_title">Private DNS not set to a provider</string>
     <string name="onboarding_grant_private_dns_why">A named Private DNS provider bypasses the web filter. Set it to Automatic or Off.</string>
     <string name="onboarding_grant_battery_title">Battery: unrestricted</string>
-    <string name="onboarding_grant_battery_why">Without it the phone may pause the agent in the background and commands arrive late.</string>
+    <string name="onboarding_grant_battery_why">Without it, the phone may pause OSRA Kids, and a parent\'s changes arrive late.</string>
     <string name="onboarding_grant_usb_title">USB debugging off</string>
     <!-- The sweep drops "(Phase 2.6)" from this line: an internal plan number a parent should not read. -->
     <string name="onboarding_grant_usb_why">With USB debugging on, anyone with a computer can clear OSRA\'s data on this phone. Turn it off in Developer options.</string>
@@ -289,9 +289,7 @@
     <!-- ADR-0021 B3: what this build cannot capture. Three whole lines, one per case. -->
     <string name="onboarding_capture_screen_only">This version captures messages from the screen only.</string>
 
-    <!-- AdminEnrolmentMessages: the stale-Knox dead end and the parent-PIN removal note. The Settings route
-         in the middle of that message stays English on purpose: the sweep holds the phone's own menu names
-         until they can be read off an Arabic handset. -->
+    <!-- AdminEnrolmentMessages: the page for an admin entry that Samsung kept, and the parent-PIN removal note. -->
     <string name="admin_parent_removal_note">Protection was removed with the parent PIN. Tap Activate device admin to turn it back on.</string>
     <string name="admin_stale_title">Protection could not be enabled</string>
     <string name="admin_stale_body">Samsung still counts OSRA Kids as a device admin app from an earlier setup, so it won\'t let you activate it again.</string>
@@ -348,8 +346,8 @@
     <string name="qr_camera_ready">Camera ready. Point the phone at the QR code on the parent\'s screen.</string>
 
     <!-- LocationStatusPolicy: the one line the status screen shows about location, and its fix button. -->
-    <string name="location_status_missing_permission">⚠️ Location permission is required for live GPS tracking and geofence alerts.</string>
-    <string name="location_status_missing_background">⚠️ Location: needs \"Allow all the time\" — without it Locate and geofence alerts cannot reach this phone while the app is closed.</string>
+    <string name="location_status_missing_permission">⚠️ Location isn\'t allowed. Allow it so a parent can find this phone and get place alerts.</string>
+    <string name="location_status_missing_background">⚠️ Location isn\'t set to \"Allow all the time\". Until it is, a parent can\'t find this phone or get place alerts while the app is closed.</string>
     <string name="location_status_service_stopped">⚠️ Location service is not running.</string>
     <string name="location_status_active">✓ Location tracking: Active</string>
     <string name="location_action_grant">Grant location permission</string>
