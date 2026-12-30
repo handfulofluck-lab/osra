@@ -1,10 +1,14 @@
 package com.familyshield.agent.setup
 
 import android.content.Context
+import android.os.Build
 import android.os.PowerManager
 import android.util.Log
+import com.familyshield.agent.BuildConfig
 import com.familyshield.agent.data.AgentSettings
+import com.familyshield.agent.di.WorkerEntryPoint
 import com.familyshield.agent.security.TamperAlertWorker
+import dagger.hilt.android.EntryPointAccessors
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
@@ -103,7 +107,8 @@ object BatteryExemptionWatchdog {
             BatteryNoticeAction.SHOW -> {
                 // Persist first, and show only if the write succeeded, so a failed write cannot show it twice.
                 if (runCatching { settings.setBatteryDropNoticeShown() }.isSuccess) {
-                    runCatching { BatteryDropNotice.show(context) }
+                    val finishSetup = runCatching { finishSetupShown(context) }.getOrDefault(false)
+                    runCatching { BatteryDropNotice.show(context, finishSetup) }
                     // #1707: the parent is told in the same step, once per episode. The shown flag above is
                     // the one gate for both, so the child notice and the parent alert cannot drift apart.
                     runCatching {
@@ -111,6 +116,7 @@ object BatteryExemptionWatchdog {
                             context,
                             TamperAlertWorker.TYPE_BATTERY_EXEMPTION_LOST,
                             eventAtMs = System.currentTimeMillis(),
+                            app = if (finishSetup) TamperAlertWorker.FINISH_SETUP else "",
                         )
                     }
                 }
@@ -122,6 +128,20 @@ object BatteryExemptionWatchdog {
             BatteryNoticeAction.NONE -> Unit
         }
         return verdict
+    }
+
+    /** ADR-0098: OSRA's home page has "Finish setup" now, so the child's notice and the parent's alert can name it. */
+    internal fun finishSetupShown(context: Context): Boolean {
+        val deviceAdmin = EntryPointAccessors.fromApplication(context.applicationContext, WorkerEntryPoint::class.java)
+            .deviceAdminManager()
+        if (BatteryWayOut(context, deviceAdmin).offered()) return true
+        val grants = GrantChecks(context, deviceAdmin)
+        val rows = OnboardingPolicy.rows(
+            BuildConfig.CAPTURE_NOTIFICATIONS,
+            Build.MANUFACTURER,
+            batterySwitchAvailable = grants.batterySwitchAvailable(),
+        ) { grants.isGranted(it) }
+        return !OnboardingPolicy.canComplete(OnboardingPolicy.withAppInfoChoice(rows, AppInfoSharing.choice(context)))
     }
 
     /**
