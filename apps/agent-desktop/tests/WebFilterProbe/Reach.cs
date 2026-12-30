@@ -53,21 +53,21 @@ internal static class Reach
 
     public static int Run(string level, string names, string file, string end, string others)
     {
-        var skip = others.Split(',').Select(int.Parse).ToHashSet(); // the tray and the person's own keyboard, which are not the page's
+        var known = new Known(others.Split(',').Select(int.Parse)); // the tray and the person's own keyboard, which are not the page's
         Check(OpenProcessToken(GetCurrentProcess(), 0x28, out var own), "OpenProcessToken");
         long nothing = 0;
         Check(AdjustTokenPrivileges(own, true, ref nothing, 0, 0, 0), "AdjustTokenPrivileges");
         using var me = WindowsIdentity.GetCurrent();
         var got = new SortedDictionary<string, int>();
-        var seen = new Dictionary<int, (string Name, double After)>();
-        var first = new Dictionary<int, long>();
+        var seen = new Dictionary<(int Id, string Name), double>();
         long looks = 0, tries = 0;
         void Got(string what) => got[what] = got.GetValueOrDefault(what) + 1;
         while (!File.Exists(end))
         {
             looks++;
-            var found = new Dictionary<int, string>();
-            Each(2, snapshot => { var entry = new ProcessEntry { Size = Marshal.SizeOf<ProcessEntry>() }; for (var more = Process32First(snapshot, ref entry); more; more = Process32Next(snapshot, ref entry)) Add(entry.Id, entry.Name); });
+            var there = new List<(int Id, string Name)>();
+            Each(2, snapshot => { var entry = new ProcessEntry { Size = Marshal.SizeOf<ProcessEntry>() }; for (var more = Process32First(snapshot, ref entry); more; more = Process32Next(snapshot, ref entry)) there.Add((entry.Id, entry.Name)); });
+            var found = known.Look(there);
             found[Environment.ProcessId] = "ITSELF";
             string[] desktops;
             // Shared with the one that writes it, so that nobody waits for the other.
@@ -82,10 +82,10 @@ internal static class Reach
             foreach (var (pid, name) in found)
             {
                 var about = OpenProcess(0x1000, false, pid);
-                if (!seen.ContainsKey(pid))
+                if (!seen.ContainsKey((pid, name)))
                 {
                     var after = about != 0 && GetProcessTimes(about, out var born, out _, out _, out _) ? (DateTime.UtcNow - DateTime.FromFileTimeUtc(born)).TotalMilliseconds : -1;
-                    seen[pid] = (name, after);
+                    seen[(pid, name)] = after;
                 }
                 foreach (var (what, right) in ProcessRights)
                     if (OpenProcess(right, false, pid) is var handle && handle != 0) { Got($"{name}: {what}"); CloseHandle(handle); }
@@ -120,17 +120,75 @@ internal static class Reach
                         if (OpenThread(right, false, entry.Id) is var handle && handle != 0) { Got($"{name}, a thread: {what}"); CloseHandle(handle); }
                 }
             });
-
-            void Add(int pid, string name)
-            {
-                if (!skip.Contains(pid) && (name is "osk.exe" or "Narrator.exe" or "Magnify.exe" or "OSRA.exe" or "OSRA.Service.exe")) found[pid] = name;
-            }
         }
         var text = new StringBuilder($"{level}: {looks} looks, {tries} tries on the desktop by its name; administrator {new WindowsPrincipal(me).IsInRole(WindowsBuiltInRole.Administrator)}\n");
-        foreach (var (pid, (name, after)) in seen) text.Append($"  seen: {name} {pid}, {after:0} ms after it was made\n");
+        foreach (var ((pid, name), after) in seen) text.Append($"  seen: {name} {pid}, {after:0} ms after it was made\n");
+        foreach (var line in known.Lines) text.Append($"  {line}\n");
         foreach (var (what, times) in got) text.Append($"  GOT {what} ({times} times)\n");
         File.WriteAllText(file, text.ToString());
         return 0;
+    }
+
+    /// <summary>
+    /// Which of the programs in one look are the page's. Windows gives a number again after a program has ended, so a program is
+    /// known by its number and its name, and a number that was not there in one look is nobody's any more.
+    /// </summary>
+    private sealed class Known(IEnumerable<int> others)
+    {
+        private readonly HashSet<int> _others = [.. others];
+        private readonly Dictionary<int, string> _last = new();
+        private readonly SortedDictionary<(string Name, int Id), (int Looks, int LeftOut)> _counted = new();
+        private readonly List<string> _again = new();
+
+        public Dictionary<int, string> Look(IReadOnlyCollection<(int Id, string Name)> there)
+        {
+            var found = new Dictionary<int, string>();
+            if (there.Count == 0) return found; // Windows gave no list this time
+            _others.IntersectWith(there.Select(one => one.Id));
+            foreach (var (id, name) in there)
+            {
+                if (_last.TryGetValue(id, out var before) && before != name && (IsOurs(before) || IsOurs(name)))
+                {
+                    if (_again.Count < 50) _again.Add($"number {id} came back: first {before}, then {name}");
+                    _others.Remove(id);
+                }
+                _last[id] = name;
+                if (!IsOurs(name)) continue;
+                var leftOut = _others.Contains(id);
+                var (looks, times) = _counted.GetValueOrDefault((name, id));
+                _counted[(name, id)] = (looks + 1, times + (leftOut ? 1 : 0));
+                if (!leftOut) found[id] = name;
+            }
+            return found;
+        }
+
+        public IEnumerable<string> Lines =>
+            _counted.Select(one => $"counted: {one.Key.Name} {one.Key.Id}, there in {one.Value.Looks} looks, left out in {one.Value.LeftOut}").Concat(_again);
+
+        private static bool IsOurs(string name) => name is "osk.exe" or "Narrator.exe" or "Magnify.exe" or "OSRA.exe" or "OSRA.Service.exe";
+    }
+
+    /// <summary>Without any program: numbers that come back. 0 when each program is found, and none that was not there.</summary>
+    public static int Numbers()
+    {
+        var known = new Known([10, 11]);
+        var all = new HashSet<string>();
+        void Look(string expected, params (int, string)[] there)
+        {
+            var found = string.Join(' ', known.Look(there).OrderBy(one => one.Key).Select(one => $"{one.Key}:{one.Value}"));
+            Console.WriteLine($"{found} (expected: {expected})");
+            if (found != expected) all.Add(expected);
+        }
+        Look("20:Narrator.exe", (10, "OSRA.exe"), (11, "osk.exe"), (20, "Narrator.exe"));
+        Look("", (10, "OSRA.exe"), (11, "osk.exe"));
+        Look("20:Magnify.exe", (10, "OSRA.exe"), (11, "osk.exe"), (20, "Magnify.exe")); // the number of a program that has ended
+        Look("", (10, "OSRA.exe"));
+        Look("11:osk.exe", (10, "OSRA.exe"), (11, "osk.exe")); // the number of the person's own keyboard, now the page's
+        Look("10:Magnify.exe", (10, "Magnify.exe")); // the number of the tray, without a look in between
+        Look(""); // no list from Windows
+        Look("", (30, "notepad.exe"));
+        foreach (var line in known.Lines) Console.WriteLine(line);
+        return all.Count;
     }
 
     private static void Each(uint what, Action<IntPtr> look)

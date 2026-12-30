@@ -123,6 +123,7 @@ class PairingActivity : ComponentActivity() {
     @Inject lateinit var rules: RuleRepository
     @Inject lateinit var pinStore: ParentPinStore
     @Inject lateinit var deviceAdmin: DeviceAdminManager
+    @Inject lateinit var consent: com.familyshield.agent.data.ConsentState
     /** ADR-0034 A2: a new phone is described from its first minute, beside the claim it makes. */
     @Inject lateinit var capabilityReporter: com.familyshield.agent.capabilities.CapabilityReporter
 
@@ -377,7 +378,7 @@ class PairingActivity : ComponentActivity() {
         ) {
             askedForPreciseLocation = false
             awaitingExternalSetupReturn = true
-            runCatching { startActivity(grants.appInfoIntent()) }
+            runCatching { openSettingsPage(grants.appInfoIntent()) }
             return@registerForActivityResult
         }
         lifecycleScope.launch {
@@ -439,7 +440,7 @@ class PairingActivity : ComponentActivity() {
 
     private fun openNotificationSettings() {
         awaitingExternalSetupReturn = true
-        runCatching { startActivity(NotificationQuestion.settingsIntent(this)) }
+        runCatching { openSettingsPage(NotificationQuestion.settingsIntent(this)) }
     }
 
     private fun launchBackgroundLocationPermission() {
@@ -485,6 +486,7 @@ class PairingActivity : ComponentActivity() {
 
     /** Plan 1.6: live grant state, asked of the OS on every render. */
     private val grants: GrantChecks by lazy { GrantChecks(this, deviceAdmin) }
+    private val batteryWayOut by lazy { BatteryWayOut(applicationContext, deviceAdmin) }
 
     private fun hasOnlyApproximateLocation(): Boolean = ApproximateLocation.isOnlyApproximate(
         hasFine = grants.holds(android.Manifest.permission.ACCESS_FINE_LOCATION),
@@ -1721,15 +1723,20 @@ class PairingActivity : ComponentActivity() {
                 return@launch
             }
             val result = runCatching {
-                claim(serverUrl, code, name) {
-                    // Plan 2.7: the code is claimed; nothing is paired until the parent taps Allow.
-                    onWaiting(getString(R.string.pair_waiting))
+                lateinit var pairing: PairingResult
+                val saved = com.familyshield.agent.security.AlertPairing.of(this@PairingActivity).during({ settings.deviceId() }) {
+                    pairing = claim(serverUrl, code, name) {
+                        // Plan 2.7: the code is claimed; nothing is paired until the parent taps Allow.
+                        onWaiting(getString(R.string.pair_waiting))
+                    }
+                    settings.savePairing(pairing.baseUrl, pairing.token, pairing.deviceId, pairing.childId, pairing.hmacSecret)
                 }
+                pairing to saved
             }
             onBusyChanged(false)
             onError(null)
-            result.onSuccess { pairing ->
-                if (settings.savePairing(pairing.baseUrl, pairing.token, pairing.deviceId, pairing.childId, pairing.hmacSecret)) {
+            result.onSuccess { (pairing, saved) ->
+                if (saved) {
                     com.familyshield.agent.network.UnlinkedNotice.cancel(this@PairingActivity)
                     pairedInThisVisit = lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.STARTED)
                     val pinStatus = resolvePinStatusOnce(pairing.deviceId)
@@ -2232,7 +2239,7 @@ class PairingActivity : ComponentActivity() {
                 onOpenAppInfo = if (restrictedGuide != null) {
                     {
                         awaitingExternalSetupReturn = true
-                        runCatching { startActivity(grants.appInfoIntent()) }
+                        runCatching { openSettingsPage(grants.appInfoIntent()) }
                     }
                 } else {
                     null
@@ -2377,9 +2384,10 @@ class PairingActivity : ComponentActivity() {
             OnboardingPolicy.Grant.DEVICE_ADMIN -> launchAdminSheet()
             OnboardingPolicy.Grant.NOTIFICATIONS -> requestNotifications()
             OnboardingPolicy.Grant.BATTERY -> {
+                watchForReturn(g)
                 awaitingExternalSetupReturn = true
                 val plan = grants.planBatteryLaunch()
-                val primaryLaunched = runCatching { startActivity(plan.primaryIntent) }.isSuccess
+                val primaryLaunched = runCatching { openSettingsPage(plan.primaryIntent) }.isSuccess
                 if (MiuiAutostartPolicy.shouldRecordBatterySaverOpened(
                         manufacturer = Build.MANUFACTURER,
                         step = plan.evaluation.nextStep,
@@ -2389,15 +2397,23 @@ class PairingActivity : ComponentActivity() {
                 ) {
                     MiuiAutostartPolicy.recordBatterySaverOpened(this, plan.miuiOemBatteryComponent)
                 } else if (!primaryLaunched && plan.fallbackIntent != null) {
-                    runCatching { startActivity(plan.fallbackIntent) }
+                    runCatching { openSettingsPage(plan.fallbackIntent) }
                 }
             }
             else -> grants.fixIntent(g)?.let { intent ->
                 watchForReturn(g)
                 awaitingExternalSetupReturn = true
-                runCatching { startActivity(intent) }
+                runCatching { openSettingsPage(intent) }
             }
         }
+    }
+
+    /** Every Settings page of the setup opens here. See [SettingsReturnPolicy.startsSettingsAfresh]. */
+    private fun openSettingsPage(intent: Intent) {
+        if (SettingsReturnPolicy.startsSettingsAfresh(paired = settings.isManagedWhenAlreadyActiveSync(), action = intent.action)) {
+            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
+        }
+        startActivity(intent)
     }
 
     private var settingsReturnWatch: kotlinx.coroutines.Job? = null
@@ -2408,9 +2424,20 @@ class PairingActivity : ComponentActivity() {
         settingsReturnWatch?.cancel()
         // The overlay step has a second half on Xiaomi; coming back after the first one shows it.
         val isOn = {
-            if (g == OnboardingPolicy.Grant.OVERLAY) Settings.canDrawOverlays(this) else grants.isGranted(g)
+            when (g) {
+                OnboardingPolicy.Grant.OVERLAY -> Settings.canDrawOverlays(this)
+                OnboardingPolicy.Grant.BATTERY -> grants.batteryIgnoringOptimizations()
+                else -> grants.isGranted(g)
+            }
         }
-        if (!SettingsReturnPolicy.shouldWatch(g, paired = settings.isManagedWhenAlreadyActiveSync(), alreadyGranted = isOn())) return
+        val watch = SettingsReturnPolicy.shouldWatch(
+            g,
+            paired = settings.isManagedWhenAlreadyActiveSync(),
+            alreadyGranted = isOn(),
+            manufacturer = Build.MANUFACTURER,
+            brand = Build.BRAND,
+        )
+        if (!watch) return
         settingsReturnWatch = lifecycleScope.launch {
             val until = SystemClock.elapsedRealtime() + SettingsReturnPolicy.WATCH_MS
             while (SystemClock.elapsedRealtime() < until) {
@@ -2443,9 +2470,9 @@ class PairingActivity : ComponentActivity() {
         if (direct) {
             usageDirectTried = true
             val own = Intent(list).setData(android.net.Uri.fromParts("package", packageName, null))
-            if (runCatching { startActivity(own) }.isSuccess) return
+            if (runCatching { openSettingsPage(own) }.isSuccess) return
         }
-        runCatching { startActivity(list) }
+        runCatching { openSettingsPage(list) }
     }
 
     /**
@@ -2460,7 +2487,7 @@ class PairingActivity : ComponentActivity() {
             fallback = AccessibilitySettingsIntent.fallbackAction(intent.action.orEmpty())?.let { action ->
                 Intent(action).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             },
-            launch = { startActivity(it) },
+            launch = ::openSettingsPage,
         )
         outcome.primaryFailure?.let {
             android.util.Log.w("PairingActivity", "primary accessibility settings launch failed", it)
@@ -2628,7 +2655,7 @@ class PairingActivity : ComponentActivity() {
                             }
                         },
                         onFinishSetup = {
-                            requirePin(TamperGuardActivity.REASON_PARENT_SETTINGS) {
+                            if (!openBatteryWayOut()) requirePin(TamperGuardActivity.REASON_PARENT_SETTINGS) {
                                 stopChildHomeRefresh()
                                 guidedFirstRun = false
                                 val rows = currentOnboardingRows()
@@ -2949,6 +2976,7 @@ class PairingActivity : ComponentActivity() {
     private fun userMessage(e: Throwable): String = when (e) {
         is InvalidCodeException -> getString(R.string.pair_invalid_code)
         is PairingRefusedException -> e.message.orEmpty()
+        is com.familyshield.agent.security.AlertPairing.CannotNote -> getString(R.string.pairing_secure_store_failed)
         else -> getString(R.string.pair_failed, e.message ?: getString(R.string.pair_network_error))
     }
 
@@ -3201,6 +3229,19 @@ class PairingActivity : ComponentActivity() {
     private fun formatChildHomeDuration(totalMinutes: Int): String =
         com.familyshield.agent.enforcement.TimeRequestReplyNotice.formatDuration(this, totalMinutes)
 
+    private fun batteryStepsOffered(): Boolean =
+        !BatteryWayOut.busy(this, rules.isInternetPaused(), consent.isPaused()) && batteryWayOut.offered()
+
+    /** ADR-0098: opens the battery steps when they are what is left. That page asks for the PIN itself. */
+    private fun openBatteryWayOut(): Boolean {
+        val turnAdminOn = batteryWayOut.leftOpen()
+        val nothingElseLeft = OnboardingPolicy.canComplete(currentOnboardingRows()) &&
+            !SetupCompletionStore.isFinalPagePendingForDevice(this, settings.deviceIdSync())
+        if (!turnAdminOn && !(nothingElseLeft && batteryStepsOffered())) return false
+        startActivity(BatteryWayOutActivity.intent(this, turnAdminOn))
+        return true
+    }
+
     private fun buildChildHomeCopy(): com.familyshield.agent.ui.home.ChildHomeCopy {
         val now = java.time.ZonedDateTime.now()
         val nowMs = System.currentTimeMillis()
@@ -3362,6 +3403,9 @@ class PairingActivity : ComponentActivity() {
             finalPagePending = SetupCompletionStore.isFinalPagePendingForDevice(this, settings.deviceIdSync()),
             requiredGrantsComplete = OnboardingPolicy.canComplete(currentOnboardingRows()),
         )
+        // ADR-0098: Device admin was left off in the middle of the battery steps, or those steps are what is missing.
+        val adminLeftOff = batteryWayOut.leftOpen()
+        val finishRow = showFinishSetup || batteryStepsOffered()
         val updateCard = ChildUpdateSchedule.readyUpdateCard(this)
 
         return com.familyshield.agent.ui.home.ChildHomeCopy(
@@ -3425,8 +3469,16 @@ class PairingActivity : ComponentActivity() {
             openDeviceSetupLabel = getString(R.string.c01_open_device_setup),
             parentSettingsTitle = getString(R.string.c01_parent_settings),
             parentSettingsSubtitle = getString(R.string.c01_parent_settings_subtitle),
-            finishSetupTitle = if (showFinishSetup) getString(R.string.c01_finish_setup_title) else "",
-            finishSetupSubtitle = if (showFinishSetup) getString(R.string.c01_finish_setup_subtitle) else "",
+            finishSetupTitle = when {
+                adminLeftOff -> getString(R.string.battery_way_out_admin_on)
+                finishRow -> getString(R.string.c01_finish_setup_title)
+                else -> ""
+            },
+            finishSetupSubtitle = when {
+                adminLeftOff -> getString(R.string.battery_way_out_admin_still_off)
+                finishRow -> getString(R.string.c01_finish_setup_subtitle)
+                else -> ""
+            },
             updateReadyTitle = updateCard?.title.orEmpty(),
             updateReadyBody = updateCard?.body.orEmpty(),
             updateReadyButtonLabel = updateCard?.buttonLabel.orEmpty(),

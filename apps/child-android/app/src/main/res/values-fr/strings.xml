@@ -484,6 +484,16 @@
     <!-- #1636: child-phone notice when Android stops exempting OSRA from battery limits (Bureau text, #1636 7577493035). -->
     <string name="battery_drop_notice_title">Paramètre de batterie modifié</string>
     <string name="battery_drop_notice_body">Votre téléphone a cessé de laisser OSRA fonctionner en arrière-plan. Appuyez pour remettre la batterie sur « Aucune restriction ».</string>
+    <string name="battery_way_out_title">Régler la batterie en 3 étapes</string>
+    <string name="battery_way_out_why">Sur ce téléphone, le réglage de batterie d’OSRA ne peut être modifié que lorsque l’administrateur de l’appareil est désactivé. Faites les 3 étapes maintenant. Cela prend environ une minute.</string>
+    <string name="battery_way_out_admin_off">Désactiver l’administrateur de l’appareil</string>
+    <string name="battery_way_out_admin_on">Activer l’administrateur de l’appareil</string>
+    <string name="battery_way_out_last_step">Le réglage de batterie est activé. Réactivez maintenant l’administrateur de l’appareil pour qu’OSRA puisse protéger ce téléphone.</string>
+    <string name="battery_way_out_done">C’est fait. OSRA peut fonctionner en arrière-plan et l’administrateur de l’appareil est de nouveau activé.</string>
+    <string name="battery_way_out_still_off">Le réglage de batterie est toujours désactivé. Réessayez, ou activez l’administrateur de l’appareil maintenant et faites-le plus tard.</string>
+    <string name="battery_way_out_admin_still_off">L’administrateur de l’appareil est toujours désactivé. Réactivez-le pour qu’OSRA puisse protéger ce téléphone.</string>
+    <string name="battery_finish_notice_title">OSRA Kids a besoin de votre parent</string>
+    <string name="battery_finish_notice_body">Demandez à votre parent d’ouvrir OSRA Kids et de terminer la configuration.</string>
 
     <!-- #1148 remaining user-visible Android strings -->
     <string name="pin_error_too_short">Le code PIN doit contenir au moins %1$s chiffres.</string>

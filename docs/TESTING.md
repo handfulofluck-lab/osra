@@ -777,7 +777,7 @@ only for publication on `refs/heads/main`; local contract tests never create a r
 | `api-image.yml` | PRs touching what the image is built from: `services/api/**`, `packages/**`, the root package files, `.dockerignore` | Builds `services/api/Dockerfile` from the repo root (`docker/build-push-action`, `push: false`, `linux/arm64` on GitHub's arm64 runner) and runs `services/api/scripts/verify-image.sh` inside the result, then migrates, seeds twice and boots the image against Postgres and Redis. `verify-image.sh` also checks that the single `eu-central-1` RDS root CA is at `/app/certs/rds-eu-central-1-rsa2048-g1.pem` (exactly one certificate, readable and not writable by the API's user, #919), that with `DATABASE_TLS_VERIFY=required` the image refuses to boot on an unverified database URL or on a multi-certificate `sslcert` bundle (`/app/certs/rds-global-bundle.pem`) without printing the URL (#766 item 3, #919), and runs `scripts/check-db-tls.mjs` inside the `linux/arm64` image against a local TLS PostgreSQL wire server to prove right-first 2-cert bundles connect while wrong-first 2-cert bundles are refused on OpenSSL (#924 review). The Dockerfile has no `|| true`, so a failed install or build fails the PR, and a build that cannot migrate or seed fails it too. ECR stores images rather than building them; publishing needs an OIDC role scoped to the one repository (#258) |
 | `workflow-lint.yml` | every PR | `scripts/check-workflows.mjs --strict` — a YAML file GitHub rejects means **zero jobs run**, so this is checked in its own file — and `scripts/check-docs-links.mjs` in the same job, with the self-tests of the other gates. Among them `scripts/check-verified-gate-signers.mjs` (2026-10-23): it fails if `verified-gate.yml` could read a verification from any account but the agent account, structurally and by running the gate's own jq filter over fixture comments (`--selftest` proves both layers fail on the pre-fix filter; without `jq` it runs the structural layer only, and in CI a missing `jq` is exit 2). Since 2026-10-24 also `scripts/check-ci-paths.mjs` (below) and `scripts/verified-gate-carry.mjs --selftest` (below). Since 2026-11-13 also `scripts/check-ci-cost-guardrails.mjs` (below). Since 2026-11-12 also `scripts/check-site-design.mjs` (roadmap 3.19): `site/style.css` must carry the values of `docs/design/tokens.json` under the same names in both themes, no colour outside those two blocks, nothing loaded from another site, `dir="rtl"` on an Arabic page and no physical side in the sheet; rules and fixtures in `docs/design/WEBSITE.md` §5. Since 2026-11-12 also `scripts/check-user-visible-brand.mjs` (issue #608): fails any tracked or untracked repo file carrying the pre-OSRA user-visible forms, with exact-path exemptions for the dated QA audit records and only the two named legacy demo-email migration constants; rules, fixtures and CLI wiring in `--selftest` |
 | `verified-gate.yml` | On every PR to `main`: `state:verified` **and** a `Verified-sha:` line at the head, in a comment written by the agent account `handfulofluck-lab` and signed by a verifier (`AGENTS.md` §6.4, §6.5 rule 6). A comment by any other account is never read: the run log prints how many were left out. Since 2026-10-24 the carry-forward decision is `scripts/verified-gate-carry.mjs <signed-sha> <head-sha>`, run from `origin/main` so a PR's edit to the script does not judge its own carry-forward (the workflow file still comes from the PR; see #359). It exits 0 when only clean merges of main followed the signature and the PR's own `-U0` patch is unchanged; 1 when that patch moved, or when a merge after the signature was not a clean merge of its parents (a conflict, a resolution, an evil merge, or a merge with other than two parents); 2 when it cannot decide (missing or unknown sha, not an ancestor, a non-merge commit after the signature, git older than 2.38 so a merge cannot be re-run). Context is ignored, so position is not compared — a line moved by a hand-edited merge is refused by the clean-merge rule, and the only remaining limit is a line moved by a clean merge, which is git's own result. `--selftest` runs seven cases on real git repositories. Local: `node scripts/check-verified-gate-signers.mjs --selftest` and `node scripts/verified-gate-carry.mjs --selftest`. Since 2026-10-31 the trigger list also carries **`edited`**: when a stacked PR's base branch is deleted GitHub retargets the PR to `main` and announces it only as `edited` (`changes.base`), so without that event the required check is never created at all and the PR cannot merge while every visible check is green (#501; measured on the scratch PR #503 — see §6) |
-| `full-tests-report.yml` | When `verified-gate`, iOS CI, Child Android, Agent desktop or Parent app ends | `scripts/full-test-gate.mjs` posts the check `full-tests` (osra#2100): green when the results of the four long workflows allow a merge of this head, red when not, unfinished while waiting. It stops a merge only once `main`'s protection asks for it. Right before merging run `--merge <number> --head <commit>`: exit 0 means it may be merged now. Keep auto-merge off with an exception. Asking less of the tests than `main` is red by itself. Exceptions: `scripts/full-test-exceptions.mjs`. Rules are in the script's header, required jobs in `scripts/full-test-jobs.json`. Local: `--selftest`, `--check`, `--pr <number>`, and `--pr <number> --base <commit>` to look back at a merged one |
+| `full-tests-report.yml` | When `verified-gate`, iOS CI, Child Android, Agent desktop or Parent app ends | `scripts/full-test-gate.mjs` posts the check `full-tests` (osra#2100): green when the results of the four long workflows allow a merge of this head, red when not, unfinished while waiting. It stops a merge only once `main`'s protection asks for it. Right before merging run `--merge <number> --head <commit>`: exit 0 means it may be merged now. Keep auto-merge off with an exception. If GitHub includes the report itself in a workflow’s jobs, the gate checks its identity against the Checks API before excluding it. Run the self-test to check both the previous red report and a genuine failed job with the same name (#2485). Asking less of the tests than `main` is red by itself. Exceptions: `scripts/full-test-exceptions.mjs`. Rules are in the script's header, required jobs in `scripts/full-test-jobs.json`. Local: `--selftest`, `--check`, `--pr <number>`, and `--pr <number> --base <commit>` to look back at a merged one |
 | `terraform.yml` | On a PR touching `infra/terraform/**`: `terraform fmt -check -recursive` plus `init -backend=false` and `validate` in `base/` and `env/` (Terraform 1.13.4, no credentials, no `plan`). `plan` and `apply` stay human steps — see `infra/terraform/README.md` |
 
 | `main-guard.yml` | Detects a commit on `main` that did not arrive through a pull request |
@@ -1060,15 +1060,18 @@ server name at `127.0.0.1`, so production is never contacted. Rows:
   ends after ten minutes is a unit test;
 - those rules while the old service still runs (its own questions pass) and with no service: questions over IPv4 and IPv6 are
   stopped, and none of the three browsers opens the blocked site. When the service that comes back can't run its filter, the
-  computer has its internet after the second try and the parent is told. **Not tested here:** Windows' fast startup, which is on
-  the list for the check by hand;
+  computer has its internet after the second try and the parent is told. When it crashes at each start, before a second try, the
+  third start gives the internet back; the two starts before it must still find no name answered. **Not tested here:** Windows' fast
+  startup, an update with nobody signed in, and a computer that signs somebody in by itself. GitHub's machines always have somebody
+  signed in, so these are on the list for the check by hand;
 - the same rules with no service at all: no name is answered, and the removal takes them away;
 - a removal when OSRA itself is broken. The steps for it lie in the installer file (`installer/WayOut`), so they need neither the
   service nor its folder. With the rules for an update in place, the service's program is missing, damaged after a crash (then the
   DNS lists go back too, for IPv4 and IPv6, also those of a network card that isn't there now; a package without that step
   shows that these rows can fail), stopped by hand or switched off by hand; another program answers in its place; the service hangs (that
   is a case of its own and not "can't run"); others could have read the name it answers under; a program of the child asks for
-  that place all the time; the service's entry in Windows names another program, which must not be started; and a later step of the removal fails, so that Windows puts OSRA back. Each time names are answered again, and the
+  that place all the time; the service's entry in Windows names another program, which must not be started and is a case of its own too; whoever starts the removal
+  names another folder in the command line, which changes nothing; and a later step of the removal fails, so that Windows puts OSRA back. Each time names are answered again, and the
   installer's log says whether the service can run. An update must not use these steps. **Not tested here:** a removal in Windows'
   safe mode, where services don't start. Only a unit test covers it, and it is on the list for the check by hand;
 - on Windows 11 only: ten rounds of "VPN on, VPN off, stop the service", and a removal right after a VPN. Five seconds later no
@@ -1090,6 +1093,11 @@ which applications to close, when a tray program or a file is left, or when the 
 The two accounts share one desktop there; two people signed in at once are part of the check by hand.
 A row checks that the page is in front, and the log says after how many seconds. This script switches the lock page's own
 desktop off (`LockPageOnItsOwnDesktop` = 0 in `HKLM\SOFTWARE\OSRA`), so its rows are about the page of the tray.
+Being in front is not enough: Windows can put the page in front and give the keys to none of its parts. The script does that
+on purpose, once while a PIN is half typed and once on the button. Within two seconds the same part must have the keys again,
+and the PIN must be complete. The log lists each change of what is in front and which kind of part has the keys, never a digit.
+On Windows 11 the rows before that run behind Windows' own first page for a new account. The script answers it there, as a person
+does, and from then on that page in front is a red row.
 
 `tests/run-windows-lock-screen.ps1` is about the page on its own desktop (#624), on a machine of its own. **It locks the
 computer: never run it on a PC that somebody uses.** This runner answers for OSRA's server, so the script locks and unlocks
@@ -2857,6 +2865,30 @@ Include the Full updater R8 fix (#1538) in the first combined build with this ch
 Run `node --test scripts/check-staging-update-manifest.mjs` for synthetic promotion receipts and
 failure cases. For the updater crash regression, inspect the minified Full candidate's Moshi adapter
 target, then record a signed-manifest parse and worker result on the approved pilot.
+
+### The self-update test while publishing is on hold (#1425)
+
+`.github/child-android-publish-hold` stops every publication of the child app. One test may pass it: two commits
+named in `.github/child-android-update-test.json`, each published once and in order to the **test** channel, until
+Sat 2 Jan 2027, 18:00 UAE. The stable channel, the promotion and Google Play stay on hold.
+
+1. Name the two commits in the file, in a pull request that Ahmed has read. Both are on `main`, the second contains
+   the first, and `child-android` passed on both. The first must contain #1791.
+2. Right before each run, read on staging which phones have `updateChannel = "test"`. Only the Redmi may be there.
+   If the list can't be read, stop.
+3. In **Child Android**, run the workflow on `main` with `update_test_commit` (the full commit) and
+   `test_channel_phones` = `1`. Leave `version_code` blank. The build number is that run's number.
+4. After the first run, download `child-update-test-<commit>.apk` from the `staging-child-test` release and compare
+   it with the `.sha256` file beside it. Install this file by hand. The Full app is a separate app from the Play
+   one (`com.osratech.child.full`), so it is paired anew.
+5. The second run's file reaches the phone only over the air.
+
+6. Before the second run, compare by hand the kept first APK, its `.sha256` file and the hash in the first run's log.
+
+A run that fails before "Keep this exact file and its hash" can be started again as a new run. After that step the
+commit counts as used. **If that step fails, or a run says that a kept file is missing, unfinished or unclear, both
+commits are stopped.** Then do nothing: start no run, delete no file, upload no file, and write on osra#2481. `node --test scripts/check-child-update-test.mjs` runs every refusal and the job's own
+condition. After the test, remove the file, its script and the gate job.
 
 ### Self-update status in the capability report (#1684)
 

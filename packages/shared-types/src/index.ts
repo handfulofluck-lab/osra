@@ -112,6 +112,8 @@ export const ALERT_BODY_KEYS = [
   "alertBodyVpnDetected",
   "alertBodyAccessibilityRestored",
   "alertBodyBatteryExemptionLost",
+  // ADR-0098: the parent PIN opened OSRA's battery setting on a phone where Android greyed it out.
+  "alertBodyBatterySettingOpened",
   "alertBodyNotificationsOff",
   "alertBodyPreciseLocationOff",
   "alertBodyPermissionMissing",
