@@ -390,6 +390,18 @@ abstract class AppLocalizations {
   /// **'Password'**
   String get passwordLabel;
 
+  /// No description provided for @accountPasswordLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'OSRA account password'**
+  String get accountPasswordLabel;
+
+  /// No description provided for @accountPasswordNotPin.
+  ///
+  /// In en, this message translates to:
+  /// **'Not the parent PIN.'**
+  String get accountPasswordNotPin;
+
   /// No description provided for @mfaLoginStepTitle.
   ///
   /// In en, this message translates to:
@@ -2244,12 +2256,6 @@ abstract class AppLocalizations {
   /// **'Block this app'**
   String get blockThisApp;
 
-  /// No description provided for @allowedSnack.
-  ///
-  /// In en, this message translates to:
-  /// **'Allowed'**
-  String get allowedSnack;
-
   /// No description provided for @appBlockedSnack.
   ///
   /// In en, this message translates to:
@@ -2349,7 +2355,7 @@ abstract class AppLocalizations {
   /// No description provided for @alertCategoryInstallRequest.
   ///
   /// In en, this message translates to:
-  /// **'App install request'**
+  /// **'New app installed'**
   String get alertCategoryInstallRequest;
 
   /// No description provided for @alertCategoryUnknownContact.
@@ -3311,6 +3317,18 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Couldn\'t save your changes. Your changes are still here — try again.'**
   String get saveFailedServer;
+
+  /// Shown on another page after the request to pause the internet for {child} failed. The button beside it is unsavedChildChangeOpen.
+  ///
+  /// In en, this message translates to:
+  /// **'Couldn\'t pause the internet for {child}.'**
+  String unsentChildPause(String child);
+
+  /// Shown on another page after the request to resume the internet for {child} failed. The button beside it is unsavedChildChangeOpen.
+  ///
+  /// In en, this message translates to:
+  /// **'Couldn\'t resume the internet for {child}.'**
+  String unsentChildResume(String child);
 
   /// Shown on another page after a save for {child} failed. {child} is the child's name.
   ///
@@ -5799,7 +5817,7 @@ abstract class AppLocalizations {
   /// No description provided for @alertTitleInstallRequest.
   ///
   /// In en, this message translates to:
-  /// **'App install request'**
+  /// **'New app installed'**
   String get alertTitleInstallRequest;
 
   /// No description provided for @alertTitleAppFirstUsed.
@@ -11599,6 +11617,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Your password or a way to sign in was changed, so we stopped it. Nothing was deleted. If you still want to delete the family, ask for a new link.'**
   String get familyDeletionEndedChanged;
+
+  /// No description provided for @familyDeletionEndedUsed.
+  ///
+  /// In en, this message translates to:
+  /// **'Somebody used your account in the OSRA app, so we stopped it. Nothing was deleted. If you still want to delete the family, ask for a new link.'**
+  String get familyDeletionEndedUsed;
 
   /// No description provided for @familyDeletionEndedFamily.
   ///

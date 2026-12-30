@@ -111,9 +111,16 @@ export async function acceptInvite(
 
   // Before the move, so that an open reset of two-step verification never belongs to the family this parent left.
   await cancelOpenResets(parent.id, "joined_family", log);
-  const updated = await prisma.parent.update({
-    where: { id: parent.id },
-    data: { familyId: token.familyId, role: token.role, permissions: token.permissions },
+  const updated = await prisma.$transaction(async (tx) => {
+    const before = await tx.parent.findUnique({ where: { id: parent.id }, select: { familyId: true, role: true } });
+    const moved = await tx.parent.update({
+      where: { id: parent.id },
+      data: { familyId: token.familyId, role: token.role, permissions: token.permissions },
+    });
+    // #2400: the family remembers when a parent last left it, and when a co-parent last became a guardian.
+    const left = before && (before.familyId !== token.familyId || (before.role !== "guardian" && token.role === "guardian"));
+    if (left) await tx.family.updateMany({ where: { id: before.familyId }, data: { membersChangedAt: new Date() } });
+    return moved;
   });
   // The move happens here: every access token minted while this parent belonged to the previous
   // family (which still carries the old `familyId` claim) must die now, exactly like logout-all /
