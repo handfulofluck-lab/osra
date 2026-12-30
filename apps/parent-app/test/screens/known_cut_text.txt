@@ -37,8 +37,6 @@ fr | 320-200 | child-pair.expired | shortened | Connectez le téléphone de Maya
 fr | 320-200 | child-pair.paired | shortened | Connectez le téléphone de Maya
 fr | 320-200 | child-pair.pending | shortened | Connectez le téléphone de Maya
 fr | 320-200 | child.app-about-sheet | boxTooSmall | chat_with_strangers
-fr | 320-200 | child.apps-tab | boxTooSmall | Limites d’utilisation (#)
-fr | 320-200 | child.apps-tab-iphone | boxTooSmall | Limites d’utilisation (#)
 fr | 320-200 | child.iphone-only | wordBroken | Games
 fr | 320-200 | child.location-tab | shortened | Adresse non disponible
 fr | 320-200 | child.needs-attention | wordBroken | Games

@@ -335,7 +335,7 @@ class _ChildAppsListState extends ConsumerState<ChildAppsList> with ChildVisitGu
             ),
             ChoiceChip(
               key: const ValueKey('appsFilterLimited'),
-              label: Text(l10n.appsFilterLimited(limitedCount)),
+              label: Text(l10n.appsFilterLimited(limitedCount), softWrap: true, maxLines: 2),
               selected: _filter == AppsFilter.limited,
               onSelected: (_) => setState(() => _filter = AppsFilter.limited),
             ),

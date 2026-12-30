@@ -23,7 +23,7 @@ class RulesSaveStopped implements Exception {
   const RulesSaveStopped();
 }
 
-/// Saves one parent's change to a child's rules without losing what another parent changed meanwhile.
+/// Saves one parent's change to a child's rules, on top of what another parent changed meanwhile.
 ///
 /// The server replaces a list as a whole, so every save names the version of the rules it was made on. If the rules
 /// are newer by then (409), the change is put on the newest rules and sent once more; a second 409 is thrown.

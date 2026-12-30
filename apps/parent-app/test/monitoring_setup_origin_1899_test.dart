@@ -44,7 +44,7 @@ void main() {
       ...ruleSetPayload('child-1',
           socialMonitoring: storedSocial ?? serverShapedDefaults),
       if (includeOrigin) 'socialMonitoringOrigin': origin,
-      if (rulesVersion != null) 'rulesVersion': rulesVersion,
+      'rulesVersion': rulesVersion,
     };
     final api = apiOverride ??
         FakeApiClient({
@@ -156,6 +156,7 @@ void main() {
     var currentRules = <String, dynamic>{
       ...ruleSetPayload('child-1', socialMonitoring: serverShapedDefaults),
       if (seeded) 'socialMonitoringOrigin': 'seeded',
+      'rulesVersion': null,
     };
     final writes = <Map<String, dynamic>>[];
     final api = FakeApiClient({
@@ -292,7 +293,7 @@ void main() {
     var currentRules = <String, dynamic>{
       ...ruleSetPayload('child-1', socialMonitoring: serverShapedDefaults),
       'socialMonitoringOrigin': established ? 'submitted' : 'seeded',
-      if (established) 'rulesVersion': 4,
+      'rulesVersion': established ? 4 : null,
     };
     var getCount = 0;
     return FakeApiClient({

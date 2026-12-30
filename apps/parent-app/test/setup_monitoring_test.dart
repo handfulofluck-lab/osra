@@ -401,8 +401,8 @@ void main() {
     expect(rules.single.method, 'PATCH',
         reason: 'a PUT replaces fields this screen never read');
     final body = rules.single.body;
-    expect(body.keys, ['socialMonitoring'],
-        reason: 'only the key this screen owns may travel');
+    expect(body.keys, ['socialMonitoring', 'expectedRulesVersion', 'socialMonitoringSelection'],
+        reason: 'only the key this screen owns may travel, with the version it was made on');
     final map = Map<String, dynamic>.from(body['socialMonitoring'] as Map);
     expect(map['instagram'], isFalse, reason: 'the app the parent unticked');
     expect(map['whatsapp'], isTrue, reason: 'the apps the parent left ticked');
