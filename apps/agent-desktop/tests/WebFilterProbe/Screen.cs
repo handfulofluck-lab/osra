@@ -222,7 +222,11 @@ internal static class Screen
         var title = $"OSRA test box {Interlocked.Increment(ref _boxes)}";
         new Thread(() =>
         {
-            if (SetThreadDesktop(desktop)) _ = MessageBoxTimeout(IntPtr.Zero, "A made-up error.", title, 0x00051010, 0, seconds * 1000);
+            if (SetThreadDesktop(desktop))
+            {
+                mouse_event(1, 0, 0, 0, UIntPtr.Zero); // a movement by nothing: only the program with the latest input may come to the front
+                _ = MessageBoxTimeout(IntPtr.Zero, "A made-up error.", title, 0x00051010, 0, seconds * 1000);
+            }
             CloseDesktop(desktop);
         }) { IsBackground = true }.Start();
         return OnInput(() =>
