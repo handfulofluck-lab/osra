@@ -40,7 +40,7 @@ public sealed class ProtectionEndTests : IDisposable
     /// <summary>One read of the server's answers, then the web filter's next check.</summary>
     private async Task Tick(RuleSyncService sync)
     {
-        await sync.Tick(CancellationToken.None);
+        await sync.Round();
         _web!.Tick(DateTime.UtcNow);
     }
 
@@ -187,6 +187,69 @@ public sealed class ProtectionEndTests : IDisposable
         Assert.Contains(_saved.Load(), r => r.Locked);
     }
 
+    // #2354: rules and commands are read side by side. Mutant: apply rules that were asked for before the end.
+    [Fact]
+    public async Task RulesThatWereOnTheirWayWhenProtectionEndedDoNotBringItBack()
+    {
+        using var store = Store();
+        var sync = await AllOn(store);
+        _server.CommandsAnswer = (428, $$"""{"error":"parental_consent_required",{{Mark}}}""");
+        _server.BeforeRules = async () =>
+        {
+            _server.BeforeRules = null;
+            await sync.AskOnce(CancellationToken.None);
+        };
+        await sync.Tick(CancellationToken.None);
+        _web!.Tick(DateTime.UtcNow);
+        AssertFree(store);
+        // Rules that are asked for afterwards do.
+        await sync.Tick(CancellationToken.None);
+        Assert.False(store.ProtectionEnded);
+    }
+
+    // osra#2248 with #2354. Mutants: ask first and report the PIN afterwards; carry out a Lock that may be older than the PIN.
+    [Fact]
+    public async Task TheServerHearsOfThePinBeforeItIsAskedForCommands()
+    {
+        using var store = Store();
+        var sync = Sync(store);
+        _tray.Openings = PinOpenings.InMemory(NullLogger.Instance);
+        Assert.True(_tray.Openings.Open(PinOpenChoice.hour_1, PinEnded.Nothing, "account"));
+        _server.CommandsAnswer = (200, """[{"id":"c","type":"lock"}]""");
+        _server.PinStatus = 503;
+        await sync.AskOnce(CancellationToken.None);
+        Assert.Collection(_server.Paths, p => Assert.EndsWith("/pin-unlock", p), p => Assert.Contains("/commands?", p));
+        Assert.Empty(_tray.Sent);
+
+        _server.Paths.Clear();
+        _server.PinStatus = 200;
+        await sync.AskOnce(CancellationToken.None);
+        Assert.EndsWith("/pin-unlock", _server.Paths[0]);
+        Assert.Equal([TrayMessageKind.@lock], _tray.Sent.Select(m => m.Kind));
+    }
+
+    // Mutant: look whether protection has ended, and send the lock a moment later without holding the end back.
+    [Fact]
+    public async Task ALockNeverReachesTheTrayAfterTheEnd()
+    {
+        using var store = Store();
+        var sync = await AllOn(store);
+        _server.RulesAnswer = (428, $$"""{"error":"parental_consent_required",{{Mark}}}""");
+        _server.CommandsAnswer = (200, """[{"id":"c","type":"lock"}]""");
+        var end = Task.CompletedTask;
+        _tray.BeforeLock = () =>
+        {
+            _tray.BeforeLock = null;
+            end = Task.Run(() => sync.Tick(CancellationToken.None));
+            end.Wait(TimeSpan.FromSeconds(1)); // it gets every chance to come first
+        };
+        await sync.AskOnce(CancellationToken.None);
+        await end;
+        _web!.Tick(DateTime.UtcNow);
+        Assert.Equal([TrayMessageKind.@lock, TrayMessageKind.unlock], _tray.Sent.Select(m => m.Kind));
+        AssertFree(store);
+    }
+
     // Mutant: leave the field for the tray open to the server's rules.
     [Fact]
     public async Task RulesFromTheServerCannotCarryTheTraysField()
@@ -204,7 +267,7 @@ public sealed class ProtectionEndTests : IDisposable
     {
         using var store = Store();
         await AllOn(store);
-        Assert.Contains(_server.Paths, p => p.EndsWith("/commands?ack=bonus_time&release=1"));
+        Assert.Contains(_server.Paths, p => p.EndsWith("/commands?ack=bonus_time&release=1&wait=1"));
     }
 
     [Fact]
@@ -289,18 +352,24 @@ public sealed class ProtectionEndTests : IDisposable
         /// <summary>Null means that the computer has no network.</summary>
         public (int Status, string Body)? RulesAnswer { get; set; }
         public (int Status, string Body)? CommandsAnswer { get; set; }
+        public int PinStatus { get; set; } = 404;
         public List<string> Paths { get; } = [];
 
-        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        /// <summary>What happens while the rules are on their way.</summary>
+        public Func<Task>? BeforeRules { get; set; }
+
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         {
             var path = request.RequestUri!.PathAndQuery;
             Paths.Add(path);
-            var answer = path.StartsWith("/v1/rules/") ? RulesAnswer : path.Contains("/commands") ? CommandsAnswer : (404, "");
+            if (path.StartsWith("/v1/rules/") && BeforeRules is { } meanwhile) await meanwhile();
+            var answer = path.StartsWith("/v1/rules/") ? RulesAnswer : path.Contains("/commands") ? CommandsAnswer
+                : (path.Contains("/pin-") ? PinStatus : 404, "");
             if (answer is not { } found) throw new HttpRequestException("no network");
-            return Task.FromResult(new HttpResponseMessage((HttpStatusCode)found.Status)
+            return new HttpResponseMessage((HttpStatusCode)found.Status)
             {
                 Content = new StringContent(found.Body, System.Text.Encoding.UTF8, "application/json"),
-            });
+            };
         }
     }
 
@@ -309,9 +378,14 @@ public sealed class ProtectionEndTests : IDisposable
     {
         public DesktopRestrictionState Restrictions { get; set; } = new();
         public List<TrayMessage> Sent { get; } = [];
+        public PinOpenings? Openings { get; set; }
+
+        /// <summary>What happens at the moment in which a lock is on its way to the tray.</summary>
+        public Action? BeforeLock { get; set; }
 
         public Task SendAsync(TrayMessage message, CancellationToken cancellationToken = default)
         {
+            if (message.Kind == TrayMessageKind.@lock) BeforeLock?.Invoke();
             Restrictions.ObserveDevice(message, DateTime.UtcNow);
             Sent.Add(message);
             return Task.CompletedTask;
