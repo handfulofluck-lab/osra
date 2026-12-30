@@ -100,7 +100,7 @@ open class TamperGuardActivity : ComponentActivity() {
                     REASON_REPAIR -> R.string.pin_gate_reason_repair
                     REASON_REMOVE -> R.string.pin_gate_reason_remove
                     REASON_RING -> R.string.pin_gate_reason_ring
-                    REASON_PARENT_SETTINGS -> R.string.pin_gate_reason_parent_settings
+                    REASON_PARENT_SETTINGS, REASON_BATTERY -> R.string.pin_gate_reason_parent_settings
                     REASON_ALREADY_SET -> R.string.pin_gate_reason_already_set
                     else -> R.string.pin_gate_reason_settings
                 },
@@ -229,7 +229,7 @@ open class TamperGuardActivity : ComponentActivity() {
             if (pinStore.verify(entered)) {
                 // The only thing that resets the count.
                 attemptStore.clear()
-                TamperState.grantGrace(this, now + TamperScreenPolicy.GRACE_MS)
+                if (opensSettings(reason)) TamperState.grantGrace(this, now + TamperScreenPolicy.GRACE_MS)
                 if (intent.getBooleanExtra(EXTRA_MANAGE_SPACE, false)) {
                     openManagementScreen(this)
                 }
@@ -503,6 +503,10 @@ open class TamperGuardActivity : ComponentActivity() {
         const val REASON_REPAIR = "repair"
         const val REASON_REMOVE = "remove"
         const val REASON_RING = "ring"
+        const val REASON_BATTERY = "battery"
+
+        /** ADR-0098: the PIN for the battery steps opens those steps and nothing else. */
+        internal fun opensSettings(reason: String): Boolean = reason != REASON_BATTERY
 
         internal fun openManagementScreen(context: android.content.Context) {
             runCatching {

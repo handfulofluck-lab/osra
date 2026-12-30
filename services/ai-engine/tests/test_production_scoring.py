@@ -457,7 +457,9 @@ def test_production_process_has_no_staging_route_and_no_provider_client():
         "def refuse(*a, **k): raise SystemExit('provider client constructed')\n"
         "boto3.client = boto3.Session.client = refuse\n"
         "import app\n"
-        "assert {r.path for r in app.app.routes} == {'/analyze', '/health', '/health/ready'}, app.app.routes\n"
+        # FastAPI keeps an included router as one entry of its own; `effective_route_contexts` lists what is in it.
+        "routes = [c for r in app.app.routes for c in (r.effective_route_contexts() if hasattr(r, 'original_router') else [r])]\n"
+        "assert {r.path for r in routes} == {'/analyze', '/health', '/health/ready'}, routes\n"
         "assert not {'staging_qa', 'model'} & set(sys.modules)\n"
         "from fastapi.testclient import TestClient\n"
         "with TestClient(app.app) as c:\n"

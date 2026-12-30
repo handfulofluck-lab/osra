@@ -1215,6 +1215,51 @@ try {
     & taskkill.exe /F /PID $holder.Id | Out-Null
     Assert-Ok 'update, port free again: the filter comes on by itself' ((Wait-Until 90 { Test-Blocked $blocked }) -gt 0)
 
+    # --- 7c. The new version crashes at each start, before it can try its filter a second time -------------------------
+    # Mutants: count only in the process, or only from the second failure on. The second failure comes after a minute.
+    # Only the first start is by hand. Windows makes the others, 15 s and 60 s after a crash, as on a family's computer. A start
+    # by hand between them crosses with Windows' own one, and what looks like the second start is already the third.
+    function Get-UpdateStarts { $key = Get-Item 'HKLM:\SOFTWARE\OSRA\WebFilter' -ErrorAction SilentlyContinue; if ($key) { return $key.GetValue('UpdateStarts') } }
+    Stop-Service $serviceName
+    Start-Hold
+    function Get-Told { return [regex]::Matches([string](Get-Content "$LogDir\api.out.txt" -Raw), 'alert=.*"proxy_failed"').Count }
+    $toldBefore = Get-Told
+    $holder = Start-Process $probe @('listen', '127.0.0.1', '600') -PassThru -NoNewWindow -RedirectStandardOutput "$LogDir\holder-crash.out.txt"
+    $started.Add($holder)
+    Assert-Ok 'update, crashes: a program of an administrator has port 53' ((Wait-Until 30 { [string](Get-Content "$LogDir\holder-crash.out.txt" -Raw) -match 'udp=taken tcp=taken' }) -gt 0)
+    $crashes = Get-Date
+    Start-Service $serviceName
+    foreach ($crash in 1, 2) {
+        $took = Wait-Until 60 { (Get-UpdateStarts) -ge $crash -and (Get-Service4).State -eq 'Running' }
+        $counted = Get-UpdateStarts
+        Assert-Ok "the check itself, update, crash ${crash}: the start is counted ($counted, after $took s)" ($took -gt 0 -and $counted -eq $crash)
+        & taskkill.exe /F /PID (Get-Service4).ProcessId | Out-Null
+        if ((Wait-Until 20 { (Get-Service4).State -eq 'Stopped' }) -eq 0) { throw "Windows did not notice crash $crash after the update" }
+        Clear-DnsClientCache
+        Assert-Ok "the check itself, update, crash ${crash}: the rules are still there and no name is answered" ((Get-HoldRules) -eq 8 -and -not (Test-Open $open))
+    }
+    # Only now: a start that was ended may have told the parent too, and then the row below says nothing about the third one.
+    $told = Get-Told
+    $took = Wait-Until 120 { (Get-HoldRules) -eq 0 }
+    $counted = Get-UpdateStarts
+    Assert-Ok "update, crashes: the third start gives the computer its internet back ($took s)" ($took -gt 0 -and (Test-Open $open) -and (Test-Open $blocked))
+    Assert-Ok "the check itself, update, crashes: that was Windows' own start, and the third ($counted)" ($counted -eq 3 -and (Wait-Until 20 { (Get-Service4).State -eq 'Running' }) -gt 0)
+    Write-Host "What Windows wrote about the crashes:"
+    Get-WinEvent -FilterHashtable @{ LogName = 'System'; ProviderName = 'Service Control Manager'; Id = 7031, 7034; StartTime = $crashes } -ErrorAction SilentlyContinue |
+        Sort-Object TimeCreated | ForEach-Object { Write-Host "  $($_.TimeCreated.ToString('HH:mm:ss')) $($_.Message)" }
+    $took = Wait-Until 150 { (Get-Told) -gt $told }
+    Assert-Ok "update, crashes: the parent is told that the filter is off ($took s)" ($took -gt 0)
+    # No contents, only how many and what went wrong: did the service not send, or did the server's stand-in not take it?
+    Write-Host "Told: $toldBefore before the starts, $told after two crashes, $(Get-Told) now. The server's stand-in runs: $(-not $api.HasExited)"
+    Get-Content "$LogDir\api.out.txt" | Where-Object { $_ -like 'failed*' } | Group-Object | ForEach-Object { Write-Host "  it wrote $($_.Count) times: $($_.Name)" }
+    Get-Content "$LogDir\api.out.txt" | Where-Object { $_ -like 'taken at*' } | Select-Object -Last 1 | ForEach-Object { Write-Host "  the last one: $_" }
+    Get-Content "$LogDir\api.err.txt" | Select-Object -First 1 | ForEach-Object { Write-Host "  its error: $_" }
+    Get-WinEvent -FilterHashtable @{ LogName = 'Application'; StartTime = $crashes } -ErrorAction SilentlyContinue |
+        Where-Object { $_.Message -match 'After an update the web filter did not come on|The web filter cannot run|notice to the parent' } | Sort-Object TimeCreated |
+        ForEach-Object { Write-Host "  $($_.TimeCreated.ToString('HH:mm:ss')) service: $([regex]::Match($_.Message, '(After an update|The web filter cannot run|(A|The) notice to the parent)[^.;:\r\n]*').Value)" }
+    & taskkill.exe /F /PID $holder.Id | Out-Null
+    Assert-Ok 'update, crashes, port free again: the filter comes on by itself, and nothing is counted any more' ((Wait-Until 150 { (Test-Blocked $blocked) -and $null -eq (Get-UpdateStarts) }) -gt 0)
+
     # --- 8. The end of protection, a new pairing, and a removal while the service is stopped -------------------------
     Stop-Service $serviceName
     Write-Rules $blocked @('ended', '0')
@@ -1337,9 +1382,9 @@ try {
     }
     # Removes OSRA and says what the installer's own steps wrote down.
     function Get-Said([string]$Log) { return (@(Get-Content $Log | Where-Object { $_ -match '^OSRA: ' }) -join "`n") }
-    function Remove-Again([string]$What, [string]$CanRun, [string]$Reason) {
+    function Remove-Again([string]$What, [string]$CanRun, [string]$Reason, [string[]]$More = @()) {
         $log = "$LogDir\way-$turn-out.log"
-        Invoke-Msi @('/x', $msi, '/qn', '/norestart', '/l*v', $log)
+        Invoke-Msi (@('/x', $msi, '/qn', '/norestart', '/l*v', $log) + $More)
         $said = Get-Said $log; Write-Host "What the removal wrote ($What):`n$said"
         if (-not $said) { Get-Content $log | Select-String 'CheckService|SFXCA|CLR|RUNDLL32' | Select-Object -First 25 | ForEach-Object { Write-Host "  $_" } }
         Assert-Ok "${What}: the removal says whether the service can run, and why" ($said -match "Can the service run: $CanRun(\r|\n|$)" -and $said -match $Reason)
@@ -1493,8 +1538,14 @@ try {
     & sc.exe config $serviceName binPath= "$env:SystemRoot\System32\cmd.exe /c echo ran > $mark" start= disabled | Out-Null
     if ($LASTEXITCODE -ne 0) { throw 'The entry of the service was not changed' }
     Assert-NoAnswers 'another program in the entry'
-    Remove-Again 'another program in the entry' 'No' 'names another program'
+    Remove-Again 'another program in the entry' 'NamesAnotherProgram' 'names another program'
     Assert-Ok 'another program in the entry: it was not started' (-not (Test-Path $mark))
+
+    # Mutant: believe the folder in the command line; then our own service looks like another program.
+    Install-Again $msi
+    $elsewhere = "$env:TEMP\osra-elsewhere"; New-Item -ItemType Directory -Force $elsewhere | Out-Null
+    Remove-Again 'another folder in the command line' 'Yes' 'runs and answers' @("INSTALLFOLDER=$elsewhere\")
+    Assert-Ok 'another folder in the command line: every DNS and browser setting is as before, and no file of ours is left' ((Get-Settings) -eq $normal -and -not (Test-Path "$installDir\OSRA.Service.exe"))
 
     Assert-Ok "somebody else's rule in Windows' firewall is still there" (@(Get-NetFirewallRule -Name 'osra-test-foreign' -ErrorAction SilentlyContinue).Count -eq 1)
     Assert-Ok 'after all removals every DNS and browser setting is as before, and nothing of ours is in the registry' ((Get-Settings) -eq $normal -and @('WebFilter', 'Removal', 'RemovalDns' | Where-Object { Test-Path "HKLM:\SOFTWARE\OSRA\$_" }).Count -eq 0)

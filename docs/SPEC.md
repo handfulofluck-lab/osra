@@ -124,7 +124,8 @@ minute shows that the record goes on.
   bucket and never writes into another one.
 - *Replay.* `node dist/scripts/restore-replay.js check --lost-at <time>` counts the acts by kind. After a person compared
   them, `replay` with `--acts <number> --by <who>` does them again in order. It also ends every waiting command, link, code,
-  invitation, pairing and running reset, and marks summaries and digests from before the loss as sent. It can be repeated
+  invitation, pairing, running reset and waiting deletion of a family, and marks summaries and digests from before the loss as sent.
+  Every running store plan is due at once for the question of §15 (#815), because the backup can't know that the store ended it. It can be repeated
   after an interruption.
 - *Age rules.* `check` and `replay` print whether they apply where the command runs. Protection a parent ended stays ended only
   where they do, so it runs with the live server's own task settings. Each child whose protection this record
@@ -180,6 +181,18 @@ password sends a six-digit code to the phone the parent signs in with (`step=cod
 `way=recovery` the page takes the password and one unused recovery code instead (`step=recovery`). The code lives
 10 minutes, belongs to that one link, and a number verified less than 24 hours ago gets none. After any deletion
 on this page the account's address gets one mail with what was deleted and when.
+**Deleting the family after seven days (#2400, ADR-0052 amendment).** An owner who has no authenticator, no phone for a
+code, no recovery code, no paired child device and no other owner or co-parent gets this offer after the right password
+(`step=wait`, with the password again). A changed password, phone or second step in the last seven days gives a page with
+the time from which it works. The start needs a first email that was sent. Every parent of the family gets an email and a
+push at the start, after three and a half days, a day before and at the end; the stored phone number gets one text message
+at the start. `GET /v1/family/deletion` tells every signed-in parent about it, and `POST /v1/family/deletion/cancel {id}`
+and the link in the owner's emails (`/v1/account/delete/cancel?token=`, the button on that page) cancel it without a
+password. A five-minute job checks the conditions in every round. When one doesn't hold any more, or the password, phone or
+a second step changed since the start, it ends the request at once and says so by email and, for seven days, in the app
+(`ended` in the same answer; only the owner gets the `reason`). Otherwise it runs the same erase at the end. It never deletes less than 24 hours after the last reminder to the owner; `deleteAt` moves instead. After another parent has cancelled
+a request, the next one waits 14 days: only its owner can cancel it (`canCancel`, `403 owner_only`), or support with
+`scripts/family-wait-stop.ts`. No route starts, shortens or finishes it for somebody else (`lib/familyDeletionWait.ts`, table `FamilyDeletionRequest`).
 **When the owner deletes the family, every parent is told (#2401).** In the app and on the page alike: the owner gets
 the mail above, every other parent and guardian one that says the family and their account are gone and the
 children's devices are no longer protected. The addresses are read before the deletion, kept in memory only and used
@@ -202,6 +215,10 @@ user supplied.
 Alerts carry **no coordinates**: a geofence alert names the fence (`metadata.geofenceId` and `label`),
 because alert rows sit outside the retention job and exact positions there would outlive the 30-day
 location window. Migration `0022` scrubs the coordinates written before #242.
+
+**Without a lost authenticator (#2400, ADR-0052 second amendment).** An only parent with an authenticator, no recovery code and no
+paired child device can ask for the deletion on the same page with the link and the password. It waits 14 days, is not offered within
+14 days after a change of the account or the family, and ends (`ended_used`) with the first request of a live session of that parent.
 
 ## AI alerts pipeline (§12.6)
 
@@ -968,8 +985,18 @@ Play access (#685) uses no Google key: the API signs a `GetCallerIdentity` reque
 checks it with AWS and lets that one role act as one service account, for one hour, for the Play Developer API
 only. A missing setting or a refusal at any step answers 503 and changes no plan.
 
+Every Google renewal has its own order under one purchase token, and a refund notice names the order. The row's
+period is Play's latest successful order. A refund of that order ends the plan and is remembered for that order, so a
+later paid month gives the plan again. For an earlier order the refund is only remembered and Play's current state is
+applied. If Play cannot be asked the plan stays on, the answer is 503 so Google sends the notice
+again, and `unanswered_refunds` keeps the SHA-256 of the purchase and of the order, the refund's time, the first try and the number of
+tries. The hourly re-check asks Play again with doubling gaps, from an hour to a day, inside its 100 an hour. The record
+goes only when the answer is applied. After 24 hours one line an hour, `billing.refund_unanswered`, gives the count and
+rings an alarm, also while the re-check is switched off. When no order can be compared,
+the refund ends the plan. Play names no period start, so between two orders the newer message wins.
+
 App Store messages (#621) prove themselves by Apple's signature, checked with Apple's own library against a
-pinned Apple root, the bundle id and the app id; the server holds no Apple credential and makes no call to
+pinned Apple root, the bundle id and the app id; this needs no Apple credential and no call to
 Apple. Certificate revocation is not checked online. A purchase binds to a family only by `appAccountToken`,
 which is `store_account_id` written as a UUID. Billing retry after store grace is `on_hold`. Apple keeps one
 purchase id for life, so a refund is remembered per paid period: refunding an earlier month leaves a later paid
@@ -986,7 +1013,7 @@ that state, including after expiry, but only until `expires_at + 67 days`: the s
 60-day recovery limit plus 7 days for a late push. Past that lost-push ceiling the row is ineligible
 and one structured warning carries family id, source and hashed reference, never the raw token. The
 warning is emitted per `entitlement()` read past the ceiling, so the metric counts reads, not unique rows;
-once-per-row alerting belongs to #815. `expired` ends eligibility at the earlier of store expiry and the
+a metric counts the rows the re-check below could not resolve. `expired` ends eligibility at the earlier of store expiry and the
 effective verification time; `revoked` and `refunded` end at their effective time. Once `ended_at` exists
 it only ever moves earlier. Among eligible rows,
 latest expiry wins, then latest verification. A null expiry is ineligible and logged without a store
@@ -994,6 +1021,18 @@ reference: there is no lifetime plan. When eligibility ends,
 `requirePlan` and the agent rule projection wait until the next family-local 10:00 before refusing
 premium enforcement; the response still reports the store's expiry. A premium route answers exactly
 `402 { error: "plan_required" }`.
+
+**Asking the store again (#815).** With `PLAY_RECHECK_ENABLED=true` the server asks Google, and with
+`APPLE_RECHECK_ENABLED=true` and a key it asks Apple, about a purchase that
+should have renewed, recovered or ended and was not heard of: first after 1 hour, then with doubling gaps up to a
+day, at most 100 purchases an hour. It stops 100 days after the paid time or the store's last news, whichever is
+later, and news starts the gaps again at 1 hour; an answer that repeats what is known is not news. A refund during
+a paid period whose notice was lost is not found this way, because no check is due before the paid time passes. It also asks about a purchase another family's purchase replaced.
+The answer goes through the same rules as a notice, dated from before the question, so a newer notice wins. No
+answer, a refusal, "not found" or a reference that does not open changes nothing and counts as unresolved. For
+this, `store_ref_enc` keeps the reference encrypted beside its hash; it is never logged, returned or used to find a
+row, and it is refused unless its hash equals the row's. Apple's answer counts only through the signed transaction
+and renewal inside it, and only for the purchase asked about. One store being down does not hold up the other.
 
 `PREMIUM_FEATURES` is the sole feature table and starts empty until maintainer decision M3. Agent rule
 reads, rule-sync publication and parent-write fan-out omit listed fields when enforcement has lapsed;
