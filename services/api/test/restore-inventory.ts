@@ -147,6 +147,7 @@ export const RESTORE_INVENTORY: Record<string, Answer> = {
     safe: { [STORE]: "familyId status expiresAt endedAt autoRenews heldCoverage nextCheckAt storeNewsAt" },
     fact: "id source productId storeRefHash storeRefEnc periodRefHash periodStartedAt lastVerifiedAt cause createdAt",
   },
+  UnansweredRefund: { safe: { [STORE]: "refundedAt nextTryAt" }, fact: "source storeRefHash periodRefHash firstTriedAt tries" },
   RefundedPurchase: { safe: { [STORE]: "decidedAt reversed" }, fact: "source storeRefHash createdAt" },
   ReplacedPurchase: { fact: "source storeRefHash familyId createdAt" },
   ActivityEvent: { safe: { [BY_AGE]: "type payload" }, fact: "id childId deviceId ts usageLocalDay" },

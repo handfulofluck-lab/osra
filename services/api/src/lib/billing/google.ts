@@ -24,9 +24,9 @@ export interface VerifiedPurchase {
   state: EntitlementState;
   /** The store reference: the Play purchase token, which is what a later RTDN carries. */
   storeRef: string;
-  /** The one paid period this describes, for a store that names periods (Apple). See `EntitlementChange`. */
+  /** The one paid period this describes: Apple's transaction, or Play's latest successful order. See `EntitlementChange`. */
   periodRef?: string;
-  /** When that period began, in ISO form. Always given together with `periodRef`. */
+  /** When that period began, in ISO form. Play does not say; Apple always does. */
   periodStart?: string;
   /** Latest `lineItems[].expiryTime`, ISO 8601, or `null` when Play sent none. */
   expiryTime: string | null;
@@ -123,7 +123,7 @@ interface SubscriptionPurchaseV2 {
   acknowledgementState?: string;
   linkedPurchaseToken?: string;
   externalAccountIdentifiers?: { obfuscatedExternalAccountId?: string | null } | null;
-  lineItems?: Array<{ productId?: string; expiryTime?: string; autoRenewingPlan?: { autoRenewEnabled?: boolean } | null }> | null;
+  lineItems?: Array<{ productId?: string; expiryTime?: string; latestSuccessfulOrderId?: string; autoRenewingPlan?: { autoRenewEnabled?: boolean } | null }> | null;
 }
 
 function acknowledgementState(raw: string | undefined): VerifiedPurchase["acknowledgementState"] {
@@ -151,6 +151,9 @@ export function normaliseSubscriptionPurchase(raw: unknown, purchaseToken: strin
     return latest === null || Date.parse(value) > Date.parse(latest) ? value : latest;
   }, null);
 
+  // Every renewal has its own order under the same token; a refund notice names the order (osra-security#230).
+  const order = lineItems.find((item) => (item?.expiryTime ?? null) === expiryTime)?.latestSuccessfulOrderId;
+
   // A user who cancels keeps the subscription to the end of the paid period: Play reports `CANCELED` (not
   // `ACTIVE`), and `autoRenewEnabled` is what turns false. That flag is the difference the plan screen
   // shows; the state stays `active` and `expiresAt` still ends it.
@@ -162,6 +165,7 @@ export function normaliseSubscriptionPurchase(raw: unknown, purchaseToken: strin
     familyIdFromObfuscatedAccountId: typeof obfuscated === "string" && obfuscated ? obfuscated : null,
     state,
     storeRef: purchaseToken,
+    ...(typeof order === "string" && order ? { periodRef: order } : {}),
     expiryTime,
     productId,
     linkedStoreRef: typeof body.linkedPurchaseToken === "string" && body.linkedPurchaseToken ? body.linkedPurchaseToken : null,
