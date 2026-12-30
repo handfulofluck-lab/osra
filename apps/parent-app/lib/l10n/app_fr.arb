@@ -4221,5 +4221,6 @@
   "alertAfterRestoreBirthDates": "Dates de naissance : sont-elles toujours exactes pour chaque enfant ?",
   "alertAfterRestoreDevices": "Appareils : si vous avez connecté un appareil pendant cette période, connectez-le à nouveau. Ouvrez la page de votre enfant et appuyez sur « Associer un appareil ».",
   "alertAfterRestoreTime": "{time} ({zone})",
-  "alertAfterRestoreButton": "Vérifier les paramètres"
+  "alertAfterRestoreButton": "Vérifier les paramètres",
+  "deleteAccountStillBilled": "La suppression de votre compte n’annule pas votre abonnement. Annulez-le d’abord dans {store}, sinon les prélèvements continueront."
 }

@@ -2129,5 +2129,6 @@
   "alertAfterRestoreBirthDates": "Doğum tarihleri: her çocuk için hâlâ doğru mu?",
   "alertAfterRestoreDevices": "Cihazlar: bu süre içinde bir cihaz bağladıysanız yeniden bağlayın. Çocuğunuzun sayfasını açın ve \"Cihaz eşleştir\" seçeneğine dokunun.",
   "alertAfterRestoreTime": "{time} ({zone})",
-  "alertAfterRestoreButton": "Ayarları kontrol et"
+  "alertAfterRestoreButton": "Ayarları kontrol et",
+  "deleteAccountStillBilled": "Hesabınızı silmek aboneliğinizi iptal etmez. Önce {store} üzerinden iptal edin, aksi halde sizden ücret alınmaya devam edilir."
 }
