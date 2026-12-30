@@ -10,7 +10,8 @@ import org.junit.Test
 
 /**
  * Part of #1052 (Option 1): pure JVM boundary tests for [PausedMissedCallDismissPolicy].
- * Runs on both Play and Full suites so every exclusion and failure rule stays pinned.
+ * Runs on both Play and Full suites so every exclusion, positive chat-app check, and record-first
+ * rule stays pinned.
  */
 class PausedMissedCallDismissPolicyTest {
 
@@ -40,13 +41,13 @@ class PausedMissedCallDismissPolicyTest {
         isOngoing = isOngoing,
     )
 
-    // Mutant: invert internetPaused or allow dismissal when internet is not paused.
+    // Mutant: invert internetPaused or allow dismissal when internet is not paused or consent is paused.
     @Test
-    fun `dismisses non-essential chat missed call only while internet is paused and consent active`() {
+    fun `dismisses monitored chat missed call only while internet is paused, consent active, and record written`() {
         val facts = FakeFacts()
         assertTrue(
             PausedMissedCallDismissPolicy.shouldDismiss(
-                notice = notice(),
+                notice = notice(pkg = "com.whatsapp"),
                 internetPaused = true,
                 consentPaused = false,
                 recordOutcome = RecordOutcome.WRITTEN,
@@ -56,10 +57,10 @@ class PausedMissedCallDismissPolicyTest {
         )
         assertTrue(
             PausedMissedCallDismissPolicy.shouldDismiss(
-                notice = notice(pkg = "org.telegram.messenger"),
+                notice = notice(pkg = "com.whatsapp.w4b"),
                 internetPaused = true,
                 consentPaused = false,
-                recordOutcome = RecordOutcome.NOT_TRACKED,
+                recordOutcome = RecordOutcome.WRITTEN,
                 alwaysAllowedApps = emptySet(),
                 packageFacts = facts,
             ),
@@ -88,19 +89,68 @@ class PausedMissedCallDismissPolicyTest {
         )
     }
 
-    // Mutant: ignore RecordOutcome.FAILED and dismiss even when writing the parent record failed.
+    // Mutant: accept RecordOutcome.FAILED or RecordOutcome.NOT_TRACKED instead of requiring WRITTEN.
     @Test
-    fun `keeps notice when writing the parent record failed`() {
+    fun `keeps notice when writing the parent record failed or no parent record was written`() {
+        val facts = FakeFacts()
         assertFalse(
+            "FAILED must keep the notice",
             PausedMissedCallDismissPolicy.shouldDismiss(
-                notice = notice(),
+                notice = notice(pkg = "com.whatsapp"),
                 internetPaused = true,
                 consentPaused = false,
                 recordOutcome = RecordOutcome.FAILED,
                 alwaysAllowedApps = emptySet(),
-                packageFacts = FakeFacts(),
+                packageFacts = facts,
             ),
         )
+        assertFalse(
+            "NOT_TRACKED on WhatsApp (e.g. call list off) must keep the notice",
+            PausedMissedCallDismissPolicy.shouldDismiss(
+                notice = notice(pkg = "com.whatsapp"),
+                internetPaused = true,
+                consentPaused = false,
+                recordOutcome = RecordOutcome.NOT_TRACKED,
+                alwaysAllowedApps = emptySet(),
+                packageFacts = facts,
+            ),
+        )
+        assertFalse(
+            "NOT_TRACKED on another monitored chat app with no parent record must keep the notice",
+            PausedMissedCallDismissPolicy.shouldDismiss(
+                notice = notice(pkg = "org.telegram.messenger"),
+                internetPaused = true,
+                consentPaused = false,
+                recordOutcome = RecordOutcome.NOT_TRACKED,
+                alwaysAllowedApps = emptySet(),
+                packageFacts = facts,
+            ),
+        )
+    }
+
+    // Mutant: drop positive MonitoredApps allow-list or accept internal "sms" key / unknown caller-ID packages.
+    @Test
+    fun `keeps missed-call notices from unknown apps, third-party caller-ID apps, and internal sms key`() {
+        val facts = FakeFacts()
+        val nonChatPackages = listOf(
+            "com.truecaller",
+            "com.example.callerid",
+            "com.unrelated.utility",
+            "sms",
+        )
+        for (pkg in nonChatPackages) {
+            assertFalse(
+                "non-monitored package $pkg must stay even with WRITTEN",
+                PausedMissedCallDismissPolicy.shouldDismiss(
+                    notice = notice(pkg = pkg),
+                    internetPaused = true,
+                    consentPaused = false,
+                    recordOutcome = RecordOutcome.WRITTEN,
+                    alwaysAllowedApps = emptySet(),
+                    packageFacts = facts,
+                ),
+            )
+        }
     }
 
     // Mutant: accept CATEGORY_CALL, CATEGORY_MESSAGE, or null, or ignore FLAG_GROUP_SUMMARY / isClearable / isOngoing.
@@ -205,12 +255,12 @@ class PausedMissedCallDismissPolicyTest {
         )
         for (pkg in neverDismissPkgs) {
             assertFalse(
-                "exempt package $pkg must never be dismissed",
+                "exempt package $pkg must never be dismissed even with WRITTEN",
                 PausedMissedCallDismissPolicy.shouldDismiss(
                     notice = notice(pkg = pkg),
                     internetPaused = true,
                     consentPaused = false,
-                    recordOutcome = RecordOutcome.NOT_TRACKED,
+                    recordOutcome = RecordOutcome.WRITTEN,
                     alwaysAllowedApps = emptySet(),
                     packageFacts = facts,
                 ),

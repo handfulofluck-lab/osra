@@ -23,6 +23,7 @@ import com.familyshield.agent.network.dto.AlertDto
 import com.familyshield.agent.social.SocialScanQueue
 import com.familyshield.agent.social.WhatsAppCallPolicy
 import dagger.hilt.android.qualifiers.ApplicationContext
+import java.util.concurrent.atomic.AtomicInteger
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.CancellationException
@@ -75,6 +76,15 @@ class CommsLogger @Inject constructor(
      * read the table can clear a row inserted by a concurrent harvest before that row is uploaded.
      */
     private val commsMutex = Mutex()
+    private val callWriteFailures = AtomicInteger(0)
+
+    /** Count-only logger for failed Room call-row inserts (never logs contact names, numbers, or text). */
+    internal var callWriteFailureLogger: (Int) -> Unit = { count ->
+        Log.w(TAG, "call_record_write_failed count=$count")
+    }
+
+    /** Test-only suspension hook executed before inserting a call row so async races can be tested deterministically. */
+    internal var beforeCallInsertForTest: (suspend () -> Unit)? = null
 
     /** Registers the observers that are allowed now and starts the periodic flush loop (idempotent). */
     override fun start() {
@@ -977,6 +987,7 @@ class CommsLogger @Inject constructor(
             val written = try {
                 commsMutex.withLock {
                     if (consent.isPaused() || !listOn() || closeListIfOff()) return@withLock false
+                    beforeCallInsertForTest?.invoke()
                     db.commsEventDao().insert(
                         CommsEventEntity(
                             type = "call",
@@ -994,6 +1005,7 @@ class CommsLogger @Inject constructor(
             } catch (e: CancellationException) {
                 throw e // NOTE: never swallow coroutine cancellation
             } catch (_: Exception) {
+                callWriteFailureLogger(callWriteFailures.incrementAndGet())
                 false
             }
             onResult?.invoke(written)

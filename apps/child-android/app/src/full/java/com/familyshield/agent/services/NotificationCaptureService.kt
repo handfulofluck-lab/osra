@@ -30,8 +30,10 @@ import com.familyshield.agent.social.TextRedaction
 import com.familyshield.agent.social.WhatsAppCallPolicy
 import com.familyshield.agent.social.WhatsAppCallTracker
 import dagger.hilt.android.AndroidEntryPoint
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.atomic.AtomicLong
 import javax.inject.Inject
 
 /**
@@ -78,32 +80,47 @@ class NotificationCaptureService : NotificationListenerService() {
     private val burst = NotificationCapturePolicy.BurstTracker()
     private val handler = Handler(Looper.getMainLooper())
     private val pausedMissedCallsDismissed = AtomicInteger(0)
+    private val noticeSequence = AtomicLong(0L)
+    private val liveNoticeTokens = ConcurrentHashMap<String, Long>()
     @Volatile private var destroyed = false
 
     /** Test seam for `NotificationListenerService.cancelNotification(key)`. */
     internal var noticeCanceller: (String) -> Unit = { key -> cancelNotification(key) }
 
+    /** Test seam for content-free live shade re-verification before requesting removal. */
+    internal var activeNoticesProvider: () -> Array<StatusBarNotification>? = {
+        runCatching { activeNotifications }.getOrNull()
+    }
+
     /** Test seam for count-only logging (issue #1052 condition 5: never log text, package, or contact). */
     internal var dismissCountLogger: (Int) -> Unit = { count ->
-        Log.i(TAG, "paused_missed_call_dismissed count=$count")
+        Log.i(TAG, "paused_missed_call_dismiss_requested count=$count")
     }
 
     /** Emits the held rows whose missed-notice window has run out, then re-arms for whatever is left. */
     private val settleRunnable = Runnable { settle() }
 
     override fun onNotificationPosted(sbn: StatusBarNotification, rankingMap: RankingMap) {
+        val key = sbn.key.orEmpty()
+        if (key.isNotEmpty()) liveNoticeTokens.remove(key)
+        val noticeToken = if (key.isNotEmpty()) noticeSequence.incrementAndGet() else 0L
         trackPlatformCallWindow(sbn, removed = false)
         if (!consentState.isPaused()) {
             val missedNotice = missedCallNoticeOf(sbn)
-            val handledByCallTracker = trackWhatsAppCall(sbn, rankingMap, removed = false, missedNotice = missedNotice)
-            if (!handledByCallTracker) {
-                maybeDismissPausedMissedCall(missedNotice, PausedMissedCallDismissPolicy.RecordOutcome.NOT_TRACKED)
-            }
+            trackWhatsAppCall(
+                sbn = sbn,
+                rankingMap = rankingMap,
+                removed = false,
+                missedNotice = missedNotice,
+                noticeToken = noticeToken,
+            )
         }
         capture(sbn, removed = false)
     }
 
     override fun onNotificationRemoved(sbn: StatusBarNotification, rankingMap: RankingMap) {
+        val key = sbn.key.orEmpty()
+        if (key.isNotEmpty()) liveNoticeTokens.remove(key)
         // osra-security#43 (Ahmed B1): end the silent/DND incoming-call shade exemption as soon as the
         // trusted call notification is removed (declined, missed, or cancelled), keeping 45 s only as an upper bound.
         trackPlatformCallWindow(sbn, removed = true)
@@ -156,6 +173,7 @@ class NotificationCaptureService : NotificationListenerService() {
 
     override fun onDestroy() {
         destroyed = true
+        liveNoticeTokens.clear()
         handler.removeCallbacks(settleRunnable)
         super.onDestroy()
     }
@@ -198,26 +216,27 @@ class NotificationCaptureService : NotificationListenerService() {
      * Roadmap 4.5 + part of #1052: hand one WhatsApp notification to [WhatsAppCallTracker] and buffer whatever
      * row it decides. When a non-summary `CATEGORY_MISSED_CALL` notice arrives while the call list is on,
      * dismissal runs strictly in the [CommsLogger.recordCall] completion callback after Room commits — if
-     * writing the parent's record fails, the notice stays.
-     *
-     * Returns true when this call path owns the dismissal decision for [missedNotice].
+     * writing the parent's record fails, if the notice is replaced or removed before completion, or if the
+     * live shade state cannot be verified, the notice stays.
      */
     private fun trackWhatsAppCall(
         sbn: StatusBarNotification,
         rankingMap: RankingMap?,
         removed: Boolean,
         missedNotice: PausedMissedCallDismissPolicy.Notice? = null,
-    ): Boolean {
-        if (MonitoredApps.appKeyFor(sbn.packageName.orEmpty()) != WHATSAPP_KEY) return false
-        if (!callListOn()) return false
+        noticeToken: Long = 0L,
+    ) {
+        if (MonitoredApps.appKeyFor(sbn.packageName.orEmpty()) != WHATSAPP_KEY) return
+        if (!callListOn()) return
         val now = System.currentTimeMillis()
         val snapshot = whatsAppSnapshotOf(sbn, rankingMap)
-        if (!removed && !TestChatCaptureGate.allows(this, WHATSAPP_KEY, snapshot.title)) return true
+        if (!removed && !TestChatCaptureGate.allows(this, WHATSAPP_KEY, snapshot.title)) return
         val rows = if (removed) tracker.removed(snapshot.key, now) else tracker.posted(snapshot, now)
         val allowedRows = rows.filter { TestChatCaptureGate.allows(this, WHATSAPP_KEY, it.contact) }
         val trackedMissedNotice = if (
             !removed &&
             missedNotice != null &&
+            noticeToken != 0L &&
             missedNotice.category == PausedMissedCallDismissPolicy.CATEGORY_MISSED_CALL &&
             !missedNotice.isGroupSummary
         ) {
@@ -227,6 +246,7 @@ class NotificationCaptureService : NotificationListenerService() {
         }
         if (trackedMissedNotice != null) {
             if (allowedRows.isNotEmpty()) {
+                liveNoticeTokens[trackedMissedNotice.key] = noticeToken
                 val remaining = AtomicInteger(allowedRows.size)
                 val allSaved = AtomicBoolean(true)
                 allowedRows.forEach { row ->
@@ -238,27 +258,42 @@ class NotificationCaptureService : NotificationListenerService() {
                             } else {
                                 PausedMissedCallDismissPolicy.RecordOutcome.FAILED
                             }
-                            handler.post { maybeDismissPausedMissedCall(trackedMissedNotice, outcome) }
+                            handler.post {
+                                maybeDismissPausedMissedCall(
+                                    notice = trackedMissedNotice,
+                                    expectedToken = noticeToken,
+                                    recordOutcome = outcome,
+                                )
+                            }
                         }
                     }
                 }
             }
             scheduleSettle()
-            return true
+            return
         }
         allowedRows.forEach { comms.recordCall(it, now) }
         scheduleSettle()
-        return false
     }
 
-    /** Part of #1052: dismiss a paused missed-call notice if allowed by policy, logging only the count. */
+    /**
+     * Part of #1052: request dismissal of a paused missed-call notice only when:
+     * 1. the key has neither been replaced nor removed while the parent record was saving,
+     * 2. the current live notice in `activeNotifications` can be read content-free and still matches, and
+     * 3. [PausedMissedCallDismissPolicy.shouldDismiss] approves the live notice under current pause/consent/rules.
+     * Logs only a count (`paused_missed_call_dismiss_requested`).
+     */
     internal fun maybeDismissPausedMissedCall(
         notice: PausedMissedCallDismissPolicy.Notice,
+        expectedToken: Long,
         recordOutcome: PausedMissedCallDismissPolicy.RecordOutcome,
     ): Boolean {
         if (destroyed) return false
+        if (expectedToken == 0L || !liveNoticeTokens.remove(notice.key, expectedToken)) return false
+        val currentSbn = activeNoticesProvider()?.firstOrNull { it.key == notice.key } ?: return false
+        val currentNotice = missedCallNoticeOf(currentSbn)
         val shouldDismiss = PausedMissedCallDismissPolicy.shouldDismiss(
-            notice = notice,
+            notice = currentNotice,
             internetPaused = rules.isInternetPaused(),
             consentPaused = consentState.isPaused(),
             recordOutcome = recordOutcome,
@@ -266,7 +301,7 @@ class NotificationCaptureService : NotificationListenerService() {
             packageFacts = packageFacts,
         )
         if (!shouldDismiss) return false
-        val cancelled = runCatching { noticeCanceller(notice.key) }.isSuccess
+        val cancelled = runCatching { noticeCanceller(currentNotice.key) }.isSuccess
         if (!cancelled) return false
         dismissCountLogger(pausedMissedCallsDismissed.incrementAndGet())
         return true
