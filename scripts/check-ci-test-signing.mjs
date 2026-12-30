@@ -335,8 +335,21 @@ test("empty manual versionCode runs the Android suite and skips staging promotio
   assert.match(workflow, /^  workflow_dispatch:\n    inputs:\n      version_code:\n(?:        [^\n]+\n)*        required: false\n        default: ""\n/m);
   const child = workflowJob(workflow, "child-android");
   const promote = workflowJob(workflow, "promote-staging");
-  assert.match(child, /^    if: github\.event_name != 'workflow_dispatch' \|\| \(inputs\.version_code == '' && inputs\.update_test_commit == ''\)$/m);
+  assert.match(child, /^    if: github\.event_name != 'workflow_dispatch' \|\| \(inputs\.version_code == '' && inputs\.update_test_commit == '' && inputs\.e06_mode == '' && !inputs\.emulator_only\)$/m);
   assert.match(promote, /^    if: github\.ref == 'refs\/heads\/main' && github\.event_name == 'workflow_dispatch' && inputs\.version_code != '' && needs\.publish-hold\.outputs\.active == 'false'$/m);
+});
+
+test("an emulator-only run is by hand, off by default, marked, and can't cancel a full run", () => {
+  const workflow = fs.readFileSync(".github/workflows/child-android.yml", "utf8");
+  // Mutant: default true would turn every manual full run into an emulator-only one.
+  assert.match(workflow, /^      emulator_only:\n(?:        [^\n]+\n)*        default: false\n        type: boolean\n/m);
+  // Mutant: skip the emulator job too, and the run is green without a single test.
+  const emulator = workflowJob(workflow, "child-android-emulator");
+  assert.match(emulator, /^    if: github\.event_name != 'workflow_dispatch' \|\| \(inputs\.version_code == '' && inputs\.update_test_commit == ''\)$/m);
+  // Mutant: share the full run's group, and a series cancels a full run on the same branch.
+  assert.match(workflow, /^  group: child-android-.*github\.event_name == 'workflow_dispatch' && \(inputs\.emulator_only \|\| inputs\.e06_mode != ''\) && '-emulator-only' \|\| '' \}\}$/m);
+  // Mutant: name every run by hand "(full)", and a series would pass for the full run before a merge.
+  assert.match(workflow, /^run-name: \$\{\{ github\.event_name == 'workflow_dispatch' && inputs\.version_code == '' && \(inputs\.update_test_commit != '' && 'Self-update test, not a full run' \|\| \(inputs\.emulator_only \|\| inputs\.e06_mode != ''\) && format\('Emulator only, not a full run \(\{0\}\)', github\.ref_name\) \|\| 'Child Android \(full\)'\) \|\| '' \}\}$/m);
 });
 
 test("rolling publication is a main push job and stable promotion is a main dispatch job", () => {
@@ -348,7 +361,7 @@ test("rolling publication is a main push job and stable promotion is a main disp
   assert.match(workflow, /^permissions:\s*\n  contents: read/m);
   assert.match(publish, /^    needs: \[child-android, publish-hold, update-test-gate\]$/m);
   // The whole condition, with the one manual way past the hold, is run row by row in check-child-update-test.mjs.
-  assert.match(publish, /github\.ref == 'refs\/heads\/main' && \(\n\s+\(github\.event_name == 'push' && needs\.child-android\.result == 'success' && needs\.publish-hold\.outputs\.active == 'false'\) \|\|/);
+  assert.match(publish, /github\.ref == 'refs\/heads\/main' && \(\(github\.event_name == 'push' && needs\.child-android\.result == 'success' && needs\.publish-hold\.outputs\.active == 'false'\) \|\|/);
   assert.match(promote, /^    needs: publish-hold$/m);
   assert.match(publish, /environment: ci-test/);
   assert.match(publish, /permissions:\s*\n\s*contents: write/);
@@ -381,7 +394,7 @@ test("the publish hold file stops both publication and promotion, and holds noth
   assert.match(hold, /active: \$\{\{ steps\.hold\.outputs\.active \}\}/);
   assert.doesNotMatch(hold, /secrets\.|environment:|contents: write/);
   assert.equal([...workflow.matchAll(/- "\.github\/child-android-publish-hold"/g)].length, 2, "lifting the hold must run the workflow");
-  const script = hold.split("        run: |\n")[1].replace(/^          /gm, "");
+  const script = hold.split("- id: hold\n")[1].split("        run: |\n")[1].replace(/^          /gm, "");
   const answer = (held) => {
     const temp = scratch();
     fs.mkdirSync(path.join(temp, ".github"));
@@ -393,6 +406,44 @@ test("the publish hold file stops both publication and promotion, and holds noth
   };
   assert.equal(answer(true), "active=true\n");
   assert.equal(answer(false), "active=false\n");
+});
+
+// The first real step of a job: comments in front of it left out, cut off where the next step starts.
+const firstStep = (job) => job.split("    steps:\n")[1].replace(/^(?: *#[^\n]*\n|\n)+/, "").split(/^(?=      - )/m)[0];
+const assertRefusalComesFirst = (workflow) => {
+  const first = firstStep(workflowJob(workflow, "publish-hold"));
+  assert.ok(first.startsWith("      - name: Refuse a version together with an emulator series\n"), "the refusal is the first step");
+  // Nothing but these three keys: an `if`, `shell` or `continue-on-error` could pass it over.
+  assert.deepEqual([...first.matchAll(/^(?:      - |        )([\w-]+):/gm)].map((key) => key[1]), ["name", "env", "run"]);
+  return first;
+};
+
+test("a version together with an emulator series is refused before anything is promoted", () => {
+  const workflow = fs.readFileSync(".github/workflows/child-android.yml", "utf8");
+  const hold = workflowJob(workflow, "publish-hold");
+  // Mutants: take one input out, or let promotion run without this job.
+  const first = assertRefusalComesFirst(workflow);
+  // Codex's two mutants: a condition that skips the step, and another step in front of it.
+  const start = "      - name: Refuse a version together with an emulator series\n";
+  assert.equal(workflow.split(start).length, 2);
+  for (const altered of [`${start}        if: false\n`, `      - name: Something else\n        run: echo first\n${start}`]) {
+    assert.throws(() => assertRefusalComesFirst(workflow.replace(start, () => altered)), assert.AssertionError);
+  }
+  for (const [name, input] of [["VERSION_CODE", "version_code"], ["EMULATOR_ONLY", "emulator_only"], ["E06_MODE", "e06_mode"]]) {
+    assert.ok(first.includes(`          ${name}: \${{ inputs.${input} }}\n`), name);
+  }
+  assert.match(workflowJob(workflow, "promote-staging"), /^    needs: publish-hold$/m);
+  assert.doesNotMatch(hold, /continue-on-error/);
+  assert.doesNotMatch(workflowJob(workflow, "promote-staging"), /always\(\)|!cancelled\(\)|failure\(\)/);
+  const script = first.split("        run: |\n")[1].replace(/^          /gm, "");
+  const status = (VERSION_CODE, EMULATOR_ONLY, E06_MODE) =>
+    spawnSync("bash", ["-e", "-c", script], { env: { PATH: process.env.PATH, VERSION_CODE, EMULATOR_ONLY, E06_MODE }, encoding: "utf8" }).status;
+  assert.equal(status("2508", "true", ""), 1, "a version and emulator_only");
+  assert.equal(status("2508", "false", "swipes100"), 1, "a version and an E06 mode");
+  assert.equal(status("2508", "true", "swipes100"), 1, "all three");
+  assert.equal(status("2508", "false", ""), 0, "a version alone promotes as before");
+  assert.equal(status("", "true", "swipes100"), 0, "a series alone");
+  assert.equal(status("", "", ""), 0, "a push has no inputs");
 });
 
 test("the publish hold also stops a manual Google Play upload of the child app, before anything is fetched or sent", () => {

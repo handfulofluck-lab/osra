@@ -69,9 +69,9 @@ export type SocialEventFeedbackWrite = {
 
 export async function writeSocialEventFeedback(
   data: SocialEventFeedbackWrite,
-  client: PrismaClient = prisma,
+  client: Pick<PrismaClient, "$queryRaw" | "socialEventFeedback"> = prisma,
+  now: Date = new Date(),
 ): Promise<SocialEventFeedback> {
-  const now = new Date();
   const rows = await client.$queryRaw<SocialEventFeedback[]>`
     INSERT INTO "SocialEventFeedback" (
       "id", "socialEventId", "parentId", "verdict", "firstVotedAt", "lastChangedAt", "changeCount",

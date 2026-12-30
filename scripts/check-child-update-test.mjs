@@ -97,6 +97,10 @@ test("no answer from GitHub is a refusal, never a yes", () => {
   assert.equal(facts({ status: "diverged" }).contains(MAIN, A), false);
   assert.equal(facts({ status: "behind" }).contains(MAIN, A), false);
   assert.equal(facts({ status: "ahead" }).contains(MAIN, A), true);
+  // Mutant: ask for the whole comparison, which is over 2 MB for the two named commits.
+  const asked = [];
+  githubFacts("o/r", (path) => { asked.push(path); return { status: "ahead" }; }).contains(B, A);
+  assert.deepEqual(asked, [`repos/o/r/compare/${A}...${B}?per_page=1&page=2`]);
   assert.throws(() => facts({}).testsPassed(A), /no clear answer/);
   const run = { name: "child-android", app: { slug: "github-actions" }, conclusion: "success" };
   assert.equal(facts({ check_runs: [run] }).testsPassed(A), true);
@@ -129,7 +133,7 @@ test("the script refuses from the command line and writes no output", () => {
 
 /** Runs the job's own `if` text with made-up results, so that the test follows the workflow and not a copy. */
 function publishes({ event, ref = "refs/heads/main", tests = "skipped", hold, gate = "skipped", commit = "", cancelled = false }) {
-  const text = job("publish-staging").match(/^    if: >-\n((?:      .+\n)+)/m)[1];
+  const text = job("publish-staging").match(/^    if: \$\{\{ (.+) \}\}$/m)[1];
   const needs = {
     "child-android": { result: tests, outputs: {} },
     "publish-hold": { result: hold === undefined ? "failure" : "success", outputs: { active: hold } },
@@ -206,6 +210,6 @@ test("the file is checked again and kept with its hash before it is published, a
 test("a manual update test or promotion runs in a group of its own and skips the suites", () => {
   assert.match(WORKFLOW, /\(inputs\.version_code != '' \|\| inputs\.update_test_commit != ''\) && github\.run_id \|\| github\.ref/);
   for (const name of ["child-android", "child-android-emulator"]) {
-    assert.match(job(name), /^    if: github\.event_name != 'workflow_dispatch' \|\| \(inputs\.version_code == '' && inputs\.update_test_commit == ''\)$/m);
+    assert.match(job(name), /^    if: github\.event_name != 'workflow_dispatch' \|\| \(inputs\.version_code == '' && inputs\.update_test_commit == ''/m);
   }
 });

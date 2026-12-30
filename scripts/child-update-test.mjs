@@ -58,7 +58,9 @@ export function decide({ passText, commit, phones, versionCode, event, ref, main
 }
 
 function api(path) {
-  const result = spawnSync("gh", ["api", path], { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
+  const result = spawnSync("gh", ["api", path], {
+    encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], maxBuffer: 32 * 1024 * 1024,
+  });
   if (result.status !== 0) throw new Error("GitHub gave no answer");
   return JSON.parse(result.stdout);
 }
@@ -73,7 +75,8 @@ export function githubFacts(repo, ask = api) {
       return assets.some(({ name }) => name.startsWith(keptName(commit)));
     },
     contains(newer, older) {
-      const { status } = ask(`repos/${repo}/compare/${older}...${newer}`);
+      // Page 2 leaves out the changed files. With them the answer is several MB for two commits a day apart.
+      const { status } = ask(`repos/${repo}/compare/${older}...${newer}?per_page=1&page=2`);
       return status === "ahead" || status === "identical";
     },
     testsPassed(commit) {

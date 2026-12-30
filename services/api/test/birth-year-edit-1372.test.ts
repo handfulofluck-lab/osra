@@ -117,7 +117,9 @@ describe("correcting a child's date of birth (#1372)", () => {
       } finally {
         setEmailSender(null);
       }
-      expect(prismaMock.parent.findMany).toHaveBeenCalledWith({ where: { familyId: "fam-1", id: { not: "parent-1" } }, select: { email: true } });
+      expect(prismaMock.parent.findMany).toHaveBeenCalledWith({
+        where: { familyId: "fam-1", id: { not: "parent-1" }, OR: [{ role: { not: "guardian" } }, { role: "guardian", permissions: { has: "alerts" } }] }, select: { email: true },
+      });
       expect(sent.map((message) => message.to)).toEqual(["a@example.test", "b@example.test"]);
       const text = sent[1]!.text.replace(/[\u2066-\u2069]/g, "");
       expect(sent[1]!.subject).toContain("OSRA protection has ended");
