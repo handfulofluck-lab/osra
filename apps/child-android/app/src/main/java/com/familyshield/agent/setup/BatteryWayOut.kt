@@ -67,7 +67,7 @@ object BatteryWayOutPolicy {
      * Lock, a pause, Ring and SOS come first. Then, or after [waitMs], the parent comes back with the Back button.
      *
      * [comeBack] ends this wait when it works. Where a phone doesn't allow it, [endPages] still follows within
-     * [LEAVE_MS]: long enough to press Back, because OSRA's battery page can also carry "Force stop".
+     * [LEAVE_MS]: long enough to press Back.
      */
     suspend fun comeBackByItself(
         settingHeld: () -> Boolean,

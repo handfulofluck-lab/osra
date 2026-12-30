@@ -526,8 +526,7 @@ object TamperScreenPolicy {
             return TamperClassification(TamperScreen.SPACE_SETUP, TamperMatchRule.SPACE_SETUP_CLASS)
         }
         if (packageName == null || packageName !in SYSTEM_PACKAGES) return none
-        // ADR-0098: only these two pages, and only by the phone's own answer. The page of OSRA's battery use can carry
-        // "Force stop", so its words would make it an app info page.
+        // ADR-0098: only these two pages, and only by the phone's own answer.
         if (batteryPagesOpen && packageName == "com.android.settings" &&
             isBatteryPageOfWayOut(windowClass, windowTitle, texts, batteryList, listOf(agentLabel, adminLabel, agentPackage))
         ) return none

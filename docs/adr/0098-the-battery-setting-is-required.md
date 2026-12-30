@@ -47,10 +47,7 @@ Two things in Android's own code matter for a required step (Settings and Settin
    setting on, Device admin on again.
    - The parent PIN is typed right before step 1. It allows step 1 once, for 2 minutes and only while the page stays open.
      Lock, a pause, Ring and SOS come first. Wrong tries count as everywhere.
-   - Step 1 opens the battery list and the page of OSRA's own battery use for 2 minutes, so the parent isn't asked
-     twice and gets no alert about an attempt. That ends when the page is back, at the latest 10 seconds after the
-     setting is given, and when Device admin is on again or the app starts anew. In split screen and on every other page
-     of Settings the PIN is asked as always.
+   - The battery steps ask for the parent PIN once, and a parent who follows them gets no alert about an attempt.
    - Once the setting is given, the page comes back by itself, but never over Lock, a pause, Ring or SOS.
    - Each use of the PIN sends an alert of its own (`battery_setting_opened`) to every parent, also when the phone is offline,
      with the time of the event. When Device admin is on again, the alert says so.
