@@ -54,6 +54,8 @@
   "invalidServer": "أدخل عنوان خادم صالحًا، مثل http://192.168.1.5:3000",
   "emailLabel": "البريد الإلكتروني",
   "passwordLabel": "كلمة المرور",
+  "accountPasswordLabel": "كلمة مرور حسابك في تطبيق أسرة",
+  "accountPasswordNotPin": "لا تُدخل هنا رمز PIN للوالدين.",
   "mfaLoginStepTitle": "أدخل الرمز المكوّن من 6 أرقام",
   "mfaLoginStepBody": "التحقق بخطوتين مفعّل في هذا الحساب. افتح تطبيق المصادقة وأدخل الرمز المعروض بجانب «OSRA».",
   "mfaLoginVerify": "تحقّق",

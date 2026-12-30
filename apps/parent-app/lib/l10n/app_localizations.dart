@@ -390,6 +390,18 @@ abstract class AppLocalizations {
   /// **'Password'**
   String get passwordLabel;
 
+  /// No description provided for @accountPasswordLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'OSRA account password'**
+  String get accountPasswordLabel;
+
+  /// No description provided for @accountPasswordNotPin.
+  ///
+  /// In en, this message translates to:
+  /// **'Not the parent PIN.'**
+  String get accountPasswordNotPin;
+
   /// No description provided for @mfaLoginStepTitle.
   ///
   /// In en, this message translates to:

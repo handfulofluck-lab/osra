@@ -179,6 +179,12 @@ class AppLocalizationsAr extends AppLocalizations {
   String get passwordLabel => 'كلمة المرور';
 
   @override
+  String get accountPasswordLabel => 'كلمة مرور حسابك في تطبيق أسرة';
+
+  @override
+  String get accountPasswordNotPin => 'لا تُدخل هنا رمز PIN للوالدين.';
+
+  @override
   String get mfaLoginStepTitle => 'أدخل الرمز المكوّن من 6 أرقام';
 
   @override

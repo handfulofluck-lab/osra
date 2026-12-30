@@ -68,6 +68,8 @@
   "invalidServer": "Saisissez une adresse de serveur valide, par exemple http://serveur.exemple:3000.",
   "emailLabel": "Adresse électronique",
   "passwordLabel": "Mot de passe",
+  "accountPasswordLabel": "Mot de passe du compte OSRA",
+  "accountPasswordNotPin": "Pas le code parental.",
   "mfaLoginStepTitle": "Saisissez votre code à 6 chiffres",
   "mfaLoginStepBody": "La vérification en deux étapes est activée pour ce compte. Ouvrez votre application d’authentification et saisissez le code affiché pour OSRA.",
   "mfaLoginVerify": "Vérifier",
