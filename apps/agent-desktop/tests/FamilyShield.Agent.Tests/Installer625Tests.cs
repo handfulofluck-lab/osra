@@ -125,6 +125,9 @@ public sealed class Installer625Tests
         Assert.Contains("<Content Include=\"CustomAction.config\" />", File.ReadAllText(Path.Combine(LocateDesktopRoot(), "installer", "WayOut", "OSRA.WayOut.csproj")));
         Assert.Contains("<Custom Action=\"CheckService\" After=\"InstallInitialize\" " + removed, wxs);
         Assert.Contains("<Custom Action=\"GiveInternetBack\" After=\"CheckService\" " + removed, wxs);
+        // Mutant: believe the folder that the command line of a removal can name.
+        Assert.Contains($"<Component Id=\"InstallDirPermissions\" Guid=\"{OSRA.WayOut.WindowsServiceEntry.FolderPart.Trim('{', '}')}\">", wxs);
+        Assert.DoesNotContain("<SetProperty Id=\"CheckService\"", wxs);
         // Mutant: after the service's clean-up, which then has no record of a list that Windows brought back.
         Assert.Contains("<Custom Action=\"PutRecordBack\" After=\"StopServices\" " + removed, wxs);
         Assert.Contains("<Custom Action=\"SayWhatStays\" After=\"WebFilterCleanup\" " + removed, wxs);
