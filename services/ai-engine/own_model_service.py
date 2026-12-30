@@ -694,6 +694,9 @@ def ensure_model_dir(
 # no answer at all.
 PART_PIECES: Mapping[str, int] = {"ar": 64, "en": 64, "id": 64, "ms": 40}
 PART_OVERLAP = 32
+# How many sentences a part may hold at most, one language at a time. Without an entry a text is cut at its line breaks
+# only, so a long SMS written in one go is read as one. Empty until it is measured: more parts also flag more calm texts.
+PART_SENTENCES: Mapping[str, int] = {}
 MAX_PIECES = 2_048
 BATCH_PIECES = 256
 PARTS_TIME_SHARE = 0.5
@@ -720,27 +723,95 @@ def part_size(lang: str | None, room: int) -> int:
     return min(PART_PIECES.get(lang or "", room), room)
 
 
-def split_parts(whole: Sequence[int], lines: Sequence[Sequence[int]], room: int, size: int) -> list[list[int]]:
+# A run of end marks, with the quotes or brackets that close after it and the space that follows. Possessive, so an
+# endless row of dots is walked through once.
+_SENTENCE_MARKS_RE = re.compile(r"(?P<marks>[.!?\u2026\u061f\u06d4]++)[\"'\u201d\u2019\u00bb)\]]*+(?P<space>\s*+)")
+# These two end a sentence even without a space after them. The others also stand inside numbers and web addresses.
+_ALWAYS_AN_END = frozenset("\u061f\u06d4")
+_LAST_WORD_RE = re.compile(r"[^\s(\[\"'\u201c\u2018\u00ab]+$")
+_LETTERS_WITH_DOTS_RE = re.compile(r"(?:[^\W\d_]\.)*[^\W\d_]")
+_SHORT_BEFORE_A_NAME = frozenset(
+    "mr mrs ms dr prof st mt ust doç av sn bpk tn ny hj jl jln gg kec kab".split()
+)
+_SHORT_BEFORE_A_NUMBER = frozenset("no nr tel tél telp ext apt art rs rp".split())
+_LONGEST_WORD_LOOKED_AT = 24
+
+
+def _is_abbreviation(before: str, after: str) -> bool:
+    """Whether the full stop between the two belongs to the word before it and not to the end of a sentence."""
+    found = _LAST_WORD_RE.search(before)
+    word = found.group().casefold() if found else ""
+    if word.isdigit():
+        return after.islower()  # Turkish "5. sınıf", the fifth class
+    if word in _SHORT_BEFORE_A_NUMBER:
+        return after.isdigit()
+    return word in _SHORT_BEFORE_A_NAME or _LETTERS_WITH_DOTS_RE.fullmatch(word) is not None
+
+
+def split_sentences(line: str) -> list[str]:
+    """The sentences of one line. Nothing is dropped: put together again they are the line.
+
+    When in doubt it does not cut, and a line without end marks stays whole.
+    """
+    sentences: list[str] = []
+    start = 0
+    for found in _SENTENCE_MARKS_RE.finditer(line):
+        end = found.end()
+        if end == len(line):
+            break
+        if not found["space"] and _ALWAYS_AN_END.isdisjoint(found["marks"]):
+            continue
+        before = line[max(start, found.start() - _LONGEST_WORD_LOOKED_AT):found.start()]
+        if found["marks"] == "." and _is_abbreviation(before, line[end]):
+            continue
+        sentences.append(line[start:end])
+        start = end
+    return [*sentences, line[start:]]
+
+
+def part_sentences(lang: str | None) -> int | None:
+    return PART_SENTENCES.get(lang or "")
+
+
+def text_lines(text: str, sentences: int | None) -> list[str]:
+    """What must not be cut unless it is too long to read: a line, or a sentence where the language asks for it."""
+    lines = text.splitlines()
+    return lines if sentences is None else [sentence for line in lines for sentence in split_sentences(line)]
+
+
+def split_parts(
+    whole: Sequence[int], lines: Sequence[Sequence[int]], room: int, size: int, most: int | None = None
+) -> list[list[int]]:
     """The parts to read, the most important first: the start of `whole`, then its `lines` from the newest backwards.
 
-    Short lines are put together up to `size` pieces; `room` is what the model can read at once.
+    Short lines are put together up to `size` pieces, and up to `most` lines if it is given; `room` is what the model can
+    read at once.
     """
     first = list(whole[:room])
     parts: list[list[int]] = []
     group: list[int] = []
+    together = 0
     for line in reversed(lines):
         if not line:
             continue
-        if group and len(group) + len(line) > size:
+        if group and (len(group) + len(line) > size or together == most):
             parts.append(group)
             group = []
+            together = 0
         if len(line) > room:
             parts.extend(reversed(_windows(line, room)))
         else:
             group = [*line, *group]
+            together += 1
     if group:
         parts.append(group)
     return [first, *(part for part in parts if part != first)]
+
+
+def text_parts(text: str, lang: str | None, pieces: Callable[[str], list[int]], room: int) -> list[list[int]]:
+    sentences = part_sentences(lang)
+    lines = [pieces(line) for line in text_lines(text, sentences)]
+    return split_parts(pieces(text), lines, room, part_size(lang, room), sentences)
 
 
 def score_in_parts(
@@ -847,7 +918,7 @@ def load_hf_cpu_model(
         def pieces(piece_text: str) -> list[int]:
             return tokenizer(piece_text, add_special_tokens=False, truncation=False)["input_ids"]
 
-        parts = split_parts(pieces(text), [pieces(line) for line in text.splitlines()], room, part_size(lang, room))
+        parts = text_parts(text, lang, pieces, room)
         budget = effective_inference_timeout_seconds() * PARTS_TIME_SHARE
         return score_in_parts(parts, run_batch, labels=labels, budget_seconds=budget)
 
