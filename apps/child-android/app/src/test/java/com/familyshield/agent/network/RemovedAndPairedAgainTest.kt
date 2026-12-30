@@ -556,7 +556,7 @@ class RemovedAndPairedAgainTest {
             val alerts = AdminAlerts(Phone(realSave = true).start())
             // As after an update: paired, and nothing written down about the round.
             alerts.pair("dev-A")
-            java.io.File(context.filesDir, AlertPairing.COPY).delete()
+            for (name in listOf(AlertPairing.MARK, AlertPairing.COPY)) java.io.File(context.filesDir, name).delete()
             prefs.edit().clear().putLong("admin_disabled_at_ms", atMs).putBoolean("admin_disabled_pending", true).commit()
             val event = TamperState.pendingAdminRemoved(context, nowMs = 40L)!!
             assertEquals(AdminRemovedEvent(if (atMs > 0L) atMs else 40L, null, null), event)
