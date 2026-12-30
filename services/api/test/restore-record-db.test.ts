@@ -82,9 +82,10 @@ const { cancelFamilyWait, runFamilyWaits } = await import("../src/lib/familyDele
 const { updateChildProfile } = await import("../src/lib/childProfile.js");
 const { chooseFamilyTimeZone } = await import("../src/lib/familyTimeZone.js");
 const { checkActiveConsent } = await import("../src/lib/consent.js");
-const { entitlement, grantEntitlement, revokeEntitlement } = await import("../src/lib/entitlement.js");
+const { entitlement, grantEntitlement, refundEntitlement } = await import("../src/lib/entitlement.js");
 const { runBillingRecheck } = await import("../src/jobs/billingRecheck.js");
 const { isSocialMonitoringAppEnabled } = await import("../src/lib/socialMessageContext.js");
+type VerifiedPurchase = import("../src/lib/billing/google.js").VerifiedPurchase;
 type EmailMessage = import("../src/lib/email/index.js").EmailMessage;
 type Store = import("../src/lib/restoreRecordStore.js").RestoreRecordStore;
 type ReplayOptions = import("../src/lib/restoreReplay.js").ReplayOptions;
@@ -731,37 +732,42 @@ describeDatabase("after a restore from a backup", () => {
       setEmailSender(null);
     });
 
-    // #815: Google doesn't repeat a notice we confirmed, and without the mark nobody asks before the paid time is over.
-    it.each([["monthly", 20, true], ["yearly", 360, true], ["yearly, not renewing", 360, false]] as const)(
-      "a %s plan that Google ended after the backup ends again, and one that is still paid stays", async (_name, days, autoRenews) => {
+    // #815: a store doesn't repeat a notice we confirmed, and without the mark nobody asks before the paid time is over.
+    it.each((["google_play", "app_store"] as const).flatMap((source) =>
+      ([["monthly", 20, true], ["yearly", 360, true], ["yearly, not renewing", 360, false]] as const).map((plan) => [source, ...plan] as const)))(
+      "%s: a %s plan that the store ended after the backup ends again, and one that is still paid stays", async (source, _name, days, autoRenews) => {
         const day = 86_400_000;
         const expiresAt = new Date(Date.now() + days * day).toISOString();
+        // Apple names the paid period, and says itself that and when it refunded. Google calls a refunded plan expired.
+        const started = new Date(Date.now() - day).toISOString();
+        const periodOf = (storeRef: string) => (source === "app_store" ? { periodRef: `${storeRef}-period`, periodStart: started } : {});
         const [ended, paid] = [await family(), await family()];
         const bought = (f: Made, storeRef: string) => ({
-          familyId: f.familyId, source: "google_play" as const, productId: "made-up", storeRef, expiresAt, autoRenews,
+          familyId: f.familyId, source, productId: "made-up", storeRef, expiresAt, autoRenews, ...periodOf(storeRef),
           effectiveAt: new Date(Date.now() - day).toISOString(), cause: "test",
         });
         await grantEntitlement({ ...bought(ended, "made-up-ended"), state: "active" });
         await grantEntitlement({ ...bought(paid, "made-up-paid"), state: "active" });
         await seal();
         await backup();
-        await revokeEntitlement({ ...bought(ended, "made-up-ended"), state: "expired", effectiveAt: new Date().toISOString() });
+        const refundedAt = Date.now();
+        await refundEntitlement({ ...bought(ended, "made-up-ended"), effectiveAt: new Date(refundedAt).toISOString() });
         expect((await entitlement(ended.familyId)).plan).toBeNull();
         await seal();
         await restore();
         const asked: string[] = [];
-        const play: Parameters<typeof runBillingRecheck>[0] = {
-          verifySubscription: async (storeRef) => {
-            asked.push(storeRef);
-            const over = storeRef === "made-up-ended";
-            return {
-              familyIdFromObfuscatedAccountId: null, state: over ? "expired" : "active", storeRef, productId: "made-up", linkedStoreRef: null,
-              expiryTime: over ? new Date().toISOString() : expiresAt, autoRenews: over ? false : autoRenews, acknowledgementState: "acknowledged",
-            };
-          },
-          acknowledgeSubscription: async () => undefined,
+        const answer = async (storeRef: string): Promise<VerifiedPurchase> => {
+          asked.push(storeRef);
+          const over = storeRef === "made-up-ended";
+          return {
+            familyIdFromObfuscatedAccountId: null, state: over ? (source === "app_store" ? "refunded" : "expired") : "active", storeRef, productId: "made-up",
+            linkedStoreRef: null, expiryTime: over && source === "google_play" ? new Date(refundedAt).toISOString() : expiresAt, autoRenews: over ? false : autoRenews,
+            acknowledgementState: "acknowledged", ...periodOf(storeRef), ...(over && source === "app_store" ? { refundedAt } : {}),
+          };
         };
-        const run = () => runBillingRecheck(play, () => new Date(), () => undefined);
+        const run = () => runBillingRecheck(
+          source === "app_store" ? { app_store: answer } : { google_play: { verifySubscription: answer, acknowledgeSubscription: async () => undefined } },
+          () => new Date(), () => undefined);
         // The proof that this row tests something: before the replay the plan is back, and the job asks nothing.
         await run();
         expect(asked).toEqual([]);
