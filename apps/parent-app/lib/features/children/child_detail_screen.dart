@@ -2144,7 +2144,7 @@ class AlertTile extends ConsumerWidget {
                           ?.toString(),
                 );
       socialLatestLine = null;
-      // An install request is named by its title already, so its second line says which app and whose phone.
+      // The title of a newly installed app does not name it, so the second line says which app and whose phone.
       final installedApp = isInstallRequest
           ? ((alert.metadata['bodyParams'] as Map?)?['app'] ??
                   alert.metadata['appName'])

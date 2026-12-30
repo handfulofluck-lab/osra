@@ -1326,9 +1326,6 @@ class AppLocalizationsFr extends AppLocalizations {
   String get blockThisApp => 'Bloquer cette application';
 
   @override
-  String get allowedSnack => 'Autorisé';
-
-  @override
   String get appBlockedSnack => 'App bloquée';
 
   @override
@@ -1378,8 +1375,7 @@ class AppLocalizationsFr extends AppLocalizations {
   String get alertCategoryVpnDetected => 'VPN';
 
   @override
-  String get alertCategoryInstallRequest =>
-      'Demande d’installation d’application';
+  String get alertCategoryInstallRequest => 'Nouvelle application installée';
 
   @override
   String get alertCategoryUnknownContact => 'Contact inconnu';
@@ -3558,7 +3554,7 @@ class AppLocalizationsFr extends AppLocalizations {
   String get alertTitleVpnDetected => 'VPN détecté';
 
   @override
-  String get alertTitleInstallRequest => 'Demande d’installation d’application';
+  String get alertTitleInstallRequest => 'Nouvelle application installée';
 
   @override
   String get alertTitleAppFirstUsed =>

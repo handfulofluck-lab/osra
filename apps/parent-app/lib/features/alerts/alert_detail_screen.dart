@@ -44,6 +44,7 @@ import 'alerts_screen.dart' show formatAlertDetailTime;
 import 'app_alert_presentation.dart';
 import 'blocked_attempt_text.dart';
 import 'late_crossing_text.dart';
+import 'new_app_actions.dart';
 import 'search_alert_words_section.dart';
 import 'time_request_actions.dart';
 import 'sos_alert_actions.dart';
@@ -1902,6 +1903,10 @@ class _GeneralAlertDetailBody extends ConsumerWidget {
                 ?.copyWith(color: theme.colorScheme.error),
           ),
           const SizedBox(height: AppSpace.lg),
+        ],
+        if (isNewAppAlert(alert)) ...[
+          NewAppActions(key: ValueKey('newApp-${alert.id}'), alert: alert),
+          const SizedBox(height: AppSpace.md),
         ],
         if (footerReady &&
             !isAccessRequestAlert(alert) &&
