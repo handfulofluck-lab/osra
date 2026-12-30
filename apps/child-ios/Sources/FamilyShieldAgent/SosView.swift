@@ -142,7 +142,15 @@ struct SosView: View {
     @ViewBuilder private var actions: some View {
         switch sos.phase {
         case .counting:
-            Button { sos.cancel() } label: { plain(L10n.tr("sos_cancel")) }
+            Button { sos.cancel() } label: {
+                Text(L10n.tr("sos_cancel"))
+                    .font(.title3.weight(.semibold))
+                    .foregroundStyle(Self.background)
+                    .padding(8)
+                    .frame(maxWidth: .infinity, minHeight: 52)
+                    .background(.white, in: Capsule())
+                    .contentShape(Capsule())
+            }
                 .accessibilityIdentifier(A11yID.sosCancel)
         case .idle, .cancelled:
             Button { sos.start() } label: { redButton(L10n.tr("sos_button"), font: .largeTitle) }

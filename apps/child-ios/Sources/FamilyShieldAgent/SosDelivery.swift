@@ -7,6 +7,11 @@ public enum SosDeliveryPolicy {
     /// Seconds between the press and the send, with Cancel on screen (Android `DEFAULT_COUNTDOWN_MS`).
     public static let countdownSeconds = 5
 
+    /// Cancel is a wide button in the middle of the screen, and it comes up under the finger that pressed SOS. So for
+    /// this long after the press it does nothing: a second quick tap must not stop the SOS (Ahmed, 30 Dec 2026, for
+    /// the same button on Android, #2599).
+    static let cancelWaits: TimeInterval = 1
+
     /// A press older than this whose countdown has not ended was frozen by iOS. It goes out at once when the app runs
     /// again, with the time of the tap: a lost SOS is worse than a false alarm (Ahmed, 23 Dec). A shorter hiccup only
     /// finishes its countdown, so the child can still cancel.

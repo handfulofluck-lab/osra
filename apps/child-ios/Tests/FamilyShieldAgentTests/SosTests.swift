@@ -192,10 +192,42 @@ final class SosTests: XCTestCase {
         XCTAssertEqual(backgroundTime, 0, "the time iOS gave is handed back")
     }
 
+    /// Ahmed's condition of 30 Dec 2026 (#2599). Mutant: drop the guard in `cancel` -> a double tap on SOS cancels it.
+    func testCancelDoesNothingInTheFirstSecond() async {
+        let sos = makeController()
+        sos.environment.sleep = { _ in try await Task.sleep(nanoseconds: 60_000_000_000) }
+        sos.start()
+        now += 0.9
+        sos.cancel()
+        XCTAssertEqual(sos.phase, .counting(secondsLeft: 5), "nothing to see either")
+        XCTAssertEqual(SosPendingStore.load().count, 1)
+        now += 0.2
+        sos.cancel()
+        XCTAssertEqual(sos.phase, .cancelled)
+        XCTAssertTrue(SosPendingStore.load().isEmpty)
+        // The date set back by an hour does not take Cancel away.
+        sos.environment.clock = { nil }
+        sos.start()
+        now -= 3600
+        sos.cancel()
+        XCTAssertEqual(sos.phase, .cancelled)
+    }
+
+    /// The second tap lands on Cancel, which stands where SOS was.
+    func testTwoQuickTapsInTheSamePlaceStillSendOneSos() async {
+        let sos = makeController()
+        sos.start()
+        sos.cancel()
+        await wait("sent") { sos.phase == .delivered }
+        try? await Task.sleep(nanoseconds: 50_000_000)
+        XCTAssertEqual(sent.count, 1)
+    }
+
     func testCancelSendsNothingAndDropsThePosition() async {
         fresh = fix(ageSeconds: 0)
         let sos = makeController()
         sos.start()
+        now += 1
         sos.cancel()
         try? await Task.sleep(nanoseconds: 50_000_000)
         XCTAssertEqual(sos.phase, .cancelled)
@@ -254,6 +286,7 @@ final class SosTests: XCTestCase {
         fresh = fix(ageSeconds: 0)
         let sos = makeController()
         sos.start()
+        now += 1
         sos.cancel()
         now += 31
         try? await Task.sleep(nanoseconds: 50_000_000)
@@ -523,6 +556,7 @@ final class SosTests: XCTestCase {
         XCTAssertEqual(sent.dropFirst(before).map(\.dedupeKey), [older])
         guard case .counting = sos.phase else { return XCTFail("the countdown goes on") }
         XCTAssertEqual(SosPendingStore.load().count, 1, "saving the older one's end keeps the new press")
+        now += 1
         sos.cancel()
         XCTAssertTrue(SosPendingStore.load().isEmpty)
         let relaunched = makeController()
