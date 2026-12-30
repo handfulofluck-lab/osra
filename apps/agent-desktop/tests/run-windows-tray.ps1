@@ -315,11 +315,25 @@ function Assert-InFront([string]$When, [int]$Seconds = 5, [Diagnostics.Stopwatch
     Show-Samples ($known -and -not $script:inFront)
     Assert-Ok "${When}: and the service knows that too" $known
 }
-# Nothing lies over the page, and the keys go away in the second before the last look. Mutant: judge only the first look.
+# The check on itself, with made-up looks: nothing lies over the page both times, and the keys go away in the second before the
+# last look. Then the same with the keys still there. The names below count only in here, so a real failure stays one.
+# Mutants: judge only the first look; begin the time anew for the second one.
 function Test-Recheck {
-    $script:samples.Clear(); $over = Get-Recheck { 'the keys: some-program' } ([Diagnostics.Stopwatch]::StartNew())
-    Assert-Ok "the check itself: keys that go away in the last second are red, and the sample says when ($($script:samples[0]))" ($over -and $script:samples[0] -match '^one-second recheck at 1\d{3} ms: points ours; keys another program x1$')
+    function Get-Record { return [pscustomobject]@{ session = 1; page = 'tray'; inFront = $true } }
+    function Assert-Ok([string]$What, [bool]$Ok) { $rows.Add($Ok) }
+    function Get-InFrontOfThePage { $looks.Add(1); if ($looks.Count -gt 1) { return $later } else { return '' } }
+    function Get-Rows([string]$later) {
+        $rows = [Collections.Generic.List[bool]]::new(); $looks = [Collections.Generic.List[int]]::new()
+        $since = [Diagnostics.Stopwatch]::StartNew(); Start-Sleep -Milliseconds 240
+        Assert-InFront 'made up' -Since $since 6>$null
+        return "$($rows -join ' ') | $($script:samples[0]) | $($script:samples[1])"
+    }
+    $lost = Get-Rows 'the keys: some-program'; $kept = Get-Rows ''
+    $first = '^{0} True \| initial at (\d+) ms: points ours; keys ours \| one-second recheck at (\d+) ms: points ours; keys {1}$'
+    & $script:assertOk "the check itself: keys that go away in the last second are red, and the sample says when ($lost)" ($lost -match ($first -f 'False', 'another program x1') -and [int]$Matches[1] -ge 200 -and [int]$Matches[2] - [int]$Matches[1] -ge 950)
+    & $script:assertOk "the check itself: keys that stay are green ($kept)" ($kept -match ($first -f 'True', 'ours'))
 }
+$assertOk = ${function:Assert-Ok}
 $opened = [Collections.Generic.List[object]]::new()
 # A window of another program, as $Code makes it, and its console. Hidden, Windows would hide the window as well. It has said that it is there before the row looks.
 function Open-Window([string]$Code, [string]$Program = 'pwsh.exe') {
