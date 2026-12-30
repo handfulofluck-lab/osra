@@ -46,12 +46,15 @@ import {
 import { guardianPermissions, requireFamily, requireGuardianRead, requireParent, requirePermission } from "../middleware/requireFamily.js";
 import { withoutSearchUrl } from "../lib/searchAlertPublic.js";
 import { markOpenAccessibilityOffAlertsRestored } from "../lib/accessibilityRecovery.js";
+import { BATTERY_SETTING_OPENED, openedAgo, startAdminPause } from "../lib/batterySettingOpened.js";
 import { computerNameInSentence } from "../lib/deviceDisplayName.js";
 import { resolveHelplineAlert } from "../lib/helplines.js";
 import { alertsFetchedByParent } from "../lib/push/unread-critical.js";
 import { recordSeenLines, SeenLinesSchema, withoutSkippedSummaries } from "../lib/seenLines.js";
 import { hasReadableHelpRequests } from "../lib/helpRequests.js";
 import { blockSiteFromAlert, emptyBlockSiteSchema } from "../lib/suggestiveSite.js";
+import { callTextListOn, isCallOrTextContactAlert } from "../lib/callTextList.js";
+import { callAndTextListOpen } from "../lib/marketGate.js";
 
 /** Alert `metadata.type`: the first parent PIN was set on a phone that was connected before. Only the phone sends it. */
 const PARENT_PIN_SET = "parent_pin_set";
@@ -555,6 +558,13 @@ export async function alertsRoutes(app: FastifyInstance) {
       if (category !== "tamper") return reply.code(400).send({ error: "parent_pin_set_requires_tamper" });
     }
 
+    // ADR-0098: this alert leaves Device admin out of "A permission is missing" for 10 minutes, so only the phone
+    // itself may send it.
+    if (metadata.type === BATTERY_SETTING_OPENED) {
+      if (!auth.device) return reply.code(403).send({ error: "battery_setting_opened_device_only" });
+      if (category !== "tamper") return reply.code(400).send({ error: "battery_setting_opened_requires_tamper" });
+    }
+
     // #2024: written by `POST /v1/devices/:id/pin-unlock` alone; it reaches parents who switched pushes off.
     if (metadata.type === UNLOCKED_BY_PARENT_PIN) {
       return reply.code(403).send({ error: "unlocked_by_parent_pin_server_only" });
@@ -573,10 +583,17 @@ export async function alertsRoutes(app: FastifyInstance) {
       }
     }
 
-    const child = await prisma.child.findUnique({ where: { id: childId }, include: { family: { select: { timezone: true } } } });
+    const child = await prisma.child.findUnique({ where: { id: childId }, include: { family: { select: { region: true, timezone: true, timezoneSource: true } }, ruleSet: { select: { socialMonitoring: true } } } });
     if (!child) return reply.code(404).send({ error: "child_not_found" });
     // ADR-0008 §2b: withdrawal of consent stops collection.
     if (!(await assertProcessingAllowed(childId, reply))) return;
+    // This alert carries the other person's number, so it ends where the calls and texts list does.
+    if (category === "unknown_contact" && !callAndTextListOpen(child.family)) {
+      return reply.code(403).send({ error: "calls_and_texts_not_available" });
+    }
+    if (isCallOrTextContactAlert(category, parsed.data.body) && !callTextListOn(child.ruleSet?.socialMonitoring)) {
+      return reply.code(403).send({ error: "calls_and_texts_off" });
+    }
     const reference = parsed.data.consentPeriod;
     if (reference && !NOT_BOUND_TO_PERIOD.has(category)) {
       const period = await loadConsentPeriod(childId);
@@ -763,6 +780,29 @@ export async function alertsRoutes(app: FastifyInstance) {
       effectiveSeverity = "warning";
     }
 
+    const isBatterySettingOpened = acceptedMetadata.type === BATTERY_SETTING_OPENED;
+    const batterySettingOpenedAgo = isBatterySettingOpened ? openedAgo(acceptedMetadata.openedAgoMs) : null;
+    if (isBatterySettingOpened) {
+      // After a restart the phone knows the time only from its wall clock, which anyone can change: shown, never counted.
+      const shownAgo = batterySettingOpenedAgo ?? openedAgo(acceptedMetadata.eventAgoMs);
+      acceptedMetadata = {
+        type: BATTERY_SETTING_OPENED,
+        ...(shownAgo !== null ? { openedAt: new Date(arrivedAt.getTime() - shownAgo).toISOString() } : {}),
+      };
+      effectiveTitle = "OSRA's battery setting was opened";
+      effectiveBody =
+        "The parent PIN was used on your child's device to change OSRA's battery setting. Device admin, which protects OSRA from being removed, is off until the last step is done. If you or another parent didn't do this, check the device.";
+      effectiveSeverity = "warning";
+    }
+
+    // The phone doesn't know the child's name, so the server writes the sentence.
+    const isPreciseLocationOff = category === "tamper" && acceptedMetadata.type === "precise_location_off";
+    if (isPreciseLocationOff) {
+      acceptedMetadata = { type: "precise_location_off" };
+      effectiveTitle = "Precise location was switched off";
+      effectiveBody = `${child.displayName}'s phone now shares only a rough location. You may not get alerts when ${child.displayName} arrives or leaves. On that phone, turn on precise location for OSRA Kids.`;
+    }
+
     if (isAccessibilityRestored) {
       acceptedMetadata = {
         type: "accessibility_restored",
@@ -799,6 +839,14 @@ export async function alertsRoutes(app: FastifyInstance) {
     // push, later ones are grouped and summarised every window, a quiet window starts a new row, and the day
     // follows the family's zone. The producer's per-UTC-day key only recognises a lost-response retry now.
     if ((category === "web_threat" || category === "app_blocked") && !heldDuringSetup) {
+      let blockedDomains: string[] | undefined;
+      if (category === "web_threat" && !redactSite) {
+        const ruleSet = await prisma.ruleSet?.findUnique?.({
+          where: { childId },
+          select: { blockedDomains: true },
+        });
+        if (Array.isArray(ruleSet?.blockedDomains)) blockedDomains = ruleSet.blockedDomains;
+      }
       const result = await recordBlockedAttempt({
         childId,
         familyId: child.familyId,
@@ -811,6 +859,7 @@ export async function alertsRoutes(app: FastifyInstance) {
         body: redactSite ? GENERIC_WEB_THREAT_BODY : body,
         metadata: sanitizeAlertMetadata(safeMetadata) ?? {},
         siteNames: !redactSite,
+        blockedDomains,
         producerKey: dedupeKey ?? null,
         producerAttemptCount: attemptCount ?? null,
       });
@@ -853,7 +902,11 @@ export async function alertsRoutes(app: FastifyInstance) {
                 ? { bodyKey: "alertBodyLockScreenMissing" as const, params: { model: lockScreenMissingOn } }
                 : isParentPinSet
                   ? { bodyKey: "alertBodyParentPinSet" as const, params: { childName: child.displayName } }
-                  : ringAlertFields(category, acceptedMetadata, dedupeKey)),
+                  : isBatterySettingOpened
+                    ? { bodyKey: "alertBodyBatterySettingOpened" as const, params: {} }
+                    : isPreciseLocationOff
+                      ? { bodyKey: "alertBodyPreciseLocationOff" as const, params: { childName: child.displayName } }
+                      : ringAlertFields(category, acceptedMetadata, dedupeKey)),
       // #1066 B+E: the app alerts' body key is server-owned, because raiseAlert strips one a caller
       // supplies. Neon's adcfca98 finding 1: without this the row carried no key and every locale
       // rendered the agent's English. `appAlertBodyFields` returns {} for every other category, so it
@@ -895,6 +948,10 @@ export async function alertsRoutes(app: FastifyInstance) {
           input,
         )
       : await raiseAlertOnce(input);
+    // Only once the parent's alert is stored, and not again for a repeat of the same one.
+    if (isBatterySettingOpened && effectiveDeviceId && !deduplicated) {
+      await startAdminPause(effectiveDeviceId, batterySettingOpenedAgo);
+    }
     return reply.code(deduplicated ? 200 : 201).send({ alert });
   });
 

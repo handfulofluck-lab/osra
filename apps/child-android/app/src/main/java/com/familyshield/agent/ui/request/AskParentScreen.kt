@@ -2,6 +2,7 @@ package com.familyshield.agent.ui.request
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -445,11 +446,13 @@ fun AskParentScreen(
 }
 
 @Composable
-private fun DurationTile(
+internal fun DurationTile(
     option: AskDurationOptionUi,
     selected: Boolean,
     shape: RoundedCornerShape,
     modifier: Modifier,
+    /** Keeps the tick's place above the amount, so a long word ("دقيقة") has the whole width of a narrow tile. */
+    checkAboveText: Boolean = false,
     onClick: () -> Unit,
 ) {
     val palette = OsraTheme.LocalOsraPalette.current
@@ -474,15 +477,9 @@ private fun DurationTile(
         color = if (selected) palette.tint else palette.card,
         border = border,
     ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = spaces.md, vertical = spaces.lg),
-            horizontalArrangement = Arrangement.spacedBy(spaces.xs, Alignment.CenterHorizontally),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
+        val checkIconSize = with(LocalDensity.current) { DURATION_CHECK_ICON_SIZE_SP.sp.toDp() }
+        val check: @Composable () -> Unit = {
             if (presentation.showCheckIcon) {
-                val checkIconSize = with(LocalDensity.current) { DURATION_CHECK_ICON_SIZE_SP.sp.toDp() }
                 Icon(
                     painter = painterResource(id = R.drawable.ic_check_24),
                     contentDescription = null,
@@ -490,6 +487,8 @@ private fun DurationTile(
                     modifier = Modifier.size(checkIconSize),
                 )
             }
+        }
+        val amount: @Composable () -> Unit = {
             Text(
                 text = option.amountLabel,
                 style = MaterialTheme.typography.titleLarge.copy(
@@ -497,7 +496,31 @@ private fun DurationTile(
                     textDirection = TextDirection.Unspecified,
                 ),
                 color = palette.ink,
+                textAlign = TextAlign.Center,
             )
+        }
+        if (checkAboveText) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = spaces.xs, vertical = spaces.sm),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(spaces.xs),
+            ) {
+                Box(modifier = Modifier.size(checkIconSize)) { check() }
+                amount()
+            }
+        } else {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = spaces.md, vertical = spaces.lg),
+                horizontalArrangement = Arrangement.spacedBy(spaces.xs, Alignment.CenterHorizontally),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                check()
+                amount()
+            }
         }
     }
 }

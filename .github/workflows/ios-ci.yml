@@ -1,5 +1,9 @@
 name: iOS CI
 
+# A run started by hand says in its title whether it tested everything. scripts/full-test-gate.mjs counts only
+# "iOS CI (full)": a run with a test filter is evidence for one question, not for a merge. Other events keep GitHub's title.
+run-name: ${{ github.event_name == 'workflow_dispatch' && (inputs.swift_test_filter == '' && 'iOS CI (full)' || 'iOS CI (filtered)') || '' }}
+
 on:
   # The three server files are the iOS agent's contract with the API (pairing, alerts, request signing):
   # a server change that breaks the iPhone agent turns red on its own PR (5.5 PR A2, #372).
@@ -236,6 +240,11 @@ jobs:
               "FamilyShieldAgentTests.SosTests/testNoPositionNeverDelaysTheAlert",
               "FamilyShieldAgentTests.SosTests/testOfflineItWaitsAndGoesWhenTheConnectionReturns",
               "FamilyShieldAgentTests.SosTests/testAWaitingSosNeverGoesToAnotherFamily",
+              "FamilyShieldAgentTests.HelpRequestTests/testNothingIsSentBeforeTheTapAndNothingIsSentAgainByItself",
+              "FamilyShieldAgentTests.HelpRequestTests/testOnlyTheServersStoredMessageCountsAsSent",
+              "FamilyShieldAgentTests.HelpRequestTests/testANewPairingForgetsTheOldFamily",
+              "FamilyShieldAgentTests.KidsHomeEasierTests/testSosStaysFirst",
+              "FamilyShieldAgentTests.KidsHomeEasierTests/testParentSettingsStartClosedAndPairingAgainStillAsksForThePin",
           }
           missing = sorted(required - tests)
           if missing:
@@ -255,12 +264,25 @@ jobs:
           # #990 adds one case for a shield nobody confirmed (525 -> 526).
           # #2030 adds 14 cases for an SOS that iOS froze (526 -> 540).
           # #2030 adds five cases for an SOS answer after a relaunch (540 -> 545).
-          # #1806 adds two cases for the alarms of earlier rings (545 -> 547).
-          # Its Stop half adds fourteen: what a Stop finds and what is still being set (547 -> 561).
+          # #2030 adds three cases for an SOS saved at the press (545 -> 548).
+          # #2100 adds three cases for a position the iPhone calls invalid (548 -> 551).
+          # #2288 adds five cases for Apple's adult filter (551 -> 556).
+          # #2100 adds seven cases for "Precise Location" switched off (556 -> 563).
+          # #2100 adds one case for the state of "Precise Location" in the report (563 -> 564).
+          # #1627 adds 13 cases for school hours and routines on an iPhone (564 -> 577).
+          # The step-by-step setup (#2116) adds six setup-order, missing-permission and restart cases (577 -> 583).
+          # The SOS button in a reopened setup adds one case (583 -> 584).
+          # #2031 adds 17 Ask-for-help cases (584 -> 601).
+          # #1627 adds seven cases for the always-open apps (601 -> 608).
+          # #1108 adds fourteen cases for a parent PIN set from the Parent app (608 -> 622).
+          # #1179 adds seven child home and block screen cases (622 -> 629).
+          # #1179 adds two cases for the location line (629 -> 631).
+          # #1806 adds two cases for the alarms of earlier rings (631 -> 633).
+          # Its Stop half adds fourteen: what a Stop finds and what is still being set (633 -> 647).
           # The exact count catches a suite that silently stops being discovered.
-          if len(tests) != 561:
-              print(f"macOS test count changed: expected 561, discovered {len(tests)}", file=sys.stderr)
-          if missing or len(tests) != 561:
+          if len(tests) != 647:
+              print(f"macOS test count changed: expected 647, discovered {len(tests)}", file=sys.stderr)
+          if missing or len(tests) != 647:
               print("Discovered macOS test identifiers:", *sorted(tests), sep="\n", file=sys.stderr)
               sys.exit(1)
           print(f"macOS portable tests discovered: {len(tests)}; pairing, signer, rules, strings and #882 wording present")
@@ -297,7 +319,18 @@ jobs:
 
       - name: Test the Mac agent
         working-directory: apps/child-ios/MacAgent
+        env:
+          # #2032: the menu tests draw every SOS state in seven languages; the Bureaus review those pictures.
+          OSRA_MENU_PICTURES: ${{ runner.temp }}/mac-menu-pictures
         run: swift test
+
+      - name: Keep the pictures of the OSRA menu
+        uses: actions/upload-artifact@v4
+        with:
+          name: mac-menu-pictures-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/mac-menu-pictures
+          if-no-files-found: error
+          retention-days: 7
 
       # Mac step (iii), #988: the signed route is a system extension inside a host app, which SwiftPM cannot
       # produce. This compiles that layout — the host's activation delegate, the extension's entry point, the
@@ -561,6 +594,13 @@ jobs:
         run: |
           DEVICE_ID="$(xcrun simctl list devices available -j | python3 -c 'import json,sys; d=json.load(sys.stdin)["devices"]; print(next(x["udid"] for r,l in d.items() if "iOS" in r for x in l if x["name"].startswith("iPhone")))')"
           echo "Simulator: $DEVICE_ID"
+          # The launch step left its test runner on the simulator. Replacing it here twice made the simulator run the
+          # tests from the copy it was already deleting: the text bundle was gone at the first `L10n.tr` and the runner
+          # crashed (runs 52353595775 and 52792298903). With nothing to replace, there is no old copy to run from.
+          xcrun simctl bootstatus "$DEVICE_ID" -b
+          RUNNER=com.osratech.child.UITests.xctrunner
+          APPS="$(xcrun simctl listapps "$DEVICE_ID")"
+          if grep -qF "$RUNNER" <<<"$APPS"; then xcrun simctl uninstall "$DEVICE_ID" "$RUNNER"; else echo "no test runner to remove"; fi
           xcodebuild test \
             -project OSRAAgent.xcodeproj \
             -scheme OSRAAgentUI \
@@ -742,7 +782,7 @@ jobs:
     needs: test-ios
     if: inputs.ring_screenshots
     runs-on: macos-26
-    timeout-minutes: 20
+    timeout-minutes: 35
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -779,10 +819,30 @@ jobs:
                 -derivedDataPath .build/ringScreenshotData \
                 -testLanguage "$LANGUAGE" \
                 -only-testing:OSRAAgentHostedTests/RingScreenshotsTests \
-                -only-testing:OSRAAgentHostedTests/SosScreenshotsTests
+                -only-testing:OSRAAgentHostedTests/SosScreenshotsTests \
+                -only-testing:OSRAAgentHostedTests/AlwaysOpenScreenshotsTests
           done
           test "$(find "$RUNNER_TEMP/ring-screenshots" -name 'ring-*.png' | wc -l)" -eq 8
-          test "$(find "$RUNNER_TEMP/ring-screenshots" -name 'sos-*.png' | wc -l)" -eq 26
+          test "$(find "$RUNNER_TEMP/ring-screenshots" -name 'sos-*.png' | wc -l)" -eq 30
+          test "$(find "$RUNNER_TEMP/ring-screenshots" -name 'help-*.png' | wc -l)" -eq 92
+          test "$(find "$RUNNER_TEMP/ring-screenshots" -name 'kids-*.png' | wc -l)" -eq 26
+          test "$(find "$RUNNER_TEMP/ring-screenshots" -name 'apps-*.png' | wc -l)" -eq 12
+      - name: Capture the setup pages in all seven languages
+        working-directory: apps/child-ios
+        run: |
+          DEVICE_ID="$(xcrun simctl list devices available -j | python3 -c 'import json,sys; d=json.load(sys.stdin)["devices"]; print(next(x["udid"] for r,l in d.items() if "iOS" in r for x in l if x["name"].startswith("iPhone")))')"
+          for LANGUAGE in en ar tr id ms fr ur; do
+            TEST_RUNNER_OSRA_SETUP_SCREENSHOT_DIR="$RUNNER_TEMP/ring-screenshots" \
+            TEST_RUNNER_OSRA_SETUP_SCREENSHOT_LANGUAGE="$LANGUAGE" \
+              xcodebuild test \
+                -project OSRAAgent.xcodeproj \
+                -scheme OSRAAgent \
+                -destination "id=$DEVICE_ID" \
+                -derivedDataPath .build/ringScreenshotData \
+                -testLanguage "$LANGUAGE" \
+                -only-testing:OSRAAgentHostedTests/SetupScreenshotsTests
+          done
+          test "$(find "$RUNNER_TEMP/ring-screenshots" -name 'setup-*.png' | wc -l)" -eq 126
       - name: Upload the hosted screenshots
         uses: actions/upload-artifact@v4
         with:

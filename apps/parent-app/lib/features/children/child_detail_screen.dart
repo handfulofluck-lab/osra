@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:ui' as ui;
 
 import 'package:dio/dio.dart';
+import 'package:flutter/gestures.dart' show kMinFlingVelocity;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -28,6 +29,7 @@ import '../../providers/world_class_provider.dart';
 import '../../theme/app_tokens.dart';
 import '../settings/authenticator_needed.dart';
 import '../../widgets/layout_helpers.dart';
+import '../../widgets/leave_unsaved.dart';
 import '../../widgets/fitting_text.dart';
 import '../dashboard/dashboard_screen.dart' show formatLastSeen;
 import '../pairing/pair_qr_screen.dart';
@@ -35,6 +37,7 @@ import '../alerts/access_request_actions.dart';
 import '../alerts/alert_acknowledge_button.dart';
 import '../alerts/alert_detail_screen.dart';
 import '../alerts/app_alert_presentation.dart';
+import '../alerts/blocked_attempt_text.dart';
 import '../alerts/time_request_actions.dart';
 import '../alerts/suggestive_site_action.dart';
 import '../rules/active_window.dart';
@@ -59,6 +62,8 @@ import 'pin_opening_notice.dart';
 import 'rename_device_sheet.dart';
 import 'update_windows_notice.dart';
 import '../social/social_direction.dart';
+import '../social/social_draft.dart';
+import '../rules/rules_editor_screen.dart' show displayTimeOnPhoneClock, parseTime;
 import 'birth_date_field.dart';
 
 /// The server asks for the same permission (`PATCH /v1/family/children/:id`).
@@ -103,7 +108,7 @@ class _EditBirthDateButton extends StatelessWidget {
 }
 
 /// Per-child detail view with Overview / Apps / Social / Location / Alerts tabs.
-class ChildDetailScreen extends ConsumerWidget {
+class ChildDetailScreen extends ConsumerStatefulWidget {
   final String childId;
 
   /// Which tab opens first (0 Overview … 3 Location). The dashboard's place line opens Location (Bureau #1004).
@@ -114,8 +119,74 @@ class ChildDetailScreen extends ConsumerWidget {
   /// The Location tab's index, for `/child/:id?tab=location`.
   static const int locationTab = 3;
 
+  /// The Social tab's index.
+  static const int socialTab = 2;
+
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<ChildDetailScreen> createState() => _ChildDetailScreenState();
+}
+
+class _ChildDetailScreenState extends ConsumerState<ChildDetailScreen> with SingleTickerProviderStateMixin {
+  String get childId => widget.childId;
+  SocialDraft _social = SocialDraft();
+  double _swiped = 0;
+  bool _unsaved = false;
+
+  // #2550: another tab takes the Social tab apart, so unsaved choices there are asked about first.
+  late final _AskingTabController _tabs = _AskingTabController(
+    length: 5,
+    vsync: this,
+    initialIndex: widget.initialTab.clamp(0, 4),
+    unsaved: () => _unsaved,
+    leave: () async {
+      if (!await confirmLeaveUnsaved(context) || !mounted) return false;
+      _social.discard();
+      return true;
+    },
+  );
+
+  @override
+  void didUpdateWidget(covariant ChildDetailScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.childId == widget.childId) return;
+    _social.dispose();
+    _social = SocialDraft();
+  }
+
+  @override
+  void dispose() {
+    _tabs.dispose();
+    _social.dispose();
+    super.dispose();
+  }
+
+  /// A swipe to a neighbouring tab goes the same way as a tap on its name.
+  void _swipeEnded(DragEndDetails details) {
+    final speed = details.primaryVelocity ?? 0;
+    final far = _swiped.abs() > context.size!.width / 3;
+    if (speed.abs() < kMinFlingVelocity && !far) return;
+    final towardsEnd = (speed.abs() < kMinFlingVelocity ? _swiped : speed) < 0;
+    final next = _tabs.index + (towardsEnd == (Directionality.of(context) == ui.TextDirection.ltr) ? 1 : -1);
+    if (next >= 0 && next < _tabs.length) _tabs.animateTo(next);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final stored = ref.watch(rulesProvider(childId)).valueOrNull;
+    return ListenableBuilder(
+      listenable: _social,
+      builder: (context, _) {
+        _unsaved = _social.hasUnsaved(stored);
+        return LeaveUnsavedGuard(
+          unsaved: _unsaved,
+          onDiscard: _social.discard,
+          child: _page(context),
+        );
+      },
+    );
+  }
+
+  Widget _page(BuildContext context) {
     // #935: keep the live /v1/ws channel subscribed so `command_acked` updates delivery status immediately.
     ref.watch(wsProvider);
     final overview = ref.watch(familyProvider).valueOrNull;
@@ -135,9 +206,6 @@ class ChildDetailScreen extends ConsumerWidget {
     return PendingCommandWatcher(
       deviceIds: [for (final d in devices) d.id],
       rulesBehind: rulesBehind,
-      child: DefaultTabController(
-      length: 5,
-      initialIndex: initialTab.clamp(0, 4),
       child: Scaffold(
         appBar: AppBar(
           toolbarHeight: MediaQuery.textScalerOf(context)
@@ -158,6 +226,7 @@ class ChildDetailScreen extends ConsumerWidget {
             layout: shortcuts,
             tabs: FadingScrollableTabBar(
               tabBar: TabBar(
+                controller: _tabs,
                 isScrollable: true,
                 // Start-aligned and a little closer together, so that Alerts is on screen on a 390 px phone.
                 tabAlignment: TabAlignment.start,
@@ -173,9 +242,15 @@ class ChildDetailScreen extends ConsumerWidget {
             ),
           ),
         ),
-        body: TabBarView(
+        body: GestureDetector(
+          onHorizontalDragStart: _unsaved ? (_) => _swiped = 0 : null,
+          onHorizontalDragUpdate: _unsaved ? (d) => _swiped += d.primaryDelta ?? 0 : null,
+          onHorizontalDragEnd: _unsaved ? _swipeEnded : null,
+          child: TabBarView(
+          controller: _tabs,
+          physics: _unsaved ? const NeverScrollableScrollPhysics() : null,
           children: [
-            _OverviewTab(childId: childId),
+            _OverviewTab(childId: childId, onOpenSocial: () => _tabs.animateTo(ChildDetailScreen.socialTab)),
             // #1220: rule snackbars belong to the Apps tab, not the detail route.
             // A messenger and surface of its own keep them here, so switching
             // tabs or opening the Web filter editor takes the snackbar off
@@ -186,14 +261,36 @@ class ChildDetailScreen extends ConsumerWidget {
                 body: _AppsTab(childId: childId),
               ),
             ),
-            _SocialTab(childId: childId),
+            SocialSectionsView(childId: childId, draft: _social),
             _LocationTab(childId: childId),
             _AlertsTab(childId: childId),
           ],
+          ),
         ),
       ),
-    ),
     );
+  }
+}
+
+/// Asks [leave] before it goes to another tab while [unsaved] is true. The tab stays where it is meanwhile.
+class _AskingTabController extends TabController {
+  _AskingTabController({
+    required super.length,
+    required super.vsync,
+    super.initialIndex,
+    required this.unsaved,
+    required this.leave,
+  });
+
+  final bool Function() unsaved;
+  final Future<bool> Function() leave;
+
+  @override
+  void animateTo(int value, {Duration? duration, Curve curve = Curves.ease}) {
+    if (value == index || !unsaved()) return super.animateTo(value, duration: duration, curve: curve);
+    leave().then((go) {
+      if (go) super.animateTo(value, duration: duration, curve: curve);
+    });
   }
 }
 
@@ -232,7 +329,8 @@ class _ChildTitle extends StatelessWidget {
 
 class _OverviewTab extends ConsumerWidget {
   final String childId;
-  const _OverviewTab({required this.childId});
+  final VoidCallback onOpenSocial;
+  const _OverviewTab({required this.childId, required this.onOpenSocial});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -494,7 +592,7 @@ class _OverviewTab extends ConsumerWidget {
                             _DeviceActionsSection(
                               childId: childId,
                               device: d,
-                              onSend: (command, {ringId}) => _sendCommand(
+                              onSend: (command, {ringId}) => sendDeviceCommand(
                                   context, ref, d, command, ringId: ringId),
                               onOpenHistory: () =>
                                   context.push('/child/$childId/commands'),
@@ -590,7 +688,7 @@ class _OverviewTab extends ConsumerWidget {
                 horizontalTitleGap: isLargeText(context) ? AppSpace.sm : null,
                 title: Text(l10n.socialMonitoringTitle),
                 trailing: const Icon(Icons.chevron_right),
-                onTap: () => DefaultTabController.of(context).animateTo(2),
+                onTap: onOpenSocial,
               ),
             ),
             const SizedBox(height: AppSpace.sm),
@@ -1111,7 +1209,7 @@ class _WindDownCard extends ConsumerWidget {
 /// reason}` instead of queueing them — a `locate_now` the phone's last
 /// telemetry says it cannot answer. Reporting "queued" there would be the same
 /// silent failure the refusal exists to remove, so the reason is shown instead.
-Future<void> _sendCommand(
+Future<void> sendDeviceCommand(
   BuildContext context,
   WidgetRef ref,
   Device device,
@@ -1365,7 +1463,8 @@ Widget? _windowNote(
           WindowKind.bedtime => l10n.bedtime,
           WindowKind.routine => window.routineName ?? l10n.tabRoutines,
         },
-        window.endsAt,
+        // Shown in the phone's clock, like the rule itself.
+        displayTimeOnPhoneClock(context, parseTime(window.endsAt, TimeOfDay.fromDateTime(now))),
       ),
       key: ValueKey('blocked-now-$packageId'),
       style: Theme.of(context)
@@ -1374,15 +1473,6 @@ Widget? _windowNote(
           ?.copyWith(color: Theme.of(context).colorScheme.error),
     ),
   );
-}
-
-class _SocialTab extends ConsumerWidget {
-  final String childId;
-  const _SocialTab({required this.childId});
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) =>
-      SocialSectionsView(childId: childId);
 }
 
 class _LocationTab extends ConsumerStatefulWidget {
@@ -1436,7 +1526,7 @@ class _LocationTabState extends ConsumerState<_LocationTab> {
                     // #1529: pressing "Locate now" re-enables follow so the map re-centres on the
                     // last fix immediately and follows the fresh fix when it arrives.
                     setState(() => _followRequest++);
-                    _sendCommand(context, ref, d, 'locate_now');
+                    sendDeviceCommand(context, ref, d, 'locate_now');
                   },
                   icon: const Icon(Icons.my_location, size: 18),
                   label: Text(devices.length == 1
@@ -1471,6 +1561,7 @@ class _LocationTabState extends ConsumerState<_LocationTab> {
             ChildLocationCard(
               ping: p,
               childName: childName,
+              devices: devices,
               followRequest: _followRequest,
             ),
             const SizedBox(height: AppSpace.md),
@@ -1589,7 +1680,7 @@ class _HistoryScrubberState extends ConsumerState<_HistoryScrubber> {
                           Text(
                             ts == null
                                 ? l10n.accuracyUnknown
-                                : '${DateFormat.Hm(context.localeName).format(ts.toLocal())} · '
+                                : '${phoneClockLabel(context, ts)} · '
                                     '${l10n.accuracyShort(ping.accuracyM.round())}',
                             style: Theme.of(context).textTheme.bodySmall,
                           ),
@@ -2077,7 +2168,12 @@ class AlertTile extends ConsumerWidget {
                     : firstStrongIsolate(contactName)))
         : null;
     final String? socialLatestLine;
+    final blockedAttemptLine = blockedAttemptCountLine(context, alert);
     final String? genericSubtitleText;
+    // #2519: show the canonical blocked site under the title on the Alerts list only when the parent
+    // has a visible site name (never when withheld or deleted).
+    final webThreatSiteLine =
+        alert.category == 'web_threat' ? visibleBlockedSiteForTile(alert) : null;
     if (alert.hasSocialCountSummary) {
       final appKey =
           alert.metadata['app']?.toString().trim().toLowerCase() ?? '';
@@ -2106,9 +2202,10 @@ class AlertTile extends ConsumerWidget {
                   now: ref.watch(clockProvider)(),
                   forceDate: alert.timeRequestExpired,
                 )
-              : firstStrongIsolate(
-                  '${normalizeDigits(DateFormat.MMMd(context.localeName).format(alert.createdAt!.toLocal()))} '
-                  '${phoneClockLabel(context, alert.createdAt!)}',
+              : phoneDayAndClock(
+                  context,
+                  alert.createdAt!,
+                  day: DateFormat.MMMd(context.localeName),
                 );
       final isChildDeleted = alert.category == 'child_deleted';
       titleText = isAppBlocked
@@ -2134,7 +2231,7 @@ class AlertTile extends ConsumerWidget {
                           ?.toString(),
                 );
       socialLatestLine = null;
-      // An install request is named by its title already, so its second line says which app and whose phone.
+      // The title of a newly installed app does not name it, so the second line says which app and whose phone.
       final installedApp = isInstallRequest
           ? ((alert.metadata['bodyParams'] as Map?)?['app'] ??
                   alert.metadata['appName'])
@@ -2183,11 +2280,21 @@ class AlertTile extends ConsumerWidget {
     final mutedStyle =
         theme.textTheme.bodySmall?.copyWith(color: tokens.onSurfaceVariant);
     final Widget subtitleContent;
-    if (socialContactLine != null || socialLatestLine != null || newBadge != null) {
+    if (socialContactLine != null ||
+        socialLatestLine != null ||
+        webThreatSiteLine != null ||
+        blockedAttemptLine != null ||
+        newBadge != null) {
       subtitleContent = Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         mainAxisSize: MainAxisSize.min,
         children: [
+          if (webThreatSiteLine != null)
+            Text(
+              webThreatSiteLine,
+              key: ValueKey('alert-blocked-site-${alert.id}'),
+              style: theme.textTheme.bodyMedium?.copyWith(fontWeight: FontWeight.w500),
+            ),
           if (socialContactLine != null)
             Row(
               children: [
@@ -2209,6 +2316,12 @@ class AlertTile extends ConsumerWidget {
             Text(
               socialLatestLine,
               key: ValueKey('alert-latest-${alert.id}'),
+              style: mutedStyle,
+            ),
+          if (blockedAttemptLine != null)
+            Text(
+              blockedAttemptLine,
+              key: ValueKey('alert-attempt-count-${alert.id}'),
               style: mutedStyle,
             ),
           if (newBadge != null) ...[
@@ -2331,6 +2444,18 @@ class AlertTile extends ConsumerWidget {
       ),
     );
   }
+}
+
+/// #2519: visible blocked site name for [AlertTile], or null when withheld, deleted, or absent.
+String? visibleBlockedSiteForTile(Alert alert) {
+  if (alert.metadata['siteNameDeleted'] == true ||
+      alert.metadata[siteNameWithheldKey] == true) {
+    return null;
+  }
+  final site = [alert.metadata['domain'], alert.metadata['host']]
+      .map((value) => value?.toString().trim() ?? '')
+      .firstWhere((value) => value.isNotEmpty, orElse: () => '');
+  return site.isEmpty ? null : ltrIsolateHost(site);
 }
 
 /// Resolves the inline error sentence for `DELETE /v1/devices/:id` (#742).
@@ -2668,31 +2793,37 @@ class _RemoveDeviceDialogState extends ConsumerState<_RemoveDeviceDialog> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              TextField(
-                key: const ValueKey('removeDevicePasswordField'),
-                controller: _passwordController,
-                focusNode: _passwordFocus,
-                readOnly: _saving,
-                obscureText: true,
-                autocorrect: false,
-                enableSuggestions: false,
-                scrollPadding: const EdgeInsets.only(bottom: 48),
-                textInputAction: mfaEnabled ? TextInputAction.next : TextInputAction.done,
-                onSubmitted: (_) {
-                  if (mfaEnabled) {
-                    _codeFocus.requestFocus();
-                  } else {
-                    _submit(mfaEnabled: false);
-                  }
-                },
-                decoration: InputDecoration(
-                  labelText: l10n.passwordLabel,
-                  border: const OutlineInputBorder(),
+              FittingLabel(
+                label: l10n.accountPasswordLabel,
+                alwaysAbove: !widget.fullScreen,
+                builder: (context, labelInField) => TextField(
+                  key: const ValueKey('removeDevicePasswordField'),
+                  controller: _passwordController,
+                  focusNode: _passwordFocus,
+                  readOnly: _saving,
+                  obscureText: true,
+                  autocorrect: false,
+                  enableSuggestions: false,
+                  scrollPadding: const EdgeInsets.only(bottom: 48),
+                  textInputAction: mfaEnabled ? TextInputAction.next : TextInputAction.done,
+                  onSubmitted: (_) {
+                    if (mfaEnabled) {
+                      _codeFocus.requestFocus();
+                    } else {
+                      _submit(mfaEnabled: false);
+                    }
+                  },
+                  decoration: InputDecoration(
+                    labelText: labelInField,
+                    helperText: showPasswordError ? null : l10n.accountPasswordNotPin,
+                    helperMaxLines: 2,
+                    border: const OutlineInputBorder(),
+                  ),
+                  onChanged: (_) => setState(() {
+                    _lastActiveField = _RemoveDeviceProofField.password;
+                    if (_error != null) _error = null;
+                  }),
                 ),
-                onChanged: (_) => setState(() {
-                  _lastActiveField = _RemoveDeviceProofField.password;
-                  if (_error != null) _error = null;
-                }),
               ),
               if (showPasswordError) _inlineError(theme),
             ],
