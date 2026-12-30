@@ -187,7 +187,7 @@
 
     <!-- PairingActivity: protect device, setup complete, checklist, status -->
     <string name="setup_protect_title">Bu cihazı koruyun</string>
-    <string name="setup_protect_body">Sonraki ekranda OSRA\'ya cihaz yöneticisi yetkisi vermek için \"Etkinleştir\" seçeneğine dokunun. Bu yetkiyle uygulama ebeveyn PIN\'i olmadan kaldırılamaz ve ebeveyn cihazı uzaktan kilitleyebilir. Bu olmadan OSRA Kids, ebeveyn PIN\'i olmadan kaldırılabilir.</string>
+    <string name="setup_protect_body">Sonraki ekranda OSRA\'ya cihaz yöneticisi yetkisi vermek için \"Etkinleştir\" seçeneğine dokunun. Bu yetkiyle uygulama ebeveyn PIN\'i olmadan kaldırılamaz ve ebeveyn cihazı uzaktan kilitleyebilir. Bu olmadan kaldırılmaya karşı koruma kapalıdır.</string>
     <string name="setup_activate_admin">Cihaz yöneticisini etkinleştir</string>
     <string name="setup_skip">Şimdilik atla</string>
     <string name="setup_try_activate_again">Etkinleştirmeyi tekrar dene</string>

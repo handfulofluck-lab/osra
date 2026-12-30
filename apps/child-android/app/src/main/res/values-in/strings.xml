@@ -152,7 +152,7 @@
     <string name="c05_grant_usb_title">Debugging USB</string>
     <string name="c05_grant_usb_button">Buka Opsi pengembang</string>
     <string name="setup_protect_title">Lindungi perangkat ini</string>
-    <string name="setup_protect_body">Di layar berikutnya, ketuk \"Aktifkan\" untuk memberi OSRA hak admin perangkat. Dengan ini, aplikasi tidak bisa dicopot tanpa PIN orang tua dan orang tua dapat mengunci perangkat dari jarak jauh. Tanpanya, OSRA Kids bisa dihapus tanpa PIN orang tua.</string>
+    <string name="setup_protect_body">Di layar berikutnya, ketuk \"Aktifkan\" untuk memberi OSRA hak admin perangkat. Dengan ini, aplikasi tidak bisa dicopot tanpa PIN orang tua dan orang tua dapat mengunci perangkat dari jarak jauh. Tanpanya, perlindungan dari penghapusan tidak aktif.</string>
     <string name="setup_activate_admin">Aktifkan admin perangkat</string>
     <string name="setup_skip">Lewati dulu</string>
     <string name="setup_try_activate_again">Coba Aktifkan lagi</string>

@@ -169,7 +169,7 @@
     <string name="c05_grant_usb_title">Débogage USB</string>
     <string name="c05_grant_usb_button">Ouvrir les options pour les développeurs</string>
     <string name="setup_protect_title">Protégez cet appareil</string>
-    <string name="setup_protect_body">Sur l’écran suivant, appuyez sur « Activer » pour donner à OSRA les droits d’administrateur de l’appareil. Avec cette autorisation, cette application ne peut pas être désinstallée sans le code parental et votre parent peut verrouiller l’appareil à distance. Sans elle, OSRA Kids peut être supprimé sans le code parental.</string>
+    <string name="setup_protect_body">Sur l’écran suivant, appuyez sur « Activer » pour donner à OSRA les droits d’administrateur de l’appareil. Avec cette autorisation, cette application ne peut pas être désinstallée sans le code parental et votre parent peut verrouiller l’appareil à distance. Sans elle, la protection contre la suppression est désactivée.</string>
     <string name="setup_activate_admin">Activer l’administrateur de l’appareil</string>
     <string name="setup_skip">Ignorer pour l’instant</string>
     <string name="setup_try_activate_again">Réessayez d’activer</string>
