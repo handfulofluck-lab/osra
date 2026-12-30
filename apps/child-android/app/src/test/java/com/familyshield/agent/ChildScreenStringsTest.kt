@@ -127,6 +127,7 @@ class ChildScreenStringsTest {
         val stale = AdminEnrolmentMessages.forOutcome(EnrolmentOutcome.STALE_KNOX_ADMIN)!!
         assertEquals(string("admin_stale_title"), stale.title)
         assertEquals(string("admin_stale_body"), stale.body)
+        assertEquals(string("admin_stale_recovery"), stale.recovery)
         assertEquals(string("admin_stale_action"), stale.action)
         assertEquals(string("admin_parent_removal_note"), AdminEnrolmentMessages.PARENT_REMOVAL_NOTE)
     }

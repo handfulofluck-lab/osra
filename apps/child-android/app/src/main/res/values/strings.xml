@@ -294,7 +294,8 @@
          until they can be read off an Arabic handset. -->
     <string name="admin_parent_removal_note">Protection was removed with the parent PIN. Tap Activate device admin to turn it back on.</string>
     <string name="admin_stale_title">Protection could not be enabled</string>
-    <string name="admin_stale_body">The system sheet closed without activating anything. Samsung\'s Knox layer still lists OSRA as an administrator, so the system refuses Activate with \"Admin is already added\".</string>
+    <string name="admin_stale_body">Samsung still counts OSRA Kids as a device admin app from an earlier setup, so it won\'t let you activate it again.</string>
+    <string name="admin_stale_recovery">Tap \"Open device admin settings\". If OSRA Kids is on the list, turn it off, come back and tap \"Try Activate again\". If it isn\'t on the list, only a factory reset clears the old entry.</string>
     <string name="admin_stale_action">Open device admin settings</string>
 
     <!-- TamperGuardActivity: the parent-PIN gate, read by the child. -->

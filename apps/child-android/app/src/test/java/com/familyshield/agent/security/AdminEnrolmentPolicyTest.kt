@@ -95,13 +95,13 @@ class AdminEnrolmentPolicyTest {
     }
 
     @Test
-    fun `the stale message names the cause, the Settings route and the app's limit`() {
+    fun `the stale message names the cause, the button to tap and the app's limit`() {
         val message = AdminEnrolmentMessages.forOutcome(EnrolmentOutcome.STALE_KNOX_ADMIN)
 
         assertNotNull(message)
         val stale = message!!
-        assertTrue(stale.body.contains("Admin is already added"))
-        assertTrue(stale.recovery.contains("Device admin apps"))
+        assertTrue(stale.body.contains("Samsung still counts OSRA Kids as a device admin app"))
+        assertTrue(stale.recovery.contains(stale.action))
         assertTrue(stale.recovery.contains("factory reset"))
         assertEquals("Open device admin settings", stale.action)
     }

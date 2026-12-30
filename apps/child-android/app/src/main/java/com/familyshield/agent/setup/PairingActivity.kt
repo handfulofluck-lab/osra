@@ -1878,7 +1878,7 @@ class PairingActivity : ComponentActivity() {
                 copy = SetupProtectCopy(
                     brandLabel = getString(R.string.brand_header),
                     title = getString(message.titleRes),
-                    paragraphs = listOf(getString(message.bodyRes), message.recovery),
+                    paragraphs = listOf(getString(message.bodyRes), getString(message.recoveryRes)),
                     primaryButton = getString(message.actionRes),
                     secondaryButtons = listOf(
                         getString(R.string.setup_try_activate_again),
