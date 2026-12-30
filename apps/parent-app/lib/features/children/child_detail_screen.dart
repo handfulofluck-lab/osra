@@ -2231,7 +2231,7 @@ class AlertTile extends ConsumerWidget {
                           ?.toString(),
                 );
       socialLatestLine = null;
-      // An install request is named by its title already, so its second line says which app and whose phone.
+      // The title of a newly installed app does not name it, so the second line says which app and whose phone.
       final installedApp = isInstallRequest
           ? ((alert.metadata['bodyParams'] as Map?)?['app'] ??
                   alert.metadata['appName'])
@@ -2793,31 +2793,37 @@ class _RemoveDeviceDialogState extends ConsumerState<_RemoveDeviceDialog> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              TextField(
-                key: const ValueKey('removeDevicePasswordField'),
-                controller: _passwordController,
-                focusNode: _passwordFocus,
-                readOnly: _saving,
-                obscureText: true,
-                autocorrect: false,
-                enableSuggestions: false,
-                scrollPadding: const EdgeInsets.only(bottom: 48),
-                textInputAction: mfaEnabled ? TextInputAction.next : TextInputAction.done,
-                onSubmitted: (_) {
-                  if (mfaEnabled) {
-                    _codeFocus.requestFocus();
-                  } else {
-                    _submit(mfaEnabled: false);
-                  }
-                },
-                decoration: InputDecoration(
-                  labelText: l10n.passwordLabel,
-                  border: const OutlineInputBorder(),
+              FittingLabel(
+                label: l10n.accountPasswordLabel,
+                alwaysAbove: !widget.fullScreen,
+                builder: (context, labelInField) => TextField(
+                  key: const ValueKey('removeDevicePasswordField'),
+                  controller: _passwordController,
+                  focusNode: _passwordFocus,
+                  readOnly: _saving,
+                  obscureText: true,
+                  autocorrect: false,
+                  enableSuggestions: false,
+                  scrollPadding: const EdgeInsets.only(bottom: 48),
+                  textInputAction: mfaEnabled ? TextInputAction.next : TextInputAction.done,
+                  onSubmitted: (_) {
+                    if (mfaEnabled) {
+                      _codeFocus.requestFocus();
+                    } else {
+                      _submit(mfaEnabled: false);
+                    }
+                  },
+                  decoration: InputDecoration(
+                    labelText: labelInField,
+                    helperText: showPasswordError ? null : l10n.accountPasswordNotPin,
+                    helperMaxLines: 2,
+                    border: const OutlineInputBorder(),
+                  ),
+                  onChanged: (_) => setState(() {
+                    _lastActiveField = _RemoveDeviceProofField.password;
+                    if (_error != null) _error = null;
+                  }),
                 ),
-                onChanged: (_) => setState(() {
-                  _lastActiveField = _RemoveDeviceProofField.password;
-                  if (_error != null) _error = null;
-                }),
               ),
               if (showPasswordError) _inlineError(theme),
             ],
