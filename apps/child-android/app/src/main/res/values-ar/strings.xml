@@ -62,7 +62,6 @@
     <string name="pair_in_use">هذا الرمز مستخدم بالفعل على هاتف آخر. اطلب من والدك أو والدتك رمزًا جديدًا.</string>
     <string name="pair_consent">يجب أن يمنح والدك أو والدتك الموافقة في تطبيق أسرة قبل إقران هذا الهاتف.</string>
     <string name="pair_invalid_code">رمز الإقران غير صالح أو منتهي الصلاحية.</string>
-    <string name="pair_failed">تعذّر الإقران: %1$s</string>
     <string name="pair_pin_title">تم الإقران. عيّن الآن رمز PIN للوالدين</string>
     <string name="pair_pin_body">يُطلب هذا الرمز كلما حاول أحد إزالة حماية تطبيق أسرة للأطفال عن هذا الجهاز (إيقاف مسؤول الجهاز، أو إلغاء التثبيت، أو إعادة الإقران). احتفظ به لنفسك، ولا تُطلع طفلك عليه.</string>
     <string name="pair_pin_label">رمز PIN للوالدين</string>
@@ -72,7 +71,7 @@
     <string name="pair_pin_mismatch">الرمزان غير متطابقين.</string>
     <string name="pair_qr_invalid">رمز QR هذا ليس رمز إقران صالحًا من تطبيق أسرة. أدخل التفاصيل يدويًا أو امسح مرة أخرى.</string>
     <string name="pair_scan_empty">لم يُقرأ أي رمز. أدخل التفاصيل يدويًا أو امسح مرة أخرى.</string>
-    <string name="pair_network_error">خطأ في الشبكة</string>
+    <string name="pair_network_error">لا يستطيع هذا الهاتف الاتصال بأسرة. تحقق من الاتصال بالإنترنت وحاول مرة أخرى.</string>
     <string name="pair_title">أسرة للأطفال</string>
     <string name="pair_server_hint">مثال: https://your-server أو 192.168.1.5:3000</string>
     <string name="pair_code_hint">رمز الإقران المكوّن من 6 أرقام</string>
@@ -263,10 +262,8 @@
     <string name="status_repair">إعادة الإقران (رمز PIN للوالدين)</string>
     <string name="status_remove_protection">إزالة الحماية (رمز PIN للوالدين)</string>
 
-    <string name="setup_error_server_url_required">عنوان الخادم مطلوب</string>
-    <string name="setup_error_http">ردّ الخادم برمز HTTP %1$d</string>
-    <string name="setup_error_no_device_id">ردّ الخادم لا يتضمّن معرّف الجهاز</string>
-    <string name="setup_error_unfinished">لم يكتمل الإقران</string>
+    <string name="setup_error_http">يتعذّر الوصول إلى أسرة الآن. حاول مرة أخرى بعد بضع دقائق. (الخطأ %1$s)</string>
+    <string name="setup_error_unfinished">تعذّر ربط هذا الهاتف. اطلب من والدك أو والدتك رمزًا جديدًا وحاول مرة أخرى.</string>
 
     <plurals name="setup_finish_protection">
         <item quantity="zero">أكمل الحماية (بقي %1$d إذن)</item>

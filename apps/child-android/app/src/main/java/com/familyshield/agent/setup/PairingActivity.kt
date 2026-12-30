@@ -2879,7 +2879,7 @@ class PairingActivity : ComponentActivity() {
             // NOTE: testers type "192.168.1.5:3000" without a scheme; OkHttp would reject it.
             // Fail closed when blank — the form requires a server URL (no built-in default).
             val base = ServerUrls.normalize(serverUrl).ifBlank {
-                throw IllegalArgumentException(getString(R.string.setup_error_server_url_required))
+                throw PairingRefusedException(getString(R.string.pair_error_server))
             }
             // Captured once: the claim body and the fingerprint recorded after Allow must describe the
             // same report, or a resume would re-send one the server already stored.
@@ -2917,13 +2917,14 @@ class PairingActivity : ComponentActivity() {
                     PairingApproval.ClaimStep.CONSENT_REQUIRED ->
                         throw PairingRefusedException(getString(R.string.pair_consent))
                     PairingApproval.ClaimStep.FAILED ->
-                        throw IllegalStateException(getString(R.string.setup_error_http, response.code))
+                        throw PairingFailure.ServerAnswer(response.code)
                 }
             }
             withContext(Dispatchers.Main) { onWaiting() }
 
             val pollBody = JSONObject().put("pollSecret", pollSecret).toString()
             var approved: String? = null
+            var lastPollStatus = 0
             val step = PairingApproval.awaitDecision(
                 poll = {
                     val poll = Request.Builder()
@@ -2931,6 +2932,7 @@ class PairingActivity : ComponentActivity() {
                         .post(pollBody.toRequestBody(JSON_MEDIA_TYPE))
                         .build()
                     client.newCall(poll).execute().use { response ->
+                        lastPollStatus = response.code
                         if (response.code == 201) approved = response.body!!.string()
                         response.code
                     }
@@ -2951,7 +2953,7 @@ class PairingActivity : ComponentActivity() {
                     val deviceId = when (val device = json.opt("device")) {
                         is JSONObject -> device.getString("id")
                         is String -> device
-                        else -> throw IllegalStateException(getString(R.string.setup_error_no_device_id))
+                        else -> throw PairingFailure.Unfinished("the answer has no device id")
                     }
                     PairingResult(
                         baseUrl = base,
@@ -2969,7 +2971,7 @@ class PairingActivity : ComponentActivity() {
                 PairingApproval.PollStep.CONSENT_REQUIRED ->
                     throw PairingRefusedException(getString(R.string.pair_consent))
                 PairingApproval.PollStep.PENDING, PairingApproval.PollStep.FAILED ->
-                    throw IllegalStateException(getString(R.string.setup_error_unfinished))
+                    throw PairingFailure.Unfinished("the wait ended with HTTP $lastPollStatus")
             }
         }
 
@@ -2977,7 +2979,17 @@ class PairingActivity : ComponentActivity() {
         is InvalidCodeException -> getString(R.string.pair_invalid_code)
         is PairingRefusedException -> e.message.orEmpty()
         is com.familyshield.agent.security.AlertPairing.CannotNote -> getString(R.string.pairing_secure_store_failed)
-        else -> getString(R.string.pair_failed, e.message ?: getString(R.string.pair_network_error))
+        else -> {
+            android.util.Log.w("PairingActivity", PairingFailure.logLine(e))
+            when (PairingFailure.of(e)) {
+                PairingFailure.SERVER_ERROR -> getString(
+                    R.string.setup_error_http,
+                    OnboardingPolicy.formatWesternInt((e as PairingFailure.ServerAnswer).status),
+                )
+                PairingFailure.NO_CONNECTION -> getString(R.string.pair_network_error)
+                PairingFailure.UNFINISHED -> getString(R.string.setup_error_unfinished)
+            }
+        }
     }
 
     private fun requestLocationPermission() {

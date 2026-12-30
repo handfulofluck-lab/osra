@@ -41,7 +41,6 @@
     <string name="pair_in_use">Kode ini sudah dipakai oleh ponsel lain. Minta kode baru kepada orang tuamu.</string>
     <string name="pair_consent">Orang tuamu perlu memberikan persetujuan di aplikasi OSRA sebelum ponsel ini bisa dipasangkan.</string>
     <string name="pair_invalid_code">Kode pemasangan tidak valid atau sudah kedaluwarsa.</string>
-    <string name="pair_failed">Pemasangan gagal: %1$s</string>
     <string name="pair_pin_title">Terpasang. Sekarang atur PIN orang tua</string>
     <string name="pair_pin_body">PIN ini akan diminta setiap kali ada yang mencoba menghapus perlindungan OSRA di perangkat ini (menonaktifkan admin perangkat, mencopot aplikasi, memasangkan ulang). Simpan untuk Anda sendiri — anak Anda tidak boleh mengetahuinya.</string>
     <string name="pair_pin_label">PIN orang tua</string>
@@ -51,7 +50,7 @@
     <string name="pair_pin_mismatch">Kedua PIN tidak sama.</string>
     <string name="pair_qr_invalid">Kode QR itu bukan kode pemasangan OSRA yang valid. Masukkan detailnya secara manual atau pindai lagi.</string>
     <string name="pair_scan_empty">Pemindai tidak menemukan kode. Masukkan detailnya secara manual atau pindai lagi.</string>
-    <string name="pair_network_error">kesalahan jaringan</string>
+    <string name="pair_network_error">Ponsel ini tidak dapat terhubung ke OSRA. Periksa koneksi internet, lalu coba lagi.</string>
     <string name="pair_title">Agen Anak OSRA</string>
     <string name="pair_server_hint">https://server-anda atau 192.168.1.5:3000</string>
     <string name="pair_code_hint">Kode pemasangan 6 digit</string>
@@ -184,10 +183,8 @@
     <string name="list_separator">", "</string>
     <string name="status_repair">Pasangkan ulang (PIN orang tua)</string>
     <string name="status_remove_protection">Hapus perlindungan (PIN orang tua)</string>
-    <string name="setup_error_server_url_required">URL server wajib diisi</string>
-    <string name="setup_error_http">server mengembalikan HTTP %1$d</string>
-    <string name="setup_error_no_device_id">respons pemasangan tidak memiliki ID perangkat</string>
-    <string name="setup_error_unfinished">pemasangan tidak selesai</string>
+    <string name="setup_error_http">OSRA tidak dapat dijangkau saat ini. Coba lagi dalam beberapa menit. (Kesalahan %1$s)</string>
+    <string name="setup_error_unfinished">Ponsel ini tidak dapat dihubungkan. Minta kode baru kepada orang tuamu, lalu coba lagi.</string>
     <string name="onboarding_grant_accessibility_title">Layanan aksesibilitas</string>
     <string name="onboarding_grant_accessibility_why">Memblokir aplikasi, menjaga batas waktu, melindungi layar pencopotan, serta memeriksa pencarian dan teks di layar pada aplikasi obrolan, media sosial, dan video, kecuali jika orang tuamu menonaktifkannya. Tidak ada yang bisa bekerja tanpanya.</string>
     <string name="onboarding_grant_usage_title">Akses penggunaan</string>

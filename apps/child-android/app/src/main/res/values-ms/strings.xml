@@ -41,7 +41,6 @@
     <string name="pair_in_use">Kod ini sudah digunakan oleh telefon lain. Minta kod baharu daripada ibu bapa anda.</string>
     <string name="pair_consent">Ibu bapa anda perlu memberikan persetujuan dalam apl OSRA sebelum telefon ini boleh digandingkan.</string>
     <string name="pair_invalid_code">Kod gandingan tidak sah atau telah tamat tempoh.</string>
-    <string name="pair_failed">Gandingan gagal: %1$s</string>
     <string name="pair_pin_title">Digandingkan. Kini tetapkan PIN ibu bapa</string>
     <string name="pair_pin_body">PIN ini diminta setiap kali seseorang cuba mengalih keluar perlindungan OSRA pada peranti ini (mematikan pentadbir peranti, menyahpasang, menggandingkan semula). Simpan sendiri — anak anda tidak boleh mengetahuinya.</string>
     <string name="pair_pin_label">PIN ibu bapa</string>
@@ -51,7 +50,7 @@
     <string name="pair_pin_mismatch">Kedua-dua PIN berbeza.</string>
     <string name="pair_qr_invalid">Kod QR itu bukan kod gandingan OSRA yang sah. Masukkan butiran secara manual atau imbas sekali lagi.</string>
     <string name="pair_scan_empty">Pengimbas tidak mengesan sebarang kod. Masukkan butiran secara manual atau imbas sekali lagi.</string>
-    <string name="pair_network_error">ralat rangkaian</string>
+    <string name="pair_network_error">Telefon ini tidak dapat bersambung ke OSRA. Semak sambungan internet dan cuba lagi.</string>
     <string name="pair_title">Ejen Anak OSRA</string>
     <string name="pair_server_hint">https://pelayan-anda atau 192.168.1.5:3000</string>
     <string name="pair_code_hint">Kod gandingan 6 digit</string>
@@ -184,10 +183,8 @@
     <string name="list_separator">", "</string>
     <string name="status_repair">Gandingkan semula (PIN ibu bapa)</string>
     <string name="status_remove_protection">Alih keluar perlindungan (PIN ibu bapa)</string>
-    <string name="setup_error_server_url_required">URL pelayan diperlukan</string>
-    <string name="setup_error_http">pelayan mengembalikan HTTP %1$d</string>
-    <string name="setup_error_no_device_id">respons gandingan tidak mempunyai ID peranti</string>
-    <string name="setup_error_unfinished">gandingan tidak selesai</string>
+    <string name="setup_error_http">OSRA tidak dapat dihubungi sekarang. Cuba lagi dalam beberapa minit. (Ralat %1$s)</string>
+    <string name="setup_error_unfinished">Telefon ini tidak dapat disambungkan. Minta kod baharu daripada ibu bapa anda dan cuba lagi.</string>
     <string name="onboarding_grant_accessibility_title">Perkhidmatan kebolehcapaian</string>
     <string name="onboarding_grant_accessibility_why">Menyekat apl, mengawal had masa, melindungi skrin nyahpasang, serta menyemak carian dan teks pada skrin dalam apl sembang, media sosial dan video, melainkan ibu bapa anda mematikannya. Tiada apa-apa yang dapat berfungsi tanpanya.</string>
     <string name="onboarding_grant_usage_title">Akses penggunaan</string>

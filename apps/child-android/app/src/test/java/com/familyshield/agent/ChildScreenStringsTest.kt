@@ -254,7 +254,7 @@ class ChildScreenStringsTest {
                 "R.string.status_paired_title",
                 "R.string.status_repair",
                 "R.string.status_remove_protection",
-                "R.string.setup_error_server_url_required",
+                "R.string.setup_error_unfinished",
                 "OnboardingPolicy.progressLineRes",
                 "LocationStatusPolicy.lineRes",
             ),

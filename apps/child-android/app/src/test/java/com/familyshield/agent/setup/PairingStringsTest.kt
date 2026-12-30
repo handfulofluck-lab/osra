@@ -47,7 +47,6 @@ class PairingStringsTest {
         "pair_in_use" to "هذا الرمز مستخدم بالفعل على هاتف آخر. اطلب من والدك أو والدتك رمزًا جديدًا.",
         "pair_consent" to "يجب أن يمنح والدك أو والدتك الموافقة في تطبيق أسرة قبل إقران هذا الهاتف.",
         "pair_invalid_code" to "رمز الإقران غير صالح أو منتهي الصلاحية.",
-        "pair_failed" to "تعذّر الإقران: %1\$s",
         "pair_pin_title" to "تم الإقران. عيّن الآن رمز PIN للوالدين",
         "pair_pin_body" to "يُطلب هذا الرمز كلما حاول أحد إزالة حماية تطبيق أسرة للأطفال عن هذا الجهاز (إيقاف مسؤول الجهاز، أو إلغاء التثبيت، أو إعادة الإقران). احتفظ به لنفسك، ولا تُطلع طفلك عليه.",
         "pair_pin_label" to "رمز PIN للوالدين",
@@ -58,7 +57,7 @@ class PairingStringsTest {
         // Karim, 2026-10-29 11:43Z (#440): the scanner and network lines.
         "pair_qr_invalid" to "رمز QR هذا ليس رمز إقران صالحًا من تطبيق أسرة. أدخل التفاصيل يدويًا أو امسح مرة أخرى.",
         "pair_scan_empty" to "لم يُقرأ أي رمز. أدخل التفاصيل يدويًا أو امسح مرة أخرى.",
-        "pair_network_error" to "خطأ في الشبكة",
+        "pair_network_error" to "لا يستطيع هذا الهاتف الاتصال بأسرة. تحقق من الاتصال بالإنترنت وحاول مرة أخرى.",
         // Karim, 2026-10-29 13:07Z (#440 follow-up): the title and the two field hints.
         "pair_title" to "أسرة للأطفال",
         "pair_server_hint" to "مثال: https://your-server أو 192.168.1.5:3000",
@@ -80,7 +79,7 @@ class PairingStringsTest {
 
     @Test
     fun `the format arguments survive translation`() {
-        listOf("pair_scanned_server", "pair_scanned_code", "pair_failed").forEach { key ->
+        listOf("pair_scanned_server", "pair_scanned_code").forEach { key ->
             assertTrue("English '$key' lost %1\$s", english.getValue(key).contains("%1\$s"))
             assertTrue("Arabic '$key' lost %1\$s", arabic.getValue(key).contains("%1\$s"))
         }

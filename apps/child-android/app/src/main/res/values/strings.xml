@@ -61,7 +61,6 @@
     <string name="pair_in_use">This code is already being used by another phone. Ask your parent for a new code.</string>
     <string name="pair_consent">Your parent needs to give consent in the OSRA app before this phone can be paired.</string>
     <string name="pair_invalid_code">Invalid or expired pairing code.</string>
-    <string name="pair_failed">Pairing failed: %1$s</string>
     <string name="pair_pin_title">Paired. Now set the parent PIN</string>
     <string name="pair_pin_body">This PIN is asked for whenever someone tries to remove OSRA\'s protection on this device (turn off device admin, uninstall, re-pair). Keep it to yourself — your child must not know it.</string>
     <string name="pair_pin_label">Parent PIN</string>
@@ -77,7 +76,7 @@
     </plurals>
     <string name="pair_qr_invalid">That QR code is not a valid OSRA pairing code. Enter the details manually or scan again.</string>
     <string name="pair_scan_empty">The scanner did not return a code. Enter the details manually or scan again.</string>
-    <string name="pair_network_error">network error</string>
+    <string name="pair_network_error">This phone can\'t connect to OSRA. Check the internet connection and try again.</string>
     <string name="pair_title">OSRA Child Agent</string>
     <string name="pair_server_hint">https://your-server or 192.168.1.5:3000</string>
     <string name="pair_code_hint">6-digit pairing code</string>
@@ -250,10 +249,8 @@
     <!-- The three pairing refusals the screen used to build by string interpolation. They are shown inside
          "Pairing failed: %1$s". Named `setup_` rather than `pair_`: `PairingStringsTest` pins the exact set of
          `pair_` keys, and a new one there is a red row nobody asked for. -->
-    <string name="setup_error_server_url_required">Server URL is required</string>
-    <string name="setup_error_http">server returned HTTP %1$d</string>
-    <string name="setup_error_no_device_id">pairing response has no device id</string>
-    <string name="setup_error_unfinished">pairing did not finish</string>
+    <string name="setup_error_http">OSRA can\'t be reached right now. Try again in a few minutes. (Error %1$s)</string>
+    <string name="setup_error_unfinished">This phone couldn\'t be connected. Ask your parent for a new code and try again.</string>
 
     <!-- "Finish protection (N to grant)". Arabic needs all five of its plural forms, so this is a plural. -->
     <plurals name="setup_finish_protection">

@@ -52,7 +52,6 @@
     <string name="pair_in_use">یہ کوڈ پہلے ہی کسی دوسرے فون پر استعمال ہو رہا ہے۔ اپنے والدین سے نیا کوڈ مانگیں۔</string>
     <string name="pair_consent">اس فون کو جوڑنے سے پہلے آپ کے والدین کو OSRA ایپ میں رضامندی دینا ہو گی۔</string>
     <string name="pair_invalid_code">جوڑنے کا کوڈ غلط ہے یا اس کی میعاد ختم ہو چکی ہے۔</string>
-    <string name="pair_failed">جوڑنا ناکام ہو گیا: %1$s</string>
     <string name="pair_pin_title">ڈیوائس جڑ گئی۔ اب والدین کا پِن سیٹ کریں</string>
     <string name="pair_pin_body">جب بھی کوئی اس ڈیوائس سے OSRA کا تحفظ ہٹانے کی کوشش کرے گا (ڈیوائس ایڈمن بند کرنا، ایپ ہٹانا، یا دوبارہ جوڑنا) تو یہ پِن مانگا جائے گا۔ اسے اپنے تک محفوظ رکھیں — آپ کے بچے کو اس کا علم نہیں ہونا چاہیے۔</string>
     <string name="pair_pin_label">والدین کا پِن</string>
@@ -66,7 +65,7 @@
     </plurals>
     <string name="pair_qr_invalid">یہ QR کوڈ OSRA کا درست جوڑنے کا کوڈ نہیں ہے۔ تفصیلات خود درج کریں یا دوبارہ اسکین کریں۔</string>
     <string name="pair_scan_empty">اسکینر سے کوئی کوڈ نہیں ملا۔ تفصیلات خود درج کریں یا دوبارہ اسکین کریں۔</string>
-    <string name="pair_network_error">نیٹ ورک کی خرابی</string>
+    <string name="pair_network_error">یہ فون OSRA سے رابطہ نہیں کر سکتا۔ انٹرنیٹ کنکشن چیک کریں اور دوبارہ کوشش کریں۔</string>
     <string name="pair_title">OSRA بچوں کا ایجنٹ</string>
     <string name="pair_server_hint">https://your-server یا 192.168.1.5:3000</string>
     <string name="pair_code_hint">6 ہندسوں کا جوڑنے کا کوڈ</string>
@@ -217,10 +216,8 @@
     <string name="status_repair">دوبارہ جوڑیں (والدین کا پِن)</string>
     <string name="status_remove_protection">تحفظ ہٹائیں (والدین کا پِن)</string>
 
-    <string name="setup_error_server_url_required">سرور کا URL درکار ہے</string>
-    <string name="setup_error_http">سرور نے HTTP %1$d واپس کیا</string>
-    <string name="setup_error_no_device_id">جوڑنے کے جواب میں ڈیوائس ID موجود نہیں ہے</string>
-    <string name="setup_error_unfinished">جوڑنے کا عمل مکمل نہیں ہوا</string>
+    <string name="setup_error_http">اس وقت OSRA تک رسائی نہیں ہو رہی۔ چند منٹ بعد دوبارہ کوشش کریں۔ (خرابی %1$s)</string>
+    <string name="setup_error_unfinished">یہ فون جوڑا نہیں جا سکا۔ اپنے والدین سے نیا کوڈ مانگیں اور دوبارہ کوشش کریں۔</string>
 
     <plurals name="setup_finish_protection">
         <item quantity="one">تحفظ مکمل کریں (%1$d اجازت باقی)</item>

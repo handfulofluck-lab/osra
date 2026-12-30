@@ -46,7 +46,6 @@
     <string name="pair_in_use">Ce code est déjà utilisé sur un autre téléphone. Demandez un nouveau code à votre parent.</string>
     <string name="pair_consent">Votre parent doit donner son accord dans l’app OSRA pour associer ce téléphone.</string>
     <string name="pair_invalid_code">Code d’association incorrect ou expiré.</string>
-    <string name="pair_failed">Échec de l’association : %1$s</string>
     <string name="pair_pin_title">Appareil associé. Définissez maintenant le code parental</string>
     <string name="pair_pin_body">Ce code est demandé si quelqu’un tente de désactiver l’administration de l’appareil, de désinstaller OSRA ou de refaire l’association. Gardez-le pour vous — votre enfant ne doit pas le connaître.</string>
     <string name="pair_pin_label">Code parental</string>
@@ -60,7 +59,7 @@
     </plurals>
     <string name="pair_qr_invalid">Ce code QR n’est pas un code d’association OSRA valide. Saisissez les informations manuellement ou scannez à nouveau.</string>
     <string name="pair_scan_empty">Le lecteur n’a détecté aucun code. Saisissez les informations manuellement ou scannez à nouveau.</string>
-    <string name="pair_network_error">Erreur réseau</string>
+    <string name="pair_network_error">Ce téléphone ne peut pas se connecter à OSRA. Vérifiez la connexion Internet et réessayez.</string>
     <string name="pair_title">Agent enfant OSRA</string>
     <string name="pair_server_hint">https://votre-serveur ou 192.168.1.5:3000</string>
     <string name="pair_code_hint">Code d’association à 6 chiffres</string>
@@ -201,10 +200,8 @@
     <string name="list_separator">", "</string>
     <string name="status_repair">Associer à nouveau (code parental)</string>
     <string name="status_remove_protection">Retirer la protection (code parental)</string>
-    <string name="setup_error_server_url_required">L’URL du serveur est requise</string>
-    <string name="setup_error_http">le serveur a renvoyé HTTP %1$d</string>
-    <string name="setup_error_no_device_id">la réponse d’association ne contient pas d’identifiant d’appareil</string>
-    <string name="setup_error_unfinished">l’association ne s’est pas terminée</string>
+    <string name="setup_error_http">OSRA est injoignable pour le moment. Réessayez dans quelques minutes. (Erreur %1$s)</string>
+    <string name="setup_error_unfinished">Ce téléphone n’a pas pu être associé. Demandez un nouveau code à votre parent et réessayez.</string>
     <plurals name="setup_finish_protection">
         <item quantity="one">Terminer la protection (%1$d à accorder)</item>
         <item quantity="other">Terminer la protection (%1$d à accorder)</item>
