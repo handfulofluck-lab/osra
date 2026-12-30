@@ -171,6 +171,12 @@ class AppLocalizationsMs extends AppLocalizations {
   String get passwordLabel => 'Kata laluan';
 
   @override
+  String get accountPasswordLabel => 'Kata laluan akaun OSRA';
+
+  @override
+  String get accountPasswordNotPin => 'Bukan PIN ibu bapa.';
+
+  @override
   String get mfaLoginStepTitle => 'Masukkan kod 6 digit anda';
 
   @override
@@ -1311,9 +1317,6 @@ class AppLocalizationsMs extends AppLocalizations {
   String get blockThisApp => 'Sekat apl ini';
 
   @override
-  String get allowedSnack => 'Dibenarkan';
-
-  @override
   String get appBlockedSnack => 'Apl disekat';
 
   @override
@@ -1363,7 +1366,7 @@ class AppLocalizationsMs extends AppLocalizations {
   String get alertCategoryVpnDetected => 'VPN';
 
   @override
-  String get alertCategoryInstallRequest => 'Permintaan pemasangan apl';
+  String get alertCategoryInstallRequest => 'Apl baharu dipasang';
 
   @override
   String get alertCategoryUnknownContact => 'Kenalan tidak dikenali';
@@ -3523,7 +3526,7 @@ class AppLocalizationsMs extends AppLocalizations {
   String get alertTitleVpnDetected => 'VPN dikesan';
 
   @override
-  String get alertTitleInstallRequest => 'Permintaan pemasangan apl';
+  String get alertTitleInstallRequest => 'Apl baharu dipasang';
 
   @override
   String get alertTitleAppFirstUsed => 'Apl baharu digunakan buat kali pertama';
@@ -5743,10 +5746,10 @@ class AppLocalizationsMs extends AppLocalizations {
   String get screenTimeTodayChip => 'Hari ini';
 
   @override
-  String get screenTimeLimitDaily => 'Harian';
+  String get screenTimeLimitDaily => 'harian';
 
   @override
-  String get screenTimeLimitWeekend => 'Hujung minggu';
+  String get screenTimeLimitWeekend => 'hujung minggu';
 
   @override
   String alertBodySearchFlagged(String engine) {
@@ -7381,6 +7384,10 @@ class AppLocalizationsMs extends AppLocalizations {
   @override
   String get familyDeletionEndedChanged =>
       'Kata laluan atau cara log masuk anda telah berubah, jadi kami menghentikannya. Tiada apa-apa dipadam. Jika anda masih mahu memadam keluarga, minta pautan baharu.';
+
+  @override
+  String get familyDeletionEndedUsed =>
+      'Seseorang menggunakan akaun anda dalam apl OSRA, jadi kami menghentikan pemadaman. Tiada apa-apa dipadam. Jika anda masih mahu memadam keluarga, minta pautan baharu.';
 
   @override
   String get familyDeletionEndedFamily =>

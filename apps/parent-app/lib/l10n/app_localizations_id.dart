@@ -171,6 +171,12 @@ class AppLocalizationsId extends AppLocalizations {
   String get passwordLabel => 'Kata sandi';
 
   @override
+  String get accountPasswordLabel => 'Kata sandi akun OSRA';
+
+  @override
+  String get accountPasswordNotPin => 'Bukan PIN orang tua.';
+
+  @override
   String get mfaLoginStepTitle => 'Masukkan kode 6 digit Anda';
 
   @override
@@ -1308,9 +1314,6 @@ class AppLocalizationsId extends AppLocalizations {
   String get blockThisApp => 'Blokir aplikasi ini';
 
   @override
-  String get allowedSnack => 'Diizinkan';
-
-  @override
   String get appBlockedSnack => 'Aplikasi diblokir';
 
   @override
@@ -1360,7 +1363,7 @@ class AppLocalizationsId extends AppLocalizations {
   String get alertCategoryVpnDetected => 'VPN';
 
   @override
-  String get alertCategoryInstallRequest => 'Permintaan pasang aplikasi';
+  String get alertCategoryInstallRequest => 'Aplikasi baru dipasang';
 
   @override
   String get alertCategoryUnknownContact => 'Kontak tidak dikenal';
@@ -3519,7 +3522,7 @@ class AppLocalizationsId extends AppLocalizations {
   String get alertTitleVpnDetected => 'VPN terdeteksi';
 
   @override
-  String get alertTitleInstallRequest => 'Permintaan pasang aplikasi';
+  String get alertTitleInstallRequest => 'Aplikasi baru dipasang';
 
   @override
   String get alertTitleAppFirstUsed =>
@@ -5745,10 +5748,10 @@ class AppLocalizationsId extends AppLocalizations {
   String get screenTimeTodayChip => 'Hari ini';
 
   @override
-  String get screenTimeLimitDaily => 'Harian';
+  String get screenTimeLimitDaily => 'harian';
 
   @override
-  String get screenTimeLimitWeekend => 'Akhir pekan';
+  String get screenTimeLimitWeekend => 'akhir pekan';
 
   @override
   String alertBodySearchFlagged(String engine) {
@@ -7381,6 +7384,10 @@ class AppLocalizationsId extends AppLocalizations {
   @override
   String get familyDeletionEndedChanged =>
       'Kata sandi atau cara masuk Anda berubah, jadi kami menghentikannya. Tidak ada yang dihapus. Jika Anda masih ingin menghapus keluarga, minta tautan baru.';
+
+  @override
+  String get familyDeletionEndedUsed =>
+      'Seseorang menggunakan akun Anda di aplikasi OSRA, jadi kami menghentikan penghapusan. Tidak ada yang dihapus. Jika Anda masih ingin menghapus keluarga, minta tautan baru.';
 
   @override
   String get familyDeletionEndedFamily =>

@@ -171,6 +171,12 @@ class AppLocalizationsEn extends AppLocalizations {
   String get passwordLabel => 'Password';
 
   @override
+  String get accountPasswordLabel => 'OSRA account password';
+
+  @override
+  String get accountPasswordNotPin => 'Not the parent PIN.';
+
+  @override
   String get mfaLoginStepTitle => 'Enter your 6-digit code';
 
   @override
@@ -1299,9 +1305,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get blockThisApp => 'Block this app';
 
   @override
-  String get allowedSnack => 'Allowed';
-
-  @override
   String get appBlockedSnack => 'App blocked';
 
   @override
@@ -1351,7 +1354,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get alertCategoryVpnDetected => 'VPN';
 
   @override
-  String get alertCategoryInstallRequest => 'App install request';
+  String get alertCategoryInstallRequest => 'New app installed';
 
   @override
   String get alertCategoryUnknownContact => 'Unknown contact';
@@ -3491,7 +3494,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get alertTitleVpnDetected => 'VPN detected';
 
   @override
-  String get alertTitleInstallRequest => 'App install request';
+  String get alertTitleInstallRequest => 'New app installed';
 
   @override
   String get alertTitleAppFirstUsed => 'New app used for the first time';
@@ -7317,6 +7320,10 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get familyDeletionEndedChanged =>
       'Your password or a way to sign in was changed, so we stopped it. Nothing was deleted. If you still want to delete the family, ask for a new link.';
+
+  @override
+  String get familyDeletionEndedUsed =>
+      'Somebody used your account in the OSRA app, so we stopped it. Nothing was deleted. If you still want to delete the family, ask for a new link.';
 
   @override
   String get familyDeletionEndedFamily =>

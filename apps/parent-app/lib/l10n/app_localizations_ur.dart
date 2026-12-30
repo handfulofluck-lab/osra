@@ -171,6 +171,12 @@ class AppLocalizationsUr extends AppLocalizations {
   String get passwordLabel => 'پاس ورڈ';
 
   @override
+  String get accountPasswordLabel => 'OSRA اکاؤنٹ کا پاس ورڈ';
+
+  @override
+  String get accountPasswordNotPin => 'والدین کا PIN نہیں۔';
+
+  @override
   String get mfaLoginStepTitle => 'اپنا 6 ہندسوں کا کوڈ درج کریں';
 
   @override
@@ -1307,9 +1313,6 @@ class AppLocalizationsUr extends AppLocalizations {
   String get blockThisApp => 'اس ایپ کو بلاک کریں';
 
   @override
-  String get allowedSnack => 'اجازت دے دی گئی';
-
-  @override
   String get appBlockedSnack => 'ایپ بلاک کر دی گئی';
 
   @override
@@ -1359,7 +1362,7 @@ class AppLocalizationsUr extends AppLocalizations {
   String get alertCategoryVpnDetected => 'VPN';
 
   @override
-  String get alertCategoryInstallRequest => 'ایپ انسٹال کرنے کی درخواست';
+  String get alertCategoryInstallRequest => 'نئی ایپ انسٹال ہوئی';
 
   @override
   String get alertCategoryUnknownContact => 'نامعلوم رابطہ';
@@ -3526,7 +3529,7 @@ class AppLocalizationsUr extends AppLocalizations {
   String get alertTitleVpnDetected => 'VPN کا پتا چلا';
 
   @override
-  String get alertTitleInstallRequest => 'ایپ انسٹال کرنے کی درخواست';
+  String get alertTitleInstallRequest => 'نئی ایپ انسٹال ہوئی';
 
   @override
   String get alertTitleAppFirstUsed => 'نئی ایپ پہلی بار استعمال ہوئی';
@@ -7379,6 +7382,10 @@ class AppLocalizationsUr extends AppLocalizations {
   @override
   String get familyDeletionEndedChanged =>
       'آپ کا پاس ورڈ یا سائن اِن کا کوئی طریقہ تبدیل ہوا، اس لیے ہم نے اسے روک دیا۔ کچھ بھی حذف نہیں کیا گیا۔ اگر آپ اب بھی خاندان حذف کرنا چاہتے ہیں تو نیا لنک مانگیں۔';
+
+  @override
+  String get familyDeletionEndedUsed =>
+      'کسی نے OSRA ایپ میں آپ کا اکاؤنٹ استعمال کیا، اس لیے ہم نے حذف کرنے کا عمل روک دیا۔ کچھ بھی حذف نہیں کیا گیا۔ اگر آپ اب بھی خاندان حذف کرنا چاہتے ہیں تو نیا لنک مانگیں۔';
 
   @override
   String get familyDeletionEndedFamily =>

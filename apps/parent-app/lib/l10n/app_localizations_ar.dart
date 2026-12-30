@@ -179,6 +179,12 @@ class AppLocalizationsAr extends AppLocalizations {
   String get passwordLabel => 'كلمة المرور';
 
   @override
+  String get accountPasswordLabel => 'كلمة مرور حسابك في تطبيق أسرة';
+
+  @override
+  String get accountPasswordNotPin => 'لا تُدخل هنا رمز PIN للوالدين.';
+
+  @override
   String get mfaLoginStepTitle => 'أدخل الرمز المكوّن من 6 أرقام';
 
   @override
@@ -1335,9 +1341,6 @@ class AppLocalizationsAr extends AppLocalizations {
   String get blockThisApp => 'حظر هذا التطبيق';
 
   @override
-  String get allowedSnack => 'تم السماح';
-
-  @override
   String get appBlockedSnack => 'تم حظر التطبيق';
 
   @override
@@ -1387,7 +1390,7 @@ class AppLocalizationsAr extends AppLocalizations {
   String get alertCategoryVpnDetected => 'شبكة VPN';
 
   @override
-  String get alertCategoryInstallRequest => 'طلب تثبيت تطبيق';
+  String get alertCategoryInstallRequest => 'تثبيت تطبيق جديد';
 
   @override
   String get alertCategoryUnknownContact => 'جهة اتصال غير معروفة';
@@ -3688,7 +3691,7 @@ class AppLocalizationsAr extends AppLocalizations {
   String get alertTitleVpnDetected => 'تم اكتشاف شبكة VPN';
 
   @override
-  String get alertTitleInstallRequest => 'طلب تثبيت تطبيق';
+  String get alertTitleInstallRequest => 'تم تثبيت تطبيق جديد';
 
   @override
   String get alertTitleAppFirstUsed => 'استُخدم تطبيق جديد لأول مرة';
@@ -7659,6 +7662,10 @@ class AppLocalizationsAr extends AppLocalizations {
   @override
   String get familyDeletionEndedChanged =>
       'تغيّرت كلمة مرورك أو إحدى طرق تسجيل الدخول، لذلك أوقفنا الحذف. لم يُحذف شيء. إن كنت لا تزال تريد حذف العائلة، فاطلب رابطًا جديدًا.';
+
+  @override
+  String get familyDeletionEndedUsed =>
+      'استُخدم حسابك في تطبيق أسرة، لذلك أوقفنا الحذف. لم يُحذف شيء. إن كنت لا تزال تريد حذف العائلة، فاطلب رابطًا جديدًا.';
 
   @override
   String get familyDeletionEndedFamily =>

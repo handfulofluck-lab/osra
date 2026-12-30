@@ -60,6 +60,7 @@ import 'pin_opening_notice.dart';
 import 'rename_device_sheet.dart';
 import 'update_windows_notice.dart';
 import '../social/social_direction.dart';
+import '../rules/rules_editor_screen.dart' show displayTimeOnPhoneClock, parseTime;
 import 'birth_date_field.dart';
 
 /// The server asks for the same permission (`PATCH /v1/family/children/:id`).
@@ -1366,7 +1367,8 @@ Widget? _windowNote(
           WindowKind.bedtime => l10n.bedtime,
           WindowKind.routine => window.routineName ?? l10n.tabRoutines,
         },
-        window.endsAt,
+        // Shown in the phone's clock, like the rule itself.
+        displayTimeOnPhoneClock(context, parseTime(window.endsAt, TimeOfDay.fromDateTime(now))),
       ),
       key: ValueKey('blocked-now-$packageId'),
       style: Theme.of(context)
@@ -1591,7 +1593,7 @@ class _HistoryScrubberState extends ConsumerState<_HistoryScrubber> {
                           Text(
                             ts == null
                                 ? l10n.accuracyUnknown
-                                : '${DateFormat.Hm(context.localeName).format(ts.toLocal())} · '
+                                : '${phoneClockLabel(context, ts)} · '
                                     '${l10n.accuracyShort(ping.accuracyM.round())}',
                             style: Theme.of(context).textTheme.bodySmall,
                           ),
@@ -2113,9 +2115,10 @@ class AlertTile extends ConsumerWidget {
                   now: ref.watch(clockProvider)(),
                   forceDate: alert.timeRequestExpired,
                 )
-              : firstStrongIsolate(
-                  '${normalizeDigits(DateFormat.MMMd(context.localeName).format(alert.createdAt!.toLocal()))} '
-                  '${phoneClockLabel(context, alert.createdAt!)}',
+              : phoneDayAndClock(
+                  context,
+                  alert.createdAt!,
+                  day: DateFormat.MMMd(context.localeName),
                 );
       final isChildDeleted = alert.category == 'child_deleted';
       titleText = isAppBlocked
@@ -2141,7 +2144,7 @@ class AlertTile extends ConsumerWidget {
                           ?.toString(),
                 );
       socialLatestLine = null;
-      // An install request is named by its title already, so its second line says which app and whose phone.
+      // The title of a newly installed app does not name it, so the second line says which app and whose phone.
       final installedApp = isInstallRequest
           ? ((alert.metadata['bodyParams'] as Map?)?['app'] ??
                   alert.metadata['appName'])
@@ -2703,31 +2706,37 @@ class _RemoveDeviceDialogState extends ConsumerState<_RemoveDeviceDialog> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              TextField(
-                key: const ValueKey('removeDevicePasswordField'),
-                controller: _passwordController,
-                focusNode: _passwordFocus,
-                readOnly: _saving,
-                obscureText: true,
-                autocorrect: false,
-                enableSuggestions: false,
-                scrollPadding: const EdgeInsets.only(bottom: 48),
-                textInputAction: mfaEnabled ? TextInputAction.next : TextInputAction.done,
-                onSubmitted: (_) {
-                  if (mfaEnabled) {
-                    _codeFocus.requestFocus();
-                  } else {
-                    _submit(mfaEnabled: false);
-                  }
-                },
-                decoration: InputDecoration(
-                  labelText: l10n.passwordLabel,
-                  border: const OutlineInputBorder(),
+              FittingLabel(
+                label: l10n.accountPasswordLabel,
+                alwaysAbove: !widget.fullScreen,
+                builder: (context, labelInField) => TextField(
+                  key: const ValueKey('removeDevicePasswordField'),
+                  controller: _passwordController,
+                  focusNode: _passwordFocus,
+                  readOnly: _saving,
+                  obscureText: true,
+                  autocorrect: false,
+                  enableSuggestions: false,
+                  scrollPadding: const EdgeInsets.only(bottom: 48),
+                  textInputAction: mfaEnabled ? TextInputAction.next : TextInputAction.done,
+                  onSubmitted: (_) {
+                    if (mfaEnabled) {
+                      _codeFocus.requestFocus();
+                    } else {
+                      _submit(mfaEnabled: false);
+                    }
+                  },
+                  decoration: InputDecoration(
+                    labelText: labelInField,
+                    helperText: showPasswordError ? null : l10n.accountPasswordNotPin,
+                    helperMaxLines: 2,
+                    border: const OutlineInputBorder(),
+                  ),
+                  onChanged: (_) => setState(() {
+                    _lastActiveField = _RemoveDeviceProofField.password;
+                    if (_error != null) _error = null;
+                  }),
                 ),
-                onChanged: (_) => setState(() {
-                  _lastActiveField = _RemoveDeviceProofField.password;
-                  if (_error != null) _error = null;
-                }),
               ),
               if (showPasswordError) _inlineError(theme),
             ],

@@ -68,7 +68,7 @@ void main() {
       },
     });
     final l10n = words(tester);
-    expect(shown(tester), contains('Your family will be deleted on Jan 4, 2027 at 15:30'));
+    expect(shown(tester), contains('Your family will be deleted on Jan 4, 2027 at 3:30\u00A0PM'));
     expect(shown(tester), contains(l10n.familyDeletionMine));
     await tester.tap(cancel);
     await tester.pumpAndSettle();
@@ -160,7 +160,7 @@ void main() {
     expect(password, findsNothing);
   });
 
-  for (final (reason, byMe) in [('ended_changed', true), ('ended_family', true), ('ended', true), (null, false)]) {
+  for (final (reason, byMe) in [('ended_changed', true), ('ended_used', true), ('ended_family', true), ('ended', true), (null, false)]) {
     testWidgets('OSRA ended it ($reason, owner: $byMe): it says so until the parent takes it away', (tester) async {
       final routes = <String, FakeRoute>{
         _get: (_) => {
@@ -172,6 +172,7 @@ void main() {
       final l10n = words(tester);
       final body = switch (reason) {
         'ended_changed' => l10n.familyDeletionEndedChanged,
+        'ended_used' => l10n.familyDeletionEndedUsed,
         'ended_family' => l10n.familyDeletionEndedFamily,
         'ended' => l10n.familyDeletionEndedBody,
         _ => l10n.familyDeletionNothingDeleted,
@@ -187,13 +188,18 @@ void main() {
     });
   }
 
-  testWidgets('Arabic has the word for "at" between the day and the hour', (tester) async {
-    await pump(tester, {_get: (_) => _waiting()}, language: 'ar');
-    expect(shown(tester), matches(RegExp(' في (15:30|١٥:٣٠)')));
-  });
-
-  for (final (language, at) in [('id', 'pukul 15.30'), ('ms', 'jam 15:30')]) {
-    testWidgets('$language has its own word for "at" between the day and the hour', (tester) async {
+  // The hour follows the phone's 12 or 24-hour clock (#1613). Mutant: always write 24 hours.
+  for (final (language, use24, at) in [
+    ('en', false, 'at 3:30\u00A0PM'),
+    ('en', true, 'at 15:30'),
+    ('ar', false, 'في 3:30\u00A0م'),
+    ('ar', true, 'في 15:30'),
+    ('id', true, 'pukul 15.30'),
+    ('ms', true, 'jam 15:30'),
+  ]) {
+    testWidgets('$language has its own word for "at" between the day and the hour, 24-hour phone: $use24', (tester) async {
+      tester.platformDispatcher.alwaysUse24HourFormatTestValue = use24;
+      addTearDown(tester.platformDispatcher.clearAllTestValues);
       await pump(tester, {_get: (_) => _waiting()}, language: language);
       expect(shown(tester), contains(' $at'));
     });

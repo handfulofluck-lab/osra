@@ -77,7 +77,10 @@ void main() {
       expect(friendlyErrorText(en, StateError('secret stack trace'), () => en.familyLoadFailed), en.familyLoadFailed);
     });
 
-    test('the 24 hours after a completed reset say from when it works again', () async {
+    for (final (use24, clock) in [(true, '14:30'), (false, '2:30\u00A0PM')]) {
+    testWidgets('the 24 hours after a completed reset say from when it works again, 24-hour phone: $use24', (tester) async {
+      tester.platformDispatcher.alwaysUse24HourFormatTestValue = use24;
+      addTearDown(tester.platformDispatcher.clearAllTestValues);
       await initializeDateFormatting();
       final opts = RequestOptions(path: '/v1/family', method: 'DELETE');
       DioException refused(int status, Map<String, dynamic> body) => DioException(
@@ -91,7 +94,7 @@ void main() {
       final text = waitAfterResetText(en, refused(409, body))!;
       expect(text, startsWith('Two-step verification was reset on your account.'));
       expect(text, contains('Dec 29, 2026'));
-      expect(text, contains('14:30'));
+      expect(text, contains(clock));
       expect(friendlyErrorText(en, refused(409, body), () => 'fallback'), text);
       for (final other in [
         refused(400, body),
@@ -101,6 +104,7 @@ void main() {
         expect(waitAfterResetText(en, other), isNull);
       }
     });
+    }
 
     testWidgets('alerts screen failure hides DioException/HTTP codes and offers Retry', (tester) async {
       final api = FakeApiClient({

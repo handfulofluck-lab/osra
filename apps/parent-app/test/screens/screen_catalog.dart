@@ -242,6 +242,7 @@ final _home = [
   ScreenCase('home.family-deletion-cancelled-guardian',
       route: '/', routes: (f) => _familyDeletion(f, byMe: false), open: (d) => d.tap('familyDeletionCancel')),
   ScreenCase('home.family-deletion-ended', route: '/', routes: (f) => _familyDeletionEnded(f, reason: 'ended_changed')),
+  ScreenCase('home.family-deletion-ended-used', route: '/', routes: (f) => _familyDeletionEnded(f, reason: 'ended_used')),
   ScreenCase('home.family-deletion-ended-family', route: '/', routes: (f) => _familyDeletionEnded(f, reason: 'ended_family')),
   ScreenCase('home.family-deletion-ended-guardian', route: '/', routes: (f) => _familyDeletionEnded(f)),
   ScreenCase('home.family-deletion-too-late',
@@ -341,6 +342,11 @@ final _alerts = [
       route: '/alerts/al-after-restore', routes: (f) => f.routes(alerts: [f.afterRestoreAlert])),
   ScreenCase('alert-newer', route: '/alerts/al-newer', routes: (f) => f.routes(alerts: [f.newerAlert])),
   ScreenCase('alerts.newer', route: '/alerts', routes: (f) => f.routes(alerts: [f.newerAlert])),
+  // #2544: a newly installed app, not blocked and blocked, and the same alert in the list.
+  ScreenCase('alert-new-app', route: '/alerts/al-new-app', routes: (f) => f.routes(alerts: [f.newApp()])),
+  ScreenCase('alert-new-app.blocked',
+      route: '/alerts/al-new-app', routes: (f) => f.routes(alerts: [f.newApp(blocked: true)])),
+  ScreenCase('alerts.new-app', route: '/alerts', routes: (f) => f.routes(alerts: [f.newApp()])),
   // #2517: repeated blocked app and blocked site attempts in P-14 list, legacy list, detail pages, and legacy dialog.
   ScreenCase('alerts.blocked-grouped',
       route: '/alerts', routes: (f) => f.routes(alerts: [f.blockedAppGrouped, f.blockedSiteGrouped])),
