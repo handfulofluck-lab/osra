@@ -218,6 +218,23 @@ describeDatabase("a chat that is opened late is shown, and doesn't notify again 
     expect(meta(alert!)).toMatchObject({ flaggedCount: 18, pushedCount: 18, summaryPending: false });
   });
 
+  it.each([["first", 0], ["last", 3]])("a new message that comes %s in one upload with three old ones notifies at once, alone", async (_where, at) => {
+    // Mutant: one line of the upload decides for all of them, so the new message stays silent or the old ones notify.
+    const old = ["chess", "cards", "football"].map((w) => `${INSULT} at ${w}`);
+    for (const text of old) await send({ text });
+    expect(pushes).toBe(3);
+    await agePast(3);
+
+    pushes = 0;
+    const lines: Record<string, unknown>[] = old.map((text) => ({ text, maybeReadWithinMs: 48 * HOUR }));
+    lines.splice(at, 0, { text: `${INSULT} at swimming`, maybeReadWithinMs: 48 * HOUR });
+    const answers = await upload(lines);
+    expect(answers.map((a) => a.shownOnly === true)).toEqual(lines.map((_line, i) => i !== at));
+    expect(pushes).toBe(1);
+    for (const later of [11, 22, 60]) await runSocialAlertSummarySweep(new Date(Date.now() + later * 60_000));
+    expect(pushes).toBe(1);
+  });
+
   it("leaves a new message of that person to notify as always, right after the line", async () => {
     // Mutant: the old alert takes over the person's ten minutes.
     await told();
