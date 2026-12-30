@@ -14,6 +14,9 @@
  *
  * GitHub runs the branch's own copy of the workflow, so a start needs a copy equal to main's. Otherwise the log says
  * "join main first", which the merge needs anyway.
+ * The scan takes minutes, so right before each start the pull request, the workflow and the runs are read again. It is
+ * skipped if anything changed or can't be read. GitHub starts a branch, not a commit, so a push in the second between
+ * that read and the start still gets through. Such a run counts only for the commit it really ran on.
  * It passes no input and never starts on main. `--check` (workflow-lint) proves that such a start can't publish: every
  * job of the four workflows that may write or publish asks for main itself, so the publication hold doesn't matter.
  *
@@ -71,56 +74,83 @@ export function canPublish(workflow, text) {
 
 /** GitHub starts the branch's own copy of a workflow. Only one equal to main's is what `--check` has read. */
 export const sameCopy = (branch, main) => Boolean(branch) && branch === main;
-const blob = (repo, workflow, ref) => { try { return api(`repos/${repo}/contents/.github/workflows/${workflow}?ref=${ref}`).sha; } catch (e) { if (/HTTP 404/.test(`${e.stderr ?? ""}${e.message}`)) return null; throw e; } };
 
-const api = (...args) => { const out = execFileSync("gh", ["api", ...args], { encoding: "utf8", maxBuffer: 1 << 28 }); return out.trim() ? JSON.parse(out) : null; };
-function pages(path, pick = (x) => x) {
-  const out = [];
-  for (let page = 1; page <= 10; page += 1) {
-    const part = pick(api(`${path}${path.includes("?") ? "&" : "?"}per_page=100&page=${page}`));
-    out.push(...part);
-    if (part.length < 100) return out;
+const gh = (...args) => { const out = execFileSync("gh", ["api", ...args], { encoding: "utf8", maxBuffer: 1 << 28 }); return out.trim() ? JSON.parse(out) : null; };
+const line = (e) => String(e.message).split("\n")[0];
+
+/** One night. `call` is `gh api`; the self-test passes its own. Returns what was started and what was not. */
+export function night({ call, repo, table, dry = false, now = () => Date.now(), log = console.log }) {
+  const pages = (path, pick = (x) => x) => {
+    const out = [];
+    for (let page = 1; page <= 10; page += 1) {
+      const part = pick(call(`${path}${path.includes("?") ? "&" : "?"}per_page=100&page=${page}`));
+      out.push(...part);
+      if (part.length < 100) return out;
+    }
+    throw new Error(`${path}: more than 10 pages`);
+  };
+  const blob = (workflow, ref) => {
+    try { return call(`repos/${repo}/contents/.github/workflows/${workflow}?ref=${ref}`).sha; }
+    catch (e) { if (/HTTP 404/.test(`${e.stderr ?? ""}${e.message}`)) return null; throw e; }
+  };
+  const recent = (at) => Date.parse(at) > now() - TWO_DAYS;
+  // A run counts only for the commit it really ran on, whatever its branch was when it was asked for.
+  const runsOf = (sha) => pages(`repos/${repo}/actions/runs?head_sha=${sha}`, (x) => x.workflow_runs).filter((r) => r.head_sha === sha)
+    .map((r) => ({ id: r.id, file: r.path.split("@")[0].split("/").pop(), event: r.event, conclusion: r.conclusion, createdAt: r.created_at, title: r.display_title }));
+  const answerFor = (all, workflow) => {
+    const runs = all.filter((r) => r.file === workflow);
+    if (!runs.some((r) => r.event === "pull_request" && recent(r.createdAt))) return false;
+    for (const r of runs) r.jobs ??= pages(`repos/${repo}/actions/runs/${r.id}/jobs?filter=latest`, (x) => x.jobs).map((j) => ({ name: j.name, conclusion: j.conclusion }));
+    return missing(runs, table[workflow], now());
+  };
+  const ours = (p) => p.head.repo?.full_name === repo && p.head.ref !== "main" && p.base.ref === "main";
+  /** The scan takes minutes. Read again right before a start: why not to start any more, or "". */
+  const outdated = (s) => {
+    const p = call(`repos/${repo}/pulls/${s.number}`);
+    if (p.state !== "open" || !ours(p)) return "the pull request is no longer open to main";
+    if (p.head.ref !== s.ref || p.head.sha !== s.sha) return "the branch has moved, its new head gets its own turn";
+    if (!sameCopy(blob(s.workflow, s.sha), blob(s.workflow, "main"))) return "its copy of the workflow no longer equals main's";
+    if (answerFor(runsOf(s.sha), s.workflow) !== true) return "a full run has appeared, or none is missing any more";
+    return "";
+  };
+
+  // A push changes `updated_at`, so an older pull request had none. That keeps the reads few.
+  const pulls = pages(`repos/${repo}/pulls?state=open&base=main&sort=updated&direction=desc`).filter((p) => ours(p) && recent(p.updated_at));
+  const queue = [], started = [], seen = new Set();
+  let unread = 0, broken = 0, behind = 0, skipped = 0, failed = 0;
+  const mainCopy = Object.fromEntries(Object.keys(table).map((w) => [w, blob(w, "main")]));
+  for (const p of pulls) {
+    if (seen.has(p.head.sha)) continue; // two pull requests from one head
+    seen.add(p.head.sha);
+    try {
+      const all = runsOf(p.head.sha);
+      for (const workflow of Object.keys(table)) {
+        const answer = answerFor(all, workflow);
+        if (answer === "plan") { broken += 1; log(`::error::#${p.number}, ${workflow}: the first job failed, so nothing was tested. Look at its log`); }
+        else if (answer && !sameCopy(blob(workflow, p.head.sha), mainCopy[workflow])) { behind += 1; log(`::notice::#${p.number}, ${workflow}: not started, its copy of the workflow differs from main's. Join main first`); }
+        else if (answer) queue.push({ workflow, ref: p.head.ref, sha: p.head.sha, number: p.number });
+      }
+    } catch (e) { unread += 1; log(`::warning::#${p.number}: can't read its runs (${line(e)})`); }
   }
-  throw new Error(`${path}: more than 10 pages`);
+  log(`${pulls.length} open pull request(s) changed since the night before last, ${queue.length} full run(s) missing, ${behind} more only after joining main`);
+  for (const s of queue.slice(0, MOST)) {
+    try {
+      const why = outdated(s);
+      if (why) { skipped += 1; log(`::notice::#${s.number}, ${s.workflow}: not started, ${why}`); continue; }
+      log(`${dry ? "would start" : "start"} ${s.workflow} on ${s.ref} at ${s.sha.slice(0, 12)} (#${s.number})`);
+      if (!dry) call(...startCall(repo, s.workflow, s.ref));
+      started.push(s);
+    } catch (e) { failed += 1; log(`::warning::#${s.number}, ${s.workflow}: not started (${line(e)})`); }
+  }
+  if (queue.length > MOST) log(`::error::${queue.length} runs are missing, only ${MOST} were looked at`);
+  return { started, skipped, failed, unread, broken, behind, bad: Boolean(failed || unread || broken || queue.length > MOST) };
 }
 
 function main(dry) {
   const repo = process.env.REPO;
   if (!repo) throw new Error("REPO is not set");
   const table = JSON.parse(readFileSync(join(ROOT, "scripts/full-test-jobs.json"), "utf8"));
-  // A push changes `updated_at`, so an older pull request had none. That keeps the reads few.
-  const pulls = pages(`repos/${repo}/pulls?state=open&base=main&sort=updated&direction=desc`)
-    .filter((p) => p.head.repo?.full_name === repo && p.head.ref !== "main" && Date.parse(p.updated_at) > Date.now() - TWO_DAYS);
-  const start = [], seen = new Set();
-  let unread = 0, broken = 0, behind = 0;
-  const mainCopy = Object.fromEntries(Object.keys(table).map((w) => [w, blob(repo, w, "main")]));
-  for (const p of pulls) {
-    if (seen.has(p.head.sha)) continue; // two pull requests from one head
-    seen.add(p.head.sha);
-    try {
-      const all = pages(`repos/${repo}/actions/runs?head_sha=${p.head.sha}`, (x) => x.workflow_runs)
-        .map((r) => ({ id: r.id, file: r.path.split("@")[0].split("/").pop(), event: r.event, conclusion: r.conclusion, createdAt: r.created_at, title: r.display_title }));
-      for (const [workflow, entry] of Object.entries(table)) {
-        const runs = all.filter((r) => r.file === workflow);
-        if (!runs.some((r) => r.event === "pull_request" && Date.parse(r.createdAt) > Date.now() - TWO_DAYS)) continue;
-        for (const r of runs) r.jobs = pages(`repos/${repo}/actions/runs/${r.id}/jobs?filter=latest`, (x) => x.jobs).map((j) => ({ name: j.name, conclusion: j.conclusion }));
-        const answer = missing(runs, entry, Date.now());
-        if (answer === "plan") { broken += 1; console.log(`::error::#${p.number}, ${workflow}: the first job failed, so nothing was tested. Look at its log`); }
-        else if (answer && !sameCopy(blob(repo, workflow, p.head.sha), mainCopy[workflow])) { behind += 1; console.log(`::notice::#${p.number}, ${workflow}: not started, its copy of the workflow differs from main's. Join main first`); }
-        else if (answer) start.push({ workflow, ref: p.head.ref, number: p.number });
-      }
-    } catch (e) { unread += 1; console.log(`::warning::#${p.number}: can't read its runs (${String(e.message).split("\n")[0]})`); }
-  }
-  console.log(`${pulls.length} open pull request(s) changed since the night before last, ${start.length} full run(s) missing, ${behind} more only after joining main`);
-  let failed = 0;
-  for (const s of start.slice(0, MOST)) {
-    console.log(`${dry ? "would start" : "start"} ${s.workflow} on ${s.ref} (#${s.number})`);
-    if (dry) continue;
-    try { api(...startCall(repo, s.workflow, s.ref)); }
-    catch (e) { failed += 1; console.log(`::warning::#${s.number}, ${s.workflow}: not started (${String(e.message).split("\n")[0]})`); }
-  }
-  if (start.length > MOST) console.log(`::error::${start.length} runs are missing, only ${MOST} were started`);
-  if (failed || unread || broken || start.length > MOST) process.exit(1);
+  if (night({ call: gh, repo, table, dry }).bad) process.exit(1);
 }
 
 function selftest() {
@@ -164,6 +194,37 @@ function selftest() {
     ["the same, on main", job("    if: github.ref == 'refs/heads/main'\n    permissions:\n      contents: write\n    steps:\n      - run: x\n"), 0],
     ["a release uploaded without the permission", job("    steps:\n      - run: gh release upload x y\n"), 1],
     ["only reading", job("    permissions:\n      contents: read\n    steps:\n      - run: x\n"), 0],
+  );
+  // A whole night against a made-up GitHub. `change` happens after the scan, before the queue is worked through.
+  const fake = (change = () => {}, start = () => {}) => {
+    const w = { copy: { main: "v2", A: "v2", B: "v2" }, runs: { A: [short], B: [short] }, sent: 0 };
+    w.pull = { number: 7, state: "open", updated_at: "2026-12-30T12:00:00Z", base: { ref: "main" }, head: { ref: "topic", sha: "A", repo: { full_name: "o/r" } } };
+    start(w);
+    const call = (...args) => {
+      const path = args.find((a) => a.startsWith("repos/")), at = path.match(/(?:ref|head_sha)=(\w+)/)?.[1];
+      if (path.endsWith("/dispatches")) { w.sent += 1; return null; }
+      if (path.includes("/pulls?")) return structuredClone([w.pull]);
+      if (path.includes("/pulls/")) { change(w); return structuredClone(w.pull); }
+      if (path.includes("/contents/")) return { sha: w.copy[at] };
+      if (path.includes("/jobs?")) { const [, sha, n] = path.match(/runs\/(\w)(\d+)\//); return { jobs: w.runs[sha][n].jobs }; }
+      return { workflow_runs: w.runs[at].map((r, n) => ({ id: `${at}${n}`, head_sha: r.sha ?? at, path: ".github/workflows/x.yml@main", event: r.event, conclusion: r.conclusion, created_at: r.createdAt, display_title: r.title })) };
+    };
+    return { w, call };
+  };
+  const sent = (change, start, dry) => { const { w, call } = fake(change, start); const out = night({ call, repo: "o/r", table: { "x.yml": entry }, dry, now: () => now, log: () => {} }); return `${w.sent} ${out.bad ? "red" : "green"}`; };
+  cases.push(
+    ["night: nothing changed", sent(), "1 green"],
+    ["night: a dry run starts nothing", sent(undefined, undefined, true), "0 green"],
+    ["night: an older workflow", sent(undefined, (w) => { w.copy.A = "v1"; }), "0 green"],
+    ["night: the branch moved after the scan", sent((w) => { w.pull.head.sha = "B"; }), "0 green"],
+    ["night: closed after the scan", sent((w) => { w.pull.state = "closed"; }), "0 green"],
+    ["night: now goes to another branch", sent((w) => { w.pull.base.ref = "other"; }), "0 green"],
+    ["night: another branch name", sent((w) => { w.pull.head.ref = "renamed"; }), "0 green"],
+    ["night: the branch's repository is gone", sent((w) => { w.pull.head.repo = null; }), "0 green"],
+    ["night: main's workflow changed after the scan", sent((w) => { w.copy.main = "v3"; }), "0 green"],
+    ["night: a full run appeared after the scan", sent((w) => { w.runs.A = [short, hand({ conclusion: null })]; }), "0 green"],
+    ["night: a full run of another commit doesn't count", sent((w) => { w.runs.A = [short, hand({ sha: "B" })]; }), "1 green"],
+    ["night: can't be read again", sent(() => { throw new Error("HTTP 502"); }), "0 red"],
   );
   let bad = 0;
   for (const [name, got, want] of cases) { if (got !== want) bad += 1; console.log(`${got === want ? "PASS" : "FAIL"}  ${name}`); }
