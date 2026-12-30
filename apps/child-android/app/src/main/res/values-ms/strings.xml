@@ -173,8 +173,8 @@
     <string name="setup_web_filter_disconnected">⚠️ Penapis web: tidak bersambung</string>
     <string name="setup_web_filter_reconnect">Sambung semula penapis web</string>
     <string name="status_paired_title">Disambungkan dengan keluarga anda</string>
-    <string name="status_protection_admin">✓ OSRA Kids tidak boleh dialih keluar tanpa PIN ibu bapa</string>
-    <string name="status_protection_alert_only">⚠️ OSRA Kids boleh dialih keluar tanpa PIN ibu bapa</string>
+    <string name="status_protection_admin">✓ Mengalih keluar OSRA Kids memerlukan PIN ibu bapa</string>
+    <string name="status_protection_alert_only">⚠️ Perlindungan daripada pengalihan keluar dimatikan</string>
     <string name="status_turn_on">Hidupkan</string>
     <string name="status_steps_all_on">✓ Semua %1$s langkah perlindungan dihidupkan</string>
     <string name="status_steps_some_on">⚠️ %1$s daripada %2$s langkah perlindungan dihidupkan</string>

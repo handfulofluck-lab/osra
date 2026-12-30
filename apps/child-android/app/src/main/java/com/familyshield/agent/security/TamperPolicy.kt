@@ -52,8 +52,8 @@ object TamperPolicy {
         current == ProtectionTier.NONE && previous != ProtectionTier.NONE
 
     /**
-     * What parent settings may promise a parent: the app can't be removed without the PIN. With [ProtectionTier.ADMIN]
-     * the PIN page is raised by the accessibility service, so without it the promise would be false.
+     * When parent settings may tell a parent that removing the app asks for the PIN. With [ProtectionTier.ADMIN]
+     * the PIN page is raised by the accessibility service, so without it that would be false.
      */
     fun removalNeedsParentPin(tier: ProtectionTier, screenGuardOn: Boolean): Boolean = when (tier) {
         ProtectionTier.OWNER -> true

@@ -246,9 +246,9 @@
     <string name="setup_web_filter_connected">✓ تصفية المواقع مفعّلة</string>
     <string name="setup_web_filter_disconnected">⚠️ تصفية المواقع: غير متصلة</string>
     <string name="setup_web_filter_reconnect">إعادة توصيل تصفية المواقع</string>
-    <string name="status_paired_title">هذا الجهاز متصل بعائلتك</string>
-    <string name="status_protection_admin">✓ لا يمكن إزالة تطبيق أسرة للأطفال دون رمز PIN للوالدين</string>
-    <string name="status_protection_alert_only">⚠️ يمكن إزالة تطبيق أسرة للأطفال دون رمز PIN للوالدين</string>
+    <string name="status_paired_title">هذا الجهاز مرتبط بعائلتك</string>
+    <string name="status_protection_admin">✓ إزالة تطبيق أسرة للأطفال تتطلب رمز PIN للوالدين</string>
+    <string name="status_protection_alert_only">⚠️ الحماية من الإزالة غير مفعّلة</string>
     <string name="status_turn_on">تفعيل</string>
     <string name="status_steps_all_on">✓ خطوات الحماية كلها مفعّلة (%1$s)</string>
     <string name="status_steps_some_on">⚠️ خطوات الحماية المفعّلة: %1$s من %2$s</string>
@@ -265,7 +265,7 @@
     <string name="protection_off_title">الحماية متوقفة</string>
     <string name="protection_off_body">يمكنك إلغاء تثبيت تطبيق أسرة للأطفال الآن.</string>
     <string name="protection_off_uninstall">إلغاء التثبيت</string>
-    <string name="protection_off_turn_on">إعادة تشغيل الحماية</string>
+    <string name="protection_off_turn_on">إعادة تفعيل الحماية</string>
 
     <string name="setup_error_server_url_required">عنوان الخادم مطلوب</string>
     <string name="setup_error_http">ردّ الخادم برمز HTTP %1$d</string>

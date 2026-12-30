@@ -208,8 +208,8 @@
     <string name="setup_web_filter_disconnected">⚠️ Web filtresi: bağlı değil</string>
     <string name="setup_web_filter_reconnect">Web filtresini yeniden bağla</string>
     <string name="status_paired_title">Ailenize bağlı</string>
-    <string name="status_protection_admin">✓ OSRA Kids, ebeveyn PIN\'i olmadan kaldırılamaz</string>
-    <string name="status_protection_alert_only">⚠️ OSRA Kids, ebeveyn PIN\'i olmadan kaldırılabilir</string>
+    <string name="status_protection_admin">✓ OSRA Kids\'i kaldırmak için ebeveyn PIN\'i gerekir</string>
+    <string name="status_protection_alert_only">⚠️ Kaldırmaya karşı koruma kapalı</string>
     <string name="status_turn_on">Aç</string>
     <string name="status_steps_all_on">✓ %1$s koruma adımının tümü açık</string>
     <string name="status_steps_some_on">⚠️ %2$s koruma adımından %1$s tanesi açık</string>

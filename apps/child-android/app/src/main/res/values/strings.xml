@@ -231,8 +231,8 @@
     <string name="setup_web_filter_disconnected">⚠️ Web filter: not connected</string>
     <string name="setup_web_filter_reconnect">Reconnect web filter</string>
     <string name="status_paired_title">Connected to your family</string>
-    <string name="status_protection_admin">✓ OSRA Kids can\'t be removed without the parent PIN</string>
-    <string name="status_protection_alert_only">⚠️ OSRA Kids can be removed without the parent PIN</string>
+    <string name="status_protection_admin">✓ Removing OSRA Kids asks for the parent PIN</string>
+    <string name="status_protection_alert_only">⚠️ Protection against removal is off</string>
     <string name="status_turn_on">Turn on</string>
     <string name="status_steps_all_on">✓ All %1$s protection steps are on</string>
     <string name="status_steps_some_on">⚠️ %1$s of %2$s protection steps are on</string>

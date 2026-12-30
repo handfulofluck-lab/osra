@@ -205,8 +205,8 @@
     <string name="setup_web_filter_disconnected">⚠️ ویب فلٹر: منسلک نہیں ہے</string>
     <string name="setup_web_filter_reconnect">ویب فلٹر دوبارہ منسلک کریں</string>
     <string name="status_paired_title">آپ کے خاندان سے منسلک ہے</string>
-    <string name="status_protection_admin">✓ والدین کے پِن کے بغیر OSRA Kids کو ہٹایا نہیں جا سکتا</string>
-    <string name="status_protection_alert_only">⚠️ والدین کے پِن کے بغیر OSRA Kids کو ہٹایا جا سکتا ہے</string>
+    <string name="status_protection_admin">✓ OSRA Kids کو ہٹانے کے لیے والدین کا پِن درکار ہے</string>
+    <string name="status_protection_alert_only">⚠️ ہٹائے جانے سے تحفظ بند ہے</string>
     <string name="status_turn_on">آن کریں</string>
     <string name="status_steps_all_on">✓ تحفظ کے تمام %1$s مراحل آن ہیں</string>
     <string name="status_steps_some_on">⚠️ تحفظ کے %2$s میں سے %1$s مراحل آن ہیں</string>

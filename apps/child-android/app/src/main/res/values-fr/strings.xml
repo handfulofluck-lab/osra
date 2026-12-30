@@ -190,8 +190,8 @@
     <string name="setup_web_filter_disconnected">⚠️ Filtre Web : non connecté</string>
     <string name="setup_web_filter_reconnect">Reconnecter le filtre web</string>
     <string name="status_paired_title">Connecté à votre famille</string>
-    <string name="status_protection_admin">✓ OSRA Kids ne peut pas être supprimé sans le code parental</string>
-    <string name="status_protection_alert_only">⚠️ OSRA Kids peut être supprimé sans le code parental</string>
+    <string name="status_protection_admin">✓ La suppression d’OSRA Kids demande le code parental</string>
+    <string name="status_protection_alert_only">⚠️ La protection contre la suppression est désactivée</string>
     <string name="status_turn_on">Activer</string>
     <string name="status_steps_all_on">✓ Les %1$s étapes de protection sont activées</string>
     <string name="status_steps_some_on">⚠️ Étapes de protection activées : %1$s sur %2$s</string>
