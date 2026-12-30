@@ -269,14 +269,80 @@ function metadataWithAlertBody(input: RaiseAlertInput): Record<string, unknown> 
 /** Alerts about the state of a device's protection. While it is paused they would report what the parents were told. */
 const HELD_WHILE_PAUSED = new Set(["tamper", "device_restarted", "update_declined"]);
 
-/** What a parent did, or has to hear whatever the plan says: never held. */
-const PARENTS_ACTS: ReadonlySet<unknown> = new Set([
-  "unpaired_by_parent_pin", "parent_pin_set", "unlocked_by_parent_pin", "protection_ended", "protection_on_again", "consent_withdrawn", "time_zone_check",
-]);
+/**
+ * What a pause does with each `tamper` notice. A test asks for a choice for every type.
+ * - shown: it happens once, so nobody would ever hear of it, or it is about more than the paused protection.
+ * - kept: stored without being shown, because the uninstall check looks for it. The missing permission is said after the pause.
+ * - again: a state that is reported again after the pause.
+ * - moot: about a lock, limit or filter that is off, or good news about one. Nothing is left to say afterwards.
+ * - lost: sent once by today's phones and not again after the pause. The phone's part of #2024 has to keep it.
+ */
+export const TAMPER_WHILE_PAUSED: Readonly<Record<string, "shown" | "kept" | "again" | "moot" | "lost">> = {
+  unpaired_by_parent_pin: "shown",
+  parent_pin_set: "shown",
+  unlocked_by_parent_pin: "shown",
+  protection_ended: "shown",
+  protection_on_again: "shown",
+  consent_withdrawn: "shown",
+  time_zone_check: "shown",
+  computer_zone_changed: "shown",
+  app_uninstalled: "shown",
+  protection_removed_for_uninstall: "shown",
+  device_replaced: "shown",
+  agent_data_cleared: "shown",
+  battery_setting_opened: "shown",
+  // Wrong PINs were tried. With the right one a child could disconnect the phone.
+  parent_pin_locked: "shown",
+  parent_pin_count_reset: "shown",
+  // Without these three an SOS may not go out, or give only a rough place.
+  battery_exemption_lost: "shown",
+  tray_pipe_create_failed: "shown",
+  precise_location_off: "shown",
+
+  device_admin_removed: "kept",
+
+  // The silence check waits for the end of the pause.
+  device_silent: "again",
+  permission_missing: "again",
+  setup_incomplete: "again",
+  setup_incomplete_permissions: "again",
+  // The server reads these permissions from every report and names a missing one itself.
+  accessibility: "again",
+  accessibility_off: "again",
+  overlay_revoked: "again",
+  usage_access_off: "again",
+  notification_listener_off: "again",
+  notifications_off: "again",
+  content_filter_disconnected: "again",
+  private_dns_bypass: "again",
+  // The computer looks every hour.
+  proxy_failed: "again",
+  proxy_disabled: "again",
+
+  setup_complete: "moot",
+  accessibility_restored: "moot",
+  location_restored: "moot",
+  replaced: "moot",
+  block_bypass: "moot",
+  miui_launch_blocked: "moot",
+  protection_screen_opened: "moot",
+  lock_screen_missing: "moot",
+  lock_page_disturbed: "moot",
+  tray_offline_fallback: "moot",
+  restriction_store_write_failed: "moot",
+
+  location_disabled: "lost",
+};
+
+const whilePaused = (type: unknown) =>
+  typeof type === "string" && Object.hasOwn(TAMPER_WHILE_PAUSED, type) ? TAMPER_WHILE_PAUSED[type] : undefined;
+
+/** A device's own `tamper` notice that is taken during a pause. The others are dropped. */
+export const takenWhilePaused = (type: unknown): boolean => ["shown", "kept"].includes(whilePaused(type) ?? "");
 
 /** #2024: such an alert is kept, not shown, during a pause. Its own key leaves room for a real one afterwards. */
 async function heldWhilePaused<T extends RaiseAlertInput>(input: T, db?: AlertStore): Promise<T> {
-  if (input.heldDuringSetup || !HELD_WHILE_PAUSED.has(input.category) || PARENTS_ACTS.has(input.metadata?.type)) return input;
+  if (input.heldDuringSetup || !HELD_WHILE_PAUSED.has(input.category) || whilePaused(input.metadata?.type) === "shown") return input;
   const service = await serviceOf({ familyId: input.familyId }, db);
   if (service?.state !== "paused") return input;
   return { ...input, heldDuringSetup: true, ...(input.dedupeKey ? { dedupeKey: `paused|${service.version}|${input.dedupeKey}` } : {}) };

@@ -1,5 +1,6 @@
 import { execFile } from "node:child_process";
 import { randomUUID } from "node:crypto";
+import { readdirSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 import fastifyJwt from "@fastify/jwt";
@@ -61,8 +62,9 @@ const { prisma } = await import("../src/db.js");
 const { grantEntitlement } = await import("../src/lib/entitlement.js");
 const { enqueueDeviceCommand } = await import("../src/lib/deviceCommands.js");
 const { announceService } = await import("../src/lib/pausedDevices.js");
-const { raiseAlertOnce } = await import("../src/lib/alerts.js");
+const { raiseAlertOnce, TAMPER_WHILE_PAUSED } = await import("../src/lib/alerts.js");
 const { raiseAppUninstalledAlert } = await import("../src/lib/uninstallAlert.js");
+const { runDeviceSilenceCheck } = await import("../src/jobs/deviceSilence.js");
 const { alertMissingPermissionsFromReport } = await import("../src/lib/deviceSetupTransitions.js");
 
 const describeDatabase = databaseUrl ? describe.sequential : describe.skip;
@@ -397,13 +399,13 @@ describeDatabase("a paused family's devices (real Postgres)", () => {
   });
 
   describe("alerts about the protection itself", () => {
+    const agreedLongAgo = () => prisma.consentRecord.updateMany({ where: { childId: child }, data: { grantedAt: ago(30 * DAY) } });
     const silent = () => raiseAlertOnce({ childId: child, familyId: family, deviceId: device, severity: "critical", category: "tamper", title: "Device stopped reporting", body: "B", dedupeKey: "k", metadata: { type: "device_silent" } });
     const shown = () => prisma.alert.count({ where: { familyId: family, heldDuringSetup: false } });
 
     it("are held during a pause, and the same one is raised after it", async () => {
       await pause();
       await silent();
-      await raiseAppUninstalledAlert({ deviceId: device, childId: child, familyId: family, childName: "C", model: "Tab A9", signal: "admin_removed_then_silent", discriminator: "d" });
       expect([await shown(), pushed.mock.calls.length]).toEqual([0, 0]);
       await pause({ state: "running", version: 6 });
       await silent();
@@ -427,6 +429,81 @@ describeDatabase("a paused family's devices (real Postgres)", () => {
       await pause();
       expect((await alert("tamper", { metadata: { type: "unpaired_by_parent_pin" } })).status).toBe(201);
       expect(await shown()).toBe(1);
+    });
+
+    // During a pause the parents read that SOS still works on this phone. Mutants: hold it; hold it under a key of its own.
+    it("tell the parents that OSRA was uninstalled, once, and not again after the pause", async () => {
+      const uninstalled = () => raiseAppUninstalledAlert({ deviceId: device, childId: child, familyId: family, childName: "C", model: "Tab A9", signal: "admin_removed_then_silent", discriminator: "d" });
+      await pause();
+      await uninstalled();
+      expect([await shown(), pushed.mock.calls.length]).toEqual([1, 1]);
+      await uninstalled();
+      await pause({ state: "running", version: 6 });
+      await uninstalled();
+      expect([await shown(), pushed.mock.calls.length]).toEqual([1, 1]);
+    });
+
+    it.each(["device_replaced", "agent_data_cleared"])("tell the parents what happened to a phone although the plan is paused: %s", async (type) => {
+      await pause();
+      await raiseAlertOnce({ childId: child, familyId: family, deviceId: device, severity: "warning", category: "tamper", title: "T", body: "B", metadata: { type }, dedupeKey: type });
+      expect([await shown(), pushed.mock.calls.length]).toEqual([1, 1]);
+    });
+
+    it.each(["protection_removed_for_uninstall", "battery_setting_opened", "parent_pin_locked", "battery_exemption_lost", "precise_location_off", "tray_pipe_create_failed"])(
+      "take from the device what it says only once: %s", async (type) => {
+        await pause();
+        expect((await alert("tamper", { metadata: { type } })).status).toBe(201);
+        expect([await shown(), pushed.mock.calls.length]).toEqual([1, 1]);
+      });
+
+    // Mutants: drop the phone's word that Device admin is off; show it; mark a silent phone offline during the pause.
+    it("find an uninstall during a pause by the phone's last word, which is not shown itself", async () => {
+      await pause();
+      expect((await alert("tamper", { metadata: { type: "device_admin_removed" }, dedupeKey: "a" })).status).toBe(201);
+      expect(await shown()).toBe(0);
+      await agreedLongAgo();
+      await prisma.device.update({ where: { id: device }, data: { lastSeen: ago(90 * MIN) } });
+      await runDeviceSilenceCheck();
+      const rows = await prisma.alert.findMany({ where: { familyId: family, heldDuringSetup: false } });
+      expect(rows.map((row) => (row.metadata as { type: string }).type)).toEqual(["app_uninstalled"]);
+    });
+
+    it("say after the pause that a phone went silent in it, counted from the new start", async () => {
+      await agreedLongAgo();
+      await prisma.device.update({ where: { id: device }, data: { lastSeen: ago(DAY) } });
+      await pause();
+      await runDeviceSilenceCheck();
+      expect(await prisma.alert.count({ where: { familyId: family } })).toBe(0);
+      await pause({ state: "running", version: 6, since: ago(5 * MIN) });
+      await runDeviceSilenceCheck();
+      expect(await shown()).toBe(0);
+      await pause({ state: "running", version: 6, since: ago(90 * MIN) });
+      await runDeviceSilenceCheck();
+      const [row] = await prisma.alert.findMany({ where: { familyId: family } });
+      expect([(row!.metadata as { type: string }).type, row!.heldDuringSetup]).toEqual(["device_silent", false]);
+    });
+
+    it("have a rule for a pause for every type that the phone, the computer and the parents' app know", () => {
+      const root = fileURLToPath(new URL("../../../apps/", import.meta.url));
+      const read = (path: string) => readFileSync(root + path, "utf8");
+      const code = (path: string, ending: string) => readdirSync(root + path, { recursive: true, encoding: "utf8" })
+        .filter((name) => name.endsWith(ending)).map((name) => read(`${path}/${name}`)).join("\n");
+      const all = (text: string, pattern: RegExp) => [...text.matchAll(pattern)].map((found) => found[1]!);
+      const phone = "child-android/app/src/main/java/com/familyshield/agent";
+      const app = /'tamper' => switch \(tamperType\) \{([\s\S]*?)\n\s+_ =>/.exec(read("parent-app/lib/l10n/l10n.dart"))![1]!;
+      const found = {
+        parentApp: all(app, /'([a-z_]+)'/g),
+        android: [
+          ...all(read(`${phone}/security/TamperAlertWorker.kt`), /const val TYPE_[A-Z_]+ = "([a-z_]+)"/g),
+          ...all(read(`${phone}/security/UninstallAlertNotifier.kt`), /const val TYPE_[A-Z_]+ = "([a-z_]+)"/g),
+        ],
+        windows: [
+          ...all(code("agent-desktop/Services", ".cs"), /PostTamperAlert\("([a-z_]+)"/g),
+          ...all(read("agent-desktop/Services/WebFilter/WebFilterService.cs"), /PostTamper\([\s\S]*?, "([a-z_]+)"\)/g),
+        ],
+      };
+      for (const [where, least] of [["parentApp", 30], ["android", 15], ["windows", 5]] as const) expect(found[where].length, where).toBeGreaterThanOrEqual(least);
+      expect([...new Set(Object.values(found).flat())].filter((type) => !Object.hasOwn(TAMPER_WHILE_PAUSED, type))).toEqual([]);
     });
 
     // Mutant: hold every alert of this category, or drop the phone's own report of a new PIN.
