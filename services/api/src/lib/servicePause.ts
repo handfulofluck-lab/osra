@@ -1,0 +1,57 @@
+/**
+ * #2024: the server's word on whether a family's protection is paused because a payment failed. This module alone
+ * changes it. A pause needs the store's own statement that a subscription is on hold or paused. A date that passed, an
+ * answer that is missing or a store that is down never leads to one.
+ */
+import type { FamilyPurchase, Prisma, ServicePause } from "@prisma/client";
+
+type Purchase = Pick<FamilyPurchase, "source" | "status" | "expiresAt" | "lastVerifiedAt" | "storeRefHash">;
+
+/**
+ * Whether this purchase keeps the family protected. The store said "paid" or "grace" last, so it does, also past its
+ * date: a renewal notice may be lost (#815). An admin grant has no store behind it, so its own date counts.
+ */
+function keepsRunning(row: Purchase, now: Date): boolean {
+  if (row.status !== "active" && row.status !== "grace") return false;
+  return row.source !== "grant" || (row.expiresAt !== null && now < row.expiresAt);
+}
+
+/** The purchase that a pause would rest on, or null when the family stays protected. */
+export function holdOf<T extends Purchase>(rows: T[], now: Date): T | null {
+  if (rows.some((row) => keepsRunning(row, now))) return null;
+  const held = rows.filter((row) => row.source !== "grant" && (row.status === "on_hold" || row.status === "paused"));
+  return held.sort((a, b) => b.lastVerifiedAt.getTime() - a.lastVerifiedAt.getTime())[0] ?? null;
+}
+
+const NO_PLAN = { pausesAt: null, warnedAt: null, source: null, storeRefHash: null };
+
+/** Protection starts again, or an announced pause is off. `false` when there was nothing to end. */
+export async function resumeService(tx: Prisma.TransactionClient, familyId: string, now: Date, excusedRef: string | null = null): Promise<boolean> {
+  const row = await tx.servicePause.findUnique({ where: { familyId } });
+  if (!row) return false;
+  await tx.pauseWarning.deleteMany({ where: { familyId } });
+  const paused = row.state === "paused";
+  await tx.servicePause.update({
+    where: { familyId },
+    data: { ...NO_PLAN, excusedRef, ...(paused ? { state: "running", version: { increment: 1 }, since: now } : {}) },
+  });
+  return paused || row.pausesAt !== null;
+}
+
+/** Announce a pause, or move it to a later time. Every parent is warned anew. */
+export async function planPause(tx: Prisma.TransactionClient, familyId: string, hold: Purchase, pausesAt: Date, now: Date): Promise<ServicePause> {
+  const plan = { pausesAt, warnedAt: null, source: hold.source, storeRefHash: hold.storeRefHash };
+  await tx.pauseWarning.deleteMany({ where: { familyId } });
+  return tx.servicePause.upsert({ where: { familyId }, create: { familyId, since: now, ...plan }, update: plan });
+}
+
+/** Begin the announced pause, unless a payment, a new announcement or another server got there first. */
+export async function beginPause(tx: Prisma.TransactionClient, announced: ServicePause, now: Date): Promise<boolean> {
+  const rows = await tx.familyPurchase.findMany({ where: { familyId: announced.familyId } });
+  if (holdOf(rows, now)?.storeRefHash !== announced.storeRefHash) return false;
+  const { count } = await tx.servicePause.updateMany({
+    where: { familyId: announced.familyId, state: "running", version: announced.version, pausesAt: announced.pausesAt, warnedAt: { not: null } },
+    data: { state: "paused", version: { increment: 1 }, since: now, lastPausedAt: now, pausesAt: null },
+  });
+  return count === 1;
+}
