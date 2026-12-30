@@ -96,6 +96,7 @@ function checkLookAgainFiles(files: Iterable<string>) {
   const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
   let lastHash = "";
   let count = 0;
+  let sawBirthDateChanged = false;
   for (const body of files) {
     expect(body).not.toMatch(/971500000009|made-up-sender/);
     const file: import("../src/lib/restoreRecord.js").RecordFile = JSON.parse(body);
@@ -112,11 +113,19 @@ function checkLookAgainFiles(files: Iterable<string>) {
       const { id, subjectId, ...content } = act;
       expect(id).toMatch(uuid);
       expect(subjectId).toMatch(uuid);
+      // #2496: stay right for any birth year, not only 2014 — `birth_date_changed` must carry an empty
+      // detail and no action's detail may hold a birth-date/dob key even with an unrelated value.
+      if (act.kind === "birth_date_changed") {
+        sawBirthDateChanged = true;
+        expect(act.detail).toEqual({});
+      }
+      expect(JSON.stringify(act.detail)).not.toMatch(/"[^"]*(?:birth|dob)[^"]*"\s*:/i);
       return content;
     });
     expect(JSON.stringify({ ...header, acts: payload })).not.toContain("2014");
   }
   expect(count).toBeGreaterThan(0);
+  expect(sawBirthDateChanged).toBe(true);
 }
 
 describe("the look-again privacy check", () => {
@@ -149,6 +158,39 @@ describe("the look-again privacy check", () => {
       expect(() => checkLookAgainFiles([JSON.stringify({ ...file, ...change })])).toThrow();
     },
   );
+
+  // Mutant: drop the `birth_date_changed` presence/empty-detail check or the `/birth|dob/i` key check -> fails.
+  it("rejects a non-date detail on birth_date_changed, a birth-related key on another action, or no birth_date_changed action (#2496)", () => {
+    const otherAct = {
+      id: "cccccccc-cccc-4ccc-8ccc-cccccccccccc",
+      subjectId: "dddddddd-dddd-4ddd-8ddd-dddddddddddd",
+      kind: "contacts_changed",
+      at,
+      detail: {},
+    };
+    expect(() =>
+      checkLookAgainFiles([JSON.stringify({ ...file, acts: [{ ...act, detail: { note: "changed" } }] })]),
+    ).toThrow();
+    expect(() =>
+      checkLookAgainFiles([
+        JSON.stringify({ ...file, acts: [act, { ...otherAct, detail: { dob: "unrelated" } }] }),
+      ]),
+    ).toThrow();
+    expect(() =>
+      checkLookAgainFiles([
+        JSON.stringify({ ...file, acts: [act, { ...otherAct, detail: { nested: { birthMonth: 5 } } }] }),
+      ]),
+    ).toThrow();
+    expect(() => checkLookAgainFiles([JSON.stringify({ ...file, acts: [otherAct] })])).toThrow();
+    for (const detail of [{ year: 2014 }, { nested: [{ id: "2014" }] }]) {
+      expect(() =>
+        checkLookAgainFiles([JSON.stringify({ ...file, acts: [act, { ...otherAct, detail }] })]),
+      ).toThrow();
+    }
+    checkLookAgainFiles([
+      JSON.stringify({ ...file, acts: [act, { ...otherAct, detail: { count: 1 } }] }),
+    ]);
+  });
 });
 
 /** The bucket: outside the database, so a restore doesn't touch it. */

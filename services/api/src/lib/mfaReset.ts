@@ -1,4 +1,5 @@
 import { createHash, randomInt, timingSafeEqual } from "node:crypto";
+import type { Prisma } from "@prisma/client";
 import type { FastifyBaseLogger } from "fastify";
 import { prisma } from "../db.js";
 import { normalizeDigits } from "./digits.js";
@@ -130,12 +131,13 @@ export async function cancelOpenResets(
   parentId: string,
   reason: "signin" | "joined_family",
   log: Pick<FastifyBaseLogger, "warn">,
+  db: Prisma.TransactionClient = prisma,
 ): Promise<void> {
   const where = { parentId, state: { in: [...OPEN_RESET_STATES] } };
   // #305 review: a cancelled request must not keep a live code on the child's phone for its
   // remaining 10 minutes. The ids are read first because `updateMany` does not return them.
-  const open = (await prisma.mfaResetRequest.findMany({ where, select: { id: true } })) ?? [];
-  await prisma.mfaResetRequest.updateMany({
+  const open = (await db.mfaResetRequest.findMany({ where, select: { id: true } })) ?? [];
+  await db.mfaResetRequest.updateMany({
     where,
     data: { state: "cancelled_by_signin", cancelledReason: reason, outcomeAt: new Date() },
   });
