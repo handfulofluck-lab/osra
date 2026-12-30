@@ -124,7 +124,8 @@ minute shows that the record goes on.
   bucket and never writes into another one.
 - *Replay.* `node dist/scripts/restore-replay.js check --lost-at <time>` counts the acts by kind. After a person compared
   them, `replay` with `--acts <number> --by <who>` does them again in order. It also ends every waiting command, link, code,
-  invitation, pairing, running reset and waiting deletion of a family, and marks summaries and digests from before the loss as sent. It can be repeated
+  invitation, pairing, running reset and waiting deletion of a family, and marks summaries and digests from before the loss as sent.
+  Every running store plan is due at once for the question of §15 (#815), because the backup can't know that the store ended it. It can be repeated
   after an interruption.
 - *Age rules.* `check` and `replay` print whether they apply where the command runs. Protection a parent ended stays ended only
   where they do, so it runs with the live server's own task settings. Each child whose protection this record
@@ -984,8 +985,18 @@ Play access (#685) uses no Google key: the API signs a `GetCallerIdentity` reque
 checks it with AWS and lets that one role act as one service account, for one hour, for the Play Developer API
 only. A missing setting or a refusal at any step answers 503 and changes no plan.
 
+Every Google renewal has its own order under one purchase token, and a refund notice names the order. The row's
+period is Play's latest successful order. A refund of that order ends the plan and is remembered for that order, so a
+later paid month gives the plan again. For an earlier order the refund is only remembered and Play's current state is
+applied. If Play cannot be asked the plan stays on, the answer is 503 so Google sends the notice
+again, and `unanswered_refunds` keeps the SHA-256 of the purchase and of the order, the refund's time, the first try and the number of
+tries. The hourly re-check asks Play again with doubling gaps, from an hour to a day, inside its 100 an hour. The record
+goes only when the answer is applied. After 24 hours one line an hour, `billing.refund_unanswered`, gives the count and
+rings an alarm, also while the re-check is switched off. When no order can be compared,
+the refund ends the plan. Play names no period start, so between two orders the newer message wins.
+
 App Store messages (#621) prove themselves by Apple's signature, checked with Apple's own library against a
-pinned Apple root, the bundle id and the app id; the server holds no Apple credential and makes no call to
+pinned Apple root, the bundle id and the app id; this needs no Apple credential and no call to
 Apple. Certificate revocation is not checked online. A purchase binds to a family only by `appAccountToken`,
 which is `store_account_id` written as a UUID. Billing retry after store grace is `on_hold`. Apple keeps one
 purchase id for life, so a refund is remembered per paid period: refunding an earlier month leaves a later paid
@@ -1002,7 +1013,7 @@ that state, including after expiry, but only until `expires_at + 67 days`: the s
 60-day recovery limit plus 7 days for a late push. Past that lost-push ceiling the row is ineligible
 and one structured warning carries family id, source and hashed reference, never the raw token. The
 warning is emitted per `entitlement()` read past the ceiling, so the metric counts reads, not unique rows;
-once-per-row alerting belongs to #815. `expired` ends eligibility at the earlier of store expiry and the
+a metric counts the rows the re-check below could not resolve. `expired` ends eligibility at the earlier of store expiry and the
 effective verification time; `revoked` and `refunded` end at their effective time. Once `ended_at` exists
 it only ever moves earlier. Among eligible rows,
 latest expiry wins, then latest verification. A null expiry is ineligible and logged without a store
@@ -1010,6 +1021,18 @@ reference: there is no lifetime plan. When eligibility ends,
 `requirePlan` and the agent rule projection wait until the next family-local 10:00 before refusing
 premium enforcement; the response still reports the store's expiry. A premium route answers exactly
 `402 { error: "plan_required" }`.
+
+**Asking the store again (#815).** With `PLAY_RECHECK_ENABLED=true` the server asks Google, and with
+`APPLE_RECHECK_ENABLED=true` and a key it asks Apple, about a purchase that
+should have renewed, recovered or ended and was not heard of: first after 1 hour, then with doubling gaps up to a
+day, at most 100 purchases an hour. It stops 100 days after the paid time or the store's last news, whichever is
+later, and news starts the gaps again at 1 hour; an answer that repeats what is known is not news. A refund during
+a paid period whose notice was lost is not found this way, because no check is due before the paid time passes. It also asks about a purchase another family's purchase replaced.
+The answer goes through the same rules as a notice, dated from before the question, so a newer notice wins. No
+answer, a refusal, "not found" or a reference that does not open changes nothing and counts as unresolved. For
+this, `store_ref_enc` keeps the reference encrypted beside its hash; it is never logged, returned or used to find a
+row, and it is refused unless its hash equals the row's. Apple's answer counts only through the signed transaction
+and renewal inside it, and only for the purchase asked about. One store being down does not hold up the other.
 
 `PREMIUM_FEATURES` is the sole feature table and starts empty until maintainer decision M3. Agent rule
 reads, rule-sync publication and parent-write fan-out omit listed fields when enforcement has lapsed;

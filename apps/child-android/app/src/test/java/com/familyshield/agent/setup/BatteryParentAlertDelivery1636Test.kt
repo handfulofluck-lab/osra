@@ -20,6 +20,8 @@ class BatteryParentAlertDelivery1636Test {
     private class FakePhone : BatteryEpisodeIo {
         var exempt: Boolean? = false
         var attested: Boolean? = false
+        /** `null`: the read throws. The rows from before #1636's new rule leave this at "not allowed". */
+        var autostart: Boolean? = false
         var isPaired: Boolean? = true
         var setup: Boolean? = true
         var observed: Boolean? = false
@@ -32,6 +34,9 @@ class BatteryParentAlertDelivery1636Test {
         var killedBeforeAlert = false
         var serverAccepts = true
         var postedByOlderBuild: Long? = null
+        var updatedAt: Long? = null
+        var updateTimeUnreadable = false
+        val logs = mutableListOf<String>()
 
         val steps = mutableListOf<String>()
         val attempts = mutableListOf<Long>()
@@ -55,6 +60,7 @@ class BatteryParentAlertDelivery1636Test {
 
         override fun exemptNow() = read("exempt", read(exempt))
         override fun powerKeeperAttested() = read("attested", attested)
+        override fun autostartAllowed() = autostart ?: error("autostart unreadable")
         override suspend fun paired() = read("paired", isPaired)
         override suspend fun setupComplete() = read("setup", setup)
         override suspend fun observedExemptBefore() = read("observed", observed)
@@ -83,7 +89,8 @@ class BatteryParentAlertDelivery1636Test {
                 stored = stored?.copy(alertDelivered = true)
             }
         }
-        override fun log(line: String) = Unit
+        override fun lastUpdateAtMs() = if (updateTimeUnreadable) error("no package info") else updatedAt
+        override fun log(line: String) { logs += line }
     }
 
     private val phone = FakePhone()
@@ -109,6 +116,80 @@ class BatteryParentAlertDelivery1636Test {
         assertEquals(BatteryExemptionVerdict.ATTESTED, sample())
         repeat(3) { sample() }
         assertEquals(emptyList<String>(), phone.steps)
+    }
+
+    @Test
+    fun aConfirmedFamilyIsNotWarnedWhenAndroidsListFollowsTheWebFilter() {
+        // Redmi log: on the list about a second after the filter disconnects, off it a second after it connects.
+        phone.attested = true
+        phone.autostart = true
+        repeat(5) {
+            phone.exempt = true
+            sample()
+            phone.exempt = false
+            repeat(3) { sample() }
+        }
+        assertEquals(true, phone.observed)
+        assertEquals(0, phone.notices)
+        assertEquals(emptyList<Long>(), phone.attempts)
+    }
+
+    @Test
+    fun aWarningAnEarlierBuildGaveAConfirmedFamilyIsWithdrawnAndNothingMoreIsSent() {
+        for (delivered in listOf(false, true)) for (observedBefore in listOf(false, true)) {
+            val upgraded = FakePhone().apply {
+                attested = true
+                autostart = true
+                observed = observedBefore
+                logged = true
+                stored = BatteryEpisode(true, 900L, delivered)
+            }
+            repeat(3) {
+                runBlocking { BatteryEpisodeRunner(upgraded) { 5_000L }.run(BatteryExemptionWatchdog.REASON_HEALTH_SAMPLE) }
+            }
+            assertEquals(listOf("cancel"), upgraded.steps)
+            assertEquals(BatteryEpisode(), upgraded.stored)
+        }
+    }
+
+    @Test
+    fun aConfirmedFamilyWithAutostartDeniedOrUnreadableIsToldAsBefore() {
+        for (autostart in listOf(false, null)) {
+            val denied = FakePhone().apply {
+                attested = true
+                this.autostart = autostart
+                exempt = true
+            }
+            var clock = 1_000L
+            fun read() = runBlocking {
+                clock += 1_000L
+                BatteryEpisodeRunner(denied) { clock }.run(BatteryExemptionWatchdog.REASON_HEALTH_SAMPLE)
+            }
+            read()
+            denied.exempt = false
+            assertEquals(BatteryExemptionVerdict.DROPPED, read())
+            repeat(3) { read() }
+            assertEquals("autostart=$autostart", 1, denied.notices)
+            assertEquals("autostart=$autostart", 1, denied.parentAlerts.size)
+        }
+    }
+
+    @Test
+    fun aConfirmedFamilyIsOwedNoAlertOnlyWhileAutostartIsAllowed() {
+        for (autostart in listOf(true, false)) {
+            assertEquals(
+                !autostart,
+                BatteryExemptionWatch.parentAlertOutstanding(
+                    observedExemptBefore = true,
+                    androidExemptNow = false,
+                    episode = BatteryEpisode(true, 900L, false),
+                    paired = true,
+                    setupComplete = true,
+                    powerKeeperAttested = true,
+                    autostartAllowed = autostart,
+                ),
+            )
+        }
     }
 
     @Test
@@ -213,11 +294,11 @@ class BatteryParentAlertDelivery1636Test {
                 val label = "$name throws=$throws"
                 val fake = FakePhone().apply { start(); broken = name; breakByThrowing = throws }
                 val before = fake.state()
-                val verdict = runBlocking { BatteryEpisodeRunner(fake) { 5_000L }.run("test") }
+                val verdict = runBlocking { BatteryEpisodeRunner(fake) { 5_000L }.run(BatteryExemptionWatchdog.REASON_HEALTH_SAMPLE) }
                 assertEquals(label, BatteryExemptionVerdict.UNKNOWN, verdict)
                 assertEquals("$label changed something", before, fake.state())
                 fake.broken = null
-                runBlocking { BatteryEpisodeRunner(fake) { 6_000L }.run("test") }
+                runBlocking { BatteryEpisodeRunner(fake) { 6_000L }.run(BatteryExemptionWatchdog.REASON_HEALTH_SAMPLE) }
                 check(label, fake)
             }
         }
@@ -270,11 +351,11 @@ class BatteryParentAlertDelivery1636Test {
                 broken = "posted"
             }
             val before = fake.state()
-            val verdict = runBlocking { BatteryEpisodeRunner(fake) { 5_000L }.run("test") }
+            val verdict = runBlocking { BatteryEpisodeRunner(fake) { 5_000L }.run(BatteryExemptionWatchdog.REASON_HEALTH_SAMPLE) }
             assertEquals(label, BatteryExemptionVerdict.UNKNOWN, verdict)
             assertEquals("$label changed something", before, fake.state())
             fake.broken = null
-            runBlocking { BatteryEpisodeRunner(fake) { 6_000L }.run("test") }
+            runBlocking { BatteryEpisodeRunner(fake) { 6_000L }.run(BatteryExemptionWatchdog.REASON_HEALTH_SAMPLE) }
             assertEquals(label, if (posted == null) listOf(6_000L) else emptyList(), fake.attempts)
             assertEquals(label, BatteryEpisode(true, posted ?: 6_000L, true), fake.stored)
         }
@@ -284,7 +365,7 @@ class BatteryParentAlertDelivery1636Test {
     fun theOlderBuildsAlertIsLookedUpOnlyWhenAnAlertWithoutAnInstantIsOwed() {
         fun lookups(start: FakePhone.() -> Unit): Int {
             val fake = FakePhone().apply(start)
-            runBlocking { BatteryEpisodeRunner(fake) { 5_000L }.run("test") }
+            runBlocking { BatteryEpisodeRunner(fake) { 5_000L }.run(BatteryExemptionWatchdog.REASON_HEALTH_SAMPLE) }
             return fake.postedLookups
         }
         assertEquals(1, lookups { stored = BatteryEpisode(noticeShown = true) })
@@ -321,6 +402,81 @@ class BatteryParentAlertDelivery1636Test {
         phone.writesFail = false
         sample()
         assertEquals(listOf("save", "notice", "alert"), phone.steps)
+    }
+
+    private val minute = 60_000L
+
+    /** MIUI's update: exempt for the first reads, gone seconds later. */
+    private fun updateWithFlicker() {
+        phone.updatedAt = now
+        phone.exempt = true
+        sample(BatteryExemptionWatchdog.REASON_PACKAGE_REPLACED)
+        sample()
+        phone.exempt = false
+        sample()
+    }
+
+    @Test
+    fun theFlickerDuringAnUpdateDoesNotWarnAnAttestedFamily() {
+        phone.attested = true
+        repeat(3) { updateWithFlicker(); now += 60 * minute; sample() }
+        assertEquals(emptyList<String>(), phone.steps)
+        assertEquals("never recorded as seen exempt", false, phone.observed)
+    }
+
+    @Test
+    fun theFlickerDuringAnUpdateDoesNotRepeatAWarningAlreadyGiven() {
+        sample()
+        assertEquals(listOf("save", "notice", "alert"), phone.steps)
+        updateWithFlicker()
+        assertEquals("not withdrawn and not repeated", listOf("save", "notice", "alert"), phone.steps)
+    }
+
+    @Test
+    fun aRealLossAnHourAfterAnUpdateStillWarnsOnce() {
+        phone.attested = true
+        phone.exempt = true
+        phone.updatedAt = now
+        sample(BatteryExemptionWatchdog.REASON_PACKAGE_REPLACED)
+        now += 20 * minute
+        assertEquals(BatteryExemptionVerdict.HELD, sample())
+        now += 40 * minute
+        phone.exempt = false
+        repeat(3) { sample() }
+        assertEquals(1, phone.notices)
+        assertEquals(1, phone.parentAlerts.size)
+    }
+
+    @Test
+    fun aLossByTheUpdateItselfIsToldAtOnce() {
+        phone.exempt = true
+        sample()
+        phone.updatedAt = now
+        phone.exempt = false
+        assertEquals(BatteryExemptionVerdict.DROPPED, sample(BatteryExemptionWatchdog.REASON_PACKAGE_REPLACED))
+        assertEquals(1, phone.notices)
+    }
+
+    @Test
+    fun onlyARegularSampleFifteenMinutesAfterAnUpdateCountsAsHeld() {
+        val wait = BatteryExemptionWatch.SETTLE_AFTER_UPDATE_MS
+        assertFalse(BatteryExemptionWatch.heldReadCounts(true, lastUpdateAtMs = 1_000L, nowMs = 1_000L + wait - 1))
+        assertTrue(BatteryExemptionWatch.heldReadCounts(true, lastUpdateAtMs = 1_000L, nowMs = 1_000L + wait))
+        assertFalse("boot and update events", BatteryExemptionWatch.heldReadCounts(false, 1_000L, 1_000L + 10 * wait))
+        assertTrue("never updated", BatteryExemptionWatch.heldReadCounts(true, null, 5L))
+        assertTrue("clock set back", BatteryExemptionWatch.heldReadCounts(true, 10_000L, 5_000L))
+    }
+
+    @Test
+    fun anUnbelievedReadIsNamedInTheLogAndAnUnreadableUpdateTimeIsNotBelieved() {
+        phone.exempt = true
+        phone.updateTimeUnreadable = true
+        assertEquals(BatteryExemptionVerdict.UNKNOWN, sample())
+        assertEquals(
+            listOf("battery_exemption verdict=unknown reason=health_sample exempt_read=unsettled"),
+            phone.logs,
+        )
+        assertEquals(false, phone.observed)
     }
 
     @Test

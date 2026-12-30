@@ -2080,5 +2080,6 @@
   "alertAfterRestoreBirthDates": "Tarikh lahir: adakah masih betul untuk setiap anak?",
   "alertAfterRestoreDevices": "Peranti: jika anda menyambungkan peranti dalam tempoh tersebut, sambungkannya semula. Buka halaman anak anda dan ketik Gandingkan peranti.",
   "alertAfterRestoreTime": "{time} ({zone})",
-  "alertAfterRestoreButton": "Semak tetapan"
+  "alertAfterRestoreButton": "Semak tetapan",
+  "deleteAccountStillBilled": "Memadamkan akaun tidak membatalkan langganan anda. Batalkan dahulu di {store}, atau anda akan terus dicaj."
 }
