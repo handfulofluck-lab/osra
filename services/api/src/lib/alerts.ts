@@ -4,6 +4,7 @@ import { prisma } from "../db.js";
 import { publishFamilyEvent } from "../realtime/gateway.js";
 import { notifyParentsOfAlert } from "./push/notify.js";
 import { dispatchSosOutOfBandChannels, initialSosMetadata } from "./sosDelivery.js";
+import { serviceOf } from "./servicePause.js";
 import { SUGGESTIVE_SITE_CATEGORY } from "./siteNames.js";
 
 /**
@@ -265,6 +266,22 @@ function metadataWithAlertBody(input: RaiseAlertInput): Record<string, unknown> 
   };
 }
 
+/** Alerts about the state of a device's protection. While it is paused they would report what the parents were told. */
+const HELD_WHILE_PAUSED = new Set(["tamper", "device_restarted", "update_declined"]);
+
+/** What a parent did, or has to hear whatever the plan says: never held. */
+const PARENTS_ACTS: ReadonlySet<unknown> = new Set([
+  "unpaired_by_parent_pin", "parent_pin_set", "unlocked_by_parent_pin", "protection_ended", "protection_on_again", "consent_withdrawn", "time_zone_check",
+]);
+
+/** #2024: such an alert is kept, not shown, during a pause. Its own key leaves room for a real one afterwards. */
+async function heldWhilePaused<T extends RaiseAlertInput>(input: T, db?: AlertStore): Promise<T> {
+  if (input.heldDuringSetup || !HELD_WHILE_PAUSED.has(input.category) || PARENTS_ACTS.has(input.metadata?.type)) return input;
+  const service = await serviceOf({ familyId: input.familyId }, db);
+  if (service?.state !== "paused") return input;
+  return { ...input, heldDuringSetup: true, ...(input.dedupeKey ? { dedupeKey: `paused|${service.version}|${input.dedupeKey}` } : {}) };
+}
+
 /** A unique-constraint violation from Prisma (`P2002`), without importing the client's error class. */
 function isUniqueViolation(e: unknown): boolean {
   return typeof e === "object" && e !== null && (e as { code?: string }).code === "P2002";
@@ -321,8 +338,9 @@ async function applyAttemptCount(existing: Alert, input: RaiseAlertInput): Promi
  * refresh.
  */
 export async function raiseAlertOnce(
-  input: RaiseAlertInput,
+  raised: RaiseAlertInput,
 ): Promise<{ alert: Alert; deduplicated: boolean }> {
+  const input = await heldWhilePaused(raised);
   const baseMetadata = metadataWithAlertBody(input);
   const metadata =
     input.category === "sos" && !input.heldDuringSetup ? initialSosMetadata(baseMetadata) : baseMetadata;
@@ -388,7 +406,7 @@ export async function raiseAlertOnce(
 }
 
 /** The alert table on either the shared client or an interactive transaction's client. */
-export type AlertStore = Pick<Prisma.TransactionClient, "alert">;
+export type AlertStore = Pick<Prisma.TransactionClient, "alert" | "servicePause">;
 
 export interface StoredAlert {
   alert: Alert;
@@ -435,7 +453,8 @@ export function newAlertDispatch(input: RaiseAlertInput, alert: Alert): () => Pr
  * it aborts the transaction); callers that hold the row lock never race on their own key. Aggregate counts
  * (#227) are not supported here.
  */
-export async function storeAlertOnce(input: RaiseAlertInput, db: AlertStore): Promise<StoredAlert> {
+export async function storeAlertOnce(raised: RaiseAlertInput, db: AlertStore): Promise<StoredAlert> {
+  const input = await heldWhilePaused(raised, db);
   if (input.attemptCount != null) throw new Error("storeAlertOnce does not apply aggregate counts");
   const baseMetadata = metadataWithAlertBody(input);
   const metadata =

@@ -55,6 +55,7 @@ import { hasReadableHelpRequests } from "../lib/helpRequests.js";
 import { blockSiteFromAlert, emptyBlockSiteSchema } from "../lib/suggestiveSite.js";
 import { callTextListOn, isCallOrTextContactAlert } from "../lib/callTextList.js";
 import { callAndTextListOpen } from "../lib/marketGate.js";
+import { isPaused } from "../lib/servicePause.js";
 
 /** Alert `metadata.type`: the first parent PIN was set on a phone that was connected before. Only the phone sends it. */
 const PARENT_PIN_SET = "parent_pin_set";
@@ -604,6 +605,11 @@ export async function alertsRoutes(app: FastifyInstance) {
         return reply.code(403).send({ error: CONSENT_PERIOD_ENDED });
       }
     }
+    // #2024: SOS goes first and never asks about the plan, not even whether it is paused. Ringing and what was done with
+    // the parent PIN are the parents' own acts. The rest is dropped with a success, so an older app does not send it later.
+    const always = category === "sos" || category === "ring" ||
+      metadata.type === PROTECTION_REMOVED_REASON_UNPAIRED_BY_PARENT_PIN || metadata.type === PARENT_PIN_SET;
+    if (!always && (await isPaused({ familyId: child.familyId }))) return reply.code(200).send({ dropped: "service_paused" });
 
     const effectiveDeviceId = deviceId ?? auth.device?.id;
     let acceptedMetadata = metadata;
