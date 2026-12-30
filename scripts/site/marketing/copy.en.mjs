@@ -45,7 +45,7 @@ export default {
       { time: "07:50", title: "Maya arrives at school", text: "You get a place alert. No need to call and ask.", who: "you" },
       { time: "15:10", title: "Friends, games, videos", text: "Free time is hers. OSRA stays in the background.", who: "child" },
       { time: "19:20", title: "“Can I have 30 more minutes?”", text: "She asks from her phone. You answer from yours, in one tap.", who: "both" },
-      { time: "21:00", title: "Bedtime", text: "Her apps close until morning. Emergency calls still work.", who: "both" },
+      { time: "21:00", title: "Bedtime", text: "Her apps close until morning.", who: "both" },
     ],
   },
 
@@ -80,7 +80,7 @@ export default {
     h2: "One app for the whole family's rules",
     lede: "Set them from your phone. Change them whenever life changes.",
     rules: { title: "Rules that follow your week", text: "Daily limits, bedtime, school hours and routines such as homework. Each has its own times, and each can be switched off.", alt: "The Edit rules screen: daily limit, bedtime, school hours, web filter, apps and routines." },
-    web: { title: "A safer web from day one", text: "Site categories, single sites, SafeSearch and YouTube Restricted Mode. The filter runs on your child's phone.", alt: "The Web filter screen, with 13 recommended categories blocked." },
+    web: { title: "A safer web from day one", text: "On Android: site categories, single sites, SafeSearch and YouTube Restricted Mode. The filter runs on your child's phone.", alt: "The Web filter screen, with 13 recommended categories blocked." },
     small: [
       { icon: "bolt", title: "Act in the moment", text: "Give extra time, pause the internet, lock the phone or make it ring, and see when the phone confirms it." },
       { icon: "apps", title: "App by app", text: "Block one, limit one, or keep one always open. You hear about it when a new app is installed." },
