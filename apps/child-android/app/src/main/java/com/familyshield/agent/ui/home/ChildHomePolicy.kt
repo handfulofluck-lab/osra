@@ -96,10 +96,11 @@ object ChildHomePolicy {
 
     /**
      * [label] with its [name] shortened until it [fits]. The words around the name always stay whole, in every
-     * language's order: a child must still read "SOS". When nothing fits, the whole label.
+     * language's order: a child must still read "SOS". When nothing fits, the shortest name, so the button grows as little as it can.
      */
     fun sosLabelThatFits(label: String, name: String, fits: (String) -> Boolean): String {
         if (name.isEmpty() || name !in label || fits(label)) return label
+        var shortest = label
         for (length in name.length - 1 downTo 1) {
             if (name[length - 1].isHighSurrogate()) continue
             val cut = name.take(length).trimEnd()
@@ -107,8 +108,9 @@ object ChildHomePolicy {
             val open = cut.count { it in ISOLATE_STARTS } - cut.count { it == ISOLATE_END }
             val shorter = label.replace(name, cut + "…" + ISOLATE_END.toString().repeat(open.coerceAtLeast(0)))
             if (fits(shorter)) return shorter
+            if (cut.any(Char::isLetterOrDigit)) shortest = shorter
         }
-        return label
+        return shortest
     }
 
     private const val ISOLATE_STARTS = "\u2066\u2067\u2068"
