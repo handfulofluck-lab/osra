@@ -447,7 +447,8 @@ export function impostors(name, text) {
   text.split(/\r?\n/).forEach((line, i) => {
     const l = line.replace(/(^|\s)#.*$/, "");
     if (name !== "daily-full-tests.yml" && /["']?\bactions\b["']?\s*:\s*["']?write\b/i.test(l)) out.push(`${name}:${i + 1}: only daily-full-tests.yml may start workflows`);
-    if (name === "full-tests-report.yml") return;
+    // `write-all` holds the right to start workflows, so nobody gets it, these two included.
+    if (name === "full-tests-report.yml") { if (/\bwrite-all\b/i.test(l)) out.push(`${name}:${i + 1}: write-all gives more than checks`); return; }
     if (/["']?\b(checks|statuses)\b["']?\s*:\s*["']?write\b/i.test(l) || /\bwrite-all\b/i.test(l)) out.push(`${name}:${i + 1}: only full-tests-report.yml may write checks or statuses`);
     if (/(^|[^\w/.-])full-tests(?![\w.-])/i.test(l)) out.push(`${name}:${i + 1}: the name full-tests belongs to full-tests-report.yml`);
   });
@@ -856,6 +857,8 @@ cat "${dir}/log"
     ["reading checks, a comment and longer names are fine", String(hits("permissions:\n  checks: read # checks: write\n# full-tests\n  daily-full-tests:\n    run: node scripts/full-tests.mjs")), "0"],
     ["another workflow may start workflows", String(hits("permissions:\n  actions: write\n")), "1"],
     ["the report may not either", String(hits("permissions: { actions: write, checks: write }", "full-tests-report.yml")), "1"],
+    ["the report with every right", String(hits("permissions: write-all", "full-tests-report.yml")), "1"],
+    ["the nightly start with every right", String(hits("permissions: write-all", "daily-full-tests.yml")), "1"],
     ["the nightly start may, and nothing else", String(hits("actions: write\nchecks: write", "daily-full-tests.yml")), "1"],
     ["reading runs is fine", String(hits("  actions: read")), "0"],
     ["the report itself may", String(hits("checks: write", "full-tests-report.yml")), "0"],

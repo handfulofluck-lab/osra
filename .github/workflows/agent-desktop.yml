@@ -32,6 +32,9 @@ on:
     - cron: "11 2 * * 1"
   workflow_dispatch:
 
+permissions:
+  contents: read
+
 concurrency:
   group: agent-desktop-${{ github.event_name }}-${{ github.ref }}
   cancel-in-progress: true

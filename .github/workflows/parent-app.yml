@@ -50,6 +50,9 @@ on:
         default: false
         type: boolean
 
+permissions:
+  contents: read
+
 # A push to main gets a group of its own, so it is never cancelled and never replaced while it waits.
 # `plan` decides from that push's own `before..HEAD`, so a cancelled push's iOS inputs would not be
 # seen again until the weekly run: on 2026-10-24 the merge of #354 cancelled the run for #362's merge,

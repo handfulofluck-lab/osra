@@ -7,13 +7,15 @@
  *   - the pull request is open, goes to main and comes from a branch of this repository;
  *   - the newest run of that head was a short one, not older than TWO_DAYS (one missed night is made up for);
  *   - no full run of that head stands beside it: green, red, waiting or going. A red one isn't repeated, a cancelled
- *     one is.
+ *     one is, as long as a short run stands beside it. A push that was full itself and was cancelled is not started
+ *     again: the merge check stops that head.
  * If the first job of a run failed, nothing was tested. That is reported and turns this run red, but isn't repeated.
  * So a branch nobody pushed to costs nothing, and the same head is never tested twice.
  *
+ * GitHub runs the branch's own copy of the workflow, so a start needs a copy equal to main's. Otherwise the log says
+ * "join main first", which the merge needs anyway.
  * It passes no input and never starts on main. `--check` (workflow-lint) proves that such a start can't publish: every
  * job of the four workflows that may write or publish asks for main itself, so the publication hold doesn't matter.
- * A branch that changes one of the four workflows had a full run at its push, so its own copy is never started here.
  *
  * Usage: node scripts/daily-full-tests.mjs [--dry-run] | --selftest | --check
  */
@@ -51,6 +53,9 @@ const MAIN = "github.ref == 'refs/heads/main'";
 /** Jobs that could write or publish when a workflow is started on a branch. */
 export function canPublish(workflow, text) {
   const { before, jobs } = pieces(text), out = [];
+  // The token's rights are the real lock. The text search below is only a second net: it doesn't see every call.
+  // Without a block of its own a workflow gets whatever the repository's setting says, and no file shows that.
+  if (!before.some((l) => /^permissions:/.test(l))) out.push(`${workflow}: no permissions block at the top, so the repository's setting decides`);
   const writes = (lines) => lines.some((l) => /:\s*["']?write\b|write-all/.test(l.replace(/\s#.*$/, "")));
   if (writes(before)) out.push(`${workflow}: the whole workflow may write`);
   for (const [key, job] of Object.entries(jobs)) {
@@ -63,6 +68,10 @@ export function canPublish(workflow, text) {
   }
   return out;
 }
+
+/** GitHub starts the branch's own copy of a workflow. Only one equal to main's is what `--check` has read. */
+export const sameCopy = (branch, main) => Boolean(branch) && branch === main;
+const blob = (repo, workflow, ref) => { try { return api(`repos/${repo}/contents/.github/workflows/${workflow}?ref=${ref}`).sha; } catch (e) { if (/HTTP 404/.test(`${e.stderr ?? ""}${e.message}`)) return null; throw e; } };
 
 const api = (...args) => { const out = execFileSync("gh", ["api", ...args], { encoding: "utf8", maxBuffer: 1 << 28 }); return out.trim() ? JSON.parse(out) : null; };
 function pages(path, pick = (x) => x) {
@@ -83,7 +92,8 @@ function main(dry) {
   const pulls = pages(`repos/${repo}/pulls?state=open&base=main&sort=updated&direction=desc`)
     .filter((p) => p.head.repo?.full_name === repo && p.head.ref !== "main" && Date.parse(p.updated_at) > Date.now() - TWO_DAYS);
   const start = [], seen = new Set();
-  let unread = 0, broken = 0;
+  let unread = 0, broken = 0, behind = 0;
+  const mainCopy = Object.fromEntries(Object.keys(table).map((w) => [w, blob(repo, w, "main")]));
   for (const p of pulls) {
     if (seen.has(p.head.sha)) continue; // two pull requests from one head
     seen.add(p.head.sha);
@@ -96,11 +106,12 @@ function main(dry) {
         for (const r of runs) r.jobs = pages(`repos/${repo}/actions/runs/${r.id}/jobs?filter=latest`, (x) => x.jobs).map((j) => ({ name: j.name, conclusion: j.conclusion }));
         const answer = missing(runs, entry, Date.now());
         if (answer === "plan") { broken += 1; console.log(`::error::#${p.number}, ${workflow}: the first job failed, so nothing was tested. Look at its log`); }
+        else if (answer && !sameCopy(blob(repo, workflow, p.head.sha), mainCopy[workflow])) { behind += 1; console.log(`::notice::#${p.number}, ${workflow}: not started, its copy of the workflow differs from main's. Join main first`); }
         else if (answer) start.push({ workflow, ref: p.head.ref, number: p.number });
       }
     } catch (e) { unread += 1; console.log(`::warning::#${p.number}: can't read its runs (${String(e.message).split("\n")[0]})`); }
   }
-  console.log(`${pulls.length} open pull request(s) changed since the night before last, ${start.length} full run(s) missing`);
+  console.log(`${pulls.length} open pull request(s) changed since the night before last, ${start.length} full run(s) missing, ${behind} more only after joining main`);
   let failed = 0;
   for (const s of start.slice(0, MOST)) {
     console.log(`${dry ? "would start" : "start"} ${s.workflow} on ${s.ref} (#${s.number})`);
@@ -137,10 +148,14 @@ function selftest() {
     ["one night was missed", missing([run("success", { createdAt: "2026-12-29T12:00:00Z" })], entry, now), true],
   ];
   const real = (w) => readFileSync(join(ROOT, ".github/workflows", w), "utf8");
-  const android = real("child-android.yml"), job = (body) => canPublish("x.yml", `on: push\njobs:\n  a:\n${body}`).length;
+  const android = real("child-android.yml"), job = (body) => canPublish("x.yml", `on: push\npermissions:\n  contents: read\njobs:\n  a:\n${body}`).length;
   const drop = (a) => { if (!android.includes(a)) throw new Error(`not in child-android.yml: ${a}`); return canPublish("child-android.yml", android.replace(a, "")).length; };
   cases.push(
     ["a start passes the branch and no input", startCall("o/r", "x.yml", "a/b").join(" "), "-X POST repos/o/r/actions/workflows/x.yml/dispatches -f ref=a/b"],
+    ["the branch has main's copy of the workflow", sameCopy("a1", "a1"), true],
+    ["the branch has another copy", sameCopy("a1", "b2"), false],
+    ["the branch has no such workflow", sameCopy(null, null), false],
+    ["a workflow without a permissions block", canPublish("x.yml", "on: push\njobs:\n  a:\n    steps:\n      - run: x\n").length, 1],
     ["publishing no longer asks for main", drop("if: github.ref == 'refs/heads/main' && github.event_name == 'push' && "), 1],
     ["promoting no longer asks for main", drop("if: github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' && "), 1],
     ["the publication hold is gone", canPublish("child-android.yml", android.replaceAll(" && needs.publish-hold.outputs.active == 'false'", "")).length, 0],
