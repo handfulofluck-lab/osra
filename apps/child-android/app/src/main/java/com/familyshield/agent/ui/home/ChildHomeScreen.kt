@@ -168,6 +168,8 @@ data class ChildHomeCopy(
     val requestSendLabel: String,
     val requestSendingLabel: String,
     val requestWaitingLabel: String,
+    /** Under the third step of the request until the answer brings its own words. */
+    val requestAnswerLabel: String = "",
     val requestsDisabledLine: String,
     val requestFailedLine: String = "",
     val messagesHeaderTitle: String,
@@ -453,26 +455,7 @@ fun ChildHomeScreen(
                             color = palette.muted,
                         )
                     } else {
-                        copy.activityItems.forEach { item ->
-                            Row(
-                                // TalkBack reads an app together with its time.
-                                modifier = Modifier.fillMaxWidth().semantics(mergeDescendants = true) {},
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                Text(
-                                    text = item.appName,
-                                    modifier = Modifier.weight(1f).padding(end = spaces.sm),
-                                    style = MaterialTheme.typography.bodyMedium.copy(textDirection = TextDirection.Unspecified),
-                                    color = palette.ink,
-                                )
-                                Text(
-                                    text = item.durationText,
-                                    style = MaterialTheme.typography.bodySmall.copy(textDirection = TextDirection.Unspecified),
-                                    color = palette.muted,
-                                )
-                            }
-                        }
+                        copy.activityItems.forEach { item -> ActivityRow(item, stacked = fontScale >= LARGE_TEXT_SCALE) }
                     }
                 }
             },
@@ -922,7 +905,7 @@ private fun RequestsTabContent(
             sentLabel = if (timeAnswer != null) answeredSentLine else copy.pendingSentLine,
             waitingLabel = copy.requestWaitingLabel,
             answered = timeAnswer != null,
-            answerLabel = timeAnswer?.amountLabel,
+            answerLabel = timeAnswer?.amountLabel ?: copy.requestAnswerLabel,
             compact = compact,
             shape = cardShape,
             border = cardBorder,
@@ -1382,6 +1365,44 @@ private fun PictureTile(
     }
 }
 
+/** An app and its time. With large text the time goes below, or it leaves too little width for "YouTube". */
+@Composable
+private fun ActivityRow(item: ChildActivityItemUi, stacked: Boolean) {
+    val palette = OsraTheme.LocalOsraPalette.current
+    val name: @Composable (Modifier) -> Unit = { modifier ->
+        Text(
+            text = item.appName,
+            modifier = modifier,
+            style = MaterialTheme.typography.bodyMedium.copy(textDirection = TextDirection.Unspecified),
+            color = palette.ink,
+        )
+    }
+    val time: @Composable () -> Unit = {
+        Text(
+            text = item.durationText,
+            style = MaterialTheme.typography.bodySmall.copy(textDirection = TextDirection.Unspecified),
+            color = palette.muted,
+        )
+    }
+    // TalkBack reads an app together with its time.
+    val together = Modifier.fillMaxWidth().semantics(mergeDescendants = true) {}
+    if (stacked) {
+        Column(modifier = together) {
+            name(Modifier.fillMaxWidth())
+            time()
+        }
+    } else {
+        Row(
+            modifier = together,
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            name(Modifier.weight(1f).padding(end = OsraTokens.spaces.sm))
+            time()
+        }
+    }
+}
+
 /** Sent, waiting, answer: where the child's request is now. */
 @Composable
 private fun RequestStepsCard(
@@ -1460,7 +1481,7 @@ private fun RequestStep(iconRes: Int, label: String?, reached: Boolean, compact:
             Text(
                 text = label,
                 style = MaterialTheme.typography.bodySmall.copy(textDirection = TextDirection.Unspecified),
-                color = palette.ink,
+                color = if (reached) palette.ink else palette.muted,
                 textAlign = if (compact) TextAlign.Start else TextAlign.Center,
             )
         }

@@ -440,6 +440,7 @@
     <string name="c01_pending_access_title">İsteğin: %1$s</string>
     <string name="c01_sent_to_line">Alıcı: %1$s · %2$s</string>
     <string name="c01_waiting_reply">Yanıt bekleniyor</string>
+    <string name="c01_step_answer">Yanıt</string>
     <string name="c01_no_answer_yet">Henüz yanıt yok</string>
     <string name="c01_latest_from_adults">Gönderen: %1$s</string>
     <string name="c01_see_all">Tümünü gör</string>

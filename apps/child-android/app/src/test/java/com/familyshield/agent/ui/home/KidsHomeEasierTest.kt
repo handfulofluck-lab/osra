@@ -68,6 +68,30 @@ class KidsHomeEasierTest {
     }
 
     @Test
+    fun `the third step says what is awaited until the answer brings its own words`() {
+        // Mutants: drop the fallback, or the text in the copy -> the third circle has no words again.
+        val requests = screen.functionBody("private fun RequestsTabContent(")
+        assertTrue(requests.contains("answerLabel = timeAnswer?.amountLabel ?: copy.requestAnswerLabel,"))
+        val pairing = source("src/main/java/com/familyshield/agent/setup/PairingActivity.kt")
+        assertTrue(pairing.contains("requestAnswerLabel = getString(R.string.c01_step_answer),"))
+    }
+
+    @Test
+    fun `no name breaks inside a word because something stands beside it`() {
+        // Mutants: put the time, the tick or the "Done" badge beside the words again at large text.
+        assertTrue(screen.contains("ActivityRow(item, stacked = fontScale >= LARGE_TEXT_SCALE)"))
+        val row = screen.functionBody("private fun ActivityRow(").substringAfter("if (stacked) {").substringBefore("} else {")
+        assertTrue("the time stands below the name", row.contains("Column(") && row.indexOf("name(") < row.indexOf("time()"))
+        val ask = source("src/main/java/com/familyshield/agent/ui/request/AskParentScreen.kt").functionBody("fun AskParentScreen(")
+        assertTrue(ask.substringAfter("modifier = Modifier.weight(1f),").substringBefore("onClick").contains("checkAboveText = true"))
+        val list = source("src/main/java/com/familyshield/agent/ui/pairing/OnboardingWelcomeAndStepsScreen.kt")
+            .functionBody("fun OnboardingChecklistScreen(")
+        assertTrue(list.contains("val largeText = LocalDensity.current.fontScale >= LARGE_TEXT_FONT_SCALE_THRESHOLD"))
+        assertTrue(list.contains("if (largeText) {"))
+        assertTrue(list.substringAfter("if (largeText) {").substringBefore("} else {").contains("ChecklistRowTitle(row, Modifier.fillMaxWidth())"))
+    }
+
+    @Test
     fun `with large text SOS stands above the tabs, once, and only on Today`() {
         // Mutants: drop the scale check, pin it at every size, draw it twice, pin it under the tabs.
         val home = screen.functionBody("fun ChildHomeScreen(")
@@ -125,8 +149,9 @@ class KidsHomeEasierTest {
         assertTrue("a tab is one of three", tabs.contains(".selectableGroup()"))
         val row = screen.functionBody("private fun NavigationListRow(")
         assertTrue("the row is a button", row.contains(".clickable(role = Role.Button, onClick = onClick)"))
-        val activity = screen.substringAfter("copy.activityItems.forEach { item ->").substringBefore("Text(")
+        val activity = screen.functionBody("private fun ActivityRow(")
         assertTrue("an app is read with its time", activity.contains(".semantics(mergeDescendants = true) {}"))
+        assertEquals("in both layouts", 2, Regex("modifier = together,?").findAll(activity).count())
     }
 
     private fun String.functionBody(signature: String): String {

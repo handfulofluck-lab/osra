@@ -436,6 +436,7 @@
     <string name="c01_pending_access_title">آپ کی درخواست: %1$s</string>
     <string name="c01_sent_to_line">%1$s کو بھیجا گیا · %2$s</string>
     <string name="c01_waiting_reply">جواب کا انتظار ہے</string>
+    <string name="c01_step_answer">جواب</string>
     <string name="c01_no_answer_yet">ابھی کوئی جواب نہیں آیا</string>
     <string name="c01_latest_from_adults">%1$s کی طرف سے</string>
     <string name="c01_see_all">سب دیکھیں</string>

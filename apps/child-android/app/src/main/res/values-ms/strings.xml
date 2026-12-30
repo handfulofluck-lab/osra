@@ -363,6 +363,7 @@
     <string name="c01_pending_access_title">Permintaan anda: %1$s</string>
     <string name="c01_sent_to_line">Dihantar kepada %1$s · %2$s</string>
     <string name="c01_waiting_reply">Menunggu balasan</string>
+    <string name="c01_step_answer">Jawapan</string>
     <string name="c01_no_answer_yet">Belum ada jawapan</string>
     <string name="c01_latest_from_adults">Daripada %1$s</string>
     <string name="c01_see_all">Lihat semua</string>

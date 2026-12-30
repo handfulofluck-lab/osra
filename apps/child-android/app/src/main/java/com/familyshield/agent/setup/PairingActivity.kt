@@ -3402,6 +3402,7 @@ class PairingActivity : ComponentActivity() {
             requestSendLabel = getString(R.string.c03_send_request),
             requestSendingLabel = getString(R.string.c03_sending),
             requestWaitingLabel = getString(R.string.c01_waiting_reply),
+            requestAnswerLabel = getString(R.string.c01_step_answer),
             requestsDisabledLine = getString(R.string.c01_requests_no_limit),
             requestFailedLine = getString(R.string.c01_request_failed),
             messagesHeaderTitle = getString(R.string.c01_messages_title),

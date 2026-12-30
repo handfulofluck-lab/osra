@@ -6,3 +6,5 @@
 - OSRA Kids on Android: Back from the protection checklist returns to the parent settings without a second PIN, as long as the parent has not left the app.
 - OSRA Kids on Android: a parent's long name no longer squeezes "See all" on the child's home.
 - A child's request to use an app no longer carries the app's technical name in its text.
+- OSRA Kids on Android, "Ask for more time": the last step of a sent request says "Answer" while the child waits, and "+15 min" stays on one line.
+- OSRA Kids on Android, large text: app names in "My activity" and the steps of the protection checklist no longer break inside a word. The OSRA mark on the setup pages is easy to see in dark mode.

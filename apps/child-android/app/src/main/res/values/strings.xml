@@ -483,6 +483,7 @@
     <string name="c01_pending_access_title">Your request: %1$s</string>
     <string name="c01_sent_to_line">Sent to %1$s · %2$s</string>
     <string name="c01_waiting_reply">Waiting for a reply</string>
+    <string name="c01_step_answer">Answer</string>
     <string name="c01_no_answer_yet">No answer yet</string>
     <string name="c01_latest_from_adults">From %1$s</string>
     <string name="c01_see_all">See all</string>

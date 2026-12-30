@@ -396,6 +396,7 @@
     <string name="c01_pending_access_title">Votre demande : %1$s</string>
     <string name="c01_sent_to_line">Envoyée à %1$s · %2$s</string>
     <string name="c01_waiting_reply">En attente d’une réponse</string>
+    <string name="c01_step_answer">Réponse</string>
     <string name="c01_no_answer_yet">Pas encore de réponse</string>
     <string name="c01_latest_from_adults">De %1$s</string>
     <string name="c01_see_all">Tout voir</string>
