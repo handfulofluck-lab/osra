@@ -395,6 +395,12 @@ the broader mode. Mixed versions or mismatched settings use local rules.
 
 ## 3. Running the gates
 
+To check the privacy assertions for restore records and account deletion, run
+`pnpm --filter @familyshield/api exec vitest run test/restore-record-db.test.ts test/account-deletion-code-2379.test.ts`.
+The synthetic controls run without a database. The restore integration cases still require the isolated API test databases and Redis.
+A year in a generated UUID or four matching digits in the issued link token must pass. Plant the year in an action detail,
+add an unexpected field, or put the phone suffix next to the form and the corresponding check must reject it.
+
 ```bash
 # from the repo root, once per checkout — CI runs this before its type-check and suite (api.yml)
 pnpm --filter @familyshield/api exec prisma generate
@@ -1085,6 +1091,11 @@ which applications to close, when a tray program or a file is left, or when the 
 The two accounts share one desktop there; two people signed in at once are part of the check by hand.
 A row checks that the page is in front, and the log says after how many seconds. This script switches the lock page's own
 desktop off (`LockPageOnItsOwnDesktop` = 0 in `HKLM\SOFTWARE\OSRA`), so its rows are about the page of the tray.
+Being in front is not enough: Windows can put the page in front and give the keys to none of its parts. The script does that
+on purpose, once while a PIN is half typed and once on the button. Within two seconds the same part must have the keys again,
+and the PIN must be complete. The log lists each change of what is in front and which kind of part has the keys, never a digit.
+On Windows 11 the rows before that run behind Windows' own first page for a new account. The script answers it there, as a person
+does, and from then on that page in front is a red row.
 
 `tests/run-windows-lock-screen.ps1` is about the page on its own desktop (#624), on a machine of its own. **It locks the
 computer: never run it on a PC that somebody uses.** This runner answers for OSRA's server, so the script locks and unlocks

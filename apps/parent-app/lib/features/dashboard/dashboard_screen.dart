@@ -7,7 +7,6 @@ import '../../core/ltr_isolate.dart';
 import '../../api/permission_errors.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
-import 'package:intl/intl.dart';
 
 import '../../api/models.dart';
 import '../../l10n/l10n.dart';
@@ -26,6 +25,7 @@ import '../../widgets/alerts_off_banner.dart';
 import '../settings/timezone_question.dart';
 import '../../widgets/error_retry_view.dart';
 import '../../widgets/fitting_text.dart';
+import '../../widgets/unsaved_child_notice.dart';
 import '../auth/mfa_reset_approval_screen.dart';
 import '../auth/mfa_reset_messages.dart';
 import '../auth/sign_out.dart';
@@ -40,6 +40,7 @@ import 'home_p07_screen.dart';
 import 'child_location_row.dart';
 import '../children/birth_date_field.dart';
 import '../../core/date_formatting.dart';
+import '../../widgets/time_entry.dart' show phoneDayAndClock;
 
 /// Parent dashboard: grid of child cards with live status, pull-to-refresh
 /// and a consent-first "Add child" flow.
@@ -813,6 +814,7 @@ Future<void> toggleInternetWithConfirm(
     ),
   );
   if (confirmed != true || !context.mounted || ref.read(internetPostingProvider(child.id))) return;
+  final unsent = UnsavedChildNotice.internet(context, childId: child.id, pause: !paused);
   try {
     if (retry != null) {
       // Join an active read or check again even if no live update arrived.
@@ -831,21 +833,16 @@ Future<void> toggleInternetWithConfirm(
     } else {
       await pauseInternet(ref, child.id);
     }
-  } on ControlsRefusal catch (r) {
+  } catch (e) {
     // #441 review: the pill is the main entry to pause/resume, so it needs the same sentence as the
     // device card — and it must not print `ControlsRefusal(428)`, which is what '$e' became.
-    if (context.mounted) {
+    if (context.mounted && pageIsShown(context)) {
       showErrorSnackBar(
         context,
-        friendlyErrorText(l10n, r.error, () => l10n.internetChangeFailed),
+        friendlyErrorText(l10n, e is ControlsRefusal ? e.error : e, () => l10n.internetChangeFailed),
       );
-    }
-  } catch (e) {
-    if (context.mounted) {
-      showErrorSnackBar(
-        context,
-        friendlyErrorText(l10n, e, () => l10n.internetChangeFailed),
-      );
+    } else {
+      unsent.show();
     }
   }
 }
@@ -1031,4 +1028,4 @@ class _AddChildDialogState extends ConsumerState<AddChildDialog> {
 /// Formats a device last-seen timestamp for display in the app locale.
 String formatLastSeen(BuildContext context, DateTime? lastSeen) => lastSeen == null
     ? context.l10n.never
-    : DateFormat.yMMMd(context.localeName).add_Hm().format(lastSeen.toLocal());
+    : phoneDayAndClock(context, lastSeen);

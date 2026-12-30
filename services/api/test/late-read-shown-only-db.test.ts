@@ -20,6 +20,9 @@ if (target && (!["127.0.0.1", "localhost", "::1"].includes(target.hostname) ||
   throw new Error("The late read tests require a dedicated, trust-only osra_test_* database on loopback");
 }
 if (target) target.searchParams.set("schema", SCHEMA);
+// Every row here runs in a session that is not in UTC, as docs/TESTING.md asks for: a lookup that compares a column without a
+// zone with a bare instant then misses the alert (Codex on #2557).
+if (target) target.searchParams.set("options", "-c TimeZone=Asia/Dubai");
 const schemaUrl = target?.toString() ?? "";
 
 vi.mock("../src/db.js", async () => {
@@ -158,6 +161,11 @@ describeDatabase("a chat that is opened late is shown, and doesn't notify again 
     device = { id: row.id, secret };
     pushes = 0;
     setPushProviders([{ platform: "android", send: async () => { pushes += 1; return { ok: true }; } }]);
+  });
+
+  it("runs in a session that is not in UTC", async () => {
+    // Mutant: the bound without `AT TIME ZONE 'UTC'`. This row keeps the others from passing in UTC unseen.
+    expect(await prisma.$queryRaw`SHOW timezone`).toEqual([{ TimeZone: "Asia/Dubai" }]);
   });
 
   it("puts the line into the first alert, unread and without a notification or a summary", async () => {
@@ -398,5 +406,193 @@ describeDatabase("a chat that is opened late is shown, and doesn't notify again 
     await send({ maybeReadWithinMs: 48 * HOUR, eventId });
     expect((await send({ maybeReadWithinMs: 48 * HOUR, eventId })).notified).toBe(0);
     expect(meta((await alerts())[0]!).flaggedCount).toBe(2);
+  });
+
+  describe("the other apps: a told notification stands for one line of the open chat (§8, #2549)", () => {
+    const tg = { app: "telegram", contactUncertain: true };
+    const line = (over: Record<string, unknown> = {}) => send({ ...tg, ...over });
+    const marks = async () => (await prisma.socialEvent.findMany({ where: { childId }, orderBy: { createdAt: "asc" } }))
+      .map((e) => [e.noticeDeviceId !== null, e.noticeUsedById !== null]);
+    const pair = async (forChild = childId) => {
+      const secret = `device-key-${crypto.randomUUID()}`;
+      const row = await prisma.device.create({ data: { childId: forChild, platform: "android", model: "Synthetic", osVersion: "13", internalSecret: secret, clientFlavour: "full" } });
+      return { id: row.id, secret };
+    };
+
+    it("shows the line once, in the first alert, and the same words after that notify", async () => {
+      // Mutants: the mark is never used up; the line isn't put into the alert.
+      await told(32 / 60, tg);
+      const late = await line();
+      expect(late.notified).toBe(0);
+      expect(late.answer.shownOnly).toBe(true);
+      const [alert, ...others] = await alerts();
+      expect(others).toEqual([]);
+      expect(meta(alert!).maybeRepeatEventIds).toHaveLength(1);
+      expect(await marks()).toEqual([[true, true], [false, false]]);
+      await agePast(1);
+      expect((await line()).notified).toBe(1);
+    });
+
+    describe("a phone's number for the age of the line changes nothing here (osra-security#283)", () => {
+      // Mutant: the number is asked first, and the app after it.
+      const hint = { maybeReadWithinMs: 48 * HOUR };
+
+      it("uses the mark as without it", async () => {
+        await told(2, tg);
+        expect((await line(hint)).notified).toBe(0);
+        expect(await marks()).toEqual([[true, true], [false, false]]);
+        expect((await line(hint)).notified).toBe(1);
+      });
+
+      it("another phone of the same child notifies", async () => {
+        await told(1, tg);
+        device = await pair();
+        expect((await line(hint)).notified).toBe(1);
+      });
+
+      it.each(["", "Unknown", "Unknown sender", "[phone]", "Telegram"])("the name %j notifies", async (contact) => {
+        await told(1, { ...tg, contact });
+        expect((await line({ ...hint, contact })).notified).toBe(1);
+      });
+
+      it.each([" WhatsApp ", "WHATSAPP"])("%j is WhatsApp, with its own rule", async (app) => {
+        await told(2, { app });
+        expect((await send({ app })).notified).toBe(1);
+        expect((await send({ app, ...hint })).notified).toBe(0);
+      });
+    });
+
+    it("the same words by a new notification always notify, and leave a mark of their own", async () => {
+      await told(1, tg);
+      expect((await line({ source: "notification" })).notified).toBe(1);
+      expect(await marks()).toEqual([[true, false], [true, false]]);
+    });
+
+    it.each<[string, Record<string, unknown>, Record<string, unknown>]>([
+      ["another name", {}, { contact: "Omar" }],
+      ["the same name in other letters", {}, { contact: "LINA" }],
+      ["another app", {}, { app: "instagram" }],
+      ["the second copy of the app", {}, { secondCopy: true }],
+      ["other words", {}, { text: "everyone hates you" }],
+      ["no name on both sides", { contact: "" }, { contact: "" }],
+      ["unknown on both sides", { contact: "Unknown" }, { contact: "Unknown" }],
+      ["a hidden number on both sides", { contact: "[phone]" }, { contact: "[phone]" }],
+      ["the app's own name on both sides", { contact: "Telegram" }, { contact: "Telegram" }],
+      ["the child wrote the line", {}, { direction: "outbound" }],
+      ["the child wrote the line, and the first writer is known", { direction: "inbound" }, { direction: "outbound" }],
+      ["the line didn't come from the screen", {}, { source: undefined }],
+    ])("notifies, and the mark stays: %s", async (_label, first, second) => {
+      await told(1, { ...tg, ...first });
+      const before = await marks();
+      const late = await line({ ...first, ...second });
+      expect(late.notified).toBe(1);
+      expect(late.answer.shownOnly).toBeUndefined();
+      expect((await marks())[0]).toEqual(before[0]);
+      expect((await marks())[0]![1]).toBe(false);
+    });
+
+    it.each([[undefined, undefined], ["inbound", undefined], [undefined, "inbound"], ["inbound", "inbound"]])(
+      "who wrote it: first %s, then %s, is only shown", async (first, then) => {
+        await told(1, { ...tg, direction: first });
+        expect((await line({ direction: then })).notified).toBe(0);
+      });
+
+    it("48 hours, and not a minute from the storing of the first one", async () => {
+      await told(47, tg);
+      expect((await line()).notified).toBe(0);
+      await prisma.alert.deleteMany();
+      await prisma.socialEvent.deleteMany();
+      await told(49, tg);
+      expect((await line()).notified).toBe(1);
+    });
+
+    it("a line written after the message was read is a new one", async () => {
+      await told(2, { ...tg, capturedAgoMs: 0 });
+      expect((await line({ messageAt: Date.now() - HOUR })).notified).toBe(1);
+      expect((await line({ messageAt: Date.now() - 2.5 * HOUR })).answer.shownOnly).toBe(true);
+    });
+
+    it("a line written after the message was written is a new one, also when the message was read later than both", async () => {
+      await told(2, { ...tg, capturedAgoMs: 0, messageAt: Date.now() - 60_000 });
+      await prisma.socialEvent.updateMany({ data: { writtenAt: new Date(Date.now() - 4 * HOUR) } });
+      expect((await line({ messageAt: Date.now() - 3 * HOUR })).notified).toBe(1);
+      expect((await line({ messageAt: Date.now() - 4 * HOUR - 1000 })).answer.shownOnly).toBe(true);
+    });
+
+    it("another phone of the same child doesn't use it", async () => {
+      // Mutant: the mark belongs to the child.
+      await told(1, tg);
+      device = await pair();
+      expect((await line()).notified).toBe(1);
+      expect((await marks())[0]).toEqual([true, false]);
+    });
+
+    it("removed and paired again: the mark is gone with the old pairing", async () => {
+      await told(1, tg);
+      await prisma.device.delete({ where: { id: device.id } });
+      expect(await marks()).toEqual([[false, false]]);
+      device = await pair();
+      expect((await line()).notified).toBe(1);
+    });
+
+    it("notifies when the first alert is gone", async () => {
+      await told(1, tg);
+      await prisma.alert.deleteMany();
+      expect((await line()).notified).toBe(1);
+      expect((await marks())[0]).toEqual([true, false]);
+    });
+
+    it("notifies when it is more serious than the first time", async () => {
+      await told(1, tg);
+      await prisma.socialEvent.updateMany({ data: { severity: "info" } });
+      expect((await line()).notified).toBe(1);
+    });
+
+    it("danger to life: only shown while the first alert is unread, and a refused line gives the mark back", async () => {
+      // Mutant: the mark stays used although nothing was shown.
+      await told(1, { ...tg, text: DANGER });
+      await prisma.alert.updateMany({ data: { acknowledged: true } });
+      expect((await line({ text: DANGER })).notified).toBe(1);
+      expect((await marks())[0]).toEqual([true, false]);
+      await prisma.alert.deleteMany();
+      await prisma.socialEvent.deleteMany();
+      store.clear();
+      await told(1, { ...tg, text: DANGER });
+      expect((await line({ text: DANGER })).notified).toBe(0);
+    });
+
+    it("two lines at once: exactly one uses it", async () => {
+      // Mutant: reading the mark and writing it are two steps.
+      await told(1, tg);
+      const [event] = await prisma.socialEvent.findMany({ where: { childId } });
+      const { familyId } = await prisma.child.findUniqueOrThrow({ where: { id: childId } });
+      const ask = (id: string) => showLateRead({
+        childId, familyId, sourceEventId: id, appName: "telegram", contact: "Lina", templateHash: event!.templateHash,
+        usesNoticeOf: { deviceId: device.id, writtenAt: null }, severity: "warning", concernTypes: [],
+      });
+      expect((await Promise.all(["a", "b", "c", "d"].map(ask))).filter(Boolean)).toHaveLength(1);
+    });
+
+    it("two messages told, two lines in the chat: both are only shown", async () => {
+      await told(3, tg);
+      await told(1, tg);
+      expect((await line()).notified).toBe(0);
+      expect((await line()).notified).toBe(0);
+      expect((await line()).notified).toBe(1);
+    });
+
+    it("the same upload again adds nothing and uses nothing more", async () => {
+      await told(1, tg);
+      const eventId = crypto.randomUUID();
+      await line({ eventId });
+      expect((await line({ eventId })).notified).toBe(0);
+      expect(meta((await alerts())[0]!).flaggedCount).toBe(2);
+    });
+
+    it("WhatsApp keeps its own rule: a line without the phone's mark notifies", async () => {
+      // Mutant: §8 also applies where the phone knows that the line is new.
+      await told(1);
+      expect((await send()).notified).toBe(1);
+    });
   });
 });

@@ -14,7 +14,6 @@ import 'package:intl/intl.dart';
 import '../../api/models.dart';
 import '../../core/date_formatting.dart';
 import '../../core/digits.dart';
-import '../../core/ltr_isolate.dart';
 import '../../core/session_scope.dart';
 import '../../l10n/l10n.dart';
 import '../../providers/alerts_bulk_provider.dart';
@@ -29,6 +28,7 @@ import '../../widgets/english_text.dart';
 import '../../widgets/error_retry_view.dart';
 import 'after_restore_text.dart';
 import 'alert_review.dart';
+import 'new_app_actions.dart' show isNewAppAlert;
 import 'alert_detail_screen.dart';
 import 'alerts_overflow_menu.dart';
 import 'app_alert_presentation.dart';
@@ -42,19 +42,22 @@ import '../../push/app_read_alerts.dart';
 import '../../push/sos_fix_text.dart';
 import '../../push/sos_pressed_text.dart';
 import '../social/social_direction.dart';
+import '../../core/phone_clock.dart';
 
 /// U45: formats the alert detail dialog timestamp using the #889 time keys
-/// (`alertAtTime`, `alertYesterdayAtTime`, `alertOnDateAtTime`), 24-hour
-/// `HH:mm` without seconds, Western `0-9` digits, and LRI/PDI isolation. The SOS notification (#2027)
+/// (`alertAtTime`, `alertYesterdayAtTime`, `alertOnDateAtTime`), the phone's own
+/// 12 or 24-hour clock without seconds, Western `0-9` digits, and isolation. The SOS notification (#2027)
 /// and a late notification (osra#2088) use it too, so all say the same time.
 String formatAlertDetailTime(
   DateTime createdAt, {
   required AppLocalizations l10n,
   required String localeName,
+  required bool use24Hour,
   DateTime? now,
 }) =>
     alertTimeByDay(createdAt,
         localeName: localeName,
+        use24Hour: use24Hour,
         now: now,
         today: l10n.alertAtTime,
         yesterday: l10n.alertYesterdayAtTime,
@@ -64,6 +67,7 @@ String formatAlertDetailTime(
 String alertTimeByDay(
   DateTime createdAt, {
   required String localeName,
+  required bool use24Hour,
   required DateTime? now,
   required String Function(String time) today,
   required String Function(String time) yesterday,
@@ -76,8 +80,8 @@ String alertTimeByDay(
   final dayBefore =
       DateTime.utc(refLocal.year, refLocal.month, refLocal.day - 1);
 
-  final clock = normalizeDigits(DateFormat('HH:mm', 'en').format(localTime));
-  final isolatedClock = ltrIsolate(clock);
+  final isolatedClock =
+      phoneClockText(localTime, localeName: localeName, use24Hour: use24Hour);
 
   if (localDay == refDay) {
     return today(isolatedClock);
@@ -402,8 +406,6 @@ class _AlertsScreenState extends ConsumerState<AlertsScreen> {
     );
   }
 
-  /// Feature #8: an install_request alert offers Block (append a block
-  /// appRule to the child's ruleset) and Allow (just dismiss) actions.
   void _showDetail(Alert alert) {
     // #972: social/gaming chat alerts open the dedicated full-screen scrollable detail route
     // so 200% text size, authorized Social activity action, and unavailable-preview states stay accessible.
@@ -427,6 +429,8 @@ class _AlertsScreenState extends ConsumerState<AlertsScreen> {
       return;
     }
     if (alert.category == 'app_blocked' ||
+        // #2544: the page behind the notification, so that both ways show the same buttons.
+        isNewAppAlert(alert) ||
         alert.category == 'child_deleted' ||
         alert.category == afterRestoreCategory ||
         alert.category == suggestiveSiteCategory) {
@@ -450,7 +454,12 @@ class _AlertsScreenState extends ConsumerState<AlertsScreen> {
     // UI/UX Bureau (#760, #1297): only a concern with a dedicated card is coached; ring, a blocked
     // site or app, requests, tamper and anything unknown get none.
     final coachCard = coachCardForAlert(
-        alert.category, _concernTypesOf(alert), alertFlaggedDirection(alert));
+      alert.category,
+      _concernTypesOf(alert),
+      alertFlaggedDirection(alert),
+      alert.senderIsService,
+      alert.severity,
+    );
     showDialog(
       context: context,
       builder: (dialogContext) {
@@ -486,28 +495,6 @@ class _AlertsScreenState extends ConsumerState<AlertsScreen> {
             nowProvider: widget.nowProvider,
           ),
           actions: [
-            if (alert.category == 'install_request') ...[
-              OutlinedButton(
-                onPressed: () {
-                  Navigator.of(dialogContext).pop();
-                  ScaffoldMessenger.of(context)
-                      .showSnackBar(SnackBar(content: Text(l10n.allowedSnack)));
-                },
-                child: Text(l10n.allowAction),
-              ),
-              FilledButton(
-                onPressed: () => _blockRequestedApp(dialogContext, alert),
-                child: Text(l10n.blockThisApp),
-              ),
-            ],
-            // #1066 Part E: a first-use alert is not a request — the app is installed and already
-            // open — so it offers only Block. Allow would be a promise the app can keep only by
-            // rewriting a rule the child already obeyed.
-            if (alert.category == 'app_first_used')
-              FilledButton(
-                onPressed: () => _blockRequestedApp(dialogContext, alert),
-                child: Text(l10n.blockThisApp),
-              ),
             // #672 UI/UX: an SOS that carried a fix gets one tap to the place, on the same family map the
             // tab shows. One **filled** button, and it is the one that works (#743 UI/UX review): on a build
             // #672/#743 UI/UX: the one filled button is the one that works, and the stacked order is set in
@@ -580,52 +567,6 @@ class _AlertsScreenState extends ConsumerState<AlertsScreen> {
     final raw = alert.metadata['concernTypes'];
     if (raw is List) return [for (final t in raw) '$t'];
     return const [];
-  }
-
-  /// Appends `{packageId, appName, action: 'block'}` to the child's appRules
-  /// (preserving everything else the ruleset carries, incl. always-allowed).
-  Future<void> _blockRequestedApp(
-      BuildContext dialogContext, Alert alert) async {
-    final l10n = context.l10n;
-    final api = ref.read(apiClientProvider).raw;
-    try {
-      final res = await api.get('/v1/rules/${alert.childId}');
-      final ruleSet =
-          RuleSet.fromJson(Map<String, dynamic>.from(res.data as Map));
-      final pkg = '${alert.metadata['packageId'] ?? ''}'.trim();
-      if (pkg.isEmpty)
-        throw StateError('${alert.category} alert has no packageId');
-      final nextAppRules = [
-        for (final r in ruleSet.appRules) r.toJson(),
-        {
-          'packageId': pkg,
-          'appName': '${alert.metadata['appName'] ?? pkg}',
-          'action': 'block',
-        },
-      ];
-      // Narrow PATCH of appRules only (#1856 / osra-security#157): preserves concurrent updates
-      // to socialMonitoring (including in_app_search opt-outs) and all other rule sections.
-      await api.patch('/v1/rules/${alert.childId}', data: {
-        'appRules': nextAppRules,
-      });
-      ref.invalidate(alertsProvider);
-      ref.invalidate(rulesProvider(alert.childId));
-      // Issue #475 follow-up: this screen writes rules, so the family snapshot must be refetched —
-      // otherwise right after a save the app believes `applied == rules` and the "not picked up yet"
-      // line never appears at the moment it is earned (#501 review).
-      ref.invalidate(familyProvider);
-      if (!dialogContext.mounted) return;
-      Navigator.of(dialogContext).pop();
-      ScaffoldMessenger.of(context)
-          .showSnackBar(SnackBar(content: Text(l10n.appBlockedSnack)));
-    } catch (e) {
-      if (dialogContext.mounted) {
-        showErrorSnackBar(
-          dialogContext,
-          friendlyErrorText(l10n, e, () => l10n.blockFailed),
-        );
-      }
-    }
   }
 
   @override
@@ -945,6 +886,7 @@ class _AlertDetailDialogContentState
             activeAlert,
             l10n: l10n,
             localeName: context.localeName,
+            use24Hour: MediaQuery.alwaysUse24HourFormatOf(context),
             now: widget.nowProvider?.call(),
             childName: childName,
             viewerIsOwner: family?.parent.role == 'owner',
@@ -1025,11 +967,14 @@ class _AlertDetailDialogContentState
                 activeAlert.createdAt!,
                 l10n: l10n,
                 localeName: context.localeName,
+                use24Hour: MediaQuery.alwaysUse24HourFormatOf(context),
                 now: widget.nowProvider?.call(),
               );
               return Text(
                 sosPressedText(activeAlert,
-                        l10n: l10n, now: widget.nowProvider?.call()) ??
+                        l10n: l10n,
+                        use24Hour: MediaQuery.alwaysUse24HourFormatOf(context),
+                        now: widget.nowProvider?.call()) ??
                     (isParentDecisionAlert(activeAlert)
                         ? l10n.alertDetailSent(formatted)
                         : l10n.alertDetailRecorded(formatted)),

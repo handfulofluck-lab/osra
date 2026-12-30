@@ -313,7 +313,9 @@ fun ChildHomeScreen(
                         modifier = Modifier
                             .fillMaxWidth()
                             .heightIn(min = OsraTokens.sizes.bottomBarHeight)
-                            .padding(horizontal = spaces.sm, vertical = spaces.xs),
+                            .padding(horizontal = spaces.sm, vertical = spaces.xs)
+                            // TalkBack then says "1 of 3" with a tab.
+                            .selectableGroup(),
                         horizontalArrangement = Arrangement.SpaceEvenly,
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
@@ -433,7 +435,8 @@ fun ChildHomeScreen(
                     } else {
                         copy.activityItems.forEach { item ->
                             Row(
-                                modifier = Modifier.fillMaxWidth(),
+                                // TalkBack reads an app together with its time.
+                                modifier = Modifier.fillMaxWidth().semantics(mergeDescendants = true) {},
                                 horizontalArrangement = Arrangement.SpaceBetween,
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
@@ -1495,7 +1498,7 @@ private fun NavigationListRow(
         modifier = Modifier
             .fillMaxWidth()
             .heightIn(min = 56.dp)
-            .clickable(onClick = onClick)
+            .clickable(role = Role.Button, onClick = onClick)
             .padding(horizontal = spaces.lg, vertical = spaces.md),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically,
