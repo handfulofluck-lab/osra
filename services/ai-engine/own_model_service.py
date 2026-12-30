@@ -731,7 +731,7 @@ _ALWAYS_AN_END = frozenset("\u061f\u06d4")
 _LAST_WORD_RE = re.compile(r"[^\s(\[\"'\u201c\u2018\u00ab]+$")
 _LETTERS_WITH_DOTS_RE = re.compile(r"(?:[^\W\d_]\.)*[^\W\d_]")
 _SHORT_BEFORE_A_NAME = frozenset(
-    "mr mrs ms dr prof st mt ust doç av sn bpk tn ny hj jl jln gg kec kab".split()
+    "mr mrs ms dr prof st mt ust doç av sn mah cad sok bpk tn ny hj en pn jl jln gg kec kab".split()
 )
 _SHORT_BEFORE_A_NUMBER = frozenset("no nr tel tél telp ext apt art rs rp".split())
 _LONGEST_WORD_LOOKED_AT = 24

@@ -61,6 +61,8 @@ def test_a_sentence_ends_at_its_mark(text, sentences):
         "Rendez-vous avec M. Petit",
         "الموعد مع د. سامي",
         "Jl. Melati No. 5 dekat sekolah",
+        "Jumpa En. Ahmad dan Pn. Siti di sekolah",
+        "Adres: Mah. Atatürk Cad. Lale Sok. Deniz",
         "Total Rp. 50.000 dan Rs. 500",
         "5. sınıf gezisi yarın",
         "no full stop at all and it goes on " * 20,
@@ -112,7 +114,7 @@ def test_the_whole_is_read_first_and_then_the_sentences_from_the_newest(most, ex
 
 @pytest.mark.parametrize("most", [None, 1, 3, 99])
 @pytest.mark.parametrize("lengths", [(5,), (300,), (5, 300, 5), (126, 1), (1,) * 130, (60, 0, 60, 60)])
-def test_every_piece_is_read_whatever_the_number_of_sentences(most, lengths):
+def test_every_piece_is_in_a_part_whatever_the_number_of_sentences(most, lengths):
     whole, sentences = numbered(*lengths)
     parts = split_parts(whole, sentences, ROOM, 64, most)
     assert parts[0] == whole[:ROOM]
