@@ -35,6 +35,7 @@ staging_profile=osra-staging
 export AWS_PROFILE AWS_REGION
 
 command -v terraform >/dev/null 2>&1 || { echo "terraform is not on PATH" >&2; exit 1; }
+[ "$OSRA_ENV" != production ] || command -v node >/dev/null 2>&1 || { echo "node is not on PATH" >&2; exit 1; }
 command -v aws >/dev/null 2>&1 || { echo "aws CLI is not on PATH" >&2; exit 1; }
 
 # Each stack's backend comes from a file (#714). -reconfigure because the same directory serves both
@@ -75,6 +76,66 @@ if [ "$OSRA_ENV" = production ]; then
     [ -f "$HERE/$stack/production.tfvars" ] || { echo "missing $stack/production.tfvars (copy the .example)" >&2; exit 1; }
   done
 
+  # Before the service is planned or applied: is any stored value older than the rule it must follow?
+  # Names and dates only; runs in a subshell so the role's credentials do not reach Terraform.
+  check_stored_values() (
+    . "$HERE/lib/agent-source-identity.sh"
+    . "$HERE/lib/secret-dates.sh"
+    role=$(terraform -chdir="$HERE/env" output -raw deploy_role_arn)
+    creds=$(agent_assume_production_role "$role" osra-production-secret-dates)
+    read -r AWS_ACCESS_KEY_ID AWS_SECRET_ACCESS_KEY AWS_SESSION_TOKEN <<EOC
+$creds
+EOC
+    export AWS_ACCESS_KEY_ID AWS_SECRET_ACCESS_KEY AWS_SESSION_TOKEN
+    unset AWS_PROFILE
+    echo "==> production: dates of the stored values"
+    aws secretsmanager list-secrets --query 'SecretList[].[Name,LastChangedDate]' --output text | check_secret_dates
+  )
+
+  # A state that can't be read is not an empty one: planned as a first installation, a running service would go.
+  read_env_state() {
+    env_state=$(terraform -chdir="$HERE/env" state list 2>&1) && return 0
+    case "${OSRA_PROD_FIRST:-}:$env_state" in
+      yes:*"No state file was found"*) env_state="" ;;
+      *) printf '%s\n' "$env_state" "refusing: env's state can't be read. Only for the very first installation: OSRA_PROD_FIRST=yes." >&2; return 1 ;;
+    esac
+  }
+
+  # What the saved plan does to the database, in one line: "keeps", "creates <name>" or "breaks". Nothing else is printed.
+  database_in_plan() {
+    terraform -chdir="$HERE/env" show -json production.tfplan | node -e '
+      const { resource_changes: all, errored } = JSON.parse(require("fs").readFileSync(0, "utf8"));
+      if (!Array.isArray(all) || errored) throw new Error("not a usable plan");
+      const mine = all.filter((r) => r.type === "aws_db_instance" && (r.address === "aws_db_instance.main" || r.previous_address === "aws_db_instance.main"));
+      const word = ({ address, change: { actions, before, after } }) => {
+        const did = actions.join();
+        if (address !== "aws_db_instance.main") return "breaks";
+        if (did === "create") return `creates ${after.identifier}`;
+        const same = before?.identifier && before.identifier === after?.identifier;
+        return ["no-op", "read", "update"].includes(did) && same ? "keeps" : "breaks";
+      };
+      console.log(mine.length === 0 ? "keeps" : mine.length === 1 ? word(mine[0]) : "breaks");'
+  }
+
+  # The live database is never renamed, replaced or deleted by a plan. Only the very first installation creates it: the
+  # caller says so and no service is in the state. After a restore a plan that creates it has lost the import
+  # (README, "After a restore").
+  check_database_stays() {
+    local does
+    does=$(database_in_plan) || { echo "refusing: the saved plan can't be read." >&2; return 1; }
+    case "$does" in
+      keeps) return 0 ;;
+      "creates "*-postgres)
+        if [ "${OSRA_PROD_FIRST:-}" = yes ]; then
+          read_env_state || return 1
+          case "$env_state" in *aws_ecs_service.api*|*aws_db_instance.main*) ;; *) return 0 ;; esac
+        fi
+        echo "refusing: this plan creates a new database, and this is not a first installation (OSRA_PROD_FIRST=yes, no service in the state)." >&2 ;;
+      *) echo "refusing: this plan renames, replaces, deletes or newly creates the database." >&2 ;;
+    esac
+    return 1
+  }
+
   if [ "${OSRA_PROD_APPLY:-}" != yes ]; then
     echo "==> production base: plan -> base/production.tfplan"
     init_stack base
@@ -89,16 +150,21 @@ if [ "$OSRA_ENV" = production ]; then
 
     echo "==> production env: plan ($phase) -> env/production.tfplan"
     init_stack env
-    env_state=$(terraform -chdir="$HERE/env" state list 2>/dev/null || true)
     if [ "$phase" = schema ]; then
+      read_env_state || exit 1
       case "$env_state" in
-        *aws_ecs_service.api*) set -- -target=aws_ecs_task_definition.api ;;
+        # Both: the db-admin task runs the migrations, so with the old image it would find nothing to do.
+        *aws_ecs_service.api*) set -- -target=aws_ecs_task_definition.api -target=aws_ecs_task_definition.db_admin ;;
         *) set -- -var api_service_enabled=false ;;
       esac
     else
       set --
     fi
+    if [ "$phase" = service ]; then
+      check_stored_values || { echo "refusing: write the values above again before a start (README, step 6b)." >&2; exit 1; }
+    fi
     terraform -chdir="$HERE/env" plan -input=false -var-file=production.tfvars -var environment=production "$@" -out=production.tfplan
+    check_database_stays || { rm -f "$HERE/env/production.tfplan"; exit 1; }
     printf '%s\n' "$phase" >"$HERE/env/production.tfplan.phase"
     echo
     echo "Saved env/production.tfplan ($phase). Read it (terraform -chdir=infra/terraform/env show production.tfplan),"
@@ -119,6 +185,10 @@ if [ "$OSRA_ENV" = production ]; then
 
   echo "==> production env: apply the saved plan ($saved_phase)"
   init_stack env
+  if [ "$saved_phase" = service ]; then
+    check_stored_values || { echo "refusing: write the values above again before a start (README, step 6b)." >&2; exit 1; }
+  fi
+  check_database_stays || exit 1
   terraform -chdir="$HERE/env" apply -input=false production.tfplan
   rm -f "$HERE/env/production.tfplan" "$HERE/env/production.tfplan.phase"
   if [ "$saved_phase" = service ]; then
@@ -163,6 +233,21 @@ EOC
     echo "refusing: production has no backup vault or backup role output; the pre-migration backup needs both." >&2
     exit 1
   fi
+  # Production migrates only: no demo family in the real database. The db-admin task (env/db_admin.tf)
+  # runs the migration as the master user and grants the osra_api role the API connects as (#766 item 3).
+  if [ -z "$db_admin_taskdef" ] || [ "$db_admin_taskdef" = null ]; then
+    echo "refusing: production has no db-admin task definition (secrets_out_of_band must be true)." >&2
+    exit 1
+  fi
+  api_image=$(aws ecs describe-task-definition --task-definition "$taskdef" --query 'taskDefinition.containerDefinitions[0].image' --output text)
+  db_admin_image=$(aws ecs describe-task-definition --task-definition "$db_admin_taskdef" --query 'taskDefinition.containerDefinitions[0].image' --output text)
+  for image in "$api_image" "$db_admin_image"; do
+    case "$image" in ""|None|null) echo "refusing: the image of the API's or the db-admin task can't be read." >&2; exit 1 ;; esac
+  done
+  if [ "$api_image" != "$db_admin_image" ]; then
+    echo "refusing: the db-admin task and the API have different images, so the new migrations would not run." >&2
+    exit 1
+  fi
   db_arn=$(aws rds describe-db-instances --db-instance-identifier "$db_id" --query 'DBInstances[0].DBInstanceArn' --output text)
   echo "==> pre-migration backup of $db_id (kept 14 days)"
   job=$(aws backup start-backup-job --backup-vault-name "$backup_vault" --resource-arn "$db_arn" \
@@ -178,12 +263,6 @@ EOC
     esac
   done
 
-  # Production migrates only: no demo family in the real database. The db-admin task (env/db_admin.tf)
-  # runs the migration as the master user and grants the osra_api role the API connects as (#766 item 3).
-  if [ -z "$db_admin_taskdef" ] || [ "$db_admin_taskdef" = null ]; then
-    echo "refusing: production has no db-admin task definition (secrets_out_of_band must be true)." >&2
-    exit 1
-  fi
   migrate_command=""
 else
 

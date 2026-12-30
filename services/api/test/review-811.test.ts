@@ -167,7 +167,7 @@ describe("R3 review: immutable end of eligibility", () => {
 describe("R3 review: response projections and filtering", () => {
   it("does not expose the owner's store account id when a guardian accepts an invite", async () => {
     const row = { id: "fam-1", name: "The Family", region: "US", timezone: "UTC", timezoneSource: "default", createdAt: new Date(0), storeAccountId: "f".repeat(32) };
-    prismaMock.parent.findUnique.mockResolvedValue({ id: "parent-2", familyId: "fam-2", email: "guardian@example.com", role: "guardian", permissions: [] });
+    prismaMock.parent.findUnique.mockResolvedValue({ id: "parent-2", familyId: "fam-2", email: "guardian@example.com", role: "guardian", permissions: [], emailVerifiedAt: new Date(0) });
     prismaMock.familyInvite.findUnique.mockResolvedValue({ id: "inv-1", familyId: "fam-1", email: "guardian@example.com", status: "pending" });
     prismaMock.parent.update.mockResolvedValue({ id: "parent-2", familyId: "fam-1", role: "guardian", permissions: [] });
     prismaMock.familyInvite.update.mockResolvedValue({ id: "inv-1", status: "accepted" });

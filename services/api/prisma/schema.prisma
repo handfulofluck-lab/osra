@@ -20,6 +20,17 @@ model Family {
   createdAt DateTime @default(now())
   /// ADR-0041 D1: opaque random purchase-account identifier, created on first owner purchase use.
   storeAccountId String? @unique @map("store_account_id") @db.Char(32)
+  /// #2400: when a parent or a paired device last left this family, or a co-parent became a guardian (for families from before migration 0106, that day).
+  /// Only the server reads it.
+  membersChangedAt DateTime @default(now()) @db.Timestamptz(3)
+  /// Not read since ADR-0090 (#1981): previews have no switch of their own. Dropped in a later migration.
+  /// ADR-0076 (#1981): the family switch for incoming message previews. Off until the owner turns it on. The
+  /// version rises by one with every accepted change, so a phone or a parent screen can tell an old state.
+  incomingPreviewsEnabled   Boolean   @default(false)
+  incomingPreviewsVersion   Int       @default(0)
+  incomingPreviewsChangedAt DateTime? @db.Timestamptz(3)
+  /// Parent id of the adult who last changed it.
+  incomingPreviewsChangedBy String?
   parents   Parent[]
   children  Child[]
   alerts    Alert[]
@@ -176,11 +187,18 @@ model Parent {
   phoneNumber     String?
   phoneVerifiedAt DateTime?
   mfaSmsEnabled   Boolean      @default(false)
+  /// #2027: the language this parent's app shows (`en`, `ar`, `tr`, `ur`, `id`, `ms` or `fr`), taken from
+  /// `Accept-Language`. An SOS email or text uses it. Null: not known yet, so both English and Arabic go out.
+  language        String?
   /// ADR-0032 / roadmap 2.7: the parent's sessions version, the durable record behind
   /// `auth:session-version:<parentId>`. Every revocation of this parent's sessions increments it;
   /// Redis is a cache of this column and is rebuilt from it on a miss. `default(0)` means "nothing
   /// revoked", so a parent that never revoked needs no row change and no migration backfill.
   sessionVersion Int           @default(0)
+  /// #894 finding 3: when this account's password was last changed or reset, or its second factor was
+  /// replaced, added to, cleared or turned off. A child PIN reset is refused for 24 hours after it. Null means "not since this
+  /// column exists".
+  lastSecurityChangeAt DateTime? @db.Timestamptz(3)
   /// Parent notification levels (lib/notificationLevels.ts): `{ <alert category>: "quiet" | "app_only" }`
   /// for this parent's own phones. A missing key is "alert" (today's behaviour), so `{}` changes nothing.
   notificationLevels Json      @default("{}")
@@ -191,16 +209,18 @@ model Parent {
   emailVerifiedAt DateTime?
   emailVerificationRequiredAt DateTime?
   family       Family          @relation(fields: [familyId], references: [id], onDelete: NoAction)
-  consents     ConsentRecord[]
   consentEvents ParentConsentEvent[]
   pushTokens   ParentPushToken[]
   mfaRecoveryCodes ParentMfaRecoveryCode[]
   mfaResetRequests MfaResetRequest[]
   phoneVerificationChallenges PhoneVerificationChallenge[]
   accountDeletionTokens AccountDeletionToken[]
+  familyDeletionRequests FamilyDeletionRequest[]
   emailVerificationTokens EmailVerificationToken[]
   socialEventFeedback SocialEventFeedback[]
   trainingFeedbackSamples TrainingFeedbackSample[]
+  seenSocialLines SocialLineSeen[]
+  alertSummarySkips AlertSummarySkip[]
 
   // Hot-path lookup; a full scan here pinned Postgres at 99% in the 29 Nov 2026 load test (T1).
   @@index([familyId])
@@ -268,6 +288,34 @@ model AccountDeletionToken {
   parent    Parent    @relation(fields: [parentId], references: [id], onDelete: Cascade)
 
   @@index([parentId])
+}
+
+/// #2400: the family that is deleted after seven days (lib/familyDeletionWait.ts). One row for each family.
+model FamilyDeletionRequest {
+  id         String    @id @default(uuid())
+  /// No FK, like MfaResetRequest.familyId: the family deletion removes the row itself.
+  familyId   String    @unique
+  /// The owner it was asked for.
+  parentId   String
+  /// `waiting`, then `deleting`, or one of the states in which nothing was deleted (KEPT in lib/familyDeletionWait.ts).
+  state      String    @default("waiting")
+  /// How long it waits: 7, or 14 when another parent cancelled the last request.
+  days       Int       @default(7)
+  /// After another parent cancelled the last request: only the owner or support can stop this one.
+  ownerOnly  Boolean   @default(false)
+  /// The account has an authenticator, and the owner asked without it.
+  withoutAuthenticator Boolean @default(false)
+  createdAt  DateTime  @default(now())
+  deleteAt   DateTime
+  /// When the last reminder to the owner went out. Nothing is deleted less than 24 hours after it.
+  remindedAt DateTime?
+  /// When a server last began to delete. Another one goes on only when this one has stopped.
+  claimedAt  DateTime?
+  outcomeAt  DateTime?
+  parent     Parent    @relation(fields: [parentId], references: [id], onDelete: Cascade)
+
+  @@index([parentId])
+  @@index([state, deleteAt])
 }
 
 model EmailVerificationToken {
@@ -361,7 +409,18 @@ model Child {
   id          String          @id @default(dbgenerated("gen_random_uuid()"))
   familyId    String
   displayName String
+  /// The year of `birthDate`, kept for older apps that read it. No age rule uses it.
   birthYear   Int
+  /// #1372: decides the under-13 and age-18 rules. Null only for a child added before the column; never guessed.
+  /// Answered to the family's parents only: never to a phone, a log, a push or an AI prompt.
+  birthDate   DateTime?       @db.Date
+  /// #1372: when, and by which parent id, the owner confirmed a date of birth or a time zone that ends OSRA for this
+  /// child. Null while the child is open, and while nobody has confirmed.
+  protectionEndConfirmedAt DateTime? @db.Timestamptz(3)
+  protectionEndConfirmedBy String?
+  /// When protection last started again after it had been off: consent given again, or a time zone put right. Null when
+  /// it never stopped. A device that has not reported since then is shown as not protected yet.
+  protectionRestartedAt    DateTime? @db.Timestamptz(3)
   avatarUrl   String?
   createdAt   DateTime        @default(now())
   family      Family          @relation(fields: [familyId], references: [id], onDelete: NoAction)
@@ -372,12 +431,14 @@ model Child {
   alerts      Alert[]
   consents    ConsentRecord[]
   pairingDecisions PairingDecision[]
+  birthYearChanges ChildBirthYearChange[]
   stagingScanOutcomes StagingScanOutcome[]
   socialEvents SocialEvent[]
   internetOperation ChildInternetOperation?
   trainingFeedbackSamples TrainingFeedbackSample[]
   usageLocalDays AppUsageLocalDaily[]
   usageTelemetryWindows UsageTelemetryWindow[]
+  helpRequests HelpRequest[]
   /// First local-day reporting write. Historical UTC totals keep their original calendar basis.
   usageLocalStartDay DateTime? @db.Date
   /// #1729 / Claude ruling 7667329465: immutable UTC instant of the family's usage cutover,
@@ -386,6 +447,23 @@ model Child {
 
   // Hot-path lookup; a full scan here pinned Postgres at 99% in the 29 Nov 2026 load test (T1).
   @@index([familyId])
+}
+
+/// #1372: who corrected a child's date of birth, from what, to what and when, because it decides whether OSRA may
+/// process the child's data at all. Child data: erased with the child and included in the family export.
+model ChildBirthYearChange {
+  id        String   @id @default(uuid())
+  familyId  String
+  childId   String
+  parentId  String
+  fromYear  Int
+  toYear    Int
+  fromDate  DateTime? @db.Date
+  toDate    DateTime? @db.Date
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  child     Child    @relation(fields: [childId], references: [id])
+
+  @@index([childId, createdAt])
 }
 
 /// Plan 2.7 (the parent approves each new device): who allowed or refused which phone. `model` is the
@@ -457,6 +535,15 @@ model Device {
   /// identifier, stripped by `sanitizeDevice` and never logged) so re-pairing the same physical phone
   /// to the same child retires its prior Device row on first accepted proof without touching sibling handsets.
   deviceFingerprint String?
+  /// ADR-0076 (#1981): when a phone that did not call itself `play` first sent something only OSRA Kids Full can
+  /// send. After the Store listener ships, a phone with no stored edition keeps Full's rules only with this set.
+  legacyFullSeenAt DateTime? @db.Timestamptz(3)
+  /// ADR-0090 (#1981): the message preview notice passed on this phone (null: none, or no longer the current one),
+  /// whether Android's notification access is on, one higher with every change of the two, and when the phone last said.
+  previewDisclosureId String?
+  previewAccess       Boolean?
+  previewRevision     Int       @default(0)
+  previewReportedAt   DateTime? @db.Timestamptz(3)
   // Per-device internal HMAC secret (minted at pair/claim; handoff item 5).
   internalSecret String?
   /// Roadmap 3.4: when the agent last replaced its installed-launchable-app list, and the report
@@ -466,6 +553,8 @@ model Device {
   /// reports — a device that has never reported must not produce a warning in the parent app.
   appliedRulesVersion Int?
   appsVersion    Int?
+  /// #442: whether the phone sends its app list and screen time. Null: it has never said, which is not "off".
+  appInfoShared  Boolean?
   /// Issue #221: the location grant an Android agent last reported in its telemetry upload —
   /// `background` | `while_in_use` | `none` (src/lib/locationGrant.ts). Null until the agent has
   /// reported once, which must be treated as "unknown", never as "missing": an older agent that
@@ -480,6 +569,9 @@ model Device {
   /// a modified agent could otherwise future-date a report and keep it "fresh" forever.
   capabilities           Json?
   capabilitiesReportedAt DateTime? @db.Timestamptz(3)
+  /// Windows: since when the stored report says what it says about the child's account (none chosen, no answer,
+  /// answered), by the server's clock. A repeated report does not move it. Null for every device that does not say.
+  childAccountSince      DateTime? @db.Timestamptz(3)
   /// ADR-0034 decision 4 / A3: the build the AGENT last reported in `X-OSRA-Client`. Written only from a
   /// device-JWT request for that same device — a parent opening the device screen must not overwrite it.
   clientApp     String?
@@ -498,6 +590,13 @@ model Device {
   alerts     Alert[]
   commands   DeviceCommand[]
   apps       DeviceApp[]
+  activityReceipts   ActivityEventReceipt[]
+  uploadReceipts     UploadReceipt[]
+  toldMessages       SocialEvent[]
+  activityGapCounter ActivityGapCounter?
+  pinOpening PinOpening?
+  computerZone ComputerZone?
+  computerZoneAnswers ComputerZoneAnswer[]
 
   @@index([childId, deviceFingerprint])
   // Hot-path lookup; a full scan here pinned Postgres at 99% in the 29 Nov 2026 load test (T1).
@@ -529,6 +628,65 @@ model DeviceApp {
   @@index([deviceId])
 }
 
+/// #2248: the newest time this phone was opened with the parent PIN. The row goes when protection ends and with the
+/// device. Once the opening is over it stays, closed, so that a late report of an older one can't take its place.
+model PinOpening {
+  deviceId String @id
+  /// The phone's own id of this opening; its `pin-relock` carries the same one.
+  reportId String
+  openedAt DateTime @db.Timestamptz(3)
+  /// The end of the chosen time by the server's clock. Null: until a parent locks it again.
+  openUntil DateTime? @db.Timestamptz(3)
+  /// What the PIN ended on the server: `lock`, `pause`, `pause_internet`. Empty for a bedtime alone.
+  ended String[]
+  /// When the push at the end of the time was sent (`jobs/pinReturnWake.ts`).
+  wokenAt DateTime? @db.Timestamptz(3)
+  /// When the phone locked again by itself, as it reported.
+  lockedAgainAt DateTime? @db.Timestamptz(3)
+  /// When it stopped counting: a parent's later Lock, Unlock, Pause or Resume was confirmed, or nothing was left to
+  /// lock again. The Parent app shows nothing for it.
+  closedAt DateTime? @db.Timestamptz(3)
+  device Device @relation(fields: [deviceId], references: [id], onDelete: Cascade)
+
+  @@index([openUntil])
+}
+
+/// #1133: the time zone a computer follows, and the question to the parents when its own zone was changed
+/// (`lib/computerZone.ts`). Gone with the device and when protection ends.
+model ComputerZone {
+  deviceId String @id
+  /// What the computer's clock says, and what the computer says its rules follow. Both as it reported them.
+  currentZone String
+  followedZone String
+  /// What a parent answered. It goes to the computer with its rules. Never set from a report.
+  chosenZone String?
+  /// What the rules followed before the last "use".
+  previousZone String?
+  /// The zones a parent has said "keep" to: they don't ask again.
+  keptAgainst String[]
+  /// The zone of the last alert, while its question is open, and when it was sent: at most one an hour.
+  alertedZone String?
+  alertedAt DateTime? @db.Timestamptz(3)
+  device Device @relation(fields: [deviceId], references: [id], onDelete: Cascade)
+}
+
+/// #1133: who answered the question about a computer's time zone, when, and what the computer follows since then.
+/// The child's record, like `PairingDecision`: it stays when that parent leaves, and goes with the computer or the child.
+model ComputerZoneAnswer {
+  id String @id @default(uuid())
+  deviceId String
+  askedZone String
+  /// `use` | `keep`
+  answer String
+  followsZone String
+  actorName String
+  actorParentId String
+  answeredAt DateTime @default(now()) @db.Timestamptz(3)
+  device Device @relation(fields: [deviceId], references: [id], onDelete: Cascade)
+
+  @@index([deviceId, answeredAt])
+}
+
 /// Durable device command queue (Phase 2b, ADR-0012). Source of truth for "did the lock reach the
 /// phone": pending → delivered (claimed by the device's drain) → acked | failed (device ack), or
 /// expired (never claimed before `expiresAt`). Redis pub/sub remains the wake-up signal only.
@@ -545,6 +703,9 @@ model DeviceCommand {
   expiresAt   DateTime  @db.Timestamptz(3)
   deliveredAt DateTime? @db.Timestamptz(3)
   ackedAt     DateTime? @db.Timestamptz(3)
+  /// #1108: when a newer `reset_pin` replaced this one. Separate from `status`, which keeps saying what
+  /// happened to this row: a replaced row that was already delivered must not read as "not delivered".
+  supersededAt DateTime? @db.Timestamptz(3)
   result      Json?
   device      Device    @relation(fields: [deviceId], references: [id], onDelete: Cascade)
 
@@ -574,6 +735,8 @@ model RuleSet {
   bedtimeEnabled      Boolean  @default(true)
   /// #1172: School-hours blocking only applies when on. Rows from before the column keep it on.
   schoolHoursEnabled  Boolean  @default(true)
+  /// #1627: the parent's yes to school hours on an iPhone, which never blocked in them before.
+  schoolHoursOnIphone Boolean  @default(false)
   schoolHoursStart    String   @default("08:00")
   schoolHoursEnd      String   @default("15:00")
   schoolDays          Int[]    @default([1,2,3,4,5])
@@ -586,6 +749,12 @@ model RuleSet {
   bonusMinutesToday   Int      @default(0)
   socialMonitoring    Json     @default("{}")
   socialMonitoringOrigin String?
+  /// Not read since ADR-0090 (#1981); dropped in a later migration.
+  /// ADR-0076 (#1981): `{appKey: boolean}`, the per-app preview switches of this child. An absent key is off.
+  incomingPreviews    Json     @default("{}")
+  /// ADR-0090 (#1981): `{appKey: number}`, one higher each time that app's "Social monitoring" switch changes. Part of
+  /// the preview permission, so a preview read before a switch-off is refused after it. Never sent to anyone.
+  incomingPreviewRevisions Json @default("{}")
   contactAllowlist    String[] @default([])
   appRules            Json     @default("[]")
   routines            Json     @default("[]")
@@ -660,6 +829,67 @@ model UsageTelemetryWindow {
   @@index([createdAt])
 }
 
+/// ADR-0068 (#1912): what the server decided about one event of the v2 activity route, so a repeated upload
+/// is answered the same way and stored once. Holds no payload: no site, no lock detail. Kept 8 days
+/// (`jobs/activityReceiptPurge.ts`) and removed with the device.
+model ActivityEventReceipt {
+  deviceId  String
+  /// Lowercase canonical UUID minted by the phone.
+  eventId   String
+  /// `stored` | `discarded`. `duplicate` and `retry` are wire answers and are never written here.
+  outcome   String
+  /// Why it was discarded: `stale` | `future` | `site_disabled` | `excluded` | `invalid`.
+  reason    String?
+  /// When the event happened; set only for `stored`.
+  storedTs  DateTime? @db.Timestamptz(3)
+  createdAt DateTime  @default(now()) @db.Timestamptz(3)
+  device    Device    @relation(fields: [deviceId], references: [id], onDelete: Cascade)
+
+  @@id([deviceId, eventId])
+  @@index([createdAt])
+}
+
+/// ADR-0089 (#1603): what the server answered for a message or search a phone sent with its own ID. No text in it.
+/// Deleted after 8 days and with the device.
+model UploadReceipt {
+  deviceId      String
+  /// `scan` | `search`.
+  route         String
+  /// Lowercase canonical UUID minted by the phone.
+  eventId       String
+  /// Keyed digest of the content, so an ID used for other content never gets this answer.
+  fingerprint   String
+  /// The request that may store the answer. A repeat takes over with a new token when `claimedAt` is a minute old.
+  claimToken    String
+  claimedAt     DateTime @db.Timestamptz(3)
+  /// Null while the item is being checked.
+  flagged       Boolean?
+  /// The stored event. No foreign key: when the event is deleted, the answer stays and nothing is stored again.
+  socialEventId String?
+  createdAt     DateTime @default(now()) @db.Timestamptz(3)
+  device        Device   @relation(fields: [deviceId], references: [id], onDelete: Cascade)
+
+  @@id([deviceId, route, eventId])
+  @@index([createdAt])
+}
+
+/// ADR-0068 §7 (#1912): how many events a phone had to drop or let expire before it could send them. One row
+/// per device; `last*` are the numbers applied at `lastSeq`, so a repeated batch is counted once.
+model ActivityGapCounter {
+  deviceId        String   @id
+  lastSeq         Int      @default(0)
+  lastDroppedUrl  Int      @default(0)
+  lastDroppedLock Int      @default(0)
+  lastExpiredUrl  Int      @default(0)
+  lastExpiredLock Int      @default(0)
+  droppedUrl      BigInt   @default(0)
+  droppedLock     BigInt   @default(0)
+  expiredUrl      BigInt   @default(0)
+  expiredLock     BigInt   @default(0)
+  updatedAt       DateTime @default(now()) @db.Timestamptz(3)
+  device          Device   @relation(fields: [deviceId], references: [id], onDelete: Cascade)
+}
+
 /// Phase 2c (ADR-0013): one row per URL visit (from ActivityEvent type "url"), queryable as browsing
 /// history without scanning the JSON event log. Subject to the raw-data retention window.
 model WebVisit {
@@ -686,9 +916,14 @@ model SocialEvent {
   topScore      Float?
   cutoff        Float?
   path          String?
+  /// ADR-0077 D2a: whether OSRA's model answered (inferred, degraded, skipped), separate from `path`,
+  /// and the content-free reason when it did not. Null on rows from before the column existed.
+  aiStatus      String?
+  aiReason      String?
   child         Child      @relation(fields: [childId], references: [id], onDelete: Cascade)
   stagingScanOutcome StagingScanOutcome?
   feedback      SocialEventFeedback[]
+  seenBy        SocialLineSeen[]
   trainingFeedbackSamples TrainingFeedbackSample[]
   previewCipher String   @default("")
   /// #1531: SHA-256 of the normalised text, so a personal-sender mute can match "the same kind of
@@ -698,9 +933,59 @@ model SocialEvent {
   contactUncertain Boolean @default(false)
   /// Direction of this flagged line as supplied by the agent. Null means unconfirmed.
   direction     String?
+  /// #1575: boolean reported by Full SMS from the raw sender address (alphanumeric or <= 6 digits).
+  /// Null means not reported (older app or non-SMS source); never stores the raw address itself.
+  senderIsService Boolean?
+  /// ADR-0076 (#1981): `play_preview` for a message preview from the Play edition, else null. Such an event is
+  /// never used as a training sample, and its context upload is held to the preview switches.
+  origin        String?
+  /// #1981: keyed digest of this message with its own time (`replayKey` in `messageReplay.ts`), so a phone that
+  /// reads it again after a restart doesn't store or report it twice. Null when the phone sent no message time.
+  replayKey     String?  @unique
+  /// When the alert for this message was dealt with. Set only when a repeat can be recognised, by `replayKey` or by an
+  /// `UploadReceipt`; while null, a repeat still alerts.
+  alertSettledAt DateTime?
+  /// ADR-0096: when the phone read the message, by the server's clock. Null when the phone didn't say: then `createdAt`.
+  capturedAt    DateTime?
+  /// The message's own time, as its app gave it. Null when it is not known or can't be right.
+  writtenAt     DateTime?
+  /// ADR-0096 §8 (#2549): the phone whose notification told this message. One line of an open chat with the same name and
+  /// words may use it once instead of notifying again. A new pairing is a new Device row, so it never fits there.
+  noticeDeviceId String?
+  noticeDevice   Device?  @relation(fields: [noticeDeviceId], references: [id], onDelete: SetNull)
+  /// The event of the line that used it. Null: not used yet.
+  noticeUsedById String?
   concernTypes  String[] @default([])
   createdAt     DateTime @default(now())
   @@index([childId, createdAt])
+  @@index([noticeDeviceId])
+}
+
+/// ADR-0088 (#1139): this parent had this flagged line on the screen, in the alert's details. Only the ten-minute
+/// summary reads it, and no other parent is told. Goes after two days, with the event, or with the parent.
+model SocialLineSeen {
+  parentId      String
+  socialEventId String
+  createdAt     DateTime    @default(now()) @db.Timestamptz(3)
+  parent        Parent      @relation(fields: [parentId], references: [id], onDelete: Cascade)
+  socialEvent   SocialEvent @relation(fields: [socialEventId], references: [id], onDelete: Cascade)
+
+  @@id([parentId, socialEventId])
+  @@index([socialEventId])
+  @@index([createdAt])
+}
+
+/// ADR-0088 (#1139): a summary that was not sent to this parent, who had seen every line in it. `GET /v1/alerts`
+/// leaves that delivery out for this parent, so a later wake does not announce it either. Goes with the alert.
+model AlertSummarySkip {
+  parentId   String
+  alertId    String
+  deliveryId String
+  parent     Parent @relation(fields: [parentId], references: [id], onDelete: Cascade)
+  alert      Alert  @relation(fields: [alertId], references: [id], onDelete: Cascade)
+
+  @@id([parentId, alertId, deliveryId])
+  @@index([alertId])
 }
 
 /// #1531 (ruling 5 Dec): what a "Not concerning" vote mutes. Keyed on the salted contact key, so no
@@ -825,7 +1110,10 @@ model DigestPrefs {
   dailyEmail  Boolean  @default(true)
   weeklyEmail Boolean  @default(true)
   pushEnabled Boolean  @default(true)
+  /// Empty: every parent of the family.
   emails      String[] @default([])
+  /// After a restore the list may be longer than the family's last choice. Nobody gets a digest until the owner saves one.
+  recipientsUnknown Boolean @default(false)
 }
 
 /// Roadmap 2.7 (osra-security#2): an address that is not a parent of the family has to confirm before a
@@ -866,9 +1154,12 @@ model LocationPing {
   lng       Float
   accuracyM Float
   timestamp DateTime @default(now())
+  /// When the server first got this position (#1867). NULL on rows stored before the column existed.
+  receivedAt DateTime?
   child     Child    @relation(fields: [childId], references: [id], onDelete: Cascade)
   device    Device   @relation(fields: [deviceId], references: [id], onDelete: Cascade)
   @@index([childId, timestamp])
+  @@index([deviceId, timestamp])
 }
 
 model Geofence {
@@ -917,6 +1208,7 @@ model Alert {
   device       Device?  @relation(fields: [deviceId], references: [id])
   timeRequestResolution TimeRequestResolution?
   accessRequestResolution AccessRequestResolution?
+  summarySkips AlertSummarySkip[]
   @@index([childId, createdAt])
   @@index([familyId, createdAt])
   @@index([childId, lastActivityAt, id])
@@ -988,6 +1280,8 @@ model ParentConsentEvent {
 model ConsentRecord {
   id                String   @id @default(dbgenerated("gen_random_uuid()"))
   childId           String
+  /// Who gave it. No relation on purpose (0111): the record belongs to the child and goes with the child, also when
+  /// this parent's account is gone.
   parentId          String
   method            String
   jurisdiction      String
@@ -995,8 +1289,10 @@ model ConsentRecord {
   expiresAt         DateTime?
   revokedAt         DateTime?
   thirdPartySharing Boolean  @default(false)
+  /// Legal pack Schedule 3.6: "under_13" or "13_to_17" on the day of consent, never the date of birth. Null on
+  /// records made before this column existed.
+  ageGroup          String?
   child             Child    @relation(fields: [childId], references: [id], onDelete: Cascade)
-  parent            Parent   @relation(fields: [parentId], references: [id], onDelete: NoAction)
 
   @@index([childId, revokedAt])
 }
@@ -1019,4 +1315,67 @@ model DeviceClientBuild {
   device      Device   @relation(fields: [deviceId], references: [id], onDelete: Cascade)
 
   @@index([deviceId, seq])
+}
+
+/// #2027: what this month's texts cost by our own estimate, in millionths of a US dollar, for all families
+/// together. One row per UTC month ("2026-12"). No family, parent or number. See `lib/sms/spend.ts`.
+model SmsSpend {
+  month        String    @id
+  micro        BigInt
+  /// When the limit first stopped an SOS text this month. Set once, so the team is alarmed once.
+  sosRefusedAt DateTime? @db.Timestamptz(3)
+}
+
+/// #2031 "Ask for help" (ADR-0081): a message the child wrote and sent by hand. Deleted for real by the
+/// child ("take back"), by a parent, or after 30 days. `messageEncrypted` is a snippet-vault payload.
+/// `recipientIds` are the owner and co-parents whose names the child saw before sending; nobody else reads it.
+model HelpRequest {
+  id               String   @id @default(dbgenerated("gen_random_uuid()"))
+  familyId         String   @map("family_id")
+  childId          String   @map("child_id")
+  deviceId         String   @map("device_id")
+  clientRequestId  String   @map("client_request_id")
+  messageEncrypted String   @map("message_encrypted")
+  recipientIds     String[] @map("recipient_ids")
+  createdAt        DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  child            Child    @relation(fields: [childId], references: [id], onDelete: Cascade)
+
+  @@unique([deviceId, clientRequestId])
+  @@index([familyId, createdAt])
+  @@index([childId, createdAt])
+  @@index([createdAt])
+  @@map("help_requests")
+}
+
+/// What has to be done again after a restore from a backup. Written only by the triggers of migration 0107, copied out of
+/// the database and then deleted by `lib/restoreRecord.ts`. No name, address, text or hash.
+model RestoreAct {
+  id        String   @id @default(dbgenerated("gen_random_uuid()"))
+  seq       BigInt   @unique @default(autoincrement())
+  kind      String
+  subjectId String
+  detail    Json     @default("{}")
+  at        DateTime @default(dbgenerated("clock_timestamp()")) @db.Timestamptz(3)
+}
+
+/// One row: the newest file of that record this database knows (an older number than outside means: restored), the address
+/// of this database (a copy has another one), and the last restore it was repaired for.
+model RestoreRecordState {
+  id        Int       @id @default(1)
+  lastFile  Int       @default(0)
+  lastHash  String    @default("")
+  sealedAt  DateTime? @db.Timestamptz(3)
+  /// Every act committed before this moment is outside. A full file with more acts waiting doesn't move it.
+  completeTo DateTime? @db.Timestamptz(3)
+  /// The record this database belongs to. It never writes into another one.
+  bucket    String    @default("")
+  home      String    @default("")
+  /// Written every minute by a running server, with the database's clock. A database from a backup carries an old one.
+  aliveAt   DateTime? @db.Timestamptz(3)
+  restoreId String    @default("")
+  /// When the database before the last restore was lost, and when a server first opened after it.
+  lostAt    DateTime? @db.Timestamptz(3)
+  openedAt  DateTime? @db.Timestamptz(3)
+  /// After the last restore: the children whose parents have to look at something again, by kind of act (`lookAgain`).
+  lookAgain Json      @default("{}")
 }

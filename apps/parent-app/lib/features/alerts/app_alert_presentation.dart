@@ -6,6 +6,7 @@ import '../../core/date_formatting.dart';
 import '../../core/digits.dart';
 import '../../core/ltr_isolate.dart';
 import '../../l10n/app_localizations.dart';
+import '../../core/phone_clock.dart';
 
 bool isAccessRequestAlert(Alert alert) {
   if (alert.category != 'app_blocked') return false;
@@ -80,7 +81,7 @@ String formatTimeRequestTimestamp(
   final time = material.formatTimeOfDay(
     TimeOfDay.fromDateTime(local),
     alwaysUse24HourFormat: MediaQuery.alwaysUse24HourFormatOf(context),
-  );
+  ).replaceAll(' ', '\u00A0'); // AM/PM stays beside its time.
   final sameDay =
       !forceDate && DateUtils.isSameDay(local, (now ?? DateTime.now()).toLocal());
   final label = sameDay ? time : '${material.formatMediumDate(local)} · $time';
@@ -211,16 +212,17 @@ String accessReadOnlyLine({
 }) =>
     l10n.accessRequestReadOnly(firstStrongIsolate(owner));
 
-String _timeSuffix(DateTime? resolvedAt) {
+String _timeSuffix(DateTime? resolvedAt, String localeName, bool use24Hour) {
   if (resolvedAt == null) return '';
-  final time = DateFormat('HH:mm', 'en').format(resolvedAt.toLocal());
-  return ' · ${ltrIsolate(normalizeDigits(time))}';
+  final time = phoneClockText(resolvedAt.toLocal(), localeName: localeName, use24Hour: use24Hour);
+  return ' · $time';
 }
 
 String accessResolvedLine({
   required AppLocalizations l10n,
   required String? resolution,
   required AppAlertIdentity identity,
+  required bool use24Hour,
   String? resolvedByName,
   DateTime? resolvedAt,
 }) {
@@ -228,7 +230,7 @@ String accessResolvedLine({
     return l10n.accessRequestHandled;
   }
   final app = isolateAppAlertName(identity);
-  final suffix = _timeSuffix(resolvedAt);
+  final suffix = _timeSuffix(resolvedAt, l10n.localeName, use24Hour);
   final name = resolvedByName?.trim();
   if (name != null && name.isNotEmpty) {
     final actor = firstStrongIsolate(name);

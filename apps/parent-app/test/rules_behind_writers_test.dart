@@ -31,7 +31,7 @@ void main() {
         'id': 'child-1',
         'familyId': 'fam-1',
         'displayName': 'Alex',
-        'birthYear': 2013,
+        'birthDate': '2013-06-15',
         if (rules != null) 'rulesVersion': rules,
         if (applied != null) 'appliedRulesVersion': applied,
       };
@@ -257,6 +257,8 @@ void main() {
       scrollable: find.byType(Scrollable).first,
     );
     await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField), '333');
+    await tester.pump();
     await tester.tap(find.text('Save allowlist'));
     await tester.pumpAndSettle();
 

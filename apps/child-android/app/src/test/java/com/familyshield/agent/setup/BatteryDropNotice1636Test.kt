@@ -125,7 +125,7 @@ class BatteryDropNotice1636Test {
     fun watchdogPersistsBeforeShowingAndClearsOnWithdraw() {
         val watchdog = readSource("src/main/java/com/familyshield/agent/setup/BatteryExemptionWatchdog.kt")
         val persist = watchdog.indexOf("settings.setBatteryDropNoticeShown()")
-        val shown = watchdog.indexOf("BatteryDropNotice.show(context)")
+        val shown = watchdog.indexOf("BatteryDropNotice.show(context, finishSetup)")
         val clear = watchdog.indexOf("settings.clearBatteryDropNoticeShown()")
         val cancelled = watchdog.indexOf("BatteryDropNotice.cancel(context)")
         assertTrue("the shown flag is written before the notice is posted", persist in 0 until shown)
@@ -137,7 +137,7 @@ class BatteryDropNotice1636Test {
         // #1707: one gate (the shown flag) for both, so there is one parent alert per episode.
         val watchdog = readSource("src/main/java/com/familyshield/agent/setup/BatteryExemptionWatchdog.kt")
         val persist = watchdog.indexOf("settings.setBatteryDropNoticeShown()")
-        val shown = watchdog.indexOf("BatteryDropNotice.show(context)")
+        val shown = watchdog.indexOf("BatteryDropNotice.show(context, finishSetup)")
         val parent = watchdog.indexOf("TamperAlertWorker.TYPE_BATTERY_EXEMPTION_LOST")
         assertTrue("the parent alert follows the persisted flag and the child notice", persist in 0 until shown && shown < parent)
         assertEquals(
@@ -190,7 +190,7 @@ class BatteryDropNotice1636Test {
     @Test
     fun healthSampleRunsTheSameWatchdogForPairedPhonesOnly() {
         val worker = readSource("src/main/java/com/familyshield/agent/telemetry/TelemetryWorker.kt")
-        val paired = worker.indexOf("if (settings.isPaired())")
+        val paired = worker.indexOf("if (settings.isSignAndUploadAllowed())")
         val check = worker.indexOf("BatteryExemptionWatchdog.REASON_HEALTH_SAMPLE")
         assertTrue("the health sample checks the exemption only when paired", paired in 0 until check)
         assertEquals("health_sample", BatteryExemptionWatchdog.REASON_HEALTH_SAMPLE)

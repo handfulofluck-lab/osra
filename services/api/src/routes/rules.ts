@@ -5,10 +5,13 @@ import { publishJson } from "../redis.js";
 import { publishFamilyEvent } from "../realtime/gateway.js";
 import { requireParent, requireFamily, requirePermission } from "../middleware/requireFamily.js";
 import { requireConsent } from "../middleware/requireConsent.js";
-import { assertProcessingAllowed } from "../lib/consent.js";
+import { assertDeviceReadAllowed } from "../lib/consent.js";
 import { enqueueDeviceCommand } from "../lib/deviceCommands.js";
+import { CALL_TEXT_LIST_KEY, textFeaturesFor } from "../lib/callTextList.js";
 import { DEFAULT_RULESET } from "../lib/defaultRules.js";
+import { nextPreviewRevisions, type PreviewRevisions } from "../lib/incomingPreviews.js";
 import { filterAgentRules, toApiRuleSet } from "../lib/ruleSync.js";
+import { computerZoneForRules } from "../lib/computerZone.js";
 import { actingAdultName, withByName } from "../lib/actingAdult.js";
 import { reconcileAccessRequests } from "../lib/accessRequests.js";
 import { touchAgentLastSeen } from "../lib/pollCadence.js";
@@ -32,6 +35,8 @@ const ScreenTimeSchema = z.object({
   bedtimeEnabled: z.boolean().optional(),
   // #1172: same for School hours. Off means no school-hours blocking; the days stay for the limits editor.
   schoolHoursEnabled: z.boolean().optional(),
+  // #1627: the parent's yes to school hours on an iPhone. Absent keeps the stored answer, as above.
+  schoolHoursOnIphone: z.boolean().optional(),
   schoolHours: z.object({
     start: z.string().regex(HHMM),
     end: z.string().regex(HHMM),
@@ -78,7 +83,21 @@ const RoutineSchema = z.object({
   days: z.array(z.number().int().min(1).max(7)),
   blockedApps: z.array(z.string()),
   allowedApps: z.array(z.string()),
+  // #1627: true blocks the whole iPhone during the routine, false nothing. Absent: the parent was not asked yet.
+  blocksIphone: z.boolean().optional(),
 });
+type RoutineInput = z.infer<typeof RoutineSchema>;
+
+/** #1627: an older parent app saves its routines without the iPhone answer. It must not take the answer away. */
+function keepIphoneAnswers(next: RoutineInput[], stored: unknown): RoutineInput[] {
+  const answers = new Map(
+    ((stored as RoutineInput[] | null) ?? []).map((r) => [r.id, r.blocksIphone] as const),
+  );
+  return next.map((r) => {
+    const answer = r.id === undefined ? undefined : answers.get(r.id);
+    return r.blocksIphone === undefined && answer !== undefined ? { ...r, blocksIphone: answer } : r;
+  });
+}
 
 const RuleSetInputSchema = z.object({
   screenTime: ScreenTimeSchema,
@@ -122,8 +141,10 @@ function rulesVersionConflict(expected: number | undefined, existing: { rulesVer
 }
 
 function sameSocialMonitoring(a: Record<string, boolean>, b: Record<string, boolean>): boolean {
-  const aKeys = Object.keys(a);
-  const bKeys = Object.keys(b);
+  // The answer about calls and texts says nothing about the choice of apps, which is what the origin is for.
+  const appKeys = (map: Record<string, boolean>) => Object.keys(map).filter((key) => key !== CALL_TEXT_LIST_KEY);
+  const aKeys = appKeys(a);
+  const bKeys = appKeys(b);
   return aKeys.length === bKeys.length && aKeys.every((key) => Object.hasOwn(b, key) && a[key] === b[key]);
 }
 
@@ -152,14 +173,18 @@ export const IN_APP_SEARCH_KEY = "in_app_search";
  * ([DEFAULT_IN_APP_SEARCH_ENABLED]). Callers apply this only when a ruleset row exists: with no row there is no
  * guardian's choice to protect, and the first save (which has no revision to send) must stick (lead, 14 Dec, after
  * Codex's no-row finding in osra-security#157).
+ *
+ * The switch for the list of calls and texts ([CALL_TEXT_LIST_KEY]) is protected in the same way.
  */
 export function withStoredInAppSearch(
   next: Record<string, boolean>,
   stored: Record<string, boolean>,
 ): Record<string, boolean> {
   const out = { ...next };
-  delete out[IN_APP_SEARCH_KEY];
-  if (typeof stored[IN_APP_SEARCH_KEY] === "boolean") out[IN_APP_SEARCH_KEY] = stored[IN_APP_SEARCH_KEY];
+  for (const key of [IN_APP_SEARCH_KEY, CALL_TEXT_LIST_KEY]) {
+    delete out[key];
+    if (typeof stored[key] === "boolean") out[key] = stored[key];
+  }
   return out;
 }
 
@@ -206,6 +231,7 @@ function toRow(
   data: z.infer<typeof RuleSetInputSchema>,
   childId: string,
   socialMonitoringOrigin: SocialMonitoringOrigin,
+  incomingPreviewRevisions: PreviewRevisions,
 ) {
   return {
     childId,
@@ -215,6 +241,7 @@ function toRow(
     bedtimeEnd: data.screenTime.bedtimeEnd,
     ...(data.screenTime.bedtimeEnabled === undefined ? {} : { bedtimeEnabled: data.screenTime.bedtimeEnabled }),
     ...(data.screenTime.schoolHoursEnabled === undefined ? {} : { schoolHoursEnabled: data.screenTime.schoolHoursEnabled }),
+    ...(data.screenTime.schoolHoursOnIphone === undefined ? {} : { schoolHoursOnIphone: data.screenTime.schoolHoursOnIphone }),
     schoolHoursStart: data.screenTime.schoolHours.start,
     schoolHoursEnd: data.screenTime.schoolHours.end,
     schoolDays: data.screenTime.schoolHours.days,
@@ -230,6 +257,7 @@ function toRow(
     alwaysAllowedApps: data.alwaysAllowedApps,
     socialMonitoring: data.socialMonitoring,
     socialMonitoringOrigin,
+    incomingPreviewRevisions,
     contactAllowlist: data.contactAllowlist,
   };
 }
@@ -287,7 +315,7 @@ export async function rulesRoutes(app: FastifyInstance) {
     // ADR-0008 §2b: a device must not keep enforcing or collecting once consent is withdrawn;
     // parents may still read the (dormant) ruleset.
     const user = req.user as { role?: string; deviceId?: string; sub?: string } | undefined;
-    if (user?.role === "device" && !(await assertProcessingAllowed(childId, reply))) return;
+    if (user?.role === "device" && !(await assertDeviceReadAllowed(childId, reply))) return;
     // Issue #601: this is the read an iOS agent makes every time it wakes, so it is the call that proves
     // the phone is alive — `lastSeen` moves here too, not only on the heartbeat. Parent reads are skipped.
     await touchAgentLastSeen(user);
@@ -295,7 +323,10 @@ export async function rulesRoutes(app: FastifyInstance) {
     const rules = row
       ? toApiRuleSet(row as unknown as Record<string, unknown>)
       : { childId, ...DEFAULT_RULESET, socialMonitoringOrigin: "seeded" as const };
-    return user?.role === "device" ? filterAgentRules(childId, rules) : rules;
+    if (user?.role !== "device") return { ...rules, textFeatures: await textFeaturesFor(childId) };
+    // #1133: a computer also gets the time zone a parent chose for it. A failed look-up leaves it out: it keeps its own.
+    const zone = await computerZoneForRules(user.deviceId ?? user.sub).catch(() => ({}));
+    return { ...(await filterAgentRules(childId, rules)), ...zone };
   });
 
   /** Full validated upsert of a child's ruleset; publishes the ruleset to Redis. */
@@ -318,18 +349,19 @@ export async function rulesRoutes(app: FastifyInstance) {
         : { childId, ...DEFAULT_RULESET, socialMonitoringOrigin: "seeded" as const };
       const conflict = rulesVersionConflict(parsed.data.expectedRulesVersion, existing);
       if (conflict) return { ok: false as const, status: 409 as const, body: conflict };
+      const data = { ...parsed.data, routines: keepIphoneAnswers(parsed.data.routines, previous.routines) };
       // #1863 / osra-security#157: an unversioned PUT (every Parent build before #1856) keeps the stored
       // in_app_search; only the revision-checked PUT above may change it. With no row yet there is nothing to keep.
       const input =
         parsed.data.expectedRulesVersion === undefined && existing
           ? {
-              ...parsed.data,
+              ...data,
               socialMonitoring: withStoredInAppSearch(
                 parsed.data.socialMonitoring,
                 previous.socialMonitoring as Record<string, boolean>,
               ),
             }
-          : parsed.data;
+          : data;
       // #1172: read the stored switches under the lock before checking overlap, so a legacy save that omits
       // them is checked against the routines actually in force.
       const effective = withEffectiveSwitches(input, previous.screenTime);
@@ -341,12 +373,13 @@ export async function rulesRoutes(app: FastifyInstance) {
         previous.socialMonitoring as Record<string, boolean>,
         parsed.data.socialMonitoringSelection === true,
       );
+      const revisions = nextPreviewRevisions(existing, input.socialMonitoring);
       const row = await tx.ruleSet.upsert({
         where: { childId },
         // A new row gets the effective switches (the request's, else off as the no-row read shows); an update
         // writes only the switches the request sent, so an omitted one keeps its stored value.
-        create: toRow(effective, childId, origin),
-        update: { ...toRow(input, childId, origin), rulesVersion: { increment: 1 } },
+        create: toRow(effective, childId, origin, revisions),
+        update: { ...toRow(input, childId, origin, revisions), rulesVersion: { increment: 1 } },
       });
       const resolvedAlerts = await reconcileAccessRequests(tx, { childId, parentId, previous, next: input });
       return { ok: true as const, row, resolvedAlerts };
@@ -383,7 +416,7 @@ export async function rulesRoutes(app: FastifyInstance) {
         screenTime: { ...(current.screenTime as object), ...(patch.screenTime as object) },
         webFilter: { ...(current.webFilter as object), ...(patch.webFilter as object) },
         appRules: patch.appRules ?? current.appRules,
-        routines: patch.routines ?? current.routines,
+        routines: patch.routines ? keepIphoneAnswers(patch.routines as RoutineInput[], current.routines) : current.routines,
         appGroupRules: patch.appGroupRules ?? current.appGroupRules ?? [],
         alwaysAllowedApps: patch.alwaysAllowedApps ?? current.alwaysAllowedApps ?? [],
         // PATCH preserves the stored in_app_search even for an explicit selection; only a versioned PUT changes it.
@@ -420,10 +453,11 @@ export async function rulesRoutes(app: FastifyInstance) {
         current.socialMonitoring as Record<string, boolean>,
         parsed.data.socialMonitoringSelection === true,
       );
+      const revisions = nextPreviewRevisions(existing, validated.data.socialMonitoring);
       const row = await tx.ruleSet.upsert({
         where: { childId },
-        create: toRow(validated.data, childId, origin),
-        update: { ...toRow(validated.data, childId, origin), rulesVersion: { increment: 1 } },
+        create: toRow(validated.data, childId, origin, revisions),
+        update: { ...toRow(validated.data, childId, origin, revisions), rulesVersion: { increment: 1 } },
       });
       const resolvedAlerts = await reconcileAccessRequests(tx, {
         childId,

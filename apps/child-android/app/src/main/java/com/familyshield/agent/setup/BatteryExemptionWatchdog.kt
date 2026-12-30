@@ -1,10 +1,14 @@
 package com.familyshield.agent.setup
 
 import android.content.Context
+import android.os.Build
 import android.os.PowerManager
 import android.util.Log
+import com.familyshield.agent.BuildConfig
 import com.familyshield.agent.data.AgentSettings
+import com.familyshield.agent.di.WorkerEntryPoint
 import com.familyshield.agent.security.TamperAlertWorker
+import dagger.hilt.android.EntryPointAccessors
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
@@ -87,7 +91,7 @@ object BatteryExemptionWatchdog {
         // #1636 (notice row): lead the child phone back to the battery step, once per drop episode. Guarded like
         // every other step here: a notification that cannot be posted must not cost a receiver its broadcast.
         val noticeShown = runCatching { settings.batteryDropNoticeShown() }.getOrNull()
-        val paired = runCatching { settings.isPaired() }.getOrNull()
+        val paired = runCatching { settings.isSignAndUploadAllowed() }.getOrNull()
         // #1707: "after a positive setup". While the required steps are still open the battery step is in front
         // of the parent, so nothing is said yet; an unreadable latch is unknown, not "complete".
         val setupComplete = runCatching { setupCompleteFor(context, settings) }.getOrNull()
@@ -103,7 +107,8 @@ object BatteryExemptionWatchdog {
             BatteryNoticeAction.SHOW -> {
                 // Persist first, and show only if the write succeeded, so a failed write cannot show it twice.
                 if (runCatching { settings.setBatteryDropNoticeShown() }.isSuccess) {
-                    runCatching { BatteryDropNotice.show(context) }
+                    val finishSetup = runCatching { finishSetupShown(context) }.getOrDefault(false)
+                    runCatching { BatteryDropNotice.show(context, finishSetup) }
                     // #1707: the parent is told in the same step, once per episode. The shown flag above is
                     // the one gate for both, so the child notice and the parent alert cannot drift apart.
                     runCatching {
@@ -111,6 +116,7 @@ object BatteryExemptionWatchdog {
                             context,
                             TamperAlertWorker.TYPE_BATTERY_EXEMPTION_LOST,
                             eventAtMs = System.currentTimeMillis(),
+                            app = if (finishSetup) TamperAlertWorker.FINISH_SETUP else "",
                         )
                     }
                 }
@@ -124,6 +130,20 @@ object BatteryExemptionWatchdog {
         return verdict
     }
 
+    /** ADR-0098: OSRA's home page has "Finish setup" now, so the child's notice and the parent's alert can name it. */
+    internal fun finishSetupShown(context: Context): Boolean {
+        val deviceAdmin = EntryPointAccessors.fromApplication(context.applicationContext, WorkerEntryPoint::class.java)
+            .deviceAdminManager()
+        if (BatteryWayOut(context, deviceAdmin).offered()) return true
+        val grants = GrantChecks(context, deviceAdmin)
+        val rows = OnboardingPolicy.rows(
+            BuildConfig.CAPTURE_NOTIFICATIONS,
+            Build.MANUFACTURER,
+            batterySwitchAvailable = grants.batterySwitchAvailable(),
+        ) { grants.isGranted(it) }
+        return !OnboardingPolicy.canComplete(OnboardingPolicy.withAppInfoChoice(rows, AppInfoSharing.choice(context)))
+    }
+
     /**
      * Whether this pairing finished its required setup once. The upgrade seed runs first, exactly as the alert
      * worker does, so a phone that was protected before this build counts as set up.
@@ -134,8 +154,17 @@ object BatteryExemptionWatchdog {
         return SetupCompletionStore.isCompletedForDevice(context, deviceId)
     }
 
-    /** @return the OS answer, or `null` when the service is missing — an absent service is not a lost exemption. */
-    private fun ignoringOptimizations(context: Context): Boolean? =
-        context.getSystemService(PowerManager::class.java)
-            ?.isIgnoringBatteryOptimizations(context.packageName)
+    /**
+     * @return the OS answer, or `null` when the service is missing — an absent service is not a lost exemption. Also
+     * `null` on a phone without any screen for the setting (ADR-0098): a notice there would ask for something that
+     * nobody can do.
+     */
+    private fun ignoringOptimizations(context: Context): Boolean? {
+        val exempt = context.getSystemService(PowerManager::class.java)
+            ?.isIgnoringBatteryOptimizations(context.packageName) ?: return null
+        if (exempt || MiuiAutostartPolicy.hasBatterySaverScreen(context)) return exempt
+        return exempt.takeIf {
+            BatterySwitchPolicy.routeFor(context, activeDeviceAdmin = false) != BatterySwitchRoute.NONE
+        }
+    }
 }
