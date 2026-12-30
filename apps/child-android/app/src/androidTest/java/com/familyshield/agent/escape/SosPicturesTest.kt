@@ -44,6 +44,9 @@ class SosPicturesTest {
             assertTrue(entry.agentSettings().savePairing(server.baseUrl, "test-jwt-pics", "test-device-pics", "test-child-pics", "test-hmac"))
         }
         SetupCompletionStore.markCompleted(app, "test-device-pics")
+        // A paired phone without rules blocks every window, so load the empty ones first.
+        assertNotNull("rules load", runBlocking { entry.ruleRepository().refresh() })
+        EscapeTestSupport.clearBlockAndDismiss(instrumentation, context, entry)
         shell("mkdir -p /sdcard/Download/sos")
         for (large in listOf(false, true)) {
             if (large) {
@@ -73,10 +76,21 @@ class SosPicturesTest {
 
     private fun press(language: String) {
         EscapeTestSupport.awaitActivityResumed(app, SosActivity::class.java) {
-            app.startActivity(Intent(app, SosActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK))
+            app.startActivity(Intent(app, SosActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
         }
-        val button = find(language, R.string.sos_button)
-        assertNotNull("$language: the SOS button", button)
+        val button = find(language, R.string.sos_button, 20_000L)
+        if (button == null) {
+            shot("debug-$language")
+            val tree = java.io.ByteArrayOutputStream().also { device.dumpWindowHierarchy(it) }.toString()
+            throw AssertionError("$language: no SOS button; focus: ${EscapeTestSupport.focusSummary(instrumentation)}; pkg=$pkg; $tree")
+        }
+        button.click()
+    }
+
+    private fun close(language: String) = EscapeTestSupport.awaitActivityDestroyed(app, SosActivity::class.java) {
+        if (!device.hasObject(By.pkg(pkg).text(Pattern.compile(Pattern.quote(word(language, R.string.sos_close)), Pattern.CASE_INSENSITIVE)))) toTheEnd()
+        val button = find(language, R.string.sos_close)
+        assertNotNull("$language: Close", button)
         button!!.click()
     }
 
@@ -93,6 +107,7 @@ class SosPicturesTest {
         val cancel = find(language, R.string.sos_cancel, 2_000L)
         assertNotNull("$name: still counting after the picture", cancel)
         cancel!!.click()
+        close(language)
     }
 
     private fun sent(language: String, name: String, large: Boolean) {
@@ -106,5 +121,6 @@ class SosPicturesTest {
             device.waitForIdle()
             shot("$name-sent-scrolled")
         }
+        close(language)
     }
 }
