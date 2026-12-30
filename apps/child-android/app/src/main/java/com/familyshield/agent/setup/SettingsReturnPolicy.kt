@@ -18,20 +18,36 @@ object SettingsReturnPolicy {
 
     /**
      * Only the steps that send the parent to a Settings page. Device admin and the web filter are system
-     * sheets that close themselves. Battery stays out: Xiaomi's step has two switches and needs the parent to
-     * finish both.
+     * sheets that close themselves. Battery is watched too, except on Xiaomi phones: their step has two
+     * switches and needs the parent to finish both.
      */
     private val watched = setOf(
         OnboardingPolicy.Grant.ACCESSIBILITY,
         OnboardingPolicy.Grant.USAGE_ACCESS,
         OnboardingPolicy.Grant.OVERLAY,
+        OnboardingPolicy.Grant.BATTERY,
         OnboardingPolicy.Grant.LOCATION,
         OnboardingPolicy.Grant.NOTIFICATION_LISTENER,
     )
 
     /** Never once the phone is paired: a later visit to Settings starts from parent settings, behind the PIN. */
-    fun shouldWatch(grant: OnboardingPolicy.Grant, paired: Boolean, alreadyGranted: Boolean): Boolean =
-        !paired && !alreadyGranted && grant in watched
+    fun shouldWatch(
+        grant: OnboardingPolicy.Grant,
+        paired: Boolean,
+        alreadyGranted: Boolean,
+        manufacturer: String?,
+        brand: String?,
+    ): Boolean =
+        !paired && !alreadyGranted && grant in watched &&
+            (grant != OnboardingPolicy.Grant.BATTERY || !isXiaomi(manufacturer, brand))
+
+    /**
+     * Coming back by itself leaves the page behind in Settings, and the next step's page opens on top of it. Back
+     * then walked through every earlier page (seen on a Galaxy A33). So in the first setup each step starts
+     * Settings afresh. Only Android's own Settings pages: a phone maker's app keeps what it had open.
+     */
+    fun startsSettingsAfresh(paired: Boolean, action: String?): Boolean =
+        !paired && action.orEmpty().startsWith("android.settings.")
 
     /**
      * Android 10 and later can open "Usage access" at one app (`package:` address) instead of the list of all
@@ -49,6 +65,8 @@ object SettingsReturnPolicy {
         sdkInt >= 29 &&
             !guideEnabled &&
             !directTriedBefore &&
-            !MiuiBackgroundPopupPolicy.isXiaomiFamily(manufacturer) &&
-            !MiuiBackgroundPopupPolicy.isXiaomiFamily(brand)
+            !isXiaomi(manufacturer, brand)
+
+    private fun isXiaomi(manufacturer: String?, brand: String?): Boolean =
+        MiuiBackgroundPopupPolicy.isXiaomiFamily(manufacturer) || MiuiBackgroundPopupPolicy.isXiaomiFamily(brand)
 }

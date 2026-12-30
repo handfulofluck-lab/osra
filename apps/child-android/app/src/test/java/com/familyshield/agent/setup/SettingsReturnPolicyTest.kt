@@ -10,25 +10,69 @@ import org.junit.Test
 /**
  * First run: OSRA Kids returns by itself after a permission is switched on in Settings.
  *
- * Mutants: watch on a paired phone; watch battery or a system sheet; keep watching after the parent came back;
+ * Mutants: watch on a paired phone; watch battery on Xiaomi, or a system sheet; open a step on top of old Settings
+ * pages; keep watching after the parent came back;
  * open the direct usage page on Xiaomi, on Android 9, beside the animated guide, or a second time.
  */
 class SettingsReturnPolicyTest {
 
     @Test
     fun `only the steps that open a Settings page are watched`() {
-        val watched = Grant.values().filter { SettingsReturnPolicy.shouldWatch(it, paired = false, alreadyGranted = false) }
-        assertEquals(
-            setOf(Grant.ACCESSIBILITY, Grant.USAGE_ACCESS, Grant.OVERLAY, Grant.LOCATION, Grant.NOTIFICATION_LISTENER),
-            watched.toSet(),
-        )
+        val everywhere = setOf(Grant.ACCESSIBILITY, Grant.USAGE_ACCESS, Grant.OVERLAY, Grant.LOCATION, Grant.NOTIFICATION_LISTENER)
+        assertEquals(everywhere + Grant.BATTERY, Grant.values().filter { watch(it) }.toSet())
+        // Xiaomi's battery step has two switches; coming back after the first one would skip the second.
+        assertEquals(everywhere, Grant.values().filter { watch(it, maker = "Xiaomi", brand = "Redmi") }.toSet())
+        assertEquals(everywhere, Grant.values().filter { watch(it, maker = "unknown", brand = "POCO") }.toSet())
+    }
+
+    private fun watch(
+        grant: Grant,
+        paired: Boolean = false,
+        on: Boolean = false,
+        maker: String? = "samsung",
+        brand: String? = "samsung",
+    ) = SettingsReturnPolicy.shouldWatch(grant, paired, on, maker, brand)
+
+    @Test
+    fun `the first setup starts Android's Settings afresh, a paired phone and a maker's app never`() {
+        listOf(
+            "android.settings.ACCESSIBILITY_DETAILS_SETTINGS",
+            "android.settings.ACCESSIBILITY_SETTINGS",
+            "android.settings.USAGE_ACCESS_SETTINGS",
+            "android.settings.action.MANAGE_OVERLAY_PERMISSION",
+            "android.settings.IGNORE_BATTERY_OPTIMIZATION_SETTINGS",
+            "android.settings.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS",
+            "android.settings.APPLICATION_DETAILS_SETTINGS",
+        ).forEach {
+            assertTrue(it, SettingsReturnPolicy.startsSettingsAfresh(paired = false, action = it))
+            assertFalse(it, SettingsReturnPolicy.startsSettingsAfresh(paired = true, action = it))
+        }
+        listOf(null, "miui.intent.action.OP_AUTO_START", "miui.intent.action.APP_PERM_EDITOR").forEach {
+            assertFalse("$it", SettingsReturnPolicy.startsSettingsAfresh(paired = false, action = it))
+        }
+    }
+
+    /** Without this the parent pressed Back eight times on a Galaxy A33. Mutant: open one step with startActivity. */
+    @Test
+    fun `every Settings page of the setup opens through the one place that starts Settings afresh`() {
+        val source = locate("src/main/java/com/familyshield/agent/setup/PairingActivity.kt").readText()
+        val open = source.substringAfter("private fun openSettingsPage(intent: Intent) {").substringBefore("\n    }\n")
+        assertTrue(open.contains("SettingsReturnPolicy.startsSettingsAfresh(paired = settings.isManagedWhenAlreadyActiveSync()"))
+        assertTrue(open.contains("Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK"))
+        listOf("intent", "own", "list", "plan.primaryIntent", "plan.fallbackIntent", "grants.appInfoIntent()").forEach {
+            assertTrue(it, source.contains("runCatching { openSettingsPage($it) }"))
+            assertFalse(it, source.contains("runCatching { startActivity($it) }"))
+        }
+        assertTrue(source.contains("launch = ::openSettingsPage,"))
+        val battery = source.substringAfter("OnboardingPolicy.Grant.BATTERY -> {\n").substringBefore("else -> grants.fixIntent(g)")
+        assertTrue(battery.indexOf("watchForReturn(g)") in 0 until battery.indexOf("openSettingsPage(plan.primaryIntent)"))
     }
 
     @Test
     fun `a paired phone or a permission that is already on is never watched`() {
         Grant.values().forEach {
-            assertFalse(it.name, SettingsReturnPolicy.shouldWatch(it, paired = true, alreadyGranted = false))
-            assertFalse(it.name, SettingsReturnPolicy.shouldWatch(it, paired = false, alreadyGranted = true))
+            assertFalse(it.name, watch(it, paired = true))
+            assertFalse(it.name, watch(it, on = true))
         }
     }
 

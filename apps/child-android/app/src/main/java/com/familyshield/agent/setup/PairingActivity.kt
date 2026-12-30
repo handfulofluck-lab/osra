@@ -373,7 +373,7 @@ class PairingActivity : ComponentActivity() {
         ) {
             askedForPreciseLocation = false
             awaitingExternalSetupReturn = true
-            runCatching { startActivity(grants.appInfoIntent()) }
+            runCatching { openSettingsPage(grants.appInfoIntent()) }
             return@registerForActivityResult
         }
         lifecycleScope.launch {
@@ -435,7 +435,7 @@ class PairingActivity : ComponentActivity() {
 
     private fun openNotificationSettings() {
         awaitingExternalSetupReturn = true
-        runCatching { startActivity(NotificationQuestion.settingsIntent(this)) }
+        runCatching { openSettingsPage(NotificationQuestion.settingsIntent(this)) }
     }
 
     private fun launchBackgroundLocationPermission() {
@@ -2236,7 +2236,7 @@ class PairingActivity : ComponentActivity() {
                 onOpenAppInfo = if (restrictedGuide != null) {
                     {
                         awaitingExternalSetupReturn = true
-                        runCatching { startActivity(grants.appInfoIntent()) }
+                        runCatching { openSettingsPage(grants.appInfoIntent()) }
                     }
                 } else {
                     null
@@ -2381,9 +2381,10 @@ class PairingActivity : ComponentActivity() {
             OnboardingPolicy.Grant.DEVICE_ADMIN -> launchAdminSheet()
             OnboardingPolicy.Grant.NOTIFICATIONS -> requestNotifications()
             OnboardingPolicy.Grant.BATTERY -> {
+                watchForReturn(g)
                 awaitingExternalSetupReturn = true
                 val plan = grants.planBatteryLaunch()
-                val primaryLaunched = runCatching { startActivity(plan.primaryIntent) }.isSuccess
+                val primaryLaunched = runCatching { openSettingsPage(plan.primaryIntent) }.isSuccess
                 if (MiuiAutostartPolicy.shouldRecordBatterySaverOpened(
                         manufacturer = Build.MANUFACTURER,
                         step = plan.evaluation.nextStep,
@@ -2393,15 +2394,23 @@ class PairingActivity : ComponentActivity() {
                 ) {
                     MiuiAutostartPolicy.recordBatterySaverOpened(this, plan.miuiOemBatteryComponent)
                 } else if (!primaryLaunched && plan.fallbackIntent != null) {
-                    runCatching { startActivity(plan.fallbackIntent) }
+                    runCatching { openSettingsPage(plan.fallbackIntent) }
                 }
             }
             else -> grants.fixIntent(g)?.let { intent ->
                 watchForReturn(g)
                 awaitingExternalSetupReturn = true
-                runCatching { startActivity(intent) }
+                runCatching { openSettingsPage(intent) }
             }
         }
+    }
+
+    /** Every Settings page of the setup opens here. See [SettingsReturnPolicy.startsSettingsAfresh]. */
+    private fun openSettingsPage(intent: Intent) {
+        if (SettingsReturnPolicy.startsSettingsAfresh(paired = settings.isManagedWhenAlreadyActiveSync(), action = intent.action)) {
+            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
+        }
+        startActivity(intent)
     }
 
     private var settingsReturnWatch: kotlinx.coroutines.Job? = null
@@ -2412,9 +2421,20 @@ class PairingActivity : ComponentActivity() {
         settingsReturnWatch?.cancel()
         // The overlay step has a second half on Xiaomi; coming back after the first one shows it.
         val isOn = {
-            if (g == OnboardingPolicy.Grant.OVERLAY) Settings.canDrawOverlays(this) else grants.isGranted(g)
+            when (g) {
+                OnboardingPolicy.Grant.OVERLAY -> Settings.canDrawOverlays(this)
+                OnboardingPolicy.Grant.BATTERY -> grants.batteryIgnoringOptimizations()
+                else -> grants.isGranted(g)
+            }
         }
-        if (!SettingsReturnPolicy.shouldWatch(g, paired = settings.isManagedWhenAlreadyActiveSync(), alreadyGranted = isOn())) return
+        val watch = SettingsReturnPolicy.shouldWatch(
+            g,
+            paired = settings.isManagedWhenAlreadyActiveSync(),
+            alreadyGranted = isOn(),
+            manufacturer = Build.MANUFACTURER,
+            brand = Build.BRAND,
+        )
+        if (!watch) return
         settingsReturnWatch = lifecycleScope.launch {
             val until = SystemClock.elapsedRealtime() + SettingsReturnPolicy.WATCH_MS
             while (SystemClock.elapsedRealtime() < until) {
@@ -2447,9 +2467,9 @@ class PairingActivity : ComponentActivity() {
         if (direct) {
             usageDirectTried = true
             val own = Intent(list).setData(android.net.Uri.fromParts("package", packageName, null))
-            if (runCatching { startActivity(own) }.isSuccess) return
+            if (runCatching { openSettingsPage(own) }.isSuccess) return
         }
-        runCatching { startActivity(list) }
+        runCatching { openSettingsPage(list) }
     }
 
     /**
@@ -2464,7 +2484,7 @@ class PairingActivity : ComponentActivity() {
             fallback = AccessibilitySettingsIntent.fallbackAction(intent.action.orEmpty())?.let { action ->
                 Intent(action).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             },
-            launch = { startActivity(it) },
+            launch = ::openSettingsPage,
         )
         outcome.primaryFailure?.let {
             android.util.Log.w("PairingActivity", "primary accessibility settings launch failed", it)
