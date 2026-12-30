@@ -249,7 +249,7 @@
 
     <string name="onboarding_progress">%2$s میں سے %1$s مراحل مکمل</string>
     <string name="onboarding_progress_complete">سب مکمل ہو گیا۔ آپ کا فون محفوظ ہے۔</string>
-    <string name="onboarding_capture_screen_only">یہ ورژن صرف اسکرین سے پیغامات چیک کرتا ہے۔</string>
+    <string name="onboarding_capture_screen_only">OSRA Kids پیغامات صرف اس وقت چیک کرتا ہے جب وہ اسکرین پر ہوں۔</string>
 
     <!-- AdminEnrolmentMessages: stale-Knox dead end and parent-PIN removal note. -->
     <string name="admin_parent_removal_note">والدین کے پِن سے تحفظ ہٹا دیا گیا تھا۔ اسے دوبارہ آن کرنے کے لیے \"ڈیوائس ایڈمن فعال کریں\" پر ٹیپ کریں۔</string>
@@ -549,7 +549,7 @@
     <string name="pin_error_same_digit">ایسا PIN منتخب کریں جس کے تمام ہندسے ایک جیسے نہ ہوں۔</string>
     <string name="pin_error_weak">ایسا PIN منتخب کریں جس کا اندازہ لگانا آسان نہ ہو۔</string>
     <string name="battery_list_hint">ایپس کی ایک فہرست کھلے گی۔ اوپر «سبھی ایپس» منتخب کریں، OSRA Kids پر ٹیپ کریں، «بہترین مت بنائیں» منتخب کریں، پھر «ہوگیا» پر ٹیپ کریں۔</string>
-    <string name="battery_list_hint_samsung">ایپس کی ایک فہرست کھلے گی۔ اوپر «تمام» منتخب کریں، OSRA Kids تلاش کریں اور اس کے ساتھ والا سوئچ بند کریں۔</string>
+    <string name="battery_list_hint_samsung">ایپس کی ایک فہرست کھلے گی۔ اگر OSRA Kids نظر نہ آئے تو اوپر «تمام» منتخب کریں۔ OSRA Kids پر ٹیپ کریں، پھر «غیر محدود کردہ» منتخب کریں۔ اگر اس کے بجائے ساتھ میں سوئچ ہو تو اسے بند کریں۔</string>
     <string name="oem_hint_samsung_battery">سام سنگ: ترتیبات › بیٹری › پس منظر کے استعمال کی حدود ← «OSRA Kids» کو ان ایپس کی فہرست میں شامل کریں جنہیں کبھی سلیپ نہیں کیا جاتا، اور «غیراستعمال کردہ ایپلیکیشنز کو سلیپ میں ڈالیں» بند کریں۔</string>
     <string name="oem_hint_samsung_accessibility">سام سنگ: ترتیبات › رسائی › انسٹال کردہ ایپس › «OSRA Kids» ← فعال کریں۔ اگر یہ خود بخود بند ہو جائے تو «OSRA Kids» کو ان ایپس کی فہرست میں شامل کریں جنہیں کبھی سلیپ نہیں کیا جاتا (ترتیبات › بیٹری › پس منظر کے استعمال کی حدود)۔</string>
     <string name="oem_hint_huawei_battery">ہواوے: «OSRA Kids» کے لیے بیٹری میں ایپ لانچ کی ترتیبات کھولیں، خودکار انتظام بند کریں، اور خودکار آغاز، ثانوی آغاز اور پس منظر میں چلنے کی اجازت دیں۔</string>

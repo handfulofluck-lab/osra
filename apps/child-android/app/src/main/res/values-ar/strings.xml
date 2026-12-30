@@ -301,7 +301,7 @@
 
     <string name="onboarding_progress">الخطوات المكتملة: %1$s من %2$s</string>
     <string name="onboarding_progress_complete">اكتمل كل شيء. هاتفك محمي الآن.</string>
-    <string name="onboarding_capture_screen_only">هذه النسخة تقرأ الرسائل من الشاشة فقط.</string>
+    <string name="onboarding_capture_screen_only">يفحص «أسرة للأطفال» الرسائل أثناء ظهورها على الشاشة فقط.</string>
 
     <string name="admin_parent_removal_note">أُزيلت الحماية برمز PIN للوالدين. اضغط «تفعيل مسؤول الجهاز» لإعادتها.</string>
     <string name="admin_stale_title">تعذّر تفعيل الحماية</string>
@@ -619,7 +619,7 @@
     <string name="pin_error_same_digit">اختر رمز PIN لا يتكوّن من رقم واحد مكرّر.</string>
     <string name="pin_error_weak">اختر رمز PIN يصعب تخمينه.</string>
     <string name="battery_list_hint">تفتح قائمة بالتطبيقات. اختر «جميع التطبيقات» في الأعلى، واضغط على «أسرة للأطفال»، واختر «عدم تحسين»، ثم اضغط على «تم».</string>
-    <string name="battery_list_hint_samsung">تفتح قائمة بالتطبيقات. اختر «الكل» في الأعلى، ثم ابحث عن «أسرة للأطفال» وأوقف المفتاح بجانبه.</string>
+    <string name="battery_list_hint_samsung">تفتح قائمة بالتطبيقات. إذا لم تجد «أسرة للأطفال»، فاختر «الكل» في الأعلى. اضغط على «أسرة للأطفال»، ثم اختر «غير مقيد». وإذا وجدت بجانبه مفتاحًا بدلًا من ذلك، فأوقفه.</string>
     <string name="oem_hint_samsung_battery">سامسونج: الإعدادات › البطارية › حدود استخدام الخلفية ← أضف «أسرة للأطفال» إلى قائمة التطبيقات التي لا تُوضع في السكون، ثم أوقف «وضع التطبيقات غير المستخدمة في وضع السكون».</string>
     <string name="oem_hint_samsung_accessibility">سامسونج: الإعدادات › إمكانية الوصول › التطبيقات المثبتة › «أسرة للأطفال» ← تفعيل. إذا توقفت الخدمة من تلقاء نفسها، فأضف «أسرة للأطفال» إلى قائمة التطبيقات التي لا تُوضع في السكون (الإعدادات › البطارية › حدود استخدام الخلفية).</string>
     <string name="oem_hint_huawei_battery">هواوي: افتح إعدادات تشغيل التطبيقات في البطارية لتطبيق «أسرة للأطفال»، وأوقف الإدارة التلقائية، واسمح بالتشغيل التلقائي والثانوي وبالعمل في الخلفية.</string>

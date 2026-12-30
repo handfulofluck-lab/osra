@@ -253,7 +253,7 @@
 
     <string name="onboarding_progress">%2$s adımdan %1$s tanesi tamamlandı</string>
     <string name="onboarding_progress_complete">Her şey hazır. Telefonunuz korunuyor.</string>
-    <string name="onboarding_capture_screen_only">Bu sürüm yalnızca ekrandaki mesajları yakalar.</string>
+    <string name="onboarding_capture_screen_only">OSRA Kids mesajları yalnızca ekranda göründükleri sırada kontrol eder.</string>
 
     <!-- AdminEnrolmentMessages -->
     <string name="admin_parent_removal_note">Koruma, ebeveyn PIN\'i ile kaldırıldı. Tekrar açmak için Cihaz yöneticisini etkinleştir\'e dokunun.</string>
@@ -552,7 +552,7 @@
     <string name="pin_error_same_digit">Tümü aynı rakamdan oluşmayan bir PIN seçin.</string>
     <string name="pin_error_weak">Tahmin edilmesi daha zor bir PIN seçin.</string>
     <string name="battery_list_hint">Bir uygulama listesi açılır. Üstte \"Tüm uygulamalar\" seçeneğini belirleyin, OSRA Kids uygulamasına dokunun, \"Optimize etme\" seçeneğini belirleyin ve \"Bitti\" düğmesine dokunun.</string>
-    <string name="battery_list_hint_samsung">Bir uygulama listesi açılır. Üstte \"Tümü\" seçeneğini belirleyin, OSRA Kids uygulamasını bulun ve yanındaki anahtarı kapatın.</string>
+    <string name="battery_list_hint_samsung">Bir uygulama listesi açılır. OSRA Kids uygulamasını görmüyorsanız üstte \"Tümü\" seçeneğini belirleyin. OSRA Kids uygulamasına dokunun, ardından \"Kısıtlanmamış\" seçeneğini belirleyin. Bunun yerine yanında bir anahtar varsa onu kapatın.</string>
     <string name="oem_hint_samsung_battery">Samsung: Ayarlar › Pil › Arka plan kullanım sınırları → \"OSRA Kids\" uygulamasını hiç uyku moduna alınmayan uygulamalar listesine ekleyin ve \"Kullanılmayan uygulamaları uyku moduna al\" seçeneğini kapatın.</string>
     <string name="oem_hint_samsung_accessibility">Samsung: Ayarlar › Erişilebilirlik › Yüklü uygulamalar › \"OSRA Kids\" → Açık. Kendiliğinden kapanırsa \"OSRA Kids\" uygulamasını hiç uyku moduna alınmayan uygulamalar listesine ekleyin (Ayarlar › Pil › Arka plan kullanım sınırları).</string>
     <string name="oem_hint_huawei_battery">Huawei: \"OSRA Kids\" için pil uygulama başlatma ayarlarını açın, otomatik yönetimi kapatın ve otomatik başlatma, ikincil başlatma ile arka planda çalışmaya izin verin.</string>
