@@ -24,17 +24,18 @@ object BatteryDropNotice {
     const val CHANNEL = "osra_battery_drop"
     const val NOTIFICATION_ID = 7336
 
-    fun show(context: Context) {
+    /** [finishSetup]: the way back is "Finish setup" on OSRA's home page, behind the parent PIN (ADR-0098). */
+    fun show(context: Context, finishSetup: Boolean = false) {
         val manager = context.getSystemService(NotificationManager::class.java) ?: return
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             manager.createNotificationChannel(
                 NotificationChannel(CHANNEL, context.getString(R.string.app_name), NotificationManager.IMPORTANCE_DEFAULT),
             )
         }
-        val body = context.getString(R.string.battery_drop_notice_body)
+        val body = context.getString(if (finishSetup) R.string.battery_finish_notice_body else R.string.battery_drop_notice_body)
         val builder = NotificationCompat.Builder(context, CHANNEL)
-            .setSmallIcon(android.R.drawable.ic_dialog_info)
-            .setContentTitle(context.getString(R.string.battery_drop_notice_title))
+            .setSmallIcon(R.drawable.ic_stat_osra)
+            .setContentTitle(context.getString(if (finishSetup) R.string.battery_finish_notice_title else R.string.battery_drop_notice_title))
             .setContentText(body)
             .setStyle(NotificationCompat.BigTextStyle().bigText(body))
             .setAutoCancel(true)

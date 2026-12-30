@@ -1,12 +1,14 @@
 name: Play upload
 
 # Sends a signed bundle built by child-android.yml or parent-app.yml to a Google Play testing track
-# (roadmap 5.2/5.7). Run by hand only. The Play Developer API key is the PLAY_SERVICE_ACCOUNT_JSON secret
-# (service account play-publisher@osra-3665a, invited in Play Console 11 Nov 2026 with testing-track and
-# store-listing rights, no production rights). scripts/play-upload.mjs talks to the API with node:crypto
-# and fetch, so no third-party action ever sees the key.
+# (roadmap 5.2/5.7). Run by hand only. There is no stored Google key: GitHub proves to Google who runs this job, and
+# Google lends it the service account play-publisher@osra-3665a for 15 minutes (invited in Play Console 11 Nov 2026
+# with testing-track and store-listing rights, no production rights). Google accepts only this repository, `main`, the
+# `play-publish` environment and this file. scripts/play-upload.mjs does the sign-in with fetch, so no third-party
+# action ever sees the access.
 #
-# `check` proves the key works and changes nothing. Play refuses API uploads until an app's first bundle
+# `check` proves the sign-in works. No bundle is uploaded and no release is committed; it opens a temporary edit and
+# throws it away. Google keeps one open edit per account, so nothing else may be uploading at that moment. Play refuses API uploads until an app's first bundle
 # has been uploaded by hand in Play Console; after that, pass the run id of a green build on main.
 on:
   workflow_dispatch:
@@ -17,7 +19,7 @@ on:
         options: [child, parent]
         required: true
       mode:
-        description: "check = test the key only; validate = upload and discard; upload = upload and commit"
+        description: "check = test the sign-in only; validate = upload and discard; upload = upload and commit"
         type: choice
         options: [check, validate, upload]
         default: check
@@ -46,18 +48,29 @@ concurrency:
 
 jobs:
   play-upload:
+    # main only: an older branch may lack the hold file or this check.
+    if: github.ref == 'refs/heads/main'
+    # The environment accepts only main, and Google asks for both. So an older branch, with its own copy of this
+    # file, gets no access (#741). The environment must exist before this line is merged: GitHub creates a missing
+    # one by itself, without the branch rule.
+    environment: play-publish
+    permissions:
+      contents: read
+      actions: read
+      id-token: write # the proof for Google; no long-lived key exists
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      # Every action here could ask for the identity. So each one is fixed to a commit, not to a tag that can move.
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
         with:
-          node-version: 20
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: 24
       - name: Pick the package and the bundle artifact
         id: pick
         env:
           APP: ${{ inputs.app }}
-          MODE: ${{ inputs.mode }}
-          RUN_ID: ${{ inputs.run_id }}
         run: |
           case "$APP" in
             child) echo "package=com.osratech.child" >> "$GITHUB_OUTPUT"
@@ -65,14 +78,27 @@ jobs:
             parent) echo "package=com.osratech.parent" >> "$GITHUB_OUTPUT"
                     echo "artifact=parent-app-release-aab" >> "$GITHUB_OUTPUT" ;;
           esac
-          if [ "$MODE" != "check" ]; then
-            case "$RUN_ID" in
-              ''|*[!0-9]*) echo "::error::run_id must be the numeric id of a green build run"; exit 1 ;;
-            esac
+      - name: Refuse the child app while its publish hold is on
+        env:
+          APP: ${{ inputs.app }}
+          MODE: ${{ inputs.mode }}
+        run: |
+          # The same file as the `publish-hold` job in child-android.yml, read from the branch this run started on.
+          # `check` sends nothing, so it stays possible.
+          if [ "$APP" = child ] && [ "$MODE" != check ] && [ -e .github/child-android-publish-hold ]; then
+            echo "::error::Publishing the child app is on hold, see .github/child-android-publish-hold. Nothing was sent."
+            exit 1
           fi
+      - name: Only a bundle that main itself built
+        if: inputs.mode != 'check'
+        env:
+          APP: ${{ inputs.app }}
+          RUN_ID: ${{ inputs.run_id }}
+          GITHUB_TOKEN: ${{ github.token }}
+        run: node scripts/play-upload-source.mjs
       - name: Download the bundle
         if: inputs.mode != 'check'
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
           name: ${{ steps.pick.outputs.artifact }}
           run-id: ${{ inputs.run_id }}
@@ -80,7 +106,9 @@ jobs:
           path: bundle
       - name: Send it to Play
         env:
-          PLAY_SERVICE_ACCOUNT_JSON: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
+          # Names, not secrets. They are variables of the environment.
+          PLAY_IDENTITY_PROVIDER: ${{ vars.PLAY_IDENTITY_PROVIDER }}
+          PLAY_SERVICE_ACCOUNT: ${{ vars.PLAY_SERVICE_ACCOUNT }}
           PKG: ${{ steps.pick.outputs.package }}
           MODE: ${{ inputs.mode }}
           TRACK: ${{ inputs.track }}

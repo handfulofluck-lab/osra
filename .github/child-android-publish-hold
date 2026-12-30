@@ -1,0 +1,6 @@
+Publishing the Android child app to the staging update channels is on hold since 23 December 2026.
+
+Reason: the release checks tracked in osra#741 are not finished.
+Lifted by: a pull request that deletes this file, after Ahmed's written ruling and the lead's go.
+Merging, building and testing on main go on as usual. See the `publish-hold` job in
+`.github/workflows/child-android.yml`.

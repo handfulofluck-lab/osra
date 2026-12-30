@@ -153,6 +153,28 @@ resource "aws_wafv2_web_acl_logging_configuration" "api" {
   redacted_fields {
     query_string {}
   }
+
+  # An allowed pairing request carries a code that works for ten minutes, so it is not kept here. The API logs it without
+  # the code. A refused one stays with its address: a row of them is how guessing shows (Ahmed, 28 Dec 2026).
+  logging_filter {
+    default_behavior = "KEEP"
+
+    filter {
+      behavior    = "DROP"
+      requirement = "MEETS_ALL"
+
+      condition {
+        action_condition {
+          action = "ALLOW"
+        }
+      }
+      condition {
+        label_name_condition {
+          label_name = "awswaf:${data.aws_caller_identity.current.account_id}:webacl:${aws_wafv2_web_acl.api[0].name}:${local.waf_pairing_label}"
+        }
+      }
+    }
+  }
 }
 
 # Created before RDS exports to it, so it is kept 90 days instead of forever.
@@ -160,6 +182,14 @@ resource "aws_cloudwatch_log_group" "postgresql" {
   count = local.audit_logs_enabled ? 1 : 0
 
   name              = "/aws/rds/instance/${local.name_prefix}-postgres/postgresql"
+  retention_in_days = local.audit_retention
+}
+
+# After a restore the first one stays: it holds the last days of the database that was lost.
+resource "aws_cloudwatch_log_group" "postgresql_restored" {
+  count = local.audit_logs_enabled && var.db_restored_as != "" ? 1 : 0
+
+  name              = "/aws/rds/instance/${local.db_identifier}/postgresql"
   retention_in_days = local.audit_retention
 }
 

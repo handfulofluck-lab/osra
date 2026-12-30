@@ -39,6 +39,7 @@ class Reporting830WiringTest {
         val blockedSite = vpn.substringAfter("private fun reportBlockedSite").substringBefore("private fun recordSiteVisit")
         // Blocker D's shape: one config read, the hostless key, and no rule-store read inside the alert.
         assertTrue(blockedSite.contains("val siteNames = config.siteNamesEnabled"))
+        assertTrue(blockedSite.contains("val siteSubject = DnsFilterPolicy.blockedAlertSubject(name, reason)"))
         assertTrue(blockedSite.contains("\"blocked-day\""))
         assertTrue(blockedSite.contains("\"web:\$day\""))
         assertFalse(blockedSite.contains("rules.siteNamesEnabled()"))
@@ -48,6 +49,20 @@ class Reporting830WiringTest {
         assertTrue(dispatcher.contains("LockPeriodTracker.start(context, LockActivity.MODE_PAUSED_INTERNET"))
         assertTrue(dispatcher.contains("LockPeriodTracker.end(context)"))
         assertTrue(dispatcher.contains("type = \"lock_period\""))
+    }
+
+    @Test
+    fun `a blocked site alert says the device tried to connect, not that the child opened it`() {
+        // Mutant: putting "Blocked site opened" or "Your child tried to open" back in either file fails this row.
+        for (file in listOf("FilterVpnService.kt", "UrlCategoryGuard.kt")) {
+            val text = source("apps/child-android/app/src/main/java/com/familyshield/agent/vpn/$file")
+            val alert = text.substringAfter("category = \"web_threat\"").substringBefore("dedupeKey")
+            assertTrue(file, alert.contains("title = \"Blocked site\","))
+            assertTrue(file, alert.contains("This device tried to connect to a blocked site, and OSRA stopped it. "))
+            assertTrue(file, alert.contains("This can happen in the background, even if nobody opened the page."))
+            assertFalse(file, text.contains("Blocked site opened"))
+            assertFalse(file, text.contains("Your child tried to open"))
+        }
     }
 
     @Test

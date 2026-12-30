@@ -36,6 +36,8 @@ object CommsSmsScanPolicy {
         val occurrenceId: String,
         val timestampMs: Long = 0L,
         val direction: Direction = Direction.UNKNOWN,
+        /** #1575: true when the raw SMS address is alphanumeric or <= 6 digits, false for a 7+ digit phone number, null when blank/unusable. */
+        val senderIsService: Boolean? = null,
     )
 
     /**
@@ -60,6 +62,26 @@ object CommsSmsScanPolicy {
 
     /** Trimmed phone number / sender label shown alongside the SMS, or null when absent. */
     fun contactLabel(address: String?): String? = address?.trim()?.takeIf { it.isNotEmpty() }
+
+    /**
+     * #1575: classifies the raw SMS `Telephony.Sms.ADDRESS` (never a contact display name) as a
+     * service/operator sender (`true`), a private phone number (`false`), or unknown (`null`).
+     *
+     * - Contains `@` (e.g. email-to-SMS gateway `someone@example.invalid`) -> `null` ("not known"),
+     *   because a person can send messages through an email-to-SMS gateway.
+     * - Contains any letter (e.g. "TelcoOne", "CarrierTwo", "MOBILECO", "PARCEL123", "BANK-SMS") -> `true`.
+     * - Digits-only/formatted numeric address with 1–6 digits (short code) -> `true`.
+     * - Numeric address with 7+ digits (private phone number) -> `false`.
+     * - Blank or no letters/digits -> `null` (omitted on wire; server falls back cleanly).
+     */
+    fun isServiceSenderAddress(address: String?): Boolean? {
+        val trimmed = address?.trim()?.takeIf { it.isNotEmpty() } ?: return null
+        if (trimmed.contains('@')) return null
+        if (trimmed.any { it.isLetter() }) return true
+        val digits = trimmed.count { it.isDigit() }
+        if (digits == 0) return null
+        return digits <= 6
+    }
 
     /**
      * Stable opaque occurrence id combining `Telephony.Sms._ID` (when positive), provider-side
@@ -110,10 +132,27 @@ object CommsSmsScanPolicy {
         }
     }
 
-    /** Redacts PII with [TextRedaction] and caps the result to [MAX_SCAN_TEXT_UTF8_BYTES] UTF-8 bytes. */
-    fun redactAndBound(rawBody: String?, maxUtf8Bytes: Int = MAX_SCAN_TEXT_UTF8_BYTES): String? {
+    /**
+     * Redacts PII with [TextRedaction] and caps the result to [MAX_SCAN_TEXT_UTF8_BYTES] UTF-8 bytes.
+     *
+     * Only the beginning is redacted ([SmsPreviewPolicy.MAX_LOOKED_AT]). If redacting fails, this text is not checked:
+     * the raw one never leaves.
+     */
+    fun redactAndBound(
+        rawBody: String?,
+        maxUtf8Bytes: Int = MAX_SCAN_TEXT_UTF8_BYTES,
+        redact: (String) -> String = TextRedaction::redact,
+    ): String? {
         val trimmed = rawBody?.trim()?.takeIf { it.isNotEmpty() } ?: return null
-        val redacted = TextRedaction.redact(trimmed).trim().takeIf { it.isNotEmpty() } ?: return null
+        // One long word has no safe place to stop, and it must still be checked.
+        val lookedAt = SmsPreviewPolicy.beginning(trimmed).ifBlank { trimmed.take(SmsPreviewPolicy.MAX_LOOKED_AT) }
+        val redacted = try {
+            redact(lookedAt)
+        } catch (_: Exception) {
+            return null
+        } catch (_: StackOverflowError) {
+            return null
+        }.trim().takeIf { it.isNotEmpty() } ?: return null
         return truncateUtf8(redacted, maxUtf8Bytes).trim().takeIf { it.isNotEmpty() }
     }
 
@@ -153,6 +192,7 @@ object CommsSmsScanPolicy {
                 SMS_TYPE_SENT -> Direction.OUTBOUND
                 else -> Direction.UNKNOWN
             },
+            senderIsService = isServiceSenderAddress(address),
         )
     }
 

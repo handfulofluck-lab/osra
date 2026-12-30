@@ -1192,6 +1192,8 @@ void main() {
     testWidgets('request', (tester) async {
       await pumpArabic(tester, const MfaResetRequestScreen(), FakeApiClient(resetRoutes()));
       expect(find.text('إعادة تعيين التحقق بخطوتين'), findsOneWidget);
+      // The test font is wider than the real one, so title and field names take more lines and push this down.
+      await tester.scrollUntilVisible(find.text('طلب إعادة التعيين'), 100, scrollable: find.byType(Scrollable).first);
       expect(find.text('طلب إعادة التعيين'), findsOneWidget);
       expectRtl(tester);
     });

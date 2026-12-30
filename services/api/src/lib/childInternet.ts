@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
 import { prisma } from "../db.js";
-import { effectiveCommandStatus, toMessage, ttlFor, wakeForDeviceCommand } from "./deviceCommands.js";
+import { effectiveCommandStatus, endUnconfirmed, toMessage, ttlFor, wakeForDeviceCommand } from "./deviceCommands.js";
 
 const targetsSchema = z.array(z.object({
   deviceId: z.string(),
@@ -184,6 +184,7 @@ export async function requestChildInternet(
     );
     const requestedAt = new Date(timestamp);
     const expiresAt = new Date(timestamp + ttlFor(type) * 1000);
+    await endUnconfirmed(tx, currentTargetIds, type);
     const rows = currentTargetIds.length === 0 ? [] : await tx.deviceCommand.createManyAndReturn({
       data: currentTargetIds.map((deviceId) => ({
         deviceId,

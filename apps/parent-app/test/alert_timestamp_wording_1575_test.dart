@@ -33,6 +33,13 @@ import 'test_app.dart';
 ///   `access_request`) -> negative-control request tests fail RED.
 /// - M4: Omit the neutral recorded qualifier on `SocialScreen` rows -> Social row test fails RED.
 void main() {
+  // Mutant: «کل» alone, which is yesterday and tomorrow (UI/UX Bureau, #2068).
+  test('Urdu says yesterday so that it cannot mean tomorrow', () {
+    final ur = lookupAppLocalizations(const Locale('ur'));
+    expect(ur.alertYesterdayAtTime('22:00'), startsWith('گزشتہ کل '));
+    expect(ur.p14DayYesterday, 'گزشتہ کل');
+  });
+
   TestWidgetsFlutterBinding.ensureInitialized();
 
   setUpAll(loadFrameFonts);
@@ -55,7 +62,7 @@ void main() {
                 'id': 'child-1',
                 'familyId': 'fam-1',
                 'displayName': 'Alex',
-                'birthYear': 2014,
+                'birthDate': '2014-06-15',
               },
             ],
             'devices': [
@@ -113,6 +120,33 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
+  }
+
+  // #2027. Mutant: show `createdAt` for an SOS: it waited offline from 23:50 to 00:15 and would read "at 00:15".
+  for (final (use24, clock) in [(true, '23:50'), (false, '11:50\u00A0PM')]) {
+  testWidgets('an opened SOS shows when it was pressed and that it arrived late, 24-hour phone: $use24', (tester) async {
+    tester.platformDispatcher.alwaysUse24HourFormatTestValue = use24;
+    // The test clock is read together with the text size.
+    tester.platformDispatcher.textScaleFactorTestValue = use24 ? 1.01 : 1;
+    addTearDown(tester.platformDispatcher.clearAllTestValues);
+    final alert = Alert(
+      id: 'alert-sos',
+      childId: 'child-1',
+      deviceId: 'dev-1',
+      severity: 'critical',
+      category: 'sos',
+      title: 'SOS from Galaxy S23',
+      body: 'Your child pressed the SOS button',
+      createdAt: todayAt0015,
+      metadata: {
+        'sosPressedAt': yesterdayAt2350.toUtc().toIso8601String(),
+        'sosArrivedLate': true,
+      },
+    );
+    await pumpAlertDetail(tester, alert: alert, api: makeFamilyApi({}));
+    final time = tester.widget<Text>(find.byKey(const ValueKey('alertDetailTime'))).data!;
+    expect(time, allOf(startsWith('SOS pressed yesterday at '), contains(clock), endsWith('It arrived late.')));
+  });
   }
 
   testWidgets(
@@ -554,13 +588,13 @@ void main() {
         final recordedToday = formatAlertLocalTime(
           todayAt0015,
           l10n: l10n,
-          localeName: code,
+          localeName: code, use24Hour: true,
           now: fixedNow,
         );
         final sentToday = formatAlertLocalTime(
           todayAt0015,
           l10n: l10n,
-          localeName: code,
+          localeName: code, use24Hour: true,
           now: fixedNow,
           sent: true,
         );

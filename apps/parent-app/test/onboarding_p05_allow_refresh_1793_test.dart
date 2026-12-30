@@ -42,7 +42,7 @@ void main() {
         'id': id,
         'familyId': 'fam-1',
         'displayName': name,
-        'birthYear': 2014,
+        'birthDate': '2014-06-15',
         'screenTimeTodayMinutes': 0,
       };
 
