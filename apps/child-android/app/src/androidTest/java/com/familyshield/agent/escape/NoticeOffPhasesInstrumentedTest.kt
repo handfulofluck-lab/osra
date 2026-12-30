@@ -120,10 +120,7 @@ class NoticeOffPhasesInstrumentedTest {
         checks.allWork("off for the whole app", rulesVersion = 21)
     }
 
-    /**
-     * Before: the phone is restarted, still off. Whether limits, Lock and SOS all work right after a restart is a row of
-     * its own that comes with #2053; here it is the notice, the record of the loss and what the parent is told.
-     */
+    /** Before: the phone is restarted, still off. The notice, the record of the loss and what the parent is told. */
     @Test
     fun phase4_restartKeepsTheLoss() {
         assertFalse(MonitoringNotice.canShow(app))
@@ -133,6 +130,12 @@ class NoticeOffPhasesInstrumentedTest {
         assertTrue("the first time is kept over a restart ($since, started $bootedAt)", since < bootedAt)
         parentSeesMissing()
         assertTrue("one loss, one alert", server.alertBodies.none { it.contains("notifications_off") })
+    }
+
+    /** Right after [phase4_restartKeepsTheLoss], on the same boot. */
+    @Test
+    fun phase4b_allWorksAfterTheRestart() {
+        checks.allWork("restarted while off", rulesVersion = 31)
     }
 
     /** Before: the permission is given again. */

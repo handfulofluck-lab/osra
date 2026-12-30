@@ -36,14 +36,7 @@ internal class ProtectionChecks(
         EscapeTestSupport.runShell(instrumentation, "am force-stop ${target.packageName}")
         device.pressHome()
 
-        LockState.set(app, LockActivity.MODE_LOCKED)
-        EscapeTestSupport.awaitActivityResumed(app, LockActivity::class.java) {
-            app.startActivity(
-                Intent(app, LockActivity::class.java)
-                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                    .putExtra(LockActivity.EXTRA_MODE, LockActivity.MODE_LOCKED),
-            )
-        }
+        showLock()
         eventually("$state: the lock shows") { device.findObject(text(R.string.lock_locked_title)) }
         eventually("$state: the emergency call is there") { device.findObject(text(R.string.lock_emergency_call)) }
 
@@ -56,11 +49,31 @@ internal class ProtectionChecks(
             if (EscapeTestSupport.focusSummary(instrumentation).substringBefore(" | ").contains(device.launcherPackageName)) true else null
         }
 
-        // Opened without a lock here. Opening it from the lock in each of these states is a row of its own (#2467).
-        val before = sosCount()
-        EscapeTestSupport.awaitActivityResumed(app, SosActivity::class.java) {
-            app.startActivity(Intent(app, SosActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        sos(state) { app.startActivity(Intent(app, SosActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+
+        showLock()
+        sos("$state, from the lock") {
+            eventually("$state: SOS is on the lock") { device.findObject(text(R.string.c02_send_sos_row)) }.click()
         }
+        EscapeTestSupport.clearLockAndDismiss(app)
+        device.pressHome()
+        device.waitForIdle()
+    }
+
+    private fun showLock() {
+        LockState.set(app, LockActivity.MODE_LOCKED)
+        EscapeTestSupport.awaitActivityResumed(app, LockActivity::class.java) {
+            app.startActivity(
+                Intent(app, LockActivity::class.java)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    .putExtra(LockActivity.EXTRA_MODE, LockActivity.MODE_LOCKED),
+            )
+        }
+    }
+
+    private fun sos(state: String, open: () -> Unit) {
+        val before = sosCount()
+        EscapeTestSupport.awaitActivityResumed(app, SosActivity::class.java) { open() }
         eventually("$state: the SOS button is there") { device.findObject(text(R.string.sos_button)) }.click()
         eventually("$state: the SOS is posted") { if (sosCount() > before) true else null }
         app.startActivity(
