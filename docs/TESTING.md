@@ -1999,8 +1999,8 @@ a fresh history reader. It also checks that history written by earlier Parent
 builds still suppresses previously handled deliveries.
 
 For #1895, the background wake tests also check mixed categories. The planner
-reserves notification slots for SOS first and other locked categories second.
-Within each group the newest entries win. The selected notifications still
+reserves notification slots for SOS first, urgent alerts second (a locked category
+before the others), other locked categories third (#2088). Within each group the newest entries win. The selected notifications still
 appear in time order. Check that the next wake stays quiet and no alert gets
 marked read. These are local presentation tests. They do not prove push
 delivery to a signed phone.

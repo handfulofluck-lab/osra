@@ -286,6 +286,32 @@ void main() {
     });
   }
 
+  // Mutants: the newest take the slots whatever their level; a locked category goes before an urgent chat; an urgent
+  // chat goes before an urgent removal of protection or an SOS.
+  test('more alerts than fit: urgent ones go before ordinary ones, and nothing rings twice', () async {
+    server
+      ..alert('sos', category: 'sos', severity: 'critical', at: ago(const Duration(days: 3)))
+      ..alert('removal', severity: 'critical', at: ago(const Duration(hours: 23)))
+      ..alert('chat', category: 'social_concern', severity: 'critical', at: ago(const Duration(hours: 22)));
+    await signIn();
+    for (var i = 1; i <= 5; i++) {
+      server.now = server.now.add(const Duration(minutes: 1));
+      server.alert('ordinary-$i', category: i.isEven ? 'tamper' : 'social_concern', at: server.now);
+    }
+    expect(await ring(), ['sos', 'removal', 'chat', 'ordinary-2', 'ordinary-4']);
+    expect(await ring(), isEmpty);
+
+    // Four newer urgent chats and an SOS fill every slot but one: the removal keeps it.
+    server.alert('sos-2', category: 'sos', severity: 'critical', at: server.now);
+    server.alert('removal-2', severity: 'critical', at: server.now);
+    for (var i = 1; i <= 4; i++) {
+      server.now = server.now.add(const Duration(minutes: 1));
+      server.alert('chat-$i', category: 'social_concern', severity: 'critical', at: server.now);
+    }
+    expect(await ring(), unorderedEquals(['sos-2', 'removal-2', 'chat-2', 'chat-3', 'chat-4']));
+    expect(await ring(), isEmpty);
+  });
+
   // Mutant: go by the alert's own time instead of the time of each delivery.
   test('an old group of messages rings for its new message only', () async {
     final first = ago(const Duration(days: 1));

@@ -234,16 +234,21 @@ NotificationPlan planNotifications({
   );
 }
 
-/// Reserve slots for SOS, then other locked categories. Within each group
-/// take the newest first, but post the selected set in chronological order.
+/// Who gets a slot first when there are more than fit: SOS, then urgent alerts, then the locked categories, then the
+/// rest. Among urgent ones a locked category goes first, so a removed protection never loses its slot to a chat.
+int _slotRank(Alert alert) {
+  final urgent = alert.severity == 'critical';
+  final locked = kLockedNotificationCategories.contains(alert.category);
+  if (alert.category == 'sos') return 0;
+  if (urgent) return locked ? 1 : 2;
+  return locked ? 3 : 4;
+}
+
+/// Within each rank take the newest first, but post the selected set in chronological order.
 List<NotificationDelivery> _selectNotifications(List<NotificationDelivery> eligible, int max) {
   final newest = eligible.reversed;
-  final selected = newest
-      .where((d) => d.alert.category == 'sos')
-      .followedBy(newest.where((d) =>
-          d.alert.category != 'sos' && kLockedNotificationCategories.contains(d.alert.category)))
-      .followedBy(newest.where((d) => !kLockedNotificationCategories.contains(d.alert.category)))
-      .take(max)
-      .toSet();
+  final selected = {
+    for (var rank = 0; rank <= 4; rank++) ...newest.where((d) => _slotRank(d.alert) == rank),
+  }.take(max).toSet();
   return eligible.where(selected.contains).toList();
 }
