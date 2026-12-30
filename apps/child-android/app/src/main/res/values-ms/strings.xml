@@ -208,7 +208,7 @@
     <string name="onboarding_grant_usb_why">Jika nyahpepijat USB dihidupkan, sesiapa yang mempunyai komputer boleh mengosongkan data OSRA pada telefon ini. Matikannya dalam Pilihan pembangun.</string>
     <string name="onboarding_progress">%1$s daripada %2$s langkah selesai</string>
     <string name="onboarding_progress_complete">Semua selesai. Telefon anda dilindungi.</string>
-    <string name="onboarding_capture_screen_only">Binaan ini hanya merakam mesej daripada skrin.</string>
+    <string name="onboarding_capture_screen_only">OSRA Kids hanya menyemak mesej semasa mesej itu berada pada skrin.</string>
     <string name="admin_parent_removal_note">Perlindungan telah dialih keluar menggunakan PIN ibu bapa. Ketik Aktifkan pentadbir peranti untuk menghidupkannya semula.</string>
     <string name="admin_stale_title">Perlindungan tidak dapat didayakan</string>
     <string name="admin_stale_body">Helaian sistem ditutup tanpa mengaktifkan apa-apa. Lapisan Samsung Knox masih menyenaraikan OSRA sebagai pentadbir, jadi sistem menolak pengaktifan dengan mesej \"Admin is already added\".</string>
@@ -231,12 +231,12 @@
     <string name="sos_sending">Menghantar SOS dalam %1$d…</string>
     <string name="sos_stay_calm">Bertenang — ketik Batal jika ini tidak disengajakan.</string>
     <string name="sos_cancel">Batal</string>
-    <string name="sos_sent_title">Amaran dihantar — kekal di tempat anda</string>
+    <string name="sos_sent_title">Amaran dihantar</string>
     <string name="sos_sending_title">Menghantar SOS…</string>
     <string name="sos_queued_title">Dalam giliran. Akan dihantar apabila dalam talian.</string>
     <string name="sos_failed_title">SOS tidak dapat dihantar.</string>
     <string name="sos_retry">Cuba lagi</string>
-    <string name="sos_sent_body">OSRA telah menerima amaran tersebut.</string>
+    <string name="sos_sent_body">OSRA telah menerima amaran tersebut. Pastikan telefon sentiasa bersama anda. Jika anda dalam bahaya, pergi ke tempat yang selamat.</string>
     <string name="sos_need_help">Perlukan bantuan sekarang?</string>
     <string name="sos_button">SOS</string>
     <string name="sos_cancelled">SOS dibatalkan.</string>
@@ -503,7 +503,7 @@
     <string name="pin_error_same_digit">Pilih PIN yang tidak semuanya digit yang sama.</string>
     <string name="pin_error_weak">Pilih PIN yang sukar diteka.</string>
     <string name="battery_list_hint">Senarai apl akan dibuka. Pilih \"Semua apl\" di bahagian atas, ketik OSRA Kids, pilih \"Jangan optimumkan\", kemudian ketik \"Selesai\".</string>
-    <string name="battery_list_hint_samsung">Senarai apl akan dibuka. Pilih \"Semua\" di bahagian atas, cari OSRA Kids, kemudian matikan suis di sebelahnya.</string>
+    <string name="battery_list_hint_samsung">Senarai apl akan dibuka. Jika OSRA Kids tidak kelihatan, pilih \"Semua\" di bahagian atas. Ketik OSRA Kids, kemudian pilih \"Tidak terhad\". Jika sebaliknya terdapat suis di sebelahnya, matikan suis itu.</string>
     <string name="oem_hint_samsung_battery">Samsung: Tetapan › Bateri › Had penggunaan latar belakang → tambah \"OSRA Kids\" ke senarai apl yang tidak pernah ditidurkan, dan matikan \"Tidurkan apl yang tidak diguna\".</string>
     <string name="oem_hint_samsung_accessibility">Samsung: Tetapan › Kebolehcapaian › Apl dipasang › \"OSRA Kids\" → Hidup. Jika dimatikan sendiri, tambah \"OSRA Kids\" ke senarai apl yang tidak pernah ditidurkan (Tetapan › Bateri › Had penggunaan latar belakang).</string>
     <string name="oem_hint_huawei_battery">Huawei: buka tetapan pelancaran apl dalam bateri bagi \"OSRA Kids\", matikan pengurusan automatik, dan benarkan pelancaran automatik, pelancaran sekunder serta berjalan di latar belakang.</string>

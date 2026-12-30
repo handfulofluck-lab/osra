@@ -229,7 +229,7 @@
     <string name="onboarding_grant_usb_why">Avec le débogage USB activé, toute personne disposant d’un ordinateur peut effacer les données d’OSRA sur ce téléphone. Désactivez-le dans les Options pour les développeurs.</string>
     <string name="onboarding_progress">%1$s étape(s) sur %2$s terminée(s)</string>
     <string name="onboarding_progress_complete">Votre téléphone est protégé.</string>
-    <string name="onboarding_capture_screen_only">Cette version capture uniquement les messages affichés à l’écran.</string>
+    <string name="onboarding_capture_screen_only">OSRA Kids vérifie les messages uniquement lorsqu’ils sont affichés à l’écran.</string>
     <string name="admin_parent_removal_note">La protection a été retirée avec le code parental. Appuyez sur « Activer l’administrateur de l’appareil » pour la réactiver.</string>
     <string name="admin_stale_title">La protection n’a pas pu être activée</string>
     <string name="admin_stale_body">La fenêtre système s’est fermée sans activer la protection. Samsung Knox considère déjà OSRA comme administrateur. Le système ne permet donc pas de l’activer à nouveau.</string>
@@ -252,12 +252,12 @@
     <string name="sos_sending">Envoi du SOS dans %1$d…</string>
     <string name="sos_stay_calm">Restez calme - appuyez sur Annuler si c’était accidentel.</string>
     <string name="sos_cancel">Annuler</string>
-    <string name="sos_sent_title">Alerte envoyée – restez où vous êtes</string>
+    <string name="sos_sent_title">Alerte envoyée</string>
     <string name="sos_sending_title">Envoi du SOS…</string>
     <string name="sos_queued_title">En file d’attente. Sera envoyé dès le retour de la connexion.</string>
     <string name="sos_failed_title">SOS n’a pas pu être envoyé.</string>
     <string name="sos_retry">Réessayez</string>
-    <string name="sos_sent_body">OSRA a reçu l’alerte.</string>
+    <string name="sos_sent_body">OSRA a reçu l’alerte. Gardez votre téléphone avec vous. Si vous êtes en danger, allez dans un endroit sûr.</string>
     <string name="sos_need_help">Besoin d’aide maintenant ?</string>
     <string name="sos_button">SOS</string>
     <string name="sos_cancelled">SOS annulé.</string>
@@ -502,7 +502,7 @@
     <string name="pin_error_same_digit">Choisissez un code PIN dont tous les chiffres ne sont pas identiques.</string>
     <string name="pin_error_weak">Choisissez un code PIN moins prévisible.</string>
     <string name="battery_list_hint">Une liste d’applications s’ouvre. Choisissez « Toutes les applis » en haut, appuyez sur OSRA Kids, choisissez « Ne pas optimiser », puis appuyez sur « Terminé ».</string>
-    <string name="battery_list_hint_samsung">Une liste d’applications s’ouvre. Choisissez « Tout » en haut, trouvez OSRA Kids et désactivez l’interrupteur à côté.</string>
+    <string name="battery_list_hint_samsung">Une liste d’applications s’ouvre. Si vous ne voyez pas OSRA Kids, choisissez « Tout » en haut. Appuyez sur OSRA Kids, puis choisissez « Non restreinte ». S’il y a plutôt un interrupteur à côté, désactivez-le.</string>
     <string name="oem_hint_samsung_battery">Samsung : Paramètres › Batterie › Limites utilisation arrière-plan → ajoutez « OSRA Kids » à la liste des applications jamais mises en veille, puis désactivez « Mise en veille applis inutilisées ».</string>
     <string name="oem_hint_samsung_accessibility">Samsung : Paramètres › Accessibilité › Applications installées › « OSRA Kids » → Activé. Si le service se désactive seul, ajoutez « OSRA Kids » à la liste des applications jamais mises en veille (Paramètres › Batterie › Limites utilisation arrière-plan).</string>
     <string name="oem_hint_huawei_battery">Huawei : ouvrez les paramètres de lancement d’application dans la batterie pour « OSRA Kids », désactivez la gestion automatique et autorisez le lancement automatique, le lancement secondaire et l’exécution en arrière-plan.</string>
