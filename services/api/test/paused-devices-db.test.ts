@@ -314,6 +314,44 @@ describeDatabase("a paused family's devices (real Postgres)", () => {
       expect(pushed).toHaveBeenCalledOnce();
     });
 
+    describe("its place", () => {
+      const sos = () => alert("sos", { metadata: { lat: 25.2, lng: 55.3, accuracyM: 900, takenAt: ago(120 * MIN).toISOString() } });
+      const send = (pings: object[], body: object = {}) => call("POST", "/v1/location/ping", { childId: child, deviceId: device, pings, ...body });
+      const ping = (lat: number, age: number, extra: object = {}) => ({ childId: child, deviceId: device, lat, lng: 55.4, accuracyM: 8, timestamp: ago(age).toISOString(), ...extra });
+      const place = async () => (await prisma.alert.findFirstOrThrow({ where: { familyId: family, category: "sos" } })).metadata;
+
+      it.each([["during a pause", true], ["without one", false]])("becomes the newest one the phone sends afterwards, %s", async (_name, paused) => {
+        if (paused) await pause();
+        await sos();
+        expect((await send([ping(25.7, 20_000), ping(25.9, 1000), ping(25.8, 10_000)])).status).toBe(201);
+        expect(await place()).toMatchObject({ lat: 25.9, lng: 55.4, accuracyM: 8 });
+        // Only the alert has it: a paused family's places are not kept.
+        expect(await prisma.locationPing.count({ where: { childId: child } })).toBe(paused ? 0 : 3);
+      });
+
+      it("isn't taken from before the parents' newest consent", async () => {
+        await pause();
+        await sos();
+        await send([ping(25.9, 1000, { consentPeriod: "an-ended-period" })]);
+        expect(await place()).toMatchObject({ lat: 25.2, lng: 55.3 });
+      });
+
+      it("isn't moved once a parent has answered the SOS", async () => {
+        await pause();
+        await sos();
+        await prisma.alert.updateMany({ where: { familyId: family }, data: { acknowledged: true } });
+        await send([ping(25.9, 1000)]);
+        expect(await place()).toMatchObject({ lat: 25.2, lng: 55.3 });
+      });
+
+      it("isn't kept anywhere when the paused phone has no open SOS", async () => {
+        await pause();
+        expect((await send([ping(25.9, 1000)])).body).toEqual({ ping: null, pings: [], count: 0 });
+        expect([await prisma.locationPing.count({ where: { childId: child } }), await prisma.alert.count({ where: { familyId: family } })]).toEqual([0, 0]);
+        expect(JSON.stringify([await prisma.device.findUnique({ where: { id: device } }), redis.kept])).not.toContain("25.9");
+      });
+    });
+
     it("never asks about the plan, so a fault there cannot stop it", async () => {
       fault.on = true;
       expect([(await alert("sos")).status, fault.asked]).toEqual([201, 0]);
