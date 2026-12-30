@@ -119,7 +119,7 @@ struct ClosedAppPanel: View {
                     .bold()
                     .fixedSize(horizontal: false, vertical: true)
             }
-            Button(text.line("sos_close") ?? "", action: close)
+            Button(text.line("ring_alert_ok") ?? "", action: close)
                 .padding(.top, 8)
         }
         .foregroundStyle(.white)
