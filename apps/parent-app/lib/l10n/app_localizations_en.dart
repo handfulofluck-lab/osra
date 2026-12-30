@@ -2007,6 +2007,10 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
+  String get rulesChangedTogether =>
+      'Another parent changed this at the same time. Check it and save again.';
+
+  @override
   String unsavedChildChange(String child) {
     return 'Couldn\'t save your change for $child.';
   }

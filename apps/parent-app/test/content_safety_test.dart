@@ -442,6 +442,7 @@ void main() {
       // Sending the entire web filter would overwrite settings edited elsewhere.
       expect(patches.single.body, {
         'webFilter': {'youtubeRestrictedMode': 'moderate'},
+        'expectedRulesVersion': 1,
       });
     });
 

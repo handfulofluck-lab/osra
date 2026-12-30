@@ -5,6 +5,7 @@ import '../../api/models.dart';
 import '../../l10n/l10n.dart';
 import '../../providers/auth_provider.dart';
 import '../../providers/family_provider.dart';
+import '../../providers/rules_save.dart';
 import '../../theme/app_tokens.dart';
 
 /// Whether [rules] blocks [groupId]; the phone makes upper-case ids and the server may store either case.
@@ -42,14 +43,13 @@ class _AppGroupsSectionState extends ConsumerState<AppGroupsSection> {
     final failed = context.l10n.appGroupsSaveFailed;
     setState(() => _saving.add(groupId));
     try {
-      final api = ref.read(apiClientProvider).raw;
-      // Read the stored rules first, so another guardian's change to a different group is not overwritten.
-      final res = await api.get('/v1/rules/$childId');
-      final current = RuleSet.fromJson(Map<String, dynamic>.from(res.data as Map));
-      final next = appGroupRulesWith(current.appGroupRules, groupId, blocked);
-      await api.patch('/v1/rules/$childId', data: {
-        'appGroupRules': [for (final r in next) r.toJson()],
-      });
+      // One group at a time, so another parent's change to a different group stays.
+      await saveRulesChange(
+        ref.read(apiClientProvider).raw,
+        childId,
+        change: (rules) => rules.copyWith(appGroupRules: appGroupRulesWith(rules.appGroupRules, groupId, blocked)),
+        isCurrent: () => mounted,
+      );
       ref.invalidate(rulesProvider(childId));
       ref.invalidate(familyProvider);
     } catch (_) {

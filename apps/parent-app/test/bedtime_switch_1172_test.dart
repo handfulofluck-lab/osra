@@ -83,6 +83,7 @@ void main() {
     expect(patch, hasLength(1));
     expect(patch.single.data, {
       'screenTime': {'bedtimeEnabled': true},
+      'expectedRulesVersion': 1,
     });
   });
 
@@ -202,6 +203,7 @@ void main() {
     expect(patch, hasLength(1));
     expect(patch.single.data, {
       'screenTime': {'schoolHoursEnabled': true},
+      'expectedRulesVersion': 1,
     });
   });
 

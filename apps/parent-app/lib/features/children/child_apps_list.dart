@@ -1,4 +1,3 @@
-import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -7,9 +6,12 @@ import '../../api/permission_errors.dart';
 import '../../core/limit_duration.dart';
 import '../../l10n/l10n.dart';
 import '../../providers/auth_provider.dart';
+import '../../providers/child_visit.dart';
 import '../../providers/family_provider.dart';
+import '../../providers/rules_save.dart';
 import '../../providers/world_class_provider.dart';
 import '../../theme/app_tokens.dart';
+import '../../widgets/unsaved_child_notice.dart';
 import '../rules/app_picker.dart' show AppIconBadge;
 import '../rules/rules_freshness.dart';
 
@@ -62,13 +64,14 @@ const bool kEnableUxP09Apps = bool.fromEnvironment(
 
 final p09AppsEnabledProvider = Provider<bool>((ref) => kEnableUxP09Apps);
 
-class _ChildAppsListState extends ConsumerState<ChildAppsList> {
+class _ChildAppsListState extends ConsumerState<ChildAppsList> with ChildVisitGuard {
   final _search = TextEditingController();
   AppsFilter _filter = AppsFilter.all;
 
   /// Rules the parent just changed, shown at once while the save is in flight (and kept if it fails
   /// until the snackbar says so). Cleared when the saved rules come back.
-  List<AppRule>? _optimistic;
+  /// After a save they are what the server stored, so the next change starts from there.
+  RuleSet? _optimistic;
   /// #1532: snapshot of `widget.ruleSet` when `_optimistic` was installed so a
   /// rule refresh that lands while `_saving == true` still clears `_optimistic`
   /// once the save completes instead of leaving stale optimistic state pinned.
@@ -82,10 +85,15 @@ class _ChildAppsListState extends ConsumerState<ChildAppsList> {
   @override
   void didUpdateWidget(ChildAppsList old) {
     super.didUpdateWidget(old);
-    if (!identical(old.ruleSet, widget.ruleSet) && !_saving) {
-      _optimistic = null;
-      _optimisticBase = null;
-    }
+    if (!identical(old.ruleSet, widget.ruleSet) && !_saving) _useLoaded();
+  }
+
+  /// Goes over to the rules that were loaded, unless they are older than what the last save stored.
+  void _useLoaded() {
+    final shown = _optimistic;
+    if (shown != null && rulesAreOlder(widget.ruleSet, than: shown)) return;
+    _optimistic = null;
+    _optimisticBase = null;
   }
 
   @override
@@ -94,7 +102,7 @@ class _ChildAppsListState extends ConsumerState<ChildAppsList> {
     super.dispose();
   }
 
-  List<AppRule> get _rules => _optimistic ?? widget.ruleSet.appRules;
+  List<AppRule> get _rules => (_optimistic ?? widget.ruleSet).appRules;
 
   AppRule? _ruleFor(String packageId) => _rules.where((r) => r.packageId == packageId).firstOrNull;
 
@@ -114,29 +122,30 @@ class _ChildAppsListState extends ConsumerState<ChildAppsList> {
   /// One save at a time (Codex, osra-security#71): while a save is in flight every rule-edit entry point
   /// (switch, row, sheet, Undo) is inert, so a second edit can't be built on rules the server hasn't
   /// confirmed. Interaction resumes when the save succeeds or fails.
-  Future<void> _save(InstalledApp app, AppRule? rule, {bool offerUndo = true}) async {
-    if (_saving) return;
+  ///
+  /// [undoOf] is the rules that Undo takes back one app from: if another parent changed that app since, their
+  /// choice stays and the page says so.
+  Future<void> _save(InstalledApp app, AppRule? rule, {RuleSet? undoOf}) async {
+    if (_saving || !mounted) return;
     final l10n = context.l10n;
-    final before = _rules;
-    final next = [
-      for (final r in before)
-        if (r.packageId != app.packageId) r,
-      if (rule != null) rule,
-    ];
+    final before = _optimistic ?? widget.ruleSet;
     final container = ProviderScope.containerOf(context, listen: false);
     final childId = widget.childId;
+    final visit = visitFor(childId);
+    final unsaved = UnsavedChildNotice.of(context, childId: childId, page: 'rules');
     setState(() {
-      _optimistic = next;
+      _optimistic = withAppRule(before, app.packageId, rule);
       _optimisticBase = widget.ruleSet;
       _saving = true;
     });
     final messenger = ScaffoldMessenger.of(context);
     try {
-      await container.read(apiClientProvider).raw.patch(
-        '/v1/rules/$childId',
-        data: {
-          'appRules': [for (final r in next) r.toJson()]
-        },
+      final result = await saveRulesChange(
+        container.read(apiClientProvider).raw,
+        childId,
+        base: undoOf ?? before,
+        change: (rules) => withAppRule(rules, app.packageId, rule),
+        isCurrent: () => isCurrentVisit(visit),
       );
       container.invalidate(rulesProvider(childId));
       // Issue #475: the family snapshot carries the rules version the "applied on the phone" line compares.
@@ -147,13 +156,16 @@ class _ChildAppsListState extends ConsumerState<ChildAppsList> {
       container.invalidate(childInsightsProvider);
       container.invalidate(webHistoryProvider);
       if (!mounted) return;
-      setState(() => _sentTo = app.packageId);
+      setState(() {
+        _optimistic = result.rules;
+        _sentTo = app.packageId;
+      });
       final text = switch (rule?.action) {
         'block' => l10n.appBlockedNamedSnack(app.label),
         'time_limit' => l10n.appLimitSnack(app.label, formatAppLimit(l10n, rule?.dailyLimitMinutes ?? 0)),
         _ => l10n.appAllowedSnack(app.label),
       };
-      final previous = before.where((r) => r.packageId == app.packageId).firstOrNull;
+      final previous = before.appRules.where((r) => r.packageId == app.packageId).firstOrNull;
       messenger.hideCurrentSnackBar();
       messenger.showSnackBar(SnackBar(
         content: Text(text),
@@ -162,32 +174,31 @@ class _ChildAppsListState extends ConsumerState<ChildAppsList> {
         // until the parent leaves the tab; both lines are needed.
         duration: const Duration(seconds: 4),
         persist: false,
-        action: offerUndo
+        action: undoOf == null
             ? SnackBarAction(
                 label: l10n.undo,
-                onPressed: () => _save(app, previous, offerUndo: false),
+                onPressed: () => _save(app, previous, undoOf: result.rules),
               )
             : null,
       ));
-    } on DioException catch (e) {
-      if (!mounted) return;
+    } catch (e) {
+      if (!mounted) return unsaved.show();
+      final conflict = e is RulesConflict;
+      if (conflict) container.invalidate(rulesProvider(childId));
       setState(() {
-        _optimistic = before;
+        _optimistic = e is RulesConflict ? e.newest : before;
         _optimisticBase = null;
         _sentTo = null;
       });
       messenger.showSnackBar(SnackBar(
-        content: Text(friendlyErrorText(l10n, e, () => l10n.saveFailed)),
-        duration: const Duration(seconds: 4),
+        content: Text(conflict ? l10n.rulesChangedTogether : friendlyErrorText(l10n, e, () => l10n.saveFailed)),
+        duration: Duration(seconds: conflict ? 8 : 4),
       ));
     } finally {
       if (mounted) {
         setState(() {
           _saving = false;
-          if (_optimisticBase != null && !identical(_optimisticBase, widget.ruleSet)) {
-            _optimistic = null;
-            _optimisticBase = null;
-          }
+          if (_optimisticBase != null && !identical(_optimisticBase, widget.ruleSet)) _useLoaded();
         });
       }
     }

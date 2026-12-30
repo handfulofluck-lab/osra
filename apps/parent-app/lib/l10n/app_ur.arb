@@ -535,6 +535,7 @@
   "saveFailedServer": "آپ کی تبدیلیاں محفوظ نہیں ہو سکیں۔ آپ کی تبدیلیاں اب بھی یہاں موجود ہیں — دوبارہ کوشش کریں۔",
   "unsentChildPause": "{child} کے لیے انٹرنیٹ روکا نہیں جا سکا۔",
   "unsentChildResume": "{child} کے لیے انٹرنیٹ بحال نہیں ہو سکا۔",
+  "rulesChangedTogether": "کسی دوسرے والدین نے اسی وقت اسے تبدیل کر دیا۔ اسے دیکھیں اور دوبارہ محفوظ کریں۔",
   "unsavedChildChange": "{child} کے لیے آپ کی تبدیلی محفوظ نہیں ہو سکی۔",
   "unsavedChildChangeOpen": "کھولیں",
   "saveMonitoring": "نگرانی محفوظ کریں",

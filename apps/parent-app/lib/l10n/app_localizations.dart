@@ -3330,6 +3330,12 @@ abstract class AppLocalizations {
   /// **'Couldn\'t resume the internet for {child}.'**
   String unsentChildResume(String child);
 
+  /// Two parents changed the same rule at the same time (#2564). Nothing was saved, and the page shows the newest state.
+  ///
+  /// In en, this message translates to:
+  /// **'Another parent changed this at the same time. Check it and save again.'**
+  String get rulesChangedTogether;
+
   /// Shown on another page after a save for {child} failed. {child} is the child's name.
   ///
   /// In en, this message translates to:

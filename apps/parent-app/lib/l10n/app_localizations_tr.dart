@@ -2021,6 +2021,10 @@ class AppLocalizationsTr extends AppLocalizations {
   }
 
   @override
+  String get rulesChangedTogether =>
+      'Başka bir ebeveyn bunu aynı anda değiştirdi. Kontrol edip yeniden kaydedin.';
+
+  @override
   String unsavedChildChange(String child) {
     return '$child için yaptığınız değişiklik kaydedilemedi.';
   }

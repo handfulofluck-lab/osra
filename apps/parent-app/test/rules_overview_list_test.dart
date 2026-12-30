@@ -193,6 +193,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(api.calls('PATCH', '/v1/rules/child-1').single.data, {
       'screenTime': {'dailyLimitMinutes': 180, 'bedtimeEnabled': false},
+      'expectedRulesVersion': 1,
     });
   });
 

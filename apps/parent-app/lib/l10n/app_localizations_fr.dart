@@ -2044,6 +2044,10 @@ class AppLocalizationsFr extends AppLocalizations {
   }
 
   @override
+  String get rulesChangedTogether =>
+      'Un autre parent a modifié ce réglage en même temps. Vérifiez-le et enregistrez à nouveau.';
+
+  @override
   String unsavedChildChange(String child) {
     return 'Impossible d’enregistrer votre modification pour $child.';
   }

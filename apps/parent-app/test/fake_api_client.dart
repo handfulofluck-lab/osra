@@ -263,6 +263,16 @@ Map<String, dynamic> familyMeTwoChildren({
   };
 }
 
+/// What the server answers to a rules save: [rules] with the fields of [change], where screen time and the web filter
+/// are taken field by field, and the next version.
+Map<String, dynamic> savedRules(Map<String, dynamic> rules, Map<String, dynamic> change) => {
+      ...rules,
+      ...change,
+      for (final part in ['screenTime', 'webFilter'])
+        if (rules[part] is Map && change[part] is Map) part: {...rules[part] as Map, ...change[part] as Map},
+      'rulesVersion': (rules['rulesVersion'] as int? ?? 0) + 1,
+    }..remove('expectedRulesVersion');
+
 /// Canned GET /v1/rules/:childId (daily limit 120, SafeSearch on, one app rule).
 /// [blockedCategories] overrides the web-filter categories (default is the
 /// partial single-category fixture); [socialMonitoring] and [contactAllowlist]
@@ -278,6 +288,7 @@ Map<String, dynamic> ruleSetPayload(
     {
       'id': 'rules-$childId',
       'childId': childId,
+      'rulesVersion': 1,
       'screenTime': {
         'dailyLimitMinutes': 120,
         'weekendLimitMinutes': 240,
@@ -492,8 +503,8 @@ Map<String, FakeRoute> standardRoutes({
     // The server answers a save with the rules it holds then.
     'PUT /v1/rules/child-1': (req) => {...ruleSetPayload('child-1'), ...req.body},
     'PUT /v1/rules/child-2': (req) => {...ruleSetPayload('child-2'), ...req.body},
-    'PATCH /v1/rules/child-1': (req) => {...ruleSetPayload('child-1'), ...req.body},
-    'PATCH /v1/rules/child-2': (req) => {...ruleSetPayload('child-2'), ...req.body},
+    'PATCH /v1/rules/child-1': (req) => savedRules(ruleSetPayload('child-1'), req.body),
+    'PATCH /v1/rules/child-2': (req) => savedRules(ruleSetPayload('child-2'), req.body),
     // Roadmap 3.4: the Rules-editor app picker reads the child's device inventories.
     'GET /v1/devices/dev-1/apps': (_) => installedAppsPayload(),
     'GET /v1/devices/dev-2/apps': (_) => installedAppsPayload(

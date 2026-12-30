@@ -97,6 +97,7 @@ void main() {
     final ruleSet = RuleSet(
       id: 'rs-1',
       childId: 'child-1',
+      rulesVersion: 2,
       webFilter: const WebFilterRule(blockedDomains: ['manual-block.example']),
       appRules: const [
         AppRule(packageId: 'org.telegram.messenger', appName: 'Telegram', action: 'block'),

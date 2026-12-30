@@ -2161,6 +2161,10 @@ class AppLocalizationsAr extends AppLocalizations {
   }
 
   @override
+  String get rulesChangedTogether =>
+      'غيّر وليّ أمر آخر هذا في الوقت نفسه. تحقّق منه ثم احفظ مرة أخرى.';
+
+  @override
   String unsavedChildChange(String child) {
     return 'تعذّر حفظ التغيير الخاص بـ$child.';
   }

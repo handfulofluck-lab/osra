@@ -676,6 +676,26 @@ Map<String, FakeRoute> _appListOff(GalleryFamily f) => {
       'GET /v1/social/events': (_) => {'items': <Object>[], 'total': 0},
     };
 
+Map<String, dynamic> _robloxLimit(Map<String, dynamic> rules) => {
+      'appRules': [
+        for (final rule in (rules['appRules'] as List).cast<Map<String, dynamic>>())
+          rule['packageId'] == 'com.roblox.client' ? {...rule, 'action': 'time_limit', 'dailyLimitMinutes': 30} : rule,
+      ],
+    };
+
+/// Another parent saves [change] just before this parent's save arrives.
+Map<String, FakeRoute> _otherParent(
+    GalleryFamily f, Map<String, dynamic> Function(Map<String, dynamic> rules) change) {
+  var rules = f.rules('child-1');
+  return {
+    'GET /v1/rules/child-1': (_) => rules,
+    'PATCH /v1/rules/child-1': (_) {
+      rules = savedRules(rules, change(rules));
+      return const FakeHttpError(409, {'error': 'rules_version_conflict'});
+    },
+  };
+}
+
 final _rules = [
   const ScreenCase('child-screen-time', route: '/child/child-1/screen-time'),
   // The phone does not send its app list and screen time, because nobody chose "Agree" there.
@@ -696,6 +716,27 @@ final _rules = [
     await d.back();
   }),
   const ScreenCase('child-rules.apps-tab', route: '/child/child-1/rules?tab=apps'),
+  // Both parents changed the same thing at the same time: the page shows the newest state and says so.
+  ScreenCase('child-rules.changed-together',
+      route: '/child/child-1/rules',
+      routes: (f) => _otherParent(f, (rules) => {
+            'screenTime': {...rules['screenTime'] as Map, 'dailyLimitMinutes': 90},
+          }),
+      open: (d) async {
+        await d.tap('rulesRow-limits');
+        d.tester.widget<Slider>(find.byType(Slider).first).onChanged!(60);
+        await d.settle();
+        await d.tap('rules-save-button');
+      }),
+  ScreenCase('child.apps-tab-changed-together',
+      route: '/child/child-1', routes: (f) => _otherParent(f, _robloxLimit), open: (d) async {
+    await d.tapText(d.l10n.tabApps);
+    await d.tap('appAction-allow-com.roblox.client');
+  }),
+  ScreenCase('alert.request-changed-together',
+      route: '/alerts/al-access', routes: (f) => _otherParent(f, _robloxLimit), open: (d) => d.tap('access-allow')),
+  ScreenCase('home.request-changed-together',
+      route: '/', routes: (f) => _otherParent(f, _robloxLimit), open: (d) => d.tap('homeReqAllow-al-access')),
   ScreenCase('child-rules.app-picker', screen: (_) => const AppPicker(childId: 'child-1', childName: 'Maya')),
   // #2515: preinstalled YouTube and browsers appear without tapping "Show system apps"; Settings/Phone stay hidden.
   ScreenCase(

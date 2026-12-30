@@ -110,7 +110,7 @@ void main() {
 
     expect(api.calls('PATCH', '/v1/rules/child-1').single.body.keys, ['appRules', 'expectedRulesVersion']);
     expect(saved.map((rule) => '${rule['packageId']} ${rule['action']}'),
-        ['com.other block', 'org.telegram.messenger block']);
+        ['org.telegram.messenger block', 'com.other block']);
     expect(blocked, findsOneWidget);
     expect(block, findsNothing);
     expect(reviewed, findsOneWidget);

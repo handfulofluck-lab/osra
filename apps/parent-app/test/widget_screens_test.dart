@@ -835,7 +835,7 @@ void main() {
 
       final firstSave = api.calls('PATCH', '/v1/rules/child-1');
       expect(firstSave, hasLength(1));
-      expect(firstSave.single.body, {'appRules': <Object>[]});
+      expect(firstSave.single.body, {'appRules': <Object>[], 'expectedRulesVersion': 1});
       expect(find.byKey(const ValueKey('rules-save-error-banner')), findsOneWidget);
       expect(find.text('Rules saved'), findsNothing);
 
@@ -845,7 +845,7 @@ void main() {
       // Advancing the saved baseline before the request succeeds empties this retry.
       final saves = api.calls('PATCH', '/v1/rules/child-1');
       expect(saves, hasLength(2));
-      expect(saves.last.body, {'appRules': <Object>[]});
+      expect(saves.last.body, {'appRules': <Object>[], 'expectedRulesVersion': 1});
       expect(find.byKey(const ValueKey('rules-save-error-banner')), findsNothing);
       expect(find.text('Rules saved'), findsOneWidget);
     });
