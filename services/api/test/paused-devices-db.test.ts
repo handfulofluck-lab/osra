@@ -376,6 +376,7 @@ describeDatabase("a paused family's devices (real Postgres)", () => {
     it("gets no permission to read message previews", async () => {
       const ask = async () => (await call("POST", "/v1/social/preview-permission", { deviceId: device })).body;
       await prisma.device.update({ where: { id: device }, data: { clientFlavour: "play" } });
+      await prisma.family.update({ where: { id: family }, data: { timezone: "Europe/Berlin", timezoneSource: "device" } });
       vi.stubEnv("INCOMING_PREVIEWS_ENABLED", "true");
       expect(await ask()).toMatchObject({ disclosureId: expect.any(String) });
       await pause();
