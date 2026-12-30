@@ -54,8 +54,9 @@ P14AlertLevel p14LevelForSeverity(String severity) {
 }
 
 /// A request the parent decides, told by `requestType` / request category rather than severity (G9).
-bool isP14RequestAlert(Alert alert) =>
-    isParentDecisionAlert(alert) || alert.category == 'install_request';
+///
+/// A newly installed app is none (#2544): the phone holds nothing back, whatever its category is called.
+bool isP14RequestAlert(Alert alert) => isParentDecisionAlert(alert);
 
 /// Whether an alert still waits for the parent (G9 + UI/UX Bureau #1179):
 /// - Unacknowledged Urgent (`critical`) and Check soon (`warning`) alerts.

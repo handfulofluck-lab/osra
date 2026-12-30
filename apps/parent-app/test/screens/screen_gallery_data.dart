@@ -349,6 +349,21 @@ class GalleryFamily {
       });
 
   /// #2517: a blocked app opened four times in one window (first try 18 min ago, latest 12 min ago).
+  /// #2544: an app that was just installed. The gallery's rules block Roblox and not Snapchat.
+  Map<String, dynamic> newApp({bool blocked = false}) => alert(
+        'al-new-app',
+        'info',
+        'install_request',
+        const Duration(minutes: 9),
+        title: 'New app installed',
+        metadata: {
+          'packageId': blocked ? 'com.roblox.client' : 'com.snapchat.android',
+          'appName': blocked ? 'Roblox' : 'Snapchat',
+          'bodyKey': 'alertBodyAppInstalled',
+          'bodyParams': {'app': blocked ? 'Roblox' : 'Snapchat'},
+        },
+      );
+
   Map<String, dynamic> get blockedAppGrouped => alert(
         'al-app-grouped',
         'info',
@@ -426,10 +441,14 @@ class GalleryFamily {
         }),
         updateOverdue,
         alert('al-install', 'info', 'install_request', const Duration(hours: 26), acknowledged: true, metadata: {
+          'packageId': 'com.snapchat.android',
+          'appName': 'Snapchat',
           'bodyKey': 'alertBodyAppInstalled',
           'bodyParams': {'app': 'Snapchat'},
         }),
         alert('al-first', 'info', 'app_first_used', const Duration(hours: 27), acknowledged: true, metadata: {
+          'packageId': 'com.discord',
+          'appName': 'Discord',
           'bodyKey': 'alertBodyAppFirstUsed',
           'bodyParams': {'app': 'Discord'},
         }),
