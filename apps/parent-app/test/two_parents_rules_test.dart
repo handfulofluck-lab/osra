@@ -20,7 +20,7 @@ import 'fake_api_client.dart';
 import 'rules_sections.dart';
 import 'test_app.dart';
 
-const _together = 'Another parent changed this at the same time. Check it and save again.';
+const _together = "Another parent changed this at the same time, so your choice wasn't saved. You can choose again.";
 const _chat = 'org.telegram.messenger';
 const _game = 'com.roblox.client';
 
@@ -68,6 +68,9 @@ class _Server {
   Completer<void>? hold;
   bool answersWithRules = true;
 
+  /// What a reading of the rules gets instead of them.
+  Object? Function()? reading;
+
   void otherParent(Map<String, dynamic> change) => rules = savedRules(rules, change);
 
   static String _tidy(String word) => word.toLowerCase().replaceFirst('https://', '').replaceFirst(RegExp(r'/.*$'), '');
@@ -100,7 +103,7 @@ class _Server {
           'page': 1,
           'limit': 20,
         },
-    'GET /v1/rules/child-1': (_) => rules,
+    'GET /v1/rules/child-1': (_) => reading == null ? rules : reading!(),
     'PATCH /v1/rules/child-1': _patch,
     'POST /v1/alerts/a1/ack': (_) => {'ok': true},
     'POST /v1/alerts/n1/ack': (_) => {'ok': true},
@@ -219,6 +222,48 @@ void main() {
       );
     });
 
+    Map<String, dynamic> sites({List<String> allowed = const [], List<String> blocked = const []}) => {
+          'webFilter': {'allowedDomains': allowed, 'blockedDomains': blocked},
+        };
+    final limited = {
+      'appRules': [_rule(_chat, 'time_limit', 30)],
+    };
+    final open = {
+      'alwaysAllowedApps': [_chat],
+    };
+
+    for (final (name, first, second) in [
+      ('an address allowed, then blocked', sites(allowed: ['a.org']), sites(blocked: ['https://A.org/'])),
+      ('an address blocked, then allowed', sites(blocked: ['a.org']), sites(allowed: ['https://A.org/'])),
+      ('an app always allowed, then limited', open, limited),
+      ('an app limited, then always allowed', limited, open),
+    ]) {
+      test('one answer in two lists: $name is a conflict', () {
+        expect(
+          () => merge({}, second, first),
+          throwsA(isA<RulesConflict>()
+              .having((e) => e.rules.changesFrom(e.newest), 'what is left to save', isEmpty)),
+        );
+      });
+    }
+
+    test('what stood in both lists before is no conflict for a parent who did not touch it', () {
+      final both = {
+        ...sites(allowed: ['a.org'], blocked: ['a.org']),
+        'appRules': [_rule(_chat, 'block')],
+        ...open,
+      };
+      final merged = merge(
+        both,
+        {...both, 'appRules': [_rule(_chat, 'block'), _rule(_game, 'block')]},
+        {...both, ...sites(allowed: ['a.org', 'b.org'], blocked: ['a.org'])},
+      );
+      expect(merged.webFilter.allowedDomains, ['a.org', 'b.org']);
+      expect(merged.webFilter.blockedDomains, ['a.org']);
+      expect(merged.alwaysAllowedApps, [_chat]);
+      expect([for (final rule in merged.appRules) rule.packageId], [_chat, _game]);
+    });
+
     test('app groups: the same group in either letter case is one group', () {
       Map<String, dynamic> groups(List<String> ids) => {
             'appGroupRules': [
@@ -276,6 +321,33 @@ void main() {
       expect(text(tester, blockedSites), 'bad.org, example.com');
       expect(dirty(tester), isFalse);
       expect(server.saves, 1);
+    });
+
+    testWidgets('after a save, a reading from before it changes nothing',
+        (tester) async {
+      final server = _Server()..answersWithRules = false;
+      await openSites(tester, server);
+      final before = server.rules;
+      await tester.enterText(field(blockedSites), 'bad.org');
+      await tester.pumpAndSettle();
+      var readings = 0;
+      server.reading = () => readings++ == 0 ? const FakeHttpError(500) : before;
+      await tester.tap(save);
+      await settle(tester);
+      expect(readings, greaterThan(1));
+      expect(text(tester, blockedSites), 'bad.org');
+      expect(dirty(tester), isFalse);
+
+      server.reading = null;
+      ProviderScope.containerOf(tester.element(save), listen: false).invalidate(rulesProvider('child-1'));
+      await settle(tester);
+      server.api.requests.clear();
+      await tester.enterText(field(blockedSites), 'bad.org, more.org');
+      await tester.pumpAndSettle();
+      await tester.tap(save);
+      await tester.pump(const Duration(milliseconds: 50));
+      expect(server.api.requests.first.method, 'PATCH', reason: 'the newest version is known, so nothing is read first');
+      await settle(tester);
     });
 
     testWidgets('an answer without the rules: they are read, and shown', (tester) async {

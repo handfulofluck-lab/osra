@@ -32,9 +32,10 @@ class RulesSaveStopped implements Exception {
 /// Before each save [isCurrent] says whether the parent is still there, else [RulesSaveStopped] is thrown.
 /// Throws [RulesConflict] if the same thing was changed in two ways. Nothing is sent when there is nothing to change.
 ///
-/// Returns the rules after the save. `stored` is false when the server did not send them back: then they are what
-/// was sent, and carry no version.
-Future<({RuleSet rules, bool stored})> saveRulesChange(
+/// Returns the rules after the save, and the version the server holds at least by now: a reading with a lower one
+/// was already on its way (see [rulesAreOlder]). Without rules in the answer they are read once; if that fails too,
+/// they are what was sent, and carry no version.
+Future<({RuleSet rules, int? version})> saveRulesChange(
   Dio api,
   String childId, {
   RuleSet? base,
@@ -51,7 +52,7 @@ Future<({RuleSet rules, bool stored})> saveRulesChange(
     base ??= newest;
     final wanted = mergeRules(base: base, mine: change(base), newest: newest);
     final patch = wanted.changesFrom(newest);
-    if (patch.isEmpty) return (rules: newest, stored: true);
+    if (patch.isEmpty) return (rules: newest, version: newest.rulesVersion);
     if (!isCurrent()) throw const RulesSaveStopped();
     final version = socialMonitoringSelectionVersion(newest);
     if (version == null) throw StateError('rules without a version');
@@ -59,19 +60,29 @@ Future<({RuleSet rules, bool stored})> saveRulesChange(
       final answer = await api.patch('/v1/rules/$childId', data: {...patch, 'expectedRulesVersion': version});
       final data = answer.data;
       if (data is Map && data['screenTime'] is Map) {
-        return (rules: RuleSet.fromJson(Map<String, dynamic>.from(data)), stored: true);
+        final stored = RuleSet.fromJson(Map<String, dynamic>.from(data));
+        return (rules: stored, version: stored.rulesVersion);
       }
-      return (rules: wanted.withoutVersion(), stored: false);
     } on DioException catch (e) {
       if (e.response?.statusCode != 409 || attempt > 0 || !isCurrent()) rethrow;
       newest = null;
+      continue;
     }
+    if (isCurrent()) {
+      try {
+        final answer = await api.get('/v1/rules/$childId');
+        final stored = RuleSet.fromJson(Map<String, dynamic>.from(answer.data as Map));
+        if (!rulesAreOlder(stored, version + 1)) return (rules: stored, version: stored.rulesVersion);
+      } catch (_) {
+        // The change is saved. Only what the server made of it is not known yet.
+      }
+    }
+    return (rules: wanted.withoutVersion(), version: version + 1);
   }
 }
 
-/// Whether [rules] were read before [than] were stored, for a reading that was already on its way during a save.
-bool rulesAreOlder(RuleSet rules, {required RuleSet than}) =>
-    (rules.rulesVersion ?? 0) < (than.rulesVersion ?? 0) && rules.rulesVersion != null;
+/// Whether [rules] were read before the server held [version]: a reading that was already on its way during a save.
+bool rulesAreOlder(RuleSet rules, int? version) => (rules.rulesVersion ?? version ?? 0) < (version ?? 0);
 
 /// [rules] with [rule] as the whole rule of [packageId], or without a rule for it.
 RuleSet withAppRule(RuleSet rules, String packageId, AppRule? rule) {
@@ -93,9 +104,9 @@ String _address(String typed) => typed
 
 /// What changed from [base] to [mine], put on [newest].
 ///
-/// Words in a list (addresses, categories, apps that stay open) are added or taken out one by one. Rules for apps,
-/// app groups and routines go one by one too. Every other setting is one thing. Throws [RulesConflict] if [newest]
-/// differs from [base] in the same place and says something else than [mine].
+/// Everything a parent decides on its own goes one by one: a setting, a category, a routine, an app group, a web
+/// address (allowed, blocked or neither), an app (its rule together with "always allowed"). Throws [RulesConflict] if
+/// both sides changed the same one and the results differ. What only one side changed is never a conflict.
 RuleSet mergeRules({required RuleSet base, required RuleSet mine, required RuleSet newest}) {
   if (identical(base, newest)) return mine;
   final was = base.toJson();
@@ -103,66 +114,91 @@ RuleSet mergeRules({required RuleSet base, required RuleSet mine, required RuleS
   final now = newest.toJson();
   var conflict = false;
 
-  Object? one(Object? was, Object? want, Object? now, [Object? Function(Object?)? meaning]) {
-    String text(Object? value) => jsonEncode(value == null || meaning == null ? value : meaning(value));
-    if (text(was) == text(want) || text(now) == text(want)) return now;
-    if (text(now) == text(was)) return want;
+  /// Whether [want] is a change that goes on top of [now].
+  bool isMine(Object? was, Object? want, Object? now) {
+    final (before, after, current) = (jsonEncode(was), jsonEncode(want), jsonEncode(now));
+    if (before == after || current == after) return false;
+    if (current == before) return true;
     conflict = true;
-    return now;
+    return false;
   }
 
-  List<Object?> words(Object? was, Object? want, Object? now, [String Function(String)? meaning]) {
-    Map<String, String> byMeaning(Object? list) =>
-        {for (final word in (list as List).cast<String>()) meaning?.call(word) ?? word: word};
-    final before = byMeaning(was), after = byMeaning(want), current = byMeaning(now);
-    return [
-      for (final MapEntry(:key, :value) in current.entries)
-        if (after.containsKey(key) || !before.containsKey(key)) value,
-      for (final MapEntry(:key, :value) in after.entries)
-        if (!before.containsKey(key) && !current.containsKey(key)) value,
-    ];
-  }
-
-  List<Object?> entries(Object? was, Object? want, Object? now, String Function(Map<String, dynamic>) id,
-      [Object? Function(Object?)? meaning]) {
-    Map<String, Map<String, dynamic>> byId(Object? list) =>
-        {for (final entry in (list as List).cast<Map<String, dynamic>>()) id(entry): entry};
-    final before = byId(was), after = byId(want), current = byId(now);
-    return [
-      for (final key in {...current.keys, ...after.keys})
-        if (one(before[key], after[key], current[key], meaning) case final entry?) entry,
-    ];
-  }
-
-  Map<String, dynamic> section(String name, [Map<String, String Function(String)?> lists = const {}]) {
-    final (before, after, current) =
-        (was[name] as Map<String, dynamic>, want[name] as Map<String, dynamic>, now[name] as Map<String, dynamic>);
-    return {
-      for (final key in current.keys)
-        key: lists.containsKey(key)
-            ? words(before[key], after[key], current[key], lists[key])
-            : one(before[key], after[key], current[key]),
+  /// Merges lists that together hold one answer for each id, for example the allowed and the blocked addresses.
+  List<List<Object?>> together(
+    List<(Object? was, Object? want, Object? now)> lists, {
+    required String Function(Object? entry) id,
+    required Object? Function(Object? entry) meaning,
+  }) {
+    Map<String, Object?> byId(Object? list) => {for (final entry in list as List) id(entry): entry};
+    final sides = [for (final (was, want, now) in lists) (was: byId(was), want: byId(want), now: byId(now))];
+    Object? answer(Map<String, Object?> list, String key) => list.containsKey(key) ? meaning(list[key]) : null;
+    final mine = {
+      for (final key in {for (final side in sides) ...side.want.keys, for (final side in sides) ...side.was.keys})
+        if (isMine(
+          [for (final side in sides) answer(side.was, key)],
+          [for (final side in sides) answer(side.want, key)],
+          [for (final side in sides) answer(side.now, key)],
+        ))
+          key,
     };
+    return [
+      for (final side in sides)
+        [
+          for (final key in {...side.now.keys, ...side.want.keys})
+            if ((mine.contains(key) ? side.want : side.now)[key] case final entry?) entry,
+        ],
+    ];
   }
+
+  // The name is only what the app was called when the rule was made.
+  Object? ruleMeaning(Object? entry) => entry is Map ? [entry['action'], entry['dailyLimitMinutes']] : true;
+
+  (Object?, Object?, Object?) at(String field, [String? section]) => section == null
+      ? (was[field], want[field], now[field])
+      : ((was[section] as Map)[field], (want[section] as Map)[field], (now[section] as Map)[field]);
+
+  const webLists = {'blockedCategories', 'allowedDomains', 'blockedDomains'};
+  Map<String, dynamic> settings(String section) => {
+        for (final MapEntry(:key, :value) in (now[section] as Map<String, dynamic>).entries)
+          key: !webLists.contains(key) && isMine(at(key, section).$1, at(key, section).$2, value) ? at(key, section).$2 : value,
+      };
+
+  final [categories] =
+      together([at('blockedCategories', 'webFilter')], id: (entry) => entry as String, meaning: (_) => true);
+  final [allowed, blocked] = together(
+    [at('allowedDomains', 'webFilter'), at('blockedDomains', 'webFilter')],
+    id: (entry) => _address(entry as String),
+    meaning: (_) => true,
+  );
+  final [appRules, alwaysAllowed] = together(
+    [at('appRules'), at('alwaysAllowedApps')],
+    id: (entry) => (entry is Map ? entry['packageId'] : entry) as String,
+    meaning: ruleMeaning,
+  );
+  // The phone makes upper-case ids and the server may store either case.
+  final [groups] = together(
+    [at('appGroupRules')],
+    id: (entry) => ((entry as Map)['groupId'] as String).toLowerCase(),
+    meaning: (entry) => (entry as Map)['action'],
+  );
+  final [routines] =
+      together([at('routines')], id: (entry) => (entry as Map)['id'] as String, meaning: (entry) => entry);
 
   final merged = RuleSet.fromJson({
     ...now,
-    'screenTime': section('screenTime'),
-    'webFilter': section('webFilter', const {
-      'blockedCategories': null,
-      'allowedDomains': _address,
-      'blockedDomains': _address,
-    }),
-    'alwaysAllowedApps': words(was['alwaysAllowedApps'], want['alwaysAllowedApps'], now['alwaysAllowedApps']),
-    // The name is only what the app was called when the rule was made.
-    'appRules': entries(was['appRules'], want['appRules'], now['appRules'], (rule) => rule['packageId'] as String,
-        (rule) => [(rule as Map)['action'], rule['dailyLimitMinutes']]),
-    // The phone makes upper-case ids and the server may store either case.
-    'appGroupRules': entries(was['appGroupRules'], want['appGroupRules'], now['appGroupRules'],
-        (rule) => (rule['groupId'] as String).toLowerCase(), (rule) => (rule as Map)['action']),
-    'routines': entries(was['routines'], want['routines'], now['routines'], (routine) => routine['id'] as String),
     'id': newest.id,
     'childId': newest.childId,
+    'screenTime': settings('screenTime'),
+    'webFilter': {
+      ...settings('webFilter'),
+      'blockedCategories': categories,
+      'allowedDomains': allowed,
+      'blockedDomains': blocked,
+    },
+    'appRules': appRules,
+    'alwaysAllowedApps': alwaysAllowed,
+    'appGroupRules': groups,
+    'routines': routines,
   });
   if (conflict) throw RulesConflict(newest: newest, rules: merged);
   return merged;

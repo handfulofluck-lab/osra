@@ -106,6 +106,9 @@ class _RulesEditorScreenState extends ConsumerState<RulesEditorScreen> with Chil
   RuleSet _draft = const RuleSet();
   RuleSet? _saved;
   RuleSet? _lastLoadedRuleSet;
+
+  /// The version the server holds at least since the last save.
+  int? _savedVersion;
   /// #1552: the limit the parent edited that is not the one in force today, so the note and the
   /// one-tap action can appear under it and disappear when the limits match or the screen is left.
   ScreenTimeLimitKind? _editedNonToday;
@@ -179,8 +182,8 @@ class _RulesEditorScreenState extends ConsumerState<RulesEditorScreen> with Chil
           _allowedDomains.text != previous.webFilter.allowedDomains.join(', ') ||
               _blockedDomains.text != previous.webFilter.blockedDomains.join(', ');
       if (identical(lastLoaded, ruleSet) ||
-          rulesAreOlder(ruleSet, than: lastLoaded) ||
-          ruleSet.changesFrom(lastLoaded).isEmpty ||
+          rulesAreOlder(ruleSet, _savedVersion) ||
+          (ruleSet.changesFrom(lastLoaded).isEmpty && ruleSet.rulesVersion == lastLoaded.rulesVersion) ||
           domainsDirty ||
           _draft.changesFrom(previous).isNotEmpty) {
         return;
@@ -273,9 +276,9 @@ class _RulesEditorScreenState extends ConsumerState<RulesEditorScreen> with Chil
         container.invalidate(deviceCommandHistoryProvider(device.id));
       }
       if (!mounted) return;
+      _savedVersion = result.version;
       if (_draft.changesFrom(submitted).isEmpty && typed == (_allowedDomains.text, _blockedDomains.text)) {
         // The server tidies web addresses and may have added another parent's change: the page shows what it stored.
-        // If it did not say, the reload that starts above brings it.
         _show(saved: result.rules, draft: result.rules);
       } else {
         // The parent went on while this was being saved. Their words stay, and count from what was sent. That has no

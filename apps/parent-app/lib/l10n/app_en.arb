@@ -1226,7 +1226,7 @@
       }
     }
   },
-  "rulesChangedTogether": "Another parent changed this at the same time. Check it and save again.",
+  "rulesChangedTogether": "Another parent changed this at the same time, so your choice wasn't saved. You can choose again.",
   "@rulesChangedTogether": {"description": "Two parents changed the same rule at the same time (#2564). Nothing was saved, and the page shows the newest state."},
   "unsavedChildChange": "Couldn't save your change for {child}.",
   "@unsavedChildChange": {

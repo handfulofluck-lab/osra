@@ -3333,7 +3333,7 @@ abstract class AppLocalizations {
   /// Two parents changed the same rule at the same time (#2564). Nothing was saved, and the page shows the newest state.
   ///
   /// In en, this message translates to:
-  /// **'Another parent changed this at the same time. Check it and save again.'**
+  /// **'Another parent changed this at the same time, so your choice wasn\'t saved. You can choose again.'**
   String get rulesChangedTogether;
 
   /// Shown on another page after a save for {child} failed. {child} is the child's name.

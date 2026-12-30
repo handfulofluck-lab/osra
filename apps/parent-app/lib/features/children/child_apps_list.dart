@@ -72,6 +72,9 @@ class _ChildAppsListState extends ConsumerState<ChildAppsList> with ChildVisitGu
   /// until the snackbar says so). Cleared when the saved rules come back.
   /// After a save they are what the server stored, so the next change starts from there.
   RuleSet? _optimistic;
+
+  /// The version the server holds at least since the last save.
+  int? _savedVersion;
   /// #1532: snapshot of `widget.ruleSet` when `_optimistic` was installed so a
   /// rule refresh that lands while `_saving == true` still clears `_optimistic`
   /// once the save completes instead of leaving stale optimistic state pinned.
@@ -90,8 +93,7 @@ class _ChildAppsListState extends ConsumerState<ChildAppsList> with ChildVisitGu
 
   /// Goes over to the rules that were loaded, unless they are older than what the last save stored.
   void _useLoaded() {
-    final shown = _optimistic;
-    if (shown != null && rulesAreOlder(widget.ruleSet, than: shown)) return;
+    if (rulesAreOlder(widget.ruleSet, _savedVersion)) return;
     _optimistic = null;
     _optimisticBase = null;
   }
@@ -158,6 +160,7 @@ class _ChildAppsListState extends ConsumerState<ChildAppsList> with ChildVisitGu
       if (!mounted) return;
       setState(() {
         _optimistic = result.rules;
+        _savedVersion = result.version;
         _sentTo = app.packageId;
       });
       final text = switch (rule?.action) {
