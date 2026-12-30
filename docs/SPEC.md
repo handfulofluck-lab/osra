@@ -215,6 +215,10 @@ Alerts carry **no coordinates**: a geofence alert names the fence (`metadata.geo
 because alert rows sit outside the retention job and exact positions there would outlive the 30-day
 location window. Migration `0022` scrubs the coordinates written before #242.
 
+**Without a lost authenticator (#2400, ADR-0052 second amendment).** An only parent with an authenticator, no recovery code and no
+paired child device can ask for the deletion on the same page with the link and the password. It waits 14 days, is not offered within
+14 days after a change of the account or the family, and ends (`ended_used`) with the first request of a live session of that parent.
+
 ## AI alerts pipeline (§12.6)
 
 `POST /v1/alerts/internal` (HMAC-signed by ai-engine) → persist Alert →
@@ -998,7 +1002,7 @@ that state, including after expiry, but only until `expires_at + 67 days`: the s
 60-day recovery limit plus 7 days for a late push. Past that lost-push ceiling the row is ineligible
 and one structured warning carries family id, source and hashed reference, never the raw token. The
 warning is emitted per `entitlement()` read past the ceiling, so the metric counts reads, not unique rows;
-once-per-row alerting belongs to #815. `expired` ends eligibility at the earlier of store expiry and the
+a metric counts the rows the re-check below could not resolve. `expired` ends eligibility at the earlier of store expiry and the
 effective verification time; `revoked` and `refunded` end at their effective time. Once `ended_at` exists
 it only ever moves earlier. Among eligible rows,
 latest expiry wins, then latest verification. A null expiry is ineligible and logged without a store
@@ -1006,6 +1010,16 @@ reference: there is no lifetime plan. When eligibility ends,
 `requirePlan` and the agent rule projection wait until the next family-local 10:00 before refusing
 premium enforcement; the response still reports the store's expiry. A premium route answers exactly
 `402 { error: "plan_required" }`.
+
+**Asking the store again (#815).** With `PLAY_RECHECK_ENABLED=true` the server asks Google about a purchase that
+should have renewed, recovered or ended and was not heard of: first after 1 hour, then with doubling gaps up to a
+day, at most 100 purchases an hour. It stops 100 days after the paid time or the store's last news, whichever is
+later, and news starts the gaps again at 1 hour; an answer that repeats what is known is not news. A refund during
+a paid period whose notice was lost is not found this way, because no check is due before the paid time passes. It also asks about a purchase another family's purchase replaced.
+The answer goes through the same rules as a notice, dated from before the question, so a newer notice wins. No
+answer, a refusal, "not found" or a reference that does not open changes nothing and counts as unresolved. For
+this, `store_ref_enc` keeps the reference encrypted beside its hash; it is never logged, returned or used to find a
+row, and it is refused unless its hash equals the row's.
 
 `PREMIUM_FEATURES` is the sole feature table and starts empty until maintainer decision M3. Agent rule
 reads, rule-sync publication and parent-write fan-out omit listed fields when enforcement has lapsed;

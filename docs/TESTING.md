@@ -1060,15 +1060,18 @@ server name at `127.0.0.1`, so production is never contacted. Rows:
   ends after ten minutes is a unit test;
 - those rules while the old service still runs (its own questions pass) and with no service: questions over IPv4 and IPv6 are
   stopped, and none of the three browsers opens the blocked site. When the service that comes back can't run its filter, the
-  computer has its internet after the second try and the parent is told. **Not tested here:** Windows' fast startup, which is on
-  the list for the check by hand;
+  computer has its internet after the second try and the parent is told. When it crashes at each start, before a second try, the
+  third start gives the internet back; the two starts before it must still find no name answered. **Not tested here:** Windows' fast
+  startup, an update with nobody signed in, and a computer that signs somebody in by itself. GitHub's machines always have somebody
+  signed in, so these are on the list for the check by hand;
 - the same rules with no service at all: no name is answered, and the removal takes them away;
 - a removal when OSRA itself is broken. The steps for it lie in the installer file (`installer/WayOut`), so they need neither the
   service nor its folder. With the rules for an update in place, the service's program is missing, damaged after a crash (then the
   DNS lists go back too, for IPv4 and IPv6, also those of a network card that isn't there now; a package without that step
   shows that these rows can fail), stopped by hand or switched off by hand; another program answers in its place; the service hangs (that
   is a case of its own and not "can't run"); others could have read the name it answers under; a program of the child asks for
-  that place all the time; the service's entry in Windows names another program, which must not be started; and a later step of the removal fails, so that Windows puts OSRA back. Each time names are answered again, and the
+  that place all the time; the service's entry in Windows names another program, which must not be started and is a case of its own too; whoever starts the removal
+  names another folder in the command line, which changes nothing; and a later step of the removal fails, so that Windows puts OSRA back. Each time names are answered again, and the
   installer's log says whether the service can run. An update must not use these steps. **Not tested here:** a removal in Windows'
   safe mode, where services don't start. Only a unit test covers it, and it is on the list for the check by hand;
 - on Windows 11 only: ten rounds of "VPN on, VPN off, stop the service", and a removal right after a VPN. Five seconds later no
@@ -1090,6 +1093,11 @@ which applications to close, when a tray program or a file is left, or when the 
 The two accounts share one desktop there; two people signed in at once are part of the check by hand.
 A row checks that the page is in front, and the log says after how many seconds. This script switches the lock page's own
 desktop off (`LockPageOnItsOwnDesktop` = 0 in `HKLM\SOFTWARE\OSRA`), so its rows are about the page of the tray.
+Being in front is not enough: Windows can put the page in front and give the keys to none of its parts. The script does that
+on purpose, once while a PIN is half typed and once on the button. Within two seconds the same part must have the keys again,
+and the PIN must be complete. The log lists each change of what is in front and which kind of part has the keys, never a digit.
+On Windows 11 the rows before that run behind Windows' own first page for a new account. The script answers it there, as a person
+does, and from then on that page in front is a red row.
 
 `tests/run-windows-lock-screen.ps1` is about the page on its own desktop (#624), on a machine of its own. **It locks the
 computer: never run it on a PC that somebody uses.** This runner answers for OSRA's server, so the script locks and unlocks
@@ -2857,6 +2865,30 @@ Include the Full updater R8 fix (#1538) in the first combined build with this ch
 Run `node --test scripts/check-staging-update-manifest.mjs` for synthetic promotion receipts and
 failure cases. For the updater crash regression, inspect the minified Full candidate's Moshi adapter
 target, then record a signed-manifest parse and worker result on the approved pilot.
+
+### The self-update test while publishing is on hold (#1425)
+
+`.github/child-android-publish-hold` stops every publication of the child app. One test may pass it: two commits
+named in `.github/child-android-update-test.json`, each published once and in order to the **test** channel, until
+Sat 2 Jan 2027, 18:00 UAE. The stable channel, the promotion and Google Play stay on hold.
+
+1. Name the two commits in the file, in a pull request that Ahmed has read. Both are on `main`, the second contains
+   the first, and `child-android` passed on both. The first must contain #1791.
+2. Right before each run, read on staging which phones have `updateChannel = "test"`. Only the Redmi may be there.
+   If the list can't be read, stop.
+3. In **Child Android**, run the workflow on `main` with `update_test_commit` (the full commit) and
+   `test_channel_phones` = `1`. Leave `version_code` blank. The build number is that run's number.
+4. After the first run, download `child-update-test-<commit>.apk` from the `staging-child-test` release and compare
+   it with the `.sha256` file beside it. Install this file by hand. The Full app is a separate app from the Play
+   one (`com.osratech.child.full`), so it is paired anew.
+5. The second run's file reaches the phone only over the air.
+
+6. Before the second run, compare by hand the kept first APK, its `.sha256` file and the hash in the first run's log.
+
+A run that fails before "Keep this exact file and its hash" can be started again as a new run. After that step the
+commit counts as used. **If that step fails, or a run says that a kept file is missing, unfinished or unclear, both
+commits are stopped.** Then do nothing: start no run, delete no file, upload no file, and write on osra#2481. `node --test scripts/check-child-update-test.mjs` runs every refusal and the job's own
+condition. After the test, remove the file, its script and the gate job.
 
 ### Self-update status in the capability report (#1684)
 

@@ -211,6 +211,11 @@
             android:theme="@android:style/Theme.Material.NoActionBar"/>
 
         <!-- ADR-0021 decision 6 (#442): the disclosure before Accessibility, background location and the web filter. -->
+        <!-- ADR-0098: the battery setting in 3 steps. Turning the phone must not end what the PIN allowed. -->
+        <activity android:name=".setup.BatteryWayOutActivity"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|uiMode|keyboard|keyboardHidden"
+            android:exported="false"
+            android:theme="@android:style/Theme.Material.NoActionBar"/>
         <activity android:name=".setup.DisclosureActivity"
             android:exported="false"
             android:theme="@android:style/Theme.Material.NoActionBar"/>

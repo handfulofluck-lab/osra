@@ -1,8 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:intl/intl.dart' show DateFormat;
 
 import '../core/digits.dart';
 import '../core/ltr_isolate.dart';
+import '../core/phone_clock.dart';
+import '../l10n/l10n.dart';
 import '../theme/app_tokens.dart';
 import 'layout_helpers.dart';
 
@@ -50,7 +53,15 @@ String phoneClockTime(BuildContext context, TimeOfDay at) {
     at,
     alwaysUse24HourFormat: MediaQuery.alwaysUse24HourFormatOf(context),
   );
-  return firstStrongIsolate(normalizeDigits(time).replaceAll(' ', '\u00A0'));
+  return isolateClock(time);
+}
+
+/// The day and the time of [at] in the phone's own clock. [day] is the way the page writes a day; without it the
+/// day, month and year.
+String phoneDayAndClock(BuildContext context, DateTime at, {DateFormat? day}) {
+  final local = at.toLocal();
+  final date = normalizeDigits((day ?? DateFormat.yMMMd(context.localeName)).format(local));
+  return firstStrongIsolate('$date ${phoneClockLabel(context, local)}');
 }
 
 class _TimeEntryDialog extends StatefulWidget {

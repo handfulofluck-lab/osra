@@ -1,10 +1,13 @@
 import { createHash, randomBytes } from "node:crypto";
+import type { Prisma } from "@prisma/client";
 import type { FastifyBaseLogger, FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import { z } from "zod";
 import { prisma } from "../db.js";
+import { eraseEmptyFamily } from "../lib/accountDeletion.js";
 import { appPublicUrl, emailConfigured, getEmailSender } from "../lib/email/index.js";
 import { inviteEmail } from "../lib/email/templates.js";
 import { verifyEmailFromRecovery } from "../lib/emailVerification.js";
+import { paidPlanRuns } from "../lib/entitlement.js";
 import { cancelOpenResets } from "../lib/mfaReset.js";
 import { getJson, getRedis, setJson } from "../redis.js";
 import { requireAuth, requireOwner, requireParent } from "../middleware/requireFamily.js";
@@ -59,6 +62,8 @@ export async function inviteIdForSecret(secret: string): Promise<string | null> 
 /** Strip credential material from a parent row before it leaves the API. */
 const sanitizeParent = ({ passwordHash: _ph, mfaSecret: _ms, lastSecurityChangeAt: _lsc, ...rest }: Record<string, unknown>) => rest;
 
+/** An owner who stays: they own the inviting family itself, or their own family has a child, another parent or a paid plan. */
+type OwnFamilyRefusal = "already_in_this_family" | "own_family_in_use" | "own_plan_running";
 type AcceptRefusal = { ok: false; status: 401 | 403 | 404 | 409; error: string };
 type AcceptDone = { ok: true; familyId: string; role: string; parent: { id: string } & Record<string, unknown> };
 
@@ -72,6 +77,18 @@ export async function findOpenInvite(id: string): Promise<{ email: string } | nu
   if (!token) return null;
   const invite = await prisma.familyInvite.findUnique({ where: { id } });
   return invite && invite.status === "pending" ? { email: token.email } : null;
+}
+
+/** May this owner leave `familyId`? The caller holds both families, so nobody adds a child, a parent or a purchase now. */
+async function ownFamilyRefusal(tx: Prisma.TransactionClient, parentId: string, familyId: string, target: string): Promise<OwnFamilyRefusal | null> {
+  if (familyId === target) return "already_in_this_family";
+  const children = await tx.child.count({ where: { familyId } });
+  const others = await tx.parent.count({ where: { familyId, id: { not: parentId } } });
+  if (children > 0 || others > 0) return "own_family_in_use";
+  // Held as well: a renewal from the store changes the row and not the family.
+  await tx.$queryRaw`SELECT "id" FROM "family_purchases" WHERE "family_id" = ${familyId} FOR UPDATE`;
+  const purchases = (await tx.familyPurchase.findMany({ where: { familyId } })) ?? [];
+  return purchases.some((row) => paidPlanRuns(row)) ? "own_plan_running" : null;
 }
 
 /**
@@ -109,12 +126,37 @@ export async function acceptInvite(
     if (!row?.emailVerifiedAt) return { ok: false, status: 403, error: "email_verification_required" };
   }
 
-  // Before the move, so that an open reset of two-step verification never belongs to the family this parent left.
-  await cancelOpenResets(parent.id, "joined_family", log);
-  const updated = await prisma.parent.update({
-    where: { id: parent.id },
-    data: { familyId: token.familyId, role: token.role, permissions: token.permissions },
+  // The check, the move and the end of the family left behind are one step: a refusal changes nothing.
+  const moved = await prisma.$transaction(async (tx) => {
+    await tx.$queryRaw`SELECT "id" FROM "Parent" WHERE "id" = ${parent.id} FOR UPDATE`;
+    const mover = await tx.parent.findUnique({ where: { id: parent.id }, select: { role: true, familyId: true } });
+    if (!mover) return { refused: "unauthorized" as const };
+    const left = mover.familyId;
+    const owner = mover.role === "owner";
+    // Both families, in the order of their ids, so that two owners who invited each other queue. A deletion takes the
+    // parents first and then the family as well (`lib/accountDeletion.ts`).
+    await tx.$queryRaw`SELECT "id" FROM "Family" WHERE "id" IN (${left}, ${token.familyId}) ORDER BY "id" FOR UPDATE`;
+    // The inviting family may have gone since the invitation was read.
+    if ((await tx.family.count({ where: { id: token.familyId } })) === 0) return { refused: "invite_not_found_or_expired" as const };
+    const refused = owner ? await ownFamilyRefusal(tx, parent.id, left, token.familyId) : null;
+    if (refused) return { refused };
+    // Before the move, so that an open reset of two-step verification never belongs to the family this parent left.
+    await cancelOpenResets(parent.id, "joined_family", log, tx);
+    const updated = await tx.parent.update({
+      where: { id: parent.id },
+      data: { familyId: token.familyId, role: token.role, permissions: token.permissions },
+    });
+    // The owner was the last person there, so the empty family goes with the move. Everybody else leaves an owner behind.
+    if (owner) await eraseEmptyFamily(tx, left);
+    // #2400: the family remembers when a parent last left it, and when a co-parent last became a guardian.
+    else if (left !== token.familyId || (mover.role !== "guardian" && token.role === "guardian")) await tx.family.updateMany({ where: { id: left }, data: { membersChangedAt: new Date() } });
+    return { updated };
   });
+  if ("refused" in moved) {
+    const error = moved.refused!;
+    return { ok: false, status: error === "unauthorized" ? 401 : error === "invite_not_found_or_expired" ? 404 : 409, error };
+  }
+  const { updated } = moved;
   // The move happens here: every access token minted while this parent belonged to the previous
   // family (which still carries the old `familyId` claim) must die now, exactly like logout-all /
   // password reset. A token the caller mints afterwards carries the new sessions version (#117).

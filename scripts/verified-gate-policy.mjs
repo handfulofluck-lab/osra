@@ -105,6 +105,9 @@ const R3_PATHS = [
   /^scripts\/(verified-gate|check-verified-gate|check-workflows|check-no-pins|check-no-service-account-keys|check-pr-diff-scope|check-production-taskdef|check-ai-approval|play-upload)/,
   // The file that holds the child app's publication: removing it ends the hold.
   /^\.github\/child-android-publish-hold$/,
+  // The one named way past that hold, its rules and their check (#1425).
+  /^\.github\/child-android-update-test\.json$/,
+  /^scripts\/(check-)?child-update-test\.mjs$/,
   // Which AI models serve families, with which limits, and the code that refuses an unapproved or changed one.
   /^services\/ai-engine\/(releases\/|(production_scoring|own_model_service)\.py$)/,
   /^AGENTS\.md$/,
@@ -500,6 +503,9 @@ function selftest() {
     'scripts/check-production-taskdef.mjs',
     'scripts/check-ai-approval.mjs',
     '.github/child-android-publish-hold',
+    '.github/child-android-update-test.json',
+    'scripts/child-update-test.mjs',
+    'scripts/check-child-update-test.mjs',
     '.github/workflows/child-android.yml',
     'services/ai-engine/releases/release-2026-12-23.json',
     'services/ai-engine/production_scoring.py',
