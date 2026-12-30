@@ -33,6 +33,7 @@
 "pair_button" = "Associer cet appareil";
 "pair_button_busy" = "Association…";
 "status_paired" = "Associé";
+"setup_finish" = "Terminé";
 /* The Parent app's p06AdminWarning, unchanged. */
 "pair_account_admin" = "Le compte de %@ sur cet ordinateur est un compte administrateur et peut donc désactiver OSRA. Utilisez un compte standard pour une protection complète.";
 /* The Mac's own. From Neon (#2198). */

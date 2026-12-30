@@ -122,7 +122,11 @@ struct SosPanel: View {
             .foregroundStyle(.white)
             .frame(maxWidth: .infinity, minHeight: 44 * scale)
             // An outline and no fill: clearly a button, and SOS stays the strongest (UI/UX Bureau, 25 Dec).
-            .overlay(Capsule().strokeBorder(.white.opacity(0.7), lineWidth: 1))
+            // Not a stroked `Capsule`: it was drawn with a thin upright line at both ends.
+            .overlay {
+                RoundedRectangle(cornerRadius: 22 * scale, style: .circular).inset(by: 0.5)
+                    .stroke(.white.opacity(0.7), lineWidth: 1)
+            }
             .contentShape(Capsule())
     }
 

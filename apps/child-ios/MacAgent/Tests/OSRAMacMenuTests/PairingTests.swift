@@ -100,7 +100,8 @@ final class PairingTests: XCTestCase {
     func testEveryLanguageHasTheWords() {
         for language in MenuText.languages {
             let text = MenuText(language: language)
-            for key in ["pair_title", "pair_code_field", "pair_button", "pair_button_busy", "pair_parent_hint", "pair_parent_waiting", "pair_account_question", "status_paired"] {
+            for key in ["pair_title", "pair_code_field", "pair_button", "pair_button_busy", "pair_parent_hint", "pair_parent_waiting", "pair_account_question", "status_paired",
+                        "setup_finish"] {
                 XCTAssertNotNil(text.line(key), "\(language) \(key)")
             }
             XCTAssertTrue(text.line("pair_account_admin")?.contains("%@") ?? false, language)

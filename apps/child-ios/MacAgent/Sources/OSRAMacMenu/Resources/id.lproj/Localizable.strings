@@ -33,6 +33,7 @@
 "pair_button" = "Pasangkan perangkat ini";
 "pair_button_busy" = "Memasangkan…";
 "status_paired" = "Terpasang";
+"setup_finish" = "Selesai";
 /* The Parent app's p06AdminWarning, unchanged. */
 "pair_account_admin" = "Akun %@ di komputer ini adalah administrator, sehingga dapat menonaktifkan OSRA. Gunakan akun standar untuk perlindungan penuh.";
 /* The Mac's own. From Antigravity (#2198). */

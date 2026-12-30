@@ -34,6 +34,7 @@
 "pair_button" = "اس ڈیوائس کو جوڑیں";
 "pair_button_busy" = "جوڑا جا رہا ہے…";
 "status_paired" = "جڑا ہوا ہے";
+"setup_finish" = "ہو گیا";
 /* The Parent app's p06AdminWarning, unchanged. */
 "pair_account_admin" = "اس کمپیوٹر پر %@ کا اکاؤنٹ ایڈمنسٹریٹر ہے، اس لیے وہ OSRA کو بند کر سکتا ہے۔ مکمل تحفظ کے لیے معیاری اکاؤنٹ استعمال کریں۔";
 /* The Mac's own. From Neon (#2198). */

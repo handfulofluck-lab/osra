@@ -33,6 +33,7 @@
 "pair_button" = "Pair this device";
 "pair_button_busy" = "Pairing…";
 "status_paired" = "Paired";
+"setup_finish" = "Done";
 /* The Parent app's p06AdminWarning, unchanged. */
 "pair_account_admin" = "%@'s account on this computer is an administrator, so it can turn OSRA off. Use a standard account for full protection.";
 /* The Mac's own; the pair_parent lines are final from the UI/UX Bureau (#2198). */
@@ -45,3 +46,4 @@
 "pair_parent_error_denied" = "This computer was declined in the OSRA app. If that was a mistake, make a new code and try again.";
 "pair_parent_error_expired" = "The code expired before you tapped Allow. Make a new one in the OSRA app.";
 "pair_parent_error_consent" = "Give your consent in the OSRA app first. Then you can pair this computer.";
+"pair_paired_next" = "Open the OSRA app on your phone to set the rules for this computer.";
