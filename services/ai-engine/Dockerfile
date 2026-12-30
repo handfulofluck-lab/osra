@@ -28,8 +28,8 @@ COPY --from=parts /usr/local/ /usr/local/
 COPY --from=parts /app/ /app/
 ENV LD_LIBRARY_PATH=/usr/local/lib PYTHONUNBUFFERED=1
 WORKDIR /app
-# Fails the build when a module can't find its library, or when a shell is back.
-RUN ["python", "-c", "import bz2, ctypes, lzma, ssl, uuid, zlib, torch, transformers, boto3, app, production_scoring; import os; assert os.getuid() != 0 and not os.path.exists('/bin/sh')"]
+# Fails the build when a library is missing or a shell is back.
+RUN ["python", "image_check.py"]
 EXPOSE 8000
 CMD ["python", "-m", "uvicorn", "app:app", "--host", "0.0.0.0", "--port", "8000"]
 
