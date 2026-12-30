@@ -13,6 +13,7 @@ import '../../theme/app_tokens.dart';
 import '../../widgets/error_retry_view.dart';
 import '../../widgets/field_question.dart';
 import '../../widgets/leave_unsaved.dart';
+import '../../widgets/time_entry.dart' show phoneClockTime;
 import '../../widgets/fitting_text.dart';
 import 'timezone_catalog.dart';
 import 'timezone_picker_sheet.dart';
@@ -57,7 +58,7 @@ class _DigestPrefsScreenState extends ConsumerState<DigestPrefsScreen> {
 
   /// The fixed local send hour (see `digestPrefsSendHour`); shown as its own
   /// field so the explanation and this value are no longer one run-on line.
-  static const _sendHour = '18:00';
+  static const _sendHour = TimeOfDay(hour: 18, minute: 0);
 
   @override
   void dispose() {
@@ -431,7 +432,7 @@ class _DigestPrefsScreenState extends ConsumerState<DigestPrefsScreen> {
                       const SizedBox(height: AppSpace.xs),
                       // The explanation, the fixed send hour and the zone are
                       // three separate fields — the old single line crammed
-                      // "18:00" and the saving suffix into the explanation.
+                      // the hour and the saving suffix into the explanation.
                       Text(l10n.digestPrefsSendHour, style: Theme.of(context).textTheme.bodySmall),
                       const SizedBox(height: AppSpace.sm),
                       Row(
@@ -441,7 +442,7 @@ class _DigestPrefsScreenState extends ConsumerState<DigestPrefsScreen> {
                             child: Text(l10n.digestPrefsSendHourLabel, style: Theme.of(context).textTheme.bodySmall),
                           ),
                           const SizedBox(width: AppSpace.md),
-                          Text(_sendHour, style: Theme.of(context).textTheme.bodyMedium),
+                          Text(phoneClockTime(context, _sendHour), style: Theme.of(context).textTheme.bodyMedium),
                         ],
                       ),
                       const SizedBox(height: AppSpace.sm),

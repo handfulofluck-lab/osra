@@ -212,8 +212,8 @@ void main() {
       (tester) async {
     final api = await _openStep(tester);
     await _tap(tester, 'setupRoutineSchoolSwitch');
-    expect(find.text('08:00'), findsOneWidget);
-    expect(find.text('15:00'), findsOneWidget);
+    expect(find.textContaining('8:00'), findsOneWidget);
+    expect(find.textContaining('3:00'), findsOneWidget);
     expect(find.byKey(const ValueKey('setupRoutineSchoolDays')), findsOneWidget);
     expect(tester.widget<FilterChip>(find.byKey(const ValueKey('setupRoutineSchoolDay1'))).selected, isTrue);
     expect(tester.widget<FilterChip>(find.byKey(const ValueKey('setupRoutineSchoolDay6'))).selected, isFalse);
@@ -229,14 +229,29 @@ void main() {
     expect(find.byType(SetupRoutineScreen), findsNothing);
   });
 
+  for (final (use24, shown) in [(false, '9:00 PM'), (true, '21:00')]) {
+    testWidgets('the times stand in the clock of the phone: $shown', (tester) async {
+      tester.platformDispatcher.alwaysUse24HourFormatTestValue = use24;
+      // The test clock is read together with the text size.
+      tester.platformDispatcher.textScaleFactorTestValue = use24 ? 1.01 : 1;
+      addTearDown(tester.platformDispatcher.clearAllTestValues);
+      await _openStep(tester);
+      final time = tester.widget<Text>(find.descendant(
+        of: find.byKey(const ValueKey('setupRoutineBedtimeStart')),
+        matching: find.textContaining(':00'),
+      ));
+      expect(time.data!.replaceAll(RegExp('[\u2066-\u2069]'), '').replaceAll('\u00A0', ' '), shown);
+    });
+  }
+
   testWidgets('#1290 5: a bedtime picked on the step and a switched-off limit are what is saved', (tester) async {
     final api = await _openStep(tester, pickTime: (_, __) async => const TimeOfDay(hour: 20, minute: 30));
     await tester.tap(find.descendant(
       of: find.byKey(const ValueKey('setupRoutineBedtimeStart')),
-      matching: find.text('21:00'),
+      matching: find.textContaining('9:00'),
     ));
     await tester.pumpAndSettle();
-    expect(find.text('20:30'), findsOneWidget);
+    expect(find.textContaining('8:30'), findsOneWidget);
     await _tap(tester, 'setupRoutineLimitSwitch');
     expect(find.byKey(const ValueKey('setupRoutineLimitSummary')), findsNothing);
     await _tap(tester, 'setupRoutineContinue');

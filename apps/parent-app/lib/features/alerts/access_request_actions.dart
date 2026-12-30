@@ -321,7 +321,8 @@ class _AccessRequestActionsState extends ConsumerState<AccessRequestActions>
                   : accessApproveError(l10n: l10n, identity: widget.identity),
               textColor: theme.colorScheme.error,
             ),
-            const SizedBox(height: AppSpace.sm),
+            // Urdu letters reach far below the line: with less, large text almost touches the button.
+            const SizedBox(height: AppSpace.lg),
           ],
           if (stacked) ...[
             if (canAllow) ...[

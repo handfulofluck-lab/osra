@@ -5,7 +5,6 @@ ar | 320-200 | child.app-about-sheet | boxTooSmall | chat_with_strangers
 ar | 320-200 | child.location-tab | shortened | العنوان غير متوفر
 ar | 320-200 | map | shortened | العنوان غير متوفر
 ar | 320-200 | settings-delete-account | shortened | اكتب بريدك الإلكتروني للتأكيد: parent@example.com
-ar | 320-200 | setup-monitoring | wordBroken | البحث في التطبيقات الأخرى
 ar | 320-200 | sign-in | boxTooSmall | سجّل الدخول أو أنشئ حسابًا
 ar | 390-100 | settings-delete-account | shortened | اكتب بريدك الإلكتروني للتأكيد: parent@example.com
 en | 320-200 | child-consent-revoke | shortened | Type Maya to confirm
@@ -48,7 +47,6 @@ fr | 320-200 | setup-done.how-dialog | boxTooSmall | Ouvrez OSRA Kids sur l’ap
 fr | 320-200 | setup-done.steps-left | wordBroken | Terminer la configuration de l’appareil de Omar
 fr | 320-200 | setup-monitoring | shortened | Applications sociales
 fr | 320-200 | setup-monitoring | wordBroken | Commentaires et chats
-fr | 320-200 | setup-monitoring | wordBroken | Recherches dans d’autres applications
 fr | 320-200 | setup-pair | shortened | Connectez le téléphone de Maya
 fr | 320-200 | setup-pair.no-longer-available | shortened | Connectez le téléphone de Maya
 fr | 320-200 | setup-pair.not-yet-available | shortened | Connectez le téléphone de Maya
@@ -123,7 +121,6 @@ tr | 320-200 | map | shortened | Adres kullanılamıyor
 tr | 320-200 | settings-delete-account | shortened | Onaylamak için e-postanızı yazın: parent@example.com
 tr | 320-200 | setup-done.how-dialog | boxTooSmall | Maya adlı çocuğunuzun cihazında OSRA Kids'i açın ve her öğeye izin verin. Her biri onaylandıkça bu ekran kendiliğinden güncellenir.
 tr | 320-200 | setup-monitoring | shortened | Sosyal uygulamalar
-tr | 320-200 | setup-monitoring | wordBroken | Diğer uygulamalardaki aramalar
 tr | 320-200 | setup-pair | shortened | Maya için telefonu bağlayın
 tr | 320-200 | setup-pair.no-longer-available | shortened | Maya için telefonu bağlayın
 tr | 320-200 | setup-pair.not-yet-available | shortened | Maya için telefonu bağlayın

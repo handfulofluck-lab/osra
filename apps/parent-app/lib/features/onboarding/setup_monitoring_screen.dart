@@ -15,6 +15,7 @@ import '../../providers/family_provider.dart';
 import '../../providers/locale_provider.dart' show isRtlLanguageCode;
 import '../../providers/onboarding_provider.dart';
 import '../../theme/app_tokens.dart';
+import '../../widgets/layout_helpers.dart';
 import '../rules/app_picker.dart' show AppIconBadge;
 import '../social/social_app_catalog.dart';
 import '../social/social_screen.dart' show socialAppIcon;
@@ -289,21 +290,18 @@ class _SetupMonitoringScreenState extends ConsumerState<SetupMonitoringScreen>
                 children: [
                   const Icon(Icons.search, size: 18),
                   const SizedBox(width: AppSpace.sm),
+                  // The state goes under the title where the two don't fit side by side.
                   Expanded(
-                    child: Text(
-                      l10n.socialInAppSearchTitle,
-                      style: theme.textTheme.titleSmall,
-                    ),
-                  ),
-                  const SizedBox(width: AppSpace.sm),
-                  Text(
-                    searchOn ? l10n.socialChecking : l10n.socialOff,
-                    key: const ValueKey('setupMonitoringInAppSearchState'),
-                    style: theme.textTheme.labelMedium?.copyWith(
-                      color: searchOn
-                          ? context.tokens.primary
-                          : context.tokens.onSurfaceVariant,
-                      fontWeight: FontWeight.w600,
+                    child: LabelValueRow(
+                      label: l10n.socialInAppSearchTitle,
+                      labelStyle: theme.textTheme.titleSmall,
+                      value: searchOn ? l10n.socialChecking : l10n.socialOff,
+                      valueKey: const ValueKey('setupMonitoringInAppSearchState'),
+                      valueStyle: theme.textTheme.labelMedium?.copyWith(
+                        color: searchOn ? context.tokens.primary : context.tokens.onSurfaceVariant,
+                        fontWeight: FontWeight.w600,
+                      ),
+                      gap: AppSpace.sm,
                     ),
                   ),
                 ],

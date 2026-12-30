@@ -385,7 +385,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.byKey(const ValueKey('digestTimezone')), findsOneWidget);
       expect(find.text('UTC (GMT+0)'), findsOneWidget);
-      expect(find.text('18:00'), findsOneWidget);
+      expect(find.textContaining('6:00'), findsOneWidget);
 
       await tester.tap(find.byKey(const ValueKey('digestTimezone')));
       await tester.pumpAndSettle();
@@ -431,7 +431,7 @@ void main() {
 
       expect(find.text('Tokyo (GMT+9)'), findsOneWidget);
       expect(find.text('Asia/Tokyo'), findsNothing);
-      expect(find.text('18:00'), findsOneWidget);
+      expect(find.textContaining('6:00'), findsOneWidget);
       // The displayed value matches the server: no PATCH was needed to correct it.
       expect(api.calls('PATCH', '/v1/family/me'), isEmpty);
     });

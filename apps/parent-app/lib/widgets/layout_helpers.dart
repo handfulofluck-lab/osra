@@ -121,10 +121,12 @@ class LabelValueRow extends StatelessWidget {
     this.valueStyle,
     this.gap = AppSpace.md,
     this.onValueTap,
+    this.valueKey,
   });
 
   final String label;
   final String value;
+  final Key? valueKey;
   final TextStyle? labelStyle;
   final TextStyle? valueStyle;
   final double gap;
@@ -157,6 +159,7 @@ class LabelValueRow extends StatelessWidget {
                 )
               : Text(
                   value,
+                  key: valueKey,
                   style: valueStyle ?? textTheme.bodyMedium,
                 ),
         ],

@@ -265,6 +265,30 @@ void main() {
       expect([for (final rule in merged.appRules) rule.packageId], [_chat, _game]);
     });
 
+    test('of two rules for one app the first counts, as on the phone', () {
+      final twice = {
+        'appRules': [_rule(_chat, 'block'), _rule(_chat, 'time_limit', 30)],
+      };
+      final merged = merge(twice, {'appRules': [...twice['appRules']!, _rule(_game, 'block')]}, {...twice});
+      expect([for (final rule in merged.appRules) (rule.packageId, rule.action)], [(_chat, 'block'), (_game, 'block')]);
+    });
+
+    test('a block or a limit takes the app off "always allowed"; "allow" and Undo do not', () {
+      List<String> after(String? action, {bool undo = false}) => withAppRule(
+            _rules({
+              'alwaysAllowedApps': [_game, _chat],
+            }),
+            _chat,
+            action == null ? null : AppRule(packageId: _chat, appName: _chat, action: action),
+            alwaysAllowed: undo,
+          ).alwaysAllowedApps;
+      expect(after('block'), [_game]);
+      expect(after('time_limit'), [_game]);
+      expect(after('allow'), [_game, _chat]);
+      expect(after(null), [_game, _chat]);
+      expect(after('time_limit', undo: true), [_game, _chat]);
+    });
+
     test('app groups: the same group in either letter case is one group', () {
       Map<String, dynamic> groups(List<String> ids) => {
             'appGroupRules': [
@@ -517,6 +541,29 @@ void main() {
       await settle(tester);
       expect(server.apps, {_game: 'block'});
     });
+
+    for (final action in ['block', 'time_limit']) {
+      testWidgets('$action on an always allowed app: off that list in the same save, and Undo puts it back',
+          (tester) async {
+        final server = _Server(apps: [if (action == 'block') _rule(_chat, 'time_limit', 30)]);
+        server.rules['alwaysAllowedApps'] = [_game, _chat];
+        await open(tester, server);
+        await tester.tap(word(action, _chat));
+        if (action == 'time_limit') {
+          await settle(tester);
+          await tester.tap(find.byKey(const ValueKey('appSheetLimit-60')));
+        }
+        await tester.pump(const Duration(milliseconds: 100));
+        await tester.pump(const Duration(milliseconds: 400));
+        expect(server.saves, 1);
+        expect(server.apps[_chat], startsWith(action));
+        expect(server.rules['alwaysAllowedApps'], [_game]);
+        await tester.tap(find.text('Undo'));
+        await settle(tester);
+        expect(server.apps, {if (action == 'block') _chat: 'time_limit30'});
+        expect(server.rules['alwaysAllowedApps'], [_game, _chat]);
+      });
+    }
 
     testWidgets('Undo after the other parent changed the same app: their choice stays', (tester) async {
       final server = _Server();
