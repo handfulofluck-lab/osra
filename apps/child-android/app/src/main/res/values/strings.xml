@@ -286,7 +286,7 @@
     <string name="onboarding_progress">%1$s of %2$s steps done</string>
     <string name="onboarding_progress_complete">All done. Your phone is protected.</string>
     <!-- ADR-0021 B3: what this build cannot capture. Three whole lines, one per case. -->
-    <string name="onboarding_capture_screen_only">This version captures messages from the screen only.</string>
+    <string name="onboarding_capture_screen_only">OSRA Kids checks messages only while they are on the screen.</string>
 
     <!-- AdminEnrolmentMessages: the stale-Knox dead end and the parent-PIN removal note. The Settings route
          in the middle of that message stays English on purpose: the sweep holds the phone's own menu names
@@ -600,7 +600,7 @@
     <!-- ADR-0098: shown when the button opens the phone's list. The quoted words are Android's own (Settings: filter_all_apps,
          ignore_optimizations_on, done), the same in every language. Samsung's are not seen on a phone yet. -->
     <string name="battery_list_hint">A list of apps opens. Choose \"All apps\" at the top, tap OSRA Kids, choose \"Don\'t optimize\", then tap \"Done\".</string>
-    <string name="battery_list_hint_samsung">A list of apps opens. Choose \"All\" at the top, find OSRA Kids and switch it off there.</string>
+    <string name="battery_list_hint_samsung">A list of apps opens. If you don\'t see OSRA Kids, choose \"All\" at the top. Tap OSRA Kids, then choose \"Unrestricted\". If there is a switch next to OSRA Kids instead, turn it off.</string>
     <string name="oem_hint_samsung_battery">Samsung: Settings › Battery › Background usage limits → add \"OSRA Kids\" to the list of apps that are never put to sleep, and turn off \"Put unused apps to sleep\".</string>
     <string name="oem_hint_samsung_accessibility">Samsung: Settings › Accessibility › Installed apps › \"OSRA Kids\" → On. If it switches itself off, add \"OSRA Kids\" to the list of apps that are never put to sleep (Settings › Battery › Background usage limits).</string>
     <string name="oem_hint_huawei_battery">Huawei: open battery app-launch settings for \"OSRA Kids\", switch off automatic management, and allow auto-launch, secondary launch, and running in the background.</string>
