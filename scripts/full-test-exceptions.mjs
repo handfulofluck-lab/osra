@@ -114,7 +114,7 @@ export function exceptionsFrom(comments) {
   for (const c of comments) {
     if (![SIGNER_LOGIN, KEY_LOGIN].includes(c.login) || c.created !== c.updated) continue;
     // The merge policy's own reading of who signed, so the two can't differ.
-    const name = parseSignatures(`Verified-sha: ${"0".repeat(40)}\n${c.body}`)[0]?.name;
+    const name = parseSignatures(`Verified-sha: ${"0".repeat(40)}\n${c.body}`, c.app)[0]?.name;
     if (!name || (name === KEY_NAME) !== (c.login === KEY_LOGIN)) continue;
     let fenced = false;
     const lines = String(c.body).split(/\r?\n/).filter((l) => { if (/^\s*(```|~~~)/.test(l)) { fenced = !fenced; return false; } return !fenced; });
