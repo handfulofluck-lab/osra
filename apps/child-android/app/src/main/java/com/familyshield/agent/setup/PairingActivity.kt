@@ -29,6 +29,7 @@ import android.widget.ProgressBar
 import android.widget.TextView
 import androidx.activity.ComponentActivity
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -92,6 +93,13 @@ import com.familyshield.agent.security.TamperGuardActivity
 import com.familyshield.agent.security.TamperState
 import com.familyshield.agent.services.LocationService
 import com.familyshield.agent.services.LocationStartPolicy
+import com.familyshield.agent.ui.parent.ParentSettingsCopy
+import com.familyshield.agent.ui.parent.ParentSettingsLine
+import com.familyshield.agent.ui.parent.ParentSettingsRow
+import com.familyshield.agent.ui.parent.ParentSettingsScreen
+import com.familyshield.agent.ui.parent.ParentSettingsTone
+import com.familyshield.agent.ui.parent.ProtectionOffCopy
+import com.familyshield.agent.ui.parent.ProtectionOffScreen
 import dagger.hilt.android.AndroidEntryPoint
 import java.util.concurrent.TimeUnit
 import javax.inject.Inject
@@ -753,8 +761,6 @@ class PairingActivity : ComponentActivity() {
     private var forceLegacyStatusView = false
     private var legacyStatusVisible = false
     private var restoredParentSettingsFromConfigChange = false
-    private var repairButtonView: Button? = null
-    private var repairErrorView: TextView? = null
     /** The pairing was saved since this page came to the front: the parent who paired is still here. */
     private var pairedInThisVisit = false
 
@@ -798,7 +804,7 @@ class PairingActivity : ComponentActivity() {
             override fun handleOnBackPressed() {
                 val rows = currentOnboardingRows()
                 val hasRemainingStep = nextUngrantedPermissionStep(rows) != null
-                when (SetupResumePolicy.backAction(activeGuidedStage, guidedFirstRun, hasRemainingStep)) {
+                when (SetupResumePolicy.backAction(activeGuidedStage, guidedFirstRun, hasRemainingStep, legacyStatusVisible)) {
                     BackAction.TO_PERMISSION_STEP -> {
                         forceChecklistView = false
                         showChecklist(rows, firstRun = guidedFirstRun)
@@ -806,6 +812,7 @@ class PairingActivity : ComponentActivity() {
                     BackAction.TO_PROTECTION_SETUP -> {
                         if (settings.isSignAndUploadAllowedSync()) showProtectionSetup() else showChecklist(rows, firstRun = true)
                     }
+                    BackAction.TO_PARENT_SETTINGS -> backToParentSettings()
                     BackAction.TO_STATUS -> finishGuidedSetupAndShowStatus()
                     BackAction.SYSTEM_DEFAULT -> {
                         isEnabled = false
@@ -1160,7 +1167,20 @@ class PairingActivity : ComponentActivity() {
             }
             GuidedStage.COMPLETE -> showComplete()
             GuidedStage.STATUS -> finishGuidedSetupAndShowStatus()
+            GuidedStage.PROTECTION_OFF -> showProtectionOff()
         }
+    }
+
+    /**
+     * Back from the checklist that the parent opened from parent settings. [legacyStatusVisible] is still true only
+     * while that visit lasts: leaving the app, a late return and a refused PIN all clear it, and then Back leads to
+     * Child Home as before. So this never opens parent settings without the PIN.
+     */
+    private fun backToParentSettings() {
+        activeGuidedStage = GuidedStage.STATUS
+        forceChecklistView = false
+        forceLegacyStatusView = true
+        showStatus()
     }
 
     private fun finishGuidedSetupAndShowStatus() {
@@ -2082,7 +2102,7 @@ class PairingActivity : ComponentActivity() {
                 else -> null
             },
             onFooterClick = when {
-                !firstRun -> { { finishGuidedSetupAndShowStatus() } }
+                !firstRun -> { { if (legacyStatusVisible) backToParentSettings() else finishGuidedSetupAndShowStatus() } }
                 OnboardingPolicy.canComplete(rows) -> {
                     { if (settings.isSignAndUploadAllowedSync()) showComplete() else showForm() }
                 }
@@ -2456,38 +2476,27 @@ class PairingActivity : ComponentActivity() {
      * Plan 1.4: the web filter (DNS sinkhole) needs the one-time OS VPN consent. The row shows the
      * state (consent missing / connected / disconnected) and offers the consent dialog or a reconnect.
      */
-    private fun addWebFilterRow(container: LinearLayout) {
-        val prepare = android.net.VpnService.prepare(this)
-        if (prepare != null) {
-            container.addView(
-                label(getString(R.string.setup_web_filter_missing)).apply {
-                    setTextColor(0xFFB00020.toInt())
-                },
+    private fun webFilterLine(): ParentSettingsLine {
+        if (android.net.VpnService.prepare(this) != null) {
+            return ParentSettingsLine(
+                text = getString(R.string.setup_web_filter_missing),
+                tone = ParentSettingsTone.ALERT,
+                actionLabel = getString(R.string.setup_web_filter_setup),
+                onAction = { requestDisclosure(DisclosureTopic.WEB_FILTER) },
             )
-            container.addView(
-                Button(this).apply {
-                    text = getString(R.string.setup_web_filter_setup)
-                    setOnClickListener { requestDisclosure(DisclosureTopic.WEB_FILTER) }
-                },
-            )
-            return
         }
         if (!com.familyshield.agent.vpn.VpnState.isEnabled(this)) {
             com.familyshield.agent.vpn.VpnState.setEnabled(this, true)
         }
         if (com.familyshield.agent.vpn.VpnState.isEstablished(this)) {
-            container.addView(label(getString(R.string.setup_web_filter_connected)))
-        } else {
-            container.addView(
-                label(getString(R.string.setup_web_filter_disconnected)).apply { setTextColor(0xFFB00020.toInt()) },
-            )
-            container.addView(
-                Button(this).apply {
-                    text = getString(R.string.setup_web_filter_reconnect)
-                    setOnClickListener { requestDisclosure(DisclosureTopic.WEB_FILTER) }
-                },
-            )
+            return ParentSettingsLine(getString(R.string.setup_web_filter_connected), ParentSettingsTone.OK)
         }
+        return ParentSettingsLine(
+            text = getString(R.string.setup_web_filter_disconnected),
+            tone = ParentSettingsTone.ALERT,
+            actionLabel = getString(R.string.setup_web_filter_reconnect),
+            onAction = { requestDisclosure(DisclosureTopic.WEB_FILTER) },
+        )
     }
 
     private fun showStatus() {
@@ -2512,9 +2521,6 @@ class PairingActivity : ComponentActivity() {
         forceLegacyStatusView = false
         legacyStatusVisible = forceLegacy || !com.familyshield.agent.ui.theme.ChildUxFlags.c01ChildHomeEnabled
         lifecycleScope.launch {
-            val childId = settings.childId() ?: "-"
-            val deviceId = settings.deviceId() ?: "-"
-            val server = settings.baseUrl() ?: "-"
             val hasFine = ContextCompat.checkSelfPermission(this@PairingActivity, android.Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
             val hasCoarse = ContextCompat.checkSelfPermission(this@PairingActivity, android.Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
             val hasLocation = hasFine || hasCoarse
@@ -2550,6 +2556,9 @@ class PairingActivity : ComponentActivity() {
             } catch (e: Exception) {
                 android.util.Log.w("PairingActivity", "location grant report failed", e)
             }
+
+            // The reports above can take a while; a page opened in the meantime stays.
+            if (activeGuidedStage != GuidedStage.STATUS) return@launch
 
             if (!forceLegacy && com.familyshield.agent.ui.theme.ChildUxFlags.c01ChildHomeEnabled) {
                 legacyStatusVisible = false
@@ -2621,171 +2630,178 @@ class PairingActivity : ComponentActivity() {
             stopChildHomeRefresh()
             legacyStatusVisible = true
 
-            val tier = deviceAdmin.tier()
-            replaceWith {
-                addView(label(getString(R.string.status_paired_title)))
-                addView(label(getString(R.string.status_identity, childId, deviceId, server)))
-                addView(
-                    label(
-                        "\n" + getString(
-                            when (tier) {
-                                ProtectionTier.OWNER -> R.string.status_protection_owner
-                                ProtectionTier.ADMIN -> R.string.status_protection_admin
-                                ProtectionTier.NONE -> R.string.status_protection_alert_only
-                            },
-                        ),
-                    ).apply { setTextColor(if (tier == ProtectionTier.NONE) 0xFFB00020.toInt() else 0xFF2E7D32.toInt()) },
-                )
-                if (tier == ProtectionTier.NONE) {
-                    addView(
-                        Button(this@PairingActivity).apply {
-                            text = getString(R.string.setup_activate_admin)
-                            setOnClickListener { launchAdminSheet() }
-                        },
-                    )
-                    // Knox merely existing is not evidence of a stale row (#188): a parent-PIN removal
-                    // leaves this screen exactly like this and re-activation works. The stale-record
-                    // text is only shown after the sheet itself refused (deviceAdminLauncher above).
-                    if (AdminEnrolmentPolicy.statusNote(tier, deviceAdmin.wasAdminRemovedByParent) ==
-                        ProtectionStatusNote.REMOVED_BY_PARENT
-                    ) {
-                        addView(
-                            label("\n" + getString(R.string.admin_parent_removal_note)).apply {
-                                setTextColor(0xFF616161.toInt())
-                            },
-                        )
-                    }
-                }
-                val locationStatus = LocationStatusPolicy.classify(
-                    hasFineLocation = hasFine,
-                    hasCoarseLocation = hasCoarse,
-                    hasBackgroundLocation = hasBackground,
-                    apiLevel = Build.VERSION.SDK_INT,
-                    serviceRunning = isRunning,
-                )
-                addView(
-                    label("\n" + getString(LocationStatusPolicy.lineRes(locationStatus))).apply {
-                        setTextColor(
-                            when (locationStatus) {
-                                LocationStatus.ACTIVE -> 0xFF2E7D32.toInt()
-                                LocationStatus.MISSING_PERMISSION -> 0xFFB00020.toInt()
-                                else -> 0xFFE65100.toInt()
-                            },
-                        )
-                    },
-                )
-                LocationStatusPolicy.actionRes(locationStatus)?.let { action ->
-                    addView(
-                        Button(this@PairingActivity).apply {
-                            text = getString(action)
-                            setOnClickListener { onLocationStatusAction(locationStatus) }
-                        },
-                    )
-                }
+            val locationStatus = LocationStatusPolicy.classify(
+                hasFineLocation = hasFine,
+                hasCoarseLocation = hasCoarse,
+                hasBackgroundLocation = hasBackground,
+                apiLevel = Build.VERSION.SDK_INT,
+                serviceRunning = isRunning,
+            )
+            showParentSettings(locationStatus)
+        }
+    }
 
-                addView(
-                    Button(this@PairingActivity).apply {
-                        text = getString(R.string.status_open_accessibility)
-                        setOnClickListener { requestDisclosure(DisclosureTopic.ACCESSIBILITY) }
+    /** The page behind the parent PIN. Only [showStatus] draws it. */
+    private fun showParentSettings(locationStatus: LocationStatus) {
+        val rows = currentOnboardingRows()
+        val missing = OnboardingPolicy.missingRequired(rows)
+        val openChecklist = { showChecklist(currentOnboardingRows(), firstRun = false) }
+        val lines = buildList {
+            addAll(protectionLines())
+            add(
+                ParentSettingsLine(
+                    text = getString(LocationStatusPolicy.lineRes(locationStatus)),
+                    tone = when (locationStatus) {
+                        LocationStatus.ACTIVE -> ParentSettingsTone.OK
+                        LocationStatus.MISSING_PERMISSION -> ParentSettingsTone.ALERT
+                        else -> ParentSettingsTone.WARN
                     },
-                )
-                val rows = currentOnboardingRows()
-                val missing = OnboardingPolicy.missingRequired(rows)
-                addView(
-                    label(
-                        "\n" + progressLine(rows) +
-                            if (missing.isEmpty()) {
-                                ""
-                            } else {
-                                "\n" + getString(
-                                    R.string.status_missing,
-                                    missing.joinToString(getString(R.string.list_separator)) { getString(it.titleRes) },
-                                )
-                            },
-                    ).apply {
-                        setTextColor(if (missing.isEmpty()) 0xFF2E7D32.toInt() else 0xFFB00020.toInt())
+                    actionLabel = LocationStatusPolicy.actionRes(locationStatus)?.let { getString(it) },
+                    onAction = { onLocationStatusAction(locationStatus) },
+                ),
+            )
+            add(webFilterLine())
+            add(
+                ParentSettingsLine(
+                    text = if (missing.isEmpty()) {
+                        progressLine(rows)
+                    } else {
+                        progressLine(rows) + "\n" + getString(
+                            R.string.status_missing,
+                            missing.joinToString(getString(R.string.list_separator)) { getString(it.titleRes) },
+                        )
                     },
-                )
-                OnboardingPolicy.captureNoticeRes(BuildConfig.CAPTURE_NOTIFICATIONS, BuildConfig.CAPTURE_CALL_SMS)?.let {
-                    addView(label(getString(it)).apply { setTextColor(0xFF616161.toInt()) })
-                }
-                addView(
-                    Button(this@PairingActivity).apply {
-                        text = if (missing.isEmpty()) {
-                            getString(R.string.setup_checklist_button)
-                        } else {
-                            resources.getQuantityString(R.plurals.setup_finish_protection, missing.size, missing.size)
-                        }
-                        setOnClickListener { showChecklist(currentOnboardingRows(), firstRun = false) }
-                    },
-                )
-                addWebFilterRow(this)
-                addView(
-                    Button(this@PairingActivity).apply {
-                        text = PrivacyPolicyLink.label(this@PairingActivity)
-                        setOnClickListener { PrivacyPolicyLink.open(this@PairingActivity) }
-                    },
-                )
-                val repairError = TextView(this@PairingActivity).apply {
-                    setTextColor(0xFFB00020.toInt())
-                    accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
-                    visibility = View.GONE
-                }
-                val repairButton = Button(this@PairingActivity).apply {
-                    val repairButton = this
-                    text = getString(R.string.status_repair)
-                    isEnabled = !RepairHandoffCoordinator.isInProgress()
-                    setOnClickListener {
-                        if (RepairHandoffCoordinator.isInProgress()) return@setOnClickListener
-                        requirePin(TamperGuardActivity.REASON_REPAIR) {
-                            // #1647 Part 2 + follow-up (osra-security#139 point 3) + #1754: confirm plainly
-                            // that protection and remote control stop until reconnected, disable the
-                            // button during handoff, and run alert + clearPairing() in an
-                            // application-scoped single-flight coordinator observed via StateFlow so
-                            // fold/rotation never drops completion or failure feedback.
-                            android.app.AlertDialog.Builder(this@PairingActivity)
-                                .setTitle(R.string.repair_confirm_title)
-                                .setMessage(R.string.repair_confirm_body)
-                                .setNegativeButton(R.string.repair_confirm_cancel, null)
-                                .setPositiveButton(R.string.repair_confirm_proceed) { _, _ ->
-                                    repairButton.isEnabled = false
-                                    repairError.text = ""
-                                    repairError.visibility = View.GONE
-                                    val started = RepairHandoffCoordinator.startRepairHandoff(
-                                        context = applicationContext,
-                                        settings = settings,
-                                    )
-                                    if (started == null && !RepairHandoffCoordinator.isInProgress()) {
-                                        repairButton.isEnabled = true
-                                    }
-                                }
-                                .show()
-                        }
-                    }
-                }
-                addView(repairButton)
-                addView(repairError)
-                repairButtonView = repairButton
-                repairErrorView = repairError
-                applyRepairHandoffState(RepairHandoffCoordinator.state.value)
-                addView(
-                    Button(this@PairingActivity).apply {
-                        text = getString(R.string.status_remove_protection)
-                        setOnClickListener {
-                            requirePinWithStatus(TamperGuardActivity.REASON_REMOVE) { pinVerified ->
-                                com.familyshield.agent.security.UninstallAlertNotifier
-                                    .postProtectionRemovedImmediately(applicationContext)
-                                deviceAdmin.removeAdmin(pinVerified = pinVerified)
-                                lifecycleScope.launch {
-                                    kotlinx.coroutines.delay(300)
-                                    // Lead's ruling on #1724: after Remove protection the phone shows Child Home.
-                                    showStatus()
-                                }
-                            }
-                        }
-                    },
-                )
+                    tone = if (missing.isEmpty()) ParentSettingsTone.OK else ParentSettingsTone.ALERT,
+                    actionLabel = getString(R.string.status_open_accessibility)
+                        .takeUnless { grants.isGranted(OnboardingPolicy.Grant.ACCESSIBILITY) },
+                    onAction = { requestDisclosure(DisclosureTopic.ACCESSIBILITY) },
+                ),
+            )
+            OnboardingPolicy.captureNoticeRes(BuildConfig.CAPTURE_NOTIFICATIONS, BuildConfig.CAPTURE_CALL_SMS)?.let {
+                add(ParentSettingsLine(getString(it), ParentSettingsTone.NOTE))
             }
+        }
+        val copy = ParentSettingsCopy(
+            title = getString(R.string.c01_parent_settings),
+            pairedLine = getString(R.string.status_paired_title),
+            lines = lines,
+            finishProtection = if (missing.isEmpty()) {
+                null
+            } else {
+                ParentSettingsRow(
+                    resources.getQuantityString(R.plurals.setup_finish_protection, missing.size, missing.size),
+                    openChecklist,
+                )
+            },
+            rows = buildList {
+                if (missing.isEmpty()) add(ParentSettingsRow(getString(R.string.setup_checklist_button), openChecklist))
+                add(ParentSettingsRow(PrivacyPolicyLink.label(this@PairingActivity)) { PrivacyPolicyLink.open(this@PairingActivity) })
+            },
+            repair = ParentSettingsRow(getString(R.string.status_repair)) { askToRepair() },
+            repairing = false,
+            repairError = null,
+            removeProtection = ParentSettingsRow(getString(R.string.status_remove_protection)) { askToRemoveProtection() },
+            versionLine = "${getString(R.string.app_name)} ${BuildConfig.VERSION_NAME}",
+        )
+        replaceWithCompose {
+            val repairState by RepairHandoffCoordinator.state.collectAsState()
+            ParentSettingsScreen(
+                copy.copy(
+                    repairing = repairState == RepairHandoffState.IN_PROGRESS,
+                    repairError = stringResource(R.string.repair_handoff_failed).takeIf { repairState == RepairHandoffState.FAILED },
+                ),
+            )
+        }
+    }
+
+    private fun protectionLines(): List<ParentSettingsLine> {
+        val tier = deviceAdmin.tier()
+        val text = getString(
+            when (tier) {
+                ProtectionTier.OWNER -> R.string.status_protection_owner
+                ProtectionTier.ADMIN -> R.string.status_protection_admin
+                ProtectionTier.NONE -> R.string.status_protection_alert_only
+            },
+        )
+        if (tier != ProtectionTier.NONE) return listOf(ParentSettingsLine(text, ParentSettingsTone.OK))
+        val line = ParentSettingsLine(
+            text = text,
+            tone = ParentSettingsTone.ALERT,
+            actionLabel = getString(R.string.setup_activate_admin),
+            onAction = { launchAdminSheet() },
+        )
+        // Knox merely existing is not evidence of a stale row (#188): a parent-PIN removal
+        // leaves this screen exactly like this and re-activation works. The stale-record
+        // text is only shown after the sheet itself refused (deviceAdminLauncher above).
+        val removed = AdminEnrolmentPolicy.statusNote(tier, deviceAdmin.wasAdminRemovedByParent) ==
+            ProtectionStatusNote.REMOVED_BY_PARENT
+        return if (removed) {
+            listOf(line, ParentSettingsLine(getString(R.string.admin_parent_removal_note), ParentSettingsTone.NOTE))
+        } else {
+            listOf(line)
+        }
+    }
+
+    private fun askToRepair() {
+        if (RepairHandoffCoordinator.isInProgress()) return
+        requirePin(TamperGuardActivity.REASON_REPAIR) {
+            // #1647 Part 2 + follow-up (osra-security#139 point 3) + #1754: confirm plainly that protection and
+            // remote control stop until reconnected, and run alert + clearPairing() in an application-scoped
+            // single-flight coordinator. The page follows its StateFlow, so fold/rotation never drops completion or
+            // failure feedback, and the row can't be tapped while the handoff runs.
+            android.app.AlertDialog.Builder(this@PairingActivity)
+                .setTitle(R.string.repair_confirm_title)
+                .setMessage(R.string.repair_confirm_body)
+                .setNegativeButton(R.string.repair_confirm_cancel, null)
+                .setPositiveButton(R.string.repair_confirm_proceed) { _, _ ->
+                    RepairHandoffCoordinator.startRepairHandoff(context = applicationContext, settings = settings)
+                }
+                .show()
+        }
+    }
+
+    private fun askToRemoveProtection() {
+        requirePinWithStatus(TamperGuardActivity.REASON_REMOVE) { pinVerified ->
+            com.familyshield.agent.security.UninstallAlertNotifier
+                .postProtectionRemovedImmediately(applicationContext)
+            deviceAdmin.removeAdmin(pinVerified = pinVerified)
+            lifecycleScope.launch {
+                // Android takes the device admin away a moment later.
+                for (check in 1..ADMIN_REMOVAL_CHECKS) {
+                    kotlinx.coroutines.delay(ADMIN_REMOVAL_CHECK_MS)
+                    if (!deviceAdmin.isAdminActive()) break
+                }
+                showProtectionOff()
+            }
+        }
+    }
+
+    /**
+     * After "Remove protection" (lead, 31 Dec 2026; before, #1724 ended on Child Home without a word). The page never
+     * says that protection is off while Android still has the device admin: then it is Child Home as before.
+     */
+    private fun showProtectionOff() {
+        if (deviceAdmin.isAdminActive()) {
+            finishGuidedSetupAndShowStatus()
+            return
+        }
+        stopChildHomeRefresh()
+        legacyStatusVisible = false
+        statusScreenShown = true
+        activeGuidedStage = GuidedStage.PROTECTION_OFF
+        val copy = ProtectionOffCopy(
+            title = getString(R.string.protection_off_title),
+            body = getString(R.string.protection_off_body),
+            uninstallLabel = getString(R.string.protection_off_uninstall),
+            turnOnLabel = getString(R.string.protection_off_turn_on),
+        )
+        replaceWithCompose {
+            ProtectionOffScreen(
+                copy = copy,
+                // Android's App info has the Uninstall button; opening the dialog directly needs one more permission.
+                onUninstall = { runCatching { startActivity(grants.appInfoIntent()) } },
+                onTurnOn = { launchAdminSheet() },
+            )
         }
     }
 
@@ -3450,37 +3466,13 @@ class PairingActivity : ComponentActivity() {
         )
     }
 
+    /** Parent settings follows the state itself; only the end of the handoff changes the page. */
     private fun applyRepairHandoffState(state: RepairHandoffState) {
-        if (isFinishing || isDestroyed) return
-        when (state) {
-            RepairHandoffState.IDLE -> {
-                repairButtonView?.isEnabled = true
-                repairErrorView?.apply {
-                    text = ""
-                    visibility = View.GONE
-                }
-            }
-            RepairHandoffState.IN_PROGRESS -> {
-                repairButtonView?.isEnabled = false
-                repairErrorView?.apply {
-                    text = ""
-                    visibility = View.GONE
-                }
-            }
-            RepairHandoffState.FAILED -> {
-                repairButtonView?.isEnabled = true
-                repairErrorView?.apply {
-                    text = getString(R.string.repair_handoff_failed)
-                    visibility = View.VISIBLE
-                }
-            }
-            RepairHandoffState.COMPLETED -> {
-                if (RepairHandoffCoordinator.acknowledgeCompleted()) {
-                    activeGuidedStage = null
-                    skippedPermissionSteps.clear()
-                    showForm()
-                }
-            }
+        if (isFinishing || isDestroyed || state != RepairHandoffState.COMPLETED) return
+        if (RepairHandoffCoordinator.acknowledgeCompleted()) {
+            activeGuidedStage = null
+            skippedPermissionSteps.clear()
+            showForm()
         }
     }
 
@@ -3490,8 +3482,6 @@ class PairingActivity : ComponentActivity() {
         accessibilityBindObserver.stop()
         retryScreenShown = false
         pinPageShown = false
-        repairButtonView = null
-        repairErrorView = null
         val pad = (16 * resources.displayMetrics.density).toInt()
         padRoot(pad)
         root.removeAllViews()
@@ -3536,8 +3526,6 @@ class PairingActivity : ComponentActivity() {
         accessibilityBindObserver.stop()
         retryScreenShown = false
         pinPageShown = false
-        repairButtonView = null
-        repairErrorView = null
         padRoot(0)
         root.removeAllViews()
         val dark = resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES
@@ -3724,6 +3712,8 @@ class PairingActivity : ComponentActivity() {
     companion object {
         private const val SCREEN_TIME_LOG_TAG = "OsraScreenTime"
         private const val RETRY_FEEDBACK_MS: Long = 700L
+        private const val ADMIN_REMOVAL_CHECKS = 10
+        private const val ADMIN_REMOVAL_CHECK_MS: Long = 300L
         /** Launched after a parent-PIN-verified `manageSpaceActivity` gate to open OSRA's reset/setup controls. */
         const val EXTRA_OPEN_DEVICE_SETUP = "open_device_setup"
         /** Process-local single-use approval token paired with [EXTRA_OPEN_DEVICE_SETUP] (osra-security#138). */

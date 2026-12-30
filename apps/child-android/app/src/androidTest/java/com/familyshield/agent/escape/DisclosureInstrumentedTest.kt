@@ -106,9 +106,9 @@ class DisclosureInstrumentedTest {
     @Test
     fun accessibilityOpensOnlyAfterAgree() {
         val statusTitle = targetContext.getString(R.string.status_paired_title)
-        val pairing = openParentSettings(statusTitle)
+        openParentSettings(statusTitle)
 
-        openDisclosure(pairing)
+        openDisclosure()
         EscapeTestSupport.awaitActivityDestroyed(app, DisclosureActivity::class.java) {
             tap(targetContext.getString(R.string.disclosure_not_now))
         }
@@ -118,7 +118,7 @@ class DisclosureInstrumentedTest {
         )
         assertTrue("Not now never opens Android's settings", !device.hasObject(By.pkg(SETTINGS_PKG)))
 
-        openDisclosure(pairing)
+        openDisclosure()
         tap(targetContext.getString(R.string.disclosure_agree))
         assertTrue(
             "Agree opens Android's settings (focus: ${EscapeTestSupport.focusSummary(instrumentation)})",
@@ -301,15 +301,10 @@ class DisclosureInstrumentedTest {
         return pairing
     }
 
-    private fun openDisclosure(pairing: PairingActivity) {
+    private fun openDisclosure() {
         val label = targetContext.getString(R.string.status_open_accessibility)
         EscapeTestSupport.awaitActivityResumed(app, DisclosureActivity::class.java) {
-            instrumentation.runOnMainSync {
-                val open = EscapeTestSupport.findViews(pairing.window.decorView, Button::class.java)
-                    .firstOrNull { it.text.toString() == label }
-                assertNotNull("parent settings has '$label'", open)
-                open!!.performClick()
-            }
+            button(label).click()
         }
     }
 

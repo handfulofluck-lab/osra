@@ -205,7 +205,6 @@
     <string name="setup_web_filter_disconnected">⚠️ ویب فلٹر: منسلک نہیں ہے</string>
     <string name="setup_web_filter_reconnect">ویب فلٹر دوبارہ منسلک کریں</string>
     <string name="status_paired_title">یہ ڈیوائس جڑی ہوئی ہے</string>
-    <string name="status_identity">بچہ: %1$s\nڈیوائس: %2$s\nسرور: %3$s</string>
     <string name="status_protection_owner">✓ تحفظ: ڈیوائس مالک (سسٹم ان انسٹال روکتا ہے)</string>
     <string name="status_protection_admin">✓ تحفظ: ڈیوائس ایڈمن (ان انسٹال کے لیے والدین کا پِن درکار ہے)</string>
     <string name="status_protection_alert_only">⚠️ تحفظ: صرف الرٹ — ڈیوائس ایڈمن فعال نہیں ہے</string>
@@ -215,6 +214,10 @@
     <string name="list_separator">"، "</string>
     <string name="status_repair">دوبارہ جوڑیں (والدین کا پِن)</string>
     <string name="status_remove_protection">تحفظ ہٹائیں (والدین کا پِن)</string>
+    <string name="protection_off_title">تحفظ بند ہے</string>
+    <string name="protection_off_body">اب آپ OSRA Kids کو ان انسٹال کر سکتے ہیں۔</string>
+    <string name="protection_off_uninstall">ان انسٹال کریں</string>
+    <string name="protection_off_turn_on">تحفظ دوبارہ آن کریں</string>
 
     <string name="setup_error_server_url_required">سرور کا URL درکار ہے</string>
     <string name="setup_error_http">سرور نے HTTP %1$d واپس کیا</string>

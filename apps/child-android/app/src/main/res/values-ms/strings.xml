@@ -173,7 +173,6 @@
     <string name="setup_web_filter_disconnected">⚠️ Penapis web: tidak bersambung</string>
     <string name="setup_web_filter_reconnect">Sambung semula penapis web</string>
     <string name="status_paired_title">Peranti ini telah digandingkan</string>
-    <string name="status_identity">Anak: %1$s\nPeranti: %2$s\nPelayan: %3$s</string>
     <string name="status_protection_owner">✓ Perlindungan: pemilik peranti (nyahpasang disekat oleh OS)</string>
     <string name="status_protection_admin">✓ Perlindungan: pentadbir peranti (nyahpasang memerlukan PIN ibu bapa)</string>
     <string name="status_protection_alert_only">⚠️ Perlindungan: amaran sahaja — pentadbir peranti tidak aktif</string>
@@ -183,6 +182,10 @@
     <string name="list_separator">", "</string>
     <string name="status_repair">Gandingkan semula (PIN ibu bapa)</string>
     <string name="status_remove_protection">Alih keluar perlindungan (PIN ibu bapa)</string>
+    <string name="protection_off_title">Perlindungan dimatikan</string>
+    <string name="protection_off_body">Anda boleh menyahpasang OSRA Kids sekarang.</string>
+    <string name="protection_off_uninstall">Nyahpasang</string>
+    <string name="protection_off_turn_on">Hidupkan semula perlindungan</string>
     <string name="setup_error_server_url_required">URL pelayan diperlukan</string>
     <string name="setup_error_http">pelayan mengembalikan HTTP %1$d</string>
     <string name="setup_error_no_device_id">respons gandingan tidak mempunyai ID peranti</string>

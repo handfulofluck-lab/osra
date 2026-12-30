@@ -59,12 +59,34 @@ class KidsHomeEasierTest {
     fun `SOS keeps its place and size`() {
         val today = screen.functionBody("private fun TodayTabContent(")
         val tiles = today.indexOf("onClick = onOpenActivity")
-        val sos = today.indexOf("onClick = onSendSos")
+        val sos = today.indexOf("if (showSos) SosRow(label = copy.sendSosLabel, shape = controlShape, onClick = onSendSos)")
         val parent = today.indexOf("onClick = onOpenParentSettings")
         assertTrue("SOS sits under the cards and above Parent settings", tiles in 0 until sos && sos < parent)
-        val button = today.substring(sos, today.indexOf("copy.sendSosLabel"))
+        val button = screen.functionBody("private fun SosRow(")
         assertTrue(button.contains(".fillMaxWidth()") && button.contains(".heightIn(min = 48.dp)"))
         assertFalse("SOS on home stays calm (F5)", screen.contains("palette.danger") || screen.contains("R.drawable.ic_sos)"))
+    }
+
+    @Test
+    fun `with large text SOS stands above the tabs, once, and only on Today`() {
+        // Mutants: drop the scale check, pin it at every size, draw it twice, pin it under the tabs.
+        val home = screen.functionBody("fun ChildHomeScreen(")
+        assertTrue(home.contains("val sosStaysInView = fontScale >= LARGE_TEXT_SCALE"))
+        assertTrue(screen.contains("private const val LARGE_TEXT_SCALE = 1.5f"))
+        assertTrue("never both", home.contains("showSos = !sosStaysInView,"))
+        val scroll = home.indexOf(".verticalScroll(")
+        val pinned = home.indexOf("if (sosStaysInView && activeTab == ChildHomeTab.TODAY) {")
+        assertTrue("outside the scrolling page, above the tabs", scroll in 0 until pinned && pinned < home.indexOf("// Bottom 3-tab bar"))
+        assertEquals("once on the page, once above the tabs", 2, Regex("""(?<!fun )SosRow\(""").findAll(screen).count())
+    }
+
+    @Test
+    fun `a parent's long name never squeezes See all`() {
+        // Mutants: no weight on the name, no ellipsis, See all may wrap.
+        val today = screen.functionBody("private fun TodayTabContent(")
+        val name = today.substringAfter("text = copy.latestSectionLabel,").substringBefore("style =")
+        assertTrue(name.contains("Modifier.weight(1f)") && name.contains("maxLines = 2") && name.contains("TextOverflow.Ellipsis"))
+        assertTrue(today.contains("Text(text = copy.seeAllLabel, color = palette.primary, maxLines = 1, softWrap = false)"))
     }
 
     @Test

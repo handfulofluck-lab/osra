@@ -173,7 +173,6 @@
     <string name="setup_web_filter_disconnected">⚠️ Filter web: tidak terhubung</string>
     <string name="setup_web_filter_reconnect">Hubungkan ulang filter web</string>
     <string name="status_paired_title">Perangkat ini sudah terpasang</string>
-    <string name="status_identity">Anak: %1$s\nPerangkat: %2$s\nServer: %3$s</string>
     <string name="status_protection_owner">✓ Perlindungan: pemilik perangkat (pencopotan diblokir oleh OS)</string>
     <string name="status_protection_admin">✓ Perlindungan: admin perangkat (pencopotan memerlukan PIN orang tua)</string>
     <string name="status_protection_alert_only">⚠️ Perlindungan: hanya peringatan — admin perangkat tidak aktif</string>
@@ -183,6 +182,10 @@
     <string name="list_separator">", "</string>
     <string name="status_repair">Pasangkan ulang (PIN orang tua)</string>
     <string name="status_remove_protection">Hapus perlindungan (PIN orang tua)</string>
+    <string name="protection_off_title">Perlindungan nonaktif</string>
+    <string name="protection_off_body">Kamu bisa mencopot OSRA Kids sekarang.</string>
+    <string name="protection_off_uninstall">Copot pemasangan</string>
+    <string name="protection_off_turn_on">Aktifkan lagi perlindungan</string>
     <string name="setup_error_server_url_required">URL server wajib diisi</string>
     <string name="setup_error_http">server mengembalikan HTTP %1$d</string>
     <string name="setup_error_no_device_id">respons pemasangan tidak memiliki ID perangkat</string>

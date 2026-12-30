@@ -190,7 +190,6 @@
     <string name="setup_web_filter_disconnected">⚠️ Filtre Web : non connecté</string>
     <string name="setup_web_filter_reconnect">Reconnecter le filtre web</string>
     <string name="status_paired_title">Cet appareil est associé</string>
-    <string name="status_identity">Enfant : %1$s\nAppareil : %2$s\nServeur : %3$s</string>
     <string name="status_protection_owner">✓ Protection : propriétaire de l’appareil (désinstallation bloquée par le système)</string>
     <string name="status_protection_admin">✓ Protection : administrateur de l’appareil (la désinstallation nécessite le code parental)</string>
     <string name="status_protection_alert_only">⚠️ Protection : alertes uniquement — l’administrateur de l’appareil n’est pas actif</string>
@@ -200,6 +199,10 @@
     <string name="list_separator">", "</string>
     <string name="status_repair">Associer à nouveau (code parental)</string>
     <string name="status_remove_protection">Retirer la protection (code parental)</string>
+    <string name="protection_off_title">La protection est désactivée</string>
+    <string name="protection_off_body">Vous pouvez désinstaller OSRA Kids maintenant.</string>
+    <string name="protection_off_uninstall">Désinstaller</string>
+    <string name="protection_off_turn_on">Réactiver la protection</string>
     <string name="setup_error_server_url_required">L’URL du serveur est requise</string>
     <string name="setup_error_http">le serveur a renvoyé HTTP %1$d</string>
     <string name="setup_error_no_device_id">la réponse d’association ne contient pas d’identifiant d’appareil</string>

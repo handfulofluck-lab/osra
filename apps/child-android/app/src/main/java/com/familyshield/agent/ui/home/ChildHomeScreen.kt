@@ -66,6 +66,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDirection
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -77,6 +78,9 @@ import com.familyshield.agent.ui.theme.OsraTokens
 
 /** The amount already picked when the Requests tab opens. */
 private const val DEFAULT_REQUEST_MINUTES = 15
+
+/** From this text scale on, tiles stand below each other and SOS stays above the tabs. */
+private const val LARGE_TEXT_SCALE = 1.5f
 
 /** The largest text scale the bottom tab labels follow. */
 private const val MAX_TAB_LABEL_SCALE = 1.3f
@@ -212,6 +216,7 @@ fun ChildHomeScreen(
     val radii = OsraTheme.LocalOsraRadii.current
     val spaces = OsraTokens.spaces
     val fontScale = LocalDensity.current.fontScale
+    val sosStaysInView = fontScale >= LARGE_TEXT_SCALE
 
     var activeTab by remember { mutableStateOf(ChildHomeTab.TODAY) }
     var showTransparencyDialog by remember { mutableStateOf(false) }
@@ -254,7 +259,7 @@ fun ChildHomeScreen(
                     .weight(1f)
                     .fillMaxWidth(),
             ) {
-                val compact = maxWidth < 360.dp || fontScale >= 1.5f
+                val compact = maxWidth < 360.dp || fontScale >= LARGE_TEXT_SCALE
                 Column(
                     modifier = Modifier
                         .fillMaxSize()
@@ -275,6 +280,7 @@ fun ChildHomeScreen(
                             onOpenTransparency = { showTransparencyDialog = true },
                             onOpenActivity = { showActivityDialog = true },
                             onSendSos = onSendSos,
+                            showSos = !sosStaysInView,
                             onOpenParentSettings = onOpenDeviceSetup,
                             onFinishSetup = onFinishSetup,
                             onInstallUpdate = onInstallUpdate,
@@ -298,6 +304,13 @@ fun ChildHomeScreen(
                             cardBorder = cardBorder,
                         )
                     }
+                }
+            }
+
+            // With large text the page is several screens long, so SOS leaves the page and stays above the tabs.
+            if (sosStaysInView && activeTab == ChildHomeTab.TODAY) {
+                Column(modifier = Modifier.padding(horizontal = spaces.lg, vertical = spaces.sm)) {
+                    SosRow(label = copy.sendSosLabel, shape = controlShape, onClick = onSendSos)
                 }
             }
 
@@ -482,6 +495,7 @@ private fun TodayTabContent(
     onOpenTransparency: () -> Unit,
     onOpenActivity: () -> Unit,
     onSendSos: () -> Unit,
+    showSos: Boolean,
     onOpenParentSettings: () -> Unit = {},
     onFinishSetup: () -> Unit = {},
     onInstallUpdate: () -> Unit = {},
@@ -732,6 +746,9 @@ private fun TodayTabContent(
                 ) {
                     Text(
                         text = copy.latestSectionLabel,
+                        modifier = Modifier.weight(1f),
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
                         style = MaterialTheme.typography.labelMedium.copy(
                             fontWeight = FontWeight.SemiBold,
                             textDirection = TextDirection.Unspecified,
@@ -742,7 +759,7 @@ private fun TodayTabContent(
                         onClick = onSeeAllMessages,
                         modifier = Modifier.heightIn(min = 48.dp),
                     ) {
-                        Text(text = copy.seeAllLabel, color = palette.primary)
+                        Text(text = copy.seeAllLabel, color = palette.primary, maxLines = 1, softWrap = false)
                     }
                 }
                 Text(
@@ -784,26 +801,7 @@ private fun TodayTabContent(
         },
     )
 
-    // Calm SOS row (Build Condition 5 / F5, Karim 26 Nov 10:27 — NEVER a red button).
-    OutlinedButton(
-        onClick = onSendSos,
-        modifier = Modifier
-            .fillMaxWidth()
-            .heightIn(min = 48.dp),
-        shape = controlShape,
-        border = BorderStroke(1.dp, palette.border),
-        colors = ButtonDefaults.outlinedButtonColors(
-            containerColor = palette.card,
-            contentColor = palette.ink,
-        ),
-    ) {
-        ButtonIcon(R.drawable.ic_kids_sos_help_24)
-        Text(
-            text = copy.sendSosLabel,
-            style = MaterialTheme.typography.labelLarge.copy(textDirection = TextDirection.Unspecified),
-            textAlign = TextAlign.Center,
-        )
-    }
+    if (showSos) SosRow(label = copy.sendSosLabel, shape = controlShape, onClick = onSendSos)
 
     // #1304 (Ahmed, 28 Nov): the parent needs a place to find "Remove protection". It is the last row on the page
     // because it is not for the child; it opens device setup, which asks for the parent PIN first.
@@ -833,6 +831,31 @@ private fun TodayTabContent(
             }
             KidsIcon(R.drawable.ic_kids_chevron_24, tint = palette.muted, size = 20.dp)
         }
+    }
+}
+
+/** Calm SOS row (Build Condition 5 / F5, Karim 26 Nov 10:27 — NEVER a red button). */
+@Composable
+private fun SosRow(label: String, shape: RoundedCornerShape, onClick: () -> Unit) {
+    val palette = OsraTheme.LocalOsraPalette.current
+    OutlinedButton(
+        onClick = onClick,
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = 48.dp),
+        shape = shape,
+        border = BorderStroke(1.dp, palette.border),
+        colors = ButtonDefaults.outlinedButtonColors(
+            containerColor = palette.card,
+            contentColor = palette.ink,
+        ),
+    ) {
+        ButtonIcon(R.drawable.ic_kids_sos_help_24)
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelLarge.copy(textDirection = TextDirection.Unspecified),
+            textAlign = TextAlign.Center,
+        )
     }
 }
 

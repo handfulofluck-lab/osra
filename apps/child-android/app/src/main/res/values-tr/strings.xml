@@ -208,7 +208,6 @@
     <string name="setup_web_filter_disconnected">⚠️ Web filtresi: bağlı değil</string>
     <string name="setup_web_filter_reconnect">Web filtresini yeniden bağla</string>
     <string name="status_paired_title">Bu cihaz eşleştirildi</string>
-    <string name="status_identity">Çocuk: %1$s\nCihaz: %2$s\nSunucu: %3$s</string>
     <string name="status_protection_owner">✓ Koruma: cihaz sahibi (kaldırma işlemi işletim sistemi tarafından engellenir)</string>
     <string name="status_protection_admin">✓ Koruma: cihaz yöneticisi (kaldırmak için ebeveyn PIN\'i gerekir)</string>
     <string name="status_protection_alert_only">⚠️ Koruma: yalnızca uyarı — cihaz yöneticisi etkin değil</string>
@@ -218,6 +217,10 @@
     <string name="list_separator">", "</string>
     <string name="status_repair">Yeniden eşleştir (ebeveyn PIN\'i)</string>
     <string name="status_remove_protection">Korumayı kaldır (ebeveyn PIN\'i)</string>
+    <string name="protection_off_title">Koruma kapalı</string>
+    <string name="protection_off_body">OSRA Kids uygulamasını şimdi kaldırabilirsiniz.</string>
+    <string name="protection_off_uninstall">Kaldır</string>
+    <string name="protection_off_turn_on">Korumayı yeniden aç</string>
 
     <!-- Pairing refusal details -->
     <string name="setup_error_server_url_required">Sunucu URL\'si gerekli</string>

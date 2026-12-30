@@ -231,7 +231,6 @@
     <string name="setup_web_filter_disconnected">⚠️ Web filter: not connected</string>
     <string name="setup_web_filter_reconnect">Reconnect web filter</string>
     <string name="status_paired_title">This device is paired</string>
-    <string name="status_identity">Child: %1$s\nDevice: %2$s\nServer: %3$s</string>
     <string name="status_protection_owner">✓ Protection: device owner (uninstall blocked by the OS)</string>
     <string name="status_protection_admin">✓ Protection: device admin (uninstall needs the parent PIN)</string>
     <string name="status_protection_alert_only">⚠️ Protection: alert-only — device admin is not active</string>
@@ -245,6 +244,10 @@
     <string name="list_separator">", "</string>
     <string name="status_repair">Re-pair (parent PIN)</string>
     <string name="status_remove_protection">Remove protection (parent PIN)</string>
+    <string name="protection_off_title">Protection is off</string>
+    <string name="protection_off_body">You can uninstall OSRA Kids now.</string>
+    <string name="protection_off_uninstall">Uninstall</string>
+    <string name="protection_off_turn_on">Turn protection on again</string>
 
     <!-- The three pairing refusals the screen used to build by string interpolation. They are shown inside
          "Pairing failed: %1$s". Named `setup_` rather than `pair_`: `PairingStringsTest` pins the exact set of
