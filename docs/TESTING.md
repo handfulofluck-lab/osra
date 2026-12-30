@@ -170,6 +170,9 @@ runs `python3 ../../scripts/run-e06-2004-rows.py`, which defaults to wrapping th
 `python3 ../../scripts/extract-e06-diag.py --inject-run-arg -- ./gradlew :app:connectedPlayDebugAndroidTest --console=plain`
 followed by `python3 ../../scripts/report-e06-switch-off.py`, and supports `workflow_dispatch` `e06_mode` targeted rows
 (`forced20_on`, `forced20_off`, `launcher_tap20`, `swipes100`, `vetoes5`).
+A series that needs only the emulator is started with `-f emulator_only=true`; an `e06_mode` does it by itself.
+Such a run skips the `child-android` job, says "Emulator only, not a full run" in its name, and never counts as
+the green full run before a merge.
 The wrapper generates a per-run 128-bit hex argument (omitted from the extracted report; carries no
 identifying data even if Gradle logging is raised to `--info`), preserves the Gradle exit code on every
 error path, and emits at most one complete, closed-grammar, CRC32-checked multi-line frame. Verify offline
@@ -391,6 +394,12 @@ disabled app prevents scoring. Remove `OSRA_STAGING_AI_ALL_CHILDREN` from both t
 the broader mode. Mixed versions or mismatched settings use local rules.
 
 ## 3. Running the gates
+
+To check the privacy assertions for restore records and account deletion, run
+`pnpm --filter @familyshield/api exec vitest run test/restore-record-db.test.ts test/account-deletion-code-2379.test.ts`.
+The synthetic controls run without a database. The restore integration cases still require the isolated API test databases and Redis.
+A year in a generated UUID or four matching digits in the issued link token must pass. Plant the year in an action detail,
+add an unexpected field, or put the phone suffix next to the form and the corresponding check must reject it.
 
 ```bash
 # from the repo root, once per checkout — CI runs this before its type-check and suite (api.yml)
@@ -762,12 +771,13 @@ detached signature that does not match `OSRA_FULL_UPDATE_STAGING_KEY` before any
 set through `GITHUB_ENV`, not the unavailable job-level `runner.temp` expression context.
 `scripts/staging-update-manifest.mjs` requires the named CI-test key for signing and the built-in `GITHUB_TOKEN`
 only for publication on `refs/heads/main`; local contract tests never create a release or use real key material. |
-| `agent-desktop.yml` | `apps/agent-desktop/**` | Debug and Release `dotnet test`, co-located self-contained win-x64 service/tray publishes and the unsigned `OSRA.Windows-W1-unsigned` artifact, on a Windows runner (billed above the Linux rate, about 1.67× at the 2026 rates). A second job, `web-filter`, runs `run-windows-web-filter.ps1` on a machine of its own. `windows-11` runs the unit tests, the pipe check, the installer rows and the web filter rows on GitHub's Windows 11 (`windows-11-arm`), once with the win-arm64 and once with the win-x64 package. That machine has an Arm processor, so win-x64 runs there through Windows' own translation. `oldest-windows` runs the installer and web filter rows on `windows-2022`, the oldest Windows GitHub offers, whose registry says Windows 10 meanwhile. It is a hint for Windows 10, not a check of it (#2287) |
+| `agent-desktop.yml` | `apps/agent-desktop/**` | Debug and Release `dotnet test`, co-located self-contained win-x64 service/tray publishes and the unsigned `OSRA.Windows-W1-unsigned` artifact, on a Windows runner (billed above the Linux rate, about 1.67× at the 2026 rates). A second job, `web-filter`, runs `run-windows-web-filter.ps1` and `run-windows-tray.ps1`, each on a machine of its own. `windows-11` runs the unit tests, the pipe check, the installer rows, the web filter rows and the tray rows on GitHub's Windows 11 (`windows-11-arm`), once with the win-arm64 and once with the win-x64 package. That machine has an Arm processor, so win-x64 runs there through Windows' own translation. `oldest-windows` runs the installer, web filter and tray rows on `windows-2022`, the oldest Windows GitHub offers, whose registry says Windows 10 meanwhile. It is a hint for Windows 10, not a check of it (#2287) |
 | `ai-engine.yml` | `services/ai-engine/**` | `pytest`, then the evaluation banks, the generated-set check and the regex-scorer evaluation |
 | `ios-ci.yml` | six path patterns: `apps/child-ios/**`, `apps/parent-app/ios/**`, the workflow itself, and the three API contract files (`services/api/src/routes/devices.ts`, `services/api/src/routes/alerts.ts`, `services/api/src/lib/internalAuth.ts`); `push` runs on `main` only, plus weekly Monday 01:23 and `workflow_dispatch` | The **child** agent's iOS gate (SwiftPM build + `generic/platform=iOS Simulator`). Since 2026-10-24 it is no longer the only iOS gate: the parent app's Flutter iOS build is the `parent-app-ios` job in `parent-app.yml` |
 | `api-image.yml` | PRs touching what the image is built from: `services/api/**`, `packages/**`, the root package files, `.dockerignore` | Builds `services/api/Dockerfile` from the repo root (`docker/build-push-action`, `push: false`, `linux/arm64` on GitHub's arm64 runner) and runs `services/api/scripts/verify-image.sh` inside the result, then migrates, seeds twice and boots the image against Postgres and Redis. `verify-image.sh` also checks that the single `eu-central-1` RDS root CA is at `/app/certs/rds-eu-central-1-rsa2048-g1.pem` (exactly one certificate, readable and not writable by the API's user, #919), that with `DATABASE_TLS_VERIFY=required` the image refuses to boot on an unverified database URL or on a multi-certificate `sslcert` bundle (`/app/certs/rds-global-bundle.pem`) without printing the URL (#766 item 3, #919), and runs `scripts/check-db-tls.mjs` inside the `linux/arm64` image against a local TLS PostgreSQL wire server to prove right-first 2-cert bundles connect while wrong-first 2-cert bundles are refused on OpenSSL (#924 review). The Dockerfile has no `|| true`, so a failed install or build fails the PR, and a build that cannot migrate or seed fails it too. ECR stores images rather than building them; publishing needs an OIDC role scoped to the one repository (#258) |
 | `workflow-lint.yml` | every PR | `scripts/check-workflows.mjs --strict` — a YAML file GitHub rejects means **zero jobs run**, so this is checked in its own file — and `scripts/check-docs-links.mjs` in the same job, with the self-tests of the other gates. Among them `scripts/check-verified-gate-signers.mjs` (2026-10-23): it fails if `verified-gate.yml` could read a verification from any account but the agent account, structurally and by running the gate's own jq filter over fixture comments (`--selftest` proves both layers fail on the pre-fix filter; without `jq` it runs the structural layer only, and in CI a missing `jq` is exit 2). Since 2026-10-24 also `scripts/check-ci-paths.mjs` (below) and `scripts/verified-gate-carry.mjs --selftest` (below). Since 2026-11-13 also `scripts/check-ci-cost-guardrails.mjs` (below). Since 2026-11-12 also `scripts/check-site-design.mjs` (roadmap 3.19): `site/style.css` must carry the values of `docs/design/tokens.json` under the same names in both themes, no colour outside those two blocks, nothing loaded from another site, `dir="rtl"` on an Arabic page and no physical side in the sheet; rules and fixtures in `docs/design/WEBSITE.md` §5. Since 2026-11-12 also `scripts/check-user-visible-brand.mjs` (issue #608): fails any tracked or untracked repo file carrying the pre-OSRA user-visible forms, with exact-path exemptions for the dated QA audit records and only the two named legacy demo-email migration constants; rules, fixtures and CLI wiring in `--selftest` |
 | `verified-gate.yml` | On every PR to `main`: `state:verified` **and** a `Verified-sha:` line at the head, in a comment written by the agent account `handfulofluck-lab` and signed by a verifier (`AGENTS.md` §6.4, §6.5 rule 6). A comment by any other account is never read: the run log prints how many were left out. Since 2026-10-24 the carry-forward decision is `scripts/verified-gate-carry.mjs <signed-sha> <head-sha>`, run from `origin/main` so a PR's edit to the script does not judge its own carry-forward (the workflow file still comes from the PR; see #359). It exits 0 when only clean merges of main followed the signature and the PR's own `-U0` patch is unchanged; 1 when that patch moved, or when a merge after the signature was not a clean merge of its parents (a conflict, a resolution, an evil merge, or a merge with other than two parents); 2 when it cannot decide (missing or unknown sha, not an ancestor, a non-merge commit after the signature, git older than 2.38 so a merge cannot be re-run). Context is ignored, so position is not compared — a line moved by a hand-edited merge is refused by the clean-merge rule, and the only remaining limit is a line moved by a clean merge, which is git's own result. `--selftest` runs seven cases on real git repositories. Local: `node scripts/check-verified-gate-signers.mjs --selftest` and `node scripts/verified-gate-carry.mjs --selftest`. Since 2026-10-31 the trigger list also carries **`edited`**: when a stacked PR's base branch is deleted GitHub retargets the PR to `main` and announces it only as `edited` (`changes.base`), so without that event the required check is never created at all and the PR cannot merge while every visible check is green (#501; measured on the scratch PR #503 — see §6) |
+| `full-tests-report.yml` | When `verified-gate`, iOS CI, Child Android, Agent desktop or Parent app ends | `scripts/full-test-gate.mjs` posts the check `full-tests` (osra#2100): green when the results of the four long workflows allow a merge of this head, red when not, unfinished while waiting. It stops a merge only once `main`'s protection asks for it. Right before merging run `--merge <number> --head <commit>`: exit 0 means it may be merged now. Keep auto-merge off with an exception. Asking less of the tests than `main` is red by itself. Exceptions: `scripts/full-test-exceptions.mjs`. Rules are in the script's header, required jobs in `scripts/full-test-jobs.json`. Local: `--selftest`, `--check`, `--pr <number>`, and `--pr <number> --base <commit>` to look back at a merged one |
 | `terraform.yml` | On a PR touching `infra/terraform/**`: `terraform fmt -check -recursive` plus `init -backend=false` and `validate` in `base/` and `env/` (Terraform 1.13.4, no credentials, no `plan`). `plan` and `apply` stay human steps — see `infra/terraform/README.md` |
 
 | `main-guard.yml` | Detects a commit on `main` that did not arrive through a pull request |
@@ -1045,12 +1055,90 @@ server name at `127.0.0.1`, so production is never contacted. Rows:
 - on Windows 11 only: the three browsers with open windows, and an SSTP VPN that the child makes in Windows' own settings
   with a DNS server of its own that would open the blocked site. The other end is `WebFilterProbe`. Only the VPN's own network
   goes through the tunnel, not all traffic;
+- an update as the service does it, with its rules for that time in place: a program asks for the blocked site ten times a
+  second and never gets an address, the filter is back afterwards and those rules are gone. That an update which never comes
+  ends after ten minutes is a unit test;
+- those rules while the old service still runs (its own questions pass) and with no service: questions over IPv4 and IPv6 are
+  stopped, and none of the three browsers opens the blocked site. When the service that comes back can't run its filter, the
+  computer has its internet after the second try and the parent is told. When it crashes at each start, before a second try, the
+  third start gives the internet back; the two starts before it must still find no name answered. **Not tested here:** Windows' fast
+  startup, an update with nobody signed in, and a computer that signs somebody in by itself. GitHub's machines always have somebody
+  signed in, so these are on the list for the check by hand;
+- the same rules with no service at all: no name is answered, and the removal takes them away;
+- a removal when OSRA itself is broken. The steps for it lie in the installer file (`installer/WayOut`), so they need neither the
+  service nor its folder. With the rules for an update in place, the service's program is missing, damaged after a crash (then the
+  DNS lists go back too, for IPv4 and IPv6, also those of a network card that isn't there now; a package without that step
+  shows that these rows can fail), stopped by hand or switched off by hand; another program answers in its place; the service hangs (that
+  is a case of its own and not "can't run"); others could have read the name it answers under; a program of the child asks for
+  that place all the time; the service's entry in Windows names another program, which must not be started and is a case of its own too; whoever starts the removal
+  names another folder in the command line, which changes nothing; and a later step of the removal fails, so that Windows puts OSRA back. Each time names are answered again, and the
+  installer's log says whether the service can run. An update must not use these steps. **Not tested here:** a removal in Windows'
+  safe mode, where services don't start. Only a unit test covers it, and it is on the list for the check by hand;
+- on Windows 11 only: ten rounds of "VPN on, VPN off, stop the service", and a removal right after a VPN. Five seconds later no
+  connection may have a DNS list that starts with this computer, for IPv4 and for IPv6. In one run Windows had brought such a list
+  back; since then the service looks for a second whether it stays away, and the log of the run says how often it did not. Windows calls the
+  service stopped only after that second; before 28 Dec 2026 its process could end while the lists were still being put back.
+  What each connection had after the stop stays written down until the next start has looked, so a list that comes back later is
+  replaced by the family's own too;
 - ten stops of the service: in the moment in which Windows calls it stopped, every DNS list is back;
 - five stops that are cut off between IPv4 and IPv6, as Windows may do when the computer shuts down: the next start and a normal
   stop bring both back. A real restart in the middle of a stop is part of the check by hand;
 - removal right after a crash: every DNS list and browser policy is as it was before OSRA.
 
 ##### A Windows that is too old (#2287)
+
+`tests/run-windows-tray.ps1` runs after the web filter test, on the same machine. Two accounts run the tray program while
+OSRA is updated and then removed, each with Windows Installer's own small window. It fails when Windows stops to ask
+which applications to close, when a tray program or a file is left, or when the tray does not come back after the update.
+The two accounts share one desktop there; two people signed in at once are part of the check by hand.
+A row checks that the page is in front, and the log says after how many seconds. This script switches the lock page's own
+desktop off (`LockPageOnItsOwnDesktop` = 0 in `HKLM\SOFTWARE\OSRA`), so its rows are about the page of the tray.
+Being in front is not enough: Windows can put the page in front and give the keys to none of its parts. The script does that
+on purpose, once while a PIN is half typed and once on the button. Within two seconds the same part must have the keys again,
+and the PIN must be complete. The log lists each change of what is in front and which kind of part has the keys, never a digit.
+On Windows 11 the rows before that run behind Windows' own first page for a new account. The script answers it there, as a person
+does, and from then on that page in front is a red row.
+
+`tests/run-windows-lock-screen.ps1` is about the page on its own desktop (#624), on a machine of its own. **It locks the
+computer: never run it on a PC that somebody uses.** This runner answers for OSRA's server, so the script locks and unlocks
+as the phone does and reads the receipts and alerts. A helper that runs as SYSTEM looks at the page, types and presses.
+Its rows: with which rights, variables and libraries the page runs; the PIN, SOS and Windows' three programs for
+accessibility on it; a program that keeps switching desktops; the end of the page, its helper and the service, one by one
+and together, each with a time until the ordinary desktop is back; Windows' keyboard after such a crash, and that none of the three
+programs that the page had started comes back later; a second Lock after an Unlock, for longer than 35 seconds; a tray that hangs during a second lock;
+on Windows 11 the page "Choose privacy settings for your device", which Windows shows at the first sign-in, and over the
+whole screen a program, Settings and an ordinary app that runs in the same program of Windows as that page (`tests/full-screen-app.ps1` makes it, only there; the rows call the three app 1, 2 and 3), and the last one also against
+  the page on its own desktop;
+Windows' own page for Ctrl+Alt+Del; the tray's page with a PIN that has Escape between its numbers, and with another program that has the name of Windows' sign-in; all seven languages,
+also the answer to an SOS, with pictures in the run's artifacts for the look at the layout (the test sets the language with a
+small library that .NET runs before the page, because Windows takes only an installed one); an
+account without a password; and a removal during a lock. Three programs try all the time to get hold of the page, its helper,
+Windows' three programs and the desktop, also while the page and its helper start again after a crash and at a later lock: one
+of the same person with ordinary rights and one in a second standard account must get no right at all. The third runs as
+administrator and gets some. That is **not a pass but the known limit**: whoever is an administrator can switch OSRA off anyway.
+The page of a used-up day comes there too, and goes when a parent gives more time. The resolution is changed while the page is on its own desktop: it covers the whole screen within two seconds, and what is typed stays.
+The same script has a second part (`-Part lock-help`, a job of its own): Windows doesn't let its three programs come to the
+page. The value `LockPageNotes` in `HKLM\SOFTWARE\OSRA`, which only an administrator can write, says how many of them still
+may, so every run has the refusal from the start and the one in the middle. The page then speaks by itself and has number keys;
+they look switched off for as long as the PIN field takes no digits (two seconds after another desktop was in front), and a PIN that
+somebody began to type in that time is asked for again and never counted as a wrong try;
+it never says a digit of the PIN, an SOS works while it speaks, and without a voice of its language it says so in a sentence. The service writes down which page it shows and whether that one is
+in front (`%ProgramData%\OSRA\lock-page.json`, for administrators only), and the rows compare it with what is on the screen.
+What GitHub's machines can't show is part of the check by hand: a second screen, sign-out, sleep, a second person signed in at the same time, and real speech: whether Narrator reads the page
+is the first line of the check on a laptop, and no family gets the Windows app before somebody has heard it there.
+
+`tests/run-windows-tray.ps1` also checks who owns the pairing file (#1133, ADR-0093). It types into the real windows: the window that connects the
+computer gets an answer from the service with the server out of reach, and says so when the service is stopped; the lock page
+stays for a wrong PIN and without the service, and opens for the PIN from before the update.
+It is still the same window after the screen time has been checked, once a minute. A standard account tries to read,
+write, delete and copy the file, before the update (it must get a yes, or the check proves nothing) and after it. The PIN
+pages share one count: the fifth wrong PIN has a wait of a minute, which a restart of the service does not end. A
+store in the account's own folder must go, and must not decide about a page. A used-up daily limit
+must show the page until a parent gives more time, and again when that is used too; also for a program that starts in a
+time zone where it is another day. The run writes down whether a standard account may change the time zone. The removal
+must leave nothing in the folder. An OSRA folder that was there before the installation stays, empty: Windows
+Installer removes only what it made. So the script begins without one. The desktop there belongs to an administrator, and nothing is paired with the real server:
+pairing and the PIN in the child's own standard account are step 2 of the check by hand.
 
 The installer accepts Windows 11, and Windows 10 22H2 with KB5066791 (build 19045.6456) or later. `run-windows-msi-lifecycle.ps1`
 changes the two version numbers in the runner's registry while the installer runs: seven versions below the limit are refused and
@@ -1080,7 +1168,7 @@ Commands are for PowerShell, opened as administrator.
 | # | Step | What should be seen | Way back |
 |---|---|---|---|
 | 1 | Before installing: `Get-DnsClientServerAddress \| Out-File C:\dns-before.txt` | The file lists each connection | None needed |
-| 2 | Install OSRA Kids, pair it with the test child, sign in as the child, wait 2 minutes | The sites are right in Chrome, Edge and Firefox. `Get-DnsClientServerAddress` starts with `127.0.0.1` for the Wi-Fi | Step 13 |
+| 2 | Install OSRA Kids as administrator and close its window. Sign in as the child and pair it with the test child there. Lock the computer from the phone, enter a wrong PIN, then the right one. Wait 2 minutes | The computer is paired from the child's account. The wrong PIN opens nothing, the right one does. The sites are right in Chrome, Edge and Firefox. `Get-DnsClientServerAddress` starts with `127.0.0.1` for the Wi-Fi | Step 13 |
 | 3 | On the home router's Wi-Fi: `Resolve-DnsName example.com`, and look whether the Wi-Fi's IPv6 row in `Get-DnsClientServerAddress` has servers | `0.0.0.0`. With IPv6 servers in the row, it starts with `::1`. Without them, write "router gives no IPv6 DNS" | None needed |
 | 4 | A real home network with IPv6, for example the home router or a phone's hotspot. `Test-Connection ipv6.google.com` answers when the network has it | As the child, `https://example.com` stays closed and `https://wikipedia.org` opens in Chrome, Edge and Firefox. If no network at hand has IPv6, write "not tested": the check is then not complete | None needed |
 | 5 | Change to the second Wi-Fi, wait 1 minute, then back to the first | On both, the sites are right. No sign-in or error page from OSRA | Choose the first Wi-Fi again |
@@ -1092,6 +1180,9 @@ Commands are for PowerShell, opened as administrator.
 | 11 | Port taken: `Stop-Service 'OSRA Service'`, then `$u = [Net.Sockets.UdpClient]::new([Net.IPEndPoint]::new([Net.IPAddress]::Loopback, 53))`, then `Start-Service 'OSRA Service'` | Both sites open. On the phone: the alert "The web filter was disconnected", and "Not available" for the web filter on the computer's page | `$u.Close()`. Within 2 minutes the sites are right, and about 5 minutes later the phone says "Limited" |
 | 12 | `taskkill /F /IM OSRA.Service.exe` four times, each time after `Get-Service 'OSRA Service'` says Running again (after about 15 seconds, 1 minute and 5 minutes). Write down the time of the fourth | It stays stopped. Both sites open. 30 to 35 minutes later the phone gets "Device stopped reporting" | Restart the computer: within 2 minutes the sites are right |
 | 13 | As administrator: Settings, Apps, Installed apps, OSRA Kids, Uninstall | Both sites open at once, and again after a restart. `Get-DnsClientServerAddress` shows the same as `C:\dns-before.txt`, on the same Wi-Fi | None needed |
+
+At the first sign-in of the child's new account Windows 11 may show a page of its own, "Choose privacy settings for your
+device". Write down whether it came and what OSRA did then. OSRA doesn't cover it, and its own page comes after "Next".
 
 The waiting in step 12 is the longest part. Write the results down meanwhile: date, name, Windows version (`winver`), the
 workflow run, and for each step "as expected" or what happened instead. They go into #624.
@@ -1117,7 +1208,7 @@ swift test list
 swift test
 ```
 
-The discovery step requires 494 macOS tests. Named checks include pairing, HMAC signing, rule interpretation,
+The discovery step requires 495 macOS tests. Named checks include pairing, HMAC signing, rule interpretation,
 localisation, the school-week regressions from #1694, the six native shield tests from #1320, the seven
 helpline sync tests from #1828, the four Screen Time capability reporting tests from #1805 and the fourteen
 decimal-digit, PIN, pairing-code and keycap input tests from #771. Removing
@@ -2080,6 +2171,16 @@ First run on Karim's MacBook and iPhone 13, 11 Nov 2026 (#372). The ids are the 
    already active still apply after release. The Swift tests cover explicit exemptions. Verify Apple's automatic
    exemption for Kids on the handset.
 
+9. **School hours and routines (#1627).** On the signed test iPhone, with Karim's own yes for the run. No build goes
+   to a family before these four rows are green:
+   - School hours run: Phone opens (don't place a call), and OSRA Kids opens with SOS in reach. Record the family's
+     always-allowed list too, because it adds exceptions.
+   - A routine runs and gets a new end time in the Parent app: the phone is still blocked two minutes later. iOS may
+     send the end of the replaced interval late, and that end clears the shield.
+   - The window ends without internet, after a restart, and after a new time zone. Removing the phone from the family
+     ends the block at once.
+   - School hours end while bedtime, a routine or a Lock runs: the phone stays blocked.
+
 ### iPhone ring (#750): KR01 and the §1 escape rows
 
 The Mac test bed owns these physical rows on the signed test iPhone; the author does not claim them from a simulator.
@@ -2480,7 +2581,7 @@ Hardware-host traps above (2026-10-17, TR-13…18); build/API traps below.
 | `git push` hangs with **no output** and never returns | Git Credential Manager (`credential.helper=manager`) waiting on an interactive prompt in a non-TTY shell — `git fetch` on the same remote still works, which makes it look like a network problem | Supply the credential non-interactively for that one command: `git -c credential.helper='!f(){ echo username=x-access-token; echo password=$GH_TOKEN; }; f' push origin <branch>` with `GIT_TERMINAL_PROMPT=0`. Observed 2026-10-16 on the host PC; a `git fetch` in the same shell had just succeeded |
 | A device JWT reads a **sibling child** in the same family, but every cross-family test is green | `requireFamily` compares only `familyId`, and **every device in a family shares it**. Unit tests usually mint parent tokens (`authHeader`), so the device path is never exercised against a sibling child. Found in the location/rules audit (2026-10-18) | On routes a device may call, pass `deviceAccess: "own-child"` to `requireFamily`; assert both halves — own child **200**, sibling **403 `cross_child_forbidden`** — with `deviceHeader` (`test/location-auth.test.ts`, probe G13/G14). Family isolation alone is not child isolation |
 | `dotnet test` on the Windows suite locks the developer's session | `ScreenTimeEnforcer.Evaluate` calls `LockWorkStation()` for a bedtime window, and `LockOverlay.Show` starts a WinForms message loop; a test that exercises either without the seams locks or flickers the desktop it runs on | Replace `LockWorkstationAction`, `ShowOverlay` and `HideOverlay` in the test (see `ScreenTimePinGateTests`); the root-CA install path additionally stays behind `FS_HTTPS_INTEGRATION=1` because it writes `CurrentUser\Root` |
-| Windows agent locks refuse to arm and the log says "no parent PIN is configured" | By design since `fix/desktop-pin-and-tls`: there is no default PIN (the old `0000` is refused), and lock/bedtime/screen-time stay disarmed until one is set | Enter a 4–8 digit PIN at pairing, or on an install without `parentPin` in `agent.config.json` set `DESKTOP_PARENT_PIN` and restart once — it is adopted into the file |
+| Windows agent locks refuse to arm and the log says that the service has not said that a parent PIN is set | By design since `fix/desktop-pin-and-tls`: there is no default PIN (the old `0000` is refused), and lock/bedtime/screen-time stay disarmed until one is set | Enter a 4–8 digit PIN at pairing, or on an install without `parentPin` in `agent.config.json` set `DESKTOP_PARENT_PIN` and restart once — it is adopted into the file |
 | `qa-probe` stops with `ABORT: rate limited by the API (n x 429) - wait 60 s and re-run` and exit **2** | The shared `:3000` instance rate-limits 200 requests/min per IP (auth routes 20/min). Three concurrent probes — or another agent's run in the same window — produce 429s. Before #112 those were recorded as product failures (one measured run: 66 x 429 → 27 "failures") | This is the **tool working**, not a defect: exit 2 means rate limited, exit 1 means a real assertion failed. Wait 60 s and run the probe alone. Since #112 `call()` counts every 429, retries once only when `Retry-After` ≤ 3 s, and aborts before a 429 can become a `FAIL`; the summary line carries `rate limit: N x 429`. The API log double-logs each response (an error line plus a `request completed` line), so count `Rate limit exceeded` entries, not `statusCode":429` lines |
 | A test that pins "a `password_reset` token is refused by `requireJwt`" passes against the **unfixed** code | The token was minted **before** `/reset/confirm`, so `isParentSessionLive` rejected it through the sessions-invalid-before epoch (`iat < epoch`) — the test looked green while the purpose check was absent, because it never reached the handler | Mint the purpose token **after** the reset (or with `iat` ≥ the epoch) and send the password the reset just set: only a purpose check can refuse that call. Assert both with and without the re-auth password — #146, `test/auth.test.ts` |
 | Unit tests are green on a Redis command the **shared test server** cannot run | The shared server runs **Redis 5.0.14**; anything newer than that is `ERR unknown command`. `MockRedis` used to implement `getdel`, so `/reset/confirm` passed 442/442 in CI while every confirm on the live stack answered `500 ERR unknown command 'getdel'` (#167, 2026-10-21) | Consume atomically with the Lua `GET`+`DEL` script (`services/api/src/routes/devices.ts:217`, used by `/pair/claim` and `/reset/confirm`). `MockRedis.getdel` now **throws** Redis 5's error on purpose — do not "fix" it by returning null; mock `eval` over the Map store instead (`test/pairing.test.ts:34`). A command newer than 5.0 needs a live-stack row, not just a green suite |
@@ -2765,6 +2866,65 @@ Run `node --test scripts/check-staging-update-manifest.mjs` for synthetic promot
 failure cases. For the updater crash regression, inspect the minified Full candidate's Moshi adapter
 target, then record a signed-manifest parse and worker result on the approved pilot.
 
+### The self-update test while publishing is on hold (#1425)
+
+`.github/child-android-publish-hold` stops every publication of the child app. One test may pass it: two commits
+named in `.github/child-android-update-test.json`, each published once and in order to the **test** channel, until
+Sat 2 Jan 2027, 18:00 UAE. The stable channel, the promotion and Google Play stay on hold.
+
+1. Name the two commits in the file, in a pull request that Ahmed has read. Both are on `main`, the second contains
+   the first, and `child-android` passed on both. The first must contain #1791.
+2. Right before each run, read on staging which phones have `updateChannel = "test"`. Only the Redmi may be there.
+   If the list can't be read, stop.
+3. In **Child Android**, run the workflow on `main` with `update_test_commit` (the full commit) and
+   `test_channel_phones` = `1`. Leave `version_code` blank. The build number is that run's number.
+4. After the first run, download `child-update-test-<commit>.apk` from the `staging-child-test` release and compare
+   it with the `.sha256` file beside it. Install this file by hand. The Full app is a separate app from the Play
+   one (`com.osratech.child.full`), so it is paired anew.
+5. The second run's file reaches the phone only over the air.
+
+6. Before the second run, compare by hand the kept first APK, its `.sha256` file and the hash in the first run's log.
+
+A run that fails before "Keep this exact file and its hash" can be started again as a new run. After that step the
+commit counts as used. **If that step fails, or a run says that a kept file is missing, unfinished or unclear, both
+commits are stopped.** Then do nothing: start no run, delete no file, upload no file, and write on osra#2481. `node --test scripts/check-child-update-test.mjs` runs every refusal and the job's own
+condition. After the test, remove the file, its script and the gate job.
+
+### Self-update status in the capability report (#1684)
+
+The Full capability report carries an `update` block beside `pendingUpdate`: the actual `production`,
+`stable` or `test` channel, the terminal `lastCheckAt`, one of `up_to_date`, `downloaded`, `prompted`,
+`installed` or `failed`, and an enum-only `failureCode` when failed. Play omits the block; there is no
+Android `source` field. `downloaded` means verified, retained and installer-session committed, not
+installed. Only the Full package-replacement receiver reports `installed`, after the existing tamper
+alert and with the new build in `client.build`. A verified APK that cannot be retained stops before
+installer commit and reports `failed/storage`, never a false `downloaded`.
+
+The terminal check tuple is committed atomically and read from one preference snapshot under the same
+lock. A process death before commit leaves the previous result; a death after commit but before upload
+leaves the accepted fingerprint unchanged so a later worker retries. A failed worker-state commit retries
+with WorkManager backoff and never triggers an upload. A worker's `downloaded` write is skipped when an
+installer callback has already recorded a newer outcome. Installer broadcasts persist first, show their
+existing prompt/alert, then upload through `goAsync()` on IO, never by blocking the broadcast main thread.
+A missing manifest is `failed/bad_manifest`; only a verified `NOT_NEWER` is `up_to_date`.
+
+Changed channel/result/failure code triggers an immediate report; a `lastCheckAt`-only change waits for
+periodic telemetry. Run `testFullDebugUnitTest` for atomic recovery, commit failure, callback ordering,
+exact failure codes and the non-blocking broadcast row, and both `testFullDebugUnitTest` and
+`testPlayDebugUnitTest` for the report shapes and Retrofit enumeration that asserts every `ApiService`
+method sends the client header. Device proof remains the ADR-0060 over-the-air row on the Redmi and
+Flip4, not a claim from these JVM tests.
+
+### Update alerts that name the build (#1799)
+
+A refused update (`update_blocked` with `targetBuild`) names the waiting build and the child phone's own
+button, `full_update_guide_continue`; if that button's text changes, change the seven
+`alertBodyUpdateBlockedVersioned` and `alertBodyUpdateNotificationsBlockedVersioned` lines too. The
+`replaced` alert carries `metadata.build`. A missing or unusable number keeps the older wording. Run
+`flutter test test/update_blocked_1704_test.dart test/update_blocked_frames_1704_test.dart` in the parent
+app and `vitest run test/update-blocked-1704.test.ts` in the API; the API file also covers closing
+`update_blocked` and `update_overdue` alerts once the phone reports the build.
+
 ## Which build is a device on (ADR-0060, #1683)
 
 The server keeps each device's current build, the previous one, when it changed, and the last 50 builds
@@ -2858,3 +3018,12 @@ From `services/api`:
 To try it on a test server, set `INCOMING_PREVIEWS_ENABLED=true` and use a family with a known time zone outside the
 United States. A family in the United States gets no notice and no permission there either. Owed on a real phone, once
 the phone part exists: switch an app off while a preview waits on the phone, and nothing arrives.
+
+## The server asks an app's switch for every message
+
+From `services/api`, with `OSRA_TEST_DATABASE_URL` set: `npx vitest run --pool=forks
+test/app-switch-every-message-db.test.ts`. The app off before the message, off while it is being checked, off and on
+again, no stored choice, a damaged map or value, both names of X, and a batch with one app on and one off.
+
+On a real phone: open a chat of a watched app, take the phone offline, switch the app off in the Parent app, write a
+test message, and go online again. No alert comes.

@@ -6,6 +6,7 @@ import '../../providers/notification_levels_provider.dart';
 import '../../theme/app_tokens.dart';
 import '../../widgets/alerts_off_banner.dart';
 import '../../widgets/error_retry_view.dart';
+import '../../widgets/fitting_text.dart';
 
 /// Settings > Notifications (Karim, 3 Dec 2026, for the Monday test).
 ///
@@ -58,6 +59,7 @@ class NotificationLevelsScreen extends ConsumerWidget {
         'geofence' => Icons.place_outlined,
         'device_restarted' => Icons.restart_alt_outlined,
         'child_deleted' => Icons.person_remove_outlined,
+        'after_restore' => Icons.settings_backup_restore_outlined,
         _ => Icons.notifications_outlined,
       };
 
@@ -219,26 +221,28 @@ class _CategoryRow extends ConsumerWidget {
           };
     final hintStyle = theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.onSurfaceVariant);
 
+    final large = isLargeText(context);
+    final words = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(label, style: theme.textTheme.bodyLarge),
+        const SizedBox(height: AppSpace.xxs),
+        Text(hint, style: hintStyle),
+      ],
+    );
+
     return Padding(
       key: ValueKey('notifyLevelsRow-$category'),
       padding: const EdgeInsetsDirectional.fromSTEB(AppSpace.lg, AppSpace.sm, AppSpace.sm, AppSpace.sm),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
+          // Beside the picture and the switch long words break at large text, so there they stand below.
           Row(
             children: [
               Icon(NotificationLevelsScreen.iconFor(category), color: theme.colorScheme.onSurfaceVariant),
               const SizedBox(width: AppSpace.md),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(label, style: theme.textTheme.bodyLarge),
-                    const SizedBox(height: AppSpace.xxs),
-                    Text(hint, style: hintStyle),
-                  ],
-                ),
-              ),
+              Expanded(child: large ? const SizedBox.shrink() : words),
               if (locked)
                 Padding(
                   padding: const EdgeInsetsDirectional.only(end: AppSpace.md),
@@ -257,6 +261,7 @@ class _CategoryRow extends ConsumerWidget {
                 ),
             ],
           ),
+          if (large) words,
           if (!locked && on)
             // Fable review: 15 identical "Sound / Silent" pairs need their category in the spoken label.
             Semantics(
@@ -266,26 +271,33 @@ class _CategoryRow extends ConsumerWidget {
                 // UI/UX Bureau (#1512, 01:27 UAE): at large text or a narrow phone the label must not break
                 // mid-word, so the control drops its icons and the indent and takes the card's full width.
                 padding: EdgeInsetsDirectional.fromSTEB(compact ? 0 : 36, AppSpace.sm, AppSpace.sm, 0),
-                child: SegmentedButton<NotificationLevel>(
-                  key: ValueKey('notifyLevelsStyle-$category'),
-                  showSelectedIcon: false,
-                  segments: [
-                    ButtonSegment(
-                      value: NotificationLevel.alert,
-                      icon: compact ? null : const Icon(Icons.notifications_active_outlined, size: 18),
-                      label: Text(l10n.notifyLevelAlert),
-                    ),
-                    ButtonSegment(
-                      value: NotificationLevel.quiet,
-                      icon: compact ? null : const Icon(Icons.notifications_paused_outlined, size: 18),
-                      label: Text(l10n.notifyLevelQuiet),
-                    ),
-                  ],
-                  selected: {level},
-                  onSelectionChanged: (selection) => selection.first == NotificationLevel.quiet
-                      ? _lower(context, ref, NotificationLevel.quiet)
-                      : _set(context, ref, selection.first),
-                ),
+                child: LayoutBuilder(builder: (context, constraints) {
+                  // The two are as wide as the longer one; where that does not fit they stand below each other.
+                  final room = constraints.maxWidth / 2 - 2 * AppSpace.md;
+                  final beside = [l10n.notifyLevelAlert, l10n.notifyLevelQuiet]
+                      .every((name) => fitsOnOneLine(context, name, theme.textTheme.labelLarge, room));
+                  return SegmentedButton<NotificationLevel>(
+                    key: ValueKey('notifyLevelsStyle-$category'),
+                    direction: beside || !large ? Axis.horizontal : Axis.vertical,
+                    showSelectedIcon: false,
+                    segments: [
+                      ButtonSegment(
+                        value: NotificationLevel.alert,
+                        icon: compact ? null : const Icon(Icons.notifications_active_outlined, size: 18),
+                        label: Text(l10n.notifyLevelAlert),
+                      ),
+                      ButtonSegment(
+                        value: NotificationLevel.quiet,
+                        icon: compact ? null : const Icon(Icons.notifications_paused_outlined, size: 18),
+                        label: Text(l10n.notifyLevelQuiet),
+                      ),
+                    ],
+                    selected: {level},
+                    onSelectionChanged: (selection) => selection.first == NotificationLevel.quiet
+                        ? _lower(context, ref, NotificationLevel.quiet)
+                        : _set(context, ref, selection.first),
+                  );
+                }),
               ),
             ),
         ],

@@ -106,6 +106,10 @@ object TamperState {
     fun isTamperAlertPosted(context: Context, key: String): Boolean =
         prefs(context).getStringSet(KEY_ADMIN_ALERTS_POSTED, emptySet()).orEmpty().contains(key)
 
+    /** The most recent posted keys (bounded, unordered); absence does not prove an alert was never posted. */
+    fun postedTamperAlertKeys(context: Context): Set<String> =
+        prefs(context).getStringSet(KEY_ADMIN_ALERTS_POSTED, emptySet()).orEmpty().toSet()
+
     fun markTamperAlertPosted(context: Context, key: String) {
         val current = prefs(context).getStringSet(KEY_ADMIN_ALERTS_POSTED, emptySet()).orEmpty()
         val updated = (current + key).toList().takeLast(MAX_POSTED_KEYS).toSet()
@@ -351,6 +355,11 @@ object TamperState {
     /** Records the active enrolment key under [PROTECTION_REMOVED_LOCK] after `savePairing` commits. */
     fun setActiveProtectionRemovedEnrollmentKey(context: Context, enrollmentKey: String) {
         protectionRemovedStore(context).setActiveEnrollmentKey(enrollmentKey)
+    }
+
+    /** [setActiveProtectionRemovedEnrollmentKey] for a pairing that was interrupted; nothing otherwise. */
+    fun finishActiveProtectionRemovedEnrollmentKey(context: Context, enrollmentKey: String) {
+        protectionRemovedStore(context).finishActiveEnrollmentKey(enrollmentKey)
     }
 
     /**
@@ -643,6 +652,22 @@ object TamperState {
                 prefs.edit()
                     .putString(KEY_PROTECTION_REMOVED_ACTIVE_ENROLLMENT_KEY, trimmed)
                     .apply()
+            }
+        }
+
+        /**
+         * [enrollmentKey] belongs to the pairing on disk. An empty mark, or that of an earlier pairing, means that the
+         * pairing was interrupted before [setActiveEnrollmentKey]. No mark at all is an older version's:
+         * [confirmPreSendEligibility] fills that one in.
+         */
+        fun finishActiveEnrollmentKey(enrollmentKey: String) {
+            synchronized(lock) {
+                val key = enrollmentKey.trim()
+                val stored = prefs.getString(KEY_PROTECTION_REMOVED_ACTIVE_ENROLLMENT_KEY, null) ?: return
+                if (key.isEmpty() || stored == key) return
+                // What an earlier pairing left goes, a removal of this one that still waits stays.
+                if (readPendingLocked()?.enrollmentKey != key) clearForRepair()
+                setActiveEnrollmentKey(key)
             }
         }
 

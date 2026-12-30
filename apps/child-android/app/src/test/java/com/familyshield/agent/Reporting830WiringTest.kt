@@ -39,6 +39,7 @@ class Reporting830WiringTest {
         val blockedSite = vpn.substringAfter("private fun reportBlockedSite").substringBefore("private fun recordSiteVisit")
         // Blocker D's shape: one config read, the hostless key, and no rule-store read inside the alert.
         assertTrue(blockedSite.contains("val siteNames = config.siteNamesEnabled"))
+        assertTrue(blockedSite.contains("val siteSubject = DnsFilterPolicy.blockedAlertSubject(name, reason)"))
         assertTrue(blockedSite.contains("\"blocked-day\""))
         assertTrue(blockedSite.contains("\"web:\$day\""))
         assertFalse(blockedSite.contains("rules.siteNamesEnabled()"))
