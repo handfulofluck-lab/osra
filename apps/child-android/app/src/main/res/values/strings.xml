@@ -289,7 +289,9 @@
     <!-- ADR-0021 B3: what this build cannot capture. Three whole lines, one per case. -->
     <string name="onboarding_capture_screen_only">This version captures messages from the screen only.</string>
 
-    <!-- AdminEnrolmentMessages: the page for an admin entry that Samsung kept, and the parent-PIN removal note. -->
+    <!-- AdminEnrolmentMessages: the stale-Knox dead end and the parent-PIN removal note. The Settings route
+         in the middle of that message stays English on purpose: the sweep holds the phone's own menu names
+         until they can be read off an Arabic handset. -->
     <string name="admin_parent_removal_note">Protection was removed with the parent PIN. Tap Activate device admin to turn it back on.</string>
     <string name="admin_stale_title">Protection could not be enabled</string>
     <string name="admin_stale_body">Samsung still counts OSRA Kids as a device admin app from an earlier setup, so it won\'t let you activate it again.</string>
