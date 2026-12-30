@@ -966,24 +966,37 @@ class CommsLogger @Inject constructor(
      * (issue #260). Consent is checked here as well as in the service: a withdrawal that lands between the
      * notification and this write must leave nothing behind (ADR-0008 §3).
      */
-    fun recordCall(call: WhatsAppCallPolicy.Call, nowMs: Long) {
+    @JvmOverloads
+    fun recordCall(
+        call: WhatsAppCallPolicy.Call,
+        nowMs: Long,
+        onResult: ((Boolean) -> Unit)? = null,
+    ) {
         val timestamp = if (call.startMs > 0L) call.startMs else nowMs
         scope.launch {
-            commsMutex.withLock {
-                if (consent.isPaused() || !listOn() || closeListIfOff()) return@withLock
-                db.commsEventDao().insert(
-                    CommsEventEntity(
-                        type = "call",
-                        // WhatsApp gives a name and no number; the parent app renders this field as the label.
-                        number = call.contact,
-                        direction = call.direction,
-                        durationSec = call.durationSec?.toInt(),
-                        timestamp = timestamp,
-                        source = WhatsAppCallPolicy.SOURCE,
-                        durationApprox = call.durationApprox,
-                    ),
-                )
+            val written = try {
+                commsMutex.withLock {
+                    if (consent.isPaused() || !listOn() || closeListIfOff()) return@withLock false
+                    db.commsEventDao().insert(
+                        CommsEventEntity(
+                            type = "call",
+                            // WhatsApp gives a name and no number; the parent app renders this field as the label.
+                            number = call.contact,
+                            direction = call.direction,
+                            durationSec = call.durationSec?.toInt(),
+                            timestamp = timestamp,
+                            source = WhatsAppCallPolicy.SOURCE,
+                            durationApprox = call.durationApprox,
+                        ),
+                    )
+                    true
+                }
+            } catch (e: CancellationException) {
+                throw e // NOTE: never swallow coroutine cancellation
+            } catch (_: Exception) {
+                false
             }
+            onResult?.invoke(written)
         }
     }
 
