@@ -184,6 +184,7 @@ class BlockRecheckPolicyTest {
                 consentPaused = false,
                 filterLost = false,
                 decision = decision,
+                noRulesYet = false,
             ),
         )
     }
@@ -199,6 +200,7 @@ class BlockRecheckPolicyTest {
                 consentPaused = false,
                 filterLost = false,
                 decision = Decision.BLOCK,
+                noRulesYet = false,
             ),
         )
         assertEquals(
@@ -210,6 +212,7 @@ class BlockRecheckPolicyTest {
                 consentPaused = true,
                 filterLost = false,
                 decision = Decision.BLOCK,
+                noRulesYet = false,
             ),
         )
     }
@@ -225,6 +228,7 @@ class BlockRecheckPolicyTest {
                 consentPaused = false,
                 filterLost = true,
                 decision = Decision.ALLOW,
+                noRulesYet = false,
             ),
         )
         assertEquals(
@@ -236,6 +240,7 @@ class BlockRecheckPolicyTest {
                 consentPaused = false,
                 filterLost = false,
                 decision = Decision.BLOCK,
+                noRulesYet = false,
             ),
         )
     }
@@ -251,6 +256,7 @@ class BlockRecheckPolicyTest {
                 consentPaused = false,
                 filterLost = false,
                 decision = decide(calculator, blocking()),
+                noRulesYet = false,
             ),
         )
         assertEquals(
@@ -262,6 +268,7 @@ class BlockRecheckPolicyTest {
                 consentPaused = false,
                 filterLost = false,
                 decision = Decision.TIME_LIMIT_REACHED,
+                noRulesYet = false,
             ),
         )
         assertEquals(
@@ -273,7 +280,27 @@ class BlockRecheckPolicyTest {
                 consentPaused = false,
                 filterLost = false,
                 decision = Decision.ALLOW,
+                noRulesYet = false,
             ),
         )
+    }
+
+    @Test
+    fun `before the first rules an app stays blocked and nothing is reported, and other answers are unchanged`() {
+        // #2133. Mutants: dropping `noRulesYet` reports an app that no parent blocked; asking it before `decide`
+        // or before the pairing keeps a screen that has to go.
+        fun launch(decision: Decision, pkg: String = calculator, paired: Boolean = true) = BlockRecheckPolicy.onLaunch(
+            packageId = pkg,
+            isFilterRecovery = false,
+            paired = paired,
+            consentPaused = false,
+            filterLost = false,
+            decision = decision,
+            noRulesYet = true,
+        )
+        assertEquals(BlockRecheckPolicy.LaunchAction.KEEP_UNTIL_FIRST_RULES, launch(decide(calculator, rules = null)))
+        assertEquals(BlockRecheckPolicy.LaunchAction.FINISH_SILENTLY, launch(Decision.ALLOW))
+        assertEquals(BlockRecheckPolicy.LaunchAction.KEEP_WITHOUT_REPORT, launch(Decision.BLOCK, pkg = ""))
+        assertEquals(BlockRecheckPolicy.LaunchAction.FINISH_SILENTLY, launch(Decision.BLOCK, paired = false))
     }
 }
