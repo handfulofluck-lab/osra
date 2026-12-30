@@ -1091,6 +1091,17 @@ export const LATE_READ_MS = 48 * 60 * 60_000;
 /** Two uploads take different time to arrive, so the times worked out from them can be a little apart. */
 const LATE_READ_SLACK_MS = 60_000;
 
+/** Only WhatsApp's open chat says how many lines it has, so there the phone itself marks a line that may be old. */
+export const countsItsLines = (appName: string) => appName.trim().toLowerCase() === "whatsapp";
+
+/** Not a name: a placeholder for a hidden number or address, a word for "nobody known", the app's own name. */
+const NOT_A_NAME = /\[[a-z]+\]|^unknown(?: (?:contact|sender|number|user))?$/i;
+const literalName = (contact: string) => contact.normalize("NFC").trim();
+export function isRealName(contact: string, appName: string): boolean {
+  const name = literalName(contact);
+  return /[\p{L}\p{N}]/u.test(name) && !NOT_A_NAME.test(name) && name.toLowerCase() !== appName.trim().toLowerCase();
+}
+
 export interface LateReadInput {
   childId: string;
   familyId: string;
@@ -1104,7 +1115,12 @@ export interface LateReadInput {
   /** When the phone read this line, if it said so. */
   capturedAt?: Date | null;
   /** The line is at most this old. */
-  maybeReadWithinMs: number;
+  maybeReadWithinMs?: number;
+  /**
+   * §8, for an app that can't say whether a line is old: the line may use, once, a message that a notification of this
+   * phone told. [writtenAt] is the line's own time, when the app gave one.
+   */
+  usesNoticeOf?: { deviceId: string; writtenAt: Date | null };
   flaggedDirection?: SocialDirection | null;
   severity: SocialSeverity;
   concernTypes: string[];
@@ -1121,8 +1137,13 @@ export async function showLateRead(input: LateReadInput): Promise<boolean> {
   const now = input.now ?? new Date();
   const name = cleanName(input.contact);
   if (!name || !input.templateHash) return false;
+  const notice = input.usesNoticeOf;
+  if (!notice && input.maybeReadWithinMs === undefined) return false;
+  // The child's own line is not a second reading of a message from somebody else (Codex, Ahmed on #2549).
+  if (notice && (!isRealName(input.contact, input.appName) || normalizeSocialDirection(input.flaggedDirection) === "outbound")) return false;
   const readAt = input.capturedAt?.getTime() ?? now.getTime();
-  const oldest = Math.max(readAt - LATE_READ_MS, now.getTime() - input.maybeReadWithinMs - LATE_READ_SLACK_MS);
+  const oldest = notice ? readAt - LATE_READ_MS
+    : Math.max(readAt - LATE_READ_MS, now.getTime() - input.maybeReadWithinMs! - LATE_READ_SLACK_MS);
   // A message is stored after it is read, so this finds every candidate. What counts is when it was read: a message that
   // waited on the phone is older than its row.
   const events = await prisma.socialEvent.findMany({
@@ -1132,8 +1153,9 @@ export async function showLateRead(input: LateReadInput): Promise<boolean> {
       templateHash: input.templateHash,
       id: { not: input.sourceEventId },
       createdAt: { gte: new Date(oldest) },
+      ...(notice ? { noticeDeviceId: notice.deviceId, OR: [{ noticeUsedById: null }, { noticeUsedById: input.sourceEventId }] } : {}),
     },
-    select: { id: true, contact: true, severity: true, direction: true, createdAt: true, capturedAt: true },
+    select: { id: true, contact: true, severity: true, direction: true, createdAt: true, capturedAt: true, writtenAt: true },
     orderBy: { createdAt: "desc" },
     take: 25,
   });
@@ -1142,13 +1164,21 @@ export async function showLateRead(input: LateReadInput): Promise<boolean> {
     // Both times are known, and the other message was read later than this one: it can't be the one read before.
     if (input.capturedAt && event.capturedAt && event.capturedAt.getTime() > readAt + LATE_READ_SLACK_MS) continue;
     if (cleanName(event.contact) !== name) continue;
+    if (notice) {
+      if (literalName(event.contact) !== literalName(input.contact)) continue;
+      // Written after the first one was written, or after it was read: a new message.
+      const lineAt = notice.writtenAt?.getTime();
+      if (lineAt !== undefined && (event.writtenAt ? lineAt > event.writtenAt.getTime()
+        : lineAt > (event.capturedAt ?? event.createdAt).getTime() + LATE_READ_SLACK_MS)) continue;
+    }
     // The name is the chat's, so both sides have the same one. The child's own words are not the contact's message.
     const [writer, before] = [normalizeSocialDirection(input.flaggedDirection), normalizeSocialDirection(event.direction)];
     if (writer && before && writer !== before) continue;
     if (SOCIAL_SEVERITY_RANK[input.severity] > SOCIAL_SEVERITY_RANK[normalizeSocialSeverity(event.severity)]) continue;
+    // The column holds UTC without a zone, so the bound is turned into the same, whatever zone the session is in.
     const [alert] = await prisma.$queryRaw<Alert[]>`
       SELECT * FROM "Alert"
-      WHERE "childId" = ${input.childId} AND "lastActivityAt" >= ${new Date(event.createdAt.getTime() - LATE_READ_SLACK_MS)}
+      WHERE "childId" = ${input.childId} AND "lastActivityAt" >= ${new Date(event.createdAt.getTime() - LATE_READ_SLACK_MS)}::timestamptz AT TIME ZONE 'UTC'
         AND "category" IN ('social_concern', 'gaming_chat') AND NOT "heldDuringSetup"
         AND "metadata"->'sourceEventIds' @> ${JSON.stringify([event.id])}::jsonb
       ORDER BY "createdAt" DESC LIMIT 1`;
@@ -1159,7 +1189,9 @@ export async function showLateRead(input: LateReadInput): Promise<boolean> {
     if (maybeRepeatEventIds(metadata).includes(event.id)) continue;
     const onlyUnread = input.severity === "critical";
     const throttleKey = `social:alert:${input.childId}:${window.app.trim().toLowerCase()}:${window.contactKey}`;
-    const result = await withThrottleKeyLock(throttleKey, () => applyObservationsToAlert(alert, null, [{
+    // One step in the database, so two lines that arrive together can't both use it.
+    if (notice && !(await useNotice(event.id, notice.deviceId, input.sourceEventId))) continue;
+    const show = () => withThrottleKeyLock(throttleKey, () => applyObservationsToAlert(alert, null, [{
       id: input.sourceEventId,
       sourceEventId: input.sourceEventId,
       severity: input.severity,
@@ -1184,9 +1216,28 @@ export async function showLateRead(input: LateReadInput): Promise<boolean> {
       redis: getRedis(),
       shownOnly: { onlyUnread },
     }));
-    return result.committed;
+    if (!notice) return (await show()).committed;
+    let shown = false;
+    try {
+      shown = (await show()).committed;
+    } finally {
+      if (!shown) await giveNoticeBack(event.id, input.sourceEventId);
+    }
+    return shown;
   }
   return false;
+}
+
+async function useNotice(eventId: string, deviceId: string, lineId: string): Promise<boolean> {
+  const { count } = await prisma.socialEvent.updateMany({
+    where: { id: eventId, noticeDeviceId: deviceId, OR: [{ noticeUsedById: null }, { noticeUsedById: lineId }] },
+    data: { noticeUsedById: lineId },
+  });
+  return count === 1;
+}
+
+async function giveNoticeBack(eventId: string, lineId: string): Promise<void> {
+  await prisma.socialEvent.updateMany({ where: { id: eventId, noticeUsedById: lineId }, data: { noticeUsedById: null } });
 }
 
 /**

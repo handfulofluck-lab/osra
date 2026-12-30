@@ -68,6 +68,8 @@
   "invalidServer": "Enter a valid server, e.g. http://192.168.1.5:3000",
   "emailLabel": "Email",
   "passwordLabel": "Password",
+  "accountPasswordLabel": "OSRA account password",
+  "accountPasswordNotPin": "Not the parent PIN.",
   "mfaLoginStepTitle": "Enter your 6-digit code",
   "mfaLoginStepBody": "Two-step verification is on for this account. Open your authenticator app and enter the code it shows for OSRA.",
   "mfaLoginVerify": "Verify",
@@ -788,7 +790,6 @@
   },
   "allowAction": "Allow",
   "blockThisApp": "Block this app",
-  "allowedSnack": "Allowed",
   "appBlockedSnack": "App blocked",
   "blockFailed": "Couldn't block app. Check your connection and try again.",
   "severityCritical": "Critical",
@@ -805,7 +806,7 @@
   "alertCategoryGrooming": "Grooming",
   "alertCategoryTamper": "Protection",
   "alertCategoryVpnDetected": "VPN",
-  "alertCategoryInstallRequest": "App install request",
+  "alertCategoryInstallRequest": "New app installed",
   "alertCategoryUnknownContact": "Unknown contact",
   "tabScreenTime": "Screen time",
   "tabWebFilter": "Web filter",
@@ -1207,6 +1208,24 @@
   "monitoringSaved": "Monitoring saved",
   "saveFailed": "Couldn't save changes. Check your connection and try again.",
   "saveFailedServer": "Couldn't save your changes. Your changes are still here — try again.",
+  "unsentChildPause": "Couldn't pause the internet for {child}.",
+  "@unsentChildPause": {
+    "description": "Shown on another page after the request to pause the internet for {child} failed. The button beside it is unsavedChildChangeOpen.",
+    "placeholders": {
+      "child": {
+        "type": "String"
+      }
+    }
+  },
+  "unsentChildResume": "Couldn't resume the internet for {child}.",
+  "@unsentChildResume": {
+    "description": "Shown on another page after the request to resume the internet for {child} failed. The button beside it is unsavedChildChangeOpen.",
+    "placeholders": {
+      "child": {
+        "type": "String"
+      }
+    }
+  },
   "unsavedChildChange": "Couldn't save your change for {child}.",
   "@unsavedChildChange": {
     "description": "Shown on another page after a save for {child} failed. {child} is the child's name.",
@@ -2001,7 +2020,7 @@
   "alertTitleLockScreenMissing": "The lock screen isn't showing",
   "alertTitleProtectionRemovedForUninstall": "OSRA protection turned off",
   "alertTitleVpnDetected": "VPN detected",
-  "alertTitleInstallRequest": "App install request",
+  "alertTitleInstallRequest": "New app installed",
   "alertTitleAppFirstUsed": "New app used for the first time",
   "alertTitleUnknownContact": "Unknown contact",
   "alertTitleGeneric": "Alert",
