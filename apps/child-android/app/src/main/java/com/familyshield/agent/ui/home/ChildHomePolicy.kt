@@ -113,6 +113,21 @@ object ChildHomePolicy {
         return shortest
     }
 
+    /**
+     * The one text scale of all tabs under the home: the phone's own up to 1.3, then smaller until every word [fits]
+     * on one line, but never below normal text size. A word that is still too long ends in an ellipsis.
+     */
+    fun tabLabelScale(fontScale: Float, fits: (Float) -> Boolean): Float {
+        val largest = fontScale.coerceAtMost(MAX_TAB_LABEL_SCALE)
+        val smallest = largest.coerceAtMost(1f)
+        var scale = largest
+        while (scale > smallest && !fits(scale)) scale = (scale - TAB_LABEL_STEP).coerceAtLeast(smallest)
+        return scale
+    }
+
+    private const val MAX_TAB_LABEL_SCALE = 1.3f
+    private const val TAB_LABEL_STEP = 0.02f
+
     /** [sosLabelThatFits] in two lines, or in as many as [lines] counts for the shortest name when two are too few. */
     fun sosLabelInFewestLines(label: String, name: String, lines: (String) -> Int): String {
         val shown = sosLabelThatFits(label, name) { lines(it) <= SOS_LINES }

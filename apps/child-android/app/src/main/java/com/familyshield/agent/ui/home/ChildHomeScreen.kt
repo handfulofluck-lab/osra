@@ -55,6 +55,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.painterResource
@@ -86,9 +87,6 @@ private const val LARGE_TEXT_SCALE = 1.5f
 
 /** The sign in front of a button's words. */
 private val BUTTON_ICON_SIZE = 20.dp
-
-/** The largest text scale the bottom tab labels follow. */
-private const val MAX_TAB_LABEL_SCALE = 1.3f
 
 /** The three child tabs on C-01 (#1179). */
 enum class ChildHomeTab { TODAY, REQUESTS, MESSAGES }
@@ -331,9 +329,13 @@ fun ChildHomeScreen(
             ) {
                 Column(modifier = Modifier.fillMaxWidth()) {
                     HorizontalDivider(color = palette.line, thickness = 1.dp)
+                    val tabLabels = listOf(copy.tabTodayLabel, copy.tabRequestsLabel, copy.tabMessagesLabel)
+                    var barWidth by remember { mutableIntStateOf(0) }
+                    val tabLabelScale = rememberTabLabelScale(tabLabels, barWidth)
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
+                            .onSizeChanged { barWidth = it.width }
                             .heightIn(min = OsraTokens.sizes.bottomBarHeight)
                             .padding(horizontal = spaces.sm, vertical = spaces.xs)
                             // TalkBack then says "1 of 3" with a tab.
@@ -344,6 +346,7 @@ fun ChildHomeScreen(
                         BottomTabButton(
                             label = copy.tabTodayLabel,
                             iconRes = R.drawable.ic_kids_home_24,
+                            labelScale = tabLabelScale,
                             selected = activeTab == ChildHomeTab.TODAY,
                             shape = controlShape,
                             modifier = Modifier.weight(1f),
@@ -352,6 +355,7 @@ fun ChildHomeScreen(
                         BottomTabButton(
                             label = copy.tabRequestsLabel,
                             iconRes = R.drawable.ic_kids_clock_24,
+                            labelScale = tabLabelScale,
                             selected = activeTab == ChildHomeTab.REQUESTS,
                             shape = controlShape,
                             modifier = Modifier.weight(1f),
@@ -360,6 +364,7 @@ fun ChildHomeScreen(
                         BottomTabButton(
                             label = copy.tabMessagesLabel,
                             iconRes = R.drawable.ic_kids_chat_24,
+                            labelScale = tabLabelScale,
                             selected = activeTab == ChildHomeTab.MESSAGES,
                             shape = controlShape,
                             modifier = Modifier.weight(1f),
@@ -1607,10 +1612,28 @@ private fun NavigationListRow(
     }
 }
 
+/** One text size for all tabs, so that the longest word stays whole on its line. See [ChildHomePolicy.tabLabelScale]. */
+@Composable
+private fun rememberTabLabelScale(labels: List<String>, barWidth: Int): Float {
+    val density = LocalDensity.current
+    val measurer = rememberTextMeasurer()
+    val style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold)
+    return remember(labels, barWidth, density, measurer, style) {
+        val spaces = OsraTokens.spaces
+        val room = with(density) { ((barWidth.toDp() - spaces.sm * 2) / labels.size - spaces.xs * 4).toPx() }
+        ChildHomePolicy.tabLabelScale(density.fontScale) { scale ->
+            val sized = style.copy(fontSize = style.fontSize * (scale / density.fontScale))
+            // Before the bar has its width there is nothing to compare with.
+            barWidth == 0 || labels.all { measurer.measure(AnnotatedString(it), style = sized, softWrap = false).size.width <= room }
+        }
+    }
+}
+
 @Composable
 private fun BottomTabButton(
     label: String,
     iconRes: Int,
+    labelScale: Float,
     selected: Boolean,
     shape: RoundedCornerShape,
     modifier: Modifier,
@@ -1619,8 +1642,8 @@ private fun BottomTabButton(
     val palette = OsraTheme.LocalOsraPalette.current
     val spaces = OsraTokens.spaces
     val labelStyle = MaterialTheme.typography.labelMedium
-    // Three labels share the width, so past 1.3x text they would break inside a word; the icon carries on.
-    val labelScale = MAX_TAB_LABEL_SCALE / LocalDensity.current.fontScale.coerceAtLeast(MAX_TAB_LABEL_SCALE)
+    // The scale already holds the phone's text size, so it is taken out of the sp here.
+    val ownScale = labelScale / LocalDensity.current.fontScale
     Surface(
         modifier = modifier
             .heightIn(min = 48.dp)
@@ -1640,12 +1663,14 @@ private fun BottomTabButton(
             Text(
                 text = label,
                 style = labelStyle.copy(
-                    fontSize = labelStyle.fontSize * labelScale,
-                    lineHeight = labelStyle.lineHeight * labelScale,
+                    fontSize = labelStyle.fontSize * ownScale,
+                    lineHeight = labelStyle.lineHeight * ownScale,
                     fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
                     textDirection = TextDirection.Unspecified,
                 ),
                 textAlign = TextAlign.Center,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
             )
         }
     }

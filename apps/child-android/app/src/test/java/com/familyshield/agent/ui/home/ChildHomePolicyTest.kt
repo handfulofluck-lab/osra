@@ -282,6 +282,16 @@ class ChildHomePolicyTest {
     }
 
     @Test
+    fun `tab words shrink only as far as they must, never below normal size`() {
+        // Mutants: no lower limit, start above 1.3, shrink although everything fits, grow small text.
+        assertEquals(1.3f, ChildHomePolicy.tabLabelScale(2f) { true })
+        assertEquals(1.15f, ChildHomePolicy.tabLabelScale(1.15f) { true })
+        assertEquals(1.1f, ChildHomePolicy.tabLabelScale(2f) { it <= 1.101f }, 0.011f)
+        assertEquals("cut by an ellipsis then", 1f, ChildHomePolicy.tabLabelScale(2f) { false })
+        assertEquals("small text stays small", 0.85f, ChildHomePolicy.tabLabelScale(0.85f) { false })
+    }
+
+    @Test
     fun `C-01 screen uses calm SOS row, keeps legacy fallback, and has EN-AR parity`() {
         val root = findAppSrcRoot()
         val screen = File(root, "java/com/familyshield/agent/ui/home/ChildHomeScreen.kt").readText()
