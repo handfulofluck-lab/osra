@@ -26,6 +26,9 @@ if (args is ["--close-tray"])
 // #624: the lock page's helper in one person's session.
 if (args is [LockScreenHelper.Argument, var input, var output]) return LockScreenHelper.Run(input, output);
 
+// #624: before everything that can fail.
+WebFilterCleanup.CountStart();
+
 try
 {
     DesktopRuntime.MigrateDataFolder();

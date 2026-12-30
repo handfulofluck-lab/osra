@@ -9,7 +9,7 @@ namespace OSRA.WayOut
 {
     /// <summary>
     /// #624: Windows Installer runs these as SYSTEM, only when OSRA is removed and not when an update replaces it. They have no
-    /// window and take no words from outside but the folder. None of them ever stops a removal.
+    /// window and take no words from outside, also not the folder: whoever starts a removal can name another one. None of them ever stops a removal.
     /// </summary>
     public static class Steps
     {
@@ -21,10 +21,16 @@ namespace OSRA.WayOut
         {
             try
             {
+                var folder = WindowsServiceEntry.InstalledFolder(session["ProductCode"]);
+                if (folder == null)
+                {
+                    Say(session, "Windows Installer doesn't say where OSRA is installed, so the service was not asked.");
+                    return ActionResult.Success;
+                }
                 var clock = Stopwatch.StartNew();
                 using (var service = new WindowsServiceEntry("OSRA Service", ours => Say(session, ours)))
                 {
-                    var answer = ServiceCheck.Ask(session["CustomActionData"].TrimEnd('\\'), service, () => clock.Elapsed, Thread.Sleep, line => Say(session, line));
+                    var answer = ServiceCheck.Ask(folder.TrimEnd('\\'), service, () => clock.Elapsed, Thread.Sleep, line => Say(session, line));
                     Say(session, "Can the service run: " + answer);
                 }
             }
@@ -102,6 +108,7 @@ namespace OSRA.WayOut
                     if (key == null) return ActionResult.Success;
                     OurRecord.DropCopy(machine);
                     OurRecord.DropLast(machine);
+                    OurRecord.DropCount(machine);
                     key.DeleteSubKey("Removal", false);
                     using (var filter = key.OpenSubKey("WebFilter"))
                         if (filter != null)

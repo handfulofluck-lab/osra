@@ -37,6 +37,7 @@ import { startOutdatedFullUpdateJob } from "./jobs/outdatedFullUpdate.js";
 import { startClientVersionCensusJob } from "./jobs/clientVersionCensus.js";
 import { cancelTokenSigner } from "./lib/mfaResetNotices.js";
 import { startMfaResetExpiryScheduler } from "./jobs/mfaResetExpiry.js";
+import { startFamilyDeletionWaitScheduler } from "./jobs/familyDeletionWait.js";
 import { startRevokedTokenPruneScheduler } from "./jobs/revokedTokenPrune.js";
 import { startCriticalRepushScheduler } from "./jobs/criticalRepush.js";
 import { startRingRepushScheduler } from "./jobs/ringRepush.js";
@@ -48,7 +49,7 @@ import { startBlockedAttemptSummaryScheduler } from "./jobs/blockedAttemptSummar
 import { startTrainingFeedbackBatchScheduler } from "./jobs/trainingFeedbackBatch.js";
 import { startSosReminderScheduler } from "./jobs/sosReminder.js";
 import { sessionGuardHook } from "./middleware/sessionGuard.js";
-import { emailVerificationReadGuard } from "./middleware/requireVerifiedEmail.js";
+import { emailVerificationGuard } from "./middleware/requireVerifiedEmail.js";
 import { registerPairedAtHook } from "./middleware/pairedAt.js";
 import { healthRoutes } from "./routes/health.js";
 import { registerEmptyDelete } from "./middleware/emptyDelete.js";
@@ -143,8 +144,8 @@ await app.register(websocket, WEBSOCKET_OPTIONS);
 // cannot be imported by a test. ADR-0032: the `Device` row and `Parent.sessionVersion` are the
 // records; the Redis keys are caches they rebuild on a miss.
 app.addHook("preHandler", sessionGuardHook);
-// ADR-0051 §4: child-data reads need verified mail on accounts that require it (after the JWT is verified above).
-app.addHook("preHandler", emailVerificationReadGuard);
+// ADR-0051 §4: reading or changing child data needs verified mail on accounts that require it (after the JWT is verified above).
+app.addHook("preHandler", emailVerificationGuard);
 
 // ADR-0034 1b: X-OSRA-Client is parsed before the body is read (a 426 must not depend on a request
 // shape the server might not understand), every response carries X-OSRA-Update, and a device's own
@@ -240,6 +241,8 @@ startUploadReceiptPurgeScheduler();
 startDeviceSilenceScheduler();
 // ADR-0031: the 24-hour witness deadline and the 12-month retention of MFA reset rows.
 startMfaResetExpiryScheduler(cancelTokenSigner((payload) => app.jwt.sign(payload)));
+// #2400: a family that is deleted after seven days.
+startFamilyDeletionWaitScheduler((payload) => app.jwt.sign(payload));
 // ADR-0032: single-logout records are pruned once the token they revoked could no longer be shown.
 startRevokedTokenPruneScheduler();
 // #760 redesign: re-push an un-acked ring command every 30 s so a locked/suspended iPhone keeps

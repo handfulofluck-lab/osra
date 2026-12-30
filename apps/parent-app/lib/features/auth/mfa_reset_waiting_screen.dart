@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:intl/intl.dart';
 
 import '../../api/mfa_reset_api.dart';
 import '../../api/mfa_reset_store.dart';
@@ -11,6 +10,7 @@ import '../../providers/mfa_reset_provider.dart';
 import '../../theme/app_tokens.dart';
 import '../../widgets/fitting_text.dart';
 import '../settings/mfa_enroll_screen.dart';
+import '../../widgets/time_entry.dart' show phoneDayAndClock;
 import 'mfa_reset_messages.dart';
 import 'mfa_reset_request_screen.dart';
 import 'mfa_reset_witness_screen.dart';
@@ -603,7 +603,7 @@ class _MfaResetWaitingScreenState extends ConsumerState<MfaResetWaitingScreen> {
   }
 
   String _format(BuildContext context, DateTime at) =>
-      DateFormat.yMMMd(context.localeName).add_Hm().format(at.toLocal());
+      phoneDayAndClock(context, at);
 }
 
 /// The end of the wait (ADR-0031 decision 5 → ADR-0023): the password, then
