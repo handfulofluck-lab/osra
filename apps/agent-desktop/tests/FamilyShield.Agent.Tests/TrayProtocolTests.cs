@@ -87,19 +87,29 @@ public sealed class TrayProtocolTests
             badProcess, new TrayMessage(TrayMessageKind.foreground_sample, Payload("{\"processName\":\"\"}")), TrayDirection.ToService));
     }
 
+    // Mutants: let the family's rules through to an account; accept a page that nobody knows, or a page from the tray.
     [Fact]
-    public async Task CurrentServerRuleFieldsSurviveWithoutWeakeningTheFrame()
+    public async Task ATrayHearsWhichPageIsDueAndNeverTheRules()
     {
-        const string rules = "{\"screenTime\":{\"dailyLimitMinutes\":45,\"schoolHoursStart\":\"08:00\",\"schoolHoursEnd\":\"15:00\",\"schoolDays\":[1,2,3,4,5]},\"appGroupRules\":[],\"socialMonitoring\":{},\"contactAllowlist\":[]}";
         await using var stream = new MemoryStream();
-        await TrayProtocol.WriteAsync(stream, new TrayMessage(TrayMessageKind.rules, Payload(rules)), TrayDirection.ToTray);
+        await TrayProtocol.WriteAsync(stream, TrayMessages.Page(PageDue.used_up), TrayDirection.ToTray);
         stream.Position = 0;
         var message = await TrayProtocol.ReadAsync(stream, TrayDirection.ToTray);
-        var screenTime = message.Payload!.Value.GetProperty("screenTime");
-        Assert.Equal(45, screenTime.GetProperty("dailyLimitMinutes").GetInt32());
-        Assert.Equal("08:00", screenTime.GetProperty("schoolHoursStart").GetString());
-        Assert.Equal("15:00", screenTime.GetProperty("schoolHoursEnd").GetString());
-        Assert.Equal(5, screenTime.GetProperty("schoolDays").GetArrayLength());
+        Assert.Equal("""{"due":"used_up"}""", message.Payload!.Value.GetRawText());
+
+        await Assert.ThrowsAsync<UnauthorizedAccessException>(() => TrayProtocol.WriteAsync(
+            new MemoryStream(), TrayMessages.Page(PageDue.none), TrayDirection.ToService));
+        foreach (var refused in new[]
+        {
+            "{\"kind\":\"rules\",\"payload\":{\"screenTime\":{\"dailyLimitMinutes\":45}}}",
+            "{\"kind\":\"page_due\",\"payload\":{\"due\":\"soon\"}}",
+            "{\"kind\":\"page_due\",\"payload\":{\"due\":2}}",
+            "{\"kind\":\"page_due\",\"payload\":{}}",
+        })
+        {
+            await using var frame = Frame(refused);
+            await Assert.ThrowsAsync<JsonException>(() => TrayProtocol.ReadAsync(frame, TrayDirection.ToTray));
+        }
     }
 
     [Fact]
@@ -118,6 +128,91 @@ public sealed class TrayProtocolTests
         await Assert.ThrowsAsync<JsonException>(() => TrayProtocol.ReadAsync(missing, TrayDirection.ToTray));
         await using var extra = Frame("{\"kind\":\"sos_result\",\"payload\":{\"accepted\":true,\"extra\":1}}");
         await Assert.ThrowsAsync<JsonException>(() => TrayProtocol.ReadAsync(extra, TrayDirection.ToTray));
+    }
+
+    // #1133. Mutants: allow a PIN towards the tray, or an answer towards the service; accept a missing or an extra field;
+    // accept an entry that is no PIN; accept "no_answer", which only the tray itself may say.
+    [Fact]
+    public async Task QuestionsAboutThePairingFileAreStrictAndGoOneWay()
+    {
+        const string id = "0123456789abcdef0123456789abcdef";
+        TrayMessage[] toService = [TrayMessages.PinCheck(id, "4821"), TrayMessages.Pair(id, "123456", "4821", administrator: true)];
+        TrayMessage[] toTray =
+        [
+            TrayMessages.State(paired: true, pinSet: false), TrayMessages.PinResult(id, PinAnswer.Right), TrayMessages.PinResult(id, new PinReply(PinAnswer.Wait, 5)),
+            TrayMessages.PairResult(id, new PairingAnswer(PairingStatus.failed, new string('x', 1000))),
+        ];
+        foreach (var (messages, there, back) in new[] { (toService, TrayDirection.ToService, TrayDirection.ToTray), (toTray, TrayDirection.ToTray, TrayDirection.ToService) })
+        {
+            foreach (var message in messages)
+            {
+                await using var stream = new MemoryStream();
+                await TrayProtocol.WriteAsync(stream, message, there);
+                stream.Position = 0;
+                Assert.Equal(message.Kind, (await TrayProtocol.ReadAsync(stream, there)).Kind);
+                await Assert.ThrowsAsync<UnauthorizedAccessException>(() => TrayProtocol.WriteAsync(new MemoryStream(), message, back));
+            }
+        }
+
+        string[] refusedByTheService =
+        [
+            "{\"kind\":\"pin_check\"}",
+            $"{{\"kind\":\"pin_check\",\"payload\":{{\"id\":\"{id}\"}}}}",
+            $"{{\"kind\":\"pin_check\",\"payload\":{{\"id\":\"{id}\",\"entered\":\"12\"}}}}",
+            $"{{\"kind\":\"pin_check\",\"payload\":{{\"id\":\"1\",\"entered\":\"4821\"}}}}",
+            $"{{\"kind\":\"pin_check\",\"payload\":{{\"id\":\"{id}\",\"entered\":\"4821\",\"extra\":1}}}}",
+            $"{{\"kind\":\"pair\",\"payload\":{{\"id\":\"{id}\",\"code\":\"123456\",\"entered\":\"4821\"}}}}",
+            $"{{\"kind\":\"pair\",\"payload\":{{\"id\":\"{id}\",\"code\":\"\",\"entered\":\"4821\",\"administrator\":true}}}}",
+        ];
+        foreach (var json in refusedByTheService)
+        {
+            await using var frame = Frame(json);
+            await Assert.ThrowsAnyAsync<Exception>(() => TrayProtocol.ReadAsync(frame, TrayDirection.ToService));
+        }
+        string[] refusedByTheTray =
+        [
+            "{\"kind\":\"state\",\"payload\":{\"paired\":true}}",
+            $"{{\"kind\":\"pin_result\",\"payload\":{{\"id\":\"{id}\"}}}}",
+            $"{{\"kind\":\"pin_result\",\"payload\":{{\"id\":\"{id}\",\"answer\":\"NoAnswer\",\"minutes\":0}}}}",
+            $"{{\"kind\":\"pin_result\",\"payload\":{{\"id\":\"{id}\",\"answer\":\"Right\",\"minutes\":5}}}}",
+            $"{{\"kind\":\"pin_result\",\"payload\":{{\"id\":\"{id}\",\"answer\":\"Wait\",\"minutes\":0}}}}",
+            $"{{\"kind\":\"pair_result\",\"payload\":{{\"id\":\"{id}\"}}}}",
+            $"{{\"kind\":\"pair_result\",\"payload\":{{\"id\":\"{id}\",\"status\":\"no_answer\"}}}}",
+        ];
+        foreach (var json in refusedByTheTray)
+        {
+            await using var frame = Frame(json);
+            await Assert.ThrowsAnyAsync<Exception>(() => TrayProtocol.ReadAsync(frame, TrayDirection.ToTray));
+        }
+    }
+
+    [Fact]
+    public async Task ChildAccountSidIsStrictAndOnlyFlowsToTheService()
+    {
+        const string sid = "S-1-5-21-1000-2000-3000-1001";
+        await using var stream = new MemoryStream();
+        var message = new TrayMessage(TrayMessageKind.child_account, Payload("{\"sid\":\"" + sid + "\"}"));
+        await TrayProtocol.WriteAsync(stream, message, TrayDirection.ToService);
+        stream.Position = 0;
+        var decoded = await TrayProtocol.ReadAsync(stream, TrayDirection.ToService);
+        Assert.Equal(TrayMessageKind.child_account, decoded.Kind);
+        Assert.Equal(sid, decoded.Payload!.Value.GetProperty("sid").GetString());
+
+        // Mutant: allowing the message toward the tray, accepting a non-SID, an extra field or no payload.
+        await Assert.ThrowsAsync<UnauthorizedAccessException>(() => TrayProtocol.WriteAsync(
+            new MemoryStream(), message, TrayDirection.ToTray));
+        await Assert.ThrowsAsync<InvalidDataException>(() => TrayProtocol.WriteAsync(new MemoryStream(),
+            new TrayMessage(TrayMessageKind.child_account, Payload("{\"sid\":\"not-a-sid\"}")), TrayDirection.ToService));
+        await Assert.ThrowsAsync<InvalidDataException>(() => TrayProtocol.WriteAsync(new MemoryStream(),
+            new TrayMessage(TrayMessageKind.child_account), TrayDirection.ToService));
+        await using var extra = Frame("{\"kind\":\"child_account\",\"payload\":{\"sid\":\"" + sid + "\",\"extra\":\"x\"}}");
+        await Assert.ThrowsAsync<JsonException>(() => TrayProtocol.ReadAsync(extra, TrayDirection.ToService));
+        await using var numeric = Frame("{\"kind\":\"child_account\",\"payload\":{\"sid\":123}}");
+        await Assert.ThrowsAsync<JsonException>(() => TrayProtocol.ReadAsync(numeric, TrayDirection.ToService));
+        await using var missing = Frame("{\"kind\":\"child_account\",\"payload\":{}}");
+        await Assert.ThrowsAsync<JsonException>(() => TrayProtocol.ReadAsync(missing, TrayDirection.ToService));
+        await using var nullSid = Frame("{\"kind\":\"child_account\",\"payload\":{\"sid\":null}}");
+        await Assert.ThrowsAsync<InvalidDataException>(() => TrayProtocol.ReadAsync(nullSid, TrayDirection.ToService));
     }
 
     [Fact]

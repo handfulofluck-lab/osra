@@ -4,7 +4,7 @@
     <string name="brand_header">OSRA</string>
     <string name="sos_tile_label">OSRA SOS</string>
     <string name="accessibility_service_label">Kebolehcapaian OSRA Kids</string>
-    <string name="accessibility_description">OSRA Kids menggunakan Kebolehcapaian untuk menyekat apl, menguatkuasakan had masa skrin, melindungi tetapannya sendiri, serta menyemak carian dan teks pada skrin dalam apl sembang, media sosial dan video, melainkan ibu bapa anda mematikannya.</string>
+    <string name="accessibility_description">OSRA Kids menggunakan Kebolehcapaian untuk menyekat apl dan halaman web, menguatkuasakan had masa skrin, melindungi tetapannya sendiri, menyemak carian, serta menyemak teks pada skrin dalam apl sembang, media sosial dan video, melainkan ibu bapa anda mematikan semakan tersebut.</string>
     <string name="device_admin_label">Kawalan ibu bapa OSRA Kids</string>
     <string name="device_admin_description">Membenarkan OSRA mengunci peranti dan menghalang apl daripada dinyahpasang tanpa PIN ibu bapa.</string>
     <string name="reset_code_title">Kod untuk ibu bapa anda</string>
@@ -15,6 +15,7 @@
     <string name="reset_code_instruction">Tunjukkan kepada mereka secara bersemuka. Jangan hantarkannya dan jangan bacakan semasa panggilan.</string>
     <string name="reset_code_safety">Jika sesiapa yang lain memintanya, katakan tidak dan beritahu orang dewasa yang anda percayai. OSRA tidak akan sekali-kali memintanya daripada anda.</string>
     <string name="reset_code_notification_text">Ketik untuk melihatnya. Tunjukkan hanya kepada ibu bapa anda secara bersemuka.</string>
+    <string name="pin_reset_notice">Ibu bapa anda telah menetapkan semula PIN</string>
     <string name="reset_code_close">Tutup</string>
     <string name="pair_intro">Gandingkan peranti ini dengan pelayan OSRA anda.</string>
     <string name="pair_server_label">URL pelayan</string>
@@ -139,6 +140,8 @@
     <string name="c05_grant_location_title">Lokasi</string>
     <string name="c05_grant_location_why">Membenarkan ibu bapa anda melihat lokasi telefon ini, walaupun semasa OSRA ditutup.</string>
     <string name="c05_grant_location_button">Benarkan lokasi sepanjang masa</string>
+    <string name="c05_grant_notifications_title">Pemberitahuan</string>
+    <string name="c05_grant_notifications_why">OSRA Kids boleh menunjukkan apabila perkongsian lokasi atau penapis web sedang aktif. Ia juga boleh memaklumkan anda apabila ibu bapa anda memulakan kiraan detik untuk mengunci skrin, menjawab permintaan masa tambahan anda atau menukar PIN ibu bapa.</string>
     <string name="c05_grant_private_dns_title">DNS Peribadi</string>
     <string name="c05_grant_private_dns_why">Pembekal DNS Peribadi memintas penapis web. Tetapkannya kepada Automatik atau Mati.</string>
     <string name="c05_grant_private_dns_button">Buka tetapan DNS Peribadi</string>
@@ -147,9 +150,6 @@
     <string name="c05_grant_battery_button">Benarkan penggunaan latar belakang</string>
     <string name="c05_grant_usb_title">Nyahpepijat USB</string>
     <string name="c05_grant_usb_button">Buka Pilihan pembangun</string>
-    <string name="c05_grant_notification_title">Akses pemberitahuan</string>
-    <string name="c05_grant_notification_why">Membenarkan OSRA menyemak mesej daripada apl sembang demi keselamatan.</string>
-    <string name="c05_grant_notification_button">Benarkan akses pemberitahuan</string>
     <string name="setup_protect_title">Lindungi peranti ini</string>
     <string name="setup_protect_body">Pada skrin seterusnya, ketik \"Aktifkan\" untuk memberi OSRA hak pentadbir peranti. Dengannya, apl ini tidak boleh dinyahpasang tanpa PIN ibu bapa dan ibu bapa anda boleh mengunci peranti dari jauh. Tanpanya, perlindungan hanyalah amaran sahaja.</string>
     <string name="setup_activate_admin">Aktifkan pentadbir peranti</string>
@@ -158,9 +158,6 @@
     <string name="setup_continue_without">Teruskan tanpa perlindungan</string>
     <string name="setup_complete_title">Persediaan selesai</string>
     <string name="setup_complete_body">Ejen kini memantau peranti ini.</string>
-    <string name="setup_call_sms_invite">Pilihan: benarkan OSRA menyemak panggilan dan SMS demi keselamatan</string>
-    <string name="setup_grant_call_sms">Benarkan panggilan dan SMS</string>
-    <string name="setup_call_sms_done">✓ Panggilan dan SMS: aktif</string>
     <string name="setup_open_status">Buka status</string>
     <string name="setup_checklist_first_title">Lengkapkan perlindungan peranti ini</string>
     <string name="setup_checklist_title">Senarai semak perlindungan</string>
@@ -170,7 +167,7 @@
     <string name="setup_done">Selesai</string>
     <string name="setup_recommended">Disyorkan</string>
     <string name="setup_grant_button">Benarkan %1$s</string>
-    <string name="setup_web_filter_missing">⚠️ Penapis web belum disediakan — benarkan VPN OSRA (ia hanya menapis alamat web pada telefon ini; tiada data meninggalkan peranti).</string>
+    <string name="setup_web_filter_missing">⚠️ Penapis web belum disediakan. Benarkan VPN OSRA, yang menapis alamat web pada telefon ini.</string>
     <string name="setup_web_filter_setup">Sediakan penapis web</string>
     <string name="setup_web_filter_connected">✓ Penapis web: bersambung (SafeSearch, laman disekat, henti sementara internet)</string>
     <string name="setup_web_filter_disconnected">⚠️ Penapis web: tidak bersambung</string>
@@ -192,11 +189,6 @@
     <string name="setup_error_unfinished">gandingan tidak selesai</string>
     <string name="onboarding_grant_accessibility_title">Perkhidmatan kebolehcapaian</string>
     <string name="onboarding_grant_accessibility_why">Menyekat apl, mengawal had masa, melindungi skrin nyahpasang, serta menyemak carian dan teks pada skrin dalam apl sembang, media sosial dan video, melainkan ibu bapa anda mematikannya. Tiada apa-apa yang dapat berfungsi tanpanya.</string>
-    <string name="restricted_settings_step_1">Ketik %1$s sekali. Android akan memaparkan \"Tetapan terhad\". Ketik OK.</string>
-    <string name="restricted_settings_open_app_info">Buka maklumat apl</string>
-    <string name="restricted_settings_step_2">Ketik ⋮ (kanan atas), kemudian \"Benarkan tetapan terhad\", lalu sahkan.</string>
-    <string name="restricted_settings_step_3">Kembali ke Kebolehcapaian dan hidupkan %1$s.</string>
-    <string name="restricted_settings_waiting">Menunggu %1$s dihidupkan…</string>
     <string name="onboarding_grant_usage_title">Akses penggunaan</string>
     <string name="onboarding_grant_usage_why">Mengira masa skrin bagi setiap apl supaya had harian dan laporan tepat.</string>
     <string name="onboarding_grant_overlay_title">Papar di atas apl lain</string>
@@ -213,8 +205,6 @@
     <string name="onboarding_grant_battery_why">Tanpanya telefon mungkin menghentikan ejen di latar belakang dan arahan tiba lewat.</string>
     <string name="onboarding_grant_usb_title">Nyahpepijat USB dimatikan</string>
     <string name="onboarding_grant_usb_why">Jika nyahpepijat USB dihidupkan, sesiapa yang mempunyai komputer boleh mengosongkan data OSRA pada telefon ini. Matikannya dalam Pilihan pembangun.</string>
-    <string name="onboarding_grant_notification_title">Akses pemberitahuan</string>
-    <string name="onboarding_grant_notification_why">Membaca pemberitahuan daripada apl yang dipantau untuk imbasan keselamatan.</string>
     <string name="onboarding_progress">%1$s daripada %2$s langkah selesai</string>
     <string name="onboarding_progress_complete">Semua selesai. Telefon anda dilindungi.</string>
     <string name="onboarding_capture_screen_only">Binaan ini hanya merakam mesej daripada skrin.</string>
@@ -233,6 +223,7 @@
     <string name="pin_gate_reason_ring">Menghentikan deringan memerlukan PIN ibu bapa anda.</string>
     <string name="pin_gate_reason_settings">Menukar tetapan ini memerlukan PIN ibu bapa anda.\nIbu bapa anda telah dimaklumkan.</string>
     <string name="pin_gate_reason_parent_settings">Membuka tetapan ibu bapa memerlukan PIN ibu bapa anda.</string>
+    <string name="pin_gate_reason_already_set">PIN ibu bapa telah ditetapkan dalam apl OSRA. Masukkan PIN itu.</string>
     <string name="ring_title">🔔 Ibu bapa anda sedang menderingkan telefon ini</string>
     <string name="ring_body">Ia terus berdering sehingga ibu bapa menghentikannya.</string>
     <string name="ring_stop">Hentikan deringan (PIN ibu bapa)</string>
@@ -267,6 +258,10 @@
     <string name="location_status_active">✓ Penjejakan lokasi: Aktif</string>
     <string name="location_action_grant">Berikan kebenaran lokasi</string>
     <string name="location_action_allow_all_time">Benarkan lokasi sepanjang masa</string>
+    <string name="location_status_approximate">⚠️ Lokasi: anggaran sahaja. Kesan Lokasi memaparkan kawasan yang luas, dan amaran untuk tempat disimpan mungkin salah atau tidak diterima.</string>
+    <string name="location_action_precise">Benarkan lokasi tepat</string>
+    <string name="location_approximate_why">Telefon ini kini hanya berkongsi lokasi anggarannya. Ibu bapa anda melihat kawasan yang luas, dan amaran untuk tempat disimpan mungkin salah atau tidak diterima. Untuk berkongsi tempat yang sebenar, benarkan lokasi tepat.</string>
+    <string name="location_approximate_keep">Kekalkan lokasi anggaran</string>
     <string name="location_action_start">Mulakan perkhidmatan lokasi</string>
     <string name="notification_channel_commands">Arahan ibu bapa</string>
     <string name="notification_wind_down_title">Masa skrin hampir tamat</string>
@@ -278,7 +273,7 @@
     <string name="notification_content_filter_active">Penapis kandungan aktif</string>
     <string name="lock_locked_title">Peranti ini dikunci oleh ibu bapa anda</string>
     <string name="lock_locked_body">Ia akan dibuka kunci apabila ibu bapa anda membenarkannya.</string>
-    <string name="lock_paused_internet_title">Internet dihentikan sementara oleh ibu bapa anda</string>
+    <string name="lock_paused_internet_title">Internet dijeda ibu bapa anda</string>
     <string name="lock_paused_internet_body">Apl pembelajaran masih berfungsi.</string>
     <string name="miui_popup_confirm_hint">Telefon ini tidak melaporkan sama ada tetingkap timbul latar belakang dan skrin kunci dibenarkan. Buka Kebenaran lain, hidupkan \"Papar tetingkap timbul semasa berjalan di latar belakang\" dan \"Papar pada Skrin kunci\", kemudian sahkan di bawah.</string>
     <string name="miui_popup_confirm_button">Saya telah menghidupkan kedua-duanya</string>
@@ -298,7 +293,7 @@
     <string name="overlay_part2_title">Tetingkap timbul latar belakang dan skrin kunci</string>
     <string name="overlay_part2_why">Papar di atas apl lain sudah dihidupkan. Kini benarkan tetingkap timbul latar belakang dan Papar pada Skrin kunci supaya skrin OSRA dapat dipaparkan walaupun telefon dikunci.</string>
     <string name="overlay_part2_button">Benarkan tetingkap timbul dan skrin kunci</string>
-    <string name="notification_paused_internet_body">Apl luar talian masih berfungsi semasa internet dihentikan sementara.</string>
+    <string name="notification_paused_internet_body">Apl luar talian dan apl yang sentiasa dibenarkan oleh ibu bapa anda masih berfungsi.</string>
     <string name="lock_always_allowed_heading">Sentiasa dibenarkan</string>
     <string name="lock_emergency_call">Panggilan kecemasan</string>
     <string name="c02_paused_title">%1$s dihentikan sementara</string>
@@ -392,6 +387,8 @@
     <string name="c01_transparency_safety">Amaran keselamatan apabila ditetapkan oleh %1$s</string>
     <string name="c01_open_device_setup">Persediaan &amp; status peranti</string>
     <string name="c01_activity_empty">Belum ada aktiviti apl direkodkan hari ini.</string>
+    <string name="c01_activity_own_app">OSRA Kids</string>
+    <string name="c01_activity_other_apps">Apl lain</string>
     <string name="c01_close">Tutup</string>
     <string name="c01_request_failed">Permintaan anda tidak dapat dihantar buat masa ini. Semak sambungan anda dan cuba lagi.</string>
     <string name="c01_hours_and_minutes">%1$s %2$s</string>
@@ -423,9 +420,6 @@
     <string name="c03_sent_to_line">Dihantar kepada %1$s · %2$s</string>
     <string name="c03_no_daily_limit">Tiada had masa skrin harian aktif buat masa ini.</string>
     <string name="c03_footer_honest">Anda akan melihat jawapannya dalam Permintaan. Satu permintaan pada satu masa.</string>
-    <string name="onboarding_grant_updates_title">Benarkan OSRA memasang kemas kininya</string>
-    <string name="onboarding_grant_updates_why">Pastikan apl anak ini sentiasa terkini tanpa memuat turun setiap versi sendiri.</string>
-    <string name="onboarding_grant_updates_button">Buka tetapan</string>
     <string name="c01_parent_settings">Tetapan ibu bapa</string>
     <string name="c01_parent_settings_subtitle">Gandingkan semula atau alih keluar perlindungan (PIN ibu bapa)</string>
     <string name="c01_finish_setup_title">Selesaikan persediaan</string>
@@ -497,6 +491,8 @@
     <string name="pin_error_digits_only">PIN hanya boleh mengandungi digit.</string>
     <string name="pin_error_same_digit">Pilih PIN yang tidak semuanya digit yang sama.</string>
     <string name="pin_error_weak">Pilih PIN yang sukar diteka.</string>
+    <string name="battery_list_hint">Senarai apl akan dibuka. Pilih \"Semua apl\" di bahagian atas, ketik OSRA Kids, pilih \"Jangan optimumkan\", kemudian ketik \"Selesai\".</string>
+    <string name="battery_list_hint_samsung">Senarai apl akan dibuka. Pilih \"Semua\" di bahagian atas, cari OSRA Kids, kemudian matikan suis di sebelahnya.</string>
     <string name="oem_hint_samsung_battery">Samsung: Tetapan › Bateri › Had penggunaan latar belakang → tambah \"OSRA Kids\" ke senarai apl yang tidak pernah ditidurkan, dan matikan \"Tidurkan apl yang tidak diguna\".</string>
     <string name="oem_hint_samsung_accessibility">Samsung: Tetapan › Kebolehcapaian › Apl dipasang › \"OSRA Kids\" → Hidup. Jika dimatikan sendiri, tambah \"OSRA Kids\" ke senarai apl yang tidak pernah ditidurkan (Tetapan › Bateri › Had penggunaan latar belakang).</string>
     <string name="oem_hint_huawei_battery">Huawei: buka tetapan pelancaran apl dalam bateri bagi \"OSRA Kids\", matikan pengurusan automatik, dan benarkan pelancaran automatik, pelancaran sekunder serta berjalan di latar belakang.</string>

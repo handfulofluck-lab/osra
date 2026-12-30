@@ -7,6 +7,7 @@ import { raiseAlert } from "./alerts.js";
 import { notifyParentsOfAlert } from "./push/notify.js";
 import { keepMostSerious } from "./concernTypes.js";
 import {
+  cleanName,
   findRepeated,
   personNoticesKey,
   readPersonNotices,
@@ -492,6 +493,42 @@ end
 return 0
 `;
 
+export function normalizeSenderIsService(raw: unknown): boolean | null {
+  return typeof raw === "boolean" ? raw : null;
+}
+
+/** When a message was written by its app's own time, or, when only that is known, when the phone read it. */
+export interface MessageTime {
+  at: string;
+  kind: "written" | "read";
+}
+
+/** The time of a stored message for its parent, or undefined when the phone gave none. */
+export function messageTimeOf(event: { writtenAt?: Date | null; capturedAt?: Date | null } | null | undefined): MessageTime | undefined {
+  if (event?.writtenAt) return { at: event.writtenAt.toISOString(), kind: "written" };
+  if (event?.capturedAt) return { at: event.capturedAt.toISOString(), kind: "read" };
+  return undefined;
+}
+
+export function parseMessageTime(raw: unknown): MessageTime | undefined {
+  const m = raw as Partial<MessageTime> | null | undefined;
+  if (typeof m?.at !== "string" || !Number.isFinite(Date.parse(m.at)) || (m.kind !== "written" && m.kind !== "read")) return undefined;
+  return { at: new Date(m.at).toISOString(), kind: m.kind };
+}
+
+/**
+ * The time of the newest message of an alert, by the messages' own times and not by the order they arrived in: a phone
+ * that was offline sends old ones late. Undefined as soon as one message has no time, because then nobody knows.
+ */
+export function newestMessageTime(times: Array<MessageTime | undefined>): MessageTime | undefined {
+  let newest = times[0];
+  for (const time of times) {
+    if (!time || !newest) return undefined;
+    if (time.at > newest.at) newest = time;
+  }
+  return newest;
+}
+
 export interface DeferredSocialObservation {
   /** Opaque per-observation id for idempotent replay across post-commit crashes (zero PII). */
   id?: string;
@@ -502,7 +539,11 @@ export interface DeferredSocialObservation {
   observedAt: string;
   sourceEventId?: string;
   flaggedDirection?: SocialDirection | null;
+  /** #1575: boolean reported from raw Full SMS sender address, or null when absent. */
+  senderIsService?: boolean | null;
   attribution?: Record<string, unknown>;
+  /** When the message was written, or when the phone read it. Absent when neither is known. */
+  message?: MessageTime;
   /** ADR-0091: these words were told in the last ten minutes. "louder" when this read is more serious than that. */
   repeat?: "same" | "louder";
 }
@@ -522,9 +563,11 @@ function parseDeferredObservation(raw: unknown): DeferredSocialObservation | nul
       observedAt: parsed.observedAt,
       ...(typeof parsed.sourceEventId === "string" ? { sourceEventId: parsed.sourceEventId } : {}),
       flaggedDirection: normalizeSocialDirection(parsed.flaggedDirection),
+      senderIsService: normalizeSenderIsService(parsed.senderIsService),
       ...(parsed.attribution && typeof parsed.attribution === "object" && !Array.isArray(parsed.attribution)
         ? { attribution: parsed.attribution as Record<string, unknown> }
         : {}),
+      ...(parseMessageTime(parsed.message) ? { message: parseMessageTime(parsed.message) } : {}),
       ...(parsed.repeat === "same" || parsed.repeat === "louder" ? { repeat: parsed.repeat } : {}),
     };
   } catch {
@@ -621,6 +664,8 @@ export interface RecordFlaggedSocialAlertInput {
   concernTypes: string[];
   /** Separate uncertain chats from the certain contact's alert window; scanning still proceeds. */
   contactUncertain?: boolean;
+  /** #1575: boolean reported from raw Full SMS sender address, or null/undefined when absent. */
+  senderIsService?: boolean | null;
   /** #1642: true when captured from a second app copy (Samsung Dual Messenger / Xiaomi Dual Apps). */
   secondCopy?: boolean;
   /** #1798: capture source (`screen`, `notification`, `sms`, `watch`, `video`, `browse`, ...). */
@@ -628,6 +673,8 @@ export interface RecordFlaggedSocialAlertInput {
   /** #1798: explicit override for content vs chat message wording. */
   contentKind?: SocialAlertContentKind;
   attribution?: Record<string, unknown>;
+  /** When the message was written or read, for the parent. */
+  message?: MessageTime;
   now?: Date;
   /** Optional override for how long a concurrent replica polls `__pending__` before deferring via Redis. */
   pendingWaitMs?: number;
@@ -661,6 +708,11 @@ interface ApplyContext {
   redis: ReturnType<typeof getRedis>;
   /** #1061: push after every applied observation instead of waiting for the window summary. */
   pushEveryMessage?: boolean;
+  /**
+   * ADR-0096: the line is only shown. The alert may be days old, so its ten minutes and the person's places stay as they
+   * are. [onlyUnread]: not when a parent reviewed the alert in the meantime.
+   */
+  shownOnly?: { onlyUnread: boolean };
 }
 
 async function applyObservationsToAlert(
@@ -685,13 +737,14 @@ async function applyObservationsToAlert(
   const personKey = personNoticesKey({
     childId: existing.childId ?? "", appName: ctx.appName, secondCopy: ctx.secondCopy === true, contact: ctx.contact,
   }, getContactKeySalt());
-  const person = await readPersonNotices(ctx.redis, personKey, ctx.nowMs);
+  const person = ctx.shownOnly ? null : await readPersonNotices(ctx.redis, personKey, ctx.nowMs);
   let personChanged = false;
   let windowMoved = false;
   let noticesLeft = 0;
   const placeForNewPerson = () => (place ??= takeSocialPushBudget(ctx.redis, existing.childId ?? "", ctx.appName));
 
   for (let casAttempt = 0; casAttempt < 6; casAttempt += 1) {
+    if (ctx.shownOnly?.onlyUnread && current.acknowledged) break;
     const existingMetaObj = (current.metadata && typeof current.metadata === "object" && !Array.isArray(current.metadata)
       ? current.metadata
       : {}) as Record<string, unknown>;
@@ -732,8 +785,11 @@ async function applyObservationsToAlert(
     let latestSourceAt = existingMeta?.latestAt ?? "";
     // Missing or mixed direction remains unknown even as the window receives more scans.
     let flaggedDirection = normalizeSocialDirection(existingMetaObj.flaggedDirection);
+    // #1575: missing or mixed service classification fails safe to null (never wrongly hides block/advice).
+    let senderIsService = normalizeSenderIsService(existingMetaObj.senderIsService);
     for (const obs of unapplied) {
       if (flaggedDirection !== obs.flaggedDirection) flaggedDirection = null;
+      if (senderIsService !== normalizeSenderIsService(obs.senderIsService)) senderIsService = null;
       if (SOCIAL_SEVERITY_RANK[obs.severity] > SOCIAL_SEVERITY_RANK[highestIncomingSeverity]) {
         highestIncomingSeverity = obs.severity;
       }
@@ -836,7 +892,12 @@ async function applyObservationsToAlert(
       concernTypes: mergedConcerns,
       flaggedCount: nextCount,
       flaggedDirection,
+      ...(senderIsService !== null ? { senderIsService } : {}),
       latestAt: effectiveLatestAt,
+      // A line that was perhaps read before is no newer message (ADR-0096).
+      ...(ctx.shownOnly || !existingMetaObj.newestMessage ? {} : {
+        newestMessage: newestMessageTime([parseMessageTime(existingMetaObj.newestMessage), ...unapplied.map((o) => o.message)]) ?? null,
+      }),
       ...(latestSourceEventId ? { latestSourceEventId } : {}),
       ...(nextSourceEventIds.length > 0 ? { sourceEventIds: nextSourceEventIds } : {}),
       windowStartedAt: effectiveWindowStart,
@@ -856,8 +917,12 @@ async function applyObservationsToAlert(
       ...(ctx.secondCopy ? { secondCopy: true } : {}),
       ...(nextAppliedIds.length > 0 ? { appliedDeferredIds: nextAppliedIds } : {}),
       ...(mergedAttribution ? { providerOutcomes: mergedAttribution } : {}),
+      ...(ctx.shownOnly ? { maybeRepeatEventIds: maybeRepeatEventIds(existingMetaObj, unapplied.map((o) => o.sourceEventId)) } : {}),
       ...(delivery ? { ...delivery, ...addEventNotices(existingMetaObj, announced, delivery) } : {}),
     };
+    if (senderIsService === null) {
+      delete nextMetadata.senderIsService;
+    }
 
     const displayApp = socialAlertDisplayApp(ctx.appName, ctx.secondCopy === true);
     const nextBody = formatSocialAlertBody({
@@ -1012,6 +1077,118 @@ export async function replayDeferredSocialObservations(
   return result.updatedAlert ?? alert;
 }
 
+/** The lines of an alert that may be a message it already has (ADR-0096). IDs only, the last 25. */
+function maybeRepeatEventIds(metadata: Record<string, unknown>, added: Array<string | undefined> = []): string[] {
+  const before = Array.isArray(metadata.maybeRepeatEventIds) ? metadata.maybeRepeatEventIds : [];
+  return [...new Set([...before, ...added])]
+    .filter((id): id is string => typeof id === "string" && id.length > 0)
+    .slice(-MAX_GROUPED_SOURCE_EVENT_IDS);
+}
+
+/** ADR-0096: how long a message that is read again counts as "may be the same one". Karim's choice of 26 December 2026. */
+export const LATE_READ_MS = 48 * 60 * 60_000;
+
+/** Two uploads take different time to arrive, so the times worked out from them can be a little apart. */
+const LATE_READ_SLACK_MS = 60_000;
+
+export interface LateReadInput {
+  childId: string;
+  familyId: string;
+  sourceEventId: string;
+  childName?: string | null;
+  appName: string;
+  contact: string;
+  secondCopy?: boolean;
+  /** `templateHash` of the words. */
+  templateHash: string;
+  /** When the phone read this line, if it said so. */
+  capturedAt?: Date | null;
+  /** The line is at most this old. */
+  maybeReadWithinMs: number;
+  flaggedDirection?: SocialDirection | null;
+  severity: SocialSeverity;
+  concernTypes: string[];
+  attribution?: Record<string, unknown>;
+  now?: Date;
+}
+
+/**
+ * ADR-0096 (#1430): the phone may have read this line of an open chat before. It goes into the alert that has the first one, unread and without a notification. The phone's word is not enough: the server looks for
+ * the first message and its alert itself. Returns false when it doesn't find them, when this read is more
+ * serious, or when it is critical and a parent has reviewed that alert. Then the message notifies like any other.
+ */
+export async function showLateRead(input: LateReadInput): Promise<boolean> {
+  const now = input.now ?? new Date();
+  const name = cleanName(input.contact);
+  if (!name || !input.templateHash) return false;
+  const readAt = input.capturedAt?.getTime() ?? now.getTime();
+  const oldest = Math.max(readAt - LATE_READ_MS, now.getTime() - input.maybeReadWithinMs - LATE_READ_SLACK_MS);
+  // A message is stored after it is read, so this finds every candidate. What counts is when it was read: a message that
+  // waited on the phone is older than its row.
+  const events = await prisma.socialEvent.findMany({
+    where: {
+      childId: input.childId,
+      app: input.appName,
+      templateHash: input.templateHash,
+      id: { not: input.sourceEventId },
+      createdAt: { gte: new Date(oldest) },
+    },
+    select: { id: true, contact: true, severity: true, direction: true, createdAt: true, capturedAt: true },
+    orderBy: { createdAt: "desc" },
+    take: 25,
+  });
+  for (const event of events) {
+    if ((event.capturedAt ?? event.createdAt).getTime() < oldest) continue;
+    // Both times are known, and the other message was read later than this one: it can't be the one read before.
+    if (input.capturedAt && event.capturedAt && event.capturedAt.getTime() > readAt + LATE_READ_SLACK_MS) continue;
+    if (cleanName(event.contact) !== name) continue;
+    // The name is the chat's, so both sides have the same one. The child's own words are not the contact's message.
+    const [writer, before] = [normalizeSocialDirection(input.flaggedDirection), normalizeSocialDirection(event.direction)];
+    if (writer && before && writer !== before) continue;
+    if (SOCIAL_SEVERITY_RANK[input.severity] > SOCIAL_SEVERITY_RANK[normalizeSocialSeverity(event.severity)]) continue;
+    const [alert] = await prisma.$queryRaw<Alert[]>`
+      SELECT * FROM "Alert"
+      WHERE "childId" = ${input.childId} AND "lastActivityAt" >= ${new Date(event.createdAt.getTime() - LATE_READ_SLACK_MS)}
+        AND "category" IN ('social_concern', 'gaming_chat') AND NOT "heldDuringSetup"
+        AND "metadata"->'sourceEventIds' @> ${JSON.stringify([event.id])}::jsonb
+      ORDER BY "createdAt" DESC LIMIT 1`;
+    const metadata = (alert?.metadata ?? {}) as Record<string, unknown>;
+    const window = parseSocialWindowMetadata(metadata);
+    if (!alert || !window || (window.secondCopy === true) !== (input.secondCopy === true)) continue;
+    // A line that was itself only shown told nobody.
+    if (maybeRepeatEventIds(metadata).includes(event.id)) continue;
+    const onlyUnread = input.severity === "critical";
+    const throttleKey = `social:alert:${input.childId}:${window.app.trim().toLowerCase()}:${window.contactKey}`;
+    const result = await withThrottleKeyLock(throttleKey, () => applyObservationsToAlert(alert, null, [{
+      id: input.sourceEventId,
+      sourceEventId: input.sourceEventId,
+      severity: input.severity,
+      concernTypes: input.concernTypes,
+      observedAt: now.toISOString(),
+      flaggedDirection: normalizeSocialDirection(input.flaggedDirection),
+      ...(input.attribution && Object.keys(input.attribution).length > 0 ? { attribution: input.attribution } : {}),
+      repeat: "same",
+    }], {
+      familyId: input.familyId,
+      childName: input.childName,
+      appName: window.app,
+      contact: window.contact,
+      contactKey: window.contactKey,
+      secondCopy: window.secondCopy === true,
+      ...(window.source ? { source: window.source } : {}),
+      ...(window.contentKind ? { contentKind: window.contentKind } : {}),
+      throttleKey,
+      nowMs: now.getTime(),
+      nowIso: now.toISOString(),
+      windowEndsAtIso: window.windowEndsAt,
+      redis: getRedis(),
+      shownOnly: { onlyUnread },
+    }));
+    return result.committed;
+  }
+  return false;
+}
+
 /**
  * Record a flagged social scan against its per-contact 10-minute alert window (#1029).
  *
@@ -1036,6 +1213,7 @@ export async function recordFlaggedSocialAlert(
   const { childId, familyId, sourceEventId, childName, deviceId, appName, category, severity, concernTypes, attribution } = input;
   const contact = input.contact.trim();
   const flaggedDirection = normalizeSocialDirection(input.flaggedDirection);
+  const senderIsService = normalizeSenderIsService(input.senderIsService);
   const secondCopy = input.secondCopy === true;
   const contactKey = socialContactKey(childId, contact, process.env, input.contactUncertain === true, secondCopy);
   const throttleKey = socialAlertThrottleKey(childId, appName, contact, process.env, input.contactUncertain === true, secondCopy);
@@ -1060,7 +1238,9 @@ export async function recordFlaggedSocialAlert(
       concernTypes,
       observedAt: nowIso,
       flaggedDirection,
+      senderIsService,
       ...(sourceEventId ? { sourceEventId } : {}),
+      ...(input.message ? { message: input.message } : {}),
       ...(attribution && Object.keys(attribution).length > 0 ? { attribution } : {}),
       ...(repeat ? { repeat } : {}),
     };
@@ -1133,12 +1313,14 @@ export async function recordFlaggedSocialAlert(
               contentKind,
               ...(input.source ? { source: input.source } : {}),
               ...(input.contactUncertain === true && { contactUncertain: true }),
+              ...(senderIsService !== null && { senderIsService }),
               ...(secondCopy && { secondCopy: true }),
               windowClaimId: claimId,
               concernTypes,
               flaggedCount: 1,
               flaggedDirection,
               latestAt: nowIso,
+              ...(input.message ? { newestMessage: input.message } : {}),
               // The alert link stays on its original event while feedback follows the latest event;
               // #1349 also keeps the authoritative list of grouped event IDs for compact detail display.
               ...(sourceEventId
@@ -1394,6 +1576,7 @@ export async function recordFlaggedSocialAlert(
       flaggedDirection,
       repeat,
       ...(sourceEventId ? { sourceEventId } : {}),
+      ...(input.message ? { message: input.message } : {}),
       ...(attribution && Object.keys(attribution).length > 0 ? { attribution } : {}),
     }], {
       familyId,

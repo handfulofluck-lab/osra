@@ -17,14 +17,17 @@ import '../../providers/family_provider.dart';
 import '../../push/app_read_alerts.dart';
 import '../../theme/app_tokens.dart';
 import '../../widgets/time_entry.dart';
+import '../../widgets/english_text.dart';
 import '../../widgets/error_retry_view.dart';
-import '../children/child_detail_screen.dart' show AlertTile;
+import '../children/child_detail_screen.dart' show AlertTile, visibleBlockedSiteForTile;
 import '../settings/notification_levels_screen.dart' show NotificationLevelsScreen;
 import '../social/social_screen.dart' show socialAppLabel;
 import 'alert_detail_screen.dart';
 import 'alerts_overflow_menu.dart';
 import 'alerts_screen.dart' show AlertsScreen, mergeAlertsInPlace;
 import 'app_alert_presentation.dart';
+import 'blocked_attempt_text.dart';
+import 'late_crossing_text.dart';
 import 'suggestive_site_action.dart';
 
 /// Feature flag for P-14 Alerts list (#1231).
@@ -829,9 +832,19 @@ class _P14AlertRowCard extends ConsumerWidget {
       );
     }
 
+    final blockedAttemptLine = blockedAttemptCountLine(context, alert);
     final groupCount = p14GroupCount(alert);
+    final isGroupedBlockedSite = alert.category == 'web_threat' &&
+        (blockedAttemptLine != null || (groupCount > 1 && latestClock != null));
+    // #2519 (UI/UX 8182778483): on a grouped blocked-site card (2+ tries), show the canonical
+    // site on its own line under the title above the count line; for 1 try the sentence already
+    // carries the name, and withheld/deleted/off names stay hidden via visibleBlockedSiteForTile.
+    final blockedSiteLine =
+        isGroupedBlockedSite ? visibleBlockedSiteForTile(alert) : null;
     String? subtitle;
-    if (groupCount > 1 && latestClock != null) {
+    if (blockedAttemptLine != null) {
+      subtitle = blockedAttemptLine;
+    } else if (groupCount > 1 && latestClock != null) {
       subtitle = l10n.p14GroupedCount(groupCount, latestClock!);
     } else if (isAppBlocked) {
       subtitle = appAlertBody(
@@ -844,12 +857,13 @@ class _P14AlertRowCard extends ConsumerWidget {
         alert,
         l10n: l10n,
         localeName: context.localeName,
+        use24Hour: MediaQuery.alwaysUse24HourFormatOf(context),
         now: now,
         childName: childName,
         viewerIsOwner:
             ref.watch(familyProvider).valueOrNull?.parent.role == 'owner',
       );
-      if (body.isNotEmpty) subtitle = body;
+      if (body.isNotEmpty) subtitle = withCrossingTime(context, alert, body, now: now);
     }
 
     final level = p14LevelForSeverity(alert.severity);
@@ -894,11 +908,13 @@ class _P14AlertRowCard extends ConsumerWidget {
                           ),
                           const SizedBox(width: 5),
                         ],
-                        Text(
-                          levelLabel,
-                          style: theme.textTheme.labelSmall?.copyWith(
-                            color: levelColor,
-                            fontWeight: FontWeight.w700,
+                        Flexible(
+                          child: Text(
+                            levelLabel,
+                            style: theme.textTheme.labelSmall?.copyWith(
+                              color: levelColor,
+                              fontWeight: FontWeight.w700,
+                            ),
                           ),
                         ),
                       ],
@@ -949,17 +965,33 @@ class _P14AlertRowCard extends ConsumerWidget {
                         fontWeight: unreviewed ? FontWeight.w700 : FontWeight.w600,
                       ),
               ),
-              if (subtitle != null && subtitle.isNotEmpty) ...[
-                const SizedBox(height: 4),
+              if (blockedSiteLine != null) ...[
+                const SizedBox(height: 2),
                 Text(
-                  subtitle,
-                  // Same rule as AlertTile: only the ring line keeps its two-line limit.
-                  maxLines: alert.category == 'ring' ? 2 : null,
-                  overflow: alert.category == 'ring' ? TextOverflow.ellipsis : null,
+                  blockedSiteLine,
+                  key: ValueKey('p14-blocked-site-${alert.id}'),
                   style: theme.textTheme.bodyMedium?.copyWith(
-                    color: theme.colorScheme.onSurfaceVariant,
+                    fontWeight: FontWeight.w500,
                   ),
                 ),
+              ],
+              if (subtitle != null && subtitle.isNotEmpty) ...[
+                const SizedBox(height: 4),
+                if (isAlertTextOnlyInEnglish(alert, subtitle, context.localeName))
+                  EnglishText(
+                    subtitle,
+                    style: theme.textTheme.bodyMedium?.copyWith(color: theme.colorScheme.onSurfaceVariant),
+                  )
+                else
+                  Text(
+                    subtitle,
+                    // Same rule as AlertTile: only the ring line keeps its two-line limit.
+                    maxLines: alert.category == 'ring' ? 2 : null,
+                    overflow: alert.category == 'ring' ? TextOverflow.ellipsis : null,
+                    style: theme.textTheme.bodyMedium?.copyWith(
+                      color: theme.colorScheme.onSurfaceVariant,
+                    ),
+                  ),
               ],
               if (suggestiveSiteDomain(alert) != null)
                 Padding(
