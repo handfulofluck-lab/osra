@@ -550,6 +550,7 @@ function selftest() {
   const cases = [
     ["a previous red report in the jobs list is not a test failure", recorded(), "green"],
     ["a real job even with the same name", recorded({ html_url: "https://github.com/o/r/actions/runs/1/job/77" }), "red"],
+    ["a real job whose check has the same address", recorded({ html_url: "https://github.com/o/r/actions/runs/1/job/77" }, { ...check, html_url: "https://github.com/o/r/actions/runs/1/job/77" }), "red"],
     ["a runner is never the report", recorded({ runner_id: 9 }), "red"],
     ["an entry with a step is never the report", recorded({ steps: [{}] }), "red"],
     ["no check receipt", recorded({}, null), "red"],
