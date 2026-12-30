@@ -215,9 +215,19 @@ function Get-CountedPins {
     }
     return 'none written'
 }
+# After another program had the front, the page asks for the PIN again, at most three times in a row.
+function Send-Pin([string]$Pin) {
+    foreach ($round in 1..4) {
+        $null = Ask "type 120 $(ConvertTo-Keys $Pin) 0D"
+        Start-Sleep -Milliseconds 300
+        $words = try { (Get-Front).words } catch { '' } # between two desktops
+        if ($words -notlike '*type the PIN again*') { return }
+        Write-Host "  entry ${round}: the page asked for the PIN again"
+    }
+}
 function Unlock([string]$When) {
     Assert-Ok "${When}: the PIN field can be typed into" (Wait-Until 10 { (Test-Page) -and (Get-Front).words -notlike '*type the PIN again*' })
-    $null = Ask "type 120 $(ConvertTo-Keys $digits) 0D"
+    Send-Pin $digits
     $took = (Ask 'until Default 10').took
     Assert-Ok "${When}: the right PIN leads to the ordinary desktop ($took ms)" ($took -ge 0)
     Assert-Ok "${When}: the page and its helper have ended" (Wait-Until 10 { @(Get-Pages).Count -eq 0 -and @(Get-Helpers).Count -eq 0 })
@@ -291,8 +301,24 @@ try {
     # Mutant: close the tray's page. It is the way back.
     Assert-Ok "the tray's page is there on the ordinary desktop" (Wait-Until 20 { @((Ask 'on Default').windows | Where-Object { $_.program -eq 'OSRA' -and @($_.fields).Count -eq 1 }).Count -ge 1 })
     # Mutant: leave the error windows of Windows in front.
-    Assert-Ok 'the check itself: an error box comes on our desktop' (Ask 'box 12').came
-    Assert-Page 'with that box' 5
+    # Twenty that were in front. Mutant: take the helper's part out.
+    $counted = 0; $slow = 0; $times = @()
+    foreach ($try in 1..30) {
+        $box = Ask 'box 12'
+        if (-not $box.came) { continue }
+        if (-not $box.had) { Write-Host "  box ${try}: not counted ($($box.seen -join ', '))"; continue }
+        $counted++; $times += $box.back
+        if ($box.back -lt 0 -or $box.back -gt 5000) { $slow++; Write-Host "  box ${try}: $($box.back) ms; $($box.seen -join ', ')" }
+        if ($counted -eq 1) { Assert-Page 'with the first box' 5 }
+        if ($counted -eq 20) { break }
+    }
+    Write-Host "  the page was in front again after (ms): $($times -join ', ')"
+    Assert-Ok "the check itself: twenty error boxes came to the front of our desktop ($counted)" ($counted -eq 20)
+    Assert-Ok "and each time the page was in front again within 5 seconds ($slow not)" ($counted -gt 0 -and $slow -eq 0)
+    # The helper writes only what lasted, or once a minute.
+    Get-WinEvent -FilterHashtable @{ LogName = 'Application'; Level = 3 } -MaxEvents 60 -ErrorAction SilentlyContinue | Where-Object Message -like '*Lock page front:*' |
+        Sort-Object TimeCreated | ForEach-Object { Write-Host "  $(($_.Message -split "`n" | Where-Object { $_ -like '*Lock page front:*' }) -join ' ')" }
+    Assert-Page 'with the last box' 5
     $about = Ask "program $page"
     Assert-Ok "the page runs as the person, without an administrator's rights and without those of assistive programs ($($about.user), $($about.mark))" (
         $about.user -like "*\$env:USERNAME" -and -not $about.administrator -and -not $about.assistive -and $about.mark -eq 'S-1-16-12288')
@@ -330,7 +356,7 @@ try {
     $got = @(Get-Content $heard | Where-Object { $_ -ne 'ready' }).Count
     Assert-Ok "20 digits typed on the page: $($field.Length) reach the field, and a listener on the ordinary desktop gets $got" ($field.Length -eq 20 -and $got -eq 0)
     $null = Ask "type 40 $(('08 ' * 20).Trim())"
-    $null = Ask "type 120 $(ConvertTo-Keys $wrong) 0D"
+    Send-Pin $wrong
     Assert-Ok 'a wrong PIN empties the field, and the page stays' ((Wait-Until 20 { [string]@((Get-Front).fields)[0] -eq '' }) -and (Test-Page))
     # Another resolution while the page is on its own desktop. Mutants: read the size of the screen only once; make a new page
     # without what is typed; take the change for another program's doing and empty the field.

@@ -209,23 +209,45 @@ internal static class Screen
         return new { width, height };
     }
 
-    /// <summary>A box like Windows' own for an error, on the desktop in front and above everything there. It ends by itself.</summary>
+    private static int _boxes;
+
+    /// <summary>
+    /// A box like Windows' own for an error, on the desktop in front and above everything there. It ends by itself. Says
+    /// which program was in front at each change, and when OSRA was again.
+    /// </summary>
     private static object ErrorBox(int seconds)
     {
         var desktop = OpenInputDesktop(0, false, All);
         Check(desktop != IntPtr.Zero, "the desktop");
+        var title = $"OSRA test box {Interlocked.Increment(ref _boxes)}";
         new Thread(() =>
         {
-            if (SetThreadDesktop(desktop)) _ = MessageBoxTimeout(IntPtr.Zero, "A made-up error.", "OSRA test box", 0x00051010, 0, seconds * 1000);
+            if (SetThreadDesktop(desktop)) _ = MessageBoxTimeout(IntPtr.Zero, "A made-up error.", title, 0x00051010, 0, seconds * 1000);
             CloseDesktop(desktop);
         }) { IsBackground = true }.Start();
-        var watch = Stopwatch.StartNew();
-        while (watch.Elapsed.TotalSeconds < 5)
+        return OnInput(() =>
         {
-            if ((bool)OnInput(() => (object)(FindWindow(null, "OSRA test box") != IntPtr.Zero))) return new { came = true };
-            Thread.Sleep(20);
-        }
-        return new { came = false };
+            var watch = Stopwatch.StartNew();
+            var seen = new List<string>();
+            var box = IntPtr.Zero;
+            long? had = null;
+            long came = -1;
+            var last = "";
+            while (watch.ElapsedMilliseconds < 10_000)
+            {
+                if (box == IntPtr.Zero && (box = FindWindow(null, title)) != IntPtr.Zero) came = watch.ElapsedMilliseconds;
+                var front = GetForegroundWindow();
+                var who = front == IntPtr.Zero ? "none" : front == box ? "the box" : ProgramOf(PidOf(front));
+                if (who != last && seen.Count < 60) seen.Add($"{watch.ElapsedMilliseconds} ms {who}");
+                last = who;
+                if (who == "the box") had ??= watch.ElapsedMilliseconds;
+                if (had is { } since && who == "OSRA") return new { came = true, had = true, back = watch.ElapsedMilliseconds - since, seen };
+                if (came >= 0 && had is null && watch.ElapsedMilliseconds - came > 1000) break;
+                if (came < 0 && watch.ElapsedMilliseconds > 5000) break;
+                Thread.Sleep(2);
+            }
+            return (object)new { came = came >= 0, had = had is not null, back = -1L, seen };
+        });
     }
 
     /// <summary>

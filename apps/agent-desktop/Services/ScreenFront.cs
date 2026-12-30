@@ -83,12 +83,16 @@ internal static class ScreenFront
     /// <summary>True when a window of this program is in front. That doesn't say that one of its parts gets the keys.</summary>
     public static bool HasTheKeys() => ProcessOf(GetForegroundWindow()) == Environment.ProcessId;
 
-    public static void TakeTheKeys(IntPtr window)
+    /// <summary>For the window that Windows names when one of ours loses the front. It names none when it isn't one of the same thread.</summary>
+    public static bool IsAnotherProgram(IntPtr window) => ProcessOf(window) != Environment.ProcessId;
+
+    /// <summary>What Windows answered to both calls.</summary>
+    public static (uint Sent, bool Allowed) TakeTheKeys(IntPtr window)
     {
         // Windows lets only the program with the latest input take the front. An empty mouse movement counts as one.
         var nothing = new[] { new Input() };
-        SendInput(1, nothing, Marshal.SizeOf<Input>());
-        SetForegroundWindow(window);
+        var sent = SendInput(1, nothing, Marshal.SizeOf<Input>());
+        return (sent, SetForegroundWindow(window));
     }
 
     /// <summary>True when a person sees this program, or a helper over it, at each of these points.</summary>

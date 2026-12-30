@@ -72,6 +72,9 @@ internal static class LockOverlay
     /// <summary>What a person sees at this moment. It waits for the page's own thread, so it never answers when that one hangs.</summary>
     internal static (bool Open, bool InFront) Look() => Instance.Look();
 
+    /// <summary>The page's last try to take the keys back; null while it has them. For the helper of the page on its own desktop.</summary>
+    internal static volatile FrontTry? LastTry;
+
     /// <summary>For tests: looks at the windows of the page on their own thread.</summary>
     internal static T OnPages<T>(Func<IReadOnlyList<OverlayForm>, T> look) => Instance.OnPages(look);
 
@@ -122,6 +125,7 @@ internal static class LockOverlay
         private int _lost;
         private long _lastSaid = long.MinValue / 2;
         private readonly MenuTries _menus = new();
+        private LostKeys _lostKeys = new();
         private volatile bool _open;
 
         public bool IsOpen => _open;
@@ -229,6 +233,7 @@ internal static class LockOverlay
                 _watch!.Stop();
                 Close(_forms);
                 _forms.Clear();
+                _lostKeys = new LostKeys();
                 return;
             }
             _open = true;
@@ -271,7 +276,10 @@ internal static class LockOverlay
 
         private void Add(Page page, Rectangle area)
         {
-            var form = new OverlayForm(Own is null ? CloseAll : () => { }, page.Check, page.Title, page.Message, area, showPinInput: _forms.Count == 0);
+            var form = new OverlayForm(Own is null ? CloseAll : () => { }, page.Check, page.Title, page.Message, area, showPinInput: _forms.Count == 0)
+            {
+                LostKeys = _lostKeys,
+            };
             form.Deactivate += (_, _) =>
             {
                 if (form.IsHandleCreated && !form.IsDisposed) form.BeginInvoke(Watch);
@@ -282,7 +290,7 @@ internal static class LockOverlay
 
         /// <summary>
         /// Five times a second, and at once when the page loses the keys: the page covers every screen and is in front. The
-        /// PIN that somebody types stays in its field. Windows' own pages (sign-in, Ctrl+Alt+Del) are left alone.
+        /// PIN that somebody types stays in its field; see LostKeys. Windows' own pages (sign-in, Ctrl+Alt+Del) are left alone.
         /// </summary>
         private void Watch()
         {
@@ -319,6 +327,7 @@ internal static class LockOverlay
             if (_inFront)
             {
                 _lost = 0;
+                LastTry = null;
                 _menus.InFront(Environment.TickCount64);
                 return;
             }
@@ -329,7 +338,15 @@ internal static class LockOverlay
                 Open(_reasons.First().Value, [.. _forms.Select(f => f.Bounds)], main.Typed, main.Missed);
                 return;
             }
-            if (!ScreenFront.HasTheKeys()) ScreenFront.TakeTheKeys(main.Handle);
+            if (ScreenFront.HasTheKeys())
+            {
+                LastTry = null;
+            }
+            else
+            {
+                var (sent, allowed) = ScreenFront.TakeTheKeys(main.Handle);
+                LastTry = new FrontTry(main.Handle, sent, allowed);
+            }
             // On its own desktop there are no menus.
             var now = Environment.TickCount64;
             if (Own is null && _lost > 1 && !ScreenFront.HasTheKeys() && _menus.MayTry(now) && ScreenFront.CloseMenu(_menus.ByKey))
@@ -341,7 +358,9 @@ internal static class LockOverlay
 
         private void GiveTheKeysBack(OverlayForm main)
         {
+            _lostKeys.Gone(); // a digit that was typed meanwhile went to nobody
             var part = main.TakeTheKeysBack();
+            if (main.APartHasTheKeys) _lostKeys.Back();
             // At most once a minute, also when another program keeps doing it.
             var now = Environment.TickCount64;
             if (now - _lastSaid < 60_000) return;
@@ -409,6 +428,7 @@ internal static class LockOverlay
 
         private bool _allowClose;
         private const int WM_HOTKEY = 0x0312;
+        private const int WM_ACTIVATE = 0x0006;
         private const int SosKeys = 0x4653;
         private static readonly TimeSpan Quiet = AwayTime.Quiet;
 
@@ -476,6 +496,13 @@ internal static class LockOverlay
                         return;
                     }
                     if (pinBox.ReadOnly) return; // see TypeAgain
+                    if (LostKeys.Refuses())
+                    {
+                        pinBox.Clear();
+                        SayNote(AgentStrings.PinTypeAgain());
+                        return;
+                    }
+                    LostKeys.Sent();
                     unlockButton.Enabled = false; // one question at a time
                     note.Text = "";
                     PinReply reply;
@@ -487,6 +514,7 @@ internal static class LockOverlay
                     {
                         reply = PinAnswer.NoAnswer;
                     }
+                    LostKeys.Answered();
                     // The parent may have unlocked meanwhile, and a new lock would be another window.
                     if (IsDisposed) return;
                     unlockButton.Enabled = true;
@@ -521,7 +549,12 @@ internal static class LockOverlay
                     if (pinBox.ReadOnly) Missed |= !char.IsControl(e.KeyChar);
                     else if (e.KeyChar == '\b' && pinBox.TextLength == 0) Missed = false;
                 };
-                pinBox.TextChanged += (_, _) => Missed &= pinBox.TextLength > 0;
+                pinBox.TextChanged += (_, _) =>
+                {
+                    Missed &= pinBox.TextLength > 0;
+                    if (pinBox.TextLength == 0) LostKeys.Emptied();
+                    else LostKeys.Back(); // a digit has come here
+                };
 
                 var inputPanel = new FlowLayoutPanel
                 {
@@ -786,6 +819,10 @@ internal static class LockOverlay
         [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
         public bool Missed { get; set; }
 
+        /// <summary>The same one in all windows of the page, also in a new one.</summary>
+        [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
+        internal LostKeys LostKeys { get; init; } = new();
+
         /// <summary>What is in the PIN field, for a new window of the same page.</summary>
         [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
         public string Typed
@@ -851,6 +888,13 @@ internal static class LockOverlay
                 return;
             }
             if (m.Msg == WM_HOTKEY && m.WParam == SosKeys && Own is { } own) AskForHelp(own);
+            // The low half is 0 when this window loses the front. A window of this program, such as the page on a second screen,
+            // takes nothing away.
+            if (m.Msg == WM_ACTIVATE)
+            {
+                if ((m.WParam.ToInt64() & 0xFFFF) != 0) LostKeys.Back();
+                else if (ScreenFront.IsAnotherProgram(m.LParam)) LostKeys.Gone();
+            }
             base.WndProc(ref m);
         }
     }

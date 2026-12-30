@@ -191,10 +191,16 @@ function Show-Silence($Window, [DateTime]$Since) {
     Get-WinEvent -FilterHashtable @{ LogName = 'Application'; StartTime = $Since.AddMinutes(-1); Level = 1, 2, 3 } -ErrorAction SilentlyContinue | Sort-Object TimeCreated |
         ForEach-Object { Write-Host "  $($_.TimeCreated.ToUniversalTime().ToString('HH:mm:ss')) $($_.ProviderName): $($_.Message)" }
 }
+# After another program had the front, the lock page asks for the PIN again, at most three times in a row. Then a person types it again.
 function Send-Entry($Window, [string]$Button, [string[]]$Entries) {
-    $boxes = @([Ui]::Parts($Window, 'EDIT'))
-    for ($i = 0; $i -lt $Entries.Count; $i++) { [Ui]::Type($boxes[$i], $Entries[$i]) }
-    [Ui]::Press(@([Ui]::Parts($Window, 'BUTTON') | Where-Object { [Ui]::Read($_) -eq $Button })[0])
+    foreach ($round in 1..4) {
+        $boxes = @([Ui]::Parts($Window, 'EDIT'))
+        for ($i = 0; $i -lt $Entries.Count; $i++) { [Ui]::Type($boxes[$i], $Entries[$i]) }
+        [Ui]::Press(@([Ui]::Parts($Window, 'BUTTON') | Where-Object { [Ui]::Read($_) -eq $Button })[0])
+        Start-Sleep -Milliseconds 300
+        if ((Get-Words $Window) -notlike '*got in the way*') { return }
+        Write-Host "  entry ${round}: the page asked for the PIN again"
+    }
 }
 # "answered" empties the field; without an answer the page says so, and the field stays as it is.
 function Send-WrongPin($Window, [string]$Pin) {
@@ -254,22 +260,65 @@ function Get-Record {
 }
 # Within this time the page has to be in front, and it has to stay there. Where a window of Windows itself is in front, the
 # service has to know that. Mutants: write "in front" for every open page; let another program stay in front.
+# Each sample says when it was taken and why: the first one, a change, the end of the time, and the look one second after a good one.
+# What lies over the page and who has the keys stand apart, as kinds of programs.
+$samples = [Collections.Generic.List[string]]::new()
+function Add-Sample([string]$Kind, [Diagnostics.Stopwatch]$Since, [string]$Over) {
+    $kinds = @{ over = @(); keys = @() }
+    foreach ($part in @($Over -split ', ' | Where-Object { $_ })) {
+        $where, $name = $part -split ': ', 2
+        $what = if (-not $name) { $where } elseif ($name -in $script:windowsOwn) { 'Windows' } elseif ($name -eq 'OSRA') { 'another OSRA' } else { 'another program' }
+        $kinds[$(if ($where -eq 'the keys') { 'keys' } else { 'over' })] += $what
+    }
+    $list = { param($all) if ($all.Count) { ($all | Group-Object | ForEach-Object { "$($_.Name) x$($_.Count)" }) -join ', ' } else { 'ours' } }
+    $script:samples.Add("$Kind at $($Since.ElapsedMilliseconds) ms: points $(& $list $kinds.over); keys $(& $list $kinds.keys)")
+}
+function Add-Record([string]$Kind, [Diagnostics.Stopwatch]$Since) { $script:samples.Add("service, $Kind at $($Since.ElapsedMilliseconds) ms: page $($script:record.page), in front $($script:record.inFront)") }
+function Wait-Record([bool]$InFront, [Diagnostics.Stopwatch]$Since) {
+    $script:reads = 0
+    $known = Wait-Until 5 {
+        $script:record = Get-Record; $script:reads++
+        if ($script:reads -eq 1) { Add-Record 'first read' $Since }
+        $script:record.page -eq 'tray' -and $script:record.inFront -eq $InFront }
+    if ($script:reads -gt 1) { Add-Record 'last read' $Since }
+    return $known
+}
+function Show-Samples([bool]$Good) {
+    if (-not $Good -or $script:samples.Count -gt 3) { $script:samples | Select-Object -First 10 | ForEach-Object { Write-Host "    sample: $_" }; $script:samples | Select-Object -Skip 10 | Select-Object -Last 30 | ForEach-Object { Write-Host "    sample: $_" } }
+}
+# The look one second after a good one. It counts like the others, and says so.
+function Get-Recheck([scriptblock]$Look, [Diagnostics.Stopwatch]$Since) {
+    Start-Sleep 1; $over = & $Look
+    Add-Sample 'one-second recheck' $Since $over
+    return $over
+}
 function Assert-InFront([string]$When, [int]$Seconds = 5, [Diagnostics.Stopwatch]$Since = [Diagnostics.Stopwatch]::StartNew()) {
-    $script:inFront = 'not looked'; $covered = [Diagnostics.Stopwatch]::new()
+    $script:inFront = 'not looked'; $covered = [Diagnostics.Stopwatch]::new(); $script:samples.Clear(); $before = $null
     do {
-        $script:inFront = Get-InFrontOfThePage
+        $script:inFront = [string](Get-InFrontOfThePage)
+        if ($null -eq $before) { Add-Sample 'initial' $Since $script:inFront } elseif ($before -ne $script:inFront) { Add-Sample 'change' $Since $script:inFront }
+        $before = $script:inFront
         if (Test-OnlyWindows $script:inFront) { $covered.Start() } else { $covered.Reset() }
         if ($script:inFront) { Start-Sleep -Milliseconds 100 }
     } while ($script:inFront -and $covered.Elapsed.TotalSeconds -lt 4 -and $Since.Elapsed.TotalSeconds -lt $Seconds)
+    if ($script:inFront) { Add-Sample 'timeout' $Since $script:inFront }
     if (Test-OnlyWindows $script:inFront) {
-        $known = Wait-Until 5 { $script:record = Get-Record; $script:record.page -eq 'tray' -and $script:record.inFront -eq $false }
+        $known = Wait-Record $false $Since
+        Show-Samples $known
         Assert-Ok "${When}: a window of Windows is in front ($((@($script:inFront -split ', ' | ForEach-Object { ($_ -split ': ')[-1] }) | Select-Object -Unique) -join ', ')), and the service knows it ($([Math]::Round($Since.Elapsed.TotalSeconds, 1)) seconds; $($script:record | ConvertTo-Json -Compress))" $known
         return
     }
     $took = $Since.Elapsed.TotalSeconds
-    if (-not $script:inFront) { Start-Sleep 1; $script:inFront = Get-InFrontOfThePage }
+    if (-not $script:inFront) { $script:inFront = [string](Get-Recheck { Get-InFrontOfThePage } $Since) }
     Assert-Ok "${When}: the page is in front ($([Math]::Round($took, 1)) seconds; over it: $(if ($script:inFront) { $script:inFront } else { 'nothing' }))" (-not $script:inFront)
-    Assert-Ok "${When}: and the service knows that too" (Wait-Until 5 { $script:record = Get-Record; $script:record.page -eq 'tray' -and $script:record.inFront -eq $true })
+    $known = Wait-Record $true $Since
+    Show-Samples ($known -and -not $script:inFront)
+    Assert-Ok "${When}: and the service knows that too" $known
+}
+# Nothing lies over the page, and the keys go away in the second before the last look. Mutant: judge only the first look.
+function Test-Recheck {
+    $script:samples.Clear(); $over = Get-Recheck { 'the keys: some-program' } ([Diagnostics.Stopwatch]::StartNew())
+    Assert-Ok "the check itself: keys that go away in the last second are red, and the sample says when ($($script:samples[0]))" ($over -and $script:samples[0] -match '^one-second recheck at 1\d{3} ms: points ours; keys another program x1$')
 }
 $opened = [Collections.Generic.List[object]]::new()
 # A window of another program, as $Code makes it, and its console. Hidden, Windows would hide the window as well. It has said that it is there before the row looks.
@@ -431,6 +480,7 @@ try {
     Assert-Ok 'after the screen time has been checked, the lock page is still the same window' (@(Get-TypingWindows) -contains $page)
 
     # The page stays in front. Mutants: open it without taking the front; take the front only once; look at one point only.
+    Test-Recheck
     Assert-InFront 'when the lock page has come'
     Open-Window "`$f.Text = 'a program'; `$f.WindowState = 'Maximized'"
     Assert-InFront 'after another program was opened'
@@ -531,6 +581,12 @@ try {
         Assert-Ok 'the button keeps the keys while the person is there' ([Ui]::Front($typing, $field) -like 'page, keys go to *BUTTON*')
         Test-Loss 'the button' ([Ui]::PartWithKeys($typing))
         Write-Host '  each change:'; [Ui]::Watched() | ForEach-Object { Write-Host "    $_" }
+        # The page can't know whether a digit went nowhere meanwhile. The button still has the keys. Mutant: send the PIN, which opens the page here.
+        $before = Get-CountedPins
+        Send-Keys Enter
+        Assert-Ok 'a PIN during which the keys went nowhere: the field is empty, and the page asks for it again' (Wait-Until 5 { [Ui]::Read($field) -eq '' -and (Get-Words $typing) -like '*got in the way*' })
+        Start-Sleep 2
+        Assert-Ok "and it is no try (counted before $before, after $(Get-CountedPins))" ((Get-CountedPins) -eq $before -and @(Get-TypingWindows) -contains $typing)
         [Ui]::Type($field, '')
         [Ui]::Keys([byte]0x09) # and back to the field
     }
@@ -561,8 +617,32 @@ try {
         if ($time -eq 2) { Test-Sos 'between two new starts' }
     }
 
-    # The PIN with real keys, at the speed of a person, while another program wants the front all the time.
-    # Mutants: empty the field or open a new window when the page takes the front back.
+    # Another program has the front while the field is empty, and the first digit goes there. Mutants: send the other five as a try;
+    # shut the field; say nothing; refuse the whole PIN after that too.
+    if ($client) {
+        $typing = @(Get-TypingWindows)[0]; $field = @([Ui]::Parts($typing, 'EDIT'))[0]; $before = Get-CountedPins
+        [Ui]::Type($field, ''); [Ui]::Watch($typing, $field)
+        Open-Window ''
+        Close-Windows
+        Assert-InFront 'after another program had the front'
+        $changes = @([Ui]::Watched()); $changes | Select-Object -Last 20 | ForEach-Object { Write-Host "    $_" }
+        Assert-Ok 'the check itself: the other program had the keys' (@($changes | Where-Object { $_ -like '*a window of another program*' }).Count -gt 0)
+        foreach ($digit in $digits.Substring(1).ToCharArray()) { [Ui]::Keys([byte][char]$digit); Start-Sleep -Milliseconds 250 }
+        Assert-Ok 'the check itself: five digits are in the field' ([Ui]::Read($field).Length -eq 5)
+        Send-Keys Enter
+        Assert-Ok 'a PIN without its first digit: the field is empty, and the page asks for the PIN again' (Wait-Until 5 { [Ui]::Read($field) -eq '' -and (Get-Words $typing) -like '*got in the way*' })
+        Start-Sleep 2
+        Assert-Ok "and it is no try (counted before $before, after $(Get-CountedPins))" ((Get-CountedPins) -eq $before)
+        foreach ($digit in $digits.ToCharArray()) { [Ui]::Keys([byte][char]$digit); Start-Sleep -Milliseconds 250 }
+        Send-Keys Enter
+        Assert-Ok 'and the whole PIN, typed at once after that, opens the page' (Wait-Until 20 { @(Get-TypingWindows).Count -eq 0 })
+        Stop-Service 'OSRA Service'; Get-Trays | ForEach-Object { Stop-Process -Id $_.ProcessId -Force }; Start-Service 'OSRA Service'
+        Assert-Ok 'the check itself: the lock page is there again' (Wait-Until 60 { @(Get-TypingWindows).Count -ge 1 })
+    }
+
+    # The PIN with real keys, at the speed of a person, while another program wants the front all the time. The page may ask
+    # for the PIN again, at most three times in a row. Then it is typed again, as a person would.
+    # Mutants: empty the field or open a new window when the page takes the front back; ask a fourth time; count what wasn't sent.
     $typing = @(Get-TypingWindows)[0]
     if ($typing) { [Ui]::Watch($typing, @([Ui]::Parts($typing, 'EDIT'))[0]) }
     Open-Window "`$f.TopMost = `$true; `$t = [Windows.Forms.Timer]::new(); `$t.Interval = 300; `$t.Add_Tick({ `$f.TopMost = `$false; `$f.TopMost = `$true }); `$t.Start()"
@@ -578,11 +658,16 @@ try {
     elseif ($way -eq 'with real keys') {
         # For the day a digit is lost: who was in front at each key, and how many digits there were. Never which.
         $typing = @(Get-TypingWindows)[0]; $field = @([Ui]::Parts($typing, 'EDIT'))[0]; $seen = @(); $clock = [Diagnostics.Stopwatch]::StartNew()
-        foreach ($digit in $digits.ToCharArray()) {
-            $who = [Ui]::Front($typing, $field); [Ui]::Keys([byte][char]$digit); Start-Sleep -Milliseconds 250
-            $seen += "$($clock.ElapsedMilliseconds) ms: before the key $who; after it $([Ui]::Front($typing, $field)); $([Ui]::Read($field).Length) in the field"
+        foreach ($round in 1..4) {
+            foreach ($digit in $digits.ToCharArray()) {
+                $who = [Ui]::Front($typing, $field); [Ui]::Keys([byte][char]$digit); Start-Sleep -Milliseconds 250
+                $seen += "$($clock.ElapsedMilliseconds) ms: before the key $who; after it $([Ui]::Front($typing, $field)); $([Ui]::Read($field).Length) in the field"
+            }
+            Send-Keys Enter; Start-Sleep 1
+            if ((Get-Words $typing) -notlike '*got in the way*') { break }
+            Write-Host "  round ${round}: the page asked for the PIN again"
+            Assert-Ok "round ${round}: what was typed is no try" ((Get-CountedPins) -eq $before)
         }
-        Send-Keys Enter
     }
     $opened20 = Wait-Until 20 { @(Get-TypingWindows).Count -eq 0 }
     Write-Host "  the PIN went $way"
@@ -590,7 +675,7 @@ try {
     $changes = @([Ui]::Watched()); Write-Host "  each change until the PIN was in ($($changes.Count)):"
     $changes | Select-Object -Last 60 | ForEach-Object { Write-Host "    $_" }
     if (-not $opened20) { if ($seen) { $seen | ForEach-Object { Write-Host "  $_" } }; Show-Entry $before }
-    Assert-Ok 'the PIN that was typed meanwhile is complete and opens the page' $opened20
+    Assert-Ok 'the PIN that was typed meanwhile opens the page, at the latest when it is typed for the fourth time' $opened20
     Close-Windows
     # The page comes while the second virtual desktop is there, and then somebody goes to it.
     Stop-Service 'OSRA Service'; Get-Trays | ForEach-Object { Stop-Process -Id $_.ProcessId -Force }; Start-Service 'OSRA Service'
