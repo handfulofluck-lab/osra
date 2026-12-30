@@ -118,6 +118,7 @@ class PairingActivity : ComponentActivity() {
     @Inject lateinit var rules: RuleRepository
     @Inject lateinit var pinStore: ParentPinStore
     @Inject lateinit var deviceAdmin: DeviceAdminManager
+    @Inject lateinit var consent: com.familyshield.agent.data.ConsentState
     /** ADR-0034 A2: a new phone is described from its first minute, beside the claim it makes. */
     @Inject lateinit var capabilityReporter: com.familyshield.agent.capabilities.CapabilityReporter
 
@@ -478,6 +479,7 @@ class PairingActivity : ComponentActivity() {
 
     /** Plan 1.6: live grant state, asked of the OS on every render. */
     private val grants: GrantChecks by lazy { GrantChecks(this, deviceAdmin) }
+    private val batteryWayOut by lazy { BatteryWayOut(applicationContext, deviceAdmin) }
 
     private fun hasOnlyApproximateLocation(): Boolean = ApproximateLocation.isOnlyApproximate(
         hasFine = grants.holds(android.Manifest.permission.ACCESS_FINE_LOCATION),
@@ -1713,15 +1715,20 @@ class PairingActivity : ComponentActivity() {
                 return@launch
             }
             val result = runCatching {
-                claim(serverUrl, code, name) {
-                    // Plan 2.7: the code is claimed; nothing is paired until the parent taps Allow.
-                    onWaiting(getString(R.string.pair_waiting))
+                lateinit var pairing: PairingResult
+                val saved = com.familyshield.agent.security.AlertPairing.of(this@PairingActivity).during({ settings.deviceId() }) {
+                    pairing = claim(serverUrl, code, name) {
+                        // Plan 2.7: the code is claimed; nothing is paired until the parent taps Allow.
+                        onWaiting(getString(R.string.pair_waiting))
+                    }
+                    settings.savePairing(pairing.baseUrl, pairing.token, pairing.deviceId, pairing.childId, pairing.hmacSecret)
                 }
+                pairing to saved
             }
             onBusyChanged(false)
             onError(null)
-            result.onSuccess { pairing ->
-                if (settings.savePairing(pairing.baseUrl, pairing.token, pairing.deviceId, pairing.childId, pairing.hmacSecret)) {
+            result.onSuccess { (pairing, saved) ->
+                if (saved) {
                     com.familyshield.agent.network.UnlinkedNotice.cancel(this@PairingActivity)
                     pairedInThisVisit = lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.STARTED)
                     val pinStatus = resolvePinStatusOnce(pairing.deviceId)
@@ -2571,7 +2578,7 @@ class PairingActivity : ComponentActivity() {
                             }
                         },
                         onFinishSetup = {
-                            requirePin(TamperGuardActivity.REASON_PARENT_SETTINGS) {
+                            if (!openBatteryWayOut()) requirePin(TamperGuardActivity.REASON_PARENT_SETTINGS) {
                                 stopChildHomeRefresh()
                                 guidedFirstRun = false
                                 val rows = currentOnboardingRows()
@@ -2892,6 +2899,7 @@ class PairingActivity : ComponentActivity() {
     private fun userMessage(e: Throwable): String = when (e) {
         is InvalidCodeException -> getString(R.string.pair_invalid_code)
         is PairingRefusedException -> e.message.orEmpty()
+        is com.familyshield.agent.security.AlertPairing.CannotNote -> getString(R.string.pairing_secure_store_failed)
         else -> getString(R.string.pair_failed, e.message ?: getString(R.string.pair_network_error))
     }
 
@@ -2978,6 +2986,8 @@ class PairingActivity : ComponentActivity() {
         WorkScheduler.scheduleAll(this)
         ChildUpdateSchedule.schedule(this)
         CommandPollWorker.requestFetchNow(this)
+        // Issue #1054: hydrate the FCM token right at pairing if onNewToken has not persisted one yet.
+        lifecycleScope.launch(Dispatchers.IO) { com.familyshield.agent.push.PushTokenHydrator.hydrateIfMissing(settings) }
         runCatching {
             val consentPaused = dagger.hilt.android.EntryPointAccessors.fromApplication(
                 applicationContext,
@@ -3142,6 +3152,19 @@ class PairingActivity : ComponentActivity() {
     private fun formatChildHomeDuration(totalMinutes: Int): String =
         com.familyshield.agent.enforcement.TimeRequestReplyNotice.formatDuration(this, totalMinutes)
 
+    private fun batteryStepsOffered(): Boolean =
+        !BatteryWayOut.busy(this, rules.isInternetPaused(), consent.isPaused()) && batteryWayOut.offered()
+
+    /** ADR-0098: opens the battery steps when they are what is left. That page asks for the PIN itself. */
+    private fun openBatteryWayOut(): Boolean {
+        val turnAdminOn = batteryWayOut.leftOpen()
+        val nothingElseLeft = OnboardingPolicy.canComplete(currentOnboardingRows()) &&
+            !SetupCompletionStore.isFinalPagePendingForDevice(this, settings.deviceIdSync())
+        if (!turnAdminOn && !(nothingElseLeft && batteryStepsOffered())) return false
+        startActivity(BatteryWayOutActivity.intent(this, turnAdminOn))
+        return true
+    }
+
     private fun buildChildHomeCopy(): com.familyshield.agent.ui.home.ChildHomeCopy {
         val now = java.time.ZonedDateTime.now()
         val nowMs = System.currentTimeMillis()
@@ -3303,6 +3326,9 @@ class PairingActivity : ComponentActivity() {
             finalPagePending = SetupCompletionStore.isFinalPagePendingForDevice(this, settings.deviceIdSync()),
             requiredGrantsComplete = OnboardingPolicy.canComplete(currentOnboardingRows()),
         )
+        // ADR-0098: Device admin was left off in the middle of the battery steps, or those steps are what is missing.
+        val adminLeftOff = batteryWayOut.leftOpen()
+        val finishRow = showFinishSetup || batteryStepsOffered()
         val updateCard = ChildUpdateSchedule.readyUpdateCard(this)
 
         return com.familyshield.agent.ui.home.ChildHomeCopy(
@@ -3366,8 +3392,16 @@ class PairingActivity : ComponentActivity() {
             openDeviceSetupLabel = getString(R.string.c01_open_device_setup),
             parentSettingsTitle = getString(R.string.c01_parent_settings),
             parentSettingsSubtitle = getString(R.string.c01_parent_settings_subtitle),
-            finishSetupTitle = if (showFinishSetup) getString(R.string.c01_finish_setup_title) else "",
-            finishSetupSubtitle = if (showFinishSetup) getString(R.string.c01_finish_setup_subtitle) else "",
+            finishSetupTitle = when {
+                adminLeftOff -> getString(R.string.battery_way_out_admin_on)
+                finishRow -> getString(R.string.c01_finish_setup_title)
+                else -> ""
+            },
+            finishSetupSubtitle = when {
+                adminLeftOff -> getString(R.string.battery_way_out_admin_still_off)
+                finishRow -> getString(R.string.c01_finish_setup_subtitle)
+                else -> ""
+            },
             updateReadyTitle = updateCard?.title.orEmpty(),
             updateReadyBody = updateCard?.body.orEmpty(),
             updateReadyButtonLabel = updateCard?.buttonLabel.orEmpty(),

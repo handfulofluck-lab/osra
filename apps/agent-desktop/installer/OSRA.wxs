@@ -80,7 +80,6 @@
          most; the second takes our rules out of Windows' firewall, before anything else can fail, and copies the record of the
          family's DNS lists; the third hands that copy to the service's clean-up; the last looks for what is still ours. None of them ever stops a removal, and an update doesn't use them. -->
     <Binary Id="WayOut" SourceFile="$(var.WayOut)" />
-    <SetProperty Id="CheckService" Value="[INSTALLFOLDER]" Before="CheckService" Sequence="execute" />
     <CustomAction Id="CheckService" BinaryRef="WayOut" DllEntry="CheckService" Execute="deferred" Impersonate="no" Return="ignore" />
     <CustomAction Id="GiveInternetBack" BinaryRef="WayOut" DllEntry="GiveInternetBack" Execute="deferred" Impersonate="no" Return="ignore" />
     <CustomAction Id="PutRecordBack" BinaryRef="WayOut" DllEntry="PutRecordBack" Execute="deferred" Impersonate="no" Return="ignore" />

@@ -1,0 +1,45 @@
+{
+  "ios-ci.yml": {
+    "fullTitle": "iOS CI (full)",
+    "jobs": {
+      "identifiers": { "need": "always", "names": ["iOS identifiers are the final ids"] },
+      "scope": { "need": "always", "names": ["Does this change need the Mac?"] },
+      "macos-core": { "need": "paths", "if": "needs.scope.outputs.macos == 'true'", "names": ["Shared Swift package (macOS)"] },
+      "test-ios": { "need": "paths", "if": "needs.scope.outputs.macos == 'true'", "names": ["Build & Test iOS Agent (Simulator + SwiftPM + app with extensions)"] },
+      "live-api": { "need": "paths", "if": "needs.scope.outputs.macos == 'true'", "names": ["iOS agent against the real API (macOS runner)"] },
+      "ring-screenshots": { "need": "manual", "if": "inputs.ring_screenshots", "names": ["Capture the ring view for the UI Bureau (manual only)"] }
+    },
+    "paths": "^apps/child-ios/|^services/api/src/(routes/devices|routes/alerts|lib/internalAuth)\\.ts$|^[.]github/workflows/ios-ci[.]yml$"
+  },
+  "child-android.yml": {
+    "fullTitle": "Child Android (full)",
+    "jobs": {
+      "child-android": { "need": "always", "if": "github.event_name != 'workflow_dispatch' || (inputs.version_code == '' && inputs.update_test_commit == '' && inputs.e06_mode == '' && !inputs.emulator_only)", "names": ["child-android"] },
+      "child-android-emulator": { "need": "always", "if": "github.event_name != 'workflow_dispatch' || (inputs.version_code == '' && inputs.update_test_commit == '')", "names": ["child-android-emulator"] },
+      "publish-hold": { "need": "main", "if": "github.ref == 'refs/heads/main'", "names": ["publish-hold"] },
+      "update-test-gate": { "need": "main", "if": "github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' && inputs.update_test_commit != ''", "names": ["update-test-gate"] },
+      "publish-staging": { "need": "main", "if": "${{ !cancelled() && github.ref == 'refs/heads/main' && ((github.event_name == 'push' && needs.child-android.result == 'success' && needs.publish-hold.outputs.active == 'false') || (github.event_name == 'workflow_dispatch' && needs.update-test-gate.result == 'success' && needs.update-test-gate.outputs.commit != '')) }}", "names": ["publish-staging"] },
+      "promote-staging": { "need": "main", "if": "github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' && inputs.version_code != '' && needs.publish-hold.outputs.active == 'false'", "names": ["Promote staging update"] }
+    }
+  },
+  "agent-desktop.yml": {
+    "jobs": {
+      "agent-desktop": { "need": "always", "names": ["agent-desktop"] },
+      "web-filter": { "need": "always", "names": ["web-filter (web-filter)", "web-filter (tray)", "web-filter (lock-screen)", "web-filter (lock-help)"] },
+      "windows-11": { "need": "always", "names": [
+        "windows-11 (win-arm64, lifecycle)", "windows-11 (win-arm64, web-filter)", "windows-11 (win-arm64, tray)", "windows-11 (win-arm64, lock-screen)", "windows-11 (win-arm64, lock-help)",
+        "windows-11 (win-x64, lifecycle)", "windows-11 (win-x64, web-filter)", "windows-11 (win-x64, tray)", "windows-11 (win-x64, lock-screen)", "windows-11 (win-x64, lock-help)"] },
+      "oldest-windows": { "need": "always", "names": ["oldest-windows (lifecycle)", "oldest-windows (web-filter)", "oldest-windows (tray)", "oldest-windows (lock-screen)", "oldest-windows (lock-help)"] }
+    }
+  },
+  "parent-app.yml": {
+    "jobs": {
+      "parent-app": { "need": "always", "names": ["parent-app"] },
+      "ring-ui-screenshots": { "need": "always", "if": "github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch'", "names": ["Generate ring UI screenshots"] },
+      "screen-pictures": { "need": "always", "if": "github.event_name != 'push'", "names": ["Pictures of every screen"] },
+      "ios-scope": { "need": "always", "names": ["Does this change reach the iOS build?"] },
+      "parent-app-ios": { "need": "paths", "if": "needs.ios-scope.outputs.build == 'true'", "names": ["iOS build (no code signing)"] }
+    },
+    "paths": "^apps/parent-app/ios/|^apps/parent-app/pubspec[.](yaml|lock)$|^[.]github/workflows/parent-app[.]yml$"
+  }
+}

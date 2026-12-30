@@ -10,6 +10,7 @@ vi.mock("ioredis", async () => ({ Redis: (await import("./helpers.js")).MockRedi
 
 const DEVICE = { id: "dev-1", childId: "child-1", child: { familyId: "fam-1" } };
 const family = (region: string, timezone = "UTC", timezoneSource = "default") => ({ region, timezone, timezoneSource });
+const YES = { socialMonitoring: { call_text_list: true } };
 const CALL = { type: "call", payload: { number: "+10000000250", durationSec: 9, direction: "incoming" } };
 const SMS = { type: "sms", payload: { number: "+10000000252", bodyPreview: "synthetic words" } };
 const LOCK = { type: "lock_period", payload: { attempts: 1 } };
@@ -45,7 +46,7 @@ describe("calls and text messages are closed in the United States", () => {
   async function upload(signals: ReturnType<typeof family>, events: object[]) {
     const app = await buildApp(deviceRoutes, "/v1/devices");
     prismaMock.device.findUnique.mockResolvedValue(DEVICE);
-    prismaMock.child.findUnique.mockResolvedValue({ id: "child-1", family: signals });
+    prismaMock.child.findUnique.mockResolvedValue({ id: "child-1", family: signals, ruleSet: YES });
     const res = await app.inject({
       method: "POST", url: "/v1/devices/dev-1/activity", headers: deviceHeader(app), payload: { events },
     });
@@ -79,7 +80,7 @@ describe("calls and text messages are closed in the United States", () => {
   async function alertFrom(signals: ReturnType<typeof family>, category: string) {
     vi.stubEnv("INTERNAL_HMAC_SECRET", "test-internal-secret");
     const app = await buildApp(alertsRoutes, "/v1/alerts");
-    prismaMock.child.findUnique.mockResolvedValue({ id: "child-1", familyId: "fam-1", family: signals });
+    prismaMock.child.findUnique.mockResolvedValue({ id: "child-1", familyId: "fam-1", family: signals, ruleSet: YES });
     prismaMock.alert.create.mockResolvedValue({ id: "a-new", category });
     const raw = JSON.stringify({
       childId: "child-1", severity: "info", category, title: "t", body: "Child contacted/received from 10000000250",

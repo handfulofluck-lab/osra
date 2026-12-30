@@ -132,6 +132,9 @@ public sealed class Installer625Tests
         Assert.Contains("<Content Include=\"CustomAction.config\" />", File.ReadAllText(Path.Combine(LocateDesktopRoot(), "installer", "WayOut", "OSRA.WayOut.csproj")));
         Assert.Contains("<Custom Action=\"CheckService\" After=\"InstallInitialize\" " + removed, wxs);
         Assert.Contains("<Custom Action=\"GiveInternetBack\" After=\"CheckService\" " + removed, wxs);
+        // Mutant: believe the folder that the command line of a removal can name.
+        Assert.Contains($"<Component Id=\"InstallDirPermissions\" Guid=\"{OSRA.WayOut.WindowsServiceEntry.FolderPart.Trim('{', '}')}\">", wxs);
+        Assert.DoesNotContain("<SetProperty Id=\"CheckService\"", wxs);
         // Mutant: after the service's clean-up, which then has no record of a list that Windows brought back.
         Assert.Contains("<Custom Action=\"PutRecordBack\" After=\"StopServices\" " + removed, wxs);
         Assert.Contains("<Custom Action=\"SayWhatStays\" After=\"WebFilterCleanup\" " + removed, wxs);
@@ -177,8 +180,14 @@ public sealed class Installer625Tests
         Assert.Contains("dotnet tool install --tool-path artifacts/wix-cli wix --version 5.0.2", workflow);
         Assert.Contains("Build-Msi.ps1 -RuntimeIdentifier win-x64", workflow);
         Assert.Contains("Build-Msi.ps1 -RuntimeIdentifier win-arm64", workflow);
-        Assert.Contains("-Version 0.0.9", workflow);
+        // #626 (lead 8087955081; Codex 8088751810): two normally packaged test builds from OsraBuild (1 older, 2
+        // newer), no manual -Version override; the MSI ProductVersion comes from the shared build number.
+        Assert.DoesNotContain("-Version 0.0.9", workflow);
+        Assert.Contains("$env:OsraBuild = '2'", workflow);
+        Assert.Contains("$env:OsraBuild = '1'", workflow);
+        Assert.Contains("OsraBuild: \"2\"", workflow);
         Assert.Contains("run-windows-msi-lifecycle.ps1", workflow);
+        Assert.Contains("run-windows-signed-package.ps1", workflow);
         Assert.Contains("-OldMsiPath", workflow);
         Assert.Contains("test-sign-msi.ps1", workflow);
         Assert.Contains("OSRA.Windows-W1-msi-unsigned", workflow);

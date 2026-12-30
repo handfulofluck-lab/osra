@@ -112,6 +112,7 @@ class ScanQueueHoldTest {
 
         override suspend fun insertOccurrenceMarker(marker: SmsHarvestOccurrenceEntity): Long = 1L
         override suspend fun pruneOccurrenceMarkers(stage: String, keep: Int, maxPrunableTs: Long) {}
+        override suspend fun scanMarksBetween(from: String, until: String): List<String> = emptyList()
         override suspend fun oldest(limit: Int): List<PendingScanEntity> = synchronized(rows) {
             rows.sortedBy { it.createdAt }.take(limit)
         }
