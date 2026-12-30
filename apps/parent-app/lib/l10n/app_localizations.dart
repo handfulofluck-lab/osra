@@ -390,6 +390,18 @@ abstract class AppLocalizations {
   /// **'Password'**
   String get passwordLabel;
 
+  /// No description provided for @accountPasswordLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'OSRA account password'**
+  String get accountPasswordLabel;
+
+  /// No description provided for @accountPasswordNotPin.
+  ///
+  /// In en, this message translates to:
+  /// **'Not the parent PIN.'**
+  String get accountPasswordNotPin;
+
   /// No description provided for @mfaLoginStepTitle.
   ///
   /// In en, this message translates to:
@@ -2244,12 +2256,6 @@ abstract class AppLocalizations {
   /// **'Block this app'**
   String get blockThisApp;
 
-  /// No description provided for @allowedSnack.
-  ///
-  /// In en, this message translates to:
-  /// **'Allowed'**
-  String get allowedSnack;
-
   /// No description provided for @appBlockedSnack.
   ///
   /// In en, this message translates to:
@@ -2349,7 +2355,7 @@ abstract class AppLocalizations {
   /// No description provided for @alertCategoryInstallRequest.
   ///
   /// In en, this message translates to:
-  /// **'App install request'**
+  /// **'New app installed'**
   String get alertCategoryInstallRequest;
 
   /// No description provided for @alertCategoryUnknownContact.
@@ -5799,7 +5805,7 @@ abstract class AppLocalizations {
   /// No description provided for @alertTitleInstallRequest.
   ///
   /// In en, this message translates to:
-  /// **'App install request'**
+  /// **'New app installed'**
   String get alertTitleInstallRequest;
 
   /// No description provided for @alertTitleAppFirstUsed.

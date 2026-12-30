@@ -753,9 +753,6 @@ String _homeTimeRequestSnackText(
       : l10n.homeTimeRequestGrantedSnack(child, minutes);
 }
 
-bool _isRequestAlert(Alert a) =>
-    a.category == 'install_request' || isParentDecisionAlert(a);
-
 /// #1440: Only owners and co-parents populate `parentCall.contacts` in `ruleSync.ts`.
 /// Show the Home "Needs you" prompt when their verified phone number is still missing,
 /// and stay quiet while status is loading/unavailable or for guardians.
@@ -831,7 +828,7 @@ class _NeedsYouSection extends ConsumerWidget {
     // before this, every answered card stayed on Home with its receipt until the tab was left.
     final requestAlerts = <Alert>[
       for (final a in filteredUnacked)
-        if (_isRequestAlert(a) &&
+        if (isParentDecisionAlert(a) &&
             a.accessRequestResolution == null &&
             a.timeRequestResolution == null &&
             !a.timeRequestExpired &&
@@ -841,7 +838,7 @@ class _NeedsYouSection extends ConsumerWidget {
     ];
     final safetyAlerts = [
       for (final a in filteredUnacked)
-        if (!_isRequestAlert(a) &&
+        if (!isParentDecisionAlert(a) &&
             !bulk.isCleared(a) &&
             (a.severity == 'critical' || a.severity == 'warning'))
           a,
