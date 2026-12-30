@@ -78,12 +78,12 @@ describeDatabase("a chat that is opened late is shown, and doesn't notify again 
   let device: { id: string; secret: string };
   let pushes = 0;
 
-  const send = async (over: Record<string, unknown> = {}) => {
-    const item = {
-      childId, deviceId: device.id, app: "whatsapp", contact: "Lina", contactUncertain: false, text: INSULT, source: "screen", ...over,
-    };
-    const raw = JSON.stringify({ items: [item] });
-    const before = pushes;
+  const upload = async (lines: Record<string, unknown>[]) => {
+    const raw = JSON.stringify({
+      items: lines.map((over) => ({
+        childId, deviceId: device.id, app: "whatsapp", contact: "Lina", contactUncertain: false, text: INSULT, source: "screen", ...over,
+      })),
+    });
     const res = await app.inject({
       method: "POST", url: "/v1/social/scan", payload: raw,
       headers: {
@@ -92,7 +92,12 @@ describeDatabase("a chat that is opened late is shown, and doesn't notify again 
       },
     });
     expect(res.statusCode, res.body).toBe(200);
-    return { answer: res.json().results[0], notified: pushes - before };
+    return res.json().results as Record<string, unknown>[];
+  };
+  const send = async (over: Record<string, unknown> = {}) => {
+    const before = pushes;
+    const [answer] = await upload([over]);
+    return { answer, notified: pushes - before };
   };
   /** The first copy, read from the notification, told [hoursAgo]. The ten minutes and what Redis knew are long over. */
   const told = async (hoursAgo = 5, over: Record<string, unknown> = {}) => {
@@ -187,6 +192,30 @@ describeDatabase("a chat that is opened late is shown, and doesn't notify again 
     expect(alert!.lastActivityAt.getTime()).toBeGreaterThan(Date.now() - 60_000);
     await runSocialAlertSummarySweep(new Date(Date.now() + HOUR));
     expect(pushes).toBe(1);
+  });
+
+  it.each([["six in an upload", 6], ["one upload each", 1]])("nine old messages of one chat, %s: none notifies, and nothing comes after ten minutes", async (_how, size) => {
+    // Mutant: an old message counts as waiting, so the ten minutes end with a summary for messages the parent knows.
+    const words = ["chess", "cards", "football", "maths", "music", "running", "reading", "drawing", "swimming"].map((w) => `${INSULT} at ${w}`);
+    const minutes = (n: number) => new Date(Date.now() + n * 60_000);
+    // The first time, told as they came: three by themselves, the other six in the summary.
+    for (const text of words) await send({ text, contactUncertain: false });
+    expect(pushes).toBe(3);
+    await runSocialAlertSummarySweep(minutes(11));
+    expect(pushes).toBe(4);
+    await agePast(3);
+
+    pushes = 0;
+    const old = words.map((text) => ({ text, contactUncertain: false, maybeReadWithinMs: 48 * HOUR }));
+    const answers: Record<string, unknown>[] = [];
+    for (let i = 0; i < old.length; i += size) answers.push(...(await upload(old.slice(i, i + size))));
+    expect(answers.map((a) => a.shownOnly)).toEqual(Array(9).fill(true));
+    expect(pushes).toBe(0);
+    for (const later of [11, 22, 60]) await runSocialAlertSummarySweep(minutes(later));
+    expect(pushes).toBe(0);
+    const [alert, ...others] = await alerts();
+    expect(others).toEqual([]);
+    expect(meta(alert!)).toMatchObject({ flaggedCount: 18, pushedCount: 18, summaryPending: false });
   });
 
   it("leaves a new message of that person to notify as always, right after the line", async () => {
