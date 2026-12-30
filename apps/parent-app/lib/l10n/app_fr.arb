@@ -1116,7 +1116,7 @@
   "saveFailedServer": "Impossible d’enregistrer vos modifications. Elles sont toujours là — réessayez.",
   "unsentChildPause": "Impossible de suspendre l’accès à Internet pour {child}.",
   "unsentChildResume": "Impossible de rétablir l’accès à Internet pour {child}.",
-  "rulesChangedTogether": "Un autre parent a modifié cela en même temps ; votre choix n’a pas été enregistré. Vous pouvez choisir à nouveau.",
+  "rulesChangedTogether": "Un autre parent a modifié cela en même temps ; votre choix n’a pas été enregistré. Vous pouvez choisir à nouveau.",
   "unsavedChildChange": "Impossible d’enregistrer votre modification pour {child}.",
   "unsavedChildChangeOpen": "Ouvrir",
   "saveMonitoring": "Enregistrer le suivi",

@@ -1288,6 +1288,7 @@ class _HomeChildRequestCardState extends ConsumerState<_HomeChildRequestCard>
     final appLabel = _appLabel;
     final visit = visitFor(childId);
     final unsaved = UnsavedChildNotice.of(context, childId: childId, page: 'rules');
+    final stillSignedIn = sameSignIn(visit);
     var ruleSaved = false;
     setState(() => _busy = true);
     try {
@@ -1303,6 +1304,8 @@ class _HomeChildRequestCardState extends ConsumerState<_HomeChildRequestCard>
         isCurrent: () => isCurrentVisit(visit),
       );
       ruleSaved = true;
+      // The card may be gone by now (#1532), the request is still answered. After a sign-out nothing more is sent.
+      if (!stillSignedIn()) return;
       final devices = container
               .read(familyProvider)
               .valueOrNull
@@ -1317,6 +1320,7 @@ class _HomeChildRequestCardState extends ConsumerState<_HomeChildRequestCard>
         container.invalidate(deviceCommandHistoryProvider(device.id));
       }
       await api.post('/v1/alerts/$alertId/ack');
+      if (!stillSignedIn()) return;
       container
           .read(alertsSeenProvider.notifier)
           .markAcknowledged(alertId, reviewed: widget.alert);
@@ -1329,7 +1333,7 @@ class _HomeChildRequestCardState extends ConsumerState<_HomeChildRequestCard>
         );
       }
     } catch (e) {
-      if (mounted) {
+      if (isCurrentVisit(visit)) {
         showErrorSnackBar(
           context,
           e is RulesConflict

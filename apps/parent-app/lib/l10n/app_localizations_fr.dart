@@ -2045,7 +2045,7 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get rulesChangedTogether =>
-      'Un autre parent a modifié cela en même temps ; votre choix n’a pas été enregistré. Vous pouvez choisir à nouveau.';
+      'Un autre parent a modifié cela en même temps ; votre choix n’a pas été enregistré. Vous pouvez choisir à nouveau.';
 
   @override
   String unsavedChildChange(String child) {

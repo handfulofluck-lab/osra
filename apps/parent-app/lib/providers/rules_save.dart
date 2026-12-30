@@ -18,7 +18,7 @@ class RulesConflict implements Exception {
   final RuleSet rules;
 }
 
-/// The parent left the page or signed out before the save was sent.
+/// The parent left the page or signed out before the save was sent, or before it turned out that nothing needs saving.
 class RulesSaveStopped implements Exception {
   const RulesSaveStopped();
 }
@@ -29,7 +29,7 @@ class RulesSaveStopped implements Exception {
 /// are newer by then (409), the change is put on the newest rules and sent once more; a second 409 is thrown.
 ///
 /// [base] is what the parent saw; without it the rules are read first. [change] makes the wanted rules out of it.
-/// Before each save [isCurrent] says whether the parent is still there, else [RulesSaveStopped] is thrown.
+/// After each reading [isCurrent] says whether the parent is still there, else [RulesSaveStopped] is thrown.
 /// Throws [RulesConflict] if the same thing was changed in two ways. Nothing is sent when there is nothing to change.
 ///
 /// Returns the rules after the save, and the version the server holds at least by now: a reading with a lower one
@@ -52,8 +52,8 @@ Future<({RuleSet rules, int? version})> saveRulesChange(
     base ??= newest;
     final wanted = mergeRules(base: base, mine: change(base), newest: newest);
     final patch = wanted.changesFrom(newest);
-    if (patch.isEmpty) return (rules: newest, version: newest.rulesVersion);
     if (!isCurrent()) throw const RulesSaveStopped();
+    if (patch.isEmpty) return (rules: newest, version: newest.rulesVersion);
     final version = socialMonitoringSelectionVersion(newest);
     if (version == null) throw StateError('rules without a version');
     try {

@@ -4,9 +4,11 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../api/models.dart';
 import '../../l10n/l10n.dart';
 import '../../providers/auth_provider.dart';
+import '../../providers/child_visit.dart';
 import '../../providers/family_provider.dart';
 import '../../providers/rules_save.dart';
 import '../../theme/app_tokens.dart';
+import '../../widgets/unsaved_child_notice.dart';
 
 /// Whether [rules] blocks [groupId]; the phone makes upper-case ids and the server may store either case.
 bool appGroupBlocked(RuleSet rules, String groupId) =>
@@ -33,7 +35,7 @@ class AppGroupsSection extends ConsumerStatefulWidget {
   ConsumerState<AppGroupsSection> createState() => _AppGroupsSectionState();
 }
 
-class _AppGroupsSectionState extends ConsumerState<AppGroupsSection> {
+class _AppGroupsSectionState extends ConsumerState<AppGroupsSection> with ChildVisitGuard {
   /// Groups whose switch is being saved, so a second tap waits for the first.
   final Set<String> _saving = {};
 
@@ -41,6 +43,9 @@ class _AppGroupsSectionState extends ConsumerState<AppGroupsSection> {
     final childId = widget.device.childId;
     final messenger = ScaffoldMessenger.of(context);
     final failed = context.l10n.appGroupsSaveFailed;
+    final visit = visitFor(childId);
+    final refreshSavedRules = savedRulesRefresher(visit);
+    final unsaved = UnsavedChildNotice.of(context, childId: childId, page: 'rules');
     setState(() => _saving.add(groupId));
     try {
       // One group at a time, so another parent's change to a different group stays.
@@ -48,11 +53,11 @@ class _AppGroupsSectionState extends ConsumerState<AppGroupsSection> {
         ref.read(apiClientProvider).raw,
         childId,
         change: (rules) => rules.copyWith(appGroupRules: appGroupRulesWith(rules.appGroupRules, groupId, blocked)),
-        isCurrent: () => mounted,
+        isCurrent: () => isCurrentVisit(visit),
       );
-      ref.invalidate(rulesProvider(childId));
-      ref.invalidate(familyProvider);
+      refreshSavedRules();
     } catch (_) {
+      if (!isCurrentVisit(visit)) return unsaved.show();
       messenger.showSnackBar(SnackBar(content: Text(failed)));
     } finally {
       if (mounted) setState(() => _saving.remove(groupId));

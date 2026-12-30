@@ -287,7 +287,7 @@ class _RulesEditorScreenState extends ConsumerState<RulesEditorScreen> with Chil
       }
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(l10n.rulesSaved)));
     } on RulesConflict catch (e) {
-      if (!mounted) return unsaved.show();
+      if (!isCurrentVisit(visit)) return unsaved.show();
       container.invalidate(rulesProvider(childId));
       setState(() {
         _show(saved: e.newest, draft: _withoutConflicts(base: saved, newest: e.newest));
@@ -295,7 +295,7 @@ class _RulesEditorScreenState extends ConsumerState<RulesEditorScreen> with Chil
         _conflict = true;
       });
     } catch (e) {
-      if (!mounted) return unsaved.show();
+      if (!isCurrentVisit(visit)) return unsaved.show();
       // Issue #437 & U43: consent refusals name consent, offline errors keep connection wording,
       // and server refusals keep edits intact with saveFailedServer.
       setState(() => _error = saveErrorText(l10n, e));

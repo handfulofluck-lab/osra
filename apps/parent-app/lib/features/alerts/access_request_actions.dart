@@ -103,6 +103,7 @@ class _AccessRequestActionsState extends ConsumerState<AccessRequestActions>
     final visit = visitFor(childId);
     final unsaved =
         UnsavedChildNotice.of(context, childId: childId, page: 'rules');
+    final stillSignedIn = sameSignIn(visit);
     var ruleSaved = false;
     setState(() {
       _saving = true;
@@ -129,6 +130,8 @@ class _AccessRequestActionsState extends ConsumerState<AccessRequestActions>
         isCurrent: () => isCurrentVisit(visit),
       );
       ruleSaved = true;
+      // The card may be gone by now (#1532), the request is still answered. After a sign-out nothing more is sent.
+      if (!stillSignedIn()) return;
       final devices = container
               .read(familyProvider)
               .valueOrNull
@@ -143,13 +146,14 @@ class _AccessRequestActionsState extends ConsumerState<AccessRequestActions>
         container.invalidate(deviceCommandHistoryProvider(device.id));
       }
       await api.post('/v1/alerts/$alertId/ack');
+      if (!stillSignedIn()) return;
       await _complete(
         container,
         alertId,
         action == _AccessAction.allow ? 'allowed' : 'kept_blocked',
       );
     } catch (e) {
-      if (mounted) {
+      if (isCurrentVisit(visit)) {
         setState(() {
           _failed = true;
           _failedAction = action;

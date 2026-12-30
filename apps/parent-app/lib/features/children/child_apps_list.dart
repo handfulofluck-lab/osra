@@ -185,7 +185,7 @@ class _ChildAppsListState extends ConsumerState<ChildAppsList> with ChildVisitGu
             : null,
       ));
     } catch (e) {
-      if (!mounted) return unsaved.show();
+      if (!isCurrentVisit(visit)) return unsaved.show();
       final conflict = e is RulesConflict;
       if (conflict) container.invalidate(rulesProvider(childId));
       setState(() {

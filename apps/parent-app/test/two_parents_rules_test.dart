@@ -8,6 +8,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:familyshield_parent/api/models.dart';
 import 'package:familyshield_parent/core/session_scope.dart';
 import 'package:familyshield_parent/features/alerts/alert_detail_screen.dart';
+import 'package:familyshield_parent/features/children/app_groups_section.dart';
 import 'package:familyshield_parent/features/children/child_apps_list.dart';
 import 'package:familyshield_parent/features/dashboard/home_p07_screen.dart';
 import 'package:familyshield_parent/features/rules/rules_editor_screen.dart';
@@ -595,7 +596,48 @@ void main() {
         await settle(tester);
         expect(server.saves, 1);
         expect(server.apps, {_chat: 'block', _game: 'block'});
+        expect(server.api.calls('POST', '/v1/alerts/a1/ack'), isEmpty);
       });
+
+      for (final signsOut in [true, false]) {
+        final then = signsOut ? 'after a sign-out the request is not marked as answered' : 'the request is answered';
+        testWidgets('Allow on $name, already allowed by the other parent: $then', (tester) async {
+          final server = _Server(apps: [_rule(_chat, 'allow')]);
+          await pump(tester, server, page());
+          (server.rules['appRules'] as List).single['appName'] = 'Telegram';
+          final session = ProviderScope.containerOf(tester.element(allow), listen: false)
+              .read(sessionScopeControllerProvider);
+          server.reading = () {
+            server.reading = null;
+            if (signsOut) unawaited(session.advance());
+            return server.rules;
+          };
+          await tester.runAsync(() async {
+            await tester.tap(allow);
+            await Future<void>.delayed(const Duration(milliseconds: 50));
+          });
+          await settle(tester);
+          expect(server.saves, 0);
+          expect(server.api.calls('POST', '/v1/alerts/a1/ack'), hasLength(signsOut ? 0 : 1));
+        });
+
+        testWidgets('Allow on $name, saved late: $then', (tester) async {
+          final server = _Server(apps: [_rule(_chat, 'block')])..hold = Completer();
+          await pump(tester, server, page());
+          final session = ProviderScope.containerOf(tester.element(allow), listen: false)
+              .read(sessionScopeControllerProvider);
+          await tester.tap(allow);
+          for (var i = 0; i < 5; i++) {
+            await tester.pump(const Duration(milliseconds: 50));
+          }
+          expect(server.saves, 1);
+          if (signsOut) unawaited(session.advance());
+          server.hold!.complete();
+          await settle(tester);
+          expect(server.apps, {_chat: 'allow'});
+          expect(server.api.calls('POST', '/v1/alerts/a1/ack'), hasLength(signsOut ? 0 : 1));
+        });
+      }
     }
 
     testWidgets('Keep blocked keeps what the other parent did to another app', (tester) async {
@@ -607,6 +649,51 @@ void main() {
       expect(server.apps, {_game: 'time_limit15', _chat: 'block'});
     });
   });
+
+  for (final signsOut in [true, false]) {
+    testWidgets('an app group and the other parent\'s change to an app: ${signsOut ? 'no second try after a sign-out' : 'both are kept'}',
+        (tester) async {
+      final server = _Server();
+      await pump(
+        tester,
+        server,
+        Scaffold(
+          body: AppGroupsSection(
+            device: Device.fromJson({
+              'id': 'dev-1',
+              'childId': 'child-1',
+              'platform': 'ios',
+              'model': 'iPhone 13',
+              'status': 'online',
+              'setup': {
+                'reportedAt': '2026-11-12T05:00:00.000Z',
+                'features': <String, String>{},
+                'missing': <String>[],
+                'groups': [
+                  {'id': 'G1', 'label': 'Games', 'apps': 3, 'categories': 1, 'sites': 0},
+                ],
+              },
+            }),
+          ),
+        ),
+      );
+      final group = find.byKey(const ValueKey('appGroup-G1'));
+      final session =
+          ProviderScope.containerOf(tester.element(group), listen: false).read(sessionScopeControllerProvider);
+      server.others.add((rules) {
+        if (signsOut) unawaited(session.advance());
+        return _otherSets(_rule(_chat, 'block'))(rules);
+      });
+      await tester.runAsync(() async {
+        await tester.tap(group);
+        await Future<void>.delayed(const Duration(milliseconds: 50));
+      });
+      await settle(tester);
+      expect(server.saves, signsOut ? 1 : 2);
+      expect(server.apps, {_chat: 'block'});
+      expect(server.rules['appGroupRules'] ?? [], hasLength(signsOut ? 0 : 1));
+    });
+  }
 
   testWidgets('a new app that the other parent limits while this one blocks it: nothing is guessed', (tester) async {
     final server = _Server();
