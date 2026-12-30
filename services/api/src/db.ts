@@ -13,10 +13,13 @@ const logConfig: Prisma.LogDefinition[] = [
 
 /**
  * Ensures every Postgres connection opened by this process runs with session `TimeZone=UTC`, whatever the
- * database's own `timezone` setting says (#2100, 8204376022). Prisma's `$queryRaw`/`$executeRaw` binds JS
- * `Date` parameters as bare `TIMESTAMP WITHOUT TIME ZONE` (UTC wall-clock digits); on a non-UTC session,
- * Postgres interprets that bare timestamp in the session zone and shifts raw comparisons and writes by the
- * session offset.
+ * database's own `timezone` setting says (#2100, 8204376022). Prisma's `$queryRaw`/`$executeRaw` sends JS
+ * `Date` parameters as `timestamp with time zone`; against columns without a time zone (`TIMESTAMP(3)`,
+ * such as `Device."lastSeen"` and `ParentPushToken."lastSeenAt"`), a non-UTC session strips the zone in the
+ * session's local zone on writes (in `Asia/Dubai` UTC+4, `12:00Z` lands four hours ahead as `16:00`) and
+ * interprets stored UTC wall-clock digits in the session's zone on comparisons (in `Asia/Dubai`, stored
+ * times count as four hours earlier). Opening every connection in `UTC` makes both writes and comparisons
+ * agree with UTC.
  *
  * Existing `options` entries (such as `-c lock_timeout=5s` used in the migration step) stay in order ahead of
  * `-c TimeZone=UTC`, and every other query parameter (such as `sslcert=/...`) stays byte-for-byte untouched.

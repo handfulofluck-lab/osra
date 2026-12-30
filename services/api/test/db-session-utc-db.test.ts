@@ -13,13 +13,23 @@ import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
  * Uses a dedicated temporary database on the loopback, trust-only `OSRA_TEST_DATABASE_URL` server with
  * `ALTER DATABASE ... SET TimeZone TO 'Asia/Dubai'` so parallel DB tests on `osra_test_*` are never disturbed.
  *
+ * Measured behaviour on an `Asia/Dubai` (UTC+4) session when Prisma sends a JS `Date` parameter in raw SQL
+ * (`timestamp with time zone`) against a `TIMESTAMP(3)` column without a time zone (`Device."lastSeen"`,
+ * `ParentPushToken."lastSeenAt"`):
+ * - A raw write lands four hours ahead (`12:00Z` is stored as naive `16:00` and read back as `16:00Z`).
+ * - A raw comparison promotes the stored UTC wall-clock digits in `Asia/Dubai`, so the stored instant counts
+ *   as four hours earlier (a row seen 22 hours ago counts as 26 hours old and falls out of the 24h bucket).
+ *
  * Mutant: remove `withUtcSessionTimeZone(...)` from `createClient()` in `services/api/src/db.ts`.
- * Every test below fails red on the `Asia/Dubai` database:
- * - `SHOW TimeZone` answers `Asia/Dubai` instead of `UTC` (both initial and after failover);
- * - `claimPendingCommands` treats `${now}` as `now - 4h`, wrongly delivering a command expired 2h ago and writing
- *   `deliveredAt` 4 hours in the past;
- * - `runPinReturnWake` treats `${now}` as `now - 4h`, missing a PIN opening due 2h ago and shifting `wokenAt`;
- * - `purgeUploadReceipts` treats `${cutoff}` as `cutoff - 4h`, failing to delete a receipt expired 2h past retention.
+ * The first three tests fail red on the `Asia/Dubai` database:
+ * 1. `SHOW TimeZone` answers `Asia/Dubai` instead of `UTC` (both initial and after failover);
+ * 2. `ops/clientVersions.ts` `census()` drops the 22h-old `Device."lastSeen"` and `ParentPushToken."lastSeenAt"`
+ *    rows out of `active24h` into `active7d` (26h old);
+ * 3. A raw write of `12:00Z` into `Device."lastSeen"` reads back four hours ahead (`16:00Z`).
+ *
+ * The last three tests (`claimPendingCommands`, `runPinReturnWake`, `claimUpload` + `purgeUploadReceipts`)
+ * operate on `@db.Timestamptz(3)` columns, which are already zone-safe; they are kept here as regression checks
+ * confirming those flows continue to work normally with `-c TimeZone=UTC` and preserved `options`.
  */
 const execFileAsync = promisify(execFile);
 const databaseUrl = process.env.OSRA_TEST_DATABASE_URL;
@@ -53,6 +63,7 @@ describeDatabase("server DB client enforces session TimeZone=UTC on an Asia/Duba
   let admin: PrismaClient | undefined;
   let rawClient: PrismaClient | undefined;
   let db: typeof import("../src/db.js") | undefined;
+  let census: typeof import("../src/ops/clientVersions.js").census;
   let claimPendingCommands: typeof import("../src/lib/deviceCommands.js").claimPendingCommands;
   let runPinReturnWake: typeof import("../src/jobs/pinReturnWake.js").runPinReturnWake;
   let claimUpload: typeof import("../src/lib/uploadReceipt.js").claimUpload;
@@ -66,14 +77,30 @@ describeDatabase("server DB client enforces session TimeZone=UTC on an Asia/Duba
     return u.toString();
   };
 
-  async function createDevice(label: string) {
+  async function createDevice(
+    label: string,
+    extra: Partial<{
+      clientApp: string;
+      clientFlavour: string;
+      clientVersion: string;
+      clientBuild: number;
+      lastSeen: Date;
+    }> = {},
+  ) {
     const family = await db!.prisma.family.create({ data: { name: `TZ Test ${label}`, region: "AE" } });
     const child = await db!.prisma.child.create({
       data: { familyId: family.id, displayName: `Child ${label}`, birthYear: 2015 },
     });
-    return db!.prisma.device.create({
-      data: { childId: child.id, platform: "android", model: `Phone ${label}`, osVersion: "14" },
+    const device = await db!.prisma.device.create({
+      data: {
+        childId: child.id,
+        platform: "android",
+        model: `Phone ${label}`,
+        osVersion: "14",
+        ...extra,
+      },
     });
+    return { family, child, device };
   }
 
   beforeAll(async () => {
@@ -101,6 +128,7 @@ describeDatabase("server DB client enforces session TimeZone=UTC on an Asia/Duba
     // Point the server's real `db.ts` at the Asia/Dubai database with an existing `options` entry (`lock_timeout=5s`).
     process.env.DATABASE_URL = urlFor(tempDb, "?options=-c%20lock_timeout%3D5s");
     db = await import("../src/db.js");
+    ({ census } = await import("../src/ops/clientVersions.js"));
     ({ claimPendingCommands } = await import("../src/lib/deviceCommands.js"));
     ({ runPinReturnWake } = await import("../src/jobs/pinReturnWake.js"));
     ({ claimUpload, purgeUploadReceipts, UPLOAD_RECEIPT_RETENTION_MS } = await import("../src/lib/uploadReceipt.js"));
@@ -140,10 +168,71 @@ describeDatabase("server DB client enforces session TimeZone=UTC on an Asia/Duba
     expect(lockAfter?.lock_timeout).toBe("5s");
   });
 
-  it("expires a 2h-old waiting command and writes UTC deliveredAt on a valid command", async () => {
-    const device = await createDevice("cmd");
+  // Mutant: omit `withUtcSessionTimeZone` in `createClient()` -> both rows count as 26h old (`active24h: 0, active7d: 1`).
+  it("counts 22h-old Device.lastSeen and ParentPushToken.lastSeenAt (columns without a zone) as active24h in ops/clientVersions census", async () => {
+    const now = new Date("2026-12-30T12:00:00.000Z");
+    const seen22hAgo = new Date(now.getTime() - 22 * 3_600_000);
+
+    const { family } = await createDevice("census", {
+      clientApp: "child-android",
+      clientFlavour: "play",
+      clientVersion: "9.9.9-tz",
+      clientBuild: 9901,
+      lastSeen: seen22hAgo,
+    });
+    const parent = await db!.prisma.parent.create({
+      data: {
+        familyId: family.id,
+        email: `tz-census-${randomUUID()}@example.test`,
+        passwordHash: "synthetic-test-hash",
+        displayName: "TZ Parent",
+      },
+    });
+    await db!.prisma.parentPushToken.create({
+      data: {
+        parentId: parent.id,
+        token: `tz-token-${randomUUID()}`,
+        platform: "android",
+        clientApp: "parent-app",
+        clientFlavour: "play",
+        clientVersion: "9.9.9-tz",
+        clientBuild: 9902,
+        lastSeenAt: seen22hAgo,
+      },
+    });
+
+    // Control on rawClient (Asia/Dubai session): stored UTC wall-clock counts as 4h earlier (26h old -> active7d).
+    const dubaiCensus = await census(rawClient!, now);
+    expect(dubaiCensus.devices.byBuild.find((r) => r.build === 9901)).toMatchObject({ active24h: 0, active7d: 1, total: 1 });
+    expect(dubaiCensus.parentInstalls.byBuild.find((r) => r.build === 9902)).toMatchObject({ active24h: 0, active7d: 1, total: 1 });
+
+    // Server client (UTC session): both 22h-old rows count inside the 24h active bucket.
+    const utcCensus = await census(db!.prisma, now);
+    expect(utcCensus.devices.byBuild.find((r) => r.build === 9901)).toMatchObject({ active24h: 1, active7d: 0, total: 1 });
+    expect(utcCensus.parentInstalls.byBuild.find((r) => r.build === 9902)).toMatchObject({ active24h: 1, active7d: 0, total: 1 });
+  });
+
+  // Mutant: omit `withUtcSessionTimeZone` in `createClient()` -> raw write lands 4h ahead (`16:00:00.000Z`).
+  it("writes a raw SQL Date into a column without a zone (Device.lastSeen) and reads back the exact UTC instant", async () => {
+    const written = new Date("2026-12-30T12:00:00.000Z");
+    const { device: dubaiDevice } = await createDevice("raw-write-dubai");
+    const { device: utcDevice } = await createDevice("raw-write-utc");
+
+    // Control on rawClient (Asia/Dubai session): writing 12:00Z lands four hours ahead as 16:00Z.
+    await rawClient!.$executeRaw`UPDATE "Device" SET "lastSeen" = ${written} WHERE "id" = ${dubaiDevice.id}`;
+    const dubaiRow = await db!.prisma.device.findUniqueOrThrow({ where: { id: dubaiDevice.id } });
+    expect(dubaiRow.lastSeen.toISOString()).toBe("2026-12-30T16:00:00.000Z");
+
+    // Server client (UTC session): writing 12:00Z stores and reads back 12:00Z.
+    await db!.prisma.$executeRaw`UPDATE "Device" SET "lastSeen" = ${written} WHERE "id" = ${utcDevice.id}`;
+    const utcRow = await db!.prisma.device.findUniqueOrThrow({ where: { id: utcDevice.id } });
+    expect(utcRow.lastSeen.toISOString()).toBe("2026-12-30T12:00:00.000Z");
+  });
+
+  // Regression check (`DeviceCommand` columns are `@db.Timestamptz(3)`, so the session zone does not shift them).
+  it("regression: expires a waiting command and writes UTC deliveredAt on DeviceCommand (@db.Timestamptz)", async () => {
+    const { device } = await createDevice("cmd");
     const nowMs = Date.now();
-    // Expired 2h ago: on an Asia/Dubai (+4h) session, `${now}` would read as now - 4h and wrongly deliver this row.
     const expired = await db!.prisma.deviceCommand.create({
       data: {
         deviceId: device.id,
@@ -176,17 +265,16 @@ describeDatabase("server DB client enforces session TimeZone=UTC on an Asia/Duba
     const validRow = await db!.prisma.deviceCommand.findUniqueOrThrow({ where: { id: valid.id } });
     expect(validRow.status).toBe("delivered");
     expect(validRow.deliveredAt).not.toBeNull();
-    // On an Asia/Dubai (+4h) session, `deliveredAt` would be shifted 14,400,000 ms behind UTC.
     expect(validRow.deliveredAt!.getTime()).toBeGreaterThanOrEqual(beforeClaim - 5_000);
     expect(validRow.deliveredAt!.getTime()).toBeLessThanOrEqual(afterClaim + 5_000);
   });
 
-  it("finds a PIN opening due 2h ago and writes the exact UTC wokenAt", async () => {
-    const dueDevice = await createDevice("pin-due");
-    const futureDevice = await createDevice("pin-future");
+  // Regression check (`PinOpening` columns are `@db.Timestamptz(3)`, so the session zone does not shift them).
+  it("regression: wakes a due PIN opening and writes exact UTC wokenAt on PinOpening (@db.Timestamptz)", async () => {
+    const { device: dueDevice } = await createDevice("pin-due");
+    const { device: futureDevice } = await createDevice("pin-future");
     const now = new Date("2026-12-30T12:00:00.000Z");
 
-    // Due 2h ago: on an Asia/Dubai (+4h) session, `openUntil <= now - 4h` would be false and miss this row.
     await db!.prisma.pinOpening.create({
       data: {
         deviceId: dueDevice.id,
@@ -217,8 +305,9 @@ describeDatabase("server DB client enforces session TimeZone=UTC on an Asia/Duba
     expect(futureRow.wokenAt).toBeNull();
   });
 
-  it("writes a receipt with UTC time and purges a receipt expired 2h past retention", async () => {
-    const device = await createDevice("receipt");
+  // Regression check (`UploadReceipt` columns are `@db.Timestamptz(3)`, so the session zone does not shift them).
+  it("regression: claims and purges receipts with UTC timestamps on UploadReceipt (@db.Timestamptz)", async () => {
+    const { device } = await createDevice("receipt");
     const now = new Date();
     const freshId = randomUUID();
     const expiredId = randomUUID();
@@ -235,7 +324,6 @@ describeDatabase("server DB client enforces session TimeZone=UTC on an Asia/Duba
     expect(freshRow.claimedAt.getTime()).toBeGreaterThanOrEqual(beforeClaim - 5_000);
     expect(freshRow.claimedAt.getTime()).toBeLessThanOrEqual(afterClaim + 5_000);
 
-    // 2h past retention: on an Asia/Dubai (+4h) session, `${cutoff}` reads as cutoff - 4h so this row would survive.
     await db!.prisma.uploadReceipt.createMany({
       data: [
         {
