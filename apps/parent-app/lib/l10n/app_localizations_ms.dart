@@ -6438,6 +6438,22 @@ class AppLocalizationsMs extends AppLocalizations {
       'Telefon ini tidak membenarkan OSRA Kids berjalan di latar belakang, jadi perlindungan mungkin terhenti. Pada telefon itu, buka OSRA Kids dan tetapkan bateri kepada \"Tiada sekatan\".';
 
   @override
+  String get alertBodyBatteryExemptionLostSteps =>
+      'OSRA Kids tidak dapat terus berjalan di latar belakang pada telefon ini, jadi perlindungan mungkin terhenti. Pada telefon itu, buka OSRA Kids, ketik Selesaikan persediaan dan masukkan PIN ibu bapa anda. Apl akan menunjukkan langkah-langkahnya.';
+
+  @override
+  String get alertTitleBatterySettingOpened =>
+      'Tetapan bateri OSRA telah dibuka';
+
+  @override
+  String get alertBodyBatterySettingOpened =>
+      'PIN ibu bapa telah digunakan pada peranti anak anda untuk menukar tetapan bateri OSRA. Pentadbir peranti, yang melindungi OSRA daripada dialih keluar, dimatikan sehingga langkah terakhir selesai. Jika bukan anda atau ibu bapa lain yang melakukannya, semak peranti itu.';
+
+  @override
+  String get alertBodyBatterySettingOpenedAdminOn =>
+      'PIN ibu bapa telah digunakan pada peranti anak anda untuk menukar tetapan bateri OSRA. Pentadbir peranti sudah dihidupkan semula. Jika bukan anda atau ibu bapa lain yang melakukannya, semak peranti itu.';
+
+  @override
   String get alertTitlePermissionMissing =>
       'Ada kebenaran yang belum diberikan';
 

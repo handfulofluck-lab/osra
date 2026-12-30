@@ -10100,6 +10100,30 @@ abstract class AppLocalizations {
   /// **'This phone is not letting OSRA Kids run in the background, so protection may stop. On the phone, open OSRA Kids and set battery to \"No restrictions\".'**
   String get alertBodyBatteryExemptionLost;
 
+  /// No description provided for @alertBodyBatteryExemptionLostSteps.
+  ///
+  /// In en, this message translates to:
+  /// **'OSRA Kids can\'t keep running in the background on this phone, so protection may stop. On the phone, open OSRA Kids, tap Finish setup and enter your parent PIN. The app shows you the steps.'**
+  String get alertBodyBatteryExemptionLostSteps;
+
+  /// No description provided for @alertTitleBatterySettingOpened.
+  ///
+  /// In en, this message translates to:
+  /// **'OSRA\'s battery setting was opened'**
+  String get alertTitleBatterySettingOpened;
+
+  /// No description provided for @alertBodyBatterySettingOpened.
+  ///
+  /// In en, this message translates to:
+  /// **'The parent PIN was used on your child\'s device to change OSRA\'s battery setting. Device admin, which protects OSRA from being removed, is off until the last step is done. If you or another parent didn\'t do this, check the device.'**
+  String get alertBodyBatterySettingOpened;
+
+  /// No description provided for @alertBodyBatterySettingOpenedAdminOn.
+  ///
+  /// In en, this message translates to:
+  /// **'The parent PIN was used on your child\'s device to change OSRA\'s battery setting. Device admin is on again. If you or another parent didn\'t do this, check the device.'**
+  String get alertBodyBatterySettingOpenedAdminOn;
+
   /// Tamper alert metadata.type 'permission_missing': setup was completed before, and a permission is now off or was added by an update.
   ///
   /// In en, this message translates to:

@@ -579,6 +579,17 @@
     <!-- #1636: child-phone notice when Android stops exempting OSRA from battery limits (Bureau text, #1636 7577493035). -->
     <string name="battery_drop_notice_title">Battery setting changed</string>
     <string name="battery_drop_notice_body">Your phone stopped letting OSRA run in the background. Tap to set battery to \"No restrictions\" again.</string>
+    <!-- ADR-0098: the battery setting on a phone where Android greyed it out. English agreed by UI/UX. -->
+    <string name="battery_way_out_title">Set the battery in 3 steps</string>
+    <string name="battery_way_out_why">On this phone, OSRA\'s battery setting can only be changed while Device admin is off. Do all 3 steps now. It takes about a minute.</string>
+    <string name="battery_way_out_admin_off">Turn Device admin off</string>
+    <string name="battery_way_out_admin_on">Turn Device admin on</string>
+    <string name="battery_way_out_last_step">The battery setting is on. Now turn Device admin on again so OSRA can protect this phone.</string>
+    <string name="battery_way_out_done">Done. OSRA can run in the background, and Device admin is on again.</string>
+    <string name="battery_way_out_still_off">The battery setting is still off. Try again, or turn Device admin on now and do this later.</string>
+    <string name="battery_way_out_admin_still_off">Device admin is still off. Turn it on again so OSRA can protect this phone.</string>
+    <string name="battery_finish_notice_title">OSRA Kids needs your parent</string>
+    <string name="battery_finish_notice_body">Ask your parent to open OSRA Kids and finish the setup.</string>
 
     <!-- #1148 remaining user-visible Android strings -->
     <string name="pin_error_too_short">PIN must be at least %1$s digits.</string>
