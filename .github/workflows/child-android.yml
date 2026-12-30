@@ -470,11 +470,9 @@ jobs:
           force-avd-creation: false
           emulator-boot-timeout: 300
           working-directory: apps/child-android
-          # #442: NoticeOffPhasesInstrumentedTest needs the app stopped or the phone restarted between its tests, so
-          # run-e06-2004-rows.py leaves it out of the full run and notice-off-phases.sh starts its tests one at a time.
-          # Both always run, so a failure in one never hides the other; either one fails the step. One line, because
-          # the emulator action runs every line in a shell of its own. The targeted e06 modes run only their own rows.
-          script: rows=0; python3 ../../scripts/run-e06-2004-rows.py || rows=$?; [ -n "$E06_MODE" ] || bash scripts/notice-off-phases.sh || rows=1; exit $rows
+          script: |
+            set -e
+            python3 ../../scripts/run-e06-2004-rows.py
       - name: Verify non-zero instrumentation test execution
         if: always()
         env:
@@ -520,6 +518,22 @@ jobs:
               print(f"::error::Expected >={min_tests} executed instrumentation tests with 0 failures, 0 errors, and 0 skipped")
               sys.exit(1)
           PY
+      # #442: NoticeOffPhasesInstrumentedTest needs the app stopped or the phone restarted between its tests, so
+      # run-e06-2004-rows.py leaves it out of the full run and notice-off-phases.sh starts its tests one at a time.
+      # Also after a red full run, so a failure in one never hides the other. The targeted e06 modes run only their rows.
+      - name: Run the notice-off phases (the emulator starts again)
+        if: ${{ !cancelled() && !inputs.e06_mode }}
+        uses: reactivecircus/android-emulator-runner@5d6e86df22ab11632167a1a6b0c9ab0dc3469586 # v2.36.0
+        with:
+          api-level: 34
+          arch: x86_64
+          target: google_apis
+          profile: pixel_6
+          disable-animations: true
+          force-avd-creation: false
+          emulator-boot-timeout: 300
+          working-directory: apps/child-android
+          script: bash scripts/notice-off-phases.sh
 
   publish-hold:
     # While `.github/child-android-publish-hold` exists, main keeps building and testing the child app but no
