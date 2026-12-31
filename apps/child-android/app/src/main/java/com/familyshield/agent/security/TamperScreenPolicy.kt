@@ -1,5 +1,7 @@
 package com.familyshield.agent.security
 
+import com.familyshield.agent.setup.BatteryListPage
+
 /**
  * Pure classifier for the OS screens a child uses to strip the agent's protection (ADR-0010 §3):
  * the Settings "deactivate device admin" confirmation, the package installer's uninstall dialog and
@@ -439,6 +441,9 @@ object TamperScreenPolicy {
         ownNoticeName: String = "",
         ownNoticeDescription: String = "",
         ownChannelNames: List<String> = emptyList(),
+        windowTitle: CharSequence? = null,
+        batteryList: BatteryListPage? = null,
+        batteryPagesOpen: Boolean = false,
     ): TamperScreen = classifyWithReason(
         packageName = packageName,
         texts = texts,
@@ -456,6 +461,9 @@ object TamperScreenPolicy {
         ownNoticeName = ownNoticeName,
         ownNoticeDescription = ownNoticeDescription,
         ownChannelNames = ownChannelNames,
+        windowTitle = windowTitle,
+        batteryList = batteryList,
+        batteryPagesOpen = batteryPagesOpen,
     ).screen
 
     /**
@@ -492,6 +500,11 @@ object TamperScreenPolicy {
         ownNoticeName: String = "",
         ownNoticeDescription: String = "",
         ownChannelNames: List<String> = emptyList(),
+        windowTitle: CharSequence? = null,
+        /** ADR-0098: what the phone itself says about its battery list. */
+        batteryList: BatteryListPage? = null,
+        /** The parent is in the battery way out after the PIN: see `BatteryWayOut.pagesOpen`. */
+        batteryPagesOpen: Boolean = false,
     ): TamperClassification {
         val none = TamperClassification(TamperScreen.NONE)
         if (packageName == VPN_DIALOG_PACKAGE) {
@@ -527,10 +540,17 @@ object TamperScreenPolicy {
             return TamperClassification(TamperScreen.SPACE_SETUP, TamperMatchRule.SPACE_SETUP_CLASS)
         }
         if (packageName == null || packageName !in SYSTEM_PACKAGES) return none
+        // ADR-0098: only these two pages, and only by the phone's own answer.
+        if (batteryPagesOpen && packageName == "com.android.settings" &&
+            isBatteryPageOfWayOut(windowClass, windowTitle, texts, batteryList, listOf(agentLabel, adminLabel, agentPackage))
+        ) return none
         // ADR-0098: the battery list counts with every app on it. OSRA may stand further down, or under another name.
         if (packageName == "com.android.settings" && SpecialAccess.BATTERY in ourSpecialAccess &&
             SPECIAL_ACCESS_CLASSES[simpleName(windowClass)] == SpecialAccess.BATTERY
         ) return TamperClassification(TamperScreen.SPECIAL_ACCESS, TamperMatchRule.CLASS_SPECIAL_ACCESS)
+        if (packageName == "com.android.settings" && SpecialAccess.BATTERY in ourSpecialAccess &&
+            batteryList?.isShown(windowClass, windowTitle) == true
+        ) return TamperClassification(TamperScreen.SPECIAL_ACCESS, TamperMatchRule.WORDS_SPECIAL_ACCESS, "BATTERY_LIST_PAGE")
         val lower = texts.filterNotNull().map { normalize(it.toString()) }
         if (lower.isEmpty()) return none
         val joinedAll = lower.joinToString(" | ")
@@ -628,6 +648,10 @@ object TamperScreenPolicy {
             ) {
                 return TamperClassification(TamperScreen.SPECIAL_ACCESS, TamperMatchRule.WORDS_SPECIAL_ACCESS, "OWN_NOTICE_TEXTS")
             }
+            // ADR-0098: the page on which only OSRA's own battery use is set. It takes the same setting back as the list.
+            if (SpecialAccess.BATTERY in ourSpecialAccess && batteryList?.isOneAppsPage(texts) == true) {
+                return TamperClassification(TamperScreen.SPECIAL_ACCESS, TamperMatchRule.WORDS_SPECIAL_ACCESS, "BATTERY_PAGE_OF_ONE_APP")
+            }
             val matchedSpecial = SPECIAL_ACCESS_WORDS.entries.firstOrNull { (access, words) ->
                 access in ourSpecialAccess && words.any { joinedAll.contains(normalize(it)) }
             }
@@ -661,6 +685,21 @@ object TamperScreenPolicy {
                 TamperClassification(TamperScreen.APP_INFO, TamperMatchRule.WORDS_APP_INFO, "APP_INFO_VERBS")
             else -> none
         }
+    }
+
+    private fun isBatteryPageOfWayOut(
+        windowClass: String?,
+        windowTitle: CharSequence?,
+        texts: List<CharSequence?>,
+        batteryList: BatteryListPage?,
+        ourNames: List<String>,
+    ): Boolean {
+        val type = simpleName(windowClass)
+        if (type in ADMIN_CLASSES || type in UNINSTALL_CLASSES || type in APP_INFO_CLASSES || type in PROTECTION_SETTINGS_CLASSES) return false
+        if (type?.let { SPECIAL_ACCESS_CLASSES[it] } == SpecialAccess.BATTERY || batteryList?.isShown(windowClass, windowTitle) == true) return true
+        val names = ourNames.map { normalize(it) }.filter { it.isNotEmpty() }
+        return batteryList?.isOneAppsPage(texts) == true &&
+            texts.filterNotNull().any { text -> normalize(text.toString()).let { shown -> names.any { it in shown } } }
     }
 
     /**

@@ -171,6 +171,9 @@ class AgentSettings internal constructor(
     /** Returns the enrolled child id, or null when not yet provisioned. */
     override suspend fun childId(): String? = read(KEY_CHILD_ID).also { childIdCache = it }
 
+    /** Synchronous [childId] for the setup page. */
+    fun childIdSync(): String? = runBlocking { childId() }
+
     /** Device id and child id for an SOS. If the settings cannot be read now, the ones this process read last. */
     suspend fun idsForSos(): Pair<String?, String?> = try {
         deviceId() to childId()
@@ -865,6 +868,12 @@ class AgentSettings internal constructor(
                 publishDecision(runCatching { classifyReadOnly(saveLockHeld = false) }.getOrElse { cachedDecision })
                 return@withLock false
             }
+            // #1636: likewise, what a parent confirmed on Xiaomi's pages is kept for the same child only.
+            if (testAfterSaveHook == null && !com.familyshield.agent.setup.MiuiAutostartPolicy.takeOverForPairing(context, childId)) {
+                com.familyshield.agent.setup.AppInfoSharing.pairingNotStored(context)
+                publishDecision(runCatching { classifyReadOnly(saveLockHeld = false) }.getOrElse { cachedDecision })
+                return@withLock false
+            }
             if (!secureWriter.writePairing(SECURE_DEVICE_TOKEN, deviceJwt, SECURE_HMAC_SECRET, hmacSecret)) {
                 if (testAfterSaveHook == null) com.familyshield.agent.setup.AppInfoSharing.pairingNotStored(context)
                 tokenCache = null
@@ -1008,7 +1017,7 @@ class AgentSettings internal constructor(
                 com.familyshield.agent.enforcement.LockPeriodTracker.clear(context)
                 com.familyshield.agent.enforcement.AttemptCounter.clear(context)
                 com.familyshield.agent.setup.MiuiBackgroundPopupPolicy.clearParentConfirmation(context)
-                com.familyshield.agent.setup.MiuiAutostartPolicy.clearParentConfirmation(context)
+                // #1636: the parent's confirmation of Xiaomi's pages stays. The next pairing decides, see savePairing.
                 com.familyshield.agent.update.ChildUpdateSchedule.onPairingCleared(context)
                 pinAttempts.clear()
                 com.familyshield.agent.security.SharedPrefsParentPinMarkerStore(context).clearCommitted()

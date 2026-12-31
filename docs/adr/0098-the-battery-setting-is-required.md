@@ -46,8 +46,10 @@ Two things in Android's own code matter for a required step (Settings and Settin
 7. **The way out where Android greyed the setting out** (added 27 Dec 2026). On a Play edition phone with Device admin on
    and the setting off, "Finish setup" opens one page with three steps, one button at a time: Device admin off, the battery
    setting on, Device admin on again.
-   - The parent PIN is typed right before step 1. It allows step 1 once, for 2 minutes and only while the page stays open,
-     and opens nothing else. Lock, a pause, Ring and SOS come first. Wrong tries count as everywhere.
+   - The parent PIN is typed right before step 1. It allows step 1 once, for 2 minutes and only while the page stays open.
+     Lock, a pause, Ring and SOS come first. Wrong tries count as everywhere.
+   - The battery steps ask for the parent PIN once, and a parent who follows them gets no alert about an attempt.
+   - Once the setting is given, the page comes back by itself, but never over Lock, a pause, Ring or SOS.
    - Each use of the PIN sends an alert of its own (`battery_setting_opened`) to every parent, also when the phone is offline,
      with the time of the event. When Device admin is on again, the alert says so.
    - For 10 minutes from the event, at most once an hour, "A permission is missing" leaves Device admin out, and only Device
@@ -58,6 +60,11 @@ Two things in Android's own code matter for a required step (Settings and Settin
      24 hours counts as "OSRA was removed" only while Device admin isn't on again.
 8. **The list is protected after setup.** While OSRA has the setting, Android's list asks for the parent PIN, whichever
    apps it shows, like the pages of the other permissions.
+   - The same on every Android version: OSRA asks the phone which page shows the list and what Settings call it, and compares
+     a window's class and title with the answer. No word list.
+   - A class or a title that many pages of Settings share doesn't count. A phone that can't answer is asked again after a
+     minute.
+   - The page of OSRA's own battery use belongs to it. That of another app asks only where Android gives it the list's title.
 
 ## Reasoning
 

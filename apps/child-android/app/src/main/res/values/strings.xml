@@ -233,14 +233,15 @@
     <string name="setup_grant_button">Allow %1$s</string>
     <string name="setup_web_filter_missing">⚠️ Web filter not set up. Allow the OSRA VPN, which filters web addresses on this phone.</string>
     <string name="setup_web_filter_setup">Set up web filter</string>
-    <string name="setup_web_filter_connected">✓ Web filter: connected (SafeSearch, blocked sites, pause-internet)</string>
+    <string name="setup_web_filter_connected">✓ Web filter is on</string>
     <string name="setup_web_filter_disconnected">⚠️ Web filter: not connected</string>
     <string name="setup_web_filter_reconnect">Reconnect web filter</string>
-    <string name="status_paired_title">This device is paired</string>
-    <string name="status_identity">Child: %1$s\nDevice: %2$s\nServer: %3$s</string>
-    <string name="status_protection_owner">✓ Protection: device owner (uninstall blocked by the OS)</string>
-    <string name="status_protection_admin">✓ Protection: device admin (uninstall needs the parent PIN)</string>
-    <string name="status_protection_alert_only">⚠️ Protection: alert-only — device admin is not active</string>
+    <string name="status_paired_title">Connected to your family</string>
+    <string name="status_protection_admin">✓ Removing OSRA Kids asks for the parent PIN</string>
+    <string name="status_protection_alert_only">⚠️ Protection against removal is off</string>
+    <string name="status_turn_on">Turn on</string>
+    <string name="status_steps_all_on">✓ All %1$s protection steps are on</string>
+    <string name="status_steps_some_on">⚠️ %1$s of %2$s protection steps are on</string>
     <string name="status_open_accessibility">Open accessibility settings</string>
     <string name="status_missing_label">Missing:</string>
     <!-- #725 (Arabic Language Bureau, 13 Nov): the missing-names line and the list comma, so the join is one
@@ -251,6 +252,10 @@
     <string name="list_separator">", "</string>
     <string name="status_repair">Re-pair (parent PIN)</string>
     <string name="status_remove_protection">Remove protection (parent PIN)</string>
+    <string name="protection_off_title">Protection is off</string>
+    <string name="protection_off_body">You can uninstall OSRA Kids now.</string>
+    <string name="protection_off_uninstall">Uninstall</string>
+    <string name="protection_off_turn_on">Turn protection on again</string>
 
     <!-- The three pairing refusals the screen used to build by string interpolation. They are shown inside
          "Pairing failed: %1$s". Named `setup_` rather than `pair_`: `PairingStringsTest` pins the exact set of
@@ -297,7 +302,7 @@
     <!-- AdminEnrolmentMessages: the stale-Knox dead end and the parent-PIN removal note. The Settings route
          in the middle of that message stays English on purpose: the sweep holds the phone's own menu names
          until they can be read off an Arabic handset. -->
-    <string name="admin_parent_removal_note">Protection was removed with the parent PIN. Tap Activate device admin to turn it back on.</string>
+    <string name="admin_parent_removal_note">Protection was removed with the parent PIN. Tap Turn on to turn it back on.</string>
     <string name="admin_stale_title">Protection could not be enabled</string>
     <string name="admin_stale_body">The system sheet closed without activating anything. Samsung\'s Knox layer still lists OSRA as an administrator, so the system refuses Activate with \"Admin is already added\".</string>
     <string name="admin_stale_action">Open device admin settings</string>
@@ -355,7 +360,7 @@
     <string name="location_status_missing_permission">⚠️ Location permission is required for live GPS tracking and geofence alerts.</string>
     <string name="location_status_missing_background">⚠️ Location: needs \"Allow all the time\" — without it Locate and geofence alerts cannot reach this phone while the app is closed.</string>
     <string name="location_status_service_stopped">⚠️ Location service is not running.</string>
-    <string name="location_status_active">✓ Location tracking: Active</string>
+    <string name="location_status_active">✓ Location is on</string>
     <string name="location_action_grant">Grant location permission</string>
     <string name="location_action_allow_all_time">Allow location all the time</string>
     <string name="location_status_approximate">⚠️ Location: only approximate. Locate shows a wide area, and alerts for saved places can be wrong or missing.</string>
@@ -484,6 +489,7 @@
     <string name="c01_pending_access_title">Your request: %1$s</string>
     <string name="c01_sent_to_line">Sent to %1$s · %2$s</string>
     <string name="c01_waiting_reply">Waiting for a reply</string>
+    <string name="c01_step_answer">Answer</string>
     <string name="c01_no_answer_yet">No answer yet</string>
     <string name="c01_latest_from_adults">From %1$s</string>
     <string name="c01_see_all">See all</string>

@@ -29,12 +29,13 @@ import com.familyshield.agent.ui.pairing.PermissionStepCopy
 import com.familyshield.agent.ui.theme.OsraTheme
 import dagger.hilt.android.AndroidEntryPoint
 import javax.inject.Inject
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 
 /**
  * ADR-0098: "Set the battery in 3 steps", one button at a time. See [BatteryWayOutPolicy] for the phones that get it.
  *
- * - The parent PIN is asked before step 1. It allows step 1 and nothing else, for 2 minutes and only while this page
+ * - The parent PIN is asked before step 1. It allows step 1, for 2 minutes and only while this page
  *   stays open. Each PIN sends its own alert to every parent.
  * - Turning Device admin on again never needs a PIN ([EXTRA_TURN_ON], from the home page).
  * - What the page shows is read from the phone each time it comes back.
@@ -50,6 +51,7 @@ class BatteryWayOutActivity : ComponentActivity() {
 
     private lateinit var steps: BatteryWayOutSteps
     private var asking = false
+    private var waitingForSetting: Job? = null
     private var page by mutableStateOf(BatteryWayOutPolicy.Page.TURN_ADMIN_OFF)
 
     private val pinLauncher = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
@@ -114,6 +116,7 @@ class BatteryWayOutActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
+        waitingForSetting?.cancel()
         if (!asking) refresh()
     }
 
@@ -151,10 +154,27 @@ class BatteryWayOutActivity : ComponentActivity() {
             BatteryWayOutPolicy.Page.TURN_ADMIN_OFF -> turnAdminOff()
             BatteryWayOutPolicy.Page.OPEN_LIST, BatteryWayOutPolicy.Page.STILL_OFF -> {
                 steps.listOpened = true
-                runCatching { startActivity(BatterySwitchPolicy.listIntent()) }
+                if (runCatching { startActivity(BatterySwitchPolicy.listIntent()) }.isSuccess) comeBackByItself()
             }
             BatteryWayOutPolicy.Page.TURN_ADMIN_ON -> turnAdminOn()
             BatteryWayOutPolicy.Page.DONE -> finish()
+        }
+    }
+
+    /** Where a phone doesn't let the app come to the front, the parent comes back with the Back button as before. */
+    private fun comeBackByItself() {
+        waitingForSetting?.cancel()
+        waitingForSetting = lifecycleScope.launch {
+            BatteryWayOutPolicy.comeBackByItself(steps::settingHeld, steps.busy, ::comeToFront, BatteryWayOut::closePages)
+        }
+    }
+
+    private fun comeToFront() {
+        runCatching {
+            startActivity(
+                Intent(this, BatteryWayOutActivity::class.java)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP),
+            )
         }
     }
 
