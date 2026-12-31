@@ -7,6 +7,7 @@
 - A chat keeps being read exactly as before: it has both the field and the list, also with one
   single message or a very short contact name; a page whose list cannot be read still counts as a
   chat, and a page without a text field (a channel) is unchanged. In doubt a page is read, never
-  silently dropped.
+  silently dropped: a walk cut short by the capture budget, an unread child, or metadata whose
+  getter throws all leave "no list" unproven, and the page is read.
 - Not solved here: settings and similar pages without a text field — nothing on them safely says
   "not a chat", so they stay as they are today.

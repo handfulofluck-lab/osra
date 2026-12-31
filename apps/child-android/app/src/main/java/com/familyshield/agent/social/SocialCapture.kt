@@ -370,6 +370,7 @@ class SocialCapture @Inject constructor(
             if (SocialHeuristics.isFormPage(
                     hasTextField = listEvidence.sawEditableField,
                     hasMessageList = listEvidence.sawListStructure,
+                    pageFullyRead = !listEvidence.walkIncomplete,
                 )
             ) return
             val (contact, messages) = SocialHeuristics.extractCandidates(
@@ -530,6 +531,8 @@ class SocialCapture @Inject constructor(
      * #2547: [sawListStructure] is set for any list-like structure (a scrollable container, collection
      * info, a collection item, or a conversation row) so a page with a text field and no list at all
      * can be told from a chat whose list cannot be read — in doubt the page counts as a chat.
+     * [walkIncomplete] is set when the walk could not see the whole page (the character budget cut it,
+     * a child read came back null, or metadata threw): absence is unproven then and no form is concluded.
      */
     internal class ListEvidence(
         var itemCount: Int? = null,
@@ -537,7 +540,18 @@ class SocialCapture @Inject constructor(
         var containerRight: Int? = null,
         var sawListStructure: Boolean = false,
         var sawEditableField: Boolean = false,
+        var walkIncomplete: Boolean = false,
     )
+
+    /**
+     * #2547 (Codex osra-security#260): a view id that names a message or a bubble marks a message row.
+     * Such a row is list evidence on its own, so a chat built of plain message rows (the #958 fixture's
+     * shape) is never read as a form.
+     */
+    private fun isMessageLikeViewId(viewId: String): Boolean {
+        val id = viewId.lowercase()
+        return "message" in id || "bubble" in id
+    }
 
     private fun collectVisibleText(
         node: AccessibilityNodeInfo?,
@@ -549,11 +563,28 @@ class SocialCapture @Inject constructor(
         rowBoundsRight: Int?,
         listEvidence: ListEvidence,
     ) {
-        if (node == null || !node.isVisibleToUser || budget.length >= MAX_CAPTURE_CHARS) return
+        if (node == null || !node.isVisibleToUser) return
+        // osra#2547 (Codex osra-security#260): a walk cut short by the character budget leaves the rest
+        // of the page unseen — an absent list is unproven then, and the page is read, never dropped as a form.
+        if (budget.length >= MAX_CAPTURE_CHARS) {
+            listEvidence.walkIncomplete = true
+            return
+        }
         if (runCatching { node.isEditable }.getOrDefault(false)) listEvidence.sawEditableField = true
+        // Metadata is read once, safely, and the values are reused below. A throwing getter is not the
+        // same as missing metadata: the page is in doubt then, so it counts as list-present (read, never
+        // silently dropped) and the walk does not prove a form either.
+        var metadataFailed = false
+        val collectionInfo = runCatching { node.collectionInfo }.getOrElse { metadataFailed = true; null }
+        val collectionItemInfo = runCatching { node.collectionItemInfo }.getOrElse { metadataFailed = true; null }
+        val viewId = runCatching { node.viewIdResourceName.orEmpty() }.getOrElse { metadataFailed = true; "" }
+        if (metadataFailed) {
+            listEvidence.sawListStructure = true
+            listEvidence.walkIncomplete = true
+        }
         if (node.isScrollable) {
             listEvidence.sawListStructure = true
-            val rows = node.collectionInfo?.rowCount?.takeIf { it > 0 }
+            val rows = collectionInfo?.rowCount?.takeIf { it > 0 }
             val grows = rows != null && rows > (listEvidence.itemCount ?: 0)
             if (grows) listEvidence.itemCount = rows
             if (grows || listEvidence.containerLeft == null) {
@@ -564,17 +595,16 @@ class SocialCapture @Inject constructor(
                 }
             }
         } else if (
-            runCatching {
-                node.collectionInfo != null || node.collectionItemInfo != null ||
-                    ConversationCapturePolicy.isConversationRow(node.viewIdResourceName.orEmpty())
-            }.getOrDefault(true)
+            collectionInfo != null || collectionItemInfo != null ||
+                ConversationCapturePolicy.isConversationRow(viewId) || isMessageLikeViewId(viewId)
         ) {
-            // #2547: a list that is there but cannot be fully read still counts as a list; a failing
-            // call leaves the page in doubt, and in doubt it is read.
+            // #2547: a list that is there but cannot be fully read still counts as a list; in doubt the
+            // page is read. Message-shaped rows count too (Codex osra-security#260): a chat with real
+            // message rows and a field is a chat even when no scroll/collection metadata is exposed.
             listEvidence.sawListStructure = true
         }
-        val currentItemIndex = node.collectionItemInfo?.rowIndex?.takeIf { it >= 0 } ?: listItemIndex
-        val isRow = ConversationCapturePolicy.isConversationRow(node.viewIdResourceName.orEmpty())
+        val currentItemIndex = collectionItemInfo?.rowIndex?.takeIf { it >= 0 } ?: listItemIndex
+        val isRow = ConversationCapturePolicy.isConversationRow(viewId)
         val currentRowKey = if (isRow) {
             System.identityHashCode(node).toString()
         } else {
@@ -593,13 +623,13 @@ class SocialCapture @Inject constructor(
             }
         }
         val text = node.text?.toString() ?: node.contentDescription?.toString()
-        if (!text.isNullOrBlank() || ConversationCapturePolicy.isStructuralMarker(node.viewIdResourceName.orEmpty())) {
+        if (!text.isNullOrBlank() || ConversationCapturePolicy.isStructuralMarker(viewId)) {
             val nodeRect = Rect()
             val hasBounds = runCatching { node.getBoundsInScreen(nodeRect); nodeRect.right > nodeRect.left }.getOrDefault(false)
             out.add(
                 ConversationCapturePolicy.VisibleNode(
                     text = text,
-                    viewIdResourceName = node.viewIdResourceName.orEmpty(),
+                    viewIdResourceName = viewId,
                     className = node.className?.toString().orEmpty(),
                     isEditable = node.isEditable,
                     isFocused = node.isFocused,
@@ -617,6 +647,7 @@ class SocialCapture @Inject constructor(
         }
         for (i in 0 until node.childCount) {
             val child = node.getChild(i)
+            if (child == null) listEvidence.walkIncomplete = true // an unread child leaves the page unproven
             collectVisibleText(
                 child,
                 budget,
@@ -628,7 +659,10 @@ class SocialCapture @Inject constructor(
                 listEvidence,
             )
             child?.recycle()
-            if (budget.length >= MAX_CAPTURE_CHARS) return
+            if (budget.length >= MAX_CAPTURE_CHARS) {
+                listEvidence.walkIncomplete = true
+                return
+            }
         }
     }
 

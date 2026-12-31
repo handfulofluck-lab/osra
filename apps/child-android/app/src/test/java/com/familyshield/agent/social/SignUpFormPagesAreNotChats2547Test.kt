@@ -1,7 +1,6 @@
 package com.familyshield.agent.social
 
 import android.content.Context
-import android.graphics.Rect
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
 import com.familyshield.agent.data.AgentSettings
@@ -14,11 +13,12 @@ import org.junit.Test
 import org.mockito.Mockito
 
 /**
- * osra#2547 (lead 8185686969): an app's own sign-up pages (phone number, code, email) read as a
- * chat and raised false "concerning message" alerts. The rule: leave a page out only when
- * something on it says that it is not a chat — a page with a text field and no message list at
- * all is a form and nothing from it is kept; a chat has both, the field and the list, also with
- * one single message; a list that cannot be read counts as a chat; in doubt it is read.
+ * osra#2547 (lead 8185686969; Codex osra-security#260): an app's own sign-up pages (phone number,
+ * code, email) read as a chat and raised false "concerning message" alerts. The rule: leave a page
+ * out only when something on it says that it is not a chat — a page with a text field and no message
+ * list at all is a form and nothing from it is kept; a chat has both, the field and the list, also
+ * with one single message; a list that cannot be read counts as a chat; a walk that could not see
+ * the whole page (budget cut, null child, throwing metadata) proves nothing — in doubt it is read.
  */
 class SignUpFormPagesAreNotChats2547Test {
 
@@ -48,8 +48,16 @@ class SignUpFormPagesAreNotChats2547Test {
         focused: Boolean = false,
         children: List<AccessibilityNodeInfo> = emptyList(),
         scrollable: Boolean = false,
+        metadataThrows: Boolean = false,
+        nullChild: Boolean = false,
     ): AccessibilityNodeInfo = Mockito.mock(AccessibilityNodeInfo::class.java).apply {
-        Mockito.`when`(viewIdResourceName).thenReturn(id)
+        if (metadataThrows) {
+            Mockito.`when`(collectionInfo).thenThrow(RuntimeException("metadata unreadable (test)"))
+            Mockito.`when`(collectionItemInfo).thenThrow(RuntimeException("metadata unreadable (test)"))
+            Mockito.`when`(viewIdResourceName).thenThrow(RuntimeException("metadata unreadable (test)"))
+        } else {
+            Mockito.`when`(viewIdResourceName).thenReturn(id)
+        }
         Mockito.`when`(this.text).thenReturn(text)
         Mockito.`when`(contentDescription).thenReturn(null)
         Mockito.`when`(this.className).thenReturn(className)
@@ -57,10 +65,16 @@ class SignUpFormPagesAreNotChats2547Test {
         Mockito.`when`(isEditable).thenReturn(editable)
         Mockito.`when`(isFocused).thenReturn(focused)
         Mockito.`when`(this.isScrollable).thenReturn(scrollable)
-        Mockito.`when`(childCount).thenReturn(children.size)
-        children.forEachIndexed { index, child ->
-            Mockito.`when`(getChild(index)).thenReturn(child)
-            Mockito.`when`(child.parent).thenReturn(this)
+        if (nullChild) {
+            // A child the walk cannot read at all: the rest of the page is unseen.
+            Mockito.`when`(childCount).thenReturn(1)
+            Mockito.`when`(getChild(0)).thenReturn(null)
+        } else {
+            Mockito.`when`(childCount).thenReturn(children.size)
+            children.forEachIndexed { index, child ->
+                Mockito.`when`(getChild(index)).thenReturn(child)
+                Mockito.`when`(child.parent).thenReturn(this)
+            }
         }
     }
 
@@ -110,8 +124,9 @@ class SignUpFormPagesAreNotChats2547Test {
         draft: String? = null,
         withField: Boolean = true,
         listScrollable: Boolean = true,
+        listMetadataThrows: Boolean = false,
     ): AccessibilityNodeInfo {
-        val list = node(null, "$packageId:id/message_list", scrollable = listScrollable, children =
+        val list = node(null, "$packageId:id/message_list", scrollable = listScrollable, metadataThrows = listMetadataThrows, children =
             messages.map { node(it, "$packageId:id/message_text") })
         val children = mutableListOf(
             node(contact, "$packageId:id/title"),
@@ -123,63 +138,61 @@ class SignUpFormPagesAreNotChats2547Test {
         return node(null, "$packageId:id/root", children = children)
     }
 
+    /** The original #958 fixture (SocialCaptureTest): title, two message_text bubbles, a composer. Its message-shaped rows are list evidence. */
+    private fun original958Tree(packageId: String): AccessibilityNodeInfo =
+        node(null, "$packageId:id/root", children = listOf(
+            node("Alex", "$packageId:id/title"),
+            node(LONG_BUBBLE, "$packageId:id/message_text"),
+            node("hey i got weed after school", "$packageId:id/message_text"),
+            node("draft text", "$packageId:id/compose", className = "android.widget.EditText", editable = true),
+        ))
+
     private fun enqueuedTexts(queue: SocialScanQueue) =
         enqueueInvocations(queue).map { it.arguments[2] as String? }
 
+    private fun assertFormSilent(appKey: String, packageId: String, tree: AccessibilityNodeInfo) {
+        val queue = mockQueue()
+        fire(buildCapture(queue, appKey), packageId, tree)
+        assertTrue("a form page must not be captured, got ${enqueuedTexts(queue)}", enqueueInvocations(queue).isEmpty())
+    }
+
     @Test
     fun `telegram phone number page brings no chat alert`() {
-        val queue = mockQueue()
-        val capture = buildCapture(queue, "telegram")
-
-        fire(capture, "org.telegram.messenger", formPage(
+        assertFormSilent("telegram", "org.telegram.messenger", formPage(
             "org.telegram.messenger",
             title = "Your Phone",
             explanation = "Please confirm your country code and enter your phone number.",
             fieldText = "+1 555 010 12",
             button = "Done",
         ))
-
-        assertTrue("a form page must not be captured, got ${enqueuedTexts(queue)}", enqueueInvocations(queue).isEmpty())
     }
 
     @Test
     fun `telegram code page brings no chat alert`() {
-        val queue = mockQueue()
-        val capture = buildCapture(queue, "telegram")
-
-        fire(capture, "org.telegram.messenger", formPage(
+        assertFormSilent("telegram", "org.telegram.messenger", formPage(
             "org.telegram.messenger",
             title = "Verification code",
             explanation = "We have sent you an SMS with the code.",
             fieldText = "1 2 3 4 5",
             button = "Next",
         ))
-
-        assertTrue("a form page must not be captured, got ${enqueuedTexts(queue)}", enqueueInvocations(queue).isEmpty())
     }
 
     @Test
     fun `telegram email page brings no chat alert`() {
-        val queue = mockQueue()
-        val capture = buildCapture(queue, "telegram")
-
-        fire(capture, "org.telegram.messenger", formPage(
+        assertFormSilent("telegram", "org.telegram.messenger", formPage(
             "org.telegram.messenger",
             title = "Add Email",
             explanation = "Add an email address so you can reset your password.",
             fieldText = "name@example.com",
             button = "Continue",
         ))
-
-        assertTrue("a form page must not be captured, got ${enqueuedTexts(queue)}", enqueueInvocations(queue).isEmpty())
     }
 
     @Test
     fun `a chat with one message is still captured`() {
         val queue = mockQueue()
-        val capture = buildCapture(queue, "telegram")
-
-        fire(capture, "org.telegram.messenger", chatPage("org.telegram.messenger", "Alex", listOf("only message")))
+        fire(buildCapture(queue, "telegram"), "org.telegram.messenger", chatPage("org.telegram.messenger", "Alex", listOf("only message")))
 
         assertEquals(listOf("only message"), enqueuedTexts(queue))
     }
@@ -187,9 +200,7 @@ class SignUpFormPagesAreNotChats2547Test {
     @Test
     fun `a chat with a very short contact name is still captured`() {
         val queue = mockQueue()
-        val capture = buildCapture(queue, "telegram")
-
-        fire(capture, "org.telegram.messenger", chatPage("org.telegram.messenger", "Al", listOf("are you around today")))
+        fire(buildCapture(queue, "telegram"), "org.telegram.messenger", chatPage("org.telegram.messenger", "Al", listOf("are you around today")))
 
         assertEquals(listOf("are you around today"), enqueuedTexts(queue))
     }
@@ -197,10 +208,8 @@ class SignUpFormPagesAreNotChats2547Test {
     @Test
     fun `a chat with only a draft in the field is still captured without the draft`() {
         val queue = mockQueue()
-        val capture = buildCapture(queue, "telegram")
-
         fire(
-            capture, "org.telegram.messenger",
+            buildCapture(queue, "telegram"), "org.telegram.messenger",
             chatPage("org.telegram.messenger", "Alex", listOf("where are you"), draft = "unsent draft reply"),
         )
 
@@ -210,10 +219,8 @@ class SignUpFormPagesAreNotChats2547Test {
     @Test
     fun `a channel without a text field is still captured`() {
         val queue = mockQueue()
-        val capture = buildCapture(queue, "telegram")
-
         fire(
-            capture, "org.telegram.messenger",
+            buildCapture(queue, "telegram"), "org.telegram.messenger",
             chatPage("org.telegram.messenger", "OSRA News", listOf("the new build is out"), withField = false),
         )
 
@@ -225,10 +232,8 @@ class SignUpFormPagesAreNotChats2547Test {
         // The list container is scrollable but exposes no CollectionInfo, so its item count cannot
         // be read — under the rule the page still counts as a chat and is read.
         val queue = mockQueue()
-        val capture = buildCapture(queue, "telegram")
-
         fire(
-            capture, "org.telegram.messenger",
+            buildCapture(queue, "telegram"), "org.telegram.messenger",
             chatPage("org.telegram.messenger", "Alex", listOf("message while the list is unreadable"), listScrollable = true),
         )
 
@@ -236,61 +241,140 @@ class SignUpFormPagesAreNotChats2547Test {
     }
 
     @Test
-    fun `discord phone page brings no chat alert`() {
+    fun `a list whose metadata getter throws still counts as a chat`() {
+        // Missing metadata (null) and an actual read failure (a throwing getter) are different cases;
+        // both leave the page in doubt, and in doubt it is read.
         val queue = mockQueue()
-        val capture = buildCapture(queue, "discord")
+        fire(
+            buildCapture(queue, "telegram"), "org.telegram.messenger",
+            chatPage("org.telegram.messenger", "Alex", listOf("message while the metadata throws"), listMetadataThrows = true),
+        )
 
-        fire(capture, "com.discord", formPage(
-            "com.discord",
-            title = "Phone Number",
-            explanation = "Add a phone number to keep your account safe.",
-            fieldText = "+1 555 010 99",
-            button = "Continue",
-        ))
-
-        assertTrue("a form page must not be captured, got ${enqueuedTexts(queue)}", enqueueInvocations(queue).isEmpty())
+        assertEquals(listOf("message while the metadata throws"), enqueuedTexts(queue))
     }
 
     @Test
-    fun `line email page brings no chat alert`() {
+    fun `a form-shaped page with throwing metadata is read, not dropped`() {
+        // The field's view id cannot be read: the walk cannot prove the absence of a list, so this is
+        // not a proven form and the page is read.
         val queue = mockQueue()
-        val capture = buildCapture(queue, "line")
-
-        fire(capture, "jp.naver.line.android", formPage(
-            "jp.naver.line.android",
-            title = "Add Email",
-            explanation = "Register an email address.",
-            fieldText = "name@example.com",
-            button = "OK",
+        val tree = node(null, "org.telegram.messenger:id/root", children = listOf(
+            node("Your Phone", "org.telegram.messenger:id/page_title"),
+            node("+1 555 010 12", "org.telegram.messenger:id/entry", className = "android.widget.EditText", editable = true, metadataThrows = true),
         ))
+        fire(buildCapture(queue, "telegram"), "org.telegram.messenger", tree)
 
-        assertTrue("a form page must not be captured, got ${enqueuedTexts(queue)}", enqueueInvocations(queue).isEmpty())
+        assertTrue("an unproven form must be read, got nothing", enqueueInvocations(queue).isNotEmpty())
     }
 
     @Test
-    fun `with the form check off only the form rows go red`() {
-        // Mutant control: the same pages with the check disabled — only the form pages may capture;
-        // the chat row is unchanged either way.
-        SocialHeuristics.formPageFilterEnabled = false
-        try {
-            val formQueue = mockQueue()
-            buildCapture(formQueue, "telegram").let { capture ->
-                fire(capture, "org.telegram.messenger", formPage(
-                    "org.telegram.messenger",
-                    title = "Your Phone",
-                    explanation = "Please confirm your country code and enter your phone number.",
-                    fieldText = "+1 555 010 12",
-                    button = "Done",
+    fun `a form-shaped page with an unread child is read, not dropped`() {
+        val queue = mockQueue()
+        val tree = node(null, "org.telegram.messenger:id/root", children = listOf(
+            node("Your Phone", "org.telegram.messenger:id/page_title"),
+            node("+1 555 010 12", "org.telegram.messenger:id/entry", className = "android.widget.EditText", editable = true),
+            node(null, "org.telegram.messenger:id/unread_branch", nullChild = true),
+        ))
+        fire(buildCapture(queue, "telegram"), "org.telegram.messenger", tree)
+
+        assertTrue("a page whose walk could not see every child must be read, got nothing", enqueueInvocations(queue).isNotEmpty())
+    }
+
+    @Test
+    fun `a form-shaped page cut short by the character budget is read, not dropped`() {
+        // Enough text to exceed MAX_CAPTURE_CHARS before the field is reached: the rest of the page is
+        // unseen, so "no list" is unproven and the page is read.
+        val filler = (1..30).map { node("x".repeat(200) + " filler $it", "org.telegram.messenger:id/filler$it") }
+        val queue = mockQueue()
+        // The field comes first, so the walk sees it; the budget then cuts the rest of the page away.
+        val tree = node(null, "org.telegram.messenger:id/root", children = listOf(
+            node("+1 555 010 12", "org.telegram.messenger:id/entry", className = "android.widget.EditText", editable = true),
+        ) + filler)
+        fire(buildCapture(queue, "telegram"), "org.telegram.messenger", tree)
+
+        assertTrue("a page whose walk was cut by the budget must be read, got nothing", enqueueInvocations(queue).isNotEmpty())
+    }
+
+    /**
+     * Codex osra-security#260: the same fixtures with and without the check, over the whole matrix.
+     * expectedOn/expectedOff are the exact enqueued texts; null means "non-empty" (the shape only
+     * matters, not which candidate the unchanged heuristics pick).
+     */
+    private class MatrixCase(
+        val appKey: String,
+        val packageId: String,
+        val buildTree: () -> AccessibilityNodeInfo,
+        val expectedOn: List<String>?,
+        val expectedOff: List<String>?,
+    )
+
+    private fun matrixCases(): List<MatrixCase> {
+        val tg = "org.telegram.messenger"
+        val forms = listOf(
+            MatrixCase("telegram", tg, { formPage(tg, "Your Phone", "Please confirm your country code and enter your phone number.", "+1 555 010 12", "Done") }, emptyList(), null),
+            MatrixCase("telegram", tg, { formPage(tg, "Verification code", "We have sent you an SMS with the code.", "1 2 3 4 5", "Next") }, emptyList(), null),
+            MatrixCase("telegram", tg, { formPage(tg, "Add Email", "Add an email address so you can reset your password.", "name@example.com", "Continue") }, emptyList(), null),
+            MatrixCase("discord", "com.discord", { formPage("com.discord", "Phone Number", "Add a phone number to keep your account safe.", "+1 555 010 99", "Continue") }, emptyList(), null),
+            MatrixCase("line", "jp.naver.line.android", { formPage("jp.naver.line.android", "Add Email", "Register an email address.", "name@example.com", "OK") }, emptyList(), null),
+        )
+        val chats = listOf(
+            // The original #958 tree: its message rows are list evidence, so the result is identical
+            // with and without the check — only the five form cases differ between configurations.
+            MatrixCase("instagram", "com.instagram.android", { original958Tree("com.instagram.android") },
+                listOf(LONG_BUBBLE, "hey i got weed after school"), listOf(LONG_BUBBLE, "hey i got weed after school")),
+            MatrixCase("telegram", tg, { chatPage(tg, "Alex", listOf("only message")) }, listOf("only message"), listOf("only message")),
+            MatrixCase("telegram", tg, { chatPage(tg, "Al", listOf("are you around today")) }, listOf("are you around today"), listOf("are you around today")),
+            MatrixCase("telegram", tg, { chatPage(tg, "Alex", listOf("where are you"), draft = "unsent draft reply") }, listOf("where are you"), listOf("where are you")),
+            MatrixCase("telegram", tg, { chatPage(tg, "OSRA News", listOf("the new build is out"), withField = false) }, listOf("the new build is out"), listOf("the new build is out")),
+            MatrixCase("telegram", tg, { chatPage(tg, "Alex", listOf("message while the list is unreadable")) }, listOf("message while the list is unreadable"), listOf("message while the list is unreadable")),
+            MatrixCase("telegram", tg, { chatPage(tg, "Alex", listOf("message while the metadata throws"), listMetadataThrows = true) }, listOf("message while the metadata throws"), listOf("message while the metadata throws")),
+        )
+        val uncertain = listOf(
+            // Unproven form shapes: read with the check on AND off (null = non-empty).
+            MatrixCase("telegram", tg, {
+                node(null, "$tg:id/root", children = listOf(
+                    node("Your Phone", "$tg:id/page_title"),
+                    node("+1 555 010 12", "$tg:id/entry", className = "android.widget.EditText", editable = true, metadataThrows = true),
                 ))
-                assertTrue("with the check off the form page is read again, got nothing", enqueueInvocations(formQueue).isNotEmpty())
+            }, null, null),
+            MatrixCase("telegram", tg, {
+                node(null, "$tg:id/root", children = listOf(
+                    node("Your Phone", "$tg:id/page_title"),
+                    node("+1 555 010 12", "$tg:id/entry", className = "android.widget.EditText", editable = true),
+                    node(null, "$tg:id/unread_branch", nullChild = true),
+                ))
+            }, null, null),
+            MatrixCase("telegram", tg, {
+                node(null, "$tg:id/root", children = listOf(
+                    node("+1 555 010 12", "$tg:id/entry", className = "android.widget.EditText", editable = true),
+                ) + (1..30).map { node("x".repeat(200) + " filler $it", "$tg:id/filler$it") })
+            }, null, null),
+        )
+        return forms + chats + uncertain
+    }
+
+    @Test
+    fun `the full matrix with and without the check`() {
+        for (enabled in listOf(true, false)) {
+            SocialHeuristics.formPageFilterEnabled = enabled
+            try {
+                matrixCases().forEachIndexed { index, case ->
+                    val queue = mockQueue()
+                    fire(buildCapture(queue, case.appKey), case.packageId, case.buildTree())
+                    val expected = if (enabled) case.expectedOn else case.expectedOff
+                    if (expected == null) {
+                        assertTrue("case $index (check=$enabled) should be read, got nothing", enqueueInvocations(queue).isNotEmpty())
+                    } else {
+                        assertEquals("case $index (check=$enabled)", expected, enqueuedTexts(queue))
+                    }
+                }
+            } finally {
+                SocialHeuristics.formPageFilterEnabled = true
             }
-            val chatQueue = mockQueue()
-            buildCapture(chatQueue, "telegram").let { capture ->
-                fire(capture, "org.telegram.messenger", chatPage("org.telegram.messenger", "Alex", listOf("only message")))
-                assertEquals("the chat row must not change with the check off", listOf("only message"), enqueuedTexts(chatQueue))
-            }
-        } finally {
-            SocialHeuristics.formPageFilterEnabled = true
         }
+    }
+
+    private companion object {
+        const val LONG_BUBBLE = "Hey, how was school today and did you finish the science assignment?"
     }
 }

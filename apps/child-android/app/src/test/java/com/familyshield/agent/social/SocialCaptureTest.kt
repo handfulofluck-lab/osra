@@ -643,8 +643,7 @@ class SocialCaptureTest {
         assertEquals("are you coming on friday?", args[2])
     }
 
-    @Test
-    fun `every non-whatsapp monitored app scans the newer short reply as well as the older long bubble`() {
+    private fun assertNewerShortReplyAndOlderLongBubble(fixture: (String) -> AccessibilityNodeInfo) {
         // #958 + the all-apps rule: WhatsApp has its own open-chat path; the other thirteen share this one.
         val packages = mapOf(
             "instagram" to "com.instagram.android",
@@ -674,24 +673,43 @@ class SocialCaptureTest {
                 Mockito.mock(com.familyshield.agent.data.AgentSettings::class.java),
                 kotlinx.coroutines.Dispatchers.Unconfined,
             )
-            val root = node(null, "$packageId:id/root", children = listOf(
-                node("Alex", "$packageId:id/title"),
-                // osra#2547: a real chat's message list is a scrollable container; the form check
-                // keeps a page with field + list, it drops only a field with no list at all.
-                node(null, "$packageId:id/message_list", scrollable = true, children = listOf(
-                    node(longBubble, "$packageId:id/message_text"),
-                    node("hey i got weed after school", "$packageId:id/message_text"),
-                )),
-                node("draft text", "$packageId:id/compose", className = "android.widget.EditText", editable = true),
-            ))
 
-            fire(capture, packageId, root)
+            fire(capture, packageId, fixture(packageId))
 
             val calls = enqueueInvocations(queue).map { it.arguments }
             assertEquals(appKey, listOf(appKey, appKey), calls.map { it[0] })
             assertEquals(appKey, listOf("Alex", "Alex"), calls.map { it[1] })
             assertEquals(appKey, listOf(longBubble, "hey i got weed after school"), calls.map { it[2] })
         }
+    }
+
+    private fun original958Tree(packageId: String): AccessibilityNodeInfo = node(null, "$packageId:id/root", children = listOf(
+        node("Alex", "$packageId:id/title"),
+        node("Hey, how was school today and did you finish the science assignment?", "$packageId:id/message_text"),
+        node("hey i got weed after school", "$packageId:id/message_text"),
+        node("draft text", "$packageId:id/compose", className = "android.widget.EditText", editable = true),
+    ))
+
+    private fun scrolling958Tree(packageId: String): AccessibilityNodeInfo = node(null, "$packageId:id/root", children = listOf(
+        node("Alex", "$packageId:id/title"),
+        node(null, "$packageId:id/message_list", scrollable = true, children = listOf(
+            node("Hey, how was school today and did you finish the science assignment?", "$packageId:id/message_text"),
+            node("hey i got weed after school", "$packageId:id/message_text"),
+        )),
+        node("draft text", "$packageId:id/compose", className = "android.widget.EditText", editable = true),
+    ))
+
+    @Test
+    fun `every non-whatsapp monitored app scans the newer short reply as well as the older long bubble`() {
+        // osra#2547 (Codex osra-security#260): this original fixture and its assertions are unchanged and
+        // pass under the DEFAULT configuration — its message_text rows are message-shaped list evidence,
+        // so the form check never reads this tree as a form. The scrollable-list variant below is additional.
+        assertNewerShortReplyAndOlderLongBubble(::original958Tree)
+    }
+
+    @Test
+    fun `the same all-apps row holds with the form check on when the chat models its scrollable list`() {
+        assertNewerShortReplyAndOlderLongBubble(::scrolling958Tree)
     }
 
     @Test
