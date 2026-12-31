@@ -21,6 +21,7 @@ import { fileURLToPath } from "node:url";
 import { icons } from "./icons.mjs";
 import en from "./copy.en.mjs";
 import ar from "./copy.ar.mjs";
+import VIDEOS from "./videos.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const ROOT = resolve(HERE, "../../..");
@@ -294,9 +295,25 @@ ${i.steps.map((s) => `<li><h2 style="font-size: 18px; line-height: 24px; margin:
   return page(c, { key: "install", path: p(c, "/install/"), alt: c.lang === "ar" ? "/install/" : "/ar/install/", title: i.title, description: i.description, body });
 }
 
+// A help video from YouTube, without any script. The frame first holds a page of our own: our still and a play link.
+// Only that link leads to YouTube, so nothing is asked of YouTube, and nothing stored for it, before the reader
+// presses play. The line under the video says so.
+function video(c, name) {
+  const v = c.guide.videos, id = VIDEOS[name]?.[c.lang];
+  if (id === undefined || !v[name]) throw new Error(`guide: no video named ${name} for ${c.lang}`);
+  if (!id) return "";
+  if (!/^[\w-]{11}$/.test(id)) throw new Error(`videos.mjs: ${name}.${c.lang} is not a YouTube id`);
+  const still = `/guide/img/video-${name}-${c.lang}.webp`;
+  if (!existsSync(join(SITE, still))) throw new Error(`site${still} is missing`);
+  const inner = `<!doctype html><html lang="${c.lang}" dir="${c.lang === "ar" ? "rtl" : "ltr"}"><meta charset="utf-8"><title>${esc(v[name])}</title><link rel="stylesheet" href="/style.css"><body class="still"><a href="https://www.youtube-nocookie.com/embed/${id}?autoplay=1&amp;playsinline=1&amp;rel=0&amp;hl=${c.lang}"><img src="${still}" alt=""><span class="button">${esc(v.play)}</span></a></body></html>`;
+  return `<figure class="video"><iframe title="${esc(v[name])}" srcdoc="${inner.replace(/&/g, "&amp;").replace(/"/g, "&quot;")}" allow="autoplay; encrypted-media; fullscreen; picture-in-picture" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe>
+<figcaption><strong>${esc(v[name])}</strong> ${esc(v.note)} <a href="https://policies.google.com/privacy?hl=${c.lang}">${esc(v.policy)}</a></figcaption></figure>
+`;
+}
+
 function guide(c, html) {
   const g = c.guide;
-  const content = html.replace(/<!--[\s\S]*?-->\s*/, "");
+  const content = html.replace(/<!--[\s\S]*?-->\s*/, "").replace(/<!-- video:(\w+) -->\n/g, (_, name) => video(c, name));
   const toc = [...content.matchAll(/<h2 id="([^"]+)">([^<]+)<\/h2>/g)].map((m) => `<li><a href="#${m[1]}">${m[2]}</a></li>`).join("");
   const body = `<section class="hero"><div class="wrap" style="grid-template-columns: 1fr">
 <div>

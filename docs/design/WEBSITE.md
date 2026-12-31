@@ -117,3 +117,6 @@ page differs from its sources.
 - **Opening and closing in dark** use the `card` colour, not `primary`, so a full-width section is not a wall of
   light mint.
 - **No script.** The FAQ uses `details`/`summary`; nothing on these pages needs JavaScript.
+- **Help videos** (#2658) stand in the guide, each language with its own. `videos.mjs` holds their YouTube ids; without
+  an id the page shows nothing. The frame first holds our own still and a play link. Nothing is asked of YouTube before
+  the reader presses play, and the line under the video says what Google receives then. No script is needed for this.

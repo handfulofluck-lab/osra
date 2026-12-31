@@ -186,5 +186,14 @@ export default {
     h1: "The OSRA guide",
     lede: "Everything you need to set up OSRA and use it every day. Written for the beta; some screens may still change a little.",
     contents: "Contents",
+    videos: {
+      play: "Play the video",
+      note: "Plays from YouTube. When you press play, Google receives your IP address and can store data on your device.",
+      policy: "Google's privacy policy",
+      setup: "Set up OSRA, step by step",
+      family: "Your family, children and devices",
+      problems: "Fix common problems",
+      tips: "Best practices and tips",
+    },
   },
 };
