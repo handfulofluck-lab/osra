@@ -6,7 +6,7 @@ import os from "node:os";
 import path from "node:path";
 import test, { after } from "node:test";
 import { fileURLToPath } from "node:url";
-import { inspect, isOurAddress, parseArgs, readManifest, signUpdate } from "./sign-update-manifest.mjs";
+import { inspect, isInside, isOurAddress, parseArgs, readManifest, signUpdate } from "./sign-update-manifest.mjs";
 
 // The keys are made anew in every run. No key of ours is needed or read here.
 const TEMP = fs.mkdtempSync(path.join(os.tmpdir(), "osra-sign-update-"));
@@ -64,6 +64,10 @@ test("a manifest is written, signed and read back", () => {
   // Mutant: the platform not compared, so a Windows computer takes the Mac's manifest.
   assert.throws(() => readManifest(json, signature, KEYS, "windows", "production"), /another platform/);
   assert.throws(() => readManifest(json, signature, KEYS, "macos", "staging"), /address/);
+  // Mutant: a signature that Node repairs in silence and the child's computer refuses.
+  for (const broken of [`${signature.toString().trim().slice(0, -2)}\n`, `*${signature}`]) {
+    assert.throws(() => readManifest(json, Buffer.from(broken), KEYS, "macos", "production"), /not whole/);
+  }
 });
 
 const WINDOWS = { platform: "windows", identifier: "OSRA Kids", signer: "Some Company" };
@@ -99,6 +103,8 @@ test("on Windows the build is the third number of the version, and both rise", (
   // Mutant: compared as text, where 0.2.10 comes before 0.2.9.
   assert.equal(run(release("0.2.10", "10", first.out), later.now).build, 10);
   assert.equal(run(release("0.2.9", "9", first.out), later.now).build, 9);
+  // Mutant: the version free to fall while the build stays.
+  refused(release("0.1.9", "9", first.out), /version is lower/, later);
 });
 
 test("it refuses the wrong package", () => {
@@ -124,6 +130,9 @@ test("it refuses to go back", () => {
   const renewed = desk({ facts: { packageVersion: "0.2.0.3" }, args: { ...previous, "--build": "3" } });
   refused(renewed, /live manifest is newer/);
   assert.equal(run(renewed, new Date(+NOW + 1000)).build, 3);
+  // Mutant: the version compared on Windows only.
+  refused(desk({ facts: { packageVersion: "0.1.0.4" }, args: { ...previous, "--version": "0.1.0", "--build": "4" } }),
+    /version is lower/, { env: {}, now: new Date(+NOW + 1000) });
   // Mutant: believing a live manifest that somebody else signed.
   fs.writeFileSync(path.join(first.out, "latest.json"), "{}");
   refused(desk({ args: previous }), /neither public key/);
@@ -137,6 +146,17 @@ test("it refuses the wrong key and never works in CI", () => {
   refused(desk(), /never in CI/, { env: { CI: "true" }, now: NOW });
   refused(desk(), /never in CI/, { env: { GITHUB_ACTIONS: "true" }, now: NOW });
   refused(desk({ args: { "--key": SCRIPT } }), /in the repository/);
+  // Mutant: every name that starts with two dots taken for a way out of the folder.
+  const root = fs.mkdtempSync(path.join(TEMP, "root-"));
+  fs.mkdirSync(path.join(root, "..keys"));
+  for (const name of ["..key.pem", path.join("..keys", "m1.pem")]) {
+    fs.writeFileSync(path.join(root, name), "");
+    assert.equal(isInside(path.join(root, name), root), true, name);
+  }
+  assert.equal(isInside(M1.file, root), false);
+  assert.equal(isInside(TEMP, root), false);
+  // Mutant: any spelling of a number taken for the build.
+  for (const build of ["0x2", "2.0", " 2", "02", "0"]) refused(desk({ args: { "--build": build } }), /whole number/);
   const one = desk();
   one.argv.splice(-2);
   refused(one, /both public keys/);
@@ -185,10 +205,12 @@ test("inspect asks macOS and Windows and keeps their answers", () => {
     1. Developer ID Installer: Some (Made Up) Name (${TEAM})
     2. Developer ID Certification Authority`;
   let ticket = 0;
+  let more = [];
   const mac = (program, argv) => {
     if (program === "xcrun") return { status: ticket, output: "" };
     if (argv[0] === "--check-signature") return { status: 0, output: chain };
-    fs.mkdirSync(path.join(argv[2], "OSRA-component.pkg"), { recursive: true });
+    for (const name of ["OSRA-component.pkg", "Resources", ...more]) fs.mkdirSync(path.join(argv[2], name), { recursive: true });
+    fs.writeFileSync(path.join(argv[2], "Distribution"), "");
     fs.writeFileSync(path.join(argv[2], "OSRA-component.pkg", "PackageInfo"),
       '<?xml version="1.0"?>\n<pkg-info overwrite-permissions="true" format-version="2" identifier="com.osratech.agent.pkg" version="0.2.0.2">');
     return { status: 0, output: "" };
@@ -204,14 +226,22 @@ test("inspect asks macOS and Windows and keeps their answers", () => {
   ticket = 1;
   assert.throws(() => inspect(argv, mac), /ticket/);
   ticket = 0;
+  // Mutant: a second package beside ours that nobody looks at.
+  more = ["other.pkg"];
+  assert.throws(() => inspect(argv, mac), /something else/);
+  more = [];
   chain = chain.replace(`Name (${TEAM})`, `Name (${TEAM}) (ZZZZZ99999)`);
   assert.equal(inspect(argv, mac).signer, "ZZZZZ99999");
   chain = "Status: no signature";
   assert.throws(() => inspect(argv, mac), /no Developer ID signature/);
 
-  const windows = (_, __, env) => {
+  const windows = (program, __, env) => {
+    // Mutant: whatever stands first in PATH.
+    assert.match(program, /^[A-Z]:\\.+\\System32\\WindowsPowerShell\\v1\.0\\powershell\.exe$/i);
     assert.equal(env.OSRA_PACKAGE, file);
-    return { status: 0, output: '{"signer":"Some Company","identifier":"OSRA Kids","packageVersion":"0.2.0"}\r\n' };
+    // Mutant: reading both outputs as one. PowerShell writes its progress to the second one, also when all went well.
+    const stdout = '{"signer":"Some Company","identifier":"OSRA Kids","packageVersion":"0.2.0"}\r\n';
+    return { status: 0, stdout, output: `${stdout}#< CLIXML\r\n<Objs Version="1.1.0.1"></Objs>` };
   };
   assert.equal(inspect(argv.with(1, "windows"), windows).signer, "Some Company");
   assert.throws(() => inspect(argv.with(1, "windows"), () => ({ status: 3, output: "" })), /no valid signature/);

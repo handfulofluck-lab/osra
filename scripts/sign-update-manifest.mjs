@@ -78,10 +78,14 @@ function sha256(file) {
 
 function runTool(program, argv, env = {}) {
   const result = spawnSync(program, argv, { encoding: "utf8", env: { ...process.env, LC_ALL: "C", ...env } });
-  return { status: result.status ?? -1, output: `${result.stdout ?? ""}${result.stderr ?? ""}` };
+  const [stdout, stderr] = [result.stdout ?? "", result.stderr ?? ""];
+  return { status: result.status ?? -1, stdout, output: `${stdout}${stderr}` };
 }
 
-/** The same questions as `PackageCheck.swift` on the child's Mac. */
+/**
+ * The questions of `PackageCheck.swift` about the package itself. The programs inside it are checked only there, on the
+ * child's Mac, and by `check-installer.sh` when the package is built.
+ */
 export function inspectMac(file, run = runTool) {
   const signature = run("pkgutil", ["--check-signature", file]);
   must(signature.status === 0 &&
@@ -95,7 +99,9 @@ export function inspectMac(file, run = runTool) {
   try {
     const expanded = path.join(scratch, "package");
     must(run("pkgutil", ["--expand", file, expanded]).status === 0, "the package can't be opened");
-    const info = fs.readFileSync(path.join(expanded, "OSRA-component.pkg", "PackageInfo"), "utf8");
+    const names = fs.readdirSync(expanded).filter((name) => name !== "Resources").sort();
+    must(names.join("/") === "Distribution/OSRA-component.pkg", "the package holds something else than OSRA");
+    const info = fs.readFileSync(path.join(expanded, "OSRA-component.pkg", "PackageInfo"), "utf8").replace(/<!--[^]*?-->/g, "");
     const tag = info.match(/<pkg-info\b[^>]*>/)?.[0] ?? "";
     const attribute = (name) => tag.match(new RegExp(`\\s${name}="([^"]*)"`))?.[1];
     return { signer, identifier: attribute("identifier"), packageVersion: attribute("version") };
@@ -107,6 +113,7 @@ export function inspectMac(file, run = runTool) {
 /** The path goes in through the environment, so no character in it is read as a command. */
 const WINDOWS_FACTS = `
 $ErrorActionPreference = 'Stop'
+$ProgressPreference = 'SilentlyContinue'
 $file = $env:OSRA_PACKAGE
 $signature = Get-AuthenticodeSignature -LiteralPath $file
 if ($signature.Status -ne 'Valid') { exit 3 }
@@ -124,9 +131,11 @@ $name = $signature.SignerCertificate.GetNameInfo([System.Security.Cryptography.X
 
 export function inspectWindows(file, run = runTool) {
   const script = Buffer.from(WINDOWS_FACTS, "utf16le").toString("base64");
-  const result = run("powershell.exe", ["-NoProfile", "-NonInteractive", "-EncodedCommand", script], { OSRA_PACKAGE: path.resolve(file) });
+  // Windows' own, whatever stands first in PATH.
+  const program = path.win32.join(process.env.SystemRoot ?? "C:\\Windows", "System32", "WindowsPowerShell", "v1.0", "powershell.exe");
+  const result = run(program, ["-NoProfile", "-NonInteractive", "-EncodedCommand", script], { OSRA_PACKAGE: path.resolve(file) });
   must(result.status === 0, "the package has no valid signature, or this is not Windows");
-  const { signer, identifier, packageVersion } = JSON.parse(result.output);
+  const { signer, identifier, packageVersion } = JSON.parse(result.stdout);
   return { signer, identifier, packageVersion };
 }
 
@@ -174,7 +183,10 @@ export function isOurAddress(value, platform, channel) {
 
 /** Reads a signed manifest as a child's computer does: the signature first, and only then what it says. */
 export function readManifest(json, signatureText, keys, platform, channel) {
-  const signature = Buffer.from(signatureText.toString("utf8").trim(), "base64");
+  // Node drops what isn't base64, and the child's computer refuses it.
+  const text = signatureText.toString("utf8").trim();
+  must(/^[A-Za-z0-9+/]{86}==$/.test(text), "the manifest's signature is not whole");
+  const signature = Buffer.from(text, "base64");
   const signedBy = Object.keys(keys).find((id) => isSignedBy(keys[id], json, signature));
   must(signedBy, "the manifest's signature belongs to neither public key");
   const manifest = JSON.parse(json);
@@ -196,9 +208,9 @@ function isHigher(version, other) {
   return index >= 0 && a[index] > b[index];
 }
 
-function isInside(file, folder) {
+export function isInside(file, folder) {
   const relative = path.relative(fs.realpathSync(folder), fs.realpathSync(file));
-  return !relative.startsWith("..") && !path.isAbsolute(relative);
+  return relative !== ".." && !relative.startsWith(`..${path.sep}`) && !path.isAbsolute(relative);
 }
 
 export function signUpdate(argv, { env = process.env, now = new Date() } = {}) {
@@ -210,6 +222,7 @@ export function signUpdate(argv, { env = process.env, now = new Date() } = {}) {
   must(Object.hasOwn(keys, keyId), "--key-id names none of the public keys");
   const channel = args["--channel"];
   must(["production", "staging"].includes(channel), "--channel is production or staging");
+  must(/^[1-9]\d*$/.test(args["--build"]), "--build is a whole number");
   const [version, build] = [args["--version"], Number(args["--build"])];
 
   const file = args["--package"];
@@ -245,6 +258,7 @@ export function signUpdate(argv, { env = process.env, now = new Date() } = {}) {
     // Windows Installer leaves the old OSRA in place when the three numbers have not risen (#626).
     must(facts.platform !== "windows" || build === previous.build || isHigher(version, previous.version),
       "Windows needs a higher version for a higher build");
+    must(!isHigher(previous.version, version), "the version is lower than the live one");
     // The same build again is right when the old manifest runs out or its file was broken. It must be newer.
     must(Date.parse(manifest.releasedAt) > Date.parse(previous.releasedAt), "the live manifest is newer than this one");
   }
