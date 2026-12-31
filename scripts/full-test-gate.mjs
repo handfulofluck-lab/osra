@@ -4,8 +4,11 @@
  * (osra#2100 8180739817, step B, with Codex's four conditions in 8180777585). `verified-gate` reads the label
  * and the signatures; until now nothing read the test results.
  *
- * The answer is the check run `full-tests`: green = the results allow a merge, red = they don't, unfinished = waiting.
- * It is never grey, because GitHub lets grey pass. It stops a merge only once main's protection asks for it.
+ * The answer is the commit status `full-tests`: green = the results allow a merge, red = they don't, pending = waiting.
+ * main's protection asks for it. Until 31 Dec 2026 it was a check run. GitHub puts a check run made with the workflow's
+ * token into any group of checks on that commit, and counts only the newest group per workflow, so a green answer
+ * could stay invisible (#2579, #2545). A status belongs to no group: the newest one counts. If a commit still has the
+ * old check run, GitHub asks for both, so it gets the same answer. It never gets a new one.
  * An answer is of its moment: an exception ends without any event. So whoever merges runs `--merge` right before. It
  * reads everything again with GitHub's clock, and an exception never goes together with auto-merge. An exception also
  * ends when main moves, because the head must contain main: a row repaired on main can't stay excepted.
@@ -38,7 +41,7 @@
  *        node scripts/full-test-gate.mjs --sha <commit> [--post]   every open pull request with that head or tree
  */
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { appendFileSync, existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -373,10 +376,10 @@ function report(a) {
 
 const TITLE = { green: "the results allow the merge", excepted: "allows the merge with a signed exception; the red result stays", waiting: "waiting", red: "the results don't allow the merge" };
 
-/** Several pull requests can share a head, and a head has one check: the worst answer stands. */
+/** Several pull requests can share a head, and a head has one answer: the worst answer stands. */
 export const worst = (answers) => ["red", "waiting", "excepted", "green"].map((s) => answers.find((a) => a.state === s)).find(Boolean);
 
-/** What is posted. Never `neutral` or `skipped`: GitHub counts both as passed. An unknown state is red. */
+/** What an old check run gets. Never `neutral` or `skipped`: GitHub counts both as passed. An unknown state is red. */
 export function checkBody(a) {
   const end = a.ends ? ` until ${new Date(a.ends).toISOString()}` : "";
   const output = { title: `${TITLE[a.state] ?? "unknown answer"}${end}`, summary: `${a.ends ? `Valid until: ${new Date(a.ends).toISOString()}\n\n` : ""}${report(a)}`.slice(0, 60000) };
@@ -384,20 +387,38 @@ export function checkBody(a) {
   return { name: CHECK_NAME, status: "completed", conclusion: ["green", "excepted"].includes(a.state) ? "success" : "failure", output };
 }
 
-/** Post one answer. `call(method, path, body)` returns GitHub's record of the check. */
-export function postWith(call, repo, a, old) {
-  const body = checkBody(a);
-  // One check per head, brought up to date, so an old answer never stands beside a new one.
-  const took = (now) => now?.status === body.status && (now.conclusion ?? null) === (body.conclusion ?? null);
-  let now = null, why = "GitHub's reply shows another answer";
-  try { now = old ? call("PATCH", `repos/${repo}/check-runs/${old.id}`, body) : call("POST", `repos/${repo}/check-runs`, { ...body, head_sha: a.head }); }
-  catch (e) { why = String(e.message).split("\n")[0]; }
-  if (took(now)) return;
-  // GitHub refused it, or didn't open a finished check again. The old green must not stand: make it red.
-  const id = old?.id ?? now?.id;
-  if (!id) throw new Error(`the answer wasn't posted: ${why}`);
-  const red = call("PATCH", `repos/${repo}/check-runs/${id}`, { ...body, status: "completed", conclusion: "failure" });
-  if (red?.status !== "completed" || red.conclusion !== "failure") throw new Error(`check ${id} may still show an old answer: ${why}`);
+/** The commit status: one line, 140 characters at most. The whole report is in the run behind the link. */
+export function statusBody(a, url) {
+  const first = a.rows.find((x) => !["green", "excepted"].includes(x.state));
+  const more = a.ends ? `until ${new Date(a.ends).toISOString()}` : a.why || (first ? `${first.workflow}: ${first.why}` : "");
+  const line = `${TITLE[a.state] ?? "unknown answer"}${more ? `: ${more}` : ""}`.replace(/\s+/g, " ");
+  const state = { green: "success", excepted: "success", waiting: "pending" }[a.state] ?? "failure";
+  return { state, context: CHECK_NAME, description: line.length > 140 ? `${line.slice(0, 137)}...` : line, ...(url ? { target_url: url } : {}) };
+}
+
+/**
+ * Post one answer: the status, and the same answer on an old check run. `call(method, path, body)` returns GitHub's
+ * record. If either isn't taken as sent, an old green could stand or the two could differ: both are made red, and the
+ * job fails in any case.
+ */
+export function postBoth(call, repo, a, url, findOld) {
+  const attempt = (write) => { try { return write() ? "" : "GitHub's reply shows another answer"; } catch (e) { return String(e.message).split("\n")[0]; } };
+  const both = (answer) => [
+    ["status", attempt(() => {
+      const body = statusBody(answer, url), now = call("POST", `repos/${repo}/statuses/${a.head}`, body);
+      return now?.state === body.state && now.context === CHECK_NAME;
+    })],
+    ["old check", attempt(() => {
+      const old = findOld();
+      if (!old) return true;
+      const body = checkBody(answer), now = call("PATCH", `repos/${repo}/check-runs/${old.id}`, body);
+      return now?.status === body.status && (now.conclusion ?? null) === (body.conclusion ?? null);
+    })],
+  ].filter(([, why]) => why).map(([what, why]) => `${what}: ${why}`);
+  const missed = both(a);
+  if (!missed.length) return;
+  const still = both({ ...a, state: "red", ends: null, why: "the answer wasn't taken by GitHub; start the report again" });
+  throw new Error(`the answer wasn't taken (${missed.join("; ")}). ${still.length ? `An old answer may still stand (${still.join("; ")})` : "It is red now"}`);
 }
 
 /** The answer when the look itself broke off. */
@@ -405,7 +426,8 @@ export const unread = (p, e) => ({ state: "red", number: p.number, head: p.head.
 
 function post(repo, a) {
   const call = (method, path, body) => JSON.parse(run("gh", ["api", "-X", method, path, "--input", "-"], { input: JSON.stringify(body) }));
-  postWith(call, repo, a, reportCheck(repo, a.head));
+  const id = process.env.GITHUB_RUN_ID;
+  postBoth(call, repo, a, id ? `https://github.com/${repo}/actions/runs/${id}` : "", () => reportCheck(repo, a.head));
 }
 
 /** Why nothing may be posted for this pull request, or "". */
@@ -478,7 +500,7 @@ function main(args) {
   let list;
   if (pr) {
     list = [api(`repos/${repo}/pulls/${pr}`)];
-    // The check belongs to the head, so the others with this head are asked too before one is posted.
+    // The status belongs to the head, so the others with this head are asked too before one is posted.
     if (args.includes("--post") && !notPostable(list[0], repo)) list.push(...pages(`repos/${repo}/pulls?state=open&base=main`).filter((p) => p.head.sha === list[0].head.sha && p.number !== list[0].number));
   }
   else {
@@ -492,7 +514,10 @@ function main(args) {
   if (failed) process.exitCode = 1;
   if (posting) for (const same of answers.values()) {
     // One that fails doesn't keep the others from being posted, but the job is red.
-    try { post(repo, worst(same)); } catch (e) { console.error(`::error::${same[0].head}: ${e.message}`); process.exitCode = 1; }
+    const a = worst(same);
+    // Only for reading. Without it the answers are still posted.
+    try { if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, `${report(a)}\n\n`); } catch (e) { console.log(`::warning::no summary: ${e.message}`); }
+    try { post(repo, a); } catch (e) { console.error(`::error::${same[0].head}: ${e.message}`); process.exitCode = 1; }
   }
 }
 
@@ -772,20 +797,27 @@ cat "${dir}/log"
   const answerOf = (state, more = {}) => ({ state, number: 7, head: H, why: "", rows: [], changes: [], blocks: [], ...more });
   const shown = (state) => { const b = checkBody(answerOf(state)); return `${b.status} ${b.conclusion ?? "-"}`; };
   const END = Date.parse("2026-12-31T12:00:00Z");
-  // `replies`: what GitHub answers to each call in turn; "ok" takes it, "throw" refuses it, else the record it returns.
-  const talk = (old, a, ...replies) => {
-    const said = [];
+  const status = (state, more) => { const b = statusBody(answerOf(state, more)); return `${b.state} ${b.description}`; };
+  // A made-up GitHub with yesterday's green on both. `odd` maps the number of a call (1, 2, ...) to what goes wrong:
+  // "throw" refuses it, "keep" answers with what stood there before, "half" opens the check but keeps its success.
+  const posted = (state, odd = {}, { old = true, find } = {}) => {
+    const now = { status: "success", check: old ? "completed success" : "none" };
+    let n = 0, error = "";
     try {
-      postWith((m, path, b) => {
-        said.push(`${m} ${b.status} ${b.conclusion ?? "-"}`);
-        const reply = replies.shift() ?? "ok";
-        if (reply === "throw") throw new Error("HTTP 422");
-        return reply === "ok" ? { id: 9, status: b.status, conclusion: b.conclusion ?? null } : { id: 9, ...reply };
-      }, repo, a, old);
-    } catch { said.push("ERROR"); }
-    return said.join(", ");
+      postBoth((m, path, b) => {
+        n += 1;
+        const isStatus = path === `repos/o/r/statuses/${H}` && m === "POST" && b.context === "full-tests";
+        if (!isStatus && !(path === "repos/o/r/check-runs/9" && m === "PATCH" && b.name === "full-tests")) throw new Error(`wrong call ${m} ${path}`);
+        if (odd[n] === "throw") throw new Error("HTTP 422");
+        if (odd[n] === "other") return { ...b, context: "x" };
+        if (odd[n] === "half") now.check = "in_progress success";
+        else if (odd[n] !== "keep") now[isStatus ? "status" : "check"] = isStatus ? b.state : `${b.status} ${b.conclusion ?? "-"}`;
+        const [status, conclusion] = now.check.split(" ");
+        return isStatus ? { state: now.status, context: b.context } : { status, conclusion: conclusion === "-" ? null : conclusion };
+      }, "o/r", answerOf(state), "", find ?? (() => (old ? { id: 9 } : undefined)));
+    } catch (e) { error = e.message.includes("may still stand") ? ", ERROR, may still stand" : ", ERROR, red now"; }
+    return `${now.status} / ${now.check}${error}`;
   };
-  const OLD = { id: 9 }, kept = { status: "completed", conclusion: "success" }, half = { status: "in_progress", conclusion: "success" };
   const seen = (p) => answerOf("green", { number: p.number, head: p.head.sha });
   const looked = (numbers, over) => {
     const { answers, failed } = look(numbers.map((n) => ({ ...pull({ head: { sha: String(n).repeat(40) } }), number: n })), { repo, posting: true, fetched: () => true, evaluate: seen, say: () => {}, ...over });
@@ -796,23 +828,34 @@ cat "${dir}/log"
   const excepted = answerOf("excepted", { ends: END });
   const hits = (text, name = "x.yml") => impostors(name, text).length;
   cases.push(
-    ["posted: green", shown("green"), "completed success"],
-    ["posted: a signed exception", shown("excepted"), "completed success"],
-    ["posted: red", shown("red"), "completed failure"],
-    ["posted: waiting is unfinished, never grey", shown("waiting"), "in_progress -"],
-    ["posted: an unknown state is red", shown("other"), "completed failure"],
+    ["old check: green", shown("green"), "completed success"],
+    ["old check: a signed exception", shown("excepted"), "completed success"],
+    ["old check: red", shown("red"), "completed failure"],
+    ["old check: waiting is unfinished, never grey", shown("waiting"), "in_progress -"],
+    ["old check: an unknown state is red", shown("other"), "completed failure"],
     ["the end of an exception is in the answer", String(checkBody(excepted).output.summary.startsWith("Valid until: 2026-12-31T12:00:00.000Z")), "true"],
-    ["a new answer", talk(null, answerOf("green")), "POST completed success"],
-    ["waiting again after a green", talk(OLD, answerOf("waiting")), "PATCH in_progress -"],
-    ["GitHub keeps the old green: it is made red", talk(OLD, answerOf("waiting"), kept), "PATCH in_progress -, PATCH completed failure"],
-    ["GitHub refuses to open it again: it is made red", talk(OLD, answerOf("waiting"), "throw"), "PATCH in_progress -, PATCH completed failure"],
-    ["open again but still a success: it is made red", talk(OLD, answerOf("waiting"), half), "PATCH in_progress -, PATCH completed failure"],
-    ["the red is refused too: the job fails", talk(OLD, answerOf("waiting"), "throw", "throw"), "PATCH in_progress -, PATCH completed failure, ERROR"],
-    ["the red isn't taken: the job fails", talk(OLD, answerOf("waiting"), "throw", kept), "PATCH in_progress -, PATCH completed failure, ERROR"],
-    ["the red isn't finished: the job fails", talk(OLD, answerOf("waiting"), kept, { status: "in_progress", conclusion: "failure" }), "PATCH in_progress -, PATCH completed failure, ERROR"],
-    ["a red answer that is refused once is tried again", talk(OLD, answerOf("red"), "throw"), "PATCH completed failure, PATCH completed failure"],
-    ["a first answer that is refused: the job fails", talk(null, answerOf("green"), "throw"), "POST completed success, ERROR"],
-    ["a first waiting answer that comes back as success is made red", talk(null, answerOf("waiting"), kept), "POST in_progress -, PATCH completed failure"],
+    ["status: green", status("green"), "success the results allow the merge"],
+    ["status: a signed exception says until when", status("excepted", { ends: END }), "success allows the merge with a signed exception; the red result stays: until 2026-12-31T12:00:00.000Z"],
+    ["status: waiting", status("waiting", { why: "the branch\nis behind" }), "pending waiting: the branch is behind"],
+    ["status: red names the first workflow", status("red", { rows: [{ workflow: "a.yml", state: "green", why: "x" }, { workflow: "b.yml", state: "red", why: "y" }] }), "failure the results don't allow the merge: b.yml: y"],
+    ["status: an unknown state is red", status("other"), "failure unknown answer"],
+    ["status: 140 characters at most", String(statusBody(answerOf("red", { why: "z".repeat(300) })).description.length), "140"],
+    ["both: green", posted("green"), "success / completed success"],
+    ["both: a signed exception", posted("excepted"), "success / completed success"],
+    ["both: waiting", posted("waiting"), "pending / in_progress -"],
+    ["both: red", posted("red"), "failure / completed failure"],
+    ["both: without an old check none is made", posted("green", {}, { old: false }), "success / none"],
+    ["both: the status is refused once: both red", posted("green", { 1: "throw" }), "failure / completed failure, ERROR, red now"],
+    ["both: the old check is refused once: both red", posted("green", { 2: "throw" }), "failure / completed failure, ERROR, red now"],
+    ["both: the status keeps its old green", posted("waiting", { 1: "keep" }), "failure / completed failure, ERROR, red now"],
+    ["both: the old check keeps its green", posted("waiting", { 2: "keep" }), "failure / completed failure, ERROR, red now"],
+    ["both: the old check is open again but still a success", posted("waiting", { 2: "half" }), "failure / completed failure, ERROR, red now"],
+    ["both: the reply is for another name", posted("green", { 1: "other" }), "failure / completed failure, ERROR, red now"],
+    ["both: a red that is refused once is tried again", posted("red", { 1: "throw" }), "failure / completed failure, ERROR, red now"],
+    ["both: the status is refused twice", posted("red", { 1: "throw", 3: "throw" }), "success / completed failure, ERROR, may still stand"],
+    ["both: the old check is refused twice", posted("red", { 2: "throw", 4: "throw" }), "failure / completed success, ERROR, may still stand"],
+    ["both: the old check can't be read: the status is red", posted("green", {}, { find: () => { throw new Error("HTTP 502"); } }), "failure / completed success, ERROR, may still stand"],
+    ["both: refused without an old check", posted("green", { 1: "throw" }, { old: false }), "failure / none, ERROR, red now"],
     ["the fetch breaks off for one of two: red for it, the other goes on", looked([1, 2], { fetched: (p) => { if (p.number === 1) throw new Error("fetch"); return true; } }), "failed: 1 red, 2 green"],
     ["reading breaks off for one of two", looked([1, 2], { evaluate: (p) => { if (p.number === 1) throw new Error("HTTP 502"); return seen(p); } }), "failed: 1 red, 2 green"],
     ["the fetch breaks off for one of two with the same head: the worst is posted", looked([1, 1], { fetched: (() => { let n = 0; return () => { n += 1; if (n === 1) throw new Error("fetch"); return true; }; })() }), "failed: 1 red"],
