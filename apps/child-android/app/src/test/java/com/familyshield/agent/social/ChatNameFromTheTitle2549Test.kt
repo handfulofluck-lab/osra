@@ -182,12 +182,19 @@ class ChatNameFromTheTitle2549Test {
         val named = sent(chat(node("alpha one", id = "$TELEGRAM:id/message_text"), node("bravo", id = "$TELEGRAM:id/message_text")))
         assertEquals(listOf("Alex", "Alex"), named.map { it.arguments[1] })
         assertEquals(listOf("alpha one", "bravo"), named.map { it.arguments[2] })
+        val item = Mockito.mock(AccessibilityNodeInfo.CollectionItemInfo::class.java)
+        val rows = listOf("alpha one", "bravo").map { text -> node(text).also { Mockito.`when`(it.collectionItemInfo).thenReturn(item) } }
+        assertEquals("rows of a list by their place", listOf("Alex", "Alex"), sent(chat(*rows.toTypedArray())).map { it.arguments[1] })
         val unknown = sent(chat(node("alpha one and more")))
         assertTrue("only the button has such an id", unknown.isNotEmpty() && unknown.all { it.arguments[1] == null })
     }
 
     @Test
     fun `the title is not sent as a message, the same word written in the chat is`() {
+        // Codex, 1 January. Mutant: the newest line is left out because it reads like the title.
+        val after = queue()
+        fire(capture(after), page("Daniel", listOf("the longest line of this chat", "Daniel")), 1_000L)
+        assertEquals(listOf("the longest line of this chat", "Daniel"), sent(after).map { it.arguments[2] })
         val longTitle = queue()
         fire(capture(longTitle), page("Daniel", listOf("repeat")), 1_000L)
         assertEquals(listOf("Daniel" to "repeat"), sent(longTitle).map { it.arguments[1] to it.arguments[2] })

@@ -388,7 +388,7 @@ class SocialCapture @Inject constructor(
             }
             // #2549: the name comes from the title bar, or it is not known. The page is read either way.
             val drafts = texts.filter { it.isEditable || it.isFocused }.mapNotNull { it.text?.trim() }
-            // Where the app shows no list, the rows whose ids name a message are the list (#2547).
+            // Where the app shows no list, its rows are the list: what #2547 takes as the sign of a chat.
             val page = if (texts.any { it.insideList }) texts else texts.map { it.copy(insideList = isMessageRow(it)) }
             val contact = ChatNamePolicy.nameOf(page)
             val firstShort = SocialHeuristics.extractCandidates(page.mapNotNull { it.text }, drafts).first
@@ -396,8 +396,9 @@ class SocialCapture @Inject constructor(
                 // The title is no message. The same word in the list can be one.
                 page.filter { it.insideList || it.text?.trim() != contact }.mapNotNull { it.text },
                 draftTexts = drafts,
-                notAMessage = contact
-                    ?: firstShort?.takeIf { short -> page.none { it.insideList && it.text?.trim() == short } },
+                notAMessage = firstShort?.takeIf { short ->
+                    contact == null && page.none { it.insideList && it.text?.trim() == short }
+                },
             )
             if (messages.isEmpty()) return
             if (!TestChatCaptureGate.allows(context, appKey, contact)) return
@@ -594,10 +595,12 @@ class SocialCapture @Inject constructor(
         return "message" in resourceName || "bubble" in resourceName
     }
 
-    /** #2549: a message by its id. The box to write in and the buttons beside it can carry such an id too. */
+    /** #2549: a row of a list, or a message by its id. The box to write in and its buttons can carry such an id too. */
     private fun isMessageRow(node: ConversationCapturePolicy.VisibleNode): Boolean =
-        isMessageLikeViewId(node.viewIdResourceName) && !node.isEditable && !node.isFocused && !node.fromDescription &&
-            !ChatNamePolicy.isControl(node.className)
+        !node.isEditable && !node.isFocused && (
+            node.listItemIndex != null || node.conversationRowKey != null ||
+                isMessageLikeViewId(node.viewIdResourceName) && !node.fromDescription && !ChatNamePolicy.isControl(node.className)
+            )
 
     private fun collectVisibleText(
         node: AccessibilityNodeInfo?,
