@@ -19,6 +19,7 @@ import com.familyshield.agent.data.AgentSettings
 import com.familyshield.agent.data.ConsentState
 import com.familyshield.agent.data.ProtectionEnd
 import com.familyshield.agent.data.RuleRepository
+import com.familyshield.agent.enforcement.UnlockRulesHoldPolicy
 import com.familyshield.agent.network.ApiService
 import com.familyshield.agent.security.EnforceabilityPolicy
 import com.familyshield.agent.services.AccessibilityMonitorService
@@ -58,6 +59,7 @@ class CommandDispatcher @Inject constructor(
     private val positions: PositionUploads,
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    private val mainHandler = android.os.Handler(android.os.Looper.getMainLooper())
     private var windDownJob: Job? = null
     private val ackSender = CommandAckSender(
         send = { commandId, ack ->
@@ -575,7 +577,61 @@ class CommandDispatcher @Inject constructor(
         // suppression and a wrong first screen (Codex 8253967797 point 3). A missing cache is not kept for later:
         // late rules stay out of this change (lead 8254016351 point 3).
         Log.i(TAG, "unlock decision rulesReady=$rulesReady sameWindow=${windowId != null}")
+        // #2610 F (lead 8259396986, 31 Dec 20:19): with no rules cached yet, closing the page at once shows the
+        // screen behind it (OSRA's own "My day") until the rules arrive and the bedtime page is raised. Keep the
+        // Lock page up until the rules are read — [UnlockRulesHoldPolicy.HOLD_MS] — and let the rule mode take
+        // the same page over in place (bedtime), or dismiss it when nothing still holds. No late suppression:
+        // the decision above stays the one from the rules cached when the unlock was handled.
+        if (UnlockRulesHoldPolicy.hold(rulesReady, LockActivity.isShowing)) return holdLockPageUntilRulesRead()
         return clearManualOverlay()
+    }
+
+    /**
+     * #2610 F: the manual Lock is lifted now (state cleared, its period ended) but the shown Lock page is kept
+     * until the rules are read, so the child never sees the screen behind it for a moment before bedtime.
+     * Bounded by [UnlockRulesHoldPolicy.HOLD_MS]; with the rules read, the rule-based mode (bedtime) takes the page over
+     * in place ([LockActivity] is singleTask: the new intent redraws the same page, nothing finishes), otherwise
+     * the page is dismissed the way an Unlock dismisses it.
+     */
+    private fun holdLockPageUntilRulesRead(): CommandOutcome {
+        releaseManualLockState()
+        val startedAtMs = android.os.SystemClock.elapsedRealtime()
+        scope.launch {
+            var ruleMode: String? = null
+            while (android.os.SystemClock.elapsedRealtime() - startedAtMs < UnlockRulesHoldPolicy.HOLD_MS) {
+                if (rules.cachedRules() != null) {
+                    ruleMode = runCatching {
+                        com.familyshield.agent.enforcement.BedtimeLockOverrideStore.ruleModeWithoutManualLock(
+                            context = context, rules = rules, settings = settings, consent = consent,
+                        )
+                    }.getOrNull()
+                    break
+                }
+                delay(25L)
+            }
+            // Fixed words only: whether the rules were read in time and which rule mode takes the page.
+            Log.i(TAG, "unlock hold rulesReady=${ruleMode != null} ruleMode=${ruleMode ?: "none"}")
+            mainHandler.post { finishHeldUnlockPage(ruleMode) }
+        }
+        return EnforceabilityPolicy.unlockOutcome(lockScreenShowing = true)
+    }
+
+    /** Main thread: the held page is taken over by the rule mode (bedtime) in place, or dismissed. */
+    private fun finishHeldUnlockPage(ruleMode: String?) {
+        if (!LockActivity.isShowing) return
+        // A newer Lock arrived while the page was held: it stays on screen as the parent's Lock.
+        if (UnlockRulesHoldPolicy.pageStays(com.familyshield.agent.enforcement.LockState.mode(context) == LockActivity.MODE_LOCKED)) return
+        when (UnlockRulesHoldPolicy.outcome(ruleMode)) {
+            UnlockRulesHoldPolicy.Outcome.RULE_MODE_TAKES_PAGE -> runCatching {
+                // LockActivity is singleTask: the new intent redraws the same page as the rule mode (bedtime).
+                context.startActivity(
+                    Intent(context, LockActivity::class.java)
+                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                        .putExtra(LockActivity.EXTRA_MODE, ruleMode),
+                )
+            }
+            UnlockRulesHoldPolicy.Outcome.DISMISS -> runCatching { dismissLockPage() }
+        }
     }
 
     /** #1445 (Claude 7370842551): ends a manual Pause without suppressing an active bedtime lock. */
@@ -604,20 +660,28 @@ class CommandDispatcher @Inject constructor(
         }
 
     private fun clearManualOverlay(): CommandOutcome {
+        releaseManualLockState()
+        val showing = LockActivity.isShowing
+        if (showing) dismissLockPage()
+        return EnforceabilityPolicy.unlockOutcome(lockScreenShowing = showing)
+    }
+
+    /** The state half of lifting the manual Lock: wind-down cancelled, LockState cleared, its period ended. */
+    private fun releaseManualLockState() {
         windDownJob?.cancel()
         windDownJob = null
         com.familyshield.agent.ui.home.ChildHomeStore.clearWindDown(context)
         com.familyshield.agent.enforcement.LockState.clear(context)
         reportLockPeriod(com.familyshield.agent.enforcement.LockPeriodTracker.end(context))
-        val showing = LockActivity.isShowing
-        if (showing) {
-            context.startActivity(
-                Intent(context, LockActivity::class.java)
-                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                    .putExtra(LockActivity.EXTRA_MODE, LockActivity.MODE_UNLOCK),
-            )
-        }
-        return EnforceabilityPolicy.unlockOutcome(lockScreenShowing = showing)
+    }
+
+    /** Takes the shown Lock page down the way an Unlock does. */
+    private fun dismissLockPage() {
+        context.startActivity(
+            Intent(context, LockActivity::class.java)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                .putExtra(LockActivity.EXTRA_MODE, LockActivity.MODE_UNLOCK),
+        )
     }
 
     /**
