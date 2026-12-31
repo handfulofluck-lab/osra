@@ -554,9 +554,6 @@ class AccessibilityMonitorService : AccessibilityService() {
     private val locationOffCovers = mutableMapOf<WindowBounds, PipCoverOverlay>()
     @Volatile private var lastLocationOffReraiseMs: Long = 0L
 
-    /** #1438: when Settings last named their page, on the clock of the events. */
-    private var settingsNamedAtMs: Long = 0L
-
     /** #1438: the page our button opened has had its time, and no event may come any more. */
     private val locationPageRecheck = Runnable {
         windowSnapshot().let { enforceLocationOffBlock(it, it.activePackage, null) }
@@ -958,7 +955,7 @@ class AccessibilityMonitorService : AccessibilityService() {
             } else {
                 event.className?.toString()?.let { lastClassByPkg[eventPkg] = it }
                 if (eventPkg in com.familyshield.agent.location.LocationOffPolicy.LOCATION_SETTINGS_PACKAGES) {
-                    settingsNamedAtMs = event.eventTime
+                    com.familyshield.agent.location.LocationPageOpening.named(event.className?.toString(), event.eventTime)
                 }
             }
             val nextSystemUi = ShadePolicy.nextSystemUiClass(
@@ -1178,22 +1175,19 @@ class AccessibilityMonitorService : AccessibilityService() {
             getSystemService(android.app.KeyguardManager::class.java)?.isKeyguardLocked == true
         }.getOrDefault(false)
         val active = snapshot.activePackage?.takeIf { it.isNotBlank() } ?: foreground
-        val pageLoadsForMs = com.familyshield.agent.location.LocationPageOpening.remainingMs(SystemClock.uptimeMillis())
-        val load = when {
-            pageLoadsForMs == 0L -> com.familyshield.agent.location.LocationOffPolicy.PageLoad.DONE
-            com.familyshield.agent.location.LocationPageOpening.namedSince(settingsNamedAtMs) ->
-                com.familyshield.agent.location.LocationOffPolicy.PageLoad.CONTENT_UNKNOWN
-            else -> com.familyshield.agent.location.LocationOffPolicy.PageLoad.CLASS_UNKNOWN
-        }
+        val uptime = SystemClock.uptimeMillis()
+        val pageLoadsForMs = com.familyshield.agent.location.LocationPageOpening.remainingMs(uptime)
+        val load = com.familyshield.agent.location.LocationPageOpening.load(uptime)
         if (pageLoadsForMs > 0L) {
             main.removeCallbacks(locationPageRecheck)
             main.postDelayed(locationPageRecheck, pageLoadsForMs)
         }
         val inSettings = active in com.familyshield.agent.location.LocationOffPolicy.LOCATION_SETTINGS_PACKAGES
-        val activeClass = if (inSettings && load == com.familyshield.agent.location.LocationOffPolicy.PageLoad.CLASS_UNKNOWN) {
-            null
-        } else {
-            active?.let { lastClassByPkg[it] } ?: event?.className?.toString()
+        val activeClass = when {
+            inSettings && load == com.familyshield.agent.location.LocationOffPolicy.PageLoad.CLASS_UNKNOWN -> null
+            inSettings && com.familyshield.agent.location.LocationPageOpening.pageClass != null ->
+                com.familyshield.agent.location.LocationPageOpening.pageClass
+            else -> active?.let { lastClassByPkg[it] } ?: event?.className?.toString()
         }
         var windowTitle: CharSequence? = null
         val visibleTexts = if (inSettings) {
@@ -1246,14 +1240,16 @@ class AccessibilityMonitorService : AccessibilityService() {
             activeWindowTitle = windowTitle,
             page = if (inSettings) com.familyshield.agent.location.LocationSettingsPage.of(this) else null,
             load = load,
+            namedPageClass = com.familyshield.agent.location.LocationPageOpening.pageClass,
         )
         updateLocationOffCovers(presentation.coveredWindows)
         if (presentation.shouldRaise) {
             val now = System.currentTimeMillis()
             if (now - lastLocationOffReraiseMs >= com.familyshield.agent.location.LocationOffPolicy.RERAISE_DEBOUNCE_MS) {
                 lastLocationOffReraiseMs = now
-                // Neither the app nor a text of the page, only which rule decided.
-                Log.i(TAG, "location is off, block shown: ${presentation.reason}, page $load (#1438)")
+                // Which rule decided, and for Android's own Settings the page's class. No other app and no text.
+                val page = if (inSettings) com.familyshield.agent.location.LocationOffPolicy.simpleName(activeClass) else null
+                Log.i(TAG, "location is off, block shown: ${presentation.reason}, page $load $page (#1438)")
                 com.familyshield.agent.location.LocationOffController.launchBlockScreenIfAllowed(this)
             }
             return true

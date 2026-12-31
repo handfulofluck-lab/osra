@@ -83,8 +83,10 @@ class LocationPageOpensInstrumentedTest {
     @Test
     fun ourButtonOpensTheLocationPageAndNoOtherPageOfSettings() {
         // The page that Settings showed last is another one, as on a phone on which the child looked around first.
+        // Their first start on a phone that has just been switched on is slow.
+        setLocation(on = true)
         startSettings(Settings.ACTION_SETTINGS)
-        assertTrue("Settings must open while Location is on", device.wait(Until.hasObject(By.pkg(SETTINGS)), EscapeTestSupport.DEFAULT_TIMEOUT_MS))
+        must("Settings must open while Location is on", device.wait(Until.hasObject(By.pkg(SETTINGS)), 30_000L) == true)
         EscapeTestSupport.awaitActivityResumed(app, LocationOffBlockActivity::class.java) { setLocation(on = false) }
 
         // Twice: the second time Settings already know the page.
