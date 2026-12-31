@@ -225,8 +225,9 @@ describeDatabase("a paused family's devices (real Postgres)", () => {
 
   describe("a device that is locked", () => {
     it("is released at its next check-in, once, and an old lock never arrives", async () => {
-      await enqueueDeviceCommand(device, "lock");
       await enqueueDeviceCommand(device, "pause_internet");
+      expect(await poll()).toEqual(["pause_internet"]);
+      await enqueueDeviceCommand(device, "lock");
       await pause({ since: new Date() });
       expect((await poll()).sort()).toEqual(["resume_internet", "rules_updated", "unlock"]);
       await ackAll();
@@ -273,7 +274,7 @@ describeDatabase("a paused family's devices (real Postgres)", () => {
 
     describe("whose older commands went wrong", () => {
       const had = (type: string, status: string, age: number, extra: object = {}) => prisma.deviceCommand.create({
-        data: { deviceId: device, type, status, createdAt: ago(age), expiresAt: ago(age - DAY), ackedAt: ["acked", "failed"].includes(status) ? ago(age) : null, ...extra },
+        data: { deviceId: device, type, status, createdAt: ago(age), expiresAt: ago(age - DAY), attempts: ["pending", "expired"].includes(status) ? 0 : 1, ackedAt: ["acked", "failed"].includes(status) ? ago(age) : null, ...extra },
       });
       const H = 60 * MIN;
       const release = ["resume_internet", "rules_updated", "unlock"];
@@ -289,6 +290,10 @@ describeDatabase("a paused family's devices (real Postgres)", () => {
         ["was confirmed", [["resume_internet", "acked", 4 * DAY]], ["rules_updated", "unlock"]],
         ["was confirmed, and a later one failed", [["resume_internet", "acked", 4 * DAY], ["resume_internet", "failed", 3 * DAY]], ["rules_updated", "unlock"]],
         ["was confirmed before the internet was paused again", [["resume_internet", "acked", 4 * DAY], ["pause_internet", "acked", 3 * DAY]], release],
+        // The phone keeps a pause it answered "failed" to, and applies it later.
+        ["was confirmed before a new pause that the phone refused", [["resume_internet", "acked", 4 * DAY], ["pause_internet", "failed", 3 * DAY]], release],
+        ["was confirmed before a new pause that never got there", [["resume_internet", "acked", 4 * DAY], ["pause_internet", "expired", 3 * DAY]], ["rules_updated", "unlock"]],
+        ["was confirmed before a new pause that still waited", [["resume_internet", "acked", 4 * DAY], ["pause_internet", "pending", 60 * MIN]], ["rules_updated", "unlock"]],
       ] as [string, [string, string, number][], string[]][])("gets its internet back when the parent's resume %s", async (_name, later, expected) => {
         await had("pause_internet", "acked", 5 * DAY);
         for (const [type, status, age] of later) await had(type, status, age);
@@ -324,6 +329,26 @@ describeDatabase("a paused family's devices (real Postgres)", () => {
         await pause({ since: ago(30 * DAY) });
         for (const type of release) for (let i = failures - 1; i >= 0; i--) await had(type, "failed", minutes * MIN + i * DAY, { expiresAt: new Date(Date.now() + DAY) });
         expect((await poll()).sort()).toEqual(again ? release : []);
+      });
+
+      it("is not left waiting longer because of older ones that only ran out", async () => {
+        await pause({ since: ago(9 * DAY) });
+        await had("rules_updated", "acked", 8 * DAY);
+        for (const [status, age] of [["failed", 8 * DAY], ["expired", 6 * DAY], ["expired", 4 * DAY], ["failed", 3 * MIN]] as const) await had("unlock", status, age);
+        expect(await poll()).toEqual(["unlock"]);
+      });
+
+      it("waits its two minutes too when the one that failed was a day old", async () => {
+        await pause({ since: ago(9 * DAY) });
+        await had("rules_updated", "acked", 8 * DAY);
+        await had("unlock", "failed", DAY + MIN, { ackedAt: ago(MIN) });
+        expect(await poll()).toEqual([]);
+      });
+
+      it("hears nothing about the internet when our own server refused the parent's pause", async () => {
+        await had("pause_internet", "failed", 3 * DAY, { attempts: 0, result: { reason: "web_filter_not_set_up" } });
+        await pause({ since: ago(2 * DAY) });
+        expect((await poll()).sort()).toEqual(["rules_updated", "unlock"]);
       });
 
       it.each([["it may still be offered again", 2, false], ["it was offered as often as it may be", 3, true]])("that took a release and never answered gets a new one only once %s", async (_name, attempts, again) => {

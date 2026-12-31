@@ -27,17 +27,20 @@ export async function announceService(familyId: string): Promise<void> {
 /**
  * Whether a device still has to be sent this command, counted from `from`: not once it confirmed one, and not while one
  * is on its way. One that ran out is sent again at once. After one that failed, or that was offered as often as it may
- * be without an answer, the wait doubles: from the queue's own two minutes up to the life of a command, one day.
+ * be without an answer, there is a wait. It doubles with each of those in a row: from the queue's own two minutes up to
+ * the life of a command, one day.
  */
 async function stillNeeds(deviceId: string, type: string, from: Date, now: Date): Promise<boolean> {
   const sent = { deviceId, type, createdAt: { gte: from } };
   if (await prisma.deviceCommand.findFirst({ where: { ...sent, status: "acked" }, select: { id: true } })) return false;
   const tries = await prisma.deviceCommand.findMany({ where: sent, orderBy: { createdAt: "desc" }, take: 12 });
   const [last] = tries;
-  if (!last || last.status === "expired" || last.expiresAt <= now) return true;
-  const unanswered = last.status === "delivered" && last.attempts >= MAX_ATTEMPTS;
-  if (last.status !== "failed" && !unanswered) return false;
-  const wait = Math.min(REDELIVER_AFTER_SECONDS * 2 ** (tries.length - 1), DEFAULT_COMMAND_TTL_SECONDS);
+  if (!last) return true;
+  const refused = (sent: typeof last) => sent.status === "failed" || (sent.status === "delivered" && sent.attempts >= MAX_ATTEMPTS);
+  if (!refused(last)) return last.status === "expired" || last.expiresAt <= now;
+  const other = tries.findIndex((sent) => !refused(sent));
+  const inARow = other < 0 ? tries.length : other;
+  const wait = Math.min(REDELIVER_AFTER_SECONDS * 2 ** (inARow - 1), DEFAULT_COMMAND_TTL_SECONDS);
   return now.getTime() - (last.ackedAt ?? last.deliveredAt ?? last.createdAt).getTime() >= wait * 1000;
 }
 
@@ -55,13 +58,14 @@ export async function settleDevice(deviceId: string, childId: string, now = new 
     where: { deviceId, type: { in: [...HELD_COMMANDS] }, status: { in: ["pending", "delivered"] } },
     data: { status: "expired" },
   });
-  const newest = (type: string[]) => prisma.deviceCommand.findFirst({ where: { deviceId, type: { in: type } }, orderBy: { createdAt: "desc" }, select: { createdAt: true } });
+  const newest = (type: string[], more: object = {}) => prisma.deviceCommand.findFirst({ where: { deviceId, type: { in: type }, ...more }, orderBy: { createdAt: "desc" }, select: { createdAt: true } });
   const after = (sent: { createdAt: Date }) => new Date(sent.createdAt.getTime() + 1);
-  const [lock, internet] = await Promise.all([newest(LOCKS), newest(["pause_internet"])]);
+  const [lock, internet] = await Promise.all([newest(LOCKS), newest(["pause_internet"], { attempts: { gt: 0 } })]);
   const from = lock && lock.createdAt >= service.since ? after(lock) : service.since;
   if (await stillNeeds(deviceId, "unlock", from, now)) await enqueueDeviceCommand(deviceId, "unlock");
-  // Only where the internet was paused: the child's app shows a line for this one. It counts from that pause, however
-  // long ago: a "resume" the phone never got may be older than the service pause.
+  // Only where the internet was paused: the child's app shows a line for this one. It counts from the last "pause" the
+  // phone was given, however long ago: a "resume" it never got may be older than the service pause. A phone that answers
+  // "failed" to that pause still keeps it, and applies it once its web filter works, so that one counts too.
   if (internet && (await stillNeeds(deviceId, "resume_internet", after(internet), now))) await enqueueDeviceCommand(deviceId, "resume_internet");
 }
 
