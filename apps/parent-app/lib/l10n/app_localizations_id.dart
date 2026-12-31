@@ -2024,6 +2024,10 @@ class AppLocalizationsId extends AppLocalizations {
   }
 
   @override
+  String get rulesChangedTogether =>
+      'Orang tua lain mengubah pengaturan ini pada saat yang sama, sehingga pilihan Anda tidak disimpan. Anda dapat memilih lagi.';
+
+  @override
   String unsavedChildChange(String child) {
     return 'Tidak dapat menyimpan perubahan Anda untuk $child.';
   }

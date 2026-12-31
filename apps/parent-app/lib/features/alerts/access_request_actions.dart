@@ -1,13 +1,15 @@
-import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../api/models.dart';
 import '../../l10n/l10n.dart';
 import '../../providers/auth_provider.dart';
+import '../../providers/child_visit.dart';
 import '../../providers/family_provider.dart';
+import '../../providers/rules_save.dart';
 import '../../providers/world_class_provider.dart';
 import '../../theme/app_tokens.dart';
+import '../../widgets/unsaved_child_notice.dart';
 import 'app_alert_presentation.dart';
 
 typedef AccessRequestResolved = void Function(String resolution, DateTime at);
@@ -33,9 +35,13 @@ class AccessRequestActions extends ConsumerStatefulWidget {
       _AccessRequestActionsState();
 }
 
-class _AccessRequestActionsState extends ConsumerState<AccessRequestActions> {
+class _AccessRequestActionsState extends ConsumerState<AccessRequestActions>
+    with ChildVisitGuard {
   bool _saving = false;
   bool _failed = false;
+
+  /// The other parent gave this app a different rule at the same time.
+  bool _conflict = false;
   _AccessAction? _pendingAction;
   _AccessAction? _failedAction;
   String? _resolution;
@@ -93,6 +99,12 @@ class _AccessRequestActionsState extends ConsumerState<AccessRequestActions> {
     final container = ProviderScope.containerOf(context, listen: false);
     final childId = widget.alert.childId;
     final alertId = widget.alert.id;
+    final name = widget.identity.name;
+    final visit = visitFor(childId);
+    final unsaved =
+        UnsavedChildNotice.of(context, childId: childId, page: 'rules');
+    final stillSignedIn = sameSignIn(visit);
+    var ruleSaved = false;
     setState(() {
       _saving = true;
       _failed = false;
@@ -103,26 +115,23 @@ class _AccessRequestActionsState extends ConsumerState<AccessRequestActions> {
       final packageId = appAlertPackageId(widget.alert);
       if (packageId.isEmpty)
         throw StateError('app_blocked alert has no packageId');
-      final response = await api.get('/v1/rules/$childId');
-      final saved =
-          RuleSet.fromJson(Map<String, dynamic>.from(response.data as Map));
-      final appRules = [...saved.appRules];
-      final rule = AppRule(
-        packageId: packageId,
-        appName: widget.identity.name,
-        action: action == _AccessAction.allow ? 'allow' : 'block',
+      await saveRulesChange(
+        api,
+        childId,
+        change: (rules) => withAppRule(
+          rules,
+          packageId,
+          AppRule(
+            packageId: packageId,
+            appName: name,
+            action: action == _AccessAction.allow ? 'allow' : 'block',
+          ),
+        ),
+        isCurrent: () => isCurrentVisit(visit),
       );
-      final index = appRules.indexWhere((item) => item.packageId == packageId);
-      if (index == -1) {
-        appRules.add(rule);
-      } else {
-        appRules[index] = rule;
-      }
-      final submitted = saved.copyWith(appRules: appRules);
-      await api.patch(
-        '/v1/rules/$childId',
-        data: submitted.changesFrom(saved),
-      );
+      ruleSaved = true;
+      // The card may be gone by now (#1532), the request is still answered. After a sign-out nothing more is sent.
+      if (!stillSignedIn()) return;
       final devices = container
               .read(familyProvider)
               .valueOrNull
@@ -137,24 +146,21 @@ class _AccessRequestActionsState extends ConsumerState<AccessRequestActions> {
         container.invalidate(deviceCommandHistoryProvider(device.id));
       }
       await api.post('/v1/alerts/$alertId/ack');
+      if (!stillSignedIn()) return;
       await _complete(
         container,
         alertId,
         action == _AccessAction.allow ? 'allowed' : 'kept_blocked',
       );
-    } on DioException {
-      if (mounted) {
+    } catch (e) {
+      if (isCurrentVisit(visit)) {
         setState(() {
           _failed = true;
           _failedAction = action;
+          _conflict = e is RulesConflict;
         });
-      }
-    } catch (_) {
-      if (mounted) {
-        setState(() {
-          _failed = true;
-          _failedAction = action;
-        });
+      } else if (!ruleSaved) {
+        unsaved.show();
       }
     } finally {
       if (mounted) setState(() => _saving = false);
@@ -308,7 +314,9 @@ class _AccessRequestActionsState extends ConsumerState<AccessRequestActions> {
             _IconLine(
               icon: Icons.error,
               color: theme.colorScheme.error,
-              text: _failedAction == _AccessAction.keepBlocked
+              text: _conflict
+                  ? l10n.rulesChangedTogether
+                  : _failedAction == _AccessAction.keepBlocked
                   ? l10n.blockFailed
                   : accessApproveError(l10n: l10n, identity: widget.identity),
               textColor: theme.colorScheme.error,

@@ -1250,7 +1250,11 @@ class RuleSet {
             field.key: field.value,
       };
 
+  /// These rules as something that is not, word for word, what the server has under a version.
+  RuleSet withoutVersion() => copyWith();
+
   /// A copy with only the fields given changed; every other field, [appGroupRules] included, is kept.
+  /// The version is not: it belongs to the rules as the server sent them.
   RuleSet copyWith({
     ScreenTimeRule? screenTime,
     WebFilterRule? webFilter,

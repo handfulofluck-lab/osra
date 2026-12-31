@@ -122,7 +122,7 @@ void main() {
 
     expect(api.calls('PUT', '/v1/rules/child-1'), isEmpty);
     final patch = api.calls('PATCH', '/v1/rules/child-1').single.body;
-    expect(patch.keys, ['appRules']);
+    expect(patch.keys, ['appRules', 'expectedRulesVersion']);
     expect((patch['appRules'] as List).single['action'], 'block');
     expect(find.text('Rules saved'), findsOneWidget);
   });

@@ -2028,6 +2028,10 @@ class AppLocalizationsUr extends AppLocalizations {
   }
 
   @override
+  String get rulesChangedTogether =>
+      'دوسرے والدین نے اسی وقت اسے تبدیل کر دیا، اس لیے آپ کا انتخاب محفوظ نہیں ہوا۔ آپ دوبارہ انتخاب کر سکتے ہیں۔';
+
+  @override
   String unsavedChildChange(String child) {
     return '$child کے لیے آپ کی تبدیلی محفوظ نہیں ہو سکی۔';
   }

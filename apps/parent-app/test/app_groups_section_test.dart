@@ -38,6 +38,7 @@ void main() {
   Map<String, dynamic> rules(List<Map<String, String>> groupRules) => {
         'id': 'rs-1',
         'childId': 'child-1',
+        'rulesVersion': 4,
         'appRules': [],
         'appGroupRules': groupRules,
       };
@@ -114,7 +115,7 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('appGroup-$video')));
     await tester.pumpAndSettle();
     final patch = api.calls('PATCH', '/v1/rules/child-1').single;
-    expect(patch.body.keys, ['appGroupRules'], reason: 'only the group rules are sent');
+    expect(patch.body.keys, ['appGroupRules', 'expectedRulesVersion'], reason: 'only the group rules are sent');
     expect(patch.body['appGroupRules'], [
       {'groupId': games, 'action': 'block'},
       {'groupId': video, 'action': 'block'},

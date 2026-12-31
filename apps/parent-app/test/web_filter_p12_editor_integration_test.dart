@@ -45,6 +45,7 @@ Map<String, dynamic> _overview() => {
 Map<String, dynamic> _rules() => {
       'id': 'rule-1',
       'childId': 'child-1',
+      'rulesVersion': 1,
       'screenTime': {
         'dailyLimitMinutes': 120,
         'weekendLimitMinutes': 180,
@@ -139,7 +140,7 @@ void main() {
 
     // Saved from the editor's own draft, through the editor's own changesFrom:
     // only the changed section, and no stale screen-time copy beside it.
-    expect(body.keys, ['webFilter']);
+    expect(body.keys, ['webFilter', 'expectedRulesVersion']);
     final webFilter = Map<String, dynamic>.from(body['webFilter'] as Map);
     expect(webFilter['blockedCategories'], ['pornography', 'gambling']);
   });
@@ -163,7 +164,7 @@ void main() {
     await _saveFromEditorFooter(tester);
     final body = _patchBody(api);
 
-    expect(body.keys, ['webFilter']);
+    expect(body.keys, ['webFilter', 'expectedRulesVersion']);
     final webFilter = Map<String, dynamic>.from(body['webFilter'] as Map);
     expect(webFilter['allowedDomains'], ['example.com']);
   });

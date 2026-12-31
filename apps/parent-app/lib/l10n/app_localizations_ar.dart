@@ -2161,6 +2161,10 @@ class AppLocalizationsAr extends AppLocalizations {
   }
 
   @override
+  String get rulesChangedTogether =>
+      'غيّر وليّ أمر آخر في عائلتك هذا الإعداد في الوقت نفسه، لذلك لم يُحفظ اختيارك. يمكنك الاختيار مرة أخرى.';
+
+  @override
   String unsavedChildChange(String child) {
     return 'تعذّر حفظ التغيير الخاص بـ$child.';
   }

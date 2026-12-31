@@ -542,6 +542,7 @@
   "saveFailedServer": "تعذّر حفظ التغييرات. ما زالت تغييراتك هنا، فحاول مرة أخرى.",
   "unsentChildPause": "تعذّر إيقاف الإنترنت مؤقتًا لـ{child}.",
   "unsentChildResume": "تعذّر استئناف الإنترنت لـ{child}.",
+  "rulesChangedTogether": "غيّر وليّ أمر آخر في عائلتك هذا الإعداد في الوقت نفسه، لذلك لم يُحفظ اختيارك. يمكنك الاختيار مرة أخرى.",
   "unsavedChildChange": "تعذّر حفظ التغيير الخاص بـ{child}.",
   "unsavedChildChangeOpen": "فتح",
   "saveMonitoring": "حفظ إعدادات المراقبة",

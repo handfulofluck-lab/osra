@@ -19,6 +19,7 @@ import '../plan/plan_screen.dart';
 import '../alerts/alert_acknowledge_button.dart' show kAckAccessibleUndoWindow, kAckUndoWindow;
 import '../../providers/alerts_bulk_provider.dart';
 import '../../providers/auth_provider.dart';
+import '../../providers/child_visit.dart';
 import '../../providers/clock_provider.dart';
 import '../../providers/controls_provider.dart';
 import '../../providers/extra_time_hold.dart';
@@ -28,6 +29,7 @@ import '../../providers/mfa_reset_provider.dart';
 import '../../providers/onboarding_provider.dart';
 import '../../providers/pairing_session_provider.dart';
 import '../../providers/phone_mfa_provider.dart';
+import '../../providers/rules_save.dart';
 import '../../providers/world_class_provider.dart';
 import '../../push/notification_permission_service.dart';
 import '../../theme/app_tokens.dart';
@@ -1221,7 +1223,8 @@ class _HomeChildRequestCard extends ConsumerStatefulWidget {
       _HomeChildRequestCardState();
 }
 
-class _HomeChildRequestCardState extends ConsumerState<_HomeChildRequestCard> {
+class _HomeChildRequestCardState extends ConsumerState<_HomeChildRequestCard>
+    with ChildVisitGuard {
   bool _busy = false;
 
   bool get _isTimeRequest => widget.alert.requestedScreenTimeMinutes != null;
@@ -1283,29 +1286,26 @@ class _HomeChildRequestCardState extends ConsumerState<_HomeChildRequestCard> {
     final alertId = widget.alert.id;
     final packageId = _packageId;
     final appLabel = _appLabel;
+    final visit = visitFor(childId);
+    final unsaved = UnsavedChildNotice.of(context, childId: childId, page: 'rules');
+    final stillSignedIn = sameSignIn(visit);
+    var ruleSaved = false;
     setState(() => _busy = true);
     try {
       final api = container.read(apiClientProvider).raw;
-      final res = await api.get('/v1/rules/$childId');
-      final saved = RuleSet.fromJson(Map<String, dynamic>.from(res.data as Map));
-      final updatedRules = [...saved.appRules];
-      final nextRule = AppRule(
-        packageId: packageId,
-        appName: appLabel,
-        action: 'allow',
+      await saveRulesChange(
+        api,
+        childId,
+        change: (rules) => withAppRule(
+          rules,
+          packageId,
+          AppRule(packageId: packageId, appName: appLabel, action: 'allow'),
+        ),
+        isCurrent: () => isCurrentVisit(visit),
       );
-      final existingIdx =
-          updatedRules.indexWhere((r) => r.packageId == packageId);
-      if (existingIdx == -1) {
-        updatedRules.add(nextRule);
-      } else {
-        updatedRules[existingIdx] = nextRule;
-      }
-      final submitted = saved.copyWith(appRules: updatedRules);
-      await api.patch(
-        '/v1/rules/$childId',
-        data: submitted.changesFrom(saved),
-      );
+      ruleSaved = true;
+      // The card may be gone by now (#1532), the request is still answered. After a sign-out nothing more is sent.
+      if (!stillSignedIn()) return;
       final devices = container
               .read(familyProvider)
               .valueOrNull
@@ -1320,6 +1320,7 @@ class _HomeChildRequestCardState extends ConsumerState<_HomeChildRequestCard> {
         container.invalidate(deviceCommandHistoryProvider(device.id));
       }
       await api.post('/v1/alerts/$alertId/ack');
+      if (!stillSignedIn()) return;
       container
           .read(alertsSeenProvider.notifier)
           .markAcknowledged(alertId, reviewed: widget.alert);
@@ -1332,11 +1333,15 @@ class _HomeChildRequestCardState extends ConsumerState<_HomeChildRequestCard> {
         );
       }
     } catch (e) {
-      if (mounted) {
+      if (isCurrentVisit(visit)) {
         showErrorSnackBar(
           context,
-          friendlyErrorText(l10n, e, () => l10n.blockFailed),
+          e is RulesConflict
+              ? l10n.rulesChangedTogether
+              : friendlyErrorText(l10n, e, () => l10n.blockFailed),
         );
+      } else if (!ruleSaved) {
+        unsaved.show();
       }
     } finally {
       if (mounted) setState(() => _busy = false);

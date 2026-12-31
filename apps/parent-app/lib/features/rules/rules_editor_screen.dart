@@ -1,6 +1,5 @@
 import 'dart:math' as math;
 
-import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -9,12 +8,14 @@ import '../../core/limit_duration.dart';
 import '../../api/models.dart';
 import '../../core/localized_list.dart';
 import '../../l10n/l10n.dart';
+import '../../providers/child_visit.dart';
 import '../../providers/clock_provider.dart';
 import 'screen_time_today.dart';
 
 import '../../api/permission_errors.dart';
 import '../../providers/auth_provider.dart';
 import '../../providers/family_provider.dart';
+import '../../providers/rules_save.dart';
 import '../../providers/world_class_provider.dart';
 import 'rules_behind_banner.dart';
 import 'rules_overview_list.dart';
@@ -97,7 +98,7 @@ class RulesEditorScreen extends ConsumerStatefulWidget {
   ConsumerState<RulesEditorScreen> createState() => _RulesEditorScreenState();
 }
 
-class _RulesEditorScreenState extends ConsumerState<RulesEditorScreen> {
+class _RulesEditorScreenState extends ConsumerState<RulesEditorScreen> with ChildVisitGuard {
   /// #1577: the last limited value per card, so the "No limit" switch round-trips (1440 ⇄ last).
   final Map<ScreenTimeLimitKind, int> _lastLimited = <ScreenTimeLimitKind, int>{};
   /// The rule that is open, or null for the list.
@@ -105,6 +106,9 @@ class _RulesEditorScreenState extends ConsumerState<RulesEditorScreen> {
   RuleSet _draft = const RuleSet();
   RuleSet? _saved;
   RuleSet? _lastLoadedRuleSet;
+
+  /// The version the server holds at least since the last save.
+  int? _savedVersion;
   /// #1552: the limit the parent edited that is not the one in force today, so the note and the
   /// one-tap action can appear under it and disappear when the limits match or the screen is left.
   ScreenTimeLimitKind? _editedNonToday;
@@ -113,6 +117,9 @@ class _RulesEditorScreenState extends ConsumerState<RulesEditorScreen> {
   ScaffoldFeatureController<SnackBar, SnackBarClosedReason>? _todaySnackbar;
   bool _saving = false;
   String? _error;
+
+  /// The error is about another parent's change: saving the same thing again is not the answer, so no Retry.
+  bool _conflict = false;
   final _allowedDomains = TextEditingController();
   final _blockedDomains = TextEditingController();
 
@@ -175,17 +182,23 @@ class _RulesEditorScreenState extends ConsumerState<RulesEditorScreen> {
           _allowedDomains.text != previous.webFilter.allowedDomains.join(', ') ||
               _blockedDomains.text != previous.webFilter.blockedDomains.join(', ');
       if (identical(lastLoaded, ruleSet) ||
-          ruleSet.changesFrom(lastLoaded).isEmpty ||
+          rulesAreOlder(ruleSet, _savedVersion) ||
+          (ruleSet.changesFrom(lastLoaded).isEmpty && ruleSet.rulesVersion == lastLoaded.rulesVersion) ||
           domainsDirty ||
           _draft.changesFrom(previous).isNotEmpty) {
         return;
       }
     }
-    _lastLoadedRuleSet = ruleSet;
-    _saved = ruleSet;
-    _draft = ruleSet;
-    _allowedDomains.text = ruleSet.webFilter.allowedDomains.join(', ');
-    _blockedDomains.text = ruleSet.webFilter.blockedDomains.join(', ');
+    _show(saved: ruleSet, draft: ruleSet);
+  }
+
+  /// Puts [draft] on the page, with [saved] as the rules it is compared to.
+  void _show({required RuleSet saved, required RuleSet draft}) {
+    _lastLoadedRuleSet = saved;
+    _saved = saved;
+    _draft = draft;
+    _allowedDomains.text = draft.webFilter.allowedDomains.join(', ');
+    _blockedDomains.text = draft.webFilter.blockedDomains.join(', ');
   }
 
   /// #1221: the form differs from the rules last loaded or saved. Save is offered only then, and
@@ -228,14 +241,20 @@ class _RulesEditorScreenState extends ConsumerState<RulesEditorScreen> {
     final container = ProviderScope.containerOf(context, listen: false);
     final childId = widget.childId;
     final unsaved = UnsavedChildNotice.of(context, childId: childId, page: 'rules');
+    final visit = visitFor(childId);
+    final typed = (_allowedDomains.text, _blockedDomains.text);
     setState(() {
       _saving = true;
       _error = null;
+      _conflict = false;
     });
     try {
-      await container.read(apiClientProvider).raw.patch(
-        '/v1/rules/$childId',
-        data: submitted.changesFrom(saved),
+      final result = await saveRulesChange(
+        container.read(apiClientProvider).raw,
+        childId,
+        base: saved,
+        change: (_) => submitted,
+        isCurrent: () => isCurrentVisit(visit),
       );
       final savedDevices =
           container.read(familyProvider).valueOrNull?.devicesFor(childId) ??
@@ -257,15 +276,40 @@ class _RulesEditorScreenState extends ConsumerState<RulesEditorScreen> {
         container.invalidate(deviceCommandHistoryProvider(device.id));
       }
       if (!mounted) return;
-      _saved = submitted;
+      _savedVersion = result.version;
+      if (_draft.changesFrom(submitted).isEmpty && typed == (_allowedDomains.text, _blockedDomains.text)) {
+        // The server tidies web addresses and may have added another parent's change: the page shows what it stored.
+        _show(saved: result.rules, draft: result.rules);
+      } else {
+        // The parent went on while this was being saved. Their words stay, and count from what was sent. That has no
+        // version, so the next save reads the newest rules first.
+        _saved = submitted.withoutVersion();
+      }
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(l10n.rulesSaved)));
-    } on DioException catch (e) {
-      if (!mounted) return unsaved.show();
+    } on RulesConflict catch (e) {
+      if (!isCurrentVisit(visit)) return unsaved.show();
+      container.invalidate(rulesProvider(childId));
+      setState(() {
+        _show(saved: e.newest, draft: _withoutConflicts(base: saved, newest: e.newest));
+        _error = l10n.rulesChangedTogether;
+        _conflict = true;
+      });
+    } catch (e) {
+      if (!isCurrentVisit(visit)) return unsaved.show();
       // Issue #437 & U43: consent refusals name consent, offline errors keep connection wording,
       // and server refusals keep edits intact with saveFailedServer.
       setState(() => _error = saveErrorText(l10n, e));
     } finally {
       if (mounted) setState(() => _saving = false);
+    }
+  }
+
+  /// The draft on top of [newest], without the parts that both parents changed: those show the newest state.
+  RuleSet _withoutConflicts({required RuleSet base, required RuleSet newest}) {
+    try {
+      return mergeRules(base: base, mine: _draft, newest: newest);
+    } on RulesConflict catch (e) {
+      return e.rules;
     }
   }
 
@@ -409,7 +453,7 @@ class _RulesEditorScreenState extends ConsumerState<RulesEditorScreen> {
                     child: _SaveErrorBanner(
                       message: _error!,
                       saving: _saving,
-                      onRetry: _save,
+                      onRetry: _conflict ? null : _save,
                       onDismiss: () => setState(() => _error = null),
                     ),
                   ),
@@ -1675,7 +1719,9 @@ class _FallbackChip extends StatelessWidget {
 class _SaveErrorBanner extends StatelessWidget {
   final String message;
   final bool saving;
-  final VoidCallback onRetry;
+
+  /// Null when saving the same thing again would not help.
+  final VoidCallback? onRetry;
   final VoidCallback onDismiss;
 
   const _SaveErrorBanner({
@@ -1730,12 +1776,13 @@ class _SaveErrorBanner extends StatelessWidget {
                     onPressed: onDismiss,
                     child: Text(l10n.dismiss),
                   ),
-                  FilledButton.tonalIcon(
-                    key: const ValueKey('rules-save-retry'),
-                    onPressed: saving ? null : onRetry,
-                    icon: const Icon(Icons.refresh, size: 18),
-                    label: Text(l10n.retry),
-                  ),
+                  if (onRetry != null)
+                    FilledButton.tonalIcon(
+                      key: const ValueKey('rules-save-retry'),
+                      onPressed: saving ? null : onRetry,
+                      icon: const Icon(Icons.refresh, size: 18),
+                      label: Text(l10n.retry),
+                    ),
                 ],
               ),
             ),

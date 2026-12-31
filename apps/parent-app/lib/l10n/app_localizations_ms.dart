@@ -2025,6 +2025,10 @@ class AppLocalizationsMs extends AppLocalizations {
   }
 
   @override
+  String get rulesChangedTogether =>
+      'Ibu bapa lain mengubah tetapan ini pada masa yang sama, jadi pilihan anda tidak disimpan. Anda boleh memilih semula.';
+
+  @override
   String unsavedChildChange(String child) {
     return 'Tidak dapat menyimpan perubahan anda untuk $child.';
   }

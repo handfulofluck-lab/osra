@@ -535,6 +535,7 @@
   "saveFailedServer": "Tidak dapat menyimpan perubahan anda. Perubahan anda masih di sini — cuba lagi.",
   "unsentChildPause": "Tidak dapat menghentikan sementara internet untuk {child}.",
   "unsentChildResume": "Tidak dapat menyambung semula internet untuk {child}.",
+  "rulesChangedTogether": "Ibu bapa lain mengubah tetapan ini pada masa yang sama, jadi pilihan anda tidak disimpan. Anda boleh memilih semula.",
   "unsavedChildChange": "Tidak dapat menyimpan perubahan anda untuk {child}.",
   "unsavedChildChangeOpen": "Buka",
   "saveMonitoring": "Simpan pemantauan",

@@ -257,7 +257,7 @@ void main() {
     final ackIndex = api.requests.indexOf(acknowledgements.single);
     expect(patchIndex, lessThan(ackIndex));
 
-    expect(patches.single.body.keys, ['appRules']);
+    expect(patches.single.body.keys, ['appRules', 'expectedRulesVersion']);
     expect(patches.single.body.containsKey('alwaysAllowedApps'), isFalse);
     final appRules =
         (patches.single.body['appRules'] as List).cast<Map<String, dynamic>>();
@@ -373,7 +373,7 @@ void main() {
     expect(acknowledgements, hasLength(1));
     expect(api.requests.indexOf(patches.single),
         lessThan(api.requests.indexOf(acknowledgements.single)));
-    expect(patches.single.body.keys, ['appRules']);
+    expect(patches.single.body.keys, ['appRules', 'expectedRulesVersion']);
     final appRules =
         (patches.single.body['appRules'] as List).cast<Map<String, dynamic>>();
     expect(appRules, hasLength(2));

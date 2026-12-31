@@ -535,6 +535,7 @@
   "saveFailedServer": "Değişiklikleriniz kaydedilemedi. Değişiklikleriniz hâlâ burada — tekrar deneyin.",
   "unsentChildPause": "{child} için internet duraklatılamadı.",
   "unsentChildResume": "{child} için internet yeniden açılamadı.",
+  "rulesChangedTogether": "Başka bir ebeveyn bunu aynı anda değiştirdiği için seçiminiz kaydedilmedi. Tekrar seçebilirsiniz.",
   "unsavedChildChange": "{child} için yaptığınız değişiklik kaydedilemedi.",
   "unsavedChildChangeOpen": "Aç",
   "saveMonitoring": "İzlemeyi kaydet",

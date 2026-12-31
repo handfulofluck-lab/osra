@@ -82,6 +82,7 @@ Map<String, dynamic> _rules({
     {
       'id': 'rule-1',
       'childId': 'child-1',
+      'rulesVersion': 1,
       'screenTime': {
         'dailyLimitMinutes': 120,
         'weekendLimitMinutes': 180,

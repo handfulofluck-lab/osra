@@ -2021,6 +2021,10 @@ class AppLocalizationsTr extends AppLocalizations {
   }
 
   @override
+  String get rulesChangedTogether =>
+      'Başka bir ebeveyn bunu aynı anda değiştirdiği için seçiminiz kaydedilmedi. Tekrar seçebilirsiniz.';
+
+  @override
   String unsavedChildChange(String child) {
     return '$child için yaptığınız değişiklik kaydedilemedi.';
   }

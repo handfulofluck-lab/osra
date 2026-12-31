@@ -77,6 +77,13 @@ mixin ChildVisitGuard<T extends ConsumerStatefulWidget> on ConsumerState<T> {
       visit._visit == _visit &&
       visit._session == ref.read(sessionScopeControllerProvider).generation;
 
+  /// Whether the parent is still signed in as when [visit] began. Unlike [isCurrentVisit] it also answers once the
+  /// widget is gone; take it before the first `await`.
+  bool Function() sameSignIn(ChildVisit visit) {
+    final session = ref.read(sessionScopeControllerProvider);
+    return () => visit._session == session.generation;
+  }
+
   /// The refresh a completed rules write owes the child it was sent for, whichever child is on screen by then.
   ///
   /// Call it before the first `await`: the function it returns also works once the widget is gone, and does

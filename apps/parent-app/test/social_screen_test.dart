@@ -993,7 +993,7 @@ void main() {
 
       final patches = api.calls('PATCH', '/v1/rules/child-1');
       expect(patches, hasLength(1));
-      expect(patches.single.body, {'contactAllowlist': ['15551234567']});
+      expect(patches.single.body, {'contactAllowlist': ['15551234567'], 'expectedRulesVersion': 1});
       expect(api.calls('PUT', '/v1/rules/child-1'), isEmpty);
     });
 
@@ -1033,7 +1033,7 @@ void main() {
 
       final patches = api.calls('PATCH', '/v1/rules/child-1');
       expect(patches, hasLength(1));
-      expect(patches.single.body, {'contactAllowlist': ['15553334445']});
+      expect(patches.single.body, {'contactAllowlist': ['15553334445'], 'expectedRulesVersion': 1});
       expect(api.calls('PUT', '/v1/rules/child-1'), isEmpty);
     });
   });
