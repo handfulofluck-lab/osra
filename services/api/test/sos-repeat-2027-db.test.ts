@@ -143,7 +143,7 @@ const at = (minute: number) => new Date(START + minute * 60_000);
         },
       });
       const ping = { lat: 25.276987, lng: 55.296249, accuracyM: 12.5, timestamp: at(1) };
-      const place = () => refreshOpenSosLocation({ familyId: family.id, childId: child.id, deviceId: device.id }, ping, at(2));
+      const place = () => refreshOpenSosLocation({ familyId: family.id, childId: child.id, deviceId: device.id }, [ping], at(2));
       const repeat = () => runSosReminderSweep(at(2));
       const [first, second] = order === "the place lands first" ? [place, repeat] : [repeat, place];
       beforeWrite.run = first;

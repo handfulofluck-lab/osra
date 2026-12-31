@@ -293,7 +293,9 @@ class SevenDaysWaitingTest {
         phone.queue.message("Peer", "stays")
         assertTrue(phone.queue.enqueueDurable("telegram", "Peer", "goes", occurrenceId = "goes"))
         phone.rulesCome(rulesWithout("telegram"))
-        withTimeout(5_000) { while (db.pendingScanDao().count() != 1) delay(5) }
+        // This count waits until the try that deletes is over. It goes on with the other line, and without a connection that
+        // starts a new wait: moving the time on in the middle of it would leave the flush below with nothing it may send.
+        withTimeout(5_000) { while (phone.queue.pendingCountForCurrentScope() != 1) delay(5) }
         phone.passes(ScanRetryState.MAX_WAIT_MS)
         online = true
         phone.queue.flush()

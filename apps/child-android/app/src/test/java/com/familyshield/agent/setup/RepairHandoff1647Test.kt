@@ -384,11 +384,21 @@ class RepairHandoff1647Test {
     fun `PairingActivity delegates Re-pair confirm to app-scoped RepairHandoffCoordinator and recovers on resume`() {
         val activity = readSource("src/main/java/com/familyshield/agent/setup/PairingActivity.kt")
         val repairBlock = activity.substringAfter("requirePin(TamperGuardActivity.REASON_REPAIR) {", "")
-            .substringBefore("status_remove_protection", "")
+            .substringBefore("private fun askToRemoveProtection(", "")
         assertTrue("Re-pair must show confirm dialog", repairBlock.contains("R.string.repair_confirm_title"))
         assertTrue("Re-pair must explain protection stops", repairBlock.contains("R.string.repair_confirm_body"))
-        assertTrue("Re-pair must disable button while in flight", repairBlock.contains("repairButton.isEnabled = false"))
-        assertTrue("Re-pair must re-enable button on failure", repairBlock.contains("repairButton.isEnabled = true"))
+        // The page follows the coordinator's state: tappable again on failure, never while the handoff runs.
+        assertTrue(activity.contains("val repairState by RepairHandoffCoordinator.state.collectAsState()"))
+        assertTrue("Re-pair must disable the row while in flight", activity.contains("repairing = repairState == RepairHandoffState.IN_PROGRESS"))
+        assertTrue(
+            "Re-pair must say that it failed",
+            activity.contains("stringResource(R.string.repair_handoff_failed).takeIf { repairState == RepairHandoffState.FAILED }"),
+        )
+        val page = readSource("src/main/java/com/familyshield/agent/ui/parent/ParentSettingsScreen.kt")
+        assertTrue(page.contains("PageRow(copy.repair, palette.ink, enabled = !copy.repairing)"))
+        assertTrue(page.contains(".clickable(enabled = enabled, role = Role.Button, onClick = row.onClick)"))
+        val ask = activity.substringAfter("private fun askToRepair() {", "").substringBefore("requirePin(", "")
+        assertTrue("a second tap asks for nothing", ask.contains("if (RepairHandoffCoordinator.isInProgress()) return"))
         assertTrue("Re-pair must delegate to RepairHandoffCoordinator", repairBlock.contains("RepairHandoffCoordinator.startRepairHandoff"))
         assertFalse("Re-pair must NOT run inside Activity lifecycleScope", repairBlock.contains("lifecycleScope.launch"))
         assertTrue("onResume must invoke recoverPendingIfNeeded", activity.contains("RepairHandoffCoordinator.recoverPendingIfNeeded"))
@@ -837,9 +847,9 @@ class RepairHandoff1647Test {
         )
         assertTrue(
             "PairingActivity inline repair error must use error color token and polite live region",
-            activity.contains("repairError") &&
-                activity.contains("ACCESSIBILITY_LIVE_REGION_POLITE") &&
-                activity.contains("0xFFB00020.toInt()"),
+            readSource("src/main/java/com/familyshield/agent/ui/parent/ParentSettingsScreen.kt")
+                .substringAfter("text = copy.repairError,", "").substringBefore("\n                )", "")
+                .let { it.contains("liveRegion = LiveRegionMode.Polite") && it.contains("color = palette.danger") },
         )
         assertTrue(
             "PairingActivity must preserve parent settings across configuration changes only (never across backgrounding)",

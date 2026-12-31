@@ -108,6 +108,29 @@ internal sealed class FakeFirewall(List<string> log) : IFirewallBackend
 
     public void FreePort() => PortReserved = false;
 
+    public bool Held { get; set; }
+    public bool HoldFails { get; set; }
+    public int EndsRefused { get; set; }
+
+    public void Hold()
+    {
+        if (HoldFails) throw new InvalidOperationException("no hold");
+        log.Add("hold on");
+        Held = true;
+    }
+
+    public bool EndHold()
+    {
+        if (EndsRefused > 0)
+        {
+            EndsRefused--;
+            return false;
+        }
+        if (Held) log.Add("hold off");
+        Held = false;
+        return true;
+    }
+
     public void Apply()
     {
         if (Fails is not null) throw Fails;
@@ -171,7 +194,7 @@ internal sealed class FakeFilter
     {
         dns = new AdapterDns(Computer.Registry, Computer, NullLogger.Instance, () => Milliseconds, _ => Waited());
         return new WebFilterController(dns, Firewall, new BrowserPolicies(Computer.Registry, NullLogger.Instance),
-            (_, _) => Server, Computer.FlushCache);
+            (_, _) => Server, Computer.FlushCache, new UpdateStarts(Computer.Registry));
     }
 
     public WebFilterService Service(LocalRuleStore store, ApiClient api, AgentConfig config, Action? clean = null) =>

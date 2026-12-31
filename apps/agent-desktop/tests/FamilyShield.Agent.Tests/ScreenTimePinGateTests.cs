@@ -31,10 +31,28 @@ public sealed class ScreenTimePinGateTests : IDisposable
         public int WorkstationLocks { get; set; }
     }
 
-    private ScreenTimeEnforcer Enforcer(bool pinSet, Observed observed)
+    /// <summary>Both halves: the service decides from its store, and the program in the account shows it.</summary>
+    private sealed class Both(LocalRuleStore store, ServiceLink link, ScreenTimeEnforcer enforcer)
+    {
+        public string? LastArmRefusal => enforcer.LastArmRefusal;
+
+        public void Evaluate(DateTime now)
+        {
+            link.Handle(TrayMessages.Page(DuePage.At(store, now)));
+            enforcer.Evaluate();
+        }
+    }
+
+    private Both Enforcer(bool pinSet, Observed observed)
+    {
+        var link = ServiceLinks.Told(pinSet);
+        return new Both(_store, link, Enforcer(link, observed));
+    }
+
+    private static ScreenTimeEnforcer Enforcer(ServiceLink link, Observed observed)
     {
         var enforcer = new ScreenTimeEnforcer(
-            NullLogger<ScreenTimeEnforcer>.Instance, _store, ServiceLinks.Told(pinSet));
+            NullLogger<ScreenTimeEnforcer>.Instance, link);
         enforcer.ShowOverlay = (_, message) => observed.Shown.Add(message);
         enforcer.HideOverlay = () => observed.Hidden++;
         enforcer.HideOwnPage = () => observed.OwnHidden++;
@@ -151,6 +169,49 @@ public sealed class ScreenTimePinGateTests : IDisposable
 
         Assert.Equal(AgentStrings.OverlayScreenTimeMessage(), Assert.Single(observed.Shown));
         Assert.Null(enforcer.LastArmRefusal);
+    }
+
+    // Mutants: take "nothing said yet" for "nothing due", and close the page; forget the last answer.
+    [Theory]
+    [InlineData(PageDue.used_up)]
+    [InlineData(PageDue.bedtime)]
+    public void TheProgramInTheAccountShowsTheLastAnswerAndDecidesNothing(PageDue due)
+    {
+        var observed = new Observed();
+        var link = ServiceLinks.Told(true);
+        var enforcer = Enforcer(link, observed);
+        enforcer.Evaluate();
+        Assert.Equal((0, 0, 0), (observed.Shown.Count, observed.Hidden, observed.OwnHidden));
+
+        link.Handle(TrayMessages.Page(due));
+        enforcer.Evaluate();
+        link.Disconnected();
+        enforcer.Evaluate();
+        Assert.Equal(2, observed.Shown.Count);
+        link.Handle(TrayMessages.Page(PageDue.none));
+        enforcer.Evaluate();
+        Assert.Equal((2, 0, 1), (observed.Shown.Count, observed.Hidden, observed.OwnHidden));
+    }
+
+    // Mutants: let the page of a used-up day stay after a parent has given more time, or away when that is used too; carry
+    // the minutes over midnight.
+    [Fact]
+    public void ExtraTimeAndMidnightEndTheUsedUpDay()
+    {
+        var now = new DateTime(2026, 10, 19, 12, 0, 0, DateTimeKind.Utc);
+        using var store = new LocalRuleStore(NullLogger<LocalRuleStore>.Instance, Path.Combine(_dir, "clock.db"),
+            Path.Combine(_dir, "clock.json"), () => now, TimeZoneInfo.Utc);
+        store.Sync(new RuleSetDto { ScreenTime = new ScreenTimeRuleDto { DailyLimitMinutes = 60 } });
+        store.AddAppMinutes("made-up", 60);
+        Assert.Equal(PageDue.used_up, DuePage.At(store, now));
+        store.AddBonusMinutes(15, now);
+        Assert.Equal(PageDue.none, DuePage.At(store, now));
+        store.AddAppMinutes("made-up", 15);
+        Assert.Equal(PageDue.used_up, DuePage.At(store, now));
+        now = now.Date.AddDays(1).AddMinutes(-1);
+        Assert.Equal(PageDue.used_up, DuePage.At(store, now));
+        now = now.AddMinutes(1);
+        Assert.Equal(PageDue.none, DuePage.At(store, now));
     }
 
     // Mutant (#1577): removing the `>= 1440` no-limit bypass in ScreenTimeEnforcer.Evaluate arms the
