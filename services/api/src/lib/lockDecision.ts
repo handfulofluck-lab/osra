@@ -37,11 +37,11 @@ export async function writeLockDecision(
 ): Promise<number> {
   const ids = [...(Array.isArray(deviceIds) ? deviceIds : [deviceIds])];
   if (ids.length === 0) return 0;
-  const { count } = await db.device.updateMany({
+  const result = await db.device.updateMany({
     where: { id: { in: ids }, OR: [{ lockDecidedAt: null }, { lockDecidedAt: { lt: at } }] },
     data: { lockState: state, lockDecidedAt: at },
   });
-  return count;
+  return typeof result?.count === "number" ? result.count : 0;
 }
 
 /**
@@ -54,7 +54,7 @@ export async function writeEndOfProtectionLockDecision(
   childId: string,
   now: Date,
 ): Promise<void> {
-  const devices = await db.device.findMany({ where: { childId }, select: { id: true, lockDecidedAt: true } });
+  const devices = (await db.device.findMany({ where: { childId }, select: { id: true, lockDecidedAt: true } })) ?? [];
   for (const device of devices) {
     const latest = await db.deviceCommand.findFirst({
       where: { deviceId: device.id, type: { in: ["lock", "unlock"] } },

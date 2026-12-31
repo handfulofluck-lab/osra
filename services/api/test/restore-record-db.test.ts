@@ -327,6 +327,46 @@ describeDatabase("after a restore from a backup", () => {
     method: "GET", url: `/v1/devices/${f.device.id}/commands`, headers: deviceHeader(app, { deviceId: f.device.id, childId: f.child.id, familyId: f.familyId }),
   })).statusCode;
 
+  describe("the Lock decision (#287)", () => {
+    it("a Lock lifted after the backup opens on the restored server; a Lock after that is later again", async () => {
+      const f = await family();
+      const locked = await enqueueDeviceCommand(f.device.id, "lock", {}, { requestedBy: f.parent.id });
+      expect((await prisma.device.findUniqueOrThrow({ where: { id: f.device.id } })).lockState).toBe("locked");
+      await seal();
+      await backup();
+      // After the backup the parent lifts the Lock: the record carries the newer Unlock.
+      const lifted = await enqueueDeviceCommand(f.device.id, "unlock", {}, { requestedBy: f.parent.id, now: () => Date.now() + 60_000 });
+      await seal();
+      await restore();
+      await getRedis().flushdb();
+      // The backup brings the old Lock decision back and the server refuses to open until the replay.
+      const restored = await prisma.device.findUniqueOrThrow({ where: { id: f.device.id } });
+      expect(restored.lockState).toBe("locked");
+      expect(restored.lockDecidedAt?.getTime()).toBe(new Date(locked.ts).getTime());
+      await expect(open()).rejects.toThrow(record.DatabaseWasRestored);
+
+      await replay();
+      await open(RESTORED);
+      const afterReplay = await prisma.device.findUniqueOrThrow({ where: { id: f.device.id } });
+      expect(afterReplay.lockState).toBe("unlocked");
+      expect(afterReplay.lockDecidedAt?.getTime()).toBe(new Date(lifted.ts).getTime());
+      // The phone opens on its first answer: the poll carries the newer Unlock.
+      const poll = await app.inject({
+        method: "GET", url: `/v1/devices/${f.device.id}/commands`,
+        headers: deviceHeader(app, { deviceId: f.device.id, childId: f.child.id, familyId: f.familyId }),
+      });
+      expect(poll.statusCode).toBe(200);
+      expect(poll.headers["x-lock-decision"]).toBe(
+        JSON.stringify({ state: "unlocked", revision: new Date(lifted.ts).getTime(), decidedAt: new Date(lifted.ts).toISOString() }),
+      );
+      // A fresh Lock after the restore is later than the restored Unlock: a later restore cannot take it back.
+      const again = await enqueueDeviceCommand(f.device.id, "lock", {}, { requestedBy: f.parent.id, now: () => Date.now() + 120_000 });
+      expect(new Date(again.ts).getTime()).toBeGreaterThan(new Date(lifted.ts).getTime());
+      expect((await prisma.device.findUniqueOrThrow({ where: { id: f.device.id } })).lockState).toBe("locked");
+      await seal();
+    });
+  });
+
   describe("the four acts of the review", () => {
     it("a deleted child, a withdrawn consent, a removed device and a changed password stay that way", async () => {
       const [deleted, withdrawn, removed, changed, untouched] = [await family(), await family(), await family(), await family(), await family()];

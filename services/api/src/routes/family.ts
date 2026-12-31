@@ -13,7 +13,7 @@ import { checkActiveConsent, checkConsentRecord, protectionRunningSince } from "
 import { startConsentWithdrawnNotice } from "../lib/consentWithdrawn.js";
 import { awaitingRestart } from "../lib/deviceRestart.js";
 import { withComputerZoneQuestion } from "../lib/computerZone.js";
-import { enqueueDeviceCommand, expireCommandsBeforeNewStart, expireEndedCommands } from "../lib/deviceCommands.js";
+import { endCommandWaits, enqueueDeviceCommand, expireCommandsBeforeNewStart, expireEndedCommands, lockDeviceLifecycles } from "../lib/deviceCommands.js";
 import { writeEndOfProtectionLockDecision } from "../lib/lockDecision.js";
 import { publishFamilyEvent } from "../realtime/gateway.js";
 import { messagePreviewStatuses } from "../lib/incomingPreviews.js";
@@ -526,6 +526,8 @@ export async function familyRoutes(app: FastifyInstance) {
     // Serialize consent withdrawal with child-scoped collection writes (e.g. POST /v1/social/context)
     // by locking the Child row before revoking ConsentRecord rows.
     const updated = await prisma.$transaction(async (tx) => {
+      // #287 (Ahmed 8247984993 point 3): the device lifecycle locks first, then the child row.
+      await lockDeviceLifecycles(tx, id);
       await tx.$queryRaw`SELECT "id" FROM "Child" WHERE "id" = ${id} FOR UPDATE`;
       const revoked = await tx.consentRecord.updateMany({
         where: { childId: id, revokedAt: null },
@@ -537,6 +539,8 @@ export async function familyRoutes(app: FastifyInstance) {
       await writeEndOfProtectionLockDecision(tx, id, now);
       return revoked;
     });
+    // After the commit, only then the waiting computers hear that protection changed (Ahmed 8247984993 point 2).
+    await endCommandWaits(id);
     const devices = await prisma.device.findMany({ where: { childId: id }, select: { id: true } });
     for (const { id: deviceId } of devices) {
       // Best-effort signal; the 428 on the agent's next poll is the authoritative stop.

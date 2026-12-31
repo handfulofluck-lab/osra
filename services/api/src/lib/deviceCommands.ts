@@ -391,7 +391,7 @@ export async function enqueueDeviceCommand(
     // is the command's own server time (createdAt, ordered against the pair above), shared by the command and
     // the poll's answer.
     const lockState = lockStateOf(type);
-    if (lockState) await writeLockDecision(tx, deviceId, lockState, created.createdAt);
+    if (lockState) await writeLockDecision(tx, deviceId, lockState, created?.createdAt ?? createdAt ?? new Date(nowFn()));
     return created;
   });
   const message = toMessage(row);
@@ -595,7 +595,28 @@ export async function expireEndedCommands(
   await db.pinOpening.deleteMany({ where: { device: { childId } } });
   // #1133: a computer that starts again takes its zone anew.
   await db.computerZone.deleteMany({ where: { device: { childId } } });
+}
+
+/**
+ * #287 (Ahmed 8247984993 point 2): the "protection changed" wake to waiting computers only after the transaction
+ * that ended the commands has committed — a wake sent inside the transaction would be used up on the old state.
+ * Call it after the commit of the caller's transaction, never inside it.
+ */
+export async function endCommandWaits(childId: string): Promise<void> {
   await endWaitsOf(childId);
+}
+
+/**
+ * #287 (Ahmed 8247984993 point 3): take the per-device lifecycle advisory locks for a child's devices, in device id
+ * order, at the start of a protection-end transaction. Always before any Child row lock — the same order as
+ * `enqueueDeviceCommand` and `recordPinUnlock` — so a Lock/Unlock cannot be written beside the end. SQLite-free
+ * tests have no transactions here; the statements are harmless when the delegate is a mock.
+ */
+export async function lockDeviceLifecycles(tx: Prisma.TransactionClient, childId: string): Promise<void> {
+  const devices = (await tx.device.findMany({ where: { childId }, select: { id: true }, orderBy: { id: "asc" } })) ?? [];
+  for (const { id } of devices) {
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${deviceLifecycleLockKey(id)}))`;
+  }
 }
 
 /** #2354: a computer that waits for a command learns at once that its protection changed, not when the wait is over. */
@@ -619,6 +640,7 @@ export async function expireCommandsBeforeNewStart(childId: string): Promise<voi
     where: { device: { childId }, type: { in: [...SAFE_DIRECTION_COMMANDS] }, status: "delivered" },
     data: { status: "expired" },
   });
+  await endWaitsOf(childId);
 }
 
 /**

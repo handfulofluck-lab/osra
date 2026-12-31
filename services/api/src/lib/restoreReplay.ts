@@ -6,7 +6,7 @@ import { getRedis } from "../redis.js";
 import { eraseFamilyData, eraseParentAccount } from "./accountDeletion.js";
 import { closeWithoutBirthDate } from "./childProfile.js";
 import { defaultRuleSetRow } from "./defaultRules.js";
-import { expireEndedCommands } from "./deviceCommands.js";
+import { endCommandWaits, expireEndedCommands, lockDeviceLifecycles } from "./deviceCommands.js";
 import { writeEndOfProtectionLockDecision, writeLockDecision } from "./lockDecision.js";
 import { DEVICE_TOKEN_TTL_SECONDS } from "./deviceToken.js";
 import { digestHour, digestPeriod, digestsDueAt, localParts } from "./digestSchedule.js";
@@ -101,10 +101,12 @@ const STEPS: Record<string, Step> = {
     const revokedAt = new Date(at);
     // #287: the end of protection ends the waiting commands and writes the "unlocked" decision in one transaction.
     await prisma.$transaction(async (tx) => {
+      await lockDeviceLifecycles(tx, subjectId);
       await tx.consentRecord.updateMany({ where: { childId: subjectId, revokedAt: null }, data: { revokedAt } });
       await expireEndedCommands(subjectId, tx);
       await writeEndOfProtectionLockDecision(tx, subjectId, revokedAt);
     });
+    await endCommandWaits(subjectId);
   },
   // #287: the parent's decision (or an end of protection) came after the backup. Only a strictly later server time
   // is taken, so a restored older decision never beats a newer unlock and a restored newer unlock never beats a
@@ -135,6 +137,9 @@ const STEPS: Record<string, Step> = {
     const by = typeof detail.protectionEndConfirmedBy === "string" ? detail.protectionEndConfirmedBy : null;
     const endedAt = new Date(at);
     await prisma.$transaction(async (tx) => {
+      // #287 (Ahmed 8247984993 point 3): the device lifecycle locks first (the same order as enqueue/pinUnlock), so a
+      // Lock cannot be written beside the end; then the child, the rules and the decision.
+      await lockDeviceLifecycles(tx, subjectId);
       await tx.child.updateMany({
         where: { id: subjectId, protectionEndConfirmedAt: null },
         data: { protectionEndConfirmedAt: endedAt, protectionEndConfirmedBy: by },
@@ -230,7 +235,7 @@ const STEPS: Record<string, Step> = {
 };
 
 /** Nothing can be done again, because the record doesn't say who or which date. The parents are asked to look at it. */
-const LOOK_AGAIN = ["contacts_changed", "mutes_changed", "birth_date_changed", "lock_decided"];
+const LOOK_AGAIN = ["contacts_changed", "mutes_changed", "birth_date_changed"];
 for (const kind of LOOK_AGAIN) STEPS[kind] = async () => undefined;
 export const REPLAYED_KINDS = Object.keys(STEPS);
 
@@ -382,6 +387,7 @@ async function keepEndedClosed(acts: readonly RecordedAct[]): Promise<void> {
   for (const { id } of ended) {
     await closeWithoutBirthDate(id);
     await expireEndedCommands(id);
+    await endCommandWaits(id);
   }
 }
 

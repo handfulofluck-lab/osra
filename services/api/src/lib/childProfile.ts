@@ -1,4 +1,4 @@
-import { expireCommandsBeforeNewStart, expireEndedCommands } from "./deviceCommands.js";
+import { endCommandWaits, expireCommandsBeforeNewStart, expireEndedCommands, lockDeviceLifecycles } from "./deviceCommands.js";
 import { writeEndOfProtectionLockDecision } from "./lockDecision.js";
 import type { Child, Prisma } from "@prisma/client";
 import { prisma } from "../db.js";
@@ -44,6 +44,9 @@ export async function updateChildProfile(input: {
 }): Promise<ChildProfileResult> {
   const { childId, parentId, data, confirmEndsProtection = false } = input;
   const outcome = await prisma.$transaction(async (tx: Prisma.TransactionClient) => {
+    // #287 (Ahmed 8247984993 point 3): the device lifecycle locks first (the same order as enqueueDeviceCommand and
+    // recordPinUnlock), then the child row, so a Lock cannot be written beside a protection end.
+    await lockDeviceLifecycles(tx, childId);
     // Two edits at once are judged one after the other, each against the date the other left.
     await tx.$queryRaw`SELECT "id" FROM "Child" WHERE "id" = ${childId} FOR UPDATE`;
     const before = await tx.child.findUnique({
@@ -107,6 +110,8 @@ export async function updateChildProfile(input: {
     return { ok: true as const, child, dateChanged, ended, opened };
   });
   if (!outcome.ok) return outcome;
+  // The waiting computers are woken only after the commit (Ahmed 8247984993 point 2).
+  if (outcome.ended) await endCommandWaits(childId);
   if (outcome.opened) await expireCommandsBeforeNewStart(childId);
   if (outcome.dateChanged) await publishChildRules(childId);
   if (outcome.ended) await tellOtherParents(childId, parentId, outcome.ended);

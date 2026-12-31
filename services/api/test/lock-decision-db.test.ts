@@ -19,6 +19,9 @@ import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
  *   time-over Lock capped under a newer waiting parent Lock].
  * - a parent Lock and a PIN opening at once lose one decision -> [a parent's Lock and a PIN opening at once].
  * - a rolled-back transaction keeps a decision -> [a rolled-back transaction leaves the decision unchanged].
+ * - the computers' wake goes out before the commit (or after a rollback) -> [the waiting computers are woken only
+ *   after the commit].
+ * - the end does not take the device lifecycle lock -> [a Lock sent in the same moment as the end waits].
  * - a payment pause / a plain command expiry writes "unlocked" -> [a plain end of commands does not touch].
  * - the end of protection written without commands, or earlier than the last decision -> [the end of protection].
  * - doubt not unknown after a record gap -> [a record gap makes the decision unknown].
@@ -42,12 +45,13 @@ vi.mock("../src/db.js", async () => {
   u.searchParams.set("schema", "lock_decision_287");
   return { prisma: new PrismaClient({ datasources: { db: { url: u.toString() } } }) };
 });
-vi.mock("../src/redis.js", () => ({ publishJson: vi.fn(async () => undefined) }));
+const { publishJsonMock } = vi.hoisted(() => ({ publishJsonMock: vi.fn(async () => undefined) }));
+vi.mock("../src/redis.js", () => ({ publishJson: publishJsonMock }));
 vi.mock("../src/realtime/gateway.js", () => ({ publishFamilyEvent: vi.fn(async () => undefined) }));
 vi.mock("../src/lib/push/notify.js", () => ({ wakeDeviceDetached: vi.fn(), notifyParentsOfAlert: vi.fn(async () => undefined) }));
 
 const { prisma } = await import("../src/db.js");
-const { claimPendingCommands, enqueueDeviceCommand, expireEndedCommands } = await import("../src/lib/deviceCommands.js");
+const { claimPendingCommands, endCommandWaits, enqueueDeviceCommand, expireEndedCommands, lockDeviceLifecycles } = await import("../src/lib/deviceCommands.js");
 const { recordPinRelock, recordPinUnlock } = await import("../src/lib/pinUnlock.js");
 const { formatLockDecision, parseLockDecision, writeEndOfProtectionLockDecision, writeLockDecision } = await import("../src/lib/lockDecision.js");
 
@@ -55,11 +59,11 @@ const describeDatabase = databaseUrl ? describe.sequential : describe.skip;
 const NOW = Date.now();
 const at = (minutes: number) => new Date(NOW + minutes * 60_000);
 
-async function phone() {
+async function phone(platform = "android") {
   const family = await prisma.family.create({ data: { name: "Lock Decision Test", region: "EU" } });
   const child = await prisma.child.create({ data: { familyId: family.id, displayName: "Test Child", birthYear: 2015 } });
   return prisma.device.create({
-    data: { childId: child.id, platform: "android", model: "Test Phone", osVersion: "14", pairedAt: at(-9999), lastSeen: at(-9999) },
+    data: { childId: child.id, platform, model: "Test Phone", osVersion: "14", pairedAt: at(-9999), lastSeen: at(-9999) },
     include: { child: true },
   });
 }
@@ -177,16 +181,18 @@ describeDatabase("the parent's Lock decision for a pairing, on real Postgres (#2
 
   it("a parent Unlock and a PIN row in the same millisecond still get two different times", async () => {
     const d = await phone();
-    const parentUnlock = await enqueueDeviceCommand(d.id, "unlock", {}, { requestedBy: "parent-1", now: () => NOW });
+    // A parent's Lock is in force; the PIN opens the phone at NOW and the parent's Unlock is sent in that same ms.
+    await enqueueDeviceCommand(d.id, "lock", {}, { requestedBy: "parent-1", now: () => NOW - 60_000 });
     const report = randomUUID();
-    // The PIN opening is reported in the very millisecond of the parent's Unlock.
-    await recordPinUnlock(d, { id: report, waitedMs: 0 }, new Date(new Date(parentUnlock.ts).getTime()));
+    await recordPinUnlock(d, { id: report, waitedMs: 0 }, new Date(NOW));
+    const parentUnlock = await enqueueDeviceCommand(d.id, "unlock", {}, { requestedBy: "parent-1", now: () => NOW });
+    expect(new Date(parentUnlock.ts).getTime()).toBe(NOW + 1);
     const rows = await prisma.deviceCommand.findMany({
       where: { deviceId: d.id, type: { in: ["lock", "unlock"] } },
       orderBy: { createdAt: "asc" },
       select: { createdAt: true },
     });
-    expect(rows.length).toBe(2);
+    expect(rows.length).toBe(3);
     expect(new Set(rows.map((r) => r.createdAt.getTime())).size).toBe(rows.length);
     const after = await decision(d.id);
     expect(after.lockState).toBe("unlocked");
@@ -244,6 +250,57 @@ describeDatabase("the parent's Lock decision for a pairing, on real Postgres (#2
     const after = await decision(d.id);
     expect(after.lockState).toBe("locked");
     expect(after.lockDecidedAt!.getTime()).toBe(at(0).getTime());
+  });
+
+  it("the waiting computers are woken only after the commit, and not at all after a rollback", async () => {
+    const d = await phone("macos");
+    await enqueueDeviceCommand(d.id, "lock", {}, { requestedBy: "parent-1", now: () => NOW });
+    publishJsonMock.mockClear();
+    await expect(prisma.$transaction(async (tx) => {
+      await lockDeviceLifecycles(tx, d.childId);
+      await expireEndedCommands(d.childId, tx);
+      await writeEndOfProtectionLockDecision(tx, d.childId, at(1));
+      expect(publishJsonMock).not.toHaveBeenCalled(); // nothing is sent before the commit
+      throw new Error("rollback");
+    })).rejects.toThrow("rollback");
+    expect(publishJsonMock).not.toHaveBeenCalled(); // a rolled-back end wakes nobody
+    expect((await decision(d.id)).lockState).toBe("locked"); // and writes no decision
+
+    await prisma.$transaction(async (tx) => {
+      await lockDeviceLifecycles(tx, d.childId);
+      await expireEndedCommands(d.childId, tx);
+      await writeEndOfProtectionLockDecision(tx, d.childId, at(2));
+    });
+    expect(publishJsonMock).not.toHaveBeenCalled(); // even a committed end sends nothing until the caller wakes
+    await endCommandWaits(d.childId);
+    expect(publishJsonMock).toHaveBeenCalledWith(`device:${d.id}:commands`, expect.objectContaining({ type: "protection_changed" }));
+  });
+
+  it("a Lock sent in the same moment as the end waits for the end's transaction and lands after it, never beside it", async () => {
+    const d = await phone();
+    const endTime = at(5);
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => { release = resolve; });
+    let inTx!: () => void;
+    const started = new Promise<void>((resolve) => { inTx = resolve; });
+    const ending = prisma.$transaction(async (tx) => {
+      await lockDeviceLifecycles(tx, d.childId);
+      await expireEndedCommands(d.childId, tx);
+      await writeEndOfProtectionLockDecision(tx, d.childId, endTime);
+      inTx();
+      await gate;
+    }, { timeout: 20_000 });
+    await started;
+    // The parent's Lock arrives while the end is not yet committed: it waits on the device lifecycle lock.
+    const lock = enqueueDeviceCommand(d.id, "lock", {}, { requestedBy: "parent-1", now: () => endTime.getTime() });
+    await new Promise((resolve) => setTimeout(resolve, 200));
+    release();
+    await ending;
+    const created = await lock;
+    const after = await decision(d.id);
+    expect(after.lockState).toBe("locked");
+    expect(after.lockDecidedAt!.getTime()).toBe(new Date(created.ts).getTime());
+    expect(after.lockDecidedAt!.getTime()).toBeGreaterThan(endTime.getTime());
   });
 
   it("after a restore only a strictly later recorded time is taken, both directions; a record gap makes it unknown", async () => {
