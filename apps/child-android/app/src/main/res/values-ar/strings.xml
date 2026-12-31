@@ -10,23 +10,23 @@
     <string name="reset_code_intro_unnamed">هذا الرمز مطلوب لاستعادة دخول والدك أو والدتك إلى الحساب في تطبيق أسرة.</string>
     <!-- Arabic needs the plural forms: "10 دقيقة" is ungrammatical for 3–10. -->
     <plurals name="reset_code_valid_for">
-        <item quantity="zero">صالح لمدة %1$d دقيقة</item>
+        <item quantity="zero">صالح لمدة %1$s دقيقة</item>
         <item quantity="one">صالح لمدة دقيقة واحدة</item>
         <item quantity="two">صالح لمدة دقيقتين</item>
-        <item quantity="few">صالح لمدة %1$d دقائق</item>
-        <item quantity="many">صالح لمدة %1$d دقيقة</item>
-        <item quantity="other">صالح لمدة %1$d دقيقة</item>
+        <item quantity="few">صالح لمدة %1$s دقائق</item>
+        <item quantity="many">صالح لمدة %1$s دقيقة</item>
+        <item quantity="other">صالح لمدة %1$s دقيقة</item>
     </plurals>
     <!-- osra-security#24 / #792: the gate's notice while a lockout is open. Six forms, because Android picks the
          Arabic form by the CLDR rule: 1 is "one", 2 is "two", 3-10 "few", 11-99 "many". Arabic Language Bureau,
          comment 6885429894 on #725. "one" and "two" carry no number on purpose ("دقيقة واحدة", "دقيقتين"). -->
     <plurals name="pin_locked_notice">
-        <item quantity="zero">محاولات كثيرة. حاول مرة أخرى بعد %1$d دقيقة، أو اطلب المساعدة من والدك أو والدتك.</item>
+        <item quantity="zero">محاولات كثيرة. حاول مرة أخرى بعد %1$s دقيقة، أو اطلب المساعدة من والدك أو والدتك.</item>
         <item quantity="one">محاولات كثيرة. حاول مرة أخرى بعد دقيقة واحدة، أو اطلب المساعدة من والدك أو والدتك.</item>
         <item quantity="two">محاولات كثيرة. حاول مرة أخرى بعد دقيقتين، أو اطلب المساعدة من والدك أو والدتك.</item>
-        <item quantity="few">محاولات كثيرة. حاول مرة أخرى بعد %1$d دقائق، أو اطلب المساعدة من والدك أو والدتك.</item>
-        <item quantity="many">محاولات كثيرة. حاول مرة أخرى بعد %1$d دقيقة، أو اطلب المساعدة من والدك أو والدتك.</item>
-        <item quantity="other">محاولات كثيرة. حاول مرة أخرى بعد %1$d دقيقة، أو اطلب المساعدة من والدك أو والدتك.</item>
+        <item quantity="few">محاولات كثيرة. حاول مرة أخرى بعد %1$s دقائق، أو اطلب المساعدة من والدك أو والدتك.</item>
+        <item quantity="many">محاولات كثيرة. حاول مرة أخرى بعد %1$s دقيقة، أو اطلب المساعدة من والدك أو والدتك.</item>
+        <item quantity="other">محاولات كثيرة. حاول مرة أخرى بعد %1$s دقيقة، أو اطلب المساعدة من والدك أو والدتك.</item>
     </plurals>
     <string name="reset_code_expired_title">لم يعد هذا الرمز صالحًا</string>
     <string name="reset_code_expired_body">اطلب من والدك أو والدتك البدء من جديد. لا تشارك أي رمز قديم.</string>
@@ -244,14 +244,15 @@
     <string name="setup_grant_button">منح إذن: %1$s</string>
     <string name="setup_web_filter_missing">⚠️ تصفية المواقع غير مُعدّة. اسمح بشبكة VPN الخاصة بتطبيق أسرة للأطفال، فهي تصفّي عناوين المواقع على هذا الهاتف.</string>
     <string name="setup_web_filter_setup">إعداد تصفية المواقع</string>
-    <string name="setup_web_filter_connected">✓ تصفية المواقع: متصلة (البحث الآمن، المواقع المحظورة، إيقاف الإنترنت)</string>
+    <string name="setup_web_filter_connected">✓ تصفية المواقع مفعّلة</string>
     <string name="setup_web_filter_disconnected">⚠️ تصفية المواقع: غير متصلة</string>
     <string name="setup_web_filter_reconnect">إعادة توصيل تصفية المواقع</string>
-    <string name="status_paired_title">هذا الجهاز مقترن</string>
-    <string name="status_identity">الطفل: %1$s\nالجهاز: %2$s\nالخادم: %3$s</string>
-    <string name="status_protection_owner">✓ الحماية: مالك الجهاز (النظام يمنع إلغاء التثبيت)</string>
-    <string name="status_protection_admin">✓ الحماية: مسؤول الجهاز (إلغاء التثبيت يتطلب رمز PIN للوالدين)</string>
-    <string name="status_protection_alert_only">⚠️ الحماية: بالتنبيه فقط. مسؤول الجهاز غير مفعّل</string>
+    <string name="status_paired_title">هذا الجهاز مرتبط بعائلتك</string>
+    <string name="status_protection_admin">✓ إزالة تطبيق أسرة للأطفال تتطلب رمز PIN للوالدين</string>
+    <string name="status_protection_alert_only">⚠️ الحماية من الإزالة غير مفعّلة</string>
+    <string name="status_turn_on">تفعيل</string>
+    <string name="status_steps_all_on">✓ خطوات الحماية كلها مفعّلة (%1$s)</string>
+    <string name="status_steps_some_on">⚠️ خطوات الحماية المفعّلة: %1$s من %2$s</string>
     <string name="status_open_accessibility">فتح إعدادات إمكانية الوصول</string>
     <string name="status_missing_label">الناقص:</string>
     <!-- #725 Bureau change 2: the missing-names line and the Arabic list comma, so the join reads
@@ -262,19 +263,23 @@
     <string name="list_separator">"، "</string>
     <string name="status_repair">إعادة الإقران (رمز PIN للوالدين)</string>
     <string name="status_remove_protection">إزالة الحماية (رمز PIN للوالدين)</string>
+    <string name="protection_off_title">الحماية متوقفة</string>
+    <string name="protection_off_body">يمكنك إلغاء تثبيت تطبيق أسرة للأطفال الآن.</string>
+    <string name="protection_off_uninstall">إلغاء التثبيت</string>
+    <string name="protection_off_turn_on">إعادة تفعيل الحماية</string>
 
     <string name="setup_error_server_url_required">عنوان الخادم مطلوب</string>
-    <string name="setup_error_http">ردّ الخادم برمز HTTP %1$d</string>
+    <string name="setup_error_http">ردّ الخادم برمز HTTP %1$s</string>
     <string name="setup_error_no_device_id">ردّ الخادم لا يتضمّن معرّف الجهاز</string>
     <string name="setup_error_unfinished">لم يكتمل الإقران</string>
 
     <plurals name="setup_finish_protection">
-        <item quantity="zero">أكمل الحماية (بقي %1$d إذن)</item>
+        <item quantity="zero">أكمل الحماية (بقي %1$s إذن)</item>
         <item quantity="one">أكمل الحماية (بقي إذن واحد)</item>
         <item quantity="two">أكمل الحماية (بقي إذنان)</item>
-        <item quantity="few">أكمل الحماية (بقيت %1$d أذونات)</item>
-        <item quantity="many">أكمل الحماية (بقي %1$d إذنًا)</item>
-        <item quantity="other">أكمل الحماية (بقي %1$d إذن)</item>
+        <item quantity="few">أكمل الحماية (بقيت %1$s أذونات)</item>
+        <item quantity="many">أكمل الحماية (بقي %1$s إذنًا)</item>
+        <item quantity="other">أكمل الحماية (بقي %1$s إذن)</item>
     </plurals>
 
     <string name="onboarding_grant_accessibility_title">خدمة إمكانية الوصول</string>
@@ -301,9 +306,9 @@
 
     <string name="onboarding_progress">الخطوات المكتملة: %1$s من %2$s</string>
     <string name="onboarding_progress_complete">اكتمل كل شيء. هاتفك محمي الآن.</string>
-    <string name="onboarding_capture_screen_only">هذه النسخة تقرأ الرسائل من الشاشة فقط.</string>
+    <string name="onboarding_capture_screen_only">يفحص «أسرة للأطفال» الرسائل أثناء ظهورها على الشاشة فقط.</string>
 
-    <string name="admin_parent_removal_note">أُزيلت الحماية برمز PIN للوالدين. اضغط «تفعيل مسؤول الجهاز» لإعادتها.</string>
+    <string name="admin_parent_removal_note">أُزيلت الحماية برمز PIN للوالدين. اضغط «تفعيل» لإعادتها.</string>
     <string name="admin_stale_title">تعذّر تفعيل الحماية</string>
     <string name="admin_stale_body">أُغلقت شاشة النظام دون تفعيل أي شيء. ما زالت طبقة Knox من سامسونج تعدّ تطبيق أسرة للأطفال مسؤولًا للجهاز، ولذلك يرفض النظام التفعيل.</string>
     <string name="admin_stale_action">فتح إعدادات مسؤول الجهاز</string>
@@ -325,15 +330,17 @@
     <string name="ring_body">سيستمر الرنين إلى أن يوقفه أحد الوالدين.</string>
     <string name="ring_stop">إيقاف الرنين (رمز PIN للوالدين)</string>
 
-    <string name="sos_sending">إرسال الاستغاثة بعد %1$d…</string>
+    <string name="sos_sending">إرسال الاستغاثة بعد %1$s…</string>
     <string name="sos_stay_calm">لا تقلق. إذا ضغطت بالخطأ فاضغط «إلغاء».</string>
     <string name="sos_cancel">إلغاء</string>
-    <string name="sos_sent_title">أُرسل التنبيه. ابقَ في مكانك</string>
+    <string name="sos_sent_title">أُرسل التنبيه</string>
     <string name="sos_sending_title">جارٍ إرسال الاستغاثة…</string>
-    <string name="sos_queued_title">الاستغاثة في قائمة الانتظار. ستُرسل عند عودة الاتصال.</string>
-    <string name="sos_failed_title">تعذّر إرسال الاستغاثة.</string>
+    <string name="sos_queued_title">لم تُرسل الاستغاثة بعد</string>
+    <string name="sos_queued_body">سيرسل هاتفك الاستغاثة فور اتصاله بالإنترنت. إذا كنت في خطر، فاذهب إلى مكان آمن واطلب المساعدة من شخص بالغ، أو اتصل برقم الطوارئ.</string>
+    <string name="sos_failed_title">لم تُرسل الاستغاثة</string>
+    <string name="sos_failed_body">قد لا يعلم أهلك أنك بحاجة إلى المساعدة. إذا كنت في خطر، فاذهب إلى مكان آمن واطلب المساعدة من شخص بالغ، أو اتصل برقم الطوارئ.</string>
     <string name="sos_retry">حاول مرة أخرى</string>
-    <string name="sos_sent_body">استلمت أسرة التنبيه.</string>
+    <string name="sos_sent_body">استلم تطبيق أسرة التنبيه. أبقِ هاتفك معك. إذا كنت في خطر، فاذهب إلى مكان آمن.</string>
     <string name="sos_need_help">هل تحتاج إلى مساعدة الآن؟</string>
     <string name="sos_cancelled">أُلغيت الاستغاثة.</string>
     <string name="sos_close">إغلاق</string>
@@ -365,7 +372,7 @@
     <string name="location_status_missing_permission">⚠️ إذن الموقع مطلوب لمشاركة الموقع المباشرة ولتنبيهات الأماكن.</string>
     <string name="location_status_missing_background">⚠️ الموقع: يحتاج إلى «السماح طوال الوقت». بدونه لا يعمل تحديد الموقع ولا تنبيهات الأماكن على هذا الهاتف عندما يكون التطبيق مغلقًا.</string>
     <string name="location_status_service_stopped">⚠️ خدمة الموقع متوقفة.</string>
-    <string name="location_status_active">✓ مشاركة الموقع: تعمل</string>
+    <string name="location_status_active">✓ الموقع مفعّل</string>
     <string name="location_action_grant">منح إذن الموقع</string>
     <string name="location_action_allow_all_time">السماح بالموقع طوال الوقت</string>
     <string name="location_status_approximate">⚠️ الموقع: تقريبي فقط. يُظهر تحديد الموقع منطقة واسعة، وقد تكون تنبيهات الأماكن المحفوظة خاطئة أو لا تصل.</string>
@@ -378,12 +385,12 @@
     <string name="notification_channel_location">الموقع</string>
     <string name="notification_wind_down_title">وقت الشاشة يوشك على الانتهاء</string>
     <plurals name="notification_wind_down_text">
-        <item quantity="zero">ستُقفل الشاشة بعد %1$d دقيقة</item>
+        <item quantity="zero">ستُقفل الشاشة بعد %1$s دقيقة</item>
         <item quantity="one">ستُقفل الشاشة بعد دقيقة واحدة</item>
         <item quantity="two">ستُقفل الشاشة بعد دقيقتين</item>
-        <item quantity="few">ستُقفل الشاشة بعد %1$d دقائق</item>
-        <item quantity="many">ستُقفل الشاشة بعد %1$d دقيقة</item>
-        <item quantity="other">ستُقفل الشاشة بعد %1$d دقيقة</item>
+        <item quantity="few">ستُقفل الشاشة بعد %1$s دقائق</item>
+        <item quantity="many">ستُقفل الشاشة بعد %1$s دقيقة</item>
+        <item quantity="other">ستُقفل الشاشة بعد %1$s دقيقة</item>
     </plurals>
     <string name="notification_channel_command_checks">التحقق من الأوامر</string>
     <string name="notification_checking_commands">جارٍ التحقق من أوامر الوالدين</string>
@@ -493,6 +500,7 @@
     <string name="c01_pending_access_title">طلبك: %1$s</string>
     <string name="c01_sent_to_line">أُرسل إلى %1$s · %2$s</string>
     <string name="c01_waiting_reply">بانتظار الرد</string>
+    <string name="c01_step_answer">الرد</string>
     <string name="c01_no_answer_yet">لا يوجد رد بعد</string>
     <string name="c01_latest_from_adults">من %1$s</string>
     <string name="c01_see_all">عرض الكل</string>
@@ -619,7 +627,7 @@
     <string name="pin_error_same_digit">اختر رمز PIN لا يتكوّن من رقم واحد مكرّر.</string>
     <string name="pin_error_weak">اختر رمز PIN يصعب تخمينه.</string>
     <string name="battery_list_hint">تفتح قائمة بالتطبيقات. اختر «جميع التطبيقات» في الأعلى، واضغط على «أسرة للأطفال»، واختر «عدم تحسين»، ثم اضغط على «تم».</string>
-    <string name="battery_list_hint_samsung">تفتح قائمة بالتطبيقات. اختر «الكل» في الأعلى، ثم ابحث عن «أسرة للأطفال» وأوقف المفتاح بجانبه.</string>
+    <string name="battery_list_hint_samsung">تفتح قائمة بالتطبيقات. إذا لم تجد «أسرة للأطفال»، فاختر «الكل» في الأعلى. اضغط على «أسرة للأطفال»، ثم اختر «غير مقيد». وإذا وجدت بجانبه مفتاحًا بدلًا من ذلك، فأوقفه.</string>
     <string name="oem_hint_samsung_battery">سامسونج: الإعدادات › البطارية › حدود استخدام الخلفية ← أضف «أسرة للأطفال» إلى قائمة التطبيقات التي لا تُوضع في السكون، ثم أوقف «وضع التطبيقات غير المستخدمة في وضع السكون».</string>
     <string name="oem_hint_samsung_accessibility">سامسونج: الإعدادات › إمكانية الوصول › التطبيقات المثبتة › «أسرة للأطفال» ← تفعيل. إذا توقفت الخدمة من تلقاء نفسها، فأضف «أسرة للأطفال» إلى قائمة التطبيقات التي لا تُوضع في السكون (الإعدادات › البطارية › حدود استخدام الخلفية).</string>
     <string name="oem_hint_huawei_battery">هواوي: افتح إعدادات تشغيل التطبيقات في البطارية لتطبيق «أسرة للأطفال»، وأوقف الإدارة التلقائية، واسمح بالتشغيل التلقائي والثانوي وبالعمل في الخلفية.</string>

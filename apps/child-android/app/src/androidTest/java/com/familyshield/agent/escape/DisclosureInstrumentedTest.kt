@@ -40,7 +40,8 @@ import org.junit.Test
 import org.junit.runner.RunWith
 
 /**
- * #442, ADR-0021 decision 6, on the emulator: "Open accessibility settings" shows the disclosure, Not now returns to
+ * #442, ADR-0021 decision 6, on the emulator: "Open accessibility settings", which is there only while the service is
+ * off, shows the disclosure, Not now returns to
  * parent settings without opening Android's settings, Agree opens them, and the screen shows again the next time.
  * The second test reads every disclosure in all seven languages at double text size. The third checks that at
  * normal size the line that says who may agree is in view together with the button, without scrolling.
@@ -95,6 +96,7 @@ class DisclosureInstrumentedTest {
     fun tearDown() {
         runCatching { EscapeTestSupport.runShell(instrumentation, "settings put system font_scale 1.0") }
         runCatching { setAppLocale("") }
+        runCatching { EscapeTestSupport.ensureAccessibilityMonitorBound(instrumentation, targetContext) }
         runCatching { EscapeTestSupport.clearParentCodeAndGrace(targetContext) }
         runCatching { runBlocking { entry.agentSettings().clearPairing() } }
         runCatching { server.close() }
@@ -105,10 +107,11 @@ class DisclosureInstrumentedTest {
 
     @Test
     fun accessibilityOpensOnlyAfterAgree() {
+        EscapeTestSupport.turnAccessibilityMonitorOff(instrumentation)
         val statusTitle = targetContext.getString(R.string.status_paired_title)
-        val pairing = openParentSettings(statusTitle)
+        openParentSettings(statusTitle)
 
-        openDisclosure(pairing)
+        openDisclosure()
         EscapeTestSupport.awaitActivityDestroyed(app, DisclosureActivity::class.java) {
             tap(targetContext.getString(R.string.disclosure_not_now))
         }
@@ -118,7 +121,7 @@ class DisclosureInstrumentedTest {
         )
         assertTrue("Not now never opens Android's settings", !device.hasObject(By.pkg(SETTINGS_PKG)))
 
-        openDisclosure(pairing)
+        openDisclosure()
         tap(targetContext.getString(R.string.disclosure_agree))
         assertTrue(
             "Agree opens Android's settings (focus: ${EscapeTestSupport.focusSummary(instrumentation)})",
@@ -301,15 +304,10 @@ class DisclosureInstrumentedTest {
         return pairing
     }
 
-    private fun openDisclosure(pairing: PairingActivity) {
+    private fun openDisclosure() {
         val label = targetContext.getString(R.string.status_open_accessibility)
         EscapeTestSupport.awaitActivityResumed(app, DisclosureActivity::class.java) {
-            instrumentation.runOnMainSync {
-                val open = EscapeTestSupport.findViews(pairing.window.decorView, Button::class.java)
-                    .firstOrNull { it.text.toString() == label }
-                assertNotNull("parent settings has '$label'", open)
-                open!!.performClick()
-            }
+            tap(label)
         }
     }
 

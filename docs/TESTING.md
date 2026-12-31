@@ -755,10 +755,21 @@ request count), and no family data in a CloudWatch Logs Insights search for `lat
 
 ## 4. CI (GitHub Actions)
 
+**Review signatures (#2574).** Run `node scripts/check-verified-gate-signers.mjs --selftest` with
+`jq` installed, then `node scripts/full-test-gate.mjs --selftest`. Both checks use GitHub's
+`performed_via_github_app.slug` on each comment. When it is `claude`, a signature as Codex,
+Kimi-Mac, K31, Antigravity, Neon or Hydrogen cannot count. Ahmed still signs from his own
+account. A missing app field leaves the existing account and signer checks in force.
+A footer in the comment has no say in the app check.
+
+The app field cannot tell two Claude threads apart. Before a build leaves the team, compare each
+required Bureau review against that Bureau's own pull request number and head list. A missing entry
+needs the Bureau's review even if CI is green.
+
 | Workflow | Runs on | Purpose |
 |---|---|---|
 | `ci.yml` | every PR | **`probe-integrity`** (`scripts/check-probe-integrity.mjs`, PRs only — the probe's assertion set may only be extended; its `--selftest` runs in `workflow-lint.yml`). Until 2026-10-24 this file also held the five build-and-test jobs below |
-| `api.yml` | `services/api/**`, `packages/**`, the root `package.json` / `pnpm-lock.yaml` / `pnpm-workspace.yaml` / `turbo.json`, the two agent files `device-silence.test.ts` reads (`WorkScheduler.kt`, `LocationService.kt`), and `IdleCadence.kt`, which `poll-cadence.test.ts` reads (#353) | Builds the shared packages, generates Prisma, builds the API (the type-check) and runs its vitest suite |
+| `api.yml` | `services/api/**`, `packages/**`, the root `package.json` / `pnpm-lock.yaml` / `pnpm-workspace.yaml` / `turbo.json`, the two agent files `device-silence.test.ts` reads (`WorkScheduler.kt`, `LocationService.kt`), those `paused-devices-db.test.ts` reads (`TamperAlertWorker.kt`, `UninstallAlertNotifier.kt`, `apps/agent-desktop/Services/**`), and `IdleCadence.kt`, which `poll-cadence.test.ts` reads (#353) | Builds the shared packages, generates Prisma, builds the API (the type-check) and runs its vitest suite |
 | `parent-app.yml` | `apps/parent-app/**` and `services/api/src/routes/alerts.ts` (the alert-category parity test reads it, #344) | On `ubuntu-latest`: `flutter analyze`, `flutter test`, release AAB build and its manifest check, plus a debug test APK whose signer is checked against the public CI-test fingerprint on `main`. On `macos-14`: `flutter build ios --release --no-codesign` and two assertions on the committed iOS tree (bundle id, `Info.plist` display name + locales), but on a PR or a push only when it changes `apps/parent-app/ios/**`, `pubspec.yaml`, `pubspec.lock` or this workflow; weekly and by hand always — see the iOS section below |
 | `child-android.yml` | `apps/child-android/**` and `scripts/check-merged-manifest-gate.mjs` | `testPlayDebugUnitTest` + `testFullDebugUnitTest`, `assemblePlayDebug` + `assembleFullDebug` + `assemblePlayRelease` + `assembleFullRelease`, the merged-manifest gate, and both release APKs' `targetSdk` and the cleartext configs, each failing the job (#361); both debug APKs must carry the expected CI-test signer on `main`; the two labelled debug APKs are kept 14 days. The ordinary child job's synthetic staging proof never re-signs or publishes. A separate `publish-staging` job runs only on `main` after `child-android`, holds `contents: write` only there, builds with real `CHILD_GOOGLE_SERVICES_JSON_B64`, verifies the CI-test signer on the exact output APK, and publishes that APK plus detached-signed `latest.json`; production `fullRelease` is unchanged |
 

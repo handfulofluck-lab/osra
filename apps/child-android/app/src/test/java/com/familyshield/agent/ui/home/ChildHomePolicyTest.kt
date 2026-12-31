@@ -251,6 +251,37 @@ class ChildHomePolicyTest {
     }
 
     @Test
+    fun `a long name is shortened, the word SOS never`() {
+        // Mutants: cut the end of the label (Urdu and Turkish order), leave an isolate open, cut although it fits, the whole name when nothing fits.
+        val name = AdultsNameFormatter.firstStrongIsolate("Abdulrahman Alexander Montgomery")
+        for (pattern in listOf("Send SOS to %s", "%s کو SOS بھیجیں", "إرسال استغاثة إلى %s", "SOS gönder: %s")) {
+            val label = pattern.format(name)
+            assertEquals(label, ChildHomePolicy.sosLabelThatFits(label, name) { true })
+            val shown = ChildHomePolicy.sosLabelThatFits(label, name) { it.length <= label.length - 10 }
+            assertTrue(shown, shown.length <= label.length - 10 && shown.contains("Abdulrahman…".take(5)) && shown.contains("…"))
+            for (part in pattern.split("%s")) assertTrue(shown, shown.contains(part))
+            assertEquals(shown.count { it == '\u2068' }, shown.count { it == '\u2069' })
+            val shortest = ChildHomePolicy.sosLabelThatFits(label, name) { false }
+            assertEquals("nothing fits: the shortest name", pattern.format("\u2068A…\u2069"), shortest)
+        }
+    }
+
+    @Test
+    fun `the SOS button takes a third line only when its own words need it, and then no fourth`() {
+        // Mutants: the whole name when two lines are too few (six lines on a narrow Arabic phone); one letter of the
+        // name although the third line has room.
+        val name = AdultsNameFormatter.firstStrongIsolate("Abdulrahman Alexander Montgomery")
+        val label = "Send SOS to $name"
+        fun lines(width: Int) = { text: String -> (text.length + width - 1) / width }
+        val two = ChildHomePolicy.sosLabelInFewestLines(label, name, lines(12))
+        assertEquals(2, lines(12)(two))
+        val three = ChildHomePolicy.sosLabelInFewestLines(label, name, lines(7))
+        assertEquals("the words alone need three lines of seven", 3, lines(7)(three))
+        assertEquals("the third line is used", 21, three.length)
+        assertTrue(three, three.startsWith("Send SOS to "))
+    }
+
+    @Test
     fun `C-01 screen uses calm SOS row, keeps legacy fallback, and has EN-AR parity`() {
         val root = findAppSrcRoot()
         val screen = File(root, "java/com/familyshield/agent/ui/home/ChildHomeScreen.kt").readText()

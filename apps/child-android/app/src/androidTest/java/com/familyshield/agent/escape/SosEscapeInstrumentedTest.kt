@@ -5,6 +5,7 @@ import android.app.Application
 import android.content.Intent
 import android.os.Bundle
 import android.os.Process
+import android.os.SystemClock
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.uiautomator.By
@@ -16,6 +17,7 @@ import com.familyshield.agent.di.WorkerEntryPoint
 import com.familyshield.agent.enforcement.LockState
 import com.familyshield.agent.setup.SetupCompletionStore
 import com.familyshield.agent.sos.SosActivity
+import com.familyshield.agent.sos.SosStateMachine
 import dagger.hilt.android.EntryPointAccessors
 import kotlinx.coroutines.runBlocking
 import org.junit.After
@@ -27,6 +29,7 @@ import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.TimeUnit
 import java.util.regex.Pattern
 
 /**
@@ -128,6 +131,11 @@ class SosEscapeInstrumentedTest {
 
         val cancelBtn = device.wait(Until.findObject(By.pkg(ownPkg).text(cancelPattern)), 3_000L)
         assertNotNull("Cancel button must be visible during SOS countdown", cancelBtn)
+        // UI/UX Bureau (#2056, 8236591126): under stress a small word is hard to hit. 32 dp is free on each side.
+        val button = generateSequence(cancelBtn) { it.parent }.first { it.isClickable }.visibleBounds
+        val full = device.displayWidth - 64 * targetContext.resources.displayMetrics.density
+        assertTrue("Cancel must be as wide as the page: ${button.width()} of $full px", button.width() >= full - 2)
+        awaitCancelWorks()
         cancelBtn.click()
 
         val cancelledVisible = device.wait(Until.hasObject(By.pkg(ownPkg).text(cancelledText)), 4_000L)
@@ -140,6 +148,104 @@ class SosEscapeInstrumentedTest {
             closeBtn.click()
         }
         assertEquals("Agent PID must remain unchanged (E18)", pidBefore, Process.myPid())
+    }
+
+    /**
+     * #2030: a countdown that nobody cancels sends one SOS. Not before it ends, and only the server's answer
+     * brings the words that OSRA received it.
+     *
+     * Mutants that break this test: a countdown loop that never ends or forgets `onFired()`, one that fires early,
+     * and one that fires twice.
+     */
+    @Test
+    fun aq01_sosIsSentOnceWhenTheCountdownRunsOut() {
+        val ownPkg = targetContext.packageName
+        fun anyCase(id: Int) =
+            By.pkg(ownPkg).text(Pattern.compile(Pattern.quote(targetContext.getString(id)), Pattern.CASE_INSENSITIVE))
+
+        EscapeTestSupport.awaitActivityResumed(app, SosActivity::class.java) {
+            app.startActivity(
+                Intent(app, SosActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+            )
+        }
+        val sosBtn = device.wait(Until.findObject(anyCase(R.string.sos_button)), EscapeTestSupport.DEFAULT_TIMEOUT_MS)
+        assertNotNull("SOS button must be visible on SosActivity", sosBtn)
+        val pressedAtMs = SystemClock.elapsedRealtime()
+        sosBtn.click()
+
+        val sos = server.sosPosts.poll(20, TimeUnit.SECONDS)
+        assertNotNull("The SOS must reach the server when the countdown runs out", sos)
+        val waitedMs = sos!!.receivedAtMs - pressedAtMs
+        assertTrue(
+            "The SOS must not leave before the countdown ends; it came after $waitedMs ms",
+            waitedMs >= SosStateMachine.DEFAULT_COUNTDOWN_MS,
+        )
+
+        for (id in listOf(R.string.sos_sent_title, R.string.sos_sent_body)) {
+            val words = targetContext.getString(id)
+            assertTrue("After the server's answer the page must say: $words",
+                device.wait(Until.hasObject(By.pkg(ownPkg).text(words)), EscapeTestSupport.DEFAULT_TIMEOUT_MS))
+        }
+        assertOneSos(sos)
+
+        EscapeTestSupport.awaitActivityDestroyed(app, SosActivity::class.java) {
+            val closeBtn = device.wait(Until.findObject(anyCase(R.string.sos_close)), 3_000L)
+            assertNotNull("Close button must be visible after the SOS was sent", closeBtn)
+            closeBtn.click()
+        }
+    }
+
+    /**
+     * Ahmed on #2599: a frightened child taps SOS twice, quickly, and the second tap lands on the wide "Cancel".
+     * The SOS still goes out, once.
+     *
+     * Mutant that breaks this test: a "Cancel" that works from the first moment of the countdown.
+     */
+    @Test
+    fun aq01_secondQuickTapOnCancelDoesNotStopTheSos() {
+        val ownPkg = targetContext.packageName
+        fun find(id: Int) = checkNotNull(
+            device.wait(
+                Until.findObject(
+                    By.pkg(ownPkg).text(Pattern.compile(Pattern.quote(targetContext.getString(id)), Pattern.CASE_INSENSITIVE)),
+                ),
+                EscapeTestSupport.DEFAULT_TIMEOUT_MS,
+            ),
+        ) { targetContext.getString(id) }
+
+        EscapeTestSupport.awaitActivityResumed(app, SosActivity::class.java) {
+            app.startActivity(
+                Intent(app, SosActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+            )
+        }
+        // One countdown only to learn where "Cancel" is: looking for it takes longer than the second that counts.
+        find(R.string.sos_button).click()
+        val cancel = find(R.string.sos_cancel).visibleCenter
+        awaitCancelWorks()
+        device.click(cancel.x, cancel.y)
+        find(R.string.sos_cancelled)
+
+        var quick = false
+        for (attempt in 1..5) {
+            val sos = find(R.string.sos_button).visibleCenter
+            val pressedAtMs = SystemClock.elapsedRealtime()
+            device.click(sos.x, sos.y)
+            // Long enough for the countdown page to be there.
+            SystemClock.sleep(300L)
+            device.click(cancel.x, cancel.y)
+            quick = SystemClock.elapsedRealtime() - pressedAtMs < SosStateMachine.CANCEL_WAITS_MS
+            if (quick) break
+            // A slow emulator: "Cancel" may rightly have worked. Start again from the first page.
+            if (!device.wait(Until.hasObject(By.pkg(ownPkg).text(targetContext.getString(R.string.sos_cancelled))), 1_000L)) {
+                find(R.string.sos_cancel).click()
+                find(R.string.sos_cancelled)
+            }
+        }
+        assertTrue("The emulator was too slow for two taps within a second", quick)
+
+        val sos = server.sosPosts.poll(20, TimeUnit.SECONDS)
+        assertNotNull("The second quick tap must not cancel the SOS", sos)
+        assertOneSos(sos!!)
     }
 
     /**
@@ -271,6 +377,33 @@ class SosEscapeInstrumentedTest {
             app.unregisterActivityLifecycleCallbacks(tracker)
         }
     }
+
+    /** "Cancel" works after the first second (#2599), and then the page counts from 4 or less. */
+    private fun awaitCancelWorks() {
+        val counting = targetContext.getString(R.string.sos_sending, "#")
+        val fourOrLess = Pattern.compile(Pattern.quote(counting.substringBefore("#")) + "[1-4]" + Pattern.quote(counting.substringAfter("#")))
+        assertTrue(
+            "The countdown must go on",
+            device.wait(Until.hasObject(By.pkg(targetContext.packageName).text(fourOrLess)), 3_000L),
+        )
+    }
+
+    /**
+     * The page and the queue may both send a press at the same moment. The server stores one alert for one key, so
+     * a second key would be a second SOS for the parent.
+     */
+    private fun assertOneSos(first: LocalRulesServer.SosPost) {
+        val keys = mutableSetOf(dedupeKeyOf(first))
+        val quietAtMs = SystemClock.elapsedRealtime() + 5_000L
+        while (true) {
+            val next = server.sosPosts.poll(quietAtMs - SystemClock.elapsedRealtime(), TimeUnit.MILLISECONDS) ?: break
+            keys.add(dedupeKeyOf(next))
+        }
+        assertEquals("One press must be one SOS for the parent", 1, keys.size)
+    }
+
+    private fun dedupeKeyOf(post: LocalRulesServer.SosPost): String =
+        checkNotNull(Regex("\"dedupeKey\":\"([^\"]+)\"").find(post.body)) { "SOS without a dedupe key" }.groupValues[1]
 
     companion object {
         private const val TEST_DEVICE_ID = "test-device-741-aq01"
