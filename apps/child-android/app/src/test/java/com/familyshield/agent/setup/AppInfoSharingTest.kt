@@ -162,7 +162,7 @@ class AppInfoSharingTest {
         assertEquals("https://osratech.com/privacy/", PrivacyPolicyLink.URL)
         assertTrue(source("setup/DisclosureActivity.kt").contains("onPrivacyPolicy = { PrivacyPolicyLink.open(this) }"))
         assertTrue(source("ui/disclosure/DisclosureScreen.kt").contains("onClick = onPrivacyPolicy"))
-        assertTrue(body(pairing, "private fun showStatus(").contains("PrivacyPolicyLink.open("))
+        assertTrue(body(pairing, "private fun showParentSettings(").contains("PrivacyPolicyLink.open("))
     }
 
     private fun all() = OnboardingPolicy.rows { true }

@@ -27,6 +27,25 @@ locals {
       period      = 7200
       description = "A Google refund has had no answer from Play for 24 hours, so the plan is still on (osra-security#230). Check the server's access to Google Play."
     }
+    # The next three are written by each run of the pause job, every 10 minutes while they last.
+    "service-pause-stopped" = {
+      event       = "service_pause.stopped"
+      metric      = "ServicePauseStopped"
+      period      = 1800
+      description = "Unusually many families were about to lose protection for a failed payment, so no more are paused (#2024). Find out why, then release the job with service-pause-cli.js --release."
+    }
+    "service-pause-not-confirmed" = {
+      event       = "service_pause.not_confirmed"
+      metric      = "ServicePauseNotConfirmed"
+      period      = 1800
+      description = "The store did not confirm a failed payment at the moment of the pause, so protection stays on (#2024). Check the server's access to the store."
+    }
+    "service-pause-not-warned" = {
+      event       = "service_pause.not_warned"
+      metric      = "ServicePauseNotWarned"
+      period      = 1800
+      description = "A parent could not be warned by e-mail, so that family is not paused (#2024). Check the e-mail service. If the address refuses, ask the family owner to correct it: docs/ops/runbook-service-pause.md."
+    }
   } : {}
 }
 

@@ -3,6 +3,7 @@ import { z } from "zod";
 import { prisma } from "../db.js";
 import { CONSENT_PERIOD_ENDED, fromEndedPeriod, loadConsentPeriod, type ConsentPeriod } from "./consentPeriod.js";
 import { recordActivityUsage } from "./usageModel.js";
+import { isPaused } from "./servicePause.js";
 import { isExcludedSiteHost, siteNamesEnabled } from "./siteNames.js";
 
 /**
@@ -68,7 +69,7 @@ export type ActivityV2Batch = z.infer<typeof activityV2Schema>;
 type ActivityV2Event = ActivityV2Batch["events"][number];
 type GapCounters = z.infer<typeof countersSchema>;
 
-export type DiscardReason = "stale" | "future" | "site_disabled" | "excluded" | "invalid" | typeof CONSENT_PERIOD_ENDED;
+export type DiscardReason = "stale" | "future" | "site_disabled" | "excluded" | "invalid" | "service_paused" | typeof CONSENT_PERIOD_ENDED;
 export type ActivityV2Result =
   | { eventId: string; outcome: "stored" | "duplicate"; storedTs: string }
   | { eventId: string; outcome: "discarded"; reason: DiscardReason }
@@ -131,6 +132,8 @@ export function judgeActivityEvent(event: ActivityV2Event, now: Date, siteNames:
   return { keep: true, payload: { url: host, domain: host, blocked: visit.data.blocked } };
 }
 
+const PAUSED: Judgement = { keep: false, reason: "service_paused" };
+
 interface GapOutcome {
   outcome: "applied" | "duplicate";
   /** Reported in the server log only. */
@@ -176,8 +179,11 @@ export async function recordActivityV2(
   const siteNames = siteNamesEnabled();
   return prisma.$transaction(async (tx) => {
     const period = batch.events.length > 0 ? await loadConsentPeriod(device.childId, tx, now) : null;
+    // #2024: nothing collected is kept during a pause. The receipt holds the ID and the reason alone, so the phone deletes
+    // the event and a repeat after the pause gets the same answer.
+    const paused = batch.events.length > 0 && (await isPaused({ childId: device.childId }, tx));
     const judged = new Map(
-      batch.events.map((event) => [event.eventId, { event, verdict: judgeActivityEvent(event, now, siteNames, period) }]),
+      batch.events.map((event) => [event.eventId, { event, verdict: paused ? PAUSED : judgeActivityEvent(event, now, siteNames, period) }]),
     );
     const results = new Map<string, ActivityV2Result>();
     if (judged.size > 0) {

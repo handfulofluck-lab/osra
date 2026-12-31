@@ -532,7 +532,7 @@ class BlockActivity : ComponentActivity() {
                         severity = "info",
                         category = "app_blocked",
                         title = "Access requested",
-                        body = "Child requested access to $pkg",
+                        body = BlockExplainPolicy.accessRequestBody(appLabelSnapshot, pkg),
                         metadata = mapOf(
                             "packageId" to pkg,
                             "reason" to reason,

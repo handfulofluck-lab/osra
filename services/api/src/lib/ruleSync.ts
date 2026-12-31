@@ -5,7 +5,9 @@ import { enqueueDeviceCommand } from "./deviceCommands.js";
 import { CALL_TEXT_LIST_KEY, callTextListOn } from "./callTextList.js";
 import { callAndTextListOpen, chatCheckAvailability, closeChatCheckSwitches } from "./marketGate.js";
 import { loadConsentPeriod } from "./consentPeriod.js";
+import { serviceFields } from "./pausedDevices.js";
 import { hasEnforcingPlan, PREMIUM_FEATURES } from "./planGate.js";
+import { serviceOf } from "./servicePause.js";
 import { siteNamesEnabled, suggestiveSiteAlertsEnabled } from "./siteNames.js";
 import { activityV2Enabled } from "./activityV2.js";
 import { normalizeE164Phone } from "./sms/index.js";
@@ -143,6 +145,25 @@ export function agentSchoolHours<T extends Record<string, unknown>>(ruleSet: T):
   return { ...ruleSet, screenTime: { ...st, schoolDays, schoolHours: { ...school, days: [] } } };
 }
 
+/** #2024: the family's rules with nothing switched on, so an app that has never heard of a pause holds nothing back. */
+export function pausedRules<T extends Record<string, unknown>>(rules: T): T {
+  const st = rules.screenTime as Record<string, unknown>;
+  return {
+    ...rules,
+    screenTime: {
+      ...st,
+      // 1440 is "no limit" in every app.
+      dailyLimitMinutes: 1440, weekendLimitMinutes: 1440,
+      bedtimeStart: "", bedtimeEnd: "", bedtimeEnabled: false,
+      schoolHoursEnabled: false, schoolHours: { ...(st.schoolHours as object | undefined), days: [] },
+    },
+    webFilter: { blockedCategories: [], allowedDomains: [], blockedDomains: [], safeSearchEnforced: false, youtubeRestrictedMode: "off" },
+    appRules: [], routines: [], appGroupRules: [],
+    siteNames: false, suggestiveSiteAlerts: false,
+    socialMonitoring: Object.fromEntries(Object.keys({ ...DEFAULT_RULESET.socialMonitoring, ...(rules.socialMonitoring as object | undefined) }).map((app) => [app, false])),
+  };
+}
+
 /**
  * The agent's view of a ruleset: premium features dropped when the family has no enforcing plan, and
  * (F7) `adultNames` added. Every device-facing path (GET as a device, the Redis publish) goes through here.
@@ -188,14 +209,18 @@ export async function filterAgentRules<T extends Record<string, unknown>>(childI
   // The reference the phone keeps beside what it collects. Left out when it can't be read or no period is open: a
   // phone then keeps the one it has.
   const period = await loadConsentPeriod(childId).catch(() => null);
-  const projected = {
+  // Not caught: without an answer here the device keeps the rules it has.
+  const service = child?.familyId ? await serviceOf({ familyId: child.familyId }) : null;
+  const rules = service?.state === "paused" ? pausedRules : <R>(same: R) => same;
+  const projected = rules({
     ...ruleSet,
     ...(period ? { consentPeriod: period.reference } : {}),
     suggestiveSiteAlerts: suggestiveSiteAlertsEnabled(),
     parentCall: { contacts },
     adultNames,
+    ...serviceFields(service),
     ...(recentRequestDecisions.length > 0 ? { recentRequestDecisions } : {}),
-  };
+  });
   const features = Object.keys(PREMIUM_FEATURES);
   if (!features.length) return projected;
   if (child && await hasEnforcingPlan(child.familyId)) return projected;

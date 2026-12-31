@@ -276,10 +276,11 @@ jobs:
           # #1627 adds seven cases for the always-open apps (601 -> 608).
           # #1108 adds fourteen cases for a parent PIN set from the Parent app (608 -> 622).
           # #1179 adds seven child home and block screen cases (622 -> 629).
+          # #1179 adds two cases for the location line (629 -> 631).
           # The exact count catches a suite that silently stops being discovered.
-          if len(tests) != 629:
-              print(f"macOS test count changed: expected 629, discovered {len(tests)}", file=sys.stderr)
-          if missing or len(tests) != 629:
+          if len(tests) != 631:
+              print(f"macOS test count changed: expected 631, discovered {len(tests)}", file=sys.stderr)
+          if missing or len(tests) != 631:
               print("Discovered macOS test identifiers:", *sorted(tests), sep="\n", file=sys.stderr)
               sys.exit(1)
           print(f"macOS portable tests discovered: {len(tests)}; pairing, signer, rules, strings and #882 wording present")
