@@ -6483,7 +6483,7 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String alertBodyDeviceAdminSkipped(String childName) {
-    return 'La configuration du téléphone de $childName est terminée, mais OSRA Kids peut en être supprimé sans le code parental. Pour y remédier, redémarrez ce téléphone, ouvrez OSRA Kids, touchez « Terminer la configuration », saisissez votre code parental et autorisez l’administrateur de l’appareil.';
+    return 'La configuration du téléphone de $childName est terminée, mais OSRA Kids peut en être supprimé sans le code parental. Pour y remédier, redémarrez ce téléphone, ouvrez OSRA Kids, touchez « Terminer la configuration », saisissez votre code parental et autorisez l’administrateur de l’appareil.';
   }
 
   @override
