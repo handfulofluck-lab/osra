@@ -14,7 +14,7 @@ public actor MenuWatch {
         /// The child's account when it is the one on the screen.
         var childOnScreen: () -> UInt32?
         /// Starts the menu in that account; false when macOS refused.
-        var start: (UInt32) -> Bool
+        var start: (UInt32) async -> Bool
         var now: () -> Date
         var log: (String) -> Void
     }
@@ -29,6 +29,8 @@ public actor MenuWatch {
     /// The last word of the menu, or the moment from which one is expected.
     private var heardAt = Date.distantPast
     private var startedAt = Date.distantPast
+    /// A start that macOS hasn't finished. Nobody waits for it, so the menu's words and the report go on.
+    private(set) var starting: Task<Void, Never>?
     public private(set) var isSilent = false
 
     public init(_ environment: Environment) { self.environment = environment }
@@ -73,9 +75,13 @@ public actor MenuWatch {
             isSilent = true
             environment.log("event=menu_silent")
         }
-        if silence >= Self.startAfter, now.timeIntervalSince(startedAt) >= Self.startAfter {
+        if starting == nil, silence >= Self.startAfter, now.timeIntervalSince(startedAt) >= Self.startAfter {
             startedAt = now
-            environment.log("event=menu_started result=\(environment.start(user) ? "ok" : "failed")")
+            starting = Task {
+                let isStarted = await environment.start(user)
+                environment.log("event=menu_started result=\(isStarted ? "ok" : "failed")")
+                starting = nil
+            }
         }
     }
 }
@@ -93,25 +99,34 @@ extension MenuWatch.Environment {
             },
             start: { user in
                 let steps = MenuWatch.startSteps(for: user)
-                steps.dropLast().forEach { _ = launchctl($0) }
-                if launchctl(steps[steps.count - 1]) { return true }
+                for step in steps.dropLast() { _ = await launchctl(step) }
+                if await launchctl(steps[steps.count - 1]) { return true }
                 // macOS may still be ending the old one.
-                Thread.sleep(forTimeInterval: 1)
-                return launchctl(steps[steps.count - 1])
+                try? await Task.sleep(nanoseconds: 1_000_000_000)
+                return await launchctl(steps[steps.count - 1])
             },
             now: { Date() },
             log: log
         )
     }
 
-    private static func launchctl(_ arguments: [String]) -> Bool {
+    /// False when it fails, or when it hasn't ended after `limit` seconds and is ended here.
+    static func launchctl(_ arguments: [String], program: String = "/bin/launchctl", limit: TimeInterval = 10) async -> Bool {
         let process = Process()
-        process.executableURL = URL(fileURLWithPath: "/bin/launchctl")
+        process.executableURL = URL(fileURLWithPath: program)
         process.arguments = arguments
         process.standardOutput = FileHandle.nullDevice
         process.standardError = FileHandle.nullDevice
-        guard (try? process.run()) != nil else { return false }
-        process.waitUntilExit()
-        return process.terminationStatus == 0
+        return await withCheckedContinuation { answer in
+            process.terminationHandler = { answer.resume(returning: $0.terminationReason == .exit && $0.terminationStatus == 0) }
+            guard (try? process.run()) != nil else {
+                process.terminationHandler = nil
+                answer.resume(returning: false)
+                return
+            }
+            DispatchQueue.global().asyncAfter(deadline: .now() + limit) {
+                if process.isRunning { kill(process.processIdentifier, SIGKILL) }
+            }
+        }
     }
 }
