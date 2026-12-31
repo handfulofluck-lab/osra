@@ -8,6 +8,7 @@ import android.util.Log
 import com.familyshield.agent.di.WorkerEntryPoint
 import com.familyshield.agent.recovery.ServiceRecovery
 import com.familyshield.agent.services.AccessibilityMonitorService
+import com.familyshield.agent.setup.BatteryWayOut
 import com.familyshield.agent.setup.SetupCompletionStore
 import dagger.hilt.android.EntryPointAccessors
 import kotlinx.coroutines.CoroutineScope
@@ -41,9 +42,8 @@ class GuardianAdminReceiver : DeviceAdminReceiver() {
 
     override fun onEnabled(context: Context, intent: Intent) {
         Log.i(TAG, "device admin enabled")
-        TamperState.setAdminDisabledPending(context, false)
         // A re-activation starts a new event; the next disable records its own timestamp.
-        TamperState.setAdminDisabledAt(context, 0L)
+        TamperState.forgetAdminRemoved(context)
         // Activation succeeded, so whatever an earlier parent-PIN removal recorded is no longer true.
         TamperState.setAdminRemovedByParent(context, false)
         // #1419: if an offline PIN-removal upload was still queued, drop it now that admin is back on.
@@ -51,6 +51,7 @@ class GuardianAdminReceiver : DeviceAdminReceiver() {
         TamperState.clearSanctionedRemovalPinVerified(context)
         runCatching { ProtectionRemovedWorker.cancel(context) }
             .onFailure { Log.w(TAG, "could not cancel pending protection-removed work", it) }
+        BatteryWayOut.onAdminChanged(context, active = true)
     }
 
     override fun onDisableRequested(context: Context, intent: Intent): CharSequence {
@@ -192,13 +193,15 @@ class GuardianAdminReceiver : DeviceAdminReceiver() {
                         }
                     },
                 )
+                BatteryWayOut.onAdminChanged(context, active = false)
             }
 
             AdminDisabledOutcome.TAMPER_ALERT -> {
                 // Issue #225: the timestamp is the event identity. Both this enqueue and the 60-s
                 // drain derive the same dedupe key from it, so one deactivation posts one alert.
-                val disabledAtMs = System.currentTimeMillis()
-                Log.w(TAG, "device admin disabled — flagging tamper alert ($disabledAtMs)")
+                // The pairing is read here too, and both ways below are given this one event.
+                val event = TamperAlertWorker.adminRemovedNow(context)
+                Log.w(TAG, "device admin disabled — flagging tamper alert (${event.atMs})")
                 // Reconcile any pending parent-removal notice on tamper:
                 // confirmed same enrolment + observedInactive -> supersede (clear);
                 // confirmed same enrolment + ambiguous OR no durable key on either side -> suspend;
@@ -211,18 +214,17 @@ class GuardianAdminReceiver : DeviceAdminReceiver() {
                 }.getOrNull()
                 runCatching { TamperState.handleUnauthorizedAdminDisabled(context, currentEnrollmentKey) }
                     .onFailure { Log.w(TAG, "could not reconcile pending parent-removal notice on tamper", it) }
-                TamperState.setAdminDisabledAt(context, disabledAtMs)
                 // No parent-removal record here: an out-of-band removal stays a tamper alert.
-                TamperState.setAdminDisabledPending(context, true)
+                TamperState.noteAdminRemoved(context, event)
                 // Tell the parent now, not at the next poll: expedited work survives the process
                 // death that usually follows an admin removal, and LocationService's 60-s loop is
                 // the fallback.
-                runCatching { TamperAlertWorker.enqueue(context, TamperAlertWorker.TYPE_ADMIN_REMOVED, eventAtMs = disabledAtMs) }
+                runCatching { TamperAlertWorker.enqueue(context, event) }
                     .onFailure { Log.w(TAG, "could not enqueue tamper alert", it) }
                 // Ahmed's 1499 fail 5: an uninstall follows within seconds and drops the queued job (and a
                 // stuck WorkManager network constraint can hold it forever), so post it now as well.
                 sendNowBeforeUninstall(context, "admin-removed tamper alert") {
-                    TamperAlertWorker.postAdminRemovedNow(context, disabledAtMs)
+                    TamperAlertWorker.postAdminRemovedNow(context, event)
                 }
             }
         }

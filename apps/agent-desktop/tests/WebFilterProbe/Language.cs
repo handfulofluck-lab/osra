@@ -18,16 +18,27 @@ internal class StartupHook
         Listen();
     }
 
+    private static readonly string Said = $@"C:\Windows\Temp\osra-said-{Environment.ProcessId}.txt";
+
+    /// <summary>"screen said": an older program with this number has said something. 0 when nothing of it is left.</summary>
+    internal static int OldWordsAreGone()
+    {
+        File.WriteAllText(Said, "0|old words");
+        Listen();
+        return File.ReadAllText(Said).Length == 0 ? 0 : 1;
+    }
+
     private static void Listen()
     {
-        var file = $@"C:\Windows\Temp\osra-said-{Environment.ProcessId}.txt";
+        // Windows gives the number of a program that has ended to a new one.
+        File.WriteAllText(Said, "");
         dynamic? sound = null;
         FamilyShield.Agent.Services.PageVoice.Output = () => sound = Activator.CreateInstance(Type.GetTypeFromProgID("SAPI.SpMemoryStream", true)!);
         FamilyShield.Agent.Services.PageVoice.Said += words =>
         {
             // On the page's own thread, like the voice. The number is the sound so far, before these words.
             var bytes = ((byte[]?)sound?.GetData())?.Length ?? 0;
-            File.AppendAllText(file, $"{bytes}|{words}{Environment.NewLine}");
+            File.AppendAllText(Said, $"{bytes}|{words}{Environment.NewLine}");
         };
     }
 }

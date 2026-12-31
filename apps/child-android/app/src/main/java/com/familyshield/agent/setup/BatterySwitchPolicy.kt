@@ -6,6 +6,7 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
+import android.os.PowerManager
 import android.provider.Settings
 
 /** The screen on which a parent can let OSRA run in the background. */
@@ -59,6 +60,17 @@ object BatterySwitchPolicy {
 
     fun oneTapIntent(context: Context): Intent =
         Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:" + context.packageName))
+
+    /** The setting itself, or null when the phone can't answer. */
+    private fun setting(context: Context): Boolean? = runCatching {
+        context.getSystemService(PowerManager::class.java)?.isIgnoringBatteryOptimizations(context.packageName)
+    }.getOrNull()
+
+    /** For asking a parent: without an answer nothing is asked for. */
+    fun settingHeld(context: Context): Boolean = setting(context) ?: true
+
+    /** For the guard over the list: without an answer the list stays open, as for the other permissions. */
+    fun settingGiven(context: Context): Boolean = setting(context) == true
 
     fun listIntent(): Intent = Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)
 

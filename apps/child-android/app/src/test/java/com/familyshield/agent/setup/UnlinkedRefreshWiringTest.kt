@@ -116,8 +116,8 @@ class UnlinkedRefreshWiringTest {
     @Test
     fun `an open PIN page is kept, and Try again shows that it tried`() {
         val pinPage = pairing.substringAfter("private fun showSetPin()").substringBefore("private fun showProtectionSetup()")
-        assertTrue(pinPage.indexOf("if (pinPageShown) return") in 0 until pinPage.indexOf("replaceWith {"))
-        assertTrue(pinPage.substringAfter("replaceWith {").contains("pinPageShown = true"))
+        assertTrue(pinPage.indexOf("if (pinPageShown) return") in 0 until pinPage.indexOf("replaceWithCompose {"))
+        assertTrue(pinPage.substringAfter("replaceWithCompose {").contains("pinPageShown = true"))
         val retry = pairing.substringAfter("private fun showTemporarilyUnavailableRetry()").substringBefore("private fun showForm(")
         assertTrue(retry.contains("progress.visibility = View.VISIBLE"))
         assertTrue(retry.contains("isEnabled = false"))

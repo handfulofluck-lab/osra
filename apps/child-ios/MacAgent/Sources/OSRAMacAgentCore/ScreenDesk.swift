@@ -108,7 +108,8 @@ public actor ScreenDesk: DeviceShielding {
 
     // MARK: - The parent's commands
 
-    public func shield(_ set: ShieldSet) async -> ShieldOutcome {
+    /// The cover hides the whole screen, so `blockAllWebContent` changes nothing on a Mac.
+    public func shield(_ set: ShieldSet, blockAllWebContent: Bool) async -> ShieldOutcome {
         guard set == .lock else { return .failed("shield_unavailable") }
         let asked = environment.now()
         do {
@@ -177,7 +178,9 @@ struct MacShield: DeviceShielding {
     let screen: DeviceShielding
     let internet: DeviceShielding
 
-    func shield(_ set: ShieldSet) async -> ShieldOutcome { await part(set).shield(set) }
+    func shield(_ set: ShieldSet, blockAllWebContent: Bool) async -> ShieldOutcome {
+        await part(set).shield(set, blockAllWebContent: blockAllWebContent)
+    }
     func unshield(_ set: ShieldSet) async -> ShieldOutcome { await part(set).unshield(set) }
 
     private func part(_ set: ShieldSet) -> DeviceShielding {
