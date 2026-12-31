@@ -135,8 +135,23 @@ class SosActivity : ComponentActivity() {
      * SOS (via Close or Back) never flashes the launcher or exposes another app in between.
      */
     private fun returnToLockIfActive() {
-        val manual = LockState.mode(this)
-        val bedtime = runCatching {
+        val storedManual = LockState.mode(this)
+        val settling = com.familyshield.agent.enforcement.LockRebindSettleGate.isSettling()
+        val ruleMode = runCatching {
+            val ep = EntryPointAccessors.fromApplication(applicationContext, WorkerEntryPoint::class.java)
+            BedtimeLockOverrideStore.ruleModeWithoutManualLock(
+                context = this,
+                rules = ep.ruleRepository(),
+                settings = ep.agentSettings(),
+                consent = ep.consentState(),
+            )
+        }.getOrDefault(storedManual)
+        // #2610 repair (lead 8253704305 point 1 audit): the SOS return is one more place that can start the Lock
+        // from the stored mode. It asks the same one gate: during a settle the parent's lifted Lock is held back
+        // and what still holds without it (bedtime) is returned at once; outside a settle, as today.
+        val manual = com.familyshield.agent.enforcement.LockRebindSettlePolicy.raiseMode(storedManual, ruleMode, settling)
+            ?: LockState.MODE_NONE
+        val bedtime = if (settling) ruleMode else runCatching {
             val ep = EntryPointAccessors.fromApplication(applicationContext, WorkerEntryPoint::class.java)
             BedtimeLockOverrideStore.resolveEffectiveMode(
                 context = this,
@@ -144,7 +159,7 @@ class SosActivity : ComponentActivity() {
                 settings = ep.agentSettings(),
                 consent = ep.consentState(),
             )
-        }.getOrDefault(manual)
+        }.getOrDefault(ruleMode)
         val returnMode = LockSosReturnPolicy.returnModeFor(
             manualMode = manual,
             bedtimeEffectiveMode = bedtime,

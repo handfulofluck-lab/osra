@@ -125,6 +125,21 @@ object LockRebindSettlePolicy {
     fun identity(mode: String, sinceMs: Long, issuedAtMs: Long?): String? =
         if (mode == LockActivity.MODE_LOCKED) "$sinceMs:${issuedAtMs ?: 0L}" else null
 
+    /** How long after a handled Unlock the lift path will not raise the rule-based lock again. */
+    const val UNLOCK_LIFT_WINDOW_MS: Long = 10_000L
+
+    /**
+     * #2610 repair (lead 8253704305 point 3): after a manual Lock is lifted the rule-based lock (bedtime) comes
+     * back — except when the lift follows an Unlock the dispatcher has just handled: #1445 suppresses tonight's
+     * bedtime for an Unlock issued in the active window, and the lift path must not raise it again (for example
+     * when the rules were not cached yet at the moment the Unlock ran). Null means raise nothing.
+     */
+    fun shouldRaiseRuleLockAfterLift(ruleModeWithoutManual: String, unlockHandledAgoMs: Long?): String? {
+        if (!LockEnforcementPolicy.isLockingMode(ruleModeWithoutManual)) return null
+        if (unlockHandledAgoMs != null && unlockHandledAgoMs in 0L..UNLOCK_LIFT_WINDOW_MS) return null
+        return ruleModeWithoutManual
+    }
+
     /**
      * Whether an Unlock or legacy Resume, issued by the server at [commandIssuedAtMs], may lift the stored lock
      * issued at [lockIssuedAtMs]. Only a clear, newer answer lifts: an Unlock older than the stored Lock lifts
@@ -253,15 +268,19 @@ internal class LockRebindSettler(
     private val showStoredLock: () -> Unit,
     private val liftStoredLock: () -> Unit,
     private val waitMs: Long,
+    private val log: (String) -> Unit = {},
 ) {
     suspend fun settle() {
         val ask: Deferred<Boolean> = scope.async {
             try {
+                log("question sent")
                 poll()
+                log("answer read ok")
                 true
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Exception) {
+                log("answer read error")
                 false
             }
         }
@@ -269,6 +288,7 @@ internal class LockRebindSettler(
         fun raiseStoredIfStillOurs() {
             if (!shown && currentLock() == targetLock) {
                 shown = true
+                log("lock raised")
                 showStoredLock()
             }
         }
@@ -277,6 +297,7 @@ internal class LockRebindSettler(
         fun liftNowGone() {
             if (currentLock() == null) {
                 shown = false
+                log("lifted")
                 liftStoredLock()
             }
         }
@@ -322,6 +343,7 @@ internal class LockRebindSettleCoordinator(
     private val showStoredLock: () -> Unit,
     private val liftStoredLock: () -> Unit,
     private val endGate: (String) -> Unit = { token -> LockRebindSettleGate.end(token) },
+    private val log: (String) -> Unit = {},
 ) {
     private val seq = AtomicLong()
 
@@ -367,6 +389,7 @@ internal class LockRebindSettleCoordinator(
         } else {
             0L
         }
+        log("gate opened waitMs=$waitMs")
         launch(token, target, waitMs)
         return action
     }
@@ -388,9 +411,11 @@ internal class LockRebindSettleCoordinator(
                         liftStoredLock()
                     },
                     waitMs = waitMs,
+                    log = log,
                 ).settle()
             } finally {
                 endGate(token)
+                log("gate ended")
             }
         }
     }
@@ -407,6 +432,7 @@ internal class LockRebindSettleCoordinator(
  * started directly, with the same rule as the recovery (overlay app-op or bound service).
  */
 object LockRebindProcessSettle {
+    private const val TAG = "LockRebindSettle"
     private val main = Handler(Looper.getMainLooper())
     private val processScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private val lock = Any()
@@ -447,6 +473,9 @@ object LockRebindProcessSettle {
             currentLock = { lockIdentity(app) },
             showStoredLock = { main.post { raiseStoredNow(app) } },
             liftStoredLock = { main.post { dismissLateLiftedNow(app) } },
+            // #2610 repair (lead 8253704305 point 2): four log lines for the A33 row — gate opened, question sent,
+            // answer read, lock raised or lifted (and gate ended); fixed words only, no child data.
+            log = { line -> runCatching { android.util.Log.i(TAG, line) } },
         )
         coordinator = created
         return created
@@ -470,8 +499,11 @@ object LockRebindProcessSettle {
         if (AccessibilityMonitorService.dismissLateLiftedNow()) return
         if (LockState.mode(app) == LockActivity.MODE_LOCKED) return
         val ruleLock = runCatching { ruleLockModeWithoutManual(app) }.getOrNull()
-        if (ruleLock != null && LockEnforcementPolicy.isLockingMode(ruleLock)) {
-            showDirect(app, ruleLock)
+        val raise = ruleLock?.let {
+            LockRebindSettlePolicy.shouldRaiseRuleLockAfterLift(it, BedtimeLockOverrideStore.unlockHandledAgoMs(app))
+        }
+        if (raise != null && LockEnforcementPolicy.isLockingMode(raise)) {
+            showDirect(app, raise)
             return
         }
         if (!LockActivity.isShowing) return

@@ -565,6 +565,9 @@ class CommandDispatcher @Inject constructor(
         )?.let { windowId ->
             com.familyshield.agent.enforcement.BedtimeLockOverrideStore.suppress(context, windowId)
         }
+        // #2610 repair (lead 8253704305 point 3): a handled Unlock is remembered on the running clock so the lift
+        // path does not raise the rule-based lock again while the rules were not cached yet for the suppression.
+        com.familyshield.agent.enforcement.BedtimeLockOverrideStore.noteUnlockHandled(context)
         return clearManualOverlay()
     }
 

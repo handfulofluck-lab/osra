@@ -59,13 +59,15 @@ class BootReceiver : BroadcastReceiver() {
                 pendingBattery.finish()
             }
         }
-        // Plan 1.4: the web filter comes back with the phone (consent survives reboots; the tunnel does not).
-        guardStep("web filter") {
-            if (VpnState.isEnabled(ctx)) FilterVpnService.start(ctx)
-        }
-        // Plan 1.3: a lock/pause the parent set before the reboot is still in force after it. #1085: the one
-        // gate for the parent's manual Lock — during a rebind settle it waits (bedtime at once); outside it as today.
+        // Plan 1.3: a lock/pause the parent set before the reboot is still in force after it. #1085: the settle
+        // belongs to the process — the receiver opens the one gate first (onProcessStart), like ServiceRecovery, so
+        // a Lock the parent already lifted is settled with the server before anything is raised (lead 8253704305
+        // point 1: after a force stop Android sends BOOT_COMPLETED again at the app's first start, and the receiver
+        // ran before recovery). It stands ahead of the web filter so the question is not queued behind it. The gated
+        // raise then asks the same gate: during the settle bedtime is raised at once and the parent's Lock waits;
+        // outside it the stored mode is raised as today (boot receiver asks the gate but opens none itself).
         guardStep("lock screen") {
+            com.familyshield.agent.enforcement.LockRebindProcessSettle.onProcessStart(ctx)
             com.familyshield.agent.enforcement.StoredLockRaise.modeToRaiseNow(ctx) {
                 val entry = EntryPointAccessors.fromApplication(ctx.applicationContext, WorkerEntryPoint::class.java)
                 com.familyshield.agent.enforcement.BedtimeLockOverrideStore.ruleModeWithoutManualLock(
@@ -83,6 +85,10 @@ class BootReceiver : BroadcastReceiver() {
                     )
                 }
             }
+        }
+        // Plan 1.4: the web filter comes back with the phone (consent survives reboots; the tunnel does not).
+        guardStep("web filter") {
+            if (VpnState.isEnabled(ctx)) FilterVpnService.start(ctx)
         }
     }
 

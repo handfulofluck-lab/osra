@@ -144,16 +144,35 @@ object BedtimeLockPolicy {
 object BedtimeLockOverrideStore {
     private const val PREFS = "osra_bedtime_lock"
     private const val KEY_SUPPRESSED_WINDOW = "suppressed_window_id"
+    private const val KEY_LAST_UNLOCK_ELAPSED = "last_unlock_handled_elapsed_ms"
 
     fun suppress(context: Context, windowId: String) {
         prefs(context).edit().putString(KEY_SUPPRESSED_WINDOW, windowId).apply()
+    }
+
+    /**
+     * #2610 repair (lead 8253704305 point 3): remembers on the running clock that the dispatcher just handled a
+     * parent's Unlock, so the lift path does not raise the rule-based lock again in the moment after it (the
+     * #1445 suppression may not have had the rules cached yet when the Unlock ran).
+     */
+    fun noteUnlockHandled(context: Context) {
+        runCatching {
+            prefs(context).edit().putLong(KEY_LAST_UNLOCK_ELAPSED, android.os.SystemClock.elapsedRealtime()).apply()
+        }
+    }
+
+    /** How long ago on the running clock a Unlock was handled, or null when none is remembered (or after a reboot). */
+    fun unlockHandledAgoMs(context: Context, nowElapsedMs: Long = android.os.SystemClock.elapsedRealtime()): Long? {
+        val stored = runCatching { prefs(context).getLong(KEY_LAST_UNLOCK_ELAPSED, 0L) }.getOrDefault(0L)
+        if (stored <= 0L || nowElapsedMs < stored) return null
+        return nowElapsedMs - stored
     }
 
     fun suppressedWindowId(context: Context): String? =
         prefs(context).getString(KEY_SUPPRESSED_WINDOW, null)?.takeIf { it.isNotBlank() }
 
     fun clear(context: Context) {
-        prefs(context).edit().remove(KEY_SUPPRESSED_WINDOW).apply()
+        prefs(context).edit().remove(KEY_SUPPRESSED_WINDOW).remove(KEY_LAST_UNLOCK_ELAPSED).apply()
     }
 
     /**

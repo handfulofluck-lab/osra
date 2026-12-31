@@ -40,18 +40,18 @@ object ServiceRecovery {
      * Reads the device, decides, acts, and returns the gaps it saw. Safe to call on any worker tick: when
      * everything is already up the plan is empty and this costs a handful of in-process reads.
      */
-    fun run(context: Context, reportUnboundAccessibility: Boolean = true): ServiceRecoveryPolicy.Plan =
-        runWith(
+    fun run(context: Context, reportUnboundAccessibility: Boolean = true): ServiceRecoveryPolicy.Plan {
+        // #1085 repair (lead 8253704305 point 2): the question goes out first — before the state read and the
+        // VPN/location restarts — so the one-second wait is not spent behind other start work. The function opens
+        // the gate and asks only for a paired phone with a stored manual Lock. The gated raise below still asks
+        // the gate: during the settle bedtime is shown at once and the parent's Lock waits; otherwise as today.
+        runCatching { com.familyshield.agent.enforcement.LockRebindProcessSettle.onProcessStart(context) }
+        return runWith(
             readState = { readState(context) },
             restartFilter = { step("web filter") { FilterVpnService.start(context) } },
             restartLocation = { step("location service") { startLocation(context) } },
-            // #1085: the settle belongs to the process (Ahmed 8245715530 point 3) — a process start with a stored
-            // manual lock opens the one gate and asks the server first, once for the process. It always goes
-            // through the gated raise after that (Ahmed 8246208754 point 2): during the settle bedtime is shown at
-            // once and the parent's Lock waits; otherwise the stored mode is raised as today.
             showLock = {
                 step("lock screen") {
-                    com.familyshield.agent.enforcement.LockRebindProcessSettle.onProcessStart(context)
                     com.familyshield.agent.enforcement.StoredLockRaise.modeToRaiseNow(context) {
                         ruleLockModeWithoutManual(context)
                     }?.let { mode -> showLock(context, mode) }
@@ -63,6 +63,7 @@ object ServiceRecovery {
                 null
             },
         )
+    }
 
     internal fun runWith(
         readState: () -> ServiceRecoveryPolicy.State,

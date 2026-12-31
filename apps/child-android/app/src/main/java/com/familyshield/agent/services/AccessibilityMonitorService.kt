@@ -3471,7 +3471,12 @@ class AccessibilityMonitorService : AccessibilityService() {
     private fun dismissLateLiftedLock() {
         if (LockState.mode(this) == LockActivity.MODE_LOCKED) return
         val ruleLock = runCatching { ruleLockModeWithoutManual() }.getOrNull()
-        if (ruleLock != null && LockEnforcementPolicy.isLockingMode(ruleLock)) {
+        // #2610 repair (lead 8253704305 point 3): a rule-based lock (bedtime) comes back after a lift, except right
+        // after a parent Unlock the dispatcher just handled (#1445 suppresses tonight's bedtime for that window).
+        val raise = ruleLock?.let {
+            LockRebindSettlePolicy.shouldRaiseRuleLockAfterLift(it, BedtimeLockOverrideStore.unlockHandledAgoMs(this))
+        }
+        if (raise != null && LockEnforcementPolicy.isLockingMode(raise)) {
             onUserPresentLockCheck()
             return
         }
