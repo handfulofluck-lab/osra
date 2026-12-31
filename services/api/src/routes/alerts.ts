@@ -60,6 +60,9 @@ import { isPaused } from "../lib/servicePause.js";
 /** Alert `metadata.type`: the first parent PIN was set on a phone that was connected before. Only the phone sends it. */
 const PARENT_PIN_SET = "parent_pin_set";
 
+/** Alert `metadata.type`, and the device's `protectionRemovedReason`: OSRA was removed from a computer (#628). */
+const COMPUTER_REMOVED = "computer_removed";
+
 function isAppAccessRequestAlert(alert: {
   category?: unknown;
   title?: unknown;
@@ -552,6 +555,12 @@ export async function alertsRoutes(app: FastifyInstance) {
       }
     }
 
+    // #628: only the computer itself knows that OSRA is being removed from it. This alert also reaches every parent.
+    if (metadata.type === COMPUTER_REMOVED) {
+      if (!auth.device) return reply.code(403).send({ error: "computer_removed_device_only" });
+      if (category !== "tamper") return reply.code(400).send({ error: "computer_removed_requires_tamper" });
+    }
+
     // Only the child's own phone knows that its first parent PIN was set. The alert reaches every parent, also one who
     // switched pushes off, so nobody else may send it.
     if (metadata.type === PARENT_PIN_SET) {
@@ -776,6 +785,26 @@ export async function alertsRoutes(app: FastifyInstance) {
       effectiveSeverity = "warning";
     }
 
+    // #628: OSRA was removed from a computer. The computer says it once, right before its key is deleted, so from here
+    // on it is offline and not "silent". One key for each pairing: the parent gets one alert, whatever is sent again.
+    const removedComputer =
+      acceptedMetadata.type === COMPUTER_REMOVED && auth.device
+        ? { id: auth.device.id, name: computerNameInSentence(auth.device as unknown as { displayName?: string | null; model?: string | null }) }
+        : null;
+    if (removedComputer) {
+      await prisma.device
+        .update({
+          where: { id: removedComputer.id },
+          data: { status: "offline", protectionRemovedAt: arrivedAt, protectionRemovedReason: COMPUTER_REMOVED },
+        })
+        .catch((err: unknown) => req.log.warn({ err, deviceId: removedComputer.id }, "computer_removed device update failed"));
+      acceptedMetadata = { type: COMPUTER_REMOVED };
+      effectiveDedupeKey = `${COMPUTER_REMOVED}:${removedComputer.id}`;
+      effectiveTitle = "OSRA was removed from a computer";
+      effectiveBody = `OSRA was removed from ${removedComputer.name || "the computer"} with an administrator's password. Its rules, alerts and SOS no longer work there. If you or another parent didn't do this, check the computer.`;
+      effectiveSeverity = "critical";
+    }
+
     // The words are the server's own: nothing the phone wrote reaches the parent.
     const isParentPinSet = acceptedMetadata.type === PARENT_PIN_SET;
     if (isParentPinSet) {
@@ -905,6 +934,8 @@ export async function alertsRoutes(app: FastifyInstance) {
               ? { bodyKey: "alertBodyUnpairedByParentPin" as const, params: { childName: child.displayName } }
               : lockScreenMissingOn
                 ? { bodyKey: "alertBodyLockScreenMissing" as const, params: { model: lockScreenMissingOn } }
+                : removedComputer?.name
+                  ? { bodyKey: "alertBodyComputerRemoved" as const, params: { model: removedComputer.name } }
                 : isParentPinSet
                   ? { bodyKey: "alertBodyParentPinSet" as const, params: { childName: child.displayName } }
                   : isBatterySettingOpened
