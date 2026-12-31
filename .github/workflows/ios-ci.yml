@@ -284,13 +284,14 @@ jobs:
           # Its Stop half adds fourteen: what a Stop finds and what is still being set (633 -> 647).
           # Two more for the number of a ring that iOS is still being asked for (647 -> 649).
           # Four for a Stop that names a ring while it is still being set (649 -> 653).
-          # The parent PIN: four cases for the wait after wrong tries (#2081), fifteen for a locked phone (#2024) (653 -> 672).
-          # #1811 follow-up (#1892#7696226355) adds three Lock/Pause command-order, lift-order, fresh-Lock, and failure-readback cases (672 -> 675).
-          # #2248 adds twenty-seven cases for the phone that locks itself again after the parent PIN (675 -> 702).
+          # Eleven for a Stop or a newer ring while an older start still waits (653 -> 664).
+          # The parent PIN: four cases for the wait after wrong tries (#2081), fifteen for a locked phone (#2024) (664 -> 683).
+          # #1811 follow-up (#1892#7696226355) adds three Lock/Pause command-order, lift-order, fresh-Lock, and failure-readback cases (683 -> 686).
+          # #2248 adds twenty-seven cases for the phone that locks itself again after the parent PIN (686 -> 713).
           # The exact count catches a suite that silently stops being discovered.
-          if len(tests) != 702:
-              print(f"macOS test count changed: expected 702, discovered {len(tests)}", file=sys.stderr)
-          if missing or len(tests) != 702:
+          if len(tests) != 713:
+              print(f"macOS test count changed: expected 713, discovered {len(tests)}", file=sys.stderr)
+          if missing or len(tests) != 713:
               print("Discovered macOS test identifiers:", *sorted(tests), sep="\n", file=sys.stderr)
               sys.exit(1)
           print(f"macOS portable tests discovered: {len(tests)}; pairing, signer, rules, strings and #882 wording present")
