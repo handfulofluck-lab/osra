@@ -1,11 +1,19 @@
 # #624: the lock page on a desktop of its own, on a real Windows. The service locks, and a helper that runs as SYSTEM in the
 # session looks at that desktop, types and presses there as a person would. The programs that try to get in the way run as the
 # person at the computer, who is an administrator here: a child's standard account can do less.
-param([string]$MsiPath, [string]$ProbeExe, [string]$LogDir, [ValidateSet('lock-screen', 'lock-help')][string]$Part = 'lock-screen')
+# -RestartWait runs only the restart-wait continuity row (osra#2369; Codex 8098028160, 8099364394): an old -> new update
+# whose msiexec can really answer 3010 while the computer is locked with the page in front, the web filter blocks a test name
+# and SOS goes out; before any restart the same three are checked again. The full lock-page run goes through the else branch,
+# and -Part picks its part ('lock-screen' or 'lock-help').
+param([string]$MsiPath, [string]$ProbeExe, [string]$LogDir, [ValidateSet('lock-screen', 'lock-help')][string]$Part = 'lock-screen', [string]$OldMsiPath = '', [string]$PublishDir = '', [switch]$RestartWait)
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 if ($env:GITHUB_ACTIONS -ne 'true' -or $env:OSRA_WINDOWS_WEB_FILTER_TEST -ne '1') { throw 'It locks the computer and changes accounts. Only on a disposable GitHub runner.' }
 $msi = (Resolve-Path $MsiPath).Path; $probe = (Resolve-Path $ProbeExe).Path
+$oldMsi = if ([string]::IsNullOrWhiteSpace($OldMsiPath)) { '' } else { (Resolve-Path $OldMsiPath).Path }
+if ($RestartWait -and [string]::IsNullOrWhiteSpace($oldMsi)) { throw 'The restart-wait row needs -OldMsiPath (the older MSI it updates from).' }
+if ($RestartWait -and [string]::IsNullOrWhiteSpace($PublishDir)) { throw 'The restart-wait row needs -PublishDir (the published target programs whose builds are compared with the installed ones).' }
+$publish = if ([string]::IsNullOrWhiteSpace($PublishDir)) { '' } else { (Resolve-Path $PublishDir).Path }
 New-Item -ItemType Directory -Force $LogDir | Out-Null; $LogDir = (Resolve-Path $LogDir).Path
 $installDir = "$env:ProgramFiles\OSRA"; $tray = "$installDir\OSRA.exe"; $service = 'OSRA Service'
 $database = "$env:SystemRoot\System32\config\systemprofile\AppData\Local\OSRA\agent.db"
@@ -222,6 +230,52 @@ function Unlock([string]$When) {
     Assert-Ok "${When}: the right PIN leads to the ordinary desktop ($took ms)" ($took -ge 0)
     Assert-Ok "${When}: the page and its helper have ended" (Wait-Until 10 { @(Get-Pages).Count -eq 0 -and @(Get-Helpers).Count -eq 0 })
 }
+# #626 / osra#2369: the builds the installed programs carry — the assembly revision of OSRA.Agent.dll and the FileVersion
+# revision of OSRA.exe and OSRA.Service.exe. 0 = missing or unreadable.
+function Get-ProgramBuilds {
+    param([string]$Directory)
+    $agent = 0; $trayBuild = 0; $serviceBuild = 0
+    $dll = Join-Path $Directory 'OSRA.Agent.dll'
+    if (Test-Path -Path $dll) { try { $agent = [System.Reflection.AssemblyName]::GetAssemblyName($dll).Version.Revision } catch { $agent = 0 } }
+    $trayExe = Join-Path $Directory 'OSRA.exe'
+    if (Test-Path -Path $trayExe) { try { $trayBuild = ([version]([System.Diagnostics.FileVersionInfo]::GetVersionInfo($trayExe).FileVersion)).Revision } catch { $trayBuild = 0 } }
+    $serviceExe = Join-Path $Directory 'OSRA.Service.exe'
+    if (Test-Path -Path $serviceExe) { try { $serviceBuild = ([version]([System.Diagnostics.FileVersionInfo]::GetVersionInfo($serviceExe).FileVersion)).Revision } catch { $serviceBuild = 0 } }
+    return [pscustomobject]@{ Agent = $agent; TrayExe = $trayBuild; ServiceExe = $serviceBuild }
+}
+# Codex 8152030076: on an exit 0 the three installed programs must be the published target builds, not the old ones.
+function Test-TargetBuilds {
+    param($Builds, $Target)
+    return $Builds.Agent -gt 0 -and $Builds.Agent -eq $Target.Agent -and $Builds.TrayExe -eq $Target.TrayExe -and $Builds.ServiceExe -eq $Target.ServiceExe
+}
+# The version in an MSI's name (OSRA-Kids-<version>-<rid>-unsigned.msi), as Build-Msi.ps1 names it.
+function Get-MsiVersionFromName {
+    param([string]$Path)
+    $name = Split-Path -Leaf $Path
+    if ($name -match '^OSRA-Kids-([0-9]+\.[0-9]+\.[0-9]+)-') { return $Matches[1] }
+    return ''
+}
+# --- What Windows answers, through its own DNS client as every program uses it (same as run-windows-web-filter.ps1) ---
+function Resolve-Site([string]$Name) {
+    Clear-DnsClientCache
+    try { return @([Net.Dns]::GetHostAddresses($Name) | ForEach-Object { [string]$_ }) } catch { return @() }
+}
+function Test-Open([string]$Name) { $found = @(Resolve-Site $Name); return $found.Count -gt 0 -and $found -notcontains '0.0.0.0' -and $found -notcontains '::' }
+# The filter answers 0.0.0.0, which Windows passes on to a program as "no address". So the DNS answer itself is read too.
+function Test-Blocked([string]$Name) {
+    if (Test-Open $Name) { return $false }
+    $answer = @(try { Resolve-DnsName $Name -Type A -DnsOnly -ErrorAction Stop | ForEach-Object { $_.PSObject.Properties['IPAddress'] } | Where-Object { $_ } | ForEach-Object Value } catch { })
+    return ($answer -join ',') -eq '0.0.0.0'
+}
+# Codex 8251203616: the installer is only "ended" when the process is really gone — a refused kill or a
+# failed wait is not an ended installer, and the cleanup's removal must stay blocked while it lives.
+function Stop-InstallerBeforeRemoval($Proc, [int]$WaitMs = 30000) {
+    try {
+        $Proc.Kill()
+        $null = $Proc.WaitForExit($WaitMs)
+        return [bool]$Proc.HasExited
+    } catch { return $false }
+}
 
 try {
     do { $digits = '{0:D6}' -f (Get-Random -Maximum 1000000) } while ($digits -in '123456', '654321' -or @($digits.ToCharArray() | Select-Object -Unique).Count -lt 3)
@@ -231,6 +285,254 @@ try {
     Start-ScheduledTask 'osra-test-screen'
     Assert-Ok 'the check itself: the ordinary desktop is in front' ((Ask 'input').input -eq 'Default')
     Assert-TypedLineSelfTest
+
+    if ($RestartWait) {
+        # --- R. An update that asks for a restart: Lock, the web filter and SOS keep working (osra#2369; Codex 8098028160, 8099364394, 8099874972) ---
+        # A direct old -> new MSI update while the lock page is in front, a blocked test name is blocked and SOS goes out.
+        # The real msiexec exit code is recorded first (OSRA.exe is started during the update, as a person opening it would).
+        # Only on 3010 are Lock, filter and SOS asserted again before any restart; exit 0 prints the 3010 row as outstanding
+        # for the laptop; any other exit is an error. Cleanup wraps the whole row from before the older install to the end:
+        # it tracks whether the older (then the newer) package was installed and whether a Lock was issued, tries each
+        # applicable cleanup step independently (an unlock error cannot skip the removal), keeps the original failure and
+        # reports a cleanup failure as its own row. The updater-state part (persisted waiting build + waiting_for_restart in
+        # the fake API) is not shown by this direct-MSI run and stays open for the laptop.
+        $oldInstalled = $false; $lockIssued = $false; $installedMsi = ''
+        $unlocked = $null; $pageGone = $null; $removalExit = $null
+        $rowFailure = $null
+        $sampler = $null; $samplesFile = $null; $updateProc = $null
+        try {
+            $blocked = 'example.org'; $open = 'example.com'
+            Set-Content $commands '[]' -Encoding ascii
+            # This runner answers for OSRA's server, with a certificate that only this runner trusts.
+            $certificate = New-SelfSignedCertificate -DnsName 'api.osratech.com' -CertStoreLocation 'Cert:\LocalMachine\My' -NotAfter (Get-Date).AddDays(1)
+            $trusted = [Security.Cryptography.X509Certificates.X509Store]::new('Root', 'LocalMachine'); $trusted.Open('ReadWrite')
+            $trusted.Add([Security.Cryptography.X509Certificates.X509Certificate2]::new($certificate.RawData)); $trusted.Close()
+            Add-Content $hosts "`r`n127.0.0.1 api.osratech.com`r`n::1 api.osratech.com"; Clear-DnsClientCache
+            $api = Start-Process $probe @('api', $certificate.Thumbprint, "`"$commands`"") -PassThru -NoNewWindow -RedirectStandardOutput "$LogDir\api.out.txt" -RedirectStandardError "$LogDir\api.err.txt"
+            New-Item -ItemType Directory -Force (Split-Path $database), (Split-Path "$env:LOCALAPPDATA\OSRA\agent.db") | Out-Null
+            & $probe $database 'ci-screen' $blocked $open; if ($LASTEXITCODE) { throw 'The rules were not written' }
+            & $probe "$env:LOCALAPPDATA\OSRA\agent.db" 'ci-screen' $blocked $open; if ($LASTEXITCODE) { throw "The tray's rules were not written" }
+
+            $oldInstall = Start-Process msiexec.exe -ArgumentList '/i', "`"$oldMsi`"", '/qn', '/norestart', '/l*v', "`"$LogDir\restart-wait-old.log`"" -PassThru -Wait
+            if ($oldInstall.ExitCode -ne 0) { throw "The older MSI installation ended with $($oldInstall.ExitCode)" }
+            $oldInstalled = $true; $installedMsi = $oldMsi
+            Stop-Service $service
+            $salt = [byte[]]::new(16); [Security.Cryptography.RandomNumberGenerator]::Fill($salt)
+            $hash = [Security.Cryptography.Rfc2898DeriveBytes]::Pbkdf2($digits, $salt, 120000, [Security.Cryptography.HashAlgorithmName]::SHA256, 32)
+            @{ deviceJwt = 'ci-made-up'; deviceId = 'ci-device'; childId = 'ci-child'; hmacSecret = 'ci-made-up'; localEnrollmentId = 'ci-screen'
+                parentPin = "pbkdf2`$120000`$$([Convert]::ToBase64String($salt))`$$([Convert]::ToBase64String($hash))" } | ConvertTo-Json | Set-Content $pairing -Encoding utf8
+            Start-Service $service
+            $oldBuilds = Get-ProgramBuilds -Directory $installDir
+            $targetBuilds = Get-ProgramBuilds -Directory $publish
+            $targetVersion = Get-MsiVersionFromName $msi
+            $oldVersion = Get-MsiVersionFromName $oldMsi
+            Write-Output "RESTART WAIT ROW: installed old builds agent $($oldBuilds.Agent) / OSRA.exe $($oldBuilds.TrayExe) / OSRA.Service.exe $($oldBuilds.ServiceExe) (MSI $oldVersion); published target builds agent $($targetBuilds.Agent) / OSRA.exe $($targetBuilds.TrayExe) / OSRA.Service.exe $($targetBuilds.ServiceExe) (MSI $targetVersion)"
+            # The row only means something when the two programs really differ (Codex 8099694761). A build that cannot be read
+            # is 0 and fails; the target must be newer than the installed old build in all three programs. Control case: the
+            # same payload under two MSI versions (this draft's own workflow builds both from one publish) must fail here,
+            # before the update, and the older package is still removed by the cleanup. Mutant for the control: read only
+            # the MSI version from the names.
+            $distinct = $oldBuilds.Agent -gt 0 -and $oldBuilds.TrayExe -gt 0 -and $oldBuilds.ServiceExe -gt 0 -and
+                $targetBuilds.Agent -gt $oldBuilds.Agent -and $targetBuilds.TrayExe -gt $oldBuilds.TrayExe -and $targetBuilds.ServiceExe -gt $oldBuilds.ServiceExe
+            Assert-Ok "restart-wait: the installed old programs and the published target programs are readable and the target is newer in all three (old $($oldBuilds.Agent)/$($oldBuilds.TrayExe)/$($oldBuilds.ServiceExe), target $($targetBuilds.Agent)/$($targetBuilds.TrayExe)/$($targetBuilds.ServiceExe))" $distinct
+            if (-not $distinct) { throw "restart-wait: the installed old and published target builds are the same or unreadable (old $($oldBuilds.Agent)/$($oldBuilds.TrayExe)/$($oldBuilds.ServiceExe), target $($targetBuilds.Agent)/$($targetBuilds.TrayExe)/$($targetBuilds.ServiceExe)); the row fails before the update (control case for identical payloads under two MSI versions)" }
+            Assert-Ok 'restart-wait: the service starts the tray with the older version' (Wait-Until 60 { @(Get-Programs 'OSRA.exe' '').Count -ge 1 })
+            Assert-Ok 'restart-wait: the web filter blocks the test name before the update' (Wait-Until 90 { Test-Blocked $blocked })
+            Assert-Ok 'restart-wait: the allowed test name resolves before the update' (Test-Open $open)
+            $lock = Send-Command 'lock'; $lockIssued = $true
+            Assert-Ok 'restart-wait: the phone locks, and gets its confirmation before the update' (Wait-Receipt $lock 'ok')
+            Assert-Page 'restart-wait: before the update' 10
+            $alerts = Get-Alerts '"sos"'; $null = Ask 'type 100 10+7A'; $sosAt = [Diagnostics.Stopwatch]::StartNew()
+            Assert-Ok 'restart-wait: an SOS goes out before the update' (Wait-Until 20 { (Get-Alerts '"sos"') -gt $alerts })
+            Start-Sleep 3; Assert-Ok 'restart-wait: and it is one' ((Get-Alerts '"sos"') -eq $alerts + 1)
+
+            # Codex 8152030076: the page is watched from just before msiexec starts until it is seen in front again. The
+            # sampler looks on its own every ~250 ms, so the tray's launch attempts and the blocking WaitForExit cannot hide
+            # a gap; the report gives the longest observed absence and the largest unsampled interval, and says unknown
+            # (not a measured zero) when no sample was answered. Mutant: sample only in the main loop.
+            $samplesFile = "$LogDir\restart-wait-page-samples.txt"; Remove-Item -Path $samplesFile, "$samplesFile.stop" -ErrorAction SilentlyContinue
+            $sampler = Start-Job -ArgumentList $pipeName, $samplesFile -ScriptBlock {
+                param($pipeName, $samplesFile)
+                while (-not (Test-Path -Path "$samplesFile.stop")) {
+                    $t = [DateTime]::UtcNow.Ticks; $answered = 0; $ok = 0
+                    try {
+                        $pipe = [IO.Pipes.NamedPipeClientStream]::new('.', $pipeName, 'InOut')
+                        try {
+                            $pipe.Connect(2000)
+                            $writer = [IO.StreamWriter]::new($pipe); $writer.AutoFlush = $true; $writer.WriteLine('look')
+                            $look = [IO.StreamReader]::new($pipe).ReadLine() | ConvertFrom-Json
+                        } finally { $pipe.Dispose() }
+                        $answered = 1
+                        $front = @($look.windows | Where-Object front)
+                        if ($look.input -like 'osra-*' -and $front.Count -eq 1 -and $front[0].program -eq 'OSRA' -and @($front[0].fields).Count -eq 1) { $ok = 1 }
+                    } catch { }
+                    Add-Content -Path $samplesFile -Value "$t,$answered,$ok" -Encoding ascii
+                    Start-Sleep -Milliseconds 250
+                }
+            }
+            $updateStart = [DateTime]::UtcNow.Ticks
+            $updateProc = Start-Process msiexec.exe -ArgumentList @('/i', "`"$msi`"", '/qn', '/norestart', '/l*v', "`"$LogDir\restart-wait-update.log`"") -PassThru -WindowStyle Hidden
+            $attempts = 0; $deadline = (Get-Date).AddSeconds(180)
+            while (-not $updateProc.HasExited -and (Get-Date) -lt $deadline -and $attempts -lt 12) {
+                if (Test-Path -Path $tray) { try { $attempts++; $started.Add((Start-Process -FilePath $tray -PassThru)) } catch { } }
+                Start-Sleep -Milliseconds 250
+            }
+            if (-not $updateProc.HasExited) { $null = $updateProc.WaitForExit(180000) }
+            $updateElapsed = [Math]::Round(([DateTime]::UtcNow.Ticks - $updateStart) / 1e7, 1)
+            $stillRunning = -not $updateProc.HasExited
+            $updateCode = if ($stillRunning) { $null } else { $updateProc.ExitCode }
+            $afterBuilds = Get-ProgramBuilds -Directory $installDir
+            $svcNow = Get-Service $service -ErrorAction SilentlyContinue
+            $svcStatus = if ($svcNow) { [string]$svcNow.Status } else { 'absent' }
+            Write-Output "RESTART WAIT ROW: msiexec update exit $updateCode; OSRA.exe starts during it $attempts; installed builds after it agent $($afterBuilds.Agent) / OSRA.exe $($afterBuilds.TrayExe) / OSRA.Service.exe $($afterBuilds.ServiceExe); service $svcStatus"
+            # Stops the sampler and returns one report line: the longest observed absence of the page and the largest
+            # unsampled interval, from the start of msiexec until $Until (the moment the page was seen again, or the end
+            # of a timeout). The boundaries count as the page seen (Assert-Page passed just before msiexec). No answered
+            # sample is unknown, never a measured zero; a recovery that was not seen again is reported as open.
+            $finishGap = {
+                param([long]$Until, [bool]$Recovered)
+                Set-Content -Path "$samplesFile.stop" -Value '1' -Encoding ascii
+                $null = Wait-Job -Job $sampler -Timeout 15
+                Remove-Job -Job $sampler -Force -ErrorAction SilentlyContinue
+                $rows = @(Get-Content -Path $samplesFile -ErrorAction SilentlyContinue | Where-Object { $_ } | ForEach-Object {
+                    $p = $_ -split ','
+                    if ($p.Count -eq 3) { [pscustomobject]@{ t = [long]$p[0]; answered = $p[1] -eq '1'; ok = $p[2] -eq '1' } }
+                })
+                # Codex 8251203616: samples after the cutoff do not count for this report.
+                $rows = @($rows | Where-Object { $_ -and $_.t -le $Until })
+                $answered = @($rows | Where-Object answered)
+                if ($answered.Count -eq 0) {
+                    return 'RESTART WAIT ROW: page gap from the start of msiexec until the page was seen again: longest observed absence unknown, largest unsampled interval unknown (no sample was answered)'
+                }
+                $anchors = [System.Collections.Generic.List[object]]::new()
+                $anchors.Add([pscustomobject]@{ t = $updateStart; ok = $true })
+                foreach ($r in $answered) { if ($r.t -gt $anchors[$anchors.Count - 1].t) { $anchors.Add([pscustomobject]@{ t = $r.t; ok = [bool]$r.ok }) } }
+                if ($Until -gt $anchors[$anchors.Count - 1].t) { $anchors.Add([pscustomobject]@{ t = $Until; ok = $Recovered }) }
+                $unsampled = 0.0
+                for ($i = 1; $i -lt $anchors.Count; $i++) {
+                    $step = ($anchors[$i].t - $anchors[$i - 1].t) / 1e7
+                    if ($step -gt $unsampled) { $unsampled = $step }
+                }
+                $lastOk = $anchors[0].t; $absence = 0.0; $missed = $false; $firstMiss = 0L
+                for ($i = 1; $i -lt $anchors.Count; $i++) {
+                    if ($anchors[$i].ok) {
+                        if ($missed) {
+                            $span = ($anchors[$i].t - $lastOk) / 1e7
+                            if ($span -gt $absence) { $absence = $span }
+                        }
+                        $lastOk = $anchors[$i].t; $missed = $false
+                    } else {
+                        if (-not $missed) { $firstMiss = $anchors[$i].t }
+                        $missed = $true
+                    }
+                }
+                $absenceText = "$([Math]::Round($absence, 1)) s measured"
+                if ($missed) {
+                    # Codex 8251203616: the page never came back, so the absence is OPEN — after only misses a closed
+                    # "0 s measured" would be a lie. The open interval is reported on its own, with the lower bound
+                    # from the first miss until the cutoff; a closed absence measured before it stays beside it.
+                    $openLower = ($Until - $firstMiss) / 1e7
+                    $openText = "OPEN: the page was still not seen again at the cutoff, not seen for at least $([Math]::Round($openLower, 1)) s (from the first miss)"
+                    $absenceText = if ($absence -gt 0) { "$([Math]::Round($absence, 1)) s measured before that; $openText" } else { $openText }
+                }
+                return "RESTART WAIT ROW: page gap from the start of msiexec until the page was seen again: longest observed absence $absenceText, largest unsampled interval $([Math]::Round($unsampled, 1)) s ($($answered.Count) samples answered, recovery seen: $Recovered)"
+            }
+            # Ahmed 8151891220 point 1: the same three questions after the update, under their own names.
+            $assertStillWorking = {
+                param([string]$When)
+                Assert-Ok "restart-wait: ${When}: the blocked test name is still blocked" (Wait-Until 90 { Test-Blocked $blocked })
+                Assert-Ok "restart-wait: ${When}: the allowed test name still resolves" (Test-Open $open)
+                while ($sosAt.Elapsed.TotalSeconds -lt 65) { Start-Sleep 1 } # within a minute the service takes two for one
+                $alerts = Get-Alerts '"sos"'; $null = Ask 'type 100 10+7A'
+                Assert-Ok "restart-wait: ${When}: meanwhile an SOS still goes out" (Wait-Until 20 { (Get-Alerts '"sos"') -gt $alerts })
+                Start-Sleep 3; Assert-Ok "restart-wait: ${When}: and it is one" ((Get-Alerts '"sos"') -eq $alerts + 1)
+            }
+            # Control for the blocked-removal path (Codex 8251203616): an installer whose kill is refused and
+            # which never exits must read as not ended, so the cleanup's removal stays blocked.
+            $unkillable = [pscustomobject]@{ HasExited = $false }
+            $unkillable | Add-Member -MemberType ScriptMethod -Name Kill -Value { throw 'refused (control)' }
+            $unkillable | Add-Member -MemberType ScriptMethod -Name WaitForExit -Value { param($ms) return $false }
+            Assert-Ok 'restart-wait: the check itself: an unkillable installer reads as not ended, so a removal beside it is blocked' (-not (Stop-InstallerBeforeRemoval -Proc $unkillable -WaitMs 1))
+            if ($stillRunning) {
+                # Ahmed 8151891220 point 3 + Codex 8251203616: name the case, end the installer before the cleanup's
+                # removal, and PROVE it ended — a refused kill or a failed wait blocks the removal and keeps the
+                # original elapsed timeout as the row's failure (the cleanup adds its own rows beside it).
+                $installerEnded = Stop-InstallerBeforeRemoval -Proc $updateProc
+                Write-Output (& $finishGap ([DateTime]::UtcNow.Ticks) $false)
+                if ($installerEnded) {
+                    throw "restart-wait: msiexec update is still running after the waits (elapsed $updateElapsed s; 12 launch attempts then a 180 s wait); it was ended before the removal; log: $LogDir\restart-wait-update.log"
+                }
+                throw "restart-wait: msiexec update is still running after the waits (elapsed $updateElapsed s; 12 launch attempts then a 180 s wait); ending it FAILED (the kill was refused or it did not exit within 30 s), so the cleanup's removal is BLOCKED while the installer lives; log: $LogDir\restart-wait-update.log"
+            }
+            if ($updateCode -in 0, 3010) { $installedMsi = $msi } # the update took the new package (0 installed, 3010 waiting for the restart)
+            if ($updateCode -eq 3010) {
+                $recover = [Diagnostics.Stopwatch]::StartNew(); $back = Wait-Until 10 { Test-Page }; $tEnd = [DateTime]::UtcNow.Ticks
+                Assert-Ok "restart-wait: while the restart waits: the lock page is in front on its own desktop ($([Math]::Round($recover.Elapsed.TotalSeconds, 1)) seconds)" $back
+                Write-Output (& $finishGap $tEnd $back)
+                & $assertStillWorking 'while the restart waits'
+                Write-Output "RESTART WAIT ROW: the real 3010 proof ran (exit 3010; old builds $($oldBuilds.Agent)/$($oldBuilds.TrayExe)/$($oldBuilds.ServiceExe), target MSI version $targetVersion / builds $($targetBuilds.Agent)/$($targetBuilds.TrayExe)/$($targetBuilds.ServiceExe), installed after it $($afterBuilds.Agent)/$($afterBuilds.TrayExe)/$($afterBuilds.ServiceExe))"
+            }
+            elseif ($updateCode -eq 0) {
+                Write-Output 'RESTART WAIT ROW: msiexec returned 0, no restart was asked — the 3010 row is OUTSTANDING FOR THE LAPTOP (not a pass)'
+                # Codex 8152030076: on 0 the three installed programs must be the published target builds (a no-op
+                # installer returning 0 could leave the old ones in place and pass the behaviour checks). Negative
+                # control: one old build beside two new ones must be refused by the same check. The 3010 branch keeps
+                # its own rows: there, files may still await the restart.
+                $staleControl = [pscustomobject]@{ Agent = $targetBuilds.Agent; TrayExe = $oldBuilds.TrayExe; ServiceExe = $targetBuilds.ServiceExe }
+                Assert-Ok 'restart-wait: the check itself: one old program beside two new ones is not the target builds' (-not (Test-TargetBuilds $staleControl $targetBuilds))
+                Assert-Ok "restart-wait: after an update without a restart: the installed programs are the published target builds (installed agent $($afterBuilds.Agent) / OSRA.exe $($afterBuilds.TrayExe) / OSRA.Service.exe $($afterBuilds.ServiceExe); target $($targetBuilds.Agent)/$($targetBuilds.TrayExe)/$($targetBuilds.ServiceExe))" (Test-TargetBuilds $afterBuilds $targetBuilds)
+                $recover = [Diagnostics.Stopwatch]::StartNew(); $back = Wait-Until 10 { Test-Page }; $tEnd = [DateTime]::UtcNow.Ticks
+                Assert-Ok "restart-wait: after an update without a restart: the lock page is in front on its own desktop ($([Math]::Round($recover.Elapsed.TotalSeconds, 1)) seconds)" $back
+                Write-Output (& $finishGap $tEnd $back)
+                & $assertStillWorking 'after an update without a restart'
+            }
+            else {
+                Write-Output (& $finishGap ([DateTime]::UtcNow.Ticks) $false)
+                throw "restart-wait: msiexec update exited $updateCode (neither 0 nor 3010); log: $LogDir\restart-wait-update.log"
+            }
+        }
+        catch { $rowFailure = $_ }
+        finally {
+            # Codex 8251203616: the sampler's cleanup runs here too, so an earlier throw cannot strand the job
+            # ($finishGap already stopped it on the paths that reached it; stopping twice is harmless).
+            if ($sampler) {
+                if ($samplesFile) { Set-Content -Path "$samplesFile.stop" -Value '1' -Encoding ascii -ErrorAction SilentlyContinue }
+                $null = Wait-Job -Job $sampler -Timeout 15 -ErrorAction SilentlyContinue
+                Remove-Job -Job $sampler -Force -ErrorAction SilentlyContinue
+            }
+            # Cleanup on every exit, each applicable step on its own so one failure cannot skip the next; the original
+            # failure is kept and a cleanup failure is its own row (Codex 8099874972). Mutants: cleanup only after the
+            # update; one try around all steps (an unlock error skips the removal); printing the result without asserting;
+            # a page that does not go away must fail the row even after an otherwise good run (control case: force
+            # $pageGone to $false).
+            if ($lockIssued) {
+                try { $unlock = Send-Command 'unlock'; $unlocked = Wait-Receipt $unlock 'ok' } catch { $unlocked = $false }
+                Assert-Ok 'restart-wait cleanup: the unlock is confirmed' ([bool]$unlocked)
+                try { $pageGone = Wait-Until 10 { @(Get-Pages).Count -eq 0 } } catch { $pageGone = $false }
+                Assert-Ok 'restart-wait cleanup: the lock page is gone after the unlock' ([bool]$pageGone)
+            }
+            if (-not [string]::IsNullOrEmpty($installedMsi)) {
+                # Codex 8251203616: no removal beside a living installer. HasExited is proven here, live; a refused
+                # kill or a failed wait leaves the removal blocked, as its own red row beside the original failure.
+                $installerAlive = $false
+                if ($updateProc) { try { $installerAlive = -not $updateProc.HasExited } catch { $installerAlive = $true } }
+                if ($installerAlive) {
+                    $removalExit = 'blocked (the installer is still running)'
+                    Assert-Ok 'restart-wait cleanup: the removal is blocked while the installer still runs (kill refused or the wait failed)' $false
+                } else {
+                    try {
+                        $remove = Start-Process msiexec.exe -ArgumentList '/x', "`"$installedMsi`"", '/qn', '/norestart' -PassThru -Wait
+                        $removalExit = $remove.ExitCode
+                    }
+                    catch { $removalExit = 'error' }
+                    Assert-Ok "restart-wait cleanup: the installed package is removed (exit $removalExit)" ($removalExit -in 0, 3010)
+                }
+            }
+            Write-Output "RESTART WAIT ROW cleanup: older installed $oldInstalled, lock issued $lockIssued, unlock confirmed $unlocked, page gone $pageGone, installed package '$(if ($installedMsi) { Split-Path -Leaf $installedMsi } else { 'none' })' removal exit $removalExit"
+            Write-Output 'RESTART WAIT ROW: updater state (persisted waiting build and waiting_for_restart in the fake API before a reboot) is not shown by this direct-MSI row — open for the laptop'
+        }
+        if ($rowFailure) { throw $rowFailure }
+    } else {
 
     # This runner answers for OSRA's server, with a certificate that only this runner trusts.
     Set-Content $commands '[]' -Encoding ascii
@@ -850,6 +1152,7 @@ try {
     & $probe more $database 'ci-screen' 15 0; if ($LASTEXITCODE) { throw 'The extra time was not written' }
     Assert-Ok 'with extra time from a parent the ordinary desktop is back by itself' ((Wait-Until 90 { @(Get-Pages).Count -eq 0 -and @(Get-Helpers).Count -eq 0 }) -and (Ask 'input').input -eq 'Default')
     }
+    }
 }
 finally {
     [IO.File]::WriteAllBytes($hosts, $hostsBefore)
@@ -860,4 +1163,4 @@ finally {
     if ($failures.Count) { Get-Content "$LogDir\screen-events.txt" -Tail 120 }
 }
 if ($failures.Count) { throw "$($failures.Count) rows failed:`n$($failures -join "`n")" }
-Write-Host 'Lock screen test finished.'
+if ($RestartWait) { Write-Host 'Restart-wait row finished.' } else { Write-Host 'Lock screen test finished.' }

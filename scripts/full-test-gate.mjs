@@ -631,7 +631,7 @@ function selftest() {
   const removed = structuredClone(table); delete removed[W].jobs["web-filter"];
   cases.push(
     ["the table equals the Windows workflow", found(W, wf), "clean"],
-    ["a matrix part taken out of the workflow", found(W, swap(wf, "part: [web-filter, tray, lock-screen, lock-help]", "part: [web-filter, tray]")), "found"],
+    ["a matrix part taken out of the workflow", found(W, swap(wf, "part: [web-filter, tray, lock-screen, lock-help, restart-wait]", "part: [web-filter, tray]")), "found"],
     ["a job taken out of the table", found(W, wf, removed[W]), "found"],
     ["an `if` that switches a job off", found(W, swap(wf, "  web-filter:\n", "  web-filter:\n    if: false\n")), "found"],
     ["a scope pattern that was narrowed", found(I, swap(ios, "'^apps/child-ios/|", "'^apps/child-ios/Sources/|")), "found"],
@@ -652,7 +652,7 @@ function selftest() {
     ["a job gets another shown name, in both files", less(W, swap(wf, job11, `${job11}    name: Windows\n`), edit(W, (e) => { e.jobs["windows-11"].names = e.jobs["windows-11"].names.map((n) => n.replace("windows-11 ", "Windows ")); })), "red"],
     ["the name stays, a new condition skips the job, in both files", less(W, swap(wf, job11, `${job11}    if: github.event_name == 'push'\n`), edit(W, (e) => { e.jobs["windows-11"].if = "github.event_name == 'push'"; })), "red"],
     ["a job is called main-only in the table alone", less(A, and, edit(A, (e) => { e.jobs["child-android-emulator"].need = "main"; })), "red"],
-    ["a matrix value goes, in both files", less(W, swap(wf, "part: [web-filter, tray, lock-screen, lock-help]", "part: [web-filter, tray, lock-screen]"), edit(W, (e) => { e.jobs["web-filter"].names.pop(); })), "red"],
+    ["a matrix value goes, in both files", less(W, swap(wf, "part: [web-filter, tray, lock-screen, lock-help, restart-wait]", "part: [web-filter, tray, lock-screen, lock-help]"), edit(W, (e) => { e.jobs["web-filter"].names.pop(); })), "red"],
     ["a step goes", less(W, swap(wf, "      - name: Test the release signing script with a made-up helper\n        shell: pwsh\n        run: ../../scripts/windows-release/test-sign-msi.ps1\n", "")), "red"],
     ["a step may fail now", less(W, swap(wf, "      - name: Install WiX v5 CLI\n", "      - name: Install WiX v5 CLI\n        continue-on-error: true\n")), "red"],
     ["a job may fail now", less(W, swap(wf, job11, `${job11}    continue-on-error: true\n`)), "red"],
