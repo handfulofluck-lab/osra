@@ -226,6 +226,7 @@ fun ChildHomeScreen(
     val spaces = OsraTokens.spaces
     val fontScale = LocalDensity.current.fontScale
     val sosStaysInView = fontScale >= LARGE_TEXT_SCALE
+    val page = rememberScrollState()
 
     var activeTab by remember { mutableStateOf(ChildHomeTab.TODAY) }
     var showTransparencyDialog by remember { mutableStateOf(false) }
@@ -272,7 +273,7 @@ fun ChildHomeScreen(
                 Column(
                     modifier = Modifier
                         .fillMaxSize()
-                        .verticalScroll(rememberScrollState())
+                        .verticalScroll(page)
                         .padding(horizontal = spaces.lg, vertical = spaces.lg),
                     verticalArrangement = Arrangement.spacedBy(spaces.lg),
                 ) {
@@ -317,8 +318,9 @@ fun ChildHomeScreen(
             }
 
             // With large text the page is several screens long, so SOS leaves the page and stays above the tabs.
+            // A swipe that begins there still scrolls the page.
             if (sosStaysInView && activeTab == ChildHomeTab.TODAY) {
-                Column(modifier = Modifier.padding(horizontal = spaces.lg, vertical = spaces.sm)) {
+                Column(modifier = Modifier.swipeScrolls(page).padding(horizontal = spaces.lg, vertical = spaces.sm)) {
                     PinnedSosRow(label = copy.sendSosLabel, name = copy.sendSosName, shape = controlShape, onClick = onSendSos)
                 }
             }
