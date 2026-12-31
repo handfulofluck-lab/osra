@@ -398,6 +398,15 @@ function Assert-OnlyTheService([string]$When) {
     Assert-Ok "${When}: only SYSTEM and administrators are on its list ($who)" ($who -eq 'S-1-5-18, S-1-5-32-544' -and $acl.AreAccessRulesProtected)
     Assert-Ok "${When}: an administrator can read it, and it is unchanged" ((Get-FileHash $pairing).Hash -eq $pairingHash)
 }
+# The day's use lies in the service's own store, which isn't encrypted, so its place has to keep other accounts out (osra#635, box 7).
+function Assert-StoreIsClosed([string]$When) {
+    $folder = Split-Path $database; $files = @(Get-ChildItem $folder -File -Force | Where-Object Name -notlike '*-journal')
+    $answers = @(Test-AsChild "`$null = [IO.Directory]::GetFiles('$folder')") + @($files | ForEach-Object { Test-AsChild "[IO.File]::Open('$($_.FullName)', 'Open', 'Read', 'ReadWrite').Dispose()" })
+    Assert-Ok "${When}: a standard account can neither list nor read the service's store: $(@('the folder') + $files.Name -join ', ') ($($answers -join ', '))" ($files.Name -contains 'agent.db' -and @($answers | Where-Object { $_ -ne 'refused' }).Count -eq 0)
+    foreach ($item in @(Get-Item $folder) + $files) { Write-Host "  $($item.Name): $(@((Get-Acl $item.FullName).Access | ForEach-Object { "$($_.IdentityReference) $($_.FileSystemRights)" }) -join '; ')" }
+    try { [IO.File]::Open($database, 'Open', 'Read', 'ReadWrite').Dispose(); $read = 'yes' } catch { $read = $_.Exception.GetType().Name }
+    Write-Host "NOTE: an administrator reads the store: $read"
+}
 $silence = "OSRA Kids isn't answering. Wait a minute, then try again. If that doesn't help, restart the computer."
 $pairing = "$installDir\agent.config.json"; $copy = "$installDir\agent.config.copy.json"; $locks = "$env:ProgramData\OSRA\restrictions.json"; $hosts = "$env:SystemRoot\System32\drivers\etc\hosts"
 $hostsBefore = [IO.File]::ReadAllBytes($hosts); $zone = tzutil.exe /g
@@ -479,6 +488,7 @@ try {
 
     # Mutants: protect only a new file; let the update write or delete it.
     Assert-OnlyTheService 'after the update'
+    Assert-StoreIsClosed 'after the update'
     # Mutant: leave it there.
     Assert-Ok "the account's folder has no store any more" (Wait-Until 30 { -not (Test-Path $accountData) })
     # A parent's lock, as the service keeps it, and the PIN from before the update.
