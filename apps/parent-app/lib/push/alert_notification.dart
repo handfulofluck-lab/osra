@@ -198,7 +198,14 @@ const kInformationRingsFor = Duration(hours: 24);
 /// osra#2088: the alerts that only inform, with nothing for a parent to do. This is the one list: an alert that is
 /// not named here rings however old it is, so a new type can't go silent by accident. Blocked apps and sites are
 /// left out because a child's open request comes in the same categories.
-const kOnlyInforms = {'screen_time_exceeded', 'geofence', 'app_first_used', 'device_restarted', 'ring'};
+const kOnlyInforms = {
+  'screen_time_exceeded',
+  'geofence',
+  'install_request', // "New app installed": nothing waits for an answer
+  'app_first_used',
+  'device_restarted',
+  'ring',
+};
 
 /// The same for protection messages (category `tamper`), by `metadata.type`: good news only.
 const kProtectionOnlyInforms = {'setup_complete', 'replaced', 'location_restored', 'accessibility_restored'};

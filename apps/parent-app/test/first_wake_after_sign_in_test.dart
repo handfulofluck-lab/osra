@@ -550,7 +550,9 @@ void main() {
             serverNow: now,
           ).toShow.isNotEmpty;
 
-      const informs = {'screen_time_exceeded', 'geofence', 'app_first_used', 'device_restarted', 'ring'};
+      const informs = {
+        'screen_time_exceeded', 'geofence', 'install_request', 'app_first_used', 'device_restarted', 'ring',
+      };
       for (final category in {
         ...serverAlertCategories,
         ...kNotificationCategories,
@@ -598,6 +600,19 @@ void main() {
         });
         expect(planNotifications(alerts: [alert], alreadyShown: const {}, serverNow: now).toShow, hasLength(1));
       });
+    });
+
+    // A parent whose phone was off for a day. Mutants: hold every old alert back; write no note.
+    test('a 30 hour old message alert and an unknown type ring once and not a second time', () async {
+      await signIn();
+      server.now = server.now.add(const Duration(minutes: 1));
+      server
+        ..alert('message', category: 'social_concern', severity: 'info', at: server.now)
+        ..alert('unknown', category: 'not_known_yet', severity: 'info', at: server.now)
+        ..alert('installed', category: 'install_request', severity: 'info', at: server.now);
+      server.now = server.now.add(const Duration(hours: 30));
+      expect(await ring(), unorderedEquals(['message', 'unknown']));
+      expect(await ring(), isEmpty);
     });
 
     // Mutant: take the alert's own time for a group.
