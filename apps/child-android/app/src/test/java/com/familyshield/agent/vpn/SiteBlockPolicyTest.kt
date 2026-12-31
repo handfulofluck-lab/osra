@@ -6,6 +6,7 @@ import com.familyshield.agent.network.dto.WebFilterRuleDto
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import java.io.File
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -96,5 +97,41 @@ class SiteBlockPolicyTest {
         assertFalse(SiteBlockPolicy.mayCoverPage(lockActive = true, ringing = false, sosShowing = false))
         assertFalse(SiteBlockPolicy.mayCoverPage(lockActive = false, ringing = true, sosShowing = false))
         assertFalse(SiteBlockPolicy.mayCoverPage(lockActive = false, ringing = false, sosShowing = true))
+    }
+
+    private fun source(relative: String): String {
+        val root = listOf(File("src/main/java"), File("app/src/main/java")).first(File::exists)
+        return root.resolve(relative).readText()
+    }
+
+    @Test
+    fun `wiring — the hook, the guard, the activity and the manifest stay inside way A`() {
+        val service = source("com/familyshield/agent/services/AccessibilityMonitorService.kt")
+        val hook = service.substringAfter("searches.onAddressRead = { _, address ->").substringBefore("searches.onForegroundPageRead")
+        assertTrue("the path guard still runs first and unchanged", hook.contains("when (urlGuard.check(address))") && hook.contains("performGlobalAction(GLOBAL_ACTION_BACK)"))
+        val noneBranch = hook.substringAfter("com.familyshield.agent.vpn.UrlCategoryGuard.Action.NONE ->").substringBefore("com.familyshield.agent.vpn.UrlCategoryGuard.Action.BACK ->")
+        assertTrue("only when no path rule matched is the blocked-site check run, on the same address text (no new reading)",
+            noneBranch.contains("when (siteBlockGuard.check(address))"))
+        assertTrue("a first hit brings the block page to the front", noneBranch.contains("SiteBlockGuard.Action.SHOW_PAGE -> {") && noneBranch.contains("showSiteBlockPage()"))
+        assertTrue("a repeat sends the phone Home first (the path guard's retry care)",
+            noneBranch.substringAfter("HOME_AND_SHOW_PAGE -> {").substringBefore("}").let { it.contains("performGlobalAction(GLOBAL_ACTION_HOME)") && it.contains("showSiteBlockPage()") })
+        assertTrue("the read stops once the page was answered", noneBranch.contains("-> false"))
+        val show = service.substringAfter("private fun showSiteBlockPage() {").substringBefore("private fun showPageBlockedToast()")
+        assertTrue("the page is raised as its own task", show.contains("SiteBlockActivity::class.java") && show.contains("FLAG_ACTIVITY_NEW_TASK"))
+        val guard = source("com/familyshield/agent/vpn/SiteBlockGuard.kt")
+        assertTrue("nothing while protection is paused (ADR-0008 3)", guard.contains("if (consent.isPaused()) return Action.NONE"))
+        assertTrue("never over SOS, a Ring or a Lock", guard.contains("SiteBlockPolicy.mayCoverPage(") && guard.contains("LockState.isActive(context)") && guard.contains("Ringer.isRinging") && guard.contains("SosActivity.isShowing"))
+        assertTrue("the decision and its retry window are the pure policy's", guard.contains("SiteBlockPolicy.decide(address, rules.cachedRules(), lastRule, lastAtMs, nowMs)"))
+        assertTrue("the guard reports nothing to the parent and uploads nothing", !guard.contains("api.") && !guard.contains("postInternalAlert"))
+        val activity = source("com/familyshield/agent/vpn/SiteBlockActivity.kt")
+        val strings = Regex("R\\.string\\.([A-Za-z0-9_]+)").findAll(activity).map { it.groupValues[1] }.toSet()
+        assertEquals("no new copy: the page shows the existing localized site_page_blocked string only", setOf("site_page_blocked"), strings)
+        assertTrue("back does not return to the blocked page behind", activity.contains("onBackPressedDispatcher.addCallback") && activity.contains("override fun handleOnBackPressed()"))
+        assertTrue("the page lifts when protection is paused or ended while it is up", activity.contains("consentState()") && activity.contains("if (paused) finish()"))
+        val manifest = listOf(File("src/main/AndroidManifest.xml"), File("app/src/main/AndroidManifest.xml")).first(File::exists).readText()
+        val decl = manifest.substringAfter("<activity android:name=\".vpn.SiteBlockActivity\"").substringBefore("/>")
+        assertTrue("its own task, not exported, no recents entry", decl.contains("android:exported=\"false\"") && decl.contains("android:launchMode=\"singleTask\"") && decl.contains("android:excludeFromRecents=\"true\"") && decl.contains("android:taskAffinity=\"\""))
+        val stringsXml = (listOf(File("src/main/res/values/strings.xml"), File("app/src/main/res/values/strings.xml")).first(File::exists)).readText()
+        assertTrue("the string exists in English and the page adds none", stringsXml.contains("<string name=\"site_page_blocked\">"))
     }
 }
