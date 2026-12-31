@@ -298,6 +298,8 @@ ${i.steps.map((s) => `<li><h2 style="font-size: 18px; line-height: 24px; margin:
 // The page of an app a family downloads from this site itself. No other page links to it, and site-pages.yml leaves
 // it out of what is published until that app's first release has its security sign-off. The button leads to a fixed
 // address; the release puts the newest signed file there.
+// `privacy` is the address of the app's signed privacy notice, with its link text as `privacy` in both copy files.
+// Without it the page keeps a marked empty place and must not go online.
 const APP = {
   android: { file: "/android/osra-kids-full.apk", on: "phone", icon: "/android/img/icon.svg", pics: ["s1", "s2", "s3", "s4", "s5"] },
 };
@@ -312,6 +314,7 @@ function appPage(c, key) {
 <div class="here ${f.on}"><p>${esc(a.here)}</p><a class="button" href="${f.file}" download>${esc(a.button)}</a></div>
 <div class="there ${f.on}">${f.on === "phone" ? `<img src="/${key}/img/qr-${c.lang}.svg" alt="${esc(a.there.alt)}" width="148" height="148">` : ""}<div><p class="big">${esc(a.there.title)}</p><p>${a.there.text}</p>${a.there.link ? `<p><a href="${f.file}" download>${esc(a.there.link)}</a></p>` : ""}</div></div>
 <p class="fine">${esc(a.needs)}</p>
+${f.privacy ? `<p class="fine"><a href="${f.privacy}">${esc(a.privacy)}</a></p>` : "<!-- PLACE FOR THE PRIVACY NOTICE of this app: must be linked here before the page goes online (WEBSITE.md 7.1) -->"}
 </div>
 <div class="card appside"><h2 style="font-size: 1.375rem; line-height: 1.875rem">${esc(a.adds.title)}</h2><ul class="ticks">${a.adds.items.map((t) => `<li>${icons.check}<span>${esc(t)}</span></li>`).join("")}</ul></div>
 </div></section>
