@@ -15,7 +15,7 @@ MENU="$LABEL.menu"
 APP="/Applications/OSRAMacHost.app"
 HOST="$APP/Contents/MacOS/OSRAMacHost"
 DAEMON="/Library/PrivilegedHelperTools/$LABEL"
-WAIT=120 # seconds
+SOS="/Library/Application Support/OSRA/sos-pending.json" # only there while an SOS waits
 JOBS=("/Library/LaunchDaemons/$LABEL.plist" "/Library/LaunchAgents/$MENU.plist")
 
 # What starts OSRA must be removable, or it would come back after a restart. A move shows that without changing anything.
@@ -28,24 +28,34 @@ for job in "${JOBS[@]}"; do
   fi
 done
 
-if [ -x "$HOST" ]; then
-  screen="$(stat -f %u /dev/console 2>/dev/null || echo 0)"
-  [ "$screen" -ge 500 ] || { echo "nobody is logged in at the screen, so the web filter can't be removed" >&2; exit 1; }
-  launchctl asuser "$screen" sudo -u "#$screen" "$HOST" deactivate </dev/null &
-  filter=$!
-  while kill -0 "$filter" 2>/dev/null; do
-    if [ "$WAIT" -le 0 ]; then
-      kill "$filter" 2>/dev/null
-      # macOS may still answer the request that nobody waits for now, so the filter is asked for again.
-      launchctl asuser "$screen" sudo -u "#$screen" "$HOST" activate </dev/null >/dev/null 2>&1 &
-      echo "macOS did not answer; nothing else was changed" >&2
-      exit 1
-    fi
-    WAIT=$((WAIT - 1))
+# Runs a command for so many seconds at most; 124 when they were not enough.
+within() {
+  local left="$1" job
+  shift
+  "$@" </dev/null &
+  job=$!
+  while kill -0 "$job" 2>/dev/null; do
+    if [ "$left" -le 0 ]; then kill "$job" 2>/dev/null; return 124; fi
+    left=$((left - 1))
     sleep 1
   done
-  wait "$filter"
+  wait "$job"
+}
+
+# In the session on the screen, as the person who sits there.
+screen="$(stat -f %u /dev/console 2>/dev/null || echo 0)"
+AT_SCREEN=(launchctl asuser "$screen" sudo -u "#$screen")
+
+if [ -x "$HOST" ]; then
+  [ "$screen" -ge 500 ] || { echo "nobody is logged in at the screen, so the web filter can't be removed" >&2; exit 1; }
+  within 120 "${AT_SCREEN[@]}" "$HOST" deactivate
   answer=$?
+  if [ "$answer" -eq 124 ]; then
+    # macOS may still answer the request that nobody waits for now, so the filter is asked for again.
+    "${AT_SCREEN[@]}" "$HOST" activate </dev/null >/dev/null 2>&1 &
+    echo "macOS did not answer; nothing else was changed" >&2
+    exit 1
+  fi
   # 3: macOS removes it at the next restart.
   if [ "$answer" -ne 0 ] && [ "$answer" -ne 3 ]; then
     echo "the web filter could not be removed ($answer); nothing else was changed" >&2
@@ -64,8 +74,14 @@ for user in $(ps -axo uid=,comm= | awk '/\/loginwindow$/ && $1 >= 500 { print $1
   launchctl bootout "gui/$user/$MENU" 2>/dev/null
 done
 
-# The keys and the ids of the pairing. Only the daemon's own program may delete its keys without a question.
-if [ -x "$DAEMON" ]; then "$DAEMON" unpair; fi
+# While this Mac still has its key: a last try for an SOS that waits, and the parent hears that the protection has ended.
+# Without internet the removal goes on. Then the keys and the ids of the pairing; only the daemon's own program may delete
+# its keys without a question.
+lost=no
+if [ -x "$DAEMON" ]; then
+  within 45 "$DAEMON" removed || { [ ! -e "$SOS" ] || lost=yes; }
+  "$DAEMON" unpair
+fi
 
 rm -f "${JOBS[@]}" "$DAEMON"
 rm -rf "/Library/Application Support/OSRA" "$APP"
@@ -75,4 +91,15 @@ pkgutil --forget "$LABEL.pkg" >/dev/null 2>&1
 for left in "$DAEMON" "$APP" "/Library/Application Support/OSRA"; do
   [ ! -e "$left" ] || echo "left behind: $left" >&2
 done
+
+# The Installer's last page can't change, so this is a window of its own in front of it.
+if [ "$lost" = yes ] && [ "$screen" -ge 500 ]; then
+  words="$(dirname "$0")/sos-not-sent"
+  text="$words/en.txt"
+  for language in $("${AT_SCREEN[@]}" defaults read -g AppleLanguages 2>/dev/null | grep -oE '[a-z]{2,3}(-[A-Za-z0-9-]+)?'); do
+    if [ -s "$words/${language%%-*}.txt" ]; then text="$words/${language%%-*}.txt"; break; fi
+  done
+  "${AT_SCREEN[@]}" /usr/bin/osascript -e 'on run argv' -e 'display alert (item 1 of argv) as critical giving up after 300' -e 'end run' \
+    "$(cat "$text")" </dev/null >/dev/null 2>&1
+fi
 exit 0

@@ -18,6 +18,9 @@ PART="$SCRATCH/package/OSRA-remove-component.pkg"
 [[ -x "$PART/Scripts/postinstall" ]] || fail "nothing removes OSRA"
 cmp -s installer/remover/scripts/postinstall "$PART/Scripts/postinstall" || fail "another script is inside"
 
+diff -r installer/remover/scripts/sos-not-sent "$PART/Scripts/sos-not-sent" >/dev/null || fail "the words about an SOS are missing"
+[[ -s "$PART/Scripts/sos-not-sent/en.txt" ]] || fail "there are no words about an SOS that was not sent"
+
 # OSRA's seven languages. One that has a text and lacks another would show half a page.
 for language in ar en fr id ms tr ur; do
   words="$SCRATCH/package/Resources/$language.lproj"

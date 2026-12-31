@@ -33,8 +33,21 @@ if sudo installer -pkg "$REMOVER" -target /; then fail "it reports success altho
 runs || fail "the daemon was stopped although the web filter stayed"
 for place in "${PLACES[@]}"; do sudo test -e "$place" || fail "$place is gone although the web filter stayed"; done
 
+# An SOS that waits, on a Mac that can't send it. The person at the screen must read that; here a click is missing, so
+# the window is closed as soon as it is seen.
+rm -f /tmp/osra-sos-window
+printf '[{"key":"try","user":501,"childId":"c","deviceId":"d","pressedAt":%s,"stage":"waiting","attempts":1}]' \
+  "$(($(date +%s) - 978307200))" | sudo tee "/Library/Application Support/OSRA/sos-pending.json" >/dev/null
+(
+  for _ in $(seq 120); do
+    if pgrep -fl 'display alert \(item 1 of argv\)' > /tmp/osra-sos-window; then sleep 2; sudo pkill -x osascript; exit 0; fi
+    sleep 1
+  done
+) &
+
 printf '#!/bin/bash\necho "$1" >> /tmp/osra-host-asked\n' | sudo tee "$HOST" >/dev/null
 sudo installer -pkg "$REMOVER" -target / || fail "it could not be removed"
+grep -q "SOS from this computer" /tmp/osra-sos-window || fail "nobody was told about the SOS that was not sent"
 grep -qx deactivate /tmp/osra-host-asked || fail "the web filter was not removed"
 if runs; then fail "the daemon still runs"; fi
 for place in "${PLACES[@]}"; do if sudo test -e "$place"; then fail "$place is still there"; fi; done

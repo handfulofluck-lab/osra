@@ -154,11 +154,7 @@ extension CoverWatch.Environment {
             cover: { await screen.cover() },
             isChildOnScreen: { MenuWatch.Environment.childAtTheScreen() != nil },
             identity: { AgentRuntime.loadIdentity() },
-            send: { alert, identity in
-                guard let request = SosSender.request(payload: alert.payload(moment: .now()), identity: identity),
-                      let (data, response) = try? await URLSession.shared.data(for: request) else { return .retry }
-                return SosDeliveryPolicy.outcome(status: (response as? HTTPURLResponse)?.statusCode, body: data)
-            },
+            send: { await SosSender.send(payload: $0.payload(moment: .now()), identity: $1) },
             load: { MacAgentState.coverCount() },
             save: { MacAgentState.setCoverCount($0) },
             loadAlerts: { MacAgentState.coverAlerts() },

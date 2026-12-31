@@ -334,8 +334,11 @@ parent opens it and types an administrator's password; a child with a standard a
 
 - The web filter goes first. Only the app can ask macOS for that, in the session on the screen. If it fails, nothing
   else is touched, OSRA goes on, and the Installer says that it failed.
-- Then go the daemon, the menu in every open session, this Mac's side of the pairing and every file. An SOS that still
-  waits goes too: without OSRA nothing could send it.
+- Then the daemon and the menu in every open session stop. While this Mac still has its key, `osra-agent removed` tries an
+  SOS that still waits a last time and tells the parent that OSRA was removed from this computer, for 20 seconds and one
+  answer at most (`Farewell`). Without internet the removal goes on. If an SOS did not get out, a window says so before
+  the last page: the Installer's own page can't change.
+- Then go this Mac's side of the pairing and every file.
 - The parent removes the computer in the parent app as well; the package says so at the end.
 
 ### Test-Mac rows (signed package, `SERVER=staging`)
@@ -351,6 +354,11 @@ parent opens it and types an administrator's password; a child with a standard a
 | As a **standard** user, open the package | nothing is installed without an administrator's password |
 | Open the remove package as a **standard** user | nothing is removed without an administrator's password |
 | Open it with an administrator's password | its own page first, in the Mac's language, readable in light and dark; then no OSRA menu, no daemon, no "OSRA" under the filters in System Settings, nothing in `systemextensionsctl list` but perhaps "waiting to uninstall on reboot"; blocked sites open |
+| Remove it from a paired Mac | the parent gets one alert that OSRA was removed from this computer, with the name it has in the app, and no second one later |
+| The same with the internet off | it goes on, no alert; the last page says to remove the computer in the app |
+| Let the filter stay: take the app's right to remove it away, or don't answer macOS for two minutes | the Installer says that it failed; no alert; the menu, the blocks and the SOS still work |
+| Press SOS with the internet off, switch it on and at once open the remove package | the parent gets the SOS once, then the alert |
+| The same, and leave the internet off | a window in the Mac's language says that an SOS couldn't be sent; then the last page |
 | Look at the button on its first page, with the Mac in each language of OSRA | it has the name that the page says, in Arabic «تثبيت» |
 | Restart, install OSRA again and pair | it works as the first time |
 | Install it on an Intel Mac, if the team has one | the daemon starts |

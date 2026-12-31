@@ -12,12 +12,15 @@ import FamilyShieldAgent
 ///     osra-agent unpair
 ///     osra-agent version
 ///     osra-agent install-update   (only launchd starts it, see `UpdateJob`)
+///     osra-agent removed          (only the remove package starts it, see `Farewell`)
 ///
 /// `pair` takes the pairing code and nothing else about the server (ADR-0041 D5): there is no server option.
 public enum AgentCLI {
     public enum Exit {
         public static let ok: Int32 = 0
         public static let failed: Int32 = 1
+        /// `removed`: an SOS was waiting and nobody got it. The remove package tells the person at the screen.
+        public static let sosLost: Int32 = 4
         public static let usage: Int32 = 64
         public static let needsRoot: Int32 = 77
     }
@@ -29,6 +32,7 @@ public enum AgentCLI {
         case unpair
         case version
         case installUpdate
+        case removed
     }
 
     /// Parses the arguments; nil is a usage error. Pure.
@@ -41,6 +45,7 @@ public enum AgentCLI {
         case "unpair": return rest.isEmpty ? .unpair : nil
         case "version": return rest.isEmpty ? .version : nil
         case "install-update": return rest.isEmpty ? .installUpdate : nil
+        case "removed": return rest.isEmpty ? .removed : nil
         case "pair":
             var code: String?
             var childUser: String?
@@ -111,6 +116,7 @@ public enum AgentCLI {
         case .unpair: return unpair()
         case .version: return Exit.ok
         case .installUpdate: return await UpdateJob().install()
+        case .removed: return await Farewell.live().say() ? Exit.ok : Exit.sosLost
         }
     }
 
