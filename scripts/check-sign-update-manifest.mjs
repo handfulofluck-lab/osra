@@ -70,6 +70,32 @@ test("a manifest is written, signed and read back", () => {
   }
 });
 
+test("both files appear together or not at all", () => {
+  // Mutant: writing into a folder that is there, where the second file can fail after the first has replaced the old one.
+  const d = desk();
+  fs.mkdirSync(path.join(d.out, "latest.json.sig"), { recursive: true });
+  fs.writeFileSync(path.join(d.out, "latest.json"), "the live one");
+  assert.throws(() => run(d), /there already/);
+  assert.equal(fs.readFileSync(path.join(d.out, "latest.json"), "utf8"), "the live one");
+  // Mutant: a pair that is whole written over by the next release.
+  const whole = desk();
+  run(whole);
+  const before = fs.readFileSync(path.join(whole.out, "latest.json"));
+  assert.throws(() => run(whole, new Date(+NOW + 1000)), /there already/);
+  assert.deepEqual(fs.readFileSync(path.join(whole.out, "latest.json")), before);
+  // Mutant: one half left behind, or the folder it was written in.
+  const half = desk();
+  let written = 0;
+  const write = (...file) => {
+    written += 1;
+    if (written === 2) throw new Error("the disk is full");
+    fs.writeFileSync(...file);
+  };
+  refused(half, /disk is full/, { env: {}, now: NOW, write });
+  assert.equal(written, 2);
+  assert.deepEqual(fs.readdirSync(half.folder).filter((name) => name.startsWith("out")), []);
+});
+
 const WINDOWS = { platform: "windows", identifier: "OSRA Kids", signer: "Some Company" };
 
 test("Windows and the spare key take the same way", () => {

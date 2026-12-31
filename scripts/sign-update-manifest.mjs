@@ -10,7 +10,7 @@
 //     --version 0.2.0 --build 2 --channel production --signer <our team, or the certificate's name on Windows> \
 //     --key <path of the private key> --key-id m1 --public-key m1=<64 hex> --public-key m2=<64 hex> \
 //     --previous <folder with the live latest.json and latest.json.sig, or "none" for the first> \
-//     [--urgent] --output-dir <folder>
+//     [--urgent] --output-dir <a new folder for this release>
 //
 // The facts guard against a mistake at the signing desk. What protects a family is the check on its own computer.
 import { spawnSync } from "node:child_process";
@@ -213,7 +213,7 @@ export function isInside(file, folder) {
   return relative !== ".." && !relative.startsWith(`..${path.sep}`) && !path.isAbsolute(relative);
 }
 
-export function signUpdate(argv, { env = process.env, now = new Date() } = {}) {
+export function signUpdate(argv, { env = process.env, now = new Date(), write = fs.writeFileSync } = {}) {
   const args = parseArgs("sign", argv);
   must(!env.CI && !env.GITHUB_ACTIONS, "a manifest is signed offline and never in CI (ADR-0039 S1)");
   must(!isInside(args["--key"], REPOSITORY), "the private key lies in the repository's folder");
@@ -268,11 +268,21 @@ export function signUpdate(argv, { env = process.env, now = new Date() } = {}) {
   // Before anything is written: a wrong key file or a slip above must not leave a manifest behind.
   readManifest(json, signature, keys, facts.platform, channel);
 
-  const folder = args["--output-dir"];
-  fs.mkdirSync(folder, { recursive: true });
+  // Both files or neither: they are written and read back beside the folder, which then appears in one step. A folder that
+  // is there already is never touched, so the pair of an earlier release stays whole.
+  const target = path.resolve(args["--output-dir"]);
+  must(!fs.lstatSync(target, { throwIfNoEntry: false }), "the output folder is there already: name a new one for each release");
+  fs.mkdirSync(path.dirname(target), { recursive: true });
+  const folder = fs.mkdtempSync(`${target}.part-`);
   const outputs = [["latest.json", json], ["latest.json.sig", signature]];
-  for (const [name, bytes] of outputs) fs.writeFileSync(path.join(folder, name), bytes);
-  readManifest(...outputs.map(([name]) => fs.readFileSync(path.join(folder, name))), keys, facts.platform, channel);
+  try {
+    for (const [name, bytes] of outputs) write(path.join(folder, name), bytes, { flag: "wx" });
+    readManifest(...outputs.map(([name]) => fs.readFileSync(path.join(folder, name))), keys, facts.platform, channel);
+    fs.renameSync(folder, target);
+  } catch (error) {
+    fs.rmSync(folder, { recursive: true, force: true });
+    throw error;
+  }
   return manifest;
 }
 
