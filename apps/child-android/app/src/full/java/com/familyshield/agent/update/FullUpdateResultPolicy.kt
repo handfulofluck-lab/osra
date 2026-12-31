@@ -137,6 +137,10 @@ internal object FullUpdateResultPolicy {
         dedupeKey = dedupeKey(deviceId, targetVersion),
     )
 
+    /** The parent's text names the notification only when the child's phone can't show one. */
+    fun blockedReason(noticeAvailable: Boolean): String =
+        if (noticeAvailable) REASON_SYSTEM_BLOCKED else REASON_NOTIFICATIONS_BLOCKED
+
     /** #1704: one blocked-auto-update parent alert per target build. */
     fun shouldAlertBlocked(targetVersion: Long, lastAlertedVersion: Long): Boolean =
         targetVersion > 0L && targetVersion != lastAlertedVersion

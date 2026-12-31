@@ -323,8 +323,7 @@ internal class FullUpdater(private val context: Context, private val policy: Ful
                     UpdateBlockedNotifier.reportBlocked(
                         context = context,
                         targetVersion = targetVersion,
-                        reason = if (noticeAvailable) FullUpdateResultPolicy.REASON_SYSTEM_BLOCKED
-                            else FullUpdateResultPolicy.REASON_NOTIFICATIONS_BLOCKED,
+                        reason = FullUpdateResultPolicy.blockedReason(noticeAvailable),
                     )
                 }
             }

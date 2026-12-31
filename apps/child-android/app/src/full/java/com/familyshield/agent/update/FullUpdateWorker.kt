@@ -12,12 +12,19 @@ import androidx.work.WorkerParameters
 import com.familyshield.agent.BuildConfig
 import com.familyshield.agent.R
 import com.familyshield.agent.di.WorkerEntryPoint
+import com.familyshield.agent.setup.SetupCompletionStore
 import dagger.hilt.android.EntryPointAccessors
 import java.io.ByteArrayOutputStream
 import java.io.IOException
 import java.io.InputStream
 import java.time.Instant
 import java.util.Base64
+
+/** Android's page where this app is allowed to install its own updates. */
+internal fun installPermissionSettings(context: Context): Intent = Intent(
+    Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+    Uri.fromParts("package", context.packageName, null),
+)
 
 class FullUpdateWorker(context: Context, params: WorkerParameters) : Worker(context, params) {
     override fun doWork(): Result {
@@ -101,14 +108,22 @@ class FullUpdateWorker(context: Context, params: WorkerParameters) : Worker(cont
         val canInstall = applicationContext.packageManager.canRequestPackageInstalls()
         if (!canInstall) {
             store.recordPermissionMissing(manifest.versionCode)
+            // The parent hears it now, not only from the server's 24 h check. During setup the item is still on
+            // the list of steps, so nothing is sent before setup is complete.
+            val deviceId = EntryPointAccessors.fromApplication(applicationContext, WorkerEntryPoint::class.java)
+                .agentSettings().deviceIdSync()
+            if (SetupCompletionStore.isCompletedForDevice(applicationContext, deviceId)) {
+                UpdateBlockedNotifier.reportBlocked(
+                    context = applicationContext,
+                    targetVersion = manifest.versionCode,
+                    reason = FullUpdateResultPolicy.blockedReason(FullUpdateNotice.isAvailable(applicationContext)),
+                )
+            }
             if (!store.mayShowPermissionNotice(manifest.versionCode, now)) {
                 val previous = store.updateReport()
                 return UpdateCheckOutcome(previous?.lastResult ?: "prompted", previous?.failureCode)
             }
-            val settings = Intent(
-                Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
-                Uri.fromParts("package", applicationContext.packageName, null),
-            )
+            val settings = installPermissionSettings(applicationContext)
             if (FullUpdateNotice.show(applicationContext, settings, R.string.full_update_permission)) {
                 store.permissionNoticePosted(manifest.versionCode, now)
             }
@@ -393,6 +408,10 @@ internal class FullUpdateState internal constructor(private val prefs: SharedPre
             version, now, previousVersion, prefs.getLong("last_install_at", 0L), outstandingSession,
         )
     }
+
+    /** True while the waiting build could not be installed because the install permission is off. */
+    fun waitsForInstallPermission(): Boolean =
+        pendingVersion().let { it > 0L && it == prefs.getLong("install_permission_missing_version", 0L) }
 
     fun recordPermissionMissing(version: Long) {
         prefs.edit().putLong("install_permission_missing_version", version).apply()
