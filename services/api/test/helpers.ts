@@ -55,6 +55,8 @@ export const MOCKED_MODELS = [
   "refundedPurchase",
   "unansweredRefund",
   "replacedPurchase",
+  "servicePause",
+  "pauseWarning",
   "parentPushToken",
   "deviceCommand",
   "childInternetOperation",

@@ -521,6 +521,7 @@ class AccessibilityMonitorService : AccessibilityService() {
         override fun onReceive(context: android.content.Context?, intent: Intent?) {
             when (intent?.action) {
                 Intent.ACTION_SCREEN_OFF -> {
+                    com.familyshield.agent.setup.BatteryWayOut.closePages()
                     main.removeCallbacks(foregroundHeartbeat)
                     serviceScope.launch { usage.onScreenOff(System.currentTimeMillis()) }
                     FilterVpnService.flushIfRunning(this@AccessibilityMonitorService)
@@ -2841,6 +2842,7 @@ class AccessibilityMonitorService : AccessibilityService() {
             return
         }
         val texts = ArrayList<CharSequence?>(64)
+        val windowTitle = runCatching { root.window?.title }.getOrNull()
         try {
             collectTexts(root, texts, 0)
         } finally {
@@ -2863,6 +2865,9 @@ class AccessibilityMonitorService : AccessibilityService() {
             filterProtectionActive = !consentState.isPaused() && VpnState.isEnabled(this),
             ownVpnConsentPending = VpnState.hasPendingOwnConsent(),
             ownPermissionPromptPending = TamperState.hasPendingOwnPermissionPrompt(),
+            windowTitle = windowTitle,
+            batteryList = com.familyshield.agent.setup.BatteryListPage.of(this),
+            batteryPagesOpen = com.familyshield.agent.setup.BatteryWayOut.pagesOpen(this),
         )
         val screen = classification.screen
         if (screen == TamperScreen.PRIVATE_DNS && !com.familyshield.agent.vpn.VpnState.isEnabled(this)) {
@@ -3151,6 +3156,8 @@ class AccessibilityMonitorService : AccessibilityService() {
                             filterProtectionActive = !consentState.isPaused() && VpnState.isEnabled(this),
                             ownVpnConsentPending = VpnState.hasPendingOwnConsent(),
                             ownPermissionPromptPending = TamperState.hasPendingOwnPermissionPrompt(),
+                            windowTitle = runCatching { window.title }.getOrNull(),
+                            batteryList = com.familyshield.agent.setup.BatteryListPage.of(this),
                         )
                         screen = classification.screen
                         if (screen == TamperScreen.PRIVATE_DNS && !com.familyshield.agent.vpn.VpnState.isEnabled(this)) {

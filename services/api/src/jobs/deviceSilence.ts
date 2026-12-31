@@ -10,6 +10,7 @@ import { storeAppUninstalledAlert } from "../lib/uninstallAlert.js";
 import { deviceDisplayName } from "../lib/deviceDisplayName.js";
 import { protectionRunningSince } from "../lib/consent.js";
 import { recentRestore } from "../lib/restoreRecord.js";
+import { serviceOf } from "../lib/servicePause.js";
 
 /**
  * Device-silence watch (found by the plan-1.9 bypass probe: `pm clear` wipes the agent's pairing with
@@ -418,8 +419,17 @@ export async function runDeviceSilenceCheck(now: Date = new Date(), env: NodeJS.
     const windowMinutes = silentMinutesForPlatform(d.platform, minutes, env);
     const since = runningSince.get(d.childId);
     if (!since) continue;
-    const quietSince = new Date(Math.max(since.getTime(), d.lastSeen.getTime(), openedAt?.getTime() ?? 0));
+    let quietSince = new Date(Math.max(since.getTime(), d.lastSeen.getTime(), openedAt?.getTime() ?? 0));
     if (!isSilent(d.status, quietSince, now, windowMinutes)) continue;
+    // #2024: the same during a pause of the plan, or a silence that began in it would never be told. Only the sign of
+    // an uninstall counts then. A pause that can't be read changes nothing here.
+    const service = await serviceOf({ familyId: d.child.familyId }).catch(() => null);
+    const paused = service?.state === "paused";
+    if (service?.lastPausedAt && !paused) {
+      quietSince = new Date(Math.max(quietSince.getTime(), service.since.getTime()));
+      if (!isSilent(d.status, quietSince, now, windowMinutes)) continue;
+    }
+    if (paused && !(await hadRecentAdminRemoval(d.id, now))) continue;
     // One alert per silence episode: the claim lives until the device is seen again (TTL as a backstop).
     const claimKey = `jobs:device-silent:${d.id}:${d.lastSeen.toISOString()}`;
     const claim = await getRedis()
