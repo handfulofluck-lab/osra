@@ -83,6 +83,9 @@
     <!-- #480: the system-facing lines (Accessibility list, device-admin sheet, wipe notice). Karim approved 2026-10-31 06:20Z.
          app_name and app_name_ar stay brand names and fall back to the default (#725: the Bureau withdrew the same
          rule for sos_tile_label, whose Arabic is below; app_name's Arabic is its own PR). -->
+    <!-- Only for Android's VPN question and VPN list, where the full name is cut (see values/strings.xml). Exactly
+         these four letters. Everywhere else: «أسرة للأطفال», and «تطبيق أسرة للأطفال» in sentences. -->
+    <string name="vpn_service_name">أسرة</string>
     <string name="accessibility_service_label">أسرة للأطفال</string>
     <string name="accessibility_description">يستخدم تطبيق أسرة للأطفال خدمة إمكانية الوصول لحظر التطبيقات وصفحات الويب، وتطبيق حدود وقت الشاشة، وحماية إعداداته، وفحص عمليات البحث، وفحص النصوص الظاهرة على الشاشة في تطبيقات المحادثة والتواصل والفيديو، ما لم يوقف أهلك هذا الفحص أو ذاك.</string>
     <string name="device_admin_label">الرقابة الأبوية من تطبيق أسرة للأطفال</string>
