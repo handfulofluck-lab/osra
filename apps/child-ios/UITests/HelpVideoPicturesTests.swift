@@ -106,6 +106,23 @@ final class HelpVideoPicturesTests: XCTestCase {
         let settings = XCUIApplication(bundleIdentifier: "com.apple.Preferences")
         XCTAssertTrue(settings.wait(for: .runningForeground, timeout: 15))
         Thread.sleep(forTimeInterval: 4)
+        if !settings.staticTexts["Location"].firstMatch.waitForExistence(timeout: 20) {
+            // A cold simulator stays on the first page of Settings; a phone opens the app's own page.
+            try keep("g-root", settings)
+            app.activate()
+            Thread.sleep(forTimeInterval: 3)
+            if fix.exists { fix.tap() }
+            Thread.sleep(forTimeInterval: 8)
+        }
+        if !settings.staticTexts["Location"].firstMatch.exists {
+            let apps = settings.staticTexts["Apps"].firstMatch
+            for _ in 0..<6 where !apps.isHittable { settings.swipeUp() }
+            apps.tap()
+            Thread.sleep(forTimeInterval: 4)
+            try keep("g-apps", settings)
+            settings.staticTexts["OSRA Kids"].firstMatch.tap()
+            Thread.sleep(forTimeInterval: 4)
+        }
         try keep("g-settings", settings)
         let row = settings.staticTexts["Location"].firstMatch
         XCTAssertTrue(row.waitForExistence(timeout: 8))
