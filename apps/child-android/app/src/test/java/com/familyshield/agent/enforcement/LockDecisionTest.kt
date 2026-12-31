@@ -481,9 +481,9 @@ class LockDecisionTest {
         .add("X-Push-Token", "on-file")
         .build()
 
-    private fun stubLiftingDispatcher(dispatcher: CommandDispatcher, lifts: (() -> Unit) -> Unit) {
+    private fun stubLiftingDispatcher(dispatcher: CommandDispatcher, onLift: () -> Unit) {
         Mockito.`when`(dispatcher.liftManualLockForDecision()).thenAnswer {
-            lifts.invoke()
+            onLift()
             CommandOutcome.Applied()
         }
     }
@@ -554,8 +554,7 @@ class LockDecisionTest {
         stubSettings(settings, "dev-1")
         var lifts = 0
         stubLiftingDispatcher(dispatcher) { lifts++; LockState.clear(context) }
-        val headers = answerHeaders(header("unlocked", lockAt + 60_000), "Thu, 31 Dec 2026 13:00:00 GMT")
-        val refused: Response<List<DeviceCommandDto>> = Response.error(428, """{"error":"parental_consent_required"}""".toResponseBody(), headers)
+        val refused: Response<List<DeviceCommandDto>> = Response.error(428, """{"error":"parental_consent_required"}""".toResponseBody())
         Mockito.`when`(api.getCommandsWithCadence("dev-1", 1, 1)).thenReturn(refused)
 
         val failed = runCatching { pollerWith(api, settings, dispatcher).pollOnce() }.isFailure
