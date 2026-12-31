@@ -129,14 +129,15 @@ async function adminSkipTold(
 
 /**
  * Device admin is on: from here on, switching it off is the usual alert, whatever the phone says about a skip.
- * `device` is the row from before this report, which is where the last skip stands.
+ * It runs with every report that has device admin on, so a write that failed is made up by the next one. It changes one
+ * row at most, and only once.
  */
 export async function endAdminSkip(device: SetupTransitionDevice, capabilities: unknown, now: Date): Promise<void> {
   const { id: deviceId, pairedAt } = device;
-  if (!pairedAt || !reportsSkippedAdmin(device.capabilities) || !grantedAndroidGrants(capabilities).includes("device_admin")) return;
+  if (!pairedAt || !grantedAndroidGrants(capabilities).includes("device_admin")) return;
   await prisma.$executeRaw`
     UPDATE "Alert" SET "metadata" = "metadata" || ${JSON.stringify({ adminOnAt: now.toISOString() })}::jsonb
-    WHERE "deviceId" = ${deviceId} AND "dedupeKey" = ${adminSkippedDedupeKey(deviceId, pairedAt)}
+    WHERE "deviceId" = ${deviceId} AND "category" = 'tamper' AND "dedupeKey" = ${adminSkippedDedupeKey(deviceId, pairedAt)}
       AND "metadata"->>'adminOnAt' IS NULL`;
 }
 

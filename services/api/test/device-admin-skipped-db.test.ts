@@ -140,6 +140,17 @@ describeDatabase("a setup that ends without device admin", () => {
     expect(await told()).toEqual(["device_admin_skipped", "permission_missing: device_admin"]);
   });
 
+  // Mutant: note it only when the report before still carried the skip -> the last report is silent.
+  it("notes that device admin was on with the next report when the first write failed", async () => {
+    await report(["device_admin"], true);
+    const write = vi.spyOn(prisma, "$executeRaw").mockRejectedValueOnce(new Error("no connection"));
+    await expect(report([], false, 10)).rejects.toThrow("no connection");
+    write.mockRestore();
+    await report([], false, 20);
+    await report(["device_admin"], true, 30);
+    expect(await told()).toEqual(["device_admin_skipped", "setup_complete", "permission_missing: device_admin"]);
+  });
+
   // Mutant: drop the check for the notice -> the flag alone keeps this one quiet.
   it("takes no skip from a phone that finished its setup with device admin", async () => {
     await report([]);
