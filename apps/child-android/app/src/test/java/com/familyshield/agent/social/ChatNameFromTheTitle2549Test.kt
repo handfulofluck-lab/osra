@@ -190,6 +190,19 @@ class ChatNameFromTheTitle2549Test {
     }
 
     @Test
+    fun `a list that says only its class keeps the name, so the same page stays quiet while Android updates it`() {
+        val queue = queue()
+        val capture = capture(queue)
+        val lines = listOf("30 December", "are you coming to the park later")
+        fun updating() = node(null, listOf(node("Alex"), node(null, lines.map { node(it) }, className = "androidx.recyclerview.widget.RecyclerView")))
+        fire(capture, updating(), 1_000L)
+        fire(capture, page("Alex", lines), 3_000L)
+        fire(capture, updating(), 5_000L)
+        val text = sent(queue).filter { it.arguments[2] == lines.last() }
+        assertEquals(listOf("Alex"), text.map { it.arguments[1] })
+    }
+
+    @Test
     fun `the title is not sent as a message, the same word written in the chat is`() {
         // Codex, 1 January. Mutant: the newest line is left out because it reads like the title.
         val after = queue()
@@ -238,10 +251,11 @@ class ChatNameFromTheTitle2549Test {
         scrollable: Boolean = false,
         id: String? = null,
         button: Boolean = false,
+        className: String = if (button) "android.widget.Button" else "android.widget.TextView",
     ): AccessibilityNodeInfo = Mockito.mock(AccessibilityNodeInfo::class.java).apply {
         Mockito.`when`(this.text).thenReturn(text)
         Mockito.`when`(viewIdResourceName).thenReturn(id)
-        Mockito.`when`(className).thenReturn(if (button) "android.widget.Button" else "android.widget.TextView")
+        Mockito.`when`(this.className).thenReturn(className)
         Mockito.`when`(packageName).thenReturn(TELEGRAM)
         Mockito.`when`(isVisibleToUser).thenReturn(true)
         Mockito.`when`(isScrollable).thenReturn(scrollable)

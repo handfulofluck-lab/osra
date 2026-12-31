@@ -680,8 +680,8 @@ class SocialCapture @Inject constructor(
         val text = ownText ?: node.contentDescription?.toString()
         // #2549: a page that only slides sideways is no list; the title can sit in it.
         val isList = metadataFailed || runCatching {
-            (node.isScrollable || collectionInfo != null) &&
-                SIDEWAYS_CLASSES.none { node.className?.toString().orEmpty().endsWith(it) }
+            (node.isScrollable || collectionInfo != null || SocialHeuristics.isMessageListClass(className)) &&
+                SIDEWAYS_CLASSES.none(className::endsWith)
         }.getOrDefault(true)
         if (!text.isNullOrBlank() || ConversationCapturePolicy.isStructuralMarker(viewId)) {
             val nodeRect = Rect()
