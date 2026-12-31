@@ -267,6 +267,15 @@ function Test-Blocked([string]$Name) {
     $answer = @(try { Resolve-DnsName $Name -Type A -DnsOnly -ErrorAction Stop | ForEach-Object { $_.PSObject.Properties['IPAddress'] } | Where-Object { $_ } | ForEach-Object Value } catch { })
     return ($answer -join ',') -eq '0.0.0.0'
 }
+# Codex 8251203616: the installer is only "ended" when the process is really gone — a refused kill or a
+# failed wait is not an ended installer, and the cleanup's removal must stay blocked while it lives.
+function Stop-InstallerBeforeRemoval($Proc, [int]$WaitMs = 30000) {
+    try {
+        $Proc.Kill()
+        $null = $Proc.WaitForExit($WaitMs)
+        return [bool]$Proc.HasExited
+    } catch { return $false }
+}
 
 try {
     do { $digits = '{0:D6}' -f (Get-Random -Maximum 1000000) } while ($digits -in '123456', '654321' -or @($digits.ToCharArray() | Select-Object -Unique).Count -lt 3)
@@ -290,6 +299,7 @@ try {
         $oldInstalled = $false; $lockIssued = $false; $installedMsi = ''
         $unlocked = $null; $pageGone = $null; $removalExit = $null
         $rowFailure = $null
+        $sampler = $null; $samplesFile = $null; $updateProc = $null
         try {
             $blocked = 'example.org'; $open = 'example.com'
             Set-Content $commands '[]' -Encoding ascii
@@ -388,6 +398,8 @@ try {
                     $p = $_ -split ','
                     if ($p.Count -eq 3) { [pscustomobject]@{ t = [long]$p[0]; answered = $p[1] -eq '1'; ok = $p[2] -eq '1' } }
                 })
+                # Codex 8251203616: samples after the cutoff do not count for this report.
+                $rows = @($rows | Where-Object { $_ -and $_.t -le $Until })
                 $answered = @($rows | Where-Object answered)
                 if ($answered.Count -eq 0) {
                     return 'RESTART WAIT ROW: page gap from the start of msiexec until the page was seen again: longest observed absence unknown, largest unsampled interval unknown (no sample was answered)'
@@ -401,18 +413,28 @@ try {
                     $step = ($anchors[$i].t - $anchors[$i - 1].t) / 1e7
                     if ($step -gt $unsampled) { $unsampled = $step }
                 }
-                $lastOk = $anchors[0].t; $absence = 0.0; $open = $false; $openSince = 0.0; $missed = $false
+                $lastOk = $anchors[0].t; $absence = 0.0; $missed = $false; $firstMiss = 0L
                 for ($i = 1; $i -lt $anchors.Count; $i++) {
                     if ($anchors[$i].ok) {
                         if ($missed) {
                             $span = ($anchors[$i].t - $lastOk) / 1e7
                             if ($span -gt $absence) { $absence = $span }
                         }
-                        $lastOk = $anchors[$i].t; $open = $false; $missed = $false
-                    } else { $open = $true; $missed = $true; $openSince = ($anchors[$i].t - $lastOk) / 1e7 }
+                        $lastOk = $anchors[$i].t; $missed = $false
+                    } else {
+                        if (-not $missed) { $firstMiss = $anchors[$i].t }
+                        $missed = $true
+                    }
                 }
                 $absenceText = "$([Math]::Round($absence, 1)) s measured"
-                if ($open) { $absenceText = "$absenceText; the page was still not seen again when the check ended (not seen for at least $([Math]::Round($openSince, 1)) s)" }
+                if ($missed) {
+                    # Codex 8251203616: the page never came back, so the absence is OPEN — after only misses a closed
+                    # "0 s measured" would be a lie. The open interval is reported on its own, with the lower bound
+                    # from the first miss until the cutoff; a closed absence measured before it stays beside it.
+                    $openLower = ($Until - $firstMiss) / 1e7
+                    $openText = "OPEN: the page was still not seen again at the cutoff, not seen for at least $([Math]::Round($openLower, 1)) s (from the first miss)"
+                    $absenceText = if ($absence -gt 0) { "$([Math]::Round($absence, 1)) s measured before that; $openText" } else { $openText }
+                }
                 return "RESTART WAIT ROW: page gap from the start of msiexec until the page was seen again: longest observed absence $absenceText, largest unsampled interval $([Math]::Round($unsampled, 1)) s ($($answered.Count) samples answered, recovery seen: $Recovered)"
             }
             # Ahmed 8151891220 point 1: the same three questions after the update, under their own names.
@@ -425,12 +447,22 @@ try {
                 Assert-Ok "restart-wait: ${When}: meanwhile an SOS still goes out" (Wait-Until 20 { (Get-Alerts '"sos"') -gt $alerts })
                 Start-Sleep 3; Assert-Ok "restart-wait: ${When}: and it is one" ((Get-Alerts '"sos"') -eq $alerts + 1)
             }
+            # Control for the blocked-removal path (Codex 8251203616): an installer whose kill is refused and
+            # which never exits must read as not ended, so the cleanup's removal stays blocked.
+            $unkillable = [pscustomobject]@{ HasExited = $false }
+            $unkillable | Add-Member -MemberType ScriptMethod -Name Kill -Value { throw 'refused (control)' }
+            $unkillable | Add-Member -MemberType ScriptMethod -Name WaitForExit -Value { param($ms) return $false }
+            Assert-Ok 'restart-wait: the check itself: an unkillable installer reads as not ended, so a removal beside it is blocked' (-not (Stop-InstallerBeforeRemoval -Proc $unkillable -WaitMs 1))
             if ($stillRunning) {
-                # Ahmed 8151891220 point 3: name the case, and end the installer before the cleanup's removal starts. The
-                # original failure stays the row's failure (the cleanup adds its own rows and nothing replaces this one).
-                try { $updateProc.Kill(); $null = $updateProc.WaitForExit(30000) } catch { }
+                # Ahmed 8151891220 point 3 + Codex 8251203616: name the case, end the installer before the cleanup's
+                # removal, and PROVE it ended — a refused kill or a failed wait blocks the removal and keeps the
+                # original elapsed timeout as the row's failure (the cleanup adds its own rows beside it).
+                $installerEnded = Stop-InstallerBeforeRemoval -Proc $updateProc
                 Write-Output (& $finishGap ([DateTime]::UtcNow.Ticks) $false)
-                throw "restart-wait: msiexec update is still running after the waits (elapsed $updateElapsed s; 12 launch attempts then a 180 s wait); it was ended before the removal; log: $LogDir\restart-wait-update.log"
+                if ($installerEnded) {
+                    throw "restart-wait: msiexec update is still running after the waits (elapsed $updateElapsed s; 12 launch attempts then a 180 s wait); it was ended before the removal; log: $LogDir\restart-wait-update.log"
+                }
+                throw "restart-wait: msiexec update is still running after the waits (elapsed $updateElapsed s; 12 launch attempts then a 180 s wait); ending it FAILED (the kill was refused or it did not exit within 30 s), so the cleanup's removal is BLOCKED while the installer lives; log: $LogDir\restart-wait-update.log"
             }
             if ($updateCode -in 0, 3010) { $installedMsi = $msi } # the update took the new package (0 installed, 3010 waiting for the restart)
             if ($updateCode -eq 3010) {
@@ -461,6 +493,13 @@ try {
         }
         catch { $rowFailure = $_ }
         finally {
+            # Codex 8251203616: the sampler's cleanup runs here too, so an earlier throw cannot strand the job
+            # ($finishGap already stopped it on the paths that reached it; stopping twice is harmless).
+            if ($sampler) {
+                if ($samplesFile) { Set-Content -Path "$samplesFile.stop" -Value '1' -Encoding ascii -ErrorAction SilentlyContinue }
+                $null = Wait-Job -Job $sampler -Timeout 15 -ErrorAction SilentlyContinue
+                Remove-Job -Job $sampler -Force -ErrorAction SilentlyContinue
+            }
             # Cleanup on every exit, each applicable step on its own so one failure cannot skip the next; the original
             # failure is kept and a cleanup failure is its own row (Codex 8099874972). Mutants: cleanup only after the
             # update; one try around all steps (an unlock error skips the removal); printing the result without asserting;
@@ -473,12 +512,21 @@ try {
                 Assert-Ok 'restart-wait cleanup: the lock page is gone after the unlock' ([bool]$pageGone)
             }
             if (-not [string]::IsNullOrEmpty($installedMsi)) {
-                try {
-                    $remove = Start-Process msiexec.exe -ArgumentList '/x', "`"$installedMsi`"", '/qn', '/norestart' -PassThru -Wait
-                    $removalExit = $remove.ExitCode
+                # Codex 8251203616: no removal beside a living installer. HasExited is proven here, live; a refused
+                # kill or a failed wait leaves the removal blocked, as its own red row beside the original failure.
+                $installerAlive = $false
+                if ($updateProc) { try { $installerAlive = -not $updateProc.HasExited } catch { $installerAlive = $true } }
+                if ($installerAlive) {
+                    $removalExit = 'blocked (the installer is still running)'
+                    Assert-Ok 'restart-wait cleanup: the removal is blocked while the installer still runs (kill refused or the wait failed)' $false
+                } else {
+                    try {
+                        $remove = Start-Process msiexec.exe -ArgumentList '/x', "`"$installedMsi`"", '/qn', '/norestart' -PassThru -Wait
+                        $removalExit = $remove.ExitCode
+                    }
+                    catch { $removalExit = 'error' }
+                    Assert-Ok "restart-wait cleanup: the installed package is removed (exit $removalExit)" ($removalExit -in 0, 3010)
                 }
-                catch { $removalExit = 'error' }
-                Assert-Ok "restart-wait cleanup: the installed package is removed (exit $removalExit)" ($removalExit -in 0, 3010)
             }
             Write-Output "RESTART WAIT ROW cleanup: older installed $oldInstalled, lock issued $lockIssued, unlock confirmed $unlocked, page gone $pageGone, installed package '$(if ($installedMsi) { Split-Path -Leaf $installedMsi } else { 'none' })' removal exit $removalExit"
             Write-Output 'RESTART WAIT ROW: updater state (persisted waiting build and waiting_for_restart in the fake API before a reboot) is not shown by this direct-MSI row — open for the laptop'
