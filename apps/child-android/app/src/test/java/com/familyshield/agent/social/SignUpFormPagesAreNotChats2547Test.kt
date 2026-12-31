@@ -108,10 +108,17 @@ class SignUpFormPagesAreNotChats2547Test {
     }
 
     /** A form page: title, explanation, one editable field, a button — no list anywhere. */
-    private fun formPage(packageId: String, title: String, explanation: String, fieldText: String, button: String): AccessibilityNodeInfo =
+    private fun formPage(
+        packageId: String,
+        title: String,
+        explanation: String,
+        fieldText: String,
+        button: String,
+        descriptionId: String = "page_description",
+    ): AccessibilityNodeInfo =
         node(null, "$packageId:id/root", children = listOf(
             node(title, "$packageId:id/page_title"),
-            node(explanation, "$packageId:id/page_description"),
+            node(explanation, "$packageId:id/$descriptionId"),
             node(fieldText, "$packageId:id/entry", className = "android.widget.EditText", editable = true),
             node(button, "$packageId:id/action"),
         ))
@@ -164,6 +171,7 @@ class SignUpFormPagesAreNotChats2547Test {
             explanation = "Please confirm your country code and enter your phone number.",
             fieldText = "+1 555 010 12",
             button = "Done",
+            descriptionId = "error_message",
         ))
     }
 
@@ -311,7 +319,7 @@ class SignUpFormPagesAreNotChats2547Test {
     private fun matrixCases(): List<MatrixCase> {
         val tg = "org.telegram.messenger"
         val forms = listOf(
-            MatrixCase("telegram", tg, { formPage(tg, "Your Phone", "Please confirm your country code and enter your phone number.", "+1 555 010 12", "Done") }, emptyList(), null),
+            MatrixCase("telegram", tg, { formPage(tg, "Your Phone", "Please confirm your country code and enter your phone number.", "+1 555 010 12", "Done", descriptionId = "error_message") }, emptyList(), null),
             MatrixCase("telegram", tg, { formPage(tg, "Verification code", "We have sent you an SMS with the code.", "1 2 3 4 5", "Next") }, emptyList(), null),
             MatrixCase("telegram", tg, { formPage(tg, "Add Email", "Add an email address so you can reset your password.", "name@example.com", "Continue") }, emptyList(), null),
             MatrixCase("discord", "com.discord", { formPage("com.discord", "Phone Number", "Add a phone number to keep your account safe.", "+1 555 010 99", "Continue") }, emptyList(), null),

@@ -521,6 +521,11 @@ class SocialCapture @Inject constructor(
             listItemIndex = null,
             rowBoundsLeft = null,
             rowBoundsRight = null,
+            parentViewIdResourceName = runCatching { node?.parent?.viewIdResourceName }.getOrElse {
+                listEvidence.sawListStructure = true
+                listEvidence.walkIncomplete = true
+                null
+            },
             listEvidence = listEvidence,
         )
     }
@@ -549,8 +554,11 @@ class SocialCapture @Inject constructor(
      * shape) is never read as a form.
      */
     private fun isMessageLikeViewId(viewId: String): Boolean {
-        val id = viewId.lowercase()
-        return "message" in id || "bubble" in id
+        val resourceName = viewId.substringAfterLast('/').substringAfterLast(':').lowercase()
+        if (resourceName.startsWith("error_") || resourceName.startsWith("validation_") ||
+            resourceName.endsWith("_error")
+        ) return false
+        return "message" in resourceName || "bubble" in resourceName
     }
 
     private fun collectVisibleText(
@@ -561,6 +569,7 @@ class SocialCapture @Inject constructor(
         listItemIndex: Int?,
         rowBoundsLeft: Int?,
         rowBoundsRight: Int?,
+        parentViewIdResourceName: String?,
         listEvidence: ListEvidence,
     ) {
         if (node == null || !node.isVisibleToUser) return
@@ -633,7 +642,7 @@ class SocialCapture @Inject constructor(
                     className = node.className?.toString().orEmpty(),
                     isEditable = node.isEditable,
                     isFocused = node.isFocused,
-                    parentViewIdResourceName = node.parent?.viewIdResourceName.orEmpty(),
+                    parentViewIdResourceName = parentViewIdResourceName,
                     conversationRowKey = currentRowKey,
                     windowId = node.windowId,
                     listItemIndex = currentItemIndex,
@@ -656,6 +665,7 @@ class SocialCapture @Inject constructor(
                 currentItemIndex,
                 currentRowLeft,
                 currentRowRight,
+                viewId,
                 listEvidence,
             )
             child?.recycle()
