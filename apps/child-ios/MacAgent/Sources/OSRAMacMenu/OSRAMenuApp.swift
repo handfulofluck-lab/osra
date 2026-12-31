@@ -21,6 +21,7 @@ public struct OSRAMenuApp: App {
         Task { @MainActor in
             await pair.firstAnswer()
             if pair.isNeeded { PairingWindow.shared.open(pair, text: words) }
+            await pair.follow(while: { true }, nap: { try? await Task.sleep(nanoseconds: 2_000_000_000) })
         }
         let screen = ScreenModel(cover: ScreenCover(sos: model, text: text)) { await daemon.screen(showing: $0) }
         Task { @MainActor in await screen.run() }
@@ -38,15 +39,9 @@ public struct OSRAMenuApp: App {
 
     public var body: some Scene {
         MenuBarExtra {
-            VStack(spacing: 0) {
-                SosPanel(status: sos.status, wasCancelled: sos.wasCancelled, canCancel: sos.canCancel,
-                         text: text) { sos.act($0) }
-                if pairing.isNeeded {
-                    Button(text.line("pair_button") ?? "") { PairingWindow.shared.open(pairing, text: text) }
-                        .padding(.bottom, 24)
-                }
-            }
-            .background(SosPanel.background)
+            MenuPanel(status: sos.status, wasCancelled: sos.wasCancelled, canCancel: sos.canCancel,
+                      isNeeded: pairing.isNeeded, isNobodys: pairing.isNobodys, text: text,
+                      pair: { PairingWindow.shared.open(pairing, text: text) }, act: { sos.act($0) })
             .environment(\.colorScheme, .dark)
             .onAppear {
                 Task { await sos.refresh() }
@@ -57,6 +52,48 @@ public struct OSRAMenuApp: App {
                 .accessibilityLabel(text.line("menu_name") ?? "")
         }
         .menuBarExtraStyle(.window)
+    }
+}
+
+/// What the open menu shows: the SOS, and on a Mac without a family the way to pair it.
+struct MenuPanel: View {
+    let status: SosStatus
+    let wasCancelled: Bool
+    var canCancel = false
+    let isNeeded: Bool
+    let isNobodys: Bool
+    let text: MenuText
+    let pair: () -> Void
+    let act: (SosModel.Question) -> Void
+
+    /// On a Mac that surely belongs to no family nobody would get the SOS, so advice takes its place (UI/UX Bureau,
+    /// Ahmed, 31 Dec). In every doubt, with an SOS under way, or without the advice in this language, the SOS stays.
+    var advice: String? { isNobodys && status.phase == .idle ? text.line("pair_first_advice") : nil }
+
+    var body: some View {
+        VStack(spacing: 0) {
+            if let advice {
+                VStack(spacing: 16) {
+                    Button(action: pair) { OutlinedLabel(text: text.line("pair_button") ?? "") }
+                        .buttonStyle(.plain)
+                    Text(advice)
+                        .font(.system(size: 13))
+                        .foregroundStyle(SosPanel.muted)
+                        .multilineTextAlignment(.center)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                .padding(24)
+                .frame(width: 320)
+                .environment(\.layoutDirection, text.isRightToLeft ? .rightToLeft : .leftToRight)
+            } else {
+                SosPanel(status: status, wasCancelled: wasCancelled, canCancel: canCancel, text: text, act: act)
+                if isNeeded {
+                    Button(text.line("pair_button") ?? "", action: pair)
+                        .padding(.bottom, 24)
+                }
+            }
+        }
+        .background(SosPanel.background)
     }
 }
 

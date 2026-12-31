@@ -46,6 +46,8 @@ enum MacPairing {
 public actor PairingDesk {
     public struct Dependencies {
         var isPaired: () -> Bool
+        /// No secret of a pairing either, and the keychain could be read.
+        var isSurelyFree: () -> Bool
         var accounts: () -> [(id: uid_t, account: PairingState.Account)]
         var pair: (_ code: String, _ childUser: String) async -> MacPairing.Failure?
         var log: (String) -> Void
@@ -65,7 +67,7 @@ public actor PairingDesk {
         }
         let accounts = deps.accounts()
         return PairingState(.notPaired, problem: problem, accounts: accounts.map(\.account),
-                            likelyChild: Self.likelyChild(accounts, asking: user))
+                            likelyChild: Self.likelyChild(accounts, asking: user), isCertain: deps.isSurelyFree())
     }
 
     /// Answers at once; the window asks again for the outcome.
@@ -115,6 +117,7 @@ extension PairingDesk.Dependencies {
         PairingDesk.Dependencies(
             // The ids and not the secret: a keychain that is unreadable for a moment must not open a paired Mac.
             isPaired: { AgentIdentityStore.holdsPairingIds },
+            isSurelyFree: { SystemKeychainSecretStore().isSurelyEmpty() },
             accounts: { MacAccounts.all() },
             pair: { await MacPairing.run(code: $0, childUser: $1) },
             log: log

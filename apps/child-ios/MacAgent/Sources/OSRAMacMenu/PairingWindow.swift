@@ -14,6 +14,8 @@ final class PairingModel: ObservableObject {
         }
     }
     @Published var childUser: String?
+    /// The Mac surely belongs to no family, by the daemon's last answer. No answer is no certainty.
+    @Published private(set) var isNobodys = false
 
     private var isAsking = false
     private let ask: () async -> PairingState?
@@ -47,7 +49,7 @@ final class PairingModel: ObservableObject {
         }
     }
 
-    /// Follows the daemon while the window is open: the parent answers on the phone.
+    /// Follows the daemon: the parent answers on the phone, and the SOS is back in the menu as soon as the Mac is paired.
     func follow(while isOpen: @MainActor () -> Bool,
                 nap: () async -> Void = { try? await Task.sleep(nanoseconds: 1_000_000_000) }) async {
         while isOpen(), !Task.isCancelled {
@@ -58,6 +60,8 @@ final class PairingModel: ObservableObject {
 
     /// No answer changes nothing: the daemon may be starting.
     private func take(_ next: PairingState?) {
+        let free = next?.phase == .notPaired && next?.isCertain == true
+        if free != isNobodys { isNobodys = free }
         guard let next, next != state else { return }
         // A code that was refused is used up.
         if state?.phase == .waiting, next.phase == .notPaired { code = "" }

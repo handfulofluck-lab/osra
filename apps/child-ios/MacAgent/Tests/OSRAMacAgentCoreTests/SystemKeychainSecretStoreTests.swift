@@ -44,6 +44,21 @@ final class SystemKeychainSecretStoreTests: XCTestCase {
         XCTAssertNil(store.read("agent.selfTest"), "the self-test leaves nothing behind")
     }
 
+    // Mutant: a keychain with one secret left, or one that can't be read, called empty.
+    func testOnlyAReadableKeychainWithoutSecretsIsSurelyEmpty() {
+        let store = SystemKeychainSecretStore(keychain: keychain)
+        XCTAssertTrue(store.isSurelyEmpty())
+        for account in ["agent.deviceToken", "agent.hmacSecret"] {
+            XCTAssertTrue(store.write("value", for: account))
+            XCTAssertFalse(store.isSurelyEmpty(), account)
+            store.delete(account)
+        }
+        XCTAssertTrue(store.isSurelyEmpty())
+        SecKeychainDelete(keychain)
+        XCTAssertFalse(store.isSurelyEmpty())
+        keychain = nil
+    }
+
     // Mutant: falling back to the default keychain. The item must be in the named keychain and nowhere else: a
     // search of the user's own keychain list must not find it.
     func testTheSecretIsOnlyInTheNamedKeychain() {

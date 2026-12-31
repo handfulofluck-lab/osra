@@ -3,6 +3,7 @@
 "menu_name" = "OSRA Kids";
 "sos_need_help" = "Şu anda yardıma mı ihtiyacın var?";
 "sos_button" = "SOS";
+"sos_send_row" = "Ebeveynlerime SOS gönder";
 "sos_sending" = "%@ saniye içinde SOS gönderiliyor…";
 "sos_stay_calm" = "Sakin ol — yanlışlıkla olduysa İptal’e bas.";
 "sos_cancel" = "İptal";
@@ -40,6 +41,7 @@
 "pair_account_admin" = "Bu bilgisayardaki %@ hesabı yönetici yetkisine sahip olduğundan OSRA'yı kapatabilir. Tam koruma için standart bir hesap kullanın.";
 /* The Mac's own. From Neon (#2198). */
 "pair_account_question" = "Çocuğunuz hangi hesabı kullanıyor?";
+"pair_first_advice" = "Bu bilgisayar henüz ebeveynlerine bağlı değil, bu yüzden SOS gönderemez. Tehlikedeysen güvenli bir yere git ve bir yetişkinden yardım iste ya da acil durum numarasını ara.";
 "pair_error_failed" = "Bu bilgisayar eşleştirilemedi. İnternet bağlantısını kontrol edin ve yeni bir kodla tekrar deneyin.";
 "pair_parent_hint" = "Telefonunuzdaki OSRA uygulamasındaki eşleştirme kodunu girin.";
 "pair_parent_waiting" = "Telefonunuzdaki OSRA uygulamasında İzin ver seçeneğine dokunmanız bekleniyor…";

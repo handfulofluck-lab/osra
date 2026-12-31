@@ -32,12 +32,16 @@ public struct PairingState: Codable, Equatable, Sendable {
     public var accounts: [Account]
     /// The account that is most likely the child's; nil when the parent has to choose.
     public var likelyChild: String?
+    /// `notPaired` beyond doubt: only then does the menu leave the SOS out. Nil from a daemon that does not say it.
+    public var isCertain: Bool?
 
-    public init(_ phase: Phase, problem: Problem? = nil, accounts: [Account] = [], likelyChild: String? = nil) {
+    public init(_ phase: Phase, problem: Problem? = nil, accounts: [Account] = [], likelyChild: String? = nil,
+                isCertain: Bool? = nil) {
         self.phase = phase
         self.problem = problem
         self.accounts = accounts
         self.likelyChild = likelyChild
+        self.isCertain = isCertain
     }
 }
 

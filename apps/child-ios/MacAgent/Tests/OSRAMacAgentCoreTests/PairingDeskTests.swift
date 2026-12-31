@@ -6,6 +6,7 @@ import XCTest
 final class PairingDeskTests: XCTestCase {
     private final class Mac: @unchecked Sendable {
         var isPaired = false
+        var isSurelyFree = true
         var tries: [String] = []
         var failure: MacPairing.Failure?
         var log: [String] = []
@@ -15,7 +16,7 @@ final class PairingDeskTests: XCTestCase {
         ]
 
         func desk() -> PairingDesk {
-            PairingDesk(.init(isPaired: { self.isPaired }, accounts: { self.accounts },
+            PairingDesk(.init(isPaired: { self.isPaired }, isSurelyFree: { self.isSurelyFree }, accounts: { self.accounts },
                               pair: { code, child in
                                   self.tries.append("\(code) \(child)")
                                   if self.failure == nil { self.isPaired = true }
@@ -53,6 +54,23 @@ final class PairingDeskTests: XCTestCase {
         let state = await mac.desk().pair(code: "123456", childUser: "sara", by: 502)
         XCTAssertEqual(state, PairingState(.paired))
         XCTAssertEqual(mac.tries, [])
+    }
+
+    // Mutant: "surely no family" said when the keychain can't be read, or on a Mac that is paired or being paired.
+    func testOnlyAMacWithoutAnyTraceIsSurelyFree() async {
+        let mac = Mac()
+        let desk = mac.desk()
+        let free = await desk.state(for: 502)
+        XCTAssertEqual(free.isCertain, true)
+        mac.isSurelyFree = false
+        let unread = await desk.state(for: 502)
+        XCTAssertEqual(unread.phase, .notPaired)
+        XCTAssertEqual(unread.isCertain, false)
+        mac.isSurelyFree = true
+        let waiting = await desk.pair(code: "123456", childUser: "sara", by: 501)
+        XCTAssertNil(waiting.isCertain)
+        let paired = await settled(desk)
+        XCTAssertNil(paired.isCertain)
     }
 
     // Mutant: a code spent on an account that does not exist, or a wrong code sent to the server.

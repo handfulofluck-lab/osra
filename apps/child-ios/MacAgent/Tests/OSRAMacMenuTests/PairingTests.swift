@@ -101,13 +101,49 @@ final class PairingTests: XCTestCase {
         for language in MenuText.languages {
             let text = MenuText(language: language)
             for key in ["pair_title", "pair_code_field", "pair_button", "pair_button_busy", "pair_parent_hint", "pair_parent_waiting", "pair_account_question", "status_paired",
-                        "setup_finish", "pair_paired_next"] {
+                        "setup_finish", "pair_paired_next", "pair_first_advice"] {
                 XCTAssertNotNil(text.line(key), "\(language) \(key)")
             }
             XCTAssertTrue(text.line("pair_account_admin")?.contains("%@") ?? false, language)
             for problem in PairingState.Problem.allCases {
                 XCTAssertNotNil(text.problem(problem), "\(language) \(problem)")
             }
+        }
+    }
+
+    private func panel(_ model: PairingModel, _ phase: SosStatus.Phase = .idle, _ language: String = "en") -> MenuPanel {
+        MenuPanel(status: SosStatus(phase), wasCancelled: false, isNeeded: model.isNeeded, isNobodys: model.isNobodys,
+                  text: MenuText(language: language), pair: {}, act: { _ in })
+    }
+
+    // Mutant: no SOS on a Mac that is paired, being paired or can't be read, or while an SOS is on its way; or the SOS
+    // that nobody would get still offered on a Mac that surely belongs to no family.
+    func testTheSosIsLeftOutOnlyOnAMacThatSurelyHasNoFamily() async {
+        var answer: PairingState? = PairingState(.notPaired, isCertain: true)
+        let model = PairingModel(ask: { answer }, pair: { _, _ in nil })
+        XCTAssertNil(panel(model).advice, "before the first answer")
+        await model.refresh()
+        XCTAssertNotNil(panel(model).advice)
+        for phase in SosStatus.Phase.allCases where phase != .idle {
+            XCTAssertNil(panel(model, phase).advice, "\(phase)")
+        }
+        for other in [nil, PairingState(.notPaired, isCertain: false), PairingState(.notPaired), PairingState(.waiting),
+                      PairingState(.paired)] {
+            answer = PairingState(.notPaired, isCertain: true)
+            await model.refresh()
+            answer = other
+            await model.refresh()
+            XCTAssertNil(panel(model).advice, "\(String(describing: other))")
+        }
+    }
+
+    // Mutant: a language that has lost the advice and the SOS with it.
+    func testWithoutTheAdviceTheSosStays() async {
+        let model = PairingModel(ask: { PairingState(.notPaired, isCertain: true) }, pair: { _, _ in nil })
+        await model.refresh()
+        for language in MenuText.languages {
+            let hasLine = MenuText(language: language).line("pair_first_advice") != nil
+            XCTAssertEqual(panel(model, .idle, language).advice != nil, hasLine, language)
         }
     }
 
