@@ -34,6 +34,9 @@ public final class RingController: ObservableObject {
     /// through, an older one that still waits doesn't become the newest again: it is overtaken.
     private var newestStart: (call: Int, id: UUID)?
     private var startCalls = 0
+    /// A Stop for `ring`, which was just being set, that iOS refused for the ring before it. The same Stop asked again
+    /// still means that one.
+    private var unfinishedStop: (ring: UUID, before: UUID)?
 
     public init(backend: RingBackend? = nil, store: RingStore = UserDefaultsRingStore(),
                 history: RingHistory = UserDefaultsRingHistory(), reporter: RingAlertReporting? = nil,
@@ -180,6 +183,7 @@ public final class RingController: ObservableObject {
            !isOn(newest) {
             newestStart = nil
             history.record(newest)
+            if let before = state ?? store.load() { unfinishedStop = (newest, before.commandId) }
             return await stop(trigger)
         }
         guard let current = state ?? store.load() else {
@@ -192,6 +196,10 @@ public final class RingController: ObservableObject {
             return trigger == .parentCommand ? await stopWithoutARing() : nil
         }
         if let commandId, commandId != current.commandId {
+            if let unfinishedStop, trigger == .parentCommand, unfinishedStop == (commandId, current.commandId),
+               current.stopSource == nil {
+                return await stop(trigger)
+            }
             // Nothing is on: only the news about another ring still waits to be sent. As above, look again.
             guard trigger == .parentCommand, current.stopSource != nil, history.contains(commandId) else { return .invalidCommand }
             return nothingElseWaits()

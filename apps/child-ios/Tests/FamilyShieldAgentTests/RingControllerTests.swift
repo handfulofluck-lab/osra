@@ -1564,6 +1564,50 @@ extension RingControllerTests {
         XCTAssertEqual(stranger, .invalidCommand)
     }
 
+    /// iOS doesn't let go of the ring before it. Mutants: the second Stop for the new ring is refused, or it ends any
+    /// ring that came later.
+    func testAParentsStopThatIOSRefusedCanBeAskedAgain() async {
+        let newer = UUID(), later = UUID()
+        let controller = controller()
+        await controller.start(id)
+        var during: RingCommandError?
+        await waitForAReport { [backend] in
+            backend?.stopError = TransportFailure()
+            during = await controller.stop(.parentCommand, commandId: newer)
+        }
+        await controller.start(newer)
+        XCTAssertEqual(during, .stopFailed)
+        XCTAssertEqual(backend.scheduled, [id])
+        XCTAssertEqual(controller.state?.commandId, id)
+        XCTAssertNil(controller.state?.stopSource)
+        let refused = await controller.stop(.parentCommand, commandId: newer)
+        XCTAssertEqual(refused, .stopFailed)
+        backend.stopError = nil
+        let again = await controller.stop(.parentCommand, commandId: newer)
+        XCTAssertNil(again)
+        XCTAssertTrue(backend.scheduled.isEmpty)
+        await controller.start(later)
+        let late = await controller.stop(.parentCommand, commandId: newer)
+        XCTAssertEqual(late, .invalidCommand)
+        XCTAssertEqual(backend.scheduled, [later])
+    }
+
+    /// Mutant: only a Stop with a number ends the ring that iOS refused to stop.
+    func testAParentsStopWithoutANumberStillEndsTheRingThatIOSRefusedToStop() async {
+        let newer = UUID()
+        let controller = controller()
+        await controller.start(id)
+        await waitForAReport { [backend] in
+            backend?.stopError = TransportFailure()
+            await controller.stop(.parentCommand, commandId: newer)
+        }
+        await controller.start(newer)
+        backend.stopError = nil
+        let stopped = await controller.stop(.parentCommand)
+        XCTAssertNil(stopped)
+        XCTAssertTrue(backend.scheduled.isEmpty)
+    }
+
     /// An earlier report is still waiting, so the next `start` stands before its first own step while `work` runs.
     private func waitForAReport(_ work: @escaping @MainActor () async -> Void) async {
         reporter.statuses = [500, 201]
