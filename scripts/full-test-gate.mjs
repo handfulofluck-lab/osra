@@ -396,38 +396,29 @@ export function statusBody(a, url) {
   return { state, context: CHECK_NAME, description: line.length > 140 ? `${line.slice(0, 137)}...` : line, ...(url ? { target_url: url } : {}) };
 }
 
-/** Set the status. `call(method, path, body)` returns GitHub's record of it. An old green must not stand: else red. */
-export function setStatus(call, repo, a, url) {
-  const set = (body) => {
-    try { const now = call("POST", `repos/${repo}/statuses/${a.head}`, body); return now?.state === body.state && now.context === CHECK_NAME ? "" : "GitHub's reply shows another answer"; }
-    catch (e) { return String(e.message).split("\n")[0]; }
-  };
-  const why = set(statusBody(a, url));
-  if (!why) return;
-  const red = set({ state: "failure", context: CHECK_NAME, description: "the answer wasn't taken; start the report again" });
-  if (red) throw new Error(`the status may still show an old answer: ${why}`);
-}
-
-/** Bring the check run of before to the same answer. `call(method, path, body)` returns GitHub's record of it. */
-export function alignCheck(call, repo, a, old) {
-  const body = checkBody(a);
-  const took = (now) => now?.status === body.status && (now.conclusion ?? null) === (body.conclusion ?? null);
-  let now = null, why = "GitHub's reply shows another answer";
-  try { now = call("PATCH", `repos/${repo}/check-runs/${old.id}`, body); }
-  catch (e) { why = String(e.message).split("\n")[0]; }
-  if (took(now)) return;
-  // GitHub refused it, or didn't open a finished check again. The old green must not stand: make it red.
-  const red = call("PATCH", `repos/${repo}/check-runs/${old.id}`, { ...body, status: "completed", conclusion: "failure" });
-  if (red?.status !== "completed" || red.conclusion !== "failure") throw new Error(`check ${old.id} may still show an old answer: ${why}`);
-}
-
-/** The status first, then an old check run. One that fails doesn't keep the other from its answer. */
+/**
+ * Post one answer: the status, and the same answer on an old check run. `call(method, path, body)` returns GitHub's
+ * record. If either isn't taken as sent, an old green could stand or the two could differ: both are made red, and the
+ * job fails in any case.
+ */
 export function postBoth(call, repo, a, url, findOld) {
-  const errors = [];
-  for (const step of [() => setStatus(call, repo, a, url), () => { const old = findOld(); if (old) alignCheck(call, repo, a, old); }]) {
-    try { step(); } catch (e) { errors.push(e.message); }
-  }
-  if (errors.length) throw new Error(errors.join("; "));
+  const attempt = (write) => { try { return write() ? "" : "GitHub's reply shows another answer"; } catch (e) { return String(e.message).split("\n")[0]; } };
+  const both = (answer) => [
+    ["status", attempt(() => {
+      const body = statusBody(answer, url), now = call("POST", `repos/${repo}/statuses/${a.head}`, body);
+      return now?.state === body.state && now.context === CHECK_NAME;
+    })],
+    ["old check", attempt(() => {
+      const old = findOld();
+      if (!old) return true;
+      const body = checkBody(answer), now = call("PATCH", `repos/${repo}/check-runs/${old.id}`, body);
+      return now?.status === body.status && (now.conclusion ?? null) === (body.conclusion ?? null);
+    })],
+  ].filter(([, why]) => why).map(([what, why]) => `${what}: ${why}`);
+  const missed = both(a);
+  if (!missed.length) return;
+  const still = both({ ...a, state: "red", ends: null, why: "the answer wasn't taken by GitHub; start the report again" });
+  throw new Error(`the answer wasn't taken (${missed.join("; ")}). ${still.length ? `An old answer may still stand (${still.join("; ")})` : "It is red now"}`);
 }
 
 /** The answer when the look itself broke off. */
@@ -524,7 +515,8 @@ function main(args) {
   if (posting) for (const same of answers.values()) {
     // One that fails doesn't keep the others from being posted, but the job is red.
     const a = worst(same);
-    if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, `${report(a)}\n\n`);
+    // Only for reading. Without it the answers are still posted.
+    try { if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, `${report(a)}\n\n`); } catch (e) { console.log(`::warning::no summary: ${e.message}`); }
     try { post(repo, a); } catch (e) { console.error(`::error::${same[0].head}: ${e.message}`); process.exitCode = 1; }
   }
 }
@@ -805,33 +797,26 @@ cat "${dir}/log"
   const answerOf = (state, more = {}) => ({ state, number: 7, head: H, why: "", rows: [], changes: [], blocks: [], ...more });
   const shown = (state) => { const b = checkBody(answerOf(state)); return `${b.status} ${b.conclusion ?? "-"}`; };
   const END = Date.parse("2026-12-31T12:00:00Z");
-  // `replies`: what GitHub answers to each call in turn; "ok" takes it, "throw" refuses it, else the record it returns.
-  const talk = (old, a, ...replies) => {
-    const said = [];
-    try {
-      alignCheck((m, path, b) => {
-        said.push(`${m} ${b.status} ${b.conclusion ?? "-"}`);
-        const reply = replies.shift() ?? "ok";
-        if (reply === "throw") throw new Error("HTTP 422");
-        return reply === "ok" ? { id: 9, status: b.status, conclusion: b.conclusion ?? null } : { id: 9, ...reply };
-      }, repo, a, old);
-    } catch { said.push("ERROR"); }
-    return said.join(", ");
-  };
-  const OLD = { id: 9 }, kept = { status: "completed", conclusion: "success" }, half = { status: "in_progress", conclusion: "success" };
   const status = (state, more) => { const b = statusBody(answerOf(state, more)); return `${b.state} ${b.description}`; };
-  const posted = (a, old, ...replies) => {
-    const calls = [], short = [];
+  // A made-up GitHub with yesterday's green on both. `odd` maps the number of a call (1, 2, ...) to what goes wrong:
+  // "throw" refuses it, "keep" answers with what stood there before, "half" opens the check but keeps its success.
+  const posted = (state, odd = {}, { old = true, find } = {}) => {
+    const now = { status: "success", check: old ? "completed success" : "none" };
+    let n = 0, error = "";
     try {
       postBoth((m, path, b) => {
-        calls.push(`${m} ${path} ${b.context ?? b.name} ${b.state ?? b.status}`);
-        short.push(b.context ? `status ${b.state}` : `check ${b.status}`);
-        const reply = replies.shift() ?? "ok";
-        if (reply === "throw") throw new Error("HTTP 422");
-        return reply === "ok" ? { conclusion: null, ...b } : reply;
-      }, "o/r", a, "", () => { if (old === "throw") throw new Error("HTTP 502"); return old; });
-    } catch { short.push("ERROR"); }
-    return { calls, short: short.join(", ") };
+        n += 1;
+        const isStatus = path === `repos/o/r/statuses/${H}` && m === "POST" && b.context === "full-tests";
+        if (!isStatus && !(path === "repos/o/r/check-runs/9" && m === "PATCH" && b.name === "full-tests")) throw new Error(`wrong call ${m} ${path}`);
+        if (odd[n] === "throw") throw new Error("HTTP 422");
+        if (odd[n] === "other") return { ...b, context: "x" };
+        if (odd[n] === "half") now.check = "in_progress success";
+        else if (odd[n] !== "keep") now[isStatus ? "status" : "check"] = isStatus ? b.state : `${b.status} ${b.conclusion ?? "-"}`;
+        const [status, conclusion] = now.check.split(" ");
+        return isStatus ? { state: now.status, context: b.context } : { status, conclusion: conclusion === "-" ? null : conclusion };
+      }, "o/r", answerOf(state), "", find ?? (() => (old ? { id: 9 } : undefined)));
+    } catch (e) { error = e.message.includes("may still stand") ? ", ERROR, may still stand" : ", ERROR, red now"; }
+    return `${now.status} / ${now.check}${error}`;
   };
   const seen = (p) => answerOf("green", { number: p.number, head: p.head.sha });
   const looked = (numbers, over) => {
@@ -855,22 +840,22 @@ cat "${dir}/log"
     ["status: red names the first workflow", status("red", { rows: [{ workflow: "a.yml", state: "green", why: "x" }, { workflow: "b.yml", state: "red", why: "y" }] }), "failure the results don't allow the merge: b.yml: y"],
     ["status: an unknown state is red", status("other"), "failure unknown answer"],
     ["status: 140 characters at most", String(statusBody(answerOf("red", { why: "z".repeat(300) })).description.length), "140"],
-    ["status: the name and the commit", posted(answerOf("green"), null).calls[0], `POST repos/o/r/statuses/${H} full-tests success`],
-    ["status: taken, no old check", posted(answerOf("green"), null).short, "status success"],
-    ["status: an old check gets the same answer, afterwards", posted(answerOf("waiting"), OLD).short, "status pending, check in_progress"],
-    ["status: refused once is made red, the check follows", posted(answerOf("green"), OLD, "throw").short, "status success, status failure, check completed"],
-    ["status: the reply shows another answer", posted(answerOf("waiting"), null, { state: "success", context: "full-tests" }).short, "status pending, status failure"],
-    ["status: the reply is for another name", posted(answerOf("green"), null, { state: "success", context: "x" }).short, "status success, status failure"],
-    ["status: refused twice, the old check is still brought up to date and the job fails", posted(answerOf("red"), OLD, "throw", "throw").short, "status failure, status failure, check completed, ERROR"],
-    ["status: the old check can't be read: the job fails", posted(answerOf("green"), "throw").short, "status success, ERROR"],
-    ["waiting again after a green", talk(OLD, answerOf("waiting")), "PATCH in_progress -"],
-    ["GitHub keeps the old green: it is made red", talk(OLD, answerOf("waiting"), kept), "PATCH in_progress -, PATCH completed failure"],
-    ["GitHub refuses to open it again: it is made red", talk(OLD, answerOf("waiting"), "throw"), "PATCH in_progress -, PATCH completed failure"],
-    ["open again but still a success: it is made red", talk(OLD, answerOf("waiting"), half), "PATCH in_progress -, PATCH completed failure"],
-    ["the red is refused too: the job fails", talk(OLD, answerOf("waiting"), "throw", "throw"), "PATCH in_progress -, PATCH completed failure, ERROR"],
-    ["the red isn't taken: the job fails", talk(OLD, answerOf("waiting"), "throw", kept), "PATCH in_progress -, PATCH completed failure, ERROR"],
-    ["the red isn't finished: the job fails", talk(OLD, answerOf("waiting"), kept, { status: "in_progress", conclusion: "failure" }), "PATCH in_progress -, PATCH completed failure, ERROR"],
-    ["a red answer that is refused once is tried again", talk(OLD, answerOf("red"), "throw"), "PATCH completed failure, PATCH completed failure"],
+    ["both: green", posted("green"), "success / completed success"],
+    ["both: a signed exception", posted("excepted"), "success / completed success"],
+    ["both: waiting", posted("waiting"), "pending / in_progress -"],
+    ["both: red", posted("red"), "failure / completed failure"],
+    ["both: without an old check none is made", posted("green", {}, { old: false }), "success / none"],
+    ["both: the status is refused once: both red", posted("green", { 1: "throw" }), "failure / completed failure, ERROR, red now"],
+    ["both: the old check is refused once: both red", posted("green", { 2: "throw" }), "failure / completed failure, ERROR, red now"],
+    ["both: the status keeps its old green", posted("waiting", { 1: "keep" }), "failure / completed failure, ERROR, red now"],
+    ["both: the old check keeps its green", posted("waiting", { 2: "keep" }), "failure / completed failure, ERROR, red now"],
+    ["both: the old check is open again but still a success", posted("waiting", { 2: "half" }), "failure / completed failure, ERROR, red now"],
+    ["both: the reply is for another name", posted("green", { 1: "other" }), "failure / completed failure, ERROR, red now"],
+    ["both: a red that is refused once is tried again", posted("red", { 1: "throw" }), "failure / completed failure, ERROR, red now"],
+    ["both: the status is refused twice", posted("red", { 1: "throw", 3: "throw" }), "success / completed failure, ERROR, may still stand"],
+    ["both: the old check is refused twice", posted("red", { 2: "throw", 4: "throw" }), "failure / completed success, ERROR, may still stand"],
+    ["both: the old check can't be read: the status is red", posted("green", {}, { find: () => { throw new Error("HTTP 502"); } }), "failure / completed success, ERROR, may still stand"],
+    ["both: refused without an old check", posted("green", { 1: "throw" }, { old: false }), "failure / none, ERROR, red now"],
     ["the fetch breaks off for one of two: red for it, the other goes on", looked([1, 2], { fetched: (p) => { if (p.number === 1) throw new Error("fetch"); return true; } }), "failed: 1 red, 2 green"],
     ["reading breaks off for one of two", looked([1, 2], { evaluate: (p) => { if (p.number === 1) throw new Error("HTTP 502"); return seen(p); } }), "failed: 1 red, 2 green"],
     ["the fetch breaks off for one of two with the same head: the worst is posted", looked([1, 1], { fetched: (() => { let n = 0; return () => { n += 1; if (n === 1) throw new Error("fetch"); return true; }; })() }), "failed: 1 red"],
