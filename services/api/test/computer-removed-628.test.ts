@@ -104,6 +104,17 @@ describe("#628 POST /v1/alerts/internal computer_removed", () => {
     expect(prismaMock.device.update).not.toHaveBeenCalled();
   });
 
+  // Mutant: a phone that says a computer was removed, or a computer that is refused.
+  it.each([["android", 400], ["ios", 400], ["windows", 201]])("from %s: %i", async (platform, status) => {
+    prismaMock.device.findUnique.mockResolvedValue(device({ model: "Study", displayName: null, platform }));
+    const res = await send("tamper");
+    expect(res.statusCode).toBe(status);
+    if (status === 400) {
+      expect(res.json()).toMatchObject({ error: "computer_removed_computer_only" });
+      expect(prismaMock.device.update).not.toHaveBeenCalled();
+    }
+  });
+
   // Mutants: an alert that a parent who switched notifications off never gets, or one dropped during a pause.
   it("rings for every parent, also during a pause", () => {
     expect(isCriticalPrefsBypassAlert({ category: "tamper", metadata: { type: "computer_removed" } })).toBe(true);

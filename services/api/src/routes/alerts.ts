@@ -559,6 +559,8 @@ export async function alertsRoutes(app: FastifyInstance) {
     if (metadata.type === COMPUTER_REMOVED) {
       if (!auth.device) return reply.code(403).send({ error: "computer_removed_device_only" });
       if (category !== "tamper") return reply.code(400).send({ error: "computer_removed_requires_tamper" });
+      const platform = (auth.device as unknown as { platform?: string | null }).platform;
+      if (platform !== "macos" && platform !== "windows") return reply.code(400).send({ error: "computer_removed_computer_only" });
     }
 
     // Only the child's own phone knows that its first parent PIN was set. The alert reaches every parent, also one who
