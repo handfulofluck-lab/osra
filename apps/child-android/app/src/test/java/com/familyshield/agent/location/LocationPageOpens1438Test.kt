@@ -87,7 +87,9 @@ class LocationPageOpens1438Test {
         for (before in listOf(home, general, null)) for (texts in listOf(emptyList(), listOf("Localisation", "Désactivé"))) {
             assertEquals("$before", null, shown(settings, before, PageLoad.CLASS_UNKNOWN, texts))
         }
-        assertEquals("our page is still the active one", null, shown(own, ourPage, PageLoad.CLASS_UNKNOWN, others = listOf(window(settings))))
+        for (load in listOf(PageLoad.CLASS_UNKNOWN, PageLoad.CONTENT_UNKNOWN)) {
+            assertEquals("our page is still the active one, $load", null, shown(own, ourPage, load, others = listOf(window(settings))))
+        }
     }
 
     // Mutant: end the time as soon as the class is there.

@@ -20,7 +20,6 @@ import java.util.regex.Pattern
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -93,14 +92,14 @@ class LocationPageOpensInstrumentedTest {
             val button = By.pkg(targetContext.packageName)
                 .text(Pattern.compile(Pattern.quote(targetContext.getString(R.string.location_off_open_settings)), Pattern.CASE_INSENSITIVE))
             checkNotNull(device.wait(Until.findObject(button), EscapeTestSupport.DEFAULT_TIMEOUT_MS)) { "No button; ${front()}" }.click()
-            assertTrue("Round $round: Settings must open; ${front()}", device.wait(Until.hasObject(By.pkg(SETTINGS)), EscapeTestSupport.DEFAULT_TIMEOUT_MS))
+            must("Round $round: our page must leave", waitFor { !LocationOffBlockActivity.isShowing })
             // Longer than the time a page has to open, so the last look is in it.
             val until = SystemClock.elapsedRealtime() + LocationPageOpening.LOAD_MS + 2_000L
             while (SystemClock.elapsedRealtime() < until) {
-                assertFalse("Round $round: our page covers the Location settings; ${front()}", LocationOffBlockActivity.isShowing)
+                must("Round $round: our page covers the Location settings", !LocationOffBlockActivity.isShowing)
                 SystemClock.sleep(50L)
             }
-            assertEquals("Round $round; ${front()}", SETTINGS, device.currentPackageName)
+            must("Round $round: the Location page is in front", waitFor { "LocationSettingsActivity" in focus() })
 
             // From there, the main page of Settings is closed as before.
             EscapeTestSupport.awaitActivityResumed(app, LocationOffBlockActivity::class.java) { startSettings(Settings.ACTION_SETTINGS) }
@@ -108,7 +107,28 @@ class LocationPageOpensInstrumentedTest {
         EscapeTestSupport.awaitActivityDestroyed(app, LocationOffBlockActivity::class.java) { setLocation(on = true) }
     }
 
-    private fun front() = EscapeTestSupport.focusSummary(instrumentation)
+    /** Looks at the phone only when it failed, so that the look doesn't take the time that is measured. */
+    private fun must(what: String, holds: Boolean) {
+        if (!holds) throw AssertionError("$what; ${front()}")
+    }
+
+    private fun focus() = EscapeTestSupport.focusSummary(instrumentation)
+
+    /** What is in front and which rules showed the block. That log line has no app name and no text of a page. */
+    private fun front(): String {
+        val rules = EscapeTestSupport.runShell(instrumentation, "logcat -d -v time -s AccessibilityMonitor:I LocationOffController:I")
+            .lineSequence().filter { "#1438" in it }.toList().takeLast(8)
+        return "${focus()}; ${rules.joinToString(" | ")}"
+    }
+
+    private fun waitFor(condition: () -> Boolean): Boolean {
+        val until = SystemClock.elapsedRealtime() + EscapeTestSupport.DEFAULT_TIMEOUT_MS
+        while (!condition()) {
+            if (SystemClock.elapsedRealtime() > until) return false
+            SystemClock.sleep(50L)
+        }
+        return true
+    }
 
     private fun startSettings(action: String) {
         EscapeTestSupport.runShell(instrumentation, "am start -a $action -f ${Integer.toHexString(Intent.FLAG_ACTIVITY_NEW_TASK).let { "0x$it" }}")

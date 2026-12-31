@@ -359,8 +359,8 @@ object LocationOffPolicy {
                 pkg == ownPackage -> !window.inPictureInPicture && ownWindowClass in EXEMPT_OWN_CLASSES
                 isEmergencyOrCallExempt(pkg, facts) -> true
                 activeIsAllowedLocationSettings && pkg == active && !window.inPictureInPicture -> true
-                // The page our button opened is already there while our own page is still the active one.
-                load == PageLoad.CLASS_UNKNOWN && active == ownPackage && pkg in LOCATION_SETTINGS_PACKAGES &&
+                // The page our button opened is already there, and perhaps named, while our own page is still the active one.
+                load != PageLoad.DONE && active == ownPackage && pkg in LOCATION_SETTINGS_PACKAGES &&
                     !window.inPictureInPicture -> true
                 else -> false
             }
