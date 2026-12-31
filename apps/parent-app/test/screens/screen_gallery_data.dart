@@ -93,6 +93,75 @@ class GalleryFamily {
         },
       };
 
+  /// Maya's computer, whose clock was changed. Two long names, so a text that is cut shows.
+  Map<String, dynamic> mayaComputer({bool kept = false}) => {
+        'id': 'dev-1',
+        'childId': 'child-1',
+        'platform': 'windows',
+        'model': 'Home laptop',
+        'osVersion': 'Microsoft Windows NT 10.0.26200.0',
+        'status': 'online',
+        'lastSeen': at(const Duration(minutes: 1)),
+        'setupCompletedAt': at(const Duration(days: 60)),
+        'clientApp': 'child-windows',
+        'timeZoneQuestion': {
+          'asked': 'Asia/Ho_Chi_Minh',
+          'now': 'Asia/Ho_Chi_Minh',
+          'follows': 'America/Argentina/Buenos_Aires',
+          'nowOffset': 420,
+          'followsOffset': -180,
+          if (kept) 'kept': true,
+        },
+      };
+
+  Map<String, dynamic> get childRemovedAlert => {
+        ...alert('al-child-removed', 'warning', 'child_deleted', const Duration(hours: 1), title: 'Child removed', metadata: {
+          'bodyKey': 'alertBodyChildDeletedNoName',
+          'bodyParams': {'who': 'Nadia'},
+        }),
+        'childId': null,
+        'deviceId': null,
+      };
+
+  /// #2325: the phone reported an arrival later, once today and once another day.
+  Map<String, dynamic> lateArrival(Duration ago) => alert('al-late-arrival', 'info', 'geofence', const Duration(minutes: 20), metadata: {
+        'bodyKey': 'alertBodyGeofenceEnter',
+        'bodyParams': {'label': 'School'},
+        'crossedAt': at(ago),
+      });
+
+  Map<String, dynamic> get afterRestoreAlert => {
+        ...alert('al-after-restore', 'warning', 'after_restore', const Duration(hours: 1), metadata: {
+          'bodyKey': 'alertBodyAfterRestoreCheckSettings',
+          'bodyParams': {
+            'from': at(const Duration(hours: 14)),
+            'to': at(const Duration(hours: 3)),
+            'timeZone': 'Asia/Dubai',
+            'notifications': true,
+            'datesOfBirth': true,
+          },
+        }),
+        'childId': null,
+        'deviceId': null,
+      };
+
+  /// The server knows a kind of alert that this app has no text for.
+  Map<String, dynamic> get newerAlert => alert('al-newer', 'warning', 'child_deleted', const Duration(hours: 1),
+      body: "Maya's profile was moved to another family (a made-up text). Ask the other parent about it.",
+      metadata: {'bodyKey': 'alertBodyFromALaterVersion'});
+
+  Map<String, dynamic> get computerZoneAlert =>
+      alert('al-computer-zone', 'warning', 'tamper', const Duration(minutes: 4), metadata: {
+        'type': 'computer_zone_changed',
+        'bodyKey': 'alertBodyComputerZone',
+        'bodyParams': {
+          'newZone': 'Asia/Ho_Chi_Minh',
+          'oldZone': 'America/Argentina/Buenos_Aires',
+          'newOffset': 420,
+          'oldOffset': -180,
+        },
+      });
+
   /// Omar's tablet needs attention: two steps are missing, it has a second user, an update waits.
   Map<String, dynamic> get omarTablet => {
         'id': 'dev-2',
@@ -157,10 +226,12 @@ class GalleryFamily {
           'features': {
             'app_blocking': 'ready',
             'screen_time': 'ready',
-            'web_filter': 'ready',
+            // What every iPhone says: one category only (#2288).
+            'web_filter': 'degraded',
             'location': 'degraded',
           },
           'missing': <String>[],
+          'webFilter': {'adultFilter': true, 'maxBlockedSites': 50, 'maxAllowedSites': 27},
           'groups': [
             {'id': 'g1', 'label': 'Games', 'apps': 4, 'categories': 1, 'sites': 0},
           ],
@@ -231,6 +302,13 @@ class GalleryFamily {
         ...extra,
       };
 
+  /// A parent withdrew consent for the child. Without a name it is "the family owner".
+  Map<String, dynamic> consentWithdrawn(String? who) => alert('al-consent', 'critical', 'tamper', const Duration(minutes: 20), metadata: {
+        'type': 'consent_withdrawn',
+        'bodyKey': who == null ? 'alertBodyConsentWithdrawnNoName' : 'alertBodyConsentWithdrawn',
+        'bodyParams': {if (who != null) 'who': who, 'childName': 'Maya'},
+      });
+
   Map<String, dynamic> get sosAlert => alert('al-sos', 'critical', 'sos', const Duration(minutes: 6), metadata: {
         'bodyKey': 'alertBodySos',
         'lat': '25.2048',
@@ -243,7 +321,7 @@ class GalleryFamily {
       alert('al-social', 'critical', 'social_concern', const Duration(minutes: 20), metadata: {
         'app': 'whatsapp',
         'contact': 'Unknown number',
-        'concernTypes': ['bullying', 'grooming'],
+        'concernTypes': ['cyberbullying', 'grooming'],
         'primarySocialEventId': 'soc-1',
         'latestSourceEventId': 'soc-1',
         'socialMessageCount': 7,
@@ -271,6 +349,82 @@ class GalleryFamily {
         'bodyParams': {'childName': 'Omar'},
       });
 
+  /// #2517: a blocked app opened four times in one window (first try 18 min ago, latest 12 min ago).
+  /// #2544: an app that was just installed. The gallery's rules block Roblox and not Snapchat.
+  Map<String, dynamic> newApp({bool blocked = false}) => alert(
+        'al-new-app',
+        'info',
+        'install_request',
+        const Duration(minutes: 9),
+        title: 'New app installed',
+        metadata: {
+          'packageId': blocked ? 'com.roblox.client' : 'com.snapchat.android',
+          'appName': blocked ? 'Roblox' : 'Snapchat',
+          'bodyKey': 'alertBodyAppInstalled',
+          'bodyParams': {'app': blocked ? 'Roblox' : 'Snapchat'},
+        },
+      );
+
+  Map<String, dynamic> get blockedAppGrouped => alert(
+        'al-app-grouped',
+        'info',
+        'app_blocked',
+        const Duration(minutes: 18),
+        title: 'YouTube was blocked',
+        body: 'Maya tried to open YouTube.',
+        metadata: {
+          'packageId': 'com.google.android.youtube',
+          'appName': 'YouTube',
+          'bodyKey': 'alertBodyAppBlocked',
+          'latestAt': at(const Duration(minutes: 12)),
+        },
+        extra: {
+          'attemptCount': 4,
+          'lastActivityAt': at(const Duration(minutes: 12)),
+          'updatedAt': at(const Duration(minutes: 5)),
+        },
+      );
+
+  /// #2517: a blocked site opened four times in one window (first try 24 min ago, latest 15 min ago).
+  Map<String, dynamic> get blockedSiteGrouped => alert(
+        'al-web-grouped',
+        'warning',
+        'web_threat',
+        const Duration(minutes: 24),
+        title: 'Blocked site opened',
+        body: 'Your child tried to open a blocked site.',
+        metadata: {
+          'domain': 'casino.example.com',
+          'bodyKey': 'alertBodyWebThreat',
+          'latestAt': at(const Duration(minutes: 15)),
+        },
+        extra: {
+          'attemptCount': 4,
+          'lastActivityAt': at(const Duration(minutes: 15)),
+          'updatedAt': at(const Duration(minutes: 4)),
+        },
+      );
+
+  /// #2519 (UI/UX 8182778483): a blocked site tried three times with a visible canonical site name.
+  Map<String, dynamic> get blockedSiteThreeTries => alert(
+        'al-web-three',
+        'warning',
+        'web_threat',
+        const Duration(minutes: 24),
+        title: 'Blocked site',
+        body: 'This device tried to connect to a blocked site, and OSRA stopped it.',
+        metadata: {
+          'domain': 'youtube.com',
+          'bodyKey': 'alertBodyWebThreat',
+          'latestAt': at(const Duration(minutes: 15)),
+        },
+        extra: {
+          'attemptCount': 3,
+          'lastActivityAt': at(const Duration(minutes: 15)),
+          'updatedAt': at(const Duration(minutes: 4)),
+        },
+      );
+
   List<Map<String, dynamic>> get alerts => [
         sosAlert,
         timeRequest,
@@ -281,16 +435,21 @@ class GalleryFamily {
             body: 'A blocked site was opened.',
             metadata: {'bodyKey': 'alertBodyWebThreat'}),
         alert('al-setup', 'warning', 'tamper', const Duration(hours: 3), child: 'child-2', device: 'dev-2', metadata: {
+          'type': 'setup_incomplete',
           'bodyKey': 'alertBodySetupIncomplete',
           'bodyParams': {'childName': 'Omar', 'count': 2},
           'missing': ['accessibility', 'battery'],
         }),
         updateOverdue,
         alert('al-install', 'info', 'install_request', const Duration(hours: 26), acknowledged: true, metadata: {
+          'packageId': 'com.snapchat.android',
+          'appName': 'Snapchat',
           'bodyKey': 'alertBodyAppInstalled',
           'bodyParams': {'app': 'Snapchat'},
         }),
         alert('al-first', 'info', 'app_first_used', const Duration(hours: 27), acknowledged: true, metadata: {
+          'packageId': 'com.discord',
+          'appName': 'Discord',
           'bodyKey': 'alertBodyAppFirstUsed',
           'bodyParams': {'app': 'Discord'},
         }),
@@ -314,11 +473,11 @@ class GalleryFamily {
       };
 
   Map<String, dynamic> insights(String childId) {
-    final video = _app('com.google.android.youtube', 'YouTube', 'video', 195, 35, 60);
-    final games = _app('com.roblox.client', 'Roblox', 'games', 135, 25, 45);
-    final social = _app('com.instagram.android', 'Instagram', 'social', 90, 65, 60);
-    final learning = _app('org.khanacademy.android', 'Khan Academy', 'learning', 60, 10);
-    final chat = _app('com.whatsapp', 'WhatsApp', 'communication', 30, 5);
+    final video = _app('com.google.android.youtube', 'YouTube', 'video', 270, 35, 60);
+    final games = _app('com.roblox.client', 'Roblox', 'games', 185, 15, 45);
+    final social = _app('com.instagram.android', 'Instagram', 'social', 128, 32, 30);
+    final learning = _app('org.khanacademy.android', 'Khan Academy', 'learning', 85, 2);
+    final chat = _app('com.whatsapp', 'WhatsApp', 'communication', 42, 1);
     Map<String, dynamic> group(String category, int share, Map<String, dynamic> app) => {
           'category': category,
           'minutes': app['minutes'],
@@ -336,8 +495,8 @@ class GalleryFamily {
     return {
       'childId': childId,
       'days': 7,
-      'totalAppMinutes': 510,
-      'avgDailyMinutes': 73,
+      'totalAppMinutes': 710,
+      'avgDailyMinutes': 101,
       'categories': [
         group('video', 38, video),
         group('games', 26, games),
@@ -363,10 +522,10 @@ class GalleryFamily {
   }
 
   Map<String, dynamic> get summary => {
-        'totalAppMinutes': 510,
+        'totalAppMinutes': 710,
         'topApps': [
-          {'packageId': 'com.google.android.youtube', 'appName': 'YouTube', 'app': 'YouTube', 'minutes': 195},
-          {'packageId': 'com.roblox.client', 'appName': 'Roblox', 'app': 'Roblox', 'minutes': 135},
+          {'packageId': 'com.google.android.youtube', 'appName': 'YouTube', 'app': 'YouTube', 'minutes': 270},
+          {'packageId': 'com.roblox.client', 'appName': 'Roblox', 'app': 'Roblox', 'minutes': 185},
         ],
         'urlVisits': 48,
         'topBlockedDomains': [
@@ -381,15 +540,26 @@ class GalleryFamily {
   Map<String, dynamic> usage(String childId, int days) => {
         'childId': childId,
         'days': days,
-        'totalMinutes': 510,
+        'totalMinutes': 710,
         'series': [
-          for (final (i, m) in const [65, 90, 75, 135, 110, 150, 85].indexed)
+          // The day, then YouTube, Instagram and Roblox: each adds up to its week on Insights.
+          for (final (i, (m, video, social, games)) in const [
+            (65, 24, 10, 18),
+            (90, 34, 14, 24),
+            (75, 28, 12, 20),
+            (135, 51, 20, 37),
+            (110, 41, 17, 30),
+            (150, 57, 23, 41),
+            (85, 35, 32, 15),
+          ].indexed)
             {
               'day': _day(6 - i),
               'minutes': m,
+              // The server names an app by its package.
               'apps': [
-                {'app': 'YouTube', 'minutes': m ~/ 2},
-                {'app': 'Roblox', 'minutes': m ~/ 3},
+                {'app': 'com.google.android.youtube', 'minutes': video},
+                {'app': 'com.instagram.android', 'minutes': social},
+                {'app': 'com.roblox.client', 'minutes': games},
               ],
             },
         ],
@@ -410,7 +580,7 @@ class GalleryFamily {
         'contextAfter': [
           {'text': 'why are you saying that', 'direction': 'outbound'},
         ],
-        'concernTypes': ['bullying'],
+        'concernTypes': ['cyberbullying'],
         'createdAt': at(ago),
       };
 
@@ -463,8 +633,12 @@ class GalleryFamily {
   List<Map<String, dynamic>> commands(String device) => [
         commandJson('c1-$device', 'lock', 'acked', now.subtract(const Duration(minutes: 30)),
             deviceId: device, ackedAt: now.subtract(const Duration(minutes: 29))),
+        if (device == 'dev-1')
+          commandJson('c5-$device', 'bonus_time', 'acked', now.subtract(const Duration(minutes: 50)),
+              deviceId: device, ackedAt: now.subtract(const Duration(minutes: 49)))
+            ..['payload'] = const {'minutes': 15},
         commandJson('c2-$device', 'ring', 'pending', now.subtract(const Duration(minutes: 3)), deviceId: device),
-        commandJson('c3-$device', 'locate', 'failed', now.subtract(const Duration(hours: 2)),
+        commandJson('c3-$device', 'locate_now', 'failed', now.subtract(const Duration(hours: 2)),
             deviceId: device, result: const {'reason': 'background_location_missing'}),
         commandJson('c4-$device', 'pause_internet', 'expired', now.subtract(const Duration(hours: 26)),
             deviceId: device),
@@ -663,6 +837,7 @@ class GalleryFamily {
             ],
           },
       'GET /v1/auth/mfa/reset/pending': (_) => {'requests': <dynamic>[]},
+      'GET /v1/family/deletion': (_) => {'deletion': null, 'ended': null},
       'GET /v1/devices/pair/482916/claim': (_) => {'status': 'waiting'},
       'POST /v1/devices/pair': (_) => {'code': '482916', 'expiresAt': ahead(const Duration(minutes: 9, seconds: 40))},
     };

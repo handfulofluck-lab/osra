@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { createHmac } from "node:crypto";
 import { signV2 } from "../src/lib/internalAuth.js";
-import { geofenceTransition, haversineMeters, isInsideFence, pickTransitionPair } from "../src/lib/geo.js";
+import { geofenceTransition, haversineMeters, isInsideFence, pingsInOrder } from "../src/lib/geo.js";
 import { locationRoutes } from "../src/routes/location.js";
 import { getRedis } from "../src/redis.js";
 import { MockRedis, authHeader, buildApp, deviceHeader, prismaMock, resetPrismaMock } from "./helpers.js";
@@ -270,8 +270,9 @@ describe("geofence baseline and stale-gap rule (issue #243)", () => {
     expect(data.metadata).toEqual({
       geofenceId: HOME_FENCE.id,
       label: HOME_FENCE.label,
+      crossedAt: "2026-10-20T12:00:00.000Z", // the upload comes weeks later (#2325)
       bodyKey: "alertBodyGeofenceEnter",
-      bodyParams: { label: HOME_FENCE.label, radiusM: HOME_FENCE.radiusM },
+      bodyParams: { label: HOME_FENCE.label, radiusM: HOME_FENCE.radiusM, crossedAt: "2026-10-20T12:00:00.000Z" },
     });
     await app.close();
   });
@@ -293,7 +294,9 @@ describe("geofence baseline and stale-gap rule (issue #243)", () => {
     expect(data.title).toBe("Entered Home");
     expect(data.body).toContain("14 h");
     expect(data.metadata.gapMinutes).toBe(840);
-    expectKeyedAlertBody(data, "alertBodyGeofenceEnter", { label: "Home", radiusM: 150, gapMinutes: 840 });
+    expectKeyedAlertBody(data, "alertBodyGeofenceEnter", {
+      label: "Home", radiusM: 150, gapMinutes: 840, crossedAt: "2026-10-20T14:00:00.000Z",
+    });
     // F1 from #242 stands: the alert names the gap, never the child's position.
     expect(data.metadata).not.toHaveProperty("lat");
     expect(data.metadata).not.toHaveProperty("lng");
@@ -490,7 +493,7 @@ describe("school-geofence routine auto-apply (Feature #23)", () => {
     });
     expect(res.statusCode).toBe(201);
     expect(prismaMock.ruleSet.findUnique).not.toHaveBeenCalled();
-    expect(prismaMock.device.findMany).not.toHaveBeenCalled();
+    expect(prismaMock.device.findMany).toHaveBeenCalledTimes(1); // the name for the notice (#2230), no read for the rules
     await app.close();
   });
 });
@@ -904,6 +907,84 @@ describe("geofence CRUD", () => {
   });
 });
 
+describe("every arrival and departure of an upload is judged (#2325)", () => {
+  const OUTSIDE = { lat: 40.72, lng: -74.006 };
+  const INSIDE = { lat: 40.7128, lng: -74.006 };
+  const at = (minutesAgo: number) => new Date(Date.now() - minutesAgo * 60_000).toISOString();
+
+  beforeEach(() => {
+    resetPrismaMock();
+    wireRedis().publish.mockClear();
+    prismaMock.device.findUnique.mockResolvedValue({ id: DEVICE_ID, childId: CHILD_ID });
+    prismaMock.child.findUnique.mockResolvedValue({ id: CHILD_ID, familyId: "fam-1" });
+    prismaMock.alert.create.mockResolvedValue({ id: "alert-1" });
+  });
+
+  /** The notices for one upload; `steps` are [inside?, minutes ago], the first one is what is stored already. */
+  async function notices(steps: Array<[boolean, number]>, fence: object = {}) {
+    const app = await buildApp(locationRoutes, "/v1/location");
+    const [stored, ...pings] = steps.map(([inside, ago]) => ({ ...(inside ? INSIDE : OUTSIDE), accuracyM: 5, timestamp: at(ago) }));
+    prismaMock.geofence.findMany.mockResolvedValue([{ ...HOME_FENCE, ...fence }]);
+    prismaMock.locationPing.findFirst.mockResolvedValue({ ...stored, timestamp: new Date(stored.timestamp) });
+    const res = await app.inject({
+      method: "POST", url: "/v1/location/ping", headers: pingHeader(app),
+      payload: { childId: CHILD_ID, deviceId: DEVICE_ID, pings: pings.reverse() },
+    });
+    expect(res.statusCode).toBe(201);
+    await app.close();
+    return prismaMock.alert.create.mock.calls.map(([{ data }]) => data as { title: string; body: string; metadata: Record<string, unknown> });
+  }
+  const nudges = () => (getRedis() as unknown as MockRedis).publish.mock.calls.filter(([channel]) => channel === `child:${CHILD_ID}:rules`).length;
+
+  // Mutant: judging only the last two positions.
+  it("an arrival that isn't the last position is told once, with its time", async () => {
+    const told = await notices([[false, 90], [true, 60], [true, 30], [true, 0]]);
+    expect(told.map(({ title }) => title)).toEqual(["Entered Home"]);
+    expect(told[0].body).toContain("This was 1 h before the phone could report it.");
+    expect(new Date(String(told[0].metadata.crossedAt)).getTime()).toBeLessThan(Date.now() - 59 * 60_000);
+  });
+
+  it("a fresh arrival has no time of its own", async () => {
+    const [told] = await notices([[false, 20], [true, 9], [true, 0]]);
+    expect(told.title).toBe("Entered Home");
+    expect(told.body).not.toContain("before the phone");
+    expect(told.metadata).not.toHaveProperty("crossedAt");
+  });
+
+  // Mutants: telling only the newest crossing; telling every crossing of a position that jumps at the edge.
+  it("in and out within one upload gives both notices in the right order, and never more than two", async () => {
+    expect((await notices([[false, 90], [true, 60], [false, 30]])).map(({ title }) => title)).toEqual(["Entered Home", "Left Home"]);
+    prismaMock.alert.create.mockClear();
+    const jumping = await notices([[false, 90], [true, 60], [false, 50], [true, 40], [false, 30], [true, 20]]);
+    expect(jumping.map(({ title }) => title)).toEqual(["Left Home", "Entered Home"]);
+  });
+
+  // Mutant: dropping the day limit, or using it for the newest crossing too.
+  it("a visit that ended more than a day ago isn't told, but where the child is now always is", async () => {
+    const day = 24 * 60;
+    expect((await notices([[false, 3 * day], [true, 2 * day], [false, 2 * day - 60]])).map(({ title }) => title)).toEqual(["Left Home"]);
+    prismaMock.alert.create.mockClear();
+    expect((await notices([[false, 3 * day], [true, 2 * day], [true, 0]])).map(({ title }) => title)).toEqual(["Entered Home"]);
+  });
+
+  // Mutants: a nudge for each arrival or for one that is over; none when the parent wants no notice.
+  it("the routine of a place starts once, only while the child is there, also without a notice", async () => {
+    const fence = { routineId: "routine-school", notifyOnEnter: false, notifyOnExit: false };
+    prismaMock.ruleSet.findUnique.mockResolvedValue(flatRuleSet());
+    await notices([[false, 90], [true, 60], [false, 40], [true, 30], [true, 0]], fence);
+    const started = nudges();
+    expect(started).toBeGreaterThan(0);
+    await notices([[false, 90], [true, 60], [false, 30]], fence);
+    expect(nudges()).toBe(started);
+    expect(prismaMock.alert.create).not.toHaveBeenCalled();
+  });
+
+  // Mutant: judging positions that are older than the stored one.
+  it("positions older than the stored one raise nothing", async () => {
+    expect(await notices([[false, 10], [true, 60], [true, 30]])).toEqual([]);
+  });
+});
+
 describe("geofence transition gap with a timestamp-less ping (issue #247)", () => {
   // Claude's row D on #246: a ping without a `timestamp` was sorted as "received now" but had no
   // timestamp for the gap, so a real 14-hour silence went unmentioned. The pair now carries the
@@ -916,34 +997,29 @@ describe("geofence transition gap with a timestamp-less ping (issue #247)", () =
   it("names a 14-hour gap when the new ping has no timestamp", () => {
     const now = new Date("2026-10-20T14:00:00Z");
     const previous = { ...OUTSIDE, timestamp: new Date(now.getTime() - 840 * MIN) };
-    const pair = pickTransitionPair(previous, [{ ...INSIDE }], now.getTime());
-    expect(pair).not.toBeNull();
-    if (pair === null || "baseline" in pair) throw new Error("expected a pair");
-    const transition = geofenceTransition(pair.before, pair.now, HOME);
+    const [before, arrival] = pingsInOrder(previous, [{ ...INSIDE }], now.getTime());
+    const transition = geofenceTransition(before, arrival, HOME);
     expect(transition).toEqual({ kind: "entered", gapMinutes: 840 });
   });
 
   it("says nothing when a timestamp-less ping follows a 10-minute-old position", () => {
     const now = new Date("2026-10-20T14:00:00Z");
     const previous = { ...OUTSIDE, timestamp: new Date(now.getTime() - 10 * MIN) };
-    const pair = pickTransitionPair(previous, [{ ...INSIDE }], now.getTime());
-    if (pair === null || "baseline" in pair) throw new Error("expected a pair");
-    expect(geofenceTransition(pair.before, pair.now, HOME)).toEqual({ kind: "entered", gapMinutes: null });
+    const [before, arrival] = pingsInOrder(previous, [{ ...INSIDE }], now.getTime());
+    expect(geofenceTransition(before, arrival, HOME)).toEqual({ kind: "entered", gapMinutes: null });
   });
 
   it("claims nothing when neither ping has a usable time", () => {
     // Previous without a timestamp is ordered as -Infinity: its age is unknown, so no note.
-    const pair = pickTransitionPair({ ...OUTSIDE }, [{ ...INSIDE }], Date.now());
-    if (pair === null || "baseline" in pair) throw new Error("expected a pair");
-    expect(geofenceTransition(pair.before, pair.now, HOME)).toEqual({ kind: "entered", gapMinutes: null });
+    const [before, arrival] = pingsInOrder({ ...OUTSIDE }, [{ ...INSIDE }], Date.now());
+    expect(geofenceTransition(before, arrival, HOME)).toEqual({ kind: "entered", gapMinutes: null });
   });
 
   it("keeps the timestamped behaviour unchanged", () => {
     const now = new Date("2026-10-20T14:00:00Z");
     const previous = { ...OUTSIDE, timestamp: new Date(now.getTime() - 840 * MIN) };
     const upload = [{ ...INSIDE, timestamp: now }];
-    const pair = pickTransitionPair(previous, upload, now.getTime());
-    if (pair === null || "baseline" in pair) throw new Error("expected a pair");
-    expect(geofenceTransition(pair.before, pair.now, HOME)).toEqual({ kind: "entered", gapMinutes: 840 });
+    const [before, arrival] = pingsInOrder(previous, upload, now.getTime());
+    expect(geofenceTransition(before, arrival, HOME)).toEqual({ kind: "entered", gapMinutes: 840 });
   });
 });

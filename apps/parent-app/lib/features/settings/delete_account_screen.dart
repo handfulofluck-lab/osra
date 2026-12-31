@@ -5,10 +5,14 @@ import 'package:go_router/go_router.dart';
 
 import '../../api/models.dart';
 import '../../api/permission_errors.dart';
+import '../../core/ltr_isolate.dart';
 import '../../l10n/l10n.dart';
 import '../../providers/auth_provider.dart' show apiClientProvider, authProvider;
 import '../../providers/family_provider.dart';
 import '../../theme/app_tokens.dart';
+import '../plan/family_plan.dart';
+import '../plan/plan_screen.dart' show planStoreName;
+import 'authenticator_needed.dart';
 import 'reauth_dialog.dart';
 
 /// What the two deletions mean, so the sentence the parent reads is the sentence that happens.
@@ -43,6 +47,9 @@ class _DeleteAccountScreenState extends ConsumerState<DeleteAccountScreen> {
   final _confirm = TextEditingController();
   bool _busy = false;
   String? _error;
+
+  /// The server said there is no authenticator, although the status had not told us.
+  bool _reenroll = false;
 
   @override
   void dispose() {
@@ -102,7 +109,8 @@ class _DeleteAccountScreenState extends ConsumerState<DeleteAccountScreen> {
       logParentError(e);
       setState(() {
         _busy = false;
-        _error = deleteAccountError(l10n, e);
+        _reenroll = isMfaReenrollRequired(e);
+        _error = _reenroll ? null : deleteAccountError(l10n, e);
       });
     } catch (e) {
       if (!mounted) return;
@@ -122,6 +130,7 @@ class _DeleteAccountScreenState extends ConsumerState<DeleteAccountScreen> {
     final parent = overview?.parent;
     final scope = parent == null ? null : deleteScopeFor(parent);
     final isOwner = scope == DeleteScope.family;
+    final noAuthenticator = _reenroll || hasNoAuthenticator(ref, mfaEnabled: parent?.mfaEnabled == true);
     return Scaffold(
       appBar: AppBar(title: Text(l10n.deleteAccountTitle)),
       body: OverviewNotLoaded(
@@ -159,39 +168,61 @@ class _DeleteAccountScreenState extends ConsumerState<DeleteAccountScreen> {
           const SizedBox(height: AppSpace.lg),
           _SectionTitle(isOwner ? l10n.deleteAccountFamilyStopsTitle : l10n.deleteAccountSelfStopsTitle),
           for (final line in isOwner ? _familyStops(l10n) : _selfStops(l10n)) _Bullet(line),
+          if (isOwner && ref.watch(planEnabledProvider)) const _StillBilledNotice(),
           const SizedBox(height: AppSpace.lg),
-          TextField(
-            key: const ValueKey('deleteAccountConfirm'),
-            controller: _confirm,
-            enabled: !_busy,
-            autocorrect: false,
-            enableSuggestions: false,
-            decoration: InputDecoration(
-              labelText: l10n.deleteAccountTypeEmail(_email),
-              helperText: l10n.deleteAccountTypeHint,
-              border: const OutlineInputBorder(),
+          if (noAuthenticator) ...[
+            const AuthenticatorNeededText(),
+            const SizedBox(height: AppSpace.lg),
+            SetUpAuthenticatorButton(onReturn: () => setState(() => _reenroll = false)),
+          ] else ...[
+            // Above the field, not as its label: a label is cut to one line, and this one names the address to type.
+            // Screen readers get the same sentence as the field's name, once.
+            ExcludeSemantics(
+              child: Text(
+                l10n.deleteAccountTypeEmail(ltrIsolateEmail(_email)),
+                key: const ValueKey('deleteAccountTypeEmail'),
+                style: Theme.of(context).textTheme.bodyMedium,
+              ),
             ),
-            onChanged: (_) => setState(() {}),
-          ),
-          if (_error != null) ...[
             const SizedBox(height: AppSpace.sm),
-            Text(
-              _error!,
-              key: const ValueKey('deleteAccountError'),
-              style: TextStyle(color: context.tokens.danger),
+            MergeSemantics(
+              child: Semantics(
+                label: l10n.deleteAccountTypeEmail(_email),
+                child: TextField(
+                  key: const ValueKey('deleteAccountConfirm'),
+                  controller: _confirm,
+                  enabled: !_busy,
+                  autocorrect: false,
+                  enableSuggestions: false,
+                  decoration: InputDecoration(
+                    helperText: l10n.deleteAccountTypeHint,
+                    helperMaxLines: 3,
+                    border: const OutlineInputBorder(),
+                  ),
+                  onChanged: (_) => setState(() {}),
+                ),
+              ),
+            ),
+            if (_error != null) ...[
+              const SizedBox(height: AppSpace.sm),
+              Text(
+                _error!,
+                key: const ValueKey('deleteAccountError'),
+                style: TextStyle(color: context.tokens.danger),
+              ),
+            ],
+            const SizedBox(height: AppSpace.lg),
+            FilledButton(
+              key: const ValueKey('deleteAccountSubmit'),
+              style: FilledButton.styleFrom(
+                backgroundColor: context.tokens.danger,
+                foregroundColor: context.tokens.onDanger,
+                minimumSize: const Size.fromHeight(52),
+              ),
+              onPressed: (_busy || !_matches || scope == null) ? null : () => _submit(scope),
+              child: Text(_busy ? l10n.deleteAccountBusy : l10n.deleteAccountSubmit),
             ),
           ],
-          const SizedBox(height: AppSpace.lg),
-          FilledButton(
-            key: const ValueKey('deleteAccountSubmit'),
-            style: FilledButton.styleFrom(
-              backgroundColor: context.tokens.danger,
-              foregroundColor: context.tokens.onDanger,
-              minimumSize: const Size.fromHeight(52),
-            ),
-            onPressed: (_busy || !_matches || scope == null) ? null : () => _submit(scope),
-            child: Text(_busy ? l10n.deleteAccountBusy : l10n.deleteAccountSubmit),
-          ),
           const SizedBox(height: AppSpace.xs),
           TextButton(
             key: const ValueKey('deleteAccountCancel'),
@@ -200,6 +231,50 @@ class _DeleteAccountScreenState extends ConsumerState<DeleteAccountScreen> {
           ),
         ],
       )),
+    );
+  }
+}
+
+/// Deleting the family does not stop the store from charging, and only the parent can cancel there. The notice never
+/// blocks the deletion: if the plan cannot be read it says so and offers to try again.
+class _StillBilledNotice extends ConsumerWidget {
+  const _StillBilledNotice();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final l10n = context.l10n;
+    final state = ref.watch(familyPlanProvider);
+    final plan = state.valueOrNull;
+    if (plan == null && !state.hasError) return const SizedBox.shrink();
+    if (plan != null && !plan.stillBilled) return const SizedBox.shrink();
+    return Padding(
+      padding: const EdgeInsets.only(top: AppSpace.lg),
+      child: Card(
+        key: const ValueKey('deleteAccountStillBilled'),
+        color: context.tokens.surfaceVariant,
+        child: Padding(
+          padding: const EdgeInsets.all(AppSpace.md),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Icon(Icons.warning_amber_rounded, color: context.tokens.danger),
+              const SizedBox(width: AppSpace.sm),
+              Expanded(
+                child: Text(
+                  plan == null ? l10n.planLoadFailed : l10n.deleteAccountStillBilled(planStoreName(l10n, plan.manageOn!)),
+                  style: Theme.of(context).textTheme.bodyMedium,
+                ),
+              ),
+              if (plan == null)
+                TextButton(
+                  key: const ValueKey('deleteAccountPlanRetry'),
+                  onPressed: () => ref.invalidate(familyPlanProvider),
+                  child: Text(l10n.retry),
+                ),
+            ],
+          ),
+        ),
+      ),
     );
   }
 }
@@ -221,7 +296,7 @@ String deleteAccountError(AppLocalizations l10n, DioException e) {
   final code = body is Map ? body['error'] : null;
   return switch (code) {
     'reauth_failed' => l10n.deleteAccountReauthFailed,
-    'mfa_reenroll_required' => l10n.deleteAccountMfaReenroll,
+    'mfa_reenroll_required' => l10n.authenticatorNeeded,
     'consent_records_held' => l10n.deleteAccountConsentHeld,
     'owner_role_required' => l10n.deleteAccountOnlyOwner,
     'owner_must_delete_family' => l10n.deleteAccountOwnerMustUseFamily,

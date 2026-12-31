@@ -23,6 +23,7 @@ import '../providers/notification_levels_provider.dart'
         parseWakeNotificationLevels;
 import '../providers/server_provider.dart'
     show effectiveServerUrl, kDefaultServerUrl, kServerUrlKey;
+import '../core/phone_clock.dart';
 import 'alert_notification.dart';
 import 'local_notifier.dart';
 import 'notification_history.dart';
@@ -140,6 +141,7 @@ class BackgroundAlertWake {
     required this.toVisible,
     this.presentGroupedDeliveries = true,
     this.readLevels,
+    this.readSignedInAt,
     this.isSessionCurrent = _sessionAlwaysCurrent,
     this.unreadNotice,
     this.lateLine,
@@ -156,6 +158,10 @@ class BackgroundAlertWake {
   /// "alert": a wake that cannot learn the choice notifies, it never stays silent.
   final Future<WakeNotificationLevels> Function(String jwt)? readLevels;
   final Future<bool> Function() isSessionCurrent;
+
+  /// When the parent signed in on this phone, by the server's clock. Null, or a failed read, means that every
+  /// alert counts as new.
+  final Future<DateTime?> Function()? readSignedInAt;
 
   /// The row for a push whose alerts cannot be read. Null where the system has already shown one of its own
   /// (the iPhone): then a failed read stays a single quiet attempt.
@@ -327,12 +333,19 @@ class BackgroundAlertWake {
 
     final candidates = notificationHistoryKeys(alerts);
     final shown = await _tryReadHistory(candidates) ?? <String>{};
+    DateTime? signedInAt;
+    try {
+      signedInAt = await readSignedInAt?.call().timeout(kWakeStorageTimeout);
+    } catch (_) {
+      // Unknown: a repeat is preferable to a missed alert.
+    }
     NotificationPlan planFor(
             Set<String> history, WakeNotificationLevels settings) =>
         planNotifications(
           alerts: alerts,
           alreadyShown: history,
           presentGroupedDeliveries: presentGroupedDeliveries,
+          signedInAt: signedInAt,
           inAppOnly: (delivery) =>
               notificationLevelFor(settings.levels, delivery.alert.category) ==
                   NotificationLevel.appOnly ||
@@ -568,6 +581,7 @@ Future<BackgroundAlertWake> buildWake({
   final language = resolveAlertLanguage(
       prefs.getString(kAppLocaleKey), PlatformDispatcher.instance.locale);
   final l10n = lookupAppLocalizations(Locale(language));
+  final use24Hour = savedPhoneUses24Hour(prefs);
   final dio = base == null ? null : createParentDio(base);
   dio?.options
     ?..connectTimeout = const Duration(seconds: 10)
@@ -589,7 +603,7 @@ Future<BackgroundAlertWake> buildWake({
     unreadNotice: defaultTargetPlatform == TargetPlatform.iOS
         ? null
         : ({required bool sos}) => VisibleAlert.unread(l10n: l10n, sos: sos),
-    lateLine: (delivery) => lateAlertLine(delivery, l10n: l10n),
+    lateLine: (delivery) => lateAlertLine(delivery, l10n: l10n, use24Hour: use24Hour),
     appRenewsSignIn: appRenewsSignIn,
     readLevels: (jwt) async {
       if (dio == null) return WakeNotificationLevels.none;
@@ -604,6 +618,10 @@ Future<BackgroundAlertWake> buildWake({
       }
     },
     readJwt: () => readSessionAccessToken(
+      storage,
+      expectedGeneration: sessionGeneration,
+    ),
+    readSignedInAt: () => readSessionSignedInAt(
       storage,
       expectedGeneration: sessionGeneration,
     ),
@@ -630,6 +648,6 @@ Future<BackgroundAlertWake> buildWake({
     readShown: history.read,
     writeShown: history.record,
     toVisible: (alert) =>
-        VisibleAlert.from(alert, l10n: l10n, isEnglish: language == 'en'),
+        VisibleAlert.from(alert, l10n: l10n, isEnglish: language == 'en', use24Hour: use24Hour),
   );
 }

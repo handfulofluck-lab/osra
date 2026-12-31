@@ -2,6 +2,9 @@
 
 **Status:** Accepted · 2026-10-16 · Phase 2b of the KCL plan (`docs/QA/KCL-2026-10-16/`)
 
+**Superseded in part:** [ADR-0095](0095-a-computer-takes-a-confirmation-back.md) (2026-12-26): `acked` in decision 1 is no
+longer final for Lock and Pause of a Windows computer.
+
 ## Context
 
 A parent pressing **Lock** had no way to know whether it reached the phone. Commands were an

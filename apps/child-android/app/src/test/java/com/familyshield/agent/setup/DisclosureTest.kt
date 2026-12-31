@@ -15,7 +15,7 @@ import org.junit.Test
  *
  * Mutants:
  * - `DisclosureTopic.agreed` ignores `resultOk` -> [only an OK result that names its topic is an agreement] fails.
- * - Map ACCESSIBILITY, LOCATION or WEB_FILTER to null in `forGrant` -> [the three sensitive grants...] fails.
+ * - Map ACCESSIBILITY, USAGE_ACCESS, LOCATION or WEB_FILTER to null in `forGrant` -> [the four sensitive grants...] fails.
  * - Put `launchVpnConsent(prepare)`, `launchAccessibilitySettings(...)` or `requestLocationPermission()` back on a
  *   button in `PairingActivity` -> [the setup screen opens Android's screens only after an agreement] fails.
  * - Call `openAfterAgreement` from anywhere but the disclosure result -> the same row fails.
@@ -40,12 +40,13 @@ class DisclosureTest {
     }
 
     @Test
-    fun `the three sensitive grants have a disclosure and the others do not`() {
+    fun `the four sensitive grants have a disclosure and the others do not`() {
         val withDisclosure = OnboardingPolicy.Grant.values()
             .mapNotNull { grant -> DisclosureTopic.forGrant(grant)?.let { grant to it } }.toMap()
         assertEquals(
             mapOf(
                 OnboardingPolicy.Grant.ACCESSIBILITY to DisclosureTopic.ACCESSIBILITY,
+                OnboardingPolicy.Grant.USAGE_ACCESS to DisclosureTopic.APP_INFO,
                 OnboardingPolicy.Grant.LOCATION to DisclosureTopic.LOCATION,
                 OnboardingPolicy.Grant.WEB_FILTER to DisclosureTopic.WEB_FILTER,
             ),
@@ -86,7 +87,7 @@ class DisclosureTest {
     fun `every button asks through the disclosure`() {
         val trigger = body(pairing, "private fun triggerGrant(")
         assertTrue(trigger.indexOf("DisclosureTopic.forGrant(g)") in 0 until trigger.indexOf("when (g)"))
-        val filter = body(pairing, "private fun addWebFilterRow(")
+        val filter = body(pairing, "private fun webFilterLine(")
         assertEquals("set up and reconnect", 2, Regex("requestDisclosure\\(DisclosureTopic.WEB_FILTER\\)").findAll(filter).count())
         assertFalse(filter.contains("FilterVpnService.start("))
         assertTrue(body(pairing, "private fun onLocationStatusAction(").contains("requestDisclosure(DisclosureTopic.LOCATION)"))
@@ -144,7 +145,7 @@ class DisclosureTest {
                 R.string.disclosure_accessibility_point_web,
                 R.string.disclosure_accessibility_point_text,
                 R.string.disclosure_accessibility_point_search,
-            ),
+            ) + EditionDisclosurePoints.accessibility,
             DisclosureTopic.ACCESSIBILITY.pointRes,
         )
         val strings = locate("src/main/res/values/strings.xml").readText()

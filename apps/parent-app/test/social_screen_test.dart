@@ -731,12 +731,13 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text(preview), findsOneWidget);
 
-      // Verify View in Decryption Vault button opens the vault modal
-      expect(find.text('View in Decryption Vault'), findsOneWidget);
-      await tester.tap(find.text('View in Decryption Vault'));
+      // The button opens the message sheet, which says how the message is kept without technical words.
+      expect(find.text('See details'), findsOneWidget);
+      await tester.tap(find.text('See details'));
       await tester.pumpAndSettle();
-      expect(find.text('Encrypted Family Vault'), findsOneWidget);
-      expect(find.text('Decrypted content'), findsOneWidget);
+      expect(find.text('Stored encrypted'), findsOneWidget);
+      expect(find.text('Excerpt'), findsOneWidget);
+      expect(find.textContaining('AES'), findsNothing);
     });
 
     testWidgets(
@@ -879,7 +880,7 @@ void main() {
 
       await tester.tap(find.text('Maya'));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('View in Decryption Vault'));
+      await tester.tap(find.text('See details'));
       await tester.pumpAndSettle();
       expect(find.text('Was OSRA right to flag this?'), findsOneWidget);
       expect(find.widgetWithText(FilledButton, 'Concerning'), findsNWidgets(2));

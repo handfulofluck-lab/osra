@@ -50,12 +50,16 @@ bool isServerLocked([String builtIn = kDefaultServerUrl]) =>
     builtInServerUrl(builtIn) != null;
 
 /// Whether the login screen shows the server field. A locked (built-in) build hides the field outside
-/// debug, so the built-in server cannot be edited or redirected; the read-only `serverShown` caption
-/// stays visible. Debug keeps the field visible and locked (see [isServerLocked]) for testers, and an
-/// unlocked build always shows the editable field.
+/// debug, so the built-in server cannot be edited or redirected. Debug keeps the field visible and
+/// locked (see [isServerLocked]) for testers, and an unlocked build always shows the editable field.
 bool showServerField(
         {bool debug = kDebugMode, String builtIn = kDefaultServerUrl}) =>
     debug || !isServerLocked(builtIn);
+
+/// Whether the login screen names the server under the logo. A parent need not read the address of OSRA's own
+/// server, the built-in one; an address somebody entered is shown.
+bool showServerCaption(String url, {String builtIn = kDefaultServerUrl}) =>
+    url.isNotEmpty && url != builtInServerUrl(builtIn);
 
 /// The server to use: the built-in one when there is one, else the saved one, else empty.
 String effectiveServerUrl(
@@ -173,7 +177,7 @@ class ServerUrlNotifier extends StateNotifier<String> {
         if (!current()) return;
         if (!cleared) throw StateError('server_session_clear_failed');
         notificationTapController.clear();
-        closeUndoSnackBars();
+        clearSessionSnackBars();
         await _cancelNotifications();
         if (!current()) return;
       } catch (_) {

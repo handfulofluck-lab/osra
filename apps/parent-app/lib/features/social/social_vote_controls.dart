@@ -9,6 +9,7 @@ import '../../core/ltr_isolate.dart';
 import '../../l10n/l10n.dart';
 import '../../providers/social_vote_provider.dart';
 import '../../theme/app_tokens.dart';
+import '../../widgets/fitting_text.dart';
 import '../alerts/alert_acknowledge_button.dart';
 import '../alerts/alert_review.dart';
 
@@ -27,6 +28,10 @@ double _measureVoteButtonWidth(BuildContext context, String label) {
 
 /// The compact buttons have 12 at each side; the detail ones keep Flutter's 16 and 24.
 const double _detailButtonExtraPadding = 16;
+
+EdgeInsets _compactPadding(BuildContext context) => isLargeText(context)
+    ? const EdgeInsets.symmetric(horizontal: 10, vertical: AppSpace.sm)
+    : const EdgeInsets.symmetric(horizontal: 12);
 
 double measureCompactVoteControlWidth(BuildContext context, String? verdict) {
   final l10n = context.l10n;
@@ -390,7 +395,8 @@ class _SocialVoteControlsState extends ConsumerState<SocialVoteControls> {
         ? l10n.flagVoteA11yConcerning
         : l10n.flagVoteA11yNotConcerning;
     final label = _label(l10n, verdict);
-    final icon = Icon(concerning ? Icons.flag : Icons.check_circle, size: 18);
+    // The words need the icon's room at large text.
+    final icon = isLargeText(context) ? null : Icon(concerning ? Icons.flag : Icons.check_circle, size: 18);
     final Widget button;
     if (selected) {
       final bg = concerning
@@ -404,7 +410,7 @@ class _SocialVoteControlsState extends ConsumerState<SocialVoteControls> {
         label: Text(label),
         style: FilledButton.styleFrom(
           minimumSize: const Size(48, 48),
-          padding: const EdgeInsets.symmetric(horizontal: 12),
+          padding: _compactPadding(context),
           backgroundColor: bg,
           foregroundColor: fg,
           disabledBackgroundColor: bg,
@@ -419,7 +425,7 @@ class _SocialVoteControlsState extends ConsumerState<SocialVoteControls> {
         label: Text(label),
         style: OutlinedButton.styleFrom(
           minimumSize: const Size(48, 48),
-          padding: const EdgeInsets.symmetric(horizontal: 12),
+          padding: _compactPadding(context),
           side: BorderSide(color: tokens.border),
         ),
       );
@@ -447,7 +453,7 @@ class _SocialVoteControlsState extends ConsumerState<SocialVoteControls> {
       label: Text(_label(l10n, verdict)),
       style: FilledButton.styleFrom(
         minimumSize: const Size(48, 48),
-        padding: const EdgeInsets.symmetric(horizontal: 12),
+        padding: _compactPadding(context),
         backgroundColor: concerning
             ? tokens.severityWarning.withValues(alpha: 0.24)
             : tokens.surfaceVariant,

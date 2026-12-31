@@ -42,6 +42,7 @@ resource "aws_iam_role" "loadtest_runner" {
   count = local.loadtest_runner_enabled ? 1 : 0
 
   name                 = "${local.name_prefix}-runner"
+  permissions_boundary = var.permissions_boundary_arn
   assume_role_policy   = local.loadtest_trust
   max_session_duration = 3600
 
@@ -189,6 +190,7 @@ resource "aws_iam_role" "loadtest_guard" {
   count = local.loadtest_runner_enabled ? 1 : 0
 
   name                 = "${local.name_prefix}-guard"
+  permissions_boundary = var.permissions_boundary_arn
   assume_role_policy   = local.loadtest_trust
   max_session_duration = 3600
 

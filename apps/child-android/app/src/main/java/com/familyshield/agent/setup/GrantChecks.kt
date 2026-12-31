@@ -33,8 +33,12 @@ class GrantChecks(private val context: Context, private val deviceAdmin: DeviceA
         OnboardingPolicy.Grant.DEVICE_ADMIN -> deviceAdmin.isAdminActive()
         OnboardingPolicy.Grant.WEB_FILTER -> VpnService.prepare(context) == null && VpnState.isEnabled(context)
         OnboardingPolicy.Grant.LOCATION -> locationGranted()
+        OnboardingPolicy.Grant.NOTIFICATIONS -> NotificationQuestion.areOn(context)
         OnboardingPolicy.Grant.PRIVATE_DNS -> OnboardingPolicy.privateDnsOk(Settings.Global.getString(context.contentResolver, "private_dns_mode"))
-        OnboardingPolicy.Grant.BATTERY -> MiuiAutostartPolicy.isFullBatteryStepGranted(context, batteryIgnoringOptimizations())
+        OnboardingPolicy.Grant.BATTERY -> MiuiAutostartPolicy.isFullBatteryStepGranted(
+            context,
+            batteryIgnoringOptimizations() || !batterySwitchAvailable(),
+        )
         OnboardingPolicy.Grant.USB_DEBUGGING -> OnboardingPolicy.usbDebuggingOff(
             runCatching { Settings.Global.getInt(context.contentResolver, Settings.Global.ADB_ENABLED) }.getOrNull(),
         )
@@ -83,6 +87,7 @@ class GrantChecks(private val context: Context, private val deviceAdmin: DeviceA
             OnboardingPolicy.Grant.DEVICE_ADMIN -> null
             OnboardingPolicy.Grant.WEB_FILTER -> null
             OnboardingPolicy.Grant.LOCATION -> null
+            OnboardingPolicy.Grant.NOTIFICATIONS -> null
             OnboardingPolicy.Grant.PRIVATE_DNS -> Intent(Settings.ACTION_WIRELESS_SETTINGS)
             OnboardingPolicy.Grant.BATTERY -> planBatteryLaunch().primaryIntent
             OnboardingPolicy.Grant.USB_DEBUGGING -> Intent(Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS)
@@ -99,7 +104,19 @@ class GrantChecks(private val context: Context, private val deviceAdmin: DeviceA
         return plan
     }
 
-    private fun batteryIgnoringOptimizations(): Boolean =
+    /** ADR-0098: false on a phone whose settings have no battery switch for OSRA; setup then goes on without it. */
+    fun batterySwitchAvailable(): Boolean = batteryIgnoringOptimizations() ||
+        MiuiAutostartPolicy.hasBatterySaverScreen(context) ||
+        batterySwitchRoute() != BatterySwitchRoute.NONE
+
+    private fun batterySwitchRoute(): BatterySwitchRoute = BatterySwitchPolicy.routeFor(context, deviceAdmin.isAdminActive())
+
+    /** True when the battery button opens Android's list now: not Autostart, not the maker's own screen, not the question. */
+    fun batteryButtonOpensList(): Boolean = batterySwitchRoute() == BatterySwitchRoute.LIST && planBatteryLaunch().let {
+        it.evaluation.nextStep == NextBatteryStep.OPEN_BATTERY_SAVER && !it.isMiuiOemBatteryScreen
+    }
+
+    fun batteryIgnoringOptimizations(): Boolean =
         context.getSystemService(PowerManager::class.java)?.isIgnoringBatteryOptimizations(context.packageName) ?: true
 
     /** Opens OSRA's App info screen so the parent can grant "Allow restricted settings" (#1131). */
@@ -126,6 +143,9 @@ class GrantChecks(private val context: Context, private val deviceAdmin: DeviceA
         return mode == AppOpsManager.MODE_ALLOWED ||
             (mode == AppOpsManager.MODE_DEFAULT && context.checkCallingOrSelfPermission(android.Manifest.permission.PACKAGE_USAGE_STATS) == PackageManager.PERMISSION_GRANTED)
     }
+
+    fun holds(permission: String): Boolean =
+        ContextCompat.checkSelfPermission(context, permission) == PackageManager.PERMISSION_GRANTED
 
     private fun locationGranted(): Boolean {
         val fine = ContextCompat.checkSelfPermission(context, android.Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
