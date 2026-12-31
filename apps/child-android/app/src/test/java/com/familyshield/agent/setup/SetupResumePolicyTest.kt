@@ -2,6 +2,7 @@ package com.familyshield.agent.setup
 
 import java.io.File
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -139,6 +140,36 @@ class SetupResumePolicyTest {
         assertEquals(BackAction.TO_PROTECTION_SETUP, SetupResumePolicy.backAction(GuidedStage.STALE_KNOX_ADMIN, firstRun = true))
         assertEquals(BackAction.SYSTEM_DEFAULT, SetupResumePolicy.backAction(GuidedStage.PERMISSION_STEP, firstRun = true))
         assertEquals(BackAction.SYSTEM_DEFAULT, SetupResumePolicy.backAction(GuidedStage.STATUS, firstRun = true))
+        assertEquals(BackAction.TO_STATUS, SetupResumePolicy.backAction(GuidedStage.PROTECTION_OFF, firstRun = false))
+    }
+
+    @Test
+    fun `Back from the list goes to parent settings only while that visit lasts`() {
+        // Mutants: always TO_PARENT_SETTINGS (Child Home's "Finish setup" would skip the PIN), or never.
+        for (stage in listOf(GuidedStage.CHECKLIST, GuidedStage.PERMISSION_STEP)) {
+            fun back(firstRun: Boolean, visit: Boolean) =
+                SetupResumePolicy.backAction(stage, firstRun = firstRun, parentSettingsVisible = visit)
+            assertEquals(BackAction.TO_PARENT_SETTINGS, back(firstRun = false, visit = true))
+            assertEquals(BackAction.TO_STATUS, back(firstRun = false, visit = false))
+            assertFalse(back(firstRun = true, visit = true) == BackAction.TO_PARENT_SETTINGS)
+        }
+        for (stage in GuidedStage.values().toList() - GuidedStage.CHECKLIST - GuidedStage.PERMISSION_STEP) {
+            assertFalse(SetupResumePolicy.backAction(stage, firstRun = false, parentSettingsVisible = true) == BackAction.TO_PARENT_SETTINGS)
+        }
+    }
+
+    @Test
+    fun `the protection off page ends when the parent turned protection on again`() {
+        fun after(admin: Boolean) = SetupResumePolicy.stageAfterPermissionReturn(
+            pinConfigured = true,
+            currentStage = GuidedStage.PROTECTION_OFF,
+            isAdminActive = admin,
+            staleKnox = false,
+            canComplete = true,
+            forceChecklist = false,
+        )
+        assertEquals(GuidedStage.STATUS, after(admin = true))
+        assertEquals(GuidedStage.PROTECTION_OFF, after(admin = false))
     }
 
     @Test
@@ -152,7 +183,7 @@ class SetupResumePolicyTest {
         assertTrue("onCreate must restore active guided stage via resolvePairedStage", text.contains("SetupResumePolicy.resolvePairedStage(pinStatus, activeGuidedStage)"))
         assertTrue("permission returns must flow through stageAfterPermissionReturn", text.contains("SetupResumePolicy.stageAfterPermissionReturn("))
         assertTrue("explicit completion button must move to status via finishGuidedSetupAndShowStatus", text.contains("setOnClickListener { finishGuidedSetupAndShowStatus() }"))
-        assertTrue("Back behavior must dispatch through SetupResumePolicy.backAction with hasRemainingStep", text.contains("SetupResumePolicy.backAction(activeGuidedStage, guidedFirstRun, hasRemainingStep)"))
+        assertTrue("Back behavior must dispatch through SetupResumePolicy.backAction with hasRemainingStep", text.contains("SetupResumePolicy.backAction(activeGuidedStage, guidedFirstRun, hasRemainingStep, legacyStatusVisible)"))
     }
 
     private fun loadPairingActivitySource(): String {

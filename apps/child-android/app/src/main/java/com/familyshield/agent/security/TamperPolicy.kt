@@ -51,6 +51,16 @@ object TamperPolicy {
     fun shouldAlertOnTier(previous: ProtectionTier, current: ProtectionTier): Boolean =
         current == ProtectionTier.NONE && previous != ProtectionTier.NONE
 
+    /**
+     * When parent settings may tell a parent that removing the app asks for the PIN. With [ProtectionTier.ADMIN]
+     * the PIN page is raised by the accessibility service, so without it that would be false.
+     */
+    fun removalNeedsParentPin(tier: ProtectionTier, screenGuardOn: Boolean): Boolean = when (tier) {
+        ProtectionTier.OWNER -> true
+        ProtectionTier.ADMIN -> screenGuardOn
+        ProtectionTier.NONE -> false
+    }
+
     /** Whether uninstall is blocked outright by the OS (owner only); ADMIN relies on the PIN + alert. */
     fun uninstallBlockedByOs(tier: ProtectionTier): Boolean = tier == ProtectionTier.OWNER
 }

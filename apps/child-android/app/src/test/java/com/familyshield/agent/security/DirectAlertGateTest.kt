@@ -148,16 +148,14 @@ class DirectAlertGateTest {
     /** What the rows above rest on: every caller of the direct send goes through the gate, with one origin for both ways. */
     @Test
     fun `the direct send reads its origin once and asks the gate before anything else`() {
-        val worker = listOf(File("src/main/java"), File("app/src/main/java")).first(File::exists)
-            .resolve("com/familyshield/agent/security/TamperAlertWorker.kt").readText()
+        val worker = source("security/TamperAlertWorker.kt")
         val direct = worker.substringAfter("fun enqueueAndPostImmediately(").substringBefore("internal fun emitAccessibilityRestoredNow(")
         assertEquals(1, direct.split("originNow(").size - 1)
         val order = listOf(
             "val origin = originNow(appContext)",
             "origin = origin,",
             "directAlertScope.launch",
-            "DirectAlertGate(AlertPairing.of(appContext), origin).target(",
-            ") ?: return@withTimeout",
+            "directTarget(appContext, origin, settings) ?: return@withTimeout",
             "seedUpgradeLatchIfNeeded(",
             "settings.recordTamperAlert(",
             "postInternalAlert(",
@@ -166,4 +164,53 @@ class DirectAlertGateTest {
         assertFalse("each step is there: $order", order.any { it < 0 })
         assertEquals("and in this order", order.sorted(), order)
     }
+
+    /** The other ways of sending at once: the same gate, before anything is written or sent. */
+    @Test
+    fun `every direct send asks the gate first`() {
+        val worker = source("security/TamperAlertWorker.kt")
+        assertEquals("one place builds the gate", 1, worker.split("DirectAlertGate(").size - 1)
+        assertEquals("the four direct sends and the queued one", 5, worker.split("postInternalAlert(").size - 1)
+        val ways = mapOf(
+            "suspend fun sendAdminRemoved(" to "directTarget(appContext, event.origin, settings) ?: return false",
+            "fun enqueueAndPostGuardTriggeredImmediately(" to "directTarget(appContext, origin, settings) ?: return@withTimeout",
+            "fun enqueueAndPostLocationEventImmediately(" to "directTarget(appContext, origin, settings) ?: return@withTimeout",
+        )
+        for ((way, gate) in ways) {
+            val body = worker.substringAfter(way).substringBefore("\n        }\n")
+            val order = listOf(gate, "seedUpgradeLatchIfNeeded(", "AlertDto(\n").map(body::indexOf)
+            assertFalse("$way $order", order.any { it < 0 })
+            assertEquals(way, order.sorted(), order)
+            if ("directAlertScope.launch" in body) {
+                val raised = body.indexOf("val origin = originNow(appContext)")
+                assertTrue(way, raised in 0 until body.indexOf("origin = origin,"))
+                assertEquals("read once", 1, body.split("originNow(").size - 1)
+            }
+        }
+    }
+
+    /** The time and the pairing of a removed admin are read in one place and handed on together. */
+    @Test
+    fun `a removed admin reaches both ways as one event`() {
+        val receiver = source("security/GuardianAdminReceiver.kt").substringAfter("AdminDisabledOutcome.TAMPER_ALERT ->")
+        val order = listOf(
+            "val event = TamperAlertWorker.adminRemovedNow(context)",
+            "TamperState.noteAdminRemoved(context, event)",
+            "TamperAlertWorker.enqueue(context, event)",
+            "TamperAlertWorker.postAdminRemovedNow(context, event)",
+        ).map(receiver::indexOf)
+        assertFalse("$order", order.any { it < 0 })
+        assertEquals(order.sorted(), order)
+        val service = source("services/LocationService.kt")
+        assertTrue(service.contains("TamperAlertWorker.postAdminRemovedNow(this, event)"))
+        assertEquals("both checks read the note once", 2, service.split("TamperState.pendingAdminRemoved(this)").size - 1)
+        val worker = source("security/TamperAlertWorker.kt")
+        assertTrue(worker.contains("enqueue(origin = event.origin, context = context, type = TYPE_ADMIN_REMOVED, eventAtMs = event.atMs)"))
+        assertTrue("the queued job ends only its own event", worker.contains("adminRemoved?.let { TamperState.adminRemovedDone(applicationContext, it) }"))
+        val job = worker.substringAfter("private suspend fun doWorkInternal()").substringBefore("SetupCompletionStore")
+        assertEquals("a note of another pairing isn't queued again", 2, job.split("forgetAdminDisabledOfAnotherPairing(type)").size - 1)
+    }
+
+    private fun source(path: String): String =
+        listOf(File("src/main/java"), File("app/src/main/java")).first(File::exists).resolve("com/familyshield/agent/$path").readText()
 }

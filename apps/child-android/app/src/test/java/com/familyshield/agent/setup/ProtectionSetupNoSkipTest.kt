@@ -18,7 +18,7 @@ class ProtectionSetupNoSkipTest {
     }
 
     /**
-     * Mutant: re-add a Skip button calling `showComplete()` inside the `replaceWith { ... }` block
+     * Mutant: re-add a Skip button calling `showComplete()` inside the `replaceWithCompose { ... }` block
      * of `showProtectionSetup()`, and both assertions fail.
      */
     @Test
@@ -32,7 +32,7 @@ class ProtectionSetupNoSkipTest {
             fnBody.contains("if (deviceAdmin.isAdminActive())"),
         )
 
-        val inactiveUi = fnBody.substringAfter("replaceWith {")
+        val inactiveUi = fnBody.substringAfter("replaceWithCompose {", missingDelimiterValue = "")
         assertTrue(
             "showProtectionSetup() must offer the Device Admin activation button when admin is inactive",
             inactiveUi.contains("setup_activate_admin") && inactiveUi.contains("launchAdminSheet()"),

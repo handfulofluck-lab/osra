@@ -56,7 +56,7 @@
     <string name="pair_error_code">أدخل رمز الإقران المكوّن من 6 أرقام.</string>
     <string name="pair_error_rescan">امسح رمز QR مرة أخرى قبل التأكيد.</string>
     <string name="pair_no_camera">الكاميرا غير متاحة على هذا الجهاز. أدخل عنوان الخادم والرمز يدويًا.</string>
-    <string name="pair_waiting">بانتظار أن يضغط والدك أو والدتك على «سماح» في هاتفه…</string>
+    <string name="pair_waiting">بانتظار أن يضغط والدك أو والدتك على «السماح» في هاتفه…</string>
     <string name="pair_denied">رفض والدك أو والدتك هذا الهاتف. إذا كان ذلك خطأ، فاطلب رمزًا جديدًا.</string>
     <string name="pair_expired">انتهت صلاحية الرمز قبل أن يسمح والدك أو والدتك بهذا الهاتف. اطلب رمزًا جديدًا.</string>
     <string name="pair_in_use">هذا الرمز مستخدم بالفعل على هاتف آخر. اطلب من والدك أو والدتك رمزًا جديدًا.</string>
@@ -128,9 +128,10 @@
     <string name="setup_welcome_start">البدء</string>
 
     <!-- C-05 (#1179) & #1174: transparent first-run welcome, permissions-before-pairing, agreement last. -->
-    <string name="c05_step_badge_1">الخطوة 1 من 3</string>
-    <string name="c05_step_badge_2">الخطوة 2 من 3</string>
-    <string name="c05_step_badge_3">الخطوة 3 من 3</string>
+    <string name="setup_stage_line">المرحلة %1$s من %2$s: %3$s</string>
+    <string name="setup_stage_child_phone">هاتف الطفل</string>
+    <string name="setup_stage_finish">الإنهاء</string>
+    <string name="setup_next_page_switch">في الصفحة التالية، فعّل هذا الخيار:</string>
     <string name="c05_pair_title">الربط بهاتف أهلك</string>
     <string name="c05_pair_code_label">الرمز من هاتف أهلك</string>
     <string name="c05_pair_code_hint">رمز من 6 أرقام</string>
@@ -243,14 +244,15 @@
     <string name="setup_grant_button">منح إذن: %1$s</string>
     <string name="setup_web_filter_missing">⚠️ تصفية المواقع غير مُعدّة. اسمح بشبكة VPN الخاصة بتطبيق أسرة للأطفال، فهي تصفّي عناوين المواقع على هذا الهاتف.</string>
     <string name="setup_web_filter_setup">إعداد تصفية المواقع</string>
-    <string name="setup_web_filter_connected">✓ تصفية المواقع: متصلة (البحث الآمن، المواقع المحظورة، إيقاف الإنترنت)</string>
+    <string name="setup_web_filter_connected">✓ تصفية المواقع مفعّلة</string>
     <string name="setup_web_filter_disconnected">⚠️ تصفية المواقع: غير متصلة</string>
     <string name="setup_web_filter_reconnect">إعادة توصيل تصفية المواقع</string>
-    <string name="status_paired_title">هذا الجهاز مقترن</string>
-    <string name="status_identity">الطفل: %1$s\nالجهاز: %2$s\nالخادم: %3$s</string>
-    <string name="status_protection_owner">✓ الحماية: مالك الجهاز (النظام يمنع إلغاء التثبيت)</string>
-    <string name="status_protection_admin">✓ الحماية: مسؤول الجهاز (إلغاء التثبيت يتطلب رمز PIN للوالدين)</string>
-    <string name="status_protection_alert_only">⚠️ الحماية: بالتنبيه فقط. مسؤول الجهاز غير مفعّل</string>
+    <string name="status_paired_title">هذا الجهاز مرتبط بعائلتك</string>
+    <string name="status_protection_admin">✓ إزالة تطبيق أسرة للأطفال تتطلب رمز PIN للوالدين</string>
+    <string name="status_protection_alert_only">⚠️ الحماية من الإزالة غير مفعّلة</string>
+    <string name="status_turn_on">تفعيل</string>
+    <string name="status_steps_all_on">✓ خطوات الحماية كلها مفعّلة (%1$s)</string>
+    <string name="status_steps_some_on">⚠️ خطوات الحماية المفعّلة: %1$s من %2$s</string>
     <string name="status_open_accessibility">فتح إعدادات إمكانية الوصول</string>
     <string name="status_missing_label">الناقص:</string>
     <!-- #725 Bureau change 2: the missing-names line and the Arabic list comma, so the join reads
@@ -261,6 +263,10 @@
     <string name="list_separator">"، "</string>
     <string name="status_repair">إعادة الإقران (رمز PIN للوالدين)</string>
     <string name="status_remove_protection">إزالة الحماية (رمز PIN للوالدين)</string>
+    <string name="protection_off_title">الحماية متوقفة</string>
+    <string name="protection_off_body">يمكنك إلغاء تثبيت تطبيق أسرة للأطفال الآن.</string>
+    <string name="protection_off_uninstall">إلغاء التثبيت</string>
+    <string name="protection_off_turn_on">إعادة تفعيل الحماية</string>
 
     <string name="setup_error_server_url_required">عنوان الخادم مطلوب</string>
     <string name="setup_error_http">ردّ الخادم برمز HTTP %1$d</string>
@@ -300,9 +306,9 @@
 
     <string name="onboarding_progress">الخطوات المكتملة: %1$s من %2$s</string>
     <string name="onboarding_progress_complete">اكتمل كل شيء. هاتفك محمي الآن.</string>
-    <string name="onboarding_capture_screen_only">هذه النسخة تقرأ الرسائل من الشاشة فقط.</string>
+    <string name="onboarding_capture_screen_only">يفحص «أسرة للأطفال» الرسائل أثناء ظهورها على الشاشة فقط.</string>
 
-    <string name="admin_parent_removal_note">أُزيلت الحماية برمز PIN للوالدين. اضغط «تفعيل مسؤول الجهاز» لإعادتها.</string>
+    <string name="admin_parent_removal_note">أُزيلت الحماية برمز PIN للوالدين. اضغط «تفعيل» لإعادتها.</string>
     <string name="admin_stale_title">تعذّر تفعيل الحماية</string>
     <string name="admin_stale_body">أُغلقت شاشة النظام دون تفعيل أي شيء. ما زالت طبقة Knox من سامسونج تعدّ تطبيق أسرة للأطفال مسؤولًا للجهاز، ولذلك يرفض النظام التفعيل.</string>
     <string name="admin_stale_action">فتح إعدادات مسؤول الجهاز</string>
@@ -366,7 +372,7 @@
     <string name="location_status_missing_permission">⚠️ إذن الموقع مطلوب لمشاركة الموقع المباشرة ولتنبيهات الأماكن.</string>
     <string name="location_status_missing_background">⚠️ الموقع: يحتاج إلى «السماح طوال الوقت». بدونه لا يعمل تحديد الموقع ولا تنبيهات الأماكن على هذا الهاتف عندما يكون التطبيق مغلقًا.</string>
     <string name="location_status_service_stopped">⚠️ خدمة الموقع متوقفة.</string>
-    <string name="location_status_active">✓ مشاركة الموقع: تعمل</string>
+    <string name="location_status_active">✓ الموقع مفعّل</string>
     <string name="location_action_grant">منح إذن الموقع</string>
     <string name="location_action_allow_all_time">السماح بالموقع طوال الوقت</string>
     <string name="location_status_approximate">⚠️ الموقع: تقريبي فقط. يُظهر تحديد الموقع منطقة واسعة، وقد تكون تنبيهات الأماكن المحفوظة خاطئة أو لا تصل.</string>
@@ -421,7 +427,7 @@
     <string name="c02_reason_school">ساعات المدرسة</string>
     <string name="c02_reason_paused_internet">الإنترنت متوقف مؤقتًا</string>
     <string name="c02_reason_blocked">محظور</string>
-    <string name="c02_subtitle_used_of">المستخدم: %1$s · الحد: %2$s</string>
+    <string name="c02_subtitle_used_of">المستخدَم: %1$s · الحد: %2$s</string>
     <string name="c02_subtitle_daily_limit">انتهى الوقت المحدد للشاشة اليوم.</string>
     <string name="c02_subtitle_app_limit">انتهى الوقت المحدد لتطبيق %1$s اليوم.</string>
     <string name="c02_subtitle_bedtime">حان وقت النوم الآن.</string>
@@ -462,7 +468,7 @@
     </plurals>
     <string name="c02_hours_and_minutes">%1$s و%2$s</string>
     <string name="c02_rules_sheet_title">قواعدي</string>
-    <string name="c02_rules_daily_limit">وقت الشاشة اليومي: المستخدم %1$s، والحد %2$s</string>
+    <string name="c02_rules_daily_limit">وقت الشاشة اليومي: المستخدَم %1$s، والحد %2$s</string>
     <string name="c02_rules_daily_limit_no_limit">وقت الشاشة اليومي: بلا حد</string>
     <string name="c02_rules_bedtime">وقت النوم: %1$s</string>
     <string name="c02_rules_school">ساعات المدرسة: %1$s</string>
@@ -479,9 +485,9 @@
     <string name="c01_adults_fallback_speaking">أهلي</string>
     <string name="c01_adults_fallback_addressing">أهلك</string>
     <string name="c01_time_left_today">المتبقي اليوم: %1$s</string>
-    <string name="c01_used_of_limit">المستخدم: %1$s · الحد: %2$s</string>
+    <string name="c01_used_of_limit">المستخدَم: %1$s · الحد: %2$s</string>
     <string name="c01_no_daily_limit">بلا حد</string>
-    <string name="c01_used_today_only">المستخدم اليوم: %1$s</string>
+    <string name="c01_used_today_only">المستخدَم اليوم: %1$s</string>
     <string name="c01_ring_unit_min">المتبقي بالدقائق</string>
     <string name="c01_ask_more_time">طلب وقت إضافي</string>
     <string name="c01_wind_down_banner">الوقت المتبقي قبل قفل الشاشة: %1$s</string>
@@ -494,6 +500,7 @@
     <string name="c01_pending_access_title">طلبك: %1$s</string>
     <string name="c01_sent_to_line">أُرسل إلى %1$s · %2$s</string>
     <string name="c01_waiting_reply">بانتظار الرد</string>
+    <string name="c01_step_answer">الرد</string>
     <string name="c01_no_answer_yet">لا يوجد رد بعد</string>
     <string name="c01_latest_from_adults">من %1$s</string>
     <string name="c01_see_all">عرض الكل</string>
@@ -620,7 +627,7 @@
     <string name="pin_error_same_digit">اختر رمز PIN لا يتكوّن من رقم واحد مكرّر.</string>
     <string name="pin_error_weak">اختر رمز PIN يصعب تخمينه.</string>
     <string name="battery_list_hint">تفتح قائمة بالتطبيقات. اختر «جميع التطبيقات» في الأعلى، واضغط على «أسرة للأطفال»، واختر «عدم تحسين»، ثم اضغط على «تم».</string>
-    <string name="battery_list_hint_samsung">تفتح قائمة بالتطبيقات. اختر «الكل» في الأعلى، ثم ابحث عن «أسرة للأطفال» وأوقف المفتاح بجانبه.</string>
+    <string name="battery_list_hint_samsung">تفتح قائمة بالتطبيقات. إذا لم تجد «أسرة للأطفال»، فاختر «الكل» في الأعلى. اضغط على «أسرة للأطفال»، ثم اختر «غير مقيد». وإذا وجدت بجانبه مفتاحًا بدلًا من ذلك، فأوقفه.</string>
     <string name="oem_hint_samsung_battery">سامسونج: الإعدادات › البطارية › حدود استخدام الخلفية ← أضف «أسرة للأطفال» إلى قائمة التطبيقات التي لا تُوضع في السكون، ثم أوقف «وضع التطبيقات غير المستخدمة في وضع السكون».</string>
     <string name="oem_hint_samsung_accessibility">سامسونج: الإعدادات › إمكانية الوصول › التطبيقات المثبتة › «أسرة للأطفال» ← تفعيل. إذا توقفت الخدمة من تلقاء نفسها، فأضف «أسرة للأطفال» إلى قائمة التطبيقات التي لا تُوضع في السكون (الإعدادات › البطارية › حدود استخدام الخلفية).</string>
     <string name="oem_hint_huawei_battery">هواوي: افتح إعدادات تشغيل التطبيقات في البطارية لتطبيق «أسرة للأطفال»، وأوقف الإدارة التلقائية، واسمح بالتشغيل التلقائي والثانوي وبالعمل في الخلفية.</string>
