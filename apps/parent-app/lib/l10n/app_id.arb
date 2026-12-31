@@ -1740,6 +1740,10 @@
   "stWhereTimeWent": "Penggunaan waktu hari ini",
   "alertTitleBatteryExemptionLost": "Pengaturan baterai perlu perhatian",
   "alertBodyBatteryExemptionLost": "Ponsel ini tidak mengizinkan OSRA Kids berjalan di latar belakang, sehingga perlindungan bisa berhenti. Di ponsel tersebut, buka OSRA Kids dan atur baterai ke \"Tidak ada pembatasan\".",
+  "alertBodyBatteryExemptionLostSteps": "OSRA Kids tidak dapat terus berjalan di latar belakang pada ponsel ini, sehingga perlindungan bisa berhenti. Di ponsel tersebut, buka OSRA Kids, ketuk Selesaikan penyiapan, lalu masukkan PIN orang tua. Aplikasi akan menunjukkan langkah-langkahnya.",
+  "alertTitleBatterySettingOpened": "Pengaturan baterai OSRA dibuka",
+  "alertBodyBatterySettingOpened": "PIN orang tua digunakan di perangkat anak Anda untuk mengubah pengaturan baterai OSRA. Admin perangkat, yang melindungi OSRA agar tidak dihapus, nonaktif sampai langkah terakhir selesai. Jika bukan Anda atau orang tua lain yang melakukannya, periksa perangkat itu.",
+  "alertBodyBatterySettingOpenedAdminOn": "PIN orang tua digunakan di perangkat anak Anda untuk mengubah pengaturan baterai OSRA. Admin perangkat sudah aktif lagi. Jika bukan Anda atau orang tua lain yang melakukannya, periksa perangkat itu.",
   "alertTitlePermissionMissing": "Ada izin yang belum diberikan",
   "alertBodyPermissionMissing": "OSRA memerlukan ini di ponsel {childName}: {steps}. Buka OSRA Kids di ponsel tersebut untuk mengizinkannya.",
   "alertTitlePhoneBlockedScreen": "Ponsel memblokir layar OSRA",
@@ -2076,5 +2080,6 @@
   "alertAfterRestoreBirthDates": "Tanggal lahir: apakah sudah benar untuk setiap anak?",
   "alertAfterRestoreDevices": "Perangkat: jika Anda menghubungkan perangkat dalam rentang waktu tersebut, hubungkan kembali. Buka halaman anak Anda lalu ketuk Pasangkan perangkat.",
   "alertAfterRestoreTime": "{time} ({zone})",
-  "alertAfterRestoreButton": "Periksa pengaturan"
+  "alertAfterRestoreButton": "Periksa pengaturan",
+  "deleteAccountStillBilled": "Menghapus akun tidak membatalkan langganan Anda. Batalkan dulu di {store}, atau Anda akan terus ditagih."
 }

@@ -53,6 +53,18 @@ export function missing(runs, entry, now) {
 export const startCall = (repo, workflow, ref) => ["-X", "POST", `repos/${repo}/actions/workflows/${workflow}/dispatches`, "-f", `ref=${ref}`];
 
 const MAIN = "github.ref == 'refs/heads/main'";
+/** The outer "and" parts of a condition: "a && (b || c)" gives a and (b || c). An "or" outside brackets gives none. */
+export function outerAnds(cond) {
+  const parts = [""];
+  let depth = 0;
+  for (const t of cond.replace(/^\$\{\{(.*)\}\}$/, "$1").match(/'[^']*'|&&|\|\||[^'&|()]+|./g) ?? []) {
+    if (t === "(") depth += 1;
+    if (t === ")") depth -= 1;
+    if (depth === 0 && t === "||") return [];
+    if (depth === 0 && t === "&&") parts.push(""); else parts[parts.length - 1] += t;
+  }
+  return depth === 0 ? parts.map((x) => x.trim()) : [];
+}
 /** Jobs that could write or publish when a workflow is started on a branch. */
 export function canPublish(workflow, text) {
   const { before, jobs } = pieces(text), out = [];
@@ -65,9 +77,9 @@ export function canPublish(workflow, text) {
     const lines = [...job.head, ...job.steps.flat()];
     const publishes = lines.some((l) => /--publish\b|\bgh release (create|upload|edit|delete)\b|\bgh api\b.*(-X|--method)|\bgit push\b|\bdocker push\b/.test(l));
     if (!writes(job.head) && !publishes) continue;
-    // Its own `if` must ask for main in a plain chain of "and". An "or" could open another way in.
+    // Its own `if` must ask for main as one part of its outer "and". An "or" beside it could open another way in.
     const cond = (job.head.find((l) => /^ {4}if: /.test(l)) ?? "").replace(/^ {4}if: /, "");
-    if (cond.includes("||") || !cond.split("&&").map((x) => x.trim()).includes(MAIN)) out.push(`${workflow}: job ${key} can write or publish without being on main`);
+    if (!outerAnds(cond).includes(MAIN)) out.push(`${workflow}: job ${key} can write or publish without being on main`);
   }
   return out;
 }
@@ -179,19 +191,22 @@ function selftest() {
   ];
   const real = (w) => readFileSync(join(ROOT, ".github/workflows", w), "utf8");
   const android = real("child-android.yml"), job = (body) => canPublish("x.yml", `on: push\npermissions:\n  contents: read\njobs:\n  a:\n${body}`).length;
-  const drop = (a) => { if (!android.includes(a)) throw new Error(`not in child-android.yml: ${a}`); return canPublish("child-android.yml", android.replace(a, "")).length; };
+  const drop = (a, b = "") => { if (!android.includes(a)) throw new Error(`not in child-android.yml: ${a}`); return canPublish("child-android.yml", android.replace(a, b)).length; };
   cases.push(
     ["a start passes the branch and no input", startCall("o/r", "x.yml", "a/b").join(" "), "-X POST repos/o/r/actions/workflows/x.yml/dispatches -f ref=a/b"],
     ["the branch has main's copy of the workflow", sameCopy("a1", "a1"), true],
     ["the branch has another copy", sameCopy("a1", "b2"), false],
     ["the branch has no such workflow", sameCopy(null, null), false],
     ["a workflow without a permissions block", canPublish("x.yml", "on: push\njobs:\n  a:\n    steps:\n      - run: x\n").length, 1],
-    ["publishing no longer asks for main", drop("if: github.ref == 'refs/heads/main' && github.event_name == 'push' && "), 1],
-    ["promoting no longer asks for main", drop("if: github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' && "), 1],
+    ["publishing no longer asks for main", drop("github.ref == 'refs/heads/main' && ((github", "((github"), 1],
+    ["promoting no longer asks for main", drop("github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' && inputs.version_code", "inputs.version_code"), 1],
     ["the publication hold is gone", canPublish("child-android.yml", android.replaceAll(" && needs.publish-hold.outputs.active == 'false'", "")).length, 0],
     ["a job that may write, on any branch", job("    permissions:\n      contents: write\n    steps:\n      - run: x\n"), 1],
     ["the same, on main or by hand", job("    if: github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch'\n    permissions:\n      contents: write\n    steps:\n      - run: x\n"), 1],
     ["the same, on main", job("    if: github.ref == 'refs/heads/main'\n    permissions:\n      contents: write\n    steps:\n      - run: x\n"), 0],
+    ["main and one of two ways", job("    if: ${{ !cancelled() && github.ref == 'refs/heads/main' && (github.event_name == 'push' || inputs.x != '') }}\n    permissions:\n      contents: write\n    steps:\n      - run: x\n"), 0],
+    ["main only inside one of two ways", job("    if: ${{ !cancelled() && ((github.ref == 'refs/heads/main' && github.event_name == 'push') || inputs.x != '') }}\n    permissions:\n      contents: write\n    steps:\n      - run: x\n"), 1],
+    ["main as text, not as a condition", job("    if: github.event_name == 'push' && inputs.x != 'a && github.ref == main && b'\n    permissions:\n      contents: write\n    steps:\n      - run: x\n"), 1],
     ["a release uploaded without the permission", job("    steps:\n      - run: gh release upload x y\n"), 1],
     ["only reading", job("    permissions:\n      contents: read\n    steps:\n      - run: x\n"), 0],
   );

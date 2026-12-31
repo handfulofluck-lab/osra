@@ -39,6 +39,7 @@ if (args is ["rule", var time2])
 if (args is ["hold", var service])
 {
     // As the service does it directly before an update.
+    new UpdateStarts(new WindowsMachineRegistry()).Begin();
     new WfpFirewall(NullLogger.Instance, service).Hold();
     return 0;
 }
@@ -312,7 +313,18 @@ internal static class Api
         Console.WriteLine("api=ready");
         while (true)
         {
-            using var client = await listener.AcceptTcpClientAsync();
+            TcpClient accepted;
+            try
+            {
+                accepted = await listener.AcceptTcpClientAsync();
+            }
+            catch (SocketException ex)
+            {
+                // The caller was ended before its turn came. That must not end this program for everybody after it.
+                Console.WriteLine($"failed at accept: {ex.SocketErrorCode}");
+                continue;
+            }
+            using var client = accepted;
             try
             {
                 using var limit = new CancellationTokenSource(5000);
@@ -345,7 +357,7 @@ internal static class Api
             pieces = text[..end].Contains("Transfer-Encoding: chunked", StringComparison.OrdinalIgnoreCase);
         }
         var alert = text.StartsWith("POST /v1/alerts/internal ", StringComparison.Ordinal);
-        if (alert) Console.WriteLine($"alert={text[(end + 4)..]}");
+        if (alert) Console.WriteLine($"alert={text[(end + 4)..]}\ntaken at {DateTime.Now:HH:mm:ss}");
         var path = text.Split(' ', 3) is [_, var asked, _] ? asked : "";
         var receipt = commands is not null && path.EndsWith("/ack", StringComparison.Ordinal);
         if (receipt) Console.WriteLine($"receipt={path.Split('/')[^2]} {text[(end + 4)..].ReplaceLineEndings(" ")}");

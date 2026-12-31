@@ -4,7 +4,7 @@ import { z } from "zod";
 import { UNLOCKED_BY_PARENT_PIN } from "../lib/pinUnlock.js";
 import { prisma } from "../db.js";
 import { registerRawBodyParser, authenticateInternalRequest } from "../lib/internalAuth.js";
-import { appAlertBodyFields, raiseAlertOnce, ringAlertFields, type RaiseAlertInput } from "../lib/alerts.js";
+import { appAlertBodyFields, raiseAlertOnce, ringAlertFields, takenWhilePaused, type RaiseAlertInput } from "../lib/alerts.js";
 import { ackRingCommandOnReport } from "../lib/deviceCommands.js";
 import { GENERIC_WEB_THREAT_BODY, GENERIC_WEB_THREAT_TITLE, redactedBlockedSiteKey, redactBlockedSiteHost, siteNamesEnabled, SUGGESTIVE_SITE_CATEGORY, suggestiveSiteAlertsEnabled } from "../lib/siteNames.js";
 import { publishFamilyEvent } from "../realtime/gateway.js";
@@ -46,6 +46,7 @@ import {
 import { guardianPermissions, requireFamily, requireGuardianRead, requireParent, requirePermission } from "../middleware/requireFamily.js";
 import { withoutSearchUrl } from "../lib/searchAlertPublic.js";
 import { markOpenAccessibilityOffAlertsRestored } from "../lib/accessibilityRecovery.js";
+import { BATTERY_SETTING_OPENED, openedAgo, startAdminPause } from "../lib/batterySettingOpened.js";
 import { computerNameInSentence } from "../lib/deviceDisplayName.js";
 import { resolveHelplineAlert } from "../lib/helplines.js";
 import { alertsFetchedByParent } from "../lib/push/unread-critical.js";
@@ -54,6 +55,7 @@ import { hasReadableHelpRequests } from "../lib/helpRequests.js";
 import { blockSiteFromAlert, emptyBlockSiteSchema } from "../lib/suggestiveSite.js";
 import { callTextListOn, isCallOrTextContactAlert } from "../lib/callTextList.js";
 import { callAndTextListOpen } from "../lib/marketGate.js";
+import { isPaused } from "../lib/servicePause.js";
 
 /** Alert `metadata.type`: the first parent PIN was set on a phone that was connected before. Only the phone sends it. */
 const PARENT_PIN_SET = "parent_pin_set";
@@ -557,6 +559,13 @@ export async function alertsRoutes(app: FastifyInstance) {
       if (category !== "tamper") return reply.code(400).send({ error: "parent_pin_set_requires_tamper" });
     }
 
+    // ADR-0098: this alert leaves Device admin out of "A permission is missing" for 10 minutes, so only the phone
+    // itself may send it.
+    if (metadata.type === BATTERY_SETTING_OPENED) {
+      if (!auth.device) return reply.code(403).send({ error: "battery_setting_opened_device_only" });
+      if (category !== "tamper") return reply.code(400).send({ error: "battery_setting_opened_requires_tamper" });
+    }
+
     // #2024: written by `POST /v1/devices/:id/pin-unlock` alone; it reaches parents who switched pushes off.
     if (metadata.type === UNLOCKED_BY_PARENT_PIN) {
       return reply.code(403).send({ error: "unlocked_by_parent_pin_server_only" });
@@ -596,6 +605,10 @@ export async function alertsRoutes(app: FastifyInstance) {
         return reply.code(403).send({ error: CONSENT_PERIOD_ENDED });
       }
     }
+    // #2024: SOS goes first and never asks about the plan, not even whether it is paused. Ringing is the parents' own
+    // act, and what happens only once has to reach them. The rest is dropped with a success, so an older app does not send it later.
+    const always = category === "sos" || category === "ring" || (category === "tamper" && takenWhilePaused(metadata.type));
+    if (!always && (await isPaused({ familyId: child.familyId }))) return reply.code(200).send({ dropped: "service_paused" });
 
     const effectiveDeviceId = deviceId ?? auth.device?.id;
     let acceptedMetadata = metadata;
@@ -772,6 +785,21 @@ export async function alertsRoutes(app: FastifyInstance) {
       effectiveSeverity = "warning";
     }
 
+    const isBatterySettingOpened = acceptedMetadata.type === BATTERY_SETTING_OPENED;
+    const batterySettingOpenedAgo = isBatterySettingOpened ? openedAgo(acceptedMetadata.openedAgoMs) : null;
+    if (isBatterySettingOpened) {
+      // After a restart the phone knows the time only from its wall clock, which anyone can change: shown, never counted.
+      const shownAgo = batterySettingOpenedAgo ?? openedAgo(acceptedMetadata.eventAgoMs);
+      acceptedMetadata = {
+        type: BATTERY_SETTING_OPENED,
+        ...(shownAgo !== null ? { openedAt: new Date(arrivedAt.getTime() - shownAgo).toISOString() } : {}),
+      };
+      effectiveTitle = "OSRA's battery setting was opened";
+      effectiveBody =
+        "The parent PIN was used on your child's device to change OSRA's battery setting. Device admin, which protects OSRA from being removed, is off until the last step is done. If you or another parent didn't do this, check the device.";
+      effectiveSeverity = "warning";
+    }
+
     // The phone doesn't know the child's name, so the server writes the sentence.
     const isPreciseLocationOff = category === "tamper" && acceptedMetadata.type === "precise_location_off";
     if (isPreciseLocationOff) {
@@ -879,9 +907,11 @@ export async function alertsRoutes(app: FastifyInstance) {
                 ? { bodyKey: "alertBodyLockScreenMissing" as const, params: { model: lockScreenMissingOn } }
                 : isParentPinSet
                   ? { bodyKey: "alertBodyParentPinSet" as const, params: { childName: child.displayName } }
-                  : isPreciseLocationOff
-                    ? { bodyKey: "alertBodyPreciseLocationOff" as const, params: { childName: child.displayName } }
-                    : ringAlertFields(category, acceptedMetadata, dedupeKey)),
+                  : isBatterySettingOpened
+                    ? { bodyKey: "alertBodyBatterySettingOpened" as const, params: {} }
+                    : isPreciseLocationOff
+                      ? { bodyKey: "alertBodyPreciseLocationOff" as const, params: { childName: child.displayName } }
+                      : ringAlertFields(category, acceptedMetadata, dedupeKey)),
       // #1066 B+E: the app alerts' body key is server-owned, because raiseAlert strips one a caller
       // supplies. Neon's adcfca98 finding 1: without this the row carried no key and every locale
       // rendered the agent's English. `appAlertBodyFields` returns {} for every other category, so it
@@ -923,6 +953,10 @@ export async function alertsRoutes(app: FastifyInstance) {
           input,
         )
       : await raiseAlertOnce(input);
+    // Only once the parent's alert is stored, and not again for a repeat of the same one.
+    if (isBatterySettingOpened && effectiveDeviceId && !deduplicated) {
+      await startAdminPause(effectiveDeviceId, batterySettingOpenedAgo);
+    }
     return reply.code(deduplicated ? 200 : 201).send({ alert });
   });
 

@@ -83,17 +83,27 @@ The home, download and guide pages, in English (`/`, `/download/`, `/guide/`) an
 `copy.ar.mjs` or `guide.en.html` / `guide.ar.html` and run the script. `--check` (in `workflow-lint.yml`) fails when a
 page differs from its sources.
 
-- **Layout.** A marketing page has `<body class="mk">`: full-width sections (`.band`, `.band.alt` on the card colour,
-  `.promise` on `primary`) instead of one card. The legal pages keep the one-card anatomy of section 2; the script
-  only gives them the same top bar and footer.
-- **Hero.** The phone is the parent app's dashboard drawn in HTML with the tokens, in the app's own words and order
-  (`dashboard_screen.dart`, `app_en.arb` / `app_ar.arb`). It shows Calm in light and Control room in dark. It is
-  `aria-hidden` with a text alternative. Behind it, the Embrace mark at large size, in tints of `primary` and `warn`,
-  with the geometry of `scripts/brand/render.mjs` unchanged. Motion is two slow floating cards, stopped by
-  `prefers-reduced-motion`.
+- **Layout.** A marketing page has `<body class="mk">`: full-width sections (`.band`, `.band.alt` on the card colour)
+  instead of one card. The legal pages keep the one-card anatomy of section 2; the script only gives them the same
+  top bar and footer.
+- **Home (redesigned 2026-12-31).** Asked by the maintainer: impressive, focused on the key advantages, speaking to a
+  parent who wants to protect a child without limiting their use of technology. The idea is the logo itself, a
+  parent's arm around a child, left open. The page opens and closes on `primary` with the Embrace mark very large
+  behind the words (geometry of `scripts/brand/render.mjs`, never mirrored; in Arabic the two phones keep their order and the mark
+  moves with them). Then, in this
+  order: the questions a parent carries, a day drawn to scale, the child's side, the serious moment, the controls,
+  trust, setup, what works on which device, questions.
+- **Home type.** Headlines are larger than `type.scale`: `h1` 42 to 80 px at the normal text size, `h2` 30 to 48 px, by window width. The other
+  pages keep their sizes. All text sizes in the sheet are in `rem`, so they follow the reader's own setting; the home
+  page is also checked at 320 px with the text doubled.
+- **Home pictures** are the apps' own screens with a made-up family (`site/art/`): the parent screens are the Play
+  listing's pictures, OSRA Kids' home is drawn from the app's code. Replace them when the listing's pictures change.
+  They show the light theme in both themes.
+- **Motion** is one thing: the mark draws itself when the home page opens. `prefers-reduced-motion` stops it.
 - **Words.** Every product claim comes from `docs/store/play/store-listing-text.md` or the privacy policy. No
-  competitor is named; the comparison is "Questions to ask any family app" with OSRA's answer to each. No price and
-  no date beyond "closed beta December 2026" and "Mac 2027".
+  competitor is named, and there are no invented reviews, numbers or awards. A limit is said where the advantage is
+  said: which system a feature works on, and that the chat check can miss a message or be wrong. No price and no date
+  beyond "coming soon" and "Mac 2027".
 - **Downloads.** Store buttons are greyed "coming with the beta" until the listings are live, then the official store
   badges replace them. No installer is linked from GitHub Pages. The site names only apps a
   family can get, so OSRA Kids Full has no card (2026-12-24): it isn't released, and Google Play lets neither a
@@ -104,5 +114,6 @@ page differs from its sources.
 - **Arabic goes live only when its Bureau has signed.** `ARABIC_PUBLISHED` in `build.mjs` controls the English pages'
   link and hreflang to `/ar/`; it is true since the Bureau signed #670 (Karim approved the Arabic 2026-11-12). To
   hold Arabic back again, set it false and leave `site/ar/` out in `site-pages.yml`, together.
-- **Promise band in dark** is the `raised` colour, not `primary`, so a full-width band is not a wall of light blue.
+- **Opening and closing in dark** use the `card` colour, not `primary`, so a full-width section is not a wall of
+  light mint.
 - **No script.** The FAQ uses `details`/`summary`; nothing on these pages needs JavaScript.

@@ -3881,6 +3881,10 @@
   "alertBodyPreciseLocationOff": "Le téléphone de {childName} ne partage désormais qu’une position approximative. Vous risquez de ne pas recevoir d’alertes lorsque {childName} arrive ou part. Sur ce téléphone, activez la position exacte pour OSRA Kids.",
   "alertTitleBatteryExemptionLost": "Paramètre de batterie à vérifier",
   "alertBodyBatteryExemptionLost": "Ce téléphone ne laisse pas OSRA Kids fonctionner en arrière-plan : la protection peut s’arrêter. Sur le téléphone, ouvrez OSRA Kids et réglez la batterie sur « Aucune restriction ».",
+  "alertBodyBatteryExemptionLostSteps": "OSRA Kids ne peut pas rester actif en arrière-plan sur ce téléphone : la protection peut s’arrêter. Sur le téléphone, ouvrez OSRA Kids, touchez « Terminer la configuration » et saisissez votre code parental. L’app vous montre les étapes.",
+  "alertTitleBatterySettingOpened": "Le réglage de batterie d’OSRA a été ouvert",
+  "alertBodyBatterySettingOpened": "Le code parental a été utilisé sur l’appareil de votre enfant pour modifier le réglage de batterie d’OSRA. L’administrateur de l’appareil, qui empêche la suppression d’OSRA, est désactivé jusqu’à la dernière étape. Si ni vous ni un autre parent ne l’avez fait, vérifiez l’appareil.",
+  "alertBodyBatterySettingOpenedAdminOn": "Le code parental a été utilisé sur l’appareil de votre enfant pour modifier le réglage de batterie d’OSRA. L’administrateur de l’appareil est de nouveau activé. Si ni vous ni un autre parent ne l’avez fait, vérifiez l’appareil.",
   "alertTitlePermissionMissing": "Une autorisation est manquante",
   "alertBodyPermissionMissing": "OSRA a besoin de ceci sur le téléphone de {childName} : {steps}. Ouvrez OSRA Kids sur ce téléphone pour l’autoriser.",
   "alertTitlePhoneBlockedScreen": "Le téléphone a bloqué un écran d’OSRA",
@@ -4217,5 +4221,6 @@
   "alertAfterRestoreBirthDates": "Dates de naissance : sont-elles toujours exactes pour chaque enfant ?",
   "alertAfterRestoreDevices": "Appareils : si vous avez connecté un appareil pendant cette période, connectez-le à nouveau. Ouvrez la page de votre enfant et appuyez sur « Associer un appareil ».",
   "alertAfterRestoreTime": "{time} ({zone})",
-  "alertAfterRestoreButton": "Vérifier les paramètres"
+  "alertAfterRestoreButton": "Vérifier les paramètres",
+  "deleteAccountStillBilled": "La suppression de votre compte n’annule pas votre abonnement. Annulez-le d’abord dans {store}, sinon les prélèvements continueront."
 }

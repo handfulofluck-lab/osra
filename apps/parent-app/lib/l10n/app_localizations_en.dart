@@ -6389,6 +6389,22 @@ class AppLocalizationsEn extends AppLocalizations {
       'This phone is not letting OSRA Kids run in the background, so protection may stop. On the phone, open OSRA Kids and set battery to \"No restrictions\".';
 
   @override
+  String get alertBodyBatteryExemptionLostSteps =>
+      'OSRA Kids can\'t keep running in the background on this phone, so protection may stop. On the phone, open OSRA Kids, tap Finish setup and enter your parent PIN. The app shows you the steps.';
+
+  @override
+  String get alertTitleBatterySettingOpened =>
+      'OSRA\'s battery setting was opened';
+
+  @override
+  String get alertBodyBatterySettingOpened =>
+      'The parent PIN was used on your child\'s device to change OSRA\'s battery setting. Device admin, which protects OSRA from being removed, is off until the last step is done. If you or another parent didn\'t do this, check the device.';
+
+  @override
+  String get alertBodyBatterySettingOpenedAdminOn =>
+      'The parent PIN was used on your child\'s device to change OSRA\'s battery setting. Device admin is on again. If you or another parent didn\'t do this, check the device.';
+
+  @override
   String get alertTitlePermissionMissing => 'A permission is missing';
 
   @override
@@ -7669,4 +7685,9 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get alertAfterRestoreButton => 'Check settings';
+
+  @override
+  String deleteAccountStillBilled(String store) {
+    return 'Deleting your account doesn’t cancel your subscription. Cancel it in $store first, or you’ll keep being charged.';
+  }
 }
