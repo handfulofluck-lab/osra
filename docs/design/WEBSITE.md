@@ -128,5 +128,10 @@ words under `apps` in the two copy files). They are finished pages, not announce
 - **The button** leads to one fixed address, `/android/osra-kids-full.apk`. The release puts the newest signed file
   there. The file is never committed.
 - **Every line is read again on the release build** before the page goes online, and what the build doesn't do comes out.
+- **The page fits the device it is opened on.** From 900 px it shows a QR code with the page's own address and the
+  download only as a text link; below that the button, with "For your child's phone, not yours." above it. A page for
+  a computer app does it the other way round. CSS decides, there is no script.
 - **Warnings are explained before they appear:** Google Play Protect, Samsung's Auto Blocker, Android's restricted setting.
+  Auto Blocker also stops *updates* of apps from outside Samsung's and Google's stores (Samsung's support page, read
+  31 December 2026), so the page never says only "turn it on again".
 - **Drawings** come from `scripts/site/full-install-art/`. They show where to tap, and are not screenshots.

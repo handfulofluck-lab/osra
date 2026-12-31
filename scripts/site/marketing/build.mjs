@@ -106,7 +106,7 @@ function footer(c) {
 }
 
 function page(c, { key, path, alt, title, description, body }) {
-  return `${head(c, { title, description, path, alt })}<body class="mk${key === "home" ? " home" : ""}">
+  return `${head(c, { title, description, path, alt })}<body class="mk${key === "home" ? " home" : key in APP ? " app" : ""}">
 ${topbar(c, key, alt)}<main id="content">
 ${body}</main>
 ${footer(c)}</body>
@@ -299,17 +299,18 @@ ${i.steps.map((s) => `<li><h2 style="font-size: 18px; line-height: 24px; margin:
 // it out of what is published until that app's first release has its security sign-off. The button leads to a fixed
 // address; the release puts the newest signed file there.
 const APP = {
-  android: { file: "/android/osra-kids-full.apk", icon: "/android/img/icon.svg", pics: ["s1", "s2", "s3", "s4", "s5"] },
+  android: { file: "/android/osra-kids-full.apk", on: "phone", icon: "/android/img/icon.svg", pics: ["s1", "s2", "s3", "s4", "s5"] },
 };
 function appPage(c, key) {
   const a = c.apps[key], x = c.apps, f = APP[key];
-  const card = (k) => `<article class="card"><span class="tile">${icons[k.icon]}</span><h3>${esc(k.title)}</h3><p>${esc(k.text)}</p></article>`;
+  const card = (k) => `<article class="card"${k.id ? ` id="${k.id}"` : ""}><span class="tile">${icons[k.icon]}</span><h3>${esc(k.title)}</h3><p>${esc(k.text)}</p></article>`;
   const h2 = (t, l) => `<div class="section-head"><h2>${esc(t)}</h2>${l ? `<p>${esc(l)}</p>` : ""}</div>`;
   const body = `<section class="hero"><div class="wrap">
 <div>
 <div class="get"><img src="${f.icon}" alt="" width="72" height="72"><h1>${esc(a.h1)}</h1></div>
 <p class="lede">${esc(a.lede)}</p>
-<div class="actions"><a class="button" href="${f.file}" download>${esc(a.button)}</a></div>
+<div class="here ${f.on}"><p>${esc(a.here)}</p><a class="button" href="${f.file}" download>${esc(a.button)}</a></div>
+<div class="there ${f.on}">${f.on === "phone" ? `<img src="/${key}/img/qr-${c.lang}.svg" alt="${esc(a.there.alt)}" width="148" height="148">` : ""}<div><p class="big">${esc(a.there.title)}</p><p>${a.there.text}</p>${a.there.link ? `<p><a href="${f.file}" download>${esc(a.there.link)}</a></p>` : ""}</div></div>
 <p class="fine">${esc(a.needs)}</p>
 </div>
 <div class="card appside"><h2 style="font-size: 1.375rem; line-height: 1.875rem">${esc(a.adds.title)}</h2><ul class="ticks">${a.adds.items.map((t) => `<li>${icons.check}<span>${esc(t)}</span></li>`).join("")}</ul></div>
@@ -317,9 +318,11 @@ function appPage(c, key) {
 
 <section class="band alt"><div class="wrap">
 ${h2(a.install.h2, a.install.lede)}
+<p class="before">${esc(a.install.before)}</p>
 <ol class="steps pics">
-${a.install.steps.map((s, i) => `<li><h3>${esc(s.title)}</h3><p>${esc(s.text)}</p><img src="/${key}/img/${f.pics[i]}-${c.lang}.webp" alt="" width="360" height="686" loading="lazy"></li>`).join("\n")}
+${a.install.steps.map((s, i) => `<li><h3>${esc(s.title)}</h3><p>${esc(s.text)}</p>${s.link ? `<p><a href="#${s.link.to}">${esc(s.link.text)}</a></p>` : ""}<img src="/${key}/img/${f.pics[i]}-${c.lang}.webp" alt="" width="280" height="216" loading="lazy"></li>`).join("\n")}
 </ol>
+<p class="after">${esc(a.install.after)}</p>
 </div></section>
 
 <section class="band"><div class="wrap">

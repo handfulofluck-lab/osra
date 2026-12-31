@@ -1,15 +1,14 @@
-# Install drawings for osratech.com/android (ADR-0039 PR E)
+# Install drawings for osratech.com/android (ADR-0039 D6)
 
-`scenes.html` draws each install step (EN and AR); `render.mjs` turns scenes s1 to s5 into
-`site/android/img/<scene>-<lang>.webp`. The later scenes and the animation are not used on the page.
+`scenes.html` draws the one part of the phone's screen that matters in each of the five install steps, in English and
+Arabic. `render.mjs` turns them into `site/android/img/<scene>-<lang>.webp`:
 
 ```bash
 NODE_PATH=$(npm root -g) node scripts/site/full-install-art/render.mjs "$PWD"
 ```
 
-The drawings use the site's own fonts (`site/fonts`, IBM Plex Sans and IBM Plex Sans Arabic) and the Calm
-(light) colours of `docs/design/tokens.json`, so they match the page and the apps (roadmap 3.19).
+They are illustrations, not screenshots: Android's own words differ by version and maker, so the page's text names the
+buttons too. Change `scenes.html` (both languages) and render again; never edit the pictures by hand.
 
-Needs Playwright with Chromium and ffmpeg. The drawings are illustrations, not screenshots: Android's own
-wording differs by version and maker, so the page text names the buttons and the drawings show where they
-are. Change the wording in `scenes.html` (both languages) and re-render; never edit the images by hand.
+`site/android/img/qr-<lang>.svg` holds the address of the page in that language (`https://osratech.com/android/` and
+`https://osratech.com/ar/android/`), error level M, dark on white in both themes so that every camera reads it.
