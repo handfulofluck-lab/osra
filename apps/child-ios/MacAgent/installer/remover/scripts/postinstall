@@ -29,7 +29,7 @@ for job in "${JOBS[@]}"; do
 done
 
 if [ -x "$HOST" ]; then
-  screen="$(stat -f %u /dev/console)"
+  screen="$(stat -f %u /dev/console 2>/dev/null || echo 0)"
   [ "$screen" -ge 500 ] || { echo "nobody is logged in at the screen, so the web filter can't be removed" >&2; exit 1; }
   launchctl asuser "$screen" sudo -u "#$screen" "$HOST" deactivate </dev/null &
   filter=$!
