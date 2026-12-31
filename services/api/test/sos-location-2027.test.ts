@@ -75,10 +75,25 @@ describe("fresh location on an open SOS (#2027)", () => {
     expect(withFresherLocation(alertRow(), ping(600), at(10))).toBeNull();
   });
 
+  // The phone corrected its clock between two fixes: the one from before is two minutes ahead.
+  it.each([["first", [120, 8]], ["last", [8, 120]]])("takes the newest usable fix of an upload when one from a wrong clock comes %s", async (_place, times) => {
+    prismaMock.alert.findMany.mockResolvedValue([alertRow()]);
+    prismaMock.alert.updateMany.mockResolvedValue({ count: 1 });
+    await refreshOpenSosLocation(who, times.map(ping), at(10));
+    expect(prismaMock.alert.updateMany.mock.calls[0][0].data.metadata).toMatchObject({ takenAt: at(8).toISOString() });
+  });
+
+  it("changes nothing when every fix of an upload is ahead of the clock, or there is none", async () => {
+    prismaMock.alert.findMany.mockResolvedValue([alertRow()]);
+    await refreshOpenSosLocation(who, [ping(71), ping(600)], at(10));
+    await refreshOpenSosLocation(who, [], at(10));
+    expect(prismaMock.alert.updateMany).not.toHaveBeenCalled();
+  });
+
   it("looks only at open SOS alerts from the same phone in the last 30 minutes, and tells the Parent app", async () => {
     prismaMock.alert.findMany.mockResolvedValue([alertRow()]);
     prismaMock.alert.updateMany.mockResolvedValue({ count: 1 });
-    await refreshOpenSosLocation(who, ping(8), at(10));
+    await refreshOpenSosLocation(who, [ping(8)], at(10));
     expect(prismaMock.alert.findMany.mock.calls[0][0].where).toEqual({
       childId: "child-1",
       deviceId: "device-1",
@@ -99,7 +114,7 @@ describe("fresh location on an open SOS (#2027)", () => {
     prismaMock.alert.findMany.mockResolvedValue([alertRow()]);
     prismaMock.alert.updateMany.mockResolvedValueOnce({ count: 0 }).mockResolvedValueOnce({ count: 1 });
     prismaMock.alert.findFirst.mockResolvedValue(alertRow({ ...OLD_PLACE, sosDeliverySeq: 2 }));
-    await refreshOpenSosLocation(who, ping(8), at(10));
+    await refreshOpenSosLocation(who, [ping(8)], at(10));
     const [first, second] = prismaMock.alert.updateMany.mock.calls.map((c: unknown[]) => c[0] as any);
     expect(first.where.metadata.equals.sosDeliverySeq).toBe(1);
     expect(second.where.metadata.equals.sosDeliverySeq).toBe(2);
@@ -110,7 +125,7 @@ describe("fresh location on an open SOS (#2027)", () => {
     prismaMock.alert.findMany.mockResolvedValue([alertRow()]);
     prismaMock.alert.updateMany.mockResolvedValue({ count: 0 });
     prismaMock.alert.findFirst.mockResolvedValue(null);
-    await refreshOpenSosLocation(who, ping(8), at(10));
+    await refreshOpenSosLocation(who, [ping(8)], at(10));
     expect(prismaMock.alert.updateMany).toHaveBeenCalledTimes(1);
     expect(publishFamilyEvent).not.toHaveBeenCalled();
   });

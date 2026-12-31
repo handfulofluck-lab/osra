@@ -18,6 +18,9 @@ namespace OSRA.WayOut
         internal const string PipeValue = "Pipe";
         internal const string Answer = "OSRA 1";
 
+        /// <summary>The part of the installer that makes OSRA's folder (OSRA.wxs, InstallDirPermissions).</summary>
+        internal const string FolderPart = "{8E51A1C4-43A2-4918-9A4C-52B1E13C1D01}";
+
         private const uint Query = 0x1 | 0x4, Change = 0x2, StartRight = 0x10, NoChange = 0xFFFFFFFF, Automatic = 2, Disabled = 4;
         private const int StateStopped = 1, StateRunning = 4;
         private static readonly TimeSpan AnswerTime = TimeSpan.FromSeconds(3);
@@ -39,6 +42,17 @@ namespace OSRA.WayOut
                 CloseServiceHandle(_manager);
                 throw new Win32Exception(error);
             }
+        }
+
+        /// <summary>
+        /// Where Windows Installer itself has written down that OSRA is. Not the installer's own name for the folder: the
+        /// command line of a removal can change that. Null when it doesn't know.
+        /// </summary>
+        public static string? InstalledFolder(string product)
+        {
+            var path = new StringBuilder(1024);
+            var length = path.Capacity;
+            return MsiGetComponentPathW(product, FolderPart, path, ref length) == 3 && path.Length > 0 ? path.ToString() : null; // 3: on this computer
         }
 
         public ServiceEntry? Read()
@@ -227,6 +241,7 @@ namespace OSRA.WayOut
         [DllImport("kernel32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
         private static extern bool QueryFullProcessImageNameW(IntPtr process, int flags, StringBuilder path, ref int length);
         [DllImport("kernel32.dll", SetLastError = true)] private static extern bool GetNamedPipeServerProcessId(IntPtr pipe, out uint process);
+        [DllImport("msi.dll", CharSet = CharSet.Unicode)] private static extern int MsiGetComponentPathW(string product, string component, StringBuilder path, ref int length);
         [DllImport("user32.dll")] private static extern int GetSystemMetrics(int what);
     }
 }

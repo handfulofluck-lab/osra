@@ -469,8 +469,10 @@ void main() {
             reason: '"$category" shows no localized body sentence under its title',
           );
         } else if (category == 'install_request') {
-          // UI/UX Bureau (#2168): the label repeated the title, so the child's name stands there.
-          expect(label, ar.alertTitleInstallRequest);
+          // Arabic Bureau (#2564): the kind of alert is a name, the title is news.
+          expect(label, 'تثبيت تطبيق جديد');
+          expect(title, 'تم تثبيت تطبيق جديد');
+          // UI/UX Bureau (#2168): the label says the same as the title, so the child's name stands there.
           expect(
             find.textContaining(RegExp('^\u2068[^\u2069]+\u2069 · ')),
             findsWidgets,
@@ -878,6 +880,7 @@ void main() {
         'location_restored',
         'accessibility_restored',
         'battery_exemption_lost',
+        'battery_setting_opened',
         'notifications_off',
         'precise_location_off',
         'replaced',

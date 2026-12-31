@@ -1,5 +1,9 @@
 name: iOS CI
 
+# A run started by hand says in its title whether it tested everything. scripts/full-test-gate.mjs counts only
+# "iOS CI (full)": a run with a test filter is evidence for one question, not for a merge. Other events keep GitHub's title.
+run-name: ${{ github.event_name == 'workflow_dispatch' && (inputs.swift_test_filter == '' && 'iOS CI (full)' || 'iOS CI (filtered)') || '' }}
+
 on:
   # The three server files are the iOS agent's contract with the API (pairing, alerts, request signing):
   # a server change that breaks the iPhone agent turns red on its own PR (5.5 PR A2, #372).
@@ -239,6 +243,8 @@ jobs:
               "FamilyShieldAgentTests.HelpRequestTests/testNothingIsSentBeforeTheTapAndNothingIsSentAgainByItself",
               "FamilyShieldAgentTests.HelpRequestTests/testOnlyTheServersStoredMessageCountsAsSent",
               "FamilyShieldAgentTests.HelpRequestTests/testANewPairingForgetsTheOldFamily",
+              "FamilyShieldAgentTests.KidsHomeEasierTests/testSosStaysFirst",
+              "FamilyShieldAgentTests.KidsHomeEasierTests/testParentSettingsStartClosedAndPairingAgainStillAsksForThePin",
           }
           missing = sorted(required - tests)
           if missing:
@@ -269,10 +275,17 @@ jobs:
           # #2031 adds 17 Ask-for-help cases (584 -> 601).
           # #1627 adds seven cases for the always-open apps (601 -> 608).
           # #1108 adds fourteen cases for a parent PIN set from the Parent app (608 -> 622).
+          # #1179 adds seven child home and block screen cases (622 -> 629).
+          # #1179 adds two cases for the location line (629 -> 631).
+          # #1806 adds two cases for the alarms of earlier rings (631 -> 633).
+          # Its Stop half adds fourteen: what a Stop finds and what is still being set (633 -> 647).
+          # Two more for the number of a ring that iOS is still being asked for (647 -> 649).
+          # Four for a Stop that names a ring while it is still being set (649 -> 653).
+          # Eleven for a Stop or a newer ring while an older start still waits (653 -> 664).
           # The exact count catches a suite that silently stops being discovered.
-          if len(tests) != 622:
-              print(f"macOS test count changed: expected 622, discovered {len(tests)}", file=sys.stderr)
-          if missing or len(tests) != 622:
+          if len(tests) != 664:
+              print(f"macOS test count changed: expected 664, discovered {len(tests)}", file=sys.stderr)
+          if missing or len(tests) != 664:
               print("Discovered macOS test identifiers:", *sorted(tests), sep="\n", file=sys.stderr)
               sys.exit(1)
           print(f"macOS portable tests discovered: {len(tests)}; pairing, signer, rules, strings and #882 wording present")
@@ -584,6 +597,13 @@ jobs:
         run: |
           DEVICE_ID="$(xcrun simctl list devices available -j | python3 -c 'import json,sys; d=json.load(sys.stdin)["devices"]; print(next(x["udid"] for r,l in d.items() if "iOS" in r for x in l if x["name"].startswith("iPhone")))')"
           echo "Simulator: $DEVICE_ID"
+          # The launch step left its test runner on the simulator. Replacing it here twice made the simulator run the
+          # tests from the copy it was already deleting: the text bundle was gone at the first `L10n.tr` and the runner
+          # crashed (runs 52353595775 and 52792298903). With nothing to replace, there is no old copy to run from.
+          xcrun simctl bootstatus "$DEVICE_ID" -b
+          RUNNER=com.osratech.child.UITests.xctrunner
+          APPS="$(xcrun simctl listapps "$DEVICE_ID")"
+          if grep -qF "$RUNNER" <<<"$APPS"; then xcrun simctl uninstall "$DEVICE_ID" "$RUNNER"; else echo "no test runner to remove"; fi
           xcodebuild test \
             -project OSRAAgent.xcodeproj \
             -scheme OSRAAgentUI \
@@ -808,6 +828,7 @@ jobs:
           test "$(find "$RUNNER_TEMP/ring-screenshots" -name 'ring-*.png' | wc -l)" -eq 8
           test "$(find "$RUNNER_TEMP/ring-screenshots" -name 'sos-*.png' | wc -l)" -eq 30
           test "$(find "$RUNNER_TEMP/ring-screenshots" -name 'help-*.png' | wc -l)" -eq 92
+          test "$(find "$RUNNER_TEMP/ring-screenshots" -name 'kids-*.png' | wc -l)" -eq 26
           test "$(find "$RUNNER_TEMP/ring-screenshots" -name 'apps-*.png' | wc -l)" -eq 12
       - name: Capture the setup pages in all seven languages
         working-directory: apps/child-ios

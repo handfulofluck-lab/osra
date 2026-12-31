@@ -60,7 +60,7 @@ import com.familyshield.agent.security.GuardDismissSettlePolicy
 import com.familyshield.agent.security.GuardWindow
 import com.familyshield.agent.security.GuardCoverPolicy
 import com.familyshield.agent.security.GuardGateState
-import com.familyshield.agent.security.GuardPalette
+import com.familyshield.agent.security.GuardPageLook
 import com.familyshield.agent.security.LauncherUninstallPolicy
 import com.familyshield.agent.security.LauncherUninstallTracker
 import com.familyshield.agent.security.ParentPinStore
@@ -72,6 +72,7 @@ import com.familyshield.agent.security.TamperScreen
 import com.familyshield.agent.BuildConfig
 import com.familyshield.agent.security.E06ShadeDiagnostics
 import com.familyshield.agent.security.ShadePolicy
+import com.familyshield.agent.security.SystemDialogPolicy
 import com.familyshield.agent.security.TamperScreenPolicy
 import com.familyshield.agent.security.TamperState
 import com.familyshield.agent.social.SocialCapture
@@ -246,6 +247,7 @@ class AccessibilityMonitorService : AccessibilityService() {
         val listeners = androidx.core.app.NotificationManagerCompat.getEnabledListenerPackages(this)
         if (listeners.contains(packageName)) held += TamperScreenPolicy.SpecialAccess.NOTIFICATIONS
         if (com.familyshield.agent.vpn.VpnState.isEnabled(this)) held += TamperScreenPolicy.SpecialAccess.VPN
+        if (com.familyshield.agent.setup.BatterySwitchPolicy.settingGiven(this)) held += TamperScreenPolicy.SpecialAccess.BATTERY
         return held
     }
 
@@ -277,7 +279,9 @@ class AccessibilityMonitorService : AccessibilityService() {
     /** #741 AL01 E06: panel re-syncs in this shade episode and the pending dismiss; see [ShadePolicy.shouldResyncShade]. */
     private var shadeResyncs = 0
     private var shadeHomeFallbacks = 0
+    private var shadeDialogHomeCloses = 0
     private var shadeResyncDismiss: Runnable? = null
+    private var shadeDialogCheck: Runnable? = null
     private var shadePostHomeRecheck1: Runnable? = null
     private var shadePostHomeRecheck2: Runnable? = null
     private var shadePostHomeRecheck3: Runnable? = null
@@ -517,6 +521,7 @@ class AccessibilityMonitorService : AccessibilityService() {
         override fun onReceive(context: android.content.Context?, intent: Intent?) {
             when (intent?.action) {
                 Intent.ACTION_SCREEN_OFF -> {
+                    com.familyshield.agent.setup.BatteryWayOut.closePages()
                     main.removeCallbacks(foregroundHeartbeat)
                     serviceScope.launch { usage.onScreenOff(System.currentTimeMillis()) }
                     FilterVpnService.flushIfRunning(this@AccessibilityMonitorService)
@@ -826,6 +831,8 @@ class AccessibilityMonitorService : AccessibilityService() {
         shadeFollowUp = null
         shadeResyncDismiss?.let { ringRecheckHandler.removeCallbacks(it) }
         shadeResyncDismiss = null
+        shadeDialogCheck?.let { ringRecheckHandler.removeCallbacks(it) }
+        shadeDialogCheck = null
         cancelPostHomeLockRechecks()
         ringWindowExpiry?.let { ringRecheckHandler.removeCallbacks(it) }
         ringWindowExpiry = null
@@ -951,6 +958,12 @@ class AccessibilityMonitorService : AccessibilityService() {
                 lastClassByPkg.remove(ShadePolicy.SHADE_PACKAGE)
             } else {
                 lastClassByPkg[ShadePolicy.SHADE_PACKAGE] = nextSystemUi
+            }
+            if (eventPkg == ShadePolicy.SHADE_PACKAGE &&
+                (LockState.isActive(this) || isEffectiveLockActive()) &&
+                !SystemDialogPolicy.isExcludedSystemUiClass(event.className?.toString())
+            ) {
+                scheduleSystemDialogCheck()
             }
         }
         // osra-security#7: before the own-window return below, which our gate's events take.
@@ -1819,6 +1832,7 @@ class AccessibilityMonitorService : AccessibilityService() {
             if (!go) return@Runnable
             if (shadeFollowUps == 0) shadeResyncs = 0 // a new shade episode
             if (shadeFollowUps == 0) shadeHomeFallbacks = 0
+            if (shadeFollowUps == 0) shadeDialogHomeCloses = 0
             shadeFollowUps += 1
             val dismissed = performGlobalAction(GLOBAL_ACTION_DISMISS_NOTIFICATION_SHADE)
             val e06FollowUpGen = if (BuildConfig.DEBUG) e06TraceBuffer.currentGeneration() else 0L
@@ -1859,6 +1873,9 @@ class AccessibilityMonitorService : AccessibilityService() {
                     "hasPanelMarker=$hasPanelMarker audioModeNormal=$audioModeNormal " +
                     "inCall=$inCall resync=$resync",
             )
+            if (focusedShadeWindow && !hasPanelMarker) {
+                handleSystemDialogOverLock()
+            }
             if (resync) {
                 shadeResyncs += 1
                 if (BuildConfig.DEBUG) e06ResyncExpandCount += 1
@@ -2183,9 +2200,12 @@ class AccessibilityMonitorService : AccessibilityService() {
         shadeFollowUp = null
         shadeResyncDismiss?.let { ringRecheckHandler.removeCallbacks(it) }
         shadeResyncDismiss = null
+        shadeDialogCheck?.let { ringRecheckHandler.removeCallbacks(it) }
+        shadeDialogCheck = null
         shadeFollowUps = 0
         shadeResyncs = 0
         shadeHomeFallbacks = 0
+        shadeDialogHomeCloses = 0
     }
 
     /**
@@ -2233,6 +2253,135 @@ class AccessibilityMonitorService : AccessibilityService() {
         shadeTrace.addLast("${android.os.SystemClock.uptimeMillis() % 100_000} $entry")
         while (shadeTrace.size > SHADE_TRACE_MAX) shadeTrace.removeFirst()
         shadeTraceSnapshot = shadeTrace.joinToString(" | ")
+    }
+
+    /**
+     * #741 AO02 / osra-security#161: schedule a single coalesced check when a non-excluded
+     * SystemUI window takes focus over Lock so connectivity (`InternetDialog`) and unrecognized
+     * system dialogs close promptly without expanding the notification panel.
+     */
+    private fun scheduleSystemDialogCheck() {
+        shadeDialogCheck?.let { ringRecheckHandler.removeCallbacks(it) }
+        val task = Runnable {
+            shadeDialogCheck = null
+            handleSystemDialogOverLock()
+        }
+        shadeDialogCheck = task
+        ringRecheckHandler.postDelayed(task, SystemDialogPolicy.DIALOG_CHECK_DELAY_MS)
+    }
+
+    /**
+     * #741 AO02 / osra-security#161: language-independent low-battery / Battery Saver check used
+     * by [SystemDialogPolicy.isBatteryDialog] so battery dialogs are recognized in Arabic and every
+     * other locale without relying on English title strings.
+     */
+    private fun isBatteryLowOrPowerSave(): Boolean {
+        val powerSave = runCatching {
+            (getSystemService(android.content.Context.POWER_SERVICE) as? android.os.PowerManager)?.isPowerSaveMode == true
+        }.getOrDefault(false)
+        if (powerSave) return true
+        return runCatching {
+            val bm = getSystemService(android.content.Context.BATTERY_SERVICE) as? android.os.BatteryManager
+                ?: return@runCatching false
+            val level = bm.getIntProperty(android.os.BatteryManager.BATTERY_PROPERTY_CAPACITY)
+            val charging = bm.isCharging
+            level in 0..SystemDialogPolicy.LOW_BATTERY_THRESHOLD_PCT && !charging
+        }.getOrDefault(false)
+    }
+
+    /**
+     * #741 AO02 / osra-security#161: inspect the currently focused SystemUI window fresh (all
+     * acquired nodes recycled in `finally`) and execute [SystemDialogPolicy.decide]:
+     * - truncated or unreadable scans produce [SystemDialogPolicy.PanelScanState.UNKNOWN] and do nothing,
+     * - missing window class or in-window power menu markers do nothing,
+     * - recognized battery dialogs (language-independent) wait without Home (`WAIT_BATTERY_DIALOG`),
+     * - dialogs with a reviewed close button dismiss without Home (`CLICK_SAFE_DISMISS`),
+     * - unrecognized SystemUI dialogs close once via bounded Home + post-Home Lock raise
+     *   (`CLOSE_VIA_HOME`) when enabled and every veto is clear.
+     */
+    private fun handleSystemDialogOverLock() {
+        val focused = runCatching { windows.firstOrNull { it.isFocused } }.getOrNull() ?: return
+        val acquired = ArrayList<AccessibilityNodeInfo>()
+        try {
+            val root = runCatching { focused.root }.getOrNull() ?: return
+            acquired.add(root)
+            val isSystemType = runCatching { focused.type == AccessibilityWindowInfo.TYPE_SYSTEM }.getOrNull()
+            val focusedPkg = runCatching { root.packageName?.toString() }.getOrNull()
+            val windowClass = lastClassByPkg[ShadePolicy.SHADE_PACKAGE]
+            val scan = SystemDialogPolicy.scanTree(
+                root = root,
+                readClassName = { it.className?.toString() },
+                readViewId = { it.viewIdResourceName },
+                isClickableAndEnabled = { it.isClickable && it.isEnabled },
+                readChildCount = { it.childCount },
+                readChild = { node, index -> node.getChild(index) },
+                onAcquire = { acquired.add(it) },
+            )
+            val panelScan = scan.panelScan
+            val viewIds = scan.viewIds
+            val nodeClassNames = scan.nodeClassNames
+            val safeDismissNode = scan.safeDismissNode
+            val locked = isEffectiveLockActive()
+            val keyguardLocked = shadeKeyguardLocked()
+            val inCall = ShadePolicy.callBlocksShadeResync(shadeAudioModeNormal(), calls.isRinging())
+            val buildEnabled = BuildConfig.SHADE_HOME_FALLBACK_ENABLED && BuildConfig.DEBUG
+            val batteryLowOrPowerSave = isBatteryLowOrPowerSave()
+            val action = SystemDialogPolicy.decide(
+                SystemDialogPolicy.Snapshot(
+                    focusedPackage = focusedPkg,
+                    focusedIsSystemType = isSystemType,
+                    focusedWindowClass = windowClass,
+                    panelScan = panelScan,
+                    safeDismissButtonPresent = safeDismissNode != null,
+                    viewIds = viewIds,
+                    nodeClassNames = nodeClassNames,
+                    batteryLowOrPowerSave = batteryLowOrPowerSave,
+                    locked = locked,
+                    lockShowing = LockActivity.isShowing,
+                    keyguardLocked = keyguardLocked,
+                    sosShowing = SosActivity.isShowing,
+                    inCall = inCall,
+                    pinGateShowing = GuardGateState.showing,
+                    alarmRinging = Ringer.isRinging,
+                    homeFallbackBuildEnabled = buildEnabled,
+                    dialogHomeClosesDone = shadeDialogHomeCloses,
+                ),
+            )
+            when (action) {
+                SystemDialogPolicy.Action.NONE -> {
+                    if (focusedPkg == ShadePolicy.SHADE_PACKAGE) {
+                        noteShade("sysDialog=none panelScan=$panelScan cls=${windowClass ?: "null"}")
+                    }
+                }
+                SystemDialogPolicy.Action.WAIT_BATTERY_DIALOG -> {
+                    noteShade("sysDialog=waitBattery lowOrSaver=$batteryLowOrPowerSave")
+                }
+                SystemDialogPolicy.Action.CLICK_SAFE_DISMISS -> {
+                    val clicked = runCatching {
+                        safeDismissNode?.performAction(AccessibilityNodeInfo.ACTION_CLICK) == true
+                    }.getOrDefault(false)
+                    noteShade("sysDialog=safeDismiss clicked=$clicked")
+                    if (!clicked && !windowClass.isNullOrBlank() && buildEnabled &&
+                        shadeDialogHomeCloses < SystemDialogPolicy.MAX_DIALOG_HOME_CLOSES
+                    ) {
+                        shadeDialogHomeCloses += 1
+                        if (BuildConfig.DEBUG) e06HomeFallbackCount += 1
+                        val sent = performGlobalAction(GLOBAL_ACTION_HOME)
+                        if (sent) onShadeHomeFallbackDispatched()
+                        noteShade("sysDialog=homeAfterClickFail sent=$sent")
+                    }
+                }
+                SystemDialogPolicy.Action.CLOSE_VIA_HOME -> {
+                    shadeDialogHomeCloses += 1
+                    if (BuildConfig.DEBUG) e06HomeFallbackCount += 1
+                    val sent = performGlobalAction(GLOBAL_ACTION_HOME)
+                    if (sent) onShadeHomeFallbackDispatched()
+                    noteShade("sysDialog=home sent=$sent")
+                }
+            }
+        } finally {
+            acquired.forEach { runCatching { it.recycle() } }
+        }
     }
 
     /**
@@ -2693,6 +2842,7 @@ class AccessibilityMonitorService : AccessibilityService() {
             return
         }
         val texts = ArrayList<CharSequence?>(64)
+        val windowTitle = runCatching { root.window?.title }.getOrNull()
         try {
             collectTexts(root, texts, 0)
         } finally {
@@ -2715,6 +2865,9 @@ class AccessibilityMonitorService : AccessibilityService() {
             filterProtectionActive = !consentState.isPaused() && VpnState.isEnabled(this),
             ownVpnConsentPending = VpnState.hasPendingOwnConsent(),
             ownPermissionPromptPending = TamperState.hasPendingOwnPermissionPrompt(),
+            windowTitle = windowTitle,
+            batteryList = com.familyshield.agent.setup.BatteryListPage.of(this),
+            batteryPagesOpen = com.familyshield.agent.setup.BatteryWayOut.pagesOpen(this),
         )
         val screen = classification.screen
         if (screen == TamperScreen.PRIVATE_DNS && !com.familyshield.agent.vpn.VpnState.isEnabled(this)) {
@@ -3003,6 +3156,8 @@ class AccessibilityMonitorService : AccessibilityService() {
                             filterProtectionActive = !consentState.isPaused() && VpnState.isEnabled(this),
                             ownVpnConsentPending = VpnState.hasPendingOwnConsent(),
                             ownPermissionPromptPending = TamperState.hasPendingOwnPermissionPrompt(),
+                            windowTitle = runCatching { window.title }.getOrNull(),
+                            batteryList = com.familyshield.agent.setup.BatteryListPage.of(this),
                         )
                         screen = classification.screen
                         if (screen == TamperScreen.PRIVATE_DNS && !com.familyshield.agent.vpn.VpnState.isEnabled(this)) {
@@ -3097,7 +3252,7 @@ class AccessibilityMonitorService : AccessibilityService() {
         settingsTeardownCoverReleaseRunnable = null
         if (settingsTeardownCoverView != null) return true
         val wm = getSystemService(android.view.WindowManager::class.java) ?: return false
-        val cover = android.view.View(this).apply { setBackgroundColor(GuardPalette.BACKGROUND) }
+        val cover = android.view.View(this).apply { setBackgroundColor(GuardPageLook.pageColor(resources.configuration)) }
         val params = android.view.WindowManager.LayoutParams(
             android.view.WindowManager.LayoutParams.MATCH_PARENT,
             android.view.WindowManager.LayoutParams.MATCH_PARENT,

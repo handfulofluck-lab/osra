@@ -329,6 +329,7 @@ fun AskParentScreen(
                                         selected = option.minutes == effectiveMinutes,
                                         shape = cardShape,
                                         modifier = Modifier.weight(1f),
+                                        checkAboveText = true,
                                         onClick = { if (lockedMinutes == null) selectedMinutes = option.minutes },
                                     )
                                 }
