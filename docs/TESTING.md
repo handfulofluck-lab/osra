@@ -688,6 +688,13 @@ length makes `/v1/social/scan` return 500 `ERR_CRYPTO_INVALID_KEYLEN` and fails 
 harness trap, not a product bug.
 
 
+**Family invitations in the live probe (N4–N7).** Use disposable families on the isolated test stack
+with its email verification fixture enabled. N4a checks that an owner who still has a child cannot leave
+that family by accepting an invitation. It checks the refusal and reads the family and child back.
+A separate verified owner with an empty family accepts a fresh invitation. N5 checks the destination
+family, then N6 and N7 check that the new co-parent can use only the granted permissions. A refusal alone
+cannot establish that those permission checks ran.
+
 **Reading the probe output.** It prints three severities, deliberately:
 
 - **failures** — an invariant is broken. The gate exits non-zero; fix it before merging.
@@ -789,6 +796,7 @@ only for publication on `refs/heads/main`; local contract tests never create a r
 | `workflow-lint.yml` | every PR | `scripts/check-workflows.mjs --strict` — a YAML file GitHub rejects means **zero jobs run**, so this is checked in its own file — and `scripts/check-docs-links.mjs` in the same job, with the self-tests of the other gates. Among them `scripts/check-verified-gate-signers.mjs` (2026-10-23): it fails if `verified-gate.yml` could read a verification from any account but the agent account, structurally and by running the gate's own jq filter over fixture comments (`--selftest` proves both layers fail on the pre-fix filter; without `jq` it runs the structural layer only, and in CI a missing `jq` is exit 2). Since 2026-10-24 also `scripts/check-ci-paths.mjs` (below) and `scripts/verified-gate-carry.mjs --selftest` (below). Since 2026-11-13 also `scripts/check-ci-cost-guardrails.mjs` (below). Since 2026-11-12 also `scripts/check-site-design.mjs` (roadmap 3.19): `site/style.css` must carry the values of `docs/design/tokens.json` under the same names in both themes, no colour outside those two blocks, nothing loaded from another site, `dir="rtl"` on an Arabic page and no physical side in the sheet; rules and fixtures in `docs/design/WEBSITE.md` §5. Since 2026-11-12 also `scripts/check-user-visible-brand.mjs` (issue #608): fails any tracked or untracked repo file carrying the pre-OSRA user-visible forms, with exact-path exemptions for the dated QA audit records and only the two named legacy demo-email migration constants; rules, fixtures and CLI wiring in `--selftest` |
 | `verified-gate.yml` | On every PR to `main`: `state:verified` **and** a `Verified-sha:` line at the head, in a comment written by the agent account `handfulofluck-lab` and signed by a verifier (`AGENTS.md` §6.4, §6.5 rule 6). A comment by any other account is never read: the run log prints how many were left out. Since 2026-10-24 the carry-forward decision is `scripts/verified-gate-carry.mjs <signed-sha> <head-sha>`, run from `origin/main` so a PR's edit to the script does not judge its own carry-forward (the workflow file still comes from the PR; see #359). It exits 0 when only clean merges of main followed the signature and the PR's own `-U0` patch is unchanged; 1 when that patch moved, or when a merge after the signature was not a clean merge of its parents (a conflict, a resolution, an evil merge, or a merge with other than two parents); 2 when it cannot decide (missing or unknown sha, not an ancestor, a non-merge commit after the signature, git older than 2.38 so a merge cannot be re-run). Context is ignored, so position is not compared — a line moved by a hand-edited merge is refused by the clean-merge rule, and the only remaining limit is a line moved by a clean merge, which is git's own result. `--selftest` runs seven cases on real git repositories. Local: `node scripts/check-verified-gate-signers.mjs --selftest` and `node scripts/verified-gate-carry.mjs --selftest`. Since 2026-10-31 the trigger list also carries **`edited`**: when a stacked PR's base branch is deleted GitHub retargets the PR to `main` and announces it only as `edited` (`changes.base`), so without that event the required check is never created at all and the PR cannot merge while every visible check is green (#501; measured on the scratch PR #503 — see §6) |
 | `full-tests-report.yml` | When `verified-gate`, iOS CI, Child Android, Agent desktop or Parent app ends | `scripts/full-test-gate.mjs` posts the check `full-tests` (osra#2100): green when the results of the four long workflows allow a merge of this head, red when not, unfinished while waiting. It stops a merge only once `main`'s protection asks for it. Right before merging run `--merge <number> --head <commit>`: exit 0 means it may be merged now. Keep auto-merge off with an exception. If GitHub includes the report itself in a workflow’s jobs, the gate checks its identity against the Checks API before excluding it. Run the self-test to check both the previous red report and a genuine failed job with the same name (#2485). Asking less of the tests than `main` is red by itself. Exceptions: `scripts/full-test-exceptions.mjs`. Rules are in the script's header, required jobs in `scripts/full-test-jobs.json`. Local: `--selftest`, `--check`, `--pr <number>`, and `--pr <number> --base <commit>` to look back at a merged one |
+| `daily-full-tests.yml` | Every night at 02:07 UAE, and by hand (says only what it would start, unless `dry_run` is off) | Starts the full iOS CI, Child Android, Agent desktop and Parent app runs for each open pull request whose newest head had only the **quick checks**. On an ordinary push these four compile or analyze only. They run in full on `main`, weekly, by hand (`gh workflow run <file> --ref <branch>`), for forks, and when a change touches more than ordinary source, test and text files: `scripts/full-or-short.mjs` lists what is ordinary, and everything else is full. A short run never counts for a merge. **Before asking for a signature on Lock, SOS, blocking or sign-in, start the full run yourself** |
 | `terraform.yml` | On a PR touching `infra/terraform/**`: `terraform fmt -check -recursive` plus `init -backend=false` and `validate` in `base/` and `env/` (Terraform 1.13.4, no credentials, no `plan`). `plan` and `apply` stay human steps — see `infra/terraform/README.md` |
 
 | `main-guard.yml` | Detects a commit on `main` that did not arrive through a pull request |
@@ -1404,12 +1412,12 @@ running the same shell snippet against a file containing the string, and against
 SPM later is one change — flag, project migration and Podfile removal together — never half.
 
 **When it runs.** A macOS minute bills as ten Linux minutes once the repository is private, and the job takes 3–5
-minutes, so a small `ios-scope` job on `ubuntu-latest` decides first. A pull request or a push to `main` builds iOS
+minutes, so the `plan` job on `ubuntu-latest` decides first. A pull request or a push to `main` builds iOS
 only when it changes `apps/parent-app/ios/**`, `apps/parent-app/pubspec.yaml`, `apps/parent-app/pubspec.lock` or
 `parent-app.yml` itself; anything else is Dart, which the Android release build in the same workflow already
-compiles. The weekly run and a manual run always build it, so a Dart change or a new Flutter stable that breaks
+compiles. The weekly run and a manual run on `main` always build it, so a Dart change or a new Flutter stable that breaks
 only iOS shows on `main` within a week. When the diff cannot be read (an unknown `before` sha, for example), it
-builds. Each push to `main` runs in a concurrency group of its own, so a later merge never cancels it; a cancelled push would otherwise drop its iOS inputs until the weekly run (it happened to #362's merge). To build iOS on a branch that the filter skips: `gh workflow run parent-app.yml --ref <branch>`. Run locally
+builds. Each push to `main` runs in a concurrency group of its own, so a later merge never cancels it; a cancelled push would otherwise drop its iOS inputs until the weekly run (it happened to #362's merge). To build iOS on a branch that the filter skips: `gh workflow run parent-app.yml --ref <branch> -f ios_build=true`. Run locally
 against real merges on `main`: #356 (the iOS tree) and #352 (this workflow) build it; #344, #348, #349 and #355
 skip it.
 - Two assertions on the committed tree, so a green run is not only "the compiler finished": every
@@ -1993,6 +2001,13 @@ In both Parent apps, use **Mark all as read** on a child with ordinary safety al
 segment and Home safety count should clear while the feed rows remain. Undo should restore the
 read marks, and an open SOS should stay visible. The menu no longer offers **Dismiss all**.
 
+After a sign-in, alerts from before it stay unread in the list and don't ring. An SOS that is still
+open rings, an urgent alert from the 24 hours before the sign-in rings, and everything after it rings once (#2088). `flutter test test/first_wake_after_sign_in_test.dart`
+from `apps/parent-app` signs in through the app's own code and runs the real wake. On a phone: leave a few alerts
+unread that aren't urgent, delete the Parent app, install it again and sign in. The next alert must be the only one that rings, and the
+old ones must still be unread in Alerts. Repeat with an SOS left open and with an urgent alert
+of the same day: both ring with the next alert.
+
 Run `flutter test test/push_delivery_grouping_test.dart test/background_push_test.dart test/foreground_push_test.dart test/notification_history_test.dart`
 from `apps/parent-app`. The grouping fixture sends the authenticated alert snapshots through the
 same planner and notification plugin used by a Parent wake. Check that SDK notification IDs
@@ -2006,8 +2021,8 @@ a fresh history reader. It also checks that history written by earlier Parent
 builds still suppresses previously handled deliveries.
 
 For #1895, the background wake tests also check mixed categories. The planner
-reserves notification slots for SOS first and other locked categories second.
-Within each group the newest entries win. The selected notifications still
+reserves notification slots for SOS first, urgent alerts second (a locked category
+before the others), other locked categories third (#2088). Within each group the newest entries win. The selected notifications still
 appear in time order. Check that the next wake stays quiet and no alert gets
 marked read. These are local presentation tests. They do not prove push
 delivery to a signed phone.
@@ -2191,6 +2206,28 @@ First run on Karim's MacBook and iPhone 13, 11 Nov 2026 (#372). The ids are the 
    - The window ends without internet, after a restart, and after a new time zone. Removing the phone from the family
      ends the block at once.
    - School hours end while bedtime, a routine or a Lock runs: the phone stays blocked.
+10. **The phone locks itself again (#2248), after the parent opened it for a time.** Every run needs the maintainer's yes for that run.
+    None of these rows has run on an iPhone yet. Write down when the phone was opened and when it locked, by a second
+    clock, and never the PIN.
+    - **RL1:** Lock, right PIN, 15 minutes, force-quit OSRA Kids, screen off. The phone locks without a tap.
+    - **RL2:** RL1 in flight mode from before the PIN. Back online, the Parent app shows the opening and the new lock.
+    - **RL3:** RL1 with a restart after five minutes. Note if the phone locks before OSRA Kids is opened, and that it
+      locks when it is opened.
+    - **RL4:** a parent sends Unlock after five minutes: the phone is still open after 20. The same with a new Lock: it
+      locks at once, and a later Unlock holds.
+    - **RL5:** a call and an SOS run at the moment the time ends: neither is cut off.
+    - **RL6:** right PIN, then force-quit OSRA Kids before a choice: the phone is still locked.
+    - **RL7:** 15 minutes, then the date set back by a day: opening OSRA Kids locks the phone.
+    - **RL8:** during bedtime, 15 minutes: bedtime is back after it and ends at its usual time.
+    - **RL9:** a Lock that came back still ends 24 hours after it began.
+    - **RL10:** during a routine that holds the whole phone, 15 minutes: it is back after it, a rule sync in between
+      doesn't lock the phone, and the next routine starts on time.
+    - **RL11:** the page with the three times at the largest text size, in English and in Arabic: scroll to the third
+      button, tap it, and do it again after scrolling back up.
+    - **RL12:** an always-open app (#1627), then a Lock and 15 minutes: when the Lock is back, that app still opens. The
+      same with Pause internet: that app is blocked again.
+    - **RL13:** Lock and Pause internet, then 15 minutes. When both are back, a parent sends Unlock: the internet stays
+      paused, and Resume internet ends it. Once more without Resume: it ends 24 hours after it began.
 
 ### iPhone ring (#750): KR01 and the §1 escape rows
 
@@ -2885,13 +2922,14 @@ Sat 2 Jan 2027, 18:00 UAE. The stable channel, the promotion and Google Play sta
 
 1. Name the two commits in the file, in a pull request that Ahmed has read. Both are on `main`, the second contains
    the first, and `child-android` passed on both. The first must contain #1791.
-2. Right before each run, read on staging which phones have `updateChannel = "test"`. Only the Redmi may be there.
-   If the list can't be read, stop.
+2. Right before each run, read on staging which phones have `updateChannel = "test"`. Before the first run no phone
+   may be there. Before the second, only the Redmi. If the list can't be read, stop.
 3. In **Child Android**, run the workflow on `main` with `update_test_commit` (the full commit) and
-   `test_channel_phones` = `1`. Leave `version_code` blank. The build number is that run's number.
+   `test_channel_phones` = the number just read: `0` for the first commit, `1` for the second. Any other number
+   publishes nothing. Leave `version_code` blank. The build number is that run's number.
 4. After the first run, download `child-update-test-<commit>.apk` from the `staging-child-test` release and compare
    it with the `.sha256` file beside it. Install this file by hand. The Full app is a separate app from the Play
-   one (`com.osratech.child.full`), so it is paired anew.
+   one (`com.osratech.child.full`), so it is paired anew. Then a parent of that family puts it on `test`.
 5. The second run's file reaches the phone only over the air.
 
 6. Before the second run, compare by hand the kept first APK, its `.sha256` file and the hash in the first run's log.

@@ -46,6 +46,9 @@ final class OSRAAgentAppDelegate: NSObject, UIApplicationDelegate {
     func application(_ application: UIApplication,
                      didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]? = nil) -> Bool {
         SosBackgroundUploader.install() // #2030: first, so a waiting SOS is sent before anything else starts
+        PinReports.sendSoon = {
+            Task { if let identity = AgentIdentityStore.load() { await PinReports.flush(identity) } }
+        }
         application.registerForRemoteNotifications()
         NotificationCenter.default.addObserver(forName: NSLocale.currentLocaleDidChangeNotification, object: nil,
                                                queue: .main) { _ in SharedLanguage.record() }
