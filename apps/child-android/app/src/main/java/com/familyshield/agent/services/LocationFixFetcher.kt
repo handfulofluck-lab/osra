@@ -188,7 +188,7 @@ object LocationFixFetcher {
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            Log.w(TAG, "locate_now (direct fallback): ping upload failed", e)
+            Log.w(TAG, "locate_now (direct fallback): ping upload failed: ${e.javaClass.simpleName}")
             false
         }
         val samePeriod = askedIn == positions.periodForRequest()

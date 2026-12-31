@@ -4,6 +4,7 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.util.Log
+import com.familyshield.agent.BuildConfig
 import com.familyshield.agent.data.AgentSettings
 import com.familyshield.agent.di.WorkerEntryPoint
 import com.familyshield.agent.network.ApiService
@@ -65,7 +66,14 @@ class PackageAddedReceiver : BroadcastReceiver() {
         ) {
             val outcome = InstallAlertDelivery(context, api, settings).deliverFromBroadcast(packageId, replacing)
             if (outcome == InstallAlertDelivery.Outcome.RETRYABLE) {
-                Log.w(TAG, "install alert for $packageId not settled; the catch-up tick will retry")
+                Log.w(
+                    TAG,
+                    if (BuildConfig.DEBUG) {
+                        "install alert for $packageId not settled; the catch-up tick will retry"
+                    } else {
+                        "install alert not settled; the catch-up tick will retry"
+                    },
+                )
             }
         }
     }

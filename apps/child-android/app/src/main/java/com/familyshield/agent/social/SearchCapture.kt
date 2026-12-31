@@ -5,6 +5,7 @@ import android.os.Build
 import android.util.Log
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
+import com.familyshield.agent.BuildConfig
 import com.familyshield.agent.data.AgentSettings
 import com.familyshield.agent.data.ConsentState
 import com.familyshield.agent.data.RuleRepository
@@ -828,7 +829,14 @@ class SearchCapture internal constructor(
         val key = "$pkg:elided_probe:${shape.wire}:$titles:$fields"
         val decision = skipLogThrottle.evaluate(key, nowMs)
         if (decision.emit) {
-            Log.i(TAG, SearchCaptureDiagPolicy.formatElidedProbe(pkg, shape, titles, fields))
+            Log.i(
+                TAG,
+                if (BuildConfig.DEBUG) {
+                    SearchCaptureDiagPolicy.formatElidedProbe(pkg, shape, titles, fields)
+                } else {
+                    "elided_probe shape=${shape.wire} titles=$titles fields=$fields"
+                },
+            )
         }
     }
 
@@ -843,12 +851,16 @@ class SearchCapture internal constructor(
         if (decision.emit) {
             Log.i(
                 TAG,
-                SearchCaptureDiagPolicy.formatSkipped(
-                    pkg = pkg,
-                    reason = reason,
-                    suppressed = decision.suppressedSinceLast,
-                    foreignPkg = foreignPkg,
-                ),
+                if (BuildConfig.DEBUG) {
+                    SearchCaptureDiagPolicy.formatSkipped(
+                        pkg = pkg,
+                        reason = reason,
+                        suppressed = decision.suppressedSinceLast,
+                        foreignPkg = foreignPkg,
+                    )
+                } else {
+                    "search skipped reason=${reason.wire} suppressed=${decision.suppressedSinceLast}"
+                },
             )
         }
     }

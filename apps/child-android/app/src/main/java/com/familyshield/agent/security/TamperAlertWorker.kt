@@ -233,7 +233,7 @@ class TamperAlertWorker(context: Context, params: WorkerParameters) : CoroutineW
             adminRemoved?.let { TamperState.adminRemovedDone(applicationContext, it) }
             Result.success()
         } catch (e: Exception) {
-            Log.w(TAG, "tamper alert '$type' failed; retrying", e)
+            Log.w(TAG, "tamper alert '$type' failed; retrying: ${e.javaClass.simpleName}")
             // osra-security#29 & osra-security#149: tamper alerts must never be permanently dropped on
             // offline or broken-TLS/captive-portal networks. After the initial fast linear TLS attempts,
             // slow down to a 15-minute delayed re-enqueue cadence indefinitely instead of returning
@@ -288,7 +288,7 @@ class TamperAlertWorker(context: Context, params: WorkerParameters) : CoroutineW
         Log.i(TAG, "tamper alert '$type' slowed to ${TLS_SLOW_RETRY_DELAY_SECONDS / 60}m TLS retry cadence")
         true
     }.onFailure { err ->
-        Log.w(TAG, "failed to schedule slow TLS retry for '$type'; falling back to linear retry", err)
+        Log.w(TAG, "failed to schedule slow TLS retry for '$type'; falling back to linear retry: ${err.javaClass.simpleName}")
     }.getOrDefault(false)
 
     /**
@@ -964,7 +964,7 @@ class TamperAlertWorker(context: Context, params: WorkerParameters) : CoroutineW
                     attemptCount = window.count,
                     screens = window.screens,
                 )
-            }.onFailure { Log.w(TAG, "could not enqueue expedited guard alert", it) }
+            }.onFailure { Log.w(TAG, "could not enqueue expedited guard alert: ${it.javaClass.simpleName}") }
 
             directAlertScope.launch {
                 runCatching {
@@ -1008,7 +1008,7 @@ class TamperAlertWorker(context: Context, params: WorkerParameters) : CoroutineW
                             }
                         }
                     }
-                }.onFailure { Log.w(TAG, "direct guard tamper alert failed; expedited worker will retry", it) }
+                }.onFailure { Log.w(TAG, "direct guard tamper alert failed; expedited worker will retry: ${it.javaClass.simpleName}") }
             }
         }
 
@@ -1033,7 +1033,7 @@ class TamperAlertWorker(context: Context, params: WorkerParameters) : CoroutineW
                     type = type,
                     eventAtMs = eventAtMs,
                 )
-            }.onFailure { Log.w(TAG, "could not enqueue expedited location tamper alert '$type'", it) }
+            }.onFailure { Log.w(TAG, "could not enqueue expedited location tamper alert '$type': ${it.javaClass.simpleName}") }
 
             directAlertScope.launch {
                 runCatching {
@@ -1083,7 +1083,7 @@ class TamperAlertWorker(context: Context, params: WorkerParameters) : CoroutineW
                             }
                         }
                     }
-                }.onFailure { Log.w(TAG, "direct location tamper alert '$type' failed; expedited worker will retry", it) }
+                }.onFailure { Log.w(TAG, "direct location tamper alert '$type' failed; expedited worker will retry: ${it.javaClass.simpleName}") }
             }
         }
 
@@ -1126,7 +1126,7 @@ class TamperAlertWorker(context: Context, params: WorkerParameters) : CoroutineW
                     recoveryRoute = recoveryRoute,
                     existingWorkPolicy = existingWorkPolicy,
                 )
-            }.onFailure { Log.w(TAG, "could not enqueue expedited tamper alert '$type'", it) }
+            }.onFailure { Log.w(TAG, "could not enqueue expedited tamper alert '$type': ${it.javaClass.simpleName}") }
 
             directAlertScope.launch {
                 runCatching {
@@ -1223,7 +1223,7 @@ class TamperAlertWorker(context: Context, params: WorkerParameters) : CoroutineW
                             }
                         }
                     }
-                }.onFailure { Log.w(TAG, "direct tamper alert '$type' failed; expedited worker will retry", it) }
+                }.onFailure { Log.w(TAG, "direct tamper alert '$type' failed; expedited worker will retry: ${it.javaClass.simpleName}") }
             }
         }
 

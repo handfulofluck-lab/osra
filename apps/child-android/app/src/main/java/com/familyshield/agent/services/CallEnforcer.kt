@@ -15,6 +15,7 @@ import android.view.Gravity
 import android.view.View
 import android.view.WindowManager
 import android.view.accessibility.AccessibilityEvent
+import com.familyshield.agent.BuildConfig
 import com.familyshield.agent.enforcement.BypassAlertFloor
 import com.familyshield.agent.enforcement.CallAction
 import com.familyshield.agent.enforcement.CallAudioMode
@@ -214,7 +215,14 @@ class CallEnforcer(
                 CallAction.ShowRingCover -> showCover()
                 CallAction.RemoveRingCover -> removeCover()
                 is CallAction.ReportCall -> {
-                    Log.w(TAG, "blocked call by ${action.pkg} still up after the hang-up; telling the parent (#444)")
+                    Log.w(
+                        TAG,
+                        if (BuildConfig.DEBUG) {
+                            "blocked call by ${action.pkg} still up after the hang-up; telling the parent (#444)"
+                        } else {
+                            "blocked call still up after the hang-up; telling the parent (#444)"
+                        },
+                    )
                     TamperAlertWorker.enqueueAndPostImmediately(
                         service,
                         TamperAlertWorker.TYPE_BLOCK_BYPASS,
@@ -233,12 +241,29 @@ class CallEnforcer(
 
     private fun send(intent: PendingIntent?, what: String, pkg: String) {
         if (intent == null) {
-            Log.w(TAG, "$what for $pkg: no intent cached")
+            Log.w(
+                TAG,
+                if (BuildConfig.DEBUG) "$what for $pkg: no intent cached" else "$what for blocked call: no intent cached",
+            )
             return
         }
         runCatching { intent.send() }
-            .onSuccess { Log.i(TAG, "$what sent for blocked $pkg (#444)") }
-            .onFailure { Log.w(TAG, "$what for $pkg failed", it) }
+            .onSuccess {
+                Log.i(
+                    TAG,
+                    if (BuildConfig.DEBUG) "$what sent for blocked $pkg (#444)" else "$what sent for blocked call (#444)",
+                )
+            }
+            .onFailure {
+                Log.w(
+                    TAG,
+                    if (BuildConfig.DEBUG) {
+                        "$what for $pkg failed: ${it.javaClass.simpleName}"
+                    } else {
+                        "$what for blocked call failed: ${it.javaClass.simpleName}"
+                    },
+                )
+            }
     }
 
     private fun showCover() {
@@ -256,7 +281,7 @@ class CallEnforcer(
         ).apply { gravity = Gravity.TOP or Gravity.START }
         runCatching { wm.addView(view, params) }
             .onSuccess { cover = view; Log.i(TAG, "ring cover up over a blocked app's call (#444)") }
-            .onFailure { Log.w(TAG, "ring cover failed", it) }
+            .onFailure { Log.w(TAG, "ring cover failed: ${it.javaClass.simpleName}") }
     }
 
     private fun removeCover() {

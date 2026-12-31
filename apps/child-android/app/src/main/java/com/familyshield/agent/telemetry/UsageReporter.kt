@@ -10,6 +10,7 @@ import android.os.PowerManager
 import android.os.SystemClock
 import android.util.Log
 import androidx.core.content.ContextCompat
+import com.familyshield.agent.BuildConfig
 import com.familyshield.agent.comms.CommsConsentPolicy
 import com.familyshield.agent.comms.CommsWatermarkPolicy
 import com.familyshield.agent.data.AgentSettings
@@ -189,7 +190,10 @@ class UsageReporter @Inject constructor(
             // Only on success: a failed POST must leave the package unseen so the next foreground retries.
             settings.addFirstUseSeen(packageId)
         }.onFailure {
-            Log.w(TAG, "first-use alert failed for $packageId")
+            Log.w(
+                TAG,
+                if (BuildConfig.DEBUG) "first-use alert failed for $packageId" else "first-use alert failed",
+            )
         }
     }
 
@@ -480,7 +484,7 @@ class UsageReporter @Inject constructor(
         } catch (e: CancellationException) {
             throw e // NOTE: never swallow coroutine cancellation
         } catch (e: Exception) {
-            Log.w(TAG, "check-in without usage failed", e)
+            Log.w(TAG, "check-in without usage failed: ${e.javaClass.simpleName}")
         }
     }
 
@@ -514,7 +518,7 @@ class UsageReporter @Inject constructor(
             // A withdrawal between the check above and the post is still the expected answer, not a
             // warning: one line at INFO, no stack, the same rule the command poll follows (#263).
             if (ConsentPolicy.httpStatusOf(e) == 428) return
-            Log.w(TAG, "live activity post failed", e)
+            Log.w(TAG, "live activity post failed: ${e.javaClass.simpleName}")
         }
     }
 
@@ -698,7 +702,7 @@ class UsageReporter @Inject constructor(
             throw e // NOTE: never swallow coroutine cancellation
         } catch (e: Exception) {
             // Left unrecorded on purpose: the next resume retries with the same report.
-            Log.w(TAG, "capability report failed", e)
+            Log.w(TAG, "capability report failed: ${e.javaClass.simpleName}")
             false
         }
     }
@@ -738,7 +742,7 @@ class UsageReporter @Inject constructor(
             throw e // NOTE: never swallow coroutine cancellation
         } catch (e: Exception) {
             // Left unrecorded on purpose: the next refresh or periodic upload retries.
-            Log.w(TAG, "applied rules report failed", e)
+            Log.w(TAG, "applied rules report failed: ${e.javaClass.simpleName}")
         }
     }
 
@@ -783,7 +787,7 @@ class UsageReporter @Inject constructor(
             throw e // NOTE: never swallow coroutine cancellation
         } catch (e: Exception) {
             // Left unrecorded on purpose: the next resume retries with the same value.
-            Log.w(TAG, "location grant report failed", e)
+            Log.w(TAG, "location grant report failed: ${e.javaClass.simpleName}")
         }
     }
 

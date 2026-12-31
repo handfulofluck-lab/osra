@@ -81,7 +81,7 @@ class InstalledAppsReporter @Inject constructor(
         } catch (e: CancellationException) {
             throw e // never swallow coroutine cancellation
         } catch (e: Exception) {
-            Log.w(TAG, "installed app report failed", e)
+            Log.w(TAG, "installed app report failed: ${e.javaClass.simpleName}")
         }
     }
 

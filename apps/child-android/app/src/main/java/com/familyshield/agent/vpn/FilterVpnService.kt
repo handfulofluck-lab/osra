@@ -225,7 +225,7 @@ class FilterVpnService : VpnService() {
                 unlinkPending = settings.unlinkPendingSync(),
                 explicitlyStopping = wasExplicitStop,
             )
-        }.onFailure { Log.w(TAG, "could not schedule revival on VPN task removal", it) }
+        }.onFailure { Log.w(TAG, "could not schedule revival on VPN task removal: ${it.javaClass.simpleName}") }
         super.onTaskRemoved(rootIntent)
     }
 
@@ -267,7 +267,7 @@ class FilterVpnService : VpnService() {
                 unlinkPending = settings.unlinkPendingSync(),
                 explicitlyStopping = wasExplicitStop,
             )
-        }.onFailure { Log.w(TAG, "could not schedule revival on VPN destroy", it) }
+        }.onFailure { Log.w(TAG, "could not schedule revival on VPN destroy: ${it.javaClass.simpleName}") }
         super.onDestroy()
     }
 
@@ -358,7 +358,7 @@ class FilterVpnService : VpnService() {
         val fd = try {
             builder.establish()
         } catch (e: Exception) {
-            Log.w(TAG, "establish failed", e); null
+            Log.w(TAG, "establish failed: ${e.javaClass.simpleName}"); null
         }
         if (fd == null) {
             Log.w(TAG, "VPN not established (consent missing?)")
@@ -419,7 +419,7 @@ class FilterVpnService : VpnService() {
         while (running.get() && generation.get() == gen) {
             val n = try { input.read(buf) } catch (e: Exception) {
                 // A closed fd ends the loop; only a failure on the *current* tunnel is worth a warning.
-                if (running.get() && generation.get() == gen) Log.w(TAG, "tun read: ${e.message}")
+                if (running.get() && generation.get() == gen) Log.w(TAG, "tun read: ${e.javaClass.simpleName}")
                 break
             }
             if (n <= 0) continue
