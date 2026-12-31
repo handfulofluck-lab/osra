@@ -106,12 +106,13 @@ object ChildHomePolicy {
         val characters = BreakIterator.getCharacterInstance().apply { setText(name) }
         for (length in generateSequence(characters.preceding(name.length)) { characters.previous() }.takeWhile { it > 0 }) {
             val cut = name.take(length).trimEnd()
+            // A direction mark alone is no name; a heart is one. An ellipsis never stands for the whole name.
+            if (cut.none { it.category != CharCategory.FORMAT }) break
             // AdultsNameFormatter isolates each name; a cut must not leave an isolate open.
             val open = cut.count { it in ISOLATE_STARTS } - cut.count { it == ISOLATE_END }
             val shorter = label.replace(name, cut + "…" + ISOLATE_END.toString().repeat(open.coerceAtLeast(0)))
             if (fits(shorter)) return shorter
-            // A direction mark alone is no name; a heart is one.
-            if (cut.any { it.category != CharCategory.FORMAT }) shortest = shorter
+            shortest = shorter
         }
         return shortest
     }
