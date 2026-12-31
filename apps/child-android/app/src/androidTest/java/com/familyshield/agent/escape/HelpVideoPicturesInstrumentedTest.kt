@@ -91,19 +91,9 @@ class HelpVideoPicturesInstrumentedTest {
 
     /** Android's own pages, opened by the app's own buttons. */
     @Test fun systemPages() {
-        language = "en"
-        page("s-location") { ask(Grant.LOCATION, true); shot("s-location-1"); tap("While using the app"); shot("s-location-2")
-            if (device.findObject(By.textContains("Allow all the time")) == null) { ask(Grant.LOCATION, true); shot("s-location-3") } }
-        page("s-notifications") { ask(Grant.NOTIFICATIONS, false); shot("s-notifications"); device.pressBack() }
-        page("s-accessibility") { ask(Grant.ACCESSIBILITY, true); shot("s-accessibility-1"); tap("OSRA Kids", true); shot("s-accessibility-2")
-            device.findObject(By.checkable(true)).click(); shot("s-accessibility-3"); device.pressBack(); device.pressBack() }
-        page("s-usage") { ask(Grant.USAGE_ACCESS, true); shot("s-usage-1"); if (device.findObject(By.checkable(true)) == null) { tap("OSRA Kids", true); shot("s-usage-2") } }
-        page("s-overlay") { ask(Grant.OVERLAY, false); shot("s-overlay-1"); if (device.findObject(By.checkable(true)) == null) { tap("OSRA Kids", true); shot("s-overlay-2") } }
-        page("s-battery") { ask(Grant.BATTERY, false); shot("s-battery-1"); tap("Not optimized"); shot("s-battery-2"); tap("All apps"); shot("s-battery-3"); tap("OSRA Kids", true); shot("s-battery-4") }
-        page("s-admin") { ask(Grant.DEVICE_ADMIN, false); shot("s-admin"); device.pressBack() }
-        page("s-vpn") { ask(Grant.WEB_FILTER, true); shot("s-vpn"); device.pressBack() }
-        page("s-dns") { ask(Grant.PRIVATE_DNS, false); shot("s-dns-1"); tap("Private DNS", true); shot("s-dns-2"); device.pressBack() }
-        page("s-camera") { pairPage("", scanned = false); tap("Scan QR code"); shot("s-camera"); device.pressBack() }
+        language = "ar"
+        shell("cmd locale set-app-locales $own --user current --locales ar")
+        device.waitForIdle()
         page("done") {
             for (op in listOf("GET_USAGE_STATS", "SYSTEM_ALERT_WINDOW", "ACTIVATE_VPN")) shell("cmd appops set $own $op allow")
             for (right in listOf("ACCESS_FINE_LOCATION", "ACCESS_COARSE_LOCATION", "ACCESS_BACKGROUND_LOCATION", "POST_NOTIFICATIONS")) shell("pm grant $own android.permission.$right")
