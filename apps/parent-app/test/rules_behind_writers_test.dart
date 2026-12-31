@@ -257,6 +257,8 @@ void main() {
       scrollable: find.byType(Scrollable).first,
     );
     await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField), '333');
+    await tester.pump();
     await tester.tap(find.text('Save allowlist'));
     await tester.pumpAndSettle();
 

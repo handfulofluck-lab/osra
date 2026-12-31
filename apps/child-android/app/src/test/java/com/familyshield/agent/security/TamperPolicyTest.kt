@@ -35,6 +35,16 @@ class TamperPolicyTest {
     }
 
     @Test
+    fun `the page promises the PIN only where the PIN page can be raised`() {
+        // Mutant: promise it for ADMIN without the accessibility service.
+        for (guard in listOf(true, false)) {
+            assertTrue(TamperPolicy.removalNeedsParentPin(ProtectionTier.OWNER, guard))
+            assertFalse(TamperPolicy.removalNeedsParentPin(ProtectionTier.NONE, guard))
+            assertEquals(guard, TamperPolicy.removalNeedsParentPin(ProtectionTier.ADMIN, guard))
+        }
+    }
+
+    @Test
     fun `only the owner tier has an OS-level uninstall block`() {
         assertTrue(TamperPolicy.uninstallBlockedByOs(ProtectionTier.OWNER))
         assertFalse(TamperPolicy.uninstallBlockedByOs(ProtectionTier.ADMIN))

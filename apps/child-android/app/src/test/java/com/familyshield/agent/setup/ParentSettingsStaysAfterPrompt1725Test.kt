@@ -194,12 +194,12 @@ class ParentSettingsStaysAfterPrompt1725Test {
             2,
             Regex("delay\\(\\d+\\)\\s*;?\\s*(if \\(settings\\.(?:isPaired|isSignAndUploadAllowed)\\(\\)\\) )?refreshStatusScreen\\(\\)").findAll(activity).count(),
         )
-        // Lead's ruling on #1724: Remove protection ends on Child Home, so its redraw is the plain one, and it
-        // is the only delayed redraw left that is.
+        // Lead, 31 Dec 2026 (before: #1724): Remove protection ends on its own page, so no delayed redraw is plain.
         val plain = Regex("delay\\(\\d+\\)\\s*;?\\s*(//[^\\n]*\\s*)?(if \\(settings\\.(?:isPaired|isSignAndUploadAllowed)\\(\\)\\) )?showStatus\\(\\)").findAll(activity).toList()
-        assertEquals(1, plain.size)
-        val remove = activity.substringAfter("requirePinWithStatus(TamperGuardActivity.REASON_REMOVE)", "").take(700)
-        assertTrue(remove.contains(plain.single().value))
+        assertEquals(0, plain.size)
+        val remove = activity.substringAfter("requirePinWithStatus(TamperGuardActivity.REASON_REMOVE)", "").take(800)
+        val wait = remove.indexOf("delay(ADMIN_REMOVAL_CHECK_MS)")
+        assertTrue(wait >= 0 && remove.indexOf("showProtectionOff()") > wait)
     }
 
     @Test

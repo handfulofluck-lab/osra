@@ -19,7 +19,7 @@ can be one message or two. The phone can't tell, so it can't decide alone that a
 1. **The phone says when it isn't sure.** `maybeReadWithinMs` on a line of an open chat means: I may have read this
    before, but it is at most this old. The limit is the last time the chat was read without the line. When the phone knows
    no such moment, the limit is 48 hours before it read the line. The phone sends it only where it can count the lines of a chat, which today is WhatsApp. In other apps
-   it can't tell whether a line just arrived, so the line has no mark and notifies. The phone leaves nothing out.
+   it can't tell whether a line just arrived, so the line has no mark; for these see 8. The phone leaves nothing out.
 2. **The server decides, from what it stored itself.** The line is only shown when the server finds the first message (same
    child, app, copy of the app and name, same `templateHash`), not older than 48 hours, with an alert that still
    exists, and the first message isn't older than the limit the phone named, with one minute of tolerance. When it is known
@@ -37,6 +37,13 @@ can be one message or two. The phone can't tell, so it can't decide alone that a
 5. **Danger to life** is only shown while the first alert is unread. Once a parent has reviewed that alert, it notifies.
 6. A line that was itself only shown is not a first message. The 48 hours never start again.
 7. A muted sender and a second upload of the same item are handled before this rule, as before.
+8. **Every other app (#2549, 29 December).** There the phone can't mark a line, so the server uses what it told: a
+   concerning message that came by notification can stand for **one** line of the open chat, once and for 48 hours. The
+   line is only shown when the phone and its pairing, the app, the copy of the app, the name and the words are the same.
+   The name is compared letter by letter and must be a real one: no name, "unknown" or a hidden number never matches. A
+   line the child wrote never uses it, and a line written later than the message was read notifies. Points 2 to 6 hold
+   here too. A line from a notification always notifies. The app decides which rule holds: an age that a phone sends for a
+   line of another app is ignored.
 
 ## Alternatives
 
@@ -54,7 +61,10 @@ can be one message or two. The phone can't tell, so it can't decide alone that a
 - **Groups.** A notification names the person who wrote, an open chat shows the phone only the name of the group. The two
   names differ, so a group that is opened late notifies again, as before. Where both readings carry only the name of the
   group, two people who wrote the same words count as one: the second line is shown and doesn't notify.
-- A chat in another app than WhatsApp that is opened after more than 30 minutes notifies again, as before.
+- **Known limits in other apps than WhatsApp.** When somebody sends exactly the same words again within 48 hours and the
+  phone gets no new notification for it, OSRA shows the message in the alert but doesn't ring again. The same when two
+  contacts with the same name send the same words, or when the child writes them back and the phone can't tell who wrote
+  the line. And it notifies twice when the phone takes another name from the open chat than the notification had.
 - The parent sees each line with the time it was written, when the app gave one (`messageAt`, kept as `writtenAt`), and
   otherwise with the time it was read. A time of writing after the reading, or more than 7 days before it, is not
   believed. The two times of reading are sent as "how long ago", so a wrong or changed clock
