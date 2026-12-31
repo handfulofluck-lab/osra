@@ -298,6 +298,12 @@ describeDatabase("a paused family's devices (real Postgres)", () => {
         expect(await poll()).toEqual([]);
       });
 
+      it.each(["failed", "expired", "pending"])("hears nothing about the internet when that was never paused, though an old resume %s", async (status) => {
+        await had("resume_internet", status, 4 * DAY);
+        await pause({ since: ago(2 * DAY) });
+        expect((await poll()).sort()).toEqual(["rules_updated", "unlock"]);
+      });
+
       it("gets the parent's own resume when that still waits, not a second one", async () => {
         await had("pause_internet", "acked", 5 * DAY);
         await had("resume_internet", "pending", H);
