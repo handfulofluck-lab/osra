@@ -2907,13 +2907,14 @@ Sat 2 Jan 2027, 18:00 UAE. The stable channel, the promotion and Google Play sta
 
 1. Name the two commits in the file, in a pull request that Ahmed has read. Both are on `main`, the second contains
    the first, and `child-android` passed on both. The first must contain #1791.
-2. Right before each run, read on staging which phones have `updateChannel = "test"`. Only the Redmi may be there.
-   If the list can't be read, stop.
+2. Right before each run, read on staging which phones have `updateChannel = "test"`. Before the first run no phone
+   may be there. Before the second, only the Redmi. If the list can't be read, stop.
 3. In **Child Android**, run the workflow on `main` with `update_test_commit` (the full commit) and
-   `test_channel_phones` = `1`. Leave `version_code` blank. The build number is that run's number.
+   `test_channel_phones` = the number just read: `0` for the first commit, `1` for the second. Any other number
+   publishes nothing. Leave `version_code` blank. The build number is that run's number.
 4. After the first run, download `child-update-test-<commit>.apk` from the `staging-child-test` release and compare
    it with the `.sha256` file beside it. Install this file by hand. The Full app is a separate app from the Play
-   one (`com.osratech.child.full`), so it is paired anew.
+   one (`com.osratech.child.full`), so it is paired anew. Then a parent of that family puts it on `test`.
 5. The second run's file reaches the phone only over the air.
 
 6. Before the second run, compare by hand the kept first APK, its `.sha256` file and the hash in the first run's log.
