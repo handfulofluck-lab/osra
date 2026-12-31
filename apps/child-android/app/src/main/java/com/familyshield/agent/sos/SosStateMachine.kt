@@ -52,9 +52,13 @@ class SosStateMachine(private val countdownMs: Long = DEFAULT_COUNTDOWN_MS) {
         return state
     }
 
-    /** Cancels a running countdown (pocket-dial guard); no-op in any other state. */
-    fun cancel(): State {
-        if (state is State.Counting) state = State.Cancelled
+    /**
+     * Cancels a running countdown (pocket-dial guard); no-op in any other state, and in the first [CANCEL_WAITS_MS]:
+     * a frightened child taps SOS several times, and the second tap must not land on "Cancel" (Ahmed, #2599).
+     */
+    fun cancel(nowMs: Long): State {
+        val s = state
+        if (s is State.Counting && nowMs - s.startedAtMs >= CANCEL_WAITS_MS) state = State.Cancelled
         return state
     }
 
@@ -67,5 +71,8 @@ class SosStateMachine(private val countdownMs: Long = DEFAULT_COUNTDOWN_MS) {
     companion object {
         /** SOS countdown length — long enough to abort an accidental press. */
         const val DEFAULT_COUNTDOWN_MS: Long = 5_000L
+
+        /** "Cancel" does nothing for this long after the start of the countdown. */
+        const val CANCEL_WAITS_MS: Long = 1_000L
     }
 }
