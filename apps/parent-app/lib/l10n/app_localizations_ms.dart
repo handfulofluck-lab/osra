@@ -6417,6 +6417,19 @@ class AppLocalizationsMs extends AppLocalizations {
       'OSRA Kids tidak dapat memaparkan notisnya pada telefon anak anda kerana pemberitahuannya dimatikan. Pada telefon itu, buka OSRA Kids dan hidupkannya.';
 
   @override
+  String get alertTitleDeviceAdminSkipped =>
+      'Perlindungan nyahpasang tidak dihidupkan';
+
+  @override
+  String alertBodyDeviceAdminSkipped(String childName) {
+    return 'Persediaan pada telefon $childName sudah selesai, tetapi pentadbir peranti tidak dapat dihidupkan. OSRA Kids boleh dialih keluar daripada telefon itu tanpa PIN ibu bapa. Mulakan semula telefon, buka OSRA Kids, ketik Selesaikan persediaan dan benarkan pentadbir peranti.';
+  }
+
+  @override
+  String get phoneSetupAdminOffEffect =>
+      'OSRA Kids boleh dialih keluar tanpa PIN ibu bapa.';
+
+  @override
   String get alertTitlePreciseLocationOff => 'Lokasi tepat dimatikan';
 
   @override

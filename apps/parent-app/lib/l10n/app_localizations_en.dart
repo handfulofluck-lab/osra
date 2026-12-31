@@ -6368,6 +6368,18 @@ class AppLocalizationsEn extends AppLocalizations {
       'OSRA Kids can\'t show its notice on your child\'s phone, because its notifications are off. On that phone, open OSRA Kids and turn them on.';
 
   @override
+  String get alertTitleDeviceAdminSkipped => 'Uninstall protection isn\'t on';
+
+  @override
+  String alertBodyDeviceAdminSkipped(String childName) {
+    return 'Setup on $childName\'s phone is finished, but device admin couldn\'t be turned on. OSRA Kids can be removed from that phone without the parent PIN. Restart the phone, open OSRA Kids, tap Finish setup and allow device admin.';
+  }
+
+  @override
+  String get phoneSetupAdminOffEffect =>
+      'OSRA Kids can be removed without the parent PIN.';
+
+  @override
   String get alertTitlePreciseLocationOff =>
       'Precise location was switched off';
 

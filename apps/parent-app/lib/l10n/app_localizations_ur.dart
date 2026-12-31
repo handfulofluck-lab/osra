@@ -6425,6 +6425,18 @@ class AppLocalizationsUr extends AppLocalizations {
       'OSRA Kids آپ کے بچے کے فون پر اپنی اطلاع نہیں دکھا سکتی کیونکہ اس کی اطلاعات بند ہیں۔ اس فون پر OSRA Kids کھولیں اور اطلاعات آن کریں۔';
 
   @override
+  String get alertTitleDeviceAdminSkipped => 'ان انسٹال تحفظ آن نہیں ہے';
+
+  @override
+  String alertBodyDeviceAdminSkipped(String childName) {
+    return '$childName کے فون پر سیٹ اپ مکمل ہو گیا ہے، لیکن ڈیوائس ایڈمن آن نہیں ہو سکا۔ OSRA Kids کو اس فون سے والدین کے PIN کے بغیر ہٹایا جا سکتا ہے۔ فون دوبارہ شروع کریں، OSRA Kids کھولیں، \"سیٹ اپ مکمل کریں\" پر ٹیپ کریں اور ڈیوائس ایڈمن کی اجازت دیں۔';
+  }
+
+  @override
+  String get phoneSetupAdminOffEffect =>
+      'OSRA Kids کو والدین کے PIN کے بغیر ہٹایا جا سکتا ہے۔';
+
+  @override
   String get alertTitlePreciseLocationOff => 'قطعی مقام بند کر دیا گیا';
 
   @override

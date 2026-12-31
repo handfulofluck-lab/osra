@@ -4548,6 +4548,20 @@
   "aboutDeviceAppKids": "OSRA Kids",
   "alertTitleNotificationsOff": "OSRA Kids notifications are off",
   "alertBodyNotificationsOff": "OSRA Kids can't show its notice on your child's phone, because its notifications are off. On that phone, open OSRA Kids and turn them on.",
+  "alertTitleDeviceAdminSkipped": "Uninstall protection isn't on",
+  "alertBodyDeviceAdminSkipped": "Setup on {childName}'s phone is finished, but device admin couldn't be turned on. OSRA Kids can be removed from that phone without the parent PIN. Restart the phone, open OSRA Kids, tap Finish setup and allow device admin.",
+  "@alertBodyDeviceAdminSkipped": {
+    "description": "Alert body when a child's phone finished the setup although device admin could not be turned on.",
+    "placeholders": {
+      "childName": {
+        "type": "String"
+      }
+    }
+  },
+  "phoneSetupAdminOffEffect": "OSRA Kids can be removed without the parent PIN.",
+  "@phoneSetupAdminOffEffect": {
+    "description": "Below 'Device admin' in the list of what to fix on the child's phone: what it means while device admin is off."
+  },
   "alertTitlePreciseLocationOff": "Precise location was switched off",
   "alertBodyPreciseLocationOff": "{childName}'s phone now shares only a rough location. You may not get alerts when {childName} arrives or leaves. On that phone, turn on precise location for OSRA Kids.",
   "@alertBodyPreciseLocationOff": {

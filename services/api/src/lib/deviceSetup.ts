@@ -83,6 +83,21 @@ export function requiredMissingGrants(raw: unknown): GrantKey[] | null {
   return requiredGrantsFor(capabilities).filter((grant) => capabilities.grants[grant] !== "granted");
 }
 
+/**
+ * True when device admin is all that is missing and the phone says a parent went on without it. The phone may say so
+ * only when Android itself refused to turn it on and it was never on in this pairing. Nothing else can be left out.
+ */
+export function onlySkippedAdminMissing(raw: unknown): boolean {
+  const missing = requiredMissingGrants(raw);
+  return reportsSkippedAdmin(raw) && missing?.length === 1 && missing[0] === "device_admin";
+}
+
+/** The phone says so, and device admin really is off in the same report. */
+export function reportsSkippedAdmin(raw: unknown): boolean {
+  const capabilities = parsedCapabilities(raw);
+  return capabilities?.deviceAdminSkipped === true && capabilities.grants.device_admin === "missing";
+}
+
 export function reportedMissingAndroidGrants(raw: unknown): GrantKey[] {
   const capabilities = parsedCapabilities(raw);
   if (!capabilities || capabilities.client.app !== "child-android") return [];
@@ -181,6 +196,11 @@ function episode(pairedAt: Date): string {
 
 export function completionDedupeKey(deviceId: string, pairedAt: Date): string {
   return `setup_complete|${deviceId}|${episode(pairedAt)}`;
+}
+
+/** One notice per pairing that the setup ended without device admin. */
+export function adminSkippedDedupeKey(deviceId: string, pairedAt: Date): string {
+  return `device_admin_skipped|${deviceId}|${episode(pairedAt)}`;
 }
 
 /**

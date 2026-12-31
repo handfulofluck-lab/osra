@@ -58,6 +58,7 @@ const _allServerAlertBodyKeys = <String>[
   'alertBodyLocationRestored',
   'alertBodyDeviceReplaced',
   'alertBodyPreciseLocationOff',
+  'alertBodyDeviceAdminSkipped',
   'alertBodyPermissionMissing',
   'alertBodyPhoneBlockedScreen',
   'alertBodyComputerPartNotStarted',
@@ -292,6 +293,29 @@ void main() {
     expect(titles, hasLength(kSupportedLanguageCodes.length));
     expect(bodies, hasLength(kSupportedLanguageCodes.length));
     final unnamed = keyedAlert(category: 'tamper', bodyKey: 'alertBodyPreciseLocationOff');
+    expect(formatGeneralAlertBody(unnamed, l10n: catalogs['ar']!, localeName: 'ar'), isEmpty);
+  });
+
+  // Mutant: drop the case, the title mapping or the closed list -> a parent reads the English line or "tampering".
+  test('a setup that ended without device admin names the child in every language', () {
+    final alert = keyedAlert(
+      category: 'tamper',
+      bodyKey: 'alertBodyDeviceAdminSkipped',
+      bodyParams: const {'childName': 'Zayd'},
+      extraMeta: const {'type': 'device_admin_skipped'},
+    );
+    final bodies = <String>{};
+    for (final code in kSupportedLanguageCodes) {
+      final l10n = catalogs[code]!;
+      final body = formatGeneralAlertBody(alert, l10n: l10n, localeName: code);
+      expect(body, contains('\u2068Zayd\u2069'), reason: code);
+      expect(body, isNot(contains('SERVER')), reason: code);
+      bodies.add(body);
+      final title = l10n.alertTitleFor('tamper', 'x', isEnglish: code == 'en', tamperType: 'device_admin_skipped');
+      expect(title, l10n.alertTitleDeviceAdminSkipped, reason: code);
+    }
+    expect(bodies, hasLength(kSupportedLanguageCodes.length));
+    final unnamed = keyedAlert(category: 'tamper', bodyKey: 'alertBodyDeviceAdminSkipped');
     expect(formatGeneralAlertBody(unnamed, l10n: catalogs['ar']!, localeName: 'ar'), isEmpty);
   });
 

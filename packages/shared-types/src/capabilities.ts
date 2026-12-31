@@ -207,6 +207,11 @@ export interface DeviceCapabilitiesV1 {
    * account's name or its Windows ID. An older build omits it, and the parent then sees nothing new.
    */
   childAccountNamed?: boolean;
+  /**
+   * `child-android` only: a parent went on with the setup although Android would not turn device admin on for OSRA Kids.
+   * `grants.device_admin` stays `missing`. Not carried over: a report without it says that nobody left it out.
+   */
+  deviceAdminSkipped?: true;
   /** ADR-0039: a verified manifest expired or was superseded. Full Android only. */
   updateStatus?: "update_stale";
   /** #1646: verified Child Full update waiting for install on the child's phone. Full Android only. */

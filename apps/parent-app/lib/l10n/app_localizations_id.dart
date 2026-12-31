@@ -6420,6 +6420,19 @@ class AppLocalizationsId extends AppLocalizations {
       'OSRA Kids tidak dapat menampilkan pemberitahuannya di ponsel anak Anda karena notifikasinya nonaktif. Di ponsel tersebut, buka OSRA Kids lalu aktifkan.';
 
   @override
+  String get alertTitleDeviceAdminSkipped =>
+      'Perlindungan penghapusan instalasi tidak aktif';
+
+  @override
+  String alertBodyDeviceAdminSkipped(String childName) {
+    return 'Penyiapan di ponsel $childName sudah selesai, tetapi admin perangkat tidak dapat diaktifkan. OSRA Kids dapat dihapus dari ponsel itu tanpa PIN orang tua. Mulai ulang ponsel, buka OSRA Kids, ketuk Selesaikan penyiapan, lalu izinkan admin perangkat.';
+  }
+
+  @override
+  String get phoneSetupAdminOffEffect =>
+      'OSRA Kids dapat dihapus tanpa PIN orang tua.';
+
+  @override
   String get alertTitlePreciseLocationOff => 'Lokasi tepat dinonaktifkan';
 
   @override

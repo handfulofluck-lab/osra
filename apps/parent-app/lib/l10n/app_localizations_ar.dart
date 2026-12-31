@@ -6725,6 +6725,19 @@ class AppLocalizationsAr extends AppLocalizations {
       'لا يمكن لتطبيق أسرة للأطفال عرض إشعاره على هاتف طفلك، لأن إشعاراته متوقفة. افتح التطبيق على ذلك الهاتف وفعّل الإشعارات.';
 
   @override
+  String get alertTitleDeviceAdminSkipped =>
+      'الحماية من إلغاء التثبيت غير مفعّلة';
+
+  @override
+  String alertBodyDeviceAdminSkipped(String childName) {
+    return 'اكتمل الإعداد على هاتف $childName، لكن تعذّر تفعيل مسؤول الجهاز. يمكن إزالة تطبيق أسرة للأطفال من ذلك الهاتف دون رمز PIN للوالدين. أعد تشغيل الهاتف، ثم افتح تطبيق أسرة للأطفال واضغط على «إكمال الإعداد» وفعّل مسؤول الجهاز.';
+  }
+
+  @override
+  String get phoneSetupAdminOffEffect =>
+      'يمكن إزالة تطبيق أسرة للأطفال دون رمز PIN للوالدين.';
+
+  @override
   String get alertTitlePreciseLocationOff => 'تم إيقاف الموقع الدقيق';
 
   @override

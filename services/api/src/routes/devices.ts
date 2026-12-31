@@ -78,6 +78,7 @@ import { deviceDisplayName, validateDeviceDisplayName } from "../lib/deviceDispl
 import {
   alertMissingPermissionsFromReport,
   completeDeviceSetupIfReady,
+  endAdminSkip,
   evaluateDeviceSetupIncomplete,
   type SetupTransitionDevice,
 } from "../lib/deviceSetupTransitions.js";
@@ -1751,6 +1752,8 @@ export async function deviceRoutes(app: FastifyInstance) {
         await clearOpenUpdateBlockedAlertsForBuild(id, capabilitiesParsed.client.build, now)
           .catch((err) => req.log.warn({ err, deviceId: id }, "clear open update_blocked alerts failed (telemetry)"));
       }
+      await endAdminSkip(device as unknown as SetupTransitionDevice, capabilitiesParsed, now)
+        .catch((err) => req.log.warn({ err, deviceId: id }, "device admin note failed (telemetry)"));
       const recoveryFamilyId = (device as unknown as SetupTransitionDevice).child?.familyId;
       const admin = capabilitiesParsed.grants.device_admin;
       if (recoveryFamilyId && (admin === "granted" || admin === "missing")) {

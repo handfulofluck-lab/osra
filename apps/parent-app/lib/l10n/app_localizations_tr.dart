@@ -6402,6 +6402,18 @@ class AppLocalizationsTr extends AppLocalizations {
       'OSRA Kids, bildirimleri kapalı olduğu için çocuğunuzun telefonunda bildirimini gösteremiyor. O telefonda OSRA Kids’i açın ve bildirimleri açın.';
 
   @override
+  String get alertTitleDeviceAdminSkipped => 'Kaldırma koruması açık değil';
+
+  @override
+  String alertBodyDeviceAdminSkipped(String childName) {
+    return '$childName adlı çocuğunuzun telefonunda kurulum tamamlandı ancak Cihaz Yöneticisi açılamadı. OSRA Kids bu telefondan ebeveyn PIN\'i olmadan kaldırılabilir. Telefonu yeniden başlatın, OSRA Kids\'i açın, \"Kurulumu tamamla\"ya dokunun ve Cihaz Yöneticisi\'ne izin verin.';
+  }
+
+  @override
+  String get phoneSetupAdminOffEffect =>
+      'OSRA Kids, ebeveyn PIN\'i olmadan kaldırılabilir.';
+
+  @override
   String get alertTitlePreciseLocationOff => 'Tam konum kapatıldı';
 
   @override

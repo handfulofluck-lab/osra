@@ -263,6 +263,7 @@ extension AppLocalizationsLabels on AppLocalizations {
             'battery_setting_opened' => alertTitleBatterySettingOpened,
             'notifications_off' => alertTitleNotificationsOff,
             'precise_location_off' => alertTitlePreciseLocationOff,
+            'device_admin_skipped' => alertTitleDeviceAdminSkipped,
             'replaced' => alertTitleAgentUpdated,
             'device_silent' => alertTitleDeviceSilent,
             // `AccessibilityOffReceiver` sends 'accessibility'; `TamperAlertWorker` sends 'accessibility_off'.

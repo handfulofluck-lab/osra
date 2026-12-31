@@ -204,6 +204,7 @@ export const CapabilitiesSchema = z
     alwaysOpen: AlwaysOpenSchema.optional(),
     // #2100: iPhone only; a report without it clears it.
     preciseLocation: z.boolean().optional(),
+    deviceAdminSkipped: z.literal(true).optional(),
   })
   .strict()
   .superRefine((value, ctx) => {
@@ -212,6 +213,9 @@ export const CapabilitiesSchema = z
     }
     if (value.childAccountNamed !== undefined && value.client.app !== "agent-desktop") {
       ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["childAccountNamed"], message: "the chosen account is a Windows desktop report" });
+    }
+    if (value.deviceAdminSkipped !== undefined && value.client.app !== "child-android") {
+      ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["deviceAdminSkipped"], message: "device admin is an Android report" });
     }
     if (value.preciseLocation !== undefined && value.client.app !== "child-ios") {
       ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["preciseLocation"], message: "the precise location switch is an iPhone report" });

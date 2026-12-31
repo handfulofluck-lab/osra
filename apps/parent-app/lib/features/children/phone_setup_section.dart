@@ -159,10 +159,14 @@ class PhoneSetupSection extends StatelessWidget {
                 padding: const EdgeInsetsDirectional.only(
                     start: AppSpace.lg, top: AppSpace.xxs),
                 child: Text(
-                    grant == 'notifications' &&
-                            setup.notificationsOffSince != null
-                        ? '• ${grantLabel(l10n, grant)}\n${l10n.phoneSetupOffSince(formatLastSeen(context, setup.notificationsOffSince))}'
-                        : '• ${grantLabel(l10n, grant)}',
+                    switch (grant) {
+                      'notifications'
+                          when setup.notificationsOffSince != null =>
+                        '• ${grantLabel(l10n, grant)}\n${l10n.phoneSetupOffSince(formatLastSeen(context, setup.notificationsOffSince))}',
+                      'device_admin' =>
+                        '• ${grantLabel(l10n, grant)}\n${l10n.phoneSetupAdminOffEffect}',
+                      _ => '• ${grantLabel(l10n, grant)}',
+                    },
                     style: Theme.of(context).textTheme.bodySmall),
               ),
           ],

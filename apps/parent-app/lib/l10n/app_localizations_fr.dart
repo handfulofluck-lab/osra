@@ -6478,6 +6478,19 @@ class AppLocalizationsFr extends AppLocalizations {
       'OSRA Kids ne peut pas afficher sa notification sur le téléphone de votre enfant, car ses notifications sont désactivées. Sur ce téléphone, ouvrez OSRA Kids et réactivez-les.';
 
   @override
+  String get alertTitleDeviceAdminSkipped =>
+      'La protection contre la désinstallation n’est pas activée';
+
+  @override
+  String alertBodyDeviceAdminSkipped(String childName) {
+    return 'La configuration du téléphone de $childName est terminée, mais l’administrateur de l’appareil n’a pas pu être activé. OSRA Kids peut être supprimé de ce téléphone sans le code parental. Redémarrez le téléphone, ouvrez OSRA Kids, touchez « Terminer la configuration » et autorisez l’administrateur de l’appareil.';
+  }
+
+  @override
+  String get phoneSetupAdminOffEffect =>
+      'OSRA Kids peut être supprimé sans le code parental.';
+
+  @override
   String get alertTitlePreciseLocationOff => 'Position exacte désactivée';
 
   @override
