@@ -92,9 +92,10 @@
     <string name="setup_welcome_start">شروع کریں</string>
 
     <!-- C-05 (#1179) & #1174: transparent first-run welcome, permissions-before-pairing, agreement last. -->
-    <string name="c05_step_badge_1">مرحلہ 1 از 3</string>
-    <string name="c05_step_badge_2">مرحلہ 2 از 3</string>
-    <string name="c05_step_badge_3">مرحلہ 3 از 3</string>
+    <string name="setup_stage_line">مرحلہ %1$s از %2$s: %3$s</string>
+    <string name="setup_stage_child_phone">بچے کا فون</string>
+    <string name="setup_stage_finish">اختتام</string>
+    <string name="setup_next_page_switch">اگلے صفحے پر اسے آن کریں:</string>
     <string name="c05_pair_title">اپنے والدین سے منسلک ہوں</string>
     <string name="c05_pair_code_label">آپ کے والدین کا کوڈ</string>
     <string name="c05_pair_code_hint">6 ہندسوں کا کوڈ</string>
@@ -248,7 +249,7 @@
 
     <string name="onboarding_progress">%2$s میں سے %1$s مراحل مکمل</string>
     <string name="onboarding_progress_complete">سب مکمل ہو گیا۔ آپ کا فون محفوظ ہے۔</string>
-    <string name="onboarding_capture_screen_only">یہ ورژن صرف اسکرین سے پیغامات چیک کرتا ہے۔</string>
+    <string name="onboarding_capture_screen_only">OSRA Kids پیغامات صرف اس وقت چیک کرتا ہے جب وہ اسکرین پر ہوں۔</string>
 
     <!-- AdminEnrolmentMessages: stale-Knox dead end and parent-PIN removal note. -->
     <string name="admin_parent_removal_note">والدین کے پِن سے تحفظ ہٹا دیا گیا تھا۔ اسے دوبارہ آن کرنے کے لیے \"ڈیوائس ایڈمن فعال کریں\" پر ٹیپ کریں۔</string>
@@ -279,12 +280,12 @@
     <string name="sos_sending">%1$d میں SOS بھیجا جا رہا ہے…</string>
     <string name="sos_stay_calm">پرسکون رہیں — اگر یہ غلطی سے دبا ہو تو منسوخ کریں پر ٹیپ کریں۔</string>
     <string name="sos_cancel">منسوخ کریں</string>
-    <string name="sos_sent_title">الرٹ بھیج دیا گیا — جہاں ہیں وہیں رہیں</string>
+    <string name="sos_sent_title">الرٹ بھیج دیا گیا</string>
     <string name="sos_sending_title">SOS بھیجا جا رہا ہے…</string>
     <string name="sos_queued_title">قطار میں ہے۔ آن لائن ہونے پر بھیج دیا جائے گا۔</string>
     <string name="sos_failed_title">SOS بھیجا نہیں جا سکا۔</string>
     <string name="sos_retry">دوبارہ کوشش کریں</string>
-    <string name="sos_sent_body">OSRA کو الرٹ موصول ہو گیا ہے۔</string>
+    <string name="sos_sent_body">OSRA کو الرٹ موصول ہو گیا ہے۔ اپنا فون اپنے پاس رکھیں۔ اگر آپ خطرے میں ہیں تو کسی محفوظ جگہ چلے جائیں۔</string>
     <string name="sos_need_help">کیا آپ کو ابھی مدد کی ضرورت ہے؟</string>
     <string name="sos_button">SOS</string>
     <string name="sos_cancelled">SOS منسوخ کر دیا گیا۔</string>
@@ -548,7 +549,7 @@
     <string name="pin_error_same_digit">ایسا PIN منتخب کریں جس کے تمام ہندسے ایک جیسے نہ ہوں۔</string>
     <string name="pin_error_weak">ایسا PIN منتخب کریں جس کا اندازہ لگانا آسان نہ ہو۔</string>
     <string name="battery_list_hint">ایپس کی ایک فہرست کھلے گی۔ اوپر «سبھی ایپس» منتخب کریں، OSRA Kids پر ٹیپ کریں، «بہترین مت بنائیں» منتخب کریں، پھر «ہوگیا» پر ٹیپ کریں۔</string>
-    <string name="battery_list_hint_samsung">ایپس کی ایک فہرست کھلے گی۔ اوپر «تمام» منتخب کریں، OSRA Kids تلاش کریں اور اس کے ساتھ والا سوئچ بند کریں۔</string>
+    <string name="battery_list_hint_samsung">ایپس کی ایک فہرست کھلے گی۔ اگر OSRA Kids نظر نہ آئے تو اوپر «تمام» منتخب کریں۔ OSRA Kids پر ٹیپ کریں، پھر «غیر محدود کردہ» منتخب کریں۔ اگر اس کے بجائے ساتھ میں سوئچ ہو تو اسے بند کریں۔</string>
     <string name="oem_hint_samsung_battery">سام سنگ: ترتیبات › بیٹری › پس منظر کے استعمال کی حدود ← «OSRA Kids» کو ان ایپس کی فہرست میں شامل کریں جنہیں کبھی سلیپ نہیں کیا جاتا، اور «غیراستعمال کردہ ایپلیکیشنز کو سلیپ میں ڈالیں» بند کریں۔</string>
     <string name="oem_hint_samsung_accessibility">سام سنگ: ترتیبات › رسائی › انسٹال کردہ ایپس › «OSRA Kids» ← فعال کریں۔ اگر یہ خود بخود بند ہو جائے تو «OSRA Kids» کو ان ایپس کی فہرست میں شامل کریں جنہیں کبھی سلیپ نہیں کیا جاتا (ترتیبات › بیٹری › پس منظر کے استعمال کی حدود)۔</string>
     <string name="oem_hint_huawei_battery">ہواوے: «OSRA Kids» کے لیے بیٹری میں ایپ لانچ کی ترتیبات کھولیں، خودکار انتظام بند کریں، اور خودکار آغاز، ثانوی آغاز اور پس منظر میں چلنے کی اجازت دیں۔</string>

@@ -5,6 +5,7 @@ import android.app.Application
 import android.content.Intent
 import android.os.Bundle
 import android.os.Process
+import android.os.SystemClock
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.uiautomator.By
@@ -16,6 +17,7 @@ import com.familyshield.agent.di.WorkerEntryPoint
 import com.familyshield.agent.enforcement.LockState
 import com.familyshield.agent.setup.SetupCompletionStore
 import com.familyshield.agent.sos.SosActivity
+import com.familyshield.agent.sos.SosStateMachine
 import dagger.hilt.android.EntryPointAccessors
 import kotlinx.coroutines.runBlocking
 import org.junit.After
@@ -27,6 +29,7 @@ import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.TimeUnit
 import java.util.regex.Pattern
 
 /**
@@ -140,6 +143,59 @@ class SosEscapeInstrumentedTest {
             closeBtn.click()
         }
         assertEquals("Agent PID must remain unchanged (E18)", pidBefore, Process.myPid())
+    }
+
+    /**
+     * #2030: a countdown that nobody cancels sends one SOS. Not before it ends, and only the server's answer
+     * brings the words that OSRA received it.
+     *
+     * Mutants that break this test: a countdown loop that never ends or forgets `onFired()`, one that fires early,
+     * and one that fires twice.
+     */
+    @Test
+    fun aq01_sosIsSentOnceWhenTheCountdownRunsOut() {
+        val ownPkg = targetContext.packageName
+        fun anyCase(id: Int) =
+            By.pkg(ownPkg).text(Pattern.compile(Pattern.quote(targetContext.getString(id)), Pattern.CASE_INSENSITIVE))
+
+        EscapeTestSupport.awaitActivityResumed(app, SosActivity::class.java) {
+            app.startActivity(
+                Intent(app, SosActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+            )
+        }
+        val sosBtn = device.wait(Until.findObject(anyCase(R.string.sos_button)), EscapeTestSupport.DEFAULT_TIMEOUT_MS)
+        assertNotNull("SOS button must be visible on SosActivity", sosBtn)
+        val pressedAtMs = SystemClock.elapsedRealtime()
+        sosBtn.click()
+
+        val sos = server.sosPosts.poll(20, TimeUnit.SECONDS)
+        assertNotNull("The SOS must reach the server when the countdown runs out", sos)
+        val waitedMs = sos!!.receivedAtMs - pressedAtMs
+        assertTrue(
+            "The SOS must not leave before the countdown ends; it came after $waitedMs ms",
+            waitedMs >= SosStateMachine.DEFAULT_COUNTDOWN_MS,
+        )
+
+        for (id in listOf(R.string.sos_sent_title, R.string.sos_sent_body)) {
+            val words = targetContext.getString(id)
+            assertTrue("After the server's answer the page must say: $words",
+                device.wait(Until.hasObject(By.pkg(ownPkg).text(words)), EscapeTestSupport.DEFAULT_TIMEOUT_MS))
+        }
+        // The page and the queue may both send this press at the same moment. The server stores one alert for one
+        // key, so a second key would be a second SOS for the parent.
+        val keys = mutableSetOf(dedupeKeyOf(sos))
+        val quietAtMs = SystemClock.elapsedRealtime() + 5_000L
+        while (true) {
+            val next = server.sosPosts.poll(quietAtMs - SystemClock.elapsedRealtime(), TimeUnit.MILLISECONDS) ?: break
+            keys.add(dedupeKeyOf(next))
+        }
+        assertEquals("One press must be one SOS for the parent", 1, keys.size)
+
+        EscapeTestSupport.awaitActivityDestroyed(app, SosActivity::class.java) {
+            val closeBtn = device.wait(Until.findObject(anyCase(R.string.sos_close)), 3_000L)
+            assertNotNull("Close button must be visible after the SOS was sent", closeBtn)
+            closeBtn.click()
+        }
     }
 
     /**
@@ -271,6 +327,9 @@ class SosEscapeInstrumentedTest {
             app.unregisterActivityLifecycleCallbacks(tracker)
         }
     }
+
+    private fun dedupeKeyOf(post: LocalRulesServer.SosPost): String =
+        checkNotNull(Regex("\"dedupeKey\":\"([^\"]+)\"").find(post.body)) { "SOS without a dedupe key" }.groupValues[1]
 
     companion object {
         private const val TEST_DEVICE_ID = "test-device-741-aq01"

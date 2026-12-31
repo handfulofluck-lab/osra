@@ -72,9 +72,10 @@
     <string name="setup_welcome_title">Ayo siapkan ponsel ini</string>
     <string name="setup_welcome_body">Beberapa langkah singkat agar orang tuamu bisa membantu menjaga keamanan ponsel ini.</string>
     <string name="setup_welcome_start">Mulai</string>
-    <string name="c05_step_badge_1">Langkah 1 dari 3</string>
-    <string name="c05_step_badge_2">Langkah 2 dari 3</string>
-    <string name="c05_step_badge_3">Langkah 3 dari 3</string>
+    <string name="setup_stage_line">Tahap %1$s dari %2$s: %3$s</string>
+    <string name="setup_stage_child_phone">Ponsel anak</string>
+    <string name="setup_stage_finish">Selesai</string>
+    <string name="setup_next_page_switch">Di halaman berikutnya, aktifkan ini:</string>
     <string name="c05_pair_title">Hubungkan ke orang tuamu</string>
     <string name="c05_pair_code_label">Kode dari orang tuamu</string>
     <string name="c05_pair_code_hint">Kode 6 digit</string>
@@ -207,7 +208,7 @@
     <string name="onboarding_grant_usb_why">Jika debugging USB aktif, siapa pun yang memiliki komputer dapat menghapus data OSRA di ponsel ini. Nonaktifkan di Opsi pengembang.</string>
     <string name="onboarding_progress">%1$s dari %2$s langkah selesai</string>
     <string name="onboarding_progress_complete">Semua selesai. Ponselmu sudah terlindungi.</string>
-    <string name="onboarding_capture_screen_only">Versi ini hanya menangkap pesan dari layar.</string>
+    <string name="onboarding_capture_screen_only">OSRA Kids hanya memeriksa pesan saat pesan tersebut tampil di layar.</string>
     <string name="admin_parent_removal_note">Perlindungan dihapus dengan PIN orang tua. Ketuk Aktifkan admin perangkat untuk menyalakannya kembali.</string>
     <string name="admin_stale_title">Perlindungan tidak dapat diaktifkan</string>
     <string name="admin_stale_body">Layar sistem tertutup tanpa mengaktifkan apa pun. Lapisan Samsung Knox masih mencatat OSRA sebagai administrator, sehingga sistem menolak aktivasi dengan pesan \"Admin is already added\".</string>
@@ -230,12 +231,12 @@
     <string name="sos_sending">Mengirim SOS dalam %1$d…</string>
     <string name="sos_stay_calm">Tetap tenang — ketuk Batal jika tidak sengaja.</string>
     <string name="sos_cancel">Batal</string>
-    <string name="sos_sent_title">Peringatan terkirim — tetap di tempatmu</string>
+    <string name="sos_sent_title">Peringatan terkirim</string>
     <string name="sos_sending_title">Mengirim SOS…</string>
     <string name="sos_queued_title">Dalam antrean. Akan terkirim saat online.</string>
     <string name="sos_failed_title">SOS tidak dapat dikirim.</string>
     <string name="sos_retry">Coba lagi</string>
-    <string name="sos_sent_body">OSRA sudah menerima peringatanmu.</string>
+    <string name="sos_sent_body">OSRA sudah menerima peringatanmu. Bawa terus ponselmu. Jika kamu dalam bahaya, pergilah ke tempat yang aman.</string>
     <string name="sos_need_help">Butuh bantuan sekarang?</string>
     <string name="sos_button">SOS</string>
     <string name="sos_cancelled">SOS dibatalkan.</string>
@@ -502,7 +503,7 @@
     <string name="pin_error_same_digit">Pilih PIN yang tidak terdiri dari angka yang sama semua.</string>
     <string name="pin_error_weak">Pilih PIN yang tidak mudah ditebak.</string>
     <string name="battery_list_hint">Daftar aplikasi akan terbuka. Pilih \"Semua aplikasi\" di bagian atas, ketuk OSRA Kids, pilih \"Jangan optimalkan\", lalu ketuk \"Selesai\".</string>
-    <string name="battery_list_hint_samsung">Daftar aplikasi akan terbuka. Pilih \"Semua\" di bagian atas, cari OSRA Kids, lalu matikan tombol di sebelahnya.</string>
+    <string name="battery_list_hint_samsung">Daftar aplikasi akan terbuka. Jika OSRA Kids tidak terlihat, pilih \"Semua\" di bagian atas. Ketuk OSRA Kids, lalu pilih \"Tidak dibatasi\". Jika yang ada justru tombol di sebelahnya, matikan tombol itu.</string>
     <string name="oem_hint_samsung_battery">Samsung: Pengaturan › Baterai › Batas penggunaan latar belakang → tambahkan \"OSRA Kids\" ke daftar aplikasi yang tidak pernah dinonaktifkan otomatis, lalu matikan \"Nonaktifkan apl yg tdk dipakai\".</string>
     <string name="oem_hint_samsung_accessibility">Samsung: Pengaturan › Aksesibilitas › Aplikasi terinstal › \"OSRA Kids\" → Aktif. Jika mati sendiri, tambahkan \"OSRA Kids\" ke daftar aplikasi yang tidak pernah dinonaktifkan otomatis (Pengaturan › Baterai › Batas penggunaan latar belakang).</string>
     <string name="oem_hint_huawei_battery">Huawei: buka pengaturan peluncuran aplikasi di baterai untuk \"OSRA Kids\", matikan pengelolaan otomatis, lalu izinkan peluncuran otomatis, peluncuran sekunder, dan berjalan di latar belakang.</string>

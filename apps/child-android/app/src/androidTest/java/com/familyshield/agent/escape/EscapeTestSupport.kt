@@ -11,6 +11,7 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Bundle
+import android.os.SystemClock
 import android.view.View
 import android.view.ViewGroup
 import android.view.accessibility.AccessibilityWindowInfo
@@ -442,6 +443,9 @@ internal class LocalRulesServer : Closeable {
 
     val alertPostCount: AtomicInteger = AtomicInteger(0)
 
+    /** Every SOS as it reaches the server, with the elapsed-realtime clock at its first line. */
+    val sosPosts = java.util.concurrent.LinkedBlockingQueue<SosPost>()
+
     /** The first line of every POST, in order. */
     val posts = java.util.concurrent.CopyOnWriteArrayList<String>()
 
@@ -462,6 +466,7 @@ internal class LocalRulesServer : Closeable {
                     conn.soTimeout = 5_000
                     val reader = BufferedReader(InputStreamReader(conn.getInputStream(), StandardCharsets.UTF_8))
                     val requestLine = reader.readLine() ?: return@use
+                    val receivedAtMs = SystemClock.elapsedRealtime()
                     var contentLength = 0
                     while (true) {
                         val header = reader.readLine() ?: break
@@ -482,6 +487,9 @@ internal class LocalRulesServer : Closeable {
                         posted = String(buf, 0, read)
                     }
                     if (requestLine.startsWith("POST")) posts.add(requestLine)
+                    if (requestLine.startsWith("POST /v1/alerts/internal ") && posted.contains(""""category":"sos"""")) {
+                        sosPosts.add(SosPost(receivedAtMs, posted))
+                    }
                     if (requestLine.contains("/telemetry")) telemetryBodies.add(posted)
                     val claim = requestLine.contains("/v1/devices/pair/claim ")
                     val poll = requestLine.contains("/v1/devices/pair/claims/$PAIRING_CLAIM_ID/poll")
@@ -532,6 +540,8 @@ internal class LocalRulesServer : Closeable {
         runCatching { socket.close() }
         runCatching { thread.join(2_000L) }
     }
+
+    class SosPost(val receivedAtMs: Long, val body: String)
 
     companion object {
         const val PAIRING_CLAIM_ID = "claim-442"

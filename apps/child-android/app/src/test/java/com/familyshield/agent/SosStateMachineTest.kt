@@ -119,4 +119,10 @@ class SosStateMachineTest {
         val state = machine.tick(nowMs = countdownMs - 1)
         assertEquals(1L, (state as SosStateMachine.State.Counting).remainingMs)
     }
+
+    @Test
+    fun `the number the child reads goes from 5 to 1, never 0`() {
+        fun shown(remainingMs: Long) = SosStateMachine.State.Counting(0L, remainingMs).secondsLeft
+        assertEquals(listOf(5L, 5L, 4L, 1L, 1L), listOf(5_000L, 4_001L, 4_000L, 1_000L, 1L).map(::shown))
+    }
 }
