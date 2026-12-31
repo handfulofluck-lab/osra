@@ -507,8 +507,6 @@ class CommandDispatcher @Inject constructor(
     }
 
     private fun lock(issuedAtIso: String? = null): CommandOutcome {
-        // #2610 repair (Codex 8253967797 point 3): a newer command invalidates a pending Unlock evaluation.
-        com.familyshield.agent.enforcement.BedtimeLockOverrideStore.clearPendingUnlock(context)
         // ADR-0010: a real screen lock when admin/owner permits it; the overlay stays up either way
         // so the child sees the "locked by your parent" screen and cannot swipe back to their apps.
         // #1085: the server issue time is kept with the lock, so an Unlock older than this Lock lifts nothing.
@@ -555,8 +553,6 @@ class CommandDispatcher @Inject constructor(
      * worked, telling the parent the phone was still covered.
      */
     private fun unlock(issuedAtIso: String? = null): CommandOutcome {
-        // #2610 repair (Codex 8253967797 point 3): any newer command invalidates a pending Unlock evaluation.
-        com.familyshield.agent.enforcement.BedtimeLockOverrideStore.clearPendingUnlock(context)
         // #1085: an Unlock older than the manual Lock stored now lifts nothing; a newer Lock stands.
         if (!unlockMayLift(issuedAtIso)) return CommandOutcome.Refused(CommandAckPolicy.REASON_UNLOCK_OLDER_THAN_LOCK)
         // #1445 + osra-security#118: suppress tonight's bedtime lock ONLY for an explicit `unlock`
@@ -572,27 +568,16 @@ class CommandDispatcher @Inject constructor(
         windowId?.let { windowId ->
             com.familyshield.agent.enforcement.BedtimeLockOverrideStore.suppress(context, windowId)
         }
-        if (windowId == null && !rulesReady) {
-            // #2610 repair (Codex 8253967797 point 3): #1445 stays the single decision — the rules are not cached
-            // yet, so keep this Unlock's own two instants and let the same rule decide when they are there
-            // (bounded: cleared by any newer command or unlink). Never a fresh "now".
-            commandIssuedAtMs(issuedAtIso)?.let { issuedMs ->
-                com.familyshield.agent.enforcement.BedtimeLockOverrideStore.notePendingUnlock(
-                    context, issuedMs, System.currentTimeMillis(),
-                )
-            }
-        }
         // Booleans only, no command data: was the command handled (a refusal is logged above), were rules ready,
         // did the two instants resolve to the same active window — separates a refused command, a missed
-        // suppression and a wrong first screen (Codex 8253967797 point 3).
+        // suppression and a wrong first screen (Codex 8253967797 point 3). A missing cache is not kept for later:
+        // late rules stay out of this change (lead 8254016351 point 3).
         Log.i(TAG, "unlock decision rulesReady=$rulesReady sameWindow=${windowId != null}")
         return clearManualOverlay()
     }
 
     /** #1445 (Claude 7370842551): ends a manual Pause without suppressing an active bedtime lock. */
     private fun resume(issuedAtIso: String? = null): CommandOutcome {
-        // #2610 repair (Codex 8253967797 point 3): a newer command invalidates a pending Unlock evaluation.
-        com.familyshield.agent.enforcement.BedtimeLockOverrideStore.clearPendingUnlock(context)
         // #1085: the same rule as an Unlock: one issued before the stored Lock lifts nothing.
         if (!unlockMayLift(issuedAtIso)) return CommandOutcome.Refused(CommandAckPolicy.REASON_UNLOCK_OLDER_THAN_LOCK)
         return clearManualOverlay()

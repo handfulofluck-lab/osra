@@ -194,24 +194,31 @@ class LockActivity : ComponentActivity() {
      */
     private fun currentEffectiveMode(): String {
         val manual = LockState.mode(this)
-        // #2610 repair (Codex 8253967797 point 1, lead 8253770826): the effective mode is derived at the display
-        // boundary with the same active wait and rule-only lookup, on entry and on resume. Storage stays
-        // authoritative; only the lock the running settle is about (same identity) is held back while the gate
-        // holds it, so what shows is what holds without it (bedtime) or nothing; a newer Lock stays authoritative.
-        val ruleMode = runCatching {
-            val ep = EntryPointAccessors.fromApplication(applicationContext, WorkerEntryPoint::class.java)
-            val cached = ep.ruleRepository().cachedRules()
-            // #1445 stays the single decision (Codex 8253967797 point 3): a handled Unlock whose rules were not
-            // cached yet is evaluated now against the rules that are here, with its own instants.
-            com.familyshield.agent.enforcement.BedtimeLockOverrideStore.resolvePendingUnlock(this, cached)
-            com.familyshield.agent.enforcement.BedtimeLockOverrideStore.ruleModeWithoutManualLock(
-                context = this,
-                rules = ep.ruleRepository(),
-                settings = ep.agentSettings(),
-                consent = ep.consentState(),
+        // #2610 repair (Codex 8253967797 point 1, lead 8253770826): the page decides like the gate, at its start,
+        // at a new intent and when it comes back. A stored parent Lock that is NOT the lock the live settle is
+        // about stays authoritative (the original short path, no extra rule lookup). Only when its identity is the
+        // settling target is the manual Lock held back, and then the rule-only lookup decides (bedtime or none).
+        if (LockEnforcementPolicy.isLockingMode(manual) && manual != MODE_BEDTIME) {
+            val storedIdentity = com.familyshield.agent.enforcement.LockRebindSettlePolicy.identity(
+                manual, LockState.sinceMs(this), LockState.issuedAtMs(this),
             )
-        }.getOrElse { manual }
-        val ruleEffective = runCatching {
+            val target = com.familyshield.agent.enforcement.LockRebindSettleGate.currentTargetIdentity()
+            if (target != null && storedIdentity == target) {
+                val rule = runCatching {
+                    val ep = EntryPointAccessors.fromApplication(applicationContext, WorkerEntryPoint::class.java)
+                    com.familyshield.agent.enforcement.BedtimeLockOverrideStore.ruleModeWithoutManualLock(
+                        context = this,
+                        rules = ep.ruleRepository(),
+                        settings = ep.agentSettings(),
+                        consent = ep.consentState(),
+                    )
+                }.getOrElse { LockState.MODE_NONE }
+                return LockScreenPolicy.heldBackDisplayMode(manual, storedIdentity, target, rule)
+                    ?: LockState.MODE_NONE
+            }
+            return manual
+        }
+        return runCatching {
             val ep = EntryPointAccessors.fromApplication(applicationContext, WorkerEntryPoint::class.java)
             com.familyshield.agent.enforcement.BedtimeLockOverrideStore.resolveEffectiveMode(
                 context = this,
@@ -219,12 +226,7 @@ class LockActivity : ComponentActivity() {
                 settings = ep.agentSettings(),
                 consent = ep.consentState(),
             )
-        }.getOrDefault(ruleMode)
-        val storedIdentity = com.familyshield.agent.enforcement.LockRebindSettlePolicy.identity(
-            manual, LockState.sinceMs(this), LockState.issuedAtMs(this),
-        )
-        val target = com.familyshield.agent.enforcement.LockRebindSettleGate.currentTargetIdentity()
-        return LockScreenPolicy.effectiveModeDuringSettle(manual, storedIdentity, target, ruleMode, ruleEffective)
+        }.getOrDefault(manual)
     }
 
     private val unlinkedReceiver = object : BroadcastReceiver() {

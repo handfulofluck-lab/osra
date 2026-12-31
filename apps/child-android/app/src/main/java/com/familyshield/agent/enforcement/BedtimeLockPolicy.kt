@@ -144,70 +144,16 @@ object BedtimeLockPolicy {
 object BedtimeLockOverrideStore {
     private const val PREFS = "osra_bedtime_lock"
     private const val KEY_SUPPRESSED_WINDOW = "suppressed_window_id"
-    private const val KEY_PENDING_UNLOCK_ISSUED = "pending_unlock_issued_ms"
-    private const val KEY_PENDING_UNLOCK_HANDLED = "pending_unlock_handled_ms"
 
     fun suppress(context: Context, windowId: String) {
         prefs(context).edit().putString(KEY_SUPPRESSED_WINDOW, windowId).apply()
-    }
-
-    /**
-     * #2610 repair (Codex 8253967797 point 3): #1445 stays the single decision. When a handled Unlock arrived
-     * while the rules were not cached yet, its two instants (issued by the server, handled on the phone) are kept
-     * so the same decision can be made when the right rules are there. Cleared by any newer command or unlink.
-     */
-    fun notePendingUnlock(context: Context, issuedAtMs: Long, handledAtMs: Long) {
-        runCatching {
-            prefs(context).edit()
-                .putLong(KEY_PENDING_UNLOCK_ISSUED, issuedAtMs)
-                .putLong(KEY_PENDING_UNLOCK_HANDLED, handledAtMs)
-                .apply()
-        }
-    }
-
-    fun clearPendingUnlock(context: Context) {
-        runCatching {
-            prefs(context).edit().remove(KEY_PENDING_UNLOCK_ISSUED).remove(KEY_PENDING_UNLOCK_HANDLED).apply()
-        }
-    }
-
-    /** The pending Unlock's (issued, handled) instants in epoch ms, or null when none waits. */
-    fun pendingUnlock(context: Context): Pair<Long, Long>? {
-        val p = runCatching { prefs(context) }.getOrNull() ?: return null
-        val issued = p.getLong(KEY_PENDING_UNLOCK_ISSUED, 0L)
-        val handled = p.getLong(KEY_PENDING_UNLOCK_HANDLED, 0L)
-        return if (issued > 0L && handled > 0L) issued to handled else null
-    }
-
-    /**
-     * Evaluates a pending Unlock against [ruleSet] with the instants it was handled at (never a fresh "now"):
-     * the matching window is suppressed through #1445's own rule; otherwise nothing is suppressed. A null rule
-     * set keeps it pending. Returns true when a pending Unlock existed.
-     */
-    fun resolvePendingUnlock(context: Context, ruleSet: RuleSetDto?): Boolean {
-        val (issuedMs, handledMs) = pendingUnlock(context) ?: return false
-        if (ruleSet == null) return true
-        val handledAt = ZonedDateTime.ofInstant(Instant.ofEpochMilli(handledMs), java.time.ZoneId.systemDefault())
-        val windowId = BedtimeLockPolicy.bedtimeWindowToSuppressOnUnlock(
-            ruleSet = ruleSet,
-            commandType = "unlock",
-            issuedAtIso = java.time.Instant.ofEpochMilli(issuedMs).toString(),
-            handledAt = handledAt,
-        )
-        if (windowId != null) suppress(context, windowId)
-        clearPendingUnlock(context)
-        return true
     }
 
     fun suppressedWindowId(context: Context): String? =
         prefs(context).getString(KEY_SUPPRESSED_WINDOW, null)?.takeIf { it.isNotBlank() }
 
     fun clear(context: Context) {
-        prefs(context).edit()
-            .remove(KEY_SUPPRESSED_WINDOW)
-            .remove(KEY_PENDING_UNLOCK_ISSUED)
-            .remove(KEY_PENDING_UNLOCK_HANDLED)
-            .apply()
+        prefs(context).edit().remove(KEY_SUPPRESSED_WINDOW).apply()
     }
 
     /**

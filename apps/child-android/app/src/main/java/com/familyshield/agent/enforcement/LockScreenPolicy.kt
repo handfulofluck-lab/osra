@@ -51,23 +51,22 @@ object LockScreenPolicy {
      * false lock, and the safe direction for an unknown stored state is to take the overlay down.
      */
     /**
-     * #2610 repair (Codex 8253967797 point 1, lead 8253770826): the effective mode at the display boundary while
-     * the one rebind gate may be holding a stored manual Lock back. Storage stays authoritative, and only the
-     * lock the running settle is about (same [storedIdentity] as [settlingTargetIdentity]) is held back: what
-     * shows then is only what holds without it — a rule-based lock such as bedtime, or nothing. A newer Lock
-     * (different identity) stays authoritative, and outside a settle [manualStored] decides as before.
+     * #2610 repair (Codex 8253967797 point 1, lead 8253770826): the mode to show at the display boundary when the
+     * one rebind gate holds the stored manual Lock back. Returns null when the stored Lock stays authoritative —
+     * no settle, or a newer Lock whose identity differs from the settling one — and the caller's normal path
+     * decides. Only the Lock the running settle is about (same [storedIdentity] as [settlingTargetIdentity]) is
+     * held back: what shows is only what holds without it, a rule-based lock such as bedtime, or nothing.
      */
-    fun effectiveModeDuringSettle(
+    fun heldBackDisplayMode(
         manualStored: String,
         storedIdentity: String?,
         settlingTargetIdentity: String?,
         ruleModeWithoutManual: String,
-        ruleEffectiveMode: String,
-    ): String {
+    ): String? {
         val manualLocking = LockEnforcementPolicy.isLockingMode(manualStored) && manualStored != BedtimeLockPolicy.MODE_BEDTIME
-        if (!manualLocking) return ruleEffectiveMode
+        if (!manualLocking) return null
         val heldBack = settlingTargetIdentity != null && storedIdentity != null && storedIdentity == settlingTargetIdentity
-        if (!heldBack) return manualStored
+        if (!heldBack) return null
         return if (LockEnforcementPolicy.isLockingMode(ruleModeWithoutManual)) ruleModeWithoutManual else LockState.MODE_NONE
     }
 

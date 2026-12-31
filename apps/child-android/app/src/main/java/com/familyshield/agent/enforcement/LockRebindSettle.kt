@@ -493,13 +493,6 @@ object LockRebindProcessSettle {
     private fun dismissLateLiftedNow(app: Context) {
         if (AccessibilityMonitorService.dismissLateLiftedNow()) return
         if (LockState.mode(app) == LockActivity.MODE_LOCKED) return
-        // #1445 stays the single decision (Codex 8253967797 point 3): a handled Unlock whose rules were not cached
-        // yet is evaluated now against the rules present, with the instants it was handled at; a matching window
-        // is suppressed before the rule mode is read.
-        runCatching {
-            val rules = EntryPointAccessors.fromApplication(app, WorkerEntryPoint::class.java).ruleRepository().cachedRules()
-            BedtimeLockOverrideStore.resolvePendingUnlock(app, rules)
-        }
         val ruleLock = runCatching { ruleLockModeWithoutManual(app) }.getOrNull()
         if (ruleLock != null && LockEnforcementPolicy.isLockingMode(ruleLock)) {
             showDirect(app, ruleLock)

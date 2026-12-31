@@ -3470,10 +3470,8 @@ class AccessibilityMonitorService : AccessibilityService() {
      */
     private fun dismissLateLiftedLock() {
         if (LockState.mode(this) == LockActivity.MODE_LOCKED) return
-        // #1445 stays the single decision (Codex 8253967797 point 3): a handled Unlock whose rules were not cached
-        // yet is evaluated now against the rules present, with the instants it was handled at; a matching window
-        // is suppressed before the rule mode is read, so bedtime comes back after a lift only when it still holds.
-        runCatching { BedtimeLockOverrideStore.resolvePendingUnlock(this, rules.cachedRules()) }
+        // #1445 decides bedtime for a handled Unlock (it suppresses the matching window); after the lift the rule
+        // mode comes back only when it still holds without the parent's Lock.
         val ruleLock = runCatching { ruleLockModeWithoutManual() }.getOrNull()
         if (ruleLock != null && LockEnforcementPolicy.isLockingMode(ruleLock)) {
             onUserPresentLockCheck()
