@@ -956,7 +956,6 @@ class AccessibilityMonitorService : AccessibilityService() {
                 event.className?.toString()?.let { lastClassByPkg[eventPkg] = it }
                 if (eventPkg in com.familyshield.agent.location.LocationOffPolicy.LOCATION_SETTINGS_PACKAGES) {
                     com.familyshield.agent.location.LocationPageOpening.named(event.className?.toString(), event.eventTime)
-                    Log.i(TAG, "named ${event.className} types=${event.contentChangeTypes} at=${event.eventTime} (#1438)")
                 }
             }
             val nextSystemUi = ShadePolicy.nextSystemUiClass(
@@ -1185,10 +1184,10 @@ class AccessibilityMonitorService : AccessibilityService() {
         }
         val inSettings = active in com.familyshield.agent.location.LocationOffPolicy.LOCATION_SETTINGS_PACKAGES
         val activeClass = when {
-            !inSettings || load == com.familyshield.agent.location.LocationOffPolicy.PageLoad.DONE ->
-                active?.let { lastClassByPkg[it] } ?: event?.className?.toString()
-            load == com.familyshield.agent.location.LocationOffPolicy.PageLoad.CLASS_UNKNOWN -> null
-            else -> com.familyshield.agent.location.LocationPageOpening.pageClass
+            inSettings && load == com.familyshield.agent.location.LocationOffPolicy.PageLoad.CLASS_UNKNOWN -> null
+            inSettings && com.familyshield.agent.location.LocationPageOpening.pageClass != null ->
+                com.familyshield.agent.location.LocationPageOpening.pageClass
+            else -> active?.let { lastClassByPkg[it] } ?: event?.className?.toString()
         }
         var windowTitle: CharSequence? = null
         val visibleTexts = if (inSettings) {

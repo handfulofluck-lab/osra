@@ -47,9 +47,12 @@ class LocationPageOpens1438Test {
         override fun dialerRoleHolders() = emptySet<String>()
     }
 
-    @Before fun setUp() = LocationSettingsPage.forget()
+    @Before fun setUp() {
+        LocationSettingsPage.forget()
+        LocationPageOpening.forget()
+    }
 
-    @After fun tearDown() = LocationPageOpening.cancel()
+    @After fun tearDown() = LocationPageOpening.forget()
 
     private fun shown(
         active: String,
@@ -150,15 +153,20 @@ class LocationPageOpens1438Test {
         assertEquals(PageLoad.DONE, LocationPageOpening.load(1_001L))
     }
 
-    // The A33 and the simulated phone, 31 Dec: this order of events brought our page back over the right one.
-    // Mutants: a start picture names the page; the stopover does; a name from before the tap counts.
+    private val picture = "android.widget.FrameLayout"
+    private val stopover = "com.android.settings.homepage.DeepLinkHomepageActivity"
+
+    private fun shownAt(nowMs: Long, title: String? = null) = LocationPageOpening.load(nowMs).let { load ->
+        shown(settings, LocationPageOpening.pageClass.takeIf { load != PageLoad.CLASS_UNKNOWN }, load, title = title)
+    }
+
+    // The A33, 31 Dec: the start picture came 0.2 s before the page, and our page came back over it.
+    // Mutants: a start picture names the page; a name from before the tap counts.
     @Test fun `the start picture of Settings doesn't name the page`() {
-        val picture = "android.widget.FrameLayout"
-        val stopover = "com.android.settings.homepage.DeepLinkHomepageActivity"
         LocationPageOpening.named(home, 900L)
         LocationPageOpening.opened(1_000L)
         LocationPageOpening.named(home, 999L)
-        for ((step, windowClass) in listOf(null, picture, "androidx.appcompat.widget.Toolbar", stopover).withIndex()) {
+        for ((step, windowClass) in listOf(null, picture, "androidx.appcompat.widget.Toolbar").withIndex()) {
             LocationPageOpening.named(windowClass, 1_100L + step)
             assertEquals("$windowClass", PageLoad.CLASS_UNKNOWN, LocationPageOpening.load(1_200L))
         }
@@ -166,15 +174,44 @@ class LocationPageOpens1438Test {
         LocationPageOpening.named(picture, 1_310L)
         assertEquals(PageLoad.CONTENT_UNKNOWN, LocationPageOpening.load(1_320L))
         assertEquals("a view on the page doesn't rename it", right, LocationPageOpening.pageClass)
-        assertEquals(null, shown(settings, LocationPageOpening.pageClass, LocationPageOpening.load(1_320L)))
-        LocationPageOpening.named(home, 1_400L)
-        assertEquals("the child went back", RaiseReason.SETTINGS_OTHER_CLASS, shown(settings, LocationPageOpening.pageClass, LocationPageOpening.load(1_450L)))
-        assertEquals(PageLoad.DONE, LocationPageOpening.load(3_000L))
+        for (now in listOf(1_320L, 3_000L)) assertEquals("$now", null, shownAt(now))
+    }
+
+    // The simulated phone, Android 14, 31 Dec: page at 201117, then the stopover at 200794.
+    // Mutants: the event that comes last counts; the stopover names the page.
+    @Test fun `the main page that Android passes on the way doesn't close the page, in either order`() {
+        LocationPageOpening.opened(200_000L)
+        LocationPageOpening.named(picture, 200_219L)
+        LocationPageOpening.named(right, 201_117L)
+        LocationPageOpening.named(stopover, 200_794L)
+        for (now in listOf(201_200L, 202_000L, 260_000L)) assertEquals("told late, $now", null, shownAt(now))
+
+        LocationPageOpening.opened(300_000L)
+        LocationPageOpening.named(stopover, 300_500L)
+        assertEquals("told first", null, shownAt(300_600L))
+        LocationPageOpening.named(right, 300_900L)
+        for (now in listOf(301_000L, 302_000L)) assertEquals("told first, $now", null, shownAt(now))
+    }
+
+    // Mutants: ignore the stopover for good; let the tap before still count.
+    @Test fun `going back to the main page closes it, during the time and after it`() {
+        for (main in listOf(home, stopover)) {
+            val tap = if (main == home) 400_000L else 500_000L
+            LocationPageOpening.opened(tap)
+            LocationPageOpening.named(right, tap + 300L)
+            LocationPageOpening.named(main, tap + 900L)
+            for (now in listOf(tap + 1_000L, tap + 60_000L)) assertEquals("$main $now", RaiseReason.SETTINGS_OTHER_CLASS, shownAt(now))
+        }
+        LocationPageOpening.opened(600_000L)
+        LocationPageOpening.named(stopover, 600_500L)
+        assertEquals("the page never came", RaiseReason.SETTINGS_OTHER_CLASS, shownAt(602_000L))
+        LocationPageOpening.opened(700_000L)
+        assertEquals("a new tap starts anew", PageLoad.CLASS_UNKNOWN, LocationPageOpening.load(700_100L))
     }
 
     // Mutant: forget to close what a view leaves behind when the time is over.
     @Test fun `after the time a start picture or a stopover stays closed`() {
-        for (type in listOf("android.widget.FrameLayout", "com.android.settings.homepage.DeepLinkHomepageActivity")) {
+        for (type in listOf(picture, stopover)) {
             assertEquals(type, RaiseReason.SETTINGS_OTHER_CLASS, shown(settings, type, PageLoad.DONE, listOf("Son"), "Localisation"))
         }
     }
@@ -216,6 +253,7 @@ class LocationPageOpens1438Test {
         val look = service.substringAfter("private fun enforceLocationOffBlock(").substringBefore("Issue #460: show the screen")
         for (line in listOf(
             "LocationPageOpening.load(uptime)",
+            "inSettings && com.familyshield.agent.location.LocationPageOpening.pageClass != null ->",
             "main.postDelayed(locationPageRecheck, pageLoadsForMs)",
             "windowTitle = runCatching { root.window?.title }.getOrNull()",
             "LocationSettingsPage.of(this)",

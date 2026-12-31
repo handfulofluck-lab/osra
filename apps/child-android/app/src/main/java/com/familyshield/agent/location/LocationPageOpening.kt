@@ -14,24 +14,39 @@ import com.familyshield.agent.location.LocationOffPolicy.PageLoad
 object LocationPageOpening {
 
     /** Long enough for a slow phone, too short to use another page. The page is looked at again when it ends. */
-    const val LOAD_MS = 12_000L
+    const val LOAD_MS = 2_000L
 
-    /** Android's own stopover on the way to a page of Settings, seen on Android 14. */
+    /**
+     * The main page of Settings, which Android 14 can pass on the way to another page. It stays underneath: whoever goes
+     * back from the page is on it.
+     */
     private val ON_THE_WAY = setOf("DeepLinkHomepageActivity", "DeepLinkHomepageActivityInternal")
 
     @Volatile private var openedAtMs: Long? = null
     @Volatile private var namedAtMs = 0L
 
-    /** The class Settings last named a page with, see [named]. */
+    /** Whether a page has been named since the tap. The stopover on the way isn't one. */
+    @Volatile private var arrived = false
+
+    /** The class of the newest page of Settings, see [named]. */
     @Volatile var pageClass: String? = null
         private set
 
     fun opened(nowMs: Long) {
         openedAtMs = nowMs
+        arrived = false
     }
 
     fun cancel() {
         openedAtMs = null
+    }
+
+    /** For tests. */
+    internal fun forget() {
+        cancel()
+        arrived = false
+        pageClass = null
+        namedAtMs = 0L
     }
 
     /**
@@ -39,12 +54,14 @@ object LocationPageOpening {
      *
      * Not every one is a page. Before a page Android shows a start picture, which is a plain view
      * (`android.widget.FrameLayout`, on the Samsung A33 0.2 s before the Location page). It says nothing about the page.
+     * And the events can come in the wrong order: on Android 14 the stopover was told after the page. Their clock counts.
      */
     fun named(windowClass: String?, atMs: Long) {
         if (windowClass == null || windowClass.startsWith("android.") || windowClass.startsWith("androidx.")) return
-        if (LocationOffPolicy.simpleName(windowClass) in ON_THE_WAY) return
+        if (atMs < namedAtMs) return
         pageClass = windowClass
         namedAtMs = atMs
+        if (atMs >= (openedAtMs ?: 0L) && LocationOffPolicy.simpleName(windowClass) !in ON_THE_WAY) arrived = true
     }
 
     /** How long the page still has, 0 when no page is opening. */
@@ -57,7 +74,7 @@ object LocationPageOpening {
     /** What is known about the page. A name from before the tap is the one of an older page. */
     fun load(nowMs: Long): PageLoad = when {
         remainingMs(nowMs) == 0L -> PageLoad.DONE
-        namedAtMs >= (openedAtMs ?: 0L) -> PageLoad.CONTENT_UNKNOWN
+        arrived -> PageLoad.CONTENT_UNKNOWN
         else -> PageLoad.CLASS_UNKNOWN
     }
 }
