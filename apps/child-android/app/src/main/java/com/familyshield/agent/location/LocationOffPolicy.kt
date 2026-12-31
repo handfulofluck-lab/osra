@@ -76,6 +76,19 @@ object LocationOffPolicy {
         "Settings",
     )
 
+    /**
+     * What Android shows on the way to a page of Settings: the start picture (on the Samsung A33 0.2 s before the page) and,
+     * on Android 14, the main page underneath. OSRA hears only the last of several windows within 100 ms, and not always in
+     * the right order, so one of these can be the last class although the page is in front. Only the window's title tells.
+     */
+    private val ON_THE_WAY_CLASSES: Set<String> = setOf(
+        "android.widget.FrameLayout",
+        "com.android.settings.homepage.DeepLinkHomepageActivity",
+        "com.android.settings.homepage.DeepLinkHomepageActivityInternal",
+    )
+
+    internal fun namesNoPage(windowClass: String?): Boolean = windowClass in ON_THE_WAY_CLASSES
+
     /** Google Play Services dialog classes shown when turning on Location / Location Accuracy. */
     private val GMS_LOCATION_DIALOG_CLASSES: Set<String> = setOf(
         "LocationSettingsCheckerActivity",
@@ -287,7 +300,7 @@ object LocationOffPolicy {
             if (simple != null && simple in NEVER_ALLOWED_SETTINGS_CLASSES) return RaiseReason.SETTINGS_OTHER_CLASS
             if (simple != null && simple in EXACT_LOCATION_SETTINGS_CLASSES) return null
 
-            val isFragmentHost = simple == null || simple in SETTINGS_FRAGMENT_HOSTS
+            val isFragmentHost = simple == null || simple in SETTINGS_FRAGMENT_HOSTS || namesNoPage(windowClass)
             if (!isFragmentHost) return RaiseReason.SETTINGS_OTHER_CLASS
         }
 
@@ -297,7 +310,8 @@ object LocationOffPolicy {
         if (FORBIDDEN_SETTINGS_MARKERS.any { joined.contains(it) }) return RaiseReason.SETTINGS_OTHER_WORDS
         if (load == PageLoad.CLASS_UNKNOWN) return null
         if (page?.isTitle(windowTitle) == true) return null
-        if (load == PageLoad.CONTENT_UNKNOWN && normalized.isEmpty()) return null
+        if (load == PageLoad.CONTENT_UNKNOWN && normalized.isEmpty() && windowTitle.isNullOrBlank()) return null
+        if (namesNoPage(windowClass)) return RaiseReason.SETTINGS_OTHER_CLASS
         if (normalized.isEmpty()) return RaiseReason.SETTINGS_NOT_READABLE
         if (LOCATION_PAGE_CUES.any { joined.contains(it) }) return null
 
@@ -343,7 +357,8 @@ object LocationOffPolicy {
         val activeIsAllowedLocationSettings = refusal == null
 
         val activeExempt = when {
-            active.isNullOrBlank() -> false
+            // Between two pages no window is in front for a moment. The page is looked at again when its time ends.
+            active.isNullOrBlank() -> load == PageLoad.CLASS_UNKNOWN
             active == SYSTEM_UI_PACKAGE -> true
             active == ownPackage -> ownWindowClass in EXEMPT_OWN_CLASSES
             isEmergencyOrCallExempt(active, facts) -> true

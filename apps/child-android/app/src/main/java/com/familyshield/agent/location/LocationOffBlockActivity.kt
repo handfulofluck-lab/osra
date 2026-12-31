@@ -198,7 +198,7 @@ class LocationOffBlockActivity : ComponentActivity() {
         // Before the start: the new page can be in front before this line returns.
         LocationPageOpening.opened(SystemClock.uptimeMillis())
         if (runCatching { startActivity(locationIntent) }.isFailure) {
-            LocationPageOpening.forget()
+            LocationPageOpening.cancel()
             runCatching {
                 startActivity(Intent(Settings.ACTION_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
             }

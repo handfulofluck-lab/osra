@@ -49,10 +49,10 @@ class LocationPageOpens1438Test {
 
     @Before fun setUp() {
         LocationSettingsPage.forget()
-        LocationPageOpening.forget()
+        LocationPageOpening.cancel()
     }
 
-    @After fun tearDown() = LocationPageOpening.forget()
+    @After fun tearDown() = LocationPageOpening.cancel()
 
     private fun shown(
         active: String,
@@ -148,7 +148,7 @@ class LocationPageOpens1438Test {
         assertEquals(2_000L, LocationPageOpening.remainingMs(1_000L))
         assertEquals(1L, LocationPageOpening.remainingMs(2_999L))
         for (now in listOf(3_000L, 60_000L, 999L)) assertEquals("$now", 0L, LocationPageOpening.remainingMs(now))
-        LocationPageOpening.forget()
+        LocationPageOpening.cancel()
         assertEquals(0L, LocationPageOpening.remainingMs(1_001L))
         assertEquals(PageLoad.DONE, LocationPageOpening.load(1_001L))
     }
@@ -166,9 +166,13 @@ class LocationPageOpens1438Test {
         LocationPageOpening.named(pkg, windowClass, atMs)
     }
 
-    private fun shownAt(nowMs: Long, pkg: String = settings, texts: List<String> = emptyList()) = LocationPageOpening.load(nowMs).let { load ->
-        shown(pkg, LocationPageOpening.classOf(pkg, last[pkg], load), load, texts)
-    }
+    private val name = "Localisation"
+
+    /** [title] and [texts] are those of the window in front, which the phone tells rightly also when an event is lost. */
+    private fun shownAt(nowMs: Long, title: String?, texts: List<String> = listOf("Désactivé"), pkg: String = settings) =
+        LocationPageOpening.load(nowMs).let { load ->
+            shown(pkg, last[pkg].takeIf { load != PageLoad.CLASS_UNKNOWN }, load, texts, title)
+        }
 
     // The A33, 31 Dec: the start picture came 0.2 s before the page, and our page came back over it.
     // Mutants: a start picture names the page; a name from before the tap counts.
@@ -179,25 +183,50 @@ class LocationPageOpens1438Test {
         for ((step, windowClass) in listOf(null, picture).withIndex()) {
             event(windowClass, 1_100L + step)
             assertEquals("$windowClass", PageLoad.CLASS_UNKNOWN, LocationPageOpening.load(1_200L))
-            assertEquals("$windowClass", null, shownAt(1_200L))
+            assertEquals("$windowClass", null, shownAt(1_200L, null, emptyList()))
         }
         event(right, 1_300L)
         assertEquals(PageLoad.CONTENT_UNKNOWN, LocationPageOpening.load(1_320L))
-        for (now in listOf(1_320L, 3_000L, 60_000L)) assertEquals("$now", null, shownAt(now))
+        for (now in listOf(1_320L, 3_000L, 60_000L)) assertEquals("$now", null, shownAt(now, name))
     }
 
-    // Mutants: views never count; only a page counts; the page of the tap before counts.
+    // The simulated phone, Android 14, 31 Dec: in 6 of 12 tries the page itself was never told, in others too early.
+    // Mutants: the stopover closes the page; the stopover names the page; the same moment counts as later.
+    @Test fun `the page stays open when Android tells the way to it last, or nothing else`() {
+        for (way in listOf(picture, stopover)) {
+            for (told in listOf(listOf(right to 1_300L, way to 1_200L), listOf(right to 1_300L, way to 1_300L), listOf(way to 1_200L), listOf(way to 1_200L, right to 1_300L))) {
+                last.clear()
+                LocationPageOpening.opened(1_000L)
+                told.forEach { (type, at) -> event(type, at) }
+                for (now in listOf(1_400L, 3_000L, 60_000L)) assertEquals("$told $now", null, shownAt(now, name))
+                if (told.any { it.first == right }) assertEquals(right, LocationPageOpening.page?.windowClass)
+            }
+        }
+    }
+
+    // Mutants: a class that names no page is open for good; its rows count; an empty or missing title is enough.
+    @Test fun `a class that names no page stays open only with the Location page's own title`() {
+        for (way in listOf(picture, stopover)) for (rows in listOf(emptyList(), listOf(name, "Use location", "On"))) {
+            event(way, 100L)
+            for (title in listOf("Paramètres", "Son", "$name du son", "", null)) {
+                assertEquals("$way $title $rows", RaiseReason.SETTINGS_OTHER_CLASS, shownAt(60_000L, title, rows))
+            }
+            assertEquals("no answer from the phone", RaiseReason.SETTINGS_OTHER_CLASS, shown(settings, way, PageLoad.DONE, rows, name, LocationSettingsPage(emptySet())))
+            assertEquals(RaiseReason.SETTINGS_OTHER_WORDS, shownAt(60_000L, name, listOf("Force stop")))
+        }
+        assertEquals("during the time", RaiseReason.SETTINGS_OTHER_CLASS, shown(settings, stopover, PageLoad.CONTENT_UNKNOWN, emptyList(), "Paramètres"))
+        assertEquals("nothing there yet", null, shown(settings, stopover, PageLoad.CONTENT_UNKNOWN))
+    }
+
+    // Mutants: views never count; an older event is dropped.
     @Test fun `after the page every other window of Settings closes, as before`() {
-        val menus = listOf(picture, "android.widget.PopupWindow\$PopupDecorView", "androidx.appcompat.widget.MenuPopupWindow\$MenuDropDownListView", "android.widget.ListPopupWindow\$DropDownListView")
+        val menus = listOf("android.widget.PopupWindow\$PopupDecorView", "androidx.appcompat.widget.MenuPopupWindow\$MenuDropDownListView", "android.widget.ListPopupWindow\$DropDownListView", "android.view.View")
         val dialogs = listOf("android.app.AlertDialog", "android.app.Dialog", "androidx.appcompat.app.AlertDialog")
-        for ((step, window) in (menus + dialogs + home).withIndex()) for (openedLater in listOf(300L, 5_000L)) {
-            val tap = 100_000L * (step + 1) + 10L * openedLater
-            LocationPageOpening.opened(tap)
-            event(right, tap + 200L)
-            event(stopover, tap + 150L)
-            assertEquals(null, shownAt(tap + 250L))
-            event(window, tap + openedLater)
-            for (now in listOf(tap + openedLater + 1L, tap + 60_000L)) assertEquals("$window $now", RaiseReason.SETTINGS_OTHER_CLASS, shownAt(now))
+        for (window in menus + dialogs + home + "com.android.settings.applications.InstalledAppDetails") for (at in listOf(0L, 500L, 1_250L, 1_600L, 30_000L)) {
+            LocationPageOpening.opened(1_000L)
+            event(right, 1_300L)
+            event(window, at)
+            for (now in listOf(1_700L, 60_000L)) assertEquals("$window at $at, $now", RaiseReason.SETTINGS_OTHER_CLASS, shownAt(now, name))
         }
     }
 
@@ -205,84 +234,39 @@ class LocationPageOpens1438Test {
     @Test fun `a second tap knows nothing of the first`() {
         LocationPageOpening.opened(1_000L)
         event(right, 1_300L)
-        event(stopover, 1_200L)
         for (first in listOf(picture, stopover)) {
             LocationPageOpening.opened(10_000L)
             event(first, 10_100L)
             assertEquals(first, PageLoad.CLASS_UNKNOWN, LocationPageOpening.load(10_200L))
-            assertEquals("$first, the page never came", RaiseReason.SETTINGS_OTHER_CLASS, shownAt(12_000L))
+            assertEquals("$first, the page never came", RaiseReason.SETTINGS_OTHER_CLASS, shownAt(12_000L, "Paramètres"))
         }
-    }
-
-    // The simulated phone, Android 14, 31 Dec: page at 201117, then the stopover at 200794.
-    // Mutants: the event that comes last counts; the stopover names the page; the same moment counts as later.
-    @Test fun `the main page that Android passes on the way doesn't close the page, in either order`() {
-        for (late in listOf(200_794L, 201_117L)) {
-            LocationPageOpening.opened(200_000L)
-            event(picture, 200_219L)
-            event(right, 201_117L)
-            event(stopover, late)
-            for (now in listOf(201_200L, 202_000L, 260_000L)) assertEquals("told late, $now", null, shownAt(now))
-        }
-        LocationPageOpening.opened(300_000L)
-        event(stopover, 300_500L)
-        assertEquals("told first", null, shownAt(300_600L))
-        event(right, 300_900L)
-        for (now in listOf(301_000L, 302_000L)) assertEquals("told first, $now", null, shownAt(now))
-    }
-
-    // Mutants: every older event is dropped; a stopover from before the tap or without a time is dropped.
-    @Test fun `only the stopover may come late`() {
-        val info = "com.android.settings.applications.InstalledAppDetails"
-        for (window in listOf(home, info, "android.app.AlertDialog", stopover)) for (at in listOf(0L, 500L, 1_200L)) {
-            if (window == stopover && at == 1_200L) continue
-            LocationPageOpening.opened(1_000L)
-            event(right, 1_300L)
-            event(window, at)
-            for (now in listOf(1_400L, 60_000L)) assertEquals("$window at $at, $now", RaiseReason.SETTINGS_OTHER_CLASS, shownAt(now))
-        }
-        LocationPageOpening.opened(1_000L)
-        event(right, 1_300L)
-        event(stopover, 1_200L)
-        event(info, 1_250L)
-        assertEquals("and what follows it counts", RaiseReason.SETTINGS_OTHER_CLASS, shownAt(5_000L))
-    }
-
-    // Mutant: the page of one package stands for the other one.
-    @Test fun `the two packages of Settings don't share a page`() {
-        last[samsung] = home
-        LocationPageOpening.opened(1_000L)
-        event(right, 1_300L)
-        event(stopover, 1_200L)
-        for (now in listOf(1_400L, 5_000L)) assertEquals("$now", RaiseReason.SETTINGS_OTHER_CLASS, shownAt(now, samsung))
-        event(stopover, 1_250L, samsung)
-        for (pkg in listOf(samsung, settings)) assertEquals(pkg, RaiseReason.SETTINGS_OTHER_CLASS, shownAt(5_000L, pkg))
-        assertEquals(RaiseReason.SECOND_WINDOW, shown(own, ourPage, PageLoad.CONTENT_UNKNOWN, others = listOf(window(samsung)), named = right))
     }
 
     // Mutant: ignore the stopover for good.
     @Test fun `going back to the main page closes it, during the time and after it`() {
-        for ((step, main) in listOf(home, stopover).withIndex()) for (back in listOf(900L, 30_000L)) {
-            val tap = 400_000L + 100_000L * step
-            LocationPageOpening.opened(tap)
-            event(right, tap + 300L)
-            event(stopover, tap + 200L)
-            event(main, tap + back)
-            for (now in listOf(tap + back + 1L, tap + 60_000L)) assertEquals("$main $now", RaiseReason.SETTINGS_OTHER_CLASS, shownAt(now))
+        for (main in listOf(home, stopover)) for (back in listOf(1_900L, 30_000L)) {
+            LocationPageOpening.opened(1_000L)
+            event(right, 1_300L)
+            event(main, back)
+            for (now in listOf(back + 1L, 60_000L)) assertEquals("$main $now", RaiseReason.SETTINGS_OTHER_CLASS, shownAt(now, "Paramètres"))
+            assertEquals(main, LocationPageOpening.page?.windowClass)
         }
     }
 
-    // Without a tap nothing is excused, and nothing is kept once our page is back. Mutant: forget nothing.
-    @Test fun `without an opening the last class counts`() {
-        event(right, 100L)
-        event(stopover, 90L)
-        assertEquals(RaiseReason.SETTINGS_OTHER_CLASS, shownAt(200L))
+    // Mutant: the page of one package stands for the other one.
+    @Test fun `the two packages of Settings don't share a page`() {
         LocationPageOpening.opened(1_000L)
         event(right, 1_300L)
-        event(stopover, 1_200L)
-        assertEquals(null, shownAt(5_000L))
-        LocationPageOpening.forget()
-        assertEquals(RaiseReason.SETTINGS_OTHER_CLASS, shownAt(5_000L))
+        assertEquals(RaiseReason.SECOND_WINDOW, shown(own, ourPage, PageLoad.CONTENT_UNKNOWN, others = listOf(window(samsung)), named = right))
+        event(stopover, 1_200L, samsung)
+        assertEquals("an older one of the other package counts", samsung, LocationPageOpening.page?.packageName)
+    }
+
+    // Between two pages Android names no window at all. Mutants: that is another app; it stays open for good.
+    @Test fun `no window in front is excused only until the page is named`() {
+        fun nothing(load: PageLoad) = shown("", null, load, others = emptyList())
+        assertEquals(null, nothing(PageLoad.CLASS_UNKNOWN))
+        for (load in listOf(PageLoad.CONTENT_UNKNOWN, PageLoad.DONE)) assertEquals("$load", RaiseReason.OTHER_APP, nothing(load))
     }
 
     // Mutant: no wait left means never.
@@ -329,7 +313,7 @@ class LocationPageOpens1438Test {
         val look = service.substringAfter("private fun enforceLocationOffBlock(").substringBefore("Issue #460: show the screen")
         for (line in listOf(
             "LocationPageOpening.load(uptime)",
-            "LocationPageOpening.classOf(active, lastClass, load)",
+            "if (inSettings && load == com.familyshield.agent.location.LocationOffPolicy.PageLoad.CLASS_UNKNOWN) {",
             "main.postDelayed(locationPageRecheck, waitMs)",
             "LocationOffPolicy.reraiseInMs(uptime, lastLocationOffReraiseMs)",
             "main.postDelayed(locationPageRecheck, pageLoadsForMs)",
@@ -339,7 +323,6 @@ class LocationPageOpens1438Test {
             "namedPage = com.familyshield.agent.location.LocationPageOpening.page,",
         )) assertTrue(line, line in look)
         assertTrue("LocationPageOpening.named(eventPkg, event.className?.toString(), event.eventTime)" in service)
-        assertEquals("when Location is on, and when our page is back", 2, look.split("LocationPageOpening.forget()").size - 1)
         assertTrue("main.removeCallbacks(locationPageRecheck)" in service.substringAfter("override fun onDestroy()"))
         val button = File(main, "location/LocationOffBlockActivity.kt").readText()
             .substringAfter("private fun openLocationSettings()").substringBefore("private fun openEmergencyDialer()")

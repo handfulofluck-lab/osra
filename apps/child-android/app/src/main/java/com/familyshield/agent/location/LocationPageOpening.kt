@@ -16,15 +16,6 @@ object LocationPageOpening {
     /** Long enough for a slow phone, too short to use another page. The page is looked at again when it ends. */
     const val LOAD_MS = 2_000L
 
-    /**
-     * The main page of Settings, which Android 14 can pass on the way to another page. It stays underneath: whoever goes
-     * back from the page is on it.
-     */
-    private val ON_THE_WAY = setOf("DeepLinkHomepageActivity", "DeepLinkHomepageActivityInternal")
-
-    /** What Android shows before a page is drawn, on the Samsung A33 0.2 s before the Location page. No other view counts. */
-    private const val START_PICTURE = "android.widget.FrameLayout"
-
     /** The newest page a package of Settings named since the tap. */
     data class Page(val packageName: String, val windowClass: String, val atMs: Long)
 
@@ -33,43 +24,32 @@ object LocationPageOpening {
     @Volatile var page: Page? = null
         private set
 
-    /** The last thing Settings told is a stopover from before [page]. */
-    @Volatile private var stopoverToldLate = false
-
     fun opened(nowMs: Long) {
-        forget()
+        page = null
         openedAtMs = nowMs
     }
 
-    /** Nothing of an opening counts any more: it failed, our page is back, or Location is on. */
-    fun forget() {
+    fun cancel() {
         openedAtMs = null
         page = null
-        stopoverToldLate = false
     }
 
     /**
      * A window of Settings came to the front with [windowClass], at [atMs] by the event's own clock.
      *
-     * Two of them say nothing about the page, and only these two: what comes before the page is named (the start picture and
-     * the stopover), and a stopover that is told after the page although it is older. Everything else counts, as before.
+     * A class that names no page ([LocationOffPolicy.namesNoPage]) says nothing before the page is there. Nor does one that
+     * is told after the page although it is older, as on Android 14.
      */
     fun named(packageName: String, windowClass: String?, atMs: Long) {
         val tappedAtMs = openedAtMs ?: return
         if (windowClass == null) return
         val before = page
-        val isStopover = LocationOffPolicy.simpleName(windowClass) in ON_THE_WAY
-        stopoverToldLate = isStopover && before?.packageName == packageName && atMs in tappedAtMs..before.atMs
-        if (stopoverToldLate) return
-        if (before == null && (isStopover || windowClass == START_PICTURE || atMs in 1L until tappedAtMs)) return
+        if (before == null) {
+            if (LocationOffPolicy.namesNoPage(windowClass) || atMs in 1L until tappedAtMs) return
+        } else if (LocationOffPolicy.namesNoPage(windowClass) && before.packageName == packageName && atMs in tappedAtMs..before.atMs) {
+            return
+        }
         page = Page(packageName, windowClass, atMs)
-    }
-
-    /** The class to judge Settings by. [lastClass] is the last one the package told, which counts unless it came too late. */
-    fun classOf(packageName: String, lastClass: String?, load: PageLoad): String? = when {
-        load == PageLoad.CLASS_UNKNOWN -> null
-        stopoverToldLate && page?.packageName == packageName -> page?.windowClass
-        else -> lastClass
     }
 
     /** How long the page still has, 0 when no page is opening. */

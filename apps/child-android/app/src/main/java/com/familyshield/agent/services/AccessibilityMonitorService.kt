@@ -1168,7 +1168,6 @@ class AccessibilityMonitorService : AccessibilityService() {
     ): Boolean {
         evaluateLocationOffState(launchIfOff = false)
         if (!com.familyshield.agent.location.LocationOffState.isActive(this)) {
-            com.familyshield.agent.location.LocationPageOpening.forget()
             updateLocationOffCovers(emptySet())
             return false
         }
@@ -1184,11 +1183,10 @@ class AccessibilityMonitorService : AccessibilityService() {
             main.postDelayed(locationPageRecheck, pageLoadsForMs)
         }
         val inSettings = active in com.familyshield.agent.location.LocationOffPolicy.LOCATION_SETTINGS_PACKAGES
-        val lastClass = active?.let { lastClassByPkg[it] } ?: event?.className?.toString()
-        val activeClass = if (inSettings && active != null) {
-            com.familyshield.agent.location.LocationPageOpening.classOf(active, lastClass, load)
+        val activeClass = if (inSettings && load == com.familyshield.agent.location.LocationOffPolicy.PageLoad.CLASS_UNKNOWN) {
+            null
         } else {
-            lastClass
+            active?.let { lastClassByPkg[it] } ?: event?.className?.toString()
         }
         var windowTitle: CharSequence? = null
         val visibleTexts = if (inSettings) {
@@ -1245,11 +1243,8 @@ class AccessibilityMonitorService : AccessibilityService() {
         )
         updateLocationOffCovers(presentation.coveredWindows)
         if (presentation.shouldRaise) {
-            Log.i(TAG, "raise active=${snapshot.activePackage} fallback=$foreground event=${event?.packageName}/${event?.className}/${event?.eventType} own=$ownClass windows=${snapshot.windows.map { it.packageName }} (#1438)")
+            Log.i(TAG, "raise active=${snapshot.activePackage} fallback=$foreground event=${event?.packageName}/${event?.className}/${event?.eventType} title=$windowTitle texts=${visibleTexts.size} windows=${snapshot.windows.map { it.packageName }} (#1438)")
             val waitMs = com.familyshield.agent.location.LocationOffPolicy.reraiseInMs(uptime, lastLocationOffReraiseMs)
-            if (load == com.familyshield.agent.location.LocationOffPolicy.PageLoad.DONE) {
-                com.familyshield.agent.location.LocationPageOpening.forget()
-            }
             if (waitMs > 0L) {
                 // Too soon after the last time. Without another look the page would stay open until some event comes.
                 main.removeCallbacks(locationPageRecheck)
