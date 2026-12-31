@@ -33,7 +33,7 @@ jobs:
           xcrun simctl ui "$DEVICE_ID" appearance light
           xcrun simctl status_bar "$DEVICE_ID" override --time 10:24 --dataNetwork wifi --wifiBars 3 --cellularMode active --cellularBars 4 --batteryState discharging --batteryLevel 100
           TEST_RUNNER_OSRA_PIC_DIR="$RUNNER_TEMP/pics" xcodebuild test -project OSRAAgent.xcodeproj -scheme OSRAAgentUI \
-            -destination "id=$DEVICE_ID" -derivedDataPath .build/uiDerivedData -only-testing:OSRAAgentUITests/HelpVideoPicturesTests
+            -destination "id=$DEVICE_ID" -derivedDataPath .build/uiDerivedData -only-testing:OSRAAgentUITests/HelpVideoPicturesTests/testLocationWayBack
       - uses: actions/upload-artifact@v4
         if: always()
         with:

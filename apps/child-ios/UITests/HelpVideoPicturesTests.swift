@@ -80,10 +80,15 @@ final class HelpVideoPicturesTests: XCTestCase {
         XCTAssertTrue(action.waitForExistence(timeout: 10))
         action.tap()
         tapAlert("Allow While Using App")
-        if board.alerts.count == 0 { action.tap() }
-        tapAlert("Keep Only While Using")
         try keep("g-setup", app)
-        for _ in 0..<3 {
+        if board.alerts.count == 0 { action.tap() }
+        let only = board.alerts.buttons["Keep Only While Using"]
+        if only.waitForExistence(timeout: 6) { only.tap() }
+        Thread.sleep(forTimeInterval: 3)
+        app.activate()
+        Thread.sleep(forTimeInterval: 3)
+        try keep("g-setup-2", app)
+        for _ in 0..<4 where !app.buttons["setup.finish"].exists {
             let skip = app.buttons["Skip for now"]
             if skip.waitForExistence(timeout: 3) { skip.tap() }
             if board.alerts.count > 0 { board.alerts.buttons.element(boundBy: 0).tap() }
