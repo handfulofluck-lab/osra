@@ -13,7 +13,7 @@ import SystemExtensions
 ///
 ///     /Applications/OSRAMacHost.app/Contents/MacOS/OSRAMacHost activate     install the extension, turn it on
 ///     /Applications/OSRAMacHost.app/Contents/MacOS/OSRAMacHost status       what the system has saved
-///     /Applications/OSRAMacHost.app/Contents/MacOS/OSRAMacHost deactivate   turn it off, remove the extension
+///     /Applications/OSRAMacHost.app/Contents/MacOS/OSRAMacHost deactivate   remove the filter and the extension
 ///
 /// macOS asks a person twice during `activate`: to allow the extension in System Settings, and to allow the
 /// filter. Nothing here can answer for them. The printed words are for the test bed and the installer.
@@ -44,11 +44,16 @@ private enum FilterSwitch {
         }
     }
 
-    static func turnOff(then done: @escaping () -> Void) {
-        load { manager in
+    /// Takes "OSRA" out of the filters in System Settings. Without its extension the entry filters nothing, so a failure
+    /// here is only printed.
+    static func forget(then done: @escaping () -> Void) {
+        let manager = NEFilterManager.shared()
+        manager.loadFromPreferences { _ in
             guard manager.providerConfiguration != nil else { return done() }
-            manager.isEnabled = false
-            save(manager, then: done)
+            manager.removeFromPreferences { error in
+                if let error { print("left: filter configuration: \(describe(error))") }
+                done()
+            }
         }
     }
 
@@ -69,9 +74,18 @@ private enum FilterSwitch {
 }
 
 private final class ExtensionRequest: NSObject, OSSystemExtensionRequestDelegate {
+    private let isRemoval: Bool
     private let completed: () -> Void
 
-    init(completed: @escaping () -> Void) { self.completed = completed }
+    init(isRemoval: Bool = false, completed: @escaping () -> Void = {}) {
+        self.isRemoval = isRemoval
+        self.completed = completed
+    }
+
+    /// Ends a removal. Only now, so that a removal that fails has changed nothing.
+    private func removed(_ message: String, code: Int32) {
+        FilterSwitch.forget { finish(message, code: code) }
+    }
 
     func submit(_ request: OSSystemExtensionRequest) {
         request.delegate = self
@@ -91,11 +105,19 @@ private final class ExtensionRequest: NSObject, OSSystemExtensionRequestDelegate
     }
 
     func request(_ request: OSSystemExtensionRequest, didFinishWithResult result: OSSystemExtensionRequest.Result) {
-        guard result == .completed else { finish("result: will_complete_after_reboot", code: 3) }
+        guard result == .completed else {
+            if isRemoval { return removed("result: will_complete_after_reboot", code: 3) }
+            finish("result: will_complete_after_reboot", code: 3)
+        }
+        if isRemoval { return removed("result: extension_removed", code: 0) }
         completed()
     }
 
     func request(_ request: OSSystemExtensionRequest, didFailWithError error: Error) {
+        // A Mac on which nobody ever allowed the filter has none to remove.
+        if isRemoval, (error as? OSSystemExtensionError)?.code == .extensionNotFound {
+            return removed("result: extension_not_there", code: 0)
+        }
         finish("failed: \(describe(error))", code: 1)
     }
 }
@@ -144,11 +166,8 @@ case "activate":
     }
     pending?.submit(.activationRequest(forExtensionWithIdentifier: extensionIdentifier, queue: .main))
 case "deactivate":
-    // Off first: removing the extension under a filter that is still on would leave the configuration behind.
-    FilterSwitch.turnOff {
-        pending = ExtensionRequest { finish("result: extension_removed", code: 0) }
-        pending?.submit(.deactivationRequest(forExtensionWithIdentifier: extensionIdentifier, queue: .main))
-    }
+    pending = ExtensionRequest(isRemoval: true)
+    pending?.submit(.deactivationRequest(forExtensionWithIdentifier: extensionIdentifier, queue: .main))
 case "status":
     FilterSwitch.load { manager in
         let state = manager.providerConfiguration == nil ? "not_configured" : (manager.isEnabled ? "on" : "off")

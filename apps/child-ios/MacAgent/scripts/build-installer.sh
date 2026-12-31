@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 #
 # Build the Mac installer package (ADR-0036 build step (vi), #628): the app with the web filter, the daemon and
-# both launchd jobs in one .pkg.
+# both launchd jobs in one .pkg. Next to it stands a second, small package that takes OSRA off a Mac again.
 #
 # For families, on a Mac with the signing identities:
 #   SERVER=production \
@@ -102,19 +102,35 @@ NAME="OSRA-$VERSION-$BUILD"
 [[ "$SERVER" == production ]] || NAME="$NAME-$SERVER"
 [[ -z "$UNSIGNED_APP" ]] || NAME="$NAME-unsigned"
 PACKAGE="$OUT/$NAME.pkg"
-if [[ -n "$UNSIGNED_APP" ]]; then
-  productbuild --distribution "$OUT/distribution.xml" --package-path "$OUT" "$PACKAGE"
-else
-  productbuild --distribution "$OUT/distribution.xml" --package-path "$OUT" \
-    --sign "$INSTALLER_IDENTITY" --timestamp "$PACKAGE"
-fi
+
+# The remover knows no server and works for every version. It installs nothing: its script does the work.
+REMOVER="$OUT/OSRA-remove-$VERSION-$BUILD.pkg"
+[[ -z "$UNSIGNED_APP" ]] || REMOVER="${REMOVER%.pkg}-unsigned.pkg"
+pkgbuild --nopayload --identifier "$LABEL.remove.pkg" --version "$VERSION.$BUILD" \
+  --scripts installer/remover/scripts "$OUT/OSRA-remove-component.pkg"
+sed "s/@VERSION@/$VERSION.$BUILD/" installer/remover/distribution.xml > "$OUT/distribution-remove.xml"
+
+wrap() { # <distribution> <package> [<more options>]
+  local distribution="$1" package="$2"; shift 2
+  if [[ -n "$UNSIGNED_APP" ]]; then
+    productbuild --distribution "$distribution" --package-path "$OUT" "$@" "$package"
+  else
+    productbuild --distribution "$distribution" --package-path "$OUT" "$@" \
+      --sign "$INSTALLER_IDENTITY" --timestamp "$package"
+  fi
+}
+wrap "$OUT/distribution.xml" "$PACKAGE"
+wrap "$OUT/distribution-remove.xml" "$REMOVER" --resources installer/remover/Resources
 ./scripts/check-installer.sh "$PACKAGE" "$SERVER"
+./scripts/check-remover.sh "$REMOVER"
 
 if [[ -z "$UNSIGNED_APP" ]]; then
-  pkgutil --check-signature "$PACKAGE"
-  xcrun notarytool submit "$PACKAGE" --keychain-profile "$NOTARY_PROFILE" --wait
-  # Fails when Apple refused the package, because then there is no ticket to staple.
-  xcrun stapler staple "$PACKAGE"
-  spctl --assess --type install --verbose=2 "$PACKAGE"
+  for package in "$PACKAGE" "$REMOVER"; do
+    pkgutil --check-signature "$package"
+    xcrun notarytool submit "$package" --keychain-profile "$NOTARY_PROFILE" --wait
+    # Fails when Apple refused the package, because then there is no ticket to staple.
+    xcrun stapler staple "$package"
+    spctl --assess --type install --verbose=2 "$package"
+  done
 fi
-echo "built $PACKAGE"
+echo "built $PACKAGE and $REMOVER"

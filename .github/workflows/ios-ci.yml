@@ -387,7 +387,7 @@ jobs:
 
       # #628: the installer for families, unsigned, around the app from the step before. Built for the live server,
       # because that is the switch no other step tries; the unit tests hold a plain build to staging. Nothing is
-      # installed or uploaded.
+      # uploaded.
       - name: Build and check the Mac installer (unsigned)
         working-directory: apps/child-ios/MacAgent
         run: |
@@ -397,10 +397,27 @@ jobs:
           UNSIGNED_APP=.build/hostDerivedData/Build/Products/Release/OSRAMacHost.app \
             ./scripts/build-installer.sh
           # The check itself must be able to fail.
-          if ./scripts/check-installer.sh .build/installer/OSRA-*-unsigned.pkg staging; then
+          if ./scripts/check-installer.sh .build/installer/OSRA-[0-9]*-unsigned.pkg staging; then
             echo "the check accepted a package for the wrong server" >&2
             exit 1
           fi
+
+      # Installs the package on this throwaway machine and removes it again. The daemon has no family here, so it asks
+      # no server. Last, because it changes the machine.
+      - name: Install OSRA on this machine and remove it again
+        working-directory: apps/child-ios/MacAgent
+        run: |
+          ./scripts/try-remover.sh .build/installer/OSRA-[0-9]*-unsigned.pkg .build/installer/OSRA-remove-*-unsigned.pkg \
+            "$RUNNER_TEMP/mac-remover-pictures"
+
+      # The window about an SOS that was not sent, in every language, for the Bureaus.
+      - name: Keep the pictures of the window about an SOS
+        uses: actions/upload-artifact@v4
+        with:
+          name: mac-remover-pictures-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/mac-remover-pictures
+          if-no-files-found: error
+          retention-days: 7
 
   test-ios:
     name: Build & Test iOS Agent (Simulator + SwiftPM + app with extensions)

@@ -146,7 +146,11 @@ enum SosSender {
     }
 
     static func send(_ press: SosPress, identity: AgentIdentity) async -> SosRules.Outcome {
-        guard let request = request(press, identity: identity, moment: .now()),
+        await send(payload: press.payload(moment: .now()), identity: identity)
+    }
+
+    static func send(payload: [String: Any], identity: AgentIdentity) async -> SosRules.Outcome {
+        guard let request = request(payload: payload, identity: identity),
               let (data, response) = try? await URLSession.shared.data(for: request) else { return .retry }
         return SosDeliveryPolicy.outcome(status: (response as? HTTPURLResponse)?.statusCode, body: data)
     }

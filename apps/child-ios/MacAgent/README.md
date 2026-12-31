@@ -325,7 +325,21 @@ signs it and has Apple notarise it. Its first lines list what it needs. It has n
 - The version is in three places, `Host/Info.plist`, `FilterExtension/Info.plist` and `MacCapabilityReport`.
   `scripts/check-installer.sh` refuses a package in which they differ.
 
-CI builds the package unsigned and checks what is in it. It installs nothing.
+CI builds the package unsigned, checks what is in it, installs it on its own throwaway Mac and removes it again.
+
+### Removing OSRA
+
+`build-installer.sh` makes a second package, `OSRA-remove-….pkg`. It holds no program, only a script and its words. A
+parent opens it and types an administrator's password; a child with a standard account can't.
+
+- The web filter goes first. Only the app can ask macOS for that, in the session on the screen. If it fails, nothing
+  else is touched, OSRA goes on, and the Installer says that it failed.
+- Then the daemon and the menu in every open session stop. While this Mac still has its key, `osra-agent removed` tries an
+  SOS that still waits a last time and tells the parent that OSRA was removed from this computer, for 20 seconds and one
+  answer at most (`Farewell`). Without internet the removal goes on. If an SOS did not get out, a window says so before
+  the last page: the Installer's own page can't change.
+- Then go this Mac's side of the pairing and every file.
+- The parent removes the computer in the parent app as well; the package says so at the end.
 
 ### Test-Mac rows (signed package, `SERVER=staging`)
 
@@ -338,6 +352,15 @@ CI builds the package unsigned and checks what is in it. It installs nothing.
 | Install a package with a higher version over it | still paired without a new code; the rules still hold; the new version is in the next heartbeat |
 | Install a higher version over `ssh` with nobody logged in, then log in as a **standard** user | `systemextensionsctl list` shows the new version of the filter, and macOS asks nothing |
 | As a **standard** user, open the package | nothing is installed without an administrator's password |
+| Open the remove package as a **standard** user | nothing is removed without an administrator's password |
+| Open it with an administrator's password | its own page first, in the Mac's language, readable in light and dark; then no OSRA menu, no daemon, no "OSRA" under the filters in System Settings, nothing in `systemextensionsctl list` but perhaps "waiting to uninstall on reboot"; blocked sites open |
+| Remove it from a paired Mac | the parent gets one alert that OSRA was removed from this computer, with the name it has in the app, and no second one later |
+| The same with the internet off | it goes on, no alert; the last page says to remove the computer in the app |
+| Let the filter stay: take the app's right to remove it away, or don't answer macOS for two minutes | the Installer says that it failed; no alert; the menu, the blocks and the SOS still work |
+| Press SOS with the internet off, switch it on and at once open the remove package | the parent gets the SOS once, then the alert |
+| The same, and leave the internet off | a window in the Mac's language says that an SOS couldn't be sent; then the last page |
+| Look at the button on its first page, with the Mac in each language of OSRA | it has the name that the page says, in Arabic «تثبيت» |
+| Restart, install OSRA again and pair | it works as the first time |
 | Install it on an Intel Mac, if the team has one | the daemon starts |
 
 ## Updates (#628, ADR-0041's amendment of 2026-12-25)
@@ -420,4 +443,4 @@ log stream --predicate 'subsystem == "com.osratech.agent"' --level info
 
 ## Not in this step
 
-The Safeguard check (v), a remover for families, and push wake.
+The Safeguard check (v) and push wake.

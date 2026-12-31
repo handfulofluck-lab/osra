@@ -1,0 +1,107 @@
+#!/bin/bash
+# Runs as root when a parent opens the "remove" package and types an administrator's password. It takes OSRA off
+# this Mac: the web filter, the daemon, the menu, this Mac's side of the pairing and every file.
+#
+# The web filter goes first, because only the app can ask macOS to remove it, and only in the session on the screen.
+# If that fails nothing else is touched and OSRA goes on as before. The package's first page promises that for every
+# failure, so nothing after the filter may end this script with an error.
+set -u
+
+# $3 is the volume. The jobs belong to the Mac that is running, not to another disk.
+[ "${3:-/}" = "/" ] || exit 0
+
+LABEL="com.osratech.agent"
+MENU="$LABEL.menu"
+APP="/Applications/OSRAMacHost.app"
+HOST="$APP/Contents/MacOS/OSRAMacHost"
+DAEMON="/Library/PrivilegedHelperTools/$LABEL"
+SOS="/Library/Application Support/OSRA/sos-pending.json" # only there while an SOS waits
+JOBS=("/Library/LaunchDaemons/$LABEL.plist" "/Library/LaunchAgents/$MENU.plist")
+
+# What starts OSRA must be removable, or it would come back after a restart. A move shows that without changing anything.
+for job in "${JOBS[@]}"; do
+  [ -e "$job" ] || continue
+  chflags noschg,nouchg "$job" 2>/dev/null
+  if ! mv "$job" "$job.removing" || ! mv "$job.removing" "$job"; then
+    echo "$job can't be removed; nothing was changed" >&2
+    exit 1
+  fi
+done
+
+# Runs a command for so many seconds at most; 124 when they were not enough.
+within() {
+  local left="$1" job
+  shift
+  "$@" </dev/null &
+  job=$!
+  while kill -0 "$job" 2>/dev/null; do
+    if [ "$left" -le 0 ]; then kill "$job" 2>/dev/null; return 124; fi
+    left=$((left - 1))
+    sleep 1
+  done
+  wait "$job"
+}
+
+# In the session on the screen, as the person who sits there.
+screen="$(stat -f %u /dev/console 2>/dev/null || echo 0)"
+AT_SCREEN=(launchctl asuser "$screen" sudo -u "#$screen")
+
+if [ -x "$HOST" ]; then
+  [ "$screen" -ge 500 ] || { echo "nobody is logged in at the screen, so the web filter can't be removed" >&2; exit 1; }
+  within 120 "${AT_SCREEN[@]}" "$HOST" deactivate
+  answer=$?
+  if [ "$answer" -eq 124 ]; then
+    # macOS may still answer the request that nobody waits for now, so the filter is asked for again.
+    "${AT_SCREEN[@]}" "$HOST" activate </dev/null >/dev/null 2>&1 &
+    echo "macOS did not answer; nothing else was changed" >&2
+    exit 1
+  fi
+  # 3: macOS removes it at the next restart.
+  if [ "$answer" -ne 0 ] && [ "$answer" -ne 3 ]; then
+    echo "the web filter could not be removed ($answer); nothing else was changed" >&2
+    exit 1
+  fi
+fi
+
+# The daemon before the menu: it starts a menu that has ended.
+launchctl bootout "system/$LABEL.update" 2>/dev/null
+launchctl bootout "system/$LABEL" 2>/dev/null
+for _ in 1 2 3 4 5 6 7 8 9 10; do
+  launchctl print "system/$LABEL" >/dev/null 2>&1 || break
+  sleep 1
+done
+for user in $(ps -axo uid=,comm= | awk '/\/loginwindow$/ && $1 >= 500 { print $1 }' | sort -u); do
+  launchctl bootout "gui/$user/$MENU" 2>/dev/null
+done
+
+# While this Mac still has its key: a last try for an SOS that waits, and the parent hears that the protection has ended.
+# Without internet the removal goes on. Then the keys and the ids of the pairing; only the daemon's own program may delete
+# its keys without a question.
+lost=no
+if [ -x "$DAEMON" ]; then
+  within 45 "$DAEMON" removed || { [ ! -e "$SOS" ] || lost=yes; }
+  "$DAEMON" unpair
+fi
+
+rm -f "${JOBS[@]}" "$DAEMON"
+rm -rf "/Library/Application Support/OSRA" "$APP"
+pkgutil --forget "$LABEL.pkg" >/dev/null 2>&1
+
+# Nothing starts these any more.
+for left in "$DAEMON" "$APP" "/Library/Application Support/OSRA"; do
+  [ ! -e "$left" ] || echo "left behind: $left" >&2
+done
+
+# The Installer's last page can't change, so this is a window of its own in front of it.
+if [ "$lost" = yes ] && [ "$screen" -ge 500 ]; then
+  words="$(dirname "$0")/sos-not-sent"
+  text="$words/en.txt"
+  for language in $("${AT_SCREEN[@]}" defaults read -g AppleLanguages 2>/dev/null | grep -oE '[a-z]{2,3}(-[A-Za-z0-9-]+)?'); do
+    if [ -s "$words/${language%%-*}.txt" ]; then text="$words/${language%%-*}.txt"; break; fi
+  done
+  { IFS= read -r title; IFS= read -r sentence; IFS= read -r button; } < "$text"
+  # The person at the screen can't read this folder, so the window gets its script and its words from here.
+  "${AT_SCREEN[@]}" /usr/bin/osascript -e "$(cat "$words/window.applescript")" "$title" "$sentence" "$button" \
+    </dev/null >/dev/null 2>&1
+fi
+exit 0
