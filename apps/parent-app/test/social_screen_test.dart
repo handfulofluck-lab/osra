@@ -13,6 +13,7 @@ import 'package:familyshield_parent/core/date_formatting.dart';
 import 'package:familyshield_parent/features/children/child_detail_screen.dart';
 import 'package:familyshield_parent/features/social/social_screen.dart';
 import 'package:familyshield_parent/providers/auth_provider.dart';
+import 'package:familyshield_parent/providers/social_provider.dart';
 import 'package:familyshield_parent/theme/app_theme.dart';
 import 'package:familyshield_parent/features/social/social_vote_controls.dart';
 import 'package:familyshield_parent/l10n/app_localizations.dart';
@@ -638,6 +639,39 @@ void main() {
       expect(find.byType(RefreshProgressIndicator), findsNothing);
       expect(find.text('Lina'), findsOneWidget);
       expect(find.text('Maya'), findsOneWidget);
+    });
+
+    testWidgets(
+        '#1136 a newer concern does not move the card the parent is reading',
+        (tester) async {
+      // Mutant: without anchor compensation the inserted card moves se-8 down by
+      // its own height while the scroll offset stays unchanged.
+      final concerns = [
+        for (var i = 0; i < 18; i++)
+          concernJson(id: 'se-$i', contact: 'Sender $i'),
+      ];
+      final api = FakeApiClient(socialRoutes(concerns: concerns));
+      await pumpScreen(tester, const SocialScreen(childId: 'child-1'), api);
+      await flushFakeHttp(tester);
+      await reveal(tester, find.byKey(const ValueKey('se-8')));
+
+      final anchor = find.byKey(const ValueKey('se-8'));
+      final topBefore = tester.getTopLeft(anchor);
+      final scrollPosition =
+          tester.state<ScrollableState>(socialScrollable()).position;
+      final pixelsBefore = scrollPosition.pixels;
+      final container = ProviderScope.containerOf(
+        tester.element(find.byType(SocialScreen)),
+      );
+      concerns.insert(0, concernJson(id: 'se-new', contact: 'New sender'));
+      container.invalidate(socialEventsProvider('child-1'));
+      await flushFakeHttp(tester);
+      await tester.pumpAndSettle();
+
+      expect(find.text('New sender'), findsOneWidget);
+      expect(tester.getTopLeft(anchor), topBefore);
+      expect(scrollPosition.pixels, greaterThan(pixelsBefore));
+      expect(tester.takeException(), isNull);
     });
 
     testWidgets(

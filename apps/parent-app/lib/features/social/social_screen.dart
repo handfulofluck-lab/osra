@@ -86,7 +86,7 @@ class _SocialScreenState extends ConsumerState<SocialScreen> {
 
 /// The shared monitoring toggles, concerns vault and contact allowlist. Used by
 /// [SocialScreen] and in the child-detail Social tab.
-class SocialSectionsView extends ConsumerWidget {
+class SocialSectionsView extends ConsumerStatefulWidget {
   final String childId;
   final String? concernId;
 
@@ -95,42 +95,111 @@ class SocialSectionsView extends ConsumerWidget {
   const SocialSectionsView({super.key, required this.childId, this.concernId, required this.draft});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) => RefreshIndicator(
-        onRefresh: () async {
-          try {
-            final concerns = socialEventsProvider(childId);
-            ref.invalidate(concerns);
-            await ref.read(concerns.future);
-          } catch (_) {
-            // ConcernsSection renders the provider's error and retry action.
-          }
-        },
-        child: _sections(),
-      );
+  ConsumerState<SocialSectionsView> createState() => _SocialSectionsViewState();
+}
+
+class _SocialSectionsViewState extends ConsumerState<SocialSectionsView> {
+  final ScrollController _scrollController = ScrollController();
+  final Map<String, GlobalKey> _concernAnchorKeys = {};
+
+  GlobalKey _concernAnchorKey(String eventId) =>
+      _concernAnchorKeys.putIfAbsent(eventId, GlobalKey.new);
+
+  @override
+  void dispose() {
+    _scrollController.dispose();
+    super.dispose();
+  }
+
+  void _keepVisibleConcern(
+    AsyncValue<List<SocialConcernEvent>>? previous,
+    AsyncValue<List<SocialConcernEvent>> next,
+  ) {
+    if (next is! AsyncData<List<SocialConcernEvent>>) return;
+    final oldItems = previous?.valueOrNull;
+    if (oldItems == null || !_scrollController.hasClients) return;
+    final position = _scrollController.position;
+    GlobalKey? anchorKey;
+    double? anchorRevealOffset;
+    for (final event in oldItems) {
+      final key = _concernAnchorKeys[event.id];
+      final render = key?.currentContext?.findRenderObject();
+      if (render == null) continue;
+      final revealOffset =
+          RenderAbstractViewport.of(render).getOffsetToReveal(render, 0).offset;
+      if (revealOffset <= position.pixels) {
+        anchorKey = key;
+        anchorRevealOffset = revealOffset;
+      } else {
+        if (anchorKey == null &&
+            revealOffset < position.pixels + position.viewportDimension) {
+          anchorKey = key;
+          anchorRevealOffset = revealOffset;
+        }
+        break;
+      }
+    }
+    final key = anchorKey;
+    final oldRevealOffset = anchorRevealOffset;
+    if (key == null || oldRevealOffset == null) return;
+    final offsetFromAnchor = position.pixels - oldRevealOffset;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || !_scrollController.hasClients) return;
+      final render = key.currentContext?.findRenderObject();
+      if (render == null) return;
+      final newRevealOffset =
+          RenderAbstractViewport.of(render).getOffsetToReveal(render, 0).offset;
+      final offset = newRevealOffset + offsetFromAnchor;
+      if ((offset - _scrollController.offset).abs() > 0.5) {
+        _scrollController.jumpTo(offset);
+      }
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    ref.listen(socialEventsProvider(widget.childId), _keepVisibleConcern);
+    return RefreshIndicator(
+      onRefresh: () async {
+        try {
+          final concerns = socialEventsProvider(widget.childId);
+          ref.invalidate(concerns);
+          await ref.read(concerns.future);
+        } catch (_) {
+          // ConcernsSection renders the provider's error and retry action.
+        }
+      },
+      child: _sections(),
+    );
+  }
 
   Widget _sections() => Column(
         children: [
           // Issue #475 follow-up: these four sections write rules (monitoring toggles, contact
           // allowlist), so the line lives with them rather than with the wrapper — the child-detail
           // Social tab renders this view directly and would otherwise show nothing (Claude, #522).
-          RulesBehindBanner(childId: childId),
+          RulesBehindBanner(childId: widget.childId),
           Expanded(
             child: ListView(
               key: const ValueKey('socialSectionsList'),
+              controller: _scrollController,
               physics: const AlwaysScrollableScrollPhysics(),
               padding: const EdgeInsets.all(AppSpace.lg),
               children: [
-                if (concernId != null) ...[
-                  ConcernsSection(childId: childId, concernId: concernId),
+                if (widget.concernId != null) ...[
+                  ConcernsSection(childId: widget.childId, concernId: widget.concernId),
                   const SizedBox(height: AppSpace.xl),
                 ],
-                MonitoringTogglesSection(childId: childId, draft: draft),
-                if (concernId == null) ...[
+                MonitoringTogglesSection(childId: widget.childId, draft: widget.draft),
+                if (widget.concernId == null) ...[
                   const SizedBox(height: AppSpace.xl),
-                  ConcernsSection(childId: childId),
+                  ConcernsSection(
+                    childId: widget.childId,
+                    anchorKeyBuilder: _concernAnchorKey,
+                  ),
                 ],
                 const SizedBox(height: AppSpace.xl),
-                AllowlistSection(childId: childId, draft: draft),
+                AllowlistSection(childId: widget.childId, draft: widget.draft),
               ],
             ),
           ),
@@ -718,7 +787,23 @@ class _MonitoringTogglesSectionState
 class ConcernsSection extends ConsumerWidget {
   final String childId;
   final String? concernId;
-  const ConcernsSection({super.key, required this.childId, this.concernId});
+  final Key Function(String eventId)? anchorKeyBuilder;
+  const ConcernsSection({
+    super.key,
+    required this.childId,
+    this.concernId,
+    this.anchorKeyBuilder,
+  });
+
+  Widget _card(SocialConcernEvent event, {bool initiallyExpanded = false}) {
+    final card = _ConcernCard(
+      key: ValueKey(event.id),
+      event: event,
+      initiallyExpanded: initiallyExpanded,
+    );
+    final anchorKey = anchorKeyBuilder?.call(event.id);
+    return anchorKey == null ? card : KeyedSubtree(key: anchorKey, child: card);
+  }
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -760,11 +845,7 @@ class ConcernsSection extends ConsumerWidget {
                   child: Text(l10n.socialAlertPreviewExpiredTitle),
                 );
               }
-              return _ConcernCard(
-                key: ValueKey(event.id),
-                event: event,
-                initiallyExpanded: true,
-              );
+              return _card(event, initiallyExpanded: true);
             },
           ),
         events.when(
@@ -795,8 +876,7 @@ class ConcernsSection extends ConsumerWidget {
                     child: Center(child: Text(l10n.noConcernsDetected)),
                   )
                 else
-                  for (final e in concerns)
-                    _ConcernCard(key: ValueKey(e.id), event: e),
+                  for (final e in concerns) _card(e),
                 if (searches.isNotEmpty)
                   SearchActivityGroup(searches: searches.take(5).toList()),
               ],
