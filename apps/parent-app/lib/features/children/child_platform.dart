@@ -31,11 +31,12 @@ bool noDeviceSendsMinutes(Iterable<Device> devices) {
 }
 
 /// #628: whether a zero for this child may only mean that nobody counted: a Mac says that its screen time doesn't
-/// fully work, and no other device counts for sure. Minutes that did arrive are true all the same.
+/// fully work, and no other device counts for sure. A Windows PC never says whether its count works, so it can't
+/// prove a zero. Minutes that did arrive are true all the same.
 bool zeroMinutesUnproven(Iterable<Device> devices) {
   bool isUnsureMac(Device d) =>
       d.platform.toLowerCase() == 'macos' && !d.appInfoOff && d.setup?.feature('screen_time') != 'ready';
-  final reporting = devices.where((d) => d.platform.toLowerCase() != 'ios');
+  final reporting = devices.where((d) => !const {'ios', 'windows'}.contains(d.platform.toLowerCase()));
   return reporting.any(isUnsureMac) && reporting.every((d) => d.appInfoOff || isUnsureMac(d));
 }
 

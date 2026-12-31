@@ -315,6 +315,19 @@ void main() {
     }
   });
 
+  // Mutant: only an iPhone left out, so that a Windows PC beside the Mac proves the zero.
+  testWidgets('a Windows PC beside such a Mac does not prove a zero', (tester) async {
+    final devices = [
+      device('dev-1', 'MacBook Air', platform: 'macos', screenTime: 'degraded'),
+      device('dev-2', 'Family PC', platform: 'windows'),
+    ];
+    for (final (name, page) in const [('Home', home), ('Screen time', screenTime), ('Insights', reports)]) {
+      final l10n = await pump(tester, page, minutes: 0, devices: devices);
+      expect(find.text(l10n.homeRecordedUnavailable), findsOneWidget, reason: name);
+      expectNoZero(tester, name);
+    }
+  });
+
   // Mutants: minutes that arrived hidden too; a working Mac or a phone beside it robbed of its true zero.
   testWidgets('minutes from such a Mac show, and a true zero stays', (tester) async {
     final unsure = device('dev-1', 'MacBook Air', platform: 'macos', screenTime: 'degraded');
@@ -327,6 +340,8 @@ void main() {
     for (final devices in [
       [device('dev-1', 'MacBook Air', platform: 'macos', screenTime: 'ready')],
       [unsure, device('dev-2', 'Pixel 7a', sends: true)],
+      [unsure, device('dev-2', 'Pixel 7a', sends: true), device('dev-3', 'Family PC', platform: 'windows')],
+      [device('dev-1', 'Family PC', platform: 'windows')],
     ]) {
       await pump(tester, home, minutes: 0, devices: devices);
       expect(find.text(l10n.homeRecordedOfLimit('0 min', '2 h')), findsOneWidget);
