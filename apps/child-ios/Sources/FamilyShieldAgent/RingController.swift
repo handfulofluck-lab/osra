@@ -28,6 +28,10 @@ public final class RingController: ObservableObject {
     private var resumeToken = 0
     private let audioPlayer: RingAudioPlaying
     private var schedulingCommandId: UUID?
+    /// Alarms that iOS has been asked for and hasn't answered yet. Such an alarm can still come after a Stop.
+    private var openSchedules = 0
+    /// One entry for each `start` that still runs, the newest last. A ring is stored only once iOS has answered.
+    private var beingStarted: [UUID] = []
 
     public init(backend: RingBackend? = nil, store: RingStore = UserDefaultsRingStore(),
                 history: RingHistory = UserDefaultsRingHistory(), reporter: RingAlertReporting? = nil,
@@ -68,6 +72,8 @@ public final class RingController: ObservableObject {
     }
 
     public func start(_ id: UUID) async -> RingCommandError? {
+        beingStarted.append(id)
+        defer { if let call = beingStarted.firstIndex(of: id) { beingStarted.remove(at: call) } }
         await drainReports()
         guard !history.contains(id) else { return nil }
         if let current = state ?? store.load(), current.commandId == id, current.stopSource == nil {
@@ -90,10 +96,12 @@ public final class RingController: ObservableObject {
             await audioPlayer.stop()
             guard generation == operationGeneration else { return nil }
         }
+        // #1806: only here, where a new ring replaces everything before it. Setting a ring's alarm again never clears.
+        backend.clearAlarms(except: id)
         schedulingCommandId = id
         defer { schedulingCommandId = nil }
         do {
-            try await backend.schedule(id, until: nil)
+            try await schedule(id, until: nil)
         } catch {
             if generation == operationGeneration {
                 await restoreReplacement(previous, generation: generation)
@@ -139,10 +147,10 @@ public final class RingController: ObservableObject {
                 if try await !backend.scheduledIDs().contains(restored.commandId) {
                     schedulingCommandId = restored.commandId
                     defer { schedulingCommandId = nil }
-                    try await backend.schedule(restored.commandId, until: restored.endAt)
+                    try await schedule(restored.commandId, until: restored.endAt)
                 }
                 guard generation == operationGeneration, state?.commandId == restored.commandId else {
-                    if state?.commandId != restored.commandId { try? await backend.stop(restored.commandId) }
+                    if !isActive(restored.commandId) { try? await backend.stop(restored.commandId) }
                     return
                 }
                 lastScheduledIDs = [restored.commandId]
@@ -160,12 +168,29 @@ public final class RingController: ObservableObject {
 
     @discardableResult
     public func stop(_ trigger: RingTrigger, commandId: UUID? = nil) async -> RingCommandError? {
-        guard let current = state ?? store.load(), commandId == nil || commandId == current.commandId else {
-            return commandId == nil ? nil : .invalidCommand
+        // The Parent app names a ring that is just being set. It isn't stored yet, but it must not come any more, and
+        // the next Stop for it has to be answered too. A new ring replaces the one before it, so both are stopped.
+        if trigger == .parentCommand, let newest = beingStarted.last, commandId == newest,
+           (state ?? store.load())?.commandId != newest {
+            history.record(newest)
+            return await stop(trigger)
         }
+        guard let current = state ?? store.load() else {
+            if let commandId {
+                // The Parent app names the ring. One that this phone has already ended is asked about again when
+                // something was left the first time.
+                guard history.contains(commandId) else { return .invalidCommand }
+                return trigger == .parentCommand ? nothingElseWaits() : nil
+            }
+            return trigger == .parentCommand ? await stopWithoutARing() : nil
+        }
+        guard commandId == nil || commandId == current.commandId else { return .invalidCommand }
         if let pending = current.stopSource {
-            guard pending == RingPolicy.stopSource(for: trigger) else { return nil }
-            return await resume()
+            guard trigger == .parentCommand || pending == RingPolicy.stopSource(for: trigger) else { return nil }
+            if let error = await resume() { return error }
+            // The app was closed in the middle of the first Stop, and the ring is on again.
+            if isActive(current.commandId) { return await stop(trigger, commandId: current.commandId) }
+            return nothingElseWaits()
         }
         guard let source = RingPolicy.stopSource(for: trigger),
               let event = RingPolicy.event(for: trigger) else { return nil }
@@ -186,7 +211,9 @@ public final class RingController: ObservableObject {
             armDeadline()
             return .stopFailed
         }
-        guard generation == operationGeneration else { return nil }
+        guard generation == operationGeneration else { return nothingElseWaits(cancelled: current.commandId) }
+        // This ring's own alarm was just cancelled above. Nothing older may still wait either; a second Stop looks again.
+        let left = nothingElseWaits(cancelled: current.commandId)
         history.record(current.commandId)
         lastScheduledIDs = []
         state = stopped
@@ -196,7 +223,37 @@ public final class RingController: ObservableObject {
         #endif
         await audioPlayer.stop()
         await report(event, for: stopped, generation: generation)
-        return nil
+        return left
+    }
+
+    /// "Stopped" is said only when this finds nothing: no alarm but that of a newer ring, and none that is still being
+    /// set. It is asked again at every Stop, because the server hearing that a ring is over says nothing about alarms.
+    /// `cancelled` is a ring whose alarm was cancelled right before; it isn't cancelled twice.
+    private func nothingElseWaits(cancelled: UUID? = nil) -> RingCommandError? {
+        let newer = schedulingCommandId ?? state.flatMap { $0.stopSource == nil ? $0.commandId : nil }
+        let cleared = backend.clearAlarms(except: newer ?? cancelled)
+        return cleared && openSchedules == 0 ? nil : .stopFailed
+    }
+
+    private func isActive(_ id: UUID) -> Bool {
+        state?.commandId == id && state?.stopSource == nil
+    }
+
+    private func schedule(_ id: UUID, until: Date?) async throws {
+        openSchedules += 1
+        defer { openSchedules -= 1 }
+        try await backend.schedule(id, until: until)
+    }
+
+    /// The parent's Stop with no ring stored: an alarm can wait all the same, or a ring is just being set. That ring
+    /// takes itself back, but only a later Stop can see that it did.
+    private func stopWithoutARing() async -> RingCommandError? {
+        cancelResumeTask()
+        operationGeneration += 1
+        let cleared = backend.clearAlarms(except: nil)
+        let settled = openSchedules == 0
+        await audioPlayer.stop()
+        return cleared && settled ? nil : .stopFailed
     }
 
     public func stopForUnpair() async {
@@ -206,6 +263,7 @@ public final class RingController: ObservableObject {
         cancelDeadline()
         guard let current = state ?? store.load() else {
             if generation == operationGeneration {
+                backend.clearAlarms(except: nil)
                 store.save(nil)
                 state = nil
                 reporter.clear()
@@ -219,6 +277,7 @@ public final class RingController: ObservableObject {
         do {
             try await backend.stop(current.commandId)
             guard generation == operationGeneration else { return }
+            backend.clearAlarms(except: current.commandId)
             store.save(nil)
             state = nil
             lastScheduledIDs = []
@@ -396,11 +455,11 @@ public final class RingController: ObservableObject {
                     schedulingCommandId = current.commandId
                     defer { schedulingCommandId = nil }
                     let scheduleEnd = pending.endAt > now() ? pending.endAt : nil
-                    try await backend.schedule(current.commandId, until: scheduleEnd)
+                    try await schedule(current.commandId, until: scheduleEnd)
                 }
                 guard generation == operationGeneration,
                       state?.commandId == current.commandId, state?.stopSource == nil else {
-                    if state?.commandId != current.commandId { try? await backend.stop(current.commandId) }
+                    if !isActive(current.commandId) { try? await backend.stop(current.commandId) }
                     return
                 }
                 lastScheduledIDs = [current.commandId]
@@ -438,10 +497,10 @@ public final class RingController: ObservableObject {
             if try await !backend.scheduledIDs().contains(current.commandId) {
                 schedulingCommandId = current.commandId
                 defer { schedulingCommandId = nil }
-                try await backend.schedule(current.commandId, until: resumed.endAt)
+                try await schedule(current.commandId, until: resumed.endAt)
             }
             guard generation == operationGeneration, state?.commandId == current.commandId else {
-                if state?.commandId != current.commandId { try? await backend.stop(current.commandId) }
+                if !isActive(current.commandId) { try? await backend.stop(current.commandId) }
                 return
             }
             lastScheduledIDs = [current.commandId]
@@ -609,13 +668,13 @@ public final class RingController: ObservableObject {
         schedulingCommandId = current.commandId
         defer { schedulingCommandId = nil }
         do {
-            try await backend.schedule(current.commandId, until: current.endAt)
+            try await schedule(current.commandId, until: current.endAt)
         } catch {
             return
         }
         guard generation == operationGeneration,
               state?.commandId == current.commandId, state?.stopSource == nil else {
-            if state?.commandId != current.commandId { try? await backend.stop(current.commandId) }
+            if !isActive(current.commandId) { try? await backend.stop(current.commandId) }
             return
         }
         lastScheduledIDs = [current.commandId]
@@ -627,13 +686,13 @@ public final class RingController: ObservableObject {
         schedulingCommandId = current.commandId
         defer { schedulingCommandId = nil }
         do {
-            try await backend.schedule(current.commandId, until: current.endAt)
+            try await schedule(current.commandId, until: current.endAt)
         } catch {
             return
         }
         guard generation == operationGeneration,
               state?.commandId == current.commandId, state?.stopSource == nil else {
-            if state?.commandId != current.commandId { try? await backend.stop(current.commandId) }
+            if !isActive(current.commandId) { try? await backend.stop(current.commandId) }
             return
         }
         var dismissed = current

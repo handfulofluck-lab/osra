@@ -94,6 +94,36 @@ object ChildHomePolicy {
     /** Room for the caption, which sits lower than the number, where the ring is narrower. */
     private const val RING_CAPTION_WIDTH_DP = 110f
 
+    /**
+     * [label] with its [name] shortened until it [fits]. The words around the name always stay whole, in every
+     * language's order: a child must still read "SOS". When nothing fits, the shortest name, so the button grows as little as it can.
+     */
+    fun sosLabelThatFits(label: String, name: String, fits: (String) -> Boolean): String {
+        if (name.isEmpty() || name !in label || fits(label)) return label
+        var shortest = label
+        for (length in name.length - 1 downTo 1) {
+            if (name[length - 1].isHighSurrogate()) continue
+            val cut = name.take(length).trimEnd()
+            // AdultsNameFormatter isolates each name; a cut must not leave an isolate open.
+            val open = cut.count { it in ISOLATE_STARTS } - cut.count { it == ISOLATE_END }
+            val shorter = label.replace(name, cut + "…" + ISOLATE_END.toString().repeat(open.coerceAtLeast(0)))
+            if (fits(shorter)) return shorter
+            if (cut.any(Char::isLetterOrDigit)) shortest = shorter
+        }
+        return shortest
+    }
+
+    /** [sosLabelThatFits] in two lines, or in as many as [lines] counts for the shortest name when two are too few. */
+    fun sosLabelInFewestLines(label: String, name: String, lines: (String) -> Int): String {
+        val shown = sosLabelThatFits(label, name) { lines(it) <= SOS_LINES }
+        val needed = lines(shown)
+        return if (needed <= SOS_LINES) shown else sosLabelThatFits(label, name) { lines(it) <= needed }
+    }
+
+    private const val SOS_LINES = 2
+    private const val ISOLATE_STARTS = "\u2066\u2067\u2068"
+    private const val ISOLATE_END = '\u2069'
+
     /** True when a caption this wide stays clear of the ring's stroke on one line. */
     fun ringCaptionFits(widthDp: Float): Boolean = widthDp <= RING_CAPTION_WIDTH_DP
 
