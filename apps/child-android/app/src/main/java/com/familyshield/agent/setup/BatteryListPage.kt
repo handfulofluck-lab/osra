@@ -67,7 +67,7 @@ data class BatteryListPage(
         }
 
         /** OSRA Kids can be set to another language than the phone, and Settings are in the phone's. */
-        private fun phoneLanguages(context: Context): LocaleList {
+        internal fun phoneLanguages(context: Context): LocaleList {
             val phone = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                 runCatching { context.getSystemService(LocaleManager::class.java)?.systemLocales }.getOrNull()
             } else {

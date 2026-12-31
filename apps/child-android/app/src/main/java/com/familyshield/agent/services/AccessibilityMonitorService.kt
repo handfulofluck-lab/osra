@@ -2865,6 +2865,7 @@ class AccessibilityMonitorService : AccessibilityService() {
             filterProtectionActive = !consentState.isPaused() && VpnState.isEnabled(this),
             ownVpnConsentPending = VpnState.hasPendingOwnConsent(),
             ownPermissionPromptPending = TamperState.hasPendingOwnPermissionPrompt(),
+            vpnServiceNames = com.familyshield.agent.security.VpnServiceName.onPageOf(pkg, this),
             windowTitle = windowTitle,
             batteryList = com.familyshield.agent.setup.BatteryListPage.of(this),
             batteryPagesOpen = com.familyshield.agent.setup.BatteryWayOut.pagesOpen(this),
@@ -3156,6 +3157,7 @@ class AccessibilityMonitorService : AccessibilityService() {
                             filterProtectionActive = !consentState.isPaused() && VpnState.isEnabled(this),
                             ownVpnConsentPending = VpnState.hasPendingOwnConsent(),
                             ownPermissionPromptPending = TamperState.hasPendingOwnPermissionPrompt(),
+                            vpnServiceNames = com.familyshield.agent.security.VpnServiceName.onPageOf(pkg, this),
                             windowTitle = runCatching { window.title }.getOrNull(),
                             batteryList = com.familyshield.agent.setup.BatteryListPage.of(this),
                         )
@@ -3328,6 +3330,7 @@ class AccessibilityMonitorService : AccessibilityService() {
                     filterProtectionActive = !consentState.isPaused() && VpnState.isEnabled(this),
                     ownVpnConsentPending = VpnState.hasPendingOwnConsent(),
                     ownPermissionPromptPending = TamperState.hasPendingOwnPermissionPrompt(),
+                    vpnServiceNames = com.familyshield.agent.security.VpnServiceName.onPageOf(activePkg, this),
                 )
                 if (classified == TamperScreen.PRIVATE_DNS && !com.familyshield.agent.vpn.VpnState.isEnabled(this)) {
                     classified = TamperScreen.NONE
