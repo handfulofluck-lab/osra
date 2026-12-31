@@ -619,7 +619,7 @@ class WebFilterP12Screen extends ConsumerWidget {
                   children: [
                     Expanded(child: Text(ltrIsolateHost(d), style: Theme.of(context).textTheme.bodyMedium)),
                     IconButton(
-                      tooltip: MaterialLocalizations.of(context).deleteButtonTooltip,
+                      tooltip: context.l10n.removeNamedItem(ltrIsolateHost(d)),
                       icon: const Icon(Icons.close, size: 18),
                       onPressed: () => _removeDomain(d, allowed: allowed),
                     ),
@@ -629,6 +629,7 @@ class WebFilterP12Screen extends ConsumerWidget {
                 InputChip(
                   key: ValueKey('p12-site-${allowed ? 'allow' : 'block'}-$d'),
                   label: Text(ltrIsolateHost(d)),
+                  deleteButtonTooltipMessage: context.l10n.removeNamedItem(ltrIsolateHost(d)),
                   onDeleted: () => _removeDomain(d, allowed: allowed),
                   deleteIcon: const Icon(Icons.close, size: 18),
                   materialTapTargetSize: MaterialTapTargetSize.padded,

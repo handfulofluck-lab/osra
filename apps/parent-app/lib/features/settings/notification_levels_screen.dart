@@ -88,6 +88,8 @@ class NotificationLevelsScreen extends ConsumerWidget {
               ),
               Card(
                 margin: const EdgeInsets.symmetric(horizontal: AppSpace.lg),
+                // Otherwise a screen reader reads the words of all its rows in one go.
+                semanticContainer: false,
                 child: Column(
                   children: [
                     for (var i = 0; i < categories.length; i++) ...[
@@ -237,31 +239,36 @@ class _CategoryRow extends ConsumerWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          // Beside the picture and the switch long words break at large text, so there they stand below.
-          Row(
-            children: [
-              Icon(NotificationLevelsScreen.iconFor(category), color: theme.colorScheme.onSurfaceVariant),
-              const SizedBox(width: AppSpace.md),
-              Expanded(child: large ? const SizedBox.shrink() : words),
-              if (locked)
-                Padding(
-                  padding: const EdgeInsetsDirectional.only(end: AppSpace.md),
-                  child: Icon(Icons.lock_outline, size: 20, color: theme.colorScheme.onSurfaceVariant),
-                )
-              else
-                Semantics(
-                  label: label,
-                  child: Switch(
-                    key: ValueKey('notifyLevelsSwitch-$category'),
-                    value: on,
-                    onChanged: (value) => value
-                        ? _set(context, ref, NotificationLevel.alert)
-                        : _lower(context, ref, NotificationLevel.appOnly),
-                  ),
+          // For a screen reader the name, its explanation and the switch are one row.
+          MergeSemantics(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                // Beside the picture and the switch long words break at large text, so there they stand below.
+                Row(
+                  children: [
+                    Icon(NotificationLevelsScreen.iconFor(category), color: theme.colorScheme.onSurfaceVariant),
+                    const SizedBox(width: AppSpace.md),
+                    Expanded(child: large ? const SizedBox.shrink() : words),
+                    if (locked)
+                      Padding(
+                        padding: const EdgeInsetsDirectional.only(end: AppSpace.md),
+                        child: Icon(Icons.lock_outline, size: 20, color: theme.colorScheme.onSurfaceVariant),
+                      )
+                    else
+                      Switch(
+                        key: ValueKey('notifyLevelsSwitch-$category'),
+                        value: on,
+                        onChanged: (value) => value
+                            ? _set(context, ref, NotificationLevel.alert)
+                            : _lower(context, ref, NotificationLevel.appOnly),
+                      ),
+                  ],
                 ),
-            ],
+                if (large) words,
+              ],
+            ),
           ),
-          if (large) words,
           if (!locked && on)
             // Fable review: 15 identical "Sound / Silent" pairs need their category in the spoken label.
             Semantics(

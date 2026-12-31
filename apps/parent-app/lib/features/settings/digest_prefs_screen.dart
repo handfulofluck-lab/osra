@@ -562,7 +562,7 @@ class _DigestEmailChip extends StatelessWidget {
             IconButton(
               key: ValueKey('digestEmailRemove-$email'),
               icon: const Icon(Icons.close, size: 18),
-              tooltip: MaterialLocalizations.of(context).deleteButtonTooltip,
+              tooltip: context.l10n.removeNamedItem(ltrIsolateEmail(email)),
               onPressed: onDeleted,
               visualDensity: VisualDensity.compact,
             ),

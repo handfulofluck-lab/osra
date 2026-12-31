@@ -5,3 +5,8 @@
 - Leaving the recovery codes without saving them: "Stay" is now the filled button, because the codes can't be shown again.
 - Turning off recommended protection says what happens ("OSRA will stop blocking all 13 recommended categories. You can still block them one by one."), and "Keep on" is the filled button.
 - The parental consent page says "Consent for Maya." instead of "What the server has on record for Maya.", and long titles take a second line at large text.
+- With a screen reader, Settings > Notifications reads one alert type at a time, each switch once with its name and
+  explanation. Before, a whole card was read in one go. The buttons that remove an email address or a website now say
+  which one.
+- New tests hold the reading order of Settings, "Sign out everywhere", Notifications and Digest preferences.
+  `OSRA_SCREENS_CLOCK` shows the pictures with a 12-hour or a 24-hour clock.

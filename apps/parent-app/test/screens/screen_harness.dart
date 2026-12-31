@@ -271,7 +271,13 @@ Future<CaseResult> runScreenCase(
     result.broken.add('error: ${text.split('\n').first}');
   };
   // English, Arabic and Urdu show a phone with a 12-hour clock, the others one with 24 hours.
-  tester.platformDispatcher.alwaysUse24HourFormatTestValue = !const {'en', 'ar', 'ur'}.contains(language);
+  // OSRA_SCREENS_CLOCK=12 or 24 shows every language with that clock.
+  tester.platformDispatcher.alwaysUse24HourFormatTestValue = switch (Platform.environment['OSRA_SCREENS_CLOCK']) {
+    null || '' => !const {'en', 'ar', 'ur'}.contains(language),
+    '12' => false,
+    '24' => true,
+    final other => throw ArgumentError.value(other, 'OSRA_SCREENS_CLOCK', 'must be 12 or 24'),
+  };
   try {
     driver.resize(screenCase.open == null ? size.height : _tallPage);
     final container = ProviderContainer(

@@ -833,7 +833,7 @@ void main() {
     await _pumpScreen(tester, api: api, textScale: 2);
     final site = find.byKey(const ValueKey('p12-site-block-casino.example.com'));
     await _scrollTo(tester, site);
-    await tester.tap(find.descendant(of: site, matching: find.byTooltip('Delete')));
+    await tester.tap(find.descendant(of: site, matching: find.byTooltip(RegExp('^Remove .*casino'))));
     await tester.pumpAndSettle();
     expect(site, findsNothing);
     await _save(tester);
