@@ -70,7 +70,7 @@ class LocationPageOpensInstrumentedTest {
 
     @After
     fun tearDown() {
-        LocationPageOpening.cancel()
+        LocationPageOpening.forget()
         runCatching { setLocation(on = true) }
         runCatching { LocationOffState.clear(app) }
         runCatching { EscapeTestSupport.runShell(instrumentation, "am force-stop $SETTINGS") }

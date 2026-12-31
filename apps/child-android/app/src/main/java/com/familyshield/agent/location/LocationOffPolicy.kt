@@ -297,7 +297,7 @@ object LocationOffPolicy {
         if (FORBIDDEN_SETTINGS_MARKERS.any { joined.contains(it) }) return RaiseReason.SETTINGS_OTHER_WORDS
         if (load == PageLoad.CLASS_UNKNOWN) return null
         if (page?.isTitle(windowTitle) == true) return null
-        if (load == PageLoad.CONTENT_UNKNOWN && (normalized.isEmpty() || windowTitle.isNullOrBlank())) return null
+        if (load == PageLoad.CONTENT_UNKNOWN && normalized.isEmpty()) return null
         if (normalized.isEmpty()) return RaiseReason.SETTINGS_NOT_READABLE
         if (LOCATION_PAGE_CUES.any { joined.contains(it) }) return null
 
@@ -305,6 +305,10 @@ object LocationOffPolicy {
         val hasToggleCue = normalized.any { it in TOGGLE_STATE_CUES }
         return if (hasExactLocationTitle && hasToggleCue) null else RaiseReason.SETTINGS_NOT_RECOGNISED
     }
+
+    /** How long to wait before the block is started again, 0 for now. Both times are `SystemClock.uptimeMillis`. */
+    fun reraiseInMs(nowMs: Long, lastMs: Long?): Long =
+        if (lastMs == null) 0L else (RERAISE_DEBOUNCE_MS - (nowMs - lastMs)).coerceIn(0L, RERAISE_DEBOUNCE_MS)
 
     /**
      * Decides whether `LocationOffBlockActivity` must be raised (and whether any secondary
@@ -327,8 +331,8 @@ object LocationOffPolicy {
         activeWindowTitle: CharSequence? = null,
         page: LocationSettingsPage? = null,
         load: PageLoad = PageLoad.DONE,
-        /** The class Settings named the opening page with. Only read when they are beside our own page. */
-        namedPageClass: String? = null,
+        /** The page Settings named since the tap. Only read when they are beside our own page. */
+        namedPage: LocationPageOpening.Page? = null,
     ): EnforcementPresentation {
         if (!locationOffActive || lockActive || ringing || keyguardLocked || protectedOwnScreenShowing) {
             return EnforcementPresentation(shouldRaise = false, coveredWindows = emptySet())
@@ -361,11 +365,12 @@ object LocationOffPolicy {
                 pkg == ownPackage -> !window.inPictureInPicture && ownWindowClass in EXEMPT_OWN_CLASSES
                 isEmergencyOrCallExempt(pkg, facts) -> true
                 activeIsAllowedLocationSettings && pkg == active && !window.inPictureInPicture -> true
-                // The page our button opened is already there while our own page is still the active one. If Settings
-                // have named it, it has to be a page that may open.
+                // The page our button opened is already there while our own page is still the active one. Once
+                // Settings have named it, it has to be exactly that page.
                 load != PageLoad.DONE && active == ownPackage && pkg in LOCATION_SETTINGS_PACKAGES &&
                     !window.inPictureInPicture ->
-                    refusal(pkg, namedPageClass, emptyList(), TamperScreen.NONE, null, page, load) == null
+                    (namedPage == null || namedPage.packageName == pkg &&
+                        simpleName(namedPage.windowClass) in EXACT_LOCATION_SETTINGS_CLASSES)
                 else -> false
             }
             if (!exemptWindow) {
