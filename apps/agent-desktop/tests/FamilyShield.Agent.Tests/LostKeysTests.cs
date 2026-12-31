@@ -35,8 +35,63 @@ public sealed class LostKeysTests
             Lose();
             Assert.False(_keys.Refuses());
             _keys.Sent();
-            _keys.Answered();
+            _keys.Answered(looked: true);
         }
+    }
+
+    // An entry in between that the service didn't look at: too short, or no answer. Mutant: three anew after it.
+    [Fact]
+    public void AnEntryThatNobodyLookedAtGivesNoThreeAnew()
+    {
+        for (var i = 0; i < 3; i++)
+        {
+            Lose();
+            Assert.True(_keys.Refuses());
+        }
+        for (var i = 0; i < 2; i++)
+        {
+            Lose();
+            Assert.False(_keys.Refuses());
+            _keys.Sent();
+            _keys.Answered(looked: i == 1);
+        }
+        Lose();
+        Assert.True(_keys.Refuses());
+    }
+
+    // "Enter" in an empty field after a loss. Mutants: use up one of the three; send it; go on without asking after the third.
+    [Fact]
+    public void AnEmptyFieldUsesUpNoneOfTheThree()
+    {
+        for (var i = 0; i < 5; i++)
+        {
+            Lose();
+            Assert.True(_keys.Refuses(empty: true));
+            Assert.False(_keys.Refuses(empty: true));
+        }
+        for (var i = 0; i < 3; i++)
+        {
+            Lose();
+            Assert.True(_keys.Refuses());
+        }
+        Lose();
+        Assert.True(_keys.Refuses(empty: true));
+        Lose();
+        Assert.False(_keys.Refuses());
+    }
+
+    // The page opens behind another program, so Windows never says that it lost the keys. Mutants: don't look; ask again after a
+    // single look, which can fall into the opening; add up looks that weren't in a row.
+    [Theory]
+    [InlineData(true, false, false, true)]
+    [InlineData(false, false, true)]
+    [InlineData(false, false, true, false, true)]
+    [InlineData(false)]
+    public void LooksThatDontFindTheKeysCountAsALoss(bool refused, params bool[] looks)
+    {
+        foreach (var here in looks) _keys.Look(here);
+        _keys.Digit();
+        Assert.Equal(refused, _keys.Refuses());
     }
 
     // All digits are in, and the keys go away before "Enter". Mutants: look at a loss only until the last digit; count it as sent.
@@ -62,7 +117,7 @@ public sealed class LostKeysTests
             _keys.Digit();
             Assert.False(_keys.Refuses());
             _keys.Sent();
-            _keys.Answered();
+            _keys.Answered(looked: true);
             _keys.Emptied();
         }
     }
@@ -73,7 +128,7 @@ public sealed class LostKeysTests
     {
         _keys.Sent();
         Lose();
-        _keys.Answered();
+        _keys.Answered(looked: true);
         _keys.Emptied();
         Assert.False(_keys.Refuses());
     }
@@ -84,7 +139,7 @@ public sealed class LostKeysTests
     {
         _keys.Sent();
         _keys.Gone();
-        _keys.Answered();
+        _keys.Answered(looked: true);
         _keys.Emptied();
         _keys.Back();
         Assert.True(_keys.Refuses());

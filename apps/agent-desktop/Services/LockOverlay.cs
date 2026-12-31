@@ -323,7 +323,9 @@ internal static class LockOverlay
             ScreenFront.Raise([.. new[] { Above }.Where(w => w != IntPtr.Zero), .. _forms.Select(f => f.Handle)]);
             // Windows can put the page in front and give the keys to none of its parts. A person would type into nothing.
             if (KeysGoNowhere()) GiveTheKeysBack(main);
-            _inFront = ScreenFront.HasTheKeys() && !KeysGoNowhere() && ScreenFront.IsSeenAt(_forms.SelectMany(f => f.Points()));
+            var here = ScreenFront.HasTheKeys() && !KeysGoNowhere();
+            _lostKeys.Look(here);
+            _inFront = here && ScreenFront.IsSeenAt(_forms.SelectMany(f => f.Points()));
             if (_inFront)
             {
                 _lost = 0;
@@ -497,13 +499,15 @@ internal static class LockOverlay
                         return;
                     }
                     if (pinBox.ReadOnly) return; // see TypeAgain
-                    if (LostKeys.Refuses())
+                    if (LostKeys.Refuses(empty: pinBox.TextLength == 0))
                     {
                         pinBox.Clear();
                         SayNote(AgentStrings.PinTypeAgain());
                         return;
                     }
                     LostKeys.Sent();
+                    // What isn't a PIN at all is answered without the service, and counts nowhere.
+                    var aPin = ParentPinPolicy.IsWellFormed(ParentPinPolicy.NormalizeDigits(pinBox.Text));
                     unlockButton.Enabled = false; // one question at a time
                     note.Text = "";
                     PinReply reply;
@@ -515,7 +519,7 @@ internal static class LockOverlay
                     {
                         reply = PinAnswer.NoAnswer;
                     }
-                    LostKeys.Answered();
+                    LostKeys.Answered(looked: reply.Answer is PinAnswer.Right or PinAnswer.Wait || (reply.Answer is PinAnswer.Wrong && aPin));
                     // The parent may have unlocked meanwhile, and a new lock would be another window.
                     if (IsDisposed) return;
                     unlockButton.Enabled = true;

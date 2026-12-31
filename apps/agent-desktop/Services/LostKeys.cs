@@ -16,6 +16,7 @@ internal sealed class LostKeys(Func<long>? clock = null)
     private bool _doubtful;
     private bool _asking;
     private int _refused;
+    private int _missed;
 
     /// <summary>What is typed now doesn't come to the page. An entry that was sent already is complete.</summary>
     public void Gone()
@@ -29,6 +30,17 @@ internal sealed class LostKeys(Func<long>? clock = null)
         if (!_away) return;
         _away = false;
         _backAt = _clock();
+    }
+
+    /// <summary>
+    /// The page's look, five times a second: another program can have the keys from the moment the page opens, and then Windows
+    /// tells the page nothing. One look without them may fall into the opening itself, when nobody can have typed yet.
+    /// </summary>
+    public void Look(bool here)
+    {
+        _missed = here ? 0 : _missed + 1;
+        if (here) Back();
+        else if (_missed > 1) Gone();
     }
 
     /// <summary>
@@ -50,11 +62,14 @@ internal sealed class LostKeys(Func<long>? clock = null)
         _doubtful = _away;
     }
 
-    /// <summary>Asked once for each entry, before it is sent. True: it isn't sent.</summary>
-    public bool Refuses()
+    /// <summary>
+    /// Asked once for each entry, before it is sent. True: it isn't sent. An empty field has nothing to send, so it uses up none
+    /// of the three.
+    /// </summary>
+    public bool Refuses(bool empty = false)
     {
-        if (!_doubtful || _refused >= MostInARow) return false;
-        _refused++;
+        if (!_doubtful || (!empty && _refused >= MostInARow)) return false;
+        if (!empty) _refused++;
         _doubtful = _away;
         return true;
     }
@@ -63,8 +78,15 @@ internal sealed class LostKeys(Func<long>? clock = null)
     {
         _asking = true;
         _doubtful = false;
-        _refused = 0;
     }
 
-    public void Answered() => _asking = false;
+    /// <param name="looked">
+    /// Whether the service looked at the entry. Only then there are three times anew: otherwise a program that takes digits away
+    /// could keep a parent out for ever, with an entry in between that no service has seen.
+    /// </param>
+    public void Answered(bool looked)
+    {
+        _asking = false;
+        if (looked) _refused = 0;
+    }
 }

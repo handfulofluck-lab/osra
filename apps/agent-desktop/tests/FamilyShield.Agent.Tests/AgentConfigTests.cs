@@ -106,6 +106,21 @@ public sealed class AgentConfigTests : IDisposable
         Assert.True(AgentConfig.Exists(_dir));
     }
 
+    // Mutants: look only at the file; write the file too, or say that something new was saved.
+    [Theory]
+    [InlineData("{ not valid json")]
+    [InlineData(null)]
+    public void SavingTheSameAgainRepairsTheCopy(string? damaged)
+    {
+        var copy = Path.Combine(_dir, AgentConfig.CopyName);
+        Sample().Save(_dir);
+        var good = File.ReadAllText(copy);
+        if (damaged is null) File.Delete(copy);
+        else File.WriteAllText(copy, damaged);
+        Assert.False(Sample().Save(_dir, (_, _) => Assert.Fail("the file was written")));
+        Assert.Equal(good, File.ReadAllText(copy));
+    }
+
     // Mutant: say "damaged" while another program holds a file, or "try again" when nothing can be read ever again.
     [Fact]
     public void BothDamagedIsSaidApartFromHeld()

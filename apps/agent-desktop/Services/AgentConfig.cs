@@ -310,22 +310,33 @@ public sealed class AgentConfig
         var json = JsonSerializer.Serialize(this, SaveOptions);
         lock (Files)
         {
-            if (File.Exists(path) && string.Equals(File.ReadAllText(path), json, StringComparison.Ordinal))
+            if (Holds(path, json))
+            {
+                if (!Holds(copy, json)) WriteCopy(copy, json, protect);
                 return false;
+            }
             Directory.CreateDirectory(exeDir);
             // First the old copy goes: whatever stops this half-way, no copy is left that is older than the file.
             File.Delete(copy);
             Write(path, json, replace, protect);
-            try
-            {
-                Write(copy, json, Replace, protect);
-            }
-            catch (Exception ex)
-            {
-                Console.Error.WriteLine($"OSRA: the pairing is saved, but not its copy; the next look at the file tries again: {ex.Message}");
-            }
+            WriteCopy(copy, json, protect);
         }
         return true;
+    }
+
+    private static bool Holds(string path, string json) =>
+        File.Exists(path) && string.Equals(File.ReadAllText(path), json, StringComparison.Ordinal);
+
+    private static void WriteCopy(string copy, string json, bool protect)
+    {
+        try
+        {
+            Write(copy, json, Replace, protect);
+        }
+        catch (Exception ex)
+        {
+            Console.Error.WriteLine($"OSRA: the pairing is saved, but not its copy; the next look at the file tries again: {ex.Message}");
+        }
     }
 
     private static void Write(string path, string json, Action<string, string> replace, bool protect)

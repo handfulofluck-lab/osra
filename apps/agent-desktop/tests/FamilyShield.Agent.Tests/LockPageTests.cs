@@ -365,6 +365,44 @@ public sealed class LockPageTests
         }
     }
 
+    // Three entries are refused, then one goes out that no service looks at. Mutants: three more after a short one, or without an
+    // answer; use up one of the three for an empty field; say "wrong" there.
+    [Theory]
+    [InlineData("482", PinAnswer.Wrong)]
+    [InlineData("482137", PinAnswer.NoAnswer)]
+    [InlineData("482137", PinAnswer.CannotCheck)]
+    public void AnEntryThatNobodyLookedAtIsNotTheLastOfThree(string fourth, PinAnswer answer) => OnItsOwnThread(() =>
+    {
+        var asked = new List<string>();
+        using var page = new LockOverlay.OverlayForm(() => { }, entered =>
+        {
+            asked.Add(entered);
+            return Task.FromResult<PinReply>(answer);
+        }, AgentStrings.OverlayLockedTitle(), AgentStrings.OverlayLockedMessage(), Screen.PrimaryScreen!.Bounds, showPinInput: true);
+        page.Show();
+        try
+        {
+            void Enter(string digits)
+            {
+                Assert.Single(All(page).OfType<TextBox>()).Clear();
+                LoseTheFront(page);
+                if (digits != "") Type(Assert.Single(All(page).OfType<TextBox>()), digits);
+                All(page).OfType<Button>().Single(button => button.Text == AgentStrings.OverlayUnlockButton()).PerformClick();
+            }
+            Enter("");
+            Assert.True(SaysAgain(page));
+            foreach (var _ in Enumerable.Range(0, 3)) Enter("482137");
+            Assert.Empty(asked);
+            Enter(fourth);
+            Enter("482137");
+            Assert.Equal([fourth, "482137"], asked);
+        }
+        finally
+        {
+            page.AllowCloseAndClose();
+        }
+    });
+
     private const uint Activate = 0x0006;
 
     private static bool SaysAgain(Control page) => All(page).OfType<Label>().Any(label => label.Text == AgentStrings.PinTypeAgain());

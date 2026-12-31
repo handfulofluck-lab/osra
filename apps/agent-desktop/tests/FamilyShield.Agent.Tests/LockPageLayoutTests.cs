@@ -62,7 +62,7 @@ public sealed class LockPageLayoutTests
         foreach (var (part, place) in places)
         {
             Assert.True(new Rectangle(0, 0, 1024, 768).Contains(place), $"{part.Text}: {place}");
-            if (part is ButtonBase) Assert.True(place is { Height: >= 44, Width: >= 44 } && part.Font.SizeInPoints >= 12, $"{part.Text}: {place}, {part.Font}");
+            if (part is ButtonBase) Assert.True(place is { Height: >= 48, Width: >= 48 } && part.Font.SizeInPoints >= 12, $"{part.Text}: {place}, {part.Font}");
             foreach (var other in places) Assert.True(other.Part == part || !other.Place.IntersectsWith(place), $"{part.Text} {place} over {other.Part.Text} {other.Place}");
         }
     }
