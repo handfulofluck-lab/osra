@@ -8,6 +8,7 @@ import '../core/ltr_isolate.dart';
 import '../features/settings/timezone_catalog.dart';
 import '../l10n/l10n.dart';
 import '../providers/locale_provider.dart' show isRtlLanguageCode;
+import '../core/phone_clock.dart';
 
 /// Issue #889: shared formatter for `device_restarted` alert bodies across the Alerts detail dialog
 /// and push notifications (`VisibleAlert`), enforcing the Bureau date, rounding, isolation, and
@@ -15,7 +16,7 @@ import '../providers/locale_provider.dart' show isRtlLanguageCode;
 /// - Same day as [now] in the family zone: `alertAtTime`.
 /// - Yesterday in the family zone: `alertYesterdayAtTime`.
 /// - Older dates: `alertOnDateAtTime`, omitting the year when it matches [now]'s year in that zone.
-/// - `{device}` and `{time}` (`24h HH:mm` Western digits) wrapped with `ltrIsolate`.
+/// - `{device}` and `{time}` (the parent phone's own 12 or 24-hour clock, Western digits) isolated.
 /// - `< 1` min renders the `=0` clause; `1..119` min stay minutes; `>= 120` min round to the nearest
 ///   hour (`30m+` rounds up) in hours.
 class RestartAlertText {
@@ -80,9 +81,10 @@ class RestartAlertText {
     Alert alert, {
     required AppLocalizations l10n,
     required String localeName,
+    required bool use24Hour,
     DateTime? now,
   }) =>
-      tryParse(alert)?.format(l10n, localeName: localeName, now: now);
+      tryParse(alert)?.format(l10n, localeName: localeName, use24Hour: use24Hour, now: now);
 
   static tz.Location? _resolveLocation(String? timeZone) {
     if (timeZone == null || timeZone.isEmpty) return null;
@@ -108,7 +110,7 @@ class RestartAlertText {
     return instant.toLocal();
   }
 
-  String format(AppLocalizations l10n, {required String localeName, DateTime? now}) {
+  String format(AppLocalizations l10n, {required String localeName, required bool use24Hour, DateTime? now}) {
     final ianaLocation = _resolveLocation(timeZone);
     final knownTz = (ianaLocation == null && timeZone != null) ? findKnownTimezone(timeZone!) : null;
     final familyBoot = _inFamilyZone(bootedAt, ianaLocation, knownTz);
@@ -117,8 +119,7 @@ class RestartAlertText {
     final yesterday = DateTime.utc(familyNow.year, familyNow.month, familyNow.day - 1);
 
     final isolatedDevice = isolateDeviceLabel(model);
-    final clock = normalizeDigits(DateFormat('HH:mm', 'en').format(familyBoot));
-    final isolatedClock = ltrIsolate(clock);
+    final isolatedClock = phoneClockText(familyBoot, localeName: localeName, use24Hour: use24Hour);
 
     final String when;
     if (_sameDay(familyBoot, familyNow)) {

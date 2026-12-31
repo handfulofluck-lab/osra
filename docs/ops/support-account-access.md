@@ -11,7 +11,13 @@ For everybody who answers support@osratech.com. Decided in #2379 and ADR-0031.
    the English one. It names the ways that exist.
 3. **Don't say whether an account exists** for an address, who is in a family, or how an account is protected.
 4. **Never ask for** a password, a code or an identity document. If somebody sends one, delete that email and say so.
-5. **None of the ways works for them?** Answer with the same text and write a line in the team's list: the date and which
+5. **"Our family is being deleted, and I don't think the owner asked for it."** OSRA tells a parent to write to us when
+   only the owner can cancel (#2400, ADR-0052). Support can stop that deletion and nothing else. Forward the email to
+   the technical lead on the same day. Whoever has access to the server runs `node dist/scripts/family-wait-stop.js` with
+   the SHA-256 of the sender's email address and their own name (`printf '%s' "$ADDRESS" | tr A-Z a-z | sha256sum`), so that the address is
+   in no log. Stopping is always safe: nothing is deleted, every parent gets an email, and the owner can ask again. Stop it
+   also when you're not sure. Answer only: "We looked at it. Every parent of a family gets an email when a deletion stops."
+6. **None of the ways works for them?** Answer with the same text and write a line in the team's list: the date and which
    way failed. No name, no address.
 
 ## The text
@@ -30,7 +36,7 @@ For everybody who answers support@osratech.com. Decided in #2379 and ADR-0031.
 >
 > **I have no recovery code left.** On the same page, tap "No recovery code left? Request a reset". You need your password, access to your email, and one of these: a code on your child's phone, or another parent of your family who approves it. Then you wait 72 hours.
 >
-> **I want to delete my account.** In OSRA, open the menu and tap "Delete account". Without the app, use https://osratech.com/delete-account/
+> **I want to delete my account.** In the OSRA app, open Settings and tap Delete account, under Account. Without the app, use https://osratech.com/delete-account/
 >
 > Please don't send us passwords, codes or identity documents.
 >
@@ -50,7 +56,7 @@ For everybody who answers support@osratech.com. Decided in #2379 and ADR-0031.
 >
 > **لم يبقَ لديّ أي رمز استرداد.** في الصفحة نفسها، اضغط «لم يتبقَّ لديك رمز استرداد؟ اطلب إعادة تعيين». ستحتاج إلى كلمة المرور، وإلى الوصول إلى بريدك الإلكتروني، وإلى أحد الأمرين: رمز على هاتف طفلك، أو موافقة مدير آخر للعائلة أو والد مشارك. بعد ذلك تنتظر 72 ساعة.
 >
-> **أريد حذف حسابي.** في تطبيق أسرة، افتح القائمة واضغط «حذف الحساب». ومن دون التطبيق، استخدم https://osratech.com/delete-account/
+> **أريد حذف حسابي.** في تطبيق أسرة، افتح «الإعدادات»، ثم اضغط على «حذف الحساب» ضمن قسم «الحساب». ومن دون التطبيق، استخدم https://osratech.com/ar/delete-account/
 >
 > من فضلك لا ترسل إلينا كلمات مرور أو رموزًا أو وثائق هوية.
 >
@@ -70,7 +76,7 @@ For everybody who answers support@osratech.com. Decided in #2379 and ADR-0031.
 >
 > **Je n’ai plus de code de récupération.** Sur la même page, touchez « Plus aucun code de récupération ? Demander une réinitialisation ». Il vous faut votre mot de passe, l’accès à votre e-mail et l’un des éléments suivants : un code affiché sur le téléphone de votre enfant, ou l’approbation d’un autre parent de votre famille. Vous attendez ensuite 72 heures.
 >
-> **Je veux supprimer mon compte.** Dans OSRA, ouvrez le menu et touchez « Supprimer le compte ». Sans l’application, utilisez https://osratech.com/delete-account/
+> **Je veux supprimer mon compte.** Dans l’application OSRA, ouvrez Paramètres et touchez « Supprimer le compte », sous Compte. Sans l’application, utilisez https://osratech.com/delete-account/
 >
 > Merci de ne pas nous envoyer de mots de passe, de codes ni de pièces d’identité.
 >
@@ -90,7 +96,7 @@ For everybody who answers support@osratech.com. Decided in #2379 and ADR-0031.
 >
 > **Hiç kurtarma kodum kalmadı.** Aynı sayfada "Kurtarma kodunuz kalmadı mı? Sıfırlama isteyin" seçeneğine dokunun. Şifreniz, e-postanıza erişim ve şunlardan biri gerekir: çocuğunuzun telefonundaki bir kod veya ailenizdeki başka bir ebeveynin onayı. Ardından 72 saat beklersiniz.
 >
-> **Hesabımı silmek istiyorum.** OSRA’da menüyü açın ve "Hesabı sil" seçeneğine dokunun. Uygulama yoksa şu sayfayı kullanın: https://osratech.com/delete-account/
+> **Hesabımı silmek istiyorum.** OSRA uygulamasında Ayarlar’ı açın ve Hesap altında "Hesabı sil" seçeneğine dokunun. Uygulama yoksa şu sayfayı kullanın: https://osratech.com/delete-account/
 >
 > Lütfen bize şifre, kod veya kimlik belgesi göndermeyin.
 >
@@ -110,7 +116,7 @@ For everybody who answers support@osratech.com. Decided in #2379 and ADR-0031.
 >
 > **میرے پاس کوئی بازیافتی کوڈ باقی نہیں۔** اسی صفحے پر "کوئی بازیافتی کوڈ باقی نہیں؟ ری سیٹ کی درخواست کریں" پر ٹیپ کریں۔ آپ کو اپنے پاس ورڈ، اپنے ای میل تک رسائی، اور ان میں سے ایک کی ضرورت ہوگی: آپ کے بچے کے فون پر کوڈ، یا آپ کے خاندان کے دوسرے والدین کی منظوری۔ اس کے بعد 72 گھنٹے انتظار کرنا ہوگا۔
 >
-> **میں اپنا اکاؤنٹ حذف کرنا چاہتا/چاہتی ہوں۔** OSRA میں مینو کھولیں اور "اکاؤنٹ حذف کریں" پر ٹیپ کریں۔ ایپ کے بغیر یہ صفحہ استعمال کریں: https://osratech.com/delete-account/
+> **میں اپنا اکاؤنٹ حذف کرنا چاہتا/چاہتی ہوں۔** OSRA ایپ میں ترتیبات کھولیں اور اکاؤنٹ کے تحت "اکاؤنٹ حذف کریں" پر ٹیپ کریں۔ ایپ کے بغیر یہ صفحہ استعمال کریں: https://osratech.com/delete-account/
 >
 > براہ کرم ہمیں پاس ورڈ، کوڈ یا شناختی دستاویزات نہ بھیجیں۔
 >
@@ -130,7 +136,7 @@ For everybody who answers support@osratech.com. Decided in #2379 and ADR-0031.
 >
 > **Saya tidak punya kode pemulihan lagi.** Di halaman yang sama, ketuk "Tidak punya kode pemulihan lagi? Minta pengaturan ulang". Anda memerlukan kata sandi, akses ke email Anda, dan salah satu dari berikut: kode di ponsel anak Anda, atau persetujuan orang tua lain di keluarga Anda. Setelah itu Anda menunggu 72 jam.
 >
-> **Saya ingin menghapus akun saya.** Di OSRA, buka menu dan ketuk "Hapus akun". Tanpa aplikasi, gunakan https://osratech.com/delete-account/
+> **Saya ingin menghapus akun saya.** Di aplikasi OSRA, buka Pengaturan dan ketuk "Hapus akun", di bawah Akun. Tanpa aplikasi, gunakan https://osratech.com/delete-account/
 >
 > Mohon jangan mengirimkan kata sandi, kode, atau dokumen identitas kepada kami.
 >
@@ -150,7 +156,7 @@ For everybody who answers support@osratech.com. Decided in #2379 and ADR-0031.
 >
 > **Saya tiada kod pemulihan lagi.** Pada halaman yang sama, ketik "Tiada kod pemulihan lagi? Minta penetapan semula". Anda memerlukan kata laluan, akses kepada e-mel anda, dan salah satu daripada berikut: kod pada telefon anak anda, atau kelulusan ibu bapa lain dalam keluarga anda. Selepas itu anda menunggu 72 jam.
 >
-> **Saya mahu memadam akaun saya.** Dalam OSRA, buka menu dan ketik "Padam akaun". Tanpa apl, gunakan https://osratech.com/delete-account/
+> **Saya mahu memadam akaun saya.** Dalam apl OSRA, buka Tetapan dan ketik "Padam akaun", di bawah Akaun. Tanpa apl, gunakan https://osratech.com/delete-account/
 >
 > Sila jangan hantar kata laluan, kod atau dokumen pengenalan diri kepada kami.
 >

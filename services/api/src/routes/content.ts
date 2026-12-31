@@ -25,6 +25,7 @@ import {
 import { decryptSnippet, encryptSnippet } from "../lib/snippetVault.js";
 import { normalizeSocialMonitoring } from "../lib/ruleSync.js";
 import { DEFAULT_IN_APP_SEARCH_ENABLED } from "../lib/defaultRules.js";
+import { isPaused } from "../lib/servicePause.js";
 import { safeSearchEngineKey } from "../lib/searchAlertPublic.js";
 import { isGamblingSearchQuery } from "../lib/gamblingSearchBridge.js";
 import type { ProviderReceipts } from "../lib/stagingProviderOutcomes.js";
@@ -286,6 +287,10 @@ export async function contentRoutes(app: FastifyInstance) {
     if (await isFromEndedPeriod(childId, { reference: parsed.data.consentPeriod, capturedAt: times.capturedAt ?? parsed.data.timestamp })) {
       return reply.code(403).send({ error: CONSENT_PERIOD_ENDED });
     }
+    // #2024: an app that does not know a pause still sends. The answer is a success, so it does not send it again later.
+    if (await isPaused({ familyId: child.familyId })) {
+      return reply.code(200).send({ flagged: false, severity: "info" as Severity, concernTypes: [], collected: false });
+    }
     // osra-security#105: the parent's YouTube switch is checked here, not only on the phone, so a send that was
     // queued or retried after the switch went off never reaches the analyzer and is never stored. Same default as
     // the agent (RuleRepository.socialMonitoringEnabled): no stored value means on.
@@ -492,6 +497,10 @@ export async function contentRoutes(app: FastifyInstance) {
     // Before any analysis, counter or storage. The answer is final: the phone deletes the item.
     if (await isFromEndedPeriod(childId, { reference: parsed.data.consentPeriod, capturedAt: parsed.data.timestamp })) {
       return reply.code(403).send({ error: CONSENT_PERIOD_ENDED });
+    }
+    // #2024: an app that does not know a pause still sends. The answer is a success, so it does not send it again later.
+    if (await isPaused({ familyId: child.familyId })) {
+      return reply.code(200).send({ flagged: false, severity: "info" as Severity, concernTypes: [], collected: false });
     }
     if (!youtubeCollectionEnabled(child.ruleSet?.socialMonitoring)) {
       return reply.code(200).send({ flagged: false, severity: "info" as Severity, concernTypes: [], collected: false });

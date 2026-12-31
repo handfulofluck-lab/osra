@@ -171,6 +171,9 @@ class AgentSettings internal constructor(
     /** Returns the enrolled child id, or null when not yet provisioned. */
     override suspend fun childId(): String? = read(KEY_CHILD_ID).also { childIdCache = it }
 
+    /** Synchronous [childId] for the setup page. */
+    fun childIdSync(): String? = runBlocking { childId() }
+
     /** Device id and child id for an SOS. If the settings cannot be read now, the ones this process read last. */
     suspend fun idsForSos(): Pair<String?, String?> = try {
         deviceId() to childId()
@@ -859,6 +862,18 @@ class AgentSettings internal constructor(
                 publishDecision(runCatching { classifyReadOnly(saveLockHeld = false) }.getOrElse { cachedDecision })
                 return@withLock false
             }
+            // A waiting alert stays with the pairing it belongs to.
+            if (testAfterSaveHook == null && !com.familyshield.agent.security.AlertPairing.of(context).begin()) {
+                com.familyshield.agent.setup.AppInfoSharing.pairingNotStored(context)
+                publishDecision(runCatching { classifyReadOnly(saveLockHeld = false) }.getOrElse { cachedDecision })
+                return@withLock false
+            }
+            // #1636: likewise, what a parent confirmed on Xiaomi's pages is kept for the same child only.
+            if (testAfterSaveHook == null && !com.familyshield.agent.setup.MiuiAutostartPolicy.takeOverForPairing(context, childId)) {
+                com.familyshield.agent.setup.AppInfoSharing.pairingNotStored(context)
+                publishDecision(runCatching { classifyReadOnly(saveLockHeld = false) }.getOrElse { cachedDecision })
+                return@withLock false
+            }
             if (!secureWriter.writePairing(SECURE_DEVICE_TOKEN, deviceJwt, SECURE_HMAC_SECRET, hmacSecret)) {
                 if (testAfterSaveHook == null) com.familyshield.agent.setup.AppInfoSharing.pairingNotStored(context)
                 tokenCache = null
@@ -900,7 +915,7 @@ class AgentSettings internal constructor(
                     it.remove(KEY_INSTALLED_APPS_HASH)
                     it.remove(KEY_INSTALLED_APPS_REPORTED_AT)
                     // #1636: the battery notice belongs to the enrolment; a new pairing starts with none shown.
-                    it.remove(KEY_BATTERY_DROP_NOTICE_SHOWN)
+                    removeBatteryEpisode(it)
                     // A new pairing starts protected: the end belonged to the old one.
                     it.remove(KEY_PROTECTION_END)
                     // #1729: sealed usage batches and sub-minute remainders belong to the enrolment.
@@ -999,11 +1014,12 @@ class AgentSettings internal constructor(
                 com.familyshield.agent.enforcement.LockPeriodTracker.clear(context)
                 com.familyshield.agent.enforcement.AttemptCounter.clear(context)
                 com.familyshield.agent.setup.MiuiBackgroundPopupPolicy.clearParentConfirmation(context)
-                com.familyshield.agent.setup.MiuiAutostartPolicy.clearParentConfirmation(context)
+                // #1636: the parent's confirmation of Xiaomi's pages stays. The next pairing decides, see savePairing.
                 com.familyshield.agent.update.ChildUpdateSchedule.onPairingCleared(context)
                 pinAttempts.clear()
                 com.familyshield.agent.security.SharedPrefsParentPinMarkerStore(context).clearCommitted()
                 com.familyshield.agent.security.PriorPairingEvidenceStore.clearCommitted(context)
+                com.familyshield.agent.security.AlertPairing.of(context).forgetCopy()
                 com.familyshield.agent.setup.SetupCompletionStore.clear(context)
                 com.familyshield.agent.setup.AppInfoSharing.clear(context)
                 com.familyshield.agent.setup.ApproximateLocation.clear(context)
@@ -1040,7 +1056,7 @@ class AgentSettings internal constructor(
                 it.remove(KEY_INSTALLED_APPS_HASH)
                 it.remove(KEY_INSTALLED_APPS_REPORTED_AT)
                 // #1636: the battery notice belongs to the enrolment; a new pairing starts with none shown.
-                it.remove(KEY_BATTERY_DROP_NOTICE_SHOWN)
+                removeBatteryEpisode(it)
                 // A new pairing starts protected: the end belonged to the old one.
                 it.remove(KEY_PROTECTION_END)
                 // #1729: sealed usage batches and sub-minute remainders belong to the enrolment.
@@ -1590,23 +1606,46 @@ class AgentSettings internal constructor(
     }
 
     /**
-     * Issue #1636 (notice row): whether the child-phone notice was already shown for the current drop episode.
+     * Issue #1636: the "battery not held" episode in progress, in one read.
      *
-     * Its own flag, not [batteryDropLogged]: a phone that ran the diagnostic-only build (#1639) may already carry
+     * Its own facts, not [batteryDropLogged]: a phone that ran the diagnostic-only build (#1639) may already carry
      * `battery_drop_logged = true` for a drop that is still going on, and it must still get its one notice
      * (Codex, #1636, upgrade case). Belongs to the enrolment, so both pairing edits clear it.
      */
-    suspend fun batteryDropNoticeShown(): Boolean =
-        store.data.first()[KEY_BATTERY_DROP_NOTICE_SHOWN] ?: false
-
-    /** Written before the notice is posted, so a crash between the two cannot show it twice. */
-    suspend fun setBatteryDropNoticeShown() {
-        store.edit { it[KEY_BATTERY_DROP_NOTICE_SHOWN] = true }
+    suspend fun batteryEpisode(): com.familyshield.agent.setup.BatteryEpisode {
+        val prefs = store.data.first()
+        return com.familyshield.agent.setup.BatteryEpisode(
+            noticeShown = prefs[KEY_BATTERY_DROP_NOTICE_SHOWN] ?: false,
+            startedAtMs = prefs[KEY_BATTERY_EPISODE_STARTED_AT],
+            alertDelivered = prefs[KEY_BATTERY_ALERT_DELIVERED] ?: false,
+        )
     }
 
-    /** Cleared once Android reports the exemption again, so the next drop is a new notice. */
-    suspend fun clearBatteryDropNoticeShown() {
-        store.edit { it[KEY_BATTERY_DROP_NOTICE_SHOWN] = false }
+    /** One write, before the notice is posted, so a crash cannot show it twice or lose the alert's key. */
+    suspend fun saveBatteryEpisode(startedAtMs: Long, alertDelivered: Boolean) {
+        store.edit {
+            it[KEY_BATTERY_DROP_NOTICE_SHOWN] = true
+            it[KEY_BATTERY_EPISODE_STARTED_AT] = startedAtMs
+            it[KEY_BATTERY_ALERT_DELIVERED] = alertDelivered
+        }
+    }
+
+    /** The server accepted the alert for this episode. A late delivery for an earlier episode changes nothing. */
+    suspend fun markBatteryAlertDelivered(startedAtMs: Long) {
+        store.edit {
+            if (it[KEY_BATTERY_EPISODE_STARTED_AT] == startedAtMs) it[KEY_BATTERY_ALERT_DELIVERED] = true
+        }
+    }
+
+    /** Cleared once Android reports the exemption again, so the next drop is a new notice and a new alert. */
+    suspend fun clearBatteryEpisode() {
+        store.edit { removeBatteryEpisode(it) }
+    }
+
+    private fun removeBatteryEpisode(prefs: androidx.datastore.preferences.core.MutablePreferences) {
+        prefs.remove(KEY_BATTERY_DROP_NOTICE_SHOWN)
+        prefs.remove(KEY_BATTERY_EPISODE_STARTED_AT)
+        prefs.remove(KEY_BATTERY_ALERT_DELIVERED)
     }
 
     private suspend fun read(key: Preferences.Key<String>): String? = store.data.first()[key]
@@ -1620,6 +1659,8 @@ class AgentSettings internal constructor(
         private val KEY_BATTERY_EXEMPT_OBSERVED = booleanPreferencesKey("battery_exempt_observed")
         private val KEY_BATTERY_DROP_LOGGED = booleanPreferencesKey("battery_drop_logged")
         private val KEY_BATTERY_DROP_NOTICE_SHOWN = booleanPreferencesKey("battery_drop_notice_shown")
+        private val KEY_BATTERY_EPISODE_STARTED_AT = longPreferencesKey("battery_episode_started_at")
+        private val KEY_BATTERY_ALERT_DELIVERED = booleanPreferencesKey("battery_alert_delivered")
         private val KEY_ENROLLMENT_KEY = stringPreferencesKey("enrollment_key")
         private val KEY_CHILD_ID = stringPreferencesKey("child_id")
         private val KEY_SCAN_SCOPE = stringPreferencesKey("scan_scope")

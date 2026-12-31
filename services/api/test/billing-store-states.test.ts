@@ -1,4 +1,5 @@
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { Prisma } from "@prisma/client";
 import { authHeader, buildApp, prismaMock, resetPrismaMock } from "./helpers.js";
 
 vi.mock("../src/db.js", () => ({ prisma: prismaMock }));
@@ -10,7 +11,7 @@ vi.mock("../src/redis.js", async () => {
 
 import { entitlement, hashStoreRef, setEntitlementStore } from "../src/lib/entitlement.js";
 import { hasEnforcingPlan } from "../src/lib/planGate.js";
-import { normaliseSubscriptionPurchase, type PlayClient } from "../src/lib/billing/google.js";
+import { PlayUnavailable, PurchaseRejected, normaliseSubscriptionPurchase, type PlayClient } from "../src/lib/billing/google.js";
 import { createMemorySeenMessages } from "../src/lib/billing/rtdn.js";
 import { billingRoutes } from "../src/routes/billing.js";
 import { installPurchaseTables, type PurchaseTables, type Row } from "./purchaseTables.js";
@@ -25,24 +26,36 @@ const PAST = new Date(Date.now() - 86_400_000).toISOString();
 const ACCOUNT = "a".repeat(32);
 
 /** What Play answers per token; a row changes it between calls. */
-let play: Record<string, Row>;
+let play: Record<string, Row | Error>;
+/** Happens once, after Play has made up its answer and before we have it. */
+let meanwhile: (() => Promise<unknown>) | undefined;
 let acknowledged: string[];
 let tables: PurchaseTables;
 let log: ReturnType<typeof vi.fn>;
+
+const items = (latestSuccessfulOrderId?: string, expiryTime = FUTURE) =>
+  [{ productId: PRODUCT, expiryTime, latestSuccessfulOrderId, autoRenewingPlan: { autoRenewEnabled: true } }];
 
 function playSays(token: string, state: string, extra: Row = {}) {
   play[token] = {
     subscriptionState: `SUBSCRIPTION_STATE_${state}`,
     acknowledgementState: "ACKNOWLEDGEMENT_STATE_PENDING",
     externalAccountIdentifiers: { obfuscatedExternalAccountId: ACCOUNT },
-    lineItems: [{ productId: PRODUCT, expiryTime: FUTURE, autoRenewingPlan: { autoRenewEnabled: true } }],
+    lineItems: items(`GPA.${token}`),
     ...extra,
   };
 }
 
 async function start() {
   const client: PlayClient = {
-    verifySubscription: async (token) => normaliseSubscriptionPurchase(play[token], token),
+    verifySubscription: async (token) => {
+      const answer = play[token];
+      if (answer instanceof Error) throw answer;
+      const happens = meanwhile;
+      meanwhile = undefined;
+      await happens?.();
+      return normaliseSubscriptionPurchase(answer, token);
+    },
     acknowledgeSubscription: async (token) => { acknowledged.push(token); },
   };
   const app = await buildApp((a) => billingRoutes(a, {
@@ -63,7 +76,7 @@ async function start() {
   };
 }
 const event = (purchaseToken: string, notificationType = 4) => ({ subscriptionNotification: { purchaseToken, notificationType } });
-const refund = (purchaseToken: string) => ({ voidedPurchaseNotification: { purchaseToken, productType: 1, refundType: 1 } });
+const refund = (purchaseToken: string, orderId?: string) => ({ voidedPurchaseNotification: { purchaseToken, orderId, productType: 1, refundType: 1 } });
 const row = (token: string) => tables.rows.find((r) => r.storeRefHash === hashStoreRef(token));
 
 beforeAll(() => { process.env.JWT_SECRET = "test-only-secret"; });
@@ -171,6 +184,156 @@ describe("a refund is final for its purchase", () => {
     playSays("t2", "ACTIVE");
     await app.verify("t2");
     expect(await entitlement("fam-1")).toMatchObject({ plan: "family" });
+  });
+});
+
+describe("a Google refund touches only the order it names (osra-security#230)", () => {
+  const later = () => new Promise((r) => setTimeout(r, 5));
+  const FIRST = "GPA.1";
+  const SECOND = "GPA.1..0";
+  const THIRD = "GPA.1..1";
+  const paid = async (order?: string) => {
+    const app = await start();
+    playSays("t1", "ACTIVE", { lineItems: items(order) });
+    await app.verify("t1");
+    await later();
+    return app;
+  };
+  const renewed = async (app: Awaited<ReturnType<typeof start>>, order: string) => {
+    playSays("t1", "ACTIVE", { lineItems: items(order) });
+    await later();
+    return app.push(event("t1", 2));
+  };
+
+  it("an earlier month: the running month and the next renewal keep the plan", async () => {
+    const app = await paid(SECOND);
+    expect((await app.push(refund("t1", FIRST))).statusCode).toBe(204);
+    expect(await entitlement("fam-1")).toMatchObject({ plan: "family", status: "active" });
+    await renewed(app, THIRD);
+    expect(await entitlement("fam-1")).toMatchObject({ plan: "family", status: "active" });
+  });
+
+  it("the running month: the plan ends and stays off, until a later month is paid", async () => {
+    const app = await paid(SECOND);
+    await app.push(refund("t1", SECOND));
+    await later();
+    await app.push(event("t1", 1));
+    expect((await app.verify("t1")).json()).toMatchObject({ state: "refunded" });
+    expect(await entitlement("fam-1")).toMatchObject({ plan: null, status: "ended" });
+    await renewed(app, THIRD);
+    expect(await entitlement("fam-1")).toMatchObject({ plan: "family", status: "active" });
+  });
+
+  it("the month the row knows, when the notice of the next payment was lost", async () => {
+    const app = await paid(FIRST);
+    playSays("t1", "ACTIVE", { lineItems: items(SECOND) });
+    await app.push(refund("t1", FIRST));
+    expect(await entitlement("fam-1")).toMatchObject({ plan: "family", status: "active" });
+    await later();
+    await app.push(refund("t1", SECOND));
+    expect(await entitlement("fam-1")).toMatchObject({ plan: null, status: "ended" });
+  });
+
+  it("the newest month, when the notice of its payment was lost", async () => {
+    const app = await paid(FIRST);
+    playSays("t1", "ACTIVE", { lineItems: items(SECOND) });
+    await app.push(refund("t1", SECOND));
+    expect(await entitlement("fam-1")).toMatchObject({ plan: null, status: "ended" });
+  });
+
+  it("an earlier month of a subscription that has ended by now: Play's state counts", async () => {
+    const app = await paid(SECOND);
+    playSays("t1", "EXPIRED", { lineItems: items(SECOND, PAST) });
+    await app.push(refund("t1", FIRST));
+    expect(row("t1")!.status).toBe("expired");
+    expect(await entitlement("fam-1")).toMatchObject({ plan: null });
+  });
+
+  it("an order refunded as an earlier one never gives the plan, even if Play names it later", async () => {
+    const app = await paid(FIRST);
+    await app.push(refund("t1", SECOND));
+    expect(await entitlement("fam-1")).toMatchObject({ plan: "family" });
+    await renewed(app, SECOND);
+    expect(await entitlement("fam-1")).toMatchObject({ plan: null, status: "ended" });
+  });
+
+  it("changes nothing while Play cannot be asked, and is not lost", async () => {
+    const app = await paid(SECOND);
+    play.t1 = new PlayUnavailable("verify_status_500");
+    expect((await app.push(refund("t1", SECOND))).statusCode).toBe(503);
+    const [kept] = tables.unanswered;
+    expect((await app.push(refund("t1", SECOND))).statusCode).toBe(503);
+    expect(tables.unanswered).toEqual([{ ...kept, tries: 2 }]);
+    expect(JSON.stringify(kept)).not.toContain(SECOND);
+    expect(await entitlement("fam-1")).toMatchObject({ plan: "family" });
+    playSays("t1", "ACTIVE", { lineItems: items(SECOND) });
+    expect((await app.push(refund("t1", SECOND))).statusCode).toBe(204);
+    expect(await entitlement("fam-1")).toMatchObject({ plan: null });
+    expect(tables.unanswered).toEqual([]);
+  });
+
+  it("an old message about an earlier month never undoes the refund of a later one", async () => {
+    const app = await paid(FIRST);
+    // The notice of the second payment got lost, then that payment is refunded.
+    playSays("t1", "ACTIVE", { lineItems: items(SECOND) });
+    await app.push(refund("t1", SECOND));
+    expect(row("t1")).toMatchObject({ status: "refunded", periodRefHash: hashStoreRef(SECOND), heldCoverage: Prisma.DbNull });
+    playSays("t1", "ACTIVE", { lineItems: items(FIRST) });
+    await app.push(event("t1", 2), Date.now() - 3_600_000);
+    expect(await entitlement("fam-1")).toMatchObject({ plan: null, status: "ended" });
+    await renewed(app, THIRD);
+    expect(await entitlement("fam-1")).toMatchObject({ plan: "family", status: "active" });
+  });
+
+  it("a month paid while Play was being asked stays, and Play is asked again", async () => {
+    const app = await paid(FIRST);
+    meanwhile = () => renewed(app, SECOND);
+    expect((await app.push(refund("t1", FIRST))).statusCode).toBe(503);
+    expect(log).toHaveBeenCalledWith("billing.rtdn.play_unavailable", expect.objectContaining({ reason: "overtaken" }));
+    expect(await entitlement("fam-1")).toMatchObject({ plan: "family", status: "active" });
+    expect((await app.push(refund("t1", FIRST))).statusCode).toBe(204);
+    expect(await entitlement("fam-1")).toMatchObject({ plan: "family", status: "active" });
+    expect(tables.unanswered).toEqual([]);
+  });
+
+  it("a purchase that a family binds at the same moment is not ended unasked", async () => {
+    const app = await paid(SECOND);
+    // Both reads before the refund ran just before the family was bound.
+    prismaMock.familyPurchase.findUnique.mockResolvedValueOnce(null).mockResolvedValueOnce(null);
+    expect((await app.push(refund("t1", FIRST))).statusCode).toBe(503);
+    expect(await entitlement("fam-1")).toMatchObject({ plan: "family", status: "active" });
+    expect((await app.push(refund("t1", FIRST))).statusCode).toBe(204);
+    expect(await entitlement("fam-1")).toMatchObject({ plan: "family", status: "active" });
+  });
+
+  it("logs neither the purchase nor the order", async () => {
+    const app = await paid(SECOND);
+    play.t1 = new PlayUnavailable("transport:GET /tokens/t1");
+    await app.push(refund("t1", SECOND));
+    expect(log).toHaveBeenCalledWith("billing.rtdn.play_unavailable", expect.objectContaining({ reason: "transport" }));
+    playSays("t1", "ACTIVE", { lineItems: items(SECOND) });
+    await app.push(refund("t1", SECOND));
+    expect(log).toHaveBeenCalledWith("billing.rtdn.refunded", expect.anything());
+    expect(JSON.stringify(log.mock.calls)).not.toMatch(/tokens|GPA/);
+  });
+
+  it.each([
+    ["the notice names no order", SECOND, undefined, undefined],
+    ["Play names no current order", undefined, SECOND, undefined],
+    ["neither names one", undefined, undefined, undefined],
+    ["Play no longer knows the purchase", SECOND, SECOND, new PurchaseRejected("verify_status_410")],
+  ])("ends the plan when %s", async (_name, current, named, error) => {
+    const app = await paid(current);
+    if (error) play.t1 = error;
+    expect((await app.push(refund("t1", named))).statusCode).toBe(204);
+    expect(await entitlement("fam-1")).toMatchObject({ plan: null, status: "ended" });
+  });
+
+  it("a later answer with an earlier end still counts, because Play always answers about now", async () => {
+    const app = await paid(FIRST);
+    playSays("t1", "EXPIRED", { lineItems: items(SECOND, PAST) });
+    await app.push(event("t1", 12));
+    expect(await entitlement("fam-1")).toMatchObject({ plan: null });
   });
 });
 
