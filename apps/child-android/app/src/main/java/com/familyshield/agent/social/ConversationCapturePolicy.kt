@@ -230,7 +230,8 @@ internal object ConversationCapturePolicy {
      * of the child ends at one line, and a received one ends before it. The time is compared with the time, not with the
      * tick: where a phone hides the tick, the child's own message would look shorter by it.
      *
-     * False when no ticked message with a measured time is on the screen, or when the ticked ones do not end together.
+     * False when no ticked message is on the screen, when the time of one of them was not measured, when they do not end
+     * together, or when they do not stand in the same list as [row].
      */
     private fun endsBeforeSentOnes(row: MessageRow, sent: List<MessageRow>, isRtl: Boolean): Boolean {
         val container = row.container ?: return false
@@ -238,25 +239,28 @@ internal object ConversationCapturePolicy {
         if (row.date == null) return false
         val startGap = if (isRtl) container.right - bubble.right else bubble.left - container.left
         if (startGap !in -container.width / 10..container.width / 5) return false
-        val lines = sent.mapNotNull { s -> s.date?.let { endGap(it, s.container, isRtl) } }
-        if (lines.isEmpty() || lines.max() - lines.min() > SAME_LINE_PER_MILLE) return false
-        val gap = endGap(bubble, container, isRtl) ?: return false
-        return gap >= lines.max() + CLEARLY_BEFORE_PER_MILLE
+        if (sent.isEmpty() || sent.any { it.date == null || it.container != container }) return false
+        val lines = sent.mapNotNull { it.date }.map { endGap(it, container, isRtl) }
+        // Compared in whole pixels: a share that is rounded first can pass a limit it does not reach.
+        fun perMille(limit: Int) = limit.toLong() * container.width
+        if ((lines.max() - lines.min()) * 1000L > perMille(SAME_LINE_PER_MILLE)) return false
+        return (endGap(bubble, container, isRtl) - lines.max()) * 1000L >= perMille(CLEARLY_BEFORE_PER_MILLE)
     }
 
-    /** How far [span] ends before the child's side of [container], in thousandths of its width. */
-    private fun endGap(span: Span, container: Span?, isRtl: Boolean): Int? {
-        if (container == null) return null
-        val gap = if (isRtl) span.left - container.left else container.right - span.right
-        return (gap.toLong() * 1000 / container.width).toInt()
-    }
+    /** How far [span] ends before the child's side of [container], in pixels. */
+    private fun endGap(span: Span, container: Span, isRtl: Boolean): Int =
+        if (isRtl) span.left - container.left else container.right - span.right
 
-    /** The child's own messages end within this distance of each other. Measured on one Redmi: at the same place (#1708). */
+    /**
+     * In thousandths of the list's width: the child's own messages end within this distance of each other. Measured on
+     * one Redmi: at the same place (#1708).
+     */
     private const val SAME_LINE_PER_MILLE = 20
 
     /**
-     * A received message ends at least this far before them. Measured on one Redmi: 56 for a text of three full lines
-     * (#1708). On a much wider screen the distance is a smaller part of the width, and the message stays unknown.
+     * In thousandths of the list's width: a received message ends at least this far before them. Measured on one Redmi:
+     * 56 for a text of three full lines (#1708). On a much wider screen the distance is a smaller part of the width, and
+     * the message stays unknown.
      */
     private const val CLEARLY_BEFORE_PER_MILLE = 40
 

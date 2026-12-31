@@ -456,6 +456,47 @@ class ConversationCapturePolicyTest {
         assertEquals("its time was not measured", Direction.UNKNOWN, first(noTime, out))
     }
 
+    /** Codex on #2644. Mutant: leave out a sent one whose time was not measured, and go by the others. */
+    @Test
+    fun `one sent message without a measured time leaves a long message unknown`() {
+        for (rtl in listOf(false, true)) {
+            val long = drawn("long in", 45, 830, 740..830, rtl = rtl)
+            val out = drawn("out", 170, 950, 790..880, tick = 890..950, rtl = rtl)
+            val noTime = drawn("no time", 170, 950, 790..880, tick = 890..950, rtl = rtl)
+                .map { if (it.viewIdResourceName.endsWith("date")) it.copy(boundsLeft = null, boundsRight = null) else it }
+            assertEquals(listOf(Direction.INBOUND, Direction.OUTBOUND), directions(long, out))
+            assertEquals(listOf(Direction.UNKNOWN, Direction.OUTBOUND, Direction.OUTBOUND), directions(long, out, noTime))
+        }
+    }
+
+    /** Codex on #2644: 40 thousandths of 1080 are 43.2, and 20 are 21.6. Mutant: round the shares before they are compared. */
+    @Test
+    fun `the two limits are not rounded`() {
+        fun at(text: String, left: Int, right: Int, time: IntRange, tick: IntRange? = null, rtl: Boolean): List<ConversationCapturePolicy.VisibleNode> {
+            fun side(edge: Int) = if (rtl) 1080 - edge else edge
+            return drawn(text, 0, 1, 0..1, tick?.let { 0..1 }).map {
+                val span = when {
+                    it.viewIdResourceName.endsWith("date") -> time
+                    it.viewIdResourceName.endsWith("status") -> tick!!
+                    else -> left..right
+                }
+                it.copy(
+                    boundsLeft = minOf(side(span.first), side(span.last)), boundsRight = maxOf(side(span.first), side(span.last)),
+                    rowBoundsLeft = 0, rowBoundsRight = 1080,
+                )
+            }
+        }
+        for (rtl in listOf(false, true)) {
+            val sent = at("sent", 183, 1012, 834..957, 957..1012, rtl)
+            fun received(end: Int) = at("received", 79, end, end - 123..end, null, rtl)
+            assertEquals("43 before, rtl=$rtl", Direction.UNKNOWN, directions(received(914), sent)?.first())
+            assertEquals("44 before, rtl=$rtl", Direction.INBOUND, directions(received(913), sent)?.first())
+            fun other(end: Int) = at("other", 183, 1012, end - 123..end, end..1012, rtl)
+            assertEquals("21 apart, rtl=$rtl", Direction.INBOUND, directions(received(880), sent, other(936))?.first())
+            assertEquals("22 apart, rtl=$rtl", Direction.UNKNOWN, directions(received(870), sent, other(935))?.first())
+        }
+    }
+
     @Test
     fun `partial rows keep scoring but have no staged direction`() {
         val nodes = listOf(header(), row()) + bubble("unverified").let { listOf(it) }
