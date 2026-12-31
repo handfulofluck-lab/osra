@@ -1,4 +1,5 @@
 import { execFile } from "node:child_process";
+import { createHash } from "node:crypto";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
@@ -35,6 +36,7 @@ vi.mock("../src/realtime/gateway.js", async (original) => ({ ...(await original<
 const { prisma } = await import("../src/db.js");
 const { grantEntitlement, revokeEntitlement } = await import("../src/lib/entitlement.js");
 const { massPauseLimit, runServicePause, startServicePauseScheduler, stopServicePauseScheduler } = await import("../src/jobs/servicePause.js");
+const { holdOf } = await import("../src/lib/servicePause.js");
 const { servicePauseCommand } = await import("../src/ops/service-pause-cli.js");
 
 const describeDatabase = databaseUrl ? describe.sequential : describe.skip;
@@ -498,6 +500,168 @@ describeDatabase("pausing protection when a payment failed (real Postgres)", () 
       await over(id);
       await run();
       expect([mails.length, (await pauseOf(id))!.pausesAt]).toEqual([1, null]);
+    });
+  });
+
+  describe("a free trial that ends (#2484)", () => {
+    /** Friday 15 January, noon in Dubai. The pause is on Saturday at ten. */
+    const END = Date.parse("2027-01-15T08:00:00Z");
+    const SATURDAY_TEN = Date.parse("2027-01-16T06:00:00Z");
+    const trial = (familyId: string, end = END) => prisma.familyPurchase.create({
+      data: {
+        familyId, source: "trial", productId: "trial", storeRefHash: createHash("sha256").update(`trial:${familyId}`).digest("hex"), status: "active",
+        periodStartedAt: new Date(end - 14 * DAY), expiresAt: new Date(end), autoRenews: false, lastVerifiedAt: new Date(end - 14 * DAY), cause: "trial",
+      },
+    });
+    /** What a purchase does to a running trial in `entitlement.ts`. */
+    const replaced = (familyId: string) => prisma.familyPurchase.updateMany({ where: { familyId, source: "trial" }, data: { status: "superseded", endedAt: now } });
+    const subscribes = async (id: string) => { await replaced(id); await paid(id); };
+
+    // Mutants: warn on the first day; wait for a store's word; warn once only; call it a plan and say "resubscribe".
+    it("is quiet for the first week, warns twice in the words of a trial, and pauses the morning after the end", async () => {
+      const id = await family(["owner", "co-parent"]);
+      await trial(id);
+      await runAt(END - 14 * DAY + MIN);
+      await runAt(END - 7 * DAY - MIN);
+      expect([mails, await pauseOf(id)]).toEqual([[], null]);
+
+      await runAt(END - 7 * DAY);
+      expect(mails.map((mail) => mail.subject)).toEqual([expect.stringContaining("Your free trial is ending"), expect.stringContaining("Your free trial is ending")]);
+      expect(plain(0)).toContain("Your free trial ends on 15 Jan 2027, 12:00 (Asia/Dubai). Protection stops on 16 Jan 2027, 10:00 (Asia/Dubai).");
+      expect([plain(0), plain(1)]).toEqual([
+        expect.stringContaining("Nothing is charged automatically. Subscribe in the OSRA app"), expect.stringContaining("Ask the family owner to subscribe"),
+      ]);
+      expect([plain(0), plain(1)].join()).not.toMatch(/resubscribe|family plan (ends|has ended)/i);
+      await runAt(END - 3 * DAY);
+      expect(mails).toHaveLength(2);
+
+      await runAt(SATURDAY_TEN - 54 * HOUR);
+      expect([mails.length, mails[2].subject]).toEqual([4, expect.stringContaining("Protection will stop soon")]);
+      expect(pushed.mock.calls.map(([, alert]: unknown[]) => alert)).toMatchObject([
+        { title: "Your free trial is ending", metadata: { type: "trial_ending" } }, { title: "Protection will stop soon", metadata: { type: "stop_announced" } },
+      ]);
+      await runAt(END + MIN);
+      expect(await stateOf(id)).toBe("running");
+      await runAt(SATURDAY_TEN);
+      expect([await stateOf(id), mails.length, asked]).toEqual(["paused", 4, []]);
+    });
+
+    it("that ended long ago still gives every parent 48 hours, and says that it has ended", async () => {
+      const id = await family();
+      await trial(id, MONDAY - 30 * DAY);
+      await run();
+      expect(plain(0)).toContain("Your free trial has ended. Protection stops on 7 Jan 2027, 10:00 (Asia/Dubai).");
+      expect(await pauseOf(id)).toMatchObject({ reminded: true, pausesAt: new Date(THURSDAY_TEN) });
+      await runAt(THURSDAY_TEN);
+      expect(await stateOf(id)).toBe("paused");
+    });
+
+    it("does not touch a family that subscribed on the first day, in the last days, or that has a grant", async () => {
+      const [first, last, granted] = [await family(), await family(), await family()];
+      for (const id of [first, last, granted]) await trial(id);
+      now = new Date(END - 14 * DAY + HOUR);
+      await subscribes(first);
+      await bought(granted, "active", { source: "grant", autoRenews: false, storeRef: `g-${granted}`, expiresAt: new Date(END + 60 * DAY).toISOString() });
+      await runAt(END - 2 * DAY);
+      expect(mails).toHaveLength(1);
+      await subscribes(last);
+      expect(await pauseOf(last)).toMatchObject({ pausesAt: null, state: "running" });
+      await runAt(SATURDAY_TEN);
+      await runAt(SATURDAY_TEN + DAY);
+      expect([await stateOf(first), await stateOf(last), await stateOf(granted), mails.length]).toEqual(["running", "running", "running", 1]);
+    });
+
+    it("starts protection again when the family subscribes after the pause, and a later end of that plan is a plan's end", async () => {
+      const id = await family();
+      await trial(id, MONDAY - DAY);
+      await run();
+      await runAt(THURSDAY_TEN);
+      expect(await stateOf(id)).toBe("paused");
+      now = new Date(THURSDAY_TEN + HOUR);
+      await paid(id);
+      expect(await stateOf(id)).toBe("running");
+      now = new Date(THURSDAY_TEN + 30 * DAY);
+      await revokeEntitlement({
+        familyId: id, source: "google_play", productId: "family.monthly", expiresAt: new Date(now.getTime() - MIN).toISOString(), autoRenews: false,
+        storeRef: `token-${id}`, effectiveAt: now.toISOString(), cause: "test", state: "expired",
+      });
+      mails = [];
+      await run();
+      expect(plain(0)).toContain("Your family plan has ended.");
+    });
+
+    // Mutants: pause without asking about it; take no answer for a no.
+    it("asks the store about a payment that has not cleared before it pauses, and without an answer pauses nobody", async () => {
+      const [cleared, silent, never] = [await family(), await family(), await family()];
+      for (const id of [cleared, silent, never]) { await trial(id, MONDAY - DAY); await bought(id, "pending"); }
+      await run();
+      expect(mails).toHaveLength(3);
+      const answers: Record<string, Partial<VerifiedPurchase> | Error> = {
+        [`token-${cleared}`]: { state: "active", expiryTime: new Date(THURSDAY_TEN + 30 * DAY).toISOString() },
+        [`token-${silent}`]: new PlayUnavailable("verify_status_503"), [`token-${never}`]: { state: "pending" },
+      };
+      const store: PlayClient = { ...play, verifySubscription: async (token) => { says = answers[token]; return play.verifySubscription(token); } };
+      await runAt(THURSDAY_TEN, { stores: { google_play: store } });
+      expect([await stateOf(cleared), await stateOf(silent), await stateOf(never)]).toEqual(["running", "running", "paused"]);
+      expect(names()).toContain("service_pause.not_confirmed");
+    });
+
+    // Mutants: count the trials that are due, that are paused, or that subscribed after their pause.
+    it("does not count in the stop for many families at once, and doesn't hide one either", async () => {
+      const trials = [];
+      for (let i = 0; i < 7; i++) { trials.push(await family()); await trial(trials[i], MONDAY - DAY); }
+      await run();
+      await runAt(THURSDAY_TEN);
+      expect(await prisma.servicePause.count({ where: { state: "paused" } })).toBe(7);
+      await prisma.familyPurchase.updateMany({ data: { createdAt: new Date(MONDAY - 14 * DAY) } });
+      now = new Date(THURSDAY_TEN + HOUR);
+      for (const id of trials.slice(0, 6)) await paid(id);
+      await prisma.familyPurchase.updateMany({ where: { source: "google_play" }, data: { createdAt: now } });
+
+      const payers = [];
+      now = new Date(MONDAY + HOUR);
+      for (let i = 0; i < 5; i++) payers.push(await heldFamily(["owner"], "Europe/Berlin"));
+      await prisma.familyPurchase.updateMany({ where: { familyId: { in: payers } }, data: { createdAt: new Date(MONDAY - 30 * DAY) } });
+      await run();
+      const berlinTen = THURSDAY_TEN + 3 * HOUR;
+      await runAt(berlinTen);
+      for (const id of payers) expect(await stateOf(id)).toBe("paused");
+      expect(names()).not.toContain("service_pause.stopped");
+
+      now = new Date(MONDAY + 2 * HOUR);
+      const sixth = await heldFamily(["owner"], "Europe/London");
+      await prisma.familyPurchase.updateMany({ where: { familyId: sixth }, data: { createdAt: new Date(MONDAY - 30 * DAY) } });
+      await run();
+      await runAt(THURSDAY_TEN + 4 * HOUR);
+      expect([await stateOf(sixth), events.at(-1)]).toEqual(["running", ["service_pause.stopped", expect.objectContaining({ wouldPause: 6 })]]);
+    });
+
+    it("rests on what ended last: the trial's own end, or the plan that replaced the trial", () => {
+      // Mutants: date a trial by the day it began; let a trial that a purchase ended count as one that ran out.
+      const row = (over: Record<string, unknown>) => ({
+        source: "google_play" as const, status: "expired" as const, storeRefHash: "x", autoRenews: false, expiresAt: null, endedAt: null, lastVerifiedAt: now, ...over,
+      });
+      const free = (over: Record<string, unknown> = {}) => row({ source: "trial", status: "active", expiresAt: new Date(MONDAY - DAY), lastVerifiedAt: new Date(MONDAY - 15 * DAY), ...over });
+
+      // A late notice about a purchase that was over before the trial was.
+      const old = row({ endedAt: new Date(MONDAY - 3 * DAY) });
+      expect(holdOf([old, free()], new Date(MONDAY))).toMatchObject({ row: { source: "trial" }, endsAt: new Date(MONDAY - DAY) });
+
+      // Bought on day 5, refunded on day 6: the days the trial had left are gone.
+      const refunded = row({ status: "refunded", endedAt: new Date(MONDAY - 2 * DAY) });
+      const replacedOne = free({ status: "superseded", expiresAt: new Date(MONDAY + 8 * DAY), endedAt: new Date(MONDAY - 3 * DAY) });
+      expect(holdOf([refunded, replacedOne], new Date(MONDAY))).toMatchObject({ row: { source: "google_play" }, endsAt: new Date(MONDAY - 2 * DAY) });
+    });
+
+    it("the team can end that pause, and the same trial does not bring it back", async () => {
+      const id = await family();
+      await trial(id, MONDAY - DAY);
+      await run();
+      await runAt(THURSDAY_TEN);
+      await servicePauseCommand(["--resume", id], now);
+      expect(await stateOf(id)).toBe("running");
+      await runAt(THURSDAY_TEN + DAY);
+      expect(await pauseOf(id)).toMatchObject({ state: "running", pausesAt: null });
     });
   });
 

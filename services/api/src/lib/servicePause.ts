@@ -1,7 +1,7 @@
 /**
  * #2024: the server's word on whether a family's protection is paused because a payment failed or its plan ended. This
- * module alone changes it. A pause needs the store's own statement that a subscription is on hold, paused or over. A
- * date that passed, an answer that is missing or a store that is down never leads to one.
+ * module alone changes it. A pause needs the store's own statement that a subscription is on hold, paused or over, or
+ * the end of OSRA's own free trial (#2484). Any other date that passed, an answer that is missing or a store that is down never leads to one.
  */
 import type { FamilyPurchase, Prisma, ServicePause } from "@prisma/client";
 import { prisma } from "../db.js";
@@ -29,6 +29,12 @@ function keepsRunning(row: Purchase, now: Date): boolean {
   if (row.status !== "active" && row.status !== "grace") return false;
   return !withoutStore(row.source) || (row.expiresAt !== null && now < row.expiresAt);
 }
+
+/** #2484: a trial that no purchase ended. Asked only once nothing protects the family any more, so its days are over. */
+const trialRanOut = (row: Purchase): boolean => row.source === "trial" && row.status === "active" && row.expiresAt !== null;
+
+/** The first warning about a trial comes this long before its end, the same as in the parents' app. */
+export const TRIAL_WARNING_MS = 7 * 24 * 60 * 60_000;
 
 /** Karim's switch. With it off every family is running, whatever a row says. */
 export const servicePauseEnabled = (env: NodeJS.ProcessEnv = process.env): boolean => env.PLAN_PAUSE_ENABLED === "true";
@@ -70,8 +76,9 @@ export function holdOf<T extends Purchase>(rows: T[], now: Date): Hold<T> | null
   // One that a payment can still save comes first: the parent has to repair it, not buy a second one.
   const held = latest(bought.filter((row) => row.status === "on_hold" || row.status === "paused"), (row) => row.lastVerifiedAt);
   if (held) return { row: held, reason: held.status === "paused" ? "store_paused" : "payment", endsAt: null };
-  const over = latest(bought.filter((row) => OVER.includes(row.status)), endOf);
-  return over ? { row: over, reason: "ended", endsAt: endOf(over) } : null;
+  const end = (row: T): Date => (trialRanOut(row) ? row.expiresAt! : endOf(row));
+  const over = latest(bought.filter((row) => OVER.includes(row.status) || trialRanOut(row)), end);
+  return over ? { row: over, reason: "ended", endsAt: end(over) } : null;
 }
 
 /** A plan that is still on and that the store will not renew, when nothing else keeps the family protected after it. */
@@ -79,7 +86,9 @@ export function endingOf<T extends Purchase>(rows: T[], now: Date): Hold<T> | nu
   const keepers = rows.filter((row) => keepsRunning(row, now));
   if (keepers.some((row) => row.source === "grant" || row.status !== "active" || row.autoRenews || !row.expiresAt)) return null;
   const last = latest(keepers, (row) => row.expiresAt!);
-  return last ? { row: last, reason: "ended", endsAt: last.expiresAt } : null;
+  // Every trial ends, so saying it on the first day would warn nobody.
+  if (!last || (last.source === "trial" && last.expiresAt!.getTime() - now.getTime() > TRIAL_WARNING_MS)) return null;
+  return { row: last, reason: "ended", endsAt: last.expiresAt };
 }
 
 const NO_PLAN = { pausesAt: null, warnedAt: null, source: null, storeRefHash: null, reason: null, reminded: false };

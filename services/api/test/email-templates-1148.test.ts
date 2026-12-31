@@ -113,6 +113,17 @@ function renderAllTemplates(locale: Locale): Array<{ name: string; msg: EmailMes
         locale,
       ),
     },
+    ...[new Date("2027-01-11T09:00:00.000Z"), null].flatMap((endsAt) => [true, false].map((owner) => ({
+      name: `pauseWarningEmail (free trial, ${endsAt ? "before" : "after"} the end, ${owner ? "owner" : "co-parent"})`,
+      msg: pauseWarningEmail(
+        "p@example.invalid",
+        {
+          pausesAt: new Date("2027-01-12T06:00:00.000Z"), timeZone: "Asia/Dubai", store: "google_play", reason: "ended", trial: true, reminder: !endsAt,
+          endsAt, platforms: ["android"], owner, offline: [], withSos: ["Tab A9"],
+        },
+        locale,
+      ),
+    }))),
     { name: "phoneChangedEmail", msg: phoneChangedEmail("p@example.invalid", { maskedNewPhone: "***45" }, locale) },
     {
       name: "childDeletedEmail",

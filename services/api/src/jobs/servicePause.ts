@@ -10,7 +10,7 @@ import { serializable } from "../lib/entitlement.js";
 import { nextEnforcementAt } from "../lib/planGate.js";
 import { notifyParentsOfAlert } from "../lib/push/notify.js";
 import { announceService } from "../lib/pausedDevices.js";
-import { beginPause, endingOf, holdOf, OVER, planPause, resumeService, servicePauseEnabled, type Hold, type PauseReason } from "../lib/servicePause.js";
+import { beginPause, endingOf, holdOf, OVER, planPause, resumeService, servicePauseEnabled, TRIAL_WARNING_MS, WITHOUT_STORE, type Hold, type PauseReason } from "../lib/servicePause.js";
 import { askAgain, recheckStoresFromEnv, type RecheckStores } from "./billingRecheck.js";
 
 /**
@@ -22,6 +22,7 @@ import { askAgain, recheckStoresFromEnv, type RecheckStores } from "./billingRec
  * 1. The store says "on hold", "paused" or "over", and no other plan covers the family: a time is set and the parents are
  *    warned. A plan that will not renew is announced while it is still on, and once more 48 hours before.
  * 2. At that time the store is asked once more. Without an answer nothing is paused.
+ *    A free trial (#2484) has no store: its own date ends it. Only a payment that has not cleared yet is asked about.
  * 3. A payment ends the pause at once, in `entitlement.ts`, not here.
  */
 
@@ -41,6 +42,8 @@ const EARLY_MS = DAY_MS;
 export const massPauseLimit = (payingFamilies: number): number => Math.max(5, payingFamilies * 0.02);
 /** A pause begins during this hour of the family's day. If the server was down then, it waits for the next day. */
 const PAUSE_HOUR = 10;
+
+const FROM_STORE = { source: { notIn: [...WITHOUT_STORE] } };
 
 type Log = (event: string, fields?: Record<string, unknown>) => void;
 const logLine: Log = (event, fields) => console.log(JSON.stringify({ event, ...fields }));
@@ -87,7 +90,7 @@ async function pauseFamilies(run: Run): Promise<void> {
   }
   const [held, planned] = await Promise.all([
     prisma.familyPurchase.findMany({
-      where: { source: { not: "grant" }, OR: [{ status: { in: ["on_hold", "paused", ...OVER] } }, { status: "active", autoRenews: false }], family: { NOT: { servicePause: { state: "paused" } } } },
+      where: { source: { not: "grant" }, OR: [{ status: { in: ["on_hold", "paused", ...OVER] } }, { status: "active", autoRenews: false, NOT: { source: "trial", expiresAt: { gt: new Date(run.clock().getTime() + TRIAL_WARNING_MS) } } }], family: { NOT: { servicePause: { state: "paused" } } } },
       select: { familyId: true }, distinct: ["familyId"],
     }),
     prisma.servicePause.findMany({ where: { pausesAt: { not: null } }, select: { familyId: true } }),
@@ -108,11 +111,16 @@ async function pauseFamilies(run: Run): Promise<void> {
   const released = control.releasedAt ?? new Date(0);
   const day = new Date(Math.max(now.getTime() - DAY_MS, released.getTime()));
   const [begun, paying] = await Promise.all([
-    prisma.servicePause.count({ where: { lastPausedAt: { gt: day } } }),
-    prisma.familyPurchase.findMany({ where: { status: { in: ["active", "grace", "on_hold", "paused"] }, source: { notIn: [...WITHOUT_STORE] } }, select: { familyId: true }, distinct: ["familyId"] }),
+    prisma.servicePause.findMany({
+      where: { lastPausedAt: { gt: day } },
+      select: { lastPausedAt: true, family: { select: { purchases: { where: FROM_STORE, select: { createdAt: true } } } } },
+    }),
+    prisma.familyPurchase.findMany({ where: { status: { in: ["active", "grace", "on_hold", "paused"] }, ...FROM_STORE }, select: { familyId: true }, distinct: ["familyId"] }),
   ]);
   // A person has looked at the ones that were due when the job was released.
-  const wouldPause = begun + due.filter(({ pause }) => pause.pausesAt! > released).length;
+  // Trials end every day by themselves, so they are no sign of a fault. A family that bought only after its pause was one.
+  const paidBefore = begun.filter(({ lastPausedAt, family }) => family.purchases.some((row) => row.createdAt <= lastPausedAt!));
+  const wouldPause = paidBefore.length + due.filter(({ pause, hold }) => hold.row.source !== "trial" && pause.pausesAt! > released).length;
   if (wouldPause > massPauseLimit(paying.length)) {
     await prisma.pauseControl.update({ where: { id: 1 }, data: { stoppedAt: now } });
     run.log("service_pause.stopped", { since: now.toISOString(), wouldPause, paying: paying.length });
@@ -121,7 +129,8 @@ async function pauseFamilies(run: Run): Promise<void> {
   for (const { pause, hold } of due) {
     const { familyId } = pause;
     try {
-      await askAgain(run.stores, hold.row, run.clock(), run.log);
+      const ask = hold.row.source === "trial" ? await prisma.familyPurchase.findMany({ where: { familyId, status: "pending" } }) : [hold.row];
+      for (const row of ask) await askAgain(run.stores, row, run.clock(), run.log);
       if (!(await serializable((tx) => beginPause(tx, pause, run.clock())))) continue;
       run.log("service_pause.began", { familyId, version: pause.version + 1 });
       await announceService(familyId);
@@ -189,8 +198,9 @@ async function warn(run: Run, pause: ServicePause, hold: Hold<FamilyPurchase>, f
     store: hold.row.source === "app_store" ? ("app_store" as const) : ("google_play" as const),
     reason: hold.reason,
     reminder: pause.reminded,
-    // Null once the store has said that it is over.
-    endsAt: hold.row.status === "active" ? hold.endsAt : null,
+    trial: hold.row.source === "trial",
+    // Null once it is over.
+    endsAt: hold.row.status === "active" && hold.endsAt && hold.endsAt > run.clock() ? hold.endsAt : null,
     platforms: [...new Set(devices.map((device) => device.platform))],
     offline: devices.filter(offline).map((device) => ({
       name: deviceDisplayName(device), since: device.lastSeen, opensWithPin: OPENS_WITH_PIN.has(device.platform),
@@ -225,7 +235,7 @@ async function warn(run: Run, pause: ServicePause, hold: Hold<FamilyPurchase>, f
 }
 
 /** Once for each announced time, whatever the parents chose for other notifications: it is about losing protection. */
-async function push(pause: ServicePause, { pausesAt, reason }: { pausesAt: Date; reason: PauseReason }): Promise<void> {
+async function push(pause: ServicePause, { pausesAt, reason, trial }: { pausesAt: Date; reason: PauseReason; trial: boolean }): Promise<void> {
   const body = {
     payment: "The last payment didn't go through. Open the family plan to see when protection pauses.",
     store_paused: "The family's subscription is paused in the store. Open the family plan to see when protection pauses.",
@@ -237,10 +247,10 @@ async function push(pause: ServicePause, { pausesAt, reason }: { pausesAt: Date;
     severity: "critical",
     category: "service_pause",
     // For an app that does not know this category yet. The Parent app's own words come with its part of #2024.
-    title: reason !== "ended" ? "Protection will pause soon" : pause.reminded ? "Protection will stop soon" : "Your family plan is ending",
+    title: reason !== "ended" ? "Protection will pause soon" : pause.reminded ? "Protection will stop soon" : trial ? "Your free trial is ending" : "Your family plan is ending",
     body,
     // The Parent app picks its own words by the type.
-    metadata: { type: reason !== "ended" ? "pause_announced" : pause.reminded ? "stop_announced" : "plan_ending", pausesAt: pausesAt.toISOString() },
+    metadata: { type: reason !== "ended" ? "pause_announced" : pause.reminded ? "stop_announced" : trial ? "trial_ending" : "plan_ending", pausesAt: pausesAt.toISOString() },
     dedupeKey: `service-pause:${pause.familyId}:${pausesAt.toISOString()}:${reason}:${pause.reminded}`,
     skipPush: true,
   });
