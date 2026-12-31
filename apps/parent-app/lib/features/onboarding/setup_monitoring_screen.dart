@@ -472,7 +472,7 @@ class _SetupMonitoringScreenState extends ConsumerState<SetupMonitoringScreen>
   }
 
   void _backToPair() {
-    ref.read(onboardingProvider.notifier).backToPairing();
+    ref.read(onboardingProvider.notifier).backToPairing(childId: _resolveChildId(watch: false));
     GoRouter.maybeOf(context)?.go('/setup/pair');
   }
 
