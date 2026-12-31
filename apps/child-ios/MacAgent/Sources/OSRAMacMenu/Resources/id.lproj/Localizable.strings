@@ -2,6 +2,7 @@
 "menu_name" = "OSRA Kids";
 "sos_need_help" = "Butuh bantuan sekarang?";
 "sos_button" = "SOS";
+"sos_send_row" = "Kirim SOS ke orang tuaku";
 "sos_sending" = "Mengirim SOS dalam %@…";
 "sos_stay_calm" = "Tetap tenang — tekan Batal jika tidak sengaja.";
 "sos_cancel" = "Batal";

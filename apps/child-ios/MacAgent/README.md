@@ -183,6 +183,9 @@ account on this Mac. The daemon claims the code, waits for the parent's Allow, a
 
 - It proposes the standard account that is on the screen, or the only one there is. An administrator can be chosen; the
   window then says what that means.
+- On a Mac that surely belongs to no family the menu shows "Pair this device" and advice for a child in danger, and no
+  SOS, which nobody would get. Surely: no ids of a pairing, and the keychain answered that it holds no secret of one.
+  In every doubt, and while an SOS is under way, the SOS is there; after the pairing it is back within two seconds.
 - The daemon never pairs a Mac that is paired. Pairing it with another family needs the parent app, or `unpair` as root.
 - After the pairing the menu leaves every account but the child's.
 - There is no parent PIN: nothing in the menu is the parent's. The parent holds the administrator's password.
@@ -191,6 +194,7 @@ account on this Mac. The daemon claims the code, waits for the parent's Allow, a
 |---|---|
 | Install in the parent's account | the window opens; the child's account is chosen |
 | Enter the code, press the button, tap Allow | "Waiting…", then "Paired" and where to set the rules; the menu leaves the parent's account within half a minute after the window is closed |
+| Open the menu before the pairing, and again after it without a new start | first "Pair this device" with the advice and no SOS, then "Send SOS to my parents" |
 | Log in as the child | the OSRA menu is there and no window opens |
 | Tap Deny instead; use an old code; turn the network off | each says its own reason and takes a new code |
 | Remove the Mac in the parent app | at the next start of the menu the window is back |

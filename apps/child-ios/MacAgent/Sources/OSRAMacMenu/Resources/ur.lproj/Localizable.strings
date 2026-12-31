@@ -3,6 +3,7 @@
 "menu_name" = "OSRA Kids";
 "sos_need_help" = "کیا آپ کو ابھی مدد کی ضرورت ہے؟";
 "sos_button" = "SOS";
+"sos_send_row" = "میرے والدین کو SOS بھیجیں";
 "sos_sending" = "⁨%@⁩ میں SOS بھیجا جا رہا ہے…";
 "sos_stay_calm" = "پرسکون رہیں — اگر یہ غلطی سے ہو گیا ہو تو منسوخ کریں دبائیں۔";
 "sos_cancel" = "منسوخ کریں";

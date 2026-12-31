@@ -3,6 +3,7 @@
 "menu_name" = "OSRA Kids";
 "sos_need_help" = "Şu anda yardıma mı ihtiyacın var?";
 "sos_button" = "SOS";
+"sos_send_row" = "Ebeveynlerime SOS gönder";
 "sos_sending" = "%@ saniye içinde SOS gönderiliyor…";
 "sos_stay_calm" = "Sakin ol — yanlışlıkla olduysa İptal’e bas.";
 "sos_cancel" = "İptal";

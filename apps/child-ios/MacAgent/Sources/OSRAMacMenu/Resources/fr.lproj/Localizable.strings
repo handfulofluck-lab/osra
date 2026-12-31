@@ -2,6 +2,7 @@
 "menu_name" = "OSRA Kids";
 "sos_need_help" = "Besoin d’aide maintenant ?";
 "sos_button" = "SOS";
+"sos_send_row" = "Envoyer SOS à mes parents";
 "sos_sending" = "Envoi du SOS dans %@…";
 "sos_stay_calm" = "Restez calme — appuyez sur Annuler si c’était accidentel.";
 "sos_cancel" = "Annuler";

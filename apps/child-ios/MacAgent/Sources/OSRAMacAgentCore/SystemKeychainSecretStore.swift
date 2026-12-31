@@ -74,6 +74,15 @@ public struct SystemKeychainSecretStore: SecretStore {
         return String(data: data, encoding: .utf8)
     }
 
+    /// True only when the keychain answered that neither secret of a pairing is there. One that can't be read is not
+    /// empty.
+    public func isSurelyEmpty() -> Bool {
+        guard let keychain else { return false }
+        return ["agent.deviceToken", "agent.hmacSecret"].allSatisfy {
+            SecItemCopyMatching(search($0, in: keychain) as CFDictionary, nil) == errSecItemNotFound
+        }
+    }
+
     @discardableResult
     public func write(_ value: String, for account: String) -> Bool {
         guard let keychain else { return false }
