@@ -8051,4 +8051,88 @@ class AppLocalizationsAr extends AppLocalizations {
   String deleteAccountStillBilled(String store) {
     return 'حذف حسابك لا يلغي اشتراكك. ألغِه أولًا من $store، وإلا فسيستمر خصم المبالغ منك.';
   }
+
+  @override
+  String trialSignupTitle(int days) {
+    String _temp0 = intl.Intl.pluralLogic(
+      days,
+      locale: localeName,
+      other: '$days يوم مجانًا',
+      many: '$days يومًا مجانًا',
+      few: '$days أيام مجانًا',
+      two: 'يومان مجانًا',
+      one: 'يوم واحد مجانًا',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get trialSignupStart =>
+      'تبدأ الأيام المجانية عندما تؤكد بريدك الإلكتروني. لا تحتاج إلى طريقة دفع، ولن يُخصم أي مبلغ تلقائيًا. يمكنك الاشتراك في أي وقت.';
+
+  @override
+  String trialSignupPrice(String month, String year) {
+    return 'بعد الأيام المجانية، سعر الاشتراك $month في الشهر أو $year في السنة.';
+  }
+
+  @override
+  String trialSignupPriceLater(String store) {
+    return 'يعرض لك $store السعر قبل أن تشترك.';
+  }
+
+  @override
+  String get trialSignupEnd =>
+      'إذا لم تشترك، فستتوقف الخدمة مؤقتًا بعد الأيام المجانية ولن تعود أجهزة أطفالك محمية.';
+
+  @override
+  String get trialActive => 'الفترة المجانية جارية.';
+
+  @override
+  String trialDaysLeft(int days, String date) {
+    String _temp0 = intl.Intl.pluralLogic(
+      days,
+      locale: localeName,
+      other: 'بقي $days يوم. تنتهي الفترة المجانية في $date.',
+      many: 'بقي $days يومًا. تنتهي الفترة المجانية في $date.',
+      few: 'بقيت $days أيام. تنتهي الفترة المجانية في $date.',
+      two: 'بقي يومان. تنتهي الفترة المجانية في $date.',
+      one: 'بقي يوم واحد. تنتهي الفترة المجانية في $date.',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get trialNoCharge =>
+      'لن يُخصم أي مبلغ تلقائيًا. من دون اشتراك، تتوقف الخدمة مؤقتًا بعد الفترة المجانية ولن تعود أجهزة أطفالك محمية.';
+
+  @override
+  String trialLostDays(int days) {
+    String _temp0 = intl.Intl.pluralLogic(
+      days,
+      locale: localeName,
+      other: 'إذا اشتركت الآن، فستدفع اليوم وتخسر $days يوم مجاني متبقٍ.',
+      many: 'إذا اشتركت الآن، فستدفع اليوم وتخسر $days يومًا مجانيًا متبقيًا.',
+      few: 'إذا اشتركت الآن، فستدفع اليوم وتخسر $days أيام مجانية متبقية.',
+      two: 'إذا اشتركت الآن، فستدفع اليوم وتخسر اليومين المجانيين المتبقيين.',
+      one: 'إذا اشتركت الآن، فستدفع اليوم وتخسر يومك المجاني الأخير.',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String trialEnding(String date) {
+    return 'تنتهي الفترة المجانية في $date. من دون اشتراك، لن تعود أجهزة أطفالك محمية بعد ذلك.';
+  }
+
+  @override
+  String get trialEnded =>
+      'انتهت الفترة المجانية. يلزم اشتراك لحماية أجهزة أطفالك.';
+
+  @override
+  String get pairNeedsPlan => 'لربط أول جهاز، تحتاج عائلتك إلى اشتراك.';
+
+  @override
+  String planFinalPrice(String store) {
+    return 'يعرض لك $store السعر النهائي مع أي ضريبة قبل أن تدفع.';
+  }
 }

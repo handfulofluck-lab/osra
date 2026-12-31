@@ -7730,4 +7730,82 @@ class AppLocalizationsTr extends AppLocalizations {
   String deleteAccountStillBilled(String store) {
     return 'Hesabınızı silmek aboneliğinizi iptal etmez. Önce $store üzerinden iptal edin, aksi halde sizden ücret alınmaya devam edilir.';
   }
+
+  @override
+  String trialSignupTitle(int days) {
+    String _temp0 = intl.Intl.pluralLogic(
+      days,
+      locale: localeName,
+      other: '$days gün ücretsiz',
+      one: '1 gün ücretsiz',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get trialSignupStart =>
+      'Ücretsiz günleriniz, e-posta adresinizi onayladığınızda başlar. Ödeme yöntemi gerekmez ve otomatik olarak ücret alınmaz. İstediğiniz zaman abone olabilirsiniz.';
+
+  @override
+  String trialSignupPrice(String month, String year) {
+    return 'Ücretsiz günlerden sonra abonelik ücreti ayda $month veya yılda $year.';
+  }
+
+  @override
+  String trialSignupPriceLater(String store) {
+    return 'Abone olmadan önce fiyatı $store üzerinde görürsünüz.';
+  }
+
+  @override
+  String get trialSignupEnd =>
+      'Abone olmazsanız OSRA ücretsiz günlerden sonra duraklatılır ve çocuklarınızın cihazlarını korumayı bırakır.';
+
+  @override
+  String get trialActive => 'Ücretsiz deneme süreniz devam ediyor.';
+
+  @override
+  String trialDaysLeft(int days, String date) {
+    String _temp0 = intl.Intl.pluralLogic(
+      days,
+      locale: localeName,
+      other: '$days gün kaldı. Ücretsiz denemenin bitiş tarihi: $date.',
+      one: '1 gün kaldı. Ücretsiz denemenin bitiş tarihi: $date.',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get trialNoCharge =>
+      'Otomatik olarak ücret alınmaz. Abonelik yoksa OSRA ücretsiz denemeden sonra duraklatılır ve çocuklarınızın cihazlarını korumayı bırakır.';
+
+  @override
+  String trialLostDays(int days) {
+    String _temp0 = intl.Intl.pluralLogic(
+      days,
+      locale: localeName,
+      other:
+          'Şimdi abone olursanız ödemeyi bugün yapar ve kalan $days ücretsiz gününüzü kaybedersiniz.',
+      one:
+          'Şimdi abone olursanız ödemeyi bugün yapar ve son ücretsiz gününüzü kaybedersiniz.',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String trialEnding(String date) {
+    return 'Ücretsiz denemenizin bitiş tarihi: $date. Abonelik yoksa OSRA bu tarihten sonra çocuklarınızın cihazlarını korumayı bırakır.';
+  }
+
+  @override
+  String get trialEnded =>
+      'Ücretsiz denemeniz sona erdi. OSRA’nın çocuklarınızın cihazlarını koruması için abonelik gerekir.';
+
+  @override
+  String get pairNeedsPlan =>
+      'İlk cihazınızı bağlamak için ailenizin bir aboneliği olmalı.';
+
+  @override
+  String planFinalPrice(String store) {
+    return 'Ödeme yapmadan önce $store varsa vergi dahil son fiyatı gösterir.';
+  }
 }

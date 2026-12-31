@@ -631,6 +631,33 @@ void main() {
       expect(api.calls('POST', '/v1/alerts/urgent-1/ack'), isEmpty);
     });
 
+    // #2484. Mutant: say that it did not work, without the reason.
+    testWidgets('Allow for a first device without a trial or subscription says what is needed', (tester) async {
+      final api = FakeApiClient({
+        ...standardRoutes(),
+        'GET /v1/devices/pair/482916/claim': (_) =>
+            {'status': 'pending', 'claimId': 'claim-1', 'platform': 'android', 'model': 'Galaxy A54'},
+        'POST /v1/devices/pair/claims/claim-1/approve': (_) =>
+            const FakeHttpError(402, {'error': 'plan_required'}),
+      });
+      await tester.pumpWidget(
+        buildP07App(
+          api: api,
+          activePairing: ActivePairingSession(
+            code: '482916',
+            childId: 'child-1',
+            expiresAt: weekdayNow.add(const Duration(minutes: 5)),
+          ),
+        ),
+      );
+      await flushHttp(tester);
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('homePairClaimAllow')));
+      await flushHttp(tester);
+      await tester.pumpAndSettle();
+      expect(find.text('To connect your first device, your family needs a subscription.'), findsOneWidget);
+    });
+
     // Mutant: Home only looks at server acknowledgement, so all 13 alerts
     // still appear to need review after a local mark-read.
     testWidgets('local read marks clear the Home safety count without acknowledging alerts',

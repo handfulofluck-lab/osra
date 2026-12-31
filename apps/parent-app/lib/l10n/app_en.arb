@@ -5587,5 +5587,98 @@
         "example": "App Store"
       }
     }
+  },
+  "trialSignupTitle": "{days, plural, =1{1 day free} other{{days} days free}}",
+  "@trialSignupTitle": {
+    "description": "#2484: title of the free trial card on Create account, above the consent box.",
+    "placeholders": {
+      "days": {
+        "type": "int"
+      }
+    }
+  },
+  "trialSignupStart": "Your free days start when you confirm your email address. You don't need a payment method, and nothing is charged automatically. You can subscribe at any time.",
+  "@trialSignupStart": {
+    "description": "Body of that card."
+  },
+  "trialSignupPrice": "After the free days, a subscription costs {month} per month or {year} per year.",
+  "@trialSignupPrice": {
+    "description": "On that card. Both prices come from the store, currency included.",
+    "placeholders": {
+      "month": {
+        "type": "String"
+      },
+      "year": {
+        "type": "String"
+      }
+    }
+  },
+  "trialSignupPriceLater": "Before you subscribe, {store} shows you the price.",
+  "@trialSignupPriceLater": {
+    "description": "On that card when the store does not answer. store: Google Play or planAppStoreName.",
+    "placeholders": {
+      "store": {
+        "type": "String"
+      }
+    }
+  },
+  "trialSignupEnd": "If you don't subscribe, OSRA pauses after the free days and stops protecting your children's devices.",
+  "@trialSignupEnd": {
+    "description": "Last sentence of that card."
+  },
+  "trialActive": "Your free trial is running.",
+  "@trialActive": {
+    "description": "Headline on Family plan during the free trial."
+  },
+  "trialDaysLeft": "{days, plural, =1{1 day left. The free trial ends on {date}.} other{{days} days left. The free trial ends on {date}.}}",
+  "@trialDaysLeft": {
+    "description": "Below trialActive. days counts the running day; date is written in the app language.",
+    "placeholders": {
+      "days": {
+        "type": "int"
+      },
+      "date": {
+        "type": "String"
+      }
+    }
+  },
+  "trialNoCharge": "Nothing is charged automatically. Without a subscription, OSRA pauses after the free trial and stops protecting your children's devices.",
+  "@trialNoCharge": {
+    "description": "Below trialDaysLeft."
+  },
+  "trialLostDays": "{days, plural, =1{If you subscribe now, you pay today and lose your last free day.} other{If you subscribe now, you pay today and lose the {days} free days you have left.}}",
+  "@trialLostDays": {
+    "description": "Above the prices on Family plan while free days are left: a subscription ends them.",
+    "placeholders": {
+      "days": {
+        "type": "int"
+      }
+    }
+  },
+  "trialEnding": "Your free trial ends on {date}. Without a subscription, OSRA then stops protecting your children's devices.",
+  "@trialEnding": {
+    "description": "Warning on Home and Family plan in the last 7 days of the free trial, for every parent. A co-parent cannot subscribe, so it gives no order.",
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    }
+  },
+  "trialEnded": "Your free trial has ended. OSRA needs a subscription to protect your children's devices.",
+  "@trialEnded": {
+    "description": "Warning on Home and Family plan after the free trial, without a subscription."
+  },
+  "pairNeedsPlan": "To connect your first device, your family needs a subscription.",
+  "@pairNeedsPlan": {
+    "description": "On the pairing screens and under Allow, when the server refuses a first device because the free trial is over. Button below: planTitle."
+  },
+  "planFinalPrice": "Before you pay, {store} shows the final price with any tax.",
+  "@planFinalPrice": {
+    "description": "On Family plan, below the prices and before planAutoRenewNote. store: Google Play or planAppStoreName.",
+    "placeholders": {
+      "store": {
+        "type": "String"
+      }
+    }
   }
 }

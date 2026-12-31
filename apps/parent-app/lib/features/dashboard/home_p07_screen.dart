@@ -1105,14 +1105,14 @@ class _HomePairingClaimCard extends ConsumerStatefulWidget {
 
 class _HomePairingClaimCardState extends ConsumerState<_HomePairingClaimCard> {
   bool _deciding = false;
-  bool _failed = false;
+  String? _error;
 
   Future<void> _decide(bool allow) async {
     final claimId = widget.claim['claimId']?.toString();
     if (claimId == null || claimId.isEmpty || _deciding) return;
     setState(() {
       _deciding = true;
-      _failed = false;
+      _error = null;
     });
     try {
       await ref.read(apiClientProvider).raw.post(
@@ -1121,11 +1121,11 @@ class _HomePairingClaimCardState extends ConsumerState<_HomePairingClaimCard> {
       if (!mounted) return;
       ref.read(activePairingSessionProvider.notifier).state = null;
       ref.invalidate(familyProvider);
-    } catch (_) {
+    } catch (e) {
       if (mounted) {
         setState(() {
           _deciding = false;
-          _failed = true;
+          _error = planNeededText(context.l10n, e) ?? context.l10n.pairClaimError;
         });
       }
     }
@@ -1163,10 +1163,10 @@ class _HomePairingClaimCardState extends ConsumerState<_HomePairingClaimCard> {
                     ?.copyWith(color: tokens.danger),
               ),
             ],
-            if (_failed) ...[
+            if (_error case final error?) ...[
               const SizedBox(height: AppSpace.xs),
               Text(
-                l10n.pairClaimError,
+                error,
                 style: Theme.of(context)
                     .textTheme
                     .bodySmall

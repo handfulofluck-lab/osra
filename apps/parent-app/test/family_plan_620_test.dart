@@ -94,6 +94,16 @@ Map<String, dynamic> _ending(int days, {bool owner = true, bool renews = false})
     renews: renews,
     until: DateTime.now().add(Duration(days: days, hours: -1)).toUtc().toIso8601String());
 
+/// #2484: OSRA's own free trial with this many days left; zero or less when it is over.
+Map<String, dynamic> _trial(int days, {bool owner = true}) {
+  final end = DateTime.now().add(Duration(days: days, hours: -1)).toUtc().toIso8601String();
+  return {
+    ..._plan(days > 0 ? 'active' : 'none', owner: owner, until: end),
+    'source': days > 0 ? 'trial' : null,
+    'trial_until': end,
+  };
+}
+
 class _Rig {
   _Rig({this.store = PlanStore.googlePlay, required Map<String, dynamic> plan, this.emailVerified = true})
       : serverPlan = plan;
@@ -226,6 +236,124 @@ void main() {
       final rig = _Rig(plan: _plan('none'))..billing.onSale = const [];
       await rig.pump(tester);
       expect(_key('planStoreUnavailable'), findsOneWidget);
+    });
+  });
+
+  // Mutants: count 30 days; let 31 January run into March; forget that a year can lose 29 February.
+  test('the first renewal is one month or one year later, never past the end of a shorter month', () {
+    for (final (period, day, renews) in [
+      (PlanPeriod.monthly, DateTime(2026, 12, 29), DateTime(2027, 1, 29)),
+      (PlanPeriod.monthly, DateTime(2027, 1, 31), DateTime(2027, 2, 28)),
+      (PlanPeriod.monthly, DateTime(2028, 1, 30), DateTime(2028, 2, 29)),
+      (PlanPeriod.monthly, DateTime(2027, 2, 28), DateTime(2027, 3, 28)),
+      (PlanPeriod.yearly, DateTime(2026, 12, 29, 23, 59), DateTime(2027, 12, 29)),
+      (PlanPeriod.yearly, DateTime(2028, 2, 29), DateTime(2029, 2, 28)),
+    ]) {
+      expect(period.firstRenewal(day), renews, reason: '$period $day');
+    }
+  });
+
+  testWidgets('each price names its first renewal, and the store is named for the final price with tax', (tester) async {
+    tester.view
+      ..physicalSize = const Size(390, 1600)
+      ..devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    for (final plan in [_plan('none'), _trial(14), _trial(0), _plan('ended')]) {
+      await _Rig(plan: plan).pump(tester);
+      final t = _l10n(tester);
+      for (final period in PlanPeriod.values) {
+        final line = tester.widget<Text>(_key('planRenews-${period.name}')).data!;
+        final day = period.firstRenewal(DateTime.now());
+        expect(line, allOf(startsWith('Renews on '), contains('${day.day}'), contains('${day.year}')));
+      }
+      expect(find.text(t.planFinalPrice(planStoreName(t, PlanStore.googlePlay))), findsOneWidget);
+      await tester.pumpWidget(const SizedBox());
+    }
+    await (_Rig(plan: _plan('none'))..billing.onSale = const []).pump(tester);
+    expect(_key('planRenews-monthly'), findsNothing);
+    expect(_key('planFinalPrice'), findsNothing);
+  });
+
+  // Mutant: leave the parent at the bottom, next to the button they tapped.
+  testWidgets('the answer to a tap at the bottom comes into view on a small phone', (tester) async {
+    tester.view
+      ..physicalSize = const Size(320, 568)
+      ..devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await _Rig(plan: _plan('none')).pump(tester);
+    await _tap(tester, _key('planRestore'));
+    await tester.pumpAndSettle();
+    expect(_key('planNotice').hitTestable(), findsOneWidget);
+  });
+
+  group('free trial (#2484)', () {
+    // Mutants: leave the trial out of canBuy; drop the sentence about the lost days; count the days one short.
+    testWidgets('on the first day an owner sees the days, the end, both prices and what a purchase ends',
+        (tester) async {
+      final rig = _Rig(plan: _trial(14));
+      await rig.pump(tester);
+      final t = _l10n(tester);
+      expect(find.text(t.trialActive), findsOneWidget);
+      expect(find.textContaining('14 days left'), findsOneWidget);
+      expect(find.text(t.trialNoCharge), findsOneWidget);
+      expect(find.textContaining(r'$1.23'), findsOneWidget);
+      expect(find.text(t.planSubscribe), findsNWidgets(2));
+      final lost = find.text(t.trialLostDays(14));
+      expect(lost, findsOneWidget);
+      expect(tester.getTopLeft(lost).dy, lessThan(tester.getTopLeft(_buy).dy));
+      await _tap(tester, _buy);
+      expect(rig.billing.buys, [(PlanPeriod.monthly, _account)]);
+    });
+
+    testWidgets('a parent who is not the owner sees the days and no way to buy', (tester) async {
+      await _Rig(plan: _trial(14, owner: false)).pump(tester);
+      expect(find.textContaining('14 days left'), findsOneWidget);
+      expect(_key('trialLostDays'), findsNothing);
+      expect(_buy, findsNothing);
+    });
+
+    testWidgets('in the last days the end is said once on the plan screen', (tester) async {
+      await _Rig(plan: _trial(3)).pump(tester);
+      expect(find.textContaining('free trial ends on'), findsOneWidget);
+      expect(_key('planWarning'), findsNothing);
+    });
+
+    // Mutant: keep "subscribe again" or "you have no plan" for a family that never subscribed.
+    testWidgets('after the trial it says so and offers to subscribe, not to subscribe again', (tester) async {
+      await _Rig(plan: _trial(0)).pump(tester);
+      final t = _l10n(tester);
+      expect(find.text(t.trialEnded), findsOneWidget);
+      expect(find.text(t.planNone), findsNothing);
+      expect(find.text(t.planSubscribe), findsNWidgets(2));
+      expect(_key('trialLostDays'), findsNothing);
+    });
+
+    testWidgets('a subscription after the trial shows nothing about free days', (tester) async {
+      await _Rig(plan: _plan('active', on: 'google_play', renews: true)).pump(tester);
+      expect(find.text(_l10n(tester).planActive), findsOneWidget);
+      expect(_key('trialNoCharge'), findsNothing);
+      expect(_buy, findsNothing);
+    });
+
+    testWidgets('Home is silent at first, warns every parent in the last 7 days and after the end',
+        (tester) async {
+      for (final (days, owner, shown) in [
+        (14, true, false),
+        (8, true, false),
+        (7, true, true),
+        (1, false, true),
+        (0, true, true),
+        (0, false, true),
+      ]) {
+        await _Rig(plan: _trial(days, owner: owner)).pump(tester, home: const Scaffold(body: PlanBanner()));
+        expect(_key('planBanner'), shown ? findsOneWidget : findsNothing, reason: '$days days, owner $owner');
+        if (shown) {
+          final t = AppLocalizations.of(tester.element(find.byType(PlanBanner)));
+          expect(find.textContaining('free trial'), findsOneWidget);
+          expect(find.text(owner ? t.planSubscribe : t.planTitle), findsOneWidget);
+        }
+        await tester.pumpWidget(const SizedBox());
+      }
     });
   });
 
@@ -584,6 +712,9 @@ void main() {
         _plan('active', on: 'app_store'),
         _plan('ended'),
         _ending(3),
+        _trial(14),
+        _trial(3),
+        _trial(0),
       ]) {
         await _Rig(plan: plan).pump(tester, locale: locale);
         expect(tester.takeException(), isNull);
@@ -615,6 +746,11 @@ void main() {
           await _settle(tester);
         },
       ),
+      'trial_first_day': (_trial(14), const PlanScreen(), null),
+      'trial_last_days': (_trial(3), const PlanScreen(), null),
+      'trial_ended': (_trial(0), const PlanScreen(), null),
+      'home_trial_ending': (_trial(3), home, null),
+      'home_trial_ended': (_trial(0), home, null),
       'home_grace': (_plan('grace', on: 'google_play'), home, null),
       'home_on_hold': (_plan('on_hold', on: 'google_play'), home, null),
       'home_ended': (_plan('ended'), home, null),

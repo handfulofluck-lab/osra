@@ -7750,4 +7750,78 @@ class AppLocalizationsId extends AppLocalizations {
   String deleteAccountStillBilled(String store) {
     return 'Menghapus akun tidak membatalkan langganan Anda. Batalkan dulu di $store, atau Anda akan terus ditagih.';
   }
+
+  @override
+  String trialSignupTitle(int days) {
+    String _temp0 = intl.Intl.pluralLogic(
+      days,
+      locale: localeName,
+      other: '$days hari gratis',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get trialSignupStart =>
+      'Hari gratis dimulai saat Anda mengonfirmasi alamat email. Anda tidak memerlukan metode pembayaran, dan tidak ada biaya yang ditagih otomatis. Anda dapat berlangganan kapan saja.';
+
+  @override
+  String trialSignupPrice(String month, String year) {
+    return 'Setelah hari gratis, biaya langganan $month per bulan atau $year per tahun.';
+  }
+
+  @override
+  String trialSignupPriceLater(String store) {
+    return '$store menampilkan harga sebelum Anda berlangganan.';
+  }
+
+  @override
+  String get trialSignupEnd =>
+      'Jika Anda tidak berlangganan, OSRA dijeda setelah hari gratis dan berhenti melindungi perangkat anak Anda.';
+
+  @override
+  String get trialActive => 'Uji coba gratis Anda sedang berjalan.';
+
+  @override
+  String trialDaysLeft(int days, String date) {
+    String _temp0 = intl.Intl.pluralLogic(
+      days,
+      locale: localeName,
+      other: 'Tersisa $days hari. Uji coba gratis berakhir pada $date.',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get trialNoCharge =>
+      'Tidak ada biaya yang ditagih otomatis. Tanpa langganan, OSRA dijeda setelah uji coba gratis dan berhenti melindungi perangkat anak Anda.';
+
+  @override
+  String trialLostDays(int days) {
+    String _temp0 = intl.Intl.pluralLogic(
+      days,
+      locale: localeName,
+      other:
+          'Jika berlangganan sekarang, Anda membayar hari ini dan kehilangan $days hari gratis yang tersisa.',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String trialEnding(String date) {
+    return 'Uji coba gratis Anda berakhir pada $date. Tanpa langganan, OSRA kemudian berhenti melindungi perangkat anak Anda.';
+  }
+
+  @override
+  String get trialEnded =>
+      'Uji coba gratis Anda telah berakhir. OSRA memerlukan langganan untuk melindungi perangkat anak Anda.';
+
+  @override
+  String get pairNeedsPlan =>
+      'Untuk menghubungkan perangkat pertama, keluarga Anda memerlukan langganan.';
+
+  @override
+  String planFinalPrice(String store) {
+    return 'Sebelum Anda membayar, $store menampilkan harga akhir termasuk pajak, jika ada.';
+  }
 }
