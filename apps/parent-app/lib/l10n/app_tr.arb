@@ -721,7 +721,7 @@
   "onboardingFinishSetupBody": "Korumayı başlatmak için {childName} adlı çocuğunuzun telefonunu eşleştirin.",
   "onboardingPairNow": "Şimdi eşleştir",
   "consentRecordSummary": "Yöntem, tarihler ve geri çekme",
-  "consentStatusSubtitle": "{childName} için verdiğiniz onay.",
+  "consentStatusSubtitle": "{childName} için verilen onay.",
   "consentStateActive": "Etkin",
   "consentStateExpiring": "Süresi yakında doluyor",
   "consentStateExpired": "Süresi doldu",

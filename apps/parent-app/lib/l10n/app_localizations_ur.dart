@@ -2716,7 +2716,7 @@ class AppLocalizationsUr extends AppLocalizations {
 
   @override
   String consentStatusSubtitle(String childName) {
-    return '$childName کے لیے آپ کی رضامندی۔';
+    return '$childName کے لیے رضامندی۔';
   }
 
   @override

@@ -803,7 +803,7 @@
   },
   "onboardingPairNow": "أقرن الآن",
   "consentRecordSummary": "الطريقة والتواريخ وسحب الموافقة",
-  "consentStatusSubtitle": "موافقتك بشأن {childName}.",
+  "consentStatusSubtitle": "الموافقة بشأن {childName}.",
   "@consentStatusSubtitle": {
     "placeholders": {
       "childName": {

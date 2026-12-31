@@ -721,7 +721,7 @@
   "onboardingFinishSetupBody": "تحفظ شروع کرنے کے لیے {childName} کا فون جوڑیں۔",
   "onboardingPairNow": "ابھی جوڑیں",
   "consentRecordSummary": "طریقہ، تاریخیں اور واپسی",
-  "consentStatusSubtitle": "{childName} کے لیے آپ کی رضامندی۔",
+  "consentStatusSubtitle": "{childName} کے لیے رضامندی۔",
   "consentStateActive": "فعال",
   "consentStateExpiring": "جلد ختم ہو رہی ہے",
   "consentStateExpired": "مدت ختم",

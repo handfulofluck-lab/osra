@@ -1583,7 +1583,7 @@
   },
   "onboardingPairNow": "Pair now",
   "consentRecordSummary": "Method, dates and withdrawal",
-  "consentStatusSubtitle": "Your consent for {childName}.",
+  "consentStatusSubtitle": "Consent for {childName}.",
   "@consentStatusSubtitle": {
     "placeholders": {
       "childName": {

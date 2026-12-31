@@ -2708,7 +2708,7 @@ class AppLocalizationsId extends AppLocalizations {
 
   @override
   String consentStatusSubtitle(String childName) {
-    return 'Persetujuan Anda untuk $childName.';
+    return 'Persetujuan untuk $childName.';
   }
 
   @override

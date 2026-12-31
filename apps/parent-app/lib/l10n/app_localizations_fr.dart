@@ -2730,7 +2730,7 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String consentStatusSubtitle(String childName) {
-    return 'Votre consentement pour $childName.';
+    return 'Consentement pour $childName.';
   }
 
   @override

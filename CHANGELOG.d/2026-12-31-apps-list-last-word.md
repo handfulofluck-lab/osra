@@ -4,4 +4,4 @@
 - On narrow phones with large text, the setup page for social apps no longer breaks a word of "Searches in other apps", and an error on a child's request keeps more distance from the Allow button.
 - Leaving the recovery codes without saving them: "Stay" is now the filled button, because the codes can't be shown again.
 - Turning off recommended protection says what happens ("OSRA will stop blocking all 13 recommended categories. You can still block them one by one."), and "Keep on" is the filled button.
-- The parental consent page says "Your consent for Maya." instead of "What the server has on record for Maya."
+- The parental consent page says "Consent for Maya." instead of "What the server has on record for Maya.", and long titles take a second line at large text.

@@ -721,7 +721,7 @@
   "onboardingFinishSetupBody": "Pasangkan ponsel {childName} untuk memulai perlindungan.",
   "onboardingPairNow": "Pasangkan sekarang",
   "consentRecordSummary": "Metode, tanggal, dan pencabutan",
-  "consentStatusSubtitle": "Persetujuan Anda untuk {childName}.",
+  "consentStatusSubtitle": "Persetujuan untuk {childName}.",
   "consentStateActive": "Aktif",
   "consentStateExpiring": "Segera kedaluwarsa",
   "consentStateExpired": "Kedaluwarsa",

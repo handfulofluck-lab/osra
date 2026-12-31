@@ -2877,7 +2877,7 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String consentStatusSubtitle(String childName) {
-    return 'موافقتك بشأن $childName.';
+    return 'الموافقة بشأن $childName.';
   }
 
   @override

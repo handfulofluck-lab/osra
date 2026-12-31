@@ -2700,7 +2700,7 @@ class AppLocalizationsTr extends AppLocalizations {
 
   @override
   String consentStatusSubtitle(String childName) {
-    return '$childName için verdiğiniz onay.';
+    return '$childName için verilen onay.';
   }
 
   @override

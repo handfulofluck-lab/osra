@@ -1448,7 +1448,7 @@
   },
   "onboardingPairNow": "Associer maintenant",
   "consentRecordSummary": "Méthode, dates et retrait",
-  "consentStatusSubtitle": "Votre consentement pour {childName}.",
+  "consentStatusSubtitle": "Consentement pour {childName}.",
   "@consentStatusSubtitle": {
     "placeholders": {
       "childName": {

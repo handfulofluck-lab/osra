@@ -9,6 +9,7 @@ import '../../l10n/l10n.dart';
 import '../../providers/auth_provider.dart' show apiClientProvider;
 import '../../providers/family_provider.dart';
 import '../../theme/app_tokens.dart';
+import '../../widgets/fitting_text.dart';
 import '../../widgets/layout_helpers.dart';
 import '../../widgets/time_entry.dart' show phoneDayAndClock;
 import 'consent_step.dart';
@@ -76,7 +77,7 @@ class ConsentScreen extends ConsumerWidget {
     final isOwner = role == null || role == 'owner';
 
     return Scaffold(
-      appBar: AppBar(title: Text(l10n.parentalConsent)),
+      appBar: fittingAppBar(context, title: l10n.parentalConsent),
       body: status.when(
         loading: () => const Center(child: CircularProgressIndicator()),
         error: (e, _) => _ConsentError(
@@ -778,7 +779,7 @@ class _ConsentRevokeScreenState extends ConsumerState<ConsentRevokeScreen> {
     final l10n = context.l10n;
     final name = _childName;
     return Scaffold(
-      appBar: AppBar(title: Text(l10n.consentRevokeTitle)),
+      appBar: fittingAppBar(context, title: l10n.consentRevokeTitle),
       body: name.isEmpty
           ? Center(
               child: Padding(

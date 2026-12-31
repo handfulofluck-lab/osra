@@ -4467,7 +4467,7 @@ abstract class AppLocalizations {
   /// No description provided for @consentStatusSubtitle.
   ///
   /// In en, this message translates to:
-  /// **'Your consent for {childName}.'**
+  /// **'Consent for {childName}.'**
   String consentStatusSubtitle(String childName);
 
   /// No description provided for @consentStateActive.
