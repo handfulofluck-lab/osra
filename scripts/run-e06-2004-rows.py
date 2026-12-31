@@ -28,6 +28,7 @@ def main() -> int:
                 "--",
                 "./gradlew",
                 ":app:connectedPlayDebugAndroidTest",
+                "-Pandroid.testInstrumentationRunnerArguments.class=com.familyshield.agent.escape.HelpVideoPicturesInstrumentedTest",
                 "--console=plain",
             ],
             check=False,

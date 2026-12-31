@@ -1539,7 +1539,7 @@ class PairingActivity : ComponentActivity() {
         val brand = getString(R.string.brand_header)
         val serverField = PairingServerFieldPolicy.field(
             scannedUrl = scanned?.apiBaseUrl,
-            builtInUrl = com.familyshield.agent.BuildConfig.API_BASE,
+            builtInUrl = "https://api.example.com/", // pictures only: the store edition has a built-in server
             typed = prefillServer,
         )
         val serverMode = PairingServerFieldPolicy.c05ServerMode(

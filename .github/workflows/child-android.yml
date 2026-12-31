@@ -156,7 +156,7 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: child-android-setup-pictures
-          path: apps/child-android/app/build/outputs/connected_android_test_additional_output/**/setup-*.png
+          path: apps/child-android/app/build/outputs/connected_android_test_additional_output/**/setup-*
           retention-days: 14
           if-no-files-found: warn
       - name: Verify non-zero instrumentation test execution
