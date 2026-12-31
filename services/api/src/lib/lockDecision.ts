@@ -14,7 +14,8 @@ import { prisma } from "../db.js";
  *
  * Written in the same transaction as the command rows: the parent's Lock/Unlock in `enqueueDeviceCommand`, the
  * parent PIN's in `pinUnlock.ts`'s `writeDone`, and the end of protection in the transaction that confirms it.
- * The payment pause does not write it.
+ * `expireEndedCommands` itself does not write it; the payment-pause settle does write "unlocked" when it enqueues
+ * its release Unlock through `enqueueDeviceCommand`, like any other server-sent Unlock.
  */
 export const LOCK_DECISION_HEADER = "X-Lock-Decision";
 
@@ -84,6 +85,19 @@ export async function writeLockDecisionForChild(
 ): Promise<void> {
   const devices = (await db.device.findMany({ where: { childId }, select: { id: true } })) ?? [];
   await writeLockDecision(db, devices.map((device) => device.id), state, at);
+}
+
+/**
+ * #287 F5 (Antigravity 8254170552): whether the replay should fall back to an end-of-protection act's own time for
+ * [deviceId]. It does only when the record has no recorded `lock_decided` act for that device at or after the act —
+ * so a database clock ahead of the API clock can never drop a later recorded parent Lock.
+ */
+export function shouldWriteEndFallback(
+  acts: readonly { kind: string; subjectId: string; at: string }[],
+  deviceId: string,
+  atIso: string,
+): boolean {
+  return !acts.some((a) => a.kind === "lock_decided" && a.subjectId === deviceId && a.at >= atIso);
 }
 
 /**

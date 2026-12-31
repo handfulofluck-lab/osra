@@ -14,6 +14,10 @@ import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
  * - revision not the command's server time / not strictly increasing -> [a parent's Lock then Unlock].
  * - a Lock that ran out lifts or locks on its own -> [a Lock that ran out unconfirmed].
  * - an older write wins -> [after a restore only a strictly later time is taken] and the pin row.
+ * - a Lock racing a protection end is not refused inside its transaction -> [a Lock waiting on a protection-end
+ *   transaction is refused] and a stray pre-start decision survives the restart -> [a stray Lock ...].
+ * - the opening's own row is taken for a later parent confirmation when extending -> [the PIN opening's own
+ *   completed Unlock at the floor] (extended part).
  * - writeDone ties an earlier decision in the same millisecond -> [a parent Unlock and a PIN row in the same ms].
  * - the opening's own Unlock at the floor is taken for a later parent confirmation -> [the PIN opening's own
  *   completed Unlock at the floor].
@@ -56,7 +60,7 @@ vi.mock("../src/realtime/gateway.js", () => ({ publishFamilyEvent: vi.fn(async (
 vi.mock("../src/lib/push/notify.js", () => ({ wakeDeviceDetached: vi.fn(), notifyParentsOfAlert: vi.fn(async () => undefined) }));
 
 const { prisma } = await import("../src/db.js");
-const { claimPendingCommands, endCommandWaits, enqueueDeviceCommand, expireEndedCommands, lockDeviceLifecycles } = await import("../src/lib/deviceCommands.js");
+const { claimPendingCommands, endCommandWaits, enqueueDeviceCommand, expireCommandsBeforeNewStart, expireEndedCommands, lockDeviceLifecycles } = await import("../src/lib/deviceCommands.js");
 const { recordPinRelock, recordPinUnlock } = await import("../src/lib/pinUnlock.js");
 const { chooseFamilyTimeZone } = await import("../src/lib/familyTimeZone.js");
 const { formatLockDecision, parseLockDecision, writeEndOfProtectionLockDecision, writeLockDecision } = await import("../src/lib/lockDecision.js");
@@ -278,6 +282,14 @@ describeDatabase("the parent's Lock decision for a pairing, on real Postgres (#2
       const afterRelock = await decision(d.id);
       expect(afterRelock.lockState, label).toBe("locked");
       expect(afterRelock.lockDecidedAt!.getTime(), label).toBe(expectedLock.getTime());
+
+      // #287 F3 (Antigravity 8254170552): extending the opening keeps "lock" in ended (its own floor-bumped row is
+      // not a later parent confirmation), so the extended time-over locks again.
+      const extended = randomUUID();
+      await recordPinUnlock(d, { id: extended, waitedMs: 0, openMinutes: 60 }, at(5));
+      await recordPinRelock(d, { id: extended, locked: true, waitedMs: 0 }, at(65));
+      expect((await decision(d.id)).lockState, label).toBe("locked");
+      expect((await decision(d.id)).lockDecidedAt!.getTime(), label).toBe(at(65).getTime());
     }
   });
 
@@ -369,6 +381,47 @@ describeDatabase("the parent's Lock decision for a pairing, on real Postgres (#2
     expect(zone).toMatchObject({ ok: true });
     expect(pin.deduplicated).toBe(false);
     expect((await decision(d.id)).lockState).toBe("unlocked");
+  });
+
+  it("a Lock waiting on a protection-end transaction is refused inside its own transaction (F2)", async () => {
+    const d = await phone();
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => { release = resolve; });
+    let started!: () => void;
+    const begun = new Promise<void>((resolve) => { started = resolve; });
+    const ending = prisma.$transaction(async (tx) => {
+      await lockDeviceLifecycles(tx, d.childId);
+      await tx.consentRecord.updateMany({ where: { childId: d.childId, revokedAt: null }, data: { revokedAt: new Date() } });
+      await expireEndedCommands(d.childId, tx);
+      await writeEndOfProtectionLockDecision(tx, d.childId, at(1));
+      started();
+      await gate;
+    }, { timeout: 20_000 });
+    await begun;
+    // The parent's Lock passed the route check before the end committed and now waits on the lifecycle lock.
+    const attempt = enqueueDeviceCommand(d.id, "lock", {}, {
+      requestedBy: "parent-1", now: () => at(2).getTime(), requireActiveProtection: true,
+    });
+    await new Promise((resolve) => setTimeout(resolve, 200));
+    release();
+    await ending;
+    await expect(attempt).rejects.toMatchObject({ statusCode: 428 });
+    const after = await decision(d.id);
+    expect(after.lockState).toBe("unlocked");
+    expect(after.lockDecidedAt!.getTime()).toBe(at(1).getTime());
+    expect(await prisma.deviceCommand.count({ where: { deviceId: d.id, type: "lock" } })).toBe(0);
+  });
+
+  it("a stray Lock that raced past the end cannot survive a new protection start (F2 defence)", async () => {
+    const d = await phone();
+    // Stray pre-start state: a pending Lock row and a "locked" decision newer than the end.
+    const stray = await enqueueDeviceCommand(d.id, "lock", {}, { requestedBy: "parent-1", now: () => NOW });
+    await prisma.device.update({ where: { id: d.id }, data: { lockState: "locked", lockDecidedAt: new Date(NOW + 5_000) } });
+    await expireCommandsBeforeNewStart(d.childId);
+    const after = await decision(d.id);
+    expect(after.lockState).toBe("unlocked");
+    expect(after.lockDecidedAt!.getTime()).toBeGreaterThan(NOW + 5_000);
+    expect((await prisma.deviceCommand.findUnique({ where: { id: stray.id } }))?.status).toBe("expired");
   });
 
   it("after a restore only a strictly later recorded time is taken, both directions; a record gap makes it unknown", async () => {

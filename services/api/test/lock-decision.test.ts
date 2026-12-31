@@ -15,7 +15,8 @@ vi.mock("../src/redis.js", async () => {
 });
 
 import { enqueueDeviceCommand } from "../src/lib/deviceCommands.js";
-import { LOCK_DECISION_HEADER, formatLockDecision, lockStateOf, parseLockDecision } from "../src/lib/lockDecision.js";
+import { LOCK_DECISION_HEADER, formatLockDecision, lockStateOf, parseLockDecision, shouldWriteEndFallback } from "../src/lib/lockDecision.js";
+import { sanitizeDevice } from "../src/middleware/requireFamily.js";
 import { deviceRoutes } from "../src/routes/devices.js";
 
 const DEVICE = { id: "dev-1", childId: "child-1", child: { familyId: "fam-1" }, pairedAt: new Date(0) };
@@ -76,6 +77,56 @@ describe("#287 the parent's lock decision on the poll answer", () => {
     expect(res.statusCode).toBe(428);
     expect(res.headers[LOCK_DECISION_HEADER.toLowerCase()]).toBeUndefined();
     await app.close();
+  });
+
+  it("lockState and lockDecidedAt never travel in a device body, only as the poll header (F4)", async () => {
+    const cleaned = sanitizeDevice({
+      id: "dev-1", childId: "child-1", model: "m", pushToken: "t", lockState: "locked", lockDecidedAt: new Date(),
+    }) as Record<string, unknown>;
+    expect("lockState" in cleaned).toBe(false);
+    expect("lockDecidedAt" in cleaned).toBe(false);
+    expect("pushToken" in cleaned).toBe(false);
+
+    const app = await buildApp(deviceRoutes, "/v1/devices");
+    prismaMock.device.findUnique.mockResolvedValue({
+      ...DEVICE, model: "m", pushToken: "t", lockState: "locked", lockDecidedAt: new Date("2026-12-31T07:40:00.000Z"),
+    });
+    const res = await app.inject({ method: "GET", url: "/v1/devices/dev-1", headers: deviceHeader(app) });
+    expect(res.statusCode).toBe(200);
+    expect(res.json().device).not.toHaveProperty("lockState");
+    expect(res.json().device).not.toHaveProperty("lockDecidedAt");
+    await app.close();
+  });
+
+  it("the poll header is read fresh after settle and the claim, never from the pre-settle snapshot (F6)", async () => {
+    const app = await buildApp(deviceRoutes, "/v1/devices");
+    const staleAt = new Date("2026-12-31T07:40:00.000Z");
+    const freshAt = new Date("2026-12-31T07:41:00.000Z");
+    (prismaMock.device.findUnique as unknown as { mockImplementation: (fn: (args: { select?: Record<string, unknown> }) => Promise<unknown>) => void }).mockImplementation(async (args) => {
+      const select = args?.select ?? {};
+      if (select.lockState === true && select.lockDecidedAt === true && Object.keys(select).length === 2) {
+        return { lockState: "unlocked", lockDecidedAt: freshAt };
+      }
+      return { ...DEVICE, lockState: "locked", lockDecidedAt: staleAt };
+    });
+    prismaMock.deviceCommand.findMany.mockResolvedValue([]);
+    const res = await app.inject({ method: "GET", url: "/v1/devices/dev-1/commands?peek=1", headers: deviceHeader(app) });
+    expect(res.statusCode).toBe(200);
+    expect(res.headers[LOCK_DECISION_HEADER.toLowerCase()]).toBe(
+      JSON.stringify({ state: "unlocked", revision: freshAt.getTime(), decidedAt: freshAt.toISOString() }),
+    );
+    await app.close();
+  });
+
+  it("the end-of-protection fallback is used only where the record has no recorded decision at or after it (F5)", () => {
+    const acts = [
+      { kind: "consent_withdrawn", subjectId: "child-1", at: "2026-12-31T12:00:02.000Z" },
+      // The live end wrote its decision in the same transaction, with the API clock (its RestoreAct.at is DB time).
+      { kind: "lock_decided", subjectId: "dev-1", at: "2026-12-31T12:00:02.300Z" },
+    ];
+    expect("no act-time fallback where the record already has the end's decision", shouldWriteEndFallback(acts, "dev-1", "2026-12-31T12:00:02.000Z")).toBe(false);
+    expect("a device with no recorded decision (legacy end) falls back to the act's own time", shouldWriteEndFallback(acts, "dev-2", "2026-12-31T12:00:02.000Z")).toBe(true);
+    expect(shouldWriteEndFallback([], "dev-1", "2026-12-31T12:00:02.000Z")).toBe(true);
   });
 
   it("commands outside the lock pair write no decision", async () => {

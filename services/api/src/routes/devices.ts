@@ -749,7 +749,7 @@ export async function deviceRoutes(app: FastifyInstance) {
     // parent typed, for the child this claim was approved for; null when it cannot be read.
     const child = await prisma.child.findUnique({ where: { id: record.childId }, select: { displayName: true } });
     // The phone gets its key once, as `hmacSecret`; the stored (encrypted) column and fingerprint are not echoed back.
-    const { internalSecret: _stored, deviceFingerprint: _fp, updateChannel: _updateChannel, legacyFullSeenAt: _legacy, childAccountSince: _accountSince, ...shownDevice } = device;
+    const { internalSecret: _stored, deviceFingerprint: _fp, updateChannel: _updateChannel, legacyFullSeenAt: _legacy, childAccountSince: _accountSince, lockState: _lockState, lockDecidedAt: _lockDecidedAt, ...shownDevice } = device;
     return reply.code(201).send({
       device: shownDevice,
       token,
@@ -1080,7 +1080,21 @@ export async function deviceRoutes(app: FastifyInstance) {
     // C-04 (#1179): a client-sent `byName` is never trusted; attributed commands carry the server's own.
     const byName = ATTRIBUTED_COMMANDS.has(parsed.data.command) ? await actingAdultName(req) : undefined;
     const payload = withByName(parsed.data.payload ?? {}, byName);
-    const message = await enqueueDeviceCommand(id, parsed.data.command, payload, { requestedBy: user.sub });
+    // #287 F2 (Antigravity 8254170552): the non-safe-direction commands re-check active consent under the lifecycle
+    // lock inside the transaction; a refusal there is the same 428 the route's own check answers.
+    let message;
+    try {
+      message = await enqueueDeviceCommand(id, parsed.data.command, payload, {
+        requestedBy: user.sub,
+        requireActiveProtection: !SAFE_DIRECTION_COMMANDS.has(parsed.data.command),
+      });
+    } catch (err) {
+      const refusal = err as { statusCode?: number; code?: string };
+      if (refusal.statusCode === 428) {
+        return reply.code(428).send({ error: refusal.code ?? "parental_consent_required" });
+      }
+      throw err;
+    }
     return { published: true, status: "pending", ...message };
   });
 
@@ -1266,7 +1280,13 @@ export async function deviceRoutes(app: FastifyInstance) {
     // #287: the parent's current Lock decision for this pairing, in the device's own answer only. Omitted when
     // unknown (never decided, or dropped by a restore across a record gap): an old app ignores it, a new app
     // without it behaves as today. Not logged (the fetch log above prints count and types only).
-    const lockDecision = formatLockDecision(device);
+    // #287 F6 (Antigravity 8254170552): re-read the decision after settle() and the claim, so the header is never
+    // older than the commands in the same body (a payment-pause settle enqueues an Unlock; a parent command may
+    // commit in between). Falls back to the request's snapshot only when the read returns nothing.
+    const freshLock = await prisma.device
+      .findUnique({ where: { id }, select: { lockState: true, lockDecidedAt: true } })
+      .catch(() => null);
+    const lockDecision = formatLockDecision(freshLock ?? device);
     if (lockDecision) reply.header(LOCK_DECISION_HEADER, lockDecision);
     // #383: a wake that failed with a dead token cleared the row; say so, so the phone re-uploads the
     // token it still holds instead of waiting for Firebase to rotate it.

@@ -2,7 +2,8 @@ import type { Prisma } from "@prisma/client";
 import { prisma } from "../db.js";
 import { publishJson } from "../redis.js";
 import { wakeDeviceDetached } from "./push/notify.js";
-import { lockStateOf, writeLockDecision } from "./lockDecision.js";
+import { lockStateOf, writeEndOfProtectionLockDecision, writeLockDecision } from "./lockDecision.js";
+import { checkActiveConsent } from "./consent.js";
 
 /**
  * Durable device command queue (Phase 2b, ADR-0012).
@@ -217,6 +218,12 @@ export interface EnqueueOptions {
   ttlSeconds?: number;
   /** Wall clock override for tests. */
   now?: () => number;
+  /**
+   * #287 F2 (Antigravity 8254170552): the parent command route sets this so the transaction re-checks active
+   * consent / protection under the device lifecycle lock — a Lock that passed the route check just before a
+   * protection end committed is refused here instead of writing a "locked" decision past the end.
+   */
+  requireActiveProtection?: boolean;
 }
 
 function revisionOf(payload: unknown): number | null {
@@ -334,6 +341,25 @@ export async function enqueueDeviceCommand(
   const row = await prisma.$transaction(async (tx) => {
     if (typeof tx.$executeRaw === "function") {
       await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${deviceLifecycleLockKey(deviceId)}))`;
+    }
+    if (opts.requireActiveProtection) {
+      // #287 F2 (Antigravity 8254170552): re-check under the lifecycle lock, inside the transaction that would
+      // create the command and write the decision. Protection that ended while this call waited refuses here.
+      const target = await tx.device.findUnique({ where: { id: deviceId }, select: { childId: true } });
+      if (!target) {
+        const err = new Error("device_not_paired") as Error & { statusCode?: number; code?: string };
+        err.statusCode = 409;
+        err.code = "device_not_paired";
+        throw err;
+      }
+      const active = await checkActiveConsent(target.childId, undefined, tx);
+      if (!active.active) {
+        const code = active.reason ?? "parental_consent_required";
+        const err = new Error(code) as Error & { statusCode?: number; code?: string };
+        err.statusCode = 428;
+        err.code = code;
+        throw err;
+      }
     }
     let createdAt: Date | undefined;
     if (isInternetCommand) {
@@ -643,10 +669,17 @@ async function endWaitsOf(childId: string): Promise<void> {
  * time after a new Lock. One that still waits stays: the parent wants that phone open.
  */
 export async function expireCommandsBeforeNewStart(childId: string): Promise<void> {
-  await expireEndedRows(childId, prisma);
-  await prisma.deviceCommand.updateMany({
-    where: { device: { childId }, type: { in: [...SAFE_DIRECTION_COMMANDS] }, status: "delivered" },
-    data: { status: "expired" },
+  await prisma.$transaction(async (tx) => {
+    await lockDeviceLifecycles(tx, childId);
+    await expireEndedRows(childId, tx);
+    await tx.deviceCommand.updateMany({
+      where: { device: { childId }, type: { in: [...SAFE_DIRECTION_COMMANDS] }, status: "delivered" },
+      data: { status: "expired" },
+    });
+    // #287 F2 (Antigravity 8254170552), defence in depth: a Lock that raced past the end of protection must not
+    // carry its "locked" decision into the new protection period. The start writes "unlocked" at a server time
+    // later than every decision before it, under the same device lifecycle locks.
+    await writeEndOfProtectionLockDecision(tx, childId, new Date());
   });
   // The waiting computers are woken once, after every row above is written.
   await endWaitsOf(childId);

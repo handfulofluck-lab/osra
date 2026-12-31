@@ -7,7 +7,7 @@ import { eraseFamilyData, eraseParentAccount } from "./accountDeletion.js";
 import { closeWithoutBirthDate } from "./childProfile.js";
 import { defaultRuleSetRow } from "./defaultRules.js";
 import { endCommandWaits, expireEndedCommands, lockDeviceLifecycles } from "./deviceCommands.js";
-import { writeLockDecision, writeLockDecisionForChild } from "./lockDecision.js";
+import { shouldWriteEndFallback, writeLockDecision } from "./lockDecision.js";
 import { DEVICE_TOKEN_TTL_SECONDS } from "./deviceToken.js";
 import { digestHour, digestPeriod, digestsDueAt, localParts } from "./digestSchedule.js";
 import { OPEN_RESET_STATES } from "./mfaReset.js";
@@ -27,7 +27,12 @@ import { applyRetention, eraseChildData } from "./usageModel.js";
 /** Up to here a loss is named and nothing more. A longer one needs `everybody`. */
 export const SHORT_GAP_MS = 2 * 60_000;
 
-type Step = (act: RecordedAct) => Promise<unknown>;
+/** Context for one replay run: whether the record had a gap, and the acts the run is replaying. */
+interface ReplayStepContext {
+  gap: boolean;
+  acts: readonly RecordedAct[];
+}
+type Step = (act: RecordedAct, ctx: ReplayStepContext) => Promise<unknown>;
 const text = (act: RecordedAct, key: string): string => {
   const value = act.detail[key];
   if (typeof value !== "string") throw new RecordIsBroken(`restore record: act ${act.id} (${act.kind}) has no ${key}`);
@@ -97,23 +102,26 @@ const STEPS: Record<string, Step> = {
   },
   // Without its row the device's key is refused.
   device_removed: ({ subjectId }) => prisma.device.deleteMany({ where: { id: subjectId } }),
-  consent_withdrawn: async ({ subjectId, at }) => {
+  consent_withdrawn: async ({ subjectId, at }, ctx) => {
     const revokedAt = new Date(at);
     // #287: the end of protection ends the waiting commands and writes the "unlocked" decision in one transaction.
     await prisma.$transaction(async (tx) => {
       await lockDeviceLifecycles(tx, subjectId);
       await tx.consentRecord.updateMany({ where: { childId: subjectId, revokedAt: null }, data: { revokedAt } });
       await expireEndedCommands(subjectId, tx);
-      // #287: the recorded time is the revision (Codex 8249668239): never a new time above the restored state, so an
-      // interrupted replay that runs the same acts again ends with the same decision.
-      await writeLockDecisionForChild(tx, subjectId, "unlocked", revokedAt);
+      // #287 F1: a gap restore wipes every decision afterwards; write none here (and trigger none). #287 F5: the
+      // recorded time is a fallback only where the record has no recorded decision at/after this act.
+      if (!ctx.gap) await writeEndFallback(tx, subjectId, at, ctx.acts);
     });
     await endCommandWaits(subjectId);
   },
   // #287: the parent's decision (or an end of protection) came after the backup. Only a strictly later server time
   // is taken, so a restored older decision never beats a newer unlock and a restored newer unlock never beats a
   // newer lock — whatever direction the backup and the record disagree in.
-  lock_decided: async (act) => {
+  lock_decided: async (act, ctx) => {
+    // #287 F1 (Antigravity 8254170552): a gap restore declares pre-gap decisions untrustworthy and wipes every
+    // device to unknown; applying them first would trigger fresh lock_decided acts that a later restore replays.
+    if (ctx.gap) return;
     const state = text(act, "lockState");
     if (state !== "locked" && state !== "unlocked") return;
     // `lockDecidedAt` is a timestamptz, so `to_jsonb` writes it with its zone (unlike the naive columns `time()`
@@ -140,7 +148,7 @@ const STEPS: Record<string, Step> = {
     where: { id: subjectId, protectionEndConfirmedAt: { not: null } },
     data: { protectionEndConfirmedAt: null, protectionEndConfirmedBy: null, protectionRestartedAt: new Date(at) },
   }),
-  protection_ended: async ({ subjectId, at, detail }) => {
+  protection_ended: async ({ subjectId, at, detail }, ctx) => {
     const by = typeof detail.protectionEndConfirmedBy === "string" ? detail.protectionEndConfirmedBy : null;
     const endedAt = new Date(at);
     await prisma.$transaction(async (tx) => {
@@ -152,9 +160,9 @@ const STEPS: Record<string, Step> = {
         data: { protectionEndConfirmedAt: endedAt, protectionEndConfirmedBy: by },
       });
       await tx.ruleSet.updateMany({ where: { childId: subjectId }, data: { rulesVersion: { increment: 1 } } });
-      // #287: the recorded time is the revision (Codex 8249668239): applied only when strictly later than the stored
-      // decision, a later restored decision is preserved and a tie stays conservative; replay is idempotent.
-      await writeLockDecisionForChild(tx, subjectId, "unlocked", endedAt);
+      // #287 F1/F5: no decision write during a gap restore (all wiped to unknown afterwards); otherwise the act's
+      // time is only a fallback where the record has no recorded decision at or after this act.
+      if (!ctx.gap) await writeEndFallback(tx, subjectId, at, ctx.acts);
     });
   },
   previews_off: ({ subjectId, at }) => prisma.family.updateMany({
@@ -399,6 +407,24 @@ async function keepEndedClosed(acts: readonly RecordedAct[]): Promise<void> {
   }
 }
 
+/**
+ * #287 F5 (Antigravity 8254170552): the live end path records its own `lock_decided` act with the API clock. Only
+ * where the record has none for a device at or after this act (a legacy end) does the replay write the act's own
+ * time — so a DB clock ahead of the API clock can never drop a later recorded parent Lock.
+ */
+async function writeEndFallback(
+  tx: Prisma.TransactionClient,
+  childId: string,
+  atIso: string,
+  acts: readonly RecordedAct[],
+): Promise<void> {
+  const devices = (await tx.device.findMany({ where: { childId }, select: { id: true } })) ?? [];
+  for (const { id } of devices) {
+    if (!shouldWriteEndFallback(acts, id, atIso)) continue;
+    await writeLockDecision(tx, id, "unlocked", new Date(atIso));
+  }
+}
+
 export async function replayRestoreRecord(store: RestoreRecordStore, opts: ReplayOptions): Promise<ReplayPlan> {
   const log = opts.log ?? (() => undefined);
   const plan = await readReplayPlan(store, opts.lostAt);
@@ -406,9 +432,10 @@ export async function replayRestoreRecord(store: RestoreRecordStore, opts: Repla
   if (plan.uncoveredMs > SHORT_GAP_MS && !opts.everybody) {
     throw new RecordIsBroken(`restore record: ${plan.completeTo ? `it is complete only up to ${plan.completeTo.toISOString()}, ${Math.round(plan.uncoveredMs / 1000)} seconds before the loss` : "it was never complete"}. Look for the missing files. If there are none, every parent needs a new password: --everybody`);
   }
+  const stepContext: ReplayStepContext = { gap: plan.uncoveredMs > SHORT_GAP_MS, acts: plan.acts };
   for (const [i, act] of plan.acts.entries()) {
     try {
-      await STEPS[act.kind](act);
+      await STEPS[act.kind](act, stepContext);
     } catch (err) {
       throw new Error(`restore replay stopped at act ${act.id} (${act.kind})`, { cause: err });
     }

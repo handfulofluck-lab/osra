@@ -96,9 +96,14 @@ export async function recordPinUnlock(
         // The parent's own later word, such as "internet on", that the phone confirmed.
         const later = await tx.deviceCommand.findFirst({
           where: { deviceId: device.id, type: { in: [type, ending] }, status: "acked", createdAt: { gt: current.openedAt } },
-          select: { id: true },
+          select: { id: true, createdAt: true, result: true },
         });
-        if (!later) ended.push(type);
+        // #287 F3 (Antigravity 8254170552): the opening's own completed row (parent_pin, within 1 ms of the physical
+        // opening because the decision floor moved it) is not a later confirmation; a real parent command at
+        // openedAt + 2 ms or more still is.
+        const ownOpeningRow = later && (later.result as { reason?: string } | null)?.reason === "parent_pin" &&
+          later.createdAt.getTime() <= current.openedAt.getTime() + 1;
+        if (!later || ownOpeningRow) ended.push(type);
       }
     }
     // Without a time, a bedtime alone or nothing leaves nothing for a parent to lock again.

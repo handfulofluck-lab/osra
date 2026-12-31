@@ -80,9 +80,11 @@ type PreviewColumn = "previewDisclosureId" | "previewAccess" | "previewRevision"
 
 export function sanitizeDevice<T extends Record<string, any>>(
   device: T,
-): Omit<T, "internalSecret" | "pushToken" | "deviceFingerprint" | "updateChannel" | "legacyFullSeenAt" | "childAccountSince" | "pinOpening" | "computerZone" | PreviewColumn> {
+): Omit<T, "internalSecret" | "pushToken" | "deviceFingerprint" | "updateChannel" | "legacyFullSeenAt" | "childAccountSince" | "pinOpening" | "computerZone" | "lockState" | "lockDecidedAt" | PreviewColumn> {
   if (!device) return device;
-  const { internalSecret: _s, pushToken: _t, deviceFingerprint: _fp, updateChannel: _updateChannel, legacyFullSeenAt: _legacy, childAccountSince: _accountSince, previewDisclosureId: _pd, previewAccess: _pa, previewRevision: _pr, previewReportedAt: _pt, computerZone: _zone, pinOpening, ...others } = device;
+  // #287 F4 (Antigravity 8254170552): the Lock decision columns are server-internal; they travel only as the
+  // X-Lock-Decision header on the phone's own 200 poll answer, never in a device body or a parent projection.
+  const { internalSecret: _s, pushToken: _t, deviceFingerprint: _fp, updateChannel: _updateChannel, legacyFullSeenAt: _legacy, childAccountSince: _accountSince, previewDisclosureId: _pd, previewAccess: _pa, previewRevision: _pr, previewReportedAt: _pt, computerZone: _zone, pinOpening, lockState: _ls, lockDecidedAt: _ld, ...others } = device;
   // #2248: only what a parent reads, and only where the query asked for it.
   const rest: Record<string, any> = pinOpening && !pinOpening.closedAt
     ? { ...others, pinOpening: { openedAt: pinOpening.openedAt, openUntil: pinOpening.openUntil, lockedAgainAt: pinOpening.lockedAgainAt } }

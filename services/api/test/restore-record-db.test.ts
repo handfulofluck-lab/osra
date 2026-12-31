@@ -328,6 +328,31 @@ describeDatabase("after a restore from a backup", () => {
   })).statusCode;
 
   describe("the Lock decision (#287)", () => {
+    it("a gap restore keeps the decision unknown and seals no pre-gap lock_decided act (F1)", async () => {
+      const f = await family();
+      await seal();
+      await backup();
+      // After the backup a parent Lock records a pre-gap lock_decided act.
+      await enqueueDeviceCommand(f.device.id, "lock", {}, { requestedBy: f.parent.id });
+      await seal();
+      await restore();
+      await getRedis().flushdb();
+      // A record gap (> 2 minutes) with everybody: the decision is declared untrustworthy and wiped to unknown.
+      const gapLostAt = new Date(Date.now() + 5 * 60_000);
+      await replay(gapLostAt, { everybody: true });
+      const d = await prisma.device.findUniqueOrThrow({ where: { id: f.device.id } });
+      expect(d.lockState).toBeNull();
+      expect(d.lockDecidedAt).toBeNull();
+      // Sealing again must not bring any lock_decided act from the gap replay into the next file.
+      const beforeSeal = Math.max(...bucket.files.keys());
+      await seal();
+      for (const n of [...bucket.files.keys()].filter((k) => k > beforeSeal)) {
+        const acts = (JSON.parse(bucket.files.get(n)!) as { acts: Array<{ kind: string }> }).acts;
+        expect(acts.filter((a) => a.kind === "lock_decided"), `file ${n}`).toHaveLength(0);
+      }
+      await open(RESTORED);
+    });
+
     it("a Lock lifted after the backup opens on the restored server; a Lock after that is later again", async () => {
       const f = await family();
       const locked = await enqueueDeviceCommand(f.device.id, "lock", {}, { requestedBy: f.parent.id });
