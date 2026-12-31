@@ -155,10 +155,15 @@
 "sos_cancel" = "İptal";
 "sos_cancelled" = "SOS iptal edildi.";
 "sos_sending_title" = "SOS gönderiliyor…";
-"sos_queued_title" = "Sıraya alındı. Çevrimiçi olunca gönderilecek.";
+"sos_queued_title" = "Henüz gönderilmedi";
+"sos_no_internet_body" = "Telefonunda internet yok. Uyarı, internet gelince gönderilecek. Tehlikedeysen güvenli bir yere git ve bir yetişkinden yardım iste ya da acil durum numarasını ara.";
+"sos_no_answer_body" = "Şu anda OSRA'ya ulaşılamıyor. Telefonun denemeye devam ediyor. Tehlikedeysen güvenli bir yere git ve bir yetişkinden yardım iste ya da acil durum numarasını ara.";
+"sos_keep_app" = "OSRA Kids'i kaydırarak kapatma.";
 "sos_sent_title" = "Uyarı gönderildi";
 "sos_sent_body" = "OSRA uyarıyı aldı. Telefonunu yanından ayırma. Tehlikedeysen güvenli bir yere git.";
-"sos_failed_title" = "SOS gönderilemedi.";
+"sos_failed_title" = "Uyarı gönderilemedi";
+"sos_failed_body" = "Ebeveynlerin yardıma ihtiyacın olduğunu bilmiyor olabilir. Tehlikedeysen güvenli bir yere git ve bir yetişkinden yardım iste ya da acil durum numarasını ara.";
+"sos_expired_body" = "Telefonun çok uzun süre internetsiz kaldı. Hâlâ yardıma ihtiyacın varsa SOS'e tekrar bas ya da acil durum numarasını ara.";
 "sos_retry" = "Tekrar dene";
 "sos_close" = "Kapat";
 

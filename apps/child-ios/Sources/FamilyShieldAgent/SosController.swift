@@ -20,8 +20,8 @@ struct SosEnvironment {
     var freshFix: @MainActor () async -> CLLocation? = { await LocationController.shared.sosFreshFix() }
     /// Puts a fresh position on the parent's map, by the upload every other position uses.
     var uploadFix: @MainActor (CLLocation) async -> Void = { await LocationController.shared.record([$0]) }
-    /// Calls back whenever the phone gets a connection again.
-    var watchConnection: @MainActor (@escaping @MainActor () -> Void) -> Void = { SosConnection.shared.watch($0) }
+    /// Says whether the phone has a connection: now, and at each change.
+    var watchConnection: @MainActor (@escaping @MainActor (Bool) -> Void) -> Void = { SosConnection.shared.watch($0) }
     var deviceModel = "iPhone"
     // Set by the host app (`SosBackgroundUploader.install`): a package test has no UIApplication.
     /// Asks iOS for time to finish; the result gives it back.
@@ -56,10 +56,14 @@ public final class SosController: ObservableObject {
     @Published public internal(set) var phase: Phase = .idle
     @Published private(set) var records: [SosRecord] = []
 
+    /// Nil until iOS has said it.
+    @Published var isConnected: Bool?
+    /// The failure on the screen came from a day without internet, as far as the phone can tell.
+    @Published var failedOffline = false
+
     var environment: SosEnvironment
     /// The press the screen talks about; older ones still waiting are sent without changing the screen.
     private var currentKey: String?
-    private var failedRecord: SosRecord?
     private var deliveredAt: Date?
     /// The press whose countdown runs. It is on the phone already, but it waits for its five seconds and for Cancel.
     private var countingKey: String?
@@ -82,6 +86,9 @@ public final class SosController: ObservableObject {
         }
     }
 
+    /// Which of its two texts a waiting or a failed SOS gets.
+    public var isOffline: Bool { phase == .failed ? failedOffline : isConnected == false }
+
     // MARK: - The press
 
     /// Starts the countdown. A second quick tap changes nothing: one press, one SOS.
@@ -94,8 +101,8 @@ public final class SosController: ObservableObject {
         pressFired = false
         pressFix = nil
         currentKey = nil
-        failedRecord = nil
         SosPendingStore.failedAt = nil
+        watchConnection()
         phase = .counting(secondsLeft: SosDeliveryPolicy.countdownSeconds)
         let mine = press
         // Read here and not in the task: the time until the task gets its first turn counts too.
@@ -135,22 +142,6 @@ public final class SosController: ObservableObject {
         }
     }
 
-    /// "Try again" after a failure: the same SOS with the same key, or a new one when a day has passed.
-    public func retry() {
-        guard phase == .failed else { return }
-        guard let record = failedRecord,
-              SosDeliveryPolicy.shouldKeepTrying(age: age(record)) else {
-            start()
-            return
-        }
-        // Unpaired or paired anew since: this SOS has no family to go to, so the screen keeps saying it was not sent.
-        guard let identity = environment.identity(), identity.deviceId == record.deviceId,
-              identity.childId == record.childId else { return }
-        failedRecord = nil
-        SosPendingStore.failedAt = nil
-        send(record)
-    }
-
     /// iOS can freeze the app anywhere in here. The SOS then goes out when the app runs again, for as long as an SOS
     /// that waits for a connection would. Known limit: iOS does not start an app again that a person has closed, so
     /// the SOS of a closed app waits until OSRA Kids is opened.
@@ -169,7 +160,7 @@ public final class SosController: ObservableObject {
               pairing == nil || (pairing?.deviceId == identity.deviceId && pairing?.childId == identity.childId) else {
             pressFix = nil
             dropCounting()
-            phase = .failed
+            fail()
             return
         }
         pressFired = true
@@ -240,32 +231,41 @@ public final class SosController: ObservableObject {
         guard let failedAt = SosPendingStore.failedAt,
               !SosDeliveryPolicy.shouldKeepTrying(age: abs(environment.now().timeIntervalSince(failedAt))) else { return }
         SosPendingStore.failedAt = nil
-        guard phase == .failed else { return }
-        failedRecord = nil
-        phase = .idle
+        if phase == .failed { phase = .idle }
     }
 
     /// After a relaunch the screen has nothing of its own to say yet: then the last press speaks, failed or waiting.
     private func speakAboutSaved() {
         guard phase == .idle else { return }
         if SosPendingStore.failedAt != nil {
-            phase = .failed
+            fail(offline: SosPendingStore.failedOffline)
         } else if let newest = records.max(by: { $0.pressedAt < $1.pressedAt }) {
             currentKey = newest.dedupeKey
             phase = .queued
         }
     }
 
+    private func fail(offline: Bool = false) {
+        failedOffline = offline
+        phase = .failed
+    }
+
+    private func watchConnection() {
+        guard !watching else { return }
+        watching = true
+        environment.watchConnection { [weak self] connected in
+            guard let self else { return }
+            // The first report describes the present, not a return.
+            let isBack = connected && self.isConnected == false
+            if self.isConnected != connected { self.isConnected = connected }
+            if isBack, !self.records.isEmpty { self.keepTrying(immediately: true) }
+        }
+    }
+
     private func keepTrying(immediately: Bool) {
         loop?.cancel()
         guard !records.isEmpty else { return }
-        if !watching {
-            watching = true
-            environment.watchConnection { [weak self] in
-                guard let self, !self.records.isEmpty else { return }
-                self.keepTrying(immediately: true)
-            }
-        }
+        watchConnection()
         loop = Task {
             var now = immediately
             while !Task.isCancelled, let next = self.records.max(by: { $0.pressedAt < $1.pressedAt }) {
@@ -299,7 +299,9 @@ public final class SosController: ObservableObject {
         dropForeign() // never send one family's SOS with another pairing
         guard let record = records.first(where: { $0.dedupeKey == key }) else { return }
         guard SosDeliveryPolicy.shouldKeepTrying(age: age(record)) else {
-            finish(key, .failed)
+            // Only what the phone knows: it tried, never with a connection, and has none now. An app that was swiped
+            // away may have missed one.
+            finish(key, .failed, offline: record.attempts > 0 && record.failedOnline != true && isConnected == false)
             return
         }
         inFlight.insert(key)
@@ -335,8 +337,7 @@ public final class SosController: ObservableObject {
         for record in foreign {
             environment.cancelBackground(record.dedupeKey)
             if record.dedupeKey == currentKey {
-                phase = .failed
-                failedRecord = record
+                fail()
             }
         }
     }
@@ -350,25 +351,27 @@ public final class SosController: ObservableObject {
         case .refused: finish(key, .failed)
         case .retry:
             records[index].attempts += 1
+            if isConnected != false { records[index].failedOnline = true }
             save()
             if key == currentKey, phase == .sending { phase = .queued }
             environment.scheduleBackground(records[index], delay(records[index]))
         }
     }
 
-    private func finish(_ key: String, _ result: Phase) {
+    private func finish(_ key: String, _ result: Phase, offline: Bool = false) {
         guard let index = records.firstIndex(where: { $0.dedupeKey == key }) else { return }
-        let record = records.remove(at: index)
+        records.remove(at: index)
         dropForeign()
         save()
         environment.cancelBackground(key)
         guard key == currentKey else { return }
-        phase = result
         if result == .delivered {
+            phase = .delivered
             deliveredAt = environment.now()
         } else {
-            failedRecord = record
+            fail(offline: offline)
             SosPendingStore.failedAt = environment.now()
+            SosPendingStore.failedOffline = offline
         }
     }
 
@@ -392,22 +395,16 @@ extension LocationController {
     }
 }
 
-/// Tells the controller when a lost connection is back.
+/// Tells the controller whether the phone has a connection.
 @MainActor
 final class SosConnection {
     static let shared = SosConnection()
     private let monitor = NWPathMonitor()
-    private var connected: Bool?
 
-    func watch(_ onReturn: @escaping @MainActor () -> Void) {
+    func watch(_ onChange: @escaping @MainActor (Bool) -> Void) {
         monitor.pathUpdateHandler = { path in
-            let now = path.status == .satisfied
-            Task { @MainActor in
-                let shared = SosConnection.shared
-                // The first report describes the present, not a return.
-                if now, shared.connected == false { onReturn() }
-                shared.connected = now
-            }
+            let connected = path.status == .satisfied
+            Task { @MainActor in onChange(connected) }
         }
         monitor.start(queue: .main)
     }

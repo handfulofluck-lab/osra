@@ -66,7 +66,6 @@ public enum A11yID {
     public static let sosTitle = "sos.title"
     public static let sosStart = "sos.start"
     public static let sosCancel = "sos.cancel"
-    public static let sosRetry = "sos.retry"
     public static let sosClose = "sos.close"
 
     // Ask for help (#2031)
@@ -114,7 +113,7 @@ public enum A11yID {
         statusTechnicalDetails,
         pinSetReason, pinNew, pinRepeat, pinSetError, pinSave, pinGate, pinGateMessage, pinContinue, pinUnlock, pinClose, pinOpenTitle,
         ringView,
-        sosOpen, sosHomeStatus, sosTitle, sosStart, sosCancel, sosRetry, sosClose,
+        sosOpen, sosHomeStatus, sosTitle, sosStart, sosCancel, sosClose,
         helpOpen, helpMessage, helpNext, helpSend, helpChange, helpSent, helpProblem, helpRetry, helpSos, helpTakeBack,
         helpTakeBackConfirm, helpTakeBackCancel, helpClose,
         groupsNewName, groupsNewChoose, groupsNewChosen, groupsNewAdd, groupsError,

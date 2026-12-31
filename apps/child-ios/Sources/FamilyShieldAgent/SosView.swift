@@ -14,12 +14,16 @@ enum SosText {
         }
     }
 
-    static func detail(_ phase: SosController.Phase) -> String? {
+    /// `offline` as in `SosController.isOffline`.
+    static func detail(_ phase: SosController.Phase, offline: Bool = false) -> String? {
         switch phase {
         case .counting: return L10n.tr("sos_stay_calm")
         case .cancelled: return L10n.tr("sos_cancelled")
         case .delivered: return L10n.tr("sos_sent_body")
-        case .idle, .sending, .queued, .failed: return nil
+        // The last sentence is only for iPhone: iOS sends nothing for an app that was swiped away.
+        case .queued: return L10n.tr(offline ? "sos_no_internet_body" : "sos_no_answer_body") + " " + L10n.tr("sos_keep_app")
+        case .failed: return L10n.tr(offline ? "sos_expired_body" : "sos_failed_body")
+        case .idle, .sending: return nil
         }
     }
 
@@ -112,7 +116,7 @@ struct SosView: View {
                         .fixedSize(horizontal: false, vertical: true)
                         .accessibilityAddTraits(.isHeader)
                         .accessibilityIdentifier(A11yID.sosTitle)
-                    if let detail = SosText.detail(sos.phase) {
+                    if let detail = SosText.detail(sos.phase, offline: sos.isOffline) {
                         Text(detail)
                             .foregroundStyle(Self.muted)
                             .fixedSize(horizontal: false, vertical: true)
@@ -142,7 +146,8 @@ struct SosView: View {
         case .counting:
             Button { sos.cancel() } label: { plain(L10n.tr("sos_cancel")) }
                 .accessibilityIdentifier(A11yID.sosCancel)
-        case .idle, .cancelled:
+        // A new SOS with its own countdown, also after a failure.
+        case .idle, .cancelled, .failed:
             Button { sos.start() } label: {
                 Text(L10n.tr("sos_button"))
                     .font(.largeTitle.bold())
@@ -152,10 +157,6 @@ struct SosView: View {
                     .background(Self.red, in: Capsule())
             }
             .accessibilityIdentifier(A11yID.sosStart)
-            closeButton
-        case .failed:
-            Button { sos.retry() } label: { plain(L10n.tr("sos_retry")) }
-                .accessibilityIdentifier(A11yID.sosRetry)
             closeButton
         case .sending, .queued, .delivered:
             closeButton

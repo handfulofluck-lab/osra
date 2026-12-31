@@ -13,16 +13,23 @@ final class SosScreenshotsTests: XCTestCase {
         let language = try XCTUnwrap(environment["OSRA_RING_SCREENSHOT_LANGUAGE"])
         XCTAssertEqual(L10n.tr("sos_need_help"), L10n.tr("sos_need_help", language: language))
         try FileManager.default.createDirectory(atPath: directory, withIntermediateDirectories: true)
-        let phases: [(String, SosController.Phase)] = [
-            ("countdown", .counting(secondsLeft: 5)), ("cancelled", .cancelled), ("sending", .sending),
-            ("queued", .queued), ("sent", .delivered), ("failed", .failed),
+        let phases: [(String, SosController.Phase, Bool)] = [
+            ("countdown", .counting(secondsLeft: 5), false), ("cancelled", .cancelled, false),
+            ("sending", .sending, false), ("sent", .delivered, false),
+            ("not-sent-yet-no-internet", .queued, true), ("not-sent-yet-no-answer", .queued, false),
+            ("not-sent-no-internet", .failed, true), ("not-sent", .failed, false),
         ]
-        for (name, phase) in phases {
+        for (name, phase, offline) in phases {
             let sos = SosController()
+            sos.isConnected = !offline
+            sos.failedOffline = offline
             sos.phase = phase
             try await capture(SosView(sos: sos) {}, to: "\(directory)/sos-\(language)-\(name).png")
             try await capture(SosView(sos: sos) {}.environment(\.dynamicTypeSize, .accessibility3),
                               to: "\(directory)/sos-\(language)-\(name)-large-text.png")
+            guard phase == .queued || phase == .failed else { continue }
+            try await capture(SosView(sos: sos) {}.environment(\.dynamicTypeSize, .accessibility3), scrolledToEnd: true,
+                              to: "\(directory)/sos-\(language)-\(name)-large-text-end.png")
         }
         let waiting = SosController()
         waiting.phase = .queued
@@ -184,9 +191,14 @@ final class SosScreenshotsTests: XCTestCase {
 
 @MainActor
 extension XCTestCase {
+    /// The list of a form, or else the page's own scroll view.
     private func scrollView(in view: UIView) -> UIScrollView? {
-        if let found = view as? UICollectionView { return found }
-        return view.subviews.lazy.compactMap { self.scrollView(in: $0) }.first
+        find(UICollectionView.self, in: view) ?? find(UIScrollView.self, in: view)
+    }
+
+    private func find<Found: UIView>(_ type: Found.Type, in view: UIView) -> Found? {
+        if let found = view as? Found { return found }
+        return view.subviews.lazy.compactMap { self.find(type, in: $0) }.first
     }
 
     func capture<Content: View>(_ view: Content, dark: Bool = false, scrolledToEnd: Bool = false,
