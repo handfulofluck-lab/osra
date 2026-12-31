@@ -88,13 +88,17 @@ final class HelpVideoPicturesTests: XCTestCase {
         app.activate()
         Thread.sleep(forTimeInterval: 3)
         try keep("g-setup-2", app)
-        for _ in 0..<4 where !app.buttons["setup.finish"].exists {
-            let skip = app.buttons["Skip for now"]
-            if skip.waitForExistence(timeout: 3) { skip.tap() }
-            if board.alerts.count > 0 { board.alerts.buttons.element(boundBy: 0).tap() }
+        app.buttons["setup.skip"].tap()
+        Thread.sleep(forTimeInterval: 2)
+        if app.buttons["setup.action"].exists {
+            app.buttons["setup.action"].tap()
+            if board.alerts.buttons["Allow"].waitForExistence(timeout: 6) { board.alerts.buttons["Allow"].tap() }
+            Thread.sleep(forTimeInterval: 2)
         }
+        if !app.buttons["setup.finish"].exists, app.buttons["setup.skip"].exists { app.buttons["setup.skip"].tap() }
         if app.buttons["setup.finish"].waitForExistence(timeout: 5) { app.buttons["setup.finish"].tap() }
         if app.buttons["status.syncNow"].waitForExistence(timeout: 5) { app.buttons["status.syncNow"].tap() }
+        app.swipeUp()
         try keep("g-home", app)
         let fix = app.buttons["Open Settings"].firstMatch
         XCTAssertTrue(fix.waitForExistence(timeout: 5))
