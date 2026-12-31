@@ -62,4 +62,48 @@ final class HelpVideoPicturesTests: XCTestCase {
         Thread.sleep(forTimeInterval: 10)
         try keep("f-list", app)
     }
+
+    /// The way back when location is only "While in use": home page, Settings, Location, Always.
+    func testLocationWayBack() throws {
+        let app = XCUIApplication()
+        app.resetAuthorizationStatus(for: .location)
+        app.launchArguments = ["-OSRAUITestSeed", "pin-setup"]
+        app.launchEnvironment["OSRA_PIC_ON"] = "1"
+        app.launch()
+        let new = app.secureTextFields["pin.new"]
+        XCTAssertTrue(new.waitForExistence(timeout: 30))
+        new.tap(); new.typeText("2085")
+        let again = app.secureTextFields["pin.repeat"]
+        again.tap(); again.typeText("2085")
+        app.buttons["pin.save"].tap()
+        let action = app.buttons["setup.action"]
+        XCTAssertTrue(action.waitForExistence(timeout: 10))
+        action.tap()
+        tapAlert("Allow While Using App")
+        if board.alerts.count == 0 { action.tap() }
+        tapAlert("Keep Only While Using")
+        try keep("g-setup", app)
+        for _ in 0..<3 {
+            let skip = app.buttons["Skip for now"]
+            if skip.waitForExistence(timeout: 3) { skip.tap() }
+            if board.alerts.count > 0 { board.alerts.buttons.element(boundBy: 0).tap() }
+        }
+        if app.buttons["setup.finish"].waitForExistence(timeout: 5) { app.buttons["setup.finish"].tap() }
+        if app.buttons["status.syncNow"].waitForExistence(timeout: 5) { app.buttons["status.syncNow"].tap() }
+        try keep("g-home", app)
+        let fix = app.buttons["Open Settings"].firstMatch
+        XCTAssertTrue(fix.waitForExistence(timeout: 5))
+        fix.tap()
+        let settings = XCUIApplication(bundleIdentifier: "com.apple.Preferences")
+        XCTAssertTrue(settings.wait(for: .runningForeground, timeout: 15))
+        Thread.sleep(forTimeInterval: 4)
+        try keep("g-settings", settings)
+        let row = settings.staticTexts["Location"].firstMatch
+        XCTAssertTrue(row.waitForExistence(timeout: 8))
+        row.tap()
+        try keep("g-choice", settings)
+        let always = settings.staticTexts["Always"].firstMatch
+        if always.waitForExistence(timeout: 5) { always.tap() }
+        try keep("g-chosen", settings)
+    }
 }
