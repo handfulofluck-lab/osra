@@ -62,21 +62,20 @@ final class HelpVideoPicturesTests: XCTestCase {
         if board.alerts.count > 0 { board.alerts.buttons.element(boundBy: 0).tap(); Thread.sleep(forTimeInterval: 2); try keep("screentime-next", app) }
         if skip.exists, action.exists { skip.tap() }
         try keep("location", app)
-        action.tap(); Thread.sleep(forTimeInterval: 2)
+        action.tap()
+        XCTAssertTrue(board.alerts.buttons.firstMatch.waitForExistence(timeout: 30), "first location question")
         try keep("location-asked", app)
         tapAlert("Allow While Using App")
+        if !board.alerts.buttons.firstMatch.waitForExistence(timeout: 8) { action.tap() }
+        XCTAssertTrue(board.alerts.buttons.firstMatch.waitForExistence(timeout: 30), "second location question")
         try keep("location-after", app)
-        if action.exists {
-            action.tap(); Thread.sleep(forTimeInterval: 2)
-            try keep("location-always", app)
-            if board.alerts.count > 0 { tapAlert("Change to Always Allow") }
-        }
+        tapAlert("Change to Always Allow")
+        XCTAssertFalse(board.alerts.buttons.firstMatch.exists, "no question open on the ringing page")
+        try keep("location-always", app)
+        action.tap()
+        XCTAssertTrue(board.alerts.buttons.firstMatch.waitForExistence(timeout: 30), "ringing question")
         try keep("ringing", app)
-        if action.exists {
-            action.tap(); Thread.sleep(forTimeInterval: 2)
-            try keep("ringing-asked", app)
-            if board.alerts.count > 0 { tapAlert("Allow") }
-        }
+        tapAlert("Allow")
         try keep("finish", app)
         let finish = app.buttons.matching(NSPredicate(format: "identifier CONTAINS[c] 'finish'")).firstMatch
         if finish.exists { finish.tap() }
