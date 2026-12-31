@@ -24,6 +24,7 @@ final class LocationTests: XCTestCase {
     }
 
     override func tearDown() async throws {
+        LocationController.fetchCommands = nil
         LocationController.alwaysPromptUsed = false
         AgentIdentityStore.clear()
         LocationBuffer.clear()
@@ -267,9 +268,18 @@ final class LocationTests: XCTestCase {
     func testANewFixIsBufferedAndUploaded() async throws {
         pair()
         StubProtocol.response = (201, Data("{}".utf8))
+        // Mutant: drop the task in `uploadAndFetchCommands` -> a waiting Lock is not looked for.
+        var fetches = 0
+        LocationController.fetchCommands = { fetches += 1 }
         await controller.record([location(ageSeconds: 0)])
         XCTAssertEqual(StubProtocol.requests.first?.request.url?.path, "/v1/location/ping")
         XCTAssertTrue(LocationBuffer.load().isEmpty)
+        XCTAssertEqual(fetches, 1, "a new position also looks for waiting commands")
+
+        // A failed upload must not cost the parent's command.
+        StubProtocol.response = (503, Data("{}".utf8))
+        await controller.record([location(ageSeconds: 0)])
+        XCTAssertEqual(fetches, 2)
     }
 
     func testAPositionCoreLocationCallsInvalidIsNeitherKeptNorSent() async throws {
@@ -289,6 +299,7 @@ final class LocationTests: XCTestCase {
     }
 
     func testUnpairedRecordsNothing() async {
+        LocationController.fetchCommands = { XCTFail("a phone without a family has no commands") }
         await controller.record([location(ageSeconds: 0)])
         XCTAssertTrue(LocationBuffer.load().isEmpty)
         XCTAssertTrue(StubProtocol.requests.isEmpty)

@@ -264,8 +264,27 @@ public struct LiveRingCommands: RingCommandHandling {
     }
 }
 
+/// How many drains run right now.
+private final class RunningDrains: @unchecked Sendable {
+    private let lock = NSLock()
+    private var count = 0
+
+    var any: Bool {
+        lock.lock()
+        defer { lock.unlock() }
+        return count > 0
+    }
+
+    func change(by step: Int) {
+        lock.lock()
+        defer { lock.unlock() }
+        count += step
+    }
+}
+
 public enum CommandDrainer {
     private static let logger = Logger(subsystem: "com.osratech.child", category: "Commands")
+    private static let running = RunningDrains()
 
     public struct Result: Equatable {
         public var handled: [String] = []
@@ -286,6 +305,8 @@ public enum CommandDrainer {
                                 ring: RingCommandHandling = LiveRingCommands(),
                                 shield: DeviceShielding = LiveDeviceShield(),
                                 sync: () async -> RuleSyncer.Outcome = { await RuleSyncer.syncNow() }) async -> Result {
+        running.change(by: 1)
+        defer { running.change(by: -1) }
         var result = Result()
         guard let identity = AgentIdentityStore.load() else { return result }
         let commands: [DeviceCommand]
@@ -491,6 +512,16 @@ extension CommandDrainer {
                 first.answer(result)
             }
         }
+    }
+}
+
+extension CommandDrainer {
+    /// A drain because iOS woke the app for a new position. Nil without one: in front the app drains when it opens and
+    /// gets its pushes at once, and beside a running drain a second one could apply an older command last.
+    public static func drainOnPosition(inBackground: Bool,
+                                       _ work: @escaping () async -> Result = { await drainNow() }) async -> Result? {
+        guard inBackground, !running.any else { return nil }
+        return await drain(within: wakeDeadlineSeconds, work)
     }
 }
 

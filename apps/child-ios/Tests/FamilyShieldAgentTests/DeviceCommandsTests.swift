@@ -467,9 +467,40 @@ final class DeviceCommandsTests: XCTestCase {
         XCTAssertLessThan(Date().timeIntervalSince(start), 2, "iOS allows about 30 s; the drain must not hold the answer")
     }
 
-    func testAFastDrainAnswersWithItsResult() async {
+    func testAFastDrainAnswersWithItsResult() async throws {
         let result = await CommandDrainer.drain(within: 5) { CommandDrainer.Result(refused: ["lock"]) }
         XCTAssertEqual(result?.refused, ["lock"])
+
+        // A new position drains too, but only in the background and never beside another drain.
+        // Mutants: drop either half of the guard in `drainOnPosition`, or the count in `drainNow`.
+        let onPosition = { (inBackground: Bool) in
+            await CommandDrainer.drainOnPosition(inBackground: inBackground) { CommandDrainer.Result(handled: ["lock"]) }
+        }
+        let behind = await onPosition(true)
+        XCTAssertEqual(behind?.handled, ["lock"])
+        let inFront = await onPosition(false)
+        XCTAssertNil(inFront, "in front the app gets its pushes at once")
+
+        pair()
+        StubProtocol.responder = { request in
+            request.url?.path.hasSuffix("/commands") == true
+                ? (200, self.json([["id": "c1", "type": "rules_updated"]])) : (200, self.json([:]))
+        }
+        var beside: CommandDrainer.Result?
+        let running = await CommandDrainer.drainNow(client: CommandClient(session: StubProtocol.session)) {
+            beside = await onPosition(true)
+            return .failed("test")
+        }
+        XCTAssertEqual(running.handled, ["rules_updated"], "the first drain ran")
+        XCTAssertNil(beside, "a second one could apply an older command last")
+        let after = await onPosition(true)
+        XCTAssertNotNil(after, "and the next position drains again")
+
+        let app = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+            .deletingLastPathComponent().appendingPathComponent("App/OSRAAgentApp.swift")
+        let source = try String(contentsOf: app, encoding: .utf8)
+        XCTAssertTrue(source.contains("LocationController.fetchCommands = {"), "the app sets it at launch")
+        XCTAssertTrue(source.contains("applicationState == .background"))
     }
 
     func testTheWakeDeadlineIsUnderIOSsThirtySeconds() {

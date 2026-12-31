@@ -168,6 +168,8 @@ On the contract the Android agent already uses; no server change.
   - a relaunch after termination delivers the new fix (the simulator can't relaunch on a location event);
   - the When In Use and Always prompts, in English and Arabic;
   - `locate_now` on a locked iPhone answers within the wake deadline.
+  - with OSRA Kids in the background and no push, a waiting command is fetched when the phone reports a new
+    position (`CommandDrainer.drainOnPosition`, 31 Dec).
 
 ## Applied rules version (added 2026-10-31, #475)
 

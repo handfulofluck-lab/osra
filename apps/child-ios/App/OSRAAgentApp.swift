@@ -54,6 +54,11 @@ final class OSRAAgentAppDelegate: NSObject, UIApplicationDelegate {
             await work()
             UIApplication.shared.endBackgroundTask(id)
         }
+        LocationController.fetchCommands = {
+            let background = UIApplication.shared.applicationState == .background
+            guard let result = await CommandDrainer.drainOnPosition(inBackground: background) else { return }
+            if result.consentWithdrawn { LocationController.shared.stopForConsent() }
+        }
         // Significant-change monitoring relaunches a suspended or terminated app with `.location` (5.5 PR E):
         // the manager is recreated here and monitoring restarts, which delivers the new fix. Every launch
         // also reports the grant, so the server can refuse a locate_now the phone cannot answer.
