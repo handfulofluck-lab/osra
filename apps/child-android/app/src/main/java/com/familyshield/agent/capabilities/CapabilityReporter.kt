@@ -111,6 +111,7 @@ class CapabilityReporter @Inject constructor(
                 null
             },
             pinStoreWritable = !secureStore.unreadable,
+            setupWithoutAdmin = com.familyshield.agent.setup.SetupWithoutAdmin.standsInPairing(context),
         )
     }
 

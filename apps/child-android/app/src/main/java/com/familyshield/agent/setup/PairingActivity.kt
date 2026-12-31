@@ -193,6 +193,7 @@ class PairingActivity : ComponentActivity() {
             alreadyAddedRefusal = alreadyAddedRefusal,
         )
         if (outcome == EnrolmentOutcome.STALE_KNOX_ADMIN) {
+            SetupWithoutAdmin.noteRefused(this, settings.deviceIdSync())
             showStaleKnoxAdmin()
             return@registerForActivityResult
         }
@@ -524,6 +525,7 @@ class PairingActivity : ComponentActivity() {
                 )
             }
             .let { ApproximateLocation.withChoice(it, hasOnlyApproximateLocation(), ApproximateLocation.isKept(this)) }
+            .let { SetupWithoutAdmin.applyTo(this, it, settings.deviceIdSync()) }
         val update = ChildUpdateSchedule.reportState(this) ?: return rows
         return rows + OnboardingPolicy.Row(OnboardingPolicy.Grant.INSTALL_UPDATES, update.installPermission)
     }
@@ -1913,10 +1915,25 @@ class PairingActivity : ComponentActivity() {
                 onSecondary = { index ->
                     when (index) {
                         0 -> launchAdminSheet()
-                        else -> if (settings.isSignAndUploadAllowedSync()) showComplete() else showForm()
+                        else -> requirePinWithStatus(TamperGuardActivity.REASON_SETTINGS) { pinVerified -> continueWithoutAdmin(pinVerified) }
                     }
                 },
             )
+        }
+    }
+
+    /** Device admin is left out only where [SetupWithoutAdmin] allows it; everything else that is missing is asked for next. */
+    private fun continueWithoutAdmin(pinVerified: Boolean) {
+        val deviceId = settings.deviceIdSync()
+        val chosen = SetupWithoutAdmin.choose(this, deviceId, SetupCompletionStore.isCompletedForDevice(this, deviceId))
+        if (chosen) skippedPermissionSteps.add(OnboardingPolicy.Grant.DEVICE_ADMIN)
+        when {
+            settings.isSignAndUploadAllowedSync() -> if (pinVerified) showComplete() else showSetPin()
+            chosen -> {
+                welcomeCompleted = true
+                renderUnpairedStage()
+            }
+            else -> showForm()
         }
     }
 

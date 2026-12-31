@@ -44,6 +44,9 @@ object CapabilitiesPolicy {
 
     const val FEATURE_RESET_PIN = "reset_pin"
 
+    /** Never `false`: a report without it says that nobody left device admin out. */
+    const val DEVICE_ADMIN_SKIPPED = "deviceAdminSkipped"
+
     const val GRANTED = "granted"
     const val MISSING = "missing"
     const val CONFIRMED_UNVERIFIED = "confirmed_unverified"
@@ -96,6 +99,8 @@ object CapabilitiesPolicy {
         val miuiPopupState: String? = null,
         /** #1108: the encrypted store opens, so a PIN reset from the parent app can be kept. */
         val pinStoreWritable: Boolean = false,
+        /** [com.familyshield.agent.setup.SetupWithoutAdmin]: a parent finished the setup without device admin. */
+        val setupWithoutAdmin: Boolean = false,
     )
 
     /**
@@ -121,6 +126,7 @@ object CapabilitiesPolicy {
         )
         out["grants"] = grants(facts)
         out["features"] = features(facts)
+        if (facts.setupWithoutAdmin && grantedState(facts, "device_admin") == MISSING) out[DEVICE_ADMIN_SKIPPED] = true
         if (facts.fullBuild && facts.updateStale) out["updateStatus"] = "update_stale"
         if (facts.fullBuild) {
             val ready = facts.pendingUpdateBuild
@@ -163,7 +169,7 @@ object CapabilitiesPolicy {
      * feature it does not know, so the key stays out and the first regular report adds it. The caller must send and
      * fingerprint this same map: a fingerprint that included the key would suppress that first report.
      */
-    fun forPairingClaim(report: Map<String, Any?>): Map<String, Any?> = report.mapValues { (key, value) ->
+    fun forPairingClaim(report: Map<String, Any?>): Map<String, Any?> = (report - DEVICE_ADMIN_SKIPPED).mapValues { (key, value) ->
         if (key == "features" && value is Map<*, *>) value.filterKeys { it != FEATURE_RESET_PIN } else value
     }
 

@@ -150,8 +150,8 @@ object BatteryExemptionWatchdog {
 
     /** ADR-0098: OSRA's home page has "Finish setup" now, so the child's notice and the parent's alert can name it. */
     internal fun finishSetupShown(context: Context): Boolean {
-        val deviceAdmin = EntryPointAccessors.fromApplication(context.applicationContext, WorkerEntryPoint::class.java)
-            .deviceAdminManager()
+        val entry = EntryPointAccessors.fromApplication(context.applicationContext, WorkerEntryPoint::class.java)
+        val deviceAdmin = entry.deviceAdminManager()
         if (BatteryWayOut(context, deviceAdmin).offered()) return true
         val grants = GrantChecks(context, deviceAdmin)
         val rows = OnboardingPolicy.rows(
@@ -159,6 +159,8 @@ object BatteryExemptionWatchdog {
             Build.MANUFACTURER,
             batterySwitchAvailable = grants.batterySwitchAvailable(),
         ) { grants.isGranted(it) }
-        return !OnboardingPolicy.canComplete(OnboardingPolicy.withAppInfoChoice(rows, AppInfoSharing.choice(context)))
+            .let { OnboardingPolicy.withAppInfoChoice(it, AppInfoSharing.choice(context)) }
+            .let { SetupWithoutAdmin.applyTo(context, it, entry.agentSettings().deviceIdSync()) }
+        return !OnboardingPolicy.canComplete(rows)
     }
 }

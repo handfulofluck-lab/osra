@@ -141,7 +141,8 @@ class AccessibilityMonitorService : AccessibilityService() {
             val usageOptional = com.familyshield.agent.setup.AppInfoSharing.setupMayFinishWithout(
                 com.familyshield.agent.setup.AppInfoSharing.choice(this),
             )
-            val computed = com.familyshield.agent.setup.OnboardingPolicy.missingRequired(rows)
+            val computed = com.familyshield.agent.setup.OnboardingPolicy
+                .missingRequired(com.familyshield.agent.setup.SetupWithoutAdmin.applyTo(this, rows, deviceId))
                 .filterNot { usageOptional && it == com.familyshield.agent.setup.OnboardingPolicy.Grant.USAGE_ACCESS }
             lastIncompleteGrantCheckElapsedMs = nowElapsed
             lastIncompleteMissingGrants = computed
