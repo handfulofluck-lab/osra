@@ -15,10 +15,76 @@ final class HelpVideoPicturesTests: XCTestCase {
             .write(toFile: "\(folder)/\(name).txt", atomically: true, encoding: .utf8)
     }
 
-    private func tapAlert(_ label: String) {
-        let button = board.alerts.buttons[label]
-        XCTAssertTrue(button.waitForExistence(timeout: 8), label)
-        button.tap(); Thread.sleep(forTimeInterval: 2)
+    /// Buttons of the phone's question from top to bottom; side by side, the agreeing one is on the left in Arabic.
+    private func tapAlert(_ which: String) {
+        XCTAssertTrue(board.alerts.buttons.firstMatch.waitForExistence(timeout: 8), which)
+        let all = board.alerts.buttons.allElementsBoundByIndex.sorted { ($0.frame.minY, $0.frame.minX) < ($1.frame.minY, $1.frame.minX) }
+        guard let first = all.first, let last = all.last else { return }
+        switch which {
+        case "Allow While Using App": (all.count > 1 ? all[1] : first).tap()
+        case "Change to Always Allow": last.tap()
+        default: first.tap()
+        }
+        Thread.sleep(forTimeInterval: 2)
+    }
+
+    func testPairingPages() throws {
+        for (name, pic) in [("connect", "|||0"), ("filled", "482916|هاتف مايا||0"), ("waiting", "482916|هاتف مايا||1"),
+                            ("in-use", "482916|هاتف مايا|pair_error_claimed|0"), ("declined", "482916|هاتف مايا|pair_error_denied|0"),
+                            ("expired", "482916|هاتف مايا|pair_error_expired|0"), ("consent", "482916|هاتف مايا|pair_error_consent|0")] {
+            let app = XCUIApplication()
+            app.launchEnvironment["OSRA_PIC"] = pic
+            app.launch()
+            _ = app.buttons["pair.button"].waitForExistence(timeout: 20)
+            try keep(name, app)
+            app.terminate()
+        }
+    }
+
+    func testSetupPages() throws {
+        let app = XCUIApplication()
+        app.launchArguments = ["-OSRAUITestSeed", "pin-setup"]
+        app.launch()
+        let new = app.secureTextFields["pin.new"]
+        XCTAssertTrue(new.waitForExistence(timeout: 30))
+        try keep("pin", app)
+        new.tap(); new.typeText("2085")
+        let again = app.secureTextFields["pin.repeat"]
+        again.tap(); again.typeText("2085")
+        app.buttons["pin.save"].tap()
+
+        let action = app.buttons.matching(NSPredicate(format: "identifier CONTAINS[c] 'setup' AND identifier CONTAINS[c] 'action'")).firstMatch
+        let skip = app.buttons.matching(NSPredicate(format: "identifier CONTAINS[c] 'setup' AND identifier CONTAINS[c] 'skip'")).firstMatch
+        XCTAssertTrue(action.waitForExistence(timeout: 10))
+        try keep("screentime", app)
+        action.tap(); Thread.sleep(forTimeInterval: 3)
+        try keep("screentime-asked", app)
+        if board.alerts.count > 0 { board.alerts.buttons.element(boundBy: 0).tap(); Thread.sleep(forTimeInterval: 2); try keep("screentime-next", app) }
+        if skip.exists, action.exists { skip.tap() }
+        try keep("location", app)
+        action.tap(); Thread.sleep(forTimeInterval: 2)
+        try keep("location-asked", app)
+        tapAlert("Allow While Using App")
+        try keep("location-after", app)
+        if action.exists {
+            action.tap(); Thread.sleep(forTimeInterval: 2)
+            try keep("location-always", app)
+            if board.alerts.count > 0 { tapAlert("Change to Always Allow") }
+        }
+        try keep("ringing", app)
+        if action.exists {
+            action.tap(); Thread.sleep(forTimeInterval: 2)
+            try keep("ringing-asked", app)
+            if board.alerts.count > 0 { tapAlert("Allow") }
+        }
+        try keep("finish", app)
+        let finish = app.buttons.matching(NSPredicate(format: "identifier CONTAINS[c] 'finish'")).firstMatch
+        if finish.exists { finish.tap() }
+        try keep("home", app)
+        app.swipeUp()
+        try keep("home-2", app)
+        let parent = app.buttons["status.parentSettings"]
+        if parent.exists { parent.tap(); app.swipeUp(); try keep("home-parent", app) }
     }
 
     func testFinishedPhone() throws {
@@ -82,8 +148,7 @@ final class HelpVideoPicturesTests: XCTestCase {
         tapAlert("Allow While Using App")
         try keep("g-setup", app)
         if board.alerts.count == 0 { action.tap() }
-        let only = board.alerts.buttons["Keep Only While Using"]
-        if only.waitForExistence(timeout: 6) { only.tap() }
+        if board.alerts.buttons.firstMatch.waitForExistence(timeout: 6) { tapAlert("Keep Only While Using") }
         Thread.sleep(forTimeInterval: 3)
         app.activate()
         Thread.sleep(forTimeInterval: 3)
@@ -92,7 +157,7 @@ final class HelpVideoPicturesTests: XCTestCase {
         Thread.sleep(forTimeInterval: 2)
         if app.buttons["setup.action"].exists {
             app.buttons["setup.action"].tap()
-            if board.alerts.buttons["Allow"].waitForExistence(timeout: 6) { board.alerts.buttons["Allow"].tap() }
+            if board.alerts.buttons.firstMatch.waitForExistence(timeout: 6) { tapAlert("Allow") }
             Thread.sleep(forTimeInterval: 2)
         }
         if !app.buttons["setup.finish"].exists, app.buttons["setup.skip"].exists { app.buttons["setup.skip"].tap() }
@@ -100,52 +165,36 @@ final class HelpVideoPicturesTests: XCTestCase {
         if app.buttons["status.syncNow"].waitForExistence(timeout: 5) { app.buttons["status.syncNow"].tap() }
         app.swipeUp()
         try keep("g-home", app)
-        let fix = app.buttons["Open Settings"].firstMatch
+        let fix = app.buttons["فتح الإعدادات"].firstMatch
         XCTAssertTrue(fix.waitForExistence(timeout: 5))
         fix.tap()
         let settings = XCUIApplication(bundleIdentifier: "com.apple.Preferences")
         XCTAssertTrue(settings.wait(for: .runningForeground, timeout: 15))
-        Thread.sleep(forTimeInterval: 4)
-        if !settings.staticTexts["Location"].firstMatch.waitForExistence(timeout: 20) {
-            // A cold simulator stays on the first page of Settings; a phone opens the app's own page.
+        let row = settings.buttons["com.osratech.child"].firstMatch
+        if !row.waitForExistence(timeout: 20) {
             try keep("g-root", settings)
             app.activate()
             Thread.sleep(forTimeInterval: 3)
             if fix.exists { fix.tap() }
             Thread.sleep(forTimeInterval: 8)
         }
-        if !settings.staticTexts["Location"].firstMatch.exists {
-            let apps = settings.staticTexts["Apps"].firstMatch
-            for _ in 0..<6 where !apps.isHittable { settings.swipeUp() }
-            apps.tap()
+        if !row.exists {
+            let apps = settings.descendants(matching: .any).matching(NSPredicate(format: "identifier == 'com.apple.settings.apps' OR label == 'التطبيقات'")).firstMatch
+            for _ in 0..<6 where !(apps.exists && apps.isHittable) { settings.swipeUp() }
+            if apps.exists { apps.tap() }
             Thread.sleep(forTimeInterval: 4)
             try keep("g-apps", settings)
-            let ours = settings.buttons.matching(NSPredicate(format: "label BEGINSWITH 'OSRA Kids'")).firstMatch
-            let oursCell = settings.cells.containing(.staticText, identifier: "OSRA Kids").firstMatch
-            for _ in 0..<6 where !(ours.exists && ours.isHittable) && !(oursCell.exists && oursCell.isHittable) {
-                settings.swipeUp()
-                Thread.sleep(forTimeInterval: 1)
-            }
+            let ours = settings.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH 'أسرة للأطفال' OR label BEGINSWITH 'OSRA Kids'")).firstMatch
+            for _ in 0..<8 where !(ours.exists && ours.isHittable) { settings.swipeUp(); Thread.sleep(forTimeInterval: 1) }
             try keep("g-apps-2", settings)
-            if oursCell.exists, oursCell.isHittable { oursCell.tap() } else if ours.exists { ours.tap() }
+            if ours.exists { ours.tap() }
             Thread.sleep(forTimeInterval: 4)
         }
         try keep("g-settings", settings)
-        let row = settings.staticTexts["Location"].firstMatch
-        if row.waitForExistence(timeout: 8) { row.tap() } else {
-            // The same page by the other way: Privacy & Security, Location Services, OSRA Kids.
-            settings.terminate(); settings.launch()
-            Thread.sleep(forTimeInterval: 4)
-            for name in ["Privacy & Security", "Location Services", "OSRA Kids"] {
-                let step = settings.staticTexts[name].firstMatch
-                for _ in 0..<6 where !(step.exists && step.isHittable) { settings.swipeUp(); Thread.sleep(forTimeInterval: 1) }
-                if step.exists { step.tap() }
-                Thread.sleep(forTimeInterval: 3)
-                try keep("g-way-\(name.prefix(3))", settings)
-            }
-        }
+        if row.waitForExistence(timeout: 8) { row.tap() }
+        Thread.sleep(forTimeInterval: 2)
         try keep("g-choice", settings)
-        let always = settings.staticTexts["Always"].firstMatch
+        let always = settings.cells["LOCATION_SERVICES_AUTH_ALWAYS"].firstMatch
         if always.waitForExistence(timeout: 5) { always.tap() }
         try keep("g-chosen", settings)
     }

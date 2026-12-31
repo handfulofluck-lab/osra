@@ -14,7 +14,7 @@ env:
 jobs:
   pictures:
     runs-on: macos-26
-    timeout-minutes: 30
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
       - name: Prepare
@@ -30,10 +30,14 @@ jobs:
         run: |
           DEVICE_ID="$(xcrun simctl list devices available -j | python3 -c 'import json,sys; d=json.load(sys.stdin)["devices"]; print(next(x["udid"] for r,l in d.items() if "iOS" in r for x in l if x["name"].startswith("iPhone")))')"
           xcrun simctl bootstatus "$DEVICE_ID" -b
+          xcrun simctl spawn "$DEVICE_ID" defaults write -g AppleLanguages -array ar
+          xcrun simctl spawn "$DEVICE_ID" defaults write -g AppleLocale -string ar_AE
+          xcrun simctl shutdown "$DEVICE_ID"
+          xcrun simctl bootstatus "$DEVICE_ID" -b
           xcrun simctl ui "$DEVICE_ID" appearance light
           xcrun simctl status_bar "$DEVICE_ID" override --time 10:24 --dataNetwork wifi --wifiBars 3 --cellularMode active --cellularBars 4 --batteryState discharging --batteryLevel 100
-          TEST_RUNNER_OSRA_PIC_DIR="$RUNNER_TEMP/pics" xcodebuild test -project OSRAAgent.xcodeproj -scheme OSRAAgentUI \
-            -destination "id=$DEVICE_ID" -derivedDataPath .build/uiDerivedData -only-testing:OSRAAgentUITests/HelpVideoPicturesTests/testLocationWayBack
+          TEST_RUNNER_OSRA_PIC_DIR="$RUNNER_TEMP/pics" xcodebuild test -testLanguage ar -testRegion AE -project OSRAAgent.xcodeproj -scheme OSRAAgentUI \
+            -destination "id=$DEVICE_ID" -derivedDataPath .build/uiDerivedData -only-testing:OSRAAgentUITests/HelpVideoPicturesTests
       - uses: actions/upload-artifact@v4
         if: always()
         with:
