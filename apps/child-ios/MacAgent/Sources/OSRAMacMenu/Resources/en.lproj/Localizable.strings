@@ -40,7 +40,7 @@
 "pair_account_admin" = "%@'s account on this computer is an administrator, so it can turn OSRA off. Use a standard account for full protection.";
 /* The Mac's own; the pair_parent lines are final from the UI/UX Bureau (#2198). */
 "pair_account_question" = "Which account does your child use?";
-"pair_first_advice" = "This computer can't reach your parents yet. If you are in danger, go to a safe place and ask an adult for help, or call the emergency number.";
+"pair_first_advice" = "This computer isn't connected to your parents yet, so it can't send an SOS. If you are in danger, go to a safe place and ask an adult for help, or call the emergency number.";
 "pair_error_failed" = "This computer could not be paired. Check the internet and try again with a new code.";
 "pair_parent_hint" = "Enter the pairing code from the OSRA app on your phone.";
 "pair_parent_waiting" = "Waiting for you to tap Allow in the OSRA app on your phone…";
