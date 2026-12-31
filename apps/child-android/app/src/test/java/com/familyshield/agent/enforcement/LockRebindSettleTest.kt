@@ -806,7 +806,7 @@ class LockRebindSettleTest {
         assertEquals("bedtime still holds without the parent's Lock", LockActivity.MODE_BEDTIME, heldBedtime)
         assertEquals(
             LockActivity.MODE_BEDTIME,
-            LockSosReturnPolicy.returnModeFor(manualMode = heldBedtime ?: LockActivity.MODE_LOCKED, bedtimeEffectiveMode = heldBedtime),
+            LockSosReturnPolicy.returnModeFor(manualMode = heldBedtime ?: LockActivity.MODE_LOCKED, bedtimeEffectiveMode = heldBedtime ?: LockState.MODE_NONE),
         )
     }
 
