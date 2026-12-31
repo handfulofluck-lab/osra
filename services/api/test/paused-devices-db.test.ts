@@ -271,6 +271,65 @@ describeDatabase("a paused family's devices (real Postgres)", () => {
       expect((await poll()).sort()).toEqual(["rules_updated", "unlock"]);
     });
 
+    describe("whose older commands went wrong", () => {
+      const had = (type: string, status: string, age: number, extra: object = {}) => prisma.deviceCommand.create({
+        data: { deviceId: device, type, status, createdAt: ago(age), expiresAt: ago(age - DAY), ackedAt: ["acked", "failed"].includes(status) ? ago(age) : null, ...extra },
+      });
+      const H = 60 * MIN;
+      const release = ["resume_internet", "rules_updated", "unlock"];
+
+      // Codex (osra-security#260, 8242205143). Mutants: count from the service pause; count a "resume" that ran out as done;
+      // look at the newest of both types only.
+      it.each([
+        ["ran out unfetched, still marked pending", [["resume_internet", "pending", 4 * DAY]], release],
+        ["ran out unfetched, marked expired", [["resume_internet", "expired", 4 * DAY]], release],
+        ["was fetched and never confirmed", [["resume_internet", "delivered", 4 * DAY]], release],
+        ["failed long ago", [["resume_internet", "failed", 4 * DAY]], release],
+        ["was never sent", [], release],
+        ["was confirmed", [["resume_internet", "acked", 4 * DAY]], ["rules_updated", "unlock"]],
+        ["was confirmed, and a later one failed", [["resume_internet", "acked", 4 * DAY], ["resume_internet", "failed", 3 * DAY]], ["rules_updated", "unlock"]],
+        ["was confirmed before the internet was paused again", [["resume_internet", "acked", 4 * DAY], ["pause_internet", "acked", 3 * DAY]], release],
+      ] as [string, [string, string, number][], string[]][])("gets its internet back when the parent's resume %s", async (_name, later, expected) => {
+        await had("pause_internet", "acked", 5 * DAY);
+        for (const [type, status, age] of later) await had(type, status, age);
+        await pause({ since: ago(2 * DAY) });
+        expect((await poll()).sort()).toEqual(expected);
+        await ackAll();
+        expect(await poll()).toEqual([]);
+      });
+
+      it("gets the parent's own resume when that still waits, not a second one", async () => {
+        await had("pause_internet", "acked", 5 * DAY);
+        await had("resume_internet", "pending", H);
+        await pause({ since: ago(MIN) });
+        expect((await poll()).filter((type) => type === "resume_internet")).toHaveLength(1);
+        expect(await poll()).toEqual([]);
+        expect(await prisma.deviceCommand.count({ where: { deviceId: device, type: "resume_internet" } })).toBe(1);
+      });
+
+      // Mutants: count a failed one as done for its day; ask again at once; never wait longer; forget the longest wait.
+      it.each([
+        ["one failed a moment ago", 1, 1, false], ["one failed three minutes ago", 1, 3, true],
+        ["three failed, the last seven minutes ago", 3, 7, false], ["three failed, the last nine minutes ago", 3, 9, true],
+        ["twelve failed, the last 23 hours ago", 12, 23 * 60, false], ["twelve failed, the last a day ago", 12, 24 * 60 + 1, true],
+      ])("is tried again, with a longer wait each time: %s", async (_name, failures, minutes, again) => {
+        await had("lock", "acked", 40 * DAY);
+        await had("pause_internet", "acked", 40 * DAY);
+        await pause({ since: ago(30 * DAY) });
+        for (const type of release) for (let i = failures - 1; i >= 0; i--) await had(type, "failed", minutes * MIN + i * DAY, { expiresAt: new Date(Date.now() + DAY) });
+        expect((await poll()).sort()).toEqual(again ? release : []);
+      });
+
+      it.each([["it may still be offered again", 2, false], ["it was offered as often as it may be", 3, true]])("that took a release and never answered gets a new one only once %s", async (_name, attempts, again) => {
+        await pause({ since: ago(H) });
+        await had("rules_updated", "acked", 30 * MIN);
+        const { id } = await had("unlock", "delivered", 30 * MIN, { attempts, deliveredAt: ago(10 * MIN) });
+        expect(await poll()).toEqual(["unlock"]);
+        expect((await prisma.deviceCommand.findUniqueOrThrow({ where: { id } })).attempts).toBe(3);
+        expect(await prisma.deviceCommand.count({ where: { deviceId: device, type: "unlock" } })).toBe(again ? 2 : 1);
+      });
+    });
+
     it("fetches the family's rules after a payment, and stays unlocked", async () => {
       await prisma.familyPurchase.create({ data: { familyId: family, source: "google_play", productId: "family.monthly", storeRefHash: String(n).padStart(64, "0"), status: "on_hold", autoRenews: true, lastVerifiedAt: ago(DAY), cause: "test" } });
       await pause();
