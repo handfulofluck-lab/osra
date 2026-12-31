@@ -7,8 +7,8 @@
  *
  * Real checks (repository):
  *   1. `ios-ci.yml` push carries `branches: [main]`.
- *   2. `ios-ci.yml` push and pull_request path lists are exactly the six required patterns (child-ios,
- *      parent-app iOS, this workflow file, and the three API contract files).
+ *   2. `ios-ci.yml` push and pull_request path lists are exactly the nine required patterns (child-ios,
+ *      parent-app iOS, this workflow file, the three API contract files, and the three that decide full or short).
  *   3. seven schedules are weekly — exactly one cron per file, so a re-added daily next to the weekly
  *      fails: `ios-ci.yml` Monday 01:23, and the six build suites Monday 02:11.
  *   4. all nine PR-suite workflows keep a real `concurrency.cancel-in-progress: true` key; a
@@ -32,6 +32,9 @@ const IOS_REQUIRED_PATHS = [
   "services/api/src/routes/devices.ts",
   "services/api/src/routes/alerts.ts",
   "services/api/src/lib/internalAuth.ts",
+  "scripts/full-or-short.mjs",
+  "scripts/full-test-jobs.json",
+  "scripts/check-ci-paths.mjs",
 ];
 
 const WEEKLY_0211 = ["api.yml", "parent-app.yml", "child-android.yml", "agent-desktop.yml", "ai-engine.yml", "api-image.yml"];
