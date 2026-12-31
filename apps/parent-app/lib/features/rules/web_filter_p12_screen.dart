@@ -11,6 +11,7 @@ import '../../theme/app_tokens.dart';
 import '../../widgets/fitting_text.dart';
 import 'iphone_web_filter.dart';
 import 'optional_categories.dart';
+import 'recommended_protection_dialog.dart';
 import 'rules_editor_screen.dart' show RulesEditorScreen, kLegacyWebCategories;
 import 'rules_overview_list.dart' show RulesSection;
 
@@ -82,26 +83,14 @@ class WebFilterP12Screen extends ConsumerWidget {
   void _updateWebFilter(WebFilterRule Function(WebFilterRule) f) => onChanged(f(webFilter));
 
   Future<void> _toggleRecommended(BuildContext context, bool enable) async {
-    final l10n = context.l10n;
     if (enable) {
       _updateWebFilter((w) => w.copyWith(
             blockedCategories: {...w.blockedCategories, ...kRecommendedCategories}.toList(),
           ));
       return;
     }
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        scrollable: true,
-        title: Text(l10n.recommendedProtection),
-        content: Text(l10n.disablingRecommended),
-        actions: [
-          TextButton(onPressed: () => Navigator.of(ctx).pop(false), child: Text(l10n.cancel)),
-          FilledButton(onPressed: () => Navigator.of(ctx).pop(true), child: Text(l10n.continueLabel)),
-        ],
-      ),
-    );
-    if (confirmed != true) return;
+    final confirmed = await confirmTurnOffRecommended(context, count: kRecommendedCategories.length);
+    if (!confirmed) return;
     _updateWebFilter((w) => w.copyWith(
           blockedCategories: ({...w.blockedCategories}..removeAll(kRecommendedCategories)).toList(),
         ));

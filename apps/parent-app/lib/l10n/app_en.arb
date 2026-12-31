@@ -852,7 +852,17 @@
   "weekdaySun": "Sun",
   "recommendedProtection": "Recommended protection",
   "recommendedProtectionSubtitle": "Block all 13 recommended categories",
-  "disablingRecommended": "Disabling recommended categories reduces protection. Continue?",
+  "recommendedOffTitle": "Turn off recommended protection?",
+  "recommendedOffBody": "OSRA will stop blocking all {count} recommended categories. You can still block them one by one.",
+  "@recommendedOffBody": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "recommendedOffKeep": "Keep on",
+  "recommendedOffAction": "Turn off",
   "blockedCategories": "Blocked categories",
   "categoryPornography": "Pornography",
   "categoryGambling": "Gambling",
@@ -1573,7 +1583,7 @@
   },
   "onboardingPairNow": "Pair now",
   "consentRecordSummary": "Method, dates and withdrawal",
-  "consentStatusSubtitle": "What the server has on record for {childName}.",
+  "consentStatusSubtitle": "Your consent for {childName}.",
   "@consentStatusSubtitle": {
     "placeholders": {
       "childName": {

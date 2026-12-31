@@ -1588,13 +1588,13 @@ void main() {
         final recDialog = find.byType(AlertDialog);
         expect(recDialog, findsOneWidget);
         expect(tester.widget<AlertDialog>(recDialog).scrollable, isTrue);
-        expect(find.text(l10n.disablingRecommended), findsOneWidget);
+        expect(find.text(l10n.recommendedOffBody(13)), findsOneWidget);
         expect(
-          tester.getRect(find.widgetWithText(FilledButton, l10n.continueLabel)).bottom,
+          tester.getRect(find.widgetWithText(FilledButton, l10n.recommendedOffKeep)).bottom,
           lessThanOrEqualTo(matrix.size.height),
         );
         expectNoOverflow(tester, contextLabel: 'B1 RulesEditor disable-recommended dialog [${_caseLabel(matrix)}]');
-        await tester.tap(find.widgetWithText(TextButton, l10n.cancel));
+        await tester.tap(find.widgetWithText(FilledButton, l10n.recommendedOffKeep));
         await tester.pumpAndSettle();
       });
 

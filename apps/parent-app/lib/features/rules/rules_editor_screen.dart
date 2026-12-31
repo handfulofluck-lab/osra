@@ -10,6 +10,7 @@ import '../../core/localized_list.dart';
 import '../../l10n/l10n.dart';
 import '../../providers/child_visit.dart';
 import '../../providers/clock_provider.dart';
+import 'recommended_protection_dialog.dart';
 import 'screen_time_today.dart';
 
 import '../../api/permission_errors.dart';
@@ -851,7 +852,6 @@ class _RulesEditorScreenState extends ConsumerState<RulesEditorScreen> with Chil
   bool get _recommendedOn => kRecommendedCategories.every(_draft.webFilter.blockedCategories.contains);
 
   Future<void> _toggleRecommended(bool enable, void Function(WebFilterRule Function(WebFilterRule)) apply) async {
-    final l10n = context.l10n;
     if (enable) {
       apply((w) {
         final cats = {...w.blockedCategories, ...kRecommendedCategories};
@@ -859,19 +859,8 @@ class _RulesEditorScreenState extends ConsumerState<RulesEditorScreen> with Chil
       });
       return;
     }
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        scrollable: true,
-        title: Text(l10n.recommendedProtection),
-        content: Text(l10n.disablingRecommended),
-        actions: [
-          TextButton(onPressed: () => Navigator.of(ctx).pop(false), child: Text(l10n.cancel)),
-          FilledButton(onPressed: () => Navigator.of(ctx).pop(true), child: Text(l10n.continueLabel)),
-        ],
-      ),
-    );
-    if (confirmed == true) {
+    final confirmed = await confirmTurnOffRecommended(context, count: kRecommendedCategories.length);
+    if (confirmed) {
       if (!mounted) return;
       apply((w) {
         final cats = {...w.blockedCategories}..removeAll(kRecommendedCategories);

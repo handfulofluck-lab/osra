@@ -1478,8 +1478,18 @@ class AppLocalizationsAr extends AppLocalizations {
       'حظر جميع الفئات الـ13 الموصى بها';
 
   @override
-  String get disablingRecommended =>
-      'تعطيل الفئات الموصى بها يقلّل الحماية. هل تريد المتابعة؟';
+  String get recommendedOffTitle => 'هل تريد إيقاف الحماية الموصى بها؟';
+
+  @override
+  String recommendedOffBody(int count) {
+    return 'سيتوقف تطبيق أسرة عن حظر جميع الفئات الـ$count الموصى بها. لا يزال بإمكانك حظر كل فئة على حدة.';
+  }
+
+  @override
+  String get recommendedOffKeep => 'إبقاؤها مفعّلة';
+
+  @override
+  String get recommendedOffAction => 'إيقاف';
 
   @override
   String get blockedCategories => 'الفئات المحظورة';
@@ -2867,7 +2877,7 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String consentStatusSubtitle(String childName) {
-    return 'ما هو مسجّل حاليًا لدى خدمة أسرة بشأن $childName.';
+    return 'موافقتك بشأن $childName.';
   }
 
   @override
