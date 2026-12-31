@@ -58,14 +58,14 @@ export async function settleDevice(deviceId: string, childId: string, now = new 
     where: { deviceId, type: { in: [...HELD_COMMANDS] }, status: { in: ["pending", "delivered"] } },
     data: { status: "expired" },
   });
-  const newest = (type: string[], more: object = {}) => prisma.deviceCommand.findFirst({ where: { deviceId, type: { in: type }, ...more }, orderBy: { createdAt: "desc" }, select: { createdAt: true } });
+  const newest = (type: string[]) => prisma.deviceCommand.findFirst({ where: { deviceId, type: { in: type } }, orderBy: { createdAt: "desc" }, select: { createdAt: true } });
   const after = (sent: { createdAt: Date }) => new Date(sent.createdAt.getTime() + 1);
-  const [lock, internet] = await Promise.all([newest(LOCKS), newest(["pause_internet"], { attempts: { gt: 0 } })]);
+  const [lock, internet] = await Promise.all([newest(LOCKS), newest(["pause_internet"])]);
   const from = lock && lock.createdAt >= service.since ? after(lock) : service.since;
   if (await stillNeeds(deviceId, "unlock", from, now)) await enqueueDeviceCommand(deviceId, "unlock");
-  // Only where the internet was paused: the child's app shows a line for this one. It counts from the last "pause" the
-  // phone was given, however long ago: a "resume" it never got may be older than the service pause. A phone that answers
-  // "failed" to that pause still keeps it, and applies it once its web filter works, so that one counts too.
+  // Only where the internet was paused: the child's app lists this one. It counts from the newest "pause" that was asked
+  // for, however long ago, also one that failed or ran out: the phone may have applied it and only its answer got lost.
+  // One release too many changes nothing on the phone; one too few leaves the child without internet.
   if (internet && (await stillNeeds(deviceId, "resume_internet", after(internet), now))) await enqueueDeviceCommand(deviceId, "resume_internet");
 }
 

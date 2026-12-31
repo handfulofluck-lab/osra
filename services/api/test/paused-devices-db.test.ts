@@ -225,9 +225,8 @@ describeDatabase("a paused family's devices (real Postgres)", () => {
 
   describe("a device that is locked", () => {
     it("is released at its next check-in, once, and an old lock never arrives", async () => {
-      await enqueueDeviceCommand(device, "pause_internet");
-      expect(await poll()).toEqual(["pause_internet"]);
       await enqueueDeviceCommand(device, "lock");
+      await enqueueDeviceCommand(device, "pause_internet");
       await pause({ since: new Date() });
       expect((await poll()).sort()).toEqual(["resume_internet", "rules_updated", "unlock"]);
       await ackAll();
@@ -290,10 +289,10 @@ describeDatabase("a paused family's devices (real Postgres)", () => {
         ["was confirmed", [["resume_internet", "acked", 4 * DAY]], ["rules_updated", "unlock"]],
         ["was confirmed, and a later one failed", [["resume_internet", "acked", 4 * DAY], ["resume_internet", "failed", 3 * DAY]], ["rules_updated", "unlock"]],
         ["was confirmed before the internet was paused again", [["resume_internet", "acked", 4 * DAY], ["pause_internet", "acked", 3 * DAY]], release],
-        // The phone keeps a pause it answered "failed" to, and applies it later.
-        ["was confirmed before a new pause that the phone refused", [["resume_internet", "acked", 4 * DAY], ["pause_internet", "failed", 3 * DAY]], release],
-        ["was confirmed before a new pause that never got there", [["resume_internet", "acked", 4 * DAY], ["pause_internet", "expired", 3 * DAY]], ["rules_updated", "unlock"]],
-        ["was confirmed before a new pause that still waited", [["resume_internet", "acked", 4 * DAY], ["pause_internet", "pending", 60 * MIN]], ["rules_updated", "unlock"]],
+        // Rather one release too many: the phone may have applied such a pause and only its answer got lost.
+        ["was confirmed before a new pause that failed", [["resume_internet", "acked", 4 * DAY], ["pause_internet", "failed", 3 * DAY]], release],
+        ["was confirmed before a new pause that ran out", [["resume_internet", "acked", 4 * DAY], ["pause_internet", "expired", 3 * DAY]], release],
+        ["was confirmed before a new pause that still waited", [["resume_internet", "acked", 4 * DAY], ["pause_internet", "pending", 60 * MIN]], release],
       ] as [string, [string, string, number][], string[]][])("gets its internet back when the parent's resume %s", async (_name, later, expected) => {
         await had("pause_internet", "acked", 5 * DAY);
         for (const [type, status, age] of later) await had(type, status, age);
@@ -343,12 +342,6 @@ describeDatabase("a paused family's devices (real Postgres)", () => {
         await had("rules_updated", "acked", 8 * DAY);
         await had("unlock", "failed", DAY + MIN, { ackedAt: ago(MIN) });
         expect(await poll()).toEqual([]);
-      });
-
-      it("hears nothing about the internet when our own server refused the parent's pause", async () => {
-        await had("pause_internet", "failed", 3 * DAY, { attempts: 0, result: { reason: "web_filter_not_set_up" } });
-        await pause({ since: ago(2 * DAY) });
-        expect((await poll()).sort()).toEqual(["rules_updated", "unlock"]);
       });
 
       it.each([["it may still be offered again", 2, false], ["it was offered as often as it may be", 3, true]])("that took a release and never answered gets a new one only once %s", async (_name, attempts, again) => {

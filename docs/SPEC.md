@@ -1046,7 +1046,7 @@ The device's rules answer carries them as `service` (`running` or `paused`) and 
 
 During a pause that answer also has nothing switched on, for apps that do not know the field; the parents' own rules stay
 as they are. At each check-in a paused device gets `unlock`, and `resume_internet` if its internet was paused, until a
-release stands after its last lock. The internet command counts from the last "pause internet" the device was given, however long ago. One that ran out is sent again at once. After one that failed or was never answered, the wait starts at two minutes and doubles with each in a row, up to a day. `lock`, `pause`, `wind_down`, `pause_internet`, `locate_now` and `bonus_time` are
+release stands after its last lock. The internet command counts from the newest "pause internet" that was asked for, however long ago, also one that failed or ran out: its answer may only have got lost. One that ran out is sent again at once. After one that failed or was never answered, the wait starts at two minutes and doubles with each in a row, up to a day. `lock`, `pause`, `wind_down`, `pause_internet`, `locate_now` and `bonus_time` are
 refused with 409 `service_paused` and expire if they were waiting. Messages, searches, videos, places, activity, app
 lists, usage and alerts from the device are answered with success and dropped. **SOS never asks about the plan.** While an SOS is
 open, the newest place its phone sends is put on that alert and kept nowhere else. Ringing,
