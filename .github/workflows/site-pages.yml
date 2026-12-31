@@ -50,7 +50,7 @@ jobs:
           node scripts/child-full-release.mjs publish _site "$RUNNER_TEMP/full"
           if [ ! -e .github/child-full-public-release.json ]; then
             test ! -e _site/android && test ! -e _site/ar/android && test ! -e _site/privacy/kids-full && test ! -e _site/ar/privacy/kids-full
-            # A held page must not be named by a page that goes out.
+            # A held page must not be named by a page that goes out. The script above also finds relative links.
             if grep -rlE '(href|src)="/(ar/)?(android|privacy/kids-full)' _site --include='*.html'; then exit 1; fi
           fi
           # A notice goes out only with its real date.

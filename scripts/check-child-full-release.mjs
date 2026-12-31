@@ -8,7 +8,7 @@ import path from "node:path";
 import test from "node:test";
 import {
   BASE_URL, CERT_SHA256, HELD_PAGES, NEWEST_APK, NO_DATE, PUBLIC_FILE, PUBLIC_KEYS, apkName, describe, parseAllowed, publish,
-  readApp, releaseTag, requireTests, signRelease, verifyRelease,
+  linksToHeldPage, readApp, releaseTag, requireTests, signRelease, verifyRelease,
 } from "./child-full-release.mjs";
 
 const NOW = Date.parse("2027-01-10T08:00:00Z");
@@ -180,6 +180,9 @@ test("the website gets the download folder only with a whole release", () => wit
       assert.throws(() => publish(site({ privacy: `<a ${link}>` }), nothing), /^Error: privacy\/index\.html links to a page that is held back$/, link);
     }
     publish(site({ privacy: '<a href="/android-help/"><a href="/privacy/">' }), nothing);
+    for (const [page, link] of [[".", "android/"], ["ar", "android/"], ["privacy", "kids-full/"], ["delete-account", "../android/"]]) {
+      assert.throws(() => publish(site({ [page]: `<a href="${link}">` }), nothing), /links to a page that is held back/, `${page} ${link}`);
+    }
     for (const words of NO_DATE) assert.throws(() => publish(site({ privacy: words }), nothing), /no date yet/, words);
 
     const out = site();
@@ -203,6 +206,21 @@ test("the website gets the download folder only with a whole release", () => wit
     fs.rmSync(root, { recursive: true, force: true });
   }
 }));
+
+test("a link to a held page is found however it is written", () => {
+  const held = [
+    ["index.html", 'href="android"'], ["index.html", 'href="./privacy/kids-full/index.html"'], ["ar/index.html", 'src="../android/img/icon.svg"'],
+    ["ar/index.html", 'href="/android/?a=1&amp;b=2"'], ["guide/index.html", "href=../ar/android/"], ["ar/privacy/index.html", "href='kids-full'"],
+    ["404.html", 'href="android/#samsung"'], ["privacy/index.html", 'href="//www.osratech.com/android"'], ["index.html", 'href="/guide/../android/"'],
+  ];
+  for (const [file, link] of held) assert.ok(linksToHeldPage(file, `<a class="x" ${link}>`), `${file} ${link}`);
+  const free = [
+    ["index.html", 'href="/android-help/"'], ["index.html", 'href="https://www.android.com/android/"'], ["privacy/index.html", 'href="android/"'],
+    ["index.html", 'href="#android"'], ["index.html", 'href="mailto:android@osratech.com"'], ["index.html", 'href="kids-full/"'],
+    ["index.html", 'href="/privacy/"'], ["index.html", 'href="https://"'],
+  ];
+  for (const [file, link] of free) assert.ok(!linksToHeldPage(file, `<a class="x" ${link}>`), `${file} ${link}`);
+});
 
 test("both Android checks must have passed on the commit", () => {
   const run = (name, conclusion = "success", slug = "github-actions") => ({ name, conclusion, app: { slug } });

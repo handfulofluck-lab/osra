@@ -420,6 +420,10 @@ put an app on a family's phone.
    The same pull request puts the real date into both privacy notices, `site/privacy/kids-full` and
    `site/ar/privacy/kids-full`. The download page and the notice go out together, in both languages, or not at all.
 
+   The scripts check only how `commit` and `signoff` are written, not what they point to. So the reader of that pull
+   request opens the sign-off on #631 and compares five things: Ahmed wrote it, it says yes, and it names this commit,
+   this build and this hash.
+
    After the merge, start `site-pages`. It checks the signature, the hash, the size and the dates again and refuses the
    whole website publication if one is wrong, or while `.github/child-android-publish-hold` exists.
 

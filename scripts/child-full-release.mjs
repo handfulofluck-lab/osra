@@ -36,7 +36,18 @@ export const apkName = (versionCode) => `osra-kids-full-${versionCode}.apk`;
 export const NEWEST_APK = "osra-kids-full.apk";
 /** The download page and its privacy notice, in both languages. They go out together, with a release, or not at all. */
 export const HELD_PAGES = ["android", "ar/android", "privacy/kids-full", "ar/privacy/kids-full"];
-const HELD_LINK = /(?:href|src)\s*=\s*["']?(?:(?:https?:)?\/\/(?:www\.)?osratech\.com)?\/(?:ar\/)?(?:android|privacy\/kids-full)(?![\w-])/i;
+const LINK = /\s(?:href|src)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'>]+))/gi;
+/** True when a page at `file` (its place in the site) links to a held page, however the link is written. */
+export function linksToHeldPage(file, html) {
+  const from = new URL(file.replace(/(^|\/)index\.html$/, "$1"), "https://osratech.com/");
+  return [...html.matchAll(LINK)].some(([, double, single, bare]) => {
+    const address = (double ?? single ?? bare).replaceAll("&amp;", "&");
+    if (!URL.canParse(address, from)) return false;
+    const target = new URL(address, from);
+    if (!/^(www\.)?osratech\.com$/.test(target.hostname)) return false;
+    return HELD_PAGES.some((page) => `${target.pathname.toLowerCase()}/`.startsWith(`/${page}/`));
+  });
+}
 /** What stands in a notice that has no date yet. */
 export const NO_DATE = ["[day of publication]", "[يوم النشر]"];
 export const releaseTag = (versionCode) => `child-full-${versionCode}`;
@@ -147,10 +158,11 @@ function gh(args) {
   return result.stdout;
 }
 
-const htmlFiles = (siteDir) => fs.readdirSync(siteDir, { recursive: true }).filter((file) => file.endsWith(".html"));
+const htmlFiles = (siteDir) => fs.readdirSync(siteDir, { recursive: true })
+  .map((file) => file.replaceAll("\\", "/")).filter((file) => file.endsWith(".html"));
 function refusePages(siteDir, reason, found) {
-  const file = htmlFiles(siteDir).find((name) => found(fs.readFileSync(path.join(siteDir, name), "utf8")));
-  if (file) throw new Error(`${file.replaceAll("\\", "/")} ${reason}`);
+  const file = htmlFiles(siteDir).find((name) => found(fs.readFileSync(path.join(siteDir, name), "utf8"), name));
+  if (file) throw new Error(`${file} ${reason}`);
 }
 
 /** Puts the allowed release into `siteDir`/android, or leaves its pages out when none is allowed. */
@@ -158,7 +170,7 @@ export function publish(siteDir, { allowedText, held, download, now }) {
   const target = path.join(siteDir, "android");
   if (allowedText === null) {
     for (const page of HELD_PAGES) fs.rmSync(path.join(siteDir, page), { recursive: true, force: true });
-    refusePages(siteDir, "links to a page that is held back", (html) => HELD_LINK.test(html));
+    refusePages(siteDir, "links to a page that is held back", (html, file) => linksToHeldPage(file, html));
     refusePages(siteDir, "has no date yet", (html) => NO_DATE.some((words) => html.includes(words)));
     return null;
   }
