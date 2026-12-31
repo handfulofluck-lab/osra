@@ -134,6 +134,7 @@ jobs:
     needs: plan
     # A series started by hand that only needs the emulator doesn't build and test everything else again.
     if: needs.plan.outputs.full == 'true' && (github.event_name != 'workflow_dispatch' || (inputs.version_code == '' && inputs.e06_mode == '' && !inputs.emulator_only))
+    timeout-minutes: 60 # a normal run takes up to about 31
     # NOTE: this job used `macos-13`, which GitHub has since retired — the job sat "queued" forever
     # and never ran, so the Android suite and the assemble guard were never actually exercised
     # in CI (same class as #37: a gate that looks configured but never executes). Ubuntu runners ship
