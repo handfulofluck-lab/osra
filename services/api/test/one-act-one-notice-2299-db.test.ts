@@ -39,6 +39,10 @@ vi.mock("../src/db.js", async () => {
   }
   return { prisma: new PrismaClient({ datasources: { db: { url } } }) };
 });
+// ADR-0098: the notice asks Redis whether a parent is changing the battery setting. Nobody is, in these rows.
+vi.mock("../src/redis.js", () => ({
+  getRedis: () => ({ get: async () => null, set: async () => "OK", del: async () => 0 }),
+}));
 vi.mock("../src/realtime/gateway.js", () => ({
   publishFamilyEvent: vi.fn(async (_family: string, event: { payload: { id: string } }) => { sent.published.push(event.payload.id); }),
 }));

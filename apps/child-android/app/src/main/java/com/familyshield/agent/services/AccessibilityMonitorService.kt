@@ -60,7 +60,7 @@ import com.familyshield.agent.security.GuardDismissSettlePolicy
 import com.familyshield.agent.security.GuardWindow
 import com.familyshield.agent.security.GuardCoverPolicy
 import com.familyshield.agent.security.GuardGateState
-import com.familyshield.agent.security.GuardPalette
+import com.familyshield.agent.security.GuardPageLook
 import com.familyshield.agent.security.LauncherUninstallPolicy
 import com.familyshield.agent.security.LauncherUninstallTracker
 import com.familyshield.agent.security.ParentPinStore
@@ -247,6 +247,7 @@ class AccessibilityMonitorService : AccessibilityService() {
         val listeners = androidx.core.app.NotificationManagerCompat.getEnabledListenerPackages(this)
         if (listeners.contains(packageName)) held += TamperScreenPolicy.SpecialAccess.NOTIFICATIONS
         if (com.familyshield.agent.vpn.VpnState.isEnabled(this)) held += TamperScreenPolicy.SpecialAccess.VPN
+        if (com.familyshield.agent.setup.BatterySwitchPolicy.settingGiven(this)) held += TamperScreenPolicy.SpecialAccess.BATTERY
         return held
     }
 
@@ -520,6 +521,7 @@ class AccessibilityMonitorService : AccessibilityService() {
         override fun onReceive(context: android.content.Context?, intent: Intent?) {
             when (intent?.action) {
                 Intent.ACTION_SCREEN_OFF -> {
+                    com.familyshield.agent.setup.BatteryWayOut.closePages()
                     main.removeCallbacks(foregroundHeartbeat)
                     serviceScope.launch { usage.onScreenOff(System.currentTimeMillis()) }
                     FilterVpnService.flushIfRunning(this@AccessibilityMonitorService)
@@ -2840,6 +2842,7 @@ class AccessibilityMonitorService : AccessibilityService() {
             return
         }
         val texts = ArrayList<CharSequence?>(64)
+        val windowTitle = runCatching { root.window?.title }.getOrNull()
         try {
             collectTexts(root, texts, 0)
         } finally {
@@ -2862,6 +2865,9 @@ class AccessibilityMonitorService : AccessibilityService() {
             filterProtectionActive = !consentState.isPaused() && VpnState.isEnabled(this),
             ownVpnConsentPending = VpnState.hasPendingOwnConsent(),
             ownPermissionPromptPending = TamperState.hasPendingOwnPermissionPrompt(),
+            windowTitle = windowTitle,
+            batteryList = com.familyshield.agent.setup.BatteryListPage.of(this),
+            batteryPagesOpen = com.familyshield.agent.setup.BatteryWayOut.pagesOpen(this),
         )
         val screen = classification.screen
         if (screen == TamperScreen.PRIVATE_DNS && !com.familyshield.agent.vpn.VpnState.isEnabled(this)) {
@@ -3150,6 +3156,8 @@ class AccessibilityMonitorService : AccessibilityService() {
                             filterProtectionActive = !consentState.isPaused() && VpnState.isEnabled(this),
                             ownVpnConsentPending = VpnState.hasPendingOwnConsent(),
                             ownPermissionPromptPending = TamperState.hasPendingOwnPermissionPrompt(),
+                            windowTitle = runCatching { window.title }.getOrNull(),
+                            batteryList = com.familyshield.agent.setup.BatteryListPage.of(this),
                         )
                         screen = classification.screen
                         if (screen == TamperScreen.PRIVATE_DNS && !com.familyshield.agent.vpn.VpnState.isEnabled(this)) {
@@ -3244,7 +3252,7 @@ class AccessibilityMonitorService : AccessibilityService() {
         settingsTeardownCoverReleaseRunnable = null
         if (settingsTeardownCoverView != null) return true
         val wm = getSystemService(android.view.WindowManager::class.java) ?: return false
-        val cover = android.view.View(this).apply { setBackgroundColor(GuardPalette.BACKGROUND) }
+        val cover = android.view.View(this).apply { setBackgroundColor(GuardPageLook.pageColor(resources.configuration)) }
         val params = android.view.WindowManager.LayoutParams(
             android.view.WindowManager.LayoutParams.MATCH_PARENT,
             android.view.WindowManager.LayoutParams.MATCH_PARENT,

@@ -730,7 +730,7 @@ class AppLocalizationsId extends AppLocalizations {
 
   @override
   String commandRefusedBackgroundLocation(String command, String device) {
-    return '$command tidak terkirim ke $device: perangkat belum memberikan izin lokasi “Izinkan sepanjang waktu”, sehingga fitur Temukan dan peringatan geofence tidak dapat menjangkaunya. Minta anak Anda membuka OSRA Kids dan memberikan izin tersebut.';
+    return '$command tidak terkirim ke $device. Lokasi di sana belum disetel ke “Izinkan sepanjang waktu”. Buka OSRA Kids di $device dan berikan izin itu agar Temukan dan peringatan tempat berfungsi.';
   }
 
   @override
@@ -1067,7 +1067,7 @@ class AppLocalizationsId extends AppLocalizations {
   String get familyMapTitle => 'Peta keluarga';
 
   @override
-  String get familyMapAddGeofence => 'Tambah zona aman';
+  String get familyMapAddGeofence => 'Tambah tempat';
 
   @override
   String familyMapLastUpdate(String time) {
@@ -1110,7 +1110,7 @@ class AppLocalizationsId extends AppLocalizations {
 
   @override
   String familyMapGeofenceAdded(String name) {
-    return 'Zona aman \"$name\" ditambahkan';
+    return 'Tempat \"$name\" ditambahkan';
   }
 
   @override
@@ -1986,7 +1986,7 @@ class AppLocalizationsId extends AppLocalizations {
 
   @override
   String get languageDesc =>
-      'Sistem mengikuti perangkat ini. Bahasa Inggris atau Arab hanya berlaku untuk OSRA.';
+      'Sistem mengikuti perangkat ini. Pilih bahasa untuk mengubahnya di OSRA saja.';
 
   @override
   String followingLanguage(String language) {
@@ -2118,7 +2118,7 @@ class AppLocalizationsId extends AppLocalizations {
   String get noPreviewAvailable => 'Pratinjau tidak tersedia';
 
   @override
-  String get viewInDecryptionVault => 'Lihat di Brankas Dekripsi';
+  String get viewInDecryptionVault => 'Lihat detail';
 
   @override
   String get socialMessage => 'Pesan sosial';
@@ -2196,17 +2196,13 @@ class AppLocalizationsId extends AppLocalizations {
   }
 
   @override
-  String get decryptedVaultContent => 'Konten Brankas Terdekripsi';
+  String get decryptedVaultContent => 'Pesan';
 
   @override
-  String get encryptedFamilyVault => 'Brankas Keluarga Terenkripsi';
+  String get encryptedFamilyVault => 'Disimpan terenkripsi';
 
   @override
-  String get vaultEncryptionDesc =>
-      'Dilindungi enkripsi AES-256-GCM. Didekripsi sesuai permintaan hanya untuk wali yang terautentikasi.';
-
-  @override
-  String get decryptedContent => 'Konten terdekripsi';
+  String get decryptedContent => 'Cuplikan';
 
   @override
   String get copy => 'Salin';
@@ -2547,7 +2543,7 @@ class AppLocalizationsId extends AppLocalizations {
 
   @override
   String get onboardingChildPrivacy =>
-      'Nama dan tanggal lahir anak Anda disimpan di server keluarga Anda. Nama hanya digunakan untuk perlindungan dan laporan. Tanggal lahir hanya digunakan untuk menerapkan aturan usia dan mengakhiri perlindungan saat anak Anda menjadi dewasa.';
+      'Nama dan tanggal lahir anak Anda disimpan di server OSRA. Nama hanya digunakan untuk perlindungan dan laporan. Tanggal lahir hanya digunakan untuk menerapkan aturan usia dan mengakhiri perlindungan saat anak Anda menjadi dewasa.';
 
   @override
   String get onboardingExistingChildren =>
@@ -2887,15 +2883,15 @@ class AppLocalizationsId extends AppLocalizations {
 
   @override
   String get consentRevokeDataRetained =>
-      'Tidak ada yang dihapus atau dianonimkan sekarang. Laporan, peringatan, dan riwayat lokasi yang sudah dikumpulkan tetap tersimpan di akun keluarga Anda.';
+      'Tidak ada yang dihapus atau dianonimkan sekarang. Laporan, peringatan, dan riwayat lokasi yang sudah dikumpulkan tetap tersimpan di akun keluarga Anda sampai jangka waktu di bawah ini berakhir.';
 
   @override
   String get consentRevokeDataRetention =>
-      'Data lokasi mentah dihapus otomatis oleh sistem penyimpanan setelah 30 hari secara default; data mentah aplikasi, web, dan obrolan setelah 90 hari.\n\nRingkasan penggunaan disimpan selama 365 hari. Peringatan disimpan hingga data anak dihapus.';
+      'Riwayat lokasi, dan lokasi apa pun yang dikirim bersama SOS, dihapus setelah 30 hari. Aktivitas aplikasi dan situs web, pencarian, serta cuplikan pesan dihapus setelah 90 hari. Peringatan dan total harian penggunaan aplikasi dihapus setelah 12 bulan. Jika Anda menghapus profil anak atau akun keluarga Anda, data ini dihapus lebih awal.';
 
   @override
   String get consentRevokeDataErase =>
-      'Menghapus profil anak Anda adalah tindakan terpisah yang langsung menghapus semua datanya. Ini bukan bagian dari pencabutan persetujuan.';
+      'Menghapus profil anak Anda adalah tindakan terpisah yang langsung menghapus datanya dari akun keluarga Anda. Cadangan terenkripsi kedaluwarsa setelah 14 hari. Penghapusan ini bukan bagian dari pencabutan persetujuan.';
 
   @override
   String consentRevokeTypePrompt(String childName) {
@@ -2969,7 +2965,7 @@ class AppLocalizationsId extends AppLocalizations {
 
   @override
   String get searchSafetyVaultNotice =>
-      'Kueri pencarian dianalisis untuk mendeteksi risiko keamanan. Temuan berisiko tinggi dicatat ke brankas keluarga terenkripsi.';
+      'OSRA menyimpan pencarian dalam bentuk terenkripsi dan memeriksanya untuk menemukan tanda bahaya.';
 
   @override
   String searchSafetyFlaggedCount(int count) {
@@ -2983,7 +2979,7 @@ class AppLocalizationsId extends AppLocalizations {
   String get searchSafetyEmptyQuery => '(Kueri kosong)';
 
   @override
-  String get searchSafetyViewVault => 'Lihat detail brankas';
+  String get searchSafetyViewVault => 'Lihat detail';
 
   @override
   String searchSafetyVaultTitle(String query) {
@@ -5805,7 +5801,7 @@ class AppLocalizationsId extends AppLocalizations {
 
   @override
   String get searchAlertWordsUnavailable =>
-      'Kata pencarian tidak lagi tersedia di brankas.';
+      'Kata pencarian tidak lagi tersedia.';
 
   @override
   String scheduleOverlapSchool(String days) {
@@ -6438,6 +6434,21 @@ class AppLocalizationsId extends AppLocalizations {
   @override
   String get alertBodyBatteryExemptionLost =>
       'Ponsel ini tidak mengizinkan OSRA Kids berjalan di latar belakang, sehingga perlindungan bisa berhenti. Di ponsel tersebut, buka OSRA Kids dan atur baterai ke \"Tidak ada pembatasan\".';
+
+  @override
+  String get alertBodyBatteryExemptionLostSteps =>
+      'OSRA Kids tidak dapat terus berjalan di latar belakang pada ponsel ini, sehingga perlindungan bisa berhenti. Di ponsel tersebut, buka OSRA Kids, ketuk Selesaikan penyiapan, lalu masukkan PIN orang tua. Aplikasi akan menunjukkan langkah-langkahnya.';
+
+  @override
+  String get alertTitleBatterySettingOpened => 'Pengaturan baterai OSRA dibuka';
+
+  @override
+  String get alertBodyBatterySettingOpened =>
+      'PIN orang tua digunakan di perangkat anak Anda untuk mengubah pengaturan baterai OSRA. Admin perangkat, yang melindungi OSRA agar tidak dihapus, nonaktif sampai langkah terakhir selesai. Jika bukan Anda atau orang tua lain yang melakukannya, periksa perangkat itu.';
+
+  @override
+  String get alertBodyBatterySettingOpenedAdminOn =>
+      'PIN orang tua digunakan di perangkat anak Anda untuk mengubah pengaturan baterai OSRA. Admin perangkat sudah aktif lagi. Jika bukan Anda atau orang tua lain yang melakukannya, periksa perangkat itu.';
 
   @override
   String get alertTitlePermissionMissing => 'Ada izin yang belum diberikan';
@@ -7730,4 +7741,9 @@ class AppLocalizationsId extends AppLocalizations {
 
   @override
   String get alertAfterRestoreButton => 'Periksa pengaturan';
+
+  @override
+  String deleteAccountStillBilled(String store) {
+    return 'Menghapus akun tidak membatalkan langganan Anda. Batalkan dulu di $store, atau Anda akan terus ditagih.';
+  }
 }

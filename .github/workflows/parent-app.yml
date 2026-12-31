@@ -1,4 +1,6 @@
 name: Parent app
+# scripts/full-test-gate.mjs counts a run started by hand only under this title.
+run-name: ${{ github.event_name == 'workflow_dispatch' && 'Parent app (full)' || '' }}
 
 # The Flutter parent app. Until 2026-10-24 this was the `parent-app` job of ci.yml and ran on every pull
 # request; now it runs when the app changes, on main when it changes, and weekly on main whatever changed
@@ -21,6 +23,9 @@ on:
       - "scripts/ci-test-signing.sh"
       - "scripts/check-ci-test-signing.mjs"
       - ".github/workflows/parent-app.yml"
+      - "scripts/full-or-short.mjs"
+      - "scripts/full-test-jobs.json"
+      - "scripts/check-ci-paths.mjs"
   pull_request:
     paths:
       - "apps/parent-app/**"
@@ -32,12 +37,24 @@ on:
       - "scripts/ci-test-signing.sh"
       - "scripts/check-ci-test-signing.mjs"
       - ".github/workflows/parent-app.yml"
+      - "scripts/full-or-short.mjs"
+      - "scripts/full-test-jobs.json"
+      - "scripts/check-ci-paths.mjs"
   schedule:
     - cron: "11 2 * * 1"
   workflow_dispatch:
+    inputs:
+      ios_build:
+        description: "Build iOS too, when the change doesn't touch its files"
+        required: false
+        default: false
+        type: boolean
+
+permissions:
+  contents: read
 
 # A push to main gets a group of its own, so it is never cancelled and never replaced while it waits.
-# `ios-scope` decides from that push's own `before..HEAD`, so a cancelled push's iOS inputs would not be
+# `plan` decides from that push's own `before..HEAD`, so a cancelled push's iOS inputs would not be
 # seen again until the weekly run: on 2026-10-24 the merge of #354 cancelled the run for #362's merge,
 # which had changed this file, and its own diff skipped iOS. A pull request diffs the whole PR against
 # its base on every run, so there a newer run covers the older one and cancelling it is safe.
@@ -50,8 +67,68 @@ concurrency:
 # passes the old one again. See the `--build-number` line on the bundle step.
 
 jobs:
-  parent-app:
+  # osra#2100 step C. An ordinary push to a pull request runs only the quick checks. The full tests run once a day for
+  # a changed branch (daily-full-tests.yml), on the head that is merged, on main, weekly, and always when a change
+  # touches more than ordinary source: scripts/full-or-short.mjs. By hand: gh workflow run parent-app.yml --ref <branch>
+  # `reached`: whether a full run builds iOS. A macOS minute bills as ten Linux minutes once the repository is private,
+  # and most parent-app changes are Dart only, which the Android release build above already compiles. So a
+  # pull request or a push builds iOS only when it changes something the iOS build reads and the Android one
+  # does not: the `ios/` tree, `pubspec.yaml` or `pubspec.lock` (a plugin brings its own native code), or this
+  # file. The weekly run and a run started on `main` always build it, which is how a Dart change or a new Flutter stable that
+  # breaks only iOS reaches `main` within a week. When the diff cannot be read, it builds rather than skips.
+  plan:
+    name: Full tests or quick checks?
     runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      full: ${{ steps.plan.outputs.full }}
+      reached: ${{ steps.plan.outputs.reached }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: ${{ github.event_name != 'workflow_dispatch' && 2 || 0 }}
+          filter: blob:none
+      - id: plan
+        env:
+          EVENT: ${{ github.event_name }}
+          BRANCH: ${{ github.ref_name }}
+          BEFORE: ${{ github.event.before }}
+          FORK: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository }}
+          WANTED: ${{ inputs.ios_build }}
+        run: node scripts/full-or-short.mjs parent-app.yml
+
+  # The quick check of a short run: the translations are generated and the code is clean.
+  quick:
+    name: Quick Parent check, not the full tests
+    needs: plan
+    if: needs.plan.outputs.full == 'false'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: apps/parent-app
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: 3.47.9
+          cache: true
+      - run: flutter config --no-enable-swift-package-manager
+      - run: flutter pub get
+      - name: Generated l10n matches gen-l10n
+        run: |
+          if ! git diff --exit-code -- lib/l10n; then
+            echo "::error::lib/l10n is stale — run 'flutter gen-l10n' in apps/parent-app and commit the result"
+            exit 1
+          fi
+      - run: flutter analyze
+
+  parent-app:
+    needs: plan
+    if: needs.plan.outputs.full == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60 # a normal run takes up to about 26
     # Only main gets this protected environment; a null environment on PRs has no CI-test secrets.
     environment: ${{ github.ref == 'refs/heads/main' && 'ci-test' || null }}
     defaults:
@@ -150,6 +227,8 @@ jobs:
           # may leave it unset and keeps the editable field. Never an
           # http:// URL: the release network config is HTTPS-only.
           OSRA_API_BASE: ${{ vars.OSRA_API_BASE }}
+          # The Family plan screen (#620). Not set means off. Only Karim decides when it becomes `true` (docs/RELEASING.md).
+          OSRA_PLAN: ${{ vars.OSRA_PLAN }}
           OSRA_CI_TEST_KEYSTORE_B64: ${{ secrets.OSRA_CI_TEST_KEYSTORE_B64 }}
           OSRA_CI_TEST_KEYSTORE_PASSWORD: ${{ secrets.OSRA_CI_TEST_KEYSTORE_PASSWORD }}
           OSRA_CI_TEST_KEY_ALIAS: ${{ secrets.OSRA_CI_TEST_KEY_ALIAS }}
@@ -181,7 +260,13 @@ jobs:
           if [ -n "$(printf '%s' "${MAPS_API_KEY:-}" | tr -d '[:space:]')" ]; then
             MAPS_DEFINE="--dart-define=MAPS_API_KEY_CONFIGURED=true"
           fi
-          flutter build appbundle --release --build-number="${{ github.run_number }}" --dart-define=API_BASE="$OSRA_API_BASE" --dart-define=OSRA_UX_FINAL=true $MAPS_DEFINE
+          PLAN_DEFINE=""
+          case "${OSRA_PLAN:-}" in
+            ""|false) echo "Family plan screen: off" ;;
+            true) PLAN_DEFINE="--dart-define=OSRA_PLAN=true"; echo "Family plan screen: ON" ;;
+            *) echo "::error::OSRA_PLAN must be true, false or not set"; exit 1 ;;
+          esac
+          flutter build appbundle --release --build-number="${{ github.run_number }}" --dart-define=API_BASE="$OSRA_API_BASE" --dart-define=OSRA_UX_FINAL=true $MAPS_DEFINE $PLAN_DEFINE
           flutter build apk --debug --build-number="${{ github.run_number }}" --dart-define=OSRA_UX_FINAL=true --dart-define=OSRA_FULL_CHILD_HELP=true $MAPS_DEFINE
       # The signed privacy text names Google Maps only. `help` configures the project and builds nothing, so
       # the made-up keystore and key names are never opened.
@@ -205,6 +290,16 @@ jobs:
           MAPS_API_KEY=made-up refused "needs Google's map"
           MAPS_API_KEY=made-up refused "OSRA_TEST_OSM_MAPS is for test builds only" "-Pdart-defines=$configured,$osm"
           MAPS_API_KEY=made-up refused "OSRA_FULL_CHILD_HELP is for test APKs only" "-Pdart-defines=$configured,$full"
+          plan=$(define OSRA_PLAN=true)
+          production=$(define API_BASE=https://api.osratech.com)
+          staging=$(define API_BASE=https://api.staging.osratech.com)
+          MAPS_API_KEY=made-up refused "OSRA_PLAN needs the production server" "-Pdart-defines=$configured,$plan"
+          MAPS_API_KEY=made-up refused "OSRA_PLAN needs the production server" "-Pdart-defines=$configured,$plan,$staging"
+          if ! MAPS_API_KEY=made-up ./gradlew -q :app:bundleRelease --dry-run "-Pdart-defines=$configured,$plan,$production" \
+            > "$RUNNER_TEMP/plan-guard.log" 2>&1; then
+            cat "$RUNNER_TEMP/plan-guard.log"
+            echo "::error::a store build with the plan on and the production server was refused"; exit 1
+          fi
           # Our own staging APK is signed the same way with the lab key and may carry the help for OSRA Kids Full.
           if ! MAPS_API_KEY=made-up ./gradlew -q :app:assembleRelease --dry-run "-Pdart-defines=$configured,$full" \
             > "$RUNNER_TEMP/staging-guard.log" 2>&1; then
@@ -288,8 +383,10 @@ jobs:
   # commits binary images.
   ring-ui-screenshots:
     name: Generate ring UI screenshots
-    if: github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch'
+    needs: plan
+    if: needs.plan.outputs.full == 'true' && (github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch')
     runs-on: ubuntu-latest
+    timeout-minutes: 10 # a normal run takes about 2
     defaults:
       run:
         working-directory: apps/parent-app
@@ -315,7 +412,8 @@ jobs:
   # the app is in no picture. Not a required check. How to read it: docs/TESTING.md, "Pictures of every screen".
   screen-pictures:
     name: Pictures of every screen
-    if: github.event_name != 'push'
+    needs: plan
+    if: needs.plan.outputs.full == 'true' && github.event_name != 'push'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     defaults:
@@ -376,49 +474,6 @@ jobs:
           path: apps/parent-app/build/screen-pictures/fr
           retention-days: 7
 
-  # Whether this run builds iOS. A macOS minute bills as ten Linux minutes once the repository is private,
-  # and most parent-app changes are Dart only, which the Android release build above already compiles. So a
-  # pull request or a push builds iOS only when it changes something the iOS build reads and the Android one
-  # does not: the `ios/` tree, `pubspec.yaml` or `pubspec.lock` (a plugin brings its own native code), or this
-  # file. The weekly and manual runs always build it, which is how a Dart change or a new Flutter stable that
-  # breaks only iOS reaches `main` within a week. When the diff cannot be read, it builds rather than skips.
-  ios-scope:
-    name: Does this change reach the iOS build?
-    runs-on: ubuntu-latest
-    outputs:
-      build: ${{ steps.scope.outputs.build }}
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          fetch-depth: 2
-      - id: scope
-        env:
-          EVENT: ${{ github.event_name }}
-          BEFORE: ${{ github.event.before }}
-        run: |
-          case "$EVENT" in
-            pull_request) BASE=HEAD^1 ;;   # the merge commit's first parent is the base it was merged onto
-            push) BASE=$BEFORE ;;
-            *)
-              echo "build=true" >> "$GITHUB_OUTPUT"
-              echo "$EVENT run: the iOS build always runs"
-              exit 0 ;;
-          esac
-          if ! git diff --name-only "$BASE" HEAD > "$RUNNER_TEMP/changed.txt"; then
-            echo "build=true" >> "$GITHUB_OUTPUT"
-            echo "cannot diff against $BASE: building iOS rather than skipping it"
-            exit 0
-          fi
-          if grep -E '^apps/parent-app/ios/|^apps/parent-app/pubspec[.](yaml|lock)$|^[.]github/workflows/parent-app[.]yml$' \
-              "$RUNNER_TEMP/changed.txt" > "$RUNNER_TEMP/ios-inputs.txt"; then
-            echo "build=true" >> "$GITHUB_OUTPUT"
-            echo "iOS inputs changed ($(wc -l < "$RUNNER_TEMP/ios-inputs.txt")), the first 20:"
-            head -20 "$RUNNER_TEMP/ios-inputs.txt"
-          else
-            echo "build=false" >> "$GITHUB_OUTPUT"
-            echo "no iOS input among $(wc -l < "$RUNNER_TEMP/changed.txt") changed file(s); the weekly run still builds iOS"
-          fi
-
   # Roadmap 3.9: the iOS target exists in the same tree. This job is the *only*
   # evidence the iOS build is real — no machine on the programme has Xcode, so
   # nothing here was ever built locally (a `flutter build ios` on Windows fails
@@ -427,15 +482,16 @@ jobs:
   # account are involved, which is why this can run on a public repository for
   # free. It is a simulator-target build, NOT an App Store build — signing,
   # entitlements and archiving are separate work (docs/ROADMAP.md 3.9, 5.5, 5.6).
-  # It runs when `ios-scope` says so (above).
+  # It runs when `plan` says so (above).
   parent-app-ios:
     name: iOS build (no code signing)
-    needs: ios-scope
-    if: needs.ios-scope.outputs.build == 'true'
+    needs: plan
+    if: needs.plan.outputs.full == 'true' && needs.plan.outputs.reached == 'true'
     # macOS 15 for Xcode 16. `firebase_messaging` brings FirebaseCoreInternal, whose Swift 6
     # concurrency (`sending`, access-level imports) does not compile with the Xcode 15 that
     # macos-14 defaults to: the run failed inside Pods/FirebaseCoreInternal, not in our code.
     runs-on: macos-15
+    timeout-minutes: 30 # a normal run takes about 7, more when nothing is cached
     defaults:
       run:
         working-directory: apps/parent-app

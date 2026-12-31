@@ -116,7 +116,7 @@ class GrantChecks(private val context: Context, private val deviceAdmin: DeviceA
         it.evaluation.nextStep == NextBatteryStep.OPEN_BATTERY_SAVER && !it.isMiuiOemBatteryScreen
     }
 
-    private fun batteryIgnoringOptimizations(): Boolean =
+    fun batteryIgnoringOptimizations(): Boolean =
         context.getSystemService(PowerManager::class.java)?.isIgnoringBatteryOptimizations(context.packageName) ?: true
 
     /** Opens OSRA's App info screen so the parent can grant "Allow restricted settings" (#1131). */

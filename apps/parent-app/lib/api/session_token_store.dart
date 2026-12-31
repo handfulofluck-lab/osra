@@ -48,6 +48,7 @@ Map<String, Object?>? _decodePair(String? raw) {
       'access': access,
       'refresh': refresh,
       if (decoded['spent'] == true) 'spent': true,
+      if (decoded['signedInAt'] is int) 'signedInAt': decoded['signedInAt'],
     };
   } catch (_) {
     return const {};
@@ -74,6 +75,32 @@ Future<String?> readSessionAccessToken(
   }
   if (expectedGeneration != null && expectedGeneration != 0) return null;
   return storage.read(key: 'jwt');
+}
+
+/// When the server issued [jwt], by the server's clock, in seconds. Null for a token that doesn't say it.
+int? _issuedAt(String jwt) {
+  try {
+    final claims = jsonDecode(utf8.decode(base64Url.decode(base64Url.normalize(jwt.split('.')[1]))));
+    final issued = (claims as Map)['iat'];
+    return issued is num && issued > 0 ? issued.toInt() : null;
+  } catch (_) {
+    return null;
+  }
+}
+
+/// osra#2088: when the parent signed in on this phone, by the server's clock. Renewals and a changed password keep
+/// it. Null when it isn't known: nobody is signed in, or the sign-in comes from an app that didn't store it.
+Future<DateTime?> readSessionSignedInAt(
+  FlutterSecureStorage storage, {
+  int? expectedGeneration,
+}) async {
+  final pair = _decodePair(await storage.read(key: _sessionPairKey));
+  final seconds = pair?['signedInAt'];
+  if (seconds is! int ||
+      (expectedGeneration != null && pair?['generation'] != expectedGeneration)) {
+    return null;
+  }
+  return DateTime.fromMillisecondsSinceEpoch(seconds * 1000, isUtc: true);
 }
 
 class SessionTokenStore {
@@ -203,6 +230,7 @@ class SessionTokenStore {
     String? access,
     String? refresh, {
     bool spent = false,
+    Object? signedInAt,
   }) async {
     await _storage.write(
       key: _sessionPairKey,
@@ -211,6 +239,7 @@ class SessionTokenStore {
         'access': access,
         'refresh': refresh,
         if (spent) 'spent': true,
+        if (signedInAt != null) 'signedInAt': signedInAt,
       }),
     );
     if (access == null) {
@@ -239,11 +268,14 @@ class SessionTokenStore {
         return pair?['refresh'] as String?;
       });
 
+  /// [signIn]: the parent just signed in on this phone, so [access] says when. Every other new pair belongs to
+  /// the sign-in that is already here.
   Future<bool> writeSession(
     int generation,
     String access,
-    String? refresh,
-  ) =>
+    String? refresh, {
+    bool signIn = false,
+  }) =>
       _serialized(() async {
         if (!isCurrent(generation)) return false;
         final current = await _readPair(generation);
@@ -252,6 +284,7 @@ class SessionTokenStore {
           generation,
           access,
           refresh ?? current?['refresh'] as String?,
+          signedInAt: signIn ? _issuedAt(access) : current?['signedInAt'],
         );
         return isCurrent(generation);
       });
@@ -269,6 +302,7 @@ class SessionTokenStore {
           access,
           pair?['refresh'] as String?,
           spent: pair?['spent'] == true,
+          signedInAt: pair?['signedInAt'],
         );
         return isCurrent(generation);
       });
@@ -288,7 +322,7 @@ class SessionTokenStore {
             refresh.isEmpty) {
           return null;
         }
-        await _writePair(generation, access, null, spent: true);
+        await _writePair(generation, access, null, spent: true, signedInAt: pair?['signedInAt']);
         return refresh;
       });
 
@@ -308,7 +342,7 @@ class SessionTokenStore {
             pair?['spent'] != true) {
           return false;
         }
-        await _writePair(generation, newAccess ?? access, refresh);
+        await _writePair(generation, newAccess ?? access, refresh, signedInAt: pair?['signedInAt']);
         return isCurrent(generation);
       });
 
@@ -348,6 +382,7 @@ class SessionTokenStore {
           generation,
           access,
           refresh ?? expectedRefresh,
+          signedInAt: current?['signedInAt'],
         );
         return isCurrent(generation);
       });

@@ -439,7 +439,7 @@
       }
     }
   },
-  "commandRefusedBackgroundLocation": "{command} was not sent to {device}: the device has not granted “Allow all the time” location, so Locate and geofence alerts cannot reach it. Ask your child to open OSRA Kids and grant it.",
+  "commandRefusedBackgroundLocation": "{command} was not sent to {device}. Location there isn't set to “Allow all the time”. Open OSRA Kids on {device} and allow it, so Locate and place alerts work.",
   "@commandRefusedBackgroundLocation": {
     "placeholders": {
       "command": {
@@ -619,7 +619,7 @@
   "familyPermAlerts": "Alerts",
   "familyPermSocial": "Social",
   "familyMapTitle": "Family map",
-  "familyMapAddGeofence": "Add geofence",
+  "familyMapAddGeofence": "Add place",
   "familyMapLastUpdate": "Last update: {time}",
   "@familyMapLastUpdate": {
     "placeholders": {
@@ -658,7 +658,7 @@
   "familyMapCommandFailed": "Couldn't send the command. Check your connection and try again.",
   "familyMapNoChildren": "No children to show",
   "familyMapEnterLabel": "Enter a label",
-  "familyMapGeofenceAdded": "Geofence \"{name}\" added",
+  "familyMapGeofenceAdded": "Place \"{name}\" added",
   "@familyMapGeofenceAdded": {
     "placeholders": {
       "name": {
@@ -862,7 +862,7 @@
   "categoryHate": "Hate speech",
   "categorySelfHarm": "Self-harm",
   "categoryDating": "Dating",
-  "categorySocialMediaNsfw": "NSFW social media",
+  "categorySocialMediaNsfw": "Adult social media",
   "categoryChatRandom": "Random chat",
   "categoryProxiesVpn": "Proxies & VPN",
   "categoryWarez": "Piracy",
@@ -1193,7 +1193,7 @@
   "lightAlwaysOn": "Light theme is always on.",
   "darkAlwaysOn": "Dark theme is always on.",
   "languageLabel": "Language",
-  "languageDesc": "System follows this device. English or Arabic overrides it for OSRA only.",
+  "languageDesc": "System follows this device. Choose a language to change it in OSRA only.",
   "followingLanguage": "Following the device (currently {language}).",
   "@followingLanguage": {
     "placeholders": {
@@ -1274,7 +1274,7 @@
   "unknownContact": "Unknown contact",
   "unknownApp": "Unknown app",
   "noPreviewAvailable": "No preview available",
-  "viewInDecryptionVault": "View in Decryption Vault",
+  "viewInDecryptionVault": "See details",
   "socialMessage": "Social message",
   "callsAndTexts": "Phone calls & texts",
   "iosNoCallMonitoring": "iOS does not support phone-call or text monitoring.",
@@ -1335,10 +1335,9 @@
       }
     }
   },
-  "decryptedVaultContent": "Decrypted Vault Content",
-  "encryptedFamilyVault": "Encrypted Family Vault",
-  "vaultEncryptionDesc": "Protected by AES-256-GCM encryption. Decrypted on-demand for authenticated guardians only.",
-  "decryptedContent": "Decrypted content",
+  "decryptedVaultContent": "Message",
+  "encryptedFamilyVault": "Stored encrypted",
+  "decryptedContent": "Excerpt",
   "copy": "Copy",
   "contentCopied": "Content copied to clipboard",
   "noPreviewContent": "No preview content available",
@@ -1473,7 +1472,7 @@
   "onboardingChildIntro": "Enter your child's name and date of birth. Choose how you gave parental consent — the server requires consent before a child can be added.",
   "onboardingChildNameRequired": "Enter your child's name.",
   "onboardingAddChildContinue": "Add child and continue",
-  "onboardingChildPrivacy": "Your child's name and date of birth are stored on your family's server. The name is used only for protection and reports. The date of birth is used only to apply age rules and to end protection when your child becomes an adult.",
+  "onboardingChildPrivacy": "Your child's name and date of birth are stored on OSRA's servers. The name is used only for protection and reports. The date of birth is used only to apply age rules and to end protection when your child becomes an adult.",
   "onboardingExistingChildren": "Your account already has children. Continue to pair a device.",
   "onboardingConsentRequired": "The server needs parental consent for this child. Check the consent details and try again.",
   "onboardingOwnerOnly": "Only the family owner can add a child. Sign in with the owner account or ask the owner to add this child.",
@@ -1699,9 +1698,9 @@
   "consentRevokeStopsRules": "Monitoring pauses on every device. Saved rules stay, but are not enforced until consent is granted again.",
   "consentRevokeKeepsSafe": "Unlocking and resuming your child's device still work while consent is withdrawn.",
   "consentRevokeDataTitle": "What happens to data already collected",
-  "consentRevokeDataRetained": "Nothing is deleted or anonymised now. Reports, alerts and location history already collected stay in your family account.",
-  "consentRevokeDataRetention": "Raw location data is deleted by the retention job after 30 days by default; raw app, web and chat data after 90 days.\n\nUsage summaries are kept for 365 days. Alerts are kept until the child's data is erased.",
-  "consentRevokeDataErase": "Deleting your child's profile is a separate action that removes all their data immediately. It is not part of withdrawing consent.",
+  "consentRevokeDataRetained": "Nothing is deleted or anonymised now. Reports, alerts and location history already collected stay in your family account until the periods below end.",
+  "consentRevokeDataRetention": "Location history, and any location sent with an SOS, is deleted after 30 days. App and website activity, searches and message excerpts are deleted after 90 days. Alerts and daily app-use totals are deleted after 12 months. If you delete your child's profile or your family account, this data is deleted earlier.",
+  "consentRevokeDataErase": "Deleting your child's profile is a separate action that removes their data from your family account immediately. Encrypted backups expire after 14 days. This deletion is not part of withdrawing consent.",
   "consentRevokeTypePrompt": "Type {childName} to confirm",
   "@consentRevokeTypePrompt": {
     "placeholders": {
@@ -1740,11 +1739,11 @@
   "searchSafetyLoadFailed": "Couldn't load search activity. Check your connection and try again.",
   "searchSafetyEmptyTitle": "No flagged searches detected",
   "searchSafetyEmptyBody": "SafeSearch enforcement and content inspection are active across all supported browsers and apps.",
-  "searchSafetyVaultNotice": "Search queries are analysed for safety concerns. High-severity matches are logged to the encrypted family vault.",
+  "searchSafetyVaultNotice": "OSRA checks searches for signs of danger and stores them encrypted.",
   "searchSafetyFlaggedCount": "Flagged searches ({count})",
   "searchSafetyEngineFallback": "Search",
   "searchSafetyEmptyQuery": "(Empty query)",
-  "searchSafetyViewVault": "View vault details",
+  "searchSafetyViewVault": "See details",
   "searchSafetyVaultTitle": "Search: \"{query}\"",
   "@searchSafetyFlaggedCount": {
     "placeholders": {
@@ -4041,7 +4040,7 @@
       }
     }
   },
-  "searchAlertWordsUnavailable": "The search words are no longer available in the vault.",
+  "searchAlertWordsUnavailable": "The search words are no longer available.",
   "scheduleOverlapSchool": "This overlaps with School hours on {days}. Change one of them.",
   "@scheduleOverlapSchool": {
     "placeholders": {
@@ -4561,6 +4560,10 @@
   },
   "alertTitleBatteryExemptionLost": "Battery setting needs attention",
   "alertBodyBatteryExemptionLost": "This phone is not letting OSRA Kids run in the background, so protection may stop. On the phone, open OSRA Kids and set battery to \"No restrictions\".",
+  "alertBodyBatteryExemptionLostSteps": "OSRA Kids can't keep running in the background on this phone, so protection may stop. On the phone, open OSRA Kids, tap Finish setup and enter your parent PIN. The app shows you the steps.",
+  "alertTitleBatterySettingOpened": "OSRA's battery setting was opened",
+  "alertBodyBatterySettingOpened": "The parent PIN was used on your child's device to change OSRA's battery setting. Device admin, which protects OSRA from being removed, is off until the last step is done. If you or another parent didn't do this, check the device.",
+  "alertBodyBatterySettingOpenedAdminOn": "The parent PIN was used on your child's device to change OSRA's battery setting. Device admin is on again. If you or another parent didn't do this, check the device.",
   "alertTitlePermissionMissing": "A permission is missing",
   "@alertTitlePermissionMissing": {
     "description": "Tamper alert metadata.type 'permission_missing': setup was completed before, and a permission is now off or was added by an update."
@@ -5573,5 +5576,15 @@
   "alertAfterRestoreTime": "{time} ({zone})",
   "@alertAfterRestoreTime": {"description": "{from} and {to} of alertBodyAfterRestoreCheckSettings: date and time, then the family's time zone, like the email.", "placeholders": {"time": {"type": "String"}, "zone": {"type": "String"}}},
   "alertAfterRestoreButton": "Check settings",
-  "@alertAfterRestoreButton": {"description": "Below the alert. Opens Settings."}
+  "@alertAfterRestoreButton": {"description": "Below the alert. Opens Settings."},
+  "deleteAccountStillBilled": "Deleting your account doesn’t cancel your subscription. Cancel it in {store} first, or you’ll keep being charged.",
+  "@deleteAccountStillBilled": {
+    "description": "On the delete account screen, before the final confirmation. Shown to the family owner while a store bills the family.",
+    "placeholders": {
+      "store": {
+        "type": "String",
+        "example": "App Store"
+      }
+    }
+  }
 }

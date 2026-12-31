@@ -185,4 +185,12 @@ resource "aws_cloudwatch_log_group" "postgresql" {
   retention_in_days = local.audit_retention
 }
 
+# After a restore the first one stays: it holds the last days of the database that was lost.
+resource "aws_cloudwatch_log_group" "postgresql_restored" {
+  count = local.audit_logs_enabled && var.db_restored_as != "" ? 1 : 0
+
+  name              = "/aws/rds/instance/${local.db_identifier}/postgresql"
+  retention_in_days = local.audit_retention
+}
+
 data "aws_caller_identity" "current" {}

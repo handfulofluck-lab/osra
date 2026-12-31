@@ -535,7 +535,7 @@ void main() {
       expect(find.text('تحذير'), findsOneWidget);
       // The engine name stays a brand, but the relative time is translated.
       expect(find.text('Google · قبل ساعتين'), findsOneWidget);
-      expect(find.text('عرض تفاصيل الخزنة'), findsOneWidget);
+      expect(find.text('عرض التفاصيل'), findsOneWidget);
       expectRtlAndNoOverflow(tester);
     });
 
@@ -673,7 +673,7 @@ void main() {
     test('commandRefusedBackgroundLocation', () {
       expect(
         ar.commandRefusedBackgroundLocation('رن', 'Pixel 7'),
-        'لم يُرسل «رن» إلى Pixel 7: لم يمنح الجهاز إذن الموقع «السماح دائمًا»، لذا لا يمكن لطلب تحديد الموقع وتنبيهات النطاقات الجغرافية الوصول إليه. اطلب من طفلك فتح تطبيق أسرة للأطفال ومنح الإذن.',
+        'لم يُرسل «رن» إلى Pixel 7. إذن الموقع على هذا الجهاز ليس مضبوطًا على «السماح طوال الوقت». افتح تطبيق أسرة للأطفال على Pixel 7 وامنح هذا الإذن ليعمل تحديد الموقع وتنبيهات الأماكن.',
       );
     });
 
@@ -722,7 +722,7 @@ void main() {
     });
 
     test('languageDesc', () {
-      expect(ar.languageDesc, 'يتبع هذا الجهاز إعدادات النظام. تُطبَّق اللغة الإنجليزية أو العربية على تطبيق أسرة فقط.');
+      expect(ar.languageDesc, 'يتبع خيار «النظام» لغة هذا الجهاز. اختر لغة لتغييرها في تطبيق أسرة فقط.');
     });
 
     test('onboardingWelcomeTitle', () {
@@ -777,9 +777,13 @@ void main() {
       expect(ar.screenTimeValue(120, 180), '120 من 180 دقيقة');
     });
 
-    test('the retention explanation is split into paragraphs', () async {
-      final ar = await arabic();
-      expect(ar.consentRevokeDataRetention, contains('\n\n'));
+    // Mutant: "alerts are kept until the child's data is erased" back in one language. The server deletes them.
+    test('the page for withdrawing consent gives the same periods in every language', () {
+      for (final locale in AppLocalizations.supportedLocales) {
+        final text = lookupAppLocalizations(locale).consentRevokeDataRetention;
+        expect(RegExp(r'\d+').allMatches(text).map((m) => m[0]), ['30', '90', '12'], reason: locale.languageCode);
+        expect(lookupAppLocalizations(locale).consentRevokeDataErase, contains('14'), reason: locale.languageCode);
+      }
     });
 
     test('the consent warning names the child instead of a dangling لـ', () async {
@@ -880,6 +884,7 @@ void main() {
         'location_restored',
         'accessibility_restored',
         'battery_exemption_lost',
+        'battery_setting_opened',
         'notifications_off',
         'precise_location_off',
         'replaced',

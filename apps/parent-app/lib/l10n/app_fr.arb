@@ -369,7 +369,7 @@
       }
     }
   },
-  "commandRefusedBackgroundLocation": "{command} n’a pas été envoyé à {device} : l’autorisation de localisation « Toujours autoriser » n’est pas accordée sur l’appareil ; la localisation et les alertes de zone géographique ne peuvent donc pas fonctionner. Demandez à votre enfant d’ouvrir OSRA Kids et de l’accorder.",
+  "commandRefusedBackgroundLocation": "{command} n’a pas été envoyé à {device}. La localisation n’y est pas réglée sur « Toujours autoriser ». Ouvrez OSRA Kids sur {device} et autorisez-la pour que la localisation et les alertes de lieu fonctionnent.",
   "@commandRefusedBackgroundLocation": {
     "placeholders": {
       "command": {
@@ -534,7 +534,7 @@
   "familyPermAlerts": "Alertes",
   "familyPermSocial": "Social",
   "familyMapTitle": "Carte familiale",
-  "familyMapAddGeofence": "Ajouter une zone géographique",
+  "familyMapAddGeofence": "Ajouter un lieu",
   "familyMapLastUpdate": "Dernière mise à jour : {time}",
   "@familyMapLastUpdate": {
     "placeholders": {
@@ -573,7 +573,7 @@
   "familyMapCommandFailed": "Impossible d’envoyer la commande. Vérifiez votre connexion et réessayez.",
   "familyMapNoChildren": "Aucun enfant à afficher",
   "familyMapEnterLabel": "Saisissez un libellé",
-  "familyMapGeofenceAdded": "Zone géographique « {name} » ajoutée",
+  "familyMapGeofenceAdded": "Lieu « {name} » ajouté",
   "@familyMapGeofenceAdded": {
     "placeholders": {
       "name": {
@@ -1099,7 +1099,7 @@
   "lightAlwaysOn": "Le thème clair est toujours activé.",
   "darkAlwaysOn": "Le thème sombre est toujours activé.",
   "languageLabel": "Langue",
-  "languageDesc": "« Système » suit le réglage de cet appareil. L’anglais ou l’arabe le remplace uniquement pour OSRA.",
+  "languageDesc": "« Système » suit le réglage de cet appareil. Choisissez une langue pour la changer uniquement dans OSRA.",
   "followingLanguage": "Suit le réglage de l’appareil (actuellement {language}).",
   "@followingLanguage": {
     "placeholders": {
@@ -1150,7 +1150,7 @@
   "unknownContact": "Contact inconnu",
   "unknownApp": "App inconnue",
   "noPreviewAvailable": "Aucun aperçu disponible",
-  "viewInDecryptionVault": "Voir dans le coffre-fort de déchiffrement",
+  "viewInDecryptionVault": "Voir les détails",
   "socialMessage": "Message de réseau social",
   "callsAndTexts": "Appels & SMS",
   "iosNoCallMonitoring": "iOS ne prend pas en charge le suivi des appels téléphoniques ni des SMS.",
@@ -1211,10 +1211,9 @@
       }
     }
   },
-  "decryptedVaultContent": "Contenu déchiffré du coffre-fort",
-  "encryptedFamilyVault": "Coffre-fort familial chiffré",
-  "vaultEncryptionDesc": "Protégé par le chiffrement AES-256-GCM. Déchiffré à la demande pour les tuteurs authentifiés uniquement.",
-  "decryptedContent": "Contenu déchiffré",
+  "decryptedVaultContent": "Message",
+  "encryptedFamilyVault": "Stockage chiffré",
+  "decryptedContent": "Extrait",
   "copy": "Copier",
   "contentCopied": "Contenu copié dans le presse-papiers",
   "noPreviewContent": "Aucun contenu de prévisualisation disponible",
@@ -1346,7 +1345,7 @@
   "onboardingChildIntro": "Entrez le nom et la date de naissance de votre enfant. Choisissez comment vous avez donné le consentement parental - le serveur nécessite le consentement avant qu’un enfant puisse être ajouté.",
   "onboardingChildNameRequired": "Entrez le nom de votre enfant.",
   "onboardingAddChildContinue": "Ajouter l’enfant et continuer",
-  "onboardingChildPrivacy": "Le nom et la date de naissance de votre enfant sont stockés sur le serveur de votre famille. Le nom n’est utilisé que pour la protection et les rapports. La date de naissance n’est utilisée que pour appliquer les règles d’âge et mettre fin à la protection lorsque votre enfant devient majeur.",
+  "onboardingChildPrivacy": "Le nom et la date de naissance de votre enfant sont stockés sur les serveurs d’OSRA. Le nom n’est utilisé que pour la protection et les rapports. La date de naissance n’est utilisée que pour appliquer les règles d’âge et mettre fin à la protection lorsque votre enfant devient majeur.",
   "onboardingExistingChildren": "Votre compte comprend déjà des enfants. Continuez pour associer un appareil.",
   "onboardingConsentRequired": "Le consentement parental est nécessaire pour cet enfant. Vérifiez les informations de consentement et réessayez.",
   "onboardingOwnerOnly": "Seul le propriétaire de la famille peut ajouter un enfant. Connectez-vous avec le compte propriétaire ou demandez au propriétaire d’ajouter cet enfant.",
@@ -1572,9 +1571,9 @@
   "consentRevokeStopsRules": "La surveillance est mise en pause sur chaque appareil. Les règles enregistrées restent, mais ne sont pas appliquées tant que le consentement n’est pas à nouveau accordé.",
   "consentRevokeKeepsSafe": "Vous pouvez toujours déverrouiller l’appareil de votre enfant et mettre fin à la pause après avoir retiré votre consentement.",
   "consentRevokeDataTitle": "Qu’advient-il des données déjà collectées",
-  "consentRevokeDataRetained": "Rien n’est supprimé ni anonymisé pour le moment. Les rapports, les alertes et l’historique de localisation déjà collectés restent dans votre compte familial.",
-  "consentRevokeDataRetention": "Les données de localisation brutes sont supprimées automatiquement après 30 jours par défaut ; les données brutes d’applications, de navigation Web et de conversations après 90 jours.\n\nLes résumés d’utilisation sont conservés pendant 365 jours. Les alertes sont conservées jusqu’à ce que les données de l’enfant soient effacées.",
-  "consentRevokeDataErase": "La suppression du profil de votre enfant est une action distincte qui supprime toutes ses données immédiatement. Cela ne fait pas partie du retrait du consentement.",
+  "consentRevokeDataRetained": "Rien n’est supprimé ni anonymisé pour le moment. Les rapports, les alertes et l’historique de localisation déjà collectés restent dans votre compte familial jusqu’à la fin des délais indiqués ci-dessous.",
+  "consentRevokeDataRetention": "L’historique de localisation, ainsi que toute position envoyée avec un SOS, est supprimé après 30 jours. L’activité des applications et des sites Web, les recherches et les extraits de messages sont supprimés après 90 jours. Les alertes et les totaux quotidiens d’utilisation des applications sont supprimés après 12 mois. Si vous supprimez le profil de votre enfant ou votre compte familial, ces données sont supprimées plus tôt.",
+  "consentRevokeDataErase": "La suppression du profil de votre enfant est une action distincte qui retire immédiatement ses données de votre compte familial. Les sauvegardes chiffrées expirent après 14 jours. Cette action ne fait pas partie du retrait du consentement.",
   "consentRevokeTypePrompt": "Tapez {childName} pour confirmer",
   "@consentRevokeTypePrompt": {
     "placeholders": {
@@ -1613,11 +1612,11 @@
   "searchSafetyLoadFailed": "Impossible de charger l’activité de recherche. Vérifiez votre connexion et réessayez.",
   "searchSafetyEmptyTitle": "Aucune recherche signalée détectée",
   "searchSafetyEmptyBody": "L’activation forcée de SafeSearch et l’inspection du contenu sont actives sur tous les navigateurs et applications pris en charge.",
-  "searchSafetyVaultNotice": "Les requêtes de recherche sont analysées pour détecter d’éventuels risques. Les résultats de gravité élevée sont enregistrés dans le coffre-fort familial chiffré.",
+  "searchSafetyVaultNotice": "OSRA stocke les recherches sous forme chiffrée et les vérifie pour repérer des signes de danger.",
   "searchSafetyFlaggedCount": "Recherches signalées ({count})",
   "searchSafetyEngineFallback": "Recherche",
   "searchSafetyEmptyQuery": "(Requête vide)",
-  "searchSafetyViewVault": "Voir les détails du coffre-fort",
+  "searchSafetyViewVault": "Voir les détails",
   "searchSafetyVaultTitle": "Recherche : \"{query}\"",
   "@searchSafetyFlaggedCount": {
     "placeholders": {
@@ -3559,7 +3558,7 @@
       }
     }
   },
-  "searchAlertWordsUnavailable": "Les mots de recherche ne sont plus disponibles dans le coffre-fort.",
+  "searchAlertWordsUnavailable": "Les mots de recherche ne sont plus disponibles.",
   "scheduleOverlapSchool": "Cet horaire chevauche les heures d’école ({days}). Modifiez l’un des deux.",
   "@scheduleOverlapSchool": {
     "placeholders": {
@@ -3881,6 +3880,10 @@
   "alertBodyPreciseLocationOff": "Le téléphone de {childName} ne partage désormais qu’une position approximative. Vous risquez de ne pas recevoir d’alertes lorsque {childName} arrive ou part. Sur ce téléphone, activez la position exacte pour OSRA Kids.",
   "alertTitleBatteryExemptionLost": "Paramètre de batterie à vérifier",
   "alertBodyBatteryExemptionLost": "Ce téléphone ne laisse pas OSRA Kids fonctionner en arrière-plan : la protection peut s’arrêter. Sur le téléphone, ouvrez OSRA Kids et réglez la batterie sur « Aucune restriction ».",
+  "alertBodyBatteryExemptionLostSteps": "OSRA Kids ne peut pas rester actif en arrière-plan sur ce téléphone : la protection peut s’arrêter. Sur le téléphone, ouvrez OSRA Kids, touchez « Terminer la configuration » et saisissez votre code parental. L’app vous montre les étapes.",
+  "alertTitleBatterySettingOpened": "Le réglage de batterie d’OSRA a été ouvert",
+  "alertBodyBatterySettingOpened": "Le code parental a été utilisé sur l’appareil de votre enfant pour modifier le réglage de batterie d’OSRA. L’administrateur de l’appareil, qui empêche la suppression d’OSRA, est désactivé jusqu’à la dernière étape. Si ni vous ni un autre parent ne l’avez fait, vérifiez l’appareil.",
+  "alertBodyBatterySettingOpenedAdminOn": "Le code parental a été utilisé sur l’appareil de votre enfant pour modifier le réglage de batterie d’OSRA. L’administrateur de l’appareil est de nouveau activé. Si ni vous ni un autre parent ne l’avez fait, vérifiez l’appareil.",
   "alertTitlePermissionMissing": "Une autorisation est manquante",
   "alertBodyPermissionMissing": "OSRA a besoin de ceci sur le téléphone de {childName} : {steps}. Ouvrez OSRA Kids sur ce téléphone pour l’autoriser.",
   "alertTitlePhoneBlockedScreen": "Le téléphone a bloqué un écran d’OSRA",
@@ -4217,5 +4220,6 @@
   "alertAfterRestoreBirthDates": "Dates de naissance : sont-elles toujours exactes pour chaque enfant ?",
   "alertAfterRestoreDevices": "Appareils : si vous avez connecté un appareil pendant cette période, connectez-le à nouveau. Ouvrez la page de votre enfant et appuyez sur « Associer un appareil ».",
   "alertAfterRestoreTime": "{time} ({zone})",
-  "alertAfterRestoreButton": "Vérifier les paramètres"
+  "alertAfterRestoreButton": "Vérifier les paramètres",
+  "deleteAccountStillBilled": "La suppression de votre compte n’annule pas votre abonnement. Annulez-le d’abord dans {store}, sinon les prélèvements continueront."
 }

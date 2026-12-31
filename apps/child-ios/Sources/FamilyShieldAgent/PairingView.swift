@@ -130,6 +130,9 @@ public struct AgentRootView: View {
     @State private var showRepair = false
     @State private var pinConfigured = ParentPinStore.isConfigured
     @State private var askingRepairPin = false
+    /// #2024: something is on that the parent PIN can end.
+    @State private var pinUnlockOffered = PinUnlock.isOffered
+    @State private var askingUnlockPin = false
     /// Between pairing and the last setup page: the permissions are asked one at a time.
     @State private var settingUp = false
     /// The app was opened on a phone that is already connected, so the child may be alone with it.
@@ -182,6 +185,7 @@ public struct AgentRootView: View {
                                 sos.start()
                                 showSos = true
                             }
+                            if pinUnlockOffered { PinUnlockSection { askingUnlockPin = true } }
                             HelpHomeSection(help: help) { help.isOpen = true }
                             Section {
                                 TimelineView(.periodic(from: .now, by: 60)) { context in
@@ -240,6 +244,7 @@ public struct AgentRootView: View {
                         }
                         .navigationTitle(L10n.tr("pair_section_title"))
                         .toolbar { OsraMarkToolbarItem() }
+                        .modifier(PinUnlockHost(offered: $pinUnlockOffered, asking: $askingUnlockPin))
                         .sheet(isPresented: $askingRepairPin) {
                             NavigationStack {
                                 PinGateView(title: L10n.tr("repair_title")) {
@@ -405,7 +410,7 @@ public struct AgentRootView: View {
             return SetupStepCopy(title: ScreenTimeRow.buttonTitle, body: row.footer,
                                  button: ScreenTimeRow.buttonTitle, error: error)
         case .location:
-            return SetupStepCopy(title: L10n.tr("location_allow"), body: L10n.tr("location_footer"),
+            return SetupStepCopy(title: L10n.tr("location_allow"), body: L10n.tr(locationAction.explanationKey),
                                  button: locationAction.buttonTitle ?? L10n.tr("location_allow"))
         case .ringing:
             let row = alarmPermission.row
@@ -520,7 +525,7 @@ struct LocationGrantRows: View {
 
     var body: some View {
         GrantLine(title: L10n.tr("location"), value: value, icon: "location",
-                  fix: grant == .background ? nil : L10n.tr("location_footer"))
+                  fix: grant == .background ? nil : L10n.tr(action.explanationKey))
             .accessibilityIdentifier(A11yID.statusLocation)
         if let title = action.buttonTitle {
             Button(title, action: onFix)
