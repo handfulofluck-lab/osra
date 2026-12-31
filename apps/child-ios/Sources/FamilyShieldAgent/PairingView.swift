@@ -130,6 +130,9 @@ public struct AgentRootView: View {
     @State private var showRepair = false
     @State private var pinConfigured = ParentPinStore.isConfigured
     @State private var askingRepairPin = false
+    /// #2024: something is on that the parent PIN can end.
+    @State private var pinUnlockOffered = PinUnlock.isOffered
+    @State private var askingUnlockPin = false
     /// Between pairing and the last setup page: the permissions are asked one at a time.
     @State private var settingUp = false
     /// The app was opened on a phone that is already connected, so the child may be alone with it.
@@ -182,6 +185,7 @@ public struct AgentRootView: View {
                                 sos.start()
                                 showSos = true
                             }
+                            if pinUnlockOffered { PinUnlockSection { askingUnlockPin = true } }
                             HelpHomeSection(help: help) { help.isOpen = true }
                             Section {
                                 TimelineView(.periodic(from: .now, by: 60)) { context in
@@ -240,6 +244,7 @@ public struct AgentRootView: View {
                         }
                         .navigationTitle(L10n.tr("pair_section_title"))
                         .toolbar { OsraMarkToolbarItem() }
+                        .modifier(PinUnlockHost(offered: $pinUnlockOffered, asking: $askingUnlockPin))
                         .sheet(isPresented: $askingRepairPin) {
                             NavigationStack {
                                 PinGateView(title: L10n.tr("repair_title")) {
