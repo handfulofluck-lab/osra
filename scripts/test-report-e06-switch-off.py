@@ -107,7 +107,7 @@ class ReportE06SwitchOffTest(unittest.TestCase):
 
     def test_codex_case2_runner_failed_to_start_is_inconclusive(self):
         rc, out, _ = self._run_main_with_mocks(
-            0, 1, "INSTRUMENTATION_FAILED: com.osratech.child.test/androidx.test.runner.AndroidJUnitRunner\n", b""
+            0, 1, "INSTRUMENTATION_FAILED: com.osratech.osrakids.test/androidx.test.runner.AndroidJUnitRunner\n", b""
         )
         self.assertEqual(rc, 0)
         self.assertIn("E06_SWITCH_OFF_RESULT=INCONCLUSIVE (runner_error)", out)

@@ -11,7 +11,7 @@ row says so instead of guessing.
 **Path shorthand.** `child/` is `apps/child-android/app/src/`, `api/` is `services/api/`, `infra/` is
 `infra/terraform/env/`. Every line number is on `main` at `e9be38fe` (12 Dec 2026).
 
-**Two flavours, two answers.** The child app ships as **Play** (`com.osratech.child`, on Google Play) and **Full**
+**Two flavours, two answers.** The child app ships as **Play** (`com.osratech.osrakids`, on Google Play) and **Full**
 (`com.osratech.child.full`, downloaded from the website, ADR-0039). The split is set in
 `apps/child-android/app/build.gradle.kts:275-296`: Play has `CAPTURE_NOTIFICATIONS=false` and
 `CAPTURE_CALL_SMS=false`, Full has both `true`. Full-only permissions live in `child/full/AndroidManifest.xml`; the

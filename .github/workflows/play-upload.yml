@@ -73,7 +73,7 @@ jobs:
           APP: ${{ inputs.app }}
         run: |
           case "$APP" in
-            child) echo "package=com.osratech.child" >> "$GITHUB_OUTPUT"
+            child) echo "package=com.osratech.osrakids" >> "$GITHUB_OUTPUT"
                    echo "artifact=child-android-play-release-aab" >> "$GITHUB_OUTPUT" ;;
             parent) echo "package=com.osratech.osraparent" >> "$GITHUB_OUTPUT"
                     echo "artifact=parent-app-release-aab" >> "$GITHUB_OUTPUT" ;;
