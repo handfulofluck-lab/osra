@@ -120,6 +120,34 @@ describeDatabase("a phone takes back that it confirmed a Lock, on real PostgreSQ
     }
   });
 
+  /** Mutant: keep the first number while the phone still says ok -> a late `lost` in between wins. */
+  it("the number goes up although it reads the same, and the app is always told what is stored", async () => {
+    const d = await phone();
+    const id = await confirmed(d, "lock", 10);
+    expect(await say(d, id, "ok", 12)).toBe(200);
+    vi.clearAllMocks();
+    for (const [status, seq, reads, stored] of [
+      ["lost", 11, "acked", 12], ["lost", 13, "delivered", 13], ["lost", 13, "delivered", 13], ["ok", 12, "delivered", 13], ["ok", 14, "acked", 14],
+    ] as const) {
+      expect(await say(d, id, status, seq)).toBe(200);
+      expect(await shown(d, id)).toMatchObject({ status: reads, result: { seq: stored } });
+      expect(vi.mocked(publishFamilyEvent).mock.lastCall![1].payload).toMatchObject({ commandId: id, status: reads });
+    }
+    expect(notifyParentsOfAlert).not.toHaveBeenCalled();
+  });
+
+  /** Mutant: refuse every answer to a Lock with a newer Unlock -> the phone of today loses its first one. */
+  it("the first ok still counts when the Unlock was already sent, with and without a number", async () => {
+    for (const seq of [undefined, 1]) {
+      const d = await phone();
+      const { id } = await enqueueDeviceCommand(d.id, "lock");
+      await claimPendingCommands(d.id);
+      await enqueueDeviceCommand(d.id, "unlock");
+      expect(await say(d, id, "ok", seq)).toBe(200);
+      expect((await shown(d, id)).status).toBe("acked");
+    }
+  });
+
   /** Mutant: let the ordinary path confirm every delivered command -> the second copy of the first ok wins over `lost`. */
   it("a late copy of the first ok, which has no number, confirms nothing", async () => {
     const d = await phone();
@@ -167,7 +195,7 @@ describeDatabase("a phone takes back that it confirmed a Lock, on real PostgreSQ
       const newer = await confirmed(d, type);
       const before = await shown(d, old);
       expect(await say(d, old, "lost", 2)).toBe(404);
-      if (type === "lock") expect(await say(d, old, "ok", 3)).toBe(404);
+      for (const seq of [undefined, 1, 3]) expect(await say(d, old, "ok", seq), `${type}, ok ${seq}`).toBe(404);
       expect(await shown(d, old)).toEqual(before);
       expect((await shown(d, newer)).status).toBe("acked");
     }

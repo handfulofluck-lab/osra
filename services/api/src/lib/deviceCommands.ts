@@ -158,6 +158,16 @@ export async function takeBackConfirmation(deviceId: string, commandId: string, 
 export async function endUnconfirmed(tx: Prisma.TransactionClient, deviceIds: string[], type: string): Promise<void> {
   const ended = ENDS[type] ?? Object.keys(ENDS).find((ending) => ENDS[ending] === type);
   if (!ended || deviceIds.length === 0) return;
+  if (ended === "lock") {
+    // A phone had confirmed this Lock and took it back: a late second `ok` must not confirm it below what the parent sent since.
+    await tx.deviceCommand.updateMany({
+      where: {
+        deviceId: { in: deviceIds }, type: ended, status: "delivered", device: { platform: "android" },
+        result: { path: ["reason"], equals: TAKEN_BACK },
+      },
+      data: { status: "expired", result: { reason: SUPERSEDED, wasTakenBack: true } },
+    });
+  }
   await tx.deviceCommand.updateMany({
     where: { deviceId: { in: deviceIds }, type: ended, status: { in: ["pending", "delivered"] } },
     data: { status: "expired", result: { reason: SUPERSEDED } },
@@ -681,6 +691,10 @@ export async function claimPendingCommands(
     .map(toMessage);
 }
 
+/** Ended by a newer command before the phone ever answered it: its first answer still counts, as before. */
+const isSupersededUnanswered = (row: { status: string; result: unknown }): boolean =>
+  row.status === "expired" && reasonOf(row.result) === SUPERSEDED && (row.result as { wasTakenBack?: unknown }).wasTakenBack !== true;
+
 type AckData = { status: string; ackedAt: Date; result: Prisma.InputJsonValue };
 
 /**
@@ -704,7 +718,7 @@ async function ackPhoneLock(deviceId: string, commandId: string, outcome: "ok" |
       const [stored, seq] = [numberOf(row.result), numberOf(data.result)];
       if (outcome !== "ok" || (stored === 0 && seq === 0)) return null;
       if (seq <= stored) return { row, changed: false };
-    } else if (row.status !== "delivered" && !(row.status === "expired" && reasonOf(row.result) === SUPERSEDED)) {
+    } else if (row.status !== "delivered" && !isSupersededUnanswered(row)) {
       return null;
     }
     return { row: await tx.deviceCommand.update({ where: { id: commandId }, data }), changed: true };

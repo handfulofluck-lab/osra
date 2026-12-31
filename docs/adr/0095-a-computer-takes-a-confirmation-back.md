@@ -63,7 +63,8 @@ same answer, for a **Lock only**, because the Lock can be in force there before 
    puts it right. A phone that lies untouched may not send another one for hours.
 4. **The numbers belong to the pairing.** The phone keeps counting through a restart and an update of the app, and begins
    anew only when it is paired again. The server compares within one command.
-5. **Only the newest of Lock and Unlock.** A report about an older one, `lost` or a second `ok`, gets 404. The phone's
+5. **Only the newest of Lock and Unlock.** A report about an older one, `lost` or a **second** `ok`, gets 404. The first
+   answer to a Lock counts as before, also when the Unlock was already sent. The phone's
    Pause, its other commands and iPhones aren't part of this.
 6. **Every server first.** One from before this answers a phone's `lost` with 404, and the phone then changes nothing and
    doesn't repeat it.
