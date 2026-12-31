@@ -46,15 +46,15 @@ object ServiceRecovery {
             restartFilter = { step("web filter") { FilterVpnService.start(context) } },
             restartLocation = { step("location service") { startLocation(context) } },
             // #1085: the settle belongs to the process (Ahmed 8245715530 point 3) — a process start with a stored
-            // manual lock opens the one gate and asks the server first, once for the process. Otherwise the one
-            // gate holds the manual lock during another settle (bedtime at once) and raises the stored mode as today.
+            // manual lock opens the one gate and asks the server first, once for the process. It always goes
+            // through the gated raise after that (Ahmed 8246208754 point 2): during the settle bedtime is shown at
+            // once and the parent's Lock waits; otherwise the stored mode is raised as today.
             showLock = {
                 step("lock screen") {
-                    if (!com.familyshield.agent.enforcement.LockRebindProcessSettle.onProcessStart(context)) {
-                        com.familyshield.agent.enforcement.StoredLockRaise.modeToRaiseNow(context) {
-                            ruleLockModeWithoutManual(context)
-                        }?.let { mode -> showLock(context, mode) }
-                    }
+                    com.familyshield.agent.enforcement.LockRebindProcessSettle.onProcessStart(context)
+                    com.familyshield.agent.enforcement.StoredLockRaise.modeToRaiseNow(context) {
+                        ruleLockModeWithoutManual(context)
+                    }?.let { mode -> showLock(context, mode) }
                 }
             },
             onAccessibilityUnbound = if (reportUnboundAccessibility) {

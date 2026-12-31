@@ -3431,12 +3431,13 @@ class AccessibilityMonitorService : AccessibilityService() {
      * 8245363689 and 8245715530): a manual lock the parent already lifted must not come back when the accessibility
      * service starts again. The settle belongs to the process ([LockRebindProcessSettle]): whichever comes first, a
      * process start or this service start, opens the one gate ([LockRebindSettleGate]) and asks the server once for
-     * the process. This start hands the raise to it; true means the settle has taken it (waiting at most one second,
-     * showing now, or already running and about to raise at its bound or lift on the answer) and this path raises
-     * nothing itself. False keeps the catch-up as it was: [onUserPresentLockCheck] raises as today.
+     * the process. This start hands the raise to it (waiting at most one second, showing now, taking the gate over,
+     * or already running and about to raise at its bound or lift on the answer) and then always goes through the
+     * gated raise: during the settle [onUserPresentLockCheck] returns the rule-based lock (bedtime) at once, or
+     * nothing for the parent's Lock (Ahmed 8246208754 point 2); otherwise it raises as today.
      */
     private fun settleStoredLockOnRebind() {
-        if (LockRebindProcessSettle.onServiceStart(this)) return
+        LockRebindProcessSettle.onServiceStart(this)
         onUserPresentLockCheck()
     }
 

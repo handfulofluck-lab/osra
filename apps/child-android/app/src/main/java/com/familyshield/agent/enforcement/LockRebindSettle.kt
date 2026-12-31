@@ -62,15 +62,18 @@ object LockRebindSettlePolicy {
     }
 
     /**
-     * What a start does with the stored manual lock (Ahmed 8245715530). The settle belongs to the process:
+     * What a start does with the stored manual lock (Ahmed 8245715530 and 8246208754). The settle belongs to the
+     * process:
      * - [SettleTrigger.PROCESS_START] (recovery at process start, [com.familyshield.agent.recovery.ServiceRecovery])
-     *   and [SettleTrigger.SERVICE_START] (the accessibility service connecting) both settle, once for the process.
+     *   settles once for the process ([ranThisProcess]); it runs before every poll.
+     * - [SettleTrigger.SERVICE_START] (the accessibility service connecting) asks every time: the process can live
+     *   for days (the location service) while the accessibility service stops and starts again, which is the case
+     *   of #1085. [mayWait] keeps that to one wait a minute; inside the minute it raises at once and keeps listening.
      * - While a settle started by the process start runs, any later start in that second defers to it: the gate
      *   holds and that settle raises the stored lock at the bound or lifts it on the answer.
      * - While a settle started by the service runs, a second service start (the first service is gone) takes the
      *   gate over with its own token and raises the stored lock at once: a second start within a minute does not
      *   wait. Its own ask still lifts the shown lock when the answer arrives later.
-     * - A start after this process already settled raises as today ([SettleAction.NORMAL]): no second wait.
      */
     fun action(
         trigger: SettleTrigger,
@@ -89,7 +92,7 @@ object LockRebindSettlePolicy {
                 SettleAction.DEFER
             }
         }
-        if (ranThisProcess) return SettleAction.NORMAL
+        if (ranThisProcess && trigger == SettleTrigger.PROCESS_START) return SettleAction.NORMAL
         return if (mayWait) SettleAction.START_WAIT else SettleAction.START_NOW
     }
 
@@ -234,6 +237,8 @@ object StoredLockRaise {
  *
  * [scope] is the long-lived process scope the ask runs in, so the one-second wait never cancels an ask that is
  * still on its way: the bound only decides to raise the stored lock, and the eventual answer still lifts it then.
+ * [liftStoredLock] is called whenever an answer lifts the stored lock, also when this settle never showed it: the
+ * caller then dismisses a page shown at the start and raises what holds without the parent's Lock (bedtime).
  * [poll] is the command fetch: it returns when the server answered (a waiting Unlock newer than the stored lock
  * has then already cleared the stored lock through the dispatcher), and throws when no answer came.
  * [targetLock] is the identity of the stored lock at the start; [currentLock] the stored one now, null when
@@ -267,8 +272,10 @@ internal class LockRebindSettler(
                 showStoredLock()
             }
         }
-        fun liftIfShownAndGone() {
-            if (shown && currentLock() == null) {
+        // An answer lifted the stored lock. Whether or not this settle showed it, take down what was shown and look
+        // once at what still holds without the parent's Lock (bedtime) — Ahmed 8246208754 point 2.
+        fun liftNowGone() {
+            if (currentLock() == null) {
                 shown = false
                 liftStoredLock()
             }
@@ -284,7 +291,7 @@ internal class LockRebindSettler(
             // The server answered (or the ask failed) inside the wait: the stored lock is raised now if it is
             // still ours; nothing is raised when the answer lifted it; a newer lock is left as it is.
             if (currentLock() == null) {
-                liftIfShownAndGone()
+                liftNowGone()
             } else {
                 raiseStoredIfStillOurs()
             }
@@ -294,7 +301,7 @@ internal class LockRebindSettler(
         // No answer inside the bound: the stored lock is shown now, as today, and the ask keeps listening.
         raiseStoredIfStillOurs()
         val answeredLater = ask.await()
-        if (answeredLater && currentLock() == null) liftIfShownAndGone()
+        if (answeredLater && currentLock() == null) liftNowGone()
     }
 }
 
@@ -384,10 +391,12 @@ internal class LockRebindSettleCoordinator(
 /**
  * #1085: the Android side of the process-owned settle. Both starts call it — the accessibility service at bind
  * ([onServiceStart]) and the process-start recovery ([onProcessStart], from [com.familyshield.agent.recovery.ServiceRecovery])
- * — and it returns true when the settle has taken the raise (waiting, showing now or already running for this
- * process); false means the caller raises the stored lock as today. When the bound service is connected the
- * stored lock is raised and a late lift dismissed through it (same paths as an accessibility event); without it
- * the stored lock is started directly, with the same rule as the recovery (overlay app-op or bound service).
+ * — and returns true when the settle has taken the raise (waiting, showing now, taking the gate over or already
+ * running for this process); false means no settle runs and the caller raises the stored lock as today. Both
+ * callers always go through the gated raise afterwards (Ahmed 8246208754 point 2): during the settle it returns
+ * bedtime at once, or nothing for the parent's Lock. When the bound service is connected the stored lock is raised
+ * and a late lift dismissed through it (same paths as an accessibility event); without it the stored lock is
+ * started directly, with the same rule as the recovery (overlay app-op or bound service).
  */
 object LockRebindProcessSettle {
     private val main = Handler(Looper.getMainLooper())

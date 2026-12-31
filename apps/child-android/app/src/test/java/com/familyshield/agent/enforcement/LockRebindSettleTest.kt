@@ -49,6 +49,11 @@ import org.junit.Test
  *   -> [a second service start within the second takes the gate over] and the action rows.
  * - Process start does not ask (Ahmed point 3): gate closed only at service bind -> [recovery first, service
  *   300 ms later] and [recovery first without the service and without an answer].
+ * - "Once for the process" stops service starts too (Ahmed 8246208754 point 1): ranThisProcess applied to the
+ *   service start -> the action rows and [a service start asks every time].
+ * - The start does not ask the gate (Ahmed 8246208754 point 2): caller returns when the settle took the raise ->
+ *   [both stored, a start, no window event, no answer yet] and the wiring row.
+ * - A lift inside the second does nothing when nothing was shown -> [both stored, the answer lifts after 200 ms].
  */
 class LockRebindSettleTest {
 
@@ -81,13 +86,25 @@ class LockRebindSettleTest {
         )
     }
 
-    /** The process-owned coordinator with its Android side replaced by counters; the gate is the real one. */
-    private class ProcessHarness(scope: CoroutineScope, private val pollImpl: suspend () -> Unit) {
+    /**
+     * The process-owned coordinator with its Android side replaced by a small page model; the gate is the real one.
+     * [serviceStart] and [processStart] run the two callers' real order (Ahmed 8246208754 point 2): the start asks
+     * the process settle, then always goes through the gated raise — AMS `settleStoredLockOnRebind` then
+     * `onUserPresentLockCheck`, ServiceRecovery `onProcessStart` then `StoredLockRaise.modeToRaiseNow`.
+     */
+    private class ProcessHarness(scope: CoroutineScope, pollImpl: suspend () -> Unit) {
         val now = AtomicLong(50_000)
         @Volatile var lock: String? = "L1"
         @Volatile var connected: Boolean = true
         @Volatile var lastWait: Long? = null
+        @Volatile var pollImpl: suspend () -> Unit = pollImpl
+        /** What holds without the parent's Lock now: bedtime, or none. */
+        @Volatile var ruleMode: String = LockState.MODE_NONE
+        /** The page on screen now, null when none; the lock page or the bedtime page. */
+        @Volatile var page: String? = null
+        /** How often the settle itself raised the stored Lock. */
         val shown = AtomicInteger()
+        /** How often an answer made the settle take down and look once at what holds without the parent's Lock. */
         val lifted = AtomicInteger()
         val remembered = mutableListOf<Long>()
 
@@ -97,14 +114,46 @@ class LockRebindSettleTest {
             connected = { connected },
             lastWaitStarted = { lastWait },
             rememberWaitStarted = { ms -> lastWait = ms; remembered.add(ms) },
-            poll = pollImpl,
+            poll = { pollImpl() },
             currentLock = { lock },
-            showStoredLock = { shown.incrementAndGet() },
-            liftStoredLock = { lifted.incrementAndGet() },
+            showStoredLock = {
+                shown.incrementAndGet()
+                page = LockActivity.MODE_LOCKED
+            },
+            liftStoredLock = {
+                lifted.incrementAndGet()
+                // The dispatcher's Unlock already dismissed a showing overlay; then dismissLateLiftedNow looks once:
+                // a newer stored Lock is not ours to take down; bedtime that holds without the parent's Lock stands.
+                page = null
+                if (lock == null && ruleMode == LockActivity.MODE_BEDTIME) {
+                    raiseThroughGate(LockActivity.MODE_BEDTIME)
+                }
+            },
         )
 
         fun trigger(trigger: SettleTrigger): SettleAction =
             coordinator.onTrigger(trigger, LockActivity.MODE_LOCKED, paired = true)
+
+        /** AMS's order: onServiceStart, then always onUserPresentLockCheck (through the gate). */
+        fun serviceStart(): SettleAction {
+            val action = trigger(SettleTrigger.SERVICE_START)
+            raiseThroughGate(LockActivity.MODE_LOCKED)
+            return action
+        }
+
+        /** ServiceRecovery's order: onProcessStart, then always StoredLockRaise.modeToRaiseNow (through the gate). */
+        fun processStart(): SettleAction {
+            val action = trigger(SettleTrigger.PROCESS_START)
+            raiseThroughGate(LockActivity.MODE_LOCKED)
+            return action
+        }
+
+        /** One gated raise: what the stored state gives now, held or answered by the one gate. */
+        fun raiseThroughGate(effective: String): String? {
+            val mode = LockRebindSettlePolicy.raiseMode(effective, ruleMode, LockRebindSettleGate.isSettling())
+            if (mode != null && LockEnforcementPolicy.isLockingMode(mode)) page = mode
+            return mode
+        }
     }
 
     private fun awaitUntil(timeoutMs: Long = 2_000, condition: () -> Boolean) {
@@ -132,7 +181,7 @@ class LockRebindSettleTest {
         phone.settler(bg, poll = { phone.current = null }, waitMs = 1_000).settle()
         assertEquals("asked the server once", 1, phone.asks.get())
         assertEquals("no lock shown", 0, phone.shown.get())
-        assertEquals("no lock to take down", 0, phone.lifted.get())
+        assertEquals("the lift path looked once; nothing was shown to take down", 1, phone.lifted.get())
         assertNull(phone.current)
     }
 
@@ -253,7 +302,7 @@ class LockRebindSettleTest {
         repeat(5) { event() }
         assertEquals("and none after the answer lifted the lock", 0, overlayStarts)
         assertEquals(0, phone.shown.get())
-        assertEquals(0, phone.lifted.get())
+        assertEquals("the lift path looked once after the answer", 1, phone.lifted.get())
     }
 
     @Test(timeout = 5_000)
@@ -302,7 +351,7 @@ class LockRebindSettleTest {
     }
 
     @Test
-    fun `the action rules - whichever comes first settles once for the process, a second service start takes over`() {
+    fun `the action rules - a process start settles once, a service start asks every time, a second service start takes over`() {
         fun act(
             trigger: SettleTrigger,
             stored: String = LockActivity.MODE_LOCKED,
@@ -328,9 +377,16 @@ class LockRebindSettleTest {
         // A process start while only a service settle runs defers to it.
         assertEquals(SettleAction.DEFER, act(SettleTrigger.PROCESS_START, settling = true, ownerIsService = true))
 
-        // Once the process has settled, a later start raises as today: no second wait.
-        assertEquals(SettleAction.NORMAL, act(SettleTrigger.SERVICE_START, ran = true))
-        assertEquals(SettleAction.NORMAL, act(SettleTrigger.PROCESS_START, ran = true))
+        // The process start settles once for the process; a service start asks every time (Ahmed 8246208754 point 1).
+        assertEquals("a later process start raises as today", SettleAction.NORMAL, act(SettleTrigger.PROCESS_START, ran = true))
+        assertEquals("a service start in the same process waits again after a minute", SettleAction.START_WAIT, act(SettleTrigger.SERVICE_START, ran = true, mayWait = true))
+        assertEquals("and inside the minute it raises at once and keeps listening", SettleAction.START_NOW, act(SettleTrigger.SERVICE_START, ran = true, mayWait = false))
+        // Planted fault: if ranThisProcess stopped the service start too, a later service start would be NORMAL
+        // and the two rows above would fail.
+        assertTrue(
+            "planted fault (ranThisProcess stops the service start too) is caught by the rows above",
+            act(SettleTrigger.SERVICE_START, ran = true, mayWait = true) != SettleAction.NORMAL,
+        )
 
         // Only the stored manual Lock on a paired phone is settled at all.
         assertEquals(SettleAction.NORMAL, act(SettleTrigger.SERVICE_START, stored = LockActivity.MODE_BEDTIME))
@@ -403,8 +459,9 @@ class LockRebindSettleTest {
         awaitUntil { !LockRebindSettleGate.isSettling() }
         repeat(5) { event() }
         assertEquals("no Lock start at all", 0, overlayStarts)
-        assertEquals(0, p.shown.get())
-        assertEquals(0, p.lifted.get())
+        assertEquals("no Lock shown by the settle", 0, p.shown.get())
+        assertEquals("the lift path looked once and found nothing to raise", 1, p.lifted.get())
+        assertNull("and no page was raised", p.page)
     }
 
     @Test(timeout = 8_000)
@@ -462,18 +519,101 @@ class LockRebindSettleTest {
         assertTrue("no new wait remembered", waited.remembered.isEmpty())
     }
 
-    @Test(timeout = 5_000)
-    fun `once for the process - after the first settle a later start raises as today`() = withBg { bg ->
+    @Test(timeout = 6_000)
+    fun `a service start asks every time - the service away and back ten minutes later with an Unlock waiting starts no Lock`() = withBg { bg ->
         val p = ProcessHarness(bg, pollImpl = { /* answer at once: still locked */ })
         LockRebindSettleGate.clock = { p.now.get() }
         assertEquals(SettleAction.START_WAIT, p.trigger(SettleTrigger.SERVICE_START))
         awaitUntil { p.shown.get() == 1 }
         assertEquals("shown on the answer, not after the bound", 1, p.shown.get())
         assertFalse("the settle ended the gate", LockRebindSettleGate.isSettling())
-        // Same process, later: no second ask, no second wait; the caller raises as today.
-        assertEquals(SettleAction.NORMAL, p.trigger(SettleTrigger.SERVICE_START))
+        // The process start settles once for the process: a later one raises as today, no second wait.
         assertEquals(SettleAction.NORMAL, p.trigger(SettleTrigger.PROCESS_START))
-        assertEquals(1, p.shown.get())
+
+        // Ahmed 8246208754 point 1: ten minutes later the service is away and back (the process lived on), with an
+        // Unlock waiting in the answer. A service start asks again, waits again, and no Lock is started.
+        p.shown.set(0)
+        p.lifted.set(0)
+        p.page = null
+        p.now.addAndGet(10 * 60_000L)
+        val answer = CompletableDeferred<Unit>()
+        p.pollImpl = { answer.await() }
+        assertEquals("a service start in the same process asks again", SettleAction.START_WAIT, p.trigger(SettleTrigger.SERVICE_START))
+        assertTrue("the gate holds the parent's Lock during the second", LockRebindSettleGate.isSettling())
+        p.lock = null
+        answer.complete(Unit)
+        awaitUntil { !LockRebindSettleGate.isSettling() }
+        assertEquals("no Lock start", 0, p.shown.get())
+        assertEquals("the lift path looked once", 1, p.lifted.get())
+        assertNull("and no page is up", p.page)
+    }
+
+    @Test(timeout = 6_000)
+    fun `both stored, a start, no window event, no answer yet - the bedtime page is up at once`() = withBg { bg ->
+        // AMS's order: the service start asks the settle, then always the gated raise. No window event.
+        val never = CompletableDeferred<Unit>()
+        val viaService = ProcessHarness(bg, pollImpl = { never.await() })
+        LockRebindSettleGate.clock = { viaService.now.get() }
+        viaService.ruleMode = LockActivity.MODE_BEDTIME
+        assertEquals(SettleAction.START_WAIT, viaService.serviceStart())
+        assertEquals("the bedtime page is up at once from the service start", LockActivity.MODE_BEDTIME, viaService.page)
+        assertEquals("and not the parent's Lock", 0, viaService.shown.get())
+
+        // ServiceRecovery's order: the process start asks the settle, then always the gated raise. No window event.
+        LockRebindSettleGate.resetForTest()
+        val never2 = CompletableDeferred<Unit>()
+        val viaRecovery = ProcessHarness(bg, pollImpl = { never2.await() })
+        LockRebindSettleGate.clock = { viaRecovery.now.get() }
+        viaRecovery.ruleMode = LockActivity.MODE_BEDTIME
+        assertEquals(SettleAction.START_WAIT, viaRecovery.processStart())
+        assertEquals("the bedtime page is up at once from the process start", LockActivity.MODE_BEDTIME, viaRecovery.page)
+        assertEquals("and not the parent's Lock", 0, viaRecovery.shown.get())
+
+        // Planted fault: a start that returns when the settle took the raise never asks the gate; the page stays
+        // empty and the two rows above fail.
+        LockRebindSettleGate.resetForTest()
+        val mutant = ProcessHarness(bg, pollImpl = { CompletableDeferred<Unit>().await() })
+        LockRebindSettleGate.clock = { mutant.now.get() }
+        mutant.ruleMode = LockActivity.MODE_BEDTIME
+        assertTrue("the settle took the raise", mutant.trigger(SettleTrigger.PROCESS_START) != SettleAction.NORMAL)
+        assertNull("planted fault (the start returns on handled): bedtime never shown", mutant.page)
+    }
+
+    @Test(timeout = 6_000)
+    fun `both stored, the answer lifts after 200 ms, no window event - the bedtime page stands`() = withBg { bg ->
+        val answer = CompletableDeferred<Unit>()
+        val p = ProcessHarness(bg, pollImpl = { answer.await() })
+        LockRebindSettleGate.clock = { p.now.get() }
+        p.ruleMode = LockActivity.MODE_BEDTIME
+        // AMS's order: the service start raises the bedtime page at once through the one gate.
+        assertEquals(SettleAction.START_WAIT, p.serviceStart())
+        assertEquals(LockActivity.MODE_BEDTIME, p.page)
+        assertEquals("the settle showed nothing itself", 0, p.shown.get())
+
+        // 200 ms later the answer carries the Unlock: the dispatcher clears the stored Lock and dismisses the showing
+        // page; the settle's lift path then looks once at what still holds without the parent's Lock.
+        Thread.sleep(200)
+        p.now.addAndGet(200)
+        p.lock = null
+        answer.complete(Unit)
+        awaitUntil { p.lifted.get() == 1 }
+        assertFalse("the settle ended the gate", LockRebindSettleGate.isSettling())
+        assertEquals("nothing was shown by the settle before the lift (a lift gated on shown would fail here)", 0, p.shown.get())
+        assertEquals("the bedtime page stands after the lift", LockActivity.MODE_BEDTIME, p.page)
+
+        // The same order from the process start (ServiceRecovery).
+        LockRebindSettleGate.resetForTest()
+        val answer2 = CompletableDeferred<Unit>()
+        val r = ProcessHarness(bg, pollImpl = { answer2.await() })
+        LockRebindSettleGate.clock = { r.now.get() }
+        r.ruleMode = LockActivity.MODE_BEDTIME
+        assertEquals(SettleAction.START_WAIT, r.processStart())
+        assertEquals(LockActivity.MODE_BEDTIME, r.page)
+        r.lock = null
+        answer2.complete(Unit)
+        awaitUntil { r.lifted.get() == 1 }
+        assertEquals("the bedtime page stands after the lift from the process start", LockActivity.MODE_BEDTIME, r.page)
+        assertEquals("nothing was shown by the settle before the lift", 0, r.shown.get())
     }
 
     @Test
@@ -549,8 +689,11 @@ class LockRebindSettleTest {
         assertFalse("no direct raise left in onServiceConnected", onConnected.contains("onUserPresentLockCheck()"))
 
         val settle = service.substringAfter("private fun settleStoredLockOnRebind()").substringBefore("private fun ruleLockModeWithoutManual()")
-        assertTrue("the service start hands the raise to the process-owned settle", settle.contains("LockRebindProcessSettle.onServiceStart(this)"))
-        assertTrue("and raises as today only when the settle does not take it", settle.contains("onUserPresentLockCheck()"))
+        val startAt = settle.indexOf("LockRebindProcessSettle.onServiceStart(this)")
+        val gatedAt = settle.indexOf("onUserPresentLockCheck()")
+        assertTrue("the service start hands the raise to the process-owned settle", startAt >= 0)
+        assertTrue("and always goes through the gated raise afterwards (bedtime at once during the settle)", gatedAt > startAt)
+        assertFalse("the start does not return before asking the one gate (Ahmed 8246208754 point 2)", settle.contains("onServiceStart(this)) return"))
         assertFalse("no instance flag any more: one settle for the whole process", service.contains("settlingStoredLock"))
         assertFalse("no per-service settle tokens any more", service.contains("lockSettleTokens"))
         assertTrue("the process settle raises through the bound service", service.contains("internal fun raiseStoredLockNow(): Boolean"))
@@ -579,8 +722,11 @@ class LockRebindSettleTest {
         // The raise paths outside the service: process-start recovery starts the settle (and still asks the one
         // gate otherwise); the boot receiver asks the same gate.
         val recovery = root.resolve("com/familyshield/agent/recovery/ServiceRecovery.kt").readText()
-        assertTrue("process-start recovery starts the process-owned settle", recovery.contains("LockRebindProcessSettle.onProcessStart(context)"))
-        assertTrue("and asks the one gate otherwise", recovery.contains("StoredLockRaise.modeToRaiseNow(context)"))
+        val recStartAt = recovery.indexOf("LockRebindProcessSettle.onProcessStart(context)")
+        val recGateAt = recovery.indexOf("StoredLockRaise.modeToRaiseNow(context)")
+        assertTrue("process-start recovery starts the process-owned settle", recStartAt >= 0)
+        assertTrue("and always goes through the gated raise afterwards (Ahmed 8246208754 point 2)", recGateAt > recStartAt)
+        assertFalse("no early return before the gated raise", recovery.contains("onProcessStart(context)) {"))
         assertFalse("no direct stored-mode raise left in recovery", recovery.contains("showLock(context, LockState.mode(context))"))
         val boot = root.resolve("com/familyshield/agent/receivers/BootReceiver.kt").readText()
         assertTrue("boot receiver asks the one gate", boot.contains("StoredLockRaise.modeToRaiseNow(ctx)"))
