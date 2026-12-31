@@ -386,6 +386,9 @@ jobs:
       - name: CI test signing is main-scoped and its fingerprint guard fails closed (#1418)
         run: node --test scripts/check-ci-test-signing.mjs scripts/check-staging-update-manifest.mjs scripts/check-child-update-test.mjs
 
+      - name: A store file without exactly the live server address is refused (#630)
+        run: node scripts/check-store-server.mjs --selftest
+
       - name: Uploads to Google Play have no stored key and work only from main (#741)
         run: node --test scripts/check-play-sign-in.mjs
 
