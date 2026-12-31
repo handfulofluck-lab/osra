@@ -190,7 +190,7 @@
     <string name="protection_off_uninstall">Nyahpasang</string>
     <string name="protection_off_turn_on">Hidupkan semula perlindungan</string>
     <string name="setup_error_server_url_required">URL pelayan diperlukan</string>
-    <string name="setup_error_http">pelayan mengembalikan HTTP %1$d</string>
+    <string name="setup_error_http">pelayan mengembalikan HTTP %1$s</string>
     <string name="setup_error_no_device_id">respons gandingan tidak mempunyai ID peranti</string>
     <string name="setup_error_unfinished">gandingan tidak selesai</string>
     <string name="onboarding_grant_accessibility_title">Perkhidmatan kebolehcapaian</string>
@@ -233,13 +233,15 @@
     <string name="ring_title">🔔 Ibu bapa anda sedang menderingkan telefon ini</string>
     <string name="ring_body">Ia terus berdering sehingga ibu bapa menghentikannya.</string>
     <string name="ring_stop">Hentikan deringan (PIN ibu bapa)</string>
-    <string name="sos_sending">Menghantar SOS dalam %1$d…</string>
+    <string name="sos_sending">Menghantar SOS dalam %1$s…</string>
     <string name="sos_stay_calm">Bertenang — ketik Batal jika ini tidak disengajakan.</string>
     <string name="sos_cancel">Batal</string>
     <string name="sos_sent_title">Amaran dihantar</string>
     <string name="sos_sending_title">Menghantar SOS…</string>
-    <string name="sos_queued_title">Dalam giliran. Akan dihantar apabila dalam talian.</string>
-    <string name="sos_failed_title">SOS tidak dapat dihantar.</string>
+    <string name="sos_queued_title">Belum dihantar</string>
+    <string name="sos_queued_body">Telefon anda akan menghantar SOS sebaik sahaja ada internet. Jika anda dalam bahaya, pergi ke tempat yang selamat dan minta bantuan orang dewasa, atau hubungi nombor kecemasan.</string>
+    <string name="sos_failed_title">Amaran tidak dihantar</string>
+    <string name="sos_failed_body">Ibu bapa anda mungkin tidak tahu bahawa anda perlukan bantuan. Jika anda dalam bahaya, pergi ke tempat yang selamat dan minta bantuan orang dewasa, atau hubungi nombor kecemasan.</string>
     <string name="sos_retry">Cuba lagi</string>
     <string name="sos_sent_body">OSRA telah menerima amaran tersebut. Pastikan telefon sentiasa bersama anda. Jika anda dalam bahaya, pergi ke tempat yang selamat.</string>
     <string name="sos_need_help">Perlukan bantuan sekarang?</string>
@@ -439,12 +441,12 @@
     <string name="call_parent_no_number_title">Belum ada nombor telefon ibu bapa</string>
     <string name="call_parent_no_number_body">Minta ibu bapa menambah nombor telefon mereka dalam apl ibu bapa OSRA supaya anda boleh menghubungi mereka dari sini. Panggilan kecemasan sentiasa berfungsi.</string>
     <plurals name="reset_code_valid_for">
-        <item quantity="one">Sah selama %1$d minit</item>
-        <item quantity="other">Sah selama %1$d minit</item>
+        <item quantity="one">Sah selama %1$s minit</item>
+        <item quantity="other">Sah selama %1$s minit</item>
     </plurals>
     <plurals name="pin_locked_notice">
-        <item quantity="one">Terlalu banyak cubaan. Cuba lagi dalam %1$d minit, atau tanya ibu bapa anda.</item>
-        <item quantity="other">Terlalu banyak cubaan. Cuba lagi dalam %1$d minit, atau tanya ibu bapa anda.</item>
+        <item quantity="one">Terlalu banyak cubaan. Cuba lagi dalam %1$s minit, atau tanya ibu bapa anda.</item>
+        <item quantity="other">Terlalu banyak cubaan. Cuba lagi dalam %1$s minit, atau tanya ibu bapa anda.</item>
     </plurals>
     <plurals name="c05_rule_hours">
         <item quantity="one">%1$s jam</item>
@@ -455,12 +457,12 @@
         <item quantity="other">%1$s minit</item>
     </plurals>
     <plurals name="setup_finish_protection">
-        <item quantity="one">Lengkapkan perlindungan (%1$d perlu dibenarkan)</item>
-        <item quantity="other">Lengkapkan perlindungan (%1$d perlu dibenarkan)</item>
+        <item quantity="one">Lengkapkan perlindungan (%1$s perlu dibenarkan)</item>
+        <item quantity="other">Lengkapkan perlindungan (%1$s perlu dibenarkan)</item>
     </plurals>
     <plurals name="notification_wind_down_text">
-        <item quantity="one">Skrin akan dikunci dalam %1$d minit</item>
-        <item quantity="other">Skrin akan dikunci dalam %1$d minit</item>
+        <item quantity="one">Skrin akan dikunci dalam %1$s minit</item>
+        <item quantity="other">Skrin akan dikunci dalam %1$s minit</item>
     </plurals>
     <plurals name="c02_hours">
         <item quantity="one">%1$s jam</item>
