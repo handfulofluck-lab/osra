@@ -25,6 +25,8 @@ public actor CoverWatch {
     public struct Count: Equatable {
         var episode: String
         var missing: TimeInterval
+        /// The alert for it is in the list that is sent.
+        var isRaised = false
     }
 
     public struct Alert: Codable, Equatable {
@@ -48,12 +50,14 @@ public actor CoverWatch {
     static let longestGap: TimeInterval = 15
     static let limit: TimeInterval = 120
     static let tryAgainAfter: TimeInterval = 60
+    /// The newest are kept while the Mac is offline.
+    static let mostWaiting = 20
 
     private let environment: Environment
     private var episode: String?
     private var missing: TimeInterval = 0
     private var lastLook: Date?
-    private var raisedFor: String?
+    private var isRaised: Bool
     private var waiting: [Alert]
     private var lastTry = Date.distantPast
 
@@ -62,6 +66,7 @@ public actor CoverWatch {
         let count = environment.load()
         episode = count?.episode
         missing = count?.missing ?? 0
+        isRaised = count?.isRaised ?? false
         waiting = environment.loadAlerts()
     }
 
@@ -81,28 +86,30 @@ public actor CoverWatch {
         if cover?.episode != episode {
             episode = cover?.episode
             missing = 0
+            isRaised = false
             lastLook = nil
             environment.save(nil)
         }
-        let isMissing = cover.map { !$0.isShown } ?? false && environment.isChildOnScreen()
+        let isMissing = cover?.isShown == false && environment.isChildOnScreen()
         // All the time since the last look, also when the cover was there then. Never the hours the Mac slept.
         if isMissing, !hasFailed, let lastLook, case let passed = now.timeIntervalSince(lastLook),
            passed > 0, passed <= Self.longestGap {
             missing += passed
-            if let episode { environment.save(Count(episode: episode, missing: missing)) }
+            if let episode { environment.save(Count(episode: episode, missing: missing, isRaised: isRaised)) }
         }
-        // After a restart it goes again, and the server knows it by its key.
-        if hasFailed, let episode, raisedFor != episode { raise(episode) }
+        if hasFailed, !isRaised, let episode { raise(episode) }
         lastLook = now
         await sendWaiting(now)
     }
 
     private func raise(_ episode: String) {
         guard let identity = environment.identity() else { return }
-        raisedFor = episode
         environment.log("event=screen_not_covered")
         let alert = Alert(childId: identity.childId, deviceId: identity.deviceId, episode: episode)
-        if !waiting.contains(alert) { keep(waiting + [alert]) }
+        if !waiting.contains(alert) { keep(Array((waiting + [alert]).suffix(Self.mostWaiting))) }
+        // Only now: a crash in between sends it again, and the server knows it by its key.
+        isRaised = true
+        environment.save(Count(episode: episode, missing: missing, isRaised: true))
         lastTry = .distantPast
     }
 
