@@ -29,7 +29,12 @@ internal static class Reach
 
     public static int Start(string level, string rest)
     {
-        if (level != "low") return 64;
+        return level == "low" ? StartLow($"reach low {rest}") : 64;
+    }
+
+    /// <summary>This program again, with the rights that a person's ordinary programs have.</summary>
+    public static int StartLow(string words)
+    {
         Check(OpenProcessToken(GetCurrentProcess(), 0x000F01FF, out var own), "OpenProcessToken");
         Check(CreateRestrictedToken(own, 4, 0, 0, 0, 0, 0, 0, out var small), "CreateRestrictedToken");
         var user = WindowsIdentity.GetCurrent().User!;
@@ -46,7 +51,7 @@ internal static class Reach
         Marshal.WriteInt64(place, 8, 0x20);
         Check(SetTokenInformation(small, 25, place, 16 + 12), "the mark");
         var startup = new Startup { Size = Marshal.SizeOf<Startup>(), Desktop = @"winsta0\default" };
-        Check(CreateProcessAsUser(small, null, new StringBuilder($"\"{Environment.ProcessPath}\" screen reach low {rest}"), 0, 0, false, 0x00000008, 0, null, ref startup, out var made), "CreateProcessAsUser");
+        Check(CreateProcessAsUser(small, null, new StringBuilder($"\"{Environment.ProcessPath}\" screen {words}"), 0, 0, false, 0x00000008, 0, null, ref startup, out var made), "CreateProcessAsUser");
         WaitForSingleObject(made.Process, 0xFFFFFFFF);
         return GetExitCodeProcess(made.Process, out var code) ? code : 1;
     }
