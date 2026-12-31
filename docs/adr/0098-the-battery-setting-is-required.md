@@ -27,8 +27,9 @@ Two things in Android's own code matter for a required step (Settings and Settin
 2. **The Play edition opens the phone's list**, and the app's own settings page if the list can't be opened. The Full
    edition keeps the one-tap question, with the list behind it.
    Android's list begins with the apps that are already allowed, so OSRA isn't on its first page. The step's page therefore
-   says how to get there: "All apps", OSRA Kids, "Don't optimize", "Done", in Android's own words for each language. Samsung's
-   list has a switch instead and gets its own sentence. At large text the sentence stands above the reason, and the maker's
+   says how to get there: "All apps", OSRA Kids, "Don't optimize", "Done", in Android's own words for each language. Samsung
+   gets its own sentence: its list opens a page per app with "Unrestricted" (seen on a Galaxy A33, Android 16, 31 Dec 2026), and
+   the sentence also covers a list with a switch. At large text the sentence stands above the reason, and the maker's
    older hint is left out. A Xiaomi phone without the maker's own battery screen gets the sentence on the second part.
 3. **The step comes before Device admin.** After Device admin the list no longer offers the switch. A setting that was given
    before stays.
@@ -45,8 +46,10 @@ Two things in Android's own code matter for a required step (Settings and Settin
 7. **The way out where Android greyed the setting out** (added 27 Dec 2026). On a Play edition phone with Device admin on
    and the setting off, "Finish setup" opens one page with three steps, one button at a time: Device admin off, the battery
    setting on, Device admin on again.
-   - The parent PIN is typed right before step 1. It allows step 1 once, for 2 minutes and only while the page stays open,
-     and opens nothing else. Lock, a pause, Ring and SOS come first. Wrong tries count as everywhere.
+   - The parent PIN is typed right before step 1. It allows step 1 once, for 2 minutes and only while the page stays open.
+     Lock, a pause, Ring and SOS come first. Wrong tries count as everywhere.
+   - The battery steps ask for the parent PIN once, and a parent who follows them gets no alert about an attempt.
+   - Once the setting is given, the page comes back by itself, but never over Lock, a pause, Ring or SOS.
    - Each use of the PIN sends an alert of its own (`battery_setting_opened`) to every parent, also when the phone is offline,
      with the time of the event. When Device admin is on again, the alert says so.
    - For 10 minutes from the event, at most once an hour, "A permission is missing" leaves Device admin out, and only Device
@@ -57,6 +60,11 @@ Two things in Android's own code matter for a required step (Settings and Settin
      24 hours counts as "OSRA was removed" only while Device admin isn't on again.
 8. **The list is protected after setup.** While OSRA has the setting, Android's list asks for the parent PIN, whichever
    apps it shows, like the pages of the other permissions.
+   - The same on every Android version: OSRA asks the phone which page shows the list and what Settings call it, and compares
+     a window's class and title with the answer. No word list.
+   - A class or a title that many pages of Settings share doesn't count. A phone that can't answer is asked again after a
+     minute.
+   - The page of OSRA's own battery use belongs to it. That of another app asks only where Android gives it the list's title.
 
 ## Reasoning
 
