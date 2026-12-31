@@ -233,6 +233,8 @@ extension AppLocalizationsLabels on AppLocalizations {
             'app_uninstalled' => alertTitleAppUninstalled,
             // A computer could not put up the lock screen for a Lock or a bedtime (#628).
             'lock_screen_missing' => alertTitleLockScreenMissing,
+            // OSRA was removed from a computer with an administrator's password (#628).
+            'computer_removed' => alertTitleComputerRemoved,
             'protection_removed_for_uninstall' =>
               alertTitleProtectionRemovedForUninstall,
             'protection_ended' => alertTitleProtectionEnded,

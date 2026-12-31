@@ -3557,6 +3557,9 @@ class AppLocalizationsFr extends AppLocalizations {
       'L’écran de verrouillage ne s’affiche pas';
 
   @override
+  String get alertTitleComputerRemoved => 'OSRA a été supprimé d’un ordinateur';
+
+  @override
   String get alertTitleProtectionRemovedForUninstall =>
       'Protection OSRA désactivée';
 
@@ -4480,6 +4483,11 @@ class AppLocalizationsFr extends AppLocalizations {
   @override
   String alertBodyLockScreenMissing(String model) {
     return 'OSRA ne peut pas afficher l’écran de verrouillage sur $model pour le moment et continue d’essayer. Une erreur peut aussi en être la cause. Veuillez vérifier l’ordinateur vous-même.';
+  }
+
+  @override
+  String alertBodyComputerRemoved(String model) {
+    return 'OSRA a été supprimé de $model à l’aide d’un mot de passe administrateur. Les règles, les alertes et le SOS d’OSRA ne fonctionnent plus sur cet ordinateur. Si ni vous ni un autre parent ne l’avez fait, vérifiez l’ordinateur et configurez-y de nouveau OSRA.';
   }
 
   @override

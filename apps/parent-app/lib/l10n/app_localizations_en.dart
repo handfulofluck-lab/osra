@@ -3497,6 +3497,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get alertTitleLockScreenMissing => 'The lock screen isn\'t showing';
 
   @override
+  String get alertTitleComputerRemoved => 'OSRA was removed from a computer';
+
+  @override
   String get alertTitleProtectionRemovedForUninstall =>
       'OSRA protection turned off';
 
@@ -4405,6 +4408,11 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String alertBodyLockScreenMissing(String model) {
     return 'OSRA can\'t show the lock screen on $model right now and keeps trying. An error can cause this too. Please check the computer yourself.';
+  }
+
+  @override
+  String alertBodyComputerRemoved(String model) {
+    return 'OSRA was removed from $model with an administrator\'s password. OSRA\'s rules, alerts and SOS no longer work there. If you or another parent didn\'t do this, check the computer and set up OSRA on it again.';
   }
 
   @override

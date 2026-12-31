@@ -16,11 +16,13 @@ vi.mock("ioredis", async () => {
 });
 
 const KEY = "b".repeat(64);
+const SERVER_KEY = "a".repeat(32);
 
 /** #628: OSRA was removed from a computer with an administrator's password. */
 describe("#628 POST /v1/alerts/internal computer_removed", () => {
   beforeEach(() => {
     resetPrismaMock();
+    process.env.INTERNAL_HMAC_SECRET = SERVER_KEY;
     const redis = getRedis() as unknown as MockRedis;
     redis.set.mockResolvedValue("OK");
     redis.publish.mockResolvedValue(1);
@@ -37,7 +39,7 @@ describe("#628 POST /v1/alerts/internal computer_removed", () => {
     internalSecret: encryptSecret(KEY), ...names,
   });
 
-  async function send(category: string) {
+  async function send(category: string, key = KEY, caller = "device:mac-1") {
     const app = await buildApp(alertsRoutes, "/v1/alerts");
     const raw = JSON.stringify({
       childId: "child-1", deviceId: "mac-1", severity: "info", category,
@@ -46,7 +48,7 @@ describe("#628 POST /v1/alerts/internal computer_removed", () => {
     });
     const res = await app.inject({
       method: "POST", url: "/v1/alerts/internal", payload: raw,
-      headers: { "content-type": "application/json", ...signV2(KEY, raw, { caller: "device:mac-1" }) },
+      headers: { "content-type": "application/json", ...signV2(key, raw, { caller }) },
     });
     await app.close();
     return res;
@@ -90,6 +92,15 @@ describe("#628 POST /v1/alerts/internal computer_removed", () => {
     const res = await send("vpn_detected");
     expect(res.statusCode).toBe(400);
     expect(res.json()).toMatchObject({ error: "computer_removed_requires_tamper" });
+    expect(prismaMock.device.update).not.toHaveBeenCalled();
+  });
+
+  // Mutant: anybody but the computer itself could say that OSRA was removed from it.
+  it("is taken only from the computer itself", async () => {
+    prismaMock.device.findUnique.mockResolvedValue(device({ model: "Mac", displayName: null }));
+    const res = await send("tamper", SERVER_KEY, "ai-engine");
+    expect(res.statusCode).toBe(403);
+    expect(res.json()).toMatchObject({ error: "computer_removed_device_only" });
     expect(prismaMock.device.update).not.toHaveBeenCalled();
   });
 
