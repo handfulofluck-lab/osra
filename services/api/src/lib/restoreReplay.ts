@@ -7,6 +7,7 @@ import { eraseFamilyData, eraseParentAccount } from "./accountDeletion.js";
 import { closeWithoutBirthDate } from "./childProfile.js";
 import { defaultRuleSetRow } from "./defaultRules.js";
 import { expireEndedCommands } from "./deviceCommands.js";
+import { writeEndOfProtectionLockDecision, writeLockDecision } from "./lockDecision.js";
 import { DEVICE_TOKEN_TTL_SECONDS } from "./deviceToken.js";
 import { digestHour, digestPeriod, digestsDueAt, localParts } from "./digestSchedule.js";
 import { OPEN_RESET_STATES } from "./mfaReset.js";
@@ -97,8 +98,21 @@ const STEPS: Record<string, Step> = {
   // Without its row the device's key is refused.
   device_removed: ({ subjectId }) => prisma.device.deleteMany({ where: { id: subjectId } }),
   consent_withdrawn: async ({ subjectId, at }) => {
-    await prisma.consentRecord.updateMany({ where: { childId: subjectId, revokedAt: null }, data: { revokedAt: new Date(at) } });
-    await expireEndedCommands(subjectId);
+    const revokedAt = new Date(at);
+    // #287: the end of protection ends the waiting commands and writes the "unlocked" decision in one transaction.
+    await prisma.$transaction(async (tx) => {
+      await tx.consentRecord.updateMany({ where: { childId: subjectId, revokedAt: null }, data: { revokedAt } });
+      await expireEndedCommands(subjectId, tx);
+      await writeEndOfProtectionLockDecision(tx, subjectId, revokedAt);
+    });
+  },
+  // #287: the parent's decision (or an end of protection) came after the backup. Only a strictly later server time
+  // is taken, so a restored older decision never beats a newer unlock and a restored newer unlock never beats a
+  // newer lock — whatever direction the backup and the record disagree in.
+  lock_decided: async (act) => {
+    const state = text(act, "lockState");
+    if (state !== "locked" && state !== "unlocked") return;
+    await writeLockDecision(prisma, act.subjectId, state, time(act, "lockDecidedAt"));
   },
   // Narrows what is still valid and never gives anything: a consent that was new since the backup is lost.
   consent_narrowed: async (act) => {
@@ -119,11 +133,16 @@ const STEPS: Record<string, Step> = {
   }),
   protection_ended: async ({ subjectId, at, detail }) => {
     const by = typeof detail.protectionEndConfirmedBy === "string" ? detail.protectionEndConfirmedBy : null;
-    await prisma.child.updateMany({
-      where: { id: subjectId, protectionEndConfirmedAt: null },
-      data: { protectionEndConfirmedAt: new Date(at), protectionEndConfirmedBy: by },
+    const endedAt = new Date(at);
+    await prisma.$transaction(async (tx) => {
+      await tx.child.updateMany({
+        where: { id: subjectId, protectionEndConfirmedAt: null },
+        data: { protectionEndConfirmedAt: endedAt, protectionEndConfirmedBy: by },
+      });
+      await tx.ruleSet.updateMany({ where: { childId: subjectId }, data: { rulesVersion: { increment: 1 } } });
+      // #287: the end of protection lifts the parent's Lock (a server time later than every stored decision).
+      await writeEndOfProtectionLockDecision(tx, subjectId, endedAt);
     });
-    await prisma.ruleSet.updateMany({ where: { childId: subjectId }, data: { rulesVersion: { increment: 1 } } });
   },
   previews_off: ({ subjectId, at }) => prisma.family.updateMany({
     where: { id: subjectId, incomingPreviewsEnabled: true },
@@ -211,7 +230,7 @@ const STEPS: Record<string, Step> = {
 };
 
 /** Nothing can be done again, because the record doesn't say who or which date. The parents are asked to look at it. */
-const LOOK_AGAIN = ["contacts_changed", "mutes_changed", "birth_date_changed"];
+const LOOK_AGAIN = ["contacts_changed", "mutes_changed", "birth_date_changed", "lock_decided"];
 for (const kind of LOOK_AGAIN) STEPS[kind] = async () => undefined;
 export const REPLAYED_KINDS = Object.keys(STEPS);
 
@@ -382,6 +401,11 @@ export async function replayRestoreRecord(store: RestoreRecordStore, opts: Repla
     if ((i + 1) % 500 === 0) log(`${i + 1} of ${plan.acts.length} acts done again`);
   }
   await keepEndedClosed(plan.acts);
+  // #287: the record has a gap, so a decision from the backup can't be trusted: doubt means unknown. The poll
+  // leaves the field out until a fresh Lock/Unlock (or end of protection) writes a newer decision.
+  if (plan.uncoveredMs > SHORT_GAP_MS) {
+    await prisma.device.updateMany({ data: { lockState: null, lockDecidedAt: null } });
+  }
   const now = new Date();
   await endLinksAndCodes(now);
   await endWaitingCommands(now);

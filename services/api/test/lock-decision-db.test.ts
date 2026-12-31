@@ -1,0 +1,272 @@
+import { execFile } from "node:child_process";
+import { randomUUID } from "node:crypto";
+import { fileURLToPath } from "node:url";
+import { promisify } from "node:util";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+
+/**
+ * #287 (osra-security#287): the parent's current Lock decision for a pairing, on a real Postgres. Same loopback,
+ * trust-only database as `device-commands-coalesce-db.test.ts` (OSRA_TEST_DATABASE_URL), in its own schema.
+ * Synthetic rows only.
+ *
+ * Mutants, one per row:
+ * - decision not written with the command -> [a parent's Lock then Unlock] and the pin rows.
+ * - revision not the command's server time / not strictly increasing -> [a parent's Lock then Unlock].
+ * - a Lock that ran out lifts or locks on its own -> [a Lock that ran out unconfirmed].
+ * - an older write wins -> [after a restore only a strictly later time is taken] and the pin row.
+ * - writeDone ties an earlier decision in the same millisecond -> [a parent Unlock and a PIN row in the same ms].
+ * - the relock overtakes a newer waiting parent Lock, or the decision follows an expired waiting Lock -> [the
+ *   time-over Lock capped under a newer waiting parent Lock].
+ * - a parent Lock and a PIN opening at once lose one decision -> [a parent's Lock and a PIN opening at once].
+ * - a rolled-back transaction keeps a decision -> [a rolled-back transaction leaves the decision unchanged].
+ * - a payment pause / a plain command expiry writes "unlocked" -> [a plain end of commands does not touch].
+ * - the end of protection written without commands, or earlier than the last decision -> [the end of protection].
+ * - doubt not unknown after a record gap -> [a record gap makes the decision unknown].
+ */
+const execFileAsync = promisify(execFile);
+const databaseUrl = process.env.OSRA_TEST_DATABASE_URL;
+const SCHEMA = "lock_decision_287";
+if (process.env.OSRA_REQUIRE_DATABASE_TESTS === "1" && !databaseUrl) {
+  throw new Error("OSRA_TEST_DATABASE_URL is required when OSRA_REQUIRE_DATABASE_TESTS=1");
+}
+const target = databaseUrl ? new URL(databaseUrl) : undefined;
+if (target && (!["127.0.0.1", "localhost", "::1"].includes(target.hostname) ||
+    !/^\/osra_test_[a-z0-9_]+$/.test(target.pathname) || target.password)) {
+  throw new Error("The lock decision tests require a dedicated, trust-only osra_test_* database on loopback");
+}
+const schemaUrl = target ? (() => { const u = new URL(target.toString()); u.searchParams.set("schema", SCHEMA); return u.toString(); })() : "";
+
+vi.mock("../src/db.js", async () => {
+  const { PrismaClient } = await import("@prisma/client");
+  const u = new URL(process.env.OSRA_TEST_DATABASE_URL ?? "postgresql://postgres@127.0.0.1:5432/osra_test_unused");
+  u.searchParams.set("schema", "lock_decision_287");
+  return { prisma: new PrismaClient({ datasources: { db: { url: u.toString() } } }) };
+});
+vi.mock("../src/redis.js", () => ({ publishJson: vi.fn(async () => undefined) }));
+vi.mock("../src/realtime/gateway.js", () => ({ publishFamilyEvent: vi.fn(async () => undefined) }));
+vi.mock("../src/lib/push/notify.js", () => ({ wakeDeviceDetached: vi.fn(), notifyParentsOfAlert: vi.fn(async () => undefined) }));
+
+const { prisma } = await import("../src/db.js");
+const { claimPendingCommands, enqueueDeviceCommand, expireEndedCommands } = await import("../src/lib/deviceCommands.js");
+const { recordPinRelock, recordPinUnlock } = await import("../src/lib/pinUnlock.js");
+const { formatLockDecision, parseLockDecision, writeEndOfProtectionLockDecision, writeLockDecision } = await import("../src/lib/lockDecision.js");
+
+const describeDatabase = databaseUrl ? describe.sequential : describe.skip;
+const NOW = Date.now();
+const at = (minutes: number) => new Date(NOW + minutes * 60_000);
+
+async function phone() {
+  const family = await prisma.family.create({ data: { name: "Lock Decision Test", region: "EU" } });
+  const child = await prisma.child.create({ data: { familyId: family.id, displayName: "Test Child", birthYear: 2015 } });
+  return prisma.device.create({
+    data: { childId: child.id, platform: "android", model: "Test Phone", osVersion: "14", pairedAt: at(-9999), lastSeen: at(-9999) },
+    include: { child: true },
+  });
+}
+type Phone = Awaited<ReturnType<typeof phone>>;
+const decision = (id: string) => prisma.device.findUnique({ where: { id }, select: { lockState: true, lockDecidedAt: true } });
+const header = async (id: string) => formatLockDecision(await decision(id));
+
+describeDatabase("the parent's Lock decision for a pairing, on real Postgres (#287)", () => {
+  beforeAll(async () => {
+    await prisma.$executeRawUnsafe(`DROP SCHEMA IF EXISTS "${SCHEMA}" CASCADE`);
+    const pnpm = process.platform === "win32" ? "pnpm.cmd" : "pnpm";
+    const args = ["exec", "prisma", "migrate", "deploy"];
+    await execFileAsync(
+      process.platform === "win32" ? process.env.ComSpec ?? "cmd.exe" : pnpm,
+      process.platform === "win32" ? ["/d", "/s", "/c", pnpm, ...args] : args,
+      { cwd: fileURLToPath(new URL("..", import.meta.url)), env: { ...process.env, DATABASE_URL: schemaUrl }, maxBuffer: 4 * 1024 * 1024 },
+    );
+  }, 120_000);
+
+  afterAll(async () => {
+    await prisma.$executeRawUnsafe(`DROP SCHEMA IF EXISTS "${SCHEMA}" CASCADE`).catch(() => undefined);
+    await prisma.$disconnect();
+  });
+
+  it("a fresh pairing has no decision: the header is left out", async () => {
+    const d = await phone();
+    expect(await header(d.id)).toBeNull();
+  });
+
+  it("a parent's Lock then Unlock: the decision follows each command, with its own server time as the revision", async () => {
+    const d = await phone();
+    const lock = await enqueueDeviceCommand(d.id, "lock", {}, { requestedBy: "parent-1", now: () => NOW });
+    const afterLock = await decision(d.id);
+    expect(afterLock.lockState).toBe("locked");
+    expect(afterLock.lockDecidedAt?.getTime()).toBe(new Date(lock.ts).getTime());
+    expect(parseLockDecision(await header(d.id))).toEqual({
+      state: "locked", revision: new Date(lock.ts).getTime(), decidedAt: new Date(lock.ts).toISOString(),
+    });
+
+    const unlock = await enqueueDeviceCommand(d.id, "unlock", {}, { requestedBy: "parent-1", now: () => NOW + 5 * 60_000 });
+    const afterUnlock = await decision(d.id);
+    expect(afterUnlock.lockState).toBe("unlocked");
+    expect(afterUnlock.lockDecidedAt?.getTime()).toBe(new Date(unlock.ts).getTime());
+    expect(afterUnlock.lockDecidedAt!.getTime()).toBeGreaterThan(afterLock.lockDecidedAt!.getTime());
+  });
+
+  it("a Lock that ran out unconfirmed stays the decision until a newer Unlock 25 hours later", async () => {
+    const d = await phone();
+    const lock = await enqueueDeviceCommand(d.id, "lock", {}, { requestedBy: "parent-1", now: () => NOW, ttlSeconds: 1 });
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(await claimPendingCommands(d.id, { ackCapable: true })).toHaveLength(0);
+    expect((await prisma.deviceCommand.findUnique({ where: { id: lock.id } }))?.status).toBe("expired");
+    // The decision still says locked: the field only confirms a Lock the phone holds, it never makes a new one.
+    expect((await decision(d.id)).lockState).toBe("locked");
+
+    // The Unlock 25 hours later is the newer decision; the phone opens on its first answer.
+    const unlock = await enqueueDeviceCommand(d.id, "unlock", {}, { requestedBy: "parent-1", now: () => NOW + 25 * 60 * 60_000 });
+    expect(parseLockDecision(await header(d.id))).toEqual({
+      state: "unlocked", revision: new Date(unlock.ts).getTime(), decidedAt: new Date(unlock.ts).toISOString(),
+    });
+  });
+
+  it("a plain end of commands (the payment pause's expiry) does not touch the decision", async () => {
+    const d = await phone();
+    await enqueueDeviceCommand(d.id, "lock", {}, { requestedBy: "parent-1", now: () => NOW });
+    const before = await decision(d.id);
+    await expireEndedCommands(d.childId);
+    expect(await decision(d.id)).toEqual(before);
+  });
+
+  it("the end of protection ends the commands and writes unlocked in one transaction, later than every decision", async () => {
+    const d = await phone();
+    const lock = await enqueueDeviceCommand(d.id, "lock", {}, { requestedBy: "parent-1", now: () => NOW });
+    const endedAt = at(10);
+    await prisma.$transaction(async (tx) => {
+      await expireEndedCommands(d.childId, tx);
+      await writeEndOfProtectionLockDecision(tx, d.childId, endedAt);
+    });
+    const afterEnd = await decision(d.id);
+    expect(afterEnd.lockState).toBe("unlocked");
+    expect(afterEnd.lockDecidedAt!.getTime()).toBeGreaterThan(new Date(lock.ts).getTime());
+    expect((await prisma.deviceCommand.findUnique({ where: { id: lock.id } }))?.status).toBe("expired");
+    // A Lock that arrived in the same millisecond as the end cannot come back over it: the end is one ms later.
+    expect(await writeLockDecision(prisma, d.id, "locked", endedAt)).toBe(0);
+  });
+
+  it("a PIN opening for a chosen time writes unlocked; an older answer changes nothing; its end writes a newer locked", async () => {
+    const d = await phone();
+    await enqueueDeviceCommand(d.id, "lock", {}, { requestedBy: "parent-1", now: () => at(-10) });
+    const lockTime = (await decision(d.id)).lockDecidedAt!.getTime();
+
+    const report = randomUUID();
+    await recordPinUnlock(d, { id: report, waitedMs: 0, openMinutes: 15 }, at(0));
+    const afterOpen = await decision(d.id);
+    expect(afterOpen.lockState).toBe("unlocked");
+    expect(afterOpen.lockDecidedAt!.getTime()).toBeGreaterThan(lockTime);
+    expect(parseLockDecision(await header(d.id))?.state).toBe("unlocked");
+
+    // An answer from before the opening (an older server time) cannot close the phone or reopen the question.
+    expect(await writeLockDecision(prisma, d.id, "locked", new Date(lockTime))).toBe(0);
+    expect((await decision(d.id)).lockState).toBe("unlocked");
+
+    // The chosen time is over: the PIN's Lock closes again with a newer revision.
+    await recordPinRelock(d, { id: report, locked: true, waitedMs: 0 }, at(15));
+    const afterRelock = await decision(d.id);
+    expect(afterRelock.lockState).toBe("locked");
+    expect(afterRelock.lockDecidedAt!.getTime()).toBeGreaterThan(afterOpen.lockDecidedAt!.getTime());
+
+    // A late report of an older opening does not beat the newer Lock.
+    const late = randomUUID();
+    await recordPinUnlock(d, { id: late, waitedMs: 30 * 60_000, openMinutes: 5 }, at(20));
+    expect((await decision(d.id)).lockState).toBe("locked");
+    expect((await decision(d.id)).lockDecidedAt!.getTime()).toBe(afterRelock.lockDecidedAt!.getTime());
+  });
+
+  it("a parent Unlock and a PIN row in the same millisecond still get two different times", async () => {
+    const d = await phone();
+    const parentUnlock = await enqueueDeviceCommand(d.id, "unlock", {}, { requestedBy: "parent-1", now: () => NOW });
+    const report = randomUUID();
+    // The PIN opening is reported in the very millisecond of the parent's Unlock.
+    await recordPinUnlock(d, { id: report, waitedMs: 0 }, new Date(new Date(parentUnlock.ts).getTime()));
+    const rows = await prisma.deviceCommand.findMany({
+      where: { deviceId: d.id, type: { in: ["lock", "unlock"] } },
+      orderBy: { createdAt: "asc" },
+      select: { createdAt: true },
+    });
+    expect(rows.length).toBe(2);
+    expect(new Set(rows.map((r) => r.createdAt.getTime())).size).toBe(rows.length);
+    const after = await decision(d.id);
+    expect(after.lockState).toBe("unlocked");
+    expect(after.lockDecidedAt!.getTime()).toBe(Math.max(...rows.map((r) => r.createdAt.getTime())));
+  });
+
+  it("the time-over Lock capped under a newer waiting parent Lock does not overtake it; an old unlock cannot reopen", async () => {
+    const d = await phone();
+    const report = randomUUID();
+    await recordPinUnlock(d, { id: report, waitedMs: 0, openMinutes: 15 }, at(0));
+    const openedAt = (await prisma.deviceCommand.findFirst({
+      where: { deviceId: d.id, type: "unlock" },
+      orderBy: { createdAt: "desc" },
+    }))!.createdAt.getTime();
+    // The parent sends a Lock one millisecond after the opening: it waits for the phone and is newer.
+    const waiting = await enqueueDeviceCommand(d.id, "lock", {}, { requestedBy: "parent-1", now: () => openedAt + 1 });
+    expect((await decision(d.id)).lockState).toBe("locked");
+    expect((await decision(d.id)).lockDecidedAt!.getTime()).toBe(new Date(waiting.ts).getTime());
+
+    // The chosen time is over: the relock is capped below the waiting Lock and decides nothing.
+    await recordPinRelock(d, { id: report, locked: true, waitedMs: 0 }, at(15));
+    const afterRelock = await decision(d.id);
+    expect(afterRelock.lockState).toBe("locked");
+    expect(afterRelock.lockDecidedAt!.getTime()).toBe(new Date(waiting.ts).getTime());
+    // The waiting Lock runs out unconfirmed: the decision stays the parent's last word, and an old unlock answer
+    // (from before it) cannot reopen the phone.
+    expect((await prisma.deviceCommand.findUnique({ where: { id: waiting.id } }))?.status).toBe("pending");
+    expect(await writeLockDecision(prisma, d.id, "unlocked", new Date(openedAt))).toBe(0);
+    expect((await decision(d.id)).lockState).toBe("locked");
+  });
+
+  it("a parent's Lock and a PIN opening at the same moment serialize: distinct times, the later one is the decision", async () => {
+    const d = await phone();
+    const report = randomUUID();
+    await Promise.all([
+      enqueueDeviceCommand(d.id, "unlock", {}, { requestedBy: "parent-1", now: () => NOW }),
+      recordPinUnlock(d, { id: report, waitedMs: 0 }, new Date(NOW)),
+    ]);
+    const rows = await prisma.deviceCommand.findMany({
+      where: { deviceId: d.id, type: { in: ["lock", "unlock"] } },
+      select: { createdAt: true },
+    });
+    expect(new Set(rows.map((r) => r.createdAt.getTime())).size).toBe(rows.length);
+    const newest = Math.max(...rows.map((r) => r.createdAt.getTime()));
+    expect((await decision(d.id)).lockDecidedAt!.getTime()).toBe(newest);
+  });
+
+  it("a rolled-back transaction keeps no decision of its own", async () => {
+    const d = await phone();
+    await writeLockDecision(prisma, d.id, "locked", at(0));
+    await expect(prisma.$transaction(async (tx) => {
+      await writeLockDecision(tx, d.id, "unlocked", at(5));
+      throw new Error("simulated failure");
+    })).rejects.toThrow("simulated failure");
+    const after = await decision(d.id);
+    expect(after.lockState).toBe("locked");
+    expect(after.lockDecidedAt!.getTime()).toBe(at(0).getTime());
+  });
+
+  it("after a restore only a strictly later recorded time is taken, both directions; a record gap makes it unknown", async () => {
+    const d = await phone();
+    // The backup holds a Lock; the record has a newer Unlock: replay takes the Unlock.
+    await writeLockDecision(prisma, d.id, "locked", at(0));
+    expect(await writeLockDecision(prisma, d.id, "unlocked", at(5))).toBe(1);
+    expect((await decision(d.id)).lockState).toBe("unlocked");
+    // An older Lock act replayed after it changes nothing.
+    expect(await writeLockDecision(prisma, d.id, "locked", at(2))).toBe(0);
+    expect((await decision(d.id)).lockState).toBe("unlocked");
+
+    // The other direction: the backup holds an older Unlock, the record a newer Lock.
+    expect(await writeLockDecision(prisma, d.id, "locked", at(6))).toBe(1);
+    expect(await writeLockDecision(prisma, d.id, "unlocked", at(4))).toBe(0);
+    expect((await decision(d.id)).lockState).toBe("locked");
+
+    // A record gap: doubt means unknown; the header is left out until a fresh decision with a newer time.
+    await prisma.device.updateMany({ where: { id: d.id }, data: { lockState: null, lockDecidedAt: null } });
+    expect(await header(d.id)).toBeNull();
+    const fresh = await enqueueDeviceCommand(d.id, "unlock", {}, { requestedBy: "parent-1", now: () => NOW + 60 * 60_000 });
+    expect(parseLockDecision(await header(d.id))).toEqual({
+      state: "unlocked", revision: new Date(fresh.ts).getTime(), decidedAt: new Date(fresh.ts).toISOString(),
+    });
+  });
+});

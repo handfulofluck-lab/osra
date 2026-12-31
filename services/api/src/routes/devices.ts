@@ -14,6 +14,7 @@ import { storeOneUploadAtATime, withoutStoredEvents } from "../lib/repeatedUploa
 import { CONSENT_PERIOD_ENDED, CONSENT_PERIOD_MAX_CHARS, fromEndedPeriod, loadConsentPeriod } from "../lib/consentPeriod.js";
 import { digitsSchema, normalizeDigits } from "../lib/digits.js";
 import { COMMAND_WAIT_HEADER, commandWaits, mayWait } from "../lib/commandWait.js";
+import { LOCK_DECISION_HEADER, formatLockDecision } from "../lib/lockDecision.js";
 import { noteWaited } from "../lib/requestLog.js";
 import { leaveInFlight } from "../middleware/loadShedding.js";
 import { SAFE_DIRECTION_COMMANDS, ackDeviceCommand, claimDeviceCommand, claimPendingCommands, claimReleaseCommands, commandReceipt, enqueueDeviceCommand, enqueueFailedDeviceCommand, enqueueResetPin, isReleaseCommand, listDeviceCommands, peekPendingCommands, peekReleaseCommands, takeBackConfirmation } from "../lib/deviceCommands.js";
@@ -1210,7 +1211,7 @@ export async function deviceRoutes(app: FastifyInstance) {
     // ADR-0008 §2b: an agent polling for commands learns from a 428 that monitoring is paused. The same answer
     // carries the parent's waiting safe commands (Unlock and the like), so no phone stays locked. `?release=1` says
     // that this build runs them from there. Without it they stay waiting: an older build would throw them away.
-    const device = (req as unknown as { device: PolledDevice & { childId: string; updateChannel: string | null; pairedAt: Date | null } }).device;
+    const device = (req as unknown as { device: PolledDevice & { childId: string; updateChannel: string | null; pairedAt: Date | null; lockState: string | null; lockDecidedAt: Date | null } }).device;
     const peek = (req.query as { peek?: string })?.peek === "1";
     const runsReleases = (req.query as { release?: string })?.release === "1";
     const waiting = async () => {
@@ -1262,6 +1263,11 @@ export async function deviceRoutes(app: FastifyInstance) {
       }
     }
     reply.header(POLL_AFTER_HEADER, String(pollAfterSeconds(device)));
+    // #287: the parent's current Lock decision for this pairing, in the device's own answer only. Omitted when
+    // unknown (never decided, or dropped by a restore across a record gap): an old app ignores it, a new app
+    // without it behaves as today. Not logged (the fetch log above prints count and types only).
+    const lockDecision = formatLockDecision(device);
+    if (lockDecision) reply.header(LOCK_DECISION_HEADER, lockDecision);
     // #383: a wake that failed with a dead token cleared the row; say so, so the phone re-uploads the
     // token it still holds instead of waiting for Firebase to rotate it.
     reply.header(PUSH_TOKEN_HEADER, device?.pushToken ? PUSH_TOKEN_ON_FILE : PUSH_TOKEN_NONE);

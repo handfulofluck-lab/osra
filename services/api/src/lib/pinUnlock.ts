@@ -3,6 +3,7 @@ import { prisma } from "../db.js";
 import { publishFamilyEvent } from "../realtime/gateway.js";
 import { storeAlertOnce } from "./alerts.js";
 import { deviceLifecycleLockKey, ENDS, isTakenBack, SUPERSEDED, TAKEN_BACK, ttlFor } from "./deviceCommands.js";
+import { lockStateOf, writeLockDecision } from "./lockDecision.js";
 import { deviceDisplayName } from "./deviceDisplayName.js";
 
 /** Alert `metadata.type`: a phone was opened with the parent PIN. Only this module writes it. */
@@ -174,23 +175,44 @@ export async function recordPinUnlock(
 interface WrittenCommand { id: string; type: string; status: string }
 
 /** A command the phone has already done, so it is never offered to it. */
-function writeDone(
+async function writeDone(
   tx: Prisma.TransactionClient, deviceId: string, type: string, at: Date, now: Date, reason: string,
 ): Promise<WrittenCommand> {
-  return tx.deviceCommand.create({
+  // #287 (lead 8247792972, Codex 8247791370 point 1): the PIN's unlock/lock row is a decision too, so its server
+  // time must not tie an earlier decision or command. When [at] is not deliberately capped below them (the relock
+  // capped under a newer waiting parent command, or a late report of an older opening), it moves to one
+  // millisecond after the later of the newest lock/unlock row and the stored decision. When it is capped, the row
+  // keeps its capped time and the newer decision stands untouched (the write below only takes a strictly later time).
+  const lockState = lockStateOf(type);
+  let createdAt = at;
+  if (lockState) {
+    const latest = await tx.deviceCommand.findFirst({
+      where: { deviceId, type: { in: ["lock", "unlock"] } },
+      orderBy: { createdAt: "desc" },
+      select: { createdAt: true },
+    });
+    const stored = await tx.device.findUnique({ where: { id: deviceId }, select: { lockDecidedAt: true } });
+    const floor = Math.max(latest?.createdAt.getTime() ?? 0, stored?.lockDecidedAt?.getTime() ?? 0);
+    if (createdAt.getTime() >= floor) createdAt = new Date(Math.max(createdAt.getTime(), floor + 1));
+  }
+  const written = await tx.deviceCommand.create({
     select: { id: true, type: true, status: true },
     data: {
       deviceId,
       type,
       requestedBy: "system",
       status: "acked",
-      createdAt: at,
+      createdAt,
       deliveredAt: now,
       ackedAt: now,
-      expiresAt: new Date(at.getTime() + ttlFor(type) * 1000),
+      expiresAt: new Date(createdAt.getTime() + ttlFor(type) * 1000),
       result: { reason },
     },
   });
+  // #287: the PIN opening (unlock) and its time-over Lock write the parent's decision in the same transaction,
+  // with the command's own server time as the revision (never older than the decision already stored).
+  if (lockState) await writeLockDecision(tx, deviceId, lockState, createdAt);
+  return written;
 }
 
 function announce(device: PinUnlockDevice, commands: WrittenCommand[]): void {

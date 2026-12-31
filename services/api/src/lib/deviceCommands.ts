@@ -2,6 +2,7 @@ import type { Prisma } from "@prisma/client";
 import { prisma } from "../db.js";
 import { publishJson } from "../redis.js";
 import { wakeDeviceDetached } from "./push/notify.js";
+import { lockStateOf, writeLockDecision } from "./lockDecision.js";
 
 /**
  * Durable device command queue (Phase 2b, ADR-0012).
@@ -360,7 +361,13 @@ export async function enqueueDeviceCommand(
         orderBy: { createdAt: "desc" },
         select: { createdAt: true },
       });
-      const timestamp = Math.max(nowFn(), latest ? latest.createdAt.getTime() + 1 : 0);
+      // #287 (Codex 8247791370 point 2): the revision of the Lock decision must also be later than the durable
+      // decision already stored — after a restore or pruning the surviving command rows can sit behind it. The
+      // Device row is under the same lifecycle lock, so the floor and the new revision cannot race each other.
+      const decisionFloor = lockStateOf(type)
+        ? (await tx.device.findUnique({ where: { id: deviceId }, select: { lockDecidedAt: true } }))?.lockDecidedAt?.getTime() ?? 0
+        : 0;
+      const timestamp = Math.max(nowFn(), latest ? latest.createdAt.getTime() + 1 : 0, decisionFloor ? decisionFloor + 1 : 0);
       createdAt = new Date(timestamp);
     }
     if (type === "stop_ring" || type === "consent_revoked") {
@@ -370,7 +377,7 @@ export async function enqueueDeviceCommand(
       });
     }
     await endUnconfirmed(tx, [deviceId], type);
-    return tx.deviceCommand.create({
+    const created = await tx.deviceCommand.create({
       data: {
         deviceId,
         type,
@@ -380,6 +387,12 @@ export async function enqueueDeviceCommand(
         expiresAt: createdAt ? new Date(createdAt.getTime() + ttl * 1000) : new Date(nowFn() + ttl * 1000),
       },
     });
+    // #287: the parent's Lock/Unlock writes the decision for this pairing in the same transaction; its revision
+    // is the command's own server time (createdAt, ordered against the pair above), shared by the command and
+    // the poll's answer.
+    const lockState = lockStateOf(type);
+    if (lockState) await writeLockDecision(tx, deviceId, lockState, created.createdAt);
+    return created;
   });
   const message = toMessage(row);
   // Wake-up only: an agent that misses this still finds the row on its next drain.
@@ -559,23 +572,29 @@ export async function isReleaseCommand(deviceId: string, commandId: string): Pro
   return row?.deviceId === deviceId && SAFE_DIRECTION_COMMANDS.has(row.type);
 }
 
-/** Expire every waiting command of an ended protection, delivered but unconfirmed ones too. */
-export async function expireEndedCommands(childId: string): Promise<void> {
-  await prisma.deviceCommand.updateMany({
+/**
+ * Expire every waiting command of an ended protection, delivered but unconfirmed ones too. [db] is the
+ * transaction that confirms the end, so the commands and the decisions they end go together (#287).
+ */
+export async function expireEndedCommands(
+  childId: string,
+  db: Prisma.TransactionClient = prisma,
+): Promise<void> {
+  await db.deviceCommand.updateMany({
     where: { device: { childId }, type: { in: ENDED_COMMANDS }, status: { in: ["pending", "delivered"] } },
     data: { status: "expired" },
   });
   // #1108: a PIN reset ends too, and its hash goes. The status stays, only the time runs out: one the phone already
   // took must read "unconfirmed", because the PIN may have changed.
   const now = new Date();
-  await prisma.deviceCommand.updateMany({
+  await db.deviceCommand.updateMany({
     where: { device: { childId }, type: "reset_pin", status: { in: ["pending", "delivered"] }, expiresAt: { gt: now } },
     data: { expiresAt: now, payload: {} },
   });
   // #2248: with the protection gone, nothing locks the phone again.
-  await prisma.pinOpening.deleteMany({ where: { device: { childId } } });
+  await db.pinOpening.deleteMany({ where: { device: { childId } } });
   // #1133: a computer that starts again takes its zone anew.
-  await prisma.computerZone.deleteMany({ where: { device: { childId } } });
+  await db.computerZone.deleteMany({ where: { device: { childId } } });
   await endWaitsOf(childId);
 }
 

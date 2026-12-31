@@ -558,6 +558,13 @@ model Device {
   /// read excludes it), outside the family's device counts, and deleted by `jobs/pendingDevices.ts`
   /// after 30 minutes. Pair/claim creates it null on purpose; nothing else may.
   pairedAt   DateTime?      @db.Timestamptz(3)
+  /// #287 (osra-security#287): the parent's current Lock decision for this pairing. NULL = unknown (never decided,
+  /// or dropped by a restore across a record gap) and the poll's X-Lock-Decision header is left out. lockDecidedAt
+  /// is the server time of the decision and its revision: the createdAt of the Lock/Unlock command that made it
+  /// (strictly later for every command of the pair), written in the same transaction as that command, the parent
+  /// PIN's row, or the end of protection. Replayed from the record only when later than what is stored.
+  lockState     String?
+  lockDecidedAt DateTime? @db.Timestamptz(3)
   /// ADR-0057: parent-selected staging update channel. Null follows the stable release.
   updateChannel String?
   /// ADR-0047: null during the bounded initial Android setup window; set only from an authenticated

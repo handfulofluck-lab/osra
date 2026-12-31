@@ -48,7 +48,7 @@ export const RESTORE_INVENTORY: Record<string, Answer> = {
     fact: "familyId createdAt usageLocalStartDay usageCutoverAt",
   },
   Device: {
-    recorded: { device_removed: "id" },
+    recorded: { device_removed: "id", lock_decided: "lockState lockDecidedAt" },
     safe: {
       [REPORTED]: "osVersion status batteryPct lastSeen lastBootAt lastBootCount pushToken appsReportedAt appliedRulesVersion appsVersion appInfoShared "
         + "locationGrant locationGrantReportedAt capabilities capabilitiesReportedAt childAccountSince clientApp clientVersion clientBuild clientFlavour",
