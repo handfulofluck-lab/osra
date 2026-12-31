@@ -83,7 +83,8 @@ install -m 0644 "launchd/$LABEL.menu.plist" "$ROOT/Library/LaunchAgents/$LABEL.m
 chmod 0775 "$ROOT/Applications"
 chmod 1755 "$ROOT/Library/PrivilegedHelperTools"
 chmod 0755 "$ROOT" "$ROOT/Library" "$ROOT/Library/LaunchDaemons" "$ROOT/Library/LaunchAgents"
-chmod -R go-w "$ROOT/Applications/OSRAMacHost.app"
+# The child's account must be able to read and start the app, whatever the building Mac allows others by default.
+chmod -R a+rX,go-w "$ROOT/Applications/OSRAMacHost.app"
 
 # By default the Installer updates a copy of the app wherever it finds one, and leaves a newer app alone. Both
 # would separate the app from its daemon.

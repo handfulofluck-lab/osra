@@ -31,7 +31,7 @@ done
 
 # Installs or replaces the web filter. macOS asks the parent to allow it, so nobody waits for the answer here.
 # With nobody at the screen, the menu replaces an older filter at the next login.
-screen="$(stat -f %u /dev/console)"
+screen="$(stat -f %u /dev/console 2>/dev/null || echo 0)"
 if [ "$screen" -ge 500 ]; then
   launchctl asuser "$screen" sudo -u "#$screen" "$HOST" activate </dev/null >/dev/null 2>&1 &
 fi
