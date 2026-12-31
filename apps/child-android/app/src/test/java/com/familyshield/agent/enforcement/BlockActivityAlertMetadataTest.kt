@@ -37,11 +37,21 @@ class BlockActivityAlertMetadataTest {
         val metadata = alert.metadata()
 
         assertTrue(alert.contains("category = \"app_blocked\""))
-        assertTrue(alert.contains("body = \"Child requested access to \$pkg\""))
+        assertTrue(alert.contains("body = BlockExplainPolicy.accessRequestBody(appLabelSnapshot, pkg)"))
         assertTrue(metadata.contains("\"packageId\" to pkg"))
         assertTrue(metadata.contains("\"reason\" to reason"))
         assertTrue(metadata.contains("\"appName\" to appLabelSnapshot"))
         assertTrue(metadata.contains("\"requestType\" to \"access\""))
+    }
+
+    @Test
+    fun `the request's stored text names the app and never a package id`() {
+        // Mutants: put the package id back, or drop the check for a label that is only the package id.
+        val id = "com.sec.android.gallery3d"
+        assertEquals("Child requested access to Gallery", BlockExplainPolicy.accessRequestBody(" Gallery ", id))
+        for (label in listOf("", "  ", id)) {
+            assertEquals("Child requested access to an app", BlockExplainPolicy.accessRequestBody(label, id))
+        }
     }
 
     @Test

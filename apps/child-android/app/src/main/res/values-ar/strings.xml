@@ -244,14 +244,15 @@
     <string name="setup_grant_button">منح إذن: %1$s</string>
     <string name="setup_web_filter_missing">⚠️ تصفية المواقع غير مُعدّة. اسمح بشبكة VPN الخاصة بتطبيق أسرة للأطفال، فهي تصفّي عناوين المواقع على هذا الهاتف.</string>
     <string name="setup_web_filter_setup">إعداد تصفية المواقع</string>
-    <string name="setup_web_filter_connected">✓ تصفية المواقع: متصلة (البحث الآمن، المواقع المحظورة، إيقاف الإنترنت)</string>
+    <string name="setup_web_filter_connected">✓ تصفية المواقع مفعّلة</string>
     <string name="setup_web_filter_disconnected">⚠️ تصفية المواقع: غير متصلة</string>
     <string name="setup_web_filter_reconnect">إعادة توصيل تصفية المواقع</string>
-    <string name="status_paired_title">هذا الجهاز مقترن</string>
-    <string name="status_identity">الطفل: %1$s\nالجهاز: %2$s\nالخادم: %3$s</string>
-    <string name="status_protection_owner">✓ الحماية: مالك الجهاز (النظام يمنع إلغاء التثبيت)</string>
-    <string name="status_protection_admin">✓ الحماية: مسؤول الجهاز (إلغاء التثبيت يتطلب رمز PIN للوالدين)</string>
-    <string name="status_protection_alert_only">⚠️ الحماية: بالتنبيه فقط. مسؤول الجهاز غير مفعّل</string>
+    <string name="status_paired_title">هذا الجهاز مرتبط بعائلتك</string>
+    <string name="status_protection_admin">✓ إزالة تطبيق أسرة للأطفال تتطلب رمز PIN للوالدين</string>
+    <string name="status_protection_alert_only">⚠️ الحماية من الإزالة غير مفعّلة</string>
+    <string name="status_turn_on">تفعيل</string>
+    <string name="status_steps_all_on">✓ خطوات الحماية كلها مفعّلة (%1$s)</string>
+    <string name="status_steps_some_on">⚠️ خطوات الحماية المفعّلة: %1$s من %2$s</string>
     <string name="status_open_accessibility">فتح إعدادات إمكانية الوصول</string>
     <string name="status_missing_label">الناقص:</string>
     <!-- #725 Bureau change 2: the missing-names line and the Arabic list comma, so the join reads
@@ -262,6 +263,10 @@
     <string name="list_separator">"، "</string>
     <string name="status_repair">إعادة الإقران (رمز PIN للوالدين)</string>
     <string name="status_remove_protection">إزالة الحماية (رمز PIN للوالدين)</string>
+    <string name="protection_off_title">الحماية متوقفة</string>
+    <string name="protection_off_body">يمكنك إلغاء تثبيت تطبيق أسرة للأطفال الآن.</string>
+    <string name="protection_off_uninstall">إلغاء التثبيت</string>
+    <string name="protection_off_turn_on">إعادة تفعيل الحماية</string>
 
     <string name="setup_error_server_url_required">عنوان الخادم مطلوب</string>
     <string name="setup_error_http">ردّ الخادم برمز HTTP %1$d</string>
@@ -303,7 +308,7 @@
     <string name="onboarding_progress_complete">اكتمل كل شيء. هاتفك محمي الآن.</string>
     <string name="onboarding_capture_screen_only">يفحص «أسرة للأطفال» الرسائل أثناء ظهورها على الشاشة فقط.</string>
 
-    <string name="admin_parent_removal_note">أُزيلت الحماية برمز PIN للوالدين. اضغط «تفعيل مسؤول الجهاز» لإعادتها.</string>
+    <string name="admin_parent_removal_note">أُزيلت الحماية برمز PIN للوالدين. اضغط «تفعيل» لإعادتها.</string>
     <string name="admin_stale_title">تعذّر تفعيل الحماية</string>
     <string name="admin_stale_body">أُغلقت شاشة النظام دون تفعيل أي شيء. ما زالت طبقة Knox من سامسونج تعدّ تطبيق أسرة للأطفال مسؤولًا للجهاز، ولذلك يرفض النظام التفعيل.</string>
     <string name="admin_stale_action">فتح إعدادات مسؤول الجهاز</string>
@@ -365,7 +370,7 @@
     <string name="location_status_missing_permission">⚠️ إذن الموقع مطلوب لمشاركة الموقع المباشرة ولتنبيهات الأماكن.</string>
     <string name="location_status_missing_background">⚠️ الموقع: يحتاج إلى «السماح طوال الوقت». بدونه لا يعمل تحديد الموقع ولا تنبيهات الأماكن على هذا الهاتف عندما يكون التطبيق مغلقًا.</string>
     <string name="location_status_service_stopped">⚠️ خدمة الموقع متوقفة.</string>
-    <string name="location_status_active">✓ مشاركة الموقع: تعمل</string>
+    <string name="location_status_active">✓ الموقع مفعّل</string>
     <string name="location_action_grant">منح إذن الموقع</string>
     <string name="location_action_allow_all_time">السماح بالموقع طوال الوقت</string>
     <string name="location_status_approximate">⚠️ الموقع: تقريبي فقط. يُظهر تحديد الموقع منطقة واسعة، وقد تكون تنبيهات الأماكن المحفوظة خاطئة أو لا تصل.</string>
@@ -493,6 +498,7 @@
     <string name="c01_pending_access_title">طلبك: %1$s</string>
     <string name="c01_sent_to_line">أُرسل إلى %1$s · %2$s</string>
     <string name="c01_waiting_reply">بانتظار الرد</string>
+    <string name="c01_step_answer">الرد</string>
     <string name="c01_no_answer_yet">لا يوجد رد بعد</string>
     <string name="c01_latest_from_adults">من %1$s</string>
     <string name="c01_see_all">عرض الكل</string>

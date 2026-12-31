@@ -205,20 +205,25 @@
     <string name="setup_grant_button">İzin ver: %1$s</string>
     <string name="setup_web_filter_missing">⚠️ Web filtresi kurulu değil. Bu telefondaki web adreslerini filtreleyen OSRA VPN’ine izin verin.</string>
     <string name="setup_web_filter_setup">Web filtresini kur</string>
-    <string name="setup_web_filter_connected">✓ Web filtresi: bağlı (Güvenli Arama, engellenen siteler, interneti duraklatma)</string>
+    <string name="setup_web_filter_connected">✓ Web filtresi açık</string>
     <string name="setup_web_filter_disconnected">⚠️ Web filtresi: bağlı değil</string>
     <string name="setup_web_filter_reconnect">Web filtresini yeniden bağla</string>
-    <string name="status_paired_title">Bu cihaz eşleştirildi</string>
-    <string name="status_identity">Çocuk: %1$s\nCihaz: %2$s\nSunucu: %3$s</string>
-    <string name="status_protection_owner">✓ Koruma: cihaz sahibi (kaldırma işlemi işletim sistemi tarafından engellenir)</string>
-    <string name="status_protection_admin">✓ Koruma: cihaz yöneticisi (kaldırmak için ebeveyn PIN\'i gerekir)</string>
-    <string name="status_protection_alert_only">⚠️ Koruma: yalnızca uyarı — cihaz yöneticisi etkin değil</string>
+    <string name="status_paired_title">Ailenize bağlı</string>
+    <string name="status_protection_admin">✓ OSRA Kids\'i kaldırmak için ebeveyn PIN\'i gerekir</string>
+    <string name="status_protection_alert_only">⚠️ Kaldırmaya karşı koruma kapalı</string>
+    <string name="status_turn_on">Aç</string>
+    <string name="status_steps_all_on">✓ %1$s koruma adımının tümü açık</string>
+    <string name="status_steps_some_on">⚠️ %2$s koruma adımından %1$s tanesi açık</string>
     <string name="status_open_accessibility">Erişilebilirlik ayarlarını aç</string>
     <string name="status_missing_label">Eksik:</string>
     <string name="status_missing">Eksik: %1$s</string>
     <string name="list_separator">", "</string>
     <string name="status_repair">Yeniden eşleştir (ebeveyn PIN\'i)</string>
     <string name="status_remove_protection">Korumayı kaldır (ebeveyn PIN\'i)</string>
+    <string name="protection_off_title">Koruma kapalı</string>
+    <string name="protection_off_body">OSRA Kids uygulamasını şimdi kaldırabilirsiniz.</string>
+    <string name="protection_off_uninstall">Kaldır</string>
+    <string name="protection_off_turn_on">Korumayı yeniden aç</string>
 
     <!-- Pairing refusal details -->
     <string name="setup_error_server_url_required">Sunucu URL\'si gerekli</string>
@@ -256,7 +261,7 @@
     <string name="onboarding_capture_screen_only">OSRA Kids mesajları yalnızca ekranda göründükleri sırada kontrol eder.</string>
 
     <!-- AdminEnrolmentMessages -->
-    <string name="admin_parent_removal_note">Koruma, ebeveyn PIN\'i ile kaldırıldı. Tekrar açmak için Cihaz yöneticisini etkinleştir\'e dokunun.</string>
+    <string name="admin_parent_removal_note">Koruma, ebeveyn PIN\'i ile kaldırıldı. Tekrar açmak için Aç\'a dokunun.</string>
     <string name="admin_stale_title">Koruma etkinleştirilemedi</string>
     <string name="admin_stale_body">Sistem ekranı hiçbir şey etkinleştirmeden kapandı. Samsung Knox katmanı OSRA\'yı hâlâ yönetici olarak listelediği için sistem, Etkinleştir işlemini \"Yönetici zaten eklendi\" uyarısıyla reddediyor.</string>
     <string name="admin_stale_action">Cihaz yöneticisi ayarlarını aç</string>
@@ -313,7 +318,7 @@
     <string name="location_status_missing_permission">⚠️ Canlı GPS takibi ve güvenli bölge uyarıları için konum izni gerekir.</string>
     <string name="location_status_missing_background">⚠️ Konum: \"Her zaman izin ver\" gerekir — bu olmadan uygulama kapalıyken konum bulma ve güvenli bölge uyarıları bu telefona ulaşamaz.</string>
     <string name="location_status_service_stopped">⚠️ Konum hizmeti çalışmıyor.</string>
-    <string name="location_status_active">✓ Konum takibi: Etkin</string>
+    <string name="location_status_active">✓ Konum açık</string>
     <string name="location_action_grant">Konum izni ver</string>
     <string name="location_action_allow_all_time">Konuma her zaman izin ver</string>
     <string name="location_status_approximate">⚠️ Konum: yalnızca yaklaşık. Konum bulma geniş bir alan gösterir ve kayıtlı yerler için uyarılar yanlış olabilir veya hiç gelmeyebilir.</string>
@@ -436,6 +441,7 @@
     <string name="c01_pending_access_title">İsteğin: %1$s</string>
     <string name="c01_sent_to_line">Alıcı: %1$s · %2$s</string>
     <string name="c01_waiting_reply">Yanıt bekleniyor</string>
+    <string name="c01_step_answer">Yanıt</string>
     <string name="c01_no_answer_yet">Henüz yanıt yok</string>
     <string name="c01_latest_from_adults">Gönderen: %1$s</string>
     <string name="c01_see_all">Tümünü gör</string>

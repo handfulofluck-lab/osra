@@ -202,20 +202,25 @@
     <string name="setup_grant_button">%1$s کی اجازت دیں</string>
     <string name="setup_web_filter_missing">⚠️ ویب فلٹر سیٹ اپ نہیں ہے۔ OSRA VPN کی اجازت دیں، جو اس فون پر ویب پتے فلٹر کرتا ہے۔</string>
     <string name="setup_web_filter_setup">ویب فلٹر سیٹ اپ کریں</string>
-    <string name="setup_web_filter_connected">✓ ویب فلٹر: منسلک ہے (محفوظ تلاش، بلاک شدہ ویب سائٹس، انٹرنیٹ روکیں)</string>
+    <string name="setup_web_filter_connected">✓ ویب فلٹر آن ہے</string>
     <string name="setup_web_filter_disconnected">⚠️ ویب فلٹر: منسلک نہیں ہے</string>
     <string name="setup_web_filter_reconnect">ویب فلٹر دوبارہ منسلک کریں</string>
-    <string name="status_paired_title">یہ ڈیوائس جڑی ہوئی ہے</string>
-    <string name="status_identity">بچہ: %1$s\nڈیوائس: %2$s\nسرور: %3$s</string>
-    <string name="status_protection_owner">✓ تحفظ: ڈیوائس مالک (سسٹم ان انسٹال روکتا ہے)</string>
-    <string name="status_protection_admin">✓ تحفظ: ڈیوائس ایڈمن (ان انسٹال کے لیے والدین کا پِن درکار ہے)</string>
-    <string name="status_protection_alert_only">⚠️ تحفظ: صرف الرٹ — ڈیوائس ایڈمن فعال نہیں ہے</string>
+    <string name="status_paired_title">آپ کے خاندان سے منسلک ہے</string>
+    <string name="status_protection_admin">✓ OSRA Kids کو ہٹانے کے لیے والدین کا پِن درکار ہے</string>
+    <string name="status_protection_alert_only">⚠️ ہٹائے جانے سے تحفظ بند ہے</string>
+    <string name="status_turn_on">آن کریں</string>
+    <string name="status_steps_all_on">✓ تحفظ کے تمام %1$s مراحل آن ہیں</string>
+    <string name="status_steps_some_on">⚠️ تحفظ کے %2$s میں سے %1$s مراحل آن ہیں</string>
     <string name="status_open_accessibility">رسائی کی سہولت کی ترتیبات کھولیں</string>
     <string name="status_missing_label">باقی:</string>
     <string name="status_missing">باقی: %1$s</string>
     <string name="list_separator">"، "</string>
     <string name="status_repair">دوبارہ جوڑیں (والدین کا پِن)</string>
     <string name="status_remove_protection">تحفظ ہٹائیں (والدین کا پِن)</string>
+    <string name="protection_off_title">تحفظ بند ہے</string>
+    <string name="protection_off_body">اب آپ OSRA Kids کو ان انسٹال کر سکتے ہیں۔</string>
+    <string name="protection_off_uninstall">ان انسٹال کریں</string>
+    <string name="protection_off_turn_on">تحفظ دوبارہ آن کریں</string>
 
     <string name="setup_error_server_url_required">سرور کا URL درکار ہے</string>
     <string name="setup_error_http">سرور نے HTTP %1$d واپس کیا</string>
@@ -252,7 +257,7 @@
     <string name="onboarding_capture_screen_only">OSRA Kids پیغامات صرف اس وقت چیک کرتا ہے جب وہ اسکرین پر ہوں۔</string>
 
     <!-- AdminEnrolmentMessages: stale-Knox dead end and parent-PIN removal note. -->
-    <string name="admin_parent_removal_note">والدین کے پِن سے تحفظ ہٹا دیا گیا تھا۔ اسے دوبارہ آن کرنے کے لیے \"ڈیوائس ایڈمن فعال کریں\" پر ٹیپ کریں۔</string>
+    <string name="admin_parent_removal_note">والدین کے پِن سے تحفظ ہٹا دیا گیا تھا۔ اسے دوبارہ آن کرنے کے لیے \"آن کریں\" پر ٹیپ کریں۔</string>
     <string name="admin_stale_title">تحفظ فعال نہیں ہو سکا</string>
     <string name="admin_stale_body">سسٹم اسکرین کچھ فعال کیے بغیر بند ہو گئی۔ Samsung کی Knox لیئر اب بھی OSRA کو ایڈمنسٹریٹر کے طور پر درج رکھتی ہے، اس لیے سسٹم \"Admin is already added\" کہہ کر فعال کرنے سے انکار کر دیتا ہے۔</string>
     <string name="admin_stale_action">ڈیوائس ایڈمن ترتیبات کھولیں</string>
@@ -309,7 +314,7 @@
     <string name="location_status_missing_permission">⚠️ لائیو GPS ٹریکنگ اور محفوظ علاقے کے الرٹس کے لیے مقام کی اجازت درکار ہے۔</string>
     <string name="location_status_missing_background">⚠️ مقام: \"ہر وقت اجازت دیں\" درکار ہے — اس کے بغیر ایپ بند ہونے پر مقام کی تلاش اور محفوظ علاقے کے الرٹس اس فون تک نہیں پہنچ سکتے۔</string>
     <string name="location_status_service_stopped">⚠️ مقام کی سروس چل نہیں رہی ہے۔</string>
-    <string name="location_status_active">✓ مقام کی ٹریکنگ: فعال</string>
+    <string name="location_status_active">✓ مقام آن ہے</string>
     <string name="location_action_grant">مقام کی اجازت دیں</string>
     <string name="location_action_allow_all_time">ہر وقت مقام کی اجازت دیں</string>
     <string name="location_status_approximate">⚠️ مقام: صرف تخمینی۔ مقام کی تلاش میں ایک وسیع علاقہ دکھائی دیتا ہے، اور محفوظ مقامات کے الرٹس غلط یا غائب ہو سکتے ہیں۔</string>
@@ -432,6 +437,7 @@
     <string name="c01_pending_access_title">آپ کی درخواست: %1$s</string>
     <string name="c01_sent_to_line">%1$s کو بھیجا گیا · %2$s</string>
     <string name="c01_waiting_reply">جواب کا انتظار ہے</string>
+    <string name="c01_step_answer">جواب</string>
     <string name="c01_no_answer_yet">ابھی کوئی جواب نہیں آیا</string>
     <string name="c01_latest_from_adults">%1$s کی طرف سے</string>
     <string name="c01_see_all">سب دیکھیں</string>
