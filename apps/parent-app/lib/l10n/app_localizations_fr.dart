@@ -2904,15 +2904,15 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get consentRevokeDataRetained =>
-      'Le retrait du consentement ne supprime rien à lui seul. Les rapports, les alertes et l’historique de localisation déjà collectés restent dans votre compte familial jusqu’à la fin des délais indiqués ci-dessous.';
+      'Rien n’est supprimé ni anonymisé pour le moment. Les rapports, les alertes et l’historique de localisation déjà collectés restent dans votre compte familial jusqu’à la fin des délais indiqués ci-dessous.';
 
   @override
   String get consentRevokeDataRetention =>
-      'L’historique de localisation est supprimé après 30 jours. Les données d’applications, de sites Web et de messages sont supprimées après 90 jours. Les alertes et les résumés d’utilisation sont supprimés après 12 mois.';
+      'L’historique de localisation, ainsi que toute position envoyée avec un SOS, est supprimé après 30 jours. L’activité des applications et des sites Web, les recherches et les extraits de messages sont supprimés après 90 jours. Les alertes et les totaux quotidiens d’utilisation des applications sont supprimés après 12 mois. Si vous supprimez le profil de votre enfant ou votre compte familial, ces données sont supprimées plus tôt.';
 
   @override
   String get consentRevokeDataErase =>
-      'La suppression du profil de votre enfant est une action distincte qui supprime toutes ses données immédiatement. Cela ne fait pas partie du retrait du consentement.';
+      'La suppression du profil de votre enfant est une action distincte qui retire immédiatement ses données de votre compte familial. Les sauvegardes chiffrées expirent après 14 jours. Cette action ne fait pas partie du retrait du consentement.';
 
   @override
   String consentRevokeTypePrompt(String childName) {
@@ -2987,7 +2987,7 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get searchSafetyVaultNotice =>
-      'OSRA vérifie les recherches pour repérer des signes de danger et les stocke sous forme chiffrée.';
+      'OSRA stocke les recherches sous forme chiffrée et les vérifie pour repérer des signes de danger.';
 
   @override
   String searchSafetyFlaggedCount(int count) {

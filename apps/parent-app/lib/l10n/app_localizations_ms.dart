@@ -2882,15 +2882,15 @@ class AppLocalizationsMs extends AppLocalizations {
 
   @override
   String get consentRevokeDataRetained =>
-      'Menarik balik persetujuan tidak memadamkan apa-apa dengan sendirinya. Laporan, amaran dan sejarah lokasi yang telah dikumpulkan kekal dalam akaun keluarga anda sehingga tempoh di bawah tamat.';
+      'Tiada apa-apa yang dipadamkan atau diawanamakan sekarang. Laporan, amaran dan sejarah lokasi yang telah dikumpulkan kekal dalam akaun keluarga anda sehingga tempoh di bawah tamat.';
 
   @override
   String get consentRevokeDataRetention =>
-      'Sejarah lokasi dipadamkan selepas 30 hari. Data apl, laman web dan mesej dipadamkan selepas 90 hari. Amaran dan ringkasan penggunaan dipadamkan selepas 12 bulan.';
+      'Sejarah lokasi, dan sebarang lokasi yang dihantar bersama SOS, dipadamkan selepas 30 hari. Aktiviti apl dan laman web, carian serta petikan mesej dipadamkan selepas 90 hari. Amaran dan jumlah harian penggunaan apl dipadamkan selepas 12 bulan. Jika anda memadamkan profil anak anda atau akaun keluarga anda, data ini dipadamkan lebih awal.';
 
   @override
   String get consentRevokeDataErase =>
-      'Memadamkan profil anak anda ialah tindakan berasingan yang mengalih keluar semua datanya serta-merta. Ia bukan sebahagian daripada penarikan balik persetujuan.';
+      'Memadamkan profil anak anda ialah tindakan berasingan yang mengalih keluar datanya daripada akaun keluarga anda serta-merta. Sandaran tersulit luput selepas 14 hari. Pemadaman ini bukan sebahagian daripada penarikan balik persetujuan.';
 
   @override
   String consentRevokeTypePrompt(String childName) {
@@ -2966,7 +2966,7 @@ class AppLocalizationsMs extends AppLocalizations {
 
   @override
   String get searchSafetyVaultNotice =>
-      'OSRA menyemak carian untuk mengesan tanda bahaya dan menyimpannya dalam bentuk tersulit.';
+      'OSRA menyimpan carian dalam bentuk tersulit dan menyemaknya untuk mengesan tanda bahaya.';
 
   @override
   String searchSafetyFlaggedCount(int count) {

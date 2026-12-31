@@ -4749,19 +4749,19 @@ abstract class AppLocalizations {
   /// No description provided for @consentRevokeDataRetained.
   ///
   /// In en, this message translates to:
-  /// **'Withdrawing consent doesn\'t delete anything by itself. Reports, alerts and location history already collected stay in your family account until the times below are over.'**
+  /// **'Nothing is deleted or anonymised now. Reports, alerts and location history already collected stay in your family account until the periods below end.'**
   String get consentRevokeDataRetained;
 
   /// No description provided for @consentRevokeDataRetention.
   ///
   /// In en, this message translates to:
-  /// **'Location history is deleted after 30 days. App, website and message data is deleted after 90 days. Alerts and usage summaries are deleted after 12 months.'**
+  /// **'Location history, and any location sent with an SOS, is deleted after 30 days. App and website activity, searches and message excerpts are deleted after 90 days. Alerts and daily app-use totals are deleted after 12 months. If you delete your child\'s profile or your family account, this data is deleted earlier.'**
   String get consentRevokeDataRetention;
 
   /// No description provided for @consentRevokeDataErase.
   ///
   /// In en, this message translates to:
-  /// **'Deleting your child\'s profile is a separate action that removes all their data immediately. It is not part of withdrawing consent.'**
+  /// **'Deleting your child\'s profile is a separate action that removes their data from your family account immediately. Encrypted backups expire after 14 days. This deletion is not part of withdrawing consent.'**
   String get consentRevokeDataErase;
 
   /// No description provided for @consentRevokeTypePrompt.

@@ -8,6 +8,7 @@ import 'package:familyshield_parent/api/models.dart';
 import 'package:familyshield_parent/features/children/child_detail_screen.dart';
 import 'package:familyshield_parent/features/children/consent_screen.dart';
 import 'package:familyshield_parent/features/children/consent_step.dart';
+import 'package:familyshield_parent/l10n/l10n.dart';
 import 'package:familyshield_parent/providers/auth_provider.dart';
 
 import 'fake_api_client.dart';
@@ -339,14 +340,11 @@ void main() {
           find.text('What happens to data already collected'), findsOneWidget);
       expect(find.textContaining('New data collection stops'), findsOneWidget);
       expect(find.textContaining('Safety alerts stop'), findsOneWidget);
-      expect(find.textContaining("Withdrawing consent doesn't delete anything by itself"),
-          findsOneWidget);
-      // The retention copy is a promise: location 30 days (#238, ADR-0028 decision 5), app, website and
-      // message data 90, alerts and usage summaries 12 months.
-      expect(
-          find.text('Location history is deleted after 30 days. App, website and message data is deleted '
-              'after 90 days. Alerts and usage summaries are deleted after 12 months.'),
-          findsOneWidget);
+      // A promise, in the legal thread's words (#2574, 8248209401): Schedule 5.1 and section 10 of the privacy page.
+      final en = lookupAppLocalizations(const Locale('en'));
+      expect(find.text(en.consentRevokeDataRetained), findsOneWidget);
+      expect(find.text(en.consentRevokeDataRetention), findsOneWidget);
+      expect(find.text(en.consentRevokeDataErase), findsOneWidget);
 
       FilledButton confirm() => tester.widget<FilledButton>(
           find.byKey(const ValueKey('consentRevokeConfirm')));
@@ -770,9 +768,9 @@ void main() {
     // The data-handling copy sits below the fold on a 568 px screen; scroll to
     // it so the overflow check covers the whole confirmation page.
     await tester.scrollUntilVisible(
-        find.textContaining('سحب الموافقة وحده لا يحذف أي بيانات'), 200);
+        find.textContaining('لا تُحذف أي بيانات الآن'), 200);
     await tester.pumpAndSettle();
-    expect(find.textContaining('سحب الموافقة وحده لا يحذف أي بيانات'), findsOneWidget);
+    expect(find.textContaining('لا تُحذف أي بيانات الآن'), findsOneWidget);
     expect(drainExceptions(tester), isEmpty);
   });
 }

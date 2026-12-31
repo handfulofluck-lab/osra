@@ -2883,15 +2883,15 @@ class AppLocalizationsId extends AppLocalizations {
 
   @override
   String get consentRevokeDataRetained =>
-      'Mencabut persetujuan tidak otomatis menghapus apa pun. Laporan, peringatan, dan riwayat lokasi yang sudah dikumpulkan tetap tersimpan di akun keluarga Anda sampai jangka waktu di bawah ini berakhir.';
+      'Tidak ada yang dihapus atau dianonimkan sekarang. Laporan, peringatan, dan riwayat lokasi yang sudah dikumpulkan tetap tersimpan di akun keluarga Anda sampai jangka waktu di bawah ini berakhir.';
 
   @override
   String get consentRevokeDataRetention =>
-      'Riwayat lokasi dihapus setelah 30 hari. Data aplikasi, situs web, dan pesan dihapus setelah 90 hari. Peringatan dan ringkasan penggunaan dihapus setelah 12 bulan.';
+      'Riwayat lokasi, dan lokasi apa pun yang dikirim bersama SOS, dihapus setelah 30 hari. Aktivitas aplikasi dan situs web, pencarian, serta cuplikan pesan dihapus setelah 90 hari. Peringatan dan total harian penggunaan aplikasi dihapus setelah 12 bulan. Jika Anda menghapus profil anak atau akun keluarga Anda, data ini dihapus lebih awal.';
 
   @override
   String get consentRevokeDataErase =>
-      'Menghapus profil anak Anda adalah tindakan terpisah yang langsung menghapus semua datanya. Ini bukan bagian dari pencabutan persetujuan.';
+      'Menghapus profil anak Anda adalah tindakan terpisah yang langsung menghapus datanya dari akun keluarga Anda. Cadangan terenkripsi kedaluwarsa setelah 14 hari. Penghapusan ini bukan bagian dari pencabutan persetujuan.';
 
   @override
   String consentRevokeTypePrompt(String childName) {
@@ -2965,7 +2965,7 @@ class AppLocalizationsId extends AppLocalizations {
 
   @override
   String get searchSafetyVaultNotice =>
-      'OSRA memeriksa pencarian untuk menemukan tanda bahaya dan menyimpannya dalam bentuk terenkripsi.';
+      'OSRA menyimpan pencarian dalam bentuk terenkripsi dan memeriksanya untuk menemukan tanda bahaya.';
 
   @override
   String searchSafetyFlaggedCount(int count) {

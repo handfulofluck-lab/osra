@@ -2873,15 +2873,15 @@ class AppLocalizationsTr extends AppLocalizations {
 
   @override
   String get consentRevokeDataRetained =>
-      'Onayı geri çekmek tek başına hiçbir şeyi silmez. Daha önce toplanan raporlar, uyarılar ve konum geçmişi, aşağıdaki süreler dolana kadar aile hesabınızda kalır.';
+      'Şu anda hiçbir şey silinmez veya anonimleştirilmez. Daha önce toplanan raporlar, uyarılar ve konum geçmişi, aşağıdaki süreler dolana kadar aile hesabınızda kalır.';
 
   @override
   String get consentRevokeDataRetention =>
-      'Konum geçmişi 30 gün sonra silinir. Uygulama, web sitesi ve mesaj verileri 90 gün sonra silinir. Uyarılar ve kullanım özetleri 12 ay sonra silinir.';
+      'Konum geçmişi ve SOS ile gönderilen konumlar 30 gün sonra silinir. Uygulama ve web sitesi etkinliği, aramalar ve mesaj alıntıları 90 gün sonra silinir. Uyarılar ve günlük uygulama kullanım toplamları 12 ay sonra silinir. Çocuğunuzun profilini veya aile hesabınızı silerseniz bu veriler daha erken silinir.';
 
   @override
   String get consentRevokeDataErase =>
-      'Çocuğunuzun profilini silmek, tüm verilerini anında kaldıran ayrı bir işlemdir. Onayı geri çekmenin bir parçası değildir.';
+      'Çocuğunuzun profilini silmek, verilerini aile hesabınızdan anında kaldıran ayrı bir işlemdir. Şifreli yedeklerin süresi 14 gün sonra dolar. Bu işlem, onayı geri çekmenin bir parçası değildir.';
 
   @override
   String consentRevokeTypePrompt(String childName) {
