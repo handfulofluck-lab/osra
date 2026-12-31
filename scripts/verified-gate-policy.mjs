@@ -101,13 +101,16 @@ const R3_PATHS = [
   /(^|\/)schema\.prisma$/,
   /^services\/api\/src\/middleware\//,
   // Workflows that build, publish, deploy or guard, including the gate and the lint that runs this self-test.
-  /^\.github\/workflows\/(verified-gate|workflow-lint|main-guard|ci|api-image|api-publish|ai-engine-publish|child-android|play-upload|terraform|deploy[^/]*|release[^/]*)\.ya?ml$/,
+  /^\.github\/workflows\/(verified-gate|workflow-lint|main-guard|ci|api-image|api-publish|ai-engine-publish|child-android|full-release|site-pages|play-upload|terraform|deploy[^/]*|release[^/]*)\.ya?ml$/,
   /^scripts\/(verified-gate|check-verified-gate|check-workflows|check-no-pins|check-no-service-account-keys|check-pr-diff-scope|check-production-taskdef|check-ai-approval|play-upload)/,
   // The file that holds the child app's publication: removing it ends the hold.
   /^\.github\/child-android-publish-hold$/,
   // The one named way past that hold, its rules and their check (#1425).
   /^\.github\/child-android-update-test\.json$/,
   /^scripts\/(check-)?child-update-test\.mjs$/,
+  // The public release of OSRA Kids Full: what may be signed and what goes to osratech.com/android/ (#586).
+  /^\.github\/child-full-public-release\.json$/,
+  /^scripts\/(check-)?child-full-release\.mjs$/,
   // Which AI models serve families, with which limits, and the code that refuses an unapproved or changed one.
   /^services\/ai-engine\/(releases\/|(production_scoring|own_model_service)\.py$)/,
   /^AGENTS\.md$/,
@@ -511,6 +514,11 @@ function selftest() {
     '.github/child-android-update-test.json',
     'scripts/child-update-test.mjs',
     'scripts/check-child-update-test.mjs',
+    'scripts/child-full-release.mjs',
+    'scripts/check-child-full-release.mjs',
+    '.github/child-full-public-release.json',
+    '.github/workflows/full-release.yml',
+    '.github/workflows/site-pages.yml',
     '.github/workflows/child-android.yml',
     'services/ai-engine/releases/release-2026-12-23.json',
     'services/ai-engine/production_scoring.py',

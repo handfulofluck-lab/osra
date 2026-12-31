@@ -390,6 +390,43 @@ build (`docs/ROADMAP.md` 5.1, 5.6). A release note that implies otherwise is a d
    rate. The release is not closed until the window is, and anything found inside it is a finding, not a
    follow-up.
 
+### OSRA Kids Full for families
+
+OSRA Kids Full doesn't come from Google Play. Families download it from `osratech.com/android/`, and it updates itself
+from there ([ADR-0039](adr/0039-full-build-website-download.md)). Four steps, in this order. No single one of them can
+put an app on a family's phone.
+
+1. **Build.** Start the workflow `full-release` on `main` and type `build`. It needs both Android checks green on that
+   commit, uses the real app key, and keeps the result as a **draft** release `child-full-<build>`. Leave it a draft: a
+   published release would be a second public place for the file.
+2. **Test and sign off.** Install the draft's app on our own phones. Ahmed writes the line on #631 for this build,
+   with its hash.
+3. **Sign the update file, on our own PC.** The key never goes to GitHub, a chat or a log. Paste the hash from the
+   sign-off, not the one from the draft:
+
+   ```bash
+   gh release download child-full-<build> --dir full-<build>
+   node scripts/child-full-release.mjs sign full-<build> <path of the update-file key> <hash from the sign-off>
+   gh release upload child-full-<build> full-<build>/latest.json full-<build>/latest.json.sig
+   ```
+
+4. **Let it out.** A reviewed pull request adds or changes `.github/child-full-public-release.json`:
+
+   ```json
+   { "versionCode": 100001, "sha256": "<hash>", "commit": "<commit>",
+     "signoff": "https://github.com/handfulofluck-lab/osra/issues/631#issuecomment-<id>" }
+   ```
+
+   After the merge, start `site-pages`. It checks the signature, the hash, the size and the dates again and refuses the
+   whole website publication if one is wrong, or while `.github/child-android-publish-hold` exists.
+
+**Every 30 days:** the app accepts an update file for 30 days at most. Before that, sign the same build again (step 3,
+upload with `--clobber`) and publish the website. In the last 7 days `site-pages` refuses until that is done.
+
+**To stop a release:** delete `.github/child-full-public-release.json` with a pull request and publish the website. The
+page and the file disappear. Phones that already updated keep the app; they need a newer build, since the app never goes
+back to an older one.
+
 ## 5. Signing material and key custody
 
 - **Upload keystore** (`upload.jks`): supplied as `OSRA_UPLOAD_KEYSTORE_B64` plus the three password/alias
