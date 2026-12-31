@@ -6421,11 +6421,11 @@ class AppLocalizationsId extends AppLocalizations {
 
   @override
   String get alertTitleDeviceAdminSkipped =>
-      'Perlindungan penghapusan instalasi tidak aktif';
+      'OSRA Kids tidak terlindungi dari penghapusan';
 
   @override
   String alertBodyDeviceAdminSkipped(String childName) {
-    return 'Penyiapan di ponsel $childName sudah selesai, tetapi admin perangkat tidak dapat diaktifkan. OSRA Kids dapat dihapus dari ponsel itu tanpa PIN orang tua. Mulai ulang ponsel, buka OSRA Kids, ketuk Selesaikan penyiapan, lalu izinkan admin perangkat.';
+    return 'Penyiapan di ponsel $childName sudah selesai, tetapi OSRA Kids dapat dihapus dari ponsel itu tanpa PIN orang tua. Untuk memperbaikinya, mulai ulang ponsel tersebut, buka OSRA Kids, ketuk \"Selesaikan penyiapan\", masukkan PIN orang tua, lalu izinkan admin perangkat.';
   }
 
   @override

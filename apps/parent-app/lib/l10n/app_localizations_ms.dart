@@ -6418,11 +6418,11 @@ class AppLocalizationsMs extends AppLocalizations {
 
   @override
   String get alertTitleDeviceAdminSkipped =>
-      'Perlindungan nyahpasang tidak dihidupkan';
+      'OSRA Kids tidak dilindungi daripada dialih keluar';
 
   @override
   String alertBodyDeviceAdminSkipped(String childName) {
-    return 'Persediaan pada telefon $childName sudah selesai, tetapi pentadbir peranti tidak dapat dihidupkan. OSRA Kids boleh dialih keluar daripada telefon itu tanpa PIN ibu bapa. Mulakan semula telefon, buka OSRA Kids, ketik Selesaikan persediaan dan benarkan pentadbir peranti.';
+    return 'Persediaan pada telefon $childName sudah selesai, tetapi OSRA Kids boleh dialih keluar daripadanya tanpa PIN ibu bapa. Untuk membetulkannya, mulakan semula telefon itu, buka OSRA Kids, ketik \"Selesaikan persediaan\", masukkan PIN ibu bapa anda dan benarkan pentadbir peranti.';
   }
 
   @override

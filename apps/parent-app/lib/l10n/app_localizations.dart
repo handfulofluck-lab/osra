@@ -10073,13 +10073,13 @@ abstract class AppLocalizations {
   /// No description provided for @alertTitleDeviceAdminSkipped.
   ///
   /// In en, this message translates to:
-  /// **'Uninstall protection isn\'t on'**
+  /// **'OSRA Kids isn\'t protected from removal'**
   String get alertTitleDeviceAdminSkipped;
 
   /// Alert body when a child's phone finished the setup although device admin could not be turned on.
   ///
   /// In en, this message translates to:
-  /// **'Setup on {childName}\'s phone is finished, but device admin couldn\'t be turned on. OSRA Kids can be removed from that phone without the parent PIN. Restart the phone, open OSRA Kids, tap Finish setup and allow device admin.'**
+  /// **'Setup on {childName}\'s phone is finished, but OSRA Kids can be removed from it without the parent PIN. To fix this, restart that phone, open OSRA Kids, tap \"Finish setup\", enter your parent PIN and allow device admin.'**
   String alertBodyDeviceAdminSkipped(String childName);
 
   /// Below 'Device admin' in the list of what to fix on the child's phone: what it means while device admin is off.

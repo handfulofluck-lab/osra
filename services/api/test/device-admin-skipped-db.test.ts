@@ -109,7 +109,7 @@ describeDatabase("a setup that ends without device admin", () => {
     const notice = await prisma.alert.findFirstOrThrow({ where: { deviceId } });
     expect(notice).toMatchObject({
       severity: "warning",
-      title: "Uninstall protection isn't on",
+      title: "OSRA Kids isn't protected from removal",
       metadata: { bodyKey: "alertBodyDeviceAdminSkipped", bodyParams: { childName: "Test Child" } },
     });
     expect(await evaluateDeviceSetupIncomplete(await read() as never, new Date(start.getTime() + 60 * MINUTE))).toMatchObject({ due: false });
