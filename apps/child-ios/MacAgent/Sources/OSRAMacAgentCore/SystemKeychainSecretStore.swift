@@ -75,9 +75,11 @@ public struct SystemKeychainSecretStore: SecretStore {
     }
 
     /// True only when the keychain answered that neither secret of a pairing is there. One that can't be read is not
-    /// empty.
+    /// empty, and macOS answers "not found" for a keychain that is gone, so its own state is asked first.
     public func isSurelyEmpty() -> Bool {
-        guard let keychain else { return false }
+        var state = SecKeychainStatus()
+        guard let keychain, SecKeychainGetStatus(keychain, &state) == errSecSuccess,
+              state & SecKeychainStatus(kSecReadPermStatus) != 0 else { return false }
         return ["agent.deviceToken", "agent.hmacSecret"].allSatisfy {
             SecItemCopyMatching(search($0, in: keychain) as CFDictionary, nil) == errSecItemNotFound
         }
