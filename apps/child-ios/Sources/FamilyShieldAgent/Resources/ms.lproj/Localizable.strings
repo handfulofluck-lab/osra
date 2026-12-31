@@ -152,7 +152,7 @@
 "sos_cancelled" = "SOS dibatalkan.";
 "sos_sending_title" = "Menghantar SOS…";
 "sos_queued_title" = "Belum dihantar";
-"sos_queued_body" = "Telefon anda akan menghantar SOS sebaik sahaja ada internet.";
+"sos_queued_body" = "Telefon anda akan menghantar SOS sebaik sahaja ada internet. Jika anda dalam bahaya, pergi ke tempat yang selamat dan minta bantuan orang dewasa, atau hubungi nombor kecemasan.";
 "sos_sent_title" = "Amaran dihantar";
 "sos_sent_body" = "OSRA telah menerima amaran tersebut. Pastikan telefon sentiasa bersama anda. Jika anda dalam bahaya, pergi ke tempat yang selamat.";
 "sos_failed_title" = "Amaran tidak dihantar";

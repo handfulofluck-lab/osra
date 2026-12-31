@@ -781,6 +781,15 @@ final class SosTests: XCTestCase {
         XCTAssertEqual(SosText.detail(.queued), L10n.tr("sos_queued_body"))
         XCTAssertEqual(SosText.detail(.failed), L10n.tr("sos_failed_body"))
         XCTAssertEqual(SosText.home(.failed), L10n.tr("sos_failed_title"), "the home page shows the title only")
+        // Ahmed, 31 Dec 2026: nobody knows yet, so a waiting SOS ends with the same advice as a failed one.
+        for language in SharedLanguage.supportedLanguages {
+            let advice = L10n.tr("sos_failed_body", language: language)
+                .split(whereSeparator: { ".۔".contains($0) }).dropFirst().joined()
+            XCTAssertFalse(advice.isEmpty, language)
+            let waiting = L10n.tr("sos_queued_body", language: language)
+                .split(whereSeparator: { ".۔".contains($0) }).dropFirst().joined()
+            XCTAssertEqual(waiting, advice, language)
+        }
         for key in ["sos_queued_title", "sos_queued_body", "sos_failed_title", "sos_failed_body"] {
             let lines = Set(SharedLanguage.supportedLanguages.map { L10n.tr(key, language: $0) })
             XCTAssertEqual(lines.count, SharedLanguage.supportedLanguages.count, "\(key): a language falls back to English")

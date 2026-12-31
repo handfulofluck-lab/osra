@@ -143,7 +143,7 @@
 "sos_cancelled" = "SOS annulé.";
 "sos_sending_title" = "Envoi du SOS…";
 "sos_queued_title" = "Pas encore envoyée";
-"sos_queued_body" = "Votre téléphone enverra l’alerte dès qu’il sera connecté à Internet.";
+"sos_queued_body" = "Votre téléphone enverra l’alerte dès qu’il sera connecté à Internet. Si vous êtes en danger, allez dans un endroit sûr et demandez de l’aide à un adulte, ou appelez le numéro d’urgence.";
 "sos_sent_title" = "Alerte envoyée";
 "sos_sent_body" = "OSRA a reçu l’alerte. Gardez votre téléphone avec vous. Si vous êtes en danger, allez dans un endroit sûr.";
 "sos_failed_title" = "Alerte non envoyée";

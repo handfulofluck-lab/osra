@@ -153,7 +153,7 @@
 "sos_cancelled" = "SOS iptal edildi.";
 "sos_sending_title" = "SOS gönderiliyor…";
 "sos_queued_title" = "Henüz gönderilmedi";
-"sos_queued_body" = "Telefonun internete bağlanır bağlanmaz SOS'u gönderecek.";
+"sos_queued_body" = "Telefonun internete bağlanır bağlanmaz SOS'u gönderecek. Tehlikedeysen güvenli bir yere git ve bir yetişkinden yardım iste ya da acil durum numarasını ara.";
 "sos_sent_title" = "Uyarı gönderildi";
 "sos_sent_body" = "OSRA uyarıyı aldı. Telefonunu yanından ayırma. Tehlikedeysen güvenli bir yere git.";
 "sos_failed_title" = "Uyarı gönderilemedi";
