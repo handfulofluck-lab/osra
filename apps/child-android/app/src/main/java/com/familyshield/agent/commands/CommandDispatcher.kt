@@ -619,9 +619,9 @@ class CommandDispatcher @Inject constructor(
                 }
                 delay(25L)
             }
-            val heldMs = android.os.SystemClock.elapsedRealtime() - startedAtMs
+            val waitMs = android.os.SystemClock.elapsedRealtime() - startedAtMs
             val modeWord = UnlockRulesHoldPolicy.modeWord(rulesRead, ruleMode, evaluationFailed)
-            mainHandler.post { completeHeldUnlock(token, rulesRead, modeWord, heldMs) }
+            mainHandler.post { completeHeldUnlock(token, rulesRead, modeWord, waitMs) }
         }
         return EnforceabilityPolicy.unlockHeldOutcome()
     }
@@ -631,13 +631,15 @@ class CommandDispatcher @Inject constructor(
      * A stale token (a newer Unlock, a newer Lock, a lift that already cleared the state) does nothing; a newer
      * stored Lock keeps the page; otherwise [LockActivity.refreshHeldPage] re-reads the stored state on the resumed
      * page only — bedtime redraws the same page, nothing holding finishes it. No launch, no task to the front, no
-     * keyguard dismissal. Fixed words only in the log, with the visible time measured from the Unlock.
+     * keyguard dismissal. Fixed words only in the log: waitMs is the worker wait from the Unlock until the
+     * completion was posted — it is not the visible page time, which is measured on the A33 from the Unlock to the
+     * visible change (Codex 8261650346).
      */
-    private fun completeHeldUnlock(token: Long, rulesRead: Boolean, modeWord: String, heldMs: Long) {
+    private fun completeHeldUnlock(token: Long, rulesRead: Boolean, modeWord: String, waitMs: Long) {
         if (unlockHoldSeq.get() != token) return
         if (UnlockRulesHoldPolicy.pageStays(com.familyshield.agent.enforcement.LockState.mode(context) == LockActivity.MODE_LOCKED)) return
         val acted = runCatching { LockActivity.refreshHeldPage() }.getOrDefault(false)
-        if (acted) Log.i(TAG, "unlock hold rulesRead=$rulesRead ruleMode=$modeWord heldMs=$heldMs")
+        if (acted) Log.i(TAG, "unlock hold rulesRead=$rulesRead ruleMode=$modeWord waitMs=$waitMs")
     }
 
     /** #1445 (Claude 7370842551): ends a manual Pause without suppressing an active bedtime lock. */

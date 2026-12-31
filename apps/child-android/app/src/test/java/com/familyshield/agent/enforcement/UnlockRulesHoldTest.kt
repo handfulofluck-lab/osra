@@ -96,17 +96,17 @@ class UnlockRulesHoldTest {
         assertTrue("the clock starts at the Unlock, before the worker starts", held.indexOf("val startedAtMs =") in 0 until held.indexOf("scope.launch"))
         assertTrue("it waits for the rules to be cached, bounded by HOLD_MS", held.contains("rules.cachedRules() != null") && held.contains("UnlockRulesHoldPolicy.HOLD_MS"))
         assertTrue("a failed evaluation is told apart from a timeout", held.contains("evaluationFailed = mode.isFailure"))
-        assertTrue("the visible time is measured from the Unlock", held.contains("val heldMs = android.os.SystemClock.elapsedRealtime() - startedAtMs"))
+        assertTrue("the worker wait is measured from the Unlock (not the visible page time)", held.contains("val waitMs = android.os.SystemClock.elapsedRealtime() - startedAtMs"))
         assertTrue("the completion is posted on the main thread with the token",
-            held.contains("mainHandler.post { completeHeldUnlock(token, rulesRead, modeWord, heldMs) }"))
+            held.contains("mainHandler.post { completeHeldUnlock(token, rulesRead, modeWord, waitMs) }"))
         assertTrue("the ack says held, not dismissed", held.contains("return EnforceabilityPolicy.unlockHeldOutcome()"))
         assertFalse("the held unlock does not call clearManualOverlay first", unlock.substringBefore("holdLockPageUntilRulesRead()").contains("return clearManualOverlay()"))
 
-        val complete = dispatcher.substringAfter("private fun completeHeldUnlock(token: Long, rulesRead: Boolean, modeWord: String, heldMs: Long)").substringBefore("/** #1445")
+        val complete = dispatcher.substringAfter("private fun completeHeldUnlock(token: Long, rulesRead: Boolean, modeWord: String, waitMs: Long)").substringBefore("/** #1445")
         assertTrue("a stale completion (newer Unlock, newer Lock, another lift) does nothing", complete.contains("if (unlockHoldSeq.get() != token) return"))
         assertTrue("a newer stored Lock keeps the page", complete.contains("UnlockRulesHoldPolicy.pageStays(com.familyshield.agent.enforcement.LockState.mode(context) == LockActivity.MODE_LOCKED)"))
         assertTrue("it acts in place through the running page", complete.contains("LockActivity.refreshHeldPage()"))
-        assertTrue("the log names the rules read, the mode and the held time", complete.contains("unlock hold rulesRead=\$rulesRead ruleMode=\$modeWord heldMs=\$heldMs"))
+        assertTrue("the log names the rules read, the mode and the worker wait", complete.contains("unlock hold rulesRead=\$rulesRead ruleMode=\$modeWord waitMs=\$waitMs"))
         for (forbidden in listOf("startActivity", "EXTRA_MODE", "dismissLockPage", "MODE_UNLOCK", "requestDismissKeyguard", "Intent(")) {
             assertFalse("completeHeldUnlock launches nothing and requests no keyguard dismissal: no $forbidden", complete.contains(forbidden))
         }
