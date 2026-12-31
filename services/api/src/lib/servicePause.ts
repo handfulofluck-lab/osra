@@ -5,12 +5,13 @@
  */
 import type { FamilyPurchase, Prisma, ServicePause } from "@prisma/client";
 import { prisma } from "../db.js";
+import { TRIAL_DAYS } from "./trial.js";
 
 /** A plan that no store sold: a grant of the team, or the free days (#2484). */
 export const WITHOUT_STORE = ["grant", "trial"] as const;
 export const withoutStore = (source: string): source is (typeof WITHOUT_STORE)[number] => (WITHOUT_STORE as readonly string[]).includes(source);
 
-type Purchase = Pick<FamilyPurchase, "source" | "status" | "expiresAt" | "endedAt" | "autoRenews" | "lastVerifiedAt" | "storeRefHash">;
+type Purchase = Pick<FamilyPurchase, "source" | "status" | "periodStartedAt" | "expiresAt" | "endedAt" | "autoRenews" | "lastVerifiedAt" | "storeRefHash">;
 
 export type PauseReason = "payment" | "store_paused" | "ended";
 export interface Hold<T extends Purchase = Purchase> {
@@ -30,8 +31,12 @@ function keepsRunning(row: Purchase, now: Date): boolean {
   return !withoutStore(row.source) || (row.expiresAt !== null && now < row.expiresAt);
 }
 
+/** The free days last at least as long as promised. No store confirms a trial's end, so a row that says less is a fault, and nobody is warned or paused for it. */
+const plausibleTrial = (row: Purchase): boolean =>
+  row.periodStartedAt !== null && row.expiresAt !== null && row.expiresAt.getTime() - row.periodStartedAt.getTime() >= TRIAL_DAYS * 24 * 60 * 60_000;
+
 /** #2484: a trial that no purchase ended. Asked only once nothing protects the family any more, so its days are over. */
-const trialRanOut = (row: Purchase): boolean => row.source === "trial" && row.status === "active" && row.expiresAt !== null;
+const trialRanOut = (row: Purchase): boolean => row.source === "trial" && row.status === "active" && plausibleTrial(row);
 
 /** The first warning about a trial comes this long before its end, the same as in the parents' app. */
 export const TRIAL_WARNING_MS = 7 * 24 * 60 * 60_000;
@@ -87,7 +92,7 @@ export function endingOf<T extends Purchase>(rows: T[], now: Date): Hold<T> | nu
   if (keepers.some((row) => row.source === "grant" || row.status !== "active" || row.autoRenews || !row.expiresAt)) return null;
   const last = latest(keepers, (row) => row.expiresAt!);
   // Every trial ends, so saying it on the first day would warn nobody.
-  if (!last || (last.source === "trial" && last.expiresAt!.getTime() - now.getTime() > TRIAL_WARNING_MS)) return null;
+  if (!last || (last.source === "trial" && (!plausibleTrial(last) || last.expiresAt!.getTime() - now.getTime() > TRIAL_WARNING_MS))) return null;
   return { row: last, reason: "ended", endsAt: last.expiresAt };
 }
 

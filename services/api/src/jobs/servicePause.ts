@@ -11,6 +11,7 @@ import { nextEnforcementAt } from "../lib/planGate.js";
 import { notifyParentsOfAlert } from "../lib/push/notify.js";
 import { announceService } from "../lib/pausedDevices.js";
 import { beginPause, endingOf, holdOf, OVER, planPause, resumeService, servicePauseEnabled, TRIAL_WARNING_MS, WITHOUT_STORE, type Hold, type PauseReason } from "../lib/servicePause.js";
+import { TRIAL_DAYS } from "../lib/trial.js";
 import { askAgain, recheckStoresFromEnv, type RecheckStores } from "./billingRecheck.js";
 
 /**
@@ -40,10 +41,14 @@ const RETRY_ROOM_MS = 6 * HOUR_MS;
 const EARLY_MS = DAY_MS;
 /** Approved by Karim, 23 December 2026 (#617): more than 2% of paying families, or more than 5 if that is higher, within 24 hours stops the job. */
 export const massPauseLimit = (payingFamilies: number): number => Math.max(5, payingFamilies * 0.02);
+/** Trials that may pause within 24 hours beyond the ones that began that long ago, before a person is called. For trials the team made longer. */
+const TRIALS_MARGIN = 5;
 /** A pause begins during this hour of the family's day. If the server was down then, it waits for the next day. */
 const PAUSE_HOUR = 10;
 
 const FROM_STORE = { source: { notIn: [...WITHOUT_STORE] } };
+/** A payment that never cleared bought nothing. */
+const BOUGHT = { ...FROM_STORE, status: { notIn: ["pending", "abandoned"] } };
 
 type Log = (event: string, fields?: Record<string, unknown>) => void;
 const logLine: Log = (event, fields) => console.log(JSON.stringify({ event, ...fields }));
@@ -65,8 +70,10 @@ export async function runServicePause(deps: PauseDeps): Promise<void> {
   const { count } = await prisma.pauseControl.updateMany({ where: { id: 1, leaseUntil: { lte: now } }, data: { leaseUntil: lease } });
   if (count !== 1) return;
   try {
-    if (run.enabled) await pauseFamilies(run);
-    else await endAll(run);
+    if (run.enabled) {
+      await pauseFamilies(run);
+      await watchTrials(run);
+    } else await endAll(run);
   } finally {
     await prisma.pauseControl.updateMany({ where: { id: 1, leaseUntil: lease }, data: { leaseUntil: new Date(0) } });
   }
@@ -79,6 +86,40 @@ async function endAll(run: Run): Promise<void> {
     run.log("service_pause.ended", { familyId, reason: "switched_off" });
     await announceService(familyId);
   }
+}
+
+/**
+ * Trials don't count for the stop, because they end every day by themselves. So two alarms call a person instead. They
+ * stop nothing: every family had its 48 hours.
+ */
+async function watchTrials(run: Run): Promise<void> {
+  const now = run.clock().getTime();
+  // Such a row is never warned about and never paused (`plausibleTrial`). Somebody has to repair it.
+  const [broken] = await prisma.$queryRaw<{ trials: number; familyId: string | null }[]>`
+    SELECT count(*)::int AS "trials", min("family_id"::text) AS "familyId" FROM "family_purchases"
+    WHERE "source" = 'trial' AND "status" = 'active'
+      AND ("period_started_at" IS NULL OR "expires_at" IS NULL OR "expires_at" - "period_started_at" < ${TRIAL_DAYS * 24} * interval '1 hour')`;
+  if (broken.trials > 0) run.log("service_pause.trial_not_plausible", { ...broken });
+
+  const [begun, began] = await Promise.all([
+    begunSince(new Date(now - DAY_MS)),
+    // By the day the row was written, which a wrong start or end does not change. The pause comes up to a day and an
+    // hour after the end, and counts for a day. One hour more for a change of the clocks.
+    prisma.familyPurchase.count({
+      where: { source: "trial", status: "active", createdAt: { gte: new Date(now - (TRIAL_DAYS + 2) * DAY_MS - 2 * HOUR_MS), lte: new Date(now - TRIAL_DAYS * DAY_MS) } },
+    }),
+  ]);
+  const paused = begun.filter((pause) => !pause.paidBefore).length;
+  if (paused > began + TRIALS_MARGIN) run.log("service_pause.trials_unexplained", { paused, began });
+}
+
+/** The pauses that began after [day]. `paidBefore`: for a family that had bought a plan by then, so not for a trial. */
+async function begunSince(day: Date): Promise<{ paidBefore: boolean }[]> {
+  const begun = await prisma.servicePause.findMany({
+    where: { lastPausedAt: { gt: day } },
+    select: { lastPausedAt: true, family: { select: { purchases: { where: BOUGHT, select: { createdAt: true } } } } },
+  });
+  return begun.map(({ lastPausedAt, family }) => ({ paidBefore: family.purchases.some((row) => row.createdAt <= lastPausedAt!) }));
 }
 
 async function pauseFamilies(run: Run): Promise<void> {
@@ -111,16 +152,12 @@ async function pauseFamilies(run: Run): Promise<void> {
   const released = control.releasedAt ?? new Date(0);
   const day = new Date(Math.max(now.getTime() - DAY_MS, released.getTime()));
   const [begun, paying] = await Promise.all([
-    prisma.servicePause.findMany({
-      where: { lastPausedAt: { gt: day } },
-      select: { lastPausedAt: true, family: { select: { purchases: { where: FROM_STORE, select: { createdAt: true } } } } },
-    }),
+    begunSince(day),
     prisma.familyPurchase.findMany({ where: { status: { in: ["active", "grace", "on_hold", "paused"] }, ...FROM_STORE }, select: { familyId: true }, distinct: ["familyId"] }),
   ]);
   // A person has looked at the ones that were due when the job was released.
   // Trials end every day by themselves, so they are no sign of a fault. A family that bought only after its pause was one.
-  const paidBefore = begun.filter(({ lastPausedAt, family }) => family.purchases.some((row) => row.createdAt <= lastPausedAt!));
-  const wouldPause = paidBefore.length + due.filter(({ pause, hold }) => hold.row.source !== "trial" && pause.pausesAt! > released).length;
+  const wouldPause = begun.filter((pause) => pause.paidBefore).length + due.filter(({ pause, hold }) => hold.row.source !== "trial" && pause.pausesAt! > released).length;
   if (wouldPause > massPauseLimit(paying.length)) {
     await prisma.pauseControl.update({ where: { id: 1 }, data: { stoppedAt: now } });
     run.log("service_pause.stopped", { since: now.toISOString(), wouldPause, paying: paying.length });
@@ -129,7 +166,7 @@ async function pauseFamilies(run: Run): Promise<void> {
   for (const { pause, hold } of due) {
     const { familyId } = pause;
     try {
-      const ask = hold.row.source === "trial" ? await prisma.familyPurchase.findMany({ where: { familyId, status: "pending" } }) : [hold.row];
+      const ask = hold.row.source === "trial" ? await prisma.familyPurchase.findMany({ where: { familyId, status: "pending", ...FROM_STORE } }) : [hold.row];
       for (const row of ask) await askAgain(run.stores, row, run.clock(), run.log);
       if (!(await serializable((tx) => beginPause(tx, pause, run.clock())))) continue;
       run.log("service_pause.began", { familyId, version: pause.version + 1 });
