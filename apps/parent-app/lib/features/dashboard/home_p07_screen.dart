@@ -44,7 +44,7 @@ import '../settings/settings_screen.dart'
 import '../alerts/time_request_actions.dart';
 import '../auth/mfa_reset_approval_screen.dart';
 import '../auth/mfa_reset_messages.dart';
-import '../children/child_platform.dart' show noDeviceSendsMinutes;
+import '../children/child_platform.dart' show noDeviceSendsMinutes, zeroMinutesUnproven;
 import '../children/command_history_screen.dart' show formatCommandTime;
 import '../children/internet_state.dart';
 import '../family/family_screen.dart';
@@ -2046,7 +2046,8 @@ class _HomeP07ChildCardState extends ConsumerState<HomeP07ChildCard> {
       now: now,
       utcOffsetMinutes: widget.overview.family.utcOffsetMinutes,
       primaryDeviceHistory: primaryHistory,
-      amountValid: child.screenTimeTodayMinutesValid,
+      amountValid: child.screenTimeTodayMinutesValid &&
+          (child.screenTimeTodayMinutes > 0 || !zeroMinutesUnproven(devices)),
       rulesKnown: rulesKnown,
       bonusHistoryKnown: bonusHistoryKnown,
       appInfoOff: noDeviceSendsMinutes(devices),

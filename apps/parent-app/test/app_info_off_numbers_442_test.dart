@@ -40,7 +40,7 @@ void main() {
   const today = '2026-11-26';
   const notice = ValueKey('appInfoOff');
 
-  Map<String, dynamic> device(String id, String name, {bool? sends, String platform = 'android'}) => {
+  Map<String, dynamic> device(String id, String name, {bool? sends, String platform = 'android', String? screenTime}) => {
         'id': id,
         'childId': 'child-1',
         'platform': platform,
@@ -50,6 +50,11 @@ void main() {
         'batteryPct': 55,
         'lastSeen': now.toIso8601String(),
         if (sends != null) 'appInfoShared': sends,
+        if (screenTime != null)
+          'setup': {
+            'reportedAt': now.toIso8601String(),
+            'features': {'screen_time': screenTime},
+          },
       };
 
   Map<String, dynamic> family(int minutes, List<Map<String, dynamic>> devices) {
@@ -286,6 +291,64 @@ void main() {
       expect(find.text(l10n.insightsRingRecordedOnly('0 min')), findsOneWidget);
     }
   });
+
+  // #628. Mutants: `zeroMinutesUnproven` always false; only `unavailable` counted as unsure; a Mac that never
+  // reported taken as working.
+  testWidgets('a Mac whose screen time does not fully work: no page shows a zero', (tester) async {
+    for (final state in const ['unavailable', 'degraded', null]) {
+      final devices = [
+        device('dev-1', 'MacBook Air', platform: 'macos', screenTime: state),
+        device('dev-2', 'iPhone 13', platform: 'ios'),
+      ];
+      final l10n = await pump(tester, home, minutes: 0, devices: devices);
+      expect(find.text(l10n.homeRecordedUnavailable), findsOneWidget, reason: '$state');
+      expect(find.text(l10n.appInfoOffTitle), findsNothing);
+      expectNoZero(tester, 'Home, $state');
+
+      await pump(tester, screenTime, minutes: 0, devices: devices);
+      expect(find.text(l10n.homeRecordedUnavailable), findsOneWidget, reason: '$state');
+      expectNoZero(tester, 'Screen time, $state');
+
+      await pump(tester, reports, minutes: 0, devices: devices);
+      expect(find.text(l10n.homeRecordedUnavailable), findsOneWidget, reason: '$state');
+      expectNoZero(tester, 'Insights, $state');
+    }
+  });
+
+  // Mutants: minutes that arrived hidden too; a working Mac or a phone beside it robbed of its true zero.
+  testWidgets('minutes from such a Mac show, and a true zero stays', (tester) async {
+    final unsure = device('dev-1', 'MacBook Air', platform: 'macos', screenTime: 'degraded');
+    final l10n = await pump(tester, home, minutes: 45, devices: [unsure]);
+    expect(find.text(l10n.homeRecordedOfLimit('45 min', '2 h')), findsOneWidget);
+    await pump(tester, reports, minutes: 45, devices: [unsure]);
+    expect(find.text(l10n.insightsRingRecordedOnly('45 min')), findsOneWidget);
+    expect(find.text(l10n.homeRecordedUnavailable), findsNothing);
+
+    for (final devices in [
+      [device('dev-1', 'MacBook Air', platform: 'macos', screenTime: 'ready')],
+      [unsure, device('dev-2', 'Pixel 7a', sends: true)],
+    ]) {
+      await pump(tester, home, minutes: 0, devices: devices);
+      expect(find.text(l10n.homeRecordedOfLimit('0 min', '2 h')), findsOneWidget);
+    }
+  });
+
+  for (final code in const ['en', 'ar']) {
+    for (final (page, screen) in const [('home', home), ('screen-time', screenTime), ('insights', reports)]) {
+      testWidgets('frame: 628-mac-$page-$code', (tester) async {
+        await pump(
+          tester,
+          screen,
+          minutes: 0,
+          devices: [device('dev-1', 'MacBook Air', platform: 'macos', screenTime: 'unavailable')],
+          locale: Locale(code),
+          size: const Size(390, 1000),
+          dark: code == 'ar',
+        );
+        await maybeCaptureFrame(tester, '628-mac-$page-$code.png');
+      });
+    }
+  }
 
   for (final code in const ['en', 'ar']) {
     for (final narrow in const [false, true]) {

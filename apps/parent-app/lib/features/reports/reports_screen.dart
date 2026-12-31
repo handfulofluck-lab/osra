@@ -346,6 +346,7 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen>
         usagePlaceholder: placeholder,
         appInfoOffNotice: AppInfoOffNotice.forDevices(devices),
         noMinutesSent: noDeviceSendsMinutes(devices),
+        zeroUnproven: zeroMinutesUnproven(devices),
         webRow: insightsData.summary.blockedDomainsVisible
             ? _webRow(context, insightsData.summary)
             : null,
