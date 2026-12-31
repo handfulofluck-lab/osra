@@ -314,7 +314,7 @@ function appPage(c, key) {
 <div class="here ${f.on}"><p>${esc(a.here)}</p><a class="button" href="${f.file}" download>${esc(a.button)}</a></div>
 <div class="there ${f.on}">${f.on === "phone" ? `<img src="/${key}/img/qr-${c.lang}.svg" alt="${esc(a.there.alt)}" width="148" height="148">` : ""}<div><p class="big">${esc(a.there.title)}</p><p>${a.there.text}</p>${a.there.link ? `<p><a href="${f.file}" download>${esc(a.there.link)}</a></p>` : ""}</div></div>
 <p class="fine">${esc(a.needs)}</p>
-${f.privacy ? `<p class="fine"><a href="${f.privacy}">${esc(a.privacy)}</a></p>` : "<!-- PLACE FOR THE PRIVACY NOTICE of this app: must be linked here before the page goes online (WEBSITE.md 7.1) -->"}
+${f.privacy ? `<p class="fine"><a href="${p(c, f.privacy)}">${esc(a.privacy)}</a></p>` : "<!-- PLACE FOR THE PRIVACY NOTICE of this app: must be linked here before the page goes online (WEBSITE.md 7.1) -->"}
 </div>
 <div class="card appside"><h2 style="font-size: 1.375rem; line-height: 1.875rem">${esc(a.adds.title)}</h2><ul class="ticks">${a.adds.items.map((t) => `<li>${icons.check}<span>${esc(t)}</span></li>`).join("")}</ul></div>
 </div></section>
@@ -345,9 +345,9 @@ ${a.pair.steps.map((s) => `<li><h3>${esc(s.title)}</h3><p>${esc(s.text)}</p></li
 
 <section class="band"><div class="wrap">
 ${h2(a.versus.h2, a.versus.lede)}
-<div class="versus"><table>
-<tr><th scope="col"></th>${a.versus.cols.map((t) => `<th scope="col">${esc(t)}</th>`).join("")}</tr>
-${a.versus.rows.map((r) => `<tr><th scope="row">${esc(r[0])}</th><td>${esc(r[1])}</td><td>${esc(r[2])}</td></tr>`).join("\n")}
+<div class="versus stack"><table role="table">
+<tr role="row"><th scope="col" role="columnheader"></th>${a.versus.cols.map((t) => `<th scope="col" role="columnheader">${esc(t)}</th>`).join("")}</tr>
+${a.versus.rows.map((r) => `<tr role="row"><th scope="row" role="rowheader">${esc(r[0])}</th><td role="cell" data-label="${esc(a.versus.cols[0])}">${esc(r[1])}</td><td role="cell" data-label="${esc(a.versus.cols[1])}">${esc(r[2])}</td></tr>`).join("\n")}
 </table></div>
 <p class="fine">${esc(a.versus.note)}</p>
 </div></section>
@@ -410,7 +410,8 @@ const pages = {
 };
 for (const [f, c, alt] of [
   ["privacy/index.html", en],
-  ["privacy/kids-full/index.html", en],
+  ["privacy/kids-full/index.html", en, "/ar/privacy/kids-full/"],
+  ["ar/privacy/kids-full/index.html", ar, "/privacy/kids-full/"],
   ["terms/index.html", en],
   ["delete-account/index.html", en, "/ar/delete-account"],
   ["ar/delete-account/index.html", ar, "/delete-account"],

@@ -122,9 +122,9 @@ page differs from its sources.
 `/android/` and `/ar/android/` (OSRA Kids Full, ADR-0039) are written by the same script (`appPage` in `build.mjs`,
 words under `apps` in the two copy files). They are finished pages, not announcements.
 
-- **Privacy notice.** `/privacy/kids-full/` holds sections 1 to 6 of the notice for OSRA Kids Full word for word, without
+- **Privacy notice.** `/privacy/kids-full/` and `/ar/privacy/kids-full/` hold sections 1 to 6 of the notice for OSRA Kids Full word for word, without
   the passages about group titles, which come in when that feature is live. Its date is set on the day it goes online.
-- **Held back.** `site-pages.yml` removes both pages and the notice before publishing and stops if a page that goes out names them. The
+- **Held back.** `site-pages.yml` removes both pages and both notices before publishing and stops if a page that goes out names them. The
   lines come out only in the change that releases the app, after its `Security-signoff:` and its signed privacy
   notice.
 - **The button** leads to one fixed address, `/android/osra-kids-full.apk`. The release puts the newest signed file
@@ -133,6 +133,8 @@ words under `apps` in the two copy files). They are finished pages, not announce
 - **The page fits the device it is opened on.** From 900 px it shows a QR code with the page's own address and the
   download only as a text link; below that the button, with "For your child's phone, not yours." above it. A page for
   a computer app does it the other way round. CSS decides, there is no script.
+- **Tables turn into blocks** (`.stack`) when the reader's text size leaves no room for columns. Nothing that says what is
+  kept, or for how long, may sit off the screen.
 - **Warnings are explained before they appear:** Google Play Protect, Samsung's Auto Blocker, Android's restricted setting.
   Auto Blocker also stops *updates* of apps from outside Samsung's and Google's stores (Samsung's support page, read
   31 December 2026), so the page never says only "turn it on again".
