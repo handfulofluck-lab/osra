@@ -6,10 +6,15 @@ final class MenuWatchTests: XCTestCase {
     private var clock = Date(timeIntervalSince1970: 1_798_804_800)
     private var child: UInt32? = 501
     private var starts: [UInt32] = []
+    private var startTakes: UInt64 = 0
 
     private func makeWatch() -> MenuWatch {
         MenuWatch(MenuWatch.Environment(childOnScreen: { [unowned self] in self.child },
-                                        start: { [unowned self] in self.starts.append($0); return true },
+                                        start: { [unowned self] user in
+                                            try? await Task.sleep(nanoseconds: self.startTakes)
+                                            self.starts.append(user)
+                                            return true
+                                        },
                                         now: { [unowned self] in self.clock }, log: { _ in }))
     }
 
@@ -19,6 +24,7 @@ final class MenuWatchTests: XCTestCase {
             clock += 5
             if answers { await watch.heard(from: 501) }
             await watch.look()
+            if startTakes == 0 { await watch.starting?.value }
         }
     }
 
@@ -54,6 +60,34 @@ final class MenuWatchTests: XCTestCase {
         await watch.heard(from: 501)
         silent = await watch.isSilent
         XCTAssertFalse(silent)
+    }
+
+    // Mutant: the watch waiting for a start that hangs, or asking for a second one meanwhile.
+    func testAStartThatHangsStopsNothing() async {
+        let watch = makeWatch()
+        startTakes = 1_000_000_000
+        await watch.look()
+        await pass(120, watch)
+        let silent = await watch.isSilent
+        XCTAssertTrue(silent)
+        XCTAssertEqual(starts, [], "the start still hangs")
+        await watch.starting?.value
+        XCTAssertEqual(starts, [501])
+    }
+
+    // Mutant: no limit, or a program that was ended taken for one that worked.
+    func testLaunchctlIsNotWaitedForWithoutEnd() async {
+        typealias Live = MenuWatch.Environment
+        let begin = Date()
+        let hung = await Live.launchctl(["30"], program: "/bin/sleep", limit: 0.5)
+        XCTAssertFalse(hung)
+        XCTAssertLessThan(Date().timeIntervalSince(begin), 10)
+        let worked = await Live.launchctl([], program: "/usr/bin/true")
+        XCTAssertTrue(worked)
+        let failed = await Live.launchctl([], program: "/usr/bin/false")
+        XCTAssertFalse(failed)
+        let missing = await Live.launchctl([], program: "/nowhere")
+        XCTAssertFalse(missing)
     }
 
     // Mutant: a good menu ended after every sleep of the Mac; or one looked for with nobody or a parent at the screen.

@@ -366,6 +366,8 @@ jobs:
       - name: Build and check the Mac installer (unsigned)
         working-directory: apps/child-ios/MacAgent
         run: |
+          # As on a Mac that lets no other account read new files. The package must not take that over.
+          chmod -R go-rwx .build/hostDerivedData/Build/Products/Release/OSRAMacHost.app
           SERVER=production \
           UNSIGNED_APP=.build/hostDerivedData/Build/Products/Release/OSRAMacHost.app \
             ./scripts/build-installer.sh

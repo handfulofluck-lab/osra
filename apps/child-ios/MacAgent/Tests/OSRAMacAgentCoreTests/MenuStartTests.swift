@@ -60,22 +60,24 @@ final class MenuStartTests: XCTestCase {
     }
 
     // Mutant: `kickstart`, which starts whatever is loaded. It is run here first, and must leave the other program.
-    func testTheInstalledFileIsTheOneThatRuns() throws {
+    func testTheInstalledFileIsTheOneThatRuns() async throws {
         try loadTheOtherFile()
         XCTAssertEqual(launchctl("kickstart", "-k", service).status, 0)
         XCTAssertEqual(runningProgram(), Self.other, "the control: the old step doesn't bring the menu back")
 
-        XCTAssertTrue(MenuWatch.Environment.live().start(getuid()))
+        let isStarted = await MenuWatch.Environment.live().start(getuid())
+        XCTAssertTrue(isStarted)
         XCTAssertEqual(runningProgram(), Self.app)
     }
 
     // Mutant: no `enable`, so a menu that was switched off can't be loaded.
-    func testAMenuThatWasSwitchedOffRunsAgain() {
+    func testAMenuThatWasSwitchedOffRunsAgain() async {
         launchctl("bootout", service)
         XCTAssertEqual(launchctl("disable", service).status, 0)
         XCTAssertNotEqual(launchctl("bootstrap", domain, MenuWatch.plist).status, 0, "the control: loading alone is refused")
 
-        XCTAssertTrue(MenuWatch.Environment.live().start(getuid()))
+        let isStarted = await MenuWatch.Environment.live().start(getuid())
+        XCTAssertTrue(isStarted)
         XCTAssertEqual(runningProgram(), Self.app)
     }
 }

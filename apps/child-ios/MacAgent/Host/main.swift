@@ -137,7 +137,7 @@ private final class FilterUpdate: NSObject, OSSystemExtensionRequestDelegate {
 
     func request(_ request: OSSystemExtensionRequest, foundProperties properties: [OSSystemExtensionProperties]) {
         let running = properties.filter { $0.isEnabled && !$0.isUninstalling }
-        guard !running.isEmpty, !running.contains(where: { $0.bundleVersion == version }) else { return }
+        guard let version, !running.isEmpty, !running.contains(where: { $0.bundleVersion == version }) else { return }
         submit(.activationRequest(forExtensionWithIdentifier: extensionIdentifier, queue: .main))
     }
 
