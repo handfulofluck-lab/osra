@@ -99,12 +99,17 @@ class SignUpFormPagesAreNotChats2547Test {
         )
     }
 
-    private fun fire(capture: SocialCapture, packageId: String, root: AccessibilityNodeInfo) {
+    private fun fire(
+        capture: SocialCapture,
+        packageId: String,
+        root: AccessibilityNodeInfo,
+        nowMs: Long = 1_000L,
+    ) {
         val event = Mockito.mock(AccessibilityEvent::class.java)
         Mockito.`when`(event.packageName).thenReturn(packageId)
         Mockito.`when`(event.source).thenReturn(root)
         Mockito.`when`(root.packageName).thenReturn(packageId)
-        capture.onAccessibilityEvent(event, nowMs = 1_000L)
+        capture.onAccessibilityEvent(event, nowMs = nowMs)
     }
 
     /** A form page: title, explanation, one editable field, a button — no list anywhere. */
@@ -203,6 +208,63 @@ class SignUpFormPagesAreNotChats2547Test {
         fire(buildCapture(queue, "telegram"), "org.telegram.messenger", chatPage("org.telegram.messenger", "Alex", listOf("only message")))
 
         assertEquals(listOf("only message"), enqueuedTexts(queue))
+    }
+
+    @Test
+    fun `a chat whose list has only its class name is still captured`() {
+        for (listClass in listOf(
+            "androidx.recyclerview.widget.RecyclerView",
+            "android.widget.ListView",
+            "android.widget.GridView",
+        )) {
+            val packageId = "org.telegram.messenger"
+            val queue = mockQueue()
+            val tree = node(null, "$packageId:id/root", children = listOf(
+                node("Alex", "$packageId:id/title"),
+                node(null, "$packageId:id/list", className = listClass, children = listOf(
+                    node("class-only list evidence", "$packageId:id/row_text"),
+                )),
+                node("", "$packageId:id/compose", className = "android.widget.EditText", editable = true),
+            ))
+            fire(buildCapture(queue, "telegram"), packageId, tree)
+
+            assertEquals(listClass, listOf("class-only list evidence"), enqueuedTexts(queue))
+        }
+    }
+
+    @Test
+    fun `a sign up form inside ScrollView still brings no chat alert`() {
+        val packageId = "org.telegram.messenger"
+        val form = node(null, "$packageId:id/scroll", className = "android.widget.ScrollView", children = listOf(
+            node("Your Phone", "$packageId:id/page_title"),
+            node("+1 555 010 12", "$packageId:id/entry", className = "android.widget.EditText", editable = true),
+            node("Done", "$packageId:id/action"),
+        ))
+        assertFormSilent("telegram", packageId, form)
+    }
+
+    @Test
+    fun `a form followed 100ms later by a chat gives the slot back`() {
+        val packageId = "org.telegram.messenger"
+        val queue = mockQueue()
+        val capture = buildCapture(queue, "telegram")
+        fire(capture, packageId, formPage(
+            packageId,
+            title = "Your Phone",
+            explanation = "Please enter your phone number.",
+            fieldText = "+1 555 010 12",
+            button = "Done",
+        ))
+        assertTrue(enqueueInvocations(queue).isEmpty())
+
+        fire(
+            capture,
+            packageId,
+            chatPage(packageId, "Alex", listOf("message immediately after the form")),
+            nowMs = 1_100L,
+        )
+
+        assertEquals(listOf("message immediately after the form"), enqueuedTexts(queue))
     }
 
     @Test

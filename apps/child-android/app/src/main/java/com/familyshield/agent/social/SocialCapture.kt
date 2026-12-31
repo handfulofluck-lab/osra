@@ -255,12 +255,14 @@ class SocialCapture @Inject constructor(
             if (candidate.packageName?.toString() == pkg) candidate else { candidate.recycle(); null }
         } ?: return
         val dKey = debounceScopeKey(appKey, profileUserId)
-        synchronized(lock) {
-            if (!bypassDebounce && !SocialHeuristics.shouldCapture(lastCaptureAt[dKey], nowMs)) {
+        val previousCaptureAt = synchronized(lock) {
+            val previous = lastCaptureAt[dKey]
+            if (!bypassDebounce && !SocialHeuristics.shouldCapture(previous, nowMs)) {
                 root.recycle()
                 return
             }
             lastCaptureAt[dKey] = nowMs
+            previous
         }
         val texts = ArrayList<ConversationCapturePolicy.VisibleNode>()
         val listEvidence = ListEvidence()
@@ -372,7 +374,18 @@ class SocialCapture @Inject constructor(
                     hasMessageList = listEvidence.sawListStructure,
                     pageFullyRead = !listEvidence.walkIncomplete,
                 )
-            ) return
+            ) {
+                synchronized(lock) {
+                    if (lastCaptureAt[dKey] == nowMs) {
+                        if (previousCaptureAt == null) {
+                            lastCaptureAt.remove(dKey)
+                        } else {
+                            lastCaptureAt[dKey] = previousCaptureAt
+                        }
+                    }
+                }
+                return
+            }
             val (contact, messages) = SocialHeuristics.extractCandidates(
                 texts.mapNotNull { it.text },
                 draftTexts = texts.filter { it.isEditable || it.isFocused }.mapNotNull { it.text },
@@ -534,8 +547,8 @@ class SocialCapture @Inject constructor(
      * #1476 (Kimi Code): the scrollable list's adapter item count, read from its CollectionInfo. The largest
      * scrollable collection on screen is the conversation list; null when none is exposed.
      * #2547: [sawListStructure] is set for any list-like structure (a scrollable container, collection
-     * info, a collection item, or a conversation row) so a page with a text field and no list at all
-     * can be told from a chat whose list cannot be read — in doubt the page counts as a chat.
+     * info, a collection item, a conversation/message row, or a RecyclerView/ListView/GridView class),
+     * so a page with a text field and no list at all can be told from a chat whose list cannot be read.
      * [walkIncomplete] is set when the walk could not see the whole page (the character budget cut it,
      * a child read came back null, or metadata threw): absence is unproven then and no form is concluded.
      */
@@ -587,6 +600,7 @@ class SocialCapture @Inject constructor(
         val collectionInfo = runCatching { node.collectionInfo }.getOrElse { metadataFailed = true; null }
         val collectionItemInfo = runCatching { node.collectionItemInfo }.getOrElse { metadataFailed = true; null }
         val viewId = runCatching { node.viewIdResourceName.orEmpty() }.getOrElse { metadataFailed = true; "" }
+        val className = runCatching { node.className?.toString().orEmpty() }.getOrElse { metadataFailed = true; "" }
         if (metadataFailed) {
             listEvidence.sawListStructure = true
             listEvidence.walkIncomplete = true
@@ -605,11 +619,13 @@ class SocialCapture @Inject constructor(
             }
         } else if (
             collectionInfo != null || collectionItemInfo != null ||
+                className.substringAfterLast('.') in LIST_CLASS_NAMES ||
                 ConversationCapturePolicy.isConversationRow(viewId) || isMessageLikeViewId(viewId)
         ) {
             // #2547: a list that is there but cannot be fully read still counts as a list; in doubt the
             // page is read. Message-shaped rows count too (Codex osra-security#260): a chat with real
             // message rows and a field is a chat even when no scroll/collection metadata is exposed.
+            // RecyclerView/ListView/GridView class evidence survives pending adapter updates (Ahmed).
             listEvidence.sawListStructure = true
         }
         val currentItemIndex = collectionItemInfo?.rowIndex?.takeIf { it >= 0 } ?: listItemIndex
@@ -639,7 +655,7 @@ class SocialCapture @Inject constructor(
                 ConversationCapturePolicy.VisibleNode(
                     text = text,
                     viewIdResourceName = viewId,
-                    className = node.className?.toString().orEmpty(),
+                    className = className,
                     isEditable = node.isEditable,
                     isFocused = node.isFocused,
                     parentViewIdResourceName = parentViewIdResourceName.orEmpty(),
@@ -687,6 +703,7 @@ class SocialCapture @Inject constructor(
         /** Max characters collected from the node tree per accessibility event. */
         const val MAX_CAPTURE_CHARS: Int = 4000
         private const val TRAILING_QUIET_MS = 600L
+        private val LIST_CLASS_NAMES = setOf("RecyclerView", "ListView", "GridView")
         /** #1453: upper bound on trailing deferral so continuous UI churn cannot starve open-chat capture. */
         const val TRAILING_MAX_WAIT_MS: Long = 2000L
 
