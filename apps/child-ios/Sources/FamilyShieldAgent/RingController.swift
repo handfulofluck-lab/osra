@@ -30,6 +30,8 @@ public final class RingController: ObservableObject {
     private var schedulingCommandId: UUID?
     /// Alarms that iOS has been asked for and hasn't answered yet. Such an alarm can still come after a Stop.
     private var openSchedules = 0
+    /// One entry for each `start` that still runs, the newest last. A ring is stored only once iOS has answered.
+    private var beingStarted: [UUID] = []
 
     public init(backend: RingBackend? = nil, store: RingStore = UserDefaultsRingStore(),
                 history: RingHistory = UserDefaultsRingHistory(), reporter: RingAlertReporting? = nil,
@@ -70,6 +72,8 @@ public final class RingController: ObservableObject {
     }
 
     public func start(_ id: UUID) async -> RingCommandError? {
+        beingStarted.append(id)
+        defer { if let call = beingStarted.firstIndex(of: id) { beingStarted.remove(at: call) } }
         await drainReports()
         guard !history.contains(id) else { return nil }
         if let current = state ?? store.load(), current.commandId == id, current.stopSource == nil {
@@ -164,6 +168,13 @@ public final class RingController: ObservableObject {
 
     @discardableResult
     public func stop(_ trigger: RingTrigger, commandId: UUID? = nil) async -> RingCommandError? {
+        // The Parent app names a ring that is just being set. It isn't stored yet, but it must not come any more, and
+        // the next Stop for it has to be answered too. A new ring replaces the one before it, so both are stopped.
+        if trigger == .parentCommand, let newest = beingStarted.last, commandId == newest,
+           (state ?? store.load())?.commandId != newest {
+            history.record(newest)
+            return await stop(trigger)
+        }
         guard let current = state ?? store.load() else {
             if let commandId {
                 // The Parent app names the ring. One that this phone has already ended is asked about again when

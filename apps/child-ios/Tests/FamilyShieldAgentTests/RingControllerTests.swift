@@ -20,6 +20,7 @@ final class FakeRingBackend: RingBackend {
     var scheduledError: Error?
     var scheduleGate: (() async -> Void)?
     var stopGate: (() async -> Void)?
+    var authorizationGate: (() async -> Void)?
     private var continuation: AsyncStream<Set<UUID>>.Continuation?
 
     init(available: Bool = true, authorized: Bool = true) {
@@ -29,6 +30,7 @@ final class FakeRingBackend: RingBackend {
 
     func requestAuthorization() async -> Bool {
         authorizationCalls += 1
+        if let authorizationGate { await authorizationGate() }
         return authorized
     }
 
@@ -1363,6 +1365,80 @@ extension RingControllerTests {
         XCTAssertNil(store.load())
         let after = await controller.stop(.parentCommand)
         XCTAssertNil(after)
+    }
+
+    /// The same Stop as the Parent app sends it, with the ring's number.
+    /// Mutants: refuse the number because the ring isn't stored yet; refuse it again once the ring took itself back.
+    func testAParentsStopNamingTheFirstRingWhileItIsBeingSetWins() async {
+        let controller = controller()
+        var unrelated: RingCommandError?
+        var during: RingCommandError?
+        backend.scheduleGate = { @MainActor [backend, id] in
+            backend?.scheduleGate = nil
+            unrelated = await controller.stop(.parentCommand, commandId: UUID())
+            during = await controller.stop(.parentCommand, commandId: id)
+        }
+        await controller.start(id)
+        XCTAssertEqual(unrelated, .invalidCommand)
+        XCTAssertEqual(during, .stopFailed, "iOS hadn't answered yet")
+        XCTAssertTrue(backend.scheduled.isEmpty)
+        XCTAssertNil(controller.state)
+        XCTAssertNil(store.load())
+        let again = await controller.stop(.parentCommand, commandId: id)
+        XCTAssertNil(again, "the second Stop finds nothing")
+        let stranger = await controller.stop(.parentCommand, commandId: UUID())
+        XCTAssertEqual(stranger, .invalidCommand)
+        let redelivered = await controller.start(id)
+        XCTAssertNil(redelivered)
+        XCTAssertTrue(backend.scheduled.isEmpty, "a ring that was stopped never rings")
+    }
+
+    /// Mutant: a Stop with another number takes the ring back that is being set.
+    func testAStopNamingAnotherRingLeavesTheOneThatIsBeingSet() async {
+        let controller = controller()
+        var unrelated: RingCommandError?
+        backend.scheduleGate = { @MainActor [backend] in
+            backend?.scheduleGate = nil
+            unrelated = await controller.stop(.parentCommand, commandId: UUID())
+        }
+        await controller.start(id)
+        XCTAssertEqual(unrelated, .invalidCommand)
+        XCTAssertEqual(backend.scheduled, [id])
+        XCTAssertEqual(controller.state?.commandId, id)
+        XCTAssertNil(controller.state?.stopSource)
+    }
+
+    /// Mutant: only the ring before it is known, so the new one comes although it was stopped.
+    func testAParentsStopNamingANewRingThatIsReplacingAnOlderOneLeavesNone() async {
+        let newer = UUID()
+        let controller = controller()
+        await controller.start(id)
+        var during: RingCommandError?
+        backend.scheduleGate = { @MainActor [backend] in
+            backend?.scheduleGate = nil
+            during = await controller.stop(.parentCommand, commandId: newer)
+        }
+        await controller.start(newer)
+        XCTAssertEqual(during, .stopFailed)
+        XCTAssertTrue(backend.scheduled.isEmpty)
+        XCTAssertNil(store.load())
+        let again = await controller.stop(.parentCommand, commandId: newer)
+        XCTAssertNil(again)
+    }
+
+    /// While the phone is still asking whether alarms are allowed, nothing has been set, so the first Stop is enough.
+    /// Mutant: a ring counts as being set only once iOS is asked for its alarm.
+    func testAParentsStopNamingARingThatWaitsForPermissionWinsAtOnce() async {
+        let controller = controller()
+        var during: RingCommandError? = .invalidCommand
+        backend.authorizationGate = { @MainActor [backend, id] in
+            backend?.authorizationGate = nil
+            during = await controller.stop(.parentCommand, commandId: id)
+        }
+        await controller.start(id)
+        XCTAssertNil(during)
+        XCTAssertTrue(backend.scheduled.isEmpty)
+        XCTAssertNil(store.load())
     }
 
     /// Mutant: a Stop that a newer ring has overtaken clears that ring too.
