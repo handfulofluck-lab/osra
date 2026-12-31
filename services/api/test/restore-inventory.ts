@@ -148,6 +148,13 @@ export const RESTORE_INVENTORY: Record<string, Answer> = {
     fact: "id source productId storeRefHash storeRefEnc periodRefHash periodStartedAt lastVerifiedAt cause createdAt",
   },
   UnansweredRefund: { safe: { [STORE]: "refundedAt nextTryAt" }, fact: "source storeRefHash periodRefHash firstTriedAt tries" },
+  ServicePause: {
+    safe: { [STORE]: "state pausesAt source storeRefHash", "raised for every family by --after-restore before the server answers": "version" },
+    notCovered: { "the team ended a wrong pause": "excusedRef" },
+    fact: "familyId since warnedAt lastPausedAt",
+  },
+  PauseWarning: { fact: "familyId parentId sentAt" },
+  PauseControl: { safe: { "the job stops again at a mass pause": "stoppedAt releasedAt" }, fact: "id leaseUntil" },
   RefundedPurchase: { safe: { [STORE]: "decidedAt reversed" }, fact: "source storeRefHash createdAt" },
   ReplacedPurchase: { fact: "source storeRefHash familyId createdAt" },
   ActivityEvent: { safe: { [BY_AGE]: "type payload" }, fact: "id childId deviceId ts usageLocalDay" },

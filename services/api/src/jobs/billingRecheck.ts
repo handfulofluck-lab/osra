@@ -20,8 +20,9 @@ import { statusReaderFromEnv } from "../routes/billingApple.js";
  *
  * Refunds that still wait for Google's answer are asked about first, inside the same hourly number (osra-security#230).
  *
- * Asking is off unless `PLAY_RECHECK_ENABLED=true` or `APPLE_RECHECK_ENABLED=true`, each for its own store. The numbers
- * below are limits and need Karim's approval first.
+ * Asking is off unless `PLAY_RECHECK_ENABLED=true` or `APPLE_RECHECK_ENABLED=true`, each for its own store, and Karim
+ * has to agree before either goes on. Karim agreed to the hourly number, 100 for both stores together, on 30 Dec 2026
+ * (osra#617). Changing a number here needs a new agreement.
  */
 const HOUR_MS = 3_600_000;
 const DAY_MS = 24 * HOUR_MS;
@@ -137,6 +138,14 @@ export async function runBillingRecheck(stores: RecheckStores, clock: () => Date
   return run;
 }
 
+/** One question about one purchase, outside the hourly run. Its answer is applied; no answer throws. */
+export async function askAgain(stores: RecheckStores, row: FamilyPurchase, now: Date, log: BillingLog): Promise<void> {
+  const storeRef = openStoreRef(row);
+  if (storeRef === null) throw new Unresolved("reference_unreadable");
+  if (!stores[row.source as keyof RecheckStores]) throw new Unresolved("store_not_asked");
+  await askStore(stores, row, storeRef, now, log);
+}
+
 /** [row] is the row as this job claimed it: the answer counts only while it is still so. */
 async function askStore(stores: RecheckStores, row: FamilyPurchase, storeRef: string, askedAt: Date, log: BillingLog): Promise<void> {
   const at = askedAt.toISOString();
@@ -162,6 +171,17 @@ class Unresolved extends Error {
   }
 }
 
+/** Only the stores whose switch is on, and only where this server can ask. */
+export async function recheckStoresFromEnv(env: NodeJS.ProcessEnv): Promise<RecheckStores> {
+  const stores: RecheckStores = {};
+  if (env.PLAY_RECHECK_ENABLED === "true") {
+    await playFromEnv(logLine).then((play) => { if (play) stores.google_play = play; }, () => logLine("billing.recheck.play_not_ready"));
+  }
+  const reader = env.APPLE_RECHECK_ENABLED === "true" ? statusReaderFromEnv() : null;
+  if (reader) stores.app_store = reader;
+  return stores;
+}
+
 let timer: NodeJS.Timeout | null = null;
 
 export function startBillingRecheckScheduler(env: NodeJS.ProcessEnv = process.env): void {
@@ -171,12 +191,7 @@ export function startBillingRecheckScheduler(env: NodeJS.ProcessEnv = process.en
     try {
       // Also with the switches off, and before asking: an unanswered refund must be known after a day.
       await reportUnansweredRefunds(new Date(), logLine);
-      const stores: RecheckStores = {};
-      if (env.PLAY_RECHECK_ENABLED === "true") {
-        await playFromEnv(logLine).then((play) => { if (play) stores.google_play = play; }, () => logLine("billing.recheck.play_not_ready"));
-      }
-      const reader = env.APPLE_RECHECK_ENABLED === "true" ? statusReaderFromEnv() : null;
-      if (reader) stores.app_store = reader;
+      const stores = await recheckStoresFromEnv(env);
       if (Object.keys(stores).length > 0) await runBillingRecheck(stores);
     } catch (err) {
       console.error("[billing-recheck] run failed", (err as Error).name);
