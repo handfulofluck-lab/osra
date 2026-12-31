@@ -113,6 +113,8 @@ class SetupPicturesInstrumentedTest {
                 if (activity !== first) return
                 outState.putString("typed_pair_server", server.baseUrl)
                 outState.putString("typed_pair_code", "442442")
+                // The pages drawn before left their own step here. With it the phone would sometimes go back to that step.
+                outState.remove("guided_stage")
             }
         }
         app.registerActivityLifecycleCallbacks(typed)
@@ -159,7 +161,9 @@ class SetupPicturesInstrumentedTest {
     }
 
     private fun find(page: String, text: String) = device.wait(Until.findObject(By.pkg(ownPkg).text(text)), EscapeTestSupport.DEFAULT_TIMEOUT_MS)
-        .also { assertNotNull("$page is on the screen (focus: ${EscapeTestSupport.focusSummary(instrumentation)})", it) }!!
+        .also { assertNotNull("$page is on the screen (focus: ${EscapeTestSupport.focusSummary(instrumentation)}, words: ${words()})", it) }!!
+
+    private fun words() = device.findObjects(By.pkg(ownPkg)).mapNotNull { runCatching { it.text }.getOrNull() }.take(12)
 
     private fun takePicture(): Bitmap =
         checkNotNull(instrumentation.uiAutomation.takeScreenshot()) { "Android gave no picture" }.copy(Bitmap.Config.ARGB_8888, false)
