@@ -283,6 +283,18 @@ object MiuiAutostartPolicy {
         evaluation.shouldOfferConfirmation && evaluation.nextStep == NextBatteryStep.OPEN_BATTERY_SAVER
 
     /**
+     * #1636: does a row of the setup list open its step instead of the phone's own page? Only where the step has the
+     * button that is left: "Keep approximate location" ([asksForPreciseLocation]), or the parent's confirmation once
+     * Xiaomi's battery page was opened. [battery] is read for an unfinished battery row only.
+     */
+    internal fun listRowOpensStep(
+        row: OnboardingPolicy.Row,
+        asksForPreciseLocation: Boolean,
+        battery: () -> BatteryStepEvaluation,
+    ): Boolean = asksForPreciseLocation ||
+        (row.grant == OnboardingPolicy.Grant.BATTERY && !row.granted && shouldPromoteConfirmButton(battery()))
+
+    /**
      * #1541: Maps an evaluation to its MIUI UI stage while keeping the #1423 Autostart-first order
      * intact (`OPEN_MIUI_AUTOSTART` -> `OPEN_BATTERY_SAVER` -> promoted one-tap confirm).
      */
