@@ -55,6 +55,7 @@ import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.unit.dp
 import com.familyshield.agent.R
 import com.familyshield.agent.setup.OnboardingPolicy
+import com.familyshield.agent.security.Digits
 import com.familyshield.agent.ui.theme.OsraTheme
 import com.familyshield.agent.ui.theme.OsraTokens
 
@@ -192,7 +193,7 @@ fun SetupPinScreen(
                 label = copy.pinLabel,
                 hint = copy.hint,
                 value = pin,
-                onValueChange = { pin = it.take(maxLength); error = null },
+                onValueChange = { pin = Digits.only(it, maxLength); error = null },
                 refused = error != null,
                 imeAction = ImeAction.Next,
             )
@@ -200,7 +201,7 @@ fun SetupPinScreen(
                 label = copy.repeatLabel,
                 hint = copy.hint,
                 value = repeated,
-                onValueChange = { repeated = it.take(maxLength); error = null },
+                onValueChange = { repeated = Digits.only(it, maxLength); error = null },
                 refused = error != null,
                 imeAction = ImeAction.Done,
                 onDone = save,

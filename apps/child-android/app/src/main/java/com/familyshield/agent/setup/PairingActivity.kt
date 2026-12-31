@@ -18,7 +18,6 @@ import android.os.Build
 import android.os.Bundle
 import android.os.SystemClock
 import android.provider.Settings
-import android.text.InputFilter
 import android.text.InputType
 import android.util.Log
 import android.view.View
@@ -1466,7 +1465,7 @@ class PairingActivity : ComponentActivity() {
                 isEnabled = serverField.editable
             }
             val code = editText(scanned?.code ?: prefillCode, InputType.TYPE_CLASS_NUMBER).apply {
-                filters = arrayOf(InputFilter.LengthFilter(6))
+                Digits.acceptIn(this, InputType.TYPE_CLASS_NUMBER, maxLength = 6)
                 hint = getString(R.string.pair_code_hint)
                 isEnabled = PairingServerFieldPolicy.codeEditable(serverField)
             }
@@ -2085,8 +2084,12 @@ class PairingActivity : ComponentActivity() {
                         c05 -> getString(g.c05ButtonRes)
                         else -> getString(R.string.setup_grant_button, getString(g.titleRes))
                     },
-                    // Only the step has "Keep approximate location", so the list leads there.
-                    onGrant = { if (precise) showPermissionStep(rows, row, firstRun) else requestGrant(g) },
+                    // Only the step has "Keep approximate location" and the parent's battery confirmation on Xiaomi
+                    // (#1636), so the list leads there.
+                    onGrant = {
+                        val opensStep = MiuiAutostartPolicy.listRowOpensStep(row, precise) { MiuiAutostartPolicy.evaluateForDevice(this) }
+                        if (opensStep) showPermissionStep(rows, row, firstRun) else requestGrant(g)
+                    },
                 )
             },
             footerLabel = when {
