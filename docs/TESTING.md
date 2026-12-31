@@ -2211,6 +2211,8 @@ First run on Karim's MacBook and iPhone 13, 11 Nov 2026 (#372). The ids are the 
       button, tap it, and do it again after scrolling back up.
     - **RL12:** an always-open app (#1627), then a Lock and 15 minutes: when the Lock is back, that app still opens. The
       same with Pause internet: that app is blocked again.
+    - **RL13:** Lock and Pause internet, then 15 minutes. When both are back, a parent sends Unlock: the internet stays
+      paused, and Resume internet ends it. Once more without Resume: it ends 24 hours after it began.
 
 ### iPhone ring (#750): KR01 and the §1 escape rows
 

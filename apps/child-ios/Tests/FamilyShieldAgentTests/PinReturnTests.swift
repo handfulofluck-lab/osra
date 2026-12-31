@@ -10,6 +10,9 @@ final class PinReturnTests: XCTestCase {
     private var refusesSchedule = false
     private var refusedSchedule: String?
     private var refusesShield = false
+    private var refusedShield: ShieldSet?
+    private var refusesFreshEnd = false
+    private var freshEnds: [ShieldSet] = []
     private var freshLocks = 0
     private var calendar = Calendar(identifier: .gregorian)
     private let platformParts = PinUnlock.parts
@@ -33,7 +36,12 @@ final class PinReturnTests: XCTestCase {
         PinUnlock.parts = { [unowned self] in shielded[$0] ?? [] }
         PinUnlock.clearWindow = { [unowned self] in shielded[$0] = nil }
         var platform = PinReturn.Platform()
-        platform.end = { [unowned self] in ends[$0] }
+        platform.end = { [unowned self] name in ShieldSet(rawValue: name).map { ends[$0] } ?? schedules[name]?.end }
+        platform.freshEnd = { [unowned self] in
+            guard !refusesFreshEnd else { return false }
+            freshEnds.append($0)
+            return true
+        }
         platform.schedule = { [unowned self] name, from, to in
             guard !refusesSchedule, name != refusedSchedule else { return false }
             schedules[name] = DateInterval(start: from, end: to)
@@ -41,7 +49,7 @@ final class PinReturnTests: XCTestCase {
         }
         platform.unschedule = { [unowned self] names in names.forEach { schedules[$0] = nil } }
         platform.shield = { [unowned self] set, allWeb in
-            guard !refusesShield else { return false }
+            guard !refusesShield, set != refusedShield else { return false }
             shielded[set.rawValue] = allWeb ? [.apps, .websites, .webFilter] : [.apps, .websites]
             return true
         }
@@ -299,6 +307,126 @@ final class PinReturnTests: XCTestCase {
             shielded = [:]
             PinReturn.clear()
         }
+    }
+
+    /// Codex on #2084. Mutant: forget everything on a command for the Lock -> a paused internet that is back has no end.
+    func testACommandForTheLockLeavesAPausedInternetThatIsBackItsEnd() async throws {
+        let internet = "osraReturn.osraPauseInternet"
+        for type in ["unlock", "resume", "lock", "pause"] {
+            for (lockIsBack, callbackComes) in [(true, true), (true, false), (false, true), (false, false)] {
+                let name = "\(type), Lock back \(lockIsBack), callback \(callbackComes)"
+                await openNow(15)
+                let end = try XCTUnwrap(ends[.internet])
+                refusedShield = lockIsBack ? nil : .lock
+                PinReturn.check(clock: nil)
+                XCTAssertEqual(shielded["osraLock"] != nil, lockIsBack, name)
+                XCTAssertNotNil(shielded["osraPauseInternet"], name)
+                refusedShield = nil
+                await drain(type)
+                let isLocked = ["lock", "pause"].contains(type)
+                XCTAssertEqual(shielded["osraLock"] != nil, isLocked, name)
+                XCTAssertEqual(PinReturn.load()?.items.map(\.name), ["osraPauseInternet"], name)
+                XCTAssertEqual(schedules.mapValues(\.end), [internet: end], name)
+                // The end of the old Lock may still be called, and nothing brings that Lock back.
+                XCTAssertTrue(PinReturn.intervalEnded("osraReturn.osraLock", now: end), name)
+                XCTAssertEqual(shielded["osraLock"] != nil, isLocked, name)
+                if callbackComes {
+                    XCTAssertTrue(PinReturn.intervalEnded(internet, now: end), name)
+                } else {
+                    PinReturn.check(now: end, clock: nil)
+                }
+                XCTAssertNil(shielded["osraPauseInternet"], name)
+                XCTAssertEqual(shielded["osraLock"] != nil, isLocked, name)
+                XCTAssertNil(PinReturn.load(), name)
+                XCTAssertTrue(schedules.isEmpty, name)
+                shielded = [:]
+            }
+        }
+    }
+
+    /// Mutant: list only what is noted as back -> the app is stopped right after the shield and its end is lost.
+    func testAPausedInternetThatIsOnButNotNotedKeepsItsEnd() async {
+        await openNow(15)
+        shielded["osraPauseInternet"] = [.apps, .websites, .webFilter]
+        await drain("unlock")
+        XCTAssertEqual(PinReturn.load()?.items.map(\.name), ["osraPauseInternet"])
+        XCTAssertEqual(Array(schedules.keys), ["osraReturn.osraPauseInternet"])
+        PinReturn.check(now: ends[.internet]!, clock: nil)
+        XCTAssertNil(shielded["osraPauseInternet"])
+        XCTAssertNil(PinReturn.load())
+    }
+
+    /// Mutant: keep the old end after a new Pause internet -> it lifts the new one early.
+    func testTheOldEndNeverLiftsANewPausedInternet() async {
+        for first in [nil, "unlock"] {
+            await openNow(15)
+            PinReturn.check(clock: nil)
+            if let first { await drain(first) }
+            await drain("pause_internet")
+            XCTAssertNil(schedules["osraReturn.osraPauseInternet"])
+            XCTAssertTrue(PinReturn.intervalEnded("osraReturn.osraPauseInternet", now: ends[.internet]!))
+            PinReturn.check(now: ends[.internet]!, clock: nil)
+            XCTAssertNotNil(shielded["osraPauseInternet"], first ?? "no command before")
+            shielded = [:]
+            PinReturn.clear()
+        }
+    }
+
+    /// Mutant: look at the ends only when everything is back -> a Lock that iOS refuses holds the internet back too.
+    func testAPausedInternetEndsAlsoWhileTheLockIsRefused() async {
+        await openNow(15)
+        refusedShield = .lock
+        PinReturn.check(clock: nil)
+        XCTAssertNotNil(shielded["osraPauseInternet"])
+        PinReturn.check(now: ends[.internet]!, clock: nil)
+        XCTAssertNil(shielded["osraPauseInternet"])
+    }
+
+    /// Mutant: only a new Lock for a time nobody can read -> a paused internet that is back has no end.
+    func testAPausedInternetGetsAnEndWhenTheTimeCannotBeRead() {
+        let paused: ShieldParts = [.apps, .websites, .webFilter]
+        let ways: [(String, () -> Void)] = [("check", { PinReturn.check() }), ("unlock", { PinReturn.parentUnlocked() }),
+                                            ("lock", { PinReturn.parentLocked() })]
+        for (name, act) in ways {
+            for refused in [false, true] {
+                shielded["osraPauseInternet"] = paused
+                freshEnds = []
+                refusesFreshEnd = refused
+                defaults.set(Data("?".utf8), forKey: "pin.return")
+                act()
+                XCTAssertEqual(freshEnds, refused ? [] : [.internet], name)
+                XCTAssertEqual(shielded["osraPauseInternet"], refused ? nil : paused, name)
+                XCTAssertNil(defaults.data(forKey: "pin.return"), name)
+            }
+        }
+        shielded["osraPauseInternet"] = paused
+        freshEnds = []
+        refusesFreshEnd = false
+        PinReturn.parentUnlocked()
+        XCTAssertTrue(freshEnds.isEmpty, "without a PIN time it has its own 24 hours")
+    }
+
+    /// Ahmed on #2084. Mutant: lift on every call -> the end of a replaced schedule opens a Lock that is back.
+    func testAnEndThatIOSReportsTooEarlyLeavesTheLockOn() async {
+        let lockReturn = "osraReturn.osraLock"
+        lock(until: at(6, 12))
+        await open(15, at: at(5, 16))
+        check(at(5, 16, 15), clock(15))
+        let planned = schedules
+        XCTAssertTrue(PinReturn.intervalEnded(lockReturn, now: at(5, 17), clock: clock(60), calendar: calendar))
+        XCTAssertNotNil(shielded["osraLock"])
+        XCTAssertEqual(schedules, planned, "a schedule that is right is not replaced")
+        // After a flight the same wall clock time is another moment.
+        schedules[lockReturn] = DateInterval(start: at(5, 16, 15), end: at(6, 9))
+        XCTAssertTrue(PinReturn.intervalEnded(lockReturn, now: at(6, 9), clock: clock(1020), calendar: calendar))
+        XCTAssertNotNil(shielded["osraLock"])
+        XCTAssertEqual(schedules, [lockReturn: DateInterval(start: at(6, 9), end: at(6, 12))])
+        // Without a schedule nothing would lift it.
+        schedules[lockReturn] = nil
+        refusesSchedule = true
+        XCTAssertTrue(PinReturn.intervalEnded(lockReturn, now: at(6, 10), clock: clock(1080), calendar: calendar))
+        XCTAssertNil(shielded["osraLock"])
+        XCTAssertNil(PinReturn.load())
     }
 
     func testTheBedtimeFollowsTheParentsLastWord() async {
