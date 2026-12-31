@@ -35,7 +35,7 @@ public final class RingController: ObservableObject {
     private var newestStart: (call: Int, id: UUID)?
     private var startCalls = 0
     /// A Stop for `ring`, which was just being set, that iOS refused for the ring before it. The same Stop asked again
-    /// still means that one.
+    /// still means that one, as long as no newer ring is being set.
     private var unfinishedStop: (ring: UUID, before: UUID)?
 
     public init(backend: RingBackend? = nil, store: RingStore = UserDefaultsRingStore(),
@@ -197,7 +197,7 @@ public final class RingController: ObservableObject {
         }
         if let commandId, commandId != current.commandId {
             if let unfinishedStop, trigger == .parentCommand, unfinishedStop == (commandId, current.commandId),
-               current.stopSource == nil {
+               current.stopSource == nil, newestStart == nil {
                 return await stop(trigger)
             }
             // Nothing is on: only the news about another ring still waits to be sent. As above, look again.

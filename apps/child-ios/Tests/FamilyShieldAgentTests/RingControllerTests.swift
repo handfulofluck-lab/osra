@@ -1592,6 +1592,31 @@ extension RingControllerTests {
         XCTAssertEqual(backend.scheduled, [later])
     }
 
+    /// X was stopped while it was being set, and iOS refused to stop the ring before it. Then a third ring is being set.
+    /// Mutant: the second Stop for X ends the third ring too, although nobody named it.
+    func testAStopAskedAgainLeavesANewerRingThatIsBeingSet() async {
+        let refused = UUID(), newest = UUID()
+        let controller = controller()
+        await controller.start(id)
+        await waitForAReport { [backend] in
+            backend?.stopError = TransportFailure()
+            await controller.stop(.parentCommand, commandId: refused)
+        }
+        await controller.start(refused)
+        backend.stopError = nil
+        var during: RingCommandError?
+        backend.authorizationGate = { @MainActor [backend] in
+            backend?.authorizationGate = nil
+            during = await controller.stop(.parentCommand, commandId: refused)
+        }
+        await controller.start(newest)
+        XCTAssertEqual(during, .invalidCommand)
+        XCTAssertFalse(history.contains(newest))
+        XCTAssertEqual(backend.scheduled, [newest])
+        XCTAssertEqual(controller.state?.commandId, newest)
+        XCTAssertNil(controller.state?.stopSource)
+    }
+
     /// Mutant: only a Stop with a number ends the ring that iOS refused to stop.
     func testAParentsStopWithoutANumberStillEndsTheRingThatIOSRefusedToStop() async {
         let newer = UUID()
