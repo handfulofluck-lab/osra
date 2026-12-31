@@ -59,15 +59,25 @@ class _SetupChildScreenState extends ConsumerState<SetupChildScreen> {
 
   /// #1290 (Codex on #1672): a child that already existed keeps its rules, so it goes straight to
   /// pairing. Only a child created on this phone whose routine step was left unfinished returns to it.
+  ///
+  /// The first tap counts: until the next page is open, neither another tap nor another child is taken.
   Future<void> _continueWithExisting(String childId) async {
-    final owed = await isSetupRoutineOwed(childId);
-    if (!mounted) return;
-    if (owed) {
-      await ref.read(onboardingProvider.notifier).childAdded(childId);
-      if (mounted) context.go('/setup/routine');
-    } else {
-      await ref.read(onboardingProvider.notifier).existingChildChosen(childId);
-      if (mounted) context.go('/setup/pair');
+    if (_busy) return;
+    setState(() => _busy = true);
+    var leaving = false;
+    try {
+      final owed = await isSetupRoutineOwed(childId);
+      if (!mounted) return;
+      if (owed) {
+        await ref.read(onboardingProvider.notifier).childAdded(childId);
+      } else {
+        await ref.read(onboardingProvider.notifier).existingChildChosen(childId);
+      }
+      if (!mounted) return;
+      leaving = true;
+      context.go(owed ? '/setup/routine' : '/setup/pair');
+    } finally {
+      if (mounted && !leaving) setState(() => _busy = false);
     }
   }
 
@@ -249,7 +259,9 @@ class _SetupChildScreenState extends ConsumerState<SetupChildScreen> {
           const SizedBox(height: AppSpace.sm),
           RadioGroup<String>(
             groupValue: picked?.id,
-            onChanged: (id) => setState(() => _pickedChildId = id),
+            onChanged: (id) {
+              if (!_busy) setState(() => _pickedChildId = id);
+            },
             child: Column(
               children: [
                 for (final child in children)
@@ -277,7 +289,7 @@ class _SetupChildScreenState extends ConsumerState<SetupChildScreen> {
         const SizedBox(height: AppSpace.lg),
         FilledButton.icon(
           key: const ValueKey('onboardingExistingContinue'),
-          onPressed: picked == null ? null : () => _continueWithExisting(picked.id),
+          onPressed: picked == null || _busy ? null : () => _continueWithExisting(picked.id),
           icon: const Icon(Icons.arrow_forward),
           label: Text(l10n.continueLabel),
         ),

@@ -23,6 +23,7 @@ import 'package:familyshield_parent/features/onboarding/welcome_screen.dart';
 import 'package:familyshield_parent/features/pairing/pair_qr_screen.dart';
 import 'package:familyshield_parent/providers/auth_provider.dart';
 import 'package:familyshield_parent/providers/onboarding_provider.dart';
+import 'package:familyshield_parent/providers/pairing_session_provider.dart';
 import 'package:familyshield_parent/providers/server_provider.dart';
 import 'package:familyshield_parent/push/push_registration.dart';
 
@@ -442,6 +443,148 @@ void main() {
         tester.widget<FilledButton>(find.byKey(const ValueKey('onboardingExistingContinue'))).onPressed,
         isNotNull,
       );
+      await unmount(tester);
+    });
+
+    Future<void> startSetup(String step, {String? childId}) async {
+      SharedPreferences.setMockInitialValues({
+        kOnboardingCompleteKey: false,
+        kOnboardingStepKey: step,
+        if (childId != null) kOnboardingChildIdKey: childId,
+        kServerUrlKey: 'http://testserver',
+      });
+      await restoreMarkedSession();
+    }
+
+    testWidgets('the chosen child was removed meanwhile: the only child left is asked for, never taken', (tester) async {
+      await startSetup('pair', childId: 'child-2');
+      final api = FakeApiClient(onboardingRoutes(children: [childJson('child-1', 'Alex')], devices: []));
+      await pumpApp(tester, api);
+      await flush(tester);
+      await waitFor(tester, find.byKey(const ValueKey('onboardingExistingContinue')));
+      await flush(tester);
+
+      expect(currentPath(), '/setup/child');
+      expect(api.calls('POST', '/v1/devices/pair'), isEmpty);
+
+      // The parent sees who is left and continues with that child: now it is a choice.
+      await tester.tap(find.byKey(const ValueKey('onboardingExistingContinue')));
+      await flush(tester);
+      await waitFor(tester, find.byType(PairingQrScreen));
+      await flush(tester);
+      expect((api.calls('POST', '/v1/devices/pair').single.data as Map)['childId'], 'child-1');
+      await unmount(tester);
+    });
+
+    testWidgets('an only child that nobody had to choose gets the code, without going back to the routine',
+        (tester) async {
+      await startSetup('pair');
+      final api = FakeApiClient(onboardingRoutes(children: [childJson('child-1', 'Alex')], devices: []));
+      await pumpApp(tester, api);
+      await flush(tester);
+      await waitFor(tester, find.byType(PairingQrScreen));
+      await flush(tester);
+
+      expect(currentPath(), '/setup/pair');
+      expect((api.calls('POST', '/v1/devices/pair').single.data as Map)['childId'], 'child-1');
+      expect((await SharedPreferences.getInstance()).getString(kOnboardingChildIdKey), 'child-1');
+      await unmount(tester);
+    });
+
+    testWidgets('quick taps: the first Continue counts, a second child or tap is not taken any more', (tester) async {
+      await startSetup('add_child');
+      final api = FakeApiClient(onboardingRoutes(
+        children: [childJson('child-1', 'Alex'), childJson('child-2', 'Sara')],
+        devices: [],
+      ));
+      await pumpApp(tester, api);
+      await flush(tester);
+      await waitFor(tester, find.byKey(const ValueKey('onboardingExistingChild-child-1')));
+      RadioGroup<String> group() => tester.widget(find.byType(RadioGroup<String>));
+      FilledButton go() => tester.widget(find.byKey(const ValueKey('onboardingExistingContinue')));
+      group().onChanged('child-1');
+      await tester.pump();
+      // The same frame's buttons, as with two fingers: the page has not been drawn again in between.
+      final first = go().onPressed!;
+      first();
+      group().onChanged('child-2');
+      first();
+      await tester.pump();
+      if (find.byType(RadioGroup<String>).evaluate().isNotEmpty) {
+        expect(group().groupValue, 'child-1');
+        expect(go().onPressed, isNull);
+      }
+      await flush(tester);
+      await waitFor(tester, find.byType(PairingQrScreen));
+      await flush(tester);
+
+      expect((await SharedPreferences.getInstance()).getString(kOnboardingChildIdKey), 'child-1');
+      expect((api.calls('POST', '/v1/devices/pair').single.data as Map)['childId'], 'child-1');
+      await unmount(tester);
+    });
+
+    testWidgets('another child on the open pairing page gets a code of its own', (tester) async {
+      await startSetup('pair', childId: 'child-1');
+      final api = FakeApiClient(onboardingRoutes(
+        children: [childJson('child-1', 'Alex'), childJson('child-2', 'Sara')],
+        devices: [],
+      ));
+      await pumpApp(tester, api);
+      await flush(tester);
+      await waitFor(tester, find.byType(PairingQrScreen));
+      await flush(tester);
+      final container = ProviderScope.containerOf(tester.element(find.byType(SetupPairScreen)));
+      unawaited(container.read(onboardingProvider.notifier).existingChildChosen('child-2'));
+      await flush(tester);
+
+      final page = tester.widget<PairingQrScreen>(find.byType(PairingQrScreen));
+      expect((page.childId, page.childName), ('child-2', 'Sara'));
+      expect((api.calls('POST', '/v1/devices/pair').last.data as Map)['childId'], 'child-2');
+      expect(container.read(activePairingSessionProvider)?.childId, 'child-2');
+      await unmount(tester);
+    });
+
+    testWidgets('back on the child page the children are read again', (tester) async {
+      await startSetup('add_child');
+      final children = [childJson('child-1', 'Alex'), childJson('child-2', 'Sara')];
+      final api = FakeApiClient(onboardingRoutes(children: children, devices: []));
+      await pumpApp(tester, api);
+      await flush(tester);
+      final second = find.byKey(const ValueKey('onboardingExistingChild-child-2'));
+      final third = find.byKey(const ValueKey('onboardingExistingChild-child-3'));
+      final go = find.byKey(const ValueKey('onboardingExistingContinue'));
+      await waitFor(tester, second);
+      await scrollTo(tester, second);
+      await tester.tap(second);
+      await tester.pump();
+      // The other parent removes Sara and adds Omar while this page is open.
+      children
+        ..removeLast()
+        ..add(childJson('child-3', 'Omar'));
+      await scrollTo(tester, go);
+      await tester.tap(go);
+      await flush(tester);
+      await waitFor(tester, third);
+      await flush(tester);
+
+      expect(currentPath(), '/setup/child');
+      expect(second, findsNothing);
+      expect(tester.widget<FilledButton>(go).onPressed, isNull);
+      expect(api.calls('POST', '/v1/devices/pair'), isEmpty);
+
+      // The same with the Back arrow of the pairing page.
+      await scrollTo(tester, third);
+      await tester.tap(third);
+      await tester.pump();
+      await scrollTo(tester, go);
+      await tester.tap(go);
+      await flush(tester);
+      await waitFor(tester, find.byType(PairingQrScreen));
+      children.add(childJson('child-4', 'Lina'));
+      await tester.binding.handlePopRoute();
+      await flush(tester);
+      await waitFor(tester, find.byKey(const ValueKey('onboardingExistingChild-child-4')));
+      expect(tester.widget<RadioGroup<String>>(find.byType(RadioGroup<String>)).groupValue, 'child-3');
       await unmount(tester);
     });
 
