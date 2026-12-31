@@ -143,7 +143,7 @@ class MiuiBatteryGuide1541Test {
         assertTrue("Scroll to osra must occur before tapping osra", scrollStepIdx < tapOsraIdx)
         assertTrue(
             "Final battery guide step must guide parent to tap the Done button",
-            batteryBlock.contains("btn: 'Done, No restrictions is chosen' }, 'Back in OSRA, tap the Done button.'],"),
+            batteryBlock.contains("btn: 'Done, \"No restrictions\" is chosen' }, 'Back in OSRA, tap the Done button.'],"),
         )
 
         // #1556 UI/UX Bureau: each caption plays with its own screen, and No restrictions is shown selected.
