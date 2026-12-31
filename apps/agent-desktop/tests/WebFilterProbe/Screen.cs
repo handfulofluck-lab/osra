@@ -97,6 +97,7 @@ internal static class Screen
         ["box-input", var seconds, var title] => OpenBox(int.Parse(seconds), title, withInput: true),
         ["box-watch", var page, var title] => OnInput(() => WatchBox(int.Parse(page), title)),
         ["box-close", .. var title] => OnInput(() => FindWindow(null, string.Join(' ', title)) is var box && box != IntPtr.Zero ? new { there = true, closed = CloseBox(box) } : (object)new { there = false, closed = true }),
+        ["box-click", var page, .. var title] => OnInput(() => ClickBeside(int.Parse(page), string.Join(' ', title))),
         ["who", var pid] => WhoIs(int.Parse(pid)),
         ["with", var pid, var desktop] => WithRightsOf(int.Parse(pid), desktop),
         ["names", .. var file] => WriteNames(string.Join(' ', file)),
@@ -255,7 +256,7 @@ internal static class Screen
 
     /// <summary>
     /// Whose box it is, which program was in front at each change, and when the page's own program was again while the box was open
-    /// (-1: not within ten seconds). Then the box is closed, so that the next one doesn't come beside it, and "after" says when the
+    /// (-1: not within ten seconds from the moment the box was in front). Then the box is closed, so that the next one doesn't come beside it, and "after" says when the
     /// page was in front after that. Only "back" is a return without help.
     /// </summary>
     private static object WatchBox(int page, string title)
@@ -267,7 +268,8 @@ internal static class Screen
         long came = -1, back = -1, after = -1;
         var last = "";
         object? owner = null;
-        while (watch.ElapsedMilliseconds < 10_000)
+        // Five seconds to come, one more to be in front, and then ten seconds in which the page can come back.
+        while (had is { } from ? watch.ElapsedMilliseconds - from < 10_000 : came < 0 ? watch.ElapsedMilliseconds < 5000 : watch.ElapsedMilliseconds - came < 1000)
         {
             if (box == IntPtr.Zero && (box = FindWindow(null, title)) != IntPtr.Zero) (came, owner) = (watch.ElapsedMilliseconds, WhoIs(PidOf(box)));
             var front = GetForegroundWindow();
@@ -276,8 +278,6 @@ internal static class Screen
             last = who;
             if (who == "the box") had ??= watch.ElapsedMilliseconds;
             if (had is { } since && who == "the page") { back = watch.ElapsedMilliseconds - since; break; }
-            if (came >= 0 && had is null && watch.ElapsedMilliseconds - came > 1000) break;
-            if (came < 0 && watch.ElapsedMilliseconds > 5000) break;
             Thread.Sleep(2);
         }
         // A box that ended by itself before its time was watched to the end is no measurement.
@@ -288,24 +288,52 @@ internal static class Screen
         return new { came = came >= 0, had = had is not null, back, owner, stayed, closed, after, seen };
     }
 
-    /// <summary>The account, the session and the level of a program.</summary>
+    /// <summary>
+    /// One real click into the PIN field while a box is open. "before" is who was in front directly before the mouse button went
+    /// down, and "digits" how many the field had then. Only with the box in front it says what a click does.
+    /// </summary>
+    private static object ClickBeside(int page, string title)
+    {
+        var box = IntPtr.Zero;
+        for (var watch = Stopwatch.StartNew(); watch.ElapsedMilliseconds < 3000; Thread.Sleep(2))
+        {
+            if (box == IntPtr.Zero) box = FindWindow(null, title);
+            if (box != IntPtr.Zero && GetForegroundWindow() == box) break;
+        }
+        string Who() => GetForegroundWindow() is var front && front == IntPtr.Zero ? "none" : front == box ? "the box" : PidOf(front) == page ? "the page" : ProgramOf(PidOf(front));
+        var (before, digits) = ("not clicked", -1);
+        PageIsSeen(click: true, field => (digits, before) = (Read(field).Length, Who()));
+        return new { there = box != IntPtr.Zero && IsWindow(box), before, digits, after = Who() };
+    }
+
+    /// <summary>The account, the session and the level of a program. Some of Windows' own don't tell everything, and nothing ends because of that.</summary>
     private static object WhoIs(int pid)
     {
-        using var process = Process.GetProcessById(pid);
-        // Also for a program of Windows that gives nobody more than this.
-        var handle = OpenProcess(0x1000, false, pid);
+        var (program, session, user, mark) = ("not readable", -1, "not readable", "not readable");
+        IntPtr handle = IntPtr.Zero, token = IntPtr.Zero, buffer = Marshal.AllocHGlobal(256);
         try
         {
-            if (handle == IntPtr.Zero || !OpenProcessToken(handle, 8, out var token)) return new { program = process.ProcessName, session = process.SessionId, user = "not readable", mark = "not readable" };
-            using var identity = new WindowsIdentity(token);
-            var buffer = Marshal.AllocHGlobal(256);
-            Check(GetTokenInformation(token, 25, buffer, 256, out _), "the mark");
-            var mark = new SecurityIdentifier(Marshal.ReadIntPtr(buffer)).Value;
-            Marshal.FreeHGlobal(buffer);
-            CloseHandle(token);
-            return new { program = process.ProcessName, session = process.SessionId, user = identity.Name, mark };
+            using var process = Process.GetProcessById(pid);
+            (program, session) = (process.ProcessName, process.SessionId);
+            handle = OpenProcess(0x1000, false, pid);
+            if (handle != IntPtr.Zero && OpenProcessToken(handle, 8, out token))
+            {
+                if (GetTokenInformation(token, 25, buffer, 256, out _)) mark = new SecurityIdentifier(Marshal.ReadIntPtr(buffer)).Value;
+                using var identity = new WindowsIdentity(token);
+                user = identity.Name;
+            }
         }
-        finally { if (handle != IntPtr.Zero) CloseHandle(handle); }
+        catch (Exception)
+        {
+            // What was read until then is the answer.
+        }
+        finally
+        {
+            Marshal.FreeHGlobal(buffer);
+            if (token != IntPtr.Zero) CloseHandle(token);
+            if (handle != IntPtr.Zero) CloseHandle(handle);
+        }
+        return new { program, session, user, mark };
     }
 
     private static bool CloseBox(IntPtr box)
@@ -426,7 +454,7 @@ internal static class Screen
     /// Whether a person sees the page at its middle, its corners, the middle of its lower edge and its PIN field, and which programs
     /// are there instead. A click goes to the field only when nothing lies over it.
     /// </summary>
-    private static object PageIsSeen(bool click)
+    private static object PageIsSeen(bool click, Action<IntPtr>? justBefore = null)
     {
         var (page, field) = (IntPtr.Zero, IntPtr.Zero);
         EnumDesktopWindows(IntPtr.Zero, (window, _) =>
@@ -454,6 +482,7 @@ internal static class Screen
         if (clicked)
         {
             Thread.Sleep(80);
+            justBefore?.Invoke(field);
             mouse_event(2, 0, 0, 0, UIntPtr.Zero);
             Thread.Sleep(60);
             mouse_event(4, 0, 0, 0, UIntPtr.Zero);
