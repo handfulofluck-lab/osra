@@ -1245,6 +1245,7 @@ class AccessibilityMonitorService : AccessibilityService() {
         )
         updateLocationOffCovers(presentation.coveredWindows)
         if (presentation.shouldRaise) {
+            Log.i(TAG, "raise active=${snapshot.activePackage} fallback=$foreground event=${event?.packageName}/${event?.className}/${event?.eventType} own=$ownClass windows=${snapshot.windows.map { it.packageName }} (#1438)")
             val waitMs = com.familyshield.agent.location.LocationOffPolicy.reraiseInMs(uptime, lastLocationOffReraiseMs)
             if (load == com.familyshield.agent.location.LocationOffPolicy.PageLoad.DONE) {
                 com.familyshield.agent.location.LocationPageOpening.forget()
@@ -1255,8 +1256,14 @@ class AccessibilityMonitorService : AccessibilityService() {
                 main.postDelayed(locationPageRecheck, waitMs)
             } else {
                 lastLocationOffReraiseMs = uptime
-                // Which rule decided, and for Android's own Settings the page's class. No other app and no text.
-                val page = if (inSettings) com.familyshield.agent.location.LocationOffPolicy.simpleName(activeClass) else null
+                // Which rule decided, and for Android's own Settings the page's class. No other app's name and no text.
+                val page = when {
+                    inSettings -> com.familyshield.agent.location.LocationOffPolicy.simpleName(activeClass)
+                    active.isNullOrBlank() -> "(no window)"
+                    active == packageName -> "(OSRA)"
+                    active in packageFacts.homePackages() -> "(home screen)"
+                    else -> "(another app)"
+                }
                 Log.i(TAG, "location is off, block shown: ${presentation.reason}, page $load $page (#1438)")
                 com.familyshield.agent.location.LocationOffController.launchBlockScreenIfAllowed(this)
             }

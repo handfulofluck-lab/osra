@@ -194,6 +194,7 @@ class LocationPageOpens1438Test {
             val tap = 100_000L * (step + 1) + 10L * openedLater
             LocationPageOpening.opened(tap)
             event(right, tap + 200L)
+            event(stopover, tap + 150L)
             assertEquals(null, shownAt(tap + 250L))
             event(window, tap + openedLater)
             for (now in listOf(tap + openedLater + 1L, tap + 60_000L)) assertEquals("$window $now", RaiseReason.SETTINGS_OTHER_CLASS, shownAt(now))
@@ -255,7 +256,7 @@ class LocationPageOpens1438Test {
         event(stopover, 1_200L)
         for (now in listOf(1_400L, 5_000L)) assertEquals("$now", RaiseReason.SETTINGS_OTHER_CLASS, shownAt(now, samsung))
         event(stopover, 1_250L, samsung)
-        assertEquals(RaiseReason.SETTINGS_OTHER_CLASS, shownAt(5_000L, samsung))
+        for (pkg in listOf(samsung, settings)) assertEquals(pkg, RaiseReason.SETTINGS_OTHER_CLASS, shownAt(5_000L, pkg))
         assertEquals(RaiseReason.SECOND_WINDOW, shown(own, ourPage, PageLoad.CONTENT_UNKNOWN, others = listOf(window(samsung)), named = right))
     }
 

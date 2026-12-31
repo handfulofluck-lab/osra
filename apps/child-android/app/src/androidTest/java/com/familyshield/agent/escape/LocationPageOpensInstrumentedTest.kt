@@ -95,17 +95,6 @@ class LocationPageOpensInstrumentedTest {
                 .text(Pattern.compile(Pattern.quote(targetContext.getString(R.string.location_off_open_settings)), Pattern.CASE_INSENSITIVE))
             checkNotNull(device.wait(Until.findObject(button), EscapeTestSupport.DEFAULT_TIMEOUT_MS)) { "No button; ${front()}" }.click()
             must("Round $round: our page must leave", waitFor { !LocationOffBlockActivity.isShowing })
-            for (after in listOf(1_000L, 2_000L, 4_000L)) {
-                SystemClock.sleep(after)
-                val dump = EscapeTestSupport.runShell(instrumentation, "dumpsys activity activities").lineSequence()
-                    .filter { "ResumedActivity" in it || "* Hist" in it }.map { it.trim() }.toList()
-                android.util.Log.i("AccessibilityMonitor", "look +$after focus=${focus()} (#1438)")
-                dump.forEach { android.util.Log.i("AccessibilityMonitor", "look $it (#1438)") }
-                val auto = instrumentation.getUiAutomation(android.app.UiAutomation.FLAG_DONT_SUPPRESS_ACCESSIBILITY_SERVICES)
-                auto.windows.forEach { w -> android.util.Log.i("AccessibilityMonitor", "look window active=${w.isActive} type=${w.type} title=${w.title} pkg=${w.root?.packageName} (#1438)") }
-                val texts = device.findObjects(By.pkg(SETTINGS).text(Pattern.compile(".+"))).take(14).map { runCatching { it.text }.getOrNull() }
-                android.util.Log.i("AccessibilityMonitor", "look texts=$texts (#1438)")
-            }
             // Longer than the time a page has to open, so the last look is in it.
             val until = SystemClock.elapsedRealtime() + LocationPageOpening.LOAD_MS + 2_000L
             while (SystemClock.elapsedRealtime() < until) {
@@ -119,6 +108,18 @@ class LocationPageOpensInstrumentedTest {
         }
         EscapeTestSupport.awaitActivityDestroyed(app, LocationOffBlockActivity::class.java) { setLocation(on = true) }
     }
+
+    @Test fun again01() = ourButtonOpensTheLocationPageAndNoOtherPageOfSettings()
+    @Test fun again02() = ourButtonOpensTheLocationPageAndNoOtherPageOfSettings()
+    @Test fun again03() = ourButtonOpensTheLocationPageAndNoOtherPageOfSettings()
+    @Test fun again04() = ourButtonOpensTheLocationPageAndNoOtherPageOfSettings()
+    @Test fun again05() = ourButtonOpensTheLocationPageAndNoOtherPageOfSettings()
+    @Test fun again06() = ourButtonOpensTheLocationPageAndNoOtherPageOfSettings()
+    @Test fun again07() = ourButtonOpensTheLocationPageAndNoOtherPageOfSettings()
+    @Test fun again08() = ourButtonOpensTheLocationPageAndNoOtherPageOfSettings()
+    @Test fun again09() = ourButtonOpensTheLocationPageAndNoOtherPageOfSettings()
+    @Test fun again10() = ourButtonOpensTheLocationPageAndNoOtherPageOfSettings()
+    @Test fun again11() = ourButtonOpensTheLocationPageAndNoOtherPageOfSettings()
 
     /** Looks at the phone only when it failed, so that the look doesn't take the time that is measured. */
     private fun must(what: String, holds: Boolean) {
