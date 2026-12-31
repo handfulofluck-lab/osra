@@ -136,7 +136,6 @@ class SosActivity : ComponentActivity() {
      */
     private fun returnToLockIfActive() {
         val storedManual = LockState.mode(this)
-        val settling = com.familyshield.agent.enforcement.LockRebindSettleGate.isSettling()
         val ruleMode = runCatching {
             val ep = EntryPointAccessors.fromApplication(applicationContext, WorkerEntryPoint::class.java)
             BedtimeLockOverrideStore.ruleModeWithoutManualLock(
@@ -146,12 +145,17 @@ class SosActivity : ComponentActivity() {
                 consent = ep.consentState(),
             )
         }.getOrDefault(storedManual)
-        // #2610 repair (lead 8253704305 point 1 audit): the SOS return is one more place that can start the Lock
-        // from the stored mode. It asks the same one gate: during a settle the parent's lifted Lock is held back
-        // and what still holds without it (bedtime) is returned at once; outside a settle, as today.
-        val manual = com.familyshield.agent.enforcement.LockRebindSettlePolicy.raiseMode(storedManual, ruleMode, settling)
-            ?: LockState.MODE_NONE
-        val bedtime = if (settling) ruleMode else runCatching {
+        val identity = com.familyshield.agent.enforcement.LockRebindSettlePolicy.identity(
+            storedManual, LockState.sinceMs(this), LockState.issuedAtMs(this),
+        )
+        val target = com.familyshield.agent.enforcement.LockRebindSettleGate.currentTargetIdentity()
+        // #2610 repair (Ahmed 8254373633): the SOS return compares identities exactly as the page does — only the
+        // Lock the running settle is about is held back; a newer Lock stored during the wait is returned at once.
+        val heldBack = com.familyshield.agent.enforcement.LockScreenPolicy.heldBackDisplayMode(
+            storedManual, identity, target, ruleMode,
+        )
+        val manual = heldBack ?: storedManual
+        val bedtime = if (heldBack != null) ruleMode else runCatching {
             val ep = EntryPointAccessors.fromApplication(applicationContext, WorkerEntryPoint::class.java)
             BedtimeLockOverrideStore.resolveEffectiveMode(
                 context = this,

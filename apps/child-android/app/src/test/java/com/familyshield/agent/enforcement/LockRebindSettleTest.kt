@@ -1,6 +1,7 @@
 package com.familyshield.agent.enforcement
 
 import com.familyshield.agent.commands.LockActivity
+import com.familyshield.agent.commands.LockSosReturnPolicy
 import com.familyshield.agent.network.dto.RuleSetDto
 import com.familyshield.agent.network.dto.ScreenTimeRuleDto
 import java.io.File
@@ -782,6 +783,33 @@ class LockRebindSettleTest {
         assertEquals("an Unlock inside bedtime leaves nothing on screen", LockScreenPolicy.Decision.Finish, LockScreenPolicy.resolve(LockState.MODE_NONE, LockActivity.MODE_BEDTIME))
     }
 
+    @Test
+    fun `SOS return during the wait - a newer Lock is back at once, the settling Lock is held back`() {
+        // A newer Lock stored during the wait (identity differs from the settling one): not held back, returned at once.
+        val newerIdentity = LockRebindSettlePolicy.identity(LockActivity.MODE_LOCKED, 6, 9)
+        val heldNewer = LockScreenPolicy.heldBackDisplayMode(LockActivity.MODE_LOCKED, newerIdentity, "5:7", LockActivity.MODE_BEDTIME)
+        assertNull("a newer Lock is not held back", heldNewer)
+        assertEquals(
+            "the newer Lock is returned at once",
+            LockActivity.MODE_LOCKED,
+            LockSosReturnPolicy.returnModeFor(manualMode = heldNewer ?: LockActivity.MODE_LOCKED, bedtimeEffectiveMode = LockActivity.MODE_BEDTIME),
+        )
+        // The Lock the wait is about (same identity): held back -> only bedtime if it holds, otherwise nothing.
+        val settlingIdentity = LockRebindSettlePolicy.identity(LockActivity.MODE_LOCKED, 5, 7)
+        val heldSettling = LockScreenPolicy.heldBackDisplayMode(LockActivity.MODE_LOCKED, settlingIdentity, "5:7", LockState.MODE_NONE)
+        assertEquals(LockState.MODE_NONE, heldSettling)
+        assertNull(
+            "the settling Lock is held back; nothing is returned",
+            LockSosReturnPolicy.returnModeFor(manualMode = heldSettling ?: LockActivity.MODE_LOCKED, bedtimeEffectiveMode = LockState.MODE_NONE),
+        )
+        val heldBedtime = LockScreenPolicy.heldBackDisplayMode(LockActivity.MODE_LOCKED, settlingIdentity, "5:7", LockActivity.MODE_BEDTIME)
+        assertEquals("bedtime still holds without the parent's Lock", LockActivity.MODE_BEDTIME, heldBedtime)
+        assertEquals(
+            LockActivity.MODE_BEDTIME,
+            LockSosReturnPolicy.returnModeFor(manualMode = heldBedtime ?: LockActivity.MODE_LOCKED, bedtimeEffectiveMode = heldBedtime),
+        )
+    }
+
     @Test(timeout = 6_000)
     fun `stored Lock and bedtime running, an Unlock fetched by the settle - both are gone`() = withBg { bg ->
         val answer = CompletableDeferred<Unit>()
@@ -1009,8 +1037,11 @@ class LockRebindSettleTest {
             settleFile.contains("shouldRaiseRuleLockAfterLift"))
         assertFalse("no pending-Unlock machinery in this change (lead 8254016351 point 3)", settleFile.contains("resolvePendingUnlock"))
         val sos = root.resolve("com/familyshield/agent/sos/SosActivity.kt").readText()
-        assertTrue("the SOS return asks the same gate (the audited third stored-mode starter)",
-            sos.contains("LockRebindSettleGate.isSettling()") && sos.contains("LockRebindSettlePolicy.raiseMode(storedManual, ruleMode, settling)"))
+        assertTrue("the SOS return compares identities exactly as the page does (Ahmed 8254373633): a newer Lock is not held back",
+            sos.contains("LockRebindSettleGate.currentTargetIdentity()") &&
+                sos.contains("LockScreenPolicy.heldBackDisplayMode(") &&
+                sos.contains("val manual = heldBack ?: storedManual") &&
+                !sos.contains("raiseMode(storedManual, ruleMode, settling)"))
         val bedtimePolicy = root.resolve("com/familyshield/agent/enforcement/BedtimeLockPolicy.kt").readText()
         assertFalse("late rules stay out of this change: no pending Unlock in the store",
             bedtimePolicy.contains("notePendingUnlock") || bedtimePolicy.contains("resolvePendingUnlock"))
