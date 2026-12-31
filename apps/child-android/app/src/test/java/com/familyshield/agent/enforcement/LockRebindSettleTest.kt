@@ -1,7 +1,10 @@
 package com.familyshield.agent.enforcement
 
 import com.familyshield.agent.commands.LockActivity
+import com.familyshield.agent.network.dto.RuleSetDto
+import com.familyshield.agent.network.dto.ScreenTimeRuleDto
 import java.io.File
+import java.time.ZonedDateTime
 import java.io.IOException
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicLong
@@ -54,6 +57,10 @@ import org.junit.Test
  * - The start does not ask the gate (Ahmed 8246208754 point 2): caller returns when the settle took the raise ->
  *   [both stored, a start, no window event, no answer yet] and the wiring row.
  * - A lift inside the second does nothing when nothing was shown -> [both stored, the answer lifts after 200 ms].
+ * - The display boundary trusts the stored manual Lock during a settle (Codex 8253967797 point 1) ->
+ *   [the screen policy shows the effective reason during a settle].
+ * - The bedtime Unlock is decided by age instead of #1445 (Codex points 2/3) -> [the 1445 decision ...] and
+ *   [stored Lock and bedtime running, an Unlock fetched by the settle].
  * - A taken-over settle shows too: drop the ownerToken check -> [a second service start within the second] at
  *   its 1.3 s mark (the old bound passing raises the stored lock a second time).
  */
@@ -102,8 +109,6 @@ class LockRebindSettleTest {
         @Volatile var pollImpl: suspend () -> Unit = pollImpl
         /** What holds without the parent's Lock now: bedtime, or none. */
         @Volatile var ruleMode: String = LockState.MODE_NONE
-        /** How long ago the dispatcher handled a parent's Unlock on the running clock, null when none. */
-        @Volatile var unlockHandledAgoMs: Long? = null
         /** The fixed log lines the settle wrote (no child data). */
         val logs = mutableListOf<String>()
         /** The page on screen now, null when none; the lock page or the bedtime page. */
@@ -128,13 +133,12 @@ class LockRebindSettleTest {
             },
             liftStoredLock = {
                 lifted.incrementAndGet()
-                // The dispatcher's Unlock already dismissed a showing overlay; then dismissLateLiftedNow looks once:
-                // a newer stored Lock is not ours to take down; what holds without the parent's Lock is raised —
-                // unless an Unlock was just handled (the lift path must not raise that bedtime again).
+                // The dispatcher's Unlock already dismissed a showing overlay (and a suppression of tonight's window
+                // is evaluated by the store before the rule mode is read). Then dismissLateLiftedNow looks once: a
+                // newer stored Lock is not ours to take down; bedtime that holds without the parent's Lock stands.
                 page = null
-                if (lock == null) {
-                    val raise = LockRebindSettlePolicy.shouldRaiseRuleLockAfterLift(ruleMode, unlockHandledAgoMs)
-                    if (raise != null) raiseThroughGate(raise)
+                if (lock == null && ruleMode == LockActivity.MODE_BEDTIME) {
+                    raiseThroughGate(LockActivity.MODE_BEDTIME)
                 }
             },
             log = { line -> synchronized(logs) { logs.add(line) } },
@@ -708,30 +712,112 @@ class LockRebindSettleTest {
     }
 
     @Test
-    fun `a lift right after a guarded Unlock does not raise bedtime again, a lift alone raises it`() {
-        assertNull(
-            "after a just-handled Unlock the rule lock is not raised again",
-            LockRebindSettlePolicy.shouldRaiseRuleLockAfterLift(LockActivity.MODE_BEDTIME, unlockHandledAgoMs = 150),
+    fun `the 1445 decision - the same 150 ms delay suppresses bedtime inside the window only, never before it`() {
+        val rs = RuleSetDto(
+            id = "r-1",
+            childId = "c-1",
+            screenTime = ScreenTimeRuleDto(bedtimeStart = "21:00", bedtimeEnd = "07:00"),
         )
-        assertNull(LockRebindSettlePolicy.shouldRaiseRuleLockAfterLift(LockActivity.MODE_BEDTIME, unlockHandledAgoMs = 0))
+        val zone = java.time.ZoneId.of("UTC")
+        // Same 150 ms delay in both directions: issued before the window vs issued and handled inside it.
+        val handledInside = ZonedDateTime.of(2026, 12, 3, 21, 0, 0, 50_000_000, zone)
+        val issuedBeforeWindow = handledInside.minusNanos(150_000_000) // 20:59:59.900, before the window
+        val handledBefore = ZonedDateTime.of(2026, 12, 3, 20, 59, 59, 950_000_000, zone)
+        val issuedBefore = handledBefore.minusNanos(150_000_000)
         assertNull(
-            LockRebindSettlePolicy.shouldRaiseRuleLockAfterLift(
-                LockActivity.MODE_BEDTIME, unlockHandledAgoMs = LockRebindSettlePolicy.UNLOCK_LIFT_WINDOW_MS,
+            "issued before bedtime and handled 150 ms into it must NOT suppress tonight's bedtime",
+            BedtimeLockPolicy.bedtimeWindowToSuppressOnUnlock(rs, "unlock", issuedBeforeWindow.toInstant().toString(), handledInside),
+        )
+        assertNull(
+            "both instants before bedtime: no window to suppress",
+            BedtimeLockPolicy.bedtimeWindowToSuppressOnUnlock(rs, "unlock", issuedBefore.toInstant().toString(), handledBefore),
+        )
+        val bothInsideHandled = ZonedDateTime.of(2026, 12, 3, 21, 0, 0, 150_000_000, zone)
+        val bothInsideIssued = bothInsideHandled.minusNanos(150_000_000) // 21:00:00.000, inside
+        assertEquals(
+            "issued and handled inside the same window (150 ms apart) suppress exactly that window",
+            "2026-12-03|21:00-07:00",
+            BedtimeLockPolicy.bedtimeWindowToSuppressOnUnlock(rs, "unlock", bothInsideIssued.toInstant().toString(), bothInsideHandled),
+        )
+        assertNull(
+            "no rules yet: #1445 cannot decide (the dispatcher keeps the pending Unlock for the rules to come)",
+            BedtimeLockPolicy.bedtimeWindowToSuppressOnUnlock(null, "unlock", bothInsideIssued.toInstant().toString(), bothInsideHandled),
+        )
+    }
+
+    @Test
+    fun `the screen policy shows the effective reason during a settle - bedtime at once, a newer Lock wins, stored decides outside`() {
+        // Both stored: manual Lock + bedtime due, the settle holds the manual Lock back (same identity) -> bedtime shows.
+        val duringSettle = LockScreenPolicy.effectiveModeDuringSettle(
+            manualStored = LockActivity.MODE_LOCKED,
+            storedIdentity = "5:7",
+            settlingTargetIdentity = "5:7",
+            ruleModeWithoutManual = LockActivity.MODE_BEDTIME,
+            ruleEffectiveMode = LockActivity.MODE_LOCKED,
+        )
+        assertEquals(LockActivity.MODE_BEDTIME, duringSettle)
+        assertEquals(
+            "the visible reason through the real screen policy",
+            LockScreenPolicy.Decision.Show(LockActivity.MODE_BEDTIME),
+            LockScreenPolicy.resolve(duringSettle, LockActivity.MODE_LOCKED),
+        )
+        // Both stored, no bedtime rule (or bedtime suppressed for this window): nothing of ours shows while waiting.
+        val noneDuringSettle = LockScreenPolicy.effectiveModeDuringSettle(
+            manualStored = LockActivity.MODE_LOCKED,
+            storedIdentity = "5:7",
+            settlingTargetIdentity = "5:7",
+            ruleModeWithoutManual = LockState.MODE_NONE,
+            ruleEffectiveMode = LockActivity.MODE_LOCKED,
+        )
+        assertEquals(LockState.MODE_NONE, noneDuringSettle)
+        assertEquals(
+            "never trusts the intent alone",
+            LockScreenPolicy.Decision.Finish,
+            LockScreenPolicy.resolve(noneDuringSettle, LockActivity.MODE_LOCKED),
+        )
+        // A newer Lock (different identity from the settling one) stays authoritative.
+        val newerLock = LockScreenPolicy.effectiveModeDuringSettle(
+            manualStored = LockActivity.MODE_LOCKED,
+            storedIdentity = "6:9",
+            settlingTargetIdentity = "5:7",
+            ruleModeWithoutManual = LockActivity.MODE_BEDTIME,
+            ruleEffectiveMode = LockActivity.MODE_LOCKED,
+        )
+        assertEquals("a newer Lock still wins", LockActivity.MODE_LOCKED, newerLock)
+        assertEquals(LockScreenPolicy.Decision.Show(LockActivity.MODE_LOCKED), LockScreenPolicy.resolve(newerLock, LockActivity.MODE_BEDTIME))
+        // Outside a settle storage decides as before.
+        assertEquals(
+            LockActivity.MODE_LOCKED,
+            LockScreenPolicy.effectiveModeDuringSettle(
+                manualStored = LockActivity.MODE_LOCKED,
+                storedIdentity = "5:7",
+                settlingTargetIdentity = null,
+                ruleModeWithoutManual = LockActivity.MODE_BEDTIME,
+                ruleEffectiveMode = LockActivity.MODE_LOCKED,
             ),
         )
+        // Manual Lock cleared by a handled Unlock: before bedtime nothing suppressed -> bedtime remains; inside it
+        // the window is suppressed -> rule mode none -> both gone.
         assertEquals(
-            "an Unlock long ago does not hold bedtime back",
+            "an Unlock before bedtime leaves bedtime standing",
             LockActivity.MODE_BEDTIME,
-            LockRebindSettlePolicy.shouldRaiseRuleLockAfterLift(
-                LockActivity.MODE_BEDTIME, unlockHandledAgoMs = LockRebindSettlePolicy.UNLOCK_LIFT_WINDOW_MS + 1,
+            LockScreenPolicy.effectiveModeDuringSettle(
+                manualStored = LockState.MODE_NONE,
+                storedIdentity = null,
+                settlingTargetIdentity = "5:7",
+                ruleModeWithoutManual = LockActivity.MODE_BEDTIME,
+                ruleEffectiveMode = LockActivity.MODE_BEDTIME,
             ),
         )
-        assertEquals(
-            "no Unlock: bedtime comes back after the lift",
-            LockActivity.MODE_BEDTIME,
-            LockRebindSettlePolicy.shouldRaiseRuleLockAfterLift(LockActivity.MODE_BEDTIME, unlockHandledAgoMs = null),
+        val afterUnlockInBedtime = LockScreenPolicy.effectiveModeDuringSettle(
+            manualStored = LockState.MODE_NONE,
+            storedIdentity = null,
+            settlingTargetIdentity = "5:7",
+            ruleModeWithoutManual = LockState.MODE_NONE,
+            ruleEffectiveMode = LockState.MODE_NONE,
         )
-        assertNull(LockRebindSettlePolicy.shouldRaiseRuleLockAfterLift(LockState.MODE_NONE, unlockHandledAgoMs = null))
+        assertEquals("an Unlock inside bedtime leaves nothing on screen", LockState.MODE_NONE, afterUnlockInBedtime)
+        assertEquals(LockScreenPolicy.Decision.Finish, LockScreenPolicy.resolve(afterUnlockInBedtime, LockActivity.MODE_BEDTIME))
     }
 
     @Test(timeout = 6_000)
@@ -744,11 +830,10 @@ class LockRebindSettleTest {
         assertEquals(SettleAction.START_WAIT, p.serviceStart())
         assertEquals(LockActivity.MODE_BEDTIME, p.page)
 
-        // The settle's answer carries the parent's fresh Unlock: the dispatcher suppresses tonight's bedtime
-        // (#1445), clears the manual Lock and marks the Unlock handled; the settle's lift path must not raise
-        // bedtime again — both the Lock and the bedtime page are gone.
-        p.unlockHandledAgoMs = 120
-        p.ruleMode = LockState.MODE_NONE // the suppression took tonight's window away
+        // The settle's answer carries the parent's fresh Unlock: the dispatcher lifts the manual Lock and its
+        // #1445 suppression (decided with the Unlock's own instants, at once or when the rules arrive) takes
+        // tonight's window away; the lift path reads the rule mode (none) and raises nothing — both are gone.
+        p.ruleMode = LockState.MODE_NONE // the decided suppression took tonight's window away
         p.page = null // the dispatcher's clearManualOverlay closed the shown page (MODE_UNLOCK)
         p.lock = null
         answer.complete(Unit)
@@ -764,7 +849,6 @@ class LockRebindSettleTest {
         q.ruleMode = LockActivity.MODE_BEDTIME
         assertEquals(SettleAction.START_WAIT, q.serviceStart())
         assertEquals(LockActivity.MODE_BEDTIME, q.page)
-        q.unlockHandledAgoMs = null
         q.page = null // an unrelated lift dismissed the page before the lift path looked again
         q.lock = null
         answer2.complete(Unit)
@@ -914,19 +998,51 @@ class LockRebindSettleTest {
             assertTrue("the settle logs: $needle", settleFile.contains("\"$needle"))
         }
         assertTrue("and the production log is a fixed-word line with a tag", settleFile.contains("android.util.Log.i(TAG, line)"))
-        assertTrue("the rule lock after a lift is unlock-aware (lead 8253704305 point 3)",
-            settleFile.contains("LockRebindSettlePolicy.shouldRaiseRuleLockAfterLift(it, BedtimeLockOverrideStore.unlockHandledAgoMs"))
-        assertTrue("a handled Unlock is remembered (dispatcher unlock)",
-            dispatcher.substringAfter("private fun unlock(").substringBefore("private fun resume(").contains("noteUnlockHandled(context)"))
+        assertFalse("no age shortcut: #1445 stays the single decision (Codex 8253967797 point 2)",
+            settleFile.contains("shouldRaiseRuleLockAfterLift"))
         val sos = root.resolve("com/familyshield/agent/sos/SosActivity.kt").readText()
         assertTrue("the SOS return asks the same gate (the audited third stored-mode starter)",
             sos.contains("LockRebindSettleGate.isSettling()") && sos.contains("LockRebindSettlePolicy.raiseMode(storedManual, ruleMode, settling)"))
         val bedtimePolicy = root.resolve("com/familyshield/agent/enforcement/BedtimeLockPolicy.kt").readText()
-        assertTrue("the store keeps the unlock mark on the running clock",
-            bedtimePolicy.contains("fun noteUnlockHandled(context: Context)") && bedtimePolicy.contains("fun unlockHandledAgoMs("))
-        assertTrue("the service's late lift applies the same rule",
+        assertTrue("the store keeps a pending Unlock's own two instants until the rules can decide",
+            bedtimePolicy.contains("fun notePendingUnlock(context: Context, issuedAtMs: Long, handledAtMs: Long)") &&
+                bedtimePolicy.contains("fun clearPendingUnlock(context: Context)") &&
+                bedtimePolicy.contains("fun resolvePendingUnlock(context: Context, ruleSet: RuleSetDto?): Boolean"))
+        val unlockFn = dispatcher.substringAfter("private fun unlock(").substringBefore("private fun resume(")
+        assertTrue("a handled Unlock decides with #1445 at once, or keeps its instants pending when rules are missing",
+            unlockFn.contains("BedtimeLockPolicy.bedtimeWindowToSuppressOnUnlock(") &&
+                unlockFn.contains("BedtimeLockOverrideStore.suppress(context, windowId)") &&
+                unlockFn.contains("BedtimeLockOverrideStore.notePendingUnlock(") &&
+                unlockFn.contains("BedtimeLockOverrideStore.clearPendingUnlock(context)"))
+        assertTrue("booleans only in the unlock log (no command data)",
+            unlockFn.contains("unlock decision rulesReady=\$rulesReady sameWindow=\${windowId != null}"))
+        assertTrue("a refused unlock logs the refusal word",
+            dispatcher.contains("unlock refused older_than_lock=true"))
+        assertTrue("a newer Lock invalidates a pending Unlock",
+            dispatcher.substringAfter("private fun lock(").substringBefore("private fun unlock(").contains("clearPendingUnlock(context)"))
+        assertTrue("Resume invalidates it too",
+            dispatcher.substringAfter("private fun resume(").substringBefore("private fun unlockMayLift(").contains("clearPendingUnlock(context)"))
+        assertTrue("the service's late lift resolves a pending Unlock before reading the rule mode",
             service.substringAfter("private fun dismissLateLiftedLock()").substringBefore("private fun onUserPresentLockCheck()")
-                .contains("LockRebindSettlePolicy.shouldRaiseRuleLockAfterLift(it, BedtimeLockOverrideStore.unlockHandledAgoMs(this))"))
+                .contains("BedtimeLockOverrideStore.resolvePendingUnlock(this, rules.cachedRules())"))
+        assertTrue("the process lift path resolves it too",
+            settleFile.contains("BedtimeLockOverrideStore.resolvePendingUnlock(app, rules)"))
+        val screenPolicy = root.resolve("com/familyshield/agent/enforcement/LockScreenPolicy.kt").readText()
+        assertTrue("the display boundary holds back only the lock being settled, a newer Lock wins",
+            screenPolicy.contains("fun effectiveModeDuringSettle("))
+        assertTrue("the gate names the identity of the lock it is settling",
+            settleFile.contains("fun currentTargetIdentity(): String?"))
+        val lockActivity = root.resolve("com/familyshield/agent/commands/LockActivity.kt").readText()
+        val effectiveFn = lockActivity.substringAfter("private fun currentEffectiveMode()").substringBefore("private val unlinkedReceiver")
+        assertTrue("LockActivity derives the effective mode with the same wait at the display boundary (entry and resume)",
+            effectiveFn.contains("LockRebindSettleGate.currentTargetIdentity()") &&
+                effectiveFn.contains("LockScreenPolicy.effectiveModeDuringSettle(manual, storedIdentity, target, ruleMode, ruleEffective)") &&
+                effectiveFn.contains("resolvePendingUnlock(this, cached)") &&
+                effectiveFn.contains("ruleModeWithoutManualLock("))
+        assertTrue("the visible reason is refreshed on resume when the effective mode changed",
+            lockActivity.contains("if (decision.mode != shownMode) applyMode(intent)"))
+        assertTrue("the screen logs the fixed reason word it shows",
+            lockActivity.contains("android.util.Log.i(\"LockActivity\", \"shown mode=\${decision.mode}\")"))
         val bedtime = root.resolve("com/familyshield/agent/enforcement/BedtimeLockPolicy.kt").readText()
         assertTrue("the rule lock without the parent's lock is computed once", bedtime.contains("fun ruleModeWithoutManualLock("))
 

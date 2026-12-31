@@ -157,6 +157,10 @@ object LockSosReturnPolicy {
  */
 class LockActivity : ComponentActivity() {
 
+    /** The mode the page is drawn with now; on resume a different effective mode redraws it (new reason). */
+    @Volatile
+    private var shownMode: String? = null
+
     private val allowedAppsState = mutableStateOf<List<AlwaysAllowedShortcut>>(emptyList())
     private val callParentChoices = mutableStateOf<List<ParentCallContactDto>>(emptyList())
     private val showNoParentNumberDialog = mutableStateOf(false)
@@ -190,8 +194,24 @@ class LockActivity : ComponentActivity() {
      */
     private fun currentEffectiveMode(): String {
         val manual = LockState.mode(this)
-        if (LockEnforcementPolicy.isLockingMode(manual) && manual != MODE_BEDTIME) return manual
-        return runCatching {
+        // #2610 repair (Codex 8253967797 point 1, lead 8253770826): the effective mode is derived at the display
+        // boundary with the same active wait and rule-only lookup, on entry and on resume. Storage stays
+        // authoritative; only the lock the running settle is about (same identity) is held back while the gate
+        // holds it, so what shows is what holds without it (bedtime) or nothing; a newer Lock stays authoritative.
+        val ruleMode = runCatching {
+            val ep = EntryPointAccessors.fromApplication(applicationContext, WorkerEntryPoint::class.java)
+            val cached = ep.ruleRepository().cachedRules()
+            // #1445 stays the single decision (Codex 8253967797 point 3): a handled Unlock whose rules were not
+            // cached yet is evaluated now against the rules that are here, with its own instants.
+            com.familyshield.agent.enforcement.BedtimeLockOverrideStore.resolvePendingUnlock(this, cached)
+            com.familyshield.agent.enforcement.BedtimeLockOverrideStore.ruleModeWithoutManualLock(
+                context = this,
+                rules = ep.ruleRepository(),
+                settings = ep.agentSettings(),
+                consent = ep.consentState(),
+            )
+        }.getOrElse { manual }
+        val ruleEffective = runCatching {
             val ep = EntryPointAccessors.fromApplication(applicationContext, WorkerEntryPoint::class.java)
             com.familyshield.agent.enforcement.BedtimeLockOverrideStore.resolveEffectiveMode(
                 context = this,
@@ -199,7 +219,12 @@ class LockActivity : ComponentActivity() {
                 settings = ep.agentSettings(),
                 consent = ep.consentState(),
             )
-        }.getOrDefault(manual)
+        }.getOrDefault(ruleMode)
+        val storedIdentity = com.familyshield.agent.enforcement.LockRebindSettlePolicy.identity(
+            manual, LockState.sinceMs(this), LockState.issuedAtMs(this),
+        )
+        val target = com.familyshield.agent.enforcement.LockRebindSettleGate.currentTargetIdentity()
+        return LockScreenPolicy.effectiveModeDuringSettle(manual, storedIdentity, target, ruleMode, ruleEffective)
     }
 
     private val unlinkedReceiver = object : BroadcastReceiver() {
@@ -241,7 +266,13 @@ class LockActivity : ComponentActivity() {
         // (manual LockState or active scheduled bedtime) is the truth.
         val decision = LockScreenPolicy.resolve(currentEffectiveMode(), intent.getStringExtra(EXTRA_MODE))
         if (decision !is LockScreenPolicy.Decision.Show) finish()
-        else allowedAppsState.value = loadAlwaysAllowedShortcuts(decision.mode)
+        else {
+            allowedAppsState.value = loadAlwaysAllowedShortcuts(decision.mode)
+            // #2610 repair (Codex 8253967797 point 1): the visible reason is refreshed on resume too — a page that
+            // went up as the parent's Lock while a settle held it back, or as bedtime when the lock is due again,
+            // is redrawn from the same effective decision (never from the intent alone).
+            if (decision.mode != shownMode) applyMode(intent)
+        }
     }
 
     override fun onUserLeaveHint() {
@@ -279,6 +310,9 @@ class LockActivity : ComponentActivity() {
                     return
                 }
                 allowedAppsState.value = loadAlwaysAllowedShortcuts(decision.mode)
+                shownMode = decision.mode
+                // Fixed word only (the mode name), no child or family data: what the screen shows, for the A33 row.
+                runCatching { android.util.Log.i("LockActivity", "shown mode=${decision.mode}") }
                 setContent {
                     val darkTheme = isSystemInDarkTheme()
                     SideEffect {

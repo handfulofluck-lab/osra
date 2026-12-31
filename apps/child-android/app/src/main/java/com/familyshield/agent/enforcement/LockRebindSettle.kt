@@ -125,21 +125,6 @@ object LockRebindSettlePolicy {
     fun identity(mode: String, sinceMs: Long, issuedAtMs: Long?): String? =
         if (mode == LockActivity.MODE_LOCKED) "$sinceMs:${issuedAtMs ?: 0L}" else null
 
-    /** How long after a handled Unlock the lift path will not raise the rule-based lock again. */
-    const val UNLOCK_LIFT_WINDOW_MS: Long = 10_000L
-
-    /**
-     * #2610 repair (lead 8253704305 point 3): after a manual Lock is lifted the rule-based lock (bedtime) comes
-     * back — except when the lift follows an Unlock the dispatcher has just handled: #1445 suppresses tonight's
-     * bedtime for an Unlock issued in the active window, and the lift path must not raise it again (for example
-     * when the rules were not cached yet at the moment the Unlock ran). Null means raise nothing.
-     */
-    fun shouldRaiseRuleLockAfterLift(ruleModeWithoutManual: String, unlockHandledAgoMs: Long?): String? {
-        if (!LockEnforcementPolicy.isLockingMode(ruleModeWithoutManual)) return null
-        if (unlockHandledAgoMs != null && unlockHandledAgoMs in 0L..UNLOCK_LIFT_WINDOW_MS) return null
-        return ruleModeWithoutManual
-    }
-
     /**
      * Whether an Unlock or legacy Resume, issued by the server at [commandIssuedAtMs], may lift the stored lock
      * issued at [lockIssuedAtMs]. Only a clear, newer answer lifts: an Unlock older than the stored Lock lifts
@@ -201,6 +186,16 @@ object LockRebindSettleGate {
     fun currentToken(): String? {
         val h = hold ?: return null
         return if (clock() < h.expiresAtElapsedMs) h.token else null
+    }
+
+    /**
+     * The identity of the stored manual Lock the running settle is about (`"<sinceMs>:<issuedAtMs>"`), or null.
+     * `LockActivity` compares it with the stored Lock's identity at the display boundary, so only the lock being
+     * settled is held back while a newer Lock stays authoritative (Codex 8253967797 point 1).
+     */
+    fun currentTargetIdentity(): String? {
+        val token = currentToken() ?: return null
+        return token.substringBeforeLast('#', token)
     }
 
     internal fun resetForTest() {
@@ -498,12 +493,16 @@ object LockRebindProcessSettle {
     private fun dismissLateLiftedNow(app: Context) {
         if (AccessibilityMonitorService.dismissLateLiftedNow()) return
         if (LockState.mode(app) == LockActivity.MODE_LOCKED) return
-        val ruleLock = runCatching { ruleLockModeWithoutManual(app) }.getOrNull()
-        val raise = ruleLock?.let {
-            LockRebindSettlePolicy.shouldRaiseRuleLockAfterLift(it, BedtimeLockOverrideStore.unlockHandledAgoMs(app))
+        // #1445 stays the single decision (Codex 8253967797 point 3): a handled Unlock whose rules were not cached
+        // yet is evaluated now against the rules present, with the instants it was handled at; a matching window
+        // is suppressed before the rule mode is read.
+        runCatching {
+            val rules = EntryPointAccessors.fromApplication(app, WorkerEntryPoint::class.java).ruleRepository().cachedRules()
+            BedtimeLockOverrideStore.resolvePendingUnlock(app, rules)
         }
-        if (raise != null && LockEnforcementPolicy.isLockingMode(raise)) {
-            showDirect(app, raise)
+        val ruleLock = runCatching { ruleLockModeWithoutManual(app) }.getOrNull()
+        if (ruleLock != null && LockEnforcementPolicy.isLockingMode(ruleLock)) {
+            showDirect(app, ruleLock)
             return
         }
         if (!LockActivity.isShowing) return

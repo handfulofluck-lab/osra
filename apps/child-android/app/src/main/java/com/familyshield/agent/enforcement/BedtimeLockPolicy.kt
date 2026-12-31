@@ -144,35 +144,70 @@ object BedtimeLockPolicy {
 object BedtimeLockOverrideStore {
     private const val PREFS = "osra_bedtime_lock"
     private const val KEY_SUPPRESSED_WINDOW = "suppressed_window_id"
-    private const val KEY_LAST_UNLOCK_ELAPSED = "last_unlock_handled_elapsed_ms"
+    private const val KEY_PENDING_UNLOCK_ISSUED = "pending_unlock_issued_ms"
+    private const val KEY_PENDING_UNLOCK_HANDLED = "pending_unlock_handled_ms"
 
     fun suppress(context: Context, windowId: String) {
         prefs(context).edit().putString(KEY_SUPPRESSED_WINDOW, windowId).apply()
     }
 
     /**
-     * #2610 repair (lead 8253704305 point 3): remembers on the running clock that the dispatcher just handled a
-     * parent's Unlock, so the lift path does not raise the rule-based lock again in the moment after it (the
-     * #1445 suppression may not have had the rules cached yet when the Unlock ran).
+     * #2610 repair (Codex 8253967797 point 3): #1445 stays the single decision. When a handled Unlock arrived
+     * while the rules were not cached yet, its two instants (issued by the server, handled on the phone) are kept
+     * so the same decision can be made when the right rules are there. Cleared by any newer command or unlink.
      */
-    fun noteUnlockHandled(context: Context) {
+    fun notePendingUnlock(context: Context, issuedAtMs: Long, handledAtMs: Long) {
         runCatching {
-            prefs(context).edit().putLong(KEY_LAST_UNLOCK_ELAPSED, android.os.SystemClock.elapsedRealtime()).apply()
+            prefs(context).edit()
+                .putLong(KEY_PENDING_UNLOCK_ISSUED, issuedAtMs)
+                .putLong(KEY_PENDING_UNLOCK_HANDLED, handledAtMs)
+                .apply()
         }
     }
 
-    /** How long ago on the running clock a Unlock was handled, or null when none is remembered (or after a reboot). */
-    fun unlockHandledAgoMs(context: Context, nowElapsedMs: Long = android.os.SystemClock.elapsedRealtime()): Long? {
-        val stored = runCatching { prefs(context).getLong(KEY_LAST_UNLOCK_ELAPSED, 0L) }.getOrDefault(0L)
-        if (stored <= 0L || nowElapsedMs < stored) return null
-        return nowElapsedMs - stored
+    fun clearPendingUnlock(context: Context) {
+        runCatching {
+            prefs(context).edit().remove(KEY_PENDING_UNLOCK_ISSUED).remove(KEY_PENDING_UNLOCK_HANDLED).apply()
+        }
+    }
+
+    /** The pending Unlock's (issued, handled) instants in epoch ms, or null when none waits. */
+    fun pendingUnlock(context: Context): Pair<Long, Long>? {
+        val p = runCatching { prefs(context) }.getOrNull() ?: return null
+        val issued = p.getLong(KEY_PENDING_UNLOCK_ISSUED, 0L)
+        val handled = p.getLong(KEY_PENDING_UNLOCK_HANDLED, 0L)
+        return if (issued > 0L && handled > 0L) issued to handled else null
+    }
+
+    /**
+     * Evaluates a pending Unlock against [ruleSet] with the instants it was handled at (never a fresh "now"):
+     * the matching window is suppressed through #1445's own rule; otherwise nothing is suppressed. A null rule
+     * set keeps it pending. Returns true when a pending Unlock existed.
+     */
+    fun resolvePendingUnlock(context: Context, ruleSet: RuleSetDto?): Boolean {
+        val (issuedMs, handledMs) = pendingUnlock(context) ?: return false
+        if (ruleSet == null) return true
+        val handledAt = ZonedDateTime.ofInstant(Instant.ofEpochMilli(handledMs), java.time.ZoneId.systemDefault())
+        val windowId = BedtimeLockPolicy.bedtimeWindowToSuppressOnUnlock(
+            ruleSet = ruleSet,
+            commandType = "unlock",
+            issuedAtIso = java.time.Instant.ofEpochMilli(issuedMs).toString(),
+            handledAt = handledAt,
+        )
+        if (windowId != null) suppress(context, windowId)
+        clearPendingUnlock(context)
+        return true
     }
 
     fun suppressedWindowId(context: Context): String? =
         prefs(context).getString(KEY_SUPPRESSED_WINDOW, null)?.takeIf { it.isNotBlank() }
 
     fun clear(context: Context) {
-        prefs(context).edit().remove(KEY_SUPPRESSED_WINDOW).remove(KEY_LAST_UNLOCK_ELAPSED).apply()
+        prefs(context).edit()
+            .remove(KEY_SUPPRESSED_WINDOW)
+            .remove(KEY_PENDING_UNLOCK_ISSUED)
+            .remove(KEY_PENDING_UNLOCK_HANDLED)
+            .apply()
     }
 
     /**
