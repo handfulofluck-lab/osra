@@ -612,6 +612,7 @@ jobs:
     # Only an explicit "false" publishes: a missing answer keeps the hold.
     if: github.ref == 'refs/heads/main' && github.event_name == 'push' && needs.publish-hold.outputs.active == 'false'
     runs-on: ubuntu-latest
+    timeout-minutes: 20 # a normal run takes about 6
     environment: ci-test
     permissions:
       contents: write
@@ -691,6 +692,7 @@ jobs:
     needs: publish-hold
     if: github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' && inputs.version_code != '' && needs.publish-hold.outputs.active == 'false'
     runs-on: ubuntu-latest
+    timeout-minutes: 20 # not measured, it builds nothing
     environment: ci-test
     concurrency:
       group: child-android-staging-promotion

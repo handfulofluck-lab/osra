@@ -128,6 +128,7 @@ jobs:
     needs: plan
     if: needs.plan.outputs.full == 'true'
     runs-on: ubuntu-latest
+    timeout-minutes: 60 # a normal run takes up to about 26
     # Only main gets this protected environment; a null environment on PRs has no CI-test secrets.
     environment: ${{ github.ref == 'refs/heads/main' && 'ci-test' || null }}
     defaults:
@@ -367,6 +368,7 @@ jobs:
     needs: plan
     if: needs.plan.outputs.full == 'true' && (github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch')
     runs-on: ubuntu-latest
+    timeout-minutes: 10 # a normal run takes about 2
     defaults:
       run:
         working-directory: apps/parent-app
@@ -471,6 +473,7 @@ jobs:
     # concurrency (`sending`, access-level imports) does not compile with the Xcode 15 that
     # macos-14 defaults to: the run failed inside Pods/FirebaseCoreInternal, not in our code.
     runs-on: macos-15
+    timeout-minutes: 30 # a normal run takes about 7, more when nothing is cached
     defaults:
       run:
         working-directory: apps/parent-app

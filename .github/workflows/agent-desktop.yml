@@ -87,6 +87,7 @@ jobs:
     needs: plan
     if: needs.plan.outputs.full == 'true'
     runs-on: windows-latest
+    timeout-minutes: 40 # a normal run takes up to about 18
     defaults:
       run:
         working-directory: apps/agent-desktop
