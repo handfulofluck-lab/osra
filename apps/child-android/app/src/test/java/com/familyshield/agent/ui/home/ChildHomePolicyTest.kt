@@ -282,6 +282,23 @@ class ChildHomePolicyTest {
     }
 
     @Test
+    fun `a parent's name made of symbols is shortened too, at whole characters`() {
+        // Mutants: count only letters and digits as a name (Codex, osra#2595: six lines); cut inside an emoji.
+        fun lines(text: String) = (text.length + 6) / 7
+        for (character in listOf("❤", "❤\uFE0F", "\uD83D\uDC69")) for (plain in listOf(character.repeat(24), character + " Abdulrahman Alexander Montgomery")) {
+            val name = AdultsNameFormatter.firstStrongIsolate(plain)
+            val shown = ChildHomePolicy.sosLabelInFewestLines("Send SOS to $name", name, ::lines)
+            assertEquals(shown, 3, lines(shown))
+            assertTrue(shown, shown.startsWith("Send SOS to \u2068$character") && shown.endsWith("…\u2069"))
+            if (plain.endsWith(character)) for (width in 5..12) {
+                val cut = ChildHomePolicy.sosLabelInFewestLines("Send SOS to $name", name) { (it.length + width - 1) / width }
+                    .removePrefix("Send SOS to \u2068").removeSuffix("\u2069").removeSuffix("…")
+                assertEquals("whole characters at width $width", 0, cut.length % character.length)
+            }
+        }
+    }
+
+    @Test
     fun `tab words shrink only as far as they must, never below normal size`() {
         // Mutants: no lower limit, start above 1.3, shrink although everything fits, grow small text.
         assertEquals(1.3f, ChildHomePolicy.tabLabelScale(2f) { true })
