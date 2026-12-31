@@ -24,9 +24,16 @@ if [[ "${1:-}" == ipa ]]; then
   api_base=
   previous=
   for arg in "$@"; do
+    # The rejected value is never printed: these lines end up in build logs.
+    if [[ "$arg" == --dart-define=API_BASE=* || ( "$previous" == --dart-define && "$arg" == API_BASE=* ) ]]; then
+      addresses=$((addresses + 1))
+      api_base=${arg#*API_BASE=}
+    elif [[ "$arg" == *API_BASE=* ]]; then
+      echo "Give the server address only as --dart-define=API_BASE=https://..., nothing else named like it" >&2
+      exit 1
+    fi
     defines_file=
     case "$arg" in
-      *API_BASE=*) addresses=$((addresses + 1)); api_base=${arg#*API_BASE=} ;;
       *OSRA_TEST_OSM_MAPS=*) refuse_test_switch OSRA_TEST_OSM_MAPS ;;
       *OSRA_FULL_CHILD_HELP=*) refuse_test_switch OSRA_FULL_CHILD_HELP ;;
       --dart-define-from-file=*) defines_file=${arg#*=} ;;
@@ -47,7 +54,7 @@ if [[ "${1:-}" == ipa ]]; then
   fi
   https_server='^https://[A-Za-z0-9]([A-Za-z0-9.-]*[A-Za-z0-9])?/?$'
   if [[ ! "$api_base" =~ $https_server ]]; then
-    echo "API_BASE must be https:// and a server name, not: $api_base" >&2
+    echo "API_BASE must be https:// and a server name, and nothing else" >&2
     exit 1
   fi
   echo "Server address in this build: $api_base"

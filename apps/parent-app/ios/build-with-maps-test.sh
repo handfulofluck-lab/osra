@@ -12,6 +12,7 @@ export EXPECTED_XCCONFIG="$work/signing.xcconfig"
 cat > "$work/bin/flutter" <<'EOF'
 #!/usr/bin/env bash
 set -euo pipefail
+if [[ -n "${FLUTTER_RAN:-}" ]]; then touch "$FLUTTER_RAN"; fi
 if [[ -n "${EXPECT_IPA:-}" ]]; then
   [[ "$#" == 5 && "$1 $2 $3 $4" == "build ipa --release --dart-define=API_BASE=https://api.example.com" ]]
   grep -Fxq '{"MAPS_API_KEY":"fake-ios-maps-key"}' "${5#*=}"
@@ -61,7 +62,9 @@ printf '{"OSRA_TEST_OSM_MAPS":"true"}\n' > "$work/osm.json"
 printf '{"OSRA_FULL_CHILD_HELP":"true"}\n' > "$work/full-help.json"
 refused() {
   local expected=$1; shift
-  if bash "$build_script" ipa --release "$@" > /dev/null 2> "$work/refused.log"; then
+  rm -f "$work/flutter-ran"
+  if FLUTTER_RAN="$work/flutter-ran" bash "$build_script" ipa --release "$@" > "$work/refused.log" 2>&1 \
+      || [[ -e "$work/flutter-ran" ]]; then
     echo "A store build unexpectedly started: $*" >&2
     exit 1
   fi
@@ -82,6 +85,19 @@ printf '{"API_BASE":"https://api.example.com"}\n' > "$work/address.json"
 refused 'needs one --dart-define=API_BASE'
 refused 'needs one --dart-define=API_BASE' "$address" --dart-define API_BASE=http://api.example.com
 refused 'not in a file' "$address" --dart-define-from-file="$work/address.json"
+# A setting that only looks like the address is not the address.
+refused 'nothing else named like it' --dart-define=OTHER_API_BASE=https://api.example.com
+refused 'nothing else named like it' --dart-define=OTHER=API_BASE=https://api.example.com
+refused 'nothing else named like it' --dart-define OTHER_API_BASE=https://api.example.com
+refused 'nothing else named like it' "$address" --dart-defines=API_BASE=http://api.example.com
+refused 'nothing else named like it' -D API_BASE=https://api.example.com
+refused 'must be https://' --dart-define API_BASE=http://api.example.com
+refused 'test builds only' "$address" --dart-define=OSRA_TEST_OSM_MAPS=true
+refused 'must be https://' --dart-define=API_BASE=http://marker-3f9.example.com
+if grep -q 'marker-3f9' "$work/refused.log"; then
+  echo "A rejected server address was printed" >&2
+  exit 1
+fi
 for wrong in '' http://api.example.com https:// api.example.com 'https://a b' https://user@api.example.com; do
   refused 'must be https://' "--dart-define=API_BASE=$wrong"
 done
