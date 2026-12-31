@@ -76,6 +76,19 @@ object LocationOffPolicy {
         "Settings",
     )
 
+    /**
+     * What Android shows on the way to a page of Settings: the start picture (on the Samsung A33 0.2 s before the page) and,
+     * on Android 14, the main page underneath. OSRA hears only the last of several windows within 100 ms, and not always in
+     * the right order, so one of these can be the last class although the page is in front. Only the window's title tells.
+     */
+    private val ON_THE_WAY_CLASSES: Set<String> = setOf(
+        "android.widget.FrameLayout",
+        "com.android.settings.homepage.DeepLinkHomepageActivity",
+        "com.android.settings.homepage.DeepLinkHomepageActivityInternal",
+    )
+
+    internal fun namesNoPage(windowClass: String?): Boolean = windowClass in ON_THE_WAY_CLASSES
+
     /** Google Play Services dialog classes shown when turning on Location / Location Accuracy. */
     private val GMS_LOCATION_DIALOG_CLASSES: Set<String> = setOf(
         "LocationSettingsCheckerActivity",
@@ -287,7 +300,7 @@ object LocationOffPolicy {
             if (simple != null && simple in NEVER_ALLOWED_SETTINGS_CLASSES) return RaiseReason.SETTINGS_OTHER_CLASS
             if (simple != null && simple in EXACT_LOCATION_SETTINGS_CLASSES) return null
 
-            val isFragmentHost = simple == null || simple in SETTINGS_FRAGMENT_HOSTS
+            val isFragmentHost = simple == null || simple in SETTINGS_FRAGMENT_HOSTS || namesNoPage(windowClass)
             if (!isFragmentHost) return RaiseReason.SETTINGS_OTHER_CLASS
         }
 
@@ -297,7 +310,8 @@ object LocationOffPolicy {
         if (FORBIDDEN_SETTINGS_MARKERS.any { joined.contains(it) }) return RaiseReason.SETTINGS_OTHER_WORDS
         if (load == PageLoad.CLASS_UNKNOWN) return null
         if (page?.isTitle(windowTitle) == true) return null
-        if (load == PageLoad.CONTENT_UNKNOWN && (normalized.isEmpty() || windowTitle.isNullOrBlank())) return null
+        if (load == PageLoad.CONTENT_UNKNOWN && normalized.isEmpty() && windowTitle.isNullOrBlank()) return null
+        if (namesNoPage(windowClass)) return RaiseReason.SETTINGS_OTHER_CLASS
         if (normalized.isEmpty()) return RaiseReason.SETTINGS_NOT_READABLE
         if (LOCATION_PAGE_CUES.any { joined.contains(it) }) return null
 
@@ -305,6 +319,10 @@ object LocationOffPolicy {
         val hasToggleCue = normalized.any { it in TOGGLE_STATE_CUES }
         return if (hasExactLocationTitle && hasToggleCue) null else RaiseReason.SETTINGS_NOT_RECOGNISED
     }
+
+    /** How long to wait before the block is started again, 0 for now. Both times are `SystemClock.uptimeMillis`. */
+    fun reraiseInMs(nowMs: Long, lastMs: Long?): Long =
+        if (lastMs == null) 0L else (RERAISE_DEBOUNCE_MS - (nowMs - lastMs)).coerceIn(0L, RERAISE_DEBOUNCE_MS)
 
     /**
      * Decides whether `LocationOffBlockActivity` must be raised (and whether any secondary
@@ -327,8 +345,8 @@ object LocationOffPolicy {
         activeWindowTitle: CharSequence? = null,
         page: LocationSettingsPage? = null,
         load: PageLoad = PageLoad.DONE,
-        /** The class Settings named the opening page with. Only read when they are beside our own page. */
-        namedPageClass: String? = null,
+        /** The page Settings named since the tap. Only read when they are beside our own page. */
+        namedPage: LocationPageOpening.Page? = null,
     ): EnforcementPresentation {
         if (!locationOffActive || lockActive || ringing || keyguardLocked || protectedOwnScreenShowing) {
             return EnforcementPresentation(shouldRaise = false, coveredWindows = emptySet())
@@ -339,7 +357,8 @@ object LocationOffPolicy {
         val activeIsAllowedLocationSettings = refusal == null
 
         val activeExempt = when {
-            active.isNullOrBlank() -> false
+            // Between two pages no window is in front for a moment. The page is looked at again when its time ends.
+            active.isNullOrBlank() -> load == PageLoad.CLASS_UNKNOWN
             active == SYSTEM_UI_PACKAGE -> true
             active == ownPackage -> ownWindowClass in EXEMPT_OWN_CLASSES
             isEmergencyOrCallExempt(active, facts) -> true
@@ -361,11 +380,12 @@ object LocationOffPolicy {
                 pkg == ownPackage -> !window.inPictureInPicture && ownWindowClass in EXEMPT_OWN_CLASSES
                 isEmergencyOrCallExempt(pkg, facts) -> true
                 activeIsAllowedLocationSettings && pkg == active && !window.inPictureInPicture -> true
-                // The page our button opened is already there while our own page is still the active one. If Settings
-                // have named it, it has to be a page that may open.
+                // The page our button opened is already there while our own page is still the active one. Once
+                // Settings have named it, it has to be exactly that page.
                 load != PageLoad.DONE && active == ownPackage && pkg in LOCATION_SETTINGS_PACKAGES &&
                     !window.inPictureInPicture ->
-                    refusal(pkg, namedPageClass, emptyList(), TamperScreen.NONE, null, page, load) == null
+                    (namedPage == null || namedPage.packageName == pkg &&
+                        simpleName(namedPage.windowClass) in EXACT_LOCATION_SETTINGS_CLASSES)
                 else -> false
             }
             if (!exemptWindow) {

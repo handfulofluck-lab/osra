@@ -16,57 +16,41 @@ object LocationPageOpening {
     /** Long enough for a slow phone, too short to use another page. The page is looked at again when it ends. */
     const val LOAD_MS = 2_000L
 
-    /**
-     * The main page of Settings, which Android 14 can pass on the way to another page. It stays underneath: whoever goes
-     * back from the page is on it.
-     */
-    private val ON_THE_WAY = setOf("DeepLinkHomepageActivity", "DeepLinkHomepageActivityInternal")
+    /** The newest page a package of Settings named since the tap. */
+    data class Page(val packageName: String, val windowClass: String, val atMs: Long)
 
     @Volatile private var openedAtMs: Long? = null
-    @Volatile private var namedAtMs = 0L
 
-    /** Whether a page has been named since the tap. The stopover on the way isn't one. */
-    @Volatile private var arrived = false
-
-    /** The class of the newest page of Settings, see [named]. */
-    @Volatile var pageClass: String? = null
+    @Volatile var page: Page? = null
         private set
 
     fun opened(nowMs: Long) {
+        page = null
         openedAtMs = nowMs
-        arrived = false
     }
 
     fun cancel() {
         openedAtMs = null
-    }
-
-    /** For tests. */
-    internal fun forget() {
-        cancel()
-        arrived = false
-        pageClass = null
-        namedAtMs = 0L
+        page = null
     }
 
     /**
      * A window of Settings came to the front with [windowClass], at [atMs] by the event's own clock.
      *
-     * Not every one is a page. Before a page Android shows a start picture, which is a plain view
-     * (`android.widget.FrameLayout`, on the Samsung A33 0.2 s before the Location page). It says nothing about the page.
-     * A dialog does count: it closes the page, as before. And the events can come in the wrong order: on Android 14 the stopover was told after the page. Their clock counts.
+     * A class that names no page ([LocationOffPolicy.namesNoPage]) says nothing before the page is there. Nor does one that
+     * is told after the page although it is older, as on Android 14.
      */
-    fun named(windowClass: String?, atMs: Long) {
-        if (windowClass == null || isPlainView(windowClass)) return
-        if (atMs < namedAtMs) return
-        pageClass = windowClass
-        namedAtMs = atMs
-        if (atMs >= (openedAtMs ?: 0L) && LocationOffPolicy.simpleName(windowClass) !in ON_THE_WAY) arrived = true
+    fun named(packageName: String, windowClass: String?, atMs: Long) {
+        val tappedAtMs = openedAtMs ?: return
+        if (windowClass == null) return
+        val before = page
+        if (before == null) {
+            if (LocationOffPolicy.namesNoPage(windowClass) || atMs in 1L until tappedAtMs) return
+        } else if (LocationOffPolicy.namesNoPage(windowClass) && before.packageName == packageName && atMs in tappedAtMs..before.atMs) {
+            return
+        }
+        page = Page(packageName, windowClass, atMs)
     }
-
-    private fun isPlainView(windowClass: String) =
-        windowClass.startsWith("android.widget.") || windowClass.startsWith("android.view.") ||
-            windowClass.startsWith("androidx.") && ".widget." in windowClass
 
     /** How long the page still has, 0 when no page is opening. */
     fun remainingMs(nowMs: Long): Long {
@@ -78,7 +62,7 @@ object LocationPageOpening {
     /** What is known about the page. A name from before the tap is the one of an older page. */
     fun load(nowMs: Long): PageLoad = when {
         remainingMs(nowMs) == 0L -> PageLoad.DONE
-        arrived -> PageLoad.CONTENT_UNKNOWN
+        page != null -> PageLoad.CONTENT_UNKNOWN
         else -> PageLoad.CLASS_UNKNOWN
     }
 }
