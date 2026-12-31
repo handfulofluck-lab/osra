@@ -45,13 +45,28 @@ class SosWordsTest {
             string("values", "sos_sent_body"),
         )
         assertEquals("Not sent yet", string("values", "sos_queued_title"))
-        assertEquals("Your phone sends the SOS as soon as it is online.", string("values", "sos_queued_body"))
+        assertEquals(
+            "Your phone sends the SOS as soon as it is online. If you are in danger, go to a safe place and ask an " +
+                "adult for help, or call the emergency number.",
+            string("values", "sos_queued_body"),
+        )
         assertEquals("Alert not sent", string("values", "sos_failed_title"))
         assertEquals(
             "Your parents may not know that you need help. If you are in danger, go to a safe place and ask an adult " +
                 "for help, or call the emergency number.",
             string("values", "sos_failed_body"),
         )
+    }
+
+    /** Nobody knows of the SOS yet in either state, so both say what to do now (Ahmed, #2604). */
+    @Test
+    fun `not sent yet and not sent end with the same advice in each language`() {
+        for (folder in FOLDERS) {
+            val failed = string(folder, "sos_failed_body")
+            val advice = failed.substring(failed.indexOfFirst { it == '.' || it == '۔' } + 1)
+            assertTrue("$folder: $failed", advice.length > 40)
+            assertTrue("$folder: $advice", string(folder, "sos_queued_body").endsWith(advice))
+        }
     }
 
     @Test

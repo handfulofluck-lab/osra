@@ -413,7 +413,7 @@ private fun SosScreen(
                     textAlign = TextAlign.Center,
                 )
                 Spacer(modifier = Modifier.height(40.dp))
-                WideButton(R.string.sos_cancel, onClick = { state = machine.cancel() })
+                WideButton(R.string.sos_cancel, onClick = { state = machine.cancel(SystemClock.elapsedRealtime()) })
             }
             SosStateMachine.State.Fired -> {
                 val words = sosWordsFor(delivery)

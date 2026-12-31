@@ -239,7 +239,7 @@
     <string name="sos_sent_title">Peringatan terkirim</string>
     <string name="sos_sending_title">Mengirim SOS…</string>
     <string name="sos_queued_title">Belum terkirim</string>
-    <string name="sos_queued_body">Ponselmu akan mengirim SOS begitu terhubung ke internet.</string>
+    <string name="sos_queued_body">Ponselmu akan mengirim SOS begitu terhubung ke internet. Jika kamu dalam bahaya, pergilah ke tempat yang aman dan minta bantuan orang dewasa, atau hubungi nomor darurat.</string>
     <string name="sos_failed_title">Peringatan tidak terkirim</string>
     <string name="sos_failed_body">Orang tuamu mungkin tidak tahu bahwa kamu butuh bantuan. Jika kamu dalam bahaya, pergilah ke tempat yang aman dan minta bantuan orang dewasa, atau hubungi nomor darurat.</string>
     <string name="sos_retry">Coba lagi</string>

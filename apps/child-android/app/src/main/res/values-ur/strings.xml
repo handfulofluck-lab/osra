@@ -288,7 +288,7 @@
     <string name="sos_sent_title">الرٹ بھیج دیا گیا</string>
     <string name="sos_sending_title">SOS بھیجا جا رہا ہے…</string>
     <string name="sos_queued_title">ابھی نہیں بھیجا گیا</string>
-    <string name="sos_queued_body">آن لائن ہوتے ہی آپ کا فون SOS بھیج دے گا۔</string>
+    <string name="sos_queued_body">آن لائن ہوتے ہی آپ کا فون SOS بھیج دے گا۔ اگر آپ خطرے میں ہیں تو کسی محفوظ جگہ جائیں اور کسی بڑے سے مدد مانگیں، یا ہنگامی نمبر پر کال کریں۔</string>
     <string name="sos_failed_title">الرٹ نہیں بھیجا گیا</string>
     <string name="sos_failed_body">ہو سکتا ہے آپ کے والدین کو معلوم نہ ہو کہ آپ کو مدد چاہیے۔ اگر آپ خطرے میں ہیں تو کسی محفوظ جگہ جائیں اور کسی بڑے سے مدد مانگیں، یا ہنگامی نمبر پر کال کریں۔</string>
     <string name="sos_retry">دوبارہ کوشش کریں</string>

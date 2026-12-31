@@ -135,6 +135,7 @@ class SosEscapeInstrumentedTest {
         val button = generateSequence(cancelBtn) { it.parent }.first { it.isClickable }.visibleBounds
         val full = device.displayWidth - 64 * targetContext.resources.displayMetrics.density
         assertTrue("Cancel must be as wide as the page: ${button.width()} of $full px", button.width() >= full - 2)
+        awaitCancelWorks()
         cancelBtn.click()
 
         val cancelledVisible = device.wait(Until.hasObject(By.pkg(ownPkg).text(cancelledText)), 4_000L)
@@ -185,21 +186,66 @@ class SosEscapeInstrumentedTest {
             assertTrue("After the server's answer the page must say: $words",
                 device.wait(Until.hasObject(By.pkg(ownPkg).text(words)), EscapeTestSupport.DEFAULT_TIMEOUT_MS))
         }
-        // The page and the queue may both send this press at the same moment. The server stores one alert for one
-        // key, so a second key would be a second SOS for the parent.
-        val keys = mutableSetOf(dedupeKeyOf(sos))
-        val quietAtMs = SystemClock.elapsedRealtime() + 5_000L
-        while (true) {
-            val next = server.sosPosts.poll(quietAtMs - SystemClock.elapsedRealtime(), TimeUnit.MILLISECONDS) ?: break
-            keys.add(dedupeKeyOf(next))
-        }
-        assertEquals("One press must be one SOS for the parent", 1, keys.size)
+        assertOneSos(sos)
 
         EscapeTestSupport.awaitActivityDestroyed(app, SosActivity::class.java) {
             val closeBtn = device.wait(Until.findObject(anyCase(R.string.sos_close)), 3_000L)
             assertNotNull("Close button must be visible after the SOS was sent", closeBtn)
             closeBtn.click()
         }
+    }
+
+    /**
+     * Ahmed on #2599: a frightened child taps SOS twice, quickly, and the second tap lands on the wide "Cancel".
+     * The SOS still goes out, once.
+     *
+     * Mutant that breaks this test: a "Cancel" that works from the first moment of the countdown.
+     */
+    @Test
+    fun aq01_secondQuickTapOnCancelDoesNotStopTheSos() {
+        val ownPkg = targetContext.packageName
+        fun find(id: Int) = checkNotNull(
+            device.wait(
+                Until.findObject(
+                    By.pkg(ownPkg).text(Pattern.compile(Pattern.quote(targetContext.getString(id)), Pattern.CASE_INSENSITIVE)),
+                ),
+                EscapeTestSupport.DEFAULT_TIMEOUT_MS,
+            ),
+        ) { targetContext.getString(id) }
+
+        EscapeTestSupport.awaitActivityResumed(app, SosActivity::class.java) {
+            app.startActivity(
+                Intent(app, SosActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+            )
+        }
+        // One countdown only to learn where "Cancel" is: looking for it takes longer than the second that counts.
+        find(R.string.sos_button).click()
+        val cancel = find(R.string.sos_cancel).visibleCenter
+        awaitCancelWorks()
+        device.click(cancel.x, cancel.y)
+        find(R.string.sos_cancelled)
+
+        var quick = false
+        for (attempt in 1..5) {
+            val sos = find(R.string.sos_button).visibleCenter
+            val pressedAtMs = SystemClock.elapsedRealtime()
+            device.click(sos.x, sos.y)
+            // Long enough for the countdown page to be there.
+            SystemClock.sleep(300L)
+            device.click(cancel.x, cancel.y)
+            quick = SystemClock.elapsedRealtime() - pressedAtMs < SosStateMachine.CANCEL_WAITS_MS
+            if (quick) break
+            // A slow emulator: "Cancel" may rightly have worked. Start again from the first page.
+            if (!device.wait(Until.hasObject(By.pkg(ownPkg).text(targetContext.getString(R.string.sos_cancelled))), 1_000L)) {
+                find(R.string.sos_cancel).click()
+                find(R.string.sos_cancelled)
+            }
+        }
+        assertTrue("The emulator was too slow for two taps within a second", quick)
+
+        val sos = server.sosPosts.poll(20, TimeUnit.SECONDS)
+        assertNotNull("The second quick tap must not cancel the SOS", sos)
+        assertOneSos(sos!!)
     }
 
     /**
@@ -330,6 +376,30 @@ class SosEscapeInstrumentedTest {
         } finally {
             app.unregisterActivityLifecycleCallbacks(tracker)
         }
+    }
+
+    /** "Cancel" works after the first second (#2599), and then the page counts from 4 or less. */
+    private fun awaitCancelWorks() {
+        val counting = targetContext.getString(R.string.sos_sending, "#")
+        val fourOrLess = Pattern.compile(Pattern.quote(counting.substringBefore("#")) + "[1-4]" + Pattern.quote(counting.substringAfter("#")))
+        assertTrue(
+            "The countdown must go on",
+            device.wait(Until.hasObject(By.pkg(targetContext.packageName).text(fourOrLess)), 3_000L),
+        )
+    }
+
+    /**
+     * The page and the queue may both send a press at the same moment. The server stores one alert for one key, so
+     * a second key would be a second SOS for the parent.
+     */
+    private fun assertOneSos(first: LocalRulesServer.SosPost) {
+        val keys = mutableSetOf(dedupeKeyOf(first))
+        val quietAtMs = SystemClock.elapsedRealtime() + 5_000L
+        while (true) {
+            val next = server.sosPosts.poll(quietAtMs - SystemClock.elapsedRealtime(), TimeUnit.MILLISECONDS) ?: break
+            keys.add(dedupeKeyOf(next))
+        }
+        assertEquals("One press must be one SOS for the parent", 1, keys.size)
     }
 
     private fun dedupeKeyOf(post: LocalRulesServer.SosPost): String =

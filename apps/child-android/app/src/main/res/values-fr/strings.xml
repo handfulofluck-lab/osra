@@ -260,7 +260,7 @@
     <string name="sos_sent_title">Alerte envoyée</string>
     <string name="sos_sending_title">Envoi du SOS…</string>
     <string name="sos_queued_title">Pas encore envoyée</string>
-    <string name="sos_queued_body">Votre téléphone enverra l’alerte dès qu’il sera connecté à Internet.</string>
+    <string name="sos_queued_body">Votre téléphone enverra l’alerte dès qu’il sera connecté à Internet. Si vous êtes en danger, allez dans un endroit sûr et demandez de l’aide à un adulte, ou appelez le numéro d’urgence.</string>
     <string name="sos_failed_title">Alerte non envoyée</string>
     <string name="sos_failed_body">Vos parents ne savent peut-être pas que vous avez besoin d’aide. Si vous êtes en danger, allez dans un endroit sûr et demandez de l’aide à un adulte, ou appelez le numéro d’urgence.</string>
     <string name="sos_retry">Réessayez</string>

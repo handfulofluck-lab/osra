@@ -336,7 +336,7 @@
     <string name="sos_sent_title">أُرسل التنبيه</string>
     <string name="sos_sending_title">جارٍ إرسال الاستغاثة…</string>
     <string name="sos_queued_title">لم تُرسل الاستغاثة بعد</string>
-    <string name="sos_queued_body">سيرسل هاتفك الاستغاثة فور اتصاله بالإنترنت.</string>
+    <string name="sos_queued_body">سيرسل هاتفك الاستغاثة فور اتصاله بالإنترنت. إذا كنت في خطر، فاذهب إلى مكان آمن واطلب المساعدة من شخص بالغ، أو اتصل برقم الطوارئ.</string>
     <string name="sos_failed_title">لم تُرسل الاستغاثة</string>
     <string name="sos_failed_body">قد لا يعلم أهلك أنك بحاجة إلى المساعدة. إذا كنت في خطر، فاذهب إلى مكان آمن واطلب المساعدة من شخص بالغ، أو اتصل برقم الطوارئ.</string>
     <string name="sos_retry">حاول مرة أخرى</string>
