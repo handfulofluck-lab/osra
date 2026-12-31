@@ -10,6 +10,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../api/client_identity.dart';
 import '../api/models.dart';
+import '../api/parent_secure_storage.dart';
 import '../api/session_token_store.dart';
 import '../core/date_formatting.dart';
 import '../l10n/l10n.dart';
@@ -569,7 +570,7 @@ Future<BackgroundAlertWake> buildWake({
   HttpClientAdapter? httpClientAdapter,
   Future<int?> Function()? readSessionGeneration,
 }) async {
-  const storage = FlutterSecureStorage();
+  const storage = parentSecureStorage;
   final prefs = await _openSettings();
   if (prefs == null) return _wakeWithoutSettings(storage);
   final sessionGeneration = await readPersistedSessionGeneration(

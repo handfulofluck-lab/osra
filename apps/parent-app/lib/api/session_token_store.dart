@@ -4,6 +4,8 @@ import 'dart:convert';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'parent_secure_storage.dart';
+
 const kSessionGenerationPreferenceKey = 'parent_session_generation_v1';
 const kSessionGenerationPendingPreferenceKey =
     'parent_session_generation_pending_v1';
@@ -107,7 +109,7 @@ class SessionTokenStore {
   SessionTokenStore({
     FlutterSecureStorage? storage,
     SharedPreferencesAsync? preferences,
-  })  : _storage = storage ?? const FlutterSecureStorage(),
+  })  : _storage = storage ?? parentSecureStorage,
         _injectedPreferences = preferences;
 
   final FlutterSecureStorage _storage;
