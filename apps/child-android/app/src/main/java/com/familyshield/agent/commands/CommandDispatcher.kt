@@ -60,6 +60,7 @@ class CommandDispatcher @Inject constructor(
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private val mainHandler = android.os.Handler(android.os.Looper.getMainLooper())
+    private val unlockHoldSeq = java.util.concurrent.atomic.AtomicLong(0)
     private var windDownJob: Job? = null
     private val ackSender = CommandAckSender(
         send = { commandId, ack ->
@@ -509,6 +510,8 @@ class CommandDispatcher @Inject constructor(
     }
 
     private fun lock(issuedAtIso: String? = null): CommandOutcome {
+        // #2610 F: a newer Lock is the parent's newer word over any held Unlock completion (Codex 8261322483 point 2).
+        unlockHoldSeq.incrementAndGet()
         // ADR-0010: a real screen lock when admin/owner permits it; the overlay stays up either way
         // so the child sees the "locked by your parent" screen and cannot swipe back to their apps.
         // #1085: the server issue time is kept with the lock, so an Unlock older than this Lock lifts nothing.
@@ -579,9 +582,9 @@ class CommandDispatcher @Inject constructor(
         Log.i(TAG, "unlock decision rulesReady=$rulesReady sameWindow=${windowId != null}")
         // #2610 F (lead 8259396986, 31 Dec 20:19): with no rules cached yet, closing the page at once shows the
         // screen behind it (OSRA's own "My day") until the rules arrive and the bedtime page is raised. Keep the
-        // Lock page up until the rules are read — [UnlockRulesHoldPolicy.HOLD_MS] — and let the rule mode take
-        // the same page over in place (bedtime), or dismiss it when nothing still holds. No late suppression:
-        // the decision above stays the one from the rules cached when the unlock was handled.
+        // Lock page up until the rules are read — [UnlockRulesHoldPolicy.HOLD_MS] — then the page still in front
+        // re-reads the stored state in place (bedtime redraws it; nothing holding finishes it). No late
+        // suppression: the decision above stays the one from the rules cached when the unlock was handled.
         if (UnlockRulesHoldPolicy.hold(rulesReady, LockActivity.isShowing)) return holdLockPageUntilRulesRead()
         return clearManualOverlay()
     }
@@ -589,49 +592,52 @@ class CommandDispatcher @Inject constructor(
     /**
      * #2610 F: the manual Lock is lifted now (state cleared, its period ended) but the shown Lock page is kept
      * until the rules are read, so the child never sees the screen behind it for a moment before bedtime.
-     * Bounded by [UnlockRulesHoldPolicy.HOLD_MS]; with the rules read, the rule-based mode (bedtime) takes the page over
-     * in place ([LockActivity] is singleTask: the new intent redraws the same page, nothing finishes), otherwise
-     * the page is dismissed the way an Unlock dismisses it.
+     * Bounded by [UnlockRulesHoldPolicy.HOLD_MS] from the Unlock; the completion ([completeHeldUnlock]) acts in
+     * place on the page still in front only — nothing is launched, no task is brought to the front.
      */
     private fun holdLockPageUntilRulesRead(): CommandOutcome {
+        // Codex 8261322483 point 2: one token per accepted lift/clear; a newer Unlock, a newer Lock or another
+        // lift increments it, so only the newest hold can complete. Two held Unlocks give one completion.
+        val token = unlockHoldSeq.incrementAndGet()
         releaseManualLockState()
         val startedAtMs = android.os.SystemClock.elapsedRealtime()
         scope.launch {
+            var rulesRead = false
+            var evaluationFailed = false
             var ruleMode: String? = null
             while (android.os.SystemClock.elapsedRealtime() - startedAtMs < UnlockRulesHoldPolicy.HOLD_MS) {
                 if (rules.cachedRules() != null) {
-                    ruleMode = runCatching {
+                    rulesRead = true
+                    val mode = runCatching {
                         com.familyshield.agent.enforcement.BedtimeLockOverrideStore.ruleModeWithoutManualLock(
                             context = context, rules = rules, settings = settings, consent = consent,
                         )
-                    }.getOrNull()
+                    }
+                    evaluationFailed = mode.isFailure
+                    ruleMode = mode.getOrNull()
                     break
                 }
                 delay(25L)
             }
-            // Fixed words only: whether the rules were read in time and which rule mode takes the page.
-            Log.i(TAG, "unlock hold rulesReady=${ruleMode != null} ruleMode=${ruleMode ?: "none"}")
-            mainHandler.post { finishHeldUnlockPage(ruleMode) }
+            val heldMs = android.os.SystemClock.elapsedRealtime() - startedAtMs
+            val modeWord = UnlockRulesHoldPolicy.modeWord(rulesRead, ruleMode, evaluationFailed)
+            mainHandler.post { completeHeldUnlock(token, rulesRead, modeWord, heldMs) }
         }
-        return EnforceabilityPolicy.unlockOutcome(lockScreenShowing = true)
+        return EnforceabilityPolicy.unlockHeldOutcome()
     }
 
-    /** Main thread: the held page is taken over by the rule mode (bedtime) in place, or dismissed. */
-    private fun finishHeldUnlockPage(ruleMode: String?) {
-        if (!LockActivity.isShowing) return
-        // A newer Lock arrived while the page was held: it stays on screen as the parent's Lock.
+    /**
+     * Main thread: completes one held Unlock **in place** on the page still in front (Codex 8261322483 points 1–4).
+     * A stale token (a newer Unlock, a newer Lock, a lift that already cleared the state) does nothing; a newer
+     * stored Lock keeps the page; otherwise [LockActivity.refreshHeldPage] re-reads the stored state on the resumed
+     * page only — bedtime redraws the same page, nothing holding finishes it. No launch, no task to the front, no
+     * keyguard dismissal. Fixed words only in the log, with the visible time measured from the Unlock.
+     */
+    private fun completeHeldUnlock(token: Long, rulesRead: Boolean, modeWord: String, heldMs: Long) {
+        if (unlockHoldSeq.get() != token) return
         if (UnlockRulesHoldPolicy.pageStays(com.familyshield.agent.enforcement.LockState.mode(context) == LockActivity.MODE_LOCKED)) return
-        when (UnlockRulesHoldPolicy.outcome(ruleMode)) {
-            UnlockRulesHoldPolicy.Outcome.RULE_MODE_TAKES_PAGE -> runCatching {
-                // LockActivity is singleTask: the new intent redraws the same page as the rule mode (bedtime).
-                context.startActivity(
-                    Intent(context, LockActivity::class.java)
-                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                        .putExtra(LockActivity.EXTRA_MODE, ruleMode),
-                )
-            }
-            UnlockRulesHoldPolicy.Outcome.DISMISS -> runCatching { dismissLockPage() }
-        }
+        val acted = runCatching { LockActivity.refreshHeldPage() }.getOrDefault(false)
+        if (acted) Log.i(TAG, "unlock hold rulesRead=$rulesRead ruleMode=$modeWord heldMs=$heldMs")
     }
 
     /** #1445 (Claude 7370842551): ends a manual Pause without suppressing an active bedtime lock. */
@@ -660,6 +666,8 @@ class CommandDispatcher @Inject constructor(
         }
 
     private fun clearManualOverlay(): CommandOutcome {
+        // #2610 F: any lift that clears the state supersedes a held Unlock completion (one effective completion).
+        unlockHoldSeq.incrementAndGet()
         releaseManualLockState()
         val showing = LockActivity.isShowing
         if (showing) dismissLockPage()

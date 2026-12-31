@@ -178,7 +178,13 @@ class LockActivity : ComponentActivity() {
                 // Intercept and swallow back press: lock/pause overlay cannot be dismissed by child (AND-05)
             }
         })
+        activeInstance = this
         applyMode(intent)
+    }
+
+    override fun onDestroy() {
+        if (activeInstance === this) activeInstance = null
+        super.onDestroy()
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -518,6 +524,36 @@ class LockActivity : ComponentActivity() {
         internal fun onStartedVisible() = visible.started()
 
         internal fun onStoppedVisible() = visible.stopped()
+
+        /** The running instance, for the in-place refresh of a held Unlock (#2610 F); main thread only. */
+        @Volatile
+        private var activeInstance: LockActivity? = null
+
+        /**
+         * #2610 F (Codex 8261322483 points 1–3): the held Unlock completes **in place** on the page that is still
+         * in front — the stored state is re-read the way onResume reads it: bedtime redraws the same page, nothing
+         * holding finishes it. Nothing is launched and no task is brought to the front; a page paused for the
+         * dialer or SOS (it still counts as showing between onPause and onStop) or stopped behind the phone's own
+         * keyguard is left alone and its own onResume decides when it comes back. No keyguard dismissal is asked.
+         * Main thread only. Returns true when the page acted.
+         */
+        internal fun refreshHeldPage(): Boolean {
+            val self = activeInstance ?: return false
+            val resumed = self.lifecycle.currentState == androidx.lifecycle.Lifecycle.State.RESUMED
+            val keyguardLocked = self.getSystemService(KeyguardManager::class.java)?.isKeyguardLocked == true
+            if (!com.familyshield.agent.enforcement.UnlockRulesHoldPolicy.mayCompleteInPlace(
+                    pageResumed = resumed,
+                    keyguardLocked = keyguardLocked,
+                )
+            ) return false
+            val mode = self.currentEffectiveMode()
+            if (!com.familyshield.agent.enforcement.LockEnforcementPolicy.isLockingMode(mode)) {
+                self.finish()
+                return true
+            }
+            if (mode != self.shownMode) self.applyMode(self.intent)
+            return true
+        }
     }
 }
 

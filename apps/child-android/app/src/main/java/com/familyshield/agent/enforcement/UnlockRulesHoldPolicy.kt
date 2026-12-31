@@ -3,9 +3,11 @@ package com.familyshield.agent.enforcement
 /**
  * #2610 F (lead 8259396986, 31 Dec 20:19): an Unlock whose rules are not read yet (`rulesReady=false`) must not
  * close the Lock page first — the screen behind it (OSRA's own "My day") would show for a moment before bedtime is
- * raised when the rules arrive. The page is held until the rules are read, at most [HOLD_MS], then the rule mode
- * (bedtime) takes the same page over in place; when nothing still holds without the parent's Lock — or the rules
- * never came — the page is dismissed the way an Unlock dismisses it.
+ * raised when the rules arrive. The page is held until the rules are read, at most [HOLD_MS]; the completion then
+ * acts **in place** on the page that is still in front ([mayCompleteInPlace]): the page re-reads the stored state,
+ * so bedtime redraws the same page and nothing holding finishes it. Nothing is launched and no task is brought to
+ * the front (Codex 8261322483 point 1): a page paused for the dialer or SOS, or stopped behind the phone's own
+ * keyguard, is left alone and decides on return through its own `onResume` check.
  *
  * The unlock decision itself is not changed: the bedtime suppression (#1445) is the one from the rules cached when
  * the unlock was handled, so late rules never suppress a bedtime (lead 8254016351 point 3).
@@ -17,12 +19,24 @@ object UnlockRulesHoldPolicy {
     /** Whether this unlock keeps the shown Lock page up until the rules are read. */
     fun hold(rulesReady: Boolean, lockPageShowing: Boolean): Boolean = !rulesReady && lockPageShowing
 
-    enum class Outcome { RULE_MODE_TAKES_PAGE, DISMISS }
+    /**
+     * Whether the held Unlock may complete now: only on the page still in front (resumed), never while the
+     * phone's own lock screen is in front and never on a page that merely counts as showing between onPause and
+     * onStop (LockActivity.isShowing stays true through that transition).
+     */
+    fun mayCompleteInPlace(pageResumed: Boolean, keyguardLocked: Boolean): Boolean = pageResumed && !keyguardLocked
 
-    /** What the held page becomes once the rules are read (no rule mode: dismissed). */
-    fun outcome(ruleMode: String?): Outcome =
-        if (ruleMode != null && LockEnforcementPolicy.isLockingMode(ruleMode)) Outcome.RULE_MODE_TAKES_PAGE else Outcome.DISMISS
-
-    /** A Lock stored again while the page was held is the parent's newer word: the page stays as it is. */
+    /** A Lock stored again while the page was held (or a newer accepted lift) is the parent's newer word. */
     fun pageStays(manualLockStoredAgain: Boolean): Boolean = manualLockStoredAgain
+
+    /**
+     * Fixed word for the A33 log line: the rules being read and the rule mode are reported apart (Ahmed
+     * 8261335485) — `unread` is the hold bound reached with no rules, `error` is a failed evaluation with the
+     * rules read, otherwise the rule mode itself (`none`, `bedtime`, …).
+     */
+    fun modeWord(rulesRead: Boolean, ruleMode: String?, evaluationFailed: Boolean): String = when {
+        !rulesRead -> "unread"
+        evaluationFailed || ruleMode == null -> "error"
+        else -> ruleMode
+    }
 }
