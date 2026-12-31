@@ -13,7 +13,7 @@ import { checkActiveConsent, checkConsentRecord, protectionRunningSince } from "
 import { startConsentWithdrawnNotice } from "../lib/consentWithdrawn.js";
 import { awaitingRestart } from "../lib/deviceRestart.js";
 import { withComputerZoneQuestion } from "../lib/computerZone.js";
-import { endCommandWaits, enqueueDeviceCommand, expireCommandsBeforeNewStart, expireEndedCommands, lockDeviceLifecycles } from "../lib/deviceCommands.js";
+import { endCommandWaits, enqueueDeviceCommand, expireBeforeNewStart, expireEndedCommands, lockDeviceLifecycles } from "../lib/deviceCommands.js";
 import { writeEndOfProtectionLockDecision } from "../lib/lockDecision.js";
 import { publishFamilyEvent } from "../realtime/gateway.js";
 import { messagePreviewStatuses } from "../lib/incomingPreviews.js";
@@ -452,9 +452,15 @@ export async function familyRoutes(app: FastifyInstance) {
     const child = await prisma.child.findUnique({ where: { id }, select: { birthDate: true } });
     // A new start never brings an old command back. While protection runs, waiting commands are left alone.
     if (!(await checkActiveConsent(id)).active) {
-      await expireCommandsBeforeNewStart(id);
-      // First the time, then the consent: if the consent isn't stored, protection stays off and the time means nothing.
-      await prisma.child.update({ where: { id }, data: { protectionRestartedAt: new Date() } });
+      // #287 F2 ordering (Codex 8254427482): the expiry and the decision write happen in the locked transaction
+      // that makes the restart visible; the wake goes out only after the commit.
+      await prisma.$transaction(async (tx) => {
+        await lockDeviceLifecycles(tx, id);
+        await expireBeforeNewStart(tx, id);
+        // First the time, then the consent: if the consent isn't stored, protection stays off and the time means nothing.
+        await tx.child.update({ where: { id }, data: { protectionRestartedAt: new Date() } });
+      });
+      await endCommandWaits(id);
     }
     const consent = await prisma.consentRecord.create({
       data: {

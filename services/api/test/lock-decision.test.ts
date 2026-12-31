@@ -118,15 +118,68 @@ describe("#287 the parent's lock decision on the poll answer", () => {
     await app.close();
   });
 
+  it("a fresh read that fails leaves the header out instead of a stale snapshot (F6)", async () => {
+    const app = await buildApp(deviceRoutes, "/v1/devices");
+    const staleAt = new Date("2026-12-31T07:40:00.000Z");
+    (prismaMock.device.findUnique as unknown as { mockImplementation: (fn: (args: { select?: Record<string, unknown> }) => Promise<unknown>) => void }).mockImplementation(async (args) => {
+      const select = args?.select ?? {};
+      if (select.lockState === true && select.lockDecidedAt === true && Object.keys(select).length === 2) {
+        throw new Error("read failed");
+      }
+      return { ...DEVICE, lockState: "locked", lockDecidedAt: staleAt };
+    });
+    prismaMock.deviceCommand.findMany.mockResolvedValue([]);
+    const res = await app.inject({ method: "GET", url: "/v1/devices/dev-1/commands?peek=1", headers: deviceHeader(app) });
+    expect(res.statusCode).toBe(200);
+    expect(res.headers[LOCK_DECISION_HEADER.toLowerCase()]).toBeUndefined();
+    await app.close();
+  });
+
+  it("a device gone at the fresh read leaves the header out, not the request's snapshot (F6)", async () => {
+    const app = await buildApp(deviceRoutes, "/v1/devices");
+    const staleAt = new Date("2026-12-31T07:40:00.000Z");
+    (prismaMock.device.findUnique as unknown as { mockImplementation: (fn: (args: { select?: Record<string, unknown> }) => Promise<unknown>) => void }).mockImplementation(async (args) => {
+      const select = args?.select ?? {};
+      if (select.lockState === true && select.lockDecidedAt === true && Object.keys(select).length === 2) {
+        return null;
+      }
+      return { ...DEVICE, lockState: "locked", lockDecidedAt: staleAt };
+    });
+    prismaMock.deviceCommand.findMany.mockResolvedValue([]);
+    const res = await app.inject({ method: "GET", url: "/v1/devices/dev-1/commands?peek=1", headers: deviceHeader(app) });
+    expect(res.statusCode).toBe(200);
+    expect(res.headers[LOCK_DECISION_HEADER.toLowerCase()]).toBeUndefined();
+    await app.close();
+  });
+
   it("the end-of-protection fallback is used only where the record has no recorded decision at or after it (F5)", () => {
+    const endAt = "2026-12-31T12:00:02.000Z";
     const acts = [
       { kind: "consent_withdrawn", subjectId: "child-1", at: "2026-12-31T12:00:02.000Z" },
       // The live end wrote its decision in the same transaction, with the API clock (its RestoreAct.at is DB time).
       { kind: "lock_decided", subjectId: "dev-1", at: "2026-12-31T12:00:02.300Z" },
     ];
-    expect("no act-time fallback where the record already has the end's decision", shouldWriteEndFallback(acts, "dev-1", "2026-12-31T12:00:02.000Z")).toBe(false);
-    expect("a device with no recorded decision (legacy end) falls back to the act's own time", shouldWriteEndFallback(acts, "dev-2", "2026-12-31T12:00:02.000Z")).toBe(true);
-    expect(shouldWriteEndFallback([], "dev-1", "2026-12-31T12:00:02.000Z")).toBe(true);
+    expect(shouldWriteEndFallback(acts, "dev-1", endAt), "no act-time fallback where the record already has the end's decision").toBe(false);
+    expect(shouldWriteEndFallback(acts, "dev-2", endAt), "a device with no recorded decision (legacy end) falls back to the act's own time").toBe(true);
+    expect(shouldWriteEndFallback([], "dev-1", endAt)).toBe(true);
+
+    // The helper compares the record clock (`at`) of the recorded act with the end act's, as intended: the
+    // decision's own timestamp in `detail` is applied by the lock_decided step and plays no part here. A decision
+    // act recorded before the end falls back even when its detail time is later ...
+    const earlierActLaterDetail = [
+      { kind: "lock_decided", subjectId: "dev-1", at: "2026-12-31T12:00:01.000Z", detail: { lockState: "locked", lockDecidedAt: "2026-12-31T12:00:09.000Z" } },
+    ];
+    expect(shouldWriteEndFallback(earlierActLaterDetail, "dev-1", endAt), "recorded before the end: the fallback still applies").toBe(true);
+    // ... and a decision act recorded at the end's own time blocks the fallback even when its detail time is earlier.
+    const atEndEarlierDetail = [
+      { kind: "lock_decided", subjectId: "dev-1", at: endAt, detail: { lockState: "locked", lockDecidedAt: "2026-12-31T12:00:00.000Z" } },
+    ];
+    expect(shouldWriteEndFallback(atEndEarlierDetail, "dev-1", endAt), "recorded at the end: no fallback").toBe(false);
+    // Another device's recorded decision never blocks this device's fallback.
+    const otherDevice = [
+      { kind: "lock_decided", subjectId: "dev-2", at: "2026-12-31T12:00:05.000Z", detail: { lockState: "locked", lockDecidedAt: "2026-12-31T12:00:05.000Z" } },
+    ];
+    expect(shouldWriteEndFallback(otherDevice, "dev-1", endAt), "another device's decision does not count").toBe(true);
   });
 
   it("commands outside the lock pair write no decision", async () => {

@@ -6,7 +6,7 @@ import { utcOffsetMinutes } from "./digestSchedule.js";
 import { getEmailSender, type EmailMessage } from "./email/index.js";
 import { MAY_READ_ALERTS } from "./push/notify.js";
 import { timeZoneCheckEmail, timeZoneProtectionEndedEmail } from "./email/templates.js";
-import { deviceLifecycleLockKey, endCommandWaits, expireCommandsBeforeNewStart, expireEndedCommands, lockDeviceLifecycles } from "./deviceCommands.js";
+import { deviceLifecycleLockKey, endCommandWaits, expireBeforeNewStart, expireEndedCommands, lockDeviceLifecycles } from "./deviceCommands.js";
 import { writeEndOfProtectionLockDecision } from "./lockDecision.js";
 import { childGate, closedByTimeZone, lastNewStart, type MarketSignals } from "./marketGate.js";
 import { publishChildRules } from "./ruleSync.js";
@@ -103,6 +103,9 @@ export async function chooseFamilyTimeZone(input: {
         where: { id: { in: opening.map((c) => c.id) } },
         data: { protectionEndConfirmedAt: null, protectionEndConfirmedBy: null, protectionRestartedAt: new Date() },
       });
+      // #287 F2 ordering (Codex 8254427482): each opening child's expiry and decision write happen in this same
+      // locked transaction, before the commit makes the new start visible.
+      for (const { id } of opening) await expireBeforeNewStart(tx, id);
     }
     const changed = [...closing, ...opening].map((c) => c.id);
     if (changed.length > 0) {
@@ -111,11 +114,10 @@ export async function chooseFamilyTimeZone(input: {
     return { ok: true as const, family, closing: closing.map(named), opening: opening.map(named), changed };
   });
   if (!outcome.ok) return outcome;
-  // A new start ends the open commands of its pair (#287: the end of protection already finished its commands and
-  // wrote the decision in its own transaction). The waiting computers are woken only after the commit (Ahmed
-  // 8247984993 point 2): expireCommandsBeforeNewStart wakes them for the opening children.
+  // A new start ends the open commands of its pair inside the restart transaction above (#287, Codex 8254427482);
+  // the waiting computers are woken only after the commit (Ahmed 8247984993 point 2), for closing and opening alike.
   for (const { id } of outcome.closing) await endCommandWaits(id);
-  for (const { id } of outcome.opening) await expireCommandsBeforeNewStart(id);
+  for (const { id } of outcome.opening) await endCommandWaits(id);
   for (const childId of outcome.changed) await publishQuietly(childId);
   if (outcome.closing.length > 0) await tellConfirmed(familyId, outcome.closing, parentId);
   if (outcome.opening.length > 0) await tellOnAgain(familyId, outcome.opening);

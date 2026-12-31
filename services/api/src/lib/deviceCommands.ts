@@ -664,6 +664,28 @@ async function endWaitsOf(childId: string): Promise<void> {
 }
 
 /**
+ * #287 F2 ordering (Codex 8254427482): the expiry and decision writes [expireCommandsBeforeNewStart] makes, done
+ * inside the transaction that makes the new start visible — the caller already holds the child's device lifecycle
+ * locks, in the same order. In a second transaction after the commit, a legitimate Lock accepted right after the
+ * restart could commit in between and be erased as if it belonged to the old period.
+ */
+export async function expireBeforeNewStart(
+  tx: Prisma.TransactionClient,
+  childId: string,
+  now: Date = new Date(),
+): Promise<void> {
+  await expireEndedRows(childId, tx);
+  await tx.deviceCommand.updateMany({
+    where: { device: { childId }, type: { in: [...SAFE_DIRECTION_COMMANDS] }, status: "delivered" },
+    data: { status: "expired" },
+  });
+  // #287 F2 (Antigravity 8254170552), defence in depth: a Lock that raced past the end of protection must not
+  // carry its "locked" decision into the new protection period. The start writes "unlocked" at a server time
+  // later than every decision before it, under the same device lifecycle locks.
+  await writeEndOfProtectionLockDecision(tx, childId, now);
+}
+
+/**
  * Before protection starts again: [expireEndedCommands] once more, because a Lock sent in the same moment as the end
  * can be stored after it. A safe command that was already handed out is closed as well, so it is not offered a second
  * time after a new Lock. One that still waits stays: the parent wants that phone open.
@@ -671,15 +693,7 @@ async function endWaitsOf(childId: string): Promise<void> {
 export async function expireCommandsBeforeNewStart(childId: string): Promise<void> {
   await prisma.$transaction(async (tx) => {
     await lockDeviceLifecycles(tx, childId);
-    await expireEndedRows(childId, tx);
-    await tx.deviceCommand.updateMany({
-      where: { device: { childId }, type: { in: [...SAFE_DIRECTION_COMMANDS] }, status: "delivered" },
-      data: { status: "expired" },
-    });
-    // #287 F2 (Antigravity 8254170552), defence in depth: a Lock that raced past the end of protection must not
-    // carry its "locked" decision into the new protection period. The start writes "unlocked" at a server time
-    // later than every decision before it, under the same device lifecycle locks.
-    await writeEndOfProtectionLockDecision(tx, childId, new Date());
+    await expireBeforeNewStart(tx, childId);
   });
   // The waiting computers are woken once, after every row above is written.
   await endWaitsOf(childId);

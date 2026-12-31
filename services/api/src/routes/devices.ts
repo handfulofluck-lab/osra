@@ -1280,13 +1280,14 @@ export async function deviceRoutes(app: FastifyInstance) {
     // #287: the parent's current Lock decision for this pairing, in the device's own answer only. Omitted when
     // unknown (never decided, or dropped by a restore across a record gap): an old app ignores it, a new app
     // without it behaves as today. Not logged (the fetch log above prints count and types only).
-    // #287 F6 (Antigravity 8254170552): re-read the decision after settle() and the claim, so the header is never
-    // older than the commands in the same body (a payment-pause settle enqueues an Unlock; a parent command may
-    // commit in between). Falls back to the request's snapshot only when the read returns nothing.
+    // #287 F6 (Antigravity 8254170552, Codex 8254343774): re-read the decision after settle() and the claim, so the
+    // header is never older than the commands in the same body (a payment-pause settle enqueues an Unlock; a parent
+    // command may commit in between). If freshness cannot be established (read failed, device gone) the header is
+    // left out — doubt means unknown; the request's snapshot could be the very stale value this read exists for.
     const freshLock = await prisma.device
       .findUnique({ where: { id }, select: { lockState: true, lockDecidedAt: true } })
       .catch(() => null);
-    const lockDecision = formatLockDecision(freshLock ?? device);
+    const lockDecision = freshLock ? formatLockDecision(freshLock) : null;
     if (lockDecision) reply.header(LOCK_DECISION_HEADER, lockDecision);
     // #383: a wake that failed with a dead token cleared the row; say so, so the phone re-uploads the
     // token it still holds instead of waiting for Firebase to rotate it.

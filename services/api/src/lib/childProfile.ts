@@ -1,4 +1,4 @@
-import { endCommandWaits, expireCommandsBeforeNewStart, expireEndedCommands, lockDeviceLifecycles } from "./deviceCommands.js";
+import { endCommandWaits, expireBeforeNewStart, expireEndedCommands, lockDeviceLifecycles } from "./deviceCommands.js";
 import { writeEndOfProtectionLockDecision } from "./lockDecision.js";
 import type { Child, Prisma } from "@prisma/client";
 import { prisma } from "../db.js";
@@ -107,12 +107,15 @@ export async function updateChildProfile(input: {
       await expireEndedCommands(childId, tx);
       await writeEndOfProtectionLockDecision(tx, childId, endedAt);
     }
+    // #287 F2 ordering (Codex 8254427482): the new start's expiry and decision write happen in this same locked
+    // transaction, so a Lock accepted right after the commit cannot be erased by a later second transaction.
+    if (opened) await expireBeforeNewStart(tx, childId);
     return { ok: true as const, child, dateChanged, ended, opened };
   });
   if (!outcome.ok) return outcome;
   // The waiting computers are woken only after the commit (Ahmed 8247984993 point 2).
   if (outcome.ended) await endCommandWaits(childId);
-  if (outcome.opened) await expireCommandsBeforeNewStart(childId);
+  if (outcome.opened) await endCommandWaits(childId);
   if (outcome.dateChanged) await publishChildRules(childId);
   if (outcome.ended) await tellOtherParents(childId, parentId, outcome.ended);
   return { ok: true, child: outcome.child };

@@ -93,14 +93,17 @@ export async function recordPinUnlock(
     if (runs) {
       for (const [ending, type] of Object.entries(ENDS)) {
         if (ended.includes(type) || !current.ended.includes(type)) continue;
-        // The parent's own later word, such as "internet on", that the phone confirmed.
+        // The parent's own later word, such as "internet on", that the phone confirmed. Only the newest confirmed
+        // row of the pair counts, ordered as the time-over query is, with the id as a deterministic tie-break
+        // (Codex 8254343774): the opening's own completed row and a real later parent Unlock can both be present.
         const later = await tx.deviceCommand.findFirst({
           where: { deviceId: device.id, type: { in: [type, ending] }, status: "acked", createdAt: { gt: current.openedAt } },
+          orderBy: [{ createdAt: "desc" }, { id: "desc" }],
           select: { id: true, createdAt: true, result: true },
         });
         // #287 F3 (Antigravity 8254170552): the opening's own completed row (parent_pin, within 1 ms of the physical
         // opening because the decision floor moved it) is not a later confirmation; a real parent command at
-        // openedAt + 2 ms or more still is.
+        // openedAt + 2 ms or more still is, and being the newest acked row it wins over the own row.
         const ownOpeningRow = later && (later.result as { reason?: string } | null)?.reason === "parent_pin" &&
           later.createdAt.getTime() <= current.openedAt.getTime() + 1;
         if (!later || ownOpeningRow) ended.push(type);
