@@ -96,6 +96,8 @@ internal static class Screen
         ["names", .. var file] => WriteNames(string.Join(' ', file)),
         ["thread", var pid] => new { list = ListOfFirstThread(int.Parse(pid)) },
         ["click", .. var name] => OnInput(() => ClickOn(string.Join(' ', name))),
+        ["seen"] => OnInput(() => PageIsSeen(click: false)),
+        ["field"] => OnInput(() => PageIsSeen(click: true)),
         ["focus"] => OnInput(Focus),
         ["watch"] => WatchForNote(),
         ["watched"] => Watched(),
@@ -362,6 +364,49 @@ internal static class Screen
     }
 
     /// <summary>A real click with the mouse, in the middle of the button with these words.</summary>
+    /// <summary>
+    /// Whether a person sees the page at its middle, its corners, the middle of its lower edge and its PIN field, and which programs
+    /// are there instead. A click goes to the field only when nothing lies over it.
+    /// </summary>
+    private static object PageIsSeen(bool click)
+    {
+        var (page, field) = (IntPtr.Zero, IntPtr.Zero);
+        EnumDesktopWindows(IntPtr.Zero, (window, _) =>
+        {
+            if (page != IntPtr.Zero || !IsWindowVisible(window) || ProgramOf(PidOf(window)) != "OSRA") return true;
+            EnumChildWindows(window, (part, _) =>
+            {
+                var kind = new StringBuilder(256);
+                GetClassName(part, kind, 256);
+                if (!IsWindowVisible(part) || !kind.ToString().Contains(".EDIT.", StringComparison.OrdinalIgnoreCase)) return true;
+                (page, field) = (window, part);
+                return false;
+            }, IntPtr.Zero);
+            return true;
+        }, IntPtr.Zero);
+        if (page == IntPtr.Zero) return new { page = false, all = false, others = Array.Empty<string>(), clicked = false };
+        GetWindowRect(page, out var box);
+        GetWindowRect(field, out var pin);
+        var middle = new Place { X = (pin.Left + pin.Right) / 2, Y = (pin.Top + pin.Bottom) / 2 };
+        int across = (box.Left + box.Right) / 2, down = (box.Top + box.Bottom) / 2;
+        var others = new[] { (across, down), (across, box.Bottom - 10), (box.Left + 10, box.Top + 10), (box.Right - 10, box.Top + 10),
+                (box.Left + 10, box.Bottom - 10), (box.Right - 10, box.Bottom - 10), (middle.X, middle.Y) }
+            .Select(at => PidOf(WindowFromPoint(new Place { X = at.Item1, Y = at.Item2 }))).Where(pid => pid != PidOf(page)).Select(ProgramOf).ToArray();
+        var clicked = click && WindowFromPoint(middle) == field && SetCursorPos(middle.X, middle.Y);
+        if (clicked)
+        {
+            Thread.Sleep(80);
+            mouse_event(2, 0, 0, 0, UIntPtr.Zero);
+            Thread.Sleep(60);
+            mouse_event(4, 0, 0, 0, UIntPtr.Zero);
+            Thread.Sleep(200);
+        }
+        return new { page = true, all = others.Length == 0, others, clicked };
+    }
+
+    [StructLayout(LayoutKind.Sequential)] private struct Place { public int X, Y; }
+    [DllImport("user32.dll")] private static extern IntPtr WindowFromPoint(Place at);
+
     private static object ClickOn(string name)
     {
         var (done, on) = (false, false);

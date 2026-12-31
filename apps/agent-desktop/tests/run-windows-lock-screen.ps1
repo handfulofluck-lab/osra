@@ -30,7 +30,14 @@ function Ask([string]$Question, [int]$Seconds = 60) {
     if ($answer.PSObject.Properties['error']) { throw "${Question}: $($answer.error)" }
     return $answer
 }
+# "Hidden" and "seen, but without the keys" are two different things.
+function Get-Seen {
+    try { $seen = Ask 'seen' } catch { return 'not known' }
+    if (-not $seen.page) { return 'there is no page on this desktop' }
+    return "$(if ($seen.all) { 'yes' } else { 'no' })$(if (@($seen.others).Count) { " (there instead: $(@($seen.others | Select-Object -Unique) -join ', '))" })"
+}
 function Show-Look {
+    if (-not $quiet) { Write-Host "  the page is seen at all points: $(Get-Seen)" }
     # What a person would see there now, and which program it is.
     $script:looks++; $file = "$LogDir\pictures\red-$($script:looks).png"
     try {
@@ -583,7 +590,7 @@ try {
             Assert-Ok 'too many wrong PINs: the page says how long to wait' (Wait-Until 60 {
                     $null = Ask "type 120 $(ConvertTo-Keys $wrong) 0D"; Start-Sleep 1
                     $words = (Get-Front).words; $words -like "*$(Get-Word 'fr' 'PinWaitOne')*" -or $words -like "*$($few[0])*$($few[1])*" })
-            $waits = [Diagnostics.Stopwatch]::StartNew()
+            $waits = [Diagnostics.Stopwatch]::StartNew(); $null = Ask "picture $LogDir\pictures\fr-wait.png"
         }
         $about = Ask "program $page"
         $foreign = @($about.libraries | Where-Object { $_ -notlike "$installDir\*" -and $_ -notlike "$env:SystemRoot\*" -and $_ -ne "$hook\WebFilterProbe.dll" })
@@ -654,11 +661,21 @@ try {
             Assert-Ok "$row check, large enough ($size)" ($there -and $size -and $front.width -ge 1000 -and $front.height -ge $(if ($full) { 768 } else { 700 }))
             $lock = Send-Command 'lock'; $null = Wait-Until 90 { (Get-Record).page -ne '(none)' }
             Assert-Ok "$row front" (Wait-Until 10 { Test-TrayPage })
+            Write-Host "  ${row} the page is seen at all points: $(Get-Seen)"
             Assert-Ok "$row report" ((Wait-Until 5 { (Get-Record).inFront -eq $true }) -and (Wait-Receipt $lock 'ok' 40))
             if ($number -eq 3) {
                 # Only a measurement, no row (osra-security#241): what comes after the window was made small once.
                 $asked = (Ask 'small').asked; $since = [Diagnostics.Stopwatch]::StartNew(); $came = Wait-Until 10 { Test-TrayPage }
                 Write-Host "  measured, app 3: asked $asked, front $came after $([Math]::Round($since.Elapsed.TotalSeconds, 1)) s, report $(Wait-Until 5 { (Get-Record).inFront -eq $true }), still runs $(@(Get-Programs 'WWAHost.exe' '-ServerName:App.wwa').Count -ge 1)"
+                # What a parent would do then: one click into the PIN field and one number.
+                if (-not (Test-TrayPage)) {
+                    $clicked = (Ask 'field').clicked; $arrived = 'not typed'
+                    if ($clicked) {
+                        $null = Ask "type 60 $(ConvertTo-Keys '0')"
+                        $arrived = Wait-Until 5 { @((Ask 'look').windows | Where-Object { $_.program -eq 'OSRA' -and @($_.fields).Count -eq 1 -and ([string]@($_.fields)[0]).Length -eq 1 }).Count -eq 1 }
+                    }
+                    Write-Host "  measured, app 3: seen at all points $(Get-Seen); one click into the field $clicked, the number is there $arrived, in front then $(Test-TrayPage)"
+                }
             }
             $unlock = Send-Command 'unlock'; $null = Wait-Receipt $unlock 'ok'
             Get-Process msedge, SystemSettings, WWAHost -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue

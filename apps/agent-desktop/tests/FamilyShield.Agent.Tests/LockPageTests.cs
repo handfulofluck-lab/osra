@@ -689,6 +689,7 @@ public sealed class LockPageTests
     {
         if (Environment.GetEnvironmentVariable("OSRA_PICTURES") is not { Length: > 0 } folder) return;
         Directory.CreateDirectory(folder);
+        ScreenFront.Raise([page.Handle]); // the console of GitHub's machine lay over it
         page.Refresh();
         Application.DoEvents();
         Thread.Sleep(500);

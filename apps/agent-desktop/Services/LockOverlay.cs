@@ -473,9 +473,10 @@ internal static class LockOverlay
                 {
                     PasswordChar = '*',
                     Width = 180,
+                    Anchor = AnchorStyles.Left, // half way up beside the higher buttons
                     AccessibleName = AgentStrings.PairingPinLabel().TrimEnd(':', ' ', '\u00A0'),
                 };
-                var unlockButton = new Button { Text = AgentStrings.OverlayUnlockButton(), AutoSize = true, BackColor = SystemColors.Control };
+                var unlockButton = LargeEnough(new Button { Text = AgentStrings.OverlayUnlockButton(), BackColor = SystemColors.Control });
                 var note = new Label
                 {
                     Dock = DockStyle.Bottom,
@@ -559,7 +560,8 @@ internal static class LockOverlay
                 var inputPanel = new FlowLayoutPanel
                 {
                     Dock = DockStyle.Bottom,
-                    Height = 60,
+                    AutoSize = true, // a second row, where the words of a language need one
+                    MinimumSize = new Size(0, 60),
                     FlowDirection = FlowDirection.LeftToRight,
                     Padding = new Padding(0, 10, 0, 10),
                 };
@@ -574,13 +576,22 @@ internal static class LockOverlay
             }
         }
 
+        /// <summary>For a finger, and with letters that a person who needs these buttons can read.</summary>
+        private static T LargeEnough<T>(T button) where T : ButtonBase
+        {
+            button.AutoSize = true;
+            button.MinimumSize = new Size(48, 48);
+            button.Font = new Font(FontFamily.GenericSansSerif, 12f);
+            return button;
+        }
+
         /// <summary>
         /// The last stops of the Tab key: one button that shows three more. Each starts a program of Windows for this page, and
         /// a second press ends it.
         /// </summary>
         private void AddAids(Control panel, OwnScreen own)
         {
-            var open = new Button { Text = AgentStrings.Accessibility(), AutoSize = true, BackColor = SystemColors.Control, Visible = false };
+            var open = LargeEnough(new Button { Text = AgentStrings.Accessibility(), BackColor = SystemColors.Control, Visible = false });
             panel.Controls.Add(open);
             _aidsButton = open;
             foreach (var (aid, name) in new[]
@@ -589,11 +600,10 @@ internal static class LockOverlay
                          (Aid.keyboard, AgentStrings.AidKeyboard()),
                      })
             {
-                var choice = new CheckBox
+                var choice = LargeEnough(new CheckBox
                 {
-                    Text = name, Appearance = Appearance.Button, AutoCheck = false, AutoSize = true, Visible = false,
-                    BackColor = SystemColors.Control,
-                };
+                    Text = name, Appearance = Appearance.Button, AutoCheck = false, Visible = false, BackColor = SystemColors.Control,
+                });
                 choice.Click += (_, _) => own.Toggle(aid);
                 _aids[aid] = choice;
                 panel.Controls.Add(choice);
@@ -632,7 +642,7 @@ internal static class LockOverlay
                 }
                 else
                 {
-                    _aloud = new CheckBox { Text = AgentStrings.ReadAloud(), Appearance = Appearance.Button, AutoCheck = false, AutoSize = true, BackColor = SystemColors.Control };
+                    _aloud = LargeEnough(new CheckBox { Text = AgentStrings.ReadAloud(), Appearance = Appearance.Button, AutoCheck = false, BackColor = SystemColors.Control });
                     // The helper keeps the choice, for another page after a crash.
                     _aloud.Click += (_, _) => own.Toggle(Aid.narrator);
                     panel.Controls.Add(_aloud);
