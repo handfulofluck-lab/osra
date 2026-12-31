@@ -660,7 +660,23 @@ class UsageReporter @Inject constructor(
         ) {
             return
         }
-        try {
+        postCapabilities(deviceId, report)
+    }
+
+    /**
+     * ADR-0098: the same report, sent also when nothing changed since the last one. The server leaves Device admin out for
+     * 10 minutes while a parent sets the battery, and looks at it again only when a report arrives. False means: try again.
+     */
+    suspend fun reportCapabilities(): Boolean {
+        if (!settings.isSignAndUploadAllowed()) return true
+        val deviceId = settings.deviceId() ?: return true
+        if (consent.isPaused()) return true
+        return postCapabilities(deviceId, capabilities.report() ?: return true)
+    }
+
+    private suspend fun postCapabilities(deviceId: String, report: Map<String, Any?>): Boolean {
+        val fingerprint = CapabilityUploadPolicy.fingerprint(report)
+        return try {
             api.postTelemetry(
                 deviceId,
                 TelemetryDto(
@@ -677,11 +693,13 @@ class UsageReporter @Inject constructor(
                 ),
             )
             settings.recordReportedCapabilities(fingerprint)
+            true
         } catch (e: CancellationException) {
             throw e // NOTE: never swallow coroutine cancellation
         } catch (e: Exception) {
             // Left unrecorded on purpose: the next resume retries with the same report.
             Log.w(TAG, "capability report failed", e)
+            false
         }
     }
 

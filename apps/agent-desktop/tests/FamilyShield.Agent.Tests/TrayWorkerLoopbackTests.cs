@@ -24,7 +24,7 @@ public sealed class TrayWorkerLoopbackTests
         var pid = Process.GetCurrentProcess().Id;
         var config = new AgentConfig { ApiBase = "https://unit.test" };
         var state = new TrayConnectionState();
-        var actions = new TrayUserActions(new ServiceLink(pairingFileExists: true), store, NullLogger<TrayUserActions>.Instance);
+        var actions = new TrayUserActions(new ServiceLink(pairingFileExists: true), NullLogger<TrayUserActions>.Instance);
         var rung = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         actions.RingAction = () => rung.TrySetResult();
         var fallback = new FakeFallback();

@@ -57,7 +57,6 @@ beforeEach(() => {
   prismaMock.parent.update.mockResolvedValue({});
   prismaMock.child.findMany.mockResolvedValue([{ id: "child-1", displayName: CHILD }]);
   prismaMock.child.delete.mockResolvedValue({});
-  prismaMock.consentRecord.count.mockResolvedValue(0);
   prismaMock.family.findUnique.mockImplementation(async () => (gone ? null : { timezone: "Asia/Dubai" }));
   prismaMock.family.delete.mockImplementation(async () => { gone = true; return {}; });
   prismaMock.parentConsentEvent.findFirst.mockImplementation(async ({ where }: { where: Where }) =>

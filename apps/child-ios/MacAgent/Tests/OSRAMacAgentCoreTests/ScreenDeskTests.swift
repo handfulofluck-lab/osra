@@ -223,7 +223,7 @@ final class ScreenDeskTests: XCTestCase {
     func testEachCommandReachesItsOwnPart() async {
         struct Fixed: DeviceShielding {
             let name: String
-            func shield(_ set: ShieldSet) async -> ShieldOutcome { .failed(name) }
+            func shield(_ set: ShieldSet, blockAllWebContent: Bool) async -> ShieldOutcome { .failed(name) }
             func unshield(_ set: ShieldSet) async -> ShieldOutcome { .failed(name) }
         }
         let shield = MacShield(screen: Fixed(name: "screen"), internet: Fixed(name: "internet"))

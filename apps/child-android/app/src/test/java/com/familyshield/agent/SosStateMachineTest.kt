@@ -50,8 +50,8 @@ class SosStateMachineTest {
     fun `cancel during counting moves to cancelled`() {
         val machine = SosStateMachine(countdownMs)
         machine.start(nowMs = 100L)
-        machine.tick(nowMs = 1_000L)
-        val state = machine.cancel()
+        machine.tick(nowMs = 1_100L)
+        val state = machine.cancel(nowMs = 1_100L)
         assertTrue(state is SosStateMachine.State.Cancelled)
     }
 
@@ -59,15 +59,29 @@ class SosStateMachineTest {
     fun `cancelled countdown can be re-armed`() {
         val machine = SosStateMachine(countdownMs)
         machine.start(nowMs = 100L)
-        machine.cancel()
-        val state = machine.start(nowMs = 200L)
-        assertEquals(SosStateMachine.State.Counting(startedAtMs = 200L, remainingMs = countdownMs), state)
+        machine.cancel(nowMs = 2_000L)
+        val state = machine.start(nowMs = 2_100L)
+        assertEquals(SosStateMachine.State.Counting(startedAtMs = 2_100L, remainingMs = countdownMs), state)
+    }
+
+    /** Ahmed on #2599: the second of two quick taps on SOS can land on "Cancel". Mutant: cancel at any time. */
+    @Test
+    fun `cancel does nothing in the first second and works after it`() {
+        val machine = SosStateMachine(countdownMs)
+        machine.start(nowMs = 100L)
+        assertTrue("0.9 s", machine.cancel(nowMs = 1_000L) is SosStateMachine.State.Counting)
+        assertTrue("the SOS still goes out", machine.tick(nowMs = 100L + countdownMs) is SosStateMachine.State.Fired)
+
+        machine.restart(nowMs = 8_000L)
+        assertTrue("a new countdown waits again", machine.cancel(nowMs = 8_900L) is SosStateMachine.State.Counting)
+        assertTrue("1.1 s", machine.cancel(nowMs = 9_100L) is SosStateMachine.State.Cancelled)
+        assertTrue("nothing goes out", machine.tick(nowMs = 8_000L + countdownMs) is SosStateMachine.State.Cancelled)
     }
 
     @Test
     fun `cancel while idle is a no-op`() {
         val machine = SosStateMachine(countdownMs)
-        assertTrue(machine.cancel() is SosStateMachine.State.Idle)
+        assertTrue(machine.cancel(nowMs = 9_999L) is SosStateMachine.State.Idle)
     }
 
     @Test
@@ -118,5 +132,11 @@ class SosStateMachineTest {
         machine.start(nowMs = 0L)
         val state = machine.tick(nowMs = countdownMs - 1)
         assertEquals(1L, (state as SosStateMachine.State.Counting).remainingMs)
+    }
+
+    @Test
+    fun `the number the child reads goes from 5 to 1, never 0`() {
+        fun shown(remainingMs: Long) = SosStateMachine.State.Counting(0L, remainingMs).secondsLeft
+        assertEquals(listOf(5L, 5L, 4L, 1L, 1L), listOf(5_000L, 4_001L, 4_000L, 1_000L, 1L).map(::shown))
     }
 }

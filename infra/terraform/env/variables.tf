@@ -636,6 +636,17 @@ variable "restore_record_enabled" {
   }
 }
 
+variable "db_restored_as" {
+  description = "Only after a restore: the end of the restored database's name, <prefix>-postgres-<this>. Set it together with the import of that database (README, 'After a restore'). Empty = the first database."
+  type        = string
+  default     = ""
+
+  validation {
+    condition     = can(regex("^([a-z0-9]{1,20})?$", var.db_restored_as))
+    error_message = "db_restored_as is 1 to 20 small letters and digits, such as r20270106."
+  }
+}
+
 variable "restore_id" {
   description = "The word of the last restore: a new one for each, the same that the replay got. Empty = never restored. Keep it until the next restore, or the API does not start."
   type        = string

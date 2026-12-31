@@ -308,6 +308,24 @@ final class DeviceRevocationTests: XCTestCase {
         assertUnpaired()
     }
 
+    /// Mutant: let the report unpair by itself -> one wrong answer ends the protection.
+    func testAPinReportIsAFirstAnswerOnly() async {
+        pairWithRules()
+        PinReports.add()
+        StubProtocol.response = revoked
+        let first = await CommandDrainer.drainNow(client: CommandClient(session: StubProtocol.session)) { .notPaired }
+        XCTAssertFalse(first.deviceRevoked)
+        assertStillPaired()
+        XCTAssertEqual(PinReports.load().count, 1, "kept until the server has it")
+        clock += 60
+        let second = await CommandDrainer.drainNow(client: CommandClient(session: StubProtocol.session)) {
+            await self.syncRules()
+        }
+        XCTAssertTrue(second.deviceRevoked)
+        XCTAssertTrue(PinReports.load().isEmpty)
+        assertUnpaired()
+    }
+
     func testAPushTokenUploadIsAFirstAnswerOnly() async {
         pairWithRules()
         StubProtocol.response = revoked

@@ -147,7 +147,7 @@ class OnboardingPolicyTest {
         assertNull(OnboardingPolicy.captureNoticeRes(notificationCaptureAvailable = true, callSmsCaptureAvailable = true))
         for ((notifications, callSms) in listOf(false to false, false to true, true to false)) {
             assertEquals(
-                "This version captures messages from the screen only.",
+                "OSRA Kids checks messages only while they are on the screen.",
                 OnboardingPolicy.captureNotice(notifications, callSms),
             )
             assertEquals(R.string.onboarding_capture_screen_only, OnboardingPolicy.captureNoticeRes(notifications, callSms))

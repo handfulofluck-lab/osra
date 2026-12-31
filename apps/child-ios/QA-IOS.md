@@ -207,6 +207,10 @@ The agent now fetches the parent's rules and stores them where the extensions re
   - **the parent's answer for the iPhone comes first** (#1627): a routine with `blocksIphone: true` shields everything
     whatever its lists say, `false` shields nothing. Without an answer the two rows above apply. **School hours** with
     `schoolHoursOnIphone: true` run as one more routine that shields everything; without it they do nothing.
+- **Always-open apps** (#1627, `AlwaysOpenApps.swift`): up to 20 single apps, picked on the child's iPhone behind the
+  parent PIN. Every shield over all apps (Lock and Pause, bedtime, school hours, routines, the daily limit) leaves them
+  open; "Pause internet" doesn't. A blocked group has a store of its own, so an app in it stays blocked. The tokens stay
+  on the phone, and an unreadable choice opens nothing. It is deleted when the phone leaves the family.
 - **Enforcement** needs Screen Time authorization (`ScreenTimeController.applyRules`):
   - The monitor applies the policy with `.all(except:)`. A bundle id with no token stays shielded, which fails
     closed.

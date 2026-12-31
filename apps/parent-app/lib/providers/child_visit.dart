@@ -37,9 +37,17 @@ mixin ChildVisitGuard<T extends ConsumerStatefulWidget> on ConsumerState<T> {
     if (notice == null) return;
     _notice = notice;
     notice.closed.whenComplete(() {
-      if (identical(_notice, notice)) _notice = null;
+      if (!identical(_notice, notice)) return;
+      _notice = null;
+      if (mounted) visitNoticeClosed();
     });
   }
+
+  /// Whether a notice of this visit is on the screen. It goes when this widget goes.
+  bool get hasVisitNotice => _notice != null;
+
+  /// Called when that notice has gone by itself or was dismissed.
+  void visitNoticeClosed() {}
 
   void _closeNotice() {
     final notice = _notice;
