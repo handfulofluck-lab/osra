@@ -110,4 +110,30 @@ final class AlwaysOpenAppsTests: XCTestCase {
             XCTAssertEqual(source.components(separatedBy: "AlwaysOpenApps.tokens()").count - 1, 1, file)
         }
     }
+
+    /// Where `PinReturn` puts a Lock or a paused internet back, up to the write itself.
+    private func sourceOfTheReturn() throws -> (caller: String, exceptions: String) {
+        let folder = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+            .deletingLastPathComponent().appendingPathComponent("Sources/FamilyShieldAgent")
+        let shield = try String(contentsOf: folder.appendingPathComponent("DeviceShield.swift"), encoding: .utf8)
+        let start = try XCTUnwrap(shield.range(of: "static func write(_ set: ShieldSet"))
+        let end = try XCTUnwrap(shield.range(of: "ManagedSettingsStoreAdapter(store: set.store, exceptions: exceptions)",
+                                             range: start.upperBound..<shield.endIndex))
+        return (try String(contentsOf: folder.appendingPathComponent("PinReturn.swift"), encoding: .utf8),
+                String(shield[start.upperBound..<end.lowerBound]))
+    }
+
+    /// #2248. Mutant: add the choice only where a new Lock starts -> the Lock that comes back after the PIN forgets it.
+    func testALockThatComesBackAfterThePinKeepsTheAppsOpen() throws {
+        let source = try sourceOfTheReturn()
+        XCTAssertTrue(source.caller.contains("LiveDeviceShield.write(set, blockAllWebContent: allWeb)"))
+        XCTAssertTrue(source.exceptions.contains("exceptions.formUnion(AlwaysOpenApps.tokens())"))
+    }
+
+    /// #2248. Mutant: add the choice for every store -> after the PIN an app is online while the internet is paused.
+    func testAPausedInternetThatComesBackAfterThePinOpensNoApp() throws {
+        let lines = try sourceOfTheReturn().exceptions.split(separator: "\n").filter { $0.contains("AlwaysOpenApps") }
+        XCTAssertEqual(lines.map { $0.trimmingCharacters(in: .whitespaces) },
+                       ["if set.keepsAlwaysOpenApps { exceptions.formUnion(AlwaysOpenApps.tokens()) }"])
+    }
 }

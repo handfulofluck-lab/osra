@@ -2198,6 +2198,28 @@ First run on Karim's MacBook and iPhone 13, 11 Nov 2026 (#372). The ids are the 
    - The window ends without internet, after a restart, and after a new time zone. Removing the phone from the family
      ends the block at once.
    - School hours end while bedtime, a routine or a Lock runs: the phone stays blocked.
+10. **The phone locks itself again (#2248), after the parent opened it for a time.** Every run needs the maintainer's yes for that run.
+    None of these rows has run on an iPhone yet. Write down when the phone was opened and when it locked, by a second
+    clock, and never the PIN.
+    - **RL1:** Lock, right PIN, 15 minutes, force-quit OSRA Kids, screen off. The phone locks without a tap.
+    - **RL2:** RL1 in flight mode from before the PIN. Back online, the Parent app shows the opening and the new lock.
+    - **RL3:** RL1 with a restart after five minutes. Note if the phone locks before OSRA Kids is opened, and that it
+      locks when it is opened.
+    - **RL4:** a parent sends Unlock after five minutes: the phone is still open after 20. The same with a new Lock: it
+      locks at once, and a later Unlock holds.
+    - **RL5:** a call and an SOS run at the moment the time ends: neither is cut off.
+    - **RL6:** right PIN, then force-quit OSRA Kids before a choice: the phone is still locked.
+    - **RL7:** 15 minutes, then the date set back by a day: opening OSRA Kids locks the phone.
+    - **RL8:** during bedtime, 15 minutes: bedtime is back after it and ends at its usual time.
+    - **RL9:** a Lock that came back still ends 24 hours after it began.
+    - **RL10:** during a routine that holds the whole phone, 15 minutes: it is back after it, a rule sync in between
+      doesn't lock the phone, and the next routine starts on time.
+    - **RL11:** the page with the three times at the largest text size, in English and in Arabic: scroll to the third
+      button, tap it, and do it again after scrolling back up.
+    - **RL12:** an always-open app (#1627), then a Lock and 15 minutes: when the Lock is back, that app still opens. The
+      same with Pause internet: that app is blocked again.
+    - **RL13:** Lock and Pause internet, then 15 minutes. When both are back, a parent sends Unlock: the internet stays
+      paused, and Resume internet ends it. Once more without Resume: it ends 24 hours after it began.
 
 ### iPhone ring (#750): KR01 and the §1 escape rows
 
@@ -2892,13 +2914,14 @@ Sat 2 Jan 2027, 18:00 UAE. The stable channel, the promotion and Google Play sta
 
 1. Name the two commits in the file, in a pull request that Ahmed has read. Both are on `main`, the second contains
    the first, and `child-android` passed on both. The first must contain #1791.
-2. Right before each run, read on staging which phones have `updateChannel = "test"`. Only the Redmi may be there.
-   If the list can't be read, stop.
+2. Right before each run, read on staging which phones have `updateChannel = "test"`. Before the first run no phone
+   may be there. Before the second, only the Redmi. If the list can't be read, stop.
 3. In **Child Android**, run the workflow on `main` with `update_test_commit` (the full commit) and
-   `test_channel_phones` = `1`. Leave `version_code` blank. The build number is that run's number.
+   `test_channel_phones` = the number just read: `0` for the first commit, `1` for the second. Any other number
+   publishes nothing. Leave `version_code` blank. The build number is that run's number.
 4. After the first run, download `child-update-test-<commit>.apk` from the `staging-child-test` release and compare
    it with the `.sha256` file beside it. Install this file by hand. The Full app is a separate app from the Play
-   one (`com.osratech.child.full`), so it is paired anew.
+   one (`com.osratech.child.full`), so it is paired anew. Then a parent of that family puts it on `test`.
 5. The second run's file reaches the phone only over the air.
 
 6. Before the second run, compare by hand the kept first APK, its `.sha256` file and the hash in the first run's log.
