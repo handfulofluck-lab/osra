@@ -87,29 +87,15 @@ internal object ConversationCapturePolicy {
             ScanQueuePolicy.textLines(node.text).map { text -> node to text }
         }.filter { !isNoise(it.second) }.takeLast(MAX_MESSAGES_PER_EVENT)
         if (messageRows.isEmpty()) return null
-        val resolvedIsRtl = isRtl ?: inferWhatsAppRtlFromStatusAnchors(
-            messageNodes = messageRows.map { it.first },
-            nodes = nodes,
-            packageId = packageId,
-            containerLeft = containerLeft,
-            containerRight = containerRight,
-        )
+        val rows = messageRows.map { (node, _) -> rowOf(node, nodes, packageId, containerLeft, containerRight) }
+        val sent = rows.filterNotNull().filter { it.hasStatus }.distinctBy { it.key }
+        val resolvedIsRtl = isRtl ?: inferWhatsAppRtlFromStatusAnchors(sent)
         val windowId = messageRows.mapNotNull { it.first.windowId }.distinct().singleOrNull()
             ?: nodes.firstOrNull { matches(it.viewIdResourceName, "conversation_contact_name", packageId) }?.windowId
         return Conversation(
             contact = contact,
             messages = messageRows.map { it.second },
-            directions = messageRows.map { (node, _) ->
-                directionFor(
-                    rowKey = node.conversationRowKey,
-                    bubbleNode = node,
-                    nodes = nodes,
-                    packageId = packageId,
-                    containerLeft = node.rowBoundsLeft ?: containerLeft,
-                    containerRight = node.rowBoundsRight ?: containerRight,
-                    isRtl = resolvedIsRtl,
-                )
-            },
+            directions = rows.map { directionFor(it, sent, resolvedIsRtl) },
             listItemCount = listItemCount?.takeIf { it > 0 },
             itemIndexes = messageRows.map { (node, _) -> node.listItemIndex },
             windowId = windowId,
@@ -135,7 +121,8 @@ internal object ConversationCapturePolicy {
      *   rows, `status` can be absent or unexposed on the child's own sent messages. Without `status`,
      *   direction is verified ONLY when clear horizontal bubble alignment inside the conversation
      *   container separates start-aligned (`INBOUND`) from end-aligned (`OUTBOUND`) bubbles (respecting
-     *   RTL layout direction); otherwise returns [Direction.UNKNOWN] so Parent never shows an inverted
+     *   RTL layout direction), or when the bubble clearly ends before the child's own ticked ones do
+     *   ([endsBeforeSentOnes]); otherwise returns [Direction.UNKNOWN] so Parent never shows an inverted
      *   "Received" label or victim coaching for the child's own message.
      */
     private enum class BubbleSide { LEFT, RIGHT, AMBIGUOUS }
@@ -166,73 +153,112 @@ internal object ConversationCapturePolicy {
         }
     }
 
-    /**
-     * #1708 / osra-security#148: infers WhatsApp's own layout direction (`false` = LTR, `true` = RTL)
-     * strictly from WhatsApp's own captured conversation tree (never from OSRA's app configuration).
-     * Any `status`-tick-verified outgoing bubble with unambiguous horizontal alignment inside its own
-     * conversation container anchors the outgoing edge (right = LTR, left = RTL). Returns `null` when
-     * no anchor is present or anchors disagree so geometry-only lines remain [Direction.UNKNOWN].
-     */
-    private fun inferWhatsAppRtlFromStatusAnchors(
-        messageNodes: List<VisibleNode>,
-        nodes: List<VisibleNode>,
-        packageId: String,
-        containerLeft: Int?,
-        containerRight: Int?,
-    ): Boolean? {
-        val inferred = messageNodes.mapNotNull { bubbleNode ->
-            val rowKey = bubbleNode.conversationRowKey ?: return@mapNotNull null
-            val row = nodes.filter { it.conversationRowKey == rowKey }
-            val hasDate = row.any { matches(it.viewIdResourceName, "date", packageId) && !it.text.isNullOrBlank() }
-            val hasStatus = row.any {
-                matches(it.viewIdResourceName, "status", packageId) &&
-                    (it.className == "android.widget.ImageView" || it.className.endsWith(".ImageView"))
-            }
-            if (!hasDate || !hasStatus) return@mapNotNull null
-            when (
-                bubbleSide(
-                    bubbleLeft = bubbleNode.boundsLeft,
-                    bubbleRight = bubbleNode.boundsRight,
-                    containerLeft = bubbleNode.rowBoundsLeft ?: containerLeft,
-                    containerRight = bubbleNode.rowBoundsRight ?: containerRight,
-                )
-            ) {
-                BubbleSide.RIGHT -> false
-                BubbleSide.LEFT -> true
-                BubbleSide.AMBIGUOUS -> null
-            }
-        }.distinct()
-        return inferred.singleOrNull()
+    /** The left and right edge of something on the screen. */
+    private data class Span(val left: Int, val right: Int) {
+        val width get() = right - left
     }
 
-    private fun directionFor(
-        rowKey: String?,
+    /**
+     * One verified message row (it has a date). The time and the ticks stand inside the bubble, beside a short text, so
+     * the text alone ends well before the bubble does. [bubble] is the text, the time and the tick together.
+     */
+    private class MessageRow(
+        val key: String, val hasStatus: Boolean, val bubble: Span?, val date: Span?, val tick: Span?, val container: Span?,
+    ) {
+        val side = bubbleSide(bubble?.left, bubble?.right, container?.left, container?.right)
+    }
+
+    private fun span(left: Int?, right: Int?): Span? =
+        if (left != null && right != null && right > left) Span(left, right) else null
+
+    private fun rowOf(
         bubbleNode: VisibleNode,
         nodes: List<VisibleNode>,
         packageId: String,
         containerLeft: Int?,
         containerRight: Int?,
-        isRtl: Boolean?,
-    ): Direction? {
-        if (rowKey == null) return null
-        val row = nodes.filter { it.conversationRowKey == rowKey }
-        val hasDate = row.any {
-            matches(it.viewIdResourceName, "date", packageId) && !it.text.isNullOrBlank()
-        }
-        if (!hasDate) return null
-        val hasStatus = row.any {
+    ): MessageRow? {
+        val key = bubbleNode.conversationRowKey ?: return null
+        val row = nodes.filter { it.conversationRowKey == key }
+        val date = row.firstOrNull { matches(it.viewIdResourceName, "date", packageId) && !it.text.isNullOrBlank() } ?: return null
+        val status = row.firstOrNull {
             matches(it.viewIdResourceName, "status", packageId) &&
                 (it.className == "android.widget.ImageView" || it.className.endsWith(".ImageView"))
         }
-        if (hasStatus) return Direction.OUTBOUND
-        return directionFromBounds(
-            bubbleLeft = bubbleNode.boundsLeft,
-            bubbleRight = bubbleNode.boundsRight,
-            containerLeft = containerLeft,
-            containerRight = containerRight,
-            isRtl = isRtl,
+        val text = span(bubbleNode.boundsLeft, bubbleNode.boundsRight)
+        val time = span(date.boundsLeft, date.boundsRight)
+        val tick = span(status?.boundsLeft, status?.boundsRight)
+        return MessageRow(
+            key = key,
+            hasStatus = status != null,
+            // Without the text's own edges the time and the tick say nothing about where the bubble begins.
+            bubble = text?.let { listOfNotNull(it, time, tick) }?.let { all -> Span(all.minOf { it.left }, all.maxOf { it.right }) },
+            date = time,
+            tick = tick,
+            container = span(bubbleNode.rowBoundsLeft ?: containerLeft, bubbleNode.rowBoundsRight ?: containerRight),
         )
     }
+
+    /**
+     * #1708 / osra-security#148: infers WhatsApp's own layout direction (`false` = LTR, `true` = RTL)
+     * strictly from WhatsApp's own captured conversation tree (never from OSRA's app configuration).
+     * The tick stands at the outer end of the child's own bubble, however wide that is, so its place says which side is
+     * the child's (right = LTR, left = RTL). The bubble's own side counts too. Returns `null` when nothing says it or
+     * any two disagree, so geometry-only lines remain [Direction.UNKNOWN].
+     */
+    private fun inferWhatsAppRtlFromStatusAnchors(sent: List<MessageRow>): Boolean? =
+        sent.flatMap { listOf(it.side, tickSide(it)) }
+            .filter { it != BubbleSide.AMBIGUOUS }
+            .map { it == BubbleSide.LEFT }
+            .distinct().singleOrNull()
+
+    private fun tickSide(row: MessageRow): BubbleSide {
+        val tick = row.tick ?: return BubbleSide.AMBIGUOUS
+        return bubbleSide(tick.left, tick.right, row.container?.left, row.container?.right)
+    }
+
+    private fun directionFor(row: MessageRow?, sent: List<MessageRow>, isRtl: Boolean?): Direction? {
+        if (row == null) return null
+        if (row.hasStatus) return Direction.OUTBOUND
+        val bySide = directionFromBounds(row.bubble?.left, row.bubble?.right, row.container?.left, row.container?.right, isRtl)
+        if (bySide != Direction.UNKNOWN || isRtl == null) return bySide
+        return if (endsBeforeSentOnes(row, sent, isRtl)) Direction.INBOUND else Direction.UNKNOWN
+    }
+
+    /**
+     * #1708: a long received message fills almost the whole width, so the margins do not tell its side. But every message
+     * of the child ends at one line, and a received one ends before it. The time is compared with the time, not with the
+     * tick: where a phone hides the tick, the child's own message would look shorter by it.
+     *
+     * False when no ticked message with a measured time is on the screen, or when the ticked ones do not end together.
+     */
+    private fun endsBeforeSentOnes(row: MessageRow, sent: List<MessageRow>, isRtl: Boolean): Boolean {
+        val container = row.container ?: return false
+        val bubble = row.bubble ?: return false
+        if (row.date == null) return false
+        val startGap = if (isRtl) container.right - bubble.right else bubble.left - container.left
+        if (startGap !in -container.width / 10..container.width / 5) return false
+        val lines = sent.mapNotNull { s -> s.date?.let { endGap(it, s.container, isRtl) } }
+        if (lines.isEmpty() || lines.max() - lines.min() > SAME_LINE_PER_MILLE) return false
+        val gap = endGap(bubble, container, isRtl) ?: return false
+        return gap >= lines.max() + CLEARLY_BEFORE_PER_MILLE
+    }
+
+    /** How far [span] ends before the child's side of [container], in thousandths of its width. */
+    private fun endGap(span: Span, container: Span?, isRtl: Boolean): Int? {
+        if (container == null) return null
+        val gap = if (isRtl) span.left - container.left else container.right - span.right
+        return (gap.toLong() * 1000 / container.width).toInt()
+    }
+
+    /** The child's own messages end within this distance of each other. Measured on one Redmi: at the same place (#1708). */
+    private const val SAME_LINE_PER_MILLE = 20
+
+    /**
+     * A received message ends at least this far before them. Measured on one Redmi: 56 for a text of three full lines
+     * (#1708). On a much wider screen the distance is a smaller part of the width, and the message stays unknown.
+     */
+    private const val CLEARLY_BEFORE_PER_MILLE = 40
 
     /**
      * Verifies bubble alignment against the conversation container when BOTH bounds and WhatsApp's
