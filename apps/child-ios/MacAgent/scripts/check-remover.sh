@@ -19,7 +19,6 @@ PART="$SCRATCH/package/OSRA-remove-component.pkg"
 cmp -s installer/remover/scripts/postinstall "$PART/Scripts/postinstall" || fail "another script is inside"
 
 diff -r installer/remover/scripts/sos-not-sent "$PART/Scripts/sos-not-sent" >/dev/null || fail "the words about an SOS are missing"
-[[ -s "$PART/Scripts/sos-not-sent/en.txt" ]] || fail "there are no words about an SOS that was not sent"
 
 # OSRA's seven languages. One that has a text and lacks another would show half a page.
 for language in ar en fr id ms tr ur; do
@@ -28,5 +27,7 @@ for language in ar en fr id ms tr ur; do
     [[ -s "$words/$file" ]] || fail "$language has no $file"
   done
   plutil -extract remove_title raw "$words/Localizable.strings" >/dev/null || fail "$language has no title"
+  # The window about an SOS that was not sent: its title, its sentence and its button.
+  [[ "$(grep -c '[^[:space:]]' "$PART/Scripts/sos-not-sent/$language.txt")" == 3 ]] || fail "$language lacks words about an SOS"
 done
 echo "remover: ok"

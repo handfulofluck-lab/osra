@@ -7,13 +7,14 @@
 # change then. For the second row a stand-in answers for the app that macOS did it. The real answer is a row on
 # the test Mac.
 #
-# Usage: try-remover.sh <OSRA-….pkg> <OSRA-remove-….pkg>
+# Usage: try-remover.sh <OSRA-….pkg> <OSRA-remove-….pkg> [<folder for pictures of the window about an SOS>]
 set -euo pipefail
 
 [[ "${GITHUB_ACTIONS:-}" == true && "${RUNNER_ENVIRONMENT:-}" == github-hosted ]] \
   || { echo "only for GitHub's own machines" >&2; exit 2; }
 INSTALLER="${1:?}"
 REMOVER="${2:?}"
+PICTURES="${3:-}"
 LABEL="com.osratech.agent"
 HOST="/Applications/OSRAMacHost.app/Contents/MacOS/OSRAMacHost"
 KEYCHAIN="/Library/Keychains/System.keychain"
@@ -40,14 +41,14 @@ printf '[{"key":"try","user":501,"childId":"c","deviceId":"d","pressedAt":%s,"st
   "$(($(date +%s) - 978307200))" | sudo tee "/Library/Application Support/OSRA/sos-pending.json" >/dev/null
 (
   for _ in $(seq 120); do
-    if pgrep -fl 'display alert \(item 1 of argv\)' > /tmp/osra-sos-window; then sleep 2; sudo pkill -x osascript; exit 0; fi
+    if pgrep -fl 'with icon caution giving up' > /tmp/osra-sos-window; then sleep 2; sudo pkill -x osascript; exit 0; fi
     sleep 1
   done
 ) &
 
 printf '#!/bin/bash\necho "$1" >> /tmp/osra-host-asked\n' | sudo tee "$HOST" >/dev/null
 sudo installer -pkg "$REMOVER" -target / || fail "it could not be removed"
-grep -q "SOS from this computer" /tmp/osra-sos-window || fail "nobody was told about the SOS that was not sent"
+grep -q "SOS was pressed on this computer" /tmp/osra-sos-window || fail "nobody was told about the SOS that was not sent"
 grep -qx deactivate /tmp/osra-host-asked || fail "the web filter was not removed"
 if runs; then fail "the daemon still runs"; fi
 for place in "${PLACES[@]}"; do if sudo test -e "$place"; then fail "$place is still there"; fi; done
@@ -56,4 +57,18 @@ if sudo security find-generic-password -s "$LABEL" "$KEYCHAIN" >/dev/null 2>&1; 
 
 # A second time there is nothing left to remove, and that is no fault.
 sudo installer -pkg "$REMOVER" -target / || fail "removing it twice fails"
+
+# How that window looks in each language, for the Bureaus.
+if [[ -n "$PICTURES" ]]; then
+  mkdir -p "$PICTURES"
+  words="installer/remover/scripts/sos-not-sent"
+  for text in "$words"/*.txt; do
+    { IFS= read -r title; IFS= read -r sentence; IFS= read -r button; } < "$text"
+    osascript -e "$(cat "$words/window.applescript")" "$title" "$sentence" "$button" >/dev/null 2>&1 &
+    sleep 3
+    screencapture -x "$PICTURES/sos-not-sent-$(basename "$text" .txt).png" || fail "no picture of the window"
+    pkill -x osascript || fail "the window did not stay open: $text"
+    wait || true
+  done
+fi
 echo "try-remover: ok"

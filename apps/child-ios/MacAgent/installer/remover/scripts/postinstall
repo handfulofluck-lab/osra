@@ -99,7 +99,9 @@ if [ "$lost" = yes ] && [ "$screen" -ge 500 ]; then
   for language in $("${AT_SCREEN[@]}" defaults read -g AppleLanguages 2>/dev/null | grep -oE '[a-z]{2,3}(-[A-Za-z0-9-]+)?'); do
     if [ -s "$words/${language%%-*}.txt" ]; then text="$words/${language%%-*}.txt"; break; fi
   done
-  "${AT_SCREEN[@]}" /usr/bin/osascript -e 'on run argv' -e 'display alert (item 1 of argv) as critical giving up after 300' -e 'end run' \
-    "$(cat "$text")" </dev/null >/dev/null 2>&1
+  { IFS= read -r title; IFS= read -r sentence; IFS= read -r button; } < "$text"
+  # The person at the screen can't read this folder, so the window gets its script and its words from here.
+  "${AT_SCREEN[@]}" /usr/bin/osascript -e "$(cat "$words/window.applescript")" "$title" "$sentence" "$button" \
+    </dev/null >/dev/null 2>&1
 fi
 exit 0

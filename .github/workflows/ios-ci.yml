@@ -406,7 +406,18 @@ jobs:
       # no server. Last, because it changes the machine.
       - name: Install OSRA on this machine and remove it again
         working-directory: apps/child-ios/MacAgent
-        run: ./scripts/try-remover.sh .build/installer/OSRA-[0-9]*-unsigned.pkg .build/installer/OSRA-remove-*-unsigned.pkg
+        run: |
+          ./scripts/try-remover.sh .build/installer/OSRA-[0-9]*-unsigned.pkg .build/installer/OSRA-remove-*-unsigned.pkg \
+            "$RUNNER_TEMP/mac-remover-pictures"
+
+      # The window about an SOS that was not sent, in every language, for the Bureaus.
+      - name: Keep the pictures of the window about an SOS
+        uses: actions/upload-artifact@v4
+        with:
+          name: mac-remover-pictures-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/mac-remover-pictures
+          if-no-files-found: error
+          retention-days: 7
 
   test-ios:
     name: Build & Test iOS Agent (Simulator + SwiftPM + app with extensions)
