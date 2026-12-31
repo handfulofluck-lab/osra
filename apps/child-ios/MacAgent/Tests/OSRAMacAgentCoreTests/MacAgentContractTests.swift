@@ -109,6 +109,18 @@ final class MacAgentContractTests: XCTestCase {
         XCTAssertNil(state(nil))
     }
 
+    // Mutant: "ready" while the menu that covers the screen is gone, or before a signed row has passed.
+    func testASilentMenuWeakensTheReport() {
+        var report = MacCapabilityReport(isMenuSilent: true)
+        XCTAssertEqual(report.features["lock_screen"], "unavailable")
+        report.isMenuProven = true
+        XCTAssertEqual(report.features["lock_screen"], "degraded")
+        XCTAssertEqual(report.features["screen_time"], "degraded")
+        report.isMenuSilent = false
+        XCTAssertEqual(report.features["lock_screen"], "ready")
+        XCTAssertEqual(report.features["app_blocking"], "unavailable")
+    }
+
     // Mutant: a limit kept after the parent took it away, or a plain rule read as a limit.
     func testOnlyTimeLimitRulesBecomeLimits() throws {
         defer { MacAgentState.setAppLimits([]) }

@@ -226,6 +226,24 @@ A program is recognised again when it changes. The menu tells the child which ap
 | Open the blocked app as the parent | stays open |
 | Unblock it | opens again |
 
+## The menu starts by itself (#628)
+
+macOS starts the OSRA menu when somebody logs in and again when it ends
+(`/Library/LaunchAgents/com.osratech.agent.menu.plist`, which only an administrator can change). The daemon listens for
+it while the child's account is on the screen, starts it anew when it stops answering, and tells the parent app when it
+does not come back.
+
+In an account that is clearly not the child's, the menu stays away, so nobody sends an SOS there in the child's name. When
+no child's account was named, or the daemon doesn't answer, it is shown.
+
+| Test-Mac row | Expect |
+|---|---|
+| Restart, log in as the child | the OSRA menu is there without opening the app |
+| Log in as the parent, child's account named at pairing | no OSRA menu; the process `OSRAMacHost` waits |
+| The same without a named account | the menu is there |
+| End the app `OSRAMacHost` | the menu is back within 10 seconds |
+| Close the lid for ten minutes, open it | the same menu, not a new one; no `event=menu_started` in the log |
+
 ## Usage and daily limits per app (#628)
 
 The menu tells the daemon every five seconds the number of the program in front. The daemon looks up itself what it is,
@@ -284,5 +302,5 @@ log stream --predicate 'subsystem == "com.osratech.agent"' --level info
 
 ## Not in this step
 
-The pairing window and the parent PIN (step iv), starting the menu at login (vi), the Safeguard check (v), the notarised installer and `SMAppService` registration (vi), and
+The pairing window and the parent PIN (step iv), the Safeguard check (v), the notarised installer and `SMAppService` registration (vi), and
 push wake.

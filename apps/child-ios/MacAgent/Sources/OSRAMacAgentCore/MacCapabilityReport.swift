@@ -26,17 +26,23 @@ public struct MacCapabilityReport: Equatable {
     public var filterStatus: FilterStatus
     /// The macOS account the parent named at pairing; nil when they named none, and then nothing is said about it.
     public var childAccount: ChildAccount.Kind?
+    /// The OSRA menu in the child's session does not answer. It covers the screen and names the program in front.
+    public var isMenuSilent: Bool
+    /// Whether the signed rows for Lock and for usage have passed. None has, so every build says `unavailable`.
+    var isMenuProven = false
 
     public init(version: String = "0.1.0",
                 build: Int = 1,
                 flavour: String = "dev",
                 filterStatus: FilterStatus = FilterStatus(provider: .notInstalled),
-                childAccount: ChildAccount.Kind? = nil) {
+                childAccount: ChildAccount.Kind? = nil,
+                isMenuSilent: Bool = false) {
         self.version = version
         self.build = build
         self.flavour = flavour
         self.filterStatus = filterStatus
         self.childAccount = childAccount
+        self.isMenuSilent = isMenuSilent
     }
 
     /// What ADR-0036 plans for the Mac.
@@ -46,11 +52,21 @@ public struct MacCapabilityReport: Equatable {
     /// The JSON object the server's strict `CapabilitiesSchema` accepts. No Mac grant is in the vocabulary yet,
     /// so `grants` is empty.
     public var json: [String: Any] {
+        [
+            "client": ["app": Self.app, "version": version, "build": build, "flavour": flavour] as [String: Any],
+            "grants": [String: String](),
+            "features": features,
+        ]
+    }
+
+    var features: [String: String] {
         var features: [String: String] = [:]
         for key in Self.plannedFeatures {
             switch key {
             case "web_filter": features[key] = filterStatus.webFilterState
             case "pause_internet": features[key] = filterStatus.pauseInternetState
+            case "lock_screen", "screen_time":
+                features[key] = isMenuProven ? (isMenuSilent ? "degraded" : "ready") : "unavailable"
             default: features[key] = "unavailable"
             }
         }
@@ -61,11 +77,7 @@ public struct MacCapabilityReport: Equatable {
         case .unknown?: features["child_account_admin"] = "unavailable"
         case nil: break
         }
-        return [
-            "client": ["app": Self.app, "version": version, "build": build, "flavour": flavour] as [String: Any],
-            "grants": [String: String](),
-            "features": features,
-        ]
+        return features
     }
 
     /// `X-OSRA-Client` (ADR-0034 A3): `agent-macos/<major.minor.patch>+<build> (<flavour>)`.

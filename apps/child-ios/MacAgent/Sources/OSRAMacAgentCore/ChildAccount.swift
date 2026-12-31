@@ -36,6 +36,12 @@ public enum ChildAccount {
         return kind(ofUser: String(cString: entry.pointee.pw_name)) == .standard
     }
 
+    /// Whether an account is certainly not the child's. False when no child's account was named or macOS doesn't know it.
+    static func isAnother(user: uid_t, named name: String?) -> Bool {
+        guard let name, let entry = getpwnam(name) else { return false }
+        return entry.pointee.pw_uid != user
+    }
+
     /// Every group the account is in, the primary one included; nil when the system cannot say.
     static func groupIDs(ofUser name: String, primary: gid_t) -> [gid_t]? {
         var count: Int32 = 64

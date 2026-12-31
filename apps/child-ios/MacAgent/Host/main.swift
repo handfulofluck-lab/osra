@@ -122,6 +122,7 @@ case "status":
         finish("filter: \(state)", code: 0)
     }
 case .none:
+    MenuDoor.wait()
     OSRAMenuApp.main()
 default:
     finish("usage: OSRAMacHost [activate | status | deactivate]", code: 2)

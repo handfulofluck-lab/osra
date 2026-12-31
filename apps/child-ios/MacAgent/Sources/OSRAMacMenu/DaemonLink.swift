@@ -43,6 +43,10 @@ public final class DaemonLink: @unchecked Sendable {
         let _: Bool? = await call { daemon, done in daemon.inFront(pid: pid) { done(true) } }
     }
 
+    func isOtherAccount() async -> Bool? {
+        await call { daemon, done in daemon.isOtherAccount { done($0) } }
+    }
+
     /// One question on its own connection; nil when the daemon does not answer in time.
     private func call<Answer>(_ question: (MenuService, @escaping (Answer?) -> Void) -> Void) async -> Answer? {
         let connection = NSXPCConnection(machServiceName: SosLink.machService, options: .privileged)
