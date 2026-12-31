@@ -185,7 +185,7 @@ class SosSwipeTest {
     @Test
     fun `a swipe sideways opens nothing and scrolls nothing, also when it goes on upwards`() = home {
         for (way in listOf(30f, -30f, 100f, -100f)) finger(At(way, 0f), At(0f, 0f))
-        finger(At(40f, 0f), At(40f, -100f), At(0f, 0f))
+        finger(At(40f, 0f), At(40f, -100f))
         assertEquals(0, opened())
         assertEquals(0f, scrolled)
     }
