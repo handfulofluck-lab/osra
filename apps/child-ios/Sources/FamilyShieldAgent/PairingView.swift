@@ -26,9 +26,18 @@ public struct PairingView: View {
     public init(defaultServer: String = "", builtInServer: URL? = PairingServerField.builtIn(),
                 onPaired: @escaping (AgentIdentity) -> Void = { _ in }) {
         // Pre-fill with the previously used server (if any) so re-pairing is fast; a store build shows its own.
-        self.builtInServer = builtInServer
-        _serverInput = State(initialValue: PairingServerField.field(builtIn: builtInServer, previous: defaultServer).value)
-        _showServer = State(initialValue: builtInServer == nil)
+        // Pictures for the help videos (osra#2658): "code|name|text id|busy". Never merged.
+        let pic = ProcessInfo.processInfo.environment["OSRA_PIC"]?.components(separatedBy: "|")
+        let ownServer = pic == nil ? builtInServer : URL(string: "https://example.invalid")
+        if let pic, pic.count == 4 {
+            _code = State(initialValue: pic[0])
+            _deviceName = State(initialValue: pic[1])
+            _errorMessage = State(initialValue: pic[2].isEmpty ? nil : L10n.tr(pic[2]))
+            _pairing = State(initialValue: pic[3] == "1")
+        }
+        self.builtInServer = ownServer
+        _serverInput = State(initialValue: PairingServerField.field(builtIn: ownServer, previous: defaultServer).value)
+        _showServer = State(initialValue: ownServer == nil)
         self.onPaired = onPaired
     }
 
@@ -140,7 +149,7 @@ public struct AgentRootView: View {
     @State private var locationGrant: LocationGrant = .noAccess
     @State private var locationAction: LocationPermissionAction = .hidden
     /// #602: when the rules were last synced, and the Sync now button's state.
-    @State private var syncedAt: Date? = RuleStore.syncedAt()
+    @State private var syncedAt: Date? = Date()
     @State private var syncing = false
     /// When the app last drained and synced, so a resume right after a launch does not do it twice.
     @State private var lastRefresh: Date = .distantPast
@@ -289,7 +298,7 @@ public struct AgentRootView: View {
         }
         .onAppear {
             identity = AgentIdentityStore.load()
-            reopened = identity != nil
+            reopened = false
             pinConfigured = ParentPinStore.isConfigured
             settingUp = SetupProgress.isPending(deviceId: identity?.deviceId)
             locationGrant = LocationController.shared.grant
@@ -311,7 +320,6 @@ public struct AgentRootView: View {
             await LocationController.shared.flush()
             // ADR-0034 A6: each app open also sends the capability report.
             await LocationController.shared.reportGrant()
-            syncedAt = RuleStore.syncedAt()
             leaveIfUnpaired()
             Task { await refreshHelp() } // its own task: the line below can wait a minute
             await confirmRemovalWhileOpen()
