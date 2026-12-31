@@ -7,8 +7,8 @@ import os from "node:os";
 import path from "node:path";
 import test from "node:test";
 import {
-  BASE_URL, CERT_SHA256, NEWEST_APK, PUBLIC_FILE, PUBLIC_KEYS, apkName, describe, parseAllowed, publish, readApp, releaseTag,
-  requireTests, signRelease, verifyRelease,
+  BASE_URL, CERT_SHA256, HELD_PAGES, NEWEST_APK, NO_DATE, PUBLIC_FILE, PUBLIC_KEYS, apkName, describe, parseAllowed, publish,
+  readApp, releaseTag, requireTests, signRelease, verifyRelease,
 } from "./child-full-release.mjs";
 
 const NOW = Date.parse("2027-01-10T08:00:00Z");
@@ -144,10 +144,13 @@ test("the public release names a whole build and Ahmed's sign-off", () => {
 test("the website gets the download folder only with a whole release", () => withKey((pem) => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "full-release-"));
   try {
-    const site = (pages = ["android", "ar/android"]) => {
+    const site = (change = {}) => {
       const dir = fs.mkdtempSync(path.join(root, "site-"));
-      for (const page of ["android", "ar/android"]) fs.mkdirSync(path.join(dir, page), { recursive: true });
-      for (const page of pages) fs.writeFileSync(path.join(dir, page, "index.html"), "page");
+      const pages = { ".": "home", "ar": "home", privacy: "policy", ...Object.fromEntries(HELD_PAGES.map((page) => [page, "page"])), ...change };
+      for (const [page, html] of Object.entries(pages)) {
+        fs.mkdirSync(path.join(dir, page), { recursive: true });
+        if (html !== null) fs.writeFileSync(path.join(dir, page, "index.html"), html);
+      }
       return dir;
     };
     const { json, signature } = signRelease(UNSIGNED, APK, HASH, pem, NOW);
@@ -160,9 +163,24 @@ test("the website gets the download folder only with a whole release", () => wit
     const files = { "latest.json": json, "latest.json.sig": signature, [apkName(100007)]: APK };
     const base = { allowedText: JSON.stringify(ALLOWED), held: false, download: download(files), now: NOW };
 
-    const none = site();
-    assert.equal(publish(none, { ...base, allowedText: null, download: () => assert.fail("asked GitHub") }), null);
-    assert.deepEqual([fs.existsSync(path.join(none, "android")), fs.readdirSync(path.join(none, "ar"))], [false, []]);
+    const nothing = { ...base, allowedText: null, download: () => assert.fail("asked GitHub") };
+    const left = (dir) => HELD_PAGES.filter((page) => fs.existsSync(path.join(dir, page)));
+    // The held pages may link to each other and may still wait for their date: they don't go out.
+    const none = site({ android: '<a href="/privacy/kids-full/">', "privacy/kids-full": NO_DATE[0], "ar/privacy/kids-full": NO_DATE[1] });
+    assert.equal(publish(none, nothing), null);
+    assert.deepEqual(left(none), []);
+    for (const page of [".", "ar", "privacy"]) assert.ok(fs.existsSync(path.join(none, page, "index.html")), page);
+    const real = path.join(root, "real");
+    fs.cpSync("site", real, { recursive: true });
+    publish(real, nothing);
+    assert.deepEqual(left(real), []);
+
+    for (const link of ['href="/android/"', "href='/android'", 'src="/android/img/icon.svg"', 'href="/ar/android/#samsung"', 'href="/privacy/kids-full"',
+      'href="/ar/privacy/kids-full/"', 'href="https://osratech.com/android/"']) {
+      assert.throws(() => publish(site({ privacy: `<a ${link}>` }), nothing), /^Error: privacy\/index\.html links to a page that is held back$/, link);
+    }
+    publish(site({ privacy: '<a href="/android-help/"><a href="/privacy/">' }), nothing);
+    for (const words of NO_DATE) assert.throws(() => publish(site({ privacy: words }), nothing), /no date yet/, words);
 
     const out = site();
     publish(out, base);
@@ -171,8 +189,9 @@ test("the website gets the download folder only with a whole release", () => wit
 
     const refused = [
       ["on hold", site(), { held: true }, /on hold/],
-      ["no page", site([]), {}, /page is missing/],
-      ["no Arabic page", site(["android"]), {}, /page is missing/],
+      ...HELD_PAGES.map((page) => [`no ${page}`, site({ [page]: null }), {}, new RegExp(`the page /${page}/ is missing`)]),
+      ["no date in English", site({ "privacy/kids-full": `Effective ${NO_DATE[0]}.` }), {}, /^Error: privacy\/kids-full\/index\.html has no date yet$/],
+      ["no date in Arabic", site({ "ar/privacy/kids-full": `يسري من ${NO_DATE[1]}.` }), {}, /^Error: ar\/privacy\/kids-full\/index\.html has no date yet$/],
       ["a swapped app", site(), { download: download({ ...files, [apkName(100007)]: Buffer.from("x") }) }, /not the one/],
       ["not signed yet", site(), { download: download({ [apkName(100007)]: APK }) }, /ENOENT/],
     ];

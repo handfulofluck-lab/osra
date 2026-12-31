@@ -34,7 +34,11 @@ const FIELDS = ["schema", "packageName", "versionCode", "versionName", "url", "s
 export const apkName = (versionCode) => `osra-kids-full-${versionCode}.apk`;
 /** The download page's button. Always the newest build, so the page never changes with an update. */
 export const NEWEST_APK = "osra-kids-full.apk";
-const PAGES = ["android", path.join("ar", "android")];
+/** The download page and its privacy notice, in both languages. They go out together, with a release, or not at all. */
+export const HELD_PAGES = ["android", "ar/android", "privacy/kids-full", "ar/privacy/kids-full"];
+const HELD_LINK = /(?:href|src)\s*=\s*["']?(?:(?:https?:)?\/\/(?:www\.)?osratech\.com)?\/(?:ar\/)?(?:android|privacy\/kids-full)(?![\w-])/i;
+/** What stands in a notice that has no date yet. */
+export const NO_DATE = ["[day of publication]", "[يوم النشر]"];
 export const releaseTag = (versionCode) => `child-full-${versionCode}`;
 const sha256 = (bytes) => createHash("sha256").update(bytes).digest("hex");
 
@@ -143,16 +147,27 @@ function gh(args) {
   return result.stdout;
 }
 
-/** Puts the allowed release into `siteDir`/android, or leaves the page out in both languages when none is allowed. */
+const htmlFiles = (siteDir) => fs.readdirSync(siteDir, { recursive: true }).filter((file) => file.endsWith(".html"));
+function refusePages(siteDir, reason, found) {
+  const file = htmlFiles(siteDir).find((name) => found(fs.readFileSync(path.join(siteDir, name), "utf8")));
+  if (file) throw new Error(`${file.replaceAll("\\", "/")} ${reason}`);
+}
+
+/** Puts the allowed release into `siteDir`/android, or leaves its pages out when none is allowed. */
 export function publish(siteDir, { allowedText, held, download, now }) {
   const target = path.join(siteDir, "android");
   if (allowedText === null) {
-    for (const page of PAGES) fs.rmSync(path.join(siteDir, page), { recursive: true, force: true });
+    for (const page of HELD_PAGES) fs.rmSync(path.join(siteDir, page), { recursive: true, force: true });
+    refusePages(siteDir, "links to a page that is held back", (html) => HELD_LINK.test(html));
+    refusePages(siteDir, "has no date yet", (html) => NO_DATE.some((words) => html.includes(words)));
     return null;
   }
   if (held) throw new Error(`publishing the child app is on hold, see ${HOLD_FILE}`);
   const allowed = parseAllowed(allowedText);
-  if (!PAGES.every((page) => fs.existsSync(path.join(siteDir, page, "index.html")))) throw new Error("the download page is missing");
+  for (const page of HELD_PAGES) {
+    if (!fs.existsSync(path.join(siteDir, page, "index.html"))) throw new Error(`the page /${page}/ is missing`);
+  }
+  refusePages(siteDir, "has no date yet", (html) => NO_DATE.some((words) => html.includes(words)));
   const dir = download(releaseTag(allowed.versionCode));
   const name = apkName(allowed.versionCode);
   const [json, signature, apk] = ["latest.json", "latest.json.sig", name].map((file) => fs.readFileSync(path.join(dir, file)));
@@ -199,7 +214,7 @@ const COMMANDS = {
         return downloadDir;
       },
     });
-    return manifest ? `build ${manifest.versionCode} goes to ${BASE_URL}` : "no public release is named, so /android/ stays empty";
+    return manifest ? `build ${manifest.versionCode} goes to ${BASE_URL}` : "no public release is named, so its pages stay out";
   },
 };
 

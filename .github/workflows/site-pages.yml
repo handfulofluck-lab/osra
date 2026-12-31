@@ -5,8 +5,8 @@ name: site-pages
 # site; this is the route the maintainer chose instead. It runs ONLY when someone starts it by hand:
 # a merge to main never publishes. The site moves back to CloudFront if AWS ever verifies the account.
 #
-# What goes out is exactly `site/` on main, after the design gate passes. `site/android/` (the download page of OSRA
-# Kids Full) goes out only when .github/child-full-public-release.json names a signed build, and then together with that
+# What goes out is exactly `site/` on main, after the design gate passes. The download page of OSRA Kids Full and its
+# privacy notice, in both languages, go out only when .github/child-full-public-release.json names a signed build, and then together with that
 # build. It must not be public before its release security gate (osra#631) is signed.
 # Arabic pages (site/ar/) go out with the English ones; any new Arabic needs the Arabic Language Bureau's line.
 on:
@@ -48,7 +48,13 @@ jobs:
           mkdir -p _site
           cp -R site/. _site/
           node scripts/child-full-release.mjs publish _site "$RUNNER_TEMP/full"
-          test -e .github/child-full-public-release.json || { test ! -e _site/android && test ! -e _site/ar/android; }
+          if [ ! -e .github/child-full-public-release.json ]; then
+            test ! -e _site/android && test ! -e _site/ar/android && test ! -e _site/privacy/kids-full && test ! -e _site/ar/privacy/kids-full
+            # A held page must not be named by a page that goes out.
+            if grep -rlE '(href|src)="/(ar/)?(android|privacy/kids-full)' _site --include='*.html'; then exit 1; fi
+          fi
+          # A notice goes out only with its real date.
+          if grep -rlF -e '[day of publication]' -e '[يوم النشر]' _site --include='*.html'; then exit 1; fi
           # The Arabic marketing pages are signed by the Arabic Language Bureau (#670) and published with the rest.
           test -f _site/ar/index.html
           test -f _site/privacy/index.html
