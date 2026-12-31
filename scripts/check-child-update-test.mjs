@@ -26,7 +26,7 @@ function step(text, name) {
 
 function ask({ kept = [], unclear = [], onMain = [A, B], ordered = true, passed = [A, B], ...run } = {}) {
   const input = {
-    passText: PASS, commit: A, phones: "1", versionCode: "", event: "workflow_dispatch",
+    passText: PASS, commit: A, phones: run.commit === B ? "1" : "0", versionCode: "", event: "workflow_dispatch",
     ref: "refs/heads/main", mainSha: MAIN, attempt: "1", now: Date.parse(END) - 1, ...run,
   };
   return decide(input, {
@@ -58,10 +58,16 @@ test("everything else is refused", () => {
     ["exactly at the end", { now: Date.parse(END) }, /has ended/],
     ["after the end", { now: Date.parse(END) + 1 }, /has ended/],
     ["an unreadable clock", { now: NaN }, /has ended/],
-    ["no phone count", { phones: "" }, /exactly 1/],
-    ["no phone", { phones: "0" }, /exactly 1/],
-    ["two phones", { phones: "2" }, /exactly 1/],
-    ["an unreadable count", { phones: "unknown" }, /exactly 1/],
+    ["the first commit, no phone count", { phones: "" }, /exactly 0/],
+    ["the first commit, no count given at all", { phones: undefined }, /exactly 0/],
+    ["the first commit, one phone", { phones: "1" }, /exactly 0/],
+    ["the first commit, two phones", { phones: "2" }, /exactly 0/],
+    ["the first commit, an unreadable count", { phones: "unknown" }, /exactly 0/],
+    ["the second commit, no phone count", { commit: B, kept: [A], phones: "" }, /exactly 1/],
+    ["the second commit, no count given at all", { commit: B, kept: [A], phones: undefined }, /exactly 1/],
+    ["the second commit, no phone", { commit: B, kept: [A], phones: "0" }, /exactly 1/],
+    ["the second commit, two phones", { commit: B, kept: [A], phones: "2" }, /exactly 1/],
+    ["the second commit, an unreadable count", { commit: B, kept: [A], phones: "unknown" }, /exactly 1/],
     ["a push", { event: "push" }, /manual run on main/],
     ["another branch", { ref: "refs/heads/claude/x" }, /manual run on main/],
     ["a promotion in the same run", { versionCode: "3130" }, /promotion/],
@@ -109,7 +115,7 @@ test("no answer from GitHub is a refusal, never a yes", () => {
     assert.equal(facts({ check_runs: [{ ...run, ...change }] }).testsPassed(A), false, JSON.stringify(change));
   }
   assert.throws(() => decide({
-    passText: PASS, commit: A, phones: "1", versionCode: "", event: "workflow_dispatch",
+    passText: PASS, commit: A, phones: "0", versionCode: "", event: "workflow_dispatch",
     ref: "refs/heads/main", mainSha: MAIN, attempt: "1", now: 0,
   }, githubFacts("o/r", () => { throw new Error("offline"); })), /offline/);
 });
@@ -125,7 +131,7 @@ test("only a whole first pair opens the second commit, and any half or unclear p
     };
     try {
       return decide({
-        passText: PASS, commit, phones: "1", versionCode: "", event: "workflow_dispatch",
+        passText: PASS, commit, phones: commit === A ? "0" : "1", versionCode: "", event: "workflow_dispatch",
         ref: "refs/heads/main", mainSha: MAIN, attempt: "1", now: 0,
       }, githubFacts("o/r", github)) && "go";
     } catch (error) {
