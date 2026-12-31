@@ -32,7 +32,7 @@ class UnlinkedOverlayWiringTest {
         val receiver = block.substringAfter("private val unlinkedReceiver").substringBefore("override fun onStart()")
         assertTrue(
             "the receiver re-reads the pair state rather than trusting the broadcast",
-            receiver.contains("if (!settings.isPairedSync()) finish()"),
+            receiver.contains("if (!settings.isManagedWhenAlreadyActiveSync()) finish()"),
         )
     }
 
@@ -41,7 +41,7 @@ class UnlinkedOverlayWiringTest {
         val onResume = block.substringAfter("override fun onResume()").substringBefore("/**")
         assertTrue(
             "an unlink while the screen was in the background is caught on return",
-            onResume.contains("if (!settings.isPairedSync()) finish()"),
+            onResume.contains("if (!settings.isManagedWhenAlreadyActiveSync()) finish()"),
         )
     }
 

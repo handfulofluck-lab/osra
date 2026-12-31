@@ -38,7 +38,7 @@ public sealed class RuntimeCoordinatorTests
             ChildId = "child-1",
             HmacSecret = "identity-hmac",
             ParentPin = "4821",
-            SetSystemProxy = false,
+            EnforceWebFilter = false,
         };
         await coordinator.StartPairedRuntime(1, CancellationToken.None);
         await coordinator.StartPairedRuntime(1, CancellationToken.None);
@@ -52,7 +52,7 @@ public sealed class RuntimeCoordinatorTests
         Assert.Equal("identity-hmac", transport.HmacSecret);
         Assert.Equal(AgentConfig.ProductionApiBase, transport.ApiBase);
         Assert.Null(transport.ParentPin);
-        Assert.True(transport.SetSystemProxy);
+        Assert.True(transport.EnforceWebFilter);
         Assert.Equal("identity-jwt", host.Config!.DeviceJwt);
         Assert.Equal(AgentConfig.ProductionApiBase, host.Config.ApiBase);
         Assert.Null(host.Config.ParentPin);
@@ -73,7 +73,7 @@ public sealed class RuntimeCoordinatorTests
         {
             var services = new ServiceCollection();
             services.AddLogging();
-            ServiceHostComposition.ConfigureServices(services, null);
+            ServiceHostComposition.ConfigureServices(services);
             services.Remove(services.Single(service => service.ServiceType == typeof(LocalRuleStore)));
             services.AddSingleton(store);
             using var provider = services.BuildServiceProvider();
@@ -88,10 +88,10 @@ public sealed class RuntimeCoordinatorTests
     }
 
     [Fact]
-    public async Task DebugUnpairedCompositionHonorsApiBaseAndProxyOverrideWithoutRestart()
+    public async Task DebugUnpairedCompositionHonorsApiBaseAndFilterOverrideWithoutRestart()
     {
         var savedApiBase = Environment.GetEnvironmentVariable("API_BASE");
-        var savedSetProxy = Environment.GetEnvironmentVariable("FS_SET_SYSTEM_PROXY");
+        var savedWebFilter = Environment.GetEnvironmentVariable("FS_WEB_FILTER");
         var dir = Path.Combine(Path.GetTempPath(), "osra-runtime-tests", Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(dir);
         var store = new LocalRuleStore(NullLogger<LocalRuleStore>.Instance,
@@ -99,11 +99,11 @@ public sealed class RuntimeCoordinatorTests
         try
         {
             Environment.SetEnvironmentVariable("API_BASE", "https://api.staging.osratech.com");
-            Environment.SetEnvironmentVariable("FS_SET_SYSTEM_PROXY", "0");
+            Environment.SetEnvironmentVariable("FS_WEB_FILTER", "0");
 
             var services = new ServiceCollection();
             services.AddLogging();
-            ServiceHostComposition.ConfigureServices(services, null);
+            ServiceHostComposition.ConfigureServices(services);
             services.Remove(services.Single(service => service.ServiceType == typeof(LocalRuleStore)));
             services.AddSingleton(store);
             using var provider = services.BuildServiceProvider();
@@ -119,7 +119,7 @@ public sealed class RuntimeCoordinatorTests
                 ChildId = "child-1",
                 HmacSecret = "identity-hmac",
                 ParentPin = "4821",
-                SetSystemProxy = true,
+                EnforceWebFilter = true,
             };
             var coordinator = new RuntimeCoordinator(
                 transport,
@@ -137,33 +137,58 @@ public sealed class RuntimeCoordinatorTests
 #if DEBUG
             Assert.True(transport.AllowEnvironmentOverrides);
             Assert.Equal("https://api.staging.osratech.com", host.Config.ApiBase);
-            Assert.False(host.Config.SetSystemProxy);
+            Assert.False(host.Config.EnforceWebFilter);
 #else
             Assert.False(transport.AllowEnvironmentOverrides);
             Assert.Equal(AgentConfig.ProductionApiBase, host.Config.ApiBase);
-            Assert.True(host.Config.SetSystemProxy);
+            Assert.True(host.Config.EnforceWebFilter);
 #endif
             coordinator.Dispose();
         }
         finally
         {
             Environment.SetEnvironmentVariable("API_BASE", savedApiBase);
-            Environment.SetEnvironmentVariable("FS_SET_SYSTEM_PROXY", savedSetProxy);
+            Environment.SetEnvironmentVariable("FS_WEB_FILTER", savedWebFilter);
             store.Dispose();
             try { Directory.Delete(dir, recursive: true); } catch (Exception) { }
+        }
+    }
+
+    // As the service composes itself, in the build that this test runs in. Mutant: read the address from outside in Release.
+    [Fact]
+    public void AReleaseBuildPairsOnlyWithTheLiveServer()
+    {
+        var saved = Environment.GetEnvironmentVariable("API_BASE");
+        try
+        {
+            Environment.SetEnvironmentVariable("API_BASE", "https://api.staging.osratech.com");
+            var services = new ServiceCollection();
+            services.AddLogging();
+            ServiceHostComposition.ConfigureServices(services);
+            using var provider = services.BuildServiceProvider();
+#if DEBUG
+            const string expected = "https://api.staging.osratech.com";
+#else
+            const string expected = AgentConfig.ProductionApiBase;
+#endif
+            Assert.Equal(expected, provider.GetRequiredService<ServicePairing>().ApiBase);
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable("API_BASE", saved);
         }
     }
 
     [Theory]
     [InlineData(true, "https://api.staging.osratech.com", false)]
     [InlineData(false, AgentConfig.ProductionApiBase, true)]
-    public async Task UnpairedTransportModeControlsApiBaseAndProxyOverrideOnFirstPairing(
+    public async Task UnpairedTransportModeControlsApiBaseAndFilterOverrideOnFirstPairing(
         bool allowEnvironmentOverrides,
         string expectedApiBase,
-        bool expectedSetSystemProxy)
+        bool expectedEnforceWebFilter)
     {
         var savedApiBase = Environment.GetEnvironmentVariable("API_BASE");
-        var savedSetProxy = Environment.GetEnvironmentVariable("FS_SET_SYSTEM_PROXY");
+        var savedWebFilter = Environment.GetEnvironmentVariable("FS_WEB_FILTER");
         var dir = Path.Combine(Path.GetTempPath(), "osra-runtime-tests", Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(dir);
         var store = new LocalRuleStore(NullLogger<LocalRuleStore>.Instance,
@@ -171,11 +196,11 @@ public sealed class RuntimeCoordinatorTests
         try
         {
             Environment.SetEnvironmentVariable("API_BASE", "https://api.staging.osratech.com");
-            Environment.SetEnvironmentVariable("FS_SET_SYSTEM_PROXY", "0");
+            Environment.SetEnvironmentVariable("FS_WEB_FILTER", "0");
 
             var services = new ServiceCollection();
             services.AddLogging();
-            ServiceHostComposition.ConfigureServices(services, null, allowEnvironmentOverrides: allowEnvironmentOverrides);
+            ServiceHostComposition.ConfigureServices(services, allowEnvironmentOverrides: allowEnvironmentOverrides);
             services.Remove(services.Single(service => service.ServiceType == typeof(LocalRuleStore)));
             services.AddSingleton(store);
             using var provider = services.BuildServiceProvider();
@@ -191,7 +216,7 @@ public sealed class RuntimeCoordinatorTests
                 ChildId = "child-1",
                 HmacSecret = "identity-hmac",
                 ParentPin = "4821",
-                SetSystemProxy = !expectedSetSystemProxy,
+                EnforceWebFilter = !expectedEnforceWebFilter,
             };
             var coordinator = new RuntimeCoordinator(
                 transport,
@@ -206,9 +231,12 @@ public sealed class RuntimeCoordinatorTests
             Assert.True(coordinator.RuntimeStarted);
             Assert.Equal(allowEnvironmentOverrides, transport.AllowEnvironmentOverrides);
             Assert.Equal(expectedApiBase, transport.ApiBase);
-            Assert.Equal(expectedSetSystemProxy, transport.SetSystemProxy);
+            // Mutant: one fixed address for the pairing window in every build, or the environment's in Release.
+            Assert.Equal(expectedApiBase, new ServicePairing(dir, allowEnvironmentOverrides, (_, _) => Task.CompletedTask,
+                null!, NullLogger.Instance, null).ApiBase);
+            Assert.Equal(expectedEnforceWebFilter, transport.EnforceWebFilter);
             Assert.Equal(expectedApiBase, host.Config!.ApiBase);
-            Assert.Equal(expectedSetSystemProxy, host.Config.SetSystemProxy);
+            Assert.Equal(expectedEnforceWebFilter, host.Config.EnforceWebFilter);
             Assert.Equal("identity-jwt", host.Config.DeviceJwt);
             Assert.Null(host.Config.ParentPin);
             coordinator.Dispose();
@@ -216,7 +244,7 @@ public sealed class RuntimeCoordinatorTests
         finally
         {
             Environment.SetEnvironmentVariable("API_BASE", savedApiBase);
-            Environment.SetEnvironmentVariable("FS_SET_SYSTEM_PROXY", savedSetProxy);
+            Environment.SetEnvironmentVariable("FS_WEB_FILTER", savedWebFilter);
             store.Dispose();
             try { Directory.Delete(dir, recursive: true); } catch (Exception) { }
         }

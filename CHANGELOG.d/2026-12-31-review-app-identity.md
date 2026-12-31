@@ -1,0 +1,1 @@
+- CI checks the GitHub app that posted a review when counting verification signatures and full-test exceptions (#2574). Independent Bureau review records are still required before distribution.

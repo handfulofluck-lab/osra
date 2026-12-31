@@ -76,12 +76,16 @@ class ChildLocationRow extends ConsumerStatefulWidget {
     required this.fix,
     required this.places,
     required this.refused,
+    this.devices = const [],
   });
 
   final Child child;
   final LocationPing? fix;
   final List<Geofence> places;
   final bool refused;
+
+  /// The child's devices, so the row can say which one the position is from ([fixDeviceLabel]).
+  final List<Device> devices;
 
   @override
   ConsumerState<ChildLocationRow> createState() => _ChildLocationRowState();
@@ -122,7 +126,7 @@ class _ChildLocationRowState extends ConsumerState<ChildLocationRow> {
       try {
         if (await ref.read(externalMapLauncherProvider)(uri)) return;
       } catch (_) {
-        // Fall through to the in-app OpenStreetMap view if no native handler is installed.
+        // No map app on this phone: the map screen says what happened and opens the web page instead.
       }
       if (!context.mounted) return;
     }
@@ -184,7 +188,11 @@ class _ChildLocationRowState extends ConsumerState<ChildLocationRow> {
           PlaceNameText(ping: location, style: style, unavailableText: label)
         else
           Text(label, style: style),
-        FreshnessLine(timestamp: location.timestamp, style: style),
+        FreshnessLine(
+          timestamp: location.timestamp,
+          style: style,
+          device: fixDeviceLabel(location, widget.devices),
+        ),
       ],
     );
 

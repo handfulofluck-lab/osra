@@ -478,11 +478,12 @@ describe("family routes", () => {
     });
     expect(missing.statusCode).toBe(400);
 
+    // Two years on: next year's 1 January is already today in UTC+14 for the last hours of a year.
     const futureBirthYear = await app.inject({
       method: "POST",
       url: "/v1/family/children",
       headers: authHeader(app),
-      payload: { displayName: "Alex", birthDate: `${new Date().getFullYear() + 1}-01-01` },
+      payload: { displayName: "Alex", birthDate: `${new Date().getUTCFullYear() + 2}-01-01` },
     });
     expect(futureBirthYear.statusCode).toBe(400);
 
@@ -530,6 +531,23 @@ describe("family routes", () => {
       where: { id: CHILD_ID },
       data: { displayName: "Alexandra", avatarUrl: null },
     });
+    await app.close();
+  });
+
+  // `lockDeviceWithOwner` relies on it: a child stays in the family it was created in. Mutant: add `familyId` to
+  // `ChildPatchSchema`, or make it `.passthrough()`, and the update below carries the other family.
+  it("an edit never moves a child to another family", async () => {
+    const app = await buildApp(familyRoutes, "/v1/family");
+    prismaMock.child.findUnique.mockResolvedValue({ id: CHILD_ID, familyId: "fam-1" });
+    prismaMock.child.update.mockResolvedValue({ id: CHILD_ID, displayName: "Alexandra" });
+    const res = await app.inject({
+      method: "PATCH",
+      url: `/v1/family/children/${CHILD_ID}`,
+      headers: authHeader(app),
+      payload: { displayName: "Alexandra", familyId: "fam-2" },
+    });
+    expect(res.statusCode).toBe(200);
+    expect(prismaMock.child.update).toHaveBeenCalledWith({ where: { id: CHILD_ID }, data: { displayName: "Alexandra" } });
     await app.close();
   });
 
@@ -796,7 +814,7 @@ describe("GET /v1/family/entitlement (ADR-0041 D1)", () => {
     expect(res.statusCode).toBe(200);
     expect(res.json()).toEqual({
       plan: "family", status: "active", auto_renews: true, until: "2027-01-01T00:00:00.000Z", source: "google_play", manage_on: "google_play",
-      store_account_id: "b".repeat(32),
+      service: "running", pauses_at: null, resumed_at: null, store_account_id: "b".repeat(32),
     });
     await app.close();
   });
@@ -809,7 +827,7 @@ describe("GET /v1/family/entitlement (ADR-0041 D1)", () => {
     prismaMock.familyPurchase.findMany.mockResolvedValue([]);
     const res = await app.inject({ method: "GET", url: "/v1/family/entitlement", headers: authHeader(app) });
     expect(res.statusCode).toBe(200);
-    expect(res.json()).toEqual({ plan: null, status: "none", until: null, auto_renews: false, source: null, manage_on: null });
+    expect(res.json()).toEqual({ plan: null, status: "none", until: null, auto_renews: false, source: null, manage_on: null, service: "running", pauses_at: null, resumed_at: null });
     expect(prismaMock.family.updateMany).not.toHaveBeenCalled();
     await app.close();
   });

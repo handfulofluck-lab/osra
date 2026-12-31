@@ -195,7 +195,8 @@ What exists today (checked on `main@4d3a291`):
   `HttpsInterception.cs` stays out of any build a family gets.
 - **Release builds ignore every environment variable** that names the server, an identity, a secret or
   the PIN; only debug builds read them.
-- **Installer: MSI (WiX), per-machine, x64 and ARM64**, Windows 10 22H2 and Windows 11. Uninstall needs
+- **Installer: MSI (WiX), per-machine, x64 and ARM64**, Windows 10 22H2 and Windows 11. On
+  an older Windows, or Windows 10 without KB5066791, it changes nothing and asks for the updates (#2287). Uninstall needs
   an administrator (the parent); a Standard user cannot stop the service or remove it. Uninstall or a
   stopped heartbeat raises the existing tamper alert.
 - **Signed** with the code-signing certificate (M1); the private key stays in the CA's cloud HSM, and the
@@ -362,10 +363,11 @@ build.
 2. All must hold: size and SHA-256 from the manifest; signed with a Developer ID Installer certificate of our team;
    notarised, with the ticket attached to the file, so the answer is the same when Apple can't be reached; the package's
    identifier is ours; its version is the manifest's.
-3. The team is written into the build. A daemon without one refuses every update: two missing teams are not the same
-   team.
+3. The team is read from the running daemon's own Developer ID signature, after macOS has confirmed that signature, so no
+   team id stands in the source. A daemon without one refuses every update: two missing teams are not the same team.
 4. The version a package gives itself is only its own word. The app, the web filter and the daemon inside it must be
-   signed by the same team and carry the manifest's version and build too.
+   signed by the same team and carry the manifest's version and build too. The daemon inside must be a build for families
+   and for the same server as the running one.
 5. One refusal deletes the file.
 
 ### U3: Protection stays

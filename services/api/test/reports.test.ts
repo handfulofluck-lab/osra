@@ -475,7 +475,8 @@ describe("digest prefs (#5)", () => {
     expect(res.json().dailyEmail).toBe(false);
     expect(res.json().emails).toHaveLength(2);
     expect(res.json().recipients.map((r: { status: string }) => r.status)).toEqual(["confirmed", "confirmed"]);
-    expect(prismaMock.parent.findUnique).not.toHaveBeenCalled();
+    // Only the caller's own row, for the family; no address is looked up instead of the stored ones.
+    expect(prismaMock.parent.findUnique).toHaveBeenCalledTimes(1);
     await app.close();
   });
 
@@ -499,7 +500,7 @@ describe("digest prefs (#5)", () => {
     expect(res.statusCode).toBe(200);
     expect(prismaMock.digestPrefs.upsert).toHaveBeenCalledWith({
       where: { familyId: "fam-1" },
-      update: { dailyEmail: true, weeklyEmail: false, pushEnabled: true, emails: ["dad@example.com"] },
+      update: { dailyEmail: true, weeklyEmail: false, pushEnabled: true, emails: ["dad@example.com"], recipientsUnknown: false },
       create: { familyId: "fam-1", dailyEmail: true, weeklyEmail: false, pushEnabled: true, emails: ["dad@example.com"] },
     });
 

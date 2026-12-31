@@ -1,0 +1,2 @@
+### Android: the battery line in the setup list leads to the confirm button (#1636)
+- **On Xiaomi phones the battery line no longer sends a parent round in a circle.** After the phone's battery page was opened, only "Done, both are on" finishes this part, and that button is in the battery step, not in the list. The line in the list now opens that step. Before that, and on other phones, it opens the same page as before.

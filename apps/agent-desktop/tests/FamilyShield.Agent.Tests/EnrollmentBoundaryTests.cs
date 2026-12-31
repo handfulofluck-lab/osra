@@ -240,7 +240,8 @@ public sealed class EnrollmentBoundaryTests : IDisposable
         for (var start = 0; start < 2; start++)
         {
             var gate = new EnrollmentStartupGate(store, _dir, allowEnvironmentOverrides: false);
-            Assert.Null(gate.LoadAndCommit());
+            // Not null: that would tell the service that this computer is not paired, and it would not try again.
+            Assert.Throws<PairingFileException>(() => gate.LoadAndCommit());
             Assert.Null(store.CommittedEnrollmentId());
             Assert.Null(store.EnrollmentUpgradeIntent());
             Assert.True(store.Paused);

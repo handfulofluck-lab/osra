@@ -24,7 +24,7 @@ jobs:
           fetch-tags: false
       - uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version: 24
       # osra-security#26, #609: no secret in the history or the tree. gitleaks is built from its Go module
       # at a pinned version (the Go checksum database verifies it), with the repo's own `.gitleaks.toml`
       # (default rules plus two reviewed fixtures) and `.gitleaksignore` (one reviewed historical line).
@@ -96,6 +96,13 @@ jobs:
         run: |
           node scripts/check-ci-paths.mjs --selftest
           node scripts/check-ci-paths.mjs
+
+      - name: The full-test gate decides as its cases say, and its job table equals the workflows (osra#2100)
+        # scripts/full-test-jobs.json lists the jobs a pull request owes. If a workflow gains, loses, renames or
+        # switches off a job and the table doesn't follow, this is red, so a test can't leave unnoticed.
+        run: |
+          node scripts/full-test-gate.mjs --selftest
+          node scripts/full-test-gate.mjs --check
 
       - name: CI-cost guardrails - iOS paths, weekly schedules, concurrency and Gradle cache (#613)
         # The cheaper-CI edits are structural contracts: ios-ci pushes main-only with its exact path
@@ -372,7 +379,10 @@ jobs:
           node scripts/check-production-taskdef.mjs --source
 
       - name: CI test signing is main-scoped and its fingerprint guard fails closed (#1418)
-        run: node --test scripts/check-ci-test-signing.mjs scripts/check-staging-update-manifest.mjs
+        run: node --test scripts/check-ci-test-signing.mjs scripts/check-staging-update-manifest.mjs scripts/check-child-update-test.mjs
+
+      - name: Uploads to Google Play have no stored key and work only from main (#741)
+        run: node --test scripts/check-play-sign-in.mjs
 
       - name: The staging Parent APK proof is synthetic-only and never a public artifact
         # The build helper also runs on the private channel with real configuration. CI proves the

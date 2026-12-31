@@ -120,6 +120,7 @@ android {
     // android.jar throws on every Log call, which made any test of a logging path impossible. Returning
     // defaults is the standard AGP setting for this; it changes no device behaviour.
     testOptions {
+        unitTests.isIncludeAndroidResources = true // the real WorkManager reads its settings from resources
         unitTests.isReturnDefaultValues = true
     }
     // Plan 1.8: targetSdk 35 (Play's 2025 requirement). compileSdk 35 is one above what AGP 8.4 lists as
@@ -444,6 +445,9 @@ dependencies {
 
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.mockito:mockito-core:5.14.2")
+    testImplementation("com.squareup.okhttp3:mockwebserver:4.12.0")
+    // Runs the pairing, PIN and settings code on real Android classes. Tests only; not in any build.
+    testImplementation("org.robolectric:robolectric:4.13")
 
     // #741: on-emulator child-escape instrumentation tests (PIN gate + Ring). Kept strictly under
     // androidTestImplementation so the app's Play/Full merged manifests (ADR-0021) stay untouched.
@@ -452,6 +456,19 @@ dependencies {
     androidTestImplementation("androidx.test:core-ktx:1.6.1")
     androidTestImplementation("androidx.test.ext:junit:1.2.1")
     androidTestImplementation("androidx.test.uiautomator:uiautomator:2.3.0")
+}
+
+// Robolectric's Android runtime comes through Gradle like every other dependency, so the tests download nothing.
+val robolectricAndroid: Configuration by configurations.creating
+dependencies { robolectricAndroid("org.robolectric:android-all-instrumented:14-robolectric-10818077-i6") }
+val copyRobolectricAndroid by tasks.registering(Copy::class) {
+    from(robolectricAndroid)
+    into(layout.buildDirectory.dir("robolectric-android"))
+}
+tasks.withType<Test>().configureEach {
+    dependsOn(copyRobolectricAndroid)
+    systemProperty("robolectric.offline", "true")
+    systemProperty("robolectric.dependency.dir", layout.buildDirectory.dir("robolectric-android").get().asFile.absolutePath)
 }
 
 // #440 review: PairingStringsTest and ResetCodeStringsTest read src/main/res/values*/strings.xml from
