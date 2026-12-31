@@ -60,6 +60,7 @@ class LocationPageOpens1438Test {
         page: LocationSettingsPage? = LocationSettingsPage(setOf("localisation")),
         others: List<VisibleWindow> = emptyList(),
         tamper: TamperScreen = TamperScreen.NONE,
+        settingsClass: String? = null,
     ) = LocationOffPolicy.presentation(
         locationOffActive = true,
         lockActive = false,
@@ -77,6 +78,7 @@ class LocationPageOpens1438Test {
         activeWindowTitle = title,
         page = page,
         load = load,
+        lastClassOf = { settingsClass },
     ).reason
 
     private fun window(pkg: String, pip: Boolean = false) = VisibleWindow(pkg, pip, WindowBounds(0, 0, 1080, 2400))
@@ -88,7 +90,9 @@ class LocationPageOpens1438Test {
             assertEquals("$before", null, shown(settings, before, PageLoad.CLASS_UNKNOWN, texts))
         }
         for (load in listOf(PageLoad.CLASS_UNKNOWN, PageLoad.CONTENT_UNKNOWN)) {
-            assertEquals("our page is still the active one, $load", null, shown(own, ourPage, load, others = listOf(window(settings))))
+            for (type in listOf(right, general)) {
+                assertEquals("our page is still the active one, $load", null, shown(own, ourPage, load, others = listOf(window(settings)), settingsClass = type))
+            }
         }
     }
 
@@ -99,7 +103,7 @@ class LocationPageOpens1438Test {
         assertEquals("another page", RaiseReason.SETTINGS_NOT_RECOGNISED, shown(settings, general, PageLoad.CONTENT_UNKNOWN, listOf("Son"), "Son"))
     }
 
-    // Mutants: open the time to every app; to every page of Settings; forget the guard's word; count a small window.
+    // Mutants: open the time to every app; to every page of Settings, in front or beside ours; forget the guard's word; count a small window.
     @Test fun `what is closed stays closed while the page opens`() {
         for (load in listOf(PageLoad.CLASS_UNKNOWN, PageLoad.CONTENT_UNKNOWN)) {
             for (pkg in listOf("com.android.chrome", "com.google.android.youtube", "com.sec.android.app.launcher", "com.android.vending")) {
@@ -114,6 +118,7 @@ class LocationPageOpens1438Test {
         }
         for (page in listOf(home, "com.android.settings.applications.InstalledAppDetails", "com.android.settings.DeviceAdminAdd", "com.android.settings.Settings\$WifiSettingsActivity")) {
             assertEquals(page, RaiseReason.SETTINGS_OTHER_CLASS, shown(settings, page, PageLoad.CONTENT_UNKNOWN))
+            assertEquals("$page beside ours", RaiseReason.SECOND_WINDOW, shown(own, ourPage, PageLoad.CONTENT_UNKNOWN, others = listOf(window(settings)), settingsClass = page))
         }
     }
 
@@ -187,6 +192,7 @@ class LocationPageOpens1438Test {
             "windowTitle = runCatching { root.window?.title }.getOrNull()",
             "LocationSettingsPage.of(this)",
             "load = load,",
+            "lastClassOf = lastClassByPkg::get,",
         )) assertTrue(line, line in look)
         assertTrue("settingsNamedAtMs = event.eventTime" in service)
         assertTrue("main.removeCallbacks(locationPageRecheck)" in service.substringAfter("override fun onDestroy()"))

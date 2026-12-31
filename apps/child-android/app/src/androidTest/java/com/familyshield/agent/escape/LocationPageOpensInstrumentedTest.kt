@@ -117,7 +117,7 @@ class LocationPageOpensInstrumentedTest {
     /** What is in front and which rules showed the block. That log line has no app name and no text of a page. */
     private fun front(): String {
         val rules = EscapeTestSupport.runShell(instrumentation, "logcat -d -v time -s AccessibilityMonitor:I LocationOffController:I")
-            .lineSequence().filter { "#1438" in it }.toList().takeLast(8)
+            .lineSequence().filter { "#1438" in it }.toList().takeLast(40)
         return "${focus()}; ${rules.joinToString(" | ")}"
     }
 

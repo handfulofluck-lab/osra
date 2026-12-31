@@ -28,7 +28,7 @@ object LocationPageOpening {
     fun remainingMs(nowMs: Long): Long {
         val opened = openedAtMs ?: return 0L
         val passed = nowMs - opened
-        return if (passed in 0 until LOAD_MS) 0L else 0L // planted fault, never merge
+        return if (passed in 0 until LOAD_MS) LOAD_MS - passed else 0L
     }
 
     /** Whether Settings have named their page since the tap. Before that, a class we know is the one of an older page. */

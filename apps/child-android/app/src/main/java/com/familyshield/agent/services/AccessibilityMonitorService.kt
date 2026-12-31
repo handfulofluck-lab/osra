@@ -959,6 +959,7 @@ class AccessibilityMonitorService : AccessibilityService() {
                 event.className?.toString()?.let { lastClassByPkg[eventPkg] = it }
                 if (eventPkg in com.familyshield.agent.location.LocationOffPolicy.LOCATION_SETTINGS_PACKAGES) {
                     settingsNamedAtMs = event.eventTime
+                    Log.i(TAG, "named ${event.className} types=${event.contentChangeTypes} win=${event.windowId} at=${event.eventTime} now=${SystemClock.uptimeMillis()} (#1438)")
                 }
             }
             val nextSystemUi = ShadePolicy.nextSystemUiClass(
@@ -1246,6 +1247,7 @@ class AccessibilityMonitorService : AccessibilityService() {
             activeWindowTitle = windowTitle,
             page = if (inSettings) com.familyshield.agent.location.LocationSettingsPage.of(this) else null,
             load = load,
+            lastClassOf = lastClassByPkg::get,
         )
         updateLocationOffCovers(presentation.coveredWindows)
         if (presentation.shouldRaise) {
