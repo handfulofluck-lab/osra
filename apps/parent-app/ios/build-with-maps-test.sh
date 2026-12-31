@@ -13,8 +13,8 @@ cat > "$work/bin/flutter" <<'EOF'
 #!/usr/bin/env bash
 set -euo pipefail
 if [[ -n "${EXPECT_IPA:-}" ]]; then
-  [[ "$#" == 4 && "$1 $2 $3" == "build ipa --release" ]]
-  grep -Fxq '{"MAPS_API_KEY":"fake-ios-maps-key"}' "${4#*=}"
+  [[ "$#" == 5 && "$1 $2 $3 $4" == "build ipa --release --dart-define=API_BASE=https://api.example.com" ]]
+  grep -Fxq '{"MAPS_API_KEY":"fake-ios-maps-key"}' "${5#*=}"
   exit 0
 fi
 [[ "$1 $2 $3" == "build ios --release" ]]
@@ -75,6 +75,17 @@ refused 'test builds only' --dart-define-from-file="$work/osm.json"
 refused 'test builds only' --dart-define-from-file "$work/osm.json"
 refused 'OSRA_FULL_CHILD_HELP is for test builds only' --dart-define=OSRA_FULL_CHILD_HELP=true
 refused 'OSRA_FULL_CHILD_HELP is for test builds only' --dart-define-from-file="$work/full-help.json"
-EXPECT_IPA=1 bash "$build_script" ipa --release
+
+# It also stops without exactly one https:// server address (#633).
+address=--dart-define=API_BASE=https://api.example.com
+printf '{"API_BASE":"https://api.example.com"}\n' > "$work/address.json"
+refused 'needs one --dart-define=API_BASE'
+refused 'needs one --dart-define=API_BASE' "$address" --dart-define API_BASE=http://api.example.com
+refused 'not in a file' "$address" --dart-define-from-file="$work/address.json"
+for wrong in '' http://api.example.com https:// api.example.com 'https://a b' https://user@api.example.com; do
+  refused 'must be https://' "--dart-define=API_BASE=$wrong"
+done
+EXPECT_IPA=1 bash "$build_script" ipa --release "$address" > "$work/ipa.log"
+grep -Fxq 'Server address in this build: https://api.example.com' "$work/ipa.log"
 unset MAPS_IOS_API_KEY
 echo "iOS Maps build wrapper passed: missing key, both build inputs, signing settings, store refusals, and cleanup"
