@@ -276,10 +276,13 @@ private final class RunningDrains: @unchecked Sendable {
     private let lock = NSLock()
     private var count = 0
 
-    var any: Bool {
+    /// Asks and counts in one step, so of two callers at the same moment only one gets true.
+    func beginIfNone() -> Bool {
         lock.lock()
         defer { lock.unlock() }
-        return count > 0
+        guard count == 0 else { return false }
+        count = 1
+        return true
     }
 
     func change(by step: Int) {
@@ -539,10 +542,15 @@ extension CommandDrainer {
 extension CommandDrainer {
     /// A drain because iOS woke the app for a new position. Nil without one: in front the app drains when it opens and
     /// gets its pushes at once, and beside a running drain a second one could apply an older command last.
-    public static func drainOnPosition(inBackground: Bool,
+    /// The place is taken before the work starts and given back when the work has really ended, which can be after the
+    /// deadline. `drainNow` never asks for it: a push beside this drain still fetches, so no command is lost.
+    public static func drainOnPosition(inBackground: Bool, within seconds: Double = wakeDeadlineSeconds,
                                        _ work: @escaping () async -> Result = { await drainNow() }) async -> Result? {
-        guard inBackground, !running.any else { return nil }
-        return await drain(within: wakeDeadlineSeconds, work)
+        guard inBackground, running.beginIfNone() else { return nil }
+        return await drain(within: seconds) {
+            defer { running.change(by: -1) }
+            return await work()
+        }
     }
 }
 

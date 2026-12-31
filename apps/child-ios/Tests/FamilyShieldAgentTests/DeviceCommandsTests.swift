@@ -473,6 +473,7 @@ final class DeviceCommandsTests: XCTestCase {
 
         // A new position drains too, but only in the background and never beside another drain.
         // Mutants: drop either half of the guard in `drainOnPosition`, or the count in `drainNow`.
+        await positionsNeverDrainSideBySide()
         let onPosition = { (inBackground: Bool) in
             await CommandDrainer.drainOnPosition(inBackground: inBackground) { CommandDrainer.Result(handled: ["lock"]) }
         }
@@ -500,7 +501,72 @@ final class DeviceCommandsTests: XCTestCase {
             .deletingLastPathComponent().appendingPathComponent("App/OSRAAgentApp.swift")
         let source = try String(contentsOf: app, encoding: .utf8)
         XCTAssertTrue(source.contains("LocationController.fetchCommands = {"), "the app sets it at launch")
+        XCTAssertEqual(source.components(separatedBy: "if drained.consentWithdrawn { await").count, 3,
+                       "a push and a position both stop location inside the work")
         XCTAssertTrue(source.contains("applicationState == .background"))
+    }
+
+    /// Positions close together, a work that outlives the deadline, and a push while a position's work runs.
+    /// Mutants: ask and count in two steps; give the place back at the deadline; let `drainNow` refuse beside it.
+    private func positionsNeverDrainSideBySide() async {
+        let started = Counter()
+        let answers = await withTaskGroup(of: Bool.self) { group -> Int in
+            for _ in 0..<8 {
+                group.addTask {
+                    await CommandDrainer.drainOnPosition(inBackground: true) {
+                        await started.add()
+                        try? await Task.sleep(nanoseconds: 300_000_000)
+                        return CommandDrainer.Result()
+                    } != nil
+                }
+            }
+            var count = 0
+            for await answered in group where answered { count += 1 }
+            return count
+        }
+        let first = await started.value
+        XCTAssertEqual(first, 1, "eight positions at once, one drain")
+        XCTAssertEqual(answers, 1)
+
+        // The work ignores the cancellation at the deadline: the caller has its answer, the place stays taken.
+        let release = Counter()
+        let ended = Counter()
+        let late = await CommandDrainer.drainOnPosition(inBackground: true, within: 0.05) {
+            while await release.value == 0 { await Task.yield() }
+            await ended.add()
+            return CommandDrainer.Result()
+        }
+        XCTAssertNil(late)
+        let next = { await CommandDrainer.drainOnPosition(inBackground: true) { CommandDrainer.Result() } }
+        let whileItRuns = await next()
+        XCTAssertNil(whileItRuns, "the first work has not ended")
+
+        // A push that comes meanwhile fetches its command, and its end doesn't give the position's place away.
+        pair()
+        StubProtocol.responder = { request in
+            request.url?.path.hasSuffix("/commands") == true
+                ? (200, self.json([["id": "c2", "type": "rules_updated"]])) : (200, self.json([:]))
+        }
+        let push = await CommandDrainer.drainNow(client: CommandClient(session: StubProtocol.session)) { .failed("test") }
+        XCTAssertEqual(push.handled, ["rules_updated"], "a later command is not lost")
+        let afterThePush = await next()
+        XCTAssertNil(afterThePush)
+
+        await release.add()
+        var again: CommandDrainer.Result?
+        let limit = Date().addingTimeInterval(5)
+        while again == nil, Date() < limit {
+            again = await next()
+            if again == nil { try? await Task.sleep(nanoseconds: 10_000_000) }
+        }
+        XCTAssertNotNil(again, "once the work has ended, the next position asks again")
+        let finished = await ended.value
+        XCTAssertEqual(finished, 1)
+    }
+
+    private actor Counter {
+        private(set) var value = 0
+        func add() { value += 1 }
     }
 
     func testTheWakeDeadlineIsUnderIOSsThirtySeconds() {

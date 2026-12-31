@@ -59,8 +59,12 @@ final class OSRAAgentAppDelegate: NSObject, UIApplicationDelegate {
         }
         LocationController.fetchCommands = {
             let background = UIApplication.shared.applicationState == .background
-            guard let result = await CommandDrainer.drainOnPosition(inBackground: background) else { return }
-            if result.consentWithdrawn { LocationController.shared.stopForConsent() }
+            // Inside the work, as for a push: a withdrawn consent stops location also after the deadline.
+            _ = await CommandDrainer.drainOnPosition(inBackground: background) {
+                let drained = await CommandDrainer.drainNow()
+                if drained.consentWithdrawn { await LocationController.shared.stopForConsent() }
+                return drained
+            }
         }
         // Significant-change monitoring relaunches a suspended or terminated app with `.location` (5.5 PR E):
         // the manager is recreated here and monitoring restarts, which delivers the new fix. Every launch
