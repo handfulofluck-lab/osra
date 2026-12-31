@@ -10,6 +10,7 @@ public enum MacAgentState {
         static let appsFingerprint = "mac.appsFingerprint"
         static let appsReportedAt = "mac.appsReportedAt"
         static let appLimits = "mac.appLimits"
+        static let hasDayLimit = "mac.hasDayLimit"
         static let coverEpisode = "mac.coverEpisode"
         static let coverMissing = "mac.coverMissing"
         static let coverAlerts = "mac.coverAlerts"
@@ -41,6 +42,15 @@ public enum MacAgentState {
     static func setAppLimits(_ rules: [RuleSet.AppRule]) {
         let limits = rules.filter { $0.action == "time_limit" }.map { ($0.packageId, $0.dailyLimitMinutes ?? 0) }
         defaults?.set(Dictionary(limits, uniquingKeysWith: min), forKey: Keys.appLimits)
+    }
+
+    /// Whether the last rule sync held a daily limit for the whole device, which the Mac doesn't keep yet.
+    static func hasDayLimit() -> Bool { defaults?.bool(forKey: Keys.hasDayLimit) ?? false }
+
+    static func setDayLimit(_ rules: RuleSet.ScreenTime?) {
+        let limits = rules.map { [$0.dailyLimitMinutes, $0.weekendLimitMinutes] } ?? []
+        // 0 and a whole day both mean "no limit".
+        defaults?.set(limits.contains { $0 > 0 && $0 < 24 * 60 }, forKey: Keys.hasDayLimit)
     }
 
     /// The last list of apps the server took, and when.
@@ -81,6 +91,7 @@ public enum MacAgentState {
         setAppsReport(nil, at: .distantPast)
         setChildUser(nil)
         setAppLimits([])
+        setDayLimit(nil)
         setRulesVersion(nil)
     }
 }

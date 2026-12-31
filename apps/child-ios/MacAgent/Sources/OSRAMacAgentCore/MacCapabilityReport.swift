@@ -29,8 +29,12 @@ public struct MacCapabilityReport: Equatable {
     /// The OSRA menu in the child's session does not answer or could not cover the screen. It also names the program in
     /// front.
     public var isMenuSilent: Bool
-    /// Whether the signed rows for Lock and for usage have passed. None has, so every build says `unavailable`.
-    var isMenuProven = false
+    /// The features whose signed rows in the README have passed on a real Mac. Only those may say more than
+    /// `unavailable`, and `web_filter` more than `degraded`. None has passed. Add one only with its rows' result.
+    static let provenFeatures: Set<String> = []
+    var proven = Self.provenFeatures
+    /// The parent set a daily limit for the whole device. The Mac keeps the limits per app, not this one.
+    var hasDayLimit = false
     /// How the last check for an update ended; nil while updates are off. A server that does not know it from a
     /// Mac yet would refuse the whole report.
     var update: UpdateReport?
@@ -69,10 +73,18 @@ public struct MacCapabilityReport: Equatable {
         var features: [String: String] = [:]
         for key in Self.plannedFeatures {
             switch key {
-            case "web_filter": features[key] = filterStatus.webFilterState
+            case "web_filter":
+                var status = filterStatus
+                status.coverageProven = status.coverageProven || proven.contains(key)
+                features[key] = status.webFilterState
             case "pause_internet": features[key] = filterStatus.pauseInternetState
-            case "lock_screen", "screen_time":
-                features[key] = isMenuProven ? (isMenuSilent ? "degraded" : "ready") : "unavailable"
+            case "lock_screen" where proven.contains(key):
+                features[key] = isMenuSilent ? "degraded" : "ready"
+            case "screen_time" where proven.contains(key):
+                features[key] = isMenuSilent || hasDayLimit ? "degraded" : "ready"
+            // The daemon closes the apps, whether the menu answers or not.
+            case "app_blocking" where proven.contains(key):
+                features[key] = "ready"
             default: features[key] = "unavailable"
             }
         }

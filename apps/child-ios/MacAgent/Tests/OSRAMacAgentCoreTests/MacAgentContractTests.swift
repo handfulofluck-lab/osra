@@ -113,12 +113,46 @@ final class MacAgentContractTests: XCTestCase {
     func testASilentMenuWeakensTheReport() {
         var report = MacCapabilityReport(isMenuSilent: true)
         XCTAssertEqual(report.features["lock_screen"], "unavailable")
-        report.isMenuProven = true
+        report.proven = ["lock_screen", "screen_time"]
         XCTAssertEqual(report.features["lock_screen"], "degraded")
         XCTAssertEqual(report.features["screen_time"], "degraded")
         report.isMenuSilent = false
         XCTAssertEqual(report.features["lock_screen"], "ready")
         XCTAssertEqual(report.features["app_blocking"], "unavailable")
+    }
+
+    // Mutant: one feature's passed rows carry another, or a build says more than its rows have shown.
+    func testEachFeatureNeedsItsOwnRows() {
+        XCTAssertEqual(MacCapabilityReport.provenFeatures, [], "add a feature here only with the result of its rows")
+        let filter = FilterStatus(provider: .running, policyLoaded: true)
+        for feature in ["lock_screen", "screen_time", "app_blocking", "web_filter"] {
+            var report = MacCapabilityReport(filterStatus: filter)
+            report.proven = [feature]
+            XCTAssertEqual(report.features.filter { $0.value == "ready" }.map(\.key), [feature])
+        }
+    }
+
+    // Mutant: screen time reported as working while the limit the parent set for the whole day isn't kept.
+    func testALimitForTheWholeDayWeakensScreenTime() throws {
+        defer { MacAgentState.setDayLimit(nil) }
+        var report = MacCapabilityReport()
+        report.proven = ["screen_time", "lock_screen"]
+        report.hasDayLimit = true
+        XCTAssertEqual(report.features["screen_time"], "degraded")
+        XCTAssertEqual(report.features["lock_screen"], "ready")
+
+        func isSet(_ daily: Int, _ weekend: Int) throws -> Bool {
+            let json = """
+            {"dailyLimitMinutes": \(daily), "weekendLimitMinutes": \(weekend), "bedtimeStart": "21:00",
+             "bedtimeEnd": "07:00", "schoolHours": {"start": "08:00", "end": "14:00", "days": []}}
+            """
+            MacAgentState.setDayLimit(try JSONDecoder().decode(RuleSet.ScreenTime.self, from: Data(json.utf8)))
+            return MacAgentState.hasDayLimit()
+        }
+        XCTAssertTrue(try isSet(120, 0))
+        XCTAssertTrue(try isSet(1440, 180))
+        XCTAssertFalse(try isSet(1440, 0))
+        XCTAssertFalse(try isSet(0, 1440))
     }
 
     // Mutant: a limit kept after the parent took it away, or a plain rule read as a limit.
