@@ -12,8 +12,8 @@
     <string name="reset_code_intro">%1$s a besoin de ce code pour retrouver l’accès à son compte OSRA.</string>
     <string name="reset_code_intro_unnamed">Votre parent a besoin de ce code pour retrouver l’accès à son compte OSRA.</string>
     <plurals name="reset_code_valid_for">
-        <item quantity="one">Valable %1$d minute</item>
-        <item quantity="other">Valable %1$d minutes</item>
+        <item quantity="one">Valable %1$s minute</item>
+        <item quantity="other">Valable %1$s minutes</item>
     </plurals>
     <string name="reset_code_expired_title">Ce code n’est plus valide</string>
     <string name="reset_code_expired_body">Demandez à votre parent de recommencer. Ne partagez jamais un ancien code.</string>
@@ -46,7 +46,6 @@
     <string name="pair_in_use">Ce code est déjà utilisé sur un autre téléphone. Demandez un nouveau code à votre parent.</string>
     <string name="pair_consent">Votre parent doit donner son accord dans l’app OSRA pour associer ce téléphone.</string>
     <string name="pair_invalid_code">Code d’association incorrect ou expiré.</string>
-    <string name="pair_failed">Échec de l’association : %1$s</string>
     <string name="pair_pin_title">Appareil associé. Définissez maintenant le code parental</string>
     <string name="pair_pin_body">Ce code est demandé si quelqu’un tente de désactiver l’administration de l’appareil, de désinstaller OSRA ou de refaire l’association. Gardez-le pour vous — votre enfant ne doit pas le connaître.</string>
     <string name="pair_pin_label">Code parental</string>
@@ -55,12 +54,12 @@
     <string name="pair_pin_save">Enregistrer le code</string>
     <string name="pair_pin_mismatch">Les deux codes sont différents.</string>
     <plurals name="pin_locked_notice">
-        <item quantity="one">Trop de tentatives. Réessayez dans %1$d minute ou demandez à votre parent.</item>
-        <item quantity="other">Trop de tentatives. Réessayez dans %1$d minutes ou demandez à votre parent.</item>
+        <item quantity="one">Trop de tentatives. Réessayez dans %1$s minute ou demandez à votre parent.</item>
+        <item quantity="other">Trop de tentatives. Réessayez dans %1$s minutes ou demandez à votre parent.</item>
     </plurals>
     <string name="pair_qr_invalid">Ce code QR n’est pas un code d’association OSRA valide. Saisissez les informations manuellement ou scannez à nouveau.</string>
     <string name="pair_scan_empty">Le lecteur n’a détecté aucun code. Saisissez les informations manuellement ou scannez à nouveau.</string>
-    <string name="pair_network_error">Erreur réseau</string>
+    <string name="pair_network_error">Ce téléphone ne peut pas se connecter à OSRA. Vérifiez la connexion Internet et réessayez.</string>
     <string name="pair_title">Agent enfant OSRA</string>
     <string name="pair_server_hint">https://votre-serveur ou 192.168.1.5:3000</string>
     <string name="pair_code_hint">Code d’association à 6 chiffres</string>
@@ -169,13 +168,13 @@
     <string name="c05_grant_usb_title">Débogage USB</string>
     <string name="c05_grant_usb_button">Ouvrir les options pour les développeurs</string>
     <string name="setup_protect_title">Protégez cet appareil</string>
-    <string name="setup_protect_body">Sur l’écran suivant, appuyez sur « Activer » pour donner à OSRA les droits d’administrateur de l’appareil. Avec cette autorisation, cette application ne peut pas être désinstallée sans le code parental et votre parent peut verrouiller l’appareil à distance. Sans elle, la protection se limite aux alertes.</string>
+    <string name="setup_protect_body">Sur l’écran suivant, appuyez sur « Activer » pour donner à OSRA les droits d’administrateur de l’appareil. Avec cette autorisation, cette application ne peut pas être désinstallée sans le code parental et votre parent peut verrouiller l’appareil à distance. Sans elle, la protection contre la suppression est désactivée.</string>
     <string name="setup_activate_admin">Activer l’administrateur de l’appareil</string>
     <string name="setup_skip">Ignorer pour l’instant</string>
     <string name="setup_try_activate_again">Réessayez d’activer</string>
     <string name="setup_continue_without">Continuer sans protection</string>
     <string name="setup_complete_title">Configuration terminée</string>
-    <string name="setup_complete_body">L’agent surveille maintenant cet appareil.</string>
+    <string name="setup_complete_body">OSRA Kids est maintenant actif sur ce téléphone.</string>
     <string name="setup_open_status">Ouvrir l’état</string>
     <string name="setup_checklist_first_title">Terminer la protection de cet appareil</string>
     <string name="setup_checklist_title">Liste de contrôle de la protection</string>
@@ -206,13 +205,11 @@
     <string name="protection_off_body">Vous pouvez désinstaller OSRA Kids maintenant.</string>
     <string name="protection_off_uninstall">Désinstaller</string>
     <string name="protection_off_turn_on">Réactiver la protection</string>
-    <string name="setup_error_server_url_required">L’URL du serveur est requise</string>
-    <string name="setup_error_http">le serveur a renvoyé HTTP %1$d</string>
-    <string name="setup_error_no_device_id">la réponse d’association ne contient pas d’identifiant d’appareil</string>
-    <string name="setup_error_unfinished">l’association ne s’est pas terminée</string>
+    <string name="setup_error_http">OSRA est injoignable pour le moment. Réessayez dans quelques minutes. (Erreur %1$s)</string>
+    <string name="setup_error_unfinished">Ce téléphone n’a pas pu être associé. Demandez un nouveau code à votre parent et réessayez.</string>
     <plurals name="setup_finish_protection">
-        <item quantity="one">Terminer la protection (%1$d à accorder)</item>
-        <item quantity="other">Terminer la protection (%1$d à accorder)</item>
+        <item quantity="one">Terminer la protection (%1$s à accorder)</item>
+        <item quantity="other">Terminer la protection (%1$s à accorder)</item>
     </plurals>
     <string name="onboarding_grant_accessibility_title">Service d’accessibilité</string>
     <string name="onboarding_grant_accessibility_why">Bloque les applications, applique les limites, protège les écrans de désinstallation et vérifie les recherches ainsi que le texte affiché à l’écran dans les applications de discussion, sociales et vidéo, sauf si votre parent a désactivé cette option. Rien ne fonctionne sans ce service.</string>
@@ -225,11 +222,11 @@
     <string name="onboarding_grant_web_filter_title">Filtre Web (consentement VPN)</string>
     <string name="onboarding_grant_web_filter_why">Bloque les sites et les catégories, active SafeSearch et permet de suspendre réellement l’accès à Internet.</string>
     <string name="onboarding_grant_location_title">Localisation (toujours autoriser)</string>
-    <string name="onboarding_grant_location_why">Permet de localiser l’appareil et d’envoyer les alertes de géorepérage ; l’accès en arrière-plan assure son fonctionnement même lorsque l’application est fermée.</string>
+    <string name="onboarding_grant_location_why">Pour qu’un parent puisse trouver ce téléphone et recevoir les alertes de lieu, même lorsque l’application est fermée.</string>
     <string name="onboarding_grant_private_dns_title">DNS privé non défini sur un fournisseur</string>
     <string name="onboarding_grant_private_dns_why">Un fournisseur DNS privé nommé contourne le filtre Web. Définissez-le sur Automatique ou Désactivé.</string>
     <string name="onboarding_grant_battery_title">Batterie : non restreinte</string>
-    <string name="onboarding_grant_battery_why">Sans cela, le téléphone peut mettre l’agent en pause en arrière-plan et les commandes arrivent en retard.</string>
+    <string name="onboarding_grant_battery_why">Sans cela, le téléphone peut mettre OSRA Kids en pause, et les modifications d’un parent arrivent en retard.</string>
     <string name="onboarding_grant_usb_title">Débogage USB désactivé</string>
     <string name="onboarding_grant_usb_why">Avec le débogage USB activé, toute personne disposant d’un ordinateur peut effacer les données d’OSRA sur ce téléphone. Désactivez-le dans les Options pour les développeurs.</string>
     <string name="onboarding_progress">%1$s étape(s) sur %2$s terminée(s)</string>
@@ -237,7 +234,8 @@
     <string name="onboarding_capture_screen_only">OSRA Kids vérifie les messages uniquement lorsqu’ils sont affichés à l’écran.</string>
     <string name="admin_parent_removal_note">La protection a été retirée avec le code parental. Appuyez sur « Activer » pour la réactiver.</string>
     <string name="admin_stale_title">La protection n’a pas pu être activée</string>
-    <string name="admin_stale_body">La fenêtre système s’est fermée sans activer la protection. Samsung Knox considère déjà OSRA comme administrateur. Le système ne permet donc pas de l’activer à nouveau.</string>
+    <string name="admin_stale_body">Samsung considère encore OSRA Kids comme une application d’administration de l’appareil, à cause d’une configuration précédente. Il est donc impossible de l’activer à nouveau.</string>
+    <string name="admin_stale_recovery">Appuyez sur « Ouvrir les paramètres d’administration de l’appareil ». Si OSRA Kids figure dans la liste, désactivez l’application, revenez ici et appuyez sur « Réessayez d’activer ».\n\nSi elle n’y figure pas, redémarrez ce téléphone. Rouvrez ensuite OSRA Kids, poursuivez la configuration et appuyez sur « Autoriser l’administrateur de l’appareil ».</string>
     <string name="admin_stale_action">Ouvrir les paramètres d’administration de l’appareil</string>
     <string name="pin_gate_title">Protégé par OSRA</string>
     <string name="pin_gate_hint">Code parental</string>
@@ -254,13 +252,15 @@
     <string name="ring_title">🔔 Votre parent fait sonner ce téléphone</string>
     <string name="ring_body">Le téléphone sonne jusqu’à ce qu’un parent l’arrête.</string>
     <string name="ring_stop">Arrêter la sonnerie (code parental)</string>
-    <string name="sos_sending">Envoi du SOS dans %1$d…</string>
+    <string name="sos_sending">Envoi du SOS dans %1$s…</string>
     <string name="sos_stay_calm">Restez calme - appuyez sur Annuler si c’était accidentel.</string>
     <string name="sos_cancel">Annuler</string>
     <string name="sos_sent_title">Alerte envoyée</string>
     <string name="sos_sending_title">Envoi du SOS…</string>
-    <string name="sos_queued_title">En file d’attente. Sera envoyé dès le retour de la connexion.</string>
-    <string name="sos_failed_title">SOS n’a pas pu être envoyé.</string>
+    <string name="sos_queued_title">Pas encore envoyée</string>
+    <string name="sos_queued_body">Votre téléphone enverra l’alerte dès qu’il sera connecté à Internet. Si vous êtes en danger, allez dans un endroit sûr et demandez de l’aide à un adulte, ou appelez le numéro d’urgence.</string>
+    <string name="sos_failed_title">Alerte non envoyée</string>
+    <string name="sos_failed_body">Vos parents ne savent peut-être pas que vous avez besoin d’aide. Si vous êtes en danger, allez dans un endroit sûr et demandez de l’aide à un adulte, ou appelez le numéro d’urgence.</string>
     <string name="sos_retry">Réessayez</string>
     <string name="sos_sent_body">OSRA a reçu l’alerte. Gardez votre téléphone avec vous. Si vous êtes en danger, allez dans un endroit sûr.</string>
     <string name="sos_need_help">Besoin d’aide maintenant ?</string>
@@ -279,8 +279,8 @@
     <string name="qr_permission_not_granted">L’autorisation d’accès à l’appareil photo n’a pas été accordée ; le lecteur de code QR ne peut donc pas démarrer. Saisissez l’adresse du serveur et le code d’association ci-dessous.</string>
     <string name="qr_camera_failed">La caméra n’a pas pu démarrer. Saisissez l’adresse du serveur et le code d’association ci-dessous.</string>
     <string name="qr_camera_ready">Pointez le téléphone sur le code QR sur l’écran du parent.</string>
-    <string name="location_status_missing_permission">⚠️ L’autorisation de localisation est requise pour le suivi GPS en direct et les alertes de géorepérage.</string>
-    <string name="location_status_missing_background">⚠️ Localisation : nécessite « Toujours autoriser » — sans cette autorisation, la localisation et les alertes de géorepérage ne peuvent pas atteindre ce téléphone lorsque l’application est fermée.</string>
+    <string name="location_status_missing_permission">⚠️ La localisation n’est pas autorisée. Autorisez-la pour qu’un parent puisse trouver ce téléphone et recevoir les alertes de lieu.</string>
+    <string name="location_status_missing_background">⚠️ La localisation n’est pas réglée sur « Toujours autoriser ». Tant que ce n’est pas fait, un parent ne peut ni trouver ce téléphone ni recevoir les alertes de lieu lorsque l’application est fermée.</string>
     <string name="location_status_service_stopped">⚠️ Le service de localisation n’est pas actif.</string>
     <string name="location_status_active">✓ La localisation est activée</string>
     <string name="location_action_grant">Accorder l’autorisation de localisation</string>
@@ -293,8 +293,8 @@
     <string name="notification_channel_commands">Commandes parentales</string>
     <string name="notification_wind_down_title">Temps d’écran bientôt terminé</string>
     <plurals name="notification_wind_down_text">
-        <item quantity="one">L’écran se verrouillera dans %1$d minute</item>
-        <item quantity="other">L’écran se verrouillera dans %1$d minutes</item>
+        <item quantity="one">L’écran se verrouillera dans %1$s minute</item>
+        <item quantity="other">L’écran se verrouillera dans %1$s minutes</item>
     </plurals>
     <string name="notification_channel_command_checks">Vérification des commandes</string>
     <string name="notification_checking_commands">Vérification des commandes parentales</string>

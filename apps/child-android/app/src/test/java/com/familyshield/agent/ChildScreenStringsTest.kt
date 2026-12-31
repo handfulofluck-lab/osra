@@ -127,6 +127,7 @@ class ChildScreenStringsTest {
         val stale = AdminEnrolmentMessages.forOutcome(EnrolmentOutcome.STALE_KNOX_ADMIN)!!
         assertEquals(string("admin_stale_title"), stale.title)
         assertEquals(string("admin_stale_body"), stale.body)
+        assertEquals(string("admin_stale_recovery"), stale.recovery)
         assertEquals(string("admin_stale_action"), stale.action)
         assertEquals(string("admin_parent_removal_note"), AdminEnrolmentMessages.PARENT_REMOVAL_NOTE)
     }
@@ -193,7 +194,9 @@ class ChildScreenStringsTest {
                 "R.string.sos_sent_body",
                 "R.string.sos_sending_title",
                 "R.string.sos_queued_title",
+                "R.string.sos_queued_body",
                 "R.string.sos_failed_title",
+                "R.string.sos_failed_body",
                 "R.string.sos_retry",
                 "R.string.sos_cancelled",
                 "R.string.sos_cancel",
@@ -253,7 +256,7 @@ class ChildScreenStringsTest {
                 "R.string.status_paired_title",
                 "R.string.status_repair",
                 "R.string.status_remove_protection",
-                "R.string.setup_error_server_url_required",
+                "R.string.setup_error_unfinished",
                 "OnboardingPolicy.progressLineRes",
                 "LocationStatusPolicy.lineRes",
             ),

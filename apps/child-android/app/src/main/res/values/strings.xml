@@ -23,8 +23,8 @@
          and a name of " " passes its validation), so a blank name does not refuse the code. -->
     <string name="reset_code_intro_unnamed">Your parent needs this code to get back into their OSRA account.</string>
     <plurals name="reset_code_valid_for">
-        <item quantity="one">Valid for %1$d minute</item>
-        <item quantity="other">Valid for %1$d minutes</item>
+        <item quantity="one">Valid for %1$s minute</item>
+        <item quantity="other">Valid for %1$s minutes</item>
     </plurals>
     <string name="reset_code_expired_title">This code is no longer valid</string>
     <string name="reset_code_expired_body">Ask your parent to start again. Never share an old code.</string>
@@ -61,7 +61,6 @@
     <string name="pair_in_use">This code is already being used by another phone. Ask your parent for a new code.</string>
     <string name="pair_consent">Your parent needs to give consent in the OSRA app before this phone can be paired.</string>
     <string name="pair_invalid_code">Invalid or expired pairing code.</string>
-    <string name="pair_failed">Pairing failed: %1$s</string>
     <string name="pair_pin_title">Paired. Now set the parent PIN</string>
     <string name="pair_pin_body">This PIN is asked for whenever someone tries to remove OSRA\'s protection on this device (turn off device admin, uninstall, re-pair). Keep it to yourself — your child must not know it.</string>
     <string name="pair_pin_label">Parent PIN</string>
@@ -72,12 +71,12 @@
     <!-- osra-security#24: the gate's own notice while a lockout is open. A plural rather than a sentence built in
          code, so "1 minute" cannot read "1 minutes"; the Arabic value is the Arabic Language Bureau's line. -->
     <plurals name="pin_locked_notice">
-        <item quantity="one">Too many tries. Try again in %1$d minute, or ask your parent.</item>
-        <item quantity="other">Too many tries. Try again in %1$d minutes, or ask your parent.</item>
+        <item quantity="one">Too many tries. Try again in %1$s minute, or ask your parent.</item>
+        <item quantity="other">Too many tries. Try again in %1$s minutes, or ask your parent.</item>
     </plurals>
     <string name="pair_qr_invalid">That QR code is not a valid OSRA pairing code. Enter the details manually or scan again.</string>
     <string name="pair_scan_empty">The scanner did not return a code. Enter the details manually or scan again.</string>
-    <string name="pair_network_error">network error</string>
+    <string name="pair_network_error">This phone can\'t connect to OSRA. Check the internet connection and try again.</string>
     <string name="pair_title">OSRA Child Agent</string>
     <string name="pair_server_hint">https://your-server or 192.168.1.5:3000</string>
     <string name="pair_code_hint">6-digit pairing code</string>
@@ -210,13 +209,13 @@
 
     <!-- PairingActivity: "protect this device", setup complete, the checklist and the status screen. -->
     <string name="setup_protect_title">Protect this device</string>
-    <string name="setup_protect_body">On the next screen, tap \"Activate\" to give OSRA device-admin rights. With it, this app cannot be uninstalled without the parent PIN and your parent can lock the device remotely. Without it, protection is alert-only.</string>
+    <string name="setup_protect_body">On the next screen, tap \"Activate\" to give OSRA device-admin rights. With it, this app cannot be uninstalled without the parent PIN and your parent can lock the device remotely. Without it, protection against removal is off.</string>
     <string name="setup_activate_admin">Activate device admin</string>
     <string name="setup_skip">Skip for now</string>
     <string name="setup_try_activate_again">Try Activate again</string>
     <string name="setup_continue_without">Continue without protection</string>
     <string name="setup_complete_title">Setup complete</string>
-    <string name="setup_complete_body">The agent is now monitoring this device.</string>
+    <string name="setup_complete_body">OSRA Kids is now active on this phone.</string>
     <string name="setup_open_status">Open status</string>
     <string name="setup_checklist_first_title">Finish protecting this device</string>
     <string name="setup_checklist_title">Protection checklist</string>
@@ -255,15 +254,13 @@
     <!-- The three pairing refusals the screen used to build by string interpolation. They are shown inside
          "Pairing failed: %1$s". Named `setup_` rather than `pair_`: `PairingStringsTest` pins the exact set of
          `pair_` keys, and a new one there is a red row nobody asked for. -->
-    <string name="setup_error_server_url_required">Server URL is required</string>
-    <string name="setup_error_http">server returned HTTP %1$d</string>
-    <string name="setup_error_no_device_id">pairing response has no device id</string>
-    <string name="setup_error_unfinished">pairing did not finish</string>
+    <string name="setup_error_http">OSRA can\'t be reached right now. Try again in a few minutes. (Error %1$s)</string>
+    <string name="setup_error_unfinished">This phone couldn\'t be connected. Ask your parent for a new code and try again.</string>
 
     <!-- "Finish protection (N to grant)". Arabic needs all five of its plural forms, so this is a plural. -->
     <plurals name="setup_finish_protection">
-        <item quantity="one">Finish protection (%1$d to grant)</item>
-        <item quantity="other">Finish protection (%1$d to grant)</item>
+        <item quantity="one">Finish protection (%1$s to grant)</item>
+        <item quantity="other">Finish protection (%1$s to grant)</item>
     </plurals>
 
     <!-- OnboardingPolicy: the ten rows of the setup checklist. The names match the parent app's
@@ -279,11 +276,11 @@
     <string name="onboarding_grant_web_filter_title">Web filter (VPN consent)</string>
     <string name="onboarding_grant_web_filter_why">Blocks sites and categories, forces SafeSearch, and makes pause-internet real.</string>
     <string name="onboarding_grant_location_title">Location (allow all the time)</string>
-    <string name="onboarding_grant_location_why">Locate the device and geofence alerts; background access keeps it working with the app closed.</string>
+    <string name="onboarding_grant_location_why">So a parent can find this phone and get place alerts, even when the app is closed.</string>
     <string name="onboarding_grant_private_dns_title">Private DNS not set to a provider</string>
     <string name="onboarding_grant_private_dns_why">A named Private DNS provider bypasses the web filter. Set it to Automatic or Off.</string>
     <string name="onboarding_grant_battery_title">Battery: unrestricted</string>
-    <string name="onboarding_grant_battery_why">Without it the phone may pause the agent in the background and commands arrive late.</string>
+    <string name="onboarding_grant_battery_why">Without it, the phone may pause OSRA Kids, and a parent\'s changes arrive late.</string>
     <string name="onboarding_grant_usb_title">USB debugging off</string>
     <!-- The sweep drops "(Phase 2.6)" from this line: an internal plan number a parent should not read. -->
     <string name="onboarding_grant_usb_why">With USB debugging on, anyone with a computer can clear OSRA\'s data on this phone. Turn it off in Developer options.</string>
@@ -294,12 +291,11 @@
     <!-- ADR-0021 B3: what this build cannot capture. Three whole lines, one per case. -->
     <string name="onboarding_capture_screen_only">OSRA Kids checks messages only while they are on the screen.</string>
 
-    <!-- AdminEnrolmentMessages: the stale-Knox dead end and the parent-PIN removal note. The Settings route
-         in the middle of that message stays English on purpose: the sweep holds the phone's own menu names
-         until they can be read off an Arabic handset. -->
+    <!-- AdminEnrolmentMessages: the stale-Knox dead end and the parent-PIN removal note. -->
     <string name="admin_parent_removal_note">Protection was removed with the parent PIN. Tap Turn on to turn it back on.</string>
     <string name="admin_stale_title">Protection could not be enabled</string>
-    <string name="admin_stale_body">The system sheet closed without activating anything. Samsung\'s Knox layer still lists OSRA as an administrator, so the system refuses Activate with \"Admin is already added\".</string>
+    <string name="admin_stale_body">Samsung still counts OSRA Kids as a device admin app from an earlier setup, so it won\'t let you activate it again.</string>
+    <string name="admin_stale_recovery">Tap \"Open device admin settings\". If OSRA Kids is on the list, turn it off, come back and tap \"Try Activate again\".\n\nIf it isn\'t on the list, restart this phone. Then open OSRA Kids again, continue the setup and tap \"Allow device admin\".</string>
     <string name="admin_stale_action">Open device admin settings</string>
 
     <!-- TamperGuardActivity: the parent-PIN gate, read by the child. -->
@@ -322,13 +318,15 @@
     <string name="ring_stop">Stop ringing (parent PIN)</string>
 
     <!-- SosActivity: the SOS screen, read by the child. -->
-    <string name="sos_sending">Sending SOS in %1$d…</string>
+    <string name="sos_sending">Sending SOS in %1$s…</string>
     <string name="sos_stay_calm">Stay calm — tap Cancel if this was accidental.</string>
     <string name="sos_cancel">Cancel</string>
     <string name="sos_sent_title">Alert sent</string>
     <string name="sos_sending_title">Sending SOS…</string>
-    <string name="sos_queued_title">Queued. Will send when online.</string>
-    <string name="sos_failed_title">SOS could not be sent.</string>
+    <string name="sos_queued_title">Not sent yet</string>
+    <string name="sos_queued_body">Your phone sends the SOS as soon as it is online. If you are in danger, go to a safe place and ask an adult for help, or call the emergency number.</string>
+    <string name="sos_failed_title">Alert not sent</string>
+    <string name="sos_failed_body">Your parents may not know that you need help. If you are in danger, go to a safe place and ask an adult for help, or call the emergency number.</string>
     <string name="sos_retry">Try again</string>
     <string name="sos_sent_body">OSRA received the alert. Keep your phone with you. If you are in danger, go to a safe place.</string>
     <string name="sos_need_help">Need help right now?</string>
@@ -352,8 +350,8 @@
     <string name="qr_camera_ready">Camera ready. Point the phone at the QR code on the parent\'s screen.</string>
 
     <!-- LocationStatusPolicy: the one line the status screen shows about location, and its fix button. -->
-    <string name="location_status_missing_permission">⚠️ Location permission is required for live GPS tracking and geofence alerts.</string>
-    <string name="location_status_missing_background">⚠️ Location: needs \"Allow all the time\" — without it Locate and geofence alerts cannot reach this phone while the app is closed.</string>
+    <string name="location_status_missing_permission">⚠️ Location isn\'t allowed. Allow it so a parent can find this phone and get place alerts.</string>
+    <string name="location_status_missing_background">⚠️ Location isn\'t set to \"Allow all the time\". Until it is, a parent can\'t find this phone or get place alerts while the app is closed.</string>
     <string name="location_status_service_stopped">⚠️ Location service is not running.</string>
     <string name="location_status_active">✓ Location is on</string>
     <string name="location_action_grant">Grant location permission</string>
@@ -368,8 +366,8 @@
     <string name="notification_channel_commands">Parent commands</string>
     <string name="notification_wind_down_title">Screen time ending</string>
     <plurals name="notification_wind_down_text">
-        <item quantity="one">Screen will lock in %1$d minute</item>
-        <item quantity="other">Screen will lock in %1$d minutes</item>
+        <item quantity="one">Screen will lock in %1$s minute</item>
+        <item quantity="other">Screen will lock in %1$s minutes</item>
     </plurals>
     <string name="notification_channel_command_checks">Command checks</string>
     <string name="notification_checking_commands">Checking for parent commands</string>

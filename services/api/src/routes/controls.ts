@@ -9,6 +9,7 @@ import { latestChildInternet, parseRetryOf, requestChildInternet } from "../lib/
 import { defaultRuleSetRow } from "../lib/defaultRules.js";
 import { filterAgentRules, toApiRuleSet } from "../lib/ruleSync.js";
 import { actingAdultName, withByName } from "../lib/actingAdult.js";
+import { refuseWhilePaused } from "../lib/pausedDevices.js";
 
 /** #1577: one full day (1440 min) is the upper bound per grant and implements "Rest of today". */
 export const MAX_BONUS_MINUTES = 1440;
@@ -67,13 +68,13 @@ export async function controlsRoutes(app: FastifyInstance) {
   const pauseInternet = changeInternet(true);
   app.post(
     "/children/:childId/pause-internet",
-    { preHandler: [requireParent, requirePermission("rules"), requireFamily({ param: "childId", model: "child" }), requireConsent({ param: "childId" })] },
+    { preHandler: [requireParent, requirePermission("rules"), requireFamily({ param: "childId", model: "child" }), requireConsent({ param: "childId" }), refuseWhilePaused] },
     pauseInternet,
   );
   // Alias matching the parent app's shorter paths (Flutter controls_provider uses /pause).
   app.post(
     "/children/:childId/pause",
-    { preHandler: [requireParent, requirePermission("rules"), requireFamily({ param: "childId", model: "child" }), requireConsent({ param: "childId" })] },
+    { preHandler: [requireParent, requirePermission("rules"), requireFamily({ param: "childId", model: "child" }), requireConsent({ param: "childId" }), refuseWhilePaused] },
     pauseInternet,
   );
 
@@ -93,7 +94,7 @@ export async function controlsRoutes(app: FastifyInstance) {
   /** Grant extra screen time today only (Feature #10): increments bonusMinutesToday and notifies agents. */
   app.post(
     "/children/:childId/bonus",
-    { preHandler: [requireParent, requirePermission("rules"), requireFamily({ param: "childId", model: "child" }), requireConsent({ param: "childId" })] },
+    { preHandler: [requireParent, requirePermission("rules"), requireFamily({ param: "childId", model: "child" }), requireConsent({ param: "childId" }), refuseWhilePaused] },
     async (req, reply) => {
       const parsed = BonusSchema.safeParse(req.body);
       if (!parsed.success) return reply.code(400).send({ error: parsed.error.flatten() });
@@ -120,7 +121,7 @@ export async function controlsRoutes(app: FastifyInstance) {
   /** Start a bedtime-style wind-down on all of the child's devices (Feature #22). */
   app.post(
     "/children/:childId/wind-down",
-    { preHandler: [requireParent, requirePermission("rules"), requireFamily({ param: "childId", model: "child" }), requireConsent({ param: "childId" })] },
+    { preHandler: [requireParent, requirePermission("rules"), requireFamily({ param: "childId", model: "child" }), requireConsent({ param: "childId" }), refuseWhilePaused] },
     async (req, reply) => {
       const parsed = WindDownSchema.safeParse(req.body);
       if (!parsed.success) return reply.code(400).send({ error: parsed.error.flatten() });
