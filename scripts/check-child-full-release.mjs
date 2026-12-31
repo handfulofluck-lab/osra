@@ -7,7 +7,7 @@ import os from "node:os";
 import path from "node:path";
 import test from "node:test";
 import {
-  BASE_URL, CERT_SHA256, PUBLIC_FILE, PUBLIC_KEYS, apkName, describe, parseAllowed, publish, readApp, releaseTag,
+  BASE_URL, CERT_SHA256, NEWEST_APK, PUBLIC_FILE, PUBLIC_KEYS, apkName, describe, parseAllowed, publish, readApp, releaseTag,
   requireTests, signRelease, verifyRelease,
 } from "./child-full-release.mjs";
 
@@ -144,10 +144,10 @@ test("the public release names a whole build and Ahmed's sign-off", () => {
 test("the website gets the download folder only with a whole release", () => withKey((pem) => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "full-release-"));
   try {
-    const site = (page = true) => {
+    const site = (pages = ["android", "ar/android"]) => {
       const dir = fs.mkdtempSync(path.join(root, "site-"));
-      fs.mkdirSync(path.join(dir, "android"));
-      if (page) fs.writeFileSync(path.join(dir, "android", "index.html"), "page");
+      for (const page of ["android", "ar/android"]) fs.mkdirSync(path.join(dir, page), { recursive: true });
+      for (const page of pages) fs.writeFileSync(path.join(dir, page, "index.html"), "page");
       return dir;
     };
     const { json, signature } = signRelease(UNSIGNED, APK, HASH, pem, NOW);
@@ -162,16 +162,17 @@ test("the website gets the download folder only with a whole release", () => wit
 
     const none = site();
     assert.equal(publish(none, { ...base, allowedText: null, download: () => assert.fail("asked GitHub") }), null);
-    assert.ok(!fs.existsSync(path.join(none, "android")));
+    assert.deepEqual([fs.existsSync(path.join(none, "android")), fs.readdirSync(path.join(none, "ar"))], [false, []]);
 
     const out = site();
     publish(out, base);
-    assert.deepEqual(fs.readdirSync(path.join(out, "android")).sort(), ["index.html", ...Object.keys(files)].sort());
-    assert.deepEqual(fs.readFileSync(path.join(out, "android", apkName(100007))), APK);
+    assert.deepEqual(fs.readdirSync(path.join(out, "android")).sort(), ["index.html", NEWEST_APK, ...Object.keys(files)].sort());
+    for (const name of [apkName(100007), NEWEST_APK]) assert.deepEqual(fs.readFileSync(path.join(out, "android", name)), APK);
 
     const refused = [
       ["on hold", site(), { held: true }, /on hold/],
-      ["no page", site(false), {}, /page is missing/],
+      ["no page", site([]), {}, /page is missing/],
+      ["no Arabic page", site(["android"]), {}, /page is missing/],
       ["a swapped app", site(), { download: download({ ...files, [apkName(100007)]: Buffer.from("x") }) }, /not the one/],
       ["not signed yet", site(), { download: download({ [apkName(100007)]: APK }) }, /ENOENT/],
     ];

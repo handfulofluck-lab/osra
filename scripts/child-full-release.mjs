@@ -32,6 +32,9 @@ const FIELDS = ["schema", "packageName", "versionCode", "versionName", "url", "s
   "expiresAt", "minSupportedVersionCode", "keyId"];
 
 export const apkName = (versionCode) => `osra-kids-full-${versionCode}.apk`;
+/** The download page's button. Always the newest build, so the page never changes with an update. */
+export const NEWEST_APK = "osra-kids-full.apk";
+const PAGES = ["android", path.join("ar", "android")];
 export const releaseTag = (versionCode) => `child-full-${versionCode}`;
 const sha256 = (bytes) => createHash("sha256").update(bytes).digest("hex");
 
@@ -140,16 +143,16 @@ function gh(args) {
   return result.stdout;
 }
 
-/** Puts the allowed release into `siteDir`/android, or leaves that folder out when none is allowed. */
+/** Puts the allowed release into `siteDir`/android, or leaves the page out in both languages when none is allowed. */
 export function publish(siteDir, { allowedText, held, download, now }) {
   const target = path.join(siteDir, "android");
   if (allowedText === null) {
-    fs.rmSync(target, { recursive: true, force: true });
+    for (const page of PAGES) fs.rmSync(path.join(siteDir, page), { recursive: true, force: true });
     return null;
   }
   if (held) throw new Error(`publishing the child app is on hold, see ${HOLD_FILE}`);
   const allowed = parseAllowed(allowedText);
-  if (!fs.existsSync(path.join(target, "index.html"))) throw new Error("the download page is missing");
+  if (!PAGES.every((page) => fs.existsSync(path.join(siteDir, page, "index.html")))) throw new Error("the download page is missing");
   const dir = download(releaseTag(allowed.versionCode));
   const name = apkName(allowed.versionCode);
   const [json, signature, apk] = ["latest.json", "latest.json.sig", name].map((file) => fs.readFileSync(path.join(dir, file)));
@@ -158,6 +161,7 @@ export function publish(siteDir, { allowedText, held, download, now }) {
   fs.writeFileSync(path.join(target, "latest.json"), json);
   fs.writeFileSync(path.join(target, "latest.json.sig"), signature);
   fs.writeFileSync(path.join(target, name), apk);
+  fs.writeFileSync(path.join(target, NEWEST_APK), apk);
   return manifest;
 }
 

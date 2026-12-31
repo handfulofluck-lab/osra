@@ -48,7 +48,7 @@ jobs:
           mkdir -p _site
           cp -R site/. _site/
           node scripts/child-full-release.mjs publish _site "$RUNNER_TEMP/full"
-          test -e .github/child-full-public-release.json || test ! -e _site/android
+          test -e .github/child-full-public-release.json || { test ! -e _site/android && test ! -e _site/ar/android; }
           # The Arabic marketing pages are signed by the Arabic Language Bureau (#670) and published with the rest.
           test -f _site/ar/index.html
           test -f _site/privacy/index.html
