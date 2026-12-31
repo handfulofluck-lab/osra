@@ -64,7 +64,7 @@ class LockDecisionTest {
         val lockTime = 2_000L
         assertEquals(LockDecisionAction.IGNORE, LockDecisionPolicy.decide(5_000, unlocked(4_999), LockActivity.MODE_LOCKED, lockTime))
         assertEquals(LockDecisionAction.IGNORE, LockDecisionPolicy.decide(5_000, unlocked(5_000), LockActivity.MODE_LOCKED, lockTime))
-        assertEquals(LockDecisionAction.IGNORE, LockDecisionPolicy.decide(5_000, locked(5_000), LockActivity.MODE_NONE, null))
+        assertEquals(LockDecisionAction.IGNORE, LockDecisionPolicy.decide(5_000, locked(5_000), LockState.MODE_NONE, null))
     }
 
     @Test
