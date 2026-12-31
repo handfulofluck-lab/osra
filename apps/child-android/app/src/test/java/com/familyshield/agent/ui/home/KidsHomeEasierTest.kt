@@ -59,7 +59,7 @@ class KidsHomeEasierTest {
     fun `SOS keeps its place and size`() {
         val today = screen.functionBody("private fun TodayTabContent(")
         val tiles = today.indexOf("onClick = onOpenActivity")
-        val sos = today.indexOf("if (showSos) SosRow(label = copy.sendSosLabel, shape = controlShape, onClick = onSendSos)")
+        val sos = today.indexOf("if (showSos) SosRow(label = copy.sendSosLabel, shape = controlShape, page = page, onClick = onSendSos)")
         val parent = today.indexOf("onClick = onOpenParentSettings")
         assertTrue("SOS sits under the cards and above Parent settings", tiles in 0 until sos && sos < parent)
         val button = screen.functionBody("private fun SosRow(")

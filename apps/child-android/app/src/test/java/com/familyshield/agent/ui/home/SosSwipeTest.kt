@@ -2,6 +2,7 @@ package com.familyshield.agent.ui.home
 
 import android.app.Application
 import android.content.ComponentName
+import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
 import android.view.InputDevice
@@ -10,7 +11,18 @@ import android.view.View
 import android.view.ViewGroup
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.MonotonicFrameClock
+import androidx.compose.runtime.Recomposer
+import androidx.compose.runtime.snapshots.Snapshot
+import androidx.compose.ui.ExperimentalComposeUiApi
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.compositionContext
 import androidx.compose.ui.node.RootForTest
 import androidx.compose.ui.platform.LocalViewConfiguration
 import androidx.compose.ui.platform.ViewConfiguration
@@ -20,6 +32,11 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import com.familyshield.agent.ui.theme.OsraTheme
 import java.util.concurrent.TimeUnit
+import kotlin.coroutines.CoroutineContext
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.suspendCancellableCoroutine
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -53,14 +70,34 @@ class SosSwipeTest {
         private fun nodes(from: SemanticsNode): List<SemanticsNode> = listOf(from) + from.children.flatMap(::nodes)
         private fun all() = nodes(requireNotNull(root(window)).semanticsOwner.rootSemanticsNode)
 
-        fun settle(ms: Long = 50L) = shadowOf(Looper.getMainLooper()).idleFor(ms, TimeUnit.MILLISECONDS)
+        @OptIn(ExperimentalComposeUiApi::class)
+        fun settle(ms: Long = 50L) {
+            Snapshot.sendApplyNotifications()
+            shadowOf(Looper.getMainLooper()).idleFor(ms, TimeUnit.MILLISECONDS)
+            // Nothing is drawn by itself here, so places would be the old ones after a scroll.
+            root(window)?.measureAndLayoutForTest()
+        }
 
         private val sosNode get() = all().single { node ->
             node.config.getOrNull(SemanticsActions.OnClick) != null &&
                 nodes(node).any { n -> (n.config.getOrNull(SemanticsProperties.Text).orEmpty().map { it.text } + n.config.getOrNull(SemanticsProperties.ContentDescription).orEmpty()).any { it.startsWith("Send SOS") } }
         }
         val middle get() = sosNode.boundsInWindow.center.let { At(it.x, it.y) }
+
+        /** 4 dp inside the upper and the lower edge of the button. */
+        val topEdge get() = At(middle.x, sosNode.boundsInWindow.top + 4 * density)
+        val bottomEdge get() = At(middle.x, sosNode.boundsInWindow.bottom - 4 * density)
+        fun words(text: String) = all().first { node -> node.config.getOrNull(SemanticsProperties.Text).orEmpty().any { it.text == text } }
+            .boundsInWindow.center.let { At(it.x, it.y) }
+
         fun talkBack() = requireNotNull(sosNode.config[SemanticsActions.OnClick].action).invoke().also { settle() }
+
+        /** To the page's end without a finger, so that nothing is moving or stretched when the first touch comes. */
+        fun toEnd() {
+            requireNotNull(all().firstNotNullOf { it.config.getOrNull(SemanticsActions.ScrollBy) }.action).invoke(0f, 10_000f)
+            settle(2_000L)
+            assertEquals("NOT MEASURED: not at the end", end, scrolled)
+        }
 
         private val axis get() = all().mapNotNull { it.config.getOrNull(SemanticsProperties.VerticalScrollAxisRange) }.first()
         val scrolled get() = axis.value()
@@ -96,14 +133,36 @@ class SosSwipeTest {
         }
     }
 
-    private fun home(language: String = "en", fontScale: Float = 2f, rows: Home.() -> Unit) {
-        RuntimeEnvironment.setQualifiers("$language-w360dp-h740dp-xhdpi")
+    /**
+     * Compose's own dispatcher lives as long as the test process and can hang after an earlier test: then nothing scrolls and
+     * no effect runs. So each page gets its own one, on the main looper.
+     */
+    private fun ownClock(activity: ComponentActivity) {
+        val main = Handler.createAsync(Looper.getMainLooper())
+        val dispatcher = object : CoroutineDispatcher() {
+            override fun dispatch(context: CoroutineContext, block: Runnable) {
+                main.post(block)
+            }
+        }
+        val clock = object : MonotonicFrameClock {
+            override suspend fun <R> withFrameNanos(onFrame: (Long) -> R): R = suspendCancellableCoroutine { waiting ->
+                main.postDelayed({ waiting.resumeWith(runCatching { onFrame(SystemClock.uptimeMillis() * 1_000_000L) }) }, 16L)
+            }
+        }
+        val recomposer = Recomposer(dispatcher + clock)
+        CoroutineScope(dispatcher + clock).launch { recomposer.runRecomposeAndApplyChanges() }
+        activity.window.decorView.compositionContext = recomposer
+    }
+
+    private fun home(language: String = "en", fontScale: Float = 2f, height: Int = 740, rows: Home.() -> Unit) {
+        RuntimeEnvironment.setQualifiers("$language-w360dp-h${height}dp-xhdpi")
         RuntimeEnvironment.setFontScale(fontScale)
         val app = RuntimeEnvironment.getApplication()
         shadowOf(app.packageManager).addActivityIfNotPresent(ComponentName(app, ComponentActivity::class.java))
         val activity = Robolectric.buildActivity(ComponentActivity::class.java)
         activity.get().setTheme(android.R.style.Theme_Material_Light_NoActionBar)
         activity.create()
+        ownClock(activity.get())
         var opened = 0
         activity.get().setContent {
             // As on a phone; the test system says 16 dp.
@@ -217,6 +276,153 @@ class SosSwipeTest {
         assertEquals(0, opened())
         talkBack()
         assertEquals(1, opened())
+    }
+
+    private val everyWay = listOf(At(0f, -1f), At(0f, 1f), At(1f, 0f), At(-1f, 0f))
+
+    // Mutant: the button in the page keeps Android's own 8 dp.
+    @Test
+    fun `at normal text size, inside the page, a tap that slips up to 24 dp opens SOS every time`() {
+        for (language in listOf("en", "ar")) home(language, fontScale = 1f, height = 560) {
+            toEnd()
+            val before = scrolled
+            var taps = 0
+            for (slip in listOf(0f, 9f, 14f, 20f, 23f)) for (way in everyWay) {
+                finger(way * slip)
+                assertEquals("$language: slipped $slip dp to $way", ++taps, opened())
+            }
+            assertEquals("the page stays", before, scrolled)
+        }
+    }
+
+    // Mutant: a finger that slips off the button is no tap (the button's own rule).
+    @Test
+    fun `a tap that begins 4 dp inside an edge and slips off the button opens SOS`() {
+        for (text in listOf(1f, 2f)) home(fontScale = text) {
+            var taps = 0
+            for (slip in listOf(10f, 20f)) for (way in everyWay) for (from in listOf(topEdge, bottomEdge)) {
+                finger(way * slip, from = from)
+                assertEquals("text $text: slipped $slip dp to $way from $from", ++taps, opened())
+            }
+        }
+    }
+
+    // Mutants: the page scrolls twice as far or not at all; SOS opens after a swipe.
+    @Test
+    fun `at normal text size a swipe that begins on SOS scrolls the page as far as the finger goes`() = home(fontScale = 1f, height = 560) {
+        toEnd()
+        val before = scrolled
+        assertTrue("the page can scroll, $before", before > 40f)
+        send(MotionEvent.ACTION_DOWN, middle)
+        var at = middle
+        repeat(12) {
+            at += At(0f, 10f)
+            send(MotionEvent.ACTION_MOVE, at)
+        }
+        val slip = 24f * 2
+        assertEquals("120 px without the first 24 dp", before - (120f - slip), scrolled, 11f)
+        send(MotionEvent.ACTION_CANCEL, at)
+        settle(500L)
+        finger(At(40f, 0f), At(40f, -100f))
+        repeat(20) { finger(At(0f, if (it % 2 == 0) 30f + it else -30f - it)) }
+        assertEquals(0, opened())
+    }
+
+    // Mutant: the limit of 24 dp holds for the whole page.
+    @Test
+    fun `beside SOS the page scrolls as before, from 8 dp on`() = home(fontScale = 1f, height = 560) {
+        finger(At(0f, -20f), from = words("What adults see"))
+        assertTrue("scrolled $scrolled", scrolled > 0f)
+        assertEquals(0, opened())
+    }
+
+    // Mutants: the speed counts from the slip on and turns round; the page doesn't go on; an older movement goes on too.
+    @Test
+    fun `after a quick swipe on SOS the page goes on the same way, and a new swipe takes over at once`() {
+        for (steps in listOf(4, 12)) home {
+            fun swipe(dp: Float, restMs: Long): Pair<Float, Float> {
+                val from = middle
+                send(MotionEvent.ACTION_DOWN, from)
+                for (step in 1..steps) send(MotionEvent.ACTION_MOVE, from + At(0f, dp * 2 * step / steps))
+                val lifted = scrolled
+                send(MotionEvent.ACTION_UP, from + At(0f, dp * 2))
+                settle(restMs)
+                return lifted to scrolled
+            }
+            val (up, on) = swipe(-160f, restMs = 32L)
+            assertTrue("$steps steps: $up, then $on", on > up)
+            // A finger that swipes and then rests holds the page.
+            val from = middle
+            send(MotionEvent.ACTION_DOWN, from)
+            for (step in 1..4) send(MotionEvent.ACTION_MOVE, from - At(0f, 15f * step))
+            val held = scrolled
+            settle(300L)
+            assertEquals("$steps steps: the page went on under the finger", held, scrolled)
+            send(MotionEvent.ACTION_UP, from - At(0f, 60f))
+            settle(2_000L)
+            val rest = scrolled
+            val (down, back) = swipe(100f, restMs = 2_000L)
+            assertTrue("$steps steps: $rest, down $down", down < rest)
+            assertTrue("$steps steps: $down, then $back", back < down)
+            assertEquals(0, opened())
+        }
+    }
+
+    // Mutant: a finger that only stops the moving page opens SOS.
+    @Test
+    fun `a finger that stops the moving page under SOS opens nothing, the next tap does`() = home(fontScale = 1f, height = 560) {
+        toEnd()
+        val from = middle
+        send(MotionEvent.ACTION_DOWN, from)
+        for (step in 1..4) send(MotionEvent.ACTION_MOVE, from + At(0f, 25f * step))
+        send(MotionEvent.ACTION_UP, from + At(0f, 100f))
+        val moving = scrolled
+        settle(16L)
+        assertTrue("still moving: $moving, $scrolled", scrolled < moving)
+        val under = middle
+        send(MotionEvent.ACTION_DOWN, under)
+        send(MotionEvent.ACTION_UP, under)
+        settle(1_000L)
+        assertEquals(0, opened())
+        finger()
+        assertEquals(1, opened())
+    }
+
+    // Mutants: the button never shows as pressed; it stays pressed after a swipe or a cancelled touch.
+    @Test
+    fun `the button is pressed until the finger is up or 24 dp away`() {
+        val press = MutableInteractionSource()
+        val said = ArrayList<String>()
+        var taps = 0
+        val activity = Robolectric.buildActivity(ComponentActivity::class.java)
+        activity.get().setTheme(android.R.style.Theme_Material_Light_NoActionBar)
+        activity.create()
+        ownClock(activity.get())
+        activity.get().setContent {
+            LaunchedEffect(Unit) { press.interactions.collect { said += it.javaClass.simpleName } }
+            Box(Modifier.fillMaxSize().sosTouch(rememberScrollState(), press) { taps++ })
+        }
+        activity.start().resume().visible()
+        Home(activity) { taps }.apply {
+            settle(200L)
+            val from = At(200f, 200f)
+            val density = activity.get().resources.displayMetrics.density
+            fun said() = said.toList().also { said.clear() }
+            send(MotionEvent.ACTION_DOWN, from)
+            send(MotionEvent.ACTION_MOVE, from + At(0f, 23f) * density)
+            assertEquals(listOf("Press"), said())
+            send(MotionEvent.ACTION_MOVE, from + At(0f, 25f) * density)
+            assertEquals(listOf("Cancel"), said())
+            send(MotionEvent.ACTION_UP, from)
+            send(MotionEvent.ACTION_DOWN, from)
+            send(MotionEvent.ACTION_CANCEL, from)
+            assertEquals(listOf("Press", "Cancel"), said())
+            assertEquals(0, opened())
+            finger(from = from)
+            assertEquals(listOf("Press", "Release"), said())
+            assertEquals(1, opened())
+        }
+        activity.pause().stop().destroy()
     }
 
     private companion object {

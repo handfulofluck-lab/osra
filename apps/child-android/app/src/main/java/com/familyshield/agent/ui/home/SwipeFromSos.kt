@@ -3,8 +3,13 @@ package com.familyshield.agent.ui.home
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.gestures.ScrollableDefaults
 import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.stopScroll
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.PressInteraction
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.pointer.PointerEventPass
@@ -25,39 +30,78 @@ import kotlinx.coroutines.launch
 internal val SOS_SLIP = 24.dp
 
 /**
- * For the strip that holds SOS above the tabs, outside the page that scrolls. A finger that leaves [SOS_SLIP] once is a
- * swipe for good: up or down it scrolls the [page], sideways it does nothing, and SOS doesn't open. Until then nothing here
- * takes the touch away, so the button shows as pressed and a tap is a tap.
+ * The touches of the SOS button. A finger that began on it and never left [SOS_SLIP] is a tap, also when it was lifted just
+ * beside the button. One that left it once is a swipe for good: up or down it scrolls the [page], sideways it does nothing.
+ *
+ * It takes every touch before the page and the button's own click see it, because both give a tap up much earlier. So the
+ * button shows as pressed through [press]. TalkBack and a keyboard still use the button's own click.
  */
 @Composable
-internal fun Modifier.swipeScrolls(page: ScrollState): Modifier {
+internal fun Modifier.sosTouch(page: ScrollState, press: MutableInteractionSource, onTap: () -> Unit): Modifier =
+    touch(page, press, onTap)
+
+/** For the strip around the button, outside the page: a swipe that begins beside the button scrolls the [page] too. */
+@Composable
+internal fun Modifier.swipeScrolls(page: ScrollState): Modifier = touch(page, null, null)
+
+@Composable
+private fun Modifier.touch(page: ScrollState, press: MutableInteractionSource?, onTap: (() -> Unit)?): Modifier {
     val fling = ScrollableDefaults.flingBehavior()
     val scope = rememberCoroutineScope()
-    return pointerInput(page, fling) {
+    val tap by rememberUpdatedState(onTap)
+    // The button first, then the strip around it: that one sees what the button has taken.
+    val pass = if (press != null) PointerEventPass.Initial else PointerEventPass.Main
+    return pointerInput(page, fling, press) {
         val slip = SOS_SLIP.toPx()
         awaitEachGesture {
             val began = HashMap<PointerId, Offset>()
             var swiping: PointerId? = null
             var scrolls = false
-            val speed = VelocityTracker()
-            do {
-                // Before the button sees it.
-                val event = awaitPointerEvent(PointerEventPass.Initial)
-                for (finger in event.changes) {
-                    if (finger.changedToDown()) began[finger.id] = finger.position
-                    val way = finger.position - (began[finger.id] ?: continue)
-                    if (swiping == null && way.getDistance() > slip) {
-                        swiping = finger.id
-                        scrolls = abs(way.y) >= abs(way.x)
-                    } else if (finger.id == swiping && scrolls) {
-                        page.dispatchRawDelta(-finger.positionChange().y)
-                        speed.addPointerInputChange(finger)
+            // Someone else has this touch: the page that is still moving and stops under the finger, or Android took it away.
+            var taken = false
+            // From the first touch on, as the page's own swipe does it: too few places make a wrong speed, even a reversed one.
+            val speeds = HashMap<PointerId, VelocityTracker>()
+            var pressed: PressInteraction.Press? = null
+            try {
+                do {
+                    val event = awaitPointerEvent(pass)
+                    if (event.changes.any { it.isConsumed }) taken = true
+                    if (taken) {
+                        pressed?.let { press?.tryEmit(PressInteraction.Cancel(it)) }
+                        pressed = null
+                        continue
                     }
+                    for (finger in event.changes) {
+                        if (finger.changedToDown()) {
+                            began[finger.id] = finger.position
+                            if (pressed == null && swiping == null) {
+                                pressed = PressInteraction.Press(finger.position).also { press?.tryEmit(it) }
+                            }
+                        }
+                        speeds.getOrPut(finger.id, ::VelocityTracker).addPointerInputChange(finger)
+                        val way = finger.position - (began[finger.id] ?: continue)
+                        if (swiping == null && way.getDistance() > slip) {
+                            swiping = finger.id
+                            scrolls = abs(way.y) >= abs(way.x)
+                            if (scrolls) scope.launch { page.stopScroll() }
+                            pressed?.let { press?.tryEmit(PressInteraction.Cancel(it)) }
+                            pressed = null
+                        } else if (finger.id == swiping && scrolls) {
+                            page.dispatchRawDelta(-finger.positionChange().y)
+                        }
+                    }
+                    if (press != null || swiping != null) event.changes.forEach { it.consume() }
+                } while (event.changes.any { it.pressed })
+                if (!taken && swiping == null) {
+                    pressed?.let { press?.tryEmit(PressInteraction.Release(it)) }
+                    pressed = null
+                    tap?.invoke()
                 }
-                if (swiping != null) event.changes.forEach { it.consume() }
-            } while (event.changes.any { it.pressed })
-            if (scrolls) {
-                val left = -speed.calculateVelocity().y
+            } finally {
+                pressed?.let { press?.tryEmit(PressInteraction.Cancel(it)) }
+            }
+            if (scrolls && !taken) {
+                val left = -(speeds[swiping] ?: return@awaitEachGesture).calculateVelocity().y
                 scope.launch { page.scroll { with(fling) { performFling(left) } } }
             }
         }
