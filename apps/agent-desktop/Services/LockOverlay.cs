@@ -553,7 +553,7 @@ internal static class LockOverlay
                 {
                     Missed &= pinBox.TextLength > 0;
                     if (pinBox.TextLength == 0) LostKeys.Emptied();
-                    else LostKeys.Back(); // a digit has come here
+                    else LostKeys.Digit();
                 };
 
                 var inputPanel = new FlowLayoutPanel

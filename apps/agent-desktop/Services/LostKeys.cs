@@ -4,10 +4,15 @@ namespace FamilyShield.Agent.Services;
 /// #1133: when a digit of the PIN may be missing, the entry is neither sent nor counted, and the page asks for the PIN again, at
 /// most three times in a row. All windows of the page share one of these. Used only on the page's own thread.
 /// </summary>
-internal sealed class LostKeys
+/// <param name="clock">Milliseconds that only go forward, never the time of day.</param>
+internal sealed class LostKeys(Func<long>? clock = null)
 {
     private const int MostInARow = 3;
+    private const long Quiet = 10_000;
+    private readonly Func<long> _clock = clock ?? (() => Environment.TickCount64);
     private bool _away;
+    private long _backAt;
+    private bool _begun;
     private bool _doubtful;
     private bool _asking;
     private int _refused;
@@ -19,10 +24,31 @@ internal sealed class LostKeys
         if (!_asking) _doubtful = true;
     }
 
-    public void Back() => _away = false;
+    public void Back()
+    {
+        if (!_away) return;
+        _away = false;
+        _backAt = _clock();
+    }
+
+    /// <summary>
+    /// A digit has come into the field. Only the first one of an entry is asked: when the keys were here for the ten seconds
+    /// before it without a break, nobody was typing when they were lost, and nothing is missing.
+    /// </summary>
+    public void Digit()
+    {
+        Back();
+        if (_begun) return;
+        _begun = true;
+        if (_clock() - _backAt >= Quiet) _doubtful = false;
+    }
 
     /// <summary>The field is empty, so the next digit begins a new entry.</summary>
-    public void Emptied() => _doubtful = _away;
+    public void Emptied()
+    {
+        _begun = false;
+        _doubtful = _away;
+    }
 
     /// <summary>Asked once for each entry, before it is sent. True: it isn't sent.</summary>
     public bool Refuses()

@@ -215,6 +215,27 @@ function Get-CountedPins {
     }
     return 'none written'
 }
+# A box that didn't come, a page whose return isn't known, or one return after more than 5 seconds is red, whatever the number.
+# Fewer than twenty boxes that were in front say nothing: no pass. Mutants: ask for the number first; take a box that didn't come
+# for one that wasn't in front; 5000 ms as too long.
+function Get-BoxVerdict($Boxes) {
+    $all = @($Boxes); $had = @($all | Where-Object { $_.came -and $_.had })
+    if ($all.Count -eq 0 -or @($all | Where-Object { $_.came -ne $true -or $_.had -isnot [bool] }).Count) { return 'bad' }
+    if (@($had | Where-Object { $null -eq $_.back -or $_.back -lt 0 -or $_.back -gt 5000 }).Count) { return 'bad' }
+    if ($had.Count -lt 20) { return 'not measured' }
+    return 'good'
+}
+function Test-BoxVerdict {
+    function New-Boxes([int]$Count, [bool]$Came, [bool]$Had, $Back) { foreach ($n in 1..$Count) { [pscustomobject]@{ came = $Came; had = $Had; back = $Back } } }
+    $rows = @(
+        @('no box', 'bad', @(New-Boxes 1 $false $false (-1))), @('no answer', 'bad', @()),
+        @('thirty that were never in front', 'not measured', @(New-Boxes 30 $true $false (-1))), @('nineteen good ones', 'not measured', @(New-Boxes 19 $true $true 17)),
+        @('three, one after 5001 ms', 'bad', @(@(New-Boxes 2 $true $true 17) + @(New-Boxes 1 $true $true 5001))),
+        @('twenty, one never back', 'bad', @(@(New-Boxes 19 $true $true 17) + @(New-Boxes 1 $true $true (-1)))),
+        @('twenty, the last after 5000 ms', 'good', @(@(New-Boxes 19 $true $true 17) + @(New-Boxes 1 $true $true 5000))))
+    $wrong = @($rows | Where-Object { (Get-BoxVerdict $_[2]) -ne $_[1] } | ForEach-Object { $_[0] })
+    Assert-Ok "the check itself: what the made-up boxes say ($($rows.Count) cases; wrong: $($wrong -join '; '))" ($wrong.Count -eq 0)
+}
 # After another program had the front, the page asks for the PIN again, at most three times in a row.
 function Send-Pin([string]$Pin) {
     foreach ($round in 1..4) {
@@ -301,20 +322,19 @@ try {
     # Mutant: close the tray's page. It is the way back.
     Assert-Ok "the tray's page is there on the ordinary desktop" (Wait-Until 20 { @((Ask 'on Default').windows | Where-Object { $_.program -eq 'OSRA' -and @($_.fields).Count -eq 1 }).Count -ge 1 })
     # Mutant: leave the error windows of Windows in front.
-    # Twenty that were in front. Mutant: let the page try only once.
-    $counted = 0; $slow = 0; $times = @()
+    Assert-Ok 'the check itself: an error box comes on our desktop' (Ask 'box 12').came
+    Assert-Page 'with that box' 5
+    # Beside it a measurement, up to thirty boxes until twenty were in front. Mutant: let the page try only once.
+    Test-BoxVerdict
+    $boxes = @()
     foreach ($try in 1..30) {
-        $box = Ask 'box 12'
-        if (-not $box.came) { continue }
-        if (-not $box.had) { Write-Host "  box ${try}: not counted ($($box.seen -join ', '))"; continue }
-        $counted++; $times += $box.back
-        if ($box.back -lt 0 -or $box.back -gt 5000) { $slow++; Write-Host "  box ${try}: $($box.back) ms; $($box.seen -join ', ')" }
-        if ($counted -eq 1) { Assert-Page 'with the first box' 5 }
-        if ($counted -eq 20) { break }
+        $box = Ask 'box 12'; $boxes += $box
+        if (-not $box.came -or -not $box.had -or $box.back -lt 0 -or $box.back -gt 5000) { Write-Host "  box ${try}: came $($box.came), in front $($box.had), page back $($box.back) ms ($($box.seen -join ', '))" }
+        if (-not $box.came -or @($boxes | Where-Object had).Count -eq 20) { break }
     }
-    Write-Host "  the page was in front again after (ms): $($times -join ', ')"
-    Assert-Ok "the check itself: twenty error boxes came to the front of our desktop ($counted)" ($counted -eq 20)
-    Assert-Ok "and each time the page was in front again within 5 seconds ($slow not)" ($counted -gt 0 -and $slow -eq 0)
+    $verdict = Get-BoxVerdict $boxes; $line = "error boxes in front: $(@($boxes | Where-Object had).Count) of $($boxes.Count); the page was there again after (ms): $(@($boxes | Where-Object had | ForEach-Object back) -join ', ')"
+    if ($verdict -eq 'not measured') { Write-Host "NOT MEASURED: $line"; Write-Host "::warning::Not measured, fewer than twenty $line" }
+    else { Assert-Ok $line ($verdict -eq 'good') }
     # The log has only what lasted three seconds, at most once a minute.
     Get-WinEvent -FilterHashtable @{ LogName = 'Application'; Level = 3 } -MaxEvents 60 -ErrorAction SilentlyContinue | Where-Object Message -like '*Lock page front:*' |
         Sort-Object TimeCreated | ForEach-Object { Write-Host "  $(($_.Message -split "`n" | Where-Object { $_ -like '*Lock page front:*' }) -join ' ')" }

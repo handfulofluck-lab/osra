@@ -290,6 +290,41 @@ public sealed class LockPageTests
         }
     });
 
+    // Mutants: refuse a whole PIN long after such a time; look at the clock only when the PIN is sent.
+    [Theory]
+    [InlineData(10, 0, true)]
+    [InlineData(9, 0, false)]
+    [InlineData(5, 8, false)]
+    public void AWholePinLongAfterAnotherProgramHadTheFrontGoesThroughAtOnce(int before, int meanwhile, bool sent) => OnItsOwnThread(() =>
+    {
+        var asked = new List<string>();
+        long now = 1_000_000;
+        using var page = new LockOverlay.OverlayForm(() => { }, entered =>
+        {
+            asked.Add(entered);
+            return Task.FromResult<PinReply>(PinAnswer.Wrong);
+        }, AgentStrings.OverlayLockedTitle(), AgentStrings.OverlayLockedMessage(), Screen.PrimaryScreen!.Bounds, showPinInput: true)
+        {
+            LostKeys = new LostKeys(() => now),
+        };
+        page.Show();
+        try
+        {
+            LoseTheFront(page);
+            now += before * 1000;
+            Type(Assert.Single(All(page).OfType<TextBox>()), "482");
+            now += meanwhile * 1000;
+            Type(Assert.Single(All(page).OfType<TextBox>()), "137");
+            All(page).OfType<Button>().Single(button => button.Text == AgentStrings.OverlayUnlockButton()).PerformClick();
+            Assert.Equal(sent ? ["482137"] : [], asked);
+            Assert.Equal(!sent, SaysAgain(page));
+        }
+        finally
+        {
+            page.AllowCloseAndClose();
+        }
+    });
+
     // Mutants: refuse for ever; forget the count in a new window of the same page; keep it for the next lock.
     [Fact]
     public void AfterThreeSuchEntriesInARowTheNextOneIsSent()

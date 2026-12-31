@@ -638,7 +638,8 @@ try {
         [Ui]::Type($field, ''); [Ui]::Watch($typing, $field)
         Open-Window ''
         Close-Windows
-        Assert-InFront 'after another program had the front'
+        # Not longer: ten quiet seconds before the first digit would mean that nothing is missing.
+        Assert-Ok 'the check itself: the page has the keys again' (Wait-Until 5 { [Ui]::Front($typing, $field) -eq 'page, keys go to the field' })
         $changes = @([Ui]::Watched()); $changes | Select-Object -Last 20 | ForEach-Object { Write-Host "    $_" }
         Assert-Ok 'the check itself: the other program had the keys' (@($changes | Where-Object { $_ -like '*a window of another program*' }).Count -gt 0)
         foreach ($digit in $digits.Substring(1).ToCharArray()) { [Ui]::Keys([byte][char]$digit); Start-Sleep -Milliseconds 250 }

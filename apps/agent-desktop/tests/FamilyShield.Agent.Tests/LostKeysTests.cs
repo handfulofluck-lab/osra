@@ -6,7 +6,10 @@ namespace FamilyShield.Agent.Tests;
 /// <summary>#1133: which entries of a PIN are asked for again. The page itself is looked at in <see cref="LockPageTests"/>.</summary>
 public sealed class LostKeysTests
 {
-    private readonly LostKeys _keys = new();
+    private readonly LostKeys _keys;
+    private long _now = 1_000_000;
+
+    public LostKeysTests() => _keys = new LostKeys(() => _now);
 
     // Mutant: refuse the next entry as well.
     [Fact]
@@ -65,6 +68,63 @@ public sealed class LostKeysTests
     {
         Lose();
         _keys.Emptied();
+        Assert.False(_keys.Refuses());
+    }
+
+    // Mutants: no such time; one second more or less; look at the clock when the PIN is sent instead of at its first digit; count
+    // from the first loss; let a second loss not begin it anew.
+    [Theory]
+    [InlineData(true, 10)]
+    [InlineData(false, 9)]
+    [InlineData(false, 5, -1, 8)]
+    [InlineData(false, 9, 0, 9)]
+    [InlineData(false, 9, 0, 9, -1, 20)]
+    [InlineData(true, 9, 0, 10)]
+    public void AfterTenQuietSecondsBeforeTheFirstDigitNothingIsMissing(bool sent, params int[] then)
+    {
+        // A number is seconds with the keys here, 0 is one more loss, -1 the first digit.
+        Lose();
+        foreach (var what in then)
+        {
+            if (what == 0) Lose();
+            else if (what < 0) _keys.Digit();
+            else _now += what * 1000;
+        }
+        _keys.Digit();
+        Assert.Equal(!sent, _keys.Refuses());
+    }
+
+    // Mutant: let the ten seconds count for a part of the PIN too.
+    [Fact]
+    public void ALossWithDigitsInTheFieldAlwaysCounts()
+    {
+        _keys.Digit();
+        _keys.Digit();
+        Lose();
+        _now += 60_000;
+        _keys.Digit();
+        Assert.True(_keys.Refuses());
+    }
+
+    // Mutant: count the time in which another program had the keys.
+    [Fact]
+    public void WhenOnlyTheDigitShowsThatTheKeysAreBackThereWereNoQuietSeconds()
+    {
+        _keys.Gone();
+        _now += 60_000;
+        _keys.Digit();
+        Assert.True(_keys.Refuses());
+    }
+
+    // Mutant: ask only once for a page, so the second entry never gets its ten seconds.
+    [Fact]
+    public void AnotherEntryIsLookedAtAnew()
+    {
+        _keys.Digit();
+        _keys.Emptied();
+        Lose();
+        _now += 10_000;
+        _keys.Digit();
         Assert.False(_keys.Refuses());
     }
 
