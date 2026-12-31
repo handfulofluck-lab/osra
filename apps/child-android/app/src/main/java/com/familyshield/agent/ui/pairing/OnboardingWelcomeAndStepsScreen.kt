@@ -49,6 +49,7 @@ import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.familyshield.agent.R
+import com.familyshield.agent.security.Digits
 import com.familyshield.agent.ui.theme.OsraTheme
 import com.familyshield.agent.ui.theme.OsraTokens
 
@@ -1491,7 +1492,7 @@ fun OnboardingPairingStepScreen(
                         )
                         BasicTextField(
                             value = code,
-                            onValueChange = { raw -> onCodeChange(raw.take(6)) },
+                            onValueChange = { raw -> onCodeChange(Digits.only(raw, 6)) },
                             singleLine = true,
                             enabled = !isConnecting,
                             textStyle = MaterialTheme.typography.titleLarge.copy(
