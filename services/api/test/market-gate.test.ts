@@ -10,7 +10,8 @@ import { checkActiveConsent, checkConsentRecord } from "../src/lib/consent.js";
 import { DEFAULT_RULESET } from "../src/lib/defaultRules.js";
 import {
   aiModelLearningReleased, CHAT_CHECK_RELEASED_MARKETS, CHAT_CHECK_RULE_KEYS, chatCheckAvailability, childGate,
-  closeChatCheckSwitches, LEGAL_FLAGS, marketOfTimeZone, releaseGatesEnforced, resolveMarket, US_UNDER_13_PAIRING_RELEASED,
+  closeChatCheckSwitches, LEGAL_FLAGS, marketOfTimeZone, releaseGatesEnforced, resolveMarket, timeZoneIsIn,
+  US_UNDER_13_PAIRING_RELEASED,
 } from "../src/lib/marketGate.js";
 import { previewMarketOpen } from "../src/lib/incomingPreviews.js";
 import { filterAgentRules } from "../src/lib/ruleSync.js";
@@ -100,6 +101,37 @@ describe("#1372 Chat Check", () => {
     expect(chatCheckAvailability(US, PROD, ["OTHER", "US"]).available).toBe(false);
     expect(chatCheckAvailability(family("OTHER", "Asia/Karachi", "device"), PROD, ["OTHER"]).available).toBe(false);
     expect(chatCheckAvailability(family("OTHER", "America/Denver", "device"), PROD, ["OTHER"]).available).toBe(false);
+  });
+
+  // Mutants: compare the plain zone names; open the whole market of a listed country; ask the country before the US flag.
+  it("opens a single country and none of its neighbours", () => {
+    const open = (signals: ReturnType<typeof family>, released: string[]) => chatCheckAvailability(signals, PROD, released).available;
+    const turkey = family("OTHER", "Europe/Istanbul", "device");
+    const india = family("OTHER", "Asia/Kolkata", "device");
+    expect(open(UAE, ["AE"])).toBe(true);
+    for (const other of [turkey, india, family("OTHER", "Asia/Riyadh", "device"), family("EU", "Europe/Paris", "device")]) {
+      expect(open(other, ["AE"]), other.timezone).toBe(false);
+    }
+    expect(open(india, ["IN"])).toBe(true);
+    expect(open({ ...india, timezone: "Asia/Calcutta" }, ["IN"])).toBe(true);
+    expect(open(family("OTHER", "America/Sao_Paulo", "parent"), ["BR"])).toBe(true);
+    expect(open(family("EU", "Europe/Berlin", "device"), ["DE"])).toBe(true);
+    expect(open(family("EU", "Europe/Paris", "device"), ["DE"])).toBe(false);
+    // The zone alone is not enough: it must be set, and agree with the region.
+    expect(open(family("OTHER", "Asia/Dubai", "default"), ["AE"])).toBe(false);
+    expect(open(family("EU", "Asia/Dubai", "device"), ["AE"])).toBe(false);
+    // Neither the US nor a US territory opens through its code.
+    expect(open(US, ["US"])).toBe(false);
+    expect(open(family("US", "America/Puerto_Rico", "device"), ["PR"])).toBe(false);
+    for (const wrong of ["", "ae", "UAE", "ZZ"]) expect(open(UAE, [wrong]), wrong).toBe(false);
+  });
+
+  it("every entry of the released list is a market or a country the server can tell apart", () => {
+    const zones = Intl.supportedValuesOf("timeZone");
+    const known = (place: string) => ["US", "EU", "UK", "PK", "OTHER"].includes(place) || zones.some((zone) => timeZoneIsIn(place, zone));
+    expect(CHAT_CHECK_RELEASED_MARKETS.filter((place) => !known(place))).toEqual([]);
+    expect(["AE", "SA", "TR", "KR", "BR", "IN"].filter((place) => !known(place))).toEqual([]);
+    expect(known("GR8")).toBe(false);
   });
 
   it("sends the phone every chat switch explicitly off and keeps the other choices", () => {

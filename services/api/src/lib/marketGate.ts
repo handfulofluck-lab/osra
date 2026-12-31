@@ -28,10 +28,12 @@ export const LEGAL_FLAGS = Object.freeze({
 export type Market = "US" | "EU" | "UK" | "PK" | "OTHER";
 
 /**
- * D5: the markets where Chat Check is released. Empty until Karim signs the list. US needs
- * `LEGAL_FLAGS.chat_check_us` as well, so adding it here alone does nothing.
+ * D5: where Chat Check is released. Empty until Karim signs the list. An entry is a market of [Market], which opens
+ * every country in it, or one country as its two-letter ISO code ("AE"). "OTHER" is the whole rest of the world, so a
+ * list of single countries names each of them. US needs `LEGAL_FLAGS.chat_check_us` as well, so adding it here alone
+ * does nothing.
  */
-export const CHAT_CHECK_RELEASED_MARKETS: readonly Market[] = Object.freeze([]);
+export const CHAT_CHECK_RELEASED_MARKETS: readonly string[] = Object.freeze([]);
 
 /** D2: no US under-13 pairing until a consent method meeting 16 C.F.R. §312.5 is approved and built. */
 export const US_UNDER_13_PAIRING_RELEASED: boolean = false;
@@ -78,6 +80,28 @@ export function marketOfTimeZone(timeZone: string | null | undefined): Market | 
   return /^(Africa|America|Antarctica|Asia|Atlantic|Australia|Europe|Indian|Pacific)\//.test(timeZone) ? "OTHER" : null;
 }
 
+const oneZoneName = (zone: string) => new Intl.DateTimeFormat("en", { timeZone: zone }).resolvedOptions().timeZone;
+const zonesByCountry = new Map<string, ReadonlySet<string>>();
+
+function zonesOf(country: string): ReadonlySet<string> {
+  let zones = zonesByCountry.get(country);
+  if (!zones) {
+    const place = new Intl.Locale(`und-${country}`) as Intl.Locale & { timeZones?: string[]; getTimeZones?: () => string[] };
+    zones = new Set((place.getTimeZones?.() ?? place.timeZones ?? []).map(oneZoneName));
+    zonesByCountry.set(country, zones);
+  }
+  return zones;
+}
+
+/**
+ * Whether an IANA zone lies in this country (two-letter ISO code). Both sides get one name for a zone, so an older
+ * name counts too. A code or zone the server's own table does not know is a no.
+ */
+export function timeZoneIsIn(country: string, timeZone: string | null | undefined): boolean {
+  if (!timeZone || !/^[A-Z]{2}$/.test(country) || !isValidTimeZone(timeZone)) return false;
+  return zonesOf(country).has(oneZoneName(timeZone));
+}
+
 export interface MarketSignals {
   region: string | null | undefined;
   timezone: string | null | undefined;
@@ -110,13 +134,15 @@ export type ChatCheckAvailability =
 export function chatCheckAvailability(
   signals: MarketSignals,
   env: NodeJS.ProcessEnv = process.env,
-  released: readonly Market[] = CHAT_CHECK_RELEASED_MARKETS,
+  released: readonly string[] = CHAT_CHECK_RELEASED_MARKETS,
 ): ChatCheckAvailability {
   if (!releaseGatesEnforced(env)) return { available: true };
   const market = resolveMarket(signals);
   if (market === null) return { available: false, reason: "market_unknown" };
   if (market === "US" && !LEGAL_FLAGS.chat_check_us) return { available: false, reason: "market_not_released" };
-  return released.includes(market) ? { available: true } : { available: false, reason: "market_not_released" };
+  // [resolveMarket] answers only when the family's zone was set and agrees with its region, so the zone may name the country.
+  const open = released.some((place) => place === market || timeZoneIsIn(place, signals.timezone));
+  return open ? { available: true } : { available: false, reason: "market_not_released" };
 }
 
 /** AI learning from family content, per region. Consent is a separate check and never replaces this one. */
