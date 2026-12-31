@@ -20,11 +20,14 @@ enum RingAlarmLog {
     }
 }
 
-/// What a Stop needs from iOS. Apart from AlarmKit, so that a list iOS doesn't give can be tried in a test.
+/// What a ring needs from iOS. Apart from AlarmKit, so that a list iOS doesn't give, or an alarm that is still being
+/// set, can be tried in a test.
 struct RingAlarmSystem {
     /// This app's own alarms.
     var ids: () throws -> Set<UUID>
     var cancel: (UUID) throws -> Void
+    /// Asks iOS for an alarm at this time. It is there when this returns.
+    var schedule: @MainActor (UUID, Date) async throws -> Void = { _, _ in }
 
     static let live = RingAlarmSystem(
         ids: {
@@ -36,6 +39,24 @@ struct RingAlarmSystem {
         cancel: { id in
             #if os(iOS)
             if #available(iOS 26.0, *) { try AlarmManager.shared.cancel(id: id) }
+            #endif
+        },
+        schedule: { id, fireDate in
+            #if os(iOS)
+            guard #available(iOS 26.0, *) else { throw RingCommandError.unsupportedOS }
+            let alert = AlarmPresentation.Alert(
+                title: LocalizedStringResource("ring_alarm_title", table: "Localizable", bundle: .module),
+                stopButton: AlarmButton(text: LocalizedStringResource("ring_dismiss", table: "Localizable", bundle: .module),
+                                        textColor: .white, systemImageName: "arrow.up.forward.app"))
+            let attributes = AlarmAttributes<RingAlarmMetadata>(
+                presentation: AlarmPresentation(alert: alert), metadata: RingAlarmMetadata(),
+                tintColor: Color(red: 11 / 255, green: 93 / 255, blue: 87 / 255))
+            let configuration: AlarmManager.AlarmConfiguration<RingAlarmMetadata> = .alarm(
+                schedule: .fixed(fireDate), attributes: attributes,
+                stopIntent: StopRingButtonIntent(), sound: .default)
+            _ = try await AlarmManager.shared.schedule(id: id, configuration: configuration)
+            #else
+            throw RingCommandError.unsupportedOS
             #endif
         })
 }
@@ -66,6 +87,8 @@ public final class AlarmKitRingBackend: RingBackend {
     private let defaults: UserDefaults?
     private let system: RingAlarmSystem
     var activeAlarmIDs: Set<UUID> = []
+    /// Rings that iOS is being asked for right now: its list doesn't show them yet. One entry for each call.
+    private var beingSet: [UUID] = []
 
     public convenience init(leadTime: TimeInterval = 5, chainInterval: TimeInterval = 6,
                             now: @escaping () -> Date = Date.init,
@@ -108,8 +131,6 @@ public final class AlarmKitRingBackend: RingBackend {
     }
 
     public func schedule(_ id: UUID, until: Date? = nil) async throws {
-        #if os(iOS)
-        guard #available(iOS 26.0, *) else { throw RingCommandError.unsupportedOS }
         do {
             // Clearing any leftover chain before scheduling is best-effort: on a first ring,
             // or after part of a previous chain has already fired, the ids do not exist yet.
@@ -123,25 +144,14 @@ public final class AlarmKitRingBackend: RingBackend {
             let offset = min(leadTime, maxOffset)
             let fireDate = base.addingTimeInterval(offset)
             RingAlarmLog.info("schedule fireDate=\(fireDate.timeIntervalSince1970) offset=\(offset) id=\(id.uuidString)")
-            let alert = AlarmPresentation.Alert(
-                title: LocalizedStringResource("ring_alarm_title", table: "Localizable", bundle: .module),
-                stopButton: AlarmButton(text: LocalizedStringResource("ring_dismiss", table: "Localizable", bundle: .module),
-                                        textColor: .white, systemImageName: "arrow.up.forward.app"))
-            let attributes = AlarmAttributes<RingAlarmMetadata>(
-                presentation: AlarmPresentation(alert: alert), metadata: RingAlarmMetadata(),
-                tintColor: Color(red: 11 / 255, green: 93 / 255, blue: 87 / 255))
-            let configuration: AlarmManager.AlarmConfiguration<RingAlarmMetadata> = .alarm(
-                schedule: .fixed(fireDate), attributes: attributes,
-                stopIntent: StopRingButtonIntent(), sound: .default)
-            _ = try await AlarmManager.shared.schedule(id: id, configuration: configuration)
+            beingSet.append(id)
+            defer { if let call = beingSet.firstIndex(of: id) { beingSet.remove(at: call) } }
+            try await system.schedule(id, fireDate)
         } catch {
             RingAlarmLog.error("schedule", error)
-            forget(id, existing: try? Set(AlarmManager.shared.alarms.map(\.id)))
+            forget(id, existing: try? system.ids())
             throw error
         }
-        #else
-        throw RingCommandError.unsupportedOS
-        #endif
     }
 
     /// iOS refuses a new alarm when too many are waiting, and an alarm survives an app that was closed or replaced.
@@ -155,7 +165,8 @@ public final class AlarmKitRingBackend: RingBackend {
             RingAlarmLog.error("list old alarms", error)
             return false
         }
-        activeAlarmIDs.formIntersection(existing) // a number without an alarm
+        // A number without an alarm goes, but not that of a ring iOS is still being asked for (#1806).
+        activeAlarmIDs.formIntersection(existing.union(beingSet))
         let stray = strayIDs(in: existing, for: id)
         var left = 0
         for alarm in stray {
@@ -302,9 +313,9 @@ extension AlarmKitRingBackend {
     }
 
     /// An alarm that iOS refused leaves no number behind. When the list can't be read, the number stays: a later Stop
-    /// must still find an alarm that is there after all.
+    /// must still find an alarm that is there after all. So it does while iOS is being asked for the same ring again.
     func forget(_ id: UUID, existing: Set<UUID>?) {
-        guard let existing, !existing.contains(id) else { return }
+        guard let existing, !existing.contains(id), !beingSet.contains(id) else { return }
         activeAlarmIDs.remove(id)
         persistActiveAlarmIDs()
     }
