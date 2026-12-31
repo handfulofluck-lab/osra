@@ -71,6 +71,8 @@ export function checkHtml(name, html, pageColours = []) {
   const lang = tag.match(/\blang="([^"]+)"/)?.[1];
   if (!lang) out.push(`${name}: <html> has no lang`);
   if (lang && /^ar\b/.test(lang) && !/\bdir="rtl"/.test(tag)) out.push(`${name}: an Arabic page without dir="rtl"`);
+  // The privacy policy says our website runs no script and stores nothing on the visitor's device. Ask the legal owner first.
+  if (/<script\b|\son[a-z]+\s*=\s*["']|\bjavascript:|<meta\b[^>]*http-equiv=["']?set-cookie/i.test(html.replace(/&lt;|&quot;/g, (e) => (e === "&lt;" ? "<" : "'")))) out.push(`${name}: has a script or sets a cookie; the privacy policy says the website has neither`);
   for (const m of html.matchAll(/<(link|script|img|video|audio|source|iframe|object|embed)\b[^>]*?\b(?:src|href|poster|data)="((?:https?:)?\/\/[^"]*)"/gi)) out.push(`${name}: <${m[1]}> loads ${m[2]} from another site`);
   if (!/<link\b[^>]*href="\/style\.css"/.test(html)) out.push(`${name}: does not use /style.css`);
   const allowed = pageColours.map((c) => c.toLowerCase());
@@ -136,7 +138,10 @@ th { text-align: start; padding-inline-start: 4px; }`;
     ["a page without lang", () => checkHtml("p", page(""), colours), 1],
     ["a page with its own colour", () => checkHtml("p", page('lang="en"', "<style>h1 { color: #3949ab; }</style>"), colours), 1],
     ["a page that pins text to the right", () => checkHtml("p", page('lang="ar" dir="rtl"', "<style>th, td { text-align: right; }</style>"), colours), 1],
-    ["a script from another site", () => checkHtml("p", page('lang="en"', '<script src="https://cdn.example/x.js"></script>'), colours), 1],
+    ["a script from another site", () => checkHtml("p", page('lang="en"', '<script src="https://cdn.example/x.js"></script>'), colours), 2],
+    ["a script of our own", () => checkHtml("p", page('lang="en"', '<script src="/x.js"></script>'), colours), 1],
+    ["a script inside a frame's own page", () => checkHtml("p", page('lang="en"').replace("<body>", '<body><iframe srcdoc="<script>1</script>"></iframe>'), colours), 1],
+    ["an inline event handler", () => checkHtml("p", page('lang="en"').replace("<body>", '<body onload="x()">'), colours), 1],
     ["a link to another site is not a load", () => checkHtml("p", page('lang="en"').replace("<body>", '<body><a href="https://play.google.com/">Play</a>'), colours), 0],
     ["a theme-color that is not the page colour", () => checkHtml("p", page('lang="en"').replace("#F1F5F4", "#ffffff"), colours), 1],
   ];

@@ -67,6 +67,7 @@ sentences rather than data. Product names are written as the stores show them.
 - a variable in `site/style.css` differs from its token in `tokens.json`, in either theme, or is not a token;
 - a colour is written anywhere outside the two token blocks, in the sheet or in a page;
 - a page or the sheet loads anything from another site;
+- a page has a script or sets a cookie: the privacy policy says the website does neither;
 - a page has no `lang`, or an Arabic page has no `dir="rtl"`;
 - the sheet names a physical side;
 - the body font is not the bundled IBM Plex.
