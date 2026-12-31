@@ -7711,6 +7711,36 @@ class AppLocalizationsUr extends AppLocalizations {
       'توثیقی ایپ سیٹ اپ کرنے کے 24 گھنٹے بعد آپ PIN ری سیٹ کر سکتے ہیں۔';
 
   @override
+  String get callTextListQuestion => 'فون کالز اور پیغامات دکھائیں؟';
+
+  @override
+  String get callTextListBody =>
+      'OSRA آپ کو دکھا سکتا ہے کہ آپ کا بچہ کس کے ساتھ اور کب کالز اور ٹیکسٹ پیغامات کا تبادلہ کرتا ہے، بشمول WhatsApp کالز۔ آپ ہر ٹیکسٹ پیغام کی شروعات بھی دیکھتے ہیں۔ OSRA ٹیکسٹ پیغام میں پہچانے جانے والے کوڈز، لمبے نمبرز اور ای میل پتے چھپا دیتا ہے۔ OSRA یہ معلومات 90 دن تک محفوظ رکھتا ہے۔';
+
+  @override
+  String get callTextListCheckNote =>
+      'اگر آپ «نہ دکھائیں» منتخب کرتے ہیں، تب بھی جب تک «سماجی نگرانی» میں «ٹیکسٹ پیغامات» آن ہے، OSRA خطرے کی علامات کے لیے ٹیکسٹ پیغامات کی جانچ جاری رکھتا ہے۔';
+
+  @override
+  String get callTextListShow => 'دکھائیں';
+
+  @override
+  String get callTextListDontShow => 'نہ دکھائیں';
+
+  @override
+  String get callTextListOn => 'آن';
+
+  @override
+  String get callTextListOff => 'آف';
+
+  @override
+  String get callTextListOffNote =>
+      'OSRA کالز اور پیغامات شامل کرنا بند کر دیتا ہے، اور آپ کو نامعلوم رابطوں سے آنے والی کالز یا ٹیکسٹ پیغامات کے بارے میں مزید الرٹس نہیں ملتے۔ جو پہلے سے موجود ہے وہ کال یا ٹیکسٹ پیغام کے 90 دن بعد حذف ہو جاتا ہے۔';
+
+  @override
+  String get socialTextMessages => 'ٹیکسٹ پیغامات';
+
+  @override
   String get alertTitleAfterRestore =>
       'براہِ کرم اپنے خاندان کی ترتیبات چیک کریں';
 

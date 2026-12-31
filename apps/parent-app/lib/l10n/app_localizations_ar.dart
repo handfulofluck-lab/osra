@@ -8011,6 +8011,37 @@ class AppLocalizationsAr extends AppLocalizations {
       'يمكنك إعادة تعيين رمز PIN بعد 24 ساعة من إعداد تطبيق المصادقة.';
 
   @override
+  String get callTextListQuestion =>
+      'هل تريد عرض المكالمات الهاتفية والرسائل النصية؟';
+
+  @override
+  String get callTextListBody =>
+      'يمكن لتطبيق أسرة أن يعرض لك مع من يتواصل طفلك عبر المكالمات والرسائل النصية ومتى، بما في ذلك مكالمات واتساب. وسترى أيضًا بداية كل رسالة نصية. ويُخفي تطبيق أسرة ما يتعرّف عليه في الرسائل النصية من رموز وأرقام طويلة وعناوين بريد إلكتروني. ويحتفظ بهذه المعلومات لمدة 90 يومًا.';
+
+  @override
+  String get callTextListCheckNote =>
+      'إذا اخترت «عدم عرضها»، فسيستمر تطبيق أسرة في فحص الرسائل النصية بحثًا عن علامات الخطر ما دام خيار «الرسائل النصية» مفعّلًا في «مراقبة التواصل».';
+
+  @override
+  String get callTextListShow => 'عرضها';
+
+  @override
+  String get callTextListDontShow => 'عدم عرضها';
+
+  @override
+  String get callTextListOn => 'مفعّلة';
+
+  @override
+  String get callTextListOff => 'غير مفعّلة';
+
+  @override
+  String get callTextListOffNote =>
+      'سيتوقف تطبيق أسرة عن إضافة المكالمات والرسائل النصية، ولن تصلك بعد الآن تنبيهات عن مكالمات أو رسائل نصية من جهات اتصال غير معروفة. أما ما أُضيف من قبل، فيُحذف بعد 90 يومًا من تاريخ المكالمة أو الرسالة النصية.';
+
+  @override
+  String get socialTextMessages => 'الرسائل النصية';
+
+  @override
   String get alertTitleAfterRestore => 'يُرجى مراجعة إعدادات عائلتك';
 
   @override

@@ -76,8 +76,10 @@ class SocialDraft extends ChangeNotifier {
     };
   }
 
-  static bool monitoringHolds(RuleSet stored, Map<String, bool> changes) =>
-      changes.entries.every((e) => socialMonitoringEnabled(stored.socialMonitoring, e.key) == e.value);
+  /// A value that can't be read (#1372) holds neither choice, so "off" is a change there too.
+  static bool monitoringHolds(RuleSet stored, Map<String, bool> changes) => changes.entries.every((e) =>
+      !stored.unreadableSwitches.contains(e.key) &&
+      socialMonitoringEnabled(stored.socialMonitoring, e.key) == e.value);
 
   static bool trustedHolds(RuleSet stored, Map<String, bool> changes) =>
       changes.entries.every((e) => stored.contactAllowlist.contains(e.key) == e.value);

@@ -7711,6 +7711,36 @@ class AppLocalizationsId extends AppLocalizations {
       'Anda dapat mengatur ulang PIN 24 jam setelah autentikator diatur.';
 
   @override
+  String get callTextListQuestion => 'Tampilkan panggilan telepon dan SMS?';
+
+  @override
+  String get callTextListBody =>
+      'OSRA dapat menampilkan dengan siapa anak Anda menelepon dan berkirim SMS serta waktunya, termasuk panggilan WhatsApp. Anda juga akan melihat awal setiap SMS. OSRA menyembunyikan kode, angka panjang, dan alamat email yang dikenali di dalam SMS. OSRA menyimpan data ini selama 90 hari.';
+
+  @override
+  String get callTextListCheckNote =>
+      'Jika Anda memilih \"Jangan tampilkan\", OSRA tetap memeriksa SMS untuk tanda bahaya selama \"Pesan SMS\" aktif di Pemantauan sosial.';
+
+  @override
+  String get callTextListShow => 'Tampilkan';
+
+  @override
+  String get callTextListDontShow => 'Jangan tampilkan';
+
+  @override
+  String get callTextListOn => 'Aktif';
+
+  @override
+  String get callTextListOff => 'Nonaktif';
+
+  @override
+  String get callTextListOffNote =>
+      'OSRA berhenti menambahkan panggilan dan SMS, dan Anda tidak lagi menerima peringatan tentang panggilan atau SMS dari kontak tidak dikenal. Data yang sudah tersimpan akan dihapus 90 hari setelah panggilan atau SMS tersebut.';
+
+  @override
+  String get socialTextMessages => 'Pesan SMS';
+
+  @override
   String get alertTitleAfterRestore => 'Harap periksa pengaturan keluarga Anda';
 
   @override

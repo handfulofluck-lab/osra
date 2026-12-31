@@ -16,6 +16,7 @@ import '../../providers/locale_provider.dart' show isRtlLanguageCode;
 import '../../providers/onboarding_provider.dart';
 import '../../theme/app_tokens.dart';
 import '../rules/app_picker.dart' show AppIconBadge;
+import '../social/call_text_list.dart';
 import '../social/social_app_catalog.dart';
 import '../social/social_screen.dart' show socialAppIcon;
 
@@ -47,6 +48,11 @@ class _SetupMonitoringScreenState extends ConsumerState<SetupMonitoringScreen>
   bool _preInventoryRulesApplied = false;
   bool _xChoiceInitialized = false;
   bool _saving = false;
+
+  /// #1372, OSRA Kids Full only. Both are null until the parent touches them: no answer is off, and the check of texts
+  /// stays as the server has it.
+  bool? _showCallTextList;
+  bool? _checkTexts;
   String? _visitChildId;
   bool _hasVisitChild = false;
 
@@ -57,6 +63,8 @@ class _SetupMonitoringScreenState extends ConsumerState<SetupMonitoringScreen>
     _visitChildId = childId;
     if (!changedChild) return;
     _saving = false;
+    _showCallTextList = null;
+    _checkTexts = null;
     beginChildVisit();
   }
 
@@ -153,7 +161,7 @@ class _SetupMonitoringScreenState extends ConsumerState<SetupMonitoringScreen>
       final storedKeys = ruleSet.socialMonitoring.keys.toSet();
       final catalogKeys = kSocialApps.map((app) => app.appKey).toSet();
       final legacyKeys = catalogKeys.difference({'facebook_lite'});
-      final allTrue = ruleSet.socialMonitoring.values.every((value) => value);
+      final allTrue = ruleSet.socialMonitoring.entries.every((e) => e.value || e.key == kCallTextListKey);
       final coversCatalog = storedKeys.containsAll(catalogKeys);
       final coversLegacy = storedKeys.containsAll(legacyKeys) && !storedKeys.contains('facebook_lite');
       final isUniformDefault = allTrue && (coversCatalog || coversLegacy);
@@ -190,7 +198,7 @@ class _SetupMonitoringScreenState extends ConsumerState<SetupMonitoringScreen>
       value: selected,
       horizontalTitleGap: AppSpace.sm,
       title: WholeWordText(app.label),
-      subtitle: Text(app.appKey == 'youtube'
+      subtitle: WholeWordText(app.appKey == 'youtube'
           ? l10n.socialCommentsAndChats
           : selected
               ? l10n.socialChecking
@@ -202,8 +210,25 @@ class _SetupMonitoringScreenState extends ConsumerState<SetupMonitoringScreen>
     );
   }
 
-  Widget _appList(InstalledAppsReport report, String? childId) {
+  Widget _textMessagesTile(RuleSet rules) {
     final l10n = context.l10n;
+    final unreadable = _checkTexts == null && rules.unreadableSwitches.contains(kTextMessagesKey);
+    final on = _checkTexts ?? socialMonitoringEnabled(rules.socialMonitoring, kTextMessagesKey);
+    return CheckboxListTile(
+      key: const ValueKey('setupMonitoring_sms'),
+      tristate: unreadable,
+      value: unreadable ? null : on,
+      horizontalTitleGap: AppSpace.sm,
+      title: WholeWordText(l10n.socialTextMessages),
+      subtitle: WholeWordText(unreadable ? l10n.unknown : on ? l10n.socialChecking : l10n.socialOff),
+      secondary: SizedBox(width: 32, child: Icon(socialAppIcon(kTextMessagesKey))),
+      onChanged: _saving ? null : (_) => setState(() => _checkTexts = unreadable || !on),
+    );
+  }
+
+  Widget _appList(InstalledAppsReport report, String? childId, RuleSet? fullRules) {
+    final l10n = context.l10n;
+    final textMessages = fullRules != null && fullRules.textCheckAvailable;
     final hasInventory = _hasInventory(report);
     final installed = installedSocialAppsByKey(report);
     final present = hasInventory
@@ -235,11 +260,13 @@ class _SetupMonitoringScreenState extends ConsumerState<SetupMonitoringScreen>
                         _userTouched.add(app.appKey);
                         _selected.add(app.appKey);
                       }
+                      if (textMessages) _checkTexts = true;
                     }),
             icon: const Icon(Icons.select_all),
             label: Text(l10n.selectAll),
           ),
         ),
+        if (textMessages) _textMessagesTile(fullRules),
         for (final app in present) _appTile(app, installed[app.appKey]),
         if (absent.isNotEmpty)
           ExpansionTile(
@@ -278,6 +305,15 @@ class _SetupMonitoringScreenState extends ConsumerState<SetupMonitoringScreen>
 
     if (isFresh) {
       final searchOn = inAppSearchEnabled(rules!.requireValue.socialMonitoring);
+      final large = isLargeText(context);
+      final state = Text(
+        searchOn ? l10n.socialChecking : l10n.socialOff,
+        key: const ValueKey('setupMonitoringInAppSearchState'),
+        style: theme.textTheme.labelMedium?.copyWith(
+          color: searchOn ? context.tokens.primary : context.tokens.onSurfaceVariant,
+          fontWeight: FontWeight.w600,
+        ),
+      );
       return Card(
         key: const ValueKey('setupMonitoringInAppSearchDisclosure'),
         child: Padding(
@@ -295,19 +331,11 @@ class _SetupMonitoringScreenState extends ConsumerState<SetupMonitoringScreen>
                       style: theme.textTheme.titleSmall,
                     ),
                   ),
-                  const SizedBox(width: AppSpace.sm),
-                  Text(
-                    searchOn ? l10n.socialChecking : l10n.socialOff,
-                    key: const ValueKey('setupMonitoringInAppSearchState'),
-                    style: theme.textTheme.labelMedium?.copyWith(
-                      color: searchOn
-                          ? context.tokens.primary
-                          : context.tokens.onSurfaceVariant,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
+                  if (!large) ...[const SizedBox(width: AppSpace.sm), state],
                 ],
               ),
+              // Beside the title it runs off a narrow phone at the largest text.
+              if (large) state,
               const SizedBox(height: AppSpace.xs),
               Text(
                 l10n.socialInAppSearchDesc,
@@ -426,7 +454,9 @@ class _SetupMonitoringScreenState extends ConsumerState<SetupMonitoringScreen>
     );
     final visit = visitFor(childId);
     final refreshSavedRules = savedRulesRefresher(visit);
-    final unsaved = UnsavedChildNotice.of(context, childId: childId, page: 'social');
+    var unsaved = UnsavedChildNotice.of(context, childId: childId, page: 'social');
+    // The switch for calls and texts is on the child's Overview.
+    final unsavedCallTextList = UnsavedChildNotice.of(context, childId: childId);
     setState(() => _saving = true);
     try {
       // **PATCH, and only this screen's key.** A PUT of a locally-built `RuleSet` would replace fields this
@@ -437,11 +467,20 @@ class _SetupMonitoringScreenState extends ConsumerState<SetupMonitoringScreen>
       await ref.read(apiClientProvider).raw.patch('/v1/rules/$childId', data: {
         // The server replaces the whole map, so every app this build knows is sent, ticked or not.
         'socialMonitoring': {
-          for (final a in kSocialApps) a.appKey: _selected.contains(a.appKey)
+          for (final a in kSocialApps) a.appKey: _selected.contains(a.appKey),
+          if (_checkTexts != null) kTextMessagesKey: _checkTexts,
         },
         if (selectionVersion != null) 'expectedRulesVersion': selectionVersion,
         if (selectionVersion != null) 'socialMonitoringSelection': true,
       });
+      final showCallTextList = _showCallTextList;
+      if (showCallTextList != null) {
+        // The next try needs the rules as they are after the save above.
+        refreshSavedRules();
+        unsaved = unsavedCallTextList;
+        if (!_isCurrentSave(visit)) return unsaved.show();
+        await saveCallTextList(ref.read(apiClientProvider).raw, childId, show: showCallTextList);
+      }
       refreshSavedRules();
       if (!_isCurrentSave(visit)) return;
       ref.read(onboardingProvider.notifier).monitoringFinished();
@@ -494,6 +533,11 @@ class _SetupMonitoringScreenState extends ConsumerState<SetupMonitoringScreen>
         rules?.whenData((ruleSet) => _applyRules(ruleSet, report));
       }
     }
+    final devices = childId == null
+        ? const <Device>[]
+        : ref.watch(familyProvider).valueOrNull?.devicesFor(childId) ?? const <Device>[];
+    final fullRules =
+        childId != null && hasFreshRules && hasFullEdition(devices) ? rules?.valueOrNull : null;
     final canContinue =
         !_saving && (inventory == null || inventory.hasValue) && hasFreshRules;
     return PopScope(
@@ -502,8 +546,9 @@ class _SetupMonitoringScreenState extends ConsumerState<SetupMonitoringScreen>
         if (!didPop && !_saving) _backToPair();
       },
       child: Scaffold(
-      appBar: AppBar(
-        title: Text(l10n.setupMonitoringAppBarTitle),
+      appBar: fittingAppBar(
+        context,
+        title: l10n.setupMonitoringAppBarTitle,
         leading: BackButton(
           onPressed: _saving ? null : _backToPair,
         ),
@@ -529,9 +574,17 @@ class _SetupMonitoringScreenState extends ConsumerState<SetupMonitoringScreen>
             const SizedBox(height: AppSpace.sm),
             _inAppSearchDisclosure(childId, rules),
           ],
+          if (fullRules != null && fullRules.callTextListAvailable) ...[
+            const SizedBox(height: AppSpace.lg),
+            CallTextListQuestion(
+              show: _showCallTextList ?? callTextListAnswer(fullRules),
+              textCheckAvailable: fullRules.textCheckAvailable,
+              onChanged: _saving ? null : (v) => setState(() => _showCallTextList = v),
+            ),
+          ],
           const SizedBox(height: AppSpace.sm),
           if (inventory == null)
-            _appList(const InstalledAppsReport(), childId)
+            _appList(const InstalledAppsReport(), childId, null)
           else
             inventory.when(
               loading: () => const Padding(
@@ -542,7 +595,7 @@ class _SetupMonitoringScreenState extends ConsumerState<SetupMonitoringScreen>
                     l10n, e, () => l10n.installedAppsLoadFailed),
                 onRetry: () => ref.invalidate(installedAppsProvider(childId!)),
               ),
-              data: (report) => _appList(report, childId),
+              data: (report) => _appList(report, childId, fullRules),
             ),
         ],
       ),

@@ -154,6 +154,9 @@ class Parent {
     this.emailVerificationSent = true,
   });
 
+  /// The server asks for the same (`requirePermission("rules")`).
+  bool get mayChangeRules => role == 'owner' || permissions.contains('rules');
+
   /// True while the parent must still confirm their address: the banner shows and the server holds back
   /// child data and pairing.
   bool get needsEmailVerification =>
@@ -314,6 +317,9 @@ class Device {
 
   /// OSRA Kids from Google Play. The last request names the edition; the capability report is the fallback.
   bool get hasStoreEdition => (clientFlavour ?? capabilityFlavour) == 'play';
+
+  /// OSRA Kids Full, the edition that can read calls and texts.
+  bool get hasFullEdition => platform == 'android' && (clientFlavour ?? capabilityFlavour) == 'full';
 
   /// When the server last saw the reported app change (an update). Null on servers before #1683.
   final DateTime? clientChangedAt;
@@ -1153,6 +1159,14 @@ class RuleSet {
   final int? rulesVersion;
   final String? socialMonitoringOrigin;
 
+  /// #1372, from the server and never sent back: whether this family can have the list of calls and texts, and whether
+  /// texts can be checked for signs of danger. An older server doesn't say, and that is no.
+  final bool callTextListAvailable;
+  final bool textCheckAvailable;
+
+  /// Switches that came with something else than on or off. They are never shown as off.
+  final Set<String> unreadableSwitches;
+
   const RuleSet({
     this.id = '',
     this.childId = '',
@@ -1167,6 +1181,9 @@ class RuleSet {
     this.updatedAt,
     this.rulesVersion,
     this.socialMonitoringOrigin,
+    this.callTextListAvailable = false,
+    this.textCheckAvailable = false,
+    this.unreadableSwitches = const {},
   });
 
   factory RuleSet.fromJson(Map<String, dynamic> json) {
@@ -1206,6 +1223,12 @@ class RuleSet {
       updatedAt: DateTime.tryParse(_str(root['updatedAt'])),
       rulesVersion: root['rulesVersion'] is num ? _int(root['rulesVersion']) : null,
       socialMonitoringOrigin: _strOrNull(root['socialMonitoringOrigin']),
+      callTextListAvailable: root['textFeatures'] is Map && (root['textFeatures'] as Map)['callTextList'] == true,
+      textCheckAvailable: root['textFeatures'] is Map && (root['textFeatures'] as Map)['textCheck'] == true,
+      unreadableSwitches: {
+        for (final e in social.entries)
+          if (e.value is! bool) e.key
+      },
     );
   }
 

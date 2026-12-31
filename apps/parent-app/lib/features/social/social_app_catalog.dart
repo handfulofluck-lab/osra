@@ -44,7 +44,11 @@ bool inAppSearchEnabled(Map<String, bool> monitoring) {
   return monitoring[kInAppSearchKey] ?? kDefaultInAppSearchEnabled;
 }
 
+/// #1372, OSRA Kids Full: texts are checked for signs of danger. The phone does it only for an explicit yes.
+const kTextMessagesKey = 'sms';
+
 bool socialMonitoringEnabled(Map<String, bool> monitoring, String appKey) {
+  if (appKey == kTextMessagesKey) return monitoring[appKey] ?? false;
   if (appKey == kInAppSearchKey) {
     return inAppSearchEnabled(monitoring);
   }

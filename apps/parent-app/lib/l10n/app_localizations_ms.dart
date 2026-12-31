@@ -7713,6 +7713,37 @@ class AppLocalizationsMs extends AppLocalizations {
       'Anda boleh menetapkan semula PIN 24 jam selepas pengesah disediakan.';
 
   @override
+  String get callTextListQuestion =>
+      'Paparkan panggilan telefon dan mesej teks?';
+
+  @override
+  String get callTextListBody =>
+      'OSRA boleh memaparkan dengan siapa anak anda membuat panggilan dan berbalas mesej teks serta masanya, termasuk panggilan WhatsApp. Anda juga akan melihat permulaan setiap mesej teks. OSRA menyembunyikan kod, nombor panjang dan alamat e-mel yang dikenal pasti dalam mesej teks. OSRA menyimpan maklumat ini selama 90 hari.';
+
+  @override
+  String get callTextListCheckNote =>
+      'Jika anda memilih \"Jangan paparkan\", OSRA masih menyemak mesej teks untuk tanda bahaya selagi \"Mesej teks\" dihidupkan dalam Pemantauan sosial.';
+
+  @override
+  String get callTextListShow => 'Paparkan';
+
+  @override
+  String get callTextListDontShow => 'Jangan paparkan';
+
+  @override
+  String get callTextListOn => 'Hidup';
+
+  @override
+  String get callTextListOff => 'Mati';
+
+  @override
+  String get callTextListOffNote =>
+      'OSRA berhenti menambah panggilan dan mesej teks, dan anda tidak lagi menerima amaran tentang panggilan atau mesej teks daripada kenalan tidak dikenali. Apa yang sudah ada akan dipadamkan 90 hari selepas panggilan atau mesej teks tersebut.';
+
+  @override
+  String get socialTextMessages => 'Mesej teks';
+
+  @override
   String get alertTitleAfterRestore => 'Sila semak tetapan keluarga anda';
 
   @override

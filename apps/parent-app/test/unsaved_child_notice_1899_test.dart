@@ -271,6 +271,24 @@ void main() {
     expect(router.canPop(), isFalse);
   });
 
+  testWidgets('without a page the way back is the child\'s Overview, and on it no second copy opens', (tester) async {
+    await pump(tester, 'social', child: second);
+    final here = tester.element(find.byType(Scaffold).first);
+    UnsavedChildNotice.of(here, childId: first).show();
+    await frames(tester);
+    await tester.tap(find.text(en.unsavedChildChangeOpen));
+    await tester.pumpAndSettle();
+    String at() => router.routerDelegate.currentConfiguration.last.matchedLocation;
+    expect(at(), '/child/$first');
+    final depth = router.routerDelegate.currentConfiguration.matches.length;
+    UnsavedChildNotice.of(tester.element(find.byType(Scaffold).last), childId: first).show();
+    await frames(tester);
+    await tester.tap(find.text(en.unsavedChildChangeOpen));
+    await tester.pumpAndSettle();
+    expect(at(), '/child/$first');
+    expect(router.routerDelegate.currentConfiguration.matches.length, depth);
+  });
+
   group('Rest of today, held for Undo', () {
     int sent() => api.calls('POST', '/v1/controls/children/$first/bonus').length;
     final holdLine = find.text(en.stRestOfTodayHold);

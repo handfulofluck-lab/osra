@@ -22,12 +22,12 @@ class UnsavedChildNotice {
   UnsavedChildNotice._(this._childId, this._page, this._container, this._session, this._messenger, this._router, this._words)
       : _generation = _session.generation;
 
-  /// [page] is the part of the address after the child, for example `social`. [words] is for something other than a
-  /// change that was not saved; it gets the child's name.
+  /// [page] is the part of the address after the child, for example `social`. Without it, the child's Overview.
+  /// [words] is for something other than a change that was not saved; it gets the child's name.
   factory UnsavedChildNotice.of(
     BuildContext context, {
     required String childId,
-    required String page,
+    String? page,
     String Function(AppLocalizations l10n, String child)? words,
   }) {
     final container = ProviderScope.containerOf(context, listen: false);
@@ -55,7 +55,7 @@ class UnsavedChildNotice {
   static const Duration duration = Duration(seconds: 10);
 
   final String _childId;
-  final String _page;
+  final String? _page;
   final ProviderContainer _container;
   final SessionScopeController _session;
   final int _generation;
@@ -90,7 +90,7 @@ class UnsavedChildNotice {
 
   void _open(GoRouter router) {
     if (_generation != _session.generation) return;
-    final address = '/child/$_childId/$_page';
+    final address = _page == null ? '/child/$_childId' : '/child/$_childId/$_page';
     // The parent may have found the way back alone; a second copy of the page would only be in the way.
     if (router.routerDelegate.currentConfiguration.last.matchedLocation == address) return;
     // On top, so what the parent is changing on the current page is still there when they come back.

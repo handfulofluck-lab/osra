@@ -12032,6 +12032,60 @@ abstract class AppLocalizations {
   /// **'You can reset a PIN 24 hours after you set up the authenticator app.'**
   String get resetPinAfterAuthenticator;
 
+  /// Setup and the child's Overview, OSRA Kids Full only: the question above callTextListBody. Nothing is chosen beforehand.
+  ///
+  /// In en, this message translates to:
+  /// **'Show phone calls and texts?'**
+  String get callTextListQuestion;
+
+  /// Below callTextListQuestion.
+  ///
+  /// In en, this message translates to:
+  /// **'OSRA can show you who your child calls and texts with, and when, including WhatsApp calls. You also see the beginning of each text. OSRA hides the codes, long numbers and email addresses it recognises in a text. OSRA keeps this for 90 days.'**
+  String get callTextListBody;
+
+  /// Below callTextListBody, only where Chat Check is open. The quoted names are callTextListDontShow, socialTextMessages and socialMonitoringTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'If you choose \"Don\'t show\", OSRA still checks texts for signs of danger while \"Text messages\" is on in Social monitoring.'**
+  String get callTextListCheckNote;
+
+  /// Choice below callTextListQuestion.
+  ///
+  /// In en, this message translates to:
+  /// **'Show them'**
+  String get callTextListShow;
+
+  /// Choice below callTextListQuestion.
+  ///
+  /// In en, this message translates to:
+  /// **'Don\'t show'**
+  String get callTextListDontShow;
+
+  /// The value beside callsAndTexts.
+  ///
+  /// In en, this message translates to:
+  /// **'On'**
+  String get callTextListOn;
+
+  /// The value beside callsAndTexts.
+  ///
+  /// In en, this message translates to:
+  /// **'Off'**
+  String get callTextListOff;
+
+  /// Shown when a parent switches the list off.
+  ///
+  /// In en, this message translates to:
+  /// **'OSRA stops adding calls and texts, and you get no more alerts about calls or texts from unknown contacts. What is already there is deleted 90 days after the call or text.'**
+  String get callTextListOffNote;
+
+  /// First row of the apps in Social monitoring and in the setup step, OSRA Kids Full only: the check of texts for signs of danger.
+  ///
+  /// In en, this message translates to:
+  /// **'Text messages'**
+  String get socialTextMessages;
+
   /// An alert to every parent, once after a restore from a backup. The words are the email's (services/api/data/email-l10n).
   ///
   /// In en, this message translates to:
