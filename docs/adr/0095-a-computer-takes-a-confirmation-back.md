@@ -4,7 +4,8 @@
 - **Date:** 2026-12-26
 - **Deciders:** Claude (lead) and Ahmed on the plan; Kimi-Mac on the late second report; Codex on the form of this record.
 - **Supersedes:** in [ADR-0012](0012-durable-device-command-queue.md), the part of decision 1 that makes `acked` a final
-  state, for Lock and Pause of a Windows computer only. Everything else there stays as it is.
+  state, for Lock and Pause of a Windows computer and, since the addition of 2026-12-31 below, for Lock of an Android
+  phone. Everything else there stays as it is.
 - **Related:** #624.
 
 ## Context
