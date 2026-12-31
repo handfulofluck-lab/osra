@@ -778,6 +778,7 @@ private fun TodayTabContent(
             PictureTile(
                 iconRes = R.drawable.ic_kids_visible_24,
                 title = copy.whatAdultsSeeTitle,
+                name = copy.sendSosName,
                 shape = cardShape,
                 border = cardBorder,
                 modifier = modifier,
@@ -1339,10 +1340,22 @@ private fun PictureTile(
     border: BorderStroke?,
     modifier: Modifier,
     onClick: () -> Unit,
+    name: String = "",
 ) {
     val palette = OsraTheme.LocalOsraPalette.current
     val radii = OsraTheme.LocalOsraRadii.current
     val spaces = OsraTokens.spaces
+    val style = MaterialTheme.typography.titleSmall.copy(textDirection = TextDirection.Unspecified)
+    val measurer = rememberTextMeasurer()
+    val density = LocalDensity.current
+    // The two tiles share one height, so a tile can't ask for its width while it is composed; it learns it here.
+    var room by remember { mutableIntStateOf(0) }
+    val shown = remember(title, name, room, density, style, measurer) {
+        if (room == 0) title else ChildHomePolicy.tileTitleThatFits(title, name) { text ->
+            val lines = measurer.measure(AnnotatedString(text), style = style, constraints = Constraints(maxWidth = room))
+            List(lines.lineCount) { lines.getLineEnd(it) }
+        }
+    }
     Surface(
         modifier = modifier
             .clip(shape)
@@ -1365,8 +1378,12 @@ private fun PictureTile(
                 KidsIcon(iconRes, tint = palette.primary)
             }
             Text(
-                text = title,
-                style = MaterialTheme.typography.titleSmall.copy(textDirection = TextDirection.Unspecified),
+                text = shown,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .onSizeChanged { room = it.width }
+                    .semantics { if (shown != title) contentDescription = title },
+                style = style,
                 color = palette.ink,
             )
         }

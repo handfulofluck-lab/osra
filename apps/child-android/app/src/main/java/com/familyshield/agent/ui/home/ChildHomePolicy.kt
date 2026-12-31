@@ -133,13 +133,35 @@ object ChildHomePolicy {
     private const val TAB_LABEL_STEP = 0.02f
 
     /** [sosLabelThatFits] in two lines, or in as many as [lines] counts for the shortest name when two are too few. */
-    fun sosLabelInFewestLines(label: String, name: String, lines: (String) -> Int): String {
-        val shown = sosLabelThatFits(label, name) { lines(it) <= SOS_LINES }
+    fun sosLabelInFewestLines(label: String, name: String, lines: (String) -> Int): String =
+        inFewestLines(label, name, SOS_LINES, lines)
+
+    /**
+     * A tile's title with an adult's name in it. The name stays whole while the title has at most four lines and no
+     * line ends inside a word; [lineEnds] gives the place where each line ends.
+     */
+    fun tileTitleThatFits(title: String, name: String, lineEnds: (String) -> List<Int>): String =
+        inFewestLines(title, name, TILE_LINES) { text ->
+            val ends = lineEnds(text)
+            val broken = ends.count { breaksAWord(text, it) }
+            ends.size + broken * TILE_LINES
+        }
+
+    /** Also true when the ellipsis or a question mark would stand alone at the start of the next line. */
+    private fun breaksAWord(text: String, at: Int): Boolean {
+        val before = text.take(at).lastOrNull { it.category != CharCategory.FORMAT } ?: return false
+        val after = text.drop(at).firstOrNull { it.category != CharCategory.FORMAT } ?: return false
+        return (before.isLetterOrDigit() || before == '…') && (after.isLetterOrDigit() || after in "…?؟")
+    }
+
+    private fun inFewestLines(label: String, name: String, limit: Int, lines: (String) -> Int): String {
+        val shown = sosLabelThatFits(label, name) { lines(it) <= limit }
         val needed = lines(shown)
-        return if (needed <= SOS_LINES) shown else sosLabelThatFits(label, name) { lines(it) <= needed }
+        return if (needed <= limit) shown else sosLabelThatFits(label, name) { lines(it) <= needed }
     }
 
     private const val SOS_LINES = 2
+    private const val TILE_LINES = 4
     private const val ISOLATE_STARTS = "\u2066\u2067\u2068"
     private const val ISOLATE_END = '\u2069'
 

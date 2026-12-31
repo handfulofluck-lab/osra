@@ -301,6 +301,37 @@ class ChildHomePolicyTest {
     }
 
     @Test
+    fun `a tile keeps an adult's name whole unless a word breaks or it has more than four lines`() {
+        // Mutants: ignore a break inside a word (lead, A33: "Montgomery-Fitzg / er"); shorten names that fit; no line limit.
+        fun wrap(width: Int): (String) -> List<Int> = { text ->
+            val ends = mutableListOf<Int>()
+            var start = 0
+            while (text.length - start > width) {
+                val space = text.lastIndexOfAny(charArrayOf(' ', '-'), start + width - 1)
+                start = if (space > start) space + 1 else start + width
+                ends += start
+            }
+            ends + text.length
+        }
+        fun shown(plain: String, width: Int): String {
+            val name = AdultsNameFormatter.firstStrongIsolate(plain)
+            return ChildHomePolicy.tileTitleThatFits("What $name can see", name, wrap(width))
+        }
+        fun whole(plain: String) = "What \u2068$plain\u2069 can see"
+        assertEquals("fits", whole("Mohammed and Fatima"), shown("Mohammed and Fatima", 16))
+        val long = "Abdulrahman Alexander Montgomeryfitzgerald"
+        val cut = shown(long, 18)
+        assertTrue(cut, cut.startsWith("What \u2068Abdulrahman Alexander Mont") && cut.endsWith("…\u2069 can see"))
+        val ends = wrap(18)(cut)
+        assertTrue(cut, ends.size <= 4 && ends.dropLast(1).none { cut[it - 1].isLetter() && cut[it].isLetter() })
+        // Arabic drawing, 31 Dec: "…" and "؟" stood alone on the last line.
+        val name = AdultsNameFormatter.firstStrongIsolate("Abdulrahman")
+        val question = ChildHomePolicy.tileTitleThatFits("What sees $name؟", name, wrap(12))
+        assertTrue(question, wrap(12)(question).dropLast(1).none { question.drop(it).trimStart('\u2069').first() in "…؟" })
+        assertTrue("too many lines", wrap(12)(shown("Ann Bea Cat Dora Eva Fay Gina Hope Ida Jane Kim", 12)).size <= 4)
+    }
+
+    @Test
     fun `tab words shrink only as far as they must, never below normal size`() {
         // Mutants: no lower limit, start above 1.3, shrink although everything fits, grow small text.
         assertEquals(1.3f, ChildHomePolicy.tabLabelScale(2f) { true })
