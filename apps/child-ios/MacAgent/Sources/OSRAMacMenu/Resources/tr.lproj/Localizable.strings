@@ -48,3 +48,4 @@
 "pair_parent_error_denied" = "Bu bilgisayar OSRA uygulamasında reddedildi. Bu bir hataysa yeni bir kod oluşturup tekrar deneyin.";
 "pair_parent_error_expired" = "İzin ver seçeneğine dokunmanızdan önce kodun süresi doldu. OSRA uygulamasında yeni bir kod oluşturun.";
 "pair_parent_error_consent" = "Önce OSRA uygulamasında onayınızı verin. Ardından bu bilgisayarı eşleştirebilirsiniz.";
+"pair_paired_next" = "Bu bilgisayarın kurallarını belirlemek için telefonunuzdaki OSRA uygulamasını açın.";
