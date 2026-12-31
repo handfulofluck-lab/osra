@@ -114,7 +114,12 @@ const STEPS: Record<string, Step> = {
   lock_decided: async (act) => {
     const state = text(act, "lockState");
     if (state !== "locked" && state !== "unlocked") return;
-    await writeLockDecision(prisma, act.subjectId, state, time(act, "lockDecidedAt"));
+    // `lockDecidedAt` is a timestamptz, so `to_jsonb` writes it with its zone (unlike the naive columns `time()`
+    // handles): parse it as written.
+    const raw = text(act, "lockDecidedAt");
+    const decidedAt = new Date(raw);
+    if (Number.isNaN(decidedAt.getTime())) throw new RecordIsBroken(`restore record: act ${act.id} (${act.kind}) has no valid lockDecidedAt`);
+    await writeLockDecision(prisma, act.subjectId, state, decidedAt);
   },
   // Narrows what is still valid and never gives anything: a consent that was new since the backup is lost.
   consent_narrowed: async (act) => {

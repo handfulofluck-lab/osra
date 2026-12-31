@@ -22,6 +22,8 @@ import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
  * - the computers' wake goes out before the commit (or after a rollback) -> [the waiting computers are woken only
  *   after the commit].
  * - the end does not take the device lifecycle lock -> [a Lock sent in the same moment as the end waits].
+ * - the time-zone change takes the Family row before the device locks -> [a time-zone change and a PIN opening at
+ *   once do not deadlock].
  * - a payment pause / a plain command expiry writes "unlocked" -> [a plain end of commands does not touch].
  * - the end of protection written without commands, or earlier than the last decision -> [the end of protection].
  * - doubt not unknown after a record gap -> [a record gap makes the decision unknown].
@@ -53,6 +55,7 @@ vi.mock("../src/lib/push/notify.js", () => ({ wakeDeviceDetached: vi.fn(), notif
 const { prisma } = await import("../src/db.js");
 const { claimPendingCommands, endCommandWaits, enqueueDeviceCommand, expireEndedCommands, lockDeviceLifecycles } = await import("../src/lib/deviceCommands.js");
 const { recordPinRelock, recordPinUnlock } = await import("../src/lib/pinUnlock.js");
+const { chooseFamilyTimeZone } = await import("../src/lib/familyTimeZone.js");
 const { formatLockDecision, parseLockDecision, writeEndOfProtectionLockDecision, writeLockDecision } = await import("../src/lib/lockDecision.js");
 
 const describeDatabase = databaseUrl ? describe.sequential : describe.skip;
@@ -201,6 +204,8 @@ describeDatabase("the parent's Lock decision for a pairing, on real Postgres (#2
 
   it("the time-over Lock capped under a newer waiting parent Lock does not overtake it; an old unlock cannot reopen", async () => {
     const d = await phone();
+    // The parent's Lock ten minutes ago is what the PIN opening ends (and what writes its unlock row).
+    await enqueueDeviceCommand(d.id, "lock", {}, { requestedBy: "parent-1", now: () => at(-10) });
     const report = randomUUID();
     await recordPinUnlock(d, { id: report, waitedMs: 0, openMinutes: 15 }, at(0));
     const openedAt = (await prisma.deviceCommand.findFirst({
@@ -301,6 +306,19 @@ describeDatabase("the parent's Lock decision for a pairing, on real Postgres (#2
     expect(after.lockState).toBe("locked");
     expect(after.lockDecidedAt!.getTime()).toBe(new Date(created.ts).getTime());
     expect(after.lockDecidedAt!.getTime()).toBeGreaterThan(endTime.getTime());
+  });
+
+  it("a time-zone change and a PIN opening at once do not deadlock: the device lifecycle locks come before the Family row", async () => {
+    const d = await phone();
+    await enqueueDeviceCommand(d.id, "lock", {}, { requestedBy: "parent-1", now: () => at(-10) });
+    const report = randomUUID();
+    const [zone, pin] = await Promise.all([
+      chooseFamilyTimeZone({ familyId: d.child.familyId, parentId: randomUUID(), timezone: "Asia/Dubai" }),
+      recordPinUnlock(d, { id: report, waitedMs: 0 }, at(0)),
+    ]);
+    expect(zone).toMatchObject({ ok: true });
+    expect(pin.deduplicated).toBe(false);
+    expect((await decision(d.id)).lockState).toBe("unlocked");
   });
 
   it("after a restore only a strictly later recorded time is taken, both directions; a record gap makes it unknown", async () => {

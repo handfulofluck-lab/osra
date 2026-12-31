@@ -572,14 +572,8 @@ export async function isReleaseCommand(deviceId: string, commandId: string): Pro
   return row?.deviceId === deviceId && SAFE_DIRECTION_COMMANDS.has(row.type);
 }
 
-/**
- * Expire every waiting command of an ended protection, delivered but unconfirmed ones too. [db] is the
- * transaction that confirms the end, so the commands and the decisions they end go together (#287).
- */
-export async function expireEndedCommands(
-  childId: string,
-  db: Prisma.TransactionClient = prisma,
-): Promise<void> {
+/** The rows `expireEndedCommands` ends, without the wake — so a caller inside a transaction can wake after commit. */
+async function expireEndedRows(childId: string, db: Prisma.TransactionClient): Promise<void> {
   await db.deviceCommand.updateMany({
     where: { device: { childId }, type: { in: ENDED_COMMANDS }, status: { in: ["pending", "delivered"] } },
     data: { status: "expired" },
@@ -595,6 +589,20 @@ export async function expireEndedCommands(
   await db.pinOpening.deleteMany({ where: { device: { childId } } });
   // #1133: a computer that starts again takes its zone anew.
   await db.computerZone.deleteMany({ where: { device: { childId } } });
+}
+
+/**
+ * Expire every waiting command of an ended protection, delivered but unconfirmed ones too. [db] is the
+ * transaction that confirms the end, so the commands and the decisions they end go together (#287). Called
+ * without a transaction (a plain call) it also wakes waiting computers after the writes; called inside one it
+ * does not — the caller calls [endCommandWaits] after its commit (Ahmed 8247984993 point 2).
+ */
+export async function expireEndedCommands(
+  childId: string,
+  db?: Prisma.TransactionClient,
+): Promise<void> {
+  await expireEndedRows(childId, db ?? prisma);
+  if (!db) await endWaitsOf(childId);
 }
 
 /**
@@ -635,11 +643,12 @@ async function endWaitsOf(childId: string): Promise<void> {
  * time after a new Lock. One that still waits stays: the parent wants that phone open.
  */
 export async function expireCommandsBeforeNewStart(childId: string): Promise<void> {
-  await expireEndedCommands(childId);
+  await expireEndedRows(childId, prisma);
   await prisma.deviceCommand.updateMany({
     where: { device: { childId }, type: { in: [...SAFE_DIRECTION_COMMANDS] }, status: "delivered" },
     data: { status: "expired" },
   });
+  // The waiting computers are woken once, after every row above is written.
   await endWaitsOf(childId);
 }
 

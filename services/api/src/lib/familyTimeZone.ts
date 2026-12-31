@@ -6,7 +6,7 @@ import { utcOffsetMinutes } from "./digestSchedule.js";
 import { getEmailSender, type EmailMessage } from "./email/index.js";
 import { MAY_READ_ALERTS } from "./push/notify.js";
 import { timeZoneCheckEmail, timeZoneProtectionEndedEmail } from "./email/templates.js";
-import { endCommandWaits, expireCommandsBeforeNewStart, expireEndedCommands, lockDeviceLifecycles } from "./deviceCommands.js";
+import { deviceLifecycleLockKey, endCommandWaits, expireCommandsBeforeNewStart, expireEndedCommands, lockDeviceLifecycles } from "./deviceCommands.js";
 import { writeEndOfProtectionLockDecision } from "./lockDecision.js";
 import { childGate, closedByTimeZone, lastNewStart, type MarketSignals } from "./marketGate.js";
 import { publishChildRules } from "./ruleSync.js";
@@ -46,6 +46,17 @@ export async function chooseFamilyTimeZone(input: {
 }): Promise<TimeZoneResult> {
   const { familyId, parentId, timezone, confirmEndsProtection = false } = input;
   const outcome = await prisma.$transaction(async (tx) => {
+    // #287 (Ahmed 8248281064): the device lifecycle locks of the family's children FIRST, then the Family row —
+    // `recordPinUnlock` holds a phone's lifecycle lock and then needs a share of the Family row; the other order
+    // would wait on each other.
+    const familyDevices = (await tx.device.findMany({
+      where: { child: { familyId } },
+      select: { id: true },
+      orderBy: { id: "asc" },
+    })) ?? [];
+    for (const { id: deviceId } of familyDevices) {
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${deviceLifecycleLockKey(deviceId)}))`;
+    }
     // Two changes at once are judged one after the other.
     await tx.$queryRaw`SELECT "id" FROM "Family" WHERE "id" = ${familyId} FOR UPDATE`;
     const before = await tx.family.findUnique({
@@ -71,11 +82,6 @@ export async function chooseFamilyTimeZone(input: {
     if (closing.length > 0 && !confirmEndsProtection) {
       const otherParents = (await tx.parent.count({ where: { familyId, id: { not: parentId }, ...MAY_READ_ALERTS } })) > 0;
       return { ok: false as const, status: 409 as const, error: "timezone_closes_child" as const, children: closing.map(named), otherParents };
-    }
-    // #287 (Ahmed 8247984993 point 3): the device lifecycle locks before any Child row change, in child id order,
-    // the same order as enqueueDeviceCommand and recordPinUnlock, so a Lock cannot be written beside the end.
-    for (const childId of [...new Set([...closing.map((c) => c.id), ...opening.map((c) => c.id)])].sort()) {
-      await lockDeviceLifecycles(tx, childId);
     }
     const family = await tx.family.update({ where: { id: familyId }, data: { timezone, timezoneSource: "parent" } });
     for (const [id, protectionRestartedAt] of byBirthday) await tx.child.update({ where: { id }, data: { protectionRestartedAt } });

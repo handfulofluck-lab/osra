@@ -57,20 +57,20 @@ describe("#287 the parent's lock decision on the poll answer", () => {
     const now = 1700000000000;
     prismaMock.deviceCommand.findFirst.mockResolvedValue(null);
     prismaMock.deviceCommand.create.mockImplementation(async ({ data }: { data: Record<string, unknown> }) => ({
-      id: "c1", status: "pending", attempts: 0, ...data,
+      id: "c1", status: "pending", attempts: 0, createdAt: data.createdAt ?? new Date(now), ...data,
     }));
     await enqueueDeviceCommand("dev-1", "lock", {}, { requestedBy: "parent-1", now: () => now });
 
     const created = prismaMock.deviceCommand.create.mock.calls[0][0].data as { createdAt: Date };
     expect(prismaMock.device.updateMany).toHaveBeenCalledWith({
-      where: { id: "dev-1", OR: [{ lockDecidedAt: null }, { lockDecidedAt: { lt: created.createdAt } }] },
+      where: { id: { in: ["dev-1"] }, OR: [{ lockDecidedAt: null }, { lockDecidedAt: { lt: created.createdAt } }] },
       data: { lockState: "locked", lockDecidedAt: created.createdAt },
     });
   });
 
   it("commands outside the lock pair write no decision", async () => {
     prismaMock.deviceCommand.create.mockImplementation(async ({ data }: { data: Record<string, unknown> }) => ({
-      id: "c1", status: "pending", attempts: 0, ...data,
+      id: "c1", status: "pending", attempts: 0, createdAt: data.createdAt ?? new Date(1700000000000), ...data,
     }));
     await enqueueDeviceCommand("dev-1", "ring", {}, { requestedBy: "parent-1", now: () => 1700000000000 });
     expect(prismaMock.device.updateMany).not.toHaveBeenCalled();
