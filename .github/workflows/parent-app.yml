@@ -565,6 +565,6 @@ jobs:
           test "$(plutil -extract NSPrivacyTracking raw -o - "$F")" = false || { echo "the app does not track" >&2; exit 1; }
           find "$APP" -name '*.xcprivacy' -print0 | sort -z | xargs -0 plutil -lint
           for D in "$APP"/Frameworks/*.framework; do
-            find "$D" -name '*.xcprivacy' | grep -q . || echo "no manifest: $(basename "$D")"
+            if [ -z "$(find "$D" -name '*.xcprivacy' -print -quit)" ]; then echo "no manifest: $(basename "$D")"; fi
           done
-          grep -E '^  - (Firebase|Google|nanopb|Promises)' ios/Podfile.lock || true
+          grep -E '^  - (Firebase|Google)' ios/Podfile.lock
