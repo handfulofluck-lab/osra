@@ -43,6 +43,7 @@ final class HelpVideoPicturesTests: XCTestCase {
         tapAlert("Allow")
         try keep("f-finish", app)
         app.buttons["setup.finish"].tap()
+        if app.buttons["status.syncNow"].waitForExistence(timeout: 5) { app.buttons["status.syncNow"].tap() }
         try keep("f-home", app)
         app.swipeUp()
         try keep("f-home-2", app)
@@ -58,7 +59,7 @@ final class HelpVideoPicturesTests: XCTestCase {
         app.buttons["pin.continue"].tap()
         try keep("f-always", app)
         app.buttons["alwaysOpen.choose"].firstMatch.tap()
-        Thread.sleep(forTimeInterval: 3)
+        Thread.sleep(forTimeInterval: 10)
         try keep("f-list", app)
     }
 }

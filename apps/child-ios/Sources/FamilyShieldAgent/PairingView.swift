@@ -363,6 +363,8 @@ public struct AgentRootView: View {
 
     /// #602 item 4: what an app open does, on demand (a push wake can take minutes in the background).
     private func syncNow() async {
+        // Pictures for the help videos (osra#2658): no server here, so the page of a synced phone. Never merged.
+        if ProcessInfo.processInfo.environment["OSRA_PIC_ON"] != nil { syncedAt = Date(); syncFailed = false; return }
         syncing = true
         syncFailed = false
         defer { syncing = false }
