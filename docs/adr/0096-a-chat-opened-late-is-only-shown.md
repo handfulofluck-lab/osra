@@ -44,6 +44,11 @@ can be one message or two. The phone can't tell, so it can't decide alone that a
    line the child wrote never uses it, and a line written later than the message was read notifies. Points 2 to 6 hold
    here too. A line from a notification always notifies. The app decides which rule holds: an age that a phone sends for a
    line of another app is ignored.
+9. **A message that may be older.** A line of an open chat without a time of its own is shown with the time it was read,
+   but it can be much older. `maybeOlderEventIds` in the alert names such lines, so that the alert's own page can say
+   "The message itself may be older." A line that WhatsApp's chat shows to have arrived at most ten minutes before the
+   reading isn't named. Other apps can't tell, so there every line of an open chat is named. The notification says
+   nothing about it (Karim, 31 December 2026).
 
 ## Alternatives
 

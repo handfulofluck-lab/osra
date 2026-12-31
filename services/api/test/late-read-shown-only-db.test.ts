@@ -64,7 +64,7 @@ const { prisma } = await import("../src/db.js");
 const { signV2 } = await import("../src/lib/internalAuth.js");
 const { socialRoutes } = await import("../src/routes/social.js");
 const { runSocialAlertSummarySweep } = await import("../src/jobs/socialAlertSummary.js");
-const { showLateRead } = await import("../src/lib/socialAlertWindow.js");
+const { mayBeOlder, showLateRead } = await import("../src/lib/socialAlertWindow.js");
 const { setPushProviders } = await import("../src/lib/push/notify.js");
 const describeDatabase = databaseUrl ? describe.sequential : describe.skip;
 
@@ -374,6 +374,59 @@ describeDatabase("a chat that is opened late is shown, and doesn't notify again 
     });
   });
 
+  describe("the alert names the messages that may be older than their reading", () => {
+    const older = async () => {
+      const [alert, ...more] = await alerts();
+      expect(more).toEqual([]);
+      const events = await prisma.socialEvent.findMany({ where: { childId } });
+      const ids = (meta(alert!).maybeOlderEventIds ?? []) as string[];
+      return { ids, words: ids.map((id) => events.find((e) => e.id === id)!.templateHash) };
+    };
+    const hashOf = async (at: number) =>
+      (await prisma.socialEvent.findMany({ where: { childId }, orderBy: { createdAt: "asc" } }))[at]!.templateHash;
+    const two = `${INSULT}, everyone says so`;
+
+    it("a line of an old chat, and not the next one that arrives while the chat is open", async () => {
+      // Mutants: every line of an open chat; only the first message of an alert; the whole alert.
+      await send({ capturedAgoMs: 0, maybeReadWithinMs: 48 * HOUR });
+      await send({ text: two, capturedAgoMs: 0, maybeReadWithinMs: 5_000 });
+      expect((await older()).words).toEqual([await hashOf(0)]);
+    });
+
+    it("an old line that joins the alert of a new one", async () => {
+      // Mutant: the list is written only when the alert is made.
+      await send({ capturedAgoMs: 0, maybeReadWithinMs: 5_000 });
+      await send({ text: two, capturedAgoMs: 0, maybeReadWithinMs: 48 * HOUR });
+      expect((await older()).words).toEqual([await hashOf(1)]);
+    });
+
+    it("two old lines are both named", async () => {
+      // Mutant: the last one replaces the list.
+      await send({ capturedAgoMs: 0, maybeReadWithinMs: 48 * HOUR });
+      await send({ text: two, capturedAgoMs: 0, maybeReadWithinMs: 48 * HOUR });
+      expect((await older()).ids).toHaveLength(2);
+    });
+
+    it("a line that is only shown is named too", async () => {
+      await told(3, { capturedAgoMs: 0 });
+      expect((await send({ capturedAgoMs: 0, maybeReadWithinMs: 48 * HOUR })).notified).toBe(0);
+      expect((await older()).ids).toEqual(meta((await alerts())[0]!).maybeRepeatEventIds);
+    });
+
+    it("the same upload again names it once", async () => {
+      const line = { eventId: crypto.randomUUID(), capturedAgoMs: 0, maybeReadWithinMs: 48 * HOUR };
+      await send(line);
+      await send(line);
+      expect((await older()).ids).toHaveLength(1);
+    });
+
+    it("a notification, and a phone that sends no time of reading, name nothing", async () => {
+      await send({ source: "notification", contactUncertain: true, capturedAgoMs: 0 });
+      await send({ text: two });
+      expect(meta((await alerts())[0]!)).not.toHaveProperty("maybeOlderEventIds");
+    });
+  });
+
   // Codex's pair (osra-security#201 8088066776). The phone sends the same for both, so the rule can't tell them apart:
   // Karim chose "only show it". What the parent then sees is written down here.
   it.each([
@@ -594,5 +647,26 @@ describeDatabase("a chat that is opened late is shown, and doesn't notify again 
       await told(1);
       expect((await send()).notified).toBe(1);
     });
+  });
+});
+
+describe("a message that may be older than its reading (ADR-0096)", () => {
+  const MINUTE = 60_000;
+  const line = { appName: "whatsapp", source: "screen", capturedAt: new Date(), writtenAt: null, capturedAgoMs: 0 };
+  it.each<[string, Partial<Parameters<typeof mayBeOlder>[0]>, boolean]>([
+    ["the line stood there for up to ten minutes", { maybeReadWithinMs: 10 * MINUTE }, false],
+    ["for longer", { maybeReadWithinMs: 10 * MINUTE + 1 }, true],
+    // Mutant: the wait on the phone counts as age.
+    ["it was new when it was read, and waited three hours for the network", { maybeReadWithinMs: 181 * MINUTE, capturedAgoMs: 180 * MINUTE }, false],
+    ["it was old when it was read, and waited too", { maybeReadWithinMs: 200 * MINUTE, capturedAgoMs: 180 * MINUTE }, true],
+    ["WhatsApp can't tell", {}, true],
+    ["another app can't tell", { appName: "telegram" }, true],
+    ["another app's number is ignored", { appName: "telegram", maybeReadWithinMs: 0 }, true],
+    ["the message has its own time", { writtenAt: new Date() }, false],
+    ["the phone sent no time of reading", { capturedAt: null }, false],
+    ["a notification", { source: "notification" }, false],
+    ["a text message", { source: "sms" }, false],
+  ])("%s", (_label, over, older) => {
+    expect(mayBeOlder({ ...line, ...over })).toBe(older);
   });
 });
