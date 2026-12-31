@@ -198,6 +198,25 @@ export function uninstallProbeAfterMinutes(env: NodeJS.ProcessEnv = process.env)
   return Math.max(parsed, UNINSTALL_PROBE_MIN_MINUTES);
 }
 
+/**
+ * An iPhone is asked at most once an hour while it answers. Apple advises two or three silent pushes an hour and holds
+ * them back when an app gets more. Each answer renews `lastSeen` and starts the steps again, so the five minutes above
+ * meant about ten pushes an hour to a healthy iPhone, and a Lock or Pause can wait behind them.
+ */
+export const APPLE_UNINSTALL_PROBE_ENV = "DEVICE_UNINSTALL_PROBE_MINUTES_APPLE";
+export const APPLE_UNINSTALL_PROBE_DEFAULT_MINUTES = 60;
+export const APPLE_UNINSTALL_PROBE_MIN_MINUTES = 15;
+
+/** Minutes of quiet before the first question to a device of this platform. Only iPhones differ from [otherMinutes]. */
+export function uninstallProbeMinutesFor(platform: string | null | undefined, otherMinutes: number, env: NodeJS.ProcessEnv = process.env): number {
+  if (platform !== "ios") return otherMinutes;
+  const raw = env[APPLE_UNINSTALL_PROBE_ENV];
+  const parsed = raw === undefined || raw.trim() === "" ? APPLE_UNINSTALL_PROBE_DEFAULT_MINUTES : Number(raw);
+  if (!Number.isInteger(parsed)) return APPLE_UNINSTALL_PROBE_DEFAULT_MINUTES;
+  // Longer than an hour is not a setting: the parent would learn of a removal later than agreed.
+  return Math.min(Math.max(parsed, APPLE_UNINSTALL_PROBE_MIN_MINUTES), APPLE_UNINSTALL_PROBE_DEFAULT_MINUTES);
+}
+
 /** How far back a quiet device is still probed for an uninstall (the ladder's last step is 24 h). */
 export const UNINSTALL_PROBE_LOOKBACK_MS = 26 * 60 * 60_000;
 
@@ -221,7 +240,8 @@ export function uninstallProbeStep(quietMs: number, firstMinutes: number): numbe
 /**
  * #1305 Item 23: proactively probe quiet devices with a silent wake (`{ w: "1" }`) after
  * `UNINSTALL_PROBE_DEFAULT_MINUTES` (5 min), so an uninstalled child app surfaces FCM/APNs
- * `UNREGISTERED` within minutes instead of waiting 30 minutes for a generic silence guess.
+ * `UNREGISTERED` within minutes instead of waiting 30 minutes for a generic silence guess. An iPhone
+ * is asked after an hour ([uninstallProbeMinutesFor]).
  * A still-installed phone wakes quietly and refreshes `lastSeen` with no alert.
  */
 export async function runDeviceUninstallProbe(
@@ -247,7 +267,7 @@ export async function runDeviceUninstallProbe(
   // quiet device that still has a token is probed once per step of a widening ladder, online or offline.
   const candidates = await prisma.device.findMany({
     where: { status: { in: ["online", "offline"] }, pushToken: { not: null }, lastSeen: { lt: probeCutoff, gte: lookback } },
-    select: { id: true, lastSeen: true, pushToken: true },
+    select: { id: true, lastSeen: true, pushToken: true, platform: true },
   });
   const probed: string[] = [];
   const wake = getDeviceWakeSender();
@@ -255,8 +275,8 @@ export async function runDeviceUninstallProbe(
   const tickCandidates = candidates.filter((d) => d.pushToken);
   const fastPath = await precursorDeviceIds(tickCandidates.map((d) => d.id), now);
   for (const d of tickCandidates) {
-    // A phone that just lost device admin is probed after one minute of quiet instead of five.
-    const firstMinutes = fastPath.has(d.id) ? UNINSTALL_PROBE_PRECURSOR_MINUTES : probeMinutes;
+    // A phone that just lost device admin is probed after one minute of quiet.
+    const firstMinutes = fastPath.has(d.id) ? UNINSTALL_PROBE_PRECURSOR_MINUTES : uninstallProbeMinutesFor(d.platform, probeMinutes, env);
     const step = uninstallProbeStep(now.getTime() - d.lastSeen.getTime(), firstMinutes);
     if (step < 0) continue;
     const claim = await getRedis()
