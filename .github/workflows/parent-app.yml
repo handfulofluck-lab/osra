@@ -555,3 +555,16 @@ jobs:
           D=$(plutil -extract CFBundleDisplayName raw -o - "$APP/ar.lproj/InfoPlist.strings") || { echo "the Arabic display name is missing" >&2; exit 1; }
           test -n "$D" || { echo "the Arabic display name is empty" >&2; exit 1; }
           echo "en and ar ship the purpose string, and ar the display name ($D)"
+      # Apple reads the privacy manifest at the root of the built app and refuses an upload with an invalid one.
+      # The list in the log is the one docs/store/apple/privacy-manifest-parent.md points to.
+      - name: The built app carries its privacy manifest, and every manifest in it is a valid file
+        run: |
+          APP=build/ios/iphoneos/Runner.app
+          F="$APP/PrivacyInfo.xcprivacy"
+          test -f "$F" || { echo "missing $F: is it in Runner's resources?" >&2; exit 1; }
+          test "$(plutil -extract NSPrivacyTracking raw -o - "$F")" = false || { echo "the app does not track" >&2; exit 1; }
+          find "$APP" -name '*.xcprivacy' -print0 | sort -z | xargs -0 plutil -lint
+          for D in "$APP"/Frameworks/*.framework; do
+            find "$D" -name '*.xcprivacy' | grep -q . || echo "no manifest: $(basename "$D")"
+          done
+          grep -E '^  - (Firebase|Google|nanopb|Promises)' ios/Podfile.lock || true
