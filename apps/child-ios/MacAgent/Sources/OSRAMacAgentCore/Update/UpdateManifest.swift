@@ -124,7 +124,7 @@ struct UpdateManifest: Codable, Equatable {
         guard manifest.keyId == keyId else { throw UpdateProblem.badSignature }
         guard now < manifest.expiresAt else { throw UpdateProblem.expired }
         // Remembered as the newest release, a wrong date far ahead would refuse every later manifest until then.
-        guard manifest.releasedAt <= now + clockGap else { throw UpdateProblem.badManifest }
+        guard manifest.releasedAt <= now + clockGap, manifest.releasedAt < manifest.expiresAt else { throw UpdateProblem.badManifest }
         guard channel.acceptsPackage(manifest.url) else { throw UpdateProblem.badAddress }
         return manifest
     }

@@ -171,6 +171,12 @@ class AppLocalizationsFr extends AppLocalizations {
   String get passwordLabel => 'Mot de passe';
 
   @override
+  String get accountPasswordLabel => 'Mot de passe du compte OSRA';
+
+  @override
+  String get accountPasswordNotPin => 'Pas le code parental.';
+
+  @override
   String get mfaLoginStepTitle => 'Saisissez votre code à 6 chiffres';
 
   @override
@@ -959,6 +965,21 @@ class AppLocalizationsFr extends AppLocalizations {
   }
 
   @override
+  String alertTitleConsentWithdrawn(String child) {
+    return 'OSRA s’est arrêté pour $child';
+  }
+
+  @override
+  String alertBodyConsentWithdrawn(String who, String child) {
+    return '$who a retiré le consentement pour $child. Le SOS, les alertes, la position, les règles et le verrouillage cessent de fonctionner sur les appareils de $child. OSRA ne collecte plus de nouvelles données sur $child. Cela ne supprime pas les données déjà collectées. $who peut redonner le consentement dans l’application OSRA, et OSRA reprendra.';
+  }
+
+  @override
+  String alertBodyConsentWithdrawnNoName(String child) {
+    return 'Le responsable de la famille a retiré le consentement pour $child. Le SOS, les alertes, la position, les règles et le verrouillage cessent de fonctionner sur les appareils de $child. OSRA ne collecte plus de nouvelles données sur $child. Cela ne supprime pas les données déjà collectées. Le responsable de la famille peut redonner le consentement dans l’application OSRA, et OSRA reprendra.';
+  }
+
+  @override
   String get p04AddTitle => 'Ajouter un enfant';
 
   @override
@@ -1305,9 +1326,6 @@ class AppLocalizationsFr extends AppLocalizations {
   String get blockThisApp => 'Bloquer cette application';
 
   @override
-  String get allowedSnack => 'Autorisé';
-
-  @override
   String get appBlockedSnack => 'App bloquée';
 
   @override
@@ -1357,8 +1375,7 @@ class AppLocalizationsFr extends AppLocalizations {
   String get alertCategoryVpnDetected => 'VPN';
 
   @override
-  String get alertCategoryInstallRequest =>
-      'Demande d’installation d’application';
+  String get alertCategoryInstallRequest => 'Nouvelle application installée';
 
   @override
   String get alertCategoryUnknownContact => 'Contact inconnu';
@@ -2015,6 +2032,16 @@ class AppLocalizationsFr extends AppLocalizations {
   @override
   String get saveFailedServer =>
       'Impossible d’enregistrer vos modifications. Elles sont toujours là — réessayez.';
+
+  @override
+  String unsentChildPause(String child) {
+    return 'Impossible de suspendre l’accès à Internet pour $child.';
+  }
+
+  @override
+  String unsentChildResume(String child) {
+    return 'Impossible de rétablir l’accès à Internet pour $child.';
+  }
 
   @override
   String unsavedChildChange(String child) {
@@ -3537,7 +3564,7 @@ class AppLocalizationsFr extends AppLocalizations {
   String get alertTitleVpnDetected => 'VPN détecté';
 
   @override
-  String get alertTitleInstallRequest => 'Demande d’installation d’application';
+  String get alertTitleInstallRequest => 'Nouvelle application installée';
 
   @override
   String get alertTitleAppFirstUsed =>
@@ -3576,6 +3603,56 @@ class AppLocalizationsFr extends AppLocalizations {
       one: 'Dernière position : $coords, il y a plus d’une heure',
     );
     return '$_temp0';
+  }
+
+  @override
+  String alertSosBannerToday(String time) {
+    return 'À $time.';
+  }
+
+  @override
+  String alertSosBannerTodayLate(String time) {
+    return 'À $time. Arrivée en retard.';
+  }
+
+  @override
+  String alertSosBannerYesterday(String time) {
+    return 'Hier à $time.';
+  }
+
+  @override
+  String alertSosBannerYesterdayLate(String time) {
+    return 'Hier à $time. Arrivée en retard.';
+  }
+
+  @override
+  String alertSosBannerDate(String date, String time) {
+    return 'Le $date à $time.';
+  }
+
+  @override
+  String alertSosBannerDateLate(String date, String time) {
+    return 'Le $date à $time. Arrivée en retard.';
+  }
+
+  @override
+  String alertSosReceivedToday(String time) {
+    return 'Reçue à $time.';
+  }
+
+  @override
+  String alertSosReceivedYesterday(String time) {
+    return 'Reçue hier à $time.';
+  }
+
+  @override
+  String alertSosReceivedDate(String date, String time) {
+    return 'Reçue le $date à $time.';
+  }
+
+  @override
+  String alertSosReceivedWhen(String when) {
+    return 'SOS reçu $when.';
   }
 
   @override
@@ -6021,6 +6098,16 @@ class AppLocalizationsFr extends AppLocalizations {
   }
 
   @override
+  String alertCrossingWasAt(String time) {
+    return 'C’était à $time.';
+  }
+
+  @override
+  String alertCrossingWasOn(String date, String time) {
+    return 'C’était le $date à $time.';
+  }
+
+  @override
   String alertBodySocialConcern(String app) {
     return 'Un problème de sécurité a été détecté dans $app.';
   }
@@ -6420,6 +6507,22 @@ class AppLocalizationsFr extends AppLocalizations {
   @override
   String get alertBodyBatteryExemptionLost =>
       'Ce téléphone ne laisse pas OSRA Kids fonctionner en arrière-plan : la protection peut s’arrêter. Sur le téléphone, ouvrez OSRA Kids et réglez la batterie sur « Aucune restriction ».';
+
+  @override
+  String get alertBodyBatteryExemptionLostSteps =>
+      'OSRA Kids ne peut pas rester actif en arrière-plan sur ce téléphone : la protection peut s’arrêter. Sur le téléphone, ouvrez OSRA Kids, touchez « Terminer la configuration » et saisissez votre code parental. L’app vous montre les étapes.';
+
+  @override
+  String get alertTitleBatterySettingOpened =>
+      'Le réglage de batterie d’OSRA a été ouvert';
+
+  @override
+  String get alertBodyBatterySettingOpened =>
+      'Le code parental a été utilisé sur l’appareil de votre enfant pour modifier le réglage de batterie d’OSRA. L’administrateur de l’appareil, qui empêche la suppression d’OSRA, est désactivé jusqu’à la dernière étape. Si ni vous ni un autre parent ne l’avez fait, vérifiez l’appareil.';
+
+  @override
+  String get alertBodyBatterySettingOpenedAdminOn =>
+      'Le code parental a été utilisé sur l’appareil de votre enfant pour modifier le réglage de batterie d’OSRA. L’administrateur de l’appareil est de nouveau activé. Si ni vous ni un autre parent ne l’avez fait, vérifiez l’appareil.';
 
   @override
   String get alertTitlePermissionMissing => 'Une autorisation est manquante';
@@ -7266,6 +7369,11 @@ class AppLocalizationsFr extends AppLocalizations {
   String get resetPinMismatch => 'Les deux codes ne correspondent pas.';
 
   @override
+  String resetPinOpenIphone(String button) {
+    return 'Ouvrez OSRA Kids sur l’iPhone de votre enfant, puis appuyez ici sur « $button ».';
+  }
+
+  @override
   String get resetPinProof => 'Confirmez votre identité';
 
   @override
@@ -7326,6 +7434,68 @@ class AppLocalizationsFr extends AppLocalizations {
   @override
   String get resetPinNotPaired =>
       'Le téléphone de votre enfant n’est plus connecté. Associez-le d’abord à nouveau.';
+
+  @override
+  String waitAfterReset(String time) {
+    return 'La vérification en deux étapes de votre compte a été réinitialisée. Pour protéger votre famille, vous pourrez le faire après $time.';
+  }
+
+  @override
+  String familyDeletionTitle(String time) {
+    return 'Votre famille sera supprimée le $time';
+  }
+
+  @override
+  String get familyDeletionMine =>
+      'Quelqu’un disposant de votre mot de passe a demandé cette suppression sur le web. Si vous ne le souhaitez pas, annulez-la ici.';
+
+  @override
+  String get familyDeletionByOwner =>
+      'Le propriétaire a demandé cette suppression sur le web. Si cela vous surprend, parlez-en au propriétaire ou annulez-la ici.';
+
+  @override
+  String familyDeletionOwnerOnly(String email) {
+    return 'Le propriétaire a de nouveau demandé cette suppression sur le web. Cette fois, seul le propriétaire peut annuler. Si vous pensez que le propriétaire ne l’a pas demandée, écrivez à $email.';
+  }
+
+  @override
+  String get familyDeletionCancel => 'Annuler la suppression';
+
+  @override
+  String get familyDeletionCancelled => 'La suppression est annulée';
+
+  @override
+  String get familyDeletionCancelledMine =>
+      'Rien n’a été supprimé. Si vous n’êtes pas à l’origine de cette demande, quelqu’un connaît votre mot de passe. Choisissez-en un nouveau dès maintenant.';
+
+  @override
+  String get familyDeletionNothingDeleted => 'Rien n’a été supprimé.';
+
+  @override
+  String get familyDeletionTooLate => 'Cela ne peut plus être annulé';
+
+  @override
+  String get familyDeletionTooLateBody =>
+      'La suppression a commencé ou est déjà terminée.';
+
+  @override
+  String get familyDeletionEnded => 'Suppression arrêtée';
+
+  @override
+  String get familyDeletionEndedBody =>
+      'Rien n’a été supprimé. Si vous voulez toujours supprimer la famille, demandez un nouveau lien.';
+
+  @override
+  String get familyDeletionEndedChanged =>
+      'Votre mot de passe ou un moyen de connexion a changé, nous avons donc arrêté la suppression. Rien n’a été supprimé. Si vous voulez toujours supprimer la famille, demandez un nouveau lien.';
+
+  @override
+  String get familyDeletionEndedUsed =>
+      'Quelqu’un a utilisé votre compte dans l’application OSRA, nous avons donc arrêté la suppression. Rien n’a été supprimé. Si vous souhaitez toujours supprimer la famille, demandez un nouveau lien.';
+
+  @override
+  String get familyDeletionEndedFamily =>
+      'Quelque chose a changé dans la famille, nous avons donc arrêté la suppression. Rien n’a été supprimé. Si vous voulez toujours supprimer la famille, demandez un nouveau lien.';
 
   @override
   String resetPinRecentChange(String time) {
@@ -7663,4 +7833,9 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get alertAfterRestoreButton => 'Vérifier les paramètres';
+
+  @override
+  String deleteAccountStillBilled(String store) {
+    return 'La suppression de votre compte n’annule pas votre abonnement. Annulez-le d’abord dans $store, sinon les prélèvements continueront.';
+  }
 }

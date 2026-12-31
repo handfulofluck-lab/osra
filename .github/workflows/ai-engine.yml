@@ -48,3 +48,31 @@ jobs:
         run: python -m eval.generate --check
       - name: Score the rules layer (numbers published in EVAL.md)
         run: python -m eval.run_eval --scorer regex
+
+  # Builds the live service's image and publishes nothing. Its build runs image_check.py inside the finished image.
+  # Only when something changed that decides what is in it besides our own Python files.
+  production-image:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+      - name: Did the image's parts change?
+        id: parts
+        run: |
+          set -euo pipefail
+          if git diff --quiet HEAD^1 HEAD -- services/ai-engine/Dockerfile services/ai-engine/requirements.txt services/ai-engine/image_check.py .github/workflows/ai-engine.yml; then
+            echo "Nothing to build."
+          else
+            echo "changed=yes" >> "$GITHUB_OUTPUT"
+          fi
+      - if: steps.parts.outputs.changed == 'yes'
+        run: docker build --platform linux/amd64 --target production --tag ai-engine services/ai-engine
+      - name: The finished image answers without a shell
+        if: steps.parts.outputs.changed == 'yes'
+        run: |
+          set -euo pipefail
+          docker run --detach --name engine --publish 127.0.0.1:8000:8000 ai-engine
+          for _ in $(seq 60); do curl --silent --fail http://127.0.0.1:8000/health && exit 0; sleep 1; done
+          docker logs engine; exit 1

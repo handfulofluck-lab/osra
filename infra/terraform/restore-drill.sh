@@ -66,7 +66,7 @@ if [ "$mode" = production ]; then
   db_arn=$(aws rds describe-db-instances --db-instance-identifier "$db_id" --query 'DBInstances[0].DBInstanceArn' --output text)
   subnet_group=$(aws rds describe-db-instances --db-instance-identifier "$db_id" --query 'DBInstances[0].DBSubnetGroup.DBSubnetGroupName' --output text)
   sgs=$(aws rds describe-db-instances --db-instance-identifier "$db_id" --query 'DBInstances[0].VpcSecurityGroups[].VpcSecurityGroupId' --output text)
-  restore_role=$(aws iam get-role --role-name "${db_id%-postgres}-backup" --query Role.Arn --output text)
+  restore_role=$(aws iam get-role --role-name "${db_id%%-postgres*}-backup" --query Role.Arn --output text)
   rp=$(aws backup list-recovery-points-by-resource --resource-arn "$db_arn" \
     --query 'reverse(sort_by(RecoveryPoints[?Status==`COMPLETED`], &CreationDate))[0].RecoveryPointArn' --output text)
   name="$db_id"

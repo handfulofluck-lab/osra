@@ -28,8 +28,11 @@ struct UpdateMemory: Codable, Equatable {
             firstSeen = now
             lastTry = .distantPast
         }
-        // A newer manifest may name a repaired file for the same version.
-        if manifest.releasedAt > newestRelease { tries = 0 }
+        // A newer manifest may name a repaired file for the same version, and that one need not wait for a day.
+        if manifest.releasedAt > newestRelease {
+            tries = 0
+            lastTry = .distantPast
+        }
         newestRelease = manifest.releasedAt
     }
 

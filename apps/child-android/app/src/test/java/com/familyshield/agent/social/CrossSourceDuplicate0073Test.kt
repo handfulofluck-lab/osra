@@ -161,9 +161,11 @@ class CrossSourceDuplicate0073Test {
     fun `the notification reader uses the phone's clock and the chat reader hands on the arrival`() {
         fun source(path: String) = listOf("src/$path", "app/src/$path").map(::File).first { it.exists() }.readText()
         assertTrue(
-            source("full/java/com/familyshield/agent/services/NotificationCaptureService.kt")
-                .substringAfter("queue.enqueue(").substringBefore("\n            )").contains("admittedAtMs = System.currentTimeMillis()"),
+            source("full/java/com/familyshield/agent/services/NotificationCaptureService.kt").contains("queue.enqueueNotification("),
         )
+        val queued = source("main/java/com/familyshield/agent/social/SocialScanQueue.kt")
+            .substringAfter("fun enqueueNotification(").substringBefore("suspend fun enqueueDurable(")
+        assertTrue(queued.contains("val admittedAtMs = System.currentTimeMillis()") && queued.contains("admittedAtMs = admittedAtMs,"))
         assertTrue(source("main/java/com/familyshield/agent/social/SocialCapture.kt").contains("arrivedAfterMs = assessed.arrivedAfterMs"))
     }
 }

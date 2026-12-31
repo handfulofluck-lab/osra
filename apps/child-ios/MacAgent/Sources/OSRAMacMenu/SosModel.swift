@@ -3,10 +3,12 @@ import Foundation
 import OSRAMacMenuLink
 
 /// When the child pressed SOS and the daemon hasn't answered yet. On disk, because an update restarts the daemon and the
-/// menu one after the other.
+/// menu one after the other. A press that already reads as not sent is kept as `givenUp`.
 struct UnansweredPress {
     var load: () -> Date?
     var save: (Date?) -> Void
+
+    static let givenUp = Date.distantPast
 
     static let live = UnansweredPress(load: { UserDefaults.standard.object(forKey: UnansweredPress.key) as? Date }, save: { date in
         // Nil removes it.
@@ -40,6 +42,8 @@ public final class SosModel: ObservableObject {
     private let sleep: (TimeInterval) async throws -> Void
     private let store: UnansweredPress
     private let now: () -> Date
+    /// Seconds that only go forward. The Mac's clock can be set in the middle of a try.
+    private let uptime: () -> TimeInterval
     /// Raised by everything the child does, so an older answer that arrives late is not shown.
     private var turn = 0
     private var lastQuestion = Question.status
@@ -47,10 +51,12 @@ public final class SosModel: ObservableObject {
 
     init(ask: @escaping (Question) async -> SosStatus?, store: UnansweredPress = .live,
          now: @escaping () -> Date = { Date() },
+         uptime: @escaping () -> TimeInterval = { ProcessInfo.processInfo.systemUptime },
                 sleep: @escaping (TimeInterval) async throws -> Void = { try await Task.sleep(nanoseconds: UInt64($0 * 1_000_000_000)) }) {
         self.ask = ask
         self.store = store
         self.now = now
+        self.uptime = uptime
         self.sleep = sleep
     }
 
@@ -72,6 +78,7 @@ public final class SosModel: ObservableObject {
         unanswered = pressedAt
         // A date ahead means that the clock was set back. Such a press counts as fresh: better late than lost.
         guard now().timeIntervalSince(pressedAt) < Self.takeUpFor else {
+            store.save(UnansweredPress.givenUp)
             status = SosStatus(.refused)
             return
         }
@@ -113,7 +120,7 @@ public final class SosModel: ObservableObject {
         turn += 1
         lastQuestion = .press
         let mine = turn
-        let start = now()
+        let start = uptime()
         while true {
             let answer = await ask(.press)
             guard mine == turn else {
@@ -129,10 +136,12 @@ public final class SosModel: ObservableObject {
                 return watchWhileOpen()
             }
             status = SosStatus(.sending)
-            guard (0..<Self.tryFor).contains(now().timeIntervalSince(start)), (try? await sleep(1)) != nil else { break }
+            guard uptime() - start < Self.tryFor, (try? await sleep(1)) != nil else { break }
             guard mine == turn else { return }
         }
-        // Nobody was told, and nothing will tell them later. Never leave that looking like a sent SOS.
+        // Nobody was told. Never leave that looking like a sent SOS. What the child reads stays true: the next menu shows
+        // the same words and doesn't send this press on its own.
+        store.save(UnansweredPress.givenUp)
         status = SosStatus(.refused)
     }
 

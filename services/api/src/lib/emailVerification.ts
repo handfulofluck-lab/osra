@@ -157,7 +157,7 @@ export async function consumeEmailVerificationToken(
 }
 
 /**
- * A spent recovery mailbox link (password reset, or the MFA-reset mailbox step) proves the current parent
+ * A spent mailbox link (password reset, the MFA-reset mailbox step, or a family invitation) proves the current parent
  * address (ADR-0051 §5): mark an unverified parent verified and retire separate verification links, in the
  * caller's transaction. An existing proof time is kept, so the record says when the address was first proved.
  */

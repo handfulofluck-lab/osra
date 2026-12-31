@@ -53,14 +53,22 @@ public actor Updater {
 
     /// First, so the job that installed this version learns that it runs.
     func started() {
-        guard let installing = memory.installing, installing.build <= environment.build else { return }
+        guard hasArrived else { return }
+        let before = memory
         memory.installing = nil
         memory.last = UpdateReport(at: environment.now(), result: .installed, build: environment.build)
-        environment.log(save() ? "event=updated build=\(environment.build)" : "event=update_save_failed")
+        // The job reads the file. While the entry stands there, it stands here too, and `look` tries again.
+        guard save() else { return memory = before }
+        environment.log("event=updated build=\(environment.build)")
     }
+
+    /// The version that was being installed is the one that runs, and the entry about it still stands.
+    private var hasArrived: Bool { memory.installing.map { $0.build <= environment.build } ?? false }
 
     func look() async {
         guard environment.channel.isOn else { return }
+        started()
+        guard !hasArrived else { return }
         let now = environment.now()
         let before = memory
         memory.correct(now: now)

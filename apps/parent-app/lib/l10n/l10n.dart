@@ -236,6 +236,8 @@ extension AppLocalizationsLabels on AppLocalizations {
             'protection_removed_for_uninstall' =>
               alertTitleProtectionRemovedForUninstall,
             'protection_ended' => alertTitleProtectionEnded,
+            'consent_withdrawn' => alertTitleConsentWithdrawn(
+                (childName ?? '').trim().isEmpty ? childFallback : firstStrongIsolate(childName!.trim())),
             'time_zone_check' => alertTitleTimeZoneCheck,
             'protection_on_again' => alertTitleProtectionOnAgain,
             'setup_complete' => alertTitleSetupComplete,
@@ -257,6 +259,8 @@ extension AppLocalizationsLabels on AppLocalizations {
             'accessibility_restored' => alertTitleAccessibilityRestored,
             // #1707: the child phone is not exempt from battery limits (sent once per episode).
             'battery_exemption_lost' => alertTitleBatteryExemptionLost,
+            // ADR-0098: the parent PIN opened OSRA's battery setting on the child's phone.
+            'battery_setting_opened' => alertTitleBatterySettingOpened,
             'notifications_off' => alertTitleNotificationsOff,
             'precise_location_off' => alertTitlePreciseLocationOff,
             'replaced' => alertTitleAgentUpdated,

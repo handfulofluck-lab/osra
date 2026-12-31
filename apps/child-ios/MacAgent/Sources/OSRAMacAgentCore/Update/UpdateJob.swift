@@ -38,9 +38,14 @@ struct UpdateJob {
     }
 
     func install() async -> Int32 {
+        // Asked again here: the job starts by itself, and what it installs runs as root.
+        guard (try? folder.prepare()) != nil else {
+            log("event=update_failed reason=folder")
+            return AgentCLI.Exit.failed
+        }
         // Without the daemon's word there is nothing to install, whatever lies in the folder.
         guard let wanted = folder.loadMemory().installing else { return AgentCLI.Exit.failed }
-        guard UpdateDownload.isWhole(folder.package, sha256: wanted.sha256) else { return end(wanted, .wrongFile) }
+        guard folder.holdsOwnPackage(), UpdateDownload.isWhole(folder.package, sha256: wanted.sha256) else { return end(wanted, .wrongFile) }
         log("event=update_installing build=\(wanted.build)")
         guard run("/usr/sbin/installer", ["-pkg", folder.package.path, "-target", "/"]).status == 0 else {
             startWhatIsInstalled()
