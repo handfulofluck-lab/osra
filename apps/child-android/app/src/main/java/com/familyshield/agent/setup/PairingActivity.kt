@@ -1463,6 +1463,7 @@ class PairingActivity : ComponentActivity() {
                 isEnabled = serverField.editable
             }
             val code = editText(scanned?.code ?: prefillCode, InputType.TYPE_CLASS_NUMBER).apply {
+                Digits.acceptIn(this, InputType.TYPE_CLASS_NUMBER)
                 filters = arrayOf(InputFilter.LengthFilter(6))
                 hint = getString(R.string.pair_code_hint)
                 isEnabled = PairingServerFieldPolicy.codeEditable(serverField)
