@@ -281,6 +281,10 @@ final _alerts = [
       routes: (f) => f.routes(alerts: [
             {...f.socialAlert, 'metadata': {...f.socialAlert['metadata'] as Map, 'secondCopy': true}},
           ])),
+  // An Arabic chat: the words run from right to left whatever language the app shows.
+  ScreenCase('alert-social.arabic-message',
+      route: '/alerts/al-social',
+      routes: (f) => f.routes(socialEvents: [f.arabicMessage])),
   // The server had the site's name and deleted it after 90 days.
   ScreenCase('alert-web.name-deleted',
       route: '/alerts/al-web',

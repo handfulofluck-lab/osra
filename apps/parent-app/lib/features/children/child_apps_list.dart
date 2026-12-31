@@ -127,7 +127,8 @@ class _ChildAppsListState extends ConsumerState<ChildAppsList> with ChildVisitGu
   ///
   /// [undoOf] is the rules that Undo takes back one app from: if another parent changed that app since, their
   /// choice stays and the page says so.
-  Future<void> _save(InstalledApp app, AppRule? rule, {RuleSet? undoOf}) async {
+  /// With it comes [alwaysAllowed]: whether the app stood on "always allowed" before the block or limit.
+  Future<void> _save(InstalledApp app, AppRule? rule, {RuleSet? undoOf, bool alwaysAllowed = false}) async {
     if (_saving || !mounted) return;
     final l10n = context.l10n;
     final before = _optimistic ?? widget.ruleSet;
@@ -136,7 +137,7 @@ class _ChildAppsListState extends ConsumerState<ChildAppsList> with ChildVisitGu
     final visit = visitFor(childId);
     final unsaved = UnsavedChildNotice.of(context, childId: childId, page: 'rules');
     setState(() {
-      _optimistic = withAppRule(before, app.packageId, rule);
+      _optimistic = withAppRule(before, app.packageId, rule, alwaysAllowed: alwaysAllowed);
       _optimisticBase = widget.ruleSet;
       _saving = true;
     });
@@ -146,7 +147,7 @@ class _ChildAppsListState extends ConsumerState<ChildAppsList> with ChildVisitGu
         container.read(apiClientProvider).raw,
         childId,
         base: undoOf ?? before,
-        change: (rules) => withAppRule(rules, app.packageId, rule),
+        change: (rules) => withAppRule(rules, app.packageId, rule, alwaysAllowed: alwaysAllowed),
         isCurrent: () => isCurrentVisit(visit),
       );
       container.invalidate(rulesProvider(childId));
@@ -180,7 +181,12 @@ class _ChildAppsListState extends ConsumerState<ChildAppsList> with ChildVisitGu
         action: undoOf == null
             ? SnackBarAction(
                 label: l10n.undo,
-                onPressed: () => _save(app, previous, undoOf: result.rules),
+                onPressed: () => _save(
+                  app,
+                  previous,
+                  undoOf: result.rules,
+                  alwaysAllowed: before.alwaysAllowedApps.contains(app.packageId),
+                ),
               )
             : null,
       ));

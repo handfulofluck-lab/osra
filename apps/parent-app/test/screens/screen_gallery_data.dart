@@ -583,6 +583,19 @@ class GalleryFamily {
         'createdAt': at(ago),
       };
 
+  /// Made up, like every message here.
+  Map<String, dynamic> get arabicMessage => {
+        ...social('soc-1', 'whatsapp', 'رقم غير معروف', 'critical', const Duration(minutes: 20)),
+        'preview': 'لا أحد يحبك، لا تأتِ إلى المدرسة غدًا',
+        'contextBefore': [
+          {'text': 'هل ستأتي إلى المباراة؟', 'direction': 'inbound'},
+          {'text': 'نعم، بعد الدرس', 'direction': 'outbound'},
+        ],
+        'contextAfter': [
+          {'text': 'لماذا تقول ذلك؟', 'direction': 'outbound'},
+        ],
+      };
+
   List<Map<String, dynamic>> get searches => [
         {
           'id': 'se-1',
@@ -669,7 +682,8 @@ class GalleryFamily {
       };
 
   /// Every answer the screens ask the server for. A case can replace single routes.
-  Map<String, FakeRoute> routes({Map<String, dynamic>? me, List<Map<String, dynamic>>? alerts}) {
+  Map<String, FakeRoute> routes(
+      {Map<String, dynamic>? me, List<Map<String, dynamic>>? alerts, List<Map<String, dynamic>>? socialEvents}) {
     final family = me ?? this.me();
     final feed = alerts ?? this.alerts;
     final apps = [
@@ -767,8 +781,11 @@ class GalleryFamily {
           },
       'GET /v1/social/events': (_) => {
             'items': [
-              social('soc-1', 'whatsapp', 'Unknown number', 'critical', const Duration(minutes: 20)),
-              social('soc-2', 'instagram', 'Class group', 'warning', const Duration(hours: 5)),
+              ...?socialEvents,
+              if (socialEvents == null) ...[
+                social('soc-1', 'whatsapp', 'Unknown number', 'critical', const Duration(minutes: 20)),
+                social('soc-2', 'instagram', 'Class group', 'warning', const Duration(hours: 5)),
+              ],
             ],
             'meta': {'total': 2},
           },

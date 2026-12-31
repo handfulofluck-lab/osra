@@ -889,9 +889,9 @@ void main() {
 
       await tester.tap(recommendedSwitch());
       await tester.pumpAndSettle();
-      expect(find.text('Disabling recommended categories reduces protection. Continue?'), findsOneWidget);
+      expect(find.text('Turn off recommended protection?'), findsOneWidget);
 
-      await tester.tap(find.text('Continue'));
+      await tester.tap(find.text('Turn off'));
       await tester.pumpAndSettle();
       expect(tester.widget<SwitchListTile>(recommendedSwitch()).value, isFalse);
       for (final c in kRecommendedCategories) {
@@ -913,8 +913,8 @@ void main() {
 
       await tester.tap(recommendedSwitch());
       await tester.pumpAndSettle();
-      expect(find.text('Disabling recommended categories reduces protection. Continue?'), findsOneWidget);
-      await tester.tap(find.text('Cancel'));
+      expect(find.text('Turn off recommended protection?'), findsOneWidget);
+      await tester.tap(find.text('Keep on'));
       await tester.pumpAndSettle();
 
       expect(tester.widget<SwitchListTile>(recommendedSwitch()).value, isTrue);

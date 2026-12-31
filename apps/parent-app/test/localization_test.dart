@@ -585,7 +585,7 @@ void main() {
       await tester.scrollUntilVisible(find.text('ساعة الإرسال'), -150, scrollable: find.byType(Scrollable).first);
       await tester.pumpAndSettle();
       expect(find.text('ساعة الإرسال'), findsOneWidget);
-      expect(find.text('18:00'), findsOneWidget);
+      expect(find.textContaining('6:00'), findsOneWidget);
       expectRtlAndNoOverflow(tester);
     });
 

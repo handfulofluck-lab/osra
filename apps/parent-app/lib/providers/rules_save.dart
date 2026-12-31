@@ -85,12 +85,25 @@ Future<({RuleSet rules, int? version})> saveRulesChange(
 bool rulesAreOlder(RuleSet rules, int? version) => (rules.rulesVersion ?? version ?? 0) < (version ?? 0);
 
 /// [rules] with [rule] as the whole rule of [packageId], or without a rule for it.
-RuleSet withAppRule(RuleSet rules, String packageId, AppRule? rule) {
+///
+/// "Always allowed" beats every rule on the child's device, so a block or a limit takes the app out of that list: the
+/// parent's last word counts. Only a parent puts apps there. The apps a device must keep open (phone, emergency) are
+/// the device's own list and never stand here. [alwaysAllowed] puts the app back, for Undo.
+RuleSet withAppRule(RuleSet rules, String packageId, AppRule? rule, {bool alwaysAllowed = false}) {
   final others = [...rules.appRules];
   final at = others.indexWhere((r) => r.packageId == packageId);
   others.removeWhere((r) => r.packageId == packageId);
   if (rule != null) others.insert(at < 0 ? others.length : at, rule);
-  return rules.copyWith(appRules: others);
+  final restricts = rule != null && rule.action != 'allow';
+  final always = rules.alwaysAllowedApps;
+  return rules.copyWith(
+    appRules: others,
+    alwaysAllowedApps: switch (always.contains(packageId)) {
+      true when restricts && !alwaysAllowed => [...always.where((id) => id != packageId)],
+      false when alwaysAllowed => [...always, packageId],
+      _ => always,
+    },
+  );
 }
 
 /// A web address without the parts that the server takes off, so what a parent typed is found in its answer.
@@ -129,7 +142,15 @@ RuleSet mergeRules({required RuleSet base, required RuleSet mine, required RuleS
     required String Function(Object? entry) id,
     required Object? Function(Object? entry) meaning,
   }) {
-    Map<String, Object?> byId(Object? list) => {for (final entry in list as List) id(entry): entry};
+    // Of two entries with one id the first counts, as on the child's device.
+    Map<String, Object?> byId(Object? list) {
+      final entries = <String, Object?>{};
+      for (final entry in list as List) {
+        entries.putIfAbsent(id(entry), () => entry);
+      }
+      return entries;
+    }
+
     final sides = [for (final (was, want, now) in lists) (was: byId(was), want: byId(want), now: byId(now))];
     Object? answer(Map<String, Object?> list, String key) => list.containsKey(key) ? meaning(list[key]) : null;
     final mine = {

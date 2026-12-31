@@ -4,6 +4,7 @@
 #
 #   tool/screen_pictures.sh                       all languages, about 4 minutes on 4 cores
 #   OSRA_SCREENS_ONLY='^settings' ...             only screens whose name matches (no pass/fail report)
+#   OSRA_SCREENS_CLOCK=24 ...                      every language with a 24-hour clock (or 12)
 #   tool/screen_pictures.sh --accept              also rewrite test/screens/known_cut_text.txt
 set -euo pipefail
 cd "$(dirname "$0")/.."

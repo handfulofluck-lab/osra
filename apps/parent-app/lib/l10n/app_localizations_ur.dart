@@ -1432,8 +1432,18 @@ class AppLocalizationsUr extends AppLocalizations {
       'تمام 13 تجویز کردہ زمرے بلاک کریں';
 
   @override
-  String get disablingRecommended =>
-      'تجویز کردہ زمروں کو بند کرنے سے تحفظ کم ہو جاتا ہے۔ کیا آپ جاری رکھنا چاہتے ہیں؟';
+  String get recommendedOffTitle => 'تجویز کردہ تحفظ بند کریں؟';
+
+  @override
+  String recommendedOffBody(int count) {
+    return 'OSRA تمام $count تجویز کردہ زمروں کو بلاک کرنا بند کر دے گا۔ آپ اب بھی انہیں ایک ایک کر کے بلاک کر سکتے ہیں۔';
+  }
+
+  @override
+  String get recommendedOffKeep => 'آن رکھیں';
+
+  @override
+  String get recommendedOffAction => 'بند کریں';
 
   @override
   String get blockedCategories => 'بلاک شدہ زمرے';
@@ -2706,7 +2716,7 @@ class AppLocalizationsUr extends AppLocalizations {
 
   @override
   String consentStatusSubtitle(String childName) {
-    return '$childName کے لیے سرور پر کیا ریکارڈ موجود ہے۔';
+    return '$childName کے لیے رضامندی۔';
   }
 
   @override

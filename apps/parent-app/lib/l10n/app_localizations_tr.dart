@@ -1430,8 +1430,18 @@ class AppLocalizationsTr extends AppLocalizations {
       'Önerilen 13 kategorinin tümünü engelle';
 
   @override
-  String get disablingRecommended =>
-      'Önerilen kategorileri devre dışı bırakmak korumayı azaltır. Devam edilsin mi?';
+  String get recommendedOffTitle => 'Önerilen koruma kapatılsın mı?';
+
+  @override
+  String recommendedOffBody(int count) {
+    return 'OSRA, önerilen $count kategorinin tümünü engellemeyi bırakacak. Kategorileri yine tek tek engelleyebilirsiniz.';
+  }
+
+  @override
+  String get recommendedOffKeep => 'Açık kalsın';
+
+  @override
+  String get recommendedOffAction => 'Kapat';
 
   @override
   String get blockedCategories => 'Engellenen kategoriler';
@@ -2690,7 +2700,7 @@ class AppLocalizationsTr extends AppLocalizations {
 
   @override
   String consentStatusSubtitle(String childName) {
-    return 'Sunucuda $childName için kayıtlı bilgiler.';
+    return '$childName için verilen onay.';
   }
 
   @override

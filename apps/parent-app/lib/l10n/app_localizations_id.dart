@@ -1433,8 +1433,18 @@ class AppLocalizationsId extends AppLocalizations {
       'Blokir semua 13 kategori yang disarankan';
 
   @override
-  String get disablingRecommended =>
-      'Menonaktifkan kategori yang disarankan akan mengurangi perlindungan. Lanjutkan?';
+  String get recommendedOffTitle => 'Nonaktifkan perlindungan yang disarankan?';
+
+  @override
+  String recommendedOffBody(int count) {
+    return 'OSRA akan berhenti memblokir semua $count kategori yang disarankan. Anda tetap dapat memblokirnya satu per satu.';
+  }
+
+  @override
+  String get recommendedOffKeep => 'Tetap aktifkan';
+
+  @override
+  String get recommendedOffAction => 'Nonaktifkan';
 
   @override
   String get blockedCategories => 'Kategori diblokir';
@@ -2698,7 +2708,7 @@ class AppLocalizationsId extends AppLocalizations {
 
   @override
   String consentStatusSubtitle(String childName) {
-    return 'Data yang tercatat di server untuk $childName.';
+    return 'Persetujuan untuk $childName.';
   }
 
   @override

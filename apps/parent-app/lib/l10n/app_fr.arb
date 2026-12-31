@@ -767,7 +767,10 @@
   "weekdaySun": "Dim",
   "recommendedProtection": "Protection recommandée",
   "recommendedProtectionSubtitle": "Bloquer les 13 catégories recommandées",
-  "disablingRecommended": "La désactivation des catégories recommandées réduit la protection. Continuer?",
+  "recommendedOffTitle": "Désactiver la protection recommandée ?",
+  "recommendedOffBody": "OSRA ne bloquera plus les {count} catégories recommandées. Vous pourrez toujours les bloquer une par une.",
+  "recommendedOffKeep": "Garder activée",
+  "recommendedOffAction": "Désactiver",
   "blockedCategories": "Catégories bloquées",
   "categoryPornography": "Pornographie",
   "categoryGambling": "Jeux d’argent",
@@ -1445,7 +1448,7 @@
   },
   "onboardingPairNow": "Associer maintenant",
   "consentRecordSummary": "Méthode, dates et retrait",
-  "consentStatusSubtitle": "Ce que le serveur a enregistré pour {childName}.",
+  "consentStatusSubtitle": "Consentement pour {childName}.",
   "@consentStatusSubtitle": {
     "placeholders": {
       "childName": {

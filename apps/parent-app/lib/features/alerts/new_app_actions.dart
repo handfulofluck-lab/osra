@@ -22,6 +22,7 @@ bool isNewAppAlert(Alert alert) =>
 String _packageId(Alert alert) => alert.metadata['packageId']?.toString().trim() ?? '';
 
 bool _isBlocked(RuleSet rules, String packageId) =>
+    !rules.alwaysAllowedApps.contains(packageId) &&
     rules.appRules.any((rule) => rule.packageId == packageId && rule.action == 'block');
 
 /// "Block this app", or the line that says it is blocked.

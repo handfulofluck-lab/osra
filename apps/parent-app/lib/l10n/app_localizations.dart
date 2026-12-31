@@ -2478,11 +2478,29 @@ abstract class AppLocalizations {
   /// **'Block all 13 recommended categories'**
   String get recommendedProtectionSubtitle;
 
-  /// No description provided for @disablingRecommended.
+  /// No description provided for @recommendedOffTitle.
   ///
   /// In en, this message translates to:
-  /// **'Disabling recommended categories reduces protection. Continue?'**
-  String get disablingRecommended;
+  /// **'Turn off recommended protection?'**
+  String get recommendedOffTitle;
+
+  /// No description provided for @recommendedOffBody.
+  ///
+  /// In en, this message translates to:
+  /// **'OSRA will stop blocking all {count} recommended categories. You can still block them one by one.'**
+  String recommendedOffBody(int count);
+
+  /// No description provided for @recommendedOffKeep.
+  ///
+  /// In en, this message translates to:
+  /// **'Keep on'**
+  String get recommendedOffKeep;
+
+  /// No description provided for @recommendedOffAction.
+  ///
+  /// In en, this message translates to:
+  /// **'Turn off'**
+  String get recommendedOffAction;
 
   /// No description provided for @blockedCategories.
   ///
@@ -4449,7 +4467,7 @@ abstract class AppLocalizations {
   /// No description provided for @consentStatusSubtitle.
   ///
   /// In en, this message translates to:
-  /// **'What the server has on record for {childName}.'**
+  /// **'Consent for {childName}.'**
   String consentStatusSubtitle(String childName);
 
   /// No description provided for @consentStateActive.

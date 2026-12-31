@@ -316,6 +316,28 @@ void main() {
     expect(block, findsNothing);
   });
 
+  testWidgets('a blocked app that is always allowed is open, so Block is offered and takes it off that list',
+      (tester) async {
+    const id = 'org.telegram.messenger';
+    var saved = {
+      ...rules([
+        {'packageId': id, 'appName': 'Telegram', 'action': 'block'},
+      ]),
+      'alwaysAllowedApps': [id],
+    };
+    final api = FakeApiClient({
+      ...standardRoutes(alerts: [newApp('install_request')]),
+      'GET /v1/rules/child-1': (_) => saved,
+      'PATCH /v1/rules/child-1': (request) => saved = savedRules(saved, Map<String, dynamic>.from(request.body)),
+    });
+    await pump(tester, AlertDetailScreen(alertId: 'n1', initialAlert: Alert.fromJson(newApp('install_request'))), api);
+    expect(blocked, findsNothing);
+    await tester.tap(block);
+    await settle(tester);
+    expect(saved['alwaysAllowedApps'], isEmpty);
+    expect(blocked, findsOneWidget);
+  });
+
   testWidgets('a refused block says so and leaves the button', (tester) async {
     final api = FakeApiClient({
       ...standardRoutes(alerts: [newApp('install_request')]),

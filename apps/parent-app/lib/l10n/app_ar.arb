@@ -400,7 +400,10 @@
   "weekdaySun": "الأحد",
   "recommendedProtection": "الحماية الموصى بها",
   "recommendedProtectionSubtitle": "حظر جميع الفئات الـ13 الموصى بها",
-  "disablingRecommended": "تعطيل الفئات الموصى بها يقلّل الحماية. هل تريد المتابعة؟",
+  "recommendedOffTitle": "هل تريد إيقاف الحماية الموصى بها؟",
+  "recommendedOffBody": "سيتوقف تطبيق أسرة عن حظر جميع الفئات الـ{count} الموصى بها. لا يزال بإمكانك حظر كل فئة على حدة.",
+  "recommendedOffKeep": "إبقاؤها مفعّلة",
+  "recommendedOffAction": "إيقاف",
   "blockedCategories": "الفئات المحظورة",
   "categoryPornography": "الإباحية",
   "categoryGambling": "المقامرة",
@@ -800,7 +803,7 @@
   },
   "onboardingPairNow": "أقرن الآن",
   "consentRecordSummary": "الطريقة والتواريخ وسحب الموافقة",
-  "consentStatusSubtitle": "ما هو مسجّل حاليًا لدى خدمة أسرة بشأن {childName}.",
+  "consentStatusSubtitle": "الموافقة بشأن {childName}.",
   "@consentStatusSubtitle": {
     "placeholders": {
       "childName": {

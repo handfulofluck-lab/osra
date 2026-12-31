@@ -16,7 +16,7 @@ import '../../providers/family_provider.dart';
 import '../../providers/onboarding_provider.dart';
 import '../../theme/app_tokens.dart';
 import '../../widgets/layout_helpers.dart';
-import '../rules/rules_editor_screen.dart' show formatTime, kNoLimitMinutes, parseTime;
+import '../rules/rules_editor_screen.dart' show displayTimeOnPhoneClock, formatTime, kNoLimitMinutes, parseTime;
 import '../rules/screen_time_today.dart';
 import 'setup_way_home.dart';
 
@@ -30,6 +30,8 @@ import 'setup_way_home.dart';
 
 /// The limit a switched-on "Daily screen time" row starts from when the stored one is "no limit".
 const int kSetupRoutineDefaultLimitMinutes = 180;
+
+const _noon = TimeOfDay(hour: 12, minute: 0);
 
 String _setupRoutineCardKey(String childId) => 'setup_routine_card:$childId';
 
@@ -403,12 +405,13 @@ class _SetupRoutineScreenState extends ConsumerState<SetupRoutineScreen> {
             child: LabelValueRow(
               key: ValueKey(keyName),
               label: label,
-              value: value,
+              // Shown in the phone's clock (#1613), stored as the `HH:mm` the server keeps.
+              value: displayTimeOnPhoneClock(context, parseTime(value, _noon)),
               labelStyle: theme.textTheme.bodyLarge,
               onValueTap: _busy
                   ? null
                   : () async {
-                      final t = await _pick(parseTime(value, const TimeOfDay(hour: 12, minute: 0)));
+                      final t = await _pick(parseTime(value, _noon));
                       if (t != null && mounted) onPicked(formatTime(t));
                     },
             ),

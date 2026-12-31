@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import '../../api/models.dart';
 import '../../l10n/l10n.dart';
 import '../../theme/app_tokens.dart';
+import '../../widgets/layout_helpers.dart';
 import '../../widgets/fitting_text.dart';
 
 /// The one-time display of a recovery-code batch (ADR-0023).
@@ -49,18 +50,19 @@ class _RecoveryCodesScreenState extends State<RecoveryCodesScreen> {
       context: context,
       builder: (ctx) => AlertDialog(
         scrollable: true,
-        title: Text(l10n.mfaCodesLeaveTitle),
+        title: FittingDialogTitle(l10n.mfaCodesLeaveTitle),
         content: Text(l10n.mfaCodesLeaveBody),
         actions: [
           TextButton(
-            key: const ValueKey('recoveryCodesStay'),
-            onPressed: () => Navigator.of(ctx).pop(false),
-            child: Text(l10n.mfaCodesStay),
-          ),
-          FilledButton(
             key: const ValueKey('recoveryCodesLeave'),
             onPressed: () => Navigator.of(ctx).pop(true),
             child: Text(l10n.mfaCodesLeave),
+          ),
+          FilledButton(
+            key: const ValueKey('recoveryCodesStay'),
+            autofocus: true,
+            onPressed: () => Navigator.of(ctx).pop(false),
+            child: Text(l10n.mfaCodesStay),
           ),
         ],
       ),

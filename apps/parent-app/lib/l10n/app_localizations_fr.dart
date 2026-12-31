@@ -1445,8 +1445,18 @@ class AppLocalizationsFr extends AppLocalizations {
       'Bloquer les 13 catégories recommandées';
 
   @override
-  String get disablingRecommended =>
-      'La désactivation des catégories recommandées réduit la protection. Continuer?';
+  String get recommendedOffTitle => 'Désactiver la protection recommandée ?';
+
+  @override
+  String recommendedOffBody(int count) {
+    return 'OSRA ne bloquera plus les $count catégories recommandées. Vous pourrez toujours les bloquer une par une.';
+  }
+
+  @override
+  String get recommendedOffKeep => 'Garder activée';
+
+  @override
+  String get recommendedOffAction => 'Désactiver';
 
   @override
   String get blockedCategories => 'Catégories bloquées';
@@ -2720,7 +2730,7 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String consentStatusSubtitle(String childName) {
-    return 'Ce que le serveur a enregistré pour $childName.';
+    return 'Consentement pour $childName.';
   }
 
   @override
