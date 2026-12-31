@@ -29,6 +29,7 @@ import {
   withoutParentRemovedAdmin,
   type SetupDevice,
 } from "./deviceSetup.js";
+import { isPaused } from "./servicePause.js";
 
 export interface SetupTransitionDevice extends SetupDevice {
   id: string;
@@ -408,6 +409,8 @@ export async function alertMissingPermissionsFromReport(
     device.protectionRemovedAt,
   ));
   if (!device.setupCompletedAt || !device.child?.familyId) return;
+  // #2024: said again by the first report after the pause.
+  if (await isPaused({ familyId: device.child.familyId })) return;
   if (!missing.length) {
     // Nothing is missing: only a notice or an act that still lists a permission the phone has again needs the lock.
     // This runs on every report, so a write that failed is made up by the next one.

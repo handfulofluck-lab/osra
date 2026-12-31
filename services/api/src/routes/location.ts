@@ -15,6 +15,8 @@ import { storeOneUploadAtATime, withoutStoredPings } from "../lib/repeatedUpload
 import { CONSENT_PERIOD_ENDED, CONSENT_PERIOD_MAX_CHARS, fromEndedPeriod, loadConsentPeriod } from "../lib/consentPeriod.js";
 import { deviceVerdict } from "../lib/deviceRevocation.js";
 import { isTransientDbError } from "../lib/errorHandler.js";
+import { touchLastSeen } from "../lib/pollCadence.js";
+import { isPaused } from "../lib/servicePause.js";
 
 const SinglePingItemSchema = z.object({
   childId: z.string().min(1).optional(),
@@ -377,6 +379,17 @@ export async function locationRoutes(app: FastifyInstance) {
     const ended = uploaded - pingsList.length;
     const refusal = ended > 0 ? { refused: ended, refusedReasons: { [CONSENT_PERIOD_ENDED]: ended } } : {};
 
+    const sosPhone = { familyId: child.familyId, childId: effectiveChildId, deviceId: effectiveDeviceId };
+    // #2024: during a pause the check-in counts and the places are dropped. Only an SOS that is still open gets its
+    // fresh place (#2027), on the alert alone: the phone sends it with the SOS as its last known one, maybe hours old.
+    if (await isPaused({ familyId: child.familyId })) {
+      await touchLastSeen({ id: effectiveDeviceId }, new Date(), { markOnline: false });
+      await refreshOpenSosLocation(sosPhone, pingsList.map((p) => ({
+        lat: p.lat, lng: p.lng, accuracyM: p.accuracyM, timestamp: p.timestamp ? new Date(p.timestamp) : receivedAt,
+      })));
+      return reply.code(201).send({ ping: null, pings: [], count: 0 });
+    }
+
     let createdPings: LocationPing[];
     let announcements: Array<() => Promise<void>>;
     try {
@@ -454,10 +467,7 @@ export async function locationRoutes(app: FastifyInstance) {
     }).catch(() => undefined);
 
     // #2027: the phone sends a fresh position right after an SOS; put it on the open alert.
-    await refreshOpenSosLocation(
-      { familyId: child.familyId, childId: effectiveChildId, deviceId: effectiveDeviceId },
-      freshest,
-    );
+    await refreshOpenSosLocation(sosPhone, createdPings);
 
     return reply.code(201).send({ ping: last, pings: createdPings, count: createdPings.length, ...refusal });
   });
