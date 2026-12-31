@@ -9,6 +9,8 @@ final class PinReturnTests: XCTestCase {
     private var schedules: [String: DateInterval] = [:]
     private var refusesSchedule = false
     private var refusedSchedule: String?
+    /// Apple doesn't say whether a refused schedule leaves the old one with that name.
+    private var refusalDropsTheOldOne = false
     private var refusesShield = false
     private var refusedShield: ShieldSet?
     private var refusesFreshEnd = false
@@ -43,7 +45,10 @@ final class PinReturnTests: XCTestCase {
             return true
         }
         platform.schedule = { [unowned self] name, from, to in
-            guard !refusesSchedule, name != refusedSchedule else { return false }
+            guard !refusesSchedule, name != refusedSchedule else {
+                if refusalDropsTheOldOne { schedules[name] = nil }
+                return false
+            }
             schedules[name] = DateInterval(start: from, end: to)
             return true
         }
@@ -200,29 +205,148 @@ final class PinReturnTests: XCTestCase {
         XCTAssertNil(PinReturn.load())
     }
 
-    /// Mutant: stop the refused schedules only -> the first return is gone with them, because the names are the same.
+    /// Mutant: give both choices the same schedules -> the refused one takes the first return with it.
     func testASecondChoiceThatIsRefusedKeepsTheFirstReturn() async {
+        for refused in [nil, "osraReturn2.osraLock", "osraReturn2.bedtime.bedtime"] {
+            lock(until: at(6, 12))
+            await open(15, at: at(5, 21, 20))
+            shielded[bedtime] = .apps
+            refusesSchedule = refused == nil
+            refusedSchedule = refused
+            let second = await secondChoice(60, at: at(5, 21, 30), clock(10))
+            XCTAssertEqual(second, .refused)
+            XCTAssertEqual(PinReturn.load()?.id, id)
+            XCTAssertEqual(schedules, ["osraReturn.osraLock": DateInterval(start: at(5, 21, 35), end: at(6, 12))])
+            XCTAssertNil(shielded["osraLock"], "still open for the first choice")
+            check(at(5, 21, 35), clock(15))
+            XCTAssertNotNil(shielded["osraLock"])
+            XCTAssertEqual(PinReports.load().compactMap(\.locked), [true])
+            check(at(6, 12), clock(880))
+            XCTAssertNil(shielded["osraLock"])
+            refusesSchedule = false
+            refusedSchedule = nil
+            shielded = [:]
+            PinReturn.clear()
+            PinReports.clear()
+        }
+    }
+
+    private func secondChoice(_ minutes: Int, at now: Date, _ clock: SosClock) async -> PinUnlock.Result {
+        await PinUnlock.unlock(for: minutes, id: UUID(), shield: shield, now: now, clock: clock, calendar: calendar)
+    }
+
+    /// Codex on #2084. Mutant: give both choices the same schedules -> a shield that is back stays on with nothing that
+    /// ends it. No check runs here before the ends are read.
+    func testARefusedChoiceLeavesEveryShieldThatIsBackItsEnd() async {
+        let stores = [ShieldSet.lock, .internet]
+        let refusals: [(on: [ShieldSet], refused: String?)] = [
+            ([.lock], nil), ([.internet], nil), (stores, nil),
+            (stores, "osraReturn2.osraLock"), (stores, "osraReturn2.osraPauseInternet")]
+        for (on, refused) in refusals {
+            let name = "\(on.map(\.rawValue)), refused \(refused ?? "all")"
+            for set in on {
+                shielded[set.rawValue] = [.apps, .websites]
+                ends[set] = at(6, 12)
+            }
+            await open(15, at: at(5, 16))
+            check(at(5, 16, 15), clock(15))
+            let (before, shields, record) = (schedules, shielded, PinReturn.load())
+            XCTAssertEqual(Set(before.keys), Set(on.map { "osraReturn.\($0.rawValue)" }), name)
+            refusesSchedule = refused == nil
+            refusedSchedule = refused
+            refusalDropsTheOldOne = true
+            let second = await secondChoice(60, at: at(5, 17), clock(60))
+            XCTAssertEqual(second, .refused, name)
+            XCTAssertEqual(schedules, before, name)
+            XCTAssertEqual(shielded, shields, name)
+            XCTAssertEqual(PinReturn.load(), record, name)
+            refusesSchedule = false
+            refusedSchedule = nil
+            shielded = [:]
+            PinReturn.clear()
+        }
+    }
+
+    /// Mutant: don't look at the ends -> with no schedule at iOS a shield stays on for good.
+    func testAShieldThatIsBackIsLiftedWhenIOSTakesNoEndForIt() async {
+        for viaChoice in [false, true] {
+            lock(until: at(6, 12))
+            shielded["osraPauseInternet"] = [.apps, .websites]
+            ends[.internet] = at(6, 12)
+            await open(15, at: at(5, 16))
+            check(at(5, 16, 15), clock(15))
+            schedules["osraReturn.osraLock"] = nil
+            check(at(5, 16, 20), clock(20))
+            XCTAssertEqual(schedules["osraReturn.osraLock"]?.end, at(6, 12), "made again")
+            schedules["osraReturn.osraLock"] = nil
+            refusesSchedule = true
+            if viaChoice {
+                let second = await secondChoice(60, at: at(5, 17), clock(60))
+                XCTAssertEqual(second, .refused)
+            } else {
+                check(at(5, 17), clock(60))
+            }
+            XCTAssertEqual(Array(shielded.keys), ["osraPauseInternet"])
+            XCTAssertEqual(PinReturn.load()?.items.map(\.name), ["osraPauseInternet"])
+            refusesSchedule = false
+            shielded = [:]
+            PinReturn.clear()
+        }
+    }
+
+    /// Mutant: lock without looking at the end -> locked, and nothing that ends it.
+    func testNothingComesBackWithoutAnEnd() async {
         lock(until: at(6, 12))
-        await open(15, at: at(5, 21, 20))
-        shielded[bedtime] = .apps
-        refusedSchedule = "osraReturn.bedtime.bedtime"
-        let second = await PinUnlock.unlock(for: 60, id: UUID(), shield: shield, now: at(5, 21, 30), clock: clock(10),
-                                            calendar: calendar)
-        XCTAssertEqual(second, .refused)
-        XCTAssertEqual(PinReturn.load()?.minutes, 15)
-        XCTAssertEqual(schedules, ["osraReturn.osraLock": DateInterval(start: at(5, 21, 35), end: at(6, 12))])
-        XCTAssertNil(shielded["osraLock"])
-        // Not even the first one is taken again: locked at once, and the Lock keeps its end.
+        await open(15, at: at(5, 16))
+        schedules = [:]
         refusesSchedule = true
-        let third = await PinUnlock.unlock(for: 60, id: UUID(), shield: shield, now: at(5, 21, 31), clock: clock(11),
-                                           calendar: calendar)
-        XCTAssertEqual(third, .refused)
-        XCTAssertNotNil(shielded["osraLock"])
-        XCTAssertEqual(PinReports.load().compactMap(\.locked), [true])
-        check(at(6, 11, 59), clock(870))
-        XCTAssertNotNil(shielded["osraLock"])
-        check(at(6, 12), clock(871))
+        check(at(5, 16, 15), clock(15))
         XCTAssertNil(shielded["osraLock"])
+        XCTAssertEqual(PinReports.load().compactMap(\.locked), [], "never told as locked while open")
+        // As soon as iOS takes the schedule, the Lock is back with its old end.
+        refusesSchedule = false
+        check(at(5, 16, 16), clock(16))
+        XCTAssertNotNil(shielded["osraLock"])
+        XCTAssertEqual(schedules["osraReturn.osraLock"]?.end, at(6, 12))
+        XCTAssertEqual(PinReports.load().compactMap(\.locked), [true])
+    }
+
+    /// Mutant: only skip a Lock whose end has passed -> it stays on when the app stopped before the phone opened.
+    func testALockThatNeverOpenedStillEnds() {
+        lock(until: at(6, 12))
+        XCTAssertTrue(PinReturn.prepare(id: id, minutes: 15, now: at(5, 16), clock: tap, calendar: calendar))
+        schedules = [:]
+        check(at(6, 12, 1), clock(1201))
+        XCTAssertNil(shielded["osraLock"])
+        XCTAssertNil(PinReturn.load())
+        XCTAssertEqual(PinReports.load().compactMap(\.locked), [false])
+    }
+
+    /// Mutants: leave the schedules of the choice before, or listen to them -> the Lock is back after 15 minutes
+    /// instead of an hour.
+    func testASecondChoiceReplacesTheFirst() async {
+        lock(until: at(6, 20))
+        shielded[bedtime] = .apps
+        await open(15, at: at(6, 6))
+        XCTAssertEqual(schedules.count, 2)
+        let second = await secondChoice(60, at: at(6, 6, 10), clock(10))
+        XCTAssertEqual(second, .open)
+        XCTAssertEqual(schedules, ["osraReturn2.osraLock": DateInterval(start: at(6, 7, 10), end: at(6, 20))])
+        // iOS may still report the stopped one.
+        for name in ["osraReturn.osraLock", "osraReturn.bedtime.bedtime"] {
+            XCTAssertTrue(PinReturn.intervalStarted(name, now: at(6, 6, 15), clock: clock(15), calendar: calendar))
+            XCTAssertTrue(PinReturn.intervalEnded(name, now: at(6, 6, 15), clock: clock(15), calendar: calendar))
+        }
+        XCTAssertNil(shielded["osraLock"])
+        XCTAssertTrue(PinReturn.intervalStarted("osraReturn2.osraLock", now: at(6, 7, 10), clock: clock(70), calendar: calendar))
+        XCTAssertNotNil(shielded["osraLock"])
+        XCTAssertTrue(PinReturn.intervalEnded("osraReturn.osraLock", now: at(6, 7, 11), clock: clock(71), calendar: calendar))
+        XCTAssertNotNil(shielded["osraLock"])
+        XCTAssertEqual(Array(schedules.keys), ["osraReturn2.osraLock"])
+        // The third one takes the first names again.
+        let third = await secondChoice(15, at: at(6, 8), clock(120))
+        XCTAssertEqual(third, .open)
+        XCTAssertEqual(schedules, ["osraReturn.osraLock": DateInterval(start: at(6, 8, 15), end: at(6, 20))])
     }
 
     /// Mutant: skip whatever runs -> the next rule sync opens the single apps too.
@@ -322,7 +446,9 @@ final class PinReturnTests: XCTestCase {
                 XCTAssertEqual(shielded["osraLock"] != nil, lockIsBack, name)
                 XCTAssertNotNil(shielded["osraPauseInternet"], name)
                 refusedShield = nil
+                refusesSchedule = true // the one it has must stay
                 await drain(type)
+                refusesSchedule = false
                 let isLocked = ["lock", "pause"].contains(type)
                 XCTAssertEqual(shielded["osraLock"] != nil, isLocked, name)
                 XCTAssertEqual(PinReturn.load()?.items.map(\.name), ["osraPauseInternet"], name)
@@ -611,7 +737,7 @@ final class PinReturnTests: XCTestCase {
         shielded[bedtime] = .apps
         await open(15, at: at(5, 21, 40))
         XCTAssertEqual(PinReturn.load()?.items.map(\.name), ["osraLock", bedtime])
-        XCTAssertEqual(schedules["osraReturn.osraLock"], DateInterval(start: at(5, 21, 55), end: at(6, 12)))
+        XCTAssertEqual(schedules["osraReturn2.osraLock"], DateInterval(start: at(5, 21, 55), end: at(6, 12)))
     }
 
     /// Mutant: read the end from the first schedule, which is gone -> no time is offered after a return.
@@ -622,7 +748,7 @@ final class PinReturnTests: XCTestCase {
         ends = [:]
         XCTAssertEqual(PinReturn.choices(now: at(5, 17), calendar: calendar), [.quarterHour, .hour, .untilLocked])
         await open(15, at: at(5, 17))
-        XCTAssertEqual(schedules["osraReturn.osraLock"], DateInterval(start: at(5, 17, 15), end: at(6, 12)))
+        XCTAssertEqual(schedules["osraReturn2.osraLock"], DateInterval(start: at(5, 17, 15), end: at(6, 12)))
     }
 
     /// Mutant: keep it -> a Lock of the old family closes the phone of the new one.

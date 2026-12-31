@@ -41,6 +41,10 @@ enum PinReturn {
         var items: [Item]
         /// The time is over. What came back stays listed until it ends or a parent ends it.
         var isOver = false
+        /// Each choice has schedules of its own, so one that iOS refuses changes nothing for the one before.
+        var isSecond = false
+
+        func activity(_ name: String) -> String { PinReturn.prefixes[isSecond ? 1 : 0] + name }
     }
 
     /// What reaches Screen Time. The package tests replace it.
@@ -117,12 +121,14 @@ enum PinReturn {
 
     /// Apple refuses an interval shorter than this.
     static let shortestInterval: TimeInterval = 15 * 60
-    private static let prefix = "osraReturn."
+    private static let prefixes = ["osraReturn.", "osraReturn2."]
     private static let key = "pin.return"
     private static let logger = Logger(subsystem: "com.osratech.child", category: "PinReturn")
     private static var defaults: UserDefaults? { UserDefaults(suiteName: AgentIdentityStore.suiteName) }
     private static var allSchedules: [String] {
-        (ShieldSet.allCases.map(\.rawValue) + [PinUnlock.bedtimeStore, routines]).map { prefix + $0 }
+        prefixes.flatMap { prefix in
+            (ShieldSet.allCases.map(\.rawValue) + [PinUnlock.bedtimeStore, routines]).map { prefix + $0 }
+        }
     }
 
     // MARK: - The parent's choice
@@ -167,36 +173,37 @@ enum PinReturn {
     static func prepare(id: UUID, minutes: Int, now: Date, clock: SosClock?, calendar: Calendar) -> Bool {
         guard let items = items(for: minutes, now: now, calendar: calendar) else { return false }
         let earlier = defaults?.data(forKey: key)
-        let opening = Opening(id: id, clock: clock, minutes: minutes, items: items)
+        let first = load()
+        // One that nobody can read is for `check`: its schedules may be the only end of a shield.
+        guard earlier == nil || first != nil else { return false }
+        let opening = Opening(id: id, clock: clock, minutes: minutes, items: items, isSecond: first?.isSecond == false)
         save(opening)
         let back = now.addingTimeInterval(TimeInterval(minutes * 60))
         let isReady = load() == opening && items.allSatisfy {
-            platform.schedule(prefix + $0.name, back, max($0.end, back.addingTimeInterval(shortestInterval)))
+            platform.schedule(opening.activity($0.name), back, max($0.end, back.addingTimeInterval(shortestInterval)))
         }
-        if !isReady {
-            platform.unschedule(items.map { prefix + $0.name })
+        let own = items.map { opening.activity($0.name) }
+        guard isReady else {
+            platform.unschedule(own)
             defaults?.set(earlier, forKey: key)
-            scheduleAgain(now: now, clock: clock, calendar: calendar)
+            liftWithoutEnd(now: now)
+            return false
         }
-        return isReady
+        platform.unschedule(allSchedules.filter { !own.contains($0) })
+        return true
     }
 
-    /// After a second choice that iOS refused: its schedules had replaced those of the first one. Without them nothing
-    /// would bring the Lock back while OSRA Kids is closed, so then it comes back at once.
-    private static func scheduleAgain(now: Date, clock: SosClock?, calendar: Calendar) {
-        guard let opening = load() else { return }
-        var left: TimeInterval = 0
-        if !opening.isOver, let start = opening.clock, let waited = clock?.waitedMs(since: start) {
-            left = TimeInterval(opening.minutes * 60) - TimeInterval(waited) / 1000
+    /// The one rule for every shield that is back: iOS knows its end, or it is lifted.
+    private static func liftWithoutEnd(now: Date) {
+        guard var opening = load() else { return }
+        for item in opening.items where item.isBack {
+            guard let set = ShieldSet(rawValue: item.name),
+                  !isScheduled(opening.activity(item.name), until: item.end, now: now) else { continue }
+            logger.error("a shield without an end is lifted")
+            platform.clear(set)
+            opening.items.removeAll { $0 == item }
         }
-        let back = now.addingTimeInterval(left)
-        let isReady = opening.items.allSatisfy { item in
-            // What is back already needs its end only, and the interval may have begun in the past.
-            item.isBack
-                ? platform.schedule(prefix + item.name, min(now, item.end.addingTimeInterval(-shortestInterval)), item.end)
-                : platform.schedule(prefix + item.name, back, max(item.end, back.addingTimeInterval(shortestInterval)))
-        }
-        if !opening.isOver, !isReady || left <= 0 { lockAgain(now: now, clock: clock, calendar: calendar) }
+        opening.items.isEmpty && opening.isOver ? clear() : save(opening)
     }
 
     /// True while the PIN keeps this store open for a time.
@@ -214,7 +221,7 @@ enum PinReturn {
             return
         }
         endLocks(now: now)
-        guard !opening.isOver else { return }
+        guard !opening.isOver else { return liftWithoutEnd(now: now) }
         // No value after a restart or a changed date, which look the same here. Both end the time.
         if let start = opening.clock, let waited = clock?.waitedMs(since: start), waited < Int64(opening.minutes) * 60_000 {
             return
@@ -234,13 +241,20 @@ enum PinReturn {
     }
 
     private static func lockAgain(now: Date, clock: SosClock?, calendar: Calendar) {
+        liftWithoutEnd(now: now)
         guard var opening = load(), !opening.isOver else { return }
         var refused = false
         for index in opening.items.indices where !opening.items[index].isBack {
             let item = opening.items[index]
             if let set = ShieldSet(rawValue: item.name) {
-                guard item.end > now else { continue }
-                if platform.shield(set, item.allWeb) { opening.items[index].isBack = true } else { refused = true }
+                guard item.end > now else {
+                    // Still on when the app stopped before the phone opened.
+                    platform.clear(set)
+                    continue
+                }
+                // Never without an end that iOS knows.
+                let isBack = isScheduled(opening.activity(item.name), until: item.end, now: now) && platform.shield(set, item.allWeb)
+                if isBack { opening.items[index].isBack = true } else { refused = true }
             } else if let isBack = startAgain(item.name, now: now, calendar: calendar) {
                 if isBack { opening.items[index].isBack = true } else { refused = true }
             }
@@ -272,16 +286,22 @@ enum PinReturn {
 
     // MARK: - The monitor extension
 
+    /// Nil when the activity is not one of ours.
+    private static func storeName(of activity: String) -> String? {
+        prefixes.first(where: activity.hasPrefix).map { String(activity.dropFirst($0.count)) }
+    }
+
     /// True when the activity is one of ours. iOS says the time has come, so nothing is measured again: a time zone
     /// that changed can only make it earlier.
     static func intervalStarted(_ activity: String, now: Date = Date(), clock: SosClock? = .now(),
                                 calendar: Calendar = .current) -> Bool {
-        guard activity.hasPrefix(prefix) else {
+        let name = storeName(of: activity)
+        if let name, load()?.activity(name) == activity {
+            lockAgain(now: now, clock: clock, calendar: calendar)
+        } else {
             check(now: now, clock: clock, calendar: calendar)
-            return false
         }
-        if load() != nil { lockAgain(now: now, clock: clock, calendar: calendar) }
-        return true
+        return name != nil
     }
 
     /// The end of a Lock that came back. iOS may also call this for a schedule that was stopped or replaced: then nothing
@@ -289,9 +309,8 @@ enum PinReturn {
     static func intervalEnded(_ activity: String, now: Date = Date(), clock: SosClock? = .now(),
                               calendar: Calendar = .current) -> Bool {
         check(now: now, clock: clock, calendar: calendar)
-        guard activity.hasPrefix(prefix) else { return false }
-        let name = String(activity.dropFirst(prefix.count))
-        if var opening = load(), let set = ShieldSet(rawValue: name),
+        guard let name = storeName(of: activity) else { return false }
+        if var opening = load(), opening.activity(name) == activity, let set = ShieldSet(rawValue: name),
            let item = opening.items.first(where: { $0.name == name && $0.isBack }) {
             // Too early: the shield stays, but only with a schedule that ends it.
             if item.end.timeIntervalSince(now) > 60, isScheduled(activity, until: item.end, now: now) { return true }
@@ -315,19 +334,19 @@ enum PinReturn {
     static func parentUnlocked(now: Date = Date(), calendar: Calendar = .current) {
         if awaits(PinUnlock.bedtimeStore) { RuleStore.skipBedtime(from: now, calendar: calendar) }
         if awaits(routines) { RoutineSkip.begin(from: now) }
-        endOpening()
+        endOpening(now: now)
     }
 
     /// A new Lock or Pause: the open time is over, so a bedtime or routine the PIN ended is back too.
     static func parentLocked(now: Date = Date(), calendar: Calendar = .current) {
         let windows = [PinUnlock.bedtimeStore, routines].filter(awaits)
-        endOpening()
+        endOpening(now: now)
         for name in windows { _ = startAgain(name, now: now, calendar: calendar) }
     }
 
     /// A command for the Lock ends the open time. A paused internet that is on is not the Lock's: what is listed here is
     /// its only way out, because the PIN stopped its first 24 hours.
-    private static func endOpening() {
+    private static func endOpening(now: Date) {
         let name = ShieldSet.internet.rawValue
         guard var opening = load() else {
             if defaults?.object(forKey: key) != nil { clearUnreadable() }
@@ -341,7 +360,8 @@ enum PinReturn {
         opening.items = [item]
         opening.isOver = true
         save(opening)
-        platform.unschedule(allSchedules.filter { $0 != prefix + name })
+        platform.unschedule(allSchedules.filter { $0 != opening.activity(name) })
+        liftWithoutEnd(now: now)
     }
 
     /// The end of a paused internet is lost with a record that nobody can read. It gets a new one, or it is lifted.
@@ -357,7 +377,7 @@ enum PinReturn {
         opening.items.removeAll { $0.name == name }
         // Kept without items while the time runs: the server still waits to hear that it is over.
         opening.items.isEmpty && opening.isOver ? clear() : save(opening)
-        platform.unschedule([prefix + name])
+        platform.unschedule([opening.activity(name)])
     }
 
     /// Also with the pairing and with a withdrawn consent (`RuleStore.clear`).
