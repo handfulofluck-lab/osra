@@ -320,6 +320,11 @@
     <string name="miui_battery_saver_why">Le démarrage automatique est activé. Ensuite, choisissez « Aucune restriction » pour qu’OSRA reste actif.</string>
     <string name="miui_battery_saver_button">Ouvrir les paramètres de la batterie</string>
     <string name="miui_battery_confirm_why">Vérifiez que « Démarrage automatique » est activé et que « Aucune restriction » est sélectionné, puis appuyez ci-dessous pour terminer cette étape.</string>
+    <string name="miui_confirm_battery_button">Terminé, « Aucune restriction » est sélectionné</string>
+    <string name="miui_confirm_battery_hint">Ce téléphone ne peut pas vérifier automatiquement « Aucune restriction ». Appuyez ci-dessous une fois l’option sélectionnée.</string>
+    <string name="miui_confirm_battery_why">Le démarrage automatique est activé. Vérifiez que « Aucune restriction » est sélectionné, puis appuyez ci-dessous pour terminer cette étape.</string>
+    <string name="miui_confirm_autostart_button">Terminé, le démarrage automatique est activé</string>
+    <string name="miui_confirm_autostart_hint">Ce téléphone ne peut pas vérifier le démarrage automatique. Appuyez ci-dessous une fois qu’il est activé.</string>
     <string name="miui_battery_reopen_button">Ouvrir à nouveau les paramètres de la batterie</string>
     <string name="miui_popup_off">Les fenêtres pop-up en arrière-plan sont désactivées. Dans Autres autorisations, activez « Afficher les fenêtres pop-up en cours d’exécution en arrière-plan », puis revenez ici.</string>
     <string name="overlay_part2_badge">Partie 2 sur 2</string>

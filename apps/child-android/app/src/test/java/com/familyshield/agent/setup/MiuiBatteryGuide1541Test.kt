@@ -135,15 +135,15 @@ class MiuiBatteryGuide1541Test {
             rowsBeforeOsra >= 10,
         )
 
-        // Scroll step must precede the OSRA toggle tap, and return caption must name "Done, both are on".
+        // Scroll step must precede the OSRA toggle tap, and return caption must name the Done button.
         val scrollStepIdx = batteryBlock.indexOf("['scroll', 'osra'")
         val tapOsraIdx = batteryBlock.indexOf("['tap', 'osra'")
         assertTrue("Battery guide must scroll to osra", scrollStepIdx >= 0)
         assertTrue("Battery guide must tap osra", tapOsraIdx >= 0)
         assertTrue("Scroll to osra must occur before tapping osra", scrollStepIdx < tapOsraIdx)
         assertTrue(
-            "Final battery guide step must guide parent to tap 'Done, both are on'",
-            batteryBlock.contains("Done, both are on"),
+            "Final battery guide step must guide parent to tap the Done button",
+            batteryBlock.contains("btn: 'Done, No restrictions is chosen' }, 'Back in OSRA, tap the Done button.'],"),
         )
 
         // #1556 UI/UX Bureau: each caption plays with its own screen, and No restrictions is shown selected.
@@ -181,6 +181,11 @@ class MiuiBatteryGuide1541Test {
             "miui_battery_saver_why",
             "miui_battery_saver_button",
             "miui_battery_confirm_why",
+            "miui_confirm_battery_button",
+            "miui_confirm_battery_hint",
+            "miui_confirm_battery_why",
+            "miui_confirm_autostart_button",
+            "miui_confirm_autostart_hint",
             "miui_battery_reopen_button",
         )
         val arabicChar = Regex("[\\u0600-\\u06FF]")
@@ -193,6 +198,22 @@ class MiuiBatteryGuide1541Test {
             assertFalse("EN leaked Arabic in $key: $enVal", arabicChar.containsMatchIn(enVal))
             assertFalse("AR leaked Latin in $key: $arVal", latinChar.containsMatchIn(arVal))
         }
+    }
+
+    // Mutants: always "both"; "both" although the phone says that Autostart is on; Autostart alone while the battery is open.
+    @Test
+    fun `the button asks only about what the phone doesn't tell by itself`() {
+        fun asks(autostart: Int?, exempt: Boolean, opened: Boolean, confirmed: Boolean = false) =
+            MiuiAutostartPolicy.evaluateBatteryStep("Redmi", exempt, autostart, autostartConfirmed = confirmed, batterySaverOpened = opened)
+                .also { assertTrue("the parent's tap is needed", it.shouldOfferConfirmation && !it.isGranted) }.asksFor
+        val on = MiuiAutostartPolicy.MODE_ALLOWED
+        assertEquals("Autostart can be read", XiaomiAsk.NO_RESTRICTIONS, asks(on, exempt = false, opened = true))
+        assertEquals("Android's list is no sign of the choice", XiaomiAsk.NO_RESTRICTIONS, asks(on, exempt = true, opened = true))
+        assertEquals("only Autostart is missing", XiaomiAsk.AUTOSTART, asks(null, exempt = true, opened = false))
+        assertEquals("neither can be read", XiaomiAsk.BOTH, asks(null, exempt = false, opened = false))
+        assertEquals("neither can be read", XiaomiAsk.BOTH, asks(null, exempt = false, opened = true, confirmed = true))
+        val off = MiuiAutostartPolicy.evaluateBatteryStep("Redmi", true, 1, batterySaverOpened = true, batterySaverConfirmed = true)
+        assertFalse("read as off: no button at all", off.shouldOfferConfirmation || off.isGranted)
     }
 
     private fun sourceFile(relFromProject: String): String {

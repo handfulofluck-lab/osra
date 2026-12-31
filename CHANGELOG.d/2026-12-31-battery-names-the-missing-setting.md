@@ -1,0 +1,3 @@
+### Android: the battery step asks only about the setting that is missing
+- **On Xiaomi phones the last page of the battery step no longer says "Done, both are on" when only one setting is open.** When the phone reports that Autostart is on, the page asks only about No restrictions, and the other way round. It keeps "both" only when the phone reports neither. The parent's tap still finishes the step.
+- **The page after the battery steps looks again every second.** If the battery setting or Device admin goes off while the page says that it is on, the page names the missing one and shows its button. When the phone gives no answer about the battery setting, OSRA no longer says that it is on.

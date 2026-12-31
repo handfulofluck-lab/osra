@@ -295,6 +295,11 @@
     <string name="miui_battery_saver_why">Mulai otomatis sudah aktif. Berikutnya, pilih \"Tidak ada pembatasan\" agar OSRA tetap aktif.</string>
     <string name="miui_battery_saver_button">Buka pengaturan baterai</string>
     <string name="miui_battery_confirm_why">Pastikan Mulai otomatis aktif dan Tidak ada pembatasan dipilih, lalu ketuk di bawah untuk menyelesaikan langkah ini.</string>
+    <string name="miui_confirm_battery_button">Selesai, Tidak ada pembatasan dipilih</string>
+    <string name="miui_confirm_battery_hint">Ponsel ini tidak dapat memeriksa \"Tidak ada pembatasan\" secara otomatis. Ketuk di bawah setelah opsi itu dipilih.</string>
+    <string name="miui_confirm_battery_why">Mulai otomatis sudah aktif. Pastikan Tidak ada pembatasan dipilih, lalu ketuk di bawah untuk menyelesaikan langkah ini.</string>
+    <string name="miui_confirm_autostart_button">Selesai, Mulai otomatis aktif</string>
+    <string name="miui_confirm_autostart_hint">Ponsel ini tidak dapat memeriksa Mulai otomatis. Ketuk di bawah setelah diaktifkan.</string>
     <string name="miui_battery_reopen_button">Buka pengaturan baterai lagi</string>
     <string name="miui_popup_off">Pop-up latar belakang nonaktif. Di Izin lainnya, aktifkan \"Tampilkan jendela pop-up saat berjalan di latar belakang\", lalu kembali ke sini.</string>
     <string name="overlay_part2_badge">Bagian 2 dari 2</string>

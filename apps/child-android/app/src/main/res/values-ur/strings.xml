@@ -356,6 +356,11 @@
     <string name="miui_battery_saver_why">آٹو اسٹارٹ آن ہے۔ اب \"کوئی پابندی نہیں\" منتخب کریں تاکہ OSRA فعال رہے۔</string>
     <string name="miui_battery_saver_button">بیٹری کی ترتیبات کھولیں</string>
     <string name="miui_battery_confirm_why">چیک کریں کہ آٹو اسٹارٹ آن ہے اور \"کوئی پابندی نہیں\" منتخب ہے، پھر یہ مرحلہ مکمل کرنے کے لیے نیچے ٹیپ کریں۔</string>
+    <string name="miui_confirm_battery_button">مکمل، \"کوئی پابندی نہیں\" منتخب ہے</string>
+    <string name="miui_confirm_battery_hint">یہ فون خودکار طور پر \"کوئی پابندی نہیں\" چیک نہیں کر سکتا۔ اسے منتخب کرنے کے بعد نیچے ٹیپ کریں۔</string>
+    <string name="miui_confirm_battery_why">آٹو اسٹارٹ آن ہے۔ چیک کریں کہ \"کوئی پابندی نہیں\" منتخب ہے، پھر یہ مرحلہ مکمل کرنے کے لیے نیچے ٹیپ کریں۔</string>
+    <string name="miui_confirm_autostart_button">مکمل، آٹو اسٹارٹ آن ہے</string>
+    <string name="miui_confirm_autostart_hint">یہ فون آٹو اسٹارٹ کو خود چیک نہیں کر سکتا۔ اسے آن کرنے کے بعد نیچے ٹیپ کریں۔</string>
     <string name="miui_battery_reopen_button">بیٹری کی ترتیبات دوبارہ کھولیں</string>
     <string name="miui_popup_off">پسِ منظر کے پاپ اپس بند ہیں۔ \"دیگر اجازتیں\" میں جا کر \"پسِ منظر میں چلتے ہوئے پاپ اپ ونڈوز دکھائیں\" کو آن کریں، پھر یہاں واپس آئیں۔</string>
     <string name="overlay_part2_badge">حصہ 2 از 2</string>

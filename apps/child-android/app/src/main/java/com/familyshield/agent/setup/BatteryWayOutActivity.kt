@@ -15,7 +15,9 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.core.view.WindowCompat
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.repeatOnLifecycle
 import com.familyshield.agent.R
 import com.familyshield.agent.data.AgentSettings
 import com.familyshield.agent.data.ConsentState
@@ -38,7 +40,8 @@ import kotlinx.coroutines.launch
  * - The parent PIN is asked before step 1. It allows step 1, for 2 minutes and only while this page
  *   stays open. Each PIN sends its own alert to every parent.
  * - Turning Device admin on again never needs a PIN ([EXTRA_TURN_ON], from the home page).
- * - What the page shows is read from the phone each time it comes back.
+ * - What the page shows is read from the phone each time it comes back, and while it says that a setting is on, every
+ *   second.
  */
 @AndroidEntryPoint
 class BatteryWayOutActivity : ComponentActivity() {
@@ -83,6 +86,7 @@ class BatteryWayOutActivity : ComponentActivity() {
         @Suppress("DEPRECATION")
         window.navigationBarColor = Color.TRANSPARENT
         refresh()
+        lookWhilePageSaysOn()
         if (savedInstanceState == null && !isFinishing) {
             if (page == BatteryWayOutPolicy.Page.TURN_ADMIN_OFF) {
                 askForPin()
@@ -126,10 +130,20 @@ class BatteryWayOutActivity : ComponentActivity() {
         super.onStop()
     }
 
+    /** A setting can go off while the page stands there and says that it is on. */
+    private fun lookWhilePageSaysOn() {
+        lifecycleScope.launch {
+            repeatOnLifecycle(Lifecycle.State.RESUMED) {
+                BatteryWayOutPolicy.lookWhilePageSaysOn(page = { page }, asking = { asking }, look = ::refresh)
+            }
+        }
+    }
+
     private fun refresh() {
+        val before = page
         page = steps.page() ?: return finish()
         // Takes back today's notice on the child's phone.
-        if (page == BatteryWayOutPolicy.Page.DONE) {
+        if (page == BatteryWayOutPolicy.Page.DONE && before != page) {
             lifecycleScope.launch {
                 BatteryExemptionWatchdog.check(applicationContext, settings, BatteryExemptionWatchdog.REASON_HEALTH_SAMPLE)
             }

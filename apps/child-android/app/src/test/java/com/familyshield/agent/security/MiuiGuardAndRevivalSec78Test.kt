@@ -997,7 +997,7 @@ class MiuiGuardAndRevivalSec78Test {
         val pairingSrc = stripLineComments(source("app/src/main/java/com/familyshield/agent/setup/PairingActivity.kt"))
         val stepBody = methodBody(pairingSrc, "private fun showPermissionStep(")
         assertTrue(stepBody.contains("R.string.miui_autostart_confirm_hint"))
-        assertTrue(stepBody.contains("showMiuiAutostartConfirm -> getString(R.string.miui_autostart_confirm_button)"))
+        assertTrue(stepBody.contains("XiaomiAsk.BOTH -> R.string.miui_autostart_confirm_button"))
         val enXml = source("app/src/main/res/values/strings.xml")
         val arXml = source("app/src/main/res/values-ar/strings.xml")
         assertTrue(enXml.contains("""<string name="miui_autostart_confirm_button">Done, both are on</string>"""))
