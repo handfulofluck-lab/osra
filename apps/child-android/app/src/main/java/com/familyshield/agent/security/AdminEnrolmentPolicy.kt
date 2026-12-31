@@ -109,8 +109,9 @@ object AdminEnrolmentMessages {
             body = "Samsung still counts OSRA Kids as a device admin app from an earlier setup, " +
                 "so it won't let you activate it again.",
             recovery = "Tap \"Open device admin settings\". If OSRA Kids is on the list, turn it off, " +
-                "come back and tap \"Try Activate again\". If it isn't on the list, only a factory reset " +
-                "clears the old entry.",
+                "come back and tap \"Try Activate again\".\n\n" +
+                "If it isn't on the list, only a factory reset clears the old entry, " +
+                "and that deletes everything on this phone.",
             action = "Open device admin settings",
         )
         EnrolmentOutcome.NOT_ATTEMPTED,

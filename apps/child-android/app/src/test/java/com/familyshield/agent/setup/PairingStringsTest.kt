@@ -57,7 +57,7 @@ class PairingStringsTest {
         // Karim, 2026-10-29 11:43Z (#440): the scanner and network lines.
         "pair_qr_invalid" to "رمز QR هذا ليس رمز إقران صالحًا من تطبيق أسرة. أدخل التفاصيل يدويًا أو امسح مرة أخرى.",
         "pair_scan_empty" to "لم يُقرأ أي رمز. أدخل التفاصيل يدويًا أو امسح مرة أخرى.",
-        "pair_network_error" to "لا يستطيع هذا الهاتف الاتصال بأسرة. تحقق من الاتصال بالإنترنت وحاول مرة أخرى.",
+        "pair_network_error" to "لا يستطيع هذا الهاتف الاتصال بخوادم تطبيق أسرة. تحقّق من اتصال الإنترنت ثم حاول مرة أخرى.",
         // Karim, 2026-10-29 13:07Z (#440 follow-up): the title and the two field hints.
         "pair_title" to "أسرة للأطفال",
         "pair_server_hint" to "مثال: https://your-server أو 192.168.1.5:3000",
