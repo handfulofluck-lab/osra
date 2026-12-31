@@ -60,7 +60,7 @@ import com.familyshield.agent.security.GuardDismissSettlePolicy
 import com.familyshield.agent.security.GuardWindow
 import com.familyshield.agent.security.GuardCoverPolicy
 import com.familyshield.agent.security.GuardGateState
-import com.familyshield.agent.security.GuardPalette
+import com.familyshield.agent.security.GuardPageLook
 import com.familyshield.agent.security.LauncherUninstallPolicy
 import com.familyshield.agent.security.LauncherUninstallTracker
 import com.familyshield.agent.security.ParentPinStore
@@ -3252,7 +3252,7 @@ class AccessibilityMonitorService : AccessibilityService() {
         settingsTeardownCoverReleaseRunnable = null
         if (settingsTeardownCoverView != null) return true
         val wm = getSystemService(android.view.WindowManager::class.java) ?: return false
-        val cover = android.view.View(this).apply { setBackgroundColor(GuardPalette.BACKGROUND) }
+        val cover = android.view.View(this).apply { setBackgroundColor(GuardPageLook.pageColor(resources.configuration)) }
         val params = android.view.WindowManager.LayoutParams(
             android.view.WindowManager.LayoutParams.MATCH_PARENT,
             android.view.WindowManager.LayoutParams.MATCH_PARENT,

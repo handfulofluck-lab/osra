@@ -405,7 +405,7 @@ public struct AgentRootView: View {
             return SetupStepCopy(title: ScreenTimeRow.buttonTitle, body: row.footer,
                                  button: ScreenTimeRow.buttonTitle, error: error)
         case .location:
-            return SetupStepCopy(title: L10n.tr("location_allow"), body: L10n.tr("location_footer"),
+            return SetupStepCopy(title: L10n.tr("location_allow"), body: L10n.tr(locationAction.explanationKey),
                                  button: locationAction.buttonTitle ?? L10n.tr("location_allow"))
         case .ringing:
             let row = alarmPermission.row
@@ -520,7 +520,7 @@ struct LocationGrantRows: View {
 
     var body: some View {
         GrantLine(title: L10n.tr("location"), value: value, icon: "location",
-                  fix: grant == .background ? nil : L10n.tr("location_footer"))
+                  fix: grant == .background ? nil : L10n.tr(action.explanationKey))
             .accessibilityIdentifier(A11yID.statusLocation)
         if let title = action.buttonTitle {
             Button(title, action: onFix)

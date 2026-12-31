@@ -42,6 +42,10 @@ jobs:
       - name: production upgrade migrates with the new image
         run: bash tests/production-upgrade.sh
 
+      # After a restore only the database's address is written again, never the vault key. Stubs only, no AWS call.
+      - name: restored database address
+        run: bash tests/restored-database-url.sh
+
       # move-agent-key-to-store.sh's repoint keeps the same identity or restores the old line (#821). Stubs only.
       - name: agent key repoint
         run: bash tests/move-agent-key.sh

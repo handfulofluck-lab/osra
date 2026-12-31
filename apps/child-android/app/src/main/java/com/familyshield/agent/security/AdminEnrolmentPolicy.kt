@@ -100,7 +100,7 @@ object AdminEnrolmentMessages {
 
     /** Shown under an alert-only tier after the parent removed protection deliberately (#188). */
     const val PARENT_REMOVAL_NOTE =
-        "Protection was removed with the parent PIN. Tap Activate device admin to turn it back on."
+        "Protection was removed with the parent PIN. Tap Turn on to turn it back on."
 
     /** The Settings route to Knox's admin list. English until the Bureau can read the menu off a phone. */
     private const val STALE_KNOX_RECOVERY =

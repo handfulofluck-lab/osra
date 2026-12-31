@@ -150,6 +150,8 @@ jobs:
           # may leave it unset and keeps the editable field. Never an
           # http:// URL: the release network config is HTTPS-only.
           OSRA_API_BASE: ${{ vars.OSRA_API_BASE }}
+          # The Family plan screen (#620). Not set means off. Only Karim decides when it becomes `true` (docs/RELEASING.md).
+          OSRA_PLAN: ${{ vars.OSRA_PLAN }}
           OSRA_CI_TEST_KEYSTORE_B64: ${{ secrets.OSRA_CI_TEST_KEYSTORE_B64 }}
           OSRA_CI_TEST_KEYSTORE_PASSWORD: ${{ secrets.OSRA_CI_TEST_KEYSTORE_PASSWORD }}
           OSRA_CI_TEST_KEY_ALIAS: ${{ secrets.OSRA_CI_TEST_KEY_ALIAS }}
@@ -181,7 +183,13 @@ jobs:
           if [ -n "$(printf '%s' "${MAPS_API_KEY:-}" | tr -d '[:space:]')" ]; then
             MAPS_DEFINE="--dart-define=MAPS_API_KEY_CONFIGURED=true"
           fi
-          flutter build appbundle --release --build-number="${{ github.run_number }}" --dart-define=API_BASE="$OSRA_API_BASE" --dart-define=OSRA_UX_FINAL=true $MAPS_DEFINE
+          PLAN_DEFINE=""
+          case "${OSRA_PLAN:-}" in
+            ""|false) echo "Family plan screen: off" ;;
+            true) PLAN_DEFINE="--dart-define=OSRA_PLAN=true"; echo "Family plan screen: ON" ;;
+            *) echo "::error::OSRA_PLAN must be true, false or not set"; exit 1 ;;
+          esac
+          flutter build appbundle --release --build-number="${{ github.run_number }}" --dart-define=API_BASE="$OSRA_API_BASE" --dart-define=OSRA_UX_FINAL=true $MAPS_DEFINE $PLAN_DEFINE
           flutter build apk --debug --build-number="${{ github.run_number }}" --dart-define=OSRA_UX_FINAL=true --dart-define=OSRA_FULL_CHILD_HELP=true $MAPS_DEFINE
       # The signed privacy text names Google Maps only. `help` configures the project and builds nothing, so
       # the made-up keystore and key names are never opened.
@@ -205,6 +213,16 @@ jobs:
           MAPS_API_KEY=made-up refused "needs Google's map"
           MAPS_API_KEY=made-up refused "OSRA_TEST_OSM_MAPS is for test builds only" "-Pdart-defines=$configured,$osm"
           MAPS_API_KEY=made-up refused "OSRA_FULL_CHILD_HELP is for test APKs only" "-Pdart-defines=$configured,$full"
+          plan=$(define OSRA_PLAN=true)
+          production=$(define API_BASE=https://api.osratech.com)
+          staging=$(define API_BASE=https://api.staging.osratech.com)
+          MAPS_API_KEY=made-up refused "OSRA_PLAN needs the production server" "-Pdart-defines=$configured,$plan"
+          MAPS_API_KEY=made-up refused "OSRA_PLAN needs the production server" "-Pdart-defines=$configured,$plan,$staging"
+          if ! MAPS_API_KEY=made-up ./gradlew -q :app:bundleRelease --dry-run "-Pdart-defines=$configured,$plan,$production" \
+            > "$RUNNER_TEMP/plan-guard.log" 2>&1; then
+            cat "$RUNNER_TEMP/plan-guard.log"
+            echo "::error::a store build with the plan on and the production server was refused"; exit 1
+          fi
           # Our own staging APK is signed the same way with the lab key and may carry the help for OSRA Kids Full.
           if ! MAPS_API_KEY=made-up ./gradlew -q :app:assembleRelease --dry-run "-Pdart-defines=$configured,$full" \
             > "$RUNNER_TEMP/staging-guard.log" 2>&1; then
