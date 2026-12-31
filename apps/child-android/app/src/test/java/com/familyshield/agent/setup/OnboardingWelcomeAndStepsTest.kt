@@ -102,7 +102,8 @@ class OnboardingWelcomeAndStepsTest {
         )
         val allowed = MiuiAutostartPolicy.MODE_ALLOWED
         val batteryRow = row(OnboardingPolicy.Grant.BATTERY)
-        fun opensStep(evaluation: BatteryStepEvaluation) = MiuiAutostartPolicy.listRowOpensStep(batteryRow, false) { evaluation }
+        fun opensStep(evaluation: BatteryStepEvaluation, autostartOpened: Boolean = false) =
+            MiuiAutostartPolicy.listRowOpensStep(batteryRow, false, { autostartOpened }) { evaluation }
 
         assertTrue("page opened, only the confirmation is left", opensStep(battery("Redmi", allowed, opened = true)))
         assertFalse("page not opened yet", opensStep(battery("Redmi", allowed, opened = false)))
@@ -111,12 +112,17 @@ class OnboardingWelcomeAndStepsTest {
         assertFalse("Autostart denied", opensStep(battery("Redmi", 1, opened = true)))
         assertFalse("another make", opensStep(battery("samsung", null, opened = true)))
 
+        // The same for Autostart: its page first, then the step with the button. A readable "no" always opens the page.
+        assertTrue("Autostart unreadable, its page opened", opensStep(battery("Redmi", null, opened = false), autostartOpened = true))
+        assertFalse("Autostart denied, its page opened", opensStep(battery("Redmi", 1, opened = false), autostartOpened = true))
+        assertFalse("Autostart allowed: the battery page comes next", opensStep(battery("Redmi", allowed, opened = false), autostartOpened = true))
+
         // Every other row: the battery is not even read, and approximate location opens its own step.
-        val notRead = { error("the battery must not be read here") }
+        val notRead: () -> Nothing = { error("nothing about the battery may be read here") }
         val location = row(OnboardingPolicy.Grant.LOCATION)
-        assertTrue(MiuiAutostartPolicy.listRowOpensStep(location, true, notRead))
-        assertFalse(MiuiAutostartPolicy.listRowOpensStep(location, false, notRead))
-        assertFalse(MiuiAutostartPolicy.listRowOpensStep(row(OnboardingPolicy.Grant.BATTERY, granted = true), false, notRead))
+        assertTrue(MiuiAutostartPolicy.listRowOpensStep(location, true, notRead, notRead))
+        assertFalse(MiuiAutostartPolicy.listRowOpensStep(location, false, notRead, notRead))
+        assertFalse(MiuiAutostartPolicy.listRowOpensStep(row(OnboardingPolicy.Grant.BATTERY, granted = true), false, notRead, notRead))
     }
 
     @Test
@@ -126,8 +132,19 @@ class OnboardingWelcomeAndStepsTest {
         assertTrue(
             checklistFn.contains(
                 "onGrant = {\n" +
-                    "                        val opensStep = MiuiAutostartPolicy.listRowOpensStep(row, precise) { MiuiAutostartPolicy.evaluateForDevice(this) }\n" +
+                    "                        val opensStep = MiuiAutostartPolicy.listRowOpensStep(\n" +
+                    "                            row,\n" +
+                    "                            precise,\n" +
+                    "                            autostartOpened = { MiuiAutostartPolicy.hasAutostartBeenOpened(this) },\n" +
+                    "                        ) { MiuiAutostartPolicy.evaluateForDevice(this) }\n" +
                     "                        if (opensStep) showPermissionStep(rows, row, firstRun) else requestGrant(g)\n",
+            ),
+        )
+        // The Autostart page counts as opened only when it started.
+        assertTrue(
+            activitySrc.contains(
+                "if (primaryLaunched && plan.evaluation.nextStep == NextBatteryStep.OPEN_MIUI_AUTOSTART) {\n" +
+                    "                    MiuiAutostartPolicy.recordAutostartOpened(this)\n",
             ),
         )
         // The step offers its button by the wider rule, so the row never leads to a step without one.

@@ -269,6 +269,20 @@ class XiaomiConfirmationPerChild1636Test {
     }
 
     @Test
+    fun `the opened Autostart page is forgotten with its confirmation, so the next child starts at the page`() = runBlocking {
+        val settings = phone()
+        assertFalse(MiuiAutostartPolicy.hasAutostartBeenOpened(context))
+        MiuiAutostartPolicy.recordAutostartOpened(context)
+        MiuiAutostartPolicy.confirmByParent(unreadable, confirmedFor(settings))
+        assertTrue(settings.pair("amal"))
+        assertTrue("the same child", MiuiAutostartPolicy.hasAutostartBeenOpened(context))
+
+        settings.clearPairing()
+        assertTrue(phone().pair("badr"))
+        assertFalse("another child", MiuiAutostartPolicy.hasAutostartBeenOpened(context))
+    }
+
+    @Test
     fun `the child is kept as a hash, and an unknown child is nobody`() = runBlocking {
         val settings = phone()
         assertTrue(settings.pair("amal"))
