@@ -210,8 +210,10 @@ class LocationServiceCadenceWiringTest {
         }
         // With the return: no period, no request (Codex, #2166 review).
         val note = "val askedIn = positions.periodForRequest() ?: return\n"
-        before(body("private suspend fun locateNowOnce("), note, "fused.getCurrentLocation(")
+        before(body("private suspend fun locateNowOnce("), note, "LocationFixFetcher.fetchLocation(fused)")
         before(body("private fun askForFreshFixIfStale()"), note, "freshBalancedFix()")
+        val fetcher = sourceFile("app/src/main/java/com/familyshield/agent/services/LocationFixFetcher.kt").readText()
+        before(fetcher, "val askedIn = positions.periodForRequest()", "fetchLocation(fused)")
         val worker = sourceFile("app/src/main/java/com/familyshield/agent/services/LocationFallbackWorker.kt").readText()
         before(worker, "val askedIn = deps.positionUploads().periodForRequest()", "{ currentLocation() }")
     }
@@ -249,7 +251,7 @@ class LocationServiceCadenceWiringTest {
     @Test
     fun `locate_now counts a fix the server already has as uploaded`() {
         val locate = body("private suspend fun locateNowOnce(")
-        assertTrue(locate.contains("val uploaded = samePeriod && (flushed || (fresh ?: cached)?.let(::isOnServer) == true)"))
+        assertTrue(locate.contains("val uploaded = samePeriod && (flushed || fetched.location?.let(::isOnServer) == true)"))
         // Mutant: skip this, and a command of the earlier pairing gets its ok from a position of the new one.
         assertTrue(locate.contains("val samePeriod = askedIn == positions.periodForRequest()"))
     }

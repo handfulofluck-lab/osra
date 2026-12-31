@@ -930,14 +930,15 @@ class NotificationCapturePolicyTest {
         // Mutant: omitting the common recorder, reverting to hardcoded direction, or dropping the uncertainty flag
         // breaks direction forwarding or presents notification identity as verified.
         val service = java.io.File("src/full/java/com/familyshield/agent/services/NotificationCaptureService.kt").readText()
-        val record = service.indexOf("queue.recordContextLine(")
-        val enqueue = service.indexOf("queue.enqueue(", record)
-
-        assertTrue("notification capture must call the common context recorder", record >= 0)
-        assertTrue("context recording must precede queueing", record < enqueue)
+        // Context is recorded by the queue after the store confirmed a new line (NotificationReplayTest).
+        assertTrue("notification capture must hand its lines to the queue", service.contains("queue.enqueueNotification("))
+        assertFalse("only the queue may record context", service.contains("recordContextLine("))
+        assertTrue(service.contains("redactedText = TextRedaction.redact(capture.text)"))
+        assertTrue(service.contains("continuesTracked = capture.continuesTracked"))
         assertTrue(service.contains("direction = capture.direction"))
         assertTrue(service.contains("sourceIdentity = \"notification:\${capture.key}\""))
-        assertTrue(service.contains("contactUncertain = true"))
+        val queue = java.io.File("src/main/java/com/familyshield/agent/social/SocialScanQueue.kt").readText()
+        assertTrue(queue.substringAfter("fun enqueueNotification(").substringBefore("suspend fun enqueueDurable(").contains("contactUncertain = true"))
     }
 
     @Test
@@ -1077,6 +1078,8 @@ class NotificationCapturePolicyTest {
         assertTrue(ScanQueuePolicy.hasDurableOccurrenceIdentity(ScanQueuePolicy.SOURCE_NOTIFICATION, timestamped))
         assertFalse(ScanQueuePolicy.hasDurableOccurrenceIdentity(ScanQueuePolicy.SOURCE_NOTIFICATION, fallback))
         assertFalse(ScanQueuePolicy.hasDurableOccurrenceIdentity(ScanQueuePolicy.SOURCE_NOTIFICATION, "key:0:0:${"a".repeat(64)}"))
+        assertFalse(ScanQueuePolicy.hasDurableOccurrenceIdentity(ScanQueuePolicy.SOURCE_NOTIFICATION, "key:0:${"a".repeat(64)}:i:o0"))
+        assertTrue("marks of earlier builds", ScanQueuePolicy.hasDurableOccurrenceIdentity(ScanQueuePolicy.SOURCE_NOTIFICATION, "key:1000:1:${"a".repeat(64)}"))
         assertTrue(ScanQueuePolicy.hasDurableOccurrenceIdentity(ScanQueuePolicy.SOURCE_SMS, "sms:1"))
         assertFalse(ScanQueuePolicy.hasDurableOccurrenceIdentity(ScanQueuePolicy.SOURCE_SMS, " "))
         assertFalse(ScanQueuePolicy.hasDurableOccurrenceIdentity(ScanQueuePolicy.SOURCE_SCREEN, timestamped))

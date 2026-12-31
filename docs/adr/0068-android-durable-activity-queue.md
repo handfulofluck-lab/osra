@@ -153,7 +153,7 @@ The reply is 200:
   - `stored`: newly committed, with `storedTs` (the stored occurrence time, which equals `ts`).
   - `duplicate`: stored earlier; returns the original `storedTs`.
   - `discarded`: a terminal policy outcome, with a `reason` of `stale`, `future`, `site_disabled`,
-    `excluded`, `invalid` or `consent_period_ended` and **no** `storedTs`. A replay of an ID discarded earlier returns
+    `excluded`, `invalid`, `consent_period_ended` or `service_paused` (#2024) and **no** `storedTs`. A replay of an ID discarded earlier returns
     `discarded` again with its **original** reason, never a new reason and never an invented time.
   - `retry`: a temporary failure for that ID. It leaves no receipt (§6.3), so a later request judges the
     ID afresh.

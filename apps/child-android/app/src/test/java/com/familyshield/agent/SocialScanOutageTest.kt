@@ -519,6 +519,7 @@ class SocialScanOutageTest {
         override suspend fun insertOccurrenceMarker(marker: SmsHarvestOccurrenceEntity): Long = 1L
         override suspend fun insertOnce(occurrenceId: String, scan: PendingScanEntity, committedAtMs: Long): Long? = insert(scan)
         override suspend fun pruneOccurrenceMarkers(stage: String, keep: Int, maxPrunableTs: Long) {}
+        override suspend fun scanMarksBetween(from: String, until: String): List<String> = emptyList()
         override suspend fun oldest(limit: Int): List<PendingScanEntity> = rows().sortedBy { it.createdAt }.take(limit)
         override suspend fun newestForScope(scope: String, notAfter: Long, limit: Int): List<PendingScanEntity> =
             rows().filter { it.scanScope == scope && it.createdAt <= notAfter }.sortedBy { it.createdAt }.takeLast(limit).reversed()

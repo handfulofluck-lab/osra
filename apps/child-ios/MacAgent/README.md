@@ -151,7 +151,7 @@ the child logs out or the Mac restarts.
 |---|---|
 | Sending SOS in 5… | the five seconds in which Cancel stops it |
 | Sending SOS… | until the first answer, 10 seconds at most |
-| Sending SOS… with Cancel | the daemon doesn't answer yet, for example during an update. The menu asks for 20 seconds, and a menu that starts within two minutes asks again; then "Alert not sent" |
+| Sending SOS… with Cancel | the daemon doesn't answer yet, for example during an update. The menu asks for 20 seconds; if it is started again in that time, the new menu goes on asking. Then "Alert not sent", and after those words this press is never sent on its own |
 | Alert sent | only after the server confirmed that it stored the alert |
 | Not sent yet | no answer; the daemon tries for 24 hours (#1507), and at once when the connection returns |
 | Alert not sent | at once when the server refuses, when the Mac has no family or the daemon does not answer; and after 24 hours |
@@ -367,11 +367,13 @@ maintainer.
    and so is one that is dated more than a day ahead.
 2. The package goes into `/Library/Application Support/OSRA/updates`, which only root can open. `PackageCheck` asks for our
    team's installer certificate, Apple's notarisation with its ticket in the file, our package identifier, and the same
-   version, build and team for the app, the web filter and the daemon inside. The team is the one that signed the running
+   version, build and team for the app, the web filter and the daemon inside. The new daemon must be for the same server
+   and no test build with a planted fault. The team is the one that signed the running
    daemon; one without a Developer ID signature takes no update.
 3. It waits for an SOS and a Lock every time, and for bedtime and a Mac in use for 7 days, or 24 hours for an urgent one.
 4. A launchd job of its own (`osra-agent install-update`) gives the file to macOS's `installer` and waits five minutes for
-   the new daemon. If that fails it starts what is installed. A version is tried three times, at least a day apart. A lost
+   the new daemon. If that fails it starts what is installed. A version is tried three times, at least a day apart; a newer
+   manifest for the same version starts anew. A lost
    connection uses up no try.
 5. How the last check ended goes to the server with every normal report, in the `update` block that Android sends too
    (ADR-0060): the time, the result, one word from a fixed list for a failure, and the build. The server needs #2200 before
@@ -382,7 +384,7 @@ maintainer.
 ```json
 { "schema": 1, "platform": "macos", "keyId": "…", "version": "0.2.0", "build": 2,
   "url": "https://osratech.com/mac/OSRA-0.2.0-2.pkg", "size": 0, "sha256": "…", "urgent": false,
-  "releasedAt": "2027-01-01T00:00:00Z", "expiresAt": "2027-03-01T00:00:00Z" }
+  "releasedAt": "2027-01-01T00:00:00Z", "expiresAt": "2027-01-31T00:00:00Z" }
 ```
 
 ### Test-Mac rows (two signed packages and a test key, `SERVER=staging`)

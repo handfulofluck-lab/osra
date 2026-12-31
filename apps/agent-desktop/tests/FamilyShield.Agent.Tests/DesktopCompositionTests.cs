@@ -39,7 +39,6 @@ public sealed class DesktopCompositionTests
             var trayBuilder = Host.CreateApplicationBuilder();
             var trayServices = trayBuilder.Services;
             DesktopRuntime.AddTray(trayServices, pairingFileExists: true, allowEnvironmentOverrides: false);
-            UseStore(trayServices, store);
             var trayHost = trayBuilder.Build();
             await using var trayEnd = (IAsyncDisposable)trayHost;
             var trayProvider = trayHost.Services;

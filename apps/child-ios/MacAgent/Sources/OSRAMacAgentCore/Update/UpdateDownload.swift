@@ -3,15 +3,14 @@ import Foundation
 
 /// Fetches from one host and follows no redirect. A package goes straight into its file, and is hashed on the way.
 enum UpdateDownload {
-    /// The manifest or its signature; nil for anything but a whole, small 200 answer.
-    static func small(_ url: URL) async -> Data? {
-        let session = URLSession(configuration: configuration(), delegate: NoRedirects(), delegateQueue: nil)
-        defer { session.finishTasksAndInvalidate() }
-        var request = URLRequest(url: url)
-        request.cachePolicy = .reloadIgnoringLocalAndRemoteCacheData
-        guard let (data, response) = try? await session.data(for: request),
-              (response as? HTTPURLResponse)?.statusCode == 200, data.count <= 64 * 1024 else { return nil }
-        return data
+    static let mostSmall = 64 * 1024
+
+    /// The manifest or its signature; nil for anything but a whole, small 200 answer. It stops at the first byte too many:
+    /// the daemon must not fill its memory with what somebody else sends.
+    static func small(_ url: URL, configuration: URLSessionConfiguration = UpdateDownload.configuration()) async -> Data? {
+        await withCheckedContinuation { continuation in
+            start(url, configuration, Reader { continuation.resume(returning: $0) })
+        }
     }
 
     /// Nil when the file at `target` has exactly the size and hash of the manifest.
@@ -23,10 +22,14 @@ enum UpdateDownload {
         defer { try? file.close() }
         return await withCheckedContinuation { continuation in
             let writer = Writer(file: file, manifest: manifest) { continuation.resume(returning: $0) }
-            let session = URLSession(configuration: configuration(), delegate: writer, delegateQueue: nil)
-            session.dataTask(with: url).resume()
-            session.finishTasksAndInvalidate()
+            start(url, configuration(), writer)
         }
+    }
+
+    private static func start(_ url: URL, _ configuration: URLSessionConfiguration, _ delegate: URLSessionDataDelegate) {
+        let session = URLSession(configuration: configuration, delegate: delegate, delegateQueue: nil)
+        session.dataTask(with: URLRequest(url: url, cachePolicy: .reloadIgnoringLocalAndRemoteCacheData)).resume()
+        session.finishTasksAndInvalidate()
     }
 
     static func isWhole(_ file: URL, sha256: String) -> Bool {
@@ -37,7 +40,7 @@ enum UpdateDownload {
         return Data(hash.finalize()).hex == sha256
     }
 
-    private static func configuration() -> URLSessionConfiguration {
+    static func configuration() -> URLSessionConfiguration {
         let configuration = URLSessionConfiguration.ephemeral
         configuration.timeoutIntervalForRequest = 60
         configuration.timeoutIntervalForResource = 60 * 60
@@ -45,15 +48,38 @@ enum UpdateDownload {
         return configuration
     }
 
-    private final class NoRedirects: NSObject, URLSessionTaskDelegate {
+    /// URLSession calls it on one queue, so its state needs no lock; the same goes for `Writer`.
+    private final class Reader: NSObject, URLSessionDataDelegate, @unchecked Sendable {
+        private let done: (Data?) -> Void
+        private var body: Data? = Data()
+
+        init(done: @escaping (Data?) -> Void) { self.done = done }
+
         func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse,
                         newRequest request: URLRequest, completionHandler: @escaping (URLRequest?) -> Void) {
             completionHandler(nil)
         }
+
+        func urlSession(_ session: URLSession, dataTask: URLSessionDataTask, didReceive response: URLResponse,
+                        completionHandler: @escaping (URLSession.ResponseDisposition) -> Void) {
+            if (response as? HTTPURLResponse)?.statusCode != 200 { body = nil }
+            completionHandler(body == nil ? .cancel : .allow)
+        }
+
+        func urlSession(_ session: URLSession, dataTask: URLSessionDataTask, didReceive data: Data) {
+            guard let size = body?.count else { return }
+            guard size + data.count <= UpdateDownload.mostSmall else {
+                body = nil
+                return dataTask.cancel()
+            }
+            body?.append(data)
+        }
+
+        func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: Error?) {
+            done(error == nil ? body : nil)
+        }
     }
 
-    /// URLSession calls it on one queue, so its state needs no lock. Not a kind of `NoRedirects`: Objective-C would not see
-    /// the optional methods that only a subclass has.
     private final class Writer: NSObject, URLSessionDataDelegate, @unchecked Sendable {
         private let file: FileHandle
         private let manifest: UpdateManifest

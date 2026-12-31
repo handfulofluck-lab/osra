@@ -46,6 +46,7 @@ describe("parentCall agent projection", () => {
 
     expect(projected).toEqual({
       childId: CHILD_ID, appRules: [], parentCall: { contacts: [] }, consentPeriod: expect.any(String), adultNames: [], suggestiveSiteAlerts: false,
+        service: "running", serviceVersion: 0,
     });
     expect(stored).toEqual({ childId: CHILD_ID, appRules: [] });
   });

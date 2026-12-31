@@ -13,6 +13,7 @@ final class SosModelTests: XCTestCase {
     /// The menu's own settings, which outlive a menu.
     private var kept: Date?
     private var clock = Date(timeIntervalSince1970: 1_798_804_800)
+    private var uptime: TimeInterval = 100
     /// What happens in a second of waiting for the daemon; the default ends the waiting at once.
     private var second: () async throws -> Void = { throw CancellationError() }
 
@@ -22,6 +23,7 @@ final class SosModelTests: XCTestCase {
             return self.answer
         }, store: UnansweredPress(load: { [unowned self] in self.kept }, save: { [unowned self] in self.kept = $0 }),
            now: { [unowned self] in self.clock },
+           uptime: { [unowned self] in self.uptime },
            sleep: { [unowned self] seconds in
             // The waits of the open menu are longer or shorter than this one.
             guard seconds == 1 else { throw CancellationError() }
@@ -31,6 +33,7 @@ final class SosModelTests: XCTestCase {
 
     private func tick() async throws {
         clock += 1
+        uptime += 1
         try await second()
     }
 
@@ -63,13 +66,36 @@ final class SosModelTests: XCTestCase {
         await model.press()
         XCTAssertEqual(model.status, SosStatus(.refused))
         XCTAssertEqual(clock.timeIntervalSince(start), SosModel.tryFor)
-        XCTAssertEqual(kept, start)
+        // Mutant: a press sent by the next menu after the child has read that it was not sent.
+        XCTAssertEqual(kept, UnansweredPress.givenUp)
+        answer = .idle
+        asked = []
+        let next = makeModel()
+        await next.start()
+        XCTAssertEqual(next.status, SosStatus(.refused))
+        XCTAssertFalse(asked.contains(.press))
+    }
+
+    // Mutant: the twenty seconds read from the clock, so an SOS ends when macOS sets it, or never ends.
+    func testAClockThatIsSetDoesNotEndThePress() async {
+        for jump in [-3600.0, 3600] {
+            answer = nil
+            asked = []
+            let model = makeModel()
+            second = { [unowned self] in
+                self.clock += jump
+                if self.asked.count == 5 { self.answer = SosStatus(.counting, secondsLeft: 5) }
+            }
+            await model.press()
+            XCTAssertEqual(model.status.phase, .counting)
+            XCTAssertEqual(asked.count, 6)
+        }
     }
 
     // Mutant: a press lost with the menu, or an old one sent as if it were new.
     func testANewMenuTakesUpAYoungPress() async {
-        answer = nil
-        await makeModel().press()
+        // The last menu ended in the middle of a try.
+        kept = clock
         clock += 118
         answer = SosStatus(.counting, secondsLeft: 5)
         var model = makeModel()
@@ -77,9 +103,8 @@ final class SosModelTests: XCTestCase {
         XCTAssertEqual(model.status.phase, .counting)
         XCTAssertNil(kept)
 
-        answer = nil
-        await makeModel().press()
-        clock += 119
+        kept = clock
+        clock += 120
         answer = .idle
         asked = []
         model = makeModel()
