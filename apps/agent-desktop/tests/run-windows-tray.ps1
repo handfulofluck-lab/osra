@@ -85,12 +85,14 @@ public static class Ui {
     public static uint At(int x, int y) { return OwnerOf(WindowFromPoint(new Place { X = x, Y = y })); }
     [StructLayout(LayoutKind.Sequential)] struct ThreadState { public int Size; public uint Flags; public IntPtr Active, Focus, Capture, MenuOwner, MoveSize, Caret; public Box CaretBox; }
     [DllImport("user32.dll")] static extern bool GetGUIThreadInfo(uint thread, ref ThreadState state);
+    // The program's file name only: no window title and no path.
+    static string NameOf(uint owner) { try { using (var p = System.Diagnostics.Process.GetProcessById((int)owner)) return p.ProcessName; } catch { return "gone"; } }
     // Which window is in front, whose it is, and which part of it gets the keys. Never what is in it.
     public static string Front(IntPtr page, IntPtr field) {
         var front = GetForegroundWindow(); uint owner; var thread = GetWindowThreadProcessId(front, out owner);
         var state = new ThreadState(); state.Size = Marshal.SizeOf(typeof(ThreadState));
         var known = GetGUIThreadInfo(thread, ref state); var kind = new StringBuilder(256); GetClassName(state.Focus, kind, 256);
-        return (front == page && page != IntPtr.Zero ? "page" : "window " + front + " of program " + owner) + ", keys go to " +
+        return (front == page && page != IntPtr.Zero ? "page" : "window " + front + " of program " + owner + " (" + NameOf(owner) + ")") + ", keys go to " +
             (!known ? "an unknown part" : state.Focus == IntPtr.Zero ? "no part" : state.Focus == field ? "the field" : kind.ToString());
     }
     [StructLayout(LayoutKind.Sequential)] struct Message { public IntPtr Window; public uint Number; public IntPtr First, Second; public uint Time; public Place At; public uint Private; }
@@ -678,7 +680,7 @@ try {
                 $who = [Ui]::Front($typing, $field); [Ui]::Keys([byte][char]$digit); Start-Sleep -Milliseconds 250
                 $seen += "$($clock.ElapsedMilliseconds) ms: before the key $who; after it $([Ui]::Front($typing, $field)); $([Ui]::Read($field).Length) in the field"
             }
-            Send-Keys Enter; Start-Sleep 1
+            $atEnter = [Ui]::Front($typing, $field); Send-Keys Enter; $seen += "$($clock.ElapsedMilliseconds) ms: Enter, round ${round}; before it $atEnter"; Start-Sleep 1
             if ((Get-Words $typing) -notlike '*got in the way*') { break }
             Write-Host "  round ${round}: the page asked for the PIN again"
             Assert-Ok "round ${round}: what was typed is no try" ((Get-CountedPins) -eq $before)
@@ -686,6 +688,9 @@ try {
     }
     $opened20 = Wait-Until 20 { @(Get-TypingWindows).Count -eq 0 }
     Write-Host "  the PIN went $way"
+    # The page asks three times in a row at most. A fourth entry goes to the service, also when a digit was lost in it. Said apart, so
+    # that nobody reads a try that was counted for that reason as a wrong PIN.
+    if ($seen) { Write-Host "  rounds typed: ${round}; tries counted before ${before}, after $(Get-CountedPins)$(if ($round -eq 4 -and -not $opened20) { '; the fourth one was sent although keys may have been lost' })" }
     # Also when it is green: how often the front changed, and whether a part had the keys each time.
     $changes = @([Ui]::Watched()); Write-Host "  each change until the PIN was in ($($changes.Count)):"
     $changes | Select-Object -Last 60 | ForEach-Object { Write-Host "    $_" }

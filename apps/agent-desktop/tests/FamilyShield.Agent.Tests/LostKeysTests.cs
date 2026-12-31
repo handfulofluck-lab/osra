@@ -39,6 +39,34 @@ public sealed class LostKeysTests
         }
     }
 
+    // All digits are in, and the keys go away before "Enter". Mutants: look at a loss only until the last digit; count it as sent.
+    [Fact]
+    public void ALossBetweenTheLastDigitAndEnterIsRefused()
+    {
+        _now += 60_000;
+        for (var i = 0; i < 6; i++) _keys.Digit();
+        _keys.Gone();
+        _keys.Back();
+        Assert.True(_keys.Refuses());
+        _keys.Emptied();
+        for (var i = 0; i < 6; i++) _keys.Digit();
+        Assert.False(_keys.Refuses());
+    }
+
+    // A wrong PIN without a loss goes to the service each time, and counts there. Mutant: ask for it again.
+    [Fact]
+    public void AWrongPinWithoutALossIsSentEachTime()
+    {
+        for (var i = 0; i < 5; i++)
+        {
+            _keys.Digit();
+            Assert.False(_keys.Refuses());
+            _keys.Sent();
+            _keys.Answered();
+            _keys.Emptied();
+        }
+    }
+
     // Mutant: a loss while the service is asked refuses the next entry although the page had the keys again before it began.
     [Fact]
     public void AnEntryThatWasSentIsComplete()
