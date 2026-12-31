@@ -62,12 +62,26 @@ export function withFresherLocation(
   };
 }
 
-/** Never throws: the ping is already stored, and an SOS problem must not make the phone send it again. */
+/**
+ * The newest of [pings] that isn't ahead of the clock. A phone may correct its clock between two fixes of one upload,
+ * and the one from before must not stand in the way of a good one.
+ */
+export function newestUsablePing(pings: readonly SosPing[], now: Date): SosPing | null {
+  const usable = pings.filter((ping) => ping.timestamp.getTime() <= now.getTime() + MAX_CLOCK_SKEW_MS);
+  return usable.reduce<SosPing | null>((newest, ping) => (newest && newest.timestamp >= ping.timestamp ? newest : ping), null);
+}
+
+/**
+ * [pings] is one upload, in any order, without what an ended consent period covers. Never throws: an SOS problem must
+ * not make the phone send the upload again.
+ */
 export async function refreshOpenSosLocation(
   who: { familyId: string; childId: string; deviceId: string },
-  ping: SosPing,
+  pings: readonly SosPing[],
   now: Date = new Date(),
 ): Promise<void> {
+  const ping = newestUsablePing(pings, now);
+  if (!ping) return;
   const open = {
     childId: who.childId,
     // Only the phone the SOS came from: a tablet left at home must not move the place.

@@ -8046,4 +8046,9 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get alertAfterRestoreButton => 'مراجعة الإعدادات';
+
+  @override
+  String deleteAccountStillBilled(String store) {
+    return 'حذف حسابك لا يلغي اشتراكك. ألغِه أولًا من $store، وإلا فسيستمر خصم المبالغ منك.';
+  }
 }

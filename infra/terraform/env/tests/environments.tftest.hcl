@@ -1465,8 +1465,8 @@ run "production_settings" {
     error_message = "osra_api's password must reach PostgreSQL only as a SCRAM verifier (#781 review B3)"
   }
   assert {
-    condition     = length(aws_cloudwatch_log_metric_filter.family_plan) == 2 && length(aws_cloudwatch_metric_alarm.family_plan) == 2 && aws_cloudwatch_log_metric_filter.family_plan["family-plan-recovery-ceiling"].pattern == "{ $.event = \"family_plan_recovery_ceiling\" }" && aws_cloudwatch_log_metric_filter.family_plan["family-plan-missing-expiry"].pattern == "{ $.event = \"family_plan_missing_expiry\" }"
-    error_message = "production must alarm on both family plan entitlement warnings (#811, #816)"
+    condition     = length(aws_cloudwatch_log_metric_filter.family_plan) == 6 && length(aws_cloudwatch_metric_alarm.family_plan) == 6 && aws_cloudwatch_log_metric_filter.family_plan["service-pause-stopped"].pattern == "{ $.event = \"service_pause.stopped\" }" && aws_cloudwatch_log_metric_filter.family_plan["refund-unanswered"].pattern == "{ $.event = \"billing.refund_unanswered\" }" && aws_cloudwatch_metric_alarm.family_plan["refund-unanswered"].period == 7200 && aws_cloudwatch_log_metric_filter.family_plan["family-plan-recovery-ceiling"].pattern == "{ $.event = \"family_plan_recovery_ceiling\" }" && aws_cloudwatch_log_metric_filter.family_plan["family-plan-missing-expiry"].pattern == "{ $.event = \"family_plan_missing_expiry\" }"
+    error_message = "production must alarm on both family plan entitlement warnings and on refunds without an answer (#811, #816)"
   }
   assert {
     condition     = alltrue([for a in aws_cloudwatch_metric_alarm.family_plan : length(a.alarm_actions) == 1 && length(coalesce(a.ok_actions, [])) == 0])
@@ -4331,6 +4331,31 @@ run "restore_record_needs_the_bucket_first" {
   }
 
   expect_failures = [terraform_data.production_guard]
+}
+
+run "a_restored_database_keeps_its_new_name" {
+  command = plan
+
+  variables {
+    api_image      = "example/api:test"
+    db_restored_as = "r20270106"
+  }
+
+  assert {
+    condition     = endswith(aws_db_instance.main.identifier, "-postgres-r20270106")
+    error_message = "the restored database must keep the name it was restored under"
+  }
+}
+
+run "the_restored_name_is_one_short_word" {
+  command = plan
+
+  variables {
+    api_image      = "example/api:test"
+    db_restored_as = "-Old"
+  }
+
+  expect_failures = [var.db_restored_as]
 }
 
 run "restore_id_needs_the_record" {

@@ -12,6 +12,7 @@ import androidx.work.OutOfQuotaPolicy
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import androidx.work.workDataOf
+import com.familyshield.agent.data.AgentSettings
 import com.familyshield.agent.di.WorkerEntryPoint
 import com.familyshield.agent.network.dto.AlertDto
 import com.familyshield.agent.setup.ManagedDecision
@@ -76,9 +77,13 @@ class TamperAlertWorker(context: Context, params: WorkerParameters) : CoroutineW
                 Log.w(TAG, "tamper alert '$type' waits: its pairing isn't known yet")
                 return Result.retry()
             }
-            AlertPairing.Step.DISCARD -> return Result.success()
+            AlertPairing.Step.DISCARD -> {
+                forgetAdminDisabledOfAnotherPairing(type)
+                return Result.success()
+            }
         }
         val originDeviceId = inputData.getString(KEY_ORIGIN_DEVICE_ID)?.takeIf { it.isNotBlank() }
+        if (originDeviceId != null && !deviceId.isNullOrBlank() && deviceId != originDeviceId) forgetAdminDisabledOfAnotherPairing(type)
         when (evaluateAlertGate(decision, deviceId, childId, originDeviceId)) {
             AlertGateAction.SEND -> Unit
             AlertGateAction.RETRY_SAME_PAIRING -> return Result.retry()
@@ -100,6 +105,19 @@ class TamperAlertWorker(context: Context, params: WorkerParameters) : CoroutineW
         // Issue #1174 / Ahmed acceptance (7200575366): no tamper alert fires before initial setup
         // completes once; only the deduplicated TYPE_SETUP_INCOMPLETE notice is allowed mid-setup.
         if (type != TYPE_SETUP_INCOMPLETE && !setupCompleted) {
+            return Result.success()
+        }
+        // #1636: a warning still waiting from an earlier build, or from before the parent confirmed Xiaomi's battery
+        // page, is no longer true. With Autostart denied, or when either can't be read, the warning goes out.
+        if (type == TYPE_BATTERY_EXEMPTION_LOST &&
+            runCatching {
+                com.familyshield.agent.setup.BatteryExemptionWatch.listIsNoSignOfChoice(
+                    powerKeeperAttested = com.familyshield.agent.setup.MiuiAutostartPolicy.isBatterySaverConfirmed(applicationContext),
+                    autostartAllowed = com.familyshield.agent.setup.MiuiAutostartPolicy.isAutostartReadAsAllowed(applicationContext),
+                )
+            }.getOrDefault(false)
+        ) {
+            Log.i(TAG, "battery_exemption_lost not sent: confirmed by the parent, autostart allowed (#1636)")
             return Result.success()
         }
         if (type == TYPE_ACCESSIBILITY_OFF) {
@@ -128,16 +146,16 @@ class TamperAlertWorker(context: Context, params: WorkerParameters) : CoroutineW
             )
         }
         val guardWindow = guardWindow()
+        val adminRemoved = if (type == TYPE_ADMIN_REMOVED) adminRemovedOfThisJob() else null
         val dedupeKey = dedupeKeyFor(
             type = type,
             deviceId = deviceId,
             guardWindow = guardWindow,
             app = app,
             layout = layout,
-            // The block-bypass and unbind keys use the event's own time, never eventTimestamp(): its fallback
-            // stamps the admin-disable time, which is not this event's.
+            // Never the one of adminRemovedOfThisJob(): its fallback is the time of a removed admin, which is not this event's.
             eventAtMs = inputData.getLong(KEY_EVENT_AT_MS, 0L),
-            adminRemovedAtMs = eventTimestamp(),
+            adminRemovedAtMs = adminRemoved?.atMs ?: 0L,
             // #792 B1: the count is part of the lockout key, so attempt N+1 is posted and a WorkManager retry of
             // attempt N is not.
             attemptCount = inputData.getInt(KEY_ATTEMPT_COUNT, 0),
@@ -191,6 +209,10 @@ class TamperAlertWorker(context: Context, params: WorkerParameters) : CoroutineW
                         ),
                     )
                 }
+                // #1636: also when this key was already posted, so a mark lost to a kill is repaired here.
+                if (type == TYPE_BATTERY_EXEMPTION_LOST) {
+                    settings.markBatteryAlertDelivered(inputData.getLong(KEY_EVENT_AT_MS, 0L))
+                }
                 if (postedNow) {
                     Log.i(TAG, TamperAlertDedupe.formatWorkerSentLog(type, dedupeKey, deviceId, guardWindow))
                     if (type == TYPE_ACCESSIBILITY_OFF) {
@@ -207,7 +229,8 @@ class TamperAlertWorker(context: Context, params: WorkerParameters) : CoroutineW
                     }
                 }
             }
-            if (type == TYPE_ADMIN_REMOVED) TamperState.setAdminDisabledPending(applicationContext, false)
+            // Only for the event of this job: another one may have been noted while it was being sent.
+            adminRemoved?.let { TamperState.adminRemovedDone(applicationContext, it) }
             Result.success()
         } catch (e: Exception) {
             Log.w(TAG, "tamper alert '$type' failed; retrying", e)
@@ -233,6 +256,11 @@ class TamperAlertWorker(context: Context, params: WorkerParameters) : CoroutineW
                 RetryAction.GIVE_UP -> Result.failure()
             }
         }
+    }
+
+    /** Otherwise the 60-second check would queue the same alert again and again, only to have it dropped here. */
+    private fun forgetAdminDisabledOfAnotherPairing(type: String) {
+        if (type == TYPE_ADMIN_REMOVED) TamperState.adminRemovedDone(applicationContext, eventOfThisJob())
     }
 
     /**
@@ -283,15 +311,20 @@ class TamperAlertWorker(context: Context, params: WorkerParameters) : CoroutineW
      * re-enable (`onEnabled`) cannot redirect a late retry to a different key; the persisted value
      * is the fallback, and a tier drop observed without `onDisabled` stamps itself now.
      */
-    private fun eventTimestamp(): Long {
-        val fromInput = inputData.getLong(KEY_EVENT_AT_MS, 0L)
-        if (fromInput > 0L) return fromInput
-        val stored = TamperState.adminDisabledAtMs(applicationContext)
-        if (stored > 0L) return stored
-        val now = System.currentTimeMillis()
-        TamperState.setAdminDisabledAt(applicationContext, now)
-        return now
+    private fun adminRemovedOfThisJob(): AdminRemovedEvent {
+        val event = eventOfThisJob()
+        if (event.atMs > 0L) return event
+        // Only the time is taken from what is written down, so an event of another pairing isn't ended here.
+        val now = event.copy(atMs = System.currentTimeMillis())
+        return event.copy(atMs = TamperState.adminRemovedOr(applicationContext, now).atMs)
     }
+
+    /** Time, device id and tag as the job was given them. */
+    private fun eventOfThisJob() = AdminRemovedEvent(
+        atMs = inputData.getLong(KEY_EVENT_AT_MS, 0L),
+        originDeviceId = inputData.getString(KEY_ORIGIN_DEVICE_ID),
+        originTag = AlertPairing.tagOf(tags),
+    )
 
     /** Retry decision for a failed [TamperAlertWorker] attempt (osra-security#149). */
     internal enum class RetryAction {
@@ -730,8 +763,28 @@ class TamperAlertWorker(context: Context, params: WorkerParameters) : CoroutineW
             recoveryRoute: String = "",
             initialDelaySeconds: Long = 0L,
             recheckBeforeSend: Boolean = false,
-        ) {
-            val origin = AlertPairing.of(context).originOf(
+            existingWorkPolicy: ExistingWorkPolicy = ExistingWorkPolicy.REPLACE,
+        ) = enqueue(
+            origin = originNow(context),
+            context = context,
+            type = type,
+            detail = detail,
+            eventAtMs = eventAtMs,
+            windowStartMs = windowStartMs,
+            attemptCount = attemptCount,
+            screens = screens,
+            app = app,
+            layout = layout,
+            accessibilityState = accessibilityState,
+            recoveryRoute = recoveryRoute,
+            initialDelaySeconds = initialDelaySeconds,
+            recheckBeforeSend = recheckBeforeSend,
+            existingWorkPolicy = existingWorkPolicy,
+        )
+
+        /** The pairing an alert belongs to, read when it is raised. Never throws: what can't be read is "unknown". */
+        private fun originNow(context: Context): AlertPairing.Origin = runCatching {
+            AlertPairing.of(context).originOf(
                 runCatching {
                     EntryPointAccessors.fromApplication(
                         context.applicationContext,
@@ -739,6 +792,49 @@ class TamperAlertWorker(context: Context, params: WorkerParameters) : CoroutineW
                     ).agentSettings().deviceIdSync()
                 }.getOrNull(),
             )
+        }.getOrElse { AlertPairing.Origin(null, AlertPairing.UNKNOWN_UNREAD) }
+
+        /** A removal of the admin that is noticed now, with the pairing the phone is in. */
+        internal fun adminRemovedNow(context: Context): AdminRemovedEvent {
+            val atMs = System.currentTimeMillis()
+            val origin = originNow(context)
+            return AdminRemovedEvent(atMs, origin.deviceId, origin.tag)
+        }
+
+        /** The admin is gone and nothing told us. An event that is written down already is that one. */
+        internal fun adminRemovedWithoutNotice(context: Context): AdminRemovedEvent =
+            TamperState.adminRemovedOr(context, adminRemovedNow(context))
+
+        /** The alert can wait through a new pairing, so the job is given the pairing of the event, not today's. */
+        internal fun enqueue(context: Context, event: AdminRemovedEvent) {
+            enqueue(origin = event.origin, context = context, type = TYPE_ADMIN_REMOVED, eventAtMs = event.atMs)
+        }
+
+        /** Null: nothing is sent or marked here, and the queued job decides by the same rule. */
+        private suspend fun directTarget(context: Context, origin: AlertPairing.Origin, settings: AgentSettings): DirectAlertGate.Target? =
+            DirectAlertGate(AlertPairing.of(context), origin).target(
+                decision = { settings.classifyPairingState() },
+                childId = { settings.childId() },
+                deviceId = { settings.deviceId() },
+            )
+
+        private fun enqueue(
+            origin: AlertPairing.Origin,
+            context: Context,
+            type: String,
+            detail: String = "",
+            eventAtMs: Long = 0L,
+            windowStartMs: Long = 0L,
+            attemptCount: Int = 0,
+            screens: List<String> = emptyList(),
+            app: String = "",
+            layout: String = "",
+            accessibilityState: String = "",
+            recoveryRoute: String = "",
+            initialDelaySeconds: Long = 0L,
+            recheckBeforeSend: Boolean = false,
+            existingWorkPolicy: ExistingWorkPolicy = ExistingWorkPolicy.REPLACE,
+        ) {
             if (origin.deviceId == null) Log.w(TAG, "tamper alert '$type' queued, its pairing couldn't be read")
             val builder = OneTimeWorkRequestBuilder<TamperAlertWorker>()
                 .apply { origin.tag?.let(::addTag) }
@@ -774,7 +870,7 @@ class TamperAlertWorker(context: Context, params: WorkerParameters) : CoroutineW
                 // U1 (Antigravity) for the unbind and #792 B1 for the lockout: without this both types passed 0L and
                 // every event of the type collapsed onto one static work name, cancelling the previous one's retry.
                 uniqueWorkName(type, workNameInstant(type, eventAtMs, windowStartMs), app),
-                ExistingWorkPolicy.REPLACE,
+                existingWorkPolicy,
                 request,
             )
         }
@@ -788,13 +884,22 @@ class TamperAlertWorker(context: Context, params: WorkerParameters) : CoroutineW
          * [DISPATCH_MUTEX] and the worker's dedupe key, so the queued worker skips once this one lands.
          * Throws on failure; the caller bounds it with a timeout and keeps the queued worker as the fallback.
          */
-        suspend fun postAdminRemovedNow(context: Context, eventAtMs: Long): Boolean {
+        internal suspend fun postAdminRemovedNow(context: Context, event: AdminRemovedEvent): Boolean {
+            val entry = EntryPointAccessors.fromApplication(context.applicationContext, WorkerEntryPoint::class.java)
+            return sendAdminRemoved(context, event, entry.agentSettings()) { entry.apiService().postInternalAlert(it) }
+        }
+
+        /** [postAdminRemovedNow] with the settings and the request given to it. */
+        internal suspend fun sendAdminRemoved(
+            context: Context,
+            event: AdminRemovedEvent,
+            settings: AgentSettings,
+            post: suspend (AlertDto) -> Unit,
+        ): Boolean {
             val appContext = context.applicationContext
-            val entry = EntryPointAccessors.fromApplication(appContext, WorkerEntryPoint::class.java)
-            val settings = entry.agentSettings()
-            if (!settings.isSignAndUploadAllowed()) return false
-            val childId = settings.childId() ?: return false
-            val deviceId = settings.deviceId()
+            val target = directTarget(appContext, event.origin, settings) ?: return false
+            val childId = target.childId
+            val deviceId = target.deviceId
             com.familyshield.agent.setup.SetupCompletionStore.seedUpgradeLatchIfNeeded(appContext, deviceId)
             if (!com.familyshield.agent.setup.SetupCompletionStore.isCompletedForDevice(appContext, deviceId)) return false
             val dedupeKey = dedupeKeyFor(
@@ -804,7 +909,7 @@ class TamperAlertWorker(context: Context, params: WorkerParameters) : CoroutineW
                 app = "",
                 layout = "",
                 eventAtMs = 0L,
-                adminRemovedAtMs = eventAtMs,
+                adminRemovedAtMs = event.atMs,
             )
             val dispatcher = TamperAlertDispatcher(
                 wasPosted = { TamperState.isTamperAlertPosted(appContext, it) },
@@ -812,7 +917,7 @@ class TamperAlertWorker(context: Context, params: WorkerParameters) : CoroutineW
             )
             val posted = DISPATCH_MUTEX.withLock {
                 dispatcher.dispatch(dedupeKey) {
-                    entry.apiService().postInternalAlert(
+                    post(
                         AlertDto(
                             childId = childId,
                             deviceId = deviceId,
@@ -826,7 +931,7 @@ class TamperAlertWorker(context: Context, params: WorkerParameters) : CoroutineW
                     )
                 }
             }
-            TamperState.setAdminDisabledPending(appContext, false)
+            TamperState.adminRemovedDone(appContext, event)
             if (posted) Log.i(TAG, "admin-removed tamper alert sent directly from onDisabled")
             return posted
         }
@@ -848,10 +953,12 @@ class TamperAlertWorker(context: Context, params: WorkerParameters) : CoroutineW
             window: GuardAttemptWindow.State,
         ) {
             val appContext = context.applicationContext
+            val origin = originNow(appContext)
             runCatching {
                 enqueue(
-                    appContext,
-                    TYPE_GUARD_TRIGGERED,
+                    origin = origin,
+                    context = appContext,
+                    type = TYPE_GUARD_TRIGGERED,
                     detail = detail,
                     windowStartMs = window.windowStartMs,
                     attemptCount = window.count,
@@ -864,9 +971,9 @@ class TamperAlertWorker(context: Context, params: WorkerParameters) : CoroutineW
                     kotlinx.coroutines.withTimeout(DIRECT_ALERT_TIMEOUT_MS) {
                         val entry = EntryPointAccessors.fromApplication(appContext, WorkerEntryPoint::class.java)
                         val settings = entry.agentSettings()
-                        if (!settings.isSignAndUploadAllowed()) return@withTimeout
-                        val childId = settings.childId() ?: return@withTimeout
-                        val deviceId = settings.deviceId()
+                        val target = directTarget(appContext, origin, settings) ?: return@withTimeout
+                        val childId = target.childId
+                        val deviceId = target.deviceId
                         com.familyshield.agent.setup.SetupCompletionStore.seedUpgradeLatchIfNeeded(appContext, deviceId)
                         if (!com.familyshield.agent.setup.SetupCompletionStore.isCompletedForDevice(appContext, deviceId)) {
                             return@withTimeout
@@ -918,8 +1025,10 @@ class TamperAlertWorker(context: Context, params: WorkerParameters) : CoroutineW
         ) {
             if (type != TYPE_LOCATION_DISABLED && type != TYPE_LOCATION_RESTORED) return
             val appContext = context.applicationContext
+            val origin = originNow(appContext)
             runCatching {
                 enqueue(
+                    origin = origin,
                     context = appContext,
                     type = type,
                     eventAtMs = eventAtMs,
@@ -931,9 +1040,9 @@ class TamperAlertWorker(context: Context, params: WorkerParameters) : CoroutineW
                     kotlinx.coroutines.withTimeout(DIRECT_ALERT_TIMEOUT_MS) {
                         val entry = EntryPointAccessors.fromApplication(appContext, WorkerEntryPoint::class.java)
                         val settings = entry.agentSettings()
-                        if (!settings.isSignAndUploadAllowed()) return@withTimeout
-                        val childId = settings.childId() ?: return@withTimeout
-                        val deviceId = settings.deviceId()
+                        val target = directTarget(appContext, origin, settings) ?: return@withTimeout
+                        val childId = target.childId
+                        val deviceId = target.deviceId
                         com.familyshield.agent.setup.SetupCompletionStore.seedUpgradeLatchIfNeeded(appContext, deviceId)
                         if (!com.familyshield.agent.setup.SetupCompletionStore.isCompletedForDevice(appContext, deviceId)) {
                             return@withTimeout
@@ -998,10 +1107,14 @@ class TamperAlertWorker(context: Context, params: WorkerParameters) : CoroutineW
             layout: String = "",
             accessibilityState: String = "",
             recoveryRoute: String = "",
+            existingWorkPolicy: ExistingWorkPolicy = ExistingWorkPolicy.REPLACE,
         ) {
             val appContext = context.applicationContext
+            // Read once, here: the queued job and the direct send belong to the same pairing.
+            val origin = originNow(appContext)
             runCatching {
                 enqueue(
+                    origin = origin,
                     context = appContext,
                     type = type,
                     detail = detail,
@@ -1011,6 +1124,7 @@ class TamperAlertWorker(context: Context, params: WorkerParameters) : CoroutineW
                     layout = layout,
                     accessibilityState = accessibilityState,
                     recoveryRoute = recoveryRoute,
+                    existingWorkPolicy = existingWorkPolicy,
                 )
             }.onFailure { Log.w(TAG, "could not enqueue expedited tamper alert '$type'", it) }
 
@@ -1019,9 +1133,10 @@ class TamperAlertWorker(context: Context, params: WorkerParameters) : CoroutineW
                     kotlinx.coroutines.withTimeout(DIRECT_ALERT_TIMEOUT_MS) {
                         val entry = EntryPointAccessors.fromApplication(appContext, WorkerEntryPoint::class.java)
                         val settings = entry.agentSettings()
-                        if (!settings.isSignAndUploadAllowed()) return@withTimeout
-                        val childId = settings.childId() ?: return@withTimeout
-                        val deviceId = settings.deviceId()
+                        // Anything but a clear yes is left to the queued job, which waits or drops by the same rule.
+                        val target = directTarget(appContext, origin, settings) ?: return@withTimeout
+                        val childId = target.childId
+                        val deviceId = target.deviceId
                         com.familyshield.agent.setup.SetupCompletionStore.seedUpgradeLatchIfNeeded(appContext, deviceId)
                         val setupCompleted = com.familyshield.agent.setup.SetupCompletionStore.isCompletedForDevice(appContext, deviceId)
                         val upgradeSeeded = com.familyshield.agent.setup.SetupCompletionStore.isUpgradeSeededForDevice(appContext, deviceId)
@@ -1090,6 +1205,7 @@ class TamperAlertWorker(context: Context, params: WorkerParameters) : CoroutineW
                                     ),
                                 )
                             }
+                            if (type == TYPE_BATTERY_EXEMPTION_LOST) settings.markBatteryAlertDelivered(eventAtMs)
                             if (postedNow) {
                                 if (type == TYPE_ACCESSIBILITY_OFF && eventAtMs > 0L) {
                                     AccessibilityRecoveryPolicy.recordOffPostedOrEmitRestored(

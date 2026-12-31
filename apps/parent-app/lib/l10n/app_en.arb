@@ -5577,5 +5577,15 @@
   "alertAfterRestoreTime": "{time} ({zone})",
   "@alertAfterRestoreTime": {"description": "{from} and {to} of alertBodyAfterRestoreCheckSettings: date and time, then the family's time zone, like the email.", "placeholders": {"time": {"type": "String"}, "zone": {"type": "String"}}},
   "alertAfterRestoreButton": "Check settings",
-  "@alertAfterRestoreButton": {"description": "Below the alert. Opens Settings."}
+  "@alertAfterRestoreButton": {"description": "Below the alert. Opens Settings."},
+  "deleteAccountStillBilled": "Deleting your account doesn’t cancel your subscription. Cancel it in {store} first, or you’ll keep being charged.",
+  "@deleteAccountStillBilled": {
+    "description": "On the delete account screen, before the final confirmation. Shown to the family owner while a store bills the family.",
+    "placeholders": {
+      "store": {
+        "type": "String",
+        "example": "App Store"
+      }
+    }
+  }
 }

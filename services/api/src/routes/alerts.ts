@@ -4,7 +4,7 @@ import { z } from "zod";
 import { UNLOCKED_BY_PARENT_PIN } from "../lib/pinUnlock.js";
 import { prisma } from "../db.js";
 import { registerRawBodyParser, authenticateInternalRequest } from "../lib/internalAuth.js";
-import { appAlertBodyFields, raiseAlertOnce, ringAlertFields, type RaiseAlertInput } from "../lib/alerts.js";
+import { appAlertBodyFields, raiseAlertOnce, ringAlertFields, takenWhilePaused, type RaiseAlertInput } from "../lib/alerts.js";
 import { ackRingCommandOnReport } from "../lib/deviceCommands.js";
 import { GENERIC_WEB_THREAT_BODY, GENERIC_WEB_THREAT_TITLE, redactedBlockedSiteKey, redactBlockedSiteHost, siteNamesEnabled, SUGGESTIVE_SITE_CATEGORY, suggestiveSiteAlertsEnabled } from "../lib/siteNames.js";
 import { publishFamilyEvent } from "../realtime/gateway.js";
@@ -55,6 +55,7 @@ import { hasReadableHelpRequests } from "../lib/helpRequests.js";
 import { blockSiteFromAlert, emptyBlockSiteSchema } from "../lib/suggestiveSite.js";
 import { callTextListOn, isCallOrTextContactAlert } from "../lib/callTextList.js";
 import { callAndTextListOpen } from "../lib/marketGate.js";
+import { isPaused } from "../lib/servicePause.js";
 
 /** Alert `metadata.type`: the first parent PIN was set on a phone that was connected before. Only the phone sends it. */
 const PARENT_PIN_SET = "parent_pin_set";
@@ -604,6 +605,10 @@ export async function alertsRoutes(app: FastifyInstance) {
         return reply.code(403).send({ error: CONSENT_PERIOD_ENDED });
       }
     }
+    // #2024: SOS goes first and never asks about the plan, not even whether it is paused. Ringing is the parents' own
+    // act, and what happens only once has to reach them. The rest is dropped with a success, so an older app does not send it later.
+    const always = category === "sos" || category === "ring" || (category === "tamper" && takenWhilePaused(metadata.type));
+    if (!always && (await isPaused({ familyId: child.familyId }))) return reply.code(200).send({ dropped: "service_paused" });
 
     const effectiveDeviceId = deviceId ?? auth.device?.id;
     let acceptedMetadata = metadata;
