@@ -49,6 +49,22 @@ describe("the child's name in an SOS message", () => {
     ["Abdul b. Ali", "Abdul"],
     ["عبد الله بن علي", "عبد الله"],
     ["سید ابن علی", "سید"],
+    // Never the family name after a title (Ahmed's names, 1 Jan). Mutant: a title reads over the article.
+    ["Mohd Al Ahmed", "Mohd"],
+    ["Mohd. Al-Ahmed", "Mohd."],
+    ["Syed Al Ahmed", "Syed"],
+    ["Mohd El Ahmed", "Mohd"],
+    ["Mohd El-Ahmed", "Mohd"],
+    ["Mohd AlAhmed", "Mohd"],
+    ["Syed Mohd Al Ahmed", "Syed Mohd"],
+    ["Mohd bin Ahmed", "Mohd"],
+    ["Syed ibn Ahmed", "Syed"],
+    ["Syeda bint Ahmed", "Syeda"],
+    // The article inside a given name stays, and "Al" at the start of a given name is no article.
+    ["Tengku Abd al Rahman", "Tengku Abd al Rahman"],
+    ["Mohd Abd Al-Rahman Ali", "Mohd Abd Al-Rahman"],
+    ["Mohd Alif bin Razak", "Mohd Alif"],
+    ["MOHD ALI", "MOHD ALI"],
     // A first name on its own.
     ["Nik Smith", "Nik"],
     ["Raja Patel", "Raja"],

@@ -32,11 +32,14 @@ const TITLES = wordSet("Mohd Muhd Mhd Md Syed Syeda Tengku Tg Tunku Ungku Engku 
 const URDU_TITLES = new Set(["سید", "سیده"]);
 const MAX_TITLES = 2;
 /** Start the father's name, which never goes out: "Mohd bin Ali" stays "Mohd". */
-const FATHER_WORDS = wordSet("bin binti bt bte b a/l a/p anak ak بن ابن بنت");
+const FATHER_WORDS = wordSet("bin bint binti ibn bt bte b a/l a/p anak ak بن ابن بنت");
 /** Stand between the two halves, as in "Abd al Rahman". Elsewhere they start a family name: "Sara Al Ahmed". */
 const JOINING_WORDS = wordSet("al el ul ar er ur as es us ash ush an un at ut ad ud az uz ال");
 /** Never a name alone, so they belong to the word before: "نور الدين". */
 const SECOND_HALVES = wordSet("الله اللہ الدين");
+/** The article written onto the family name: "Al-Ahmed", "AlAhmed". "Alif" and "ALI" are given names. */
+const ARTICLE_WITH_HYPHEN = /^(\p{L}+)[-\u2010\u2011\u2013]\p{L}/u;
+const ARTICLE_ATTACHED = /^(?:[Aa]l|[Ee]l)\p{Lu}\p{Ll}/u;
 const ABD = plain("عبد");
 const RABB = plain("رب");
 
@@ -45,11 +48,18 @@ function isTitle(word: string): boolean {
   return TITLES.has(plain(word)) || URDU_TITLES.has(urdu);
 }
 
+/** After a title an article starts the family name, as "Mohd" is an ordinary short form in the Gulf too: "Mohd Al Ahmed". */
+function startsFamilyName(word: string): boolean {
+  const beforeHyphen = ARTICLE_WITH_HYPHEN.exec(word)?.[1];
+  return JOINING_WORDS.has(plain(beforeHyphen ?? word)) || ARTICLE_ATTACHED.test(word);
+}
+
 /** Where the name that starts at `start` ends. */
 function nameEnd(words: string[], start: number, titles = 0): number {
   const first = plain(words[start]);
   const title = titles < MAX_TITLES && isTitle(words[start]);
   let next = start + 1;
+  if (title && next < words.length && startsFamilyName(words[next])) return next;
   if (HALF_NAMES.has(first) || title) {
     while (next < words.length && (JOINING_WORDS.has(plain(words[next])) || (first === ABD && plain(words[next]) === RABB))) {
       next += 1;
