@@ -100,34 +100,51 @@ export const SUPERSEDED = "superseded";
 
 /** `result.reason` of a Lock or Pause that a computer had confirmed and then took back. */
 export const TAKEN_BACK = "taken_back";
-export const isTakenBack = (result: unknown): boolean => (result as { reason?: unknown } | null | undefined)?.reason === TAKEN_BACK;
+const reasonOf = (result: unknown): unknown => (result as { reason?: unknown } | null | undefined)?.reason;
+export const isTakenBack = (result: unknown): boolean => reasonOf(result) === TAKEN_BACK;
+
+/** A phone numbers what it reports about its Locks, upwards. 0: a report without a number, or none yet. */
+function numberOf(result: unknown): number {
+  const number = (result as { seq?: unknown } | null | undefined)?.seq;
+  return typeof number === "number" && Number.isSafeInteger(number) && number > 0 ? number : 0;
+}
 
 /** What a computer can take back. Their endings can't be: a computer that is open stays open. */
 const CAN_BE_TAKEN_BACK = new Set(["lock", "pause"]);
+
+async function hasNewerOfPair(tx: Prisma.TransactionClient, row: { deviceId: string; type: string; createdAt: Date }): Promise<boolean> {
+  const newer = await tx.deviceCommand.findFirst({
+    where: { deviceId: row.deviceId, type: { in: pairOf(row.type) ?? [row.type] }, createdAt: { gt: row.createdAt } }, select: { id: true },
+  });
+  return newer !== null;
+}
 
 /**
  * A Windows computer takes back its confirmation of a Lock or Pause: it reads as not confirmed until the next `ok`.
  * Only the newest of its pair, so nothing that was sent later, nor an opening with the PIN, is touched. It has no tries
  * left, so it is never offered a second time. Returns null when there is nothing to take back.
+ *
+ * An Android phone does the same for its Lock only, and only with a number (ADR-0095, addition for phones): its messages
+ * can overtake each other, so one that isn't newer than the stored number changes nothing and is answered as done.
  */
-export async function takeBackConfirmation(deviceId: string, commandId: string) {
+export async function takeBackConfirmation(deviceId: string, commandId: string, detail?: Record<string, unknown>) {
   return prisma.$transaction(async (tx) => {
     // The lock of `enqueueDeviceCommand`: an Unlock sent now is either before or after this.
     await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${deviceLifecycleLockKey(deviceId)}))`;
     const row = await tx.deviceCommand.findUnique({
       where: { id: commandId }, include: { device: { select: { platform: true } } },
     });
-    if (!row || row.deviceId !== deviceId || row.device.platform !== "windows" || !CAN_BE_TAKEN_BACK.has(row.type)) return null;
-    const newer = await tx.deviceCommand.findFirst({
-      where: { deviceId, type: { in: pairOf(row.type) ?? [row.type] }, createdAt: { gt: row.createdAt } }, select: { id: true },
-    });
-    if (newer) return null;
+    if (!row || row.deviceId !== deviceId) return null;
+    const seq = row.device.platform === "android" && row.type === "lock" ? numberOf(detail) : 0;
+    if (seq === 0 && (row.device.platform !== "windows" || !CAN_BE_TAKEN_BACK.has(row.type))) return null;
+    if (await hasNewerOfPair(tx, row)) return null;
     // The answer to the first report got lost.
     const again = row.status === "delivered" && isTakenBack(row.result);
     if (row.status !== "acked" && !again) return null;
+    if (seq > 0 && seq <= numberOf(row.result)) return tx.deviceCommand.findUnique({ where: { id: commandId } });
     return tx.deviceCommand.update({
       where: { id: commandId },
-      data: { status: "delivered", ackedAt: null, attempts: MAX_ATTEMPTS, result: { reason: TAKEN_BACK } },
+      data: { status: "delivered", ackedAt: null, attempts: MAX_ATTEMPTS, result: { reason: TAKEN_BACK, ...(seq > 0 ? { seq } : {}) } },
     });
   });
 }
@@ -664,6 +681,36 @@ export async function claimPendingCommands(
     .map(toMessage);
 }
 
+type AckData = { status: string; ackedAt: Date; result: Prisma.InputJsonValue };
+
+/**
+ * The answer of an Android phone to a Lock, under the same database lock as `lost`. A Lock that it confirmed before, taken
+ * back or not, changes only with a higher number than the stored one, and only while it is the newest of Lock and Unlock: an old `ok` can
+ * arrive after a newer `lost`.
+ * Undefined when this isn't such a Lock; `changed` is false when the report is out of date.
+ */
+async function ackPhoneLock(deviceId: string, commandId: string, outcome: "ok" | "failed", data: AckData) {
+  const isPhoneLock = await prisma.deviceCommand.findFirst({
+    where: { id: commandId, deviceId, type: "lock", device: { platform: "android" } }, select: { id: true },
+  });
+  if (!isPhoneLock) return undefined;
+  return prisma.$transaction(async (tx) => {
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${deviceLifecycleLockKey(deviceId)}))`;
+    const row = await tx.deviceCommand.findUnique({ where: { id: commandId } });
+    if (!row) return null;
+    const takenBack = row.status === "delivered" && isTakenBack(row.result);
+    if (row.status === "acked" || takenBack) {
+      if (await hasNewerOfPair(tx, row)) return null;
+      const [stored, seq] = [numberOf(row.result), numberOf(data.result)];
+      if (outcome !== "ok" || (stored === 0 && seq === 0)) return null;
+      if (seq <= stored) return { row, changed: false };
+    } else if (row.status !== "delivered" && !(row.status === "expired" && reasonOf(row.result) === SUPERSEDED)) {
+      return null;
+    }
+    return { row: await tx.deviceCommand.update({ where: { id: commandId }, data }), changed: true };
+  });
+}
+
 /** Device reports the outcome of a delivered command. Returns null when no such delivered row exists. */
 export async function ackDeviceCommand(
   deviceId: string,
@@ -671,12 +718,17 @@ export async function ackDeviceCommand(
   outcome: "ok" | "failed",
   detail?: Record<string, unknown>,
 ) {
-  const data = {
+  const data: AckData = {
     status: outcome === "ok" ? "acked" : "failed",
     ackedAt: new Date(),
     result: (detail ?? {}) as Prisma.InputJsonValue,
   };
-  let result = await prisma.deviceCommand.updateMany({ where: { id: commandId, deviceId, status: "delivered" }, data });
+  const phoneLock = await ackPhoneLock(deviceId, commandId, outcome, data);
+  if (phoneLock === null) return null;
+  if (phoneLock?.changed === false) return phoneLock.row;
+  let result = phoneLock
+    ? { count: 1 }
+    : await prisma.deviceCommand.updateMany({ where: { id: commandId, deviceId, status: "delivered" }, data });
   if (result.count === 0) {
     // The phone ran a Lock while the parent already sent the Unlock: until it runs that one too, it is locked.
     result = await prisma.deviceCommand.updateMany({
