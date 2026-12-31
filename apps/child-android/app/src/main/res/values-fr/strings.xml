@@ -12,8 +12,8 @@
     <string name="reset_code_intro">%1$s a besoin de ce code pour retrouver l’accès à son compte OSRA.</string>
     <string name="reset_code_intro_unnamed">Votre parent a besoin de ce code pour retrouver l’accès à son compte OSRA.</string>
     <plurals name="reset_code_valid_for">
-        <item quantity="one">Valable %1$d minute</item>
-        <item quantity="other">Valable %1$d minutes</item>
+        <item quantity="one">Valable %1$s minute</item>
+        <item quantity="other">Valable %1$s minutes</item>
     </plurals>
     <string name="reset_code_expired_title">Ce code n’est plus valide</string>
     <string name="reset_code_expired_body">Demandez à votre parent de recommencer. Ne partagez jamais un ancien code.</string>
@@ -54,8 +54,8 @@
     <string name="pair_pin_save">Enregistrer le code</string>
     <string name="pair_pin_mismatch">Les deux codes sont différents.</string>
     <plurals name="pin_locked_notice">
-        <item quantity="one">Trop de tentatives. Réessayez dans %1$d minute ou demandez à votre parent.</item>
-        <item quantity="other">Trop de tentatives. Réessayez dans %1$d minutes ou demandez à votre parent.</item>
+        <item quantity="one">Trop de tentatives. Réessayez dans %1$s minute ou demandez à votre parent.</item>
+        <item quantity="other">Trop de tentatives. Réessayez dans %1$s minutes ou demandez à votre parent.</item>
     </plurals>
     <string name="pair_qr_invalid">Ce code QR n’est pas un code d’association OSRA valide. Saisissez les informations manuellement ou scannez à nouveau.</string>
     <string name="pair_scan_empty">Le lecteur n’a détecté aucun code. Saisissez les informations manuellement ou scannez à nouveau.</string>
@@ -208,8 +208,8 @@
     <string name="setup_error_http">OSRA est injoignable pour le moment. Réessayez dans quelques minutes. (Erreur %1$s)</string>
     <string name="setup_error_unfinished">Ce téléphone n’a pas pu être associé. Demandez un nouveau code à votre parent et réessayez.</string>
     <plurals name="setup_finish_protection">
-        <item quantity="one">Terminer la protection (%1$d à accorder)</item>
-        <item quantity="other">Terminer la protection (%1$d à accorder)</item>
+        <item quantity="one">Terminer la protection (%1$s à accorder)</item>
+        <item quantity="other">Terminer la protection (%1$s à accorder)</item>
     </plurals>
     <string name="onboarding_grant_accessibility_title">Service d’accessibilité</string>
     <string name="onboarding_grant_accessibility_why">Bloque les applications, applique les limites, protège les écrans de désinstallation et vérifie les recherches ainsi que le texte affiché à l’écran dans les applications de discussion, sociales et vidéo, sauf si votre parent a désactivé cette option. Rien ne fonctionne sans ce service.</string>
@@ -252,13 +252,15 @@
     <string name="ring_title">🔔 Votre parent fait sonner ce téléphone</string>
     <string name="ring_body">Le téléphone sonne jusqu’à ce qu’un parent l’arrête.</string>
     <string name="ring_stop">Arrêter la sonnerie (code parental)</string>
-    <string name="sos_sending">Envoi du SOS dans %1$d…</string>
+    <string name="sos_sending">Envoi du SOS dans %1$s…</string>
     <string name="sos_stay_calm">Restez calme - appuyez sur Annuler si c’était accidentel.</string>
     <string name="sos_cancel">Annuler</string>
     <string name="sos_sent_title">Alerte envoyée</string>
     <string name="sos_sending_title">Envoi du SOS…</string>
-    <string name="sos_queued_title">En file d’attente. Sera envoyé dès le retour de la connexion.</string>
-    <string name="sos_failed_title">SOS n’a pas pu être envoyé.</string>
+    <string name="sos_queued_title">Pas encore envoyée</string>
+    <string name="sos_queued_body">Votre téléphone enverra l’alerte dès qu’il sera connecté à Internet. Si vous êtes en danger, allez dans un endroit sûr et demandez de l’aide à un adulte, ou appelez le numéro d’urgence.</string>
+    <string name="sos_failed_title">Alerte non envoyée</string>
+    <string name="sos_failed_body">Vos parents ne savent peut-être pas que vous avez besoin d’aide. Si vous êtes en danger, allez dans un endroit sûr et demandez de l’aide à un adulte, ou appelez le numéro d’urgence.</string>
     <string name="sos_retry">Réessayez</string>
     <string name="sos_sent_body">OSRA a reçu l’alerte. Gardez votre téléphone avec vous. Si vous êtes en danger, allez dans un endroit sûr.</string>
     <string name="sos_need_help">Besoin d’aide maintenant ?</string>
@@ -291,8 +293,8 @@
     <string name="notification_channel_commands">Commandes parentales</string>
     <string name="notification_wind_down_title">Temps d’écran bientôt terminé</string>
     <plurals name="notification_wind_down_text">
-        <item quantity="one">L’écran se verrouillera dans %1$d minute</item>
-        <item quantity="other">L’écran se verrouillera dans %1$d minutes</item>
+        <item quantity="one">L’écran se verrouillera dans %1$s minute</item>
+        <item quantity="other">L’écran se verrouillera dans %1$s minutes</item>
     </plurals>
     <string name="notification_channel_command_checks">Vérification des commandes</string>
     <string name="notification_checking_commands">Vérification des commandes parentales</string>
