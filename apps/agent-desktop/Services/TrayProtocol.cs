@@ -30,6 +30,7 @@ public enum TrayMessageKind
     pair,
     pair_result,
     page_due,
+    needs_parent,
     page,
     child_account,
     child_account_skipped,
@@ -99,6 +100,7 @@ public static class TrayProtocol
             ? kind is TrayMessageKind.page_due or TrayMessageKind.@lock or TrayMessageKind.unlock or TrayMessageKind.pause
                 or TrayMessageKind.resume or TrayMessageKind.ring or TrayMessageKind.wind_down or TrayMessageKind.pairing_reset
                 or TrayMessageKind.sos_result or TrayMessageKind.state or TrayMessageKind.pin_result or TrayMessageKind.pair_result
+                or TrayMessageKind.needs_parent
             : kind is TrayMessageKind.hello or TrayMessageKind.foreground_sample or TrayMessageKind.sos
                 or TrayMessageKind.capabilities or TrayMessageKind.pin_check or TrayMessageKind.pair
                 or TrayMessageKind.page or TrayMessageKind.child_account
@@ -113,7 +115,7 @@ public static class TrayProtocol
         {
             if (kind is TrayMessageKind.hello or TrayMessageKind.@lock or TrayMessageKind.unlock or TrayMessageKind.pause
                 or TrayMessageKind.resume or TrayMessageKind.ring or TrayMessageKind.pairing_reset
-                or TrayMessageKind.sos or TrayMessageKind.child_account_skipped) return;
+                or TrayMessageKind.sos or TrayMessageKind.needs_parent or TrayMessageKind.child_account_skipped) return;
             throw new InvalidDataException("Tray message requires a payload.");
         }
         // #1133: the only two messages that carry a PIN. It goes from the tray to the service, never the other way.

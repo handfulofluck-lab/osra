@@ -252,6 +252,14 @@ Neither script ever runs `apply` or `destroy` against `base/` except `up.sh`'s b
 the one time base is meant to change. `down.sh` destroys `env/` and nothing else, and refuses to run
 when `env/` has never been applied.
 
+### Restoring the database: raise the plan numbers before the server answers (#2024)
+
+From #2065 on, every real restore of the database has one more step, **before** the server answers again:
+`service-pause-cli.js --after-restore`, first as a dry run with its count, then with `--apply <families>`. Without it, a
+device can miss the next pause of its family's plan. The steps are in
+[`docs/ops/runbook-service-pause.md`](../../docs/ops/runbook-service-pause.md). The restore drill does not need it,
+because no server answers from its copy.
+
 ### Restoring the cache from a snapshot: delete the session-version keys first
 
 `env/elasticache.tf` keeps one daily snapshot (ADR-0032). A snapshot is older than the database, and the

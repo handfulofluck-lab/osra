@@ -38,6 +38,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.colorResource
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -48,6 +49,7 @@ import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.familyshield.agent.R
+import com.familyshield.agent.security.Digits
 import com.familyshield.agent.ui.theme.OsraTheme
 import com.familyshield.agent.ui.theme.OsraTokens
 
@@ -812,7 +814,8 @@ internal fun OsraBrandMark(brandLabel: String, compact: Boolean = false) {
             modifier = Modifier
                 .size(if (compact) 48.dp else 64.dp)
                 .clip(CircleShape)
-                .background(palette.tint)
+                // The mark's own ground in light and dark, as on the Lock page: on the dark tint it was hard to see.
+                .background(colorResource(id = R.color.ic_app_background))
                 .border(1.5.dp, palette.primary, CircleShape),
             contentAlignment = Alignment.Center,
         ) {
@@ -971,6 +974,7 @@ fun OnboardingChecklistScreen(
     val radii = OsraTheme.LocalOsraRadii.current
     val doneLabel = stringResource(R.string.setup_done)
     val scroll = rememberScrollState()
+    val largeText = LocalDensity.current.fontScale >= LARGE_TEXT_FONT_SCALE_THRESHOLD
 
     Column(
         modifier = modifier
@@ -1033,62 +1037,18 @@ fun OnboardingChecklistScreen(
                         .padding(OsraTokens.spaces.md),
                     verticalArrangement = Arrangement.spacedBy(OsraTokens.spaces.sm),
                 ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Text(
-                            text = row.title,
-                            style = MaterialTheme.typography.titleMedium.copy(textDirection = TextDirection.Unspecified),
-                            color = when {
-                                row.granted -> palette.ok
-                                row.required -> palette.danger
-                                else -> palette.ink
-                            },
-                            modifier = Modifier.weight(1f),
-                        )
-                        if (presentation.showDonePill && presentation.donePillLabel != null) {
-                            Row(
-                                modifier = Modifier
-                                    .padding(start = OsraTokens.spaces.sm)
-                                    .clip(RoundedCornerShape(radii.bar))
-                                    .background(palette.tint)
-                                    .padding(
-                                        horizontal = OsraTokens.spaces.sm,
-                                        vertical = OsraTokens.spaces.xxs,
-                                    ),
-                                horizontalArrangement = Arrangement.spacedBy(OsraTokens.spaces.xxs),
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Rounded.Check,
-                                    contentDescription = null,
-                                    tint = palette.ok,
-                                    modifier = Modifier.size(14.dp),
-                                )
-                                Text(
-                                    text = presentation.donePillLabel,
-                                    style = MaterialTheme.typography.labelSmall.copy(textDirection = TextDirection.Unspecified),
-                                    color = palette.ok,
-                                )
-                            }
-                        } else {
-                            presentation.optionalBadge?.let { badge ->
-                                Box(
-                                    modifier = Modifier
-                                        .padding(start = OsraTokens.spaces.sm)
-                                        .clip(RoundedCornerShape(radii.bar))
-                                        .background(palette.tint)
-                                        .padding(horizontal = OsraTokens.spaces.sm, vertical = OsraTokens.spaces.xxs),
-                                ) {
-                                    Text(
-                                        text = badge,
-                                        style = MaterialTheme.typography.labelSmall.copy(textDirection = TextDirection.Unspecified),
-                                        color = palette.primary,
-                                    )
-                                }
-                            }
+                    // Beside a long title at large text, the badge breaks "Notifications" inside the word.
+                    if (largeText) {
+                        ChecklistRowTitle(row, Modifier.fillMaxWidth())
+                        ChecklistRowBadge(presentation, Modifier)
+                    } else {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            ChecklistRowTitle(row, Modifier.weight(1f))
+                            ChecklistRowBadge(presentation, Modifier.padding(start = OsraTokens.spaces.sm))
                         }
                     }
 
@@ -1159,6 +1119,50 @@ fun OnboardingChecklistScreen(
                     textAlign = TextAlign.Center,
                 )
             }
+        }
+    }
+}
+
+@Composable
+private fun ChecklistRowTitle(row: ChecklistRowUi, modifier: Modifier) {
+    val palette = OsraTheme.LocalOsraPalette.current
+    Text(
+        text = row.title,
+        style = MaterialTheme.typography.titleMedium.copy(textDirection = TextDirection.Unspecified),
+        color = when {
+            row.granted -> palette.ok
+            row.required -> palette.danger
+            else -> palette.ink
+        },
+        modifier = modifier,
+    )
+}
+
+// "Done" with a tick, or the "Recommended" badge of an open step, or nothing.
+@Composable
+private fun ChecklistRowBadge(presentation: ChecklistRowPresentation, modifier: Modifier) {
+    val palette = OsraTheme.LocalOsraPalette.current
+    val done = presentation.donePillLabel.takeIf { presentation.showDonePill }
+    val label = done ?: presentation.optionalBadge ?: return
+    val style = MaterialTheme.typography.labelSmall.copy(textDirection = TextDirection.Unspecified)
+    Row(
+        modifier = modifier
+            .clip(RoundedCornerShape(OsraTheme.LocalOsraRadii.current.bar))
+            .background(palette.tint)
+            .padding(horizontal = OsraTokens.spaces.sm, vertical = OsraTokens.spaces.xxs),
+        horizontalArrangement = Arrangement.spacedBy(OsraTokens.spaces.xxs),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        if (done != null) {
+            Icon(
+                imageVector = Icons.Rounded.Check,
+                contentDescription = null,
+                tint = palette.ok,
+                modifier = Modifier.size(14.dp),
+            )
+            Text(text = done, style = style, color = palette.ok)
+        } else {
+            Text(text = label, style = style, color = palette.primary)
         }
     }
 }
@@ -1488,7 +1492,7 @@ fun OnboardingPairingStepScreen(
                         )
                         BasicTextField(
                             value = code,
-                            onValueChange = { raw -> onCodeChange(raw.take(6)) },
+                            onValueChange = { raw -> onCodeChange(Digits.only(raw, 6)) },
                             singleLine = true,
                             enabled = !isConnecting,
                             textStyle = MaterialTheme.typography.titleLarge.copy(

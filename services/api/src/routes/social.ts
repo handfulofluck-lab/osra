@@ -33,6 +33,7 @@ import {
 import { messageChecksOn } from "../lib/socialMonitoringMap.js";
 import { checkActiveConsent } from "../lib/consent.js";
 import { CONSENT_PERIOD_ENDED, CONSENT_PERIOD_MAX_CHARS, fromEndedPeriod, loadConsentPeriod } from "../lib/consentPeriod.js";
+import { isPaused } from "../lib/servicePause.js";
 import { chatCheckAvailability } from "../lib/marketGate.js";
 import { parseClientHeader } from "../lib/clientHeader.js";
 import {
@@ -407,6 +408,8 @@ async function scanItem(input: unknown, device: ScanDevice, holder: ClaimHolder,
   if (!chatCheckAvailability(child.family).available) {
     return SWITCHED_OFF;
   }
+  // #2024: during a pause nothing is analysed or kept, and the success keeps the app from sending it again.
+  if (await isPaused({ familyId: child.familyId })) return { ok: true, flagged: false, severity: "info", concernTypes: [] };
   // The parent's switch for the app decides for every message, also for one the phone read before it heard of the
   // change. Asked before any analyzer, localKeywordCheck, usage counter, vault write or alert, for a single item and
   // for each item of a batch, and again before the alert. An SMS needs a stored "on" (osra-security#113, #1435); a chat
@@ -764,6 +767,8 @@ export async function socialRoutes(app: FastifyInstance) {
       requestFlavour: parseClientHeader(req.headers["x-osra-client"])?.flavour,
     })) return { tokens: {}, disclosureId: null };
     const { passedDisclosureId, notificationAccess } = parsed.data;
+    // #2024: nothing is read during a pause. The answer is the one a phone gets while previews are not offered.
+    if (await isPaused({ childId })) return { tokens: {}, disclosureId: null };
     const state = passedDisclosureId === undefined || notificationAccess === undefined
       ? await loadPreviewPermission(childId)
       : await recordPreviewReport(childId, deviceId, { passedDisclosureId, notificationAccess });
@@ -860,6 +865,8 @@ export async function socialRoutes(app: FastifyInstance) {
     if (receiptDeviceId !== auth.device.id || childId !== auth.device.childId) {
       return reply.code(403).send({ error: "context_receipt_device_mismatch" });
     }
+
+    if (await isPaused({ childId })) return { ok: true, alertUpdated: false, beforeCount: 0, afterCount: 0 };
 
     type LockedChildRow = {
       id: string;

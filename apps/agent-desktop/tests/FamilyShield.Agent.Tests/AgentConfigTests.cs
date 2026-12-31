@@ -80,6 +80,64 @@ public sealed class AgentConfigTests : IDisposable
         Assert.Throws<PairingFileException>(() => AgentConfig.Load(_dir, allowEnvironmentOverrides: false));
     }
 
+    // Mutants: use the copy only when the file is missing; leave the damaged file; take the copy although the file is good.
+    [Theory]
+    [InlineData("{ not valid json")]
+    [InlineData("")]
+    [InlineData("{}")]
+    [InlineData(null)]
+    public void AGoodCopyStandsInForADamagedOrMissingFileAndRepairsIt(string? damaged)
+    {
+        var path = Path.Combine(_dir, AgentConfig.FileName);
+        var copy = Path.Combine(_dir, AgentConfig.CopyName);
+        Sample().Save(_dir);
+        var good = File.ReadAllText(path);
+        Assert.Equal(good, File.ReadAllText(copy));
+
+        if (damaged is null) File.Delete(path);
+        else File.WriteAllText(path, damaged);
+        Assert.Equal("device-1", AgentConfig.Load(_dir, allowEnvironmentOverrides: false)!.DeviceId);
+        Assert.Equal(good, File.ReadAllText(path));
+
+        if (damaged is null) File.Delete(copy);
+        else File.WriteAllText(copy, damaged);
+        Assert.Equal("device-1", AgentConfig.Load(_dir, allowEnvironmentOverrides: false)!.DeviceId);
+        Assert.Equal(good, File.ReadAllText(copy));
+        Assert.True(AgentConfig.Exists(_dir));
+    }
+
+    // Mutant: say "damaged" while another program holds a file, or "try again" when nothing can be read ever again.
+    [Fact]
+    public void BothDamagedIsSaidApartFromHeld()
+    {
+        var path = Path.Combine(_dir, AgentConfig.FileName);
+        var copy = Path.Combine(_dir, AgentConfig.CopyName);
+        File.WriteAllText(path, "{ not");
+        File.WriteAllText(copy, "{}");
+        Assert.True(Assert.Throws<PairingFileException>(() => AgentConfig.Load(_dir, false)).Damaged);
+        Assert.Equal(("{ not", "{}"), (File.ReadAllText(path), File.ReadAllText(copy)));
+        using (new FileStream(copy, FileMode.Open, FileAccess.Read, FileShare.None))
+            Assert.False(Assert.Throws<PairingFileException>(() => AgentConfig.Load(_dir, false)).Damaged);
+    }
+
+    // Mutant: write the file first and the copy later. A stop in between would leave the copy of an earlier pairing.
+    [Fact]
+    public void ANewPairingThatStopsHalfWayLeavesNoOlderCopy()
+    {
+        Sample().Save(_dir);
+        var next = Sample();
+        next.DeviceId = "device-b";
+        var stoppedWithCopy = true;
+        next.Save(_dir, (temp, path) =>
+        {
+            stoppedWithCopy = File.Exists(Path.Combine(_dir, AgentConfig.CopyName));
+            File.Move(temp, path, overwrite: true);
+        });
+        Assert.False(stoppedWithCopy);
+        Assert.Contains("device-b", File.ReadAllText(Path.Combine(_dir, AgentConfig.CopyName)));
+        Assert.Empty(Directory.GetFiles(_dir, "*.tmp"));
+    }
+
     [Fact]
     public void AFileThatAnotherProgramHoldsIsNotTheSameAsNoFile()
     {

@@ -98,6 +98,8 @@ internal static class AgentStrings
         _ => Format("PinWaitMany", c, minutes),
     };
     internal static string ServiceNotAnswering(CultureInfo? c = null) => Get("ServiceNotAnswering", c);
+    internal static string NeedsParentTitle(CultureInfo? c = null) => Get("NeedsParentTitle", c);
+    internal static string NeedsParentText(CultureInfo? c = null) => Get("NeedsParentText", c);
     internal static string PinTypeAgain(CultureInfo? c = null) => Get("PinTypeAgain", c);
     internal static string PinWrong(CultureInfo? c = null) => Get("PinWrong", c);
     internal static string ReadAloud(CultureInfo? c = null) => Get("ReadAloud", c);

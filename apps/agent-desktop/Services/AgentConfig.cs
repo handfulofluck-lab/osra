@@ -6,7 +6,11 @@ using System.Text.Json.Serialization;
 namespace FamilyShield.Agent.Services;
 
 /// <summary>The pairing file is there, but what it says is not known. That is never the same as "not paired".</summary>
-public sealed class PairingFileException(string message, Exception? inner = null) : IOException(message, inner);
+public sealed class PairingFileException(string message, Exception? inner = null) : IOException(message, inner)
+{
+    /// <summary>The file and its copy are both damaged, so waiting does not help. False when another program holds one of them.</summary>
+    public bool Damaged { get; init; }
+}
 
 /// <summary>
 /// Persistent agent identity (§14.3), stored as JSON beside the executable. The file is a source of
@@ -18,6 +22,14 @@ public sealed class AgentConfig
 {
     /// <summary>Config file name, written next to the exe (AppContext.BaseDirectory).</summary>
     public const string FileName = "agent.config.json";
+
+    /// <summary>
+    /// A second copy beside it, under the same protection, for the day the first one is damaged. It is never older than the
+    /// pairing: it goes before the file changes, and comes back after it.
+    /// </summary>
+    public const string CopyName = "agent.config.copy.json";
+
+    private static readonly object Files = new();
 
     /// <summary>The only API address a Release build may use.</summary>
     public const string ProductionApiBase = "https://api.osratech.com";
@@ -108,32 +120,63 @@ public sealed class AgentConfig
     /// Reads identity claims from <paramref name="exeDir"/>/<see cref="FileName"/>. Endpoint and
     /// filter configuration never come from that file. Environment overrides are considered only
     /// when <paramref name="allowEnvironmentOverrides"/> is explicitly true (the Debug host).
-    /// Null means one thing only: there is no pairing file, so this computer is not paired.
+    /// The first file counts, and its copy only while the first one says nothing. A damaged or missing one is written again.
+    /// Null means one thing only: there is neither, so this computer is not paired.
     /// </summary>
-    /// <exception cref="PairingFileException">The file is there, and what it says is not known.</exception>
+    /// <exception cref="PairingFileException">There is a file, and what it says is not known.</exception>
     public static AgentConfig? Load(string exeDir, bool allowEnvironmentOverrides)
     {
-        var path = Path.Combine(exeDir, FileName);
-        AgentConfig? config = null;
-        var hasFile = true;
+        lock (Files) return LoadLocked(exeDir, allowEnvironmentOverrides);
+    }
+
+    /// <summary>Whether there is a file or a copy. Every account may see that, and only the service may read them.</summary>
+    public static bool Exists(string exeDir) => File.Exists(Path.Combine(exeDir, FileName)) || File.Exists(Path.Combine(exeDir, CopyName));
+
+    /// <param name="Text">Null: there is no file, or it could not be read.</param>
+    /// <param name="Config">Null: it says nothing.</param>
+    private sealed record Stored(string? Text = null, AgentConfig? Config = null, Exception? Held = null)
+    {
+        public bool HasIdentity => !string.IsNullOrWhiteSpace(Config?.DeviceJwt);
+    }
+
+    private static Stored ReadStored(string path)
+    {
+        string text;
         try
         {
-            config = JsonSerializer.Deserialize<AgentConfig>(File.ReadAllText(path), LoadOptions);
+            text = File.ReadAllText(path);
         }
         catch (Exception ex) when (ex is FileNotFoundException or DirectoryNotFoundException)
         {
-            hasFile = false;
-        }
-        catch (JsonException ex)
-        {
-            throw new PairingFileException("The pairing file is damaged.", ex);
+            return new Stored();
         }
         catch (Exception ex)
         {
-            throw new PairingFileException("The pairing file cannot be read now.", ex);
+            return new Stored(Held: ex);
+        }
+        try
+        {
+            return new Stored(text, JsonSerializer.Deserialize<AgentConfig>(text, LoadOptions));
+        }
+        catch (JsonException)
+        {
+            return new Stored(text);
+        }
+    }
+
+    private static AgentConfig? LoadLocked(string exeDir, bool allowEnvironmentOverrides)
+    {
+        var first = ReadStored(Path.Combine(exeDir, FileName));
+        var copy = ReadStored(Path.Combine(exeDir, CopyName));
+        var used = first.HasIdentity || !copy.HasIdentity ? first : copy;
+        var hasFile = first.Text is not null || copy.Text is not null;
+        if (!used.HasIdentity)
+        {
+            if ((first.Held ?? copy.Held) is { } held) throw new PairingFileException("The pairing file cannot be read now.", held);
+            if (hasFile && used.Config is null) throw new PairingFileException("The pairing file is damaged.") { Damaged = true };
         }
 
-        config ??= new AgentConfig();
+        var config = used.Config ?? new AgentConfig();
         config.AllowEnvironmentOverrides = allowEnvironmentOverrides;
         config.ApiBase = ProductionApiBase;
         config.EnforceWebFilter = true;
@@ -149,6 +192,11 @@ public sealed class AgentConfig
             {
                 TryPersistMigratedPin(config, exeDir);
             }
+        }
+        else if (used.HasIdentity)
+        {
+            WriteAgain(first, FileName);
+            WriteAgain(copy, CopyName);
         }
 
         if (!allowEnvironmentOverrides) return PairedOrNull();
@@ -175,8 +223,22 @@ public sealed class AgentConfig
 
         AgentConfig? PairedOrNull() =>
             !string.IsNullOrWhiteSpace(config.DeviceJwt) ? config
-            : hasFile ? throw new PairingFileException("The pairing file holds no pairing.")
+            : hasFile ? throw new PairingFileException("The pairing file holds no pairing.") { Damaged = true }
             : null;
+
+        void WriteAgain(Stored stored, string name)
+        {
+            if (stored.Held is not null || stored.Text == used.Text) return;
+            try
+            {
+                Write(Path.Combine(exeDir, name), used.Text!, Replace, ProtectsFile);
+            }
+            catch (Exception ex)
+            {
+                // The pairing is known, so OSRA works. The next look at the file tries again.
+                Console.Error.WriteLine($"OSRA: could not write {name} again: {ex.Message}");
+            }
+        }
     }
 
     /// <summary>
@@ -212,7 +274,9 @@ public sealed class AgentConfig
     /// is hashed in place before serialization so a plaintext PIN is never written to disk.
     /// Returns true when the file was written.
     /// </summary>
-    public bool Save(string exeDir) => Save(exeDir, static (temp, path) => File.Move(temp, path, overwrite: true));
+    public bool Save(string exeDir) => Save(exeDir, Replace);
+
+    private static void Replace(string temp, string path) => File.Move(temp, path, overwrite: true);
 
     /// <summary>
     /// Puts a file that is already there under the protection a new one gets; an earlier version wrote it without.
@@ -220,8 +284,11 @@ public sealed class AgentConfig
     /// </summary>
     public static void Protect(string exeDir)
     {
-        var file = new FileInfo(Path.Combine(exeDir, FileName));
-        if (file.Exists) file.SetAccessControl(OnlyTheService());
+        foreach (var name in new[] { FileName, CopyName })
+        {
+            var file = new FileInfo(Path.Combine(exeDir, name));
+            if (file.Exists) file.SetAccessControl(OnlyTheService());
+        }
     }
 
     private static FileSecurity OnlyTheService()
@@ -239,10 +306,30 @@ public sealed class AgentConfig
             ParentPin = ParentPinPolicy.MigrateToStoredHash(ParentPin, out _);
         }
         var path = Path.Combine(exeDir, FileName);
+        var copy = Path.Combine(exeDir, CopyName);
         var json = JsonSerializer.Serialize(this, SaveOptions);
-        if (File.Exists(path) && string.Equals(File.ReadAllText(path), json, StringComparison.Ordinal))
-            return false;
-        Directory.CreateDirectory(exeDir);
+        lock (Files)
+        {
+            if (File.Exists(path) && string.Equals(File.ReadAllText(path), json, StringComparison.Ordinal))
+                return false;
+            Directory.CreateDirectory(exeDir);
+            // First the old copy goes: whatever stops this half-way, no copy is left that is older than the file.
+            File.Delete(copy);
+            Write(path, json, replace, protect);
+            try
+            {
+                Write(copy, json, Replace, protect);
+            }
+            catch (Exception ex)
+            {
+                Console.Error.WriteLine($"OSRA: the pairing is saved, but not its copy; the next look at the file tries again: {ex.Message}");
+            }
+        }
+        return true;
+    }
+
+    private static void Write(string path, string json, Action<string, string> replace, bool protect)
+    {
         var temp = path + ".tmp";
         try
         {
@@ -263,7 +350,6 @@ public sealed class AgentConfig
         {
             if (File.Exists(temp)) File.Delete(temp);
         }
-        return true;
     }
 
     private static void TryPersistMigratedPin(AgentConfig config, string exeDir)

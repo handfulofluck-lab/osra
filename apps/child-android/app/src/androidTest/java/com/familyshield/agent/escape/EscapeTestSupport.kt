@@ -156,6 +156,16 @@ internal object EscapeTestSupport {
         }
     }
 
+    /** The state in which parent settings offers the accessibility settings. The caller binds the service again. */
+    fun turnAccessibilityMonitorOff(instrumentation: Instrumentation) {
+        runShell(instrumentation, "settings delete secure enabled_accessibility_services")
+        runBlocking {
+            withTimeout(DEFAULT_TIMEOUT_MS) {
+                AccessibilityMonitorService.runningState.first { !it }
+            }
+        }
+    }
+
     /** Seeds the parent code in the real Hilt-managed ParentPinStore (which also clears attempt debt). */
     fun seedParentCode(targetContext: Context, code: String = validTestCode()) {
         val app = targetContext.applicationContext
