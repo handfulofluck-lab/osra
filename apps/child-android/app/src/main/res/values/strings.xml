@@ -23,8 +23,8 @@
          and a name of " " passes its validation), so a blank name does not refuse the code. -->
     <string name="reset_code_intro_unnamed">Your parent needs this code to get back into their OSRA account.</string>
     <plurals name="reset_code_valid_for">
-        <item quantity="one">Valid for %1$d minute</item>
-        <item quantity="other">Valid for %1$d minutes</item>
+        <item quantity="one">Valid for %1$s minute</item>
+        <item quantity="other">Valid for %1$s minutes</item>
     </plurals>
     <string name="reset_code_expired_title">This code is no longer valid</string>
     <string name="reset_code_expired_body">Ask your parent to start again. Never share an old code.</string>
@@ -72,8 +72,8 @@
     <!-- osra-security#24: the gate's own notice while a lockout is open. A plural rather than a sentence built in
          code, so "1 minute" cannot read "1 minutes"; the Arabic value is the Arabic Language Bureau's line. -->
     <plurals name="pin_locked_notice">
-        <item quantity="one">Too many tries. Try again in %1$d minute, or ask your parent.</item>
-        <item quantity="other">Too many tries. Try again in %1$d minutes, or ask your parent.</item>
+        <item quantity="one">Too many tries. Try again in %1$s minute, or ask your parent.</item>
+        <item quantity="other">Too many tries. Try again in %1$s minutes, or ask your parent.</item>
     </plurals>
     <string name="pair_qr_invalid">That QR code is not a valid OSRA pairing code. Enter the details manually or scan again.</string>
     <string name="pair_scan_empty">The scanner did not return a code. Enter the details manually or scan again.</string>
@@ -256,14 +256,14 @@
          "Pairing failed: %1$s". Named `setup_` rather than `pair_`: `PairingStringsTest` pins the exact set of
          `pair_` keys, and a new one there is a red row nobody asked for. -->
     <string name="setup_error_server_url_required">Server URL is required</string>
-    <string name="setup_error_http">server returned HTTP %1$d</string>
+    <string name="setup_error_http">server returned HTTP %1$s</string>
     <string name="setup_error_no_device_id">pairing response has no device id</string>
     <string name="setup_error_unfinished">pairing did not finish</string>
 
     <!-- "Finish protection (N to grant)". Arabic needs all five of its plural forms, so this is a plural. -->
     <plurals name="setup_finish_protection">
-        <item quantity="one">Finish protection (%1$d to grant)</item>
-        <item quantity="other">Finish protection (%1$d to grant)</item>
+        <item quantity="one">Finish protection (%1$s to grant)</item>
+        <item quantity="other">Finish protection (%1$s to grant)</item>
     </plurals>
 
     <!-- OnboardingPolicy: the ten rows of the setup checklist. The names match the parent app's
@@ -322,13 +322,15 @@
     <string name="ring_stop">Stop ringing (parent PIN)</string>
 
     <!-- SosActivity: the SOS screen, read by the child. -->
-    <string name="sos_sending">Sending SOS in %1$d…</string>
+    <string name="sos_sending">Sending SOS in %1$s…</string>
     <string name="sos_stay_calm">Stay calm — tap Cancel if this was accidental.</string>
     <string name="sos_cancel">Cancel</string>
     <string name="sos_sent_title">Alert sent</string>
     <string name="sos_sending_title">Sending SOS…</string>
-    <string name="sos_queued_title">Queued. Will send when online.</string>
-    <string name="sos_failed_title">SOS could not be sent.</string>
+    <string name="sos_queued_title">Not sent yet</string>
+    <string name="sos_queued_body">Your phone sends the SOS as soon as it is online. If you are in danger, go to a safe place and ask an adult for help, or call the emergency number.</string>
+    <string name="sos_failed_title">Alert not sent</string>
+    <string name="sos_failed_body">Your parents may not know that you need help. If you are in danger, go to a safe place and ask an adult for help, or call the emergency number.</string>
     <string name="sos_retry">Try again</string>
     <string name="sos_sent_body">OSRA received the alert. Keep your phone with you. If you are in danger, go to a safe place.</string>
     <string name="sos_need_help">Need help right now?</string>
@@ -368,8 +370,8 @@
     <string name="notification_channel_commands">Parent commands</string>
     <string name="notification_wind_down_title">Screen time ending</string>
     <plurals name="notification_wind_down_text">
-        <item quantity="one">Screen will lock in %1$d minute</item>
-        <item quantity="other">Screen will lock in %1$d minutes</item>
+        <item quantity="one">Screen will lock in %1$s minute</item>
+        <item quantity="other">Screen will lock in %1$s minutes</item>
     </plurals>
     <string name="notification_channel_command_checks">Command checks</string>
     <string name="notification_checking_commands">Checking for parent commands</string>
