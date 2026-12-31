@@ -170,6 +170,8 @@ public enum RuleStore {
         static let alwaysAllowedApps = "rules.alwaysAllowedApps"
         static let bedtimeStart = "rules.bedtimeStart"
         static let bedtimeEnd = "rules.bedtimeEnd"
+        static let bedtimeSkippedFrom = "rules.bedtimeSkippedFrom"
+        static let bedtimeSkippedUntil = "rules.bedtimeSkippedUntil"
         static let blockedDomains = "rules.blockedDomains"
         static let blockedCategories = "rules.blockedCategories"
         static let routineSchedules = "rules.routineSchedules"
@@ -249,6 +251,40 @@ public enum RuleStore {
     public static func blockedApps() -> [String] { defaults?.stringArray(forKey: Keys.blockedApps) ?? [] }
     public static func bedtimeStart() -> String? { defaults?.string(forKey: Keys.bedtimeStart) }
     public static func bedtimeEnd() -> String? { defaults?.string(forKey: Keys.bedtimeEnd) }
+
+    /// The parent PIN ended the bedtime that is on now (`PinUnlock`): none until the time it would have ended, or for
+    /// the minutes the parent chose (#2248).
+    static func skipBedtime(from now: Date, minutes: Int? = nil, calendar: Calendar = .current) {
+        guard isBedtime(at: now, calendar: calendar), let end = nextBedtimeEnd(after: now, calendar: calendar) else { return }
+        let until = minutes.map { min(end, now.addingTimeInterval(TimeInterval($0 * 60))) } ?? end
+        defaults?.set(now, forKey: Keys.bedtimeSkippedFrom)
+        defaults?.set(until, forKey: Keys.bedtimeSkippedUntil)
+    }
+
+    static func endBedtimeSkip() {
+        defaults?.removeObject(forKey: Keys.bedtimeSkippedFrom)
+        defaults?.removeObject(forKey: Keys.bedtimeSkippedUntil)
+    }
+
+    static func nextBedtimeEnd(after now: Date, calendar: Calendar) -> Date? {
+        bedtimeEnd().flatMap(parseHHMM).flatMap {
+            calendar.nextDate(after: now, matching: DateComponents(hour: $0.hour, minute: $0.minute),
+                              matchingPolicy: .nextTime)
+        }
+    }
+
+    /// By the parent's times alone, skipped or not.
+    static func isBedtime(at now: Date, calendar: Calendar) -> Bool {
+        guard let start = bedtimeStart().flatMap(parseHHMM), let end = bedtimeEnd().flatMap(parseHHMM) else { return false }
+        return RoutineWindow(startHour: start.hour, startMinute: start.minute, endHour: end.hour, endMinute: end.minute)
+            .contains(now, calendar: calendar)
+    }
+
+    static func isBedtimeSkipped(at now: Date) -> Bool {
+        guard let from = defaults?.object(forKey: Keys.bedtimeSkippedFrom) as? Date,
+              let until = defaults?.object(forKey: Keys.bedtimeSkippedUntil) as? Date else { return false }
+        return now >= from && now < until
+    }
     public static func alwaysAllowedApps() -> [String] { defaults?.stringArray(forKey: Keys.alwaysAllowedApps) ?? [] }
     /// ADR-0037 PR B3: the groups blocked from the parent app, as of the last sync (kept when offline).
     public static func blockedGroupIds() -> Set<String> { Set(defaults?.stringArray(forKey: Keys.blockedGroupIds) ?? []) }
@@ -281,9 +317,12 @@ public enum RuleStore {
         // withdrawn consent) must not leave either behind for the next pairing to inherit.
         DailyLimitRequestStore.clear()
         ShieldCauseStore.clear()
+        RoutineSkip.end()
+        PinReturn.clear() // #2248: no Lock comes back in another family
         HelplineStore.clear()
         guard let defaults else { return }
         for key in [Keys.blockedApps, Keys.allowedApps, Keys.alwaysAllowedApps, Keys.bedtimeStart, Keys.bedtimeEnd,
+                    Keys.bedtimeSkippedFrom, Keys.bedtimeSkippedUntil,
                     Keys.blockedDomains, Keys.blockedCategories, Keys.routineSchedules, Keys.unscheduled, Keys.syncedAt,
                     Keys.appliedRulesVersion, Keys.blockedGroupIds] {
             defaults.removeObject(forKey: key)
@@ -353,8 +392,11 @@ public enum ShieldPolicy: Equatable {
     }
 
     /// `decide` with the rules stored by the last sync.
-    public static func current(activity: String, weekday: Int) -> ShieldPolicy {
-        decide(activity: activity, weekday: weekday, alwaysAllowed: RuleStore.alwaysAllowedApps(),
+    public static func current(activity: String, weekday: Int, now: Date = Date(),
+                               calendar: Calendar = .current) -> ShieldPolicy {
+        if activity.hasPrefix("bedtime."), RuleStore.isBedtimeSkipped(at: now) { return .none }
+        if RoutineSkip.isSkipped(activity, at: now, calendar: calendar) { return .none }
+        return decide(activity: activity, weekday: weekday, alwaysAllowed: RuleStore.alwaysAllowedApps(),
                allowed: RuleStore.allowedApps(), routines: RuleStore.routineSchedules())
     }
 
@@ -363,13 +405,15 @@ public enum ShieldPolicy: Equatable {
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = timeZone
         return current(activity: activity, weekday: RoutinePlan.schedule(for: activity)?
-            .startedOn(now: now, timeZone: timeZone) ?? calendar.component(.weekday, from: now))
+            .startedOn(now: now, timeZone: timeZone) ?? calendar.component(.weekday, from: now), now: now, calendar: calendar)
     }
 
     /// What the routine behind `activity` shields at `now`; `.none` outside its window.
     static func running(activity: String, now: Date = Date(), timeZone: TimeZone = .current) -> ShieldPolicy {
         guard let day = RoutinePlan.schedule(for: activity)?.startedOn(now: now, timeZone: timeZone) else { return .none }
-        return current(activity: activity, weekday: day)
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = timeZone
+        return current(activity: activity, weekday: day, now: now, calendar: calendar)
     }
 
     private static func unique(_ ids: [String]) -> [String] {

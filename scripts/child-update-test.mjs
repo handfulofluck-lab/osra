@@ -43,11 +43,14 @@ export function decide({ passText, commit, phones, versionCode, event, ref, main
   if (versionCode) throw new Error("a promotion and the update test cannot share a run");
   // A second attempt could publish the same commit again after the first one had kept its file.
   if (attempt !== "1") throw new Error("a repeated attempt is refused; start a new run");
-  if (phones !== "1") throw new Error("the number of phones read on the test channel must be exactly 1");
   const pass = parsePass(passText);
   if (!(now < pass.endsAt)) throw new Error("the update test has ended");
   const turn = pass.commits.indexOf(commit);
   if (turn === -1) throw new Error("this commit is not named in the pass");
+  // The first file is installed by hand, so no phone may be able to take it over the air. The Redmi is paired
+  // anew with it and only then put on the test channel, so the second run must find exactly that one phone.
+  const expected = turn === 0 ? "0" : "1";
+  if (phones !== expected) throw new Error(`the number of phones read on the test channel must be exactly ${expected} for this commit`);
   // Anything but a clean "none" or a whole pair stops both commits: the first file and its hash must be safe
   // before the second run, and a half-kept file is no proof of what was published.
   const kept = pass.commits.map((named) => facts.kept(named));
