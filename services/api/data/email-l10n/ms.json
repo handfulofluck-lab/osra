@@ -177,6 +177,7 @@
   "servicePauseTrialEndsOn": "Percubaan percuma anda tamat pada {end}.",
   "servicePauseTrialEnded": "Percubaan percuma anda telah tamat.",
   "servicePauseTrialOwner": "Tiada bayaran dikenakan secara automatik. Langgan dalam aplikasi OSRA untuk mengekalkan perlindungan.",
+  "servicePauseTrialPaid": "Sudah melanggan? Dalam aplikasi OSRA pada telefon yang anda gunakan untuk melanggan, buka Pelan keluarga dan ketik Pulihkan pembelian.",
   "servicePauseTrialCoParent": "Minta pemilik keluarga melanggan untuk mengekalkan perlindungan.",
   "servicePauseLeave": "Jika anda tidak mahu menggunakan OSRA lagi: anda tidak perlu membayar untuk mengalih keluarnya. Mula-mula, dalam aplikasi OSRA, buka menu peranti, ketik “Alih keluar peranti” dan sahkan. Kemudian, pada peranti anak:",
   "servicePauseLeaveAndroid": "Android: buka Tetapan, kemudian Aplikasi, pilih OSRA Kids dan ketik Nyahpasang.",

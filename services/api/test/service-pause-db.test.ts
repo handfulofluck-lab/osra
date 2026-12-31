@@ -532,6 +532,7 @@ describeDatabase("pausing protection when a payment failed (real Postgres)", () 
       expect([plain(0), plain(1)]).toEqual([
         expect.stringContaining("Nothing is charged automatically. Subscribe in the OSRA app"), expect.stringContaining("Ask the family owner to subscribe"),
       ]);
+      expect([plain(0), plain(1)].map((text) => text.includes("Already subscribed?"))).toEqual([true, false]);
       expect([plain(0), plain(1)].join()).not.toMatch(/resubscribe|family plan (ends|has ended)/i);
       await runAt(END - 3 * DAY);
       expect(mails).toHaveLength(2);
@@ -763,6 +764,7 @@ describeDatabase("pausing protection when a payment failed (real Postgres)", () 
         const id = await family();
         await trial(id, MONDAY - DAY);
         await run();
+        expect(plain(0)).toContain("on the phone you subscribed with, open Family plan and tap Restore purchases.");
         if (runs === 2) await runAt(THURSDAY_TEN);
         expect([mails.length, await stateOf(id)]).toEqual([1, runs === 2 ? "paused" : "running"]);
         now = new Date(reported);

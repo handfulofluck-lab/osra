@@ -177,6 +177,7 @@
   "servicePauseTrialEndsOn": "Votre essai gratuit se termine le {end}.",
   "servicePauseTrialEnded": "Votre essai gratuit est terminé.",
   "servicePauseTrialOwner": "Rien n’est débité automatiquement. Abonnez-vous dans l’application OSRA pour garder la protection active.",
+  "servicePauseTrialPaid": "Vous avez déjà un abonnement ? Dans l’application OSRA, sur le téléphone utilisé pour vous abonner, ouvrez « Forfait famille » et appuyez sur « Restaurer les achats ».",
   "servicePauseTrialCoParent": "Demandez au propriétaire de la famille de s’abonner pour garder la protection active.",
   "servicePauseLeave": "Si vous ne souhaitez plus utiliser OSRA : vous n’avez jamais à payer pour le retirer. D’abord, dans l’application OSRA, ouvrez le menu de l’appareil, touchez « Retirer l’appareil » et confirmez. Ensuite, sur l’appareil de l’enfant :",
   "servicePauseLeaveAndroid": "Android : ouvrez Paramètres, puis Applications, choisissez OSRA Kids et touchez Désinstaller.",

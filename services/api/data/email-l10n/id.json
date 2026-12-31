@@ -177,6 +177,7 @@
   "servicePauseTrialEndsOn": "Uji coba gratis Anda berakhir pada {end}.",
   "servicePauseTrialEnded": "Uji coba gratis Anda telah berakhir.",
   "servicePauseTrialOwner": "Tidak ada biaya yang ditagih otomatis. Berlangganan di aplikasi OSRA agar perlindungan tetap aktif.",
+  "servicePauseTrialPaid": "Sudah berlangganan? Di aplikasi OSRA pada ponsel yang Anda gunakan untuk berlangganan, buka Paket keluarga dan ketuk Pulihkan pembelian.",
   "servicePauseTrialCoParent": "Minta pemilik keluarga berlangganan agar perlindungan tetap aktif.",
   "servicePauseLeave": "Jika Anda tidak ingin memakai OSRA lagi: Anda tidak pernah harus membayar untuk menghapusnya. Pertama, di aplikasi OSRA, buka menu perangkat, ketuk “Hapus perangkat”, lalu konfirmasi. Kemudian, di perangkat anak:",
   "servicePauseLeaveAndroid": "Android: buka Setelan, lalu Aplikasi, pilih OSRA Kids, dan ketuk Uninstal.",

@@ -177,6 +177,7 @@
   "servicePauseTrialEndsOn": "Your free trial ends on {end}.",
   "servicePauseTrialEnded": "Your free trial has ended.",
   "servicePauseTrialOwner": "Nothing is charged automatically. Subscribe in the OSRA app to keep protection on.",
+  "servicePauseTrialPaid": "Already subscribed? In the OSRA app on the phone you subscribed with, open Family plan and tap Restore purchases.",
   "servicePauseTrialCoParent": "Ask the family owner to subscribe to keep protection on.",
   "servicePauseLeave": "If you don't want to use OSRA any more: you never have to pay to remove it. First, in the OSRA app, open the device's menu, tap Remove device and confirm. Then, on the child's device:",
   "servicePauseLeaveAndroid": "Android: open Settings, then Apps, choose OSRA Kids and tap Uninstall.",

@@ -208,6 +208,7 @@ interface EmailCatalog {
   servicePauseTrialEndsOn: string;
   servicePauseTrialEnded: string;
   servicePauseTrialOwner: string;
+  servicePauseTrialPaid: string;
   servicePauseTrialCoParent: string;
   servicePauseLeave: string;
   servicePauseLeaveAndroid: string;
@@ -1327,6 +1328,8 @@ export function pauseWarningEmail(
           opts.trial
             ? opts.owner ? c.servicePauseTrialOwner : c.servicePauseTrialCoParent
             : opts.owner ? c.servicePauseOwnerEnded : c.servicePauseCoParentEnded,
+          // The store's message may never have come. Home asks the store by itself, but only on that phone.
+          ...(opts.trial && opts.owner ? [c.servicePauseTrialPaid] : []),
           ...devices(c, at),
           ...(known.length > 0 ? [c.servicePauseLeave, ...known] : []),
         ],

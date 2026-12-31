@@ -4,3 +4,4 @@
 - A payment that has not cleared is asked about first. Without the store's answer nobody is paused.
 - A trial whose dates can't be true is neither warned about nor paused. That, and more trials pausing in a day than
   began that long ago, calls the team.
+- The warning tells an owner who has already subscribed how to restore the purchase.

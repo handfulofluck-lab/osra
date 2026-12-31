@@ -177,6 +177,7 @@
   "servicePauseTrialEndsOn": "Ücretsiz denemeniz {end} tarihinde sona eriyor.",
   "servicePauseTrialEnded": "Ücretsiz denemeniz sona erdi.",
   "servicePauseTrialOwner": "Otomatik olarak ücret alınmaz. Korumanın açık kalması için OSRA uygulamasında abone olun.",
+  "servicePauseTrialPaid": "Zaten abone oldunuz mu? Abone olduğunuz telefondaki OSRA uygulamasında Aile planı’nı açın ve Satın alımları geri yükle’ye dokunun.",
   "servicePauseTrialCoParent": "Korumanın açık kalması için aile sahibinden abone olmasını isteyin.",
   "servicePauseLeave": "OSRA'yı artık kullanmak istemiyorsanız: kaldırmak için asla ödeme yapmanız gerekmez. Önce OSRA uygulamasında cihazın menüsünü açın, “Cihazı kaldır” seçeneğine dokunun ve onaylayın. Ardından çocuğun cihazında:",
   "servicePauseLeaveAndroid": "Android: Ayarlar'ı, ardından Uygulamalar'ı açın, OSRA Kids'i seçin ve Kaldır'a dokunun.",
