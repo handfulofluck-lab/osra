@@ -9,7 +9,7 @@ vi.mock("ioredis", async () => ({ Redis: (await import("./helpers.js")).MockRedi
 import { checkActiveConsent, checkConsentRecord } from "../src/lib/consent.js";
 import { DEFAULT_RULESET } from "../src/lib/defaultRules.js";
 import {
-  aiModelLearningReleased, CHAT_CHECK_RELEASED_MARKETS, CHAT_CHECK_RULE_KEYS, chatCheckAvailability, childGate,
+  aiModelLearningReleased, callAndTextListOpen, CHAT_CHECK_RELEASED_MARKETS, CHAT_CHECK_RULE_KEYS, chatCheckAvailability, childGate,
   closeChatCheckSwitches, LEGAL_FLAGS, marketOfTimeZone, releaseGatesEnforced, resolveMarket, timeZoneIsIn,
   US_UNDER_13_PAIRING_RELEASED,
 } from "../src/lib/marketGate.js";
@@ -20,6 +20,7 @@ import { familyRoutes } from "../src/routes/family.js";
 
 const PROD = { NODE_ENV: "production" } as NodeJS.ProcessEnv;
 const NOW = new Date("2026-12-23T12:00:00Z");
+const US_PLACES = ["US", "PR", "VI", "GU", "MP", "AS", "UM"];
 const family = (region: string, timezone = "UTC", timezoneSource = "default") => ({ region, timezone, timezoneSource });
 const US = family("US", "America/New_York", "device");
 const UAE = family("OTHER", "Asia/Dubai", "device");
@@ -128,10 +129,44 @@ describe("#1372 Chat Check", () => {
 
   it("every entry of the released list is a market or a country the server can tell apart", () => {
     const zones = Intl.supportedValuesOf("timeZone");
-    const known = (place: string) => ["US", "EU", "UK", "PK", "OTHER"].includes(place) || zones.some((zone) => timeZoneIsIn(place, zone));
+    const known = (place: string) => ["EU", "UK", "PK", "OTHER"].includes(place)
+      || (!US_PLACES.includes(place) && zones.some((zone) => timeZoneIsIn(place, zone)));
     expect(CHAT_CHECK_RELEASED_MARKETS.filter((place) => !known(place))).toEqual([]);
     expect(["AE", "SA", "TR", "KR", "BR", "IN"].filter((place) => !known(place))).toEqual([]);
-    expect(known("GR8")).toBe(false);
+    // The US, its territories, codes of former countries, and codes of no country.
+    for (const wrong of [...US_PLACES, "SU", "DD", "YU", "JT", "MI", "PU", "WK", "ZZ", "GR8"]) expect(known(wrong), wrong).toBe(false);
+  });
+
+  // Mutants: take a name out of the list and the table; compare capitals; let a listed code open a US zone.
+  it("sees every US zone under each of its names, in all three decisions", () => {
+    type Place = Intl.Locale & { timeZones?: string[]; getTimeZones?: () => string[] };
+    const table = US_PLACES.flatMap((code) => {
+      const place = new Intl.Locale(`und-${code}`) as Place;
+      return place.getTimeZones?.() ?? place.timeZones ?? [];
+    });
+    expect(table.length).toBeGreaterThan(30);
+    const older = [
+      "America/Atka", "America/Fort_Wayne", "America/Indianapolis", "America/Indiana/Indianapolis", "America/Knox_IN",
+      "America/Louisville", "America/Kentucky/Louisville", "America/Shiprock", "America/Virgin", "Navajo", "Pacific/Johnston",
+      "Pacific/Samoa", "Pacific/Wake", "Pacific/Midway", "EST", "MST", "HST", "EST5EDT", "CST6CDT", "MST7MDT", "PST8PDT",
+      ..."Alaska Aleutian Arizona Central East-Indiana Eastern Hawaii Indiana-Starke Michigan Mountain Pacific Samoa".split(" ").map((zone) => `US/${zone}`),
+    ];
+    const birth = new Date("2018-05-05T00:00:00Z");
+    for (const zone of [...table, ...older].flatMap((name) => [name, name.toLowerCase(), name.toUpperCase()])) {
+      const signals = family("OTHER", zone, "device");
+      expect(marketOfTimeZone(zone), zone).toBe("US");
+      expect(childGate(birth, signals, NOW, PROD), zone).toBe("not_yet_available");
+      expect(callAndTextListOpen(signals), zone).toBe(false);
+      for (const region of ["US", "OTHER", "EU", "UK"]) {
+        expect(chatCheckAvailability({ ...signals, region }, PROD, [...US_PLACES, "OTHER", "EU", "UK"]).available, `${region} ${zone}`).toBe(false);
+      }
+    }
+    // Neighbours stay what they are.
+    for (const zone of ["America/Toronto", "America/Panama", "America/Creston", "America/Tijuana", "Pacific/Apia"]) {
+      expect(marketOfTimeZone(zone), zone).toBe("OTHER");
+      expect(callAndTextListOpen(family("OTHER", zone, "device")), zone).toBe(true);
+    }
+    expect(marketOfTimeZone("europe/berlin")).toBe("EU");
   });
 
   it("sends the phone every chat switch explicitly off and keeps the other choices", () => {

@@ -31,7 +31,7 @@ export type Market = "US" | "EU" | "UK" | "PK" | "OTHER";
  * D5: where Chat Check is released. Empty until Karim signs the list. An entry is a market of [Market], which opens
  * every country in it, or one country as its two-letter ISO code ("AE"). "OTHER" is the whole rest of the world, so a
  * list of single countries names each of them. US needs `LEGAL_FLAGS.chat_check_us` as well, so adding it here alone
- * does nothing.
+ * does nothing. The US, its territories and codes of former countries don't belong here; a test refuses them.
  */
 export const CHAT_CHECK_RELEASED_MARKETS: readonly string[] = Object.freeze([]);
 
@@ -53,44 +53,64 @@ export function releaseGatesEnforced(env: NodeJS.ProcessEnv = process.env): bool
   return env.OSRA_DEPLOYMENT_SCOPE !== "staging" && env.OSRA_DEPLOYMENT_SCOPE !== "loadtest";
 }
 
-const US_ZONES = new Set([
-  ..."Adak Anchorage Boise Chicago Denver Detroit Fort_Wayne Indianapolis Juneau Knox_IN Los_Angeles Louisville Menominee Metlakatla New_York Nome Phoenix Puerto_Rico Shiprock Sitka St_Thomas Virgin Yakutat"
+/** The US and its territories as ISO codes. None of them belongs on a release list; the US has its own switches. */
+const US_PLACES: readonly string[] = ["US", "PR", "VI", "GU", "MP", "AS", "UM"];
+
+/** A server also accepts a zone name in other capitals, so names are compared in small letters. */
+const zoneNames = (names: string[]) => new Set(names.map((name) => name.toLowerCase()));
+
+const US_ZONES = zoneNames([
+  ..."Adak Atka Anchorage Boise Chicago Denver Detroit Fort_Wayne Indianapolis Juneau Knox_IN Los_Angeles Louisville Menominee Metlakatla New_York Nome Phoenix Puerto_Rico Shiprock Sitka St_Thomas Virgin Yakutat"
     .split(" ").map((city) => `America/${city}`),
-  "Pacific/Honolulu", "Pacific/Johnston", "Pacific/Guam", "Pacific/Saipan", "Pacific/Pago_Pago", "Pacific/Samoa", "Pacific/Midway",
+  "Pacific/Honolulu", "Pacific/Johnston", "Pacific/Guam", "Pacific/Saipan", "Pacific/Pago_Pago", "Pacific/Samoa", "Pacific/Midway", "Pacific/Wake",
   "Navajo", "EST5EDT", "CST6CDT", "MST7MDT", "PST8PDT", "EST", "MST", "HST",
 ]);
-const US_ZONE_PREFIXES = ["US/", "America/Indiana/", "America/Kentucky/", "America/North_Dakota/"];
-const UK_ZONES = new Set(["Europe/London", "Europe/Belfast", "GB", "GB-Eire"]);
-const PK_ZONES = new Set(["Asia/Karachi"]);
+const US_ZONE_PREFIXES = ["us/", "america/indiana/", "america/kentucky/", "america/north_dakota/"];
+const UK_ZONES = zoneNames(["Europe/London", "Europe/Belfast", "GB", "GB-Eire"]);
+const PK_ZONES = zoneNames(["Asia/Karachi"]);
 /** EU and EEA: the family region "EU" covers both. */
-const EU_ZONES = new Set([
+const EU_ZONES = zoneNames([
   ..."Amsterdam Athens Berlin Bratislava Brussels Bucharest Budapest Busingen Copenhagen Dublin Helsinki Lisbon Ljubljana Luxembourg Madrid Malta Mariehamn Nicosia Oslo Paris Prague Riga Rome Sofia Stockholm Tallinn Vaduz Vienna Vilnius Warsaw Zagreb"
     .split(" ").map((city) => `Europe/${city}`),
   "Asia/Nicosia", "Asia/Famagusta", "Atlantic/Reykjavik", "Atlantic/Canary", "Atlantic/Madeira", "Atlantic/Azores", "Africa/Ceuta",
   "Arctic/Longyearbyen", "Eire", "Iceland", "Poland", "Portugal",
 ]);
 
-/** The market an IANA zone lies in, or null when the zone says nothing about a place (UTC, Etc/…, invalid). */
-export function marketOfTimeZone(timeZone: string | null | undefined): Market | null {
-  if (!timeZone || !isValidTimeZone(timeZone)) return null;
-  if (US_ZONES.has(timeZone) || US_ZONE_PREFIXES.some((prefix) => timeZone.startsWith(prefix))) return "US";
-  if (UK_ZONES.has(timeZone)) return "UK";
-  if (PK_ZONES.has(timeZone)) return "PK";
-  if (EU_ZONES.has(timeZone)) return "EU";
-  return /^(Africa|America|Antarctica|Asia|Atlantic|Australia|Europe|Indian|Pacific)\//.test(timeZone) ? "OTHER" : null;
+const oneNames = new Map<string, string>();
+
+/** One name for all names of a valid zone. Kept, because the runtime is slow to answer and every rules answer asks. */
+function oneZoneName(zone: string): string {
+  const key = zone.toLowerCase();
+  let name = oneNames.get(key);
+  if (!name) oneNames.set(key, name = new Intl.DateTimeFormat("en", { timeZone: zone }).resolvedOptions().timeZone);
+  return name;
 }
 
-const oneZoneName = (zone: string) => new Intl.DateTimeFormat("en", { timeZone: zone }).resolvedOptions().timeZone;
 const zonesByCountry = new Map<string, ReadonlySet<string>>();
 
 function zonesOf(country: string): ReadonlySet<string> {
   let zones = zonesByCountry.get(country);
   if (!zones) {
     const place = new Intl.Locale(`und-${country}`) as Intl.Locale & { timeZones?: string[]; getTimeZones?: () => string[] };
-    zones = new Set((place.getTimeZones?.() ?? place.timeZones ?? []).map(oneZoneName));
+    // A code of a former country turns into its successor's (SU into RU). It names no country of today.
+    const found = place.region === country ? place.getTimeZones?.() ?? place.timeZones ?? [] : [];
+    zones = new Set(found.map(oneZoneName));
     zonesByCountry.set(country, zones);
   }
   return zones;
+}
+
+/** The market an IANA zone lies in, or null when the zone says nothing about a place (UTC, Etc/…, invalid). */
+export function marketOfTimeZone(timeZone: string | null | undefined): Market | null {
+  if (!timeZone || !isValidTimeZone(timeZone)) return null;
+  const name = timeZone.toLowerCase();
+  if (US_ZONES.has(name) || US_ZONE_PREFIXES.some((prefix) => name.startsWith(prefix))) return "US";
+  // The server's own table as well, for a US name the list above doesn't have.
+  if (US_PLACES.some((place) => zonesOf(place).has(oneZoneName(timeZone)))) return "US";
+  if (UK_ZONES.has(name)) return "UK";
+  if (PK_ZONES.has(name)) return "PK";
+  if (EU_ZONES.has(name)) return "EU";
+  return /^(Africa|America|Antarctica|Asia|Atlantic|Australia|Europe|Indian|Pacific)\//i.test(timeZone) ? "OTHER" : null;
 }
 
 /**
