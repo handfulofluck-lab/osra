@@ -3,13 +3,11 @@ import Foundation
 /// #1811: Alert-only helpline domain exclusions for iPhone Child (`apps/child-ios`).
 ///
 /// iPhone performs **no new scanning** (no VPN, no URL inspection, no `helpline_visit` alerting).
-/// This helper ensures helplines synced from `GET /v1/blocklists` are never blocked by the web
-/// filter (`ScreenTimeController.applyWebFilter`) and are excluded from `pause_internet`'s
-/// `WebContentSettings.FilterPolicy.all(except:)` up to Apple's 50-domain policy cap.
+/// This helper ensures helplines synced from `GET /v1/blocklists` are never blocked by the regular
+/// web filter (`ScreenTimeController.applyWebFilter`). During Pause and Pause Internet
+/// (`#617 7690918085`), `DeviceShield` blocks all websites (including helplines) via `.all()` while
+/// keeping phone calls open via `ShieldPolicy.essentialApps`.
 public enum HelplinePolicy {
-    /// Apple `ManagedSettings.WebContentSettings` caps explicit web-domain filter lists at 50 entries.
-    public static let maxManagedSettingsWebDomains = 50
-
     public static func normalizeDomain(_ raw: String) -> String {
         var value = raw.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
         while value.hasSuffix(".") { value.removeLast() }
@@ -31,11 +29,6 @@ public enum HelplinePolicy {
         return blockedDomains.filter { candidate in
             !normalizedHelplines.contains { domainMatches(candidate, helplineDomain: $0) }
         }
-    }
-
-    /// Unique, normalized helpline domains capped to Apple's 50-domain `WebContentSettings` limit.
-    public static func pauseInternetExceptions(_ helplines: [String]) -> [String] {
-        Array(uniqueDomains(helplines).prefix(maxManagedSettingsWebDomains))
     }
 
     fileprivate static func uniqueDomains(_ domains: [String]) -> [String] {

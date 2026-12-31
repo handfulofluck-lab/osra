@@ -69,7 +69,7 @@ on:
         default: ""
         type: string
       test_channel_phones:
-        description: "Self-update test only: how many phones are on the test channel, read on staging just now. Anything but 1 publishes nothing"
+        description: "Self-update test only: how many phones are on the test channel, read on staging just now. The first commit needs 0, the second 1; anything else publishes nothing"
         required: false
         default: ""
         type: string
