@@ -148,6 +148,9 @@ class SosLaterTriesTest {
     private fun waitingJobs(key: String) = WorkManager.getInstance(app).getWorkInfosByTag(SosRetryWorker.tagFor(key)).get()
         .count { it.state == WorkInfo.State.ENQUEUED }
 
+    private fun waitingOrRunning(key: String) =
+        WorkManager.getInstance(app).getWorkInfosByTag(SosRetryWorker.tagFor(key)).get().count { !it.state.isFinished }
+
     private fun retryIndex(key: String) = SosPendingStore.pending(app).single { it.alert.dedupeKey == key }.retryIndex
 
     @Test
@@ -181,6 +184,8 @@ class SosLaterTriesTest {
         SosRetryWorker.enqueueReconnect(app, first)
         until("the alarm's try failed") { tries.size == 1 && alarms.size == 2 }
         assertEquals("the chain itself stands still", 0, retryIndex("a"))
+        // The queue takes a second hand-over only once the first has ended, not already when its alarm is set.
+        until("the alarm's try has ended") { waitingOrRunning("a") == 0 }
 
         serverIsUp = true
         SosRetryWorker.enqueueReconnect(app, first)
