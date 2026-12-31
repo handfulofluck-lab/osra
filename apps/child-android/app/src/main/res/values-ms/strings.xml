@@ -190,7 +190,7 @@
     <string name="protection_off_uninstall">Nyahpasang</string>
     <string name="protection_off_turn_on">Hidupkan semula perlindungan</string>
     <string name="setup_error_server_url_required">URL pelayan diperlukan</string>
-    <string name="setup_error_http">pelayan mengembalikan HTTP %1$d</string>
+    <string name="setup_error_http">pelayan mengembalikan HTTP %1$s</string>
     <string name="setup_error_no_device_id">respons gandingan tidak mempunyai ID peranti</string>
     <string name="setup_error_unfinished">gandingan tidak selesai</string>
     <string name="onboarding_grant_accessibility_title">Perkhidmatan kebolehcapaian</string>
@@ -441,12 +441,12 @@
     <string name="call_parent_no_number_title">Belum ada nombor telefon ibu bapa</string>
     <string name="call_parent_no_number_body">Minta ibu bapa menambah nombor telefon mereka dalam apl ibu bapa OSRA supaya anda boleh menghubungi mereka dari sini. Panggilan kecemasan sentiasa berfungsi.</string>
     <plurals name="reset_code_valid_for">
-        <item quantity="one">Sah selama %1$d minit</item>
-        <item quantity="other">Sah selama %1$d minit</item>
+        <item quantity="one">Sah selama %1$s minit</item>
+        <item quantity="other">Sah selama %1$s minit</item>
     </plurals>
     <plurals name="pin_locked_notice">
-        <item quantity="one">Terlalu banyak cubaan. Cuba lagi dalam %1$d minit, atau tanya ibu bapa anda.</item>
-        <item quantity="other">Terlalu banyak cubaan. Cuba lagi dalam %1$d minit, atau tanya ibu bapa anda.</item>
+        <item quantity="one">Terlalu banyak cubaan. Cuba lagi dalam %1$s minit, atau tanya ibu bapa anda.</item>
+        <item quantity="other">Terlalu banyak cubaan. Cuba lagi dalam %1$s minit, atau tanya ibu bapa anda.</item>
     </plurals>
     <plurals name="c05_rule_hours">
         <item quantity="one">%1$s jam</item>
@@ -457,12 +457,12 @@
         <item quantity="other">%1$s minit</item>
     </plurals>
     <plurals name="setup_finish_protection">
-        <item quantity="one">Lengkapkan perlindungan (%1$d perlu dibenarkan)</item>
-        <item quantity="other">Lengkapkan perlindungan (%1$d perlu dibenarkan)</item>
+        <item quantity="one">Lengkapkan perlindungan (%1$s perlu dibenarkan)</item>
+        <item quantity="other">Lengkapkan perlindungan (%1$s perlu dibenarkan)</item>
     </plurals>
     <plurals name="notification_wind_down_text">
-        <item quantity="one">Skrin akan dikunci dalam %1$d minit</item>
-        <item quantity="other">Skrin akan dikunci dalam %1$d minit</item>
+        <item quantity="one">Skrin akan dikunci dalam %1$s minit</item>
+        <item quantity="other">Skrin akan dikunci dalam %1$s minit</item>
     </plurals>
     <plurals name="c02_hours">
         <item quantity="one">%1$s jam</item>
