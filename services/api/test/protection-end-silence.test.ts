@@ -55,7 +55,11 @@ describe("the silence alert around an end of protection", () => {
       where.status === phone.status && where.lastSeen && phone.lastSeen < where.lastSeen.lt
         ? [{ id: "dev-1", childId: "child-1", model: "SM-A546B", platform: "android", ...phone, child: { familyId: "fam-1", displayName: "Alex" } }]
         : []);
-    prismaMock.device.update.mockImplementation(async ({ data }: { data: Partial<typeof phone> }) => Object.assign(phone, data));
+    prismaMock.device.updateMany.mockImplementation(async ({ where, data }: { where: typeof phone; data: Partial<typeof phone> }) => {
+      if (where.status !== phone.status || where.lastSeen !== phone.lastSeen) return { count: 0 };
+      Object.assign(phone, data);
+      return { count: 1 };
+    });
     prismaMock.consentRecord.findMany.mockImplementation(async ({ where }: { where: { childId: { in: string[] } } }) =>
       consents.filter((c) => where.childId.in.includes(c.childId)).sort((a, b) => b.grantedAt.getTime() - a.grantedAt.getTime()));
     prismaMock.alert.create.mockImplementation(async ({ data }: { data: Record<string, unknown> }) => ({ id: "alert-1", ...data }));
@@ -65,7 +69,7 @@ describe("the silence alert around an end of protection", () => {
   it("protection off for a day: no alert, and the status stays", async () => {
     expect(await ticks(5 * MIN, DAY, 30 * MIN)).toBe(0);
     expect(phone.status).toBe("online");
-    expect(prismaMock.device.update).not.toHaveBeenCalled();
+    expect(prismaMock.device.updateMany).not.toHaveBeenCalled();
   });
 
   it("on again and the phone reports: no alert", async () => {

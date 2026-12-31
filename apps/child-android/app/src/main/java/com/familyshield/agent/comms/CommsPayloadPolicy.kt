@@ -24,7 +24,8 @@ object CommsPayloadPolicy {
         }
         else -> mapOf(
             "number" to event.number,
-            "bodyPreview" to (event.bodyPreview ?: ""),
+            // Again here, for rows an older build stored before secrets were replaced.
+            "bodyPreview" to SmsPreviewPolicy.preview(event.bodyPreview.orEmpty()),
         )
     }
 }

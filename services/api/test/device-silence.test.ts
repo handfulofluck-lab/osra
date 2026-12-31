@@ -63,18 +63,32 @@ describe("device-silence watch (plan 1.9 finding: a wiped agent cannot alert, th
     expect(silentAfterMinutes({} as NodeJS.ProcessEnv)).toBe(30);
   });
 
+  it("a phone that reports while the check runs is not marked offline and raises no alert", async () => {
+    const lastSeen = new Date(NOW.getTime() - 45 * 60_000);
+    prismaMock.device.findMany.mockResolvedValue([
+      { id: "dev-1", status: "online", lastSeen, childId: "child-1", model: "SM-F721B", child: { familyId: "fam-1", displayName: "Alex" } },
+    ]);
+    prismaMock.device.updateMany.mockResolvedValue({ count: 0 }); // the stored lastSeen is newer than the one read
+    (getRedis() as unknown as MockRedis).set.mockResolvedValueOnce("OK");
+    expect((await runDeviceSilenceCheck(NOW, { DEVICE_SILENT_MINUTES: "30" } as NodeJS.ProcessEnv)).alerted).toEqual([]);
+    expect(prismaMock.alert.create).not.toHaveBeenCalled();
+  });
+
   it("raises one critical tamper/device_silent alert per episode and flips the device to offline", async () => {
     const lastSeen = new Date(NOW.getTime() - 45 * 60_000);
     prismaMock.device.findMany.mockResolvedValue([
       { id: "dev-1", status: "online", lastSeen, childId: "child-1", model: "SM-F721B", child: { familyId: "fam-1", displayName: "Alex" } },
     ]);
+    prismaMock.device.updateMany.mockResolvedValue({ count: 1 });
     prismaMock.alert.create.mockImplementation(async ({ data }: { data: Record<string, unknown> }) => ({ id: "alert-1", ...data }));
     const redis = getRedis() as unknown as MockRedis;
     redis.set.mockResolvedValueOnce("OK");
 
     const run = await runDeviceSilenceCheck(NOW, { DEVICE_SILENT_MINUTES: "30" } as NodeJS.ProcessEnv);
     expect(run).toEqual({ checked: 1, alerted: ["dev-1"] });
-    expect(prismaMock.device.update).toHaveBeenCalledWith({ where: { id: "dev-1" }, data: { status: "offline" } });
+    expect(prismaMock.device.updateMany).toHaveBeenCalledWith({
+      where: { id: "dev-1", status: "online", lastSeen }, data: { status: "offline" },
+    });
     expect(prismaMock.alert.create).toHaveBeenCalledWith(
       expect.objectContaining({
         data: expect.objectContaining({ category: "tamper", severity: "critical", deviceId: "dev-1", metadata: expect.objectContaining({ type: "device_silent" }) }),
@@ -138,6 +152,8 @@ describe("device-silence watch (plan 1.9 finding: a wiped agent cannot alert, th
     prismaMock.device.findMany.mockImplementation(async ({ where }: { where: { status: string; lastSeen: { lt: Date } } }) =>
       row.status === where.status && row.lastSeen < where.lastSeen.lt ? [row] : [],
     );
+    prismaMock.device.updateMany.mockImplementation(async ({ where }: { where: { status: string; lastSeen: Date } }) =>
+      ({ count: where.status === row.status && where.lastSeen === row.lastSeen ? 1 : 0 }));
     prismaMock.alert.create.mockImplementation(async ({ data }: { data: Record<string, unknown> }) => ({ id: `alert-${prismaMock.alert.create.mock.calls.length}`, ...data }));
     // A real SET NX claim store, not a one-shot stub: the second instance must see the first's claim.
     const claims = new Set<string>();
@@ -200,6 +216,7 @@ describe("device-silence watch (plan 1.9 finding: a wiped agent cannot alert, th
 describe("the window is per platform (#681: an iPhone is suspended by Apple, not by us)", () => {
   beforeEach(() => {
     resetPrismaMock();
+    prismaMock.device.updateMany.mockResolvedValue({ count: 1 });
     // Protection has been on for a long time for every child these rows use. Without consent the watch says nothing.
     prismaMock.consentRecord.findMany.mockResolvedValue(
       ["c1", "c2", "c3"].map((childId) => ({ childId, grantedAt: new Date("2026-01-01T00:00:00.000Z"), expiresAt: null, revokedAt: null })),
@@ -241,7 +258,7 @@ describe("the window is per platform (#681: an iPhone is suspended by Apple, not
     ]);
     const early = await runDeviceSilenceCheck(NOW, { DEVICE_SILENT_MINUTES: "30" } as NodeJS.ProcessEnv);
     expect(early).toEqual({ checked: 1, alerted: [] });
-    expect(prismaMock.device.update).not.toHaveBeenCalled();
+    expect(prismaMock.device.updateMany).not.toHaveBeenCalled();
 
     // Seven hours: past it. The alert names the window that actually applied, not the Android one.
     prismaMock.device.findMany.mockResolvedValue([
@@ -275,6 +292,32 @@ describe("the window is per platform (#681: an iPhone is suspended by Apple, not
     expect(data.metadata.window).toBe("apple");
     expect(data.metadata.silentMinutes).toBe(360);
   });
+
+  it.each(["granted", "missing"])(
+    "tells the parent about a Xiaomi phone that goes quiet, whatever it last said about its battery setting (%s, #1636)",
+    async (battery) => {
+      // On a Xiaomi phone with a confirmed battery page the app no longer warns when Android's battery list says no,
+      // so this alert is the only sign left that the system has stopped OSRA. It must never look at that grant.
+      const redis = getRedis() as unknown as MockRedis;
+      prismaMock.device.findMany.mockResolvedValue([
+        {
+          id: "xiaomi-1", status: "online", lastSeen: new Date(NOW.getTime() - 45 * 60_000), childId: "c3", model: "M2101K7BG",
+          platform: "android", capabilities: { grants: { battery } }, child: { familyId: "f3", displayName: "Alex" },
+        },
+      ]);
+      prismaMock.alert.create.mockImplementation(async ({ data }: { data: Record<string, unknown> }) => ({ id: "alert-3", ...data }));
+      redis.set.mockResolvedValueOnce("OK");
+
+      const run = await runDeviceSilenceCheck(NOW, { DEVICE_SILENT_MINUTES: "30" } as NodeJS.ProcessEnv);
+      expect(run.alerted).toEqual(["xiaomi-1"]);
+      expect(prismaMock.device.findMany).toHaveBeenCalledWith(
+        expect.objectContaining({ where: { status: "online", lastSeen: { lt: expect.any(Date) } } }),
+      );
+      const data = prismaMock.alert.create.mock.calls[0][0].data as { severity: string; metadata: { type: string } };
+      expect(data.severity).toBe("critical");
+      expect(data.metadata.type).toBe("device_silent");
+    },
+  );
 
   it("still alerts on an Android phone at 45 minutes, which is the regression this change must not cause", async () => {
     // The candidate query uses the SHORTEST window so Android is not judged by Apple's six hours. If that

@@ -1,7 +1,13 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:intl/intl.dart' show DateFormat;
 
 import '../core/digits.dart';
+import '../core/ltr_isolate.dart';
+import '../core/phone_clock.dart';
+import '../l10n/l10n.dart';
+import '../theme/app_tokens.dart';
+import 'layout_helpers.dart';
 
 /// #771 / #1613: the time a parent types is read in the three digit families the Bureaus accept —
 /// Western `0–9`, Arabic-Indic `٠–٩` and Extended Arabic-Indic `۰–۹` — in whichever clock the phone uses.
@@ -34,6 +40,28 @@ bool usesMeridiem(BuildContext context) {
       .timeOfDayFormat(alwaysUse24HourFormat: MediaQuery.alwaysUse24HourFormatOf(context));
   return format == TimeOfDayFormat.h_colon_mm_space_a ||
       format == TimeOfDayFormat.a_space_h_colon_mm;
+}
+
+/// The time of [at] in the phone's own clock (#1613), for a row of text: Western digits, never broken
+/// before AM/PM, and in its own reading direction (Arabic `10:05 م`, Latin `10:05 PM`).
+String phoneClockLabel(BuildContext context, DateTime at) =>
+    phoneClockTime(context, TimeOfDay.fromDateTime(at.toLocal()));
+
+/// [phoneClockLabel] for a time of day, such as the start of a rule.
+String phoneClockTime(BuildContext context, TimeOfDay at) {
+  final time = MaterialLocalizations.of(context).formatTimeOfDay(
+    at,
+    alwaysUse24HourFormat: MediaQuery.alwaysUse24HourFormatOf(context),
+  );
+  return isolateClock(time);
+}
+
+/// The day and the time of [at] in the phone's own clock. [day] is the way the page writes a day; without it the
+/// day, month and year.
+String phoneDayAndClock(BuildContext context, DateTime at, {DateFormat? day}) {
+  final local = at.toLocal();
+  final date = normalizeDigits((day ?? DateFormat.yMMMd(context.localeName)).format(local));
+  return firstStrongIsolate('$date ${phoneClockLabel(context, local)}');
 }
 
 class _TimeEntryDialog extends StatefulWidget {
@@ -109,7 +137,7 @@ class _TimeEntryDialogState extends State<_TimeEntryDialog> {
     final theme = Theme.of(context);
     return AlertDialog(
       scrollable: true,
-      title: Text(l10n.timePickerInputHelpText),
+      title: FittingDialogTitle(l10n.timePickerInputHelpText),
       content: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -215,7 +243,13 @@ class _TimeEntryDialogState extends State<_TimeEntryDialog> {
           FilteringTextInputFormatter.allow(anyDigitPattern),
           LengthLimitingTextInputFormatter(2),
         ],
-        decoration: InputDecoration(labelText: label, border: const OutlineInputBorder()),
+        decoration: InputDecoration(
+          labelText: label,
+          border: const OutlineInputBorder(),
+          contentPadding: isTightForWords(context)
+              ? const EdgeInsets.symmetric(horizontal: AppSpace.xs, vertical: AppSpace.lg)
+              : null,
+        ),
         onTap: () => controller.selection = TextSelection(
           baseOffset: 0,
           extentOffset: controller.text.length,

@@ -105,6 +105,9 @@ const R3_PATHS = [
   /^scripts\/(verified-gate|check-verified-gate|check-workflows|check-no-pins|check-no-service-account-keys|check-pr-diff-scope|check-production-taskdef|check-ai-approval|play-upload)/,
   // The file that holds the child app's publication: removing it ends the hold.
   /^\.github\/child-android-publish-hold$/,
+  // The one named way past that hold, its rules and their check (#1425).
+  /^\.github\/child-android-update-test\.json$/,
+  /^scripts\/(check-)?child-update-test\.mjs$/,
   // Which AI models serve families, with which limits, and the code that refuses an unapproved or changed one.
   /^services\/ai-engine\/(releases\/|(production_scoring|own_model_service)\.py$)/,
   /^AGENTS\.md$/,
@@ -164,8 +167,8 @@ const UIUX_PATHS = [
   /^apps\/child-ios\/(App|Extensions)\//, // app shell, icons, shield screens, extension strings
   /^apps\/child-ios\/Sources\/[^/]+\/(Resources\/|L10n\.swift$|Shield[^/]*\.swift$)/,
   /Views?\.swift$/,
-  // Desktop agents: the lock overlay, dialogs, the SOS prompt and the web block page the proxy serves.
-  /^apps\/agent-(desktop|macos)\/(?!tests\/).*(Overlay|Dialog|Alert|Window|Form|View|Tray|Notification|Sos|WebFilterProxy)[^/]*\.cs$/,
+  // Desktop agents: the lock overlay, dialogs, the SOS prompt and the web filter's alert texts.
+  /^apps\/agent-(desktop|macos)\/(?!tests\/).*(Overlay|Dialog|Alert|Window|Form|View|Tray|Notification|Sos|WebFilterService)[^/]*\.cs$/,
   /^apps\/agent-(desktop|macos)\/(?!tests\/)(.*\/)?Resources\//, // strings, icons
   /\.xaml$/,
   /(^|\/)Assets\.xcassets\//,
@@ -302,12 +305,16 @@ const KEYWORD = {
   arabic: /^\s*[*_]*Arabic-Bureau:[*_]*\s*reviewed\s*`?([0-9a-fA-F]{7,40})(?![0-9a-fA-F])/,
 };
 
+// #2574: GitHub's Claude app cannot attest these six identities. Check the parsed
+// signer before Bureau signatures lose their name. A missing slug proves nothing.
+const NOT_VIA_CLAUDE = new Set(['Codex', 'Kimi-Mac', 'K31', 'Antigravity', 'Neon', 'Hydrogen']);
+
 /**
  * Signatures in one comment body: [{kind, name, sha}]. A keyword or signer line counts only at the start of a line
  * (so never inline and never in a "> " quote) and never inside a fenced code block: a request that quotes a line is
  * not a signature. A Bureau line also needs its Bureau named in the signer line.
  */
-export function parseSignatures(body) {
+export function parseSignatures(body, appSlug) {
   const lines = [];
   let fenced = false;
   for (const raw of String(body).split(/\r?\n/)) {
@@ -319,6 +326,7 @@ export function parseSignatures(body) {
   }
   const signerLine = lines.filter((l) => /^\s*— /.test(l)).at(-1) ?? '';
   const name = SIGNER_RE.exec(signerLine)?.[1] ?? '';
+  if (appSlug === 'claude' && NOT_VIA_CLAUDE.has(name)) return [];
   const shas = (re) => lines.map((l) => re.exec(l)?.[1]).filter(Boolean).map((s) => s.toLowerCase());
   const out = [];
   if (name) for (const sha of shas(KEYWORD.verify)) out.push({ kind: 'verify', name, sha });
@@ -500,6 +508,9 @@ function selftest() {
     'scripts/check-production-taskdef.mjs',
     'scripts/check-ai-approval.mjs',
     '.github/child-android-publish-hold',
+    '.github/child-android-update-test.json',
+    'scripts/child-update-test.mjs',
+    'scripts/check-child-update-test.mjs',
     '.github/workflows/child-android.yml',
     'services/ai-engine/releases/release-2026-12-23.json',
     'services/ai-engine/production_scoring.py',
@@ -534,9 +545,8 @@ function selftest() {
     'apps/parent-app/ios/Runner/Base.lproj/LaunchScreen.storyboard',
     'apps/agent-desktop/Services/LockOverlay.cs',
     'apps/agent-desktop/Services/PairingDialog.cs',
-    'apps/agent-desktop/Services/ProxyStartupAlert.cs',
     'apps/agent-desktop/Services/SosHotkey.cs',
-    'apps/agent-desktop/Services/WebFilterProxy.cs',
+    'apps/agent-desktop/Services/WebFilter/WebFilterService.cs',
     'apps/child-android/app/src/main/java/com/familyshield/agent/enforcement/BlockWindowCopy.kt',
     'apps/child-android/app/src/main/java/com/familyshield/agent/sos/SosTileService.kt',
     'apps/child-android/app/src/full/res/values/ic_app_colors.xml',
@@ -680,10 +690,12 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   if (process.argv.includes('--selftest')) {
     selftest();
   } else if (process.argv.includes('--parse')) {
-    // One JSON-encoded comment body per line (jq @json) -> kind<TAB>name<TAB>sha per signature.
+    // JSON string or {body, app} per line -> kind<TAB>name<TAB>sha per signature.
     for (const line of fs.readFileSync(0, 'utf8').split('\n')) {
       if (!line.trim()) continue;
-      for (const s of parseSignatures(JSON.parse(line))) console.log(`${s.kind}\t${s.name}\t${s.sha}`);
+      const entry = JSON.parse(line);
+      const signatures = typeof entry === 'string' ? parseSignatures(entry) : parseSignatures(entry.body, entry.app);
+      for (const s of signatures) console.log(`${s.kind}\t${s.name}\t${s.sha}`);
     }
   } else {
     const input = JSON.parse(fs.readFileSync(0, 'utf8'));

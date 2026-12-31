@@ -29,6 +29,8 @@ export interface RuleSet { id: UUID; childId: UUID; screenTime: ScreenTimeRule;
   webFilter: WebFilterRule; appRules: AppRule[]; routines: Routine[]; updatedAt: ISODate;
   /** F7: device view only. Family adults' display names (owner first, max 4); empty = "your parents". */
   adultNames?: string[];
+  /** #2024: device view only. "running" always counts; "paused" only with a version above the last answer that counted, else drop the answer whole: its rules are empty. */
+  service?: "running" | "paused"; serviceVersion?: number;
   /** ADR-0037 PR B3: iPhone app groups the parent blocks, by the id the phone reported. */
   appGroupRules?: AppGroupRule[]; }
 /** ADR-0037 PR B3: a rule on an iPhone app group (`DeviceSetup.groups`). Only `block` for now; limits are PR C. */
@@ -39,13 +41,17 @@ export interface ScreenTimeRule { dailyLimitMinutes: number; weekendLimitMinutes
   bedtimeEnabled?: boolean;
   /** #1172: School-hours blocking applies only when true; the days still split the daily limits. Missing means on. */
   schoolHoursEnabled?: boolean;
+  /** #1627: school hours also block an iPhone, only when true. Missing means the parent has not said yes. */
+  schoolHoursOnIphone?: boolean;
   schoolHours: { start: string; end: string; days: number[] }; }
 export interface WebFilterRule { blockedCategories: string[]; allowedDomains: string[];
   blockedDomains: string[]; safeSearchEnforced: boolean; }
 export interface AppRule { packageId: string; appName: string;
   action: "allow"|"block"|"time_limit"; dailyLimitMinutes?: number; }
 export interface Routine { id: UUID; name: string; startTime: string; endTime: string;
-  days: number[]; blockedApps: string[]; allowedApps: string[]; }
+  days: number[]; blockedApps: string[]; allowedApps: string[];
+  /** #1627: on an iPhone, true blocks all apps and websites, false nothing. Missing: the parent was not asked yet. */
+  blocksIphone?: boolean; }
 export interface LocationPing { deviceId: UUID; lat: number; lng: number;
   accuracyM: number; timestamp: ISODate; }
 export interface Geofence { id: UUID; childId: UUID; label: string; lat: number; lng: number;
@@ -66,16 +72,24 @@ export const ALERT_BODY_KEYS = [
   "alertBodySetupIncomplete",
   "alertBodyDataCleared",
   "alertBodyAppUninstalled",
+  // #628: a computer could not put up the lock screen for a Lock or a bedtime.
+  "alertBodyLockScreenMissing",
   "alertBodyProtectionRemovedForUninstall",
   // #1372: the owner confirmed a date of birth that ends OSRA for a child.
   "alertBodyProtectionEnded",
   // #1372: the family's time zone ends OSRA for a child.
   "alertBodyTimeZoneEnded",
+  // A parent withdrew the consent for a child.
+  "alertBodyConsentWithdrawn",
+  "alertBodyConsentWithdrawnNoName",
   // The server filled the zone and nobody has confirmed it. The app shows the owner the question instead.
   "alertBodyTimeZoneCheck",
   // The owner put the zone right, and protection started again without a new pairing.
   "alertBodyProtectionOnAgain",
+  // Once per family after a restore from a backup: what to look at. The app adds a button to the settings.
+  "alertBodyAfterRestoreCheckSettings",
   "alertBodyUnpairedByParentPin",
+  "alertBodyParentPinSet",
   "alertBodyUnlockedByParentPin",
   "alertBodyChildDeleted",
   "alertBodyRingChildDismissed",
@@ -100,6 +114,17 @@ export const ALERT_BODY_KEYS = [
   "alertBodyVpnDetected",
   "alertBodyAccessibilityRestored",
   "alertBodyBatteryExemptionLost",
+  // ADR-0098: the parent PIN opened OSRA's battery setting on a phone where Android greyed it out.
+  "alertBodyBatterySettingOpened",
+  "alertBodyNotificationsOff",
+  "alertBodyPreciseLocationOff",
+  "alertBodyPermissionMissing",
+  "alertBodyPhoneBlockedScreen",
+  "alertBodyComputerPartNotStarted",
+  "alertBodyComputerLocked",
+  "alertBodyRestrictionNotSaved",
+  "alertBodyComputerZone",
+  "alertBodyPinPaused",
   "alertBodyUnknownContact",
   "alertBodyRingGeneric",
   "alertBodyGeneric",
@@ -115,6 +140,9 @@ export const ALERT_BODY_KEYS = [
   // #1811: alert-only helpline visit (stays open, never blocked).
   "alertBodyHelplineVisit",
   "alertBodyHelplineVisitNoName",
+  // #1108: a parent sent a new PIN to a child's phone, or was refused because their own account just changed.
+  "alertBodyDevicePinReset",
+  "alertBodyDevicePinResetRefused",
 ] as const;
 export type AlertBodyKey = typeof ALERT_BODY_KEYS[number];
 export type AlertBodyParams = Record<string, string | number | boolean>;

@@ -111,6 +111,25 @@ describe("installed app inventory — agent write", () => {
     await app.close();
   });
 
+  // #628: Apple allows a hyphen in a bundle identifier. Mutant: refusing it, and with it the Mac's whole list.
+  it("stores a Mac app whose identifier has a hyphen", async () => {
+    const app = await buildApp(deviceRoutes, "/v1/devices");
+    prismaMock.device.findUnique.mockResolvedValue(DEVICE);
+
+    const res = await app.inject({
+      method: "POST",
+      url: "/v1/devices/dev-1/apps",
+      headers: deviceHeader(app),
+      payload: { version: 1, apps: [{ packageId: "com.example.my-game", label: "My Game" }] },
+    });
+
+    expect(res.statusCode).toBe(202);
+    expect(prismaMock.deviceApp.createMany).toHaveBeenCalledWith({
+      data: [expect.objectContaining({ deviceId: "dev-1", packageId: "com.example.my-game" })],
+    });
+    await app.close();
+  });
+
   it("replaces the previous list and an empty report clears it", async () => {
     const app = await buildApp(deviceRoutes, "/v1/devices");
     prismaMock.device.findUnique.mockResolvedValue(DEVICE);

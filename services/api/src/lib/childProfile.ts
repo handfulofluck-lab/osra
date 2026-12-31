@@ -3,8 +3,9 @@ import type { Child, Prisma } from "@prisma/client";
 import { prisma } from "../db.js";
 import { raiseAlertOnce } from "./alerts.js";
 import { getEmailSender } from "./email/index.js";
+import { MAY_READ_ALERTS } from "./push/notify.js";
 import { protectionEndedEmail } from "./email/templates.js";
-import { childGate } from "./marketGate.js";
+import { childGate, childGateFor, lastNewStart, releaseGatesEnforced } from "./marketGate.js";
 import { publishChildRules } from "./ruleSync.js";
 
 /**
@@ -46,7 +47,7 @@ export async function updateChildProfile(input: {
     await tx.$queryRaw`SELECT "id" FROM "Child" WHERE "id" = ${childId} FOR UPDATE`;
     const before = await tx.child.findUnique({
       where: { id: childId },
-      select: { familyId: true, displayName: true, birthYear: true, birthDate: true, family: { select: { region: true, timezone: true, timezoneSource: true } } },
+      select: { familyId: true, displayName: true, birthYear: true, birthDate: true, protectionRestartedAt: true, family: { select: { region: true, timezone: true, timezoneSource: true } } },
     });
     if (!before) return { ok: false as const, status: 404 as const, error: "child_not_found" };
     const newDate = data.birthDate;
@@ -61,7 +62,7 @@ export async function updateChildProfile(input: {
       }
       if (childGate(newDate, signals) !== null) {
         if (!confirmEndsProtection) {
-          const otherParents = (await tx.parent.count({ where: { familyId: before.familyId, id: { not: parentId } } })) > 0;
+          const otherParents = (await tx.parent.count({ where: { familyId: before.familyId, id: { not: parentId }, ...MAY_READ_ALERTS } })) > 0;
           return { ok: false as const, status: 409 as const, error: "birth_date_closes_child", otherParents };
         }
         const parent = await tx.parent.findUnique({ where: { id: parentId }, select: { role: true, displayName: true, email: true } });
@@ -91,7 +92,8 @@ export async function updateChildProfile(input: {
         ...(dateChanged
           ? { protectionEndConfirmedAt: ended ? new Date() : null, protectionEndConfirmedBy: ended ? parentId : null }
           : {}),
-        ...(opened ? { protectionRestartedAt: new Date() } : {}),
+        // The new date can hide that a birthday opened the child: that start is written down here.
+        ...(dateChanged ? { protectionRestartedAt: opened ? new Date() : lastNewStart(before) } : {}),
       },
     });
     return { ok: true as const, child, dateChanged, ended, opened };
@@ -121,10 +123,20 @@ async function tellOtherParents(childId: string, parentId: string, ended: Protec
   }).catch((err: unknown) => console.error(`[childProfile] protection_ended alert failed child=${childId}`, err));
   // A push can get lost, so each of them gets an email with the same words. It names neither the date nor the reason.
   const others = await prisma.parent
-    .findMany({ where: { familyId, id: { not: parentId } }, select: { email: true } })
+    .findMany({ where: { familyId, id: { not: parentId }, ...MAY_READ_ALERTS }, select: { email: true } })
     .catch(() => []);
   for (const { email } of others) {
     await getEmailSender().send(protectionEndedEmail(email, { childName, actorName }))
       .catch((err: unknown) => console.error(`[childProfile] protection_ended email failed child=${childId}`, err));
   }
+}
+
+/**
+ * After a restore, for a child whose protection a parent had ended. The date of birth or the time zone closes a child, the
+ * parent's word alone doesn't. The new date is lost with the database, so when the old one would open the child again, it
+ * goes: without a date a child is closed, and the owner enters it again.
+ */
+export async function closeWithoutBirthDate(childId: string): Promise<void> {
+  if (!releaseGatesEnforced() || (await childGateFor(childId)) !== null) return;
+  await prisma.child.updateMany({ where: { id: childId }, data: { birthDate: null } });
 }

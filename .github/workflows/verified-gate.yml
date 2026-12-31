@@ -96,7 +96,7 @@ jobs:
       # self-test (workflow-lint) and this job both use rather than relying on the runner image's node.
       - uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version: 24
 
       - name: Require state:verified and a signed verification of the head sha
         env:
@@ -144,13 +144,15 @@ jobs:
             exit 1
           fi
 
-          # One JSON-encoded body per line, from SIGNER_LOGIN only. The policy's --parse turns each body into
+          # Keep GitHub's Claude app attribution attached to the body. Older main parsers ignore an
+          # object, so they cannot mistake it for an ordinary signature during rollout. All other
+          # comments retain the existing string format. The policy's --parse turns each body into
           # signatures (kind, name, sha): a `Verified-sha:` / `UIUX-Bureau: reviewed` / `Arabic-Bureau: reviewed`
           # line counts only at the START of a line, outside code blocks and quotes, and the signer is the LAST line
           # that starts with "— <Name>" (a Bureau line needs the Bureau named there). A request that quotes a line
           # inline, in a code block or as a quote is therefore not a signature (Fable's review of #721).
           sigs="$RUNNER_TEMP/sigs.tsv"
-          gh api --paginate "repos/$REPO/issues/$PR/comments" --jq '.[] | select(.user.login == env.SIGNER_LOGIN) | .body | @json' > "$RUNNER_TEMP/bodies.jsonl"
+          gh api --paginate "repos/$REPO/issues/$PR/comments" --jq '.[] | select(.user.login == env.SIGNER_LOGIN) | if .performed_via_github_app.slug == "claude" then {body: .body, app: "claude"} else .body end | @json' > "$RUNNER_TEMP/bodies.jsonl"
           # Only Ahmed's own account signs as Ahmed: drop a "— Ahmed" signature written from the shared account.
           node "$policy" --parse < "$RUNNER_TEMP/bodies.jsonl" | awk -F'\t' -v key="$SECURITY_KEY_NAME" '$2 != key' > "$sigs"
           # From Ahmed's account, keep only `Verified-sha:` signed "— Ahmed" (maintainer 2026-11-13 21:15Z, #617).

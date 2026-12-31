@@ -43,7 +43,7 @@ class PairingAccessibilityFallbackWiringTest {
     fun `status screen Open accessibility settings button uses the shared fallback launcher (#1578)`() {
         val statusButtonBlock = source
             .substringAfter("R.string.status_open_accessibility")
-            .substringBefore("val rows = currentOnboardingRows()")
+            .substringBefore("OnboardingPolicy.captureNoticeRes(")
         assertTrue(
             "status screen button must show the disclosure, whose Agree delegates to launchAccessibilitySettings",
             statusButtonBlock.contains("requestDisclosure(DisclosureTopic.ACCESSIBILITY)"),

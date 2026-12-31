@@ -75,11 +75,18 @@ import { getRedis } from "../redis.js";
 import { isBearerSession, isParentSessionLive } from "../lib/sessions.js";
 import { effectiveDeviceStatus } from "../lib/deviceStatus.js";
 
+/** ADR-0090: the raw preview columns. A parent gets the one word the server makes of them (`messagePreviews`). */
+type PreviewColumn = "previewDisclosureId" | "previewAccess" | "previewRevision" | "previewReportedAt";
+
 export function sanitizeDevice<T extends Record<string, any>>(
   device: T,
-): Omit<T, "internalSecret" | "pushToken" | "deviceFingerprint" | "updateChannel" | "legacyFullSeenAt"> {
+): Omit<T, "internalSecret" | "pushToken" | "deviceFingerprint" | "updateChannel" | "legacyFullSeenAt" | "childAccountSince" | "pinOpening" | "computerZone" | PreviewColumn> {
   if (!device) return device;
-  const { internalSecret: _s, pushToken: _t, deviceFingerprint: _fp, updateChannel: _updateChannel, legacyFullSeenAt: _legacy, ...rest } = device;
+  const { internalSecret: _s, pushToken: _t, deviceFingerprint: _fp, updateChannel: _updateChannel, legacyFullSeenAt: _legacy, childAccountSince: _accountSince, previewDisclosureId: _pd, previewAccess: _pa, previewRevision: _pr, previewReportedAt: _pt, computerZone: _zone, pinOpening, ...others } = device;
+  // #2248: only what a parent reads, and only where the query asked for it.
+  const rest: Record<string, any> = pinOpening && !pinOpening.closedAt
+    ? { ...others, pinOpening: { openedAt: pinOpening.openedAt, openUntil: pinOpening.openUntil, lockedAgainAt: pinOpening.lockedAgainAt } }
+    : others;
   if (typeof rest.status === "string") {
     return { ...rest, status: effectiveDeviceStatus(rest) } as any;
   }
@@ -142,6 +149,14 @@ export async function requireParent(req: FastifyRequest, reply: FastifyReply): P
   if (user && !(await isParentSessionLive(user))) {
     await reply.code(401).send({ error: "session_revoked" });
     return;
+  }
+  // The parent's row says which family this is, the token only repeats it. Every parent route passes here, so a route
+  // that reads `user.familyId` afterwards reads the row's family. 401 and not 403: the app then goes to the sign-in, and a new
+  // session has the right family. It can happen after a restore, when the row is back in the family from before a move.
+  const familyId = (user as { familyId?: string }).familyId;
+  const parent = await loadParentRole(req);
+  if (parent && familyId && parent.familyId !== familyId) {
+    await reply.code(401).send({ error: "session_revoked" });
   }
 }
 
@@ -289,9 +304,8 @@ export function requireFamily({ param = "id", source = "params", model, deviceAc
         return;
       }
       if (user.familyId !== parent.familyId) {
-        // Stale token: revoked-but-not-yet-expired, or minted before a family move. 403 keeps the
-        // family-isolation contract (the caller is not a member of the family it names).
-        await reply.code(403).send({ error: "forbidden" });
+        // Stale token: minted before a family move. The same answer as in `requireParent`.
+        await reply.code(401).send({ error: "session_revoked" });
         return;
       }
       familyId = parent.familyId;
