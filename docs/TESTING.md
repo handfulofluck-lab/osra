@@ -2001,6 +2001,13 @@ In both Parent apps, use **Mark all as read** on a child with ordinary safety al
 segment and Home safety count should clear while the feed rows remain. Undo should restore the
 read marks, and an open SOS should stay visible. The menu no longer offers **Dismiss all**.
 
+After a sign-in, alerts from before it stay unread in the list and don't ring. An SOS that is still
+open rings, an urgent alert from the 24 hours before the sign-in rings, and everything after it rings once (#2088). `flutter test test/first_wake_after_sign_in_test.dart`
+from `apps/parent-app` signs in through the app's own code and runs the real wake. On a phone: leave a few alerts
+unread that aren't urgent, delete the Parent app, install it again and sign in. The next alert must be the only one that rings, and the
+old ones must still be unread in Alerts. Repeat with an SOS left open and with an urgent alert
+of the same day: both ring with the next alert.
+
 Run `flutter test test/push_delivery_grouping_test.dart test/background_push_test.dart test/foreground_push_test.dart test/notification_history_test.dart`
 from `apps/parent-app`. The grouping fixture sends the authenticated alert snapshots through the
 same planner and notification plugin used by a Parent wake. Check that SDK notification IDs
@@ -2014,8 +2021,8 @@ a fresh history reader. It also checks that history written by earlier Parent
 builds still suppresses previously handled deliveries.
 
 For #1895, the background wake tests also check mixed categories. The planner
-reserves notification slots for SOS first and other locked categories second.
-Within each group the newest entries win. The selected notifications still
+reserves notification slots for SOS first, urgent alerts second (a locked category
+before the others), other locked categories third (#2088). Within each group the newest entries win. The selected notifications still
 appear in time order. Check that the next wake stays quiet and no alert gets
 marked read. These are local presentation tests. They do not prove push
 delivery to a signed phone.
