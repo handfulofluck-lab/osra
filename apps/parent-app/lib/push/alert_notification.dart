@@ -178,6 +178,20 @@ int _compareDeliveries(NotificationDelivery a, NotificationDelivery b) {
   return sequenceOrder == 0 ? a.key.compareTo(b.key) : sequenceOrder;
 }
 
+/// How far back an urgent alert still rings on a phone that was just signed in.
+const kUrgentBeforeSignIn = Duration(hours: 24);
+
+/// osra#2088: a phone that was just signed in has no history, so every unread alert of the family would ring on it.
+/// What the server recorded before the sign-in waits in the list, unread. Three kinds ring all the same: an open
+/// SOS, an urgent alert from the last [kUrgentBeforeSignIn] (nobody may have seen it while the phone was signed
+/// out), and an alert without a time. Both times are the server's, so the phone's clock doesn't matter.
+bool _isFromBeforeSignIn(NotificationDelivery delivery, DateTime? signedInAt) {
+  final at = delivery.createdAt;
+  if (signedInAt == null || at == null || delivery.alert.category == 'sos') return false;
+  final urgent = delivery.alert.severity == 'critical';
+  return at.isBefore(urgent ? signedInAt.subtract(kUrgentBeforeSignIn) : signedInAt);
+}
+
 /// Plan notifications from one authenticated snapshot. Acknowledged alerts
 /// stay quiet. Repeated wakes and silent updates to a grouped alert must not
 /// replay a delivery. The history lets one coalesced wake recover several
@@ -187,6 +201,7 @@ NotificationPlan planNotifications({
   required Set<String> alreadyShown,
   bool presentGroupedDeliveries = true,
   bool Function(NotificationDelivery)? inAppOnly,
+  DateTime? signedInAt,
   int max = 5,
 }) {
   final fresh = <NotificationDelivery>[];
@@ -200,6 +215,7 @@ NotificationPlan planNotifications({
     for (final delivery in _deliveriesFor(alert)) {
       if (alreadyShown.contains(delivery.key) ||
           (progress[alert.id]?.contains(delivery.sequence) ?? false) ||
+          _isFromBeforeSignIn(delivery, signedInAt) ||
           !seen.add(delivery.key)) {
         continue;
       }
@@ -218,16 +234,21 @@ NotificationPlan planNotifications({
   );
 }
 
-/// Reserve slots for SOS, then other locked categories. Within each group
-/// take the newest first, but post the selected set in chronological order.
+/// Who gets a slot first when there are more than fit: SOS, then urgent alerts, then the locked categories, then the
+/// rest. Among urgent ones a locked category goes first, so a removed protection never loses its slot to a chat.
+int _slotRank(Alert alert) {
+  final urgent = alert.severity == 'critical';
+  final locked = kLockedNotificationCategories.contains(alert.category);
+  if (alert.category == 'sos') return 0;
+  if (urgent) return locked ? 1 : 2;
+  return locked ? 3 : 4;
+}
+
+/// Within each rank take the newest first, but post the selected set in chronological order.
 List<NotificationDelivery> _selectNotifications(List<NotificationDelivery> eligible, int max) {
   final newest = eligible.reversed;
-  final selected = newest
-      .where((d) => d.alert.category == 'sos')
-      .followedBy(newest.where((d) =>
-          d.alert.category != 'sos' && kLockedNotificationCategories.contains(d.alert.category)))
-      .followedBy(newest.where((d) => !kLockedNotificationCategories.contains(d.alert.category)))
-      .take(max)
-      .toSet();
+  final selected = {
+    for (var rank = 0; rank <= 4; rank++) ...newest.where((d) => _slotRank(d.alert) == rank),
+  }.take(max).toSet();
   return eligible.where(selected.contains).toList();
 }
