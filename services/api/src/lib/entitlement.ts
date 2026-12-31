@@ -6,6 +6,8 @@
 import { createHash, randomBytes } from "node:crypto";
 import { Prisma, type FamilyPurchase } from "@prisma/client";
 import { prisma } from "../db.js";
+import { announceService } from "./pausedDevices.js";
+import { resumeService } from "./servicePause.js";
 import { decryptSecret, encryptSecret, isEncryptedSecret } from "./secretVault.js";
 
 /** `grant` is an admin-created finite period, not a store purchase. */
@@ -298,7 +300,7 @@ const CONFLICT_DELAY_MS = 20;
  * from a window that doubles. After the last attempt the error goes to the caller, which answers 503, and the
  * store or the app sends it again.
  */
-async function serializable<T>(work: (tx: Prisma.TransactionClient) => Promise<T>): Promise<T> {
+export async function serializable<T>(work: (tx: Prisma.TransactionClient) => Promise<T>): Promise<T> {
   for (let attempt = 1; ; attempt++) {
     try {
       return await prisma.$transaction(work, { isolationLevel: "Serializable" });
@@ -333,8 +335,9 @@ class PrismaEntitlementStore implements EntitlementStore {
     const storeRefHash = hashStoreRef(incoming.storeRef);
     const where = { source_storeRefHash: { source: incoming.source, storeRefHash } };
     let across = false;
+    let resumed = false;
     const outcome = await serializable<EntitlementOutcome>(async (tx) => {
-      across = false;
+      across = resumed = false;
       let change = incoming;
       let effectiveAt = new Date(incoming.effectiveAt);
       const existing = await tx.familyPurchase.findUnique({ where });
@@ -417,6 +420,8 @@ class PrismaEntitlementStore implements EntitlementStore {
       if (refused) return { result: "refunded", state };
       const applied = { result: "applied" as const, state: reportedState(data) };
       if (!isGranting(state)) return applied;
+      // #2024: a payment ends a pause at once, in the same step, so the two can never disagree.
+      resumed = await resumeService(tx, change.familyId, new Date());
       if (existing && isGranting(existing.status as EntitlementState)) return applied;
       // An admin grant charged nobody, so it is never the other half of a double payment.
       const other = await tx.familyPurchase.findFirst({
@@ -432,6 +437,7 @@ class PrismaEntitlementStore implements EntitlementStore {
         ? { ...applied, duplicateOf: other.source as EntitlementSource }
         : applied;
     });
+    if (resumed) await announceService(incoming.familyId);
     return across ? { ...outcome, replacedAcrossFamilies: true } : outcome;
   }
 
