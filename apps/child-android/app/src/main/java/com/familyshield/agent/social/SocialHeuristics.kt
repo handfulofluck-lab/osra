@@ -72,6 +72,10 @@ object SocialHeuristics {
     fun isFormPage(hasTextField: Boolean, hasMessageList: Boolean, pageFullyRead: Boolean = true): Boolean =
         formPageFilterEnabled && pageFullyRead && hasTextField && !hasMessageList
 
+    /** The list classes Android exposes even while an adapter update hides collection metadata. */
+    internal fun isMessageListClass(className: String): Boolean =
+        className.substringAfterLast('.') in MESSAGE_LIST_CLASS_NAMES
+
     /**
      * Test-only switch for the #2547 rows: with the check off, only the form rows may go red.
      * Production code never writes it.
@@ -86,6 +90,7 @@ object SocialHeuristics {
     }
 
     private const val MIN_NEWEST_CANDIDATE_CHARS = 3
+    private val MESSAGE_LIST_CLASS_NAMES = setOf("RecyclerView", "ListView", "GridView")
     private val TIME_STAMP_RE = Regex("^\\d{1,2}:\\d{2}(\\s*[ap]m)?$")
     private val UI_CHROME_LABELS = setOf(
         "typing...", "typing…", "online", "today", "yesterday", "type a message", "message",

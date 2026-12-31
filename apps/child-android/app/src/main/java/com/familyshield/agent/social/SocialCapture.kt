@@ -619,7 +619,7 @@ class SocialCapture @Inject constructor(
             }
         } else if (
             collectionInfo != null || collectionItemInfo != null ||
-                className.substringAfterLast('.') in LIST_CLASS_NAMES ||
+                SocialHeuristics.isMessageListClass(className) ||
                 ConversationCapturePolicy.isConversationRow(viewId) || isMessageLikeViewId(viewId)
         ) {
             // #2547: a list that is there but cannot be fully read still counts as a list; in doubt the
@@ -703,7 +703,6 @@ class SocialCapture @Inject constructor(
         /** Max characters collected from the node tree per accessibility event. */
         const val MAX_CAPTURE_CHARS: Int = 4000
         private const val TRAILING_QUIET_MS = 600L
-        private val LIST_CLASS_NAMES = setOf("RecyclerView", "ListView", "GridView")
         /** #1453: upper bound on trailing deferral so continuous UI churn cannot starve open-chat capture. */
         const val TRAILING_MAX_WAIT_MS: Long = 2000L
 
