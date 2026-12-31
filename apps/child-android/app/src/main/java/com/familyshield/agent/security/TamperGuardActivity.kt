@@ -6,7 +6,6 @@ import android.net.Uri
 import android.os.Bundle
 import android.os.SystemClock
 import android.provider.Settings
-import android.text.InputFilter
 import android.text.InputType
 import android.view.Gravity
 import android.view.View
@@ -76,8 +75,7 @@ open class TamperGuardActivity : ComponentActivity() {
         val markView = ImageView(this).apply { look.mark(this) }
         val pin = EditText(this).apply {
             hint = GuardPageLook.hintInOwnDirection(getString(R.string.pin_gate_hint))
-            Digits.acceptIn(this, InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_VARIATION_PASSWORD)
-            filters = arrayOf(InputFilter.LengthFilter(ParentPin.MAX_LENGTH))
+            Digits.acceptIn(this, InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_VARIATION_PASSWORD, ParentPin.MAX_LENGTH)
             textSize = 24f
             gravity = Gravity.CENTER
             look.field(this)
