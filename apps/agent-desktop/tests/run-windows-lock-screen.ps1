@@ -425,7 +425,11 @@ try {
     foreach ($beside in $false, $true) {
         if (-not $clean) { break }
         $name = if ($beside) { 'second' } else { 'system' }; $what = if ($beside) { ', with another one open behind the page' } else { '' }
-        if ($beside) { Assert-Ok 'the check itself: another box is open' (Ask 'box 600').came; $null = Wait-Until 5 { Test-Page } }
+        if ($beside) {
+            $opened = (Ask 'box 600').came; Assert-Ok 'the check itself: another box is open' $opened
+            if (-not $opened) { $clean = $false; break }
+            $null = Wait-Until 5 { Test-Page }
+        }
         $own = Measure-Boxes $name 80 { param($title) $null = Ask "box-input 20 $title" }; $clean = $own.clean; $line = "error boxes of a program that runs as SYSTEM${what}, $($own.line)"
         if ($own.verdict -eq 'not measured') { Write-Host "NOT MEASURED: $line"; Write-Host "::warning::Not measured: $line" }
         else { Assert-Ok $line ($own.verdict -eq 'good') }
