@@ -95,14 +95,16 @@ class AdminEnrolmentPolicyTest {
     }
 
     @Test
-    fun `the stale message names the cause, the button to tap and the app's limit`() {
+    fun `the stale message names the cause and both ways out, and never asks for a factory reset`() {
         val message = AdminEnrolmentMessages.forOutcome(EnrolmentOutcome.STALE_KNOX_ADMIN)
 
         assertNotNull(message)
         val stale = message!!
         assertTrue(stale.body.contains("Samsung still counts OSRA Kids as a device admin app"))
         assertTrue(stale.recovery.contains(stale.action))
-        assertTrue(stale.recovery.contains("factory reset"))
+        // A restart clears Samsung's old entry (measured on 31 Dec 2026). Nobody should wipe a phone for it.
+        assertTrue(stale.recovery.contains("restart this phone"))
+        assertFalse(stale.recovery.contains("factory reset"))
         assertEquals("Open device admin settings", stale.action)
     }
 

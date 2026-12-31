@@ -214,7 +214,7 @@
     <string name="admin_parent_removal_note">Perlindungan dihapus dengan PIN orang tua. Ketuk Aktifkan untuk menyalakannya kembali.</string>
     <string name="admin_stale_title">Perlindungan tidak dapat diaktifkan</string>
     <string name="admin_stale_body">Samsung masih menganggap OSRA Kids sebagai aplikasi admin perangkat dari penyiapan sebelumnya, sehingga tidak mengizinkan Anda mengaktifkannya lagi.</string>
-    <string name="admin_stale_recovery">Ketuk \"Buka pengaturan admin perangkat\". Jika OSRA Kids ada di daftar, nonaktifkan, lalu kembali dan ketuk \"Coba Aktifkan lagi\".\n\nJika tidak ada di daftar, hanya reset ke setelan pabrik yang dapat menghapus catatan lama, dan itu akan menghapus semua yang ada di ponsel ini.</string>
+    <string name="admin_stale_recovery">Ketuk \"Buka pengaturan admin perangkat\". Jika OSRA Kids ada di daftar, nonaktifkan, lalu kembali dan ketuk \"Coba Aktifkan lagi\".\n\nJika tidak ada di daftar, mulai ulang ponsel ini. Lalu buka OSRA Kids lagi, lanjutkan penyiapan, dan ketuk \"Izinkan admin perangkat\".</string>
     <string name="admin_stale_action">Buka pengaturan admin perangkat</string>
     <string name="pin_gate_title">Dilindungi oleh OSRA</string>
     <string name="pin_gate_hint">PIN orang tua</string>

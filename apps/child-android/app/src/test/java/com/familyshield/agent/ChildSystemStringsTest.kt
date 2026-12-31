@@ -131,11 +131,11 @@ class ChildSystemStringsTest {
     }
 
     @Test
-    fun `the Samsung leftover admin page names its two buttons as they are written`() {
+    fun `the Samsung leftover admin page names its buttons as they are written`() {
         for (language in listOf("", "-ar", "-fr", "-tr", "-in", "-ms", "-ur")) {
             val words = stringsFrom("src/main/res/values$language/strings.xml").mapValues { it.value.replace("\\", "") }
             val recovery = words.getValue("admin_stale_recovery")
-            for (button in listOf("admin_stale_action", "setup_try_activate_again")) {
+            for (button in listOf("admin_stale_action", "setup_try_activate_again", "c05_grant_device_admin_button")) {
                 assertTrue("values$language must name $button", recovery.contains(words.getValue(button)))
             }
         }

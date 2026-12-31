@@ -261,7 +261,7 @@
     <string name="admin_parent_removal_note">Koruma, ebeveyn PIN\'i ile kaldırıldı. Tekrar açmak için Aç\'a dokunun.</string>
     <string name="admin_stale_title">Koruma etkinleştirilemedi</string>
     <string name="admin_stale_body">Samsung, önceki bir kurulum nedeniyle OSRA Kids\'i hâlâ cihaz yöneticisi uygulaması olarak görüyor. Bu yüzden yeniden etkinleştirmenize izin vermiyor.</string>
-    <string name="admin_stale_recovery">\"Cihaz yöneticisi ayarlarını aç\" düğmesine dokunun. OSRA Kids listedeyse kapatın, geri dönün ve \"Etkinleştirmeyi tekrar dene\" düğmesine dokunun.\n\nListede yoksa eski kaydı yalnızca fabrika ayarlarına sıfırlama siler ve bu işlem telefondaki her şeyi de siler.</string>
+    <string name="admin_stale_recovery">\"Cihaz yöneticisi ayarlarını aç\" düğmesine dokunun. OSRA Kids listedeyse kapatın, geri dönün ve \"Etkinleştirmeyi tekrar dene\" düğmesine dokunun.\n\nListede yoksa bu telefonu yeniden başlatın. Ardından OSRA Kids\'i yeniden açın, kuruluma devam edin ve \"Cihaz yöneticisine izin ver\" düğmesine dokunun.</string>
     <string name="admin_stale_action">Cihaz yöneticisi ayarlarını aç</string>
 
     <!-- TamperGuardActivity -->

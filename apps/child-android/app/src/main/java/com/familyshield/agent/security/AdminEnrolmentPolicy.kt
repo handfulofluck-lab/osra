@@ -95,7 +95,8 @@ data class EnrolmentMessageRes(
 
 /**
  * The wording for the stale-Knox dead end. It tells the parent what happened, names the Settings
- * route that goes through Knox, and is explicit that the app cannot clear the entry itself.
+ * route that goes through Knox, and asks for a restart of the phone when the entry isn't on that list.
+ * After the restart the setup goes on at the "Device admin" step, so the text names that step's button.
  */
 object AdminEnrolmentMessages {
 
@@ -110,8 +111,8 @@ object AdminEnrolmentMessages {
                 "so it won't let you activate it again.",
             recovery = "Tap \"Open device admin settings\". If OSRA Kids is on the list, turn it off, " +
                 "come back and tap \"Try Activate again\".\n\n" +
-                "If it isn't on the list, only a factory reset clears the old entry, " +
-                "and that deletes everything on this phone.",
+                "If it isn't on the list, restart this phone. Then open OSRA Kids again, " +
+                "continue the setup and tap \"Allow device admin\".",
             action = "Open device admin settings",
         )
         EnrolmentOutcome.NOT_ATTEMPTED,

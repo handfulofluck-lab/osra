@@ -214,7 +214,7 @@
     <string name="admin_parent_removal_note">Perlindungan telah dialih keluar menggunakan PIN ibu bapa. Ketik Hidupkan untuk menghidupkannya semula.</string>
     <string name="admin_stale_title">Perlindungan tidak dapat didayakan</string>
     <string name="admin_stale_body">Samsung masih menganggap OSRA Kids sebagai apl pentadbir peranti daripada persediaan sebelumnya, jadi anda tidak dibenarkan mengaktifkannya semula.</string>
-    <string name="admin_stale_recovery">Ketik \"Buka tetapan pentadbir peranti\". Jika OSRA Kids ada dalam senarai, matikannya, kemudian kembali dan ketik \"Cuba Aktifkan semula\".\n\nJika tiada dalam senarai, hanya tetapan semula kilang dapat memadamkan rekod lama, dan ini akan memadamkan semua kandungan telefon ini.</string>
+    <string name="admin_stale_recovery">Ketik \"Buka tetapan pentadbir peranti\". Jika OSRA Kids ada dalam senarai, matikannya, kemudian kembali dan ketik \"Cuba Aktifkan semula\".\n\nJika tiada dalam senarai, mulakan semula telefon ini. Kemudian buka OSRA Kids semula, teruskan persediaan dan ketik \"Benarkan pentadbir peranti\".</string>
     <string name="admin_stale_action">Buka tetapan pentadbir peranti</string>
     <string name="pin_gate_title">Dilindungi oleh OSRA</string>
     <string name="pin_gate_hint">PIN ibu bapa</string>
