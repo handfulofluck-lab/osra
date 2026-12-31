@@ -281,10 +281,11 @@ jobs:
           # Its Stop half adds fourteen: what a Stop finds and what is still being set (633 -> 647).
           # Two more for the number of a ring that iOS is still being asked for (647 -> 649).
           # Four for a Stop that names a ring while it is still being set (649 -> 653).
+          # Eight for a Stop or a newer ring while an older start still waits (653 -> 661).
           # The exact count catches a suite that silently stops being discovered.
-          if len(tests) != 653:
-              print(f"macOS test count changed: expected 653, discovered {len(tests)}", file=sys.stderr)
-          if missing or len(tests) != 653:
+          if len(tests) != 661:
+              print(f"macOS test count changed: expected 661, discovered {len(tests)}", file=sys.stderr)
+          if missing or len(tests) != 661:
               print("Discovered macOS test identifiers:", *sorted(tests), sep="\n", file=sys.stderr)
               sys.exit(1)
           print(f"macOS portable tests discovered: {len(tests)}; pairing, signer, rules, strings and #882 wording present")

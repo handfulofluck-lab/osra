@@ -30,8 +30,10 @@ public final class RingController: ObservableObject {
     private var schedulingCommandId: UUID?
     /// Alarms that iOS has been asked for and hasn't answered yet. Such an alarm can still come after a Stop.
     private var openSchedules = 0
-    /// One entry for each `start` that still runs, the newest last. A ring is stored only once iOS has answered.
-    private var beingStarted: [UUID] = []
+    /// The newest `start` that still runs. A ring is stored only once iOS has answered. When a newer `start` is
+    /// through, an older one that still waits doesn't become the newest again: it is overtaken.
+    private var newestStart: (call: Int, id: UUID)?
+    private var startCalls = 0
 
     public init(backend: RingBackend? = nil, store: RingStore = UserDefaultsRingStore(),
                 history: RingHistory = UserDefaultsRingHistory(), reporter: RingAlertReporting? = nil,
@@ -72,8 +74,11 @@ public final class RingController: ObservableObject {
     }
 
     public func start(_ id: UUID) async -> RingCommandError? {
-        beingStarted.append(id)
-        defer { if let call = beingStarted.firstIndex(of: id) { beingStarted.remove(at: call) } }
+        startCalls += 1
+        let call = startCalls
+        // A ring that is over, or that is on already, isn't being set.
+        if !history.contains(id), !isOn(id) { newestStart = (call, id) }
+        defer { if newestStart?.call == call { newestStart = nil } }
         await drainReports()
         guard !history.contains(id) else { return nil }
         if let current = state ?? store.load(), current.commandId == id, current.stopSource == nil {
@@ -82,6 +87,7 @@ public final class RingController: ObservableObject {
             return nil
         }
         guard backend.available else { return .unsupportedOS }
+        guard newestStart?.call == call else { return nil }
         cancelResumeTask()
         operationGeneration += 1
         let generation = operationGeneration
@@ -168,10 +174,11 @@ public final class RingController: ObservableObject {
 
     @discardableResult
     public func stop(_ trigger: RingTrigger, commandId: UUID? = nil) async -> RingCommandError? {
-        // The Parent app names a ring that is just being set. It isn't stored yet, but it must not come any more, and
-        // the next Stop for it has to be answered too. A new ring replaces the one before it, so both are stopped.
-        if trigger == .parentCommand, let newest = beingStarted.last, commandId == newest,
-           (state ?? store.load())?.commandId != newest {
+        // A ring that is just being set isn't stored yet, but the parent's Stop counts for it: it must not come any more,
+        // and the next Stop for it has to be answered too. A new ring replaces the one before it, so both are stopped.
+        if trigger == .parentCommand, let newest = newestStart?.id, commandId == nil || commandId == newest,
+           !isOn(newest) {
+            newestStart = nil
             history.record(newest)
             return await stop(trigger)
         }
@@ -184,7 +191,11 @@ public final class RingController: ObservableObject {
             }
             return trigger == .parentCommand ? await stopWithoutARing() : nil
         }
-        guard commandId == nil || commandId == current.commandId else { return .invalidCommand }
+        if let commandId, commandId != current.commandId {
+            // Nothing is on: only the news about another ring still waits to be sent. As above, look again.
+            guard trigger == .parentCommand, current.stopSource != nil, history.contains(commandId) else { return .invalidCommand }
+            return nothingElseWaits()
+        }
         if let pending = current.stopSource {
             guard trigger == .parentCommand || pending == RingPolicy.stopSource(for: trigger) else { return nil }
             if let error = await resume() { return error }
@@ -235,6 +246,11 @@ public final class RingController: ObservableObject {
         return cleared && openSchedules == 0 ? nil : .stopFailed
     }
 
+    private func isOn(_ id: UUID) -> Bool {
+        guard let current = state ?? store.load() else { return false }
+        return current.commandId == id && current.stopSource == nil
+    }
+
     private func isActive(_ id: UUID) -> Bool {
         state?.commandId == id && state?.stopSource == nil
     }
@@ -257,6 +273,7 @@ public final class RingController: ObservableObject {
     }
 
     public func stopForUnpair() async {
+        newestStart = nil
         cancelResumeTask()
         operationGeneration += 1
         let generation = operationGeneration
