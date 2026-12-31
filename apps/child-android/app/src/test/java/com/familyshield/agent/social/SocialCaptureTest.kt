@@ -48,6 +48,7 @@ class SocialCaptureTest {
         children: List<AccessibilityNodeInfo> = emptyList(),
         boundsLeft: Int? = null,
         boundsRight: Int? = null,
+        scrollable: Boolean = false,
     ): AccessibilityNodeInfo = Mockito.mock(AccessibilityNodeInfo::class.java).apply {
         Mockito.`when`(viewIdResourceName).thenReturn(id)
         Mockito.`when`(this.text).thenReturn(text)
@@ -56,6 +57,7 @@ class SocialCaptureTest {
         Mockito.`when`(isVisibleToUser).thenReturn(true)
         Mockito.`when`(isEditable).thenReturn(editable)
         Mockito.`when`(isFocused).thenReturn(focused)
+        Mockito.`when`(this.isScrollable).thenReturn(scrollable)
         Mockito.`when`(childCount).thenReturn(children.size)
         if (boundsLeft != null && boundsRight != null) {
             Mockito.doAnswer { inv ->
@@ -674,8 +676,12 @@ class SocialCaptureTest {
             )
             val root = node(null, "$packageId:id/root", children = listOf(
                 node("Alex", "$packageId:id/title"),
-                node(longBubble, "$packageId:id/message_text"),
-                node("hey i got weed after school", "$packageId:id/message_text"),
+                // osra#2547: a real chat's message list is a scrollable container; the form check
+                // keeps a page with field + list, it drops only a field with no list at all.
+                node(null, "$packageId:id/message_list", scrollable = true, children = listOf(
+                    node(longBubble, "$packageId:id/message_text"),
+                    node("hey i got weed after school", "$packageId:id/message_text"),
+                )),
                 node("draft text", "$packageId:id/compose", className = "android.widget.EditText", editable = true),
             ))
 

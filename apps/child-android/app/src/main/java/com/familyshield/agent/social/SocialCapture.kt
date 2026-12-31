@@ -364,6 +364,14 @@ class SocialCapture @Inject constructor(
             }
             // #958 / osra-security#116: preserve the bounded longest+newest + UI-noise + draft-exclusion
             // admission boundary for non-WhatsApp apps (never expand to arbitrary feed/comment nodes).
+            // osra#2547 (lead 8185686969): a page with a text field and no message list is a form
+            // (the app's own sign-up pages) — nothing from it is kept. A chat has both, even with one
+            // single message; a list that cannot be read counts as a chat; in doubt it is read.
+            if (SocialHeuristics.isFormPage(
+                    hasTextField = listEvidence.sawEditableField,
+                    hasMessageList = listEvidence.sawListStructure,
+                )
+            ) return
             val (contact, messages) = SocialHeuristics.extractCandidates(
                 texts.mapNotNull { it.text },
                 draftTexts = texts.filter { it.isEditable || it.isFocused }.mapNotNull { it.text },
@@ -519,11 +527,16 @@ class SocialCapture @Inject constructor(
     /**
      * #1476 (Kimi Code): the scrollable list's adapter item count, read from its CollectionInfo. The largest
      * scrollable collection on screen is the conversation list; null when none is exposed.
+     * #2547: [sawListStructure] is set for any list-like structure (a scrollable container, collection
+     * info, a collection item, or a conversation row) so a page with a text field and no list at all
+     * can be told from a chat whose list cannot be read — in doubt the page counts as a chat.
      */
     internal class ListEvidence(
         var itemCount: Int? = null,
         var containerLeft: Int? = null,
         var containerRight: Int? = null,
+        var sawListStructure: Boolean = false,
+        var sawEditableField: Boolean = false,
     )
 
     private fun collectVisibleText(
@@ -537,7 +550,9 @@ class SocialCapture @Inject constructor(
         listEvidence: ListEvidence,
     ) {
         if (node == null || !node.isVisibleToUser || budget.length >= MAX_CAPTURE_CHARS) return
+        if (runCatching { node.isEditable }.getOrDefault(false)) listEvidence.sawEditableField = true
         if (node.isScrollable) {
+            listEvidence.sawListStructure = true
             val rows = node.collectionInfo?.rowCount?.takeIf { it > 0 }
             val grows = rows != null && rows > (listEvidence.itemCount ?: 0)
             if (grows) listEvidence.itemCount = rows
@@ -548,6 +563,15 @@ class SocialCapture @Inject constructor(
                     listEvidence.containerRight = listRect.right
                 }
             }
+        } else if (
+            runCatching {
+                node.collectionInfo != null || node.collectionItemInfo != null ||
+                    ConversationCapturePolicy.isConversationRow(node.viewIdResourceName.orEmpty())
+            }.getOrDefault(true)
+        ) {
+            // #2547: a list that is there but cannot be fully read still counts as a list; a failing
+            // call leaves the page in doubt, and in doubt it is read.
+            listEvidence.sawListStructure = true
         }
         val currentItemIndex = node.collectionItemInfo?.rowIndex?.takeIf { it >= 0 } ?: listItemIndex
         val isRow = ConversationCapturePolicy.isConversationRow(node.viewIdResourceName.orEmpty())

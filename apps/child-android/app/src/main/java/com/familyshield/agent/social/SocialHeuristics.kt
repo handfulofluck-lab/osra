@@ -62,6 +62,23 @@ object SocialHeuristics {
         return contact to result.flatMap(ScanQueuePolicy::textLines)
     }
 
+    /**
+     * #2547 (lead 8185686969): leave a page out only when something on it says that it is not a
+     * chat. A page with a text field and no message list at all is a form (phone number, code,
+     * email, name, password) — nothing from it is kept. A chat has both, the field and the list,
+     * also with one single message. When the list cannot be read, or its presence is doubtful,
+     * the page counts as a chat and is read.
+     */
+    fun isFormPage(hasTextField: Boolean, hasMessageList: Boolean): Boolean =
+        formPageFilterEnabled && hasTextField && !hasMessageList
+
+    /**
+     * Test-only switch for the #2547 rows: with the check off, only the form rows may go red.
+     * Production code never writes it.
+     */
+    @Volatile
+    internal var formPageFilterEnabled: Boolean = true
+
     /** True when [node] looks like UI chrome or a timestamp rather than message content. */
     private fun isUiNoise(node: String): Boolean {
         val lower = node.lowercase()
