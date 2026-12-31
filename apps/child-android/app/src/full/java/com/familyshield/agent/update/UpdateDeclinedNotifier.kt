@@ -9,6 +9,7 @@ import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import androidx.work.workDataOf
+import com.familyshield.agent.BuildConfig
 import com.familyshield.agent.di.WorkerEntryPoint
 import dagger.hilt.android.EntryPointAccessors
 import java.util.concurrent.TimeUnit
@@ -128,7 +129,7 @@ internal enum class BlockedAlertSendOutcome {
 }
 
 /**
- * #1704: delivers the immediate `update_blocked` parent alert when background Child Full
+ * #1704: delivers the `update_blocked` parent alert, after an hour if the child can still tap (#2647), when background Child Full
  * installation fails for a system/OEM reason (e.g. MIUI `PKMSImpl: Permission denied` before any
  * confirmation prompt). Uses the same direct-POST-first + unconstrained WorkManager retry pattern,
  * binds every initial send and retry to the originating immutable enrollment key (`osra-security#146`),
@@ -148,7 +149,18 @@ internal object UpdateBlockedNotifier {
         val originEnrollmentKey = entry.agentSettings().enrollmentKeySync()?.takeIf { it.isNotBlank() } ?: return
         val state = FullUpdateState(appContext)
         val effectiveVersion = if (targetVersion > 0L) targetVersion else state.pendingVersion()
-        if (!state.claimBlockedAlert(originEnrollmentKey, effectiveVersion)) return
+        val waitMs = FullUpdateResultPolicy.blockedAlertWaitMs(reason)
+        if (state.claimBlockedAlert(originEnrollmentKey, effectiveVersion)) {
+            if (waitMs > 0L) {
+                state.startBlockedAlertWait(originEnrollmentKey, effectiveVersion)
+                UpdateBlockedAlertWorker.enqueue(appContext, originEnrollmentKey, effectiveVersion, reason, waitMs)
+                return
+            }
+        } else {
+            // #2647: a planned alert goes out now when the child can no longer do it alone.
+            if (waitMs > 0L || !state.endBlockedAlertWait(originEnrollmentKey, effectiveVersion)) return
+            UpdateBlockedAlertWorker.cancel(appContext, originEnrollmentKey, effectiveVersion)
+        }
 
         scope.launch {
             when (postForEnrollment(appContext, originEnrollmentKey, effectiveVersion, reason)) {
@@ -279,7 +291,26 @@ class UpdateBlockedAlertWorker(
         val originEnrollmentKey = inputData.getString(KEY_ENROLLMENT_KEY)?.trim().orEmpty()
         if (targetVersion <= 0L || originEnrollmentKey.isEmpty()) return Result.success()
         val reason = inputData.getString(KEY_REASON) ?: FullUpdateResultPolicy.REASON_SYSTEM_BLOCKED
-        val outcome = UpdateBlockedNotifier.postForEnrollment(applicationContext, originEnrollmentKey, targetVersion, reason)
+        val state = FullUpdateState(applicationContext)
+        state.endBlockedAlertWait(originEnrollmentKey, targetVersion)
+        if (!FullUpdateResultPolicy.blockedAlertStillNeeded(
+                reason = reason,
+                targetVersion = targetVersion,
+                installedVersion = BuildConfig.VERSION_CODE.toLong(),
+                declinedAlertedVersion = state.declinedAlertedVersion(),
+            )
+        ) {
+            return Result.success()
+        }
+        val outcome = UpdateBlockedNotifier.postForEnrollment(
+            applicationContext, originEnrollmentKey, targetVersion,
+            // The text names the notification, so it asks again whether the phone can show one.
+            if (reason == FullUpdateResultPolicy.REASON_SYSTEM_BLOCKED) {
+                FullUpdateResultPolicy.blockedReason(FullUpdateNotice.isAvailable(applicationContext))
+            } else {
+                reason
+            },
+        )
         return if (FullUpdateResultPolicy.shouldRetryBlockedAttempt(
                 retryTransient = outcome == BlockedAlertSendOutcome.RETRY_TRANSIENT,
                 runAttemptCount = runAttemptCount,
@@ -300,9 +331,10 @@ class UpdateBlockedAlertWorker(
         private const val MAX_ATTEMPTS = FullUpdateResultPolicy.MAX_BLOCKED_RETRY_ATTEMPTS
         private const val KEY_REASON = "blocked_reason"
 
-        fun enqueue(context: Context, originEnrollmentKey: String, targetVersion: Long, reason: String) {
+        fun enqueue(context: Context, originEnrollmentKey: String, targetVersion: Long, reason: String, waitMs: Long = 0L) {
             if (targetVersion <= 0L || originEnrollmentKey.isBlank()) return
             val request = OneTimeWorkRequestBuilder<UpdateBlockedAlertWorker>()
+                .setInitialDelay(waitMs, TimeUnit.MILLISECONDS)
                 .setInputData(
                     workDataOf(
                         KEY_TARGET_VERSION to targetVersion,

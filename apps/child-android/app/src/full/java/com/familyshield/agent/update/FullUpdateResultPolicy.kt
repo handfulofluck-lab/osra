@@ -141,6 +141,16 @@ internal object FullUpdateResultPolicy {
     fun blockedReason(noticeAvailable: Boolean): String =
         if (noticeAvailable) REASON_SYSTEM_BLOCKED else REASON_NOTIFICATIONS_BLOCKED
 
+    /** #2647: how long an update may wait on the child's phone before the parent hears of it. */
+    const val BLOCKED_ALERT_WAIT_MS = 60 * 60_000L
+
+    /** Only where the child sees the notification and can tap it. With notifications off, or refused by Play Protect, at once. */
+    fun blockedAlertWaitMs(reason: String): Long = if (reason == REASON_SYSTEM_BLOCKED) BLOCKED_ALERT_WAIT_MS else 0L
+
+    /** After the hour: the build isn't in yet, and the parent hasn't heard that the child said no to it. */
+    fun blockedAlertStillNeeded(reason: String, targetVersion: Long, installedVersion: Long, declinedAlertedVersion: Long): Boolean =
+        targetVersion > installedVersion && (reason != REASON_SYSTEM_BLOCKED || declinedAlertedVersion < targetVersion)
+
     /** #1704: one blocked-auto-update parent alert per target build. */
     fun shouldAlertBlocked(targetVersion: Long, lastAlertedVersion: Long): Boolean =
         targetVersion > 0L && targetVersion != lastAlertedVersion

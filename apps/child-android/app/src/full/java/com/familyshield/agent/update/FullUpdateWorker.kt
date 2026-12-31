@@ -108,7 +108,7 @@ class FullUpdateWorker(context: Context, params: WorkerParameters) : Worker(cont
         val canInstall = applicationContext.packageManager.canRequestPackageInstalls()
         if (!canInstall) {
             store.recordPermissionMissing(manifest.versionCode)
-            // The parent hears it now, not only from the server's 24 h check. During setup the item is still on
+            // The parent hears it within the hour (#2647), not only from the server's 24 h check. During setup the item is still on
             // the list of steps, so nothing is sent before setup is complete.
             val deviceId = EntryPointAccessors.fromApplication(applicationContext, WorkerEntryPoint::class.java)
                 .agentSettings().deviceIdSync()
@@ -302,6 +302,22 @@ internal class FullUpdateState internal constructor(private val prefs: SharedPre
             .remove("blocked_alerted_version")
             .commit()
     }
+
+    /** #2647: the claimed alert is planned for later. */
+    fun startBlockedAlertWait(enrollmentKey: String, targetVersion: Long) = synchronized(blockedLock) {
+        prefs.edit()
+            .putString("blocked_alert_waits", FullUpdateResultPolicy.blockedClaimKey(enrollmentKey, targetVersion))
+            .commit()
+    }
+
+    /** True for the one caller that ends the wait of exactly this alert. */
+    fun endBlockedAlertWait(enrollmentKey: String, targetVersion: Long): Boolean = synchronized(blockedLock) {
+        val claim = FullUpdateResultPolicy.blockedClaimKey(enrollmentKey, targetVersion) ?: return false
+        if (prefs.getString("blocked_alert_waits", null) != claim) return false
+        prefs.edit().remove("blocked_alert_waits").commit()
+    }
+
+    fun declinedAlertedVersion(): Long = prefs.getLong("declined_alerted_version", 0L)
 
     /** Atomically publishes [candidate] as one serialized tuple under [retainedLock], never regressing. */
     fun saveRetainedUpdateIfNewer(candidate: RetainedUpdateMetadata): Boolean = synchronized(retainedLock) {
