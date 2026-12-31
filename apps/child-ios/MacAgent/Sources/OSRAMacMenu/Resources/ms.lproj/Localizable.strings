@@ -47,3 +47,4 @@
 "pair_parent_error_denied" = "Komputer ini telah ditolak dalam apl OSRA. Jika itu satu kesilapan, buat kod baharu dan cuba lagi.";
 "pair_parent_error_expired" = "Kod tamat tempoh sebelum anda mengetik Benarkan. Buat kod baharu dalam apl OSRA.";
 "pair_parent_error_consent" = "Berikan persetujuan anda dalam apl OSRA terlebih dahulu. Kemudian anda boleh menggandingkan komputer ini.";
+"pair_paired_next" = "Buka apl OSRA pada telefon anda untuk menetapkan peraturan bagi komputer ini.";

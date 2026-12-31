@@ -47,3 +47,4 @@
 "pair_parent_error_denied" = "Komputer ini ditolak di aplikasi OSRA. Jika itu kesalahan, buat kode baru dan coba lagi.";
 "pair_parent_error_expired" = "Kode kedaluwarsa sebelum Anda mengetuk Izinkan. Buat kode baru di aplikasi OSRA.";
 "pair_parent_error_consent" = "Berikan persetujuan Anda di aplikasi OSRA terlebih dahulu. Setelah itu, Anda dapat memasangkan komputer ini.";
+"pair_paired_next" = "Buka aplikasi OSRA di ponsel Anda untuk menetapkan aturan untuk komputer ini.";

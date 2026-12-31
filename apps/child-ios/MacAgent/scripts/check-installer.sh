@@ -43,6 +43,13 @@ awk -F'\t' '
   $2 != "root" || substr($1, 6, 1) == "w" || substr($1, 9, 1) == "w" { print; bad = 1 }
   END { exit bad }' "$SCRATCH/bom" >&2 || fail "a file is not root's alone"
 
+# macOS starts the menu in the child's account, so everybody must be able to read each file and to start each program.
+awk -F'\t' '
+  { kind = substr($1, 1, 1); start = substr($1, 10, 1) }
+  kind == "l" { next }
+  substr($1, 8, 1) != "r" || (substr($1, 4, 1) == "x" && start != "x" && start != "t") { print; bad = 1 }
+  END { exit bad }' "$SCRATCH/bom" >&2 || fail "a child's account can't read or start a file"
+
 # Another copy of the app on the Mac must not be updated in place of this one.
 awk '/<relocate>/ { inside = 1 } inside && /<bundle / { bad = 1 } /<\/relocate>/ { inside = 0 } END { exit bad }' \
   "$PART/PackageInfo" || fail "the Installer may put the app somewhere else"

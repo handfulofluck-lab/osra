@@ -13,6 +13,7 @@ public enum MacAgentState {
         static let hasDayLimit = "mac.hasDayLimit"
         static let coverEpisode = "mac.coverEpisode"
         static let coverMissing = "mac.coverMissing"
+        static let coverRaised = "mac.coverRaised"
         static let coverAlerts = "mac.coverAlerts"
     }
 
@@ -67,12 +68,14 @@ public enum MacAgentState {
     /// How long the screen was not covered in the Lock or bedtime that is on (`CoverWatch`).
     static func coverCount() -> CoverWatch.Count? {
         guard let defaults, let episode = defaults.string(forKey: Keys.coverEpisode) else { return nil }
-        return CoverWatch.Count(episode: episode, missing: defaults.double(forKey: Keys.coverMissing))
+        return CoverWatch.Count(episode: episode, missing: defaults.double(forKey: Keys.coverMissing),
+                                isRaised: defaults.bool(forKey: Keys.coverRaised))
     }
 
     static func setCoverCount(_ count: CoverWatch.Count?) {
         defaults?.set(count?.episode, forKey: Keys.coverEpisode)
         defaults?.set(count?.missing ?? 0, forKey: Keys.coverMissing)
+        defaults?.set(count?.isRaised ?? false, forKey: Keys.coverRaised)
     }
 
     /// The alerts about it that the server hasn't answered yet.

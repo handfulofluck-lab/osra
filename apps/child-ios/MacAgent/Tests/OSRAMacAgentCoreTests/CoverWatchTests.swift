@@ -89,6 +89,36 @@ final class CoverWatchTests: XCTestCase {
         XCTAssertEqual(sent, ["lock:1"])
     }
 
+    // Mutant: the alert sent anew by every restart during the same Lock.
+    func testARestartDoesNotRepeatTheAlert() async {
+        let first = makeWatch()
+        await first.look()
+        await pass(120, first)
+        XCTAssertEqual(sent, ["lock:1"])
+        defer { MacAgentState.setCoverCount(nil) }
+        MacAgentState.setCoverCount(saved)
+        saved = MacAgentState.coverCount()
+        let second = makeWatch()
+        await pass(300, second)
+        XCTAssertEqual(sent, ["lock:1"])
+        let hasFailed = await second.hasFailed
+        XCTAssertTrue(hasFailed, "the report still says so")
+        cover = ScreenDesk.Cover(episode: "lock:2", isShown: false)
+        await pass(125, second)
+        XCTAssertEqual(sent, ["lock:1", "lock:2"])
+    }
+
+    // Mutant: a list that grows for as long as the Mac is offline, or one that keeps the oldest.
+    func testOnlyTheNewestAlertsWait() async {
+        outcome = .retry
+        let watch = makeWatch()
+        for night in 1...25 {
+            cover = ScreenDesk.Cover(episode: "lock:\(night)", isShown: false)
+            await pass(125, watch)
+        }
+        XCTAssertEqual(savedAlerts.map(\.episode), (6...25).map { "lock:\($0)" })
+    }
+
     // Mutant: an alert for a covered screen, a parent at the screen, no Lock, or a Mac that slept.
     func testNoAlertWhenNothingIsMissing() async {
         let watch = makeWatch()
