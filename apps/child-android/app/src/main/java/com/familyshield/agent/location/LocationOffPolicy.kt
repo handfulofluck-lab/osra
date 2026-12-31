@@ -327,8 +327,8 @@ object LocationOffPolicy {
         activeWindowTitle: CharSequence? = null,
         page: LocationSettingsPage? = null,
         load: PageLoad = PageLoad.DONE,
-        /** The class a package last named its page with. Only read for Settings beside our own page. */
-        lastClassOf: (String) -> String? = { null },
+        /** The class Settings named the opening page with. Only read when they are beside our own page. */
+        namedPageClass: String? = null,
     ): EnforcementPresentation {
         if (!locationOffActive || lockActive || ringing || keyguardLocked || protectedOwnScreenShowing) {
             return EnforcementPresentation(shouldRaise = false, coveredWindows = emptySet())
@@ -365,7 +365,7 @@ object LocationOffPolicy {
                 // have named it, it has to be a page that may open.
                 load != PageLoad.DONE && active == ownPackage && pkg in LOCATION_SETTINGS_PACKAGES &&
                     !window.inPictureInPicture ->
-                    refusal(pkg, lastClassOf(pkg), emptyList(), TamperScreen.NONE, null, page, load) == null
+                    refusal(pkg, namedPageClass, emptyList(), TamperScreen.NONE, null, page, load) == null
                 else -> false
             }
             if (!exemptWindow) {
