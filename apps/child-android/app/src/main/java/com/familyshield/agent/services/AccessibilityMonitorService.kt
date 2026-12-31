@@ -559,8 +559,7 @@ class AccessibilityMonitorService : AccessibilityService() {
 
     /** #1438: the page our button opened has had its time, and no event may come any more. */
     private val locationPageRecheck = Runnable {
-        val snapshot = windowSnapshot()
-        enforceLocationOffBlock(snapshot, snapshot.activePackage, null)
+        windowSnapshot().let { enforceLocationOffBlock(it, it.activePackage, null) }
     }
 
     private val locationModeReceiver = object : BroadcastReceiver() {
@@ -1179,8 +1178,7 @@ class AccessibilityMonitorService : AccessibilityService() {
             getSystemService(android.app.KeyguardManager::class.java)?.isKeyguardLocked == true
         }.getOrDefault(false)
         val active = snapshot.activePackage?.takeIf { it.isNotBlank() } ?: foreground
-        val uptime = SystemClock.uptimeMillis()
-        val pageLoadsForMs = com.familyshield.agent.location.LocationPageOpening.remainingMs(uptime)
+        val pageLoadsForMs = com.familyshield.agent.location.LocationPageOpening.remainingMs(SystemClock.uptimeMillis())
         val load = when {
             pageLoadsForMs == 0L -> com.familyshield.agent.location.LocationOffPolicy.PageLoad.DONE
             com.familyshield.agent.location.LocationPageOpening.namedSince(settingsNamedAtMs) ->
