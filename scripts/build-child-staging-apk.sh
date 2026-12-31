@@ -134,8 +134,8 @@ grep -q "package: name='com.osratech.child.full' versionCode='${BUILD_NUMBER}'" 
   echo "::error::APK package/version does not match com.osratech.child.full versionCode ${BUILD_NUMBER}"
   exit 1
 }
-grep -q "targetSdkVersion:'35'" "$BADGING" || {
-  echo "::error::APK does not target SDK 35"
+grep -q "targetSdkVersion:'36'" "$BADGING" || {
+  echo "::error::APK does not target SDK 36"
   exit 1
 }
 "$AAPT2" dump permissions "$APK" > "$PERMISSIONS"
@@ -198,4 +198,4 @@ if [[ -n "${STAGING_APK_OUT:-}" ]]; then
   echo "Rolling staging APK signed with the CI-test identity: $STAGING_APK_OUT"
 fi
 
-echo "Child Full staging APK verified: package, versionCode ${BUILD_NUMBER}, targetSdk 35, generated Firebase values equal input config, packaged google_app_id and gcm_defaultSenderId resources present, INTERNET, BIND_NOTIFICATION_LISTENER_SERVICE, and signer"
+echo "Child Full staging APK verified: package, versionCode ${BUILD_NUMBER}, targetSdk 36, generated Firebase values equal input config, packaged google_app_id and gcm_defaultSenderId resources present, INTERNET, BIND_NOTIFICATION_LISTENER_SERVICE, and signer"
