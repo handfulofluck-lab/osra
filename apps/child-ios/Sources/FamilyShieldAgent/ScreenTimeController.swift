@@ -258,6 +258,8 @@ public final class FamilyControlsAuthorizer: ScreenTimeAuthorizing {
     public init() {}
 
     public var status: ScreenTimeStatus {
+        // Pictures for the help videos (osra#2658): the simulator can't give Screen Time. Never merged.
+        if ProcessInfo.processInfo.environment["OSRA_PIC_ON"] != nil { return .approved }
         switch AuthorizationCenter.shared.authorizationStatus {
         case .approved: return .approved
         case .denied: return .denied
