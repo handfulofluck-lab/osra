@@ -419,6 +419,16 @@ object LockRebindProcessSettle {
     /** A process start (recovery): take the settle if no service start has yet, once for the process. */
     fun onProcessStart(context: Context): Boolean = settle(context.applicationContext, SettleTrigger.PROCESS_START)
 
+    /**
+     * #287 part (b): the parent's manual Lock was lifted by the poll answer's newer `unlocked` decision (or any
+     * other manual lift outside this settle). Same path as the settle's late lift: dismiss what was shown and raise
+     * at once what still holds without the parent's Lock (bedtime, …), through the bound service or directly.
+     */
+    fun onManualLockLifted(context: Context) {
+        val app = context.applicationContext
+        main.post { dismissLateLiftedNow(app) }
+    }
+
     private fun settle(app: Context, trigger: SettleTrigger): Boolean {
         val stored = LockState.mode(app)
         val paired = runCatching {

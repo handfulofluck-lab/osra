@@ -616,6 +616,13 @@ class CommandDispatcher @Inject constructor(
      * own Lock, the paused internet and a running ring. After a final end the app gives up its removal protection too.
      * Safe to run again on a phone that already let go.
      */
+    /**
+     * #287 part (b): the parent's manual Lock is lifted by the poll answer's newer `unlocked` decision. Clears just
+     * the manual overlay (no bedtime suppression — a fresh `unlock` command keeps its own rule); the caller then
+     * calls `LockRebindProcessSettle.onManualLockLifted` so the rules that hold without it are raised at once.
+     */
+    internal fun liftManualLockForDecision(): CommandOutcome = clearManualOverlay()
+
     fun releaseForProtectionEnd(kind: ProtectionEnd.Kind) {
         runCatching { clearManualOverlay() }.onFailure { Log.w(TAG, "lock not released", it) }
         runCatching {

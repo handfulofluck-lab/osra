@@ -154,6 +154,7 @@ class DeviceUnlinker @Inject constructor(
                 stopVpn = { FilterVpnService.stop(context) },
                 clearLock = {
                     LockState.clear(context)
+                    com.familyshield.agent.enforcement.LockDecisionStore.clear(context)
                     com.familyshield.agent.enforcement.BedtimeLockOverrideStore.clear(context)
                     com.familyshield.agent.commands.CommandDispatcher.cancelPausedInternetNotification(context)
                     // S2 (osra-security#39): the period, not just the visible lock, or a re-paired phone

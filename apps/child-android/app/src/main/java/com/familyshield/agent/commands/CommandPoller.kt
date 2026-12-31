@@ -75,6 +75,17 @@ class CommandPoller @Inject constructor(
         // one place so both polls — this one and LocationService's — reach the same decision.
         if (onPollAnswer(response)) return
         if (!response.isSuccessful) throw retrofit2.HttpException(response)
+        // #287 part (b): the parent's current Lock decision for this pairing, carried on the answer. A missing or
+        // older one changes nothing; a newer `unlocked` lifts only the parent's manual Lock (never bedtime) through
+        // the #2610 lift path; `locked` never locks on its own. Applied before commands so a newer command wins.
+        runCatching {
+            com.familyshield.agent.enforcement.LockDecisionApplier.onPollAnswer(
+                context = context,
+                deviceId = deviceId,
+                headerValue = response.headers()[com.familyshield.agent.enforcement.LockDecisionApplier.HEADER],
+                liftManualLock = { dispatcher.liftManualLockForDecision() },
+            )
+        }.onFailure { Log.w(TAG, "lock decision answer not applied") }
         // Issue #319 + #1054 (Ahmed 8179950083): an already-stored token uploads right away;
         // missing-token hydration runs only after commands have been dispatched so a phone without
         // a push address never waits up to 5 s before running a Lock or SOS command.
