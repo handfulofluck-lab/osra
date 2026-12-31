@@ -801,7 +801,7 @@ export async function alertsRoutes(app: FastifyInstance) {
       acceptedMetadata = { type: COMPUTER_REMOVED };
       effectiveDedupeKey = `${COMPUTER_REMOVED}:${removedComputer.id}`;
       effectiveTitle = "OSRA was removed from a computer";
-      effectiveBody = `OSRA was removed from ${removedComputer.name || "the computer"} with an administrator's password. Its rules, alerts and SOS no longer work there. If you or another parent didn't do this, check the computer.`;
+      effectiveBody = `OSRA was removed from ${removedComputer.name || "the computer"} with an administrator's password. OSRA's rules, alerts and SOS no longer work there. If you or another parent didn't do this, check the computer and set up OSRA on it again.`;
       effectiveSeverity = "critical";
     }
 
