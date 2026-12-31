@@ -134,13 +134,6 @@ class DeviceAdminManager @Inject constructor(
         return route
     }
 
-    /** True when the admin was disabled out-of-band and the parent has not yet been alerted. */
-    fun consumeAdminDisabledAlert(): Boolean {
-        val pending = TamperState.isAdminDisabledPending(context)
-        if (pending) TamperState.setAdminDisabledPending(context, false)
-        return pending
-    }
-
     private companion object {
         const val TAG = "DeviceAdminManager"
         const val BATTERY_REMOVAL_WINDOW_MS = 10_000L

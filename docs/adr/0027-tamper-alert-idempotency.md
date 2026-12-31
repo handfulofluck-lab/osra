@@ -29,7 +29,7 @@ off" on an untouched install, makes every later alert suspect.
 ## Decision
 
 1. **The admin-removal alert carries an idempotency key.** `onDisabled` records the disable
-   timestamp (`TamperState.adminDisabledAtMs`); the alert key is
+   timestamp (`TamperState.noteAdminRemoved`); the alert key is
    `<deviceId>|<type>|<disabledAtMs>` (`TamperAlertDedupe.adminRemovalKey`). Both enqueue paths pass
    the same timestamp to the worker, and a worker that has already recorded the key skips the POST.
    `admin_disabled_pending` is cleared only after a successful post (or a confirmed duplicate), never
