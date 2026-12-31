@@ -63,7 +63,7 @@ class JoinedShotsTest {
             sh("am broadcast -a android.intent.action.CLOSE_SYSTEM_DIALOGS")
             for (tag in listOf("en", "ar")) {
                 sh("cmd locale set-app-locales ${app.packageName} --user current --locales $tag")
-                kotlinx.coroutines.runBlocking { settings.savePairing("http://127.0.0.1:9", "shots", "shots", "shots") }
+                assertTrue("paired", kotlinx.coroutines.runBlocking { settings.savePairing("http://127.0.0.1:9", "shots", "shots", "shots", "shots") })
                 try {
                     open(NotificationsOffActivity::class.java, "$tag-$name-off"); pages("$tag-$name-off", w, h)
                     open(WhatOsraChecksActivity::class.java, "$tag-$name-checks"); pages("$tag-$name-checks", w, h)
