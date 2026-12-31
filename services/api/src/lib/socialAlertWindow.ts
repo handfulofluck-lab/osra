@@ -874,6 +874,11 @@ async function applyObservationsToAlert(
       existingMetaObj,
       unapplied.map((o) => o.sourceEventId),
     );
+    // Exactly the lines the alert still names, so a long alert loses no mark and keeps none of a line that left it.
+    const mayBeOlderIds = new Set<unknown>([
+      ...(Array.isArray(existingMetaObj.maybeOlderEventIds) ? existingMetaObj.maybeOlderEventIds : []),
+      ...unapplied.filter((o) => o.maybeOlder && o.sourceEventId).map((o) => o.sourceEventId),
+    ]);
     const parsedActivityMs = Date.parse(effectiveLatestAt);
     const nextLastActivityAt = Number.isFinite(parsedActivityMs) ? new Date(parsedActivityMs) : new Date(ctx.nowMs);
 
@@ -923,9 +928,7 @@ async function applyObservationsToAlert(
       ...(nextAppliedIds.length > 0 ? { appliedDeferredIds: nextAppliedIds } : {}),
       ...(mergedAttribution ? { providerOutcomes: mergedAttribution } : {}),
       ...(ctx.shownOnly ? { maybeRepeatEventIds: maybeRepeatEventIds(existingMetaObj, unapplied.map((o) => o.sourceEventId)) } : {}),
-      ...(unapplied.some((o) => o.maybeOlder) ? {
-        maybeOlderEventIds: eventIdList(existingMetaObj.maybeOlderEventIds, unapplied.filter((o) => o.maybeOlder).map((o) => o.sourceEventId)),
-      } : {}),
+      ...(mayBeOlderIds.size > 0 ? { maybeOlderEventIds: nextSourceEventIds.filter((id) => mayBeOlderIds.has(id)) } : {}),
       ...(delivery ? { ...delivery, ...addEventNotices(existingMetaObj, announced, delivery) } : {}),
     };
     if (senderIsService === null) {
@@ -1087,11 +1090,8 @@ export async function replayDeferredSocialObservations(
 
 /** The lines of an alert that may be a message it already has (ADR-0096). IDs only, the last 25. */
 function maybeRepeatEventIds(metadata: Record<string, unknown>, added: Array<string | undefined> = []): string[] {
-  return eventIdList(metadata.maybeRepeatEventIds, added);
-}
-
-function eventIdList(before: unknown, added: Array<string | undefined>): string[] {
-  return [...new Set([...(Array.isArray(before) ? before : []), ...added])]
+  const before = Array.isArray(metadata.maybeRepeatEventIds) ? metadata.maybeRepeatEventIds : [];
+  return [...new Set([...before, ...added])]
     .filter((id): id is string => typeof id === "string" && id.length > 0)
     .slice(-MAX_GROUPED_SOURCE_EVENT_IDS);
 }

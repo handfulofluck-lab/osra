@@ -420,6 +420,39 @@ describeDatabase("a chat that is opened late is shown, and doesn't notify again 
       expect((await older()).ids).toHaveLength(1);
     });
 
+    // Codex on #2657: a long alert keeps its first line and the newest 24.
+    describe("an alert that is full", () => {
+      const full = async (olderOf: (ids: string[]) => string[]) => {
+        await send({ capturedAgoMs: 0, maybeReadWithinMs: 48 * HOUR });
+        const [alert] = await alerts();
+        const ids = [meta(alert!).primarySocialEventId as string, ...Array.from({ length: 24 }, () => crypto.randomUUID())];
+        await prisma.alert.update({
+          where: { id: alert!.id },
+          data: { metadata: { ...meta(alert!), sourceEventIds: ids, maybeOlderEventIds: olderOf(ids) } as object },
+        });
+        return ids;
+      };
+
+      it("keeps the mark of its first line when one more old line comes", async () => {
+        // Mutant: the list is cut by itself, to the newest 25.
+        const ids = await full((all) => all);
+        await send({ text: two, capturedAgoMs: 0, maybeReadWithinMs: 48 * HOUR });
+        const m = meta((await alerts())[0]!);
+        expect(m.sourceEventIds).toHaveLength(25);
+        expect(m.maybeOlderEventIds).toEqual(m.sourceEventIds);
+        expect(m.maybeOlderEventIds).toContain(ids[0]);
+      });
+
+      it("drops the mark of a line that leaves it, also when the new line needs none", async () => {
+        // Mutant: the list is only written when a line is added to it.
+        const ids = await full((all) => [all[1]!]);
+        await send({ text: two, capturedAgoMs: 0, maybeReadWithinMs: 5_000 });
+        const m = meta((await alerts())[0]!);
+        expect(m.sourceEventIds).not.toContain(ids[1]);
+        expect(m.maybeOlderEventIds).toEqual([]);
+      });
+    });
+
     it("a notification, and a phone that sends no time of reading, name nothing", async () => {
       await send({ source: "notification", contactUncertain: true, capturedAgoMs: 0 });
       await send({ text: two });
