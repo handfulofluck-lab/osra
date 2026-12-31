@@ -227,14 +227,15 @@
     <string name="setup_grant_button">Allow %1$s</string>
     <string name="setup_web_filter_missing">⚠️ Web filter not set up. Allow the OSRA VPN, which filters web addresses on this phone.</string>
     <string name="setup_web_filter_setup">Set up web filter</string>
-    <string name="setup_web_filter_connected">✓ Web filter: connected (SafeSearch, blocked sites, pause-internet)</string>
+    <string name="setup_web_filter_connected">✓ Web filter is on</string>
     <string name="setup_web_filter_disconnected">⚠️ Web filter: not connected</string>
     <string name="setup_web_filter_reconnect">Reconnect web filter</string>
-    <string name="status_paired_title">This device is paired</string>
-    <string name="status_identity">Child: %1$s\nDevice: %2$s\nServer: %3$s</string>
-    <string name="status_protection_owner">✓ Protection: device owner (uninstall blocked by the OS)</string>
-    <string name="status_protection_admin">✓ Protection: device admin (uninstall needs the parent PIN)</string>
-    <string name="status_protection_alert_only">⚠️ Protection: alert-only — device admin is not active</string>
+    <string name="status_paired_title">Connected to your family</string>
+    <string name="status_protection_admin">✓ Removing OSRA Kids asks for the parent PIN</string>
+    <string name="status_protection_alert_only">⚠️ Protection against removal is off</string>
+    <string name="status_turn_on">Turn on</string>
+    <string name="status_steps_all_on">✓ All %1$s protection steps are on</string>
+    <string name="status_steps_some_on">⚠️ %1$s of %2$s protection steps are on</string>
     <string name="status_open_accessibility">Open accessibility settings</string>
     <string name="status_missing_label">Missing:</string>
     <!-- #725 (Arabic Language Bureau, 13 Nov): the missing-names line and the list comma, so the join is one
@@ -245,6 +246,10 @@
     <string name="list_separator">", "</string>
     <string name="status_repair">Re-pair (parent PIN)</string>
     <string name="status_remove_protection">Remove protection (parent PIN)</string>
+    <string name="protection_off_title">Protection is off</string>
+    <string name="protection_off_body">You can uninstall OSRA Kids now.</string>
+    <string name="protection_off_uninstall">Uninstall</string>
+    <string name="protection_off_turn_on">Turn protection on again</string>
 
     <!-- The three pairing refusals the screen used to build by string interpolation. They are shown inside
          "Pairing failed: %1$s". Named `setup_` rather than `pair_`: `PairingStringsTest` pins the exact set of
@@ -284,12 +289,10 @@
     <string name="onboarding_progress">%1$s of %2$s steps done</string>
     <string name="onboarding_progress_complete">All done. Your phone is protected.</string>
     <!-- ADR-0021 B3: what this build cannot capture. Three whole lines, one per case. -->
-    <string name="onboarding_capture_screen_only">This version captures messages from the screen only.</string>
+    <string name="onboarding_capture_screen_only">OSRA Kids checks messages only while they are on the screen.</string>
 
-    <!-- AdminEnrolmentMessages: the stale-Knox dead end and the parent-PIN removal note. The Settings route
-         in the middle of that message stays English on purpose: the sweep holds the phone's own menu names
-         until they can be read off an Arabic handset. -->
-    <string name="admin_parent_removal_note">Protection was removed with the parent PIN. Tap Activate device admin to turn it back on.</string>
+    <!-- AdminEnrolmentMessages: the stale-Knox dead end and the parent-PIN removal note. -->
+    <string name="admin_parent_removal_note">Protection was removed with the parent PIN. Tap Turn on to turn it back on.</string>
     <string name="admin_stale_title">Protection could not be enabled</string>
     <string name="admin_stale_body">Samsung still counts OSRA Kids as a device admin app from an earlier setup, so it won\'t let you activate it again.</string>
     <string name="admin_stale_recovery">Tap \"Open device admin settings\". If OSRA Kids is on the list, turn it off, come back and tap \"Try Activate again\". If it isn\'t on the list, only a factory reset clears the old entry.</string>
@@ -318,12 +321,12 @@
     <string name="sos_sending">Sending SOS in %1$d…</string>
     <string name="sos_stay_calm">Stay calm — tap Cancel if this was accidental.</string>
     <string name="sos_cancel">Cancel</string>
-    <string name="sos_sent_title">Alert sent — stay where you are</string>
+    <string name="sos_sent_title">Alert sent</string>
     <string name="sos_sending_title">Sending SOS…</string>
     <string name="sos_queued_title">Queued. Will send when online.</string>
     <string name="sos_failed_title">SOS could not be sent.</string>
     <string name="sos_retry">Try again</string>
-    <string name="sos_sent_body">OSRA received the alert.</string>
+    <string name="sos_sent_body">OSRA received the alert. Keep your phone with you. If you are in danger, go to a safe place.</string>
     <string name="sos_need_help">Need help right now?</string>
     <!-- The button itself. Arabic arrived with #725's Bureau section 9. -->
     <string name="sos_button">SOS</string>
@@ -348,7 +351,7 @@
     <string name="location_status_missing_permission">⚠️ Location isn\'t allowed. Allow it so a parent can find this phone and get place alerts.</string>
     <string name="location_status_missing_background">⚠️ Location isn\'t set to \"Allow all the time\". Until it is, a parent can\'t find this phone or get place alerts while the app is closed.</string>
     <string name="location_status_service_stopped">⚠️ Location service is not running.</string>
-    <string name="location_status_active">✓ Location tracking: Active</string>
+    <string name="location_status_active">✓ Location is on</string>
     <string name="location_action_grant">Grant location permission</string>
     <string name="location_action_allow_all_time">Allow location all the time</string>
     <string name="location_status_approximate">⚠️ Location: only approximate. Locate shows a wide area, and alerts for saved places can be wrong or missing.</string>
@@ -477,6 +480,7 @@
     <string name="c01_pending_access_title">Your request: %1$s</string>
     <string name="c01_sent_to_line">Sent to %1$s · %2$s</string>
     <string name="c01_waiting_reply">Waiting for a reply</string>
+    <string name="c01_step_answer">Answer</string>
     <string name="c01_no_answer_yet">No answer yet</string>
     <string name="c01_latest_from_adults">From %1$s</string>
     <string name="c01_see_all">See all</string>
@@ -599,7 +603,7 @@
     <!-- ADR-0098: shown when the button opens the phone's list. The quoted words are Android's own (Settings: filter_all_apps,
          ignore_optimizations_on, done), the same in every language. Samsung's are not seen on a phone yet. -->
     <string name="battery_list_hint">A list of apps opens. Choose \"All apps\" at the top, tap OSRA Kids, choose \"Don\'t optimize\", then tap \"Done\".</string>
-    <string name="battery_list_hint_samsung">A list of apps opens. Choose \"All\" at the top, find OSRA Kids and switch it off there.</string>
+    <string name="battery_list_hint_samsung">A list of apps opens. If you don\'t see OSRA Kids, choose \"All\" at the top. Tap OSRA Kids, then choose \"Unrestricted\". If there is a switch next to OSRA Kids instead, turn it off.</string>
     <string name="oem_hint_samsung_battery">Samsung: Settings › Battery › Background usage limits → add \"OSRA Kids\" to the list of apps that are never put to sleep, and turn off \"Put unused apps to sleep\".</string>
     <string name="oem_hint_samsung_accessibility">Samsung: Settings › Accessibility › Installed apps › \"OSRA Kids\" → On. If it switches itself off, add \"OSRA Kids\" to the list of apps that are never put to sleep (Settings › Battery › Background usage limits).</string>
     <string name="oem_hint_huawei_battery">Huawei: open battery app-launch settings for \"OSRA Kids\", switch off automatic management, and allow auto-launch, secondary launch, and running in the background.</string>

@@ -225,7 +225,7 @@
     <string name="c05_grant_usb_button">فتح خيارات المطوّرين</string>
 
     <string name="setup_protect_title">احمِ هذا الجهاز</string>
-    <string name="setup_protect_body">في الشاشة التالية، اضغط زر التفعيل ليصبح تطبيق أسرة للأطفال مسؤول الجهاز. بذلك لا يمكن إلغاء تثبيته دون رمز PIN للوالدين، ويمكن قفل الجهاز عن بُعد من تطبيق الوالدين. وبدونه تكون الحماية من الإزالة متوقفة.</string>
+    <string name="setup_protect_body">في الشاشة التالية، اضغط زر التفعيل ليصبح تطبيق أسرة للأطفال مسؤول الجهاز. بذلك لا يمكن إلغاء تثبيته دون رمز PIN للوالدين، ويمكن قفل الجهاز عن بُعد من تطبيق الوالدين. وبدونه تكون الحماية من الإزالة غير مفعّلة.</string>
     <string name="setup_activate_admin">تفعيل مسؤول الجهاز</string>
     <string name="setup_skip">التخطي الآن</string>
     <string name="setup_try_activate_again">إعادة محاولة التفعيل</string>
@@ -243,14 +243,15 @@
     <string name="setup_grant_button">منح إذن: %1$s</string>
     <string name="setup_web_filter_missing">⚠️ تصفية المواقع غير مُعدّة. اسمح بشبكة VPN الخاصة بتطبيق أسرة للأطفال، فهي تصفّي عناوين المواقع على هذا الهاتف.</string>
     <string name="setup_web_filter_setup">إعداد تصفية المواقع</string>
-    <string name="setup_web_filter_connected">✓ تصفية المواقع: متصلة (البحث الآمن، المواقع المحظورة، إيقاف الإنترنت)</string>
+    <string name="setup_web_filter_connected">✓ تصفية المواقع مفعّلة</string>
     <string name="setup_web_filter_disconnected">⚠️ تصفية المواقع: غير متصلة</string>
     <string name="setup_web_filter_reconnect">إعادة توصيل تصفية المواقع</string>
-    <string name="status_paired_title">هذا الجهاز مقترن</string>
-    <string name="status_identity">الطفل: %1$s\nالجهاز: %2$s\nالخادم: %3$s</string>
-    <string name="status_protection_owner">✓ الحماية: مالك الجهاز (النظام يمنع إلغاء التثبيت)</string>
-    <string name="status_protection_admin">✓ الحماية: مسؤول الجهاز (إلغاء التثبيت يتطلب رمز PIN للوالدين)</string>
-    <string name="status_protection_alert_only">⚠️ الحماية: بالتنبيه فقط. مسؤول الجهاز غير مفعّل</string>
+    <string name="status_paired_title">هذا الجهاز مرتبط بعائلتك</string>
+    <string name="status_protection_admin">✓ إزالة تطبيق أسرة للأطفال تتطلب رمز PIN للوالدين</string>
+    <string name="status_protection_alert_only">⚠️ الحماية من الإزالة غير مفعّلة</string>
+    <string name="status_turn_on">تفعيل</string>
+    <string name="status_steps_all_on">✓ خطوات الحماية كلها مفعّلة (%1$s)</string>
+    <string name="status_steps_some_on">⚠️ خطوات الحماية المفعّلة: %1$s من %2$s</string>
     <string name="status_open_accessibility">فتح إعدادات إمكانية الوصول</string>
     <string name="status_missing_label">الناقص:</string>
     <!-- #725 Bureau change 2: the missing-names line and the Arabic list comma, so the join reads
@@ -261,6 +262,10 @@
     <string name="list_separator">"، "</string>
     <string name="status_repair">إعادة الإقران (رمز PIN للوالدين)</string>
     <string name="status_remove_protection">إزالة الحماية (رمز PIN للوالدين)</string>
+    <string name="protection_off_title">الحماية متوقفة</string>
+    <string name="protection_off_body">يمكنك إلغاء تثبيت تطبيق أسرة للأطفال الآن.</string>
+    <string name="protection_off_uninstall">إلغاء التثبيت</string>
+    <string name="protection_off_turn_on">إعادة تفعيل الحماية</string>
 
     <string name="setup_error_http">يتعذّر الوصول إلى أسرة الآن. حاول مرة أخرى بعد بضع دقائق. (الخطأ %1$s)</string>
     <string name="setup_error_unfinished">تعذّر ربط هذا الهاتف. اطلب من والدك أو والدتك رمزًا جديدًا وحاول مرة أخرى.</string>
@@ -298,9 +303,9 @@
 
     <string name="onboarding_progress">الخطوات المكتملة: %1$s من %2$s</string>
     <string name="onboarding_progress_complete">اكتمل كل شيء. هاتفك محمي الآن.</string>
-    <string name="onboarding_capture_screen_only">هذه النسخة تقرأ الرسائل من الشاشة فقط.</string>
+    <string name="onboarding_capture_screen_only">يفحص «أسرة للأطفال» الرسائل أثناء ظهورها على الشاشة فقط.</string>
 
-    <string name="admin_parent_removal_note">أُزيلت الحماية برمز PIN للوالدين. اضغط «تفعيل مسؤول الجهاز» لإعادتها.</string>
+    <string name="admin_parent_removal_note">أُزيلت الحماية برمز PIN للوالدين. اضغط «تفعيل» لإعادتها.</string>
     <string name="admin_stale_title">تعذّر تفعيل الحماية</string>
     <string name="admin_stale_body">ما زالت سامسونج تعدّ تطبيق أسرة للأطفال من تطبيقات مسؤول الجهاز بسبب إعداد سابق، ولذلك لا تسمح بتفعيله مجددًا.</string>
     <string name="admin_stale_recovery">اضغط «فتح إعدادات مسؤول الجهاز». إذا وجدت تطبيق أسرة للأطفال في القائمة، فأوقفه، ثم ارجع واضغط «إعادة محاولة التفعيل». وإذا لم تجده في القائمة، فلا يزيل السجل القديم إلا إعادة ضبط المصنع.</string>
@@ -326,12 +331,12 @@
     <string name="sos_sending">إرسال الاستغاثة بعد %1$d…</string>
     <string name="sos_stay_calm">لا تقلق. إذا ضغطت بالخطأ فاضغط «إلغاء».</string>
     <string name="sos_cancel">إلغاء</string>
-    <string name="sos_sent_title">أُرسل التنبيه. ابقَ في مكانك</string>
+    <string name="sos_sent_title">أُرسل التنبيه</string>
     <string name="sos_sending_title">جارٍ إرسال الاستغاثة…</string>
     <string name="sos_queued_title">الاستغاثة في قائمة الانتظار. ستُرسل عند عودة الاتصال.</string>
     <string name="sos_failed_title">تعذّر إرسال الاستغاثة.</string>
     <string name="sos_retry">حاول مرة أخرى</string>
-    <string name="sos_sent_body">استلمت أسرة التنبيه.</string>
+    <string name="sos_sent_body">استلم تطبيق أسرة التنبيه. أبقِ هاتفك معك. إذا كنت في خطر، فاذهب إلى مكان آمن.</string>
     <string name="sos_need_help">هل تحتاج إلى مساعدة الآن؟</string>
     <string name="sos_cancelled">أُلغيت الاستغاثة.</string>
     <string name="sos_close">إغلاق</string>
@@ -363,7 +368,7 @@
     <string name="location_status_missing_permission">⚠️ إذن الموقع غير ممنوح. امنحه ليتمكّن أحد الوالدين من معرفة مكان هذا الهاتف وتلقّي تنبيهات الأماكن.</string>
     <string name="location_status_missing_background">⚠️ الموقع غير مضبوط على «السماح طوال الوقت». وحتى يُضبط، لا يمكن لأحد الوالدين معرفة مكان هذا الهاتف ولا تلقّي تنبيهات الأماكن عندما يكون التطبيق مغلقًا.</string>
     <string name="location_status_service_stopped">⚠️ خدمة الموقع متوقفة.</string>
-    <string name="location_status_active">✓ مشاركة الموقع: تعمل</string>
+    <string name="location_status_active">✓ الموقع مفعّل</string>
     <string name="location_action_grant">منح إذن الموقع</string>
     <string name="location_action_allow_all_time">السماح بالموقع طوال الوقت</string>
     <string name="location_status_approximate">⚠️ الموقع: تقريبي فقط. يُظهر تحديد الموقع منطقة واسعة، وقد تكون تنبيهات الأماكن المحفوظة خاطئة أو لا تصل.</string>
@@ -491,6 +496,7 @@
     <string name="c01_pending_access_title">طلبك: %1$s</string>
     <string name="c01_sent_to_line">أُرسل إلى %1$s · %2$s</string>
     <string name="c01_waiting_reply">بانتظار الرد</string>
+    <string name="c01_step_answer">الرد</string>
     <string name="c01_no_answer_yet">لا يوجد رد بعد</string>
     <string name="c01_latest_from_adults">من %1$s</string>
     <string name="c01_see_all">عرض الكل</string>
@@ -617,7 +623,7 @@
     <string name="pin_error_same_digit">اختر رمز PIN لا يتكوّن من رقم واحد مكرّر.</string>
     <string name="pin_error_weak">اختر رمز PIN يصعب تخمينه.</string>
     <string name="battery_list_hint">تفتح قائمة بالتطبيقات. اختر «جميع التطبيقات» في الأعلى، واضغط على «أسرة للأطفال»، واختر «عدم تحسين»، ثم اضغط على «تم».</string>
-    <string name="battery_list_hint_samsung">تفتح قائمة بالتطبيقات. اختر «الكل» في الأعلى، ثم ابحث عن «أسرة للأطفال» وأوقف المفتاح بجانبه.</string>
+    <string name="battery_list_hint_samsung">تفتح قائمة بالتطبيقات. إذا لم تجد «أسرة للأطفال»، فاختر «الكل» في الأعلى. اضغط على «أسرة للأطفال»، ثم اختر «غير مقيد». وإذا وجدت بجانبه مفتاحًا بدلًا من ذلك، فأوقفه.</string>
     <string name="oem_hint_samsung_battery">سامسونج: الإعدادات › البطارية › حدود استخدام الخلفية ← أضف «أسرة للأطفال» إلى قائمة التطبيقات التي لا تُوضع في السكون، ثم أوقف «وضع التطبيقات غير المستخدمة في وضع السكون».</string>
     <string name="oem_hint_samsung_accessibility">سامسونج: الإعدادات › إمكانية الوصول › التطبيقات المثبتة › «أسرة للأطفال» ← تفعيل. إذا توقفت الخدمة من تلقاء نفسها، فأضف «أسرة للأطفال» إلى قائمة التطبيقات التي لا تُوضع في السكون (الإعدادات › البطارية › حدود استخدام الخلفية).</string>
     <string name="oem_hint_huawei_battery">هواوي: افتح إعدادات تشغيل التطبيقات في البطارية لتطبيق «أسرة للأطفال»، وأوقف الإدارة التلقائية، واسمح بالتشغيل التلقائي والثانوي وبالعمل في الخلفية.</string>
