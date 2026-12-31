@@ -1,5 +1,6 @@
 import XCTest
 import FamilyShieldAgent
+import OSRAMacAgentFilter
 @testable import OSRAMacAgentCore
 
 /// What the Mac sends, against the server's contract: `packages/shared-types/src/capabilities.ts`,
