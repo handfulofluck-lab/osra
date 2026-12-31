@@ -18,8 +18,8 @@ export const BASE_URL = "https://osratech.com/android/";
 export const CERT_SHA256 = "a44c99de333814117d3e1cd2c91d18b38b16c9a60a75085863262b7491669acc";
 /** The public halves of the two update-file keys, as the app holds them. */
 export const PUBLIC_KEYS = {
-  m1: "U2TDx8P/6DERhE2TZmo4JJSSYjicKf8OCrvoT+CUtIA=",
-  m2: "llvGNCBalBksgbo2rMthEZoIuqnDU37967Pw2nMEwsA=",
+  m1: "zLiIOCF82G0HapyW0doQ1fyu0enbH3Pg0Q2XOXNqIls=",
+  m2: "O4/RzhJzln4BAjt9/mbwy5fgePZoRacI6dr/dZJaxVU=",
 };
 /** The one file that says which release is public. Without it osratech.com/android/ stays empty. */
 export const PUBLIC_FILE = ".github/child-full-public-release.json";

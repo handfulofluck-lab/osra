@@ -58,8 +58,8 @@ jobs:
           OSRA_API_BASE: https://api.osratech.com
           OSRA_FULL_UPDATE_CHANNEL: production
           # The public halves of the two update-file keys; check-child-full-release.mjs compares them with the script.
-          OSRA_FULL_UPDATE_M1: 5364c3c7c3ffe83111844d93666a3824949262389c29ff0e0abbe84fe094b480
-          OSRA_FULL_UPDATE_M2: 965bc634205a94192c81ba36accb61119a08baa9c3537efdebb3f0da7304c2c0
+          OSRA_FULL_UPDATE_M1: ccb88838217cd86d076a9c96d1da10d5fcaed1e9db1f73e0d10d9739736a225b
+          OSRA_FULL_UPDATE_M2: 3b8fd1ce1273967e01023b7dfe66f0cb97e078f66845a708e9daff75925ac555
           RUN_NUMBER: ${{ github.run_number }}
         run: |
           set -euo pipefail
