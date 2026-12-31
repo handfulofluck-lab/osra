@@ -33,7 +33,9 @@ final DateTime testNow = DateTime(2026, 10, 19, 12, 0);
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
-  setUpAll(loadFrameFonts);
+  // Both faces are required: this file draws Arabic rows, and a frame with no Arabic face is solid blocks that
+  // still "passes" (#760).
+  setUpAll(() => loadFrameFonts(required: const {'Roboto', 'NotoNaskhArabicUI'}));
 
   setUp(() {
     FlutterSecureStorage.setMockInitialValues({});
@@ -661,12 +663,13 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text(preview), findsOneWidget);
 
-      // Verify View in Decryption Vault button opens the vault modal
-      expect(find.text('View in Decryption Vault'), findsOneWidget);
-      await tester.tap(find.text('View in Decryption Vault'));
+      // The button opens the message sheet, which says how the message is kept without technical words.
+      expect(find.text('See details'), findsOneWidget);
+      await tester.tap(find.text('See details'));
       await tester.pumpAndSettle();
-      expect(find.text('Encrypted Family Vault'), findsOneWidget);
-      expect(find.text('Decrypted content'), findsOneWidget);
+      expect(find.text('Stored encrypted'), findsOneWidget);
+      expect(find.text('Excerpt'), findsOneWidget);
+      expect(find.textContaining('AES'), findsNothing);
     });
 
     testWidgets(
@@ -809,7 +812,7 @@ void main() {
 
       await tester.tap(find.text('Maya'));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('View in Decryption Vault'));
+      await tester.tap(find.text('See details'));
       await tester.pumpAndSettle();
       expect(find.text('Was OSRA right to flag this?'), findsOneWidget);
       expect(find.widgetWithText(FilledButton, 'Concerning'), findsNWidgets(2));
@@ -1517,6 +1520,20 @@ void main() {
     for (final app in kSocialApps) {
       expect(find.byKey(ValueKey('socialAppRow-${app.appKey}')), findsOneWidget);
     }
+  });
+
+  // #442. Mutant: drop the notice from the Social page -> the first expectation fails.
+  testWidgets('a phone that sends no app list says so instead of "no apps reported"', (tester) async {
+    final api = FakeApiClient({
+      ...socialRoutes(),
+      'GET /v1/family/me': (_) => familyMeTwoChildren(alexAppInfoShared: false),
+      'GET /v1/devices/dev-1/apps': (_) => installedAppsPayload(apps: const [], reportedAt: null),
+    });
+    await pumpScreen(tester, const SocialScreen(childId: 'child-1'), api, tall: true);
+    await flushFakeHttp(tester);
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('appInfoOff')), findsOneWidget);
+    expect(find.byKey(const ValueKey('socialInventoryPending')), findsNothing);
   });
 
   testWidgets('a phone that reported an empty list still shows every app as not on the phone (#1650)',

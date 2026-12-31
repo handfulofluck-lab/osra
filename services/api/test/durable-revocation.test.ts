@@ -568,7 +568,6 @@ describe("#351 — the global guard is the only device-revocation check on the t
     prismaMock.device.findUnique.mockResolvedValue(null); // the row is gone: the device was unpaired
     prismaMock.child.findUnique.mockResolvedValue({ id: "child-1", familyId: "fam-1" });
     prismaMock.geofence.findMany.mockResolvedValue([]);
-    prismaMock.locationPing.create.mockResolvedValue({ id: "ping-1" });
   }
 
   for (const c of cases) {
@@ -578,7 +577,7 @@ describe("#351 — the global guard is the only device-revocation check on the t
       const res = await app.inject({ method: c.method, url: c.url, headers: deviceHeader(app), payload: c.payload });
       expect(res.statusCode).toBe(401);
       expect(res.json()).toEqual({ error: "device_revoked" });
-      expect(prismaMock.locationPing.create).not.toHaveBeenCalled();
+      expect(prismaMock.locationPing.createManyAndReturn).not.toHaveBeenCalled();
       await app.close();
     });
 

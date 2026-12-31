@@ -222,7 +222,7 @@ void main() {
               builder: (context) => TextButton(
                 onPressed: () => showGeofenceCreateDialog(
                   context,
-                  children: const [Child(id: 'child-1', familyId: 'fam-1', displayName: 'Alex', birthYear: 2013)],
+                  children: const [Child(id: 'child-1', familyId: 'fam-1', displayName: 'Alex')],
                   initialCenter: const LatLng(30.0444, 31.2357),
                 ),
                 child: const Text('open'),
@@ -263,7 +263,7 @@ void main() {
       expect(body['lng'], 31.2357);
       expect(body['radiusM'], 250);
       expect(body.containsKey('routineId'), isFalse);
-      expect(find.text('Geofence "School" added'), findsOneWidget);
+      expect(find.text('Place "School" added'), findsOneWidget);
       await tester.pump(const Duration(seconds: 5));
       await tester.pumpAndSettle();
     });

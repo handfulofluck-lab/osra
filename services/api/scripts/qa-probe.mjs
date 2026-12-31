@@ -277,7 +277,7 @@ if (!tokenA || !tokenB) {
 // Family A: child with inline consent, plus a device.
 const childA = await call("POST", "/v1/family/children", {
   token: tokenA,
-  body: { displayName: `QA Kid ${stamp}`, birthYear: 2014, consent: { method: "sms_plus", jurisdiction: "US" } },
+  body: { displayName: `QA Kid ${stamp}`, birthDate: "2014-06-15", consent: { method: "sms_plus", jurisdiction: "US" } },
 });
 const kidA = childA.data?.child?.id;
 check("setup: child A created with consent", childA.status === 201 && !!kidA, `got ${childA.status}`);
@@ -294,7 +294,7 @@ check("setup: register response exposes no internalSecret or pushToken", devA.st
 
 const childB = await call("POST", "/v1/family/children", {
   token: tokenB,
-  body: { displayName: `QA Other Kid ${stamp}`, birthYear: 2013, consent: { method: "kba", jurisdiction: "EU" } },
+  body: { displayName: `QA Other Kid ${stamp}`, birthDate: "2013-06-15", consent: { method: "kba", jurisdiction: "EU" } },
 });
 const kidB = childB.data?.child?.id;
 
@@ -397,7 +397,7 @@ check("B11b parent reads command history non-destructively (200 {items})", paren
 
 // ── C. consent gate ─────────────────────────────────────────────────────────
 console.log("\n── C. consent gate ──");
-const noConsent = await call("POST", "/v1/family/children", { token: tokenA, body: { displayName: `NoConsent ${stamp}`, birthYear: 2016 } });
+const noConsent = await call("POST", "/v1/family/children", { token: tokenA, body: { displayName: `NoConsent ${stamp}`, birthDate: "2016-06-15" } });
 check("C1 child without consent -> 428", noConsent.status === 428, `got ${noConsent.status}`);
 
 // ── D. rules / input validation contracts ───────────────────────────────────
@@ -577,7 +577,7 @@ async function pairDevice(childId, label) {
 }
 const kidA2 = (await call("POST", "/v1/family/children", {
   token: tokenA,
-  body: { displayName: `QA Sibling ${stamp}`, birthYear: 2015, consent: { method: "sms_plus", jurisdiction: "US" } },
+  body: { displayName: `QA Sibling ${stamp}`, birthDate: "2015-06-15", consent: { method: "sms_plus", jurisdiction: "US" } },
 })).data?.child?.id;
 const d1 = await pairDevice(kidA, "qa-dev-1");
 const d2 = await pairDevice(kidA2, "qa-dev-2");
@@ -836,8 +836,8 @@ console.log("\n── G2. location & rules authorization ──");
 // #1127 / ADR-0047: the server, not the phone, decides the bounded setup window. A grant-matched
 // tamper is persisted quietly, an unrelated SOS remains visible, and authenticated all-ready
 // telemetry completes setup once. The parent list is the same surface a family would read.
-// osra-security#82 / #1230: a Full build requires notification access as its eighth grant.
-const setupCapabilities = (accessibility, notificationListener = "granted") => ({
+// osra-security#82 / #1230: a Full build requires notification access; ADR-0098: every phone requires battery.
+const setupCapabilities = (accessibility, notificationListener = "granted", battery = "granted") => ({
   client: { app: "child-android", version: "0.2.0", build: 42, flavour: "full" },
   grants: {
     accessibility,
@@ -847,6 +847,7 @@ const setupCapabilities = (accessibility, notificationListener = "granted") => (
     web_filter: "granted",
     location: "granted",
     private_dns: "granted",
+    battery,
     notification_listener: notificationListener,
   },
   features: {},
@@ -873,13 +874,19 @@ const setupSosBody = JSON.stringify({ childId: kidA2, deviceId: d2.deviceId, sev
 const setupSos = await call("POST", "/v1/alerts/internal", { rawBody: setupSosBody, headers: signV2(d2.secret, setupSosBody) });
 const setupSosList = await call("GET", `/v1/alerts?childId=${kidA2}&category=sos`, { token: tokenA });
 check("G31 SOS remains visible during the same setup window", setupSos.status === 201 && (setupSosList.data?.items ?? []).some((row) => row.category === "sos" && row.heldDuringSetup === false), `alert=${setupSos.status} listed=${setupSosList.data?.items?.length}`);
-// The seven older grants alone no longer complete a Full build: it stays open until notification access.
+// Without notification access the other grants no longer complete a Full build: it stays open until notification access.
 const setupSevenReport = await call("POST", `/v1/devices/${d2.deviceId}/telemetry`, {
   token: d2.token,
   body: { capabilities: setupCapabilities("granted", "missing") },
 });
 const setupSevenDevice = await call("GET", `/v1/devices/${d2.deviceId}`, { token: tokenA });
 check("G32a a Full report with seven grants but no notification access stays incomplete", setupSevenReport.status === 202 && setupSevenDevice.status === 200 && setupSevenDevice.data?.device != null && setupSevenDevice.data.device.setupCompletedAt === null, `telemetry=${setupSevenReport.status} read=${setupSevenDevice.status} completed=${setupSevenDevice.data?.device?.setupCompletedAt}`);
+const setupBatteryReport = await call("POST", `/v1/devices/${d2.deviceId}/telemetry`, {
+  token: d2.token,
+  body: { capabilities: setupCapabilities("granted", "granted", "missing") },
+});
+const setupBatteryDevice = await call("GET", `/v1/devices/${d2.deviceId}`, { token: tokenA });
+check("G32b a report without the battery setting stays incomplete (ADR-0098)", setupBatteryReport.status === 202 && setupBatteryDevice.status === 200 && setupBatteryDevice.data?.device?.setupCompletedAt === null, `telemetry=${setupBatteryReport.status} read=${setupBatteryDevice.status} completed=${setupBatteryDevice.data?.device?.setupCompletedAt}`);
 const setupCompleteReport = await call("POST", `/v1/devices/${d2.deviceId}/telemetry`, {
   token: d2.token,
   body: { capabilities: setupCapabilities("granted") },
@@ -980,17 +987,54 @@ check("G32 authenticated all-ready telemetry completes setup with one protected 
 
 // ── I. every alert category the clients actually send (AND-01) ──────────────
 console.log("\n── I. agent alert category coverage ──");
+// #1372: outside the US an unknown caller or sender is reported only after a parent's yes to the list of calls and
+// texts. Child B has no answer yet, so the first alert is refused; then parent B says yes, as the Parent app does.
+const sendUnknownContactB = () => call("POST", "/v1/alerts/internal", {
+  hmac: true,
+  body: { childId: kidB, severity: "info", category: "unknown_contact", title: "cat unknown_contact", body: "coverage" },
+});
+const unknownContactNoAnswer = await sendUnknownContactB();
+check(
+  `I category "unknown_contact" refused without a parent's yes (403 calls_and_texts_off)`,
+  unknownContactNoAnswer.status === 403 && unknownContactNoAnswer.data?.error === "calls_and_texts_off",
+  `got ${unknownContactNoAnswer.status} ${JSON.stringify(unknownContactNoAnswer.data ?? {})}`,
+);
+const rulesB = await call("GET", `/v1/rules/${kidB}`, { token: tokenB });
+const listYesB = await call("PUT", `/v1/rules/${kidB}`, {
+  token: tokenB,
+  body: {
+    ...rulesBody,
+    socialMonitoring: { ...rulesB.data?.socialMonitoring, call_text_list: true },
+    expectedRulesVersion: rulesB.data?.rulesVersion ?? 0,
+  },
+});
+check(
+  "I setup: parent B says yes to the list of calls and texts (versioned PUT -> 200)",
+  listYesB.status === 200 && listYesB.data?.socialMonitoring?.call_text_list === true,
+  `get=${rulesB.status} put=${listYesB.status} saved=${listYesB.data?.socialMonitoring?.call_text_list}`,
+);
 for (const category of [
   "web_threat", "app_blocked", "screen_time_exceeded", "geofence", "sos", "ai_concern",
   "cyberbullying", "self_harm", "grooming", // server enum today
   "tamper", "vpn_detected", "install_request", "unknown_contact", // sent by the agents
 ]) {
-  const res = await call("POST", "/v1/alerts/internal", {
+  // #1372: `unknown_contact` carries the other person's number. It is open only outside the US and after the yes above,
+  // so verify acceptance on child B and refusal on US child A below.
+  const res = category === "unknown_contact" ? await sendUnknownContactB() : await call("POST", "/v1/alerts/internal", {
     hmac: true,
     body: { childId: kidA, deviceId: deviceIdA, severity: "info", category, title: `cat ${category}`, body: "coverage" },
   });
   check(`I category "${category}" accepted`, [200, 201].includes(res.status), `got ${res.status}`);
 }
+const unknownContactUs = await call("POST", "/v1/alerts/internal", {
+  hmac: true,
+  body: { childId: kidA, deviceId: deviceIdA, severity: "info", category: "unknown_contact", title: "cat unknown_contact us", body: "coverage" },
+});
+check(
+  `I category "unknown_contact" refused for US child (403 calls_and_texts_not_available)`,
+  unknownContactUs.status === 403 && unknownContactUs.data?.error === "calls_and_texts_not_available",
+  `got ${unknownContactUs.status} ${JSON.stringify(unknownContactUs.data ?? {})}`,
+);
 
 // ── J. error hygiene and input bounds ───────────────────────────────────────
 console.log("\n── J. error hygiene & bounds ──");
@@ -1019,7 +1063,9 @@ const lockBlocked = dJ.deviceId ? await call("POST", `/v1/devices/${dJ.deviceId}
 const unlockOpen = dJ.deviceId ? await call("POST", `/v1/devices/${dJ.deviceId}/command`, { token: tokenA, body: { command: "unlock" } }) : { status: 0 };
 const regrant = await call("POST", `/v1/family/children/${kidA}/consent`, { token: tokenA, body: { method: "credit_card", jurisdiction: "US" } });
 const unblockedWrite = await call("PUT", `/v1/rules/${kidA}`, { token: tokenA, body: rulesBody });
-const unblockedPing = dJ.token ? await call("POST", "/v1/location/ping", { token: dJ.token, body: pingBody }) : { status: 0 };
+// The position taken while consent was withdrawn stays out for good; one taken after the new consent is stored.
+const latePing = dJ.token ? await call("POST", "/v1/location/ping", { token: dJ.token, body: pingBody }) : { status: 0 };
+const unblockedPing = dJ.token ? await call("POST", "/v1/location/ping", { token: dJ.token, body: { ...pingBody, timestamp: new Date().toISOString() } }) : { status: 0 };
 const drainAfter = dJ.token ? await call("GET", `/v1/devices/${dJ.deviceId}/commands`, { token: dJ.token }) : { status: 0, data: [] };
 const drainTypes = Array.isArray(drainAfter.data) ? drainAfter.data.map((c) => c.type) : [];
 
@@ -1030,8 +1076,9 @@ check(
 );
 check(
   "J3b consent revocation stops device processing (ping/rules/commands -> 428; parent read stays 200)",
-  blockedPing.status === 428 && blockedRules.status === 428 && blockedDrain.status === 428 && parentRules.status === 200 && unblockedPing.status === 201,
-  `ping=${blockedPing.status} rules=${blockedRules.status} drain=${blockedDrain.status} parentRules=${parentRules.status} pingAfterRegrant=${unblockedPing.status}`,
+  blockedPing.status === 428 && blockedRules.status === 428 && blockedDrain.status === 428 && parentRules.status === 200 &&
+    latePing.status === 200 && latePing.data?.count === 0 && latePing.data?.refusedReasons?.consent_period_ended === 1 && unblockedPing.status === 201,
+  `ping=${blockedPing.status} rules=${blockedRules.status} drain=${blockedDrain.status} parentRules=${parentRules.status} oldPing=${latePing.status}/${latePing.data?.count} pingAfterRegrant=${unblockedPing.status}`,
 );
 check(
   "J3c safe-direction actions stay open while revoked (resume/unlock 200, lock 428)",
@@ -1217,7 +1264,7 @@ console.log("\n── M. usage model & erasure ──");
   // Erasure: a scratch child with a real paired device and ingested data, erased by its own parent.
   const kidC = (await call("POST", "/v1/family/children", {
     token: tokenA,
-    body: { displayName: `QA Erase ${stamp}`, birthYear: 2016, consent: { method: "sms_plus", jurisdiction: "US" } },
+    body: { displayName: `QA Erase ${stamp}`, birthDate: "2016-06-15", consent: { method: "sms_plus", jurisdiction: "US" } },
   })).data?.child?.id;
   const dC = kidC ? await pairDevice(kidC, "qa-erase-dev") : { status: 0 };
   if (kidC && dC.token && dC.deviceId) {
@@ -1267,16 +1314,40 @@ console.log("\n── N. sessions & roles ──");
   // Fresh token for family A for the rest of this section.
   const tokenA3 = (await call("POST", "/v1/auth/login", { body: { email: emailA, password: PASSWORD } })).data?.token;
 
-  // N4–N6: invite family B's parent into family A as a co-parent with only the "alerts" permission.
-  const invite = await call("POST", "/v1/family/invites", { token: tokenA3, body: { email: emailB, role: "co-parent", permissions: ["alerts"] } });
+  // A parent cannot leave children behind. Mutant: moving the owner despite the refusal, or
+  // returning a generic conflict after moving the child, must fail the family and child readback.
+  const beforeB = await call("GET", "/v1/family/me", { token: tokenB });
+  const inviteB = await call("POST", "/v1/family/invites", {
+    token: tokenA3, body: { email: emailB, role: "co-parent", permissions: ["alerts"] },
+  });
+  const inviteIdB = inviteB.data?.invite?.id;
+  const blockedB = inviteIdB ? await call("POST", `/v1/family/invites/${inviteIdB}/accept`, { token: tokenB }) : { status: 0 };
+  const afterB = await call("GET", "/v1/family/me", { token: tokenB });
+  check(
+    "N4a an owner with a child is refused (409 own_family_in_use) and stays with that child",
+    inviteB.status === 201 && blockedB.status === 409 && blockedB.data?.error === "own_family_in_use" &&
+      !blockedB.data?.token && beforeB.status === 200 && afterB.status === 200 &&
+      !!beforeB.data?.family?.id && beforeB.data.family.id === afterB.data?.family?.id &&
+      !!kidB && [beforeB, afterB].every((res) => res.data?.children?.some((kid) => kid.id === kidB)),
+    `invite=${inviteB.status} accept=${blockedB.status} before=${beforeB.status} after=${afterB.status}`,
+  );
+  if (inviteIdB) await call("DELETE", `/v1/family/invites/${inviteIdB}`, { token: tokenA3 });
+
+  // N4–N7 need a verified owner with an empty family. B still has a child.
+  const joinEmail = `qa-join-${stamp}@example.com`;
+  const joiner = await registerSignInVerify({
+    email: joinEmail, password: PASSWORD, displayName: "QA Join", familyName: "QA Empty", region: "US", consents: SIGNUP_CONSENTS,
+  });
+  const target = await call("GET", "/v1/family/me", { token: tokenA3 });
+  const invite = await call("POST", "/v1/family/invites", { token: tokenA3, body: { email: joinEmail, role: "co-parent", permissions: ["alerts"] } });
   const inviteId = invite.data?.invite?.id;
   mailIsReal = invite.data?.emailed === true;
   check("N4 owner can invite a co-parent (201 with id)", invite.status === 201 && !!inviteId, `got ${invite.status}`);
-  const accept = inviteId ? await call("POST", `/v1/family/invites/${inviteId}/accept`, { token: tokenB }) : { status: 0 };
+  const accept = inviteId && joiner.token ? await call("POST", `/v1/family/invites/${inviteId}/accept`, { token: joiner.token }) : { status: 0 };
   const coTok = accept.data?.token;
   const coClaims = coTok ? JSON.parse(Buffer.from(coTok.split(".")[1], "base64url").toString()) : {};
   const coMe = coTok ? await call("GET", "/v1/family/me", { token: coTok }) : { status: 0 };
-  check("N5 accepted invite mints a token the parent surface ACCEPTS (role=parent, familyRole=co-parent) — was 403 before", accept.status === 200 && coClaims.role === "parent" && coClaims.familyRole === "co-parent" && coMe.status === 200 && coMe.data?.family?.id && coMe.data.family.id !== undefined, `accept=${accept.status} me=${coMe.status} claims=${JSON.stringify({ role: coClaims.role, familyRole: coClaims.familyRole })}`);
+  check("N5 accepted invite mints a token the parent surface ACCEPTS (role=parent, familyRole=co-parent) — was 403 before", accept.status === 200 && coClaims.role === "parent" && coClaims.familyRole === "co-parent" && coMe.status === 200 && coMe.data?.family?.id && target.status === 200 && coMe.data.family.id === target.data?.family?.id, `accept=${accept.status} me=${coMe.status} claims=${JSON.stringify({ role: coClaims.role, familyRole: coClaims.familyRole })}`);
   if (coTok) {
     const coRules = await call("PATCH", `/v1/rules/${kidA}`, { token: coTok, body: { dailyLimitMinutes: 45 } });
     const coCmd = await call("POST", `/v1/devices/${deviceIdA}/command`, { token: coTok, body: { command: "lock" } });
@@ -1357,7 +1428,7 @@ const recReg = await registerSignInVerify(
   { email: recEmail, password: PASSWORD, displayName: "QA Recovery", familyName: "QA Recovery Family", region: "US", consents: SIGNUP_CONSENTS },
 );
 let recToken = recReg.token;
-const recEnroll = await call("POST", "/v1/auth/mfa/enroll", { token: recToken, body: {} });
+const recEnroll = await call("POST", "/v1/auth/mfa/enroll", { token: recToken, body: { password: PASSWORD } });
 const recSecret = recEnroll.data?.secret ?? "";
 const recVerify = await call("POST", "/v1/auth/mfa/verify", {
   token: recToken,
@@ -1375,7 +1446,7 @@ const recLogin = await call("POST", "/v1/auth/login", {
 let recSession = recLogin.data?.token;
 const genNoAuth = await call("POST", "/v1/auth/mfa/recovery-codes", { token: recSession, body: {} });
 const genWrongPw = await call("POST", "/v1/auth/mfa/recovery-codes", { token: recSession, body: { password: "WrongPassw0rd!" } });
-check("O2 generating recovery codes needs the password or a current TOTP, never the session alone (401 reauth_required)", recLogin.status === 200 && genNoAuth.status === 401 && genNoAuth.data?.error === "reauth_required" && genWrongPw.status === 401 && genWrongPw.data?.error === "reauth_required", `login=${recLogin.status} noBody=${genNoAuth.status}/${genNoAuth.data?.error} wrongPw=${genWrongPw.status}/${genWrongPw.data?.error}`);
+check("O2 generating recovery codes needs the password and a current TOTP, never the session alone (401 reauth_required)", recLogin.status === 200 && genNoAuth.status === 401 && genNoAuth.data?.error === "reauth_required" && genWrongPw.status === 401 && genWrongPw.data?.error === "reauth_required", `login=${recLogin.status} noBody=${genNoAuth.status}/${genNoAuth.data?.error} wrongPw=${genWrongPw.status}/${genWrongPw.data?.error}`);
 
 const recWrongCode = await call("POST", "/v1/auth/mfa/recover", { body: { email: recEmail, password: PASSWORD, code: "0000-0000-0000-0000" } });
 const recWrongPassword = await call("POST", "/v1/auth/mfa/recover", { body: { email: recEmail, password: "WrongPassw0rd!", code: recCodes[0] } });
@@ -1428,10 +1499,12 @@ const recLogin2 = await call("POST", "/v1/auth/login", {
   body: { email: recEmail, password: PASSWORD, code: newSecret ? nextTotp(newSecret) : "000000" },
 });
 recSession = recLogin2.data?.token;
-const regen = await call("POST", "/v1/auth/mfa/recovery-codes", { token: recSession, body: { password: PASSWORD } });
+// #894: the password and a current code, and the login just used this window's.
+await waitForNextTotpWindow();
+const regen = await call("POST", "/v1/auth/mfa/recovery-codes", { token: recSession, body: { password: PASSWORD, code: newSecret ? nextTotp(newSecret) : "000000" } });
 const regenCodes = Array.isArray(regen.data?.recoveryCodes) ? regen.data.recoveryCodes : [];
 const oldAfterRegen = await call("POST", "/v1/auth/mfa/recover", { body: { email: recEmail, password: PASSWORD, code: newCodes[0] } });
-check("O11 regenerating with the password replaces the batch: the old set is refused, ten new codes are issued", recLogin2.status === 200 && regen.status === 200 && regenCodes.length === 10 && newCodes.every((c) => !regenCodes.includes(c)) && oldAfterRegen.status === 401, `login=${recLogin2.status} regen=${regen.status} new=${regenCodes.length} oldCode=${oldAfterRegen.status}`);
+check("O11 regenerating with the password and a code replaces the batch: the old set is refused, ten new codes are issued", recLogin2.status === 200 && regen.status === 200 && regenCodes.length === 10 && newCodes.every((c) => !regenCodes.includes(c)) && oldAfterRegen.status === 401, `login=${recLogin2.status} regen=${regen.status} new=${regenCodes.length} oldCode=${oldAfterRegen.status}`);
 
 // #183: recovery clears the authenticator, not the policy. The password alone must not produce a
 // session — nor the re-enrolment credential that would let it bind one — and the account must still
@@ -1504,7 +1577,7 @@ let mrCoParentToken = mrCoParentReg.token;
 
 const mrChild = await call("POST", "/v1/family/children", {
   token: mrToken,
-  body: { displayName: `QA Reset Kid ${stamp}`, birthYear: 2015, consent: { method: "sms_plus", jurisdiction: "US" } },
+  body: { displayName: `QA Reset Kid ${stamp}`, birthDate: "2015-06-15", consent: { method: "sms_plus", jurisdiction: "US" } },
 });
 const mrKid = mrChild.data?.child?.id;
 // Paired, not merely registered: the witness code has to be readable from a real device queue.
@@ -1536,7 +1609,7 @@ const mrCoParentAccept = mrCoParentInviteId && mrCoParentToken
   : { status: 0 };
 if (mrCoParentAccept.data?.token) mrCoParentToken = mrCoParentAccept.data.token;
 
-const mrEnroll = await call("POST", "/v1/auth/mfa/enroll", { token: mrToken, body: {} });
+const mrEnroll = await call("POST", "/v1/auth/mfa/enroll", { token: mrToken, body: { password: PASSWORD } });
 const mrSecret = mrEnroll.data?.secret ?? "";
 // One window back, so the login below can present a strictly newer counter (the replay guard refuses
 // a counter it has already seen).
@@ -1699,7 +1772,7 @@ const nwEmail = `qa-mfa-nowitness-${stamp}@example.com`;
 const nwReg = await registerSignInVerify(
   { email: nwEmail, password: PASSWORD, displayName: "QA No Witness", familyName: "QA No Witness Family", region: "US", consents: SIGNUP_CONSENTS },
 );
-const nwEnroll = await call("POST", "/v1/auth/mfa/enroll", { token: nwReg.token, body: {} });
+const nwEnroll = await call("POST", "/v1/auth/mfa/enroll", { token: nwReg.token, body: { password: PASSWORD } });
 const nwSecret = nwEnroll.data?.secret ?? "";
 const nwVerify = await call("POST", "/v1/auth/mfa/verify", { token: nwReg.token, body: { code: nwSecret ? totpCode(nwSecret) : "000000" } });
 // A second refusal alone proves nothing: `no_witness` is answered before any row is read, so it would
@@ -1711,7 +1784,7 @@ for (let i = 0; i < 3; i++) nwRefusals.push(await call("POST", "/v1/auth/mfa/res
 const nwLogin = await call("POST", "/v1/auth/login", { body: { email: nwEmail, password: PASSWORD, code: nwSecret ? nextTotp(nwSecret) : "000000" } });
 const nwToken = nwLogin.data?.token;
 const nwChild = nwToken
-  ? await call("POST", "/v1/family/children", { token: nwToken, body: { displayName: `QA No Witness Kid ${stamp}`, birthYear: 2015, consent: { method: "sms_plus", jurisdiction: "US" } } })
+  ? await call("POST", "/v1/family/children", { token: nwToken, body: { displayName: `QA No Witness Kid ${stamp}`, birthDate: "2015-06-15", consent: { method: "sms_plus", jurisdiction: "US" } } })
   : { status: 0, data: {} };
 const nwPair = nwChild.data?.child?.id ? await call("POST", "/v1/devices/pair", { token: nwToken, body: { childId: nwChild.data.child.id } }) : { status: 0, data: {} };
 const nwClaim = nwPair.data?.code
@@ -1782,9 +1855,10 @@ console.log("\n── Q. plan 2.7 authorization matrix ──");
     ["GET", `/v1/devices/${dev}/commands/history`],
     ["POST", `/v1/devices/${Z}/push-token`, { token: "q".repeat(24) }],
     ["POST", `/v1/devices/${Z}/telemetry`, { batteryPct: 50 }], ["POST", `/v1/devices/${Z}/activity`, { events: [] }],
+    ["POST", `/v2/devices/${Z}/activity`, { events: [] }],
     ["DELETE", `/v1/devices/${Z}`],
     ["GET", "/v1/family/me"], ["PATCH", "/v1/family/me", { timezone: "UTC" }],
-    ["POST", "/v1/family/children", { displayName: "q", birthYear: 2015 }],
+    ["POST", "/v1/family/children", { displayName: "q", birthDate: "2015-06-15" }],
     ["GET", `/v1/family/children/${kid}`], ["PATCH", `/v1/family/children/${Z}`, { displayName: "q" }],
     ["DELETE", `/v1/family/children/${Z}`],
     ["POST", `/v1/family/children/${Z}/consent`, { method: "sms_plus", jurisdiction: "US" }],
@@ -1878,7 +1952,7 @@ console.log("\n── Q. plan 2.7 authorization matrix ──");
     ...["pause-internet", "pause", "resume-internet", "resume", "bonus", "wind-down"].map((a) => ["POST", `/v1/controls/children/${Z}/${a}`, { minutes: 5 }, 403, "permission_required"]),
     ["GET", `/v1/controls/children/${Z}/status`, undefined, 403, "permission_required"],
     ["PATCH", "/v1/family/me", { timezone: "UTC" }, 403, "owner_role_required"],
-    ["POST", "/v1/family/children", { displayName: "q", birthYear: 2015 }, 403, "owner_role_required"],
+    ["POST", "/v1/family/children", { displayName: "q", birthDate: "2015-06-15" }, 403, "owner_role_required"],
     ["DELETE", `/v1/family/children/${Z}`, undefined, 403, "owner_role_required"],
     ["POST", `/v1/family/children/${Z}/consent`, { method: "sms_plus", jurisdiction: "US" }, 403, "owner_role_required"],
     ["POST", `/v1/family/children/${Z}/consent/revoke`, {}, 403, "owner_role_required"],
@@ -1893,6 +1967,7 @@ console.log("\n── Q. plan 2.7 authorization matrix ──");
     ...(mrDeviceId ? [
       ["POST", `/v1/devices/${mrDeviceId}/telemetry`, { batteryPct: 50 }, 403, "device_role_required"],
       ["POST", `/v1/devices/${mrDeviceId}/activity`, { events: [] }, 403, "device_role_required"],
+      ["POST", `/v2/devices/${mrDeviceId}/activity`, { events: [] }, 403, "device_role_required"],
       ["POST", `/v1/devices/${mrDeviceId}/apps`, { version: 1, apps: [] }, 403, "device_role_required"],
       ["POST", `/v1/devices/${mrDeviceId}/push-token`, { token: "q".repeat(24) }, 403, "device_role_required"],
       ["GET", `/v1/devices/${mrDeviceId}/commands`, undefined, 403, "device_role_required"],
@@ -2112,7 +2187,7 @@ console.log("\n── Q. plan 2.7 authorization matrix ──");
     const deviceAllowed = new Set([
       `GET /v1/devices/${dev}`, `POST /v1/devices/${Z}/apps`, `GET /v1/devices/${dev}/commands`,
       `POST /v1/devices/${Z}/commands/${Z}/ack`, `POST /v1/devices/${Z}/push-token`,
-      `POST /v1/devices/${Z}/telemetry`, `POST /v1/devices/${Z}/activity`,
+      `POST /v1/devices/${Z}/telemetry`, `POST /v1/devices/${Z}/activity`, `POST /v2/devices/${Z}/activity`,
       `POST /v1/family/invites/${Z}/accept`,
       "POST /v1/location/ping", `GET /v1/location/${kid}/latest`, `GET /v1/location/${kid}/history`,
       `GET /v1/location/geofences/${kid}`, `GET /v1/rules/${kid}`,

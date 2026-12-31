@@ -82,7 +82,7 @@ class TamperWindowClassWiringTest {
             "the choice is made once, through the helper",
             guard.contains("AccessibilityOffPolicy.latchPackage(pkg, pkgOfEvent)"),
         )
-        val latchCalls = guard.substringAfter("val latchPkg =").substringBefore("if (!settings.isPairedSync())")
+        val latchCalls = guard.substringAfter("val latchPkg =").substringBefore("if (!settings.isManagedWhenAlreadyActiveSync())")
         assertTrue(
             "and both latches read it",
             latchCalls.contains("packageName = latchPkg,"),
