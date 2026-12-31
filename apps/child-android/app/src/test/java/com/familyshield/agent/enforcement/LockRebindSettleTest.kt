@@ -417,15 +417,19 @@ class LockRebindSettleTest {
         // over with its own token, does not wait, and the stored Lock is up at once.
         p.now.addAndGet(300)
         assertEquals(SettleAction.TAKEOVER_NOW, p.trigger(SettleTrigger.SERVICE_START))
-        awaitUntil { p.shown.get() == 1 }
+        awaitUntil { p.shown.get() >= 1 }
+        assertEquals("the stored lock page is up", LockActivity.MODE_LOCKED, p.page)
         assertFalse("the gate is open once the stored lock is shown", LockRebindSettleGate.isSettling())
         assertEquals("no second wait was remembered", listOf(50_000L), p.remembered)
 
-        // The first answer, when it comes later, still lifts the shown lock.
+        // The first answer, when it comes later, still lifts the shown lock: both settles (the taken-over first
+        // one and the one that took the gate over) hear the same answer and both call the lift path, which is
+        // idempotent — so the count may be 1 or 2, never 0.
         p.lock = null
         never.complete(Unit)
-        awaitUntil { p.lifted.get() == 1 }
-        assertEquals(1, p.shown.get())
+        awaitUntil { p.lifted.get() >= 1 }
+        assertNull("the lifted lock leaves no page", p.page)
+        assertTrue("the stored lock was shown before the lift", p.shown.get() >= 1)
     }
 
     @Test(timeout = 6_000)
