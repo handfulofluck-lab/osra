@@ -9,6 +9,7 @@ import { fillFamilyTimeZone } from "../lib/familyTimeZone.js";
 import { cancelResetLink, cancelTokenSigner, parentEmailLocale, startOwnResetPush, startResetNotices } from "../lib/mfaResetNotices.js";
 import { pushTargetsOf, type PushTarget } from "../lib/mfaResetPush.js";
 import { appPublicUrl, emailConfigured, getEmailSender } from "../lib/email/index.js";
+import { familyWitnesses } from "../lib/familyWitnesses.js";
 import {
   emailVerificationEmail,
   existingOwnerNoticeEmail,
@@ -57,6 +58,7 @@ import {
   MFA_RESET_REQUEST_WINDOW_MS,
   MFA_RESET_WITNESS_DEADLINE_MS,
   OPEN_RESET_STATES,
+  cancelOpenResets,
   clearResetCodePayloads,
   generateResetCode,
   hashResetCode,
@@ -560,21 +562,7 @@ export async function authRoutes(app: FastifyInstance) {
     // here, before any session is minted, and `complete` refuses a cancelled request. This covers a
     // request still waiting for its mailbox click as well as one inside the 72-hour window: a parent
     // who signs in has no reason to keep either alive.
-    // #305 review: a cancelled request must not keep a live code on the child's phone for its
-    // remaining 10 minutes. The ids are read first because `updateMany` does not return them.
-    const openBeforeSignIn = (await prisma.mfaResetRequest.findMany({
-      where: { parentId: parent.id, state: { in: [...OPEN_RESET_STATES] } },
-      select: { id: true },
-    })) ?? [];
-    await prisma.mfaResetRequest.updateMany({
-      where: { parentId: parent.id, state: { in: [...OPEN_RESET_STATES] } },
-      data: { state: "cancelled_by_signin", cancelledReason: "signin", outcomeAt: new Date() },
-    });
-    for (const open of openBeforeSignIn) {
-      await clearResetCodePayloads(open.id).catch((err) =>
-        req.log.warn({ err, requestId: open.id }, "[mfa-reset] could not clear the code of a cancelled request"),
-      );
-    }
+    await cancelOpenResets(parent.id, "signin", req.log);
     // osra-security#151: the session is issued only against the row whose password was checked above.
     const session = await mintFencedSession(parent);
     if (!session) return reply.code(401).send({ error: "invalid_credentials" });
@@ -966,18 +954,6 @@ export async function authRoutes(app: FastifyInstance) {
   const echoResetTokens = !emailConfigured() && process.env.NODE_ENV !== "production";
 
   const signCancelToken = cancelTokenSigner((payload) => app.jwt.sign(payload));
-
-  /** The two witnesses decision 6 asks about, counted for a family before anything is written. */
-  const familyWitnesses = async (familyId: string, parentId: string) => {
-    const [devices, parents] = await Promise.all([
-      // Issue #790: a pending device is not a witness. It was created by an approved claim whose phone
-      // has not yet made one accepted request, so it is neither the family's device (the list and the
-      // count elsewhere exclude it) nor something that can receive and show the reset code.
-      prisma.device.count({ where: { child: { familyId }, pairedAt: { not: null } } }),
-      prisma.parent.count({ where: { familyId, id: { not: parentId }, role: { in: ["owner", "co-parent"] } } }),
-    ]);
-    return { devices, parents, any: devices > 0 || parents > 0 };
-  };
 
   /**
    * The shared second half of the witness step: whichever witness passed, every session of the parent
@@ -2395,20 +2371,7 @@ export async function authRoutes(app: FastifyInstance) {
       await fillFamilyTimeZone(parent.familyId, zone).catch((err) => req.log.warn({ err }, "timezone fill failed"));
     }
 
-    const openBeforeSignIn =
-      (await prisma.mfaResetRequest.findMany({
-        where: { parentId: parent.id, state: { in: [...OPEN_RESET_STATES] } },
-        select: { id: true },
-      })) ?? [];
-    await prisma.mfaResetRequest.updateMany({
-      where: { parentId: parent.id, state: { in: [...OPEN_RESET_STATES] } },
-      data: { state: "cancelled_by_signin", cancelledReason: "signin", outcomeAt: new Date() },
-    });
-    for (const open of openBeforeSignIn) {
-      await clearResetCodePayloads(open.id).catch((err) =>
-        req.log.warn({ err, requestId: open.id }, "[mfa-reset] could not clear the code of a cancelled request"),
-      );
-    }
+    await cancelOpenResets(parent.id, "signin", req.log);
 
     const session = await mintFencedSession(snapshot);
     if (!session) return reply.code(401).send({ error: "invalid_or_expired_challenge" });

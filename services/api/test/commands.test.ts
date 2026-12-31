@@ -409,7 +409,8 @@ describe("command routes (Phase 2b)", () => {
     expect(prismaMock.deviceCommand.findMany).toHaveBeenCalledWith(expect.objectContaining({ where: { deviceId: "dev-1" }, take: 5 }));
     expect(prismaMock.$queryRaw).not.toHaveBeenCalled();
 
-    const foreign = await app.inject({ method: "GET", url: "/v1/devices/dev-1/commands/history", headers: authHeader(app, "fam-2") });
+    prismaMock.device.findUnique.mockResolvedValueOnce({ id: "dev-1", childId: "child-2", child: { id: "child-2", familyId: "fam-2" }, pairedAt: new Date(0) });
+    const foreign = await app.inject({ method: "GET", url: "/v1/devices/dev-1/commands/history", headers: authHeader(app) });
     expect(foreign.statusCode).toBe(403);
 
     prismaMock.$queryRaw.mockResolvedValue([]);

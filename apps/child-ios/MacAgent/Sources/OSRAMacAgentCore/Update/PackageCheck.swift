@@ -56,7 +56,10 @@ struct PackageCheck {
         }
         // Its signature holds, so it is our own program that is asked here.
         let words = run(daemon.path, ["version"])
-        guard words.status == 0, words.output.hasPrefix("agent-macos/\(manifest.version)+\(manifest.build) ")
+        // Test builds carry our signature too. A family's Mac stays with its own server and never takes a planted fault.
+        guard words.status == 0, words.output.hasPrefix("agent-macos/\(manifest.version)+\(manifest.build) "),
+              words.output.split(separator: "\n").contains("server: \(MacAgentServer.host)"),
+              !words.output.contains("PLANTED")
         else { return .wrongContents }
         return nil
     }

@@ -123,6 +123,19 @@ function Push-Word([string[]]$Names) {
     return $word.text
 }
 # Our page on the ordinary desktop is the one in front.
+# How many numbers are in the page's only field. -1 without a page, or without that field. Never which numbers.
+function Get-NumberCount($Page) { if (-not $Page -or @($Page.fields).Count -ne 1) { return -1 }; return ([string]@($Page.fields)[0]).Length }
+function Get-TypedLine($Page) {
+    if ((Get-NumberCount $Page) -lt 0) { return '  the page was in front before the first number; now the page or its field is not there' }
+    return "  the page was in front before the first number; now in front: $([bool]$Page.front), numbers in its field: $(Get-NumberCount $Page)"
+}
+# Mutant: read the page without asking whether it is there. The script would stop, and no row would have failed by name.
+function Assert-TypedLineSelfTest {
+    $page = { param($Fields) [pscustomobject]@{ program = 'OSRA'; front = $true; fields = $Fields } }
+    Assert-Ok 'typed numbers self-test: without a page, and without its field, there is a line and no count' `
+        ((Get-TypedLine $null) -like '*not there' -and (Get-TypedLine (& $page @())) -like '*not there' -and (Get-NumberCount $null) -eq -1)
+    Assert-Ok 'typed numbers self-test: the line says how many numbers there are, and not which' ((Get-TypedLine (& $page @('907'))) -like '*in front: True, numbers in its field: 3')
+}
 function Test-TrayPage { $front = Get-Front; return $front.program -eq 'OSRA' -and @($front.fields).Count -eq 1 -and @(Get-Pages).Count -eq 0 }
 # As a person ends it, so Windows takes it off the list.
 function Stop-Keyboard {
@@ -163,7 +176,8 @@ function Start-Reach([string]$When) {
     $started.Add((Start-Process "$share\probe\$(Split-Path $probe -Leaf)" -ArgumentList 'screen', 'reach', 'other', $names, "$share\other-$file.txt", "$share\end-$file", $others -Credential $second `
                 -LoadUserProfile -WorkingDirectory $share -PassThru -WindowStyle Hidden))
 }
-function Stop-Reach([string]$When, [string[]]$Must) {
+function Get-Missed([string[]]$Text, [string[]]$Must) { return @($Must | Where-Object { $name = $_; @($Text | Where-Object { $_ -like "  seen: $name *" }).Count -eq 0 }) }
+function Stop-Reach([string]$When, [string[]]$Must, [string]$Never) {
     $end = $When -replace ' ', '-'; Set-Content "$share\end-$end" 'x'
     foreach ($who in @('low', "the same person's ordinary programs"), @('other', 'a second standard account'), @('high', 'an administrator')) {
         $file = "$share\$($who[0])-$end.txt"; $null = Wait-Until 30 { Test-Path $file }; Start-Sleep 1
@@ -172,7 +186,8 @@ function Stop-Reach([string]$When, [string[]]$Must) {
             Assert-Ok "the check itself, ${When}: an administrator's program has looked too" ($text.Count -gt 0 -and $text[0] -match '^high: [1-9]\d* looks')
             Write-Host "  not a pass, a known limit: whoever is an administrator can switch us off anyway"; continue
         }
-        $missed = @($Must | Where-Object { $name = $_; @($text | Where-Object { $_ -like "  seen: $name *" }).Count -eq 0 })
+        $missed = @(Get-Missed $text $Must)
+        if ($Never) { Assert-Ok "the check itself, ${When}: $Never did not run, and the check notices that" (@(Get-Missed $text $Never).Count -eq 1) }
         Assert-Ok "the check itself, ${When}: that program sees all of them (not: $($missed -join ', ')), tries the desktop by its name, and can do it to itself" (
             $text.Count -gt 0 -and $missed.Count -eq 0 -and $text[0] -match ', [1-9]\d* tries' -and @($text | Where-Object { $_ -like '  GOT ITSELF: end *' }).Count -eq 1)
         # Mutants: a program or a thread without its list; leave the note out of the desktop's list; let the page's helper be ended,
@@ -215,6 +230,7 @@ try {
     Register-ScheduledTask 'osra-test-screen' -Action $task -User 'S-1-5-18' -RunLevel Highest | Out-Null
     Start-ScheduledTask 'osra-test-screen'
     Assert-Ok 'the check itself: the ordinary desktop is in front' ((Ask 'input').input -eq 'Default')
+    Assert-TypedLineSelfTest
 
     # This runner answers for OSRA's server, with a certificate that only this runner trusts.
     Set-Content $commands '[]' -Encoding ascii
@@ -257,6 +273,10 @@ try {
     $before = @(Get-Process osk -ErrorAction SilentlyContinue | ForEach-Object Id)
     $null = Wait-Until 10 { (Get-AidList) -eq 'osk' }; $listBefore = Get-AidList
     Assert-Ok "the check itself: Windows has the keyboard on its list, and nothing else ($listBefore)" ($listBefore -eq 'osk')
+    # Windows gives the number of a program that has ended to another one. Mutants: know a program only by its number; leave a
+    # number out for good.
+    $numbers = @(& $probe screen reach-numbers); $mistakes = $LASTEXITCODE; $numbers | ForEach-Object { Write-Host "  $_" }
+    Assert-Ok "the check itself: a number that comes back belongs to the new program ($mistakes wrong)" ($mistakes -eq 0 -and $numbers.Count -gt 0)
     Start-Reach 'the first lock'
     # Mutants: confirm before the page is in front; confirm never.
     $lock = Send-Command 'lock'
@@ -488,7 +508,7 @@ try {
     Assert-Ok 'the check itself: Narrator is on Windows'' list' (Wait-Until 20 { (Get-AidList) -like '*narrator*' })
     $one = @(Get-Helpers)[0].ProcessId; $null = Ask "end $one"
     Assert-Ok 'the helper was ended while Narrator ran: another one comes' (Wait-Until 30 { (Test-Page) -and $one -notin @(Get-Helpers | ForEach-Object ProcessId) })
-    Stop-Reach 'a later lock and two crashes' @('OSRA.exe', 'OSRA.Service.exe', 'osk.exe', 'Narrator.exe')
+    Stop-Reach 'a later lock and two crashes' @('OSRA.exe', 'OSRA.Service.exe', 'osk.exe', 'Narrator.exe') 'Magnify.exe'
     Unlock 'after the crashes'
     Assert-Ok 'and the keyboard is back on the ordinary desktop' ((Wait-Until 15 { @((Ask 'on Default').windows | Where-Object program -eq 'osk').Count -ge 1 }) -and @(Get-Process osk).Count -eq 1)
     Assert-Ok "and only the keyboard ($(Get-AidList))" ((Wait-Until 10 { (Get-AidList) -eq 'osk' }) -and @(Get-Process Narrator -ErrorAction SilentlyContinue).Count -eq 0)
@@ -622,9 +642,19 @@ try {
     Assert-Ok "switched off: the tray's page is the one in front, and it is written down so" ((Wait-Until 20 { (Get-Record).page -eq 'tray' }) -and (Ask 'until Default 10').took -ge 0 -and (Wait-Until 20 { $front = Get-Front; $front -and $front.program -eq 'OSRA' -and @($front.fields).Count -eq 1 -and @(Get-Pages).Count -eq 0 }))
     # A PIN typed while the page takes the front back. The app may send an Escape then, so one comes after each number here.
     # Mutant: let Escape empty the field or close the page.
-    $null = Wait-Until 10 { Test-TrayPage }
-    $null = Ask "type 60 $((ConvertTo-Keys $digits.Substring(0, 3)).Replace(' ', ' 1B ')) 1B"
-    Assert-Ok 'three numbers typed on that page with Escape in between are all in the field, and the page stays' (Wait-Until 5 { (Test-TrayPage) -and ([string]@((Get-Front).fields)[0]).Length -eq 3 })
+    $row = 'three numbers typed on that page with Escape in between are all in the field, and the page stays'
+    if (Wait-Until 10 { Test-TrayPage }) {
+        $null = Ask "type 60 $((ConvertTo-Keys $digits.Substring(0, 3)).Replace(' ', ' 1B ')) 1B"
+        $stayed = Wait-Until 5 { (Test-TrayPage) -and (Get-NumberCount (Get-Front)) -eq 3 }
+        if (-not $stayed) {
+            # Lost numbers, a page that lost the front, or no page at all?
+            $page = (Ask 'look').windows | Where-Object { $_.program -eq 'OSRA' -and @($_.fields).Count -eq 1 } | Select-Object -First 1
+            Write-Host (Get-TypedLine $page)
+        }
+        Assert-Ok $row $stayed
+    }
+    # Without the front the numbers would go to another program. It is red all the same.
+    else { Assert-Ok "${row}: not measured, because the page didn't come to the front, and nothing was typed" $false }
     # Ctrl+Alt+Del. Mutant: pull the page in front of Windows' own.
     Start-ScheduledTask 'osra-test-sas'
     Assert-Ok "the check itself: Windows' own page comes over the tray's" ((Ask 'until Winlogon 15').took -ge 0)
@@ -792,6 +822,9 @@ try {
     Assert-Ok "and the person's own keyboard is still the same program" ((@(Get-Process osk -ErrorAction SilentlyContinue | ForEach-Object Id) -join ',') -eq ($before -join ','))
     Stop-Keyboard
 
+    # Mutant: read what an older page with the same process number has said.
+    $old = Start-Other @('said'); $null = $old.WaitForExit(15000)
+    Assert-Ok 'the check itself: what an older page with the same number has said is gone' ($old.HasExited -and $old.ExitCode -eq 0)
     # These machines have only English voices. Mutants: read with the wrong one; offer a button that leads to nothing; say nothing about it.
     foreach ($language in 'ar', 'fr') {
         Use-Language $languages[$language]
@@ -800,12 +833,22 @@ try {
         Assert-Ok "a sentence says that the page can't be read aloud, and there is no button for it" ($front.words -like "*$(Get-Word $language 'NoVoice')*" -and (Get-Word $language 'ReadAloud') -notin $front.buttons -and '5' -in $front.buttons)
         $null = Ask 'click 5'
         Assert-Ok 'its number keys work' (Wait-Until 5 { ([string]@((Get-Front).fields)[0]).Length -eq 1 })
-        Assert-Ok 'and it never speaks with a voice of another language' ((Get-Said).Count -eq 0)
+        $said = Get-Said
+        Assert-Ok "and it never speaks with a voice of another language (page $(@(Get-Pages | ForEach-Object ProcessId) -join ', '); said: $($said -join ' / '))" ($said.Count -eq 0)
         $unlock = Send-Command 'unlock'; $null = Wait-Receipt $unlock 'ok'; $null = Wait-Until 10 { @(Get-Pages).Count -eq 0 }
     }
     Remove-ItemProperty HKLM:\SOFTWARE\OSRA LockPageNotes; [IO.File]::WriteAllBytes($program, $programBefore)
     Set-Lock; Assert-Page 'and with the note again' 60
     Assert-Ok 'its button for accessibility is there' (Wait-Until 10 { 'Accessibility' -in (Get-Front).buttons })
+
+    # The service itself decides that the day is used up, without a command from the phone. Mutants: leave this page to the
+    # program in the account, on the ordinary desktop; let it stay although a parent has given more time.
+    Stop-Service $service; Remove-Item $locks -Force; & $probe limit $database 'ci-screen'; if ($LASTEXITCODE) { throw 'The daily limit was not written' }
+    Start-Service $service
+    Assert-Page 'the time of the day is used up' 120
+    Assert-Ok 'and the page says so' ((Get-Front).words -like "*$(Get-Word 'en' 'OverlayScreenTimeMessage')*")
+    & $probe more $database 'ci-screen' 15 0; if ($LASTEXITCODE) { throw 'The extra time was not written' }
+    Assert-Ok 'with extra time from a parent the ordinary desktop is back by itself' ((Wait-Until 90 { @(Get-Pages).Count -eq 0 -and @(Get-Helpers).Count -eq 0 }) -and (Ask 'input').input -eq 'Default')
     }
 }
 finally {

@@ -98,6 +98,7 @@ describeDatabase("uploads and the settings period on real PostgreSQL", () => {
 
   async function addChild(grantedAt: Date, expiresAt: Date | null = null) {
     const child = await prisma.child.create({ data: { familyId, displayName: "Synthetic", birthYear: 2012 } });
+    await prisma.ruleSet.create({ data: { ...defaultRuleSetRow(child.id), socialMonitoring: { call_text_list: true } } });
     await prisma.consentRecord.create({ data: { childId: child.id, parentId: ownerId, method: "sms_plus", jurisdiction: "OTHER", grantedAt, expiresAt } });
     const device = await prisma.device.create({
       data: { childId: child.id, platform: "android", model: "Test phone", osVersion: "15", internalSecret: KEY, pairedAt: grantedAt },
@@ -107,8 +108,13 @@ describeDatabase("uploads and the settings period on real PostgreSQL", () => {
 
   const parent = () => authHeader(app, familyId, ownerId);
   const phone = () => deviceHeader(app, { deviceId, childId, familyId });
-  const withdraw = async () =>
+  /** Each withdrawal tells the parents once. That alert is taken away here: the rows below count what the phone sent. */
+  const withdraw = async () => {
     expect((await app.inject({ method: "POST", url: `/v1/family/children/${childId}/consent/revoke`, headers: parent() })).statusCode).toBe(200);
+    await (await import("../src/lib/consentWithdrawn.js")).settleConsentWithdrawnNotices();
+    const told = await prisma.alert.deleteMany({ where: { childId, metadata: { path: ["type"], equals: "consent_withdrawn" } } });
+    expect(told.count).toBe(1);
+  };
   const grant = async (jurisdiction = "OTHER") =>
     expect((await app.inject({
       method: "POST", url: `/v1/family/children/${childId}/consent`, headers: parent(), payload: { method: "sms_plus", jurisdiction },
@@ -588,7 +594,7 @@ describeDatabase("uploads and the settings period on real PostgreSQL", () => {
         deviceId, receipt: issueContextReceipt({ eventId, childId, deviceId }), before: [{ direction: "inbound", text: "made-up line" }], consentPeriod,
       });
       const hasLines = async (id: string) => (await prisma.socialEvent.findUniqueOrThrow({ where: { id } })).contextCipher !== null;
-      await prisma.ruleSet.create({ data: { ...defaultRuleSetRow(childId), socialMonitoring: { whatsapp: true } } });
+      await prisma.ruleSet.update({ where: { childId }, data: { socialMonitoring: { whatsapp: true } } });
       const old = await flagged();
       const { before, now } = await breakConsent();
       const fresh = await flagged();

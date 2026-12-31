@@ -17,7 +17,7 @@ import org.w3c.dom.Element
  * Source-text rows, the [ChildSystemStringsTest] shape: a `getQuantityString` call needs a running Android and
  * a chosen locale, which a JVM test here does not have, so the file and its forms are judged directly.
  *
- * Mutants: drop any of the four extra Arabic forms → [the Arabic carries all six CLDR forms]; put `%1$d` into
+ * Mutants: drop any of the four extra Arabic forms → [the Arabic carries all six CLDR forms]; put `%1$s` into
  * `one` or `two` → [the one- and two-minute lines spell the number out in words]; change a word → [the Bureau's
  * line is byte for byte]; add a third English form → [English keeps its two forms].
  */
@@ -55,8 +55,8 @@ class PinLockedNoticeStringsTest {
     @Test
     fun `the one- and two-minute lines spell the number out in words`() {
         val ar = byQuantity("values-ar/strings.xml")
-        assertFalse("one must not print a number", ar.getValue("one").contains("%1\$d"))
-        assertFalse("two must not print a number", ar.getValue("two").contains("%1\$d"))
+        assertFalse("one must not print a number", ar.getValue("one").contains("%1\$s"))
+        assertFalse("two must not print a number", ar.getValue("two").contains("%1\$s"))
         assertTrue(ar.getValue("one").contains("دقيقة واحدة"))
         assertTrue(ar.getValue("two").contains("دقيقتين"))
     }
@@ -66,16 +66,16 @@ class PinLockedNoticeStringsTest {
     fun `the Bureau's line is byte for byte`() {
         val ar = byQuantity("values-ar/strings.xml")
         assertEquals(
-            "محاولات كثيرة. حاول مرة أخرى بعد %1\$d دقائق، أو اطلب المساعدة من والدك أو والدتك.",
+            "محاولات كثيرة. حاول مرة أخرى بعد %1\$s دقائق، أو اطلب المساعدة من والدك أو والدتك.",
             ar.getValue("few"),
         )
         assertEquals(
-            "محاولات كثيرة. حاول مرة أخرى بعد %1\$d دقيقة، أو اطلب المساعدة من والدك أو والدتك.",
+            "محاولات كثيرة. حاول مرة أخرى بعد %1\$s دقيقة، أو اطلب المساعدة من والدك أو والدتك.",
             ar.getValue("many"),
         )
         val en = byQuantity("values/strings.xml")
-        assertEquals("Too many tries. Try again in %1\$d minute, or ask your parent.", en.getValue("one"))
-        assertEquals("Too many tries. Try again in %1\$d minutes, or ask your parent.", en.getValue("other"))
+        assertEquals("Too many tries. Try again in %1\$s minute, or ask your parent.", en.getValue("one"))
+        assertEquals("Too many tries. Try again in %1\$s minutes, or ask your parent.", en.getValue("other"))
     }
 
     private fun locate(relativeToModule: String): File {

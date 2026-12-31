@@ -20,6 +20,9 @@ enum class GuidedStage {
     CHECKLIST,
     COMPLETE,
     STATUS,
+
+    /** Protection was just removed with the parent PIN: the page says so and offers what comes next. */
+    PROTECTION_OFF,
 }
 
 /** What a paired phone's `onResume` does; see [SetupResumePolicy.pairedResumeAction]. */
@@ -39,6 +42,7 @@ enum class BackAction {
     TO_PERMISSION_STEP,
     TO_PROTECTION_SETUP,
     TO_STATUS,
+    TO_PARENT_SETTINGS,
     SYSTEM_DEFAULT,
 }
 
@@ -260,6 +264,7 @@ object SetupResumePolicy {
             GuidedStage.PERMISSION_STEP -> if (canComplete) GuidedStage.COMPLETE else GuidedStage.PERMISSION_STEP
             GuidedStage.CHECKLIST -> GuidedStage.CHECKLIST
             GuidedStage.COMPLETE -> GuidedStage.COMPLETE
+            GuidedStage.PROTECTION_OFF -> if (isAdminActive) GuidedStage.STATUS else GuidedStage.PROTECTION_OFF
             GuidedStage.STATUS, null -> GuidedStage.STATUS
         }
     }
@@ -291,15 +296,28 @@ object SetupResumePolicy {
         else -> GuidedStage.PERMISSION_STEP
     }
 
-    /** Explicit Back behavior for guided onboarding stages. */
-    fun backAction(stage: GuidedStage?, firstRun: Boolean, hasRemainingStep: Boolean = true): BackAction = when (stage) {
+    /**
+     * Explicit Back behavior for guided onboarding stages. A list or step opened from parent settings goes back there
+     * while that visit lasts ([parentSettingsVisible]); from Child Home's "Finish setup" it goes back to Child Home.
+     */
+    fun backAction(
+        stage: GuidedStage?,
+        firstRun: Boolean,
+        hasRemainingStep: Boolean = true,
+        parentSettingsVisible: Boolean = false,
+    ): BackAction = when (stage) {
         GuidedStage.CHECKLIST -> when {
-            !firstRun -> BackAction.TO_STATUS
+            !firstRun -> if (parentSettingsVisible) BackAction.TO_PARENT_SETTINGS else BackAction.TO_STATUS
             hasRemainingStep -> BackAction.TO_PERMISSION_STEP
             else -> BackAction.SYSTEM_DEFAULT
         }
-        GuidedStage.PERMISSION_STEP, GuidedStage.COMPLETE ->
-            if (!firstRun) BackAction.TO_STATUS else BackAction.SYSTEM_DEFAULT
+        GuidedStage.PERMISSION_STEP -> when {
+            firstRun -> BackAction.SYSTEM_DEFAULT
+            parentSettingsVisible -> BackAction.TO_PARENT_SETTINGS
+            else -> BackAction.TO_STATUS
+        }
+        GuidedStage.COMPLETE -> if (!firstRun) BackAction.TO_STATUS else BackAction.SYSTEM_DEFAULT
+        GuidedStage.PROTECTION_OFF -> BackAction.TO_STATUS
         GuidedStage.STALE_KNOX_ADMIN -> BackAction.TO_PROTECTION_SETUP
         else -> BackAction.SYSTEM_DEFAULT
     }

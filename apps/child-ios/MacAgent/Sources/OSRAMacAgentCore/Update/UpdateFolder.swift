@@ -28,6 +28,13 @@ struct UpdateFolder {
         try files.setAttributes([.posixPermissions: 0o700], ofItemAtPath: url.path)
     }
 
+    /// The package is a file of our own, and no link to one that somebody else could change.
+    func holdsOwnPackage() -> Bool {
+        let found = try? FileManager.default.attributesOfItem(atPath: package.path)
+        return found?[.type] as? FileAttributeType == .typeRegular
+            && (found?[.ownerAccountID] as? NSNumber)?.uint32Value == geteuid()
+    }
+
     /// A broken file counts as none: the build that runs is still the lowest one that is refused.
     func loadMemory() -> UpdateMemory { read(memory) ?? UpdateMemory() }
     func save(_ value: UpdateMemory) throws { try PrivateFile.write(JSONEncoder().encode(value), to: memory) }

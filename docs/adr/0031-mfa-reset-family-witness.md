@@ -364,3 +364,18 @@ record did not say:
 8. **Decision 7's limit starts again after a completed reset** (Ahmed, 2026-12-27). Requests from before it don't count
    for the next one, so a parent can always ask again after a reset. Each round still needs the password, the mailbox, a
    witness and 72 hours.
+
+## Amendment 2026-12-28 — Claude, on #2397: 24 hours before dangerous steps
+
+**Status:** decided. Ahmed asked for it, and Karim agreed to the limit on 28 December 2026 (#617).
+
+1. **After a completed reset, the parent it was about waits 24 hours** before they can remove a device, delete a child, or
+   delete the family or their own account. The server checks the password and the code first and then answers
+   `409 recent_two_step_reset` with `retryAt`. The Parent app says from what time it works.
+2. **The deletion page on the web follows the same clock.** It shows the time in the place of the form as soon as the mailed
+   link is opened, and checks again when a form is sent. The link isn't used up.
+3. **Only a completed reset starts the wait,** counted from `MfaResetRequest.completedAt`. A new password or a recovery code
+   doesn't. No migration.
+4. **Another parent who may do these things doesn't wait.** A co-parent with the permission `devices` can remove a device at
+   once. Deleting a child or the family is the owner's alone, so these wait until the owner's 24 hours are over.
+5. **Never held:** SOS, alerts, Lock, Unlock, location, and withdrawing consent.
