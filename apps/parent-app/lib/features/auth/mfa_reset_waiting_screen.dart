@@ -686,6 +686,7 @@ class _FinishResetDialogState extends ConsumerState<_FinishResetDialog> {
           const SizedBox(height: AppSpace.md),
           FittingLabel(
             label: l10n.emailLabel,
+            form: [(l10n.passwordLabel, 1)],
             width: FittingLabel.dialogFieldWidth(context),
             builder: (context, label) => TextField(
               key: const ValueKey('mfaResetFinishEmail'),
@@ -701,6 +702,7 @@ class _FinishResetDialogState extends ConsumerState<_FinishResetDialog> {
           const SizedBox(height: AppSpace.md),
           FittingLabel(
             label: l10n.passwordLabel,
+            form: [(l10n.emailLabel, 0)],
             iconsInField: 1,
             width: FittingLabel.dialogFieldWidth(context),
             builder: (context, label) => TextField(

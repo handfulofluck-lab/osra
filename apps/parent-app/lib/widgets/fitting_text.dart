@@ -89,6 +89,9 @@ AppBar fittingAppBar(
   );
 }
 
+/// Room above a field at large text. Once the field is filled in, its name stands on the frame, half of it outside.
+const double _roomForNameOnFrame = AppSpace.sm;
+
 /// The name of a text field: inside the field when it fits there on one line, above it when it does not.
 ///
 /// Flutter keeps `InputDecoration.labelText` and `hintText` on one line and ends them in "…". [builder] gets
@@ -102,6 +105,7 @@ class FittingLabel extends StatelessWidget {
     this.iconsInField = 0,
     this.width,
     this.alwaysAbove = false,
+    this.form = const [],
   });
 
   final String label;
@@ -116,6 +120,10 @@ class FittingLabel extends StatelessWidget {
   /// Places the label above the field regardless of width (e.g. inside an [AlertDialog] whose intrinsic width
   /// can be narrower than [dialogFieldWidth]).
   final bool alwaysAbove;
+
+  /// The names of all fields of this form, each with its number of icons. When one of them has to stand above its
+  /// field, all do, so that a form never has one name inside and the next one above.
+  final List<(String, int)> form;
 
   /// Width of a field that fills an [AlertDialog] with Flutter's usual margins.
   static double dialogFieldWidth(BuildContext context) {
@@ -140,8 +148,9 @@ class FittingLabel extends StatelessWidget {
 
   Widget _build(BuildContext context, double width) {
     final theme = Theme.of(context).textTheme;
-    final room = width - 2 * AppSpace.md - iconsInField * kMinInteractiveDimension;
-    final inside = !alwaysAbove && fitsOnOneLine(context, label, theme.bodyLarge, room);
+    bool fits(String name, int icons) =>
+        fitsOnOneLine(context, name, theme.bodyLarge, width - 2 * AppSpace.md - icons * kMinInteractiveDimension);
+    final inside = !alwaysAbove && fits(label, iconsInField) && form.every((field) => fits(field.$1, field.$2));
     return Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -150,7 +159,9 @@ class FittingLabel extends StatelessWidget {
           Padding(
             padding: const EdgeInsets.only(bottom: AppSpace.xs),
             child: ExcludeSemantics(child: Text(label, style: theme.titleSmall)),
-          ),
+          )
+        else if (isLargeText(context))
+          const SizedBox(height: _roomForNameOnFrame),
         // The key keeps the field, its cursor and its keyboard when the label moves (phone turned, text enlarged).
         KeyedSubtree(
           key: const ValueKey('fittingLabelField'),
@@ -168,7 +179,8 @@ class FittingLabel extends StatelessWidget {
 class FittingDropdown<T> extends StatelessWidget {
   const FittingDropdown({super.key, required this.label, required this.value, required this.items, required this.onChanged});
 
-  final String label;
+  /// Null when the name stands above the field; see [FittingLabel].
+  final String? label;
   final T value;
   final List<DropdownMenuItem<T>> items;
   final ValueChanged<T?>? onChanged;
@@ -190,6 +202,8 @@ class FittingDropdown<T> extends StatelessWidget {
         contentPadding: EdgeInsets.symmetric(horizontal: AppSpace.md, vertical: margin),
       ),
       items: items,
+      // Flutter makes the field as tall as its tallest choice, also when a shorter one is chosen.
+      selectedItemBuilder: (_) => [for (final item in items) item.value == value ? item : const SizedBox.shrink()],
       onChanged: onChanged,
     );
   }

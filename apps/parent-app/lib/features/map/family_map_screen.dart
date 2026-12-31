@@ -10,6 +10,7 @@ import 'package:latlong2/latlong.dart' as ll;
 
 import '../../api/models.dart';
 import '../../core/command_in_flight.dart';
+import '../../core/ltr_isolate.dart';
 import '../../l10n/l10n.dart';
 import '../../providers/auth_provider.dart';
 import '../../providers/family_provider.dart';
@@ -158,7 +159,10 @@ class ChildMapSheet extends ConsumerWidget {
             PlaceNameText(ping: ping),
             if (device != null && device!.batteryPct > 0) ...[
               const SizedBox(height: AppSpace.xs),
-              Text(context.l10n.familyMapBattery(device!.batteryPct)),
+              // "64%" stays "64%" between right-to-left words; Turkish writes "%64" itself.
+              Text(context.l10n
+                  .familyMapBattery(device!.batteryPct)
+                  .replaceFirst('${device!.batteryPct}%', ltrIsolate('${device!.batteryPct}%'))),
             ],
             const SizedBox(height: AppSpace.lg),
             Wrap(

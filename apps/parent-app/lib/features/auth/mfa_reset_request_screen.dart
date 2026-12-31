@@ -118,6 +118,7 @@ class _MfaResetRequestScreenState extends ConsumerState<MfaResetRequestScreen> {
             const SizedBox(height: AppSpace.lg),
             FittingLabel(
               label: l10n.emailLabel,
+              form: [(l10n.passwordLabel, 1)],
               builder: (context, label) => TextField(
                 key: const ValueKey('mfaResetEmail'),
                 controller: _email,
@@ -133,6 +134,7 @@ class _MfaResetRequestScreenState extends ConsumerState<MfaResetRequestScreen> {
             FittingLabel(
               label: l10n.passwordLabel,
               iconsInField: 1,
+              form: [(l10n.emailLabel, 0)],
               builder: (context, label) => TextField(
                 key: const ValueKey('mfaResetPassword'),
                 controller: _password,
