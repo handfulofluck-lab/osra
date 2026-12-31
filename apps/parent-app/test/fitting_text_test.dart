@@ -401,6 +401,32 @@ void main() {
     expect(style.shape!.resolve({}), isA<RoundedRectangleBorder>());
   });
 
+  // Mutants: half circles again; the lines of a long name at the left edge.
+  for (final (scale, wraps) in [(1.0, false), (2.0, true)]) {
+    testWidgets('buttons with a long name, at $scale× text', (tester) async {
+      await show(
+        tester,
+        (c) => LargeTextTheme(
+          child: Scaffold(
+            body: Column(children: [
+              FilledButton(onPressed: () {}, child: const Text('Withdraw consent from now on')),
+              TextButton(onPressed: () {}, child: const Text('Keep the consent as it is now')),
+            ]),
+          ),
+        ),
+        width: 320,
+        scale: scale,
+      );
+      final button = find.byType(FilledButton);
+      final shape = tester.widget<Material>(find.descendant(of: button, matching: find.byType(Material))).shape;
+      expect(shape, wraps ? isA<RoundedRectangleBorder>() : isA<StadiumBorder>());
+      final name = tester.widget<RichText>(find.descendant(of: button, matching: find.byType(RichText)));
+      expect(name.textAlign, wraps ? TextAlign.center : TextAlign.start);
+      final text = tester.widget<RichText>(find.descendant(of: find.byType(TextButton), matching: find.byType(RichText)));
+      expect(text.textAlign, wraps ? TextAlign.center : TextAlign.start);
+    });
+  }
+
   for (final selected in [false, true]) {
     testWidgets('a FittingChoiceChip holds its whole name at 200 %, selected: $selected', (tester) async {
       for (var width = 130.0; width <= 260; width += 10) {

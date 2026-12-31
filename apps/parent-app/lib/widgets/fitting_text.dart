@@ -228,8 +228,13 @@ class LargeTextTheme extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final urdu = Localizations.maybeLocaleOf(context)?.languageCode == 'ur';
+    Widget centred(BuildContext context, Set<WidgetState> states, Widget? child) =>
+        DefaultTextStyle.merge(textAlign: TextAlign.center, child: child ?? const SizedBox.shrink());
     final button = ButtonStyle(
       padding: WidgetStatePropertyAll(EdgeInsets.symmetric(horizontal: 10, vertical: urdu ? AppSpace.lg : AppSpace.sm)),
+      // A name on two or three lines: in half circles, its first and last words would stand on the curve.
+      shape: WidgetStatePropertyAll(RoundedRectangleBorder(borderRadius: BorderRadius.circular(AppRadius.lg))),
+      foregroundBuilder: centred,
     );
     return Theme(
       data: isLargeText(context)
@@ -237,6 +242,7 @@ class LargeTextTheme extends StatelessWidget {
               filledButtonTheme: FilledButtonThemeData(style: button.merge(theme.filledButtonTheme.style)),
               elevatedButtonTheme: ElevatedButtonThemeData(style: button.merge(theme.elevatedButtonTheme.style)),
               outlinedButtonTheme: OutlinedButtonThemeData(style: button.merge(theme.outlinedButtonTheme.style)),
+              textButtonTheme: TextButtonThemeData(style: ButtonStyle(foregroundBuilder: centred).merge(theme.textButtonTheme.style)),
               // Choices beside each other, such as "Sound" and "Silent": Flutter keeps them as tall as at normal text.
               segmentedButtonTheme: SegmentedButtonThemeData(
                 style: ButtonStyle(
