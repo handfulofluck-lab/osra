@@ -5,7 +5,7 @@ name: site-pages
 # site; this is the route the maintainer chose instead. It runs ONLY when someone starts it by hand:
 # a merge to main never publishes. The site moves back to CloudFront if AWS ever verifies the account.
 #
-# What goes out is exactly `site/` on main, after the design gate passes, minus `site/android/`
+# What goes out is exactly `site/` on main, after the design gate passes, minus `site/android/` and `site/ar/android/`
 # (the Full app's download page), which must not be public before its release security gate is signed,
 # Arabic pages (site/ar/) go out with the English ones; any new Arabic needs the Arabic Language Bureau's line.
 on:
@@ -35,7 +35,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version: 24
       - name: The site matches the design tokens
         run: |
           set -o pipefail
@@ -44,12 +44,15 @@ jobs:
         run: |
           mkdir -p _site
           cp -R site/. _site/
-          rm -rf _site/android
-          test ! -e _site/android
+          rm -rf _site/android _site/ar/android
+          test ! -e _site/android && test ! -e _site/ar/android
+          # A held page must not be named by a page that goes out.
+          if grep -rlE '(href|src)="/(ar/)?android' _site --include='*.html'; then exit 1; fi
           # The Arabic marketing pages are signed by the Arabic Language Bureau (#670) and published with the rest.
           test -f _site/ar/index.html
           test -f _site/privacy/index.html
           test -f _site/delete-account/index.html
+          test -f _site/ar/delete-account/index.html
           printf 'osratech.com\n' > _site/CNAME
           touch _site/.nojekyll
           find _site -type f | sort

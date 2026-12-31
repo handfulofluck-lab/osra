@@ -1,11 +1,14 @@
 import 'package:flutter/material.dart';
 
+import '../../l10n/app_localizations.dart';
+import '../../providers/locale_provider.dart';
 import 'coach_content.dart';
 import 'local_help_numbers.dart';
 
-/// Feature #16: expandable "How to talk about this" coaching section (EN/AR).
+/// Feature #16 & #1148: expandable "How to talk about this" coaching section.
 /// Reused by the alert-detail dialog and the social-concerns vault; the card
-/// follows the app locale and keeps a manual toggle between English and Arabic.
+/// follows the active app locale across all 7 shipped languages and keeps a
+/// manual inline language switch.
 class CoachCardSection extends StatefulWidget {
   final CoachCard card;
 
@@ -27,73 +30,90 @@ class CoachCardSection extends StatefulWidget {
 }
 
 class _CoachCardSectionState extends State<CoachCardSection> {
-  bool? _arabicOverride;
+  String? _localeCodeOverride;
 
-  bool get _arabic =>
-      _arabicOverride ?? Localizations.localeOf(context).languageCode == 'ar';
+  String _activeCode(BuildContext context) {
+    final appCode = Localizations.localeOf(context).languageCode;
+    final code = _localeCodeOverride ?? appCode;
+    return kSupportedLanguageCodes.contains(code) ? code : 'en';
+  }
+
+  String _alternateCode(BuildContext context) {
+    final appCode = Localizations.localeOf(context).languageCode;
+    final current = _activeCode(context);
+    if (appCode == 'en') {
+      return current == 'ar' ? 'en' : 'ar';
+    }
+    return current == 'en' ? appCode : 'en';
+  }
 
   @override
   Widget build(BuildContext context) {
     final card = widget.card;
+    final activeCode = _activeCode(context);
+    final alternateCode = _alternateCode(context);
+    final cardL10n = lookupAppLocalizations(Locale(activeCode));
+    final cardDirection =
+        isRtlLanguageCode(activeCode) ? TextDirection.rtl : TextDirection.ltr;
+
     final numbers = resolveHelpNumbers(
         countryCode: deviceCountryCode(), region: widget.region);
-    final title = _arabic ? card.titleAr : card.title;
-    final body = fillHelpNumbers(_arabic ? card.bodyAr : card.body, numbers,
-        arabic: _arabic);
+    final title = card.titleFor(cardL10n);
+    final body = fillHelpNumbersFor(card.bodyFor(cardL10n), numbers, cardL10n);
     final tips = <String>[
-      for (final tip in _arabic ? card.tipsAr : card.tips)
-        fillHelpNumbers(tip, numbers, arabic: _arabic),
+      for (final tip in card.tipsFor(cardL10n))
+        fillHelpNumbersFor(tip, numbers, cardL10n),
     ];
     final hideLeading = widget.compact ||
         MediaQuery.textScalerOf(context).scale(1) >= 1.5 ||
         MediaQuery.sizeOf(context).width < 360;
-    return ExpansionTile(
-      tilePadding: hideLeading ? EdgeInsets.zero : null,
-      leading: hideLeading ? null : const Icon(Icons.forum_outlined),
-      // The card is deliberately bilingual: its heading follows the card's
-      // language, not the surrounding UI locale.
-      title: Text(
-          _arabic ? 'كيف تتحدث مع طفلك عن هذا' : 'How to talk about this'),
-      subtitle: Text(title),
-      children: [
-        Align(
-          alignment: AlignmentDirectional.centerStart,
-          child: Padding(
-            padding: const EdgeInsetsDirectional.fromSTEB(16, 0, 16, 8),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(body),
-                const SizedBox(height: 8),
-                for (final tip in tips)
-                  Padding(
-                    padding: const EdgeInsets.symmetric(vertical: 2),
-                    child: Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        const Padding(
-                          padding: EdgeInsetsDirectional.only(end: 6),
-                          child: Text('•'),
-                        ),
-                        Expanded(child: Text(tip)),
-                      ],
+    return Directionality(
+      textDirection: cardDirection,
+      child: ExpansionTile(
+        tilePadding: hideLeading ? EdgeInsets.zero : null,
+        leading: hideLeading ? null : const Icon(Icons.forum_outlined),
+        title: Text(cardL10n.coachSectionHeading),
+        subtitle: Text(title),
+        children: [
+          Align(
+            alignment: AlignmentDirectional.centerStart,
+            child: Padding(
+              padding: const EdgeInsetsDirectional.fromSTEB(16, 0, 16, 8),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(body),
+                  const SizedBox(height: 8),
+                  for (final tip in tips)
+                    Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 2),
+                      child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          const Padding(
+                            padding: EdgeInsetsDirectional.only(end: 6),
+                            child: Text('•'),
+                          ),
+                          Expanded(child: Text(tip)),
+                        ],
+                      ),
+                    ),
+                  Align(
+                    alignment: AlignmentDirectional.centerEnd,
+                    child: TextButton.icon(
+                      key: const ValueKey('coachLangToggle'),
+                      onPressed: () =>
+                          setState(() => _localeCodeOverride = alternateCode),
+                      icon: const Icon(Icons.translate, size: 18),
+                      label: Text(coachToggleLabel(alternateCode)),
                     ),
                   ),
-                Align(
-                  alignment: AlignmentDirectional.centerEnd,
-                  child: TextButton.icon(
-                    key: const ValueKey('coachLangToggle'),
-                    onPressed: () =>
-                        setState(() => _arabicOverride = !_arabic),
-                    icon: const Icon(Icons.translate, size: 18),
-                    label: Text(_arabic ? 'EN' : 'عربي'),
-                  ),
-                ),
-              ],
+                ],
+              ),
             ),
           ),
-        ),
-      ],
+        ],
+      ),
     );
   }
 }

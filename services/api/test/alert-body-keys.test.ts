@@ -26,14 +26,16 @@ function sourceFiles(directory: string): string[] {
 describe("alert body keys (#711)", () => {
   beforeEach(() => resetPrismaMock());
 
-  it("requires every raiseAlert producer to supply a bodyKey", () => {
+  it("requires the direct alert producers, including geofence, to supply a bodyKey", () => {
     const missing: string[] = [];
     const producers: string[] = [];
     for (const path of sourceFiles(srcRoot)) {
       const source = ts.createSourceFile(path, readFileSync(path, "utf8"), ts.ScriptTarget.ES2022, true);
+      const name = relative(srcRoot, path).replaceAll("\\", "/");
       const visit = (node: ts.Node): void => {
-        if (ts.isCallExpression(node) && ts.isIdentifier(node.expression) && node.expression.text === "raiseAlert") {
-          const name = relative(srcRoot, path).replaceAll("\\", "/");
+        if (ts.isCallExpression(node) && ts.isIdentifier(node.expression) &&
+            (node.expression.text === "raiseAlert" ||
+             (name === "routes/location.ts" && node.expression.text === "storeAlertOnce"))) {
           producers.push(name);
           const input = node.arguments[0];
           const keyed = input && ts.isObjectLiteralExpression(input) && input.properties.some((property) =>
@@ -47,9 +49,32 @@ describe("alert body keys (#711)", () => {
       visit(source);
     }
     // #1561: the flagged-search producer moved to storeAlertOnce (inside its grouping lock); its bodyKey is
-    // asserted in search-alert-words-1517.test.ts.
-    expect(producers).toHaveLength(4);
+    // asserted in search-alert-words-1517.test.ts. The silence alert moved there too (one transaction with the
+    // device's status); its bodyKey is required by the type KeyedRaiseAlertInput and asserted in device-silence.test.ts.
+    // Mutant: remove bodyKey from the geofence call or stop recognizing its transactional writer.
+    expect(producers).toHaveLength(3);
+    expect(producers).toContain("routes/location.ts");
     expect(missing).toEqual([]);
+  });
+
+  it("keeps literal and alert-derived visible text out of every parent push builder (#410/#1148)", () => {
+    const path = join(srcRoot, "lib/push/notify.ts");
+    const source = ts.createSourceFile(path, readFileSync(path, "utf8"), ts.ScriptTarget.ES2022, true);
+    const offending: string[] = [];
+    const visit = (node: ts.Node): void => {
+      if (ts.isPropertyAssignment(node)) {
+        const name = ts.isIdentifier(node.name) || ts.isStringLiteral(node.name) ? node.name.text : "";
+        if (name === "title" || name === "body") {
+          const line = source.getLineAndCharacterOfPosition(node.getStart(source)).line + 1;
+          offending.push(`lib/push/notify.ts:${line} ${name}`);
+        }
+      }
+      ts.forEachChild(node, visit);
+    };
+    visit(source);
+    // Mutant: add `title: alert.title`, `body: alert.body`, or a literal string to any PushMessage return.
+    // Bundle-owned locKeys remain allowed; provider transport serialization is tested separately.
+    expect(offending).toEqual([]);
   });
 
   it("round-trips bodyKey and bodyParams through the row's JSON metadata with the English fallback", async () => {
@@ -269,6 +294,68 @@ describe("alert body keys (#711)", () => {
     });
 
     expect(alert.metadata).toEqual({ type: "device_restarted" });
+  });
+});
+
+
+describe("alert localization defaults (#1148)", () => {
+  beforeEach(() => {
+    resetPrismaMock();
+    prismaMock.alert.create.mockImplementation(async ({ data }: { data: Record<string, unknown> }) => ({ id: "alert-localized", ...data }));
+  });
+
+  it.each([
+    ["web_threat", {}, "alertBodyWebThreat"],
+    ["app_blocked", {}, "alertBodyAppBlocked"],
+    ["screen_time_exceeded", {}, "alertBodyScreenTimeExceeded"],
+    ["geofence", {}, "alertBodyGeofenceGeneric"],
+    ["sos", {}, "alertBodySos"],
+    ["ai_concern", {}, "alertBodyAiConcern"],
+    ["cyberbullying", {}, "alertBodyCyberbullying"],
+    ["self_harm", {}, "alertBodySelfHarm"],
+    ["grooming", {}, "alertBodyGrooming"],
+    ["tamper", {}, "alertBodyTamper"],
+    ["tamper", { type: "replaced" }, "alertBodyAgentUpdated"],
+    ["tamper", { type: "location_disabled" }, "alertBodyLocationDisabled"],
+    ["tamper", { type: "location_restored" }, "alertBodyLocationRestored"],
+    ["tamper", { type: "accessibility_restored" }, "alertBodyAccessibilityRestored"],
+    ["tamper", { type: "battery_exemption_lost" }, "alertBodyBatteryExemptionLost"],
+    ["tamper", { type: "notifications_off" }, "alertBodyNotificationsOff"],
+    // #2167: these four come from a phone or a computer in English only. Mutant: without their keys the parent reads
+    // the general "OSRA's protection needs attention" sentence.
+    ["tamper", { type: "miui_launch_blocked" }, "alertBodyPhoneBlockedScreen"],
+    ["tamper", { type: "tray_pipe_create_failed" }, "alertBodyComputerPartNotStarted"],
+    ["tamper", { type: "tray_offline_fallback" }, "alertBodyComputerLocked"],
+    ["tamper", { type: "restriction_store_write_failed" }, "alertBodyRestrictionNotSaved"],
+    ["tamper", { type: "parent_pin_count_reset" }, "alertBodyPinPaused"],
+    ["vpn_detected", {}, "alertBodyVpnDetected"],
+    ["install_request", {}, "alertBodyInstallNoName"],
+    ["app_first_used", {}, "alertBodyAppFirstUsedNoName"],
+    ["unknown_contact", {}, "alertBodyUnknownContact"],
+    ["ring", {}, "alertBodyRingGeneric"],
+    ["future_category", {}, "alertBodyGeneric"],
+  ])("adds a Parent-owned bodyKey for an unkeyed %s alert", async (category, metadata, bodyKey) => {
+    await raiseAlertOnce({
+      childId: "child-1", familyId: "fam-1", severity: "warning", category,
+      title: "English compatibility title", body: "English compatibility body", metadata,
+    });
+    const data = prismaMock.alert.create.mock.calls[0][0].data as { metadata?: Record<string, unknown>; body: string };
+    expect(data.metadata?.bodyKey).toBe(bodyKey);
+    expect(data.metadata?.bodyParams).toEqual({});
+    expect(data.body).toBe("English compatibility body");
+  });
+
+  it("derives device-replacement params only from server metadata", async () => {
+    await raiseAlertOnce({
+      childId: "child-1", familyId: "fam-1", severity: "warning", category: "tamper",
+      title: "A device was connected again", body: "English compatibility body",
+      metadata: { type: "device_replaced", replacedModel: "Old phone", newModel: "New phone" },
+    });
+    const data = prismaMock.alert.create.mock.calls[0][0].data as { metadata?: Record<string, unknown> };
+    expect(data.metadata).toMatchObject({
+      bodyKey: "alertBodyDeviceReplaced",
+      bodyParams: { replacedModel: "Old phone", newModel: "New phone" },
+    });
   });
 });
 

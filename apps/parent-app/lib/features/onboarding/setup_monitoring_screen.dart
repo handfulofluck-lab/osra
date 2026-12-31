@@ -1,3 +1,4 @@
+import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -6,8 +7,12 @@ import '../../api/models.dart';
 import '../../api/permission_errors.dart';
 import '../../l10n/l10n.dart';
 import '../../widgets/error_retry_view.dart';
+import '../../widgets/fitting_text.dart';
+import '../../widgets/unsaved_child_notice.dart';
 import '../../providers/auth_provider.dart';
+import '../../providers/child_visit.dart';
 import '../../providers/family_provider.dart';
+import '../../providers/locale_provider.dart' show isRtlLanguageCode;
 import '../../providers/onboarding_provider.dart';
 import '../../theme/app_tokens.dart';
 import '../rules/app_picker.dart' show AppIconBadge;
@@ -33,7 +38,8 @@ class SetupMonitoringScreen extends ConsumerStatefulWidget {
       _SetupMonitoringScreenState();
 }
 
-class _SetupMonitoringScreenState extends ConsumerState<SetupMonitoringScreen> {
+class _SetupMonitoringScreenState extends ConsumerState<SetupMonitoringScreen>
+    with ChildVisitGuard {
   final Set<String> _selected = <String>{};
   final Set<String> _userTouched = <String>{};
   String? _initializedForChildId;
@@ -41,6 +47,26 @@ class _SetupMonitoringScreenState extends ConsumerState<SetupMonitoringScreen> {
   bool _preInventoryRulesApplied = false;
   bool _xChoiceInitialized = false;
   bool _saving = false;
+  String? _visitChildId;
+  bool _hasVisitChild = false;
+
+  void _syncChildVisit(String? childId) {
+    if (_hasVisitChild && _visitChildId == childId) return;
+    final changedChild = _hasVisitChild;
+    _hasVisitChild = true;
+    _visitChildId = childId;
+    if (!changedChild) return;
+    _saving = false;
+    beginChildVisit();
+  }
+
+  bool _isCurrentSave(ChildVisit visit) =>
+      isCurrentVisit(visit) && _resolveChildId(watch: false) == visit.childId;
+
+  void _retryFinish(ChildVisit visit) {
+    if (_saving || !_isCurrentSave(visit)) return;
+    _finish();
+  }
 
   bool _hasInventory(InstalledAppsReport report) =>
       report.reportedAt != null || report.apps.isNotEmpty;
@@ -65,6 +91,10 @@ class _SetupMonitoringScreenState extends ConsumerState<SetupMonitoringScreen> {
 
   void _applyInstalled(String childId, InstalledAppsReport report) {
     if (_selectionInitialized && _initializedForChildId == childId) return;
+    if (_initializedForChildId != null && _initializedForChildId != childId) {
+      _userTouched.clear();
+      _selected.clear();
+    }
     _selectionInitialized = true;
     _initializedForChildId = childId;
     _preInventoryRulesApplied = false;
@@ -100,24 +130,36 @@ class _SetupMonitoringScreenState extends ConsumerState<SetupMonitoringScreen> {
       return;
     }
     if (_xChoiceInitialized) return;
+    if (ruleSet.socialMonitoringOrigin == 'seeded') return;
+    if (ruleSet.socialMonitoringOrigin == 'submitted' ||
+        ruleSet.socialMonitoringOrigin == 'unknown') {
+      for (final app in kSocialApps) {
+        if (_userTouched.contains(app.appKey)) continue;
+        if (socialMonitoringEnabled(ruleSet.socialMonitoring, app.appKey)) {
+          _selected.add(app.appKey);
+        } else {
+          _selected.remove(app.appKey);
+        }
+      }
+      _xChoiceInitialized = true;
+      return;
+    }
     if (!ruleSet.socialMonitoring.containsKey('twitter') &&
         !ruleSet.socialMonitoring.containsKey('x')) {
       return;
     }
-    // #1142: the uniform server default is not an explicit parental X choice. Preserve
-    // decision 14 A's installed-app preselection instead of enabling an uninstalled app.
-    // #1470: "uniform" is not "every stored value is true" on its own — a sparse `{twitter: true}` is a
-    // real explicit choice. It must be all-true AND cover a complete catalog: today's 14 keys, or the
-    // 13-key map written before Facebook Lite existed (Kimi's verification of #1474).
-    final storedKeys = ruleSet.socialMonitoring.keys.toSet();
-    final catalogKeys = kSocialApps.map((app) => app.appKey).toSet();
-    final legacyKeys = catalogKeys.difference({'facebook_lite'});
-    final allTrue = ruleSet.socialMonitoring.values.every((value) => value);
-    final coversCatalog = storedKeys.containsAll(catalogKeys);
-    final coversLegacy = storedKeys.containsAll(legacyKeys) && !storedKeys.contains('facebook_lite');
-    final isUniformDefault = allTrue && (coversCatalog || coversLegacy);
-    if (isUniformDefault && !installedSocialAppsByKey(report).containsKey('twitter')) {
-      return;
+    if (ruleSet.socialMonitoringOrigin == null) {
+      // Older API compatibility: retain the previous map-shape heuristic only when provenance is absent.
+      final storedKeys = ruleSet.socialMonitoring.keys.toSet();
+      final catalogKeys = kSocialApps.map((app) => app.appKey).toSet();
+      final legacyKeys = catalogKeys.difference({'facebook_lite'});
+      final allTrue = ruleSet.socialMonitoring.values.every((value) => value);
+      final coversCatalog = storedKeys.containsAll(catalogKeys);
+      final coversLegacy = storedKeys.containsAll(legacyKeys) && !storedKeys.contains('facebook_lite');
+      final isUniformDefault = allTrue && (coversCatalog || coversLegacy);
+      if (isUniformDefault && !installedSocialAppsByKey(report).containsKey('twitter')) {
+        return;
+      }
     }
     _xChoiceInitialized = true;
     if (_userTouched.contains('twitter')) return;
@@ -147,7 +189,7 @@ class _SetupMonitoringScreenState extends ConsumerState<SetupMonitoringScreen> {
       key: ValueKey('setupMonitoring_${app.appKey}'),
       value: selected,
       horizontalTitleGap: AppSpace.sm,
-      title: Text(app.label, maxLines: 1, overflow: TextOverflow.ellipsis),
+      title: WholeWordText(app.label),
       subtitle: Text(app.appKey == 'youtube'
           ? l10n.socialCommentsAndChats
           : selected
@@ -203,13 +245,163 @@ class _SetupMonitoringScreenState extends ConsumerState<SetupMonitoringScreen> {
           ExpansionTile(
             key: const ValueKey('setupMonitoringNotInstalledGroup'),
             title: Text(l10n.socialNotOnChildPhone(
-                context.localeName == 'ar'
+                isRtlLanguageCode(context.localeName)
                     ? '\u{2068}${child?.displayName ?? l10n.unknown}\u{2069}'
                     : child?.displayName ?? l10n.unknown,
                 absent.length)),
             children: [for (final app in absent) _appTile(app, null)],
           ),
       ],
+    );
+  }
+
+  /// #1856 / #1882 (#1882#7700893926, #1903#7701771547): for a real child, require fresh
+  /// (non-loading, non-refreshing, non-error) rules whose returned `childId` strictly equals the
+  /// selected `childId` before disclosing ON/OFF or enabling Continue. Missing, empty, or mismatched
+  /// `childId` values and stale data carried by Riverpod during a refresh never count as fresh.
+  bool _hasFreshRulesForChild(String? childId, AsyncValue<RuleSet>? rules) {
+    if (childId == null) return true;
+    if (rules == null) return false;
+    if (rules.isLoading || rules.isRefreshing || rules.hasError || !rules.hasValue) {
+      return false;
+    }
+    return rules.requireValue.childId == childId;
+  }
+
+  /// Read-only setup disclosure for `socialMonitoring.in_app_search` (#617#7690680184, #1882#7700893926).
+  /// Shown above the social app checkboxes and strictly separate from app selection and the PATCH body.
+  /// Never infers ON while rules are loading, refreshing with stale data, or errored.
+  Widget _inAppSearchDisclosure(String childId, AsyncValue<RuleSet>? rules) {
+    final l10n = context.l10n;
+    final theme = Theme.of(context);
+    final isFresh = _hasFreshRulesForChild(childId, rules);
+
+    if (isFresh) {
+      final searchOn = inAppSearchEnabled(rules!.requireValue.socialMonitoring);
+      return Card(
+        key: const ValueKey('setupMonitoringInAppSearchDisclosure'),
+        child: Padding(
+          padding: const EdgeInsets.all(AppSpace.md),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  const Icon(Icons.search, size: 18),
+                  const SizedBox(width: AppSpace.sm),
+                  Expanded(
+                    child: Text(
+                      l10n.socialInAppSearchTitle,
+                      style: theme.textTheme.titleSmall,
+                    ),
+                  ),
+                  const SizedBox(width: AppSpace.sm),
+                  Text(
+                    searchOn ? l10n.socialChecking : l10n.socialOff,
+                    key: const ValueKey('setupMonitoringInAppSearchState'),
+                    style: theme.textTheme.labelMedium?.copyWith(
+                      color: searchOn
+                          ? context.tokens.primary
+                          : context.tokens.onSurfaceVariant,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: AppSpace.xs),
+              Text(
+                l10n.socialInAppSearchDesc,
+                style: theme.textTheme.bodySmall,
+              ),
+              const SizedBox(height: AppSpace.xs),
+              Text(
+                searchOn
+                    ? l10n.setupMonitoringInAppSearchOnNote
+                    : l10n.setupMonitoringInAppSearchOffNote,
+                key: const ValueKey('setupMonitoringInAppSearchNote'),
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: context.tokens.onSurfaceVariant,
+                ),
+              ),
+            ],
+          ),
+        ),
+      );
+    }
+
+    // Settled non-fresh response: either a transport/HTTP error or a completed payload with a
+    // missing, empty, or mismatched childId (#1903#7701771547). Always route through recoverable Retry.
+    if (rules != null && !rules.isLoading && !rules.isRefreshing) {
+      return Card(
+        key: const ValueKey('setupMonitoringInAppSearchDisclosure'),
+        child: Padding(
+          padding: const EdgeInsets.all(AppSpace.md),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  const Icon(Icons.search, size: 18),
+                  const SizedBox(width: AppSpace.sm),
+                  Expanded(
+                    child: Text(
+                      l10n.socialInAppSearchTitle,
+                      style: theme.textTheme.titleSmall,
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: AppSpace.xs),
+              Text(
+                l10n.setupMonitoringInAppSearchLoadFailed,
+                key: const ValueKey('setupMonitoringInAppSearchError'),
+                style: theme.textTheme.bodySmall,
+              ),
+              const SizedBox(height: AppSpace.xs),
+              Align(
+                alignment: AlignmentDirectional.centerEnd,
+                child: TextButton(
+                  key: const ValueKey('setupMonitoringInAppSearchRetry'),
+                  onPressed: () => ref.invalidate(rulesProvider(childId)),
+                  child: Text(l10n.retry),
+                ),
+              ),
+            ],
+          ),
+        ),
+      );
+    }
+
+    return Card(
+      key: const ValueKey('setupMonitoringInAppSearchDisclosure'),
+      child: Padding(
+        padding: const EdgeInsets.all(AppSpace.md),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                const Icon(Icons.search, size: 18),
+                const SizedBox(width: AppSpace.sm),
+                Expanded(
+                  child: Text(
+                    l10n.socialInAppSearchTitle,
+                    style: theme.textTheme.titleSmall,
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: AppSpace.xs),
+            Text(
+              l10n.setupMonitoringInAppSearchLoading,
+              key: const ValueKey('setupMonitoringInAppSearchLoading'),
+              style: theme.textTheme.bodySmall?.copyWith(
+                color: context.tokens.onSurfaceVariant,
+              ),
+            ),
+          ],
+        ),
+      ),
     );
   }
 
@@ -224,6 +416,17 @@ class _SetupMonitoringScreenState extends ConsumerState<SetupMonitoringScreen> {
     }
     // F1 (#1591): never PATCH an uninitialized empty selection while inventory is loading or errored.
     if (!_selectionInitialized || _initializedForChildId != childId) return;
+    // #1856 / #1882 (#1882#7700893926): never finish before fresh rules for this child have loaded
+    // so the parent cannot bypass the search-setting disclosure.
+    if (!_hasFreshRulesForChild(childId, ref.read(rulesProvider(childId)))) {
+      return;
+    }
+    final selectionVersion = socialMonitoringSelectionVersion(
+      ref.read(rulesProvider(childId)).requireValue,
+    );
+    final visit = visitFor(childId);
+    final refreshSavedRules = savedRulesRefresher(visit);
+    final unsaved = UnsavedChildNotice.of(context, childId: childId, page: 'social');
     setState(() => _saving = true);
     try {
       // **PATCH, and only this screen's key.** A PUT of a locally-built `RuleSet` would replace fields this
@@ -236,49 +439,73 @@ class _SetupMonitoringScreenState extends ConsumerState<SetupMonitoringScreen> {
         'socialMonitoring': {
           for (final a in kSocialApps) a.appKey: _selected.contains(a.appKey)
         },
+        if (selectionVersion != null) 'expectedRulesVersion': selectionVersion,
+        if (selectionVersion != null) 'socialMonitoringSelection': true,
       });
-      ref.invalidate(rulesProvider(childId));
-      ref.invalidate(familyProvider);
+      refreshSavedRules();
+      if (!_isCurrentSave(visit)) return;
       ref.read(onboardingProvider.notifier).monitoringFinished();
-      if (mounted) GoRouter.maybeOf(context)?.go('/setup/done');
+      GoRouter.maybeOf(context)?.go('/setup/done');
     } catch (e) {
-      if (mounted) {
-        showErrorSnackBar(
-          context,
-          friendlyErrorText(l10n, e, () => l10n.saveFailed),
-          onRetry: _finish,
-        );
+      if (!_isCurrentSave(visit)) return unsaved.show();
+      if (e is DioException && e.response?.statusCode == 409) {
+        _preInventoryRulesApplied = false;
+        _xChoiceInitialized = false;
+        ref.invalidate(rulesProvider(childId));
+        try {
+          await ref.read(rulesProvider(childId).future);
+        } catch (_) {
+          // The recoverable error view keeps Continue disabled until a later reload succeeds.
+        }
+        if (!_isCurrentSave(visit)) return unsaved.show();
       }
+      showVisitNotice(showErrorSnackBar(
+        context,
+        saveErrorText(l10n, e),
+        onRetry: () => _retryFinish(visit),
+      ));
     } finally {
-      if (mounted) setState(() => _saving = false);
+      if (_isCurrentSave(visit)) {
+        setState(() => _saving = false);
+      }
     }
+  }
+
+  void _backToPair() {
+    ref.read(onboardingProvider.notifier).backToPairing();
+    GoRouter.maybeOf(context)?.go('/setup/pair');
   }
 
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
     final childId = _resolveChildId(watch: true);
+    _syncChildVisit(childId);
     final inventory =
         childId == null ? null : ref.watch(installedAppsProvider(childId));
     final rules = childId == null ? null : ref.watch(rulesProvider(childId));
+    final hasFreshRules = _hasFreshRulesForChild(childId, rules);
     if (inventory == null) {
       _applyNoChildDefaults();
     } else if (inventory.hasValue) {
       final report = inventory.requireValue;
       _applyInstalled(childId!, report);
-      rules?.whenData((ruleSet) => _applyRules(ruleSet, report));
+      if (hasFreshRules) {
+        rules?.whenData((ruleSet) => _applyRules(ruleSet, report));
+      }
     }
-    final canContinue = !_saving && (inventory == null || inventory.hasValue);
-    return Scaffold(
+    final canContinue =
+        !_saving && (inventory == null || inventory.hasValue) && hasFreshRules;
+    return PopScope(
+      canPop: false,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop && !_saving) _backToPair();
+      },
+      child: Scaffold(
       appBar: AppBar(
         title: Text(l10n.setupMonitoringAppBarTitle),
         leading: BackButton(
-          onPressed: _saving
-              ? null
-              : () {
-                  ref.read(onboardingProvider.notifier).backToPairing();
-                  GoRouter.maybeOf(context)?.go('/setup/pair');
-                },
+          onPressed: _saving ? null : _backToPair,
         ),
       ),
       body: ListView(
@@ -298,6 +525,10 @@ class _SetupMonitoringScreenState extends ConsumerState<SetupMonitoringScreen> {
                   style: Theme.of(context).textTheme.bodySmall),
             ),
           ),
+          if (childId != null) ...[
+            const SizedBox(height: AppSpace.sm),
+            _inAppSearchDisclosure(childId, rules),
+          ],
           const SizedBox(height: AppSpace.sm),
           if (inventory == null)
             _appList(const InstalledAppsReport(), childId)
@@ -329,6 +560,7 @@ class _SetupMonitoringScreenState extends ConsumerState<SetupMonitoringScreen> {
                 : Text(l10n.setupMonitoringContinue),
           ),
         ),
+      ),
       ),
     );
   }

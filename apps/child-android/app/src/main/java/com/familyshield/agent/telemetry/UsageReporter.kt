@@ -21,10 +21,12 @@ import com.familyshield.agent.data.db.FamilyShieldDatabase
 import com.familyshield.agent.data.db.UsageEventEntity
 import com.familyshield.agent.network.ApiService
 import com.familyshield.agent.network.dto.ActivityEventBatchDto
+import com.familyshield.agent.network.dto.AlertDto
 import com.familyshield.agent.capabilities.CapabilityReporter
 import com.familyshield.agent.capabilities.CapabilityUploadPolicy
 import com.familyshield.agent.network.dto.AppUsageDto
 import com.familyshield.agent.network.dto.TelemetryDto
+import com.familyshield.agent.setup.AppInfoSharing
 import dagger.hilt.android.qualifiers.ApplicationContext
 import java.time.LocalDate
 import java.time.ZoneId
@@ -111,6 +113,83 @@ class UsageReporter @Inject constructor(
             if (shouldFlushActiveSession(SystemClock.elapsedRealtime(), lastUploadElapsedMs)) {
                 aggregateAndUpload()
             }
+            // #1066 B: after the accounting, so a slow alert POST cannot delay the upload that the
+            // parent's screen-time view depends on.
+            reportFirstUseIfNeeded(pkg)
+        }
+    }
+
+    /**
+     * #1066 B: the first foreground use of a package the agent has never seen raises one
+     * `app_first_used` alert, once per package for the life of the install.
+     *
+     * The decision is [AppFirstUsedPolicy]; this is the Android edge. The package joins the seen set
+     * only after the POST was accepted, so a failed alert is retried on the next foreground instead of
+     * being lost — the package-keyed dedupe key keeps a retried observation to one server-side row.
+     */
+    private suspend fun reportFirstUseIfNeeded(packageId: String) {
+        if (!settings.appInfoShared()) {
+            // #442: remembered on the phone, so it is not reported as new after a later Agree.
+            if (settings.firstUseSeeded() && packageId !in settings.firstUseSeen()) settings.addFirstUseSeen(packageId)
+            return
+        }
+        val action = AppFirstUsedPolicy.decide(
+            packageId = packageId,
+            selfPackage = context.packageName,
+            seeded = settings.firstUseSeeded(),
+            alreadySeen = packageId in settings.firstUseSeen(),
+            // #1066 (Fable QA 7626097326 / ADR-0021): the seed reads `getInstalledPackages(0)`, which returns
+            // launcher-visible apps, while the foreground stream also sees the permission dialog, the share
+            // sheet, the package installer and OEM overlays. Those have no launcher entry, so they are not an
+            // app the child opened — remember them silently instead of paging the parent with no name to show.
+            launchable = AppFirstUsedPolicy.isLaunchable(
+                runCatching { context.packageManager.getLaunchIntentForPackage(packageId) }.getOrNull(),
+            ),
+        )
+        if (action == AppFirstUsedPolicy.FirstUseAction.REMEMBER_SILENTLY) {
+            // Nothing to post and nothing can fail, so remembering here cannot lose an alert.
+            settings.addFirstUseSeen(packageId)
+            return
+        }
+        if (action != AppFirstUsedPolicy.FirstUseAction.ALERT) return
+        val childId = settings.childId() ?: return
+        // #1066 E blocker (Neon, adcfca98 finding 2): the label, or nothing. PackageManager returns the
+        // package id for an APK with no `android:label`, and a lookup error used to fall back to it — which
+        // defeats the server's NoName sentence and puts a package id in front of the parent. The Bureau's
+        // rule is that `{app}` is the label, never the package id, so an unusable label is dropped here and
+        // the server sends the NoName line instead.
+        val appLabel = AppLabelPolicy.labelOrNull(
+            raw = runCatching {
+                val info = context.packageManager.getApplicationInfo(packageId, 0)
+                context.packageManager.getApplicationLabel(info).toString()
+            }.getOrNull(),
+            packageId = packageId,
+        )
+        runCatching {
+            api.postInternalAlert(
+                AlertDto(
+                    childId = childId,
+                    deviceId = settings.deviceId(),
+                    severity = "info",
+                    category = "app_first_used",
+                    title = "New app used for the first time",
+                    body = if (appLabel != null) {
+                        "$appLabel was opened for the first time on this device"
+                    } else {
+                        "A new app was opened for the first time on this device"
+                    },
+                    metadata = buildMap {
+                        put("packageId", packageId)
+                        if (appLabel != null) put("appName", appLabel)
+                    },
+                    dedupeKey = AppFirstUsedPolicy.dedupeKey(packageId),
+                ),
+            )
+        }.onSuccess {
+            // Only on success: a failed POST must leave the package unseen so the next foreground retries.
+            settings.addFirstUseSeen(packageId)
+        }.onFailure {
+            Log.w(TAG, "first-use alert failed for $packageId")
         }
     }
 
@@ -142,6 +221,7 @@ class UsageReporter @Inject constructor(
 
     /** Aggregates the usage since the last successful run and uploads the delta; no-op without a device id. */
     suspend fun aggregateAndUpload(): Unit = uploadMutex.withLock {
+        if (!settings.isSignAndUploadAllowed()) return@withLock
         val deviceId = settings.deviceId() ?: return@withLock
         val dao = db.usageEventDao()
         val stateDao = db.agentStateDao()
@@ -157,97 +237,250 @@ class UsageReporter @Inject constructor(
             paused = consent.isPaused(),
             resumedAtMs = consent.resumedAtMs(),
         )?.let { restartFrom ->
+            // Complete all idempotent clears BEFORE acknowledging KEY_CONSENT_EPOCH so an
+            // interruption mid-reset leaves the reset due on the next tick instead of allowing
+            // pre-grant state to be consumed.
+            // 1. Atomically clear carry remainders, pending sealed batch, deferred backfill, and
+            //    invalidate any stale UsageStats snapshot (in case a fresh baseline is unavailable).
+            settings.resetUsageStateForConsent()
+            // Issue #267: when UsageStats is available, establish a fresh baseline so the withdrawn
+            // window and morning before the grant are excluded rather than uploaded.
+            usageStatsTotals()?.let { (bucketBegin, totals) -> settings.setUsageStatsSnapshot(bucketBegin, totals) }
+            // 2. Advance Room watermark, discard withdrawn-window rows, and zero unlocks.
             stateDao.set(AgentStateEntity(KEY_WATERMARK, restartFrom))
             dao.deleteOlderThan(restartFrom)
             unlockCounter.set(0)
+            // 3. Acknowledge the consent epoch LAST once every prior state reset has committed.
             stateDao.set(AgentStateEntity(KEY_CONSENT_EPOCH, epoch))
-            // Issue #267: a re-grant establishes a UsageStats baseline instead of adding anything, so the
-            // withdrawn window and the morning before the grant are excluded rather than uploaded — this
-            // replaces the "skip the backfill on a re-grant day" rule from #266.
-            usageStatsTotals()?.let { (bucketBegin, totals) -> settings.setUsageStatsSnapshot(bucketBegin, totals) }
-            // Issue #276: the carry is the tail of the withdrawn window; dropped with its events so the
-            // re-grant cannot upload it as the first minute of the new one (#266's rule).
-            settings.setUsageRemainderMs(emptyMap())
         }
         if (consent.isPaused()) return@withLock // ADR-0008 §3: no telemetry while consent is withdrawn
+        if (!settings.appInfoShared()) {
+            // #442: no Agree, no usage. What was counted is dropped here, and the check-in goes on without it.
+            dropUsageBefore(System.currentTimeMillis())
+            postCheckInWithoutUsage(deviceId)
+            return@withLock
+        }
+        val agreedAt = AppInfoSharing.agreedAtMs(context)
+        if ((stateDao.get(KEY_WATERMARK) ?: 0L) < agreedAt) dropUsageBefore(agreedAt)
         val windowEnd = System.currentTimeMillis()
         val watermark = stateDao.get(KEY_WATERMARK) ?: dao.oldestTimestamp() ?: windowEnd.also {
             stateDao.set(AgentStateEntity(KEY_WATERMARK, it))
         }
-        val events = dao.since(watermark).filter { it.timestamp <= windowEnd }
-
-        val window = computePerAppMinutes(events, windowEnd, ownPackage = context.packageName, carriedMs = settings.usageRemainderMs())
-        val perApp = window.minutes.toMutableMap()
-        val backfillAddedMinutes = backfillFromUsageStats(perApp, window.eventPackages)
-
+        val zoneId = ZoneId.systemDefault()
         val unlocks = unlockCounter.getAndSet(0)
-        // #1442 (Codex #1467): totalMinutes sums raw screen-on duration across all countable packages
-        // before dividing by 60 s (plus any UsageStats backfill delta for non-event apps), keeping
-        // per-app display rounding separate so mixed sub-minute screen switches never round to zero.
-        val total = window.totalMinutes + backfillAddedMinutes
-        // NOTE: anchor the cleanup to max(lastEvent, windowEnd) + 1 so concurrent inserts after windowEnd
-        // survive, and re-insert a continuation anchor at newWatermark when a child app is still open on an
-        // interactive screen (#830 row 5).
-        val newWatermark = maxOf((events.lastOrNull()?.timestamp ?: windowEnd) + 1, windowEnd + 1)
-        // Always POST: even idle, batteryPct is the device heartbeat that keeps
-        // lastSeen/battery fresh for the parent app.
+        var lastEvents: List<UsageEventEntity> = emptyList()
+        var unlocksDelivered = false
+        var stagedBackfillCommit: PendingBackfillCommit? = null
+
+        val coordinator = UsageTelemetryBatchCoordinator(
+            zoneIdProvider = { zoneId },
+            ownPackage = context.packageName,
+            readEvents = { fromMs, endMs ->
+                dao.since(fromMs).filter { it.timestamp < endMs }.also { lastEvents = it }
+            },
+            readPendingBatchJson = { settings.pendingUsageBatchJson() },
+            writePendingBatchJson = { settings.setPendingUsageBatchJson(it) },
+            buildBatchOverride = { events, fromMs, endMs, tz, carried, carriedDay ->
+                stagedBackfillCommit = null
+                val split = splitUsageAcrossMidnight(
+                    events,
+                    windowStartMs = fromMs,
+                    windowEndMs = endMs,
+                    zoneId = tz,
+                    ownPackage = context.packageName,
+                    carriedMs = carried,
+                    carriedRemainderDay = carriedDay,
+                )
+                if (!split.hasMoreWindows) {
+                    val todayDate = java.time.Instant.ofEpochMilli(endMs).atZone(tz).toLocalDate().toString()
+                    val hasTodayEventWindow = split.windows.any { it.childLocalDate == todayDate }
+                    val backfillMap = HashMap<String, Int>()
+                    var snapshotBucket: Long? = null
+                    var snapshotTotals: Map<String, Int>? = null
+                    backfillFromUsageStats(
+                        perApp = backfillMap,
+                        eventPackages = split.eventPackages,
+                        persistSnapshot = false,
+                        onSnapshotReady = { bucket, totals ->
+                            snapshotBucket = bucket
+                            snapshotTotals = totals
+                        },
+                    )
+                    val (storedDeferredDay, storedDeferred) = settings.deferredBackfillState()
+                    val resolved = UsageStatsDelta.resolveDeferredBackfill(
+                        existingDay = storedDeferredDay,
+                        existingDeferred = storedDeferred,
+                        todayLocalDate = todayDate,
+                        freshBackfill = backfillMap,
+                        hasTodayEventWindow = hasTodayEventWindow,
+                        eventPackages = split.eventPackages,
+                    )
+                    stagedBackfillCommit = PendingBackfillCommit(
+                        snapshotBucket = snapshotBucket,
+                        snapshotTotals = snapshotTotals,
+                        deferredDay = resolved.nextDeferredDay,
+                        deferredPerApp = resolved.nextDeferredPerApp,
+                    )
+                    appendTodayBackfill(split, fromMs, endMs, todayDate, resolved.attachedPerApp, resolved.attachedMinutes)
+                } else {
+                    split
+                }
+            },
+            persistBuiltBatch = { _, encodedPendingJson ->
+                val commit = stagedBackfillCommit
+                stagedBackfillCommit = null
+                settings.commitUsageBatchTransition(
+                    pendingBatchJson = encodedPendingJson,
+                    snapshotBucket = commit?.snapshotBucket,
+                    snapshotTotals = commit?.snapshotTotals,
+                    deferredDay = commit?.deferredDay,
+                    deferredPerApp = commit?.deferredPerApp,
+                )
+            },
+            postBatch = { batch, currentChildLocalDate ->
+                val grant = currentLocationGrant()
+                // Issue #475: the applied rules version rides every telemetry upload, beside the grant report.
+                val appliedRules = settings.appliedRulesVersion()
+                val report = capabilities.report()
+                val legacyAppUsage = batch.legacyAppUsage
+                    .filter { dto ->
+                        val pkg = dto.packageId
+                        dto.minutes > 0 &&
+                            pkg != com.familyshield.agent.enforcement.EssentialPackages.SCREEN_ON_HOME_BUCKET &&
+                            pkg != TOTAL_USAGE_REMAINDER_KEY
+                    }
+                // Always POST: even idle, batteryPct is the device heartbeat that keeps lastSeen/battery fresh.
+                // #1729 Q3: send BOTH usageWindows and legacy top-level fields so older APIs keep working
+                // while upgraded APIs ingest exclusively from usageWindows when non-empty.
+                api.postTelemetry(
+                    deviceId,
+                    TelemetryDto(
+                        appUsage = legacyAppUsage,
+                        totalMinutes = batch.legacyTotalMinutes,
+                        unlockCount = if (unlocksDelivered) 0 else unlocks,
+                        batteryPct = currentBatteryPct(),
+                        locationGrant = grant,
+                        appliedRulesVersion = appliedRules,
+                        capabilities = report,
+                        bootedAt = BootClock.bootedAtIsoNow(),
+                        bootCount = BootClock.bootCountNow(context),
+                        childLocalDate = currentChildLocalDate,
+                        usageWindows = batch.windows.takeIf { it.isNotEmpty() },
+                        appInfoShared = true,
+                    ),
+                )
+                Log.i(
+                    TAG,
+                    UsageUploadLogFormatter.format(
+                        uploadedAt = java.time.Instant.now(),
+                        childLocalDate = currentChildLocalDate,
+                        eventMinutes = batch.eventTotalMinutes,
+                        backfillMinutes = batch.backfillMinutes,
+                        uploadedTotalMinutes = batch.legacyTotalMinutes,
+                        handsetCounterMinutes = rules.totalMinutesUsedToday(),
+                        windowCount = batch.windows.size,
+                    ),
+                )
+                unlocksDelivered = true
+                lastUploadElapsedMs = SystemClock.elapsedRealtime()
+                // Issue #221: the periodic upload also counts as a report, so the expedited path does not
+                // re-send the same value on the next resume.
+                settings.recordReportedLocationGrant(grant)
+                // #535 review (point 5): and so does the capability report — otherwise a change this upload just
+                // carried is uploaded a second time by the next resume.
+                recordCapabilities(report)
+                // Karim 23 Nov: the periodic upload carried the applied version, so an immediate report of the
+                // same version is not needed.
+                appliedRules?.let { settings.recordReportedAppliedRulesVersion(it) }
+            },
+            onBatchCommitted = { batch ->
+                // NOTE: watermark moves only on 2xx success...
+                dao.deleteOlderThan(batch.batchEndMs)
+                if (batch.hasMoreWindows) {
+                    batch.continuationPkgAtBatchEnd?.let { pkg ->
+                        if (dao.since(batch.batchEndMs).none { it.timestamp == batch.batchEndMs }) {
+                            dao.insert(UsageEventEntity(packageId = pkg, timestamp = batch.batchEndMs))
+                        }
+                    }
+                } else if (dao.since(batch.batchEndMs).isEmpty()) {
+                    continuationPackage(
+                        events = lastEvents,
+                        ownPackage = context.packageName,
+                        activeForegroundPkg = activeForegroundPkg,
+                        screenInteractive = isScreenInteractive(),
+                        consentPaused = consent.isPaused(),
+                    )?.let { pkg ->
+                        dao.insert(UsageEventEntity(packageId = pkg, timestamp = batch.batchEndMs))
+                    }
+                }
+                stateDao.set(AgentStateEntity(KEY_WATERMARK, batch.batchEndMs))
+                // Issue #276 / #1442 / #1729: sub-minute remainders move with the watermark and carry their day
+                // so a local midnight boundary resets carried sub-minute remainders cleanly.
+                settings.setUsageRemainderMs(batch.finalRemainderMap, batch.finalRemainderDay)
+            },
+        )
+
+        try {
+            coordinator.flush(
+                windowStartMs = watermark,
+                nowMs = windowEnd,
+                carriedMs = settings.usageRemainderMs(),
+                carriedRemainderDay = settings.usageRemainderDay(),
+            )
+        } catch (e: CancellationException) {
+            if (!unlocksDelivered) {
+                unlockCounter.addAndGet(unlocks) // ...and the unlock counter is restored on failure
+            }
+            throw e // NOTE: never swallow coroutine cancellation
+        } catch (e: Exception) {
+            if (!unlocksDelivered) {
+                unlockCounter.addAndGet(unlocks) // re-count on the next cycle
+            }
+        }
+    }
+
+    /** #442: forgets usage from before [startMs], with every carry that could bring it back into a later upload. */
+    private suspend fun dropUsageBefore(startMs: Long) {
+        db.agentStateDao().set(AgentStateEntity(KEY_WATERMARK, startMs))
+        db.usageEventDao().deleteOlderThan(startMs)
+        unlockCounter.set(0)
+        // Android gave no answer: without a snapshot the next upload only records one and adds nothing. The old one
+        // would credit the minutes since the last check-in, which are from before [startMs].
+        val totals = usageStatsTotals()
+        if (totals == null) settings.clearUsageStatsSnapshot() else settings.setUsageStatsSnapshot(totals.first, totals.second)
+        settings.setUsageRemainderMs(emptyMap(), null)
+        settings.setPendingUsageBatchJson(null)
+    }
+
+    /** #442: the regular check-in (battery, permissions, rules version) while app information is switched off. */
+    private suspend fun postCheckInWithoutUsage(deviceId: String) {
         try {
             val grant = currentLocationGrant()
-            // Issue #475: the applied rules version rides every telemetry upload, beside the grant report.
-            val appliedRules = settings.appliedRulesVersion()
+            val applied = settings.appliedRulesVersion()
             val report = capabilities.report()
             api.postTelemetry(
                 deviceId,
                 TelemetryDto(
-                    appUsage = perApp
-                        .filter { (pkg, mins) ->
-                            mins > 0 &&
-                                pkg != com.familyshield.agent.enforcement.EssentialPackages.SCREEN_ON_HOME_BUCKET &&
-                                pkg != TOTAL_USAGE_REMAINDER_KEY
-                        }
-                        .map { (packageId, minutes) -> AppUsageDto(packageId, minutes) },
-                    totalMinutes = total,
-                    unlockCount = unlocks,
+                    appUsage = emptyList(),
+                    totalMinutes = 0,
+                    unlockCount = 0,
                     batteryPct = currentBatteryPct(),
                     locationGrant = grant,
-                    appliedRulesVersion = appliedRules,
+                    appliedRulesVersion = applied,
                     capabilities = report,
                     bootedAt = BootClock.bootedAtIsoNow(),
                     bootCount = BootClock.bootCountNow(context),
+                    appInfoShared = false,
                 ),
             )
             lastUploadElapsedMs = SystemClock.elapsedRealtime()
-            // Issue #221: the periodic upload also counts as a report, so the expedited path does not
-            // re-send the same value on the next resume.
             settings.recordReportedLocationGrant(grant)
-            // #535 review (point 5): and so does the capability report — otherwise a change this upload just
-            // carried is uploaded a second time by the next resume.
             recordCapabilities(report)
-            // Karim 23 Nov: the periodic upload carried the applied version, so an immediate report of the
-            // same version is not needed.
-            appliedRules?.let { settings.recordReportedAppliedRulesVersion(it) }
-            // NOTE: watermark moves only on success...
-            dao.deleteOlderThan(newWatermark)
-            if (dao.since(newWatermark).isEmpty()) {
-                continuationPackage(
-                    events = events,
-                    ownPackage = context.packageName,
-                    activeForegroundPkg = activeForegroundPkg,
-                    screenInteractive = isScreenInteractive(),
-                    consentPaused = consent.isPaused(),
-                )?.let { pkg ->
-                    dao.insert(UsageEventEntity(packageId = pkg, timestamp = newWatermark))
-                }
-            }
-            stateDao.set(AgentStateEntity(KEY_WATERMARK, newWatermark))
-            // Issue #276 / #1442: the sub-minute remainders (per-app + combined total) move in the same
-            // success step as the watermark, so a failed POST recomputes cleanly — neither lost nor doubled.
-            settings.setUsageRemainderMs(window.persistedRemainderMap())
+            applied?.let { settings.recordReportedAppliedRulesVersion(it) }
         } catch (e: CancellationException) {
-            unlockCounter.addAndGet(unlocks) // ...and the unlock counter is restored on failure
             throw e // NOTE: never swallow coroutine cancellation
         } catch (e: Exception) {
-            unlockCounter.addAndGet(unlocks) // re-count on the next cycle
+            Log.w(TAG, "check-in without usage failed", e)
         }
     }
 
@@ -266,10 +499,11 @@ class UsageReporter @Inject constructor(
         // posting the foreground app every 60 s, the server answered 428, and the stack was logged
         // once a minute. ADR-0008 decision 3 pauses collection, not just enforcement.
         if (consent.isPaused()) return
+        if (!settings.appInfoShared()) return // #442: it names the open app and today's minutes
         val event = liveActivityPayload(
             rules.minutesSnapshot(),
             if (screenOn) currentForeground() else null,
-            totalMinutesOverride = rules.totalMinutesUsedToday(),
+            totalMinutesOverride = AppInfoSharing.liveMinutes(context, rules.totalMinutesUsedToday()),
         )
         val liveEvent = event.copy(payload = event.payload + ("live" to true))
         try {
@@ -312,7 +546,7 @@ class UsageReporter @Inject constructor(
     fun recordOwnHome(ts: Long) {
         if (!ScreenOnUsagePolicy.shouldCountOwnWindow(
                 className = ScreenOnUsagePolicy.CHILD_HOME_CLASS,
-                paired = settings.isPairedSync(),
+                paired = settings.isManagedWhenAlreadyActiveSync(),
                 screenInteractive = isScreenInteractive(),
                 keyguardLocked = isKeyguardLocked(),
             )
@@ -340,7 +574,7 @@ class UsageReporter @Inject constructor(
      */
     fun recordOwnScreen(ts: Long) {
         val count = ScreenOnUsagePolicy.shouldCountOwnScreen(
-            paired = settings.isPairedSync(),
+            paired = settings.isManagedWhenAlreadyActiveSync(),
             screenInteractive = isScreenInteractive(),
             keyguardLocked = isKeyguardLocked(),
             freeScreenVisible = EnforcementScreenTracker.isFreeScreenVisible(),
@@ -407,14 +641,42 @@ class UsageReporter @Inject constructor(
      * A resume with nothing changed costs nothing: the fingerprint of the report is compared with the one the
      * server last accepted, and only a difference uploads. The fingerprint is recorded after a successful POST
      * for the same reason the location grant is: a failed request must be retried, not remembered as covered.
+     *
+     * #1108: an unchanged report is sent again only when the last accepted one is about to be too old for the server
+     * to act on ([CapabilityUploadPolicy.REFRESH_AFTER_MS]).
      */
     suspend fun reportCapabilitiesIfChanged() {
+        if (!settings.isSignAndUploadAllowed()) return
         val deviceId = settings.deviceId() ?: return
         if (consent.isPaused()) return // ADR-0008 §3: no telemetry while consent is withdrawn
         val report = capabilities.report() ?: return
         val fingerprint = CapabilityUploadPolicy.fingerprint(report)
-        if (settings.reportedCapabilities() == fingerprint) return
-        try {
+        if (!CapabilityUploadPolicy.shouldUploadOnResume(
+                fingerprint = fingerprint,
+                lastFingerprint = settings.reportedCapabilities(),
+                lastAcceptedAtMs = settings.reportedCapabilitiesAtMs(),
+                nowMs = System.currentTimeMillis(),
+            )
+        ) {
+            return
+        }
+        postCapabilities(deviceId, report)
+    }
+
+    /**
+     * ADR-0098: the same report, sent also when nothing changed since the last one. The server leaves Device admin out for
+     * 10 minutes while a parent sets the battery, and looks at it again only when a report arrives. False means: try again.
+     */
+    suspend fun reportCapabilities(): Boolean {
+        if (!settings.isSignAndUploadAllowed()) return true
+        val deviceId = settings.deviceId() ?: return true
+        if (consent.isPaused()) return true
+        return postCapabilities(deviceId, capabilities.report() ?: return true)
+    }
+
+    private suspend fun postCapabilities(deviceId: String, report: Map<String, Any?>): Boolean {
+        val fingerprint = CapabilityUploadPolicy.fingerprint(report)
+        return try {
             api.postTelemetry(
                 deviceId,
                 TelemetryDto(
@@ -427,14 +689,17 @@ class UsageReporter @Inject constructor(
                     capabilities = report,
                     bootedAt = BootClock.bootedAtIsoNow(),
                     bootCount = BootClock.bootCountNow(context),
+                    appInfoShared = settings.appInfoShared(),
                 ),
             )
             settings.recordReportedCapabilities(fingerprint)
+            true
         } catch (e: CancellationException) {
             throw e // NOTE: never swallow coroutine cancellation
         } catch (e: Exception) {
             // Left unrecorded on purpose: the next resume retries with the same report.
             Log.w(TAG, "capability report failed", e)
+            false
         }
     }
 
@@ -445,6 +710,7 @@ class UsageReporter @Inject constructor(
      * periodic upload, which carries the version too.
      */
     suspend fun reportAppliedRulesIfChanged() {
+        if (!settings.isSignAndUploadAllowed()) return
         val deviceId = settings.deviceId() ?: return
         if (consent.isPaused()) return // ADR-0008 §3: no telemetry while consent is withdrawn
         val applied = settings.appliedRulesVersion()
@@ -463,6 +729,7 @@ class UsageReporter @Inject constructor(
                     capabilities = report,
                     bootedAt = BootClock.bootedAtIsoNow(),
                     bootCount = BootClock.bootCountNow(context),
+                    appInfoShared = settings.appInfoShared(),
                 ),
             )
             settings.recordReportedAppliedRulesVersion(applied!!)
@@ -484,6 +751,7 @@ class UsageReporter @Inject constructor(
      * resume and from the location-permission callbacks.
      */
     suspend fun reportLocationGrantIfChanged() {
+        if (!settings.isSignAndUploadAllowed()) return
         val deviceId = settings.deviceId() ?: return
         if (consent.isPaused()) return // ADR-0008 §3: no telemetry while consent is withdrawn
         val reporter = LocationGrantReporter(
@@ -503,6 +771,7 @@ class UsageReporter @Inject constructor(
                         capabilities = report,
                         bootedAt = BootClock.bootedAtIsoNow(),
                         bootCount = BootClock.bootCountNow(context),
+                        appInfoShared = settings.appInfoShared(),
                     ),
                 )
                 recordCapabilities(report)
@@ -579,7 +848,19 @@ class UsageReporter @Inject constructor(
      * last snapshot, and every package's total is recorded so a later window without it adds only its
      * increase. A total below the snapshot means the day rolled over, and the whole total is new.
      */
-    private suspend fun backfillFromUsageStats(perApp: MutableMap<String, Int>, eventPackages: Set<String> = emptySet()): Int {
+    private data class PendingBackfillCommit(
+        val snapshotBucket: Long?,
+        val snapshotTotals: Map<String, Int>?,
+        val deferredDay: String?,
+        val deferredPerApp: Map<String, Int>,
+    )
+
+    private suspend fun backfillFromUsageStats(
+        perApp: MutableMap<String, Int>,
+        eventPackages: Set<String> = emptySet(),
+        persistSnapshot: Boolean = true,
+        onSnapshotReady: ((Long, Map<String, Int>) -> Unit)? = null,
+    ): Int {
         val (bucketBegin, totals) = usageStatsTotals() ?: return 0
         val (storedBucket, lastSeen) = settings.usageStatsSnapshot()
         val hasSnapshot = storedBucket != null
@@ -610,7 +891,10 @@ class UsageReporter @Inject constructor(
         // Recorded for every package, including those the events covered: a later window without one of
         // them must add only what Android saw after this upload. With no snapshot this is the baseline
         // and nothing was added, which is #229's rule for the first upload after a pairing.
-        settings.setUsageStatsSnapshot(bucketBegin, totals)
+        onSnapshotReady?.invoke(bucketBegin, totals)
+        if (persistSnapshot) {
+            settings.setUsageStatsSnapshot(bucketBegin, totals)
+        }
         return addedMinutes
     }
 

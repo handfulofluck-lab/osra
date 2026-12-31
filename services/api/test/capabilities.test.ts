@@ -194,3 +194,59 @@ describe("decision 3 + A1 — when a command is refused instead of queued", () =
     expect(commandRefusal({ capabilities: null, capabilitiesReportedAt: null }, "lock", NOW)).toBeNull();
   });
 });
+
+describe("OSRA's own notifications", () => {
+  const since = "2026-11-01T09:00:00.000Z";
+  const at = new Date(NOW - 30_000);
+
+  it("accepts both editions and shows the start time only while they are missing", () => {
+    for (const flavour of ["full", "play"]) {
+      const client = { app: "child-android", version: "0.2.0", build: 2, flavour };
+      const off = report({ client, grants: { notifications: "missing" }, notificationsOffSince: since });
+      expect(parseCapabilities(off, "android").ok, flavour).toBe(true);
+      const setup = setupFor({ capabilities: off, capabilitiesReportedAt: at }, NOW);
+      expect(setup.missing).toEqual(["notifications"]);
+      expect(setup.notificationsOffSince).toBe(since);
+
+      const on = report({ client, grants: { notifications: "granted" }, notificationsOffSince: since });
+      expect("notificationsOffSince" in setupFor({ capabilities: on, capabilitiesReportedAt: at }, NOW)).toBe(false);
+    }
+  });
+
+  it("refuses a start time that is not a time, or from another kind of device", () => {
+    expect(CapabilitiesSchema.safeParse(report({ notificationsOffSince: "yesterday" })).success).toBe(false);
+    expect(CapabilitiesSchema.safeParse(report({
+      client: { app: "child-ios", version: "0.2.0", build: 2, flavour: "testflight" },
+      grants: {}, features: {}, notificationsOffSince: since,
+    })).success).toBe(false);
+  });
+});
+
+describe("issue #1236 — separate miui_popup confirmed_unverified grant state", () => {
+  it("accepts miui_popup with confirmed_unverified and surfaces it separately from missing", () => {
+    const r = report({
+      grants: {
+        accessibility: "granted",
+        overlay: "granted",
+        usage_access: "granted",
+        miui_popup: "confirmed_unverified",
+      },
+    });
+    expect(CapabilitiesSchema.safeParse(r).success).toBe(true);
+    const setup = setupFor({ capabilities: r, capabilitiesReportedAt: new Date(NOW - 30_000) }, NOW);
+    expect(setup.missing).toEqual([]);
+    expect(setup.confirmedUnverified).toEqual(["miui_popup"]);
+  });
+
+  it("omits confirmedUnverified when no grant is confirmed_unverified and lists missing miui_popup under missing", () => {
+    const clean = setupFor({ capabilities: report(), capabilitiesReportedAt: new Date(NOW - 30_000) }, NOW);
+    expect("confirmedUnverified" in clean).toBe(false);
+
+    const missingMiui = report({
+      grants: { accessibility: "granted", overlay: "missing", miui_popup: "missing" },
+    });
+    const setupMissing = setupFor({ capabilities: missingMiui, capabilitiesReportedAt: new Date(NOW - 30_000) }, NOW);
+    expect(setupMissing.missing).toEqual(["overlay", "miui_popup"]);
+    expect("confirmedUnverified" in setupMissing).toBe(false);
+  });
+});

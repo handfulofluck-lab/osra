@@ -31,11 +31,24 @@ object VisibleBlockStep {
         isEssential: (String) -> Boolean,
         policy: BlockRaisePolicy,
         nowMs: Long,
+        sosShowing: Boolean = false,
+        elapsedMs: Long = nowMs,
+        windowsReadAgain: Boolean = false,
     ): VisibleBlock? {
         for (pkg in EssentialPackages.blockCandidates(active, snapshot.windows)) {
             val verdict = evaluate(pkg)
             if (verdict.decision == Decision.ALLOW) continue
-            val step = policy.decide(pkg, snapshot.layout, blockedIsActive = pkg == active, nowMs = nowMs)
+            if (sosShowing) {
+                // #1852 (Claude review): while Child SOS is showing, never send Home or raise a
+                // full-screen BlockActivity/backstop over SOS, and never consume the retry budget;
+                // still return the blocked package so enforceVisibleBlocks keeps pipCover over any
+                // floating blocked PiP window.
+                return VisibleBlock(pkg, verdict, BlockRaise.NOTHING)
+            }
+            // #741 AB01: nothing on screen names this app, only the event does ([LateEventRead]).
+            val eventOnly = !windowsReadAgain && pkg == active && snapshot.activePackage == null &&
+                snapshot.windows.none { it.packageName == pkg }
+            val step = policy.decide(pkg, snapshot.layout, blockedIsActive = pkg == active, nowMs = nowMs, elapsedMs = elapsedMs, eventOnly = eventOnly)
             val homeIsSafe = active == null || active == pkg || !isEssential(active)
             return VisibleBlock(pkg, verdict, if (homeIsSafe) step else step.copy(goHome = false))
         }

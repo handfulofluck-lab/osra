@@ -19,6 +19,11 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'fake_api_client.dart';
 
+const _sameAccountRestore = <String, Object>{
+  'server_url': 'http://testserver',
+  'parent_last_session_identity_v1': 'http://testserver|par-1|fam-1',
+};
+
 class _FakePlatform extends NotificationPermissionPlatform {
   _FakePlatform({this.enabled = false, this.requestResult = true});
 
@@ -157,7 +162,7 @@ void main() {
         });
 
         FlutterSecureStorage.setMockInitialValues({'jwt': 'jwt-token'});
-        SharedPreferences.setMockInitialValues({kOnboardingCompleteKey: true});
+        SharedPreferences.setMockInitialValues({..._sameAccountRestore, kOnboardingCompleteKey: true});
         final api = FakeApiClient(_routes());
         final platform = _FakePlatform(enabled: false, requestResult: false);
         final source = _FakeSource();
@@ -211,7 +216,7 @@ void main() {
         (PushPermission.granted, null),
       ]) {
         FlutterSecureStorage.setMockInitialValues({'jwt': 'jwt-token'});
-        SharedPreferences.setMockInitialValues({kOnboardingCompleteKey: true});
+        SharedPreferences.setMockInitialValues({..._sameAccountRestore, kOnboardingCompleteKey: true});
         final api = FakeApiClient(_routes());
         final platform = _FakePlatform(enabled: true, requestResult: true);
         final source = _FakeSource()
@@ -246,6 +251,7 @@ void main() {
       ]) {
         FlutterSecureStorage.setMockInitialValues({'jwt': 'jwt-token'});
         SharedPreferences.setMockInitialValues({
+          ..._sameAccountRestore,
           kOnboardingCompleteKey: true,
           kPushPermissionPromptedKey: true,
         });
@@ -285,6 +291,7 @@ void main() {
         ]) {
           FlutterSecureStorage.setMockInitialValues({'jwt': 'jwt-token'});
           SharedPreferences.setMockInitialValues({
+            ..._sameAccountRestore,
             kOnboardingCompleteKey: true,
             kPushPermissionPromptedKey: true,
           });
@@ -399,7 +406,7 @@ void main() {
     '#1173 holds permission prompt while email verification is pending, then prompts once verified',
     () async {
       FlutterSecureStorage.setMockInitialValues({});
-      SharedPreferences.setMockInitialValues({kOnboardingCompleteKey: true});
+      SharedPreferences.setMockInitialValues({..._sameAccountRestore, kOnboardingCompleteKey: true});
       var verified = false;
       final api = FakeApiClient({
         ..._routes(),
@@ -447,7 +454,7 @@ void main() {
     '#1173 interrupted OS prompt (null result) does not burn prompted flag; next evaluation prompts once',
     () async {
       FlutterSecureStorage.setMockInitialValues({});
-      SharedPreferences.setMockInitialValues({kOnboardingCompleteKey: true});
+      SharedPreferences.setMockInitialValues({..._sameAccountRestore, kOnboardingCompleteKey: true});
       final api = FakeApiClient(_routes());
       final platform = _FakePlatform(enabled: false, requestResult: null);
       final source = _FakeSource();

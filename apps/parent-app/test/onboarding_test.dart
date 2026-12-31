@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -5,27 +6,35 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:go_router/go_router.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:familyshield_parent/app.dart';
+import 'package:familyshield_parent/core/session_scope.dart';
 import 'package:familyshield_parent/features/auth/login_screen.dart';
 import 'package:familyshield_parent/features/dashboard/dashboard_screen.dart';
 import 'package:familyshield_parent/features/onboarding/setup_child_screen.dart';
 import 'package:familyshield_parent/features/onboarding/setup_done_screen.dart';
 import 'package:familyshield_parent/features/onboarding/setup_monitoring_screen.dart';
+import 'package:familyshield_parent/api/session_token_store.dart';
+import 'package:familyshield_parent/features/onboarding/setup_routine_screen.dart';
 import 'package:familyshield_parent/features/onboarding/setup_pair_screen.dart';
 import 'package:familyshield_parent/features/onboarding/welcome_screen.dart';
 import 'package:familyshield_parent/features/pairing/pair_qr_screen.dart';
 import 'package:familyshield_parent/providers/auth_provider.dart';
 import 'package:familyshield_parent/providers/onboarding_provider.dart';
 import 'package:familyshield_parent/providers/server_provider.dart';
+import 'package:familyshield_parent/push/push_registration.dart';
 
+import 'birth_date_picker.dart';
 import 'fake_api_client.dart';
 import 'social_app_fixtures.dart';
 import 'test_app.dart';
 
 void main() {
+  installNoopLocalNotifications();
   TestWidgetsFlutterBinding.ensureInitialized();
+  late GoRouter router;
 
   setUp(() {
     FlutterSecureStorage.setMockInitialValues({});
@@ -45,7 +54,7 @@ void main() {
         'id': id,
         'familyId': 'fam-1',
         'displayName': name,
-        'birthYear': 2014,
+        'birthDate': '2014-06-15',
         'screenTimeTodayMinutes': 0,
       };
 
@@ -122,14 +131,33 @@ void main() {
     for (var i = 0; i < frames; i++) {
       await tester.pump(const Duration(milliseconds: 50));
     }
+    if (find.byType(FamilyShieldApp).evaluate().isNotEmpty) {
+      router = ProviderScope.containerOf(
+              tester.element(find.byType(FamilyShieldApp)))
+          .read(routerProvider);
+    }
+  }
+
+  Future<void> restoreMarkedSession() async {
+    FlutterSecureStorage.setMockInitialValues({'jwt': 'jwt-token'});
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString('server_url', 'http://testserver');
+    await prefs.setString(
+        'parent_last_session_identity_v1', 'http://testserver|par-1|fam-1');
   }
 
   Future<void> pumpApp(WidgetTester tester, FakeApiClient api) async {
-    await tester.pumpWidget(ProviderScope(
-      overrides: [apiClientProvider.overrideWithValue(api)],
+    await tester.pumpWidget(SessionScope(
+      controller: SessionScopeController(tokenStore: api.sessionTokenStore),
+      overrides: [
+        apiClientProvider.overrideWithValue(api),
+        pushTokenSourceProvider.overrideWithValue(const UnavailablePushTokenSource()),
+      ],
       child: const FamilyShieldApp(),
     ));
     await flush(tester);
+    router = ProviderScope.containerOf(tester.element(find.byType(FamilyShieldApp)))
+        .read(routerProvider);
   }
 
   /// The pairing screen owns a 1 s countdown, so `pumpAndSettle` cannot be
@@ -234,7 +262,7 @@ void main() {
     testWidgets('a completed setup with a stored session opens the dashboard',
         (tester) async {
       SharedPreferences.setMockInitialValues({kOnboardingCompleteKey: true});
-      FlutterSecureStorage.setMockInitialValues({'jwt': 'jwt-token'});
+      await restoreMarkedSession();
       final api = FakeApiClient(onboardingRoutes(
         children: [childJson('child-1', 'Alex')],
         devices: [deviceJson('dev-1', 'child-1')],
@@ -244,6 +272,8 @@ void main() {
 
       expect(find.byType(DashboardScreen), findsOneWidget);
       expect(currentPath(), '/');
+      await flush(tester);
+      await unmount(tester);
     });
   });
 
@@ -276,7 +306,7 @@ void main() {
         kOnboardingChildIdKey: 'child-1',
         kServerUrlKey: 'http://testserver',
       });
-      FlutterSecureStorage.setMockInitialValues({'jwt': 'jwt-token'});
+      await restoreMarkedSession();
       final api = FakeApiClient(onboardingRoutes(
         children: [childJson('child-1', 'Alex')],
         devices: [],
@@ -300,7 +330,7 @@ void main() {
         kOnboardingCompleteKey: false,
         kOnboardingStepKey: 'add_child',
       });
-      FlutterSecureStorage.setMockInitialValues({'jwt': 'jwt-token'});
+      await restoreMarkedSession();
       final api = FakeApiClient(onboardingRoutes(children: [], devices: []));
       await pumpApp(tester, api);
       await tester.pumpAndSettle();
@@ -308,6 +338,49 @@ void main() {
       expect(currentPath(), '/setup/child');
       expect(find.byType(SetupChildScreen), findsOneWidget);
       expect(find.byKey(const ValueKey('onboardingChildName')), findsOneWidget);
+    });
+
+    testWidgets('#1290: continuing with a child that already existed goes straight to pairing and sends no rules',
+        (tester) async {
+      // Codex on #1672: the wizard must not change an existing child's rules (Bureau rule 4).
+      SharedPreferences.setMockInitialValues({
+        kOnboardingCompleteKey: false,
+        kOnboardingStepKey: 'add_child',
+        kServerUrlKey: 'http://testserver',
+      });
+      await restoreMarkedSession();
+      final api = FakeApiClient(onboardingRoutes(children: [childJson('child-1', 'Alex')], devices: []));
+      await pumpApp(tester, api);
+      await flush(tester);
+      final go = find.byKey(const ValueKey('onboardingExistingContinue'));
+      await waitFor(tester, go);
+      await scrollTo(tester, go);
+      await tester.tap(go);
+      await flush(tester);
+      await waitFor(tester, find.byType(SetupPairScreen));
+      expect(currentPath(), '/setup/pair');
+      expect(api.calls('PATCH', '/v1/rules/child-1'), isEmpty);
+      await unmount(tester);
+    });
+
+    testWidgets('#1290: a child created here whose routine step was left unfinished returns to it', (tester) async {
+      SharedPreferences.setMockInitialValues({
+        kOnboardingCompleteKey: false,
+        kOnboardingStepKey: 'add_child',
+        kServerUrlKey: 'http://testserver',
+        'setup_routine_owed:child-1': true,
+      });
+      await restoreMarkedSession();
+      final api = FakeApiClient(onboardingRoutes(children: [childJson('child-1', 'Alex')], devices: []));
+      await pumpApp(tester, api);
+      await flush(tester);
+      final go = find.byKey(const ValueKey('onboardingExistingContinue'));
+      await waitFor(tester, go);
+      await scrollTo(tester, go);
+      await tester.tap(go);
+      await flush(tester);
+      await waitFor(tester, find.byKey(const ValueKey('setupRoutineContinue')));
+      expect(currentPath(), '/setup/routine');
     });
 
     testWidgets(
@@ -319,7 +392,7 @@ void main() {
         kOnboardingChildIdKey: 'child-1',
         kServerUrlKey: 'http://testserver',
       });
-      FlutterSecureStorage.setMockInitialValues({'jwt': 'jwt-token'});
+      await restoreMarkedSession();
       final api = FakeApiClient({
         ...onboardingRoutes(
           children: [childJson('child-1', 'Alex')],
@@ -397,7 +470,7 @@ void main() {
       kOnboardingStepKey: 'pair',
       kOnboardingChildIdKey: 'child-1',
     });
-    FlutterSecureStorage.setMockInitialValues({'jwt': 'jwt-token'});
+    await restoreMarkedSession();
     final api = FakeApiClient(onboardingRoutes(
       children: [childJson('child-1', 'Alex')],
       devices: [],
@@ -432,9 +505,64 @@ void main() {
 
     await tester.tap(find.byKey(const ValueKey('finishSetupPairNow')));
     await waitFor(tester, find.byType(PairingQrScreen));
+    // #1290: the route now checks the routine gate first, so the pairing screen mounts a frame later;
+    // let its first request finish before unmounting.
+    await flush(tester);
     expect(find.byType(PairingQrScreen), findsOneWidget);
     // `context.push` keeps the dashboard underneath, so the route stack is
     // asserted by the screen rather than by `currentConfiguration.uri`.
+    await unmount(tester);
+  });
+
+  testWidgets(
+      '#1290: after a failed "nothing on" save, Pair now on the dashboard opens the routine step, not pairing',
+      (tester) async {
+    // Codex on #1672 (7625571834): the dashboard banner pushes the shared `/child/:id/pair` route. A child
+    // still owed the step must not reach the pairing screen through it with the stored daily limit.
+    SharedPreferences.setMockInitialValues({
+      kOnboardingCompleteKey: true,
+      kPairingPendingKey: true,
+      kOnboardingChildIdKey: 'child-1',
+      'setup_routine_owed:child-1': true,
+    });
+    await restoreMarkedSession();
+    var fail = true;
+    final api = FakeApiClient({
+      ...onboardingRoutes(children: [childJson('child-1', 'Alex')], devices: []),
+      'PATCH /v1/rules/child-1': (_) => fail ? const FakeHttpError(500) : {'ok': true},
+    });
+    await pumpApp(tester, api);
+    await flush(tester);
+    await waitFor(tester, find.byKey(const ValueKey('finishSetupPairNow')));
+
+    // The first "nothing on" write fails: the step shows Try again and pairing is not reached.
+    await tester.tap(find.byKey(const ValueKey('finishSetupPairNow')));
+    await waitFor(tester, find.text('Try again'));
+    expect(find.byType(SetupRoutineScreen), findsOneWidget);
+    expect(find.byType(PairingQrScreen), findsNothing);
+
+    // Back, then Pair now again: the same step, still no pairing, the child still owed.
+    await tester.pageBack();
+    await flush(tester);
+    expect(find.byType(SetupRoutineScreen), findsNothing);
+    expect(find.byType(PairingQrScreen), findsNothing);
+    await tester.tap(find.byKey(const ValueKey('finishSetupPairNow')));
+    await waitFor(tester, find.text('Try again'));
+    expect(find.byType(PairingQrScreen), findsNothing);
+    final prefs = await SharedPreferences.getInstance();
+    expect(prefs.getBool('setup_routine_owed:child-1'), isTrue);
+
+    // The write goes through and the parent confirms: pairing opens.
+    fail = false;
+    await tester.tap(find.text('Try again'));
+    await waitFor(tester, find.byKey(const ValueKey('setupRoutineContinue')));
+    final cont = find.byKey(const ValueKey('setupRoutineContinue'));
+    await scrollTo(tester, cont);
+    await tester.tap(cont);
+    await waitFor(tester, find.byType(PairingQrScreen));
+    await flush(tester);
+    expect(find.byType(SetupRoutineScreen), findsNothing);
+    expect(prefs.getBool('setup_routine_owed:child-1'), isNull);
     await unmount(tester);
   });
 
@@ -457,8 +585,7 @@ void main() {
 
     await tester.enterText(
         find.byKey(const ValueKey('onboardingChildName')), 'Alex');
-    await tester.enterText(
-        find.byKey(const ValueKey('onboardingBirthYear')), '2014');
+    await pickBirthDate(tester, const ValueKey('onboardingBirthDate'), DateTime(2014, 6, 15));
     // F2 (#1305): the guardian checkbox is the attestation; the wizard cannot post without it.
     await tester.ensureVisible(find.byType(CheckboxListTile).first);
     await tester.tap(find.byType(CheckboxListTile).first);
@@ -479,6 +606,13 @@ void main() {
     await tester.ensureVisible(add);
     await tester.pumpAndSettle();
     await tester.tap(add);
+    await flush(tester);
+
+    // #1290: the parent confirms the daily routine before pairing.
+    await waitFor(tester, find.byKey(const ValueKey('setupRoutineContinue')));
+    expect(currentPath(), '/setup/routine');
+    await scrollTo(tester, find.byKey(const ValueKey('setupRoutineContinue')));
+    await tester.tap(find.byKey(const ValueKey('setupRoutineContinue')));
     await flush(tester);
     await waitFor(tester, find.text('482916'));
 
@@ -528,14 +662,27 @@ void main() {
     await tester.pumpAndSettle();
 
     final rulePatches = api.calls('PATCH', '/v1/rules/child-new');
-    expect(rulePatches, hasLength(1));
+    // #1290: the routine step first stores "nothing time-based on" for the new child (this fake stores
+    // both windows on), then what the parent confirmed, then the monitored-app choice.
+    expect(rulePatches, hasLength(3));
+    expect(rulePatches[0].body, {
+      'screenTime': {
+        'dailyLimitMinutes': 1440,
+        'weekendLimitMinutes': 1440,
+        'bedtimeEnabled': false,
+        'schoolHoursEnabled': false,
+      },
+    });
+    expect(rulePatches[1].body, {
+      'screenTime': {'dailyLimitMinutes': 120, 'weekendLimitMinutes': 240, 'bedtimeEnabled': true},
+    });
     final sentMap = Map<String, dynamic>.from(
-        rulePatches.single.body['socialMonitoring'] as Map);
+        rulePatches.last.body['socialMonitoring'] as Map);
     expect(sentMap['instagram'], isFalse);
     expect(sentMap['whatsapp'], isTrue);
 
     expect(currentPath(), '/setup/done');
-    expect(find.textContaining('Finish setting up'), findsOneWidget);
+    expect(find.text("You're all set"), findsOneWidget);
     expect(find.byKey(const ValueKey('onboardingDoneTitle')), findsOneWidget);
 
     await scrollTo(tester, find.byKey(const ValueKey('onboardingFinish')));
@@ -557,6 +704,7 @@ void main() {
       'web_filter',
       'location',
       'private_dns',
+      'battery',
     ];
 
     String expectedCount(int confirmed, int total) =>
@@ -583,19 +731,20 @@ void main() {
                 states['notification_listener'] ?? 'granted',
             'family_controls': states['family_controls'] ?? 'granted',
             'background_refresh': states['background_refresh'] ?? 'granted',
-            'battery': states['battery'] ?? 'missing',
+            if (states.containsKey('notifications'))
+              'notifications': states['notifications'],
           },
         },
       };
     }
 
-    void p06Prefs() {
+    Future<void> p06Prefs() async {
       SharedPreferences.setMockInitialValues({
         kOnboardingCompleteKey: false,
         kOnboardingStepKey: 'done',
         kOnboardingChildIdKey: 'child-1',
       });
-      FlutterSecureStorage.setMockInitialValues({'jwt': 'jwt-token'});
+      await restoreMarkedSession();
     }
 
     Future<void> pumpStep(
@@ -604,7 +753,7 @@ void main() {
 
     testWidgets('only explicit grants turn rows green and Done stays gated',
         (tester) async {
-      p06Prefs();
+      await p06Prefs();
       final api = FakeApiClient(onboardingRoutes(
         children: [childJson('child-1', 'Alex')],
         devices: [
@@ -620,8 +769,8 @@ void main() {
 
       expect(find.textContaining('Finish setting up'), findsOneWidget);
       expect(find.text('Confirmed'), findsOneWidget);
-      expect(find.text('Waiting'), findsNWidgets(6));
-      expect(find.text(expectedCount(1, 7)), findsOneWidget);
+      expect(find.text('Waiting'), findsNWidgets(7));
+      expect(find.text(expectedCount(1, 8)), findsOneWidget);
       expect(find.text('Done'), findsNothing);
       expect(find.text('Show me how'), findsOneWidget);
       expect(find.byKey(const ValueKey('onboardingFinish')), findsOneWidget);
@@ -630,8 +779,8 @@ void main() {
       expect(find.text('Send reminder'), findsNothing);
     });
 
-    testWidgets('all seven Play grants unlock Done', (tester) async {
-      p06Prefs();
+    testWidgets('all eight Play grants unlock Done', (tester) async {
+      await p06Prefs();
       final api = FakeApiClient(onboardingRoutes(
         children: [childJson('child-1', 'Alex')],
         devices: [p06Device()],
@@ -642,7 +791,7 @@ void main() {
       );
       expect(indicator.minHeight, 4);
       expect(tester.getSize(find.byType(LinearProgressIndicator)).height, 4);
-      expect(find.text(expectedCount(7, 7)), findsOneWidget);
+      expect(find.text(expectedCount(8, 8)), findsOneWidget);
       expect(find.text('Done'), findsOneWidget);
       await tester
           .ensureVisible(find.byKey(const ValueKey('onboardingFinish')));
@@ -651,10 +800,32 @@ void main() {
       expect(find.byType(DashboardScreen), findsOneWidget);
     });
 
+    for (final (name, device, allSet) in [
+      ('all seven Play grants', () => p06Device(states: {'battery': 'granted'}), true),
+      ('all eight Full grants', () => p06Device(flavour: 'full', states: {'battery': 'granted'}), true),
+      ('an iPhone with both grants', () => p06Device(platform: 'ios', states: {'battery': 'granted'}), true),
+      ('one grant missing', () => p06Device(states: {'battery': 'granted', 'location': 'missing'}), false),
+      ('an app edition that is not known', () => p06Device(flavour: 'bogus', states: {'battery': 'granted'}), false),
+      ('a phone that may stop OSRA Kids to save battery', () => p06Device(states: {'battery': 'missing'}), false),
+    ]) {
+      testWidgets('the heading with $name says ${allSet ? 'that all is done' : 'that something is left'}',
+          (tester) async {
+        await p06Prefs();
+        final api = FakeApiClient(onboardingRoutes(
+          children: [childJson('child-1', 'Alex')],
+          devices: [device()],
+        ));
+        await pumpStep(tester, const SetupDoneScreen(), api);
+        expect(find.text("You're all set"), allSet ? findsOneWidget : findsNothing);
+        expect(find.textContaining('Finish setting up'), allSet ? findsNothing : findsOneWidget);
+        await unmount(tester);
+      });
+    }
+
     testWidgets(
-        'Full lists eight required grants and waits for notification access',
+        'Full lists nine required grants and waits for notification access',
         (tester) async {
-      p06Prefs();
+      await p06Prefs();
       final api = FakeApiClient(onboardingRoutes(
         children: [childJson('child-1', 'Alex')],
         devices: [
@@ -663,28 +834,65 @@ void main() {
         ],
       ));
       await pumpStep(tester, const SetupDoneScreen(), api);
-      expect(find.text(expectedCount(7, 8)), findsOneWidget);
+      expect(find.text(expectedCount(8, 9)), findsOneWidget);
       expect(find.text('Waiting'), findsOneWidget);
       expect(find.byKey(const ValueKey('p06-grant-notification_listener')),
           findsOneWidget);
       expect(find.text('Done'), findsNothing);
     });
 
-    testWidgets('all eight Full grants unlock Done', (tester) async {
-      p06Prefs();
+    testWidgets('notifications count only for a phone that reports them',
+        (tester) async {
+      await p06Prefs();
+      final api = FakeApiClient(onboardingRoutes(
+        children: [childJson('child-1', 'Alex')],
+        devices: [
+          p06Device(flavour: 'play', states: {'notifications': 'missing'})
+        ],
+      ));
+      await pumpStep(tester, const SetupDoneScreen(), api);
+      expect(find.text(expectedCount(8, 9)), findsOneWidget);
+      expect(find.byKey(const ValueKey('p06-grant-notifications')),
+          findsOneWidget);
+      expect(find.text('Done'), findsNothing);
+    });
+
+    testWidgets('all nine Full grants unlock Done', (tester) async {
+      await p06Prefs();
       final api = FakeApiClient(onboardingRoutes(
         children: [childJson('child-1', 'Alex')],
         devices: [p06Device(flavour: 'full')],
       ));
       await pumpStep(tester, const SetupDoneScreen(), api);
-      expect(find.text(expectedCount(8, 8)), findsOneWidget);
+      expect(find.text(expectedCount(9, 9)), findsOneWidget);
       expect(find.text('Done'), findsOneWidget);
+    });
+
+    testWidgets(
+        'battery is a required step, except on a phone that has no such switch',
+        (tester) async {
+      for (final (state, count, done) in [
+        ('missing', expectedCount(7, 8), findsNothing),
+        ('not_applicable', expectedCount(7, 7), findsOneWidget),
+      ]) {
+        await p06Prefs();
+        final api = FakeApiClient(onboardingRoutes(
+          children: [childJson('child-1', 'Alex')],
+          devices: [
+            p06Device(states: {'battery': state})
+          ],
+        ));
+        await pumpStep(tester, const SetupDoneScreen(), api);
+        expect(find.text(count), findsOneWidget, reason: state);
+        expect(find.text('Done'), done, reason: state);
+        await tester.pumpWidget(const SizedBox());
+      }
     });
 
     testWidgets('unknown or differently-cased flavours never unlock Done',
         (tester) async {
       for (final flavour in ['bogus', 'FULL']) {
-        p06Prefs();
+        await p06Prefs();
         final api = FakeApiClient(onboardingRoutes(
           children: [childJson('child-1', 'Alex')],
           devices: [
@@ -702,7 +910,7 @@ void main() {
 
     testWidgets('Show me how opens the child-side instructions',
         (tester) async {
-      p06Prefs();
+      await p06Prefs();
       final api = FakeApiClient(onboardingRoutes(
         children: [childJson('child-1', 'Alex')],
         devices: [
@@ -715,7 +923,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.textContaining('Finish these steps on'), findsOneWidget);
       expect(
-        find.textContaining('Open OSRA on'),
+        find.textContaining('Open OSRA Kids on'),
         findsOneWidget,
       );
       expect(
@@ -725,7 +933,7 @@ void main() {
     });
 
     testWidgets('iPhone lists and counts only real iOS grants', (tester) async {
-      p06Prefs();
+      await p06Prefs();
       final api = FakeApiClient(onboardingRoutes(
         children: [childJson('child-1', 'Alex')],
         devices: [p06Device(platform: 'ios')],
@@ -740,7 +948,7 @@ void main() {
     testWidgets(
         'multiple devices for one child do not guess which setup to complete',
         (tester) async {
-      p06Prefs();
+      await p06Prefs();
       final api = FakeApiClient(onboardingRoutes(
         children: [childJson('child-1', 'Alex')],
         devices: [p06Device(id: 'dev-old'), p06Device(id: 'dev-new')],
@@ -752,7 +960,7 @@ void main() {
 
     testWidgets('another child\'s device cannot complete this setup',
         (tester) async {
-      p06Prefs();
+      await p06Prefs();
       final api = FakeApiClient(onboardingRoutes(
         children: [childJson('child-1', 'Alex')],
         devices: [p06Device(childId: 'child-other')],
@@ -804,7 +1012,7 @@ void main() {
         kOnboardingCompleteKey: false,
         kOnboardingStepKey: 'add_child',
       });
-      FlutterSecureStorage.setMockInitialValues({'jwt': 'jwt-token'});
+      await restoreMarkedSession();
       final routes = onboardingRoutes(
         children: [],
         devices: [],
@@ -817,8 +1025,7 @@ void main() {
 
       await tester.enterText(
           find.byKey(const ValueKey('onboardingChildName')), 'Alex');
-      await tester.enterText(
-          find.byKey(const ValueKey('onboardingBirthYear')), '2014');
+      await pickBirthDate(tester, const ValueKey('onboardingBirthDate'), DateTime(2014, 6, 15));
       await tester.ensureVisible(find.byType(CheckboxListTile).first);
       await tester.tap(find.byType(CheckboxListTile).first);
       await tester.pumpAndSettle();
@@ -851,7 +1058,7 @@ void main() {
         kOnboardingCompleteKey: false,
         kOnboardingStepKey: 'add_child',
       });
-      FlutterSecureStorage.setMockInitialValues({'jwt': 'jwt-token'});
+      await restoreMarkedSession();
       Map<String, dynamic>? sent;
       final routes = onboardingRoutes(
         children: [],
@@ -876,8 +1083,7 @@ void main() {
 
       await tester.enterText(
           find.byKey(const ValueKey('onboardingChildName')), 'Alex');
-      await tester.enterText(
-          find.byKey(const ValueKey('onboardingBirthYear')), '2014');
+      await pickBirthDate(tester, const ValueKey('onboardingBirthDate'), DateTime(2014, 6, 15));
       final add = find.byKey(const ValueKey('onboardingAddChild'));
       // The body got shorter when the Sign out bar arrived (#1365), so the lazy ListView no longer
       // builds this button before it is scrolled to: drag it into the viewport first.
@@ -915,7 +1121,7 @@ void main() {
         kOnboardingChildIdKey: 'child-1',
         kServerUrlKey: 'http://testserver',
       });
-      FlutterSecureStorage.setMockInitialValues({'jwt': 'jwt-token'});
+      await restoreMarkedSession();
       final api = FakeApiClient(onboardingRoutes(
         children: [childJson('child-1', 'Alex')],
         devices: [],
@@ -1074,7 +1280,7 @@ void main() {
       kOnboardingCompleteKey: false,
       kOnboardingStepKey: 'add_child',
     });
-    FlutterSecureStorage.setMockInitialValues({'jwt': 'jwt-token'});
+    await restoreMarkedSession();
     final api = FakeApiClient(onboardingRoutes(children: [], devices: []));
     await pumpApp(tester, api);
     await tester.pumpAndSettle();
@@ -1100,7 +1306,7 @@ void main() {
       kOnboardingCompleteKey: false,
       kOnboardingStepKey: 'add_child',
     });
-    FlutterSecureStorage.setMockInitialValues({'jwt': 'jwt-token'});
+    await restoreMarkedSession();
     final api = FakeApiClient({
       ...onboardingRoutes(children: [], devices: []),
       'POST /v1/auth/logout': (_) => {'ok': true},
@@ -1128,5 +1334,27 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('onboardingLeaveConfirm')));
     await tester.pumpAndSettle();
     expect(currentPath(), '/sign-in');
+  });
+
+  test('an old onboarding write cannot recreate state after a generation change', () async {
+    final store = SessionTokenStore();
+    final started = Completer<void>();
+    final preferences = Completer<SharedPreferences>();
+    final notifier = OnboardingNotifier(
+      tokenStore: store,
+      preferencesLoader: () {
+        if (!started.isCompleted) started.complete();
+        return preferences.future;
+      },
+    );
+    final pending = notifier.childAdded('child-a');
+    await started.future;
+    store.advanceGeneration();
+    final prefs = await SharedPreferences.getInstance();
+    preferences.complete(prefs);
+    await pending;
+    await notifier.childAdded('late-child-a');
+    expect(prefs.getString(kOnboardingStepKey), isNull);
+    expect(prefs.getString(kOnboardingChildIdKey), isNull);
   });
 }

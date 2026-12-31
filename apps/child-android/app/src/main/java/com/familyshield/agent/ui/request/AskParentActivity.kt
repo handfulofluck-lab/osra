@@ -14,11 +14,14 @@ import androidx.compose.runtime.setValue
 import androidx.core.view.WindowCompat
 import androidx.lifecycle.lifecycleScope
 import com.familyshield.agent.R
+import com.familyshield.agent.commands.VisibleScreens
 import com.familyshield.agent.data.AgentSettings
 import com.familyshield.agent.data.RuleEngine
 import com.familyshield.agent.data.RuleRepository
 import com.familyshield.agent.enforcement.RequestDecisionNotifier
 import com.familyshield.agent.enforcement.RequestReplyPolicy
+import com.familyshield.agent.enforcement.TimeRequestNoticePolicy
+import com.familyshield.agent.enforcement.TimeRequestNoticeStore
 import com.familyshield.agent.enforcement.TimeRequestReply
 import com.familyshield.agent.enforcement.TimeRequestReplyKind
 import com.familyshield.agent.network.ApiService
@@ -78,6 +81,7 @@ class AskParentActivity : ComponentActivity() {
 
     override fun onStart() {
         super.onStart()
+        visible.started()
         rules.addRulesChangedListener(rulesChangedListener)
         RequestDecisionNotifier.addTimeGrantListener(timeGrantListener)
     }
@@ -85,6 +89,7 @@ class AskParentActivity : ComponentActivity() {
     override fun onStop() {
         rules.removeRulesChangedListener(rulesChangedListener)
         RequestDecisionNotifier.removeTimeGrantListener(timeGrantListener)
+        visible.stopped()
         super.onStop()
     }
 
@@ -107,17 +112,29 @@ class AskParentActivity : ComponentActivity() {
             rules.bonusMinutesTodaySnapshot(),
             rules.cachedRules()?.bonusMinutesToday ?: 0,
         )
+        val decisions = rules.cachedRules()?.recentRequestDecisions.orEmpty()
         val resolved = RequestReplyPolicy.resolveTimeRequestReply(
             isWaiting = waiting,
             pendingSentAtMs = effectiveSentAtMs,
             baselineBonusMinutes = baselineBonus,
             currentBonusMinutes = currentBonus,
-            decisions = rules.cachedRules()?.recentRequestDecisions.orEmpty(),
+            decisions = decisions,
             liveGrantedMinutes = liveGrantedMinutes,
             excludedDecisionKeys = pendingSeenDecisionKeys(),
             activeRequestId = pendingRequestId(),
         )
         if (resolved != null && resolved.kind != TimeRequestReplyKind.WAITING) {
+            val activeReqId = pendingRequestId()
+            val matchedKeys = TimeRequestNoticePolicy.matchingDecisionKeys(
+                decisions = decisions,
+                activeRequestId = activeReqId,
+                pendingSentAtMs = effectiveSentAtMs,
+                excludedDecisionKeys = pendingSeenDecisionKeys(),
+                shownKind = resolved.kind,
+            )
+            if (matchedKeys.isNotEmpty()) {
+                TimeRequestNoticeStore.markHandledInForeground(this, activeReqId, matchedKeys)
+            }
             clearPendingRequest(this)
             sendState = AskSendState.IDLE
             sendAttempt = null
@@ -164,17 +181,20 @@ class AskParentActivity : ComponentActivity() {
     }
 
     private fun buildCopy(): AskParentCopy {
-        val isArabic = resources.configuration.locales[0]?.language == "ar"
         val adultNames = rules.cachedRules()?.adultNames.orEmpty()
+        val joinTwo: (String, String) -> String = { a, b -> getString(R.string.adults_join_two, a, b) }
+        val joinThree: (String, String, String) -> String = { a, b, c -> getString(R.string.adults_join_three, a, b, c) }
         val adultsAddressing = AskParentPolicy.formatAdults(
             names = adultNames,
             fallback = getString(R.string.c03_adults_fallback_addressing),
-            isArabic = isArabic,
+            joinTwo = joinTwo,
+            joinThree = joinThree,
         )
         val adultsSpeaking = AskParentPolicy.formatAdults(
             names = adultNames,
             fallback = getString(R.string.c03_adults_fallback_speaking),
-            isArabic = isArabic,
+            joinTwo = joinTwo,
+            joinThree = joinThree,
         )
         val currentBonus = maxOf(
             rules.bonusMinutesTodaySnapshot(),
@@ -317,11 +337,13 @@ class AskParentActivity : ComponentActivity() {
             }
             result.onSuccess {
                 liveReply = null
+                val sentAtMs = System.currentTimeMillis()
                 val baseline = maxOf(
                     rules.bonusMinutesTodaySnapshot(),
                     rules.cachedRules()?.bonusMinutesToday ?: 0,
                 )
-                recordPendingRequest(normalized, System.currentTimeMillis(), baseline, seenBeforeSend, requestId)
+                recordPendingRequest(normalized, sentAtMs, baseline, seenBeforeSend, requestId)
+                TimeRequestNoticeStore.recordRequestSent(this@AskParentActivity, requestId, sentAtMs, seenBeforeSend)
                 uiCopy = buildCopy()
                 sendState = AskSendState.SENT
             }.onFailure { err ->
@@ -373,6 +395,12 @@ class AskParentActivity : ComponentActivity() {
         private const val KEY_REQUEST_ID = "pending_request_id"
         private const val PENDING_WINDOW_MS = 2L * 60L * 60L * 1000L
         private val HH_MM: DateTimeFormatter = DateTimeFormatter.ofPattern("HH:mm", Locale.US)
+
+        private val visible = VisibleScreens()
+
+        /** True while this screen is visible; the block screen is not raised again over it (#741 AB01/AB05). */
+        val isShowing: Boolean
+            get() = visible.isShowing
 
         fun intent(context: Context): Intent =
             Intent(context, AskParentActivity::class.java)

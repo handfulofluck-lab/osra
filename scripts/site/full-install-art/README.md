@@ -1,7 +1,7 @@
-# Install drawings and video for osratech.com/android (ADR-0039 PR E)
+# Install drawings for osratech.com/android (ADR-0039 PR E)
 
-`scenes.html` draws each install step (EN and AR) and animates it; `render.mjs` turns it into
-`site/android/img/<scene>-<lang>.webp` and `site/android/video/install-<lang>.mp4` (+ poster).
+`scenes.html` draws each install step (EN and AR); `render.mjs` turns scenes s1 to s5 into
+`site/android/img/<scene>-<lang>.webp`. The later scenes and the animation are not used on the page.
 
 ```bash
 NODE_PATH=$(npm root -g) node scripts/site/full-install-art/render.mjs "$PWD"

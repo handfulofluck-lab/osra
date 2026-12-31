@@ -94,7 +94,10 @@ object DnsFilterPolicy {
         val packLoaded: Boolean = true,
         /** The categories the rule set blocks. With none, an empty pack is not a fault. */
         val blockedCategories: Collection<String> = emptyList(),
+        /** #1811: alert-only helpline domains forwarded at Precedence 0 (never sunk or rewritten). */
+        val helplineDomains: Collection<String> = emptyList(),
     ) {
+        internal val helplines: List<String> = helplineDomains.map(::normalize).filter { it.isNotEmpty() }
         internal val allowed: List<String> = allowedDomains.map(::normalize).filter { it.isNotEmpty() }
         internal val blocked: List<String> = blockedDomains.map(::normalize).filter { it.isNotEmpty() }
         internal val categories: Map<String, String> =
@@ -121,13 +124,22 @@ object DnsFilterPolicy {
     fun decide(qname: String, config: Config): Decision {
         val name = normalize(qname)
         if (name.isEmpty()) return Decision.FORWARD
+        // #1811: Precedence 0 — helplines outside the lgbt category are never sunk or rewritten,
+        // even when a parent's blocked list, a category, or pause-internet is active.
+        if (config.helplines.any { matches(name, it) }) return Decision(Action.FORWARD, reason = "helpline")
         if (config.pausedInternet) return Decision(Action.SINK, reason = "paused_internet")
         if (config.allowed.any { matches(name, it) }) return Decision.FORWARD
 
         // #825: a parent's block beats any rewrite; only an explicit allow outranks it. The enforcement
         // hosts are checked *after* this, so a direct query for restrict.youtube.com under a blocked
         // youtube.com sinks instead of resolving YouTube (Fable, R3 on #825).
-        config.blocked.firstOrNull { matches(name, it) }?.let { return Decision(Action.SINK, reason = "blocked_domain:$it") }
+        // #2519 (Ahmed 8182165083): pick the longest matching rule among all blocked entries (with or
+        // without a dot, so existing dotless rules keep blocking); only blockedAlertSubject requires a
+        // dot before replacing the card's displayed site name.
+        config.blocked
+            .filter { matches(name, it) }
+            .maxByOrNull { it.length }
+            ?.let { return Decision(Action.SINK, reason = "blocked_domain:$it") }
         config.categories.entries.firstOrNull { matches(name, it.key) }?.let { return Decision(Action.SINK, reason = "category:${it.value}") }
 
         // A rewrite never targets another enforcement host, so forwarding these here cannot loop; when
@@ -159,6 +171,24 @@ object DnsFilterPolicy {
     /** DNS-label suffix match: [name] equals [domain] or ends with ".[domain]". */
     internal fun matches(name: String, domain: String): Boolean =
         name == domain || name.endsWith(".$domain")
+
+    /**
+     * #2519: canonical blocked site for alert grouping, quiet-window throttling, and the parent card.
+     * When [reason] names a dotted `blocked_domain:<rule>` that matches the queried [host] by DNS-label
+     * suffix, returns `<rule>` so `www.youtube.com`, `m.youtube.com`, and `youtube.com` share one quiet
+     * window and one daily alert. Otherwise returns the normalized [host].
+     */
+    fun blockedAlertSubject(host: String, reason: String): String {
+        val name = normalize(host)
+        if (name.isEmpty()) return ""
+        if (reason.startsWith("blocked_domain:")) {
+            val rule = normalize(reason.removePrefix("blocked_domain:"))
+            if (rule.isNotEmpty() && rule.contains('.') && matches(name, rule)) {
+                return rule
+            }
+        }
+        return name
+    }
 
     internal fun normalize(raw: String): String {
         val name = raw.trim().trimEnd('.').lowercase().removePrefix("*.")

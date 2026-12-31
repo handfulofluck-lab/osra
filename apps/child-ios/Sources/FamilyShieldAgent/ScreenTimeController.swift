@@ -37,15 +37,19 @@ public final class ScreenTimeController {
     /// Persists packageIds in shared app group (IOS-05) and applies tokens/blocked apps.
     public func applyBlockedApps(packageIds: [String]) {
         guard ensureAuthorized(#function) else { return }
+        // #1627: a rule that names an OSRA app would shield or hide the very app that sets the rule.
+        // Filtered before it is persisted, so the phone never stores an intent to restrict itself and
+        // a later restart cannot reapply one.
+        let shieldableIds = SelfProtection.excludingOwn(packageIds)
         UserDefaults(suiteName: AgentIdentityStore.suiteName)?
-            .set(packageIds, forKey: "apps.blockedBundleIdentifiers")
+            .set(shieldableIds, forKey: "apps.blockedBundleIdentifiers")
 
         let store = ManagedSettingsStore(named: Self.rulesStoreName)
-        let tokens = TokenResolver.applicationTokens(forBundleIdentifiers: packageIds)
+        let tokens = TokenResolver.applicationTokens(forBundleIdentifiers: shieldableIds)
         store.shield.applications = tokens.isEmpty ? nil : tokens
         // #1090: hide only the apps no shield can cover. `blockedApplications` removes the icon from the Home Screen
         // and the App Library, so hiding a shielded app moves it instead of blocking it.
-        let hidden = BlockedAppHiding.hiddenBundleIdentifiers(packageIds) {
+        let hidden = BlockedAppHiding.hiddenBundleIdentifiers(shieldableIds) {
             Application(bundleIdentifier: $0).token != nil
         }
         store.application.blockedApplications = Set(hidden.map { Application(bundleIdentifier: $0) })
@@ -61,24 +65,32 @@ public final class ScreenTimeController {
         guard ensureAuthorized(#function) else { return }
         let store = ManagedSettingsStore(named: Self.groupsStoreName)
         let selections = groups.blockedSelections(alsoBlocked: serverBlocked)
-        let apps = selections.reduce(into: Set<ApplicationToken>()) { $0.formUnion($1.applicationTokens) }
+        // #1627: exclude our own apps here too. A blocked group can contain an OSRA app, and a
+        // category shield covers every app in its category unless it is excepted, so both the token
+        // set and the `except:` argument are filtered rather than trusted.
+        let ownTokens = TokenResolver.applicationTokens(forBundleIdentifiers: SelfProtection.ownBundleIdentifiers)
+        let apps = selections.reduce(into: Set<ApplicationToken>()) {
+            $0.formUnion($1.applicationTokens)
+        }.subtracting(ownTokens)
         let categories = selections.reduce(into: Set<ActivityCategoryToken>()) { $0.formUnion($1.categoryTokens) }
         let sites = selections.reduce(into: Set<WebDomainToken>()) { $0.formUnion($1.webDomainTokens) }
         store.shield.applications = apps.isEmpty ? nil : apps
-        store.shield.applicationCategories = categories.isEmpty ? nil : .specific(categories, except: [])
+        store.shield.applicationCategories = categories.isEmpty ? nil : .specific(categories, except: ownTokens)
         store.shield.webDomains = sites.isEmpty ? nil : sites
+        // A web-domain category shield covers web domains, not installed apps, so the application
+        // exception above does not belong here — passing it would not even typecheck, and none of
+        // OSRA's apps is a web domain.
         store.shield.webDomainCategories = categories.isEmpty ? nil : .specific(categories, except: [])
     }
 
-    /// Applies the web filter: `blockedDomains` feed the web-content filter policy while
-    /// `blockedCategories` feed the web-domain and application category shields (IOS-03).
-    public func applyWebFilter(blockedCategories: [String], blockedDomains: [String]) {
+    /// Applies the web filter (`WebFilterPlan`): the parent's sites, and Apple's adult filter for the adult category
+    /// (#2288). `blockedCategories` also feed the web-domain and application category shields (IOS-03).
+    public func applyWebFilter(blockedCategories: [String], blockedDomains: [String], allowedDomains: [String]) {
         guard ensureAuthorized(#function) else { return }
         let store = ManagedSettingsStore(named: Self.rulesStoreName)
-        let domains = Set(blockedDomains.map { WebDomain(domain: $0) })
-        store.webContent.blockedByFilter = domains.isEmpty
-            ? WebContentSettings.FilterPolicy.none
-            : WebContentSettings.FilterPolicy.specific(domains)
+        store.webContent.blockedByFilter = Self.filterPolicy(WebFilterPlan(
+            blockedCategories: blockedCategories, blockedDomains: blockedDomains,
+            allowedDomains: allowedDomains, helplines: HelplineStore.domains()))
         let categories = TokenResolver.categoryTokens(forNames: blockedCategories)
         store.shield.webDomainCategories = categories.isEmpty
             ? nil
@@ -86,6 +98,14 @@ public final class ScreenTimeController {
         store.shield.applicationCategories = categories.isEmpty
             ? nil
             : ShieldSettings.ActivityCategoryPolicy.specific(categories, except: [])
+    }
+
+    static func filterPolicy(_ plan: WebFilterPlan) -> WebContentSettings.FilterPolicy {
+        let blocked = Set(plan.blocked.map { WebDomain(domain: $0) })
+        if plan.blocksAdultSites {
+            return .auto(blocked, except: Set(plan.exceptions.map { WebDomain(domain: $0) }))
+        }
+        return blocked.isEmpty ? .none : .specific(blocked)
     }
 
     /// Registers a daily repeating bedtime schedule using RoutineWindow semantics (IOS-06).
@@ -129,7 +149,8 @@ public final class ScreenTimeController {
         applyBlockedApps(packageIds: rules.blockedBundleIdentifiers)
         applyGroups(AppGroupStore<FamilyActivitySelection>().load(), serverBlocked: Set(rules.blockedGroupIds))
         applyWebFilter(blockedCategories: rules.webFilter.blockedCategories,
-                       blockedDomains: rules.webFilter.blockedDomains)
+                       blockedDomains: rules.webFilter.blockedDomains,
+                       allowedDomains: rules.webFilter.allowedDomains)
         guard ensureAuthorized(#function) else { throw ApplyError.notAuthorized }
         var refused: [String] = []
         if let start = parseHHMM(rules.screenTime.bedtimeStart), let end = parseHHMM(rules.screenTime.bedtimeEnd) {
@@ -143,6 +164,11 @@ public final class ScreenTimeController {
                 let center = DeviceActivityCenter()
                 Self.stop(center.activities.filter { $0.rawValue.hasPrefix("bedtime.") }, center: center)
             }
+        } else {
+            // #1172: the server blanks the times of a Bedtime the parent switched off. Stop any bedtime this
+            // phone scheduled earlier, so switching it off on the parent app really ends it here too.
+            let center = DeviceActivityCenter()
+            Self.stop(center.activities.filter { $0.rawValue.hasPrefix("bedtime.") }, center: center)
         }
         refused += scheduleRoutines(RuleStore.routineSchedules())
         if #available(iOS 17.4, *), let deviceID = deviceID ?? AlertReporter.pairedDeviceId() {
@@ -165,33 +191,28 @@ public final class ScreenTimeController {
         case unscheduled([String])
     }
 
-    /// Registers one daily activity per routine (`RoutinePlan`); the monitor applies the shield only on the
-    /// routine's weekdays (`ShieldPolicy`). Stale routine activities are stopped first, their shields cleared.
-    /// Returns the routines the system refused.
+    /// Registers one daily activity per routine (`RoutinePlan`), school hours included; the monitor applies the shield
+    /// only on the routine's weekdays (`ShieldPolicy`). Activities nobody needs any more are stopped, their shields
+    /// cleared; so is a routine the parent said no to for the iPhone. Returns the routines the system refused.
+    ///
+    /// #1627: an activity that stays is not stopped first. Starting the same name replaces its schedule; a stop ends a
+    /// running interval, and that end could clear the shield after this sync wrote it. The shield of this moment is
+    /// written here too, so a changed or deleted window counts at once.
     @discardableResult
     public func scheduleRoutines(_ routines: [RuleStore.RoutineSchedule]) -> [String] {
         guard ensureAuthorized(#function) else { return [] }
         let center = DeviceActivityCenter()
-        Self.stop(center.activities.filter { $0.rawValue.hasPrefix("routine.") }, center: center)
-        var refused: [String] = []
-        for (routine, name) in zip(routines, RoutinePlan.activityNames(for: routines)) {
-            guard let start = parseHHMM(routine.startTime), let end = parseHHMM(routine.endTime) else {
-                refused.append("\(routine.name): bad time")
-                continue
+        return RoutinePlan.sync(
+            routines,
+            monitored: center.activities.map(\.rawValue),
+            stop: { Self.stop($0.map { DeviceActivityName($0) }, center: center) },
+            start: { name, from, to in
+                // Daily repeating; an end earlier than the start runs past midnight.
+                try center.startMonitoring(DeviceActivityName(name),
+                                           during: DeviceActivitySchedule(intervalStart: from, intervalEnd: to, repeats: true))
+                RoutineShield.apply(ShieldPolicy.running(activity: name), to: name)
             }
-            // Daily repeating; an end earlier than the start runs past midnight.
-            let schedule = DeviceActivitySchedule(
-                intervalStart: DateComponents(hour: start.hour, minute: start.minute),
-                intervalEnd: DateComponents(hour: end.hour, minute: end.minute),
-                repeats: true
-            )
-            do {
-                try center.startMonitoring(DeviceActivityName(name), during: schedule)
-            } catch {
-                refused.append("\(routine.name): \(error.localizedDescription)")
-            }
-        }
-        return refused
+        )
     }
 
     /// Removes every rule shield and schedule (consent withdrawn, or unpaired), including the shield of an
@@ -273,17 +294,27 @@ enum TokenResolver {
 }
 #if canImport(UIKit)
 extension CapabilityReport {
+    @MainActor private static var screenTimeReporting = ScreenTimeReportingState()
+
     /// ADR-0034 A6 / ADR-0037: this phone's report: the build, Screen Time, location, background refresh, and the
-    /// app groups as id + label + counts (never the picker's tokens).
+    /// app groups as id + label + counts (never the picker's tokens). Nil keeps the server's last report.
     @MainActor
-    public static func live(location: LocationGrant) -> CapabilityReport {
+    public static func live(location: LocationGrant) -> CapabilityReport? {
+        let app = UIApplication.shared
+        guard let screenTime = screenTimeReporting.statusForReport(
+            FamilyControlsAuthorizer().status,
+            protectedDataAvailable: app.isProtectedDataAvailable,
+            foregroundActive: app.applicationState == .active
+        ) else { return nil }
         // Nil when the store cannot be read, so the report leaves `groups` out and never erases the parent's copy.
         let groups = AppGroupStore<FamilyActivitySelection>().loadIfReadable()?.groups.map {
             CapabilityReport.Group(id: $0.id, label: $0.label, counts: $0.counts)
         }
-        return CapabilityReport(client: .current(), screenTime: FamilyControlsAuthorizer().status, location: location,
-                                backgroundRefreshOn: UIApplication.shared.backgroundRefreshStatus == .available,
-                                groups: groups)
+        return CapabilityReport(client: .current(), screenTime: screenTime, location: location,
+                                backgroundRefreshOn: app.backgroundRefreshStatus == .available,
+                                groups: groups,
+                                alwaysOpen: AlwaysOpen.saved(ApplicationToken.self),
+                                maxAllowedSites: WebFilterPlan.maxAllowedSites(helplines: HelplineStore.domains()))
     }
 }
 #endif

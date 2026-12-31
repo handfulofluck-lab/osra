@@ -288,6 +288,23 @@ describe("DELETE /v1/family/children/:id (#1129)", () => {
     await app.close();
   });
 
+  it("asks for the other parents the push may reach, so the mail goes no further", async () => {
+    // Mutant: drop the rule; a guardian without `alerts` gets the mail and no push.
+    seedChildDeleteMocks({});
+    const app = await buildApp(familyRoutes, "/v1/family");
+    const res = await app.inject({
+      method: "DELETE",
+      url: "/v1/family/children/child-1",
+      headers: authHeader(app, { sub: OWNER.id, familyId: OWNER.familyId }),
+      payload: { password: "CorrectPassword!" },
+    });
+    expect(res.statusCode).toBe(200);
+    expect(prismaMock.parent.findMany).toHaveBeenCalledWith(expect.objectContaining({
+      where: { familyId: OWNER.familyId, id: { not: OWNER.id }, OR: [{ role: { not: "guardian" } }, { role: "guardian", permissions: { has: "alerts" } }] },
+    }));
+    await app.close();
+  });
+
   it("skips co-parent alert and email when the owner is the only parent in the family", async () => {
     seedChildDeleteMocks({ otherParents: [] });
     const sentEmails: EmailMessage[] = [];
@@ -394,6 +411,7 @@ describe("GET /v1/alerts family-level alerts (#1129)", () => {
         where: {
           familyId: "fam-1",
           heldDuringSetup: false,
+          NOT: { category: "suggestive_site" },
         },
       }),
     );

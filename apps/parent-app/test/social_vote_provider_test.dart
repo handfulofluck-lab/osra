@@ -149,6 +149,44 @@ void main() {
         'not_concerning');
   });
 
+  test('the vote keeps the mute kind the response reports, and a legacy response leaves it null',
+      () async {
+    // Mutant: ignoring the response's mute outcome shows the generic thanks after a muted
+    // sender, so the parent cannot tell what the vote did (#1531 follow-up).
+    container = makeContainer(FakeApiClient({
+      ...standardRoutes(),
+      'POST /v1/social/events/event-1/feedback': (request) {
+        final verdict = request.body['verdict'] as String;
+        return {
+          'feedback': feedbackJson(verdict),
+          if (verdict == 'not_concerning')
+            'mute': {'kind': 'template_suppressed'},
+        };
+      },
+    }));
+    final controller = container.read(socialVoteProvider('event-1').notifier);
+
+    await controller.vote('not_concerning');
+    expect(container.read(socialVoteProvider('event-1')).muteKind,
+        'template_suppressed');
+
+    await controller.vote('concerning');
+    expect(container.read(socialVoteProvider('event-1')).muteKind, isNull);
+  });
+
+  test('a legacy feedback response without a mute field leaves the kind null',
+      () async {
+    container = makeContainer(FakeApiClient({
+      ...standardRoutes(),
+      'POST /v1/social/events/event-1/feedback': (request) =>
+          {'feedback': feedbackJson(request.body['verdict'] as String)},
+    }));
+    final controller = container.read(socialVoteProvider('event-1').notifier);
+
+    await controller.vote('not_concerning');
+    expect(container.read(socialVoteProvider('event-1')).muteKind, isNull);
+  });
+
   test(
       'undoing the first vote withdraws with DELETE and undoing a change restores it',
       () async {

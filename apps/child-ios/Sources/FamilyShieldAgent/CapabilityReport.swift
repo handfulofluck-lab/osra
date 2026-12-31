@@ -1,5 +1,20 @@
 import Foundation
 
+/// A fresh authorization center starts undetermined. A capability upload must wait for a reliable read
+/// so the server can keep the last confirmed report while this process starts.
+struct ScreenTimeReportingState {
+    private var hasConfirmedStatus = false
+
+    mutating func statusForReport(_ status: ScreenTimeStatus, protectedDataAvailable: Bool,
+                                  foregroundActive: Bool) -> ScreenTimeStatus? {
+        guard protectedDataAvailable else { return nil }
+        guard status == .approved || foregroundActive else { return nil }
+        if status == .notDetermined { return hasConfirmedStatus ? status : nil }
+        hasConfirmedStatus = true
+        return status
+    }
+}
+
 /// ADR-0034 A6 and ADR-0037 (5.5 PR B2, #372): the iPhone's capability report, sent in the telemetry upload at
 /// launch, on an authorization change and on each app open. It says which build this is, what the phone has
 /// granted, what it can enforce, and, new here, its app groups as id + label + counts.
@@ -41,14 +56,35 @@ public struct CapabilityReport: Equatable {
     /// Nil when the groups could not be read: the report then leaves the field out, and the server keeps the last
     /// groups (a report without `groups` never erases them). An empty list says "no groups".
     public var groups: [Group]?
+    /// #1627: how many apps the parent keeps always open; nil until a choice was saved, or when it can't be read.
+    public var alwaysOpen: AlwaysOpen?
+
+    public struct AlwaysOpen: Equatable {
+        public var apps: Int
+        public var revision: UUID
+
+        public init(apps: Int, revision: UUID) {
+            self.apps = apps
+            self.revision = revision
+        }
+    }
+
+    /// #2288: how many allowed sites fit beside the helplines (`WebFilterPlan`).
+    public var maxAllowedSites: Int
+    /// #2100: whether "Precise Location" is on. Nil while location is off, when the switch says nothing: the report
+    /// then leaves the field out.
+    public var preciseLocation: Bool?
 
     public init(client: Client, screenTime: ScreenTimeStatus, location: LocationGrant, backgroundRefreshOn: Bool,
-                groups: [Group]?) {
+                groups: [Group]?, alwaysOpen: AlwaysOpen? = nil,
+                maxAllowedSites: Int = WebFilterPlan.maxSites) {
         self.client = client
         self.screenTime = screenTime
         self.location = location
         self.backgroundRefreshOn = backgroundRefreshOn
         self.groups = groups
+        self.alwaysOpen = alwaysOpen
+        self.maxAllowedSites = maxAllowedSites
     }
 
     /// The features no public iOS API offers (ADR-0034 A1); the server recomputes these from its own table anyway.
@@ -74,8 +110,11 @@ public struct CapabilityReport: Equatable {
         // Picker groups exist since ADR-0037 PR A, so blocking and limits work once Screen Time is allowed.
         features["app_blocking"] = approved ? "ready" : "unavailable"
         features["screen_time"] = approved ? "ready" : "unavailable"
-        // Blocked domains apply through WebContentSettings; blocked categories still need picker tokens.
+        // Blocked domains and the adult category apply through WebContentSettings (`webFilter` below); the other
+        // categories still need picker tokens.
         features["web_filter"] = approved ? "degraded" : "unavailable"
+        // #1108: a fact about this build, not about a permission.
+        features["reset_pin"] = "ready"
         features["location"] = {
             switch location {
             case .background: return "ready"
@@ -96,6 +135,18 @@ public struct CapabilityReport: Equatable {
         if let groups {
             body["groups"] = Self.wireGroups(groups)
         }
+        if let alwaysOpen {
+            body["alwaysOpen"] = ["apps": alwaysOpen.apps, "revision": alwaysOpen.revision.uuidString] as [String: Any]
+        }
+        // #2288: only while Screen Time is allowed. The server forgets it with the first report that has none.
+        if approved {
+            body["webFilter"] = [
+                "adultFilter": true,
+                "maxBlockedSites": WebFilterPlan.maxSites,
+                "maxAllowedSites": maxAllowedSites,
+            ] as [String: Any]
+        }
+        if let preciseLocation { body["preciseLocation"] = preciseLocation }
         return body
     }
 

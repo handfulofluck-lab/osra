@@ -142,7 +142,7 @@ const currentCounter = () => Math.floor(Date.now() / 1000 / 30);
 /** Enrol a secret and verify it, returning the response that is allowed to carry the plaintext codes. */
 async function enrolAndVerify(app: Awaited<ReturnType<typeof setup>>["app"]) {
   const h = authHeader(app);
-  const enroll = await app.inject({ method: "POST", url: "/v1/auth/mfa/enroll", headers: h, payload: {} });
+  const enroll = await app.inject({ method: "POST", url: "/v1/auth/mfa/enroll", headers: h, payload: { password: PASSWORD } });
   expect(enroll.statusCode).toBe(200);
   const secret = enroll.json().secret as string;
   const verify = await app.inject({
@@ -492,7 +492,7 @@ describe("MFA recovery codes (ADR-0023)", () => {
     await app.close();
   });
 
-  it("issuing recovery codes requires the #139 re-authentication and replaces the old batch", async () => {
+  it("#894: issuing recovery codes needs the password and a current code, and replaces the old batch", async () => {
     const { app } = await setup({ secret: OLD_SECRET, mfaEnabled: true });
     const h = authHeader(app);
 
@@ -503,9 +503,15 @@ describe("MFA recovery codes (ADR-0023)", () => {
       method: "POST",
       url: "/v1/auth/mfa/recovery-codes",
       headers: h,
-      payload: { password: "WrongHorseBatteryStaple!" },
+      payload: { password: "WrongHorseBatteryStaple!", code: totpAtCounter(OLD_SECRET, currentCounter() - 1) },
     });
     expect(wrong.statusCode).toBe(401);
+    // One of the two alone is refused with the same answer.
+    for (const payload of [{ password: PASSWORD }, { code: totpAtCounter(OLD_SECRET, currentCounter() - 1) }]) {
+      const half = await app.inject({ method: "POST", url: "/v1/auth/mfa/recovery-codes", headers: h, payload });
+      expect(half.statusCode).toBe(401);
+      expect(half.json()).toEqual({ error: "reauth_required" });
+    }
     expect(prismaMock.parentMfaRecoveryCode.createMany).not.toHaveBeenCalled();
 
     // Seed the batch that is about to be replaced.
@@ -513,19 +519,19 @@ describe("MFA recovery codes (ADR-0023)", () => {
       method: "POST",
       url: "/v1/auth/mfa/recovery-codes",
       headers: h,
-      payload: { password: PASSWORD },
+      payload: { password: PASSWORD, code: totpAtCounter(OLD_SECRET, currentCounter() - 1) },
     });
     expect(seeded.statusCode).toBe(200);
     const oldCodes: string[] = seeded.json().recoveryCodes;
     expect(oldCodes).toHaveLength(10);
     expect(oldCodes.every((c) => CODE_FORMAT.test(c))).toBe(true);
 
-    // The authenticator is the alternative proof, and the new batch invalidates the old codes.
+    // The new batch invalidates the old codes.
     const rotated = await app.inject({
       method: "POST",
       url: "/v1/auth/mfa/recovery-codes",
       headers: h,
-      payload: { code: totpAtCounter(OLD_SECRET, currentCounter() + 1) },
+      payload: { password: PASSWORD, code: totpAtCounter(OLD_SECRET, currentCounter() + 1) },
     });
     expect(rotated.statusCode).toBe(200);
     const newCodes: string[] = rotated.json().recoveryCodes;
@@ -539,16 +545,37 @@ describe("MFA recovery codes (ADR-0023)", () => {
     await app.close();
   });
 
-  it("a first batch for an account with no secret needs only the session (onboarding stays open)", async () => {
+  // Hardening (osra-security#150): a session alone no longer mints recovery codes, with or without an
+  // authenticator. A parent with no authenticator (text-message codes only, or no second factor yet) proves
+  // themselves with the account password. Mutant: restore the `if (parent.mfaSecret)` guard → the empty and
+  // wrong-password rows answer 200 and this test fails.
+  it("an account with no authenticator needs the password for a batch: none, wrong or code-only is the same 401", async () => {
+    const { app } = await setup();
+    const post = (payload: Record<string, unknown>) =>
+      app.inject({ method: "POST", url: "/v1/auth/mfa/recovery-codes", headers: authHeader(app), payload });
+
+    for (const payload of [{}, { password: "not-the-password" }, { code: "123456" }]) {
+      const refused = await post(payload);
+      expect(refused.statusCode).toBe(401);
+      expect(refused.json()).toEqual({ error: "reauth_required" });
+    }
+    expect(prismaMock.parentMfaRecoveryCode.createMany).not.toHaveBeenCalled();
+
+    const ok = await post({ password: PASSWORD });
+    expect(ok.statusCode).toBe(200);
+    expect(ok.json().recoveryCodes).toHaveLength(10);
+    await app.close();
+  });
+
+  it("an over-long password is refused before argon2 runs (same bound as change-password)", async () => {
     const { app } = await setup();
     const res = await app.inject({
       method: "POST",
       url: "/v1/auth/mfa/recovery-codes",
       headers: authHeader(app),
-      payload: {},
+      payload: { password: "x".repeat(257) },
     });
-    expect(res.statusCode).toBe(200);
-    expect(res.json().recoveryCodes).toHaveLength(10);
+    expect(res.statusCode).toBe(400);
     await app.close();
   });
 
@@ -558,7 +585,7 @@ describe("MFA recovery codes (ADR-0023)", () => {
       method: "POST",
       url: "/v1/auth/mfa/recovery-codes",
       headers: authHeader(app),
-      payload: { password: PASSWORD },
+      payload: { password: PASSWORD, code: totpAtCounter(OLD_SECRET, currentCounter()) },
     });
     const codes: string[] = issued.json().recoveryCodes;
 
@@ -620,7 +647,7 @@ describe("MFA recovery codes (ADR-0023)", () => {
     const session = authHeader(app);
     // Verify one window *behind* now, so the recovery re-verification and the login after it both
     // have a strictly newer counter to present (replay protection is per parent, not per secret).
-    const firstEnroll = await app.inject({ method: "POST", url: "/v1/auth/mfa/enroll", headers: session, payload: {} });
+    const firstEnroll = await app.inject({ method: "POST", url: "/v1/auth/mfa/enroll", headers: session, payload: { password: PASSWORD } });
     expect(firstEnroll.statusCode).toBe(200);
     const firstSecret = firstEnroll.json().secret as string;
     const firstVerify = await app.inject({

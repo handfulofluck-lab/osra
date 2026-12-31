@@ -8,8 +8,10 @@ import '../../core/ltr_isolate.dart';
 import '../../l10n/l10n.dart';
 import '../../providers/content_provider.dart';
 import '../../theme/app_tokens.dart';
+import '../../widgets/fitting_text.dart';
 import '../content/search_safety_screen.dart'
     show searchEngineIcon, searchSeverityColor;
+import '../social/quoted_message_text.dart';
 import 'alert_detail_screen.dart' show formatAlertLocalTime;
 
 /// Whether [alert] is a server-issued flagged-search alert (`bodyKey: alertBodySearchFlagged`).
@@ -30,16 +32,37 @@ String searchAlertRevision(Alert alert) {
   ].map((v) => v?.toString() ?? '').join('|');
 }
 
-/// Human-friendly display label for a search engine key (`google` -> `Google`, `youtube` -> `YouTube`).
+/// Human-friendly display label for a search engine or source key
+/// (`google` -> `Google`, `google_app` -> localized "Google app", `in_app` -> localized "In-app search",
+/// `web` -> localized "Browser").
 String formatSearchEngineLabel(String raw, AppLocalizations l10n) {
   final trimmed = raw.trim();
   if (trimmed.isEmpty) return l10n.searchSafetyEngineFallback;
   return switch (trimmed.toLowerCase()) {
     'google' => 'Google',
+    'google_app' => l10n.searchSourceGoogleApp,
     'youtube' => 'YouTube',
     'bing' => 'Bing',
     'duckduckgo' => 'DuckDuckGo',
     'yahoo' => 'Yahoo',
+    'yandex' => 'Yandex',
+    'ecosia' => 'Ecosia',
+    'brave' => 'Brave',
+    'startpage' => 'Startpage',
+    'baidu' => 'Baidu',
+    'whatsapp' => 'WhatsApp',
+    'instagram' => 'Instagram',
+    'tiktok' => 'TikTok',
+    'snapchat' => 'Snapchat',
+    'twitter' => 'X',
+    'discord' => 'Discord',
+    'line' => 'LINE',
+    'telegram' => 'Telegram',
+    'reddit' => 'Reddit',
+    'messenger' => 'Messenger',
+    'facebook' => 'Facebook',
+    'in_app' => l10n.searchSourceInApp,
+    'web' => l10n.searchSourceBrowser,
     _ => trimmed[0].toUpperCase() + trimmed.substring(1),
   };
 }
@@ -141,7 +164,7 @@ class SearchAlertWordsSection extends ConsumerWidget {
         final primarySev = searchSeverityColor(primary.severity, context);
         final primaryText = primary.query.trim().isEmpty
             ? l10n.searchSafetyEmptyQuery
-            : firstStrongIsolate(primary.query);
+            : primary.query;
 
         return Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -166,7 +189,7 @@ class SearchAlertWordsSection extends ConsumerWidget {
                         Icon(searchEngineIcon(primary.engine),
                             color: primarySev, size: 18),
                         Text(
-                          '${l10n.searchAlertSearchedLabel} · ${ltrIsolate(primaryEngine)}',
+                          '${l10n.searchAlertSearchedLabel} · ${firstStrongIsolate(primaryEngine)}',
                           style: theme.textTheme.labelLarge?.copyWith(
                             color: tokens.onSurfaceVariant,
                             fontWeight: FontWeight.w600,
@@ -178,6 +201,7 @@ class SearchAlertWordsSection extends ConsumerWidget {
                               primary.createdAt!,
                               l10n: l10n,
                               localeName: context.localeName,
+                              use24Hour: MediaQuery.alwaysUse24HourFormatOf(context),
                               now: nowProvider?.call(),
                             ),
                             style: theme.textTheme.bodySmall
@@ -186,8 +210,9 @@ class SearchAlertWordsSection extends ConsumerWidget {
                       ],
                     ),
                     const SizedBox(height: AppSpace.sm),
-                    SelectableText(
+                    QuotedMessageText(
                       primaryText,
+                      selectable: true,
                       key: const ValueKey('searchAlertPrimaryQuery'),
                       style: theme.textTheme.titleMedium?.copyWith(
                         color: tokens.onSurface,
@@ -201,20 +226,14 @@ class SearchAlertWordsSection extends ConsumerWidget {
                         runSpacing: AppSpace.xs,
                         children: [
                           for (final tag in primary.concernTypes)
-                            Chip(
-                              visualDensity: VisualDensity.compact,
-                              materialTapTargetSize:
-                                  MaterialTapTargetSize.shrinkWrap,
-                              backgroundColor:
-                                  primarySev.withValues(alpha: 0.14),
+                            WholeNameChip(
+                              l10n.searchRiskCategory(tag),
+                              color: primarySev.withValues(alpha: 0.14),
                               side: BorderSide(
                                   color: primarySev.withValues(alpha: 0.35)),
-                              label: Text(
-                                l10n.searchRiskCategory(tag),
-                                style: theme.textTheme.labelMedium?.copyWith(
-                                  color: tokens.severityText(primary.severity),
-                                  fontWeight: FontWeight.w600,
-                                ),
+                              style: theme.textTheme.labelMedium?.copyWith(
+                                color: tokens.severityText(primary.severity),
+                                fontWeight: FontWeight.w600,
                               ),
                             ),
                         ],
@@ -285,7 +304,7 @@ class _AdditionalSearchRow extends StatelessWidget {
     final engine = formatSearchEngineLabel(item.engine, l10n);
     final queryText = item.query.trim().isEmpty
         ? l10n.searchSafetyEmptyQuery
-        : firstStrongIsolate(item.query);
+        : item.query;
 
     return Card(
       key: ValueKey('searchAlertItem-${item.id}'),
@@ -307,7 +326,7 @@ class _AdditionalSearchRow extends StatelessWidget {
               children: [
                 Icon(searchEngineIcon(item.engine), color: sev, size: 16),
                 Text(
-                  ltrIsolate(engine),
+                  firstStrongIsolate(engine),
                   style: theme.textTheme.labelMedium?.copyWith(
                     color: tokens.onSurfaceVariant,
                     fontWeight: FontWeight.w600,
@@ -319,6 +338,7 @@ class _AdditionalSearchRow extends StatelessWidget {
                       item.createdAt!,
                       l10n: l10n,
                       localeName: context.localeName,
+                      use24Hour: MediaQuery.alwaysUse24HourFormatOf(context),
                       now: nowProvider?.call(),
                     ),
                     style: theme.textTheme.bodySmall
@@ -327,8 +347,9 @@ class _AdditionalSearchRow extends StatelessWidget {
               ],
             ),
             const SizedBox(height: AppSpace.xs),
-            SelectableText(
+            QuotedMessageText(
               queryText,
+              selectable: true,
               style: theme.textTheme.bodyLarge?.copyWith(
                 color: tokens.onSurface,
                 fontWeight: FontWeight.w600,
@@ -341,13 +362,9 @@ class _AdditionalSearchRow extends StatelessWidget {
                 runSpacing: AppSpace.xs,
                 children: [
                   for (final tag in item.concernTypes)
-                    Chip(
-                      visualDensity: VisualDensity.compact,
-                      materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                      label: Text(
-                        l10n.searchRiskCategory(tag),
-                        style: theme.textTheme.labelSmall,
-                      ),
+                    WholeNameChip(
+                      l10n.searchRiskCategory(tag),
+                      style: theme.textTheme.labelSmall,
                     ),
                 ],
               ),

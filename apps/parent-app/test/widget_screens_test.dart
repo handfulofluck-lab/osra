@@ -1,3 +1,4 @@
+import 'package:familyshield_parent/features/rules/rules_overview_list.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
@@ -5,8 +6,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/intl.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-import 'package:familyshield_parent/api/models.dart' show kRecommendedCategories;
-import 'package:familyshield_parent/app.dart' show FamilyShieldApp, router;
+import 'package:familyshield_parent/api/models.dart' show Child, kRecommendedCategories;
+import 'package:familyshield_parent/app.dart' show FamilyShieldApp, routerProvider;
 import 'package:familyshield_parent/features/alerts/alerts_screen.dart';
 import 'package:familyshield_parent/features/auth/login_screen.dart';
 import 'package:familyshield_parent/features/children/child_detail_screen.dart';
@@ -15,16 +16,22 @@ import 'package:familyshield_parent/features/rules/rules_editor_screen.dart';
 import 'package:familyshield_parent/features/settings/permissions_screen.dart';
 import 'package:familyshield_parent/l10n/app_localizations.dart';
 import 'package:familyshield_parent/providers/auth_provider.dart';
+import 'package:familyshield_parent/providers/controls_provider.dart' show ChildInternetStatus;
 import 'package:familyshield_parent/providers/onboarding_provider.dart';
 import 'package:familyshield_parent/providers/server_provider.dart';
+import 'package:familyshield_parent/widgets/play_protect_update_card.dart' show debugFullChildHelp;
 
+import 'birth_date_picker.dart';
 import 'fake_api_client.dart';
 import 'test_app.dart';
+import 'rules_sections.dart';
 
 void main() {
+  installNoopLocalNotifications();
   TestWidgetsFlutterBinding.ensureInitialized();
 
   setUp(() {
+    installNoopLocalNotifications();
     FlutterSecureStorage.setMockInitialValues({});
     // These tests exercise the normal login/dashboard routing; the first-run
     // wizard has its own suite (test/onboarding_test.dart).
@@ -97,8 +104,10 @@ void main() {
       expect(fieldByLabel('Server'), findsOneWidget);
       expect(fieldByLabel('Email'), findsOneWidget);
       expect(fieldByLabel('Password'), findsOneWidget);
-      expect(fieldByLabel('Authenticator code'), findsOneWidget);
-      expect(find.text('Only if two-step verification is on for your account.'), findsOneWidget);
+      // #1259: the authenticator code is asked for on its own second step, only when the account
+      // has two-step verification on. The first step never shows it.
+      expect(fieldByLabel('Authenticator code'), findsNothing);
+      expect(find.text('Only if two-step verification is on for your account.'), findsNothing);
       expect(find.text('Sign in'), findsOneWidget);
     });
 
@@ -150,6 +159,8 @@ void main() {
       await tapSignIn(tester);
       await tester.pumpAndSettle();
 
+      final router = ProviderScope.containerOf(tester.element(find.byType(FamilyShieldApp)))
+          .read(routerProvider);
       expect(router.routerDelegate.currentConfiguration.uri.path, '/');
       expect(find.byType(DashboardScreen), findsOneWidget);
       expect(find.text('Alex'), findsOneWidget);
@@ -247,11 +258,17 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Parental consent'), findsOneWidget);
 
+      // #1291: the parent ticks the declaration before Continue does anything.
+      await tester.tap(find.byKey(const ValueKey('guardianDeclaration')));
+      await tester.pumpAndSettle();
       await tester.tap(find.text('Continue'));
       await tester.pumpAndSettle();
       expect(find.text('Child details'), findsOneWidget);
 
       await tester.enterText(fieldByLabel('Child name'), 'New Kid');
+      // #1372: the birth year has no default, so the parent has to type one.
+      final birthDate = DateTime(DateTime.now().year - 10, 1, 9);
+      await pickBirthDate(tester, const ValueKey('addChildBirthDate'), birthDate);
       final dialog = find.byType(AlertDialog);
       await tester.tap(find.descendant(of: dialog, matching: find.text('Add child')));
       await tester.pumpAndSettle();
@@ -259,8 +276,10 @@ void main() {
       final posts = api.calls('POST', '/v1/family/children');
       expect(posts, hasLength(1));
       expect(posts.single.body['displayName'], 'New Kid');
+      expect(posts.single.body['birthDate'], '${birthDate.year}-01-09');
       expect(posts.single.body['consent'], isA<Map>());
       expect((posts.single.body['consent'] as Map)['jurisdiction'], 'US');
+      expect((posts.single.body['consent'] as Map)['method'], 'checkbox_attestation');
       // Dialog closed and the family was refetched.
       expect(find.byType(AlertDialog), findsNothing);
       expect(api.calls('GET', '/v1/family/me').length, greaterThanOrEqualTo(2));
@@ -446,7 +465,7 @@ void main() {
       await pumpScreen(tester, const ChildDetailScreen(childId: 'child-1'), api);
 
       expect(
-        find.textContaining("The lock can't hold on your child's phone"),
+        find.textContaining("The lock can't hold on your child's device"),
         findsOneWidget,
       );
     });
@@ -475,31 +494,37 @@ void main() {
   });
 
   group('Internet pause pill (Feature #11)', () {
-    /// Route table with a stateful controls status so the refetch after a
-    /// successful POST reflects the new paused state (mirrors the server).
+    /// Returns a completed current request after each successful POST.
     FakeApiClient pausedApi({required bool startPaused}) {
-      var paused = startPaused;
+      String? action = startPaused ? 'pause' : null;
       return FakeApiClient({
         ...standardRoutes(),
-        'GET /v1/controls/children/child-1/status': (_) => {'paused': paused},
+        'GET /v1/controls/children/child-1/status': (_) => {
+              'paused': action == 'pause',
+              if (action != null)
+                'internetRequest': {
+                  'action': action,
+                  'devices': [{'deviceId': 'dev-1', 'commandId': 'c1', 'status': 'acked'}],
+                },
+            },
         'GET /v1/controls/children/child-2/status': (_) => {'paused': false},
         'POST /v1/controls/children/child-1/pause': (_) {
-          paused = true;
+          action = 'pause';
           return {'ok': true};
         },
         'POST /v1/controls/children/child-1/resume': (_) {
-          paused = false;
+          action = 'resume';
           return {'ok': true};
         },
       });
     }
 
-    testWidgets('pill shows Paused when the controls status is true', (tester) async {
+    testWidgets('pill shows a completed pause after the current request is acknowledged', (tester) async {
       final api = pausedApi(startPaused: true);
       await pumpScreen(tester, const DashboardScreen(), api);
 
       final alexCard = find.ancestor(of: find.text('Alex'), matching: find.byType(Card));
-      expect(find.descendant(of: alexCard, matching: find.text('Paused')), findsOneWidget);
+      expect(find.descendant(of: alexCard, matching: find.text('Internet paused')), findsOneWidget);
       expect(find.descendant(of: alexCard, matching: find.text('Internet')), findsNothing);
       // Sam's status is false → green pill.
       final samCard = find.ancestor(of: find.text('Sam'), matching: find.byType(Card));
@@ -515,14 +540,79 @@ void main() {
       await tester.tap(find.descendant(of: alexCard, matching: find.text('Internet')));
       await tester.pumpAndSettle();
       expect(find.text('Pause internet for Alex?'), findsOneWidget);
-      expect(find.text('Educational apps keep working.'), findsOneWidget);
+      expect(find.text(lookupAppLocalizations(const Locale('en')).pauseInternetBody), findsOneWidget);
 
       await tester.tap(find.text('Pause'));
       await flushFakeHttp(tester);
       await tester.pumpAndSettle();
 
       expect(api.calls('POST', '/v1/controls/children/child-1/pause'), hasLength(1));
-      expect(find.descendant(of: alexCard, matching: find.text('Paused')), findsOneWidget);
+      expect(find.descendant(of: alexCard, matching: find.text('Internet paused')), findsOneWidget);
+    });
+
+    // The question is three sentences. Mutant: drop `scrollable` from the dialog.
+    testWidgets('pause and cancel stay reachable on a small screen with large text, in every language', (tester) async {
+      tester.view.physicalSize = const Size(320, 568);
+      tester.view.devicePixelRatio = 1;
+      tester.platformDispatcher.textScaleFactorTestValue = 2;
+      addTearDown(tester.view.reset);
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+      for (final locale in AppLocalizations.supportedLocales) {
+        await tester.pumpWidget(ProviderScope(
+          key: ValueKey(locale),
+          overrides: [apiClientProvider.overrideWithValue(pausedApi(startPaused: false))],
+          child: localizedTestApp(
+            Consumer(
+              builder: (context, ref, _) => TextButton(
+                onPressed: () => toggleInternetWithConfirm(
+                    context, ref, const Child(id: 'child-1', familyId: 'fam-1', displayName: 'Alex'), false),
+                child: const Text('open'),
+              ),
+            ),
+            locale: locale,
+          ),
+        ));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('open'));
+        await tester.pumpAndSettle();
+        final l10n = lookupAppLocalizations(locale);
+        final dialog = find.byType(AlertDialog);
+        expect(find.descendant(of: dialog, matching: find.text(l10n.pause)).hitTestable(), findsOneWidget, reason: '$locale');
+        expect(find.descendant(of: dialog, matching: find.text(l10n.cancel)).hitTestable(), findsOneWidget, reason: '$locale');
+        expect(drainExceptions(tester), isEmpty, reason: '$locale');
+      }
+    });
+
+    // The same words stand on the button of the home page, and a button has no full stop.
+    testWidgets('the window about sending again speaks in whole sentences, in every language', (tester) async {
+      for (final locale in AppLocalizations.supportedLocales) {
+        final l10n = lookupAppLocalizations(locale);
+        final stop = locale.languageCode == 'ur' ? '۔' : '.';
+        for (final pause in [true, false]) {
+          await tester.pumpWidget(ProviderScope(
+            key: ValueKey('$locale $pause'),
+            overrides: [apiClientProvider.overrideWithValue(pausedApi(startPaused: pause))],
+            child: localizedTestApp(
+              Consumer(
+                builder: (context, ref, _) => TextButton(
+                  onPressed: () => toggleInternetWithConfirm(
+                      context, ref, const Child(id: 'child-1', familyId: 'fam-1', displayName: 'Alex'), !pause,
+                      retry: ChildInternetStatus(action: pause ? 'pause' : 'resume')),
+                  child: const Text('open'),
+                ),
+              ),
+              locale: locale,
+            ),
+          ));
+          await tester.pumpAndSettle();
+          await tester.tap(find.text('open'));
+          await tester.pumpAndSettle();
+          final button = pause ? l10n.internetRetryPause : l10n.internetRetryResume;
+          expect(find.descendant(of: find.byType(AlertDialog), matching: find.text('$button$stop')), findsOneWidget,
+              reason: '$locale, pause: $pause');
+          expect(button.endsWith(stop), isFalse, reason: '$locale, pause: $pause');
+        }
+      }
     });
 
     testWidgets('cancel on the confirm dialog keeps the pill unchanged and skips the POST', (tester) async {
@@ -543,9 +633,9 @@ void main() {
       final api = pausedApi(startPaused: true);
       await pumpScreen(tester, const DashboardScreen(), api);
       final alexCard = find.ancestor(of: find.text('Alex'), matching: find.byType(Card));
-      expect(find.descendant(of: alexCard, matching: find.text('Paused')), findsOneWidget);
+      expect(find.descendant(of: alexCard, matching: find.text('Internet paused')), findsOneWidget);
 
-      await tester.tap(find.descendant(of: alexCard, matching: find.text('Paused')));
+      await tester.tap(find.descendant(of: alexCard, matching: find.text('Internet paused')));
       await tester.pumpAndSettle();
       expect(find.text('Resume internet for Alex?'), findsOneWidget);
 
@@ -554,7 +644,7 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(api.calls('POST', '/v1/controls/children/child-1/resume'), hasLength(1));
-      expect(find.descendant(of: alexCard, matching: find.text('Internet')), findsOneWidget);
+      expect(find.descendant(of: alexCard, matching: find.text('Internet resumed')), findsOneWidget);
     });
 
     testWidgets('404 status is treated as not paused', (tester) async {
@@ -565,7 +655,7 @@ void main() {
       expect(api.calls('GET', '/v1/controls/children/child-1/status'), hasLength(1));
       final alexCard = find.ancestor(of: find.text('Alex'), matching: find.byType(Card));
       expect(find.descendant(of: alexCard, matching: find.text('Internet')), findsOneWidget);
-      expect(find.text('Paused'), findsNothing);
+      expect(find.text('Internet paused'), findsNothing);
     });
 
   });
@@ -627,7 +717,7 @@ void main() {
       await pumpScreen(tester, const AlertsScreen(), api);
 
       expect(severityIconColor(tester, 'SOS pressed'), Colors.red);
-      expect(severityIconColor(tester, 'Blocked site attempted'), Colors.amber);
+      expect(severityIconColor(tester, 'Blocked site'), Colors.amber);
       expect(severityIconColor(tester, 'Daily limit reached'), Colors.blue);
 
       // Grouped under one header per distinct local day.
@@ -652,7 +742,7 @@ void main() {
 
       expect(api.calls('POST', '/v1/alerts/a3/ack'), hasLength(1));
       expect(find.text('SOS pressed'), findsNothing);
-      expect(find.text('Blocked site attempted'), findsOneWidget);
+      expect(find.text('Blocked site'), findsOneWidget);
     });
 
     testWidgets('shows an empty state when there are no alerts', (tester) async {
@@ -672,6 +762,7 @@ void main() {
       final api = FakeApiClient(standardRoutes());
       await pumpRules(tester, api);
 
+      await openRule(tester, RulesSection.limits);
       expect(find.text('Daily limit: 2 hours'), findsOneWidget);
       // #1577: a 200 px drag now reaches the 24 h cap, where the label reads "No limit";
       // a small drag keeps this test about the label following the thumb.
@@ -848,6 +939,37 @@ void main() {
         await reveal(tester, categoryTile(c));
         expect(categoryChecked(tester, c), isTrue, reason: '$c should be checked');
       }
+      // Flip4, 11 Dec: recommended protection never switches on an optional category. Karim, 25 Dec: a normal
+      // build doesn't list one, so this also reads what is saved.
+      expect(categoryTile('lgbt'), findsNothing);
+      await tester.tap(find.text('Save'));
+      await tester.pumpAndSettle();
+      final saved = api.calls('PATCH', '/v1/rules/child-1').single.body['webFilter'] as Map;
+      expect(saved['blockedCategories'], unorderedEquals(kRecommendedCategories));
+    });
+
+    // Flip4, 11 Dec (Karim): LGBT is an optional category a parent turns on by itself, and it is saved.
+    // Mutant: dropping the optional categories from the list fails the reveal; adding 'lgbt' to the
+    // recommended list fails the saved list above. Karim, 25 Dec: only in a build that goes with Full.
+    testWidgets('with Full, the optional LGBT category is listed, off by default, and saved when checked',
+        (tester) async {
+      debugFullChildHelp = true;
+      addTearDown(() => debugFullChildHelp = false);
+      final api = FakeApiClient(standardRoutes(blockedCategories: kRecommendedCategories));
+      await pumpWebFilter(tester, api);
+
+      expect(tester.widget<SwitchListTile>(recommendedSwitch()).value, isTrue);
+      await reveal(tester, categoryTile('lgbt'));
+      expect(find.text('LGBT'), findsOneWidget);
+      expect(categoryChecked(tester, 'lgbt'), isFalse);
+
+      await tester.tap(categoryTile('lgbt'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Save'));
+      await tester.pumpAndSettle();
+      final patches = api.calls('PATCH', '/v1/rules/child-1');
+      expect(patches, hasLength(1));
+      expect((patches.single.body['webFilter'] as Map)['blockedCategories'], contains('lgbt'));
     });
   });
 

@@ -2,9 +2,11 @@ import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 
 import '../../api/models.dart';
+import '../../core/date_formatting.dart';
 import '../../core/digits.dart';
 import '../../core/ltr_isolate.dart';
 import '../../l10n/app_localizations.dart';
+import '../../core/phone_clock.dart';
 
 bool isAccessRequestAlert(Alert alert) {
   if (alert.category != 'app_blocked') return false;
@@ -16,18 +18,72 @@ bool isAccessRequestAlert(Alert alert) {
 bool isParentDecisionAlert(Alert alert) =>
     isAccessRequestAlert(alert) || alert.requestedScreenTimeMinutes != null;
 
+/// Whether a parent-decision request already carries a recorded decision receipt
+/// (server resolution object or legacy metadata resolution), even if a delayed
+/// summary re-opened `acknowledged: false` (#1709).
+bool hasParentRequestResolution(Alert alert) {
+  if (alert.timeRequestResolution != null ||
+      alert.accessRequestResolution != null) {
+    return true;
+  }
+  final resolution = alert.metadata['resolution']?.toString();
+  return resolution == 'allowed' || resolution == 'kept_blocked';
+}
+
+/// Whether a request alert still needs a parent decision (#1709).
+/// Decided or expired requests never count on the Requests badge or pin as open.
+bool isPendingParentRequest(Alert alert) {
+  if (alert.acknowledged) return false;
+  if (hasParentRequestResolution(alert)) return false;
+  if (alert.timeRequestExpired) return false;
+  return true;
+}
+
+/// Local calendar day grouping key (`yyyy-MM-dd`) for Alerts / Requests sections (#1709).
+/// Always uses the phone's local date when a timestamp is present so section headers
+/// ("Today" / "Yesterday") match [formatP14DayHeader] and the local clock on each tile;
+/// falls back to [Alert.timeRequestDay] only when no timestamp exists.
+String alertLocalDayKey(Alert alert) {
+  final ts = alert.effectiveTimestamp;
+  if (ts != null) return dayKey(ts.toLocal());
+  return alert.timeRequestDay ?? 'Unknown';
+}
+
+/// Formats a server-supplied family-local calendar date (`yyyy-mm-dd`) without client clock maths (#1602).
+String? formatTimeRequestDay(String? isoDay, String localeName) {
+  if (isoDay == null) return null;
+  final match = RegExp(r'^(\d{4})-(\d{2})-(\d{2})$').firstMatch(isoDay.trim());
+  if (match == null) return null;
+  final year = int.parse(match.group(1)!);
+  final month = int.parse(match.group(2)!);
+  final day = int.parse(match.group(3)!);
+  final parsed = DateTime(year, month, day);
+  if (parsed.year != year || parsed.month != month || parsed.day != day) {
+    return null;
+  }
+  final isArabic = localeName.toLowerCase().startsWith('ar');
+  final resolvedLocale = DateFormat.localeExists(localeName)
+      ? localeName
+      : (isArabic ? 'ar' : 'en');
+  return firstStrongIsolate(
+    normalizeDigits(DateFormat.MMMd(resolvedLocale).format(parsed)),
+  );
+}
+
 String formatTimeRequestTimestamp(
   BuildContext context,
   DateTime at, {
   DateTime? now,
+  bool forceDate = false,
 }) {
   final local = at.toLocal();
   final material = MaterialLocalizations.of(context);
   final time = material.formatTimeOfDay(
     TimeOfDay.fromDateTime(local),
     alwaysUse24HourFormat: MediaQuery.alwaysUse24HourFormatOf(context),
-  );
-  final sameDay = DateUtils.isSameDay(local, (now ?? DateTime.now()).toLocal());
+  ).replaceAll(' ', '\u00A0'); // AM/PM stays beside its time.
+  final sameDay =
+      !forceDate && DateUtils.isSameDay(local, (now ?? DateTime.now()).toLocal());
   final label = sameDay ? time : '${material.formatMediumDate(local)} · $time';
   return firstStrongIsolate(normalizeDigits(label));
 }
@@ -100,6 +156,13 @@ String appAlertTitle({
   final child = _childName(childName, l10n);
   final minutes = alert.requestedScreenTimeMinutes;
   if (minutes != null) {
+    if (alert.timeRequestExpired) {
+      final date = formatTimeRequestDay(alert.timeRequestDay, l10n.localeName);
+      if (date != null) {
+        return l10n.timeRequestTitleOnDate(child, minutes, date);
+      }
+      return l10n.homeTimeRequestTitle(child, minutes);
+    }
     return l10n.timeRequestTitle(child, minutes);
   }
   final app = isolateAppAlertName(identity);
@@ -116,8 +179,15 @@ String appAlertBody({
   required AppLocalizations l10n,
   required String? childName,
 }) {
-  if (alert.requestedScreenTimeMinutes != null)
+  if (alert.requestedScreenTimeMinutes != null) {
+    if (alert.timeRequestExpired) {
+      final date = formatTimeRequestDay(alert.timeRequestDay, l10n.localeName);
+      return date != null
+          ? l10n.extraScreenTimeForDate(date)
+          : l10n.extraScreenTimeExpired;
+    }
     return l10n.extraScreenTimeToday;
+  }
   final child = _childName(childName, l10n);
   return isAccessRequestAlert(alert)
       ? l10n.accessRequestBody(child)
@@ -142,16 +212,17 @@ String accessReadOnlyLine({
 }) =>
     l10n.accessRequestReadOnly(firstStrongIsolate(owner));
 
-String _timeSuffix(DateTime? resolvedAt) {
+String _timeSuffix(DateTime? resolvedAt, String localeName, bool use24Hour) {
   if (resolvedAt == null) return '';
-  final time = DateFormat('HH:mm', 'en').format(resolvedAt.toLocal());
-  return ' · ${ltrIsolate(normalizeDigits(time))}';
+  final time = phoneClockText(resolvedAt.toLocal(), localeName: localeName, use24Hour: use24Hour);
+  return ' · $time';
 }
 
 String accessResolvedLine({
   required AppLocalizations l10n,
   required String? resolution,
   required AppAlertIdentity identity,
+  required bool use24Hour,
   String? resolvedByName,
   DateTime? resolvedAt,
 }) {
@@ -159,7 +230,7 @@ String accessResolvedLine({
     return l10n.accessRequestHandled;
   }
   final app = isolateAppAlertName(identity);
-  final suffix = _timeSuffix(resolvedAt);
+  final suffix = _timeSuffix(resolvedAt, l10n.localeName, use24Hour);
   final name = resolvedByName?.trim();
   if (name != null && name.isNotEmpty) {
     final actor = firstStrongIsolate(name);

@@ -12,6 +12,12 @@ import '../../providers/locale_provider.dart';
 import '../../providers/notification_levels_provider.dart';
 import '../../providers/theme_provider.dart';
 import '../../theme/app_tokens.dart';
+import '../../widgets/error_retry_view.dart';
+import '../plan/family_plan.dart';
+import 'timezone_catalog.dart';
+import 'timezone_picker_sheet.dart';
+import 'timezone_question.dart';
+import '../auth/sign_out.dart';
 
 /// Feature switch for UX Final Decisions **P-22 Settings** (#1179).
 ///
@@ -47,7 +53,7 @@ class SettingsScreen extends StatelessWidget {
 /// the P-07 Home Settings tab (U103) so switching to Settings never requires a
 /// second "Settings → Settings" tap.
 class SettingsP22Body extends ConsumerStatefulWidget {
-  final VoidCallback? onSignOut;
+  final Future<void> Function()? onSignOut;
   final bool includePrivacyRow;
 
   const SettingsP22Body({
@@ -61,15 +67,19 @@ class SettingsP22Body extends ConsumerStatefulWidget {
 }
 
 class _SettingsP22BodyState extends ConsumerState<SettingsP22Body> {
+  bool _signingOut = false;
   bool _signingOutAll = false;
+  bool _savingTimeZone = false;
 
   Future<void> _signOut() async {
+    setState(() => _signingOut = true);
     final override = widget.onSignOut;
     if (override != null) {
-      override();
-      return;
+      await override();
+    } else {
+      await signOutOrExplain(context, ref);
     }
-    await ref.read(authProvider.notifier).logout();
+    if (mounted) setState(() => _signingOut = false);
   }
 
   /// `/v1/auth/logout-all` revokes every refresh token of this parent, this device included; the app then signs
@@ -81,6 +91,8 @@ class _SettingsP22BodyState extends ConsumerState<SettingsP22Body> {
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
+        // Large text on a small phone doesn't fit: the title and the text scroll together above the buttons.
+        scrollable: true,
         key: const ValueKey('settingsSignOutAllDialog'),
         title: Text(l10n.settingsSignOutAllTitle),
         content: Text(l10n.settingsSignOutAllBody),
@@ -119,6 +131,8 @@ class _SettingsP22BodyState extends ConsumerState<SettingsP22Body> {
   String _languageValue(AppLocalizations l10n, Locale? locale) => switch (locale?.languageCode) {
         'ar' => l10n.arabic,
         'en' => l10n.english,
+        final String code when kSupportedLanguageCodes.contains(code) =>
+          languageAutonym(code),
         _ => l10n.system,
       };
 
@@ -128,9 +142,18 @@ class _SettingsP22BodyState extends ConsumerState<SettingsP22Body> {
         ThemeMode.system => l10n.system,
       };
 
-  /// A21: the family's offset in words, never a raw IANA id and never a raw number. The catalog's city is
-  /// not reachable from the family snapshot (it carries , not the zone id), so this is the
-  /// offset alone — which the Bureau allows.
+  /// A21: the family's zone in words, never a raw IANA id and never a raw number. Before #1211 only the
+  /// offset was in the snapshot; the payload has carried `timezone` all along, so once it is parsed the row
+  /// names the city ("Dubai (GMT+4)") and falls back to the offset only while no zone is set.
+  String _timeZoneValue(BuildContext context, AppLocalizations l10n) {
+    final family = ref.watch(familyProvider).valueOrNull?.family;
+    final zone = family?.timezone?.trim() ?? '';
+    if (family?.timezoneSource != 'default' && zone.isNotEmpty) {
+      return formatTimezoneLabel(zone, languageCode: Localizations.localeOf(context).languageCode);
+    }
+    return _utcOffsetLabel(l10n);
+  }
+
   String _utcOffsetLabel(AppLocalizations l10n) {
     final minutes = ref.watch(familyProvider).valueOrNull?.family.utcOffsetMinutes;
     // B2 (Arabic and UI/UX Bureaus, 00:53): a time zone is never 'off'. No clock means no value.
@@ -141,6 +164,54 @@ class _SettingsP22BodyState extends ConsumerState<SettingsP22Body> {
     final mm = abs % 60;
     final offset = mm == 0 ? 'UTC$sign$hh' : 'UTC$sign${hh.toString().padLeft(2, '0')}:${mm.toString().padLeft(2, '0')}';
     return ltrIsolate(offset);
+  }
+
+  /// #1211: the same city sheet the digest preferences use, so a family zone and a digest zone are chosen
+  /// with one interaction and one set of approved labels.
+  Future<void> _pickTimeZone() async {
+    if (_savingTimeZone) return;
+    final l10n = context.l10n;
+    final family = ref.read(familyProvider).valueOrNull?.family;
+    final currentId =
+        family?.timezoneSource != 'default' ? family?.timezone?.trim() : null;
+    final picked = await showModalBottomSheet<String>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      builder: (ctx) => TimezonePickerSheet(
+        title: l10n.digestPrefsTimezonePickerTitle,
+        searchHint: l10n.digestPrefsTimezoneSearchHint,
+        emptyText: l10n.digestPrefsTimezoneEmpty,
+        currentId: currentId,
+        searchKey: const ValueKey('settingsTimezoneSearch'),
+        options: orderedTimezones(
+            currentId == null || currentId.isEmpty ? defaultDeviceTimezone() : currentId),
+      ),
+    );
+    if (picked == null || picked == currentId || !mounted) return;
+    await _saveTimeZone(picked);
+  }
+
+  Future<void> _saveTimeZone(String id) async {
+    setState(() => _savingTimeZone = true);
+    // Captured before the await: if the parent leaves Settings while the save is in flight, this widget's
+    // `ref` is gone, but the app-scoped family state must still refresh to the accepted zone (Codex, #1313).
+    final container = ProviderScope.containerOf(context, listen: false);
+    try {
+      if (await saveFamilyTimeZone(context, container.read(apiClientProvider), id)) {
+        container.invalidate(familyProvider);
+      }
+    } catch (e) {
+      if (mounted) {
+        showErrorSnackBar(
+          context,
+          friendlyErrorText(context.l10n, e, () => context.l10n.digestPrefsTimezoneFailed),
+          onRetry: () => _saveTimeZone(id),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _savingTimeZone = false);
+    }
   }
 
   /// "All on" until the parent changes a category, then "Custom". Read from this phone's cached copy only
@@ -217,22 +288,6 @@ class _SettingsP22BodyState extends ConsumerState<SettingsP22Body> {
           },
         );
 
-    /// Read-only row (A21's time zone until #1211): a plain tile with no chevron and no ripple, because
-    /// there is nothing to open yet and a tappable-looking row that does nothing is worse than a label.
-    Widget readOnlyRow({required Key key, required String label, required String value, required IconData icon}) =>
-        ListTile(
-          key: key,
-          minVerticalPadding: AppSpace.md,
-          // No onTap: no ripple, no chevron, and normal colours — a disabled tile would dim the label
-          // and read as broken rather than as read-only.
-          leading: Icon(icon, color: theme.colorScheme.onSurfaceVariant),
-          title: Text(label),
-          trailing: value.isEmpty
-              ? null
-              : Text(value,
-                  style: theme.textTheme.bodyMedium?.copyWith(color: theme.colorScheme.onSurfaceVariant)),
-        );
-
     Widget group(String heading, List<Widget> children) => Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
@@ -296,11 +351,12 @@ class _SettingsP22BodyState extends ConsumerState<SettingsP22Body> {
             value: _themeValue(l10n, ref.watch(themeModeProvider)),
             onTap: () => context.push('/settings/appearance'),
           ),
-          readOnlyRow(
+          row(
             key: const ValueKey('settingsRow-timeZone'),
             label: l10n.settingsTimeZone,
             icon: Icons.public,
-            value: _utcOffsetLabel(l10n),
+            value: _timeZoneValue(context, l10n),
+            onTap: _savingTimeZone ? null : _pickTimeZone,
           ),
         ]),
         group(l10n.settingsGroupSecurity, [
@@ -325,8 +381,22 @@ class _SettingsP22BodyState extends ConsumerState<SettingsP22Body> {
               icon: Icons.key_outlined,
               onTap: () => context.push('/settings/mfa'),
             ),
+          // #716: a signed-in parent changes their own password.
+          row(
+            key: const ValueKey('settingsRow-changePassword'),
+            label: l10n.changePasswordMenu,
+            icon: Icons.password_outlined,
+            onTap: () => context.push('/settings/password'),
+          ),
         ]),
         group(l10n.settingsGroupAccount, [
+          if (ref.watch(planEnabledProvider))
+            row(
+              key: const ValueKey('settingsRow-plan'),
+              label: l10n.planTitle,
+              icon: Icons.workspace_premium_outlined,
+              onTap: () => context.push('/settings/plan'),
+            ),
           row(
             key: const ValueKey('settingsRow-about'),
             label: l10n.appAboutThisApp,
@@ -337,7 +407,7 @@ class _SettingsP22BodyState extends ConsumerState<SettingsP22Body> {
             key: const ValueKey('settingsRow-signOut'),
             label: l10n.settingsSignOut,
             icon: Icons.logout,
-            onTap: _signOut,
+            onTap: _signingOut ? null : _signOut,
           ),
           row(
             key: const ValueKey('settingsRow-signOutAll'),

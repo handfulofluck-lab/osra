@@ -59,12 +59,12 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      # The scenario step below runs `node --test` and greps its summary line; that line is the 20.x
+      # The scenario step below runs `node --test` and greps its summary line; that line is the 24.x
       # reporter's (`ℹ pass N`), where 18 prints `# pass N`. Pin the version rather than take whatever the
       # runner image happens to carry.
       - uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version: 24
 
       - uses: docker/setup-buildx-action@v3
 
@@ -129,7 +129,9 @@ jobs:
       # The table list is GENERATED from the catalog, not written by hand: a hand list drifts the first time
       # someone adds a model, and the drift is invisible — the step keeps passing and stops counting the new
       # table. `\gexec` turns one row per table into one SELECT per table, so a new model is counted the day
-      # it migrates. `_prisma_migrations` is the one exclusion: it is our own bookkeeping, not family data.
+      # it migrates. Two exclusions: `_prisma_migrations` is our own bookkeeping, not family data, and `RestoreAct`
+      # must grow: it notes the erasure itself, by id only, so that a restore from a backup can repeat it. The
+      # step after the run checks that note instead.
       #
       # Counts and ids only — neither is personal data, and no row's contents leave the runner.
       - name: Count every table and record every family id before the scenario run (#674)
@@ -143,7 +145,7 @@ jobs:
           FROM information_schema.tables
           WHERE table_schema = 'public'
             AND table_type = 'BASE TABLE'
-            AND table_name <> '_prisma_migrations'
+            AND table_name NOT IN ('_prisma_migrations', 'RestoreAct')
           ORDER BY table_name
           \gexec
           SQL
@@ -183,7 +185,13 @@ jobs:
             echo "::error::a family exists after the run that did not exist before it"
             exit 1
           fi
-          echo "counts identical and the family set is unchanged"
+          noted=$(psql -h 127.0.0.1 -U postgres -d postgres -tAc \
+            "SELECT count(*) FROM \"RestoreAct\" WHERE \"kind\" = 'family_deleted' AND \"detail\" = '{}'")
+          if [ "$noted" != 1 ]; then
+            echo "::error::the erased family must be noted once in RestoreAct, found $noted"
+            exit 1
+          fi
+          echo "counts identical, the family set is unchanged, and the erasure is noted once"
 
       # Kept out of the steps above so a failed assertion still tears the container down, rather than leaving
       # it to the runner's own disposal and making a red run look like a leak.

@@ -13,7 +13,7 @@ vi.mock("ioredis", async () => {
 });
 
 /**
- * ADR-0043 D3/D5/D8 / #846 part A step 3: the parent's own consent state and writes.
+ * ADR-0059 D3/D5/D8 / #846 part A step 3: the parent's own consent state and writes.
  *
  * Mutants: drop the `requiresAcceptance` comparison and [an account with no row must re-accept] goes red;
  * accept a withdrawal of the terms and [withdrawing the terms is account deletion] goes red; offer a parked
@@ -79,7 +79,7 @@ describe("/v1/me/consents", () => {
     const body = (await app.inject({ method: "GET", url: "/v1/me/consents/history", headers: authHeader(app) })).json();
     expect(body.items).toHaveLength(1);
     expect(body.items[0]).toMatchObject({ purpose: "terms_privacy", action: "granted", textVersion: SERVED.textVersion });
-    // ADR-0043 D7: no email and no name in the answer.
+    // ADR-0059 D7: no email and no name in the answer.
     expect(JSON.stringify(body)).not.toContain("@");
     expect(JSON.stringify(body)).not.toContain("parent-1");
   });

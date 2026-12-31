@@ -58,6 +58,7 @@ import kotlinx.coroutines.launch
 class FilterVpnService : VpnService() {
     @Inject lateinit var rules: RuleRepository
     @Inject lateinit var blocklist: BlocklistStore
+    @Inject lateinit var helplineReporter: HelplineAlertReporter
     @Inject lateinit var api: com.familyshield.agent.network.ApiService
     @Inject lateinit var settings: com.familyshield.agent.data.AgentSettings
     // S1 (osra-security#39): this service became a collector in #830/#841, so it is the one collector that
@@ -203,7 +204,7 @@ class FilterVpnService : VpnService() {
         runCatching {
             com.familyshield.agent.recovery.ServiceRevivalScheduler.armStandingWatchdogIfNeeded(
                 context = applicationContext,
-                paired = settings.isPairedSync(),
+                paired = settings.isManagedWhenAlreadyActiveSync(),
                 consentPaused = consent.isPaused(),
                 unlinkPending = settings.unlinkPendingSync(),
             )
@@ -218,7 +219,7 @@ class FilterVpnService : VpnService() {
         runCatching {
             com.familyshield.agent.recovery.ServiceRevivalScheduler.scheduleIfNeeded(
                 context = applicationContext,
-                paired = settings.isPairedSync() && VpnState.isEnabled(this),
+                paired = settings.isManagedWhenAlreadyActiveSync() && VpnState.isEnabled(this),
                 consentPaused = consent.isPaused(),
                 unlinkPending = settings.unlinkPendingSync(),
                 explicitlyStopping = wasExplicitStop,
@@ -234,7 +235,7 @@ class FilterVpnService : VpnService() {
             serviceStopping = true
             try {
                 if (VpnState.recordFilterLoss(this, settings, consent, hadEstablishedTunnel.getAndSet(false))) {
-                    TamperAlertWorker.enqueue(this, TamperAlertWorker.TYPE_VPN_REVOKED, eventAtMs = System.currentTimeMillis())
+                    TamperAlertWorker.enqueueAndPostImmediately(this, TamperAlertWorker.TYPE_VPN_REVOKED, eventAtMs = System.currentTimeMillis())
                 }
             } finally {
                 transientResetController.handleServiceStopOnServiceThread()
@@ -260,7 +261,7 @@ class FilterVpnService : VpnService() {
         runCatching {
             com.familyshield.agent.recovery.ServiceRevivalScheduler.scheduleIfNeeded(
                 context = applicationContext,
-                paired = settings.isPairedSync() && VpnState.isEnabled(this),
+                paired = settings.isManagedWhenAlreadyActiveSync() && VpnState.isEnabled(this),
                 consentPaused = consent.isPaused(),
                 unlinkPending = settings.unlinkPendingSync(),
                 explicitlyStopping = wasExplicitStop,
@@ -317,6 +318,7 @@ class FilterVpnService : VpnService() {
             // table cannot tell an empty pack from a family that blocks nothing (Hydrogen's #1097 review).
             packLoaded = blocklist.packStored(),
             blockedCategories = wf?.blockedCategories ?: emptyList(),
+            helplineDomains = blocklist.helplineDomains().keys,
         )
     }
 
@@ -445,10 +447,25 @@ class FilterVpnService : VpnService() {
             val d = DnsFilterPolicy.decide(q.name, config)
             when (d.action) {
                 DnsFilterPolicy.Action.FORWARD -> {
-                    // #830/#841: the visit row is gated inside recordSiteVisit, which uploads nothing
-                    // while the flag is off. Both call sites are pinned by Reporting830WiringTest so a
-                    // later merge cannot drop the feature and leave the tests green.
-                    recordSiteVisit(q.name, blocked = false)
+                    // #1811 / #1827: helpline visits stay open and raise one deduped warning per
+                    // service/day, never write to browsing history (matching Windows), and do not
+                    // fire from a DNS lookup alone while Pause Internet / sinkhole-all drops traffic.
+                    val outcome = HelplinePolicy.vpnForwardOutcome(
+                        decision = d,
+                        pausedInternet = config.pausedInternet,
+                        sinkholeAll = mode == MODE_SINKHOLE_ALL,
+                    )
+                    if (outcome.reportHelplineAlert) {
+                        HelplinePolicy.matchDomain(q.name, blocklist.helplineDomains())?.let { serviceId ->
+                            helplineReporter.report(serviceId)
+                        }
+                    }
+                    if (outcome.recordSiteVisit) {
+                        // #830/#841: the visit row is gated inside recordSiteVisit, which uploads nothing
+                        // while the flag is off. Both call sites are pinned by Reporting830WiringTest so a
+                        // later merge cannot drop the feature and leave the tests green.
+                        recordSiteVisit(q.name, blocked = false)
+                    }
                     forward(query)
                 }
                 DnsFilterPolicy.Action.SINK -> {
@@ -492,11 +509,15 @@ class FilterVpnService : VpnService() {
         // exclusion list. One normalised name, and an excluded or empty one is not reported at all.
         val name = DnsFilterPolicy.normalize(host)
         if (name.isEmpty() || SiteVisitGate.isExcludedHost(name)) return
+        // #2519: collapse subdomains (`www.youtube.com`, `m.youtube.com`) onto the matching blocked
+        // rule (`youtube.com`) for the quiet window, attempt counter, metadata domain, and dedupeKey
+        // so one blocked site produces one calm daily alert instead of a stack of subdomain cards.
+        val siteSubject = DnsFilterPolicy.blockedAlertSubject(name, reason)
         // Fable's blocker D: one read of the flag for the whole alert, so a single row cannot be built
         // half in each state; while it is off the quiet window and the counter use a hostless key, so the
         // parent's count is the day's total rather than the largest single host's.
         val siteNames = config.siteNamesEnabled
-        val alertKey = if (siteNames) name else "blocked-day"
+        val alertKey = if (siteNames) siteSubject else "blocked-day"
         val now = System.currentTimeMillis()
         val last = lastSiteAlert[alertKey]
         if (!com.familyshield.agent.enforcement.AlertKeys.siteAlertDue(last, now, SITE_ALERT_QUIET_MS)) return
@@ -514,18 +535,20 @@ class FilterVpnService : VpnService() {
                         deviceId = settings.deviceId(),
                         severity = "info",
                         category = "web_threat",
-                        title = "Blocked site opened",
-                        body = "Your child tried to open a blocked site.",
+                        // The filter sees a request for the address, not that a person opened the page.
+                        title = "Blocked site",
+                        body = "This device tried to connect to a blocked site, and OSRA stopped it. " +
+                            "This can happen in the background, even if nobody opened the page.",
                         // Claude's ruling on #841 finding 5: with the flag off the attempt is still
                         // reported, but the parent gets a count with no host — no domain, a coarse reason
                         // (never the blocked word itself) and one row per day.
                         metadata = if (siteNames) {
-                            mapOf("domain" to name, "reason" to reason)
+                            mapOf("domain" to siteSubject, "reason" to reason)
                         } else {
                             mapOf("reason" to reason.substringBefore(':'))
                         },
                         dedupeKey = if (siteNames) {
-                            com.familyshield.agent.enforcement.AlertKeys.blockedSite(name, day)
+                            com.familyshield.agent.enforcement.AlertKeys.blockedSite(siteSubject, day)
                         } else {
                             "web:$day"
                         },
@@ -668,7 +691,7 @@ class FilterVpnService : VpnService() {
             ).apply { setShowBadge(false) },
         )
         val n: Notification = Notification.Builder(this, CHANNEL)
-            .setSmallIcon(android.R.drawable.ic_lock_lock)
+            .setSmallIcon(R.drawable.ic_stat_osra)
             .setContentTitle(getString(R.string.app_name))
             .setContentText(getString(R.string.notification_content_filter_active))
             .setOngoing(true)
@@ -697,7 +720,7 @@ class FilterVpnService : VpnService() {
             return
         }
         if (VpnState.recordFilterLoss(this, settings, consent, hadEstablishedTunnel.getAndSet(false))) {
-            TamperAlertWorker.enqueue(this, TamperAlertWorker.TYPE_VPN_REVOKED, eventAtMs = System.currentTimeMillis())
+            TamperAlertWorker.enqueueAndPostImmediately(this, TamperAlertWorker.TYPE_VPN_REVOKED, eventAtMs = System.currentTimeMillis())
         }
         val restartInstanceId = instanceId
         lifecycleHandler.post {

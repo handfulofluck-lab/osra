@@ -43,17 +43,17 @@ public sealed class ActivityUploadTests : IDisposable
     }
 
     [Fact]
-    public void MapperBuildsAppUsageEventsWithAppAndMinutes()
+    public void MapperOmitsBufferedAppUsageMinutesBecauseUsageTravelsViaTelemetryWindows()
     {
+        // Claude #1838 ruling (7670910202): usage minutes have one home — dated usageWindows on
+        // /telemetry. Buffered app_usage rows are never sent on /activity so /activity's 7-day
+        // timestamp bound can never clamp backlog minutes onto another day.
         var batch = new TelemetryBatchDto();
         batch.AppUsage.Add(new AppUsageEntryDto { Day = "2026-09-16", Process = "minecraft", Minutes = 12 });
 
         var events = ActivityEventMapper.FromBatch(batch);
 
-        var single = Assert.Single(events);
-        Assert.Equal("app_usage", single.Type);
-        Assert.Equal("minecraft", single.Payload["app"]);
-        Assert.Equal(12, single.Payload["minutes"]);
+        Assert.Empty(events);
     }
 
     [Fact]
@@ -77,19 +77,13 @@ public sealed class ActivityUploadTests : IDisposable
         Assert.EndsWith("/v1/devices/dev-1/activity", handler.LastRequestUri);
         using var doc = System.Text.Json.JsonDocument.Parse(handler.LastBody!);
         var events = doc.RootElement.GetProperty("events");
-        Assert.Equal(2, events.GetArrayLength());
+        Assert.Equal(1, events.GetArrayLength());
 
         var url = events[0];
         Assert.Equal("url", url.GetProperty("type").GetString());
         Assert.Equal("2026-09-16T10:00:00.000Z", url.GetProperty("ts").GetString());
         Assert.Equal("bad.example", url.GetProperty("payload").GetProperty("domain").GetString());
         Assert.True(url.GetProperty("payload").GetProperty("blocked").GetBoolean());
-
-        var app = events[1];
-        Assert.Equal("app_usage", app.GetProperty("type").GetString());
-        Assert.False(app.TryGetProperty("ts", out _));
-        Assert.Equal("minecraft", app.GetProperty("payload").GetProperty("app").GetString());
-        Assert.Equal(12, app.GetProperty("payload").GetProperty("minutes").GetInt32());
     }
 
     [Fact]
@@ -106,9 +100,8 @@ public sealed class ActivityUploadTests : IDisposable
         Assert.Equal(1, api.TelemetryCalls);
         Assert.Equal(1, api.ActivityCalls);
         var sent = Assert.Single(api.Batches);
-        Assert.Equal(2, sent.Events.Count);
-        Assert.Equal("url", sent.Events[0].Type);
-        Assert.Equal("app_usage", sent.Events[1].Type);
+        var urlEvent = Assert.Single(sent.Events);
+        Assert.Equal("url", urlEvent.Type);
         Assert.Empty(_store.GetUnuploadedTelemetry().Urls);
         Assert.Empty(_store.GetUnuploadedTelemetry().AppUsage);
     }
@@ -124,12 +117,12 @@ public sealed class ActivityUploadTests : IDisposable
 
         await uploader.UploadOnce(CancellationToken.None);
 
-        // Telemetry landed but the derived events did not: rows must stay buffered so the
-        // next cycle re-derives and re-posts them (server createMany is idempotent).
+        // Telemetry committed usageWindows (so app_usage is already recorded and cleared), while
+        // the failed /activity POST leaves url_log buffered for the next cycle's retry.
         Assert.Equal(1, api.TelemetryCalls);
         Assert.Equal(1, api.ActivityCalls);
         Assert.Single(_store.GetUnuploadedTelemetry().Urls);
-        Assert.Single(_store.GetUnuploadedTelemetry().AppUsage);
+        Assert.Empty(_store.GetUnuploadedTelemetry().AppUsage);
     }
 
     [Fact]

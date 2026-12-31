@@ -6,6 +6,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:familyshield_parent/core/date_formatting.dart';
 import 'package:familyshield_parent/features/alerts/alerts_screen.dart';
+import 'package:familyshield_parent/features/coach/coach_card_section.dart';
 import 'package:familyshield_parent/l10n/l10n.dart';
 import 'package:familyshield_parent/providers/auth_provider.dart';
 
@@ -28,7 +29,7 @@ void main() {
         'id': id,
         'familyId': 'fam-1',
         'displayName': id == 'child-1' ? 'Alex' : 'Sam',
-        'birthYear': 2013,
+        'birthDate': '2013-06-15',
         if (rules != null) 'rulesVersion': rules,
         if (applied != null) 'appliedRulesVersion': applied,
       };
@@ -197,7 +198,10 @@ void main() {
     // #755 Arabic Bureau (6868533968): SOS dialog has no body sentence (only title + place + child label).
     expect(find.descendant(of: find.byType(AlertDialog), matching: find.text('Your child pressed the SOS button')), findsNothing);
     expect(find.text('Child: Alex'), findsOneWidget);
-    expect(find.descendant(of: find.byType(AlertDialog), matching: find.byType(Divider)), findsOneWidget);
+    // #1297 (UI/UX Bureau): SOS has no dedicated coaching card, so the dialog has neither the card nor
+    // the divider that introduced it. This row used to count the divider above the generic card.
+    expect(find.descendant(of: find.byType(AlertDialog), matching: find.byType(Divider)), findsNothing);
+    expect(find.descendant(of: find.byType(AlertDialog), matching: find.byType(CoachCardSection)), findsNothing);
 
     await tester.tap(find.text('Close'));
     await tester.pumpAndSettle();
@@ -210,7 +214,8 @@ void main() {
     expect(find.textContaining('appName:'), findsNothing);
     expect(find.textContaining('bodyKey:'), findsNothing);
     expect(find.text('Kid installed Fun Game'), findsOneWidget);
-    expect(find.text('Child: Alex'), findsOneWidget);
+    // #2544: this alert opens the full page, which names the child beside the phone.
+    expect(find.textContaining('Alex'), findsWidgets);
     expect(find.text('Block this app'), findsOneWidget);
   });
 
@@ -236,7 +241,10 @@ void main() {
     expect(find.textContaining('deviceId:'), findsNothing);
     expect(find.descendant(of: find.byType(AlertDialog), matching: find.text('Your child pressed the SOS button')), findsNothing);
     expect(find.text('الطفل: Alex'), findsOneWidget);
-    expect(find.descendant(of: find.byType(AlertDialog), matching: find.byType(Divider)), findsOneWidget);
+    // #1297 (UI/UX Bureau): SOS has no dedicated coaching card, so the dialog has neither the card nor
+    // the divider that introduced it. This row used to count the divider above the generic card.
+    expect(find.descendant(of: find.byType(AlertDialog), matching: find.byType(Divider)), findsNothing);
+    expect(find.descendant(of: find.byType(AlertDialog), matching: find.byType(CoachCardSection)), findsNothing);
   });
 
   testWidgets('the location line reads as body text, not as a detail (#743 UI/UX)', (tester) async {

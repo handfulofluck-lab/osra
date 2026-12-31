@@ -124,4 +124,115 @@ class ServiceRecoveryPolicyTest {
         assertFalse(plan.restartLocation)
         assertFalse(plan.showLock)
     }
+
+    @Test
+    fun `shouldReportAccessibilityGap fires for both ACCESSIBILITY_OFF and ACCESSIBILITY_UNBOUND (#1085)`() {
+        // Mutant: omitting Gap.ACCESSIBILITY_OFF leaves MIUI App Info -> Force Stop silent after restart.
+        assertTrue(ServiceRecoveryPolicy.shouldReportAccessibilityGap(listOf(ServiceRecoveryPolicy.Gap.ACCESSIBILITY_OFF)))
+        assertTrue(ServiceRecoveryPolicy.shouldReportAccessibilityGap(listOf(ServiceRecoveryPolicy.Gap.ACCESSIBILITY_UNBOUND)))
+        assertFalse(
+            ServiceRecoveryPolicy.shouldReportAccessibilityGap(
+                listOf(ServiceRecoveryPolicy.Gap.FILTER_DOWN, ServiceRecoveryPolicy.Gap.LOCATION_DOWN),
+            ),
+        )
+    }
+
+    @Test
+    fun `MIUI force-stop DISABLED alerts immediately on true-to-false edge outside grace (#1085)`() {
+        // Mutant: returning NONE for DISABLED reproduces Ahmed's Redmi Kill 2 (5m45s off with zero parent alert).
+        val action = ServiceRecoveryPolicy.accessibilityGapAction(
+            isPaired = true,
+            setupCompleted = true,
+            accessibilityWasEnabled = true,
+            graceUntilMs = 1_000L,
+            stampedDisabledAtMs = 0L,
+            nowMs = 5_000L,
+            bindingState = com.familyshield.agent.setup.AccessibilityBindingState.DISABLED,
+            remainingUnboundGraceSeconds = 10L,
+        )
+        assertEquals(ServiceRecoveryPolicy.AccessibilityGapAction.ALERT_NOW, action)
+    }
+
+    @Test
+    fun `MIUI kill ENABLED_BUT_NOT_BOUND defers through brief-unbind grace then alerts once elapsed (#1085)`() {
+        // Kill 1 (OneKeyClean): OS setting stays ON while process restarts -> defer so 1.6 s recovery sends no false notice.
+        // Mutant: alerting immediately on ENABLED_BUT_NOT_BOUND causes false "Protection off" on clean restarts.
+        val deferred = ServiceRecoveryPolicy.accessibilityGapAction(
+            isPaired = true,
+            setupCompleted = true,
+            accessibilityWasEnabled = true,
+            graceUntilMs = 0L,
+            stampedDisabledAtMs = 1_000L,
+            nowMs = 3_000L,
+            bindingState = com.familyshield.agent.setup.AccessibilityBindingState.ENABLED_BUT_NOT_BOUND,
+            remainingUnboundGraceSeconds = 8L,
+        )
+        assertEquals(ServiceRecoveryPolicy.AccessibilityGapAction.DEFER_UNBOUND_RECHECK, deferred)
+
+        val elapsed = ServiceRecoveryPolicy.accessibilityGapAction(
+            isPaired = true,
+            setupCompleted = true,
+            accessibilityWasEnabled = true,
+            graceUntilMs = 0L,
+            stampedDisabledAtMs = 1_000L,
+            nowMs = 12_000L,
+            bindingState = com.familyshield.agent.setup.AccessibilityBindingState.ENABLED_BUT_NOT_BOUND,
+            remainingUnboundGraceSeconds = 0L,
+        )
+        assertEquals(ServiceRecoveryPolicy.AccessibilityGapAction.ALERT_NOW, elapsed)
+    }
+
+    @Test
+    fun `no false Protection-off alert for already-bound, grace window, fresh install, or already-recorded off (#1085)`() {
+        // Already recovered:
+        assertEquals(
+            ServiceRecoveryPolicy.AccessibilityGapAction.NONE,
+            ServiceRecoveryPolicy.accessibilityGapAction(
+                isPaired = true, setupCompleted = true, accessibilityWasEnabled = true,
+                graceUntilMs = 0L, stampedDisabledAtMs = 0L, nowMs = 5_000L,
+                bindingState = com.familyshield.agent.setup.AccessibilityBindingState.ENABLED_AND_BOUND,
+                remainingUnboundGraceSeconds = 0L,
+            ),
+        )
+        // Parent PIN grace window:
+        assertEquals(
+            ServiceRecoveryPolicy.AccessibilityGapAction.NONE,
+            ServiceRecoveryPolicy.accessibilityGapAction(
+                isPaired = true, setupCompleted = true, accessibilityWasEnabled = true,
+                graceUntilMs = 10_000L, stampedDisabledAtMs = 0L, nowMs = 5_000L,
+                bindingState = com.familyshield.agent.setup.AccessibilityBindingState.DISABLED,
+                remainingUnboundGraceSeconds = 0L,
+            ),
+        )
+        // Already recorded off (no repeat spam or post-grace false alert):
+        assertEquals(
+            ServiceRecoveryPolicy.AccessibilityGapAction.NONE,
+            ServiceRecoveryPolicy.accessibilityGapAction(
+                isPaired = true, setupCompleted = true, accessibilityWasEnabled = false,
+                graceUntilMs = 0L, stampedDisabledAtMs = 0L, nowMs = 5_000L,
+                bindingState = com.familyshield.agent.setup.AccessibilityBindingState.DISABLED,
+                remainingUnboundGraceSeconds = 0L,
+            ),
+        )
+        // Fresh install (never observed enabled):
+        assertEquals(
+            ServiceRecoveryPolicy.AccessibilityGapAction.NONE,
+            ServiceRecoveryPolicy.accessibilityGapAction(
+                isPaired = true, setupCompleted = true, accessibilityWasEnabled = null,
+                graceUntilMs = 0L, stampedDisabledAtMs = 0L, nowMs = 5_000L,
+                bindingState = com.familyshield.agent.setup.AccessibilityBindingState.DISABLED,
+                remainingUnboundGraceSeconds = 0L,
+            ),
+        )
+        // Unpaired or incomplete setup:
+        assertEquals(
+            ServiceRecoveryPolicy.AccessibilityGapAction.NONE,
+            ServiceRecoveryPolicy.accessibilityGapAction(
+                isPaired = false, setupCompleted = true, accessibilityWasEnabled = true,
+                graceUntilMs = 0L, stampedDisabledAtMs = 0L, nowMs = 5_000L,
+                bindingState = com.familyshield.agent.setup.AccessibilityBindingState.DISABLED,
+                remainingUnboundGraceSeconds = 0L,
+            ),
+        )
+    }
 }

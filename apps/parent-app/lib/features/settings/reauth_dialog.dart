@@ -3,10 +3,10 @@ import 'package:flutter/material.dart';
 import '../../core/digits.dart';
 import '../../l10n/l10n.dart';
 import '../../theme/app_tokens.dart';
+import '../../widgets/fitting_text.dart';
 
-/// The #139 proof of parentage: the account password, or a code from the
-/// current authenticator. The API accepts either; the dialog requires at least
-/// one and refuses to send an empty proof.
+/// What the parent typed to prove who they are: the account password, a code
+/// from the current authenticator, or both. See [ReauthAsk].
 @immutable
 class ReauthProof {
   final String password;
@@ -17,17 +17,36 @@ class ReauthProof {
   bool get isEmpty => password.trim().isEmpty && code.trim().isEmpty;
 }
 
+/// What the API asks for before the step the dialog is for.
+enum ReauthAsk {
+  /// One of the two is enough.
+  either,
+
+  /// The parent has no authenticator app, so there is no code to ask for.
+  password,
+
+  /// A new authenticator or new recovery codes, for a parent who has an
+  /// authenticator (#894).
+  both,
+}
+
 /// Returns null when the parent cancels — the caller must then do nothing
 /// rather than retrying the privileged call without proof.
-Future<ReauthProof?> showReauthDialog(BuildContext context) {
+///
+/// [explanation] replaces the sentence above the fields.
+Future<ReauthProof?> showReauthDialog(BuildContext context,
+    {ReauthAsk ask = ReauthAsk.either, String? explanation}) {
   return showDialog<ReauthProof>(
     context: context,
-    builder: (_) => const ReauthDialog(),
+    builder: (_) => ReauthDialog(ask: ask, explanation: explanation),
   );
 }
 
 class ReauthDialog extends StatefulWidget {
-  const ReauthDialog({super.key});
+  const ReauthDialog({super.key, this.ask = ReauthAsk.either, this.explanation});
+
+  final ReauthAsk ask;
+  final String? explanation;
 
   @override
   State<ReauthDialog> createState() => _ReauthDialogState();
@@ -46,14 +65,28 @@ class _ReauthDialogState extends State<ReauthDialog> {
     super.dispose();
   }
 
+  bool get _passwordOnly => widget.ask == ReauthAsk.password;
+
+  String _askText(AppLocalizations l10n) => switch (widget.ask) {
+        ReauthAsk.either => l10n.mfaReauthRequired,
+        ReauthAsk.password => l10n.mfaReauthPasswordRequired,
+        ReauthAsk.both => l10n.mfaReauthBoth,
+      };
+
   void _submit() {
     final proof = ReauthProof(
         password: _password.text, code: normalizeDigits(_code.text.trim()));
-    if (proof.isEmpty) {
-      setState(() => _error = context.l10n.mfaReauthRequired);
+    final missing = switch (widget.ask) {
+      ReauthAsk.either => proof.isEmpty,
+      ReauthAsk.password => proof.password.trim().isEmpty,
+      ReauthAsk.both => proof.password.trim().isEmpty || proof.code.isEmpty,
+    };
+    if (missing) {
+      setState(() => _error = _askText(context.l10n));
       return;
     }
-    Navigator.of(context).pop(proof);
+    Navigator.of(context)
+        .pop(_passwordOnly ? ReauthProof(password: proof.password) : proof);
   }
 
   @override
@@ -66,35 +99,46 @@ class _ReauthDialogState extends State<ReauthDialog> {
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Text(l10n.mfaReauthExplanation),
+          Text(widget.explanation ?? _askText(l10n)),
           const SizedBox(height: AppSpace.md),
-          TextField(
-            key: const ValueKey('reauthPassword'),
-            controller: _password,
-            obscureText: _obscured,
-            autofillHints: const [AutofillHints.password],
-            decoration: InputDecoration(
-              labelText: l10n.passwordLabel,
-              border: const OutlineInputBorder(),
-              suffixIcon: IconButton(
-                icon: Icon(_obscured ? Icons.visibility : Icons.visibility_off),
-                onPressed: () => setState(() => _obscured = !_obscured),
+          FittingLabel(
+            label: l10n.accountPasswordLabel,
+            alwaysAbove: true,
+            builder: (context, label) => TextField(
+              key: const ValueKey('reauthPassword'),
+              controller: _password,
+              obscureText: _obscured,
+              autofillHints: const [AutofillHints.password],
+              decoration: InputDecoration(
+                labelText: label,
+                border: const OutlineInputBorder(),
+                suffixIcon: IconButton(
+                  tooltip: _obscured ? l10n.showPassword : l10n.hidePassword,
+                  icon: Icon(_obscured ? Icons.visibility : Icons.visibility_off),
+                  onPressed: () => setState(() => _obscured = !_obscured),
+                ),
+              ),
+              onSubmitted: (_) => _submit(),
+            ),
+          ),
+          if (!_passwordOnly) ...[
+            const SizedBox(height: AppSpace.md),
+            FittingLabel(
+              label: l10n.mfaReauthCode,
+              width: FittingLabel.dialogFieldWidth(context),
+              builder: (context, label) => TextField(
+                key: const ValueKey('reauthCode'),
+                controller: _code,
+                keyboardType: TextInputType.number,
+                autofillHints: const [AutofillHints.oneTimeCode],
+                decoration: InputDecoration(
+                  labelText: label,
+                  border: const OutlineInputBorder(),
+                ),
+                onSubmitted: (_) => _submit(),
               ),
             ),
-            onSubmitted: (_) => _submit(),
-          ),
-          const SizedBox(height: AppSpace.md),
-          TextField(
-            key: const ValueKey('reauthCode'),
-            controller: _code,
-            keyboardType: TextInputType.number,
-            autofillHints: const [AutofillHints.oneTimeCode],
-            decoration: InputDecoration(
-              labelText: l10n.mfaReauthCode,
-              border: const OutlineInputBorder(),
-            ),
-            onSubmitted: (_) => _submit(),
-          ),
+          ],
           if (_error != null) ...[
             const SizedBox(height: AppSpace.md),
             Text(

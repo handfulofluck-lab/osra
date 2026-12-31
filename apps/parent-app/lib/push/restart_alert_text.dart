@@ -1,12 +1,14 @@
 import 'package:intl/intl.dart';
-import 'package:timezone/data/latest.dart' as tz_data;
 import 'package:timezone/timezone.dart' as tz;
 
 import '../api/models.dart';
 import '../core/digits.dart';
+import '../core/timezone_data.dart';
 import '../core/ltr_isolate.dart';
 import '../features/settings/timezone_catalog.dart';
 import '../l10n/l10n.dart';
+import '../providers/locale_provider.dart' show isRtlLanguageCode;
+import '../core/phone_clock.dart';
 
 /// Issue #889: shared formatter for `device_restarted` alert bodies across the Alerts detail dialog
 /// and push notifications (`VisibleAlert`), enforcing the Bureau date, rounding, isolation, and
@@ -14,7 +16,7 @@ import '../l10n/l10n.dart';
 /// - Same day as [now] in the family zone: `alertAtTime`.
 /// - Yesterday in the family zone: `alertYesterdayAtTime`.
 /// - Older dates: `alertOnDateAtTime`, omitting the year when it matches [now]'s year in that zone.
-/// - `{device}` and `{time}` (`24h HH:mm` Western digits) wrapped with `ltrIsolate`.
+/// - `{device}` and `{time}` (the parent phone's own 12 or 24-hour clock, Western digits) isolated.
 /// - `< 1` min renders the `=0` clause; `1..119` min stay minutes; `>= 120` min round to the nearest
 ///   hour (`30m+` rounds up) in hours.
 class RestartAlertText {
@@ -79,18 +81,14 @@ class RestartAlertText {
     Alert alert, {
     required AppLocalizations l10n,
     required String localeName,
+    required bool use24Hour,
     DateTime? now,
   }) =>
-      tryParse(alert)?.format(l10n, localeName: localeName, now: now);
-
-  static bool _tzInitialized = false;
+      tryParse(alert)?.format(l10n, localeName: localeName, use24Hour: use24Hour, now: now);
 
   static tz.Location? _resolveLocation(String? timeZone) {
     if (timeZone == null || timeZone.isEmpty) return null;
-    if (!_tzInitialized) {
-      tz_data.initializeTimeZones();
-      _tzInitialized = true;
-    }
+    ensureTimeZoneDatabaseInitialized();
     try {
       return tz.getLocation(timeZone);
     } catch (_) {
@@ -112,7 +110,7 @@ class RestartAlertText {
     return instant.toLocal();
   }
 
-  String format(AppLocalizations l10n, {required String localeName, DateTime? now}) {
+  String format(AppLocalizations l10n, {required String localeName, required bool use24Hour, DateTime? now}) {
     final ianaLocation = _resolveLocation(timeZone);
     final knownTz = (ianaLocation == null && timeZone != null) ? findKnownTimezone(timeZone!) : null;
     final familyBoot = _inFamilyZone(bootedAt, ianaLocation, knownTz);
@@ -120,9 +118,8 @@ class RestartAlertText {
     // Pure Gregorian day step in UTC avoids any local phone DST anomaly on yesterday comparison.
     final yesterday = DateTime.utc(familyNow.year, familyNow.month, familyNow.day - 1);
 
-    final isolatedDevice = ltrIsolate(model);
-    final clock = normalizeDigits(DateFormat('HH:mm', 'en').format(familyBoot));
-    final isolatedClock = ltrIsolate(clock);
+    final isolatedDevice = isolateDeviceLabel(model);
+    final isolatedClock = phoneClockText(familyBoot, localeName: localeName, use24Hour: use24Hour);
 
     final String when;
     if (_sameDay(familyBoot, familyNow)) {
@@ -130,10 +127,13 @@ class RestartAlertText {
     } else if (_sameDay(familyBoot, yesterday)) {
       when = l10n.alertYesterdayAtTime(isolatedClock);
     } else {
-      final isArabic = localeName.toLowerCase().startsWith('ar');
+      final isRtl = isRtlLanguageCode(localeName);
       final sameYear = familyBoot.year == familyNow.year;
-      final pattern = isArabic ? (sameYear ? 'd MMMM' : 'd MMMM y') : (sameYear ? 'd MMM' : 'd MMM y');
-      final dateLabel = normalizeDigits(DateFormat(pattern, isArabic ? 'ar' : 'en').format(familyBoot));
+      final pattern = isRtl ? (sameYear ? 'd MMMM' : 'd MMMM y') : (sameYear ? 'd MMM' : 'd MMM y');
+      final resolvedLocale = DateFormat.localeExists(localeName)
+          ? localeName
+          : (isRtl ? 'ar' : 'en');
+      final dateLabel = normalizeDigits(DateFormat(pattern, resolvedLocale).format(familyBoot));
       when = l10n.alertOnDateAtTime(dateLabel, isolatedClock);
     }
 

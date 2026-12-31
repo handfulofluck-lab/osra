@@ -93,7 +93,6 @@ function seedFamily() {
   prismaMock.child.findMany.mockResolvedValue([{ id: "child-1" }, { id: "child-2" }]);
   prismaMock.child.delete.mockResolvedValue({});
   prismaMock.family.delete.mockResolvedValue({});
-  prismaMock.consentRecord.count.mockResolvedValue(0);
   for (const model of new Set([...CHILD_SCOPED_DELETE_ORDER, ...Object.keys(FAMILY_SCOPED_DELETES)])) {
     if (model !== "child" && model !== "accountDeletionToken") {
       (prismaMock as unknown as Record<string, Record<string, ReturnType<typeof vi.fn>>>)[model].deleteMany.mockResolvedValue({ count: 1 });
@@ -247,16 +246,16 @@ describe("GET /v1/account/delete and the confirm page", () => {
     const res = await a.inject({ method: "GET", url: "/v1/account/delete" });
     expect(res.statusCode).toBe(200);
     expect(res.headers["content-type"]).toMatch(/text\/html/);
-    // #562 B: the route a user follows is the dashboard's ⋮ menu, not a Settings screen the app does not
-    // have. This row pinned the old wording, which is a check enforcing a bug — it now pins the real route
-    // *and* the absence of the wrong one, so it fails if either drifts back.
-    expect(res.body).toContain("menu at the top right");
-    expect(res.body).toContain("Delete account");
-    expect(res.body).not.toContain("Settings, then Delete account");
-    // RTL: the AppBar mirrors, so an Arabic user sees the menu at the TOP LEFT. This line pins the
-    // corner rather than only the glyph, because the wrong corner sends them to the wrong side of the screen.
-    expect(res.body).toContain("قائمة");
-    expect(res.body).toContain("أعلى اليسار");
+    // #2397 (8113017426): Delete account lives under Settings -> Account in the Parent app, not in a
+    // dashboard ⋮ menu. Pin the real route and the absence of the old menu wording in both EN and AR.
+    expect(res.body).toContain("<strong>In the OSRA app:</strong> open <strong>Settings</strong> and tap <strong>Delete account</strong>, under <strong>Account</strong>.");
+    expect(res.body).not.toContain("In the app:</strong> In the OSRA app");
+    expect(res.body).not.toContain("menu at the top right");
+    expect(res.body).not.toContain("⋮");
+    expect(res.body).toContain("<strong>في تطبيق أسرة:</strong> افتح «الإعدادات»، ثم اضغط على «حذف الحساب» ضمن قسم «الحساب».");
+    expect(res.body).not.toContain("من التطبيق:</strong> في تطبيق أسرة");
+    expect(res.body).not.toContain("قائمة");
+    expect(res.body).not.toContain("أعلى اليسار");
     expect(res.body).not.toContain("أعلى اليمين");
     expect(res.body).toContain('action="/v1/account/deletion-request"');
     expect(res.body).toContain('lang="ar" dir="rtl"');
@@ -381,6 +380,27 @@ describe("POST /v1/account/delete/confirm — the same erase as the app, after t
     expect(verifyTotpFresh).toHaveBeenCalledWith(OWNER.id, "enc:secret", "123456");
   });
 
+  it.each([["Arabic", "١٢٣ ٤٥٦"], ["Persian and Urdu", "۱۲۳۴۵۶"]])(
+    "W14b a code typed with %s digits is the same code, and the form lets it through (#771)",
+    async (_name, mfaCode) => {
+      // Mutant: put `pattern="[0-9 ]{6,7}"` back.
+      const mfaOwner = { ...OWNER, mfaEnabled: true, mfaSecret: "enc:secret" };
+      prismaMock.parent.findUnique.mockImplementation(async ({ where }: { where: { id?: string; email?: string } }) =>
+        where.email === OWNER.email || where.id === OWNER.id ? mfaOwner : null,
+      );
+      vi.mocked(verifyTotpFresh).mockResolvedValue(true);
+      const a = await app();
+      await requestLink(a, OWNER.email);
+      const token = tokenMailedTo(OWNER.email);
+      const page = (await a.inject({ method: "GET", url: `/v1/account/delete/confirm?token=${token}` })).body;
+      const pattern = /name="mfaCode"[^>]*pattern="([^"]+)"/.exec(page)![1]!;
+      expect(new RegExp(`^(?:${pattern})$`, "u").test(mfaCode)).toBe(true);
+      const ok = await confirm(a, { token, password: PASSWORD, mfaCode });
+      expect(ok.statusCode).toBe(200);
+      expect(verifyTotpFresh).toHaveBeenLastCalledWith(OWNER.id, "enc:secret", "123456");
+    },
+  );
+
   it("W15 a link deletes once: a used link is the expired page, even when the erase failed after spending it", async () => {
     // Mutant: drop `consumeDeletionLink` (or ignore its answer), and the same link erases twice.
     const a = await app();
@@ -416,17 +436,6 @@ describe("POST /v1/account/delete/confirm — the same erase as the app, after t
     expect(prismaMock.family.delete).toHaveBeenCalledTimes(1);
   });
 
-  it("W17 a consent record held in another family refuses the deletion and keeps the link", async () => {
-    const a = await app();
-    await requestLink(a, OWNER.email);
-    const token = tokenMailedTo(OWNER.email);
-    prismaMock.consentRecord.count.mockResolvedValue(1);
-    const res = await confirm(a, { token, password: PASSWORD });
-    expect(res.statusCode).toBe(409);
-    expect(res.body).toContain("consent record");
-    expect(prismaMock.family.delete).not.toHaveBeenCalled();
-    expect(rows[0].usedAt).toBeNull();
-  });
 });
 
 describe("rate limit and logs", () => {

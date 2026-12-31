@@ -1,0 +1,4 @@
+/* Ebeveyn uyarı bildirimi (#410, #1148). Sunucu yalnızca bu anahtarları gönderir;
+   çocuğun adı ve uyarı ayrıntıları sunucularımızdan dışarı çıkmaz. */
+"PUSH_ALERT_TITLE" = "OSRA uyarısı";
+"PUSH_ALERT_BODY" = "Ayrıntıları görmek için OSRA'yı açın.\nAilenizi her zaman koruyoruz.";

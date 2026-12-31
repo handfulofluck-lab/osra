@@ -80,7 +80,7 @@ class ResetCodeStringsTest {
         assertTrue("OSRA must promise never to ask for the code", englishSafety.contains("never ask"))
         assertTrue(arabicSafety.contains("فارفض"))
         assertTrue(arabicSafety.contains("تثق به"))
-        assertTrue(arabicSafety.contains("لن تطلب"))
+        assertTrue(arabicSafety.contains("لن يطلب"))
     }
 
     @Test
@@ -88,12 +88,12 @@ class ResetCodeStringsTest {
         val englishPlural = english.plurals.getValue("reset_code_valid_for")
         val arabicPlural = arabic.plurals.getValue("reset_code_valid_for")
 
-        assertTrue("English needs the singular form", englishPlural.getValue("one").contains("%1\$d minute"))
-        assertTrue("and the plural form", englishPlural.getValue("other").contains("%1\$d minutes"))
+        assertTrue("English needs the singular form", englishPlural.getValue("one").contains("%1\$s minute"))
+        assertTrue("and the plural form", englishPlural.getValue("other").contains("%1\$s minutes"))
         // The code lives for three to ten minutes most of the time, so the Arabic `few` is the form
         // the child usually reads.
-        assertTrue("Arabic must take the minutes in the usual 3–10 form", arabicPlural.getValue("few").contains("%1\$d"))
-        assertTrue("and in the 11+ form", arabicPlural.getValue("many").contains("%1\$d"))
+        assertTrue("Arabic must take the minutes in the usual 3–10 form", arabicPlural.getValue("few").contains("%1\$s"))
+        assertTrue("and in the 11+ form", arabicPlural.getValue("many").contains("%1\$s"))
     }
 
     @Test

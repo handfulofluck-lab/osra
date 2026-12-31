@@ -33,9 +33,10 @@ export const MOCKED_MODELS = [
   "ruleSet",
   "geofence",
   "alert",
+  "helpRequest",
   "accessRequestResolution",
   "consentRecord",
-  // ADR-0043 D2 / #846 step 2: the adult's consent rows.
+  // ADR-0059 D2 / #846 step 2: the adult's consent rows.
   "parentConsentEvent",
   "locationPing",
   "activityEvent",
@@ -51,15 +52,32 @@ export const MOCKED_MODELS = [
   "digestSend",
   "familyInvite",
   "familyPurchase",
+  "refundedPurchase",
+  "unansweredRefund",
+  "replacedPurchase",
+  "servicePause",
+  "pauseWarning",
   "parentPushToken",
   "deviceCommand",
   "childInternetOperation",
   "deviceApp",
   "pairingDecision",
+  "childBirthYearChange",
   "installRequest",
   "appUsageDaily",
+  "appUsageLocalDaily",
+  "usageTelemetryWindow",
   "webVisit",
+  "activityEventReceipt",
+  "activityGapCounter",
+  "pinOpening",
+  "computerZone",
+  "computerZoneAnswer",
+  "socialLineSeen",
+  "alertSummarySkip",
   "accountDeletionToken",
+  "familyDeletionRequest",
+  "restoreRecordState",
   "emailVerificationToken",
   // Issue #890: per-family, per-day scan counters.
   "aiScanUsage",
@@ -90,6 +108,9 @@ function makePrismaMock() {
   // #1531: scans now ask whether the sender is muted; the default answer is "no mute" so every
   // existing social test keeps its behaviour without wiring this model itself.
   mock.socialSenderMute.findMany.mockResolvedValue([]);
+  // #1729: retention and telemetry window guards default to empty/zero so existing tests stay isolated.
+  mock.usageTelemetryWindow.deleteMany.mockResolvedValue({ count: 0 });
+  mock.helpRequest.deleteMany.mockResolvedValue({ count: 0 });
   return mock;
 }
 
@@ -97,7 +118,7 @@ function makePrismaMock() {
 export const prismaMock = makePrismaMock();
 
 /**
- * ADR-0043 D3: the consent block `POST /v1/auth/register` now requires, exactly as the parent app sends it
+ * ADR-0059 D3: the consent block `POST /v1/auth/register` now requires, exactly as the parent app sends it
  * (`apps/parent-app/lib/providers/auth_provider.dart`). Shared so a new register row cannot forget it and
  * fail for the wrong reason.
  */
@@ -117,6 +138,12 @@ export function evalSessionVersionScript(
 ): Promise<unknown> | undefined {
   if (typeof script !== "string") return undefined;
   const k = String(key ?? "");
+  // #894, `lib/pendingAuthenticator.ts`: every mock of `eval` comes through here.
+  if (script.startsWith("-- osra:take-pending-authenticator\n")) {
+    return (async () => ((await redis.get(k)) === floorArg ? redis.del(k) : 0))();
+  }
+  if (script.startsWith("-- osra:take-proof-attempt\n")) return redis.incrby(k, 1);
+  if (script.startsWith("-- osra:return-proof-attempt\n")) return redis.incrby(k, -1);
   const floor = Number(floorArg ?? 0);
   if (script.startsWith("-- osra:session-version-floor\n")) {
     const allowCreate = allowCreateArg === undefined ? true : String(allowCreateArg) === "1";
@@ -195,6 +222,16 @@ export class MockRedis {
     hash[field] = String(Number(hash[field] ?? 0) + increment);
     this.hashes.set(key, hash);
     return Number(hash[field]);
+  });
+  hset = vi.fn(async (key: string, field: string, value: string) => {
+    this.hashes.set(key, { ...this.hashes.get(key), [field]: value });
+    return 1;
+  });
+  hdel = vi.fn(async (key: string, field: string) => {
+    const hash = this.hashes.get(key);
+    if (!hash || !(field in hash)) return 0;
+    delete hash[field];
+    return 1;
   });
   hgetall = vi.fn(async (key: string) => this.hashes.get(key) ?? {});
   /**
@@ -288,6 +325,8 @@ export function resetPrismaMock(): void {
   );
   // #1531: after a reset the scan asks "is this sender muted?"; "no mute" is the pre-#1531 behaviour.
   prismaMock.socialSenderMute.findMany.mockResolvedValue([]);
+  prismaMock.usageTelemetryWindow.deleteMany.mockResolvedValue({ count: 0 });
+  prismaMock.helpRequest.deleteMany.mockResolvedValue({ count: 0 });
   // Default caller for tests: `authHeader()` signs as parent-1 of fam-1, an owner (ADR-0014 role gates).
   prismaMock.parent.findUnique.mockResolvedValue({
     id: "parent-1", familyId: "fam-1", email: "parent-1@example.com", displayName: "Parent One",
@@ -313,7 +352,8 @@ export function resetPrismaMock(): void {
     parentId: "parent-1",
     method: "sms_plus",
     jurisdiction: "US",
-    grantedAt: new Date(),
+    // Long ago, so protection has been running for longer than any silence window.
+    grantedAt: new Date("2026-01-01T00:00:00.000Z"),
     expiresAt: null,
     revokedAt: null,
     thirdPartySharing: false,
@@ -323,6 +363,13 @@ export function resetPrismaMock(): void {
   // Child-scoped fan-outs (rules_updated, consent_revoked) iterate the child's devices.
   prismaMock.device.findMany.mockResolvedValue([]);
   prismaMock.childInternetOperation.findUnique.mockResolvedValue(null);
+  prismaMock.locationPing.findMany.mockResolvedValue([]);
+  // An upload writes its positions in one statement and gets the rows back.
+  // Nothing of this upload is stored yet, so no item counts as sent again.
+  prismaMock.locationPing.findMany.mockResolvedValue([]);
+  prismaMock.activityEvent.findMany.mockResolvedValue([]);
+  prismaMock.locationPing.createManyAndReturn.mockImplementation(async ({ data }: { data: unknown[] }) =>
+    data.map((row, index) => ({ id: `ping-${index + 1}`, ...(row as object) })));
   prismaMock.deviceCommand.createManyAndReturn.mockResolvedValue([]);
   // Phase 2a: alert push fan-out reads parents + tokens; default to none so route tests stay quiet.
   prismaMock.parent.findMany.mockResolvedValue([]);

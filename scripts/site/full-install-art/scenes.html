@@ -1,8 +1,7 @@
 <!doctype html>
 <!--
   ADR-0039 PR E: the drawings and the short video on osratech.com/android. render.mjs opens this page in
-  Chromium, takes one still per scene (site/android/img/) and records the animated walk-through
-  (site/android/video/). Query: ?lang=en|ar&scene=<id>&still=1, or ?lang=en|ar&play=1 for the video.
+  Chromium, takes one still per scene (site/android/img/). Query: ?lang=en|ar&scene=<id>&still=1, or ?lang=en|ar&play=1 for the video.
   Fonts are IBM Plex Sans and IBM Plex Sans Arabic from site/fonts (render.mjs serves them); only the rendered PNG/MP4 is published, never this page.
 -->
 <html>
@@ -101,7 +100,7 @@ const T = {
     c7: "Follow the setup. OSRA asks for each permission and says why",
     c8: "Done! OSRA now protects your child and keeps itself up to date",
     endSub: "Questions? support@osratech.com",
-    dl: "Download OSRA Kids Full", fullName: "OSRA Kids Full", fullText: "The OSRA child app with message, call, SMS and search monitoring.",
+    dl: "Download for Android", fullName: "OSRA Kids Full", fullText: "OSRA Kids for your child's Android phone.",
     file: "osra-kids-full.apk", done: "Download complete", open: "Open",
     unknown: "Install unknown apps", allowSrc: "Allow from this source", chromeSub: "Chrome",
     installQ: "Do you want to install this app?", cancel: "Cancel", install: "Install",
@@ -121,7 +120,7 @@ const T = {
     c7: "أكمل الإعداد. يطلب تطبيق أسرة للأطفال كل إذن على حدة ويشرح سبب حاجته إليه",
     c8: "تم! تطبيق أسرة للأطفال يحمي طفلك الآن، وستُثبَّت تحديثاته القادمة تلقائيًا",
     endSub: "لديك سؤال؟ راسلنا على support@osratech.com",
-    dl: "تنزيل النسخة الكاملة", fullName: "تطبيق أسرة للأطفال: النسخة\u00A0الكاملة", fullText: "تطبيق أسرة للأطفال مع متابعة الرسائل والمكالمات وعمليات البحث.",
+    dl: "تنزيل لأندرويد", fullName: "تطبيق أسرة للأطفال: النسخة\u00A0الكاملة", fullText: "تطبيق أسرة للأطفال لهاتف طفلك بنظام أندرويد.",
     file: "osra-kids-full.apk", done: "اكتمل التنزيل", open: "فتح",
     unknown: "تثبيت تطبيقات غير معروفة", allowSrc: "السماح من هذا المصدر", chromeSub: "Chrome",
     installQ: "هل تريد تثبيت هذا التطبيق؟", cancel: "إلغاء", install: "تثبيت",
@@ -132,7 +131,7 @@ const T = {
   },
 }[lang];
 // The OSRA Kids Full app icon (docs/design/BRAND.md): the Embrace mark on dark.
-const logo = (size) => `<svg class="logo" style="width:${size}px;height:${size}px" viewBox="0 0 100 100"><rect width="100" height="100" rx="22.5" fill="#12211F"/><path d="M76 50 A26 26 0 1 1 50 24" fill="none" stroke="#86D4BE" stroke-width="12" stroke-linecap="round"/><circle cx="68.4" cy="31.6" r="7.5" fill="#FFB454"/></svg>`;
+const logo = (size) => `<svg class="logo" style="width:${size}px;height:${size}px" viewBox="0 0 100 100"><rect width="100" height="100" rx="22.5" fill="#153B36"/><path d="M76 50 A26 26 0 1 1 50 24" fill="none" stroke="#86D4BE" stroke-width="12" stroke-linecap="round"/><circle cx="68.4" cy="31.6" r="7.5" fill="#FFB454"/></svg>`;
 const bar = `<div class="bar"><span class="url">osratech.com/android</span></div>`;
 const phone = (inner, tag) => `<div class="phone">${tag ? `<div class="tag">${tag}</div>` : ""}<div class="screen">${inner}</div></div>`;
 const tap = (id) => `<span class="finger" data-target="${id}">👆</span><span class="ripple" data-target="${id}"></span>`;

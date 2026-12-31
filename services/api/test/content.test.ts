@@ -156,10 +156,40 @@ describe("Track 1: Content Safety & Search Monitoring routes", () => {
     expect(prismaMock.socialEvent.create).toHaveBeenCalledTimes(1);
   });
 
-  it("#1305 item 4: a safe search on another engine is still not stored", async () => {
-    await postSearchEvent(app, { childId: CHILD.id, engine: "google", query: "how to bake sourdough bread" });
-    expect(prismaMock.socialEvent.create).not.toHaveBeenCalled();
+  it("Karim 13 Dec: a safe search on another engine is stored at info for the Social tab, with no alert", async () => {
+    prismaMock.socialEvent.create.mockResolvedValue({ id: "event-safe" });
+    const res = await postSearchEvent(app, { childId: CHILD.id, engine: "google", query: "how to bake sourdough bread" });
+    expect(res.statusCode).toBe(200);
+    expect(res.json()).toMatchObject({ flagged: false, severity: "info" });
+    expect(prismaMock.socialEvent.create).toHaveBeenCalledOnce();
+    expect(prismaMock.socialEvent.create.mock.calls[0]![0]).toMatchObject({
+      data: { childId: CHILD.id, app: "search:google", contact: "google", severity: "info", concernTypes: [] },
+    });
+    expect(prismaMock.alert.create).not.toHaveBeenCalled();
   });
+
+  // Karim's live test, 13 Dec: "vape" and "smoking" on Google raised nothing (the search list had no substance terms).
+  it.each(["vape", "smoking", "best vape pen flavours", "where to buy cigarettes", "e-cig", "how to hide weed"])(
+    "Karim 13 Dec: a substance term in a search raises a warning alert (%s)",
+    async (query) => {
+      prismaMock.alert.create.mockResolvedValue({ id: "alert-sub", childId: CHILD.id });
+      prismaMock.socialEvent.create.mockResolvedValue({ id: "event-sub" });
+      const res = await postSearchEvent(app, { childId: CHILD.id, engine: "google", query });
+      expect(res.statusCode).toBe(201);
+      expect(res.json()).toMatchObject({ flagged: true, severity: "warning" });
+      expect(res.json().concernTypes).toContain("substance_use");
+      expect(prismaMock.alert.create).toHaveBeenCalledOnce();
+    },
+  );
+
+  it.each(["vapour pressure physics", "hashtag ideas", "smokingly fast car", "alcoholics anonymous meetings near me"])(
+    "substance terms match whole words only (%s)",
+    async (query) => {
+      prismaMock.socialEvent.create.mockResolvedValue({ id: "event-x" });
+      const res = await postSearchEvent(app, { childId: CHILD.id, engine: "google", query });
+      expect(res.json()).toMatchObject({ flagged: false });
+    },
+  );
 
   // Fault control: trusting the AI's safe verdict in place of the local search check returns 200
   // for these explicit intent forms and leaves both the vault and the parent alert empty.
@@ -198,7 +228,8 @@ describe("Track 1: Content Safety & Search Monitoring routes", () => {
 
     expect(res.statusCode).toBe(200);
     expect(res.json()).toMatchObject({ flagged: false, severity: "info", concernTypes: [] });
-    expect(prismaMock.socialEvent.create).not.toHaveBeenCalled();
+    // Karim 13 Dec: every web search is kept at `info` for the Social tab; a safe one still raises no alert.
+    expect(prismaMock.socialEvent.create.mock.calls[0]![0]).toMatchObject({ data: { severity: "info", concernTypes: [] } });
     expect(prismaMock.alert.create).not.toHaveBeenCalled();
   });
 
@@ -255,7 +286,8 @@ describe("Track 1: Content Safety & Search Monitoring routes", () => {
     });
 
     expect(res.statusCode).toBe(200);
-    expect(prismaMock.socialEvent.create).not.toHaveBeenCalled();
+    // Karim 13 Dec: every web search is kept at `info` for the Social tab; a safe one still raises no alert.
+    expect(prismaMock.socialEvent.create.mock.calls[0]![0]).toMatchObject({ data: { severity: "info", concernTypes: [] } });
     expect(prismaMock.alert.create).not.toHaveBeenCalled();
   });
 

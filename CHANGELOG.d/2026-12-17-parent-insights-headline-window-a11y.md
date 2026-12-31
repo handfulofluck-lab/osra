@@ -1,0 +1,3 @@
+### Parent app — Insights recorded-time headline announces the full selected window (#1954, #1058)
+- The recorded-time headline in `InsightsV2View` now exposes the existing full window label (`reportWindowDays`, e.g. "7 days") to accessibility services as one plain spoken line after the caveat, while the visible short text (e.g. "7d") and the window selector stay unchanged. No ARB, formatter or layout changes.
+- Added widget coverage in `apps/parent-app/test/insights_headline_window_1058_test.dart` for 7 → 14 → 30 in EN, AR and UR (including equal-label probe-marker checks for ar/ur), 320 px / 200% ambient and rendered text scale, and the iOS-theme selector (`insightsWindowControlIos`). Widget semantics only; physical TalkBack/VoiceOver announcements are not claimed.

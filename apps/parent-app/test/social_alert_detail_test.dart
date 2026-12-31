@@ -212,7 +212,7 @@ void main() {
             scrollable: find.byType(Scrollable).first);
         expect(
             find.text(l10n
-                .socialAlertFromContactOnly(l10n.socialAlertUnknownContact)),
+                .socialAlertChatWithContact(l10n.socialAlertUnknownContact)),
             findsOneWidget);
         expect(tester.takeException(), isNull);
       });
@@ -241,7 +241,7 @@ void main() {
       final l10n = lookupAppLocalizations(const Locale('en'));
       expect(
           find.text(
-              l10n.socialAlertFromContactOnly(l10n.socialAlertUnknownContact)),
+              l10n.socialAlertChatWithContact(l10n.socialAlertUnknownContact)),
           findsOneWidget);
       expect(find.textContaining('•••• 0124'), findsOneWidget);
       expect(find.textContaining('202 555'), findsNothing);
@@ -303,7 +303,7 @@ void main() {
           find.byKey(const ValueKey('alertDetailChildDevice')), findsOneWidget);
       expect(find.textContaining('Alex'), findsOneWidget);
       expect(find.textContaining('Pixel 7a'), findsOneWidget);
-      expect(find.textContaining('09:05'), findsOneWidget);
+      expect(find.textContaining('9:05\u00A0AM'), findsOneWidget);
       expect(find.textContaining('Flagged for review in'), findsOneWidget);
       // Security invariant: vault excerpt must NEVER appear on the alert detail screen.
       expect(find.textContaining('Synthetic vault excerpt'), findsNothing);

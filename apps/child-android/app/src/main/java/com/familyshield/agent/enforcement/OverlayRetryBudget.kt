@@ -44,7 +44,7 @@ class OverlayRetryBudget(private val maxAttempts: Int = DEFAULT_MAX_ATTEMPTS) {
         return RetryDecision.ATTEMPT
     }
 
-    /** Clears the tracked signature and attempt count (e.g. after keyguard dismissal, osra-security#95). */
+    /** Clears the tracked signature and attempt count once the target state is no longer active (e.g. after keyguard dismissal, osra-security#95). */
     fun reset() {
         signature = null
         attempts = 0

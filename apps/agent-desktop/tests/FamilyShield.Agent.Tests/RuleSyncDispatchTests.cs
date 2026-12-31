@@ -10,7 +10,7 @@ public sealed class RuleSyncDispatchTests : IDisposable
     private readonly string _dbPath;
     private readonly string _statusPath;
     private readonly LocalRuleStore _store;
-    private readonly AgentConfig _config = new() { ParentPin = "4821" };
+    private readonly AgentConfig _config = new();
     private readonly RuleSyncService _sync;
     private readonly TrayUserActions _tray;
     private readonly FakeSink _sink = new();
@@ -23,7 +23,8 @@ public sealed class RuleSyncDispatchTests : IDisposable
         _store = new LocalRuleStore(NullLogger<LocalRuleStore>.Instance, _dbPath, _statusPath);
         var api = new ApiClient(new HttpClient(), new AgentConfig());
         _sync = new RuleSyncService(NullLogger<RuleSyncService>.Instance, _store, api, _config, _sink);
-        _tray = new TrayUserActions(_config, _store, NullLogger<TrayUserActions>.Instance);
+        // Not the real page: another class shows it at the same time, and an Unlock from here would close it.
+        _tray = new TrayUserActions(ServiceLinks.Told(pinSet: true), NullLogger<TrayUserActions>.Instance) { HideOverlay = () => { } };
     }
 
     [Fact]
@@ -32,6 +33,24 @@ public sealed class RuleSyncDispatchTests : IDisposable
         Assert.False(_store.Paused);
         _sync.Dispatch("pause_internet");
         Assert.True(_store.Paused);
+    }
+
+    // #2024. Mutants: let any of the four through; drop the ones that release, ring or refresh as well.
+    [Fact]
+    public void ACommandThatHoldsTheChildBackIsDroppedWhileThePlanIsPaused()
+    {
+        _store.Sync(new RuleSetDto { Service = "paused", ServiceVersion = 1 });
+        foreach (var type in new[] { "lock", "pause", "pause_internet" }) _sync.Dispatch(type);
+        _sync.Dispatch("wind_down", MinutesPayload(5));
+        Assert.Empty(_sink.Messages);
+        Assert.False(_store.Paused);
+
+        foreach (var type in new[] { "unlock", "resume", "ring" }) _sync.Dispatch(type);
+        Assert.Equal([TrayMessageKind.unlock, TrayMessageKind.resume, TrayMessageKind.ring], _sink.Messages.Select(m => m.Kind));
+
+        _store.Sync(new RuleSetDto { Service = "running", ServiceVersion = 2 });
+        _sync.Dispatch("lock");
+        Assert.Equal(TrayMessageKind.@lock, _sink.Messages[^1].Kind);
     }
 
     [Fact]
@@ -70,6 +89,35 @@ public sealed class RuleSyncDispatchTests : IDisposable
         Assert.Equal(15, _store.BonusMinutesToday());
         _sync.Dispatch("bonus_time", MinutesPayload(15));
         Assert.Equal(30, _store.BonusMinutesToday());
+    }
+
+    // Without checking the command's issue date, an old full-day grant opens a new day.
+    [Fact]
+    public void BonusTimeLateDeliveryDoesNotApplyAnEarlierDaysGrant()
+    {
+        var yesterday = new DateTimeOffset(DateTime.Today.AddDays(-1).AddHours(12));
+        _sync.Dispatch("bonus_time", MinutesPayload(1440), yesterday);
+
+        Assert.Equal(0, _store.BonusMinutesToday());
+    }
+
+    // Mutants: increment again on a replay, or lose the pending receipt at restart.
+    [Fact]
+    public void BonusCommandPersistsReceiptAndAppliesOnlyOnceAcrossReopen()
+    {
+        var now = DateTime.Today.AddHours(12);
+        _store.RecordBonusCommand("device-a", "command-a", 15, now);
+        using var reopened = new LocalRuleStore(NullLogger<LocalRuleStore>.Instance, _dbPath, _statusPath);
+        reopened.RecordBonusCommand("device-a", "command-a", 15, now);
+        reopened.RecordBonusCommand("device-a", "old-command", 0, now);
+
+        Assert.Equal(15, reopened.BonusMinutesOn(now));
+        Assert.Empty(reopened.PendingBonusReceipts("device-b"));
+        Assert.Equal(new[] { ("command-a", true), ("old-command", false) }, reopened.PendingBonusReceipts("device-a").ToArray());
+        reopened.CompleteBonusReceipt("device-a", "command-a", now);
+        reopened.RecordBonusCommand("device-a", "command-a", 15, now);
+        Assert.Equal(15, reopened.BonusMinutesOn(now));
+        Assert.Equal(("old-command", false), Assert.Single(reopened.PendingBonusReceipts("device-a")));
     }
 
     [Fact]
@@ -154,41 +202,30 @@ public sealed class RuleSyncDispatchTests : IDisposable
     public async Task LockRefusesToArmWithoutAParentPin()
     {
         var shown = new List<string>();
-        var tray = NewTrayWithPin(null);
-        tray.ShowOverlay = (pin, _, _) => { shown.Add(pin); return true; };
+        var tray = NewTray(pinSet: false);
+        tray.ShowOverlay = (title, _) => shown.Add(title);
         await tray.HandleAsync(new TrayMessage(TrayMessageKind.@lock));
         Assert.Empty(shown);
         Assert.Equal("lock", tray.LastArmRefusal);
     }
 
     [Fact]
-    public async Task LockUsesExactlyTheConfiguredParentPin()
+    public async Task LockArmsWhenTheServiceHasAParentPin()
     {
         var shown = new List<string>();
-        var tray = NewTrayWithPin("7391");
-        tray.ShowOverlay = (pin, _, _) => { shown.Add(pin); return true; };
+        var tray = NewTray(pinSet: true);
+        tray.ShowOverlay = (title, _) => shown.Add(title);
         await tray.HandleAsync(new TrayMessage(TrayMessageKind.@lock));
-        Assert.Equal("7391", Assert.Single(shown));
+        Assert.Equal(AgentStrings.OverlayLockedTitle(), Assert.Single(shown));
         Assert.Null(tray.LastArmRefusal);
-    }
-
-    [Fact]
-    public async Task LegacyDefaultPinDoesNotArmTheLock()
-    {
-        var shown = new List<string>();
-        var tray = NewTrayWithPin(ParentPinPolicy.LegacyDefault);
-        tray.ShowOverlay = (pin, _, _) => { shown.Add(pin); return true; };
-        await tray.HandleAsync(new TrayMessage(TrayMessageKind.@lock));
-        Assert.Empty(shown);
-        Assert.Equal("lock", tray.LastArmRefusal);
     }
 
     [Fact]
     public async Task PauseRefusesToArmWithoutAParentPin()
     {
         var shown = new List<string>();
-        var tray = NewTrayWithPin(null);
-        tray.ShowOverlay = (pin, _, _) => { shown.Add(pin); return true; };
+        var tray = NewTray(pinSet: false);
+        tray.ShowOverlay = (title, _) => shown.Add(title);
         await tray.HandleAsync(new TrayMessage(TrayMessageKind.pause));
         Assert.Empty(shown);
         Assert.Equal("pause", tray.LastArmRefusal);
@@ -198,15 +235,15 @@ public sealed class RuleSyncDispatchTests : IDisposable
     public async Task WindDownIsNotScheduledWithoutAParentPin()
     {
         var delayCalls = 0;
-        var tray = NewTrayWithPin(null);
+        var tray = NewTray(pinSet: false);
         tray.Delay = (_, _) => { delayCalls++; return Task.CompletedTask; };
         await tray.HandleAsync(new TrayMessage(TrayMessageKind.wind_down, MinutesPayload(5)));
         Assert.Equal(0, delayCalls);
         Assert.Equal("wind_down", tray.LastArmRefusal);
     }
 
-    private TrayUserActions NewTrayWithPin(string? parentPin) =>
-        new(new AgentConfig { ParentPin = parentPin }, _store, NullLogger<TrayUserActions>.Instance);
+    private TrayUserActions NewTray(bool pinSet) =>
+        new(ServiceLinks.Told(pinSet), NullLogger<TrayUserActions>.Instance);
 
     private static JsonElement? MinutesPayload(int minutes) => Payload($"{{\"minutes\":{minutes}}}");
 

@@ -1,10 +1,10 @@
-// ADR-0039 PR E: renders the install drawings and the walk-through video for osratech.com/android from
-// scenes.html, in the site's own IBM Plex fonts (site/fonts) and the Calm tokens. Usage: node render.mjs <repo root>
-// Writes site/android/img/<scene>-<lang>.webp and site/android/video/install-<lang>.mp4 (needs ffmpeg).
+// ADR-0039 PR E: renders the install drawings for osratech.com/android from scenes.html, in the site's own IBM Plex
+// fonts (site/fonts). Usage: node render.mjs <repo root>
+// Writes site/android/img/<scene>-<lang>.webp (needs ffmpeg).
 import { createRequire } from "node:module";
 const { chromium } = createRequire(import.meta.url)("playwright"); // global install in CI images; NODE_PATH=$(npm root -g)
 import { execFileSync } from "node:child_process";
-import { mkdirSync, readFileSync, readdirSync, rmSync, existsSync } from "node:fs";
+import { mkdirSync, readFileSync, readdirSync, rmSync } from "node:fs";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -13,13 +13,10 @@ const root = process.argv[2];
 if (!root) throw new Error("usage: node render.mjs <repo root>");
 const fontDir = join(root, "site/fonts");
 const imgDir = join(root, "site/android/img");
-const vidDir = join(root, "site/android/video");
 const tmp = join(here, ".tmp");
-for (const d of [imgDir, vidDir, tmp]) mkdirSync(d, { recursive: true });
+for (const d of [imgDir, tmp]) mkdirSync(d, { recursive: true });
 
-const STILLS = ["s1", "s2", "s3", "s4", "s5", "s6", "s7"];
-const DWELL = { title: 3200, end: 3200 };
-const SCENE_MS = 4600;
+const STILLS = ["s1", "s2", "s3", "s4", "s5"];
 
 async function route(page) {
   await page.route("https://art.local/**", (r) => {
@@ -46,25 +43,7 @@ for (const lang of ["en", "ar"]) {
   }
   await ctx.close();
 
-  // Video: every scene in order; a 1600x900 page recorded at 1280x720 so two phones and the caption fit.
-  const vctx = await browser.newContext({ viewport: { width: 1600, height: 900 }, recordVideo: { dir: tmp, size: { width: 1280, height: 720 } } });
-  const vp = await vctx.newPage();
-  await route(vp);
-  await vp.goto(`https://art.local/scenes.html?lang=${lang}`);
-  await vp.waitForSelector("body[data-ready='1']");
-  const ids = await vp.evaluate(() => window.SCENES);
-  for (const id of ids) {
-    await vp.evaluate((x) => window.show(x, "play"), id);
-    await vp.waitForTimeout(DWELL[id] ?? SCENE_MS);
-  }
-  const webm = await vp.video().path();
-  await vctx.close();
-  const out = join(vidDir, `install-${lang}.mp4`);
-  // Drop the blank first ~0.6 s (page load), H.264 + faststart so phones stream it.
-  execFileSync("ffmpeg", ["-y", "-loglevel", "error", "-ss", "0.6", "-i", webm, "-c:v", "libx264", "-preset", "slow", "-crf", "28",
-    "-pix_fmt", "yuv420p", "-movflags", "+faststart", "-an", out]);
-  execFileSync("ffmpeg", ["-y", "-loglevel", "error", "-ss", "1.5", "-i", out, "-frames:v", "1", "-quality", "80", join(vidDir, `install-${lang}-poster.webp`)]);
 }
 await browser.close();
 rmSync(tmp, { recursive: true, force: true });
-console.log(readdirSync(imgDir).length, "stills;", existsSync(join(vidDir, "install-en.mp4")) && existsSync(join(vidDir, "install-ar.mp4")) ? "2 videos" : "videos MISSING");
+console.log(readdirSync(imgDir).filter((f) => f.endsWith(".webp")).length, "stills");

@@ -75,9 +75,9 @@ class TestChatCaptureGateTest {
         val socialSrc = File(appDir, "src/main/java/com/familyshield/agent/social/SocialCapture.kt").readText()
 
         val notifGateIdx = notifSrc.indexOf("TestChatCaptureGate.allows(")
-        val notifEnqueueIdx = notifSrc.indexOf("queue.enqueue(")
+        val notifEnqueueIdx = notifSrc.indexOf("queue.enqueueNotification(")
         assertTrue("NotificationCaptureService must call TestChatCaptureGate.allows", notifGateIdx >= 0)
-        assertTrue("NotificationCaptureService must gate before queue.enqueue", notifGateIdx < notifEnqueueIdx)
+        assertTrue("NotificationCaptureService must gate before queue.enqueueNotification", notifGateIdx < notifEnqueueIdx)
 
         val callFnStart = notifSrc.indexOf("private fun trackWhatsAppCall(")
         val callFnEnd = notifSrc.indexOf("private fun scheduleSettle(")
@@ -99,9 +99,9 @@ class TestChatCaptureGateTest {
         assertTrue("settle must gate emitted call rows before comms.recordCall", settleGateIdx in 0 until settleRecordIdx)
 
         val socialGateIdx = socialSrc.indexOf("TestChatCaptureGate.allows(")
-        val socialEnqueueIdx = socialSrc.indexOf("queue.enqueue(")
+        val socialEnqueueIdx = socialSrc.indexOf("queue.enqueueDurable(")
         assertTrue("SocialCapture must call TestChatCaptureGate.allows", socialGateIdx >= 0)
-        assertTrue("SocialCapture must gate before queue.enqueue", socialGateIdx < socialEnqueueIdx)
+        assertTrue("SocialCapture must gate before queue.enqueueDurable", socialGateIdx < socialEnqueueIdx)
     }
 
     @Test

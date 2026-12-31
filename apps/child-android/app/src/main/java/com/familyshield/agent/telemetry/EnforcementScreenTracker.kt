@@ -62,6 +62,10 @@ object EnforcementScreenTracker {
     /** True while any free enforcement screen is resumed in OSRA's process. */
     fun isFreeScreenVisible(): Boolean = resumed.isNotEmpty()
 
+    /** True while any instance of [simpleClassName] (e.g. `"AskParentActivity"`) is resumed. */
+    fun isScreenVisible(simpleClassName: String): Boolean =
+        resumed.values.any { it == simpleClassName }
+
     /** Test hook. */
     internal fun reset() {
         resumed.clear()

@@ -294,6 +294,13 @@ class RuleEngineEdgeCasesTest {
             Decision.ALLOW,
             engine.evaluate(rs, "com.a", at(DayOfWeek.MONDAY, 12), mapOf("com.a" to 1440), bonusMinutes = 1440),
         )
+        // #1677: "Rest of today" is a 1440 bonus, not a bedtime override. The limit is step 4 and the
+        // bedtime window is steps 5-6, so a bonus lifts the limit and must not reach the window.
+        assertEquals(
+            "Rest-of-today 1440 bonus still blocks at bedtime",
+            Decision.BLOCK,
+            engine.evaluate(rs, "com.a", at(DayOfWeek.MONDAY, 22), mapOf("com.a" to 1440), bonusMinutes = 1440),
+        )
 
         val weekdayUnlimited = base().copy(
             screenTime = base().screenTime.copy(dailyLimitMinutes = 1440, weekendLimitMinutes = 90),

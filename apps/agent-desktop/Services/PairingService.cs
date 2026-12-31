@@ -20,6 +20,9 @@ public static class PairingService
     /// <summary>A code lives 600 s, so a claim cannot outlive it; this bounds the wait if the server never says.</summary>
     internal const int MaxPolls = 330;
 
+    /// <summary>For each request. Without it a parent on a bad connection would wait 100 seconds for a word.</summary>
+    internal static readonly TimeSpan RequestLimit = TimeSpan.FromSeconds(15);
+
     /// <summary>
     /// Claims <paramref name="code"/> at <paramref name="apiBase"/>, then waits for the parent's decision
     /// (plan 2.7: the parent approves each new device). The claim answers 202 with a claim id and a poll
@@ -28,7 +31,7 @@ public static class PairingService
     /// <paramref name="parentPin"/> is the per-install PIN the parent enters (or is shown once) at pairing;
     /// a claim without a well-formed PIN is rejected, because an agent with no PIN refuses to arm
     /// lock/bedtime/screen-time. Returns null when the code is unknown or the response is unusable;
-    /// throws <see cref="PairingRefusedException"/> with a message for a code already in use, a Deny or
+    /// throws <see cref="PairingRefusedException"/> with the reason for a code already in use, a Deny or
     /// an expiry; network errors on the claim propagate to the caller for message display.
     /// </summary>
     public static async Task<AgentConfig?> ClaimAsync(
@@ -40,10 +43,11 @@ public static class PairingService
         CancellationToken ct = default,
         HttpMessageHandler? handler = null,
         Func<TimeSpan, CancellationToken, Task>? delay = null,
-        IAccountIdentity? account = null)
+        IAccountIdentity? account = null,
+        TimeSpan? requestLimit = null)
     {
         var baseUrl = (apiBase ?? string.Empty).Trim().TrimEnd('/');
-        var pin = ParentPinPolicy.Normalize(parentPin);
+        var pin = ParentPinPolicy.Validate(parentPin) is null ? ParentPinPolicy.Normalize(parentPin) : null;
         var typedCode = (code ?? string.Empty).Trim();
         if (baseUrl.Length == 0 || typedCode.Length == 0 || pin is null) return null;
         // Every caller goes through here, so the code is normalised once (#771): the server accepts
@@ -62,6 +66,7 @@ public static class PairingService
 
         using var http = handler is null ? new HttpClient() : new HttpClient(handler, disposeHandler: false);
         http.BaseAddress = baseUri;
+        http.Timeout = requestLimit ?? RequestLimit;
         if (DesktopClientIdentity.Header is { } clientHeader)
             http.DefaultRequestHeaders.TryAddWithoutValidation("X-OSRA-Client", clientHeader);
         var capabilities = DesktopCapabilities.Create(account ?? new WindowsAccountIdentity(),
@@ -80,9 +85,9 @@ public static class PairingService
             case 202:
                 break;
             case 409:
-                throw new PairingRefusedException("This code is already being used by another device. Ask your parent for a new code.");
+                throw new PairingRefusedException(PairingStatus.code_in_use);
             case 428:
-                throw new PairingRefusedException("Your parent needs to give consent in the OSRA app before this PC can be paired.");
+                throw new PairingRefusedException(PairingStatus.consent_required);
             default:
                 // NOTE: an unknown or expired code is 404 (invalid_or_expired_code); we don't parse the body.
                 return null;
@@ -107,6 +112,12 @@ public static class PairingService
                 // A missed poll, not an answer: the parent may still be deciding.
                 continue;
             }
+            catch (OperationCanceledException) when (!ct.IsCancellationRequested)
+            {
+                // Missed too, by its time limit. It took as long as several polls, and the wait must not outlive the code.
+                attempt += (int)(RequestLimit / PollInterval);
+                continue;
+            }
 
             using (poll)
             {
@@ -117,18 +128,18 @@ public static class PairingService
                     case 201:
                         return await ToConfig(poll, baseUrl, pin, ct);
                     case 410:
-                        throw new PairingRefusedException("Your parent declined this PC. If that was a mistake, ask them for a new code.");
+                        throw new PairingRefusedException(PairingStatus.declined);
                     case 404:
-                        throw new PairingRefusedException("The code expired before your parent allowed this PC. Ask them for a new code.");
+                        throw new PairingRefusedException(PairingStatus.expired);
                     case 428:
-                        throw new PairingRefusedException("Your parent needs to give consent in the OSRA app before this PC can be paired.");
+                        throw new PairingRefusedException(PairingStatus.consent_required);
                     default:
                         return null;
                 }
             }
         }
 
-        throw new PairingRefusedException("The code expired before your parent allowed this PC. Ask them for a new code.");
+        throw new PairingRefusedException(PairingStatus.expired);
     }
 
     private static async Task<AgentConfig?> ToConfig(HttpResponseMessage res, string baseUrl, string pin, CancellationToken ct)
@@ -143,14 +154,12 @@ public static class PairingService
             ApiBase = baseUrl,
             DeviceJwt = payload.Token,
             DeviceId = payload.DeviceId,
+            LocalEnrollmentId = Guid.NewGuid().ToString(),
             ChildId = payload.ChildId,
             HmacSecret = payload.HmacSecret,
-            ParentPin = pin,
+            ParentPin = ParentPinPolicy.Hash(pin),
         };
     }
-
-    /// <summary>Persists a paired config beside the exe; see <see cref="AgentConfig.Save"/>.</summary>
-    public static bool Save(AgentConfig config) => config.Save(AppContext.BaseDirectory);
 
     /// <summary>The claim's 202 answer: what this PC polls with while the parent decides.</summary>
     private sealed class ClaimTicket
@@ -183,5 +192,8 @@ public static class PairingService
     }
 }
 
-/// <summary>A pairing that ended for a reason the person can act on; the message says what to do.</summary>
-public sealed class PairingRefusedException(string message) : Exception(message);
+/// <summary>A pairing that ended for a reason the person can act on. The tray turns the reason into words.</summary>
+public sealed class PairingRefusedException(PairingStatus reason) : Exception($"Pairing refused: {reason}")
+{
+    public PairingStatus Reason { get; } = reason;
+}

@@ -5,9 +5,14 @@ import 'package:intl/intl.dart';
 import '../../api/models.dart';
 import '../../l10n/l10n.dart';
 import '../../core/ltr_isolate.dart';
+import '../../providers/family_provider.dart';
 import '../../providers/world_class_provider.dart';
 import '../../theme/app_tokens.dart';
+import '../../widgets/fitting_text.dart';
 import '../../api/permission_errors.dart';
+import '../children/child_platform.dart';
+import '../children/iphone_app_details_card.dart';
+import '../../widgets/time_entry.dart' show phoneDayAndClock;
 
 /// Roadmap 3.5: the durable usage model in the parent app. One screen carries
 /// both reads, because they share the 7/14/30-day window:
@@ -36,33 +41,36 @@ class _UsageHistoryScreenState extends ConsumerState<UsageHistoryScreen> {
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
+    // NOTE: three full English labels ("7 days"/"14 days"/"30 days")
+    // overflow a 320px-wide AppBar, so the labels come from the short
+    // day forms in the ARB (English "{days}d"; Arabic full-word plurals).
+    final daysChoice = SegmentedButton<int>(
+      key: const ValueKey('usageWindowSelector'),
+      showSelectedIcon: false,
+      segments: [
+        ButtonSegment(value: 7, label: Text(l10n.daysShort(7), textAlign: TextAlign.center)),
+        ButtonSegment(value: 14, label: Text(l10n.daysShort(14), textAlign: TextAlign.center)),
+        ButtonSegment(value: 30, label: Text(l10n.daysShort(30), textAlign: TextAlign.center)),
+      ],
+      selected: {_days},
+      onSelectionChanged: (s) => setState(() => _days = s.first),
+    );
+    // The bar has a fixed height. At large text the choice stands on the page instead, as tall as its words.
+    final large = isLargeText(context);
     return Scaffold(
-      appBar: AppBar(
-        title: Text(l10n.screenTimeWebTitle),
-        bottom: PreferredSize(
-          preferredSize: const Size.fromHeight(48),
-          child: Padding(
-            padding: const EdgeInsets.only(bottom: AppSpace.sm),
-            // NOTE: three full English labels ("7 days"/"14 days"/"30 days")
-            // overflow a 320px-wide AppBar, so the labels come from the short
-            // day forms in the ARB (English "{days}d"; Arabic full-word plurals).
-            child: SegmentedButton<int>(
-              key: const ValueKey('usageWindowSelector'),
-              showSelectedIcon: false,
-              segments: [
-                ButtonSegment(value: 7, label: Text(l10n.daysShort(7))),
-                ButtonSegment(value: 14, label: Text(l10n.daysShort(14))),
-                ButtonSegment(value: 30, label: Text(l10n.daysShort(30))),
-              ],
-              selected: {_days},
-              onSelectionChanged: (s) => setState(() => _days = s.first),
+      appBar: large
+          ? fittingAppBar(context, title: l10n.screenTimeWebTitle)
+          : AppBar(
+              title: Text(l10n.screenTimeWebTitle),
+              bottom: PreferredSize(
+                preferredSize: const Size.fromHeight(48),
+                child: Padding(padding: const EdgeInsets.only(bottom: AppSpace.sm), child: daysChoice),
+              ),
             ),
-          ),
-        ),
-      ),
       body: ListView(
         padding: const EdgeInsets.all(AppSpace.lg),
         children: [
+          if (large) ...[Center(child: daysChoice), const SizedBox(height: AppSpace.lg)],
           _UsageSection(childId: widget.childId, days: _days),
           const SizedBox(height: AppSpace.lg),
           _BrowsingSection(
@@ -90,6 +98,19 @@ class _UsageSection extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = context.l10n;
+    final overview = ref.watch(familyProvider).valueOrNull;
+    final devices = overview?.devicesFor(childId) ?? const <Device>[];
+    if (isIphoneOnlyChild(devices)) {
+      final childName = overview?.children.where((c) => c.id == childId).firstOrNull?.displayName ?? '';
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(l10n.screenTime, style: Theme.of(context).textTheme.titleMedium),
+          const SizedBox(height: AppSpace.sm),
+          IphoneAppDetailsCard(childName: childName),
+        ],
+      );
+    }
     final query = (childId: childId, days: days);
     final report = ref.watch(usageReportProvider(query));
     return Column(
@@ -137,71 +158,212 @@ class _UsageBody extends StatelessWidget {
     final l10n = context.l10n;
     final locale = context.localeName;
     final series = report.series;
-    final total = report.seriesMinutes;
-    if (series.isEmpty) {
+    final archiveTail = report.archiveTail;
+    final archiveOverlaps = report.archiveOverlaps;
+    final overlapByDay = {for (final o in archiveOverlaps) o.day: o};
+    final total = report.displayedTotalMinutes;
+    final hasAnyArchive = archiveTail != null || archiveOverlaps.isNotEmpty;
+    if (series.isEmpty && !hasAnyArchive) {
       return _EmptyBody(text: l10n.noScreenTimeData(requestedDays));
     }
-    if (total == 0) {
+    if (total == 0 && !hasAnyArchive) {
       return _EmptyBody(text: l10n.noScreenTimeRecorded(requestedDays));
     }
-    final maxMinutes = series.fold<int>(0, (m, d) => d.minutes > m ? d.minutes : m);
+    var maxMinutes = series.fold<int>(0, (m, d) => d.minutes > m ? d.minutes : m);
+    if (archiveTail != null && archiveTail.minutes > maxMinutes) {
+      maxMinutes = archiveTail.minutes;
+    }
+    for (final o in archiveOverlaps) {
+      if (o.minutes > maxMinutes) maxMinutes = o.minutes;
+    }
+    final seriesDays = {for (final d in series) d.day};
+    final tailMatchesSeriesDay =
+        archiveTail != null && seriesDays.contains(archiveTail.utcDate);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(l10n.totalOverDays(total, series.length)),
-        if (series.length < requestedDays)
-          Padding(
-            padding: const EdgeInsets.only(top: AppSpace.xs),
-            child: Text(
-              l10n.fewerDaysReturned(series.length, requestedDays),
-              style: Theme.of(context).textTheme.bodySmall,
+        if (series.isNotEmpty) ...[
+          Text(l10n.totalOverDays(total, series.length)),
+          if (series.length < requestedDays)
+            Padding(
+              padding: const EdgeInsets.only(top: AppSpace.xs),
+              child: Text(
+                l10n.fewerDaysReturned(series.length, requestedDays),
+                style: Theme.of(context).textTheme.bodySmall,
+              ),
             ),
-          ),
-        const SizedBox(height: AppSpace.md),
-        // NOTE: bars are plain Containers — no charting dependency, and no
-        // fixed-width tick labels that would overflow 30 bars at 320px.
-        SizedBox(
-          key: const ValueKey('usageChart'),
-          height: 160,
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.end,
-            children: [
-              for (final day in series)
-                Expanded(
-                  child: Tooltip(
-                    message: l10n.dayTooltip(_dayLabel(day.day, locale), day.minutes),
-                    child: Align(
-                      alignment: Alignment.bottomCenter,
-                      child: UsageBar(
-                        key: ValueKey('usageBar-${day.day}'),
-                        day: day.day,
-                        minutes: day.minutes,
-                        maxMinutes: maxMinutes,
+          const SizedBox(height: AppSpace.md),
+          // NOTE: bars are plain Containers — no charting dependency, and no
+          // fixed-width tick labels that would overflow 30 bars at 320px.
+          // Option A (#1842 / 7668189904): pre-cutover UTC archive bars
+          // (`archiveTail` and `archiveOverlaps`) use `usageBar-utc-<day>`,
+          // while regular local/series bars keep `usageBar-<day>`.
+          SizedBox(
+            key: const ValueKey('usageChart'),
+            height: 160,
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.end,
+              children: [
+                for (final day in series) ...[
+                  if (overlapByDay[day.day] != null &&
+                      day.day != archiveTail?.utcDate)
+                    _usageBarSlot(
+                      key: ValueKey('usageBar-utc-${day.day}'),
+                      day: day.day,
+                      minutes: overlapByDay[day.day]!.minutes,
+                      maxMinutes: maxMinutes,
+                      tooltip: l10n.dayTooltip(
+                        '${_dayLabel(day.day, locale)} — ${l10n.usageArchiveTailLabel}',
+                        overlapByDay[day.day]!.minutes,
                       ),
                     ),
+                  if (archiveTail != null &&
+                      archiveTail.includedInSeries &&
+                      day.day == archiveTail.utcDate)
+                    _usageBarSlot(
+                      key: ValueKey('usageBar-utc-${archiveTail.utcDate}'),
+                      day: archiveTail.utcDate,
+                      minutes: archiveTail.minutes,
+                      maxMinutes: maxMinutes,
+                      tooltip: l10n.dayTooltip(
+                        '${_dayLabel(archiveTail.utcDate, locale)} — ${l10n.usageArchiveTailLabel}',
+                        archiveTail.minutes,
+                      ),
+                    )
+                  else ...[
+                    if (archiveTail != null &&
+                        !archiveTail.includedInSeries &&
+                        day.day == archiveTail.utcDate)
+                      _usageBarSlot(
+                        key: ValueKey('usageBar-utc-${archiveTail.utcDate}'),
+                        day: archiveTail.utcDate,
+                        minutes: archiveTail.minutes,
+                        maxMinutes: maxMinutes,
+                        tooltip: l10n.dayTooltip(
+                          '${_dayLabel(archiveTail.utcDate, locale)} — ${l10n.usageArchiveTailLabel}',
+                          archiveTail.minutes,
+                        ),
+                      ),
+                    _usageBarSlot(
+                      key: ValueKey('usageBar-${day.day}'),
+                      day: day.day,
+                      minutes: day.minutes,
+                      maxMinutes: maxMinutes,
+                      tooltip: l10n.dayTooltip(_dayLabel(day.day, locale), day.minutes),
+                    ),
+                  ],
+                ],
+                if (archiveTail != null && !tailMatchesSeriesDay)
+                  _usageBarSlot(
+                    key: ValueKey('usageBar-utc-${archiveTail.utcDate}'),
+                    day: archiveTail.utcDate,
+                    minutes: archiveTail.minutes,
+                    maxMinutes: maxMinutes,
+                    tooltip: l10n.dayTooltip(
+                      '${_dayLabel(archiveTail.utcDate, locale)} — ${l10n.usageArchiveTailLabel}',
+                      archiveTail.minutes,
+                    ),
                   ),
-                ),
-            ],
+                for (final o in archiveOverlaps)
+                  if (!seriesDays.contains(o.day) && o.day != archiveTail?.utcDate)
+                    _usageBarSlot(
+                      key: ValueKey('usageBar-utc-${o.day}'),
+                      day: o.day,
+                      minutes: o.minutes,
+                      maxMinutes: maxMinutes,
+                      tooltip: l10n.dayTooltip(
+                        '${_dayLabel(o.day, locale)} — ${l10n.usageArchiveTailLabel}',
+                        o.minutes,
+                      ),
+                    ),
+              ],
+            ),
           ),
-        ),
-        const SizedBox(height: AppSpace.xs),
-        Row(
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-          children: [Text(_shortDay(series.first.day, locale)), Text(_shortDay(series.last.day, locale))],
-        ),
-        const Divider(height: AppSpace.xl),
+          const SizedBox(height: AppSpace.xs),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [Text(_shortDay(series.first.day, locale)), Text(_shortDay(series.last.day, locale))],
+          ),
+          const Divider(height: AppSpace.xl),
+        ],
         Text(l10n.dayByDay, style: Theme.of(context).textTheme.titleSmall),
         // NOTE: every returned day is listed, including 0-minute days, so the
-        // list stays honest when the chart is too small to read.
-        for (final day in series.reversed)
-          ListTile(
-            key: ValueKey('usageDay-${day.day}'),
-            dense: true,
-            contentPadding: EdgeInsets.zero,
-            title: Text(_dayLabel(day.day, locale)),
-            trailing: Text(l10n.minutesShort(day.minutes)),
-          ),
+        // list stays honest when the chart is too small to read. Option A
+        // (#1842 / 7668189904):
+        //  - local/series rows keep `usageDay-<day>`;
+        //  - `archiveTail` and every `archiveOverlaps` row render as their own
+        //    row labelled `usageArchiveTailLabel` ("Before time zone update")
+        //    with key `usageDay-utc-<day>`.
+        for (final day in series.reversed) ...[
+          if (archiveTail != null &&
+              archiveTail.includedInSeries &&
+              day.day == archiveTail.utcDate)
+            _archiveRowTile(context, archiveTail.utcDate, archiveTail.minutes, locale, l10n)
+          else ...[
+            ListTile(
+              key: ValueKey('usageDay-${day.day}'),
+              dense: true,
+              contentPadding: EdgeInsets.zero,
+              title: Text(_dayLabel(day.day, locale)),
+              trailing: Text(l10n.minutesShort(day.minutes)),
+            ),
+            if (archiveTail != null &&
+                !archiveTail.includedInSeries &&
+                day.day == archiveTail.utcDate)
+              _archiveRowTile(context, archiveTail.utcDate, archiveTail.minutes, locale, l10n),
+            if (overlapByDay[day.day] != null && day.day != archiveTail?.utcDate)
+              _archiveRowTile(context, day.day, overlapByDay[day.day]!.minutes, locale, l10n),
+          ],
+        ],
+        if (archiveTail != null && !tailMatchesSeriesDay)
+          _archiveRowTile(context, archiveTail.utcDate, archiveTail.minutes, locale, l10n),
+        for (final o in archiveOverlaps.reversed)
+          if (!seriesDays.contains(o.day) && o.day != archiveTail?.utcDate)
+            _archiveRowTile(context, o.day, o.minutes, locale, l10n),
       ],
+    );
+  }
+
+  Widget _usageBarSlot({
+    required Key key,
+    required String day,
+    required int minutes,
+    required int maxMinutes,
+    required String tooltip,
+  }) {
+    return Expanded(
+      child: Tooltip(
+        message: tooltip,
+        child: Align(
+          alignment: Alignment.bottomCenter,
+          child: UsageBar(
+            key: key,
+            day: day,
+            minutes: minutes,
+            maxMinutes: maxMinutes,
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _archiveRowTile(
+    BuildContext context,
+    String day,
+    int minutes,
+    String locale,
+    AppLocalizations l10n,
+  ) {
+    return ListTile(
+      key: ValueKey('usageDay-utc-$day'),
+      dense: true,
+      contentPadding: EdgeInsets.zero,
+      title: Text(_dayLabel(day, locale)),
+      subtitle: Text(
+        l10n.usageArchiveTailLabel,
+        style: Theme.of(context).textTheme.bodySmall,
+      ),
+      trailing: Text(l10n.minutesShort(minutes)),
     );
   }
 }
@@ -267,12 +429,27 @@ class _BrowsingSection extends ConsumerWidget {
           runSpacing: AppSpace.xs,
           crossAxisAlignment: WrapCrossAlignment.center,
           children: [
-            FilterChip(
-              key: const ValueKey('blockedOnlyFilter'),
-              label: Text(l10n.blockedOnly),
-              selected: blockedOnly,
-              onSelected: onBlockedChanged,
-            ),
+            LayoutBuilder(builder: (context, constraints) {
+              // What a chip needs beside its words: its own padding and its check mark.
+              final room = constraints.maxWidth - 2 * AppSpace.lg - AppSpace.xl;
+              // A chip keeps its words on one line and cuts the rest, so a longer name gets a row with a switch,
+              // as in the list of apps.
+              if (!fitsOnOneLine(context, l10n.blockedOnly, Theme.of(context).textTheme.labelLarge, room)) {
+                return SwitchListTile(
+                  key: const ValueKey('blockedOnlyFilter'),
+                  contentPadding: EdgeInsets.zero,
+                  title: Text(l10n.blockedOnly),
+                  value: blockedOnly,
+                  onChanged: onBlockedChanged,
+                );
+              }
+              return FilterChip(
+                key: const ValueKey('blockedOnlyFilter'),
+                label: Text(l10n.blockedOnly),
+                selected: blockedOnly,
+                onSelected: onBlockedChanged,
+              );
+            }),
             Text(l10n.showLabel),
             SegmentedButton<int>(
               key: const ValueKey('webLimitSelector'),
@@ -374,7 +551,7 @@ class _SiteTile extends StatelessWidget {
   Widget build(BuildContext context) {
     final l10n = context.l10n;
     String fmt(DateTime ts) =>
-        DateFormat.MMMd(context.localeName).add_Hm().format(ts.toLocal());
+        phoneDayAndClock(context, ts, day: DateFormat.MMMd(context.localeName));
     final count = group.count;
     final times = group.newest == null
         ? l10n.timeUnknown

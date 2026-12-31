@@ -1,6 +1,6 @@
 name: familyshield_parent
 description: FamilyShield parent dashboard
-version: 0.1.0
+version: 0.1.0+1
 environment:
   sdk: ">=3.4.0 <4.0.0"
 
@@ -14,8 +14,10 @@ dependencies:
   google_maps_flutter: ^2.7.0
   fl_chart: ^0.68.0
   flutter_secure_storage: ^9.2.0
+  # #742: the phone's own biometric or device credential before an irreversible action.
+  local_auth: ^3.0.2
   intl: ^0.20.3
-  shared_preferences: ^2.2.3
+  shared_preferences: ^2.3.0
   qr_flutter: ^4.1.0
   firebase_messaging: ^15.1.0
   flutter_local_notifications: ^21.0.0
@@ -25,6 +27,10 @@ dependencies:
   flutter_map: ^8.3.2
   latlong2: ^0.10.1
   package_info_plus: ^9.0.1
+  # ADR-0041 D3: the stores' own purchase sheets. The two platform packages carry the calls the shared one lacks.
+  in_app_purchase: ^3.3.2
+  in_app_purchase_android: ^0.5.5
+  in_app_purchase_storekit: ^0.4.17+1
 
 dev_dependencies:
   flutter_test: { sdk: flutter }

@@ -4,7 +4,6 @@ import com.familyshield.agent.data.RuleEngine
 import com.familyshield.agent.data.WindowKind
 import com.familyshield.agent.data.WindowReason
 import com.familyshield.agent.network.dto.RuleSetDto
-import java.time.DayOfWeek
 import java.time.LocalDateTime
 import java.time.LocalTime
 import java.time.ZonedDateTime
@@ -133,7 +132,11 @@ object BlockExplainPolicy {
                 packageId !in routine.allowedApps &&
                 (packageId in routine.blockedApps || routine.allowedApps.isNotEmpty())
         }
-        val appLimit = if (appRule?.action == "time_limit") effectiveAppLimit(appRule, local) else 0
+        val appLimit = if (appRule?.action == "time_limit") {
+            RuleEngine.effectiveAppLimitMinutes(appRule, ruleSet.screenTime, local)
+        } else {
+            0
+        }
         val appUsed = minutesUsedToday[packageId] ?: 0
         val appLimitReached = appRule?.action == "time_limit" && appLimit > 0 && appUsed >= appLimit
 
@@ -274,7 +277,7 @@ object BlockExplainPolicy {
         }
         return ChildRequestPayload(
             title = "Access requested",
-            body = "Child requested access to $packageId",
+            body = accessRequestBody(appName, packageId),
             metadata = buildMap {
                 put("packageId", packageId)
                 put("reason", fallbackReason)
@@ -282,6 +285,15 @@ object BlockExplainPolicy {
                 put("requestType", "access")
             },
         )
+    }
+
+    /**
+     * The English text the server keeps with the request. The Parent app writes its own from the metadata, so this
+     * is the fallback, and a parent must not find a package id in it.
+     */
+    fun accessRequestBody(appName: String, packageId: String): String {
+        val name = appName.trim().takeUnless { it.isEmpty() || it == packageId } ?: "an app"
+        return "Child requested access to $name"
     }
 
     /** Builds a calm, honest summary for the C-02 "See my rules" sheet. */
@@ -365,18 +377,6 @@ object BlockExplainPolicy {
 
     private fun effectiveDailyLimit(ruleSet: RuleSetDto, local: LocalDateTime, bonusMinutes: Int): Int =
         RuleEngine.effectiveDailyLimitMinutes(ruleSet.screenTime, local, bonusMinutes) ?: 0
-
-    private fun effectiveAppLimit(
-        appRule: com.familyshield.agent.network.dto.AppRuleDto,
-        local: LocalDateTime,
-    ): Int = if (isWeekend(local) && appRule.weekendDailyLimitMinutes != null) {
-        appRule.weekendDailyLimitMinutes
-    } else {
-        appRule.dailyLimitMinutes
-    }
-
-    private fun isWeekend(t: LocalDateTime): Boolean =
-        t.dayOfWeek == DayOfWeek.SATURDAY || t.dayOfWeek == DayOfWeek.SUNDAY
 
     private fun isWindowEnabled(start: String, end: String): Boolean {
         val s = parseHhMm(start) ?: return false

@@ -16,6 +16,14 @@ variable "staging_qa_model_archives" {
     # Optional opt-in serving config filename (under services/ai-engine) + canonical LF SHA-256.
     serving_config_path   = optional(string)
     serving_config_sha256 = optional(string)
+    # Optional object key per serving slot, when a slot serves a checkpoint stored under another name
+    # (9 Dec 2026: the v11b slot serves own-model/r14b.tar.gz for en/id/tr/ur). Unset slots keep
+    # own-model/<slot>.tar.gz. The IAM read policy and the S3 key env both follow this map.
+    s3_keys = optional(map(string), {})
+    # Further archives the task role may read, each one full key. They change the read policy only:
+    # no slot, no environment value, no preload. A task definition registered by hand can then be
+    # tried and taken back while the files of the slots stay readable.
+    extra_read_keys = optional(list(string), [])
   })
   default     = null
   description = "Optional digest-pinned staging checkpoints. Provision storage before the upload, then enable reads for an approved analyzer window."
@@ -52,9 +60,22 @@ variable "staging_qa_model_archives" {
       ] : can(regex("^[a-f0-9]{64}$", digest)) if digest != null]) &&
       ((var.staging_qa_model_archives.serving_config_path == null) == (var.staging_qa_model_archives.serving_config_sha256 == null)) &&
       (var.staging_qa_model_archives.serving_config_path == null || can(regex("^serving-[a-z0-9-]+\\.json$", var.staging_qa_model_archives.serving_config_path))) &&
-      (var.staging_qa_model_archives.serving_config_sha256 == null || var.staging_qa_model_archives.thresholds_sha256 == null || var.staging_qa_model_archives.serving_config_sha256 == var.staging_qa_model_archives.thresholds_sha256)
+      (var.staging_qa_model_archives.serving_config_sha256 == null || var.staging_qa_model_archives.thresholds_sha256 == null || var.staging_qa_model_archives.serving_config_sha256 == var.staging_qa_model_archives.thresholds_sha256) &&
+      alltrue([for slot, key in coalesce(var.staging_qa_model_archives.s3_keys, {}) :
+        contains(["v9", "v9b", "v11", "v11b"], slot) &&
+        lookup({
+          v9   = var.staging_qa_model_archives.v9_sha256
+          v9b  = var.staging_qa_model_archives.v9b_sha256
+          v11  = var.staging_qa_model_archives.v11_sha256
+          v11b = var.staging_qa_model_archives.v11b_sha256
+        }, slot, null) != null &&
+        can(regex("^own-model/[a-z0-9]+\\.tar\\.gz$", key))
+      ]) &&
+      length(distinct(values(coalesce(var.staging_qa_model_archives.s3_keys, {})))) == length(values(coalesce(var.staging_qa_model_archives.s3_keys, {}))) &&
+      alltrue([for key in coalesce(var.staging_qa_model_archives.extra_read_keys, []) : can(regex("^own-model/[a-z0-9]+\\.tar\\.gz$", key))]) &&
+      length(distinct(coalesce(var.staging_qa_model_archives.extra_read_keys, []))) == length(coalesce(var.staging_qa_model_archives.extra_read_keys, []))
     )
-    error_message = "Staging archives require a pinned Stockholm staging account, valid distinct lowercase SHA-256 archive digests (including v9b), valid 64-hex model/threshold digests, and if serving_config_path is set a matching serving-*.json filename and pinned serving_config_sha256."
+    error_message = "Staging archives require a pinned Stockholm staging account, valid distinct lowercase SHA-256 archive digests (including v9b), valid 64-hex model/threshold digests, and if serving_config_path is set a matching serving-*.json filename and pinned serving_config_sha256, and s3_keys only for pinned slots, as distinct own-model/<name>.tar.gz keys, and extra_read_keys as distinct full own-model/<name>.tar.gz keys without a wildcard."
   }
 }
 
@@ -71,7 +92,15 @@ locals {
       v11b = try(var.staging_qa_model_archives.v11b_sha256, null)
     } : tag => digest if digest != null
   }
-  staging_model_keys = { for tag in keys(local.staging_model_pins) : tag => "own-model/${tag}.tar.gz" }
+  staging_model_keys = {
+    for tag in keys(local.staging_model_pins) :
+    tag => lookup(coalesce(try(var.staging_qa_model_archives.s3_keys, null), {}), tag, "own-model/${tag}.tar.gz")
+  }
+  # The slots' files first, in the order the policy always had, then the extra ones.
+  staging_model_read_keys = distinct(concat(
+    values(local.staging_model_keys),
+    coalesce(try(var.staging_qa_model_archives.extra_read_keys, null), []),
+  ))
   staging_model_weights_pins = {
     for tag, pin in {
       v9   = try(var.staging_qa_model_archives.v9_model_sha256, null)
@@ -169,7 +198,7 @@ resource "aws_iam_role_policy" "staging_model_archive_read" {
     Statement = [{
       Effect   = "Allow"
       Action   = ["s3:GetObject"]
-      Resource = [for key in values(local.staging_model_keys) : "${local.staging_model_bucket_arn}/${key}"]
+      Resource = [for key in local.staging_model_read_keys : "${local.staging_model_bucket_arn}/${key}"]
     }]
   })
   depends_on = [aws_s3_bucket_policy.staging_model_archives, aws_s3_bucket_server_side_encryption_configuration.staging_model_archives]

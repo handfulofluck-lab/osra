@@ -10,6 +10,7 @@ import '../../providers/auth_provider.dart';
 import '../../providers/clock_provider.dart';
 import '../../providers/family_provider.dart';
 import '../../theme/app_tokens.dart';
+import '../children/child_platform.dart';
 import 'app_alert_presentation.dart';
 
 const timeRequestActionsEnabled = bool.fromEnvironment(
@@ -25,18 +26,30 @@ const _actionSize = ButtonStyle(
 /// confirmation Home shows when it removes the answered card (Karim, 6 Dec 2026).
 String timeRequestReceiptText(
   AppLocalizations l10n,
-  TimeRequestResolution? receipt,
-) {
+  TimeRequestResolution? receipt, {
+  bool expired = false,
+}) {
   final minutes = receipt?.grantedMinutes;
   final actor = firstStrongIsolate(receipt?.actorName ?? '');
   return switch ((receipt?.decidedByViewer, minutes)) {
     (true, null) => l10n.timeRequestDeclinedByYou,
-    (true, final int granted) => l10n.timeRequestGrantedByYou(granted),
+    (true, final int granted) => expired
+        ? l10n.timeRequestGrantedEarlierByYou(granted)
+        : l10n.timeRequestGrantedByYou(granted),
     (_, _) when receipt == null || receipt.actorName.isEmpty =>
       l10n.accessRequestHandled,
     (_, null) => l10n.timeRequestDeclinedBy(actor),
-    (_, final int granted) => l10n.timeRequestGrantedBy(actor, granted),
+    (_, final int granted) => expired
+        ? l10n.timeRequestGrantedEarlierBy(actor, granted)
+        : l10n.timeRequestGrantedBy(actor, granted),
   };
+}
+
+String timeRequestExpiredText(AppLocalizations l10n, Alert alert) {
+  final date = formatTimeRequestDay(alert.timeRequestDay, l10n.localeName);
+  return date != null
+      ? l10n.timeRequestExpiredOnDate(date)
+      : l10n.timeRequestExpired;
 }
 
 class TimeRequestActions extends ConsumerStatefulWidget {
@@ -56,7 +69,12 @@ class _TimeRequestActionsState extends ConsumerState<TimeRequestActions> {
   Alert? _completed;
 
   Future<void> _submit(int? minutes) async {
-    if (_saving || _completed != null || widget.alert.acknowledged) return;
+    if (_saving ||
+        _completed != null ||
+        widget.alert.acknowledged ||
+        widget.alert.timeRequestExpired) {
+      return;
+    }
     final container = ProviderScope.containerOf(context, listen: false);
     final alert = widget.alert;
     setState(() {
@@ -92,12 +110,37 @@ class _TimeRequestActionsState extends ConsumerState<TimeRequestActions> {
           alert,
           TimeRequestResolution.fromJson(payload['resolution']),
         );
+      } else if (e.response?.statusCode == 409 &&
+          payload is Map &&
+          payload['error'] == 'time_request_expired') {
+        final rawDay = payload['timeRequestDay'];
+        final day = rawDay is String && rawDay.trim().isNotEmpty
+            ? rawDay.trim()
+            : alert.timeRequestDay;
+        _markExpired(container, alert, day);
       } else if (mounted) {
         setState(() => _failed = true);
       }
     } finally {
       if (mounted) setState(() => _saving = false);
     }
+  }
+
+  void _markExpired(
+    ProviderContainer container,
+    Alert alert,
+    String? timeRequestDay,
+  ) {
+    final updated = alert.copyWith(
+      timeRequestDay: timeRequestDay,
+      timeRequestExpired: true,
+    );
+    container.invalidate(alertsProvider);
+    container.invalidate(unacknowledgedAlertsProvider);
+    container.invalidate(unacknowledgedCountProvider);
+    if (!mounted) return;
+    if (widget.alert.id == alert.id) setState(() => _completed = updated);
+    widget.onResolved?.call(updated);
   }
 
   void _complete(
@@ -112,7 +155,7 @@ class _TimeRequestActionsState extends ConsumerState<TimeRequestActions> {
     );
     // #1532: invalidate rules/family/alerts on the captured ProviderContainer
     // before checking `mounted` so a mid-await WS unmount never skips refresh.
-    container.read(alertsSeenProvider.notifier).markAcknowledged(alert.id);
+    container.read(alertsSeenProvider.notifier).markAcknowledged(alert.id, reviewed: alert);
     container.invalidate(alertsProvider);
     container.invalidate(unacknowledgedAlertsProvider);
     container.invalidate(unacknowledgedCountProvider);
@@ -136,13 +179,18 @@ class _TimeRequestActionsState extends ConsumerState<TimeRequestActions> {
     final alert = _completed ?? widget.alert;
     final receipt = alert.timeRequestResolution;
     if (alert.acknowledged || receipt != null) {
-      final message = timeRequestReceiptText(l10n, receipt);
+      final message = timeRequestReceiptText(
+        l10n,
+        receipt,
+        expired: alert.timeRequestExpired,
+      );
       final localTime = receipt == null
           ? null
           : formatTimeRequestTimestamp(
               context,
               receipt.resolvedAt,
               now: ref.watch(clockProvider)(),
+              forceDate: alert.timeRequestExpired,
             );
       return Semantics(
         liveRegion: true,
@@ -155,12 +203,26 @@ class _TimeRequestActionsState extends ConsumerState<TimeRequestActions> {
         ),
       );
     }
+    if (alert.timeRequestExpired) {
+      return Semantics(
+        liveRegion: true,
+        child: Text(
+          timeRequestExpiredText(l10n, alert),
+          key: const ValueKey('time-request-expired'),
+          style: Theme.of(context)
+              .textTheme
+              .bodySmall
+              ?.copyWith(color: context.tokens.onSurfaceVariant),
+        ),
+      );
+    }
 
     final family = ref.watch(familyProvider).valueOrNull;
     final parent = family?.parent;
     final device =
         family?.devices.where((d) => d.id == alert.deviceId).firstOrNull;
-    if (device != null && device.platform != 'android') {
+    // #1787: an iPhone whose Screen Time is running takes the grant like Android does.
+    if (device != null && !canGrantTimeOn(device)) {
       return Text(l10n.phoneSetupStateUnavailable);
     }
     final canDecide = parent != null &&
@@ -168,6 +230,26 @@ class _TimeRequestActionsState extends ConsumerState<TimeRequestActions> {
             (parent.permissions.contains('alerts') &&
                 parent.permissions.contains('rules')));
     if (!canDecide) return Text(l10n.readPermissionRequired);
+
+    // Enlarged, the answers stand one under the other like "Allow" and "Keep blocked".
+    final stacked = MediaQuery.textScalerOf(context).scale(1) > 1.3;
+    final buttons = [
+      // #1577: the child may ask for an hour; grant it alongside the two short options.
+      for (final minutes in [15, 30, 60])
+        FilledButton.tonal(
+          key: ValueKey('time-request-grant-$minutes'),
+          style: _actionSize,
+          onPressed: _saving ? null : () => _submit(minutes),
+          child:
+              Text(l10n.timeRequestGrant(ltrIsolate(normalizeDigits('$minutes')))),
+        ),
+      OutlinedButton(
+        key: const ValueKey('time-request-decline'),
+        style: _actionSize,
+        onPressed: _saving ? null : () => _submit(null),
+        child: Text(l10n.timeRequestDecline),
+      ),
+    ];
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -177,27 +259,17 @@ class _TimeRequestActionsState extends ConsumerState<TimeRequestActions> {
             liveRegion: true,
             child: Text(_declining ? l10n.acknowledgeFailed : l10n.bonusFailed),
           ),
-        Wrap(
-          spacing: AppSpace.sm,
-          runSpacing: AppSpace.xs,
-          children: [
-            // #1577: the child may ask for an hour; grant it alongside the two short options.
-            for (final minutes in [15, 30, 60])
-              FilledButton.tonal(
-                key: ValueKey('time-request-grant-$minutes'),
-                style: _actionSize,
-                onPressed: _saving ? null : () => _submit(minutes),
-                child: Text(l10n
-                    .timeRequestGrant(ltrIsolate(normalizeDigits('$minutes')))),
-              ),
-            OutlinedButton(
-              key: const ValueKey('time-request-decline'),
-              style: _actionSize,
-              onPressed: _saving ? null : () => _submit(null),
-              child: Text(l10n.timeRequestDecline),
-            ),
-          ],
-        ),
+        if (stacked)
+          for (final (i, button) in buttons.indexed) ...[
+            if (i > 0) const SizedBox(height: AppSpace.sm),
+            SizedBox(width: double.infinity, child: button),
+          ]
+        else
+          Wrap(
+            spacing: AppSpace.sm,
+            runSpacing: AppSpace.xs,
+            children: buttons,
+          ),
       ],
     );
   }

@@ -82,6 +82,8 @@ void main() {
         ),
       );
       await tester.enterText(textField, input);
+      // #1221: Save is enabled only once the form differs, so let the edit rebuild the footer first.
+      await tester.pump();
       await tester.tap(find.text(arabic.save));
       await flushFakeHttp(tester);
 
@@ -200,7 +202,7 @@ void main() {
               'emails': ['qa@osratech.com'],
               'recipients': const [],
             },
-        'PUT /v1/digests/prefs': (_) => {'ok': true},
+        'PUT /v1/digests/prefs': (req) => req.body,
       });
       await pumpScreen(tester, const DigestPrefsScreen(), api);
 

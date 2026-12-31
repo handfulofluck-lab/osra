@@ -56,7 +56,13 @@ class OnboardingWelcomeAndStepsTest {
         assertTrue(screenSrc.contains("OsraTheme.LocalOsraRadii.current"))
         assertTrue(screenSrc.contains("OsraTokens.sizes.primaryButtonHeight"))
         assertTrue(screenSrc.contains("maxLines = 2"))
-        assertTrue(screenSrc.contains("TextDirection.Content"))
+        // Hydrogen #1148 Finding #1: localized Compose copy must inherit LocalLayoutDirection
+        // (TextDirection.Unspecified) instead of TextDirection.Content so Latin-leading Urdu
+        // sentences ("OSRA ...") keep RTL base paragraph direction.
+        assertFalse(
+            "Welcome/step composables must not use TextDirection.Content (flips Latin-leading Urdu to LTR)",
+            screenSrc.contains("TextDirection.Content"),
+        )
         assertFalse(
             "Welcome/step composables must not hardcode Color(0x...) literals",
             screenSrc.contains("Color(0x"),
@@ -82,6 +88,50 @@ class OnboardingWelcomeAndStepsTest {
         val checklistFn = activitySrc.substringAfter("private fun showChecklist(").substringBefore("private fun nextUngrantedPermissionStep(")
         assertFalse("showChecklist must render via Compose instead of bare XML", checklistFn.contains("addGrantRow("))
         assertFalse("showChecklist must not hardcode legacy hex colors", checklistFn.contains("0xFF"))
+    }
+
+    @Test
+    fun `a list row opens its step only where the button that is left is in the step (#1636)`() {
+        fun row(grant: OnboardingPolicy.Grant, granted: Boolean = false) = OnboardingPolicy.Row(grant, required = true, granted = granted)
+        fun battery(maker: String, autostart: Int?, opened: Boolean, confirmed: Boolean = false) = MiuiAutostartPolicy.evaluateBatteryStep(
+            manufacturer = maker,
+            ignoringBatteryOptimizations = false,
+            op10008Mode = autostart,
+            batterySaverOpened = opened,
+            batterySaverConfirmed = confirmed,
+        )
+        val allowed = MiuiAutostartPolicy.MODE_ALLOWED
+        val batteryRow = row(OnboardingPolicy.Grant.BATTERY)
+        fun opensStep(evaluation: BatteryStepEvaluation) = MiuiAutostartPolicy.listRowOpensStep(batteryRow, false) { evaluation }
+
+        assertTrue("page opened, only the confirmation is left", opensStep(battery("Redmi", allowed, opened = true)))
+        assertFalse("page not opened yet", opensStep(battery("Redmi", allowed, opened = false)))
+        assertFalse("Autostart unreadable, nothing opened", opensStep(battery("Redmi", null, opened = false)))
+        assertFalse("Autostart unreadable comes before the battery page", opensStep(battery("Redmi", null, opened = true)))
+        assertFalse("Autostart denied", opensStep(battery("Redmi", 1, opened = true)))
+        assertFalse("another make", opensStep(battery("samsung", null, opened = true)))
+
+        // Every other row: the battery is not even read, and approximate location opens its own step.
+        val notRead = { error("the battery must not be read here") }
+        val location = row(OnboardingPolicy.Grant.LOCATION)
+        assertTrue(MiuiAutostartPolicy.listRowOpensStep(location, true, notRead))
+        assertFalse(MiuiAutostartPolicy.listRowOpensStep(location, false, notRead))
+        assertFalse(MiuiAutostartPolicy.listRowOpensStep(row(OnboardingPolicy.Grant.BATTERY, granted = true), false, notRead))
+    }
+
+    @Test
+    fun `the checklist asks that rule at the tap (#1636)`() {
+        val activitySrc = locate("src/main/java/com/familyshield/agent/setup/PairingActivity.kt").readText().replace("\r\n", "\n")
+        val checklistFn = activitySrc.substringAfter("private fun showChecklist(").substringBefore("private fun nextUngrantedPermissionStep(")
+        assertTrue(
+            checklistFn.contains(
+                "onGrant = {\n" +
+                    "                        val opensStep = MiuiAutostartPolicy.listRowOpensStep(row, precise) { MiuiAutostartPolicy.evaluateForDevice(this) }\n" +
+                    "                        if (opensStep) showPermissionStep(rows, row, firstRun) else requestGrant(g)\n",
+            ),
+        )
+        // The step offers its button by the wider rule, so the row never leads to a step without one.
+        assertTrue(activitySrc.contains("val showMiuiAutostartConfirm = (miuiBatteryEval?.shouldOfferConfirmation == true) ||"))
     }
 
     @Test

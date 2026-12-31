@@ -77,7 +77,10 @@ void main() {
     SharedPreferences.setMockInitialValues(
         {kServerUrlKey: 'http://testserver'});
 
-    final wake = await buildWake(httpClientAdapter: adapter);
+    final wake = await buildWake(
+      httpClientAdapter: adapter,
+      readSessionGeneration: () async => 0,
+    );
     expect(await wake.run(), WakeOutcome.nothingNew);
     expect(adapter.calls, hasLength(1));
     expect(

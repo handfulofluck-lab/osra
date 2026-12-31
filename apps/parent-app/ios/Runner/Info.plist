@@ -18,6 +18,11 @@
 	<array>
 		<string>en</string>
 		<string>ar</string>
+		<string>tr</string>
+		<string>ur</string>
+		<string>id</string>
+		<string>ms</string>
+		<string>fr</string>
 	</array>
 	<key>CFBundleName</key>
 	<string>OSRA</string>
@@ -61,6 +66,8 @@
 			</array>
 		</dict>
 	</dict>
+	<key>NSFaceIDUsageDescription</key>
+	<string>OSRA uses Face ID to confirm it's you before changing your family's settings.</string>
 	<key>UIApplicationSupportsIndirectInputEvents</key>
 	<true/>
 	<key>UILaunchStoryboardName</key>

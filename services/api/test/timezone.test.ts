@@ -32,7 +32,7 @@ describe("family timezone source (ADR-0020)", () => {
         fn({
           family: { create: familyCreate },
           parent: { create: vi.fn(async () => ({ id: "parent-1", email: "parent@example.com" })) },
-          // ADR-0043: the account and its acceptance row are written in the same transaction.
+          // ADR-0059: the account and its acceptance row are written in the same transaction.
           parentConsentEvent: { create: vi.fn(async () => ({ id: "pce-1" })) },
         }),
       );
@@ -106,6 +106,7 @@ describe("family timezone source (ADR-0020)", () => {
 
   it("PATCH /family/me sets the parent's choice and source=parent; an invalid zone is refused", async () => {
     const app = await buildApp(familyRoutes, "/v1/family");
+    prismaMock.family.findUnique.mockResolvedValue({ region: "OTHER", timezone: "UTC", timezoneSource: "default", children: [] });
     prismaMock.family.update.mockResolvedValue({ id: "fam-1", timezone: "Asia/Dubai", timezoneSource: "parent" });
 
     const ok = await app.inject({ method: "PATCH", url: "/v1/family/me", headers: authHeader(app), payload: { timezone: "Asia/Dubai" } });

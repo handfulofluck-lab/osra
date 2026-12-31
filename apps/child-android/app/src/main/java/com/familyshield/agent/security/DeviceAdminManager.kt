@@ -70,8 +70,7 @@ class DeviceAdminManager @Inject constructor(
         putExtra(DevicePolicyManager.EXTRA_DEVICE_ADMIN, adminComponent)
         putExtra(
             DevicePolicyManager.EXTRA_ADD_EXPLANATION,
-            "OSRA needs device-admin rights to stop this app being uninstalled and to lock the device " +
-                "when your parent asks.",
+            context.getString(com.familyshield.agent.R.string.device_admin_add_explanation),
         )
     }
 
@@ -111,7 +110,18 @@ class DeviceAdminManager @Inject constructor(
      * [GuardianAdminReceiver.onDisabled], where it is confirmed (issue #188).
      */
     fun removeAdmin(pinVerified: Boolean = false): AdminRemovalRoute {
-        TamperState.markSanctionedRemoval(context, System.currentTimeMillis() + 60_000L, pinVerified = pinVerified)
+        return removeAdminWithin(60_000L, pinVerified)
+    }
+
+    /**
+     * ADR-0098, step 1 of `BatteryWayOutActivity`, which has asked for the parent PIN and told the parents. It isn't a
+     * removal of OSRA, so no "protection was removed" report goes out: that one marks the phone as gone. The window is
+     * short because it also opens other protected screens, and the receiver closes it as soon as Device admin is off.
+     */
+    fun removeAdminForBatterySetting(): AdminRemovalRoute = removeAdminWithin(BATTERY_REMOVAL_WINDOW_MS, pinVerified = false)
+
+    private fun removeAdminWithin(windowMs: Long, pinVerified: Boolean): AdminRemovalRoute {
+        TamperState.markSanctionedRemoval(context, System.currentTimeMillis() + windowMs, pinVerified = pinVerified)
         TamperState.setLastTier(context, ProtectionTier.NONE.name)
         val route = removalPolicy.remove(
             adminStillActive = { isAdminActive() },
@@ -124,14 +134,8 @@ class DeviceAdminManager @Inject constructor(
         return route
     }
 
-    /** True when the admin was disabled out-of-band and the parent has not yet been alerted. */
-    fun consumeAdminDisabledAlert(): Boolean {
-        val pending = TamperState.isAdminDisabledPending(context)
-        if (pending) TamperState.setAdminDisabledPending(context, false)
-        return pending
-    }
-
     private companion object {
         const val TAG = "DeviceAdminManager"
+        const val BATTERY_REMOVAL_WINDOW_MS = 10_000L
     }
 }
