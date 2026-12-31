@@ -365,9 +365,6 @@ describeDatabase("after a restore from a backup", () => {
       expect((await prisma.device.findUniqueOrThrow({ where: { id: f.device.id } })).lockState).toBe("locked");
       await seal();
     });
-  });
-
-  describe("the Lock decision (#287)", () => {
     async function interruptedReplayKeepsTheLaterLock(kind: "protection" | "consent") {
       const f = await family();
       const other = await family();
@@ -417,8 +414,9 @@ describeDatabase("after a restore from a backup", () => {
     it("an interrupted replay of a consent withdrawal keeps the later Lock on the second pass", async () => {
       await interruptedReplayKeepsTheLaterLock("consent");
     });
+  });
 
-    it("a Lock lifted after the backup opens on the restored server; a Lock after that is later again", async () => {
+  describe("the four acts of the review", () => {
     it("a deleted child, a withdrawn consent, a removed device and a changed password stay that way", async () => {
       const [deleted, withdrawn, removed, changed, untouched] = [await family(), await family(), await family(), await family(), await family()];
       const session = bearer(await signIn(changed.parent.email));

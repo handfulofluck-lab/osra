@@ -264,7 +264,11 @@ describeDatabase("the parent's Lock decision for a pairing, on real Postgres (#2
       ["control, floor before the opening", at(-1), at(15)],
     ] as const) {
       const d = await phone();
-      await enqueueDeviceCommand(d.id, "lock", {}, { requestedBy: "parent-1", now: () => lockAt.getTime() });
+      // A Lock command before the opening, and (for the floor case) a stored decision at the opening's millisecond:
+      // a Lock row in the very same millisecond does not count as before the opening (createdAt < opened) and
+      // stays locked, which is the careful side (Ahmed 8250218583).
+      await enqueueDeviceCommand(d.id, "lock", {}, { requestedBy: "parent-1", now: () => at(-1).getTime() });
+      await prisma.device.update({ where: { id: d.id }, data: { lockDecidedAt: lockAt } });
       const report = randomUUID();
       // Chosen PIN opening at minute 0; at the floor case the opening's own row moves one ms later.
       await recordPinUnlock(d, { id: report, waitedMs: 0, openMinutes: 15 }, at(0));
