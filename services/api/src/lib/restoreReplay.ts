@@ -7,7 +7,7 @@ import { eraseFamilyData, eraseParentAccount } from "./accountDeletion.js";
 import { closeWithoutBirthDate } from "./childProfile.js";
 import { defaultRuleSetRow } from "./defaultRules.js";
 import { endCommandWaits, expireEndedCommands, lockDeviceLifecycles } from "./deviceCommands.js";
-import { writeEndOfProtectionLockDecision, writeLockDecision } from "./lockDecision.js";
+import { writeLockDecision, writeLockDecisionForChild } from "./lockDecision.js";
 import { DEVICE_TOKEN_TTL_SECONDS } from "./deviceToken.js";
 import { digestHour, digestPeriod, digestsDueAt, localParts } from "./digestSchedule.js";
 import { OPEN_RESET_STATES } from "./mfaReset.js";
@@ -104,7 +104,9 @@ const STEPS: Record<string, Step> = {
       await lockDeviceLifecycles(tx, subjectId);
       await tx.consentRecord.updateMany({ where: { childId: subjectId, revokedAt: null }, data: { revokedAt } });
       await expireEndedCommands(subjectId, tx);
-      await writeEndOfProtectionLockDecision(tx, subjectId, revokedAt);
+      // #287: the recorded time is the revision (Codex 8249668239): never a new time above the restored state, so an
+      // interrupted replay that runs the same acts again ends with the same decision.
+      await writeLockDecisionForChild(tx, subjectId, "unlocked", revokedAt);
     });
     await endCommandWaits(subjectId);
   },
@@ -150,8 +152,9 @@ const STEPS: Record<string, Step> = {
         data: { protectionEndConfirmedAt: endedAt, protectionEndConfirmedBy: by },
       });
       await tx.ruleSet.updateMany({ where: { childId: subjectId }, data: { rulesVersion: { increment: 1 } } });
-      // #287: the end of protection lifts the parent's Lock (a server time later than every stored decision).
-      await writeEndOfProtectionLockDecision(tx, subjectId, endedAt);
+      // #287: the recorded time is the revision (Codex 8249668239): applied only when strictly later than the stored
+      // decision, a later restored decision is preserved and a tie stays conservative; replay is idempotent.
+      await writeLockDecisionForChild(tx, subjectId, "unlocked", endedAt);
     });
   },
   previews_off: ({ subjectId, at }) => prisma.family.updateMany({
@@ -391,8 +394,8 @@ async function keepEndedClosed(acts: readonly RecordedAct[]): Promise<void> {
   const ended = await prisma.child.findMany({ where: { id, protectionEndConfirmedAt: { not: null } }, select: { id: true } });
   for (const { id } of ended) {
     await closeWithoutBirthDate(id);
+    // A plain call writes the rows and then wakes the waiting computers itself (Codex 8249668239: no second wake).
     await expireEndedCommands(id);
-    await endCommandWaits(id);
   }
 }
 

@@ -264,10 +264,14 @@ export async function recordPinRelock(
       const ending = Object.keys(ENDS).find((key) => ENDS[key] === type)!;
       const pair = { deviceId: device.id, type: { in: [type, ending] } };
       const latest = await tx.deviceCommand.findFirst({
-        where: { ...pair, status: "acked" }, orderBy: { createdAt: "desc" }, select: { createdAt: true },
+        where: { ...pair, status: "acked" }, orderBy: { createdAt: "desc" }, select: { createdAt: true, result: true },
       });
+      // #287 (Codex 8249668239): the opening's own completed Unlock row is not a later confirmation of the parent,
+      // even when the decision floor moved it one millisecond past the physical opening time.
+      const ownOpeningRow = latest && (latest.result as { reason?: string } | null)?.reason === "parent_pin" &&
+        latest.createdAt.getTime() <= opening.openedAt.getTime() + 1;
       // The parent's own later word was confirmed, such as "internet on".
-      if (latest && latest.createdAt > opening.openedAt) continue;
+      if (latest && latest.createdAt > opening.openedAt && !ownOpeningRow) continue;
       // One that still waits stays the newest: once the phone confirms it, the Parent app must read it as the state.
       const waiting = await tx.deviceCommand.findFirst({
         where: { ...pair, status: { in: ["pending", "delivered"] }, createdAt: { gt: opening.openedAt }, expiresAt: { gt: now } },

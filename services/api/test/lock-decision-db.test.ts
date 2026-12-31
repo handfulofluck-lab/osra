@@ -15,6 +15,9 @@ import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
  * - a Lock that ran out lifts or locks on its own -> [a Lock that ran out unconfirmed].
  * - an older write wins -> [after a restore only a strictly later time is taken] and the pin row.
  * - writeDone ties an earlier decision in the same millisecond -> [a parent Unlock and a PIN row in the same ms].
+ * - the opening's own Unlock at the floor is taken for a later parent confirmation -> [the PIN opening's own
+ *   completed Unlock at the floor].
+ * - the time-over Lock beats a genuinely later parent Unlock -> [another confirmed parent Unlock after the opening].
  * - the relock overtakes a newer waiting parent Lock, or the decision follows an expired waiting Lock -> [the
  *   time-over Lock capped under a newer waiting parent Lock].
  * - a parent Lock and a PIN opening at once lose one decision -> [a parent's Lock and a PIN opening at once].
@@ -229,20 +232,63 @@ describeDatabase("the parent's Lock decision for a pairing, on real Postgres (#2
     expect((await decision(d.id)).lockState).toBe("locked");
   });
 
-  it("a parent's Lock and a PIN opening at the same moment serialize: distinct times, the later one is the decision", async () => {
+  it("a parent's Unlock and a PIN opening at once, both serial orders: two rows, distinct times, the later is the decision", async () => {
+    for (const pinFirst of [true, false]) {
+      const d = await phone();
+      // A prior Lock so both writers have something to write/end (Codex 8249668239: seed the prior Lock).
+      await enqueueDeviceCommand(d.id, "lock", {}, { requestedBy: "parent-1", now: () => NOW - 60_000 });
+      const report = randomUUID();
+      if (pinFirst) {
+        await recordPinUnlock(d, { id: report, waitedMs: 0, openMinutes: 15 }, new Date(NOW));
+        await enqueueDeviceCommand(d.id, "unlock", {}, { requestedBy: "parent-1", now: () => NOW });
+      } else {
+        await enqueueDeviceCommand(d.id, "unlock", {}, { requestedBy: "parent-1", now: () => NOW });
+        await recordPinUnlock(d, { id: report, waitedMs: 0, openMinutes: 15 }, new Date(NOW));
+      }
+      const rows = await prisma.deviceCommand.findMany({
+        where: { deviceId: d.id, type: { in: ["lock", "unlock"] } },
+        select: { createdAt: true },
+      });
+      expect(rows.length, `pinFirst=${pinFirst}`).toBeGreaterThanOrEqual(2);
+      expect(new Set(rows.map((r) => r.createdAt.getTime())).size, `distinct times pinFirst=${pinFirst}`).toBe(rows.length);
+      const newest = Math.max(...rows.map((r) => r.createdAt.getTime()));
+      const stored = await decision(d.id);
+      expect(stored.lockState).toBe("unlocked");
+      expect(stored.lockDecidedAt!.getTime()).toBe(newest);
+    }
+  });
+
+  it("the PIN opening's own completed Unlock at the floor is not a later parent confirmation: time-over locks again", async () => {
+    for (const [label, lockAt, expectedLock] of [
+      ["floor at the opening time (was mistaken for a later confirmation)", at(0), at(15)],
+      ["control, floor before the opening", at(-1), at(15)],
+    ] as const) {
+      const d = await phone();
+      await enqueueDeviceCommand(d.id, "lock", {}, { requestedBy: "parent-1", now: () => lockAt.getTime() });
+      const report = randomUUID();
+      // Chosen PIN opening at minute 0; at the floor case the opening's own row moves one ms later.
+      await recordPinUnlock(d, { id: report, waitedMs: 0, openMinutes: 15 }, at(0));
+      expect((await decision(d.id)).lockState, label).toBe("unlocked");
+      // The chosen time is over: the PIN's Lock closes again at the physical time-over.
+      await recordPinRelock(d, { id: report, locked: true, waitedMs: 0 }, at(15));
+      const afterRelock = await decision(d.id);
+      expect(afterRelock.lockState, label).toBe("locked");
+      expect(afterRelock.lockDecidedAt!.getTime(), label).toBe(expectedLock.getTime());
+    }
+  });
+
+  it("another confirmed parent Unlock after the opening still wins over the time-over Lock", async () => {
     const d = await phone();
+    await enqueueDeviceCommand(d.id, "lock", {}, { requestedBy: "parent-1", now: () => at(-1).getTime() });
     const report = randomUUID();
-    await Promise.all([
-      enqueueDeviceCommand(d.id, "unlock", {}, { requestedBy: "parent-1", now: () => NOW }),
-      recordPinUnlock(d, { id: report, waitedMs: 0 }, new Date(NOW)),
-    ]);
-    const rows = await prisma.deviceCommand.findMany({
-      where: { deviceId: d.id, type: { in: ["lock", "unlock"] } },
-      select: { createdAt: true },
-    });
-    expect(new Set(rows.map((r) => r.createdAt.getTime())).size).toBe(rows.length);
-    const newest = Math.max(...rows.map((r) => r.createdAt.getTime()));
-    expect((await decision(d.id)).lockDecidedAt!.getTime()).toBe(newest);
+    await recordPinUnlock(d, { id: report, waitedMs: 0, openMinutes: 15 }, at(0));
+    // The parent confirms an Unlock one minute into the chosen time.
+    const parentUnlock = await enqueueDeviceCommand(d.id, "unlock", {}, { requestedBy: "parent-1", now: () => at(1).getTime() });
+    await prisma.deviceCommand.update({ where: { id: parentUnlock.id }, data: { status: "acked", ackedAt: at(1) } });
+    await recordPinRelock(d, { id: report, locked: true, waitedMs: 0 }, at(15));
+    const afterRelock = await decision(d.id);
+    expect(afterRelock.lockState).toBe("unlocked");
+    expect(afterRelock.lockDecidedAt!.getTime()).toBe(new Date(parentUnlock.ts).getTime());
   });
 
   it("a rolled-back transaction keeps no decision of its own", async () => {

@@ -68,6 +68,16 @@ describe("#287 the parent's lock decision on the poll answer", () => {
     });
   });
 
+  it("a 428 refusal carries no X-Lock-Decision: the refusal path is separate from the 200 answer", async () => {
+    const app = await buildApp(deviceRoutes, "/v1/devices");
+    prismaMock.device.findUnique.mockResolvedValue({ ...DEVICE, lockState: "locked", lockDecidedAt: new Date("2026-12-31T07:40:00.123Z") });
+    prismaMock.consentRecord.findFirst.mockResolvedValue(null); // no active consent: 428
+    const res = await app.inject({ method: "GET", url: "/v1/devices/dev-1/commands?peek=1", headers: deviceHeader(app) });
+    expect(res.statusCode).toBe(428);
+    expect(res.headers[LOCK_DECISION_HEADER.toLowerCase()]).toBeUndefined();
+    await app.close();
+  });
+
   it("commands outside the lock pair write no decision", async () => {
     prismaMock.deviceCommand.create.mockImplementation(async ({ data }: { data: Record<string, unknown> }) => ({
       id: "c1", status: "pending", attempts: 0, createdAt: data.createdAt ?? new Date(1700000000000), ...data,

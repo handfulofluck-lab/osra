@@ -367,7 +367,58 @@ describeDatabase("after a restore from a backup", () => {
     });
   });
 
-  describe("the four acts of the review", () => {
+  describe("the Lock decision (#287)", () => {
+    async function interruptedReplayKeepsTheLaterLock(kind: "protection" | "consent") {
+      const f = await family();
+      const other = await family();
+      // The backup holds a Lock decision in force, an hour ago.
+      const t0 = Date.now() - 60 * 60_000;
+      await enqueueDeviceCommand(f.device.id, "lock", {}, { requestedBy: f.parent.id, now: () => t0 });
+      await seal();
+      await backup();
+      // After the backup: the end of protection (recorded act at about now), a recorded Unlock at T2 and a newer
+      // Lock at T3. On a second pass of the same acts the end must not invent a time above T3 (Codex 8249668239).
+      const t1 = Date.now() + 60 * 60_000;
+      const t2 = t1 + 60_000;
+      const t3 = t2 + 60_000;
+      if (kind === "protection") {
+        await prisma.child.update({
+          where: { id: f.child.id },
+          data: { protectionEndConfirmedAt: new Date(t1), protectionEndConfirmedBy: f.parent.id },
+        });
+      } else {
+        await prisma.consentRecord.updateMany({ where: { childId: f.child.id }, data: { revokedAt: new Date(t1) } });
+      }
+      await enqueueDeviceCommand(f.device.id, "unlock", {}, { requestedBy: f.parent.id, now: () => t2 });
+      const later = await enqueueDeviceCommand(f.device.id, "lock", {}, { requestedBy: f.parent.id, now: () => t3 });
+      // A later act that fails once, interrupting the replay before file progress advances.
+      await eraseFamilyData(other.familyId);
+      await seal();
+      await restore();
+      await getRedis().flushdb();
+      expect((await prisma.device.findUniqueOrThrow({ where: { id: f.device.id } })).lockState).toBe("locked");
+      await prisma.$executeRawUnsafe(`CREATE FUNCTION made_up_cut_lock_287() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'cut off'; END $$`);
+      await prisma.$executeRawUnsafe(`CREATE TRIGGER made_up_cut_lock_287 BEFORE DELETE ON "Family" FOR EACH ROW WHEN (OLD."id" = '${other.familyId}') EXECUTE FUNCTION made_up_cut_lock_287()`);
+      await expect(replay()).rejects.toThrow("restore replay stopped at act");
+      const afterFirst = await prisma.device.findUniqueOrThrow({ where: { id: f.device.id } });
+      await prisma.$executeRawUnsafe("DROP FUNCTION made_up_cut_lock_287 CASCADE");
+      await replay();
+      const afterSecond = await prisma.device.findUniqueOrThrow({ where: { id: f.device.id } });
+      for (const [label, stored] of [["first pass", afterFirst], ["second pass", afterSecond]] as const) {
+        expect(stored.lockState, label).toBe("locked");
+        expect(stored.lockDecidedAt?.getTime(), label).toBe(new Date(later.ts).getTime());
+      }
+    }
+
+    it("an interrupted replay of an end of protection keeps the later Lock on the second pass", async () => {
+      await interruptedReplayKeepsTheLaterLock("protection");
+    });
+
+    it("an interrupted replay of a consent withdrawal keeps the later Lock on the second pass", async () => {
+      await interruptedReplayKeepsTheLaterLock("consent");
+    });
+
+    it("a Lock lifted after the backup opens on the restored server; a Lock after that is later again", async () => {
     it("a deleted child, a withdrawn consent, a removed device and a changed password stay that way", async () => {
       const [deleted, withdrawn, removed, changed, untouched] = [await family(), await family(), await family(), await family(), await family()];
       const session = bearer(await signIn(changed.parent.email));

@@ -71,6 +71,22 @@ export async function writeEndOfProtectionLockDecision(
 }
 
 /**
+ * Writes a recorded decision at its recorded server time for a child's devices — the replay path. Unlike
+ * [writeEndOfProtectionLockDecision] it never invents a later time: only a device whose stored decision is older
+ * takes the recorded one, a later restored/recorded decision is preserved and a tie is left conservative
+ * (Codex 8249668239).
+ */
+export async function writeLockDecisionForChild(
+  db: Prisma.TransactionClient,
+  childId: string,
+  state: LockState,
+  at: Date,
+): Promise<void> {
+  const devices = (await db.device.findMany({ where: { childId }, select: { id: true } })) ?? [];
+  await writeLockDecision(db, devices.map((device) => device.id), state, at);
+}
+
+/**
  * The poll answer's header value: {"state":"locked","revision":1767…,"decidedAt":"2026-…Z"}, where revision is
  * the epoch milliseconds of decidedAt. Null when the decision is unknown (never decided, or dropped by a restore)
  * — the header is then left out and the phone behaves as today.
