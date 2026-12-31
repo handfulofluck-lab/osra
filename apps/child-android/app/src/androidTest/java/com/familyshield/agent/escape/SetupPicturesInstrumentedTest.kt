@@ -13,6 +13,7 @@ import androidx.test.uiautomator.By
 import androidx.test.uiautomator.Direction
 import androidx.test.uiautomator.UiDevice
 import androidx.test.uiautomator.Until
+import com.familyshield.agent.BuildConfig
 import com.familyshield.agent.R
 import com.familyshield.agent.di.WorkerEntryPoint
 import com.familyshield.agent.network.dto.RuleSetDto
@@ -88,7 +89,7 @@ class SetupPicturesInstrumentedTest {
         )
         val name = { page: String -> "$page-$language-${if (largest) "largest" else "normal"}" }
         var activity = open()
-        val rows = OnboardingPolicy.rows { false }
+        val rows = OnboardingPolicy.rows(BuildConfig.CAPTURE_NOTIFICATIONS) { false }
             .map { if (it.grant == Grant.NOTIFICATIONS) it.copy(required = true) else it }
 
         for (row in rows) {
