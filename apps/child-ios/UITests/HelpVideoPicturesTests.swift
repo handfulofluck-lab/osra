@@ -120,13 +120,30 @@ final class HelpVideoPicturesTests: XCTestCase {
             apps.tap()
             Thread.sleep(forTimeInterval: 4)
             try keep("g-apps", settings)
-            settings.staticTexts["OSRA Kids"].firstMatch.tap()
+            let ours = settings.buttons.matching(NSPredicate(format: "label BEGINSWITH 'OSRA Kids'")).firstMatch
+            let oursCell = settings.cells.containing(.staticText, identifier: "OSRA Kids").firstMatch
+            for _ in 0..<6 where !(ours.exists && ours.isHittable) && !(oursCell.exists && oursCell.isHittable) {
+                settings.swipeUp()
+                Thread.sleep(forTimeInterval: 1)
+            }
+            try keep("g-apps-2", settings)
+            if oursCell.exists, oursCell.isHittable { oursCell.tap() } else if ours.exists { ours.tap() }
             Thread.sleep(forTimeInterval: 4)
         }
         try keep("g-settings", settings)
         let row = settings.staticTexts["Location"].firstMatch
-        XCTAssertTrue(row.waitForExistence(timeout: 8))
-        row.tap()
+        if row.waitForExistence(timeout: 8) { row.tap() } else {
+            // The same page by the other way: Privacy & Security, Location Services, OSRA Kids.
+            settings.terminate(); settings.launch()
+            Thread.sleep(forTimeInterval: 4)
+            for name in ["Privacy & Security", "Location Services", "OSRA Kids"] {
+                let step = settings.staticTexts[name].firstMatch
+                for _ in 0..<6 where !(step.exists && step.isHittable) { settings.swipeUp(); Thread.sleep(forTimeInterval: 1) }
+                if step.exists { step.tap() }
+                Thread.sleep(forTimeInterval: 3)
+                try keep("g-way-\(name.prefix(3))", settings)
+            }
+        }
         try keep("g-choice", settings)
         let always = settings.staticTexts["Always"].firstMatch
         if always.waitForExistence(timeout: 5) { always.tap() }
