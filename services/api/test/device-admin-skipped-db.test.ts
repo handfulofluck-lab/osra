@@ -40,10 +40,12 @@ const apiRoot = fileURLToPath(new URL("..", import.meta.url));
 const pnpm = process.platform === "win32" ? "pnpm.cmd" : "pnpm";
 const MINUTE = 60_000;
 
+/** Only the Full build has a notification listener, and only newer builds report `notifications`. */
 const caps = (missing: string[], skipped: boolean) => ({
-  client: { app: "child-android", version: "0.2.0", build: 42, flavour: "play" },
+  client: { app: "child-android", version: "0.2.0", build: 42, flavour: missing.includes("notification_listener") ? "full" : "play" },
   grants: Object.fromEntries(
-    ["accessibility", "usage_access", "overlay", "device_admin", "web_filter", "location", "private_dns", "battery"]
+    ["accessibility", "usage_access", "overlay", "device_admin", "web_filter", "location", "private_dns", "battery",
+      ...missing.filter((grant) => grant === "notification_listener" || grant === "notifications")]
       .map((grant) => [grant, missing.includes(grant) ? "missing" : "granted"]),
   ),
   features: {},
@@ -118,6 +120,7 @@ describeDatabase("a setup that ends without device admin", () => {
   // Mutant: ask only for the flag in `onlySkippedAdminMissing` -> one of these ends the setup.
   it.each([
     ["accessibility"], ["usage_access"], ["overlay"], ["web_filter"], ["location"], ["private_dns"], ["battery"],
+    ["notification_listener"], ["notifications"],
   ])("stays open while %s is missing too", async (grant) => {
     await report(["device_admin", grant], true);
     expect((await read()).setupCompletedAt).toBeNull();
