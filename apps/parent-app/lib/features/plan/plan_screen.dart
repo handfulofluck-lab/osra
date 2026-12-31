@@ -34,7 +34,7 @@ String? planWarningText(BuildContext context, FamilyPlan plan, PlanStore fallbac
     PlanStatus.paused => plan.isOwner ? l10n.planPaused(store) : l10n.planPausedCoParent,
     PlanStatus.pending => l10n.planPending(store),
     PlanStatus.ended => l10n.planEnded,
-    PlanStatus.none when plan.trialEnded(DateTime.now()) => l10n.trialEnded,
+    PlanStatus.none when plan.trialEnded => l10n.trialEnded,
     PlanStatus.active when plan.onTrial && plan.endsSoon(DateTime.now()) =>
       l10n.trialEnding(_planDate(context, plan.until!)),
     PlanStatus.active when plan.endsSoon(DateTime.now()) => l10n.planEnding(_planDate(context, plan.until!)),
