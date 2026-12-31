@@ -21,7 +21,7 @@ final class PackageCheckTests: XCTestCase {
     private var packageVersion = "0.2.0.2"
     private var appBuild = "2"
     private var filterBuild = "2"
-    private var daemon = "agent-macos/0.2.0+2 (dev)\nserver: api.osratech.com"
+    private var daemon = "agent-macos/0.2.0+2 (dev)\nserver: \(MacAgentServer.host)"
     private var hasTicket = true
     private var foreign: String?
 
@@ -126,12 +126,24 @@ final class PackageCheckTests: XCTestCase {
         filterBuild = "1"
         XCTAssertEqual(problem(), .wrongContents)
         filterBuild = "2"
-        daemon = "agent-macos/0.2.0+1 (dev)"
+        daemon = "agent-macos/0.2.0+1 (dev)\nserver: \(MacAgentServer.host)"
         XCTAssertEqual(problem(), .wrongContents)
-        daemon = "agent-macos/0.2.0+2 (dev)"
+        daemon = "agent-macos/0.2.0+2 (dev)\nserver: \(MacAgentServer.host)"
         for part in ["com.osratech.agent", "com.osratech.agent.host", "com.osratech.agent.filter"] {
             foreign = part
             XCTAssertEqual(problem(), .wrongContents, part)
         }
+    }
+
+    // Mutant: our signature and the version are enough, so a test build reaches a family.
+    func testABuildForAnotherServerIsRefused() {
+        let good = daemon
+        let other = MacAgentServer.host == MacAgentServer.productionHost ? MacAgentServer.stagingHost : MacAgentServer.productionHost
+        for server in ["server: \(other)", "server: \(MacAgentServer.host).example.org", ""] {
+            daemon = "agent-macos/0.2.0+2 (dev)\n\(server)\n"
+            XCTAssertEqual(problem(), .wrongContents, server)
+        }
+        daemon = good + "\nPLANTED FAULT: wrong_hmac_key (test build, never pairs)"
+        XCTAssertEqual(problem(), .wrongContents)
     }
 }
