@@ -1,0 +1,61 @@
+#!/bin/bash
+# Runs as root when a parent opens the "remove" package and types an administrator's password. It takes OSRA off
+# this Mac: the web filter, the daemon, the menu, this Mac's side of the pairing and every file.
+#
+# The web filter goes first, because only the app can ask macOS to remove it, and only in the session on the screen.
+# If that fails nothing else is touched, OSRA goes on as before, and the Installer says that it failed.
+set -u
+
+# $3 is the volume. The jobs belong to the Mac that is running, not to another disk.
+[ "${3:-/}" = "/" ] || exit 0
+
+LABEL="com.osratech.agent"
+MENU="$LABEL.menu"
+APP="/Applications/OSRAMacHost.app"
+HOST="$APP/Contents/MacOS/OSRAMacHost"
+DAEMON="/Library/PrivilegedHelperTools/$LABEL"
+WAIT=120 # seconds
+
+if [ -x "$HOST" ]; then
+  screen="$(stat -f %u /dev/console)"
+  [ "$screen" -ge 500 ] || { echo "nobody is logged in at the screen, so the web filter can't be removed" >&2; exit 1; }
+  launchctl asuser "$screen" sudo -u "#$screen" "$HOST" deactivate </dev/null &
+  filter=$!
+  while kill -0 "$filter" 2>/dev/null; do
+    [ "$WAIT" -gt 0 ] || { kill "$filter" 2>/dev/null; break; }
+    WAIT=$((WAIT - 1))
+    sleep 1
+  done
+  wait "$filter"
+  answer=$?
+  # 3: macOS removes it at the next restart.
+  if [ "$answer" -ne 0 ] && [ "$answer" -ne 3 ]; then
+    echo "the web filter could not be removed ($answer); nothing else was changed" >&2
+    launchctl asuser "$screen" sudo -u "#$screen" "$HOST" activate </dev/null >/dev/null 2>&1 &
+    exit 1
+  fi
+fi
+
+# The daemon before the menu: it starts a menu that has ended.
+launchctl bootout "system/$LABEL.update" 2>/dev/null
+launchctl bootout "system/$LABEL" 2>/dev/null
+for _ in 1 2 3 4 5 6 7 8 9 10; do
+  launchctl print "system/$LABEL" >/dev/null 2>&1 || break
+  sleep 1
+done
+for user in $(ps -axo uid=,comm= | awk '/\/loginwindow$/ && $1 >= 500 { print $1 }' | sort -u); do
+  launchctl bootout "gui/$user/$MENU" 2>/dev/null
+done
+
+# The keys and the ids of the pairing. Only the daemon's own program may delete its keys without a question.
+if [ -x "$DAEMON" ]; then "$DAEMON" unpair; fi
+
+rm -f "/Library/LaunchDaemons/$LABEL.plist" "/Library/LaunchAgents/$MENU.plist" "$DAEMON"
+rm -rf "/Library/Application Support/OSRA" "$APP"
+pkgutil --forget "$LABEL.pkg" >/dev/null 2>&1
+
+for left in "/Library/LaunchDaemons/$LABEL.plist" "/Library/LaunchAgents/$MENU.plist" "$DAEMON" "$APP" \
+  "/Library/Application Support/OSRA"; do
+  [ ! -e "$left" ] || { echo "$left could not be removed" >&2; exit 1; }
+done
+exit 0

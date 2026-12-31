@@ -325,7 +325,18 @@ signs it and has Apple notarise it. Its first lines list what it needs. It has n
 - The version is in three places, `Host/Info.plist`, `FilterExtension/Info.plist` and `MacCapabilityReport`.
   `scripts/check-installer.sh` refuses a package in which they differ.
 
-CI builds the package unsigned and checks what is in it. It installs nothing.
+CI builds the package unsigned, checks what is in it, installs it on its own throwaway Mac and removes it again.
+
+### Removing OSRA
+
+`build-installer.sh` makes a second package, `OSRA-remove-….pkg`. It holds no program, only a script and its words. A
+parent opens it and types an administrator's password; a child with a standard account can't.
+
+- The web filter goes first. Only the app can ask macOS for that, in the session on the screen. If it fails, nothing
+  else is touched, OSRA goes on, and the Installer says that it failed.
+- Then go the daemon, the menu in every open session, this Mac's side of the pairing and every file. An SOS that still
+  waits goes too: without OSRA nothing could send it.
+- The parent removes the computer in the parent app as well; the package says so at the end.
 
 ### Test-Mac rows (signed package, `SERVER=staging`)
 
@@ -338,6 +349,9 @@ CI builds the package unsigned and checks what is in it. It installs nothing.
 | Install a package with a higher version over it | still paired without a new code; the rules still hold; the new version is in the next heartbeat |
 | Install a higher version over `ssh` with nobody logged in, then log in as a **standard** user | `systemextensionsctl list` shows the new version of the filter, and macOS asks nothing |
 | As a **standard** user, open the package | nothing is installed without an administrator's password |
+| Open the remove package as a **standard** user | nothing is removed without an administrator's password |
+| Open it with an administrator's password | its own page first, in the Mac's language, readable in light and dark; then no OSRA menu, no daemon, no "OSRA" under the filters in System Settings, nothing in `systemextensionsctl list` but perhaps "waiting to uninstall on reboot"; blocked sites open |
+| Restart, install OSRA again and pair | it works as the first time |
 | Install it on an Intel Mac, if the team has one | the daemon starts |
 
 ## Updates (#628, ADR-0041's amendment of 2026-12-25)
@@ -418,4 +432,4 @@ log stream --predicate 'subsystem == "com.osratech.agent"' --level info
 
 ## Not in this step
 
-The Safeguard check (v), a remover for families, and push wake.
+The Safeguard check (v) and push wake.

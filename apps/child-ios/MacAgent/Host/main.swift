@@ -13,7 +13,7 @@ import SystemExtensions
 ///
 ///     /Applications/OSRAMacHost.app/Contents/MacOS/OSRAMacHost activate     install the extension, turn it on
 ///     /Applications/OSRAMacHost.app/Contents/MacOS/OSRAMacHost status       what the system has saved
-///     /Applications/OSRAMacHost.app/Contents/MacOS/OSRAMacHost deactivate   turn it off, remove the extension
+///     /Applications/OSRAMacHost.app/Contents/MacOS/OSRAMacHost deactivate   remove the filter and the extension
 ///
 /// macOS asks a person twice during `activate`: to allow the extension in System Settings, and to allow the
 /// filter. Nothing here can answer for them. The printed words are for the test bed and the installer.
@@ -44,11 +44,14 @@ private enum FilterSwitch {
         }
     }
 
-    static func turnOff(then done: @escaping () -> Void) {
+    /// Switched off only, "OSRA" would stay in the list in System Settings.
+    static func remove(then done: @escaping () -> Void) {
         load { manager in
             guard manager.providerConfiguration != nil else { return done() }
-            manager.isEnabled = false
-            save(manager, then: done)
+            manager.removeFromPreferences { error in
+                if let error { finish("failed: remove filter configuration: \(describe(error))", code: 1) }
+                done()
+            }
         }
     }
 
@@ -69,9 +72,13 @@ private enum FilterSwitch {
 }
 
 private final class ExtensionRequest: NSObject, OSSystemExtensionRequestDelegate {
+    private let isRemoval: Bool
     private let completed: () -> Void
 
-    init(completed: @escaping () -> Void) { self.completed = completed }
+    init(isRemoval: Bool = false, completed: @escaping () -> Void) {
+        self.isRemoval = isRemoval
+        self.completed = completed
+    }
 
     func submit(_ request: OSSystemExtensionRequest) {
         request.delegate = self
@@ -96,6 +103,10 @@ private final class ExtensionRequest: NSObject, OSSystemExtensionRequestDelegate
     }
 
     func request(_ request: OSSystemExtensionRequest, didFailWithError error: Error) {
+        // A Mac on which nobody ever allowed the filter has none to remove.
+        if isRemoval, (error as? OSSystemExtensionError)?.code == .extensionNotFound {
+            finish("result: extension_not_there", code: 0)
+        }
         finish("failed: \(describe(error))", code: 1)
     }
 }
@@ -145,8 +156,8 @@ case "activate":
     pending?.submit(.activationRequest(forExtensionWithIdentifier: extensionIdentifier, queue: .main))
 case "deactivate":
     // Off first: removing the extension under a filter that is still on would leave the configuration behind.
-    FilterSwitch.turnOff {
-        pending = ExtensionRequest { finish("result: extension_removed", code: 0) }
+    FilterSwitch.remove {
+        pending = ExtensionRequest(isRemoval: true) { finish("result: extension_removed", code: 0) }
         pending?.submit(.deactivationRequest(forExtensionWithIdentifier: extensionIdentifier, queue: .main))
     }
 case "status":

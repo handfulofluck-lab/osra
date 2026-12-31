@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The package that takes OSRA off a Mac. The Installer calls every package an installation, so this one says in
+     its own words what it does. The words are in Resources/<language>.lproj. `scripts/build-installer.sh` fills in
+     @VERSION@. -->
+<installer-gui-script minSpecVersion="2">
+    <title>remove_title</title>
+    <welcome file="welcome.html" mime-type="text/html"/>
+    <conclusion file="conclusion.html" mime-type="text/html"/>
+    <options customize="never" require-scripts="false" hostArchitectures="arm64,x86_64"/>
+    <domains enable_anywhere="false" enable_currentUserHome="false" enable_localSystem="true"/>
+    <choices-outline>
+        <line choice="remove"/>
+    </choices-outline>
+    <choice id="remove" title="remove_title">
+        <pkg-ref id="com.osratech.agent.remove.pkg"/>
+    </choice>
+    <pkg-ref id="com.osratech.agent.remove.pkg" version="@VERSION@">OSRA-remove-component.pkg</pkg-ref>
+</installer-gui-script>
