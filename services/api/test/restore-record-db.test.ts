@@ -1576,6 +1576,8 @@ describeDatabase("after a restore from a backup", () => {
     await prisma.parent.update({ where: { id: other.parent.id }, data: { phoneNumber: "+971500000002" } });
     await prisma.alert.update({ where: { id: sos.id }, data: { acknowledged: true } });
     await prisma.family.update({ where: { id: other.familyId }, data: { timezone: "Asia/Dubai", timezoneSource: "parent" } });
+    // #287: a parent's Lock after the backup records the decision (lock_decided), replayed to the later time.
+    await enqueueDeviceCommand(other.device.id, "lock", {}, { requestedBy: other.parent.id });
     await prisma.consentRecord.create({ data: { childId: other.child.id, parentId: other.parent.id, method: "sms_plus", jurisdiction: "AE", grantedAt: new Date(0) } });
     await updateChildProfile({ childId: other.child.id, parentId: other.parent.id, data: { birthDate: new Date("2015-05-06") } });
     await prisma.socialSenderMute.create({ data: { familyId: other.familyId, childId: other.child.id, senderKey: "made-up-sender", kind: "business", app: "sms" } });
