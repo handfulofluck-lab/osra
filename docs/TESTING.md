@@ -755,6 +755,17 @@ request count), and no family data in a CloudWatch Logs Insights search for `lat
 
 ## 4. CI (GitHub Actions)
 
+**Review signatures (#2574).** Run `node scripts/check-verified-gate-signers.mjs --selftest` with
+`jq` installed, then `node scripts/full-test-gate.mjs --selftest`. Both checks use GitHub's
+`performed_via_github_app.slug` on each comment. When it is `claude`, a signature as Codex,
+Kimi-Mac, K31, Antigravity, Neon or Hydrogen cannot count. Ahmed still signs from his own
+account. A missing app field leaves the existing account and signer checks in force.
+A footer in the comment has no say in the app check.
+
+The app field cannot tell two Claude threads apart. Before a build leaves the team, compare each
+required Bureau review against that Bureau's own pull request number and head list. A missing entry
+needs the Bureau's review even if CI is green.
+
 | Workflow | Runs on | Purpose |
 |---|---|---|
 | `ci.yml` | every PR | **`probe-integrity`** (`scripts/check-probe-integrity.mjs`, PRs only — the probe's assertion set may only be extended; its `--selftest` runs in `workflow-lint.yml`). Until 2026-10-24 this file also held the five build-and-test jobs below |

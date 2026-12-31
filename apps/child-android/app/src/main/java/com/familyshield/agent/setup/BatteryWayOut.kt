@@ -1,6 +1,7 @@
 package com.familyshield.agent.setup
 
 import android.content.Context
+import android.os.SystemClock
 import com.familyshield.agent.commands.Ringer
 import com.familyshield.agent.enforcement.LockState
 import com.familyshield.agent.security.DeviceAdminManager
@@ -9,6 +10,7 @@ import com.familyshield.agent.security.TamperAlertWorker
 import com.familyshield.agent.security.TamperState
 import com.familyshield.agent.sos.SosPendingStore
 import com.familyshield.agent.telemetry.BootClock
+import kotlinx.coroutines.delay
 
 /**
  * ADR-0098: the way out for a phone whose battery setting Android greyed out.
@@ -50,11 +52,42 @@ object BatteryWayOutPolicy {
     ): Boolean = !settingHeld && !makersScreen && !deviceOwner &&
         routeNow == BatterySwitchRoute.NONE && routeWithoutAdmin == BatterySwitchRoute.LIST
 
-    /** The PIN allows step 1 for this long, and only while the page stays open. */
+    /** The PIN allows step 1 for this long, and only while the page stays open. Step 1 then opens the battery pages for as long. */
     const val PERMISSION_MS = 2 * 60_000L
 
     fun permitted(givenAtMs: Long?, nowMs: Long): Boolean =
         givenAtMs != null && nowMs >= givenAtMs && nowMs - givenAtMs < PERMISSION_MS
+
+    internal const val LOOK_MS = 400L
+    internal const val WAIT_MS = 2 * 60_000L
+    internal const val LEAVE_MS = 10_000L
+
+    /**
+     * While the parent is in Android's list: true as soon as the setting is on, so that the page comes back by itself.
+     * Lock, a pause, Ring and SOS come first. Then, or after [waitMs], the parent comes back with the Back button.
+     *
+     * [comeBack] ends this wait when it works. Where a phone doesn't allow it, [endPages] still follows within
+     * [LEAVE_MS]: long enough to press Back.
+     */
+    suspend fun comeBackByItself(
+        settingHeld: () -> Boolean,
+        busy: () -> Boolean,
+        comeBack: () -> Unit,
+        endPages: () -> Unit,
+        waitMs: Long = WAIT_MS,
+        leaveMs: Long = LEAVE_MS,
+    ) {
+        repeat((waitMs / LOOK_MS).toInt()) {
+            delay(LOOK_MS)
+            if (!settingHeld()) return@repeat
+            if (!busy()) {
+                comeBack()
+                delay(leaveMs)
+            }
+            return endPages()
+        }
+        endPages()
+    }
 
     /** Read again right before Device admin is turned off. Without a readable parent PIN there is no step 1. */
     fun mayTurnAdminOff(
@@ -96,8 +129,27 @@ class BatteryWayOut(private val context: Context, private val deviceAdmin: Devic
 
         fun isOpen(context: Context): Boolean = prefs(context).getBoolean(KEY_OPEN, false)
 
+        /** In memory only: after a new start of the app the pages ask for the PIN again. */
+        @Volatile private var pagesOpenedAtMs: Long? = null
+
+        /**
+         * The parent typed the PIN and did step 1, so Android's battery list and OSRA's own page behind it don't ask a second
+         * time and don't report an attempt. Every other page of Settings asks as always.
+         */
+        fun pagesOpen(context: Context, nowMs: Long = SystemClock.elapsedRealtime()): Boolean =
+            BatteryWayOutPolicy.permitted(pagesOpenedAtMs, nowMs) && isOpen(context)
+
+        internal fun openPages(nowMs: Long) {
+            pagesOpenedAtMs = nowMs
+        }
+
+        fun closePages() {
+            pagesOpenedAtMs = null
+        }
+
         /** The page found Device admin on, so nothing is left open. */
         fun close(context: Context) {
+            closePages()
             if (!isOpen(context)) return
             prefs(context).edit().remove(KEY_OPEN).apply()
             BatteryWayOutReportWorker.cancelLater(context)
@@ -129,7 +181,7 @@ class BatteryWayOutSteps(
     private val deviceAdmin: DeviceAdminManager,
     private val turnOnOnly: Boolean,
     var listOpened: Boolean,
-    private val busy: () -> Boolean,
+    val busy: () -> Boolean,
     private val pinStatus: () -> ParentPinStatus,
     private val nowMs: () -> Long,
 ) {
@@ -138,11 +190,15 @@ class BatteryWayOutSteps(
     private val wayOut = BatteryWayOut(context, deviceAdmin)
     private var pinAcceptedAtMs: Long? = null
 
+    fun settingHeld(): Boolean = wayOut.settingHeld()
+
     /** Read from the phone. Null: the page has nothing to do here (any more) and closes. */
     fun page(): BatteryWayOutPolicy.Page? {
         val adminActive = deviceAdmin.isAdminActive()
         if (adminActive) BatteryWayOut.close(context)
         val page = BatteryWayOutPolicy.page(adminActive, wayOut.settingHeld(), listOpened)
+        // The setting is given: nothing is left to do on the battery pages.
+        if (page == BatteryWayOutPolicy.Page.TURN_ADMIN_ON) BatteryWayOut.closePages()
         if (page != BatteryWayOutPolicy.Page.TURN_ADMIN_OFF) return page
         // Device admin was turned on again without the setting: that is "do this later", not a new round.
         val later = listOpened || turnOnOnly
@@ -173,6 +229,7 @@ class BatteryWayOutSteps(
         pinAcceptedAtMs = null
         val allowed = BatteryWayOutPolicy.mayTurnAdminOff(givenAt, now, wayOut.offered(), busy(), pinStatus())
         if (!allowed || !BatteryWayOut.open(context)) return AdminOff.CLOSE
+        BatteryWayOut.openPages(now)
         BatteryWayOutReportWorker.later(context)
         deviceAdmin.removeAdminForBatterySetting()
         return AdminOff.DONE
