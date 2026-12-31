@@ -19,13 +19,24 @@ object LockState {
     private const val KEY_MODE = "mode"
     private const val KEY_SINCE = "since_ms"
 
-    fun set(context: Context, mode: String, nowMs: Long = System.currentTimeMillis()) {
-        prefs(context).edit().putString(KEY_MODE, mode).putLong(KEY_SINCE, nowMs).apply()
+    /** #1085: server issue time of the Lock command that stored this lock, when known. */
+    private const val KEY_ISSUED_AT = "issued_at_ms"
+
+    fun set(context: Context, mode: String, nowMs: Long = System.currentTimeMillis(), issuedAtMs: Long? = null) {
+        val editor = prefs(context).edit().putString(KEY_MODE, mode).putLong(KEY_SINCE, nowMs)
+        if (issuedAtMs != null && issuedAtMs > 0L) editor.putLong(KEY_ISSUED_AT, issuedAtMs) else editor.remove(KEY_ISSUED_AT)
+        editor.apply()
     }
 
     fun clear(context: Context) {
-        prefs(context).edit().putString(KEY_MODE, MODE_NONE).remove(KEY_SINCE).apply()
+        prefs(context).edit().putString(KEY_MODE, MODE_NONE).remove(KEY_SINCE).remove(KEY_ISSUED_AT).apply()
     }
+
+    /** When the stored state was written (running clock not needed: only compared for identity). */
+    fun sinceMs(context: Context): Long = prefs(context).getLong(KEY_SINCE, 0L)
+
+    /** The server issue time of the Lock command that stored this lock, or null for a lock stored without one. */
+    fun issuedAtMs(context: Context): Long? = prefs(context).getLong(KEY_ISSUED_AT, 0L).takeIf { it > 0L }
 
     /**
      * #1240 (B2): upgrade migration for devices that held pre-#1183 `"paused_internet"` in

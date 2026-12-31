@@ -45,7 +45,15 @@ object ServiceRecovery {
             readState = { readState(context) },
             restartFilter = { step("web filter") { FilterVpnService.start(context) } },
             restartLocation = { step("location service") { startLocation(context) } },
-            showLock = { step("lock screen") { showLock(context, LockState.mode(context)) } },
+            // #1085: the one gate for the parent's manual Lock — during a rebind settle it waits, while bedtime
+            // that holds without it is shown at once; outside a settle the stored mode is raised as today.
+            showLock = {
+                step("lock screen") {
+                    com.familyshield.agent.enforcement.StoredLockRaise.modeToRaiseNow(context) {
+                        ruleLockModeWithoutManual(context)
+                    }?.let { mode -> showLock(context, mode) }
+                }
+            },
             onAccessibilityUnbound = if (reportUnboundAccessibility) {
                 { step("accessibility unbound alert") { enqueueUnboundAccessibilityAlert(context) } }
             } else {
@@ -210,6 +218,17 @@ object ServiceRecovery {
         // Its own guard: `startForegroundService` obliges the service to reach `startForeground()`, and a
         // background-only grant is not enough to hold one (issue #128).
         ContextCompat.startForegroundService(context, Intent(context, LocationService::class.java))
+    }
+
+    /** The rule-based lock (bedtime) that holds without the parent's manual Lock, from the shared rules. */
+    private fun ruleLockModeWithoutManual(context: Context): String {
+        val entry = EntryPointAccessors.fromApplication(context.applicationContext, WorkerEntryPoint::class.java)
+        return com.familyshield.agent.enforcement.BedtimeLockOverrideStore.ruleModeWithoutManualLock(
+            context = context,
+            rules = entry.ruleRepository(),
+            settings = entry.agentSettings(),
+            consent = entry.consentState(),
+        )
     }
 
     private fun showLock(context: Context, mode: String) {

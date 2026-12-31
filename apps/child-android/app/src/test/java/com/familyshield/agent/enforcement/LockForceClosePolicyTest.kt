@@ -188,7 +188,7 @@ class LockForceClosePolicyTest {
         assertTrue(dispatcher.contains("LockForceClosePolicy.mergeAckDetail"))
 
         // Verify unlock() and pauseInternet() never invoke LockAppCloser
-        val unlockFn = dispatcher.substringAfter("private fun unlock(").substringBefore("private fun resume()")
+        val unlockFn = dispatcher.substringAfter("private fun unlock(").substringBefore("private fun resume(")
         val pauseInternetFn = dispatcher.substringAfter("private fun pauseInternet()").substringBefore("private fun resumeInternet()")
         assertFalse("unlock() must never invoke LockAppCloser", unlockFn.contains("LockAppCloser"))
         assertFalse("pauseInternet() must never invoke LockAppCloser", pauseInternetFn.contains("LockAppCloser"))

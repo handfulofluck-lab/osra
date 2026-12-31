@@ -63,15 +63,25 @@ class BootReceiver : BroadcastReceiver() {
         guardStep("web filter") {
             if (VpnState.isEnabled(ctx)) FilterVpnService.start(ctx)
         }
-        // Plan 1.3: a lock/pause the parent set before the reboot is still in force after it.
+        // Plan 1.3: a lock/pause the parent set before the reboot is still in force after it. #1085: the one
+        // gate for the parent's manual Lock — during a rebind settle it waits (bedtime at once); outside it as today.
         guardStep("lock screen") {
-            val mode = LockState.mode(ctx)
-            if (LockEnforcementPolicy.isLockingMode(mode)) {
-                ctx.startActivity(
-                    Intent(ctx, LockActivity::class.java)
-                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                        .putExtra(LockActivity.EXTRA_MODE, mode),
+            com.familyshield.agent.enforcement.StoredLockRaise.modeToRaiseNow(ctx) {
+                val entry = EntryPointAccessors.fromApplication(ctx.applicationContext, WorkerEntryPoint::class.java)
+                com.familyshield.agent.enforcement.BedtimeLockOverrideStore.ruleModeWithoutManualLock(
+                    context = ctx,
+                    rules = entry.ruleRepository(),
+                    settings = entry.agentSettings(),
+                    consent = entry.consentState(),
                 )
+            }?.let { mode ->
+                if (LockEnforcementPolicy.isLockingMode(mode)) {
+                    ctx.startActivity(
+                        Intent(ctx, LockActivity::class.java)
+                            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                            .putExtra(LockActivity.EXTRA_MODE, mode),
+                    )
+                }
             }
         }
     }

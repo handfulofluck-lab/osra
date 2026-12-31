@@ -62,6 +62,9 @@ object CommandAckPolicy {
     /** Issue #231 review: `bonus_time`/`wind_down` arrived without a parseable minutes value. */
     const val REASON_INVALID_PAYLOAD = "invalid_payload"
 
+    /** #1085: an Unlock (or legacy Resume) issued before the manual Lock stored now; the newer Lock stands. */
+    const val REASON_UNLOCK_OLDER_THAN_LOCK = "older_than_lock"
+
     /**
      * Runs [handler], turning a throw into [CommandOutcome.Refused] so the command is reported as
      * `failed` instead of crashing the poll loop. [onFailure] only logs; it does not change the ack.

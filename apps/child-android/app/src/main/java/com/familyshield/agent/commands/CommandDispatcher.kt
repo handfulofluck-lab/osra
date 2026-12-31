@@ -146,13 +146,13 @@ class CommandDispatcher @Inject constructor(
         serverClock: ServerClock?,
     ): CommandOutcome =
         when (type) {
-            "lock" -> lock()
+            "lock" -> lock(issuedAtIso)
             "unlock" -> unlock(issuedAtIso = issuedAtIso)
             // #1445 (Claude 7370842551): legacy `resume` clears any leftover manual overlay ONLY
             // and never lifts an active scheduled bedtime lock; only an explicit parent `unlock`
             // issued during tonight's bedtime window suppresses it. Full-screen `pause` was retired
             // by Bureau decision (#1454 item 5).
-            "resume" -> resume()
+            "resume" -> resume(issuedAtIso)
             "ring" -> { ring(); CommandOutcome.Applied() }
             "sos_clear" -> { sosClear(); CommandOutcome.Applied() }
             "stop_ring" -> { Ringer.stop(context, RingPolicy.StopSource.PARENT_COMMAND); CommandOutcome.Applied() }
@@ -506,10 +506,15 @@ class CommandDispatcher @Inject constructor(
         }
     }
 
-    private fun lock(): CommandOutcome {
+    private fun lock(issuedAtIso: String? = null): CommandOutcome {
         // ADR-0010: a real screen lock when admin/owner permits it; the overlay stays up either way
         // so the child sees the "locked by your parent" screen and cannot swipe back to their apps.
-        com.familyshield.agent.enforcement.LockState.set(context, LockActivity.MODE_LOCKED)
+        // #1085: the server issue time is kept with the lock, so an Unlock older than this Lock lifts nothing.
+        com.familyshield.agent.enforcement.LockState.set(
+            context,
+            LockActivity.MODE_LOCKED,
+            issuedAtMs = commandIssuedAtMs(issuedAtIso),
+        )
         reportLockPeriod(com.familyshield.agent.enforcement.LockPeriodTracker.start(context, LockActivity.MODE_LOCKED))
         val adminLocked = deviceAdmin.lockNow()
         val outcome = EnforceabilityPolicy.lockOutcome(
@@ -548,6 +553,8 @@ class CommandDispatcher @Inject constructor(
      * worked, telling the parent the phone was still covered.
      */
     private fun unlock(issuedAtIso: String? = null): CommandOutcome {
+        // #1085: an Unlock older than the manual Lock stored now lifts nothing; a newer Lock stands.
+        if (!unlockMayLift(issuedAtIso)) return CommandOutcome.Refused(CommandAckPolicy.REASON_UNLOCK_OLDER_THAN_LOCK)
         // #1445 + osra-security#118: suppress tonight's bedtime lock ONLY for an explicit `unlock`
         // whose server issue timestamp (`ts`) falls inside the same active bedtime window.
         com.familyshield.agent.enforcement.BedtimeLockPolicy.bedtimeWindowToSuppressOnUnlock(
@@ -562,7 +569,29 @@ class CommandDispatcher @Inject constructor(
     }
 
     /** #1445 (Claude 7370842551): ends a manual Pause without suppressing an active bedtime lock. */
-    private fun resume(): CommandOutcome = clearManualOverlay()
+    private fun resume(issuedAtIso: String? = null): CommandOutcome {
+        // #1085: the same rule as an Unlock: one issued before the stored Lock lifts nothing.
+        if (!unlockMayLift(issuedAtIso)) return CommandOutcome.Refused(CommandAckPolicy.REASON_UNLOCK_OLDER_THAN_LOCK)
+        return clearManualOverlay()
+    }
+
+    /**
+     * #1085: whether this Unlock/Resume may lift the stored manual Lock. Only a clear, newer answer lifts: one the
+     * server issued before the stored Lock lifts nothing (see [com.familyshield.agent.enforcement.LockRebindSettlePolicy.unlockLifts]).
+     * Unknown times keep the old rule.
+     */
+    private fun unlockMayLift(issuedAtIso: String?): Boolean {
+        val lockIssued = com.familyshield.agent.enforcement.LockState.issuedAtMs(context)
+        if (com.familyshield.agent.enforcement.LockRebindSettlePolicy.unlockLifts(lockIssued, commandIssuedAtMs(issuedAtIso))) return true
+        Log.i(TAG, "unlock older than the stored lock; the newer lock stands")
+        return false
+    }
+
+    /** The server issue time of a command (`ts`), in epoch millis, or null when absent or unreadable. */
+    private fun commandIssuedAtMs(issuedAtIso: String?): Long? =
+        issuedAtIso?.trim()?.takeIf { it.isNotEmpty() }?.let {
+            runCatching { java.time.Instant.parse(it).toEpochMilli() }.getOrNull()
+        }
 
     private fun clearManualOverlay(): CommandOutcome {
         windDownJob?.cancel()

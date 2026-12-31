@@ -512,12 +512,17 @@ class LockEnforcementPolicyTest {
         val runningAt = connected.indexOf("isRunning = true")
         val callsAt = connected.indexOf("calls.onConnected()")
         val rulesAt = connected.indexOf("rules.addRulesChangedListener")
-        val catchUpAt = connected.indexOf("onUserPresentLockCheck()")
+        // #1085: the catch-up at bind settles a stored manual lock with the server first, then raises through
+        // onUserPresentLockCheck(); the entry point is settleStoredLockOnRebind().
+        val catchUpAt = connected.indexOf("settleStoredLockOnRebind()")
 
         assertTrue("service must be marked running before the catch-up", runningAt >= 0 && runningAt < catchUpAt)
         assertTrue("call/media setup must precede the catch-up", callsAt >= 0 && callsAt < catchUpAt)
         assertTrue("rule listener setup must precede the catch-up", rulesAt >= 0 && rulesAt < catchUpAt)
 
+        val settleFn = src.substringAfter("private fun settleStoredLockOnRebind()")
+            .substringBefore("private fun dismissLateLiftedLock()")
+        assertTrue("the catch-up still raises the stored lock through onUserPresentLockCheck()", settleFn.contains("onUserPresentLockCheck()"))
         val userPresentFn = src.substringAfter("private fun onUserPresentLockCheck()")
             .substringBefore("private fun enforceLockState(")
         assertTrue("the catch-up must retain the keyguard guard", userPresentFn.contains("isKeyguardLocked"))
