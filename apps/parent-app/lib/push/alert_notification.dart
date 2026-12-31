@@ -203,16 +203,17 @@ const kOnlyInforms = {
   'geofence',
   'install_request', // "New app installed": nothing waits for an answer
   'app_first_used',
-  'device_restarted',
   'ring',
 };
 
 /// The same for protection messages (category `tamper`), by `metadata.type`: good news only.
 const kProtectionOnlyInforms = {'setup_complete', 'replaced', 'location_restored', 'accessibility_restored'};
 
+/// A restart is split by its severity: `info` is an ordinary one, anything else needs a look.
 bool alertOnlyInforms(Alert alert) =>
     alert.severity != 'critical' &&
     (kOnlyInforms.contains(alert.category) ||
+        (alert.category == 'device_restarted' && alert.severity == 'info') ||
         (alert.category == 'tamper' && kProtectionOnlyInforms.contains(alert.metadata['type'])));
 
 /// An alert that only informs waits in the list, unread, once it is more than a day old. Everything else still

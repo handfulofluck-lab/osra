@@ -551,7 +551,7 @@ void main() {
           ).toShow.isNotEmpty;
 
       const informs = {
-        'screen_time_exceeded', 'geofence', 'install_request', 'app_first_used', 'device_restarted', 'ring',
+        'screen_time_exceeded', 'geofence', 'install_request', 'app_first_used', 'ring',
       };
       for (final category in {
         ...serverAlertCategories,
@@ -565,6 +565,18 @@ void main() {
           expect(rings(category), !informs.contains(category));
           expect(rings(category, age: const Duration(hours: 24)), isTrue);
           expect(rings(category, severity: 'critical'), isTrue);
+        });
+      }
+
+      // One type, split by severity. An ordinary restart never rings, at any age. Mutants: put the category into
+      // `kOnlyInforms`; let everything but `warning` be silent; take the split out.
+      for (final (severity, informs) in [('info', true), ('warning', false), ('not_known_yet', false)]) {
+        test('device_restarted, $severity: ${informs ? 'silent' : 'rings'} after a day', () {
+          expect(rings('device_restarted', severity: severity), !informs);
+          final alert = Alert.fromJson({
+            'id': 'x', 'severity': severity, 'category': 'device_restarted', 'acknowledged': false,
+          });
+          expect(alertOnlyInforms(alert), informs);
         });
       }
 
