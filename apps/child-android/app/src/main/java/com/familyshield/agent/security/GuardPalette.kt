@@ -1,19 +1,10 @@
 package com.familyshield.agent.security
 
 /**
- * The gate's two colours, in one place so a Bureau token swap touches nothing else — and so the contrast
- * rule can be a JVM test rather than a sentence in a review (#792, Codex's finding: the error text measured
- * 2.37:1 against this background).
- *
- * The background is the gate's own dark surface; the error text is the Material dark-theme error role.
+ * The contrast rule of the PIN page, so it is a JVM test rather than a sentence in a review (#792, Codex's
+ * finding: the error text once measured 2.37:1). The colours themselves are the design file's: [GuardPageLook].
  */
 object GuardPalette {
-    /** The gate's background: `#0D1B2A`. */
-    const val BACKGROUND = 0xFF0D1B2A.toInt()
-
-    /** Error banner text: `#FFB4AB`, Material's dark error role. 10.24:1 on [BACKGROUND]. */
-    const val ERROR_TEXT = 0xFFFFB4AB.toInt()
-
     /** WCAG 2.1 relative luminance of an opaque ARGB colour. */
     fun luminance(argb: Int): Double {
         fun channel(value: Int): Double {

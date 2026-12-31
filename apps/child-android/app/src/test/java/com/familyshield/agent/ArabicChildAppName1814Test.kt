@@ -84,6 +84,8 @@ class ArabicChildAppName1814Test {
             "pair_consent",
             "pair_qr_invalid",
             "call_parent_no_number_body",
+            // #2030: OSRA itself received the SOS, not the app on this phone (Arabic Bureau's text).
+            "sos_sent_body",
             "pin_gate_reason_already_set",
         )
         val offenders = mutableListOf<String>()
