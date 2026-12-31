@@ -22,6 +22,8 @@
  *   - The NEWEST counted run decides. An early green never hides a later red. A cancelled run is passed over, unless
  *     a job in it had already failed. A cancelled REPEAT is an unfinished second look at a result: "waiting".
  *   - Every required job must be there and `success`. Missing, skipped, cancelled and red are all "no".
+ *   - A run that did only the quick checks (scripts/full-or-short.mjs) is passed over, unless it is red. A later full
+ *     run doesn't clear a red quick check: that has to pass on this head itself, by a repeat (Codex, 8186338040).
  *
  * Which jobs are required comes from scripts/full-test-jobs.json on main, and that is the floor. A pull request may
  * add jobs. One that asks less (a job, matrix value, condition, scope or step gone or changed) is red, whatever its
@@ -49,9 +51,9 @@ const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const TABLE = "scripts/full-test-jobs.json";
 const CHECK_NAME = "full-tests";
 const WF = ".github/workflows/";
-const OWN_FILES = ["scripts/full-test-gate.mjs", "scripts/full-test-exceptions.mjs", "scripts/check-ci-paths.mjs", "scripts/verified-gate-policy.mjs", `${WF}full-tests-report.yml`];
+const OWN_FILES = ["scripts/full-test-gate.mjs", "scripts/full-test-exceptions.mjs", "scripts/full-or-short.mjs", "scripts/check-ci-paths.mjs", "scripts/verified-gate-policy.mjs", `${WF}full-tests-report.yml`];
 const ROW_LOGS = new Set(["agent-desktop.yml"]); // the only logs that name every failed row and their number
-const NEEDS = ["always", "paths", "main", "manual"];
+const NEEDS = ["always", "paths", "main", "manual", "short"];
 const RED = new Set(["failure", "timed_out", "startup_failure", "action_required"]);
 
 /** The job names a workflow owes for these changed files. */
@@ -79,8 +81,40 @@ export function whyNot(run, { repo, head, tree, workflow, entry, number }) {
   return "";
 }
 
+const newestFirst = (a, b) => (a.startedAt < b.startedAt ? 1 : a.startedAt > b.startedAt ? -1 : b.id - a.id);
+const quickNames = (entry) => Object.values(entry.jobs).filter((j) => j.need === "short").flatMap((j) => j.names);
+
+/** What the newest quick checks of this head still hold back: null, or {state, why}. */
+function quickHolds(runs, ctx) {
+  const quick = quickNames(ctx.entry), plan = ctx.entry.jobs.plan?.names ?? [];
+  if (!quick.length) return null;
+  for (const run of runs.filter((r) => !whyNot(r, ctx)).sort(newestFirst)) {
+    if (run.event !== "pull_request") continue; // started by hand it is always full
+    const at = `run ${run.id}, attempt ${run.attempt}`;
+    const all = run.jobs.filter((j) => quick.includes(j.name)), jobs = all.filter((j) => j.conclusion !== "skipped");
+    if (!jobs.length) {
+      // Planned and the quick job skipped: a full run, so there was no quick check to pass.
+      if (all.length && plan.every((n) => run.jobs.some((j) => j.name === n && j.conclusion === "success"))) continue;
+      // Nobody knows yet what this one is. A repeat hides the attempt before it, which may have been a red quick check.
+      if (run.status !== "completed") return { state: "waiting", why: `${at} is still going, and it isn't known yet whether it is a quick check` };
+      if (run.attempt > 1) return { state: "waiting", why: `${at} was a repeat and ended before the quick check; repeat it` };
+      continue;
+    }
+    if (jobs.some((j) => RED.has(j.conclusion))) return { state: "red", why: `${at}: the quick check failed and has not passed on this head since; repeat it` };
+    if (jobs.every((j) => j.conclusion === "success")) return null;
+    if (run.status !== "completed") return { state: "waiting", why: `${at}: the quick check is still going` };
+    if (run.attempt > 1) return { state: "waiting", why: `${at}: the repeat of the quick check has no answer` };
+  }
+  return null;
+}
+
 /** One workflow: `runs` with their jobs, in any order. */
 export function judge(runs, required, ctx) {
+  const full = judgeFull(runs, required, ctx), hold = full.state === "red" ? null : quickHolds(runs, ctx);
+  return hold && (hold.state === "red" || full.state !== "waiting") ? { ...hold, notes: [...full.notes, full.why] } : full;
+}
+
+function judgeFull(runs, required, ctx) {
   const notes = [];
   const usable = [];
   for (const run of runs) {
@@ -88,7 +122,7 @@ export function judge(runs, required, ctx) {
     if (why) notes.push(`run ${run.id} doesn't count: ${why}`);
     else usable.push(run);
   }
-  usable.sort((a, b) => (a.startedAt < b.startedAt ? 1 : a.startedAt > b.startedAt ? -1 : b.id - a.id));
+  usable.sort(newestFirst);
   for (const run of usable) {
     const at = `run ${run.id}, attempt ${run.attempt}`;
     const by = new Map();
@@ -99,6 +133,9 @@ export function judge(runs, required, ctx) {
     if (run.status === "completed" && run.conclusion === "failure" && ctx.allow) for (const j of red) { const by = ctx.allow(run, j, notes); if (by) allowed.set(j.name, by); }
     const failed = red.filter((j) => !allowed.has(j.name)).map((j) => j.name);
     if (failed.length) return { state: "red", why: `${at}: failed: ${failed.join("; ")}`, notes };
+    // Step C: a push that ran only the quick checks. Green or still going, it says nothing about the full tests.
+    const quick = quickNames(ctx.entry);
+    if (run.jobs.some((j) => quick.includes(j.name) && j.conclusion !== "skipped")) { notes.push(`${at} ran only the quick checks`); continue; }
     if (run.status !== "completed") return { state: "waiting", why: `${at} is still going`, notes };
     if (run.conclusion === "cancelled" && run.attempt > 1) return { state: "waiting", why: `${at} was a repeat and was cancelled before it had an answer`, notes };
     if (run.event === "pull_request" && !run.tested && run.conclusion !== "cancelled") return { state: "waiting", why: `${at}: its log doesn't say which tree it tested`, notes };
@@ -110,7 +147,7 @@ export function judge(runs, required, ctx) {
     if (run.conclusion !== "success") return { state: "red", why: `${at} ended as ${run.conclusion}`, notes };
     return { state: "green", why: `${at}: ${required.length} required job(s) green`, notes };
   }
-  return { state: "red", why: "no full run for this tree", notes };
+  return { state: "red", why: `no full run for this tree; start one with: gh workflow run ${ctx.workflow} --ref <branch>`, notes };
 }
 
 /**
@@ -208,7 +245,8 @@ export function checkEntry(workflow, entry, text) {
   for (const key of Object.keys(entry.jobs)) if (!real[key]) say(`${TABLE} names job ${key}, which the workflow doesn't have`);
   const byPaths = Object.values(entry.jobs).some((j) => j.need === "paths");
   if (byPaths !== Boolean(entry.paths)) say("the table needs \"paths\" exactly when a job depends on them");
-  if (entry.paths && !text.includes(`'${entry.paths}'`)) say("the scope step's pattern differs from \"paths\" in the table");
+  // The scope step reads the pattern from the table, or an older file spells it out.
+  if (entry.paths && !text.includes(`node scripts/full-or-short.mjs ${workflow}`) && !text.includes(`'${entry.paths}'`)) say("the scope step's pattern differs from \"paths\" in the table");
   const byHandInputs = /^ {2}workflow_dispatch:\s*\n(?:\s*#.*\n)* {4}inputs:/m.test(text);
   if (byHandInputs && !entry.fullTitle) say("it takes inputs, so the table needs the title of a full run");
   return problems;
@@ -431,12 +469,14 @@ export function mergeStop({ repo, head, before, after, mainRead, mainNow, answer
   return "";
 }
 
-/** Lines of the other workflows that could post a `full-tests` answer of their own. */
+/** Lines of the other workflows that could post a `full-tests` answer of their own, or start other workflows. */
 export function impostors(name, text) {
-  if (name === "full-tests-report.yml") return [];
   const out = [];
   text.split(/\r?\n/).forEach((line, i) => {
     const l = line.replace(/(^|\s)#.*$/, "");
+    if (name !== "daily-full-tests.yml" && /["']?\bactions\b["']?\s*:\s*["']?write\b/i.test(l)) out.push(`${name}:${i + 1}: only daily-full-tests.yml may start workflows`);
+    // `write-all` holds the right to start workflows, so nobody gets it, these two included.
+    if (name === "full-tests-report.yml") { if (/\bwrite-all\b/i.test(l)) out.push(`${name}:${i + 1}: write-all gives more than checks`); return; }
     if (/["']?\b(checks|statuses)\b["']?\s*:\s*["']?write\b/i.test(l) || /\bwrite-all\b/i.test(l)) out.push(`${name}:${i + 1}: only full-tests-report.yml may write checks or statuses`);
     if (/(^|[^\w/.-])full-tests(?![\w.-])/i.test(l)) out.push(`${name}:${i + 1}: the name full-tests belongs to full-tests-report.yml`);
   });
@@ -575,7 +615,7 @@ function selftest() {
     ["the report cannot cover a missing job", recorded({}, check, []), "red"],
     ["the report cannot hide an unrelated failure", recorded({}, check, [...ok(need(P)), { name: "another", conclusion: "failure" }]), "red"],
     ["a green pull request run of the head", ask(A, [make(A, need(A))]), "green"],
-    ["main-only and manual jobs aren't owed", need(A).join() + need(I).length, "child-android,child-android-emulator2"],
+    ["main-only and manual jobs aren't owed", need(A).join() + need(I).length, "Full tests or quick checks?,child-android,child-android-emulator2"],
     ["no run at all", ask(A, []), "red"],
     ["a run that is still going", ask(A, [make(A, [], { status: "in_progress", conclusion: null })]), "waiting"],
     ["a job already red while the run still goes", ask(A, [make(A, [], { status: "in_progress", conclusion: null, jobs: [{ name: "child-android", conclusion: "failure" }] })]), "red"],
@@ -624,17 +664,60 @@ function selftest() {
     ["a change that touches none of the four", decide({ containsBase: true, files: ["docs/x.md"], needed: [], ctx: base }).state, "green"],
     ["one green and one red workflow", decide({ containsBase: true, files: Object.values(file), needed: [{ workflow: A, entry: table[A], runs: [make(A, need(A))] }, { workflow: W, entry: table[W], runs: [] }], ctx: base }).state, "red"],
   ];
+  // Step C: a push that ran only the quick checks. The long jobs stand there as skipped.
+  const short = (w, how = "success", over = {}) => {
+    const quick = Object.values(table[w].jobs).find((j) => j.need === "short").names[0], [plan, ...long] = need(w);
+    return make(w, [], { conclusion: how, jobs: [{ name: plan, conclusion: "success" }, { name: quick, conclusion: how }, ...long.map((name) => ({ name, conclusion: "skipped" }))], ...over });
+  };
+  cases.push(
+    ...[A, W, P, I].map((w) => [`only a green short run: ${w}`, ask(w, [short(w)]), "red"]),
+    ["a short run, then a full run by hand on the same head", ask(A, [short(A), make(A, need(A), { ...hand, ...later })]), "green"],
+    ["a full run, then a green short run of the same head", ask(A, [make(A, need(A), hand), short(A, "success", later)]), "green"],
+    ["a full run, then a red quick check on the same head", ask(A, [make(A, need(A), hand), short(A, "failure", later)]), "red"],
+    ["a red quick check, then a green full run", ask(A, [short(A, "failure"), make(A, need(A), { ...hand, ...later })]), "red"],
+    ["the same, the quick check passed in a repeat", ask(A, [short(A, "success", { attempt: 2 }), make(A, need(A), { ...hand, ...later })]), "green"],
+    ["the same, its repeat still goes", ask(A, [short(A, null, { attempt: 2, status: "in_progress", conclusion: null }), make(A, need(A), { ...hand, ...later })]), "waiting"],
+    ["the same, its repeat was cancelled", ask(A, [short(A, "cancelled", { attempt: 2, conclusion: "cancelled" }), make(A, need(A), { ...hand, ...later })]), "waiting"],
+    ...[A, W, P, I].flatMap((w) => {
+      const [first] = need(w), q = quickNames(table[w])[0];
+      const full = (over) => make(w, need(w), { ...hand, title: table[w].fullTitle ?? "x", ...over, id: 6 }), again = (over) => make(w, [], { attempt: 2, id: 5, ...over });
+      const shapes = {
+        "its repeat waits without jobs": { status: "queued", conclusion: null, jobs: [] },
+        "its repeat is still planning": { status: "in_progress", conclusion: null, jobs: [{ name: first, conclusion: null }] },
+        "its repeat was cancelled while planning": { conclusion: "cancelled", jobs: [{ name: first, conclusion: "cancelled" }, { name: q, conclusion: "skipped" }] },
+        "its repeat was cancelled without jobs": { conclusion: "cancelled", jobs: [] },
+      };
+      return [
+        ...Object.entries(shapes).flatMap(([n, shape]) => [
+          [`${w}: ${n}, then a full run`, ask(w, [again(shape), full(later)]), "waiting"],
+          [`${w}: a full run, then ${n}`, ask(w, [full({}), again({ ...shape, ...later })]), "waiting"],
+        ]),
+        [`${w}: the repeat passed, then a full run`, ask(w, [short(w, "success", { attempt: 3, id: 5 }), full(later)]), "green"],
+        [`${w}: a full run, then the repeat passed`, ask(w, [full({}), short(w, "success", { attempt: 3, id: 5, ...later })]), "green"],
+        [`${w}: a repeat that was planned as full holds nothing`, ask(w, [make(w, [...need(w)], { attempt: 2, id: 5, jobs: [...ok(need(w)), { name: q, conclusion: "skipped" }] }), full(later)]), "green"],
+      ];
+    }),
+    ["a first run cancelled while planning, then a full run", ask(A, [make(A, [], { conclusion: "cancelled" }), make(A, need(A), { ...hand, ...later, id: 6 })]), "green"],
+    ["a red quick check, a newer one cancelled while planning, and a full run", ask(A, [short(A, "failure"), make(A, [], { ...later, conclusion: "cancelled", id: 5 }), make(A, need(A), { ...hand, ...later, id: 6 })]), "red"],
+    ["a red quick check, a newer one passed, and a full run", ask(A, [short(A, "failure"), short(A, "success", { ...later, id: 5 }), make(A, need(A), { ...hand, ...later, id: 6 })]), "green"],
+    ["a red quick check of another head doesn't hold", ask(A, [short(A, "failure", { headSha: O }), make(A, need(A), { ...hand, ...later })]), "green"],
+    ["a red full run isn't hidden by a green short one", ask(A, [make(A, need(A), { ...hand, ...red(A) }), short(A, "success", later)]), "red"],
+    ["a short run while the full run by hand still goes", ask(A, [short(A), make(A, [], { ...hand, ...later, status: "in_progress", conclusion: null })]), "waiting"],
+    ["a full run skipped one long job", ask(A, [make(A, [], { ...hand, jobs: without(A, "child-android", "skipped") })]), "red"],
+    ["yesterday's full run, today's head has only a short one", ask(A, [make(A, need(A), { ...hand, tree: "U" }), short(A, "success", later)]), "red"],
+  );
   // The table against the workflow files: each change on one side alone is found.
   const wf = readFileSync(join(ROOT, WF, W), "utf8"), ios = readFileSync(join(ROOT, WF, I), "utf8");
   const found = (w, text, entry = table[w]) => (checkEntry(w, entry, text).length ? "found" : "clean");
   const swap = (text, a, b) => { if (!text.includes(a)) throw new Error(`fixture is out of date: ${a}`); return text.replace(a, b); };
+  const whenFull = "    needs: plan\n    if: needs.plan.outputs.full == 'true'\n";
   const removed = structuredClone(table); delete removed[W].jobs["web-filter"];
   cases.push(
     ["the table equals the Windows workflow", found(W, wf), "clean"],
     ["a matrix part taken out of the workflow", found(W, swap(wf, "part: [web-filter, tray, lock-screen, lock-help]", "part: [web-filter, tray]")), "found"],
     ["a job taken out of the table", found(W, wf, removed[W]), "found"],
-    ["an `if` that switches a job off", found(W, swap(wf, "  web-filter:\n", "  web-filter:\n    if: false\n")), "found"],
-    ["a scope pattern that was narrowed", found(I, swap(ios, "'^apps/child-ios/|", "'^apps/child-ios/Sources/|")), "found"],
+    ["an `if` that switches a job off", found(W, swap(wf, `  web-filter:\n${whenFull}`, "  web-filter:\n    needs: plan\n    if: false\n")), "found"],
+    ["the scope step no longer asks the shared script", found(I, swap(ios, "node scripts/full-or-short.mjs ios-ci.yml", "echo full=true")), "found"],
     ["a removed job is named to the readers", tableChanges(table, removed)[0]?.slice(0, 37), "REMOVED agent-desktop.yml: web-filter"],
   );
   // A pull request that asks less: the head's own copies of the workflow and of the table, against main's.
@@ -644,19 +727,19 @@ function selftest() {
   };
   const edit = (w, change) => { const t = structuredClone(table); change(t[w]); return t; };
   const and = readFileSync(join(ROOT, WF, A), "utf8");
-  const job11 = "  windows-11:\n    runs-on: windows-11-arm\n";
+  const job11 = "  windows-11:\n    needs: plan\n";
   cases.push(
     ["an untouched workflow", less(W, wf), "green"],
     ["only a comment changes", less(W, swap(wf, job11, `  # a comment\n${job11}`)), "green"],
     ["a job gets another key, in both files", less(W, swap(wf, "  oldest-windows:\n", "  old-windows:\n"), edit(W, (e) => { e.jobs["old-windows"] = { need: "always", names: e.jobs["oldest-windows"].names.map((n) => n.replace("oldest", "old")) }; delete e.jobs["oldest-windows"]; })), "red"],
     ["a job gets another shown name, in both files", less(W, swap(wf, job11, `${job11}    name: Windows\n`), edit(W, (e) => { e.jobs["windows-11"].names = e.jobs["windows-11"].names.map((n) => n.replace("windows-11 ", "Windows ")); })), "red"],
-    ["the name stays, a new condition skips the job, in both files", less(W, swap(wf, job11, `${job11}    if: github.event_name == 'push'\n`), edit(W, (e) => { e.jobs["windows-11"].if = "github.event_name == 'push'"; })), "red"],
+    ["the name stays, a new condition skips the job, in both files", less(W, swap(wf, `  windows-11:\n${whenFull}`, `${job11}    if: github.event_name == 'push'\n`), edit(W, (e) => { e.jobs["windows-11"].if = "github.event_name == 'push'"; })), "red"],
     ["a job is called main-only in the table alone", less(A, and, edit(A, (e) => { e.jobs["child-android-emulator"].need = "main"; })), "red"],
     ["a matrix value goes, in both files", less(W, swap(wf, "part: [web-filter, tray, lock-screen, lock-help]", "part: [web-filter, tray, lock-screen]"), edit(W, (e) => { e.jobs["web-filter"].names.pop(); })), "red"],
     ["a step goes", less(W, swap(wf, "      - name: Test the release signing script with a made-up helper\n        shell: pwsh\n        run: ../../scripts/windows-release/test-sign-msi.ps1\n", "")), "red"],
     ["a step may fail now", less(W, swap(wf, "      - name: Install WiX v5 CLI\n", "      - name: Install WiX v5 CLI\n        continue-on-error: true\n")), "red"],
     ["a job may fail now", less(W, swap(wf, job11, `${job11}    continue-on-error: true\n`)), "red"],
-    ["a scope is narrowed, in both files", less(I, swap(ios, table[I].paths, table[I].paths.slice(0, 18)), edit(I, (e) => { e.paths = e.paths.slice(0, 18); })), "red"],
+    ["a scope is narrowed", less(I, ios, edit(I, (e) => { e.paths = e.paths.slice(0, 18); })), "red"],
     ["the title of a full run changes in the table", less(A, and, edit(A, (e) => { e.fullTitle = "Child Android"; })), "red"],
     ["the workflow changes, the table doesn't follow", less(W, `${wf}  extra:\n    runs-on: ubuntu-latest\n    steps:\n      - run: true\n`, table, [WF + W]), "red"],
     ["a new job, wrongly listed as main-only", less(W, `${wf}  extra:\n    runs-on: ubuntu-latest\n    steps:\n      - run: true\n`, edit(W, (e) => { e.jobs.extra = { need: "main", names: ["extra"] }; })), "red"],
@@ -843,6 +926,12 @@ cat "${dir}/log"
     ["a job called full-tests", String(hits('jobs:\n  a:\n    name: "full-tests"\n')), "1"],
     ["a matrix value full-tests", String(hits("        name: [a, full-tests]")), "1"],
     ["reading checks, a comment and longer names are fine", String(hits("permissions:\n  checks: read # checks: write\n# full-tests\n  daily-full-tests:\n    run: node scripts/full-tests.mjs")), "0"],
+    ["another workflow may start workflows", String(hits("permissions:\n  actions: write\n")), "1"],
+    ["the report may not either", String(hits("permissions: { actions: write, checks: write }", "full-tests-report.yml")), "1"],
+    ["the report with every right", String(hits("permissions: write-all", "full-tests-report.yml")), "1"],
+    ["the nightly start with every right", String(hits("permissions: write-all", "daily-full-tests.yml")), "1"],
+    ["the nightly start may, and nothing else", String(hits("actions: write\nchecks: write", "daily-full-tests.yml")), "1"],
+    ["reading runs is fine", String(hits("  actions: read")), "0"],
     ["the report itself may", String(hits("checks: write", "full-tests-report.yml")), "0"],
   );
   let bad = 0;

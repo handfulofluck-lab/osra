@@ -261,6 +261,6 @@ test("the file is checked again and kept with its hash before it is published, a
 test("a manual update test or promotion runs in a group of its own and skips the suites", () => {
   assert.match(WORKFLOW, /\(inputs\.version_code != '' \|\| inputs\.update_test_commit != ''\) && github\.run_id \|\| github\.ref/);
   for (const name of ["child-android", "child-android-emulator"]) {
-    assert.match(job(name), /^    if: github\.event_name != 'workflow_dispatch' \|\| \(inputs\.version_code == '' && inputs\.update_test_commit == ''/m);
+    assert.match(job(name), /^    if: needs\.plan\.outputs\.full == 'true' && \(github\.event_name != 'workflow_dispatch' \|\| \(inputs\.version_code == '' && inputs\.update_test_commit == ''/m);
   }
 });
