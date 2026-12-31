@@ -1014,6 +1014,7 @@ class LockRebindSettleTest {
         val bedtimePolicy = root.resolve("com/familyshield/agent/enforcement/BedtimeLockPolicy.kt").readText()
         assertFalse("late rules stay out of this change: no pending Unlock in the store",
             bedtimePolicy.contains("notePendingUnlock") || bedtimePolicy.contains("resolvePendingUnlock"))
+        val dispatcher = root.resolve("com/familyshield/agent/commands/CommandDispatcher.kt").readText()
         val unlockFn = dispatcher.substringAfter("private fun unlock(").substringBefore("private fun resume(")
         assertTrue("a handled Unlock decides with #1445 at once (suppressing only the matching window)",
             unlockFn.contains("BedtimeLockPolicy.bedtimeWindowToSuppressOnUnlock(") &&
@@ -1054,7 +1055,6 @@ class LockRebindSettleTest {
         assertTrue("issue time is cleared with the lock", lockState.contains(".remove(KEY_ISSUED_AT)"))
         assertTrue("issue time can be read", lockState.contains("fun issuedAtMs(context: Context): Long?"))
         assertTrue("store time can be read", lockState.contains("fun sinceMs(context: Context): Long"))
-        val dispatcher = root.resolve("com/familyshield/agent/commands/CommandDispatcher.kt").readText()
         assertTrue("the dispatcher records the Lock's issue time", dispatcher.contains("issuedAtMs = commandIssuedAtMs(issuedAtIso)"))
         assertTrue("an older Unlock lifts nothing (unlock)", dispatcher.substringAfter("private fun unlock(").substringBefore("private fun resume(").contains("unlockMayLift(issuedAtIso)"))
         assertTrue("an older Resume lifts nothing", dispatcher.substringAfter("private fun resume(").substringBefore("private fun unlockMayLift(").contains("unlockMayLift(issuedAtIso)"))

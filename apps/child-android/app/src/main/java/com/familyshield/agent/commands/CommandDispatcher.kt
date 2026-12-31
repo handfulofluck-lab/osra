@@ -557,10 +557,12 @@ class CommandDispatcher @Inject constructor(
         if (!unlockMayLift(issuedAtIso)) return CommandOutcome.Refused(CommandAckPolicy.REASON_UNLOCK_OLDER_THAN_LOCK)
         // #1445 + osra-security#118: suppress tonight's bedtime lock ONLY for an explicit `unlock`
         // whose server issue timestamp (`ts`) falls inside the same active bedtime window.
-        val rulesReady = rules.cachedRules() != null
+        // One read of the cached rules for the readiness flag and the decision, so both describe the same sample.
+        val cachedRules = rules.cachedRules()
+        val rulesReady = cachedRules != null
         val handledAt = java.time.ZonedDateTime.now()
         val windowId = com.familyshield.agent.enforcement.BedtimeLockPolicy.bedtimeWindowToSuppressOnUnlock(
-            ruleSet = rules.cachedRules(),
+            ruleSet = cachedRules,
             commandType = "unlock",
             issuedAtIso = issuedAtIso,
             handledAt = handledAt,

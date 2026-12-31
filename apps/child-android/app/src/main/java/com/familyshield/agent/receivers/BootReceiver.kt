@@ -65,7 +65,7 @@ class BootReceiver : BroadcastReceiver() {
         // point 1: after a force stop Android sends BOOT_COMPLETED again at the app's first start, and the receiver
         // ran before recovery). It stands ahead of the web filter so the question is not queued behind it. The gated
         // raise then asks the same gate: during the settle bedtime is raised at once and the parent's Lock waits;
-        // outside it the stored mode is raised as today (boot receiver asks the gate but opens none itself).
+        // outside it the stored mode is raised as today (the receiver opens the gate itself with onProcessStart).
         guardStep("lock screen") {
             com.familyshield.agent.enforcement.LockRebindProcessSettle.onProcessStart(ctx)
             com.familyshield.agent.enforcement.StoredLockRaise.modeToRaiseNow(ctx) {
