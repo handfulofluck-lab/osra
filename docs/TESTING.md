@@ -2913,31 +2913,6 @@ Run `node --test scripts/check-staging-update-manifest.mjs` for synthetic promot
 failure cases. For the updater crash regression, inspect the minified Full candidate's Moshi adapter
 target, then record a signed-manifest parse and worker result on the approved pilot.
 
-### The self-update test while publishing is on hold (#1425)
-
-`.github/child-android-publish-hold` stops every publication of the child app. One test may pass it: two commits
-named in `.github/child-android-update-test.json`, each published once and in order to the **test** channel, until
-Sat 2 Jan 2027, 18:00 UAE. The stable channel, the promotion and Google Play stay on hold.
-
-1. Name the two commits in the file, in a pull request that Ahmed has read. Both are on `main`, the second contains
-   the first, and `child-android` passed on both. The first must contain #1791.
-2. Right before each run, read on staging which phones have `updateChannel = "test"`. Before the first run no phone
-   may be there. Before the second, only the Redmi. If the list can't be read, stop.
-3. In **Child Android**, run the workflow on `main` with `update_test_commit` (the full commit) and
-   `test_channel_phones` = the number just read: `0` for the first commit, `1` for the second. Any other number
-   publishes nothing. Leave `version_code` blank. The build number is that run's number.
-4. After the first run, download `child-update-test-<commit>.apk` from the `staging-child-test` release and compare
-   it with the `.sha256` file beside it. Install this file by hand. The Full app is a separate app from the Play
-   one (`com.osratech.child.full`), so it is paired anew. Then a parent of that family puts it on `test`.
-5. The second run's file reaches the phone only over the air.
-
-6. Before the second run, compare by hand the kept first APK, its `.sha256` file and the hash in the first run's log.
-
-A run that fails before "Keep this exact file and its hash" can be started again as a new run. After that step the
-commit counts as used. **If that step fails, or a run says that a kept file is missing, unfinished or unclear, both
-commits are stopped.** Then do nothing: start no run, delete no file, upload no file, and write on osra#2481. `node --test scripts/check-child-update-test.mjs` runs every refusal and the job's own
-condition. After the test, remove the file, its script and the gate job.
-
 ### Self-update status in the capability report (#1684)
 
 The Full capability report carries an `update` block beside `pendingUpdate`: the actual `production`,
