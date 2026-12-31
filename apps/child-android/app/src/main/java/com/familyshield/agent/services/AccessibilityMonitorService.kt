@@ -40,10 +40,9 @@ import com.familyshield.agent.enforcement.EssentialPackages
 import com.familyshield.agent.enforcement.FilterRecoveryPolicy
 import com.familyshield.agent.enforcement.IncomingRingWindow
 import com.familyshield.agent.enforcement.LockEnforcementPolicy
+import com.familyshield.agent.enforcement.LockRebindProcessSettle
 import com.familyshield.agent.enforcement.LockRebindSettleGate
 import com.familyshield.agent.enforcement.LockRebindSettlePolicy
-import com.familyshield.agent.enforcement.LockRebindSettler
-import com.familyshield.agent.enforcement.LockRebindWaitMemory
 import com.familyshield.agent.enforcement.LockState
 import com.familyshield.agent.enforcement.OverlayRetryBudget
 import com.familyshield.agent.enforcement.OwnPages
@@ -332,9 +331,6 @@ class AccessibilityMonitorService : AccessibilityService() {
      * refuse to change; resets when the visible window state changes (see [WindowSnapshot.signature]).
      */
     private val lockRetryBudget = OverlayRetryBudget()
-
-    /** #1085: one token per settle, so an older settle's late answer cannot end a newer settle's process-wide gate. */
-    private val lockSettleTokens = java.util.concurrent.atomic.AtomicLong()
 
     /** One `block_bypass` alert per app per ten minutes, shared by the window path and the call path (#449). */
     private val bypassFloor = BypassAlertFloor()
@@ -3431,69 +3427,18 @@ class AccessibilityMonitorService : AccessibilityService() {
     }
 
     /**
-     * #1085 (osra-security#76, 7136981278; lead 8244836921 and 8245448905; Ahmed's key conditions 8245075024 and
-     * 8245363689): a manual lock the parent already lifted must not come back when the accessibility service starts
-     * again. With a manual lock stored on a paired phone, ask the server first with one command fetch (a waiting
-     * Unlock newer than the stored lock runs through the dispatcher and clears it) and only then raise what is still
-     * stored. The wait is at most one second from this start on the running clock, only with a connection, and not
-     * again on a second start within a minute; otherwise the stored lock is raised at once as today. The ask is
-     * never cancelled by the bound: an answer that arrives later lifts the shown lock then. During the wait a
-     * process-wide gate ([LockRebindSettleGate]) holds the stored manual lock back in every raise path, while a
-     * rule-based lock (bedtime) that holds without it is raised at once. Every other start raises as before.
+     * #1085 (osra-security#76, 7136981278; lead 8244836921 and 8245448905; Ahmed's key conditions 8245075024,
+     * 8245363689 and 8245715530): a manual lock the parent already lifted must not come back when the accessibility
+     * service starts again. The settle belongs to the process ([LockRebindProcessSettle]): whichever comes first, a
+     * process start or this service start, opens the one gate ([LockRebindSettleGate]) and asks the server once for
+     * the process. This start hands the raise to it; true means the settle has taken it (waiting at most one second,
+     * showing now, or already running and about to raise at its bound or lift on the answer) and this path raises
+     * nothing itself. False keeps the catch-up as it was: [onUserPresentLockCheck] raises as today.
      */
     private fun settleStoredLockOnRebind() {
-        val stored = LockState.mode(this)
-        val paired = runCatching { settings.isManagedWhenAlreadyActiveSync() }.getOrDefault(false)
-        if (!LockRebindSettlePolicy.shouldAsk(stored, paired)) {
-            onUserPresentLockCheck()
-            return
-        }
-        if (LockRebindSettleGate.isSettling()) return // a settle already holds the gate and raises when it ends
-        val poller = runCatching {
-            dagger.hilt.android.EntryPointAccessors.fromApplication(
-                applicationContext,
-                com.familyshield.agent.di.WorkerEntryPoint::class.java,
-            ).commandPoller()
-        }.getOrNull()
-        val target = lockIdentityNow()
-        if (poller == null || target == null) {
-            onUserPresentLockCheck()
-            return
-        }
-        val token = "$target#${lockSettleTokens.incrementAndGet()}"
-        if (!LockRebindSettleGate.begin(token)) return
-        val bindAt = android.os.SystemClock.elapsedRealtime()
-        val connected = runCatching {
-            com.familyshield.agent.recovery.WatchdogNetworkSnapshot.read(this).hasUnderlyingInternetTransport
-        }.getOrDefault(false)
-        val lastWait = LockRebindWaitMemory.lastWaitStartedElapsed(this)
-        val mayWait = LockRebindSettlePolicy.mayWait(connected, bindAt, bindAt, lastWait)
-        val waitMs = if (mayWait) LockRebindSettlePolicy.waitRemainingMs(bindAt, android.os.SystemClock.elapsedRealtime()) else 0L
-        if (mayWait) LockRebindWaitMemory.rememberWaitStarted(this, bindAt)
-        serviceScope.launch {
-            try {
-                LockRebindSettler(
-                    scope = serviceScope,
-                    targetLock = target,
-                    currentLock = { lockIdentityNow() },
-                    poll = { poller.pollOnce() },
-                    showStoredLock = { main.post { LockRebindSettleGate.end(token); onUserPresentLockCheck() } },
-                    liftStoredLock = { main.post { LockRebindSettleGate.end(token); dismissLateLiftedLock() } },
-                    waitMs = waitMs,
-                ).settle()
-            } finally {
-                // Ends this settle's gate if it ended without raising or lifting on the main thread.
-                main.post { LockRebindSettleGate.end(token) }
-            }
-        }
+        if (LockRebindProcessSettle.onServiceStart(this)) return
+        onUserPresentLockCheck()
     }
-
-    /** The stored manual lock's identity for the settle: its store time and the server issue time of its Lock. */
-    private fun lockIdentityNow(): String? = LockRebindSettlePolicy.identity(
-        LockState.mode(this),
-        LockState.sinceMs(this),
-        LockState.issuedAtMs(this),
-    )
 
     /** The rule-based lock that holds without the parent's manual Lock (bedtime, or none). */
     private fun ruleLockModeWithoutManual(): String = BedtimeLockOverrideStore.ruleModeWithoutManualLock(
@@ -3835,6 +3780,25 @@ class AccessibilityMonitorService : AccessibilityService() {
 
         @Volatile
         private var activeInstance: AccessibilityMonitorService? = null
+
+        /**
+         * #1085: the process-owned settle ([com.familyshield.agent.enforcement.LockRebindProcessSettle]) raises the
+         * stored lock through the bound service when it is running, on the main thread; false when no service is bound.
+         */
+        internal fun raiseStoredLockNow(): Boolean {
+            val svc = activeInstance ?: return false
+            if (!isRunning) return false
+            svc.onUserPresentLockCheck()
+            return true
+        }
+
+        /** #1085: a late answer lifts the shown lock through the bound service, on the main thread. */
+        internal fun dismissLateLiftedNow(): Boolean {
+            val svc = activeInstance ?: return false
+            if (!isRunning) return false
+            svc.dismissLateLiftedLock()
+            return true
+        }
 
         /**
          * Issue #1183 after-test follow-up: pauses active non-always-allowed media sessions when

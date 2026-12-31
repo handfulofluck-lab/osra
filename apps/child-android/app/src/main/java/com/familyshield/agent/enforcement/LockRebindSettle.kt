@@ -1,28 +1,42 @@
 package com.familyshield.agent.enforcement
 
 import android.content.Context
+import android.content.Intent
+import android.os.Handler
+import android.os.Looper
+import android.os.SystemClock
+import android.provider.Settings
 import com.familyshield.agent.commands.LockActivity
+import com.familyshield.agent.di.WorkerEntryPoint
+import com.familyshield.agent.recovery.WatchdogNetworkSnapshot
+import com.familyshield.agent.services.AccessibilityMonitorService
+import dagger.hilt.android.EntryPointAccessors
+import java.util.concurrent.atomic.AtomicLong
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Deferred
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 
 /**
- * #1085 (osra-security#76, 7136981278; lead 8244836921; Ahmed's key conditions 8245075024 and 8245363689):
- * a manual lock the parent already lifted must not come back when the accessibility service starts again.
- * At the service start, with a manual lock stored on a paired phone, the stored lock is settled with the
- * server's answer before it is raised — at most one second, only with a connection, once per start, and not
- * on a second start within a minute. Without an answer in that time the stored lock is shown as today;
+ * #1085 (osra-security#76, 7136981278; lead 8244836921 and 8245448905; Ahmed's key conditions 8245075024,
+ * 8245363689 and 8245715530): a manual lock the parent already lifted must not come back when the accessibility
+ * service starts again. Whichever comes first — a process start ([LockRebindProcessSettle.onProcessStart]) or the
+ * accessibility service connecting ([LockRebindProcessSettle.onServiceStart]) — opens the one gate and asks the
+ * server once for the process. The wait is at most one second on the running clock, only with a connection, and
+ * not again on a second start within a minute. Without an answer in that time the stored lock is shown as today;
  * nothing opens because the phone is offline; an answer that arrives later lifts the shown lock then.
  */
 object LockRebindSettlePolicy {
-    /** Ahmed's limit: the lock may wait at most this long from the start of the service, on the running clock. */
+    /** Ahmed's limit: the lock may wait at most this long from the start, on the running clock. */
     const val WAIT_MS: Long = 1_000L
 
-    /** A second service start inside this window does not wait again: the stored lock is raised at once. */
+    /** A second start inside this window does not wait again: the stored lock is raised at once. */
     const val NO_SECOND_WAIT_MS: Long = 60_000L
 
     /** Only a stored manual lock is settled with the server, and only on a paired phone that has a server to ask. */
@@ -34,8 +48,8 @@ object LockRebindSettlePolicy {
         (bindAtElapsedMs + WAIT_MS - nowElapsedMs).coerceAtLeast(0L)
 
     /**
-     * Whether this service start may hold the stored lock back for the server's answer: only with a
-     * connection, only inside the one-second bound from the start, and not on a second start within a minute.
+     * Whether this start may hold the stored lock back for the server's answer: only with a connection, only
+     * inside the one-second bound from the start, and not on a second start within a minute of a wait.
      * [lastWaitStartedElapsedMs] is on the running clock; a stored value above [nowElapsedMs] comes from
      * before a reboot and blocks nothing.
      */
@@ -45,6 +59,38 @@ object LockRebindSettlePolicy {
         val last = lastWaitStartedElapsedMs ?: return true
         if (last > nowElapsedMs) return true
         return nowElapsedMs - last >= NO_SECOND_WAIT_MS
+    }
+
+    /**
+     * What a start does with the stored manual lock (Ahmed 8245715530). The settle belongs to the process:
+     * - [SettleTrigger.PROCESS_START] (recovery at process start, [com.familyshield.agent.recovery.ServiceRecovery])
+     *   and [SettleTrigger.SERVICE_START] (the accessibility service connecting) both settle, once for the process.
+     * - While a settle started by the process start runs, any later start in that second defers to it: the gate
+     *   holds and that settle raises the stored lock at the bound or lifts it on the answer.
+     * - While a settle started by the service runs, a second service start (the first service is gone) takes the
+     *   gate over with its own token and raises the stored lock at once: a second start within a minute does not
+     *   wait. Its own ask still lifts the shown lock when the answer arrives later.
+     * - A start after this process already settled raises as today ([SettleAction.NORMAL]): no second wait.
+     */
+    fun action(
+        trigger: SettleTrigger,
+        storedMode: String,
+        paired: Boolean,
+        gateSettling: Boolean,
+        gateOwnerIsService: Boolean,
+        ranThisProcess: Boolean,
+        mayWait: Boolean,
+    ): SettleAction {
+        if (!shouldAsk(storedMode, paired)) return SettleAction.NORMAL
+        if (gateSettling) {
+            return if (gateOwnerIsService && trigger == SettleTrigger.SERVICE_START) {
+                SettleAction.TAKEOVER_NOW
+            } else {
+                SettleAction.DEFER
+            }
+        }
+        if (ranThisProcess) return SettleAction.NORMAL
+        return if (mayWait) SettleAction.START_WAIT else SettleAction.START_NOW
     }
 
     /**
@@ -88,37 +134,65 @@ object LockRebindSettlePolicy {
     }
 }
 
+/** What starts (or finds running) a settle: a process start, or the accessibility service connecting. */
+enum class SettleTrigger { PROCESS_START, SERVICE_START }
+
+/** What a start does with the stored manual lock: see [LockRebindSettlePolicy.action]. */
+enum class SettleAction { NORMAL, DEFER, START_WAIT, START_NOW, TAKEOVER_NOW }
+
 /**
- * The one process-wide gate for the stored manual lock's settle (#1085). True while a service start is settling
- * the parent's Lock with the server; every raise path in the process asks [isSettling] (through
- * [LockRebindSettlePolicy.raiseMode] / [StoredLockRaise]). One settle at a time; its token keeps an older settle's
- * late answer from ending a newer one.
+ * The one process-wide gate for the stored manual lock's settle (#1085). True while a start is settling the
+ * parent's Lock with the server; every raise path in the process asks [isSettling] (through
+ * [LockRebindSettlePolicy.raiseMode] / [StoredLockRaise]).
+ *
+ * The gate ends by itself: [begin] holds it for at most [LockRebindSettlePolicy.WAIT_MS] on the running clock,
+ * whatever happens to the settle coroutine — a settle that is cancelled or never starts cannot keep the gate
+ * closed (Ahmed 8245715530 point 1). A new start takes the gate over with its own token (point 2); an older
+ * token's [end] no longer affects it.
  */
 object LockRebindSettleGate {
-    @Volatile private var target: String? = null
+    /** Running-clock source; replaced only by unit tests. */
+    internal var clock: () -> Long = { SystemClock.elapsedRealtime() }
 
-    /** Starts a settle for [token] unless one is already running; false when another runs. */
+    private class Hold(val token: String, val expiresAtElapsedMs: Long)
+
+    @Volatile private var hold: Hold? = null
+
+    /**
+     * Takes the gate for [token] and holds it for at most [holdMs] on the running clock. Always succeeds: there
+     * is one gate and the latest start owns it.
+     */
     @Synchronized
-    fun begin(token: String): Boolean {
-        if (target != null) return false
-        target = token
-        return true
+    fun begin(token: String, holdMs: Long = LockRebindSettlePolicy.WAIT_MS) {
+        hold = Hold(token, clock() + holdMs.coerceAtLeast(0L))
     }
 
     /** Ends the settle of [token] only; a token that is not the current one leaves the gate as it is. */
     @Synchronized
     fun end(token: String) {
-        if (target == token) target = null
+        if (hold?.token == token) hold = null
     }
 
-    fun isSettling(): Boolean = target != null
+    /** True only while the gate is held by a settle and its time limit on the running clock has not passed. */
+    fun isSettling(): Boolean {
+        val h = hold ?: return false
+        return clock() < h.expiresAtElapsedMs
+    }
 
-    fun currentToken(): String? = target
+    /** The token holding the gate now, or null when the gate is open (never taken, ended, or its time passed). */
+    fun currentToken(): String? {
+        val h = hold ?: return null
+        return if (clock() < h.expiresAtElapsedMs) h.token else null
+    }
+
+    internal fun resetForTest() {
+        hold = null
+    }
 }
 
 /**
- * Remembers on the running clock when a service start last waited for the server, so a second start within a
- * minute raises the stored lock at once. The running clock resets on a reboot; [LockRebindSettlePolicy.mayWait]
+ * Remembers on the running clock when a start last waited for the server, so a second start within a minute
+ * raises the stored lock at once. The running clock resets on a reboot; [LockRebindSettlePolicy.mayWait]
  * treats an older value (above now) as no block.
  */
 internal object LockRebindWaitMemory {
@@ -156,10 +230,10 @@ object StoredLockRaise {
 }
 
 /**
- * Settles one stored manual lock at a service start against the server's answer.
+ * Settles one stored manual lock against the server's answer.
  *
- * [scope] is the long-lived scope the ask runs in, so the one-second wait never cancels an ask that is still on
- * its way: the bound only decides to raise the stored lock, and the eventual answer still lifts it then.
+ * [scope] is the long-lived process scope the ask runs in, so the one-second wait never cancels an ask that is
+ * still on its way: the bound only decides to raise the stored lock, and the eventual answer still lifts it then.
  * [poll] is the command fetch: it returns when the server answered (a waiting Unlock newer than the stored lock
  * has then already cleared the stored lock through the dispatcher), and throws when no answer came.
  * [targetLock] is the identity of the stored lock at the start; [currentLock] the stored one now, null when
@@ -221,5 +295,198 @@ internal class LockRebindSettler(
         raiseStoredIfStillOurs()
         val answeredLater = ask.await()
         if (answeredLater && currentLock() == null) liftIfShownAndGone()
+    }
+}
+
+/**
+ * The process-owned settle (#1085, Ahmed 8245715530). One instance per process holds what only the process
+ * knows — whether it already settled ([ranThisProcess]) and who owns the running settle ([ownerService]) — and
+ * runs [LockRebindSettler]s in the process [scope], not in the service: a destroyed service cannot cancel the
+ * ask, and its gate ends by itself at the bound even when nothing calls back.
+ */
+internal class LockRebindSettleCoordinator(
+    private val scope: CoroutineScope,
+    private val clock: () -> Long,
+    private val connected: () -> Boolean,
+    private val lastWaitStarted: () -> Long?,
+    private val rememberWaitStarted: (Long) -> Unit,
+    private val poll: suspend () -> Unit,
+    private val currentLock: () -> String?,
+    private val showStoredLock: () -> Unit,
+    private val liftStoredLock: () -> Unit,
+    private val endGate: (String) -> Unit = { token -> LockRebindSettleGate.end(token) },
+) {
+    private val seq = AtomicLong()
+
+    @Volatile private var ranThisProcess = false
+
+    @Volatile private var ownerService = false
+
+    /**
+     * A process start or a service start asks what to do with the stored manual lock (trigger [SettleTrigger]).
+     * Returns [SettleAction.NORMAL] when the caller raises as today; any other action means the settle has taken
+     * this raise (waiting, showing now, taking the gate over, or already running and about to raise at its bound).
+     */
+    @Synchronized
+    fun onTrigger(trigger: SettleTrigger, storedMode: String, paired: Boolean): SettleAction {
+        val now = clock()
+        val mayWait = LockRebindSettlePolicy.mayWait(connected(), now, now, lastWaitStarted())
+        val action = LockRebindSettlePolicy.action(
+            trigger = trigger,
+            storedMode = storedMode,
+            paired = paired,
+            gateSettling = LockRebindSettleGate.isSettling(),
+            gateOwnerIsService = ownerService,
+            ranThisProcess = ranThisProcess,
+            mayWait = mayWait,
+        )
+        if (action == SettleAction.NORMAL || action == SettleAction.DEFER) return action
+        val target = currentLock() ?: return SettleAction.NORMAL
+        ranThisProcess = true
+        ownerService = trigger == SettleTrigger.SERVICE_START
+        val token = "$target#${seq.incrementAndGet()}"
+        LockRebindSettleGate.begin(token, LockRebindSettlePolicy.WAIT_MS)
+        val waitMs = if (action == SettleAction.START_WAIT) {
+            rememberWaitStarted(now)
+            LockRebindSettlePolicy.waitRemainingMs(now, clock())
+        } else {
+            0L
+        }
+        launch(token, target, waitMs)
+        return action
+    }
+
+    private fun launch(token: String, target: String, waitMs: Long) {
+        scope.launch {
+            try {
+                LockRebindSettler(
+                    scope = scope,
+                    targetLock = target,
+                    currentLock = currentLock,
+                    poll = poll,
+                    showStoredLock = {
+                        endGate(token)
+                        showStoredLock()
+                    },
+                    liftStoredLock = {
+                        endGate(token)
+                        liftStoredLock()
+                    },
+                    waitMs = waitMs,
+                ).settle()
+            } finally {
+                endGate(token)
+            }
+        }
+    }
+}
+
+/**
+ * #1085: the Android side of the process-owned settle. Both starts call it — the accessibility service at bind
+ * ([onServiceStart]) and the process-start recovery ([onProcessStart], from [com.familyshield.agent.recovery.ServiceRecovery])
+ * — and it returns true when the settle has taken the raise (waiting, showing now or already running for this
+ * process); false means the caller raises the stored lock as today. When the bound service is connected the
+ * stored lock is raised and a late lift dismissed through it (same paths as an accessibility event); without it
+ * the stored lock is started directly, with the same rule as the recovery (overlay app-op or bound service).
+ */
+object LockRebindProcessSettle {
+    private val main = Handler(Looper.getMainLooper())
+    private val processScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    private val lock = Any()
+
+    @Volatile private var coordinator: LockRebindSettleCoordinator? = null
+
+    /** The accessibility service is connecting: take the settle if the process has not settled yet. */
+    fun onServiceStart(context: Context): Boolean = settle(context.applicationContext, SettleTrigger.SERVICE_START)
+
+    /** A process start (recovery): take the settle if no service start has yet, once for the process. */
+    fun onProcessStart(context: Context): Boolean = settle(context.applicationContext, SettleTrigger.PROCESS_START)
+
+    private fun settle(app: Context, trigger: SettleTrigger): Boolean {
+        val stored = LockState.mode(app)
+        val paired = runCatching {
+            EntryPointAccessors.fromApplication(app, WorkerEntryPoint::class.java)
+                .agentSettings()
+                .isManagedWhenAlreadyActiveSync()
+        }.getOrDefault(false)
+        if (!LockRebindSettlePolicy.shouldAsk(stored, paired)) return false
+        val coordinator = synchronized(lock) { coordinatorFor(app) } ?: return false
+        return coordinator.onTrigger(trigger, stored, paired) != SettleAction.NORMAL
+    }
+
+    private fun coordinatorFor(app: Context): LockRebindSettleCoordinator? {
+        coordinator?.let { return it }
+        val entry = runCatching { EntryPointAccessors.fromApplication(app, WorkerEntryPoint::class.java) }.getOrNull() ?: return null
+        val poller = runCatching { entry.commandPoller() }.getOrNull() ?: return null
+        val created = LockRebindSettleCoordinator(
+            scope = processScope,
+            clock = { SystemClock.elapsedRealtime() },
+            connected = {
+                runCatching { WatchdogNetworkSnapshot.read(app).hasUnderlyingInternetTransport }.getOrDefault(false)
+            },
+            lastWaitStarted = { LockRebindWaitMemory.lastWaitStartedElapsed(app) },
+            rememberWaitStarted = { elapsed -> LockRebindWaitMemory.rememberWaitStarted(app, elapsed) },
+            poll = { poller.pollOnce() },
+            currentLock = { lockIdentity(app) },
+            showStoredLock = { main.post { raiseStoredNow(app) } },
+            liftStoredLock = { main.post { dismissLateLiftedNow(app) } },
+        )
+        coordinator = created
+        return created
+    }
+
+    private fun lockIdentity(app: Context): String? = LockRebindSettlePolicy.identity(
+        LockState.mode(app),
+        LockState.sinceMs(app),
+        LockState.issuedAtMs(app),
+    )
+
+    /** On the main thread, gate already ended for the settle: raise the stored lock the way it is raised today. */
+    private fun raiseStoredNow(app: Context) {
+        if (AccessibilityMonitorService.raiseStoredLockNow()) return
+        val stored = LockState.mode(app)
+        if (LockEnforcementPolicy.isLockingMode(stored)) showDirect(app, stored)
+    }
+
+    /** On the main thread: a late answer lifted the stored lock; bedtime stays, otherwise the overlay is dismissed. */
+    private fun dismissLateLiftedNow(app: Context) {
+        if (AccessibilityMonitorService.dismissLateLiftedNow()) return
+        if (LockState.mode(app) == LockActivity.MODE_LOCKED) return
+        val ruleLock = runCatching { ruleLockModeWithoutManual(app) }.getOrNull()
+        if (ruleLock != null && LockEnforcementPolicy.isLockingMode(ruleLock)) {
+            showDirect(app, ruleLock)
+            return
+        }
+        if (!LockActivity.isShowing) return
+        runCatching {
+            app.startActivity(
+                Intent(app, LockActivity::class.java)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    .putExtra(LockActivity.EXTRA_MODE, LockActivity.MODE_UNLOCK),
+            )
+        }
+    }
+
+    private fun ruleLockModeWithoutManual(app: Context): String {
+        val entry = EntryPointAccessors.fromApplication(app, WorkerEntryPoint::class.java)
+        return BedtimeLockOverrideStore.ruleModeWithoutManualLock(
+            context = app,
+            rules = entry.ruleRepository(),
+            settings = entry.agentSettings(),
+            consent = entry.consentState(),
+        )
+    }
+
+    private fun showDirect(app: Context, mode: String) {
+        // Same rule as ServiceRecovery.showLock: no background launch without the overlay app-op or a bound service.
+        val canLaunch = Settings.canDrawOverlays(app) || AccessibilityMonitorService.isRunning
+        if (!canLaunch) return
+        runCatching {
+            app.startActivity(
+                Intent(app, LockActivity::class.java)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_REORDER_TO_FRONT)
+                    .putExtra(LockActivity.EXTRA_MODE, mode),
+            )
+        }
     }
 }
