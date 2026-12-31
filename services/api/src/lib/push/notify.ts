@@ -11,7 +11,6 @@ import { lockDeviceWithOwner } from "../deviceOwnerLock.js";
 import { rememberUnreadCritical } from "./unread-critical.js";
 import { releaseRingDismissalPush, reserveRingDismissalPush, ringMetadataObject } from "./ring-dismissal.js";
 import { planSecondRemovalWake } from "./second-removal-wake.js";
-import { collectRuleWake } from "./rule-wake.js";
 
 export * from "./messages.js";
 
@@ -561,8 +560,7 @@ function buildDeviceMessageForCommand(platform: string | null | undefined, comma
 export interface WakeOutcome {
   delivered: number;
   clearedToken: boolean;
-  /** `collected`: a rule change on an iPhone whose push goes out with others in a moment (`rule-wake.ts`). */
-  skipped: "no_providers" | "no_token" | "unsupported_platform" | "collected" | null;
+  skipped: "no_providers" | "no_token" | "unsupported_platform" | null;
 }
 
 /**
@@ -690,25 +688,16 @@ export async function notifyDeviceWake(deviceId: string, commandId?: string, com
   }
 }
 
-/** The wake of one queued command: at once, except that rule changes on an iPhone are collected first. */
-export async function wakeForCommand(deviceId: string, commandId?: string, commandType?: string): Promise<WakeOutcome> {
-  const send = () => notifyDeviceWake(deviceId, commandId, commandType);
-  if (commandType === "rules_updated" && (await collectRuleWake(deviceId, send))) {
-    return { delivered: 0, clearedToken: false, skipped: "collected" };
-  }
-  return send();
-}
-
 /**
  * Test seam: swap the wake sender so a command-path test can assert the fan-out without a provider.
- * Production leaves it as [wakeForCommand]. The second argument is the command id (#673): a fake may
+ * Production leaves it as [notifyDeviceWake]. The second argument is the command id (#673): a fake may
  * ignore it, and the wake log is where it is used. The third argument is the command type (#750):
  * only an iOS `ring` becomes a visible alert.
  */
-let deviceWakeSender: (deviceId: string, commandId?: string, commandType?: string) => Promise<WakeOutcome> = wakeForCommand;
+let deviceWakeSender: (deviceId: string, commandId?: string, commandType?: string) => Promise<WakeOutcome> = notifyDeviceWake;
 
 export function setDeviceWakeSender(fn: ((deviceId: string, commandId?: string, commandType?: string) => Promise<WakeOutcome>) | null): void {
-  deviceWakeSender = fn ?? wakeForCommand;
+  deviceWakeSender = fn ?? notifyDeviceWake;
 }
 
 export function getDeviceWakeSender(): (deviceId: string, commandId?: string, commandType?: string) => Promise<WakeOutcome> {

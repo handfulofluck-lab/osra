@@ -4,9 +4,8 @@ import {
   runDeviceUninstallProbe,
   uninstallProbeMinutesFor,
 } from "../src/jobs/deviceSilence.js";
-import { setDeviceWakeSender, setPushProviders, wakeDeviceDetached } from "../src/lib/push/notify.js";
-import { RULE_WAKE_CLAIM_MS, RULE_WAKE_DELAY_MS } from "../src/lib/push/rule-wake.js";
-import type { PushPlatform, PushProvider, PushResult } from "../src/lib/push/types.js";
+import { setDeviceWakeSender, setPushProviders } from "../src/lib/push/notify.js";
+import type { PushProvider } from "../src/lib/push/types.js";
 import { getRedis } from "../src/redis.js";
 import { MockRedis, prismaMock, resetPrismaMock } from "./helpers.js";
 
@@ -19,7 +18,7 @@ vi.mock("ioredis", async () => {
   return { Redis: MockRedis };
 });
 
-/** Apple advises two or three silent pushes an hour. These rows count what we send to one iPhone. */
+/** Apple advises two or three silent pushes an hour. These rows count how often one device is asked. */
 
 const START = new Date("2026-12-31T00:00:00.000Z").getTime();
 const MINUTE = 60_000;
@@ -36,24 +35,16 @@ function keepClaims(now: () => number): void {
   });
 }
 
-class CountingProvider implements PushProvider {
-  readonly canWakeDevices = true;
-  sent = 0;
-  constructor(readonly platform: PushPlatform) {}
-  async send(): Promise<PushResult> {
-    this.sent += 1;
-    return { ok: true };
-  }
-}
+/** The probe only runs when a provider is set up; the wake itself is replaced below. */
+const provider: PushProvider = { platform: "ios", canWakeDevices: true, send: async () => ({ ok: true }) };
 
 beforeEach(() => {
   resetPrismaMock();
-  setPushProviders([new CountingProvider("ios"), new CountingProvider("android")]);
+  setPushProviders([provider]);
   setDeviceWakeSender(null);
 });
 
 afterEach(() => {
-  vi.useRealTimers();
   redis().set.mockReset();
   redis().set.mockResolvedValue("OK");
   setPushProviders(null);
@@ -111,74 +102,5 @@ describe("the question whether OSRA is still installed", () => {
     expect([minutes(), minutes(""), minutes("abc"), minutes("7.5")]).toEqual([60, 60, 60, 60]);
     expect([minutes("30"), minutes("15"), minutes("14"), minutes("0"), minutes("-5"), minutes("600")]).toEqual([30, 15, 15, 15, 15, 60]);
     for (const platform of ["android", "windows", "macos", undefined]) expect(uninstallProbeMinutesFor(platform, 5, {})).toBe(5);
-  });
-});
-
-describe("rule changes within a few seconds", () => {
-  let ios: CountingProvider;
-  let android: CountingProvider;
-
-  beforeEach(() => {
-    vi.useFakeTimers({ now: START });
-    ios = new CountingProvider("ios");
-    android = new CountingProvider("android");
-    setPushProviders([ios, android]);
-    keepClaims(() => Date.now());
-    prismaMock.device.findUnique.mockImplementation(async ({ where }: any) => ({
-      id: where.id, pushToken: "5a".repeat(32), platform: where.id.startsWith("iphone") ? "ios" : "android",
-    }));
-  });
-
-  const change = async (id: string, type = "rules_updated") => {
-    wakeDeviceDetached(id, "cmd", type);
-    await vi.advanceTimersByTimeAsync(0);
-  };
-
-  // Mutant: return false in `collectRuleWake` -> three pushes, the first one at once.
-  it("cost an iPhone one push, three seconds after the first change", async () => {
-    for (let i = 0; i < 3; i += 1) {
-      await change("iphone-1");
-      await vi.advanceTimersByTimeAsync(500);
-    }
-    expect(ios.sent).toBe(0);
-    await vi.advanceTimersByTimeAsync(RULE_WAKE_DELAY_MS);
-    expect(ios.sent).toBe(1);
-  });
-
-  // Mutant: a claim that lasts longer than the delay -> the later change gets no push.
-  it("never leave a change without a push after it", async () => {
-    expect(RULE_WAKE_CLAIM_MS).toBeLessThan(RULE_WAKE_DELAY_MS);
-    await change("iphone-1");
-    await vi.advanceTimersByTimeAsync(RULE_WAKE_DELAY_MS + 1);
-    expect(ios.sent).toBe(1);
-    await change("iphone-1");
-    await vi.advanceTimersByTimeAsync(RULE_WAKE_DELAY_MS + 1);
-    expect(ios.sent).toBe(2);
-  });
-
-  // Mutant: collect every type in `wakeForCommand` -> these wait.
-  it("never hold back a command, even while a window is open", async () => {
-    await change("iphone-1");
-    const types = ["lock", "unlock", "pause", "resume", "pause_internet", "resume_internet", "ring", "stop_ring"];
-    for (const [i, type] of types.entries()) {
-      await change("iphone-1", type);
-      expect(ios.sent, type).toBe(i + 1);
-    }
-  });
-
-  it("are collected for each iPhone on its own, and not at all on Android", async () => {
-    await change("iphone-1");
-    await change("iphone-2");
-    await change("android-1");
-    await change("android-1");
-    expect([ios.sent, android.sent]).toEqual([0, 2]);
-    await vi.advanceTimersByTimeAsync(RULE_WAKE_DELAY_MS);
-    expect(ios.sent).toBe(2);
-  });
-
-  it("go out at once when Redis does not answer", async () => {
-    redis().set.mockRejectedValue(new Error("redis down"));
-    await change("iphone-1");
-    expect(ios.sent).toBe(1);
   });
 });
