@@ -28,7 +28,7 @@ E06_TEST_TARGET = (
     "com.familyshield.agent.escape.LockEscapeInstrumentedTest"
     "#al01_e06_notificationShadeCollapsesAndStaysLocked"
 )
-TEST_RUNNER = "com.osratech.osrakids.test/androidx.test.runner.AndroidJUnitRunner"
+TEST_RUNNER = "com.osratech.child.test/androidx.test.runner.AndroidJUnitRunner"
 
 STATUS_FAULT_SEEN = "FAULT_SEEN"
 STATUS_NO_FAULT_SEEN = "NO_FAULT_SEEN"

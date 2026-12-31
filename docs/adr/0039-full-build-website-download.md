@@ -45,10 +45,6 @@ policy.
 
 ### D1 — Full is its own app id
 
-**Changed for the first store upload (osra#442):** the Play edition is `com.osratech.osrakids`. Full stays
-`com.osratech.child.full`, now written out in the build file instead of as a suffix. Where this record says
-`com.osratech.child` for the Play edition, read the new ID. The iPhone app keeps its own.
-
 `full` gets `applicationIdSuffix = ".full"`, so it is **`com.osratech.child.full`**, and
 `versionNameSuffix = "-full"`. `namespace` and the Kotlin packages stay `com.familyshield.agent`.
 `EssentialPackages.OWN_PACKAGE` already derives from `BuildConfig.APPLICATION_ID`, so the agent keeps

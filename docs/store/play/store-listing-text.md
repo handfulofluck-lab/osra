@@ -1,6 +1,6 @@
 # Play store text, ready to paste (updated 24 Dec 2026)
 
-Copied from the 29 Oct draft (section 1) with the chosen names: **OSRA Parental Control** (parent, `com.osratech.osraparent`) and **OSRA Kids – Parental Control** (child, `com.osratech.osrakids`). Where to paste it: Grow users → Store presence → Main store listing. Each grey box is one field. Arabic and French go under "Manage translations".
+Copied from the 29 Oct draft (section 1) with the chosen names: **OSRA Parental Control** (parent, `com.osratech.osraparent`) and **OSRA Kids – Parental Control** (child, `com.osratech.child`). Where to paste it: Grow users → Store presence → Main store listing. Each grey box is one field. Arabic and French go under "Manage translations".
 
 ## 1. Store listing
 

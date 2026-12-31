@@ -22,7 +22,7 @@ $script:LeaseStore = $LeaseStore
 # for the accessibility (secure) and rotation/timeout (system) keys (#797 item 3).
 # The only packages a manifest may name (Ahmed, R3 on #797): the Play build, the sideloaded Full build and
 # the parent app. A typo or a copy-paste must not let `pm clear`/`pm uninstall` reach a personal app.
-$script:ScenarioPackages = @("com.osratech.osrakids", "com.osratech.child.full", "com.osratech.osraparent")
+$script:ScenarioPackages = @("com.osratech.child", "com.osratech.child.full", "com.osratech.osraparent")
 
 $script:RestoredSettingsTables = [ordered]@{
     enabled_accessibility_services = "secure"
@@ -439,7 +439,7 @@ function Crop-ScenarioPng {
 
 function Get-ScenarioSafeBounds {
     $window = (Invoke-Adb -Command @("shell", "dumpsys", "window")).Output
-    if ($window -notmatch "(com\.osratech\.osrakids|com\.osratech\.child\.full)") { throw "osra_window_not_focused" }
+    if ($window -notmatch [regex]::Escape("com.osratech.child")) { throw "osra_window_not_focused" }
     if ($window -notmatch "mStatusBarHeight=(\d+)") { throw "status_bar_bounds_unknown" }
     $statusHeight = [int]$Matches[1]
     if ($window -notmatch "mFrame=Rect\((\d+), (\d+) - (\d+), (\d+)\)") { throw "osra_window_bounds_unknown" }

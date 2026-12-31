@@ -254,7 +254,7 @@ jobs:
             echo "$FLAVOUR release: targetSdk 35"
             # ADR-0039 R1: each flavour must carry its own application id. A Full APK with the Play id would be
             # refused by the store, and a Play APK with the Full id would install beside it on a child's phone.
-            if [ "$FLAVOUR" = "full" ]; then WANT_PKG="com.osratech.child.full"; else WANT_PKG="com.osratech.osrakids"; fi
+            if [ "$FLAVOUR" = "full" ]; then WANT_PKG="com.osratech.child.full"; else WANT_PKG="com.osratech.child"; fi
             grep -q "package: name='$WANT_PKG'" <<<"$BADGING"               || { echo "::error::$APK is $(grep -o "package: name='[^']*'" <<<"$BADGING"), not $WANT_PKG"; exit 1; }
             echo "$FLAVOUR release: package $WANT_PKG"
             # Play 5.2: the number Play receives must be this run's, or a second upload is refused. Asserting
@@ -397,7 +397,7 @@ jobs:
                   {
                       "client_info": {
                           "mobilesdk_app_id": "1:100000000000:android:0000000000000000000001",
-                          "android_client_info": {"package_name": "com.osratech.osrakids"},
+                          "android_client_info": {"package_name": "com.osratech.child"},
                       },
                       "oauth_client": [{"client_id": "synthetic-play", "client_type": 3}],
                       "api_key": [{"current_key": "synthetic-api-key-not-a-secret"}],

@@ -68,7 +68,7 @@ param(
     [switch]$SelfTest
 )
 $ErrorActionPreference = "Continue"
-$AGENT_PKG = "com.osratech.osrakids"
+$AGENT_PKG = "com.osratech.child"
 $CADENCE_MIN_S = 14 * 60
 $CADENCE_MAX_S = 16 * 60
 
@@ -81,7 +81,7 @@ function Get-DeviceAppSet {
     param(
         [string[]]$ThirdParty = @(),
         [string[]]$Launchable = @(),
-        [string]$AgentPackage = "com.osratech.osrakids"
+        [string]$AgentPackage = "com.osratech.child"
     )
     $tp = @(); if ($ThirdParty) { $tp = @($ThirdParty | ForEach-Object { $_.Trim() } | Where-Object { $_ }) }
     $la = @(); if ($Launchable) { $la = @($Launchable | ForEach-Object { $_.Trim() } | Where-Object { $_ }) }

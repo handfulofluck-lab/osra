@@ -32,7 +32,7 @@ OUT=""
 TRIGGER=""
 CLEAR=""
 WITH_POWER=0
-PKG="com.osratech.osrakids"
+PKG="com.osratech.child"
 EMULATOR_OK=0
 
 usage() { sed -n '2,25p' "$0"; exit 2; }

@@ -28,7 +28,7 @@ $OUT    = Join-Path $ROOT "run"
 $BRANCH = $Branch
 $PORT   = $Port
 $BASE   = "http://127.0.0.1:$PORT"
-$PKG    = "com.osratech.osrakids"
+$PKG    = "com.osratech.child"
 $TOOLS  = "C:\KARIM\tools"
 New-Item -ItemType Directory -Force -Path $OUT | Out-Null
 $REPORT = Join-Path $OUT "report.txt"
