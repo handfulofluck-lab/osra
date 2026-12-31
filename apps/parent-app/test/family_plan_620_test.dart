@@ -328,6 +328,20 @@ void main() {
       expect(_key('trialLostDays'), findsNothing);
     });
 
+    // Hydrogen and Biso, 31 Dec. Mutant: ask this phone's clock whether the trial is over.
+    testWidgets('a phone whose clock is slow still says that the trial has ended', (tester) async {
+      final end = DateTime.now().add(const Duration(minutes: 1)).toUtc().toIso8601String();
+      final plan = {..._trial(0), 'trial_until': end};
+      await _Rig(plan: plan).pump(tester);
+      final t = _l10n(tester);
+      expect(find.text(t.trialEnded), findsOneWidget);
+      expect(find.text(t.trialActive), findsNothing);
+      expect(find.text(t.trialNoCharge), findsNothing);
+      await tester.pumpWidget(const SizedBox());
+      await _Rig(plan: plan).pump(tester, home: const Scaffold(body: PlanBanner()));
+      expect(find.textContaining(t.trialEnded), findsOneWidget);
+    });
+
     testWidgets('a subscription after the trial shows nothing about free days', (tester) async {
       await _Rig(plan: _plan('active', on: 'google_play', renews: true)).pump(tester);
       expect(find.text(_l10n(tester).planActive), findsOneWidget);

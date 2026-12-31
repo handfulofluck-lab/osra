@@ -91,11 +91,8 @@ class FamilyPlan {
     return (end.difference(now).inMinutes / Duration.minutesPerDay).ceil().clamp(1, 1000);
   }
 
-  /// The free days are over and nobody has subscribed.
-  bool trialEnded(DateTime now) {
-    final end = trialUntil;
-    return status == PlanStatus.none && end != null && !end.isAfter(now);
-  }
+  /// The free days are over and nobody has subscribed. The server's word: this phone's clock can be slow.
+  bool get trialEnded => status == PlanStatus.none && trialUntil != null;
 
   /// The store could not take a payment, so what helps is a new payment method.
   bool get paymentFailed => status == PlanStatus.grace || status == PlanStatus.onHold;
