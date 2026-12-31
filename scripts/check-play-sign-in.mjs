@@ -44,7 +44,7 @@ function upload(args, env = {}) {
   const log = path.join(dir, "requests");
   fs.writeFileSync(standIn, STAND_IN);
   fs.writeFileSync(log, "");
-  const run = spawnSync(process.execPath, ["--import", standIn, "scripts/play-upload.mjs", "--package", "com.osratech.child", ...args], {
+  const run = spawnSync(process.execPath, ["--import", standIn, "scripts/play-upload.mjs", "--package", "com.osratech.osrakids", ...args], {
     encoding: "utf8",
     env: {
       PATH: process.env.PATH,

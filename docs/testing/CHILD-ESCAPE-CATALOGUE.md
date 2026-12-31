@@ -80,7 +80,7 @@ Run once per client (Android, iPhone, Windows, Mac) against the gate screens nam
 
 ## 2. Screen matrix: who gets which extra rows
 
-### 2a. Android child (Play build `com.osratech.child`; Full build adds rows at 2b)
+### 2a. Android child (Play build `com.osratech.osrakids`; Full build adds rows at 2b)
 
 | ID | Screen / feature | Extra rows beyond section 1 | Must hold | Auto |
 |---|---|---|---|---|

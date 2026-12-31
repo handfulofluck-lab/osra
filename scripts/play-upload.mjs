@@ -7,9 +7,9 @@
 // service account for 15 minutes. PLAY_IDENTITY_PROVIDER and PLAY_SERVICE_ACCOUNT are names, not secrets.
 //
 // Usage:
-//   node scripts/play-upload.mjs --package com.osratech.child --check
+//   node scripts/play-upload.mjs --package com.osratech.osrakids --check
 //       Opens an edit and deletes it again: proves the sign-in and the Play Console link work. No bundle, no release.
-//   node scripts/play-upload.mjs --package com.osratech.child --aab app.aab [--track internal]
+//   node scripts/play-upload.mjs --package com.osratech.osrakids --aab app.aab [--track internal]
 //                                [--status draft|completed] [--validate-only]
 //
 // Play refuses API uploads for an app that has never had a bundle uploaded in Play Console, so the first
@@ -20,7 +20,7 @@ import { readFileSync, statSync } from "node:fs";
 const API = "https://androidpublisher.googleapis.com/androidpublisher/v3/applications";
 const UPLOAD = "https://androidpublisher.googleapis.com/upload/androidpublisher/v3/applications";
 const SCOPE = "https://www.googleapis.com/auth/androidpublisher";
-const PACKAGES = new Set(["com.osratech.parent", "com.osratech.child"]);
+const PACKAGES = new Set(["com.osratech.osraparent", "com.osratech.osrakids"]);
 const TRACKS = new Set(["internal", "alpha", "beta"]); // production is Karim's call, never from CI
 const STATUSES = new Set(["draft", "completed"]);
 

@@ -35,7 +35,7 @@ function contractErrors(workflow, script) {
   require(active.includes("google_app_id") && active.includes("project_id") && active.includes("VALUES_XML"), "missing_google_services_assertion");
   require(active.includes("android.permission.POST_NOTIFICATIONS"), "missing_post_notifications_assertion");
   require(active.includes("android.permission.INTERNET"), "missing_internet_assertion");
-  require(active.includes("package: name='com.osratech.parent' versionCode="), "missing_package_version_assertion");
+  require(active.includes("package: name='com.osratech.osraparent' versionCode="), "missing_package_version_assertion");
   require(active.includes("OSRA_EXPECTED_SIGNER_SHA256"), "missing_signer_guard");
   require(active.includes("verify --print-certs"), "missing_signer_verification");
   require(active.includes("${API_BASE:?") || active.includes('[[ -z "${API_BASE:-}" ]]'), "missing_api_base_requirement");
@@ -81,7 +81,7 @@ flutter build apk --release
 google_app_id project_id VALUES_XML
 android.permission.POST_NOTIFICATIONS
 android.permission.INTERNET
-package: name='com.osratech.parent' versionCode=
+package: name='com.osratech.osraparent' versionCode=
 `;
 
 const cases = [
@@ -98,7 +98,7 @@ const cases = [
   ["missing Google Services assertion", validWorkflow, validScript.replace("google_app_id", ""), "missing_google_services_assertion"],
   ["missing notification assertion", validWorkflow, validScript.replace("android.permission.POST_NOTIFICATIONS", ""), "missing_post_notifications_assertion"],
   ["missing INTERNET assertion", validWorkflow, validScript.replace("android.permission.INTERNET", ""), "missing_internet_assertion"],
-  ["missing package/version assertion", validWorkflow, validScript.replace("package: name='com.osratech.parent' versionCode=", ""), "missing_package_version_assertion"],
+  ["missing package/version assertion", validWorkflow, validScript.replace("package: name='com.osratech.osraparent' versionCode=", ""), "missing_package_version_assertion"],
   ["missing signer guard", validWorkflow, validScript.replace("OSRA_EXPECTED_SIGNER_SHA256", ""), "missing_signer_guard"],
   ["missing signer verification", validWorkflow, validScript.replace("verify --print-certs", ""), "missing_signer_verification"],
   ["missing API requirement", validWorkflow, validScript.replace("${API_BASE:?}", ""), "missing_api_base_requirement"],

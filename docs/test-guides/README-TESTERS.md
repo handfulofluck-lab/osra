@@ -9,9 +9,9 @@
 > `X-FamilyShield-Signature` header and on-device storage paths. The support email/domain moved
 > off the familyshield namespace in #608 and is now `demo@osratech.com` / `osratech.com`.
 > **The installed Android ids changed on 2026-10-29** (Karim's decision 2B, before anything was
-> uploaded to Play): the child agent is `com.osratech.child` and the parent app `com.osratech.parent`.
+> uploaded to Play): the child agent is `com.osratech.osrakids` and the parent app `com.osratech.osraparent`.
 > The Kotlin/Dart package names, and therefore the component names you see after the slash
-> (`com.osratech.child/com.familyshield.agent.…`), still carry the old namespace.
+> (`com.osratech.osrakids/com.familyshield.agent.…`), still carry the old namespace.
 > Artifacts: `OSRA-Parent.apk`, `OSRA-ChildAgent.apk`, `OSRA-Agent-Windows\`.
 
 This package contains tester-installable builds of the OSRA MVP.

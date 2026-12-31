@@ -279,7 +279,7 @@ jobs:
               "client": [{
                   "client_info": {
                       "mobilesdk_app_id": "1:100000000000:android:0000000000000000000000",
-                      "android_client_info": {"package_name": "com.osratech.parent"},
+                      "android_client_info": {"package_name": "com.osratech.osraparent"},
                   },
                   "oauth_client": [{"client_id": "synthetic", "client_type": 3}],
                   "api_key": [{"current_key": "synthetic-api-key-not-a-secret"}],
@@ -499,7 +499,7 @@ jobs:
         run: bash ios/build-with-maps.sh ios --release --no-codesign --dart-define=OSRA_UX_FINAL=true
       - name: The bundle identifiers are the Play ids (decision 2B)
         run: |
-          # The App Store id equals the Android applicationId, com.osratech.parent (#452); the test
+          # The App Store id is com.osratech.parent, the Android app has its own (#452); the test
           # bundle hangs under it. Every build configuration is read, not just the first.
           grep -o 'PRODUCT_BUNDLE_IDENTIFIER = [^;]*' ios/Runner.xcodeproj/project.pbxproj | sed 's/.*= //' | sort | uniq -c
           if grep -o 'PRODUCT_BUNDLE_IDENTIFIER = [^;]*' ios/Runner.xcodeproj/project.pbxproj | sed 's/.*= //' \
