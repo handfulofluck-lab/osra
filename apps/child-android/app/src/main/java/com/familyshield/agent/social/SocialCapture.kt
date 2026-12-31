@@ -642,7 +642,7 @@ class SocialCapture @Inject constructor(
                     className = node.className?.toString().orEmpty(),
                     isEditable = node.isEditable,
                     isFocused = node.isFocused,
-                    parentViewIdResourceName = parentViewIdResourceName,
+                    parentViewIdResourceName = parentViewIdResourceName.orEmpty(),
                     conversationRowKey = currentRowKey,
                     windowId = node.windowId,
                     listItemIndex = currentItemIndex,
