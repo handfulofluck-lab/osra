@@ -54,6 +54,8 @@ import org.junit.Test
  * - The start does not ask the gate (Ahmed 8246208754 point 2): caller returns when the settle took the raise ->
  *   [both stored, a start, no window event, no answer yet] and the wiring row.
  * - A lift inside the second does nothing when nothing was shown -> [both stored, the answer lifts after 200 ms].
+ * - A taken-over settle shows too: drop the ownerToken check -> [a second service start within the second] at
+ *   its 1.3 s mark (the old bound passing raises the stored lock a second time).
  */
 class LockRebindSettleTest {
 
@@ -417,19 +419,26 @@ class LockRebindSettleTest {
         // over with its own token, does not wait, and the stored Lock is up at once.
         p.now.addAndGet(300)
         assertEquals(SettleAction.TAKEOVER_NOW, p.trigger(SettleTrigger.SERVICE_START))
-        awaitUntil { p.shown.get() >= 1 }
+        awaitUntil { p.shown.get() == 1 }
         assertEquals("the stored lock page is up", LockActivity.MODE_LOCKED, p.page)
         assertFalse("the gate is open once the stored lock is shown", LockRebindSettleGate.isSettling())
         assertEquals("no second wait was remembered", listOf(50_000L), p.remembered)
 
-        // The first answer, when it comes later, still lifts the shown lock: both settles (the taken-over first
-        // one and the one that took the gate over) hear the same answer and both call the lift path, which is
-        // idempotent — so the count may be 1 or 2, never 0.
+        // Biso 8246849249: the taken-over settle's own bound passes here (1 s on the real clock). It must never show
+        // a second time: the settle that took the gate over owns the raise, so the stored lock is raised exactly once.
+        Thread.sleep(1_300)
+        assertEquals("the taken-over settle showed nothing when its bound passed", 1, p.shown.get())
+        assertEquals("and the lock page is still the one page", LockActivity.MODE_LOCKED, p.page)
+
+        // The first answer, when it comes later, still lifts the shown lock. Both settles (the taken-over one and
+        // the one that took the gate over) hear the same answer and call the idempotent lift path, so the lift
+        // count is 1 or 2 — never 0.
         p.lock = null
         never.complete(Unit)
         awaitUntil { p.lifted.get() >= 1 }
         assertNull("the lifted lock leaves no page", p.page)
-        assertTrue("the stored lock was shown before the lift", p.shown.get() >= 1)
+        assertTrue("the lift path ran at most once per settle", p.lifted.get() in 1..2)
+        assertEquals("still shown exactly once", 1, p.shown.get())
     }
 
     @Test(timeout = 6_000)
@@ -743,6 +752,7 @@ class LockRebindSettleTest {
         assertTrue("one process-owned settle", settleFile.contains("object LockRebindProcessSettle"))
         assertTrue("both starts call it", settleFile.contains("fun onServiceStart(context: Context): Boolean") && settleFile.contains("fun onProcessStart(context: Context): Boolean"))
         assertTrue("once for the process and who owns the gate", settleFile.contains("ranThisProcess") && settleFile.contains("ownerService"))
+        assertTrue("a taken-over settle never shows: the new settle owns the raise", settleFile.contains("ownerToken") && settleFile.contains("if (ownerToken == token) showStoredLock()"))
         assertTrue("the coordinator takes a second service start over", settleFile.contains("SettleAction.TAKEOVER_NOW") && settleFile.contains("SettleAction.DEFER"))
         assertTrue("the process settle raises through the bound service or directly", settleFile.contains("AccessibilityMonitorService.raiseStoredLockNow()") && settleFile.contains("showDirect(app, stored)"))
         assertTrue("the process settle lifts a late-lifted lock the same way", settleFile.contains("AccessibilityMonitorService.dismissLateLiftedNow()"))

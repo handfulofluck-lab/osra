@@ -330,6 +330,13 @@ internal class LockRebindSettleCoordinator(
     @Volatile private var ownerService = false
 
     /**
+     * The token of the settle that owns the raise. A settle that was taken over never shows: when the old ask or
+     * its bound passes later, the settle that took the gate over has already shown (or will), so the stored lock
+     * is raised exactly once (Biso 8246849249 on the takeover row).
+     */
+    @Volatile private var ownerToken: String? = null
+
+    /**
      * A process start or a service start asks what to do with the stored manual lock (trigger [SettleTrigger]).
      * Returns [SettleAction.NORMAL] when the caller raises as today; any other action means the settle has taken
      * this raise (waiting, showing now, taking the gate over, or already running and about to raise at its bound).
@@ -352,6 +359,7 @@ internal class LockRebindSettleCoordinator(
         ranThisProcess = true
         ownerService = trigger == SettleTrigger.SERVICE_START
         val token = "$target#${seq.incrementAndGet()}"
+        ownerToken = token
         LockRebindSettleGate.begin(token, LockRebindSettlePolicy.WAIT_MS)
         val waitMs = if (action == SettleAction.START_WAIT) {
             rememberWaitStarted(now)
@@ -373,7 +381,7 @@ internal class LockRebindSettleCoordinator(
                     poll = poll,
                     showStoredLock = {
                         endGate(token)
-                        showStoredLock()
+                        if (ownerToken == token) showStoredLock()
                     },
                     liftStoredLock = {
                         endGate(token)
