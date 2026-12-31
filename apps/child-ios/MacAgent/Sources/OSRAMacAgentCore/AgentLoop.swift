@@ -238,6 +238,7 @@ extension AgentLoop.Dependencies {
             var report = MacCapabilityReport(filterStatus: status,
                                              childAccount: MacAgentState.childUser().map(ChildAccount.kind(ofUser:)),
                                              isMenuSilent: isSilent || hasFailed)
+            report.hasDayLimit = MacAgentState.hasDayLimit()
             report.update = await updater?.report()
             return report
         }
@@ -277,6 +278,7 @@ extension AgentLoop.Dependencies {
                 if !AgentIdentityStore.holdsPairingIds {
                     ShieldSet.clearAllStores()
                     MacAgentState.setAppLimits([])
+                    MacAgentState.setDayLimit(nil)
                 }
                 if let sos { Task { await sos.pairingChanged() } }
                 if let usage { Task { await usage.forgetUnlessAllowed() } }
@@ -345,6 +347,7 @@ public enum AgentRuntime {
         case .synced(let rules):
             MacAgentState.setRulesVersion(rules.effectiveRulesVersion)
             MacAgentState.setAppLimits(rules.appRules)
+            MacAgentState.setDayLimit(rules.screenTime)
             log("event=rules_synced version=\(rules.effectiveRulesVersion)")
             // Step (iii), #988: the content filter reads this file, not the server. A publish failure is logged
             // and survived — the daemon keeps the rules it has and the extension keeps the policy it read.
@@ -361,6 +364,7 @@ public enum AgentRuntime {
         case .consentWithdrawn:
             MacAgentState.setRulesVersion(nil)
             MacAgentState.setAppLimits([])
+            MacAgentState.setDayLimit(nil)
             // Step (iii), #988: the filter stops enforcing too. Leaving the last policy in place would keep
             // sinking domains after the family revoked consent.
             do {
