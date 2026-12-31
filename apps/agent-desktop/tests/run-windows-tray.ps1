@@ -421,7 +421,8 @@ try {
     & $probe $database 'ci-tray' 'example.org' 'example.com'
     if ($LASTEXITCODE -ne 0) { throw 'The rules were not written' }
     Copy-Item "$env:SystemRoot\System32\PING.EXE" "$other\OSRA.exe"
-    $stranger = Start-Process "$other\OSRA.exe" -ArgumentList '-n', '900', '127.0.0.1' -WindowStyle Hidden -PassThru
+    # A day long, so that it never ends by itself while this test runs. The end of the test stops it.
+    $stranger = Start-Process "$other\OSRA.exe" -ArgumentList '-n', '86400', '127.0.0.1' -WindowStyle Hidden -PassThru
 
     # The web filter test makes the folder itself before one of its installations, and Windows Installer never takes away a
     # folder that it has not made. A family's computer has no such folder, so this test starts without it too.
@@ -810,13 +811,15 @@ try {
     Start-SecondTray 'before the removal'
 
     # Mutants: leave CloseTray out; close it only for the person who removes OSRA; let Windows look for open files.
+    $alive = -not $stranger.HasExited
     Invoke-WithWindow @('/x', $msi) 'removal'
     Assert-Ok 'after the removal no tray runs for anybody' (@(Get-Trays).Count -eq 0)
     # Without the first question PowerShell looks for this name in all of Program Files, for minutes.
     $left = @(if (Test-Path $installDir) { Get-ChildItem $installDir -Recurse -Force | ForEach-Object Name })
     # Mutant: leave the pairing file behind.
     Assert-Ok "after the removal nothing is left, not even the folder ($($left -join ', '))" (-not (Test-Path $installDir))
-    Assert-Ok 'another program with the same name still runs' (-not $stranger.HasExited)
+    $could = if ($alive) { '' } else { " (couldn't be measured: it had ended before the removal)" }
+    Assert-Ok "another program with the same name still runs$could" ($alive -and -not $stranger.HasExited)
 }
 finally {
     [IO.File]::WriteAllBytes($hosts, $hostsBefore); tzutil.exe /s $zone
