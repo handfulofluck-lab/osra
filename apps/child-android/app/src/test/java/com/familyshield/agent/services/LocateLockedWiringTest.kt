@@ -165,7 +165,7 @@ class LocateLockedWiringTest {
         )
 
         val servicePoll = locationServiceSrc
-            .substringAfter("private suspend fun pollCommandsOnce()")
+            .substringAfter("internal suspend fun pollCommandsOnce()")
             .substringBefore("private suspend fun tamperChecksOnce()")
         val svcSyncIdx = servicePoll.indexOf("commandPoller.syncPushToken(")
         val svcDispatchIdx = servicePoll.indexOf("CommandBatchRunner.dispatchAll(")

@@ -610,7 +610,7 @@ class LocationService : Service() {
     }
 
     /** Drain pending device commands and dispatch them; non-cancellation errors are logged, never thrown. */
-    private suspend fun pollCommandsOnce() {
+    internal suspend fun pollCommandsOnce() {
         val deviceId = settings.deviceId() ?: return
         try {
             val response = commandPoller.fetchCommands(deviceId)
@@ -648,6 +648,15 @@ class LocationService : Service() {
                         },
                     )
                     uploadWhileAwake() // after the commands: a Lock never waits for a position
+                },
+                // #287 part (b): the answer's Lock decision, after the commands and through the same call the
+                // poller makes (Codex 8249694355: both actual callers go through one shared step).
+                applyLockDecision = {
+                    commandPoller.applyLockDecisionAnswer(
+                        deviceId,
+                        response.headers()[com.familyshield.agent.enforcement.LockDecisionApplier.HEADER],
+                        serverClock,
+                    )
                 },
                 hydrateMissingToken = {
                     commandPoller.hydrateMissingPushToken(deviceId, response.headers()[PushTokenUploadPolicy.PUSH_TOKEN_HEADER])

@@ -142,7 +142,7 @@ class CommandAckAndSosLoggingItem27Test {
             "CommandPoller must not wrap dispatchAndAck in runCatching",
             poller.substringAfter("pollOnce()").substringBefore("onPollAnswer(").contains("runCatching"),
         )
-        val locationPoll = location.substringAfter("private suspend fun pollCommandsOnce()")
+        val locationPoll = location.substringAfter("internal suspend fun pollCommandsOnce()")
             .substringBefore("private suspend fun tamperChecksOnce()")
         assertTrue(locationPoll.contains("CommandBatchRunner.dispatchAll("))
         assertTrue(locationPoll.contains("catch (e: CancellationException)"))

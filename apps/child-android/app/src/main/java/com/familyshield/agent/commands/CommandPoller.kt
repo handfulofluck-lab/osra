@@ -75,17 +75,6 @@ class CommandPoller @Inject constructor(
         // one place so both polls — this one and LocationService's — reach the same decision.
         if (onPollAnswer(response)) return
         if (!response.isSuccessful) throw retrofit2.HttpException(response)
-        // #287 part (b): the parent's current Lock decision for this pairing, carried on the answer. A missing or
-        // older one changes nothing; a newer `unlocked` lifts only the parent's manual Lock (never bedtime) through
-        // the #2610 lift path; `locked` never locks on its own. Applied before commands so a newer command wins.
-        runCatching {
-            com.familyshield.agent.enforcement.LockDecisionApplier.onPollAnswer(
-                context = context,
-                deviceId = deviceId,
-                headerValue = response.headers()[com.familyshield.agent.enforcement.LockDecisionApplier.HEADER],
-                liftManualLock = { dispatcher.liftManualLockForDecision() },
-            )
-        }.onFailure { Log.w(TAG, "lock decision answer not applied") }
         // Issue #319 + #1054 (Ahmed 8179950083): an already-stored token uploads right away;
         // missing-token hydration runs only after commands have been dispatched so a phone without
         // a push address never waits up to 5 s before running a Lock or SOS command.
@@ -100,10 +89,37 @@ class CommandPoller @Inject constructor(
                 }
                 dispatchAll(commands, serverClock)
             },
+            // #287 part (b): the parent's current Lock decision, after the answer's commands (Ahmed 8249529190
+            // point 1) and before optional hydration. A missing or older one changes nothing; a newer `unlocked`
+            // lifts only the parent's manual Lock through the #2610 lift path; `locked` never locks on its own.
+            applyLockDecision = {
+                applyLockDecisionAnswer(deviceId, response.headers()[com.familyshield.agent.enforcement.LockDecisionApplier.HEADER], serverClock)
+            },
             hydrateMissingToken = {
                 hydrateMissingPushToken(deviceId, response.headers()[PushTokenUploadPolicy.PUSH_TOKEN_HEADER])
             },
         )
+    }
+
+    /**
+     * #287 part (b): applies one successful answer's `X-Lock-Decision` to the phone — the one place both poll
+     * callers ([pollOnce] and `LocationService.pollCommandsOnce`) reach through [runPollAfterResponse]. The pairing
+     * that asked ([deviceId], noted before the request) is compared with the live one now; only the answer's own
+     * server time ([serverClock], the HTTP `Date`) is used to reject a number that lies far ahead.
+     */
+    suspend fun applyLockDecisionAnswer(deviceId: String, headerValue: String?, serverClock: ServerClock?) {
+        // Ahmed 8249529190 point 4: the pairing noted before the request is compared with the live one now.
+        val stillLive = settings.deviceId() == deviceId
+        runCatching {
+            com.familyshield.agent.enforcement.LockDecisionApplier.onPollAnswer(
+                context = context,
+                deviceId = deviceId,
+                headerValue = headerValue,
+                serverTimeMs = serverClock?.now()?.toEpochMilli(),
+                isLivePairing = { stillLive },
+                liftManualLock = { dispatcher.liftManualLockForDecision() },
+            )
+        }.onFailure { Log.w(TAG, "lock decision answer not applied") }
     }
 
     /**
@@ -235,15 +251,19 @@ internal suspend fun <T> pollWithUpdateChannel(
 /**
  * Issue #1054 (Ahmed 8179950083): shared post-response poll order for both [CommandPoller.pollOnce]
  * and `LocationService.pollCommandsOnce`. An already-stored push token uploads immediately, commands
- * run next without waiting for Firebase, and missing-token hydration runs last so a phone whose push
- * address never arrives never delays a Lock or SOS command.
+ * run next without waiting for Firebase, then the answer's Lock decision is applied (#287 part (b):
+ * the commands of an answer first, its field afterwards — Ahmed 8249529190 point 1), and
+ * missing-token hydration runs last so a phone whose push address never arrives never delays a Lock
+ * or SOS command.
  */
 internal suspend fun runPollAfterResponse(
     syncStoredToken: suspend () -> Unit,
     dispatchCommands: suspend () -> Unit,
+    applyLockDecision: suspend () -> Unit,
     hydrateMissingToken: suspend () -> Unit,
 ) {
     syncStoredToken()
     dispatchCommands()
+    applyLockDecision()
     hydrateMissingToken()
 }
