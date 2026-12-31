@@ -451,10 +451,6 @@ internal class LocalRulesServer : Closeable {
     @Volatile
     var silent: Boolean = false
 
-    /** When true, a pairing waits: the parent has tapped neither Allow nor Deny. */
-    @Volatile
-    var parentHasNotAnswered: Boolean = false
-
     val alertPostCount: AtomicInteger = AtomicInteger(0)
 
     /** Every SOS as it reaches the server, with the elapsed-realtime clock at its first line. */
@@ -525,7 +521,7 @@ internal class LocalRulesServer : Closeable {
                     }
                     val status = when {
                         refused != null -> "${refused.first} Test"
-                        claim || (poll && parentHasNotAnswered) -> "202 Accepted"
+                        claim -> "202 Accepted"
                         poll -> "201 Created"
                         else -> "200 OK"
                     }
