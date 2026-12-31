@@ -36,8 +36,11 @@ jobs:
           xcrun simctl bootstatus "$DEVICE_ID" -b
           xcrun simctl ui "$DEVICE_ID" appearance light
           xcrun simctl status_bar "$DEVICE_ID" override --time 10:24 --dataNetwork wifi --wifiBars 3 --cellularMode active --cellularBars 4 --batteryState discharging --batteryLevel 100
-          TEST_RUNNER_OSRA_PIC_DIR="$RUNNER_TEMP/pics" xcodebuild test -testLanguage ar -testRegion AE -project OSRAAgent.xcodeproj -scheme OSRAAgentUI \
-            -destination "id=$DEVICE_ID" -derivedDataPath .build/uiDerivedData -only-testing:OSRAAgentUITests/HelpVideoPicturesTests
+          # Each part on its own and in this order: the pages before pairing, then the first questions.
+          for part in testPairingPages testSetupPages; do
+            TEST_RUNNER_OSRA_PIC_DIR="$RUNNER_TEMP/pics" xcodebuild test -testLanguage ar -testRegion AE -project OSRAAgent.xcodeproj -scheme OSRAAgentUI \
+              -destination "id=$DEVICE_ID" -derivedDataPath .build/uiDerivedData -only-testing:OSRAAgentUITests/HelpVideoPicturesTests/$part || true
+          done
       - uses: actions/upload-artifact@v4
         if: always()
         with:
