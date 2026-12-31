@@ -667,11 +667,11 @@ class UsageReporter @Inject constructor(
      * ADR-0098: the same report, sent also when nothing changed since the last one. The server leaves Device admin out for
      * 10 minutes while a parent sets the battery, and looks at it again only when a report arrives. False means: try again.
      */
-    suspend fun reportCapabilities(): Boolean {
+    suspend fun reportCapabilities(waitAfterStart: Boolean = true): Boolean {
         if (!settings.isSignAndUploadAllowed()) return true
         val deviceId = settings.deviceId() ?: return true
         if (consent.isPaused()) return true
-        return postCapabilities(deviceId, capabilities.report() ?: return true)
+        return postCapabilities(deviceId, capabilities.report(waitAfterStart) ?: return true)
     }
 
     private suspend fun postCapabilities(deviceId: String, report: Map<String, Any?>): Boolean {
