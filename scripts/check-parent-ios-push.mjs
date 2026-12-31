@@ -2,6 +2,7 @@
 // #558: the parent iPhone app only receives push when ALL of these hold. Each one has been missing before
 // (the 16 Nov 2026 device check found build 8 with no aps-environment at all), so CI checks them statically.
 //   1. apps/parent-app/ios/Runner/Runner.entitlements declares aps-environment (development|production).
+//      It also declares the time-sensitive key: without it iOS treats an SOS during a Focus like any other alert.
 //   2. Every Runner build configuration (Debug, Release, Profile) points CODE_SIGN_ENTITLEMENTS at that file.
 //      Without it Xcode signs the app with no push entitlement and iOS never issues an APNs token.
 //   3. The Runner target runs the "Copy Firebase config (optional)" phase, which puts GoogleService-Info.plist
@@ -24,6 +25,9 @@ if (!existsSync(entPath)) {
   const m = ent.match(/<key>aps-environment<\/key>\s*<string>([^<]*)<\/string>/);
   if (!m) failures.push("Runner.entitlements has no aps-environment key");
   else if (!["development", "production"].includes(m[1])) failures.push(`Runner.entitlements aps-environment is "${m[1]}"`);
+  if (!/<key>com\.apple\.developer\.usernotifications\.time-sensitive<\/key>\s*<true\/>/.test(ent)) {
+    failures.push("Runner.entitlements has no time-sensitive key, so a Focus can hold an SOS back");
+  }
 }
 
 const pbx = readFileSync(join(ios, "Runner.xcodeproj/project.pbxproj"), "utf8");
@@ -55,4 +59,4 @@ if (failures.length) {
   for (const f of failures) console.error(`::error::#558 parent iOS push: ${f}`);
   process.exit(1);
 }
-console.log(`parent iOS push wiring OK: aps-environment set, CODE_SIGN_ENTITLEMENTS on ${configs.length} Runner configs, Firebase config copy phase present, plist gitignored`);
+console.log(`parent iOS push wiring OK: aps-environment and time-sensitive set, CODE_SIGN_ENTITLEMENTS on ${configs.length} Runner configs, Firebase config copy phase present, plist gitignored`);
