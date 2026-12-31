@@ -89,6 +89,9 @@ final class UpdaterTests: XCTestCase {
         let time = ISO8601DateFormatter()
         XCTAssertNil(refusal(json(["releasedAt": time.string(from: clock + UpdateManifest.clockGap)])))
         XCTAssertEqual(refusal(json(["releasedAt": time.string(from: clock + UpdateManifest.clockGap + 1)])), .badManifest)
+        // Mutant: a release after its own end.
+        XCTAssertEqual(refusal(json(["releasedAt": time.string(from: clock + 3600), "expiresAt": time.string(from: clock + 1800)])),
+                       .badManifest)
     }
 
     // Mutant: comparing how the address begins, or only its host.
@@ -113,6 +116,7 @@ final class UpdaterTests: XCTestCase {
         memory.failed(.wrongFile, now: clock)
         XCTAssertNoThrow(try memory.take(first, now: clock + 60))
         XCTAssertEqual(memory.tries, 2)
+        XCTAssertFalse(UpdatePolicy.mayTry(memory, now: clock + 60))
         XCTAssertEqual(memory.firstSeen, clock)
 
         var repaired = first
@@ -120,6 +124,8 @@ final class UpdaterTests: XCTestCase {
         try memory.take(repaired, now: clock + 120)
         XCTAssertEqual(memory.tries, 0)
         XCTAssertEqual(memory.firstSeen, clock)
+        // Mutant: a repaired file that waits a day for the broken one.
+        XCTAssertTrue(UpdatePolicy.mayTry(memory, now: clock + 120))
         XCTAssertThrowsError(try memory.take(first, now: clock + 180))
         var older = repaired
         older.build = 1
@@ -356,6 +362,33 @@ final class UpdaterTests: XCTestCase {
         XCTAssertEqual(folder.loadMemory().last, UpdateReport(at: clock, result: .installed, build: 2))
     }
 
+    // Mutant: an entry struck out only in memory, so the job and the next start still find it on disk.
+    func testADiskThatRefusesOnceIsAskedAgain() async throws {
+        var memory = UpdateMemory()
+        memory.installing = UpdateMemory.Installing(build: 2, sha256: "a", startedAt: clock)
+        try folder.prepare()
+        try folder.save(memory)
+        let mac = FakeMac()
+        let updater = makeUpdater(mac, build: 2)
+        // A folder in the file's place can't be written over.
+        let file = folder.url.appendingPathComponent("memory.json")
+        try FileManager.default.removeItem(at: file)
+        try FileManager.default.createDirectory(at: file.appendingPathComponent("x"), withIntermediateDirectories: true)
+        await updater.started()
+        clock += UpdatePolicy.longestInstall
+        await updater.look()
+        var report = await updater.report()
+        // Mutant: the version that runs reported as one that was cut off.
+        XCTAssertNil(report)
+        XCTAssertEqual(mac.calls, [])
+        try FileManager.default.removeItem(at: file)
+        await updater.look()
+        report = await updater.report()
+        XCTAssertEqual(report?.result, .installed)
+        XCTAssertNotNil(folder.loadMemory().last)
+        XCTAssertNil(folder.loadMemory().installing)
+    }
+
     // Mutant: waiting for ever for a job that a power cut has ended.
     func testAnInstallThatWasCutOffIsTriedAgain() async throws {
         var memory = UpdateMemory()
@@ -438,6 +471,67 @@ final class UpdaterTests: XCTestCase {
         code = await job.install()
         XCTAssertEqual(code, AgentCLI.Exit.failed)
         XCTAssertEqual(folder.loadResult()?.problem, .wrongFile)
+
+        // Mutant: a link followed because the file behind it has the right hash.
+        let elsewhere = folder.url.appendingPathComponent("elsewhere")
+        try Data("hello".utf8).write(to: elsewhere)
+        memory.installing?.sha256 = Data(SHA256.hash(data: Data("hello".utf8))).hex
+        try folder.save(memory)
+        try FileManager.default.createSymbolicLink(at: folder.package, withDestinationURL: elsewhere)
+        XCTAssertTrue(UpdateDownload.isWhole(folder.package, sha256: memory.installing!.sha256))
+        code = await job.install()
+        XCTAssertEqual(code, AgentCLI.Exit.failed)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: elsewhere.path))
+    }
+
+    // MARK: - The download
+
+    /// Sends pieces of 16 KiB until it is stopped.
+    private final class Pieces: URLProtocol {
+        static let size = 16 * 1024
+        static var most = 0
+        static var sent = 0
+        static var status = 200
+        private let lock = NSLock()
+        private var isStopped = false
+
+        override class func canInit(with request: URLRequest) -> Bool { true }
+        override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+        override func stopLoading() { lock.withLock { isStopped = true } }
+
+        override func startLoading() {
+            let answer = HTTPURLResponse(url: request.url!, statusCode: Self.status, httpVersion: nil, headerFields: nil)!
+            client?.urlProtocol(self, didReceive: answer, cacheStoragePolicy: .notAllowed)
+            Thread.detachNewThread { [self] in
+                for number in 0..<Self.most {
+                    if lock.withLock({ isStopped }) { return }
+                    client?.urlProtocol(self, didLoad: Data(count: Self.size))
+                    Self.sent = number + 1
+                    Thread.sleep(forTimeInterval: 0.005)
+                }
+                client?.urlProtocolDidFinishLoading(self)
+            }
+        }
+    }
+
+    private func fetch(pieces: Int, status: Int = 200) async -> Data? {
+        Pieces.most = pieces
+        Pieces.sent = 0
+        Pieces.status = status
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.protocolClasses = [Pieces.self]
+        return await UpdateDownload.small(channel.manifestURL, configuration: configuration)
+    }
+
+    // Mutant: the whole answer taken into memory first and measured afterwards.
+    func testAnAnswerThatDoesNotEndIsCutOff() async {
+        let whole = await fetch(pieces: 4)
+        XCTAssertEqual(whole?.count, UpdateDownload.mostSmall)
+        let tooMuch = await fetch(pieces: 400)
+        XCTAssertNil(tooMuch)
+        XCTAssertLessThan(Pieces.sent, 400)
+        let missing = await fetch(pieces: 1, status: 404)
+        XCTAssertNil(missing)
     }
 
     // Mutant: a link in place of the folder followed to where a child can write.

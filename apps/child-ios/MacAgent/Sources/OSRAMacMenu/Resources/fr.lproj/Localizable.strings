@@ -47,3 +47,4 @@
 "pair_parent_error_denied" = "Cet ordinateur a été refusé dans l’application OSRA. S’il s’agit d’une erreur, créez un nouveau code et réessayez.";
 "pair_parent_error_expired" = "Le code a expiré avant que vous n’appuyiez sur « Autoriser ». Créez-en un nouveau dans l’application OSRA.";
 "pair_parent_error_consent" = "Donnez d’abord votre consentement dans l’application OSRA. Vous pourrez ensuite associer cet ordinateur.";
+"pair_paired_next" = "Ouvrez l’app OSRA sur votre téléphone pour définir les règles de cet ordinateur.";
