@@ -1,0 +1,22 @@
+name: Status proof, never merge
+
+# Throwaway for osra#2641. Writes a RED commit status `full-tests` on its own commit, so that somebody can read whether
+# main's protection counts a status from GitHub Actions. It can't write anything else and never writes a green one.
+on:
+  push:
+    branches: [claude/full-tests-status-proof]
+
+permissions:
+  statuses: write
+
+jobs:
+  red:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: >-
+          gh api -X POST "repos/$GITHUB_REPOSITORY/statuses/$GITHUB_SHA"
+          -f state=failure -f context=full-tests -f description="proof for osra#2641, always red"
+          --jq '{state, context, creator: .creator.login}'
