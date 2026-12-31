@@ -510,11 +510,6 @@ class PairingActivity : ComponentActivity() {
         row.grant == OnboardingPolicy.Grant.LOCATION && !row.granted &&
             grants.isGranted(row.grant) && hasOnlyApproximateLocation()
 
-    /** #1636: the parent can confirm the battery step now. Until then its row opens the phone's own page, as before. */
-    private fun waitsForBatteryConfirmation(row: OnboardingPolicy.Row): Boolean =
-        row.grant == OnboardingPolicy.Grant.BATTERY && !row.granted &&
-            MiuiAutostartPolicy.evaluateForDevice(this).shouldOfferConfirmation
-
     private fun currentOnboardingRows(): List<OnboardingPolicy.Row> {
         val rows = OnboardingPolicy.rows(
             BuildConfig.CAPTURE_NOTIFICATIONS,
@@ -2093,8 +2088,8 @@ class PairingActivity : ComponentActivity() {
                     // Only the step has "Keep approximate location" and the parent's battery confirmation on Xiaomi
                     // (#1636), so the list leads there.
                     onGrant = {
-                        if (precise || waitsForBatteryConfirmation(row)) showPermissionStep(rows, row, firstRun)
-                        else requestGrant(g)
+                        val opensStep = MiuiAutostartPolicy.listRowOpensStep(row, precise) { MiuiAutostartPolicy.evaluateForDevice(this) }
+                        if (opensStep) showPermissionStep(rows, row, firstRun) else requestGrant(g)
                     },
                 )
             },
