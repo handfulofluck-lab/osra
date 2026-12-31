@@ -20,8 +20,9 @@ import { statusReaderFromEnv } from "../routes/billingApple.js";
  *
  * Refunds that still wait for Google's answer are asked about first, inside the same hourly number (osra-security#230).
  *
- * Asking is off unless `PLAY_RECHECK_ENABLED=true` or `APPLE_RECHECK_ENABLED=true`, each for its own store. The numbers
- * below are limits and need Karim's approval first.
+ * Asking is off unless `PLAY_RECHECK_ENABLED=true` or `APPLE_RECHECK_ENABLED=true`, each for its own store, and Karim
+ * has to agree before either goes on. Karim agreed to the hourly number, 100 for both stores together, on 30 Dec 2026
+ * (osra#617). Changing a number here needs a new agreement.
  */
 const HOUR_MS = 3_600_000;
 const DAY_MS = 24 * HOUR_MS;
