@@ -56,6 +56,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -66,6 +67,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDirection
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -77,6 +80,12 @@ import com.familyshield.agent.ui.theme.OsraTokens
 
 /** The amount already picked when the Requests tab opens. */
 private const val DEFAULT_REQUEST_MINUTES = 15
+
+/** From this text scale on, tiles stand below each other and SOS stays above the tabs. */
+private const val LARGE_TEXT_SCALE = 1.5f
+
+/** The sign in front of a button's words. */
+private val BUTTON_ICON_SIZE = 20.dp
 
 /** The largest text scale the bottom tab labels follow. */
 private const val MAX_TAB_LABEL_SCALE = 1.3f
@@ -146,6 +155,8 @@ data class ChildHomeCopy(
     val myActivitySubtitle: String,
     val openLabel: String,
     val sendSosLabel: String,
+    /** The part of [sendSosLabel] that may be shortened when the button stands above the tabs. */
+    val sendSosName: String,
     val tabTodayLabel: String,
     val tabRequestsLabel: String,
     val tabMessagesLabel: String,
@@ -157,6 +168,8 @@ data class ChildHomeCopy(
     val requestSendLabel: String,
     val requestSendingLabel: String,
     val requestWaitingLabel: String,
+    /** Under the third step of the request until the answer brings its own words. */
+    val requestAnswerLabel: String = "",
     val requestsDisabledLine: String,
     val requestFailedLine: String = "",
     val messagesHeaderTitle: String,
@@ -212,6 +225,7 @@ fun ChildHomeScreen(
     val radii = OsraTheme.LocalOsraRadii.current
     val spaces = OsraTokens.spaces
     val fontScale = LocalDensity.current.fontScale
+    val sosStaysInView = fontScale >= LARGE_TEXT_SCALE
 
     var activeTab by remember { mutableStateOf(ChildHomeTab.TODAY) }
     var showTransparencyDialog by remember { mutableStateOf(false) }
@@ -254,7 +268,7 @@ fun ChildHomeScreen(
                     .weight(1f)
                     .fillMaxWidth(),
             ) {
-                val compact = maxWidth < 360.dp || fontScale >= 1.5f
+                val compact = maxWidth < 360.dp || fontScale >= LARGE_TEXT_SCALE
                 Column(
                     modifier = Modifier
                         .fillMaxSize()
@@ -275,6 +289,7 @@ fun ChildHomeScreen(
                             onOpenTransparency = { showTransparencyDialog = true },
                             onOpenActivity = { showActivityDialog = true },
                             onSendSos = onSendSos,
+                            showSos = !sosStaysInView,
                             onOpenParentSettings = onOpenDeviceSetup,
                             onFinishSetup = onFinishSetup,
                             onInstallUpdate = onInstallUpdate,
@@ -298,6 +313,13 @@ fun ChildHomeScreen(
                             cardBorder = cardBorder,
                         )
                     }
+                }
+            }
+
+            // With large text the page is several screens long, so SOS leaves the page and stays above the tabs.
+            if (sosStaysInView && activeTab == ChildHomeTab.TODAY) {
+                Column(modifier = Modifier.padding(horizontal = spaces.lg, vertical = spaces.sm)) {
+                    PinnedSosRow(label = copy.sendSosLabel, name = copy.sendSosName, shape = controlShape, onClick = onSendSos)
                 }
             }
 
@@ -433,26 +455,7 @@ fun ChildHomeScreen(
                             color = palette.muted,
                         )
                     } else {
-                        copy.activityItems.forEach { item ->
-                            Row(
-                                // TalkBack reads an app together with its time.
-                                modifier = Modifier.fillMaxWidth().semantics(mergeDescendants = true) {},
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                Text(
-                                    text = item.appName,
-                                    modifier = Modifier.weight(1f).padding(end = spaces.sm),
-                                    style = MaterialTheme.typography.bodyMedium.copy(textDirection = TextDirection.Unspecified),
-                                    color = palette.ink,
-                                )
-                                Text(
-                                    text = item.durationText,
-                                    style = MaterialTheme.typography.bodySmall.copy(textDirection = TextDirection.Unspecified),
-                                    color = palette.muted,
-                                )
-                            }
-                        }
+                        copy.activityItems.forEach { item -> ActivityRow(item, stacked = fontScale >= LARGE_TEXT_SCALE) }
                     }
                 }
             },
@@ -482,6 +485,7 @@ private fun TodayTabContent(
     onOpenTransparency: () -> Unit,
     onOpenActivity: () -> Unit,
     onSendSos: () -> Unit,
+    showSos: Boolean,
     onOpenParentSettings: () -> Unit = {},
     onFinishSetup: () -> Unit = {},
     onInstallUpdate: () -> Unit = {},
@@ -732,6 +736,9 @@ private fun TodayTabContent(
                 ) {
                     Text(
                         text = copy.latestSectionLabel,
+                        modifier = Modifier.weight(1f),
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
                         style = MaterialTheme.typography.labelMedium.copy(
                             fontWeight = FontWeight.SemiBold,
                             textDirection = TextDirection.Unspecified,
@@ -742,7 +749,7 @@ private fun TodayTabContent(
                         onClick = onSeeAllMessages,
                         modifier = Modifier.heightIn(min = 48.dp),
                     ) {
-                        Text(text = copy.seeAllLabel, color = palette.primary)
+                        Text(text = copy.seeAllLabel, color = palette.primary, maxLines = 1, softWrap = false)
                     }
                 }
                 Text(
@@ -784,26 +791,7 @@ private fun TodayTabContent(
         },
     )
 
-    // Calm SOS row (Build Condition 5 / F5, Karim 26 Nov 10:27 — NEVER a red button).
-    OutlinedButton(
-        onClick = onSendSos,
-        modifier = Modifier
-            .fillMaxWidth()
-            .heightIn(min = 48.dp),
-        shape = controlShape,
-        border = BorderStroke(1.dp, palette.border),
-        colors = ButtonDefaults.outlinedButtonColors(
-            containerColor = palette.card,
-            contentColor = palette.ink,
-        ),
-    ) {
-        ButtonIcon(R.drawable.ic_kids_sos_help_24)
-        Text(
-            text = copy.sendSosLabel,
-            style = MaterialTheme.typography.labelLarge.copy(textDirection = TextDirection.Unspecified),
-            textAlign = TextAlign.Center,
-        )
-    }
+    if (showSos) SosRow(label = copy.sendSosLabel, shape = controlShape, onClick = onSendSos)
 
     // #1304 (Ahmed, 28 Nov): the parent needs a place to find "Remove protection". It is the last row on the page
     // because it is not for the child; it opens device setup, which asks for the parent PIN first.
@@ -833,6 +821,59 @@ private fun TodayTabContent(
             }
             KidsIcon(R.drawable.ic_kids_chevron_24, tint = palette.muted, size = 20.dp)
         }
+    }
+}
+
+/**
+ * SOS above the tabs takes two lines, so the page keeps its room; more only where the words without the name need more.
+ * Only the name is shortened, never "SOS".
+ */
+@Composable
+private fun PinnedSosRow(label: String, name: String, shape: RoundedCornerShape, onClick: () -> Unit) {
+    BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+        val style = sosLabelStyle()
+        val density = LocalDensity.current
+        val measurer = rememberTextMeasurer()
+        val direction = LocalLayoutDirection.current
+        val padding = ButtonDefaults.ContentPadding
+        val room = maxWidth - padding.calculateLeftPadding(direction) - padding.calculateRightPadding(direction) -
+            BUTTON_ICON_SIZE - OsraTokens.spaces.sm
+        val shown = remember(label, name, room, density, style, measurer) {
+            val limits = Constraints(maxWidth = with(density) { room.roundToPx() }.coerceAtLeast(0))
+            ChildHomePolicy.sosLabelInFewestLines(label, name) {
+                measurer.measure(AnnotatedString(it), style = style, constraints = limits).lineCount
+            }
+        }
+        SosRow(label = shown, spokenLabel = label, shape = shape, onClick = onClick)
+    }
+}
+
+@Composable
+private fun sosLabelStyle() = MaterialTheme.typography.labelLarge.copy(textDirection = TextDirection.Unspecified)
+
+/** Calm SOS row (Build Condition 5 / F5, Karim 26 Nov 10:27 — NEVER a red button). */
+@Composable
+private fun SosRow(label: String, shape: RoundedCornerShape, onClick: () -> Unit, spokenLabel: String = label) {
+    val palette = OsraTheme.LocalOsraPalette.current
+    OutlinedButton(
+        onClick = onClick,
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = 48.dp),
+        shape = shape,
+        border = BorderStroke(1.dp, palette.border),
+        colors = ButtonDefaults.outlinedButtonColors(
+            containerColor = palette.card,
+            contentColor = palette.ink,
+        ),
+    ) {
+        ButtonIcon(R.drawable.ic_kids_sos_help_24)
+        Text(
+            text = label,
+            modifier = if (spokenLabel == label) Modifier else Modifier.semantics { contentDescription = spokenLabel },
+            style = sosLabelStyle(),
+            textAlign = TextAlign.Center,
+        )
     }
 }
 
@@ -867,7 +908,7 @@ private fun RequestsTabContent(
             sentLabel = if (timeAnswer != null) answeredSentLine else copy.pendingSentLine,
             waitingLabel = copy.requestWaitingLabel,
             answered = timeAnswer != null,
-            answerLabel = timeAnswer?.amountLabel,
+            answerLabel = timeAnswer?.amountLabel ?: copy.requestAnswerLabel,
             compact = compact,
             shape = cardShape,
             border = cardBorder,
@@ -1216,7 +1257,7 @@ private fun KidsIcon(iconRes: Int, tint: Color, size: Dp = 24.dp) {
 /** The picture in front of a button's words, in the button's own colour. */
 @Composable
 private fun ButtonIcon(iconRes: Int) {
-    KidsIcon(iconRes, tint = LocalContentColor.current, size = 20.dp)
+    KidsIcon(iconRes, tint = LocalContentColor.current, size = BUTTON_ICON_SIZE)
     Spacer(modifier = Modifier.width(OsraTokens.spaces.sm))
 }
 
@@ -1327,6 +1368,44 @@ private fun PictureTile(
     }
 }
 
+/** An app and its time. With large text the time goes below, or it leaves too little width for "YouTube". */
+@Composable
+private fun ActivityRow(item: ChildActivityItemUi, stacked: Boolean) {
+    val palette = OsraTheme.LocalOsraPalette.current
+    val name: @Composable (Modifier) -> Unit = { modifier ->
+        Text(
+            text = item.appName,
+            modifier = modifier,
+            style = MaterialTheme.typography.bodyMedium.copy(textDirection = TextDirection.Unspecified),
+            color = palette.ink,
+        )
+    }
+    val time: @Composable () -> Unit = {
+        Text(
+            text = item.durationText,
+            style = MaterialTheme.typography.bodySmall.copy(textDirection = TextDirection.Unspecified),
+            color = palette.muted,
+        )
+    }
+    // TalkBack reads an app together with its time.
+    val together = Modifier.fillMaxWidth().semantics(mergeDescendants = true) {}
+    if (stacked) {
+        Column(modifier = together) {
+            name(Modifier.fillMaxWidth())
+            time()
+        }
+    } else {
+        Row(
+            modifier = together,
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            name(Modifier.weight(1f).padding(end = OsraTokens.spaces.sm))
+            time()
+        }
+    }
+}
+
 /** Sent, waiting, answer: where the child's request is now. */
 @Composable
 private fun RequestStepsCard(
@@ -1405,7 +1484,7 @@ private fun RequestStep(iconRes: Int, label: String?, reached: Boolean, compact:
             Text(
                 text = label,
                 style = MaterialTheme.typography.bodySmall.copy(textDirection = TextDirection.Unspecified),
-                color = palette.ink,
+                color = if (reached) palette.ink else palette.muted,
                 textAlign = if (compact) TextAlign.Start else TextAlign.Center,
             )
         }
