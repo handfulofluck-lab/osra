@@ -11,6 +11,7 @@ import android.service.notification.NotificationListenerService.Ranking
 import android.service.notification.NotificationListenerService.RankingMap
 import android.service.notification.StatusBarNotification
 import android.telecom.TelecomManager
+import com.familyshield.agent.comms.CallTextListPolicy
 import com.familyshield.agent.comms.CommsLogger
 import com.familyshield.agent.data.ConsentState
 import com.familyshield.agent.data.RuleRepository
@@ -19,7 +20,6 @@ import com.familyshield.agent.enforcement.EssentialPackages
 import com.familyshield.agent.enforcement.IncomingRingWindow
 import com.familyshield.agent.social.MonitoredApps
 import com.familyshield.agent.social.NotificationCapturePolicy
-import com.familyshield.agent.social.ScanQueuePolicy
 import com.familyshield.agent.social.SocialScanQueue
 import com.familyshield.agent.social.Direction
 import com.familyshield.agent.social.TestChatCaptureGate
@@ -60,7 +60,7 @@ class NotificationCaptureService : NotificationListenerService() {
     /** Issue #1035: the parent's per-app monitoring switch, read at capture time like the Accessibility path. */
     @Inject lateinit var rules: RuleRepository
 
-    private val tracker = WhatsAppCallTracker()
+    private var tracker = WhatsAppCallTracker()
 
     /**
      * Issue #1027: which lines of each notification have already been scanned. A WhatsApp burst updates one
@@ -148,31 +148,25 @@ class NotificationCaptureService : NotificationListenerService() {
         ) { appKey, contact ->
             TestChatCaptureGate.allows(this, appKey, contact)
         }
-        captures.forEach { capture ->
-            queue.recordContextLine(
-                appKey = capture.appKey,
-                appPackage = sbn.packageName.orEmpty(),
-                sourceIdentity = "notification:${capture.key}",
-                verifiedChatKey = null,
-                direction = capture.direction,
-                occurrenceId = NotificationCapturePolicy.occurrenceIdOf(capture),
-                redactedText = TextRedaction.redact(capture.text),
-                consentPaused = consentState.isPaused(),
-                userId = capture.userId,
-            )
-            queue.enqueue(
-                app = capture.appKey,
-                contact = capture.contact,
-                text = capture.text,
-                nowMs = if (capture.postedAtMs > 0L) capture.postedAtMs else System.currentTimeMillis(),
-                source = ScanQueuePolicy.SOURCE_NOTIFICATION,
-                occurrenceId = NotificationCapturePolicy.occurrenceIdOf(capture),
-                contactUncertain = true,
-                userId = capture.userId,
-                direction = capture.direction,
-                admittedAtMs = System.currentTimeMillis(),
-            )
-        }
+        if (captures.isEmpty()) return
+        queue.enqueueNotification(
+            captures.map { capture ->
+                SocialScanQueue.NotificationLine(
+                    app = capture.appKey,
+                    appPackage = sbn.packageName.orEmpty(),
+                    contact = capture.contact,
+                    text = capture.text,
+                    redactedText = TextRedaction.redact(capture.text),
+                    atMs = if (capture.postedAtMs > 0L) capture.postedAtMs else System.currentTimeMillis(),
+                    occurrenceId = NotificationCapturePolicy.occurrenceIdOf(capture),
+                    sourceIdentity = "notification:${capture.key}",
+                    continuesTracked = capture.continuesTracked,
+                    userId = capture.userId,
+                    direction = capture.direction,
+                )
+            },
+            isConsentPaused = consentState::isPaused,
+        )
     }
 
     /**
@@ -183,6 +177,7 @@ class NotificationCaptureService : NotificationListenerService() {
      */
     private fun trackWhatsAppCall(sbn: StatusBarNotification, rankingMap: RankingMap?, removed: Boolean) {
         if (MonitoredApps.appKeyFor(sbn.packageName.orEmpty()) != WHATSAPP_KEY) return
+        if (!callListOn()) return
         val now = System.currentTimeMillis()
         val snapshot = whatsAppSnapshotOf(sbn, rankingMap)
         if (!removed && !TestChatCaptureGate.allows(this, WHATSAPP_KEY, snapshot.title)) return
@@ -190,6 +185,13 @@ class NotificationCaptureService : NotificationListenerService() {
         rows.filter { TestChatCaptureGate.allows(this, WHATSAPP_KEY, it.contact) }
             .forEach { comms.recordCall(it, now) }
         scheduleSettle()
+    }
+
+    /** #1372: these calls are read for the parent's list only. While it is off, a call that was being followed is forgotten. */
+    private fun callListOn(): Boolean {
+        if (rules.socialMonitoringEnabled(CallTextListPolicy.KEY)) return true
+        tracker = WhatsAppCallTracker()
+        return false
     }
 
     private fun scheduleSettle() {
@@ -200,7 +202,7 @@ class NotificationCaptureService : NotificationListenerService() {
 
     private fun settle() {
         val now = System.currentTimeMillis()
-        if (consentState.isPaused()) return
+        if (consentState.isPaused() || !callListOn()) return
         tracker.settle(now)
             .filter { TestChatCaptureGate.allows(this, WHATSAPP_KEY, it.contact) }
             .forEach { comms.recordCall(it, now) }

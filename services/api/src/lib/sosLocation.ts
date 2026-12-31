@@ -2,6 +2,7 @@ import type { Prisma } from "@prisma/client";
 import { prisma } from "../db.js";
 import { publishFamilyEvent } from "../realtime/gateway.js";
 import { ALERT_LOCATION_KEYS, readAlertLocation } from "./alertLocation.js";
+import { readSosPressed } from "./sosDelivery.js";
 
 /**
  * Keeps the place on an open SOS current (#2027).
@@ -38,11 +39,13 @@ export function withFresherLocation(
   if (pingMs > now.getTime() + MAX_CLOCK_SKEW_MS || pingMs < sosMs - MAX_BEFORE_SOS_MS) return null;
 
   const stored = readAlertLocation(alert.metadata, now.getTime());
+  // The phone measured the age at the press. Counted from a late arrival, an old place would look newer than it is.
+  const pressedAt = readSosPressed(alert.metadata).at;
+  const storedMs =
+    stored?.takenAt?.getTime() ??
+    (stored?.ageSeconds !== undefined && pressedAt !== null ? Date.parse(pressedAt) - stored.ageSeconds * 1000 : null);
   // A place without a known time may be of any age, so any dated position is better.
-  if (stored && (stored.takenAt || stored.ageSeconds !== undefined)) {
-    const storedMs = stored.takenAt?.getTime() ?? sosMs - (stored.ageSeconds ?? 0) * 1000;
-    if (pingMs <= storedMs) return null;
-  }
+  if (storedMs !== null && pingMs <= storedMs) return null;
 
   const base: Record<string, unknown> =
     typeof alert.metadata === "object" && alert.metadata !== null && !Array.isArray(alert.metadata)
@@ -59,12 +62,26 @@ export function withFresherLocation(
   };
 }
 
-/** Never throws: the ping is already stored, and an SOS problem must not make the phone send it again. */
+/**
+ * The newest of [pings] that isn't ahead of the clock. A phone may correct its clock between two fixes of one upload,
+ * and the one from before must not stand in the way of a good one.
+ */
+export function newestUsablePing(pings: readonly SosPing[], now: Date): SosPing | null {
+  const usable = pings.filter((ping) => ping.timestamp.getTime() <= now.getTime() + MAX_CLOCK_SKEW_MS);
+  return usable.reduce<SosPing | null>((newest, ping) => (newest && newest.timestamp >= ping.timestamp ? newest : ping), null);
+}
+
+/**
+ * [pings] is one upload, in any order, without what an ended consent period covers. Never throws: an SOS problem must
+ * not make the phone send the upload again.
+ */
 export async function refreshOpenSosLocation(
   who: { familyId: string; childId: string; deviceId: string },
-  ping: SosPing,
+  pings: readonly SosPing[],
   now: Date = new Date(),
 ): Promise<void> {
+  const ping = newestUsablePing(pings, now);
+  if (!ping) return;
   const open = {
     childId: who.childId,
     // Only the phone the SOS came from: a tablet left at home must not move the place.

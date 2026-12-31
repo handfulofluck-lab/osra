@@ -260,7 +260,7 @@ export async function readReplayPlan(store: RestoreRecordStore, lostAt: Date): P
 
 /**
  * Works without looking at the record, because nobody knows which of these were used after the backup: links by mail and
- * by message, invitations, pairings and resets that were under way. Whoever still needs one asks for a new one.
+ * by message, invitations, pairings, resets and family deletions that were under way. Whoever still needs one asks for a new one.
  */
 async function endLinksAndCodes(now: Date): Promise<void> {
   await prisma.accountDeletionToken.deleteMany();
@@ -268,6 +268,11 @@ async function endLinksAndCodes(now: Date): Promise<void> {
   await prisma.phoneVerificationChallenge.updateMany({ where: { usedAt: null, invalidatedAt: null }, data: { invalidatedAt: now } });
   await prisma.mfaResetRequest.updateMany({ where: { state: { in: [...OPEN_RESET_STATES] } }, data: { state: "expired", outcomeAt: now, codeHash: null } });
   await prisma.familyInvite.updateMany({ where: { status: "pending" }, data: { status: "revoked" } });
+  // #2400: a parent may have stopped the deletion of the family since the backup, and it can't be undone. The parents get
+  // the email that it was stopped, and whoever still wants it asks again.
+  await prisma.familyDeletionRequest.updateMany({ where: { state: { in: ["waiting", "deleting"] } }, data: { state: "ended", outcomeAt: now } });
+  // Who left since is done again above, but the day isn't in the record. So it is now.
+  await prisma.family.updateMany({ data: { membersChangedAt: now } });
 }
 
 /** A Lock, Unlock, Ring or PIN from before the restore is never sent again. The phone reports what holds, and a parent presses again. */
@@ -294,6 +299,17 @@ async function markSentMessages(lostAt: Date): Promise<void> {
     data: families.flatMap(({ id, timezone }) => digestsDueAt(lostAt, timezone || "UTC", digestHour())
       .map((kind) => ({ familyId: id, kind, period: digestPeriod(kind, localParts(lostAt, timezone || "UTC")) }))),
     skipDuplicates: true,
+  });
+}
+
+/**
+ * A plan that the store ended or refunded after the backup runs again, and a store doesn't repeat a notice we confirmed. So every
+ * running plan is due now, also a yearly one and one that doesn't renew. The hourly re-check (#815) asks, once it is switched on.
+ */
+async function askStoresAgain(now: Date): Promise<void> {
+  await prisma.familyPurchase.updateMany({
+    where: { source: { in: ["google_play", "app_store"] }, status: { in: ["active", "grace", "on_hold", "paused"] } },
+    data: { nextCheckAt: now },
   });
 }
 
@@ -370,6 +386,7 @@ export async function replayRestoreRecord(store: RestoreRecordStore, opts: Repla
   await endLinksAndCodes(now);
   await endWaitingCommands(now);
   await markSentMessages(opts.lostAt);
+  await askStoresAgain(now);
   if (opts.everybody) await lockEverybody();
   if (opts.everybody && opts.waitForEverybody) await startWait({});
   // The backup also brought back what had become too old since.

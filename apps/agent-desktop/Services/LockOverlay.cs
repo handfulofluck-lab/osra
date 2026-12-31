@@ -48,6 +48,9 @@ internal static class LockOverlay
     /// <summary>Set when this program is only the lock page, on a desktop of its own. It never closes by itself then: its helper ends it.</summary>
     internal static OwnScreen? Own;
 
+    /// <summary>Hears that the page was in front without a part that gets the keys. Kinds only, never what is typed.</summary>
+    internal static Action<string>? KeysWereLost;
+
     /// <summary>On the page's own thread, without waiting for it.</summary>
     internal static void Post(Action action) => Instance.Post(action);
 
@@ -117,6 +120,7 @@ internal static class LockOverlay
         private System.Windows.Forms.Timer? _watch;
         private bool _inFront;
         private int _lost;
+        private long _lastSaid = long.MinValue / 2;
         private readonly MenuTries _menus = new();
         private volatile bool _open;
 
@@ -309,7 +313,9 @@ internal static class LockOverlay
             Cover();
             var main = _forms[0];
             ScreenFront.Raise([.. new[] { Above }.Where(w => w != IntPtr.Zero), .. _forms.Select(f => f.Handle)]);
-            _inFront = ScreenFront.HasTheKeys() && ScreenFront.IsSeenAt(_forms.SelectMany(f => f.Points()));
+            // Windows can put the page in front and give the keys to none of its parts. A person would type into nothing.
+            if (KeysGoNowhere()) GiveTheKeysBack(main);
+            _inFront = ScreenFront.HasTheKeys() && !KeysGoNowhere() && ScreenFront.IsSeenAt(_forms.SelectMany(f => f.Points()));
             if (_inFront)
             {
                 _lost = 0;
@@ -328,6 +334,19 @@ internal static class LockOverlay
             var now = Environment.TickCount64;
             if (Own is null && _lost > 1 && !ScreenFront.HasTheKeys() && _menus.MayTry(now) && ScreenFront.CloseMenu(_menus.ByKey))
                 _menus.Tried(now);
+        }
+
+        private bool KeysGoNowhere() =>
+            ScreenFront.IsInFront(_forms.Select(f => f.Handle)) && !_forms.Any(f => f.APartHasTheKeys);
+
+        private void GiveTheKeysBack(OverlayForm main)
+        {
+            var part = main.TakeTheKeysBack();
+            // At most once a minute, also when another program keeps doing it.
+            var now = Environment.TickCount64;
+            if (now - _lastSaid < 60_000) return;
+            _lastSaid = now;
+            KeysWereLost?.Invoke($"The lock page was in front, and none of its parts had the keys. Given to {part}; it has them now: {main.APartHasTheKeys}");
         }
 
         /// <summary>A screen was connected, removed, turned or changed. The window with the PIN field stays the same one.</summary>
@@ -715,6 +734,27 @@ internal static class LockOverlay
             }
             _quiet.Stop();
             _quiet.Start();
+        }
+
+        /// <summary>True when a part of this window gets the keys, and not only the window itself.</summary>
+        public bool APartHasTheKeys => ContainsFocus && !Focused;
+
+        /// <summary>
+        /// To the part that had them last, so a person who was on a button stays there; otherwise to the PIN field. What is
+        /// typed stays as it is, also the place of the next character. Says which kind of part it was.
+        /// </summary>
+        public string TakeTheKeysBack()
+        {
+            if (_pinBox is null) return "nothing";
+            if (ActiveControl is { CanFocus: true } last && last != _pinBox)
+            {
+                last.Focus();
+                return "a button";
+            }
+            var (start, length) = (_pinBox.SelectionStart, _pinBox.SelectionLength);
+            _pinBox.Focus();
+            _pinBox.Select(start, length);
+            return "the PIN field";
         }
 
         // The keys for SOS. The tray has them on the ordinary desktop, and Windows may then refuse them to a second program:

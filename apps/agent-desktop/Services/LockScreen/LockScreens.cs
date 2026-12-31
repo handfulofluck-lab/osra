@@ -6,6 +6,12 @@ internal enum PageReason
     Locked,
     Paused,
     WoundDown,
+
+    /// <summary>The service's own rules say that it is bedtime.</summary>
+    Bedtime,
+
+    /// <summary>The service's own count says that the time of the day is used up.</summary>
+    UsedUp,
 }
 
 internal enum ScreenState

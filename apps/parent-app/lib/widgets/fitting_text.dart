@@ -95,7 +95,14 @@ AppBar fittingAppBar(
 /// the label to put in its decoration, or null when the label stands above. Above, it is hidden from screen
 /// readers and given to the field instead, so it is read once and on the field.
 class FittingLabel extends StatelessWidget {
-  const FittingLabel({super.key, required this.label, required this.builder, this.iconsInField = 0, this.width});
+  const FittingLabel({
+    super.key,
+    required this.label,
+    required this.builder,
+    this.iconsInField = 0,
+    this.width,
+    this.alwaysAbove = false,
+  });
 
   final String label;
   final Widget Function(BuildContext context, String? labelInField) builder;
@@ -105,6 +112,10 @@ class FittingLabel extends StatelessWidget {
 
   /// Width of the field. Needed inside a dialog, where a widget may not measure its own; see [dialogFieldWidth].
   final double? width;
+
+  /// Places the label above the field regardless of width (e.g. inside an [AlertDialog] whose intrinsic width
+  /// can be narrower than [dialogFieldWidth]).
+  final bool alwaysAbove;
 
   /// Width of a field that fills an [AlertDialog] with Flutter's usual margins.
   static double dialogFieldWidth(BuildContext context) {
@@ -121,6 +132,7 @@ class FittingLabel extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    if (alwaysAbove) return _build(context, 0);
     final width = this.width;
     if (width != null) return _build(context, width);
     return LayoutBuilder(builder: (context, constraints) => _build(context, constraints.maxWidth));
@@ -129,7 +141,7 @@ class FittingLabel extends StatelessWidget {
   Widget _build(BuildContext context, double width) {
     final theme = Theme.of(context).textTheme;
     final room = width - 2 * AppSpace.md - iconsInField * kMinInteractiveDimension;
-    final inside = fitsOnOneLine(context, label, theme.bodyLarge, room);
+    final inside = !alwaysAbove && fitsOnOneLine(context, label, theme.bodyLarge, room);
     return Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -237,12 +249,27 @@ class LargeTextTheme extends StatelessWidget {
               filledButtonTheme: FilledButtonThemeData(style: button.merge(theme.filledButtonTheme.style)),
               elevatedButtonTheme: ElevatedButtonThemeData(style: button.merge(theme.elevatedButtonTheme.style)),
               outlinedButtonTheme: OutlinedButtonThemeData(style: button.merge(theme.outlinedButtonTheme.style)),
+              // Choices beside each other, such as "Sound" and "Silent": Flutter keeps them as tall as at normal text.
+              segmentedButtonTheme: SegmentedButtonThemeData(
+                style: ButtonStyle(
+                  padding: WidgetStatePropertyAll(
+                    EdgeInsets.symmetric(horizontal: AppSpace.xs, vertical: urdu ? AppSpace.lg : AppSpace.sm),
+                  ),
+                ).merge(theme.segmentedButtonTheme.style),
+              ),
               // Rows with a picture or a switch leave the words more room.
-              listTileTheme: theme.listTileTheme.copyWith(horizontalTitleGap: AppSpace.sm),
+              listTileTheme: theme.listTileTheme.copyWith(
+                horizontalTitleGap: AppSpace.sm,
+                contentPadding: const EdgeInsets.symmetric(horizontal: AppSpace.md),
+              ),
               // A message's button below its words, not beside them.
               snackBarTheme: theme.snackBarTheme.copyWith(actionOverflowThreshold: 0),
               dialogTheme: theme.dialogTheme.copyWith(
                 insetPadding: const EdgeInsets.symmetric(horizontal: AppSpace.md, vertical: AppSpace.xl),
+                // As wide as a phone allows: a dialog is otherwise as narrow as its title, and cuts longer field names.
+                constraints: const BoxConstraints(minWidth: 400),
+                // Still the largest words of the dialog, and long ones such as "Automutilation" stay whole.
+                titleTextStyle: (theme.dialogTheme.titleTextStyle ?? theme.textTheme.headlineSmall)?.copyWith(fontSize: 18),
               ),
             )
           : theme,
@@ -337,6 +364,61 @@ class FittingChip extends StatelessWidget {
       label: Padding(
         padding: const EdgeInsets.symmetric(horizontal: AppSpace.md, vertical: AppSpace.xs),
         child: text,
+      ),
+    );
+  }
+}
+
+/// A switch with its name and an explanation. At large text the name stands above the switch, over the whole
+/// width, because beside it a long word would break. A screen reader reads all of it as one switch.
+class FittingSwitchTile extends StatelessWidget {
+  const FittingSwitchTile({
+    super.key,
+    this.switchKey,
+    required this.title,
+    required this.subtitle,
+    required this.value,
+    required this.onChanged,
+    this.contentPadding,
+    this.adaptive = false,
+  });
+
+  final Key? switchKey;
+  final String title;
+  final Text subtitle;
+  final bool value;
+  final ValueChanged<bool>? onChanged;
+  final EdgeInsetsGeometry? contentPadding;
+
+  /// Whether an iPhone shows its own kind of switch.
+  final bool adaptive;
+
+  @override
+  Widget build(BuildContext context) {
+    final large = isLargeText(context);
+    final theme = Theme.of(context);
+    final name = large
+        ? DefaultTextStyle.merge(
+            style: theme.textTheme.bodyMedium?.copyWith(color: theme.colorScheme.onSurfaceVariant),
+            child: subtitle,
+          )
+        : Text(title);
+    final tile = (adaptive ? SwitchListTile.adaptive : SwitchListTile.new)(
+      key: switchKey,
+      contentPadding: large ? EdgeInsets.zero : contentPadding,
+      title: name,
+      subtitle: large ? null : subtitle,
+      value: value,
+      onChanged: onChanged,
+    );
+    if (!large) return tile;
+    return MergeSemantics(
+      child: Padding(
+        padding: contentPadding ?? const EdgeInsets.symmetric(horizontal: AppSpace.md),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [Text(title, style: theme.textTheme.bodyLarge), tile],
+        ),
       ),
     );
   }
