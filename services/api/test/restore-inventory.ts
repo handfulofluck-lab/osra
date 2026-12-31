@@ -149,9 +149,9 @@ export const RESTORE_INVENTORY: Record<string, Answer> = {
   },
   UnansweredRefund: { safe: { [STORE]: "refundedAt nextTryAt" }, fact: "source storeRefHash periodRefHash firstTriedAt tries" },
   ServicePause: {
-    safe: { [STORE]: "state pausesAt source storeRefHash", "raised for every family by --after-restore before the server answers": "version" },
+    safe: { [STORE]: "state pausesAt source storeRefHash reason", "raised for every family by --after-restore before the server answers": "version" },
     notCovered: { "the team ended a wrong pause": "excusedRef" },
-    fact: "familyId since warnedAt lastPausedAt",
+    fact: "familyId since warnedAt lastPausedAt reminded",
   },
   PauseWarning: { fact: "familyId parentId sentAt" },
   PauseControl: { safe: { "the job stops again at a mass pause": "stoppedAt releasedAt" }, fact: "id leaseUntil" },
