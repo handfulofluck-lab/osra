@@ -1,4 +1,6 @@
+import 'dart:async';
 import 'dart:convert';
+import 'dart:io' show HttpDate;
 
 import 'package:dio/dio.dart';
 import 'package:familyshield_parent/api/client.dart';
@@ -8,10 +10,13 @@ import 'package:familyshield_parent/core/date_formatting.dart';
 import 'package:familyshield_parent/core/session_scope.dart';
 import 'package:familyshield_parent/l10n/l10n.dart';
 import 'package:familyshield_parent/providers/auth_provider.dart';
+import 'package:familyshield_parent/providers/notification_levels_provider.dart' show kNotificationCategories;
 import 'package:familyshield_parent/providers/server_provider.dart'
     show kServerUrlKey;
+import 'package:familyshield_parent/push/alert_notification.dart';
 import 'package:familyshield_parent/push/background_push.dart';
 import 'package:familyshield_parent/push/local_notifier.dart';
+import 'package:familyshield_parent/push/notification_history.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart' show Locale;
@@ -34,6 +39,7 @@ class FamilyServer implements HttpClientAdapter {
   String parentId = 'parent-1';
   bool texts = false;
   bool tokensSayWhen = true;
+  bool saysTime = true;
   final alerts = <Map<String, dynamic>>[];
   final writes = <String>[];
   int _serial = 0;
@@ -58,6 +64,7 @@ class FamilyServer implements HttpClientAdapter {
     required DateTime at,
     String category = 'tamper',
     String severity = 'warning',
+    String? type,
     List<DateTime> deliveries = const [],
     bool acknowledged = false,
   }) {
@@ -74,6 +81,7 @@ class FamilyServer implements HttpClientAdapter {
         'title': 'server words',
         'body': 'server words',
         'metadata': {
+          if (type != null) 'type': type,
           if (sent.isNotEmpty) ...{
             'pushDeliveryId': sent.last['id'],
             'pushDeliverySeq': sent.last['seq'],
@@ -91,7 +99,8 @@ class FamilyServer implements HttpClientAdapter {
       Stream<Uint8List>? requestStream, Future<void>? cancelFuture) async {
     ResponseBody json(Object body, [int status = 200]) =>
         ResponseBody.fromString(jsonEncode(body), status, headers: {
-          Headers.contentTypeHeader: ['application/json']
+          Headers.contentTypeHeader: ['application/json'],
+          if (saysTime) 'date': [HttpDate.format(now)],
         });
     if (options.path.startsWith('/v1/alerts') && options.method != 'GET') {
       writes.add('${options.method} ${options.path}');
@@ -129,11 +138,15 @@ class FamilyServer implements HttpClientAdapter {
 }
 
 class _Shade implements LocalNotifier {
-  _Shade(this.shown);
+  _Shade(this.shown, [this.onShow]);
   final List<String> shown;
+  final Future<void> Function()? onShow;
 
   @override
-  Future<void> show(VisibleAlert alert) async => shown.add(alert.alertId);
+  Future<void> show(VisibleAlert alert) async {
+    shown.add(alert.alertId);
+    await onShow?.call();
+  }
 
   @override
   dynamic noSuchMethod(Invocation invocation) => Future<void>.value();
@@ -491,6 +504,203 @@ void main() {
     );
     expect(await wake.run(), WakeOutcome.shown);
     expect(shown, ['old']);
+  });
+
+  group('a day after it was recorded', () {
+    // What the phone noted is gone, as if Android had stopped the app or the note couldn't be read.
+    Future<void> forget() => NotificationHistory().clear();
+
+    // Mutants: no age limit; go by the phone's clock (the shifted rows).
+    for (final shift in [Duration.zero, const Duration(days: 3), const Duration(days: -3)]) {
+      test('good news no longer rings, a danger still does (phone off by ${shift.inDays} days)', () async {
+        server.now = DateTime.now().toUtc().add(shift);
+        await signIn();
+        server.now = server.now.add(const Duration(minutes: 1));
+        server
+          ..alert('protected', category: 'tamper', type: 'setup_complete', severity: 'info', at: server.now)
+          ..alert('message', category: 'social_concern', severity: 'warning', at: server.now)
+          ..alert('sos', category: 'sos', severity: 'critical', at: server.now);
+        expect(await ring(), unorderedEquals(['protected', 'message', 'sos']));
+        await forget();
+        server.now = server.now.add(const Duration(hours: 23));
+        expect(await ring(), unorderedEquals(['protected', 'message', 'sos']));
+        await forget();
+        server.now = server.now.add(const Duration(hours: 2));
+        expect(await ring(), unorderedEquals(['message', 'sos']));
+        expect(server.writes, isEmpty);
+      });
+    }
+
+    // One row for each type. Mutants: take any name out of the lists, or put one in.
+    group('by type', () {
+      final now = DateTime.utc(2026, 12, 31, 12);
+      bool rings(String category, {String? type, String severity = 'warning', Duration age = const Duration(days: 2)}) =>
+          planNotifications(
+            alerts: [
+              Alert.fromJson({
+                'id': 'x',
+                'severity': severity,
+                'category': category,
+                'createdAt': now.subtract(age).toIso8601String(),
+                'acknowledged': false,
+                'metadata': {if (type != null) 'type': type},
+              }),
+            ],
+            alreadyShown: const {},
+            serverNow: now,
+          ).toShow.isNotEmpty;
+
+      const informs = {'screen_time_exceeded', 'geofence', 'app_first_used', 'device_restarted', 'ring'};
+      for (final category in {
+        ...serverAlertCategories,
+        ...kNotificationCategories,
+        'device_pin_reset',
+        'after_restore',
+        'service_pause',
+        'not_known_yet',
+      }) {
+        test('$category: ${informs.contains(category) ? 'silent' : 'rings'} after a day', () {
+          expect(rings(category), !informs.contains(category));
+          expect(rings(category, age: const Duration(hours: 24)), isTrue);
+          expect(rings(category, severity: 'critical'), isTrue);
+        });
+      }
+
+      const goodNews = ['setup_complete', 'replaced', 'location_restored', 'accessibility_restored'];
+      const attention = [
+        'accessibility', 'accessibility_off', 'agent_data_cleared', 'app_uninstalled', 'battery_exemption_lost',
+        'battery_setting_opened', 'block_bypass', 'computer_zone_changed', 'consent_withdrawn',
+        'content_filter_disconnected', 'device_admin_removed', 'device_replaced', 'device_silent',
+        'location_disabled', 'lock_page_disturbed', 'lock_screen_missing', 'miui_launch_blocked',
+        'notifications_off', 'overlay_revoked', 'parent_pin_count_reset', 'parent_pin_locked', 'parent_pin_set',
+        'permission_missing', 'precise_location_off', 'private_dns_bypass', 'protection_ended',
+        'protection_on_again', 'protection_removed_for_uninstall', 'protection_screen_opened', 'proxy_disabled',
+        'proxy_failed', 'restriction_store_write_failed', 'setup_incomplete', 'setup_incomplete_permissions',
+        'time_zone_check', 'tray_offline_fallback', 'tray_pipe_create_failed', 'unlocked_by_parent_pin',
+        'unpaired_by_parent_pin', 'not_known_yet',
+      ];
+      for (final type in goodNews) {
+        test('$type: silent after a day', () => expect(rings('tamper', type: type), isFalse));
+      }
+      for (final type in attention) {
+        test('$type: rings after a day', () => expect(rings('tamper', type: type), isTrue));
+      }
+
+      // A child asks for time or an app in the same category as a blocked app.
+      test('an open request rings after a day', () {
+        final alert = Alert.fromJson({
+          'id': 'x',
+          'severity': 'info',
+          'category': 'app_blocked',
+          'createdAt': now.subtract(const Duration(days: 2)).toIso8601String(),
+          'acknowledged': false,
+          'metadata': {'requestType': 'access', 'requestId': 'r'},
+        });
+        expect(planNotifications(alerts: [alert], alreadyShown: const {}, serverNow: now).toShow, hasLength(1));
+      });
+    });
+
+    // Mutant: take the alert's own time for a group.
+    test('an old group still rings for its new entry', () async {
+      await signIn();
+      final first = server.now.add(const Duration(seconds: 1));
+      server.now = server.now.add(const Duration(days: 3));
+      server.alert('place', category: 'geofence', at: first, deliveries: [first, server.now]);
+      expect(await ring(), ['place']);
+    });
+
+    // Mutant: treat a missing time as the phone's time.
+    test('a server that does not say its time silences nothing', () async {
+      server
+        ..saysTime = false
+        ..now = DateTime.now().toUtc().subtract(const Duration(days: 5));
+      await signIn();
+      server.now = server.now.add(const Duration(seconds: 1));
+      server.alert('old', category: 'geofence', at: server.now);
+      server.now = server.now.add(const Duration(days: 3));
+      expect(await ring(), ['old']);
+    });
+  });
+
+  group('what was shown is noted at once', () {
+    late List<String> shown;
+    late Set<String> note;
+    BackgroundAlertWake wake({
+      required Future<void> Function(Set<String>) write,
+      Future<void> Function()? onShow,
+    }) =>
+        BackgroundAlertWake(
+          readJwt: () async => 'token',
+          fetchAlerts: (_) async => AlertFetchOk([
+            for (final id in ['a', 'b', 'c'])
+              Alert.fromJson({
+                'id': id,
+                'severity': 'warning',
+                'category': 'tamper',
+                'createdAt': server.now.toIso8601String(),
+                'acknowledged': false,
+              }),
+          ]),
+          notifier: _Shade(shown, onShow),
+          claimer: AlertPresentationClaimer(),
+          readShown: (_) async => {...note},
+          writeShown: write,
+          toVisible: (alert) => VisibleAlert(alertId: alert.id, title: '', body: ''),
+        );
+    setUp(() {
+      shown = [];
+      note = {};
+    });
+
+    // Mutant: write the note once, after the last notification.
+    test('Android stops the app at the third one: only that one rings again', () async {
+      final stopped = Completer<void>();
+      unawaited(wake(
+        write: (keys) async => note.addAll(keys),
+        onShow: () => shown.length == 3 ? stopped.future : Future.value(),
+      ).run());
+      await pumpEventQueue();
+      expect(shown, ['a', 'b', 'c']);
+      expect(note, {'a', 'b'});
+    });
+
+    // Mutant: let a failed note stop the wake; give up the note after one failure.
+    test('a note that fails once holds nothing up and is written at the end', () async {
+      var tries = 0;
+      expect(
+          await wake(write: (keys) async {
+            if (++tries == 1) throw PlatformException(code: 'busy');
+            note.addAll(keys);
+          }).run(),
+          WakeOutcome.shown);
+      expect(shown, ['a', 'b', 'c']);
+      expect(note, {'a', 'b', 'c'});
+    });
+  });
+
+  // The edges Biso asked for (8252511938).
+  test('the edges: 24 hours to the second, and the second of the sign-in', () {
+    final signedIn = DateTime.utc(2026, 12, 30, 12);
+    List<String> planned(String severity, Duration before) => [
+          for (final d in planNotifications(
+            alerts: [
+              Alert.fromJson({
+                'id': 'x',
+                'severity': severity,
+                'category': 'tamper',
+                'createdAt': signedIn.subtract(before).toIso8601String(),
+                'acknowledged': false,
+              }),
+            ],
+            alreadyShown: const {},
+            signedInAt: signedIn,
+          ).toShow)
+            d.alert.id,
+        ];
+    expect(planned('critical', const Duration(hours: 24)), ['x']);
+    expect(planned('critical', const Duration(hours: 24, milliseconds: 1)), isEmpty);
+    expect(planned('warning', Duration.zero), ['x']);
+    expect(planned('warning', const Duration(milliseconds: 1)), isEmpty);
   });
 
   // Ahmed's report named message alerts without the time.

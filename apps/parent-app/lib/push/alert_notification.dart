@@ -192,6 +192,31 @@ bool _isFromBeforeSignIn(NotificationDelivery delivery, DateTime? signedInAt) {
   return at.isBefore(urgent ? signedInAt.subtract(kUrgentBeforeSignIn) : signedInAt);
 }
 
+/// How old an alert that only informs may be to ring.
+const kInformationRingsFor = Duration(hours: 24);
+
+/// osra#2088: the alerts that only inform, with nothing for a parent to do. This is the one list: an alert that is
+/// not named here rings however old it is, so a new type can't go silent by accident. Blocked apps and sites are
+/// left out because a child's open request comes in the same categories.
+const kOnlyInforms = {'screen_time_exceeded', 'geofence', 'app_first_used', 'device_restarted', 'ring'};
+
+/// The same for protection messages (category `tamper`), by `metadata.type`: good news only.
+const kProtectionOnlyInforms = {'setup_complete', 'replaced', 'location_restored', 'accessibility_restored'};
+
+bool alertOnlyInforms(Alert alert) =>
+    alert.severity != 'critical' &&
+    (kOnlyInforms.contains(alert.category) ||
+        (alert.category == 'tamper' && kProtectionOnlyInforms.contains(alert.metadata['type'])));
+
+/// An alert that only informs waits in the list, unread, once it is more than a day old. Everything else still
+/// rings once: a parent whose phone was off for two days must not find a danger only by scrolling. [serverNow] is
+/// the server's clock, like the alert's own time; without it nothing is held back.
+bool _isOldInformation(NotificationDelivery delivery, DateTime? serverNow) {
+  final at = delivery.createdAt;
+  if (serverNow == null || at == null || !alertOnlyInforms(delivery.alert)) return false;
+  return at.isBefore(serverNow.subtract(kInformationRingsFor));
+}
+
 /// Plan notifications from one authenticated snapshot. Acknowledged alerts
 /// stay quiet. Repeated wakes and silent updates to a grouped alert must not
 /// replay a delivery. The history lets one coalesced wake recover several
@@ -202,6 +227,7 @@ NotificationPlan planNotifications({
   bool presentGroupedDeliveries = true,
   bool Function(NotificationDelivery)? inAppOnly,
   DateTime? signedInAt,
+  DateTime? serverNow,
   int max = 5,
 }) {
   final fresh = <NotificationDelivery>[];
@@ -216,6 +242,7 @@ NotificationPlan planNotifications({
       if (alreadyShown.contains(delivery.key) ||
           (progress[alert.id]?.contains(delivery.sequence) ?? false) ||
           _isFromBeforeSignIn(delivery, signedInAt) ||
+          _isOldInformation(delivery, serverNow) ||
           !seen.add(delivery.key)) {
         continue;
       }
