@@ -190,12 +190,13 @@ export default {
       button: "Download for Android",
       here: "For your child's phone, not yours.",
       there: { title: "Scan this with your child's phone", text: "or open osratech.com/android on it.", link: "Download the file here", alt: "QR code with the address of this page" },
+      privacy: "Privacy notice for OSRA Kids Full",
       needs: "Android 8.0 or later. Free to download from osratech.com.",
       adds: {
         title: "What Full adds",
         items: [
           "Message alerts even when the chat app is closed, read from its notifications",
-          "Calls and texts, if you allow them: a list of who called or wrote and when, and a check of texts for danger",
+          "Calls and texts, if you allow them: who called or wrote and when, the beginning of each text, and a check of texts for danger",
           "Updates that come straight from OSRA",
         ],
       },
@@ -241,7 +242,7 @@ export default {
           ["Calls and texts", "No", "Yes, if you turn them on"],
           ["Updates", "Google Play", "This website"],
         ],
-        note: "The chat check can miss some messages and can be wrong.",
+        note: "Calls, texts and the check of message notifications are not available in the United States. The chat check can miss some messages and can be wrong.",
       },
       trust: [
         { icon: "download", title: "Only from osratech.com", text: "Never install OSRA Kids Full from a link or a file somebody sends you. Android refuses an update that OSRA hasn't signed." },

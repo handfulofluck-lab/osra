@@ -122,7 +122,9 @@ page differs from its sources.
 `/android/` and `/ar/android/` (OSRA Kids Full, ADR-0039) are written by the same script (`appPage` in `build.mjs`,
 words under `apps` in the two copy files). They are finished pages, not announcements.
 
-- **Held back.** `site-pages.yml` removes both before publishing and stops if a page that goes out names them. The
+- **Privacy notice.** `/privacy/kids-full/` holds sections 1 to 6 of the notice for OSRA Kids Full word for word, without
+  the passages about group titles, which come in when that feature is live. Its date is set on the day it goes online.
+- **Held back.** `site-pages.yml` removes both pages and the notice before publishing and stops if a page that goes out names them. The
   lines come out only in the change that releases the app, after its `Security-signoff:` and its signed privacy
   notice.
 - **The button** leads to one fixed address, `/android/osra-kids-full.apk`. The release puts the newest signed file

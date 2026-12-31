@@ -301,7 +301,7 @@ ${i.steps.map((s) => `<li><h2 style="font-size: 18px; line-height: 24px; margin:
 // `privacy` is the address of the app's signed privacy notice, with its link text as `privacy` in both copy files.
 // Without it the page keeps a marked empty place and must not go online.
 const APP = {
-  android: { file: "/android/osra-kids-full.apk", on: "phone", icon: "/android/img/icon.svg", pics: ["s1", "s2", "s3", "s4", "s5"] },
+  android: { file: "/android/osra-kids-full.apk", on: "phone", privacy: "/privacy/kids-full/", icon: "/android/img/icon.svg", pics: ["s1", "s2", "s3", "s4", "s5"] },
 };
 function appPage(c, key) {
   const a = c.apps[key], x = c.apps, f = APP[key];
@@ -410,6 +410,7 @@ const pages = {
 };
 for (const [f, c, alt] of [
   ["privacy/index.html", en],
+  ["privacy/kids-full/index.html", en],
   ["terms/index.html", en],
   ["delete-account/index.html", en, "/ar/delete-account"],
   ["ar/delete-account/index.html", ar, "/delete-account"],
