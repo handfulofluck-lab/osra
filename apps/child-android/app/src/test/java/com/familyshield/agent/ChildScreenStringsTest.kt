@@ -182,8 +182,8 @@ class ChildScreenStringsTest {
             literals = listOf(
                 "Need help right now?",
                 "Stay calm — tap Cancel if this was accidental.",
-                "Alert sent — stay where you are",
-                "OSRA received the alert.",
+                "Alert sent",
+                "OSRA received the alert. Keep your phone with you. If you are in danger, go to a safe place.",
                 "SOS cancelled.",
             ),
             references = listOf(
@@ -193,7 +193,9 @@ class ChildScreenStringsTest {
                 "R.string.sos_sent_body",
                 "R.string.sos_sending_title",
                 "R.string.sos_queued_title",
+                "R.string.sos_queued_body",
                 "R.string.sos_failed_title",
+                "R.string.sos_failed_body",
                 "R.string.sos_retry",
                 "R.string.sos_cancelled",
                 "R.string.sos_cancel",

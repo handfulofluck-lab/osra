@@ -53,7 +53,10 @@ export const MOCKED_MODELS = [
   "familyInvite",
   "familyPurchase",
   "refundedPurchase",
+  "unansweredRefund",
   "replacedPurchase",
+  "servicePause",
+  "pauseWarning",
   "parentPushToken",
   "deviceCommand",
   "childInternetOperation",
@@ -73,6 +76,7 @@ export const MOCKED_MODELS = [
   "socialLineSeen",
   "alertSummarySkip",
   "accountDeletionToken",
+  "familyDeletionRequest",
   "restoreRecordState",
   "emailVerificationToken",
   // Issue #890: per-family, per-day scan counters.

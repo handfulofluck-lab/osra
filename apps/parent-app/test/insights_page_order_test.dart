@@ -1,5 +1,6 @@
 import 'dart:ui' as ui;
 
+import 'package:familyshield_parent/features/children/iphone_app_details_card.dart';
 import 'package:familyshield_parent/features/reports/insights_v2_view.dart';
 import 'package:familyshield_parent/features/reports/reports_screen.dart';
 import 'package:familyshield_parent/l10n/app_localizations.dart';
@@ -118,6 +119,50 @@ void main() {
     expect(find.byKey(const ValueKey('insightsCategoryDonut')), findsOneWidget);
     await tapInsightsRow(tester, insightsAppsRow);
     expect(find.byKey(const ValueKey('insightsCategoryDonut')), findsNothing);
+  });
+
+  testWidgets('rows the server holds back from a guardian are not shown as empty', (tester) async {
+    // Mutant: ignore `timelineWithheld`; the page then says that nothing happened.
+    Map<String, dynamic> payload({required bool withheld}) {
+      final summary = {...frameInsightsPayload()['summary'] as Map, 'calls': 0, 'sms': 0, 'urlVisits': 0, 'socialConcerns': 0}
+        ..remove('topBlockedDomains');
+      return {...frameInsightsPayload(), 'timeline': const [], 'summary': summary, if (withheld) 'timelineWithheld': true};
+    }
+
+    await pump(tester, height: 1000, insights: () => payload(withheld: true));
+    expect(find.text('No recent activity in this period'), findsNothing);
+    for (final row in [insightsTimelineRow, insightsWebRow, insightsCallsRow, insightsSocialRow]) {
+      expect(find.byKey(row), findsNothing, reason: '$row');
+    }
+    expect(find.byKey(insightsAppsRow), findsOneWidget);
+    expect(find.byKey(historyRow), findsOneWidget);
+    expect(find.text('4 h 45 min recorded'), findsOneWidget);
+    await maybeCaptureFrame(tester, 'insights-guardian-without-social.png');
+
+    await tester.pumpWidget(const SizedBox());
+    await pump(tester, height: 1000, insights: () => payload(withheld: false));
+    expect(find.text('No recent activity in this period'), findsOneWidget);
+    expect(find.byKey(insightsSocialRow), findsOneWidget);
+  });
+
+  testWidgets('the same rows are left out for a child who has only an iPhone', (tester) async {
+    // Mutant: drop `!withheld` from either row of the iPhone page.
+    Map<String, dynamic> payload({required bool withheld}) {
+      final summary = {...frameInsightsPayload()['summary'] as Map, 'calls': 0, 'sms': 0, 'urlVisits': 1, 'socialConcerns': 0};
+      return {...frameInsightsPayload(), 'timeline': const [], 'summary': summary, if (withheld) 'timelineWithheld': true};
+    }
+
+    final iphone = <String, FakeRoute>{'GET /v1/family/me': (_) => familyMeTwoChildren(alexModel: 'iPhone 15', alexPlatform: 'ios')};
+    await pump(tester, insights: () => payload(withheld: true), routes: iphone);
+    expect(find.byType(IphoneAppDetailsCard), findsOneWidget);
+    expect(find.byKey(insightsCallsRow), findsNothing);
+    expect(find.byKey(insightsSocialRow), findsNothing);
+    expect(find.byKey(historyRow), findsOneWidget);
+
+    await tester.pumpWidget(const SizedBox());
+    await pump(tester, insights: () => payload(withheld: false), routes: iphone);
+    expect(find.byKey(insightsCallsRow), findsOneWidget);
+    expect(find.byKey(insightsSocialRow), findsOneWidget);
   });
 
   testWidgets('an open row stays open when the parent picks another number of days', (tester) async {

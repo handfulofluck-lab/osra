@@ -5,7 +5,6 @@ import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:intl/intl.dart';
 
 import '../../api/models.dart';
 import '../../core/digits.dart';
@@ -14,12 +13,14 @@ import '../../l10n/l10n.dart';
 import '../../providers/auth_provider.dart';
 import '../../providers/family_provider.dart';
 import '../../theme/app_tokens.dart';
+import '../../widgets/fitting_text.dart';
+import '../../widgets/time_entry.dart' show phoneDayAndClock;
 import '../settings/authenticator_needed.dart';
 import 'child_detail_screen.dart' show sendDeviceCommand;
 import 'command_messages.dart';
 
-/// #1108: only the Android child can take a reset for now; the server refuses the others the same way.
-bool canResetPin(Device device) => device.platform == 'android';
+/// #1108: a child's phone can take a reset, a computer can't yet; the server refuses the others the same way.
+bool canResetPin(Device device) => const {'android', 'ios'}.contains(device.platform);
 
 const _weakPins = {'1234', '0000', '1111', '1212', '12345', '123456', '111111', '654321'};
 
@@ -354,8 +355,7 @@ class _ResetPinScreenState extends ConsumerState<ResetPinScreen> with WidgetsBin
     }
   }
 
-  String _formatTime(DateTime at) =>
-      firstStrongIsolate(DateFormat.yMMMd(context.localeName).add_Hm().format(at.toLocal()));
+  String _formatTime(DateTime at) => phoneDayAndClock(context, at);
 
   void _tryAgain() {
     _stopTimers();
@@ -558,11 +558,10 @@ class _ResetPinScreenState extends ConsumerState<ResetPinScreen> with WidgetsBin
       bool digits = false,
       int? maxLength,
       bool last = false,
+      bool fitLabel = false,
       double gap = AppSpace.lg,
-    }) =>
-        Padding(
-          padding: EdgeInsets.only(top: gap + labelOverhang),
-          child: TextField(
+    }) {
+      Widget buildInput(String? labelInField) => TextField(
             key: ValueKey(key),
             controller: controller,
             focusNode: focusNode,
@@ -575,9 +574,9 @@ class _ResetPinScreenState extends ConsumerState<ResetPinScreen> with WidgetsBin
             textInputAction: last ? TextInputAction.done : TextInputAction.next,
             onSubmitted: last && ready ? (_) => _submit(mfaEnabled: mfaEnabled) : null,
             decoration: InputDecoration(
-              labelText: label,
+              labelText: labelInField,
               // Inside the empty field, "Repeat the new PIN" is cut off at 320 px and 200% text.
-              floatingLabelBehavior: FloatingLabelBehavior.always,
+              floatingLabelBehavior: fitLabel ? FloatingLabelBehavior.auto : FloatingLabelBehavior.always,
               helperText: helper,
               helperMaxLines: 3,
               errorText: error,
@@ -591,8 +590,18 @@ class _ResetPinScreenState extends ConsumerState<ResetPinScreen> with WidgetsBin
               _repeatError = null;
               _error = null;
             }),
-          ),
-        );
+          );
+      return Padding(
+        padding: EdgeInsets.only(top: gap + labelOverhang),
+        child: fitLabel
+            ? FittingLabel(
+                label: label,
+                iconsInField: toggle != null ? 1 : 0,
+                builder: (_, labelInField) => buildInput(labelInField),
+              )
+            : buildInput(label),
+      );
+    }
 
     return [
       Text(l10n.resetPinIntro),
@@ -628,7 +637,9 @@ class _ResetPinScreenState extends ConsumerState<ResetPinScreen> with WidgetsBin
       field(
         'resetPinPassword',
         _password,
-        l10n.passwordLabel,
+        l10n.accountPasswordLabel,
+        helper: _error != null ? null : l10n.accountPasswordNotPin,
+        fitLabel: true,
         secret: _passwordObscured,
         toggle: IconButton(
           key: const ValueKey('resetPinTogglePassword'),
@@ -645,6 +656,11 @@ class _ResetPinScreenState extends ConsumerState<ResetPinScreen> with WidgetsBin
           liveRegion: true,
           child: Text(error, key: const ValueKey('resetPinError'), style: TextStyle(color: context.tokens.danger)),
         ),
+      ],
+      // iOS may hold a push back until the app is opened, and the request ends after 15 minutes.
+      if (widget.device.platform == 'ios') ...[
+        const SizedBox(height: AppSpace.lg),
+        Text(l10n.resetPinOpenIphone(l10n.commandResetPin), key: const ValueKey('resetPinOpenIphone')),
       ],
       const SizedBox(height: AppSpace.lg),
       FilledButton(

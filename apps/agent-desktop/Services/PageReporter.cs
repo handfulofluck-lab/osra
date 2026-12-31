@@ -19,6 +19,7 @@ public sealed class PageReporter : BackgroundService
     {
         _sink = sink;
         _log = log;
+        LockOverlay.KeysWereLost = line => _log.LogWarning("{Line}", line);
     }
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)

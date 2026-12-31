@@ -46,17 +46,22 @@ bounded resend behavior, and no abrupt lockout of existing families.
 
 4. **Server enforcement is separate from the banner.**
    - `requireVerifiedEmail` returns `403 email_verification_required`; hiding a control is not enforcement.
-   - Co-parent invitation creation and acceptance both require verified mail. Acceptance is enforced in the
-     shared `acceptInvite` path used by both the API and link-page entry points. Guardian invitations retain
-     their existing rules.
+   - Creating a co-parent invitation requires verified mail. Accepting **any** invitation, co-parent or
+     guardian, requires it too, on every account (amended 29 Dec 2026). Acceptance is enforced in the shared
+     `acceptInvite` path used by both the API and link-page entry points. The link page proves the mailbox
+     itself: its secret goes out by mail alone, so the secret together with the account's password (and code)
+     confirms the address. Opening the page, or the secret without the password, confirms nothing.
+   - Only the owner's list of invitations carries ids and addresses; any other parent gets an empty list.
    - User-initiated purchase mutations require verified mail. Store notifications, reconciliation and other
      server-initiated entitlement handling remain unblocked.
-   - For accounts with non-null `emailVerificationRequiredAt`, pairing-code creation, the parent's Allow
-     approval, and child-data reads require verified mail. The unauthenticated phone claim and safe-direction
-     Deny remain unchanged; they cannot reveal the parent session. Add-child and direct device enrollment are
-     excluded unless the lead explicitly expands scope. Legacy accounts have null, receive the banner and
-     resend option, and are not abruptly denied access to their existing children. Billing and new co-parent
-     invitations still use the verified-mail rule for every account.
+   - For accounts with non-null `emailVerificationRequiredAt`, every route for a child requires verified mail,
+     reading and changing alike (amended 29 Dec 2026 by the lead: add-child and direct enrollment included),
+     and so do the live connection and the push address. One guard decides it from the registered route, in
+     `requireVerifiedEmail.ts`; a new route under a covered path is covered without a word. Always open: the
+     unauthenticated phone claim, Deny, taking back a consent, signing a phone off from pushes, and leaving
+     (deleting the account or the family). Legacy accounts have null, receive the banner and resend option,
+     and are not abruptly denied access to their existing children. Billing and invitations still use the
+     verified-mail rule for every account.
    - `/v1/family/me` remains the bootstrap/banner response rather than returning 403. For a
      required-unverified account it includes the derived verification state but redacts child/device
      collections before per-child work; legacy accounts receive the full envelope. The Parent banner is
@@ -83,10 +88,10 @@ bounded resend behavior, and no abrupt lockout of existing families.
    - Fail-first tests cover uniform registration responses, owner notification, capture-sender link content,
      token digest at rest, log hygiene, provider failure, expiry, replay, wrong-account/address isolation,
      resend invalidation, and two concurrent resends.
-   - Route tests cover unverified and verified parents, both co-parent acceptance entry points, unchanged
-     guardian behavior, user-initiated billing versus store callbacks, legacy migration behavior, pairing
-     creation/Allow approval, unchanged phone claim/Deny, child-data reads, and the approved recovery-based
-     verification points. Email-change tests exercise the helper only. Fixture tests cover disabled,
+   - Route tests cover unverified and verified parents, both acceptance entry points for
+     either role, user-initiated billing versus store callbacks, legacy migration behavior, pairing
+     creation/Allow approval, unchanged phone claim/Deny, reads and changes of child data, the live
+     connection, and the approved recovery-based verification points. Email-change tests exercise the helper only. Fixture tests cover disabled,
      production-forbidden, unauthenticated and operator-authorized behavior.
    - Parent widget tests prove the banner/resend states follow only the server value. No real email is sent
      by the test suite.
@@ -111,7 +116,7 @@ mailbox control.
   lifecycles and would confuse their respective audit records.
 - **Verifying every legacy row from its historical address:** rejected because it would fabricate evidence.
 - **Immediately gating every legacy account's child data:** rejected because it would strand existing
-  families. Legacy accounts still encounter the narrower billing and co-parent restrictions.
+  families. Legacy accounts still encounter the narrower billing and invitation restrictions.
 - **Blocking recovery mail until the address is verified:** rejected because the legitimate mailbox owner
   could never recover the account. Successful recovery instead supplies the mailbox proof.
 
