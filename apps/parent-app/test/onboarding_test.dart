@@ -363,6 +363,88 @@ void main() {
       await unmount(tester);
     });
 
+    testWidgets('with two children the parent picks one, and the code is made for that child', (tester) async {
+      SharedPreferences.setMockInitialValues({
+        kOnboardingCompleteKey: false,
+        kOnboardingStepKey: 'add_child',
+        kServerUrlKey: 'http://testserver',
+      });
+      await restoreMarkedSession();
+      final api = FakeApiClient(onboardingRoutes(
+        children: [childJson('child-1', 'Alex'), childJson('child-2', 'Sara')],
+        devices: [],
+      ));
+      await pumpApp(tester, api);
+      await flush(tester);
+      final go = find.byKey(const ValueKey('onboardingExistingContinue'));
+      final second = find.byKey(const ValueKey('onboardingExistingChild-child-2'));
+      await waitFor(tester, second);
+      // Nobody is picked for the parent, so nobody can be connected by mistake.
+      expect(tester.widget<FilledButton>(go).onPressed, isNull);
+
+      await scrollTo(tester, second);
+      await tester.tap(second);
+      await tester.pump();
+      await scrollTo(tester, go);
+      await tester.tap(go);
+      await flush(tester);
+      await waitFor(tester, find.byType(SetupPairScreen));
+      await flush(tester);
+
+      expect((await SharedPreferences.getInstance()).getString(kOnboardingChildIdKey), 'child-2');
+      final codes = api.calls('POST', '/v1/devices/pair');
+      expect(codes, isNotEmpty);
+      expect(codes.every((call) => (call.data as Map)['childId'] == 'child-2'), isTrue);
+      expect(api.calls('PATCH', '/v1/rules/child-1'), isEmpty);
+      expect(api.calls('PATCH', '/v1/rules/child-2'), isEmpty);
+      await unmount(tester);
+    });
+
+    testWidgets('the pairing page makes no code while it is open which of two children is meant', (tester) async {
+      SharedPreferences.setMockInitialValues({
+        kOnboardingCompleteKey: false,
+        kOnboardingStepKey: 'pair',
+        kOnboardingChildIdKey: 'child-gone',
+        kServerUrlKey: 'http://testserver',
+      });
+      await restoreMarkedSession();
+      final api = FakeApiClient(onboardingRoutes(
+        children: [childJson('child-1', 'Alex'), childJson('child-2', 'Sara')],
+        devices: [],
+      ));
+      await pumpApp(tester, api);
+      await flush(tester);
+      await waitFor(tester, find.byKey(const ValueKey('onboardingExistingChild-child-1')));
+
+      expect(currentPath(), '/setup/child');
+      expect(api.calls('POST', '/v1/devices/pair'), isEmpty);
+      await unmount(tester);
+    });
+
+    testWidgets('the child picked before is still marked on the way back', (tester) async {
+      SharedPreferences.setMockInitialValues({
+        kOnboardingCompleteKey: false,
+        kOnboardingStepKey: 'add_child',
+        kOnboardingChildIdKey: 'child-2',
+        kServerUrlKey: 'http://testserver',
+      });
+      await restoreMarkedSession();
+      final api = FakeApiClient(onboardingRoutes(
+        children: [childJson('child-1', 'Alex'), childJson('child-2', 'Sara')],
+        devices: [],
+      ));
+      await pumpApp(tester, api);
+      await flush(tester);
+      await waitFor(tester, find.byKey(const ValueKey('onboardingExistingChild-child-2')));
+
+      expect(tester.widget<RadioGroup<String>>(find.byType(RadioGroup<String>)).groupValue, 'child-2');
+      expect(
+        tester.widget<FilledButton>(find.byKey(const ValueKey('onboardingExistingContinue'))).onPressed,
+        isNotNull,
+      );
+      await unmount(tester);
+    });
+
     testWidgets('#1290: a child created here whose routine step was left unfinished returns to it', (tester) async {
       SharedPreferences.setMockInitialValues({
         kOnboardingCompleteKey: false,

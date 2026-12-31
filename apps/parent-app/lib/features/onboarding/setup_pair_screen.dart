@@ -71,8 +71,8 @@ class SetupPairScreen extends ConsumerWidget {
       data: (overview) {
         final child = _resolveChild(overview, preferredId);
         if (child == null) {
-          // A fresh read with no child is a real dead end: return to the step
-          // that creates one instead of showing a code for nobody.
+          // No child, or several and none chosen: return to the step that creates or asks for one instead of
+          // showing a code for nobody or for the wrong child.
           WidgetsBinding.instance.addPostFrameCallback((_) {
             ref.read(onboardingProvider.notifier).backToChild();
             if (context.mounted) context.go('/setup/child');
@@ -118,12 +118,13 @@ class SetupPairScreen extends ConsumerWidget {
     );
   }
 
+  /// The chosen child. Without a usable choice an only child is meant; among several nobody is guessed, and the
+  /// parent goes back to the step that asks.
   static Child? _resolveChild(FamilyOverview overview, String? preferredId) {
-    if (overview.children.isEmpty) return null;
     for (final child in overview.children) {
       if (child.id == preferredId) return child;
     }
-    return overview.children.first;
+    return overview.children.length == 1 ? overview.children.single : null;
   }
 
   static void _backToChild(WidgetRef ref, BuildContext context) {
