@@ -6,3 +6,4 @@
 - No test, row, path or assertion is removed (osra#2100).
 - A run started by hand builds for the Mac only when the branch touches those files, as a pull request does. `ios_build` asks for the Parent app's iOS build anyway.
 - The Android emulator job lists its 40 slowest rows with their seconds.
+- The Android, Parent and Windows jobs that had no time limit now stop after about twice their longest normal run.
