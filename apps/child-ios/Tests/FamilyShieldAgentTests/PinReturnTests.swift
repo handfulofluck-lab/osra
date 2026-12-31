@@ -328,8 +328,9 @@ final class PinReturnTests: XCTestCase {
                 XCTAssertEqual(PinReturn.load()?.items.map(\.name), ["osraPauseInternet"], name)
                 XCTAssertEqual(schedules.mapValues(\.end), [internet: end], name)
                 // The end of the old Lock may still be called, and nothing brings that Lock back.
-                XCTAssertTrue(PinReturn.intervalEnded("osraReturn.osraLock", now: end), name)
+                XCTAssertTrue(PinReturn.intervalEnded("osraReturn.osraLock", now: end.addingTimeInterval(-120)), name)
                 XCTAssertEqual(shielded["osraLock"] != nil, isLocked, name)
+                XCTAssertNotNil(shielded["osraPauseInternet"], name)
                 if callbackComes {
                     XCTAssertTrue(PinReturn.intervalEnded(internet, now: end), name)
                 } else {
