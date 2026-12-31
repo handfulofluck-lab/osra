@@ -14,7 +14,7 @@ import com.familyshield.agent.location.LocationOffPolicy.PageLoad
 object LocationPageOpening {
 
     /** Long enough for a slow phone, too short to use another page. The page is looked at again when it ends. */
-    const val LOAD_MS = 2_000L
+    const val LOAD_MS = 12_000L
 
     /** Android's own stopover on the way to a page of Settings, seen on Android 14. */
     private val ON_THE_WAY = setOf("DeepLinkHomepageActivity", "DeepLinkHomepageActivityInternal")
