@@ -213,8 +213,8 @@ class OnboardingNotifier extends StateNotifier<OnboardingState> {
   Future<void> pairingSkipped({String? childId}) =>
       _update(step: OnboardingStep.done, pairingPending: true, childId: childId);
 
-  /// Back from monitoring (or skipped-pairing done) to pairing.
-  Future<void> backToPairing() => _update(step: OnboardingStep.pair);
+  /// Back from monitoring (or skipped-pairing done) to pairing, for the same child.
+  Future<void> backToPairing({String? childId}) => _update(step: OnboardingStep.pair, childId: childId);
 
   /// Back from the done step to monitored-app selection.
   Future<void> backToMonitoring() => _update(step: OnboardingStep.monitoring);
