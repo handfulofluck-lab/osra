@@ -289,7 +289,7 @@ jobs:
       # finished file, before it is handed on. The debug APK never has a built-in server, so it is the red example.
       # A pull request from a fork has no variables; its bundle never goes to the store.
       - name: The Play bundle carries exactly the live server address (#630)
-        if: github.event_name != 'pull_request' || vars.OSRA_API_BASE != ''
+        if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
         working-directory: .
         run: |
           OUT=apps/child-android/app/build/outputs
