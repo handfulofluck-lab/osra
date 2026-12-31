@@ -688,6 +688,13 @@ length makes `/v1/social/scan` return 500 `ERR_CRYPTO_INVALID_KEYLEN` and fails 
 harness trap, not a product bug.
 
 
+**Family invitations in the live probe (N4–N7).** Use disposable families on the isolated test stack
+with its email verification fixture enabled. N4a checks that an owner who still has a child cannot leave
+that family by accepting an invitation. It checks the refusal and reads the family and child back.
+A separate verified owner with an empty family accepts a fresh invitation. N5 checks the destination
+family, then N6 and N7 check that the new co-parent can use only the granted permissions. A refusal alone
+cannot establish that those permission checks ran.
+
 **Reading the probe output.** It prints three severities, deliberately:
 
 - **failures** — an invariant is broken. The gate exits non-zero; fix it before merging.
