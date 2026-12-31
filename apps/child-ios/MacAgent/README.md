@@ -351,6 +351,7 @@ parent opens it and types an administrator's password; a child with a standard a
 | As a **standard** user, open the package | nothing is installed without an administrator's password |
 | Open the remove package as a **standard** user | nothing is removed without an administrator's password |
 | Open it with an administrator's password | its own page first, in the Mac's language, readable in light and dark; then no OSRA menu, no daemon, no "OSRA" under the filters in System Settings, nothing in `systemextensionsctl list` but perhaps "waiting to uninstall on reboot"; blocked sites open |
+| Look at the button on its first page | it is called "Install", as the page says |
 | Restart, install OSRA again and pair | it works as the first time |
 | Install it on an Intel Mac, if the team has one | the daemon starts |
 

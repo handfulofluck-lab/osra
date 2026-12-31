@@ -3,7 +3,8 @@
 # this Mac: the web filter, the daemon, the menu, this Mac's side of the pairing and every file.
 #
 # The web filter goes first, because only the app can ask macOS to remove it, and only in the session on the screen.
-# If that fails nothing else is touched, OSRA goes on as before, and the Installer says that it failed.
+# If that fails nothing else is touched and OSRA goes on as before. The package's first page promises that for every
+# failure, so nothing after the filter may end this script with an error.
 set -u
 
 # $3 is the volume. The jobs belong to the Mac that is running, not to another disk.
@@ -15,6 +16,17 @@ APP="/Applications/OSRAMacHost.app"
 HOST="$APP/Contents/MacOS/OSRAMacHost"
 DAEMON="/Library/PrivilegedHelperTools/$LABEL"
 WAIT=120 # seconds
+JOBS=("/Library/LaunchDaemons/$LABEL.plist" "/Library/LaunchAgents/$MENU.plist")
+
+# What starts OSRA must be removable, or it would come back after a restart. A move shows that without changing anything.
+for job in "${JOBS[@]}"; do
+  [ -e "$job" ] || continue
+  chflags noschg,nouchg "$job" 2>/dev/null
+  if ! mv "$job" "$job.removing" || ! mv "$job.removing" "$job"; then
+    echo "$job can't be removed; nothing was changed" >&2
+    exit 1
+  fi
+done
 
 if [ -x "$HOST" ]; then
   screen="$(stat -f %u /dev/console)"
@@ -22,7 +34,13 @@ if [ -x "$HOST" ]; then
   launchctl asuser "$screen" sudo -u "#$screen" "$HOST" deactivate </dev/null &
   filter=$!
   while kill -0 "$filter" 2>/dev/null; do
-    [ "$WAIT" -gt 0 ] || { kill "$filter" 2>/dev/null; break; }
+    if [ "$WAIT" -le 0 ]; then
+      kill "$filter" 2>/dev/null
+      # macOS may still answer the request that nobody waits for now, so the filter is asked for again.
+      launchctl asuser "$screen" sudo -u "#$screen" "$HOST" activate </dev/null >/dev/null 2>&1 &
+      echo "macOS did not answer; nothing else was changed" >&2
+      exit 1
+    fi
     WAIT=$((WAIT - 1))
     sleep 1
   done
@@ -31,7 +49,6 @@ if [ -x "$HOST" ]; then
   # 3: macOS removes it at the next restart.
   if [ "$answer" -ne 0 ] && [ "$answer" -ne 3 ]; then
     echo "the web filter could not be removed ($answer); nothing else was changed" >&2
-    launchctl asuser "$screen" sudo -u "#$screen" "$HOST" activate </dev/null >/dev/null 2>&1 &
     exit 1
   fi
 fi
@@ -50,12 +67,12 @@ done
 # The keys and the ids of the pairing. Only the daemon's own program may delete its keys without a question.
 if [ -x "$DAEMON" ]; then "$DAEMON" unpair; fi
 
-rm -f "/Library/LaunchDaemons/$LABEL.plist" "/Library/LaunchAgents/$MENU.plist" "$DAEMON"
+rm -f "${JOBS[@]}" "$DAEMON"
 rm -rf "/Library/Application Support/OSRA" "$APP"
 pkgutil --forget "$LABEL.pkg" >/dev/null 2>&1
 
-for left in "/Library/LaunchDaemons/$LABEL.plist" "/Library/LaunchAgents/$MENU.plist" "$DAEMON" "$APP" \
-  "/Library/Application Support/OSRA"; do
-  [ ! -e "$left" ] || { echo "$left could not be removed" >&2; exit 1; }
+# Nothing starts these any more.
+for left in "$DAEMON" "$APP" "/Library/Application Support/OSRA"; do
+  [ ! -e "$left" ] || echo "left behind: $left" >&2
 done
 exit 0
