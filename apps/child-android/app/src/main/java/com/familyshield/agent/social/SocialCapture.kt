@@ -388,13 +388,16 @@ class SocialCapture @Inject constructor(
             }
             // #2549: the name comes from the title bar, or it is not known. The page is read either way.
             val drafts = texts.filter { it.isEditable || it.isFocused }.mapNotNull { it.text?.trim() }
-            val contact = ChatNamePolicy.nameOf(texts)
-            val firstShort = SocialHeuristics.extractCandidates(texts.mapNotNull { it.text }, drafts).first
+            // Where the app shows no list, the rows whose ids name a message are the list (#2547).
+            val page = if (texts.any { it.insideList }) texts else texts.map { it.copy(insideList = isMessageRow(it)) }
+            val contact = ChatNamePolicy.nameOf(page)
+            val firstShort = SocialHeuristics.extractCandidates(page.mapNotNull { it.text }, drafts).first
             val messages = SocialHeuristics.pickMessages(
-                texts.mapNotNull { it.text },
+                // The title is no message. The same word in the list can be one.
+                page.filter { it.insideList || it.text?.trim() != contact }.mapNotNull { it.text },
                 draftTexts = drafts,
                 notAMessage = contact
-                    ?: firstShort?.takeIf { short -> texts.none { it.insideList && it.text?.trim() == short } },
+                    ?: firstShort?.takeIf { short -> page.none { it.insideList && it.text?.trim() == short } },
             )
             if (messages.isEmpty()) return
             if (!TestChatCaptureGate.allows(context, appKey, contact)) return
@@ -404,7 +407,7 @@ class SocialCapture @Inject constructor(
             }
             val windowId = texts.mapNotNull { it.windowId }.distinct().singleOrNull()
             val continuityAtCapture = genericContinuity
-            val pageTexts = texts.filter { it.insideList }.ifEmpty { texts }
+            val pageTexts = page.filter { it.insideList }.ifEmpty { page }
             val visit = continuityAtCapture.visit(
                 packageId = pkg,
                 userId = profileUserId,
@@ -590,6 +593,11 @@ class SocialCapture @Inject constructor(
         ) return false
         return "message" in resourceName || "bubble" in resourceName
     }
+
+    /** #2549: a message by its id. The box to write in and the buttons beside it can carry such an id too. */
+    private fun isMessageRow(node: ConversationCapturePolicy.VisibleNode): Boolean =
+        isMessageLikeViewId(node.viewIdResourceName) && !node.isEditable && !node.isFocused && !node.fromDescription &&
+            !ChatNamePolicy.isControl(node.className)
 
     private fun collectVisibleText(
         node: AccessibilityNodeInfo?,

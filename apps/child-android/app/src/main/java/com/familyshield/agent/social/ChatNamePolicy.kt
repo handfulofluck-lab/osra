@@ -34,7 +34,7 @@ internal object ChatNamePolicy {
         return placed.filter { it.boundsTop!! < barBottom }.sortedBy { it.boundsTop }
     }
 
-    private fun isControl(className: String): Boolean =
+    fun isControl(className: String): Boolean =
         className.endsWith("Button") || className.endsWith("ImageView") || className.endsWith("EditText")
 
     private fun mayBeName(raw: String): Boolean {

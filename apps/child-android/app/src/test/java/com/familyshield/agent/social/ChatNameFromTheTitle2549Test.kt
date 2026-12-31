@@ -175,6 +175,28 @@ class ChatNameFromTheTitle2549Test {
     }
 
     @Test
+    fun `rows whose ids name a message are the list where the app shows none, the box and its button are not`() {
+        fun chat(vararg rows: AccessibilityNodeInfo) = queue().also {
+            fire(capture(it), node(null, listOf(node("Send", id = "$TELEGRAM:id/send_message", button = true), node("Alex")) + rows), 1_000L)
+        }
+        val named = sent(chat(node("alpha one", id = "$TELEGRAM:id/message_text"), node("bravo", id = "$TELEGRAM:id/message_text")))
+        assertEquals(listOf("Alex", "Alex"), named.map { it.arguments[1] })
+        assertEquals(listOf("alpha one", "bravo"), named.map { it.arguments[2] })
+        val unknown = sent(chat(node("alpha one and more")))
+        assertTrue("only the button has such an id", unknown.isNotEmpty() && unknown.all { it.arguments[1] == null })
+    }
+
+    @Test
+    fun `the title is not sent as a message, the same word written in the chat is`() {
+        val longTitle = queue()
+        fire(capture(longTitle), page("Daniel", listOf("repeat")), 1_000L)
+        assertEquals(listOf("Daniel" to "repeat"), sent(longTitle).map { it.arguments[1] to it.arguments[2] })
+        val sameWord = queue()
+        fire(capture(sameWord), page("Daniel", listOf("Daniel")), 1_000L)
+        assertEquals(listOf("Daniel" to "Daniel"), sent(sameWord).map { it.arguments[1] to it.arguments[2] })
+    }
+
+    @Test
     fun `a page without a name goes on only when enough of it is the same`() {
         val continuity = GenericWindowContinuity(elapsedRealtimeMs = { 0L })
         fun visit(vararg lines: String, named: Boolean = false, generation: Long = 1L) =
@@ -207,9 +229,12 @@ class ChatNameFromTheTitle2549Test {
         text: String?,
         children: List<AccessibilityNodeInfo> = emptyList(),
         scrollable: Boolean = false,
+        id: String? = null,
+        button: Boolean = false,
     ): AccessibilityNodeInfo = Mockito.mock(AccessibilityNodeInfo::class.java).apply {
         Mockito.`when`(this.text).thenReturn(text)
-        Mockito.`when`(className).thenReturn("android.widget.TextView")
+        Mockito.`when`(viewIdResourceName).thenReturn(id)
+        Mockito.`when`(className).thenReturn(if (button) "android.widget.Button" else "android.widget.TextView")
         Mockito.`when`(packageName).thenReturn(TELEGRAM)
         Mockito.`when`(isVisibleToUser).thenReturn(true)
         Mockito.`when`(isScrollable).thenReturn(scrollable)
