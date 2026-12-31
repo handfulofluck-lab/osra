@@ -32,7 +32,7 @@ public sealed class PagePicturesTests
             Assert.True(SpinWait.SpinUntil(() => (window = FindWindow(null, title)) != IntPtr.Zero, TimeSpan.FromSeconds(30)));
             try
             {
-                Take(window, $"pairing-{language}");
+                Take(window, Folder!, $"pairing-{language}");
             }
             finally
             {
@@ -62,7 +62,7 @@ public sealed class PagePicturesTests
                     CultureInfo.GetCultureInfo(language));
                 form.Show();
                 Application.DoEvents();
-                Take(form.Handle, $"child-account-{language}");
+                Take(form.Handle, Folder!, $"child-account-{language}");
             }
             catch (Exception ex)
             {
@@ -75,21 +75,44 @@ public sealed class PagePicturesTests
         Assert.Null(failed);
     }
 
-    // From the screen: DrawToBitmap turns the letters round on a right-to-left page. Above everything, so no console covers it.
-    private static void Take(IntPtr window, string name)
+    /// <summary>
+    /// From the screen, because DrawToBitmap turns the letters round on a right-to-left page. Windows lets only the program with the
+    /// latest input lay a window over the others, and an empty mouse movement counts as one. It doesn't move the keys. A picture
+    /// that something still covers isn't kept, only a file that says so.
+    /// </summary>
+    internal static void Take(IntPtr window, string folder, string name)
     {
-        Directory.CreateDirectory(Folder!);
-        Assert.True(SetWindowPos(window, new IntPtr(-1), 0, 0, 0, 0, 0x0001 | 0x0002 | 0x0010));
-        for (var i = 0; i < 20; i++)
+        Directory.CreateDirectory(folder);
+        var (edges, seen) = (default(Edges), false);
+        for (var i = 0; i < 10 && !seen; i++)
         {
-            Application.DoEvents();
-            Thread.Sleep(50);
+            mouse_event(1, 0, 0, 0, 0);
+            ScreenFront.Raise([window]);
+            for (var wait = 0; wait < 10; wait++)
+            {
+                Application.DoEvents();
+                Thread.Sleep(50);
+            }
+            Assert.True(GetWindowRect(window, out edges));
+            seen = ScreenFront.IsSeenAt(Points(edges));
         }
-        Assert.True(GetWindowRect(window, out var edges));
+        if (!seen)
+        {
+            File.WriteAllText(Path.Combine(folder, name + "-covered.txt"), "Another window lay over this page, so there is no picture.");
+            return;
+        }
         using var picture = new Bitmap(edges.Right - edges.Left, edges.Bottom - edges.Top);
         using (var graphics = Graphics.FromImage(picture)) graphics.CopyFromScreen(edges.Left, edges.Top, 0, 0, picture.Size);
-        picture.Save(Path.Combine(Folder!, name + ".png"));
+        picture.Save(Path.Combine(folder, name + ".png"));
     }
+
+    // Its middle and near its corners. The outermost line of a window belongs to its shadow.
+    private static IEnumerable<Point> Points(Edges edges) =>
+        [
+            new((edges.Left + edges.Right) / 2, (edges.Top + edges.Bottom) / 2),
+            new(edges.Left + 20, edges.Top + 20), new(edges.Right - 20, edges.Top + 20),
+            new(edges.Left + 20, edges.Bottom - 20), new(edges.Right - 20, edges.Bottom - 20),
+        ];
 
     [StructLayout(LayoutKind.Sequential)]
     private struct Edges
@@ -107,5 +130,5 @@ public sealed class PagePicturesTests
     private static extern bool GetWindowRect(IntPtr window, out Edges edges);
 
     [DllImport("user32.dll")]
-    private static extern bool SetWindowPos(IntPtr window, IntPtr after, int x, int y, int width, int height, uint flags);
+    private static extern void mouse_event(uint what, int x, int y, uint data, nuint extra);
 }

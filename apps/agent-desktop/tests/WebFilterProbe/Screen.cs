@@ -363,7 +363,6 @@ internal static class Screen
         return new { done = true };
     }
 
-    /// <summary>A real click with the mouse, in the middle of the button with these words.</summary>
     /// <summary>
     /// Whether a person sees the page at its middle, its corners, the middle of its lower edge and its PIN field, and which programs
     /// are there instead. A click goes to the field only when nothing lies over it.
@@ -407,6 +406,7 @@ internal static class Screen
     [StructLayout(LayoutKind.Sequential)] private struct Place { public int X, Y; }
     [DllImport("user32.dll")] private static extern IntPtr WindowFromPoint(Place at);
 
+    /// <summary>A real click with the mouse, in the middle of the button with these words.</summary>
     private static object ClickOn(string name)
     {
         var (done, on) = (false, false);

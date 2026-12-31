@@ -688,14 +688,7 @@ public sealed class LockPageTests
     private static void Picture(Form page, string name)
     {
         if (Environment.GetEnvironmentVariable("OSRA_PICTURES") is not { Length: > 0 } folder) return;
-        Directory.CreateDirectory(folder);
-        ScreenFront.Raise([page.Handle]); // the console of GitHub's machine lay over it
         page.Refresh();
-        Application.DoEvents();
-        Thread.Sleep(500);
-        // From the screen: DrawToBitmap turns the letters round on a right-to-left page.
-        using var picture = new Bitmap(page.Width, page.Height);
-        using (var graphics = Graphics.FromImage(picture)) graphics.CopyFromScreen(page.Location, Point.Empty, page.Size);
-        picture.Save(Path.Combine(folder, name + ".png"));
+        PagePicturesTests.Take(page.Handle, folder, name);
     }
 }
