@@ -46,17 +46,25 @@ class UpdateAlertWaits2647Test {
         assertEquals(0L, FullUpdateResultPolicy.blockedAlertWaitMs(FullUpdateResultPolicy.REASON_VERIFICATION_REFUSED))
     }
 
-    // Mutants: alert although the build is in; alert twice after the child's no; let that no silence Play Protect.
+    // Mutant: alert although the build is in.
     @Test
-    fun `after the hour only an update that still waits is told, and only once`() {
-        val waits = FullUpdateResultPolicy.REASON_SYSTEM_BLOCKED
-        assertTrue(FullUpdateResultPolicy.blockedAlertStillNeeded(waits, 3355L, 3334L, 0L))
-        assertTrue("the no was to an older build", FullUpdateResultPolicy.blockedAlertStillNeeded(waits, 3355L, 3334L, 3334L))
-        assertFalse(FullUpdateResultPolicy.blockedAlertStillNeeded(waits, 3355L, 3355L, 0L))
-        assertFalse(FullUpdateResultPolicy.blockedAlertStillNeeded(waits, 3355L, 3400L, 0L))
-        assertFalse(FullUpdateResultPolicy.blockedAlertStillNeeded(waits, 3355L, 3334L, 3355L))
-        val refused = FullUpdateResultPolicy.REASON_VERIFICATION_REFUSED
-        assertTrue(FullUpdateResultPolicy.blockedAlertStillNeeded(refused, 3355L, 3334L, 3355L))
+    fun `after the hour only an update that still waits is told`() {
+        assertTrue(FullUpdateResultPolicy.blockedAlertStillNeeded(3355L, 3334L))
+        assertFalse(FullUpdateResultPolicy.blockedAlertStillNeeded(3355L, 3355L))
+        assertFalse(FullUpdateResultPolicy.blockedAlertStillNeeded(3355L, 3400L))
+    }
+
+    // Mutant: let the child's no silence the planned alert.
+    @Test
+    fun `the child's no does not end the planned alert`() {
+        assertTrue(state.claimBlockedAlert("enroll-1", 3355L))
+        state.startBlockedAlertWait("enroll-1", 3355L)
+        assertTrue(state.claimDeclinedAlert(3355L))
+        assertTrue(state.endBlockedAlertWait("enroll-1", 3355L))
+        assertTrue("the next pairing", state.claimBlockedAlert("enroll-2", 3355L))
+        val path = "src/full/java/com/familyshield/agent/update/UpdateDeclinedNotifier.kt"
+        val worker = listOf(File(path), File("app/$path")).first(File::isFile).readText().substringAfter("class UpdateBlockedAlertWorker(")
+        assertFalse(worker.contains("declined", ignoreCase = true))
     }
 
     // Mutants: end another pairing's or build's wait; end the same wait twice.

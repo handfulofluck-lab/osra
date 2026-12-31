@@ -6,6 +6,7 @@ import android.content.Context
 import android.provider.Settings
 import com.familyshield.agent.BuildConfig
 import com.familyshield.agent.R
+import com.familyshield.agent.setup.SetupCompletionStore
 import java.io.File
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -76,14 +77,25 @@ class InstallPermissionAlertTest {
         assertEquals("notifications_blocked", FullUpdateResultPolicy.blockedReason(noticeAvailable = false))
     }
 
+    // Mutants: report during setup; report for a phone whose setup belongs to an earlier pairing.
     @Test
-    fun `the alert waits for the end of setup and comes before the notice may be skipped`() {
+    fun `nothing is told before setup is complete on this pairing`() {
+        val told = mutableListOf<Pair<Long, String>>()
+        fun permissionOff() = reportInstallPermissionOff(activity, "device-b", waiting) { _, version, reason -> told += version to reason }
+        permissionOff()
+        SetupCompletionStore.markCompleted(activity, "device-a")
+        permissionOff()
+        assertTrue(told.isEmpty())
+        SetupCompletionStore.markCompleted(activity, "device-b")
+        permissionOff()
+        assertEquals(listOf(waiting), told.map { it.first })
+    }
+
+    @Test
+    fun `the parent's alert comes before the child's notice may be skipped`() {
         val path = "src/full/java/com/familyshield/agent/update/FullUpdateWorker.kt"
         val worker = listOf(File(path), File("app/$path")).first(File::isFile).readText()
         val branch = worker.substringAfter("if (!canInstall) {").substringBefore("val updater = FullUpdater(")
-        val gate = branch.indexOf("if (SetupCompletionStore.isCompletedForDevice(")
-        val alert = branch.indexOf("UpdateBlockedNotifier.reportBlocked(")
-        val notice = branch.indexOf("if (!store.mayShowPermissionNotice(")
-        assertTrue("$gate $alert $notice", gate in 0 until alert && alert < notice)
+        assertTrue(branch.indexOf("reportInstallPermissionOff(") in 0 until branch.indexOf("if (!store.mayShowPermissionNotice("))
     }
 }

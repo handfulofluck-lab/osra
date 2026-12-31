@@ -26,6 +26,20 @@ internal fun installPermissionSettings(context: Context): Intent = Intent(
     Uri.fromParts("package", context.packageName, null),
 )
 
+/**
+ * The parent hears it an hour later if it is still so (#2647), not only from the server's 24 h check. During setup the item
+ * is still on the list of steps, so nothing is sent before setup is complete.
+ */
+internal fun reportInstallPermissionOff(
+    context: Context,
+    deviceId: String?,
+    targetVersion: Long,
+    report: (Context, Long, String) -> Unit = UpdateBlockedNotifier::reportBlocked,
+) {
+    if (!SetupCompletionStore.isCompletedForDevice(context, deviceId)) return
+    report(context, targetVersion, FullUpdateResultPolicy.blockedReason(FullUpdateNotice.isAvailable(context)))
+}
+
 class FullUpdateWorker(context: Context, params: WorkerParameters) : Worker(context, params) {
     override fun doWork(): Result {
         try {
@@ -108,17 +122,9 @@ class FullUpdateWorker(context: Context, params: WorkerParameters) : Worker(cont
         val canInstall = applicationContext.packageManager.canRequestPackageInstalls()
         if (!canInstall) {
             store.recordPermissionMissing(manifest.versionCode)
-            // The parent hears it within the hour (#2647), not only from the server's 24 h check. During setup the item is still on
-            // the list of steps, so nothing is sent before setup is complete.
             val deviceId = EntryPointAccessors.fromApplication(applicationContext, WorkerEntryPoint::class.java)
                 .agentSettings().deviceIdSync()
-            if (SetupCompletionStore.isCompletedForDevice(applicationContext, deviceId)) {
-                UpdateBlockedNotifier.reportBlocked(
-                    context = applicationContext,
-                    targetVersion = manifest.versionCode,
-                    reason = FullUpdateResultPolicy.blockedReason(FullUpdateNotice.isAvailable(applicationContext)),
-                )
-            }
+            reportInstallPermissionOff(applicationContext, deviceId, manifest.versionCode)
             if (!store.mayShowPermissionNotice(manifest.versionCode, now)) {
                 val previous = store.updateReport()
                 return UpdateCheckOutcome(previous?.lastResult ?: "prompted", previous?.failureCode)
@@ -316,8 +322,6 @@ internal class FullUpdateState internal constructor(private val prefs: SharedPre
         if (prefs.getString("blocked_alert_waits", null) != claim) return false
         prefs.edit().remove("blocked_alert_waits").commit()
     }
-
-    fun declinedAlertedVersion(): Long = prefs.getLong("declined_alerted_version", 0L)
 
     /** Atomically publishes [candidate] as one serialized tuple under [retainedLock], never regressing. */
     fun saveRetainedUpdateIfNewer(candidate: RetainedUpdateMetadata): Boolean = synchronized(retainedLock) {

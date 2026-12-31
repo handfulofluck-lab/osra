@@ -291,17 +291,8 @@ class UpdateBlockedAlertWorker(
         val originEnrollmentKey = inputData.getString(KEY_ENROLLMENT_KEY)?.trim().orEmpty()
         if (targetVersion <= 0L || originEnrollmentKey.isEmpty()) return Result.success()
         val reason = inputData.getString(KEY_REASON) ?: FullUpdateResultPolicy.REASON_SYSTEM_BLOCKED
-        val state = FullUpdateState(applicationContext)
-        state.endBlockedAlertWait(originEnrollmentKey, targetVersion)
-        if (!FullUpdateResultPolicy.blockedAlertStillNeeded(
-                reason = reason,
-                targetVersion = targetVersion,
-                installedVersion = BuildConfig.VERSION_CODE.toLong(),
-                declinedAlertedVersion = state.declinedAlertedVersion(),
-            )
-        ) {
-            return Result.success()
-        }
+        FullUpdateState(applicationContext).endBlockedAlertWait(originEnrollmentKey, targetVersion)
+        if (!FullUpdateResultPolicy.blockedAlertStillNeeded(targetVersion, BuildConfig.VERSION_CODE.toLong())) return Result.success()
         val outcome = UpdateBlockedNotifier.postForEnrollment(
             applicationContext, originEnrollmentKey, targetVersion,
             // The text names the notification, so it asks again whether the phone can show one.
