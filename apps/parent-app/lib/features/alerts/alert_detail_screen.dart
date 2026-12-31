@@ -44,6 +44,7 @@ import 'alerts_screen.dart' show formatAlertDetailTime;
 import 'app_alert_presentation.dart';
 import 'blocked_attempt_text.dart';
 import 'late_crossing_text.dart';
+import 'new_app_actions.dart';
 import 'search_alert_words_section.dart';
 import 'time_request_actions.dart';
 import 'sos_alert_actions.dart';
@@ -339,7 +340,16 @@ String formatGeneralAlertBody(
     case 'alertBodyBatteryExemptionLost':
     case null when alert.category == 'tamper' &&
         alert.metadata['type'] == 'battery_exemption_lost':
-      return l10n.alertBodyBatteryExemptionLost;
+      // ADR-0098: only a phone that has the page with the steps says so; every other one gets the general sentence.
+      return alert.metadata['finishSetup'] == 'true'
+          ? l10n.alertBodyBatteryExemptionLostSteps
+          : l10n.alertBodyBatteryExemptionLost;
+    case 'alertBodyBatterySettingOpened':
+    case null when alert.category == 'tamper' &&
+        alert.metadata['type'] == 'battery_setting_opened':
+      return alert.metadata['adminOnAgainAt'] == null
+          ? l10n.alertBodyBatterySettingOpened
+          : l10n.alertBodyBatterySettingOpenedAdminOn;
     case 'alertBodyNotificationsOff':
     case null when alert.category == 'tamper' &&
         alert.metadata['type'] == 'notifications_off':
@@ -613,6 +623,13 @@ String formatAlertLocalTime(
           l10n: l10n, localeName: localeName, use24Hour: use24Hour, now: now);
   return sent ? l10n.alertDetailSent(when) : l10n.alertDetailRecorded(when);
 }
+
+/// When it happened. The battery setting can be opened while the phone is offline, so that alert carries its own time;
+/// every other one has the time it reached the server.
+DateTime? alertHappenedAt(Alert alert) =>
+    alert.category == 'tamper' && alert.metadata['type'] == 'battery_setting_opened'
+        ? DateTime.tryParse(alert.metadata['openedAt']?.toString() ?? '') ?? alert.createdAt
+        : alert.createdAt;
 
 /// Classifies preview availability from the child's authorized [socialEventsProvider] state.
 ///
@@ -1211,12 +1228,14 @@ class _SocialAlertDetailBodyState
             ?.where((event) => event.id == concernId)
             .firstOrNull;
     final flaggedDirection = alertFlaggedDirection(alert, flaggedEvent);
+    final senderIsService = alertSenderIsService(alert, flaggedEvent);
     final senderLine = alert.isContentSocialAlert
         ? (contactName != null ? firstStrongIsolate(contactName) : null)
         : socialContactHeaderLine(l10n, flaggedDirection, contactDisplay);
-    // #1297: a card only where the category has a dedicated one; routine alerts get none.
-    final coachCard =
-        coachCardForAlert(alert.category, concernTypes, flaggedDirection);
+    // #1297 / #1575: a card only where the category has a dedicated one, and hidden for
+    // non-protected concerns from a reported service sender.
+    final coachCard = coachCardForAlert(
+        alert.category, concernTypes, flaggedDirection, senderIsService, alert.severity);
 
     return ListView(
       key: const ValueKey('alertDetailScroll'),
@@ -1728,7 +1747,7 @@ class _GeneralAlertDetailBody extends ConsumerWidget {
                     ),
                   ))
                 : formatAlertLocalTime(
-                    alert.createdAt!,
+                    alertHappenedAt(alert)!,
                     l10n: l10n,
                     localeName: context.localeName,
                     use24Hour: MediaQuery.alwaysUse24HourFormatOf(context),
@@ -1900,6 +1919,10 @@ class _GeneralAlertDetailBody extends ConsumerWidget {
                 ?.copyWith(color: theme.colorScheme.error),
           ),
           const SizedBox(height: AppSpace.lg),
+        ],
+        if (isNewAppAlert(alert)) ...[
+          NewAppActions(key: ValueKey('newApp-${alert.id}'), alert: alert),
+          const SizedBox(height: AppSpace.md),
         ],
         if (footerReady &&
             !isAccessRequestAlert(alert) &&

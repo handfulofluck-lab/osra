@@ -302,6 +302,17 @@ async function markSentMessages(lostAt: Date): Promise<void> {
   });
 }
 
+/**
+ * A plan that the store ended or refunded after the backup runs again, and a store doesn't repeat a notice we confirmed. So every
+ * running plan is due now, also a yearly one and one that doesn't renew. The hourly re-check (#815) asks, once it is switched on.
+ */
+async function askStoresAgain(now: Date): Promise<void> {
+  await prisma.familyPurchase.updateMany({
+    where: { source: { in: ["google_play", "app_store"] }, status: { in: ["active", "grace", "on_hold", "paused"] } },
+    data: { nextCheckAt: now },
+  });
+}
+
 /** When more than two minutes are uncovered, nobody knows who changed what in them. Every parent sets a new password by mail. */
 async function lockEverybody(): Promise<void> {
   const passwordHash = await argon2.hash(randomBytes(32).toString("hex"));
@@ -375,6 +386,7 @@ export async function replayRestoreRecord(store: RestoreRecordStore, opts: Repla
   await endLinksAndCodes(now);
   await endWaitingCommands(now);
   await markSentMessages(opts.lostAt);
+  await askStoresAgain(now);
   if (opts.everybody) await lockEverybody();
   if (opts.everybody && opts.waitForEverybody) await startWait({});
   // The backup also brought back what had become too old since.

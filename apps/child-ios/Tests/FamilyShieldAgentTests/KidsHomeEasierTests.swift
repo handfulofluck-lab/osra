@@ -8,6 +8,7 @@ import XCTest
 /// - M2: let Parent settings start open, or re-pair without asking for the PIN -> `testParentSettings...` fails.
 /// - M3: drop a language's "Parent settings" line -> `testEveryLanguageHasTheRow` fails.
 /// - M4: remove the picture from the package, or leave the button unfilled -> `testTheBlockScreen...` fails.
+/// - M5: give the location line of the home page or of the setup step one fixed sentence -> `testTheLocationLine...` fails.
 final class KidsHomeEasierTests: XCTestCase {
 
     private func source(_ file: String) throws -> String {
@@ -44,6 +45,12 @@ final class KidsHomeEasierTests: XCTestCase {
         XCTAssertTrue(text.contains("PinProtectedPage(title: L10n.tr(\"groups\")) { AppGroupsView() }"))
         XCTAssertTrue(text.contains("PinProtectedPage(title: L10n.tr(\"always_open\")) { AlwaysOpenView() }"))
         XCTAssertTrue(text.contains("PinGateView(title: title) { unlocked = true }"))
+    }
+
+    func testTheLocationLineFollowsItsButtonAtSetupAndOnTheHomePage() throws {
+        let text = try source("PairingView.swift")
+        XCTAssertTrue(text.contains("L10n.tr(\"location_allow\"), body: L10n.tr(locationAction.explanationKey),"), "setup step")
+        XCTAssertTrue(text.contains("fix: grant == .background ? nil : L10n.tr(action.explanationKey))"), "home page")
     }
 
     func testEveryLanguageHasTheRow() {

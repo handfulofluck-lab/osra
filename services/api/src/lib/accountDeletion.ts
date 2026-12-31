@@ -1,4 +1,5 @@
 import argon2 from "argon2";
+import type { Prisma } from "@prisma/client";
 import { z } from "zod";
 import { prisma } from "../db.js";
 import { getRedis } from "../redis.js";
@@ -67,6 +68,9 @@ export const FAMILY_SCOPED_DELETES: Record<string, (s: FamilyScope) => unknown> 
   familyInvite: (s) => ({ familyId: s.familyId }),
   familyPurchase: (s) => ({ familyId: s.familyId }),
   replacedPurchase: (s) => ({ familyId: s.familyId }),
+  // #2024: the pause and who was warned of it; the warnings hang on the pause.
+  pauseWarning: (s) => ({ familyId: s.familyId }),
+  servicePause: (s) => ({ familyId: s.familyId }),
   digestRecipient: (s) => ({ familyId: s.familyId }),
   digestSend: (s) => ({ familyId: s.familyId }),
   digestPrefs: (s) => ({ familyId: s.familyId }),
@@ -108,6 +112,7 @@ export const PARENT_SCOPED_DELETES: Record<string, (s: ParentScope) => unknown> 
   alertSummarySkip: (s) => ({ parentId: s.parentId }),
   parentMfaRecoveryCode: (s) => ({ parentId: s.parentId }),
   familyInvite: (s) => ({ familyId: s.familyId, email: s.email }),
+  pauseWarning: (s) => ({ parentId: s.parentId }),
   accountDeletionToken: (s) => ({ parentId: s.parentId }),
   familyDeletionRequest: (s) => ({ parentId: s.parentId }),
   emailVerificationToken: (s) => ({ parentId: s.parentId }),
@@ -139,9 +144,18 @@ export const KEPT_ON_PARENT_DELETION: Record<string, string> = {
   consentRecord: KEPT_ON_DELETION.consentRecord,
 };
 
-const deleteManyOf = (model: string): DeleteMany =>
-  (prisma as unknown as Record<string, { deleteMany: DeleteMany }>)[model].deleteMany.bind(
-    (prisma as unknown as Record<string, unknown>)[model],
+/**
+ * The first step of both deletions: hold the parents, then the family. Accepting an invitation takes them in the same order
+ * (`routes/invites.ts`), so the two queue. Without it each could hold a row that the other needs.
+ */
+const holdForDeletion = (parentIds: string[], familyId: string) => [
+  prisma.$queryRaw`SELECT "id" FROM "Parent" WHERE "id" = ANY(${parentIds}) ORDER BY "id" FOR UPDATE`,
+  prisma.$queryRaw`SELECT "id" FROM "Family" WHERE "id" = ${familyId} FOR UPDATE`,
+];
+
+const deleteManyOf = (model: string, db: Prisma.TransactionClient = prisma): DeleteMany =>
+  (db as unknown as Record<string, { deleteMany: DeleteMany }>)[model].deleteMany.bind(
+    (db as unknown as Record<string, unknown>)[model],
   );
 
 export interface FamilyDeletionResult {
@@ -190,7 +204,8 @@ export async function eraseFamilyData(familyId: string, onErased: () => void = (
 
   const scope = { familyId, parentIds };
   const names = Object.keys(FAMILY_SCOPED_DELETES);
-  const results = await prisma.$transaction([
+  const [, , ...results] = await prisma.$transaction([
+    ...holdForDeletion(parentIds, familyId),
     ...names.map((name) => deleteManyOf(name)({ where: FAMILY_SCOPED_DELETES[name](scope) })),
     prisma.family.delete({ where: { id: familyId } }),
   ] as never[]);
@@ -211,6 +226,17 @@ export async function eraseFamilyData(familyId: string, onErased: () => void = (
 }
 
 /**
+ * Delete a family that has no child and no parent any more: its only parent has just moved to another one, in the same
+ * transaction. It never deletes a child or a parent. If one is still there, Postgres refuses and nothing happens.
+ */
+export async function eraseEmptyFamily(tx: Prisma.TransactionClient, familyId: string): Promise<void> {
+  for (const [name, where] of Object.entries(FAMILY_SCOPED_DELETES)) {
+    if (name !== "parent") await deleteManyOf(name, tx)({ where: where({ familyId, parentIds: [] }) });
+  }
+  await tx.family.delete({ where: { id: familyId } });
+}
+
+/**
  * Delete one non-owner parent: `DELETE /v1/me`. The family, its children and every other parent stay.
  * Same order as the family deletion: revoke, delete the rows in one transaction, then tombstone.
  */
@@ -218,7 +244,8 @@ export async function eraseParentAccount(parent: { id: string; familyId: string;
   await invalidateSessionsBefore(parent.id);
   const scope = { parentId: parent.id, familyId: parent.familyId, email: parent.email };
   const names = Object.keys(PARENT_SCOPED_DELETES);
-  const results = await prisma.$transaction([
+  const [, , ...results] = await prisma.$transaction([
+    ...holdForDeletion([parent.id], parent.familyId),
     ...names.map((name) => deleteManyOf(name)({ where: PARENT_SCOPED_DELETES[name](scope) })),
     prisma.family.updateMany({ where: { id: parent.familyId }, data: { membersChangedAt: new Date() } }),
   ] as never[]);

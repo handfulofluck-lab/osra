@@ -237,9 +237,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                     style: Theme.of(context).textTheme.bodyMedium,
                   ),
                 ],
-                // The current server is shown only once one has been entered and
-                // saved — a fresh install shows no server name at all.
-                if (serverUrl.isNotEmpty) ...[
+                if (showServerCaption(serverUrl)) ...[
                   Text(l10n.serverShown(serverUrl),
                       textAlign: TextAlign.center,
                       style: Theme.of(context).textTheme.bodySmall?.copyWith(color: tokens.onSurfaceVariant)),

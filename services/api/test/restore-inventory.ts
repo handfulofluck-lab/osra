@@ -144,9 +144,17 @@ export const RESTORE_INVENTORY: Record<string, Answer> = {
     safe: { "a refused phone has no row of its own, and every open pairing ends": "decision" }, fact: "id familyId childId parentId claimId platform model createdAt",
   },
   FamilyPurchase: {
-    safe: { [STORE]: "familyId status expiresAt endedAt autoRenews heldCoverage" },
-    fact: "id source productId storeRefHash periodRefHash periodStartedAt lastVerifiedAt cause createdAt",
+    safe: { [STORE]: "familyId status expiresAt endedAt autoRenews heldCoverage nextCheckAt storeNewsAt" },
+    fact: "id source productId storeRefHash storeRefEnc periodRefHash periodStartedAt lastVerifiedAt cause createdAt",
   },
+  UnansweredRefund: { safe: { [STORE]: "refundedAt nextTryAt" }, fact: "source storeRefHash periodRefHash firstTriedAt tries" },
+  ServicePause: {
+    safe: { [STORE]: "state pausesAt source storeRefHash", "raised for every family by --after-restore before the server answers": "version" },
+    notCovered: { "the team ended a wrong pause": "excusedRef" },
+    fact: "familyId since warnedAt lastPausedAt",
+  },
+  PauseWarning: { fact: "familyId parentId sentAt" },
+  PauseControl: { safe: { "the job stops again at a mass pause": "stoppedAt releasedAt" }, fact: "id leaseUntil" },
   RefundedPurchase: { safe: { [STORE]: "decidedAt reversed" }, fact: "source storeRefHash createdAt" },
   ReplacedPurchase: { fact: "source storeRefHash familyId createdAt" },
   ActivityEvent: { safe: { [BY_AGE]: "type payload" }, fact: "id childId deviceId ts usageLocalDay" },
@@ -156,8 +164,8 @@ export const RESTORE_INVENTORY: Record<string, Answer> = {
   LocationPing: { safe: { [BY_AGE]: "lat lng accuracyM" }, fact: "id childId deviceId timestamp receivedAt" },
   SocialEvent: {
     safe: { [BY_AGE]: "contact previewCipher contextCipher" },
-    fact: "id childId app severity modelVersion lang topCategory topScore cutoff path aiStatus aiReason templateHash contactUncertain direction origin replayKey "
-      + "alertSettledAt capturedAt writtenAt concernTypes createdAt",
+    fact: "id childId app severity modelVersion lang topCategory topScore cutoff path aiStatus aiReason templateHash contactUncertain direction senderIsService origin replayKey "
+      + "alertSettledAt capturedAt writtenAt noticeDeviceId noticeUsedById concernTypes createdAt",
   },
   DeviceApp: { safe: { [REPORTED]: "packageId label isSystem essential icon" }, fact: "id deviceId updatedAt" },
   // Written by the server or a phone, never by a parent. They go with the family, parent, child or device that is in the record.

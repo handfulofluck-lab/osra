@@ -1,35 +1,27 @@
 # Texts that were already cut off when the screen pictures were switched on, or accepted since.
 # language | width-text size | screen | what is wrong | text
 # This list may only get shorter. Remove a line when its text is fixed; the report names the fixed ones.
-ar | 320-200 | settings-delete-account | shortened | اكتب بريدك الإلكتروني للتأكيد: parent@example.com
-ar | 320-200 | setup-monitoring | shortened | Facebook Lite
 ar | 320-200 | setup-monitoring | wordBroken | البحث في التطبيقات الأخرى
-ar | 390-100 | settings-delete-account | shortened | اكتب بريدك الإلكتروني للتأكيد: parent@example.com
 en | 320-200 | child-pair | shortened | Connect Maya's phone
 en | 320-200 | child-pair.approved | shortened | Connect Maya's phone
 en | 320-200 | child-pair.denied | shortened | Connect Maya's phone
 en | 320-200 | child-pair.expired | shortened | Connect Maya's phone
 en | 320-200 | child-pair.paired | shortened | Connect Maya's phone
 en | 320-200 | child-pair.pending | shortened | Connect Maya's phone
-en | 320-200 | settings-delete-account | shortened | Type your email to confirm: parent@example.com
-en | 320-200 | setup-monitoring | shortened | Facebook Lite
 en | 320-200 | setup-pair | shortened | Connect Maya's phone
 en | 320-200 | setup-pair.no-longer-available | shortened | Connect Maya's phone
 en | 320-200 | setup-pair.not-yet-available | shortened | Connect Maya's phone
 en | 320-200 | setup-pair.paired | shortened | Connect Maya's phone
 en | 320-200 | setup-pair.pending | shortened | Connect Maya's phone
-en | 390-100 | settings-delete-account | shortened | Type your email to confirm: parent@example.com
 fr | 320-200 | child-pair | shortened | Connectez le téléphone de Maya
 fr | 320-200 | child-pair.approved | shortened | Connectez le téléphone de Maya
 fr | 320-200 | child-pair.denied | shortened | Connectez le téléphone de Maya
 fr | 320-200 | child-pair.expired | shortened | Connectez le téléphone de Maya
 fr | 320-200 | child-pair.paired | shortened | Connectez le téléphone de Maya
 fr | 320-200 | child-pair.pending | shortened | Connectez le téléphone de Maya
-fr | 320-200 | settings-delete-account | shortened | Saisissez votre adresse e-mail pour confirmer : parent@example.com
 fr | 320-200 | setup-done.how-dialog | boxTooSmall | Ouvrez OSRA Kids sur l’appareil de Maya et autorisez chaque élément. Cet écran se met à jour automatiquement à mesure que chacun est confirmé.
 fr | 320-200 | setup-done.steps-left | wordBroken | Terminer la configuration de l’appareil de Omar
 fr | 320-200 | setup-monitoring | shortened | Applications sociales
-fr | 320-200 | setup-monitoring | shortened | Facebook Lite
 fr | 320-200 | setup-monitoring | wordBroken | Commentaires et chats
 fr | 320-200 | setup-monitoring | wordBroken | Recherches dans d’autres applications
 fr | 320-200 | setup-pair | shortened | Connectez le téléphone de Maya
@@ -37,7 +29,6 @@ fr | 320-200 | setup-pair.no-longer-available | shortened | Connectez le télép
 fr | 320-200 | setup-pair.not-yet-available | shortened | Connectez le téléphone de Maya
 fr | 320-200 | setup-pair.paired | shortened | Connectez le téléphone de Maya
 fr | 320-200 | setup-pair.pending | shortened | Connectez le téléphone de Maya
-fr | 390-100 | settings-delete-account | shortened | Saisissez votre adresse e-mail pour confirmer : parent@example.com
 fr | 390-100 | setup-pair | shortened | Connectez le téléphone de Maya
 fr | 390-100 | setup-pair.no-longer-available | shortened | Connectez le téléphone de Maya
 fr | 390-100 | setup-pair.not-yet-available | shortened | Connectez le téléphone de Maya
@@ -49,14 +40,11 @@ id | 320-200 | child-pair.denied | shortened | Hubungkan ponsel Maya
 id | 320-200 | child-pair.expired | shortened | Hubungkan ponsel Maya
 id | 320-200 | child-pair.paired | shortened | Hubungkan ponsel Maya
 id | 320-200 | child-pair.pending | shortened | Hubungkan ponsel Maya
-id | 320-200 | settings-delete-account | shortened | Ketik email Anda untuk konfirmasi: parent@example.com
-id | 320-200 | setup-monitoring | shortened | Facebook Lite
 id | 320-200 | setup-pair | shortened | Hubungkan ponsel Maya
 id | 320-200 | setup-pair.no-longer-available | shortened | Hubungkan ponsel Maya
 id | 320-200 | setup-pair.not-yet-available | shortened | Hubungkan ponsel Maya
 id | 320-200 | setup-pair.paired | shortened | Hubungkan ponsel Maya
 id | 320-200 | setup-pair.pending | shortened | Hubungkan ponsel Maya
-id | 390-100 | settings-delete-account | shortened | Ketik email Anda untuk konfirmasi: parent@example.com
 ms | 320-200 | child-pair | shortened | Sambungkan telefon Maya
 ms | 320-200 | child-pair.approved | shortened | Sambungkan telefon Maya
 ms | 320-200 | child-pair.denied | shortened | Sambungkan telefon Maya
@@ -65,25 +53,20 @@ ms | 320-200 | child-pair.expired | shortened | Sambungkan telefon Maya
 ms | 320-200 | child-pair.paired | shortened | Sambungkan telefon Maya
 ms | 320-200 | child-pair.paired | wordBroken | Telefon disambungkan.
 ms | 320-200 | child-pair.pending | shortened | Sambungkan telefon Maya
-ms | 320-200 | settings-delete-account | shortened | Taip e-mel anda untuk mengesahkan: parent@example.com
 ms | 320-200 | setup-done.not-paired | wordBroken | Anak anda telah ditambah, tetapi telefon mereka belum digandingkan lagi. Anda boleh menggandingkannya pada bila-bila masa daripada papan pemuka.
-ms | 320-200 | setup-monitoring | shortened | Facebook Lite
 ms | 320-200 | setup-pair | shortened | Sambungkan telefon Maya
 ms | 320-200 | setup-pair.no-longer-available | shortened | Sambungkan telefon Maya
 ms | 320-200 | setup-pair.not-yet-available | shortened | Sambungkan telefon Maya
 ms | 320-200 | setup-pair.paired | shortened | Sambungkan telefon Maya
 ms | 320-200 | setup-pair.paired | wordBroken | Telefon disambungkan.
 ms | 320-200 | setup-pair.pending | shortened | Sambungkan telefon Maya
-ms | 390-100 | settings-delete-account | shortened | Taip e-mel anda untuk mengesahkan: parent@example.com
 tr | 320-200 | child-pair | shortened | Maya için telefonu bağlayın
 tr | 320-200 | child-pair.approved | shortened | Maya için telefonu bağlayın
 tr | 320-200 | child-pair.denied | shortened | Maya için telefonu bağlayın
 tr | 320-200 | child-pair.expired | shortened | Maya için telefonu bağlayın
 tr | 320-200 | child-pair.paired | shortened | Maya için telefonu bağlayın
 tr | 320-200 | child-pair.pending | shortened | Maya için telefonu bağlayın
-tr | 320-200 | settings-delete-account | shortened | Onaylamak için e-postanızı yazın: parent@example.com
 tr | 320-200 | setup-done.how-dialog | boxTooSmall | Maya adlı çocuğunuzun cihazında OSRA Kids'i açın ve her öğeye izin verin. Her biri onaylandıkça bu ekran kendiliğinden güncellenir.
-tr | 320-200 | setup-monitoring | shortened | Facebook Lite
 tr | 320-200 | setup-monitoring | shortened | Sosyal uygulamalar
 tr | 320-200 | setup-monitoring | wordBroken | Diğer uygulamalardaki aramalar
 tr | 320-200 | setup-pair | shortened | Maya için telefonu bağlayın
@@ -91,7 +74,3 @@ tr | 320-200 | setup-pair.no-longer-available | shortened | Maya için telefonu 
 tr | 320-200 | setup-pair.not-yet-available | shortened | Maya için telefonu bağlayın
 tr | 320-200 | setup-pair.paired | shortened | Maya için telefonu bağlayın
 tr | 320-200 | setup-pair.pending | shortened | Maya için telefonu bağlayın
-tr | 390-100 | settings-delete-account | shortened | Onaylamak için e-postanızı yazın: parent@example.com
-ur | 320-200 | settings-delete-account | shortened | تصدیق کے لیے اپنا ای میل لکھیں: parent@example.com
-ur | 320-200 | setup-monitoring | shortened | Facebook Lite
-ur | 390-100 | settings-delete-account | shortened | تصدیق کے لیے اپنا ای میل لکھیں: parent@example.com
