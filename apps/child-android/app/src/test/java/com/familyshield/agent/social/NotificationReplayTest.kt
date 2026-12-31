@@ -300,6 +300,19 @@ class NotificationReplayTest {
         assertEquals("another text at that time is new", 1 to 1, Phone(store).show(old, Line("other", 1_000L)))
     }
 
+    // Mutant: matching an earlier mark one to one, as a present mark is.
+    @Test
+    fun `one earlier mark holds every equal line of its time, a present mark stands for one line`() {
+        val lines = Array(3) { Line("same", 1_000L) }
+        val later = Array(3) { Line("same", 1_001L) }
+        val earlier = Store().apply { marks += earlierMark(lines[0], 0) }
+        assertEquals(0 to 0, Phone(earlier).show(*lines))
+        assertEquals("a millisecond later all are new", 3 to 3, Phone(earlier).show(*later))
+        val present = Store()
+        assertEquals(1 to 1, Phone(present).show(lines[0]))
+        assertEquals("the other two are scanned", 2 to 0, Phone(present).show(*lines))
+    }
+
     // Mutant: recording a held line as sent swallows the same words when the child opens the chat.
     @Test
     fun `a held line is still scanned when the open chat shows it`() = runBlocking {
