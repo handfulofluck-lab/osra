@@ -478,11 +478,12 @@ describe("family routes", () => {
     });
     expect(missing.statusCode).toBe(400);
 
+    // Two years on: next year's 1 January is already today in UTC+14 for the last hours of a year.
     const futureBirthYear = await app.inject({
       method: "POST",
       url: "/v1/family/children",
       headers: authHeader(app),
-      payload: { displayName: "Alex", birthDate: `${new Date().getFullYear() + 1}-01-01` },
+      payload: { displayName: "Alex", birthDate: `${new Date().getUTCFullYear() + 2}-01-01` },
     });
     expect(futureBirthYear.statusCode).toBe(400);
 
