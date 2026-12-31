@@ -10,8 +10,10 @@ New-Item -ItemType Directory -Force $LogDir | Out-Null; $LogDir = (Resolve-Path 
 $installDir = "$env:ProgramFiles\OSRA"; $tray = "$installDir\OSRA.exe"; $service = 'OSRA Service'
 $database = "$env:SystemRoot\System32\config\systemprofile\AppData\Local\OSRA\agent.db"
 $pairing = "$installDir\agent.config.json"; $locks = "$env:ProgramData\OSRA\restrictions.json"; $hosts = "$env:SystemRoot\System32\drivers\etc\hosts"
-$hostsBefore = [IO.File]::ReadAllBytes($hosts); $commands = "$LogDir\commands.json"; $program = "$installDir\OSRA.runtimeconfig.json"; $hook = "$env:ProgramData\osra-test-language"; $api = $null; $started = [Collections.Generic.List[object]]::new()
+$hostsBefore = [IO.File]::ReadAllBytes($hosts); $commands = "$LogDir\commands.json"; $hook = "$env:ProgramData\osra-test-language"; $api = $null; $started = [Collections.Generic.List[object]]::new()
 $failures = [Collections.Generic.List[string]]::new(); $looks = 0
+# Used until the end, so nothing below may put something else into it.
+Set-Variable program "$installDir\OSRA.runtimeconfig.json" -Option ReadOnly
 function Assert-Ok([string]$What, [bool]$Ok) { if ($Ok) { Write-Host "PASS: $What" } else { Write-Host "FAIL: $What"; $failures.Add($What); Show-Look } }
 function Wait-Until([int]$Seconds, [scriptblock]$Condition) {
     $watch = [Diagnostics.Stopwatch]::StartNew()
@@ -243,7 +245,9 @@ function Get-ClickVerdict($Click) {
     if ($Click.before -eq 'the box' -and $Click.after -eq 'the page') { return 'good' }
     return 'bad'
 }
-function Get-Digits([int]$Count) { return Wait-Until 5 { @((Ask 'look').windows | Where-Object { $_.program -eq 'OSRA' -and @($_.fields).Count -eq 1 -and ([string]@($_.fields)[0]).Length -eq $Count }).Count -eq 1 } }
+# A field that didn't answer has no text at all, and that is not an empty field.
+function Test-Digits($Windows, [int]$Count) { return @($Windows | Where-Object { $_.program -eq 'OSRA' -and @($_.fields).Count -eq 1 -and @($_.fields)[0] -is [string] -and @($_.fields)[0].Length -eq $Count }).Count -eq 1 }
+function Get-Digits([int]$Count) { return Wait-Until 5 { Test-Digits (Ask 'look').windows $Count } }
 # One click into the PIN field and one number, while that box is open. Then the box is closed and the number taken away.
 function Use-Click([string]$Title) {
     $click = Ask "box-click $page $Title"; $null = Ask "type 60 $(ConvertTo-Keys '0')"
@@ -255,28 +259,28 @@ function Use-Click([string]$Title) {
 # A program with a child's ordinary rights asks Windows to show an error. Windows makes the box, on the desktop that is in front.
 # "back" is without any help. A click or a closed box never counts as that.
 function Open-AskedBox([string]$Title) { return Start-Other @('ask-box-low', '20', $Title) }
-function Wait-Asked($Program) {
-    if (-not $Program) { return 'ok' } # SYSTEM's box has no program of its own
-    if (-not $Program.WaitForExit(30000)) { return 'still running' }
-    if ($Program.ExitCode -ne 0) { return "error $($Program.ExitCode)" }
+function Wait-Asked($Asker) {
+    if (-not $Asker) { return 'ok' } # SYSTEM's box has no program of its own
+    if (-not $Asker.WaitForExit(30000)) { return 'still running' }
+    if ($Asker.ExitCode -ne 0) { return "error $($Asker.ExitCode)" }
     return 'ok'
 }
 function Write-Box([string]$Name, $Box) {
     Write-Host "  ${Name}: came $($Box.came), the window's owner $($Box.owner | ConvertTo-Json -Compress), in front $($Box.had), page back by itself $($Box.back) ms, $($Box.after) ms after the box was closed (request $($Box.request), stayed $($Box.stayed), closed $($Box.closed); $($Box.seen -join ', '))"
 }
-# Up to thirty boxes until twenty were in front, one after the other. Five that the page never came back from are red anyway.
-function Get-Boxes([string]$Name, [scriptblock]$Open) {
-    foreach ($try in 1..30) {
-        $program = & $Open "OSRA-test-box-$Name-$try"; $box = Ask "box-watch $page OSRA-test-box-$Name-$try"; $box
+# Up to so many boxes until twenty were in front, one after the other. Five that the page never came back from are red anyway.
+function Get-Boxes([string]$Name, [int]$Most, [scriptblock]$Open) {
+    foreach ($try in 1..$Most) {
+        $asker = & $Open "OSRA-test-box-$Name-$try"; $box = Ask "box-watch $page OSRA-test-box-$Name-$try"; $box
         # The one who asked ends with its box. A box that comes too late would be beside the next one.
-        $box | Add-Member request (Wait-Asked $program)
+        $box | Add-Member request (Wait-Asked $asker)
         if ($try -eq 1 -or $box.request -ne 'ok' -or -not $box.came -or -not $box.closed -or ($box.had -and ($box.back -lt 0 -or $box.back -gt 5000))) { Write-Box "$Name $try" $box }
         if ($box.came) { $script:cameNow++ }; if ($box.had) { $script:hadNow++ }; if ($box.had -and $box.back -lt 0) { $script:neverNow++ }
         if ($box.request -ne 'ok' -or -not $box.closed -or $script:hadNow -eq 20 -or $script:neverNow -eq 5 -or ($try -eq 5 -and $script:cameNow -eq 0)) { break }
     }
 }
-function Measure-Boxes([string]$Name, [scriptblock]$Open) {
-    $script:cameNow = $script:hadNow = $script:neverNow = 0; $all = @(Get-Boxes $Name $Open); $had = @($all | Where-Object had)
+function Measure-Boxes([string]$Name, [int]$Most, [scriptblock]$Open) {
+    $script:cameNow = $script:hadNow = $script:neverNow = 0; $all = @(Get-Boxes $Name $Most $Open); $had = @($all | Where-Object had)
     return [pscustomobject]@{ came = $script:cameNow; asked = $all.Count; verdict = Get-BoxVerdict $all; clean = @($all | Where-Object { $_.request -ne 'ok' -or -not $_.closed }).Count -eq 0
         line = "in front: $($had.Count) of $($all.Count); the page was there again by itself after (ms): $(@($had | ForEach-Object back) -join ', ')" }
 }
@@ -298,9 +302,12 @@ function Test-BoxVerdict {
     $rows = @(@('the box had the keys', 'good', (New-Click $true 'the box' 0 'the page' $true)), @('the box was behind the page', 'only typing', (New-Click $true 'the page' 0 'the page' $true)),
         @('another program was in front', 'bad', (New-Click $true 'other' 0 'the page' $true)), @('no box', 'bad', (New-Click $false 'the page' 0 'the page' $true)),
         @('a number was there before', 'bad', (New-Click $true 'the box' 1 'the page' $true)), @('the number did not come', 'bad', (New-Click $true 'the box' 0 'the page' $false)),
-        @('the box stayed in front', 'bad', (New-Click $true 'the box' 0 'the box' $true)), @('never clicked', 'bad', (New-Click $true 'not clicked' -1 'the box' $true)))
+        @('the box stayed in front', 'bad', (New-Click $true 'the box' 0 'the box' $true)), @('never clicked', 'bad', (New-Click $true 'not clicked' -1 'the box' $true)),
+        @('the field did not answer', 'bad', (New-Click $true 'the box' -1 'the page' $true)))
     $wrong = @($rows | Where-Object { (Get-ClickVerdict $_[2]) -ne $_[1] } | ForEach-Object { $_[0] })
     Assert-Ok "the check itself: what the made-up clicks say ($($rows.Count) cases; wrong: $($wrong -join '; '))" ($wrong.Count -eq 0)
+    $silent = @([pscustomobject]@{ program = 'OSRA'; fields = @($null) }); $empty = @([pscustomobject]@{ program = 'OSRA'; fields = @('') })
+    Assert-Ok 'the check itself: a field that does not answer is not an empty one' (-not (Test-Digits $silent 0) -and (Test-Digits $empty 0) -and -not (Test-Digits $empty 1))
 }
 # After another program had the front, the page asks for the PIN again, at most three times in a row.
 function Send-Pin([string]$Pin) {
@@ -374,13 +381,15 @@ try {
     # number out for good.
     $numbers = @(& $probe screen reach-numbers); $mistakes = $LASTEXITCODE; $numbers | ForEach-Object { Write-Host "  $_" }
     Assert-Ok "the check itself: a number that comes back belongs to the new program ($mistakes wrong)" ($mistakes -eq 0 -and $numbers.Count -gt 0)
-    $program = Open-AskedBox 'OSRA-test-box-before'
+    $asker = Open-AskedBox 'OSRA-test-box-before'
     $null = Wait-Until 5 { @(Get-Programs 'WebFilterProbe.exe' 'screen ask-box ').Count -eq 1 }; $asking = @(Get-Programs 'WebFilterProbe.exe' 'screen ask-box ')
     $asks = if ($asking.Count -eq 1) { Ask "who $($asking[0].ProcessId)" } else { $null }; Write-Host "  who asks for the box: $($asks | ConvertTo-Json -Compress)"
-    $asked = Ask 'box-watch 0 OSRA-test-box-before'; $asked | Add-Member request (Wait-Asked $program); Write-Box 'a box before the lock' $asked
+    $asked = Ask 'box-watch 0 OSRA-test-box-before'; $asked | Add-Member request (Wait-Asked $asker); Write-Box 'a box before the lock' $asked
     $clean = $asked.request -eq 'ok' -and $asked.closed
     Assert-Ok "the check itself: a program of the person with a child's rights asks, and an error box comes on the ordinary desktop" (
         $asks -and $asks.user -like "*\$env:USERNAME" -and $asks.mark -eq 'S-1-16-8192' -and $asks.session -eq (Get-Process -Id $PID).SessionId -and $asked.came -and $clean)
+    # Mutant: use $program for the one who asks. The page's language is set in that file, and it is put back at the end.
+    Assert-Ok "the check itself: the page's settings file is still the one from the start, byte for byte" ($program -eq "$installDir\OSRA.runtimeconfig.json" -and [Linq.Enumerable]::SequenceEqual([IO.File]::ReadAllBytes($program), $programBefore))
     Start-Reach 'the first lock'
     # Mutants: confirm before the page is in front; confirm never.
     $lock = Send-Command 'lock'
@@ -404,23 +413,28 @@ try {
     # A child's program can't open this desktop (see the rows of the other programs), but it can ask Windows for a box, and Windows
     # makes it. Mutant: let the page try only once. After a box that couldn't be closed nothing more is counted.
     if ($clean) {
-        $child = Measure-Boxes 'child' { param($title) Open-AskedBox $title }; $clean = $child.clean; $line = "error boxes that a child's program asked for, $($child.line)"
+        $child = Measure-Boxes 'child' 30 { param($title) Open-AskedBox $title }; $clean = $child.clean; $line = "error boxes that a child's program asked for, $($child.line)"
         if ($child.verdict -eq 'no box') { $line = "Windows showed none of the $($child.asked) error boxes that a child's program asked for on the lock page's desktop" }
         if ($child.verdict -in 'no box', 'not measured') { Write-Host "NOT MEASURED, the return of the page: $line"; Write-Host "::warning::Not measured, the return of the page: $line" }
         else { Assert-Ok $line ($child.verdict -eq 'good') }
     }
-    # The same with a program that runs as Windows itself and opens its box on this desktop. These have to come.
-    if ($clean) {
-        $own = Measure-Boxes 'system' { param($title) $null = Ask "box-input 20 $title" }; $clean = $own.clean; $line = "error boxes of a program that runs as SYSTEM, $($own.line)"
+    # The same with a program that runs as Windows itself and opens its box on this desktop. These have to come. First one at a time,
+    # then while another box of the same program stays open behind the page: until 1 January the boxes of this test overlapped, and
+    # with that the page didn't come back on three of four machines. After each: what a parent does when the page doesn't answer, one
+    # click into the PIN field and one number while a box is open. That isn't a return by itself, so it says nothing about the counting.
+    foreach ($beside in $false, $true) {
+        if (-not $clean) { break }
+        $name = if ($beside) { 'second' } else { 'system' }; $what = if ($beside) { ', with another one open behind the page' } else { '' }
+        if ($beside) { Assert-Ok 'the check itself: another box is open' (Ask 'box 600').came; $null = Wait-Until 5 { Test-Page } }
+        $own = Measure-Boxes $name 80 { param($title) $null = Ask "box-input 20 $title" }; $clean = $own.clean; $line = "error boxes of a program that runs as SYSTEM${what}, $($own.line)"
         if ($own.verdict -eq 'not measured') { Write-Host "NOT MEASURED: $line"; Write-Host "::warning::Not measured: $line" }
         else { Assert-Ok $line ($own.verdict -eq 'good') }
-    }
-    # What a parent does when the page doesn't answer: one click into the PIN field and one number, while a box is open and has the
-    # keys. Not a return by itself, so it says nothing about the rows above.
-    if ($clean) {
-        $null = Ask 'box-input 30 OSRA-test-box-click'; $click = Use-Click 'OSRA-test-box-click'; $clean = $click.clean; $verdict = Get-ClickVerdict $click
-        if ($verdict -eq 'only typing') { Write-Host 'NOT MEASURED: one click with an error box in front. The page already had the keys, and typing worked'; Write-Host '::warning::Not measured: one click with an error box in front. The page already had the keys' }
-        else { Assert-Ok "an error box has the keys: one click into the PIN field is enough, the number is there ($($click.before) in front before it, $($click.after) after it)" ($verdict -eq 'good') }
+        if ($clean) {
+            $null = Ask "box-input 30 OSRA-test-box-click-$name"; $click = Use-Click "OSRA-test-box-click-$name"; $clean = $click.clean; $verdict = Get-ClickVerdict $click
+            if ($verdict -eq 'only typing') { Write-Host "NOT MEASURED: one click with an error box in front${what}. The page already had the keys, and typing worked"; Write-Host "::warning::Not measured: one click with an error box in front${what}. The page already had the keys" }
+            else { Assert-Ok "an error box has the keys${what}: one click into the PIN field is enough, the number is there ($($click.before) in front before it, $($click.after) after it)" ($verdict -eq 'good') }
+        }
+        if ($beside) { $last = Ask 'box-close OSRA test box'; $clean = $clean -and $last.there -and $last.closed }
     }
     Assert-Ok 'the check itself: each box was closed, each request ended well, and the field is empty again' $clean
     # The log has only what lasted three seconds, at most once a minute.

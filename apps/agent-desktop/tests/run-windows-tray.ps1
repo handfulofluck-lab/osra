@@ -288,6 +288,18 @@ function Wait-Record([bool]$InFront, [Diagnostics.Stopwatch]$Since) {
 function Show-Samples([bool]$Good) {
     if (-not $Good -or $script:samples.Count -gt 3) { $script:samples | Select-Object -First 10 | ForEach-Object { Write-Host "    sample: $_" }; $script:samples | Select-Object -Skip 10 | Select-Object -Last 30 | ForEach-Object { Write-Host "    sample: $_" } }
 }
+# Which program has the keys and who started it, when it isn't ours. Only for the log.
+function Show-KeysOwner {
+    try {
+        $id = [Ui]::HasTheKeys(); if ($id -in @(Get-Trays | ForEach-Object { [uint32]$_.ProcessId })) { return }
+        foreach ($step in 'has the keys', 'started by', 'started by') {
+            $one = Get-CimInstance Win32_Process -Filter "ProcessId=$id" -ErrorAction SilentlyContinue
+            if (-not $one) { Write-Host "    ${step}: $id, which is gone"; return }
+            Write-Host "    ${step}: $($one.Name) $id since $($one.CreationDate), $($one.CommandLine)"; $id = $one.ParentProcessId
+        }
+    }
+    catch { Write-Host "    who has the keys can't be read: $_" }
+}
 # The look one second after a good one. It counts like the others, and says so.
 function Get-Recheck([scriptblock]$Look, [Diagnostics.Stopwatch]$Since) {
     Start-Sleep 1; $over = & $Look
@@ -304,6 +316,7 @@ function Assert-InFront([string]$When, [int]$Seconds = 5, [Diagnostics.Stopwatch
         if ($script:inFront) { Start-Sleep -Milliseconds 100 }
     } while ($script:inFront -and $covered.Elapsed.TotalSeconds -lt 4 -and $Since.Elapsed.TotalSeconds -lt $Seconds)
     if ($script:inFront) { Add-Sample 'timeout' $Since $script:inFront }
+    if ($script:inFront -and -not (Test-OnlyWindows $script:inFront)) { Show-KeysOwner }
     if (Test-OnlyWindows $script:inFront) {
         $known = Wait-Record $false $Since
         Show-Samples $known

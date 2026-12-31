@@ -133,7 +133,7 @@ internal static class Screen
             GetWindowRect(window, out var box);
             if (!IsWindowVisible(window) || box.Right - box.Left < 20 || box.Bottom - box.Top < 20) return true;
             GetWindowThreadProcessId(window, out var pid);
-            var parts = new List<(string Kind, string Text, bool On, bool Enabled)>();
+            var parts = new List<(string Kind, string? Text, bool On, bool Enabled)>();
             EnumChildWindows(window, (part, _) =>
             {
                 var kind = new StringBuilder(256);
@@ -141,7 +141,7 @@ internal static class Screen
                 parts.Add((kind.ToString().ToUpperInvariant(), Read(part), IsWindowVisible(part), IsWindowEnabled(part)));
                 return true;
             }, IntPtr.Zero);
-            string[] Of(string kind, bool visible) =>
+            string?[] Of(string kind, bool visible) =>
                 [.. parts.Where(p => p.Kind.Contains($".{kind}.") && (p.On || !visible)).Select(p => p.Text)];
             windows.Add(new
             {
@@ -290,7 +290,7 @@ internal static class Screen
 
     /// <summary>
     /// One real click into the PIN field while a box is open. "before" is who was in front directly before the mouse button went
-    /// down, and "digits" how many the field had then. Only with the box in front it says what a click does.
+    /// down, and "digits" how many the field had then (-1: it didn't answer). Only with the box in front it says what a click does.
     /// </summary>
     private static object ClickBeside(int page, string title)
     {
@@ -302,7 +302,7 @@ internal static class Screen
         }
         string Who() => GetForegroundWindow() is var front && front == IntPtr.Zero ? "none" : front == box ? "the box" : PidOf(front) == page ? "the page" : ProgramOf(PidOf(front));
         var (before, digits) = ("not clicked", -1);
-        PageIsSeen(click: true, field => (digits, before) = (Read(field).Length, Who()));
+        PageIsSeen(click: true, field => (digits, before) = (Read(field)?.Length ?? -1, Who()));
         return new { there = box != IntPtr.Zero && IsWindow(box), before, digits, after = Who() };
     }
 
@@ -866,12 +866,11 @@ internal static class Screen
         return kind.ToString().Contains("BUTTON", StringComparison.OrdinalIgnoreCase);
     }
 
-    private static string Read(IntPtr window)
+    private static string? Read(IntPtr window)
     {
-        // With a limit, because a page that hangs must not hang the test.
+        // With a limit, because a page that hangs must not hang the test. No answer is not the same as an empty field.
         var text = new StringBuilder(1000);
-        SendMessageTimeout(window, 0x000D, 1000, text, 2, 1000, out _);
-        return text.ToString();
+        return SendMessageTimeout(window, 0x000D, 1000, text, 2, 1000, out _) == 0 ? null : text.ToString();
     }
 
     private static int PidOf(IntPtr window)
