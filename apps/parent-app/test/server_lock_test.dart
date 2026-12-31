@@ -77,6 +77,13 @@ void main() {
     });
   });
 
+  // Mutants: always naming the server; never naming it.
+  test('the login screen names a server somebody entered, never the built-in one', () {
+    expect(showServerCaption(builtIn, builtIn: builtIn), isFalse);
+    expect(showServerCaption(other, builtIn: ''), isTrue);
+    expect(showServerCaption('', builtIn: ''), isFalse);
+  });
+
   test('a wake uses the built-in server whatever was saved', () {
     expect(resolveBackgroundBaseUrl(other, builtIn: builtIn), builtIn);
     expect(resolveBackgroundBaseUrl(null, builtIn: builtIn), builtIn);
