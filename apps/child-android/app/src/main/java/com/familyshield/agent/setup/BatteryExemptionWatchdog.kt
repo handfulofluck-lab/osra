@@ -92,6 +92,8 @@ object BatteryExemptionWatchdog {
         /** #1707: the validated parent confirmation of the MIUI PowerKeeper step. */
         override fun powerKeeperAttested(): Boolean = MiuiAutostartPolicy.isBatterySaverConfirmed(context)
 
+        override fun autostartAllowed(): Boolean = MiuiAutostartPolicy.isAutostartReadAsAllowed(context)
+
         override suspend fun paired(): Boolean? = settings.classifyPairingState().pairedOrUnknown()
 
         /**
