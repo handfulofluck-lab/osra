@@ -3,6 +3,7 @@ package com.familyshield.agent.services
 import android.content.Context
 import android.graphics.Color
 import android.graphics.PixelFormat
+import android.os.Build
 import android.util.Log
 import android.view.Gravity
 import android.view.View
@@ -62,7 +63,7 @@ class PipCoverOverlay(private val context: Context) {
             .onFailure { Log.w(TAG, "PiP cover: move failed", it) }
     }
 
-    private fun params(target: WindowBounds) = WindowManager.LayoutParams(
+    internal fun params(target: WindowBounds) = WindowManager.LayoutParams(
         target.width,
         target.height,
         WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
@@ -75,6 +76,8 @@ class PipCoverOverlay(private val context: Context) {
         gravity = Gravity.TOP or Gravity.LEFT
         x = target.left
         y = target.top
+        // Without this Android slides the view to its new place.
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) setCanPlayMoveAnimation(false)
     }
 
     private companion object {
