@@ -45,21 +45,35 @@ object SocialHeuristics {
      * not a message.
      */
     fun extractCandidates(texts: List<String>, draftTexts: Collection<String> = emptyList()): Pair<String?, List<String>> {
-        val drafts = draftTexts.map { it.trim() }.filter { it.isNotEmpty() }.toSet()
-        // osra-security#116: exclude editable/focused compose drafts before choosing contact,
-        // longest, or newest candidates so an unsent draft never reaches the scan queue via any branch.
-        val cleaned = texts.map { it.trim() }.filter { it.isNotEmpty() && it !in drafts }
-        if (cleaned.isEmpty()) return null to emptyList()
-        val (contact, longest) = extractContactAndMessage(cleaned)
+        val contact = extractContactAndMessage(withoutDrafts(texts, draftTexts)).first
+        return contact to pickMessages(texts, draftTexts, notAMessage = contact)
+    }
+
+    /**
+     * #2549: the longest and the newest text as [extractCandidates] picks them, with the name of the chat decided
+     * elsewhere ([ChatNamePolicy]). [notAMessage] is left out of the newest.
+     */
+    fun pickMessages(texts: List<String>, draftTexts: Collection<String>, notAMessage: String?): List<String> {
+        val cleaned = withoutDrafts(texts, draftTexts)
+        if (cleaned.isEmpty()) return emptyList()
+        val longest = extractContactAndMessage(cleaned).second
         val result = ArrayList<String>(2)
         if (!longest.isNullOrBlank() && !isUiNoise(longest)) result.add(longest)
         val newest = cleaned.lastOrNull {
-            it != contact && it != longest &&
+            it != notAMessage && it != longest &&
                 it.length >= MIN_NEWEST_CANDIDATE_CHARS && !isUiNoise(it)
         }
         if (newest != null) result.add(newest)
-        if (result.isEmpty() && !longest.isNullOrBlank() && !isUiNoise(longest)) result.add(longest)
-        return contact to result.flatMap(ScanQueuePolicy::textLines)
+        return result.flatMap(ScanQueuePolicy::textLines)
+    }
+
+    /**
+     * osra-security#116: the compose box is left out before the name, the longest or the newest text is chosen, so an
+     * unsent draft never reaches the scan queue via any branch.
+     */
+    private fun withoutDrafts(texts: List<String>, draftTexts: Collection<String>): List<String> {
+        val drafts = draftTexts.map { it.trim() }.filter { it.isNotEmpty() }.toSet()
+        return texts.map { it.trim() }.filter { it.isNotEmpty() && it !in drafts }
     }
 
     /**
@@ -84,7 +98,7 @@ object SocialHeuristics {
     internal var formPageFilterEnabled: Boolean = true
 
     /** True when [node] looks like UI chrome or a timestamp rather than message content. */
-    private fun isUiNoise(node: String): Boolean {
+    internal fun isUiNoise(node: String): Boolean {
         val lower = node.lowercase()
         return lower in UI_CHROME_LABELS || TIME_STAMP_RE.matches(lower)
     }
