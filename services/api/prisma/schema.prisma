@@ -1342,6 +1342,12 @@ model ConsentRecord {
   /// Legal pack Schedule 3.6: "under_13" or "13_to_17" on the day of consent, never the date of birth. Null on
   /// records made before this column existed.
   ageGroup          String?
+  /// Which text the parent was shown, by the server's own list (`lib/childConsentText.ts`): version, language and the
+  /// SHA-256 of the words. Null when the app named no known text, and on records made before these columns existed.
+  /// Deliberately no device and no build.
+  textVersion       String?
+  textLocale        String?
+  textHash          String?  @db.Char(64)
   child             Child    @relation(fields: [childId], references: [id], onDelete: Cascade)
 
   @@index([childId, revokedAt])
