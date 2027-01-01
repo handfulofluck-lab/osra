@@ -48,6 +48,7 @@ import com.familyshield.agent.R
 import com.familyshield.agent.commands.LockEmergencyDialPolicy
 import com.familyshield.agent.commands.VisibleScreens
 import com.familyshield.agent.di.WorkerEntryPoint
+import com.familyshield.agent.enforcement.OwnPageInFront
 import com.familyshield.agent.network.dto.ParentCallContactDto
 import com.familyshield.agent.sos.SosActivity
 import com.familyshield.agent.ui.callparent.CallParentChooser
@@ -252,6 +253,10 @@ class LocationOffBlockActivity : ComponentActivity() {
 
         val isShowing: Boolean
             get() = visible.isShowing
+
+        /** Our window in front is this page: it is visible, and no other page of ours came after it or is beside it. */
+        internal val isOursInFront: Boolean
+            get() = isShowing && OwnPageInFront.isLast(LocationOffBlockActivity::class.java.name)
 
         internal fun onStartedVisible() = visible.started()
         internal fun onStoppedVisible() = visible.stopped()
