@@ -95,10 +95,10 @@ class CommandCompletionStoreTest {
             runs += 1
             CommandOutcome.Applied()
         }
-        CommandCompletionStore.execute(context, "unlock", "unlock-first", action, issuedAtMs = 1_000L)
-        CommandCompletionStore.execute(context, "lock", "lock-newer", action, issuedAtMs = 2_000L)
+        CommandCompletionStore.execute(context, "unlock", "unlock-first", issuedAtMs = 1_000L, action = action)
+        CommandCompletionStore.execute(context, "lock", "lock-newer", issuedAtMs = 2_000L, action = action)
 
-        val repeated = CommandCompletionStore.execute(context, "unlock", "unlock-delayed", action, issuedAtMs = 1_500L)
+        val repeated = CommandCompletionStore.execute(context, "unlock", "unlock-delayed", issuedAtMs = 1_500L, action = action)
 
         assertEquals(2, runs)
         assertEquals(CommandOutcome.Refused(CommandCompletionStore.REASON_SUPERSEDED), repeated)

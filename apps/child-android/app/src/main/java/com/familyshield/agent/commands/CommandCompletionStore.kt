@@ -19,8 +19,8 @@ object CommandCompletionStore {
         context: Context,
         type: String,
         commandId: String?,
-        action: () -> CommandOutcome,
         issuedAtMs: Long? = null,
+        action: () -> CommandOutcome,
     ): CommandOutcome {
         val prefs = runCatching { context.getSharedPreferences(PREFS, Context.MODE_PRIVATE) }
             .getOrElse { return action() }
