@@ -19,6 +19,15 @@ these gates exist, see `docs/adr/0005-adversarial-acceptance-gate.md` and
 | iOS + shared macOS core | `.github/workflows/ios-ci.yml` (macOS runner) | Native macOS SwiftPM build + test discovery + tests; iOS SwiftPM and simulator builds | Swift compile/behaviour regressions, or a portable test excluded from macOS |
 | **Hardware** (device) | section 5 | Crash-loop, FGS start, location upload, overlays | Anything the emulator cannot show |
 
+For Android manifest changes (#753), run `bash scripts/check-manifest-inputs.sh` from the repo root
+in an idle checkout with JDK 17 and `ANDROID_HOME` set. The check touches the main manifest's
+timestamp without editing its contents. The Play test task must execute once after that touch
+and stay up to date on an unchanged repeat. A second check gives the worker a temporary copy of
+the merged Play manifest, changes RingActivity's task affinity at that same path, and requires the
+specific failing assertion. It then restores the copy and reruns without the override. The script
+accepts Gradle options such as `--offline` and `--max-workers=2`. Run both complete JVM suites
+afterwards and check their reports with `node scripts/check-merged-manifest-gate.mjs`.
+
 For persistent visible-chat continuity (#1800, ADR-0064), run the focused suites from `apps/child-android` with JDK 17 and `ANDROID_HOME` set:
 
 ```bash
