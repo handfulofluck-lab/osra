@@ -35,21 +35,30 @@ internal object ChatNamePolicy {
      * page is then never left out as if it were the title, and if it may be one, the line before it is checked too.
      */
     fun messagesOf(page: List<VisibleNode>, contact: String?, drafts: List<String>): List<String> {
-        val hasList = page.any { it.insideList }
-        val bar = if (hasList) emptyList() else provenTitleBar(page)
-        // The title is no message. The same word in the list can be one.
-        val rest = page.filter { node ->
-            bar.none { it === node } && (node.insideList || contact == null || node.text?.trim() != contact)
-        }.mapNotNull { it.text }
-        val firstShort = if (contact == null && bar.isEmpty()) SocialHeuristics.extractCandidates(rest, drafts).first else null
-        if (hasList) {
+        if (page.any { it.insideList }) {
+            // The title is no message. The same word in the list can be one.
+            val rest = page.filter { it.insideList || contact == null || it.text?.trim() != contact }.mapNotNull { it.text }
+            val firstShort = if (contact == null) SocialHeuristics.extractCandidates(rest, drafts).first else null
             val inList = page.any { it.insideList && it.text?.trim() == firstShort }
             return SocialHeuristics.pickMessages(rest, drafts, notAMessage = firstShort.takeUnless { inList })
         }
-        val lines = SocialHeuristics.possibleLines(rest, drafts)
-        val picked = SocialHeuristics.pickMessages(rest, drafts, notAMessage = firstShort.takeUnless { it == lines.lastOrNull() })
-        val beforeTheLast = lines.dropLast(1).lastOrNull()?.takeIf { bar.isEmpty() && mayBeName(lines.last()) }
-        return (picked + listOfNotNull(beforeTheLast).flatMap(ScanQueuePolicy::textLines)).distinct()
+        val bar = provenTitleBar(page)
+        val (buttons, plain) = page.filter { node -> bar.none { it === node } }.partition { isControl(it.className) }
+        // A button never takes the place of a line. Its own text, or a long description, can be a message and is checked
+        // beside the lines; a short description ("Back") only names the button.
+        val onButtons = buttons
+            .filter { !it.fromDescription || it.text.orEmpty().trim().length > SocialHeuristics.MAX_CONTACT_LENGTH }
+            .mapNotNull { it.text }
+        val lines = linesWithoutList(plain.mapNotNull { it.text }, drafts, titleKnown = bar.isNotEmpty())
+        return (lines + SocialHeuristics.pickMessages(onButtons, drafts, notAMessage = null)).distinct()
+    }
+
+    private fun linesWithoutList(texts: List<String>, drafts: List<String>, titleKnown: Boolean): List<String> {
+        val lines = SocialHeuristics.possibleLines(texts, drafts)
+        val firstShort = if (titleKnown) null else SocialHeuristics.extractCandidates(texts, drafts).first
+        val picked = SocialHeuristics.pickMessages(texts, drafts, notAMessage = firstShort.takeUnless { it == lines.lastOrNull() })
+        val beforeTheLast = lines.dropLast(1).lastOrNull()?.takeIf { !titleKnown && mayBeName(lines.last()) }
+        return picked + listOfNotNull(beforeTheLast).flatMap(ScanQueuePolicy::textLines)
     }
 
     /** The title and the buttons beside it, on a page without a list; empty when their place does not prove it. */

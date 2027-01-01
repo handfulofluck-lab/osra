@@ -214,6 +214,27 @@ class ChatNameFromTheTitle2549Test {
     }
 
     @Test
+    fun `without a list a button never takes the place of a message, and a message on a button is checked`() {
+        // Codex, 1 January. Mutant: the description of the back button counts as a line of the page.
+        fun button(text: String, described: Boolean, kind: String) =
+            outside(text, button = described).copy(className = "android.widget.$kind")
+        fun picked(vararg page: VisibleNode) = ChatNamePolicy.messagesOf(page.toList(), null, emptyList())
+        val title = outside("Alexandra")
+        val reply = outside("help")
+        for (kind in listOf("Button", "ImageButton", "ImageView")) {
+            val arrow = button("Back", described = true, kind = kind)
+            for (page in listOf(arrayOf(reply, arrow, title), arrayOf(title, arrow, reply), arrayOf(arrow, title, reply), arrayOf(reply, title, arrow))) {
+                assertEquals(kind, setOf("help", "Alexandra"), picked(*page).toSet())
+            }
+            val long = "Back to the page with all of your conversations"
+            assertTrue("$kind, a long description", "help" in picked(reply, button(long, described = true, kind = kind), title))
+        }
+        assertTrue("text of its own", "meet me" in picked(title, reply, button("meet me", described = false, kind = "Button")))
+        val row = "are you coming to the park later today"
+        assertTrue("a whole message as a description", row in picked(title, reply, button(row, described = true, kind = "Button")))
+    }
+
+    @Test
     fun `rows whose ids name a message are the list where the app shows none, the box and its button are not`() {
         fun chat(vararg rows: AccessibilityNodeInfo) = queue().also {
             fire(capture(it), node(null, listOf(node("Send", id = "$TELEGRAM:id/send_message", button = true), node("Alex")) + rows), 1_000L)
