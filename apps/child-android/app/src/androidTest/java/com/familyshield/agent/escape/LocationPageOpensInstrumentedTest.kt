@@ -93,11 +93,19 @@ class LocationPageOpensInstrumentedTest {
         repeat(2) { round ->
             val button = By.pkg(targetContext.packageName)
                 .text(Pattern.compile(Pattern.quote(targetContext.getString(R.string.location_off_open_settings)), Pattern.CASE_INSENSITIVE))
-            checkNotNull(device.wait(Until.findObject(button), EscapeTestSupport.DEFAULT_TIMEOUT_MS)) { "No button; ${front()}" }.click()
+            val clickReturned = checkNotNull(
+                device.wait(Until.findObject(button), EscapeTestSupport.DEFAULT_TIMEOUT_MS),
+            ) { "No button; ${front()}" }.click()
+            val openingRemainingAfterClickMs = LocationPageOpening.remainingMs(SystemClock.uptimeMillis())
+            must(
+                "Round $round: button click returned $clickReturned; openingRemainingAfterClickMs=$openingRemainingAfterClickMs",
+                clickReturned,
+            )
             // Wait for Android's actual page, not for a fixed number of seconds. A slow start is not a crash.
-            must("Round $round: the Location page is in front", waitFor(timeoutMs = 30_000L) {
-                "LocationSettingsActivity" in focus()
-            })
+            must(
+                "Round $round: the Location page is in front; openingRemainingAfterClickMs=$openingRemainingAfterClickMs",
+                waitFor(timeoutMs = 30_000L) { "LocationSettingsActivity" in focus() },
+            )
             // Once it is there, our page must not return over it during the rest of the opening window.
             val until = SystemClock.elapsedRealtime() + LocationPageOpening.LOAD_MS + 2_000L
             while (SystemClock.elapsedRealtime() < until) {
@@ -118,11 +126,15 @@ class LocationPageOpensInstrumentedTest {
 
     private fun focus() = EscapeTestSupport.focusSummary(instrumentation)
 
-    /** What is in front and which rules showed the block. That log line has no app name and no text of a page. */
+    /** What is in front, which rules showed the block, and whether Android started the requested page. */
     private fun front(): String {
-        val rules = EscapeTestSupport.runShell(instrumentation, "logcat -d -v time -s AccessibilityMonitor:I LocationOffController:I")
-            .lineSequence().filter { "#1438" in it }.toList().takeLast(8)
-        return "${focus()}; ${rules.joinToString(" | ")}"
+        val rows = EscapeTestSupport.runShell(
+            instrumentation,
+            "logcat -d -v time -s AccessibilityMonitor:I LocationOffController:I LocationPageOpening:I ActivityTaskManager:I ActivityManager:I",
+        ).lineSequence().filter {
+            "#1438" in it || "LOCATION_SOURCE_SETTINGS" in it || "LocationSettingsActivity" in it || "named_after_ms=" in it
+        }.toList().takeLast(12)
+        return "${focus()}; ${rows.joinToString(" | ")}"
     }
 
     private fun waitFor(timeoutMs: Long = EscapeTestSupport.DEFAULT_TIMEOUT_MS, condition: () -> Boolean): Boolean {
