@@ -80,8 +80,9 @@ public sealed class WindowsServiceIdentityVerifier : IServiceIdentityVerifier
         var program = identity.ImagePath switch
         {
             null => "not readable",
-            var path when path.StartsWith(ours, StringComparison.OrdinalIgnoreCase) && !path.Contains("..") => path,
-            _ => "another program",
+            var path when !path.StartsWith(ours, StringComparison.OrdinalIgnoreCase) || path.Contains("..") => "another program",
+            var path when path.IndexOf('\\', ours.Length) >= 0 => "a program in a folder below OSRA's",
+            var path => path,
         };
         return $"session {identity.SessionId}, account {account}, program {program}";
     }
