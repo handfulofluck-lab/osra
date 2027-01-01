@@ -2,10 +2,9 @@ package com.familyshield.agent.commands
 
 import android.content.Context
 
-/** One durable, process-wide decision and commit before a Lock or Unlock is acknowledged. */
+/** One process-wide decision and best-effort commit before ack; memory failure never blocks a new command. */
 object CommandCompletionStore {
-    const val REASON_SUPERSEDED = "superseded"
-    const val REASON_STORE_UNAVAILABLE = "completion_store_unavailable"
+    const val REASON_SUPERSEDED = "superseded_by_newer_command"
     const val DETAIL_ALREADY_APPLIED = "already_applied"
 
     private const val PREFS = "osra_command_completion"
@@ -42,7 +41,8 @@ object CommandCompletionStore {
                 .putString(KEY_LAST_TYPE, type)
                 .putLong(KEY_LAST_GENERATION, nextGeneration)
         }
-        return if (editor.commit()) outcome else CommandOutcome.Refused(REASON_STORE_UNAVAILABLE)
+        editor.commit()
+        return outcome
     }
 
     fun clear(context: Context) {

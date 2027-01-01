@@ -20,7 +20,7 @@ import org.robolectric.annotation.Config
 
 /**
  * Mutants: repeat a completed action, allow it after a relock, race the record, remember a refusal,
- * acknowledge without a durable commit, or keep the old pairing's completion after cleanup.
+ * refuse a new Unlock when memory fails, or keep the old pairing's completion after cleanup.
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], application = Application::class)
@@ -150,7 +150,7 @@ class CommandCompletionStoreTest {
     }
 
     @Test
-    fun `failure to commit the completion refuses confirmation`() {
+    fun `failure to commit still applies and confirms a new unlock`() {
         val editor = Mockito.mock(SharedPreferences.Editor::class.java)
         val prefs = Mockito.mock(SharedPreferences::class.java)
         val broken = Mockito.mock(Context::class.java)
@@ -160,11 +160,17 @@ class CommandCompletionStoreTest {
         Mockito.`when`(editor.putString(Mockito.anyString(), Mockito.anyString())).thenReturn(editor)
         Mockito.`when`(editor.commit()).thenReturn(false)
 
-        val outcome = CommandCompletionStore.execute(broken, "unlock", "unlock-unrecorded") {
+        var runs = 0
+        val action = {
+            runs += 1
             CommandOutcome.Applied()
         }
+        val first = CommandCompletionStore.execute(broken, "unlock", "unlock-unrecorded", action)
+        val second = CommandCompletionStore.execute(broken, "unlock", "unlock-unrecorded", action)
 
-        assertEquals(CommandOutcome.Refused(CommandCompletionStore.REASON_STORE_UNAVAILABLE), outcome)
+        assertTrue(first is CommandOutcome.Applied)
+        assertTrue(second is CommandOutcome.Applied)
+        assertEquals(2, runs)
     }
 
     @Test
@@ -173,6 +179,7 @@ class CommandCompletionStoreTest {
         val settings = sourceFile("app/src/main/java/com/familyshield/agent/data/AgentSettings.kt")
         val body = dispatcher.substringAfter("private fun executeCommand").substringBefore("private fun runHandler")
 
+        assertEquals("superseded_by_newer_command", CommandCompletionStore.REASON_SUPERSEDED)
         assertTrue(body.contains("if (type == \"lock\" || type == \"unlock\")"))
         assertTrue(body.contains("CommandCompletionStore.execute(context, type, commandId)"))
         assertTrue(settings.contains("CommandCompletionStore.clear(context)"))
