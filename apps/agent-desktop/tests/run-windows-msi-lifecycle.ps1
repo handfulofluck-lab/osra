@@ -348,6 +348,22 @@ function Invoke-AsWindows {
     }
 }
 
+# What the service writes down about the child, and a Lock. The service makes the first two itself; the others are made up here.
+$childs = "$([Environment]::SystemDirectory)\config\systemprofile\AppData\Local\OSRA"; $shared = "$env:ProgramData\OSRA"
+$childFiles = "$childs\agent.db", "$childs\status.json", "$shared\restrictions.json", "$shared\lock-page.json", "$shared\child-account.json"
+function Set-ChildFiles {
+    $deadline = (Get-Date).AddSeconds(60)
+    while (-not ((Test-Path $childFiles[0]) -and (Test-Path $childFiles[1])) -and (Get-Date) -lt $deadline) { Start-Sleep -Seconds 1 }
+    if (-not (Test-Path $shared)) { New-Item -ItemType Directory -Path $shared | Out-Null; & icacls.exe $shared /inheritance:r /grant '*S-1-5-18:(OI)(CI)F' '*S-1-5-32-544:(OI)(CI)F' | Out-Null }
+    [IO.File]::WriteAllText($childFiles[2], '[]'); [IO.File]::WriteAllText($childFiles[3], '{}'); [IO.File]::WriteAllText($childFiles[4], 'S-1-5-21-1-2-3-1001')
+    Assert-Ok 'the check itself: all five files about the child are there' (@($childFiles | Where-Object { Test-Path $_ }).Count -eq 5)
+}
+function Assert-ChildFilesGone([string]$What) {
+    $left = @($childs, $shared | Where-Object { Test-Path $_ } | ForEach-Object { $_; Get-ChildItem $_ -Recurse -Force | ForEach-Object FullName })
+    Assert-Ok "${What}: nothing about the child is left ($($left -join ', '))" (@($childFiles + "$childs\agent.db-wal" + "$childs\agent.db-shm" + "$childs\agent.db-journal" | Where-Object { Test-Path $_ }).Count -eq 0 -and -not (Test-Path $childs))
+    Assert-Ok "${What}: the mark of this start of Windows is gone" (-not (Test-Path 'HKLM:\SOFTWARE\OSRA\ThisStart'))
+}
+
 function Assert-RefusedForOldWindows {
     param([string]$What, [int]$Code, [string]$Log, [string]$Numbers)
     $text = Get-Content -Path $Log -Raw
@@ -497,6 +513,8 @@ try {
 Assert-ServiceRecovery
 
 # --- 2. Uninstall the fresh installation ------------------------------------------------------
+# Mutants: leave one of the files behind; look for them in the folder of the person who removes OSRA.
+Set-ChildFiles
 $uninstallLog = Join-Path $LogDir 'uninstall.log'
 $uninstallCode = Invoke-Msi -MsiArguments @('/x', $msi, '/qn', '/norestart', '/l*v', $uninstallLog)
 if ($uninstallCode -ne 0 -and $uninstallCode -ne 3010) {
@@ -514,6 +532,7 @@ Assert-Ok "the service registry key 'Services\$serviceName' is gone after remova
 Assert-Ok 'installed executables are removed' (-not (Test-Path -Path (Join-Path $installDir 'OSRA.Service.exe')))
 Assert-Ok "Windows' list of apps no longer shows 'OSRA Kids'" ($null -eq (Get-ArpEntry))
 Assert-Ok 'Start menu shortcut is removed' (-not (Test-Path -Path $shortcut))
+Assert-ChildFilesGone 'a removal'
 
 # --- 3. Update from an older version: service runs the new files, pairing data kept -----------
 if (-not [string]::IsNullOrWhiteSpace($OldMsiPath)) {
@@ -577,6 +596,9 @@ if (-not [string]::IsNullOrWhiteSpace($OldMsiPath)) {
     Assert-Ok 'the older OSRA is still the installed one, with its files and its pairing' ((Get-ArpVersion) -eq $oldVersion -and (Test-Path -Path $oldOnlyPath -PathType Leaf) -and
         (Get-FileHash -Path $changedPath -Algorithm SHA256).Hash -eq $oldChangedHash -and (Get-FileHash -Path $configPath -Algorithm SHA256).Hash -eq $configHash)
 
+    # Mutant: take the files in an update too. The time of making tells a kept file of the service from a new one.
+    Set-ChildFiles
+    $made = (Get-Item $childFiles[0]).CreationTimeUtc
     $updateLog = Join-Path $LogDir 'update-install.log'
     $updateCode = Invoke-Msi -MsiArguments @('/i', $msi, '/qn', '/norestart', '/l*v', $updateLog)
     if ($updateCode -ne 0 -and $updateCode -ne 3010) {
@@ -588,6 +610,8 @@ if (-not [string]::IsNullOrWhiteSpace($OldMsiPath)) {
     Assert-Ok "service '$serviceName' is running after the update, with no restart needed" ($null -ne $newSvc -and $newSvc.State -eq 'Running')
     Assert-Ok "service '$serviceName' still runs as LocalSystem after the update" ($newSvc.StartName -match '^(LocalSystem|NT AUTHORITY\\SYSTEM)$')
     Assert-ServiceRecovery
+    Assert-Ok 'an update keeps the record about the child' ((Test-Path $childFiles[0]) -and (Get-Item $childFiles[0]).CreationTimeUtc -eq $made)
+    Assert-Ok "an update keeps a Lock, and the child's account" ((Test-Path $childFiles[2]) -and (Test-Path $childFiles[3]) -and [IO.File]::ReadAllText($childFiles[4]) -eq 'S-1-5-21-1-2-3-1001')
     if (-not [string]::IsNullOrWhiteSpace($msiVersion)) {
         Assert-Ok "Windows' list of apps records the new version $msiVersion" ((Get-ArpVersion) -eq $msiVersion)
     }
@@ -684,6 +708,7 @@ if (-not [string]::IsNullOrWhiteSpace($OldMsiPath)) {
     Assert-Ok "Windows' list of apps no longer shows 'OSRA Kids' after the update run" ($null -eq (Get-ArpEntry))
     # #1133. Mutants: leave the file behind; delete it in an update too (the row above, "survives the update", is red then).
     Assert-Ok 'a removal takes the pairing file with it' (-not (Test-Path -Path $configPath))
+    Assert-ChildFilesGone 'a removal after an update'
 }
 
 Write-Output 'MSI lifecycle test finished.'

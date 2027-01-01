@@ -1467,10 +1467,18 @@ try {
     Stop-Service $serviceName; Start-Hold
     [IO.File]::WriteAllText($serviceFile, 'This is not a program.')
     Assert-NoAnswers 'a later step fails'
+    # Mutant: delete what the service wrote down about the child with a step of our own, which Windows can't take back.
+    $shared = "$env:ProgramData\OSRA"; if (-not (Test-Path $shared)) { New-Item -ItemType Directory -Path $shared | Out-Null; & icacls.exe $shared /inheritance:r /grant '*S-1-5-18:(OI)(CI)F' '*S-1-5-32-544:(OI)(CI)F' | Out-Null }
+    [IO.File]::WriteAllText("$shared\restrictions.json", '[{"sessionId":0,"locked":true}]')
+    $about = "$([Environment]::SystemDirectory)\config\systemprofile\AppData\Local\OSRA\agent.db", "$shared\restrictions.json", "$installDir\agent.config.json"
+    $before = @($about | ForEach-Object { (Get-FileHash $_ -Algorithm SHA256).Hash }) -join ' '
     $process = Start-Process msiexec.exe -ArgumentList @('/x', $failing, 'OSRATESTFAILS=1', '/qn', '/norestart', '/l*v', "$LogDir\way-fails.log") -Wait -PassThru -NoNewWindow
     Assert-Ok "the check itself: that removal failed and OSRA is still there (exit $($process.ExitCode))" ($process.ExitCode -eq 1603 -and $null -ne (Get-Service4))
     Assert-Ok 'a later step fails: no rule for an update is left and both sites resolve' ((Get-HoldRules) -eq 0 -and (Test-Unfiltered))
+    $now = @($about | ForEach-Object { if (Test-Path $_) { (Get-FileHash $_ -Algorithm SHA256).Hash } else { 'gone' } }) -join ' '
+    Assert-Ok 'a later step fails: the pairing, the record about the child and the Lock are as before' ($now -eq $before)
     Remove-Again 'after a removal that failed' 'No' "can't start the program"
+    Assert-Ok 'after a whole removal all three are gone' (@($about | Where-Object { Test-Path $_ }).Count -eq 0)
 
     Install-Again $msi
     Stop-Service $serviceName; Start-Hold
