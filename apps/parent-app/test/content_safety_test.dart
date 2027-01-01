@@ -335,7 +335,11 @@ void main() {
 
     expect(
       api.calls('POST', '/v1/family/children').single.body['consent'],
-      {'method': 'checkbox_attestation', 'jurisdiction': 'US'},
+      {
+        'method': 'checkbox_attestation',
+        'jurisdiction': 'US',
+        'shownText': {'version': 'child-add-v1', 'locale': 'en'},
+      },
     );
   });
 
