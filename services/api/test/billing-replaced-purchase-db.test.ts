@@ -141,6 +141,29 @@ describeDatabase("a replaced purchase never grants again (real Postgres)", () =>
     expect(await prisma.replacedPurchase.count({ where: { familyId: first } })).toBe(0);
   });
 
+  // Mutants: leave purchases out of the export; add the store's reference; take another family's.
+  it("is in the owner's data export, without the store's reference", async () => {
+    await active("old");
+    await active("new", replacing("old"));
+    const first = familyId;
+    familyId = (await prisma.family.create({ data: { name: "Second Family", region: "EU" } })).id;
+    await active("theirs", { productId: "family.yearly" });
+    const { authHeader, buildApp } = await import("./helpers.js");
+    const { familyRoutes } = await import("../src/routes/family.js");
+    const owner = await prisma.parent.create({ data: { familyId: first, email: `export-${n}@example.com`, passwordHash: "x", displayName: "Owner", role: "owner" } });
+    const app = await buildApp(familyRoutes, "/v1/family");
+    try {
+      const res = await app.inject({ url: "/v1/family/export", headers: authHeader(app, first, owner.id) });
+      expect(res.statusCode).toBe(200);
+      const rows = res.json().family.purchases;
+      expect(rows.map((row: { status: string }) => row.status).sort()).toEqual(["active", "superseded"]);
+      expect(Object.keys(rows[0]).sort()).toEqual(["autoRenews", "createdAt", "endedAt", "expiresAt", "periodStartedAt", "productId", "source", "status"]);
+      expect(res.body).not.toContain("family.yearly");
+    } finally {
+      await app.close();
+    }
+  });
+
   it("leaves a purchase of another family alone, and reports it once", async () => {
     await active("old");
     const first = familyId;

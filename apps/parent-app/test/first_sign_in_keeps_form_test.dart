@@ -14,6 +14,7 @@ import 'package:familyshield_parent/providers/onboarding_provider.dart';
 import 'package:familyshield_parent/push/push_registration.dart';
 
 import 'fake_api_client.dart';
+import 'frame_capture.dart';
 
 /// Welcome opens Sign in and Create account on top of itself, so the router's own location stays `/welcome`.
 /// The first tap on either button marks the setup as begun, and the router then looks at that location again.
@@ -23,6 +24,7 @@ import 'fake_api_client.dart';
 /// `routerProvider` fails all of them.
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+  setUpAll(loadFrameFonts);
 
   setUp(() {
     FlutterSecureStorage.setMockInitialValues({});
@@ -59,8 +61,9 @@ void main() {
     }
   }
 
-  Future<void> openFromWelcome(WidgetTester tester, FakeApiClient api, String button) async {
-    tester.view.physicalSize = const Size(400, 2400);
+  Future<void> openFromWelcome(WidgetTester tester, FakeApiClient api, String button,
+      {Size size = const Size(400, 2400)}) async {
+    tester.view.physicalSize = size;
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
     await tester.pumpWidget(SessionScope(
@@ -76,7 +79,7 @@ void main() {
                   const Duration(milliseconds: 600), SharedPreferences.getInstance),
             )..load()),
       ],
-      child: const FamilyShieldApp(),
+      child: const RepaintBoundary(key: ValueKey('frameRoot'), child: FamilyShieldApp()),
     ));
     await flush(tester);
     expect(find.byType(WelcomeP01Screen), findsOneWidget);
@@ -144,5 +147,32 @@ void main() {
     await flush(tester, frames: 40);
     expect(find.byType(WelcomeP01Screen), findsOneWidget);
     expect(find.byType(LoginScreen), findsNothing);
+  });
+
+  // Row 26 of the phone list: the app's data is gone, a wrong password, then the right one on the same page.
+  // Pictures: OSRA_FRAME_DIR=build/frames flutter test test/first_sign_in_keeps_form_test.dart
+  // Mutant: the one named at the top of this file.
+  testWidgets('after a wrong password the right one signs in at the first tap', (tester) async {
+    final api = FakeApiClient(newFamilyRoutes());
+    await openFromWelcome(tester, api, 'p01-sign-in', size: const Size(412, 915));
+    await tester.enterText(field('Email'), 'qa@osratech.com');
+    await tester.enterText(field('Password'), 'wrong-password');
+    await tester.tap(find.widgetWithText(FilledButton, 'Sign in'));
+    await flush(tester, frames: 40);
+    expect(find.byKey(const ValueKey('loginError')), findsOneWidget);
+    expect(tester.widget<TextField>(field('Email')).controller!.text, 'qa@osratech.com');
+    expect(tester.widget<TextField>(field('Password')).controller!.text, 'wrong-password');
+    expect(await const FlutterSecureStorage().readAll(), isNot(contains('jwt')));
+    await maybeCaptureFrame(tester, 'row26-1-wrong-password.png');
+
+    await tester.enterText(field('Password'), 'good-password');
+    await tester.tap(find.widgetWithText(FilledButton, 'Sign in'));
+    await flush(tester, frames: 40);
+    expect(tester.takeException(), isNull);
+    expect(api.calls('POST', '/v1/auth/login'), hasLength(2));
+    expect(find.byKey(const ValueKey('loginError')), findsNothing);
+    expect(find.byType(SetupChildScreen), findsOneWidget);
+    await maybeCaptureFrame(tester, 'row26-2-signed-in.png');
+    await tester.pumpWidget(const SizedBox());
   });
 }

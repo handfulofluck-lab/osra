@@ -125,7 +125,8 @@ class _ReauthDialogState extends State<ReauthDialog> {
             const SizedBox(height: AppSpace.md),
             FittingLabel(
               label: l10n.mfaReauthCode,
-              width: FittingLabel.dialogFieldWidth(context),
+              // The password's name above stands above its field too.
+              alwaysAbove: true,
               builder: (context, label) => TextField(
                 key: const ValueKey('reauthCode'),
                 controller: _code,
