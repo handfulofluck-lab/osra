@@ -129,7 +129,7 @@ class SiteBlockPolicyTest {
         assertTrue("a repeat sends the phone Home first (the path guard's retry care)",
             noneBranch.substringAfter("HOME_AND_SHOW_PAGE -> {").substringBefore("}").let { it.contains("performGlobalAction(GLOBAL_ACTION_HOME)") && it.contains("showSiteBlockPage(address)") })
         assertTrue("the read stops once the page was answered", noneBranch.contains("-> false"))
-        val show = service.substringAfter("private fun showSiteBlockPage(address: String) {").substringBefore("private fun showPageBlockedToast()")
+        val show = service.substringAfter("private fun showSiteBlockPage(address: String?) {").substringBefore("private fun showPageBlockedToast()")
         assertTrue("the page is raised as its own task", show.contains("SiteBlockActivity::class.java") && show.contains("FLAG_ACTIVITY_NEW_TASK"))
         val guard = source("com/familyshield/agent/vpn/SiteBlockGuard.kt")
         assertTrue("nothing while protection is paused (ADR-0008 3)", guard.contains("if (consent.isPaused()) return Action.NONE"))

@@ -3656,14 +3656,13 @@ class AccessibilityMonitorService : AccessibilityService() {
      * `site_page_blocked` string). Only reached from the address read of the browser in front; [SiteBlockGuard]
      * already said no while SOS, a Ring or a Lock is active or showing.
      */
-    private fun showSiteBlockPage(address: String) {
+    private fun showSiteBlockPage(address: String?) {
         runCatching {
-            startActivity(
-                android.content.Intent(this, com.familyshield.agent.vpn.SiteBlockActivity::class.java)
-                    // The address that raised the page, so it closes by itself once the parent unblocks the site.
-                    .putExtra(com.familyshield.agent.vpn.SiteBlockActivity.EXTRA_ADDRESS, address)
-                    .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK),
-            )
+            val intent = android.content.Intent(this, com.familyshield.agent.vpn.SiteBlockActivity::class.java)
+                .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+            // The address that raised the page, so it closes by itself once the parent unblocks the site.
+            if (address != null) intent.putExtra(com.familyshield.agent.vpn.SiteBlockActivity.EXTRA_ADDRESS, address)
+            startActivity(intent)
         }
     }
 
