@@ -136,6 +136,9 @@ jobs:
       - name: Test the release signing script with a made-up helper
         shell: pwsh
         run: ../../scripts/windows-release/test-sign-msi.ps1
+      - name: Test the release packaging with made-up programs
+        shell: pwsh
+        run: ../../scripts/windows-release/test-release-package.ps1 -Payload artifacts/windows-w1
       - name: Build unsigned win-x64 and win-arm64 MSIs
         shell: pwsh
         run: |

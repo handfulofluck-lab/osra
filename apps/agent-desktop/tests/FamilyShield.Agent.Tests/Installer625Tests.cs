@@ -183,6 +183,7 @@ public sealed class Installer625Tests
         Assert.Contains("run-windows-signed-package.ps1", workflow);
         Assert.Contains("-OldMsiPath", workflow);
         Assert.Contains("test-sign-msi.ps1", workflow);
+        Assert.Contains("test-release-package.ps1 -Payload artifacts/windows-w1", workflow);
         Assert.Contains("OSRA.Windows-W1-msi-unsigned", workflow);
         Assert.DoesNotContain("signtool", workflow, StringComparison.OrdinalIgnoreCase);
     }
@@ -229,11 +230,15 @@ public sealed class Installer625Tests
     {
         var root = Directory.GetParent(Directory.GetParent(LocateDesktopRoot())!.FullName)!.FullName;
         var sign = File.ReadAllText(Path.Combine(root, "scripts", "windows-release", "sign-msi.ps1"));
-        Assert.Contains("[Parameter(Mandatory = $true)][string]$HelperPath", sign);
+        // Mutant: let the one who calls it name another program.
+        Assert.DoesNotContain("HelperPath", sign);
+        Assert.Contains(@"$helper = 'C:\Program Files\OSRA Signing\Sign-OsraFile.ps1'", sign);
+        Assert.Contains("[Parameter(Mandatory = $true)][string]$Thumbprint", sign);
+        Assert.Contains("[Parameter(Mandatory = $true)][hashtable]$Expected", sign);
         Assert.Contains("[Parameter(Mandatory = $true)][string]$Publisher", sign);
         Assert.Contains("[string]$PublishDir = ''", sign);
         Assert.Contains("[string[]]$MsiPath", sign);
-        Assert.Contains("& $helper -Path $file", sign);
+        Assert.Contains("& $helper -Path $file -Sha256 $Sha256 -Thumbprint $Thumbprint", sign);
         Assert.Contains("Get-AuthenticodeSignature", sign);
         Assert.Contains("TimeStamperCertificate", sign);
         Assert.Contains("SignerCertificate", sign);
@@ -258,12 +263,12 @@ public sealed class Installer625Tests
     }
 
     [Fact]
-    public void BuildScriptSignsThePayloadBeforePackagingAndTheMsiAfterOnlyWhenBothReleaseArgumentsAreGiven()
+    public void BuildScriptSignsThePayloadBeforePackagingAndTheMsiAfterOnlyWhenAllReleaseArgumentsAreGiven()
     {
         var script = File.ReadAllText(Path.Combine(LocateDesktopRoot(), "installer", "Build-Msi.ps1"));
-        Assert.Contains("[string]$SignHelperPath = ''", script);
+        Assert.DoesNotContain("HelperPath", script);
         Assert.Contains("[string]$Publisher = ''", script);
-        Assert.Contains("Release signing needs both -SignHelperPath and -Publisher.", script);
+        Assert.Contains("Release signing needs -ReleaseFolder, -ListSha256, -Publisher and -Thumbprint", script);
         var payloadSign = script.IndexOf("-PublishDir $PublishDir", StringComparison.Ordinal);
         var wixBuild = script.IndexOf("& $WixPath build $wxsPath", StringComparison.Ordinal);
         var msiSign = script.IndexOf("-MsiPath $msiPath", StringComparison.Ordinal);
