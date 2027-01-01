@@ -380,13 +380,16 @@ class ForegroundCommandHostTest {
             isRevocationPending = { false },
             pollOnce = {
                 if (!paired.get()) {
-                    firstUnpairedPoll.complete(Unit)
                     ForegroundPollEngine.PollResult.NotPaired
                 } else {
                     ForegroundPollEngine.PollResult.Answered(serverPollMs = 60_000L)
                 }
             },
-            pollDelayFn = { delay(60_000) },
+            pollDelayFn = {
+                // Signal only after runSinglePollStep has returned NotPaired and cleared the anchor (engine:190-210).
+                firstUnpairedPoll.complete(Unit)
+                delay(60_000)
+            },
             tamperDelayFn = { delay(60_000) },
         )
 
