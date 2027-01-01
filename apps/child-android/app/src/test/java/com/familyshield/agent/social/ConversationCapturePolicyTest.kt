@@ -344,6 +344,159 @@ class ConversationCapturePolicyTest {
         assertEquals(listOf(Direction.INBOUND, Direction.OUTBOUND, Direction.OUTBOUND), parsedRtl.directions)
     }
 
+    /**
+     * One message as WhatsApp draws it: the text, and beside or below it the time and, on the child's own message, the
+     * tick. The numbers are thousandths of the width, given for a screen that reads from left to right.
+     */
+    private fun drawn(
+        text: String, left: Int, right: Int, time: IntRange, tick: IntRange? = null, rtl: Boolean = false,
+        packageId: String = "com.whatsapp", from: Int = 0, width: Int = 1000,
+    ): List<ConversationCapturePolicy.VisibleNode> {
+        val key = "row-$text"
+        fun ConversationCapturePolicy.VisibleNode.at(l: Int, r: Int): ConversationCapturePolicy.VisibleNode {
+            val (a, b) = if (rtl) 1000 - r to 1000 - l else l to r
+            return copy(
+                conversationRowKey = key, boundsLeft = from + a * width / 1000, boundsRight = from + b * width / 1000,
+                rowBoundsLeft = from, rowBoundsRight = from + width,
+            )
+        }
+        return listOfNotNull(
+            bubble(text, packageId).at(left, right),
+            node("18:42", resource("date", packageId)).at(time.first, time.last),
+            tick?.let { node(null, resource("status", packageId), "android.widget.ImageView").at(it.first, it.last) },
+        )
+    }
+
+    private fun directions(vararg rows: List<ConversationCapturePolicy.VisibleNode>, packageId: String = "com.whatsapp") =
+        ConversationCapturePolicy.parse(listOf(header(packageId = packageId), row(packageId)) + rows.toList().flatten(), packageId)?.directions
+
+    /** Mutant (#1708, Redmi, 30 December 2026): measure the text only, and a short sent text ends too far from the edge. */
+    @Test
+    fun `a short sent message says which side is the child's, although time and tick stand beside its text`() {
+        for (packageId in listOf("com.whatsapp", "com.whatsapp.w4b")) for (rtl in listOf(false, true)) {
+            for ((from, width) in listOf(0 to 1080, 540 to 540)) {
+                assertEquals(
+                    "$packageId rtl=$rtl from=$from",
+                    listOf(Direction.INBOUND, Direction.OUTBOUND, Direction.OUTBOUND),
+                    directions(
+                        drawn("in", 45, 120, 140..230, rtl = rtl, packageId = packageId, from = from, width = width),
+                        drawn("out", 650, 760, 780..870, tick = 880..940, rtl = rtl, packageId = packageId, from = from, width = width),
+                        // The phone hides the tick of this one. Its time still stands on the child's side.
+                        drawn("hidden", 650, 760, 780..870, rtl = rtl, packageId = packageId, from = from, width = width),
+                        packageId = packageId,
+                    ),
+                )
+            }
+        }
+    }
+
+    /**
+     * The places read from a Redmi, 1080 wide, on 31 December 2026: every text of the child's ends 257 before the edge,
+     * more than a fifth of the width, and every tick 68 before it.
+     */
+    @Test
+    fun `the places measured on a Redmi tell both sides`() {
+        fun measured(text: String, left: Int, right: Int, time: IntRange, tick: IntRange? = null) =
+            drawn(text, left, right, time, tick).map { it.copy(rowBoundsRight = 1080) }
+        val received = measured("received", 79, 195, 217..340)
+        for (left in listOf(244, 358, 551, 580, 606, 777)) {
+            assertEquals(
+                "a sent text from $left",
+                listOf(Direction.INBOUND, Direction.OUTBOUND),
+                directions(received, measured("sent", left, 823, 834..957, tick = 957..1012)),
+            )
+        }
+        // Three full lines, in English and in Arabic at the same places: the time stands under the text.
+        val longReceived = measured("long received", 79, 897, 774..897)
+        val longSent = measured("long sent", 183, 1012, 834..957, tick = 957..1012)
+        assertEquals(listOf(Direction.INBOUND, Direction.OUTBOUND), directions(longReceived, longSent))
+        assertEquals(
+            listOf(Direction.OUTBOUND, Direction.INBOUND),
+            directions(measured("sent", 777, 823, 834..957, tick = 957..1012), longReceived),
+        )
+    }
+
+    /** Mutants: no comparison with the sent ones; the bubble's side alone decides the layout direction. */
+    @Test
+    fun `a long received message ends before the child's own ones and is received`() {
+        for (rtl in listOf(false, true)) {
+            assertEquals(
+                "rtl=$rtl",
+                listOf(Direction.INBOUND, Direction.OUTBOUND),
+                directions(
+                    drawn("long in", 45, 830, 740..830, rtl = rtl),
+                    drawn("long out", 170, 950, 790..880, tick = 890..950, rtl = rtl),
+                ),
+            )
+            // In a group the picture of the sender stands before the bubble.
+            assertEquals(
+                listOf(Direction.INBOUND, Direction.OUTBOUND),
+                directions(drawn("group", 130, 835, 745..835, rtl = rtl), drawn("out", 650, 760, 790..880, tick = 890..950, rtl = rtl)),
+            )
+        }
+    }
+
+    /**
+     * A wrong side is worse than none. Mutants: compare with the tick instead of the time; no distance needed; one of the
+     * sent ones is enough although they disagree; count a message without a measured time.
+     */
+    @Test
+    fun `what the screen does not clearly say stays unknown`() {
+        val out = drawn("out", 170, 950, 790..880, tick = 890..950)
+        fun first(vararg rows: List<ConversationCapturePolicy.VisibleNode>) = directions(*rows)?.first()
+        assertEquals("the child's own long message whose tick the phone hides", Direction.UNKNOWN, first(drawn("hidden", 170, 880, 790..880), out))
+        assertEquals("the same with the text a little shorter", Direction.UNKNOWN, first(drawn("hidden", 170, 850, 760..850), out))
+        assertEquals("nothing sent on the screen", Direction.UNKNOWN, first(drawn("alone", 45, 830, 740..830)))
+        assertEquals("a bubble over the whole width", Direction.UNKNOWN, first(drawn("wide", 45, 950, 860..950), out))
+        val elsewhere = drawn("elsewhere", 170, 900, 700..790, tick = 800..860)
+        assertEquals("the sent ones do not end together", Direction.UNKNOWN, first(drawn("long in", 45, 830, 740..830), elsewhere, out))
+        val left = drawn("other side", 650, 760, 780..870, tick = 880..940, rtl = true)
+        assertEquals("the sent ones stand on two sides", Direction.UNKNOWN, first(drawn("in", 45, 120, 140..230), left, out))
+        val noTime = drawn("no time", 45, 830, 740..830).map { if (it.viewIdResourceName.endsWith("date")) it.copy(boundsLeft = null, boundsRight = null) else it }
+        assertEquals("its time was not measured", Direction.UNKNOWN, first(noTime, out))
+    }
+
+    /** Codex on #2644. Mutant: leave out a sent one whose time was not measured, and go by the others. */
+    @Test
+    fun `one sent message without a measured time leaves a long message unknown`() {
+        for (rtl in listOf(false, true)) {
+            val long = drawn("long in", 45, 830, 740..830, rtl = rtl)
+            val out = drawn("out", 170, 950, 790..880, tick = 890..950, rtl = rtl)
+            val noTime = drawn("no time", 170, 950, 790..880, tick = 890..950, rtl = rtl)
+                .map { if (it.viewIdResourceName.endsWith("date")) it.copy(boundsLeft = null, boundsRight = null) else it }
+            assertEquals(listOf(Direction.INBOUND, Direction.OUTBOUND), directions(long, out))
+            assertEquals(listOf(Direction.UNKNOWN, Direction.OUTBOUND, Direction.OUTBOUND), directions(long, out, noTime))
+        }
+    }
+
+    /** Codex on #2644: 40 thousandths of 1080 are 43.2, and 20 are 21.6. Mutant: round the shares before they are compared. */
+    @Test
+    fun `the two limits are not rounded`() {
+        fun at(text: String, left: Int, right: Int, time: IntRange, tick: IntRange? = null, rtl: Boolean): List<ConversationCapturePolicy.VisibleNode> {
+            fun side(edge: Int) = if (rtl) 1080 - edge else edge
+            return drawn(text, 0, 1, 0..1, tick?.let { 0..1 }).map {
+                val span = when {
+                    it.viewIdResourceName.endsWith("date") -> time
+                    it.viewIdResourceName.endsWith("status") -> tick!!
+                    else -> left..right
+                }
+                it.copy(
+                    boundsLeft = minOf(side(span.first), side(span.last)), boundsRight = maxOf(side(span.first), side(span.last)),
+                    rowBoundsLeft = 0, rowBoundsRight = 1080,
+                )
+            }
+        }
+        for (rtl in listOf(false, true)) {
+            val sent = at("sent", 183, 1012, 834..957, 957..1012, rtl)
+            fun received(end: Int) = at("received", 79, end, end - 123..end, null, rtl)
+            assertEquals("43 before, rtl=$rtl", Direction.UNKNOWN, directions(received(914), sent)?.first())
+            assertEquals("44 before, rtl=$rtl", Direction.INBOUND, directions(received(913), sent)?.first())
+            fun other(end: Int) = at("other", 183, 1012, end - 123..end, end..1012, rtl)
+            assertEquals("21 apart, rtl=$rtl", Direction.INBOUND, directions(received(880), sent, other(936))?.first())
+            assertEquals("22 apart, rtl=$rtl", Direction.UNKNOWN, directions(received(870), sent, other(935))?.first())
+        }
+    }
+
     @Test
     fun `partial rows keep scoring but have no staged direction`() {
         val nodes = listOf(header(), row()) + bubble("unverified").let { listOf(it) }

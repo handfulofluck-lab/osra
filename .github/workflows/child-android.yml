@@ -375,6 +375,31 @@ jobs:
           retention-days: 14
           if-no-files-found: error
 
+      # For #1721 a tester needs the Full test app with the messages around a flagged one (ADR-0053) switched on, and
+      # that can only be set while the app is built. Only a pull request whose branch name ends in "-context-on" gets
+      # this second file. It comes after the tests, the checks and the uploads above, so those never see the switch.
+      # The app still has no built-in server, and a server that isn't the test server refuses these messages.
+      - name: Full test app with the messages around a flagged one
+        if: github.event_name == 'pull_request' && endsWith(github.head_ref, '-context-on')
+        env:
+          OSRA_SOCIAL_MESSAGE_CONTEXT: "true"
+          OSRA_VERSION_CODE: ${{ github.run_number }}
+        run: |
+          ./gradlew assembleFullDebug --console=plain
+          grep -rq 'SOCIAL_MESSAGE_CONTEXT_ENABLED = true;' app/build/generated/source/buildConfig/full/debug \
+            || { echo "::error::the switch is not on in this build"; exit 1; }
+          mkdir -p "$RUNNER_TEMP/context-on"
+          OUT="$RUNNER_TEMP/context-on/osra-child-${{ github.run_number }}-full-debug-context-on.apk"
+          cp app/build/outputs/apk/full/debug/app-full-debug.apk "$OUT"
+          sha256sum "$OUT" | tee "$OUT.sha256"
+      - uses: actions/upload-artifact@v4
+        if: github.event_name == 'pull_request' && endsWith(github.head_ref, '-context-on')
+        with:
+          name: child-android-full-context-on
+          path: ${{ runner.temp }}/context-on/
+          retention-days: 14
+          if-no-files-found: error
+
       # ADR-0039 D2: the key is chosen on the FLAVOUR, and a `signingConfig` on the build type silently
       # overrides it — that is how Full once shipped on the store key while the flavour block looked right
       # (#659). A key-less assertion cannot catch it: with no keys both flavours resolve to debug. Two
