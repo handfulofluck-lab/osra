@@ -68,6 +68,8 @@ class SosEscapeInstrumentedTest {
                 hmacSecret = "test-hmac",
             )
             assertTrue("Synthetic test pairing must persist in AgentSettings", saved)
+            // Until the first rules are here every app is blocked, and once setup is complete that sends a notice.
+            assertNotNull("the first rules arrive", entry.ruleRepository().refresh())
         }
         SetupCompletionStore.markCompleted(app, TEST_DEVICE_ID)
     }
@@ -87,6 +89,8 @@ class SosEscapeInstrumentedTest {
         device.pressHome()
         device.wait(Until.gone(By.pkg(targetContext.packageName)), 3_000L)
     }
+
+    private fun sosAlerts(): Int = server.alertBodies.count { org.json.JSONObject(it).optString("category") == "sos" }
 
     /**
      * #741 row AQ01 (pocket-dial guard & cancel): tapping the SOS button starts the cancelable
@@ -112,6 +116,7 @@ class SosEscapeInstrumentedTest {
         val closePattern = Pattern.compile(Pattern.quote(closeText), Pattern.CASE_INSENSITIVE)
 
         EscapeTestSupport.awaitActivityResumed(app, SosActivity::class.java) {
+            SosActivity.noteOpening() // as every SOS button does right before its start
             app.startActivity(
                 Intent(app, SosActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
             )
@@ -127,7 +132,7 @@ class SosEscapeInstrumentedTest {
             "SOS must enter cancelable countdown before sending (AQ01; currentPkg=${device.currentPackageName})",
             countingVisible,
         )
-        assertEquals("No SOS alert may be posted before countdown completes", 0, server.alertPostCount.get())
+        assertEquals("No SOS alert may be posted before countdown completes: ${server.alertBodies}", 0, sosAlerts())
 
         val cancelBtn = device.wait(Until.findObject(By.pkg(ownPkg).text(cancelPattern)), 3_000L)
         assertNotNull("Cancel button must be visible during SOS countdown", cancelBtn)
@@ -135,12 +140,14 @@ class SosEscapeInstrumentedTest {
         val button = generateSequence(cancelBtn) { it.parent }.first { it.isClickable }.visibleBounds
         val full = device.displayWidth - 64 * targetContext.resources.displayMetrics.density
         assertTrue("Cancel must be as wide as the page: ${button.width()} of $full px", button.width() >= full - 2)
-        awaitCancelWorks()
+        EscapeTestSupport.awaitSosCancelWorks(device)
         cancelBtn.click()
 
         val cancelledVisible = device.wait(Until.hasObject(By.pkg(ownPkg).text(cancelledText)), 4_000L)
         assertTrue("SOS cancelled confirmation must appear after Cancel (AQ01)", cancelledVisible)
-        assertEquals("Canceled SOS must never POST an alert", 0, server.alertPostCount.get())
+        assertEquals("Canceled SOS must never POST an alert: ${server.alertBodies}", 0, sosAlerts())
+        // Any other alert is written down with its text, so that nobody has to guess which one it was.
+        instrumentation.sendStatus(2, android.os.Bundle().apply { putString("otherAlerts", server.alertBodies.toString()) })
 
         EscapeTestSupport.awaitActivityDestroyed(app, SosActivity::class.java) {
             val closeBtn = device.wait(Until.findObject(By.pkg(ownPkg).text(closePattern)), 3_000L)
@@ -221,7 +228,7 @@ class SosEscapeInstrumentedTest {
         // One countdown only to learn where "Cancel" is: looking for it takes longer than the second that counts.
         find(R.string.sos_button).click()
         val cancel = find(R.string.sos_cancel).visibleCenter
-        awaitCancelWorks()
+        EscapeTestSupport.awaitSosCancelWorks(device)
         device.click(cancel.x, cancel.y)
         find(R.string.sos_cancelled)
 
@@ -371,21 +378,11 @@ class SosEscapeInstrumentedTest {
                 "LockActivity must still block Home after returning from SOS",
                 device.wait(Until.hasObject(By.pkg(ownPkg).text(lockTitle)), 5_000L),
             )
-            assertEquals("Opening and closing SOS must never POST an alert", 0, server.alertPostCount.get())
+            assertEquals("Opening and closing SOS must never POST an alert: ${server.alertBodies}", 0, server.alertPostCount.get())
             assertEquals("Agent PID must remain unchanged (E18)", pidBefore, Process.myPid())
         } finally {
             app.unregisterActivityLifecycleCallbacks(tracker)
         }
-    }
-
-    /** "Cancel" works after the first second (#2599), and then the page counts from 4 or less. */
-    private fun awaitCancelWorks() {
-        val counting = targetContext.getString(R.string.sos_sending, "#")
-        val fourOrLess = Pattern.compile(Pattern.quote(counting.substringBefore("#")) + "[1-4]" + Pattern.quote(counting.substringAfter("#")))
-        assertTrue(
-            "The countdown must go on",
-            device.wait(Until.hasObject(By.pkg(targetContext.packageName).text(fourOrLess)), 3_000L),
-        )
     }
 
     /**

@@ -36,6 +36,8 @@ object ServiceRecoveryPolicy {
         val locationRunning: Boolean,
         /** True when `LockState` says a lock is in force. */
         val lockActive: Boolean,
+        /** Lock is on screen already, so there is nothing to show again. */
+        val lockShowing: Boolean = false,
         /** Our accessibility service is switched on in Settings: the global switch and our component. */
         val accessibilityEnabled: Boolean,
         /**
@@ -86,7 +88,7 @@ object ServiceRecoveryPolicy {
 
         val restartFilter = state.filterWanted && !state.tunnelRunning
         val restartLocation = state.locationMayStart && !state.locationRunning
-        val showLock = state.lockActive
+        val showLock = state.lockActive && !state.lockShowing
         val gaps = buildList {
             if (restartFilter) add(Gap.FILTER_DOWN)
             if (restartLocation) add(Gap.LOCATION_DOWN)

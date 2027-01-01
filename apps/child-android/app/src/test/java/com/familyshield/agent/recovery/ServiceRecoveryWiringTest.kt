@@ -27,6 +27,8 @@ class ServiceRecoveryWiringTest {
 
     private val source = sourceFile("app/src/main/java/com/familyshield/agent/recovery/ServiceRecovery.kt")
 
+    private val lockRecovery = sourceFile("app/src/main/java/com/familyshield/agent/recovery/LockRecovery.kt")
+
     /**
      * The source with `//` comments removed. A scan that reads comments too fails on the note that explains the
      * finding (it names the old flag), which is a test that punishes documentation. Strings containing `//` are
@@ -75,9 +77,64 @@ class ServiceRecoveryWiringTest {
     fun `a background lock launch is guarded and reorders instead of stacking`() {
         assertTrue(
             "Android 10+ drops the launch with neither the overlay app-op nor a bound service",
-            source.contains("Settings.canDrawOverlays(context) || AccessibilityMonitorService.isRunning"),
+            lockRecovery.contains("SDK_INT >= Build.VERSION_CODES.Q && !Settings.canDrawOverlays(context)"),
         )
-        assertTrue(source.contains("FLAG_ACTIVITY_REORDER_TO_FRONT"))
+        assertTrue(lockRecovery.contains("FLAG_ACTIVITY_REORDER_TO_FRONT"))
+    }
+
+    @Test
+    fun `every background start of Lock goes through the one check`() {
+        // Mutant: a direct start in either place skips the exceptions for SOS, the PIN screen, a ring and calls.
+        val boot = sourceFile("app/src/main/java/com/familyshield/agent/receivers/BootReceiver.kt")
+        assertTrue(source.contains("showLock = { step(\"lock screen\") { LockRecovery.check(context) } }"))
+        assertTrue(boot.contains("LockRecovery.check(ctx)"))
+        assertFalse(code.contains("LockActivity::class.java"))
+        assertFalse(boot.contains("LockActivity::class.java"))
+    }
+
+    @Test
+    fun `a Lock command looks before it locks the phone or starts Lock`() {
+        // Mutant: lockNow() before the look turns the screen off during SOS.
+        val dispatcher = sourceFile("app/src/main/java/com/familyshield/agent/commands/CommandDispatcher.kt")
+        val raise = dispatcher.substringAfter("private fun raiseLock(").substringBefore("private fun waitWithLock(")
+        val look = raise.indexOf("LockRecovery.holdsCommand(context)")
+        assertTrue(look >= 0 && look < raise.indexOf("deviceAdmin.lockNow()"))
+        assertTrue(look < raise.indexOf("context.startActivity("))
+        assertFalse(dispatcher.replace(raise, "").contains("lockNow()\n"))
+    }
+
+    @Test
+    fun `a ring tone alone is no call, any app can set it`() {
+        // Mutant: an app that keeps the ring mode on would hold Lock back without end.
+        val call = lockRecovery.substringAfter("private fun callRunning(").substringBefore("private fun start(")
+        assertFalse(call.contains("MODE_RINGTONE"))
+        assertTrue(lockRecovery.contains("IncomingRingWindow.isSharedRinging("))
+    }
+
+    @Test
+    fun `every button that opens SOS says so before the screen starts`() {
+        // Mutant: without it Lock can come up between the tap and the start of the SOS screen; removing either
+        // LockActivity.onNewIntent or LockActivity.openSos noteOpening() must fail this test independently.
+        val path = "app/src/main/java/com/familyshield/agent/"
+        fun assertNotedBeforeStart(label: String, body: String) {
+            val noted = body.indexOf("SosActivity.noteOpening()")
+            assertTrue(label, noted >= 0 && noted < body.indexOf("SosActivity::class.java", noted))
+        }
+        val lock = sourceFile(path + "commands/LockActivity.kt")
+        assertNotedBeforeStart(
+            "LockActivity.onNewIntent",
+            lock.substringAfter("override fun onNewIntent(").substringBefore("private fun currentEffectiveMode("),
+        )
+        assertNotedBeforeStart(
+            "LockActivity.openSos",
+            lock.substringAfter("private fun openSos()").substringBefore("companion object"),
+        )
+        for (file in listOf("enforcement/BlockActivity.kt", "location/LocationOffBlockActivity.kt", "setup/PairingActivity.kt", "sos/SosTileService.kt")) {
+            assertNotedBeforeStart(file, sourceFile(path + file))
+        }
+        val service = sourceFile(path + "services/AccessibilityMonitorService.kt")
+        assertTrue(service.contains("protectedOwnScreenShowing = GuardGateState.showing || SosActivity.isOpenOrOpening && !childLeftSos(snapshot),"))
+        assertTrue(service.contains("val protectedOwnScreenShowing = GuardGateState.showing || SosActivity.isOpenOrOpening"))
     }
 
     @Test

@@ -15,10 +15,14 @@ import android.os.SystemClock
 import android.view.View
 import android.view.ViewGroup
 import android.view.accessibility.AccessibilityWindowInfo
+import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.runner.lifecycle.ActivityLifecycleMonitorRegistry
 import androidx.test.runner.lifecycle.Stage
+import androidx.test.uiautomator.By
 import androidx.test.uiautomator.Configurator
 import androidx.test.uiautomator.UiDevice
+import androidx.test.uiautomator.Until
+import com.familyshield.agent.R
 import com.familyshield.agent.commands.LockActivity
 import com.familyshield.agent.di.WorkerEntryPoint
 import com.familyshield.agent.enforcement.AndroidPackageFacts
@@ -39,13 +43,18 @@ import java.io.BufferedReader
 import java.io.Closeable
 import java.io.InputStreamReader
 import java.net.InetAddress
+import java.net.InetSocketAddress
 import java.net.ServerSocket
 import java.nio.charset.StandardCharsets
+import java.util.concurrent.ConcurrentLinkedQueue
+import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicReference
+import java.util.regex.Pattern
+import org.junit.Assert.assertTrue
 
 /**
  * Shared deterministic helpers for #741 child-escape instrumentation tests.
@@ -59,6 +68,17 @@ internal object EscapeTestSupport {
 
     /** Synthetic valid six-digit code built dynamically (never a real or literal fixture). */
     fun validTestCode(): String = listOf(2, 4, 6, 8, 1, 3).joinToString("")
+
+    /**
+     * "Cancel" works after the first second of the SOS countdown (#2599), and then the page counts from 4 or less.
+     * Call it right before each tap on "Cancel" that has to count.
+     */
+    fun awaitSosCancelWorks(device: UiDevice) {
+        val app = InstrumentationRegistry.getInstrumentation().targetContext
+        val counting = app.getString(R.string.sos_sending, "#")
+        val fourOrLess = Pattern.compile(Pattern.quote(counting.substringBefore("#")) + "[1-4]" + Pattern.quote(counting.substringAfter("#")))
+        assertTrue("The countdown must go on", device.wait(Until.hasObject(By.pkg(app.packageName).text(fourOrLess)), 3_000L) == true)
+    }
 
     /** Distinct invalid six-digit code that always fails verification against [validTestCode]. */
     fun wrongTestCode(): String = listOf(9, 7, 5, 3, 1, 9).joinToString("")
@@ -132,7 +152,15 @@ internal object EscapeTestSupport {
             .map { it.trim() }
             .take(4)
             .joinToString(" | ")
+            .let { if ("mCurrentFocus=null" in it) "$it | ${allWindows(instrumentation)}" else it }
     }.getOrDefault("unavailable")
+
+    /** No window has the focus: what there is, from top to bottom, and the activity on top. */
+    private fun allWindows(instrumentation: Instrumentation): String {
+        val windows = runShell(instrumentation, "dumpsys window windows").lineSequence().filter { "Window #" in it }
+        val top = runShell(instrumentation, "dumpsys activity activities").lineSequence().filter { "topResumedActivity" in it }
+        return (windows + top).map { it.trim() }.joinToString(" | ")
+    }
 
     /**
      * Grants SYSTEM_ALERT_WINDOW, enables Location (so LocationOffBlockActivity never intercepts),
@@ -434,8 +462,11 @@ internal object EscapeTestSupport {
  * RuleRepository.refresh() through DynamicBaseUrlInterceptor + Moshi + DataStore (zero production
  * test seams and zero external test dependencies).
  */
-internal class LocalRulesServer : Closeable {
-    private val socket = ServerSocket(0, 16, InetAddress.getByName("127.0.0.1"))
+internal class LocalRulesServer(port: Int = 0) : Closeable {
+    private val socket = ServerSocket().apply {
+        reuseAddress = true
+        bind(InetSocketAddress(InetAddress.getByName("127.0.0.1"), port), 16)
+    }
     private val running = AtomicBoolean(true)
 
     @Volatile
@@ -452,6 +483,21 @@ internal class LocalRulesServer : Closeable {
     var silent: Boolean = false
 
     val alertPostCount: AtomicInteger = AtomicInteger(0)
+    val alertBodies: MutableList<String> = CopyOnWriteArrayList()
+
+    /** Handed out once, to whichever poll comes first. */
+    val commands: ConcurrentLinkedQueue<String> = ConcurrentLinkedQueue()
+
+    /** The request line and body of every command ack. */
+    val acks: MutableList<String> = CopyOnWriteArrayList()
+
+    /** How long an alert is on its way before it counts as arrived. */
+    @Volatile
+    var alertDelayMs: Long = 0L
+
+    /** No network for alerts: the connection ends without an answer, and nothing arrives. */
+    @Volatile
+    var alertsOffline: Boolean = false
 
     /** Every SOS as it reaches the server, with the elapsed-realtime clock at its first line. */
     val sosPosts = java.util.concurrent.LinkedBlockingQueue<SosPost>()
@@ -505,8 +551,12 @@ internal class LocalRulesServer : Closeable {
                     val poll = requestLine.contains("/v1/devices/pair/claims/$PAIRING_CLAIM_ID/poll")
                     if (claim) pairingBodies.add(posted)
                     if (requestLine.contains("/v1/alerts")) {
+                        if (alertsOffline) return@use
+                        if (alertDelayMs > 0L) Thread.sleep(alertDelayMs)
+                        alertBodies.add(posted)
                         alertPostCount.incrementAndGet()
                     }
+                    if (requestLine.contains("/ack ")) acks.add("$requestLine $posted")
                     if (silent) return@use
                     val isRead = requestLine.startsWith("GET") &&
                         (requestLine.contains("/v1/rules/") || requestLine.contains("/commands"))
@@ -516,6 +566,7 @@ internal class LocalRulesServer : Closeable {
                         claim -> """{"claimId":"$PAIRING_CLAIM_ID","pollSecret":"test-poll-secret"}"""
                         poll -> """{"token":"test-jwt-paired","device":{"id":"$PAIRED_DEVICE_ID"},"childId":"test-child-paired","hmacSecret":"test-hmac"}"""
                         requestLine.contains("/v1/rules/") -> rulesJsonBody
+                        requestLine.contains("/commands?") -> "[${commands.poll().orEmpty()}]"
                         isRead -> "[]"
                         else -> """{"ok":true}"""
                     }
