@@ -81,6 +81,7 @@ class SosReopenInstrumentedTest {
         device = EscapeTestSupport.configureUiDevice(instrumentation)
         EscapeTestSupport.ensureAccessibilityMonitorBound(instrumentation, targetContext)
         EscapeTestSupport.clearLockAndDismiss(targetContext)
+        EscapeTestSupport.seedParentCode(targetContext)
         LocationOffState.clear(app)
         clearQueuedSos()
 
@@ -103,6 +104,7 @@ class SosReopenInstrumentedTest {
         runCatching { dismissSosIfOpen() }
         runCatching { EscapeTestSupport.clearLockAndDismiss(targetContext) }
         runCatching { EscapeTestSupport.clearBlockAndDismiss(instrumentation, targetContext, entry) }
+        runCatching { EscapeTestSupport.clearParentCodeAndGrace(targetContext) }
         runCatching { clearQueuedSos() }
         runCatching { runBlocking { entry.agentSettings().clearPairing() } }
         runCatching { server.close() }
@@ -218,18 +220,32 @@ class SosReopenInstrumentedTest {
 
     private fun scrollOwnPageFor(pattern: Pattern): UiObject2 {
         val sel = By.pkg(ownPkg).text(pattern)
-        device.wait(Until.findObject(sel), 2_000L)?.let { return it }
-        val scrollable = device.findObject(By.pkg(ownPkg).scrollable(true))
-        if (scrollable != null) {
-            for (step in 1..6) {
-                runCatching { scrollable.scroll(Direction.DOWN, 0.85f) }
-                device.findObject(sel)?.let { return it }
+        val deadline = SystemClock.elapsedRealtime() + EscapeTestSupport.DEFAULT_TIMEOUT_MS
+        while (SystemClock.elapsedRealtime() < deadline) {
+            EscapeTestSupport.dismissSystemNotRespondingDialog(device)
+            device.findObject(sel)?.let { return it }
+            val scrollable = device.findObject(By.pkg(ownPkg).scrollable(true))
+            if (scrollable != null) {
+                for (step in 1..6) {
+                    val moved = runCatching { scrollable.scroll(Direction.DOWN, 0.85f) }.getOrDefault(false)
+                    device.findObject(sel)?.let { return it }
+                    if (!moved) break
+                }
+            } else {
+                device.swipe(device.displayWidth / 2, device.displayHeight * 3 / 4, device.displayWidth / 2, device.displayHeight / 4, 20)
             }
-        } else {
-            device.swipe(device.displayWidth / 2, device.displayHeight * 3 / 4, device.displayWidth / 2, device.displayHeight / 4, 20)
+            device.wait(Until.findObject(sel), 1_000L)?.let { return it }
         }
-        return checkNotNull(device.wait(Until.findObject(sel), EscapeTestSupport.DEFAULT_TIMEOUT_MS)) {
-            "Could not reach '$pattern' (focus=${EscapeTestSupport.focusSummary(instrumentation)})"
+        val ownTexts = runCatching {
+            device.findObjects(By.pkg(ownPkg))
+                .mapNotNull { runCatching { it.text }.getOrNull()?.trim() }
+                .filter { it.isNotEmpty() && !it.matches(Regex("^\\d{4,8}$")) }
+                .distinct()
+                .take(20)
+                .joinToString(" | ")
+        }.getOrDefault("unavailable")
+        return checkNotNull(device.findObject(sel)) {
+            "Could not reach '$pattern' (focus=${EscapeTestSupport.focusSummary(instrumentation)}, texts=$ownTexts)"
         }
     }
 
