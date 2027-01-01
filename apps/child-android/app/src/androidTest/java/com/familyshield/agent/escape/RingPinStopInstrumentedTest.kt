@@ -146,30 +146,36 @@ class RingPinStopInstrumentedTest {
             Uri.fromParts("package", pkg, null),
         ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
 
-    private fun scrollAndFindText(text: String) {
-        val direct = device.wait(Until.findObject(By.text(text)), 3_000L)
-        if (direct != null) return
-        runCatching {
-            UiScrollable(UiSelector().scrollable(true))
-                .scrollIntoView(UiSelector().text(text))
+    private fun findOnChildHome(text: String): androidx.test.uiautomator.UiObject2? {
+        val deadline = android.os.SystemClock.elapsedRealtime() + EscapeTestSupport.DEFAULT_TIMEOUT_MS
+        while (android.os.SystemClock.elapsedRealtime() < deadline) {
+            EscapeTestSupport.dismissSystemNotRespondingDialog(device)
+            device.findObject(By.pkg(pkg).text(text))?.let { return it }
+            runCatching {
+                UiScrollable(UiSelector().scrollable(true))
+                    .scrollIntoView(UiSelector().text(text))
+            }
+            device.wait(Until.findObject(By.pkg(pkg).text(text)), 1_000L)?.let { return it }
         }
+        return device.findObject(By.pkg(pkg).text(text))
     }
 
     /** Opens PairingActivity (Child Home) and taps Parent settings so TamperGuardActivity sits open in the app's task. */
     private fun openParentSettingsPinPage(): TamperGuardActivity {
         val parentSettingsText = targetContext.getString(R.string.c01_parent_settings)
+        EscapeTestSupport.dismissSystemNotRespondingDialog(device)
         EscapeTestSupport.awaitActivityResumed(app, PairingActivity::class.java, timeoutMs = 12_000L) {
             app.startActivity(
                 Intent(app, PairingActivity::class.java)
                     .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK),
             )
         }
-        scrollAndFindText(parentSettingsText)
-        val parentSettingsBtn = device.wait(
-            Until.findObject(By.pkg(pkg).text(parentSettingsText)),
-            EscapeTestSupport.DEFAULT_TIMEOUT_MS,
+        device.wait(Until.hasObject(By.pkg(pkg)), EscapeTestSupport.DEFAULT_TIMEOUT_MS)
+        val parentSettingsBtn = findOnChildHome(parentSettingsText)
+        assertNotNull(
+            "Paired Child Home must show Parent settings (currentPkg=${device.currentPackageName}, front=${EscapeTestSupport.frontWindowKind(instrumentation)})",
+            parentSettingsBtn,
         )
-        assertNotNull("Paired Child Home must show Parent settings", parentSettingsBtn)
         val guard = EscapeTestSupport.awaitActivityResumed(app, TamperGuardActivity::class.java) {
             parentSettingsBtn!!.click()
         }
@@ -342,6 +348,8 @@ class RingPinStopInstrumentedTest {
         EscapeTestSupport.runShell(instrumentation, "am force-stop com.android.settings")
         device.pressHome()
         device.wait(Until.gone(By.pkg("com.android.settings")), 5_000L)
+        device.wait(Until.hasObject(By.pkg(device.launcherPackageName).depth(0)), 5_000L)
+        device.waitForIdle()
         TamperState.grantGrace(app, 0L)
         assertFalse("Grace must be cleared before second case", isInGrace())
 
