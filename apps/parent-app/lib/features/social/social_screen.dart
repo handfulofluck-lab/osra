@@ -149,7 +149,7 @@ class _SocialSectionsViewState extends ConsumerState<SocialSectionsView> {
       final currentPosition = _scrollController.position;
       final correction = offset - currentPosition.pixels;
       if (correction.abs() > 0.5) {
-        if (currentPosition.activity?.isScrolling == true) {
+        if (currentPosition.isScrollingNotifier.value) {
           currentPosition.correctBy(correction);
           currentPosition.notifyListeners();
         } else {

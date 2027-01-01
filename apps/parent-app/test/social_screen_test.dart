@@ -737,7 +737,7 @@ void main() {
       await tester.pump(const Duration(milliseconds: 20));
       await gesture.moveBy(const Offset(0, -30));
       await tester.pump(const Duration(milliseconds: 20));
-      expect(scrollPosition.isScrolling, isTrue);
+      expect(scrollPosition.isScrollingNotifier.value, isTrue);
       final anchorTopBeforeRefresh = tester.getTopLeft(anchor).dy;
 
       concerns.insert(0, concernJson(id: 'se-new', contact: 'New sender'));
@@ -749,7 +749,7 @@ void main() {
 
       expect(find.text('New sender'), findsOneWidget);
       expect(tester.getTopLeft(anchor).dy, anchorTopBeforeRefresh);
-      expect(scrollPosition.isScrolling, isTrue);
+      expect(scrollPosition.isScrollingNotifier.value, isTrue);
       final pixelsBeforeMove = scrollPosition.pixels;
       final anchorTopBeforeMove = tester.getTopLeft(anchor).dy;
       await gesture.moveBy(const Offset(0, -42));
