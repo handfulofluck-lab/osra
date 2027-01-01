@@ -1311,7 +1311,7 @@ abstract class AppLocalizations {
   /// No description provided for @commandRefusedBackgroundLocation.
   ///
   /// In en, this message translates to:
-  /// **'{command} was not sent to {device}: the device has not granted “Allow all the time” location, so Locate and geofence alerts cannot reach it. Ask your child to open OSRA Kids and grant it.'**
+  /// **'{command} was not sent to {device}. Location there isn\'t set to “Allow all the time”. Open OSRA Kids on {device} and allow it, so Locate and place alerts work.'**
   String commandRefusedBackgroundLocation(String command, String device);
 
   /// No description provided for @commandRefusedLocationPermission.
@@ -1863,7 +1863,7 @@ abstract class AppLocalizations {
   /// No description provided for @familyMapAddGeofence.
   ///
   /// In en, this message translates to:
-  /// **'Add geofence'**
+  /// **'Add place'**
   String get familyMapAddGeofence;
 
   /// No description provided for @familyMapLastUpdate.
@@ -1929,7 +1929,7 @@ abstract class AppLocalizations {
   /// No description provided for @familyMapGeofenceAdded.
   ///
   /// In en, this message translates to:
-  /// **'Geofence \"{name}\" added'**
+  /// **'Place \"{name}\" added'**
   String familyMapGeofenceAdded(String name);
 
   /// No description provided for @familyMapChild.
@@ -2541,7 +2541,7 @@ abstract class AppLocalizations {
   /// No description provided for @categorySocialMediaNsfw.
   ///
   /// In en, this message translates to:
-  /// **'NSFW social media'**
+  /// **'Adult social media'**
   String get categorySocialMediaNsfw;
 
   /// No description provided for @categoryChatRandom.
@@ -3273,7 +3273,7 @@ abstract class AppLocalizations {
   /// No description provided for @languageDesc.
   ///
   /// In en, this message translates to:
-  /// **'System follows this device. English or Arabic overrides it for OSRA only.'**
+  /// **'System follows this device. Choose a language to change it in OSRA only.'**
   String get languageDesc;
 
   /// No description provided for @followingLanguage.
@@ -3495,7 +3495,7 @@ abstract class AppLocalizations {
   /// No description provided for @viewInDecryptionVault.
   ///
   /// In en, this message translates to:
-  /// **'View in Decryption Vault'**
+  /// **'See details'**
   String get viewInDecryptionVault;
 
   /// No description provided for @socialMessage.
@@ -3609,25 +3609,19 @@ abstract class AppLocalizations {
   /// No description provided for @decryptedVaultContent.
   ///
   /// In en, this message translates to:
-  /// **'Decrypted Vault Content'**
+  /// **'Message'**
   String get decryptedVaultContent;
 
   /// No description provided for @encryptedFamilyVault.
   ///
   /// In en, this message translates to:
-  /// **'Encrypted Family Vault'**
+  /// **'Stored encrypted'**
   String get encryptedFamilyVault;
-
-  /// No description provided for @vaultEncryptionDesc.
-  ///
-  /// In en, this message translates to:
-  /// **'Protected by AES-256-GCM encryption. Decrypted on-demand for authenticated guardians only.'**
-  String get vaultEncryptionDesc;
 
   /// No description provided for @decryptedContent.
   ///
   /// In en, this message translates to:
-  /// **'Decrypted content'**
+  /// **'Excerpt'**
   String get decryptedContent;
 
   /// No description provided for @copy.
@@ -4209,7 +4203,7 @@ abstract class AppLocalizations {
   /// No description provided for @onboardingChildPrivacy.
   ///
   /// In en, this message translates to:
-  /// **'Your child\'s name and date of birth are stored on your family\'s server. The name is used only for protection and reports. The date of birth is used only to apply age rules and to end protection when your child becomes an adult.'**
+  /// **'Your child\'s name and date of birth are stored on OSRA\'s servers. The name is used only for protection and reports. The date of birth is used only to apply age rules and to end protection when your child becomes an adult.'**
   String get onboardingChildPrivacy;
 
   /// No description provided for @onboardingExistingChildren.
@@ -4755,19 +4749,19 @@ abstract class AppLocalizations {
   /// No description provided for @consentRevokeDataRetained.
   ///
   /// In en, this message translates to:
-  /// **'Nothing is deleted or anonymised now. Reports, alerts and location history already collected stay in your family account.'**
+  /// **'Nothing is deleted or anonymised now. Reports, alerts and location history already collected stay in your family account until the periods below end.'**
   String get consentRevokeDataRetained;
 
   /// No description provided for @consentRevokeDataRetention.
   ///
   /// In en, this message translates to:
-  /// **'Raw location data is deleted by the retention job after 30 days by default; raw app, web and chat data after 90 days.\n\nUsage summaries are kept for 365 days. Alerts are kept until the child\'s data is erased.'**
+  /// **'Location history, and any location sent with an SOS, is deleted after 30 days. App and website activity, searches and message excerpts are deleted after 90 days. Alerts and daily app-use totals are deleted after 12 months. If you delete your child\'s profile or your family account, this data is deleted earlier.'**
   String get consentRevokeDataRetention;
 
   /// No description provided for @consentRevokeDataErase.
   ///
   /// In en, this message translates to:
-  /// **'Deleting your child\'s profile is a separate action that removes all their data immediately. It is not part of withdrawing consent.'**
+  /// **'Deleting your child\'s profile is a separate action that removes their data from your family account immediately. Encrypted backups expire after 14 days. This deletion is not part of withdrawing consent.'**
   String get consentRevokeDataErase;
 
   /// No description provided for @consentRevokeTypePrompt.
@@ -4875,7 +4869,7 @@ abstract class AppLocalizations {
   /// No description provided for @searchSafetyVaultNotice.
   ///
   /// In en, this message translates to:
-  /// **'Search queries are analysed for safety concerns. High-severity matches are logged to the encrypted family vault.'**
+  /// **'OSRA checks searches for signs of danger and stores them encrypted.'**
   String get searchSafetyVaultNotice;
 
   /// No description provided for @searchSafetyFlaggedCount.
@@ -4899,7 +4893,7 @@ abstract class AppLocalizations {
   /// No description provided for @searchSafetyViewVault.
   ///
   /// In en, this message translates to:
-  /// **'View vault details'**
+  /// **'See details'**
   String get searchSafetyViewVault;
 
   /// No description provided for @searchSafetyVaultTitle.
@@ -9113,7 +9107,7 @@ abstract class AppLocalizations {
   /// No description provided for @searchAlertWordsUnavailable.
   ///
   /// In en, this message translates to:
-  /// **'The search words are no longer available in the vault.'**
+  /// **'The search words are no longer available.'**
   String get searchAlertWordsUnavailable;
 
   /// No description provided for @scheduleOverlapSchool.

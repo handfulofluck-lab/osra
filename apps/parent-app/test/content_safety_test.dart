@@ -165,8 +165,8 @@ void main() {
       await tester.tap(find.text('secret proxy bypass'));
       await tester.pumpAndSettle();
 
-      expect(find.text('Encrypted Family Vault'), findsOneWidget);
-      expect(find.text('Decrypted content'), findsOneWidget);
+      expect(find.text('Stored encrypted'), findsOneWidget);
+      expect(find.text('Excerpt'), findsOneWidget);
       expect(find.text('secret proxy bypass'), findsWidgets);
 
       final coachFinder = find.text('How to talk about this');
@@ -208,8 +208,8 @@ void main() {
       await tester.tap(find.text('Open Modal'));
       await tester.pumpAndSettle();
 
-      expect(find.text('Encrypted Family Vault'), findsOneWidget);
-      expect(find.textContaining('AES-256-GCM encryption'), findsOneWidget);
+      expect(find.text('Stored encrypted'), findsOneWidget);
+      expect(find.textContaining('AES'), findsNothing);
       expect(find.text('how to hurt myself tonight'), findsOneWidget);
       expect(find.text('Self-harm'), findsOneWidget);
 
@@ -335,7 +335,11 @@ void main() {
 
     expect(
       api.calls('POST', '/v1/family/children').single.body['consent'],
-      {'method': 'checkbox_attestation', 'jurisdiction': 'US'},
+      {
+        'method': 'checkbox_attestation',
+        'jurisdiction': 'US',
+        'shownText': {'version': 'child-add-v1', 'locale': 'en'},
+      },
     );
   });
 

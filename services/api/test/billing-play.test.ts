@@ -18,7 +18,7 @@ import {
 } from "../src/lib/billing/rtdn.js";
 
 const PRODUCT = "com.osratech.family.monthly";
-const PACKAGE = "com.osratech.parent";
+const PACKAGE = "com.osratech.osraparent";
 const BASE = "https://androidpublisher.googleapis.com";
 
 function jsonResponse(body: unknown, status = 200): Response {

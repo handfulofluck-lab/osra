@@ -3,6 +3,7 @@ import { z } from "zod";
 import { prisma } from "../db.js";
 import { guardianPermissions, requireFamily, requireOwner, requireParent, requirePermission, sanitizeDevice } from "../middleware/requireFamily.js";
 import { requireConsent } from "../middleware/requireConsent.js";
+import { childConsentTextFields } from "../lib/childConsentText.js";
 import { cancelFamilyWait, endedFamilyWait, openFamilyWait } from "../lib/familyDeletionWait.js";
 import { refusedAfterReset } from "../lib/resetWait.js";
 import { childForParent, updateChildProfile } from "../lib/childProfile.js";
@@ -54,6 +55,8 @@ const ConsentCreateSchema = z.object({
   jurisdiction: z.string().min(1),
   thirdPartySharing: z.boolean().optional(),
   expiresAt: z.string().datetime().optional(),
+  // Which text the app showed. An older app names none, and the consent counts all the same.
+  shownText: z.object({ version: z.string().max(40), locale: z.string().max(10) }).optional(),
 });
 
 const ChildCreateSchema = z.object({
@@ -314,6 +317,7 @@ export async function familyRoutes(app: FastifyInstance) {
             thirdPartySharing: inlineConsent.thirdPartySharing ?? false,
             expiresAt: inlineConsent.expiresAt ? new Date(inlineConsent.expiresAt) : null,
             ageGroup: ageGroup(childData.birthDate, familyZone(family)),
+            ...childConsentTextFields(inlineConsent.shownText),
           },
         });
         // Feature #1 + #1856 (#617 Karim 14 Dec): every new child starts with the full default-protection
@@ -464,6 +468,7 @@ export async function familyRoutes(app: FastifyInstance) {
         thirdPartySharing: parsed.data.thirdPartySharing ?? false,
         expiresAt: parsed.data.expiresAt ? new Date(parsed.data.expiresAt) : null,
         ageGroup: ageGroup(child?.birthDate, familyZone(family)),
+        ...childConsentTextFields(parsed.data.shownText),
       },
     });
     // ADR-0008 §3: re-granting restores processing; tell paused agents to resume.
@@ -555,7 +560,7 @@ export async function familyRoutes(app: FastifyInstance) {
     });
   });
 
-  /** GDPR data export: JSON download of family, children, devices and consents. */
+  /** GDPR data export: JSON download of family, purchases, children, devices and consents. */
   // NOTE: simplest acceptable export per spec — a JSON attachment. Production should
   // deliver an encrypted archive and notify the parent out-of-band.
   app.get("/export", { preHandler: [requireParent, requireOwner] }, async (req, reply) => {
@@ -564,6 +569,11 @@ export async function familyRoutes(app: FastifyInstance) {
       where: { id: user.familyId },
       include: {
         parents: true,
+        // What we know of each subscription, without the store's reference: that is a key to the purchase, not a fact about it.
+        purchases: {
+          select: { source: true, productId: true, status: true, createdAt: true, periodStartedAt: true, expiresAt: true, endedAt: true, autoRenews: true },
+          orderBy: { createdAt: "asc" },
+        },
         children: {
           include: {
             // #790: the export is the parent's record of their family, and a pending device was never

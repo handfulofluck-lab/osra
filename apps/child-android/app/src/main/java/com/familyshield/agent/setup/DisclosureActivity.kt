@@ -4,7 +4,9 @@ import android.app.Activity
 import android.content.Context
 import android.content.Intent
 import android.graphics.Color
+import android.icu.text.ListFormatter
 import android.os.Bundle
+import android.text.BidiFormatter
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContract
@@ -15,6 +17,7 @@ import com.familyshield.agent.R
 import com.familyshield.agent.ui.disclosure.DisclosureCopy
 import com.familyshield.agent.ui.disclosure.DisclosureScreen
 import com.familyshield.agent.ui.theme.OsraTheme
+import java.util.Locale
 
 /**
  * ADR-0021 decision 6 (#442): the prominent disclosure shown before Accessibility, usage access, background location
@@ -45,6 +48,8 @@ class DisclosureActivity : ComponentActivity() {
             intro = getString(topic.introRes),
             points = topic.pointRes.map { getString(it) },
             closing = topic.closingRes?.let { getString(it) },
+            names = topic.namesRes?.let { appNames(resources.getStringArray(it), resources.configuration.locales[0]) },
+            paragraphs = topic.paragraphRes.map { getString(it) },
             privacyPolicy = PrivacyPolicyLink.label(this),
             whoAgrees = getString(R.string.disclosure_who_agrees),
             agree = getString(R.string.disclosure_agree),
@@ -82,5 +87,11 @@ class DisclosureActivity : ComponentActivity() {
 
     companion object {
         const val EXTRA_TOPIC = "disclosure_topic"
+
+        /** Each name on its own, so that a list of Latin names runs from right to left in Arabic and Urdu too. */
+        internal fun appNames(names: Array<String>, locale: Locale): String {
+            val bidi = BidiFormatter.getInstance(locale)
+            return ListFormatter.getInstance(locale).format(names.map { bidi.unicodeWrap(it) })
+        }
     }
 }
