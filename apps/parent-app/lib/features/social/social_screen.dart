@@ -146,8 +146,15 @@ class _SocialSectionsViewState extends ConsumerState<SocialSectionsView> {
       final newRevealOffset =
           RenderAbstractViewport.of(render).getOffsetToReveal(render, 0).offset;
       final offset = newRevealOffset + offsetFromAnchor;
-      if ((offset - _scrollController.offset).abs() > 0.5) {
-        _scrollController.jumpTo(offset);
+      final currentPosition = _scrollController.position;
+      final correction = offset - currentPosition.pixels;
+      if (correction.abs() > 0.5) {
+        if (currentPosition.activity?.isScrolling == true) {
+          currentPosition.correctBy(correction);
+          currentPosition.notifyListeners();
+        } else {
+          currentPosition.jumpTo(offset);
+        }
       }
     });
   }

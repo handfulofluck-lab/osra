@@ -716,6 +716,56 @@ void main() {
     });
 
     testWidgets(
+        '#1136 a newer concern does not interrupt the parent\'s drag',
+        (tester) async {
+      // Mutant: jumpTo cancels the held pointer's scroll activity, so the next
+      // 42 px move advances zero pixels and the card stays in the wrong place.
+      final concerns = [
+        for (var i = 0; i < 18; i++)
+          concernJson(id: 'se-$i', contact: 'Sender $i'),
+      ];
+      final api = FakeApiClient(socialRoutes(concerns: concerns));
+      await pumpScreen(tester, const SocialScreen(childId: 'child-1'), api);
+      await flushFakeHttp(tester);
+      await reveal(tester, find.byKey(const ValueKey('se-8')));
+
+      final anchor = find.byKey(const ValueKey('se-8'));
+      final scrollPosition =
+          tester.state<ScrollableState>(socialScrollable()).position;
+      final gesture = await tester.startGesture(tester.getCenter(anchor));
+      await gesture.moveBy(const Offset(0, -40));
+      await tester.pump(const Duration(milliseconds: 20));
+      await gesture.moveBy(const Offset(0, -30));
+      await tester.pump(const Duration(milliseconds: 20));
+      expect(scrollPosition.isScrolling, isTrue);
+      final anchorTopBeforeRefresh = tester.getTopLeft(anchor).dy;
+
+      concerns.insert(0, concernJson(id: 'se-new', contact: 'New sender'));
+      ProviderScope.containerOf(
+        tester.element(find.byType(SocialScreen)),
+      ).invalidate(socialEventsProvider('child-1'));
+      await flushFakeHttp(tester);
+      await tester.pump();
+
+      expect(find.text('New sender'), findsOneWidget);
+      expect(tester.getTopLeft(anchor).dy, anchorTopBeforeRefresh);
+      expect(scrollPosition.isScrolling, isTrue);
+      final pixelsBeforeMove = scrollPosition.pixels;
+      final anchorTopBeforeMove = tester.getTopLeft(anchor).dy;
+      await gesture.moveBy(const Offset(0, -42));
+      await tester.pump(const Duration(milliseconds: 20));
+
+      expect(scrollPosition.pixels, pixelsBeforeMove + 42);
+      expect(tester.getTopLeft(anchor).dy, anchorTopBeforeMove - 42);
+      final finalAnchorTop = tester.getTopLeft(anchor).dy;
+      await gesture.up();
+      await tester.pump();
+      expect(tester.getTopLeft(anchor).dy, finalAnchorTop);
+      expect(tester.takeException(), isNull);
+      await tester.pumpAndSettle();
+    });
+
+    testWidgets(
         'renders severity-colored cards with concern chips and an expandable preview',
         (tester) async {
       final api = FakeApiClient(socialRoutes(concerns: [concernJson()]));
