@@ -210,9 +210,10 @@ class GenericWindowContinuity1721Test {
         val consent = Mockito.mock(ConsentState::class.java)
         Mockito.`when`(consent.isPaused()).thenReturn(false)
 
-        fun node(text: String?, pkg: String, winId: Int, children: List<AccessibilityNodeInfo> = emptyList()): AccessibilityNodeInfo {
+        fun node(text: String?, pkg: String, winId: Int, children: List<AccessibilityNodeInfo> = emptyList(), list: Boolean = false): AccessibilityNodeInfo {
             val n = Mockito.mock(AccessibilityNodeInfo::class.java)
             Mockito.`when`(n.isVisibleToUser).thenReturn(true)
+            Mockito.`when`(n.isScrollable).thenReturn(list)
             Mockito.`when`(n.text).thenReturn(text)
             Mockito.`when`(n.packageName).thenReturn(pkg)
             Mockito.`when`(n.windowId).thenReturn(winId)
@@ -244,13 +245,13 @@ class GenericWindowContinuity1721Test {
             // 1. Named open-chat read -> enqueues once with contact = "Peer Name".
             val namedRoot = node(null, pkg, winId = 55, children = listOf(
                 node("Peer Name", pkg, winId = 55),
-                node(line, pkg, winId = 55),
+                node(null, pkg, winId = 55, list = true, children = listOf(node(line, pkg, winId = 55))),
             ))
             capture.onAccessibilityEvent(contentEvent(pkg), rootProvider = { namedRoot }, nowMs = 1_000L)
 
             // 2. Brief headerless redraw (< 5 s, same windowId, no window state change) with same line + a brand new line:
             //    already-seen line must NOT duplicate; brand new line MUST enqueue with contact = null & contactUncertain = true.
-            val headerlessRoot = node(null, pkg, winId = 55, children = listOf(
+            val headerlessRoot = node(null, pkg, winId = 55, list = true, children = listOf(
                 node(line, pkg, winId = 55),
                 node(newLine, pkg, winId = 55),
             ))
