@@ -849,7 +849,9 @@ and are deleted explicitly in the GDPR erasure cascade.
   for `locate_now`, only once a fix exists **and** the ping upload succeeded — or `{status: "failed",
   detail: {reason}}` when the handler refused or threw. `ok` never means merely "the message
   arrived"; a lost ack, and a `locate_now` whose flush failed, are logged and not retried, so the row
-  stays `delivered` and the 120 s re-offer retries the command. Refusal reasons
+  stays `delivered` and the 120 s re-offer retries the command. `{status: "lost", detail: {seq}}`
+  takes back the `ok` of a Lock whose page isn't in front, and a later `ok` with a higher `seq` confirms it again
+  (ADR-0095). Refusal reasons
   (`EnforceabilityPolicy`, review of #231; free-form strings stored in the row's `result.reason`),
   plus the `unlock`/`resume` outcome, which is not a refusal:
   - `lock_screen_unavailable` — `lock`/`pause`: no path can show the screen (overlay permission off,

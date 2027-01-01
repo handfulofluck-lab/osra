@@ -132,7 +132,8 @@ const settle = (deviceId: string, childId: string) =>
   settleDevice(deviceId, childId).catch((err: unknown) => console.error("[service-pause] device not settled", (err as Error).name));
 
 const AckSchema = z.object({
-  // `lost`: a Windows computer takes back the `ok` it gave to a Lock or Pause.
+  // `lost`: a Windows computer takes back the `ok` it gave to a Lock or Pause, an Android phone the one to a Lock, with
+  // a rising number in `detail.seq` (ADR-0095).
   status: z.enum(["ok", "failed", "lost"]),
   detail: z.record(z.unknown()).optional(),
 });
@@ -1302,7 +1303,7 @@ export async function deviceRoutes(app: FastifyInstance) {
     const parsed = AckSchema.safeParse(req.body ?? {});
     if (!parsed.success) return reply.code(400).send({ error: parsed.error.flatten() });
     const row = parsed.data.status === "lost"
-      ? await takeBackConfirmation(id, commandId)
+      ? await takeBackConfirmation(id, commandId, parsed.data.detail)
       : await ackDeviceCommand(id, commandId, parsed.data.status, parsed.data.detail);
     if (!row) {
       console.info(`[commands] ack device=${id} commandId=${commandId} outcome=not_delivered status=${parsed.data.status}`);
