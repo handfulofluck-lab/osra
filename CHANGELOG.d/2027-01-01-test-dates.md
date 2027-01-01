@@ -1,0 +1,1 @@
+- **Tests (API):** Two tests used a fixed end date for a made-up subscription. One ran out on 1 January 2027 and turned every API run red; the other would have on 31 January. Both now count from the day of the run. Nothing in the server changes.
