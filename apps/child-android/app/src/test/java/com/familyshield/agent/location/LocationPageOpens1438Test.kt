@@ -28,6 +28,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowLog
 
 /** #1438: our button "Open location settings" really leads to that page, in every language, and to no other page. */
 @RunWith(RobolectricTestRunner::class)
@@ -145,12 +146,45 @@ class LocationPageOpens1438Test {
     @Test fun `the time starts with the tap and ends by itself`() {
         assertEquals(0L, LocationPageOpening.remainingMs(500L))
         LocationPageOpening.opened(1_000L)
-        assertEquals(2_000L, LocationPageOpening.remainingMs(1_000L))
-        assertEquals(1L, LocationPageOpening.remainingMs(2_999L))
-        for (now in listOf(3_000L, 60_000L, 999L)) assertEquals("$now", 0L, LocationPageOpening.remainingMs(now))
+        assertEquals(LocationPageOpening.LOAD_MS, LocationPageOpening.remainingMs(1_000L))
+        assertEquals(1L, LocationPageOpening.remainingMs(1_000L + LocationPageOpening.LOAD_MS - 1L))
+        for (now in listOf(1_000L + LocationPageOpening.LOAD_MS, 60_000L, 999L)) assertEquals("$now", 0L, LocationPageOpening.remainingMs(now))
         LocationPageOpening.cancel()
         assertEquals(0L, LocationPageOpening.remainingMs(1_001L))
         assertEquals(PageLoad.DONE, LocationPageOpening.load(1_001L))
+    }
+
+    // Hosted API 34, 1 Jan: the real page gained focus after the old two-second window.
+    @Test fun `a slow first focus stays inside the bounded opening time`() {
+        LocationPageOpening.opened(1_000L)
+        event(picture, 3_850L)
+        assertEquals("the real page is still opening", null, shownAt(3_850L, null, emptyList()))
+        event(right, 4_000L)
+        assertEquals("named after three seconds", PageLoad.CONTENT_UNKNOWN, LocationPageOpening.load(4_000L))
+        assertEquals("the Location page stays open", null, shownAt(4_000L, name))
+        event(home, 4_100L)
+        assertEquals("another named page is covered at once", RaiseReason.SETTINGS_OTHER_CLASS, shownAt(4_100L, name))
+    }
+
+    @Test fun `five seconds without a name closes the opening window`() {
+        LocationPageOpening.opened(1_000L)
+        event(picture, 1_100L)
+        assertEquals(RaiseReason.SETTINGS_OTHER_CLASS, shownAt(6_000L, null, emptyList()))
+    }
+
+    @Test fun `each button tap reports its first page name once as a number`() {
+        ShadowLog.clear()
+        LocationPageOpening.opened(1_000L)
+        event(right, 4_000L)
+        event(home, 4_100L)
+        assertEquals(listOf("named_after_ms=3000"), ShadowLog.getLogs().filter { it.tag == "LocationPageOpening" }.map { it.msg })
+
+        LocationPageOpening.opened(10_000L)
+        event(right, 12_000L)
+        assertEquals(
+            listOf("named_after_ms=3000", "named_after_ms=2000"),
+            ShadowLog.getLogs().filter { it.tag == "LocationPageOpening" }.map { it.msg },
+        )
     }
 
     private val picture = "android.widget.FrameLayout"
@@ -238,7 +272,7 @@ class LocationPageOpens1438Test {
             LocationPageOpening.opened(10_000L)
             event(first, 10_100L)
             assertEquals(first, PageLoad.CLASS_UNKNOWN, LocationPageOpening.load(10_200L))
-            assertEquals("$first, the page never came", RaiseReason.SETTINGS_OTHER_CLASS, shownAt(12_000L, "Paramètres"))
+            assertEquals("$first, the page never came", RaiseReason.SETTINGS_OTHER_CLASS, shownAt(10_000L + LocationPageOpening.LOAD_MS, "Paramètres"))
         }
     }
 
