@@ -34,7 +34,7 @@ class LocationServiceCadenceWiringTest {
      */
     @Test
     fun `the service poll hands X-Push-Token to the token step after a successful answer`() {
-        val poll = body("private suspend fun pollCommandsOnce()")
+        val poll = body("internal suspend fun pollCommandsOnce()")
         val step = poll.indexOf("commandPoller.syncPushToken(deviceId, response.headers()[PushTokenUploadPolicy.PUSH_TOKEN_HEADER])")
         assertTrue("the service poll must run the #383 token step", step >= 0)
         assertTrue(
@@ -90,7 +90,7 @@ class LocationServiceCadenceWiringTest {
      */
     @Test
     fun `the poll reads X-Poll-After and keeps the 428 consent path`() {
-        val poll = body("private suspend fun pollCommandsOnce()")
+        val poll = body("internal suspend fun pollCommandsOnce()")
         assertTrue(poll.contains("commandPoller.fetchCommands(deviceId)"))
         assertFalse("the header-less call must not come back here", poll.contains("api.getCommands("))
         assertTrue("a non-2xx answer must still throw", poll.contains("if (!response.isSuccessful) throw HttpException(response)"))
@@ -150,7 +150,7 @@ class LocationServiceCadenceWiringTest {
     fun `an upload is also decided when a position arrives and when a contact ends`() {
         assertTrue(source.contains("updates.check()\n            uploadWhileAwake()\n"))
         assertTrue(body("private fun askForFreshFixIfStale()").contains("onLocation(askedIn, fix)\n                uploadWhileAwake()\n"))
-        val poll = body("private suspend fun pollCommandsOnce()")
+        val poll = body("internal suspend fun pollCommandsOnce()")
         val upload = poll.indexOf("uploadWhileAwake()")
         assertTrue(upload > poll.indexOf("CommandBatchRunner.dispatchAll("))
         assertTrue("only when the server answered", upload in 0 until poll.indexOf("catch (e: CancellationException)"))

@@ -342,6 +342,7 @@ class LocateStrategyPolicyTest {
                     order += "dispatch:lock"
                     dispatched.complete(Unit)
                 },
+                applyLockDecision = { order += "applyLockDecision" },
                 hydrateMissingToken = {
                     order += "hydrateStart"
                     hydrationStarted.complete(Unit)
@@ -358,7 +359,7 @@ class LocateStrategyPolicyTest {
         withTimeout(500L) { dispatched.await() }
         withTimeout(500L) { hydrationStarted.await() }
         assertTrue("hydration must still be pending while command already ran", !neverReturns.isCompleted)
-        assertEquals(listOf("syncStored", "dispatch:lock", "hydrateStart"), order)
+        assertEquals(listOf("syncStored", "dispatch:lock", "applyLockDecision", "hydrateStart"), order)
         pollJob.cancel()
     }
 
@@ -382,6 +383,7 @@ class LocateStrategyPolicyTest {
                     order += "uploadWhileAwake"
                     dispatched.complete(Unit)
                 },
+                applyLockDecision = { order += "applyLockDecision" },
                 hydrateMissingToken = {
                     order += "hydrateStart"
                     hydrationStarted.complete(Unit)
@@ -397,7 +399,7 @@ class LocateStrategyPolicyTest {
         withTimeout(500L) { dispatched.await() }
         withTimeout(500L) { hydrationStarted.await() }
         assertTrue("hydration must still be pending while command already ran", !neverReturns.isCompleted)
-        assertEquals(listOf("syncStored", "dispatch:lock", "uploadWhileAwake", "hydrateStart"), order)
+        assertEquals(listOf("syncStored", "dispatch:lock", "uploadWhileAwake", "applyLockDecision", "hydrateStart"), order)
         pollJob.cancel()
     }
 }
