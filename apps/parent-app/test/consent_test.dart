@@ -550,7 +550,11 @@ void main() {
 
       final post =
           api.calls('POST', '/v1/family/children/child-1/consent').single;
-      expect(post.body, {'method': 'checkbox_attestation', 'jurisdiction': 'EU'});
+      expect(post.body, {
+        'method': 'checkbox_attestation',
+        'jurisdiction': 'EU',
+        'shownText': {'version': 'child-again-v1', 'locale': 'en'},
+      });
       expect(stateLabel(tester), 'Active');
       expect(find.textContaining('Consent recorded'), findsOneWidget);
       // #448 review item 3: the overview carries the child's consent record id, so a grant must
@@ -652,7 +656,11 @@ void main() {
 
       final post =
           api.calls('POST', '/v1/family/children/child-1/consent').single;
-      expect(post.body, {'method': 'checkbox_attestation', 'jurisdiction': 'EU'});
+      expect(post.body, {
+        'method': 'checkbox_attestation',
+        'jurisdiction': 'EU',
+        'shownText': {'version': 'child-again-v1', 'locale': 'en'},
+      });
       expect(stateLabel(tester), 'Active');
     });
 

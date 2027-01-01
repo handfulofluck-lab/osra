@@ -135,6 +135,7 @@ class ArabicChildAppName1814Test {
             "disclosure_app_info_intro",
             "setup_error_http",
             "pair_network_error",
+            "disclosure_preview_why",
         )
     }
 }

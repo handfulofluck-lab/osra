@@ -2392,6 +2392,8 @@ class PairingActivity : ComponentActivity() {
                 if (hasAny && !grants.isGranted(OnboardingPolicy.Grant.LOCATION)) launchBackgroundLocationPermission()
                 else requestLocationPermission()
             }
+            // #1981: no route asks for this topic yet. The listener part adds the route and what Agree does.
+            DisclosureTopic.MESSAGE_PREVIEWS -> Unit
             DisclosureTopic.WEB_FILTER -> {
                 val prepare = android.net.VpnService.prepare(this)
                 if (prepare != null) launchVpnConsent(prepare) else {

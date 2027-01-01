@@ -19,6 +19,10 @@ these gates exist, see `docs/adr/0005-adversarial-acceptance-gate.md` and
 | iOS + shared macOS core | `.github/workflows/ios-ci.yml` (macOS runner) | Native macOS SwiftPM build + test discovery + tests; iOS SwiftPM and simulator builds | Swift compile/behaviour regressions, or a portable test excluded from macOS |
 | **Hardware** (device) | section 5 | Crash-loop, FGS start, location upload, overlays | Anything the emulator cannot show |
 
+The Android emulator job has 75 minutes for setup, build, instrumentation and reporting together.
+The emulator still has 300 seconds to boot. A job timeout leaves the run incomplete, even if the last
+test printed a pass. Check the final instrumentation summary and the job result before reporting success.
+
 For persistent visible-chat continuity (#1800, ADR-0064), run the focused suites from `apps/child-android` with JDK 17 and `ANDROID_HOME` set:
 
 ```bash
@@ -1337,9 +1341,11 @@ the same value to the native `Info.plist` setting and the Dart `MAPS_API_KEY` de
 receives the scoped secret only on a push to main. Pull requests, scheduled builds, and manual CI dispatches
 use the key-free path. The wrapper logs that the Family map will be unavailable whenever the key is absent.
 An `ipa` build is a store build: the wrapper stops it when the key is absent or `OSRA_TEST_OSM_MAPS` is set.
+It also stops without exactly one `--dart-define=API_BASE=https://…`, and prints the address it checked: that line is
+evidence for the release gate (#633).
 The wrapper test checks both paths with a fake key for the Maps-enabled case. On a private, disposable
 signed-build checkout, inject the same secret into the environment and run
-`bash ios/build-with-maps.sh ipa --release` from `apps/parent-app`, with the usual signing and staging arguments. Use non-verbose output and discard the build checkout afterward because Flutter's
+`bash ios/build-with-maps.sh ipa --release --dart-define=API_BASE=https://…` from `apps/parent-app`, with the usual signing and staging arguments. Use non-verbose output and discard the build checkout afterward because Flutter's
 generated Xcode settings contain encoded Dart defines. The hardware row is a signed iPhone Parent build with
 the Family map opening successfully.
 
@@ -1421,8 +1427,8 @@ builds. Each push to `main` runs in a concurrency group of its own, so a later m
 against real merges on `main`: #356 (the iOS tree) and #352 (this workflow) build it; #344, #348, #349 and #355
 skip it.
 - Two assertions on the committed tree, so a green run is not only "the compiler finished": every
-  `PRODUCT_BUNDLE_IDENTIFIER` is `com.osratech.parent` or its `.RunnerTests` (the Android `applicationId`,
-  decision 2B, #543), and `Info.plist` carries
+  `PRODUCT_BUNDLE_IDENTIFIER` is `com.osratech.parent` or its `.RunnerTests` (the iPhone app's own ID; the
+  Android app has another one since #442), and `Info.plist` carries
   `CFBundleDisplayName = OSRA` with `CFBundleLocalizations = [en, ar]`. Mutant for each: edit
   `ios/Runner.xcodeproj/project.pbxproj` or `ios/Runner/Info.plist` and the job fails.
 
@@ -2002,7 +2008,9 @@ segment and Home safety count should clear while the feed rows remain. Undo shou
 read marks, and an open SOS should stay visible. The menu no longer offers **Dismiss all**.
 
 After a sign-in, alerts from before it stay unread in the list and don't ring. An SOS that is still
-open rings, an urgent alert from the 24 hours before the sign-in rings, and everything after it rings once (#2088). `flutter test test/first_wake_after_sign_in_test.dart`
+open rings, an urgent alert from the 24 hours before the sign-in rings, and everything after it rings once (#2088). An alert that only informs (`kOnlyInforms`,
+`kProtectionOnlyInforms`) and is older than 24 hours by the server's clock waits in the list without ringing; every other
+type still rings once. Each shown alert is noted at once. `flutter test test/first_wake_after_sign_in_test.dart`
 from `apps/parent-app` signs in through the app's own code and runs the real wake. On a phone: leave a few alerts
 unread that aren't urgent, delete the Parent app, install it again and sign in. The next alert must be the only one that rings, and the
 old ones must still be unread in Alerts. Repeat with an SOS left open and with an urgent alert
@@ -2463,7 +2471,7 @@ backslash, control character or shell metacharacter in any element; everything e
 and no scenario needs it (#797). Inside those shapes, `settings put` is limited to the seven restored keys
 in their own table, `input keyevent` to HOME/BACK/ENTER, and `input text` may not contain a digit. Every
 `appops` and `pm clear|uninstall` target, and the manifest's own `package`, must be one of
-`com.osratech.child`, `com.osratech.child.full` or `com.osratech.parent`, matched case-sensitively; the
+`com.osratech.child`, `com.osratech.child.full` or `com.osratech.osraparent`, matched case-sensitively; the
 check runs when the command executes, not only when the manifest is validated. Every ADB call receives
 `-s <serial>` from the runner, and `-Serial` has no default — a run that does not name the handset stops
 with `serial_required`.

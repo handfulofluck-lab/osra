@@ -1,3 +1,4 @@
+import 'dart:io' show HttpDate, HttpHeaders;
 import 'dart:ui' show DartPluginRegistrant, PlatformDispatcher, Locale;
 
 import 'package:dio/dio.dart';
@@ -60,7 +61,10 @@ enum WakeOutcome {
 @immutable
 class AlertFetchOk {
   final List<Alert> alerts;
-  const AlertFetchOk(this.alerts);
+
+  /// The server's clock when it answered. Null when the answer doesn't say.
+  final DateTime? serverNow;
+  const AlertFetchOk(this.alerts, {this.serverNow});
 }
 
 @immutable
@@ -128,6 +132,15 @@ const kWakeRetryPauses = [
 const kWakeLevelsTimeout = Duration(seconds: 3);
 const kWakeStorageTimeout = Duration(seconds: 2);
 const _settingsTimeout = Duration(seconds: 1);
+
+/// The time in the server's answer, by the server's clock.
+DateTime? _serverTime(Headers headers) {
+  try {
+    return HttpDate.parse(headers.value(HttpHeaders.dateHeader)!);
+  } catch (_) {
+    return null;
+  }
+}
 
 Future<bool> _sessionAlwaysCurrent() async => true;
 
@@ -320,9 +333,11 @@ class BackgroundAlertWake {
   Future<WakeOutcome> _present(String jwt, Object fetched) async {
 
     final List<Alert> alerts;
+    final DateTime? serverNow;
     switch (fetched) {
-      case AlertFetchOk(alerts: final page):
+      case AlertFetchOk(alerts: final page, serverNow: final time):
         alerts = page;
+        serverNow = time;
       case AlertFetchUnauthorized():
         return WakeOutcome.unauthorized;
       case AlertFetchFailed():
@@ -346,6 +361,7 @@ class BackgroundAlertWake {
           alreadyShown: history,
           presentGroupedDeliveries: presentGroupedDeliveries,
           signedInAt: signedInAt,
+          serverNow: serverNow,
           inAppOnly: (delivery) =>
               notificationLevelFor(settings.levels, delivery.alert.category) ==
                   NotificationLevel.appOnly ||
@@ -404,6 +420,7 @@ class BackgroundAlertWake {
           .map((delivery) => delivery.key)
           .toSet();
       var didShow = false;
+      var canNote = true;
       for (final delivery in claimedToShow) {
         if (!stillFresh.contains(delivery.key)) continue;
         final quiet = notificationLevelFor(levels, delivery.alert.category) ==
@@ -422,8 +439,19 @@ class BackgroundAlertWake {
           await dismissPresented();
           return WakeOutcome.superseded;
         }
-        handled.add(delivery.rememberKey);
         didShow = true;
+        // Noted at once: Android may stop the app before the last one is up, and all of them would ring again.
+        // A note that can't be written never holds up the next alert; it is tried again at the end.
+        final key = delivery.rememberKey;
+        if (canNote) {
+          try {
+            await writeShown({key}).timeout(kWakeStorageTimeout);
+            continue;
+          } catch (_) {
+            canNote = false;
+          }
+        }
+        handled.add(key);
       }
       if (!await _current()) {
         await dismissPresented();
@@ -635,7 +663,8 @@ Future<BackgroundAlertWake> buildWake({
           queryParameters: {'ack': 'false', 'limit': 20},
           options: Options(headers: {'Authorization': 'Bearer $jwt'}),
         );
-        return AlertFetchOk(AlertsPage.fromJson(res.data).items);
+        return AlertFetchOk(AlertsPage.fromJson(res.data).items,
+            serverNow: _serverTime(res.headers));
       } on DioException catch (e) {
         if (e.response?.statusCode == 401)
           return const AlertFetchUnauthorized();

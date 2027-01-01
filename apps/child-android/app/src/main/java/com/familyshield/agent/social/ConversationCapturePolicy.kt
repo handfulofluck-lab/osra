@@ -28,6 +28,13 @@ internal object ConversationCapturePolicy {
         /** #1708 / osra-security#148: horizontal bounds of this bubble's enclosing `conversation_row_text` container. */
         val rowBoundsLeft: Int? = null,
         val rowBoundsRight: Int? = null,
+        /** #2549: the node sits inside a list or another scrolling part of the page, so it can't be the title. */
+        val insideList: Boolean = false,
+        /** #2549: the text is only a description for screen readers, such as the name of a button. */
+        val fromDescription: Boolean = false,
+        /** #2549: vertical place on the screen, to tell the title bar from what is drawn over the list. */
+        val boundsTop: Int? = null,
+        val boundsBottom: Int? = null,
     )
 
     data class Conversation(
@@ -368,8 +375,9 @@ internal object ConversationCapturePolicy {
             userId: Int = 0,
             windowGeneration: Long? = null,
             allowWindowLink: Boolean = true,
+            anonymousVisit: Long? = windowGeneration,
         ): List<Capture> = synchronized(stateLock) {
-            newCapturesInternal(appKey, conversation, packageId, userId, windowGeneration, allowWindowLink) { key, value, viewportWinKey, viewport, clearNamedLink ->
+            newCapturesInternal(appKey, conversation, packageId, userId, windowGeneration, allowWindowLink, anonymousVisit) { key, value, viewportWinKey, viewport, clearNamedLink ->
                 rememberLocked(key, value, viewportWinKey, viewport, clearNamedLink)
             }
         }
@@ -381,6 +389,7 @@ internal object ConversationCapturePolicy {
             userId: Int,
             windowGeneration: Long?,
             allowWindowLink: Boolean,
+            anonymousVisit: Long?,
             rememberCapture: (String, Seen, String?, ActiveWindowViewport?, Boolean) -> Unit,
         ): List<Capture> {
             prune()
@@ -471,7 +480,7 @@ internal object ConversationCapturePolicy {
                         if (winKey != null && !allowWindowLink) {
                             activeViewportByWindow.remove(winKey)
                         }
-                        conversationKey(appKey, null, packageId, userId, windowId = conversation.windowId, windowGeneration = windowGeneration).also { anonKey ->
+                        conversationKey(appKey, null, packageId, userId, windowId = conversation.windowId, windowGeneration = anonymousVisit).also { anonKey ->
                             if (winKey != null && allowWindowLink) {
                                 viewportUpdate = ActiveWindowViewport(
                                     bucketKey = anonKey,
@@ -486,7 +495,7 @@ internal object ConversationCapturePolicy {
                 }
             }
             if (trimmedContact != null && conversation.windowId != null) {
-                seen.remove(conversationKey(appKey, null, packageId, userId, conversation.windowId, windowGeneration))
+                seen.remove(conversationKey(appKey, null, packageId, userId, conversation.windowId, anonymousVisit))
             }
             val previous = if (allUntrusted || appKey in untrustedApps) null else seen[key]
             val signatures = previous?.signatures?.let(::LinkedHashSet) ?: LinkedHashSet()
@@ -495,7 +504,7 @@ internal object ConversationCapturePolicy {
             // line, fork the updated state into an anonymous bucket so the same text arriving later
             // in the named chat is still emitted.
             val unnamedForkKey = if (borrowedNamedBucket) {
-                conversationKey(appKey, null, packageId, userId, windowId = conversation.windowId, windowGeneration = windowGeneration)
+                conversationKey(appKey, null, packageId, userId, windowId = conversation.windowId, windowGeneration = anonymousVisit)
             } else {
                 null
             }
@@ -642,6 +651,7 @@ internal object ConversationCapturePolicy {
             windowGeneration: Long? = null,
             allowWindowLink: Boolean = true,
             expectedVersion: Long? = null,
+            anonymousVisit: Long? = windowGeneration,
             admit: suspend (Capture) -> Boolean,
         ): List<Capture> = admissionMutexes.getOrPut(appKey) { Mutex() }.withLock {
             var version = 0L
@@ -653,7 +663,7 @@ internal object ConversationCapturePolicy {
             val captures = synchronized(stateLock) {
                 if (expectedVersion != null && invalidationVersion != expectedVersion) return@withLock emptyList()
                 version = expectedVersion ?: invalidationVersion
-                newCapturesInternal(appKey, conversation, packageId, userId, windowGeneration, allowWindowLink) { key, value, winKey, viewport, clearNamedLink ->
+                newCapturesInternal(appKey, conversation, packageId, userId, windowGeneration, allowWindowLink, anonymousVisit) { key, value, winKey, viewport, clearNamedLink ->
                     commitKey = key
                     commitValue = value
                     commitWinKey = winKey
