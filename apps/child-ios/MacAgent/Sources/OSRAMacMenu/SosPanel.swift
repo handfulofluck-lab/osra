@@ -14,7 +14,7 @@ struct SosPanel: View {
     let act: (SosModel.Question) -> Void
 
     static let background = Color(red: 0x13 / 255, green: 0x13 / 255, blue: 0x18 / 255)
-    private static let muted = Color(red: 0xAE / 255, green: 0xB0 / 255, blue: 0xB8 / 255)
+    static let muted = Color(red: 0xAE / 255, green: 0xB0 / 255, blue: 0xB8 / 255)
     private static let failed = Color(red: 0xEF / 255, green: 0x9A / 255, blue: 0x9A / 255)
     private static let sent = Color(red: 0xA5 / 255, green: 0xD6 / 255, blue: 0xA7 / 255)
     private static let red = Color(red: 0xD3 / 255, green: 0x2F / 255, blue: 0x2F / 255)
@@ -74,7 +74,8 @@ struct SosPanel: View {
     @ViewBuilder private var buttons: some View {
         switch status.phase {
         case .idle:
-            sosButton
+            // Calm words before anything is pressed, as on the phone; red only when an alert has not got through.
+            plain("sos_send_row", .press)
         case .counting:
             cancelButton
         case .sending:
@@ -116,24 +117,31 @@ struct SosPanel: View {
             .buttonStyle(.plain)
     }
 
-    private func plainLabel(_ key: String) -> some View {
-        Text(text.line(key) ?? "")
-            .font(.system(size: 15 * scale, weight: .semibold))
-            .foregroundStyle(.white)
-            .frame(maxWidth: .infinity, minHeight: 44 * scale)
-            // An outline and no fill: clearly a button, and SOS stays the strongest (UI/UX Bureau, 25 Dec).
-            // Not a stroked `Capsule`: it was drawn with a thin upright line at both ends.
-            .overlay {
-                RoundedRectangle(cornerRadius: 22 * scale, style: .circular).inset(by: 0.5)
-                    .stroke(.white.opacity(0.7), lineWidth: 1)
-            }
-            .contentShape(Capsule())
-    }
+    private func plainLabel(_ key: String) -> some View { OutlinedLabel(text: text.line(key) ?? "", scale: scale) }
 
     /// VoiceOver hears each new state, but not every second of the countdown.
     private func announce(_ status: SosStatus) {
         if status.phase == .counting, status.secondsLeft != 5 { return }
         AccessibilityNotification.Announcement(text.title(status)).post()
+    }
+}
+
+/// A calm button: an outline and no fill (UI/UX Bureau, 25 and 31 Dec).
+struct OutlinedLabel: View {
+    let text: String
+    var scale: CGFloat = 1
+
+    var body: some View {
+        Text(text)
+            .font(.system(size: 15 * scale, weight: .semibold))
+            .foregroundStyle(.white)
+            .frame(maxWidth: .infinity, minHeight: 48 * scale)
+            // Not a stroked `Capsule`: it was drawn with a thin upright line at both ends.
+            .overlay {
+                RoundedRectangle(cornerRadius: 24 * scale, style: .circular).inset(by: 0.5)
+                    .stroke(.white.opacity(0.7), lineWidth: 1)
+            }
+            .contentShape(Capsule())
     }
 }
 

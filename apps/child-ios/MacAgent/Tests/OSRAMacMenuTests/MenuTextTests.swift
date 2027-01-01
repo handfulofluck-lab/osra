@@ -17,7 +17,7 @@ final class MenuTextTests: XCTestCase {
                 XCTAssertFalse(title.isEmpty, "\(language) \(status.phase)")
                 XCTAssertFalse(title.contains("sos_") || title.contains("%@"), "\(language) \(status.phase): \(title)")
             }
-            for key in ["menu_name", "sos_button", "sos_cancel", "sos_cancelled", "sos_close"] {
+            for key in ["menu_name", "sos_button", "sos_send_row", "sos_cancel", "sos_cancelled", "sos_close"] {
                 XCTAssertNotNil(text.line(key), "\(language) \(key)")
             }
         }

@@ -2,6 +2,7 @@
 "menu_name" = "OSRA Kids";
 "sos_need_help" = "Butuh bantuan sekarang?";
 "sos_button" = "SOS";
+"sos_send_row" = "Kirim SOS ke orang tuaku";
 "sos_sending" = "Mengirim SOS dalam %@…";
 "sos_stay_calm" = "Tetap tenang — tekan Batal jika tidak sengaja.";
 "sos_cancel" = "Batal";
@@ -39,6 +40,7 @@
 "pair_account_admin" = "Akun %@ di komputer ini adalah administrator, sehingga dapat menonaktifkan OSRA. Gunakan akun standar untuk perlindungan penuh.";
 /* The Mac's own. From Antigravity (#2198). */
 "pair_account_question" = "Akun mana yang digunakan anak Anda?";
+"pair_first_advice" = "Komputer ini belum terhubung ke orang tuamu, jadi tidak dapat mengirim SOS. Jika kamu dalam bahaya, pergilah ke tempat yang aman dan minta bantuan orang dewasa, atau hubungi nomor darurat.";
 "pair_error_failed" = "Komputer ini tidak dapat dipasangkan. Periksa koneksi internet Anda, lalu coba lagi dengan kode baru.";
 "pair_parent_hint" = "Masukkan kode pemasangan dari aplikasi OSRA di ponsel Anda.";
 "pair_parent_waiting" = "Menunggu Anda mengetuk Izinkan di aplikasi OSRA di ponsel Anda…";
