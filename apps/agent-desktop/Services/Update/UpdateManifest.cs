@@ -29,6 +29,7 @@ public enum UpdateProblem
     WrongPackage,
     InstallerFailed,
     WindowsTooOld,
+    Storage,
     Interrupted,
     Other,
 }
@@ -49,6 +50,7 @@ public static class UpdateProblemNames
         UpdateProblem.WrongPackage => "wrong_package",
         UpdateProblem.InstallerFailed => "installer_failed",
         UpdateProblem.WindowsTooOld => "windows_too_old",
+        UpdateProblem.Storage => "storage",
         UpdateProblem.Interrupted => "interrupted",
         _ => "other",
     };
