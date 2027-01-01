@@ -196,6 +196,19 @@ class CapabilitiesPolicyTest {
         )
     }
 
+    /** Mutant: say it while device admin is on, or in the pairing claim, which an older server would refuse. */
+    @Test
+    fun `a setup without device admin is reported while it is off, and not in the pairing claim`() {
+        val off = facts().let { it.copy(grantedGrants = it.grantedGrants - "device_admin", setupWithoutAdmin = true) }
+        val report = CapabilitiesPolicy.report("0.2.0", 2, "play", off)!!
+        assertEquals(true, report["deviceAdminSkipped"])
+        assertTrue(CapabilityUploadPolicy.fingerprint(report) != CapabilityUploadPolicy.fingerprint(report - "deviceAdminSkipped"))
+        assertFalse("deviceAdminSkipped" in CapabilitiesPolicy.forPairingClaim(report))
+        val on = off.copy(grantedGrants = off.grantedGrants + "device_admin")
+        assertFalse("deviceAdminSkipped" in CapabilitiesPolicy.report("0.2.0", 2, "play", on)!!)
+        assertFalse("deviceAdminSkipped" in CapabilitiesPolicy.report("0.2.0", 2, "play", off.copy(setupWithoutAdmin = false))!!)
+    }
+
     @Test
     fun `the Play build says nothing about the two features it cannot do`() {
         // `not_supported` is the server's word from its static table (A1). A device that claimed it would be

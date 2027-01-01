@@ -874,6 +874,10 @@ class AgentSettings internal constructor(
                 publishDecision(runCatching { classifyReadOnly(saveLockHeld = false) }.getOrElse { cachedDecision })
                 return@withLock false
             }
+            if (testAfterSaveHook == null) {
+                val adminActive = runCatching { com.familyshield.agent.security.DeviceAdminManager(context).isAdminActive() }.getOrDefault(true)
+                com.familyshield.agent.setup.SetupWithoutAdmin.takeOverForPairing(context, deviceId, adminActive)
+            }
             if (!secureWriter.writePairing(SECURE_DEVICE_TOKEN, deviceJwt, SECURE_HMAC_SECRET, hmacSecret)) {
                 if (testAfterSaveHook == null) com.familyshield.agent.setup.AppInfoSharing.pairingNotStored(context)
                 tokenCache = null
@@ -1023,6 +1027,7 @@ class AgentSettings internal constructor(
                 com.familyshield.agent.setup.SetupCompletionStore.clear(context)
                 com.familyshield.agent.setup.AppInfoSharing.clear(context)
                 com.familyshield.agent.setup.ApproximateLocation.clear(context)
+                com.familyshield.agent.setup.SetupWithoutAdmin.clear(context)
                 com.familyshield.agent.setup.NotificationQuestion.clear(context)
                 com.familyshield.agent.ui.request.AskParentActivity.clearPendingRequest(context)
                 com.familyshield.agent.enforcement.TimeRequestNoticeStore.clear(context)

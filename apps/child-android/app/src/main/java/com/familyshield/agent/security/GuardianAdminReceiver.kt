@@ -10,6 +10,7 @@ import com.familyshield.agent.recovery.ServiceRecovery
 import com.familyshield.agent.services.AccessibilityMonitorService
 import com.familyshield.agent.setup.BatteryWayOut
 import com.familyshield.agent.setup.SetupCompletionStore
+import com.familyshield.agent.setup.SetupWithoutAdmin
 import dagger.hilt.android.EntryPointAccessors
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -51,6 +52,10 @@ class GuardianAdminReceiver : DeviceAdminReceiver() {
         TamperState.clearSanctionedRemovalPinVerified(context)
         runCatching { ProtectionRemovedWorker.cancel(context) }
             .onFailure { Log.w(TAG, "could not cancel pending protection-removed work", it) }
+        runCatching {
+            val settings = EntryPointAccessors.fromApplication(context.applicationContext, WorkerEntryPoint::class.java).agentSettings()
+            SetupWithoutAdmin.noteAdminOn(context, settings.deviceIdSync())
+        }.onFailure { Log.w(TAG, "could not note that device admin is on", it) }
         BatteryWayOut.onAdminChanged(context, active = true)
     }
 
