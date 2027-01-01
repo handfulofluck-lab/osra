@@ -18,6 +18,7 @@ import androidx.test.uiautomator.Until
 import androidx.work.WorkManager
 import com.familyshield.agent.R
 import com.familyshield.agent.commands.LockActivity
+import com.familyshield.agent.data.RuleRepository
 import com.familyshield.agent.di.WorkerEntryPoint
 import com.familyshield.agent.enforcement.BlockActivity
 import com.familyshield.agent.enforcement.LockState
@@ -583,8 +584,15 @@ class SosReopenInstrumentedTest {
         server.rulesJsonBody =
             """{"id":"rules-sos-reopen","rulesVersion":2,"childId":"$TEST_CHILD_ID",""" +
                 """"screenTime":{"bedtimeStart":"00:00","bedtimeEnd":"00:00"},""" +
-                """"appRules":[{"packageName":"${target.packageName}","mode":"blocked"}]}"""
-        assertNotNull("blocked rule must load", runBlocking { entry.ruleRepository().refresh() })
+                """"appRules":[{"packageId":"${target.packageName}","appName":"${target.packageName}","action":"block","dailyLimitMinutes":0}]}"""
+        val blockedRules = runBlocking { entry.ruleRepository().refresh() }
+        assertNotNull("blocked rule must load", blockedRules)
+        assertEquals(2, blockedRules?.rulesVersion)
+        assertEquals(
+            "RuleRepository.evaluate(${target.packageName}) must return BLOCK",
+            RuleRepository.Decision.BLOCK,
+            entry.ruleRepository().evaluate(target.packageName),
+        )
         EscapeTestSupport.awaitActivityResumed(app, BlockActivity::class.java, timeoutMs = 15_000L) {
             app.startActivity(target.intent)
         }
@@ -598,6 +606,7 @@ class SosReopenInstrumentedTest {
                 """"screenTime":{"bedtimeStart":"00:00","bedtimeEnd":"00:00"},"appRules":[]}"""
         assertNotNull("allow-all rules must reload", runBlocking { entry.ruleRepository().refresh() })
         EscapeTestSupport.clearBlockAndDismiss(instrumentation, targetContext, entry)
+        EscapeTestSupport.runShell(instrumentation, "am force-stop ${target.packageName}")
         pressHomeAndWaitGone()
 
         // Path 4: Location-off page (LocationOffBlockActivity) -> reopen existing SOS task.
