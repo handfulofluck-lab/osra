@@ -94,14 +94,16 @@ class LocationPageOpensInstrumentedTest {
             val button = By.pkg(targetContext.packageName)
                 .text(Pattern.compile(Pattern.quote(targetContext.getString(R.string.location_off_open_settings)), Pattern.CASE_INSENSITIVE))
             checkNotNull(device.wait(Until.findObject(button), EscapeTestSupport.DEFAULT_TIMEOUT_MS)) { "No button; ${front()}" }.click()
-            must("Round $round: our page must leave", waitFor { !LocationOffBlockActivity.isShowing })
-            // Longer than the time a page has to open, so the last look is in it.
+            // Wait for Android's actual page, not for a fixed number of seconds. A slow start is not a crash.
+            must("Round $round: the Location page is in front", waitFor(timeoutMs = 30_000L) {
+                "LocationSettingsActivity" in focus()
+            })
+            // Once it is there, our page must not return over it during the rest of the opening window.
             val until = SystemClock.elapsedRealtime() + LocationPageOpening.LOAD_MS + 2_000L
             while (SystemClock.elapsedRealtime() < until) {
                 must("Round $round: our page covers the Location settings", !LocationOffBlockActivity.isShowing)
                 SystemClock.sleep(50L)
             }
-            must("Round $round: the Location page is in front", waitFor { "LocationSettingsActivity" in focus() })
 
             // From there, the main page of Settings is closed as before.
             EscapeTestSupport.awaitActivityResumed(app, LocationOffBlockActivity::class.java) { startSettings(Settings.ACTION_SETTINGS) }
@@ -123,8 +125,8 @@ class LocationPageOpensInstrumentedTest {
         return "${focus()}; ${rules.joinToString(" | ")}"
     }
 
-    private fun waitFor(condition: () -> Boolean): Boolean {
-        val until = SystemClock.elapsedRealtime() + EscapeTestSupport.DEFAULT_TIMEOUT_MS
+    private fun waitFor(timeoutMs: Long = EscapeTestSupport.DEFAULT_TIMEOUT_MS, condition: () -> Boolean): Boolean {
+        val until = SystemClock.elapsedRealtime() + timeoutMs
         while (!condition()) {
             if (SystemClock.elapsedRealtime() > until) return false
             SystemClock.sleep(50L)
