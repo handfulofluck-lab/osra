@@ -55,12 +55,29 @@ class LockRecoveryInstrumentedTest {
         device = EscapeTestSupport.configureUiDevice(instrumentation)
         EscapeTestSupport.ensureAccessibilityMonitorBound(instrumentation, app)
         if (!afterTheKill) EscapeTestSupport.clearLockAndDismiss(app)
-        server = LocalRulesServer()
         entry = EntryPointAccessors.fromApplication(app, WorkerEntryPoint::class.java)
-        runBlocking {
-            assertTrue(entry.agentSettings().savePairing(server.baseUrl, "test-jwt-recovery", DEVICE_ID, CHILD_ID, "test-hmac"))
+        if (afterTheKill) {
+            val settings = entry.agentSettings()
+            val storedUrl = runBlocking {
+                assertTrue("original pairing stayed intact across kill", settings.isPaired())
+                assertEquals(DEVICE_ID, settings.deviceId())
+                assertEquals(CHILD_ID, settings.childId())
+                settings.baseUrl()
+            }
+            assertTrue("setup completion stayed intact across kill", SetupCompletionStore.isCompletedForDevice(app, DEVICE_ID))
+            assertNotNull("stored loopback URL stays present across kill", storedUrl)
+            val uri = java.net.URI(storedUrl!!)
+            assertTrue("stored loopback port must be valid: $storedUrl", uri.port in 1..65535)
+            assertEquals("stored URL must be exact loopback root", "http://127.0.0.1:${uri.port}/", storedUrl)
+            server = LocalRulesServer(port = uri.port)
+            assertEquals(storedUrl, server.baseUrl)
+        } else {
+            server = LocalRulesServer()
+            runBlocking {
+                assertTrue(entry.agentSettings().savePairing(server.baseUrl, "test-jwt-recovery", DEVICE_ID, CHILD_ID, "test-hmac"))
+            }
+            SetupCompletionStore.markCompleted(app, DEVICE_ID)
         }
-        SetupCompletionStore.markCompleted(app, DEVICE_ID)
         server.rulesJsonBody = """{"id":"rules-recovery","rulesVersion":1,"childId":"$CHILD_ID",""" +
             """"screenTime":{"bedtimeStart":"00:00","bedtimeEnd":"00:00"},"appRules":[]}"""
         assertEquals(1, runBlocking { entry.ruleRepository().refresh() }?.rulesVersion)

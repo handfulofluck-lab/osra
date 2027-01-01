@@ -43,6 +43,7 @@ import java.io.BufferedReader
 import java.io.Closeable
 import java.io.InputStreamReader
 import java.net.InetAddress
+import java.net.InetSocketAddress
 import java.net.ServerSocket
 import java.nio.charset.StandardCharsets
 import java.util.concurrent.ConcurrentLinkedQueue
@@ -461,8 +462,11 @@ internal object EscapeTestSupport {
  * RuleRepository.refresh() through DynamicBaseUrlInterceptor + Moshi + DataStore (zero production
  * test seams and zero external test dependencies).
  */
-internal class LocalRulesServer : Closeable {
-    private val socket = ServerSocket(0, 16, InetAddress.getByName("127.0.0.1"))
+internal class LocalRulesServer(port: Int = 0) : Closeable {
+    private val socket = ServerSocket().apply {
+        reuseAddress = true
+        bind(InetSocketAddress(InetAddress.getByName("127.0.0.1"), port), 16)
+    }
     private val running = AtomicBoolean(true)
 
     @Volatile
