@@ -14,6 +14,7 @@ import android.os.Build
 import android.os.Handler
 import android.os.ParcelFileDescriptor
 import android.util.Log
+import com.familyshield.agent.BuildConfig
 import com.familyshield.agent.R
 import com.familyshield.agent.data.BlocklistStore
 import com.familyshield.agent.data.RuleRepository
@@ -470,7 +471,9 @@ class FilterVpnService : VpnService() {
                 }
                 DnsFilterPolicy.Action.SINK -> {
                     if (config.pausedInternet) DnsMessage.buildNxDomain(query, q) else {
-                        Log.i(TAG, "sink ${q.name} (${d.reason})")
+                        if (BuildConfig.DEBUG) {
+                            Log.i(TAG, "sink ${q.name} (${d.reason})")
+                        }
                         recordSiteVisit(q.name, blocked = true)
                         reportBlockedSite(q.name, d.reason)
                         DnsMessage.buildSink(query, q)
@@ -478,8 +481,10 @@ class FilterVpnService : VpnService() {
                 }
                 DnsFilterPolicy.Action.REWRITE -> {
                     if (d.reason == "safesearch") {
-                        val host = DnsFilterPolicy.normalize(q.name)
-                        Log.i(TAG, "rewrite host=$host decision=REWRITE")
+                        if (BuildConfig.DEBUG) {
+                            val host = DnsFilterPolicy.normalize(q.name)
+                            Log.i(TAG, "rewrite host=$host decision=REWRITE")
+                        }
                     }
                     // #830 row 5: SafeSearch and YouTube Restricted Mode are enabled by default for every child,
                     // so Google, Bing, DuckDuckGo and YouTube lookups take REWRITE rather than FORWARD. Record the
