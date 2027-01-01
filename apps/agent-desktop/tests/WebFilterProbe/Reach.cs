@@ -30,6 +30,20 @@ internal static class Reach
     public static int Start(string level, string rest)
     {
         if (level != "low") return 64;
+        var made = StartOrdinary($"\"{Environment.ProcessPath}\" screen reach low {rest}", 0x00000008);
+        WaitForSingleObject(made.Process, 0xFFFFFFFF);
+        return GetExitCodeProcess(made.Process, out var code) ? code : 1;
+    }
+
+    /// <summary>Starts a program as this person's ordinary programs start: without an administrator's rights. Says its number.</summary>
+    public static int Ordinary(string program, string rest)
+    {
+        Console.WriteLine(StartOrdinary($"\"{program}\" {rest}".TrimEnd(), 0).ProcessId);
+        return 0;
+    }
+
+    private static Made StartOrdinary(string line, uint flags)
+    {
         Check(OpenProcessToken(GetCurrentProcess(), 0x000F01FF, out var own), "OpenProcessToken");
         Check(CreateRestrictedToken(own, 4, 0, 0, 0, 0, 0, 0, out var small), "CreateRestrictedToken");
         var user = WindowsIdentity.GetCurrent().User!;
@@ -46,9 +60,8 @@ internal static class Reach
         Marshal.WriteInt64(place, 8, 0x20);
         Check(SetTokenInformation(small, 25, place, 16 + 12), "the mark");
         var startup = new Startup { Size = Marshal.SizeOf<Startup>(), Desktop = @"winsta0\default" };
-        Check(CreateProcessAsUser(small, null, new StringBuilder($"\"{Environment.ProcessPath}\" screen reach low {rest}"), 0, 0, false, 0x00000008, 0, null, ref startup, out var made), "CreateProcessAsUser");
-        WaitForSingleObject(made.Process, 0xFFFFFFFF);
-        return GetExitCodeProcess(made.Process, out var code) ? code : 1;
+        Check(CreateProcessAsUser(small, null, new StringBuilder(line), 0, 0, false, flags, 0, null, ref startup, out var made), "CreateProcessAsUser");
+        return made;
     }
 
     public static int Run(string level, string names, string file, string end, string others)

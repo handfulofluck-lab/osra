@@ -25,6 +25,7 @@ internal static class Screen
         ["switch", var every, var seconds] => SwitchAway(int.Parse(every), int.Parse(seconds)),
         ["hear", var file, var seconds] => Hear(file, int.Parse(seconds)),
         ["reach-low", .. var rest] => Reach.Start("low", string.Join(' ', rest.Select(part => $"\"{part}\""))),
+        ["ordinary", var program, .. var rest] => Reach.Ordinary(program, string.Join(' ', rest)),
         ["reach-numbers"] => Reach.Numbers(),
         ["reach", var level, var names, var file, var end, var others] => Reach.Run(level, names, file, end, others),
         ["try", var desktop, var page] => Try(desktop, int.Parse(page)),
@@ -86,6 +87,8 @@ internal static class Screen
         // Like real keys: they go to whatever desktop is in front at that moment, one after the other.
         ["type", var pause, .. var keys] => Type(int.Parse(pause), keys),
         ["press", .. var name] => OnInput(() => PressButton(string.Join(' ', name))),
+        ["fill", .. var texts] => OnInput(() => Fill(texts)),
+        ["owner", var pipe, var service, var seconds] => OwnerOfPipe(pipe, int.Parse(service), int.Parse(seconds)),
         ["away", var seconds] => Away(int.Parse(seconds)),
         ["until", var what, var seconds] => Until(what, int.Parse(seconds)),
         ["program", var pid] => Describe(int.Parse(pid)),
@@ -97,6 +100,7 @@ internal static class Screen
         ["thread", var pid] => new { list = ListOfFirstThread(int.Parse(pid)) },
         ["click", .. var name] => OnInput(() => ClickOn(string.Join(' ', name))),
         ["focus"] => OnInput(Focus),
+        ["taken", var mode, var code] => OnInput(() => Taken(Convert.ToUInt32(mode, 16), Convert.ToUInt32(code, 16))),
         ["watch"] => WatchForNote(),
         ["watched"] => Watched(),
         ["count"] => CountStarts(),
@@ -198,6 +202,70 @@ internal static class Screen
         }, IntPtr.Zero);
         return new { done };
     }
+
+    /// <summary>Puts the texts into the fields of the first window that has as many of them.</summary>
+    private static object Fill(string[] texts)
+    {
+        var done = false;
+        EnumDesktopWindows(IntPtr.Zero, (window, _) =>
+        {
+            if (done || !IsWindowVisible(window)) return true;
+            var fields = new List<IntPtr>();
+            EnumChildWindows(window, (part, _) =>
+            {
+                var kind = new StringBuilder(256);
+                GetClassName(part, kind, 256);
+                if (IsWindowVisible(part) && kind.ToString().Contains(".EDIT.", StringComparison.OrdinalIgnoreCase)) fields.Add(part);
+                return true;
+            }, IntPtr.Zero);
+            if (fields.Count != texts.Length) return true;
+            for (var i = 0; i < texts.Length; i++) SendText(fields[i], 0x000C, IntPtr.Zero, texts[i]);
+            done = true;
+            return true;
+        }, IntPtr.Zero);
+        return new { done };
+    }
+
+    [DllImport("user32.dll", CharSet = CharSet.Unicode, EntryPoint = "SendMessageW")]
+    private static extern IntPtr SendText(IntPtr window, uint message, IntPtr unused, string text);
+
+    /// <summary>
+    /// Whose the service's pipe is, as Windows says it. The pipe lets one in at a time, and the service sends a stranger away at
+    /// once. So the service stands still for the moment of the look, as soon as its pipe waits for somebody.
+    /// </summary>
+    private static object OwnerOfPipe(string name, int service, int seconds)
+    {
+        var watch = Stopwatch.StartNew();
+        using var process = Process.GetProcessById(service);
+        while (watch.Elapsed.TotalSeconds < seconds)
+        {
+            if (!WaitNamedPipe($@"\\.\pipe\{name}", 1))
+            {
+                Thread.Sleep(1);
+                continue;
+            }
+            if (NtSuspendProcess(process.Handle) != 0) return new { owner = "(the service can't be held)" };
+            try
+            {
+                using var pipe = new NamedPipeClientStream(".", name, PipeDirection.InOut);
+                pipe.Connect(20);
+                return new { owner = pipe.GetAccessControl().GetOwner(typeof(SecurityIdentifier))!.Value };
+            }
+            catch (SystemException)
+            {
+                // OSRA.exe was faster.
+            }
+            finally
+            {
+                _ = NtResumeProcess(process.Handle);
+            }
+        }
+        return new { owner = "(nobody let it in)" };
+    }
+
+    [DllImport("kernel32.dll", SetLastError = true, CharSet = CharSet.Unicode, EntryPoint = "WaitNamedPipeW")]
+    private static extern bool WaitNamedPipe(string name, uint milliseconds);
+    [DllImport("ntdll.dll")] private static extern int NtResumeProcess(IntPtr process);
 
     private static object TakePicture(string file)
     {
@@ -360,6 +428,17 @@ internal static class Screen
         Thread.Sleep(60);
         return new { done, on };
     }
+
+    /// <summary>Whether a program on this desktop has these keys for itself. It takes them for a moment when nobody has.</summary>
+    private static object Taken(uint mode, uint code)
+    {
+        if (!RegisterHotKey(IntPtr.Zero, 1, mode, code)) return new { taken = Marshal.GetLastWin32Error() == 1409 };
+        UnregisterHotKey(IntPtr.Zero, 1);
+        return new { taken = false };
+    }
+
+    [DllImport("user32.dll", SetLastError = true)] private static extern bool RegisterHotKey(IntPtr window, int id, uint mode, uint code);
+    [DllImport("user32.dll")] private static extern bool UnregisterHotKey(IntPtr window, int id);
 
     /// <summary>Which part of the window in front gets the keys.</summary>
     private static object Focus()

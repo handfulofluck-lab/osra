@@ -1146,6 +1146,11 @@ in front (`%ProgramData%\OSRA\lock-page.json`, for administrators only), and the
 What GitHub's machines can't show is part of the check by hand: a second screen, sign-out, sleep, a second person signed in at the same time, and real speech: whether Narrator reads the page
 is the first line of the check on a laptop, and no family gets the Windows app before somebody has heard it there.
 
+`tests/run-windows-ordinary-account.ps1` (#623, in every full Windows run, before the part `lock-help`) is the way of a family: a person
+without administrator rights connects the computer, names the child's account, and the phone locks it. GitHub's own person has all rights, so
+the test starts `OSRA.exe` without them, and the service keeps that one. It also reads whose the service's pipe is. Then come a wrong and
+the right PIN, a second lock that the phone takes back, the SOS keys, and an `OSRA.exe` that somebody ends.
+
 `tests/run-windows-tray.ps1` also checks who owns the pairing file (#1133, ADR-0093). It types into the real windows: the window that connects the
 computer gets an answer from the service with the server out of reach, and says so when the service is stopped; the lock page
 stays for a wrong PIN and without the service, and opens for the PIN from before the update.

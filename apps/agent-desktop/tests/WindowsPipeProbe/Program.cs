@@ -6,11 +6,15 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 
 if (args.Length > 0 && args[0] == "client") return await RunClient();
+if (args.Length > 0 && args[0] == "fixture")
+{
+    PrepareUntrustedOwnerFixture();
+    return 0;
+}
 return await RunService(args);
 
 static async Task<int> RunClient()
 {
-    PrepareUntrustedOwnerFixture();
     var sessionId = Process.GetCurrentProcess().SessionId;
     for (var attempt = 0; attempt < 40; attempt++)
     {
