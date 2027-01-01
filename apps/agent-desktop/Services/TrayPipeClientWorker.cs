@@ -62,6 +62,7 @@ public sealed class TrayPipeClientWorker : BackgroundService, ITrayCommandSink
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
+        var refusalIsLogged = false;
         while (!stoppingToken.IsCancellationRequested)
         {
             try
@@ -69,6 +70,7 @@ public sealed class TrayPipeClientWorker : BackgroundService, ITrayCommandSink
                 var session = Process.GetCurrentProcess().SessionId;
                 await using var connection = await _client.ConnectAsync(session, stoppingToken);
                 _state.IsConnected = true;
+                refusalIsLogged = false;
                 using var connectionStop = CancellationTokenSource.CreateLinkedTokenSource(stoppingToken);
                 var incoming = ReadIncoming(connection, connectionStop.Token);
                 var outgoing = WriteOutgoing(connection, connectionStop.Token);
@@ -79,6 +81,12 @@ public sealed class TrayPipeClientWorker : BackgroundService, ITrayCommandSink
             catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
             {
                 break;
+            }
+            catch (UnauthorizedAccessException ex) when (!refusalIsLogged)
+            {
+                // Tried again every two seconds, so it is said once, and again only after a connection that worked.
+                refusalIsLogged = true;
+                _log.LogWarning("No connection to the OSRA service, and it is tried again: {Reason}", ex.Message);
             }
             catch (Exception ex)
             {

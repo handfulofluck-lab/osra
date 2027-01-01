@@ -27,6 +27,15 @@ public sealed class TrayPipeSecurityTests
         Assert.DoesNotContain(rules, rule => rule.IdentityReference.Value is "S-1-1-0" or "S-1-5-11");
     }
 
+    // Mutants: no owner, which makes the administrators the owner; the signed-in person as the owner.
+    [Fact]
+    public void TheServiceIsTheOwnerOfItsPipe()
+    {
+        Assert.Equal("S-1-5-18", TrayPipeSecurity.ForSessionUser("S-1-5-21-1234", asSystem: true).GetOwner(typeof(SecurityIdentifier))?.Value);
+        // Any other account may not name SYSTEM, and its pipe could not be made at all.
+        Assert.Null(TrayPipeSecurity.ForSessionUser("S-1-5-21-1234", asSystem: false).GetOwner(typeof(SecurityIdentifier)));
+    }
+
     [Fact]
     public void OsDerivedIdentityMustMatchBothSidAndSession()
     {

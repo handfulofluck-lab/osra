@@ -244,6 +244,23 @@ internal static class ProcessIdentityQuery
         }
     }
 
+    /// <summary>
+    /// The device behind a drive, from its root folder itself. An administrator's program without administrator rights may
+    /// be refused the list of drive letters (error 5) although it may use every drive.
+    /// </summary>
+    internal static string? DeviceOfRoot(string driveRoot)
+    {
+        using var root = NativePipeMethods.CreateFileW(driveRoot, 0, 7 /* others may do everything */, IntPtr.Zero,
+            3 /* OPEN_EXISTING */, 0x02000000 /* FILE_FLAG_BACKUP_SEMANTICS, for a folder */, IntPtr.Zero);
+        if (root.IsInvalid) return null;
+        var name = new StringBuilder(512);
+        var length = NativePipeMethods.GetFinalPathNameByHandleW(root, name, (uint)name.Capacity, 2 /* VOLUME_NAME_NT */);
+        return length is 0 or >= 512 ? null : name.ToString().TrimEnd('\\');
+    }
+
+    /// <summary>A network drive that isn't there can hold whoever opens it for a long time, and the service is never on one.</summary>
+    internal static bool IsFixed(string driveRoot) => NativePipeMethods.GetDriveTypeW(driveRoot) == 3 /* DRIVE_FIXED */;
+
     private static Dictionary<string, string> BuildDeviceToDriveMap()
     {
         var map = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
@@ -253,8 +270,7 @@ internal static class ProcessIdentityQuery
             var drive = driveRoot.TrimEnd('\\');
             target.Clear();
             var len = NativePipeMethods.QueryDosDeviceW(drive, target, target.Capacity);
-            if (len == 0) continue;
-            var device = target.ToString();
+            var device = len != 0 ? target.ToString() : IsFixed(driveRoot) ? DeviceOfRoot(driveRoot) ?? "" : "";
             var nul = device.IndexOf('\0');
             if (nul >= 0) device = device[..nul];
             if (device.Length > 0) map[device] = drive;
@@ -265,6 +281,16 @@ internal static class ProcessIdentityQuery
 
 internal static class NativePipeMethods
 {
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode)]
+    public static extern uint GetDriveTypeW(string root);
+
+    [DllImport("kernel32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
+    public static extern Microsoft.Win32.SafeHandles.SafeFileHandle CreateFileW(string name, uint access, uint share, IntPtr security,
+        uint how, uint flags, IntPtr template);
+
+    [DllImport("kernel32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
+    public static extern uint GetFinalPathNameByHandleW(Microsoft.Win32.SafeHandles.SafeFileHandle file, StringBuilder name, uint length, uint flags);
+
     public const int TokenQuery = 0x0008;
     public const int ProcessQueryLimitedInformation = 0x1000;
 
