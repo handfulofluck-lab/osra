@@ -36,7 +36,7 @@ async function migrateDeploy(schema?: string) {
 }
 
 async function createFamilyEvent() {
-  const family = await db.family.create({ data: { name: "Feedback DB Test", region: "EU" } });
+  const family = await db.family.create({ data: { name: "Feedback DB Test", region: "OTHER", timezone: "Asia/Dubai", timezoneSource: "device" } });
   const parent = await db.parent.create({
     data: { familyId: family.id, email: `feedback-${crypto.randomUUID()}@example.invalid`, passwordHash: "not-a-login", displayName: "DB Parent" },
   });
@@ -181,7 +181,7 @@ describeDatabase("social feedback database migration and cascade (#1065)", () =>
     const { family, parent, child, event } = await createFamilyEvent();
     try {
       await db.consentRecord.create({
-        data: { childId: child.id, parentId: parent.id, method: "sms_plus", jurisdiction: "EU" },
+        data: { childId: child.id, parentId: parent.id, method: "sms_plus", jurisdiction: "OTHER" },
       });
       await db.approval2ConsentEvent.create({ data: approvalOf(parent.id) });
       const longAgo = new Date("2026-11-20T10:00:00.000Z");
@@ -203,7 +203,8 @@ describeDatabase("social feedback database migration and cascade (#1065)", () =>
       const before = await read();
       const counts = await aggregateSocialEventFeedback();
       expect(counts).toEqual([
-        { topCategory: "self_harm", modelVersion: "checkpoint-test", concerning: 6, notConcerning: 1, total: 7 },
+        // Monday of the week of 20 November. The vote of this week stands alone and is left out.
+        { week: "2026-11-16", topCategory: "self_harm", modelVersion: "checkpoint-test", concerning: 6, notConcerning: 0, total: 6 },
       ]);
 
       expect(await db.$executeRawUnsafe(clear)).toBe(6);
@@ -257,7 +258,7 @@ describeDatabase("social feedback database migration and cascade (#1065)", () =>
       data: { familyId: family.id, email: `feedback-${crypto.randomUUID()}@example.invalid`, passwordHash: "not-a-login", displayName: "Other Parent" },
     });
     try {
-      await db.consentRecord.create({ data: { childId: child.id, parentId: parent.id, method: "sms_plus", jurisdiction: "EU" } });
+      await db.consentRecord.create({ data: { childId: child.id, parentId: parent.id, method: "sms_plus", jurisdiction: "OTHER" } });
       const labels = { topCategory: "bullying", modelVersion: "approval-test" };
       for (let i = 0; i < 5; i++) {
         const next = i === 0 ? event : await db.socialEvent.create({ data: { childId: child.id, app: "whatsapp", severity: "warning" } });
@@ -269,7 +270,7 @@ describeDatabase("social feedback database migration and cascade (#1065)", () =>
 
       const record = approvalOf(parent.id);
       await db.approval2ConsentEvent.create({ data: record });
-      expect(await mine()).toEqual([{ ...labels, concerning: 5, notConcerning: 0, total: 5 }]);
+      expect(await mine()).toEqual([{ ...labels, week: expect.stringMatching(/^\d{4}-\d\d-\d\d$/), concerning: 5, notConcerning: 0, total: 5 }]);
 
       await db.approval2ConsentEvent.create({ data: { ...record, state: "withdrawn", createdAt: new Date(Date.now() + 1000) } });
       expect(await mine()).toEqual([]);

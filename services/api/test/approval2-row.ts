@@ -8,7 +8,7 @@ export const approval2Row = {
   id: "a2-1", consentId: "a2-consent-1", eventType: APPROVAL2_EVENT_TYPE, parentId: "parent-1", childId: null, state: "consented",
   noticeVersion: APPROVAL2_NOTICE_VERSION, noticeHash: APPROVAL2_EN_NOTICE_HASH,
   trainingCategories: [...APPROVAL2_TRAINING_CATEGORIES], purposes: [...APPROVAL2_PURPOSES], awsRegion: APPROVAL2_AWS_REGION,
-  region: "EU", verificationStatus: "not_required", expiresAt: null, intakeStoppedAt: null,
+  region: "OTHER", verificationStatus: "not_required", expiresAt: null, intakeStoppedAt: null,
 };
 
 /**
@@ -18,5 +18,5 @@ export const approval2Row = {
 export const approvalsBy = (change: (parentId: string) => object | null = () => ({})) =>
   async ({ where }: { where: { parentId: string; childId: string | null } }) => {
     const changed = where.childId === null ? change(where.parentId) : null;
-    return changed && { ...approval2Row, parentId: where.parentId, region: "OTHER", ...changed };
+    return changed && { ...approval2Row, parentId: where.parentId, ...changed };
   };

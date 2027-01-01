@@ -19,6 +19,8 @@ export const LEGAL_FLAGS = Object.freeze({
   ai_learning_box: false,
   /** Schedule 11: messages may be collected and exported for AI learning, in the same markets. A release of its own. */
   ai_learning_collection: false,
+  /** Parents' "Concerning" and "Not concerning" may be counted, in the markets of [VOTE_COUNT_MARKETS]. Takes no message. */
+  ai_vote_counts: false,
   // The four below have no code path in this API. The test asserts that nothing reads them.
   third_party_ai_processing: false,
   external_labeling: false,
@@ -183,10 +185,33 @@ export function aiLearningCountryOpen(
   signals: MarketSignals | null | undefined,
   jurisdictions: readonly (string | null | undefined)[] = [],
 ): boolean {
+  return everyPlaceIn(AI_LEARNING_MARKETS, signals, jurisdictions);
+}
+
+function everyPlaceIn(
+  markets: readonly Market[], signals: MarketSignals | null | undefined, jurisdictions: readonly (string | null | undefined)[],
+): boolean {
   if (!signals) return false;
   const market = resolveMarket(signals);
-  if (market === null || !AI_LEARNING_MARKETS.includes(market)) return false;
-  return jurisdictions.every((place) => (AI_LEARNING_MARKETS as readonly string[]).includes(place?.trim().toUpperCase() ?? ""));
+  if (market === null || !markets.includes(market)) return false;
+  return jurisdictions.every((place) => (markets as readonly string[]).includes(place?.trim().toUpperCase() ?? ""));
+}
+
+/**
+ * Where parents' votes may be counted. A list of its own: Karim may add the EU and the UK here after the lawyer's answer,
+ * and that never opens training there.
+ */
+export const VOTE_COUNT_MARKETS: readonly Market[] = Object.freeze(["OTHER", "PK"] as const);
+
+export function voteCountCountryOpen(
+  signals: MarketSignals | null | undefined,
+  jurisdictions: readonly (string | null | undefined)[] = [],
+): boolean {
+  return everyPlaceIn(VOTE_COUNT_MARKETS, signals, jurisdictions);
+}
+
+export function voteCountsReleased(env: NodeJS.ProcessEnv = process.env): boolean {
+  return !releaseGatesEnforced(env) || LEGAL_FLAGS.ai_vote_counts;
 }
 
 /** The box may be shown and a yes may be saved. Consent and the country are separate checks. */

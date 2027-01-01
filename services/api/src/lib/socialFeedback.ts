@@ -2,11 +2,14 @@ import { randomUUID } from "node:crypto";
 import type { PrismaClient, SocialEventFeedback } from "@prisma/client";
 import { prisma } from "../db.js";
 import { checkActiveConsent } from "./consent.js";
+import { voteCountCountryOpen, voteCountsReleased, type MarketSignals } from "./marketGate.js";
 import { mayCountVotes } from "./trainingIntakeGate.js";
 
 export const SOCIAL_FEEDBACK_MIN_BUCKET = 5;
 
-type Bucket = {
+export type VoteBucket = {
+  /** The Monday (UTC) of the week in which the parents last chose. */
+  week: string;
   topCategory: string | null;
   modelVersion: string | null;
   concerning: number;
@@ -14,54 +17,59 @@ type Bucket = {
   total: number;
 };
 
-export async function aggregateSocialEventFeedback(): Promise<Bucket[]> {
+type CountedVotes = Omit<VoteBucket, "concerning" | "notConcerning" | "total"> & MarketSignals & {
+  parentId: string; childId: string; sameFamily: boolean; verdict: string; votes: number;
+};
+
+/**
+ * How parents judged OSRA's alerts (#1065): numbers by week, topic and AI version, from five votes up. No message, no
+ * name, no family, no language. Empty until the count has its release; then only for the open countries.
+ */
+export async function aggregateSocialEventFeedback(): Promise<VoteBucket[]> {
+  if (!voteCountsReleased()) return [];
   // This query only finds candidates; it makes no consent decision of its own. Every parent and child go through the
-  // same gates as processing, evaluated now: the consent for the child, and the separate approval for AI model learning
-  // of the parent who voted (#1373). A parent without it is not counted, whatever another parent chose.
-  const candidates = await prisma.$queryRaw<
-    Array<{ parentId: string; childId: string; region: string; sameFamily: boolean }>
-  >`
-    SELECT DISTINCT feedback."parentId", event."childId", family."region"::text AS "region",
-      (voter."familyId" = child."familyId") AS "sameFamily"
+  // same gates as processing, evaluated now: the country, the consent for the child, and the separate approval for AI model
+  // learning of the parent who voted (#1373). A parent without it is not counted, whatever another parent chose.
+  const rows = await prisma.$queryRaw<CountedVotes[]>`
+    SELECT feedback."parentId", event."childId", family."region"::text AS "region", family."timezone", family."timezoneSource",
+      (voter."familyId" = child."familyId") AS "sameFamily",
+      to_char(date_trunc('week', feedback."lastChangedAt"), 'YYYY-MM-DD') AS "week",
+      feedback."topCategory", feedback."modelVersion", feedback."verdict", count(*)::int AS "votes"
     FROM "SocialEventFeedback" AS feedback
     JOIN "SocialEvent" AS event ON event."id" = feedback."socialEventId"
     JOIN "Child" AS child ON child."id" = event."childId"
     JOIN "Family" AS family ON family."id" = child."familyId"
     JOIN "Parent" AS voter ON voter."id" = feedback."parentId"
+    GROUP BY 1, 2, 3, 4, 5, 6, 7, 8, 9, 10
   `;
-  const allowed: Array<{ parentId: string; socialEvent: { childId: string } }> = [];
-  for (const { parentId, childId, region, sameFamily } of candidates) {
-    const consent = await checkActiveConsent(childId, region);
-    const counted = await mayCountVotes({
-      parentId, childId, region, childInParentsFamily: sameFamily, childConsentActive: consent.active,
-    });
-    if (counted) allowed.push({ parentId, socialEvent: { childId } });
-  }
-  if (allowed.length === 0) return [];
-
-  const rows = await prisma.socialEventFeedback.groupBy({
-    by: ["topCategory", "modelVersion", "verdict"],
-    where: { OR: allowed },
-    _count: { _all: true },
-  });
-  const buckets = new Map<string, Bucket>();
+  const allowed = new Map<string, boolean>();
+  const buckets = new Map<string, VoteBucket>();
   for (const row of rows) {
     if (row.verdict !== "concerning" && row.verdict !== "not_concerning") continue;
-    const dimensions = {
-      topCategory: row.topCategory,
-      modelVersion: row.modelVersion,
-    };
+    const pair = JSON.stringify([row.parentId, row.childId]);
+    if (!allowed.has(pair)) allowed.set(pair, await mayCount(row));
+    if (!allowed.get(pair)) continue;
+    const dimensions = { week: row.week, topCategory: row.topCategory, modelVersion: row.modelVersion };
     const key = JSON.stringify(dimensions);
     const bucket = buckets.get(key) ?? { ...dimensions, concerning: 0, notConcerning: 0, total: 0 };
-    const count = row._count._all;
-    if (row.verdict === "concerning") bucket.concerning += count;
-    else bucket.notConcerning += count;
-    bucket.total += count;
+    if (row.verdict === "concerning") bucket.concerning += row.votes;
+    else bucket.notConcerning += row.votes;
+    bucket.total += row.votes;
     buckets.set(key, bucket);
   }
   return [...buckets.values()]
     .filter((bucket) => bucket.total >= SOCIAL_FEEDBACK_MIN_BUCKET)
     .sort((a, b) => JSON.stringify(a).localeCompare(JSON.stringify(b)));
+}
+
+async function mayCount(row: CountedVotes): Promise<boolean> {
+  if (!voteCountCountryOpen(row)) return false;
+  const consent = await checkActiveConsent(row.childId, row.region ?? undefined);
+  if (!voteCountCountryOpen(row, [consent.jurisdiction ?? consent.consent?.jurisdiction])) return false;
+  return mayCountVotes({
+    parentId: row.parentId, childId: row.childId, region: row.region ?? "",
+    childInParentsFamily: row.sameFamily, childConsentActive: consent.active,
+  });
 }
 
 /**

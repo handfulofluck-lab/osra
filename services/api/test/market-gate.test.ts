@@ -37,7 +37,7 @@ function production() {
 describe("#1372 reviewed release constants", () => {
   it("has every restricted feature off, and Chat Check released outside the US, the EU and the UK", () => {
     expect(LEGAL_FLAGS).toEqual({
-      chat_check_us: false, ai_learning_box: false, ai_learning_collection: false,
+      chat_check_us: false, ai_learning_box: false, ai_learning_collection: false, ai_vote_counts: false,
       third_party_ai_processing: false, external_labeling: false, behavioral_advertising_child_app: false,
       sale_or_third_party_marketing_data: false,
     });

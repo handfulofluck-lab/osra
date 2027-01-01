@@ -121,32 +121,27 @@ describe("what a vote stores (D6, #1375)", () => {
 describe("counts-only social feedback aggregation (#1065)", () => {
   it("suppresses buckets below five and excludes a withdrawn current vote on the next run", async () => {
     const { aggregateSocialEventFeedback } = await import("../src/lib/socialFeedback.js");
-    const dimensions = { topCategory: "self_harm", modelVersion: "v9b" };
-    prismaMock.$queryRaw.mockResolvedValue([{ parentId: "parent-1", childId: "child-1", region: "EU", sameFamily: true }]);
+    const dimensions = { week: "2026-12-28", topCategory: "self_harm", modelVersion: "v9b" };
+    const row = {
+      parentId: "parent-1", childId: "child-1", region: "OTHER", timezone: "Asia/Dubai", timezoneSource: "device", sameFamily: true, ...dimensions,
+    };
     prismaMock.approval2ConsentEvent.findFirst.mockResolvedValue(approval2Row);
     prismaMock.consentRecord.findFirst.mockResolvedValue({
-      id: "consent-1", childId: "child-1", parentId: "parent-1", method: "sms_plus", jurisdiction: "EU",
+      id: "consent-1", childId: "child-1", parentId: "parent-1", method: "sms_plus", jurisdiction: "OTHER",
       grantedAt: new Date("2026-01-01T00:00:00Z"), expiresAt: null, revokedAt: null, thirdPartySharing: false,
     });
-    prismaMock.socialEventFeedback.groupBy.mockResolvedValue([
-      { ...dimensions, verdict: "concerning", _count: { _all: 5 } },
-      { ...dimensions, verdict: "not_concerning", _count: { _all: 1 } },
-      { ...dimensions, topCategory: "grooming", verdict: "concerning", _count: { _all: 4 } },
+    prismaMock.$queryRaw.mockResolvedValue([
+      { ...row, verdict: "concerning", votes: 5 },
+      { ...row, verdict: "not_concerning", votes: 1 },
+      { ...row, topCategory: "grooming", verdict: "concerning", votes: 4 },
     ]);
 
     await expect(aggregateSocialEventFeedback()).resolves.toEqual([
       { ...dimensions, concerning: 5, notConcerning: 1, total: 6 },
     ]);
-    expect(prismaMock.socialEventFeedback.groupBy).toHaveBeenCalledWith({
-      by: ["topCategory", "modelVersion", "verdict"],
-      where: { OR: [{ parentId: "parent-1", socialEvent: { childId: "child-1" } }] },
-      _count: { _all: true },
-    });
 
-    // DELETE removes the row, so the next grouped read has only four current votes and emits nothing.
-    prismaMock.socialEventFeedback.groupBy.mockResolvedValue([
-      { ...dimensions, verdict: "concerning", _count: { _all: 4 } },
-    ]);
+    // DELETE removes the row, so the next read has only four current votes and emits nothing.
+    prismaMock.$queryRaw.mockResolvedValue([{ ...row, verdict: "concerning", votes: 4 }]);
     await expect(aggregateSocialEventFeedback()).resolves.toEqual([]);
   });
 });
