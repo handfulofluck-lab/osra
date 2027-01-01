@@ -1,0 +1,1 @@
+- **Testing (#1748):** Add zero-PII Android open-chat accessibility tree capture kit (`scripts/hardware/chat-direction-capture.mjs`, unit tests with mutants, and 13-app LTR/RTL capture checklist in `docs/test-guides/CHAT-DIRECTION-CAPTURE-KIT-1748.md`) with hard Flip4 refusal and in-memory salted text redaction.
