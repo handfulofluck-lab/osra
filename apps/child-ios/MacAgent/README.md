@@ -51,7 +51,9 @@ the Mac can say `platform: "macos"` and send its capability report with the clai
   a heartbeat (`POST /v1/devices/:id/telemetry` with the capability report), which is what shows the Mac as
   online in the parent app.
 - **Honest report.** Every feature planned for the Mac is reported `unavailable`, except `web_filter`, which
-  is `degraded` while the filter runs (below), and `child_account_admin` (next point). No "applied rules version" is sent.
+  is `degraded` while the filter runs (below), and `child_account_admin` (next point). A feature says more only when its
+  own test-Mac rows below have passed: then its name goes into `provenFeatures` in `MacCapabilityReport.swift`, in a pull
+  request that links the result. No "applied rules version" is sent.
 - **Child account.** `pair --child-user <account>` checks whether that macOS account is an administrator
   (ADR-0036 rule 4) and prints `warning: child_account_admin`; the daemon logs `child_account=…`. The claim
   and every heartbeat report it as `child_account_admin` (#663), and the parent app then shows its warning. Without
@@ -299,7 +301,8 @@ adds the time, and closes an app whose minutes for the day are used up, in the w
   clock is kept.
 - Without a pairing or the family's consent nothing is counted, and the count is deleted.
 - Minutes are counted on this Mac alone: an hour on the phone does not shorten the hour here.
-- `screen_time` is still reported `unavailable` until the signed rows below pass.
+- `screen_time` is still reported `unavailable` until the signed rows below pass. After that it is `degraded` while the
+  menu is silent, and while the parent has set a daily limit for the whole device: the Mac doesn't keep that one yet.
 
 | Test-Mac row | Expect |
 |---|---|
