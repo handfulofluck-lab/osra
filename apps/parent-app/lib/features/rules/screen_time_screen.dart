@@ -296,10 +296,8 @@ class _ScreenTimeScreenState extends ConsumerState<ScreenTimeScreen> {
           final anyIphonePermissionMissing = iosDevices.any(
             (d) => d.setup?.feature('screen_time') == 'unavailable',
           );
-          final anyIphoneLimitsUnready =
-              iosDevices.any((d) => !deviceRunsControl(d, 'screen_time'));
           final dropAndroidOnlyClaim = anyIphoneLimitsReady || anyIphonePermissionMissing;
-          final showIphonePermissionHint = dropAndroidOnlyClaim && anyIphoneLimitsUnready;
+          final showIphonePermissionHint = anyIphonePermissionMissing;
           return ListView(
             padding: const EdgeInsets.all(AppSpace.lg),
             children: [
