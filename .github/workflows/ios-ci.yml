@@ -158,6 +158,11 @@ jobs:
               if "/test" in line
           }
           required = {
+              # A replacement case must not mask a missing current pairing test (#2701).
+              "FamilyShieldAgentTests.AgentIdentityStoreTests/testEmptyInjectedKeyNeverProducesARequest",
+              "FamilyShieldAgentTests.AgentIdentityStoreTests/testTimeRequestChecksTheCurrentKeyOnEachTap",
+              "FamilyShieldAgentTests.RingControllerTests/testRingKeepsAPendingEventUntilTheKeyReturns",
+              "FamilyShieldAgentTests.SosTests/testResumeKeepsTheSameSosUntilItCanBeSigned",
               "FamilyShieldAgentTests.PairingTests/testNormalizeAddsSchemeAndTrimsSlashes",
               "FamilyShieldAgentTests.InternalSignerTests/testSignatureMatchesServerReferenceVector",
               "FamilyShieldAgentTests.RuleSyncTests/testDecodesTheServerShapeAndPicksTheBlockedApps",
@@ -298,10 +303,11 @@ jobs:
           # The parent PIN: four cases for the wait after wrong tries (#2081), fifteen for a locked phone (#2024) (664 -> 683).
           # #1811 follow-up (#1892#7696226355) adds three Lock/Pause command-order, lift-order, fresh-Lock, and failure-readback cases (683 -> 686).
           # #2248 adds thirty-eight cases for the phone that locks itself again after the parent PIN (686 -> 724).
+          # #2701 adds four current pairing cases (724 -> 728).
           # The exact count catches a suite that silently stops being discovered.
-          if len(tests) != 724:
-              print(f"macOS test count changed: expected 724, discovered {len(tests)}", file=sys.stderr)
-          if missing or len(tests) != 724:
+          if len(tests) != 728:
+              print(f"macOS test count changed: expected 728, discovered {len(tests)}", file=sys.stderr)
+          if missing or len(tests) != 728:
               print("Discovered macOS test identifiers:", *sorted(tests), sep="\n", file=sys.stderr)
               sys.exit(1)
           print(f"macOS portable tests discovered: {len(tests)}; pairing, signer, rules, strings and #882 wording present")
