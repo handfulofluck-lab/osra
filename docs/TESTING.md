@@ -1337,9 +1337,11 @@ the same value to the native `Info.plist` setting and the Dart `MAPS_API_KEY` de
 receives the scoped secret only on a push to main. Pull requests, scheduled builds, and manual CI dispatches
 use the key-free path. The wrapper logs that the Family map will be unavailable whenever the key is absent.
 An `ipa` build is a store build: the wrapper stops it when the key is absent or `OSRA_TEST_OSM_MAPS` is set.
+It also stops without exactly one `--dart-define=API_BASE=https://…`, and prints the address it checked: that line is
+evidence for the release gate (#633).
 The wrapper test checks both paths with a fake key for the Maps-enabled case. On a private, disposable
 signed-build checkout, inject the same secret into the environment and run
-`bash ios/build-with-maps.sh ipa --release` from `apps/parent-app`, with the usual signing and staging arguments. Use non-verbose output and discard the build checkout afterward because Flutter's
+`bash ios/build-with-maps.sh ipa --release --dart-define=API_BASE=https://…` from `apps/parent-app`, with the usual signing and staging arguments. Use non-verbose output and discard the build checkout afterward because Flutter's
 generated Xcode settings contain encoded Dart defines. The hardware row is a signed iPhone Parent build with
 the Family map opening successfully.
 
@@ -2002,7 +2004,9 @@ segment and Home safety count should clear while the feed rows remain. Undo shou
 read marks, and an open SOS should stay visible. The menu no longer offers **Dismiss all**.
 
 After a sign-in, alerts from before it stay unread in the list and don't ring. An SOS that is still
-open rings, an urgent alert from the 24 hours before the sign-in rings, and everything after it rings once (#2088). `flutter test test/first_wake_after_sign_in_test.dart`
+open rings, an urgent alert from the 24 hours before the sign-in rings, and everything after it rings once (#2088). An alert that only informs (`kOnlyInforms`,
+`kProtectionOnlyInforms`) and is older than 24 hours by the server's clock waits in the list without ringing; every other
+type still rings once. Each shown alert is noted at once. `flutter test test/first_wake_after_sign_in_test.dart`
 from `apps/parent-app` signs in through the app's own code and runs the real wake. On a phone: leave a few alerts
 unread that aren't urgent, delete the Parent app, install it again and sign in. The next alert must be the only one that rings, and the
 old ones must still be unread in Alerts. Repeat with an SOS left open and with an urgent alert

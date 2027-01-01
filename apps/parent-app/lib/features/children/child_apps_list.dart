@@ -10,6 +10,7 @@ import '../../providers/auth_provider.dart';
 import '../../providers/family_provider.dart';
 import '../../providers/world_class_provider.dart';
 import '../../theme/app_tokens.dart';
+import '../../widgets/fitting_text.dart';
 import '../rules/app_picker.dart' show AppIconBadge;
 import '../rules/rules_freshness.dart';
 
@@ -310,21 +311,21 @@ class _ChildAppsListState extends ConsumerState<ChildAppsList> {
         Wrap(
           spacing: AppSpace.sm,
           children: [
-            ChoiceChip(
+            FittingChoiceChip(
+              l10n.appsFilterAll(apps.length),
               key: const ValueKey('appsFilterAll'),
-              label: Text(l10n.appsFilterAll(apps.length)),
               selected: _filter == AppsFilter.all,
               onSelected: (_) => setState(() => _filter = AppsFilter.all),
             ),
-            ChoiceChip(
+            FittingChoiceChip(
+              l10n.appsFilterBlocked(blockedCount),
               key: const ValueKey('appsFilterBlocked'),
-              label: Text(l10n.appsFilterBlocked(blockedCount)),
               selected: _filter == AppsFilter.blocked,
               onSelected: (_) => setState(() => _filter = AppsFilter.blocked),
             ),
-            ChoiceChip(
+            FittingChoiceChip(
+              l10n.appsFilterLimited(limitedCount),
               key: const ValueKey('appsFilterLimited'),
-              label: Text(l10n.appsFilterLimited(limitedCount)),
               selected: _filter == AppsFilter.limited,
               onSelected: (_) => setState(() => _filter = AppsFilter.limited),
             ),
