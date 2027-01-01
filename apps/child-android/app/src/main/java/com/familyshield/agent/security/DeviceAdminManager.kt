@@ -70,7 +70,7 @@ class DeviceAdminManager @Inject constructor(
         putExtra(DevicePolicyManager.EXTRA_DEVICE_ADMIN, adminComponent)
         putExtra(
             DevicePolicyManager.EXTRA_ADD_EXPLANATION,
-            context.getString(com.familyshield.agent.R.string.device_admin_add_explanation),
+            context.inAppLanguage().getString(com.familyshield.agent.R.string.device_admin_add_explanation),
         )
     }
 
