@@ -130,7 +130,7 @@ class CommandDispatcher @Inject constructor(
             }
             return CommandOutcome.Applied()
         }
-        if (type == "lock" || type == "unlock") {
+        if (type == "lock" || type == "unlock" || type == "resume") {
             val issuedAtMs = issuedAtIso?.let { runCatching { Instant.parse(it).toEpochMilli() }.getOrNull() }
             return CommandCompletionStore.execute(
                 context,

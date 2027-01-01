@@ -3,10 +3,26 @@ package com.familyshield.agent.commands
 import android.app.Application
 import android.content.Context
 import android.content.SharedPreferences
+import com.familyshield.agent.data.AgentSettings
+import com.familyshield.agent.data.ConsentState
+import com.familyshield.agent.data.ProtectionEnd
+import com.familyshield.agent.data.RuleRepository
+import com.familyshield.agent.enforcement.LockState
+import com.familyshield.agent.network.ApiService
+import com.familyshield.agent.network.DeviceUnlinker
+import com.familyshield.agent.network.UnlinkPolicy
+import com.familyshield.agent.network.dto.CommandAckDto
+import com.familyshield.agent.network.dto.DeviceCommandDto
+import com.familyshield.agent.security.DeviceAdminManager
+import com.familyshield.agent.security.ParentPinStore
+import com.familyshield.agent.services.AccessibilityMonitorService
+import com.familyshield.agent.services.PositionUploads
 import java.io.File
+import java.io.IOException
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
+import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -17,10 +33,11 @@ import org.mockito.Mockito
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
+import retrofit2.Response
 
 /**
- * Mutants: repeat a completed action, allow it after a relock or an older timestamp, race the record,
- * remember a refusal, refuse a new Unlock when memory fails, or keep the old pairing's completion.
+ * Mutants: repeat a completed action, allow it after a relock or an older timestamp, race or evict the record,
+ * lower the timestamp floor, remember a refusal, refuse a new Unlock when memory fails, or keep the old pairing's completion.
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], application = Application::class)
@@ -28,10 +45,18 @@ class CommandCompletionStoreTest {
     private val context = RuntimeEnvironment.getApplication()
 
     @Before
-    fun setUp() = CommandCompletionStore.clear(context)
+    fun setUp() {
+        CommandCompletionStore.clear(context)
+        LockState.clear(context)
+        AccessibilityMonitorService.isRunning = true
+    }
 
     @After
-    fun tearDown() = CommandCompletionStore.clear(context)
+    fun tearDown() {
+        CommandCompletionStore.clear(context)
+        LockState.clear(context)
+        AccessibilityMonitorService.isRunning = false
+    }
 
     @Test
     fun `the same unlock is confirmed once from the durable record`() {
@@ -54,7 +79,7 @@ class CommandCompletionStoreTest {
     }
 
     @Test
-    fun `a local relock refuses the old unlock instead of opening again`() {
+    fun `a local relock confirms the old unlock without opening again`() {
         var runs = 0
         val action = {
             runs += 1
@@ -67,13 +92,13 @@ class CommandCompletionStoreTest {
 
         assertEquals(2, runs)
         assertEquals(
-            CommandOutcome.Refused(CommandCompletionStore.REASON_SUPERSEDED),
+            CommandOutcome.Applied(mapOf(CommandCompletionStore.DETAIL_ALREADY_APPLIED to "true")),
             repeated,
         )
     }
 
     @Test
-    fun `a later lock command refuses the earlier unlock`() {
+    fun `a later lock command confirms the earlier unlock without running it again`() {
         var runs = 0
         val action = {
             runs += 1
@@ -85,7 +110,10 @@ class CommandCompletionStoreTest {
         val repeated = CommandCompletionStore.execute(context, "unlock", "unlock-old", action = action)
 
         assertEquals(2, runs)
-        assertEquals(CommandOutcome.Refused(CommandCompletionStore.REASON_SUPERSEDED), repeated)
+        assertEquals(
+            CommandOutcome.Applied(mapOf(CommandCompletionStore.DETAIL_ALREADY_APPLIED to "true")),
+            repeated,
+        )
     }
 
     @Test
@@ -209,13 +237,177 @@ class CommandCompletionStoreTest {
     }
 
     @Test
-    fun `dispatcher memory wraps Lock and Unlock and pairing cleanup clears it`() {
+    fun `an evicted unlock cannot reopen after newer locks`() {
+        var runs = 0
+        val action = {
+            runs += 1
+            CommandOutcome.Applied()
+        }
+        repeat(32) { index ->
+            CommandCompletionStore.execute(context, "unlock", "unlock-$index", action = action)
+        }
+        val prefs = context.getSharedPreferences("osra_command_completion", Context.MODE_PRIVATE)
+        val before = prefs.getStringSet("completed_ids", emptySet())!!.toSet()
+        CommandCompletionStore.execute(context, "lock", "lock-new", action = action)
+        val after = prefs.getStringSet("completed_ids", emptySet())!!.toSet()
+        val evicted = (before - after).singleOrNull() ?: "unlock-0"
+
+        val repeated = CommandCompletionStore.execute(context, "unlock", evicted, action = action)
+
+        assertEquals(33, runs)
+        assertEquals(
+            CommandOutcome.Applied(mapOf(CommandCompletionStore.DETAIL_ALREADY_APPLIED to "true")),
+            repeated,
+        )
+    }
+
+    @Test
+    fun `a command without time preserves the newer timestamp floor`() {
+        var runs = 0
+        val action = {
+            runs += 1
+            CommandOutcome.Applied()
+        }
+        CommandCompletionStore.execute(context, "lock", "lock-new", issuedAtMs = 2_000L, action = action)
+        CommandCompletionStore.execute(context, "unlock", "unlock-untimed", action = action)
+
+        val delayed = CommandCompletionStore.execute(context, "lock", "lock-delayed", issuedAtMs = 1_000L, action = action)
+
+        assertEquals(2, runs)
+        assertEquals(CommandOutcome.Refused(CommandCompletionStore.REASON_SUPERSEDED), delayed)
+    }
+
+    @Test
+    fun `real poller restart keeps newer Lock above old Unlock and Resume`() {
+        val acks = mutableListOf<Pair<String, CommandAckDto>>()
+        val oldUnlock = command("unlock", "unlock-old", 1_000L)
+        val newerLock = command("lock", "lock-after-unlock", 2_000L)
+        poll(listOf(oldUnlock, newerLock), acks, lostAckIds = setOf(oldUnlock.id))
+        assertEquals(LockActivity.MODE_LOCKED, LockState.mode(context))
+
+        poll(listOf(oldUnlock), acks)
+
+        assertEquals(LockActivity.MODE_LOCKED, LockState.mode(context))
+        assertAlreadyApplied(acks, oldUnlock.id)
+        poll(listOf(command("unlock", "unlock-new", 3_000L)), acks)
+        assertEquals(LockState.MODE_NONE, LockState.mode(context))
+
+        val oldResume = command("resume", "resume-old", 4_000L)
+        val lockAfterResume = command("lock", "lock-after-resume", 5_000L)
+        poll(listOf(oldResume, lockAfterResume), acks, lostAckIds = setOf(oldResume.id))
+        assertEquals(LockActivity.MODE_LOCKED, LockState.mode(context))
+
+        poll(listOf(oldResume), acks)
+
+        assertEquals(LockActivity.MODE_LOCKED, LockState.mode(context))
+        assertAlreadyApplied(acks, oldResume.id)
+        poll(listOf(command("unlock", "unlock-after-resume", 6_000L)), acks)
+        assertEquals(LockState.MODE_NONE, LockState.mode(context))
+    }
+
+    @Test
+    fun `real poller restart confirms old Lock after parent PIN Unlock without relocking`() {
+        val acks = mutableListOf<Pair<String, CommandAckDto>>()
+        val oldLock = command("lock", "lock-before-pin", 1_000L)
+        val pinUnlock = command("unlock", "unlock-parent-pin", 2_000L)
+        poll(listOf(oldLock, pinUnlock), acks, lostAckIds = setOf(oldLock.id))
+        assertEquals(LockState.MODE_NONE, LockState.mode(context))
+
+        poll(listOf(oldLock), acks)
+
+        assertEquals(LockState.MODE_NONE, LockState.mode(context))
+        assertAlreadyApplied(acks, oldLock.id)
+    }
+
+    @Test
+    fun `real poller ends bedtime with Unlock and Resume in either order`() {
+        for (unlockFirst in listOf(true, false)) {
+            CommandCompletionStore.clear(context)
+            LockState.set(context, LockActivity.MODE_BEDTIME)
+            val acks = mutableListOf<Pair<String, CommandAckDto>>()
+            val unlock = command("unlock", "unlock-end-$unlockFirst", if (unlockFirst) 1_000L else 2_000L)
+            val resume = command("resume", "resume-end-$unlockFirst", if (unlockFirst) 2_000L else 1_000L)
+            val commands = if (unlockFirst) listOf(unlock, resume) else listOf(resume, unlock)
+
+            poll(commands, acks, protectionEnded = true)
+
+            assertEquals("unlockFirst=$unlockFirst", LockState.MODE_NONE, LockState.mode(context))
+            assertEquals("unlockFirst=$unlockFirst", 2, acks.count { it.second.status == "ok" })
+        }
+    }
+
+    private fun command(type: String, id: String, issuedAtMs: Long): DeviceCommandDto = DeviceCommandDto(
+        id = id,
+        type = type,
+        ts = java.time.Instant.ofEpochMilli(issuedAtMs).toString(),
+    )
+
+    private fun assertAlreadyApplied(acks: List<Pair<String, CommandAckDto>>, id: String) {
+        val ack = acks.last { it.first == id }
+        assertEquals(acks.joinToString { "${it.first}:${it.second.status}:${it.second.detail}" }, "ok", ack.second.status)
+        assertEquals("true", ack.second.detail?.get(CommandCompletionStore.DETAIL_ALREADY_APPLIED))
+    }
+
+    private fun poll(
+        commands: List<DeviceCommandDto>,
+        acks: MutableList<Pair<String, CommandAckDto>>,
+        lostAckIds: Set<String> = emptySet(),
+        protectionEnded: Boolean = false,
+    ) = runBlocking {
+        val api = Mockito.mock(ApiService::class.java) { invocation ->
+            when (invocation.method.name) {
+                "getCommandsWithCadence" -> Response.success(commands)
+                "ackCommand" -> {
+                    val id = invocation.getArgument<String>(1)
+                    val ack = invocation.getArgument<CommandAckDto>(2)
+                    acks += id to ack
+                    if (id in lostAckIds) throw IOException("ack lost")
+                    Unit
+                }
+                "postActivityEvents" -> Unit
+                else -> Mockito.RETURNS_DEFAULTS.answer(invocation)
+            }
+        }
+        val settings = Mockito.mock(AgentSettings::class.java)
+        val rules = Mockito.mock(RuleRepository::class.java)
+        val consent = Mockito.mock(ConsentState::class.java)
+        val deviceAdmin = Mockito.mock(DeviceAdminManager::class.java)
+        val unlinkPolicy = Mockito.mock(UnlinkPolicy::class.java)
+        val unlinker = Mockito.mock(DeviceUnlinker::class.java)
+        Mockito.`when`(settings.isSignAndUploadAllowed()).thenReturn(true)
+        Mockito.`when`(settings.deviceId()).thenReturn("device-1")
+        Mockito.`when`(settings.pushToken()).thenReturn("push-token")
+        Mockito.`when`(settings.uploadedPushToken()).thenReturn("push-token")
+        Mockito.`when`(consent.isPaused()).thenReturn(protectionEnded)
+        Mockito.`when`(consent.protectionEnd()).thenReturn(
+            if (protectionEnded) ProtectionEnd.Kind.FINAL else null,
+        )
+        Mockito.`when`(rules.refresh()).thenReturn(null)
+        Mockito.`when`(deviceAdmin.lockNow()).thenReturn(true)
+        val dispatcher = CommandDispatcher(
+            context,
+            rules,
+            Mockito.mock(android.app.admin.DevicePolicyManager::class.java),
+            consent,
+            deviceAdmin,
+            api,
+            settings,
+            Mockito.mock(ParentPinStore::class.java),
+            Mockito.mock(PositionUploads::class.java),
+        )
+        val poller = CommandPoller(context, api, settings, dispatcher, unlinkPolicy, unlinker, consent, rules)
+
+        poller.pollOnce()
+    }
+
+    @Test
+    fun `dispatcher memory wraps Lock Unlock and Resume and pairing cleanup clears it`() {
         val dispatcher = sourceFile("app/src/main/java/com/familyshield/agent/commands/CommandDispatcher.kt")
         val settings = sourceFile("app/src/main/java/com/familyshield/agent/data/AgentSettings.kt")
         val body = dispatcher.substringAfter("private fun executeCommand").substringBefore("private fun runHandler")
 
         assertEquals("superseded_by_newer_command", CommandCompletionStore.REASON_SUPERSEDED)
-        assertTrue(body.contains("if (type == \"lock\" || type == \"unlock\")"))
+        assertTrue(body.contains("if (type == \"lock\" || type == \"unlock\" || type == \"resume\")"))
         assertTrue(body.contains("CommandCompletionStore.execute("))
         assertTrue(body.contains("action = {"))
         assertTrue(body.contains("issuedAtMs = issuedAtMs"))
