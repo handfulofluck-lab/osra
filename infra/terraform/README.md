@@ -209,8 +209,12 @@ aws secretsmanager put-secret-value --region <region> --secret-id "$ARN" --secre
 TF_VAR_apns_enabled=true ./infra/terraform/up.sh
 ```
 
-The task always uses the production APNs endpoint (`APNS_ENV=production`): TestFlight and store builds register
+Production always uses the production APNs endpoint (`APNS_ENV=production`): TestFlight and store builds register
 production tokens. One key serves both endpoints, so staging and production use the same `.p8`.
+
+Staging differs in two settings, as it has run since 24 Nov 2026: `apns_env = "sandbox"`, because the test iPhone has
+an Xcode build, and `apns_secret_json = true`, because its stored value is one JSON object with `p8`, `keyId` and
+`teamId`. The production stack refuses both.
 
 **If `base` is ever destroyed, the value goes with it** (`recovery_window_in_days = 0`, so the name is reusable at
 once). Repeat step 2 after a rebuild; the container comes back, the value does not.

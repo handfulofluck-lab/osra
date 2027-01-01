@@ -1525,6 +1525,56 @@ run "apns_off_by_default_and_mapped_when_enabled" {
   }
 }
 
+# What the staging server runs since 24 Nov 2026 (#1083).
+run "staging_apns_from_one_stored_value_to_the_sandbox" {
+  command = apply
+
+  variables {
+    api_image        = "example/api:test"
+    apns_enabled     = true
+    apns_secret_json = true
+    apns_env         = "sandbox"
+  }
+
+  assert {
+    condition = alltrue([
+      for name, key in { APNS_KEY_P8 = "p8", APNS_KEY_ID = "keyId", APNS_TEAM_ID = "teamId" } :
+      one([for x in jsondecode(aws_ecs_task_definition.api.container_definitions)[0].secrets : x.valueFrom if x.name == name]) == "arn:aws:secretsmanager:eu-central-1:000000000000:secret:apns:${key}::" &&
+      !contains([for x in jsondecode(aws_ecs_task_definition.api.container_definitions)[0].environment : x.name], name)
+    ])
+    error_message = "the key, its id and the team id come from the one stored value, each as a secrets entry and never as a setting"
+  }
+
+  assert {
+    condition     = one([for x in jsondecode(aws_ecs_task_definition.api.container_definitions)[0].environment : x.value if x.name == "APNS_ENV"]) == "sandbox"
+    error_message = "the test iPhone's Xcode build registers sandbox tokens"
+  }
+}
+
+run "apns_ids_from_two_places_are_refused" {
+  command = plan
+
+  variables {
+    api_image        = "example/api:test"
+    apns_enabled     = true
+    apns_secret_json = true
+    apns_key_id      = "ABCDE12345"
+  }
+
+  expect_failures = [aws_ecs_task_definition.api]
+}
+
+run "apns_env_takes_only_apples_two_names" {
+  command = plan
+
+  variables {
+    api_image = "example/api:test"
+    apns_env  = "prod"
+  }
+
+  expect_failures = [var.apns_env]
+}
+
 run "store_billing_off_by_default" {
   command = apply
 
@@ -3528,6 +3578,110 @@ run "production_dns_list_adds_google_push_only_when_on" {
     ])
     error_message = "Android push adds its two names and nothing else (ADR-0077 D1)"
   }
+}
+
+run "production_refuses_the_sandbox_push_address" {
+  command = plan
+
+  variables {
+    apns_enabled             = true
+    apns_key_id              = "KEY1234567"
+    apns_team_id             = "TEAM123456"
+    apns_env                 = "sandbox"
+    environment              = "production"
+    region                   = "eu-central-1"
+    api_image                = "example/api:test"
+    api_cpu                  = 1024
+    api_memory               = 2048
+    api_min_count            = 2
+    api_max_count            = 6
+    nat_gateway_count        = 2
+    db_instance_class        = "db.t4g.small"
+    db_multi_az              = true
+    db_allocated_storage     = 50
+    db_max_allocated_storage = 200
+    db_backup_retention_days = 14
+    db_deletion_protection   = true
+    db_skip_final_snapshot   = false
+    db_performance_insights  = true
+    redis_num_nodes          = 2
+    redis_failover           = true
+    redis_transit_encryption = true
+    alb_deletion_protection  = true
+    waf_enabled              = true
+    alarms_enabled           = true
+    alarm_email              = "alerts@example.test"
+    alarm_email_secondary    = "oncall@example.test"
+    secrets_out_of_band      = true
+    audit_logs_enabled       = true
+    db_customer_kms_key      = true
+    backup_copy_account_id   = "111111111111"
+    backup_copy_vault_arn    = "arn:aws:backup:eu-west-1:111111111111:backup-vault:osra-production-copy"
+    cors_origin              = "https://app.example.test"
+    allowed_account_ids      = ["000000000000"]
+    assume_role_arn          = "arn:aws:iam::000000000000:role/test-deploy"
+    ai_engine = {
+      image_digest           = "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      release                = "release-test.json"
+      release_sha256         = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+      approval_sha256        = "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"
+      serving_config_sha256  = "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+      accepted_config_sha256 = ["dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd", "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"]
+    }
+  }
+
+  expect_failures = [aws_ecs_task_definition.api]
+}
+
+run "production_refuses_push_ids_from_the_stored_value" {
+  command = plan
+
+  variables {
+    apns_enabled             = true
+    apns_secret_json         = true
+    environment              = "production"
+    region                   = "eu-central-1"
+    api_image                = "example/api:test"
+    api_cpu                  = 1024
+    api_memory               = 2048
+    api_min_count            = 2
+    api_max_count            = 6
+    nat_gateway_count        = 2
+    db_instance_class        = "db.t4g.small"
+    db_multi_az              = true
+    db_allocated_storage     = 50
+    db_max_allocated_storage = 200
+    db_backup_retention_days = 14
+    db_deletion_protection   = true
+    db_skip_final_snapshot   = false
+    db_performance_insights  = true
+    redis_num_nodes          = 2
+    redis_failover           = true
+    redis_transit_encryption = true
+    alb_deletion_protection  = true
+    waf_enabled              = true
+    alarms_enabled           = true
+    alarm_email              = "alerts@example.test"
+    alarm_email_secondary    = "oncall@example.test"
+    secrets_out_of_band      = true
+    audit_logs_enabled       = true
+    db_customer_kms_key      = true
+    backup_copy_account_id   = "111111111111"
+    backup_copy_vault_arn    = "arn:aws:backup:eu-west-1:111111111111:backup-vault:osra-production-copy"
+    cors_origin              = "https://app.example.test"
+    allowed_account_ids      = ["000000000000"]
+    assume_role_arn          = "arn:aws:iam::000000000000:role/test-deploy"
+    ai_engine = {
+      image_digest           = "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      release                = "release-test.json"
+      release_sha256         = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+      approval_sha256        = "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"
+      serving_config_sha256  = "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+      accepted_config_sha256 = ["dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd", "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"]
+    }
+  }
+
+  expect_failures = [aws_ecs_task_definition.api]
 }
 
 run "production_dns_list_adds_apple_push_only_when_on" {

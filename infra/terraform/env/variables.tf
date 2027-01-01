@@ -141,6 +141,23 @@ variable "apns_device_bundle_id" {
   default     = "com.osratech.child"
 }
 
+variable "apns_env" {
+  description = "Apple's push address: \"production\" (TestFlight/store builds) or \"sandbox\" (Xcode/debug builds, as the test iPhone's). The production stack refuses \"sandbox\"."
+  type        = string
+  default     = "production"
+
+  validation {
+    condition     = contains(["production", "sandbox"], var.apns_env)
+    error_message = "apns_env must be \"production\" or \"sandbox\"."
+  }
+}
+
+variable "apns_secret_json" {
+  description = "The APNs secret holds one JSON value {\"p8\",\"keyId\",\"teamId\"}: map all three from it instead of apns_key_id/apns_team_id. The production stack refuses it."
+  type        = bool
+  default     = false
+}
+
 # --- Account wiring (issue #714). Staging leaves all of these at their defaults. ---
 
 variable "assume_role_arn" {

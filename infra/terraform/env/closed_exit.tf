@@ -15,19 +15,28 @@ locals {
   )
 
   # The push settings go to whichever service sends: the exit when it is on, otherwise the API (ecs.tf).
-  apns_env = var.apns_enabled ? [
-    { name = "APNS_KEY_ID", value = var.apns_key_id },
-    { name = "APNS_TEAM_ID", value = var.apns_team_id },
-    { name = "APNS_BUNDLE_ID", value = var.apns_bundle_id },
-    { name = "APNS_DEVICE_BUNDLE_ID", value = var.apns_device_bundle_id },
-    { name = "APNS_ENV", value = "production" },
-  ] : []
+  # Staging keeps the key, its id and the team id in one JSON value (apns_secret_json), so there the ids are secrets too.
+  apns_key_arn = data.terraform_remote_state.base.outputs.apns_key_p8_secret_arn
+  apns_env = concat(
+    var.apns_enabled && !var.apns_secret_json ? [
+      { name = "APNS_KEY_ID", value = var.apns_key_id },
+      { name = "APNS_TEAM_ID", value = var.apns_team_id },
+    ] : [],
+    var.apns_enabled ? [
+      { name = "APNS_BUNDLE_ID", value = var.apns_bundle_id },
+      { name = "APNS_DEVICE_BUNDLE_ID", value = var.apns_device_bundle_id },
+      { name = "APNS_ENV", value = var.apns_env },
+    ] : [],
+  )
   push_secrets = concat(
     var.push_enabled ? [
       { name = "FCM_SERVICE_ACCOUNT_JSON", valueFrom = data.terraform_remote_state.base.outputs.fcm_service_account_secret_arn },
     ] : [],
-    var.apns_enabled ? [
-      { name = "APNS_KEY_P8", valueFrom = data.terraform_remote_state.base.outputs.apns_key_p8_secret_arn },
+    var.apns_enabled && !var.apns_secret_json ? [{ name = "APNS_KEY_P8", valueFrom = local.apns_key_arn }] : [],
+    var.apns_enabled && var.apns_secret_json ? [
+      { name = "APNS_KEY_P8", valueFrom = "${local.apns_key_arn}:p8::" },
+      { name = "APNS_KEY_ID", valueFrom = "${local.apns_key_arn}:keyId::" },
+      { name = "APNS_TEAM_ID", valueFrom = "${local.apns_key_arn}:teamId::" },
     ] : [],
   )
 

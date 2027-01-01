@@ -137,9 +137,10 @@ resource "aws_ecs_task_definition" "api" {
         local.staging_qa_armed && try(var.staging_qa_analyzer.allow_android_sources, false) ? [
           { name = "OSRA_STAGING_QA_ANDROID_SOURCES", value = "1" },
         ] : [],
-        # APNs (#695). Always the production APNs endpoint: TestFlight and store builds carry
-        # aps-environment=production, and a sandbox token sent there fails with BadDeviceToken. Key and team
-        # ids are not secrets but stay out of the repo; they come from tfvars.
+        # APNs (#695). Production always uses the production endpoint: TestFlight and store builds carry
+        # aps-environment=production, and a sandbox token sent there fails with BadDeviceToken. Staging sends to the
+        # sandbox, because the test iPhone has an Xcode build. Key and team ids are not secrets but stay out of the
+        # repo; they come from tfvars or from the stored JSON value (closed_exit.tf).
         local.loadtest_env,
         # #1398: the API advertises the device hostname (X-OSRA-Device-Host) so phones move their routine
         # check-ins there; unset = phones keep using the main hostname.
@@ -208,8 +209,16 @@ resource "aws_ecs_task_definition" "api" {
   # APNs with an empty key or team id would start a task whose every iPhone push fails at signing.
   lifecycle {
     precondition {
-      condition     = !var.apns_enabled || (var.apns_key_id != "" && var.apns_team_id != "")
-      error_message = "apns_enabled needs apns_key_id and apns_team_id in tfvars."
+      condition     = !var.apns_enabled || var.apns_secret_json || (var.apns_key_id != "" && var.apns_team_id != "")
+      error_message = "apns_enabled needs apns_key_id and apns_team_id in tfvars, or apns_secret_json."
+    }
+    precondition {
+      condition     = !var.apns_secret_json || (var.apns_key_id == "" && var.apns_team_id == "")
+      error_message = "apns_secret_json takes both ids from the stored value: leave apns_key_id and apns_team_id empty."
+    }
+    precondition {
+      condition     = var.environment != "production" || (var.apns_env == "production" && !var.apns_secret_json)
+      error_message = "production: apns_env must stay \"production\" and apns_secret_json off. Sandbox pushes reach no released app."
     }
   }
 }

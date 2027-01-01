@@ -36,6 +36,12 @@ audit_logs_enabled = true
 # Optional CORS allowlist for browser callers; empty keeps the API's permissive staging default.
 cors_origin = ""
 
+# iPhone push, as staging runs since 24 Nov 2026: the stored value is one JSON object {"p8","keyId","teamId"}, and the
+# test iPhone has an Xcode build, so sandbox. Set apns_enabled only after the secret has a value.
+# apns_enabled     = true
+# apns_secret_json = true
+# apns_env         = "sandbox"
+
 # Optional staging-only AWS End User Messaging SMS v2 simulator + email mirror (#1305 B3).
 # Fill in <account-id> from the staging account; never set in production.
 # staging_sms = {
