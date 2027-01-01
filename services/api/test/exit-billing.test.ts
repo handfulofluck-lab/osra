@@ -10,7 +10,7 @@ import { billingRoutes } from "../src/routes/billing.js";
 
 const TOKEN = "made-up.purchase_1";
 const PRODUCT = "com.osratech.family.monthly";
-const APP = "https://androidpublisher.googleapis.com/androidpublisher/v3/applications/com.osratech.parent/purchases";
+const APP = "https://androidpublisher.googleapis.com/androidpublisher/v3/applications/com.osratech.osraparent/purchases";
 const PURCHASE = {
   subscriptionState: "SUBSCRIPTION_STATE_ACTIVE",
   acknowledgementState: "ACKNOWLEDGEMENT_STATE_PENDING",
@@ -33,7 +33,7 @@ const transport = async (target: string, init: RequestInit) => {
 };
 const realPlay = () =>
   createPlayClient({
-    packageName: "com.osratech.parent",
+    packageName: "com.osratech.osraparent",
     transport,
     getAccessToken: createFederatedTokenProvider({
       provider: "projects/1/locations/global/workloadIdentityPools/osra-production/providers/aws",

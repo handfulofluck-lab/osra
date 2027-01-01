@@ -1423,8 +1423,8 @@ builds. Each push to `main` runs in a concurrency group of its own, so a later m
 against real merges on `main`: #356 (the iOS tree) and #352 (this workflow) build it; #344, #348, #349 and #355
 skip it.
 - Two assertions on the committed tree, so a green run is not only "the compiler finished": every
-  `PRODUCT_BUNDLE_IDENTIFIER` is `com.osratech.parent` or its `.RunnerTests` (the Android `applicationId`,
-  decision 2B, #543), and `Info.plist` carries
+  `PRODUCT_BUNDLE_IDENTIFIER` is `com.osratech.parent` or its `.RunnerTests` (the iPhone app's own ID; the
+  Android app has another one since #442), and `Info.plist` carries
   `CFBundleDisplayName = OSRA` with `CFBundleLocalizations = [en, ar]`. Mutant for each: edit
   `ios/Runner.xcodeproj/project.pbxproj` or `ios/Runner/Info.plist` and the job fails.
 
@@ -2467,7 +2467,7 @@ backslash, control character or shell metacharacter in any element; everything e
 and no scenario needs it (#797). Inside those shapes, `settings put` is limited to the seven restored keys
 in their own table, `input keyevent` to HOME/BACK/ENTER, and `input text` may not contain a digit. Every
 `appops` and `pm clear|uninstall` target, and the manifest's own `package`, must be one of
-`com.osratech.child`, `com.osratech.child.full` or `com.osratech.parent`, matched case-sensitively; the
+`com.osratech.child`, `com.osratech.child.full` or `com.osratech.osraparent`, matched case-sensitively; the
 check runs when the command executes, not only when the manifest is validated. Every ADB call receives
 `-s <serial>` from the runner, and `-Serial` has no default — a run that does not name the handset stops
 with `serial_required`.
