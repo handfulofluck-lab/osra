@@ -82,14 +82,15 @@ class UnlockRulesHoldTest {
     @Test
     fun `the wait ends at its running-clock bound or its own completion`() {
         UnlockRulesHoldPolicy.begin(token = 7L, startedAtMs = 1_000L)
-        assertTrue("lifted before the rules: the page is held", UnlockRulesHoldPolicy.isWaiting(2_999L))
-        assertFalse("no answer by the bound: the page may close", UnlockRulesHoldPolicy.isWaiting(3_000L))
-
-        UnlockRulesHoldPolicy.begin(token = 8L, startedAtMs = 4_000L)
+        UnlockRulesHoldPolicy.begin(token = 8L, startedAtMs = 2_000L)
         UnlockRulesHoldPolicy.complete(7L)
-        assertTrue("a stale completion cannot clear the newer wait", UnlockRulesHoldPolicy.isWaiting(4_100L))
+        assertTrue("the second wait is active and a stale completion cannot clear it", UnlockRulesHoldPolicy.isWaiting(2_001L))
         UnlockRulesHoldPolicy.complete(8L)
-        assertFalse("the completion alone clears its own wait", UnlockRulesHoldPolicy.isWaiting(4_100L))
+        assertFalse("the completion alone clears its own wait", UnlockRulesHoldPolicy.isWaiting(2_001L))
+
+        UnlockRulesHoldPolicy.begin(token = 9L, startedAtMs = 4_000L)
+        assertTrue("lifted before the rules: the page is held", UnlockRulesHoldPolicy.isWaiting(5_999L))
+        assertFalse("no answer by the bound: the page may close", UnlockRulesHoldPolicy.isWaiting(6_000L))
         UnlockRulesHoldPolicy.cancel()
     }
 
@@ -115,6 +116,8 @@ class UnlockRulesHoldTest {
         assertTrue("one token per accepted lift, taken first", held.contains("val token = unlockHoldSeq.incrementAndGet()"))
         assertTrue("the lock is lifted in state at once", held.contains("releaseManualLockState()"))
         assertTrue("the process-wide wait starts with the Unlock token", held.contains("UnlockRulesHoldPolicy.begin(token, startedAtMs)"))
+        assertTrue("the wait begins before the manual Lock state is released",
+            held.indexOf("UnlockRulesHoldPolicy.begin(token, startedAtMs)") in 0 until held.indexOf("releaseManualLockState()"))
         assertTrue("the clock starts at the Unlock, before the worker starts", held.indexOf("val startedAtMs =") in 0 until held.indexOf("scope.launch"))
         assertTrue("it waits for the rules to be cached, bounded by HOLD_MS", held.contains("rules.cachedRules() != null") && held.contains("UnlockRulesHoldPolicy.HOLD_MS"))
         assertTrue("a failed evaluation is told apart from a timeout", held.contains("evaluationFailed = mode.isFailure"))
