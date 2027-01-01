@@ -366,9 +366,10 @@ class ForegroundCommandHostTest {
      * immediately after pairing completes.
      */
     @Test
-    fun `pre-pairing accessibility uptime over 30 minutes does not trigger false worker stall right after pairing`() {
+    fun `pre-pairing accessibility uptime over 30 minutes does not trigger false worker stall right after pairing`() = runBlocking {
         val clockMs = AtomicLong(1_000L)
         val paired = AtomicBoolean(false)
+        val firstUnpairedPoll = CompletableDeferred<Unit>()
 
         val engine = ForegroundPollEngine(
             dispatcher = Dispatchers.Default,
@@ -377,13 +378,21 @@ class ForegroundCommandHostTest {
             isInteractive = { true },
             isRestricted = { false },
             isRevocationPending = { false },
-            pollOnce = { ForegroundPollEngine.PollResult.NotPaired },
+            pollOnce = {
+                if (!paired.get()) {
+                    firstUnpairedPoll.complete(Unit)
+                    ForegroundPollEngine.PollResult.NotPaired
+                } else {
+                    ForegroundPollEngine.PollResult.Answered(serverPollMs = 60_000L)
+                }
+            },
             pollDelayFn = { delay(60_000) },
             tamperDelayFn = { delay(60_000) },
         )
 
         try {
             engine.registerHost(ForegroundPollEngine.Host.ACCESSIBILITY)
+            withTimeout(2_000) { firstUnpairedPoll.await() }
             assertEquals("anchor stays null while unpaired", null, engine.pairedSinceElapsedMs)
 
             // 40 minutes pass before pairing finishes.
