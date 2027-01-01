@@ -16,7 +16,7 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get deleteAccountFamilyWarning =>
-      'Cela supprime toute votre famille : chaque enfant, chaque appareil et tous les autres parents. Cette action est irréversible.';
+      'Cela supprime toute votre famille : chaque enfant, chaque appareil et tous les autres parents. Cette action est irréversible.';
 
   @override
   String get deleteAccountSelfWarning =>
@@ -27,7 +27,7 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get deleteAccountFamilyStopsData =>
-      'Données de chaque enfant : historique de localisation, activité sur les applications et le Web et analyses de chat.';
+      'Données de chaque enfant : historique de localisation, activité sur les applications et le Web et analyses de chat.';
 
   @override
   String get deleteAccountFamilyStopsDevices =>
@@ -50,7 +50,7 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String deleteAccountTypeEmail(String email) {
-    return 'Saisissez votre adresse e-mail pour confirmer : $email';
+    return 'Saisissez votre adresse e-mail pour confirmer : $email';
   }
 
   @override
@@ -72,7 +72,7 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get deleteAccountConsentHeld =>
-      'Vous détenez des preuves de consentement pour un enfant d’une autre famille ; ce compte ne peut donc pas encore être supprimé.';
+      'Vous détenez des preuves de consentement pour un enfant d’une autre famille ; ce compte ne peut donc pas encore être supprimé.';
 
   @override
   String get deleteAccountOnlyOwner =>
@@ -157,7 +157,7 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String serverShown(String url) {
-    return 'Serveur : $url';
+    return 'Serveur : $url';
   }
 
   @override
@@ -290,7 +290,7 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get settingsSignOutAllTitle =>
-      'Se déconnecter de tous les appareils ?';
+      'Se déconnecter de tous les appareils ?';
 
   @override
   String get settingsSignOutAllBody =>
@@ -322,7 +322,7 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get noChildrenYet =>
-      'Pas encore d’enfants — appuyez sur « Ajouter un enfant »';
+      'Pas encore d’enfants — appuyez sur « Ajouter un enfant »';
 
   @override
   String get addChild => 'Ajouter un enfant';
@@ -439,17 +439,17 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String pauseInternetTitle(String name) {
-    return 'Suspendre l’accès à Internet pour $name ?';
+    return 'Suspendre l’accès à Internet pour $name ?';
   }
 
   @override
   String resumeInternetTitle(String name) {
-    return 'Rétablir l’accès à Internet pour $name ?';
+    return 'Rétablir l’accès à Internet pour $name ?';
   }
 
   @override
   String get pauseInternetBody =>
-      'Les sites web et les applications qui ont besoin d’Internet ne fonctionnent plus jusqu’à la reprise. Sur les téléphones et les tablettes, les applications de votre liste « Toujours autorisé » restent accessibles. Sur iPhone et iPad, toutes les autres applications, sauf Téléphone, se ferment aussi.';
+      'Les sites web et les applications qui ont besoin d’Internet ne fonctionnent plus jusqu’à la reprise. Sur les téléphones et les tablettes, les applications de votre liste « Toujours autorisé » restent accessibles. Sur iPhone et iPad, toutes les autres applications, sauf Téléphone, se ferment aussi.';
 
   @override
   String get internetRetryPause =>
@@ -495,7 +495,7 @@ class AppLocalizationsFr extends AppLocalizations {
   String get consentMethodLabel => 'Mode de vérification du consentement';
 
   @override
-  String get jurisdictionLabel => 'Où vit votre famille ?';
+  String get jurisdictionLabel => 'Où vit votre famille ?';
 
   @override
   String get childNameLabel => 'Nom de l’enfant';
@@ -542,7 +542,7 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String bornOn(String date) {
-    return 'Date de naissance : $date';
+    return 'Date de naissance : $date';
   }
 
   @override
@@ -597,7 +597,7 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String removeDeviceConfirmTitle(String device) {
-    return 'Retirer $device ?';
+    return 'Retirer $device ?';
   }
 
   @override
@@ -615,7 +615,7 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String lastSeenLabel(String time) {
-    return 'Dernière activité : $time';
+    return 'Dernière activité : $time';
   }
 
   @override
@@ -649,7 +649,7 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String latestCommand(String type, String status, String time) {
-    return 'Dernière : $type · $status · $time';
+    return 'Dernière : $type · $status · $time';
   }
 
   @override
@@ -720,27 +720,27 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String commandErrorRateLimited(String command, String device) {
-    return '$command n’a pas été envoyé à $device : trop de demandes pour le moment. Essayez à nouveau dans une minute.';
+    return '$command n’a pas été envoyé à $device : trop de demandes pour le moment. Essayez à nouveau dans une minute.';
   }
 
   @override
   String commandErrorConsentWithdrawn(String command, String device) {
-    return '$command n’a pas été envoyé à $device : cet enfant n’a pas de consentement actif, donc la surveillance est suspendue. Ouvrez Consentement parental sur la page de l’enfant pour voir pourquoi.';
+    return '$command n’a pas été envoyé à $device : cet enfant n’a pas de consentement actif, donc la surveillance est suspendue. Ouvrez Consentement parental sur la page de l’enfant pour voir pourquoi.';
   }
 
   @override
   String commandErrorJurisdictionMismatch(String command, String device) {
-    return '$command n’a pas été envoyé à $device : le consentement de cet enfant a été donné pour une région différente de celle de votre famille ; la surveillance est donc suspendue. Ouvrez Consentement parental sur la page de l’enfant pour plus de détails.';
+    return '$command n’a pas été envoyé à $device : le consentement de cet enfant a été donné pour une région différente de celle de votre famille ; la surveillance est donc suspendue. Ouvrez Consentement parental sur la page de l’enfant pour plus de détails.';
   }
 
   @override
   String commandRefusedBackgroundLocation(String command, String device) {
-    return '$command n’a pas été envoyé à $device. La localisation n’y est pas réglée sur « Toujours autoriser ». Ouvrez OSRA Kids sur $device et autorisez-la pour que la localisation et les alertes de lieu fonctionnent.';
+    return '$command n’a pas été envoyé à $device. La localisation n’y est pas réglée sur « Toujours autoriser ». Ouvrez OSRA Kids sur $device et autorisez-la pour que la localisation et les alertes de lieu fonctionnent.';
   }
 
   @override
   String commandRefusedLocationPermission(String command, String device) {
-    return '$command n’a pas été envoyé à $device : l’appareil n’a pas d’autorisation de localisation. Demandez à votre enfant d’ouvrir OSRA Kids et d’accorder l’accès à la localisation.';
+    return '$command n’a pas été envoyé à $device : l’appareil n’a pas d’autorisation de localisation. Demandez à votre enfant d’ouvrir OSRA Kids et d’accorder l’accès à la localisation.';
   }
 
   @override
@@ -749,7 +749,7 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get commandRefusedLockScreenIos =>
-      'Ouvrez OSRA Kids sur l’iPhone de votre enfant et autorisez l’accès à « Temps d’écran ».';
+      'Ouvrez OSRA Kids sur l’iPhone de votre enfant et autorisez l’accès à « Temps d’écran ».';
 
   @override
   String get commandRefusedLockScreenUnknownDevice =>
@@ -757,7 +757,7 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get commandRefusedWebFilter =>
-      'Le filtre Web n’est pas configuré sur l’appareil de votre enfant ; l’accès à Internet n’a donc pas été suspendu.';
+      'Le filtre Web n’est pas configuré sur l’appareil de votre enfant ; l’accès à Internet n’a donc pas été suspendu.';
 
   @override
   String get commandRefusedWebFilterStart =>
@@ -769,7 +769,7 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String commandRefusedNotSupported(String command, String device) {
-    return '$command n’est pas disponible sur $device : cet appareil ou cette version de l’application ne le prend pas en charge ; rien n’a donc été envoyé.';
+    return '$command n’est pas disponible sur $device : cet appareil ou cette version de l’application ne le prend pas en charge ; rien n’a donc été envoyé.';
   }
 
   @override
@@ -849,11 +849,11 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get readErrorConsentMissing =>
-      'Cette modification n’a pas été enregistrée : cet enfant n’a pas de consentement actif, donc la surveillance est suspendue. Ouvrez le consentement parental sur la page de l’enfant pour voir pourquoi.';
+      'Cette modification n’a pas été enregistrée : cet enfant n’a pas de consentement actif, donc la surveillance est suspendue. Ouvrez le consentement parental sur la page de l’enfant pour voir pourquoi.';
 
   @override
   String get readErrorConsentRegion =>
-      'Cette modification n’a pas été enregistrée : le consentement de cet enfant a été donné pour une région différente de celle de votre famille. Ouvrez Consentement parental sur la page de l’enfant pour plus de détails.';
+      'Cette modification n’a pas été enregistrée : le consentement de cet enfant a été donné pour une région différente de celle de votre famille. Ouvrez Consentement parental sur la page de l’enfant pour plus de détails.';
 
   @override
   String addChildConsentRegion(String region) {
@@ -876,7 +876,7 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get editBirthDateNote =>
-      'Les règles d’âge d’OSRA utilisent cette date : la modifier peut activer ou désactiver des fonctions. OSRA garde une trace de la modification.';
+      'Les règles d’âge d’OSRA utilisent cette date : la modifier peut activer ou désactiver des fonctions. OSRA garde une trace de la modification.';
 
   @override
   String editBirthDateLocked(String email) {
@@ -885,10 +885,10 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get editBirthDateWouldEnd =>
-      'Cette date mettrait fin à OSRA pour cet enfant ; elle n’a donc pas été enregistrée. Vérifiez la date. Seul le propriétaire de la famille peut la confirmer.';
+      'Cette date mettrait fin à OSRA pour cet enfant ; elle n’a donc pas été enregistrée. Vérifiez la date. Seul le propriétaire de la famille peut la confirmer.';
 
   @override
-  String get endOsraTitle => 'Cette date est-elle correcte ?';
+  String get endOsraTitle => 'Cette date est-elle correcte ?';
 
   @override
   String endOsraBody(String date, String child) {
@@ -896,7 +896,7 @@ class AppLocalizationsFr extends AppLocalizations {
   }
 
   @override
-  String get endOsraZoneTitle => 'Ce fuseau horaire est-il correct ?';
+  String get endOsraZoneTitle => 'Ce fuseau horaire est-il correct ?';
 
   @override
   String endOsraZoneBody(String zone, String children) {
@@ -934,7 +934,7 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String alertBodyTimeZoneCheckOwner(String zone, String child) {
-    return 'Avec le fuseau horaire $zone, OSRA s’est arrêté pour $child. Ce fuseau horaire est-il correct ? Ouvrez l’application OSRA pour répondre.';
+    return 'Avec le fuseau horaire $zone, OSRA s’est arrêté pour $child. Ce fuseau horaire est-il correct ? Ouvrez l’application OSRA pour répondre.';
   }
 
   @override
@@ -1050,7 +1050,7 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get familyTokenExplanation =>
-      '(version de test : partagez ce jeton — le parent invité s’inscrit, puis envoie une requête POST d’acceptation avec ce jeton)';
+      '(version de test : partagez ce jeton — le parent invité s’inscrit, puis envoie une requête POST d’acceptation avec ce jeton)';
 
   @override
   String get familySendInvite => 'Envoyer une invitation';
@@ -1081,7 +1081,7 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String familyMapLastUpdate(String time) {
-    return 'Dernière mise à jour : $time';
+    return 'Dernière mise à jour : $time';
   }
 
   @override
@@ -1089,7 +1089,7 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String familyMapBattery(int pct) {
-    return 'Batterie : $pct %';
+    return 'Batterie : $pct %';
   }
 
   @override
@@ -1120,7 +1120,7 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String familyMapGeofenceAdded(String name) {
-    return 'Lieu « $name » ajouté';
+    return 'Lieu « $name » ajouté';
   }
 
   @override
@@ -1131,7 +1131,7 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String familyMapRadius(int meters) {
-    return 'Rayon : $meters m';
+    return 'Rayon : $meters m';
   }
 
   @override
@@ -1154,7 +1154,7 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String ageRating(String rating) {
-    return 'Classification par âge : $rating';
+    return 'Classification par âge : $rating';
   }
 
   @override
@@ -1306,17 +1306,17 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String categoryLabel(String category) {
-    return 'Catégorie: $category';
+    return 'Catégorie : $category';
   }
 
   @override
   String severityLabel(String severity) {
-    return 'Gravité : $severity';
+    return 'Gravité : $severity';
   }
 
   @override
   String timeLabel(String time) {
-    return 'Heure: $time';
+    return 'Heure : $time';
   }
 
   @override
@@ -1391,12 +1391,12 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String dailyLimit(int minutes) {
-    return 'Limite quotidienne : $minutes min';
+    return 'Limite quotidienne : $minutes min';
   }
 
   @override
   String weekendLimit(int minutes) {
-    return 'Limite du week-end: $minutes min';
+    return 'Limite du week-end : $minutes min';
   }
 
   @override
@@ -1446,7 +1446,7 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get disablingRecommended =>
-      'La désactivation des catégories recommandées réduit la protection. Continuer?';
+      'La désactivation des catégories recommandées réduit la protection. Continuer ?';
 
   @override
   String get blockedCategories => 'Catégories bloquées';
@@ -1515,7 +1515,7 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get youtubeRestrictedDesc =>
-      'Masque la plupart des vidéos pour adultes. Le filtre de YouTube en laisse passer certaines : pour plus de sécurité, bloquez YouTube ou fixez une limite d’utilisation dans Applications.';
+      'Masque la plupart des vidéos pour adultes. Le filtre de YouTube en laisse passer certaines : pour plus de sécurité, bloquez YouTube ou fixez une limite d’utilisation dans Applications.';
 
   @override
   String get strict => 'Strict';
@@ -1538,7 +1538,7 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get bedtimeBlocksPayments =>
-      'L’heure du coucher bloque aussi les applications de paiement comme Samsung Pay ou Google Wallet. Si votre famille en a besoin la nuit, ajoutez-la à « Toujours autorisé » ci-dessous.';
+      'L’heure du coucher bloque aussi les applications de paiement comme Samsung Pay ou Google Wallet. Si votre famille en a besoin la nuit, ajoutez-la à « Toujours autorisé » ci-dessous.';
 
   @override
   String get noAlwaysAllowedApps =>
@@ -1586,7 +1586,7 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get appInfoOffOlderList =>
-      'Les applications affichées ici proviennent du dernier envoi de la liste ; elle n’est peut-être plus à jour.';
+      'Les applications affichées ici proviennent du dernier envoi de la liste ; elle n’est peut-être plus à jour.';
 
   @override
   String get appPickerIosEmptyTitle => 'Aucune app choisie pour le moment';
@@ -1703,7 +1703,7 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String chartLegendRow(String app, int minutes) {
-    return '$app: $minutes min';
+    return '$app : $minutes min';
   }
 
   @override
@@ -1836,7 +1836,7 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String fewerDaysReturned(int returned, int requested) {
-    return 'Seuls $returned des $requested jours demandés ont été reçus ; ils sont affichés tels quels.';
+    return 'Seuls $returned des $requested jours demandés ont été reçus ; ils sont affichés tels quels.';
   }
 
   @override
@@ -1890,7 +1890,7 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String dayTooltip(String date, int minutes) {
-    return '$date: $minutes min';
+    return '$date : $minutes min';
   }
 
   @override
@@ -1939,7 +1939,7 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get pairCodeError =>
-      'Le serveur n’a pas renvoyé de code d’association utilisable. Essayez « Régénérer ».';
+      'Le serveur n’a pas renvoyé de code d’association utilisable. Essayez « Régénérer ».';
 
   @override
   String get pairCreateError =>
@@ -1988,7 +1988,7 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get appearanceDesc =>
-      '« Système » suit le réglage de cet appareil. « Clair » ou « Sombre » le remplace uniquement pour OSRA.';
+      '« Système » suit le réglage de cet appareil. « Clair » ou « Sombre » le remplace uniquement pour OSRA.';
 
   @override
   String followingDevice(String mode) {
@@ -2006,7 +2006,7 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get languageDesc =>
-      '« Système » suit le réglage de cet appareil. Choisissez une langue pour la changer uniquement dans OSRA.';
+      '« Système » suit le réglage de cet appareil. Choisissez une langue pour la changer uniquement dans OSRA.';
 
   @override
   String followingLanguage(String language) {
@@ -2058,7 +2058,7 @@ class AppLocalizationsFr extends AppLocalizations {
   String get concerns => 'Préoccupations';
 
   @override
-  String get flagVoteQuestion => 'OSRA a-t-il eu raison de signaler cela ?';
+  String get flagVoteQuestion => 'OSRA a-t-il eu raison de signaler cela ?';
 
   @override
   String get flagVoteConcerning => 'Préoccupant';
@@ -2103,7 +2103,7 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String flagVoteBy(String name, String vote) {
-    return '$name: $vote';
+    return '$name : $vote';
   }
 
   @override
@@ -2202,7 +2202,7 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String alertChildLabel(String name) {
-    return 'Enfant: $name';
+    return 'Enfant : $name';
   }
 
   @override
@@ -2247,7 +2247,7 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get deliveryExplanation =>
-      'Une commande n’est confirmée que lorsque l’appareil enfant envoie une confirmation. « Transmis » signifie que l’appareil l’a récupérée, mais n’a pas encore confirmé son exécution.';
+      'Une commande n’est confirmée que lorsque l’appareil enfant envoie une confirmation. « Transmis » signifie que l’appareil l’a récupérée, mais n’a pas encore confirmé son exécution.';
 
   @override
   String get couldNotLoadCommandHistory =>
@@ -2317,7 +2317,7 @@ class AppLocalizationsFr extends AppLocalizations {
       'Votre session s’est terminée lorsque la vérification en deux étapes a été activée. Connectez-vous à nouveau avec votre nouvel authentificateur.';
 
   @override
-  String get forgotPasswordLink => 'Mot de passe oublié?';
+  String get forgotPasswordLink => 'Mot de passe oublié ?';
 
   @override
   String get forgotPasswordTitle => 'Réinitialiser votre mot de passe';
@@ -2391,7 +2391,7 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get mfaEnrollManual =>
-      'Impossible de scanner ? Entrez cette clé dans l’application :';
+      'Impossible de scanner ? Entrez cette clé dans l’application :';
 
   @override
   String get mfaSecretCopied => 'Clé copiée';
@@ -2467,7 +2467,7 @@ class AppLocalizationsFr extends AppLocalizations {
   String get mfaCodesConfirm => 'J’ai gardé ces codes';
 
   @override
-  String get mfaCodesLeaveTitle => 'Quitter sans enregistrer ?';
+  String get mfaCodesLeaveTitle => 'Quitter sans enregistrer ?';
 
   @override
   String get mfaCodesLeaveBody =>
@@ -2490,7 +2490,7 @@ class AppLocalizationsFr extends AppLocalizations {
   }
 
   @override
-  String get mfaRecoveryLink => 'Vous avez perdu votre authentificateur ?';
+  String get mfaRecoveryLink => 'Vous avez perdu votre authentificateur ?';
 
   @override
   String get mfaRecoveryTitle => 'Récupérer votre compte';
@@ -2587,7 +2587,7 @@ class AppLocalizationsFr extends AppLocalizations {
       'Impossible d’ajouter votre enfant. Vérifiez votre connexion et réessayez.';
 
   @override
-  String get onboardingLeaveTitle => 'Revenir à l’écran de connexion ?';
+  String get onboardingLeaveTitle => 'Revenir à l’écran de connexion ?';
 
   @override
   String get onboardingLeaveBody =>
@@ -2872,7 +2872,7 @@ class AppLocalizationsFr extends AppLocalizations {
       'Le retrait du consentement arrête la surveillance. Il ne supprime pas les données qui ont déjà été collectées.';
 
   @override
-  String get consentRevokeTitle => 'Retirer le consentement ?';
+  String get consentRevokeTitle => 'Retirer le consentement ?';
 
   @override
   String consentRevokeWarning(String childName) {
@@ -2884,7 +2884,7 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get consentRevokeStopsCollection =>
-      'La collecte de nouvelles données s’arrête : localisation, activité dans les apps et sur le web, et analyse des conversations.';
+      'La collecte de nouvelles données s’arrête : localisation, activité dans les apps et sur le web, et analyse des conversations.';
 
   @override
   String get consentRevokeStopsAlerts =>
@@ -3005,7 +3005,7 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String searchSafetyVaultTitle(String query) {
-    return 'Recherche : \"$query\"';
+    return 'Recherche : \"$query\"';
   }
 
   @override
@@ -3053,7 +3053,7 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get digestPrefsConfirmationLimited =>
-      'Pas encore envoyé : trop de confirmations sont en attente. Réessayez demain.';
+      'Pas encore envoyé : trop de confirmations sont en attente. Réessayez demain.';
 
   @override
   String get digestPrefsTimezoneTitle =>
@@ -3093,7 +3093,7 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String digestPrefsTimezoneSet(String zone) {
-    return 'Fuseau horaire du récapitulatif : $zone';
+    return 'Fuseau horaire du récapitulatif : $zone';
   }
 
   @override
@@ -3121,7 +3121,7 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get mfaResetIntro =>
-      'Utilisez cette option uniquement si vous avez perdu votre authentificateur et tous vos codes de récupération. Vous aurez besoin du mot de passe de votre compte, de l’accès à l’adresse e-mail associée, ainsi que de l’un des éléments suivants : un code affiché sur le téléphone de votre enfant, ou l’approbation d’un autre propriétaire ou co-parent depuis son application. Un délai d’attente de 72 heures s’applique ensuite avant la réinitialisation de la vérification en deux étapes.';
+      'Utilisez cette option uniquement si vous avez perdu votre authentificateur et tous vos codes de récupération. Vous aurez besoin du mot de passe de votre compte, de l’accès à l’adresse e-mail associée, ainsi que de l’un des éléments suivants : un code affiché sur le téléphone de votre enfant, ou l’approbation d’un autre propriétaire ou co-parent depuis son application. Un délai d’attente de 72 heures s’applique ensuite avant la réinitialisation de la vérification en deux étapes.';
 
   @override
   String get mfaResetSubmit => 'Demander une réinitialisation';
@@ -3140,7 +3140,7 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get mfaResetNoWitness =>
-      'Ce compte n’a pas de témoin familial : aucun appareil enfant associé et aucun autre propriétaire ou co-parent. Sans témoin familial, la vérification en deux étapes ne peut pas être réinitialisée. Si le téléphone de l’enfant n’est plus associé, vous pouvez créer un nouveau compte avec une autre adresse e-mail.';
+      'Ce compte n’a pas de témoin familial : aucun appareil enfant associé et aucun autre propriétaire ou co-parent. Sans témoin familial, la vérification en deux étapes ne peut pas être réinitialisée. Si le téléphone de l’enfant n’est plus associé, vous pouvez créer un nouveau compte avec une autre adresse e-mail.';
 
   @override
   String get mfaResetAlreadyPending =>
@@ -3155,15 +3155,15 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get mfaResetEntry =>
-      'Plus aucun code de récupération ? Demander une réinitialisation';
+      'Plus aucun code de récupération ? Demander une réinitialisation';
 
   @override
   String get mfaResetSettingsEntry =>
-      'Vous avez perdu votre authentificateur et vos codes de récupération ?';
+      'Vous avez perdu votre authentificateur et vos codes de récupération ?';
 
   @override
   String get mfaResetSetupNote =>
-      'Si vous perdez votre méthode de connexion et tous ces codes, vous ne pourrez retrouver l’accès qu’avec l’aide de votre famille : un code sur le téléphone associé d’un enfant, ou l’approbation d’un autre propriétaire ou co-parent.';
+      'Si vous perdez votre méthode de connexion et tous ces codes, vous ne pourrez retrouver l’accès qu’avec l’aide de votre famille : un code sur le téléphone associé d’un enfant, ou l’approbation d’un autre propriétaire ou co-parent.';
 
   @override
   String get mfaResetWaitingTitle => 'Réinitialisation en cours';
@@ -3182,7 +3182,7 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String mfaResetMailboxLinkGrace(String time) {
-    return 'Le lien a expiré à $time. Si vous l’avez ouvert avant, entrez le code maintenant: il fonctionne pendant 10 minutes après l’ouverture du lien.';
+    return 'Le lien a expiré à $time. Si vous l’avez ouvert avant, entrez le code maintenant : il fonctionne pendant 10 minutes après l’ouverture du lien.';
   }
 
   @override
@@ -3305,12 +3305,12 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String mfaResetWitnessAttemptsLeft(int count) {
-    return 'Ce code n’a pas été accepté. Tentatives restantes: $count.';
+    return 'Ce code n’a pas été accepté. Tentatives restantes : $count.';
   }
 
   @override
   String get mfaResetWitnessTooMany =>
-      'Trop de codes erronés. Cette demande est terminée ; recommencez depuis le début.';
+      'Trop de codes erronés. Cette demande est terminée ; recommencez depuis le début.';
 
   @override
   String get mfaResetApproveTitle =>
@@ -3327,7 +3327,7 @@ class AppLocalizationsFr extends AppLocalizations {
   String get mfaResetDeclineAction => 'Refuser';
 
   @override
-  String get mfaResetDeclineTitle => 'Refuser cette demande ?';
+  String get mfaResetDeclineTitle => 'Refuser cette demande ?';
 
   @override
   String get mfaResetDeclineBody =>
@@ -3361,7 +3361,7 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get mfaResetApproveAlready =>
-      'Cette demande a déjà son témoin. Le délai de 72 heures est en cours ; vous pouvez encore la refuser pour l’annuler.';
+      'Cette demande a déjà son témoin. Le délai de 72 heures est en cours ; vous pouvez encore la refuser pour l’annuler.';
 
   @override
   String get mfaResetRoleOwner => 'propriétaire';
@@ -3394,7 +3394,7 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String mfaResetPendingAlreadyWaiting(String role) {
-    return '$role : la personne de confiance a confirmé. Le délai de 72 heures est en cours.';
+    return '$role : la personne de confiance a confirmé. Le délai de 72 heures est en cours.';
   }
 
   @override
@@ -3440,7 +3440,7 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get mfaResetTerminalCompleted =>
-      'Cette réinitialisation est terminée. Connectez-vous avec votre nouvel authentificateur ; si vous ne l’avez pas encore configuré, faites-le d’abord.';
+      'Cette réinitialisation est terminée. Connectez-vous avec votre nouvel authentificateur ; si vous ne l’avez pas encore configuré, faites-le d’abord.';
 
   @override
   String get mfaResetTerminalNotFound =>
@@ -3456,7 +3456,7 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get mfaResetStageWitnessBodyResumed =>
-      'Si un code à 8 chiffres s’affiche sur le téléphone de votre enfant, saisissez-le ci-dessous. Si un autre propriétaire ou coparent approuve à la place, il doit le faire depuis son application ; cette demande avancera alors automatiquement.';
+      'Si un code à 8 chiffres s’affiche sur le téléphone de votre enfant, saisissez-le ci-dessous. Si un autre propriétaire ou coparent approuve à la place, il doit le faire depuis son application ; cette demande avancera alors automatiquement.';
 
   @override
   String get digestPrefsSendHourLabel => 'Heure d’envoi';
@@ -3490,7 +3490,7 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get blockedSiteNamesNotCollected =>
-      'Les noms des sites ne sont pas encore collectés ; seul le blocage est donc affiché.';
+      'Les noms des sites ne sont pas encore collectés ; seul le blocage est donc affiché.';
 
   @override
   String get blockedSiteNameDeleted =>
@@ -3538,7 +3538,7 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get alertCallBypassNote =>
-      'L’application d’appel a été bloquée, mais l’appel s’est poursuivi sous l’écran de blocage. OSRA ne peut pas mettre fin à l’appel d’une autre application ; l’écran reste donc bloqué jusqu’à la fin de l’appel.';
+      'L’application d’appel a été bloquée, mais l’appel s’est poursuivi sous l’écran de blocage. OSRA ne peut pas mettre fin à l’appel d’une autre application ; l’écran reste donc bloqué jusqu’à la fin de l’appel.';
 
   @override
   String get alertTitleDataCleared =>
@@ -3583,8 +3583,8 @@ class AppLocalizationsFr extends AppLocalizations {
     String _temp0 = intl.Intl.pluralLogic(
       n,
       locale: localeName,
-      other: 'Dernière position : $coords, il y a $n min',
-      one: 'Dernière position : $coords, il y a 1 min',
+      other: 'Dernière position : $coords, il y a $n min',
+      one: 'Dernière position : $coords, il y a 1 min',
     );
     return '$_temp0';
   }
@@ -3594,8 +3594,8 @@ class AppLocalizationsFr extends AppLocalizations {
     String _temp0 = intl.Intl.pluralLogic(
       n,
       locale: localeName,
-      other: 'Dernière position : $coords, il y a plus de $n heures',
-      one: 'Dernière position : $coords, il y a plus d’une heure',
+      other: 'Dernière position : $coords, il y a plus de $n heures',
+      one: 'Dernière position : $coords, il y a plus d’une heure',
     );
     return '$_temp0';
   }
@@ -3656,7 +3656,7 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String alertSosWhereNoTime(String coords) {
-    return 'Dernière position : $coords. L’heure de cette position est inconnue.';
+    return 'Dernière position : $coords. L’heure de cette position est inconnue.';
   }
 
   @override
@@ -3766,12 +3766,12 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String phoneSetupReported(Object age) {
-    return 'Mis à jour : $age';
+    return 'Mis à jour : $age';
   }
 
   @override
   String phoneSetupStale(Object age) {
-    return 'Dernière mise à jour : $age. Le téléphone n’a peut-être pas encore pris en compte les changements.';
+    return 'Dernière mise à jour : $age. Le téléphone n’a peut-être pas encore pris en compte les changements.';
   }
 
   @override
@@ -3783,7 +3783,7 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String phoneSetupOtherSpaces(Object count) {
-    return 'Autres espaces disponibles sur ce téléphone : $count';
+    return 'Autres espaces disponibles sur ce téléphone : $count';
   }
 
   @override
@@ -3855,7 +3855,7 @@ class AppLocalizationsFr extends AppLocalizations {
   String get grantPrivateDns => 'DNS privé';
 
   @override
-  String get grantBattery => 'Batterie : sans restriction';
+  String get grantBattery => 'Batterie : sans restriction';
 
   @override
   String get grantUsbDebugging => 'Débogage USB désactivé';
@@ -3877,7 +3877,7 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get phoneSetupRulesNotActive =>
-      'Vos dernières règles ne sont pas encore actives sur cet iPhone. Ouvrez OSRA Kids sur l’appareil pendant qu’il est connecté à Internet : l’app réessaiera.';
+      'Vos dernières règles ne sont pas encore actives sur cet iPhone. Ouvrez OSRA Kids sur l’appareil pendant qu’il est connecté à Internet : l’app réessaiera.';
 
   @override
   String get grantNotificationListener => 'Accès aux notifications';
@@ -3932,7 +3932,7 @@ class AppLocalizationsFr extends AppLocalizations {
       'Impossible d’enregistrer la modification. Réessayez.';
 
   @override
-  String get setupMonitoringTitle => 'Quelles apps OSRA doit-il surveiller ?';
+  String get setupMonitoringTitle => 'Quelles apps OSRA doit-il surveiller ?';
 
   @override
   String get setupMonitoringAppBarTitle => 'Applications sociales';
@@ -3994,7 +3994,7 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String commandRefusedRingAlarmPermission(String device) {
-    return '$device n’a pas sonné : la sonnerie est désactivée sur cet appareil. Demandez à votre enfant d’y ouvrir OSRA Kids et d’activer la sonnerie dans Réglages.';
+    return '$device n’a pas sonné : la sonnerie est désactivée sur cet appareil. Demandez à votre enfant d’y ouvrir OSRA Kids et d’activer la sonnerie dans Réglages.';
   }
 
   @override
@@ -4061,7 +4061,7 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get authMfaReenrollRequired =>
-      'Votre vérification en deux étapes a été réinitialisée, mais le nouvel authentificateur n’est pas encore configuré. Touchez « Vous avez perdu votre authentificateur ? » et demandez à nouveau une réinitialisation.';
+      'Votre vérification en deux étapes a été réinitialisée, mais le nouvel authentificateur n’est pas encore configuré. Touchez « Vous avez perdu votre authentificateur ? » et demandez à nouveau une réinitialisation.';
 
   @override
   String get familyInviteFailed =>
@@ -4300,7 +4300,7 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String screenTimeShownOnIphone(String child) {
-    return 'Temps d’écran : affiché sur l’iPhone de $child';
+    return 'Temps d’écran : affiché sur l’iPhone de $child';
   }
 
   @override
@@ -4348,7 +4348,7 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String socialSearchedRow(String query) {
-    return 'Recherche : « $query »';
+    return 'Recherche : « $query »';
   }
 
   @override
@@ -4417,7 +4417,7 @@ class AppLocalizationsFr extends AppLocalizations {
       other: '$count étapes restantes',
       one: '1 étape restante',
     );
-    return 'Configuration de ce téléphone : $_temp0';
+    return 'Configuration de ce téléphone : $_temp0';
   }
 
   @override
@@ -4431,7 +4431,7 @@ class AppLocalizationsFr extends AppLocalizations {
       other: '$count étapes restantes',
       one: '1 étape restante',
     );
-    return 'Configuration du téléphone de $childName : $_temp0';
+    return 'Configuration du téléphone de $childName : $_temp0';
   }
 
   @override
@@ -4493,7 +4493,7 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String accessRequestBody(String child) {
-    return '$child a appuyé sur « Demander l’accès » sur l’écran de blocage.';
+    return '$child a appuyé sur « Demander l’accès » sur l’écran de blocage.';
   }
 
   @override
@@ -4697,7 +4697,7 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String timeRequestDecidedAt(String time) {
-    return 'Décidé : $time';
+    return 'Décidé : $time';
   }
 
   @override
@@ -4716,7 +4716,7 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get p15CanBeWrong =>
-      'Problème possible : les contrôles automatiques peuvent être erronés.';
+      'Problème possible : les contrôles automatiques peuvent être erronés.';
 
   @override
   String get p15PreviewLoadFailed =>
@@ -4981,22 +4981,22 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String homeRecordedOfLimit(String used, String limit) {
-    return 'Enregistré : $used · Limite : $limit';
+    return 'Enregistré : $used · Limite : $limit';
   }
 
   @override
   String homeRecordedOnly(Object used) {
-    return 'Enregistré : $used';
+    return 'Enregistré : $used';
   }
 
   @override
   String homeLimitOnly(Object limit) {
-    return 'Limite : $limit';
+    return 'Limite : $limit';
   }
 
   @override
   String homeRecordedNoLimit(Object used) {
-    return 'Enregistré : $used · Pas de limite aujourd’hui';
+    return 'Enregistré : $used · Pas de limite aujourd’hui';
   }
 
   @override
@@ -5266,12 +5266,12 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String insightsRingRecordedOnly(String used) {
-    return 'Enregistré : $used';
+    return 'Enregistré : $used';
   }
 
   @override
   String insightsRingLimitOnly(String limit) {
-    return 'Limite : $limit';
+    return 'Limite : $limit';
   }
 
   @override
@@ -5290,7 +5290,7 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String insightsBreakdownHeaderA11y(String basis, String total) {
-    return '$basis : $total';
+    return '$basis : $total';
   }
 
   @override
@@ -5308,7 +5308,7 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String insightsTrendDayPointA11y(String date, String amount) {
-    return '$date, temps enregistré : $amount';
+    return '$date, temps enregistré : $amount';
   }
 
   @override
@@ -5522,14 +5522,14 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get smsLoginCantGetCode =>
-      'Vous ne recevez pas le code ? Utilisez un code de récupération';
+      'Vous ne recevez pas le code ? Utilisez un code de récupération';
 
   @override
   String get smsLoginStartOver => 'Recommencer';
 
   @override
   String get securitySignedOutNotice =>
-      'Vos paramètres de connexion ont changé ; vous avez donc été déconnecté sur tous vos appareils. Veuillez vous reconnecter.';
+      'Vos paramètres de connexion ont changé ; vous avez donc été déconnecté sur tous vos appareils. Veuillez vous reconnecter.';
 
   @override
   String phoneErrInvalidNumber(String example) {
@@ -5632,7 +5632,7 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String deleteChildTitle(String child) {
-    return 'Supprimer $child ?';
+    return 'Supprimer $child ?';
   }
 
   @override
@@ -5773,7 +5773,7 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String screenTimeTodayBadge(String day, String limitName, String duration) {
-    return 'Aujourd’hui ($day) : limite « $limitName », $duration';
+    return 'Aujourd’hui ($day) : limite « $limitName », $duration';
   }
 
   @override
@@ -5783,7 +5783,7 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String screenTimeNotTodayNote(String days, String otherLimit) {
-    return 'Cette limite s’applique ($days). Aujourd’hui, c’est la limite « $otherLimit » qui s’applique.';
+    return 'Cette limite s’applique ($days). Aujourd’hui, c’est la limite « $otherLimit » qui s’applique.';
   }
 
   @override
@@ -5883,7 +5883,7 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get notifyLevelQuietHint =>
-      'Aucun son ; toujours dans vos notifications';
+      'Aucun son ; toujours dans vos notifications';
 
   @override
   String get notifyLevelAppOnlyHint =>
@@ -5895,7 +5895,7 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String notifyLevelsOffConfirmTitle(String category) {
-    return 'Désactiver les notifications pour $category ?';
+    return 'Désactiver les notifications pour $category ?';
   }
 
   @override
@@ -5917,7 +5917,7 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String notifyLevelsQuietConfirmTitle(String category) {
-    return 'Rendre $category silencieux ?';
+    return 'Rendre $category silencieux ?';
   }
 
   @override
@@ -6065,7 +6065,7 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get alertOnlyInEnglish =>
-      'Cette alerte n’est pas encore disponible dans votre langue ; elle s’affiche donc en anglais. Une mise à jour de l’application OSRA pourrait changer cela.';
+      'Cette alerte n’est pas encore disponible dans votre langue ; elle s’affiche donc en anglais. Une mise à jour de l’application OSRA pourrait changer cela.';
 
   @override
   String alertBodyDeviceSilent(String model, int minutes) {
@@ -6117,7 +6117,7 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get phoneWhatsAppFallback =>
-      'Vous ne le recevez pas ? Réessayez plus tard.';
+      'Vous ne le recevez pas ? Réessayez plus tard.';
 
   @override
   String get whatsappLoginTitle => 'Saisissez le code reçu sur WhatsApp';
@@ -6210,7 +6210,7 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String alertBodyUpdateNotificationsBlockedVersioned(String build) {
-    return 'Les notifications d’OSRA Kids sont désactivées sur ce téléphone : la version $build est donc en attente. Ouvrez OSRA Kids sur cet appareil et appuyez sur « Continuer l’installation ».';
+    return 'Les notifications d’OSRA Kids sont désactivées sur ce téléphone : la version $build est donc en attente. Ouvrez OSRA Kids sur cet appareil et appuyez sur « Continuer l’installation ».';
   }
 
   @override
@@ -6222,7 +6222,7 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get playProtectPairingCardBody =>
-      'Google vérifie les applications installées hors du Play Store. OSRA Kids est sûr ; appuyez sur « Installer quand même » lors de l’installation ou des mises à jour.';
+      'Google vérifie les applications installées hors du Play Store. OSRA Kids est sûr ; appuyez sur « Installer quand même » lors de l’installation ou des mises à jour.';
 
   @override
   String playProtectUpdateWaitingTitle(String childName) {
@@ -6231,16 +6231,16 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get playProtectUpdateGuideBody =>
-      'Google vérifie les applications installées hors du Play Store. OSRA Kids est sûr ; appuyez sur « Installer quand même ».';
+      'Google vérifie les applications installées hors du Play Store. OSRA Kids est sûr ; appuyez sur « Installer quand même ».';
 
   @override
   String playProtectCurrentVersion(String version) {
-    return 'Installée : #$version';
+    return 'Installée : #$version';
   }
 
   @override
   String playProtectReadyVersion(String version) {
-    return 'Prête : #$version';
+    return 'Prête : #$version';
   }
 
   @override
@@ -6249,7 +6249,7 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get playProtectStepInstallAnyway =>
-      'Appuyez sur « Installer quand même »';
+      'Appuyez sur « Installer quand même »';
 
   @override
   String get playProtectStepDone => 'La mise à jour se termine automatiquement';
@@ -6339,7 +6339,7 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get stIphoneNotYet =>
-      'Pas encore disponible sur iPhone : le temps utilisé et les limites quotidiennes fonctionnent uniquement sur les téléphones Android.';
+      'Pas encore disponible sur iPhone : le temps utilisé et les limites quotidiennes fonctionnent uniquement sur les téléphones Android.';
 
   @override
   String stLeftToday(String left) {
@@ -6419,12 +6419,12 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String stUsedOf(String used, String limit) {
-    return 'Temps utilisé : $used sur $limit';
+    return 'Temps utilisé : $used sur $limit';
   }
 
   @override
   String stUsedToday(String used) {
-    return 'Temps utilisé aujourd’hui : $used';
+    return 'Temps utilisé aujourd’hui : $used';
   }
 
   @override
@@ -6491,11 +6491,11 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get alertBodyBatteryExemptionLost =>
-      'Ce téléphone ne laisse pas OSRA Kids fonctionner en arrière-plan : la protection peut s’arrêter. Sur le téléphone, ouvrez OSRA Kids et réglez la batterie sur « Aucune restriction ».';
+      'Ce téléphone ne laisse pas OSRA Kids fonctionner en arrière-plan : la protection peut s’arrêter. Sur le téléphone, ouvrez OSRA Kids et réglez la batterie sur « Aucune restriction ».';
 
   @override
   String get alertBodyBatteryExemptionLostSteps =>
-      'OSRA Kids ne peut pas rester actif en arrière-plan sur ce téléphone : la protection peut s’arrêter. Sur le téléphone, ouvrez OSRA Kids, touchez « Terminer la configuration » et saisissez votre code parental. L’app vous montre les étapes.';
+      'OSRA Kids ne peut pas rester actif en arrière-plan sur ce téléphone : la protection peut s’arrêter. Sur le téléphone, ouvrez OSRA Kids, touchez « Terminer la configuration » et saisissez votre code parental. L’app vous montre les étapes.';
 
   @override
   String get alertTitleBatterySettingOpened =>
@@ -6514,7 +6514,7 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String alertBodyPermissionMissing(String childName, String steps) {
-    return 'OSRA a besoin de ceci sur le téléphone de $childName : $steps. Ouvrez OSRA Kids sur ce téléphone pour l’autoriser.';
+    return 'OSRA a besoin de ceci sur le téléphone de $childName : $steps. Ouvrez OSRA Kids sur ce téléphone pour l’autoriser.';
   }
 
   @override
@@ -6523,7 +6523,7 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get alertBodyPhoneBlockedScreen =>
-      'Le téléphone de votre enfant a empêché un écran d’OSRA de s’ouvrir ; OSRA a donc couvert l’écran d’une autre façon. Sur ce téléphone, ouvrez les paramètres d’OSRA Kids et autorisez « Afficher les fenêtres pop-up en cours d’exécution en arrière-plan ».';
+      'Le téléphone de votre enfant a empêché un écran d’OSRA de s’ouvrir ; OSRA a donc couvert l’écran d’une autre façon. Sur ce téléphone, ouvrez les paramètres d’OSRA Kids et autorisez « Afficher les fenêtres pop-up en cours d’exécution en arrière-plan ».';
 
   @override
   String get alertTitleDeviceReplaced => 'Un appareil a été reconnecté';
@@ -6541,7 +6541,7 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get alertBodyComputerLocked =>
-      'Une partie d’OSRA s’est arrêtée sur l’ordinateur alors qu’un verrouillage ou une limite était actif ; OSRA a donc verrouillé l’ordinateur. Cela peut arriver tout seul ou si quelqu’un l’a fermée.';
+      'Une partie d’OSRA s’est arrêtée sur l’ordinateur alors qu’un verrouillage ou une limite était actif ; OSRA a donc verrouillé l’ordinateur. Cela peut arriver tout seul ou si quelqu’un l’a fermée.';
 
   @override
   String get alertTitleRestrictionNotSaved =>
@@ -6648,14 +6648,14 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get helpHoursAeCrisis =>
-      '(ouvert tous les jours 08:00–20:00 ; pendant le ramadan 12:00–00:00)';
+      '(ouvert tous les jours 08:00–20:00 ; pendant le ramadan 12:00–00:00)';
 
   @override
   String get helpHoursSaChildProtection =>
       '(ouvert tous les jours 07:00–23:00)';
 
   @override
-  String get helpHoursSaCrisis => '(ouvert 08:00–20:00 ; samedi 13:00–20:00)';
+  String get helpHoursSaCrisis => '(ouvert 08:00–20:00 ; samedi 13:00–20:00)';
 
   @override
   String get helpHoursQaCrisis => '(ouvert du samedi au jeudi 08:00–18:00)';
@@ -6673,7 +6673,7 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String coachSelfHarmBody(String crisis, String emergency) {
-    return 'Prenez chaque signe au sérieux — évoquer l’automutilation sert rarement « juste à attirer l’attention ». Restez calme, choisissez un moment tranquille et demandez directement : « Est-ce que tu penses à te faire du mal ? » Poser la question ouvertement ne fait pas naître l’idée ; cela montre à votre enfant qu’il peut vous parler. Croyez-le, prenez ses émotions au sérieux et faites appel à un professionnel de santé mentale dès que possible. En cas de crise, $crisis. En cas de danger immédiat, $emergency.';
+    return 'Prenez chaque signe au sérieux — évoquer l’automutilation sert rarement « juste à attirer l’attention ». Restez calme, choisissez un moment tranquille et demandez directement : « Est-ce que tu penses à te faire du mal ? » Poser la question ouvertement ne fait pas naître l’idée ; cela montre à votre enfant qu’il peut vous parler. Croyez-le, prenez ses émotions au sérieux et faites appel à un professionnel de santé mentale dès que possible. En cas de crise, $crisis. En cas de danger immédiat, $emergency.';
   }
 
   @override
@@ -6703,16 +6703,16 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String coachGroomingBody(String childProtection, String emergency) {
-    return 'Les prédateurs en ligne gagnent la confiance peu à peu : compliments, cadeaux, « blagues », puis secrets et passage sur des messageries privées. Votre enfant est victime, jamais coupable — ne lui reprochez pas ce contact. Conservez les preuves : faites des captures d’écran et ne supprimez pas la conversation. Signalez et bloquez le compte ; en cas de menaces ou de demandes à caractère sexuel, $childProtection ou contactez la police. En cas de danger immédiat, $emergency.';
+    return 'Les prédateurs en ligne gagnent la confiance peu à peu : compliments, cadeaux, « blagues », puis secrets et passage sur des messageries privées. Votre enfant est victime, jamais coupable — ne lui reprochez pas ce contact. Conservez les preuves : faites des captures d’écran et ne supprimez pas la conversation. Signalez et bloquez le compte ; en cas de menaces ou de demandes à caractère sexuel, $childProtection ou contactez la police. En cas de danger immédiat, $emergency.';
   }
 
   @override
   String get coachGroomingTip1 =>
-      'Rassurez votre enfant : « Tu n’as rien fait de mal — je suis content que tu m’en parles. »';
+      'Rassurez votre enfant : « Tu n’as rien fait de mal — je suis content que tu m’en parles. »';
 
   @override
   String get coachGroomingTip2 =>
-      'Enregistrez des captures d’écran ; ne supprimez pas les échanges et ne bloquez pas avant d’avoir gardé les preuves.';
+      'Enregistrez des captures d’écran ; ne supprimez pas les échanges et ne bloquez pas avant d’avoir gardé les preuves.';
 
   @override
   String get coachGroomingTip3 =>
@@ -6733,11 +6733,11 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get coachCyberbullyingBody =>
-      'Écoutez d’abord. Confisquer le téléphone en première réaction punit l’enfant et ferme le dialogue — le harcèlement n’est pas sa faute. Laissez-le tout raconter, notez les faits avec les dates et les captures d’écran, puis bloquez et signalez l’auteur ensemble. Si des camarades de classe sont impliqués, contactez l’école ; les menaces répétées doivent être signalées à la plateforme et, si elles sont graves, à la police.';
+      'Écoutez d’abord. Confisquer le téléphone en première réaction punit l’enfant et ferme le dialogue — le harcèlement n’est pas sa faute. Laissez-le tout raconter, notez les faits avec les dates et les captures d’écran, puis bloquez et signalez l’auteur ensemble. Si des camarades de classe sont impliqués, contactez l’école ; les menaces répétées doivent être signalées à la plateforme et, si elles sont graves, à la police.';
 
   @override
   String get coachCyberbullyingTip1 =>
-      'Écoutez sans interrompre ; remerciez-le de vous en avoir parlé.';
+      'Écoutez sans interrompre ; remerciez-le de vous en avoir parlé.';
 
   @override
   String get coachCyberbullyingTip2 =>
@@ -6745,7 +6745,7 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get coachCyberbullyingTip3 =>
-      'Documentez tout : captures d’écran, dates, noms d’utilisateur.';
+      'Documentez tout : captures d’écran, dates, noms d’utilisateur.';
 
   @override
   String get coachCyberbullyingTip4 =>
@@ -6761,11 +6761,11 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get coachCyberbullyingOutboundBody =>
-      'Commencez par poser des questions, pas par accuser. Hors contexte, un message peut paraître pire qu’il ne l’est : une blague entre amis, une réaction après avoir été blessé, ou une vraie méchanceté. Lisez la conversation ensemble et laissez votre enfant expliquer ce qui s’est passé avant. Si les mots visaient à blesser, dites clairement que ce n’est pas acceptable, aidez-le à comprendre ce que l’autre a pu ressentir et convenez comment réparer : s’excuser, supprimer le message ou prendre du recul par rapport au groupe. Retirer le téléphone en premier lieu apprend à cacher, pas à être bienveillant.';
+      'Commencez par poser des questions, pas par accuser. Hors contexte, un message peut paraître pire qu’il ne l’est : une blague entre amis, une réaction après avoir été blessé, ou une vraie méchanceté. Lisez la conversation ensemble et laissez votre enfant expliquer ce qui s’est passé avant. Si les mots visaient à blesser, dites clairement que ce n’est pas acceptable, aidez-le à comprendre ce que l’autre a pu ressentir et convenez comment réparer : s’excuser, supprimer le message ou prendre du recul par rapport au groupe. Retirer le téléphone en premier lieu apprend à cacher, pas à être bienveillant.';
 
   @override
   String get coachCyberbullyingOutboundTip1 =>
-      'Choisissez un moment calme et privé ; ne le confrontez pas devant d’autres personnes.';
+      'Choisissez un moment calme et privé ; ne le confrontez pas devant d’autres personnes.';
 
   @override
   String get coachCyberbullyingOutboundTip2 =>
@@ -6773,11 +6773,11 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get coachCyberbullyingOutboundTip3 =>
-      'Nommez le comportement, pas l’enfant : « ce message était blessant », pas « tu es un harceleur ».';
+      'Nommez le comportement, pas l’enfant : « ce message était blessant », pas « tu es un harceleur ».';
 
   @override
   String get coachCyberbullyingOutboundTip4 =>
-      'Aidez-le à réparer : s’excuser, supprimer le message ou quitter le groupe quelque temps.';
+      'Aidez-le à réparer : s’excuser, supprimer le message ou quitter le groupe quelque temps.';
 
   @override
   String get coachCyberbullyingOutboundTip5 =>
@@ -6789,7 +6789,7 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get coachCyberbullyingUnknownBody =>
-      'OSRA n’a pas pu confirmer qui a écrit ce message : ne faites donc pas de supposition. Ouvrez la conversation avec votre enfant et demandez ce qui s’est passé. Si votre enfant l’a reçu, écoutez d’abord et rappelez-lui que ce n’est pas sa faute ; gardez des captures d’écran, puis bloquez et signalez ensemble. Si votre enfant l’a écrit, demandez ce qui y a mené, dites clairement que les mots blessants ne sont pas acceptables et aidez-le à réparer. Dans tous les cas, restez calme : retirer le téléphone en premier lieu ferme le dialogue.';
+      'OSRA n’a pas pu confirmer qui a écrit ce message : ne faites donc pas de supposition. Ouvrez la conversation avec votre enfant et demandez ce qui s’est passé. Si votre enfant l’a reçu, écoutez d’abord et rappelez-lui que ce n’est pas sa faute ; gardez des captures d’écran, puis bloquez et signalez ensemble. Si votre enfant l’a écrit, demandez ce qui y a mené, dites clairement que les mots blessants ne sont pas acceptables et aidez-le à réparer. Dans tous les cas, restez calme : retirer le téléphone en premier lieu ferme le dialogue.';
 
   @override
   String get coachCyberbullyingUnknownTip1 =>
@@ -6797,15 +6797,15 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get coachCyberbullyingUnknownTip2 =>
-      'Posez des questions ouvertes : « Qu’est-ce qui se passait ici ? »';
+      'Posez des questions ouvertes : « Qu’est-ce qui se passait ici ? »';
 
   @override
   String get coachCyberbullyingUnknownTip3 =>
-      'S’il l’a reçu : écoutez, gardez des captures d’écran, puis bloquez et signalez.';
+      'S’il l’a reçu : écoutez, gardez des captures d’écran, puis bloquez et signalez.';
 
   @override
   String get coachCyberbullyingUnknownTip4 =>
-      'S’il l’a envoyé : nommez le comportement, pas l’enfant, et aidez-le à réparer.';
+      'S’il l’a envoyé : nommez le comportement, pas l’enfant, et aidez-le à réparer.';
 
   @override
   String get coachCyberbullyingUnknownTip5 =>
@@ -6817,7 +6817,7 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get coachSexualContentBody =>
-      'Répondez avec sincérité et de façon adaptée à son âge — les enfants qui trouvent des réponses à la maison interrogent moins Internet. Abordez le sujet sous l’angle de la sécurité, pas de la honte : son corps, son intimité et ne jamais envoyer d’images de soi. S’il a reçu quelque chose d’indésirable, restez calme et concentrez-vous sur l’expéditeur et le blocage, pas sur une punition pour l’avoir vu.';
+      'Répondez avec sincérité et de façon adaptée à son âge — les enfants qui trouvent des réponses à la maison interrogent moins Internet. Abordez le sujet sous l’angle de la sécurité, pas de la honte : son corps, son intimité et ne jamais envoyer d’images de soi. S’il a reçu quelque chose d’indésirable, restez calme et concentrez-vous sur l’expéditeur et le blocage, pas sur une punition pour l’avoir vu.';
 
   @override
   String get coachSexualContentTip1 =>
@@ -6841,7 +6841,7 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get coachViolenceBody =>
-      'Restez curieux, pas en colère. Demandez ce qu’il a vu et ce qu’il a ressenti ; regarder des contenus violents de façon répétée ou avec excitation est un signal à comprendre, pas seulement à bloquer. Expliquez la différence entre fiction et mal réel, posez des repères clairs et parlez-en à l’école si des camarades ou des bagarres sont concernés.';
+      'Restez curieux, pas en colère. Demandez ce qu’il a vu et ce qu’il a ressenti ; regarder des contenus violents de façon répétée ou avec excitation est un signal à comprendre, pas seulement à bloquer. Expliquez la différence entre fiction et mal réel, posez des repères clairs et parlez-en à l’école si des camarades ou des bagarres sont concernés.';
 
   @override
   String get coachViolenceTip1 => 'Demandez ce qu’il a vu avant de réagir.';
@@ -6872,7 +6872,7 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get coachHateSpeechTip2 =>
-      'Expliquez l’impact : de vraies personnes sont blessées par ces « blagues ».';
+      'Expliquez l’impact : de vraies personnes sont blessées par ces « blagues ».';
 
   @override
   String get coachHateSpeechTip3 =>
@@ -6888,7 +6888,7 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get coachSocialConcernBody =>
-      'Commencez par la curiosité, pas par l’accusation. Choisissez un moment calme, mentionnez ce qui vous a alerté sans le citer mot pour mot, et posez des questions ouvertes : « Comment connais-tu cette personne ? » Des échanges courts et réguliers fonctionnent mieux qu’une grande confrontation.';
+      'Commencez par la curiosité, pas par l’accusation. Choisissez un moment calme, mentionnez ce qui vous a alerté sans le citer mot pour mot, et posez des questions ouvertes : « Comment connais-tu cette personne ? » Des échanges courts et réguliers fonctionnent mieux qu’une grande confrontation.';
 
   @override
   String get coachSocialConcernTip1 =>
@@ -6912,7 +6912,7 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get coachScreenTimeBody =>
-      'Présentez les limites comme une coopération, pas comme une punition : elles protègent le sommeil, les devoirs et les moments en famille, sans juger les applications que votre enfant aime. Fixez les règles ensemble, notez-les et montrez l’exemple. Lorsque la limite approche, proposez un choix (« devoirs d’abord, puis jeux ? ») plutôt qu’une coupure brutale, et utilisez les minutes bonus comme encouragement, pas comme monnaie d’échange.';
+      'Présentez les limites comme une coopération, pas comme une punition : elles protègent le sommeil, les devoirs et les moments en famille, sans juger les applications que votre enfant aime. Fixez les règles ensemble, notez-les et montrez l’exemple. Lorsque la limite approche, proposez un choix (« devoirs d’abord, puis jeux ? ») plutôt qu’une coupure brutale, et utilisez les minutes bonus comme encouragement, pas comme monnaie d’échange.';
 
   @override
   String get coachScreenTimeTip1 =>
@@ -6920,7 +6920,7 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get coachScreenTimeTip2 =>
-      'Expliquez le pourquoi : sommeil, école, humeur, vie de famille.';
+      'Expliquez le pourquoi : sommeil, école, humeur, vie de famille.';
 
   @override
   String get coachScreenTimeTip3 =>
@@ -6940,7 +6940,7 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get coachGamingChatBody =>
-      'Le jeu vidéo est social — les coéquipiers deviennent vite des « amis », et tous ne sont pas des enfants. Rappelez les mêmes règles que partout en ligne : aucune donnée personnelle, pas de passage sur des messageries privées avec des inconnus et méfiance envers quiconque offre des cadeaux ou des codes de triche. Jouez parfois ensemble ; partager une partie maintient le dialogue ouvert.';
+      'Le jeu vidéo est social — les coéquipiers deviennent vite des « amis », et tous ne sont pas des enfants. Rappelez les mêmes règles que partout en ligne : aucune donnée personnelle, pas de passage sur des messageries privées avec des inconnus et méfiance envers quiconque offre des cadeaux ou des codes de triche. Jouez parfois ensemble ; partager une partie maintient le dialogue ouvert.';
 
   @override
   String get coachGamingChatTip1 =>
@@ -6948,7 +6948,7 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get coachGamingChatTip2 =>
-      'Convenez d’une règle : jamais de vrai nom, d’adresse, d’école ni de photo dans le chat.';
+      'Convenez d’une règle : jamais de vrai nom, d’adresse, d’école ni de photo dans le chat.';
 
   @override
   String get coachGamingChatTip3 =>
@@ -6975,7 +6975,7 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get coachDefaultTip3 =>
-      'Posez des questions ouvertes : que s’est-il passé, comment te sens-tu ?';
+      'Posez des questions ouvertes : que s’est-il passé, comment te sens-tu ?';
 
   @override
   String get coachDefaultTip4 =>
@@ -6983,7 +6983,7 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String languageAlwaysOn(String name) {
-    return 'Langue toujours activée : $name.';
+    return 'Langue toujours activée : $name.';
   }
 
   @override
@@ -7147,11 +7147,11 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get setupMonitoringInAppSearchOnNote =>
-      'Activé pour ce profil. Vous pouvez le modifier à tout moment dans « Suivi social ».';
+      'Activé pour ce profil. Vous pouvez le modifier à tout moment dans « Suivi social ».';
 
   @override
   String get setupMonitoringInAppSearchOffNote =>
-      'Désactivé pour ce profil. Vous pouvez le modifier à tout moment dans « Suivi social ».';
+      'Désactivé pour ce profil. Vous pouvez le modifier à tout moment dans « Suivi social ».';
 
   @override
   String get setupMonitoringInAppSearchLoading =>
@@ -7300,7 +7300,7 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String planPurchaseFailed(String store) {
-    return 'L’opération a échoué. Si un paiement apparaît dans $store, appuyez sur « Restaurer les achats ».';
+    return 'L’opération a échoué. Si un paiement apparaît dans $store, appuyez sur « Restaurer les achats ».';
   }
 
   @override
@@ -7355,7 +7355,7 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String resetPinOpenIphone(String button) {
-    return 'Ouvrez OSRA Kids sur l’iPhone de votre enfant, puis appuyez ici sur « $button ».';
+    return 'Ouvrez OSRA Kids sur l’iPhone de votre enfant, puis appuyez ici sur « $button ».';
   }
 
   @override
@@ -7528,7 +7528,7 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String rulesDaysValue(String days, String value) {
-    return '$days : $value';
+    return '$days : $value';
   }
 
   @override
@@ -7675,7 +7675,7 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String insightsLatest(String item) {
-    return 'Dernière activité : $item';
+    return 'Dernière activité : $item';
   }
 
   @override
@@ -7685,7 +7685,7 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String insightsMostUsed(String app, String time) {
-    return 'La plus utilisée : $app, $time';
+    return 'La plus utilisée : $app, $time';
   }
 
   @override
@@ -7792,24 +7792,24 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String alertBodyAfterRestoreCheckSettings(String from, String to) {
-    return 'Nous avons dû restaurer OSRA à partir d’une sauvegarde. Les modifications effectuées entre $from et $to peuvent manquer. Veuillez vérifier ces éléments une fois :';
+    return 'Nous avons dû restaurer OSRA à partir d’une sauvegarde. Les modifications effectuées entre $from et $to peuvent manquer. Veuillez vérifier ces éléments une fois :';
   }
 
   @override
   String get alertAfterRestoreRules =>
-      'Règles, limites de temps et sites bloqués : tout est-il réglé comme vous l’aviez défini ?';
+      'Règles, limites de temps et sites bloqués : tout est-il réglé comme vous l’aviez défini ?';
 
   @override
   String get alertAfterRestoreNotifications =>
-      'Notifications et vérifications des messages : les bonnes personnes et les bonnes alertes sont-elles activées ?';
+      'Notifications et vérifications des messages : les bonnes personnes et les bonnes alertes sont-elles activées ?';
 
   @override
   String get alertAfterRestoreBirthDates =>
-      'Dates de naissance : sont-elles toujours exactes pour chaque enfant ?';
+      'Dates de naissance : sont-elles toujours exactes pour chaque enfant ?';
 
   @override
   String get alertAfterRestoreDevices =>
-      'Appareils : si vous avez connecté un appareil pendant cette période, connectez-le à nouveau. Ouvrez la page de votre enfant et appuyez sur « Associer un appareil ».';
+      'Appareils : si vous avez connecté un appareil pendant cette période, connectez-le à nouveau. Ouvrez la page de votre enfant et appuyez sur « Associer un appareil ».';
 
   @override
   String alertAfterRestoreTime(String time, String zone) {

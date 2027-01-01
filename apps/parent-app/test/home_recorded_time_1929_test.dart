@@ -579,7 +579,7 @@ void main() {
       await pumpHome(tester,
           locale: const Locale('fr'),
           family: familyPayload(child: childPayload(minutes: 40)));
-      expect(find.text('Enregistré : 40 min · Limite : 1 h'), findsOneWidget);
+      expect(find.text('Enregistré\u00a0: 40 min · Limite\u00a0: 1 h'), findsOneWidget);
       expect(
           find.text(
               'Le temps enregistré peut être incomplet ou changer par la suite.'),
@@ -588,13 +588,13 @@ void main() {
       await pumpHome(tester,
           locale: const Locale('fr'),
           rules: rulesPayload(daily: 1440, weekend: 1440));
-      expect(find.text('Enregistré : 40 min · Pas de limite aujourd’hui'),
+      expect(find.text('Enregistré\u00a0: 40 min · Pas de limite aujourd’hui'),
           findsOneWidget);
 
       await pumpHome(tester,
           locale: const Locale('fr'),
           rulesRoute: (_) => const FakeHttpError(500));
-      expect(find.text('Enregistré : 40 min'), findsOneWidget);
+      expect(find.text('Enregistré\u00a0: 40 min'), findsOneWidget);
       expect(find.text('Limite indisponible pour le moment'), findsOneWidget);
     });
 

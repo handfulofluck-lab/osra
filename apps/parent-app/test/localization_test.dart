@@ -341,6 +341,19 @@ void main() {
       }
     });
 
+    // French puts a space before : ; ? ! » and after «. It must be a no-break space (U+00A0), or the mark can stand
+    // alone at the start of a line. Mutants: a normal space in one text; no space before one of them.
+    test('French punctuation never starts a line', () {
+      final wrong = [
+        for (final MapEntry(:key, :value) in readArb('app_fr.arb').entries)
+          if (!key.startsWith('@') &&
+              value is String &&
+              (RegExp('[^\u00a0][;?!»]|«[^\u00a0]').hasMatch(value) || RegExp(r'[^\u00a0]:(?=\s|$)').hasMatch(value)))
+            key,
+      ];
+      expect(wrong, isEmpty);
+    });
+
     test('placeholders match between English and Arabic', () {
       final en = readArb('app_en.arb');
       final ar = readArb('app_ar.arb');
