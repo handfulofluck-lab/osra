@@ -60,7 +60,7 @@ function familyNameFollows(words: string[], from: number): boolean {
   return false;
 }
 
-/** After a title an article starts the family name, as "Mohd" is an ordinary short form in the Gulf too: "Mohd Al Ahmed". */
+/** An article starts the family name, after a title too, as "Mohd" is an ordinary short form in the Gulf too: "Mohd Al Ahmed". */
 function startsFamilyName(word: string): boolean {
   const beforeHyphen = ARTICLE_WITH_HYPHEN.exec(word)?.[1];
   const start = plain(beforeHyphen ?? word);
@@ -88,7 +88,7 @@ function nameEnd(words: string[], start: number, titles = 0): number {
 const splitName = (name: string | null | undefined) => (name ?? "").trim().split(/\s+/u).filter(Boolean);
 const compareKey = (words: string[]) => words.map(plain).join(" ");
 
-/** The first name; with the next one added when it is also the first name of one of `otherNames`. */
+/** The first name; with the next one added when it is also the first name of one of `otherNames`, unless an article starts the family name there. */
 export function sosChildName(displayName: string | null | undefined, otherNames: readonly string[] = []): string | null {
   const words = splitName(displayName);
   if (words.length === 0) return null;
@@ -98,8 +98,7 @@ export function sosChildName(displayName: string | null | undefined, otherNames:
     const otherWords = splitName(other);
     return otherWords.length > 0 && compareKey(otherWords.slice(0, nameEnd(otherWords, 0))) === key;
   });
-  if (shared && end < words.length && !FATHER_WORDS.has(plain(words[end]))) {
-    while (end < words.length - 1 && JOINING_WORDS.has(plain(words[end]))) end += 1;
+  if (shared && end < words.length && !FATHER_WORDS.has(plain(words[end])) && !startsFamilyName(words[end])) {
     end = nameEnd(words, end);
   }
   return Array.from(words.slice(0, end).join(" ")).slice(0, MAX_NAME_CHARS).join("");
