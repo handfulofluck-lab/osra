@@ -629,6 +629,43 @@ final class SosTests: XCTestCase {
 
     // MARK: - The request and the screen
 
+    /// Mutant: consume a pending SOS while only the signing key is unavailable.
+    func testResumeKeepsTheSameSosUntilItCanBeSigned() async throws {
+        let record = SosRecord(identity: try XCTUnwrap(AgentIdentityStore.load()), deviceModel: "iPhone",
+                               pressedAt: now, fix: nil)
+        SosPendingStore.save([record])
+        AgentIdentityStore.secrets.delete(AgentIdentityStore.Keys.hmacSecret)
+        var attempts = 0
+        var signedKeys: [String] = []
+        var environment = SosEnvironment()
+        environment.now = { self.now }
+        environment.clock = { self.clock }
+        environment.sleep = { seconds in try await self.pass(seconds) }
+        environment.watchConnection = { _ in }
+        environment.sweepBackground = {}
+        environment.scheduleBackground = { _, _ in }
+        environment.cancelBackground = { _ in }
+        environment.beginBackground = { {} }
+        environment.send = { pending in
+            attempts += 1
+            guard let request = pending.request() else { return .retry }
+            XCTAssertNotNil(request.value(forHTTPHeaderField: InternalSigner.signatureHeader))
+            signedKeys.append(pending.dedupeKey)
+            return .delivered
+        }
+        let sos = SosController(environment: environment)
+        sos.resume()
+        await wait("first attempt finished") { attempts > 0 && sos.phase != .sending }
+        XCTAssertEqual(sos.phase, .queued)
+        XCTAssertEqual(SosPendingStore.load().map(\.dedupeKey), [record.dedupeKey])
+        XCTAssertTrue(signedKeys.isEmpty)
+        AgentIdentityStore.secrets.write("test-key", for: AgentIdentityStore.Keys.hmacSecret)
+        sos.resume()
+        await wait("signed on resume") { sos.phase == .delivered }
+        XCTAssertEqual(signedKeys, [record.dedupeKey])
+        XCTAssertTrue(SosPendingStore.load().isEmpty)
+    }
+
     func testTheRequestIsASignedCriticalSosAlert() throws {
         let record = SosRecord(identity: AgentIdentityStore.load()!, deviceModel: "iPhone", pressedAt: now, fix: nil)
         let request = try XCTUnwrap(record.request())
