@@ -135,7 +135,7 @@ class DeviceUnlinker @Inject constructor(
     private val pin: ParentPinStore,
 ) {
 
-    /** True once this has run in this process. */
+    /** True once an unlink ran in this process and was not aborted before any removal step. */
     @Volatile
     var unlinked: Boolean = false
         private set
@@ -151,7 +151,7 @@ class DeviceUnlinker @Inject constructor(
      */
     suspend fun unlink() = running.withLock {
         if (unlinked && settings.deviceId().isNullOrBlank()) return@withLock
-        runUnlinkSteps(
+        val done = runUnlinkSteps(
             steps = buildUnlinkSteps(
                 stopVpn = { FilterVpnService.stop(context) },
                 clearLock = {
@@ -184,6 +184,7 @@ class DeviceUnlinker @Inject constructor(
             isAdminActive = { admin.isAdminActive() },
             onFailure = { step, error -> Log.w("DeviceUnlinker", "unlink step ${step.name} failed: ${error.javaClass.simpleName}") },
         )
+        if (!done && !settings.deviceId().isNullOrBlank()) return@withLock
         unlinked = true
         // Issue #471: the unlink runs on a coroutine, so a status screen that is already on top kept
         // saying "device admin: on / web filter: connected" until the activity was recreated — the

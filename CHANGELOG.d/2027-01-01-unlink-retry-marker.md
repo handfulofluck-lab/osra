@@ -1,1 +1,1 @@
-- Android (osra-security#298): if the retry marker cannot be saved, OSRA Kids keeps the pairing and stops before the first removal step.
+- Android (osra-security#298): if the retry marker cannot be saved, OSRA Kids keeps the pairing and in-memory protection state, stops before the first removal step, and retries without announcing a removal.

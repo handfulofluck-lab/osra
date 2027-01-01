@@ -1,8 +1,13 @@
 package com.familyshield.agent.network
 
 import android.app.Application
+import android.content.BroadcastReceiver
 import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
 import android.content.SharedPreferences
+import android.os.Looper
+import androidx.core.content.ContextCompat
 import com.familyshield.agent.data.AgentSettings
 import com.familyshield.agent.data.RuleRepository
 import com.familyshield.agent.security.DeviceAdminManager
@@ -23,6 +28,7 @@ import org.junit.runner.RunWith
 import org.mockito.Mockito
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 
 /** Remove, pair again, remove: the second removal works too, with no restart of the app in between. */
@@ -35,6 +41,7 @@ class SecondRemovalTest {
     private var cleared = 0
     private var pending = false
     private var adminActive = false
+    private var failPendingWrites = 0
 
     private val pin by lazy {
         val prefs = context.getSharedPreferences("test_secure", Context.MODE_PRIVATE)
@@ -59,7 +66,14 @@ class SecondRemovalTest {
             when (call.method.name) {
                 "deviceId" -> deviceId
                 "clearPairing" -> { cleared++; deviceId = null; Unit }
-                "setUnlinkPending" -> { pending = call.getArgument(0); Unit }
+                "setUnlinkPending" -> {
+                    if (failPendingWrites > 0) {
+                        failPendingWrites -= 1
+                        throw IllegalStateException("DataStore write failed")
+                    }
+                    pending = call.getArgument(0)
+                    Unit
+                }
                 "finishUnlink" -> { pending = false; Unit }
                 "removalNoticeDue" -> true
                 "recordRemovalNotice" -> Unit
@@ -123,6 +137,41 @@ class SecondRemovalTest {
         unlinker().unlink()
         assertFalse(pending)
         assertFalse(pin.verify("4829"))
+    }
+
+    @Test
+    fun `a zero-step abort neither marks nor announces unlink, and a retry completes`() = runBlocking {
+        val announcements = mutableListOf<String>()
+        val receiver = object : BroadcastReceiver() {
+            override fun onReceive(context: Context?, intent: Intent?) {
+                if (intent?.action == DeviceUnlinker.ACTION_UNLINKED) announcements += intent.action!!
+            }
+        }
+        ContextCompat.registerReceiver(
+            context,
+            receiver,
+            IntentFilter(DeviceUnlinker.ACTION_UNLINKED),
+            ContextCompat.RECEIVER_NOT_EXPORTED,
+        )
+        try {
+            val unlinker = unlinker()
+            deviceId = "dev-1"
+            failPendingWrites = 1
+            unlinker.unlink()
+            assertFalse("an aborted attempt is not complete", unlinker.unlinked)
+            assertEquals("no removal step ran", 0, cleared)
+            assertEquals("the pairing stays", "dev-1", deviceId)
+            assertTrue("no announcement follows zero steps", announcements.isEmpty())
+
+            unlinker.unlink()
+            assertTrue(unlinker.unlinked)
+            assertNull(deviceId)
+            assertEquals(1, cleared)
+            shadowOf(Looper.getMainLooper()).idle()
+            assertEquals(1, announcements.size)
+        } finally {
+            context.unregisterReceiver(receiver)
+        }
     }
 
     @Test
