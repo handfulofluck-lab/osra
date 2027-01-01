@@ -18,8 +18,20 @@ if [[ "${1:-}" == ipa ]]; then
     echo "A store build needs MAPS_IOS_API_KEY: without it the app has no map" >&2
     exit 1
   fi
+  # The same check as "OSRA_API_BASE must start with https://" in parent-app.yml (#633). A build without an address
+  # lets anyone type one in on the sign-in page. Flutter lets a later value replace an earlier one, so one only.
+  addresses=0
+  api_base=
   previous=
   for arg in "$@"; do
+    # The rejected value is never printed: these lines end up in build logs.
+    if [[ "$arg" == --dart-define=API_BASE=* || ( "$previous" == --dart-define && "$arg" == API_BASE=* ) ]]; then
+      addresses=$((addresses + 1))
+      api_base=${arg#*API_BASE=}
+    elif [[ "$arg" == *API_BASE=* ]]; then
+      echo "Give the server address only as --dart-define=API_BASE=https://..., nothing else named like it" >&2
+      exit 1
+    fi
     defines_file=
     case "$arg" in
       *OSRA_TEST_OSM_MAPS=*) refuse_test_switch OSRA_TEST_OSM_MAPS ;;
@@ -30,8 +42,22 @@ if [[ "${1:-}" == ipa ]]; then
     if [[ -n "$defines_file" ]] && found=$(grep -Eom1 "$test_switches" "$defines_file"); then
       refuse_test_switch "$found"
     fi
+    if [[ -n "$defines_file" ]] && grep -q 'API_BASE' "$defines_file"; then
+      echo "Give a store build its server address as --dart-define=API_BASE=https://..., not in a file" >&2
+      exit 1
+    fi
     previous=$arg
   done
+  if [[ "$addresses" != 1 ]]; then
+    echo "A store build needs one --dart-define=API_BASE=https://..., and has $addresses" >&2
+    exit 1
+  fi
+  https_server='^https://[A-Za-z0-9]([A-Za-z0-9.-]*[A-Za-z0-9])?/?$'
+  if [[ ! "$api_base" =~ $https_server ]]; then
+    echo "API_BASE must be https:// and a server name, and nothing else" >&2
+    exit 1
+  fi
+  echo "Server address in this build: $api_base"
 fi
 
 if [[ -z "$maps_key" ]]; then

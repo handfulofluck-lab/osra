@@ -62,6 +62,27 @@ object SocialHeuristics {
         return contact to result.flatMap(ScanQueuePolicy::textLines)
     }
 
+    /**
+     * #2547 (lead 8185686969): leave a page out only when something on it says that it is not a
+     * chat. A page with a text field and no message list at all is a form (phone number, code,
+     * email, name, password) — nothing from it is kept. A chat has both, the field and the list,
+     * also with one single message. When the list cannot be read, its presence is doubtful, or the
+     * walk could not see the whole page ([pageFullyRead] false), the page counts as a chat and is read.
+     */
+    fun isFormPage(hasTextField: Boolean, hasMessageList: Boolean, pageFullyRead: Boolean = true): Boolean =
+        formPageFilterEnabled && pageFullyRead && hasTextField && !hasMessageList
+
+    /** The list classes Android exposes even while an adapter update hides collection metadata. */
+    internal fun isMessageListClass(className: String): Boolean =
+        className.substringAfterLast('.') in MESSAGE_LIST_CLASS_NAMES
+
+    /**
+     * Test-only switch for the #2547 rows: with the check off, only the form rows may go red.
+     * Production code never writes it.
+     */
+    @Volatile
+    internal var formPageFilterEnabled: Boolean = true
+
     /** True when [node] looks like UI chrome or a timestamp rather than message content. */
     private fun isUiNoise(node: String): Boolean {
         val lower = node.lowercase()
@@ -69,6 +90,7 @@ object SocialHeuristics {
     }
 
     private const val MIN_NEWEST_CANDIDATE_CHARS = 3
+    private val MESSAGE_LIST_CLASS_NAMES = setOf("RecyclerView", "ListView", "GridView")
     private val TIME_STAMP_RE = Regex("^\\d{1,2}:\\d{2}(\\s*[ap]m)?$")
     private val UI_CHROME_LABELS = setOf(
         "typing...", "typing…", "online", "today", "yesterday", "type a message", "message",
