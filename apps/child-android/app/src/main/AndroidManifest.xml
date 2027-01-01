@@ -203,6 +203,15 @@
             android:resizeableActivity="false"
             android:theme="@android:style/Theme.Material.NoActionBar"/>
 
+        <!-- Dedicated parent-PIN gate for RingActivity: stays in the app's task (#734) and never collides with an earlier TamperGuardActivity. -->
+        <activity android:name=".security.TamperGuardRingActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:launchMode="singleTask"
+            android:resizeableActivity="false"
+            android:supportsPictureInPicture="false"
+            android:theme="@android:style/Theme.Material.NoActionBar"/>
+
         <activity android:name=".setup.PairingActivity"
             android:exported="true"
             android:theme="@android:style/Theme.Material.Light.NoActionBar">

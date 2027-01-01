@@ -427,6 +427,7 @@ class LockEnforcementPolicyTest {
 
         assertFalse("emergency dialer stays uncovered", LockEnforcementPolicy.shouldRaiseOnUserPresent("locked", dialerSnap, prodOwn, facts))
         assertFalse("active PIN gate stays uncovered", LockEnforcementPolicy.shouldRaiseOnUserPresent("locked", ownSnap, prodOwn, facts, ownWindowClass = "com.familyshield.agent.security.TamperGuardActivity"))
+        assertFalse("active ring PIN gate stays uncovered", LockEnforcementPolicy.shouldRaiseOnUserPresent("locked", ownSnap, prodOwn, facts, ownWindowClass = "com.familyshield.agent.security.TamperGuardRingActivity"))
         assertFalse("solo always-allowed app stays uncovered", LockEnforcementPolicy.shouldRaiseOnUserPresent("locked", allowedSnap, prodOwn, facts, alwaysAllowedPackages = setOf("com.duolingo")))
         assertFalse("already-showing LockActivity does not relaunch", LockEnforcementPolicy.shouldRaiseOnUserPresent("locked", systemUiSnap, prodOwn, facts, lockScreenShowing = true))
         assertFalse("ringing call stays uncovered", LockEnforcementPolicy.shouldRaiseOnUserPresent("locked", systemUiSnap, prodOwn, facts, callRinging = true))

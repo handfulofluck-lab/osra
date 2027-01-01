@@ -13,6 +13,7 @@ import android.widget.TextView
 import android.window.OnBackInvokedDispatcher
 import com.familyshield.agent.R
 import com.familyshield.agent.security.TamperGuardActivity
+import com.familyshield.agent.security.TamperGuardRingActivity
 
 /**
  * Plan 1.7 — the full-screen "your parent is ringing this phone" screen: shown over the lock screen,
@@ -62,7 +63,7 @@ class RingActivity : Activity() {
                         text = getString(R.string.ring_stop)
                         setOnClickListener {
                             startActivityForResult(
-                                Intent(this@RingActivity, TamperGuardActivity::class.java).putExtra(TamperGuardActivity.EXTRA_REASON, TamperGuardActivity.REASON_RING),
+                                Intent(this@RingActivity, TamperGuardRingActivity::class.java).putExtra(TamperGuardActivity.EXTRA_REASON, TamperGuardActivity.REASON_RING),
                                 REQ_PIN,
                             )
                         }

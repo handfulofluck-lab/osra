@@ -33,6 +33,7 @@ class RingReentryPolicyTest {
     private val ringScreen = "com.familyshield.agent.commands.RingActivity"
     private val pinGate = "com.familyshield.agent.security.TamperGuardActivity"
     private val guardTask = "com.familyshield.agent.security.TamperGuardTaskActivity"
+    private val ringPinGate = "com.familyshield.agent.security.TamperGuardRingActivity"
     private val ownLauncher = "com.familyshield.agent.ui.LauncherActivity"
 
     private fun decide(
@@ -80,6 +81,9 @@ class RingReentryPolicyTest {
         assertTrue(RingReentryPolicy.isRingScreen(ours, pinGate, ours))
         // The task variant the guard service launches (#484) is the same screen.
         assertTrue(RingReentryPolicy.isRingScreen(ours, guardTask, ours))
+        // The ring's dedicated PIN gate subclass stays uncovered while the parent types.
+        assertEquals(RingReentryPolicy.Reentry.IGNORE, decide(foreground = ours, cls = ringPinGate))
+        assertTrue(RingReentryPolicy.isRingScreen(ours, ringPinGate, ours))
     }
 
     /** An unnamed window is not proof the ring screen is gone; and a foreign class cannot be our screen. */
@@ -214,7 +218,7 @@ class RingReentryPolicyTest {
     fun `the ring screen still has exactly one way out`() {
         assertTrue("Back is swallowed", ring.contains("KeyEvent.KEYCODE_BACK"))
         assertTrue("the volume keys are swallowed", ring.contains("KeyEvent.KEYCODE_VOLUME_UP"))
-        assertTrue("the exit is the parent PIN", ring.contains("TamperGuardActivity::class.java"))
+        assertTrue("the exit is the parent PIN", ring.contains("TamperGuardRingActivity::class.java"))
         assertTrue("dismissal by the parent's command", ring.contains("EXTRA_DISMISS"))
     }
 
