@@ -291,8 +291,15 @@ class _ScreenTimeScreenState extends ConsumerState<ScreenTimeScreen> {
               if (d.platform.toLowerCase() == 'ios') d,
           ];
           final hasIphone = iosDevices.isNotEmpty;
-          final iphoneDailyLimitsReady =
-              hasIphone && iosDevices.every((d) => deviceRunsControl(d, 'screen_time'));
+          final anyIphoneLimitsReady =
+              iosDevices.any((d) => deviceRunsControl(d, 'screen_time'));
+          final anyIphonePermissionMissing = iosDevices.any(
+            (d) => d.setup?.feature('screen_time') == 'unavailable',
+          );
+          final anyIphoneLimitsUnready =
+              iosDevices.any((d) => !deviceRunsControl(d, 'screen_time'));
+          final dropAndroidOnlyClaim = anyIphoneLimitsReady || anyIphonePermissionMissing;
+          final showIphonePermissionHint = dropAndroidOnlyClaim && anyIphoneLimitsUnready;
           return ListView(
             padding: const EdgeInsets.all(AppSpace.lg),
             children: [
@@ -317,10 +324,13 @@ class _ScreenTimeScreenState extends ConsumerState<ScreenTimeScreen> {
                   child: ListTile(
                     leading: const Icon(Icons.info_outline),
                     title: Text(
-                      iphoneDailyLimitsReady
+                      dropAndroidOnlyClaim
                           ? l10n.iphoneHowItWorksStep3(firstStrongIsolate(child.displayName))
                           : l10n.stIphoneNotYet,
                     ),
+                    subtitle: showIphonePermissionHint
+                        ? Text(l10n.commandRefusedLockScreenIos)
+                        : null,
                   ),
                 ),
                 const SizedBox(height: AppSpace.sm),

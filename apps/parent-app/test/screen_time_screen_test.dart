@@ -254,6 +254,87 @@ void main() {
       ),
       findsOneWidget,
     );
+    expect(find.descendant(of: note, matching: find.text(en.commandRefusedLockScreenIos)), findsNothing);
+  });
+
+  // Mutant: using `every` instead of `any` keeps the false Android-only claim when one of two iPhones is ready.
+  testWidgets('S10c two iPhones (one ready, one awaiting setup) avoid Android-only claim and show Screen Time permission hint', (tester) async {
+    final me = familyMeTwoChildren(alexPlatform: 'ios');
+    final devices = List<Map<String, dynamic>>.from(
+      (me['devices'] as List).map((d) => Map<String, dynamic>.from(d as Map)),
+    );
+    devices[0] = {
+      ...devices[0],
+      'setup': {
+        'reportedAt': thursday.toIso8601String(),
+        'stale': false,
+        'features': {'screen_time': 'ready'},
+        'missing': <String>[],
+      },
+    };
+    devices.add({
+      'id': 'dev-1b',
+      'childId': 'child-1',
+      'platform': 'ios',
+      'model': 'iPhone 13',
+      'osVersion': '18.2',
+      'status': 'online',
+      'batteryPct': 80,
+      'lastSeen': thursday.toIso8601String(),
+      'setup': {
+        'reportedAt': thursday.toIso8601String(),
+        'stale': false,
+        'features': {'screen_time': 'unavailable'},
+        'missing': <String>['screen_time'],
+      },
+    });
+    me['devices'] = devices;
+
+    await pump(tester, api(me: me));
+
+    final note = find.byKey(const ValueKey('screenTimeIphoneNote'));
+    expect(note, findsOneWidget);
+    expect(find.descendant(of: note, matching: find.text(en.stIphoneNotYet)), findsNothing);
+    expect(
+      find.descendant(of: note, matching: find.textContaining("open Settings > Screen Time on")),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(of: note, matching: find.text(en.commandRefusedLockScreenIos)),
+      findsOneWidget,
+    );
+  });
+
+  // Mutant: showing `stIphoneNotYet` when Screen Time permission is `unavailable` falsely claims Android-only.
+  testWidgets('S10d single iPhone with screen_time unavailable shows permission hint instead of Android-only claim', (tester) async {
+    final me = familyMeTwoChildren(alexPlatform: 'ios');
+    final devices = List<Map<String, dynamic>>.from(
+      (me['devices'] as List).map((d) => Map<String, dynamic>.from(d as Map)),
+    );
+    devices[0] = {
+      ...devices[0],
+      'setup': {
+        'reportedAt': thursday.toIso8601String(),
+        'stale': false,
+        'features': {'screen_time': 'unavailable'},
+        'missing': <String>['screen_time'],
+      },
+    };
+    me['devices'] = devices;
+
+    await pump(tester, api(me: me));
+
+    final note = find.byKey(const ValueKey('screenTimeIphoneNote'));
+    expect(note, findsOneWidget);
+    expect(find.descendant(of: note, matching: find.text(en.stIphoneNotYet)), findsNothing);
+    expect(
+      find.descendant(of: note, matching: find.textContaining("open Settings > Screen Time on")),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(of: note, matching: find.text(en.commandRefusedLockScreenIos)),
+      findsOneWidget,
+    );
   });
 
   testWidgets('S11 never counted links to the always-allowed apps', (tester) async {

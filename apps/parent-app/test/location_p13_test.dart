@@ -32,8 +32,10 @@ void main() {
 
   FakeApiClient buildApi({
     List<String>? sentCommands,
+    List<Map<String, dynamic>>? sentBodies,
     String child1Platform = 'android',
     Object? Function(dynamic req)? commandResponse,
+    Object? Function(dynamic req)? commandHistoryResponse,
     bool failLocationGet = false,
     bool failGeofencesGet = false,
   }) {
@@ -87,8 +89,14 @@ void main() {
           ],
         };
       },
+      if (commandHistoryResponse != null)
+        'GET /v1/devices/dev-1/commands/history': commandHistoryResponse,
       'POST /v1/devices/dev-1/command': (req) {
-        sentCommands?.add((req.data as Map?)?['command']?.toString() ?? '');
+        final body = req.data is Map
+            ? Map<String, dynamic>.from(req.data as Map)
+            : <String, dynamic>{};
+        sentCommands?.add(body['command']?.toString() ?? '');
+        sentBodies?.add(body);
         if (commandResponse != null) return commandResponse(req);
         return {'ok': true};
       },
@@ -180,10 +188,32 @@ void main() {
     expect(find.descendant(of: tile, matching: find.text('Updated 4 min ago')), findsOneWidget);
   });
 
-  testWidgets('P-13 B2: iPhone child opens Ring by the Overview rule and sends ring / stop_ring', (tester) async {
-    // Mutant: restoring the `isIosDevice` button disable or the `_toggleRing` iOS early return fails this test.
+  testWidgets('P-13 B2: iPhone child opens Ring and aims Stop at the newest pending ring over an older acked ring', (tester) async {
+    // Mutants: (1) restoring `isIosDevice` disable or `_toggleRing` iOS return leaves `bodies` empty;
+    // (2) dropping `ringStopTarget` omits `payload.ringId`; (3) preferring older `acked` sends `ring-old`.
     final cmds = <String>[];
-    final api = buildApi(sentCommands: cmds, child1Platform: 'ios');
+    final bodies = <Map<String, dynamic>>[];
+    final api = buildApi(
+      sentCommands: cmds,
+      sentBodies: bodies,
+      child1Platform: 'ios',
+      commandHistoryResponse: (_) => {
+        'items': [
+          {
+            'id': 'ring-new',
+            'type': 'ring',
+            'status': 'pending',
+            'createdAt': DateTime.now().toUtc().toIso8601String(),
+          },
+          {
+            'id': 'ring-old',
+            'type': 'ring',
+            'status': 'acked',
+            'createdAt': DateTime.now().subtract(const Duration(minutes: 2)).toUtc().toIso8601String(),
+          },
+        ],
+      },
+    );
     await tester.pumpWidget(
       ProviderScope(
         overrides: [
@@ -212,6 +242,50 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('p13RingButton')));
     await tester.pumpAndSettle();
     expect(cmds, ['ring', 'stop_ring']);
+    expect(bodies[0], {'command': 'ring'});
+    expect(bodies[1], {
+      'command': 'stop_ring',
+      'payload': {'ringId': 'ring-new'},
+    });
+  });
+
+  testWidgets('P-13 B2b: iPhone Stop falls back cleanly to unnamed stop_ring when command history is unavailable', (tester) async {
+    // Mutant: letting history read failure throw before POST drops the `stop_ring` call.
+    final bodies = <Map<String, dynamic>>[];
+    final api = buildApi(
+      sentBodies: bodies,
+      child1Platform: 'ios',
+      commandHistoryResponse: (_) => throw FakeNetworkError(),
+    );
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          apiClientProvider.overrideWithValue(api),
+          p13LocationEnabledProvider.overrideWithValue(true),
+          placemarkLookupProvider.overrideWithValue(fakePlacemark()),
+          mapAvailableProvider.overrideWithValue((_) => true),
+          googleMapLoadTimeoutProvider.overrideWithValue(null),
+        ],
+        child: MaterialApp(
+          theme: AppTheme.light,
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: const FamilyMapScreen(),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.ensureVisible(find.byKey(const ValueKey('p13RingButton')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('p13RingButton')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('p13RingButton')));
+    await tester.pumpAndSettle();
+    expect(bodies, [
+      {'command': 'ring'},
+      {'command': 'stop_ring'},
+    ]);
   });
 
   testWidgets('#1179 P-13 B3: up-front refused Ring shows refusal snackbar and does not flip to Stop ringing', (tester) async {

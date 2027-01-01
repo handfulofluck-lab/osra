@@ -146,9 +146,16 @@ class _LocationP13ScreenState extends ConsumerState<LocationP13Screen> {
     final cmd = _ringingDeviceId == device.id ? 'stop_ring' : 'ring';
     setState(() => _sendingCommand = true);
     try {
+      // Match Overview (`child_detail_screen.dart`): aim Stop at the newest active ring so a late
+      // unnamed Stop cannot silence a newer ring on iPhone, falling back to unnamed when history fails.
+      final ringId = cmd == 'stop_ring' ? await ringStopTarget(ref, device.id) : null;
+      if (!mounted) return;
       final response = await ref.read(apiClientProvider).raw.post(
         '/v1/devices/${device.id}/command',
-        data: {'command': cmd},
+        data: {
+          'command': cmd,
+          if (ringId != null) 'payload': {'ringId': ringId},
+        },
       );
       ref.invalidate(deviceCommandHistoryProvider(device.id));
       if (!mounted) return;
