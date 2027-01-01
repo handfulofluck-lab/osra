@@ -130,6 +130,14 @@ class CommandDispatcher @Inject constructor(
             }
             return CommandOutcome.Applied()
         }
+        if (type == "lock" || type == "unlock") {
+            return CommandCompletionStore.execute(context, type, commandId) {
+                CommandAckPolicy.outcomeOf(
+                    { runHandler(type, data, commandId, issuedAtIso, expiresAtIso, serverClock) },
+                    onFailure = { Log.w(TAG, "command '$type' failed", it) },
+                )
+            }
+        }
         return CommandAckPolicy.outcomeOf(
             { runHandler(type, data, commandId, issuedAtIso, expiresAtIso, serverClock) },
             onFailure = { Log.w(TAG, "command '$type' failed", it) },
