@@ -100,7 +100,7 @@ Status is one of `accepted`, `superseded by ADR-XXXX`, `deprecated`, or `propose
 | [0096](0096-a-chat-opened-late-is-only-shown.md) | A flagged line from a chat opened 30 minutes to 48 hours after its message was read goes into the first alert, unread and without a notification; the server decides from its own stored message and alert, and in doubt it notifies; danger to life is only shown while the first alert is unread (#1430) | proposed |
 | [0097](0097-the-senders-name-leaves-an-alert-after-90-days.md) | After 90 days the name or number of the sender or chat leaves a message alert, together with the message text; the alert itself stays up to 12 months (#2378) | proposed |
 | [0098](0098-the-battery-setting-is-required.md) | The battery setting is a required setup step on every Android phone; a phone whose settings have no such switch is recognised and goes on without it; the step comes before Device admin; changes one point of ADR-0047 | proposed |
-| [0100](0100-ai-learning-countries-and-releases.md) | AI model learning only for families outside the US, the EU and the UK, from 13, by the owner's separate approval, with three releases that are all off on the live server; votes counted without messages |
+| [0100](0100-ai-learning-countries-and-releases.md) | AI model learning only for families outside the US, the EU and the UK, from 13, by the owner's separate approval, with three releases that are all off on the live server; votes counted without messages | proposed |
 
 ## Writing a new ADR
 

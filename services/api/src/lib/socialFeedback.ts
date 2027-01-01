@@ -64,8 +64,7 @@ export async function aggregateSocialEventFeedback(): Promise<VoteBucket[]> {
 
 async function mayCount(row: CountedVotes): Promise<boolean> {
   if (!voteCountCountryOpen(row)) return false;
-  const consent = await checkActiveConsent(row.childId, row.region ?? undefined);
-  if (!voteCountCountryOpen(row, [consent.jurisdiction ?? consent.consent?.jurisdiction])) return false;
+  const consent = await checkActiveConsent(row.childId, row.region ?? undefined); // refuses one given for another region
   return mayCountVotes({
     parentId: row.parentId, childId: row.childId, region: row.region ?? "",
     childInParentsFamily: row.sameFamily, childConsentActive: consent.active,

@@ -197,6 +197,21 @@ describe("AI learning, what no setting changes", () => {
     expect((await syncTrainingFeedbackSample(vote())).stored).toBe(true);
   });
 
+  // A date of birth can be corrected after the vote. Mutants: export it; leave the row stored.
+  it("deletes a stored message in the monthly batch when the child turns out to be under 13", async () => {
+    prismaMock.consentRecord.findFirst.mockResolvedValue(consentRow("OTHER"));
+    prismaMock.approval2ConsentEvent.findFirst.mockImplementation(approvalsBy());
+    prismaMock.trainingBatchRun.findUnique.mockResolvedValue(null);
+    prismaMock.trainingFeedbackSample.findMany.mockResolvedValue([{
+      ...vote(), id: "s-young", messageCipher: encryptSnippet("made up"), consentTextVersion: "v1", socialEvent: { origin: null },
+      child: { birthDate: new Date("2016-06-15T00:00:00Z"), family: at("OTHER", "Asia/Dubai") },
+    }]);
+    const write = vi.fn(async () => ({ uri: "made-up" }));
+    await runMonthlyTrainingBatch({ monthKey: "2027-01", minVotes: 1, now: new Date("2027-02-01T03:00:00Z"), writer: { write } });
+    expect(write).not.toHaveBeenCalled();
+    expect(prismaMock.trainingFeedbackSample.deleteMany).toHaveBeenCalledWith({ where: { id: { in: ["s-young"] } } });
+  });
+
   it("never shows the box in the public sign-up text", async () => {
     const app = await buildApp(consentCopyRoutes, "/v1");
     expect((await app.inject({ method: "GET", url: "/v1/consent-copy" })).json().purposes).toHaveLength(1);

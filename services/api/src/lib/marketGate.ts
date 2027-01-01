@@ -203,11 +203,8 @@ function everyPlaceIn(
  */
 export const VOTE_COUNT_MARKETS: readonly Market[] = Object.freeze(["OTHER", "PK"] as const);
 
-export function voteCountCountryOpen(
-  signals: MarketSignals | null | undefined,
-  jurisdictions: readonly (string | null | undefined)[] = [],
-): boolean {
-  return everyPlaceIn(VOTE_COUNT_MARKETS, signals, jurisdictions);
+export function voteCountCountryOpen(signals: MarketSignals | null | undefined): boolean {
+  return everyPlaceIn(VOTE_COUNT_MARKETS, signals, []);
 }
 
 export function voteCountsReleased(env: NodeJS.ProcessEnv = process.env): boolean {

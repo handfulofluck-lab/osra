@@ -1,6 +1,6 @@
 # ADR-0100: AI model learning by country, age and three separate releases
 
-- **Status:** accepted (2027-01-01)
+- **Status:** proposed (2027-01-01)
 - **Deciders:** Karim (countries, use of votes), the legal thread (age, wording), Ahmed (server)
 - **Builds on:** ADR-0050 (training samples), ADR-0059 with its amendment of 24 December (the screen and its ledger)
 
@@ -38,7 +38,7 @@ never used to train or test OSRA's models, and that parents' "Concerning" and "N
 
 ## Consequences
 
-- A yes doesn't follow a family that moves between `OTHER` and `PK`. The parent is asked again.
+- A yes names the market it was given in. After a move between `OTHER` and `PK` it counts for nothing until the parent says yes again.
 - Votes of a parent who isn't the owner are never counted or stored for training.
 - Names that OSRA doesn't know can stay in a stored message. It remains personal data, encrypted and limited in time.
 - The switch `CONSENT_AI_IMPROVEMENT_VISIBLE` stays refused in production until the release step for the screen.
