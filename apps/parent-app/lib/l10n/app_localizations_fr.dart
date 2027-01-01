@@ -5951,7 +5951,7 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get alertTitleRemovalAttempt =>
-      'Quelqu’un a tenté de retirer la protection';
+      'Quelqu’un a ouvert les paramètres d’OSRA Kids';
 
   @override
   String get alertTitlePinLocked => 'Trop de codes PIN parental incorrects';

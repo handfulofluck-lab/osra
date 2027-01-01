@@ -5913,7 +5913,7 @@ class AppLocalizationsUr extends AppLocalizations {
   String get alertTitleAdminRemoved => 'ان انسٹال تحفظ بند کر دیا گیا';
 
   @override
-  String get alertTitleRemovalAttempt => 'کسی نے تحفظ ہٹانے کی کوشش کی';
+  String get alertTitleRemovalAttempt => 'کسی نے OSRA Kids کی ترتیبات کھولیں';
 
   @override
   String get alertTitlePinLocked => 'والدین کے PIN کی بہت زیادہ غلط کوششیں';

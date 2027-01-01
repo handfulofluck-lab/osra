@@ -59,7 +59,9 @@ void main() {
   testWidgets('AlertTile titles a known tamper type by what happened', (tester) async {
     await pumpTile(tester, tamper({'type': 'protection_screen_opened'}));
     await tester.pumpAndSettle();
-    expect(find.text('Someone tried to remove protection'), findsOneWidget);
+    // #2575: a protected page was opened and the PIN was asked for. The app doesn't know why it was opened.
+    expect(find.text('Someone opened the OSRA Kids settings'), findsOneWidget);
+    expect(find.text('Someone tried to remove protection'), findsNothing);
     expect(find.text('Protection tampered with'), findsNothing);
   });
 

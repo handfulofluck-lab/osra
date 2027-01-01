@@ -5858,7 +5858,8 @@ class AppLocalizationsEn extends AppLocalizations {
   String get alertTitleAdminRemoved => 'Uninstall protection was turned off';
 
   @override
-  String get alertTitleRemovalAttempt => 'Someone tried to remove protection';
+  String get alertTitleRemovalAttempt =>
+      'Someone opened the OSRA Kids settings';
 
   @override
   String get alertTitlePinLocked => 'Too many wrong parent PIN tries';

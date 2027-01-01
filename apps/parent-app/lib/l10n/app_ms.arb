@@ -1526,7 +1526,7 @@
   "alertTitleDeviceSilent": "Sebuah peranti berhenti melapor",
   "alertTitleProtectionOff": "Perlindungan OSRA telah dimatikan",
   "alertTitleAdminRemoved": "Perlindungan nyahpasang telah dimatikan",
-  "alertTitleRemovalAttempt": "Seseorang cuba membuang perlindungan",
+  "alertTitleRemovalAttempt": "Seseorang membuka tetapan OSRA Kids",
   "alertTitlePinLocked": "Terlalu banyak cubaan PIN ibu bapa yang salah",
   "alertTitleFilterOff": "Penapis web terputus",
   "alertTitleFilterBypassed": "Penapis web dipintas",

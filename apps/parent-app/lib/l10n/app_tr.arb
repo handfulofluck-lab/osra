@@ -1575,7 +1575,7 @@
   "alertTitleDeviceSilent": "Bir cihaz bildirim göndermeyi durdurdu",
   "alertTitleProtectionOff": "OSRA koruması kapatıldı",
   "alertTitleAdminRemoved": "Kaldırma koruması kapatıldı",
-  "alertTitleRemovalAttempt": "Birisi korumayı kaldırmaya çalıştı",
+  "alertTitleRemovalAttempt": "Birisi OSRA Kids ayarlarını açtı",
   "alertTitlePinLocked": "Çok fazla hatalı ebeveyn PIN denemesi",
   "alertTitleFilterOff": "Web filtresinin bağlantısı kesildi",
   "alertTitleFilterBypassed": "Web filtresi atlatıldı",

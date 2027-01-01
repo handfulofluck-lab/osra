@@ -3667,7 +3667,7 @@
   "alertTitleDeviceSilent": "Un appareil ne répond plus",
   "alertTitleProtectionOff": "La protection OSRA a été désactivée",
   "alertTitleAdminRemoved": "La protection contre la désinstallation a été désactivée",
-  "alertTitleRemovalAttempt": "Quelqu’un a tenté de retirer la protection",
+  "alertTitleRemovalAttempt": "Quelqu’un a ouvert les paramètres d’OSRA Kids",
   "alertTitlePinLocked": "Trop de codes PIN parental incorrects",
   "alertTitleFilterOff": "Le filtre web a été déconnecté",
   "alertTitleFilterBypassed": "Le filtre web a été contourné",

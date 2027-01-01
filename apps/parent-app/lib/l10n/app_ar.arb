@@ -2092,7 +2092,7 @@
   "alertTitleDeviceSilent": "توقّف أحد الأجهزة عن إرسال حالته",
   "alertTitleProtectionOff": "تم إيقاف حماية تطبيق أسرة للأطفال",
   "alertTitleAdminRemoved": "تم إيقاف الحماية من إلغاء التثبيت",
-  "alertTitleRemovalAttempt": "محاولة لإزالة الحماية",
+  "alertTitleRemovalAttempt": "تم فتح إعدادات تطبيق أسرة للأطفال",
   "alertTitlePinLocked": "محاولات خاطئة كثيرة لإدخال رمز PIN للوالدين",
   "alertTitleFilterOff": "انقطع اتصال تصفية الويب",
   "alertTitleFilterBypassed": "تم تجاوز تصفية الويب",

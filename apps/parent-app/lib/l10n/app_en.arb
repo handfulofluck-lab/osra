@@ -4102,9 +4102,9 @@
   "@alertTitleAdminRemoved": {
     "description": "Tamper alert metadata.type 'device_admin_removed': OSRA's device-admin right was removed, so uninstall is no longer blocked."
   },
-  "alertTitleRemovalAttempt": "Someone tried to remove protection",
+  "alertTitleRemovalAttempt": "Someone opened the OSRA Kids settings",
   "@alertTitleRemovalAttempt": {
-    "description": "Tamper alert metadata.type 'protection_screen_opened': a protection-removal screen was opened and the PIN was asked for."
+    "description": "Tamper alert metadata.type 'protection_screen_opened': a protected settings page was opened and the PIN was asked for. The title says only what happened, never why (#2575)."
   },
   "alertTitlePinLocked": "Too many wrong parent PIN tries",
   "@alertTitlePinLocked": {

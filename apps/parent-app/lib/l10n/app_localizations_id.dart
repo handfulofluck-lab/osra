@@ -5904,7 +5904,7 @@ class AppLocalizationsId extends AppLocalizations {
 
   @override
   String get alertTitleRemovalAttempt =>
-      'Seseorang mencoba menghapus perlindungan';
+      'Seseorang membuka pengaturan OSRA Kids';
 
   @override
   String get alertTitlePinLocked =>

@@ -1575,7 +1575,7 @@
   "alertTitleDeviceSilent": "ایک آلے نے رپورٹ بھیجنا بند کر دیا",
   "alertTitleProtectionOff": "OSRA کا تحفظ بند کر دیا گیا",
   "alertTitleAdminRemoved": "ان انسٹال تحفظ بند کر دیا گیا",
-  "alertTitleRemovalAttempt": "کسی نے تحفظ ہٹانے کی کوشش کی",
+  "alertTitleRemovalAttempt": "کسی نے OSRA Kids کی ترتیبات کھولیں",
   "alertTitlePinLocked": "والدین کے PIN کی بہت زیادہ غلط کوششیں",
   "alertTitleFilterOff": "ویب فلٹر منقطع ہو گیا",
   "alertTitleFilterBypassed": "ویب فلٹر کو بائی پاس کیا گیا",
