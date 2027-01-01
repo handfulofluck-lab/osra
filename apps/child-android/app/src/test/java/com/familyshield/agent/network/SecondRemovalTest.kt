@@ -169,6 +169,22 @@ class SecondRemovalTest {
             assertEquals(1, cleared)
             shadowOf(Looper.getMainLooper()).idle()
             assertEquals(1, announcements.size)
+
+            val noId = unlinker()
+            deviceId = null
+            cleared = 0
+            failPendingWrites = 1
+            noId.unlink()
+            assertFalse("a no-ID abort is not complete either", noId.unlinked)
+            assertEquals("no no-ID removal step ran", 0, cleared)
+            shadowOf(Looper.getMainLooper()).idle()
+            assertEquals("a no-ID abort adds no announcement", 1, announcements.size)
+
+            noId.unlink()
+            assertTrue(noId.unlinked)
+            assertEquals(1, cleared)
+            shadowOf(Looper.getMainLooper()).idle()
+            assertEquals(2, announcements.size)
         } finally {
             context.unregisterReceiver(receiver)
         }
