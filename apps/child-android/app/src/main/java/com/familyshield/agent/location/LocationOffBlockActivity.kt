@@ -45,6 +45,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import com.familyshield.agent.R
+import com.familyshield.agent.commands.LockActivity
 import com.familyshield.agent.commands.LockEmergencyDialPolicy
 import com.familyshield.agent.commands.VisibleScreens
 import com.familyshield.agent.di.WorkerEntryPoint
@@ -210,6 +211,7 @@ class LocationOffBlockActivity : ComponentActivity() {
     }
 
     private fun openEmergencyDialer() {
+        LockActivity.dialerOpening.tapped(SystemClock.elapsedRealtime(), SystemClock.uptimeMillis())
         val emergencyIntent = Intent(LockEmergencyDialPolicy.EMERGENCY_DIALER_ACTION)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         val canResolve = emergencyIntent.resolveActivity(packageManager) != null
@@ -240,6 +242,7 @@ class LocationOffBlockActivity : ComponentActivity() {
     }
 
     private fun openParentDialer(phoneE164: String?) {
+        LockActivity.dialerOpening.tapped(SystemClock.elapsedRealtime(), SystemClock.uptimeMillis())
         runCatching {
             startActivity(Intent(Intent.ACTION_DIAL).apply {
                 addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)

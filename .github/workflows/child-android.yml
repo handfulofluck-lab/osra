@@ -507,7 +507,7 @@ jobs:
     runs-on: ubuntu-latest
     # The 96 tests alone take about 20 minutes, the build before them 6 to 8. On a slow runner the whole
     # job needs more than 30, and then it was cut off although every test had passed.
-    timeout-minutes: 45
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
@@ -537,8 +537,10 @@ jobs:
           force-avd-creation: false
           emulator-boot-timeout: 300
           working-directory: apps/child-android
+          # The runner stops at the first failing line, so the kill check goes first.
           script: |
             set -e
+            bash ../../scripts/check-unlock-after-kill.sh
             python3 ../../scripts/run-e06-2004-rows.py
       - name: Verify non-zero instrumentation test execution
         if: always()
