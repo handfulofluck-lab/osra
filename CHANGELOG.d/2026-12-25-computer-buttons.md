@@ -1,0 +1,1 @@
+- Parent app: the card of a child's computer shows only the buttons that work on that computer (#627). Lock and Pause internet follow the computer's own report, Ring is on Windows only, and Stop ringing is on neither. Unlock and Resume internet stay while a lock or a pause holds. Phones keep all their buttons.
