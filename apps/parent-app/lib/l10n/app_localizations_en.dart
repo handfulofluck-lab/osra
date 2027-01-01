@@ -1,6 +1,5 @@
 // ignore: unused_import
 import 'package:intl/intl.dart' as intl;
-
 import 'app_localizations.dart';
 
 // ignore_for_file: type=lint
@@ -3697,6 +3696,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get phoneSetupTitle => 'Phone setup';
 
   @override
+  String get computerSetupTitle => 'Computer setup';
+
+  @override
   String get phoneSetupNeverReported =>
       'This phone has not reported what it can do yet.';
 
@@ -3811,6 +3813,17 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get phoneSetupRulesNotActive =>
       'Your latest rules are not active on this iPhone yet. Open OSRA Kids on it while it is online, and it will try again.';
+
+  @override
+  String get phoneSetupChildAccountTitle => 'Your child\'s account';
+
+  @override
+  String get phoneSetupChildAccountChoose =>
+      'Choose the Windows account your child uses on this computer.';
+
+  @override
+  String get phoneSetupChildAccountNoAnswer =>
+      'OSRA Kids can\'t check your child\'s account on this computer. Restart the computer.';
 
   @override
   String get grantNotificationListener => 'Notification access';
@@ -4041,10 +4054,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String alertDeviceRestartedBodyMinutes(
-    String device,
-    String when,
-    int minutes,
-  ) {
+      String device, String when, int minutes) {
     String _temp0 = intl.Intl.pluralLogic(
       minutes,
       locale: localeName,
@@ -4462,10 +4472,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String accessRequestKeptBlockedBy(
-    String actor,
-    String app,
-    String timeSuffix,
-  ) {
+      String actor, String app, String timeSuffix) {
     return '$actor kept $app blocked$timeSuffix';
   }
 
@@ -7742,9 +7749,6 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get addComputerConnected => 'Computer connected.';
-
-  @override
-  String get computerSetupTitle => 'Computer setup';
 
   @override
   String get computerSetupNeverReported =>

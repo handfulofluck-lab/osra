@@ -1,6 +1,5 @@
 // ignore: unused_import
 import 'package:intl/intl.dart' as intl;
-
 import 'app_localizations.dart';
 
 // ignore_for_file: type=lint
@@ -3729,6 +3728,9 @@ class AppLocalizationsMs extends AppLocalizations {
   String get phoneSetupTitle => 'Persediaan telefon';
 
   @override
+  String get computerSetupTitle => 'Persediaan komputer';
+
+  @override
   String get phoneSetupNeverReported =>
       'Telefon ini belum melaporkan keupayaannya lagi.';
 
@@ -3843,6 +3845,17 @@ class AppLocalizationsMs extends AppLocalizations {
   @override
   String get phoneSetupRulesNotActive =>
       'Peraturan terbaharu anda belum aktif pada iPhone ini. Buka OSRA Kids pada iPhone itu semasa ia dalam talian, dan apl akan mencuba lagi.';
+
+  @override
+  String get phoneSetupChildAccountTitle => 'Akaun anak anda';
+
+  @override
+  String get phoneSetupChildAccountChoose =>
+      'Pilih akaun Windows yang digunakan oleh anak anda pada komputer ini.';
+
+  @override
+  String get phoneSetupChildAccountNoAnswer =>
+      'OSRA Kids tidak dapat menyemak akaun anak anda pada komputer ini. Mulakan semula komputer.';
 
   @override
   String get grantNotificationListener => 'Akses pemberitahuan';
@@ -4075,10 +4088,7 @@ class AppLocalizationsMs extends AppLocalizations {
 
   @override
   String alertDeviceRestartedBodyMinutes(
-    String device,
-    String when,
-    int minutes,
-  ) {
+      String device, String when, int minutes) {
     String _temp0 = intl.Intl.pluralLogic(
       minutes,
       locale: localeName,
@@ -4497,10 +4507,7 @@ class AppLocalizationsMs extends AppLocalizations {
 
   @override
   String accessRequestKeptBlockedBy(
-    String actor,
-    String app,
-    String timeSuffix,
-  ) {
+      String actor, String app, String timeSuffix) {
     return '$actor mengekalkan sekatan $app$timeSuffix';
   }
 
@@ -7805,9 +7812,6 @@ class AppLocalizationsMs extends AppLocalizations {
 
   @override
   String get addComputerConnected => 'Komputer sudah bersambung.';
-
-  @override
-  String get computerSetupTitle => 'Persediaan komputer';
 
   @override
   String get computerSetupNeverReported =>

@@ -1,6 +1,5 @@
 // ignore: unused_import
 import 'package:intl/intl.dart' as intl;
-
 import 'app_localizations.dart';
 
 // ignore_for_file: type=lint
@@ -3906,6 +3905,9 @@ class AppLocalizationsAr extends AppLocalizations {
   String get phoneSetupTitle => 'إعداد الهاتف';
 
   @override
+  String get computerSetupTitle => 'إعداد الكمبيوتر';
+
+  @override
   String get phoneSetupNeverReported => 'لم يرسل هذا الهاتف بيانات إعداده بعد.';
 
   @override
@@ -4019,6 +4021,17 @@ class AppLocalizationsAr extends AppLocalizations {
   @override
   String get phoneSetupRulesNotActive =>
       'لم تُفعَّل أحدث قواعدك على هذا الآيفون بعد. افتح تطبيق أسرة للأطفال عليه وهو متصل بالإنترنت، وسيحاول مرة أخرى.';
+
+  @override
+  String get phoneSetupChildAccountTitle => 'حساب طفلك';
+
+  @override
+  String get phoneSetupChildAccountChoose =>
+      'اختر حساب Windows الذي يستخدمه طفلك على هذا الكمبيوتر.';
+
+  @override
+  String get phoneSetupChildAccountNoAnswer =>
+      'يتعذّر على تطبيق أسرة للأطفال التحقّق من حساب طفلك على هذا الكمبيوتر. أعد تشغيل الكمبيوتر.';
 
   @override
   String get grantNotificationListener => 'الوصول إلى الإشعارات';
@@ -4251,10 +4264,7 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String alertDeviceRestartedBodyMinutes(
-    String device,
-    String when,
-    int minutes,
-  ) {
+      String device, String when, int minutes) {
     String _temp0 = intl.Intl.pluralLogic(
       minutes,
       locale: localeName,
@@ -4712,10 +4722,7 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String accessRequestKeptBlockedBy(
-    String actor,
-    String app,
-    String timeSuffix,
-  ) {
+      String actor, String app, String timeSuffix) {
     return 'بقي $app محظورًا بقرار من $actor$timeSuffix';
   }
 
@@ -8099,9 +8106,6 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get addComputerConnected => 'تم ربط الكمبيوتر.';
-
-  @override
-  String get computerSetupTitle => 'إعداد الكمبيوتر';
 
   @override
   String get computerSetupNeverReported =>

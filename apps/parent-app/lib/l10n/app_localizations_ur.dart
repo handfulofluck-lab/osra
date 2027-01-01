@@ -1,6 +1,5 @@
 // ignore: unused_import
 import 'package:intl/intl.dart' as intl;
-
 import 'app_localizations.dart';
 
 // ignore_for_file: type=lint
@@ -1916,7 +1915,8 @@ class AppLocalizationsUr extends AppLocalizations {
       locale: localeName,
       other:
           'یہ کوڈ صرف ایک بار کام کرتا ہے اور $minutes منٹ بعد اس کی میعاد ختم ہو جاتی ہے۔',
-      one: 'یہ کوڈ صرف ایک بار کام کرتا ہے اور 1 منٹ بعد اس کی میعاد ختم ہو جاتی ہے۔',
+      one:
+          'یہ کوڈ صرف ایک بار کام کرتا ہے اور 1 منٹ بعد اس کی میعاد ختم ہو جاتی ہے۔',
     );
     return '$_temp0';
   }
@@ -3731,6 +3731,9 @@ class AppLocalizationsUr extends AppLocalizations {
   String get phoneSetupTitle => 'فون کا سیٹ اپ';
 
   @override
+  String get computerSetupTitle => 'کمپیوٹر کا سیٹ اپ';
+
+  @override
   String get phoneSetupNeverReported =>
       'اس فون نے ابھی تک اپنی صلاحیتوں کی رپورٹ نہیں بھیجی۔';
 
@@ -3846,6 +3849,17 @@ class AppLocalizationsUr extends AppLocalizations {
   @override
   String get phoneSetupRulesNotActive =>
       'آپ کے تازہ ترین قواعد اس iPhone پر ابھی فعال نہیں ہیں۔ جب یہ آن لائن ہو تو اس پر OSRA Kids کھولیں، اور ایپ دوبارہ کوشش کرے گی۔';
+
+  @override
+  String get phoneSetupChildAccountTitle => 'آپ کے بچے کا اکاؤنٹ';
+
+  @override
+  String get phoneSetupChildAccountChoose =>
+      'وہ Windows اکاؤنٹ منتخب کریں جو آپ کا بچہ اس کمپیوٹر پر استعمال کرتا ہے۔';
+
+  @override
+  String get phoneSetupChildAccountNoAnswer =>
+      'OSRA Kids اس کمپیوٹر پر آپ کے بچے کے اکاؤنٹ کی جانچ نہیں کر سکتی۔ کمپیوٹر دوبارہ شروع کریں۔';
 
   @override
   String get grantNotificationListener => 'اطلاعات تک رسائی';
@@ -4077,10 +4091,7 @@ class AppLocalizationsUr extends AppLocalizations {
 
   @override
   String alertDeviceRestartedBodyMinutes(
-    String device,
-    String when,
-    int minutes,
-  ) {
+      String device, String when, int minutes) {
     String _temp0 = intl.Intl.pluralLogic(
       minutes,
       locale: localeName,
@@ -4504,10 +4515,7 @@ class AppLocalizationsUr extends AppLocalizations {
 
   @override
   String accessRequestKeptBlockedBy(
-    String actor,
-    String app,
-    String timeSuffix,
-  ) {
+      String actor, String app, String timeSuffix) {
     return '$actor نے $app کو بلاک رکھا$timeSuffix';
   }
 
@@ -7801,9 +7809,6 @@ class AppLocalizationsUr extends AppLocalizations {
 
   @override
   String get addComputerConnected => 'کمپیوٹر جڑ گیا۔';
-
-  @override
-  String get computerSetupTitle => 'کمپیوٹر کا سیٹ اپ';
 
   @override
   String get computerSetupNeverReported =>

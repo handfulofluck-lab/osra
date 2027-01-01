@@ -71,9 +71,15 @@ class PhoneSetupSection extends StatelessWidget {
 
   static const _computers = {'windows', 'macos'};
 
+  static bool _isComputer(Device device) =>
+      _computers.contains(device.platform.toLowerCase());
+
+  static String title(AppLocalizations l10n, Device device) =>
+      _isComputer(device) ? l10n.computerSetupTitle : l10n.phoneSetupTitle;
+
   /// The child's own account on this computer can turn OSRA off, and the computer says so itself.
   static bool childIsAdministrator(Device device) =>
-      _computers.contains(device.platform.toLowerCase()) &&
+      _isComputer(device) &&
       device.setup?.features['child_account_admin'] == 'degraded';
 
   @override
@@ -102,11 +108,21 @@ class PhoneSetupSection extends StatelessWidget {
       );
     }
 
+    final accountNotNamed = setup.childAccount == 'not_named';
+    final accountNoAnswer = setup.childAccount == 'no_answer';
+    // Never "all in place" while the computer can't say, also on the first day, before the sentence comes.
+    final accountOpen = setup.childAccount != null ||
+        (device.platform.toLowerCase() == 'windows' &&
+            setup.features['child_account_admin'] == 'unavailable');
     final age = formatLastSeen(context, setup.reportedAt);
     final features = [
       ...featureOrder.where(setup.features.containsKey),
       ...setup.features.keys.where(
-        (k) => !featureOrder.contains(k) && !_retiredFeatureKeys.contains(k),
+        (k) =>
+            !featureOrder.contains(k) &&
+            !_retiredFeatureKeys.contains(k) &&
+            // "Standard account · Not available" would read as if the child had no standard account.
+            !(accountOpen && k == 'child_account_admin'),
       ),
     ];
 
@@ -125,7 +141,7 @@ class PhoneSetupSection extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(isComputer ? l10n.computerSetupTitle : l10n.phoneSetupTitle,
+          Text(title(l10n, device),
               style: Theme.of(context).textTheme.titleSmall),
           const SizedBox(height: AppSpace.xxs),
           Text(
@@ -139,7 +155,11 @@ class PhoneSetupSection extends StatelessWidget {
           if (rulesNotActive)
             _line(context, Icons.priority_high, context.tokens.warn,
                 l10n.phoneSetupRulesNotActive),
-          if (setup.missing.isEmpty)
+          if (accountNotNamed) _accountStep(context, l10n),
+          if (accountNoAnswer)
+            _line(context, Icons.priority_high, context.tokens.warn,
+                l10n.phoneSetupChildAccountNoAnswer),
+          if (setup.missing.isEmpty && !accountOpen)
             _line(
               context,
               Icons.check_circle_outline,
@@ -152,7 +172,7 @@ class PhoneSetupSection extends StatelessWidget {
                       ? l10n.computerSetupNothingMissing
                       : l10n.phoneSetupNothingMissing,
             )
-          else ...[
+          else if (setup.missing.isNotEmpty) ...[
             _line(
               context,
               Icons.priority_high,
@@ -216,6 +236,27 @@ class PhoneSetupSection extends StatelessWidget {
       ),
     );
   }
+
+  /// An open step, so no warning colour: the parent has not done anything wrong, they have not come to it yet.
+  Widget _accountStep(BuildContext context, AppLocalizations l10n) => Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Icon(Icons.radio_button_unchecked,
+              size: 16, color: context.tokens.onSurfaceVariant),
+          const SizedBox(width: AppSpace.xxs),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(l10n.phoneSetupChildAccountTitle,
+                    style: Theme.of(context).textTheme.labelLarge),
+                Text(l10n.phoneSetupChildAccountChoose,
+                    style: Theme.of(context).textTheme.bodySmall),
+              ],
+            ),
+          ),
+        ],
+      );
 
   Widget _line(BuildContext context, IconData icon, Color color, String text) =>
       Row(

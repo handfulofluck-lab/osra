@@ -1,6 +1,5 @@
 // ignore: unused_import
 import 'package:intl/intl.dart' as intl;
-
 import 'app_localizations.dart';
 
 // ignore_for_file: type=lint
@@ -3657,7 +3656,8 @@ class AppLocalizationsId extends AppLocalizations {
       locale: localeName,
       other:
           'Lokasi dari lebih dari $n jam yang lalu. Ketuk untuk melihat di peta.',
-      one: 'Lokasi dari lebih dari 1 jam yang lalu. Ketuk untuk melihat di peta.',
+      one:
+          'Lokasi dari lebih dari 1 jam yang lalu. Ketuk untuk melihat di peta.',
     );
     return '$_temp0';
   }
@@ -3725,6 +3725,9 @@ class AppLocalizationsId extends AppLocalizations {
 
   @override
   String get phoneSetupTitle => 'Penyiapan ponsel';
+
+  @override
+  String get computerSetupTitle => 'Penyiapan komputer';
 
   @override
   String get phoneSetupNeverReported =>
@@ -3841,6 +3844,17 @@ class AppLocalizationsId extends AppLocalizations {
   @override
   String get phoneSetupRulesNotActive =>
       'Aturan terbaru Anda belum aktif di iPhone ini. Buka OSRA Kids di iPhone tersebut saat terhubung ke internet, lalu aplikasi akan mencoba lagi.';
+
+  @override
+  String get phoneSetupChildAccountTitle => 'Akun anak Anda';
+
+  @override
+  String get phoneSetupChildAccountChoose =>
+      'Pilih akun Windows yang digunakan anak Anda di komputer ini.';
+
+  @override
+  String get phoneSetupChildAccountNoAnswer =>
+      'OSRA Kids tidak dapat memeriksa akun anak Anda di komputer ini. Mulai ulang komputer.';
 
   @override
   String get grantNotificationListener => 'Akses notifikasi';
@@ -4074,10 +4088,7 @@ class AppLocalizationsId extends AppLocalizations {
 
   @override
   String alertDeviceRestartedBodyMinutes(
-    String device,
-    String when,
-    int minutes,
-  ) {
+      String device, String when, int minutes) {
     String _temp0 = intl.Intl.pluralLogic(
       minutes,
       locale: localeName,
@@ -4495,10 +4506,7 @@ class AppLocalizationsId extends AppLocalizations {
 
   @override
   String accessRequestKeptBlockedBy(
-    String actor,
-    String app,
-    String timeSuffix,
-  ) {
+      String actor, String app, String timeSuffix) {
     return '$actor tetap memblokir $app$timeSuffix';
   }
 
@@ -7801,9 +7809,6 @@ class AppLocalizationsId extends AppLocalizations {
 
   @override
   String get addComputerConnected => 'Komputer terhubung.';
-
-  @override
-  String get computerSetupTitle => 'Penyiapan komputer';
 
   @override
   String get computerSetupNeverReported =>

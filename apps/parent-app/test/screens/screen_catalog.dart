@@ -469,7 +469,13 @@ Map<String, dynamic> _computer(GalleryFamily f) => {
       'setup': {
         'reportedAt': f.now.subtract(const Duration(minutes: 5)).toUtc().toIso8601String(),
         'stale': false,
-        'features': {'web_filter': 'ready', 'screen_time': 'ready', 'child_account_admin': 'degraded'},
+        'features': {
+          'lock_screen': 'ready',
+          'pause_internet': 'degraded',
+          'web_filter': 'ready',
+          'screen_time': 'ready',
+          'child_account_admin': 'degraded',
+        },
         'missing': <String>[],
       },
     };
