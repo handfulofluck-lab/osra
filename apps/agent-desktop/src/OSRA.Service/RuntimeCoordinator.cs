@@ -360,6 +360,11 @@ internal sealed class RuntimeCoordinator : BackgroundService
             }
 
             var hadFractionalCarry = _activity?.ResetEnrollmentCarry() ?? false;
+            // osra-security#177: a Lock, a Pause or a wind-down of the earlier pairing is kept outside the database and by the trays.
+            // It ends before the new number is written down, so a stop in between ends it again at the next start. The earlier
+            // part has stopped and the new one hasn't started, so nothing of the new parent can be lost here.
+            if (loaded.LocalEnrollmentId is { } number && _store.KindOfEnrollment(number) == EnrollmentBoundaryKind.FreshClaim)
+                await _sink.SendAsync(new TrayMessage(TrayMessageKind.unlock), attemptToken);
             _commit!(loaded, hadFractionalCarry);
             _transportConfig.UpdateIdentityFrom(loaded);
             var next = _hostFactory(_transportConfig.ForService());
