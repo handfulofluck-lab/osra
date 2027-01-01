@@ -228,6 +228,13 @@ public sealed record UpdateReport(DateTimeOffset At, string Result, UpdateProble
     public static UpdateReport UpToDate(DateTimeOffset at) => new(at, "up_to_date", null, null);
     public static UpdateReport Downloaded(DateTimeOffset at, int build) => new(at, "downloaded", null, build);
     public static UpdateReport Installed(DateTimeOffset at, int build) => new(at, "installed", null, build);
+
+    /// <summary>
+    /// #626 follow-up 3 (Ahmed 8089783458 point 3): msiexec answered 3010, so the update waits for the restart of
+    /// Windows. Its own result, not `downloaded` and not `installed`; <c>build</c> is the build it waits on.
+    /// </summary>
+    public static UpdateReport WaitingForRestart(DateTimeOffset at, int build) => new(at, "waiting_for_restart", null, build);
+
     public static UpdateReport Failed(DateTimeOffset at, UpdateProblem problem, int? build) => new(at, "failed", problem, build);
 
     public Dictionary<string, object?> Json(string channel)
@@ -266,7 +273,7 @@ public sealed class UpdateMemory
             NewestBuild = NewestBuild, NewestRelease = NewestRelease, FirstSeen = FirstSeen, Tries = Tries,
             LastTry = LastTry, Last = Last,
             InstallingNow = InstallingNow is { } i ? new Installing { Build = i.Build, Sha256 = i.Sha256, StartedAt = i.StartedAt } : null,
-            RebootPending = RebootPending is { } r ? new RebootWaiting { Build = r.Build, Sha256 = r.Sha256 } : null,
+            RebootPending = RebootPending is { } r ? new RebootWaiting { Build = r.Build, Sha256 = r.Sha256, WindowsStart = r.WindowsStart } : null,
         };
     }
 
@@ -281,6 +288,9 @@ public sealed class UpdateMemory
     {
         public int Build { get; set; }
         public string Sha256 { get; set; } = "";
+
+        /// <summary>#626 follow-up 3 (lead 8096863856 point 3): WindowsStart.Id() when 3010 was recorded, or null.</summary>
+        public string? WindowsStart { get; set; }
     }
 
     public void Take(UpdateManifest manifest, DateTimeOffset now)
