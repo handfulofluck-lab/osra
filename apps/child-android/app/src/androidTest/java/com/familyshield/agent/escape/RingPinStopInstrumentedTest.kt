@@ -13,7 +13,10 @@ import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.runner.lifecycle.ActivityLifecycleMonitorRegistry
 import androidx.test.runner.lifecycle.Stage
 import androidx.test.uiautomator.By
+import androidx.test.uiautomator.Direction
+import androidx.test.uiautomator.StaleObjectException
 import androidx.test.uiautomator.UiDevice
+import androidx.test.uiautomator.UiObject2
 import androidx.test.uiautomator.UiScrollable
 import androidx.test.uiautomator.UiSelector
 import androidx.test.uiautomator.Until
@@ -83,6 +86,7 @@ class RingPinStopInstrumentedTest {
 
         server = LocalRulesServer()
         entry = EntryPointAccessors.fromApplication(app, WorkerEntryPoint::class.java)
+        EscapeTestSupport.clearBlockAndDismiss(instrumentation, targetContext, entry)
         runBlocking {
             val saved = entry.agentSettings().savePairing(
                 baseUrl = server.baseUrl,
@@ -94,6 +98,14 @@ class RingPinStopInstrumentedTest {
             assertTrue("Synthetic test pairing must persist in AgentSettings", saved)
         }
         SetupCompletionStore.markCompleted(app, TEST_DEVICE_ID)
+        SetupCompletionStore.markFinalPageFinished(app, TEST_DEVICE_ID)
+        // #2453: earlier tests (e.g. ProtectionEndInstrumentedTest) clear cachedRules, leaving paired
+        // fail-closed active; load allow-all rules from LocalRulesServer so BlockActivity never intercepts.
+        assertNotNull(
+            "rules load from LocalRulesServer before ring PIN stop row",
+            runBlocking { entry.ruleRepository().refresh() },
+        )
+        EscapeTestSupport.clearBlockAndDismiss(instrumentation, targetContext, entry)
         EscapeTestSupport.runShell(instrumentation, "am force-stop com.android.settings")
         device.pressHome()
         device.waitForIdle()
@@ -104,6 +116,7 @@ class RingPinStopInstrumentedTest {
         runCatching { Ringer.stop(targetContext, RingPolicy.StopSource.PARENT_COMMAND) }
         finishAllOwnActivities()
         runCatching { EscapeTestSupport.clearLockAndDismiss(targetContext) }
+        runCatching { EscapeTestSupport.clearBlockAndDismiss(instrumentation, targetContext, entry) }
         runCatching { EscapeTestSupport.clearParentCodeAndGrace(targetContext) }
         runCatching { runBlocking { entry.agentSettings().clearPairing() } }
         runCatching { server.close() }
@@ -146,18 +159,86 @@ class RingPinStopInstrumentedTest {
             Uri.fromParts("package", pkg, null),
         ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
 
-    private fun findOnChildHome(text: String): androidx.test.uiautomator.UiObject2? {
+    private data class ChildHomeSearchResult(
+        val target: UiObject2?,
+        val scrolledListSummary: String,
+    )
+
+    private fun resumedOwnActivities(): String = runCatching {
+        var names = emptyList<String>()
+        instrumentation.runOnMainSync {
+            names = ActivityLifecycleMonitorRegistry.getInstance()
+                .getActivitiesInStage(Stage.RESUMED)
+                .map { it.javaClass.simpleName }
+        }
+        if (names.isEmpty()) "none" else names.joinToString(",")
+    }.getOrDefault("unavailable")
+
+    /** Visible UI text labels inside OSRA's own package only (never other apps, never numeric PIN strings). */
+    private fun visibleOwnTexts(): String = runCatching {
+        val texts = device.findObjects(By.pkg(pkg))
+            .mapNotNull { obj -> runCatching { obj.text }.getOrNull()?.trim() }
+            .filter { it.isNotEmpty() && !it.matches(Regex("^\\d{4,8}$")) }
+            .distinct()
+            .take(25)
+        if (texts.isEmpty()) "none" else texts.joinToString(" | ")
+    }.getOrDefault("unavailable")
+
+    private fun describeScrollable(node: UiObject2): String = runCatching {
+        val cls = node.className?.substringAfterLast('.') ?: "unknown"
+        val res = node.resourceName?.substringAfterLast('/') ?: "-"
+        "$cls($res)${node.visibleBounds.toShortString()}"
+    }.getOrDefault("stale")
+
+    private fun findOnChildHome(text: String): ChildHomeSearchResult {
         val deadline = android.os.SystemClock.elapsedRealtime() + EscapeTestSupport.DEFAULT_TIMEOUT_MS
+        var lastScrollSummary = "none"
         while (android.os.SystemClock.elapsedRealtime() < deadline) {
             EscapeTestSupport.dismissSystemNotRespondingDialog(device)
-            device.findObject(By.pkg(pkg).text(text))?.let { return it }
-            runCatching {
-                UiScrollable(UiSelector().scrollable(true))
-                    .scrollIntoView(UiSelector().text(text))
+            device.findObject(By.pkg(pkg).text(text))?.let {
+                return ChildHomeSearchResult(it, lastScrollSummary)
             }
-            device.wait(Until.findObject(By.pkg(pkg).text(text)), 1_000L)?.let { return it }
+            val scrollables = runCatching { device.findObjects(By.pkg(pkg).scrollable(true)) }.getOrDefault(emptyList())
+            if (scrollables.isNotEmpty()) {
+                val descriptions = scrollables.map(::describeScrollable)
+                var upSteps = 0
+                var downSteps = 0
+                try {
+                    val primary = scrollables.first()
+                    for (step in 1..4) {
+                        val moved = primary.scroll(Direction.UP, 0.9f)
+                        upSteps++
+                        device.findObject(By.pkg(pkg).text(text))?.let {
+                            return ChildHomeSearchResult(it, "count=${scrollables.size} [${descriptions.joinToString("; ")}] up=$upSteps down=$downSteps")
+                        }
+                        if (!moved) break
+                    }
+                    for (step in 1..8) {
+                        val moved = primary.scroll(Direction.DOWN, 0.85f)
+                        downSteps++
+                        device.findObject(By.pkg(pkg).text(text))?.let {
+                            return ChildHomeSearchResult(it, "count=${scrollables.size} [${descriptions.joinToString("; ")}] up=$upSteps down=$downSteps")
+                        }
+                        if (!moved) break
+                    }
+                    lastScrollSummary = "count=${scrollables.size} [${descriptions.joinToString("; ")}] up=$upSteps down=$downSteps"
+                } catch (_: StaleObjectException) {
+                    lastScrollSummary = "count=${scrollables.size} [${descriptions.joinToString("; ")}] stale-mid-scroll"
+                }
+                if (device.findObject(By.pkg(pkg).text(text)) == null) {
+                    runCatching {
+                        UiScrollable(UiSelector().packageName(pkg).scrollable(true))
+                            .scrollIntoView(UiSelector().text(text))
+                    }
+                }
+            } else {
+                lastScrollSummary = "count=0 (no scrollable in $pkg)"
+            }
+            device.wait(Until.findObject(By.pkg(pkg).text(text)), 1_000L)?.let {
+                return ChildHomeSearchResult(it, lastScrollSummary)
+            }
         }
-        return device.findObject(By.pkg(pkg).text(text))
+        return ChildHomeSearchResult(device.findObject(By.pkg(pkg).text(text)), lastScrollSummary)
     }
 
     /** Opens PairingActivity (Child Home) and taps Parent settings so TamperGuardActivity sits open in the app's task. */
@@ -171,13 +252,25 @@ class RingPinStopInstrumentedTest {
             )
         }
         device.wait(Until.hasObject(By.pkg(pkg)), EscapeTestSupport.DEFAULT_TIMEOUT_MS)
-        val parentSettingsBtn = findOnChildHome(parentSettingsText)
+        val search = findOnChildHome(parentSettingsText)
         assertNotNull(
-            "Paired Child Home must show Parent settings (currentPkg=${device.currentPackageName}, front=${EscapeTestSupport.frontWindowKind(instrumentation)})",
-            parentSettingsBtn,
+            "Paired Child Home must show Parent settings (" +
+                "currentPkg=${device.currentPackageName}, " +
+                "front=${EscapeTestSupport.frontWindowKind(instrumentation)}, " +
+                "focus=${EscapeTestSupport.focusSummary(instrumentation)}, " +
+                "resumed=${resumedOwnActivities()}, " +
+                "scrolled=${search.scrolledListSummary}, " +
+                "texts=${visibleOwnTexts()})",
+            search.target,
         )
         val guard = EscapeTestSupport.awaitActivityResumed(app, TamperGuardActivity::class.java) {
-            parentSettingsBtn!!.click()
+            try {
+                search.target!!.click()
+            } catch (_: StaleObjectException) {
+                val refreshed = device.wait(Until.findObject(By.pkg(pkg).text(parentSettingsText)), 3_000L)
+                assertNotNull("Parent settings button went stale and did not return", refreshed)
+                refreshed!!.click()
+            }
         }
         assertEquals(
             "Parent settings must open the PIN page with REASON_PARENT_SETTINGS",
@@ -344,8 +437,9 @@ class RingPinStopInstrumentedTest {
             device.findObject(By.pkg(pkg).text(pinTitle)),
         )
 
-        // Reset Settings and grace before the stacked-PIN-page case.
+        // Reset Settings, own activities, and grace before the stacked-PIN-page case.
         EscapeTestSupport.runShell(instrumentation, "am force-stop com.android.settings")
+        finishAllOwnActivities()
         device.pressHome()
         device.wait(Until.gone(By.pkg("com.android.settings")), 5_000L)
         device.wait(Until.hasObject(By.pkg(device.launcherPackageName).depth(0)), 5_000L)
