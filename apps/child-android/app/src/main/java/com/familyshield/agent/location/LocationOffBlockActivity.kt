@@ -7,6 +7,7 @@ import android.content.IntentFilter
 import android.location.LocationManager
 import android.net.Uri
 import android.os.Bundle
+import android.os.SystemClock
 import android.provider.Settings
 import androidx.activity.ComponentActivity
 import androidx.activity.OnBackPressedCallback
@@ -197,7 +198,10 @@ class LocationOffBlockActivity : ComponentActivity() {
     private fun openLocationSettings() {
         val locationIntent = Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        // Before the start: the new page can be in front before this line returns.
+        LocationPageOpening.opened(SystemClock.uptimeMillis())
         if (runCatching { startActivity(locationIntent) }.isFailure) {
+            LocationPageOpening.cancel()
             runCatching {
                 startActivity(Intent(Settings.ACTION_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
             }
