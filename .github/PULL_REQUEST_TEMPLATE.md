@@ -30,7 +30,7 @@ Anything **not** changed that a reader might expect to be changed, and why:
 - [ ] `pnpm --filter @familyshield/api test`
 - [ ] `node scripts/qa-probe.mjs` — before: `… passed / … failed` → after: `… passed / … failed`
 - [ ] `node scripts/e2e.mjs` — `…/50`
-- [ ] platform suite(s) for what I touched (`flutter test` / `./gradlew testDebugUnitTest` / `dotnet test` / `pytest`)
+- [ ] platform suite(s) for what I touched (`flutter test` / `./gradlew testPlayDebugUnitTest testFullDebugUnitTest` / `dotnet test` / `pytest`)
 
 ```
 <paste the probe summary block here>
