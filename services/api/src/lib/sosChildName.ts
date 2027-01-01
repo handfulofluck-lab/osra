@@ -67,6 +67,15 @@ function startsFamilyName(word: string): boolean {
   return start === "aal" || JOINING_WORDS.has(start) || ARTICLE_ATTACHED.test(word);
 }
 
+/** Given names that only begin with the letters «ال»; the article isn't in them. */
+const NO_ARTICLE = wordSet("الطاف الياس الهام الماس الفت الين الينا");
+
+/** "الأحمد": the Arabic article written onto the word. Read before `plain`, which would make «إلياس» look the same. */
+function hasArabicArticle(word: string): boolean {
+  const bare = word.normalize("NFC").replace(/[\p{M}\p{Cf}\u0640]/gu, "");
+  return /^[\u0627\u0671]\u0644\p{L}{2,}/u.test(bare) && !NO_ARTICLE.has(plain(word));
+}
+
 /** Where the name that starts at `start` ends. */
 function nameEnd(words: string[], start: number, titles = 0): number {
   const first = plain(words[start]);
@@ -98,7 +107,9 @@ export function sosChildName(displayName: string | null | undefined, otherNames:
     const otherWords = splitName(other);
     return otherWords.length > 0 && compareKey(otherWords.slice(0, nameEnd(otherWords, 0))) === key;
   });
-  if (shared && end < words.length && !FATHER_WORDS.has(plain(words[end])) && !startsFamilyName(words[end])) {
+  const next = words[end];
+  // Brothers and sisters share the family name, so it tells a parent nothing.
+  if (shared && next && !FATHER_WORDS.has(plain(next)) && !startsFamilyName(next) && !hasArabicArticle(next)) {
     end = nameEnd(words, end);
   }
   return Array.from(words.slice(0, end).join(" ")).slice(0, MAX_NAME_CHARS).join("");

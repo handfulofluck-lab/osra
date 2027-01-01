@@ -111,6 +111,16 @@ describe("the child's name in an SOS message", () => {
     ["Sara AlAhmed", ["Sara Hassan"], "Sara"],
     ["Sara Aal Ahmed", ["Sara Hassan"], "Sara"],
     ["Ali Hassan", ["Ali Omar"], "Ali Hassan"],
+    // The article written onto the word, in Arabic letters (Arabic Bureau, 1 Jan). Mutants: leave it out; read it after
+    // the hamza is gone; forget the given names that only begin with the same letters.
+    ["سارة الأحمد", ["سارة حسن"], "سارة"],
+    ["سارة ٱلأحمد", ["سارة حسن"], "سارة"],
+    ["سارة حسن", ["سارة الأحمد"], "سارة حسن"],
+    ["علي إلياس", ["علي حسن"], "علي إلياس"],
+    ["علي إلهامي", ["علي حسن"], "علي إلهامي"],
+    ["محمد الطاف", ["محمد بلال"], "محمد الطاف"],
+    ["محمد الأمين", ["محمد الطاهر"], "محمد"],
+    ["محمد نور الدين", ["محمد علي"], "محمد نور الدين"],
     ["Muhammad", ["Muhammad Haziq"], "Muhammad"],
     ["Muhammad Haziq", ["Muhammad"], "Muhammad Haziq"],
     ["Sara Ahmed", ["Sara Ahmed"], "Sara Ahmed"],
