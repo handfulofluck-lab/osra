@@ -1,0 +1,2 @@
+- Server (#1373): AI model learning is offered only outside the US, the EU and the UK, and only the family's owner can say yes. Everybody can say no. Messages of children under 13 stay out, known names are removed before a message is stored, and a family that moves into a closed country loses its stored messages. Showing the screen, collecting and counting have separate releases, all off on the live server.
+- Server (#1373): parents' "Concerning" and "Not concerning" can be counted by week, topic and AI version, from five votes up, without any message, name or family.
