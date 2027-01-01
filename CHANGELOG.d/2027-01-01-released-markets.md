@@ -1,0 +1,1 @@
+- Server (#1372): Chat Check is released outside the US, the EU and the UK, Pakistan included. The EU and the UK get a release of their own.
