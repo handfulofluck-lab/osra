@@ -41,8 +41,8 @@ class CommandCompletionStoreTest {
             CommandOutcome.Applied()
         }
 
-        val first = CommandCompletionStore.execute(context, "unlock", "unlock-1", action)
-        val second = CommandCompletionStore.execute(context, "unlock", "unlock-1", action)
+        val first = CommandCompletionStore.execute(context, "unlock", "unlock-1", action = action)
+        val second = CommandCompletionStore.execute(context, "unlock", "unlock-1", action = action)
 
         assertEquals(1, runs)
         assertTrue(first is CommandOutcome.Applied)
@@ -60,10 +60,10 @@ class CommandCompletionStoreTest {
             runs += 1
             CommandOutcome.Applied()
         }
-        CommandCompletionStore.execute(context, "unlock", "unlock-old", action)
-        CommandCompletionStore.execute(context, "lock", null, action)
+        CommandCompletionStore.execute(context, "unlock", "unlock-old", action = action)
+        CommandCompletionStore.execute(context, "lock", null, action = action)
 
-        val repeated = CommandCompletionStore.execute(context, "unlock", "unlock-old", action)
+        val repeated = CommandCompletionStore.execute(context, "unlock", "unlock-old", action = action)
 
         assertEquals(2, runs)
         assertEquals(
@@ -79,10 +79,10 @@ class CommandCompletionStoreTest {
             runs += 1
             CommandOutcome.Applied()
         }
-        CommandCompletionStore.execute(context, "unlock", "unlock-old", action)
-        CommandCompletionStore.execute(context, "lock", "lock-new", action)
+        CommandCompletionStore.execute(context, "unlock", "unlock-old", action = action)
+        CommandCompletionStore.execute(context, "lock", "lock-new", action = action)
 
-        val repeated = CommandCompletionStore.execute(context, "unlock", "unlock-old", action)
+        val repeated = CommandCompletionStore.execute(context, "unlock", "unlock-old", action = action)
 
         assertEquals(2, runs)
         assertEquals(CommandOutcome.Refused(CommandCompletionStore.REASON_SUPERSEDED), repeated)
@@ -115,11 +115,11 @@ class CommandCompletionStoreTest {
         }
         val first = pool.submit<CommandOutcome> {
             start.await(5, TimeUnit.SECONDS)
-            CommandCompletionStore.execute(context, "unlock", "unlock-race", action)
+            CommandCompletionStore.execute(context, "unlock", "unlock-race", action = action)
         }
         val second = pool.submit<CommandOutcome> {
             start.await(5, TimeUnit.SECONDS)
-            CommandCompletionStore.execute(context, "unlock", "unlock-race", action)
+            CommandCompletionStore.execute(context, "unlock", "unlock-race", action = action)
         }
         try {
             start.countDown()
@@ -156,10 +156,10 @@ class CommandCompletionStoreTest {
             runs += 1
             CommandOutcome.Applied()
         }
-        CommandCompletionStore.execute(context, "unlock", "unlock-old-pairing", action)
+        CommandCompletionStore.execute(context, "unlock", "unlock-old-pairing", action = action)
         CommandCompletionStore.clear(context)
 
-        val next = CommandCompletionStore.execute(context, "unlock", "unlock-old-pairing", action)
+        val next = CommandCompletionStore.execute(context, "unlock", "unlock-old-pairing", action = action)
 
         assertTrue(next is CommandOutcome.Applied)
         assertEquals(2, runs)
@@ -181,8 +181,8 @@ class CommandCompletionStoreTest {
             runs += 1
             CommandOutcome.Applied()
         }
-        val first = CommandCompletionStore.execute(broken, "unlock", "unlock-unrecorded", action)
-        val second = CommandCompletionStore.execute(broken, "unlock", "unlock-unrecorded", action)
+        val first = CommandCompletionStore.execute(broken, "unlock", "unlock-unrecorded", action = action)
+        val second = CommandCompletionStore.execute(broken, "unlock", "unlock-unrecorded", action = action)
 
         assertTrue(first is CommandOutcome.Applied)
         assertTrue(second is CommandOutcome.Applied)
@@ -200,8 +200,8 @@ class CommandCompletionStoreTest {
             CommandOutcome.Applied()
         }
 
-        val first = CommandCompletionStore.execute(broken, "unlock", "unlock-new", action)
-        val second = CommandCompletionStore.execute(broken, "unlock", "unlock-new", action)
+        val first = CommandCompletionStore.execute(broken, "unlock", "unlock-new", action = action)
+        val second = CommandCompletionStore.execute(broken, "unlock", "unlock-new", action = action)
 
         assertTrue(first is CommandOutcome.Applied)
         assertTrue(second is CommandOutcome.Applied)
