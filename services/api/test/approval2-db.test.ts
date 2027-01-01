@@ -197,7 +197,8 @@ describeDatabase("the AI model learning choice, on real Postgres", () => {
     }
   });
 
-  // Mutants: leave the retired box on; store a second withdrawal for it; ask for a text version, a role or a known language.
+  // Mutants: leave the retired box on; store a second withdrawal for it; ask for a text version, a role or a known language;
+  // keep the stored messages; delete those of another parent.
   it("one request takes everything back: both boxes, a child's own yes, and the stored messages", async () => {
     const p = await signedIn();
     await p.accept("terms_privacy");
@@ -212,11 +213,22 @@ describeDatabase("the AI model learning choice, on real Postgres", () => {
         retentionPolicy: "test", surface: "settings_privacy_ai_learning", createdAt: new Date() },
     });
     expect((await currentApproval2State(p.parent.id, child.id))?.effectiveState).toBe("consented");
+    const { familyId } = p.parent;
+    const other = await prisma.parent.create({
+      data: { familyId, email: `approval2-${++parents}@example.test`, passwordHash: "x", displayName: "Other Parent" },
+    });
+    const event = await prisma.socialEvent.create({ data: { childId: child.id, app: "made.up" } });
+    for (const parentId of [p.parent.id, other.id]) {
+      await prisma.trainingFeedbackSample.create({
+        data: { parentId, socialEventId: event.id, childId: child.id, familyId, verdict: "concerning", messageCipher: "made-up", app: "made.up", consentTextVersion: "1" },
+      });
+    }
     await prisma.parent.update({ where: { id: p.parent.id }, data: { role: "guardian" } });
     vi.stubEnv("CONSENT_AI_IMPROVEMENT_VISIBLE", "false");
     const off = await p.withdraw({ locale: "xx-unknown", noticeVersion: 7 });
     expect([off.statusCode, off.json().state]).toEqual([200, "withdrawn"]);
     expect((await p.withdraw({ locale: 5 })).statusCode).toBe(200);
+    expect((await prisma.trainingFeedbackSample.findMany({ where: { familyId } })).map((s) => s.parentId)).toEqual([other.id]);
     const after = await p.get();
     expect([after.earlierYes, after.current.effectiveState]).toEqual([null, "withdrawn"]);
     expect((await currentApproval2State(p.parent.id, child.id))?.effectiveState).toBe("withdrawn");
