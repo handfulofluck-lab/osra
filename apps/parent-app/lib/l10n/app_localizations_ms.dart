@@ -1,5 +1,6 @@
 // ignore: unused_import
 import 'package:intl/intl.dart' as intl;
+
 import 'app_localizations.dart';
 
 // ignore_for_file: type=lint
@@ -4074,7 +4075,10 @@ class AppLocalizationsMs extends AppLocalizations {
 
   @override
   String alertDeviceRestartedBodyMinutes(
-      String device, String when, int minutes) {
+    String device,
+    String when,
+    int minutes,
+  ) {
     String _temp0 = intl.Intl.pluralLogic(
       minutes,
       locale: localeName,
@@ -4493,7 +4497,10 @@ class AppLocalizationsMs extends AppLocalizations {
 
   @override
   String accessRequestKeptBlockedBy(
-      String actor, String app, String timeSuffix) {
+    String actor,
+    String app,
+    String timeSuffix,
+  ) {
     return '$actor mengekalkan sekatan $app$timeSuffix';
   }
 
@@ -7748,4 +7755,73 @@ class AppLocalizationsMs extends AppLocalizations {
   String deleteAccountStillBilled(String store) {
     return 'Memadamkan akaun tidak membatalkan langganan anda. Batalkan dahulu di $store, atau anda akan terus dicaj.';
   }
+
+  @override
+  String get addComputer => 'Tambah komputer';
+
+  @override
+  String get addComputerWhich =>
+      'Komputer apakah yang digunakan oleh anak anda?';
+
+  @override
+  String get addComputerWindows => 'Windows';
+
+  @override
+  String get addComputerMac => 'Mac';
+
+  @override
+  String get addComputerStandardAccount =>
+      'Anak anda memerlukan akaun standard pada komputer ini. Pentadbir boleh mematikan OSRA.';
+
+  @override
+  String get addComputerIfAdministrator =>
+      'Jika anak anda ialah pentadbir sekarang';
+
+  @override
+  String get addComputerMakeStandardWindows =>
+      'Log masuk ke komputer dengan akaun pentadbir anda sendiri. Jika tiada, tambahkannya dahulu. Anak anda tidak sepatutnya mengetahui kata laluannya.\nBuka Tetapan, kemudian Akaun, kemudian Pengguna lain.\nPilih akaun anak anda, kemudian “Tukar jenis akaun”.\nPilih “Pengguna Standard”, kemudian “OK”. Kemudian mulakan semula komputer.';
+
+  @override
+  String get addComputerMakeStandardMac =>
+      'Log masuk ke Mac dengan akaun pentadbir anda sendiri. Jika tiada, tambahkannya dahulu. Anak anda tidak sepatutnya mengetahui kata laluannya.\nBuka Seting Sistem, kemudian Pengguna & Kumpulan.\nKlik butang info di sebelah akaun anak anda.\nMatikan “Benarkan pengguna ini untuk mentadbir komputer ini”, kemudian mulakan semula Mac.';
+
+  @override
+  String get addComputerShowCode => 'Tunjukkan kod';
+
+  @override
+  String get addComputerInstallThenType =>
+      'Pada komputer, buka alamat ini dan pasang OSRA Kids. Kemudian taip kod itu di sana.';
+
+  @override
+  String get addComputerWaiting => 'Menunggu komputer…';
+
+  @override
+  String get addComputerAllowed =>
+      'Dibenarkan. Komputer sedang menyelesaikan gandingan…';
+
+  @override
+  String get addComputerDenied =>
+      'Ditolak. Cipta kod baharu untuk komputer itu.';
+
+  @override
+  String get addComputerConnected => 'Komputer sudah bersambung.';
+
+  @override
+  String get computerSetupTitle => 'Persediaan komputer';
+
+  @override
+  String get computerSetupNeverReported =>
+      'Komputer ini belum melaporkan keupayaannya lagi.';
+
+  @override
+  String computerSetupStale(String age) {
+    return 'Terakhir dilaporkan $age — komputer mungkin belum sempat mengemas kini.';
+  }
+
+  @override
+  String get computerSetupFixList => 'Perkara untuk dibaiki pada komputer';
+
+  @override
+  String get computerSetupNothingMissing =>
+      'Semua kebenaran yang diperlukan komputer ini sudah lengkap.';
 }

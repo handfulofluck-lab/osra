@@ -1,5 +1,6 @@
 // ignore: unused_import
 import 'package:intl/intl.dart' as intl;
+
 import 'app_localizations.dart';
 
 // ignore_for_file: type=lint
@@ -1915,8 +1916,7 @@ class AppLocalizationsUr extends AppLocalizations {
       locale: localeName,
       other:
           'یہ کوڈ صرف ایک بار کام کرتا ہے اور $minutes منٹ بعد اس کی میعاد ختم ہو جاتی ہے۔',
-      one:
-          'یہ کوڈ صرف ایک بار کام کرتا ہے اور 1 منٹ بعد اس کی میعاد ختم ہو جاتی ہے۔',
+      one: 'یہ کوڈ صرف ایک بار کام کرتا ہے اور 1 منٹ بعد اس کی میعاد ختم ہو جاتی ہے۔',
     );
     return '$_temp0';
   }
@@ -4077,7 +4077,10 @@ class AppLocalizationsUr extends AppLocalizations {
 
   @override
   String alertDeviceRestartedBodyMinutes(
-      String device, String when, int minutes) {
+    String device,
+    String when,
+    int minutes,
+  ) {
     String _temp0 = intl.Intl.pluralLogic(
       minutes,
       locale: localeName,
@@ -4501,7 +4504,10 @@ class AppLocalizationsUr extends AppLocalizations {
 
   @override
   String accessRequestKeptBlockedBy(
-      String actor, String app, String timeSuffix) {
+    String actor,
+    String app,
+    String timeSuffix,
+  ) {
     return '$actor نے $app کو بلاک رکھا$timeSuffix';
   }
 
@@ -7747,4 +7753,71 @@ class AppLocalizationsUr extends AppLocalizations {
   String deleteAccountStillBilled(String store) {
     return 'اکاؤنٹ حذف کرنے سے آپ کی سبسکرپشن منسوخ نہیں ہوتی۔ پہلے اسے $store میں منسوخ کریں، ورنہ آپ سے رقم لی جاتی رہے گی۔';
   }
+
+  @override
+  String get addComputer => 'کمپیوٹر شامل کریں';
+
+  @override
+  String get addComputerWhich => 'آپ کا بچہ کون سا کمپیوٹر استعمال کرتا ہے؟';
+
+  @override
+  String get addComputerWindows => 'Windows';
+
+  @override
+  String get addComputerMac => 'Mac';
+
+  @override
+  String get addComputerStandardAccount =>
+      'آپ کے بچے کو اس کمپیوٹر پر معیاری اکاؤنٹ کی ضرورت ہے۔ ایڈمنسٹریٹر OSRA کو بند کر سکتا ہے۔';
+
+  @override
+  String get addComputerIfAdministrator => 'اگر آپ کا بچہ ابھی ایڈمنسٹریٹر ہے';
+
+  @override
+  String get addComputerMakeStandardWindows =>
+      'کمپیوٹر پر اپنے ایڈمنسٹریٹر اکاؤنٹ سے سائن ان کریں۔ اگر آپ کے پاس نہیں ہے تو پہلے ایک شامل کریں۔ آپ کے بچے کو اس کا پاس ورڈ معلوم نہیں ہونا چاہیے۔\nSettings کھولیں، پھر Accounts، پھر Other users۔\nاپنے بچے کا اکاؤنٹ منتخب کریں، پھر “Change account type”۔\n“Standard User” منتخب کریں، پھر “OK”۔ پھر کمپیوٹر کو دوبارہ شروع کریں۔';
+
+  @override
+  String get addComputerMakeStandardMac =>
+      'Mac پر اپنے ایڈمنسٹریٹر اکاؤنٹ سے سائن ان کریں۔ اگر آپ کے پاس نہیں ہے تو پہلے ایک شامل کریں۔ آپ کے بچے کو اس کا پاس ورڈ معلوم نہیں ہونا چاہیے۔\nSystem Settings کھولیں، پھر Users & Groups۔\nاپنے بچے کے اکاؤنٹ کے ساتھ معلومات کے بٹن پر کلک کریں۔\n“Allow this user to administer this computer” بند کریں، پھر Mac کو دوبارہ شروع کریں۔';
+
+  @override
+  String get addComputerShowCode => 'کوڈ دکھائیں';
+
+  @override
+  String get addComputerInstallThenType =>
+      'کمپیوٹر پر یہ پتہ کھولیں اور OSRA Kids انسٹال کریں۔ پھر وہاں کوڈ درج کریں۔';
+
+  @override
+  String get addComputerWaiting => 'کمپیوٹر کا انتظار ہے…';
+
+  @override
+  String get addComputerAllowed =>
+      'اجازت دے دی گئی۔ کمپیوٹر جڑنے کا عمل مکمل کر رہا ہے…';
+
+  @override
+  String get addComputerDenied =>
+      'انکار کر دیا گیا۔ کمپیوٹر جوڑنے کے لیے نیا کوڈ بنائیں۔';
+
+  @override
+  String get addComputerConnected => 'کمپیوٹر جڑ گیا۔';
+
+  @override
+  String get computerSetupTitle => 'کمپیوٹر کا سیٹ اپ';
+
+  @override
+  String get computerSetupNeverReported =>
+      'اس کمپیوٹر نے ابھی تک اپنی صلاحیتوں کی رپورٹ نہیں بھیجی۔';
+
+  @override
+  String computerSetupStale(String age) {
+    return 'آخری رپورٹ $age — ہو سکتا ہے کمپیوٹر ابھی تک اپ ڈیٹ نہ ہوا ہو۔';
+  }
+
+  @override
+  String get computerSetupFixList => 'کمپیوٹر پر کیا درست کرنا ہے';
+
+  @override
+  String get computerSetupNothingMissing =>
+      'اس کمپیوٹر کو درکار تمام اجازتیں موجود ہیں۔';
 }

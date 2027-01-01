@@ -14,8 +14,10 @@ import '../../providers/auth_provider.dart';
 import '../../providers/family_provider.dart';
 import '../../providers/pairing_session_provider.dart';
 import '../../theme/app_tokens.dart';
+import '../../widgets/fitting_text.dart';
 import '../../widgets/play_protect_update_card.dart';
 import 'child_not_available_notice.dart';
+import 'computer_target.dart';
 import 'install_link_sharer.dart';
 import 'pair_qr_payload.dart';
 import 'pair_qr_screen.dart' show pairClaimDeviceLabel;
@@ -48,10 +50,15 @@ const String kInstallShareUrl = 'https://osratech.com/install';
 ///   line and the public URL, falling back to copying the link when sharing is
 ///   unavailable or fails; "Skip for now" when `onSkip != null`.
 /// - No copy-code button, never shows device IDs or server URLs.
+/// - With [computer] (#627) the same session is for a Windows or Mac computer: the code comes first and the
+///   download address takes the place of the QR, which a computer has no camera for.
 class PairP05Screen extends ConsumerStatefulWidget {
   final String childId;
   final DateTime Function()? clock;
   final String? childName;
+
+  /// The computer this code is for, or null for a phone.
+  final ComputerTarget? computer;
   final VoidCallback? onBack;
   final VoidCallback? onContinue;
   final VoidCallback? onSkip;
@@ -61,6 +68,7 @@ class PairP05Screen extends ConsumerStatefulWidget {
     required this.childId,
     this.clock,
     this.childName,
+    this.computer,
     this.onBack,
     this.onContinue,
     this.onSkip,
@@ -381,7 +389,8 @@ class _PairP05ScreenState extends ConsumerState<PairP05Screen> {
   Future<void> _sendInstallLink(BuildContext buttonContext) async {
     if (_sharingInstallLink) return;
     setState(() => _sharingInstallLink = true);
-    final message = '${context.l10n.pairP05InstallShareText}\n$kInstallShareUrl';
+    final url = widget.computer?.url ?? kInstallShareUrl;
+    final message = '${context.l10n.pairP05InstallShareText}\n$url';
     Rect? origin;
     final box = buttonContext.findRenderObject();
     if (box is RenderBox && box.hasSize) {
@@ -407,7 +416,7 @@ class _PairP05ScreenState extends ConsumerState<PairP05Screen> {
     }
     var copied = false;
     try {
-      await Clipboard.setData(const ClipboardData(text: kInstallShareUrl));
+      await Clipboard.setData(ClipboardData(text: url));
       copied = true;
     } catch (_) {
       copied = false;
@@ -447,9 +456,16 @@ class _PairP05ScreenState extends ConsumerState<PairP05Screen> {
         ? rawLabel
         : (_claim?['deviceModel']?.toString() ?? '');
     final isDenied = claimStatus == 'denied';
+    final computer = widget.computer;
 
     return Scaffold(
-      appBar: AppBar(
+      appBar: computer != null
+          ? fittingAppBar(
+              context,
+              title: l10n.addComputer,
+              leading: widget.onBack != null ? BackButton(onPressed: widget.onBack) : null,
+            )
+          : AppBar(
         leading: widget.onBack != null ? BackButton(onPressed: widget.onBack) : null,
         title: Text(
           safeChild != null ? l10n.pairP05Title(safeChild) : l10n.pairP05TitleGeneric,
@@ -470,7 +486,7 @@ class _PairP05ScreenState extends ConsumerState<PairP05Screen> {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               // A closed child (#1372) has nothing to install or scan.
-              if (claimStatus != 'paired' && _unavailableText == null) ...[
+              if (computer == null && claimStatus != 'paired' && _unavailableText == null) ...[
                 Text(
                   safeChild != null
                       ? l10n.pairP05Subtitle(safeChild)
@@ -530,7 +546,7 @@ class _PairP05ScreenState extends ConsumerState<PairP05Screen> {
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
                         Text(
-                          l10n.pairClaimDenied,
+                          computer == null ? l10n.pairClaimDenied : l10n.addComputerDenied,
                           key: const ValueKey('pairClaimDenied'),
                           style: textTheme.bodyLarge?.copyWith(color: tokens.onSurface),
                         ),
@@ -560,7 +576,7 @@ class _PairP05ScreenState extends ConsumerState<PairP05Screen> {
                     padding: const EdgeInsets.all(AppSpace.lg),
                     child: Column(
                       children: [
-                        if (_payload != null && !_expired)
+                        if (computer == null && _payload != null && !_expired)
                           Container(
                             padding: const EdgeInsets.all(AppSpace.md),
                             decoration: BoxDecoration(
@@ -575,14 +591,16 @@ class _PairP05ScreenState extends ConsumerState<PairP05Screen> {
                               backgroundColor: Colors.white,
                             ),
                           ),
-                        const SizedBox(height: AppSpace.md),
-                        Text(
-                          l10n.pairP05OrTypeCode,
-                          style: textTheme.bodyMedium?.copyWith(
-                            color: tokens.onSurfaceVariant,
+                        if (computer == null) ...[
+                          const SizedBox(height: AppSpace.md),
+                          Text(
+                            l10n.pairP05OrTypeCode,
+                            style: textTheme.bodyMedium?.copyWith(
+                              color: tokens.onSurfaceVariant,
+                            ),
                           ),
-                        ),
-                        const SizedBox(height: AppSpace.xs),
+                          const SizedBox(height: AppSpace.xs),
+                        ],
                         if (_code != null)
                           FittedBox(
                             fit: BoxFit.scaleDown,
@@ -597,6 +615,25 @@ class _PairP05ScreenState extends ConsumerState<PairP05Screen> {
                               ),
                             ),
                           ),
+                        if (computer != null) ...[
+                          const SizedBox(height: AppSpace.sm),
+                          // One line at every text size: an address broken over two gets copied wrong.
+                          FittedBox(
+                            fit: BoxFit.scaleDown,
+                            child: SelectableText(
+                              computer.address,
+                              key: const ValueKey('addComputerAddress'),
+                              textDirection: TextDirection.ltr,
+                              style: textTheme.titleLarge?.copyWith(color: tokens.onSurface),
+                            ),
+                          ),
+                          const SizedBox(height: AppSpace.sm),
+                          Text(
+                            l10n.addComputerInstallThenType,
+                            textAlign: TextAlign.center,
+                            style: textTheme.bodyLarge?.copyWith(color: tokens.onSurfaceVariant),
+                          ),
+                        ],
                         const SizedBox(height: AppSpace.md),
                         Wrap(
                           alignment: WrapAlignment.center,
@@ -742,7 +779,7 @@ class _PairP05ScreenState extends ConsumerState<PairP05Screen> {
                               const SizedBox(width: AppSpace.sm),
                               Expanded(
                                 child: Text(
-                                  l10n.pairP05Connected,
+                                  computer == null ? l10n.pairP05Connected : l10n.addComputerConnected,
                                   style: textTheme.titleMedium?.copyWith(color: tokens.ok),
                                 ),
                               ),
@@ -825,7 +862,7 @@ class _PairP05ScreenState extends ConsumerState<PairP05Screen> {
                           const SizedBox(width: AppSpace.sm),
                           Expanded(
                             child: Text(
-                              l10n.pairClaimAllowed,
+                              computer == null ? l10n.pairClaimAllowed : l10n.addComputerAllowed,
                               key: const ValueKey('pairClaimAllowed'),
                               style: textTheme.bodyMedium?.copyWith(color: tokens.onSurface),
                             ),
@@ -853,9 +890,11 @@ class _PairP05ScreenState extends ConsumerState<PairP05Screen> {
                         const SizedBox(width: AppSpace.sm),
                         Flexible(
                           child: Text(
-                            safeChild != null
-                                ? l10n.pairP05WaitingFor(safeChild)
-                                : l10n.pairP05WaitingGeneric,
+                            computer != null
+                                ? l10n.addComputerWaiting
+                                : safeChild != null
+                                    ? l10n.pairP05WaitingFor(safeChild)
+                                    : l10n.pairP05WaitingGeneric,
                             style: textTheme.bodyMedium?.copyWith(
                               color: tokens.onSurfaceVariant,
                             ),
@@ -865,7 +904,7 @@ class _PairP05ScreenState extends ConsumerState<PairP05Screen> {
                     ),
                   ),
               ],
-              if (showsFullChildHelp && _unavailableText == null) ...[
+              if (computer == null && showsFullChildHelp && _unavailableText == null) ...[
                 const SizedBox(height: AppSpace.lg),
                 PlayProtectUpdateCard.pairing(childName: childName),
               ],
