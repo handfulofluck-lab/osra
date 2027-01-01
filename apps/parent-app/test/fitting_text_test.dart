@@ -381,6 +381,78 @@ void main() {
     }
   });
 
+  // Mutant: Flutter's half circles at the ends; the first and last word then stand at the curve.
+  testWidgets('choices beside each other have flat ends at large text', (tester) async {
+    await show(
+      tester,
+      (c) => LargeTextTheme(
+        child: Scaffold(
+          body: SegmentedButton<int>(
+            segments: const [ButtonSegment(value: 7, label: Text('7')), ButtonSegment(value: 30, label: Text('30'))],
+            selected: const {7},
+            onSelectionChanged: (_) {},
+          ),
+        ),
+      ),
+      width: 320,
+      scale: 2,
+    );
+    final style = SegmentedButtonTheme.of(tester.element(find.byType(SegmentedButton<int>))).style!;
+    expect(style.shape!.resolve({}), isA<RoundedRectangleBorder>());
+  });
+
+  // Mutants: half circles again; the lines of a long name at the left edge.
+  for (final (scale, wraps) in [(1.0, false), (2.0, true)]) {
+    testWidgets('buttons with a long name, at $scale× text', (tester) async {
+      await show(
+        tester,
+        (c) => LargeTextTheme(
+          child: Scaffold(
+            body: Column(children: [
+              FilledButton(onPressed: () {}, child: const Text('Withdraw consent from now on')),
+              TextButton(onPressed: () {}, child: const Text('Keep the consent as it is now')),
+            ]),
+          ),
+        ),
+        width: 320,
+        scale: scale,
+      );
+      final button = find.byType(FilledButton);
+      final shape = tester.widget<Material>(find.descendant(of: button, matching: find.byType(Material))).shape;
+      expect(shape, wraps ? isA<RoundedRectangleBorder>() : isA<StadiumBorder>());
+      final name = tester.widget<RichText>(find.descendant(of: button, matching: find.byType(RichText)));
+      expect(name.textAlign, wraps ? TextAlign.center : TextAlign.start);
+      final text = tester.widget<RichText>(find.descendant(of: find.byType(TextButton), matching: find.byType(RichText)));
+      expect(text.textAlign, wraps ? TextAlign.center : TextAlign.start);
+    });
+  }
+
+  for (final selected in [false, true]) {
+    testWidgets('a FittingChoiceChip holds its whole name at 200 %, selected: $selected', (tester) async {
+      for (var width = 130.0; width <= 260; width += 10) {
+        await show(
+          tester,
+          (c) => Scaffold(
+            body: Align(
+              child: SizedBox(
+                width: width,
+                child: Wrap(children: [FittingChoiceChip('Two words', selected: selected, onSelected: (_) {})]),
+              ),
+            ),
+          ),
+          width: 320,
+          scale: 2,
+        );
+        // Breaks when the check mark or the margins go back to the chip: the second line is then cut off.
+        expect(cut(tester), isEmpty, reason: 'width $width');
+      }
+      // Breaks when the chosen chip differs from the others by its colour only.
+      expect(find.byIcon(Icons.check), selected ? findsOneWidget : findsNothing);
+      // Breaks when a screen reader no longer hears which one is chosen.
+      expect(tester.getSemantics(find.byType(ChoiceChip)).flagsCollection.isSelected.toBoolOrNull(), selected);
+    });
+  }
+
   for (final (scale, above) in [(1.0, false), (2.0, true)]) {
     testWidgets('FittingSwitchTile at $scale× text: one switch for a screen reader, that works', (tester) async {
       var on = false;

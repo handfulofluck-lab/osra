@@ -152,10 +152,11 @@ String regionLabel(AppLocalizations l10n, String code) => switch (code) {
       _ => code,
     };
 
-/// Logs technical failure details only to debug logs so raw exceptions, status
-/// codes, and Dio types never appear on screen (R-ID-1).
-void logParentError(Object error) {
-  debugPrint('OSRA parent error: $error');
+/// Logs technical failure details for a developer, so raw exceptions, status codes, and Dio types never appear on
+/// screen (R-ID-1). Only in a debug build: `debugPrint` alone also writes in a build from a store (osra#632, osra#633).
+/// Callers never pass [debugBuild]; it is there for the test.
+void logParentError(Object error, {bool debugBuild = kDebugMode}) {
+  if (debugBuild) debugPrint('OSRA parent error: $error');
 }
 
 /// True when the server gave no verdict on the request: no answer at all, or an answer that says "not now"

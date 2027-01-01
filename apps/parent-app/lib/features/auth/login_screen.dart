@@ -183,7 +183,9 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
     final showServer = showServerField(debug: widget.debug ?? kDebugMode, builtIn: builtIn);
     return Scaffold(
       appBar: widget.onboarding
-          ? (titleInAppBar
+          ? (titleInAppBar && isLargeText(context)
+              ? fittingAppBar(context, title: l10n.onboardingSignInTitle, leading: backButton)
+              : titleInAppBar
               ? AppBar(
                   toolbarHeight: MediaQuery.textScalerOf(context).scale(kToolbarHeight + AppSpace.sm),
                   title: Text(
