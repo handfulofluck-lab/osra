@@ -46,6 +46,7 @@ import com.familyshield.agent.enforcement.LockRebindSettlePolicy
 import com.familyshield.agent.enforcement.LockState
 import com.familyshield.agent.enforcement.OverlayRetryBudget
 import com.familyshield.agent.enforcement.OwnPages
+import com.familyshield.agent.enforcement.UnlockRulesHoldPolicy
 import com.familyshield.agent.enforcement.PackageFacts
 import com.familyshield.agent.enforcement.RetryDecision
 import com.familyshield.agent.enforcement.VisibleBlockStep
@@ -3469,6 +3470,7 @@ class AccessibilityMonitorService : AccessibilityService() {
      * once and stays; otherwise a showing overlay is dismissed.
      */
     private fun dismissLateLiftedLock() {
+        if (UnlockRulesHoldPolicy.isWaiting()) return
         if (LockState.mode(this) == LockActivity.MODE_LOCKED) return
         // #1445 decides bedtime for a handled Unlock (it suppresses the matching window); after the lift the rule
         // mode comes back only when it still holds without the parent's Lock.

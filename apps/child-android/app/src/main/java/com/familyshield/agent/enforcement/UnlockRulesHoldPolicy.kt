@@ -13,8 +13,36 @@ package com.familyshield.agent.enforcement
  * the unlock was handled, so late rules never suppress a bedtime (lead 8254016351 point 3).
  */
 object UnlockRulesHoldPolicy {
+    private data class Pending(val token: Long, val expiresAtMs: Long)
+
+    @Volatile
+    private var pending: Pending? = null
+
     /** How long the shown Lock page may be kept while the rules are still unread. */
     const val HOLD_MS: Long = 2_000L
+
+    /** Starts the one process-wide wait, bounded from the Unlock by the running clock. */
+    @Synchronized
+    fun begin(token: Long, startedAtMs: Long) {
+        pending = Pending(token, startedAtMs + HOLD_MS)
+    }
+
+    /** The completion alone ends its own wait; a stale completion cannot clear a newer one. */
+    @Synchronized
+    fun complete(token: Long) {
+        if (pending?.token == token) pending = null
+    }
+
+    /** A newer Lock or an ordinary lift supersedes the wait at once. */
+    @Synchronized
+    fun cancel() {
+        pending = null
+    }
+
+    /** True only while an accepted Unlock is waiting for rules and its running-clock bound has not passed. */
+    @Synchronized
+    fun isWaiting(nowMs: Long = android.os.SystemClock.elapsedRealtime()): Boolean =
+        pending?.let { nowMs < it.expiresAtMs } == true
 
     /** Whether this unlock keeps the shown Lock page up until the rules are read. */
     fun hold(rulesReady: Boolean, lockPageShowing: Boolean): Boolean = !rulesReady && lockPageShowing

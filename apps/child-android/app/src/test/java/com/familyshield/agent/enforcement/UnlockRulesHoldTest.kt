@@ -80,6 +80,27 @@ class UnlockRulesHoldTest {
     }
 
     @Test
+    fun `the wait ends at its running-clock bound or its own completion`() {
+        UnlockRulesHoldPolicy.begin(token = 7L, startedAtMs = 1_000L)
+        assertTrue("lifted before the rules: the page is held", UnlockRulesHoldPolicy.isWaiting(2_999L))
+        assertFalse("no answer by the bound: the page may close", UnlockRulesHoldPolicy.isWaiting(3_000L))
+
+        UnlockRulesHoldPolicy.begin(token = 8L, startedAtMs = 4_000L)
+        UnlockRulesHoldPolicy.complete(7L)
+        assertTrue("a stale completion cannot clear the newer wait", UnlockRulesHoldPolicy.isWaiting(4_100L))
+        UnlockRulesHoldPolicy.complete(8L)
+        assertFalse("the completion alone clears its own wait", UnlockRulesHoldPolicy.isWaiting(4_100L))
+        UnlockRulesHoldPolicy.cancel()
+    }
+
+    @Test
+    fun `a newer Lock or an ordinary lift cancels the wait immediately`() {
+        UnlockRulesHoldPolicy.begin(token = 9L, startedAtMs = 1_000L)
+        UnlockRulesHoldPolicy.cancel()
+        assertFalse("a newer Lock wins without waiting for the worker", UnlockRulesHoldPolicy.isWaiting(1_001L))
+    }
+
+    @Test
     fun `wiring — pre-push corrections in CommandDispatcher, LockActivity and the policy`() {
         val root = listOf(File("src/main/java"), File("app/src/main/java")).first(File::exists)
         val dispatcher = root.resolve("com/familyshield/agent/commands/CommandDispatcher.kt").readText()
@@ -93,6 +114,7 @@ class UnlockRulesHoldTest {
         val held = dispatcher.substringAfter("private fun holdLockPageUntilRulesRead()").substringBefore("private fun completeHeldUnlock")
         assertTrue("one token per accepted lift, taken first", held.contains("val token = unlockHoldSeq.incrementAndGet()"))
         assertTrue("the lock is lifted in state at once", held.contains("releaseManualLockState()"))
+        assertTrue("the process-wide wait starts with the Unlock token", held.contains("UnlockRulesHoldPolicy.begin(token, startedAtMs)"))
         assertTrue("the clock starts at the Unlock, before the worker starts", held.indexOf("val startedAtMs =") in 0 until held.indexOf("scope.launch"))
         assertTrue("it waits for the rules to be cached, bounded by HOLD_MS", held.contains("rules.cachedRules() != null") && held.contains("UnlockRulesHoldPolicy.HOLD_MS"))
         assertTrue("a failed evaluation is told apart from a timeout", held.contains("evaluationFailed = mode.isFailure"))
@@ -103,6 +125,7 @@ class UnlockRulesHoldTest {
         assertFalse("the held unlock does not call clearManualOverlay first", unlock.substringBefore("holdLockPageUntilRulesRead()").contains("return clearManualOverlay()"))
 
         val complete = dispatcher.substringAfter("private fun completeHeldUnlock(token: Long, rulesRead: Boolean, modeWord: String, waitMs: Long)").substringBefore("/** #1445")
+        assertTrue("the completion clears only its own wait", complete.contains("UnlockRulesHoldPolicy.complete(token)"))
         assertTrue("a stale completion (newer Unlock, newer Lock, another lift) does nothing", complete.contains("if (unlockHoldSeq.get() != token) return"))
         assertTrue("a newer stored Lock keeps the page", complete.contains("UnlockRulesHoldPolicy.pageStays(com.familyshield.agent.enforcement.LockState.mode(context) == LockActivity.MODE_LOCKED)"))
         assertTrue("it acts in place through the running page", complete.contains("LockActivity.refreshHeldPage()"))
@@ -112,8 +135,10 @@ class UnlockRulesHoldTest {
         }
         val lockBody = dispatcher.substringAfter("private fun lock(issuedAtIso: String? = null)").substringBefore("private fun unlock(issuedAtIso: String? = null)")
         assertTrue("a newer Lock command invalidates an older held completion", lockBody.contains("unlockHoldSeq.incrementAndGet()"))
+        assertTrue("a newer Lock cancels the wait at once", lockBody.contains("UnlockRulesHoldPolicy.cancel()"))
         val clearBody = dispatcher.substringAfter("private fun clearManualOverlay()").substringBefore("private fun releaseManualLockState()")
         assertTrue("any lift that clears the state supersedes a held completion", clearBody.contains("unlockHoldSeq.incrementAndGet()"))
+        assertTrue("an ordinary lift cancels the wait at once", clearBody.contains("UnlockRulesHoldPolicy.cancel()"))
         assertTrue("the ordinary unlock path is unchanged: state released, page dismissed",
             clearBody.contains("releaseManualLockState()") && clearBody.contains("dismissLockPage()"))
 
@@ -129,12 +154,18 @@ class UnlockRulesHoldTest {
         for (forbidden in listOf("startActivity", "EXTRA_MODE", "requestDismissKeyguard", "Intent(")) {
             assertFalse("refreshHeldPage launches nothing: no $forbidden", refreshBody.contains(forbidden))
         }
+        assertTrue("onResume leaves a pending Unlock for its completion alone",
+            activity.substringAfter("override fun onResume()").substringBefore("override fun onUserLeaveHint").contains("if (UnlockRulesHoldPolicy.isWaiting()) return"))
         assertTrue("onResume keeps its own check for a page that comes back (bedtime redraws, nothing holding finishes)",
             activity.substringAfter("override fun onResume()").substringBefore("override fun onUserLeaveHint()").let {
                 it.contains("LockScreenPolicy.resolve(currentEffectiveMode(), intent.getStringExtra(EXTRA_MODE))") &&
                     it.contains("if (decision !is LockScreenPolicy.Decision.Show) finish()") &&
                     it.contains("if (decision.mode != shownMode) applyMode(intent)")
             })
+        val service = root.resolve("com/familyshield/agent/services/AccessibilityMonitorService.kt").readText()
+        assertTrue("a late lifted answer cannot close the page while rules are still pending",
+            service.substringAfter("private fun dismissLateLiftedLock()").substringBefore("private fun onUserPresentLockCheck()")
+                .contains("if (UnlockRulesHoldPolicy.isWaiting()) return"))
         val policy = root.resolve("com/familyshield/agent/security/EnforceabilityPolicy.kt").readText()
         assertTrue("a held unlock has its own word", policy.contains("HELD(\"held\")") && policy.contains("fun unlockHeldOutcome()"))
         val manifest = listOf(File("src/main/AndroidManifest.xml"), File("app/src/main/AndroidManifest.xml")).first(File::exists).readText()

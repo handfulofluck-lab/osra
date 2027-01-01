@@ -512,6 +512,7 @@ class CommandDispatcher @Inject constructor(
     private fun lock(issuedAtIso: String? = null): CommandOutcome {
         // #2610 F: a newer Lock is the parent's newer word over any held Unlock completion (Codex 8261322483 point 2).
         unlockHoldSeq.incrementAndGet()
+        UnlockRulesHoldPolicy.cancel()
         // ADR-0010: a real screen lock when admin/owner permits it; the overlay stays up either way
         // so the child sees the "locked by your parent" screen and cannot swipe back to their apps.
         // #1085: the server issue time is kept with the lock, so an Unlock older than this Lock lifts nothing.
@@ -599,8 +600,9 @@ class CommandDispatcher @Inject constructor(
         // Codex 8261322483 point 2: one token per accepted lift/clear; a newer Unlock, a newer Lock or another
         // lift increments it, so only the newest hold can complete. Two held Unlocks give one completion.
         val token = unlockHoldSeq.incrementAndGet()
-        releaseManualLockState()
         val startedAtMs = android.os.SystemClock.elapsedRealtime()
+        UnlockRulesHoldPolicy.begin(token, startedAtMs)
+        releaseManualLockState()
         scope.launch {
             var rulesRead = false
             var evaluationFailed = false
@@ -636,6 +638,7 @@ class CommandDispatcher @Inject constructor(
      * visible change (Codex 8261650346).
      */
     private fun completeHeldUnlock(token: Long, rulesRead: Boolean, modeWord: String, waitMs: Long) {
+        UnlockRulesHoldPolicy.complete(token)
         if (unlockHoldSeq.get() != token) return
         if (UnlockRulesHoldPolicy.pageStays(com.familyshield.agent.enforcement.LockState.mode(context) == LockActivity.MODE_LOCKED)) return
         val acted = runCatching { LockActivity.refreshHeldPage() }.getOrDefault(false)
@@ -670,6 +673,7 @@ class CommandDispatcher @Inject constructor(
     private fun clearManualOverlay(): CommandOutcome {
         // #2610 F: any lift that clears the state supersedes a held Unlock completion (one effective completion).
         unlockHoldSeq.incrementAndGet()
+        UnlockRulesHoldPolicy.cancel()
         releaseManualLockState()
         val showing = LockActivity.isShowing
         if (showing) dismissLockPage()

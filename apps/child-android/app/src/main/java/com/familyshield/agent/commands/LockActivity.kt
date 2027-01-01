@@ -76,6 +76,7 @@ import com.familyshield.agent.enforcement.LockEnforcementPolicy
 import com.familyshield.agent.enforcement.LockScreenPolicy
 import com.familyshield.agent.enforcement.LockPeriodTracker
 import com.familyshield.agent.enforcement.LockState
+import com.familyshield.agent.enforcement.UnlockRulesHoldPolicy
 import com.familyshield.agent.network.DeviceUnlinker
 import dagger.hilt.android.EntryPointAccessors
 
@@ -269,6 +270,7 @@ class LockActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
+        if (UnlockRulesHoldPolicy.isWaiting()) return
         // Issue #233 review (F2) / #1445: an instance restored from Recents may still be drawing a
         // mode the parent already cleared or a bedtime window that ended. The effective lock mode
         // (manual LockState or active scheduled bedtime) is the truth.
