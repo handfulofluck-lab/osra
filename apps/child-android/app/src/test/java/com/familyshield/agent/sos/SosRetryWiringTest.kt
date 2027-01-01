@@ -126,6 +126,19 @@ class SosRetryWiringTest {
         val progressSrc = sourceFile("app/src/main/java/com/familyshield/agent/sos/SosDeliveryProgress.kt")
         assertTrue("delivery timestamp uses the running clock", progressSrc.contains("SystemClock.elapsedRealtime()"))
         assertFalse("delivery timestamp never uses wall clock", progressSrc.contains("currentTimeMillis"))
+
+        val entryFiles = listOf(
+            "app/src/main/java/com/familyshield/agent/setup/PairingActivity.kt",
+            "app/src/main/java/com/familyshield/agent/commands/LockActivity.kt",
+            "app/src/main/java/com/familyshield/agent/enforcement/BlockActivity.kt",
+            "app/src/main/java/com/familyshield/agent/location/LocationOffBlockActivity.kt",
+            "app/src/main/java/com/familyshield/agent/sos/SosTileService.kt",
+        )
+        for (rel in entryFiles) {
+            val entrySrc = sourceFile(rel)
+            assertTrue("$rel must launch SosActivity", entrySrc.contains("SosActivity::class.java"))
+            assertFalse("$rel must never pass EXTRA_DISMISS", entrySrc.contains("EXTRA_DISMISS"))
+        }
     }
 
     @Test

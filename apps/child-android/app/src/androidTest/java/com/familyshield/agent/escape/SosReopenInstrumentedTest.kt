@@ -170,6 +170,7 @@ class SosReopenInstrumentedTest {
         }
     }
 
+    @Suppress("DEPRECATION")
     private fun sendTilePendingIntent(pending: PendingIntent) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
             val opts = ActivityOptions.makeBasic()
