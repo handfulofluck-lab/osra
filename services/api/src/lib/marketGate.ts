@@ -28,12 +28,12 @@ export const LEGAL_FLAGS = Object.freeze({
 export type Market = "US" | "EU" | "UK" | "PK" | "OTHER";
 
 /**
- * D5: where Chat Check is released. Empty until Karim signs the list. An entry is a market of [Market], which opens
- * every country in it, or one country as its two-letter ISO code ("AE"). "OTHER" is the whole rest of the world, so a
+ * D5: where Chat Check is released: everywhere except the US, Pakistan included. The EU and the UK are not in the list
+ * yet and have a release of their own. An entry is a market of [Market], which opens every country in it, or one country as its two-letter ISO code ("AE"). "OTHER" is the whole rest of the world, so a
  * list of single countries names each of them. US needs `LEGAL_FLAGS.chat_check_us` as well, so adding it here alone
  * does nothing. The US, its territories and codes of former countries don't belong here; a test refuses them.
  */
-export const CHAT_CHECK_RELEASED_MARKETS: readonly string[] = Object.freeze([]);
+export const CHAT_CHECK_RELEASED_MARKETS: readonly string[] = Object.freeze(["OTHER", "PK"]);
 
 /** D2: no US under-13 pairing until a consent method meeting 16 C.F.R. §312.5 is approved and built. */
 export const US_UNDER_13_PAIRING_RELEASED: boolean = false;
@@ -68,11 +68,12 @@ const US_ZONES = zoneNames([
 const US_ZONE_PREFIXES = ["us/", "america/indiana/", "america/kentucky/", "america/north_dakota/"];
 const UK_ZONES = zoneNames(["Europe/London", "Europe/Belfast", "GB", "GB-Eire"]);
 const PK_ZONES = zoneNames(["Asia/Karachi"]);
-/** EU and EEA: the family region "EU" covers both. */
+/** EU and EEA: the family region "EU" covers both. With the French places overseas that belong to the EU. */
 const EU_ZONES = zoneNames([
   ..."Amsterdam Athens Berlin Bratislava Brussels Bucharest Budapest Busingen Copenhagen Dublin Helsinki Lisbon Ljubljana Luxembourg Madrid Malta Mariehamn Nicosia Oslo Paris Prague Riga Rome Sofia Stockholm Tallinn Vaduz Vienna Vilnius Warsaw Zagreb"
     .split(" ").map((city) => `Europe/${city}`),
   "Asia/Nicosia", "Asia/Famagusta", "Atlantic/Reykjavik", "Atlantic/Canary", "Atlantic/Madeira", "Atlantic/Azores", "Africa/Ceuta",
+  "America/Cayenne", "America/Guadeloupe", "America/Marigot", "America/Martinique", "Indian/Mayotte", "Indian/Reunion",
   "Arctic/Longyearbyen", "Eire", "Iceland", "Poland", "Portugal",
 ]);
 
