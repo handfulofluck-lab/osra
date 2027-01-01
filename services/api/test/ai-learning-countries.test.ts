@@ -48,6 +48,7 @@ beforeEach(() => {
   prismaMock.parentConsentEvent.findMany.mockResolvedValue([{ purpose: "terms_privacy", action: "granted", createdAt: new Date() }]);
   prismaMock.approval2ConsentEvent.create.mockImplementation(async ({ data }: { data: object }) => ({ id: "a2-new", ...data }));
   prismaMock.child.findMany.mockResolvedValue([{ displayName: "Lina" }]);
+  prismaMock.child.findUnique.mockResolvedValue({ birthDate: new Date("2010-06-15T00:00:00Z") });
   prismaMock.parent.findMany.mockResolvedValue([{ displayName: "Dana Example" }]);
 });
 afterEach(() => vi.unstubAllEnvs());
@@ -152,6 +153,16 @@ describe("AI learning, what no setting changes", () => {
     expect(await syncTrainingFeedbackSample(vote())).toEqual({ stored: false, reason: "country_closed" });
     expect(prismaMock.trainingFeedbackSample.upsert).not.toHaveBeenCalled();
   });
+
+  it.each([["corrected to under 13", { birthDate: new Date("2016-06-15T00:00:00Z") }], ["gone", null]])(
+    "asks for the date of birth again before the row is written: %s", async (_case, child) => {
+      prismaMock.consentRecord.findFirst.mockResolvedValue(consentRow("OTHER"));
+      prismaMock.approval2ConsentEvent.findFirst.mockImplementation(approvalsBy());
+      prismaMock.family.findUnique.mockResolvedValue(at("OTHER", "Asia/Dubai"));
+      prismaMock.child.findUnique.mockResolvedValue(child);
+      expect(await syncTrainingFeedbackSample(vote())).toEqual({ stored: false, reason: "under_13_excluded" });
+      expect(prismaMock.trainingFeedbackSample.upsert).not.toHaveBeenCalled();
+    });
 
   // Mutant: take every parent's yes. A co-parent can still say no.
   it.each(["co-parent", "viewer", undefined])("takes a yes only from the owner: %s", async (role) => {

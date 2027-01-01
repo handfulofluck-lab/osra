@@ -183,18 +183,18 @@ export async function syncTrainingFeedbackSample(
   );
   const names = [input.contact, ...(await readFamilyNames(input.familyId, client))];
   const plainText = removeNames(redactDirectIdentifiers(safeDecrypt(input.previewCipher)), names);
-  const decide = (aiConsentTextVersion: string, place: MarketSignals | null) => evaluateTrainingEligibility({
+  const decide = (aiConsentTextVersion: string, place: MarketSignals | null, birthDate: Date | null) => evaluateTrainingEligibility({
     aiConsentGranted: true,
     aiConsentTextVersion,
     childConsentActive: activeConsent.active,
     childJurisdiction: activeConsent.jurisdiction ?? activeConsent.consent?.jurisdiction ?? null,
     family: place,
-    childBirthDate: childBirthDate ?? null,
+    childBirthDate: birthDate,
     messageText: plainText,
     origin: input.origin,
     now,
   });
-  const decision = decide(approval.noticeVersion, family);
+  const decision = decide(approval.noticeVersion, family, childBirthDate ?? null);
 
   if (!decision.eligible) {
     await deleteTrainingFeedbackForVote(input.socialEventId, input.parentId, client);
@@ -274,7 +274,10 @@ export async function syncTrainingFeedbackSample(
       await deleteTrainingFeedbackForVote(input.socialEventId, input.parentId, tx);
       return { stored: false, reason: "ai_consent_not_granted" };
     }
-    const currentDecision = decide(latest.noticeVersion, currentFamily);
+    // The same for the date of birth: a correction waits for this row, or is read here.
+    await tx.$queryRaw`SELECT "id" FROM "Child" WHERE "id" = ${input.childId} FOR SHARE`;
+    const currentChild = await tx.child.findUnique({ where: { id: input.childId }, select: { birthDate: true } });
+    const currentDecision = decide(latest.noticeVersion, currentFamily, currentChild?.birthDate ?? null);
     if (!currentDecision.eligible) {
       await deleteTrainingFeedbackForVote(input.socialEventId, input.parentId, tx);
       return { stored: false, reason: currentDecision.reason };
@@ -326,6 +329,13 @@ export async function purgeTrainingFeedbackOutsideMarkets(
   if (aiLearningCountryOpen(family)) return 0;
   const res = await client.trainingFeedbackSample.deleteMany?.({ where: { familyId } });
   return res?.count ?? 0;
+}
+
+/** A corrected date of birth makes the child too young: its stored messages go in the same transaction as the new date. */
+export async function purgeTrainingFeedbackUnderAge(
+  childId: string, birthDate: Date, client: Pick<PrismaClient, "trainingFeedbackSample">,
+): Promise<void> {
+  if (tooYoungForTraining(birthDate)) await client.trainingFeedbackSample.deleteMany({ where: { childId } });
 }
 
 /** Everybody OSRA knows by name in this family: the parents, the child and its brothers and sisters. */

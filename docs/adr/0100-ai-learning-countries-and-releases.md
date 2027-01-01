@@ -21,7 +21,7 @@ never used to train or test OSRA's models, and that parents' "Concerning" and "N
    training. An old yes to the retired box stores nothing.
 4. **The owner says yes** (ADR-0059 D5). Every parent can say no. A no deletes that parent's samples.
 5. **Children under 13** stay out of storing and training in every country until the lawyer has answered. An unknown date of
-   birth counts as under 13. The screen itself doesn't depend on the age.
+   birth counts as under 13. A date corrected to under 13 deletes the child's stored messages with the same save. The screen itself doesn't depend on the age.
 6. **Names.** Links, addresses, handles, long numbers and the names OSRA knows (sender, group, parents, children) are
    replaced before a message is stored.
 7. **Three releases** in `LEGAL_FLAGS`, all off on the live server: `ai_learning_box` (show the screen),
