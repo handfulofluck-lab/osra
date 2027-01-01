@@ -1,0 +1,1 @@
+- **Child Android:** Harden Google-app search capture after `#1866` by stopping `collectAppSnapshots` DFS recursion at `WebView` nodes (keeping the `WebView` node itself while skipping inner DOM children) and supplementing `Target.GoogleApp` with direct `findAccessibilityNodeInfosByViewId` lookups for known Google-app input and SRP IDs (`#1793#7678054702`).
