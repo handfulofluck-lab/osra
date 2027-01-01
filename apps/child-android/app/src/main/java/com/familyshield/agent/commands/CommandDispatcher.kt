@@ -132,12 +132,18 @@ class CommandDispatcher @Inject constructor(
         }
         if (type == "lock" || type == "unlock") {
             val issuedAtMs = issuedAtIso?.let { runCatching { Instant.parse(it).toEpochMilli() }.getOrNull() }
-            return CommandCompletionStore.execute(context, type, commandId, issuedAtMs = issuedAtMs) {
-                CommandAckPolicy.outcomeOf(
-                    { runHandler(type, data, commandId, issuedAtIso, expiresAtIso, serverClock) },
-                    onFailure = { Log.w(TAG, "command '$type' failed", it) },
-                )
-            }
+            return CommandCompletionStore.execute(
+                context,
+                type,
+                commandId,
+                action = {
+                    CommandAckPolicy.outcomeOf(
+                        { runHandler(type, data, commandId, issuedAtIso, expiresAtIso, serverClock) },
+                        onFailure = { Log.w(TAG, "command '$type' failed", it) },
+                    )
+                },
+                issuedAtMs = issuedAtMs,
+            )
         }
         return CommandAckPolicy.outcomeOf(
             { runHandler(type, data, commandId, issuedAtIso, expiresAtIso, serverClock) },

@@ -197,7 +197,9 @@ class CommandCompletionStoreTest {
 
         assertEquals("superseded_by_newer_command", CommandCompletionStore.REASON_SUPERSEDED)
         assertTrue(body.contains("if (type == \"lock\" || type == \"unlock\")"))
-        assertTrue(body.contains("CommandCompletionStore.execute(context, type, commandId, issuedAtMs = issuedAtMs)"))
+        assertTrue(body.contains("CommandCompletionStore.execute("))
+        assertTrue(body.contains("action = {"))
+        assertTrue(body.contains("issuedAtMs = issuedAtMs"))
         assertTrue(settings.contains("CommandCompletionStore.clear(context)"))
     }
 
