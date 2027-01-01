@@ -32,7 +32,7 @@ const TITLES = wordSet("Mohd Muhd Mhd Md Syed Syeda Tengku Tg Tunku Ungku Engku 
 const URDU_TITLES = new Set(["سید", "سیده"]);
 const MAX_TITLES = 2;
 /** Start the father's name, which never goes out: "Mohd bin Ali" stays "Mohd". */
-const FATHER_WORDS = wordSet("bin bint binti ibn bt bte b a/l a/p anak ak بن ابن بنت");
+const FATHER_WORDS = wordSet("bin bint binti ibn ben bent bt bte b a/l a/p anak ak بن ابن بنت");
 /** Stand between the two halves, as in "Abd al Rahman". Elsewhere they start a family name: "Sara Al Ahmed". */
 const JOINING_WORDS = wordSet("al el ul ar er ur as es us ash ush an un at ut ad ud az uz ال");
 /** Never a name alone, so they belong to the word before: "نور الدين". */
@@ -48,10 +48,23 @@ function isTitle(word: string): boolean {
   return TITLES.has(plain(word)) || URDU_TITLES.has(urdu);
 }
 
+/** In the Gulf "Mohd" is the whole first name, and the father's comes next. "Md" isn't here: "Md Abdullah Al Mamun" in Bangladesh. */
+const SHORT_MOHAMMED = wordSet("Mohd Muhd Mhd");
+
+/** Does a family name with an article follow, as in "Mohd Ahmed Al ..."? What stands before "bin" is the child's own. */
+function familyNameFollows(words: string[], from: number): boolean {
+  for (const word of words.slice(from)) {
+    if (FATHER_WORDS.has(plain(word))) return false;
+    if (startsFamilyName(word)) return true;
+  }
+  return false;
+}
+
 /** After a title an article starts the family name, as "Mohd" is an ordinary short form in the Gulf too: "Mohd Al Ahmed". */
 function startsFamilyName(word: string): boolean {
   const beforeHyphen = ARTICLE_WITH_HYPHEN.exec(word)?.[1];
-  return JOINING_WORDS.has(plain(beforeHyphen ?? word)) || ARTICLE_ATTACHED.test(word);
+  const start = plain(beforeHyphen ?? word);
+  return start === "aal" || JOINING_WORDS.has(start) || ARTICLE_ATTACHED.test(word);
 }
 
 /** Where the name that starts at `start` ends. */
@@ -60,6 +73,7 @@ function nameEnd(words: string[], start: number, titles = 0): number {
   const title = titles < MAX_TITLES && isTitle(words[start]);
   let next = start + 1;
   if (title && next < words.length && startsFamilyName(words[next])) return next;
+  if (title && SHORT_MOHAMMED.has(first) && familyNameFollows(words, next + 1)) return next;
   if (HALF_NAMES.has(first) || title) {
     while (next < words.length && (JOINING_WORDS.has(plain(words[next])) || (first === ABD && plain(words[next]) === RABB))) {
       next += 1;

@@ -60,9 +60,26 @@ describe("the child's name in an SOS message", () => {
     ["Mohd bin Ahmed", "Mohd"],
     ["Syed ibn Ahmed", "Syed"],
     ["Syeda bint Ahmed", "Syeda"],
+    ["Mohd Ben Ahmed", "Mohd"],
+    ["Syeda Bent Ahmed", "Syeda"],
+    ["Mohd Aal Ahmed", "Mohd"],
+    // In the Gulf "Mohd" is the whole name when a family name with an article follows; the father's name stays out
+    // (Arabic Bureau, 1 Jan). Mutants: look only at the next word; look past "bin"; treat "Md" the same way.
+    ["Mohd Omar Al Ahmed", "Mohd"],
+    ["Mohd. Omar Al-Ahmed", "Mohd."],
+    ["Muhd Omar Al Ahmed", "Muhd"],
+    ["Mhd Omar AlAhmed", "Mhd"],
+    ["Mohd Omar Ali Al Ahmed", "Mohd"],
+    ["Mohd Omar Aal Ahmed", "Mohd"],
+    ["Syed Mohd Omar Al Ahmed", "Syed Mohd"],
+    ["Mohd Abd Al-Rahman Ali", "Mohd"],
+    ["Mohd Hakim bin Ali Al-Ahmed", "Mohd Hakim"],
+    ["Md Abdullah Al Mamun", "Md Abdullah"],
+    ["Mohd Omar Hassan", "Mohd Omar"],
+    ["Abdel Aal Hassan", "Abdel Aal"],
+    ["Ben Smith", "Ben"],
     // The article inside a given name stays, and "Al" at the start of a given name is no article.
     ["Tengku Abd al Rahman", "Tengku Abd al Rahman"],
-    ["Mohd Abd Al-Rahman Ali", "Mohd Abd Al-Rahman"],
     ["Mohd Alif bin Razak", "Mohd Alif"],
     ["MOHD ALI", "MOHD ALI"],
     // A first name on its own.
@@ -92,6 +109,8 @@ describe("the child's name in an SOS message", () => {
     ["Sara Ahmed", [], "Sara"],
     ["سيد علي", ["سيد حسن"], "سيد علي"],
     ["Muhammad bin Ali", ["Muhammad Omar"], "Muhammad"],
+    ["Mohd Omar Al Ahmed", ["Mohd Hassan Al Ahmed"], "Mohd Omar"],
+    ["Mohd Hassan Al Ahmed", ["Mohd Omar Al Ahmed"], "Mohd Hassan"],
   ])("%j next to %j is %j", (full, others, short) => {
     expect(sosChildName(full, others)).toBe(short);
   });
