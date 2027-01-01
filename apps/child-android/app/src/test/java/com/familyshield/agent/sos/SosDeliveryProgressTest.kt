@@ -36,4 +36,22 @@ class SosDeliveryProgressTest {
         assertFalse(progress.retry())
         assertEquals(Status.SENDING, progress.status.value)
     }
+
+    @Test
+    fun `delivered records the running clock once and invokes onDelivered`() {
+        var now = 12_345L
+        var deliveredCallbacks = 0
+        val progress = SosDeliveryProgress(clock = { now }, onDelivered = { deliveredCallbacks++ })
+        assertEquals(null, progress.deliveredAtElapsedMs)
+        progress.queued()
+        assertEquals(null, progress.deliveredAtElapsedMs)
+
+        progress.delivered()
+        assertEquals(12_345L, progress.deliveredAtElapsedMs)
+        assertEquals(1, deliveredCallbacks)
+
+        now = 99_999L
+        progress.delivered()
+        assertEquals("first delivery timestamp stays fixed", 12_345L, progress.deliveredAtElapsedMs)
+    }
 }

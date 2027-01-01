@@ -88,12 +88,48 @@ class SosActivity : ComponentActivity() {
     @Inject lateinit var api: ApiService
     @Inject lateinit var settings: AgentSettings
 
+    internal var elapsedClock: () -> Long = { SystemClock.elapsedRealtime() }
+
     private val machine = SosStateMachine()
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private var cycle by mutableStateOf(0)
-    private var progress = SosDeliveryProgress()
+    @Volatile private var activityResumed = false
+    @Volatile private var deliveredSeenByChild = false
+    @Volatile private var progress = newProgress()
     private var retry: (() -> Unit)? = null
     private var markedVisible = false
+
+    internal val currentDeliveryStatus: SosDeliveryProgress.Status
+        get() = progress.status.value
+
+    private fun newProgress(): SosDeliveryProgress {
+        lateinit var created: SosDeliveryProgress
+        created = SosDeliveryProgress(
+            clock = { elapsedClock() },
+            onDelivered = {
+                if (progress === created && activityResumed) {
+                    deliveredSeenByChild = true
+                }
+            },
+        )
+        return created
+    }
+
+    private fun resetToReady() {
+        progress = newProgress()
+        retry = null
+        deliveredSeenByChild = false
+        machine.reset()
+        cycle += 1
+    }
+
+    private fun markDeliveredSeenIfShowing() {
+        if (machine.state == SosStateMachine.State.Fired &&
+            progress.status.value == SosDeliveryProgress.Status.DELIVERED
+        ) {
+            deliveredSeenByChild = true
+        }
+    }
 
     /** Issue #672: the platform's own last fix, the same source `locate_now` falls back to. */
     private val fused by lazy { LocationServices.getFusedLocationProviderClient(this) }
@@ -121,6 +157,7 @@ class SosActivity : ComponentActivity() {
                         SosScreen(
                             machine = machine,
                             progress = progress,
+                            elapsedClock = { elapsedClock() },
                             onFired = ::sendSos,
                             onRetry = { retry?.invoke() },
                             onClose = ::closeSos,
@@ -179,6 +216,34 @@ class SosActivity : ComponentActivity() {
         }
     }
 
+    override fun onResume() {
+        super.onResume()
+        activityResumed = true
+        if (machine.state == SosStateMachine.State.Fired &&
+            progress.status.value == SosDeliveryProgress.Status.DELIVERED &&
+            !deliveredSeenByChild
+        ) {
+            val action = SosReopenPolicy.decide(
+                machineState = machine.state,
+                deliveryStatus = progress.status.value,
+                deliveredAtElapsedMs = progress.deliveredAtElapsedMs,
+                deliveredSeenByChild = false,
+                nowElapsedMs = elapsedClock(),
+            )
+            if (action == SosReopenPolicy.Action.RESET_TO_READY) {
+                resetToReady()
+                return
+            }
+        }
+        markDeliveredSeenIfShowing()
+    }
+
+    override fun onPause() {
+        markDeliveredSeenIfShowing()
+        activityResumed = false
+        super.onPause()
+    }
+
     override fun onStop() {
         super.onStop()
         if (markedVisible) {
@@ -202,10 +267,16 @@ class SosActivity : ComponentActivity() {
             finish()
             return
         }
-        progress = SosDeliveryProgress()
-        retry = null
-        machine.restart(SystemClock.elapsedRealtime())
-        cycle += 1
+        val action = SosReopenPolicy.decide(
+            machineState = machine.state,
+            deliveryStatus = progress.status.value,
+            deliveredAtElapsedMs = progress.deliveredAtElapsedMs,
+            deliveredSeenByChild = deliveredSeenByChild,
+            nowElapsedMs = elapsedClock(),
+        )
+        if (action == SosReopenPolicy.Action.RESET_TO_READY) {
+            resetToReady()
+        }
     }
 
     /**
@@ -373,6 +444,7 @@ private fun WideButton(@StringRes label: Int, onClick: () -> Unit) {
 private fun SosScreen(
     machine: SosStateMachine,
     progress: SosDeliveryProgress,
+    elapsedClock: () -> Long,
     onFired: () -> Unit,
     onRetry: () -> Unit,
     onClose: () -> Unit,
@@ -387,7 +459,7 @@ private fun SosScreen(
             val shown = (state as? SosStateMachine.State.Counting)?.secondsLeft
             do {
                 delay(100)
-                val next = machine.tick(SystemClock.elapsedRealtime())
+                val next = machine.tick(elapsedClock())
             } while ((next as? SosStateMachine.State.Counting)?.secondsLeft == shown)
             state = machine.state
             if (state == SosStateMachine.State.Fired) onFired()
@@ -417,7 +489,7 @@ private fun SosScreen(
                     textAlign = TextAlign.Center,
                 )
                 Spacer(modifier = Modifier.height(40.dp))
-                WideButton(R.string.sos_cancel, onClick = { state = machine.cancel(SystemClock.elapsedRealtime()) })
+                WideButton(R.string.sos_cancel, onClick = { state = machine.cancel(elapsedClock()) })
             }
             SosStateMachine.State.Fired -> {
                 val words = sosWordsFor(delivery)
@@ -464,7 +536,7 @@ private fun SosScreen(
                 )
                 Spacer(modifier = Modifier.height(40.dp))
                 Button(
-                    onClick = { state = machine.start(SystemClock.elapsedRealtime()) },
+                    onClick = { state = machine.start(elapsedClock()) },
                     colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFD32F2F)),
                 ) {
                     Text(stringResource(R.string.sos_button), style = MaterialTheme.typography.displaySmall)

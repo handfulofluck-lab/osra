@@ -114,13 +114,18 @@ class SosRetryWiringTest {
     }
 
     @Test
-    fun `a second SOS launch starts a fresh countdown and shows the current delivery status`() {
+    fun `a second SOS launch never auto-starts a countdown and follows SosReopenPolicy`() {
         val resumed = source.substringAfter("override fun onNewIntent").substringBefore("private fun sendSos")
-        assertTrue(resumed.contains("finish()"))
-        assertTrue(resumed.contains("progress = SosDeliveryProgress()"))
-        assertTrue(resumed.contains("machine.restart(SystemClock.elapsedRealtime())"))
+        assertTrue("EXTRA_DISMISS still closes the SOS screen", resumed.contains("finish()"))
+        assertTrue("onNewIntent consults SosReopenPolicy.decide", resumed.contains("SosReopenPolicy.decide("))
+        assertTrue("onNewIntent resets only on RESET_TO_READY", resumed.contains("SosReopenPolicy.Action.RESET_TO_READY"))
+        assertFalse("onNewIntent must never auto-start a countdown via machine.restart", resumed.contains("machine.restart("))
+        assertTrue("resetToReady resets the state machine to Idle", source.contains("machine.reset()"))
         assertTrue(source.contains("sosWordsFor(delivery)"))
         assertTrue(deliver.indexOf("post(alert)") < deliver.indexOf("delivery.delivered()"))
+        val progressSrc = sourceFile("app/src/main/java/com/familyshield/agent/sos/SosDeliveryProgress.kt")
+        assertTrue("delivery timestamp uses the running clock", progressSrc.contains("SystemClock.elapsedRealtime()"))
+        assertFalse("delivery timestamp never uses wall clock", progressSrc.contains("currentTimeMillis"))
     }
 
     @Test
