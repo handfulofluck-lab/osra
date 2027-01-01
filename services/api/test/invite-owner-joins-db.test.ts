@@ -11,8 +11,8 @@ import { requireDataUrl } from "./prisma-test-urls.js";
  * and otherwise the empty family goes in the same step. Runs on the loopback, trust-only osra_test_* database CI provides
  * (OSRA_TEST_DATABASE_URL), in its own schema. Synthetic rows only.
  *
- * Mutants: leave out the children, the other parents or the purchases in `ownFamilyRefusal`; count a grant or an ended
- * purchase as paid; end the open reset before the check; leave out `FOR UPDATE` on the families; leave out
+ * Mutants: leave out the children, the other parents or the purchases in `ownFamilyRefusal`; count a grant, the
+ * free days or an ended purchase as paid; end the open reset before the check; leave out `FOR UPDATE` on the families; leave out
  * `eraseEmptyFamily`; look for the inviting family only for owners; leave out `holdForDeletion`. Each turns the row of its name red.
  */
 const databaseUrl = requireDataUrl(process.env.OSRA_TEST_DATABASE_URL);
@@ -98,7 +98,9 @@ describeDatabase("an owner accepts an invitation to another family", () => {
   beforeAll(async () => {
     await prisma.$executeRawUnsafe(`DROP SCHEMA IF EXISTS "${SCHEMA}" CASCADE`);
     await prisma.$executeRawUnsafe(`CREATE SCHEMA "${SCHEMA}"`);
-    await promisify(execFile)(process.platform === "win32" ? "pnpm.cmd" : "pnpm", ["exec", "prisma", "migrate", "deploy"], {
+    const args = ["exec", "prisma", "migrate", "deploy"];
+    const windows = process.platform === "win32";
+    await promisify(execFile)(windows ? process.env.ComSpec ?? "cmd.exe" : "pnpm", windows ? ["/d", "/s", "/c", "pnpm.cmd", ...args] : args, {
       cwd: fileURLToPath(new URL("..", import.meta.url)),
       env: { ...process.env, DATABASE_URL: schemaUrl },
     });
@@ -155,6 +157,7 @@ describeDatabase("an owner accepts an invitation to another family", () => {
     await purchase(own.id, { status: "expired", expiresAt: new Date(Date.now() - DAY) });
     await purchase(own.id, { expiresAt: new Date(Date.now() - DAY) });
     await purchase(own.id, { source: "grant" });
+    await purchase(own.id, { source: "trial", productId: "trial", autoRenews: false });
     await invite(own.id, "somebody@example.test");
     await prisma.alert.create({ data: { familyId: own.id, severity: "info", category: "system", title: "Made-up", body: "Made-up" } });
     await prisma.familyDeletionRequest.create({ data: { familyId: own.id, parentId: own.parent.id, deleteAt: new Date(Date.now() + DAY), days: 7 } });

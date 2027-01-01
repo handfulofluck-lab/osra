@@ -7,7 +7,7 @@ import { createHash, randomBytes } from "node:crypto";
 import { Prisma, type FamilyPurchase } from "@prisma/client";
 import { prisma } from "../db.js";
 import { announceService } from "./pausedDevices.js";
-import { resumeService } from "./servicePause.js";
+import { resumeService, withoutStore } from "./servicePause.js";
 import { decryptSecret, encryptSecret, isEncryptedSecret } from "./secretVault.js";
 
 /** `grant` is an admin-created finite period, not a store purchase. */
@@ -136,9 +136,6 @@ export interface EntitlementResponse {
   /** #2484: when the family's free days end or ended. Missing without a trial, and once a purchase has ended it. */
   trial_until?: string;
 }
-
-/** A plan that no store sold: a grant of the team, or the free days. */
-const withoutStore = (source: string): source is "grant" | "trial" => source === "grant" || source === "trial";
 
 export type EntitlementWarning = (
   fields: { familyId: string; source?: EntitlementSource; storeRefHash?: string },
@@ -286,7 +283,7 @@ function coverage(row: { status: string; expiresAt: Date | null }, now: Date): C
  * also while a payment is open, on hold or paused. A plan OSRA gave itself is never paid for.
  */
 export function paidPlanRuns(row: { source: string; status: string; expiresAt: Date | null }, now = new Date()): boolean {
-  if (row.source === "grant") return false;
+  if (withoutStore(row.source)) return false;
   return isSuspended(row.status as EntitlementState) || ["covers", "missing_expiry"].includes(coverage(row, now));
 }
 
