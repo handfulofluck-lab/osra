@@ -12,6 +12,7 @@ object CommandCompletionStore {
     private const val KEY_LAST_ID = "last_id"
     private const val KEY_LAST_TYPE = "last_type"
     private const val KEY_LAST_GENERATION = "last_generation"
+    private const val KEY_LAST_ISSUED_AT_MS = "last_issued_at_ms"
 
     @Synchronized
     fun execute(
@@ -19,14 +20,21 @@ object CommandCompletionStore {
         type: String,
         commandId: String?,
         action: () -> CommandOutcome,
+        issuedAtMs: Long? = null,
     ): CommandOutcome {
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         val generation = prefs.getLong(KEY_GENERATION, 0L)
         val lastId = prefs.getString(KEY_LAST_ID, null)
         val lastType = prefs.getString(KEY_LAST_TYPE, null)
         val lastGeneration = prefs.getLong(KEY_LAST_GENERATION, 0L)
+        val lastIssuedAtMs = prefs.getLong(KEY_LAST_ISSUED_AT_MS, 0L)
+        if (lastIssuedAtMs > 0L && issuedAtMs != null && issuedAtMs < lastIssuedAtMs) {
+            return CommandOutcome.Refused(REASON_SUPERSEDED)
+        }
         if (!commandId.isNullOrBlank() && commandId == lastId) {
-            if (type == lastType && generation == lastGeneration) {
+            if (type == lastType && generation == lastGeneration &&
+                (issuedAtMs == null || issuedAtMs == lastIssuedAtMs)
+            ) {
                 return CommandOutcome.Applied(mapOf(DETAIL_ALREADY_APPLIED to "true")
             }
             return CommandOutcome.Refused(REASON_SUPERSEDED)
@@ -40,6 +48,7 @@ object CommandCompletionStore {
             editor.putString(KEY_LAST_ID, commandId)
                 .putString(KEY_LAST_TYPE, type)
                 .putLong(KEY_LAST_GENERATION, nextGeneration)
+                .putLong(KEY_LAST_ISSUED_AT_MS, issuedAtMs ?: 0L)
         }
         editor.commit()
         return outcome

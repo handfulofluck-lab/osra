@@ -19,8 +19,8 @@ import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 
 /**
- * Mutants: repeat a completed action, allow it after a relock, race the record, remember a refusal,
- * refuse a new Unlock when memory fails, or keep the old pairing's completion after cleanup.
+ * Mutants: repeat a completed action, allow it after a relock or an older timestamp, race the record,
+ * remember a refusal, refuse a new Unlock when memory fails, or keep the old pairing's completion.
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], application = Application::class)
@@ -83,6 +83,22 @@ class CommandCompletionStoreTest {
         CommandCompletionStore.execute(context, "lock", "lock-new", action)
 
         val repeated = CommandCompletionStore.execute(context, "unlock", "unlock-old", action)
+
+        assertEquals(2, runs)
+        assertEquals(CommandOutcome.Refused(CommandCompletionStore.REASON_SUPERSEDED), repeated)
+    }
+
+    @Test
+    fun `a delayed older command cannot undo a newer lock`() {
+        var runs = 0
+        val action = {
+            runs += 1
+            CommandOutcome.Applied()
+        }
+        CommandCompletionStore.execute(context, "unlock", "unlock-first", action, issuedAtMs = 1_000L)
+        CommandCompletionStore.execute(context, "lock", "lock-newer", action, issuedAtMs = 2_000L)
+
+        val repeated = CommandCompletionStore.execute(context, "unlock", "unlock-delayed", action, issuedAtMs = 1_500L)
 
         assertEquals(2, runs)
         assertEquals(CommandOutcome.Refused(CommandCompletionStore.REASON_SUPERSEDED), repeated)
@@ -181,7 +197,7 @@ class CommandCompletionStoreTest {
 
         assertEquals("superseded_by_newer_command", CommandCompletionStore.REASON_SUPERSEDED)
         assertTrue(body.contains("if (type == \"lock\" || type == \"unlock\")"))
-        assertTrue(body.contains("CommandCompletionStore.execute(context, type, commandId)"))
+        assertTrue(body.contains("CommandCompletionStore.execute(context, type, commandId, issuedAtMs = issuedAtMs)"))
         assertTrue(settings.contains("CommandCompletionStore.clear(context)"))
     }
 

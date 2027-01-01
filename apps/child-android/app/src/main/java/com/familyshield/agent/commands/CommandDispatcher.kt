@@ -131,7 +131,8 @@ class CommandDispatcher @Inject constructor(
             return CommandOutcome.Applied()
         }
         if (type == "lock" || type == "unlock") {
-            return CommandCompletionStore.execute(context, type, commandId) {
+            val issuedAtMs = issuedAtIso?.let { runCatching { Instant.parse(it).toEpochMilli() }.getOrNull() }
+            return CommandCompletionStore.execute(context, type, commandId, issuedAtMs = issuedAtMs) {
                 CommandAckPolicy.outcomeOf(
                     { runHandler(type, data, commandId, issuedAtIso, expiresAtIso, serverClock) },
                     onFailure = { Log.w(TAG, "command '$type' failed", it) },
