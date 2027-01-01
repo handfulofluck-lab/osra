@@ -5,7 +5,8 @@ import { runGrant } from "../scripts/billing/grant.mjs";
 
 const input = {
   familyId: "2f4af9a1-2b59-4c61-bb0c-5e875a224ba3",
-  expiresAt: "2027-01-31T23:59:59.000Z",
+  // Counted from today: the script refuses a date that has passed, so a fixed one would fail the test after it.
+  expiresAt: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString(),
   reason: "closed-beta",
   secretName: "test/database/connection",
   profile: "maintainer-test-profile",

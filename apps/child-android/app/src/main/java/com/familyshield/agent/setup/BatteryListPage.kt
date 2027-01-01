@@ -108,6 +108,6 @@ data class BatteryListPage(
             )
         }
 
-        private fun folded(text: CharSequence?): String? = text?.toString()?.trim()?.lowercase()?.takeIf { it.isNotEmpty() }
+        internal fun folded(text: CharSequence?): String? = text?.toString()?.trim()?.lowercase()?.takeIf { it.isNotEmpty() }
     }
 }
