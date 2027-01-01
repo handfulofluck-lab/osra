@@ -30,6 +30,13 @@ never used to train or test OSRA's models, and that parents' "Concerning" and "N
 8. **Counting votes** gives numbers by week, topic and AI version, from five votes up. No message, no name, no family, no
    language. It has a country list of its own, today the same two markets, and still needs Approval 2.
 
+9. **A yes can always be taken back.** `POST /v1/me/consents/approval2/withdraw` ends Approval 2 for the account and every
+   child, and a yes to the retired box, in one transaction. It needs no text version, no tick and no confirmed address, and it
+   works with an app that is otherwise told to update (ADR-0034). Every parent can use it for their own yes.
+10. **A late yes stays out.** A yes names the newest choice its page showed (`revision`). When another choice was stored since
+   then, it is refused with `approval2_changed`. Choices of one parent are stored one after the other. So turning off
+   always writes a row, also when nothing was on.
+
 ## Alternatives
 
 - **Environment variables for countries.** Rejected: a setting could open a country without a review.

@@ -77,7 +77,7 @@ describe.each(PLACES)("AI learning for a family in %s", (_name, family, open) =>
   it("2. saves a yes, and a no everywhere, from an older text and with the switch off", async () => {
     const app = await buildApp(approval2Routes, "/v1/me");
     const post = (action: string, noticeVersion: string) => app.inject({
-      method: "POST", url: "/v1/me/consents/approval2", headers: authHeader(app), payload: { action, noticeVersion, checkboxChecked: true },
+      method: "POST", url: "/v1/me/consents/approval2", headers: authHeader(app), payload: { action, noticeVersion, checkboxChecked: true, revision: "none" },
     });
     const yes = await post("consent", APPROVAL2_NOTICE_VERSION);
     expect([yes.statusCode, yes.json().error]).toEqual(open ? [201, undefined] : [409, "approval2_not_offered"]);
@@ -190,7 +190,7 @@ describe("AI learning, what no setting changes", () => {
     const url = "/v1/me/consents/approval2";
     const yes = async () => {
       expect((await app.inject({
-        method: "POST", url, headers: authHeader(app), payload: { action: "consent", noticeVersion: APPROVAL2_NOTICE_VERSION, checkboxChecked: true },
+        method: "POST", url, headers: authHeader(app), payload: { action: "consent", noticeVersion: APPROVAL2_NOTICE_VERSION, checkboxChecked: true, revision: "none" },
       })).statusCode).toBe(201);
       return prismaMock.approval2ConsentEvent.create.mock.lastCall![0].data;
     };

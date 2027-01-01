@@ -8,6 +8,7 @@ import {
   APPROVAL2_SURFACES,
   approval2Offered,
   approval2History,
+  approval2Revision,
   currentApproval2State,
   recordApproval2Choice,
 } from "../lib/approval2Consent.js";
@@ -22,6 +23,8 @@ import { TRAINING_INTAKE_PATH_AVAILABLE } from "../lib/trainingIntakeGate.js";
  *
  * - `GET  /v1/me/consents/approval2`         — verbatim Screen B copy + parent's current Approval 2 state
  * - `POST /v1/me/consents/approval2`         — append a `consent` / `decline` / `withdraw` event
+ * - `POST /v1/me/consents/approval2/withdraw` — take every yes back: no text version, no tick, no update, no confirmed
+ *   address needed. An app that is too old for everything else can still send it (`lib/clientHeader.ts`).
  * - `GET  /v1/me/consents/approval2/history` — append-only Approval 2 audit history for this parent
  *
  * Declining or withdrawing never alters Approval 1 (`terms_privacy`) or unrelated core features.
@@ -38,12 +41,18 @@ const QuerySchema = z.object({
 const WriteApproval2Schema = z.object({
   action: z.enum(["consent", "decline", "withdraw"]),
   noticeVersion: z.string().min(1).max(64),
+  revision: z.string().min(1).max(64).optional(),
   locale: z.string().min(2).max(16).optional(),
   checkboxChecked: z.boolean().optional(),
   childId: z.string().min(1).max(64).nullable().optional(),
   surface: z.enum(APPROVAL2_SURFACES).default("settings_privacy_ai_learning"),
   requiresEnhancedVerification: z.boolean().optional(),
 });
+
+/** Everything is optional, and an unknown language falls back: nothing in the body may stand between a parent and "off". */
+const WithdrawSchema = z.object({
+  locale: z.string().min(2).max(16).optional().catch(undefined),
+}).catch({});
 
 export async function approval2Routes(app: FastifyInstance) {
   app.get("/consents/approval2", { preHandler: requireParent }, async (req, reply) => {
@@ -62,6 +71,8 @@ export async function approval2Routes(app: FastifyInstance) {
     }
     reply.header("cache-control", "no-store");
     const copy = approval2CopyFor(parsed.data.locale);
+    // First the revision: a choice made between the two reads refuses a yes instead of letting an old page through.
+    const revision = await approval2Revision(user.sub);
     const current = await currentApproval2State(user.sub, childId);
     const parent = await prisma.parent.findUnique({
       where: { id: user.sub },
@@ -75,8 +86,10 @@ export async function approval2Routes(app: FastifyInstance) {
       collecting: aiLearningCollectionReleased(),
       copy,
       current,
+      // A yes sends it back: `approval2_changed` when the parent chose something else in the meantime.
+      revision,
       // A yes to the retired short box. It is no yes to this text; the app shows it only to turn it off, with
-      // `PUT /v1/me/consents/ai_improvement` at this version.
+      // `POST /v1/me/consents/approval2/withdraw`, which ends both.
       earlierYes: earlier?.granted ? { textVersion: consentCopyFor(parsed.data.locale, process.env, true).textVersion } : null,
       trainingIntakeAvailable: TRAINING_INTAKE_PATH_AVAILABLE,
     };
@@ -95,6 +108,7 @@ export async function approval2Routes(app: FastifyInstance) {
       childId: parsed.data.childId ?? null,
       action: parsed.data.action,
       noticeVersion: parsed.data.noticeVersion,
+      revision: parsed.data.revision,
       locale: parsed.data.locale,
       checkboxChecked: parsed.data.checkboxChecked,
       surface: parsed.data.surface,
@@ -124,6 +138,22 @@ export async function approval2Routes(app: FastifyInstance) {
       at: ev.createdAt,
       trainingIntakeAvailable: TRAINING_INTAKE_PATH_AVAILABLE,
     });
+  });
+
+  app.post("/consents/approval2/withdraw", { preHandler: requireParent }, async (req, reply) => {
+    const user = req.user as AuthedUser;
+    const result = await recordApproval2Choice({
+      parentId: user.sub,
+      familyId: user.familyId,
+      role: null,
+      action: "withdraw",
+      endsEarlierYes: true,
+      locale: WithdrawSchema.parse(req.body ?? {}).locale,
+      surface: "settings_privacy_ai_learning",
+      clientVersion: (req as unknown as { client?: { version?: string } }).client?.version ?? null,
+    });
+    if (!result.ok) return reply.code(result.statusCode).send({ error: result.reason });
+    return { state: result.event.state, at: result.event.createdAt };
   });
 
   app.get("/consents/approval2/history", { preHandler: requireParent }, async (req, reply) => {

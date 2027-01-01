@@ -8,9 +8,9 @@ import {
   APPROVAL2_RETENTION_POLICY,
   approval2CopyFor,
 } from "./approval2Copy.js";
-import { aiImprovementVisible } from "./consentCopy.js";
+import { aiImprovementVisible, consentCopyFor } from "./consentCopy.js";
 import { aiLearningBoxReleased, aiLearningCollectionReleased, aiLearningCountryOpen, type MarketSignals } from "./marketGate.js";
-import { TERMS_PURPOSE, currentConsents } from "./parentConsent.js";
+import { AI_IMPROVEMENT_PURPOSE, TERMS_PURPOSE, consentWriteFor, currentConsents, recordConsent } from "./parentConsent.js";
 import { lockTrainingParent, purgeTrainingFeedbackForParent } from "./trainingFeedback.js";
 import { APPROVAL2_PENDING_RELEASE, isUsRegion, latestApproval2Record, type Approval2State } from "./trainingIntakeGate.js";
 
@@ -63,7 +63,12 @@ export interface RecordApproval2Input {
   role: string | null | undefined;
   childId?: string | null;
   action: Approval2Action;
-  noticeVersion: string;
+  /** The text the answer belongs to. Left out when a yes is only taken back: then the row names the text it ends. */
+  noticeVersion?: string;
+  /** A yes only: [approval2Revision] as the parent's page showed it. */
+  revision?: string;
+  /** A withdrawal only: also take back a yes to the retired short box. */
+  endsEarlierYes?: boolean;
   locale?: string;
   checkboxChecked?: boolean;
   surface: Approval2Surface;
@@ -77,6 +82,7 @@ export type Approval2WriteRefusal =
   | "approval2_checkbox_required"
   | "approval1_required"
   | "approval2_not_offered"
+  | "approval2_changed"
   | "child_not_found";
 
 export interface Approval2RecordedEvent {
@@ -131,6 +137,19 @@ export function effectiveApproval2State(
   }
   return "expired";
 }
+
+/** Names this parent's newest choice of any scope. A yes must name the choice its page showed, so one that was still on
+ * its way when the parent turned AI learning off can't turn it on again. */
+export async function approval2Revision(
+  parentId: string, client: Pick<PrismaClient, "approval2ConsentEvent"> = prisma,
+): Promise<string> {
+  return (await newestOf(parentId, client))?.id ?? "none";
+}
+
+const newestOf = (parentId: string, client: Pick<PrismaClient, "approval2ConsentEvent">) =>
+  client.approval2ConsentEvent.findFirst({
+    where: { parentId }, orderBy: [{ createdAt: "desc" }, { id: "desc" }], select: { id: true, createdAt: true },
+  });
 
 /** What a row says about the text the parent saw. */
 const NOTICE_COLUMNS = {
@@ -312,8 +331,13 @@ export async function recordApproval2Choice(
 
   const refused = state === "withdrawn" || state === "declined";
   const writeRow = async (
-    tx: Pick<Prisma.TransactionClient, "approval2ConsentEvent" | "trainingFeedbackSample" | "$queryRaw">,
-  ) => {
+    tx: Pick<Prisma.TransactionClient, "approval2ConsentEvent" | "parentConsentEvent" | "trainingFeedbackSample" | "$queryRaw">,
+  ): Promise<Approval2RecordedEvent | null> => {
+    // One choice after the other, and never beside a feedback sync. The order they are stored in is the order that counts.
+    await lockTrainingParent(input.parentId, tx as never);
+    const newest = await newestOf(input.parentId, tx as never);
+    if (input.action === "consent" && input.revision !== (newest?.id ?? "none")) return null;
+    const createdAt = newest && newest.createdAt >= now ? new Date(newest.createdAt.getTime() + 1) : now;
     const prior = await tx.approval2ConsentEvent.findFirst({
       where: { parentId: input.parentId, childId },
       orderBy: { createdAt: "desc" },
@@ -324,6 +348,8 @@ export async function recordApproval2Choice(
     const answered =
       input.noticeVersion === APPROVAL2_NOTICE_VERSION
         ? null
+        : input.noticeVersion === undefined
+        ? prior
         : (await tx.approval2ConsentEvent.findFirst({
             where: { parentId: input.parentId, noticeVersion: input.noticeVersion },
             orderBy: { createdAt: "desc" },
@@ -331,10 +357,9 @@ export async function recordApproval2Choice(
           })) ?? prior;
 
     if (refused) {
-      // Serialize with any in-flight feedback sync and purge pending unexported training samples.
-      await lockTrainingParent(input.parentId, tx as never);
       await purgeTrainingFeedbackForParent(input.parentId, tx as never);
     }
+    if (input.action === "withdraw" && input.endsEarlierYes) await endEarlierYes(tx);
 
     const created = await tx.approval2ConsentEvent.create({
       data: {
@@ -360,18 +385,29 @@ export async function recordApproval2Choice(
         intakeStoppedAt,
         surface: input.surface,
         clientVersion: input.clientVersion ?? null,
-        createdAt: now,
+        createdAt,
       },
     });
     return created as Approval2RecordedEvent;
   };
 
-  const event =
-    refused
-      ? await client.$transaction(async (tx) => writeRow(tx as never))
-      : await writeRow(client as never);
+  const endEarlierYes = async (tx: Pick<Prisma.TransactionClient, "parentConsentEvent">) => {
+    const old = await tx.parentConsentEvent.findFirst({
+      where: { parentId: input.parentId, purpose: AI_IMPROVEMENT_PURPOSE }, orderBy: { createdAt: "desc" }, select: { action: true },
+    });
+    if (old?.action !== "granted") return;
+    const choice = {
+      purpose: AI_IMPROVEMENT_PURPOSE, granted: false,
+      locale: input.locale ?? "en", textVersion: consentCopyFor(input.locale, process.env, true).textVersion,
+    };
+    const write = consentWriteFor(choice);
+    // Never a half answer: without this row the whole withdrawal fails and the parent is told.
+    if (!write.ok) throw new Error(`earlier yes not ended: ${write.reason}`);
+    await recordConsent(input.parentId, choice, write.fields, write.action, "app_settings", input.clientVersion ?? null, tx, { region });
+  };
 
-  return { ok: true, event };
+  const event = await client.$transaction(async (tx) => writeRow(tx as never));
+  return event ? { ok: true, event } : { ok: false, reason: "approval2_changed", statusCode: 409 };
 }
 
 async function readApproval1Consents(

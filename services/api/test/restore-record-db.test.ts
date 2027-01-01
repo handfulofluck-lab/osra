@@ -85,7 +85,7 @@ const { checkActiveConsent } = await import("../src/lib/consent.js");
 const { entitlement, grantEntitlement, refundEntitlement } = await import("../src/lib/entitlement.js");
 const { runBillingRecheck } = await import("../src/jobs/billingRecheck.js");
 const { isSocialMonitoringAppEnabled } = await import("../src/lib/socialMessageContext.js");
-const { currentApproval2State, recordApproval2Choice } = await import("../src/lib/approval2Consent.js");
+const { approval2Revision, currentApproval2State, recordApproval2Choice } = await import("../src/lib/approval2Consent.js");
 const { mayCountVotes } = await import("../src/lib/trainingIntakeGate.js");
 const { APPROVAL2_NOTICE_VERSION } = await import("../src/lib/approval2Copy.js");
 type VerifiedPurchase = import("../src/lib/billing/google.js").VerifiedPurchase;
@@ -1177,6 +1177,7 @@ describeDatabase("after a restore from a backup", () => {
     const choose = async (f: Made, action: "consent" | "decline" | "withdraw", childId: string | null = null) => {
       const answer = await recordApproval2Choice({
         parentId: f.parent.id, familyId: f.familyId, role: "owner", childId, action, noticeVersion: APPROVAL2_NOTICE_VERSION, checkboxChecked: true, surface: "settings_privacy_ai_learning",
+        revision: await approval2Revision(f.parent.id),
       });
       if (!answer.ok) throw new Error(answer.reason);
     };

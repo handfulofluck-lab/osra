@@ -36,6 +36,8 @@ vi.mock("ioredis", async () => ({ Redis: (await import("./helpers.js")).MockRedi
 
 const { prisma } = await import("../src/db.js");
 const { approval2Routes } = await import("../src/routes/approval2.js");
+const { registerClientHeader } = await import("../src/middleware/clientHeader.js");
+const { emailVerificationGuard } = await import("../src/middleware/requireVerifiedEmail.js");
 const { meRoutes } = await import("../src/routes/me.js");
 const { APPROVAL2_NOTICE_VERSION } = await import("../src/lib/approval2Copy.js");
 const { currentApproval2State } = await import("../src/lib/approval2Consent.js");
@@ -62,12 +64,15 @@ async function signedIn(region = "OTHER") {
   }, "/v1/me");
   const headers = { authorization: `Bearer ${app.jwt.sign({ sub: parent.id, familyId: family.id, role: "parent" })}` };
   const get = async () => (await app.inject({ method: "GET", url: URL_NEW, headers })).json();
-  const post = (action: string, checkboxChecked = action === "consent") =>
-    app.inject({ method: "POST", url: URL_NEW, headers, payload: { action, checkboxChecked, noticeVersion: APPROVAL2_NOTICE_VERSION } });
+  const post = async (action: string, checkboxChecked = action === "consent", revision?: string) =>
+    app.inject({ method: "POST", url: URL_NEW, headers, payload: {
+      action, checkboxChecked, noticeVersion: APPROVAL2_NOTICE_VERSION, revision: revision ?? (await get()).revision,
+    } });
+  const withdraw = (payload: object = {}) => app.inject({ method: "POST", url: `${URL_NEW}/withdraw`, headers, payload });
   const turnOffOld = (textVersion: string) =>
     app.inject({ method: "PUT", url: "/v1/me/consents/ai_improvement", headers, payload: { granted: false, textVersion, locale: "en" } });
   const rows = () => prisma.approval2ConsentEvent.findMany({ where: { parentId: parent.id }, orderBy: { createdAt: "asc" } });
-  return { app, headers, parent, accept, get, post, turnOffOld, rows };
+  return { app, headers, parent, accept, get, post, withdraw, turnOffOld, rows };
 }
 
 describeDatabase("the AI model learning choice, on real Postgres", () => {
@@ -154,6 +159,95 @@ describeDatabase("the AI model learning choice, on real Postgres", () => {
       where: { parentId: p.parent.id, purpose: "ai_improvement", action: "withdrawn" },
     })).toBe(1);
     expect((await p.rows()).map((r) => r.state)).toEqual(["consented", "withdrawn"]);
+  });
+
+  // The phone sends a yes, then "off", and the yes arrives last. Mutants: don't ask for the revision; take a yes
+  // without one; name only the newest yes instead of the newest choice; no row for a parent who had no yes yet.
+  it("a yes that was on its way when the parent turned it off stays out, also the first one", async () => {
+    const p = await signedIn();
+    await p.accept("terms_privacy");
+    const first = (await p.get()).revision;
+    expect(first).toBe("none");
+    expect((await p.withdraw()).statusCode).toBe(200);
+    const late = await p.post("consent", true, first);
+    expect([late.statusCode, late.json().error]).toEqual([409, "approval2_changed"]);
+    const again = (await p.get()).revision;
+    expect((await p.post("consent", true, again)).statusCode).toBe(201); // a new yes to the page as it is now
+    expect((await p.post("consent", true, again)).statusCode).toBe(409); // the same tap, sent twice
+    expect((await p.withdraw()).statusCode).toBe(200);
+    expect((await p.post("consent", true, again)).statusCode).toBe(409);
+    const without = await p.app.inject({
+      method: "POST", url: URL_NEW, headers: p.headers, payload: { action: "consent", checkboxChecked: true, noticeVersion: APPROVAL2_NOTICE_VERSION },
+    });
+    expect(without.json().error).toBe("approval2_changed");
+    expect((await p.rows()).map((r) => r.state)).toEqual(["withdrawn", "consented", "withdrawn"]);
+    expect((await p.get()).current.effectiveState).toBe("withdrawn");
+  });
+
+  // Mutants: write without the parent's lock; keep the time a request began as the row's time.
+  it("yes and off in the same moment: one order, and the newest row is the one stored last", async () => {
+    for (let round = 0; round < 8; round++) {
+      const p = await signedIn();
+      await p.accept("terms_privacy");
+      const [yes] = await Promise.all([p.post("consent", true, "none"), p.withdraw(), p.withdraw()]);
+      const rows = await p.rows();
+      expect(new Set(rows.map((r) => r.createdAt.getTime())).size).toBe(rows.length);
+      expect(rows.map((r) => r.state)).toEqual(yes.statusCode === 201 ? ["consented", "withdrawn", "withdrawn"] : ["withdrawn", "withdrawn"]);
+      expect((await p.get()).current.effectiveState).toBe("withdrawn");
+    }
+  });
+
+  // Mutants: leave the retired box on; store a second withdrawal for it; ask for a text version, a role or a known language.
+  it("one request takes everything back: both boxes, a child's own yes, and the stored messages", async () => {
+    const p = await signedIn();
+    await p.accept("terms_privacy");
+    expect((await p.post("consent")).statusCode).toBe(201);
+    await p.accept("ai_improvement");
+    const child = await prisma.child.create({
+      data: { familyId: p.parent.familyId, displayName: "Test Child", birthYear: 2014, birthDate: new Date("2014-06-15") },
+    });
+    const { id: _id, ...row } = approval2Row;
+    await prisma.approval2ConsentEvent.create({
+      data: { ...row, parentId: p.parent.id, childId: child.id, region: "OTHER", checkboxWording: "test", buttonWording: "test", locale: "en",
+        retentionPolicy: "test", surface: "settings_privacy_ai_learning", createdAt: new Date() },
+    });
+    expect((await currentApproval2State(p.parent.id, child.id))?.effectiveState).toBe("consented");
+    await prisma.parent.update({ where: { id: p.parent.id }, data: { role: "guardian" } });
+    vi.stubEnv("CONSENT_AI_IMPROVEMENT_VISIBLE", "false");
+    const off = await p.withdraw({ locale: "xx-unknown", noticeVersion: 7 });
+    expect([off.statusCode, off.json().state]).toEqual([200, "withdrawn"]);
+    expect((await p.withdraw({ locale: 5 })).statusCode).toBe(200);
+    const after = await p.get();
+    expect([after.earlierYes, after.current.effectiveState]).toEqual([null, "withdrawn"]);
+    expect((await currentApproval2State(p.parent.id, child.id))?.effectiveState).toBe("withdrawn");
+    expect(await prisma.parentConsentEvent.count({
+      where: { parentId: p.parent.id, purpose: "ai_improvement", action: "withdrawn" },
+    })).toBe(1);
+    expect(await prisma.parentConsentEvent.count({ where: { parentId: p.parent.id, purpose: "terms_privacy" } })).toBe(1);
+  });
+
+  // Mutants: take the address out of the update rule's list; put the address for a yes into it; ask for a confirmed address.
+  it("an app too old for everything else, and an unconfirmed address, can read and turn off, never turn on", async () => {
+    vi.stubEnv("CLIENT_POLICY", JSON.stringify({ "parent-app": { min: 500 } }));
+    const p = await signedIn();
+    await p.accept("terms_privacy");
+    expect((await p.post("consent")).statusCode).toBe(201);
+    await prisma.parent.update({ where: { id: p.parent.id }, data: { emailVerificationRequiredAt: new Date(), emailVerifiedAt: null } });
+    const app = await buildApp(async (instance) => {
+      registerClientHeader(instance);
+      instance.addHook("preHandler", emailVerificationGuard);
+      await instance.register(approval2Routes, { prefix: "/v1/me" });
+    }, "");
+    const headers = { ...p.headers, "x-osra-client": "parent-app/0.1.0+2 (android)" };
+    const old = (method: "GET" | "POST", url: string, payload?: object) => app.inject({ method, url, headers, payload });
+    const page = await old("GET", `${URL_NEW}?locale=en`);
+    expect([page.statusCode, page.json().current.effectiveState]).toEqual([200, "consented"]);
+    expect((await old("POST", URL_NEW, {
+      action: "consent", checkboxChecked: true, noticeVersion: APPROVAL2_NOTICE_VERSION, revision: page.json().revision,
+    })).statusCode).toBe(426);
+    expect((await old("GET", `${URL_NEW}/history`)).statusCode).toBe(426);
+    expect((await old("POST", `${URL_NEW}/withdraw`, {})).statusCode).toBe(200);
+    expect((await p.get()).current.effectiveState).toBe("withdrawn");
   });
 
   /** One row of the ledger: whose yes or no, and in which minute. */

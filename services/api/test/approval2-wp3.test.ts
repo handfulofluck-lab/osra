@@ -246,6 +246,7 @@ describe("Schedule 3.6 Approval 2 routes & append-only ledger", () => {
       payload: {
         action: "consent",
         noticeVersion: APPROVAL2_NOTICE_VERSION,
+        revision: "none",
         checkboxChecked: true,
         surface: "post_approval1",
       },
@@ -266,6 +267,7 @@ describe("Schedule 3.6 Approval 2 routes & append-only ledger", () => {
       payload: {
         action: "consent",
         noticeVersion: APPROVAL2_NOTICE_VERSION,
+        revision: "none",
         checkboxChecked: true,
         surface: "post_approval1",
       },
