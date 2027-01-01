@@ -1,0 +1,5 @@
+- **Parent app — show second OSRA Kids app notice and parent-PIN protection removal status (ADR-0039 D1, PR B):**
+  - Parsed `DeviceSetup.duplicateAgent` (`bool?`) and `Device.protectionRemovedReason` (`String?`), adding `Device.protectionRemovedWithParentPin` (`protectionRemoved && protectionRemovedReason == 'parent_pin'`).
+  - Added the Phone setup warning row (`phoneSetupDuplicateAgent` / `phoneSetupDuplicateAgentThisPhone`) in `PhoneSetupSection` when `setup.duplicateAgent == true`, hidden on `false` or omitted/null.
+  - Displayed `Protection removed with the parent PIN` in the warning color (`tokens.warn`, not red) on device status surfaces (`ChildDetailScreen`, `PermissionsScreen`, `DashboardScreen`, and Home offline pill) strictly when `protectionRemovedWithParentPin` is true (never for desktop admin-password removals, offline-uninstalled devices without a server report, or online protecting entries).
+  - Added all 7 finalized Bureau translations (`en`, `ar`, `fr`, `id`, `ms`, `tr`, `ur`) and model/widget tests in `test/duplicate_agent_parent_test.dart`.

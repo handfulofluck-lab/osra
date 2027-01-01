@@ -7746,4 +7746,17 @@ class AppLocalizationsId extends AppLocalizations {
   String deleteAccountStillBilled(String store) {
     return 'Menghapus akun tidak membatalkan langganan Anda. Batalkan dulu di $store, atau Anda akan terus ditagih.';
   }
+
+  @override
+  String phoneSetupDuplicateAgent(String childName) {
+    return 'Ada aplikasi OSRA Kids lain di ponsel $childName. Cukup satu saja. Di ponsel itu, buka aplikasi yang tidak ingin Anda simpan, buka Pengaturan orang tua, ketuk \"Hapus perlindungan\", dan copot pemasangannya. Lalu, jika ponsel ini muncul dua kali di sini, hapus perangkat yang bertuliskan \"Perlindungan dihapus\". Jika keduanya tidak bertuliskan itu, tunggu sampai hanya satu yang bertuliskan \"offline\", lalu hapus yang itu.';
+  }
+
+  @override
+  String get phoneSetupDuplicateAgentThisPhone =>
+      'Ada aplikasi OSRA Kids lain di ponsel anak Anda. Cukup satu saja. Di ponsel itu, buka aplikasi yang tidak ingin Anda simpan, buka Pengaturan orang tua, ketuk \"Hapus perlindungan\", dan copot pemasangannya. Lalu, jika ponsel ini muncul dua kali di sini, hapus perangkat yang bertuliskan \"Perlindungan dihapus\". Jika keduanya tidak bertuliskan itu, tunggu sampai hanya satu yang bertuliskan \"offline\", lalu hapus yang itu.';
+
+  @override
+  String get statusProtectionRemovedByParentPin =>
+      'Perlindungan dihapus dengan PIN orang tua';
 }

@@ -5586,5 +5586,22 @@
         "example": "App Store"
       }
     }
+  },
+  "phoneSetupDuplicateAgent": "Another OSRA Kids app is on {childName}'s phone. Only one is needed. On that phone, open the app you don't want to keep, go to Parent settings, tap \"Remove protection\" and uninstall it. Then, if the phone is listed twice here, remove the entry that says \"Protection removed\". If neither says that, wait until only one says \"offline\" and remove that one.",
+  "@phoneSetupDuplicateAgent": {
+    "description": "ADR-0039 D1: Phone setup warning when the Android child phone reports a second OSRA Kids app installed.",
+    "placeholders": {
+      "childName": {
+        "type": "String"
+      }
+    }
+  },
+  "phoneSetupDuplicateAgentThisPhone": "Another OSRA Kids app is on your child's phone. Only one is needed. On that phone, open the app you don't want to keep, go to Parent settings, tap \"Remove protection\" and uninstall it. Then, if the phone is listed twice here, remove the entry that says \"Protection removed\". If neither says that, wait until only one says \"offline\" and remove that one.",
+  "@phoneSetupDuplicateAgentThisPhone": {
+    "description": "ADR-0039 D1: nameless variant of phoneSetupDuplicateAgent."
+  },
+  "statusProtectionRemovedByParentPin": "Protection removed with the parent PIN",
+  "@statusProtectionRemovedByParentPin": {
+    "description": "ADR-0039 D1: device-card status shown only when protectionRemovedReason is parent_pin."
   }
 }

@@ -202,6 +202,22 @@ class PhoneSetupSection extends StatelessWidget {
               child: _line(context, Icons.layers_outlined, context.tokens.warn,
                   _profileText(l10n, kind)),
             ),
+          // ADR-0039 D1: shown only when the Android phone explicitly confirmed a second OSRA Kids app.
+          if (setup.duplicateAgent == true)
+            Padding(
+              key: const ValueKey('phoneSetupDuplicateAgentRow'),
+              padding: const EdgeInsetsDirectional.only(top: AppSpace.xs),
+              child: _line(
+                context,
+                Icons.warning_amber_rounded,
+                context.tokens.warn,
+                childName != null && childName!.trim().isNotEmpty
+                    ? l10n.phoneSetupDuplicateAgent(
+                        firstStrongIsolate(childName!.trim()),
+                      )
+                    : l10n.phoneSetupDuplicateAgentThisPhone,
+              ),
+            ),
         ],
       ),
     );

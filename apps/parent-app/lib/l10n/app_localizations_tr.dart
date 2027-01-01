@@ -7726,4 +7726,17 @@ class AppLocalizationsTr extends AppLocalizations {
   String deleteAccountStillBilled(String store) {
     return 'Hesabınızı silmek aboneliğinizi iptal etmez. Önce $store üzerinden iptal edin, aksi halde sizden ücret alınmaya devam edilir.';
   }
+
+  @override
+  String phoneSetupDuplicateAgent(String childName) {
+    return '$childName adlı çocuğunuzun telefonunda başka bir OSRA Kids uygulaması daha var. Yalnızca biri yeterlidir. O telefonda tutmak istemediğiniz uygulamayı açın, Ebeveyn ayarları bölümüne gidin, \"Korumayı kaldır\"a dokunun ve uygulamayı kaldırın. Ardından telefon burada iki kez görünüyorsa \"Koruma kaldırıldı\" yazan kaydı kaldırın. İkisinde de bu yazmıyorsa yalnızca birinde \"çevrimdışı\" yazana kadar bekleyin ve onu kaldırın.';
+  }
+
+  @override
+  String get phoneSetupDuplicateAgentThisPhone =>
+      'Çocuğunuzun telefonunda başka bir OSRA Kids uygulaması daha var. Yalnızca biri yeterlidir. O telefonda tutmak istemediğiniz uygulamayı açın, Ebeveyn ayarları bölümüne gidin, \"Korumayı kaldır\"a dokunun ve uygulamayı kaldırın. Ardından telefon burada iki kez görünüyorsa \"Koruma kaldırıldı\" yazan kaydı kaldırın. İkisinde de bu yazmıyorsa yalnızca birinde \"çevrimdışı\" yazana kadar bekleyin ve onu kaldırın.';
+
+  @override
+  String get statusProtectionRemovedByParentPin =>
+      'Koruma kaldırıldı (ebeveyn PIN\'i ile)';
 }

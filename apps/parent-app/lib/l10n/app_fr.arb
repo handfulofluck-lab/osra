@@ -4221,5 +4221,8 @@
   "alertAfterRestoreDevices": "Appareils : si vous avez connecté un appareil pendant cette période, connectez-le à nouveau. Ouvrez la page de votre enfant et appuyez sur « Associer un appareil ».",
   "alertAfterRestoreTime": "{time} ({zone})",
   "alertAfterRestoreButton": "Vérifier les paramètres",
-  "deleteAccountStillBilled": "La suppression de votre compte n’annule pas votre abonnement. Annulez-le d’abord dans {store}, sinon les prélèvements continueront."
+  "deleteAccountStillBilled": "La suppression de votre compte n’annule pas votre abonnement. Annulez-le d’abord dans {store}, sinon les prélèvements continueront.",
+  "phoneSetupDuplicateAgent": "Une autre application OSRA Kids est installée sur le téléphone de {childName}. Une seule suffit. Sur ce téléphone, ouvrez l’application que vous ne voulez pas conserver, allez dans Paramètres parent, appuyez sur « Retirer la protection » et désinstallez-la. Ensuite, si le téléphone apparaît deux fois ici, retirez l’entrée qui indique « Protection retirée ». Si aucune ne l’indique, attendez qu’une seule indique « hors ligne » et retirez celle-là.",
+  "phoneSetupDuplicateAgentThisPhone": "Une autre application OSRA Kids est installée sur le téléphone de votre enfant. Une seule suffit. Sur ce téléphone, ouvrez l’application que vous ne voulez pas conserver, allez dans Paramètres parent, appuyez sur « Retirer la protection » et désinstallez-la. Ensuite, si le téléphone apparaît deux fois ici, retirez l’entrée qui indique « Protection retirée ». Si aucune ne l’indique, attendez qu’une seule indique « hors ligne » et retirez celle-là.",
+  "statusProtectionRemovedByParentPin": "Protection retirée avec le code parental"
 }

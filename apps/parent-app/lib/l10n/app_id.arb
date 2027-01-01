@@ -2080,5 +2080,8 @@
   "alertAfterRestoreDevices": "Perangkat: jika Anda menghubungkan perangkat dalam rentang waktu tersebut, hubungkan kembali. Buka halaman anak Anda lalu ketuk Pasangkan perangkat.",
   "alertAfterRestoreTime": "{time} ({zone})",
   "alertAfterRestoreButton": "Periksa pengaturan",
-  "deleteAccountStillBilled": "Menghapus akun tidak membatalkan langganan Anda. Batalkan dulu di {store}, atau Anda akan terus ditagih."
+  "deleteAccountStillBilled": "Menghapus akun tidak membatalkan langganan Anda. Batalkan dulu di {store}, atau Anda akan terus ditagih.",
+  "phoneSetupDuplicateAgent": "Ada aplikasi OSRA Kids lain di ponsel {childName}. Cukup satu saja. Di ponsel itu, buka aplikasi yang tidak ingin Anda simpan, buka Pengaturan orang tua, ketuk \"Hapus perlindungan\", dan copot pemasangannya. Lalu, jika ponsel ini muncul dua kali di sini, hapus perangkat yang bertuliskan \"Perlindungan dihapus\". Jika keduanya tidak bertuliskan itu, tunggu sampai hanya satu yang bertuliskan \"offline\", lalu hapus yang itu.",
+  "phoneSetupDuplicateAgentThisPhone": "Ada aplikasi OSRA Kids lain di ponsel anak Anda. Cukup satu saja. Di ponsel itu, buka aplikasi yang tidak ingin Anda simpan, buka Pengaturan orang tua, ketuk \"Hapus perlindungan\", dan copot pemasangannya. Lalu, jika ponsel ini muncul dua kali di sini, hapus perangkat yang bertuliskan \"Perlindungan dihapus\". Jika keduanya tidak bertuliskan itu, tunggu sampai hanya satu yang bertuliskan \"offline\", lalu hapus yang itu.",
+  "statusProtectionRemovedByParentPin": "Perlindungan dihapus dengan PIN orang tua"
 }

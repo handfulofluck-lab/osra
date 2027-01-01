@@ -21,7 +21,13 @@ class PermissionsScreen extends ConsumerWidget {
   const PermissionsScreen({super.key});
 
   String _statusLabel(AppLocalizations l10n, Device device) =>
-      device.awaitingRestart ? '' : (device.status == 'online' ? l10n.statusOnline : l10n.statusOffline);
+      device.awaitingRestart
+          ? ''
+          : device.protectionRemovedWithParentPin
+              ? l10n.statusProtectionRemovedByParentPin
+              : (device.status == 'online'
+                  ? l10n.statusOnline
+                  : l10n.statusOffline);
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -101,7 +107,12 @@ class PermissionsScreen extends ConsumerWidget {
                                   maxLines: 2,
                                   overflow: TextOverflow.ellipsis,
                                 ),
-                                subtitle: Text(subtitle),
+                                subtitle: Text(
+                                  subtitle,
+                                  style: device.protectionRemovedWithParentPin
+                                      ? TextStyle(color: context.tokens.warn)
+                                      : null,
+                                ),
                               ),
                               PhoneSetupSection(device: device, childName: childName),
                               const SizedBox(height: AppSpace.xs),

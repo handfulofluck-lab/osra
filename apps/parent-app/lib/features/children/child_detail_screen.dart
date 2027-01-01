@@ -417,6 +417,9 @@ class _OverviewTab extends ConsumerWidget {
                             statusLabel: _statusLabel(context, d),
                           ),
                           key: ValueKey('deviceCardSubtitle-${d.id}'),
+                          style: d.protectionRemovedWithParentPin
+                              ? TextStyle(color: context.tokens.warn)
+                              : null,
                         ),
                         // #1687: every parent who sees the card reaches "About this device"; the
                         // manage entries appear only for a parent who can manage devices.
@@ -747,7 +750,13 @@ class _OverviewTab extends ConsumerWidget {
 
   /// The server's judgement (`Device.status`), never a clock rule on this phone (#601).
   static String _statusLabel(BuildContext context, Device d) =>
-      d.awaitingRestart ? '' : (d.isOnline ? context.l10n.statusOnline : context.l10n.statusOffline);
+      d.awaitingRestart
+          ? ''
+          : d.protectionRemovedWithParentPin
+              ? context.l10n.statusProtectionRemovedByParentPin
+              : (d.isOnline
+                  ? context.l10n.statusOnline
+                  : context.l10n.statusOffline);
 }
 
 /// `#1305` work item 2: one handset's internet pause state, read from the same durable queue.

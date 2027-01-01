@@ -7748,4 +7748,17 @@ class AppLocalizationsMs extends AppLocalizations {
   String deleteAccountStillBilled(String store) {
     return 'Memadamkan akaun tidak membatalkan langganan anda. Batalkan dahulu di $store, atau anda akan terus dicaj.';
   }
+
+  @override
+  String phoneSetupDuplicateAgent(String childName) {
+    return 'Terdapat apl OSRA Kids lain pada telefon $childName. Satu sahaja sudah mencukupi. Pada telefon itu, buka apl yang tidak ingin anda kekalkan, pergi ke Tetapan ibu bapa, ketik \"Alih keluar perlindungan\" dan nyahpasangnya. Kemudian, jika telefon itu tersenarai dua kali di sini, alih keluar peranti yang bertulis \"Perlindungan dialih keluar\". Jika kedua-duanya tidak bertulis begitu, tunggu sehingga hanya satu yang bertulis \"luar talian\", kemudian alih keluar yang itu.';
+  }
+
+  @override
+  String get phoneSetupDuplicateAgentThisPhone =>
+      'Terdapat apl OSRA Kids lain pada telefon anak anda. Satu sahaja sudah mencukupi. Pada telefon itu, buka apl yang tidak ingin anda kekalkan, pergi ke Tetapan ibu bapa, ketik \"Alih keluar perlindungan\" dan nyahpasangnya. Kemudian, jika telefon itu tersenarai dua kali di sini, alih keluar peranti yang bertulis \"Perlindungan dialih keluar\". Jika kedua-duanya tidak bertulis begitu, tunggu sehingga hanya satu yang bertulis \"luar talian\", kemudian alih keluar yang itu.';
+
+  @override
+  String get statusProtectionRemovedByParentPin =>
+      'Perlindungan dialih keluar dengan PIN ibu bapa';
 }

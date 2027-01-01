@@ -7823,4 +7823,17 @@ class AppLocalizationsFr extends AppLocalizations {
   String deleteAccountStillBilled(String store) {
     return 'La suppression de votre compte n’annule pas votre abonnement. Annulez-le d’abord dans $store, sinon les prélèvements continueront.';
   }
+
+  @override
+  String phoneSetupDuplicateAgent(String childName) {
+    return 'Une autre application OSRA Kids est installée sur le téléphone de $childName. Une seule suffit. Sur ce téléphone, ouvrez l’application que vous ne voulez pas conserver, allez dans Paramètres parent, appuyez sur « Retirer la protection » et désinstallez-la. Ensuite, si le téléphone apparaît deux fois ici, retirez l’entrée qui indique « Protection retirée ». Si aucune ne l’indique, attendez qu’une seule indique « hors ligne » et retirez celle-là.';
+  }
+
+  @override
+  String get phoneSetupDuplicateAgentThisPhone =>
+      'Une autre application OSRA Kids est installée sur le téléphone de votre enfant. Une seule suffit. Sur ce téléphone, ouvrez l’application que vous ne voulez pas conserver, allez dans Paramètres parent, appuyez sur « Retirer la protection » et désinstallez-la. Ensuite, si le téléphone apparaît deux fois ici, retirez l’entrée qui indique « Protection retirée ». Si aucune ne l’indique, attendez qu’une seule indique « hors ligne » et retirez celle-là.';
+
+  @override
+  String get statusProtectionRemovedByParentPin =>
+      'Protection retirée avec le code parental';
 }

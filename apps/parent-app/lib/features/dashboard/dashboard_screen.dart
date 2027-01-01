@@ -434,11 +434,26 @@ class ChildCard extends ConsumerWidget {
                       if (device != null && !device.awaitingRestart)
                         Chip(
                           visualDensity: VisualDensity.compact,
-                          avatar: Icon(Icons.circle, size: 10, color: _statusColor(tokens, device.status)),
+                          avatar: Icon(
+                            Icons.circle,
+                            size: 10,
+                            color: device.protectionRemovedWithParentPin
+                                ? tokens.warn
+                                : _statusColor(tokens, device.status),
+                          ),
                           // #601: the server's word, not a local clock rule. There is no string for
                           // `locked`/`sos` (nothing in the API writes them today), so a value that is not
-                          // `online` reads as `offline`.
-                          label: Text(device.isOnline ? l10n.statusOnline : l10n.statusOffline),
+                          // `online` reads as `offline` (unless the server confirmed PIN protection removal).
+                          label: Text(
+                            device.protectionRemovedWithParentPin
+                                ? l10n.statusProtectionRemovedByParentPin
+                                : (device.isOnline
+                                    ? l10n.statusOnline
+                                    : l10n.statusOffline),
+                            style: device.protectionRemovedWithParentPin
+                                ? TextStyle(color: tokens.warn)
+                                : null,
+                          ),
                         ),
                       if (device != null && device.batteryPct > 0)
                         Chip(
