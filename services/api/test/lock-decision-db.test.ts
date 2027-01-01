@@ -558,7 +558,12 @@ describeDatabase("the parent's Lock decision for a pairing, on real Postgres (#2
     const gate = new Promise<void>((resolve) => { release = resolve; });
     let started!: () => void;
     const begun = new Promise<void>((resolve) => { started = resolve; });
+    // Codex 8275826421: the wait is scoped to the first transaction's own backend, so a blocked session in another
+    // database on the cluster can no longer make this test pass. The pid is read through `tx` before started().
+    let holder = 0;
     const first = prisma.$transaction(async (tx) => {
+      const [row] = await tx.$queryRaw<{ pid: number }[]>`SELECT pg_backend_pid() AS pid`;
+      holder = Number(row.pid);
       await tx.$queryRaw`SELECT "id" FROM "Child" WHERE "id" = ${d.childId} FOR UPDATE`;
       await tx.consentRecord.create({ data: { childId: d.childId, parentId: randomUUID(), method: "sms_plus", jurisdiction: "EU", thirdPartySharing: false } });
       await tx.deviceCommand.update({ where: { id: old.id }, data: { status: "expired" } });
@@ -567,21 +572,28 @@ describeDatabase("the parent's Lock decision for a pairing, on real Postgres (#2
       await gate;
     }, { timeout: 20_000 });
     await begun;
+    expect(holder, "the first transaction's backend pid is known").toBeGreaterThan(0);
     // The second grant starts while the first holds the Child row: it waits on the lock, then reads the consent
     // inside its own transaction. A read taken before the wait would see no consent and restart over the Lock.
     const second = regrantConsent(grant(d.childId));
-    // Wait deterministically until the delayed grant is queued on a lock the first transaction holds, instead of a
-    // fixed sleep: pg_locks shows the ungranted wait (row lock on the Child row), whichever of the two runs first.
+    // Wait deterministically until the delayed grant is blocked by the first transaction's pid (pg_blocking_pids),
+    // instead of a fixed sleep. The gate is always released and both promises awaited, so a failure cannot strand
+    // the first transaction.
     let waited = false;
-    for (let i = 0; i < 200 && !waited; i++) {
-      const waiting = await prisma.$queryRaw<{ n: number }[]>`SELECT count(*)::int AS n FROM pg_locks WHERE NOT granted`;
-      waited = (waiting[0]?.n ?? 0) > 0;
-      if (!waited) await new Promise((resolve) => setTimeout(resolve, 10));
+    try {
+      for (let i = 0; i < 200 && !waited; i++) {
+        const waiting = await prisma.$queryRaw<{ n: number }[]>`
+          SELECT count(*)::int AS n FROM pg_locks
+          WHERE NOT granted AND ${holder}::int = ANY(pg_blocking_pids(pid))`;
+        waited = (waiting[0]?.n ?? 0) > 0;
+        if (!waited) await new Promise((resolve) => setTimeout(resolve, 10));
+      }
+    } finally {
+      release();
     }
-    expect(waited, "the delayed grant waited on the lock the first transaction holds").toBe(true);
-    release();
     await first;
     const done = await second;
+    expect(waited, "the delayed grant waited on the lock the first transaction holds").toBe(true);
     expect(done.restarted, "the delayed grant saw the consent the first one committed").toBe(false);
     const after = await decision(d.id);
     expect(after.lockState).toBe("locked");
