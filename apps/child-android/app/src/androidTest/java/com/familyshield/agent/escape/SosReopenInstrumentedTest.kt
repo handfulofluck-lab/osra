@@ -641,7 +641,11 @@ class SosReopenInstrumentedTest {
         findText(R.string.sos_button)
         assertFalse("Tile tap while SOS is already in front must not start a countdown", hasText(R.string.sos_stay_calm, 1_000L))
         assertEquals("Only one SosActivity instance may exist after rapid tile taps", 1, liveSosActivities().size)
-        assertEquals("No alert posted across all five entry paths + double tile tap", 0, server.alertPostCount.get())
+        assertEquals(
+            "No SOS alert posted across all five entry paths + double tile tap",
+            0,
+            server.sosPosts.size,
+        )
 
         // EXTRA_DISMISS (parent sos_clear) still closes the single-task SosActivity.
         EscapeTestSupport.awaitActivityDestroyed(app, SosActivity::class.java) {
