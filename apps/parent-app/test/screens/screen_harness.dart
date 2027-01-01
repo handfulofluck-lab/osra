@@ -211,6 +211,9 @@ Future<void> loadGalleryFonts() async {
     system.addFont(_fontFile('test/fonts/roboto-$weight.ttf'));
   }
   await system.load();
+  // The recovery codes and the setup key ask for the phone's font with letters of one width.
+  final codes = FontLoader('monospace')..addFont(_fontFile('test/fonts/roboto-mono-regular.ttf'));
+  await codes.load();
 }
 
 ThemeData galleryTheme(ThemeData base, String language) {
