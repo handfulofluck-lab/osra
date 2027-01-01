@@ -196,4 +196,19 @@ class UnlinkOrderTest {
         assertTrue(done)
         assertEquals("pending=false", record.last())
     }
+
+    @Test
+    fun `U11 an unwritten pending mark stops before the first removal step`() = runBlocking {
+        val record = mutableListOf<String>()
+        val done = runUnlinkSteps(
+            steps = steps(record),
+            markPending = { throw IllegalStateException("disk full") },
+            clearPending = { record += "pending=false" },
+            deletePin = { record += "pin"; true },
+            isAdminActive = { false },
+        )
+        assertFalse(done)
+        // Mutant: ignore the markPending failure and every removal step runs before success is reported.
+        assertEquals(emptyList<String>(), record)
+    }
 }

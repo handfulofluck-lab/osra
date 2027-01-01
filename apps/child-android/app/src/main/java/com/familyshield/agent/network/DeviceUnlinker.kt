@@ -33,7 +33,8 @@ internal data class UnlinkStep(val name: String, val run: suspend () -> Unit)
  *   than before — an unpaired phone still holding device admin.
  * - **The pending flag is written first and cleared last, and only on full success.** If any step threw, or
  *   the admin grant is still active afterwards, the flag stays set and the next start runs the whole
- *   sequence again; every step is idempotent, so re-running is safe.
+ *   sequence again; every step is idempotent, so re-running is safe. If the first write fails, no removal
+ *   step runs: the still-paired polling path can retry without leaving an unmarked partial removal.
  * - **The sequence cannot be cancelled half-way (#472 review).** On a paired phone the unlink runs
  *   inside `LocationService`'s own scope, and the `location` step stops that service — whose
  *   `onDestroy` cancels the scope. Without [NonCancellable] the later steps (`clearPairing`,
@@ -53,7 +54,8 @@ internal suspend fun runUnlinkSteps(
     adminWaitMs: Long = ADMIN_OFF_WAIT_MS,
     onFailure: (UnlinkStep, Throwable) -> Unit = { _, _ -> },
 ): Boolean = withContext(NonCancellable) {
-    runCatching { markPending() }
+    val pendingMarked = runCatching { markPending() }.isSuccess
+    if (!pendingMarked) return@withContext false
     var allSucceeded = true
     for (step in steps) {
         runCatching { step.run() }.onFailure { failure ->
