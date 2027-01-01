@@ -1,6 +1,6 @@
 # ADR-0050: Consented real-user feedback storage and monthly training batches
 
-Status: accepted (Epic `#1305` item 8)
+Status: accepted (Epic `#1305` item 8); storage and retention amended 24 Dec 2026, see the end
 
 ## Context
 
@@ -20,8 +20,7 @@ parent deletion, family deletion, and vault retention).
 1. **Separate consented training table (`TrainingFeedbackSample`), leaving `SocialEventFeedback` unchanged.**
    - Migration `0049_training_feedback_batches` adds `TrainingFeedbackSample` (one current row per
      `(socialEventId, parentId)`) and `TrainingBatchRun` (one audit row per UTC `monthKey`).
-   - Message text is stored encrypted at rest via `encryptSnippet(...)` (`messageCipher`), never in
-     plaintext in Postgres, Redis, or logs.
+   - The row holds the vote and a link to the alert, never the message or a copy of it (amended 24 Dec 2026).
    - `SocialEventFeedback` remains untouched for all ADR-0044 views and counts-only aggregation.
 2. **Strict consent and COPPA eligibility gate at both write time and export time.**
    - `evaluateTrainingEligibility` requires all four conditions:
@@ -72,8 +71,8 @@ parent deletion, family deletion, and vault retention).
      Frankfurt training bucket. Downstream training jobs MUST read only batches recorded in
      `TrainingBatchRun` with `status = "exported"` and verified against `artifactSha256`.
    - **Retention and deletion owner:** Uncommitted/failed local staging files are deleted immediately by
-     `cleanup()`. Published Frankfurt training-bucket objects expire via S3 lifecycle rule at `<= 90 days`
-     (matching vault `RETENTION_DAYS`, configured by Codex in Frankfurt Terraform); post-publication
+     `cleanup()`. A published set is deleted within 30 days after its run, in the bucket and in our records (amended
+     24 Dec 2026); post-publication
      revocation or legal deletes are executed by Codex by deleting `TrainingBatchRun.artifactUri` and
      updating the audit ledger.
    - **Free-text privacy classification:** `buildTrainingFeedbackRecord` strips all structured identifiers
@@ -82,14 +81,50 @@ parent deletion, family deletion, and vault retention).
      records remain classified as **sensitive personal data**
      (`manifest.sensitivity = "sensitive_user_text_redacted"`) because free text can still contain informal
      names, schools, or contextual clues. Exports stay strictly inside `eu-central-1` with KMS/SSE
-     encryption, IAM least privilege, zero public access, and `<= 90`-day retention.
+     encryption, IAM least privilege, zero public access, and deletion within 30 days after the run.
 
 ## Consequences and costs
 
 - Existing unconsented families and all ADR-0044 tests remain unaffected; no plaintext message text is
   ever logged or written to Redis.
-- Because `TrainingFeedbackSample` cascades from `SocialEvent`, samples also expire with raw vault
-  retention (`RETENTION_DAYS`, default 90 days) unless exported earlier — preventing orphaned child text
-  from outliving the vault retention window.
+- Because `TrainingFeedbackSample` cascades from `SocialEvent`, a vote that never reaches a batch is deleted
+  with its alert (`RETENTION_DAYS`, default 90 days).
 - Conservative year-only US age check (`year - birthYear <= 13`) excludes 13-year-old US children until
   the calendar year they turn 14; this deliberately errs on the side of COPPA compliance.
+
+## Amendment 2026-12-24: training data is deleted as the signed legal text says (#1373)
+
+The legal text signed on 24 Dec 2026 (Section 3.4, Schedule 5 and Schedule 11.7) sets two times: raw training intake
+within 24 hours after preprocessing and quality checks, and pseudonymized training sets within 30 days after the
+training or evaluation run. This ADR allowed up to 90 days for both.
+
+**Raw messages: no copy is stored.** A vote may wait months for 2,000 others, so a copy of the message can't wait with it.
+`TrainingFeedbackSample.messageCipher` is dropped (migration 0092). The monthly run reads the text from the alert
+(`SocialEvent.previewCipher`), removes the identifiers and writes the set. The raw text exists only in that process's
+memory. A vote whose alert has no text any more is left out. The alert itself keeps its own time (90 days); that is the
+safety check's data, not training data.
+
+**Training sets: 29 days, counted from the export.** The training run always comes after the export, so this is never later
+than the signed text, and the spare day covers a lost one. A training run must start and end within those 29 days, or
+use a new set. `jobs/trainingDataExpiry.ts` runs hourly on every server, also while the export is off. It deletes
+
+- the set's file and manifest in `TRAINING_BATCH_OUTPUT_DIR`,
+- the vote rows of that set, even when the file can't be reached,
+- the path in `TrainingBatchRun`; `artifactDeletedAt` records when. The month, the counts and the checksum stay as evidence.
+- files left by a run that was killed before it saved its row.
+
+A set outside this server's output folder is never recorded as deleted: the run is logged as
+`training_data_expiry_failed`. So the step that will copy sets to a bucket must also bring a way to delete them there and
+confirm it, and must delete the local file after the copy. That step isn't built.
+
+**Bucket.** `infra/terraform/ml-training` deletes everything under `input/` after at most 29 days, because S3 rounds up to the
+next midnight UTC. Model files keep their own setting. That bucket still accepts nothing derived from a child's message
+(ADR-0033 and its README); this rule doesn't change that.
+
+**Cost.** After a set is deleted, a parent who sends the same vote again on an alert that still exists creates a new row,
+which can enter a later set.
+
+**Before any training intake opens:** the separate consent and its approval table (#1373); an alarm on
+`training_data_expiry_failed` and on an hour without `training_data_expiry_completed`, since the signed text requires an
+alert on failure; and the deletion of a published set when a parent in it withdraws. Withdrawal deletes the vote rows
+at once, but nothing yet removes that vote from a set that was already exported before its 29 days are over.

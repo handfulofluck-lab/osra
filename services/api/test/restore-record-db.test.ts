@@ -1503,7 +1503,7 @@ describeDatabase("after a restore from a backup", () => {
     const event = await prisma.socialEvent.create({ data: { childId: child.id, app: "made.up" } });
     await prisma.socialEventFeedback.create({ data: { ...p, socialEventId: event.id, verdict: "not_concerning" } });
     await prisma.trainingFeedbackSample.create({
-      data: { ...p, socialEventId: event.id, childId: child.id, familyId, verdict: "not_concerning", messageCipher: "made-up", app: "made.up", consentTextVersion: "1" },
+      data: { ...p, socialEventId: event.id, childId: child.id, familyId, verdict: "not_concerning", app: "made.up", consentTextVersion: "1" },
     });
     const help = await prisma.helpRequest.create({
       data: { familyId, childId: child.id, deviceId: f.device.id, clientRequestId: "made-up", messageEncrypted: "made-up", recipientIds: [parent.id] },

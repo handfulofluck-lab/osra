@@ -58,6 +58,17 @@ variable "expire_after_days" {
   }
 }
 
+variable "training_text_expire_after_days" {
+  description = "Training text under input/ is deleted this many days after upload. At most 29: S3 rounds up to the next midnight UTC, and the signed legal text allows 30 days (ADR-0050)."
+  type        = number
+  default     = 29
+
+  validation {
+    condition     = var.training_text_expire_after_days >= 1 && var.training_text_expire_after_days <= 29
+    error_message = "training_text_expire_after_days must be between 1 and 29: the signed legal text allows 30 days, and S3 rounds up."
+  }
+}
+
 variable "monthly_budget_usd" {
   description = "Monthly cost budget for resources tagged Purpose=ml-training. An alert, not a cap: the cap is each job's MaxRuntimeInSeconds."
   type        = number

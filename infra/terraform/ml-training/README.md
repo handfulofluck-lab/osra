@@ -13,7 +13,7 @@ is public research datasets and made-up messages only. No real child data is eve
 
 | Resource | Purpose |
 |---|---|
-| S3 bucket `osra-ml-training-<account>-eu-central-1` | `input/` training text, `output/` model files, `checkpoints/`. Private, KMS-encrypted, no versioning, everything expires after `expire_after_days` (30). |
+| S3 bucket `osra-ml-training-<account>-eu-central-1` | `input/` training text, `output/` model files, `checkpoints/`. Private, KMS-encrypted, no versioning, everything expires after `expire_after_days` (30), and `input/` after at most 29 days (`training_text_expire_after_days`): the signed legal text allows a training set 30 days, and S3 rounds up to the next midnight UTC (ADR-0050). |
 | KMS key `alias/osra-ml-training` | Encrypts the bucket, the job volume and the job output. |
 | IAM role `osra-ml-training` | What a SageMaker training job runs as. |
 | AWS Budget `osra-ml-training` | Alert at US$100 a month on the tag `Purpose=ml-training`, emailed to `budget_alert_emails` (at least one address is required). |

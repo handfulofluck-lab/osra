@@ -175,7 +175,6 @@ export interface RunMonthlyTrainingBatchOptions {
 
 type SampleWithChild = TrainingFeedbackSampleRow & {
   child?: { birthDate: Date | null; family?: { region: string | null } | null } | null;
-  socialEvent?: { origin: string | null } | null;
 };
 
 /**
@@ -304,7 +303,7 @@ export async function runMonthlyTrainingBatch(
             family: { select: { region: true } },
           },
         },
-        socialEvent: { select: { origin: true } },
+        socialEvent: { select: { origin: true, previewCipher: true } },
       },
     })) as SampleWithChild[];
 

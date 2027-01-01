@@ -85,7 +85,6 @@ function makeSampleRow(index: number, overrides: Partial<TrainingFeedbackSampleR
     childId: `child-${index % 3}`,
     familyId: `fam-${index % 2}`,
     verdict: index % 2 === 0 ? "concerning" : "not_concerning",
-    messageCipher: encryptSnippet(`real user message ${index}`),
     app: "com.whatsapp",
     concernTypes: ["cyberbullying"],
     modelVersion: "v9b",
@@ -97,16 +96,16 @@ function makeSampleRow(index: number, overrides: Partial<TrainingFeedbackSampleR
     severity: "high",
     consentTextVersion: "signup-v1",
     child: { birthDate: new Date("2010-06-15T00:00:00Z"), family: { region: "UAE" } },
+    socialEvent: { origin: null, previewCipher: encryptSnippet(`real user message ${index}`) },
     ...overrides,
   };
 }
 
 describe("schema & migration invariants (#1305 item 8 / ADR-0050)", () => {
-  it("declares TrainingFeedbackSample and TrainingBatchRun with cascade deletion and encrypted message storage", () => {
+  it("declares TrainingFeedbackSample and TrainingBatchRun with cascade deletion", () => {
     // Mutant: remove onDelete: Cascade or drop TrainingBatchRun_monthKey_key from migration/schema.
     expect(schema).toContain("model TrainingFeedbackSample");
     expect(schema).toContain("model TrainingBatchRun");
-    expect(schema).toContain("messageCipher      String");
     expect(schema).toContain("@@unique([socialEventId, parentId])");
     expect(migration).toContain('CREATE TABLE "TrainingBatchRun"');
     expect(migration).toContain('CREATE TABLE "TrainingFeedbackSample"');
@@ -174,8 +173,8 @@ describe("COPPA US under-13 and consent eligibility gate (#1305 item 8)", () => 
   });
 });
 
-describe("vote capture & sync with encrypted message (#1305 item 8)", () => {
-  it("stores encrypted TrainingFeedbackSample on POST /events/:id/feedback when ai_improvement is granted and deletes it on DELETE", async () => {
+describe("vote capture & sync without a message copy (#1305 item 8)", () => {
+  it("stores a TrainingFeedbackSample without the message on POST /events/:id/feedback when ai_improvement is granted and deletes it on DELETE", async () => {
     // Mutant: drop syncTrainingFeedbackSample or deleteTrainingFeedbackForVote from routes/social.ts.
     const app = await buildApp(socialRoutes, "/v1/social");
     const token = app.jwt.sign({ sub: "parent-1", familyId: "fam-1", role: "parent" });
@@ -247,8 +246,10 @@ describe("vote capture & sync with encrypted message (#1305 item 8)", () => {
     const upsertArg = prismaMock.trainingFeedbackSample.upsert.mock.calls[0][0];
     expect(upsertArg.create.verdict).toBe("concerning");
     expect(upsertArg.create.consentTextVersion).toBe("signup-v1");
-    // Message stored encrypted, never plaintext.
-    expect(upsertArg.create.messageCipher).not.toContain("don't tell your parents");
+    // The sample is the vote and a link to the alert: no copy of the message, encrypted or not.
+    expect(upsertArg.create.socialEventId).toBe("event-1");
+    expect(upsertArg.create).not.toHaveProperty("messageCipher");
+    expect(JSON.stringify(upsertArg)).not.toContain(event.previewCipher);
     // Revising a verdict resets exportedBatchId to null so the new vote enters the next batch.
     expect(upsertArg.update.exportedBatchId).toBeNull();
 
@@ -263,7 +264,7 @@ describe("vote capture & sync with encrypted message (#1305 item 8)", () => {
     });
   });
 
-  it("syncs an encrypted TrainingFeedbackSample on an unchanged-verdict POST after consent becomes eligible without rewriting SocialEventFeedback or bumping changeCount", async () => {
+  it("syncs a TrainingFeedbackSample on an unchanged-verdict POST after consent becomes eligible without rewriting SocialEventFeedback or bumping changeCount", async () => {
     // Mutant: return early on existing.verdict === parsed.data.verdict before syncTrainingFeedbackSample,
     // or call writeSocialEventFeedback on an unchanged vote (bumping changeCount),
     // or reset exportedBatchId to null on an unchanged-verdict update.
@@ -334,11 +335,11 @@ describe("vote capture & sync with encrypted message (#1305 item 8)", () => {
       prismaMock.$queryRaw.mock.calls.filter(([query]) => String(query).includes("SocialEventFeedback")),
     ).toHaveLength(0);
     expect(res.json().feedback.changeCount).toBe(0);
-    // Encrypted training sample IS created on consent-after-vote recovery.
+    // Training sample IS created on consent-after-vote recovery.
     expect(prismaMock.trainingFeedbackSample.upsert).toHaveBeenCalledTimes(1);
     const upsertArg = prismaMock.trainingFeedbackSample.upsert.mock.calls[0][0];
     expect(upsertArg.create.verdict).toBe("concerning");
-    expect(upsertArg.create.messageCipher).not.toContain("late-consent recovery message");
+    expect(upsertArg.create).not.toHaveProperty("messageCipher");
     expect(upsertArg.create.exportedBatchId).toBeNull();
     // An unchanged re-submit does NOT reset an already-exported sample's exportedBatchId.
     expect(upsertArg.update).not.toHaveProperty("exportedBatchId");
@@ -1002,7 +1003,7 @@ describe("monthly training batch job & 2,000-vote threshold (#1305 item 8)", () 
     expect(scrubbed).not.toContain("@omar_k12");
     expect(scrubbed).not.toContain("https://chat.example.org/p/123");
 
-    const sample = makeSampleRow(99, { messageCipher: encryptSnippet(rawMsg) });
+    const sample = makeSampleRow(99, { socialEvent: { origin: null, previewCipher: encryptSnippet(rawMsg) } });
     prismaMock.trainingBatchRun.findUnique.mockResolvedValue(null);
     prismaMock.trainingFeedbackSample.findMany.mockResolvedValue([sample]);
     prismaMock.parentConsentEvent.findMany.mockResolvedValue([
