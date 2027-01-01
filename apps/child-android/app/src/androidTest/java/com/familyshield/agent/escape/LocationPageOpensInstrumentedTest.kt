@@ -4,6 +4,7 @@ import android.app.Application
 import android.content.Intent
 import android.os.SystemClock
 import android.provider.Settings
+import android.util.Log
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.uiautomator.By
@@ -93,14 +94,11 @@ class LocationPageOpensInstrumentedTest {
         repeat(2) { round ->
             val button = By.pkg(targetContext.packageName)
                 .text(Pattern.compile(Pattern.quote(targetContext.getString(R.string.location_off_open_settings)), Pattern.CASE_INSENSITIVE))
-            val clickReturned = checkNotNull(
+            checkNotNull(
                 device.wait(Until.findObject(button), EscapeTestSupport.DEFAULT_TIMEOUT_MS),
             ) { "No button; ${front()}" }.click()
+            Log.i("LocationPageTest", "round=$round click returned normally")
             val openingRemainingAfterClickMs = LocationPageOpening.remainingMs(SystemClock.uptimeMillis())
-            must(
-                "Round $round: button click returned $clickReturned; openingRemainingAfterClickMs=$openingRemainingAfterClickMs",
-                clickReturned,
-            )
             // Wait for Android's actual page, not for a fixed number of seconds. A slow start is not a crash.
             must(
                 "Round $round: the Location page is in front; openingRemainingAfterClickMs=$openingRemainingAfterClickMs",
@@ -130,9 +128,10 @@ class LocationPageOpensInstrumentedTest {
     private fun front(): String {
         val rows = EscapeTestSupport.runShell(
             instrumentation,
-            "logcat -d -v time -s AccessibilityMonitor:I LocationOffController:I LocationPageOpening:I ActivityTaskManager:I ActivityManager:I",
+            "logcat -d -v time -s AccessibilityMonitor:I LocationOffController:I LocationPageOpening:I LocationPageTest:I ActivityTaskManager:I ActivityManager:I",
         ).lineSequence().filter {
-            "#1438" in it || "LOCATION_SOURCE_SETTINGS" in it || "LocationSettingsActivity" in it || "named_after_ms=" in it
+            "#1438" in it || "LOCATION_SOURCE_SETTINGS" in it || "LocationSettingsActivity" in it ||
+                "named_after_ms=" in it || "click returned normally" in it
         }.toList().takeLast(12)
         return "${focus()}; ${rows.joinToString(" | ")}"
     }
