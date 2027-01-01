@@ -40,18 +40,30 @@ object ServiceRecovery {
      * Reads the device, decides, acts, and returns the gaps it saw. Safe to call on any worker tick: when
      * everything is already up the plan is empty and this costs a handful of in-process reads.
      */
-    fun run(context: Context, reportUnboundAccessibility: Boolean = true): ServiceRecoveryPolicy.Plan =
-        runWith(
+    fun run(context: Context, reportUnboundAccessibility: Boolean = true): ServiceRecoveryPolicy.Plan {
+        // #1085 repair (lead 8253704305 point 2): the question goes out first — before the state read and the
+        // VPN/location restarts — so the one-second wait is not spent behind other start work. The function opens
+        // the gate and asks only for a paired phone with a stored manual Lock. The gated raise below still asks
+        // the gate: during the settle bedtime is shown at once and the parent's Lock waits; otherwise as today.
+        runCatching { com.familyshield.agent.enforcement.LockRebindProcessSettle.onProcessStart(context) }
+        return runWith(
             readState = { readState(context) },
             restartFilter = { step("web filter") { FilterVpnService.start(context) } },
             restartLocation = { step("location service") { startLocation(context) } },
-            showLock = { step("lock screen") { showLock(context, LockState.mode(context)) } },
+            showLock = {
+                step("lock screen") {
+                    com.familyshield.agent.enforcement.StoredLockRaise.modeToRaiseNow(context) {
+                        ruleLockModeWithoutManual(context)
+                    }?.let { mode -> showLock(context, mode) }
+                }
+            },
             onAccessibilityUnbound = if (reportUnboundAccessibility) {
                 { step("accessibility unbound alert") { enqueueUnboundAccessibilityAlert(context) } }
             } else {
                 null
             },
         )
+    }
 
     internal fun runWith(
         readState: () -> ServiceRecoveryPolicy.State,
@@ -210,6 +222,17 @@ object ServiceRecovery {
         // Its own guard: `startForegroundService` obliges the service to reach `startForeground()`, and a
         // background-only grant is not enough to hold one (issue #128).
         ContextCompat.startForegroundService(context, Intent(context, LocationService::class.java))
+    }
+
+    /** The rule-based lock (bedtime) that holds without the parent's manual Lock, from the shared rules. */
+    private fun ruleLockModeWithoutManual(context: Context): String {
+        val entry = EntryPointAccessors.fromApplication(context.applicationContext, WorkerEntryPoint::class.java)
+        return com.familyshield.agent.enforcement.BedtimeLockOverrideStore.ruleModeWithoutManualLock(
+            context = context,
+            rules = entry.ruleRepository(),
+            settings = entry.agentSettings(),
+            consent = entry.consentState(),
+        )
     }
 
     private fun showLock(context: Context, mode: String) {

@@ -246,7 +246,7 @@ class BedtimeLock1445Test {
         assertTrue("LockActivity must show bedtime title/subtitle", lockActivity.contains("R.string.c02_reason_bedtime") && lockActivity.contains("R.string.c02_subtitle_bedtime"))
         assertTrue("LockActivity must load alwaysAllowed shortcuts for all locking modes including bedtime", lockActivity.contains("if (!LockEnforcementPolicy.isLockingMode(mode)) return emptyList()"))
         assertTrue("CommandDispatcher.unlock must check bedtimeWindowToSuppressOnUnlock with issuedAtIso", dispatcher.contains("BedtimeLockPolicy.bedtimeWindowToSuppressOnUnlock(") && dispatcher.contains("BedtimeLockOverrideStore.suppress(context, windowId)"))
-        assertTrue("CommandDispatcher must split resume from unlock", dispatcher.contains("\"resume\" -> resume()") && dispatcher.contains("\"unlock\" -> unlock(issuedAtIso = issuedAtIso)"))
+        assertTrue("CommandDispatcher must split resume from unlock", dispatcher.contains("\"resume\" -> resume(issuedAtIso)") && dispatcher.contains("\"unlock\" -> unlock(issuedAtIso = issuedAtIso)"))
         assertTrue("CommandPoller must forward command.ts", poller.contains("issuedAtIso = command.ts"))
         assertTrue("LocationService must forward command.ts", locationSvc.contains("issuedAtIso = command.ts"))
         assertTrue("DeviceUnlinker must clear bedtime override on unlink", unlinker.contains("BedtimeLockOverrideStore.clear(context)"))

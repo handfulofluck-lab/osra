@@ -59,20 +59,36 @@ class BootReceiver : BroadcastReceiver() {
                 pendingBattery.finish()
             }
         }
+        // Plan 1.3: a lock/pause the parent set before the reboot is still in force after it. #1085: the settle
+        // belongs to the process — the receiver opens the one gate first (onProcessStart), like ServiceRecovery, so
+        // a Lock the parent already lifted is settled with the server before anything is raised (lead 8253704305
+        // point 1: after a force stop Android sends BOOT_COMPLETED again at the app's first start, and the receiver
+        // ran before recovery). It stands ahead of the web filter so the question is not queued behind it. The gated
+        // raise then asks the same gate: during the settle bedtime is raised at once and the parent's Lock waits;
+        // outside it the stored mode is raised as today (the receiver opens the gate itself with onProcessStart).
+        guardStep("lock screen") {
+            com.familyshield.agent.enforcement.LockRebindProcessSettle.onProcessStart(ctx)
+            com.familyshield.agent.enforcement.StoredLockRaise.modeToRaiseNow(ctx) {
+                val entry = EntryPointAccessors.fromApplication(ctx.applicationContext, WorkerEntryPoint::class.java)
+                com.familyshield.agent.enforcement.BedtimeLockOverrideStore.ruleModeWithoutManualLock(
+                    context = ctx,
+                    rules = entry.ruleRepository(),
+                    settings = entry.agentSettings(),
+                    consent = entry.consentState(),
+                )
+            }?.let { mode ->
+                if (LockEnforcementPolicy.isLockingMode(mode)) {
+                    ctx.startActivity(
+                        Intent(ctx, LockActivity::class.java)
+                            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                            .putExtra(LockActivity.EXTRA_MODE, mode),
+                    )
+                }
+            }
+        }
         // Plan 1.4: the web filter comes back with the phone (consent survives reboots; the tunnel does not).
         guardStep("web filter") {
             if (VpnState.isEnabled(ctx)) FilterVpnService.start(ctx)
-        }
-        // Plan 1.3: a lock/pause the parent set before the reboot is still in force after it.
-        guardStep("lock screen") {
-            val mode = LockState.mode(ctx)
-            if (LockEnforcementPolicy.isLockingMode(mode)) {
-                ctx.startActivity(
-                    Intent(ctx, LockActivity::class.java)
-                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                        .putExtra(LockActivity.EXTRA_MODE, mode),
-                )
-            }
         }
     }
 

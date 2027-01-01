@@ -188,5 +188,33 @@ object BedtimeLockOverrideStore {
         )
     }
 
+    /**
+     * #1085: the lock mode that holds without the parent's manual Lock — bedtime from the rules, or none.
+     * Asked while a stored manual lock is being settled with the server at a service start, so a bedtime lock
+     * that holds without the parent's Lock is still raised at once.
+     */
+    fun ruleModeWithoutManualLock(
+        context: Context,
+        rules: RuleRepository,
+        settings: AgentSettings,
+        consent: ConsentState,
+        setupIncompleteOverride: Boolean? = null,
+        now: ZonedDateTime = ZonedDateTime.now(),
+    ): String {
+        val paired = settings.isManagedToStartNewSync()
+        val deviceId = settings.deviceIdSync()
+        val setupIncomplete = setupIncompleteOverride
+            ?: (paired && deviceId != null && !SetupCompletionStore.isCompletedForDevice(context, deviceId))
+        return BedtimeLockPolicy.effectiveLockMode(
+            manualLockMode = LockState.MODE_NONE,
+            ruleSet = rules.cachedRules(),
+            now = now,
+            paired = paired,
+            consentPaused = consent.isPaused(),
+            setupIncomplete = setupIncomplete,
+            suppressedWindowId = suppressedWindowId(context),
+        )
+    }
+
     private fun prefs(context: Context) = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 }

@@ -74,6 +74,13 @@ object EnforceabilityPolicy {
 
         /** Nothing of ours was on screen, so there was nothing to take down and no launch was made. */
         NOT_SHOWING("not_showing"),
+
+        /**
+         * #2610 F: the manual Lock is lifted, the rules are not read yet and the page is held until they are
+         * (at most two seconds). The page has not disappeared yet, so the ack does not say it did (Codex
+         * 8261322483 point 4).
+         */
+        HELD("held"),
     }
 
     /**
@@ -120,6 +127,13 @@ object EnforceabilityPolicy {
                 "screen" to if (lockScreenShowing) UnlockScreen.DISMISSED.wire else UnlockScreen.NOT_SHOWING.wire,
             ),
         )
+
+    /**
+     * #2610 F: an Unlock whose rules are not read yet is applied at once and the shown page is held until the
+     * rules arrive, so the ack cannot claim the screen is already dismissed.
+     */
+    fun unlockHeldOutcome(): CommandOutcome =
+        CommandOutcome.Applied(detail = mapOf("screen" to UnlockScreen.HELD.wire))
 
     /**
      * D2: `ok` means the filter can be running, not that the intent to pause was recorded.
