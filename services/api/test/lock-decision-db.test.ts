@@ -134,15 +134,19 @@ describeDatabase("the parent's Lock decision for a pairing, on real Postgres (#2
 
   it("a Lock that ran out unconfirmed stays the decision until a newer Unlock 25 hours later", async () => {
     const d = await phone();
-    const lock = await enqueueDeviceCommand(d.id, "lock", {}, { requestedBy: "parent-1", now: () => NOW, ttlSeconds: 1 });
-    await new Promise((resolve) => setTimeout(resolve, 20));
+    // Codex 8275618618: a Lock issued 5 s before "now" with a 1 s TTL is already past its time without a sleep, so the
+    // row no longer depends on how long the migration took before it ran.
+    const issuedAt = Date.now() - 5_000;
+    const lock = await enqueueDeviceCommand(d.id, "lock", {}, { requestedBy: "parent-1", now: () => issuedAt, ttlSeconds: 1 });
+    expect(Date.parse(lock.expiresAt)).toBe(issuedAt + 1_000);
+    expect(Date.parse(lock.expiresAt)).toBeLessThan(Date.now());
     expect(await claimPendingCommands(d.id, { ackCapable: true })).toHaveLength(0);
     expect((await prisma.deviceCommand.findUnique({ where: { id: lock.id } }))?.status).toBe("expired");
     // The decision still says locked: the field only confirms a Lock the phone holds, it never makes a new one.
     expect((await decision(d.id)).lockState).toBe("locked");
 
     // The Unlock 25 hours later is the newer decision; the phone opens on its first answer.
-    const unlock = await enqueueDeviceCommand(d.id, "unlock", {}, { requestedBy: "parent-1", now: () => NOW + 25 * 60 * 60_000 });
+    const unlock = await enqueueDeviceCommand(d.id, "unlock", {}, { requestedBy: "parent-1", now: () => issuedAt + 25 * 60 * 60_000 });
     expect(parseLockDecision(await header(d.id))).toEqual({
       state: "unlocked", revision: new Date(unlock.ts).getTime(), decidedAt: new Date(unlock.ts).toISOString(),
     });
@@ -566,7 +570,15 @@ describeDatabase("the parent's Lock decision for a pairing, on real Postgres (#2
     // The second grant starts while the first holds the Child row: it waits on the lock, then reads the consent
     // inside its own transaction. A read taken before the wait would see no consent and restart over the Lock.
     const second = regrantConsent(grant(d.childId));
-    await new Promise((resolve) => setTimeout(resolve, 200));
+    // Wait deterministically until the delayed grant is queued on a lock the first transaction holds, instead of a
+    // fixed sleep: pg_locks shows the ungranted wait (row lock on the Child row), whichever of the two runs first.
+    let waited = false;
+    for (let i = 0; i < 200 && !waited; i++) {
+      const waiting = await prisma.$queryRaw<{ n: number }[]>`SELECT count(*)::int AS n FROM pg_locks WHERE NOT granted`;
+      waited = (waiting[0]?.n ?? 0) > 0;
+      if (!waited) await new Promise((resolve) => setTimeout(resolve, 10));
+    }
+    expect(waited, "the delayed grant waited on the lock the first transaction holds").toBe(true);
     release();
     await first;
     const done = await second;
