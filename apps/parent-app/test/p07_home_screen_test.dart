@@ -1666,13 +1666,79 @@ void main() {
       ScaffoldMessenger.of(tester.element(pauseBtn)).hideCurrentSnackBar();
       await tester.pumpAndSettle();
 
-      // Bonus time is not part of #1089: it still answers "Not yet available on iPhone" and posts nothing.
+      // Bonus time stays faded while `screen_time` is not reported `ready`.
       final plus15 = find.byKey(const ValueKey('homeActionPlus15-child-ios'));
       await tester.scrollUntilVisible(plus15, 120, scrollable: homeVerticalScrollable());
       await tester.pumpAndSettle();
       await tester.tap(plus15);
       await tester.pump(const Duration(seconds: 10));
       expect(api.calls('POST', '/v1/controls/children/child-ios/bonus'), isEmpty);
+    });
+
+    /// Extra time on Home opens for an iPhone-only child once the iPhone reports `screen_time: ready`.
+    /// Mutant: keeping `const iosBonusReady = false` leaves the banner visible and drops the POST.
+    testWidgets('G6c: iPhone that reports screen_time ready hides the controls banner and sends +15 bonus', (tester) async {
+      final api = FakeApiClient({
+        ...p07Routes(
+          familyMe: {
+            ...familyMeTwoChildren(),
+            'children': [
+              {
+                'id': 'child-ios',
+                'familyId': 'fam-1',
+                'displayName': 'Maya',
+                'birthDate': '2014-06-15',
+                'screenTimeTodayMinutes': 0,
+              },
+            ],
+            'devices': [
+              {
+                'id': 'dev-ios',
+                'childId': 'child-ios',
+                'platform': 'ios',
+                'model': 'iPhone 14',
+                'osVersion': '17.4',
+                'status': 'online',
+                'batteryPct': 88,
+                'lastSeen': weekdayNow.toIso8601String(),
+                'setup': {
+                  'reportedAt': weekdayNow.toIso8601String(),
+                  'stale': false,
+                  'features': {
+                    'lock_screen': 'ready',
+                    'pause_screen': 'ready',
+                    'pause_internet': 'ready',
+                    'screen_time': 'ready',
+                  },
+                  'missing': <String>[],
+                },
+              },
+            ],
+          },
+        ),
+        'GET /v1/rules/child-ios': (_) => ruleSetPayload('child-ios'),
+        'GET /v1/controls/children/child-ios/status': (_) => {'paused': false},
+        'GET /v1/devices/dev-ios/commands/history': (_) => {'items': <dynamic>[]},
+        'GET /v1/location/child-ios/latest': (_) => {'latest': null},
+        'POST /v1/controls/children/child-ios/bonus': (_) => ruleSetPayload('child-ios'),
+      });
+
+      await tester.pumpWidget(buildP07App(api: api, bonusHold: Duration.zero));
+      await flushHttp(tester);
+      await tester.pumpAndSettle();
+
+      expect(find.byKey(const ValueKey('homeIosControlsNotYet-child-ios')), findsNothing);
+
+      final plus15 = find.byKey(const ValueKey('homeActionPlus15-child-ios'));
+      await tester.scrollUntilVisible(plus15, 120, scrollable: homeVerticalScrollable());
+      await tester.pumpAndSettle();
+      await tester.tap(plus15);
+      await flushHttp(tester);
+      await tester.pumpAndSettle();
+      expect(
+        api.calls('POST', '/v1/controls/children/child-ios/bonus').single.body,
+        {'minutes': 15},
+      );
     });
 
     test('deviceRunsControl: Android always; iPhone only on its own ready report', () {

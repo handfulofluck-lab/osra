@@ -1982,8 +1982,9 @@ class _HomeP07ChildCardState extends ConsumerState<HomeP07ChildCard> {
           d,
     ];
     final iosLockReady = iosOnly && lockableDevices.isNotEmpty;
-    // U104: +15/+30 on an iPhone needs #1278 proven on a device first; flip once its row passes.
-    const iosBonusReady = false;
+    // Open Home extra time once the iPhone reports `screen_time` ready.
+    final iosBonusReady =
+        iosOnly && devices.any((d) => deviceRunsControl(d, 'screen_time'));
     final iosInternetReady =
         iosOnly && devices.any((d) => deviceRunsControl(d, 'pause_internet'));
     final primaryDevice = selectPrimaryHomeDevice(devices);
@@ -2172,9 +2173,7 @@ class _HomeP07ChildCardState extends ConsumerState<HomeP07ChildCard> {
             ],
             const SizedBox(height: AppSpace.md),
             // U104 (UI/UX 7223975287): the banner names only what is unready and hides once everything is
-            // ready. Bonus +15/+30 is not live on an iPhone yet (`iosBonusReady`), so for now it always shows:
-            // "Extra time isn't available on iPhone yet." once Lock and Pause internet are ready, otherwise the
-            // generic "Not yet available on iPhone".
+            // ready — Lock, Pause internet, and Extra time (`screen_time`).
             if (iosOnly && !(iosLockReady && iosInternetReady && iosBonusReady)) ...[
               Container(
                 key: ValueKey('homeIosControlsNotYet-${child.id}'),
