@@ -164,16 +164,17 @@ class LocateLockedWiringTest {
             pollerSyncIdx >= 0 && pollerDispatchIdx > pollerSyncIdx && pollerHydrateIdx > pollerDispatchIdx,
         )
 
-        val servicePoll = locationServiceSrc
-            .substringAfter("private suspend fun pollCommandsOnce()")
-            .substringBefore("private suspend fun tamperChecksOnce()")
-        val svcSyncIdx = servicePoll.indexOf("commandPoller.syncPushToken(")
-        val svcDispatchIdx = servicePoll.indexOf("CommandBatchRunner.dispatchAll(")
-        val svcHydrateIdx = servicePoll.indexOf("commandPoller.hydrateMissingPushToken(")
-        assertTrue("LocationService.pollCommandsOnce must route through runPollAfterResponse", servicePoll.contains("runPollAfterResponse("))
+        val foregroundHostSrc = source("app/src/main/java/com/familyshield/agent/services/ForegroundCommandHost.kt")
+        val servicePoll = foregroundHostSrc
+            .substringAfter("private suspend fun pollCommandsOnce(")
+            .substringBefore("private suspend fun tamperChecksOnceLocked()")
         assertTrue(
-            "LocationService.pollCommandsOnce must run syncPushToken < dispatchAll < hydrateMissingPushToken",
-            svcSyncIdx >= 0 && svcDispatchIdx > svcSyncIdx && svcHydrateIdx > svcDispatchIdx,
+            "ForegroundCommandHost.pollCommandsOnce must route through CommandPoller.pollOnceWithCadence",
+            servicePoll.contains("commandPoller.pollOnceWithCadence("),
+        )
+        assertTrue(
+            "LocationService must register with ForegroundCommandHost",
+            locationServiceSrc.contains("foregroundHost.registerLocationHost("),
         )
 
         val startAgent = pairingSrc
