@@ -1217,10 +1217,13 @@ class AccessibilityMonitorService : AccessibilityService() {
         } else {
             TamperScreen.NONE
         }
-        val ownClass = lastClassByPkg[packageName] ?: if (com.familyshield.agent.location.LocationOffBlockActivity.isShowing) {
-            com.familyshield.agent.location.LocationOffBlockActivity::class.java.name
-        } else {
-            null
+        // The page itself knows better than the remembered name, which can be the one of an older page of ours.
+        val locationPage = com.familyshield.agent.location.LocationOffBlockActivity::class.java.name
+        val rememberedOwn = lastClassByPkg[packageName]
+        val ownClass = when {
+            com.familyshield.agent.location.LocationOffBlockActivity.isOursInFront -> locationPage
+            rememberedOwn == null && com.familyshield.agent.location.LocationOffBlockActivity.isShowing -> locationPage
+            else -> rememberedOwn
         }
         val presentation = com.familyshield.agent.location.LocationOffPolicy.presentation(
             locationOffActive = true,
@@ -1254,7 +1257,10 @@ class AccessibilityMonitorService : AccessibilityService() {
                 val page = when {
                     inSettings -> com.familyshield.agent.location.LocationOffPolicy.simpleName(activeClass)
                     active.isNullOrBlank() -> "(no window)"
-                    active == packageName -> "(OSRA)"
+                    active == packageName -> {
+                        val known = if (rememberedOwn == null) "none" else if (rememberedOwn == locationPage) "expected" else "other"
+                        "(OSRA, name $known, visible ${com.familyshield.agent.location.LocationOffBlockActivity.isShowing})"
+                    }
                     active in packageFacts.homePackages() -> "(home screen)"
                     else -> "(another app)"
                 }

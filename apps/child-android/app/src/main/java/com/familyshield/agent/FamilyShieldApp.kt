@@ -27,10 +27,13 @@ class FamilyShieldApp : Application() {
         registerActivityLifecycleCallbacks(object : android.app.Application.ActivityLifecycleCallbacks {
             override fun onActivityResumed(activity: android.app.Activity) {
                 com.familyshield.agent.telemetry.EnforcementScreenTracker.onResumed(activity.javaClass.name, instance = activity)
+                com.familyshield.agent.enforcement.OwnPageInFront.onResumed(activity)
                 settleWaitingAlerts()
             }
-            override fun onActivityPaused(activity: android.app.Activity) =
+            override fun onActivityPaused(activity: android.app.Activity) {
                 com.familyshield.agent.telemetry.EnforcementScreenTracker.onPaused(activity.javaClass.name, activity)
+                com.familyshield.agent.enforcement.OwnPageInFront.onPaused(activity)
+            }
             override fun onActivityCreated(activity: android.app.Activity, state: android.os.Bundle?) = Unit
             override fun onActivityStarted(activity: android.app.Activity) = Unit
             override fun onActivityStopped(activity: android.app.Activity) = Unit
