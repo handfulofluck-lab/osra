@@ -40,7 +40,12 @@ class CommandPollWorker(
         return try {
             recoverBeforePoll { com.familyshield.agent.recovery.ServiceRecovery.run(applicationContext) }
             val wake = inputData.getBoolean(KEY_WAKE, false)
-            if (!IdleCadence.workerShouldPoll(LocationService.isServiceRunning, wake)) return Result.success()
+            if (!IdleCadence.workerShouldPoll(
+                    locationServiceRunning = LocationService.isServiceRunning,
+                    foregroundHostRunning = com.familyshield.agent.services.ForegroundCommandHost.isPollingActive,
+                    wake = wake,
+                )
+            ) return Result.success()
             val entryPoint = EntryPointAccessors.fromApplication(applicationContext, WorkerEntryPoint::class.java)
             try {
                 entryPoint.commandPoller().pollOnce()

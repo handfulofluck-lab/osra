@@ -103,7 +103,7 @@ final class PairingTests: XCTestCase {
         let data = json(["device": "dev-2", "token": "jwt-2", "childId": "child-2"])
         let id = PairingClient.parseClaimResponse(data, baseURL: base)
         XCTAssertEqual(id?.deviceId, "dev-2")
-        XCTAssertNil(id?.hmacSecret) // missing -> nil (alerts then fail closed at the API)
+        XCTAssertNil(id?.hmacSecret) // missing -> nil (alerts require a key before sending)
         XCTAssertEqual(id?.familyId, "") // familyId optional in the response
     }
 
