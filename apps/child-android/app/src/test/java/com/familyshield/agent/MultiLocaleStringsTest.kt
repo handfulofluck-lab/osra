@@ -40,7 +40,7 @@ class MultiLocaleStringsTest {
     private val expectedLocaleConfigTags = setOf("en", "ar", "tr", "ur", "id", "ms", "fr")
 
     /** Brand names kept only in `values/strings.xml`; `values-ar` overrides `app_name` to «أسرة للأطفال» (#1697). */
-    private val defaultOnlyNonArabic = setOf("app_name", "app_name_ar")
+    private val defaultOnlyNonArabic = setOf("app_name", "app_name_ar", "vpn_service_name")
     private val defaultOnlyArabic = setOf("app_name_ar")
 
     private class ResTable(

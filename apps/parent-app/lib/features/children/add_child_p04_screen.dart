@@ -12,6 +12,7 @@ import '../../providers/auth_provider.dart';
 import '../../providers/family_provider.dart';
 import '../../theme/app_tokens.dart';
 import 'birth_date_field.dart';
+import 'consent_step.dart';
 
 final p04AddChildEnabledProvider = Provider<bool>(
   (_) => const bool.fromEnvironment(
@@ -173,7 +174,11 @@ class _AddChildP04FormState extends ConsumerState<AddChildP04Form> {
         data: {
           'displayName': name,
           'birthDate': dayKey(_birthDate!),
-          'consent': {'method': _method, 'jurisdiction': widget.jurisdiction},
+          'consent': {
+            'method': _method,
+            'jurisdiction': widget.jurisdiction,
+            'shownText': ChildConsentText.addBoxOnly.shownIn(l10n),
+          },
         },
       );
       final data = res.data is Map

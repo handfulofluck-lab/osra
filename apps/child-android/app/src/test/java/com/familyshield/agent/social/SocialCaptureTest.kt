@@ -48,6 +48,7 @@ class SocialCaptureTest {
         children: List<AccessibilityNodeInfo> = emptyList(),
         boundsLeft: Int? = null,
         boundsRight: Int? = null,
+        scrollable: Boolean = false,
     ): AccessibilityNodeInfo = Mockito.mock(AccessibilityNodeInfo::class.java).apply {
         Mockito.`when`(viewIdResourceName).thenReturn(id)
         Mockito.`when`(this.text).thenReturn(text)
@@ -56,6 +57,7 @@ class SocialCaptureTest {
         Mockito.`when`(isVisibleToUser).thenReturn(true)
         Mockito.`when`(isEditable).thenReturn(editable)
         Mockito.`when`(isFocused).thenReturn(focused)
+        Mockito.`when`(this.isScrollable).thenReturn(scrollable)
         Mockito.`when`(childCount).thenReturn(children.size)
         if (boundsLeft != null && boundsRight != null) {
             Mockito.doAnswer { inv ->
@@ -630,7 +632,9 @@ class SocialCaptureTest {
         )
         val root = node(null, "com.facebook.katana:id/root", children = listOf(
             node("Sara", "com.facebook.katana:id/title"),
-            node("are you coming on friday?", "com.facebook.katana:id/message_text"),
+            node(null, "com.facebook.katana:id/message_list", scrollable = true, children = listOf(
+                node("are you coming on friday?", "com.facebook.katana:id/message_text"),
+            )),
         ))
 
         fire(capture, "com.facebook.katana", root)
@@ -641,8 +645,7 @@ class SocialCaptureTest {
         assertEquals("are you coming on friday?", args[2])
     }
 
-    @Test
-    fun `every non-whatsapp monitored app scans the newer short reply as well as the older long bubble`() {
+    private fun assertNewerShortReplyAndOlderLongBubble(fixture: (String) -> AccessibilityNodeInfo) {
         // #958 + the all-apps rule: WhatsApp has its own open-chat path; the other thirteen share this one.
         val packages = mapOf(
             "instagram" to "com.instagram.android",
@@ -672,20 +675,43 @@ class SocialCaptureTest {
                 Mockito.mock(com.familyshield.agent.data.AgentSettings::class.java),
                 kotlinx.coroutines.Dispatchers.Unconfined,
             )
-            val root = node(null, "$packageId:id/root", children = listOf(
-                node("Alex", "$packageId:id/title"),
-                node(longBubble, "$packageId:id/message_text"),
-                node("hey i got weed after school", "$packageId:id/message_text"),
-                node("draft text", "$packageId:id/compose", className = "android.widget.EditText", editable = true),
-            ))
 
-            fire(capture, packageId, root)
+            fire(capture, packageId, fixture(packageId))
 
             val calls = enqueueInvocations(queue).map { it.arguments }
             assertEquals(appKey, listOf(appKey, appKey), calls.map { it[0] })
             assertEquals(appKey, listOf("Alex", "Alex"), calls.map { it[1] })
             assertEquals(appKey, listOf(longBubble, "hey i got weed after school"), calls.map { it[2] })
         }
+    }
+
+    private fun original958Tree(packageId: String): AccessibilityNodeInfo = node(null, "$packageId:id/root", children = listOf(
+        node("Alex", "$packageId:id/title"),
+        node("Hey, how was school today and did you finish the science assignment?", "$packageId:id/message_text"),
+        node("hey i got weed after school", "$packageId:id/message_text"),
+        node("draft text", "$packageId:id/compose", className = "android.widget.EditText", editable = true),
+    ))
+
+    private fun scrolling958Tree(packageId: String): AccessibilityNodeInfo = node(null, "$packageId:id/root", children = listOf(
+        node("Alex", "$packageId:id/title"),
+        node(null, "$packageId:id/message_list", scrollable = true, children = listOf(
+            node("Hey, how was school today and did you finish the science assignment?", "$packageId:id/message_text"),
+            node("hey i got weed after school", "$packageId:id/message_text"),
+        )),
+        node("draft text", "$packageId:id/compose", className = "android.widget.EditText", editable = true),
+    ))
+
+    @Test
+    fun `every non-whatsapp monitored app scans the newer short reply as well as the older long bubble`() {
+        // osra#2547 (Codex osra-security#260): this original fixture and its assertions are unchanged and
+        // pass under the DEFAULT configuration — its message_text rows are message-shaped list evidence,
+        // so the form check never reads this tree as a form. The scrollable-list variant below is additional.
+        assertNewerShortReplyAndOlderLongBubble(::original958Tree)
+    }
+
+    @Test
+    fun `the same all-apps row holds with the form check on when the chat models its scrollable list`() {
+        assertNewerShortReplyAndOlderLongBubble(::scrolling958Tree)
     }
 
     @Test
@@ -2152,13 +2178,17 @@ class SocialCaptureTest {
         val packageId = "com.instagram.android"
         val firstRoot = node(null, "$packageId:id/root", children = listOf(
             node("Peer", "$packageId:id/contact"),
-            node("alpha", "$packageId:id/message-a"),
-            node("bravo", "$packageId:id/message-b"),
+            node(null, "$packageId:id/message_list", scrollable = true, children = listOf(
+                node("alpha", "$packageId:id/message-a"),
+                node("bravo", "$packageId:id/message-b"),
+            )),
         ))
         val reorderedRoot = node(null, "$packageId:id/root", children = listOf(
             node("Peer", "$packageId:id/contact"),
-            node("bravo", "$packageId:id/message-b"),
-            node("alpha", "$packageId:id/message-a"),
+            node(null, "$packageId:id/message_list", scrollable = true, children = listOf(
+                node("bravo", "$packageId:id/message-b"),
+                node("alpha", "$packageId:id/message-a"),
+            )),
         ))
 
         fire(capture, packageId, firstRoot)
@@ -2192,13 +2222,17 @@ class SocialCaptureTest {
         val packageId = "com.instagram.android"
         val firstRoot = node(null, "$packageId:id/root", children = listOf(
             node("Peer", "$packageId:id/contact"),
-            node("meet 1000", "$packageId:id/message-a"),
-            node("meet 2000", "$packageId:id/message-b"),
+            node(null, "$packageId:id/message_list", scrollable = true, children = listOf(
+                node("meet 1000", "$packageId:id/message-a"),
+                node("meet 2000", "$packageId:id/message-b"),
+            )),
         ))
         val laterRoot = node(null, "$packageId:id/root", children = listOf(
             node("Peer", "$packageId:id/contact"),
-            node("meet 2000", "$packageId:id/message-b"),
-            node("meet 3000", "$packageId:id/message-c"),
+            node(null, "$packageId:id/message_list", scrollable = true, children = listOf(
+                node("meet 2000", "$packageId:id/message-b"),
+                node("meet 3000", "$packageId:id/message-c"),
+            )),
         ))
 
         fire(capture, packageId, firstRoot)
@@ -2234,7 +2268,9 @@ class SocialCaptureTest {
         val packageId = "com.instagram.android"
         fun root(contact: String) = node(null, "$packageId:id/root", children = listOf(
             node(contact, "$packageId:id/contact"),
-            node("repeat", "$packageId:id/message"),
+            node(null, "$packageId:id/message_list", scrollable = true, children = listOf(
+                node("repeat", "$packageId:id/message"),
+            )),
         ))
 
         fire(capture, packageId, root("Peer A"))
@@ -2574,7 +2610,7 @@ class SocialCaptureTest {
         val line = "repeat concerning message longer than thirty two chars"
         fun root(messages: List<String>) = node(null, "$packageId:id/root", children = listOf(
             node("Peer", "$packageId:id/contact"),
-            *messages.map { node(it, "$packageId:id/message") }.toTypedArray(),
+            node(null, "$packageId:id/message_list", scrollable = true, children = messages.map { node(it, "$packageId:id/message") }),
         ))
         val firstQueue = mockQueue()
         val first = persistentCapture(rules, firstQueue, store, hmac)
