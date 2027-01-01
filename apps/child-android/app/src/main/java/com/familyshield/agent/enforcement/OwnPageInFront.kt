@@ -28,6 +28,11 @@ object OwnPageInFront {
     @Synchronized
     fun isLast(className: String): Boolean = last == className && resumed.values.all { it == className }
 
+    /** Another page of ours than [className] that is in front or was the last one there, or null when there is none. */
+    @Synchronized
+    fun otherThan(className: String): String? =
+        resumed.values.firstOrNull { it != className } ?: last?.takeIf { it != className }
+
     /** Test hook. */
     @Synchronized
     internal fun reset() {

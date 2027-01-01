@@ -1222,8 +1222,11 @@ class AccessibilityMonitorService : AccessibilityService() {
         val rememberedOwn = lastClassByPkg[packageName]
         val ownClass = when {
             com.familyshield.agent.location.LocationOffBlockActivity.isOursInFront -> locationPage
-            rememberedOwn == null && com.familyshield.agent.location.LocationOffBlockActivity.isShowing -> locationPage
-            else -> rememberedOwn
+            rememberedOwn != null && rememberedOwn != locationPage -> rememberedOwn
+            // Another page of ours over it or beside it: then no name, or the location page's, would excuse that one.
+            else -> com.familyshield.agent.enforcement.OwnPageInFront.otherThan(locationPage)
+                ?: rememberedOwn
+                ?: locationPage.takeIf { com.familyshield.agent.location.LocationOffBlockActivity.isShowing }
         }
         val presentation = com.familyshield.agent.location.LocationOffPolicy.presentation(
             locationOffActive = true,

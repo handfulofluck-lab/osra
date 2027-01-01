@@ -124,17 +124,30 @@ class LocationPageLeaves1438Test {
         assertTrue(comesBack(GAME))
     }
 
-    // Mutant: ask only whether the page is visible somewhere.
+    // Mutants: ask only whether the page is visible somewhere; without a remembered name take a visible location page (K31);
+    // believe the location page's remembered name.
     @Test
-    fun `another page of ours over it or beside it isn't the location page`() {
+    fun `another page of ours over it or beside it isn't the location page, whatever is remembered`() {
+        val halves = arrayOf(VisibleWindow(ours, bounds = UPPER), VisibleWindow(ours, bounds = LOWER))
         locationPageOpens()
-        OwnPageInFront.onPaused(locationPage)
-        OwnPageInFront.onResumed(olderPage)
-        assertTrue("over it", comesBack(ours))
-        OwnPageInFront.onResumed(locationPage)
-        assertTrue("beside it, both in use", comesBack(ours))
-        OwnPageInFront.onPaused(olderPage)
-        assertFalse("the location page alone again", comesBack(ours))
+        for (name in listOf(PairingActivity::class.java.name, null, LocationOffBlockActivity::class.java.name)) {
+            remembered(name)
+            OwnPageInFront.onPaused(locationPage)
+            OwnPageInFront.onResumed(olderPage)
+            assertTrue("$name, over it", comesBack(ours))
+            OwnPageInFront.onResumed(locationPage)
+            assertTrue("$name, beside it, both in use", comesBack(ours, *halves))
+            OwnPageInFront.onPaused(olderPage)
+            assertFalse("$name, the location page alone again", comesBack(ours))
+        }
+    }
+
+    @Test
+    fun `a page that has just become visible is known before it reports itself`() {
+        remembered(null)
+        LocationOffBlockActivity.onStartedVisible()
+        visible++
+        assertFalse(comesBack(ours))
     }
 
     @Test
@@ -148,10 +161,8 @@ class LocationPageLeaves1438Test {
     @Test
     fun `split screen and a small window are still answered`() {
         locationPageOpens()
-        val upper = WindowBounds(0, 0, 1080, 1200)
-        val lower = WindowBounds(0, 1200, 1080, 2400)
         val small = WindowBounds(600, 1800, 1040, 2050)
-        assertTrue("split screen", comesBack(ours, VisibleWindow(ours, bounds = upper), VisibleWindow(GAME, bounds = lower)))
+        assertTrue("split screen", comesBack(ours, VisibleWindow(ours, bounds = UPPER), VisibleWindow(GAME, bounds = LOWER)))
         assertTrue("small window", comesBack(ours, VisibleWindow(GAME, true, small), VisibleWindow(ours)))
         assertTrue("our own small window", comesBack(ours, VisibleWindow(ours, true, small)))
         assertTrue("another app in front", comesBack(GAME, VisibleWindow(GAME), VisibleWindow(ours)))
@@ -178,5 +189,7 @@ class LocationPageLeaves1438Test {
     private companion object {
         const val SETTINGS = "com.android.settings"
         const val GAME = "com.example.game"
+        val UPPER = WindowBounds(0, 0, 1080, 1200)
+        val LOWER = WindowBounds(0, 1200, 1080, 2400)
     }
 }
