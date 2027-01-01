@@ -156,7 +156,7 @@ open class FamilyShieldConfigurationDataSource: ShieldConfigurationDataSource {
 /// #561: subclassed by `ShieldActionExtension` in `Extensions/ShieldAction`, the extension's principal class.
 open class FamilyShieldShieldActionDelegate: ShieldActionDelegate {
 
-    private let reporter = AlertReporter(hmacSecret: AlertReporter.pairedHmacSecret())
+    private var reporter: AlertReporter { AlertReporter() }
 
     /// DEBUG only: which handler iOS actually raised the tap on, and what the store knows for that target.
     ///

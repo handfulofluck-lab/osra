@@ -11,8 +11,7 @@ struct AlertReporter {
     /// group at init; nil until the pairing flow writes `agent.apiBaseURL`.
     var apiBaseURL: URL?
 
-    /// Per-device secret for X-FamilyShield-Signature; provisioned at device pairing and
-    /// stored in the shared Keychain group (`AgentIdentityStore`).
+    /// Explicit signing key for an injected identity. Otherwise resolve the pairing on every request.
     var hmacSecret: String?
 
     /// Where one attempt actually goes, and what it answered. The default is URLSession; tests replace it so the
@@ -115,6 +114,10 @@ struct AlertReporter {
             AlertReporter.logger.error("alert '\(category)' skipped: childId unknown (agent not paired)")
             return nil
         }
+        guard let signingKey = hmacSecret ?? Self.pairedHmacSecret(), !signingKey.isEmpty else {
+            Self.logger.warning("alert request not built: signing key unavailable")
+            return nil
+        }
         var payload: [String: Any] = [
             "childId": childId,
             "category": category,
@@ -138,13 +141,9 @@ struct AlertReporter {
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         request.httpBody = bodyData
         request.timeoutInterval = 15.0
-        if let hmacSecret {
-            // v2 internal signing (ADR-0014): timestamp + nonce + HMAC over "ts.nonce.body".
-            let headers = InternalSigner.sign(secret: hmacSecret, body: bodyData, unixSeconds: signedAt)
-            for (name, value) in headers { request.setValue(value, forHTTPHeaderField: name) }
-        } else {
-            AlertReporter.logger.warning("no HMAC secret configured; the API will reject this alert (401)")
-        }
+        // v2 internal signing (ADR-0014): timestamp + nonce + HMAC over "ts.nonce.body".
+        let headers = InternalSigner.sign(secret: signingKey, body: bodyData, unixSeconds: signedAt)
+        for (name, value) in headers { request.setValue(value, forHTTPHeaderField: name) }
         return request
     }
 
@@ -244,7 +243,7 @@ open class FamilyShieldDeviceActivityMonitor: DeviceActivityMonitor {
 
     /// Reporter rebuilt per use so it picks up the `agent.apiBaseURL` value the pairing
     /// flow writes into the shared app group (nil until then — reports are skipped).
-    private var reporter: AlertReporter { AlertReporter(hmacSecret: AlertReporter.pairedHmacSecret()) }
+    private var reporter: AlertReporter { AlertReporter() }
 
     /// Applies `ShieldPolicy` in a named store per activity (IOS-05), so overlapping intervals don't clobber
     /// each other and the all-day `parentRules` shields stay. Bedtime, and a routine with `allowedApps`,
