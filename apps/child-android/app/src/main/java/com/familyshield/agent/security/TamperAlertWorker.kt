@@ -315,6 +315,8 @@ class TamperAlertWorker(context: Context, params: WorkerParameters) : CoroutineW
          * episode by `BatteryExemptionWatchdog`, together with the child-phone notice.
          */
         const val TYPE_BATTERY_EXEMPTION_LOST = "battery_exemption_lost"
+        /** The exact location was switched off after the setup; the phone shares only an approximate one. */
+        const val TYPE_PRECISE_LOCATION_OFF = "precise_location_off"
         private const val KEY_TYPE = "type"
         private const val KEY_DETAIL = "detail"
         private const val KEY_EVENT_AT_MS = "event_at_ms"
@@ -373,6 +375,7 @@ class TamperAlertWorker(context: Context, params: WorkerParameters) : CoroutineW
             TYPE_LOCATION_DISABLED to "Location was turned off",
             TYPE_LOCATION_RESTORED to "Location was turned back on",
             TYPE_BATTERY_EXEMPTION_LOST to "Battery setting needs attention",
+            TYPE_PRECISE_LOCATION_OFF to "Precise location was switched off",
         )
         private val BODIES = mapOf(
             TYPE_ACCESSIBILITY_OFF to "The OSRA accessibility service was turned off on this device",
@@ -386,6 +389,7 @@ class TamperAlertWorker(context: Context, params: WorkerParameters) : CoroutineW
             TYPE_LOCATION_DISABLED to "Location services were turned off on this device. Other apps are blocked until location is turned back on.",
             TYPE_LOCATION_RESTORED to "Location is back on for this device. Normal use has resumed.",
             TYPE_BATTERY_EXEMPTION_LOST to "This phone is not letting OSRA run in the background, so protection may stop. On the phone, open OSRA and set Battery to \"No restrictions\".",
+            TYPE_PRECISE_LOCATION_OFF to "This phone now shares only a rough location. Alerts for saved places may not arrive. On the phone, turn on precise location for OSRA Kids.",
         )
 
         /** Issue #175 / #1359: structured alert metadata (e.g. block bypass layout or MIUI accessibility recovery route). */
@@ -454,6 +458,8 @@ class TamperAlertWorker(context: Context, params: WorkerParameters) : CoroutineW
             // #1707: one row per episode; a retry of the same episode carries the same instant.
             TYPE_BATTERY_EXEMPTION_LOST ->
                 eventAtMs.takeIf { it > 0L }?.let { TamperAlertDedupe.batteryExemptionLostKey(deviceId, it) }
+            TYPE_PRECISE_LOCATION_OFF ->
+                eventAtMs.takeIf { it > 0L }?.let { TamperAlertDedupe.preciseLocationOffKey(deviceId, it) }
             else -> null
         }
 
@@ -589,6 +595,7 @@ class TamperAlertWorker(context: Context, params: WorkerParameters) : CoroutineW
                 "tamper_alert_${type}_$windowStartMs"
             // #1707: one work item per battery episode, so a later episode cannot cancel this one's retry.
             type == TYPE_BATTERY_EXEMPTION_LOST && windowStartMs > 0L -> "tamper_alert_${type}_$windowStartMs"
+            type == TYPE_PRECISE_LOCATION_OFF && windowStartMs > 0L -> "tamper_alert_${type}_$windowStartMs"
             else -> "tamper_alert_$type"
         }
 
@@ -606,7 +613,8 @@ class TamperAlertWorker(context: Context, params: WorkerParameters) : CoroutineW
                 type == TYPE_VPN_REVOKED ||
                 type == TYPE_LOCATION_DISABLED ||
                 type == TYPE_LOCATION_RESTORED ||
-                type == TYPE_BATTERY_EXEMPTION_LOST
+                type == TYPE_BATTERY_EXEMPTION_LOST ||
+                type == TYPE_PRECISE_LOCATION_OFF
             ) {
                 eventAtMs
             } else {

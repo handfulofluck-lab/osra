@@ -6310,6 +6310,14 @@ class AppLocalizationsUr extends AppLocalizations {
       'OSRA Kids آپ کے بچے کے فون پر اپنی اطلاع نہیں دکھا سکتی کیونکہ اس کی اطلاعات بند ہیں۔ اس فون پر OSRA Kids کھولیں اور اطلاعات آن کریں۔';
 
   @override
+  String get alertTitlePreciseLocationOff => 'قطعی مقام بند کر دیا گیا';
+
+  @override
+  String alertBodyPreciseLocationOff(String childName) {
+    return '$childName کا فون اب صرف تخمینی مقام شیئر کرتا ہے۔ جب $childName کہیں پہنچے یا وہاں سے نکلے تو ہو سکتا ہے آپ کو الرٹس نہ ملیں۔ اس فون پر OSRA Kids کے لیے قطعی مقام آن کریں۔';
+  }
+
+  @override
   String get alertTitleBatteryExemptionLost =>
       'بیٹری کی ترتیب پر توجہ درکار ہے';
 
@@ -6956,6 +6964,160 @@ class AppLocalizationsUr extends AppLocalizations {
       'موجودہ تلاش کی سیٹنگ لوڈ نہیں ہو سکی۔';
 
   @override
+  String get planTitle => 'فیملی پلان';
+
+  @override
+  String get planIntro =>
+      'ایک ہی پلان آپ کے خاندان کے تمام بچوں اور آلات کے لیے ہے۔';
+
+  @override
+  String get planActive => 'آپ کا فیملی پلان فعال ہے۔';
+
+  @override
+  String planRenewsOn(String date) {
+    return 'تجدید کی تاریخ: $date';
+  }
+
+  @override
+  String planEndsOn(String date) {
+    return 'ختم ہونے کی تاریخ: $date';
+  }
+
+  @override
+  String get planAppStoreName => 'App Store';
+
+  @override
+  String planGrace(String store) {
+    return 'آپ کی آخری ادائیگی نہیں ہو سکی۔ جلد $store میں ادائیگی کا طریقہ اپ ڈیٹ کریں، ورنہ OSRA عارضی طور پر رک جائے گا اور آپ کے بچوں کے آلات محفوظ نہیں رہیں گے۔';
+  }
+
+  @override
+  String get planGraceCoParent =>
+      'آپ کے فیملی پلان کی آخری ادائیگی نہیں ہو سکی۔ خاندان کے مالک سے کہیں کہ جلد ادائیگی کا طریقہ اپ ڈیٹ کریں، ورنہ OSRA عارضی طور پر رک جائے گا اور آپ کے بچوں کے آلات محفوظ نہیں رہیں گے۔';
+
+  @override
+  String planOnHold(String store) {
+    return 'ادائیگی نہ ہونے کی وجہ سے OSRA عارضی طور پر رکا ہوا ہے۔ آپ کے بچوں کے آلات محفوظ نہیں ہیں۔ دوبارہ شروع کرنے کے لیے $store میں ادائیگی کا طریقہ اپ ڈیٹ کریں۔ آلات جڑے رہیں گے۔';
+  }
+
+  @override
+  String get planOnHoldCoParent =>
+      'ایک ادائیگی نہ ہونے کی وجہ سے OSRA عارضی طور پر رکا ہوا ہے۔ آپ کے بچوں کے آلات محفوظ نہیں ہیں۔ خاندان کے مالک سے ادائیگی کا طریقہ اپ ڈیٹ کرنے کو کہیں۔ آلات جڑے رہیں گے۔';
+
+  @override
+  String planPaused(String store) {
+    return 'OSRA رکا ہوا ہے کیونکہ سبسکرپشن $store میں روکی گئی ہے۔ آپ کے بچوں کے آلات محفوظ نہیں ہیں۔ دوبارہ شروع کرنے کے لیے سبسکرپشن وہیں سے بحال کریں۔';
+  }
+
+  @override
+  String get planPausedCoParent =>
+      'OSRA رکا ہوا ہے کیونکہ سبسکرپشن روکی گئی ہے۔ آپ کے بچوں کے آلات محفوظ نہیں ہیں۔ خاندان کے مالک سے اسے بحال کرنے کو کہیں۔';
+
+  @override
+  String planPending(String store) {
+    return 'آپ کی ادائیگی پر $store میں ابھی کارروائی ہو رہی ہے۔ ادائیگی مکمل ہونے پر پلان شروع ہو جائے گا۔';
+  }
+
+  @override
+  String planEnding(String date) {
+    return 'آپ کا فیملی پلان $date کو ختم ہو رہا ہے۔ اس کے بعد OSRA آپ کے بچوں کے آلات کی حفاظت نہیں کرے گا۔';
+  }
+
+  @override
+  String get planEnded =>
+      'آپ کا فیملی پلان ختم ہو گیا ہے۔ آپ کے بچوں کے آلات محفوظ نہیں ہیں۔';
+
+  @override
+  String get planNone => 'آپ کے خاندان کا ابھی کوئی پلان نہیں ہے۔';
+
+  @override
+  String get planUnknown =>
+      'ایپ کا یہ ورژن آپ کا پلان نہیں دکھا سکتا۔ OSRA ایپ اپ ڈیٹ کریں۔';
+
+  @override
+  String get planMonthly => 'ماہانہ';
+
+  @override
+  String get planYearly => 'سالانہ';
+
+  @override
+  String planPricePerMonth(String price) {
+    return '$price فی مہینہ';
+  }
+
+  @override
+  String planPricePerYear(String price) {
+    return '$price فی سال';
+  }
+
+  @override
+  String get planSubscribe => 'سبسکرائب کریں';
+
+  @override
+  String get planResubscribe => 'دوبارہ سبسکرائب کریں';
+
+  @override
+  String planAutoRenewNote(String store) {
+    return 'سبسکرپشن خود بخود تجدید ہوتی رہے گی جب تک آپ اسے منسوخ نہ کریں۔ آپ کسی بھی وقت $store میں منسوخ کر سکتے ہیں۔';
+  }
+
+  @override
+  String get planTermsLink => 'استعمال کی شرائط';
+
+  @override
+  String get planPrivacyLink => 'رازداری کی پالیسی';
+
+  @override
+  String get planRestore => 'خریداریاں بحال کریں';
+
+  @override
+  String get planRestoreNone => 'اس اسٹور اکاؤنٹ میں کوئی خریداری نہیں ملی۔';
+
+  @override
+  String planManage(String store) {
+    return '$store میں نظم کریں';
+  }
+
+  @override
+  String get planUpdatePayment => 'ادائیگی اپ ڈیٹ کریں';
+
+  @override
+  String planOtherStore(String store) {
+    return 'یہ پلان $store پر خریدا گیا تھا اور وہیں سے اس کا نظم ہوتا ہے۔';
+  }
+
+  @override
+  String get planOwnerOnly =>
+      'صرف خاندان کا مالک سبسکرائب یا پلان تبدیل کر سکتا ہے۔';
+
+  @override
+  String get planConfirmEmail =>
+      'پہلے اپنے ای میل پتے کی تصدیق کریں، پھر سبسکرائب کریں۔ آپ سے کوئی رقم نہیں لی گئی۔';
+
+  @override
+  String planStoreUnavailable(String store) {
+    return 'اس وقت $store سے رابطہ نہیں ہو رہا۔ بعد میں دوبارہ کوشش کریں۔';
+  }
+
+  @override
+  String planPurchaseFailed(String store) {
+    return 'یہ عمل مکمل نہیں ہوا۔ اگر آپ کو $store میں ادائیگی نظر آئے تو «خریداریاں بحال کریں» پر ٹیپ کریں۔';
+  }
+
+  @override
+  String get planConfirming =>
+      'آپ کی ادائیگی ہو گئی ہے اور ہم ابھی اس کی تصدیق کر رہے ہیں۔ دوبارہ ادائیگی نہ کریں۔';
+
+  @override
+  String get planCheckAgain => 'دوبارہ چیک کریں';
+
+  @override
+  String get planOtherFamily => 'یہ خریداری کسی دوسرے فیملی اکاؤنٹ کی ہے۔';
+
+  @override
+  String get planLoadFailed => 'آپ کا پلان لوڈ نہیں ہو سکا۔';
+
+  @override
   String get commandResetPin => 'PIN ری سیٹ کریں';
 
   @override
@@ -7341,4 +7503,115 @@ class AppLocalizationsUr extends AppLocalizations {
   @override
   String get resetPinAfterAuthenticator =>
       'توثیقی ایپ سیٹ اپ کرنے کے 24 گھنٹے بعد آپ PIN ری سیٹ کر سکتے ہیں۔';
+
+  @override
+  String get alertTitleAfterRestore =>
+      'براہِ کرم اپنے خاندان کی ترتیبات چیک کریں';
+
+  @override
+  String alertBodyAfterRestoreCheckSettings(String from, String to) {
+    return 'ہمیں OSRA کو بیک اپ سے بحال کرنا پڑا۔ $from اور $to کے درمیان کی گئی تبدیلیاں غائب ہو سکتی ہیں۔ براہِ کرم ایک بار ان چیزوں کو دیکھ لیں:';
+  }
+
+  @override
+  String get alertAfterRestoreRules =>
+      'قواعد، وقت کی حدیں اور بلاک کردہ سائٹس: کیا سب کچھ ویسا ہی ہے جیسا آپ نے سیٹ کیا تھا؟';
+
+  @override
+  String get alertAfterRestoreNotifications =>
+      'اطلاعات اور پیغامات کی جانچ: کیا درست افراد اور الرٹس آن ہیں؟';
+
+  @override
+  String get alertAfterRestoreBirthDates =>
+      'تاریخِ پیدائش: کیا ہر بچے کے لیے اب بھی درست ہے؟';
+
+  @override
+  String get alertAfterRestoreDevices =>
+      'ڈیوائسز: اگر آپ نے اس دوران کوئی ڈیوائس منسلک کی تھی تو اسے دوبارہ منسلک کریں۔ اپنے بچے کا صفحہ کھولیں اور «ڈیوائس جوڑیں» پر ٹیپ کریں۔';
+
+  @override
+  String alertAfterRestoreTime(String time, String zone) {
+    return '$time ($zone)';
+  }
+
+  @override
+  String get alertAfterRestoreButton => 'ترتیبات چیک کریں';
+
+  @override
+  String trialSignupTitle(int days) {
+    String _temp0 = intl.Intl.pluralLogic(
+      days,
+      locale: localeName,
+      other: '$days دن مفت',
+      one: '1 دن مفت',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get trialSignupStart =>
+      'آپ کے مفت دن اس وقت شروع ہوتے ہیں جب آپ اپنے ای میل پتے کی تصدیق کرتے ہیں۔ ادائیگی کے طریقے کی ضرورت نہیں، اور خود بخود کوئی رقم نہیں کٹتی۔ آپ کسی بھی وقت سبسکرائب کر سکتے ہیں۔';
+
+  @override
+  String trialSignupPrice(String month, String year) {
+    return 'مفت دنوں کے بعد سبسکرپشن کی قیمت $month فی مہینہ یا $year فی سال ہے۔';
+  }
+
+  @override
+  String trialSignupPriceLater(String store) {
+    return 'سبسکرائب کرنے سے پہلے $store آپ کو قیمت دکھاتا ہے۔';
+  }
+
+  @override
+  String get trialSignupEnd =>
+      'اگر آپ سبسکرائب نہیں کرتے تو مفت دنوں کے بعد OSRA عارضی طور پر رک جاتا ہے اور آپ کے بچوں کے آلات کی حفاظت نہیں کرتا۔';
+
+  @override
+  String get trialActive => 'آپ کی مفت آزمائش جاری ہے۔';
+
+  @override
+  String trialDaysLeft(int days, String date) {
+    String _temp0 = intl.Intl.pluralLogic(
+      days,
+      locale: localeName,
+      other: '$days دن باقی ہیں۔ مفت آزمائش ختم ہونے کی تاریخ: $date۔',
+      one: '1 دن باقی ہے۔ مفت آزمائش ختم ہونے کی تاریخ: $date۔',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get trialNoCharge =>
+      'خود بخود کوئی رقم نہیں کٹتی۔ سبسکرپشن کے بغیر مفت آزمائش کے بعد OSRA عارضی طور پر رک جاتا ہے اور آپ کے بچوں کے آلات کی حفاظت نہیں کرتا۔';
+
+  @override
+  String trialLostDays(int days) {
+    String _temp0 = intl.Intl.pluralLogic(
+      days,
+      locale: localeName,
+      other:
+          'اگر آپ ابھی سبسکرائب کریں تو آپ آج ادائیگی کریں گے اور آپ کے باقی $days مفت دن ختم ہو جائیں گے۔',
+      one:
+          'اگر آپ ابھی سبسکرائب کریں تو آپ آج ادائیگی کریں گے اور آپ کا آخری مفت دن ختم ہو جائے گا۔',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String trialEnding(String date) {
+    return 'آپ کی مفت آزمائش $date کو ختم ہو رہی ہے۔ سبسکرپشن کے بغیر OSRA اس کے بعد آپ کے بچوں کے آلات کی حفاظت نہیں کرے گا۔';
+  }
+
+  @override
+  String get trialEnded =>
+      'آپ کی مفت آزمائش ختم ہو گئی ہے۔ آپ کے بچوں کے آلات کی حفاظت کے لیے OSRA کو سبسکرپشن درکار ہے۔';
+
+  @override
+  String get pairNeedsPlan =>
+      'پہلا آلہ جوڑنے کے لیے آپ کے خاندان کو سبسکرپشن درکار ہے۔';
+
+  @override
+  String planFinalPrice(String store) {
+    return 'ادائیگی سے پہلے $store آپ کو کسی بھی ٹیکس سمیت حتمی قیمت دکھاتا ہے۔';
+  }
 }

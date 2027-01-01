@@ -14,6 +14,8 @@ import '../../api/phone_mfa_api.dart';
 import '../../core/ltr_isolate.dart';
 import '../../app_messenger.dart';
 import '../../l10n/l10n.dart';
+import '../plan/family_plan.dart';
+import '../plan/plan_screen.dart';
 import '../alerts/alert_acknowledge_button.dart' show kAckAccessibleUndoWindow, kAckUndoWindow;
 import '../../providers/alerts_bulk_provider.dart';
 import '../../providers/auth_provider.dart';
@@ -616,6 +618,7 @@ class _HomeP07ScreenState extends ConsumerState<HomeP07Screen> {
                 ),
                 const SizedBox(height: AppSpace.md),
               ],
+              const PlanBanner(),
               if (showAlertsOff)
                 const AlertsOffBanner(
                   margin: EdgeInsetsDirectional.only(bottom: AppSpace.md),
@@ -1101,14 +1104,14 @@ class _HomePairingClaimCard extends ConsumerStatefulWidget {
 
 class _HomePairingClaimCardState extends ConsumerState<_HomePairingClaimCard> {
   bool _deciding = false;
-  bool _failed = false;
+  String? _error;
 
   Future<void> _decide(bool allow) async {
     final claimId = widget.claim['claimId']?.toString();
     if (claimId == null || claimId.isEmpty || _deciding) return;
     setState(() {
       _deciding = true;
-      _failed = false;
+      _error = null;
     });
     try {
       await ref.read(apiClientProvider).raw.post(
@@ -1117,11 +1120,11 @@ class _HomePairingClaimCardState extends ConsumerState<_HomePairingClaimCard> {
       if (!mounted) return;
       ref.read(activePairingSessionProvider.notifier).state = null;
       ref.invalidate(familyProvider);
-    } catch (_) {
+    } catch (e) {
       if (mounted) {
         setState(() {
           _deciding = false;
-          _failed = true;
+          _error = planNeededText(context.l10n, e) ?? context.l10n.pairClaimError;
         });
       }
     }
@@ -1159,10 +1162,10 @@ class _HomePairingClaimCardState extends ConsumerState<_HomePairingClaimCard> {
                     ?.copyWith(color: tokens.danger),
               ),
             ],
-            if (_failed) ...[
+            if (_error case final error?) ...[
               const SizedBox(height: AppSpace.xs),
               Text(
-                l10n.pairClaimError,
+                error,
                 style: Theme.of(context)
                     .textTheme
                     .bodySmall
@@ -2937,6 +2940,13 @@ class _HomeSettingsTab extends ConsumerWidget {
       );
     }
     final items = <(Key, IconData, String, VoidCallback)>[
+      if (ref.watch(planEnabledProvider))
+        (
+          const ValueKey('homeSettingsPlan'),
+          Icons.workspace_premium_outlined,
+          l10n.planTitle,
+          () => context.push('/settings/plan'),
+        ),
       (
         const ValueKey('homeSettingsPermissions'),
         Icons.fact_check_outlined,

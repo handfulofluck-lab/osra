@@ -103,6 +103,13 @@ String? childNotAvailableText(AppLocalizations l10n, Object error) {
   };
 }
 
+/// #2484: the family's first device needs a free trial or a subscription. Null when [error] is anything else.
+String? planNeededText(AppLocalizations l10n, Object error) {
+  if (error is! DioException || error.response?.statusCode != 402) return null;
+  final body = error.response?.data;
+  return body is Map && body['error'] == 'plan_required' ? l10n.pairNeedsPlan : null;
+}
+
 /// Issue #437 A2: the region a consent refusal names, already mapped to the app's own label.
 ///
 /// The server sends a code (`EU`); an Arabic sentence must not carry it. Null when the refusal is not a

@@ -164,6 +164,7 @@ extension AppLocalizationsLabels on AppLocalizations {
         'child_deleted' => alertCategoryChildDeleted,
         'helpline_visit' => alertCategoryHelplineVisit,
         'device_pin_reset' => commandResetPin,
+        'after_restore' => alertTitleAfterRestore,
         _ => category,
       };
 
@@ -229,6 +230,7 @@ extension AppLocalizationsLabels on AppLocalizations {
             // #1707: the child phone is not exempt from battery limits (sent once per episode).
             'battery_exemption_lost' => alertTitleBatteryExemptionLost,
             'notifications_off' => alertTitleNotificationsOff,
+            'precise_location_off' => alertTitlePreciseLocationOff,
             'replaced' => alertTitleAgentUpdated,
             'device_silent' => alertTitleDeviceSilent,
             // `AccessibilityOffReceiver` sends 'accessibility'; `TamperAlertWorker` sends 'accessibility_off'.
@@ -265,6 +267,7 @@ extension AppLocalizationsLabels on AppLocalizations {
         'device_pin_reset' => tamperType == 'device_pin_reset_refused'
             ? alertTitleDevicePinResetRefused
             : alertTitleDevicePinReset,
+        'after_restore' => alertTitleAfterRestore,
         _ => isEnglish ? serverTitle : alertTitleGeneric,
       };
 

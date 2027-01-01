@@ -6609,6 +6609,14 @@ class AppLocalizationsAr extends AppLocalizations {
       'لا يمكن لتطبيق أسرة للأطفال عرض إشعاره على هاتف طفلك، لأن إشعاراته متوقفة. افتح التطبيق على ذلك الهاتف وفعّل الإشعارات.';
 
   @override
+  String get alertTitlePreciseLocationOff => 'تم إيقاف الموقع الدقيق';
+
+  @override
+  String alertBodyPreciseLocationOff(String childName) {
+    return 'يشارك هاتف $childName الآن موقعًا تقريبيًا فقط. وقد لا يصلك تنبيه عند وصول $childName إلى مكان محفوظ أو عند المغادرة. على ذلك الهاتف، فعّل الموقع الدقيق لتطبيق أسرة للأطفال.';
+  }
+
+  @override
   String get alertTitleBatteryExemptionLost =>
       'إعداد البطارية يحتاج إلى متابعة';
 
@@ -7241,6 +7249,158 @@ class AppLocalizationsAr extends AppLocalizations {
       'تعذّر تحميل إعداد البحث الحالي.';
 
   @override
+  String get planTitle => 'باقة العائلة';
+
+  @override
+  String get planIntro => 'باقة واحدة تشمل جميع الأطفال والأجهزة في عائلتك.';
+
+  @override
+  String get planActive => 'باقة عائلتك مفعّلة.';
+
+  @override
+  String planRenewsOn(String date) {
+    return 'تتجدد في $date';
+  }
+
+  @override
+  String planEndsOn(String date) {
+    return 'تنتهي في $date';
+  }
+
+  @override
+  String get planAppStoreName => 'متجر App Store';
+
+  @override
+  String planGrace(String store) {
+    return 'لم تنجح آخر عملية دفع. حدّث طريقة الدفع في $store قريبًا، وإلا فستتوقف الخدمة مؤقتًا ولن تعود أجهزة أطفالك محمية.';
+  }
+
+  @override
+  String get planGraceCoParent =>
+      'لم تنجح آخر عملية دفع لباقة عائلتك. اطلب من مدير العائلة تحديث طريقة الدفع قريبًا، وإلا فستتوقف الخدمة مؤقتًا ولن تعود أجهزة أطفالك محمية.';
+
+  @override
+  String planOnHold(String store) {
+    return 'الخدمة متوقفة مؤقتًا لأن الدفع لم ينجح. أجهزة أطفالك غير محمية. حدّث طريقة الدفع في $store لتعود الخدمة. تبقى الأجهزة مقترنة.';
+  }
+
+  @override
+  String get planOnHoldCoParent =>
+      'الخدمة متوقفة مؤقتًا لأن عملية دفع لم تنجح. أجهزة أطفالك غير محمية. اطلب من مدير العائلة تحديث طريقة الدفع. تبقى الأجهزة مقترنة.';
+
+  @override
+  String planPaused(String store) {
+    return 'الخدمة متوقفة مؤقتًا لأن الاشتراك موقوف مؤقتًا في $store. أجهزة أطفالك غير محمية. استأنف الاشتراك من هناك لتعود الخدمة.';
+  }
+
+  @override
+  String get planPausedCoParent =>
+      'الخدمة متوقفة مؤقتًا لأن الاشتراك موقوف مؤقتًا. أجهزة أطفالك غير محمية. اطلب من مدير العائلة استئناف الاشتراك.';
+
+  @override
+  String planPending(String store) {
+    return 'لا تزال عملية الدفع قيد المعالجة في $store. تبدأ الباقة عند اكتمالها.';
+  }
+
+  @override
+  String planEnding(String date) {
+    return 'تنتهي باقة عائلتك في $date. بعد ذلك لن تعود أجهزة أطفالك محمية.';
+  }
+
+  @override
+  String get planEnded => 'انتهت باقة عائلتك. أجهزة أطفالك غير محمية.';
+
+  @override
+  String get planNone => 'ليس لدى عائلتك باقة بعد.';
+
+  @override
+  String get planUnknown =>
+      'لا يمكن لهذا الإصدار من التطبيق عرض باقتك. حدّث التطبيق.';
+
+  @override
+  String get planMonthly => 'شهري';
+
+  @override
+  String get planYearly => 'سنوي';
+
+  @override
+  String planPricePerMonth(String price) {
+    return '$price في الشهر';
+  }
+
+  @override
+  String planPricePerYear(String price) {
+    return '$price في السنة';
+  }
+
+  @override
+  String get planSubscribe => 'اشترك';
+
+  @override
+  String get planResubscribe => 'اشترك من جديد';
+
+  @override
+  String planAutoRenewNote(String store) {
+    return 'يتجدد الاشتراك تلقائيًا حتى تلغيه. يمكنك الإلغاء في أي وقت من $store.';
+  }
+
+  @override
+  String get planTermsLink => 'شروط الاستخدام';
+
+  @override
+  String get planPrivacyLink => 'سياسة الخصوصية';
+
+  @override
+  String get planRestore => 'استعادة المشتريات';
+
+  @override
+  String get planRestoreNone => 'لم نعثر على عملية شراء في حساب المتجر هذا.';
+
+  @override
+  String planManage(String store) {
+    return 'إدارة الاشتراك في $store';
+  }
+
+  @override
+  String get planUpdatePayment => 'تحديث طريقة الدفع';
+
+  @override
+  String planOtherStore(String store) {
+    return 'تم شراء هذه الباقة من $store وتُدار من هناك.';
+  }
+
+  @override
+  String get planOwnerOnly =>
+      'مدير العائلة فقط يمكنه الاشتراك أو تغيير الباقة.';
+
+  @override
+  String get planConfirmEmail =>
+      'أكّد بريدك الإلكتروني أولًا، ثم اشترك. لم يُخصم منك أي مبلغ.';
+
+  @override
+  String planStoreUnavailable(String store) {
+    return 'يتعذّر الوصول إلى $store الآن. حاول مرة أخرى لاحقًا.';
+  }
+
+  @override
+  String planPurchaseFailed(String store) {
+    return 'لم تنجح العملية. إذا ظهرت لك عملية دفع في $store، فاضغط على «استعادة المشتريات».';
+  }
+
+  @override
+  String get planConfirming =>
+      'تم الدفع، وما زلنا نتحقّق منه. لا تدفع مرة أخرى.';
+
+  @override
+  String get planCheckAgain => 'تحقّق مرة أخرى';
+
+  @override
+  String get planOtherFamily => 'عملية الشراء هذه تخص حساب عائلة أخرى.';
+
+  @override
+  String get planLoadFailed => 'تعذّر تحميل باقتك.';
+
+  @override
   String get commandResetPin => 'إعادة تعيين رمز PIN';
 
   @override
@@ -7643,4 +7803,120 @@ class AppLocalizationsAr extends AppLocalizations {
   @override
   String get resetPinAfterAuthenticator =>
       'يمكنك إعادة تعيين رمز PIN بعد 24 ساعة من إعداد تطبيق المصادقة.';
+
+  @override
+  String get alertTitleAfterRestore => 'يُرجى مراجعة إعدادات عائلتك';
+
+  @override
+  String alertBodyAfterRestoreCheckSettings(String from, String to) {
+    return 'اضطررنا إلى استعادة بيانات تطبيق أسرة من نسخة احتياطية. قد تكون التغييرات التي أُجريت بين يوم $from ويوم $to مفقودة. يُرجى مراجعة ما يلي:';
+  }
+
+  @override
+  String get alertAfterRestoreRules =>
+      'القواعد والحدود الزمنية والمواقع المحظورة: هل كل شيء كما ضبطته؟';
+
+  @override
+  String get alertAfterRestoreNotifications =>
+      'الإشعارات وفحص الرسائل: هل فُعّلت التنبيهات المناسبة للأشخاص المناسبين؟';
+
+  @override
+  String get alertAfterRestoreBirthDates =>
+      'تواريخ الميلاد: هل ما زالت صحيحة لكل طفل؟';
+
+  @override
+  String get alertAfterRestoreDevices =>
+      'الأجهزة: إذا أقرنت جهازًا خلال تلك الفترة، فأقرنه مرة أخرى. افتح صفحة طفلك واضغط على «إقران جهاز».';
+
+  @override
+  String alertAfterRestoreTime(String time, String zone) {
+    return '$time بتوقيت $zone';
+  }
+
+  @override
+  String get alertAfterRestoreButton => 'مراجعة الإعدادات';
+
+  @override
+  String trialSignupTitle(int days) {
+    String _temp0 = intl.Intl.pluralLogic(
+      days,
+      locale: localeName,
+      other: '$days يوم مجانًا',
+      many: '$days يومًا مجانًا',
+      few: '$days أيام مجانًا',
+      two: 'يومان مجانًا',
+      one: 'يوم واحد مجانًا',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get trialSignupStart =>
+      'تبدأ الأيام المجانية عندما تؤكد بريدك الإلكتروني. لا تحتاج إلى طريقة دفع، ولن يُخصم أي مبلغ تلقائيًا. يمكنك الاشتراك في أي وقت.';
+
+  @override
+  String trialSignupPrice(String month, String year) {
+    return 'بعد الأيام المجانية، سعر الاشتراك $month في الشهر أو $year في السنة.';
+  }
+
+  @override
+  String trialSignupPriceLater(String store) {
+    return 'يعرض لك $store السعر قبل أن تشترك.';
+  }
+
+  @override
+  String get trialSignupEnd =>
+      'إذا لم تشترك، فستتوقف الخدمة مؤقتًا بعد الأيام المجانية ولن تعود أجهزة أطفالك محمية.';
+
+  @override
+  String get trialActive => 'الفترة المجانية جارية.';
+
+  @override
+  String trialDaysLeft(int days, String date) {
+    String _temp0 = intl.Intl.pluralLogic(
+      days,
+      locale: localeName,
+      other: 'بقي $days يوم. تنتهي الفترة المجانية في $date.',
+      many: 'بقي $days يومًا. تنتهي الفترة المجانية في $date.',
+      few: 'بقيت $days أيام. تنتهي الفترة المجانية في $date.',
+      two: 'بقي يومان. تنتهي الفترة المجانية في $date.',
+      one: 'بقي يوم واحد. تنتهي الفترة المجانية في $date.',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get trialNoCharge =>
+      'لن يُخصم أي مبلغ تلقائيًا. من دون اشتراك، تتوقف الخدمة مؤقتًا بعد الفترة المجانية ولن تعود أجهزة أطفالك محمية.';
+
+  @override
+  String trialLostDays(int days) {
+    String _temp0 = intl.Intl.pluralLogic(
+      days,
+      locale: localeName,
+      other: 'إذا اشتركت الآن، فستدفع اليوم وتخسر $days يوم مجاني متبقٍ.',
+      many: 'إذا اشتركت الآن، فستدفع اليوم وتخسر $days يومًا مجانيًا متبقيًا.',
+      few: 'إذا اشتركت الآن، فستدفع اليوم وتخسر $days أيام مجانية متبقية.',
+      two: 'إذا اشتركت الآن، فستدفع اليوم وتخسر اليومين المجانيين المتبقيين.',
+      one: 'إذا اشتركت الآن، فستدفع اليوم وتخسر يومك المجاني الأخير.',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String trialEnding(String date) {
+    return 'تنتهي الفترة المجانية في $date. من دون اشتراك، لن تعود أجهزة أطفالك محمية بعد ذلك.';
+  }
+
+  @override
+  String get trialEnded =>
+      'انتهت الفترة المجانية. يلزم اشتراك لحماية أجهزة أطفالك.';
+
+  @override
+  String get pairNeedsPlan => 'لربط أول جهاز، تحتاج عائلتك إلى اشتراك.';
+
+  @override
+  String planFinalPrice(String store) {
+    return 'يعرض لك $store السعر النهائي مع أي ضريبة قبل أن تدفع.';
+  }
 }
