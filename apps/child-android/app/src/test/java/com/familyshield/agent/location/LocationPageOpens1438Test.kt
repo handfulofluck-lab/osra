@@ -28,6 +28,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowLog
 
 /** #1438: our button "Open location settings" really leads to that page, in every language, and to no other page. */
 @RunWith(RobolectricTestRunner::class)
@@ -145,12 +146,63 @@ class LocationPageOpens1438Test {
     @Test fun `the time starts with the tap and ends by itself`() {
         assertEquals(0L, LocationPageOpening.remainingMs(500L))
         LocationPageOpening.opened(1_000L)
-        assertEquals(2_000L, LocationPageOpening.remainingMs(1_000L))
-        assertEquals(1L, LocationPageOpening.remainingMs(2_999L))
-        for (now in listOf(3_000L, 60_000L, 999L)) assertEquals("$now", 0L, LocationPageOpening.remainingMs(now))
+        assertEquals(LocationPageOpening.LOAD_MS, LocationPageOpening.remainingMs(1_000L))
+        assertEquals(1L, LocationPageOpening.remainingMs(1_000L + LocationPageOpening.LOAD_MS - 1L))
+        for (now in listOf(1_000L + LocationPageOpening.LOAD_MS, 60_000L, 999L)) assertEquals("$now", 0L, LocationPageOpening.remainingMs(now))
         LocationPageOpening.cancel()
         assertEquals(0L, LocationPageOpening.remainingMs(1_001L))
         assertEquals(PageLoad.DONE, LocationPageOpening.load(1_001L))
+    }
+
+    // Hosted API 34, 1 Jan: Location settings gained focus 2.85 s after the tap, after the old two-second window.
+    // Mutants: restore that shorter window; allow every named Settings page during the longer window.
+    @Test fun `a slow first focus stays inside the bounded opening time`() {
+        LocationPageOpening.opened(1_000L)
+        event(picture, 3_850L)
+        assertEquals("the real page is still opening", null, shownAt(3_850L, null, emptyList()))
+        event(right, 4_000L)
+        assertEquals("named after three seconds", PageLoad.CONTENT_UNKNOWN, LocationPageOpening.load(4_000L))
+        assertEquals("the Location page stays open", null, shownAt(4_000L, name))
+        event(home, 4_100L)
+        assertEquals("another named page is covered at once", RaiseReason.SETTINGS_OTHER_CLASS, shownAt(4_100L, name))
+    }
+
+    // Mutants: no end; the button's longer time also applies to Settings arriving on their own.
+    @Test fun `only the button has the longer time`() {
+        LocationPageOpening.opened(1_000L)
+        event(picture, 1_100L)
+        assertEquals("five seconds without a name", RaiseReason.SETTINGS_OTHER_CLASS, shownAt(6_000L, null, emptyList()))
+
+        LocationPageOpening.cancel()
+        LocationPageOpening.entered(settings, right, 4_000L, 4_000L)
+        assertEquals("Settings on their own keep two seconds", 1_500L, LocationPageOpening.remainingMs(4_000L))
+        assertEquals(1_001L, LocationPageOpening.remainingMs(4_499L))
+        assertEquals(1_000L, LocationPageOpening.remainingMs(4_500L))
+        assertEquals(1L, LocationPageOpening.remainingMs(5_499L))
+        assertEquals(0L, LocationPageOpening.remainingMs(5_500L))
+        assertEquals(PageLoad.DONE, LocationPageOpening.load(5_500L))
+    }
+
+    // Ahmed, 1 Jan: real-phone visits need the opening time, with no page name in the line.
+    // Mutants: log more than once per tap, log a class name, or log Settings arriving on their own.
+    @Test fun `each button tap reports its first page name once as a number`() {
+        ShadowLog.clear()
+        LocationPageOpening.opened(1_000L)
+        event(right, 4_000L)
+        event(home, 4_100L)
+        assertEquals(listOf("named_after_ms=3000"), ShadowLog.getLogs().filter { it.tag == "LocationPageOpening" }.map { it.msg })
+
+        LocationPageOpening.opened(10_000L)
+        event(right, 12_000L)
+        assertEquals(
+            listOf("named_after_ms=3000", "named_after_ms=2000"),
+            ShadowLog.getLogs().filter { it.tag == "LocationPageOpening" }.map { it.msg },
+        )
+
+        LocationPageOpening.cancel()
+        ShadowLog.clear()
+        LocationPageOpening.entered(settings, right, 4_000L, 4_000L)
+        assertTrue(ShadowLog.getLogs().none { it.tag == "LocationPageOpening" })
     }
 
     private val picture = "android.widget.FrameLayout"
@@ -238,7 +290,7 @@ class LocationPageOpens1438Test {
             LocationPageOpening.opened(10_000L)
             event(first, 10_100L)
             assertEquals(first, PageLoad.CLASS_UNKNOWN, LocationPageOpening.load(10_200L))
-            assertEquals("$first, the page never came", RaiseReason.SETTINGS_OTHER_CLASS, shownAt(12_000L, "Paramètres"))
+            assertEquals("$first, the page never came", RaiseReason.SETTINGS_OTHER_CLASS, shownAt(10_000L + LocationPageOpening.LOAD_MS, "Paramètres"))
         }
     }
 
