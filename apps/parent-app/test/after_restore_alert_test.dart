@@ -54,14 +54,16 @@ void main() {
       );
 
   test('the words are the email\'s, in every language', () {
+    // The app's French has no-break spaces before its punctuation, the email's has ordinary ones.
+    String words(String text) => text.replaceAll('\u00a0', ' ');
     for (final code in kSupportedLanguageCodes) {
       final l10n = lookupAppLocalizations(Locale(code));
       final email = jsonDecode(File('../../services/api/data/email-l10n/$code.json').readAsStringSync()) as Map<String, dynamic>;
       expect(l10n.alertTitleFor('after_restore', 'SERVER ENGLISH TITLE', isEnglish: code == 'en'), email['afterRestoreTitle'], reason: code);
       expect(l10n.alertCategory('after_restore'), email['afterRestoreTitle'], reason: code);
-      expect(l10n.alertBodyAfterRestoreCheckSettings('{from}', '{to}'), email['afterRestoreBody'], reason: code);
+      expect(words(l10n.alertBodyAfterRestoreCheckSettings('{from}', '{to}')), email['afterRestoreBody'], reason: code);
       expect(l10n.alertAfterRestoreTime('', '{timeZone}'), email['sosZoneSuffix'], reason: code);
-      final lines = body(code).split('\n\n');
+      final lines = words(body(code)).split('\n\n');
       expect(lines.skip(1), [
         email['afterRestoreRules'],
         email['afterRestoreNotifications'],
