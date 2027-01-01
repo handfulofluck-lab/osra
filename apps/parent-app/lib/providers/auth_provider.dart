@@ -327,6 +327,7 @@ class AuthNotifier extends StateNotifier<AuthState> {
         generation,
         token,
         data['refreshToken'] as String?,
+        signIn: true,
       );
       if (!stored || _disposed) return;
       await bootstrap(silentOn401: false);
@@ -414,6 +415,7 @@ class AuthNotifier extends StateNotifier<AuthState> {
         generation,
         token,
         refresh,
+        signIn: true,
       );
       if (!stored) return;
       await bootstrap();

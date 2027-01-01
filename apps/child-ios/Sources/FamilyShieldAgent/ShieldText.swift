@@ -15,10 +15,10 @@ public struct ShieldText: Equatable {
     /// "Close app" (U10, was "Exit to Home screen"): closes the blocked app.
     public var secondaryButton: String
 
-    /// The windows the iPhone enforces: bedtime and the routines (`ScreenTimeController.applyRules`). School
-    /// hours are not scheduled on iOS, so the screen never names them.
+    /// The windows the iPhone enforces: bedtime, school hours and the routines (`ScreenTimeController.applyRules`).
     public enum Window: Equatable {
         case bedtime(endsAt: String)
+        case school(endsAt: String)
         case routine(name: String, endsAt: String)
     }
 
@@ -63,10 +63,13 @@ public struct ShieldText: Equatable {
             guard let start = minutes(routine.startTime), let end = minutes(routine.endTime),
                   let startedOn = startDay(now: nowMinutes, start: start, end: end, today: weekday, yesterday: yesterday),
                   routine.swiftWeekdays.contains(startedOn) else { continue }
-            let holds = routine.allowedApps.isEmpty
+            let holds = routine.blocksIphone ?? (routine.allowedApps.isEmpty
                 ? routine.blockedApps.contains(app)
-                : !routine.allowedApps.contains(app)
-            if holds { return .routine(name: routine.name, endsAt: routine.endTime) }
+                : !routine.allowedApps.contains(app))
+            if holds {
+                return routine.isSchoolHours == true
+                    ? .school(endsAt: routine.endTime) : .routine(name: routine.name, endsAt: routine.endTime)
+            }
         }
 
         if let startText = bedtimeStart, let endText = bedtimeEnd,
@@ -90,7 +93,7 @@ public struct ShieldText: Equatable {
         guard let hour = parts.hour, let minute = parts.minute, let weekday = parts.weekday else { return true }
         let nowMinutes = hour * 60 + minute
         let yesterday = weekday == 1 ? 7 : weekday - 1
-        for routine in routines {
+        for routine in routines where routine.blocksIphone != false {
             guard let start = minutes(routine.startTime), let end = minutes(routine.endTime),
                   let startedOn = startDay(now: nowMinutes, start: start, end: end, today: weekday, yesterday: yesterday),
                   routine.swiftWeekdays.contains(startedOn) else { continue }
@@ -114,6 +117,9 @@ public struct ShieldText: Equatable {
             switch window {
             case .bedtime(let end):
                 label = table("block_window_bedtime")
+                endsAt = end
+            case .school(let end):
+                label = table("block_window_school")
                 endsAt = end
             case .routine(let name, let end):
                 // The routine's name exactly as the parent typed it; a blank one has nothing to show, as on Android.
@@ -273,7 +279,7 @@ public struct ShieldText: Equatable {
 
     /// The weekday the window running at `now` started on, or nil when no window is running. Equal start and end
     /// is an empty window, as in the agent.
-    private static func startDay(now: Int, start: Int, end: Int, today: Int, yesterday: Int) -> Int? {
+    static func startDay(now: Int, start: Int, end: Int, today: Int, yesterday: Int) -> Int? {
         if start == end { return nil }
         if start < end { return (start..<end).contains(now) ? today : nil }
         if now >= start { return today }

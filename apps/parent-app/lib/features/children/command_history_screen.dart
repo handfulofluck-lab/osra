@@ -1,18 +1,19 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:intl/intl.dart';
 
 import '../../api/models.dart';
 import '../../api/permission_errors.dart';
 import '../../l10n/l10n.dart';
+import '../../widgets/fitting_text.dart';
 import 'command_messages.dart';
 export 'command_messages.dart' show commandStatusColor, commandStatusIcon;
 import 'pending_command_watcher.dart';
 import '../../providers/family_provider.dart';
+import '../../widgets/time_entry.dart' show phoneDayAndClock;
 
 String formatCommandTime(BuildContext context, DateTime? at) => at == null
     ? context.l10n.timeUnknown
-    : DateFormat.yMMMd(context.localeName).add_Hm().format(at.toLocal());
+    : phoneDayAndClock(context, at);
 
 /// Plan 3.6: per-device command delivery status, read from the durable queue's
 /// parent-only history endpoint. Non-destructive; refresh with pull-to-refresh.
@@ -27,7 +28,7 @@ class CommandHistoryScreen extends ConsumerWidget {
     final l10n = context.l10n;
     final overview = ref.watch(familyProvider);
     return Scaffold(
-      appBar: AppBar(title: Text(l10n.commandDeliveryTitle)),
+      appBar: fittingAppBar(context, title: l10n.commandDeliveryTitle),
       body: overview.when(
         loading: () => const Center(child: CircularProgressIndicator()),
         error: (e, _) => _ErrorState(

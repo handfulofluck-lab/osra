@@ -33,10 +33,14 @@ public sealed record PausedAnswer(bool ProtectionEnded, IReadOnlyList<DeviceComm
             {
                 foreach (var row in list.EnumerateArray())
                 {
-                    // Only the type counts, so one odd field cannot cost the parent the Unlock.
+                    // Only the type has to be right, so one odd field cannot cost the parent the Unlock.
                     if (row.ValueKind == JsonValueKind.Object && row.TryGetProperty("type", out var type) &&
                         type.ValueKind == JsonValueKind.String && SafeCommands.Contains(type.GetString()!))
-                        commands.Add(new DeviceCommandDto { Type = type.GetString() });
+                        commands.Add(new DeviceCommandDto
+                        {
+                            Type = type.GetString(),
+                            Id = row.TryGetProperty("id", out var id) && id.ValueKind == JsonValueKind.String ? id.GetString() : null,
+                        });
                 }
             }
             return new PausedAnswer(ended, commands);

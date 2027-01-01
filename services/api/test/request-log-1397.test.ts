@@ -1,5 +1,5 @@
 import { Writable } from "node:stream";
-import Fastify from "fastify";
+import Fastify, { LogController } from "fastify";
 import { describe, expect, it } from "vitest";
 import {
   DEFAULT_DEVICE_OK_SAMPLE,
@@ -28,7 +28,7 @@ async function buildApp(sampleRate: number) {
   const { lines, stream } = capture();
   const app = Fastify({
     logger: { level: "info", stream, serializers: LOGGER_SERIALIZERS, redact: { paths: REDACT_PATHS, censor: "[redacted]" } },
-    disableRequestLogging: true,
+    logController: new LogController({ disableRequestLogging: true }),
   });
   registerRequestLog(app, sampleRate);
   app.get("/v1/devices/:id/commands", async () => ({ commands: [] }));

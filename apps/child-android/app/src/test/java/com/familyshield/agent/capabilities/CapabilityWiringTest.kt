@@ -18,8 +18,10 @@ class CapabilityWiringTest {
 
     @Test
     fun `the change-triggered upload records the fingerprint only after the POST succeeds`() {
-        val start = reporter.indexOf("suspend fun reportCapabilitiesIfChanged()")
-        assertTrue("the change-triggered upload exists", start >= 0)
+        val changed = reporter.substringAfter("suspend fun reportCapabilitiesIfChanged()").substringBefore("suspend fun ")
+        assertTrue("the change-triggered upload sends the report", changed.contains("postCapabilities(deviceId, report)"))
+        val start = reporter.indexOf("suspend fun postCapabilities(")
+        assertTrue("the upload exists", start >= 0)
         val end = reporter.indexOf("suspend fun ", start + 1).let { if (it < 0) reporter.length else it }
         val body = reporter.substring(start, end)
         val post = body.indexOf("api.postTelemetry(")

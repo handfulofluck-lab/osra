@@ -7,6 +7,7 @@ import '../../providers/auth_provider.dart';
 import '../../providers/mfa_provider.dart';
 import '../../providers/onboarding_provider.dart';
 import '../../theme/app_tokens.dart';
+import '../../widgets/fitting_text.dart';
 import 'auth_messages.dart';
 import 'consent_copy.dart';
 import 'free_trial_card.dart';
@@ -275,18 +276,21 @@ class _CreateAccountScreenState extends ConsumerState<CreateAccountScreen> {
                     ),
                   ),
                   const SizedBox(height: AppSpace.md),
-                  TextField(
-                    controller: _email,
-                    keyboardType: TextInputType.emailAddress,
-                    autofillHints: const [AutofillHints.email],
-                    textInputAction: TextInputAction.next,
-                    decoration: InputDecoration(
-                      labelText: l10n.emailLabel,
-                      // B6 (#862 condition 2): a helper or an error is a sentence, and a sentence is
-                      // never cut with an ellipsis at 320 px / 200 % text.
-                      helperMaxLines: 3,
-                      errorMaxLines: 3,
-                      border: OutlineInputBorder(borderRadius: BorderRadius.circular(AppRadius.sm)),
+                  FittingLabel(
+                    label: l10n.emailLabel,
+                    builder: (context, labelInField) => TextField(
+                      controller: _email,
+                      keyboardType: TextInputType.emailAddress,
+                      autofillHints: const [AutofillHints.email],
+                      textInputAction: TextInputAction.next,
+                      decoration: InputDecoration(
+                        labelText: labelInField,
+                        // B6 (#862 condition 2): a helper or an error is a sentence, and a sentence is
+                        // never cut with an ellipsis at 320 px / 200 % text.
+                        helperMaxLines: 3,
+                        errorMaxLines: 3,
+                        border: OutlineInputBorder(borderRadius: BorderRadius.circular(AppRadius.sm)),
+                      ),
                     ),
                   ),
                   const SizedBox(height: AppSpace.md),
@@ -314,34 +318,29 @@ class _CreateAccountScreenState extends ConsumerState<CreateAccountScreen> {
                     ),
                   ),
                   const SizedBox(height: AppSpace.md),
-                  TextField(
-                    controller: _familyName,
-                    focusNode: _familyNameFocus,
-                    textInputAction: TextInputAction.done,
-                    onSubmitted: (_) => _submit(data),
-                    decoration: InputDecoration(
-                      labelText: l10n.familyNameLabel,
-                      // Co-parents see this name, so the field says so (UI/UX recommendation).
-                      helperText: l10n.familyNameHelper,
-                      // B6 (#862 condition 2): a helper or an error is a sentence, and a sentence is
-                      // never cut with an ellipsis at 320 px / 200 % text.
-                      helperMaxLines: 3,
-                      errorMaxLines: 3,
-                      border: OutlineInputBorder(borderRadius: BorderRadius.circular(AppRadius.sm)),
+                  FittingLabel(
+                    label: l10n.familyNameLabel,
+                    builder: (context, labelInField) => TextField(
+                      controller: _familyName,
+                      focusNode: _familyNameFocus,
+                      textInputAction: TextInputAction.done,
+                      onSubmitted: (_) => _submit(data),
+                      decoration: InputDecoration(
+                        labelText: labelInField,
+                        // Co-parents see this name, so the field says so (UI/UX recommendation).
+                        helperText: l10n.familyNameHelper,
+                        // B6 (#862 condition 2): a helper or an error is a sentence, and a sentence is
+                        // never cut with an ellipsis at 320 px / 200 % text.
+                        helperMaxLines: 3,
+                        errorMaxLines: 3,
+                        border: OutlineInputBorder(borderRadius: BorderRadius.circular(AppRadius.sm)),
+                      ),
                     ),
                   ),
                   const SizedBox(height: AppSpace.md),
-                  DropdownButtonFormField<String>(
-                    initialValue: _region,
-                    isExpanded: true,
-                    decoration: InputDecoration(
-                      labelText: l10n.regionLabel,
-                      // B6 (#862 condition 2): a helper or an error is a sentence, and a sentence is
-                      // never cut with an ellipsis at 320 px / 200 % text.
-                      helperMaxLines: 3,
-                      errorMaxLines: 3,
-                      border: OutlineInputBorder(borderRadius: BorderRadius.circular(AppRadius.sm)),
-                    ),
+                  FittingDropdown<String>(
+                    label: l10n.regionLabel,
+                    value: _region,
                     items: [
                       DropdownMenuItem(value: 'US', child: Text(l10n.regionUS)),
                       DropdownMenuItem(value: 'EU', child: Text(l10n.regionEU)),

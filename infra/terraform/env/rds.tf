@@ -42,8 +42,13 @@ resource "aws_db_parameter_group" "postgres" {
   }
 }
 
+locals {
+  db_identifier = join("-", compact(["${local.name_prefix}-postgres", var.db_restored_as]))
+}
+
 resource "aws_db_instance" "main" {
-  identifier = "${local.name_prefix}-postgres"
+  # A database that came back from a backup keeps its new name: the restore record tells it apart by its address.
+  identifier = local.db_identifier
   engine     = "postgres"
   # Major version only: RDS picks the latest 16.x minor, matching docker-compose's PostgreSQL 16.
   engine_version = "16"
@@ -79,7 +84,7 @@ resource "aws_db_instance" "main" {
   # Production turns protection on and keeps a final snapshot (down.sh also refuses production).
   deletion_protection       = var.db_deletion_protection
   skip_final_snapshot       = var.db_skip_final_snapshot
-  final_snapshot_identifier = var.db_skip_final_snapshot ? null : "${local.name_prefix}-postgres-final"
+  final_snapshot_identifier = var.db_skip_final_snapshot ? null : "${local.db_identifier}-final"
   copy_tags_to_snapshot     = true
 
   # Staging applies changes now; production waits for the maintenance window, so a resize or a
@@ -99,7 +104,7 @@ resource "aws_db_instance" "main" {
   # retention so a slow query can be found after the fact.
   # Production exports the PostgreSQL log to the 90-day group in audit_logs.tf (#766 item 2).
   enabled_cloudwatch_logs_exports = local.audit_logs_enabled ? ["postgresql"] : []
-  depends_on                      = [aws_cloudwatch_log_group.postgresql]
+  depends_on                      = [aws_cloudwatch_log_group.postgresql, aws_cloudwatch_log_group.postgresql_restored]
 
   performance_insights_enabled          = var.db_performance_insights
   performance_insights_retention_period = var.db_performance_insights ? 7 : null

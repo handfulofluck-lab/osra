@@ -1,8 +1,12 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:dio/dio.dart';
+import 'package:intl/intl.dart';
 
+import '../core/digits.dart';
+import '../core/ltr_isolate.dart';
 import '../core/owner_presence.dart';
+import '../core/phone_clock.dart';
 import '../l10n/l10n.dart';
 
 /// A read the caller's invite does not cover (ADR-0014 amendment, decision 7).
@@ -110,6 +114,21 @@ String? planNeededText(AppLocalizations l10n, Object error) {
   return body is Map && body['error'] == 'plan_required' ? l10n.pairNeedsPlan : null;
 }
 
+/// ADR-0031: after a completed reset of two-step verification, the server answers some steps with `409` and
+/// the time from which they work again. Null when [error] is anything else.
+String? waitAfterResetText(AppLocalizations l10n, Object error) {
+  if (error is! DioException || error.response?.statusCode != 409) return null;
+  final body = error.response?.data;
+  if (body is! Map || body['error'] != 'recent_two_step_reset') return null;
+  final until = DateTime.tryParse('${body['retryAt']}');
+  if (until == null) return null;
+  // The next full minute, so the wait is over at the time shown.
+  final minute = DateTime.fromMillisecondsSinceEpoch((until.millisecondsSinceEpoch / 60000).ceil() * 60000);
+  final day = normalizeDigits(DateFormat.yMMMd(l10n.localeName).format(minute));
+  final clock = phoneClockText(minute, localeName: l10n.localeName, use24Hour: phoneUses24HourNow());
+  return l10n.waitAfterReset(firstStrongIsolate('$day $clock'));
+}
+
 /// Issue #437 A2: the region a consent refusal names, already mapped to the app's own label.
 ///
 /// The server sends a code (`EU`); an Arabic sentence must not carry it. Null when the refusal is not a
@@ -140,10 +159,11 @@ String regionLabel(AppLocalizations l10n, String code) => switch (code) {
       _ => code,
     };
 
-/// Logs technical failure details only to debug logs so raw exceptions, status
-/// codes, and Dio types never appear on screen (R-ID-1).
-void logParentError(Object error) {
-  debugPrint('OSRA parent error: $error');
+/// Logs technical failure details for a developer, so raw exceptions, status codes, and Dio types never appear on
+/// screen (R-ID-1). Only in a debug build: `debugPrint` alone also writes in a build from a store (osra#632, osra#633).
+/// Callers never pass [debugBuild]; it is there for the test.
+void logParentError(Object error, {bool debugBuild = kDebugMode}) {
+  if (debugBuild) debugPrint('OSRA parent error: $error');
 }
 
 /// True when the server gave no verdict on the request: no answer at all, or an answer that says "not now"
@@ -195,6 +215,8 @@ String friendlyErrorText(
   if (refusal != null) return l10n.readPermissionRequired;
   final consent = consentWriteError(l10n, error);
   if (consent != null) return consent;
+  final wait = waitAfterResetText(l10n, error);
+  if (wait != null) return wait;
   logParentError(error);
   if (error is DioException) {
     if (isNetworkDioError(error)) return l10n.errorNoConnection;

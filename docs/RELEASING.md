@@ -228,8 +228,8 @@ Read the output, do not skim it:
 |---|---|---|
 | Signer DN | not `CN=Android Debug` | stop: the build is not shippable (see below) |
 | `versionCode` / `versionName` | equal to the bump in R2 | the artifact is stale, or the bump missed a carrier (§3) |
-| `targetSdkVersion` | `35` | `apps/child-android/app/build.gradle.kts:43` regressed (CI's step fails on it since #361) |
-| Signature scheme | v2 **and** v3 verified (Play requires at least v2 for `targetSdk` 35) | the APK is signed with a scheme Play will reject — a debug-key fallback is *not* caught here, which is why the signer row comes first |
+| `targetSdkVersion` | `36` | `apps/child-android/app/build.gradle.kts` regressed (CI's step fails on it since #361) |
+| Signature scheme | v2 **and** v3 verified (Play requires at least v2 for `targetSdk` 36) | the APK is signed with a scheme Play will reject — a debug-key fallback is *not* caught here, which is why the signer row comes first |
 | AAB manifest | carries `android.permission.INTERNET` (`.github/workflows/parent-app.yml:74-78`) | the parent build is broken in the way Phase 0 already fixed once |
 
 The debug-key case is the one that costs a release: both Android builds silently fall back to the debug
@@ -361,6 +361,13 @@ the record's "Not verified" section.
 "Install anyway" help for OSRA Kids Full, `docs/TESTING.md`). An APK build accepts the switch, because our own
 test APKs need it. Before an APK goes to any store, build it without the switch and check on a phone that the
 pairing page doesn't show that help.
+
+**Family plan screen in the Parent app (#620).** The Android store bundle from CI has it only while the repository
+variable `OSRA_PLAN` is `true`. Not set or `false` means off, and any other value stops the build. The build's log says
+which one it was. Nobody sets it without Karim's yes, and not before a test purchase in Google Play has passed. A
+bundle signed for the store with the screen on must use `https://api.osratech.com`; Gradle refuses every other server.
+Setting the variable back takes the screen out of the next bundle, not out of an app that is already installed. The
+debug APK, the staging APK and the iPhone build never have it.
 
 **Windows.** Until the code-signing certificate exists (Phase 5.4,
 `test-guides/PUBLISHING-READINESS.md`:45), the exe is unsigned and SmartScreen will warn. Say so in the

@@ -20,12 +20,15 @@ import com.familyshield.agent.setup.ScanScopeDecision
 import com.familyshield.agent.social.ScanQueuePolicy
 import com.familyshield.agent.social.ScanRetryState
 import com.familyshield.agent.social.SocialScanQueue
+import com.familyshield.agent.social.SwitchOffMarks
 import java.io.IOException
 import java.util.Collections
 import java.util.concurrent.CopyOnWriteArrayList
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import okhttp3.ResponseBody.Companion.toResponseBody
@@ -403,6 +406,95 @@ class SocialScanOutageTest {
         assertTrue(rig.posts.isEmpty())
     }
 
+    // Mutant: asking only when a line gets its turn takes the lines that waited for it into the new pairing.
+    @Test
+    fun `a line that was read before an end or a new pairing is not stored after it`() = runBlocking {
+        val ends = mapOf<String, (Rig) -> Unit>(
+            "new pairing" to { it.changePairing() },
+            "final end, then protection again" to { it.end(ProtectionEnd.Kind.FINAL); it.pause(); it.resume() },
+        )
+        val ways = mapOf<String, (Rig) -> Unit>(
+            "read in the open chat" to { it.queue.enqueue("whatsapp", "Peer", "before", occurrenceId = "b") },
+            "notification" to { it.queue.enqueueNotification(listOf(notificationLine("before"))) { false } },
+            "a caller that waits" to { launch(start = CoroutineStart.UNDISPATCHED) { it.queue.enqueueDurable("sms", "Peer", "before", occurrenceId = "b") } },
+        )
+        for ((end, change) in ends) for ((way, read) in ways) {
+            val rig = Rig()
+            rig.dao.insertStarted = CompletableDeferred()
+            rig.dao.releaseInsert = CompletableDeferred()
+            val first = async { rig.queue.enqueueDurable("whatsapp", "Peer", "being stored", occurrenceId = "s") }
+            rig.dao.insertStarted!!.await()
+            read(rig)
+            delay(50) // it now waits for the line that is being stored
+            change(rig)
+            rig.dao.releaseInsert!!.complete(Unit)
+            first.await()
+            delay(50)
+            assertTrue(rig.queue.enqueueDurable("whatsapp", "Peer", "after", occurrenceId = "a"))
+            assertEquals("$way, $end: on the phone", listOf("after"), rig.dao.rows().map { it.text })
+            rig.flush()
+            assertEquals("$way, $end: sent", listOf("after"), rig.delivered)
+        }
+    }
+
+    // Mutant: reading only the clock loses the first line of the new pairing when both fall on one millisecond.
+    @Test
+    fun `a line read right after a new pairing is taken, also at the same millisecond`() = runBlocking {
+        val rig = Rig()
+        rig.queue.waitingClock = { 1_000L }
+        rig.changePairing()
+        assertTrue(rig.queue.enqueueDurable("whatsapp", "Peer", "after", occurrenceId = "a"))
+        assertEquals(listOf("after"), rig.dao.rows().map { it.text })
+    }
+
+    // Mutants: an end that takes the clock alone, or the last value of one app only.
+    @Test
+    fun `a new pairing on the same tick as an earlier change still tells the lines apart`() = runBlocking {
+        val changes = mapOf<String, (Rig) -> Unit>(
+            "another new pairing" to { it.changePairing() },
+            "the app off and on again" to { it.marks.rulesArrived(mapOf("whatsapp" to false)); it.marks.rulesArrived(mapOf("whatsapp" to true)) },
+            "a mark ahead of the clock, after a lost date" to { it.marks.takeBack(mapOf("whatsapp" to 3_601_000L)) },
+        )
+        for ((label, change) in changes) for (ticks in 0L..1L) for (last in listOf("whatsapp", "instagram")) {
+            val rig = Rig()
+            var now = 1_000L
+            rig.queue.waitingClock = { now }
+            change(rig)
+            val before = rig.queue.readMoment("whatsapp")
+            rig.queue.readMoment(last)
+            now += ticks
+            rig.changePairing()
+            val after = rig.queue.readMoment("whatsapp")
+            assertTrue(rig.queue.enqueueDurable("whatsapp", "Peer", "before", occurrenceId = "b", readAtMs = before))
+            assertTrue(rig.queue.enqueueDurable("whatsapp", "Peer", "after", occurrenceId = "a", readAtMs = after))
+            assertEquals("$label, $ticks, $last: on the phone", listOf("after"), rig.dao.rows().map { it.text })
+            rig.queue.flush()
+            assertEquals("$label, $ticks, $last: sent", listOf("after"), rig.delivered)
+        }
+    }
+
+    @Test
+    fun `a pause alone keeps the line that is being stored`() = runBlocking {
+        val rig = Rig()
+        rig.dao.insertStarted = CompletableDeferred()
+        rig.dao.releaseInsert = CompletableDeferred()
+        val storing = async { rig.queue.enqueueDurable("whatsapp", "Peer", "before the pause", occurrenceId = "s") }
+        rig.dao.insertStarted!!.await()
+        rig.pause()
+        rig.dao.releaseInsert!!.complete(Unit)
+        assertTrue(storing.await())
+        rig.flush()
+        assertTrue(rig.posts.isEmpty())
+        rig.resume()
+        rig.flush()
+        assertEquals(listOf("before the pause"), rig.delivered)
+    }
+
+    private fun notificationLine(text: String) = SocialScanQueue.NotificationLine(
+        app = "whatsapp", appPackage = "com.whatsapp", contact = "Peer", text = text, redactedText = text,
+        atMs = 1_000L, occurrenceId = text, sourceIdentity = "notification:key",
+    )
+
     private class Rig(
         rows: List<PendingScanEntity> = emptyList(),
         pausedAtStart: Boolean = false,
@@ -486,8 +578,9 @@ class SocialScanOutageTest {
         private val rules = Mockito.mock(RuleRepository::class.java).also {
             Mockito.`when`(it.socialMonitoringEnabled(Mockito.anyString())).thenReturn(true)
         }
+        val marks = SwitchOffMarks(null) { 1_000L }
         val queue = SocialScanQueue(
-            api, settings, rules, dao, Mockito.mock(Context::class.java), consent,
+            api, settings, rules, dao, Mockito.mock(Context::class.java), consent, marks,
         ).also {
             it.retryScheduler = { retries += 1 }
             it.reconnectWatcher = { callback -> onReconnect = callback }
@@ -519,6 +612,7 @@ class SocialScanOutageTest {
         override suspend fun insertOccurrenceMarker(marker: SmsHarvestOccurrenceEntity): Long = 1L
         override suspend fun insertOnce(occurrenceId: String, scan: PendingScanEntity, committedAtMs: Long): Long? = insert(scan)
         override suspend fun pruneOccurrenceMarkers(stage: String, keep: Int, maxPrunableTs: Long) {}
+        override suspend fun scanMarksBetween(from: String, until: String): List<String> = emptyList()
         override suspend fun oldest(limit: Int): List<PendingScanEntity> = rows().sortedBy { it.createdAt }.take(limit)
         override suspend fun newestForScope(scope: String, notAfter: Long, limit: Int): List<PendingScanEntity> =
             rows().filter { it.scanScope == scope && it.createdAt <= notAfter }.sortedBy { it.createdAt }.takeLast(limit).reversed()
