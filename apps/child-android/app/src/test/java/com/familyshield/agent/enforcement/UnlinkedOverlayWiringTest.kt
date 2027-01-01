@@ -73,7 +73,7 @@ class UnlinkedOverlayWiringTest {
         val onResume = lock.substringAfter("override fun onResume()").substringBefore("override fun onUserLeaveHint()")
         assertTrue(
             "and onResume finishes when the stored mode no longer shows",
-            onResume.contains("if (decision !is LockScreenPolicy.Decision.Show) finish()"),
+            onResume.contains("if (decision !is LockScreenPolicy.Decision.Show) {") && onResume.contains("finish()"),
         )
     }
 

@@ -273,8 +273,12 @@ class LockActivity : ComponentActivity() {
         // mode the parent already cleared or a bedtime window that ended. The effective lock mode
         // (manual LockState or active scheduled bedtime) is the truth.
         val decision = LockScreenPolicy.resolve(currentEffectiveMode(), intent.getStringExtra(EXTRA_MODE))
-        if (decision !is LockScreenPolicy.Decision.Show) finish()
-        else {
+        if (decision !is LockScreenPolicy.Decision.Show) {
+            // #2610 F2 (lead 8263604985): an Unlock is waiting for the rules. With unread rules the effective mode
+            // reads none; the page stays until the wait's completion decides (bedtime redraws it, or it finishes).
+            if (com.familyshield.agent.enforcement.UnlockRulesHold.waiting()) return
+            finish()
+        } else {
             allowedAppsState.value = loadAlwaysAllowedShortcuts(decision.mode)
             // #2610 repair (Codex 8253967797 point 1): the visible reason is refreshed on resume too — a page that
             // went up as the parent's Lock while a settle held it back, or as bedtime when the lock is due again,

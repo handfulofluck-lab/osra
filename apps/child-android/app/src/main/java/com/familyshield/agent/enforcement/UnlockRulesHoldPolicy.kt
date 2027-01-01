@@ -29,6 +29,16 @@ object UnlockRulesHoldPolicy {
     /** A Lock stored again while the page was held (or a newer accepted lift) is the parent's newer word. */
     fun pageStays(manualLockStoredAgain: Boolean): Boolean = manualLockStoredAgain
 
+    /*
+     * #2610 F2 (lead 8263604985, Ahmed 8263878665): one running-clock gate says "an Unlock is waiting for the rules",
+     * from the start of the hold until its completion. While it reads true neither LockActivity.onResume (a page
+     * whose effective mode comes back none) nor the service's late-lift path closes the page — the completion alone
+     * decides. The limit is the running clock, so a wait that dies reads false at the bound by itself.
+     */
+    fun deadline(nowElapsedMs: Long): Long = nowElapsedMs + HOLD_MS
+
+    fun waiting(deadlineElapsedMs: Long, nowElapsedMs: Long): Boolean = nowElapsedMs < deadlineElapsedMs
+
     /**
      * Fixed word for the A33 log line: the rules being read and the rule mode are reported apart (Ahmed
      * 8261335485) — `unread` is the hold bound reached with no rules, `error` is a failed evaluation with the

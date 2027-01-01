@@ -80,6 +80,29 @@ class UnlockRulesHoldTest {
     }
 
     @Test
+    fun `F2 the waiting gate is bounded by the running clock, so a wait that died never keeps the page`() {
+        assertEquals(3_000L, UnlockRulesHoldPolicy.deadline(1_000L))
+        assertTrue(UnlockRulesHoldPolicy.waiting(deadlineElapsedMs = 3_000L, nowElapsedMs = 2_999L))
+        assertFalse("at the bound the gate already reads false", UnlockRulesHoldPolicy.waiting(deadlineElapsedMs = 3_000L, nowElapsedMs = 3_000L))
+        assertFalse(UnlockRulesHoldPolicy.waiting(deadlineElapsedMs = 3_000L, nowElapsedMs = 3_001L))
+        assertFalse("no wait: the gate is closed", UnlockRulesHoldPolicy.waiting(deadlineElapsedMs = 0L, nowElapsedMs = 10L))
+    }
+
+    @Test
+    fun `F2 the gate begins with the wait and only its own completion ends it`() {
+        UnlockRulesHold.end()
+        assertFalse("before any wait", UnlockRulesHold.waiting(1_000L))
+        assertEquals(3_000L, UnlockRulesHold.begin(1_000L))
+        assertTrue("from the start of the hold", UnlockRulesHold.waiting(1_000L))
+        assertTrue(UnlockRulesHold.waiting(2_999L))
+        assertFalse("the running-clock bound alone ends it (a wait that died cannot keep the page)", UnlockRulesHold.waiting(3_000L))
+        assertEquals("a second Unlock renews the same gate to its own bound", 4_000L, UnlockRulesHold.begin(2_000L))
+        assertTrue(UnlockRulesHold.waiting(3_999L))
+        UnlockRulesHold.end()
+        assertFalse("the completion ends it at once", UnlockRulesHold.waiting(2_000L))
+    }
+
+    @Test
     fun `wiring — pre-push corrections in CommandDispatcher, LockActivity and the policy`() {
         val root = listOf(File("src/main/java"), File("app/src/main/java")).first(File::exists)
         val dispatcher = root.resolve("com/familyshield/agent/commands/CommandDispatcher.kt").readText()
@@ -129,12 +152,31 @@ class UnlockRulesHoldTest {
         for (forbidden in listOf("startActivity", "EXTRA_MODE", "requestDismissKeyguard", "Intent(")) {
             assertFalse("refreshHeldPage launches nothing: no $forbidden", refreshBody.contains(forbidden))
         }
+        val resume = activity.substringAfter("override fun onResume()").substringBefore("override fun onUserLeaveHint()")
         assertTrue("onResume keeps its own check for a page that comes back (bedtime redraws, nothing holding finishes)",
-            activity.substringAfter("override fun onResume()").substringBefore("override fun onUserLeaveHint()").let {
-                it.contains("LockScreenPolicy.resolve(currentEffectiveMode(), intent.getStringExtra(EXTRA_MODE))") &&
-                    it.contains("if (decision !is LockScreenPolicy.Decision.Show) finish()") &&
-                    it.contains("if (decision.mode != shownMode) applyMode(intent)")
-            })
+            resume.contains("LockScreenPolicy.resolve(currentEffectiveMode(), intent.getStringExtra(EXTRA_MODE))") &&
+                resume.contains("if (decision !is LockScreenPolicy.Decision.Show) {") &&
+                resume.contains("finish()") &&
+                resume.contains("if (decision.mode != shownMode) applyMode(intent)"))
+        // #2610 F2 (lead 8263604985, Ahmed 8263878665): one gate says "an Unlock is waiting for the rules"; while it
+        // reads true neither onResume nor the service's late lift closes the page — the completion alone decides.
+        val service = root.resolve("com/familyshield/agent/services/AccessibilityMonitorService.kt").readText()
+        val dismissBody = service.substringAfter("private fun dismissLateLiftedLock()").substringBefore("private fun onUserPresentLockCheck()")
+        assertTrue("F2: the service's late lift asks the gate BEFORE it reads the rule mode",
+            dismissBody.contains("com.familyshield.agent.enforcement.UnlockRulesHold.waiting()") &&
+                dismissBody.indexOf("UnlockRulesHold.waiting()") in 0 until dismissBody.indexOf("ruleLockModeWithoutManual()"))
+        assertTrue("F2: onResume asks the gate BEFORE it finishes a page whose mode reads none",
+            resume.contains("com.familyshield.agent.enforcement.UnlockRulesHold.waiting()") &&
+                resume.indexOf("UnlockRulesHold.waiting()") in 0 until resume.indexOf("finish()"))
+        assertTrue("F2: the hold begins the gate from the Unlock clock",
+            held.contains("com.familyshield.agent.enforcement.UnlockRulesHold.begin(startedAtMs)"))
+        assertTrue("F2: only this wait's own completion ends the gate — after the token check, before the page act",
+            complete.indexOf("if (unlockHoldSeq.get() != token) return") in 0 until complete.indexOf("com.familyshield.agent.enforcement.UnlockRulesHold.end()") &&
+                complete.indexOf("UnlockRulesHold.end()") in 0 until complete.indexOf("LockActivity.refreshHeldPage()"))
+        assertTrue("F2: any ordinary lift ends the gate with the state",
+            clearBody.contains("com.familyshield.agent.enforcement.UnlockRulesHold.end()"))
+        assertFalse("F2: the completion's own page act does not ask the waiting gate (the completion alone decides)",
+            refreshBody.contains("UnlockRulesHold.waiting") || refreshBody.contains("UnlockRulesHold.begin") || refreshBody.contains("UnlockRulesHold.end"))
         val policy = root.resolve("com/familyshield/agent/security/EnforceabilityPolicy.kt").readText()
         assertTrue("a held unlock has its own word", policy.contains("HELD(\"held\")") && policy.contains("fun unlockHeldOutcome()"))
         val manifest = listOf(File("src/main/AndroidManifest.xml"), File("app/src/main/AndroidManifest.xml")).first(File::exists).readText()

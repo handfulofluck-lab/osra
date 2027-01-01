@@ -3470,6 +3470,9 @@ class AccessibilityMonitorService : AccessibilityService() {
      */
     private fun dismissLateLiftedLock() {
         if (LockState.mode(this) == LockActivity.MODE_LOCKED) return
+        // #2610 F2 (lead 8263604985): an Unlock is waiting for the rules — with unread rules the rule mode reads
+        // none here, and closing the page now would show the screen behind it; the wait's completion decides.
+        if (com.familyshield.agent.enforcement.UnlockRulesHold.waiting()) return
         // #1445 decides bedtime for a handled Unlock (it suppresses the matching window); after the lift the rule
         // mode comes back only when it still holds without the parent's Lock.
         val ruleLock = runCatching { ruleLockModeWithoutManual() }.getOrNull()

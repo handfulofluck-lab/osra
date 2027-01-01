@@ -601,6 +601,9 @@ class CommandDispatcher @Inject constructor(
         val token = unlockHoldSeq.incrementAndGet()
         releaseManualLockState()
         val startedAtMs = android.os.SystemClock.elapsedRealtime()
+        // #2610 F2: one place says "an Unlock is waiting for the rules" until this wait's completion (running-clock
+        // bound): onResume and the service's late-lift path do not close the page while it reads true.
+        com.familyshield.agent.enforcement.UnlockRulesHold.begin(startedAtMs)
         scope.launch {
             var rulesRead = false
             var evaluationFailed = false
@@ -637,6 +640,9 @@ class CommandDispatcher @Inject constructor(
      */
     private fun completeHeldUnlock(token: Long, rulesRead: Boolean, modeWord: String, waitMs: Long) {
         if (unlockHoldSeq.get() != token) return
+        // #2610 F2: this wait's completion ends the gate (a stale completion returned above and never touches a
+        // newer wait); the completion alone then decides on the page.
+        com.familyshield.agent.enforcement.UnlockRulesHold.end()
         if (UnlockRulesHoldPolicy.pageStays(com.familyshield.agent.enforcement.LockState.mode(context) == LockActivity.MODE_LOCKED)) return
         val acted = runCatching { LockActivity.refreshHeldPage() }.getOrDefault(false)
         if (acted) Log.i(TAG, "unlock hold rulesRead=$rulesRead ruleMode=$modeWord waitMs=$waitMs")
@@ -670,6 +676,8 @@ class CommandDispatcher @Inject constructor(
     private fun clearManualOverlay(): CommandOutcome {
         // #2610 F: any lift that clears the state supersedes a held Unlock completion (one effective completion).
         unlockHoldSeq.incrementAndGet()
+        // #2610 F2: and it ends the "waiting for the rules" gate — this lift closes the page as it always does.
+        com.familyshield.agent.enforcement.UnlockRulesHold.end()
         releaseManualLockState()
         val showing = LockActivity.isShowing
         if (showing) dismissLockPage()
