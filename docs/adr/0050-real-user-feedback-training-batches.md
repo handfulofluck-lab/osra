@@ -55,9 +55,6 @@ parent deletion, family deletion, and vault retention).
    - The in-process monthly scheduler is **default OFF** (`TRAINING_BATCH_ENABLED=true` required); AWS
      Frankfurt scheduled deployment (`scripts/run-training-batch.ts` + Frankfurt bucket upload) is owned
      by Codex.
-   - Since 1 January 2027 `scripts/check-production-taskdef.mjs` refuses `TRAINING_BATCH_ENABLED=true` for the live
-     server: the value must be `false` or left out. Switching the export on means changing that check in a reviewed
-     change of its own.
 5. **Frankfurt deployment, publication, cleanup, and free-text privacy contract.**
    - **Single run owner and serialization:** In Frankfurt (`eu-central-1`), **one dedicated scheduled ECS
      task** running `scripts/run-training-batch.ts` owns the monthly export, with `TRAINING_BATCH_ENABLED`
