@@ -13,6 +13,8 @@ object CommandCompletionStore {
     private const val KEY_LAST_TYPE = "last_type"
     private const val KEY_LAST_GENERATION = "last_generation"
     private const val KEY_LAST_ISSUED_AT_MS = "last_issued_at_ms"
+    private const val KEY_COMPLETED_IDS = "completed_ids"
+    private const val MAX_COMPLETED_IDS = 32
 
     @Synchronized
     fun execute(
@@ -29,10 +31,13 @@ object CommandCompletionStore {
         val lastType = runCatching { prefs.getString(KEY_LAST_TYPE, null) }.getOrElse { return action() }
         val lastGeneration = runCatching { prefs.getLong(KEY_LAST_GENERATION, 0L) }.getOrElse { return action() }
         val lastIssuedAtMs = runCatching { prefs.getLong(KEY_LAST_ISSUED_AT_MS, 0L) }.getOrElse { return action() }
+        val completedIds = runCatching {
+            prefs.getStringSet(KEY_COMPLETED_IDS, emptySet())?.toMutableSet() ?: mutableSetOf()
+        }.getOrElse { return action() }
         if (lastIssuedAtMs > 0L && issuedAtMs != null && issuedAtMs < lastIssuedAtMs) {
             return CommandOutcome.Refused(REASON_SUPERSEDED)
         }
-        if (!commandId.isNullOrBlank() && commandId == lastId) {
+        if (!commandId.isNullOrBlank() && commandId in completedIds) {
             if (type == lastType && generation == lastGeneration &&
                 (issuedAtMs == null || issuedAtMs == lastIssuedAtMs)
             ) {
@@ -46,10 +51,13 @@ object CommandCompletionStore {
         val nextGeneration = if (generation == Long.MAX_VALUE) Long.MAX_VALUE else generation + 1L
         val editor = prefs.edit().putLong(KEY_GENERATION, nextGeneration)
         if (!commandId.isNullOrBlank()) {
+            completedIds += commandId
+            while (completedIds.size > MAX_COMPLETED_IDS) completedIds.remove(completedIds.first())
             editor.putString(KEY_LAST_ID, commandId)
                 .putString(KEY_LAST_TYPE, type)
                 .putLong(KEY_LAST_GENERATION, nextGeneration)
                 .putLong(KEY_LAST_ISSUED_AT_MS, issuedAtMs ?: 0L)
+                .putStringSet(KEY_COMPLETED_IDS, completedIds)
         }
         runCatching { editor.commit() }
         return outcome
