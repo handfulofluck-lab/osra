@@ -179,13 +179,19 @@ export function aiModelLearningReleased(
 export const CALL_AND_TEXT_TYPES: readonly string[] = ["call", "sms"];
 
 /**
- * Whether calls and text messages may be stored for this family. The United States is out. As in [childGate], the
- * signals need not agree: a US region or a US time zone is enough. A family that cannot be read is closed. Like
- * message previews this also holds on the test server, so it can be tested there.
+ * Where the list of calls and text messages is not available. The EU and the UK stay here until the list is cleared
+ * for them in writing. "EU" covers the EEA too.
+ */
+const CALL_AND_TEXT_CLOSED: readonly string[] = ["US", "EU", "UK"] satisfies Market[];
+
+/**
+ * Whether calls and text messages may be stored for this family. As in [childGate], the signals need not agree: the
+ * region or the time zone alone closes it. A family that cannot be read is closed. Like message previews this also
+ * holds on the test server, so it can be tested there.
  */
 export function callAndTextListOpen(signals: MarketSignals | null | undefined): boolean {
   if (!signals) return false;
-  return signals.region?.trim().toUpperCase() !== "US" && zoneMarket(signals) !== "US";
+  return ![signals.region?.trim().toUpperCase(), zoneMarket(signals)].some((place) => place && CALL_AND_TEXT_CLOSED.includes(place));
 }
 
 /** Neutral codes: neither says why, because the answer also reaches the child's phone. */
