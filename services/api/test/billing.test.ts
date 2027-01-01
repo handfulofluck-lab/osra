@@ -130,7 +130,7 @@ function pushPayload(notification: unknown, messageId: string, token = "good-pus
 
 function subscriptionNotification(notificationType: number, purchaseToken = TOKEN, eventTime = "2026-11-12T09:00:00Z") {
   return {
-    packageName: "com.osratech.parent",
+    packageName: "com.osratech.osraparent",
     eventTimeMillis: String(Date.parse(eventTime)),
     subscriptionNotification: { version: "1.0", notificationType, purchaseToken, subscriptionId: PRODUCT },
   };
@@ -310,7 +310,7 @@ describe("POST /v1/billing/google/verify", () => {
     setEntitlementStore(store as unknown as EntitlementStore);
     const play = fakePlay({
       verifySubscription: vi.fn(async () => {
-        throw new PlayUnavailable("transport:ECONNRESET");
+        throw new PlayUnavailable("transport");
       }),
     });
     const app = await buildApp((a) => billingRoutes(a, deps({ play })), "/v1/billing");
@@ -541,7 +541,7 @@ describe("POST /v1/billing/google/rtdn", () => {
     // is exactly how this row passed its own mutant the first time.)
     if (productType !== null) voided.productType = productType;
     return {
-      packageName: "com.osratech.parent",
+      packageName: "com.osratech.osraparent",
       eventTimeMillis: String(Date.parse("2026-11-12T09:00:00Z")),
       voidedPurchaseNotification: voided,
     };
@@ -549,7 +549,7 @@ describe("POST /v1/billing/google/rtdn", () => {
 
   it("revokes the plan with refunded when a refund arrives, and a second delivery changes nothing (#692)", async () => {
     // ADR-0041 D3's single rule: a revocation, a refund and a chargeback all end access when we learn of it.
-    // The store has taken the money back, so there is nothing to re-verify and no Play call to spend.
+    // Play is asked once, only for which order is current (osra-security#230); its "active" does not undo the refund.
     const store = recordingStore();
     const play = fakePlay();
     await bindPurchase(store);
@@ -566,7 +566,7 @@ describe("POST /v1/billing/google/rtdn", () => {
     expect(store.revoke.mock.calls[0][0].storeRef).toBe(TOKEN);
     expect(store.revoke.mock.calls[0][0].productId).toBe(PRODUCT);
     expect(store.grant).not.toHaveBeenCalled();
-    expect(play.verifySubscription).not.toHaveBeenCalled();
+    expect(play.verifySubscription).toHaveBeenCalledTimes(1);
 
     const again = await app.inject({ method: "POST", url: "/v1/billing/google/rtdn", ...pushPayload(voidedNotification(), "msg-refund") });
     expect(again.statusCode).toBe(204);
@@ -912,7 +912,7 @@ describe("POST /v1/billing/google/rtdn", () => {
     const res = await app.inject({
       method: "POST",
       url: "/v1/billing/google/rtdn",
-      ...pushPayload({ packageName: "com.osratech.parent", testNotification: { version: "1.0" } }, "msg-test"),
+      ...pushPayload({ packageName: "com.osratech.osraparent", testNotification: { version: "1.0" } }, "msg-test"),
     });
 
     expect(res.statusCode).toBe(204);

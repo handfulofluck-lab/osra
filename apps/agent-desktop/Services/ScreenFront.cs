@@ -77,7 +77,10 @@ internal static class ScreenFront
         }
     }
 
-    /// <summary>True when the keys go to a window of this program.</summary>
+    /// <summary>One of these windows is in front, and not another window of this program.</summary>
+    public static bool IsInFront(IEnumerable<IntPtr> windows) => windows.Contains(GetForegroundWindow());
+
+    /// <summary>True when a window of this program is in front. That doesn't say that one of its parts gets the keys.</summary>
     public static bool HasTheKeys() => ProcessOf(GetForegroundWindow()) == Environment.ProcessId;
 
     public static void TakeTheKeys(IntPtr window)

@@ -135,7 +135,7 @@ class SetupPageBarsInstrumentedTest {
                 }
             }
             reach(targetContext.getString(R.string.status_paired_title))
-            checkBars("parent settings", pairing, light = true)
+            checkBars("parent settings", pairing, light = !night)
         } catch (failure: AssertionError) {
             if (failure.message?.contains("block=") == true) throw failure
             throw AssertionError("${failure.message} (${blockRecorder.describe()})", failure)

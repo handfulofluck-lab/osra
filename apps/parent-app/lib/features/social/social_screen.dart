@@ -1,6 +1,7 @@
 import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -18,7 +19,6 @@ import '../rules/app_picker.dart' show AppIconBadge;
 import '../rules/rules_behind_banner.dart';
 import '../../providers/social_provider.dart';
 import '../../providers/social_vote_provider.dart';
-import '../../core/digits.dart';
 import '../../theme/app_tokens.dart';
 import '../alerts/search_alert_words_section.dart'
     show formatSearchEngineLabel;
@@ -29,8 +29,10 @@ import '../content/snippet_vault_modal.dart';
 import '../../api/permission_errors.dart';
 import '../../widgets/error_retry_view.dart';
 import '../../widgets/fitting_text.dart';
+import '../../widgets/leave_unsaved.dart';
 import '../../widgets/unsaved_child_notice.dart';
 import 'social_app_catalog.dart';
+import 'social_draft.dart';
 import 'chat_identity_uncertainty.dart';
 import 'quoted_message_text.dart';
 import 'social_context_thread.dart';
@@ -39,62 +41,168 @@ import 'social_vote_controls.dart';
 export 'social_app_catalog.dart' show kSocialApps, SocialAppInfo;
 
 /// Standalone social-monitoring screen (route `/child/:id/social`).
-class SocialScreen extends ConsumerWidget {
+class SocialScreen extends ConsumerStatefulWidget {
   final String childId;
   final String? concernId;
   const SocialScreen({super.key, required this.childId, this.concernId});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) => Scaffold(
+  ConsumerState<SocialScreen> createState() => _SocialScreenState();
+}
+
+class _SocialScreenState extends ConsumerState<SocialScreen> {
+  SocialDraft _draft = SocialDraft();
+
+  @override
+  void didUpdateWidget(covariant SocialScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.childId == widget.childId) return;
+    _draft.dispose();
+    _draft = SocialDraft();
+  }
+
+  @override
+  void dispose() {
+    _draft.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final stored = ref.watch(rulesProvider(widget.childId)).valueOrNull;
+    return ListenableBuilder(
+      listenable: _draft,
+      builder: (context, child) => LeaveUnsavedGuard(
+        unsaved: _draft.hasUnsaved(stored),
+        onDiscard: _draft.discard,
+        child: child!,
+      ),
+      child: Scaffold(
         appBar: AppBar(title: Text(context.l10n.socialMonitoringTitle)),
-        body: SocialSectionsView(childId: childId, concernId: concernId),
-      );
+        body: SocialSectionsView(childId: widget.childId, concernId: widget.concernId, draft: _draft),
+      ),
+    );
+  }
 }
 
 /// The shared monitoring toggles, concerns vault and contact allowlist. Used by
 /// [SocialScreen] and in the child-detail Social tab.
-class SocialSectionsView extends ConsumerWidget {
+class SocialSectionsView extends ConsumerStatefulWidget {
   final String childId;
   final String? concernId;
-  const SocialSectionsView({super.key, required this.childId, this.concernId});
+
+  /// Held by the page, which asks before it closes with unsaved choices (#2550).
+  final SocialDraft draft;
+  const SocialSectionsView({super.key, required this.childId, this.concernId, required this.draft});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) => RefreshIndicator(
-        onRefresh: () async {
-          try {
-            final concerns = socialEventsProvider(childId);
-            ref.invalidate(concerns);
-            await ref.read(concerns.future);
-          } catch (_) {
-            // ConcernsSection renders the provider's error and retry action.
-          }
-        },
-        child: _sections(),
-      );
+  ConsumerState<SocialSectionsView> createState() => _SocialSectionsViewState();
+}
+
+class _SocialSectionsViewState extends ConsumerState<SocialSectionsView> {
+  final ScrollController _scrollController = ScrollController();
+  final Map<String, GlobalKey> _concernAnchorKeys = {};
+
+  GlobalKey _concernAnchorKey(String eventId) =>
+      _concernAnchorKeys.putIfAbsent(eventId, GlobalKey.new);
+
+  @override
+  void dispose() {
+    _scrollController.dispose();
+    super.dispose();
+  }
+
+  void _keepVisibleConcern(
+    AsyncValue<List<SocialConcernEvent>>? previous,
+    AsyncValue<List<SocialConcernEvent>> next,
+  ) {
+    if (next is! AsyncData<List<SocialConcernEvent>>) return;
+    final oldItems = previous?.valueOrNull;
+    if (oldItems == null || !_scrollController.hasClients) return;
+    final position = _scrollController.position;
+    GlobalKey? anchorKey;
+    double? anchorRevealOffset;
+    for (final event in oldItems) {
+      final key = _concernAnchorKeys[event.id];
+      final render = key?.currentContext?.findRenderObject();
+      if (render == null) continue;
+      final revealOffset =
+          RenderAbstractViewport.of(render).getOffsetToReveal(render, 0).offset;
+      if (revealOffset <= position.pixels) {
+        anchorKey = key;
+        anchorRevealOffset = revealOffset;
+      } else {
+        break;
+      }
+    }
+    final key = anchorKey;
+    final oldRevealOffset = anchorRevealOffset;
+    if (key == null || oldRevealOffset == null) return;
+    final offsetFromAnchor = position.pixels - oldRevealOffset;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || !_scrollController.hasClients) return;
+      final render = key.currentContext?.findRenderObject();
+      if (render == null) return;
+      final newRevealOffset =
+          RenderAbstractViewport.of(render).getOffsetToReveal(render, 0).offset;
+      final offset = newRevealOffset + offsetFromAnchor;
+      final currentPosition = _scrollController.position;
+      final correction = offset - currentPosition.pixels;
+      if (correction.abs() > 0.5) {
+        if (currentPosition.isScrollingNotifier.value) {
+          currentPosition.correctBy(correction);
+          currentPosition.notifyListeners();
+        } else {
+          currentPosition.jumpTo(offset);
+        }
+      }
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    ref.listen(socialEventsProvider(widget.childId), _keepVisibleConcern);
+    return RefreshIndicator(
+      onRefresh: () async {
+        try {
+          final concerns = socialEventsProvider(widget.childId);
+          ref.invalidate(concerns);
+          await ref.read(concerns.future);
+        } catch (_) {
+          // ConcernsSection renders the provider's error and retry action.
+        }
+      },
+      child: _sections(),
+    );
+  }
 
   Widget _sections() => Column(
         children: [
           // Issue #475 follow-up: these four sections write rules (monitoring toggles, contact
           // allowlist), so the line lives with them rather than with the wrapper — the child-detail
           // Social tab renders this view directly and would otherwise show nothing (Claude, #522).
-          RulesBehindBanner(childId: childId),
+          RulesBehindBanner(childId: widget.childId),
           Expanded(
             child: ListView(
               key: const ValueKey('socialSectionsList'),
+              controller: _scrollController,
               physics: const AlwaysScrollableScrollPhysics(),
               padding: const EdgeInsets.all(AppSpace.lg),
               children: [
-                if (concernId != null) ...[
-                  ConcernsSection(childId: childId, concernId: concernId),
+                if (widget.concernId != null) ...[
+                  ConcernsSection(childId: widget.childId, concernId: widget.concernId),
                   const SizedBox(height: AppSpace.xl),
                 ],
-                MonitoringTogglesSection(childId: childId),
-                if (concernId == null) ...[
+                MonitoringTogglesSection(childId: widget.childId, draft: widget.draft),
+                if (widget.concernId == null) ...[
                   const SizedBox(height: AppSpace.xl),
-                  ConcernsSection(childId: childId),
+                  ConcernsSection(
+                    childId: widget.childId,
+                    anchorKeyBuilder: _concernAnchorKey,
+                  ),
                 ],
                 const SizedBox(height: AppSpace.xl),
-                AllowlistSection(childId: childId),
+                AllowlistSection(childId: widget.childId, draft: widget.draft),
               ],
             ),
           ),
@@ -201,12 +309,70 @@ const bool kEnableUxP17Social = bool.fromEnvironment(
 
 final p17SocialEnabledProvider = Provider<bool>((ref) => kEnableUxP17Social);
 
+/// The page's [SocialDraft] in a section, or the section's own one when it stands alone.
+///
+/// Kept alive in the lazy list while it saves and while its notice is shown: a section that is scrolled away then
+/// still has to say how the save ended, and its notice would go with it.
+mixin _SocialDraftSection<T extends ConsumerStatefulWidget>
+    on ConsumerState<T>, AutomaticKeepAliveClientMixin<T>, ChildVisitGuard<T> {
+  SocialDraft? get pageDraft;
+  SocialDraft? _own;
+  late SocialDraft draft;
+
+  @override
+  bool get wantKeepAlive => draft.savingMonitoring || draft.savingTrusted || hasVisitNotice;
+
+  @override
+  void visitNoticeClosed() => updateKeepAlive();
+
+  @override
+  void initState() {
+    // Before the keep-alive mixin's own turn, which asks the draft.
+    _take();
+    super.initState();
+  }
+
+  void _take() {
+    draft = pageDraft ?? (_own = SocialDraft());
+    draft.addListener(_changed);
+  }
+
+  /// Takes the draft of the child or page that is shown now.
+  void renewDraft() {
+    draft.removeListener(_changed);
+    _own?.dispose();
+    _own = null;
+    _take();
+  }
+
+  void _changed() {
+    if (!mounted) return;
+    updateKeepAlive();
+    setState(() {});
+  }
+
+  /// The rules as the server has them after a save: its answer, or a new read when the answer does not say.
+  Future<RuleSet> storedAfter(Dio api, String childId, Response<dynamic> answer, String field) async {
+    var data = answer.data;
+    if (data is! Map || data[field] == null) data = (await api.get('/v1/rules/$childId')).data;
+    return RuleSet.fromJson(Map<String, dynamic>.from(data as Map));
+  }
+
+  @override
+  void dispose() {
+    draft.removeListener(_changed);
+    _own?.dispose();
+    super.dispose();
+  }
+}
+
 /// Section (a): per-app monitoring rows, initialized from
 /// RuleSet.socialMonitoring (absent = ON); Save PUTs the full ruleset with
 /// the merged socialMonitoring map.
 class MonitoringTogglesSection extends ConsumerStatefulWidget {
   final String childId;
-  const MonitoringTogglesSection({super.key, required this.childId});
+  final SocialDraft? draft;
+  const MonitoringTogglesSection({super.key, required this.childId, this.draft});
 
   @override
   ConsumerState<MonitoringTogglesSection> createState() =>
@@ -214,22 +380,20 @@ class MonitoringTogglesSection extends ConsumerStatefulWidget {
 }
 
 class _MonitoringTogglesSectionState
-    extends ConsumerState<MonitoringTogglesSection> with ChildVisitGuard {
+    extends ConsumerState<MonitoringTogglesSection>
+    with AutomaticKeepAliveClientMixin, ChildVisitGuard, _SocialDraftSection {
   static const _bannerDismissedKey = 'social_new_apps_banner_dismissed_v1';
 
-  /// Keys deliberately edited by this guardian since the last successful save (#1856 / osra-security#157).
-  /// Never pre-populated on load so a provider refresh or another guardian's opt-out is never overwritten
-  /// by a stale copy when saving a different toggle.
-  final Map<String, bool> _edits = <String, bool>{};
-  bool _saving = false;
+  @override
+  SocialDraft? get pageDraft => widget.draft;
+  bool get _saving => draft.savingMonitoring;
   bool _showNewAppsBanner = false;
 
   @override
   void didUpdateWidget(covariant MonitoringTogglesSection oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.childId == widget.childId) return;
-    _edits.clear();
-    _saving = false;
+    if (oldWidget.childId == widget.childId && oldWidget.draft == widget.draft) return;
+    renewDraft();
     beginChildVisit();
   }
 
@@ -258,41 +422,18 @@ class _MonitoringTogglesSectionState
     await prefs.setBool(_bannerDismissedKey, true);
   }
 
-  bool _appValue(RuleSet ruleSet, String appKey) =>
-      _edits[appKey] ?? socialMonitoringEnabled(ruleSet.socialMonitoring, appKey);
-
-  Widget _inAppSearchTile(RuleSet ruleSet) {
-    final l10n = context.l10n;
-    final theme = Theme.of(context);
-    final title = Text(l10n.socialInAppSearchTitle);
-    final description = Text(
-      l10n.socialInAppSearchDesc,
-      style: theme.textTheme.bodySmall?.copyWith(color: context.tokens.onSurfaceVariant),
-    );
-    // Beside the switch a long word such as the Turkish "uygulamalardaki" would break at large text.
-    final large = isLargeText(context);
-    final tile = SwitchListTile.adaptive(
-      key: const ValueKey('socialInAppSearchSwitch'),
-      contentPadding: EdgeInsets.zero,
-      title: large ? description : title,
-      subtitle: large ? null : description,
-      value: _inAppSearchValue(ruleSet),
-      onChanged: _saving ? null : (v) => setState(() => _edits[kInAppSearchKey] = v),
-    );
-    if (!large) return tile;
-    return MergeSemantics(
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          DefaultTextStyle.merge(style: theme.textTheme.bodyLarge, child: title),
-          tile,
-        ],
-      ),
-    );
-  }
-
-  bool _inAppSearchValue(RuleSet ruleSet) =>
-      _edits[kInAppSearchKey] ?? inAppSearchEnabled(ruleSet.socialMonitoring);
+  Widget _inAppSearchTile(RuleSet ruleSet) => FittingSwitchTile(
+        switchKey: const ValueKey('socialInAppSearchSwitch'),
+        adaptive: true,
+        contentPadding: EdgeInsets.zero,
+        title: context.l10n.socialInAppSearchTitle,
+        subtitle: Text(
+          context.l10n.socialInAppSearchDesc,
+          style: Theme.of(context).textTheme.bodySmall?.copyWith(color: context.tokens.onSurfaceVariant),
+        ),
+        value: draft.appValue(ruleSet, kInAppSearchKey),
+        onChanged: _saving ? null : (v) => draft.chooseApp(kInAppSearchKey, v),
+      );
 
   Future<RuleSet> _fetchLatestRuleSet(String childId) async {
     final res = await ref.read(apiClientProvider).raw.get('/v1/rules/$childId');
@@ -308,9 +449,14 @@ class _MonitoringTogglesSectionState
     final visit = visitFor(childId);
     final refreshSavedRules = savedRulesRefresher(visit);
     final unsaved = UnsavedChildNotice.of(context, childId: childId, page: 'social');
-    final edits = Map<String, bool>.from(_edits);
-    setState(() => _saving = true);
+    final api = ref.read(apiClientProvider).raw;
+    final draft = this.draft;
+    final edits = draft.monitoringChanges(ref.read(rulesProvider(childId)).valueOrNull);
+    if (edits.isEmpty) return;
+    var saved = false;
+    draft.sendMonitoring(edits);
     try {
+      late final Response<dynamic> answer;
       for (var attempt = 0; attempt < 2; attempt++) {
         // Re-read the latest ruleset before writing so another guardian's opt-out is preserved
         // when this screen only edited a different key (#1856 / osra-security#157).
@@ -336,7 +482,7 @@ class _MonitoringTogglesSectionState
           body['socialMonitoringSelection'] = true;
         }
         try {
-          await ref.read(apiClientProvider).raw.put('/v1/rules/$childId', data: body);
+          answer = await api.put('/v1/rules/$childId', data: body);
           break;
         } on DioException catch (e) {
           if (e.response?.statusCode == 409 && attempt == 0) {
@@ -347,10 +493,16 @@ class _MonitoringTogglesSectionState
         }
       }
       refreshSavedRules();
-      if (!isCurrentVisit(visit)) return;
-      for (final entry in edits.entries) {
-        if (_edits[entry.key] == entry.value) _edits.remove(entry.key);
+      final stored = await storedAfter(api, childId, answer, 'socialMonitoring');
+      saved = SocialDraft.monitoringHolds(stored, edits);
+      if (!isCurrentVisit(visit)) return saved ? null : unsaved.show();
+      if (!saved) {
+        // #2550: the server took the request but holds another value, so nothing may say "saved".
+        showVisitNotice(showErrorSnackBar(context, l10n.saveFailedServer, onRetry: () => _retrySave(visit)));
+        return;
       }
+      await _reloaded(childId);
+      if (!isCurrentVisit(visit)) return;
       showVisitNotice(ScaffoldMessenger.of(context)
           .showSnackBar(SnackBar(content: Text(l10n.monitoringSaved))));
     } on DioException catch (e) {
@@ -361,16 +513,23 @@ class _MonitoringTogglesSectionState
         onRetry: () => _retrySave(visit),
       ));
     } finally {
-      if (isCurrentVisit(visit)) {
-        setState(() => _saving = false);
-      }
+      draft.endMonitoring(saved: saved);
+    }
+  }
+
+  /// Waits for the refreshed rules, so that a saved switch does not show its old value for a moment.
+  Future<void> _reloaded(String childId) async {
+    try {
+      await ref.read(rulesProvider(childId).future);
+    } catch (_) {
+      // The save went through; the section shows its own load error.
     }
   }
 
   /// The shape this section shipped with, kept as the switch-off fallback (`OSRA_UX_P17=false`).
   Widget _legacyAppTile(RuleSet ruleSet, SocialAppInfo app, InstalledApp? installed) {
     final l10n = context.l10n;
-    final value = _appValue(ruleSet, app.appKey);
+    final value = draft.appValue(ruleSet, app.appKey);
     return SwitchListTile(
       key: ValueKey('socialAppRow-${app.appKey}'),
       dense: true,
@@ -386,7 +545,7 @@ class _MonitoringTogglesSectionState
           ? Icon(socialAppIcon(app.appKey))
           : AppIconBadge(app: installed, size: 32),
       value: value,
-      onChanged: _saving ? null : (v) => setState(() => _edits[app.appKey] = v),
+      onChanged: _saving ? null : (v) => draft.chooseApp(app.appKey, v),
     );
   }
 
@@ -396,7 +555,7 @@ class _MonitoringTogglesSectionState
   /// reported. Tapping the row opens the two choices instead (on / off).
   Widget _appTile(RuleSet ruleSet, SocialAppInfo app, InstalledApp? installed, {required String? scanState}) {
     final l10n = context.l10n;
-    final value = _appValue(ruleSet, app.appKey);
+    final value = draft.appValue(ruleSet, app.appKey);
     final state = value
         ? switch (scanState) {
             // Ahmed's point 1 (14:16) and Claude's ruling at 14:18: a phone that reports `ready` said so, and
@@ -439,14 +598,14 @@ class _MonitoringTogglesSectionState
       context: context,
       showDragHandle: true,
       builder: (ctx) {
-        final value = _appValue(ruleSet, app.appKey);
+        final value = draft.appValue(ruleSet, app.appKey);
         Widget choice(String key, String label, bool selected, bool on) => ListTile(
               key: ValueKey(key),
               title: Text(label),
               trailing: selected ? const Icon(Icons.check) : null,
               onTap: () {
                 Navigator.of(ctx).pop();
-                setState(() => _edits[app.appKey] = on);
+                draft.chooseApp(app.appKey, on);
               },
             );
         return SafeArea(
@@ -561,7 +720,8 @@ class _MonitoringTogglesSectionState
           alignment: AlignmentDirectional.centerEnd,
           child: FilledButton(
             key: const ValueKey('socialSaveMonitoring'),
-            onPressed: _saving || iphoneOnly ? null : _save,
+            // #2550: only when there is something to save.
+            onPressed: _saving || iphoneOnly || draft.monitoringChanges(ruleSet).isEmpty ? null : _save,
             child: Text(_saving ? l10n.saving : l10n.saveMonitoring),
           ),
         ),
@@ -571,6 +731,7 @@ class _MonitoringTogglesSectionState
 
   @override
   Widget build(BuildContext context) {
+    super.build(context);
     final l10n = context.l10n;
     final rules = ref.watch(rulesProvider(widget.childId));
     final inventory = ref.watch(installedAppsProvider(widget.childId));
@@ -604,6 +765,9 @@ class _MonitoringTogglesSectionState
             onRetry: () => ref.invalidate(rulesProvider(widget.childId)),
           ),
           data: (ruleSet) => inventory.when(
+            // Every save refreshes the family, and the list of apps with it. A spinner in its place made the page jump,
+            // took this section off the screen and "Monitoring saved" with it (#2550).
+            skipLoadingOnReload: true,
             loading: () => const Padding(
                 padding: EdgeInsets.all(AppSpace.lg),
                 child: Center(child: CircularProgressIndicator())),
@@ -626,7 +790,23 @@ class _MonitoringTogglesSectionState
 class ConcernsSection extends ConsumerWidget {
   final String childId;
   final String? concernId;
-  const ConcernsSection({super.key, required this.childId, this.concernId});
+  final Key Function(String eventId)? anchorKeyBuilder;
+  const ConcernsSection({
+    super.key,
+    required this.childId,
+    this.concernId,
+    this.anchorKeyBuilder,
+  });
+
+  Widget _card(SocialConcernEvent event, {bool initiallyExpanded = false}) {
+    final card = _ConcernCard(
+      key: ValueKey(event.id),
+      event: event,
+      initiallyExpanded: initiallyExpanded,
+    );
+    final anchorKey = anchorKeyBuilder?.call(event.id);
+    return anchorKey == null ? card : KeyedSubtree(key: anchorKey, child: card);
+  }
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -668,11 +848,7 @@ class ConcernsSection extends ConsumerWidget {
                   child: Text(l10n.socialAlertPreviewExpiredTitle),
                 );
               }
-              return _ConcernCard(
-                key: ValueKey(event.id),
-                event: event,
-                initiallyExpanded: true,
-              );
+              return _card(event, initiallyExpanded: true);
             },
           ),
         events.when(
@@ -703,8 +879,7 @@ class ConcernsSection extends ConsumerWidget {
                     child: Center(child: Text(l10n.noConcernsDetected)),
                   )
                 else
-                  for (final e in concerns)
-                    _ConcernCard(key: ValueKey(e.id), event: e),
+                  for (final e in concerns) _card(e),
                 if (searches.isNotEmpty)
                   SearchActivityGroup(searches: searches.take(5).toList()),
               ],
@@ -973,17 +1148,24 @@ class _ConcernCardState extends ConsumerState<_ConcernCard> {
                     timestamp: e.createdAt,
                     eventId: e.id,
                     flaggedDirection: e.flaggedDirection,
+                    senderIsService: e.senderIsService,
                     contextBefore: e.contextBefore,
                     contextAfter: e.contextAfter,
                   ),
                 ),
               ),
             ),
-            // Feature #16: same coaching card as alert details,
-            // keyed off the AI concern types.
-            CoachCardSection(
-                card: coachCardFor(
-                    'social_concern', e.concernTypes, e.flaggedDirection)),
+            // Feature #16 / #1575: same coaching card as alert details,
+            // keyed off the AI concern types and service-sender flag.
+            if (coachCardForSender(
+                  'social_concern',
+                  concernTypes: e.concernTypes,
+                  flaggedDirection: e.flaggedDirection,
+                  senderIsService: e.senderIsService,
+                  severity: e.severity,
+                )
+                case final card?)
+              CoachCardSection(card: card),
           ],
         );
       }),
@@ -1104,51 +1286,25 @@ class CallsSmsSection extends ConsumerWidget {
 /// normalized to digits before saving via narrow PATCH rules contactAllowlist.
 class AllowlistSection extends ConsumerStatefulWidget {
   final String childId;
-  const AllowlistSection({super.key, required this.childId});
+  final SocialDraft? draft;
+  const AllowlistSection({super.key, required this.childId, this.draft});
 
   @override
   ConsumerState<AllowlistSection> createState() => _AllowlistSectionState();
 }
 
 class _AllowlistSectionState extends ConsumerState<AllowlistSection>
-    with ChildVisitGuard {
-  final _input = TextEditingController();
-
-  /// What this guardian changed since the last save: true = added, false = removed. The list on screen is always
-  /// the stored one with these applied, so another guardian's saved change is never hidden or undone by a copy
-  /// this screen kept.
-  final Map<String, bool> _edits = <String, bool>{};
-  bool _saving = false;
+    with AutomaticKeepAliveClientMixin, ChildVisitGuard, _SocialDraftSection {
+  @override
+  SocialDraft? get pageDraft => widget.draft;
+  bool get _saving => draft.savingTrusted;
 
   @override
   void didUpdateWidget(covariant AllowlistSection oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.childId == widget.childId) return;
-    _edits.clear();
-    _input.clear();
-    _saving = false;
+    if (oldWidget.childId == widget.childId && oldWidget.draft == widget.draft) return;
+    renewDraft();
     beginChildVisit();
-  }
-
-  static List<String> _withEdits(RuleSet ruleSet, Map<String, bool> edits) => [
-        for (final n in ruleSet.contactAllowlist)
-          if (edits[n] != false) n,
-        for (final e in edits.entries)
-          if (e.value && !ruleSet.contactAllowlist.contains(e.key)) e.key,
-      ];
-
-  /// Normalise the digit forms first, then keep digits only — '+1 (555) 123-4567' and the same
-  /// number typed with Arabic digits both become '15551234567' (#771).
-  static String normalizePhone(String raw) =>
-      normalizeDigits(raw).replaceAll(RegExp(r'\D'), '');
-
-  void _add() {
-    final digits = normalizePhone(_input.text);
-    if (digits.isEmpty) return;
-    setState(() {
-      _edits[digits] = true;
-      _input.clear();
-    });
   }
 
   void _retrySave(ChildVisit visit) {
@@ -1169,17 +1325,24 @@ class _AllowlistSectionState extends ConsumerState<AllowlistSection>
     final visit = visitFor(childId);
     final refreshSavedRules = savedRulesRefresher(visit);
     final unsaved = UnsavedChildNotice.of(context, childId: childId, page: 'social');
-    final edits = Map<String, bool>.of(_edits);
-    setState(() => _saving = true);
+    final api = ref.read(apiClientProvider).raw;
+    final draft = this.draft;
+    // A number that is still in the field is saved too, not dropped behind an "Allowlist saved" (#2550).
+    draft.addNumber();
+    final edits = draft.trustedChanges(base);
+    if (edits.isEmpty) return;
+    var saved = false;
+    draft.sendTrusted(edits);
     try {
+      late final Response<dynamic> answer;
       for (var attempt = 0;; attempt++) {
         // The server replaces the whole list, so the save names the version of the rules the list was built on.
         final version = socialMonitoringSelectionVersion(base);
         try {
           // Narrow PATCH of contactAllowlist only (#1856 / osra-security#157): never send a stale
           // full-ruleset snapshot that could overwrite another guardian's socialMonitoring or opt-out.
-          await ref.read(apiClientProvider).raw.patch('/v1/rules/$childId', data: {
-            'contactAllowlist': _withEdits(base, edits),
+          answer = await api.patch('/v1/rules/$childId', data: {
+            'contactAllowlist': draft.trustedList(base, edits),
             if (version != null) 'expectedRulesVersion': version,
           });
           break;
@@ -1203,14 +1366,19 @@ class _AllowlistSectionState extends ConsumerState<AllowlistSection>
         }
       }
       refreshSavedRules();
-      if (!isCurrentVisit(visit)) return;
+      final stored = await storedAfter(api, childId, answer, 'contactAllowlist');
+      saved = SocialDraft.trustedHolds(stored, edits);
+      if (!isCurrentVisit(visit)) return saved ? null : unsaved.show();
+      if (!saved) {
+        showVisitNotice(showErrorSnackBar(context, l10n.saveFailedServer, onRetry: () => _retrySave(visit)));
+        return;
+      }
       try {
         await ref.read(rulesProvider(childId).future);
       } catch (_) {
         // The save went through; the section shows its own load error.
       }
       if (!isCurrentVisit(visit)) return;
-      setState(() => _edits.removeWhere((n, added) => edits[n] == added));
       showVisitNotice(ScaffoldMessenger.of(context)
           .showSnackBar(SnackBar(content: Text(l10n.allowlistSaved))));
     } on DioException catch (e) {
@@ -1221,18 +1389,13 @@ class _AllowlistSectionState extends ConsumerState<AllowlistSection>
         onRetry: () => _retrySave(visit),
       ));
     } finally {
-      if (isCurrentVisit(visit)) setState(() => _saving = false);
+      draft.endTrusted(saved: saved);
     }
   }
 
   @override
-  void dispose() {
-    _input.dispose();
-    super.dispose();
-  }
-
-  @override
   Widget build(BuildContext context) {
+    super.build(context);
     final l10n = context.l10n;
     final rules = ref.watch(rulesProvider(widget.childId));
     return Column(
@@ -1253,7 +1416,7 @@ class _AllowlistSectionState extends ConsumerState<AllowlistSection>
             onRetry: () => ref.invalidate(rulesProvider(widget.childId)),
           ),
           data: (ruleSet) {
-            final items = _withEdits(ruleSet, _edits);
+            final items = draft.trustedList(ruleSet);
             return Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
@@ -1266,7 +1429,7 @@ class _AllowlistSectionState extends ConsumerState<AllowlistSection>
                         InputChip(
                           visualDensity: VisualDensity.compact,
                           label: Text(n),
-                          onDeleted: () => setState(() => _edits[n] = false),
+                          onDeleted: () => draft.chooseTrusted(n, false),
                         ),
                     ],
                   ),
@@ -1275,7 +1438,7 @@ class _AllowlistSectionState extends ConsumerState<AllowlistSection>
                   label: l10n.phoneNumberLabel,
                   iconsInField: 1,
                   builder: (context, label) => TextField(
-                    controller: _input,
+                    controller: draft.number,
                     keyboardType: TextInputType.phone,
                     decoration: InputDecoration(
                       labelText: label,
@@ -1284,16 +1447,17 @@ class _AllowlistSectionState extends ConsumerState<AllowlistSection>
                       suffixIcon: IconButton(
                           icon: const Icon(Icons.add),
                           tooltip: l10n.add,
-                          onPressed: _add),
+                          onPressed: draft.addNumber),
                     ),
-                    onSubmitted: (_) => _add(),
+                    onSubmitted: (_) => draft.addNumber(),
                   ),
                 ),
                 const SizedBox(height: AppSpace.sm),
                 Align(
                   alignment: AlignmentDirectional.centerEnd,
                   child: FilledButton(
-                    onPressed: _saving ? null : _save,
+                    key: const ValueKey('socialSaveAllowlist'),
+                    onPressed: _saving || draft.trustedChanges(ruleSet).isEmpty ? null : _save,
                     child: Text(_saving ? l10n.saving : l10n.saveAllowlist),
                   ),
                 ),

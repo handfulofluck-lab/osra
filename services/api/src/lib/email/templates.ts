@@ -150,6 +150,10 @@ interface EmailCatalog {
   familyWaitPushOwnerOnly: string;
   familyWaitPushDone: string;
   familyWaitSms: string;
+  familyWaitLostBody: string;
+  familyWaitLostReminderBody: string;
+  familyWaitLostSms: string;
+  familyWaitStoppedUsedBody: string;
   sosSubjectNamed: string;
   sosSubjectGeneric: string;
   sosTitleNamed: string;
@@ -185,6 +189,18 @@ interface EmailCatalog {
   childDeletedSubject: string;
   childDeletedTitle: string;
   childDeletedBody: string;
+  servicePauseSubject: string;
+  servicePauseTitle: string;
+  servicePauseBodyPayment: string;
+  servicePauseBodyStorePaused: string;
+  servicePauseOwnerPayment: string;
+  servicePauseOwnerStorePaused: string;
+  servicePauseCoParentPayment: string;
+  servicePauseCoParentStorePaused: string;
+  servicePauseOffline: string;
+  servicePauseSos: string;
+  servicePauseCtaPayment: string;
+  servicePauseCtaStorePaused: string;
   protectionEndedTitle: string;
   protectionEndedBody: string;
   timeZoneEndedBody: string;
@@ -314,6 +330,12 @@ function interpolatePart(template: string, vars: Record<string, TextPart>): { te
     }
   }
   return { text, html };
+}
+
+/** `interpolatePart` for a sentence of ours with `**one important part**`. */
+function strongPart(template: string, vars: Record<string, TextPart>): { text: string; html: string } {
+  const parts = template.split("**").map((piece) => interpolatePart(piece, vars));
+  return { text: parts.map((p) => p.text).join(""), html: parts.map((p, i) => (i % 2 === 1 ? `<strong>${p.html}</strong>` : p.html)).join("") };
 }
 
 function resolveLanguages(locale: Locale): EmailLanguage[] {
@@ -732,15 +754,16 @@ export function familyDeletedEmail(
  * FamilyWaitEnd), the owner cancelled it or the cancel link was used ("cancelled"), or another parent cancelled it in the
  * app ("cancelled_by_other"), or support did it.
  */
-export type FamilyWaitStage = "waiting" | "last" | "ended" | "ended_changed" | "ended_family" | "cancelled" | "cancelled_by_other" | "cancelled_by_support";
+export type FamilyWaitStage = "waiting" | "last" | "ended" | "ended_changed" | "ended_family" | "ended_used" | "cancelled" | "cancelled_by_other" | "cancelled_by_support";
 
 /**
  * #2400: the family will be deleted at `deleteAt`, or not any more. `cancelLink` is only for the owner. The other
  * parents (`cancelLink` null) cancel in the app, or write to support when `ownerOnly`.
+ * `lost`: the owner asked without the authenticator of the account, and every email says so.
  */
 export function familyWaitEmail(
   to: string,
-  opts: { stage: FamilyWaitStage; deleteAt: Date; timeZone?: string | null; cancelLink: string | null; ownerOnly?: boolean; supportEmail: string },
+  opts: { stage: FamilyWaitStage; deleteAt: Date; timeZone?: string | null; cancelLink: string | null; ownerOnly?: boolean; supportEmail: string; lost?: "first" | "reminder" },
   locale: Locale = "both",
 ): EmailMessage {
   const over = opts.stage !== "waiting" && opts.stage !== "last";
@@ -748,12 +771,14 @@ export function familyWaitEmail(
     const c = catalogFor(lang);
     if (opts.cancelLink === null && opts.stage.startsWith("ended")) return [c.familyWaitStoppedTitle, c.familyWaitStoppedMemberBody];
     if (opts.cancelLink === null) return over ? [c.familyWaitMemberStoppedTitle, c.familyWaitMemberStoppedBody] : [c.familyWaitMemberTitle, opts.ownerOnly ? c.familyWaitMemberOwnerOnlyBody : c.familyWaitMemberBody];
+    const lost = opts.lost && (opts.lost === "first" ? c.familyWaitLostBody : c.familyWaitLostReminderBody);
     return ({
-      waiting: [c.familyWaitTitle, c.familyWaitBody],
-      last: [c.familyWaitLastTitle, c.familyWaitLastBody],
+      waiting: [c.familyWaitTitle, lost ?? c.familyWaitBody],
+      last: [c.familyWaitLastTitle, lost ?? c.familyWaitLastBody],
       ended: [c.familyWaitStoppedTitle, c.familyWaitStoppedBody],
       ended_changed: [c.familyWaitStoppedTitle, c.familyWaitStoppedChangedBody],
       ended_family: [c.familyWaitStoppedTitle, c.familyWaitStoppedFamilyBody],
+      ended_used: [c.familyWaitStoppedTitle, c.familyWaitStoppedUsedBody],
       cancelled: [c.familyWaitCancelledTitle, c.familyWaitCancelledBody],
       cancelled_by_other: [c.familyWaitCancelledTitle, c.familyWaitCancelledOtherBody],
       cancelled_by_support: [c.familyWaitCancelledTitle, c.familyWaitCancelledSupportBody],
@@ -762,7 +787,7 @@ export function familyWaitEmail(
   const titleFor = (lang: EmailLanguage) => interpolateText(words(lang)[0], { date: dateInZone(lang, opts.deleteAt, opts.timeZone) });
   const { html, text } = shell((lang) => ({
     title: titleFor(lang),
-    body: [interpolatePart(words(lang)[1], { when: timeWithZone(lang, opts.deleteAt, opts.timeZone), support: ltrIsolatedPart(opts.supportEmail) })],
+    body: [strongPart(words(lang)[1], { when: timeWithZone(lang, opts.deleteAt, opts.timeZone), support: ltrIsolatedPart(opts.supportEmail) })],
     ...(over || opts.cancelLink === null ? {} : { cta: { label: catalogFor(lang).familyWaitCancelCta, href: opts.cancelLink } }),
   }), locale);
   return { to, subject: combineSubjects(locale, titleFor), html, text };
@@ -771,11 +796,11 @@ export function familyWaitEmail(
 export const FAMILY_WAIT_PUSHES = ["soon", "soon_owner_only", "done"] as const;
 export type FamilyWaitPushAbout = (typeof FAMILY_WAIT_PUSHES)[number];
 
-/** Fixed text for a push, or for the one text message at the start ("sms"). */
-export function familyWaitShortText(about: FamilyWaitPushAbout | "sms", locale: Locale = "both"): string {
+/** Fixed text for a push or a text message. */
+export function familyWaitShortText(about: FamilyWaitPushAbout | "sms" | "sms_lost", locale: Locale = "both"): string {
   return resolveLanguages(locale).map((lang) => {
     const c = catalogFor(lang);
-    return { soon: c.familyWaitPush, soon_owner_only: c.familyWaitPushOwnerOnly, done: c.familyWaitPushDone, sms: c.familyWaitSms }[about];
+    return { soon: c.familyWaitPush, soon_owner_only: c.familyWaitPushOwnerOnly, done: c.familyWaitPushDone, sms: c.familyWaitSms, sms_lost: c.familyWaitLostSms }[about];
   }).join("\n");
 }
 
@@ -1219,6 +1244,55 @@ export function childDeletedEmail(
     return interpolateText(c.childDeletedSubject, { child });
   });
   return { to, subject, html, text };
+}
+
+/** Where each store lets its customer change the payment or the subscription. */
+const STORE_SUBSCRIPTIONS = {
+  google_play: { name: "Google Play", href: "https://play.google.com/store/account/subscriptions" },
+  app_store: { name: "App Store", href: "https://apps.apple.com/account/subscriptions" },
+} as const;
+
+/**
+ * #2024: protection pauses at a known time because a payment failed. Every parent gets the facts, and only the owner,
+ * who pays, gets the way to the store.
+ */
+export function pauseWarningEmail(
+  to: string,
+  opts: {
+    pausesAt: Date;
+    timeZone: string;
+    store: keyof typeof STORE_SUBSCRIPTIONS;
+    /** The parent paused the subscription in the store, so no payment failed. */
+    pausedInStore: boolean;
+    owner: boolean;
+    offline: { name: string; since: Date }[];
+    withSos: string[];
+  },
+  locale: Locale = "both",
+): EmailMessage {
+  const store = STORE_SUBSCRIPTIONS[opts.store];
+  const { html, text } = shell((lang) => {
+    const c = catalogFor(lang);
+    const zone = interpolateText(c.sosZoneSuffix, { timeZone: opts.timeZone });
+    const at = (time: Date) => `${formatSosTimestamp(lang, time, opts.timeZone)}${zone}`;
+    const storeName: TextPart = isRtlEmailLanguage(lang) ? ltrIsolatedPart(store.name) : store.name;
+    const action = opts.owner
+      ? interpolatePart(opts.pausedInStore ? c.servicePauseOwnerStorePaused : c.servicePauseOwnerPayment, { store: storeName })
+      : opts.pausedInStore ? c.servicePauseCoParentStorePaused : c.servicePauseCoParentPayment;
+    return {
+      title: c.servicePauseTitle,
+      body: [
+        opts.pausedInStore
+          ? interpolatePart(c.servicePauseBodyStorePaused, { store: storeName, when: at(opts.pausesAt) })
+          : interpolateText(c.servicePauseBodyPayment, { when: at(opts.pausesAt) }),
+        action,
+        ...opts.offline.map(({ name, since }) => interpolatePart(c.servicePauseOffline, { device: isolatedNamePart(name), when: at(since) })),
+        ...opts.withSos.map((name) => interpolatePart(c.servicePauseSos, { device: isolatedNamePart(name) })),
+      ],
+      ...(opts.owner ? { cta: { label: opts.pausedInStore ? c.servicePauseCtaStorePaused : c.servicePauseCtaPayment, href: store.href } } : {}),
+    };
+  }, locale);
+  return { to, subject: combineSubjects(locale, (lang) => catalogFor(lang).servicePauseSubject), html, text };
 }
 
 /**

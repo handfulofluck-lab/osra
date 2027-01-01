@@ -15,6 +15,9 @@ on:
       - "apps/child-android/app/src/main/java/com/familyshield/agent/security/PinLockout.kt"
       - "apps/child-android/app/src/main/java/com/familyshield/agent/security/TamperAlertWorker.kt"
       - ".github/workflows/agent-desktop.yml"
+      - "scripts/full-or-short.mjs"
+      - "scripts/full-test-jobs.json"
+      - "scripts/check-ci-paths.mjs"
   pull_request:
     paths:
       - "apps/agent-desktop/**"
@@ -22,17 +25,69 @@ on:
       - "apps/child-android/app/src/main/java/com/familyshield/agent/security/PinLockout.kt"
       - "apps/child-android/app/src/main/java/com/familyshield/agent/security/TamperAlertWorker.kt"
       - ".github/workflows/agent-desktop.yml"
+      - "scripts/full-or-short.mjs"
+      - "scripts/full-test-jobs.json"
+      - "scripts/check-ci-paths.mjs"
   schedule:
     - cron: "11 2 * * 1"
   workflow_dispatch:
+
+permissions:
+  contents: read
 
 concurrency:
   group: agent-desktop-${{ github.event_name }}-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
+  # osra#2100 step C. An ordinary push to a pull request runs only the quick checks. The full tests run once a day for
+  # a changed branch (daily-full-tests.yml), on the head that is merged, on main, weekly, and always when a change
+  # touches more than ordinary source: scripts/full-or-short.mjs. By hand: gh workflow run agent-desktop.yml --ref <branch>
+  plan:
+    name: Full tests or quick checks?
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      full: ${{ steps.plan.outputs.full }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: ${{ github.event_name != 'workflow_dispatch' && 2 || 0 }}
+          filter: blob:none
+      - id: plan
+        env:
+          EVENT: ${{ github.event_name }}
+          BRANCH: ${{ github.ref_name }}
+          BEFORE: ${{ github.event.before }}
+          FORK: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository }}
+        run: node scripts/full-or-short.mjs agent-desktop.yml
+
+  # The quick check of a short run: the app, the service and their tests still compile. Linux can do that.
+  quick:
+    name: Quick Windows check, not the full tests
+    needs: plan
+    if: needs.plan.outputs.full == 'false'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: apps/agent-desktop
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "10.0.x"
+      - name: Compile the app, the service and their tests
+        run: |
+          for project in src/OSRA src/OSRA.Service tests/FamilyShield.Agent.Tests tests/WebFilterProbe tests/WindowsPipeProbe; do
+            dotnet build "$project" -c Release --nologo -p:EnableWindowsTargeting=true
+          done
+
   agent-desktop:
+    needs: plan
+    if: needs.plan.outputs.full == 'true'
     runs-on: windows-latest
+    timeout-minutes: 40 # a normal run takes up to about 18
     defaults:
       run:
         working-directory: apps/agent-desktop
@@ -53,8 +108,13 @@ jobs:
           name: OSRA.Windows-lock-page-pictures
           path: apps/agent-desktop/artifacts/pictures
           if-no-files-found: ignore
+      # #626 (lead 8087955081): the new test package is build 2 (OsraBuild=2); the older one is built with 1 below.
       - run: dotnet publish src/OSRA.Service -c Release -r win-x64 --self-contained true -o artifacts/windows-w1
+        env:
+          OsraBuild: "2"
       - run: dotnet publish src/OSRA -c Release -r win-x64 --self-contained true -o artifacts/windows-w1
+        env:
+          OsraBuild: "2"
       - name: Verify the real Windows service boundary
         shell: pwsh
         run: ./tests/run-windows-service-pipe.ps1
@@ -79,17 +139,24 @@ jobs:
       - name: Build unsigned win-x64 and win-arm64 MSIs
         shell: pwsh
         run: |
+          # #626 (lead 8087955081): the new test package is build 2 and the older one is build 1, so the update
+          # replaces two really different builds (OsraBuild overrides Directory.Build.props in both).
+          $env:OsraBuild = '2'
           ./installer/Build-Msi.ps1 -RuntimeIdentifier win-x64 -PublishDir artifacts/windows-w1 -SkipPublish -WixPath ./artifacts/wix-cli/wix.exe -OutputDir artifacts/msi
           ./installer/Build-Msi.ps1 -RuntimeIdentifier win-arm64 -WixPath ./artifacts/wix-cli/wix.exe -OutputDir artifacts/msi
-          # Older test package only (never published): a temporary payload copy where one harmless JSON
-          # file has other bytes at the same path (an extra trailing newline) and one extra file exists
-          # that the new package does not have.
+          # Older test package only (never published): build 1 and packaged normally (no -Version override) so its
+          # MSI ProductVersion is 0.1.1 against the new 0.1.2; its payload has one harmless JSON file with other
+          # bytes at the same path (an extra trailing newline) and one extra file that the new package does not have.
           $oldPayload = 'artifacts/windows-w1-old'
           if (Test-Path $oldPayload) { Remove-Item -Recurse -Force $oldPayload }
-          Copy-Item -Recurse -Force artifacts/windows-w1 $oldPayload
+          $env:OsraBuild = '1'
+          dotnet publish src/OSRA.Service -c Release -r win-x64 --self-contained true -o $oldPayload
+          if ($LASTEXITCODE -ne 0) { throw 'The old-build service did not publish.' }
+          dotnet publish src/OSRA -c Release -r win-x64 --self-contained true -o $oldPayload
+          if ($LASTEXITCODE -ne 0) { throw 'The old-build app did not publish.' }
           Add-Content -Path (Join-Path $oldPayload 'OSRA.Service.deps.json') -Value ' '
           Set-Content -Path (Join-Path $oldPayload 'obsolete-0.0.9-test-only.txt') -Value 'old-only test file; must not survive the update' -Encoding utf8
-          ./installer/Build-Msi.ps1 -RuntimeIdentifier win-x64 -Version 0.0.9 -PublishDir $oldPayload -SkipPublish -WixPath ./artifacts/wix-cli/wix.exe -OutputDir artifacts/msi-old
+          ./installer/Build-Msi.ps1 -RuntimeIdentifier win-x64 -PublishDir $oldPayload -SkipPublish -WixPath ./artifacts/wix-cli/wix.exe -OutputDir artifacts/msi-old
       - name: Install, update and uninstall the unsigned win-x64 MSI
         shell: pwsh
         run: |
@@ -98,6 +165,15 @@ jobs:
           $oldMsi = (Get-ChildItem 'artifacts/msi-old/*-win-x64-unsigned.msi' | Select-Object -First 1).FullName
           if (-not $oldMsi) { throw 'older win-x64 MSI not found' }
           ./tests/run-windows-msi-lifecycle.ps1 -MsiPath $msi -PublishDir artifacts/windows-w1 -OldMsiPath $oldMsi -LogDir artifacts/msi-logs
+      - name: Signed package check (real Authenticode, test certificates this machine trusts)
+        shell: pwsh
+        run: |
+          # #626 (Ahmed 8089783458 point 2): signs the freshly built MSI with throw-away test certificates and proves
+          # WinVerifyTrust through UpdateInstaller.Inspect: right signer passes; other trusted signer, unsigned and
+          # one-byte-changed copies are refused.
+          $msi = (Get-ChildItem 'artifacts/msi/*-win-x64-unsigned.msi' | Select-Object -First 1).FullName
+          if (-not $msi) { throw 'win-x64 MSI not found' }
+          ./tests/run-windows-signed-package.ps1 -MsiPath $msi -LogDir artifacts/msi-logs
       - uses: actions/upload-artifact@v4
         with:
           name: OSRA.Windows-W1-unsigned
@@ -119,6 +195,8 @@ jobs:
   # rows wait minutes on purpose, so they have a machine to themselves. The lock page's own part takes about 45
   # minutes, so the page that helps by itself ("lock-help") has one more.
   web-filter:
+    needs: plan
+    if: needs.plan.outputs.full == 'true'
     runs-on: windows-latest
     timeout-minutes: 60
     strategy:
@@ -136,6 +214,8 @@ jobs:
       - name: Build two unsigned win-x64 MSIs and the test helper
         shell: pwsh
         run: |
+          # #626 (lead 8087955081): the new test package is build 2, the older one build 1 (two really different builds).
+          $env:OsraBuild = '2'
           dotnet publish src/OSRA.Service -c Release -r win-x64 --self-contained true -o artifacts/windows-w1
           if ($LASTEXITCODE -ne 0) { throw 'The service did not publish.' }
           dotnet publish src/OSRA -c Release -r win-x64 --self-contained true -o artifacts/windows-w1
@@ -144,8 +224,14 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'The test helper did not publish.' }
           dotnet tool install --tool-path artifacts/wix-cli wix --version 5.0.2
           ./artifacts/wix-cli/wix.exe extension add WixToolset.Util.wixext/5.0.2
+          $env:OsraBuild = '1'
+          dotnet publish src/OSRA.Service -c Release -r win-x64 --self-contained true -o artifacts/windows-w1-old
+          if ($LASTEXITCODE -ne 0) { throw 'The old-build service did not publish.' }
+          dotnet publish src/OSRA -c Release -r win-x64 --self-contained true -o artifacts/windows-w1-old
+          if ($LASTEXITCODE -ne 0) { throw 'The old-build app did not publish.' }
+          $env:OsraBuild = '2'
           ./installer/Build-Msi.ps1 -RuntimeIdentifier win-x64 -PublishDir artifacts/windows-w1 -SkipPublish -WixPath ./artifacts/wix-cli/wix.exe -OutputDir artifacts/msi
-          ./installer/Build-Msi.ps1 -RuntimeIdentifier win-x64 -Version 0.0.9 -PublishDir artifacts/windows-w1 -SkipPublish -WixPath ./artifacts/wix-cli/wix.exe -OutputDir artifacts/msi-old
+          ./installer/Build-Msi.ps1 -RuntimeIdentifier win-x64 -PublishDir artifacts/windows-w1-old -SkipPublish -WixPath ./artifacts/wix-cli/wix.exe -OutputDir artifacts/msi-old
       - name: Block sites for a child's account, then crash, update and remove
         if: matrix.part == 'web-filter'
         shell: pwsh
@@ -183,6 +269,8 @@ jobs:
   # the package for most families, and there Windows runs it through its own translation. A real x64 computer with
   # Windows 11 is a hand check (docs/TESTING.md).
   windows-11:
+    needs: plan
+    if: needs.plan.outputs.full == 'true'
     runs-on: windows-11-arm
     timeout-minutes: 60
     strategy:
@@ -214,6 +302,8 @@ jobs:
         run: dotnet test tests/FamilyShield.Agent.Tests -c Release --nologo --blame-hang-timeout 4m --blame-hang-dump-type none --logger "console;verbosity=normal"
       - name: Build the packages
         run: |
+          # #626 (lead 8087955081): the new test package is build 2, the older one build 1 (two really different builds).
+          $env:OsraBuild = '2'
           foreach ($project in 'src/OSRA.Service', 'src/OSRA') {
             dotnet publish $project -c Release -r ${{ matrix.rid }} --self-contained true -o artifacts/new
             if ($LASTEXITCODE -ne 0) { throw "$project did not publish." }
@@ -222,11 +312,16 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'The test helper did not publish.' }
           dotnet tool install --tool-path artifacts/wix-cli wix --version 5.0.2
           ./artifacts/wix-cli/wix.exe extension add WixToolset.Util.wixext/5.0.2
-          ./installer/Build-Msi.ps1 -RuntimeIdentifier ${{ matrix.rid }} -PublishDir artifacts/new -SkipPublish -WixPath ./artifacts/wix-cli/wix.exe -OutputDir artifacts/msi
-          Copy-Item -Recurse artifacts/new artifacts/old
+          $env:OsraBuild = '1'
+          foreach ($project in 'src/OSRA.Service', 'src/OSRA') {
+            dotnet publish $project -c Release -r ${{ matrix.rid }} --self-contained true -o artifacts/old
+            if ($LASTEXITCODE -ne 0) { throw "$project (old build) did not publish." }
+          }
           Add-Content -Path artifacts/old/OSRA.Service.deps.json -Value ' '
           Set-Content -Path artifacts/old/obsolete-0.0.9-test-only.txt -Value 'old-only test file; must not survive the update' -Encoding utf8
-          ./installer/Build-Msi.ps1 -RuntimeIdentifier ${{ matrix.rid }} -Version 0.0.9 -PublishDir artifacts/old -SkipPublish -WixPath ./artifacts/wix-cli/wix.exe -OutputDir artifacts/msi-old
+          $env:OsraBuild = '2'
+          ./installer/Build-Msi.ps1 -RuntimeIdentifier ${{ matrix.rid }} -PublishDir artifacts/new -SkipPublish -WixPath ./artifacts/wix-cli/wix.exe -OutputDir artifacts/msi
+          ./installer/Build-Msi.ps1 -RuntimeIdentifier ${{ matrix.rid }} -PublishDir artifacts/old -SkipPublish -WixPath ./artifacts/wix-cli/wix.exe -OutputDir artifacts/msi-old
       - name: The service and the app talk to each other
         if: matrix.part == 'lifecycle'
         run: ./tests/run-windows-service-pipe.ps1
@@ -278,6 +373,8 @@ jobs:
   # #2287: GitHub has no Windows 10. Windows Server 2022 is the oldest Windows it offers, so this is a hint and not a check
   # of Windows 10, which is done by hand. The installer refuses this server, as it should; the registry says Windows 10 here.
   oldest-windows:
+    needs: plan
+    if: needs.plan.outputs.full == 'true'
     runs-on: windows-2022
     timeout-minutes: 60
     strategy:
@@ -297,6 +394,8 @@ jobs:
           dotnet-version: "10.0.x"
       - name: Build the packages
         run: |
+          # #626 (lead 8087955081): the new test package is build 2, the older one build 1 (two really different builds).
+          $env:OsraBuild = '2'
           foreach ($project in 'src/OSRA.Service', 'src/OSRA') {
             dotnet publish $project -c Release -r win-x64 --self-contained true -o artifacts/new
             if ($LASTEXITCODE -ne 0) { throw "$project did not publish." }
@@ -305,11 +404,16 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'The test helper did not publish.' }
           dotnet tool install --tool-path artifacts/wix-cli wix --version 5.0.2
           ./artifacts/wix-cli/wix.exe extension add WixToolset.Util.wixext/5.0.2
-          ./installer/Build-Msi.ps1 -RuntimeIdentifier win-x64 -PublishDir artifacts/new -SkipPublish -WixPath ./artifacts/wix-cli/wix.exe -OutputDir artifacts/msi
-          Copy-Item -Recurse artifacts/new artifacts/old
+          $env:OsraBuild = '1'
+          foreach ($project in 'src/OSRA.Service', 'src/OSRA') {
+            dotnet publish $project -c Release -r win-x64 --self-contained true -o artifacts/old
+            if ($LASTEXITCODE -ne 0) { throw "$project (old build) did not publish." }
+          }
           Add-Content -Path artifacts/old/OSRA.Service.deps.json -Value ' '
           Set-Content -Path artifacts/old/obsolete-0.0.9-test-only.txt -Value 'old-only test file; must not survive the update' -Encoding utf8
-          ./installer/Build-Msi.ps1 -RuntimeIdentifier win-x64 -Version 0.0.9 -PublishDir artifacts/old -SkipPublish -WixPath ./artifacts/wix-cli/wix.exe -OutputDir artifacts/msi-old
+          $env:OsraBuild = '2'
+          ./installer/Build-Msi.ps1 -RuntimeIdentifier win-x64 -PublishDir artifacts/new -SkipPublish -WixPath ./artifacts/wix-cli/wix.exe -OutputDir artifacts/msi
+          ./installer/Build-Msi.ps1 -RuntimeIdentifier win-x64 -PublishDir artifacts/old -SkipPublish -WixPath ./artifacts/wix-cli/wix.exe -OutputDir artifacts/msi-old
       - name: Say which machine this is, then let the registry say Windows 10 at the limit
         run: |
           Get-CimInstance Win32_OperatingSystem | Format-List Caption, Version, BuildNumber, ProductType

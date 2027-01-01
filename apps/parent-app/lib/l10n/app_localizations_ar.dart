@@ -179,6 +179,12 @@ class AppLocalizationsAr extends AppLocalizations {
   String get passwordLabel => 'كلمة المرور';
 
   @override
+  String get accountPasswordLabel => 'كلمة مرور حسابك في تطبيق أسرة';
+
+  @override
+  String get accountPasswordNotPin => 'لا تُدخل هنا رمز PIN للوالدين.';
+
+  @override
   String get mfaLoginStepTitle => 'أدخل الرمز المكوّن من 6 أرقام';
 
   @override
@@ -746,7 +752,7 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String commandRefusedBackgroundLocation(String command, String device) {
-    return 'لم يُرسل «$command» إلى $device: لم يمنح الجهاز إذن الموقع «السماح دائمًا»، لذا لا يمكن لطلب تحديد الموقع وتنبيهات النطاقات الجغرافية الوصول إليه. اطلب من طفلك فتح تطبيق أسرة للأطفال ومنح الإذن.';
+    return 'لم يُرسل «$command» إلى $device. إذن الموقع على هذا الجهاز ليس مضبوطًا على «السماح طوال الوقت». افتح تطبيق أسرة للأطفال على $device وامنح هذا الإذن ليعمل تحديد الموقع وتنبيهات الأماكن.';
   }
 
   @override
@@ -1083,7 +1089,7 @@ class AppLocalizationsAr extends AppLocalizations {
   String get familyMapTitle => 'خريطة العائلة';
 
   @override
-  String get familyMapAddGeofence => 'إضافة نطاق جغرافي';
+  String get familyMapAddGeofence => 'إضافة مكان';
 
   @override
   String familyMapLastUpdate(String time) {
@@ -1122,11 +1128,11 @@ class AppLocalizationsAr extends AppLocalizations {
   String get familyMapNoChildren => 'لا يوجد أطفال لعرضهم';
 
   @override
-  String get familyMapEnterLabel => 'أدخل اسمًا للنطاق';
+  String get familyMapEnterLabel => 'أدخل اسمًا للمكان';
 
   @override
   String familyMapGeofenceAdded(String name) {
-    return 'أُضيف النطاق «$name»';
+    return 'أُضيف المكان «$name»';
   }
 
   @override
@@ -1335,9 +1341,6 @@ class AppLocalizationsAr extends AppLocalizations {
   String get blockThisApp => 'حظر هذا التطبيق';
 
   @override
-  String get allowedSnack => 'تم السماح';
-
-  @override
   String get appBlockedSnack => 'تم حظر التطبيق';
 
   @override
@@ -1387,7 +1390,7 @@ class AppLocalizationsAr extends AppLocalizations {
   String get alertCategoryVpnDetected => 'شبكة VPN';
 
   @override
-  String get alertCategoryInstallRequest => 'طلب تثبيت تطبيق';
+  String get alertCategoryInstallRequest => 'تثبيت تطبيق جديد';
 
   @override
   String get alertCategoryUnknownContact => 'جهة اتصال غير معروفة';
@@ -1506,7 +1509,7 @@ class AppLocalizationsAr extends AppLocalizations {
   String get categoryDating => 'المواعدة';
 
   @override
-  String get categorySocialMediaNsfw => 'وسائل تواصل غير لائقة';
+  String get categorySocialMediaNsfw => 'وسائل تواصل للبالغين';
 
   @override
   String get categoryChatRandom => 'دردشة عشوائية';
@@ -2120,7 +2123,7 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get languageDesc =>
-      'يتبع هذا الجهاز إعدادات النظام. تُطبَّق اللغة الإنجليزية أو العربية على تطبيق أسرة فقط.';
+      'يتبع خيار «النظام» لغة هذا الجهاز. اختر لغة لتغييرها في تطبيق أسرة فقط.';
 
   @override
   String followingLanguage(String language) {
@@ -2146,6 +2149,16 @@ class AppLocalizationsAr extends AppLocalizations {
   @override
   String get saveFailedServer =>
       'تعذّر حفظ التغييرات. ما زالت تغييراتك هنا، فحاول مرة أخرى.';
+
+  @override
+  String unsentChildPause(String child) {
+    return 'تعذّر إيقاف الإنترنت مؤقتًا لـ$child.';
+  }
+
+  @override
+  String unsentChildResume(String child) {
+    return 'تعذّر استئناف الإنترنت لـ$child.';
+  }
 
   @override
   String unsavedChildChange(String child) {
@@ -2239,7 +2252,7 @@ class AppLocalizationsAr extends AppLocalizations {
   String get noPreviewAvailable => 'لا تتوفر معاينة';
 
   @override
-  String get viewInDecryptionVault => 'عرض في خزنة فك التشفير';
+  String get viewInDecryptionVault => 'عرض التفاصيل';
 
   @override
   String get socialMessage => 'رسالة على وسائل التواصل الاجتماعي';
@@ -2356,17 +2369,13 @@ class AppLocalizationsAr extends AppLocalizations {
   }
 
   @override
-  String get decryptedVaultContent => 'محتوى الخزنة بعد فك التشفير';
+  String get decryptedVaultContent => 'رسالة';
 
   @override
-  String get encryptedFamilyVault => 'خزنة العائلة المشفّرة';
+  String get encryptedFamilyVault => 'تخزين مشفّر';
 
   @override
-  String get vaultEncryptionDesc =>
-      'محميّة بتشفير AES-256-GCM. يُفكّ التشفير عند الطلب، ولأولياء الأمور الذين تم التحقق من هويتهم فقط.';
-
-  @override
-  String get decryptedContent => 'المحتوى بعد فك التشفير';
+  String get decryptedContent => 'مقتطف';
 
   @override
   String get copy => 'نسخ';
@@ -2703,7 +2712,7 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get onboardingChildPrivacy =>
-      'يُخزَّن اسم طفلك وتاريخ ميلاده على خادم عائلتك. يُستخدم الاسم فقط للحماية والتقارير. ويُستخدم تاريخ الميلاد فقط لتطبيق قواعد العمر ولإنهاء الحماية عندما يبلغ طفلك سن الرشد.';
+      'يُخزَّن اسم طفلك وتاريخ ميلاده على خوادم تطبيق أسرة. يُستخدم الاسم فقط للحماية والتقارير. ويُستخدم تاريخ الميلاد فقط لتطبيق قواعد العمر ولإنهاء الحماية عندما يبلغ طفلك سن الرشد.';
 
   @override
   String get onboardingExistingChildren =>
@@ -3038,15 +3047,15 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get consentRevokeDataRetained =>
-      'لا تُحذف أي بيانات الآن ولا تُخفى هوية صاحبها. تبقى التقارير والتنبيهات وسجل المواقع التي سبق جمعها في حساب عائلتك.';
+      'لا تُحذف أي بيانات الآن ولا تُخفى هوية صاحبها. تبقى التقارير والتنبيهات وسجل المواقع التي سبق جمعها في حساب عائلتك حتى انتهاء المدد التالية.';
 
   @override
   String get consentRevokeDataRetention =>
-      'تُحذف بيانات الموقع الخام تلقائيًا بعد 30 يومًا (المدة الافتراضية)، وبيانات التطبيقات والويب والمحادثات الخام بعد 90 يومًا.\n\nتُحفظ ملخصات الاستخدام لمدة 365 يومًا. تبقى التنبيهات حتى تُحذف بيانات الطفل.';
+      'بعد 30 يومًا، يُحذف سجل المواقع وأي موقع أُرسل مع استغاثة. وبعد 90 يومًا، يُحذف النشاط في التطبيقات ومواقع الويب، وعمليات البحث، ومقتطفات الرسائل. وبعد 12 شهرًا، تُحذف التنبيهات وإجمالي الاستخدام اليومي للتطبيقات. وإذا حذفت ملف طفلك أو حساب عائلتك، فستُحذف هذه البيانات قبل ذلك.';
 
   @override
   String get consentRevokeDataErase =>
-      'حذف ملف طفلك إجراء منفصل يزيل كل بياناته فورًا. وهو ليس جزءًا من سحب الموافقة.';
+      'حذف ملف طفلك إجراء منفصل عن سحب الموافقة، ويزيل بياناته من حساب عائلتك فورًا. وتنتهي صلاحية النسخ الاحتياطية المشفّرة بعد 14 يومًا.';
 
   @override
   String consentRevokeTypePrompt(String childName) {
@@ -3124,7 +3133,7 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get searchSafetyVaultNotice =>
-      'تُحلَّل عبارات البحث للكشف عن مخاطر السلامة، وتُسجَّل النتائج عالية الخطورة في خزنة العائلة المشفّرة.';
+      'يخزّن تطبيق أسرة عمليات البحث مشفّرة، ويفحصها لرصد مؤشرات الخطر.';
 
   @override
   String searchSafetyFlaggedCount(int count) {
@@ -3138,7 +3147,7 @@ class AppLocalizationsAr extends AppLocalizations {
   String get searchSafetyEmptyQuery => '(عبارة فارغة)';
 
   @override
-  String get searchSafetyViewVault => 'عرض تفاصيل الخزنة';
+  String get searchSafetyViewVault => 'عرض التفاصيل';
 
   @override
   String searchSafetyVaultTitle(String query) {
@@ -3688,7 +3697,7 @@ class AppLocalizationsAr extends AppLocalizations {
   String get alertTitleVpnDetected => 'تم اكتشاف شبكة VPN';
 
   @override
-  String get alertTitleInstallRequest => 'طلب تثبيت تطبيق';
+  String get alertTitleInstallRequest => 'تم تثبيت تطبيق جديد';
 
   @override
   String get alertTitleAppFirstUsed => 'استُخدم تطبيق جديد لأول مرة';
@@ -6104,8 +6113,7 @@ class AppLocalizationsAr extends AppLocalizations {
   }
 
   @override
-  String get searchAlertWordsUnavailable =>
-      'عبارات البحث لم تعد متاحة في الخزنة.';
+  String get searchAlertWordsUnavailable => 'عبارات البحث لم تعد متاحة.';
 
   @override
   String scheduleOverlapSchool(String days) {
@@ -6380,7 +6388,7 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get whatsappSectionBody =>
-      'احصل على رمز تسجيل دخول من 6 أرقام عبر واتساب. إذا أعددتَ تطبيق مصادقة أيضًا، يطلب أسرة رمزه بدلًا من ذلك.';
+      'احصل على رمز تسجيل دخول من 6 أرقام عبر واتساب. إذا أعددت تطبيق المصادقة أيضًا، فسيطلب تطبيق أسرة رمز تطبيق المصادقة بدلًا منه.';
 
   @override
   String get whatsappStatusOn => 'رموز واتساب مفعّلة';
@@ -6414,7 +6422,7 @@ class AppLocalizationsAr extends AppLocalizations {
       'هذا الرمز غير صحيح. تحقّق من واتساب وحاول مرة أخرى.';
 
   @override
-  String get alertCategoryUpdateDeclined => 'تحديث أسرة';
+  String get alertCategoryUpdateDeclined => 'تحديث تطبيق أسرة للأطفال';
 
   @override
   String get alertTitleUpdateDeclined => 'لم يُثبَّت تحديث تطبيق أسرة للأطفال';
@@ -6731,6 +6739,22 @@ class AppLocalizationsAr extends AppLocalizations {
   @override
   String get alertBodyBatteryExemptionLost =>
       'هذا الهاتف لا يسمح لتطبيق أسرة للأطفال بالعمل في الخلفية، وقد تتوقف الحماية. على الهاتف، افتح التطبيق واضبط البطارية على «بلا قيود».';
+
+  @override
+  String get alertBodyBatteryExemptionLostSteps =>
+      'لا يمكن لتطبيق أسرة للأطفال مواصلة العمل في الخلفية على هذا الهاتف، وقد تتوقف الحماية. على الهاتف، افتح التطبيق واضغط على «إكمال الإعداد» وأدخل رمز PIN للوالدين. سيعرض لك التطبيق الخطوات.';
+
+  @override
+  String get alertTitleBatterySettingOpened =>
+      'تم فتح إعداد البطارية لتطبيق أسرة للأطفال';
+
+  @override
+  String get alertBodyBatterySettingOpened =>
+      'استُخدم رمز PIN للوالدين على جهاز طفلك لتغيير إعداد البطارية لتطبيق أسرة للأطفال. صلاحية «مسؤول الجهاز»، التي تحمي التطبيق من الإزالة، متوقفة حتى تكتمل الخطوة الأخيرة. إن لم يكن ذلك منك أو من وليّ أمر آخر، فتحقّق من الجهاز.';
+
+  @override
+  String get alertBodyBatterySettingOpenedAdminOn =>
+      'استُخدم رمز PIN للوالدين على جهاز طفلك لتغيير إعداد البطارية لتطبيق أسرة للأطفال. صلاحية «مسؤول الجهاز» مفعّلة من جديد. إن لم يكن ذلك منك أو من وليّ أمر آخر، فتحقّق من الجهاز.';
 
   @override
   String get alertTitlePermissionMissing => 'أحد الأذونات ناقص';
@@ -7661,6 +7685,10 @@ class AppLocalizationsAr extends AppLocalizations {
       'تغيّرت كلمة مرورك أو إحدى طرق تسجيل الدخول، لذلك أوقفنا الحذف. لم يُحذف شيء. إن كنت لا تزال تريد حذف العائلة، فاطلب رابطًا جديدًا.';
 
   @override
+  String get familyDeletionEndedUsed =>
+      'استُخدم حسابك في تطبيق أسرة، لذلك أوقفنا الحذف. لم يُحذف شيء. إن كنت لا تزال تريد حذف العائلة، فاطلب رابطًا جديدًا.';
+
+  @override
   String get familyDeletionEndedFamily =>
       'تغيّر شيء في العائلة، لذلك أوقفنا الحذف. لم يُحذف شيء. إن كنت لا تزال تريد حذف العائلة، فاطلب رابطًا جديدًا.';
 
@@ -8041,4 +8069,9 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get alertAfterRestoreButton => 'مراجعة الإعدادات';
+
+  @override
+  String deleteAccountStillBilled(String store) {
+    return 'حذف حسابك لا يلغي اشتراكك. ألغِه أولًا من $store، وإلا فسيستمر خصم المبالغ منك.';
+  }
 }

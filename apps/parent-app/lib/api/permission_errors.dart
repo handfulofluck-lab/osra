@@ -3,8 +3,10 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:dio/dio.dart';
 import 'package:intl/intl.dart';
 
+import '../core/digits.dart';
 import '../core/ltr_isolate.dart';
 import '../core/owner_presence.dart';
+import '../core/phone_clock.dart';
 import '../l10n/l10n.dart';
 
 /// A read the caller's invite does not cover (ADR-0014 amendment, decision 7).
@@ -115,7 +117,9 @@ String? waitAfterResetText(AppLocalizations l10n, Object error) {
   if (until == null) return null;
   // The next full minute, so the wait is over at the time shown.
   final minute = DateTime.fromMillisecondsSinceEpoch((until.millisecondsSinceEpoch / 60000).ceil() * 60000);
-  return l10n.waitAfterReset(firstStrongIsolate(DateFormat.yMMMd(l10n.localeName).add_Hm().format(minute)));
+  final day = normalizeDigits(DateFormat.yMMMd(l10n.localeName).format(minute));
+  final clock = phoneClockText(minute, localeName: l10n.localeName, use24Hour: phoneUses24HourNow());
+  return l10n.waitAfterReset(firstStrongIsolate('$day $clock'));
 }
 
 /// Issue #437 A2: the region a consent refusal names, already mapped to the app's own label.
@@ -148,10 +152,11 @@ String regionLabel(AppLocalizations l10n, String code) => switch (code) {
       _ => code,
     };
 
-/// Logs technical failure details only to debug logs so raw exceptions, status
-/// codes, and Dio types never appear on screen (R-ID-1).
-void logParentError(Object error) {
-  debugPrint('OSRA parent error: $error');
+/// Logs technical failure details for a developer, so raw exceptions, status codes, and Dio types never appear on
+/// screen (R-ID-1). Only in a debug build: `debugPrint` alone also writes in a build from a store (osra#632, osra#633).
+/// Callers never pass [debugBuild]; it is there for the test.
+void logParentError(Object error, {bool debugBuild = kDebugMode}) {
+  if (debugBuild) debugPrint('OSRA parent error: $error');
 }
 
 /// True when the server gave no verdict on the request: no answer at all, or an answer that says "not now"

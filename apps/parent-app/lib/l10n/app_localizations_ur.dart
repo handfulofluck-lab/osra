@@ -171,6 +171,12 @@ class AppLocalizationsUr extends AppLocalizations {
   String get passwordLabel => 'پاس ورڈ';
 
   @override
+  String get accountPasswordLabel => 'OSRA اکاؤنٹ کا پاس ورڈ';
+
+  @override
+  String get accountPasswordNotPin => 'والدین کا PIN نہیں۔';
+
+  @override
   String get mfaLoginStepTitle => 'اپنا 6 ہندسوں کا کوڈ درج کریں';
 
   @override
@@ -724,7 +730,7 @@ class AppLocalizationsUr extends AppLocalizations {
 
   @override
   String commandRefusedBackgroundLocation(String command, String device) {
-    return '$command کو $device پر نہیں بھیجا گیا: آلے میں مقام کی \"ہر وقت اجازت دیں\" کی اجازت نہیں دی گئی، اس لیے مقام کی تلاش اور محفوظ علاقہ الرٹس اس تک نہیں پہنچ سکتے۔ اپنے بچے سے کہیں کہ OSRA Kids کھول کر یہ اجازت دے۔';
+    return '$command کو $device پر نہیں بھیجا گیا۔ وہاں مقام \"ہر وقت اجازت دیں\" پر سیٹ نہیں ہے۔ $device پر OSRA Kids کھولیں اور اجازت دیں، تاکہ مقام کی تلاش اور مقام کے الرٹس کام کریں۔';
   }
 
   @override
@@ -1061,7 +1067,7 @@ class AppLocalizationsUr extends AppLocalizations {
   String get familyMapTitle => 'خاندان کا نقشہ';
 
   @override
-  String get familyMapAddGeofence => 'محفوظ علاقہ شامل کریں';
+  String get familyMapAddGeofence => 'مقام شامل کریں';
 
   @override
   String familyMapLastUpdate(String time) {
@@ -1104,7 +1110,7 @@ class AppLocalizationsUr extends AppLocalizations {
 
   @override
   String familyMapGeofenceAdded(String name) {
-    return 'محفوظ علاقہ \"$name\" شامل کر دیا گیا';
+    return 'مقام \"$name\" شامل کر دیا گیا';
   }
 
   @override
@@ -1307,9 +1313,6 @@ class AppLocalizationsUr extends AppLocalizations {
   String get blockThisApp => 'اس ایپ کو بلاک کریں';
 
   @override
-  String get allowedSnack => 'اجازت دے دی گئی';
-
-  @override
   String get appBlockedSnack => 'ایپ بلاک کر دی گئی';
 
   @override
@@ -1359,7 +1362,7 @@ class AppLocalizationsUr extends AppLocalizations {
   String get alertCategoryVpnDetected => 'VPN';
 
   @override
-  String get alertCategoryInstallRequest => 'ایپ انسٹال کرنے کی درخواست';
+  String get alertCategoryInstallRequest => 'نئی ایپ انسٹال ہوئی';
 
   @override
   String get alertCategoryUnknownContact => 'نامعلوم رابطہ';
@@ -1460,7 +1463,7 @@ class AppLocalizationsUr extends AppLocalizations {
   String get categoryDating => 'ڈیٹنگ';
 
   @override
-  String get categorySocialMediaNsfw => 'غیر مناسب سوشل میڈیا';
+  String get categorySocialMediaNsfw => 'بالغوں کا سوشل میڈیا';
 
   @override
   String get categoryChatRandom => 'بے ترتیب چیٹ';
@@ -1987,7 +1990,7 @@ class AppLocalizationsUr extends AppLocalizations {
 
   @override
   String get languageDesc =>
-      'سسٹم اس ڈیوائس کی پیروی کرتا ہے۔ انگریزی یا عربی صرف OSRA کے لیے اسے تبدیل کر دیتی ہے۔';
+      'سسٹم اس ڈیوائس کی زبان استعمال کرتا ہے۔ صرف OSRA میں زبان بدلنے کے لیے کوئی زبان منتخب کریں۔';
 
   @override
   String followingLanguage(String language) {
@@ -2013,6 +2016,16 @@ class AppLocalizationsUr extends AppLocalizations {
   @override
   String get saveFailedServer =>
       'آپ کی تبدیلیاں محفوظ نہیں ہو سکیں۔ آپ کی تبدیلیاں اب بھی یہاں موجود ہیں — دوبارہ کوشش کریں۔';
+
+  @override
+  String unsentChildPause(String child) {
+    return '$child کے لیے انٹرنیٹ روکا نہیں جا سکا۔';
+  }
+
+  @override
+  String unsentChildResume(String child) {
+    return '$child کے لیے انٹرنیٹ بحال نہیں ہو سکا۔';
+  }
 
   @override
   String unsavedChildChange(String child) {
@@ -2108,7 +2121,7 @@ class AppLocalizationsUr extends AppLocalizations {
   String get noPreviewAvailable => 'کوئی پیش منظر دستیاب نہیں';
 
   @override
-  String get viewInDecryptionVault => 'ڈکرپشن والٹ میں دیکھیں';
+  String get viewInDecryptionVault => 'تفصیلات دیکھیں';
 
   @override
   String get socialMessage => 'سوشل پیغام';
@@ -2198,17 +2211,13 @@ class AppLocalizationsUr extends AppLocalizations {
   }
 
   @override
-  String get decryptedVaultContent => 'ڈکرپٹ شدہ والٹ کا مواد';
+  String get decryptedVaultContent => 'پیغام';
 
   @override
-  String get encryptedFamilyVault => 'انکرپٹ شدہ خاندانی والٹ';
+  String get encryptedFamilyVault => 'انکرپٹ شدہ حالت میں محفوظ';
 
   @override
-  String get vaultEncryptionDesc =>
-      'AES-256-GCM انکرپشن سے محفوظ۔ صرف تصدیق شدہ سرپرستوں کے لیے درخواست پر ڈکرپٹ کیا جاتا ہے۔';
-
-  @override
-  String get decryptedContent => 'ڈکرپٹ شدہ مواد';
+  String get decryptedContent => 'اقتباس';
 
   @override
   String get copy => 'کاپی کریں';
@@ -2542,7 +2551,7 @@ class AppLocalizationsUr extends AppLocalizations {
 
   @override
   String get onboardingChildPrivacy =>
-      'آپ کے بچے کا نام اور تاریخِ پیدائش آپ کے خاندان کے سرور پر محفوظ ہوتے ہیں۔ نام صرف تحفظ اور رپورٹس کے لیے استعمال ہوتا ہے۔ تاریخِ پیدائش صرف عمر کے اصول لاگو کرنے اور بچے کے بالغ ہونے پر تحفظ ختم کرنے کے لیے استعمال ہوتی ہے۔';
+      'آپ کے بچے کا نام اور تاریخِ پیدائش OSRA کے سرورز پر محفوظ ہوتے ہیں۔ نام صرف تحفظ اور رپورٹس کے لیے استعمال ہوتا ہے۔ تاریخِ پیدائش صرف عمر کے اصول لاگو کرنے اور بچے کے بالغ ہونے پر تحفظ ختم کرنے کے لیے استعمال ہوتی ہے۔';
 
   @override
   String get onboardingExistingChildren =>
@@ -2882,15 +2891,15 @@ class AppLocalizationsUr extends AppLocalizations {
 
   @override
   String get consentRevokeDataRetained =>
-      'ابھی کچھ بھی حذف یا گمنام نہیں کیا جاتا۔ پہلے سے اکٹھی کی گئی رپورٹس، الرٹس اور مقام کی تاریخ آپ کے خاندانی اکاؤنٹ میں رہتی ہے۔';
+      'ابھی کچھ بھی حذف یا گمنام نہیں کیا جاتا۔ پہلے سے اکٹھی کی گئی رپورٹس، الرٹس اور مقام کی تاریخ نیچے دی گئی مدتیں ختم ہونے تک آپ کے خاندانی اکاؤنٹ میں رہتی ہے۔';
 
   @override
   String get consentRevokeDataRetention =>
-      'مقام کا خام ڈیٹا بطورِ ڈیفالٹ 30 دن بعد اور ایپ، ویب اور چیٹ کا خام ڈیٹا 90 دن بعد خودکار طور پر حذف ہو جاتا ہے۔\n\nاستعمال کے خلاصے 365 دن تک رکھے جاتے ہیں۔ الرٹس بچے کا ڈیٹا مٹانے تک محفوظ رہتے ہیں۔';
+      'مقام کی تاریخ اور SOS کے ساتھ بھیجا گیا کوئی بھی مقام 30 دن بعد حذف ہو جاتا ہے۔ ایپس اور ویب سائٹس کی سرگرمی، تلاشیں اور پیغامات کے اقتباسات 90 دن بعد حذف ہو جاتے ہیں۔ الرٹس اور ایپ کے روزانہ استعمال کا مجموعہ 12 ماہ بعد حذف ہو جاتا ہے۔ اگر آپ اپنے بچے کی پروفائل یا اپنا خاندانی اکاؤنٹ حذف کریں تو یہ ڈیٹا اس سے پہلے حذف ہو جاتا ہے۔';
 
   @override
   String get consentRevokeDataErase =>
-      'اپنے بچے کی پروفائل حذف کرنا ایک الگ عمل ہے جو ان کا تمام ڈیٹا فوری طور پر ہٹا دیتا ہے۔ یہ رضامندی واپس لینے کا حصہ نہیں ہے۔';
+      'اپنے بچے کی پروفائل حذف کرنا ایک الگ عمل ہے جو ان کا ڈیٹا آپ کے خاندانی اکاؤنٹ سے فوری طور پر ہٹا دیتا ہے۔ انکرپٹ شدہ بیک اپس کی میعاد 14 دن بعد ختم ہو جاتی ہے۔ پروفائل حذف کرنا رضامندی واپس لینے کا حصہ نہیں ہے۔';
 
   @override
   String consentRevokeTypePrompt(String childName) {
@@ -2964,7 +2973,7 @@ class AppLocalizationsUr extends AppLocalizations {
 
   @override
   String get searchSafetyVaultNotice =>
-      'تلاش کی عبارات کا تحفظ کے خدشات کے لیے تجزیہ کیا جاتا ہے۔ زیادہ سنگین نتائج انکرپٹڈ خاندانی والٹ میں محفوظ ہوتے ہیں۔';
+      'OSRA تلاشوں کو انکرپٹ شدہ حالت میں محفوظ کرتا ہے اور ان میں خطرے کی علامات دیکھتا ہے۔';
 
   @override
   String searchSafetyFlaggedCount(int count) {
@@ -2978,7 +2987,7 @@ class AppLocalizationsUr extends AppLocalizations {
   String get searchSafetyEmptyQuery => '(خالی تلاش)';
 
   @override
-  String get searchSafetyViewVault => 'والٹ کی تفصیلات دیکھیں';
+  String get searchSafetyViewVault => 'تفصیلات دیکھیں';
 
   @override
   String searchSafetyVaultTitle(String query) {
@@ -3526,7 +3535,7 @@ class AppLocalizationsUr extends AppLocalizations {
   String get alertTitleVpnDetected => 'VPN کا پتا چلا';
 
   @override
-  String get alertTitleInstallRequest => 'ایپ انسٹال کرنے کی درخواست';
+  String get alertTitleInstallRequest => 'نئی ایپ انسٹال ہوئی';
 
   @override
   String get alertTitleAppFirstUsed => 'نئی ایپ پہلی بار استعمال ہوئی';
@@ -5804,8 +5813,7 @@ class AppLocalizationsUr extends AppLocalizations {
   }
 
   @override
-  String get searchAlertWordsUnavailable =>
-      'تلاش کے الفاظ اب والٹ میں دستیاب نہیں ہیں۔';
+  String get searchAlertWordsUnavailable => 'تلاش کے الفاظ اب دستیاب نہیں ہیں۔';
 
   @override
   String scheduleOverlapSchool(String days) {
@@ -6431,6 +6439,22 @@ class AppLocalizationsUr extends AppLocalizations {
   @override
   String get alertBodyBatteryExemptionLost =>
       'یہ فون OSRA Kids کو پسِ منظر میں چلنے نہیں دے رہا، اس لیے تحفظ رک سکتا ہے۔ فون پر OSRA Kids کھولیں اور بیٹری کو \"کوئی پابندی نہیں\" پر سیٹ کریں۔';
+
+  @override
+  String get alertBodyBatteryExemptionLostSteps =>
+      'OSRA Kids اس فون پر پسِ منظر میں مسلسل نہیں چل سکتی، اس لیے تحفظ رک سکتا ہے۔ فون پر OSRA Kids کھولیں، \"سیٹ اپ مکمل کریں\" پر ٹیپ کریں اور والدین کا PIN درج کریں۔ ایپ آپ کو مراحل دکھائے گی۔';
+
+  @override
+  String get alertTitleBatterySettingOpened =>
+      'OSRA کی بیٹری کی ترتیب کھولی گئی';
+
+  @override
+  String get alertBodyBatterySettingOpened =>
+      'آپ کے بچے کی ڈیوائس پر OSRA کی بیٹری کی ترتیب بدلنے کے لیے والدین کا PIN استعمال ہوا۔ ڈیوائس ایڈمن، جو OSRA کو ہٹائے جانے سے بچاتا ہے، آخری مرحلہ مکمل ہونے تک بند ہے۔ اگر یہ آپ نے یا والدین میں سے کسی اور نے نہیں کیا تو ڈیوائس چیک کریں۔';
+
+  @override
+  String get alertBodyBatterySettingOpenedAdminOn =>
+      'آپ کے بچے کی ڈیوائس پر OSRA کی بیٹری کی ترتیب بدلنے کے لیے والدین کا PIN استعمال ہوا۔ ڈیوائس ایڈمن دوبارہ آن ہے۔ اگر یہ آپ نے یا والدین میں سے کسی اور نے نہیں کیا تو ڈیوائس چیک کریں۔';
 
   @override
   String get alertTitlePermissionMissing => 'ایک اجازت موجود نہیں';
@@ -7381,6 +7405,10 @@ class AppLocalizationsUr extends AppLocalizations {
       'آپ کا پاس ورڈ یا سائن اِن کا کوئی طریقہ تبدیل ہوا، اس لیے ہم نے اسے روک دیا۔ کچھ بھی حذف نہیں کیا گیا۔ اگر آپ اب بھی خاندان حذف کرنا چاہتے ہیں تو نیا لنک مانگیں۔';
 
   @override
+  String get familyDeletionEndedUsed =>
+      'کسی نے OSRA ایپ میں آپ کا اکاؤنٹ استعمال کیا، اس لیے ہم نے حذف کرنے کا عمل روک دیا۔ کچھ بھی حذف نہیں کیا گیا۔ اگر آپ اب بھی خاندان حذف کرنا چاہتے ہیں تو نیا لنک مانگیں۔';
+
+  @override
   String get familyDeletionEndedFamily =>
       'خاندان میں کچھ تبدیل ہوا، اس لیے ہم نے اسے روک دیا۔ کچھ بھی حذف نہیں کیا گیا۔ اگر آپ اب بھی خاندان حذف کرنا چاہتے ہیں تو نیا لنک مانگیں۔';
 
@@ -7742,4 +7770,9 @@ class AppLocalizationsUr extends AppLocalizations {
 
   @override
   String get alertAfterRestoreButton => 'ترتیبات چیک کریں';
+
+  @override
+  String deleteAccountStillBilled(String store) {
+    return 'اکاؤنٹ حذف کرنے سے آپ کی سبسکرپشن منسوخ نہیں ہوتی۔ پہلے اسے $store میں منسوخ کریں، ورنہ آپ سے رقم لی جاتی رہے گی۔';
+  }
 }

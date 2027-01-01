@@ -243,6 +243,7 @@ final _home = [
   ScreenCase('home.family-deletion-cancelled-guardian',
       route: '/', routes: (f) => _familyDeletion(f, byMe: false), open: (d) => d.tap('familyDeletionCancel')),
   ScreenCase('home.family-deletion-ended', route: '/', routes: (f) => _familyDeletionEnded(f, reason: 'ended_changed')),
+  ScreenCase('home.family-deletion-ended-used', route: '/', routes: (f) => _familyDeletionEnded(f, reason: 'ended_used')),
   ScreenCase('home.family-deletion-ended-family', route: '/', routes: (f) => _familyDeletionEnded(f, reason: 'ended_family')),
   ScreenCase('home.family-deletion-ended-guardian', route: '/', routes: (f) => _familyDeletionEnded(f)),
   ScreenCase('home.family-deletion-too-late',
@@ -342,9 +343,17 @@ final _alerts = [
       route: '/alerts/al-after-restore', routes: (f) => f.routes(alerts: [f.afterRestoreAlert])),
   ScreenCase('alert-newer', route: '/alerts/al-newer', routes: (f) => f.routes(alerts: [f.newerAlert])),
   ScreenCase('alerts.newer', route: '/alerts', routes: (f) => f.routes(alerts: [f.newerAlert])),
+  // #2544: a newly installed app, not blocked and blocked, and the same alert in the list.
+  ScreenCase('alert-new-app', route: '/alerts/al-new-app', routes: (f) => f.routes(alerts: [f.newApp()])),
+  ScreenCase('alert-new-app.blocked',
+      route: '/alerts/al-new-app', routes: (f) => f.routes(alerts: [f.newApp(blocked: true)])),
+  ScreenCase('alerts.new-app', route: '/alerts', routes: (f) => f.routes(alerts: [f.newApp()])),
   // #2517: repeated blocked app and blocked site attempts in P-14 list, legacy list, detail pages, and legacy dialog.
   ScreenCase('alerts.blocked-grouped',
       route: '/alerts', routes: (f) => f.routes(alerts: [f.blockedAppGrouped, f.blockedSiteGrouped])),
+  // #2519 (UI/UX 8182778483): P-14 Alerts list showing a blocked site with a visible site name and 3 tries.
+  ScreenCase('alerts.web-site-three-tries',
+      route: '/alerts', routes: (f) => f.routes(alerts: [f.blockedSiteThreeTries])),
   ScreenCase('alerts.blocked-grouped-legacy',
       route: '/alerts',
       overrides: [p14AlertsEnabledProvider.overrideWithValue(false)],
@@ -619,6 +628,10 @@ final _child = [
   const ScreenCase('child-history', route: '/child/child-1/history'),
   const ScreenCase('child-social', route: '/child/child-1/social'),
   ScreenCase('child-social.app-sheet', route: '/child/child-1/social', open: (d) => d.tapText('WhatsApp')),
+  ScreenCase('child-social.leave-dialog', route: '/child/child-1/social', open: (d) async {
+    await d.tap('socialInAppSearchSwitch');
+    await d.back();
+  }),
   const ScreenCase('child-searches', route: '/child/child-1/searches'),
   ScreenCase('child-searches.details-sheet',
       route: '/child/child-1/searches', open: (d) => d.tapText('made-up search about feeling very sad')),
@@ -840,6 +853,11 @@ final _settings = [
             'POST /v1/digests/send-now': (_) => {'markdown': '# Made-up digest\n\nMaya used YouTube for 35 minutes.'},
           },
       open: (d) => d.tapText(d.l10n.digestPrefsSendNow)),
+  ScreenCase('settings-digests.leave-dialog', route: '/settings/digests', open: (d) async {
+    // At large text the title stands above the switch and takes no tap.
+    await d.tapText(d.l10n.digestPrefsWeeklyBody);
+    await d.back();
+  }),
   const ScreenCase('settings-notifications', route: '/settings/notifications'),
   ScreenCase('settings-notifications.turn-off-dialog',
       route: '/settings/notifications', open: (d) => d.tapOn(find.byType(Switch))),

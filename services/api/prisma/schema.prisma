@@ -20,7 +20,7 @@ model Family {
   createdAt DateTime @default(now())
   /// ADR-0041 D1: opaque random purchase-account identifier, created on first owner purchase use.
   storeAccountId String? @unique @map("store_account_id") @db.Char(32)
-  /// #2400: when a parent or a paired device last left this family (for families from before migration 0106, that day).
+  /// #2400: when a parent or a paired device last left this family, or a co-parent became a guardian (for families from before migration 0106, that day).
   /// Only the server reads it.
   membersChangedAt DateTime @default(now()) @db.Timestamptz(3)
   /// Not read since ADR-0090 (#1981): previews have no switch of their own. Dropped in a later migration.
@@ -36,6 +36,7 @@ model Family {
   alerts    Alert[]
   purchases FamilyPurchase[]
   replacedPurchases ReplacedPurchase[]
+  servicePause ServicePause?
   aiUsage   AiScanUsage[]
   trainingFeedbackSamples TrainingFeedbackSample[]
 }
@@ -78,6 +79,13 @@ model FamilyPurchase {
   storeRefHash   String   @map("store_ref") @db.Char(64)
   status         String
   expiresAt      DateTime? @map("expires_at") @db.Timestamptz(3)
+  /// The store's reference itself, encrypted (`secretVault.ts`), only to ask the store again (#815). Never logged,
+  /// returned or used to find a row. Open it with `openStoreRef`, which ties it to this row's hash.
+  storeRefEnc    String?   @map("store_ref_enc")
+  /// Not before this time is the store asked about this row again.
+  nextCheckAt    DateTime? @map("next_check_at") @db.Timestamptz(3)
+  /// When the store last told us something new: any notice, or an answer that changed the state or the date.
+  storeNewsAt    DateTime? @map("store_news_at") @db.Timestamptz(3)
   /// SHA-256 of the store's reference of the paid period this row stands for, and when that period began. Apart
   /// from `expiresAt`, which grace moves past the paid end. Null when the store names no periods (Google).
   periodRefHash  String?   @map("period_ref") @db.Char(64)
@@ -110,6 +118,71 @@ model RefundedPurchase {
 
   @@id([source, storeRefHash], name: "source_storeRefHash")
   @@map("refunded_purchases")
+}
+
+/// A refund the store has told us about, while the store cannot say which paid period is current. The plan stays on
+/// until it can. Only the SHA-256 of the purchase and of the refunded order, and times; gone once applied.
+model UnansweredRefund {
+  source        String
+  storeRefHash  String   @map("store_ref") @db.Char(64)
+  /// Empty when the notice named no order.
+  periodRefHash String   @default("") @map("period_ref") @db.VarChar(64)
+  /// The store's time of the refund.
+  refundedAt    DateTime @map("refunded_at") @db.Timestamptz(3)
+  firstTriedAt  DateTime @map("first_tried_at") @db.Timestamptz(3)
+  tries         Int      @default(1)
+  nextTryAt     DateTime @map("next_try_at") @db.Timestamptz(3)
+
+  @@id([source, storeRefHash, periodRefHash])
+  @@map("unanswered_refunds")
+}
+
+/// #2024: whether a family's protection is paused because a payment failed. No row means it never was. Only
+/// `lib/servicePause.ts` writes it, and devices are answered from it, never from a fresh calculation.
+model ServicePause {
+  familyId     String    @id @map("family_id")
+  /// running | paused
+  state        String    @default("running")
+  /// Goes up with every change of `state`, and never down.
+  version      Int       @default(0)
+  since        DateTime  @db.Timestamptz(3)
+  /// The purchase whose hold is the reason: the store and the SHA-256 of its reference.
+  source       String?
+  storeRefHash String?   @map("store_ref") @db.Char(64)
+  /// The announced moment of a pause that has not begun.
+  pausesAt     DateTime? @map("pauses_at") @db.Timestamptz(3)
+  /// When the last parent had the dated warning.
+  warnedAt     DateTime? @map("warned_at") @db.Timestamptz(3)
+  lastPausedAt DateTime? @map("last_paused_at") @db.Timestamptz(3)
+  /// The team ended a wrong pause: this purchase causes none until the store has taken a payment for it.
+  excusedRef   String?   @map("excused_ref") @db.Char(64)
+  family       Family    @relation(fields: [familyId], references: [id], onDelete: Cascade)
+  warnings     PauseWarning[]
+
+  @@index([pausesAt])
+  @@map("service_pauses")
+}
+
+model PauseWarning {
+  familyId String    @map("family_id")
+  parentId String    @map("parent_id")
+  /// Empty when the address refused the e-mail for good.
+  sentAt   DateTime? @map("sent_at") @db.Timestamptz(3)
+  pause    ServicePause @relation(fields: [familyId], references: [familyId], onDelete: Cascade)
+  parent   Parent       @relation(fields: [parentId], references: [id], onDelete: Cascade)
+
+  @@id([familyId, parentId])
+  @@map("pause_warnings")
+}
+
+/// One row: which server may run the job now, and whether a mass pause stopped it.
+model PauseControl {
+  id         Int       @id @default(1)
+  leaseUntil DateTime  @map("lease_until") @db.Timestamptz(3)
+  stoppedAt  DateTime? @map("stopped_at") @db.Timestamptz(3)
+  releasedAt DateTime? @map("released_at") @db.Timestamptz(3)
+
+  @@map("pause_control")
 }
 
 /// A purchase that a newer paid one of the same family replaced (an upgrade, a downgrade, a resubscribe),
@@ -192,6 +265,7 @@ model Parent {
   phoneVerificationChallenges PhoneVerificationChallenge[]
   accountDeletionTokens AccountDeletionToken[]
   familyDeletionRequests FamilyDeletionRequest[]
+  pauseWarnings PauseWarning[]
   emailVerificationTokens EmailVerificationToken[]
   socialEventFeedback SocialEventFeedback[]
   trainingFeedbackSamples TrainingFeedbackSample[]
@@ -570,6 +644,7 @@ model Device {
   apps       DeviceApp[]
   activityReceipts   ActivityEventReceipt[]
   uploadReceipts     UploadReceipt[]
+  toldMessages       SocialEvent[]
   activityGapCounter ActivityGapCounter?
   pinOpening PinOpening?
   computerZone ComputerZone?
@@ -910,6 +985,9 @@ model SocialEvent {
   contactUncertain Boolean @default(false)
   /// Direction of this flagged line as supplied by the agent. Null means unconfirmed.
   direction     String?
+  /// #1575: boolean reported by Full SMS from the raw sender address (alphanumeric or <= 6 digits).
+  /// Null means not reported (older app or non-SMS source); never stores the raw address itself.
+  senderIsService Boolean?
   /// ADR-0076 (#1981): `play_preview` for a message preview from the Play edition, else null. Such an event is
   /// never used as a training sample, and its context upload is held to the preview switches.
   origin        String?
@@ -923,9 +1001,16 @@ model SocialEvent {
   capturedAt    DateTime?
   /// The message's own time, as its app gave it. Null when it is not known or can't be right.
   writtenAt     DateTime?
+  /// ADR-0096 §8 (#2549): the phone whose notification told this message. One line of an open chat with the same name and
+  /// words may use it once instead of notifying again. A new pairing is a new Device row, so it never fits there.
+  noticeDeviceId String?
+  noticeDevice   Device?  @relation(fields: [noticeDeviceId], references: [id], onDelete: SetNull)
+  /// The event of the line that used it. Null: not used yet.
+  noticeUsedById String?
   concernTypes  String[] @default([])
   createdAt     DateTime @default(now())
   @@index([childId, createdAt])
+  @@index([noticeDeviceId])
 }
 
 /// ADR-0088 (#1139): this parent had this flagged line on the screen, in the alert's details. Only the ten-minute
@@ -1259,6 +1344,12 @@ model ConsentRecord {
   /// Legal pack Schedule 3.6: "under_13" or "13_to_17" on the day of consent, never the date of birth. Null on
   /// records made before this column existed.
   ageGroup          String?
+  /// Which text the parent was shown, by the server's own list (`lib/childConsentText.ts`): version, language and the
+  /// SHA-256 of the words. Null when the app named no known text, and on records made before these columns existed.
+  /// Deliberately no device and no build.
+  textVersion       String?
+  textLocale        String?
+  textHash          String?  @db.Char(64)
   child             Child    @relation(fields: [childId], references: [id], onDelete: Cascade)
 
   @@index([childId, revokedAt])

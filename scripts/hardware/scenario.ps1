@@ -22,7 +22,7 @@ $script:LeaseStore = $LeaseStore
 # for the accessibility (secure) and rotation/timeout (system) keys (#797 item 3).
 # The only packages a manifest may name (Ahmed, R3 on #797): the Play build, the sideloaded Full build and
 # the parent app. A typo or a copy-paste must not let `pm clear`/`pm uninstall` reach a personal app.
-$script:ScenarioPackages = @("com.osratech.child", "com.osratech.child.full", "com.osratech.parent")
+$script:ScenarioPackages = @("com.osratech.child", "com.osratech.child.full", "com.osratech.osraparent")
 
 $script:RestoredSettingsTables = [ordered]@{
     enabled_accessibility_services = "secure"

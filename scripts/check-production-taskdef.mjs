@@ -80,6 +80,10 @@ const PUSH_SENDER_OWNS = [...LAUNCH_SECRETS, 'APNS_KEY_ID', 'APNS_TEAM_ID', 'APN
 
 /** Development, staging and test switches. Present at all = a finding, whatever the value. */
 const FORBIDDEN = {
+  PLAN_PAUSE_ENABLED: 'pauses the protection of families whose payment failed; off until Karim says yes and every device app can pause (#2024)',
+  APPLE_IAP_KEY_P8: 'opens live App Store purchases; only the closed exit holds it in production (#815)',
+  APPLE_IAP_KEY_ID: 'opens live App Store purchases; only the closed exit holds it in production (#815)',
+  APPLE_IAP_ISSUER_ID: 'opens live App Store purchases; only the closed exit holds it in production (#815)',
   CORS_ALLOW_ANY_ORIGIN: 'accepts every browser origin with credentials (staging and the CI image check only)',
   SEED_DEMO_PASSWORD: 'the demo family is never seeded in production',
   SKIP_PRISMA_SYNC_CHECK: 'skips the schema-drift check at boot',
@@ -164,6 +168,8 @@ const OPTIONAL = {
   OSRA_PUSH_SENDER_URL: (v) => (/^http:\/\/exit\.[a-z0-9-]+\.internal:3128$/.test(v) ? null : 'must be the push sender inside the VPC, http://exit.<stack>.internal:3128 (ADR-0077 D1)'),
   INTERNAL_SERVICE_CALLERS: null,
   JOBS_ENABLED: null,
+  PLAY_RECHECK_ENABLED: null,
+  APPLE_RECHECK_ENABLED: null,
   DIGEST_HOUR: null,
   DIGEST_HOUR_UTC: null,
   ROLLUP_HOUR_UTC: null,
@@ -178,6 +184,7 @@ const OPTIONAL = {
   DEVICE_SILENT_MINUTES: null,
   DEVICE_SILENT_MINUTES_APPLE: null,
   DEVICE_UNINSTALL_PROBE_MINUTES: (v) => (Number.isInteger(Number(v)) && Number(v) >= 2 && Number(v) <= 60 ? null : 'uninstall wake probe cadence: a whole number 2 to 60 minutes (#1305 Item 23)'),
+  DEVICE_UNINSTALL_PROBE_MINUTES_APPLE: (v) => (Number.isInteger(Number(v)) && Number(v) >= 15 && Number(v) <= 60 ? null : 'uninstall wake probe cadence for iPhones: a whole number 15 to 60 minutes'),
   // Retention is a promise in the privacy policy. Longer than the promise is a finding; shorter is a choice.
   LOCATION_RETENTION_DAYS: (v) => (Number(v) >= 1 && Number(v) <= 30 ? null : 'location history is kept 30 days at most (ADR-0028 decision 5)'),
   RETENTION_DAYS: (v) => (Number(v) >= 1 && Number(v) <= 90 ? null : 'activity is kept 90 days at most (privacy policy)'),
@@ -194,8 +201,9 @@ const OPTIONAL = {
   PRIVACY_BACKUP_RETENTION_DAYS: (v) => (Number.isInteger(Number(v)) && Number(v) >= 1 && Number(v) <= 14 ? null : "backups expire after 14 days at most (privacy policy section 11); 1 to 14"),
   ROLLUP_RETENTION_DAYS: (v) => (Number.isInteger(Number(v)) && Number(v) >= 90 && Number(v) <= 365 ? null : 'daily totals are kept 365 days at most (privacy policy); 90 to 365'),
   // #1305 item 8 / ADR-0050: monthly consented real-user feedback training batch.
-  // Scheduler is default OFF when TRAINING_BATCH_ENABLED is absent; production enforces >= 2,000 eligible votes.
-  TRAINING_BATCH_ENABLED: (v) => (v === 'true' || v === 'false' ? null : 'must be "true" or "false" (#1305 item 8 / ADR-0050; omit to keep scheduler off)'),
+  // The live server never runs the export: AI learning is open in no region. Turning it on means changing this line in
+  // its own reviewed change. The limits below stay for that day.
+  TRAINING_BATCH_ENABLED: (v) => (v === 'false' ? null : 'must be "false" or left out: the training export stays off in production (#1305 item 8 / ADR-0050)'),
   TRAINING_BATCH_MIN_VOTES: (v) => (/^\d+$/.test(v) && Number(v) >= 2000 ? null : 'production training batches require at least 2,000 eligible votes (#1305 item 8 / ADR-0050)'),
   TRAINING_BATCH_DAY_OF_MONTH: (v) => (/^\d+$/.test(v) && Number(v) >= 1 && Number(v) <= 28 ? null : 'monthly training batch day of month (UTC) must be a whole number 1 to 28 (#1305 item 8 / ADR-0050)'),
   TRAINING_BATCH_HOUR_UTC: (v) => (/^\d+$/.test(v) && Number(v) >= 0 && Number(v) <= 23 ? null : 'monthly training batch hour (UTC) must be a whole number 0 to 23 (#1305 item 8 / ADR-0050)'),
@@ -681,6 +689,8 @@ function selftest() {
     ['any-origin switch', (t) => setEnv(t, 'CORS_ALLOW_ANY_ORIGIN', '1'), 'CORS_ALLOW_ANY_ORIGIN: not allowed'],
     ['wildcard origin', (t) => setEnv(t, 'CORS_ORIGIN', '*'), 'CORS_ORIGIN: 1 origin(s)'],
     ['http origin', (t) => setEnv(t, 'CORS_ORIGIN', 'https://app.osratech.com,http://app.osratech.com'), 'CORS_ORIGIN: 1 origin(s)'],
+    ['the payment pause switched on', (t) => { api(t).environment.push({ name: 'PLAN_PAUSE_ENABLED', value: 'true' }); }, 'PLAN_PAUSE_ENABLED: not allowed'],
+    ['the App Store key in the API', (t) => api(t).secrets.push({ name: 'APPLE_IAP_KEY_P8', valueFrom: `${ARN}apple` }), 'APPLE_IAP_KEY_P8: not allowed'],
     ['demo seed password', (t) => api(t).secrets.push({ name: 'SEED_DEMO_PASSWORD', valueFrom: `${ARN}demo` }), 'SEED_DEMO_PASSWORD: not allowed'],
     ['schema check skipped', (t) => setEnv(t, 'SKIP_PRISMA_SYNC_CHECK', '1'), 'SKIP_PRISMA_SYNC_CHECK: not allowed'],
     ['legacy signature', (t) => setEnv(t, 'INTERNAL_SIGNING_ALLOW_V1', '0'), 'INTERNAL_SIGNING_ALLOW_V1: not allowed'],
@@ -781,7 +791,8 @@ function selftest() {
     ['seen-lines switch forbidden in production, even as false', (t) => setEnv(t, 'SUMMARY_SKIPS_SEEN_LINES_ENABLED', 'false'), 'SUMMARY_SKIPS_SEEN_LINES_ENABLED: not allowed'],
     ['first-push budget out of range', (t) => setEnv(t, 'SOCIAL_ALERT_FIRST_PUSHES', '50'), 'SOCIAL_ALERT_FIRST_PUSHES: first pushes per child and app'],
     ['summary cadence out of range', (t) => setEnv(t, 'SOCIAL_ALERT_SUMMARY_MINUTES', '0'), 'SOCIAL_ALERT_SUMMARY_MINUTES: grouped summary every'],
-    ['training batch switch not boolean string', (t) => setEnv(t, 'TRAINING_BATCH_ENABLED', '1'), 'TRAINING_BATCH_ENABLED: must be "true" or "false"'],
+    ['training batch switched on', (t) => setEnv(t, 'TRAINING_BATCH_ENABLED', 'true'), 'TRAINING_BATCH_ENABLED: must be "false" or left out'],
+    ['training batch switch not boolean string', (t) => setEnv(t, 'TRAINING_BATCH_ENABLED', '1'), 'TRAINING_BATCH_ENABLED: must be "false" or left out'],
     ['training batch threshold below 2,000 floor', (t) => setEnv(t, 'TRAINING_BATCH_MIN_VOTES', '1999'), 'TRAINING_BATCH_MIN_VOTES: production training batches require at least 2,000'],
     ['training batch day of month out of range', (t) => setEnv(t, 'TRAINING_BATCH_DAY_OF_MONTH', '29'), 'TRAINING_BATCH_DAY_OF_MONTH: monthly training batch day of month'],
     ['training batch hour out of range', (t) => setEnv(t, 'TRAINING_BATCH_HOUR_UTC', '24'), 'TRAINING_BATCH_HOUR_UTC: monthly training batch hour'],
@@ -845,6 +856,13 @@ function selftest() {
       `${name}: absent, "0" and "1" are accepted`,
     );
   }
+
+  const trainingOff = goodTask();
+  setEnv(trainingOff, 'TRAINING_BATCH_ENABLED', 'false');
+  const trainingAbsent = goodTask();
+  dropEnv(trainingAbsent, 'TRAINING_BATCH_ENABLED');
+  say(checkTaskDefinition(trainingOff).findings.length === 0, 'TRAINING_BATCH_ENABLED "false" is accepted');
+  say(checkTaskDefinition(trainingAbsent).findings.length === 0, 'TRAINING_BATCH_ENABLED left out is accepted');
 
   const behindSender = goodTask();
   setEnv(behindSender, 'OSRA_PUSH_SENDER_URL', 'http://exit.osra-production.internal:3128');
@@ -917,7 +935,7 @@ function selftest() {
     say(findings.length === 1 && findings[0].startsWith(expected), `AI service: ${name}`);
   }
 
-  console.log(failed === 0 ? `selftest: ${cases.length + 16 + AI_ENGINE_CASES.length} checks pass` : `selftest: ${failed} check(s) FAILED`);
+  console.log(failed === 0 ? `selftest: ${cases.length + 18 + AI_ENGINE_CASES.length} checks pass` : `selftest: ${failed} check(s) FAILED`);
   process.exit(failed === 0 ? 0 : 1);
 }
 

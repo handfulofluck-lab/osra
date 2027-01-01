@@ -15,8 +15,8 @@
     <string name="reset_code_intro">OSRA hesabına yeniden giriş yapmak için %1$s bu koda ihtiyaç duyuyor.</string>
     <string name="reset_code_intro_unnamed">Ebeveynin, OSRA hesabına yeniden giriş yapmak için bu koda ihtiyaç duyuyor.</string>
     <plurals name="reset_code_valid_for">
-        <item quantity="one">%1$d dakika geçerli</item>
-        <item quantity="other">%1$d dakika geçerli</item>
+        <item quantity="one">%1$s dakika geçerli</item>
+        <item quantity="other">%1$s dakika geçerli</item>
     </plurals>
     <string name="reset_code_expired_title">Bu kod artık geçerli değil</string>
     <string name="reset_code_expired_body">Ebeveyninden işlemi yeniden başlatmasını iste. Eski bir kodu asla paylaşma.</string>
@@ -60,8 +60,8 @@
     <string name="pair_pin_save">PIN\'i kaydet</string>
     <string name="pair_pin_mismatch">İki PIN eşleşmiyor.</string>
     <plurals name="pin_locked_notice">
-        <item quantity="one">Çok fazla deneme yapıldı. %1$d dakika sonra tekrar dene veya ebeveyninden yardım iste.</item>
-        <item quantity="other">Çok fazla deneme yapıldı. %1$d dakika sonra tekrar dene veya ebeveyninden yardım iste.</item>
+        <item quantity="one">Çok fazla deneme yapıldı. %1$s dakika sonra tekrar dene veya ebeveyninden yardım iste.</item>
+        <item quantity="other">Çok fazla deneme yapıldı. %1$s dakika sonra tekrar dene veya ebeveyninden yardım iste.</item>
     </plurals>
     <string name="pair_qr_invalid">Bu QR kod geçerli bir OSRA eşleştirme kodu değil. Bilgileri elle girin veya tekrar tarayın.</string>
     <string name="pair_scan_empty">Tarayıcı bir kod okuyamadı. Bilgileri elle girin veya tekrar tarayın.</string>
@@ -95,9 +95,10 @@
     <string name="setup_welcome_start">Başla</string>
 
     <!-- C-05 first-run welcome, permissions, pairing, agreement -->
-    <string name="c05_step_badge_1">Adım 1 / 3</string>
-    <string name="c05_step_badge_2">Adım 2 / 3</string>
-    <string name="c05_step_badge_3">Adım 3 / 3</string>
+    <string name="setup_stage_line">Aşama %1$s/%2$s: %3$s</string>
+    <string name="setup_stage_child_phone">Çocuğun telefonu</string>
+    <string name="setup_stage_finish">Bitiş</string>
+    <string name="setup_next_page_switch">Sonraki sayfada bunu açın:</string>
     <string name="c05_pair_title">Ebeveynine bağlan</string>
     <string name="c05_pair_code_label">Ebeveyninin kodu</string>
     <string name="c05_pair_code_hint">6 haneli kod</string>
@@ -204,30 +205,35 @@
     <string name="setup_grant_button">İzin ver: %1$s</string>
     <string name="setup_web_filter_missing">⚠️ Web filtresi kurulu değil. Bu telefondaki web adreslerini filtreleyen OSRA VPN’ine izin verin.</string>
     <string name="setup_web_filter_setup">Web filtresini kur</string>
-    <string name="setup_web_filter_connected">✓ Web filtresi: bağlı (Güvenli Arama, engellenen siteler, interneti duraklatma)</string>
+    <string name="setup_web_filter_connected">✓ Web filtresi açık</string>
     <string name="setup_web_filter_disconnected">⚠️ Web filtresi: bağlı değil</string>
     <string name="setup_web_filter_reconnect">Web filtresini yeniden bağla</string>
-    <string name="status_paired_title">Bu cihaz eşleştirildi</string>
-    <string name="status_identity">Çocuk: %1$s\nCihaz: %2$s\nSunucu: %3$s</string>
-    <string name="status_protection_owner">✓ Koruma: cihaz sahibi (kaldırma işlemi işletim sistemi tarafından engellenir)</string>
-    <string name="status_protection_admin">✓ Koruma: cihaz yöneticisi (kaldırmak için ebeveyn PIN\'i gerekir)</string>
-    <string name="status_protection_alert_only">⚠️ Koruma: yalnızca uyarı — cihaz yöneticisi etkin değil</string>
+    <string name="status_paired_title">Ailenize bağlı</string>
+    <string name="status_protection_admin">✓ OSRA Kids\'i kaldırmak için ebeveyn PIN\'i gerekir</string>
+    <string name="status_protection_alert_only">⚠️ Kaldırmaya karşı koruma kapalı</string>
+    <string name="status_turn_on">Aç</string>
+    <string name="status_steps_all_on">✓ %1$s koruma adımının tümü açık</string>
+    <string name="status_steps_some_on">⚠️ %2$s koruma adımından %1$s tanesi açık</string>
     <string name="status_open_accessibility">Erişilebilirlik ayarlarını aç</string>
     <string name="status_missing_label">Eksik:</string>
     <string name="status_missing">Eksik: %1$s</string>
     <string name="list_separator">", "</string>
     <string name="status_repair">Yeniden eşleştir (ebeveyn PIN\'i)</string>
     <string name="status_remove_protection">Korumayı kaldır (ebeveyn PIN\'i)</string>
+    <string name="protection_off_title">Koruma kapalı</string>
+    <string name="protection_off_body">OSRA Kids uygulamasını şimdi kaldırabilirsiniz.</string>
+    <string name="protection_off_uninstall">Kaldır</string>
+    <string name="protection_off_turn_on">Korumayı yeniden aç</string>
 
     <!-- Pairing refusal details -->
     <string name="setup_error_server_url_required">Sunucu URL\'si gerekli</string>
-    <string name="setup_error_http">sunucu HTTP %1$d yanıtı döndürdü</string>
+    <string name="setup_error_http">sunucu HTTP %1$s yanıtı döndürdü</string>
     <string name="setup_error_no_device_id">eşleştirme yanıtında cihaz kimliği yok</string>
     <string name="setup_error_unfinished">eşleştirme tamamlanmadı</string>
 
     <plurals name="setup_finish_protection">
-        <item quantity="one">Korumayı tamamla (%1$d izin kaldı)</item>
-        <item quantity="other">Korumayı tamamla (%1$d izin kaldı)</item>
+        <item quantity="one">Korumayı tamamla (%1$s izin kaldı)</item>
+        <item quantity="other">Korumayı tamamla (%1$s izin kaldı)</item>
     </plurals>
 
     <!-- OnboardingPolicy checklist rows -->
@@ -252,10 +258,10 @@
 
     <string name="onboarding_progress">%2$s adımdan %1$s tanesi tamamlandı</string>
     <string name="onboarding_progress_complete">Her şey hazır. Telefonunuz korunuyor.</string>
-    <string name="onboarding_capture_screen_only">Bu sürüm yalnızca ekrandaki mesajları yakalar.</string>
+    <string name="onboarding_capture_screen_only">OSRA Kids mesajları yalnızca ekranda göründükleri sırada kontrol eder.</string>
 
     <!-- AdminEnrolmentMessages -->
-    <string name="admin_parent_removal_note">Koruma, ebeveyn PIN\'i ile kaldırıldı. Tekrar açmak için Cihaz yöneticisini etkinleştir\'e dokunun.</string>
+    <string name="admin_parent_removal_note">Koruma, ebeveyn PIN\'i ile kaldırıldı. Tekrar açmak için Aç\'a dokunun.</string>
     <string name="admin_stale_title">Koruma etkinleştirilemedi</string>
     <string name="admin_stale_body">Sistem ekranı hiçbir şey etkinleştirmeden kapandı. Samsung Knox katmanı OSRA\'yı hâlâ yönetici olarak listelediği için sistem, Etkinleştir işlemini \"Yönetici zaten eklendi\" uyarısıyla reddediyor.</string>
     <string name="admin_stale_action">Cihaz yöneticisi ayarlarını aç</string>
@@ -280,15 +286,17 @@
     <string name="ring_stop">Çalmayı durdur (ebeveyn PIN\'i)</string>
 
     <!-- SosActivity -->
-    <string name="sos_sending">%1$d saniye içinde SOS gönderiliyor…</string>
+    <string name="sos_sending">%1$s saniye içinde SOS gönderiliyor…</string>
     <string name="sos_stay_calm">Sakin ol — yanlışlıkla bastıysan İptal\'e dokun.</string>
     <string name="sos_cancel">İptal</string>
-    <string name="sos_sent_title">Uyarı gönderildi — olduğun yerde kal</string>
+    <string name="sos_sent_title">Uyarı gönderildi</string>
     <string name="sos_sending_title">SOS gönderiliyor…</string>
-    <string name="sos_queued_title">Sıraya alındı. Çevrimiçi olunca gönderilecek.</string>
-    <string name="sos_failed_title">SOS gönderilemedi.</string>
+    <string name="sos_queued_title">Henüz gönderilmedi</string>
+    <string name="sos_queued_body">Telefonun internete bağlanır bağlanmaz SOS\'u gönderecek. Tehlikedeysen güvenli bir yere git ve bir yetişkinden yardım iste ya da acil durum numarasını ara.</string>
+    <string name="sos_failed_title">Uyarı gönderilemedi</string>
+    <string name="sos_failed_body">Ebeveynlerin yardıma ihtiyacın olduğunu bilmiyor olabilir. Tehlikedeysen güvenli bir yere git ve bir yetişkinden yardım iste ya da acil durum numarasını ara.</string>
     <string name="sos_retry">Tekrar dene</string>
-    <string name="sos_sent_body">OSRA uyarıyı aldı.</string>
+    <string name="sos_sent_body">OSRA uyarıyı aldı. Telefonunu yanından ayırma. Tehlikedeysen güvenli bir yere git.</string>
     <string name="sos_need_help">Şu anda yardıma mı ihtiyacın var?</string>
     <string name="sos_button">SOS</string>
     <string name="sos_cancelled">SOS iptal edildi.</string>
@@ -312,7 +320,7 @@
     <string name="location_status_missing_permission">⚠️ Canlı GPS takibi ve güvenli bölge uyarıları için konum izni gerekir.</string>
     <string name="location_status_missing_background">⚠️ Konum: \"Her zaman izin ver\" gerekir — bu olmadan uygulama kapalıyken konum bulma ve güvenli bölge uyarıları bu telefona ulaşamaz.</string>
     <string name="location_status_service_stopped">⚠️ Konum hizmeti çalışmıyor.</string>
-    <string name="location_status_active">✓ Konum takibi: Etkin</string>
+    <string name="location_status_active">✓ Konum açık</string>
     <string name="location_action_grant">Konum izni ver</string>
     <string name="location_action_allow_all_time">Konuma her zaman izin ver</string>
     <string name="location_status_approximate">⚠️ Konum: yalnızca yaklaşık. Konum bulma geniş bir alan gösterir ve kayıtlı yerler için uyarılar yanlış olabilir veya hiç gelmeyebilir.</string>
@@ -325,8 +333,8 @@
     <string name="notification_channel_commands">Ebeveyn komutları</string>
     <string name="notification_wind_down_title">Ekran süresi bitiyor</string>
     <plurals name="notification_wind_down_text">
-        <item quantity="one">Ekran %1$d dakika içinde kilitlenecek</item>
-        <item quantity="other">Ekran %1$d dakika içinde kilitlenecek</item>
+        <item quantity="one">Ekran %1$s dakika içinde kilitlenecek</item>
+        <item quantity="other">Ekran %1$s dakika içinde kilitlenecek</item>
     </plurals>
     <string name="notification_channel_command_checks">Komut kontrolleri</string>
     <string name="notification_checking_commands">Ebeveyn komutları kontrol ediliyor</string>
@@ -435,6 +443,7 @@
     <string name="c01_pending_access_title">İsteğin: %1$s</string>
     <string name="c01_sent_to_line">Alıcı: %1$s · %2$s</string>
     <string name="c01_waiting_reply">Yanıt bekleniyor</string>
+    <string name="c01_step_answer">Yanıt</string>
     <string name="c01_no_answer_yet">Henüz yanıt yok</string>
     <string name="c01_latest_from_adults">Gönderen: %1$s</string>
     <string name="c01_see_all">Tümünü gör</string>
@@ -533,6 +542,16 @@
     <!-- #1636: child-phone notice when Android stops exempting OSRA from battery limits (Bureau text, #1636 7577493035). -->
     <string name="battery_drop_notice_title">Pil ayarı değişti</string>
     <string name="battery_drop_notice_body">Telefonunuz OSRA\'nın arka planda çalışmasına izin vermeyi durdurdu. Pili tekrar \"Kısıtlama yok\" olarak ayarlamak için dokunun.</string>
+    <string name="battery_way_out_title">Pili 3 adımda ayarlayın</string>
+    <string name="battery_way_out_why">Bu telefonda OSRA\'nın pil ayarı yalnızca cihaz yöneticisi kapalıyken değiştirilebilir. 3 adımın hepsini şimdi yapın. Yaklaşık bir dakika sürer.</string>
+    <string name="battery_way_out_admin_off">Cihaz yöneticisini kapat</string>
+    <string name="battery_way_out_admin_on">Cihaz yöneticisini aç</string>
+    <string name="battery_way_out_last_step">Pil ayarı açık. OSRA\'nın bu telefonu koruyabilmesi için şimdi cihaz yöneticisini yeniden açın.</string>
+    <string name="battery_way_out_done">Tamam. OSRA arka planda çalışabilir ve cihaz yöneticisi yeniden açık.</string>
+    <string name="battery_way_out_still_off">Pil ayarı hâlâ kapalı. Tekrar deneyin ya da cihaz yöneticisini şimdi açıp bunu daha sonra yapın.</string>
+    <string name="battery_way_out_admin_still_off">Cihaz yöneticisi hâlâ kapalı. OSRA\'nın bu telefonu koruyabilmesi için yeniden açın.</string>
+    <string name="battery_finish_notice_title">OSRA Kids için ebeveynin gerekli</string>
+    <string name="battery_finish_notice_body">Ebeveyninden OSRA Kids\'i açıp kurulumu tamamlamasını iste.</string>
 
     <!-- #1148 remaining user-visible Android strings -->
     <string name="pin_error_too_short">PIN en az %1$s rakamdan oluşmalıdır.</string>
@@ -541,7 +560,7 @@
     <string name="pin_error_same_digit">Tümü aynı rakamdan oluşmayan bir PIN seçin.</string>
     <string name="pin_error_weak">Tahmin edilmesi daha zor bir PIN seçin.</string>
     <string name="battery_list_hint">Bir uygulama listesi açılır. Üstte \"Tüm uygulamalar\" seçeneğini belirleyin, OSRA Kids uygulamasına dokunun, \"Optimize etme\" seçeneğini belirleyin ve \"Bitti\" düğmesine dokunun.</string>
-    <string name="battery_list_hint_samsung">Bir uygulama listesi açılır. Üstte \"Tümü\" seçeneğini belirleyin, OSRA Kids uygulamasını bulun ve yanındaki anahtarı kapatın.</string>
+    <string name="battery_list_hint_samsung">Bir uygulama listesi açılır. OSRA Kids uygulamasını görmüyorsanız üstte \"Tümü\" seçeneğini belirleyin. OSRA Kids uygulamasına dokunun, ardından \"Kısıtlanmamış\" seçeneğini belirleyin. Bunun yerine yanında bir anahtar varsa onu kapatın.</string>
     <string name="oem_hint_samsung_battery">Samsung: Ayarlar › Pil › Arka plan kullanım sınırları → \"OSRA Kids\" uygulamasını hiç uyku moduna alınmayan uygulamalar listesine ekleyin ve \"Kullanılmayan uygulamaları uyku moduna al\" seçeneğini kapatın.</string>
     <string name="oem_hint_samsung_accessibility">Samsung: Ayarlar › Erişilebilirlik › Yüklü uygulamalar › \"OSRA Kids\" → Açık. Kendiliğinden kapanırsa \"OSRA Kids\" uygulamasını hiç uyku moduna alınmayan uygulamalar listesine ekleyin (Ayarlar › Pil › Arka plan kullanım sınırları).</string>
     <string name="oem_hint_huawei_battery">Huawei: \"OSRA Kids\" için pil uygulama başlatma ayarlarını açın, otomatik yönetimi kapatın ve otomatik başlatma, ikincil başlatma ile arka planda çalışmaya izin verin.</string>
@@ -571,6 +590,11 @@
     <string name="disclosure_location_intro">OSRA Kids bu telefonun konumunu toplar; böylece ebeveynin telefonun nerede olduğunu görebilir ve telefon kayıtlı yerlere vardığında veya oralardan ayrıldığında uyarı alabilir. Bu, uygulama kapalıyken veya kullanılmıyorken de geçerlidir. Konum, OSRA’nın sunucularına gönderilir. OSRA konumu reklam için kullanmaz ve satmaz.</string>
     <string name="disclosure_web_filter_title">OSRA Kids web filtresini nasıl kullanır</string>
     <string name="disclosure_web_filter_intro">OSRA Kids, web sitesi adlarını kontrol etmek ve güvenli olmayan siteleri engellemek için bu telefonda bir VPN kurar. Kontrol bu telefonda yapılır. Web trafiğin OSRA’nın sunucularından geçmez. Bu telefon engellenen bir siteye veya bir yardım ya da kriz hizmetine ulaşmaya çalıştığında OSRA ebeveynine haber verebilir. Yardım veya kriz hizmetleri için uyarıda hizmetin adı yer alır.</string>
+    <string name="disclosure_preview_title">Gelen mesaj önizlemeleri</string>
+    <string name="disclosure_preview_what">OSRA Kids, açık olan desteklenen uygulamaların bildirimlerinde görünen gelen mesajların önizleme metnini okur.</string>
+    <string name="disclosure_preview_why">OSRA Kids, güvenlik kontrolü için önizleme metnini OSRA’ya gönderir. Önce mesaj metninde tanıdığı telefon numaralarını, e-posta adreslerini ve uzun sayıları değiştirir. Gösteriliyorsa gönderenin adını veya numarasını da gönderir ve bu bilgi gizlenmez. Bir mesaj endişe verici görünürse ebeveynin, kısa bir alıntı ve gönderenin adı veya numarasıyla birlikte bir uyarı alabilir. Diğer önizlemeler kontrolden sonra saklanmaz.</string>
+    <string name="disclosure_preview_exclusions">Mesaj önizleme kontrolü; gönderdiğin mesajları, fotoğrafların, videoların veya sesli notların içeriğini ya da diğer uygulamaların bildirimlerini kontrol etmez.</string>
+    <string name="disclosure_preview_control">Bu isteğe bağlıdır. Yalnızca biri bu telefonda \"Kabul et ve devam et\" seçeneğine dokunup bildirim erişimine izin verdikten sonra başlar. Uygulamalar, ebeveynin onay verdiğinde açılır. Ebeveynin bir uygulamayı kapatırsa o uygulamanın mesaj önizlemeleri artık kontrol edilmez. Ebeveynin onayını geri çekerse hiçbir mesaj önizlemesi kontrol edilmez.</string>
     <string name="pin_gate_unverifiable_title">OSRA Kids şu anda ebeveyn PIN\'ini kontrol edemiyor</string>
     <string name="pin_gate_unverifiable_message">Şu anda devam edemezsin. Tekrar dene veya bir ebeveyni ara.</string>
     <string name="setup_retry_temporarily_unavailable">OSRA Kids şu anda bu telefonda devam edemiyor. Biraz sonra tekrar dene. Sorun devam ederse support@osratech.com adresine yaz.</string>

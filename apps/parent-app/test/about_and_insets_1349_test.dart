@@ -29,7 +29,7 @@ void main() {
       (tester) async {
     PackageInfo.setMockInitialValues(
       appName: 'OSRA',
-      packageName: 'com.osratech.parent',
+      packageName: 'com.osratech.osraparent',
       version: '0.1.0',
       buildNumber: '1500',
       buildSignature: '',
@@ -68,7 +68,7 @@ void main() {
   testWidgets('About keeps the version and build left-to-right in Arabic', (tester) async {
     PackageInfo.setMockInitialValues(
       appName: 'OSRA',
-      packageName: 'com.osratech.parent',
+      packageName: 'com.osratech.osraparent',
       version: '0.1.0',
       buildNumber: '1500',
       buildSignature: '',

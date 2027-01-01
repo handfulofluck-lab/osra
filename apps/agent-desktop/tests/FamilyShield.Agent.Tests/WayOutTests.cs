@@ -177,7 +177,7 @@ public sealed class WayOutTests
     public void AnEntryThatNamesAnotherProgramOrAccountIsNotTouched(string command, string account)
     {
         var service = new FakeService { IsStopped = true, Entry = new ServiceEntry { Command = command, Account = account, SwitchedOff = true } };
-        Assert.Equal(CanRun.No, service.Ask());
+        Assert.Equal(CanRun.NamesAnotherProgram, service.Ask());
         Assert.Equal((0, 0, 0), (service.Starts, service.SwitchedOn, service.Asked));
     }
 

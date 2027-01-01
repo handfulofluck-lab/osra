@@ -16,6 +16,7 @@ import '../../l10n/l10n.dart';
 import '../../providers/clock_provider.dart';
 import '../../providers/locale_provider.dart' show isRtlLanguageCode;
 import '../../theme/app_tokens.dart';
+import '../../widgets/fitting_text.dart';
 import 'map_engine.dart';
 
 /// Karim's 22 Nov test: the child card showed raw coordinates and the child profile showed a grey
@@ -250,6 +251,8 @@ class PlaceNameText extends ConsumerWidget {
       loading: () => l10n.locationFindingAddress,
       error: (_, __) => unavailable,
     );
+    // The place is what the parent opened the page for: at large text it gets the lines it needs.
+    if (isLargeText(context)) return WholeWordText(text, style: style);
     return Text(text, style: style, maxLines: maxLines, overflow: TextOverflow.ellipsis);
   }
 }

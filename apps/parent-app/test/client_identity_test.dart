@@ -42,7 +42,7 @@ void main() {
     addTearDown(() => debugDefaultTargetPlatformOverride = null);
     PackageInfo.setMockInitialValues(
       appName: 'OSRA',
-      packageName: 'com.osratech.parent',
+      packageName: 'com.osratech.osraparent',
       version: '1.2.3',
       buildNumber: '42',
       buildSignature: '',
@@ -67,7 +67,7 @@ void main() {
     addTearDown(() => debugDefaultTargetPlatformOverride = null);
     PackageInfo.setMockInitialValues(
       appName: 'OSRA',
-      packageName: 'com.osratech.parent',
+      packageName: 'com.osratech.osraparent',
       version: '1.2.3',
       buildNumber: '42',
       buildSignature: '',
@@ -99,7 +99,7 @@ void main() {
         reads++;
         return PackageInfo(
           appName: 'OSRA',
-          packageName: 'com.osratech.parent',
+          packageName: 'com.osratech.osraparent',
           version: '0.4.0',
           buildNumber: '7',
           buildSignature: '',

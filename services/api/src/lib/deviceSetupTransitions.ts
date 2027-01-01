@@ -2,6 +2,7 @@ import type { Alert, Prisma } from "@prisma/client";
 import { prisma } from "../db.js";
 import { publishFamilyEvent } from "../realtime/gateway.js";
 import { getRedis } from "../redis.js";
+import { adminPaused, withoutPausedAdmin } from "./batterySettingOpened.js";
 import { lockDeviceWithOwner, type DeviceOwner, type LockedDevice } from "./deviceOwnerLock.js";
 import { nextPushDelivery } from "./socialAlertWindow.js";
 import {
@@ -28,6 +29,7 @@ import {
   withoutParentRemovedAdmin,
   type SetupDevice,
 } from "./deviceSetup.js";
+import { isPaused } from "./servicePause.js";
 
 export interface SetupTransitionDevice extends SetupDevice {
   id: string;
@@ -402,11 +404,13 @@ export async function alertMissingPermissionsFromReport(
 ): Promise<void> {
   // #1419 (Ahmed finding 1): after a PIN removal, Device Admin is missing on purpose. If it is the only
   // missing grant, there is nothing to tell a parent who asked for protection to be off.
-  const missing = withoutParentRemovedAdmin(
+  const missing = await withoutPausedAdmin(device.id, withoutParentRemovedAdmin(
     withoutOwnAlert(reportedMissingAndroidGrants(capabilities)),
     device.protectionRemovedAt,
-  );
+  ));
   if (!device.setupCompletedAt || !device.child?.familyId) return;
+  // #2024: said again by the first report after the pause.
+  if (await isPaused({ familyId: device.child.familyId })) return;
   if (!missing.length) {
     // Nothing is missing: only a notice or an act that still lists a permission the phone has again needs the lock.
     // This runs on every report, so a write that failed is made up by the next one.
@@ -479,6 +483,8 @@ export async function raisePhoneSetupNotice(
   const nowIso = now.toISOString();
   try {
     if (!input.childId) return null;
+    // ADR-0098: read before the transaction, so no lock is held while Redis answers.
+    const adminOffWithPin = await adminPaused(deviceId);
     const target = { deviceId, childId: input.childId, familyId: input.familyId, pairedAt };
     outcome = await withSetupLock(target, async (tx, state): Promise<PhoneSetupNoticeResult> => {
       noticePairedAt = state.pairedAt;
@@ -502,7 +508,7 @@ export async function raisePhoneSetupNotice(
       const missing = withoutParentRemovedAdmin(
         withoutOwnAlert(reportedMissing ?? requiredMissingGrants(state.capabilities) ?? []),
         state.protectionRemovedAt,
-      );
+      ).filter((grant) => !(adminOffWithPin && grant === "device_admin"));
       if (missing.length === 0) {
         if (source === "capability-report") {
           const notice = await findSetupNotice(tx, deviceId, state.pairedAt);

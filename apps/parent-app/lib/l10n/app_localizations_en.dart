@@ -171,6 +171,12 @@ class AppLocalizationsEn extends AppLocalizations {
   String get passwordLabel => 'Password';
 
   @override
+  String get accountPasswordLabel => 'OSRA account password';
+
+  @override
+  String get accountPasswordNotPin => 'Not the parent PIN.';
+
+  @override
   String get mfaLoginStepTitle => 'Enter your 6-digit code';
 
   @override
@@ -716,7 +722,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String commandRefusedBackgroundLocation(String command, String device) {
-    return '$command was not sent to $device: the device has not granted “Allow all the time” location, so Locate and geofence alerts cannot reach it. Ask your child to open OSRA Kids and grant it.';
+    return '$command was not sent to $device. Location there isn\'t set to “Allow all the time”. Open OSRA Kids on $device and allow it, so Locate and place alerts work.';
   }
 
   @override
@@ -1053,7 +1059,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get familyMapTitle => 'Family map';
 
   @override
-  String get familyMapAddGeofence => 'Add geofence';
+  String get familyMapAddGeofence => 'Add place';
 
   @override
   String familyMapLastUpdate(String time) {
@@ -1096,7 +1102,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String familyMapGeofenceAdded(String name) {
-    return 'Geofence \"$name\" added';
+    return 'Place \"$name\" added';
   }
 
   @override
@@ -1299,9 +1305,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get blockThisApp => 'Block this app';
 
   @override
-  String get allowedSnack => 'Allowed';
-
-  @override
   String get appBlockedSnack => 'App blocked';
 
   @override
@@ -1351,7 +1354,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get alertCategoryVpnDetected => 'VPN';
 
   @override
-  String get alertCategoryInstallRequest => 'App install request';
+  String get alertCategoryInstallRequest => 'New app installed';
 
   @override
   String get alertCategoryUnknownContact => 'Unknown contact';
@@ -1452,7 +1455,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get categoryDating => 'Dating';
 
   @override
-  String get categorySocialMediaNsfw => 'NSFW social media';
+  String get categorySocialMediaNsfw => 'Adult social media';
 
   @override
   String get categoryChatRandom => 'Random chat';
@@ -1966,7 +1969,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get languageDesc =>
-      'System follows this device. English or Arabic overrides it for OSRA only.';
+      'System follows this device. Choose a language to change it in OSRA only.';
 
   @override
   String followingLanguage(String language) {
@@ -1992,6 +1995,16 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get saveFailedServer =>
       'Couldn\'t save your changes. Your changes are still here — try again.';
+
+  @override
+  String unsentChildPause(String child) {
+    return 'Couldn\'t pause the internet for $child.';
+  }
+
+  @override
+  String unsentChildResume(String child) {
+    return 'Couldn\'t resume the internet for $child.';
+  }
 
   @override
   String unsavedChildChange(String child) {
@@ -2086,7 +2099,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get noPreviewAvailable => 'No preview available';
 
   @override
-  String get viewInDecryptionVault => 'View in Decryption Vault';
+  String get viewInDecryptionVault => 'See details';
 
   @override
   String get socialMessage => 'Social message';
@@ -2163,17 +2176,13 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
-  String get decryptedVaultContent => 'Decrypted Vault Content';
+  String get decryptedVaultContent => 'Message';
 
   @override
-  String get encryptedFamilyVault => 'Encrypted Family Vault';
+  String get encryptedFamilyVault => 'Stored encrypted';
 
   @override
-  String get vaultEncryptionDesc =>
-      'Protected by AES-256-GCM encryption. Decrypted on-demand for authenticated guardians only.';
-
-  @override
-  String get decryptedContent => 'Decrypted content';
+  String get decryptedContent => 'Excerpt';
 
   @override
   String get copy => 'Copy';
@@ -2509,7 +2518,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get onboardingChildPrivacy =>
-      'Your child\'s name and date of birth are stored on your family\'s server. The name is used only for protection and reports. The date of birth is used only to apply age rules and to end protection when your child becomes an adult.';
+      'Your child\'s name and date of birth are stored on OSRA\'s servers. The name is used only for protection and reports. The date of birth is used only to apply age rules and to end protection when your child becomes an adult.';
 
   @override
   String get onboardingExistingChildren =>
@@ -2848,15 +2857,15 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get consentRevokeDataRetained =>
-      'Nothing is deleted or anonymised now. Reports, alerts and location history already collected stay in your family account.';
+      'Nothing is deleted or anonymised now. Reports, alerts and location history already collected stay in your family account until the periods below end.';
 
   @override
   String get consentRevokeDataRetention =>
-      'Raw location data is deleted by the retention job after 30 days by default; raw app, web and chat data after 90 days.\n\nUsage summaries are kept for 365 days. Alerts are kept until the child\'s data is erased.';
+      'Location history, and any location sent with an SOS, is deleted after 30 days. App and website activity, searches and message excerpts are deleted after 90 days. Alerts and daily app-use totals are deleted after 12 months. If you delete your child\'s profile or your family account, this data is deleted earlier.';
 
   @override
   String get consentRevokeDataErase =>
-      'Deleting your child\'s profile is a separate action that removes all their data immediately. It is not part of withdrawing consent.';
+      'Deleting your child\'s profile is a separate action that removes their data from your family account immediately. Encrypted backups expire after 14 days. This deletion is not part of withdrawing consent.';
 
   @override
   String consentRevokeTypePrompt(String childName) {
@@ -2930,7 +2939,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get searchSafetyVaultNotice =>
-      'Search queries are analysed for safety concerns. High-severity matches are logged to the encrypted family vault.';
+      'OSRA checks searches for signs of danger and stores them encrypted.';
 
   @override
   String searchSafetyFlaggedCount(int count) {
@@ -2944,7 +2953,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get searchSafetyEmptyQuery => '(Empty query)';
 
   @override
-  String get searchSafetyViewVault => 'View vault details';
+  String get searchSafetyViewVault => 'See details';
 
   @override
   String searchSafetyVaultTitle(String query) {
@@ -3491,7 +3500,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get alertTitleVpnDetected => 'VPN detected';
 
   @override
-  String get alertTitleInstallRequest => 'App install request';
+  String get alertTitleInstallRequest => 'New app installed';
 
   @override
   String get alertTitleAppFirstUsed => 'New app used for the first time';
@@ -5750,7 +5759,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get searchAlertWordsUnavailable =>
-      'The search words are no longer available in the vault.';
+      'The search words are no longer available.';
 
   @override
   String scheduleOverlapSchool(String days) {
@@ -6374,6 +6383,22 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get alertBodyBatteryExemptionLost =>
       'This phone is not letting OSRA Kids run in the background, so protection may stop. On the phone, open OSRA Kids and set battery to \"No restrictions\".';
+
+  @override
+  String get alertBodyBatteryExemptionLostSteps =>
+      'OSRA Kids can\'t keep running in the background on this phone, so protection may stop. On the phone, open OSRA Kids, tap Finish setup and enter your parent PIN. The app shows you the steps.';
+
+  @override
+  String get alertTitleBatterySettingOpened =>
+      'OSRA\'s battery setting was opened';
+
+  @override
+  String get alertBodyBatterySettingOpened =>
+      'The parent PIN was used on your child\'s device to change OSRA\'s battery setting. Device admin, which protects OSRA from being removed, is off until the last step is done. If you or another parent didn\'t do this, check the device.';
+
+  @override
+  String get alertBodyBatterySettingOpenedAdminOn =>
+      'The parent PIN was used on your child\'s device to change OSRA\'s battery setting. Device admin is on again. If you or another parent didn\'t do this, check the device.';
 
   @override
   String get alertTitlePermissionMissing => 'A permission is missing';
@@ -7319,6 +7344,10 @@ class AppLocalizationsEn extends AppLocalizations {
       'Your password or a way to sign in was changed, so we stopped it. Nothing was deleted. If you still want to delete the family, ask for a new link.';
 
   @override
+  String get familyDeletionEndedUsed =>
+      'Somebody used your account in the OSRA app, so we stopped it. Nothing was deleted. If you still want to delete the family, ask for a new link.';
+
+  @override
   String get familyDeletionEndedFamily =>
       'Something in the family changed, so we stopped it. Nothing was deleted. If you still want to delete the family, ask for a new link.';
 
@@ -7681,4 +7710,9 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get alertAfterRestoreButton => 'Check settings';
+
+  @override
+  String deleteAccountStillBilled(String store) {
+    return 'Deleting your account doesn’t cancel your subscription. Cancel it in $store first, or you’ll keep being charged.';
+  }
 }
