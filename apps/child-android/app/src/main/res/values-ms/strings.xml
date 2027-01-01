@@ -52,7 +52,7 @@
     <string name="pair_qr_invalid">Kod QR itu bukan kod gandingan OSRA yang sah. Masukkan butiran secara manual atau imbas sekali lagi.</string>
     <string name="pair_scan_empty">Pengimbas tidak mengesan sebarang kod. Masukkan butiran secara manual atau imbas sekali lagi.</string>
     <string name="pair_network_error">ralat rangkaian</string>
-    <string name="pair_title">Ejen Anak OSRA</string>
+    <string name="pair_title">OSRA Kids</string>
     <string name="pair_server_hint">https://pelayan-anda atau 192.168.1.5:3000</string>
     <string name="pair_code_hint">Kod gandingan 6 digit</string>
     <string name="wipe_detected_notice">Data OSRA pada telefon ini telah dikosongkan, jadi ia tidak lagi dilindungi. Minta ibu bapa anda menggandingkannya semula.</string>

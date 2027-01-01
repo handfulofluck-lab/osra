@@ -61,7 +61,7 @@
     <string name="pair_qr_invalid">Ce code QR n’est pas un code d’association OSRA valide. Saisissez les informations manuellement ou scannez à nouveau.</string>
     <string name="pair_scan_empty">Le lecteur n’a détecté aucun code. Saisissez les informations manuellement ou scannez à nouveau.</string>
     <string name="pair_network_error">Erreur réseau</string>
-    <string name="pair_title">Agent enfant OSRA</string>
+    <string name="pair_title">OSRA Kids</string>
     <string name="pair_server_hint">https://votre-serveur ou 192.168.1.5:3000</string>
     <string name="pair_code_hint">Code d’association à 6 chiffres</string>
     <string name="wipe_detected_notice">Les données d’OSRA ont été effacées sur ce téléphone, qui n’est donc plus protégé. Demandez à votre parent de l’associer à nouveau.</string>

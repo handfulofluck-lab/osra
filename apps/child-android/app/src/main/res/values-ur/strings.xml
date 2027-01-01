@@ -67,7 +67,7 @@
     <string name="pair_qr_invalid">یہ QR کوڈ OSRA کا درست جوڑنے کا کوڈ نہیں ہے۔ تفصیلات خود درج کریں یا دوبارہ اسکین کریں۔</string>
     <string name="pair_scan_empty">اسکینر سے کوئی کوڈ نہیں ملا۔ تفصیلات خود درج کریں یا دوبارہ اسکین کریں۔</string>
     <string name="pair_network_error">نیٹ ورک کی خرابی</string>
-    <string name="pair_title">OSRA بچوں کا ایجنٹ</string>
+    <string name="pair_title">OSRA Kids</string>
     <string name="pair_server_hint">https://your-server یا 192.168.1.5:3000</string>
     <string name="pair_code_hint">6 ہندسوں کا جوڑنے کا کوڈ</string>
     <string name="wipe_detected_notice">اس فون پر OSRA کا ڈیٹا صاف کر دیا گیا تھا، اس لیے یہ اب محفوظ نہیں رہا۔ اپنے والدین سے اسے دوبارہ جوڑنے کو کہیں۔</string>

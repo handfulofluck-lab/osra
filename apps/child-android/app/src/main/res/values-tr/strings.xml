@@ -66,7 +66,7 @@
     <string name="pair_qr_invalid">Bu QR kod geçerli bir OSRA eşleştirme kodu değil. Bilgileri elle girin veya tekrar tarayın.</string>
     <string name="pair_scan_empty">Tarayıcı bir kod okuyamadı. Bilgileri elle girin veya tekrar tarayın.</string>
     <string name="pair_network_error">ağ hatası</string>
-    <string name="pair_title">OSRA Çocuk Uygulaması</string>
+    <string name="pair_title">OSRA Kids</string>
     <string name="pair_server_hint">https://sunucunuz veya 192.168.1.5:3000</string>
     <string name="pair_code_hint">6 haneli eşleştirme kodu</string>
     <string name="wipe_detected_notice">Bu telefondaki OSRA verileri temizlendi, bu yüzden artık korunmuyor. Ebeveyninden telefonu yeniden eşleştirmesini iste.</string>

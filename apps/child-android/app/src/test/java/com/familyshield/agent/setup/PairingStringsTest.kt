@@ -93,6 +93,15 @@ class PairingStringsTest {
         }
     }
 
+    @Test
+    fun `pair_title uses OSRA Kids in all six non-Arabic locales and approved Arabic in values-ar`() {
+        listOf("values", "values-fr", "values-in", "values-ms", "values-tr", "values-ur").forEach { locale ->
+            val value = pairingStrings("$locale/strings.xml")["pair_title"]
+            assertEquals("$locale pair_title must be OSRA Kids", "OSRA Kids", value)
+        }
+        assertEquals("أسرة للأطفال", arabic.getValue("pair_title"))
+    }
+
     private fun pairingStrings(relativeToRes: String): Map<String, String> {
         val document = DocumentBuilderFactory.newInstance().newDocumentBuilder().parse(locate("src/main/res/$relativeToRes"))
         val nodes = document.getElementsByTagName("string")
