@@ -153,6 +153,47 @@ class RuleRepositoryRefreshTest {
     }
 
     @Test
+    fun `the settings period comes with the rules, before collection starts again`() = runBlocking {
+        val settings = Mockito.mock(AgentSettings::class.java)
+        val consent = Mockito.mock(ConsentState::class.java)
+        val repository = repositoryAnswering(settings, consent, RuleSetDto(consentPeriod = "p1", service = "running", serviceVersion = 4), RuleSetDto())
+        Mockito.`when`(settings.rulesPairing()).thenReturn(3, 4) // mutant: asking for it when the answer is there
+        Mockito.`when`(settings.childId()).thenReturn("child-1")
+        repository.refresh()
+        val order = Mockito.inOrder(settings, consent)
+        order.verify(settings).saveConsentPeriod("p1", 3)
+        order.verify(settings).hearPlan("running", 4, 3)
+        order.verify(consent).onRulesRead()
+        repository.refresh() // a server that does not say: what the phone knows stays
+        Mockito.verify(settings, Mockito.times(1)).saveConsentPeriod(Mockito.anyString(), Mockito.any())
+        Mockito.verify(settings, Mockito.never()).forgetConsentPeriod()
+    }
+
+    @Test
+    fun `the period of a child from the pairing before is not taken over`() = runBlocking {
+        val settings = Mockito.mock(AgentSettings::class.java)
+        val repository = repositoryAnswering(settings, Mockito.mock(ConsentState::class.java), RuleSetDto(consentPeriod = "p1"))
+        Mockito.`when`(settings.childId()).thenReturn("child-1", "child-2")
+        repository.refresh()
+        Mockito.verify(settings, Mockito.never()).saveConsentPeriod(Mockito.anyString(), Mockito.any())
+        Mockito.verify(settings, Mockito.never()).hearPlan(Mockito.any(), Mockito.any(), Mockito.any())
+    }
+
+    /** Its own first refresh, which it starts by itself, finds no child and has ended. */
+    private fun repositoryAnswering(settings: AgentSettings, consent: ConsentState, vararg answers: RuleSetDto): RuleRepository {
+        val api = Mockito.mock(ApiService::class.java)
+        runBlocking { Mockito.`when`(api.getRules("child-1")).thenReturn(answers.first(), *answers.drop(1).toTypedArray()) }
+        val read = CountDownLatch(1)
+        runBlocking { Mockito.`when`(settings.childId()).thenAnswer { read.countDown(); null } }
+        val moshi = Moshi.Builder().addLast(KotlinJsonAdapterFactory()).build()
+        val repository = RuleRepository(
+            api, settings, moshi, Mockito.mock(BlocklistStore::class.java), null, consent, Mockito.mock(PackageFacts::class.java),
+        )
+        assertTrue(read.await(2, TimeUnit.SECONDS))
+        return repository
+    }
+
+    @Test
     fun `an optional category reaches the filter and the saved rules only in the Full build`() = runBlocking {
         // Karim, 25 Dec. Mutant: returning api.getRules() unchanged keeps the category in the store build;
         // dropping it in every build fails the Full run of this same test.

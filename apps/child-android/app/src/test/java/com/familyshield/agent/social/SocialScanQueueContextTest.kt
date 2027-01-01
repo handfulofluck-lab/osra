@@ -73,6 +73,7 @@ class SocialScanQueueContextTest {
             override suspend fun apps(): List<String> = emptyList()
             override suspend fun purge(olderThanMs: Long, maxAttempts: Int): Int = 0
             override suspend fun count(): Int = rows.size
+            override suspend fun setEventId(id: Long, eventId: String) = Unit
             override suspend fun countForScope(scope: String): Int = rows.count { it.scanScope == scope }
             override suspend fun deleteOtherScopes(scope: String): Int { val n = rows.count { it.scanScope != scope }; rows.removeIf { it.scanScope != scope }; return n }
             override suspend fun deleteForAppUpTo(app: String, upTo: Long): Int = 0
@@ -84,10 +85,10 @@ class SocialScanQueueContextTest {
         val contextUploads = CopyOnWriteArrayList<SocialContextUploadDto>()
         val scanBatchResults = ArrayDeque<List<SocialScanItemResultDto>>()
         val api = object : ApiService by Mockito.mock(ApiService::class.java) {
-            override suspend fun postSocialScanBatch(batch: SocialScanBatchDto): SocialScanBatchResultDto =
+            override suspend fun postSocialScanBatch(batch: SocialScanBatchDto, planVersion: Int?): SocialScanBatchResultDto =
                 SocialScanBatchResultDto(scanBatchResults.removeFirst())
 
-            override suspend fun postSocialContext(body: SocialContextUploadDto): SocialContextUploadResultDto {
+            override suspend fun postSocialContext(body: SocialContextUploadDto, planVersion: Int?): SocialContextUploadResultDto {
                 contextUploads += body
                 return SocialContextUploadResultDto(ok = true, alertUpdated = true)
             }
@@ -198,6 +199,7 @@ class SocialScanQueueContextTest {
             override suspend fun apps(): List<String> = emptyList()
             override suspend fun purge(olderThanMs: Long, maxAttempts: Int): Int = 0
             override suspend fun count(): Int = rows.size
+            override suspend fun setEventId(id: Long, eventId: String) = Unit
             override suspend fun countForScope(scope: String): Int = rows.count { it.scanScope == scope }
             override suspend fun deleteOtherScopes(scope: String): Int { val n = rows.count { it.scanScope != scope }; rows.removeIf { it.scanScope != scope }; return n }
             override suspend fun deleteForAppUpTo(app: String, upTo: Long): Int = 0
@@ -207,12 +209,12 @@ class SocialScanQueueContextTest {
         }
         val contextUploads = CopyOnWriteArrayList<SocialContextUploadDto>()
         val api = object : ApiService by Mockito.mock(ApiService::class.java) {
-            override suspend fun postSocialScanBatch(batch: SocialScanBatchDto): SocialScanBatchResultDto =
+            override suspend fun postSocialScanBatch(batch: SocialScanBatchDto, planVersion: Int?): SocialScanBatchResultDto =
                 SocialScanBatchResultDto(listOf(
                     SocialScanItemResultDto(ok = true, flagged = true, contextReceipt = "receipt-A"),
                     SocialScanItemResultDto(ok = true, flagged = false, contextReceipt = null),
                 ))
-            override suspend fun postSocialContext(body: SocialContextUploadDto): SocialContextUploadResultDto {
+            override suspend fun postSocialContext(body: SocialContextUploadDto, planVersion: Int?): SocialContextUploadResultDto {
                 contextUploads += body
                 return SocialContextUploadResultDto(ok = true, alertUpdated = true)
             }
@@ -502,6 +504,7 @@ class SocialScanQueueContextTest {
             override suspend fun apps(): List<String> = emptyList()
             override suspend fun purge(olderThanMs: Long, maxAttempts: Int): Int = 0
             override suspend fun count(): Int = rows.size
+            override suspend fun setEventId(id: Long, eventId: String) = Unit
             override suspend fun countForScope(scope: String): Int = rows.count { it.scanScope == scope }
             override suspend fun deleteOtherScopes(scope: String): Int { val n = rows.count { it.scanScope != scope }; rows.removeIf { it.scanScope != scope }; return n }
             override suspend fun deleteForAppUpTo(app: String, upTo: Long): Int = 0
@@ -511,11 +514,11 @@ class SocialScanQueueContextTest {
         }
         val contextUploads = CopyOnWriteArrayList<SocialContextUploadDto>()
         val api = object : ApiService by Mockito.mock(ApiService::class.java) {
-            override suspend fun postSocialScanBatch(batch: SocialScanBatchDto): SocialScanBatchResultDto =
+            override suspend fun postSocialScanBatch(batch: SocialScanBatchDto, planVersion: Int?): SocialScanBatchResultDto =
                 SocialScanBatchResultDto(listOf(
                     SocialScanItemResultDto(ok = true, flagged = true, contextReceipt = "sms-receipt"),
                 ))
-            override suspend fun postSocialContext(body: SocialContextUploadDto): SocialContextUploadResultDto {
+            override suspend fun postSocialContext(body: SocialContextUploadDto, planVersion: Int?): SocialContextUploadResultDto {
                 contextUploads += body
                 return SocialContextUploadResultDto(ok = true, alertUpdated = true)
             }

@@ -36,6 +36,8 @@ internal class MessageContextBuffer(
         val before: List<ContextLine>,
         val after: List<ContextLine>,
         val closed: Boolean,
+        /** Of the message the receipt is for. Lines that come later go out under it too. */
+        val planVersion: Int?,
     )
 
     private data class BufferedEntry(
@@ -63,6 +65,7 @@ internal class MessageContextBuffer(
         val scope: ConversationScope,
         val occurrenceId: String,
         val expiresAtElapsedMs: Long,
+        val planVersion: Int?,
         val collected: MutableList<ContextLine> = mutableListOf(),
         var lastFlushedCount: Int = 0,
     )
@@ -121,6 +124,7 @@ internal class MessageContextBuffer(
                         before = emptyList(),
                         after = window.collected.toList(),
                         closed = true,
+                        planVersion = window.planVersion,
                     )
                 }
                 continue
@@ -139,6 +143,7 @@ internal class MessageContextBuffer(
                 before = emptyList(),
                 after = window.collected.toList(),
                 closed = closed,
+                planVersion = window.planVersion,
             )
             if (closed) toRemove += receipt
         }
@@ -170,6 +175,7 @@ internal class MessageContextBuffer(
         occurrenceId: String?,
         receipt: String?,
         nowElapsedMs: Long,
+        planVersion: Int? = null,
     ): ContextUpload? {
         if (occurrenceId.isNullOrBlank() || receipt.isNullOrBlank()) return null
         pruneStale(nowElapsedMs)
@@ -211,6 +217,7 @@ internal class MessageContextBuffer(
                 scope = record.scope,
                 occurrenceId = occurrenceId,
                 expiresAtElapsedMs = expiresAt,
+                planVersion = planVersion,
                 collected = after.toMutableList(),
                 lastFlushedCount = after.size,
             )
@@ -223,6 +230,7 @@ internal class MessageContextBuffer(
             before = record.before,
             after = after.toList(),
             closed = closed,
+            planVersion = planVersion,
         )
     }
 
@@ -240,6 +248,7 @@ internal class MessageContextBuffer(
                         before = emptyList(),
                         after = window.collected.toList(),
                         closed = true,
+                        planVersion = window.planVersion,
                     )
                 }
             }

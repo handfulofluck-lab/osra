@@ -71,6 +71,7 @@ class UrlCategoryGuard @Inject constructor(
         val reason = "category:${match.category}"
         val day = java.time.LocalDate.now(java.time.ZoneOffset.UTC).toString()
         val attempts = AttemptCounter.next(context, "web", alertKey, day)
+        val period = settings.consentPeriodSync()
         scope.launch {
             runCatching {
                 api.postInternalAlert(
@@ -92,6 +93,7 @@ class UrlCategoryGuard @Inject constructor(
                         },
                         dedupeKey = if (siteNames) AlertKeys.blockedSite(name, day) else "web:$day",
                         attemptCount = attempts,
+                        consentPeriod = period,
                     ),
                 )
             }

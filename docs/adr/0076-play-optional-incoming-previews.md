@@ -120,6 +120,6 @@ Until then the current Play artifact is unchanged. If Google refuses, ADR-0021's
 - If accepted, Play families can opt in to a partial signal from incoming messages without installing Full.
 - Coverage is partial by design (see above), and the product must say so plainly.
 - The Play listing, data-safety form and Google review gain a notification-access declaration, which may delay a Play release or be refused.
-- Redaction removes detail the model could use: numbers, emails and dates become tokens, so some risks (for example a shared code) are recognised only by the surrounding words. Redaction is also incomplete: the unsupported formats above can still reach the server.
+- Redaction removes detail the model could use: numbers, emails and dates outside a month back to two years ahead become tokens, so some risks (for example a shared code) are recognised only by the surrounding words. Redaction is also incomplete: the unsupported formats above can still reach the server.
 - Deleting queued previews on every stop can lose a risky preview that was waiting for a network connection; that is the accepted cost of honouring the stop at once.
 - One more consent and switch state to test in both editions, including every stop row.

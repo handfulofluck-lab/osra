@@ -18,7 +18,7 @@ package com.familyshield.agent.services
  *  - **Live activity** (Feature #29) is posted only while the screen is on, plus once on the first
  *    tick after it turns off, so the parent's "now using" line ends on "idle" instead of the last app.
  *  - **Stationary location** is flushed when the oldest buffered ping, or the last upload, is
- *    [STATIONARY_FLUSH_AGE_MS] old: two 5-minute fixes per request, one request per 10 minutes. Moving, `locate_now`, a consent pause (which discards) and
+ *    [STATIONARY_FLUSH_AGE_MS] old: two 5-minute fixes per request, one request per 10 minutes. Moving, `locate_now`, a consent pause (nothing is sent, what is in memory is stored) and
  *    a batch waiting in Room after a failed upload flush on the next tick, as before.
  *  - **A phone that rests** runs that tick late, because its processor sleeps. So the flush is also decided when a
  *    position arrives and when a contact with the server ends ([shouldFlushWhileAwake], #2335).
@@ -180,7 +180,7 @@ object IdleCadence {
         lastUploadMs: Long?,
         nowMs: Long,
     ): Boolean {
-        if (paused) return true // flushPings discards while paused (ADR-0008 §3); never hold pings
+        if (paused) return true // nothing is sent then (ADR-0008 §3), what is in memory is stored (ADR-0094)
         if (hasStoredBatch) return true
         if (bufferedSinceMs == null) return false
         if (moving || lastUploadMs == null) return true

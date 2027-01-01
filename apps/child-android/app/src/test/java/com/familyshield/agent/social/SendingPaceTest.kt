@@ -275,6 +275,7 @@ class SendingPaceTest {
                 when (inv.method.name) {
                     "childId" -> "child"
                     "deviceId" -> "device"
+                    "planVersionSync" -> null
                     "classifyPairingState" -> PairingDecision(
                         state = PairingLifecycleState.PAIRED,
                         canSignAndUpload = true,

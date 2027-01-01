@@ -128,6 +128,7 @@ class ScanQueueHoldTest {
                 if (i >= 0) rows[i] = rows[i].copy(attempts = rows[i].attempts + 1)
             }
         }
+        override suspend fun setEventId(id: Long, eventId: String) = Unit
         override suspend fun count(): Int = synchronized(rows) { rows.size }
         override suspend fun countForScope(scope: String): Int = synchronized(rows) { rows.count { it.scanScope == scope } }
         override suspend fun deleteOtherScopes(scope: String): Int = synchronized(rows) {
@@ -247,7 +248,7 @@ class ScanQueueHoldTest {
         pauses: AtomicLong = AtomicLong(0),
     ): SocialScanQueue {
         val api = object : ApiService by Mockito.mock(ApiService::class.java) {
-            override suspend fun postSocialScanBatch(batch: SocialScanBatchDto): SocialScanBatchResultDto {
+            override suspend fun postSocialScanBatch(batch: SocialScanBatchDto, planVersion: Int?): SocialScanBatchResultDto {
                 posts += batch
                 return SocialScanBatchResultDto(batch.items.map { SocialScanItemResultDto(ok = true) })
             }
