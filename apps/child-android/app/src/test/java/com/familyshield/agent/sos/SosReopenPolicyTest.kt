@@ -11,7 +11,7 @@ import org.junit.Test
  * Mutants:
  * - Restarting a countdown on reopen from Idle/Cancelled -> [idle and cancelled reopen to fresh ready page] fails.
  * - Resetting or restarting a running countdown -> [running countdown stays active on reopen] fails.
- * - Sending immediately when a paused countdown's deadline already passed -> [expired paused countdown resets instead of sending at once] fails.
+ * - Losing a started countdown whose deadline passed before the screen checked it, or sending at once -> [expired paused countdown restarts a fresh countdown instead of losing SOS or sending at once] fails.
  * - Dropping the 2-minute window on unseen deliveries -> [unseen delivered alert resets after two minutes including at three minutes] fails.
  * - Ignoring the child having already seen "Alert sent" -> [seen delivered alert resets immediately even within one minute] fails.
  * - Dropping SENDING, QUEUED, or FAILED ("Try again") on reopen -> [sending, queued, and failed states stay on reopen without time limit] fails.
@@ -68,10 +68,10 @@ class SosReopenPolicyTest {
     }
 
     @Test
-    fun `expired paused countdown resets instead of sending at once`() {
+    fun `expired paused countdown restarts a fresh countdown instead of losing SOS or sending at once`() {
         val counting = SosStateMachine.State.Counting(startedAtMs = 1_000L, remainingMs = 3_500L)
         assertEquals(
-            Action.RESET_TO_READY,
+            Action.RESTART_COUNTDOWN,
             SosReopenPolicy.decide(
                 machineState = counting,
                 deliveryStatus = Status.SENDING,
@@ -81,7 +81,7 @@ class SosReopenPolicyTest {
             ),
         )
         assertEquals(
-            Action.RESET_TO_READY,
+            Action.RESTART_COUNTDOWN,
             SosReopenPolicy.decide(
                 machineState = counting,
                 deliveryStatus = Status.SENDING,

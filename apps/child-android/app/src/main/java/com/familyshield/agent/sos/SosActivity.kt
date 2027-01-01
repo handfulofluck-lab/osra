@@ -123,6 +123,15 @@ class SosActivity : ComponentActivity() {
         cycle += 1
     }
 
+    private fun restartCountdown(nowElapsedMs: Long) {
+        progress = newProgress()
+        retry = null
+        deliveredSeenByChild = false
+        machine.reset()
+        machine.start(nowElapsedMs)
+        cycle += 1
+    }
+
     private fun markDeliveredSeenIfShowing() {
         if (machine.state == SosStateMachine.State.Fired &&
             progress.status.value == SosDeliveryProgress.Status.DELIVERED
@@ -267,15 +276,18 @@ class SosActivity : ComponentActivity() {
             finish()
             return
         }
+        val now = elapsedClock()
         val action = SosReopenPolicy.decide(
             machineState = machine.state,
             deliveryStatus = progress.status.value,
             deliveredAtElapsedMs = progress.deliveredAtElapsedMs,
             deliveredSeenByChild = deliveredSeenByChild,
-            nowElapsedMs = elapsedClock(),
+            nowElapsedMs = now,
         )
-        if (action == SosReopenPolicy.Action.RESET_TO_READY) {
-            resetToReady()
+        when (action) {
+            SosReopenPolicy.Action.RESET_TO_READY -> resetToReady()
+            SosReopenPolicy.Action.RESTART_COUNTDOWN -> restartCountdown(now)
+            SosReopenPolicy.Action.KEEP_CURRENT -> Unit
         }
     }
 

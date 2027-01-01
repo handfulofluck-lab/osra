@@ -24,6 +24,13 @@ internal object SosReopenPolicy {
 
         /** Keep the current countdown, in-flight send, failed "Try again", or recent unseen "Alert sent". */
         KEEP_CURRENT,
+
+        /**
+         * Restart a fresh 5-second countdown with Cancel when an already-started countdown's
+         * deadline passed before the screen checked it, so a countdown that was started is never
+         * lost and reopening never sends at once.
+         */
+        RESTART_COUNTDOWN,
     }
 
     fun decide(
@@ -39,11 +46,11 @@ internal object SosReopenPolicy {
         -> Action.RESET_TO_READY
 
         is SosStateMachine.State.Counting -> {
-            // Keep a genuinely running countdown without restarting or stopping it. If the
-            // deadline already passed while the screen was paused without firing, reset to the
-            // red button so reopening the page never sends at once without a chance to cancel.
+            // Keep a running countdown without restarting or stopping it. If its deadline
+            // already passed before the screen checked the clock, start five fresh seconds with
+            // Cancel so a countdown that was started is never lost and nothing sends at once.
             val elapsed = nowElapsedMs - machineState.startedAtMs
-            if (elapsed in 0L until countdownMs) Action.KEEP_CURRENT else Action.RESET_TO_READY
+            if (elapsed < countdownMs) Action.KEEP_CURRENT else Action.RESTART_COUNTDOWN
         }
 
         SosStateMachine.State.Fired -> when (deliveryStatus) {

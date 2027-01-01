@@ -28,6 +28,7 @@ import com.familyshield.agent.setup.SetupCompletionStore
 import com.familyshield.agent.sos.SosActivity
 import com.familyshield.agent.sos.SosDeliveryProgress
 import com.familyshield.agent.sos.SosPendingStore
+import com.familyshield.agent.sos.SosStateMachine
 import dagger.hilt.android.EntryPointAccessors
 import java.util.concurrent.TimeUnit
 import java.util.regex.Pattern
@@ -57,6 +58,9 @@ import org.junit.runner.RunWith
  * - Resetting a running countdown or losing SENDING/QUEUED/FAILED ("Try again") on reopen
  *   -> [reopenWhileCountdownRunningKeepsSameCountdownAndCancelStillWorks] and
  *      [reopenWhileFailedOrQueuedKeepsCurrentStatusWithoutTimeLimit] fail.
+ * - Dropping an already-started countdown whose deadline passed before a screen tick (instead of restarting a fresh 5-second countdown with Cancel)
+ *   -> [reopenAfterCountdownDeadlineWithoutTickRestartsCountdownAndSendsOnceWhenUncancelled] and
+ *      [reopenAfterCountdownDeadlineWithoutTickCanBeCancelledToRedButton] fail.
  */
 @RunWith(AndroidJUnit4::class)
 class SosReopenInstrumentedTest {
@@ -306,6 +310,79 @@ class SosReopenInstrumentedTest {
             hasText(R.string.sos_cancelled, 3_000L),
         )
         assertEquals("Cancelled kept countdown must send zero alerts", 0, server.alertPostCount.get())
+    }
+
+    @Test
+    fun reopenAfterCountdownDeadlineWithoutTickRestartsCountdownAndSendsOnceWhenUncancelled() {
+        var clockOffsetMs = 0L
+        var frozenElapsedMs: Long? = null
+        val sos = EscapeTestSupport.awaitActivityResumed(app, SosActivity::class.java) {
+            app.startActivity(sosLaunchIntent())
+        }
+        sos.elapsedClock = { frozenElapsedMs ?: (SystemClock.elapsedRealtime() + clockOffsetMs) }
+
+        findText(R.string.sos_button).click()
+        findText(R.string.sos_stay_calm)
+        // Hold the countdown clock while leaving via Home so the page stays in Counting.
+        frozenElapsedMs = SystemClock.elapsedRealtime()
+        pressHomeAndWaitGone()
+
+        // Jump the running clock just past the 5s deadline before a tick runs, then deliver reopen.
+        instrumentation.runOnMainSync {
+            clockOffsetMs = SosStateMachine.DEFAULT_COUNTDOWN_MS + 500L
+            frozenElapsedMs = null
+            instrumentation.callActivityOnNewIntent(sos, sosLaunchIntent())
+        }
+        EscapeTestSupport.awaitActivityResumed(app, SosActivity::class.java) {
+            app.startActivity(sosLaunchIntent())
+        }
+
+        // 1. Fresh 5-second countdown with Cancel is shown (never dropped to red button, never sent at once).
+        findText(R.string.sos_stay_calm)
+        findText(R.string.sos_cancel)
+        assertNull("Reopen after deadline must show countdown, not red button", device.findObject(textSelector(R.string.sos_button)))
+        assertNull("Reopen after deadline must not send immediately before the fresh countdown", server.sosPosts.poll())
+
+        // 2. When nobody cancels, exactly one alert goes out after the fresh countdown finishes.
+        val post = server.sosPosts.poll(20, TimeUnit.SECONDS)
+        assertNotNull("Uncancelled restarted countdown must send one SOS alert", post)
+        findText(R.string.sos_sent_title)
+        assertNull("Exactly one SOS alert must be sent", server.sosPosts.poll())
+    }
+
+    @Test
+    fun reopenAfterCountdownDeadlineWithoutTickCanBeCancelledToRedButton() {
+        var clockOffsetMs = 0L
+        var frozenElapsedMs: Long? = null
+        val sos = EscapeTestSupport.awaitActivityResumed(app, SosActivity::class.java) {
+            app.startActivity(sosLaunchIntent())
+        }
+        sos.elapsedClock = { frozenElapsedMs ?: (SystemClock.elapsedRealtime() + clockOffsetMs) }
+
+        findText(R.string.sos_button).click()
+        findText(R.string.sos_stay_calm)
+        frozenElapsedMs = SystemClock.elapsedRealtime()
+        pressHomeAndWaitGone()
+
+        var restartedAtMs = 0L
+        instrumentation.runOnMainSync {
+            clockOffsetMs = SosStateMachine.DEFAULT_COUNTDOWN_MS + 500L
+            frozenElapsedMs = null
+            restartedAtMs = SystemClock.elapsedRealtime()
+            instrumentation.callActivityOnNewIntent(sos, sosLaunchIntent())
+        }
+        EscapeTestSupport.awaitActivityResumed(app, SosActivity::class.java) {
+            app.startActivity(sosLaunchIntent())
+        }
+        findText(R.string.sos_stay_calm)
+        val waitPastGuard = 1_200L - (SystemClock.elapsedRealtime() - restartedAtMs)
+        if (waitPastGuard > 0L) SystemClock.sleep(waitPastGuard)
+        findText(R.string.sos_cancel).click()
+
+        // 3. Cancelling the restarted countdown sends nothing and returns to the red button.
+        findText(R.string.sos_cancelled)
+        findText(R.string.sos_button)
+        assertEquals("Cancelled restarted countdown must send zero alerts", 0, server.alertPostCount.get())
     }
 
     @Test
