@@ -60,7 +60,7 @@ import com.familyshield.agent.security.GuardDismissSettlePolicy
 import com.familyshield.agent.security.GuardWindow
 import com.familyshield.agent.security.GuardCoverPolicy
 import com.familyshield.agent.security.GuardGateState
-import com.familyshield.agent.security.GuardPalette
+import com.familyshield.agent.security.GuardPageLook
 import com.familyshield.agent.security.LauncherUninstallPolicy
 import com.familyshield.agent.security.LauncherUninstallTracker
 import com.familyshield.agent.security.ParentPinStore
@@ -521,6 +521,7 @@ class AccessibilityMonitorService : AccessibilityService() {
         override fun onReceive(context: android.content.Context?, intent: Intent?) {
             when (intent?.action) {
                 Intent.ACTION_SCREEN_OFF -> {
+                    com.familyshield.agent.setup.BatteryWayOut.closePages()
                     main.removeCallbacks(foregroundHeartbeat)
                     serviceScope.launch { usage.onScreenOff(System.currentTimeMillis()) }
                     FilterVpnService.flushIfRunning(this@AccessibilityMonitorService)
@@ -551,7 +552,12 @@ class AccessibilityMonitorService : AccessibilityService() {
 
     private val filterRecoveryCovers = mutableMapOf<WindowBounds, PipCoverOverlay>()
     private val locationOffCovers = mutableMapOf<WindowBounds, PipCoverOverlay>()
-    @Volatile private var lastLocationOffReraiseMs: Long = 0L
+    @Volatile private var lastLocationOffReraiseMs: Long? = null
+
+    /** #1438: the page our button opened has had its time, and no event may come any more. */
+    private val locationPageRecheck = Runnable {
+        windowSnapshot().let { enforceLocationOffBlock(it, it.activePackage, null) }
+    }
 
     private val locationModeReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: android.content.Context?, intent: Intent?) {
@@ -851,6 +857,7 @@ class AccessibilityMonitorService : AccessibilityService() {
         cancelDeferredRaise()
         cancelLeftLockLook()
         main.removeCallbacks(foregroundHeartbeat)
+        main.removeCallbacks(locationPageRecheck)
         main.removeCallbacks(bedtimeBoundaryTick)
         runCatching { unregisterReceiver(screenStateReceiver) }
         runCatching { unregisterReceiver(packageChangeReceiver) }
@@ -947,6 +954,9 @@ class AccessibilityMonitorService : AccessibilityService() {
                     ?.let { lastClassByPkg[eventPkg] = it }
             } else {
                 event.className?.toString()?.let { lastClassByPkg[eventPkg] = it }
+                if (eventPkg in com.familyshield.agent.location.LocationOffPolicy.LOCATION_SETTINGS_PACKAGES) {
+                    com.familyshield.agent.location.LocationPageOpening.named(eventPkg, event.className?.toString(), event.eventTime)
+                }
             }
             val nextSystemUi = ShadePolicy.nextSystemUiClass(
                 current = lastClassByPkg[ShadePolicy.SHADE_PACKAGE],
@@ -1165,14 +1175,25 @@ class AccessibilityMonitorService : AccessibilityService() {
             getSystemService(android.app.KeyguardManager::class.java)?.isKeyguardLocked == true
         }.getOrDefault(false)
         val active = snapshot.activePackage?.takeIf { it.isNotBlank() } ?: foreground
-        val activeClass = active?.let { lastClassByPkg[it] } ?: event?.className?.toString()
-        val visibleTexts = if (
-            active == com.familyshield.agent.location.LocationOffPolicy.SETTINGS_PACKAGE ||
-            active == com.familyshield.agent.location.LocationOffPolicy.SAMSUNG_SETTINGS_PACKAGE
-        ) {
+        val uptime = SystemClock.uptimeMillis()
+        val pageLoadsForMs = com.familyshield.agent.location.LocationPageOpening.remainingMs(uptime)
+        val load = com.familyshield.agent.location.LocationPageOpening.load(uptime)
+        if (pageLoadsForMs > 0L) {
+            main.removeCallbacks(locationPageRecheck)
+            main.postDelayed(locationPageRecheck, pageLoadsForMs)
+        }
+        val inSettings = active in com.familyshield.agent.location.LocationOffPolicy.LOCATION_SETTINGS_PACKAGES
+        val activeClass = if (inSettings && load == com.familyshield.agent.location.LocationOffPolicy.PageLoad.CLASS_UNKNOWN) {
+            null
+        } else {
+            active?.let { lastClassByPkg[it] } ?: event?.className?.toString()
+        }
+        var windowTitle: CharSequence? = null
+        val visibleTexts = if (inSettings) {
             val out = ArrayList<CharSequence?>()
             rootInActiveWindow?.let { root ->
                 try {
+                    windowTitle = runCatching { root.window?.title }.getOrNull()
                     collectTexts(root, out, 0)
                 } finally {
                     runCatching { root.recycle() }
@@ -1215,12 +1236,29 @@ class AccessibilityMonitorService : AccessibilityService() {
             ownPackage = packageName,
             ownWindowClass = ownClass,
             facts = packageFacts,
+            activeWindowTitle = windowTitle,
+            page = if (inSettings) com.familyshield.agent.location.LocationSettingsPage.of(this) else null,
+            load = load,
+            namedPage = com.familyshield.agent.location.LocationPageOpening.page,
         )
         updateLocationOffCovers(presentation.coveredWindows)
         if (presentation.shouldRaise) {
-            val now = System.currentTimeMillis()
-            if (now - lastLocationOffReraiseMs >= com.familyshield.agent.location.LocationOffPolicy.RERAISE_DEBOUNCE_MS) {
-                lastLocationOffReraiseMs = now
+            val waitMs = com.familyshield.agent.location.LocationOffPolicy.reraiseInMs(uptime, lastLocationOffReraiseMs)
+            if (waitMs > 0L) {
+                // Too soon after the last time. Without another look the page would stay open until some event comes.
+                main.removeCallbacks(locationPageRecheck)
+                main.postDelayed(locationPageRecheck, waitMs)
+            } else {
+                lastLocationOffReraiseMs = uptime
+                // Which rule decided, and for Android's own Settings the page's class. No other app's name and no text.
+                val page = when {
+                    inSettings -> com.familyshield.agent.location.LocationOffPolicy.simpleName(activeClass)
+                    active.isNullOrBlank() -> "(no window)"
+                    active == packageName -> "(OSRA)"
+                    active in packageFacts.homePackages() -> "(home screen)"
+                    else -> "(another app)"
+                }
+                Log.i(TAG, "location is off, block shown: ${presentation.reason}, page $load $page (#1438)")
                 com.familyshield.agent.location.LocationOffController.launchBlockScreenIfAllowed(this)
             }
             return true
@@ -2841,6 +2879,7 @@ class AccessibilityMonitorService : AccessibilityService() {
             return
         }
         val texts = ArrayList<CharSequence?>(64)
+        val windowTitle = runCatching { root.window?.title }.getOrNull()
         try {
             collectTexts(root, texts, 0)
         } finally {
@@ -2863,6 +2902,9 @@ class AccessibilityMonitorService : AccessibilityService() {
             filterProtectionActive = !consentState.isPaused() && VpnState.isEnabled(this),
             ownVpnConsentPending = VpnState.hasPendingOwnConsent(),
             ownPermissionPromptPending = TamperState.hasPendingOwnPermissionPrompt(),
+            windowTitle = windowTitle,
+            batteryList = com.familyshield.agent.setup.BatteryListPage.of(this),
+            batteryPagesOpen = com.familyshield.agent.setup.BatteryWayOut.pagesOpen(this),
         )
         val screen = classification.screen
         if (screen == TamperScreen.PRIVATE_DNS && !com.familyshield.agent.vpn.VpnState.isEnabled(this)) {
@@ -3151,6 +3193,8 @@ class AccessibilityMonitorService : AccessibilityService() {
                             filterProtectionActive = !consentState.isPaused() && VpnState.isEnabled(this),
                             ownVpnConsentPending = VpnState.hasPendingOwnConsent(),
                             ownPermissionPromptPending = TamperState.hasPendingOwnPermissionPrompt(),
+                            windowTitle = runCatching { window.title }.getOrNull(),
+                            batteryList = com.familyshield.agent.setup.BatteryListPage.of(this),
                         )
                         screen = classification.screen
                         if (screen == TamperScreen.PRIVATE_DNS && !com.familyshield.agent.vpn.VpnState.isEnabled(this)) {
@@ -3245,7 +3289,7 @@ class AccessibilityMonitorService : AccessibilityService() {
         settingsTeardownCoverReleaseRunnable = null
         if (settingsTeardownCoverView != null) return true
         val wm = getSystemService(android.view.WindowManager::class.java) ?: return false
-        val cover = android.view.View(this).apply { setBackgroundColor(GuardPalette.BACKGROUND) }
+        val cover = android.view.View(this).apply { setBackgroundColor(GuardPageLook.pageColor(resources.configuration)) }
         val params = android.view.WindowManager.LayoutParams(
             android.view.WindowManager.LayoutParams.MATCH_PARENT,
             android.view.WindowManager.LayoutParams.MATCH_PARENT,

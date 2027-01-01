@@ -55,12 +55,14 @@
 "location_allow" = "Konuma izin ver";
 "location_open_settings" = "Ayarlar'ı aç";
 "location_footer" = "Bu cihaz belirgin bir mesafe hareket ettiğinde ebeveynin haritada konumunu görür ve belirlediği yerler için uyarı alır. Önce \"Uygulamayı Kullanırken İzin Ver\", ardından \"Her Zaman İzin Ver Olarak Değiştir\" seçeneğini seç.";
+"location_footer_settings" = "Bu cihazın ebeveyninin haritasında görünmesi ve belirlediği yerler için uyarı alması için \"Ayarlar'ı aç\", ardından \"Konum\", ardından \"Her Zaman\" seçeneğine dokun.";
 "groups" = "Uygulama grupları";
 "groups_status_footer" = "Yalnızca ebeveynler için: Engellemek istediğiniz uygulamaları buradan seçin. Engellenen uygulamalarda \"Erişim iste\" düğmesinin yer aldığı OSRA ekranı görünür.";
 "repair_button" = "Bu cihazı yeniden eşleştir";
 "repair_title" = "Yeniden eşleştir";
 "pin_set_title" = "Ebeveyn PIN'i belirle";
 "pin_parent" = "Ebeveyn PIN'i";
+"pin_unlock" = "Ebeveyn PIN'i ile kilidi aç";
 "pin_new_field" = "Yeni PIN (4-8 haneli)";
 "pin_repeat_field" = "PIN'i tekrar girin";
 "pin_save" = "PIN'i kaydet";
@@ -70,6 +72,12 @@
 "pin_save_failed" = "PIN kaydedilemedi. Tekrar deneyin.";
 "pin_continue" = "Devam et";
 "pin_parents_only" = "Yalnızca ebeveynler için.";
+/* #2248: how long the parent PIN opens the phone. */
+"pin_open_title" = "Bu telefon ne kadar süre açık kalsın?";
+"pin_open_note" = "Süre dolduğunda kendiliğinden yeniden kilitlenir.";
+"pin_open_15_minutes" = "15 dakika";
+"pin_open_1_hour" = "1 saat";
+"pin_open_until_locked" = "Bir ebeveyn yeniden kilitleyene kadar";
 "pin_too_short" = "PIN en az 4 haneli olmalıdır.";
 "pin_too_long" = "PIN en fazla 8 haneli olmalıdır.";
 "pin_not_digits" = "PIN yalnızca rakamlardan oluşmalıdır.";

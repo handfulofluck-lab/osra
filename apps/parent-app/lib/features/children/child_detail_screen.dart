@@ -2080,7 +2080,7 @@ class _AppInsightSheet extends ConsumerWidget {
                 runSpacing: AppSpace.xs,
                 children: [
                   for (final r in data.risks)
-                    Chip(visualDensity: VisualDensity.compact, label: Text(r))
+                    WholeNameChip(r)
                 ],
               ),
             ],

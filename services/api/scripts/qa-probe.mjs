@@ -1314,16 +1314,40 @@ console.log("\n── N. sessions & roles ──");
   // Fresh token for family A for the rest of this section.
   const tokenA3 = (await call("POST", "/v1/auth/login", { body: { email: emailA, password: PASSWORD } })).data?.token;
 
-  // N4–N6: invite family B's parent into family A as a co-parent with only the "alerts" permission.
-  const invite = await call("POST", "/v1/family/invites", { token: tokenA3, body: { email: emailB, role: "co-parent", permissions: ["alerts"] } });
+  // A parent cannot leave children behind. Mutant: moving the owner despite the refusal, or
+  // returning a generic conflict after moving the child, must fail the family and child readback.
+  const beforeB = await call("GET", "/v1/family/me", { token: tokenB });
+  const inviteB = await call("POST", "/v1/family/invites", {
+    token: tokenA3, body: { email: emailB, role: "co-parent", permissions: ["alerts"] },
+  });
+  const inviteIdB = inviteB.data?.invite?.id;
+  const blockedB = inviteIdB ? await call("POST", `/v1/family/invites/${inviteIdB}/accept`, { token: tokenB }) : { status: 0 };
+  const afterB = await call("GET", "/v1/family/me", { token: tokenB });
+  check(
+    "N4a an owner with a child is refused (409 own_family_in_use) and stays with that child",
+    inviteB.status === 201 && blockedB.status === 409 && blockedB.data?.error === "own_family_in_use" &&
+      !blockedB.data?.token && beforeB.status === 200 && afterB.status === 200 &&
+      !!beforeB.data?.family?.id && beforeB.data.family.id === afterB.data?.family?.id &&
+      !!kidB && [beforeB, afterB].every((res) => res.data?.children?.some((kid) => kid.id === kidB)),
+    `invite=${inviteB.status} accept=${blockedB.status} before=${beforeB.status} after=${afterB.status}`,
+  );
+  if (inviteIdB) await call("DELETE", `/v1/family/invites/${inviteIdB}`, { token: tokenA3 });
+
+  // N4–N7 need a verified owner with an empty family. B still has a child.
+  const joinEmail = `qa-join-${stamp}@example.com`;
+  const joiner = await registerSignInVerify({
+    email: joinEmail, password: PASSWORD, displayName: "QA Join", familyName: "QA Empty", region: "US", consents: SIGNUP_CONSENTS,
+  });
+  const target = await call("GET", "/v1/family/me", { token: tokenA3 });
+  const invite = await call("POST", "/v1/family/invites", { token: tokenA3, body: { email: joinEmail, role: "co-parent", permissions: ["alerts"] } });
   const inviteId = invite.data?.invite?.id;
   mailIsReal = invite.data?.emailed === true;
   check("N4 owner can invite a co-parent (201 with id)", invite.status === 201 && !!inviteId, `got ${invite.status}`);
-  const accept = inviteId ? await call("POST", `/v1/family/invites/${inviteId}/accept`, { token: tokenB }) : { status: 0 };
+  const accept = inviteId && joiner.token ? await call("POST", `/v1/family/invites/${inviteId}/accept`, { token: joiner.token }) : { status: 0 };
   const coTok = accept.data?.token;
   const coClaims = coTok ? JSON.parse(Buffer.from(coTok.split(".")[1], "base64url").toString()) : {};
   const coMe = coTok ? await call("GET", "/v1/family/me", { token: coTok }) : { status: 0 };
-  check("N5 accepted invite mints a token the parent surface ACCEPTS (role=parent, familyRole=co-parent) — was 403 before", accept.status === 200 && coClaims.role === "parent" && coClaims.familyRole === "co-parent" && coMe.status === 200 && coMe.data?.family?.id && coMe.data.family.id !== undefined, `accept=${accept.status} me=${coMe.status} claims=${JSON.stringify({ role: coClaims.role, familyRole: coClaims.familyRole })}`);
+  check("N5 accepted invite mints a token the parent surface ACCEPTS (role=parent, familyRole=co-parent) — was 403 before", accept.status === 200 && coClaims.role === "parent" && coClaims.familyRole === "co-parent" && coMe.status === 200 && coMe.data?.family?.id && target.status === 200 && coMe.data.family.id === target.data?.family?.id, `accept=${accept.status} me=${coMe.status} claims=${JSON.stringify({ role: coClaims.role, familyRole: coClaims.familyRole })}`);
   if (coTok) {
     const coRules = await call("PATCH", `/v1/rules/${kidA}`, { token: coTok, body: { dailyLimitMinutes: 45 } });
     const coCmd = await call("POST", `/v1/devices/${deviceIdA}/command`, { token: coTok, body: { command: "lock" } });

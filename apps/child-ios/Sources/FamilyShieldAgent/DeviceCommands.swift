@@ -218,6 +218,13 @@ public struct CommandClient {
         guard status == 200 else { throw CommandError.httpError(status: status) }
     }
 
+    /// Sends a prepared request and returns the answer, or nil without one.
+    func answer(to request: URLRequest) async -> (status: Int, body: Data)? {
+        guard let (data, response) = try? await session.data(for: request),
+              let status = (response as? HTTPURLResponse)?.statusCode else { return nil }
+        return (status, data)
+    }
+
     private func devicesURL(_ identity: AgentIdentity) -> URL {
         identity.apiBaseURL.appendingPathComponent("v1/devices").appendingPathComponent(identity.deviceId)
     }
@@ -288,6 +295,10 @@ public enum CommandDrainer {
                                 sync: () async -> RuleSyncer.Outcome = { await RuleSyncer.syncNow() }) async -> Result {
         var result = Result()
         guard let identity = AgentIdentityStore.load() else { return result }
+        // #2248: a Lock whose time has come is back before anything else, also without internet.
+        PinReturn.check()
+        // #2024: before the poll, so the server ends a Lock that is older than the parent PIN.
+        let unlockUnknown = await PinReports.flush(identity, client: client)
         let commands: [DeviceCommand]
         let serverClock: ServerClock?
         do {
@@ -426,7 +437,16 @@ public enum CommandDrainer {
                     result.handled.append(command.type)
                 }
             case .shield(let set):
-                let outcome = await shield.shield(set)
+                // Perhaps older than the PIN. No ack: when the report arrives, the server ends an older one and lets a
+                // newer one wait again. By itself it would offer it only three times.
+                if unlockUnknown { continue }
+                let blockAllWebContent = ShieldWebContentPolicy.blocksAllWebContent(
+                    commandType: command.type,
+                    set: set
+                )
+                let outcome = await shield.shield(set, blockAllWebContent: blockAllWebContent)
+                // #2248: the parent's last word ends the time the PIN gave.
+                if outcome.isApplied { set == .lock ? PinReturn.parentLocked() : PinReturn.parentSetInternet() }
                 if outcome != .pending {
                     try? await client.ack(identity, commandId: command.id,
                                           ok: outcome.isApplied, detail: Self.shieldDetail(outcome))
@@ -434,6 +454,7 @@ public enum CommandDrainer {
                 result.handled.append(command.type)
             case .unshield(let set):
                 let outcome = await shield.unshield(set)
+                if outcome == .cleared { set == .lock ? PinReturn.parentUnlocked() : PinReturn.parentSetInternet() }
                 if outcome != .pending {
                     try? await client.ack(identity, commandId: command.id,
                                           ok: outcome == .cleared, detail: Self.shieldDetail(outcome))
