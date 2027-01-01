@@ -31,6 +31,51 @@ final class AgentIdentityStoreTests: XCTestCase {
         super.tearDown()
     }
 
+    /// Mutants: keep a missing or old key on the reporter, or call transport without one.
+    func testTimeRequestChecksTheCurrentKeyOnEachTap() {
+        var reporter = AlertReporter(apiBaseURL: identity.apiBaseURL)
+        var requests: [URLRequest] = []
+        reporter.transport = { request, done in
+            requests.append(request)
+            done(201, nil)
+        }
+        var results: [Bool] = []
+        let suite = "request-retry-" + UUID().uuidString
+        let timestamps = UserDefaults(suiteName: suite)!
+        defer { timestamps.removePersistentDomain(forName: suite) }
+        var now = Date()
+        func tap() {
+            guard ShieldTapPolicy.shouldSendRequest(target: "test", now: now, defaults: timestamps) else { return }
+            reporter.reportTimeRequest(minutes: 15, childId: identity.childId) { results.append($0) }
+        }
+        tap()
+        XCTAssertTrue(requests.isEmpty)
+        XCTAssertEqual(results, [false])
+        store.write("test-key", for: AgentIdentityStore.Keys.hmacSecret)
+        tap()
+        XCTAssertEqual(results, [false], "the throttle window still applies")
+        now += ShieldTapPolicy.requestWindow + 1
+        tap()
+        XCTAssertEqual(requests.count, 1)
+        XCTAssertNotNil(requests.first?.value(forHTTPHeaderField: InternalSigner.signatureHeader))
+        store.delete(AgentIdentityStore.Keys.hmacSecret)
+        now += ShieldTapPolicy.requestWindow + 1
+        tap()
+        XCTAssertEqual(results, [false, true, false])
+        XCTAssertEqual(requests.count, 1)
+    }
+
+    /// Mutant: treating an explicit empty key as a valid signing key or falling back to stored credentials.
+    func testEmptyInjectedKeyNeverProducesARequest() {
+        store.write("test-key", for: AgentIdentityStore.Keys.hmacSecret)
+        var reporter = AlertReporter(apiBaseURL: identity.apiBaseURL, hmacSecret: "")
+        reporter.transport = { _, _ in XCTFail("unexpected transport") }
+        var answer: Bool?
+        reporter.reportTimeRequest(minutes: 15, childId: identity.childId) { answer = $0 }
+        XCTAssertEqual(answer, false)
+        XCTAssertNil(reporter.makeRequest(category: "sos", title: "test", body: "test", childId: identity.childId))
+    }
+
     // MARK: - Where each field goes
 
     func testSaveKeepsSecretsOutOfUserDefaults() {
