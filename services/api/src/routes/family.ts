@@ -558,7 +558,7 @@ export async function familyRoutes(app: FastifyInstance) {
     });
   });
 
-  /** GDPR data export: JSON download of family, children, devices and consents. */
+  /** GDPR data export: JSON download of family, purchases, children, devices and consents. */
   // NOTE: simplest acceptable export per spec — a JSON attachment. Production should
   // deliver an encrypted archive and notify the parent out-of-band.
   app.get("/export", { preHandler: [requireParent, requireOwner] }, async (req, reply) => {
@@ -567,6 +567,11 @@ export async function familyRoutes(app: FastifyInstance) {
       where: { id: user.familyId },
       include: {
         parents: true,
+        // What we know of each subscription, without the store's reference: that is a key to the purchase, not a fact about it.
+        purchases: {
+          select: { source: true, productId: true, status: true, createdAt: true, periodStartedAt: true, expiresAt: true, endedAt: true, autoRenews: true },
+          orderBy: { createdAt: "asc" },
+        },
         children: {
           include: {
             // #790: the export is the parent's record of their family, and a pending device was never

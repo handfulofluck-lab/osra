@@ -451,7 +451,10 @@ class _SetupRoutineScreenState extends ConsumerState<SetupRoutineScreen> {
                     alignment: AlignmentDirectional.centerStart,
                   ),
                   onPressed: _busy ? null : _editLimit,
-                  child: Text(l10n.dailyLimitDuration(formatLimitDuration(l10n, draft.dailyLimitMinutes))),
+                  child: Text(
+                    l10n.dailyLimitDuration(formatLimitDuration(l10n, draft.dailyLimitMinutes)),
+                    textAlign: TextAlign.start,
+                  ),
                 ),
               ),
             ),
