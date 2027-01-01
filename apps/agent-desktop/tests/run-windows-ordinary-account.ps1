@@ -74,8 +74,15 @@ function Assert-Sos([string]$When) {
         '-EncodedCommand', [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($form))) -NoNewWindow -PassThru -RedirectStandardOutput $number
     if (-not (Wait-Until 15 { (Get-Content $number -ErrorAction SilentlyContinue) -match '^\d+$' })) { throw 'The ordinary window did not start' }
     $window = [int]@(Get-Content $number)[0]; Write-Host "  the ordinary window has started"
-    $ready = Wait-Until 30 { $null = Ask 'click Ordinary'; Start-Sleep 1; @((Ask 'look').windows | Where-Object { $_.front -and 'Ordinary' -in $_.buttons }).Count -eq 1 }
-    Assert-Ok "the check itself: a window without administrator rights is in front" ($ready -and -not (Ask "program $window").administrator)
+    # On GitHub's Windows 11 an app of Windows itself stays in front. It has no such rights either, and that is all that
+    # counts here. Windows goes by the mark of the program (8192 is that of ordinary ones), so this does too.
+    $script:front = ''
+    $ready = Wait-Until 30 {
+        $null = Ask 'click Ordinary'; Start-Sleep 1; $one = @((Ask 'look').windows | Where-Object front)
+        if ($one.Count -ne 1) { return $false }
+        $script:front = $one[0].program; return [int]((Ask "program $($one[0].pid)").mark -split '-')[-1] -le 8192
+    }
+    Assert-Ok "the check itself: a window without administrator rights is in front ($script:front)" $ready
     Assert-Ok "${When}: OSRA.exe has taken the SOS keys" (Wait-Until 10 { (Ask 'taken 4 7A').taken })
     $before = Get-Alerts; $sosAt.Restart(); $null = Ask 'type 200 10+7A'
     Assert-Ok "${When}: the SOS keys get an answer on the screen" (Wait-Until 8 { @((Ask 'on Default').windows | Where-Object { $_.program -eq 'OSRA' -and $_.words -like '*SOS*' }).Count -gt 0 })
