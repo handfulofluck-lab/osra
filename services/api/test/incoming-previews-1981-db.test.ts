@@ -100,6 +100,24 @@ describeDatabase("incoming previews on real PostgreSQL (#1981)", () => {
     expect((await prisma.device.findUniqueOrThrow({ where: { id: phone.id } })).previewRevision).toBe(before + 1);
   });
 
+  it("gives a new permission when protection starts again, and keeps it in a family where it never stopped", async () => {
+    // Mutant: a token without the settings period. The stored start and the consent's own time come from real rows.
+    const { child } = await makeChild();
+    const phone = await pair(child.id);
+    const id = await notice(child.id, phone.id);
+    await recordPreviewReport(child.id, phone.id, { passedDisclosureId: id, notificationAccess: true });
+    const token = async () => previewToken(await loadPreviewPermission(child.id), phone.id, "whatsapp");
+    const first = await token();
+    expect(first).toEqual(expect.any(String));
+    expect(await token()).toBe(first);
+    await prisma.child.update({ where: { id: child.id }, data: { protectionRestartedAt: new Date(Date.now() + 1_000) } });
+    const second = await token();
+    expect(second).toEqual(expect.any(String));
+    expect(second).not.toBe(first);
+    expect(await token()).toBe(second);
+    expect(await notice(child.id, phone.id)).toBe(id);
+  });
+
   it("gives a new permission after an off and on through real saves", async () => {
     // Mutant: reading the revision without selecting it always reads zero, which a mock cannot show.
     const { family, owner, child } = await makeChild();
