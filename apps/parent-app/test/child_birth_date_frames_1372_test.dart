@@ -13,6 +13,7 @@ import 'package:familyshield_parent/providers/auth_provider.dart';
 import 'package:familyshield_parent/providers/clock_provider.dart';
 import 'package:familyshield_parent/theme/app_theme.dart';
 
+import 'consent_boxes.dart';
 import 'birth_date_picker.dart';
 import 'fake_api_client.dart';
 import 'frame_capture.dart';
@@ -117,7 +118,7 @@ void main() {
     final l10n = lookupAppLocalizations(const Locale('en'));
     final api = FakeApiClient(standardRoutes());
     await pump(tester, api, const Scaffold(body: AddChildDialog()));
-    await tester.tap(find.byType(CheckboxListTile));
+    await tickConsentBoxes(tester);
     await tester.pumpAndSettle();
     await tester.tap(find.text(l10n.continueLabel));
     await tester.pumpAndSettle();

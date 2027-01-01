@@ -54,6 +54,9 @@ const ConsentCreateSchema = z.object({
   jurisdiction: z.string().min(1),
   thirdPartySharing: z.boolean().optional(),
   expiresAt: z.string().datetime().optional(),
+  // Legal pack Schedule 3.2 (#1374), every country: the parent confirms that they explained OSRA to the child and that
+  // the child agreed. Required, so an app that does not ask is refused and nothing is recorded as confirmed.
+  childAgreed: z.literal(true),
 });
 
 const ChildCreateSchema = z.object({
@@ -314,6 +317,7 @@ export async function familyRoutes(app: FastifyInstance) {
             thirdPartySharing: inlineConsent.thirdPartySharing ?? false,
             expiresAt: inlineConsent.expiresAt ? new Date(inlineConsent.expiresAt) : null,
             ageGroup: ageGroup(childData.birthDate, familyZone(family)),
+            childAgreementConfirmedAt: new Date(),
           },
         });
         // Feature #1 + #1856 (#617 Karim 14 Dec): every new child starts with the full default-protection
@@ -464,6 +468,7 @@ export async function familyRoutes(app: FastifyInstance) {
         thirdPartySharing: parsed.data.thirdPartySharing ?? false,
         expiresAt: parsed.data.expiresAt ? new Date(parsed.data.expiresAt) : null,
         ageGroup: ageGroup(child?.birthDate, familyZone(family)),
+        childAgreementConfirmedAt: new Date(),
       },
     });
     // ADR-0008 §3: re-granting restores processing; tell paused agents to resume.
@@ -504,6 +509,7 @@ export async function familyRoutes(app: FastifyInstance) {
           revokedAt: true,
           thirdPartySharing: true,
           ageGroup: true,
+          childAgreementConfirmedAt: true,
         },
       }),
     ]);

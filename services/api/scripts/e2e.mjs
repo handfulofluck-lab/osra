@@ -205,7 +205,7 @@ const noConsent = await call("POST", "/v1/family/children", { token, body: { dis
 check("child without consent -> 428", noConsent.status === 428, `got ${noConsent.status}`);
 
 // --- 3. Child with inline consent -> 201 ---
-const withConsent = await call("POST", "/v1/family/children", { token, body: { displayName: "Sam", birthDate: "2014-06-15", consent: { method: "sms_plus", jurisdiction: "US" } } });
+const withConsent = await call("POST", "/v1/family/children", { token, body: { displayName: "Sam", birthDate: "2014-06-15", consent: { method: "sms_plus", jurisdiction: "US", childAgreed: true } } });
 check("child with inline consent -> 201", withConsent.status === 201 && !!withConsent.data?.child?.id && withConsent.data?.consent?.method === "sms_plus", `got ${withConsent.status}`);
 const sam = withConsent.data?.child;
 

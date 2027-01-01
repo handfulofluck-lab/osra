@@ -406,7 +406,7 @@ describe("#1856: dedicated in_app_search switch", () => {
       payload: {
         displayName: "Zayd",
         birthDate: "2014-05-01",
-        consent: { method: "checkbox_attestation", jurisdiction: "AE" },
+        consent: { method: "checkbox_attestation", jurisdiction: "AE", childAgreed: true },
       },
     });
     expect(createRes.statusCode).toBe(201);

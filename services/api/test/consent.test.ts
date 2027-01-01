@@ -147,6 +147,7 @@ describe("parental consent revocation and gate enforcement (spec §12.5, ADR-000
         revokedAt: true,
         thirdPartySharing: true,
         ageGroup: true,
+        childAgreementConfirmedAt: true,
       },
     });
     await app.close();
@@ -501,7 +502,7 @@ describe("parental consent revocation and gate enforcement (spec §12.5, ADR-000
       method: "POST",
       url: `/v1/family/children/${CHILD_ID}/consent`,
       headers: authHeader(app, "fam-1"),
-      payload: { method: "credit_card", jurisdiction: "US" },
+      payload: { method: "credit_card", jurisdiction: "US", childAgreed: true },
     });
     expect(grantRes.statusCode).toBe(201);
 

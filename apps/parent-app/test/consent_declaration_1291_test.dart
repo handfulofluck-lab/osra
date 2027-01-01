@@ -9,6 +9,7 @@ import 'package:familyshield_parent/l10n/app_localizations.dart';
 import 'package:familyshield_parent/providers/auth_provider.dart';
 import 'package:familyshield_parent/theme/app_theme.dart';
 
+import 'consent_boxes.dart';
 import 'fake_api_client.dart';
 import 'frame_capture.dart';
 
@@ -129,7 +130,7 @@ void main() {
               final confirm = find.byKey(const ValueKey('consentGrantConfirm'));
               expect(tester.widget<FilledButton>(confirm).onPressed, isNull);
               if (state == 'dialog-ticked') {
-                await tester.tap(find.byKey(const ValueKey('guardianDeclaration')));
+                await tickConsentBoxes(tester);
                 await tester.pumpAndSettle();
                 expect(tester.widget<FilledButton>(confirm).onPressed, isNotNull);
               }

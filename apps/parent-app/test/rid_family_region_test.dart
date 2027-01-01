@@ -157,7 +157,7 @@ void main() {
       expect(tester.takeException(), isNull, reason: 'the dialog lays out at 320 px / 200 %');
     });
 
-    testWidgets('the declaration tick-box lays out whole in Arabic at 320 px / 200 % (#1291)', (tester) async {
+    testWidgets('both declaration tick-boxes lay out whole in Arabic at 320 px / 200 % (#1291)', (tester) async {
       narrowAndLarge(tester);
       await tester.pumpWidget(ProviderScope(
         overrides: [apiClientProvider.overrideWithValue(FakeApiClient(standardRoutes()))],
@@ -166,7 +166,13 @@ void main() {
             body: Padding(
               padding: const EdgeInsets.all(8),
               child: SingleChildScrollView(
-                child: GuardianDeclaration(affirmed: false, onChanged: (_) {}, notice: 'ملاحظة'),
+                child: GuardianDeclaration(
+                  affirmed: false,
+                  onChanged: (_) {},
+                  childAgreed: false,
+                  onChildAgreed: (_) {},
+                  notice: 'ملاحظة',
+                ),
               ),
             ),
           ),
@@ -178,9 +184,17 @@ void main() {
 
       // The picker this row used to measure is gone; the sentence that replaced it must not be cut.
       expect(find.byKey(const ValueKey('consentMethod')), findsNothing);
-      final sentence = tester.widget<Text>(find.text('أنا وليّ أمر هذا الطفل (أحد والديه أو الوصي القانوني عليه).'));
-      expect(sentence.maxLines, isNull);
-      expect(sentence.overflow, isNull);
+      // The same goes for the second box, which must not start ticked either (#1374).
+      for (final text in [
+        'أنا وليّ أمر هذا الطفل (أحد والديه أو الوصي القانوني عليه).',
+        'شرحتُ تطبيق أسرة لهذا الطفل، ووافق الطفل.',
+      ]) {
+        final sentence = tester.widget<Text>(find.text(text));
+        expect(sentence.maxLines, isNull);
+        expect(sentence.overflow, isNull);
+      }
+      final boxes = tester.widgetList<Checkbox>(find.byType(Checkbox));
+      expect(boxes.map((box) => box.value), [false, false]);
       expect(tester.takeException(), isNull);
     });
 

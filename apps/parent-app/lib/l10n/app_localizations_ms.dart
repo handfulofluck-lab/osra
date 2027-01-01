@@ -867,6 +867,14 @@ class AppLocalizationsMs extends AppLocalizations {
       'Tandakan kotak untuk mengesahkan bahawa anda ialah ibu bapa atau penjaga anak ini.';
 
   @override
+  String get childAgreedConfirm =>
+      'Saya telah menerangkan OSRA kepada anak ini, dan anak ini bersetuju.';
+
+  @override
+  String get childAgreedRequired =>
+      'Tandakan kotak untuk mengesahkan bahawa anda telah menerangkan OSRA kepada anak ini dan anak ini bersetuju.';
+
+  @override
   String get editBirthDateTitle => 'Betulkan tarikh lahir';
 
   @override
@@ -2832,7 +2840,7 @@ class AppLocalizationsMs extends AppLocalizations {
 
   @override
   String get consentRegrantNotice =>
-      'Sahkan bahawa anda ialah ibu bapa atau penjaga anak ini.';
+      'Tandakan kedua-dua kotak untuk memberikan persetujuan semula.';
 
   @override
   String get consentWithdrawAction => 'Tarik balik persetujuan';

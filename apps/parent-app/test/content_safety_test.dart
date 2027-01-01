@@ -16,6 +16,7 @@ import 'package:familyshield_parent/l10n/app_localizations_ar.dart';
 import 'package:familyshield_parent/features/onboarding/onboarding_messages.dart';
 import 'package:familyshield_parent/providers/auth_provider.dart';
 
+import 'consent_boxes.dart';
 import 'birth_date_picker.dart';
 import 'fake_api_client.dart';
 import 'rules_editor_dirty.dart';
@@ -323,7 +324,7 @@ void main() {
     // and what is posted is the parent's declaration.
     expect(find.byKey(const ValueKey('consentMethod')), findsNothing);
     expect(tester.widget<FilledButton>(find.widgetWithText(FilledButton, 'Continue')).onPressed, isNull);
-    await tester.tap(find.byKey(const ValueKey('guardianDeclaration')));
+    await tickConsentBoxes(tester);
     await tester.pumpAndSettle();
 
     await tester.tap(find.text('Continue'));
@@ -335,7 +336,7 @@ void main() {
 
     expect(
       api.calls('POST', '/v1/family/children').single.body['consent'],
-      {'method': 'checkbox_attestation', 'jurisdiction': 'US'},
+      {'method': 'checkbox_attestation', 'jurisdiction': 'US', 'childAgreed': true},
     );
   });
 
@@ -349,7 +350,7 @@ void main() {
     });
     await pumpScreen(tester, const Scaffold(body: AddChildDialog()), api);
 
-    await tester.tap(find.byKey(const ValueKey('guardianDeclaration')));
+    await tickConsentBoxes(tester);
     await tester.pumpAndSettle();
     await tester.tap(find.text('Continue'));
     await tester.pumpAndSettle();
