@@ -113,12 +113,24 @@ class ServiceRecoveryWiringTest {
 
     @Test
     fun `every button that opens SOS says so before the screen starts`() {
-        // Mutant: without it Lock can come up between the tap and the start of the SOS screen.
+        // Mutant: without it Lock can come up between the tap and the start of the SOS screen; removing either
+        // LockActivity.onNewIntent or LockActivity.openSos noteOpening() must fail this test independently.
         val path = "app/src/main/java/com/familyshield/agent/"
-        for (file in listOf("commands/LockActivity.kt", "enforcement/BlockActivity.kt", "location/LocationOffBlockActivity.kt", "setup/PairingActivity.kt", "sos/SosTileService.kt")) {
-            val opener = sourceFile(path + file)
-            val noted = opener.indexOf("SosActivity.noteOpening()")
-            assertTrue(file, noted >= 0 && noted < opener.indexOf("SosActivity::class.java", noted))
+        fun assertNotedBeforeStart(label: String, body: String) {
+            val noted = body.indexOf("SosActivity.noteOpening()")
+            assertTrue(label, noted >= 0 && noted < body.indexOf("SosActivity::class.java", noted))
+        }
+        val lock = sourceFile(path + "commands/LockActivity.kt")
+        assertNotedBeforeStart(
+            "LockActivity.onNewIntent",
+            lock.substringAfter("override fun onNewIntent(").substringBefore("private fun currentEffectiveMode("),
+        )
+        assertNotedBeforeStart(
+            "LockActivity.openSos",
+            lock.substringAfter("private fun openSos()").substringBefore("companion object"),
+        )
+        for (file in listOf("enforcement/BlockActivity.kt", "location/LocationOffBlockActivity.kt", "setup/PairingActivity.kt", "sos/SosTileService.kt")) {
+            assertNotedBeforeStart(file, sourceFile(path + file))
         }
         val service = sourceFile(path + "services/AccessibilityMonitorService.kt")
         assertTrue(service.contains("protectedOwnScreenShowing = GuardGateState.showing || SosActivity.isOpenOrOpening && !childLeftSos(snapshot),"))
