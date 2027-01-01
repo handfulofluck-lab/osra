@@ -17,6 +17,7 @@ import 'onboarding_messages.dart';
 import 'setup_routine_screen.dart';
 import 'setup_way_home.dart';
 import '../children/birth_date_field.dart';
+import '../children/consent_step.dart';
 import '../../core/date_formatting.dart';
 
 /// Wizard step 2: add the child with the consent the API requires. The legacy
@@ -107,6 +108,7 @@ class _SetupChildScreenState extends ConsumerState<SetupChildScreen> {
       _busy = true;
       _error = null;
     });
+    final shownText = ChildConsentText.add.shownIn(context.l10n);
     final tokenStore = ref.read(sessionScopeControllerProvider).tokenStore;
     final generation = tokenStore.generation;
     try {
@@ -116,7 +118,11 @@ class _SetupChildScreenState extends ConsumerState<SetupChildScreen> {
         // F2 (#1305, Ahmed's review): the wizard is the path a new parent takes for their first
         // child, so it attests the same way P-04 does — the guardian checkbox is the attestation
         // and no method picker can name a check that never ran (#1291).
-        'consent': {'method': 'checkbox_attestation', 'jurisdiction': _jurisdiction},
+        'consent': {
+          'method': 'checkbox_attestation',
+          'jurisdiction': _jurisdiction,
+          'shownText': shownText,
+        },
       });
       final data = res.data is Map ? Map<String, dynamic>.from(res.data as Map) : const <String, dynamic>{};
       final child = data['child'] is Map ? Map<String, dynamic>.from(data['child'] as Map) : const <String, dynamic>{};

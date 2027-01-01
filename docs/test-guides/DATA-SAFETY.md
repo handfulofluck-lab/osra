@@ -92,7 +92,7 @@ The parent app (`apps/parent-app`) has its own Play listing and form. These rows
 | `SOCIAL_MESSAGE_CONTEXT_ENABLED` | 3 messages before and after a flagged one | off in the app (`apps/child-android/app/build.gradle.kts:151`) and the API (`api/src/lib/socialMessageContext.ts:59-61`) | refused (`check-production-taskdef.mjs:114`) |
 | `SUMMARY_SKIPS_SEEN_LINES_ENABLED` | which flagged messages were on a parent's screen, and that this parent's summary was skipped (ADR-0088) | off (`api/src/lib/seenLines.ts`), also in staging | refused (`check-production-taskdef.mjs`) |
 | `CONSENT_AI_IMPROVEMENT_VISIBLE` | the AI-training opt-in, and with it `TrainingFeedbackSample` | off (`api/src/lib/consentCopy.ts:202-204`) | refused (`check-production-taskdef.mjs:106`) |
-| `TRAINING_BATCH_ENABLED` | the monthly export of training samples | off (`api/src/jobs/trainingFeedbackBatch.ts:59-61`) | allowed, must be `true` or `false` (`check-production-taskdef.mjs:165-167`) |
+| `TRAINING_BATCH_ENABLED` | the monthly export of training samples | off (`api/src/jobs/trainingFeedbackBatch.ts:59-61`) | refused: must be `false` or left out (`check-production-taskdef.mjs`) |
 
 ## 4. The permissions Play scrutinises, and why the Play build is different
 
@@ -115,7 +115,7 @@ The parent app (`apps/parent-app`) has its own Play listing and form. These rows
 |---|---|---|
 | Can a user request deletion? | **Yes**, without installing anything: a public page mails a 30-minute single-use link, the link asks for the password, and the erase runs | `api/src/routes/account.ts:23-42`; `AccountDeletionToken` (`api/prisma/schema.prisma:196-206`) |
 | Does deletion remove the child's data? | It runs one function that lists every child-scoped table and Redis key | `eraseChildData()` (`api/src/lib/usageModel.ts:601-650`) |
-| Is consent recorded? | Yes. Per child: method, jurisdiction, grant, expiry, revocation and a third-party-sharing flag. Per parent: each sign-up acceptance with wording version, locale, text hash and surface | `ConsentRecord` (`schema.prisma:892-906`); `ParentConsentEvent` (`schema.prisma:858-876`) |
+| Is consent recorded? | Yes. Per child: method, jurisdiction, grant, expiry, revocation and a third-party-sharing flag, plus the version, language and SHA-256 of the text the parent was shown (empty on older records and from older apps). Per parent: each sign-up acceptance with wording version, locale, text hash and surface | `ConsentRecord` (`schema.prisma:892-906`); `ParentConsentEvent` (`schema.prisma:858-876`) |
 | Is data shared with third parties? | The child's position goes from the parent's phone to Google for place names and maps, see the Parent table. Apart from that: The code sends nothing to an analytics or ad SDK. It uses service providers, which Play counts as "shared with service providers" and must be declared: email through AWS SES or Resend, whichever is configured; push through FCM and APNs; SMS codes through AWS; hosting on AWS | `api/src/lib/email/index.ts:179-196`; `api/src/lib/push/fcm.ts:172`, `api/src/lib/push/apns.ts:82`; `api/src/lib/sms/index.ts:17`; no analytics dependency in any `package.json` or in `apps/parent-app/pubspec.yaml` |
 | Children's data (COPPA / GDPR-K)? | A parental-control tool: the **parent** consents and the child's device reports. The form has to say the data comes from a child's device under parental consent | `ConsentRecord` above; consent checks listed in §1 |
 

@@ -485,7 +485,11 @@ class _GrantDialogState extends ConsumerState<_GrantDialog> {
             '/v1/family/children/${widget.childId}/consent',
             // No region choice: the route refuses any other jurisdiction
             // (`428 consent_jurisdiction_mismatch`), so the family's is sent.
-            data: {'method': kConsentDeclarationMethod, 'jurisdiction': widget.jurisdiction},
+            data: {
+              'method': kConsentDeclarationMethod,
+              'jurisdiction': widget.jurisdiction,
+              'shownText': ChildConsentText.again.shownIn(l10n),
+            },
           );
       if (mounted) Navigator.of(context).pop(true);
     } on DioException catch (e) {
