@@ -386,10 +386,12 @@ class SocialCapture @Inject constructor(
                 }
                 return
             }
-            val (contact, messages) = SocialHeuristics.extractCandidates(
-                texts.mapNotNull { it.text },
-                draftTexts = texts.filter { it.isEditable || it.isFocused }.mapNotNull { it.text },
-            )
+            // #2549: the name comes from the title bar, or it is not known. The page is read either way.
+            val drafts = texts.filter { it.isEditable || it.isFocused }.mapNotNull { it.text?.trim() }
+            // Where the app shows no list, its rows are the list: what #2547 takes as the sign of a chat.
+            val page = if (texts.any { it.insideList }) texts else texts.map { it.copy(insideList = isMessageRow(it)) }
+            val contact = ChatNamePolicy.nameOf(page)
+            val messages = ChatNamePolicy.messagesOf(page, contact, drafts)
             if (messages.isEmpty()) return
             if (!TestChatCaptureGate.allows(context, appKey, contact)) return
             val stableVisit = generationBefore == generationAfter
@@ -398,6 +400,16 @@ class SocialCapture @Inject constructor(
             }
             val windowId = texts.mapNotNull { it.windowId }.distinct().singleOrNull()
             val continuityAtCapture = genericContinuity
+            val pageTexts = page.filter { it.insideList }.ifEmpty { page }
+            val visit = continuityAtCapture.visit(
+                packageId = pkg,
+                userId = profileUserId,
+                windowId = windowId,
+                generation = generationAfter,
+                named = contact != null,
+                lines = pageTexts.mapNotNull { it.text?.trim() }
+                    .filter { it.isNotEmpty() && it !in drafts && !ChatNamePolicy.isPageFurniture(it) },
+            )
             val versionAtCapture = conversationSeen.captureVersion()
             val readAt = queue.readMoment(appKey)
             admissionScope.launch {
@@ -409,8 +421,9 @@ class SocialCapture @Inject constructor(
                     contact = contact,
                     messages = messages,
                     windowGeneration = generationAfter,
-                    allowWindowLink = stableVisit,
+                    allowWindowLink = stableVisit && visit.linked,
                     expectedVersion = versionAtCapture,
+                    anonymousVisit = visit.id,
                 ) { capture ->
                     queue.enqueueDurable(
                         appKey,
@@ -574,6 +587,13 @@ class SocialCapture @Inject constructor(
         return "message" in resourceName || "bubble" in resourceName
     }
 
+    /** #2549: a row of a list, or a message by its id. The box to write in and its buttons can carry such an id too. */
+    private fun isMessageRow(node: ConversationCapturePolicy.VisibleNode): Boolean =
+        !node.isEditable && !node.isFocused && (
+            node.listItemIndex != null || node.conversationRowKey != null ||
+                isMessageLikeViewId(node.viewIdResourceName) && !node.fromDescription && !ChatNamePolicy.isControl(node.className)
+            )
+
     private fun collectVisibleText(
         node: AccessibilityNodeInfo?,
         budget: StringBuilder,
@@ -584,6 +604,7 @@ class SocialCapture @Inject constructor(
         rowBoundsRight: Int?,
         parentViewIdResourceName: String?,
         listEvidence: ListEvidence,
+        insideList: Boolean = false,
     ) {
         if (node == null || !node.isVisibleToUser) return
         // osra#2547 (Codex osra-security#260): a walk cut short by the character budget leaves the rest
@@ -647,10 +668,17 @@ class SocialCapture @Inject constructor(
                 currentRowRight = null
             }
         }
-        val text = node.text?.toString() ?: node.contentDescription?.toString()
+        val ownText = node.text?.toString()
+        val text = ownText ?: node.contentDescription?.toString()
+        // #2549: a page that only slides sideways is no list; the title can sit in it.
+        val isList = metadataFailed || runCatching {
+            (node.isScrollable || collectionInfo != null || SocialHeuristics.isMessageListClass(className)) &&
+                SIDEWAYS_CLASSES.none(className::endsWith)
+        }.getOrDefault(true)
         if (!text.isNullOrBlank() || ConversationCapturePolicy.isStructuralMarker(viewId)) {
             val nodeRect = Rect()
             val hasBounds = runCatching { node.getBoundsInScreen(nodeRect); nodeRect.right > nodeRect.left }.getOrDefault(false)
+            val hasHeight = hasBounds && nodeRect.bottom > nodeRect.top
             out.add(
                 ConversationCapturePolicy.VisibleNode(
                     text = text,
@@ -666,6 +694,10 @@ class SocialCapture @Inject constructor(
                     boundsRight = if (hasBounds) nodeRect.right else null,
                     rowBoundsLeft = currentRowLeft,
                     rowBoundsRight = currentRowRight,
+                    insideList = insideList,
+                    fromDescription = ownText == null,
+                    boundsTop = if (hasHeight) nodeRect.top else null,
+                    boundsBottom = if (hasHeight) nodeRect.bottom else null,
                 ),
             )
             budget.append(text).append('\n')
@@ -683,6 +715,7 @@ class SocialCapture @Inject constructor(
                 currentRowRight,
                 viewId,
                 listEvidence,
+                insideList || isList,
             )
             child?.recycle()
             if (budget.length >= MAX_CAPTURE_CHARS) {
@@ -702,6 +735,7 @@ class SocialCapture @Inject constructor(
     companion object {
         /** Max characters collected from the node tree per accessibility event. */
         const val MAX_CAPTURE_CHARS: Int = 4000
+        private val SIDEWAYS_CLASSES = listOf("ViewPager", "HorizontalScrollView")
         private const val TRAILING_QUIET_MS = 600L
         /** #1453: upper bound on trailing deferral so continuous UI churn cannot starve open-chat capture. */
         const val TRAILING_MAX_WAIT_MS: Long = 2000L

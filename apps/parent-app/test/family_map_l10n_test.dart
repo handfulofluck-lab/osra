@@ -12,6 +12,7 @@ import 'package:familyshield_parent/features/map/family_map_screen.dart';
 import 'package:familyshield_parent/features/children/command_messages.dart';
 import 'package:familyshield_parent/api/permission_errors.dart';
 import 'package:familyshield_parent/l10n/app_localizations.dart';
+import 'package:familyshield_parent/core/ltr_isolate.dart';
 import 'package:familyshield_parent/providers/auth_provider.dart';
 import 'package:familyshield_parent/providers/family_provider.dart';
 
@@ -105,7 +106,7 @@ void main() {
     await pumpArabic(tester, ChildMapSheet(child: child, ping: ping, device: device));
     expect(find.text(ar.familyMapRing), findsOneWidget);
     expect(find.text(ar.familyMapLock), findsOneWidget);
-    expect(find.text(ar.familyMapBattery(80)), findsOneWidget);
+    expect(find.text('البطارية: ${ltrIsolate('80%')}'), findsOneWidget);
     // The date is formatted in the parent's language like every other screen's (context.localeName),
     // not in English inside an Arabic sentence.
     expect(find.textContaining('أكتوبر'), findsOneWidget);

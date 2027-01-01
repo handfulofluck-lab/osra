@@ -147,7 +147,7 @@ class DeviceStoreBilling implements StoreBilling {
         store == PlanStore.appStore
             ? Uri.https('apps.apple.com', '/account/subscriptions')
             : Uri.https(
-                'play.google.com', '/store/account/subscriptions', {'package': 'com.osratech.parent'}),
+                'play.google.com', '/store/account/subscriptions', {'package': 'com.osratech.osraparent'}),
         mode: LaunchMode.externalApplication,
       );
     } on PlatformException {

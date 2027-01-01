@@ -5,7 +5,7 @@
 variable "play_billing" {
   description = "Google Play payments, or null for off. Names from Google Cloud and Play Console; tfvars only. wif_provider must trust the role in the play_billing_role_arn output and nothing else. Production needs closed_exit."
   type = object({
-    package_name               = optional(string, "com.osratech.parent")
+    package_name               = optional(string, "com.osratech.osraparent")
     wif_provider               = string
     service_account_email      = string
     rtdn_audience              = string
