@@ -48,9 +48,7 @@ internal object ChatNamePolicy {
         }
         val lines = SocialHeuristics.possibleLines(rest, drafts)
         val picked = SocialHeuristics.pickMessages(rest, drafts, notAMessage = firstShort.takeUnless { it == lines.lastOrNull() })
-        // The first line is left alone here: before a single message it is most often the title.
-        val beforeTheLast = lines.drop(1).dropLast(1).lastOrNull()
-            ?.takeIf { bar.isEmpty() && lines.last().length <= SocialHeuristics.MAX_CONTACT_LENGTH }
+        val beforeTheLast = lines.dropLast(1).lastOrNull()?.takeIf { bar.isEmpty() && mayBeName(lines.last()) }
         return (picked + listOfNotNull(beforeTheLast).flatMap(ScanQueuePolicy::textLines)).distinct()
     }
 

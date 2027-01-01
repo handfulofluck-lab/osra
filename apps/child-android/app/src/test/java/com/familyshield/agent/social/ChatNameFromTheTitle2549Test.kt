@@ -182,7 +182,14 @@ class ChatNameFromTheTitle2549Test {
         for (reply in listOf("help", "hello")) {
             assertEquals(listOf(null to "Alexandra", null to reply), sentFrom(page("Alexandra", listOf(reply), list = false)))
         }
-        assertEquals(listOf<Pair<Any?, Any?>>(null to "come to the park"), sentFrom(page("Alexandra", listOf("come to the park"), list = false)))
+        // Of two short lines either can be the title, in both orders. Mutant: the first of only two lines is left out.
+        for (reply in listOf("help", "come to the park")) for (last in listOf(true, false)) {
+            val both = sentFrom(page("Alexandra", listOf(reply), titleLast = last, list = false))
+            assertEquals("$reply, title last $last", setOf<Pair<Any?, Any?>>(null to "Alexandra", null to reply), both.toSet())
+            assertEquals("each once", 2, both.size)
+        }
+        val long = "a line that is too long to be the name of anybody"
+        assertEquals("a long line is no title", listOf<Pair<Any?, Any?>>(null to long), sentFrom(page("Alexandra", listOf(long), list = false)))
         val lines = listOf("come to the park", "help")
         assertTrue("help after a longer line, no title", (null to "help") in sentFrom(page(null, lines, list = false)))
         val titleLast = sentFrom(page("Alexandra", lines, titleLast = true, list = false))
