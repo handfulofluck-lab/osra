@@ -49,6 +49,12 @@ clock direction, and 48 dp tap targets. For device evidence, send an Android dai
 in a paired test family, approve it once, and confirm the child receives the grant. A
 separate decline should close the request with no new bonus.
 
+For scheduled digest claims (#93), run `OSRA_REQUIRE_DATABASE_TESTS=1 pnpm --filter @familyshield/api exec vitest run test/digest-claims-db.test.ts test/email.test.ts`
+with the dedicated loopback `OSRA_TEST_DATABASE_URL` described below. The database test creates
+and drops its own schema and captures mail in memory. Two families on the last Sunday of an
+ISO week need two new claims between them. The following tick must attempt zero inserts.
+The unit tests cover batching, a lost insert race and a failed claim lookup.
+
 For family-local screen time (#1712), run `test/insights-daily-extra-time-db.test.ts` with
 `OSRA_REQUIRE_DATABASE_TESTS=1` and the dedicated loopback database described below.
 The test advances UTC+3, UTC+4 and UTC+8 families across local midnight and verifies the same
