@@ -59,13 +59,16 @@ object SocialHeuristics {
         val longest = extractContactAndMessage(cleaned).second
         val result = ArrayList<String>(2)
         if (!longest.isNullOrBlank() && !isUiNoise(longest)) result.add(longest)
-        val newest = cleaned.lastOrNull {
-            it != notAMessage && it != longest &&
-                it.length >= MIN_NEWEST_CANDIDATE_CHARS && !isUiNoise(it)
-        }
+        val newest = cleaned.lastOrNull { it != notAMessage && it != longest && mayBeNewest(it) }
         if (newest != null) result.add(newest)
         return result.flatMap(ScanQueuePolicy::textLines)
     }
+
+    /** The texts of the page that can be a message, in its order. */
+    fun possibleLines(texts: List<String>, draftTexts: Collection<String>): List<String> =
+        withoutDrafts(texts, draftTexts).filter(::mayBeNewest)
+
+    private fun mayBeNewest(text: String): Boolean = text.length >= MIN_NEWEST_CANDIDATE_CHARS && !isUiNoise(text)
 
     /**
      * osra-security#116: the compose box is left out before the name, the longest or the newest text is chosen, so an

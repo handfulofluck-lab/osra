@@ -391,15 +391,7 @@ class SocialCapture @Inject constructor(
             // Where the app shows no list, its rows are the list: what #2547 takes as the sign of a chat.
             val page = if (texts.any { it.insideList }) texts else texts.map { it.copy(insideList = isMessageRow(it)) }
             val contact = ChatNamePolicy.nameOf(page)
-            val firstShort = SocialHeuristics.extractCandidates(page.mapNotNull { it.text }, drafts).first
-            val messages = SocialHeuristics.pickMessages(
-                // The title is no message. The same word in the list can be one.
-                page.filter { it.insideList || it.text?.trim() != contact }.mapNotNull { it.text },
-                draftTexts = drafts,
-                notAMessage = firstShort?.takeIf { short ->
-                    contact == null && page.none { it.insideList && it.text?.trim() == short }
-                },
-            )
+            val messages = ChatNamePolicy.messagesOf(page, contact, drafts)
             if (messages.isEmpty()) return
             if (!TestChatCaptureGate.allows(context, appKey, contact)) return
             val stableVisit = generationBefore == generationAfter

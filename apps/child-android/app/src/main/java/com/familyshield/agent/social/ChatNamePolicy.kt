@@ -27,6 +27,45 @@ internal object ChatNamePolicy {
         return name
     }
 
+    /**
+     * The messages to check on a page whose chat has the name [contact], or null when it is not known.
+     *
+     * Where the app shows no list, nothing says which text is the title. It is left out only when its place proves it: in
+     * the topmost line, with a button beside it. Otherwise a title may be checked like a message. The last line of the
+     * page is then never left out as if it were the title, and if it may be one, the line before it is checked too.
+     */
+    fun messagesOf(page: List<VisibleNode>, contact: String?, drafts: List<String>): List<String> {
+        val hasList = page.any { it.insideList }
+        val bar = if (hasList) emptyList() else provenTitleBar(page)
+        // The title is no message. The same word in the list can be one.
+        val rest = page.filter { node ->
+            bar.none { it === node } && (node.insideList || contact == null || node.text?.trim() != contact)
+        }.mapNotNull { it.text }
+        val firstShort = if (contact == null && bar.isEmpty()) SocialHeuristics.extractCandidates(rest, drafts).first else null
+        if (hasList) {
+            val inList = page.any { it.insideList && it.text?.trim() == firstShort }
+            return SocialHeuristics.pickMessages(rest, drafts, notAMessage = firstShort.takeUnless { inList })
+        }
+        val lines = SocialHeuristics.possibleLines(rest, drafts)
+        val picked = SocialHeuristics.pickMessages(rest, drafts, notAMessage = firstShort.takeUnless { it == lines.lastOrNull() })
+        // The first line is left alone here: before a single message it is most often the title.
+        val beforeTheLast = lines.drop(1).dropLast(1).lastOrNull()
+            ?.takeIf { bar.isEmpty() && lines.last().length <= SocialHeuristics.MAX_CONTACT_LENGTH }
+        return (picked + listOfNotNull(beforeTheLast).flatMap(ScanQueuePolicy::textLines)).distinct()
+    }
+
+    /** The title and the buttons beside it, on a page without a list; empty when their place does not prove it. */
+    private fun provenTitleBar(page: List<VisibleNode>): List<VisibleNode> {
+        val shown = page.filter { !it.text.isNullOrBlank() && !it.isEditable && !it.isFocused }
+        val placed = shown.filter { it.boundsTop != null && it.boundsBottom != null }
+        val bar = titleBar(placed)
+        val buttons = bar.filter { isControl(it.className) }
+        val title = bar.firstOrNull { !it.fromDescription && !isControl(it.className) && mayBeName(it.text.orEmpty()) }
+        // A line of the same page under the bar: without one, what stands beside the button is all there is to check.
+        val hasMore = shown.any { node -> bar.none { it === node } && !isControl(node.className) }
+        return if (title == null || buttons.isEmpty() || !hasMore) emptyList() else buttons + title
+    }
+
     /** The texts in the topmost line of the page, from the top down; in the order of the page where no place is known. */
     private fun titleBar(outside: List<VisibleNode>): List<VisibleNode> {
         val placed = outside.filter { it.boundsTop != null && it.boundsBottom != null }

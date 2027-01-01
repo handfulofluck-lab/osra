@@ -175,6 +175,38 @@ class ChatNameFromTheTitle2549Test {
     }
 
     @Test
+    fun `without a list a short reply is sent, also when the title is longer or stands last`() {
+        // Codex, 1 January. Mutant: the first short text is left out as the name although it is the last line.
+        fun sentFrom(page: AccessibilityNodeInfo) = queue().also { fire(capture(it), page, 1_000L) }
+            .let { queue -> sent(queue).map { it.arguments[1] to it.arguments[2] } }
+        for (reply in listOf("help", "hello")) {
+            assertEquals(listOf(null to "Alexandra", null to reply), sentFrom(page("Alexandra", listOf(reply), list = false)))
+        }
+        assertEquals(listOf<Pair<Any?, Any?>>(null to "come to the park"), sentFrom(page("Alexandra", listOf("come to the park"), list = false)))
+        val lines = listOf("come to the park", "help")
+        assertTrue("help after a longer line, no title", (null to "help") in sentFrom(page(null, lines, list = false)))
+        val titleLast = sentFrom(page("Alexandra", lines, titleLast = true, list = false))
+        assertTrue("the title stands last", lines.all { (null to it) in titleLast })
+        assertEquals("with a list only the reply", listOf<Pair<Any?, Any?>>("Alexandra" to "help"), sentFrom(page("Alexandra", listOf("help"))))
+    }
+
+    @Test
+    fun `without a list a title beside a button of the top line is never sent, and without that proof nothing is lost`() {
+        val title = outside("Alexandra", 80, 140)
+        val reply = outside("help", 900, 980)
+        fun picked(vararg page: VisibleNode, drafts: List<String> = emptyList()) =
+            ChatNamePolicy.messagesOf(page.toList(), ChatNamePolicy.nameOf(page.toList()), drafts)
+        assertEquals(listOf("help"), picked(back, title, reply))
+        assertEquals("the title last", listOf("help"), picked(reply, back, title))
+        assertEquals("the same word as a message", listOf("Alexandra"), picked(back, title, outside("Alexandra", 900, 980)))
+        assertEquals("no button", listOf("Alexandra", "help"), picked(title, reply))
+        assertEquals("no places", listOf("Alexandra", "help"), picked(outside("Alexandra"), reply.copy(boundsTop = null, boundsBottom = null)))
+        assertEquals("nothing else on the page", listOf("Alexandra"), picked(title, back).filter { it == "Alexandra" })
+        val draft = outside("not sent yet", 1_000, 1_080).copy(isEditable = true)
+        assertEquals("the box to write in", listOf("help"), picked(back, title, reply, draft, drafts = listOf("not sent yet")))
+    }
+
+    @Test
     fun `rows whose ids name a message are the list where the app shows none, the box and its button are not`() {
         fun chat(vararg rows: AccessibilityNodeInfo) = queue().also {
             fire(capture(it), node(null, listOf(node("Send", id = "$TELEGRAM:id/send_message", button = true), node("Alex")) + rows), 1_000L)
