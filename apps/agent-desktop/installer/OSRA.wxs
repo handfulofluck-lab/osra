@@ -134,6 +134,7 @@
         <RemoveFile Id="ChildsRecordWal" Name="agent.db-wal" Property="ServiceDataFolder" On="uninstall" />
         <RemoveFile Id="ChildsRecordShm" Name="agent.db-shm" Property="ServiceDataFolder" On="uninstall" />
         <RemoveFile Id="ServiceStatus" Name="status.json" Property="ServiceDataFolder" On="uninstall" />
+        <RemoveFile Id="ServiceStatusHalfWritten" Name="status.json.tmp" Property="ServiceDataFolder" On="uninstall" />
         <RemoveFolder Id="RemoveServiceDataFolder" Property="ServiceDataFolder" On="uninstall" />
         <RemoveFile Id="LocksFile" Name="restrictions.json" Property="SharedDataFolder" On="uninstall" />
         <RemoveFile Id="LocksFileHalfWritten" Name="restrictions.json.tmp" Property="SharedDataFolder" On="uninstall" />

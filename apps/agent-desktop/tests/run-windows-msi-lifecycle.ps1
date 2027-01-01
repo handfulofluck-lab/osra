@@ -352,7 +352,7 @@ function Invoke-AsWindows {
 # computer is paired, which this one is not. The others are made up here.
 $childs = "$([Environment]::SystemDirectory)\config\systemprofile\AppData\Local\OSRA"; $shared = "$env:ProgramData\OSRA"
 $childFiles = "$childs\agent.db", "$childs\status.json", "$shared\restrictions.json", "$shared\lock-page.json", "$shared\child-account.json"
-$halfWritten = "$shared\restrictions.json.tmp", "$shared\lock-page.json.tmp", "$shared\child-account.json.tmp"
+$halfWritten = "$childs\status.json.tmp", "$shared\restrictions.json.tmp", "$shared\lock-page.json.tmp", "$shared\child-account.json.tmp"
 # The Lock is for a session that no person has. The service is stopped for it, or it writes its own record over this one.
 $madeUpSession = 990
 function Set-ChildFiles {
@@ -365,7 +365,7 @@ function Set-ChildFiles {
     Start-Service $serviceName
     foreach ($file in $halfWritten) { [IO.File]::WriteAllText($file, 'half') }
     $there = @($childFiles + $halfWritten | Where-Object { Test-Path $_ })
-    Assert-Ok "the check itself: all eight files about the child are there, and the Lock ($(($there | Split-Path -Leaf) -join ', '))" ($there.Count -eq 8 -and (Test-MadeUpLock))
+    Assert-Ok "the check itself: all nine files about the child are there, and the Lock ($(($there | Split-Path -Leaf) -join ', '))" ($there.Count -eq 9 -and (Test-MadeUpLock))
 }
 # The service may write the record again, so what counts is the session and its Lock, not the letters.
 function Test-MadeUpLock {

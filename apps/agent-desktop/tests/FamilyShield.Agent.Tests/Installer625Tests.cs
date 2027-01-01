@@ -144,7 +144,7 @@ public sealed class Installer625Tests
         var wxs = ReadWxs();
         var lockPage = File.ReadAllText(Path.Combine(LocateDesktopRoot(), "src", "OSRA.Service", "LockScreen", "LockScreenHost.cs"));
         Assert.Contains("InDataFolder(\"lock-page.json\")", lockPage);
-        foreach (var name in new[] { Path.GetFileName(LocalRuleStore.DefaultDbPath), "agent.db-journal", "agent.db-wal", "agent.db-shm", Path.GetFileName(AgentStatus.DefaultPath) })
+        foreach (var name in new[] { Path.GetFileName(LocalRuleStore.DefaultDbPath), "agent.db-journal", "agent.db-wal", "agent.db-shm", Path.GetFileName(AgentStatus.DefaultPath), Path.GetFileName(AgentStatus.DefaultPath) + ".tmp" })
             Assert.Contains($"Name=\"{name}\" Property=\"ServiceDataFolder\" On=\"uninstall\" />", wxs);
         foreach (var name in new[] { "restrictions.json", "lock-page.json", "child-account.json" })
             foreach (var file in new[] { name, name + ".tmp" })
