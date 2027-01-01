@@ -73,6 +73,7 @@ Add-Content $global:osraTest.Log "wix $($args -join '|')"
 [System.IO.File]::WriteAllText($args[[array]::IndexOf($args, '-o') + 1], 'made-up installer'); exit 0
 '@)
     & git init -q $repo; Invoke-Git add -A; Invoke-Git commit -q -m one
+    $origin = Join-Path $tmp 'origin.git'; & git init -q --bare $origin; Invoke-Git remote add origin $origin; Invoke-Git push -q origin HEAD:refs/heads/main
 
     $made = Join-Path $tmp 'made'; $global:osraTest.Made = $made; $null = New-Item -ItemType Directory -Path (Join-Path $made 'ar') -Force
     foreach ($name in 'OSRA.exe', 'OSRA.Service.exe', 'OSRA.Agent.dll') { Copy-Item (Join-Path $Payload $name) $made }
@@ -98,6 +99,11 @@ Add-Content $global:osraTest.Log "wix $($args -join '|')"
     Assert-Stops 'a list for the other kind of computer' 'not for win-x64' (Set-List -Runtime 'win-arm64')
     Assert-Stops 'a list of another commit' 'not at the commit' (Set-List -Commit ('a' * 40))
     Assert-Stops 'a list with another version' 'the files say' (Set-List -Version '9.9.9.9')
+    # Mutants: no question about main at all; main as it was fetched last time.
+    $joined = Invoke-Git rev-parse HEAD; Invoke-Git commit -q --allow-empty -m two; Invoke-Git push -q origin HEAD:refs/heads/main; & git -C $origin update-ref refs/heads/main $joined
+    Assert-Stops 'a commit that is not in main' 'not in main' (Set-List)
+    Invoke-Git reset -q --hard $joined; Invoke-Git remote set-url origin (Join-Path $tmp 'nowhere')
+    Assert-Stops 'main cannot be asked' 'could not be fetched' (Set-List); Invoke-Git remote set-url origin $origin
     $sum = Set-List
     $global:osraTest.Extension = $false; Assert-Stops 'WiX without its extension, and no download' 'nothing is downloaded' $sum; $global:osraTest.Extension = $true
     $wxs = Join-Path $repo 'apps/agent-desktop/installer/OSRA.wxs'

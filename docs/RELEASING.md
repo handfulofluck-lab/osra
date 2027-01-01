@@ -156,8 +156,8 @@ numbers equal. .NET 10 is supported until 14 November 2028.
 
 **The signed Windows installer (#625).** The command above makes an unsigned one. For a release, in this order:
 
-1. The full Windows test is green on the release commit. Start the workflow "Windows release files" on that commit. It
-   builds without a secret and signs nothing.
+1. The release commit is in `main`, and its full Windows test is green. Start the workflow "Windows release files" on
+   that commit. It builds without a secret and signs nothing.
 2. On the release computer, check out exactly that commit, with no change in the folder, and download both files of that
    run. WiX 5.0.2 and its Util extension are installed beforehand, because nothing is downloaded while signing.
 3. For `win-x64` and `win-arm64`: `./installer/Build-Msi.ps1 -RuntimeIdentifier win-x64 -ReleaseFolder <folder>
@@ -165,9 +165,12 @@ numbers equal. .NET 10 is supported until 14 November 2028.
    not from the folder.
 4. Keep the printed lines. They name every signed file with its checksum before and after.
 
-It stops before the first signature when one file is changed, missing, extra or a link, and compares everything once
-more right before packaging. A failed attempt leaves a folder `artifacts/signing-…`, which can go; the next one starts
-from the checked files again.
+While it signs, the release computer does nothing else, because nobody compares WiX and .NET themselves or the moment
+between the last comparison and WiX.
+
+It stops before the first signature when the commit isn't in `main`, and when one file is changed, missing, extra or a
+link. It compares everything once more right before packaging. A failed attempt leaves a folder `artifacts/signing-…`,
+which can go; the next one starts from the checked files again.
 
 Keep `OSRA_UX_FINAL=true` on the manual Parent build: it enables the same reviewed P-07/P-14/P-15/P-22
 surfaces that `.github/workflows/parent-app.yml` and `scripts/build-parent-staging-apk.sh` build. Omitting

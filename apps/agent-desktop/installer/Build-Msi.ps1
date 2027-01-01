@@ -115,6 +115,11 @@ if ($signing) {
     }
     if ($about.Count -ne 4 -or $about['runtime'] -ne $RuntimeIdentifier) { throw "files.sha256 is not for $RuntimeIdentifier. Nothing was signed." }
     Assert-Commit
+    # Only what was reviewed and joined. This question to GitHub is the only connection that signing a package needs here.
+    & git -C $agentDesktopRoot fetch --quiet origin refs/heads/main
+    if ($LASTEXITCODE -ne 0) { throw 'main could not be fetched. Nothing was signed.' }
+    & git -C $agentDesktopRoot merge-base --is-ancestor $about['commit'] FETCH_HEAD
+    if ($LASTEXITCODE -ne 0) { throw "The commit of the files is not in main: $($about['commit']). Nothing was signed." }
     Assert-Files $ReleaseFolder
     # A failed attempt leaves files that are signed already. The next one starts from the checked ones again.
     $work = Join-Path $artifactsRoot "signing-$([Guid]::NewGuid().ToString('N'))"
