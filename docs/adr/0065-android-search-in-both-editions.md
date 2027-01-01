@@ -7,7 +7,7 @@
 
 Full and Play use the same Android search-capture path for supported browsers, the Google app and widget, and named supported apps including YouTube. The applicable Parent controls and active consent govern collection in both editions. The broader in-app search follow-up uses a separate Parent switch that defaults to off. This switch leaves browser and named-source capture governed by their own controls.
 
-Disclose browser and named-app search collection in the [repository Play data-safety draft](../store/play/data-safety.md), including when the separate in-app switch is off. [PR #1863](https://github.com/handfulofluck-lab/osra/pull/1863) owns the draft and listing changes. Karim must approve the updated live Play data-safety form before any build with this capture is released beyond internal testing.
+Disclose browser and named-app search collection in the [Play data-safety answers](../store/play/data-safety.md), including when the separate in-app switch is off. [PR #1863](https://github.com/handfulofluck-lab/osra/pull/1863) updated the draft and listing. Release beyond internal testing requires Karim's approval of the updated form. [Karim approved it on 14 December 2026](https://github.com/handfulofluck-lab/osra/issues/617#issuecomment-7690686319).
 
 ## Reasoning
 
@@ -17,4 +17,4 @@ The shared implementation supports the same search surfaces across both Android 
 
 Use synthetic submitted searches on signed Full and signed Play builds and record the build versions, capture and upload receipts, Search safety results, and the configured Parent alert. Confirm that paused consent stops collection in each edition. Verify the named paths with the separate in-app switch off. Record any broader in-app path against that switch only once its implementation is present in the signed build.
 
-Keep [R6](https://github.com/handfulofluck-lab/osra/issues/939) open until the signed Play artifact and the live Play form have been checked. Record Karim's approval before release beyond internal testing.
+The [14 December Play Console readback](https://github.com/handfulofluck-lab/osra/issues/939#issuecomment-7691108895) confirmed that OSRA Kids lists in-app search history as optional, collected for app functionality, processed beyond the immediate request and unshared. The dashboard marked Data safety complete. Google review and publication were still pending. Keep [R6](https://github.com/handfulofluck-lab/osra/issues/939) open for the signed build checks above.
