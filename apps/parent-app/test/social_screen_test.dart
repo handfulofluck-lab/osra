@@ -13,6 +13,7 @@ import 'package:familyshield_parent/core/date_formatting.dart';
 import 'package:familyshield_parent/features/children/child_detail_screen.dart';
 import 'package:familyshield_parent/features/social/social_screen.dart';
 import 'package:familyshield_parent/providers/auth_provider.dart';
+import 'package:familyshield_parent/providers/social_provider.dart';
 import 'package:familyshield_parent/theme/app_theme.dart';
 import 'package:familyshield_parent/features/social/social_vote_controls.dart';
 import 'package:familyshield_parent/l10n/app_localizations.dart';
@@ -641,6 +642,130 @@ void main() {
     });
 
     testWidgets(
+        '#1136 a newer concern does not move the card the parent is reading',
+        (tester) async {
+      // Mutant: without anchor compensation the inserted card moves se-8 down by
+      // its own height while the scroll offset stays unchanged.
+      final concerns = [
+        for (var i = 0; i < 18; i++)
+          concernJson(id: 'se-$i', contact: 'Sender $i'),
+      ];
+      final api = FakeApiClient(socialRoutes(concerns: concerns));
+      await pumpScreen(tester, const SocialScreen(childId: 'child-1'), api);
+      await flushFakeHttp(tester);
+      await reveal(tester, find.byKey(const ValueKey('se-8')));
+
+      final anchor = find.byKey(const ValueKey('se-8'));
+      final topBefore = tester.getTopLeft(anchor);
+      final scrollPosition =
+          tester.state<ScrollableState>(socialScrollable()).position;
+      final pixelsBefore = scrollPosition.pixels;
+      final container = ProviderScope.containerOf(
+        tester.element(find.byType(SocialScreen)),
+      );
+      concerns.insert(0, concernJson(id: 'se-new', contact: 'New sender'));
+      container.invalidate(socialEventsProvider('child-1'));
+      await flushFakeHttp(tester);
+      await tester.pumpAndSettle();
+
+      expect(find.text('New sender'), findsOneWidget);
+      expect(tester.getTopLeft(anchor), topBefore);
+      expect(scrollPosition.pixels, greaterThan(pixelsBefore));
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets(
+        '#1136 a newer concern below the reading place does not pull the parent down',
+        (tester) async {
+      // Mutant: anchoring the first partially visible concern compensates for the
+      // insertion even though the parent is still reading the sections above it.
+      final concerns = [
+        for (var i = 0; i < 18; i++)
+          concernJson(id: 'se-$i', contact: 'Sender $i'),
+      ];
+      final api = FakeApiClient(socialRoutes(concerns: concerns));
+      await pumpScreen(tester, const SocialScreen(childId: 'child-1'), api);
+      await flushFakeHttp(tester);
+      final firstConcern = find.byKey(const ValueKey('se-0'));
+      await reveal(tester, firstConcern);
+
+      final listRect = tester.getRect(
+        find.byKey(const ValueKey('socialSectionsList')),
+      );
+      final firstRect = tester.getRect(firstConcern);
+      final scrollPosition =
+          tester.state<ScrollableState>(socialScrollable()).position;
+      scrollPosition.jumpTo(
+        scrollPosition.pixels + firstRect.top - (listRect.bottom - 32),
+      );
+      await tester.pump();
+      expect(tester.getTopLeft(firstConcern).dy, lessThan(listRect.bottom));
+      expect(tester.getTopLeft(firstConcern).dy, greaterThan(listRect.top));
+      final pixelsBefore = scrollPosition.pixels;
+
+      concerns.insert(0, concernJson(id: 'se-new', contact: 'New sender'));
+      ProviderScope.containerOf(
+        tester.element(find.byType(SocialScreen)),
+      ).invalidate(socialEventsProvider('child-1'));
+      await flushFakeHttp(tester);
+      await tester.pumpAndSettle();
+
+      expect(find.text('New sender'), findsOneWidget);
+      expect(scrollPosition.pixels, pixelsBefore);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets(
+        '#1136 a newer concern does not interrupt the parent\'s drag',
+        (tester) async {
+      // Mutant: jumpTo cancels the held pointer's scroll activity, so the next
+      // 42 px move advances zero pixels and the card stays in the wrong place.
+      final concerns = [
+        for (var i = 0; i < 18; i++)
+          concernJson(id: 'se-$i', contact: 'Sender $i'),
+      ];
+      final api = FakeApiClient(socialRoutes(concerns: concerns));
+      await pumpScreen(tester, const SocialScreen(childId: 'child-1'), api);
+      await flushFakeHttp(tester);
+      await reveal(tester, find.byKey(const ValueKey('se-8')));
+
+      final anchor = find.byKey(const ValueKey('se-8'));
+      final scrollPosition =
+          tester.state<ScrollableState>(socialScrollable()).position;
+      final gesture = await tester.startGesture(tester.getCenter(anchor));
+      await gesture.moveBy(const Offset(0, -40));
+      await tester.pump(const Duration(milliseconds: 20));
+      await gesture.moveBy(const Offset(0, -30));
+      await tester.pump(const Duration(milliseconds: 20));
+      expect(scrollPosition.isScrollingNotifier.value, isTrue);
+      final anchorTopBeforeRefresh = tester.getTopLeft(anchor).dy;
+
+      concerns.insert(0, concernJson(id: 'se-new', contact: 'New sender'));
+      ProviderScope.containerOf(
+        tester.element(find.byType(SocialScreen)),
+      ).invalidate(socialEventsProvider('child-1'));
+      await flushFakeHttp(tester);
+      await tester.pump();
+
+      expect(find.text('New sender'), findsOneWidget);
+      expect(tester.getTopLeft(anchor).dy, anchorTopBeforeRefresh);
+      expect(scrollPosition.isScrollingNotifier.value, isTrue);
+      final pixelsBeforeMove = scrollPosition.pixels;
+      final anchorTopBeforeMove = tester.getTopLeft(anchor).dy;
+      await gesture.moveBy(const Offset(0, -42));
+      await tester.pump(const Duration(milliseconds: 20));
+
+      expect(scrollPosition.pixels, pixelsBeforeMove + 42);
+      expect(tester.getTopLeft(anchor).dy, anchorTopBeforeMove - 42);
+      final finalAnchorTop = tester.getTopLeft(anchor).dy;
+      await gesture.up();
+      await tester.pump();
+      expect(tester.getTopLeft(anchor).dy, finalAnchorTop);
+      expect(tester.takeException(), isNull);
+      await tester.pumpAndSettle();
+    });
+
+    testWidgets(
         'renders severity-colored cards with concern chips and an expandable preview',
         (tester) async {
       final api = FakeApiClient(socialRoutes(concerns: [concernJson()]));
@@ -663,12 +788,13 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text(preview), findsOneWidget);
 
-      // Verify View in Decryption Vault button opens the vault modal
-      expect(find.text('View in Decryption Vault'), findsOneWidget);
-      await tester.tap(find.text('View in Decryption Vault'));
+      // The button opens the message sheet, which says how the message is kept without technical words.
+      expect(find.text('See details'), findsOneWidget);
+      await tester.tap(find.text('See details'));
       await tester.pumpAndSettle();
-      expect(find.text('Encrypted Family Vault'), findsOneWidget);
-      expect(find.text('Decrypted content'), findsOneWidget);
+      expect(find.text('Stored encrypted'), findsOneWidget);
+      expect(find.text('Excerpt'), findsOneWidget);
+      expect(find.textContaining('AES'), findsNothing);
     });
 
     testWidgets(
@@ -811,7 +937,7 @@ void main() {
 
       await tester.tap(find.text('Maya'));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('View in Decryption Vault'));
+      await tester.tap(find.text('See details'));
       await tester.pumpAndSettle();
       expect(find.text('Was OSRA right to flag this?'), findsOneWidget);
       expect(find.widgetWithText(FilledButton, 'Concerning'), findsNWidgets(2));

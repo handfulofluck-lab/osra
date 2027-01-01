@@ -183,7 +183,9 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
     final showServer = showServerField(debug: widget.debug ?? kDebugMode, builtIn: builtIn);
     return Scaffold(
       appBar: widget.onboarding
-          ? (titleInAppBar
+          ? (titleInAppBar && isLargeText(context)
+              ? fittingAppBar(context, title: l10n.onboardingSignInTitle, leading: backButton)
+              : titleInAppBar
               ? AppBar(
                   toolbarHeight: MediaQuery.textScalerOf(context).scale(kToolbarHeight + AppSpace.sm),
                   title: Text(
@@ -235,9 +237,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                     style: Theme.of(context).textTheme.bodyMedium,
                   ),
                 ],
-                // The current server is shown only once one has been entered and
-                // saved — a fresh install shows no server name at all.
-                if (serverUrl.isNotEmpty) ...[
+                if (showServerCaption(serverUrl)) ...[
                   Text(l10n.serverShown(serverUrl),
                       textAlign: TextAlign.center,
                       style: Theme.of(context).textTheme.bodySmall?.copyWith(color: tokens.onSurfaceVariant)),
@@ -286,6 +286,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                 ],
                 FittingLabel(
                   label: l10n.emailLabel,
+                  form: [(l10n.passwordLabel, 1)],
                   builder: (context, label) => TextField(
                     controller: _email,
                     keyboardType: TextInputType.emailAddress,
@@ -300,6 +301,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                 FittingLabel(
                   label: l10n.passwordLabel,
                   iconsInField: 1,
+                  form: [(l10n.emailLabel, 0)],
                   builder: (context, label) => TextField(
                     controller: _password,
                     obscureText: _obscured,
@@ -490,7 +492,8 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                 textAlign: TextAlign.center,
                 style: theme.textTheme.bodyMedium,
               ),
-              const SizedBox(height: AppSpace.lg),
+              // At large text the field's name on its frame would touch the sentence above.
+              SizedBox(height: isLargeText(context) ? AppSpace.xl : AppSpace.lg),
               TextField(
                 key: const ValueKey('mfaLoginCode'),
                 controller: _code,

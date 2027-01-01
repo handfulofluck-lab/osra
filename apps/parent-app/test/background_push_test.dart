@@ -722,7 +722,8 @@ void main() {
       expect(outcome, WakeOutcome.shown);
       expect(notifier.shown.map((v) => v.alertId), ['a', 'b']);
       expect(stored, {'a', 'b'});
-      expect(writes, 1);
+      // One note per notification, so a stop in between forgets one at most (osra#2088).
+      expect(writes, 2);
     });
 
     for (final failedRead in [1, 2]) {
@@ -802,7 +803,7 @@ void main() {
     });
 
     test(
-        'a post that fails stores nothing and is a failure, not a crash, so the next wake shows it again',
+        'a post that fails is not stored and is a failure, not a crash, so the next wake shows it again',
         () async {
       final w = BackgroundAlertWake(
         readJwt: () async => 'session-token',
@@ -820,8 +821,17 @@ void main() {
       // #395 review F5: without this, moving writeShown before the posts survives
       // the suite, and a throw escapes the background isolate.
       expect(await w.run(), WakeOutcome.failed);
-      expect(writes, 0);
-      expect(stored, isEmpty);
+      // 'a' was shown before 'b' failed, so it is noted and doesn't ring twice (osra#2088).
+      expect(writes, 1);
+      expect(stored, {'a'});
+      expect(
+          await wake(
+              fetch: AlertFetchOk([
+            alert('a'),
+            alert('b', at: '2026-10-26T11:00:00.000Z')
+          ])).run(),
+          WakeOutcome.shown);
+      expect(notifier.shown.map((v) => v.alertId), ['b']);
     });
 
     test('a 401 reads the session exactly once, so there is no refresh attempt',

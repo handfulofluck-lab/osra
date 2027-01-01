@@ -41,6 +41,9 @@ class _SetupChildScreenState extends ConsumerState<SetupChildScreen> {
   bool _busy = false;
   String? _error;
 
+  /// The child picked on this page when the account already has several.
+  String? _pickedChildId;
+
   @override
   void initState() {
     super.initState();
@@ -56,15 +59,25 @@ class _SetupChildScreenState extends ConsumerState<SetupChildScreen> {
 
   /// #1290 (Codex on #1672): a child that already existed keeps its rules, so it goes straight to
   /// pairing. Only a child created on this phone whose routine step was left unfinished returns to it.
+  ///
+  /// The first tap counts: until the next page is open, neither another tap nor another child is taken.
   Future<void> _continueWithExisting(String childId) async {
-    final owed = await isSetupRoutineOwed(childId);
-    if (!mounted) return;
-    if (owed) {
-      await ref.read(onboardingProvider.notifier).childAdded(childId);
-      if (mounted) context.go('/setup/routine');
-    } else {
-      await ref.read(onboardingProvider.notifier).existingChildChosen(childId);
-      if (mounted) context.go('/setup/pair');
+    if (_busy) return;
+    setState(() => _busy = true);
+    var leaving = false;
+    try {
+      final owed = await isSetupRoutineOwed(childId);
+      if (!mounted) return;
+      if (owed) {
+        await ref.read(onboardingProvider.notifier).childAdded(childId);
+      } else {
+        await ref.read(onboardingProvider.notifier).existingChildChosen(childId);
+      }
+      if (!mounted) return;
+      leaving = true;
+      context.go(owed ? '/setup/routine' : '/setup/pair');
+    } finally {
+      if (mounted && !leaving) setState(() => _busy = false);
     }
   }
 
@@ -230,24 +243,53 @@ class _SetupChildScreenState extends ConsumerState<SetupChildScreen> {
     );
   }
 
+  /// With one child there is nothing to choose. With several, the parent picks the child this phone is for: the next
+  /// page makes a code for exactly that child. Coming back, the child picked before is still marked.
   Widget _buildExisting(BuildContext context, AppLocalizations l10n, List<Child> children) {
+    final several = children.length > 1;
+    final wanted = _pickedChildId ?? ref.watch(onboardingProvider).childId;
+    final picked = several ? children.where((child) => child.id == wanted).firstOrNull : children.first;
     return ListView(
       padding: const EdgeInsets.all(AppSpace.lg),
       children: [
         Text(l10n.onboardingExistingChildren, style: Theme.of(context).textTheme.bodyLarge),
         const SizedBox(height: AppSpace.md),
-        for (final child in children)
+        if (several) ...[
+          Text(l10n.privacyChooseChild, style: Theme.of(context).textTheme.titleMedium),
+          const SizedBox(height: AppSpace.sm),
+          RadioGroup<String>(
+            groupValue: picked?.id,
+            onChanged: (id) {
+              if (!_busy) setState(() => _pickedChildId = id);
+            },
+            child: Column(
+              children: [
+                for (final child in children)
+                  Card(
+                    clipBehavior: Clip.antiAlias,
+                    child: RadioListTile<String>(
+                      key: ValueKey('onboardingExistingChild-${child.id}'),
+                      value: child.id,
+                      secondary: CircleAvatar(child: Text(child.initials)),
+                      title: Text(child.displayName),
+                      subtitle: Text(childBornText(context, child)),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        ] else
           Card(
             child: ListTile(
-              leading: CircleAvatar(child: Text(child.initials)),
-              title: Text(child.displayName),
-              subtitle: Text(childBornText(context, child)),
+              leading: CircleAvatar(child: Text(children.first.initials)),
+              title: Text(children.first.displayName),
+              subtitle: Text(childBornText(context, children.first)),
             ),
           ),
         const SizedBox(height: AppSpace.lg),
         FilledButton.icon(
           key: const ValueKey('onboardingExistingContinue'),
-          onPressed: () => _continueWithExisting(children.first.id),
+          onPressed: picked == null || _busy ? null : () => _continueWithExisting(picked.id),
           icon: const Icon(Icons.arrow_forward),
           label: Text(l10n.continueLabel),
         ),

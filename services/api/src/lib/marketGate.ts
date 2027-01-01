@@ -28,10 +28,12 @@ export const LEGAL_FLAGS = Object.freeze({
 export type Market = "US" | "EU" | "UK" | "PK" | "OTHER";
 
 /**
- * D5: the markets where Chat Check is released. Empty until Karim signs the list. US needs
- * `LEGAL_FLAGS.chat_check_us` as well, so adding it here alone does nothing.
+ * D5: where Chat Check is released. Empty until Karim signs the list. An entry is a market of [Market], which opens
+ * every country in it, or one country as its two-letter ISO code ("AE"). "OTHER" is the whole rest of the world, so a
+ * list of single countries names each of them. US needs `LEGAL_FLAGS.chat_check_us` as well, so adding it here alone
+ * does nothing. The US, its territories and codes of former countries don't belong here; a test refuses them.
  */
-export const CHAT_CHECK_RELEASED_MARKETS: readonly Market[] = Object.freeze([]);
+export const CHAT_CHECK_RELEASED_MARKETS: readonly string[] = Object.freeze([]);
 
 /** D2: no US under-13 pairing until a consent method meeting 16 C.F.R. §312.5 is approved and built. */
 export const US_UNDER_13_PAIRING_RELEASED: boolean = false;
@@ -51,31 +53,73 @@ export function releaseGatesEnforced(env: NodeJS.ProcessEnv = process.env): bool
   return env.OSRA_DEPLOYMENT_SCOPE !== "staging" && env.OSRA_DEPLOYMENT_SCOPE !== "loadtest";
 }
 
-const US_ZONES = new Set([
-  ..."Adak Anchorage Boise Chicago Denver Detroit Fort_Wayne Indianapolis Juneau Knox_IN Los_Angeles Louisville Menominee Metlakatla New_York Nome Phoenix Puerto_Rico Shiprock Sitka St_Thomas Virgin Yakutat"
+/** The US and its territories as ISO codes. None of them belongs on a release list; the US has its own switches. */
+const US_PLACES: readonly string[] = ["US", "PR", "VI", "GU", "MP", "AS", "UM"];
+
+/** A server also accepts a zone name in other capitals, so names are compared in small letters. */
+const zoneNames = (names: string[]) => new Set(names.map((name) => name.toLowerCase()));
+
+const US_ZONES = zoneNames([
+  ..."Adak Atka Anchorage Boise Chicago Denver Detroit Fort_Wayne Indianapolis Juneau Knox_IN Los_Angeles Louisville Menominee Metlakatla New_York Nome Phoenix Puerto_Rico Shiprock Sitka St_Thomas Virgin Yakutat"
     .split(" ").map((city) => `America/${city}`),
-  "Pacific/Honolulu", "Pacific/Johnston", "Pacific/Guam", "Pacific/Saipan", "Pacific/Pago_Pago", "Pacific/Samoa", "Pacific/Midway",
+  "Pacific/Honolulu", "Pacific/Johnston", "Pacific/Guam", "Pacific/Saipan", "Pacific/Pago_Pago", "Pacific/Samoa", "Pacific/Midway", "Pacific/Wake",
   "Navajo", "EST5EDT", "CST6CDT", "MST7MDT", "PST8PDT", "EST", "MST", "HST",
 ]);
-const US_ZONE_PREFIXES = ["US/", "America/Indiana/", "America/Kentucky/", "America/North_Dakota/"];
-const UK_ZONES = new Set(["Europe/London", "Europe/Belfast", "GB", "GB-Eire"]);
-const PK_ZONES = new Set(["Asia/Karachi"]);
+const US_ZONE_PREFIXES = ["us/", "america/indiana/", "america/kentucky/", "america/north_dakota/"];
+const UK_ZONES = zoneNames(["Europe/London", "Europe/Belfast", "GB", "GB-Eire"]);
+const PK_ZONES = zoneNames(["Asia/Karachi"]);
 /** EU and EEA: the family region "EU" covers both. */
-const EU_ZONES = new Set([
+const EU_ZONES = zoneNames([
   ..."Amsterdam Athens Berlin Bratislava Brussels Bucharest Budapest Busingen Copenhagen Dublin Helsinki Lisbon Ljubljana Luxembourg Madrid Malta Mariehamn Nicosia Oslo Paris Prague Riga Rome Sofia Stockholm Tallinn Vaduz Vienna Vilnius Warsaw Zagreb"
     .split(" ").map((city) => `Europe/${city}`),
   "Asia/Nicosia", "Asia/Famagusta", "Atlantic/Reykjavik", "Atlantic/Canary", "Atlantic/Madeira", "Atlantic/Azores", "Africa/Ceuta",
   "Arctic/Longyearbyen", "Eire", "Iceland", "Poland", "Portugal",
 ]);
 
+const oneNames = new Map<string, string>();
+
+/** One name for all names of a valid zone. Kept, because the runtime is slow to answer and every rules answer asks. */
+function oneZoneName(zone: string): string {
+  const key = zone.toLowerCase();
+  let name = oneNames.get(key);
+  if (!name) oneNames.set(key, name = new Intl.DateTimeFormat("en", { timeZone: zone }).resolvedOptions().timeZone);
+  return name;
+}
+
+const zonesByCountry = new Map<string, ReadonlySet<string>>();
+
+function zonesOf(country: string): ReadonlySet<string> {
+  let zones = zonesByCountry.get(country);
+  if (!zones) {
+    const place = new Intl.Locale(`und-${country}`) as Intl.Locale & { timeZones?: string[]; getTimeZones?: () => string[] };
+    // A code of a former country turns into its successor's (SU into RU). It names no country of today.
+    const found = place.region === country ? place.getTimeZones?.() ?? place.timeZones ?? [] : [];
+    zones = new Set(found.map(oneZoneName));
+    zonesByCountry.set(country, zones);
+  }
+  return zones;
+}
+
 /** The market an IANA zone lies in, or null when the zone says nothing about a place (UTC, Etc/…, invalid). */
 export function marketOfTimeZone(timeZone: string | null | undefined): Market | null {
   if (!timeZone || !isValidTimeZone(timeZone)) return null;
-  if (US_ZONES.has(timeZone) || US_ZONE_PREFIXES.some((prefix) => timeZone.startsWith(prefix))) return "US";
-  if (UK_ZONES.has(timeZone)) return "UK";
-  if (PK_ZONES.has(timeZone)) return "PK";
-  if (EU_ZONES.has(timeZone)) return "EU";
-  return /^(Africa|America|Antarctica|Asia|Atlantic|Australia|Europe|Indian|Pacific)\//.test(timeZone) ? "OTHER" : null;
+  const name = timeZone.toLowerCase();
+  if (US_ZONES.has(name) || US_ZONE_PREFIXES.some((prefix) => name.startsWith(prefix))) return "US";
+  // The server's own table as well, for a US name the list above doesn't have.
+  if (US_PLACES.some((place) => zonesOf(place).has(oneZoneName(timeZone)))) return "US";
+  if (UK_ZONES.has(name)) return "UK";
+  if (PK_ZONES.has(name)) return "PK";
+  if (EU_ZONES.has(name)) return "EU";
+  return /^(Africa|America|Antarctica|Asia|Atlantic|Australia|Europe|Indian|Pacific)\//i.test(timeZone) ? "OTHER" : null;
+}
+
+/**
+ * Whether an IANA zone lies in this country (two-letter ISO code). Both sides get one name for a zone, so an older
+ * name counts too. A code or zone the server's own table does not know is a no.
+ */
+export function timeZoneIsIn(country: string, timeZone: string | null | undefined): boolean {
+  if (!timeZone || !/^[A-Z]{2}$/.test(country) || !isValidTimeZone(timeZone)) return false;
+  return zonesOf(country).has(oneZoneName(timeZone));
 }
 
 export interface MarketSignals {
@@ -110,13 +154,15 @@ export type ChatCheckAvailability =
 export function chatCheckAvailability(
   signals: MarketSignals,
   env: NodeJS.ProcessEnv = process.env,
-  released: readonly Market[] = CHAT_CHECK_RELEASED_MARKETS,
+  released: readonly string[] = CHAT_CHECK_RELEASED_MARKETS,
 ): ChatCheckAvailability {
   if (!releaseGatesEnforced(env)) return { available: true };
   const market = resolveMarket(signals);
   if (market === null) return { available: false, reason: "market_unknown" };
   if (market === "US" && !LEGAL_FLAGS.chat_check_us) return { available: false, reason: "market_not_released" };
-  return released.includes(market) ? { available: true } : { available: false, reason: "market_not_released" };
+  // [resolveMarket] answers only when the family's zone was set and agrees with its region, so the zone may name the country.
+  const open = released.some((place) => place === market || timeZoneIsIn(place, signals.timezone));
+  return open ? { available: true } : { available: false, reason: "market_not_released" };
 }
 
 /** AI learning from family content, per region. Consent is a separate check and never replaces this one. */

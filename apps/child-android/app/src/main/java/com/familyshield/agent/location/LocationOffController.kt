@@ -112,6 +112,21 @@ object LocationOffController {
     fun launchBlockScreenIfAllowed(context: Context) {
         val appContext = context.applicationContext
         if (LockState.isActive(appContext) || Ringer.isRinging || SosActivity.isShowing) return
+        showBlockScreen(appContext)
+    }
+
+    /**
+     * #2030: the SOS page is closing over this block. It goes straight back, so that no other app is in reach in
+     * between. [SosActivity] still counts as showing here, so [launchBlockScreenIfAllowed] would do nothing.
+     */
+    fun returnToBlockScreenAfterSos(context: Context) {
+        val appContext = context.applicationContext
+        if (!LocationOffState.isActive(appContext) || LocationOffState.isSystemLocationEnabled(appContext)) return
+        if (Ringer.isRinging) return
+        showBlockScreen(appContext)
+    }
+
+    private fun showBlockScreen(appContext: Context) {
         val keyguardLocked = runCatching {
             appContext.getSystemService(KeyguardManager::class.java)?.isKeyguardLocked == true
         }.getOrDefault(false)

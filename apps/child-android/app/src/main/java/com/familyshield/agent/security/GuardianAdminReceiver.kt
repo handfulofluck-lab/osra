@@ -128,7 +128,7 @@ class GuardianAdminReceiver : DeviceAdminReceiver() {
             }
         }.onFailure { Log.w(TAG, "onDisableRequested guard handling failed", it) }
 
-        return context.getString(com.familyshield.agent.R.string.device_admin_disable_warning)
+        return context.inAppLanguage().getString(com.familyshield.agent.R.string.device_admin_disable_warning)
     }
 
     override fun onDisabled(context: Context, intent: Intent) {
