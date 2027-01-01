@@ -36,7 +36,7 @@ object CommandCompletionStore {
             if (type == lastType && generation == lastGeneration &&
                 (issuedAtMs == null || issuedAtMs == lastIssuedAtMs)
             ) {
-                return CommandOutcome.Applied(mapOf(DETAIL_ALREADY_APPLIED to "true")
+                return CommandOutcome.Applied(mapOf(DETAIL_ALREADY_APPLIED to "true"))
             }
             return CommandOutcome.Refused(REASON_SUPERSEDED)
         }
