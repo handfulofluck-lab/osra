@@ -406,7 +406,9 @@ void main() {
       expect(api.calls('PUT', '/v1/rules/child-1'), isEmpty);
       final patches = api.calls('PATCH', '/v1/rules/child-1');
       expect(patches, hasLength(1));
-      expect(patches.single.body, {'contactAllowlist': ['15551234567']});
+      // The list still travels alone. The version is the one the list on screen was built on, so the server can
+      // refuse a copy that another guardian's save overtook.
+      expect(patches.single.body, {'contactAllowlist': ['15551234567'], 'expectedRulesVersion': 2});
       expect(serverAllowlist, ['15551234567']);
       expect(serverSocial['in_app_search'], isFalse);
     });
@@ -418,12 +420,13 @@ void main() {
       final api = FakeApiClient({
         ...standardRoutes(alerts: [
           {
-            ...alertJson('i1', 'info', 'install_request', 'App install requested', DateTime.now()),
+            ...alertJson('i1', 'info', 'install_request', 'New app installed', DateTime.now()),
             'metadata': {'packageId': 'com.vile.app', 'appName': 'Vile App'},
           },
         ]),
         'GET /v1/rules/child-1': (_) => {
               ...ruleSetPayload('child-1'),
+              'rulesVersion': 3,
               // Simulate a stale GET returning true before the co-guardian's opt-out landed.
               'socialMonitoring': {'whatsapp': true, 'in_app_search': true},
             },
@@ -458,7 +461,7 @@ void main() {
       }
       await tester.pumpAndSettle();
 
-      await tester.tap(find.text('App install request'));
+      await tester.tap(find.text('New app installed'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Block this app'));
       for (var i = 0; i < 10; i++) {
@@ -469,7 +472,7 @@ void main() {
       expect(api.calls('PUT', '/v1/rules/child-1'), isEmpty);
       final patches = api.calls('PATCH', '/v1/rules/child-1');
       expect(patches, hasLength(1));
-      expect(patches.single.body.keys, ['appRules']);
+      expect(patches.single.body.keys, ['appRules', 'expectedRulesVersion']);
       expect(serverSocial['in_app_search'], isFalse);
     });
   });

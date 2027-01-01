@@ -1,0 +1,3 @@
+### Android: an alert that is sent at once stays with the pairing it belongs to (#1636)
+- **A protection alert goes only to the family the phone was paired with when it happened.** Android child: the alerts for the protected settings pages, for location switched off or on, and for a removed device admin are tried at once and also queued. Both ways now use the pairing the phone had at that moment, so a late try sends nothing after the phone has been removed and paired again.
+- **A newer alert is not lost behind an older one.** When device admin is removed a second time while the first alert is still on its way, the second alert is still sent.

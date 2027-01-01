@@ -4,7 +4,7 @@
     <string name="brand_header">OSRA</string>
     <string name="sos_tile_label">OSRA SOS</string>
     <string name="accessibility_service_label">Aksesibilitas OSRA Kids</string>
-    <string name="accessibility_description">OSRA Kids menggunakan Aksesibilitas untuk memblokir aplikasi, menjaga batas durasi layar, melindungi pengaturannya sendiri, serta memeriksa pencarian dan teks di layar pada aplikasi obrolan, media sosial, dan video, kecuali jika orang tuamu menonaktifkannya.</string>
+    <string name="accessibility_description">OSRA Kids menggunakan Aksesibilitas untuk memblokir aplikasi dan halaman web, menjaga batas durasi layar, melindungi pengaturannya sendiri, serta memeriksa pencarian dan memeriksa teks di layar pada aplikasi obrolan, media sosial, dan video, kecuali jika orang tuamu menonaktifkan pemeriksaan tersebut.</string>
     <string name="device_admin_label">Kontrol orang tua OSRA Kids</string>
     <string name="device_admin_description">Mengizinkan OSRA mengunci perangkat dan mencegah aplikasi dihapus tanpa PIN orang tua.</string>
     <string name="reset_code_title">Kode untuk orang tuamu</string>
@@ -72,9 +72,10 @@
     <string name="setup_welcome_title">Ayo siapkan ponsel ini</string>
     <string name="setup_welcome_body">Beberapa langkah singkat agar orang tuamu bisa membantu menjaga keamanan ponsel ini.</string>
     <string name="setup_welcome_start">Mulai</string>
-    <string name="c05_step_badge_1">Langkah 1 dari 3</string>
-    <string name="c05_step_badge_2">Langkah 2 dari 3</string>
-    <string name="c05_step_badge_3">Langkah 3 dari 3</string>
+    <string name="setup_stage_line">Tahap %1$s dari %2$s: %3$s</string>
+    <string name="setup_stage_child_phone">Ponsel anak</string>
+    <string name="setup_stage_finish">Selesai</string>
+    <string name="setup_next_page_switch">Di halaman berikutnya, aktifkan ini:</string>
     <string name="c05_pair_title">Hubungkan ke orang tuamu</string>
     <string name="c05_pair_code_label">Kode dari orang tuamu</string>
     <string name="c05_pair_code_hint">Kode 6 digit</string>
@@ -140,6 +141,8 @@
     <string name="c05_grant_location_title">Lokasi</string>
     <string name="c05_grant_location_why">Memungkinkan orang tuamu melihat lokasi ponsel ini, bahkan saat OSRA ditutup.</string>
     <string name="c05_grant_location_button">Izinkan lokasi sepanjang waktu</string>
+    <string name="c05_grant_notifications_title">Notifikasi</string>
+    <string name="c05_grant_notifications_why">OSRA Kids bisa menampilkan saat berbagi lokasi atau filter web sedang aktif. OSRA Kids juga bisa memberi tahumu saat orang tuamu memulai hitung mundur penguncian layar, menjawab permintaan tambahan waktumu, atau mengubah PIN orang tua.</string>
     <string name="c05_grant_private_dns_title">DNS Pribadi</string>
     <string name="c05_grant_private_dns_why">Penyedia DNS Pribadi bisa melewati filter web. Atur ke Otomatis atau Nonaktif.</string>
     <string name="c05_grant_private_dns_button">Buka pengaturan DNS Pribadi</string>
@@ -148,9 +151,6 @@
     <string name="c05_grant_battery_button">Izinkan penggunaan latar belakang</string>
     <string name="c05_grant_usb_title">Debugging USB</string>
     <string name="c05_grant_usb_button">Buka Opsi pengembang</string>
-    <string name="c05_grant_notification_title">Akses notifikasi</string>
-    <string name="c05_grant_notification_why">Memungkinkan OSRA memeriksa pesan dari aplikasi obrolan demi keamanan.</string>
-    <string name="c05_grant_notification_button">Izinkan akses notifikasi</string>
     <string name="setup_protect_title">Lindungi perangkat ini</string>
     <string name="setup_protect_body">Di layar berikutnya, ketuk \"Aktifkan\" untuk memberi OSRA hak admin perangkat. Dengan ini, aplikasi tidak bisa dicopot tanpa PIN orang tua dan orang tua dapat mengunci perangkat dari jarak jauh. Tanpanya, perlindungan hanya berupa peringatan.</string>
     <string name="setup_activate_admin">Aktifkan admin perangkat</string>
@@ -159,9 +159,6 @@
     <string name="setup_continue_without">Lanjutkan tanpa perlindungan</string>
     <string name="setup_complete_title">Penyiapan selesai</string>
     <string name="setup_complete_body">Agen kini memantau perangkat ini.</string>
-    <string name="setup_call_sms_invite">Opsional: izinkan OSRA memeriksa panggilan dan SMS demi keamanan</string>
-    <string name="setup_grant_call_sms">Izinkan panggilan dan SMS</string>
-    <string name="setup_call_sms_done">✓ Panggilan dan SMS: aktif</string>
     <string name="setup_open_status">Buka status</string>
     <string name="setup_checklist_first_title">Selesaikan perlindungan perangkat ini</string>
     <string name="setup_checklist_title">Daftar periksa perlindungan</string>
@@ -171,33 +168,33 @@
     <string name="setup_done">Selesai</string>
     <string name="setup_recommended">Disarankan</string>
     <string name="setup_grant_button">Izinkan %1$s</string>
-    <string name="setup_web_filter_missing">⚠️ Filter web belum disiapkan — izinkan VPN OSRA (hanya menyaring alamat web di ponsel ini; tidak ada data yang keluar dari perangkat).</string>
+    <string name="setup_web_filter_missing">⚠️ Filter web belum disiapkan. Izinkan VPN OSRA, yang menyaring alamat web di ponsel ini.</string>
     <string name="setup_web_filter_setup">Siapkan filter web</string>
-    <string name="setup_web_filter_connected">✓ Filter web: terhubung (SafeSearch, situs diblokir, jeda internet)</string>
+    <string name="setup_web_filter_connected">✓ Filter web aktif</string>
     <string name="setup_web_filter_disconnected">⚠️ Filter web: tidak terhubung</string>
     <string name="setup_web_filter_reconnect">Hubungkan ulang filter web</string>
-    <string name="status_paired_title">Perangkat ini sudah terpasang</string>
-    <string name="status_identity">Anak: %1$s\nPerangkat: %2$s\nServer: %3$s</string>
-    <string name="status_protection_owner">✓ Perlindungan: pemilik perangkat (pencopotan diblokir oleh OS)</string>
-    <string name="status_protection_admin">✓ Perlindungan: admin perangkat (pencopotan memerlukan PIN orang tua)</string>
-    <string name="status_protection_alert_only">⚠️ Perlindungan: hanya peringatan — admin perangkat tidak aktif</string>
+    <string name="status_paired_title">Terhubung dengan keluargamu</string>
+    <string name="status_protection_admin">✓ Menghapus OSRA Kids memerlukan PIN orang tua</string>
+    <string name="status_protection_alert_only">⚠️ Perlindungan dari penghapusan nonaktif</string>
+    <string name="status_turn_on">Aktifkan</string>
+    <string name="status_steps_all_on">✓ Semua %1$s langkah perlindungan aktif</string>
+    <string name="status_steps_some_on">⚠️ %1$s dari %2$s langkah perlindungan aktif</string>
     <string name="status_open_accessibility">Buka pengaturan aksesibilitas</string>
     <string name="status_missing_label">Belum lengkap:</string>
     <string name="status_missing">Belum lengkap: %1$s</string>
     <string name="list_separator">", "</string>
     <string name="status_repair">Pasangkan ulang (PIN orang tua)</string>
     <string name="status_remove_protection">Hapus perlindungan (PIN orang tua)</string>
+    <string name="protection_off_title">Perlindungan nonaktif</string>
+    <string name="protection_off_body">Kamu bisa mencopot OSRA Kids sekarang.</string>
+    <string name="protection_off_uninstall">Copot pemasangan</string>
+    <string name="protection_off_turn_on">Aktifkan lagi perlindungan</string>
     <string name="setup_error_server_url_required">URL server wajib diisi</string>
-    <string name="setup_error_http">server mengembalikan HTTP %1$d</string>
+    <string name="setup_error_http">server mengembalikan HTTP %1$s</string>
     <string name="setup_error_no_device_id">respons pemasangan tidak memiliki ID perangkat</string>
     <string name="setup_error_unfinished">pemasangan tidak selesai</string>
     <string name="onboarding_grant_accessibility_title">Layanan aksesibilitas</string>
     <string name="onboarding_grant_accessibility_why">Memblokir aplikasi, menjaga batas waktu, melindungi layar pencopotan, serta memeriksa pencarian dan teks di layar pada aplikasi obrolan, media sosial, dan video, kecuali jika orang tuamu menonaktifkannya. Tidak ada yang bisa bekerja tanpanya.</string>
-    <string name="restricted_settings_step_1">Ketuk %1$s sekali. Android akan menampilkan \"Pengaturan terbatas\". Ketuk OK.</string>
-    <string name="restricted_settings_open_app_info">Buka info aplikasi</string>
-    <string name="restricted_settings_step_2">Ketuk ⋮ (kanan atas), lalu \"Izinkan pengaturan terbatas\", lalu konfirmasi.</string>
-    <string name="restricted_settings_step_3">Kembali ke Aksesibilitas lalu aktifkan %1$s.</string>
-    <string name="restricted_settings_waiting">Menunggu %1$s diaktifkan…</string>
     <string name="onboarding_grant_usage_title">Akses penggunaan</string>
     <string name="onboarding_grant_usage_why">Menghitung durasi layar per aplikasi agar batas harian dan laporan akurat.</string>
     <string name="onboarding_grant_overlay_title">Tampilkan di atas aplikasi lain</string>
@@ -214,12 +211,10 @@
     <string name="onboarding_grant_battery_why">Tanpa ini, ponsel dapat menjeda agen di latar belakang sehingga perintah tiba terlambat.</string>
     <string name="onboarding_grant_usb_title">Debugging USB nonaktif</string>
     <string name="onboarding_grant_usb_why">Jika debugging USB aktif, siapa pun yang memiliki komputer dapat menghapus data OSRA di ponsel ini. Nonaktifkan di Opsi pengembang.</string>
-    <string name="onboarding_grant_notification_title">Akses notifikasi</string>
-    <string name="onboarding_grant_notification_why">Membaca notifikasi dari aplikasi yang dipantau untuk pemeriksaan keamanan.</string>
     <string name="onboarding_progress">%1$s dari %2$s langkah selesai</string>
     <string name="onboarding_progress_complete">Semua selesai. Ponselmu sudah terlindungi.</string>
-    <string name="onboarding_capture_screen_only">Versi ini hanya menangkap pesan dari layar.</string>
-    <string name="admin_parent_removal_note">Perlindungan dihapus dengan PIN orang tua. Ketuk Aktifkan admin perangkat untuk menyalakannya kembali.</string>
+    <string name="onboarding_capture_screen_only">OSRA Kids hanya memeriksa pesan saat pesan tersebut tampil di layar.</string>
+    <string name="admin_parent_removal_note">Perlindungan dihapus dengan PIN orang tua. Ketuk Aktifkan untuk menyalakannya kembali.</string>
     <string name="admin_stale_title">Perlindungan tidak dapat diaktifkan</string>
     <string name="admin_stale_body">Layar sistem tertutup tanpa mengaktifkan apa pun. Lapisan Samsung Knox masih mencatat OSRA sebagai administrator, sehingga sistem menolak aktivasi dengan pesan \"Admin is already added\".</string>
     <string name="admin_stale_action">Buka pengaturan admin perangkat</string>
@@ -234,18 +229,21 @@
     <string name="pin_gate_reason_ring">Menghentikan dering membutuhkan PIN orang tuamu.</string>
     <string name="pin_gate_reason_settings">Mengubah pengaturan ini membutuhkan PIN orang tuamu.\nOrang tuamu telah diberi tahu.</string>
     <string name="pin_gate_reason_parent_settings">Membuka pengaturan orang tua membutuhkan PIN orang tuamu.</string>
+    <string name="pin_gate_reason_already_set">PIN orang tua sudah dibuat di aplikasi OSRA. Masukkan PIN itu.</string>
     <string name="ring_title">🔔 Orang tuamu membunyikan ponsel ini</string>
     <string name="ring_body">Dering akan terus berbunyi sampai orang tua menghentikannya.</string>
     <string name="ring_stop">Hentikan dering (PIN orang tua)</string>
-    <string name="sos_sending">Mengirim SOS dalam %1$d…</string>
+    <string name="sos_sending">Mengirim SOS dalam %1$s…</string>
     <string name="sos_stay_calm">Tetap tenang — ketuk Batal jika tidak sengaja.</string>
     <string name="sos_cancel">Batal</string>
-    <string name="sos_sent_title">Peringatan terkirim — tetap di tempatmu</string>
+    <string name="sos_sent_title">Peringatan terkirim</string>
     <string name="sos_sending_title">Mengirim SOS…</string>
-    <string name="sos_queued_title">Dalam antrean. Akan terkirim saat online.</string>
-    <string name="sos_failed_title">SOS tidak dapat dikirim.</string>
+    <string name="sos_queued_title">Belum terkirim</string>
+    <string name="sos_queued_body">Ponselmu akan mengirim SOS begitu terhubung ke internet. Jika kamu dalam bahaya, pergilah ke tempat yang aman dan minta bantuan orang dewasa, atau hubungi nomor darurat.</string>
+    <string name="sos_failed_title">Peringatan tidak terkirim</string>
+    <string name="sos_failed_body">Orang tuamu mungkin tidak tahu bahwa kamu butuh bantuan. Jika kamu dalam bahaya, pergilah ke tempat yang aman dan minta bantuan orang dewasa, atau hubungi nomor darurat.</string>
     <string name="sos_retry">Coba lagi</string>
-    <string name="sos_sent_body">OSRA sudah menerima peringatanmu.</string>
+    <string name="sos_sent_body">OSRA sudah menerima peringatanmu. Bawa terus ponselmu. Jika kamu dalam bahaya, pergilah ke tempat yang aman.</string>
     <string name="sos_need_help">Butuh bantuan sekarang?</string>
     <string name="sos_button">SOS</string>
     <string name="sos_cancelled">SOS dibatalkan.</string>
@@ -265,9 +263,13 @@
     <string name="location_status_missing_permission">⚠️ Izin lokasi diperlukan untuk pelacakan GPS langsung dan peringatan zona lokasi.</string>
     <string name="location_status_missing_background">⚠️ Lokasi: perlu \"Izinkan sepanjang waktu\" — tanpanya fitur Temukan dan peringatan zona lokasi tidak dapat menjangkau ponsel ini saat aplikasi ditutup.</string>
     <string name="location_status_service_stopped">⚠️ Layanan lokasi tidak berjalan.</string>
-    <string name="location_status_active">✓ Pelacakan lokasi: Aktif</string>
+    <string name="location_status_active">✓ Lokasi aktif</string>
     <string name="location_action_grant">Berikan izin lokasi</string>
     <string name="location_action_allow_all_time">Izinkan lokasi sepanjang waktu</string>
+    <string name="location_status_approximate">⚠️ Lokasi: hanya perkiraan. Fitur Temukan menampilkan area yang luas, dan peringatan untuk tempat tersimpan bisa salah atau tidak muncul.</string>
+    <string name="location_action_precise">Izinkan lokasi tepat</string>
+    <string name="location_approximate_why">Ponsel ini sekarang hanya membagikan lokasi perkiraan. Orang tuamu hanya melihat area yang luas, dan peringatan untuk tempat tersimpan bisa salah atau tidak muncul. Untuk membagikan lokasi persisnya, izinkan lokasi tepat.</string>
+    <string name="location_approximate_keep">Tetap gunakan lokasi perkiraan</string>
     <string name="location_action_start">Mulai layanan lokasi</string>
     <string name="notification_channel_commands">Perintah orang tua</string>
     <string name="notification_wind_down_title">Durasi layar hampir habis</string>
@@ -299,7 +301,7 @@
     <string name="overlay_part2_title">Pop-up latar belakang dan layar kunci</string>
     <string name="overlay_part2_why">Tampilkan di atas aplikasi lain sudah aktif. Sekarang izinkan pop-up latar belakang dan Tampilkan di Layar kunci agar layar OSRA tetap muncul meski ponsel terkunci.</string>
     <string name="overlay_part2_button">Izinkan pop-up dan layar kunci</string>
-    <string name="notification_paused_internet_body">Aplikasi offline tetap berfungsi saat internet dijeda.</string>
+    <string name="notification_paused_internet_body">Aplikasi offline dan aplikasi yang selalu diizinkan orang tuamu tetap berfungsi.</string>
     <string name="lock_always_allowed_heading">Selalu diizinkan</string>
     <string name="lock_emergency_call">Panggilan darurat</string>
     <string name="c02_paused_title">%1$s sedang dijeda</string>
@@ -364,6 +366,7 @@
     <string name="c01_pending_access_title">Permintaanmu: %1$s</string>
     <string name="c01_sent_to_line">Terkirim ke %1$s · %2$s</string>
     <string name="c01_waiting_reply">Menunggu balasan</string>
+    <string name="c01_step_answer">Jawaban</string>
     <string name="c01_no_answer_yet">Belum ada jawaban</string>
     <string name="c01_latest_from_adults">Dari %1$s</string>
     <string name="c01_see_all">Lihat semua</string>
@@ -393,6 +396,8 @@
     <string name="c01_transparency_safety">Peringatan keamanan saat diatur oleh %1$s</string>
     <string name="c01_open_device_setup">Penyiapan &amp; status perangkat</string>
     <string name="c01_activity_empty">Belum ada aktivitas aplikasi tercatat hari ini.</string>
+    <string name="c01_activity_own_app">OSRA Kids</string>
+    <string name="c01_activity_other_apps">Aplikasi lain</string>
     <string name="c01_close">Tutup</string>
     <string name="c01_request_failed">Permintaanmu belum bisa dikirim sekarang. Periksa koneksi lalu coba lagi.</string>
     <string name="c01_hours_and_minutes">%1$s %2$s</string>
@@ -424,9 +429,6 @@
     <string name="c03_sent_to_line">Terkirim ke %1$s · %2$s</string>
     <string name="c03_no_daily_limit">Tidak ada batas durasi layar harian yang aktif sekarang.</string>
     <string name="c03_footer_honest">Kamu akan melihat jawabannya di Permintaan. Satu permintaan dalam satu waktu.</string>
-    <string name="onboarding_grant_updates_title">Izinkan OSRA memasang pembaruannya</string>
-    <string name="onboarding_grant_updates_why">Agar aplikasi anak ini selalu terbaru tanpa perlu mengunduh setiap versi sendiri.</string>
-    <string name="onboarding_grant_updates_button">Buka pengaturan</string>
     <string name="c01_parent_settings">Pengaturan orang tua</string>
     <string name="c01_parent_settings_subtitle">Pasangkan ulang atau hapus perlindungan (PIN orang tua)</string>
     <string name="c01_finish_setup_title">Selesaikan penyiapan</string>
@@ -439,12 +441,12 @@
     <string name="call_parent_no_number_title">Belum ada nomor telepon orang tua</string>
     <string name="call_parent_no_number_body">Minta orang tua menambahkan nomor telepon mereka di aplikasi orang tua OSRA agar kamu bisa menelepon dari sini. Panggilan darurat selalu bisa digunakan.</string>
     <plurals name="reset_code_valid_for">
-        <item quantity="one">Berlaku selama %1$d menit</item>
-        <item quantity="other">Berlaku selama %1$d menit</item>
+        <item quantity="one">Berlaku selama %1$s menit</item>
+        <item quantity="other">Berlaku selama %1$s menit</item>
     </plurals>
     <plurals name="pin_locked_notice">
-        <item quantity="one">Terlalu banyak percobaan. Coba lagi dalam %1$d menit, atau tanya orang tuamu.</item>
-        <item quantity="other">Terlalu banyak percobaan. Coba lagi dalam %1$d menit, atau tanya orang tuamu.</item>
+        <item quantity="one">Terlalu banyak percobaan. Coba lagi dalam %1$s menit, atau tanya orang tuamu.</item>
+        <item quantity="other">Terlalu banyak percobaan. Coba lagi dalam %1$s menit, atau tanya orang tuamu.</item>
     </plurals>
     <plurals name="c05_rule_hours">
         <item quantity="one">%1$s jam</item>
@@ -455,12 +457,12 @@
         <item quantity="other">%1$s menit</item>
     </plurals>
     <plurals name="setup_finish_protection">
-        <item quantity="one">Selesaikan perlindungan (%1$d perlu diizinkan)</item>
-        <item quantity="other">Selesaikan perlindungan (%1$d perlu diizinkan)</item>
+        <item quantity="one">Selesaikan perlindungan (%1$s perlu diizinkan)</item>
+        <item quantity="other">Selesaikan perlindungan (%1$s perlu diizinkan)</item>
     </plurals>
     <plurals name="notification_wind_down_text">
-        <item quantity="one">Layar akan terkunci dalam %1$d menit</item>
-        <item quantity="other">Layar akan terkunci dalam %1$d menit</item>
+        <item quantity="one">Layar akan terkunci dalam %1$s menit</item>
+        <item quantity="other">Layar akan terkunci dalam %1$s menit</item>
     </plurals>
     <plurals name="c02_hours">
         <item quantity="one">%1$s jam</item>
@@ -491,6 +493,16 @@
     <!-- #1636: child-phone notice when Android stops exempting OSRA from battery limits (Bureau text, #1636 7577493035). -->
     <string name="battery_drop_notice_title">Pengaturan baterai berubah</string>
     <string name="battery_drop_notice_body">Ponsel Anda berhenti mengizinkan OSRA berjalan di latar belakang. Ketuk untuk mengatur baterai ke \"Tidak ada pembatasan\" lagi.</string>
+    <string name="battery_way_out_title">Atur baterai dalam 3 langkah</string>
+    <string name="battery_way_out_why">Di ponsel ini, pengaturan baterai OSRA hanya bisa diubah saat admin perangkat nonaktif. Lakukan ketiga langkah sekarang. Perlu sekitar satu menit.</string>
+    <string name="battery_way_out_admin_off">Nonaktifkan admin perangkat</string>
+    <string name="battery_way_out_admin_on">Aktifkan admin perangkat</string>
+    <string name="battery_way_out_last_step">Pengaturan baterai sudah aktif. Sekarang aktifkan lagi admin perangkat agar OSRA bisa melindungi ponsel ini.</string>
+    <string name="battery_way_out_done">Selesai. OSRA bisa berjalan di latar belakang, dan admin perangkat aktif lagi.</string>
+    <string name="battery_way_out_still_off">Pengaturan baterai masih nonaktif. Coba lagi, atau aktifkan admin perangkat sekarang dan lakukan ini nanti.</string>
+    <string name="battery_way_out_admin_still_off">Admin perangkat masih nonaktif. Aktifkan lagi agar OSRA bisa melindungi ponsel ini.</string>
+    <string name="battery_finish_notice_title">OSRA Kids perlu bantuan orang tuamu</string>
+    <string name="battery_finish_notice_body">Minta orang tuamu membuka OSRA Kids dan menyelesaikan penyiapan.</string>
 
     <!-- #1148 remaining user-visible Android strings -->
     <string name="pin_error_too_short">PIN minimal harus %1$s digit.</string>
@@ -498,6 +510,8 @@
     <string name="pin_error_digits_only">PIN hanya boleh berisi angka.</string>
     <string name="pin_error_same_digit">Pilih PIN yang tidak terdiri dari angka yang sama semua.</string>
     <string name="pin_error_weak">Pilih PIN yang tidak mudah ditebak.</string>
+    <string name="battery_list_hint">Daftar aplikasi akan terbuka. Pilih \"Semua aplikasi\" di bagian atas, ketuk OSRA Kids, pilih \"Jangan optimalkan\", lalu ketuk \"Selesai\".</string>
+    <string name="battery_list_hint_samsung">Daftar aplikasi akan terbuka. Jika OSRA Kids tidak terlihat, pilih \"Semua\" di bagian atas. Ketuk OSRA Kids, lalu pilih \"Tidak dibatasi\". Jika yang ada justru tombol di sebelahnya, matikan tombol itu.</string>
     <string name="oem_hint_samsung_battery">Samsung: Pengaturan › Baterai › Batas penggunaan latar belakang → tambahkan \"OSRA Kids\" ke daftar aplikasi yang tidak pernah dinonaktifkan otomatis, lalu matikan \"Nonaktifkan apl yg tdk dipakai\".</string>
     <string name="oem_hint_samsung_accessibility">Samsung: Pengaturan › Aksesibilitas › Aplikasi terinstal › \"OSRA Kids\" → Aktif. Jika mati sendiri, tambahkan \"OSRA Kids\" ke daftar aplikasi yang tidak pernah dinonaktifkan otomatis (Pengaturan › Baterai › Batas penggunaan latar belakang).</string>
     <string name="oem_hint_huawei_battery">Huawei: buka pengaturan peluncuran aplikasi di baterai untuk \"OSRA Kids\", matikan pengelolaan otomatis, lalu izinkan peluncuran otomatis, peluncuran sekunder, dan berjalan di latar belakang.</string>

@@ -33,7 +33,7 @@ enum class DisclosureTopic(
             R.string.disclosure_accessibility_point_web,
             R.string.disclosure_accessibility_point_text,
             R.string.disclosure_accessibility_point_search,
-        ),
+        ) + EditionDisclosurePoints.accessibility,
         closingRes = R.string.disclosure_accessibility_closing,
     ),
     /** Before usage access, for the list of installed apps and the screen time. Its answer is kept in [AppInfoSharing]. */
@@ -86,6 +86,7 @@ enum class DisclosureTopic(
             OnboardingPolicy.Grant.NOTIFICATION_LISTENER,
             OnboardingPolicy.Grant.OVERLAY,
             OnboardingPolicy.Grant.DEVICE_ADMIN,
+            OnboardingPolicy.Grant.NOTIFICATIONS,
             OnboardingPolicy.Grant.PRIVATE_DNS,
             OnboardingPolicy.Grant.BATTERY,
             OnboardingPolicy.Grant.USB_DEBUGGING,

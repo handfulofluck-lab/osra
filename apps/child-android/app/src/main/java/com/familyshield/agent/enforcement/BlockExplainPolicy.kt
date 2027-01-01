@@ -277,7 +277,7 @@ object BlockExplainPolicy {
         }
         return ChildRequestPayload(
             title = "Access requested",
-            body = "Child requested access to $packageId",
+            body = accessRequestBody(appName, packageId),
             metadata = buildMap {
                 put("packageId", packageId)
                 put("reason", fallbackReason)
@@ -285,6 +285,15 @@ object BlockExplainPolicy {
                 put("requestType", "access")
             },
         )
+    }
+
+    /**
+     * The English text the server keeps with the request. The Parent app writes its own from the metadata, so this
+     * is the fallback, and a parent must not find a package id in it.
+     */
+    fun accessRequestBody(appName: String, packageId: String): String {
+        val name = appName.trim().takeUnless { it.isEmpty() || it == packageId } ?: "an app"
+        return "Child requested access to $name"
     }
 
     /** Builds a calm, honest summary for the C-02 "See my rules" sheet. */

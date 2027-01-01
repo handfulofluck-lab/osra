@@ -90,7 +90,7 @@ class DisclosureTest {
     fun `every button asks through the disclosure`() {
         val trigger = body(pairing, "private fun triggerGrant(")
         assertTrue(trigger.indexOf("DisclosureTopic.forGrant(g)") in 0 until trigger.indexOf("when (g)"))
-        val filter = body(pairing, "private fun addWebFilterRow(")
+        val filter = body(pairing, "private fun webFilterLine(")
         assertEquals("set up and reconnect", 2, Regex("requestDisclosure\\(DisclosureTopic.WEB_FILTER\\)").findAll(filter).count())
         assertFalse(filter.contains("FilterVpnService.start("))
         assertTrue(body(pairing, "private fun onLocationStatusAction(").contains("requestDisclosure(DisclosureTopic.LOCATION)"))
@@ -148,7 +148,7 @@ class DisclosureTest {
                 R.string.disclosure_accessibility_point_web,
                 R.string.disclosure_accessibility_point_text,
                 R.string.disclosure_accessibility_point_search,
-            ),
+            ) + EditionDisclosurePoints.accessibility,
             DisclosureTopic.ACCESSIBILITY.pointRes,
         )
         val strings = locate("src/main/res/values/strings.xml").readText()

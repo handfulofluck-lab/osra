@@ -52,7 +52,7 @@
 To outperform Qustodio and Google Family Link, we must ensure each component leverages optimal, modern libraries:
 
 ### A. Backend API (`services/api`)
-* **Core Framework**: Fastify 4.x + TypeScript (Kept — 3-4x faster than Express, ideal for high-throughput agent heartbeats).
+* **Core Framework**: Fastify 5.x + TypeScript (Kept — 3-4x faster than Express, ideal for high-throughput agent heartbeats).
 * **Database & ORM**: PostgreSQL 16 + Prisma 5 (Kept — highly maintainable, strong typing).
 * **Push Notifications**: **Upgrade Required** — Replace stubbed `[push:stub]` with `firebase-admin` (FCM v1 API) for background push alerts to parents.
 * **Background Job Queue**: **Addition Needed** — Add `bullmq` with Redis for reliable scheduled tasks (midnight counter reset, weekly summary digests, stale data pruning).
@@ -76,7 +76,7 @@ To outperform Qustodio and Google Family Link, we must ensure each component lev
 * **Foreground Tracking**: Integrate `UsageStatsManager` with `AccessibilityService` for persistent foreground tracking resistant to process kills.
 
 ### D. Windows Desktop Agent (`apps/agent-desktop`)
-* **Runtime**: .NET 8 (C#) (Kept — self-contained, high performance).
+* **Runtime**: .NET 10 (C#) (Kept — self-contained, high performance).
 * **Web Filtering Engine**: Titanium.Web.Proxy (Kept — excellent performance).
   * **Fix**: Hook `BeforeTunnelConnectRequest` to inspect SNI on HTTPS connections and block categories without requiring root CA certificates.
 * **Service Deployment**: **Upgrade Required**

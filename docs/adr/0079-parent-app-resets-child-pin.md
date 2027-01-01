@@ -42,6 +42,27 @@ holding a parent's unlocked phone, or a parent's stolen password, would use.
    old PIN may or may not still work. A request replaced by a newer one is marked with `supersededAt`, so its late
    confirmation is never read as the newer one's.
 
+## Amendment, 2026-12-25: iPhone (proposed, waits for Ahmed's R3 signature)
+
+The iPhone stores the same hash format, so the route, the limits, the alerts and the Parent app's screen stay as they are.
+Windows and Mac are still refused.
+
+- **The phone's rules are decision 6, unchanged.** The iPhone writes the hash to the Keychain, reads it back, notes the
+  command's id and time, and only then clears the wrong-try count and answers `ok`. If any step fails, the old PIN is put
+  back. A reset doesn't change a Lock, a pause or a running open time.
+- **One difference in decision 2: the iPhone's report may be old.** An iPhone reports only when its app is opened, so
+  the 20-minute rule would refuse nearly every reset unless the child's phone is at hand. `reset_pin: ready` from a report
+  sent **after this pairing** is enough. It is a fact about the build. A tester can go back to an older
+  build with TestFlight; that one answers `failed`, and the old PIN still works. A report without it that is no longer fresh reads `capability_unknown`: the app may have been updated since.
+- **The child's notice** has the Android words. It shows only if notifications are allowed; the reset never asks for them.
+- **The clock.** Expiry is judged by the `Date` header of the signed-in answer that brought the command, carried on by the
+  phone's running clock. The phone's own date counts only when that header is missing or unreadable, so changing the
+  date neither stops a reset nor brings an expired one back. Android gets the same in a change of its own.
+- **Delivery.** The page asks the parent to open OSRA Kids on the iPhone before sending, because iOS may hold back a push
+  to an app in the background. The request then ends after 15 minutes as "Not
+  delivered", and the old PIN still works.
+- **Rollout.** API first, as for Android: before any iPhone build that reports `reset_pin`.
+
 ## Rollout and rollback
 
 - **API first.** The strict report parser rejects a report with an unknown feature, and with it every other capability of
@@ -63,6 +84,8 @@ holding a parent's unlocked phone, or a parent's stolen password, would use.
 - A phone that has been offline for more than 15 minutes cannot be reset until it is online again.
 - A parent whose only second factor is SMS, or who has none left after a factor reset, has to set up an authenticator
   first when the account requires one, and then wait 24 hours, because that changes the account's second factor.
-- A child's phone whose clock is wrong by more than 15 minutes refuses the reset. The parent is told to check the clock.
+- A child's phone judges the 15 minutes by the server: the `Date` of the answer that brought the command, carried on by
+  the clock that runs since the phone started (amended 2026-12-27 for Android; the iPhone does the same). Only an answer
+  without a readable `Date` leaves the phone's own clock, and then a clock wrong by more than 15 minutes still refuses.
 - The alert goes out when the reset is sent, not when the phone applies it, so it can describe a PIN that never changed.
 - A PIN hash with 4 to 8 digits can be searched offline by whoever holds it. That is why it is short-lived and unread.

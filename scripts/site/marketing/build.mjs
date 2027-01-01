@@ -4,9 +4,10 @@
  *
  *   site/index.html            site/ar/index.html            home
  *   site/download/index.html   site/ar/download/index.html   downloads
+ *   site/install/index.html    site/ar/install/index.html    where the Parent app's "Send install link" leads
  *   site/guide/index.html      site/ar/guide/index.html      the public guide
  *
- * and gives the legal pages (privacy, terms, delete-account) the same top bar and footer, leaving their text
+ * and gives the legal pages (privacy, terms, delete-account in both languages) the same top bar and footer, leaving their text
  * untouched. Words live in copy.en.mjs / copy.ar.mjs and guide.en.html / guide.ar.html; style in site/style.css
  * (tokens only, checked by scripts/check-site-design.mjs). No script, tracker or third-party file on any page.
  *
@@ -17,7 +18,7 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { icons, embrace } from "./icons.mjs";
+import { icons } from "./icons.mjs";
 import en from "./copy.en.mjs";
 import ar from "./copy.ar.mjs";
 
@@ -95,7 +96,7 @@ function footer(c) {
 <div class="foot">
 <div><a class="brand" href="${c.root}" aria-label="OSRA"><img src="/icon.svg" alt="" width="32" height="32">OSRA <span lang="ar" dir="rtl">أسرة</span></a><p>${esc(f.tagline)}</p>${social}</div>
 <div><h4>${esc(f.product)}</h4><ul>${li(`${c.root}#features`, f.links.features)}${li(`${c.root}#how`, f.links.how)}${li(p(c, "/download/"), f.links.download)}${li(p(c, "/guide/"), f.links.guide)}</ul></div>
-<div><h4>${esc(f.support)}</h4><ul>${li("mailto:support@osratech.com", f.links.email)}${li("/delete-account", f.links.del, enOnly)}</ul></div>
+<div><h4>${esc(f.support)}</h4><ul>${li("mailto:support@osratech.com", f.links.email)}${li(p(c, "/delete-account"), f.links.del)}</ul></div>
 <div><h4>${esc(f.legal)}</h4><ul>${li("/privacy", f.links.privacy, enOnly)}${li("/terms", f.links.terms, enOnly)}</ul></div>
 </div>
 <div class="legal"><span dir="ltr">${esc(f.copy)} · osratech.com</span><span>${esc(f.notAffiliated)}</span></div>
@@ -104,7 +105,7 @@ function footer(c) {
 }
 
 function page(c, { key, path, alt, title, description, body }) {
-  return `${head(c, { title, description, path, alt })}<body class="mk">
+  return `${head(c, { title, description, path, alt })}<body class="mk${key === "home" ? " home" : ""}">
 ${topbar(c, key, alt)}<main id="content">
 ${body}</main>
 ${footer(c)}</body>
@@ -112,92 +113,114 @@ ${footer(c)}</body>
 `;
 }
 
-// The parent app's dashboard, drawn: the same card, labels and order as dashboard_screen.dart (avatar and name;
-// online, battery and Internet chips; location; screen time with its bar), then the Add child button.
-function phone(c) {
-  const m = c.mock;
-  const card = (k, i) => `<div class="ccard"><div class="who"><span class="avatar${i ? " two" : ""}">${esc(k.initials)}</span>${esc(k.name)}</div>
-<div class="chips"><span class="chip"><i></i>${esc(m.online)}</span><span class="chip">${esc(k.battery)}</span><span class="chip net">${esc(m.internet)}</span></div>
-<div class="loc">${icons.pin.replace('class="icon"', 'class="icon" width="12" height="12" style="width:12px;height:12px"')}<span>${esc(k.coords)}</span></div>
-<div class="st"><span>${esc(m.screenTime)}</span><span>${esc(k.value)}</span></div><div class="bar${i ? " b2" : ""}"><span></span></div></div>`;
-  return `<div class="stage">${embrace}
-<p class="sr">${esc(c.hero.mockLabel)}</p>
-<div class="phone" aria-hidden="true"><div class="screen">
-<div class="sbar"><span>${m.time}</span><span>5G ▮▮▮</span></div>
-<div class="appbar"><span>${esc(m.app)}</span><span class="bell">${icons.bell.replace('class="icon"', 'class="icon" style="width:20px;height:20px"')}<b>3</b></span></div>
-${m.kids.map(card).join("\n")}
-<div class="fab"><span>${icons.plus.replace('class="icon"', 'class="icon" style="width:16px;height:16px"')}${esc(m.add)}</span></div>
-</div></div>
-<div class="float f1" aria-hidden="true"><span class="ic">${icons.pin}</span><span>${esc(m.f1.title)}<small>${esc(m.f1.sub)}</small></span></div>
-<div class="float f2" aria-hidden="true"><span class="ic">${icons.check}</span><span>${esc(m.f2.title)}<small>${esc(m.f2.sub)}</small></span></div>
-</div>`;
-}
+// A real screen of the shipped apps in a plain phone frame. The pictures are the store listing's own
+// (docs/store/play/images/) and OSRA Kids' home, drawn from the apps' code with a made-up family.
+const shot = (c, name, alt, { w = 720, h = 1440, eager = false } = {}) =>
+  `<span class="dev"><img src="/art/${name}-${c.lang}.webp" alt="${esc(alt)}" width="${w}" height="${h}"${eager ? "" : ' loading="lazy"'}></span>`;
+const KIDS = { w: 720, h: 1560 };
+
+// The Embrace mark (docs/design/BRAND.md, geometry of scripts/brand/render.mjs unchanged), large, behind the words.
+const RING = '<svg class="ring" viewBox="16 16 68 68" aria-hidden="true"><path pathLength="1" d="M76 50 A26 26 0 1 1 50 24" fill="none" stroke-width="12" stroke-linecap="round"/><circle cx="68.4" cy="31.6" r="7.5" fill="#FFB454"/></svg>';
+
+// The example day as the apps draw one: a 24-hour strip, each part as wide as it is long.
+const DAY = [["sleep", 7], ["free", 1], ["school", 7], ["free", 2], ["home", 2], ["free", 2], ["sleep", 3]];
 
 function home(c) {
   const h = c.hero;
-  const body = `<section class="hero"><div class="wrap">
-<div>
-<p class="kicker"><span class="dot"></span>${esc(h.kicker)}</p>
+  const head2 = (x) => `<div class="section-head"><h2>${esc(x.h2)}</h2><p>${esc(x.lede)}</p></div>`;
+  const body = `<section class="open">${RING}<div class="wrap">
+<div class="say">
 <h1>${esc(h.h1)}</h1>
 <p class="lede">${esc(h.lede)}</p>
-<div class="actions"><a class="button" href="${c.beta}">${esc(h.primary)}</a><a class="button ghost" href="#how">${esc(h.secondary)}</a></div>
+<div class="actions"><a class="button" href="${c.beta}">${esc(h.primary)}</a><a class="button ghost" href="#day">${esc(h.secondary)}</a></div>
 <p class="fine">${esc(h.fine)}</p>
 </div>
-${phone(c)}
-</div></section>
-
-<section class="band alt" aria-label="OSRA"><div class="wrap proof">
-${c.proof.map((x) => `<div>${icons[x.icon]}<p><b>${esc(x.title)}</b><span>${esc(x.text)}</span></p></div>`).join("\n")}
-</div></section>
-
-<section class="band" id="features"><div class="wrap">
-<div class="section-head"><p class="kicker">${esc(c.features.kicker)}</p><h2>${esc(c.features.h2)}</h2><p>${esc(c.features.lede)}</p></div>
-<div class="grid">
-${c.features.items.map((x) => `<article class="card"><span class="tile">${icons[x.icon]}</span><h3>${esc(x.title)}</h3><p>${esc(x.text)}</p>${x.note ? `<small class="note">${esc(x.note)}</small>` : ""}</article>`).join("\n")}
+<div class="pair">
+<figure class="a">${shot(c, "parent-home", h.parentAlt, { eager: true })}</figure>
+<figure class="b">${shot(c, "kids-home", h.kidsAlt, { ...KIDS, eager: true })}</figure>
 </div>
 </div></section>
 
-<section class="band alt" id="how"><div class="wrap">
-<div class="section-head"><p class="kicker">${esc(c.how.kicker)}</p><h2>${esc(c.how.h2)}</h2><p>${esc(c.how.lede)}</p></div>
-<ol class="steps">
-${c.how.steps.map((s) => `<li><h3>${esc(s.title)}</h3><p>${esc(s.text)}</p></li>`).join("\n")}
-</ol>
-<p class="fine"><a href="${p(c, "/guide/")}">${esc(c.how.link)}</a></p>
+<section class="band" id="worries"><div class="wrap worries">
+${head2(c.worries)}
+<dl>
+${c.worries.rows.map((r) => `<div><dt>${esc(r.q)}</dt><dd>${icons[r.icon]}<span>${esc(r.a)}</span></dd></div>`).join("\n")}
+</dl>
 </div></section>
 
-<section class="band" id="why"><div class="wrap">
-<div class="section-head"><p class="kicker">${esc(c.ask.kicker)}</p><h2>${esc(c.ask.h2)}</h2><p>${esc(c.ask.lede)}</p></div>
-<ul class="ask">
-${c.ask.rows.map((r) => `<li><span class="q">${esc(r.q)}</span><span class="a">${icons.check}<span><strong>${esc(r.a)}</strong>${esc(r.d)}</span></span></li>`).join("\n")}
+<section class="band alt" id="day"><div class="wrap">
+${head2(c.day)}
+<div class="strip" aria-hidden="true">
+<div class="parts">${DAY.map(([k, n]) => `<span class="${k}" style="flex-grow: ${n}"><b>${n > 1 ? esc(c.day.bands[k]) : ""}</b></span>`).join("")}</div>
+<div class="hours">${DAY.map(([, n], i) => `<span style="flex-grow: ${n}">${c.day.hours[i]}</span>`).join("")}</div>
+<ul class="legend">${["sleep", "school", "free", "home"].map((k) => `<li><i class="${k}"></i>${esc(c.day.bands[k])}</li>`).join("")}</ul>
+</div>
+<ol class="moments">
+${c.day.moments.map((m) => `<li class="${m.who}"><time>${m.time}</time><h3>${esc(m.title)}</h3><p>${esc(m.text)}</p></li>`).join("\n")}
+</ol>
+<p class="fine">${esc(c.day.note)}</p>
+</div></section>
+
+<section class="band room" id="room"><div class="wrap">
+<div class="pic">${shot(c, "kids-home", c.room.alt, KIDS)}</div>
+<div>${head2(c.room)}
+<ul>
+${c.room.items.map((x) => `<li><h3>${esc(x.title)}</h3><p>${esc(x.text)}</p></li>`).join("\n")}
+</ul></div>
+</div></section>
+
+<section class="band deep" id="alerts"><div class="wrap">
+<div class="top2"><div>${head2(c.alert)}</div>
+<div class="talk"><div class="note"><span class="ic">${icons.bell}</span><p><small>${esc(c.alert.cardLabel)}</small><b>${esc(c.alert.cardTitle)}</b><span>${esc(c.alert.cardMeta)}</span></p></div>
+<div class="coach"><small>${esc(c.alert.coachTitle)}</small><blockquote>${esc(c.alert.coach)}</blockquote><span>${esc(c.alert.coachNote)}</span></div></div></div>
+<ul class="facts">
+${c.alert.facts.map((x) => `<li><h3>${esc(x.title)}</h3><p>${esc(x.text)}</p></li>`).join("\n")}
 </ul>
 </div></section>
 
+<section class="band" id="features"><div class="wrap">
+${head2(c.control)}
+<div class="bento">
+${["rules", "web"].map((k) => `<article class="big ${k}"><div><h3>${esc(c.control[k].title)}</h3><p>${esc(c.control[k].text)}</p></div>${shot(c, `parent-${k}`, c.control[k].alt)}</article>`).join("\n")}
+${c.control.small.map((x) => `<article class="small">${icons[x.icon]}<h3>${esc(x.title)}</h3><p>${esc(x.text)}</p></article>`).join("\n")}
+</div>
+</div></section>
+
+<section class="band alt" id="trust"><div class="wrap trust">
+<div>${head2(c.trust)}<p><a href="/privacy"${c.lang === "ar" ? ' hreflang="en"' : ""}>${esc(c.trust.link)}</a></p></div>
+<ul>
+${c.trust.items.map((x) => `<li>${icons[x.icon]}<div><h3>${esc(x.title)}</h3><p>${esc(x.text)}</p></div></li>`).join("\n")}
+</ul>
+</div></section>
+
+<section class="band" id="how"><div class="wrap">
+${head2(c.how)}
+<ol class="steps">
+${c.how.steps.map((s) => `<li><h3>${esc(s.title)}</h3><p>${esc(s.text)}</p></li>`).join("\n")}
+</ol>
+<p class="more"><a href="${p(c, "/guide/")}">${esc(c.how.link)}</a></p>
+</div></section>
+
 <section class="band alt" id="platforms"><div class="wrap">
-<div class="section-head"><p class="kicker">${esc(c.platforms.kicker)}</p><h2>${esc(c.platforms.h2)}</h2><p>${esc(c.platforms.lede)}</p></div>
+${head2(c.platforms)}
 <div class="grid">
 ${c.platforms.items.map((x) => `<article class="card plat"><div class="head"><span class="tile">${icons[x.icon]}</span><h3>${esc(x.title)}</h3></div><span class="status${x.cls ? ` ${x.cls}` : ""}">${esc(x.status)}</span><ul>${x.lines.map((l) => `<li>${esc(l)}</li>`).join("")}</ul></article>`).join("\n")}
 </div>
-<p class="fine"><a href="${p(c, "/download/")}">${esc(c.platforms.link)}</a></p>
+<p class="more"><a href="${p(c, "/download/")}">${esc(c.platforms.link)}</a></p>
 </div></section>
 
-<section class="band promise" id="trust"><div class="wrap">
-<div><h2>${esc(c.promise.h2)}</h2><p>${esc(c.promise.lede)}</p><p><a href="/privacy"${c.lang === "ar" ? ' hreflang="en"' : ""}>${esc(c.promise.link)}</a></p></div>
-<ul>${c.promise.items.map((t) => `<li>${icons.check}<span>${esc(t)}</span></li>`).join("")}</ul>
-</div></section>
-
-<section class="band" id="faq"><div class="wrap">
-<div class="section-head"><h2>${esc(c.faq.h2)}</h2></div>
+<section class="band" id="faq"><div class="wrap ask2">
+<h2>${esc(c.faq.h2)}</h2>
 <div class="faq">
 ${c.faq.items.map((x) => `<details><summary>${esc(x.q)}</summary><p>${esc(x.a)}</p></details>`).join("\n")}
 </div>
 </div></section>
 
-<section class="band closing"><div class="wrap"><div class="card">
-<img class="mark" src="/icon.svg" alt="" width="56" height="56">
+<section class="open end">${RING}<div class="wrap">
 <h2>${esc(c.closing.h2)}</h2>
 <p class="lede">${esc(c.closing.lede)}</p>
 <div class="actions"><a class="button" href="${c.beta}">${esc(c.closing.primary)}</a><a class="button ghost" href="${p(c, "/guide/")}">${esc(c.closing.secondary)}</a></div>
-</div></div></section>
+</div></section>
 `;
   return page(c, { key: "home", path: c.root, alt: c.other.href, title: c.title, description: c.description, body });
 }
@@ -241,6 +264,36 @@ ${comp(d.mac, "laptop", " later")}
   return page(c, { key: "download", path: p(c, "/download/"), alt: c.lang === "ar" ? "/download/" : "/ar/download/", title: d.title, description: d.description, body });
 }
 
+// The address the Parent app shares ("Send install link", pair_p05_screen.dart). It is opened on the child's phone,
+// so it names OSRA Kids only. The store badges become links when each store has the app.
+function install(c) {
+  const i = c.install;
+  const d = c.download;
+  const store = (label, top) => `<span class="store" aria-disabled="true"><span><small>${esc(top)}</small>${esc(label)}</span></span>`;
+  const body = `<section class="hero"><div class="wrap" style="grid-template-columns: 1fr">
+<div>
+<h1>${esc(i.h1)}</h1>
+<p class="lede">${esc(i.lede)}</p>
+</div>
+</div></section>
+
+<section class="band alt"><div class="wrap">
+<ol class="steps">
+${i.steps.map((s) => `<li><h2 style="font-size: 18px; line-height: 24px; margin: 0 0 6px">${esc(s.title)}</h2><p>${esc(s.text)}</p></li>`).join("\n")}
+</ol>
+</div></section>
+
+<section class="band"><div class="wrap">
+<article class="card plat"><div class="head"><span class="tile">${icons.phone}</span><div><h2 style="font-size: 22px; line-height: 28px; margin: 0">${esc(d.kids.title)}</h2><p class="req">${esc(d.kids.sub)}</p></div></div>
+<p>${esc(d.kids.text)}</p>
+<span class="status">${esc(d.soon)}</span>
+<div class="actions">${store(d.play, d.getOn)}${store(d.appstore, d.downloadOn)}</div></article>
+<p class="fine"><a href="${p(c, "/guide/")}">${esc(i.link)}</a></p>
+</div></section>
+`;
+  return page(c, { key: "install", path: p(c, "/install/"), alt: c.lang === "ar" ? "/install/" : "/ar/install/", title: i.title, description: i.description, body });
+}
+
 function guide(c, html) {
   const g = c.guide;
   const content = html.replace(/<!--[\s\S]*?-->\s*/, "");
@@ -263,12 +316,16 @@ ${content.trim()}
 }
 
 // The legal pages keep their own text (reviewed and approved as it is); only the top bar and footer change.
-function legal(file, html) {
+// The delete-account page also exists in Arabic, so its two versions link to each other.
+function legal(file, html, c, alt) {
+  const enOnly = c.lang === "ar" ? ' hreflang="en"' : "";
+  const l = c.foot.links;
+  const other = alt ? `<a href="${alt}" hreflang="${c.other.lang}" lang="${c.other.lang}">${esc(c.other.label)}</a>` : "";
   const top = `<header class="top">
-<a class="brand" href="/" aria-label="OSRA"><img src="/icon.svg" alt="" width="32" height="32">OSRA <span lang="ar" dir="rtl">أسرة</span></a>
-<nav aria-label="Site"><a href="/#features">Features</a><a href="/guide/">Guide</a><a href="/download/">Download</a><a href="mailto:support@osratech.com">Support</a></nav>
+<a class="brand" href="${c.root}" aria-label="OSRA"><img src="/icon.svg" alt="" width="32" height="32">OSRA <span lang="ar" dir="rtl">أسرة</span></a>
+<nav aria-label="${esc(c.nav.site)}"><a href="${c.root}#features">${esc(c.nav.features)}</a><a href="${p(c, "/guide/")}">${esc(c.nav.guide)}</a><a href="${p(c, "/download/")}">${esc(c.nav.download)}</a>${other}<a href="mailto:support@osratech.com">${esc(c.foot.support)}</a></nav>
 </header>`;
-  const foot = `<footer>OSRA · <a href="/">osratech.com</a> · <a href="/guide/">Guide</a> · <a href="/download/">Download</a> · <a href="/privacy">Privacy policy</a> · <a href="/terms">Terms of use</a> · <a href="/delete-account">Delete your account</a> · <a href="mailto:support@osratech.com">support@osratech.com</a></footer>`;
+  const foot = `<footer>OSRA · <a href="${c.root}">osratech.com</a> · <a href="${p(c, "/guide/")}">${esc(c.nav.guide)}</a> · <a href="${p(c, "/download/")}">${esc(c.nav.download)}</a> · <a href="/privacy"${enOnly}>${esc(l.privacy)}</a> · <a href="/terms"${enOnly}>${esc(l.terms)}</a> · <a href="${p(c, "/delete-account")}">${esc(l.del)}</a> · <a href="mailto:support@osratech.com">support@osratech.com</a></footer>`;
   const out = html.replace(/<header class="top">[\s\S]*?<\/header>/, top).replace(/<footer>[\s\S]*?<\/footer>/, foot);
   if (out === html && !html.includes(top)) throw new Error(`${file}: no top bar or footer to replace`);
   return out;
@@ -279,10 +336,17 @@ const pages = {
   "ar/index.html": home(ar),
   "download/index.html": download(en),
   "ar/download/index.html": download(ar),
+  "install/index.html": install(en),
+  "ar/install/index.html": install(ar),
   "guide/index.html": guide(en, readFileSync(join(HERE, "guide.en.html"), "utf8")),
   "ar/guide/index.html": guide(ar, readFileSync(join(HERE, "guide.ar.html"), "utf8")),
 };
-for (const f of ["privacy/index.html", "terms/index.html", "delete-account/index.html"]) pages[f] = legal(f, readFileSync(join(SITE, f), "utf8"));
+for (const [f, c, alt] of [
+  ["privacy/index.html", en],
+  ["terms/index.html", en],
+  ["delete-account/index.html", en, "/ar/delete-account"],
+  ["ar/delete-account/index.html", ar, "/delete-account"],
+]) pages[f] = legal(f, readFileSync(join(SITE, f), "utf8"), c, alt);
 
 let differ = 0;
 for (const [rel, html] of Object.entries(pages)) {

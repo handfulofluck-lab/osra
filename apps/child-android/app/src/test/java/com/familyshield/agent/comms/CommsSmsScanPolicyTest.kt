@@ -94,6 +94,22 @@ class CommsSmsScanPolicyTest {
         assertFalse("truncated string must not end on an orphan high surrogate", Character.isHighSurrogate(bounded.last()))
     }
 
+    // Mutants: redact the whole text; let the error out.
+    @Test
+    fun `a very long text or a failing redaction does not hold up the harvest`() {
+        val lengths = mutableListOf<Int>()
+        val counting = { text: String -> lengths += text.length; text }
+        for (raw in listOf("a".repeat(40_000), "7".repeat(40_000), "word ".repeat(8_000))) {
+            assertNotNull("still checked", CommsSmsScanPolicy.redactAndBound(raw, redact = counting))
+        }
+        assertEquals(3, lengths.size)
+        assertTrue("looked at $lengths", lengths.all { it in 1..SmsPreviewPolicy.MAX_LOOKED_AT })
+        assertEquals("[phone]", CommsSmsScanPolicy.redactAndBound("7".repeat(40_000)))
+        assertNull(CommsSmsScanPolicy.redactAndBound("call 482913") { throw IllegalStateException("pattern engine") })
+        assertNull(CommsSmsScanPolicy.redactAndBound("call 482913") { throw StackOverflowError() })
+        assertEquals("See you at 5", CommsSmsScanPolicy.redactAndBound("See you at 5"))
+    }
+
     @Test
     fun `skips drafts and failed rows while deduping OUTBOX-to-SENT transition and scanning distinct rows`() {
         // Mutant: scanning drafts leaks unsent text; keying occurrenceId by smsType would scan OUTBOX+SENT twice.
@@ -446,5 +462,78 @@ class CommsSmsScanPolicyTest {
             outboxInsightsKey,
             sentAfterOutbox.occurrenceId,
         )
+    }
+
+    @Test
+    fun `isServiceSenderAddress classifies raw SMS addresses without guessing from display names (#1575)`() {
+        // Mutant: returning null/false for mixed-case alphanumeric IDs ("TelcoOne") breaks service classification;
+        // returning true for 7+ digit phone numbers or email-to-SMS addresses ("@") wrongly treats people as services.
+        // Alphanumeric sender IDs (mixed case, uppercase, hyphenated, letters+digits) -> true
+        assertEquals(true, CommsSmsScanPolicy.isServiceSenderAddress("TelcoOne"))
+        assertEquals(true, CommsSmsScanPolicy.isServiceSenderAddress("CarrierTwo"))
+        assertEquals(true, CommsSmsScanPolicy.isServiceSenderAddress("MOBILECO"))
+        assertEquals(true, CommsSmsScanPolicy.isServiceSenderAddress("PARCEL123"))
+        assertEquals(true, CommsSmsScanPolicy.isServiceSenderAddress("BANK-SMS"))
+        assertEquals(true, CommsSmsScanPolicy.isServiceSenderAddress("Carrier Info"))
+
+        // Short codes (1–6 digits, no letters) -> true
+        assertEquals(true, CommsSmsScanPolicy.isServiceSenderAddress("111"))
+        assertEquals(true, CommsSmsScanPolicy.isServiceSenderAddress("1234"))
+        assertEquals(true, CommsSmsScanPolicy.isServiceSenderAddress("88888"))
+        assertEquals(true, CommsSmsScanPolicy.isServiceSenderAddress("123456"))
+
+        // Private phone numbers (7+ digits, formatted or E.164) -> false
+        assertEquals(false, CommsSmsScanPolicy.isServiceSenderAddress("1234567"))
+        assertEquals(false, CommsSmsScanPolicy.isServiceSenderAddress("39001234"))
+        assertEquals(false, CommsSmsScanPolicy.isServiceSenderAddress("+97455123456"))
+        assertEquals(false, CommsSmsScanPolicy.isServiceSenderAddress("+1 (555) 123-4567"))
+        assertEquals(false, CommsSmsScanPolicy.isServiceSenderAddress("050-123-4567"))
+
+        // Email-to-SMS addresses ("@") -> null ("not known", never treated as a service)
+        assertNull(CommsSmsScanPolicy.isServiceSenderAddress("someone@example.invalid"))
+        assertNull(CommsSmsScanPolicy.isServiceSenderAddress("A@B.CO"))
+
+        // Blank or punctuation-only -> null (omitted on wire)
+        assertNull(CommsSmsScanPolicy.isServiceSenderAddress(null))
+        assertNull(CommsSmsScanPolicy.isServiceSenderAddress(""))
+        assertNull(CommsSmsScanPolicy.isServiceSenderAddress("   "))
+        assertNull(CommsSmsScanPolicy.isServiceSenderAddress("---"))
+
+        // End-to-end through decide(): mixed-case operator sets senderIsService=true, private phone sets false, email sets null.
+        val operatorSms = CommsSmsScanPolicy.decide(
+            captureCallSmsEnabled = true,
+            consentPaused = false,
+            monitoringEnabled = true,
+            rowId = 91L,
+            smsType = CommsSmsScanPolicy.SMS_TYPE_INBOX,
+            address = "TelcoOne",
+            rawBody = "Your prepaid balance is low.",
+            timestampMs = 1_700_000_009_000L,
+        )!!
+        assertEquals(true, operatorSms.senderIsService)
+
+        val personSms = CommsSmsScanPolicy.decide(
+            captureCallSmsEnabled = true,
+            consentPaused = false,
+            monitoringEnabled = true,
+            rowId = 92L,
+            smsType = CommsSmsScanPolicy.SMS_TYPE_INBOX,
+            address = "+97455123456",
+            rawBody = "See you after school",
+            timestampMs = 1_700_000_010_000L,
+        )!!
+        assertEquals(false, personSms.senderIsService)
+
+        val emailSms = CommsSmsScanPolicy.decide(
+            captureCallSmsEnabled = true,
+            consentPaused = false,
+            monitoringEnabled = true,
+            rowId = 93L,
+            smsType = CommsSmsScanPolicy.SMS_TYPE_INBOX,
+            address = "sender@example.invalid",
+            rawBody = "Leave me alone",
+            timestampMs = 1_700_000_011_000L,
+        )!!
+        assertNull(emailSms.senderIsService)
     }
 }

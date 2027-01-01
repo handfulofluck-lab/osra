@@ -6,6 +6,7 @@ import { getRedis, publishJson } from "../redis.js";
 import { markDeviceRevoked } from "./deviceRevocation.js";
 import { wakeRevokedDeviceDetached } from "./push/notify.js";
 import { ALERT_LOCATION_KEYS } from "./alertLocation.js";
+import { alertsNamingAHelpline, removeHelplineName } from "./alertHelplineNames.js";
 import { alertsNamingTheSender, MESSAGE_RETENTION_DAYS, removeSenderName } from "./alertSenderNames.js";
 import { hostOf, isExcludedSiteHost, siteVisitRetentionDays, SUGGESTIVE_SITE_CATEGORY } from "./siteNames.js";
 import { isValidTimeZone, localParts } from "./digestSchedule.js";
@@ -1201,6 +1202,8 @@ export interface RetentionResult {
   alertSearchUrls: number;
   /** Alerts of any age whose `windowTitle` was removed. The rows stay. */
   alertWindowTitles: number;
+  /** ADR-0097: alerts that no longer say which help or crisis service it was. The rows stay. */
+  alertHelplineNames: number;
 }
 
 export type RetentionCategory =
@@ -1219,7 +1222,8 @@ export type RetentionCategory =
   | "alert_sender_names"
   | "expired_sender_mutes"
   | "alert_search_urls"
-  | "alert_window_titles";
+  | "alert_window_titles"
+  | "alert_helpline_names";
 
 /** The database error's short code (`P2024`, `ECONNRESET`), never its text, which can carry query values. */
 export function safeErrorCode(err: unknown): string {
@@ -1382,6 +1386,10 @@ export async function applyRetention(at: Date = new Date(), env: NodeJS.ProcessE
       UPDATE "Alert" SET metadata = metadata - 'windowTitle'
       WHERE id = ${id} AND jsonb_typeof(metadata) = 'object' AND metadata ? 'windowTitle'`,
   ));
+  const alertHelplineNames = await attempt("alert_helpline_names", cleanInPages(
+    (after) => alertsNamingAHelpline(messageCutoff, after, RETENTION_PAGE_SIZE),
+    ({ id }) => removeHelplineName(messageCutoff, id),
+  ));
   if (failed.length > 0) throw new RetentionError(failed, reasons);
   return {
     activityEvents: (a?.count ?? 0) + (url?.count ?? 0) + (messages?.count ?? 0),
@@ -1396,6 +1404,7 @@ export async function applyRetention(at: Date = new Date(), env: NodeJS.ProcessE
     expiredSenderMutes: mutes?.count ?? 0,
     alertSearchUrls: alertSearchUrls ?? 0,
     alertWindowTitles: alertWindowTitles ?? 0,
+    alertHelplineNames: alertHelplineNames ?? 0,
   };
 }
 
@@ -1448,8 +1457,9 @@ export interface EraseResult {
  * revocation nobody can see.
  */
 export async function eraseChildData(childId: string, deviceTokenTtlSeconds: number): Promise<EraseResult> {
-  const devices = await prisma.device.findMany({ where: { childId }, select: { id: true, pushToken: true, platform: true } });
+  const devices = await prisma.device.findMany({ where: { childId }, select: { id: true, pushToken: true, platform: true, pairedAt: true, child: { select: { familyId: true } } } });
   const deviceIds = devices.map((d) => d.id);
+  const leftFamily = devices.find((d) => d.pairedAt)?.child?.familyId;
   const [, ...results] = await prisma.$transaction([
     // Serialize against child-wide internet requests before deleting their rows or device commands.
     prisma.$queryRaw`SELECT id FROM "Child" WHERE id = ${childId} FOR UPDATE`,
@@ -1477,6 +1487,7 @@ export async function eraseChildData(childId: string, deviceTokenTtlSeconds: num
     prisma.pairingDecision.deleteMany({ where: { childId } }),
     prisma.childBirthYearChange.deleteMany({ where: { childId } }),
     prisma.child.delete({ where: { id: childId } }),
+    ...(leftFamily ? [prisma.family.updateMany({ where: { id: leftFamily }, data: { membersChangedAt: new Date() } })] : []),
   ]);
   const rows: Record<string, number> = {};
   CHILD_SCOPED_DELETE_ORDER.forEach((name, i) => {

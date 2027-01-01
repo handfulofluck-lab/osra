@@ -1,8 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import 'package:familyshield_parent/l10n/l10n.dart';
 import 'package:familyshield_parent/features/settings/reauth_dialog.dart';
-import 'package:familyshield_parent/l10n/app_localizations.dart';
 import 'package:familyshield_parent/theme/app_theme.dart';
 
 import 'frame_capture.dart';
@@ -45,7 +45,8 @@ void main() {
                   body: Center(
                     child: TextButton(
                       key: const ValueKey('open'),
-                      onPressed: () => showReauthDialog(context, passwordOnly: true),
+                      onPressed: () => showReauthDialog(context,
+                          ask: ReauthAsk.password, explanation: context.l10n.mfaReauthPasswordExplanation),
                       child: const Text('open'),
                     ),
                   ),

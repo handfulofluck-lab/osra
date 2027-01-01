@@ -22,8 +22,11 @@ import com.familyshield.agent.data.RuleRepository
 import com.familyshield.agent.network.ApiService
 import com.familyshield.agent.security.EnforceabilityPolicy
 import com.familyshield.agent.services.AccessibilityMonitorService
+import com.familyshield.agent.services.LocateWakeLock
+import com.familyshield.agent.services.LocationFixFetcher
 import com.familyshield.agent.services.LocationService
 import com.familyshield.agent.services.LocationStartPolicy
+import com.familyshield.agent.services.PositionUploads
 import com.familyshield.agent.sos.SosActivity
 import dagger.hilt.android.qualifiers.ApplicationContext
 import java.time.Instant
@@ -52,6 +55,7 @@ class CommandDispatcher @Inject constructor(
     private val api: ApiService,
     private val settings: AgentSettings,
     private val parentPin: com.familyshield.agent.security.ParentPinStore,
+    private val positions: PositionUploads,
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private var windDownJob: Job? = null
@@ -81,7 +85,7 @@ class CommandDispatcher @Inject constructor(
      * always `ok` and carry `detail.screen = dismissed|not_showing` instead (issue #233 review).
      */
     fun dispatch(type: String, data: Map<String, String>, commandId: String? = null, issuedAtIso: String? = null, expiresAtIso: String? = null) {
-        val outcome = executeCommand(type, data, commandId, issuedAtIso, expiresAtIso)
+        val outcome = executeCommand(type, data, commandId, issuedAtIso, expiresAtIso, serverClock = null)
         reportOutcome(commandId, outcome)
     }
 
@@ -96,8 +100,9 @@ class CommandDispatcher @Inject constructor(
         commandId: String? = null,
         issuedAtIso: String? = null,
         expiresAtIso: String? = null,
+        serverClock: ServerClock? = null,
     ) {
-        val outcome = executeCommand(type, data, commandId, issuedAtIso, expiresAtIso)
+        val outcome = executeCommand(type, data, commandId, issuedAtIso, expiresAtIso, serverClock)
         val id = commandId?.takeIf { it.isNotBlank() } ?: return
         val ack = CommandAckPolicy.ackFor(id, outcome) ?: return
         ackSender.sendOnce(id, ack)
@@ -109,6 +114,7 @@ class CommandDispatcher @Inject constructor(
         commandId: String?,
         issuedAtIso: String?,
         expiresAtIso: String?,
+        serverClock: ServerClock?,
     ): CommandOutcome {
         // An old Lock, ring or pause that arrives after the end must not act on a phone that has let go.
         if (!ProtectionEnd.mayRun(ended = consent.protectionEnd() != null, type = type)) {
@@ -125,7 +131,7 @@ class CommandDispatcher @Inject constructor(
             return CommandOutcome.Applied()
         }
         return CommandAckPolicy.outcomeOf(
-            { runHandler(type, data, commandId, issuedAtIso, expiresAtIso) },
+            { runHandler(type, data, commandId, issuedAtIso, expiresAtIso, serverClock) },
             onFailure = { Log.w(TAG, "command '$type' failed", it) },
         )
     }
@@ -137,6 +143,7 @@ class CommandDispatcher @Inject constructor(
         commandId: String?,
         issuedAtIso: String?,
         expiresAtIso: String?,
+        serverClock: ServerClock?,
     ): CommandOutcome =
         when (type) {
             "lock" -> lock()
@@ -290,8 +297,10 @@ class CommandDispatcher @Inject constructor(
                 commandId = commandId,
                 issuedAtIso = issuedAtIso,
                 expiresAtIso = expiresAtIso,
-                now = Instant.now(),
-                store = parentPin::setPrehashed,
+                now = serverClock?.now() ?: Instant.now(),
+                store = { hash, id, issuedAtMs ->
+                    parentPin.setPrehashed(hash, id, issuedAtMs) { !settings.deviceIdSync().isNullOrBlank() }
+                },
                 onStored = ::postPinResetNotification,
             )
             // Issue #231 review: a type this agent does not know must not stay `delivered` forever.
@@ -675,6 +684,8 @@ class CommandDispatcher @Inject constructor(
                 .setSmallIcon(R.drawable.ic_stat_osra)
                 .setContentTitle(context.getString(R.string.lock_paused_internet_title))
                 .setContentText(context.getString(R.string.notification_paused_internet_body))
+                // Closed, the notice cuts the sentence after one line; opened, it shows all of it.
+                .setStyle(NotificationCompat.BigTextStyle().bigText(context.getString(R.string.notification_paused_internet_body)))
                 .setPriority(NotificationCompat.PRIORITY_DEFAULT)
                 .setCategory(NotificationCompat.CATEGORY_STATUS)
                 .setOngoing(true)
@@ -778,6 +789,9 @@ class CommandDispatcher @Inject constructor(
             Log.w(TAG, "locate_now refused: ${CommandAckPolicy.REASON_LOCATION_SERVICES_DISABLED} — system Location is off")
             return CommandOutcome.Refused(CommandAckPolicy.REASON_LOCATION_SERVICES_DISABLED)
         }
+        // Issue #1054: acquire a bounded PARTIAL_WAKE_LOCK synchronously before starting
+        // LocationService so Doze cannot suspend the CPU across the FCM/poll -> service handoff.
+        val wakeLockHeld = LocateWakeLock.acquire(context)
         return try {
             // NOTE: must be startForegroundService — LocationService calls startForeground() in
             // onStartCommand, and a plain startService() from the background (FCM/worker context)
@@ -786,14 +800,36 @@ class CommandDispatcher @Inject constructor(
                 context,
                 Intent(context, LocationService::class.java)
                     .setAction(LocationService.ACTION_PING_NOW)
-                    .putExtra(LocationService.EXTRA_COMMAND_ID, commandId),
+                    .putExtra(LocationService.EXTRA_COMMAND_ID, commandId)
+                    .putExtra(LocationService.EXTRA_HOLDS_WAKE_LOCK, wakeLockHeld),
             )
             CommandOutcome.Deferred
         } catch (e: Exception) {
-            // The OS refused the start after the grants looked right (API 31+ background-start
-            // restriction, or permission revoked in between). Say so rather than swallow it.
-            Log.w(TAG, "locate_now: the OS refused to start LocationService", e)
-            CommandOutcome.Refused("foreground_service_start_failed")
+            // Issue #1054: on API 31+ in background (locked/dozing phone), the OS can throw
+            // ForegroundServiceStartNotAllowedException / IllegalStateException even when the
+            // background location grant is held. Fall back to a direct one-shot fix on scope
+            // under the held PARTIAL_WAKE_LOCK rather than failing immediately.
+            Log.w(TAG, "locate_now: startForegroundService refused; running direct one-shot fallback", e)
+            try {
+                scope.launch {
+                    try {
+                        LocationFixFetcher.runDirectLocate(
+                            context = context,
+                            positions = positions,
+                            consentState = consent,
+                            onUploaded = { settings.recordLocationFix(System.currentTimeMillis()) },
+                            onComplete = { fix, uploaded -> ackLocateNow(commandId, fix, uploaded) },
+                        )
+                    } finally {
+                        if (wakeLockHeld) LocateWakeLock.release()
+                    }
+                }
+                CommandOutcome.Deferred
+            } catch (launchError: Exception) {
+                if (wakeLockHeld) LocateWakeLock.release()
+                Log.w(TAG, "locate_now: direct one-shot fallback failed to launch", launchError)
+                CommandOutcome.Refused("foreground_service_start_failed")
+            }
         }
     }
 

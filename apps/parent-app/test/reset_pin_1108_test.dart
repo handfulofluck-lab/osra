@@ -267,6 +267,23 @@ void main() {
       expect(textField(tester, 'resetPinRepeat').controller!.text, '47294729');
     });
 
+    // #2521: Reset PIN uses accountPasswordLabel + accountPasswordNotPin helper, hidden while wrong-password error stands.
+    testWidgets('#2521 shows account password label and hides helper while a refused-password error stands',
+        (tester) async {
+      final server = _Server()..onPost = () => const FakeHttpError(401, {'error': 'reauth_failed'});
+      await pump(tester, server, ResetPinScreen(device: _device()));
+      expect(find.text(en.accountPasswordLabel), findsOneWidget);
+      expect(find.text(en.passwordLabel), findsNothing);
+      expect(find.text(en.accountPasswordNotPin), findsOneWidget);
+
+      await fill(tester);
+      await send(tester);
+      expect(find.byKey(const ValueKey('resetPinError')), findsOneWidget);
+      expect(find.text(en.accountPasswordNotPin), findsNothing,
+          reason: 'helper line must be hidden while the refused-password error stands');
+      await close(tester);
+    });
+
     testWidgets('the PIN and the password can each be shown, and are hidden again after sending', (tester) async {
       final server = _Server();
       await pump(tester, server, ResetPinScreen(device: _device()));
@@ -301,7 +318,6 @@ void main() {
       await fill(tester);
       for (final (code, error, message) in [
         (401, {'error': 'reauth_failed'}, en.resetPinWrongProof),
-        (401, {'error': 'mfa_reenroll_required'}, en.authMfaReenrollRequired),
         (409, {'error': 'command_not_supported'}, en.resetPinNotSupported),
         (409, {'error': 'capability_unknown'}, en.resetPinCannotCheck),
         (409, {'error': 'device_not_paired'}, en.resetPinNotPaired),
@@ -319,8 +335,23 @@ void main() {
       expect(server.reads, 0);
     });
 
-    testWidgets('an iPhone, Windows or Mac says it is not supported yet, and offers no form', (tester) async {
-      for (final platform in ['ios', 'windows', 'macos']) {
+    testWidgets('an iPhone gets the same form as an Android phone', (tester) async {
+      await pump(tester, _Server(), ResetPinScreen(device: _device(platform: 'ios')));
+      expect(find.text(en.resetPinNotSupported), findsNothing);
+      expect(find.byType(TextField), findsWidgets);
+      final hint = tester.getBottomLeft(find.text(en.resetPinOpenIphone(en.commandResetPin))).dy;
+      expect(hint, lessThan(tester.getTopLeft(find.byKey(const ValueKey('resetPinSend'))).dy), reason: 'before Send');
+      await close(tester);
+    });
+
+    testWidgets('an Android phone is not asked to be opened first', (tester) async {
+      await pump(tester, _Server(), ResetPinScreen(device: _device()));
+      expect(find.byKey(const ValueKey('resetPinOpenIphone')), findsNothing);
+      await close(tester);
+    });
+
+    testWidgets('a Windows or Mac computer says it is not supported yet, and offers no form', (tester) async {
+      for (final platform in ['windows', 'macos']) {
         final server = _Server();
         await pump(tester, server, ResetPinScreen(key: ValueKey(platform), device: _device(platform: platform)));
         expect(find.text(en.resetPinNotSupported), findsOneWidget);
