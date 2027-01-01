@@ -1,0 +1,1 @@
+- **Parent app (iPhone controls):** Open Ring on the Location page (`P-13`) for iPhone devices by the same rule as Overview, and replace the "daily limits work on Android phones only" note on Screen time with the existing per-app minutes-used note when the iPhone reports `screen_time` ready.

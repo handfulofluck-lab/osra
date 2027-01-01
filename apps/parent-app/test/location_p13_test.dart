@@ -20,7 +20,7 @@ class _FakeP13GoogleMapController extends Fake implements GoogleMapController {}
 /// Mutant checks:
 /// - Removing `p13LocationEnabledProvider` gate breaks the fallback test.
 /// - Showing only one marker in All mode breaks B1.
-/// - Enabling Ring on iOS breaks B2.
+/// - Disabling Ring on iOS (either on the button or inside `_toggleRing`) breaks B2.
 /// - Ignoring `{status: 'failed', reason}` on Ring breaks B3.
 /// - Swallowing locate POST / location GET / geofences GET errors breaks B4.
 void main() {
@@ -180,7 +180,8 @@ void main() {
     expect(find.descendant(of: tile, matching: find.text('Updated 4 min ago')), findsOneWidget);
   });
 
-  testWidgets('#1179 P-13 B2: iPhone child shows Not yet available on iPhone and sends zero Ring POSTs', (tester) async {
+  testWidgets('P-13 B2: iPhone child opens Ring by the Overview rule and sends ring / stop_ring', (tester) async {
+    // Mutant: restoring the `isIosDevice` button disable or the `_toggleRing` iOS early return fails this test.
     final cmds = <String>[];
     final api = buildApi(sentCommands: cmds, child1Platform: 'ios');
     await tester.pumpWidget(
@@ -202,11 +203,15 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    expect(find.text('Not yet available on iPhone'), findsOneWidget);
+    expect(find.text('Not yet available on iPhone'), findsNothing);
     await tester.ensureVisible(find.byKey(const ValueKey('p13RingButton')));
+    await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('p13RingButton')));
     await tester.pumpAndSettle();
-    expect(cmds, isEmpty);
+    expect(find.text('Stop ringing'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('p13RingButton')));
+    await tester.pumpAndSettle();
+    expect(cmds, ['ring', 'stop_ring']);
   });
 
   testWidgets('#1179 P-13 B3: up-front refused Ring shows refusal snackbar and does not flip to Stop ringing', (tester) async {

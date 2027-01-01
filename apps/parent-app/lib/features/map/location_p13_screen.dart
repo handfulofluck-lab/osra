@@ -142,7 +142,6 @@ class _LocationP13ScreenState extends ConsumerState<LocationP13Screen> {
 
   Future<void> _toggleRing(Device device) async {
     if (_sendingCommand) return;
-    if (device.platform.toLowerCase() == 'ios') return;
     final l10n = context.l10n;
     final cmd = _ringingDeviceId == device.id ? 'stop_ring' : 'ring';
     setState(() => _sendingCommand = true);
@@ -246,7 +245,6 @@ class _LocationP13ScreenState extends ConsumerState<LocationP13Screen> {
           final cardDevice = deviceOfFix(ping, devices) ?? devices.firstOrNull;
           final ringDevice = devices.where((d) => d.id == _ringingDeviceId).firstOrNull ?? cardDevice;
           final ringing = _ringingDeviceId != null && ringDevice?.id == _ringingDeviceId;
-          final isIosDevice = ringDevice?.platform.toLowerCase() == 'ios';
           final geofences = geofencesAsync.valueOrNull ?? const <Geofence>[];
           final accuracy = ping != null && ping.accuracyM > 0 ? ping.accuracyM.round() : null;
 
@@ -490,22 +488,18 @@ class _LocationP13ScreenState extends ConsumerState<LocationP13Screen> {
                               ),
                               FilledButton.tonalIcon(
                                 key: const ValueKey('p13RingButton'),
-                                onPressed: (ringDevice == null || isIosDevice || _sendingCommand)
+                                onPressed: (ringDevice == null || _sendingCommand)
                                     ? null
                                     : () => _toggleRing(ringDevice),
                                 style: FilledButton.styleFrom(minimumSize: const Size(48, 48)),
                                 icon: Icon(
-                                  isIosDevice
-                                      ? Icons.phone_iphone_outlined
-                                      : ringing
-                                          ? Icons.notifications_off_outlined
-                                          : Icons.notifications_active_outlined,
+                                  ringing
+                                      ? Icons.notifications_off_outlined
+                                      : Icons.notifications_active_outlined,
                                   size: 18,
                                 ),
                                 label: Text(
-                                  isIosDevice
-                                      ? l10n.locationP13RingNotYetOnIphone
-                                      : (ringing ? l10n.commandStopRing : l10n.ring),
+                                  ringing ? l10n.commandStopRing : l10n.ring,
                                 ),
                               ),
                             ],

@@ -217,10 +217,43 @@ void main() {
     expect(find.text('No app use reported yet today'), findsOneWidget);
   });
 
-  testWidgets('S10 an iPhone child gets the "Not yet available" line', (tester) async {
+  testWidgets('S10 an iPhone child without Screen Time ready keeps the "Not yet available" line', (tester) async {
     await pump(tester, api(me: familyMeTwoChildren(alexPlatform: 'ios')));
 
-    expect(find.byKey(const ValueKey('screenTimeIphoneNote')), findsOneWidget);
+    final note = find.byKey(const ValueKey('screenTimeIphoneNote'));
+    expect(note, findsOneWidget);
+    expect(find.descendant(of: note, matching: find.text(en.stIphoneNotYet)), findsOneWidget);
+  });
+
+  // Mutant: keeping `stIphoneNotYet` unconditionally for every iPhone fails this test.
+  testWidgets('S10b an iPhone child with Screen Time ready drops the Android-only daily-limits note', (tester) async {
+    final me = familyMeTwoChildren(alexPlatform: 'ios');
+    final devices = List<Map<String, dynamic>>.from(
+      (me['devices'] as List).map((d) => Map<String, dynamic>.from(d as Map)),
+    );
+    devices[0] = {
+      ...devices[0],
+      'setup': {
+        'reportedAt': thursday.toIso8601String(),
+        'stale': false,
+        'features': {'screen_time': 'ready'},
+        'missing': <String>[],
+      },
+    };
+    me['devices'] = devices;
+
+    await pump(tester, api(me: me));
+
+    final note = find.byKey(const ValueKey('screenTimeIphoneNote'));
+    expect(note, findsOneWidget);
+    expect(find.descendant(of: note, matching: find.text(en.stIphoneNotYet)), findsNothing);
+    expect(
+      find.descendant(
+        of: note,
+        matching: find.textContaining("open Settings > Screen Time on"),
+      ),
+      findsOneWidget,
+    );
   });
 
   testWidgets('S11 never counted links to the always-allowed apps', (tester) async {
