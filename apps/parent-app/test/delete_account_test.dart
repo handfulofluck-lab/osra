@@ -34,10 +34,10 @@ void main() {
     return Mq(me: me, onDelete: onDelete);
   }
 
-  Future<void> pumpScreen(WidgetTester tester, Mq api) async {
+  Future<void> pumpScreen(WidgetTester tester, Mq api, {Locale locale = const Locale('en')}) async {
     await tester.pumpWidget(ProviderScope(
       overrides: [apiClientProvider.overrideWithValue(api.client)],
-      child: localizedTestApp(const DeleteAccountScreen()),
+      child: localizedTestApp(const DeleteAccountScreen(), locale: locale),
     ));
     await tester.pumpAndSettle();
   }
@@ -124,6 +124,15 @@ void main() {
     await tester.pump();
     expect(button().onPressed, isNull);
   });
+
+  // Mutant: leave the line break out, and at the end of a line the @ stands beside the colon, easy to misread.
+  for (final language in ['ar', 'ur']) {
+    testWidgets('the address to type has a line of its own in $language', (tester) async {
+      await pumpScreen(tester, fakeApi(), locale: Locale(language));
+      final text = tester.widget<Text>(find.byKey(const ValueKey('deleteAccountTypeEmail'))).data!;
+      expect(text.split('\n').last, ltrIsolateEmail('qa@osratech.com'));
+    });
+  }
 
   testWidgets('the address to type stands above the field, and is its name for screen readers, once', (tester) async {
     final semantics = tester.ensureSemantics();
