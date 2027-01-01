@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:familyshield_parent/api/models.dart' show Child, Device, LocationPing;
+import 'package:familyshield_parent/core/ltr_isolate.dart';
 import 'package:familyshield_parent/features/alerts/alerts_screen.dart';
 import 'package:familyshield_parent/features/children/child_detail_screen.dart';
 import 'package:familyshield_parent/features/map/family_map_screen.dart';
@@ -253,7 +254,7 @@ void main() {
         status: 'online',
         batteryPct: 55,
       ));
-      expect(find.text('Battery: 55%'), findsOneWidget);
+      expect(find.text('Battery: ${ltrIsolate('55%')}'), findsOneWidget);
     });
 
     testWidgets('battery line hidden at 0% or without a device', (tester) async {
@@ -266,7 +267,7 @@ void main() {
         status: 'online',
         batteryPct: 0,
       ));
-      expect(find.text('Battery: 0%'), findsNothing);
+      expect(find.textContaining('Battery'), findsNothing);
 
       await pumpSheet(tester, null);
       expect(find.textContaining('Battery'), findsNothing);
