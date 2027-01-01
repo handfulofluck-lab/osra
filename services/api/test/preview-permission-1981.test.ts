@@ -2,6 +2,7 @@
 // it on every upload, and the rule that a Play preview never becomes training data.
 //
 // Each case names the mutant that breaks it. All data is made up.
+import { approvalsBy } from "./approval2-row.js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { signV2 } from "../src/lib/internalAuth.js";
 import {
@@ -679,11 +680,12 @@ describe("the messages around a flagged Play preview", () => {
 describe("training data (TF1)", () => {
   // An adult's sample in a released region, so only the origin can keep it out.
   beforeEach(() => {
-    w.family = { timezone: "America/New_York", timezoneSource: "device", region: "US" };
-    prismaMock.family.findUnique.mockResolvedValue({ id: "fam-1", region: "US" });
+    prismaMock.family.findUnique.mockResolvedValue({ id: "fam-1", ...DUBAI });
+    prismaMock.child.findMany.mockResolvedValue([]);
+    prismaMock.parent.findMany.mockResolvedValue([]);
   });
 
-  const eligible = { aiConsentGranted: true, aiConsentTextVersion: "v1", childConsentActive: true, childJurisdiction: "AE", familyRegion: "AE", childBirthYear: 2012, messageText: "made up" };
+  const eligible = { aiConsentGranted: true, aiConsentTextVersion: "v1", childConsentActive: true, childJurisdiction: "OTHER", family: DUBAI, childBirthDate: new Date("2005-06-15T00:00:00Z"), messageText: "made up" };
 
   it("refuses a Play preview whatever the consents say, and nothing else", () => {
     expect(evaluateTrainingEligibility({ ...eligible, origin: "play_preview" })).toEqual({ eligible: false, reason: "play_preview_excluded" });
@@ -703,7 +705,7 @@ describe("training data (TF1)", () => {
     prismaMock.socialEventFeedback.findUniqueOrThrow.mockResolvedValue(vote);
     prismaMock.socialEventFeedback.findFirst.mockResolvedValue(vote);
     prismaMock.$queryRaw.mockResolvedValue([vote]);
-    prismaMock.parentConsentEvent.findMany.mockResolvedValue([{ purpose: "ai_improvement", action: "granted", textVersion: "v1", createdAt: new Date() }]);
+    prismaMock.approval2ConsentEvent.findFirst.mockImplementation(approvalsBy());
     prismaMock.trainingFeedbackSample.upsert.mockResolvedValue({ id: "tfs-1" });
     const res = await app.inject({ method: "POST", url: "/v1/social/events/ev-1/feedback", headers: authHeader(app), payload: { verdict: "concerning" } });
     expect(res.statusCode).toBe(200);
@@ -717,11 +719,11 @@ describe("training data (TF1)", () => {
       id, socialEventId: `ev-${id}`, parentId: "parent-1", childId: "child-1", familyId: "fam-1", verdict: "concerning",
       messageCipher: encryptSnippet(`made up ${id}`), app: "whatsapp", concernTypes: [], modelVersion: null, lang: null, topCategory: null,
       topScore: null, cutoff: null, path: null, severity: "warning", consentTextVersion: "v1",
-      child: { birthDate: new Date("2005-06-15T00:00:00Z"), family: { region: "US" } }, socialEvent: { origin },
+      child: { birthDate: new Date("2005-06-15T00:00:00Z"), family: DUBAI }, socialEvent: { origin },
     });
     prismaMock.trainingBatchRun.findUnique.mockResolvedValue(null);
     prismaMock.trainingFeedbackSample.findMany.mockResolvedValue([sample("a", null), sample("b", "play_preview")]);
-    prismaMock.parentConsentEvent.findMany.mockResolvedValue([{ purpose: "ai_improvement", action: "granted", textVersion: "v1", createdAt: new Date() }]);
+    prismaMock.approval2ConsentEvent.findFirst.mockImplementation(approvalsBy());
     const result = await runMonthlyTrainingBatch({ monthKey: "2026-11", now: new Date("2026-12-01T03:00:00Z"), dryRun: true });
     expect(prismaMock.trainingFeedbackSample.findMany.mock.calls[0][0].include.socialEvent).toEqual({ select: { origin: true } });
     expect(result).toMatchObject({ eligibleCount: 1, excludedCount: 1 });

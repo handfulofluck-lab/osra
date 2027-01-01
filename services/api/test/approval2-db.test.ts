@@ -48,8 +48,8 @@ const pnpm = process.platform === "win32" ? "pnpm.cmd" : "pnpm";
 const URL_NEW = "/v1/me/consents/approval2";
 
 let parents = 0;
-async function signedIn(region = "AE") {
-  const family = await prisma.family.create({ data: { name: "Consent Test", region } });
+async function signedIn(region = "OTHER") {
+  const family = await prisma.family.create({ data: { name: "Consent Test", region, timezone: "Asia/Dubai", timezoneSource: "device" } });
   const parent = await prisma.parent.create({
     data: { familyId: family.id, email: `approval2-${++parents}@example.test`, passwordHash: "x", displayName: "Test Parent" },
   });
@@ -167,22 +167,22 @@ describeDatabase("the AI model learning choice, on real Postgres", () => {
     const other = await prisma.parent.create({
       data: { familyId: family, email: `approval2-${++parents}@example.test`, passwordHash: "x", displayName: "Other Parent" },
     });
-    await prisma.consentRecord.create({ data: { childId: kid.id, parentId: p.parent.id, method: "sms_plus", jurisdiction: "AE" } });
+    await prisma.consentRecord.create({ data: { childId: kid.id, parentId: p.parent.id, method: "sms_plus", jurisdiction: "OTHER" } });
     const { id: _id, ...row } = approval2Row;
     for (const [scope, state, minute, more] of entries) {
       const at = new Date(Date.UTC(2026, 11, 28, 12, minute));
       await prisma.approval2ConsentEvent.create({
         data: {
-          ...row, consentId: scope, parentId: byOther && scope === "account" ? other.id : p.parent.id, region: "AE", state, createdAt: at,
+          ...row, consentId: scope, parentId: byOther && scope === "account" ? other.id : p.parent.id, region: "OTHER", state, createdAt: at,
           childId: scope === "account" ? null : scope === "child" ? kid.id : sibling.id, intakeStoppedAt: state === "consented" ? null : at,
           checkboxWording: "test", buttonWording: "test", locale: "en", retentionPolicy: "test", surface: "settings_privacy_ai_learning", ...more,
         },
       });
     }
-    const votes = await mayCountVotes({ parentId: p.parent.id, childId: kid.id, region: "AE", childInParentsFamily: true, childConsentActive: true });
+    const votes = await mayCountVotes({ parentId: p.parent.id, childId: kid.id, region: "OTHER", childInParentsFamily: true, childConsentActive: true });
     const intake = await verifyTrainingIntakeAtDb({
       stage: "pre_run", parentId: p.parent.id, childId: kid.id, contentCategory: "safety_labels_and_corrections", purpose: "evaluate_test_benchmark",
-      buildVersion: "test", region: "AE", approvedBuilds: ["test"], approvedRegions: ["AE"],
+      buildVersion: "test", region: "OTHER", approvedBuilds: ["test"], approvedRegions: ["OTHER"],
     });
     const shown = await currentApproval2State(p.parent.id, kid.id);
     expect(shown?.effectiveState === "consented").toBe(votes); // the state shown is the one that counts
@@ -223,7 +223,7 @@ describeDatabase("the AI model learning choice, on real Postgres", () => {
     const OLD = { noticeVersion: "approval2-older", noticeHash: "a".repeat(64), checkboxWording: "older words", purposes: ["train_own_models"] };
     await prisma.approval2ConsentEvent.create({
       data: {
-        ...row, ...OLD, parentId: p.parent.id, region: "AE", buttonWording: "test", locale: "en", retentionPolicy: "test",
+        ...row, ...OLD, parentId: p.parent.id, region: "OTHER", buttonWording: "test", locale: "en", retentionPolicy: "test",
         surface: "settings_privacy_ai_learning", createdAt: new Date("2026-12-28T12:00:00Z"),
       },
     });

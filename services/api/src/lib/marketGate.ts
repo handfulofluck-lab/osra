@@ -15,9 +15,10 @@ import { isValidTimeZone } from "./digestSchedule.js";
 export const LEGAL_FLAGS = Object.freeze({
   /** Schedule 2: OFF until the signed C22 opinion and a written activation notice. */
   chat_check_us: false,
-  /** Schedule 11: OFF until each region's own release. */
-  ai_model_learning_us: false,
-  ai_model_learning_other_regions: false,
+  /** Schedule 11: the box for AI learning may be shown, in the markets of [AI_LEARNING_MARKETS]. */
+  ai_learning_box: false,
+  /** Schedule 11: messages may be collected and exported for AI learning, in the same markets. A release of its own. */
+  ai_learning_collection: false,
   // The four below have no code path in this API. The test asserts that nothing reads them.
   third_party_ai_processing: false,
   external_labeling: false,
@@ -166,14 +167,36 @@ export function chatCheckAvailability(
   return open ? { available: true } : { available: false, reason: "market_not_released" };
 }
 
-/** AI learning from family content, per region. Consent is a separate check and never replaces this one. */
-export function aiModelLearningReleased(
-  regions: readonly (string | null | undefined)[],
-  env: NodeJS.ProcessEnv = process.env,
+/**
+ * Karim, 1 Jan 2027: no data of a family in the US, the EU or the UK is ever used to train or test OSRA's AI. So
+ * those three have no switch: they are not in the list, and no environment variable or release flag adds them.
+ */
+export const AI_LEARNING_MARKETS: readonly Market[] = Object.freeze(["OTHER", "PK"] as const);
+
+/**
+ * Whether this family's country is open for AI learning. Every place that offers the box, saves a yes, stores a message
+ * or exports one asks here. A region or a time zone in a closed market is enough to close it, and so is a family whose
+ * place is unknown or contradictory. `jurisdictions` are further places that must not be closed ones (the child's consent
+ * record). Like message previews this also holds on the test server, so it can be tested there.
+ */
+export function aiLearningCountryOpen(
+  signals: MarketSignals | null | undefined,
+  jurisdictions: readonly (string | null | undefined)[] = [],
 ): boolean {
-  if (!releaseGatesEnforced(env)) return true;
-  const us = regions.some((region) => region?.trim().toUpperCase() === "US");
-  return us ? LEGAL_FLAGS.ai_model_learning_us : LEGAL_FLAGS.ai_model_learning_other_regions;
+  if (!signals) return false;
+  const market = resolveMarket(signals);
+  if (market === null || !AI_LEARNING_MARKETS.includes(market)) return false;
+  return jurisdictions.every((place) => (AI_LEARNING_MARKETS as readonly string[]).includes(place?.trim().toUpperCase() ?? ""));
+}
+
+/** The box may be shown and a yes may be saved. Consent and the country are separate checks. */
+export function aiLearningBoxReleased(env: NodeJS.ProcessEnv = process.env): boolean {
+  return !releaseGatesEnforced(env) || LEGAL_FLAGS.ai_learning_box;
+}
+
+/** Messages may be stored and exported for AI learning. The box can be released long before this. */
+export function aiLearningCollectionReleased(env: NodeJS.ProcessEnv = process.env): boolean {
+  return !releaseGatesEnforced(env) || LEGAL_FLAGS.ai_learning_collection;
 }
 
 /** Activity rows OSRA Kids Full sends from the phone's call list, its text messages and WhatsApp call notifications. */

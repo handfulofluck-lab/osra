@@ -14,7 +14,7 @@ import { digestHour, digestPeriod, digestsDueAt, localParts } from "./digestSche
 import { OPEN_RESET_STATES } from "./mfaReset.js";
 import { RecordIsBroken, advance, databaseHome, hashOf, lockState, parseFile, requireOwnRecord, writeFile, type RecordFile, type RecordedAct } from "./restoreRecord.js";
 import type { RestoreRecordStore } from "./restoreRecordStore.js";
-import { TRAINING_CONSENT_PURPOSE, deleteTrainingFeedbackForVote, purgeTrainingFeedbackForParent } from "./trainingFeedback.js";
+import { TRAINING_CONSENT_PURPOSE, deleteTrainingFeedbackForVote, purgeTrainingFeedbackForParent, purgeTrainingFeedbackOutsideMarkets } from "./trainingFeedback.js";
 import { applyRetention, eraseChildData } from "./usageModel.js";
 
 /**
@@ -114,6 +114,8 @@ const STEPS: Record<string, Step> = {
     const { subjectId: id } = act;
     await prisma.family.updateMany({ where: { id }, data: { timezone: text(act, "timezone"), timezoneSource: text(act, "timezoneSource") } });
     await prisma.ruleSet.updateMany({ where: { child: { familyId: id } }, data: { rulesVersion: { increment: 1 } } });
+    const family = await prisma.family.findUnique({ where: { id }, select: { region: true, timezone: true, timezoneSource: true } });
+    await purgeTrainingFeedbackOutsideMarkets(id, family);
   },
   protection_on_again: ({ subjectId, at }) => prisma.child.updateMany({
     where: { id: subjectId, protectionEndConfirmedAt: { not: null } },

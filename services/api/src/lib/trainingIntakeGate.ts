@@ -7,6 +7,8 @@ import {
   APPROVAL2_NOTICE_VERSION,
   APPROVAL2_PURPOSES,
   APPROVAL2_TRAINING_CATEGORIES,
+  type Approval2Purpose,
+  type Approval2TrainingCategory,
 } from "./approval2Copy.js";
 import { checkActiveConsent } from "./consent.js";
 
@@ -66,6 +68,9 @@ export type TrainingGateFailureReason =
   | "legal_hold_excluded"
   | "unexpected_capture_excluded"
   | "participant_authorization_missing";
+
+/** A yes given while nothing was collected yet. It is a real yes; the releases in `marketGate.ts` decide when it is used. */
+export const APPROVAL2_PENDING_RELEASE = "pending_release";
 
 export interface Approval2LedgerSnapshot {
   consentId: string;
@@ -240,6 +245,7 @@ export function evaluateApproval2ConsentDimensions(
   if (
     record.verificationStatus !== null &&
     record.verificationStatus !== "not_required" &&
+    record.verificationStatus !== APPROVAL2_PENDING_RELEASE &&
     record.verificationStatus !== "verified"
   ) {
     return fail("approval2_pending_verification");
@@ -371,31 +377,43 @@ export async function latestApproval2Record(
   return endedByAccount ? newest(null) : own;
 }
 
+type Approval2Use = { parentId: string; childId: string; region: string; childInParentsFamily: boolean; childConsentActive: boolean };
+
 /**
  * May this parent's votes about this child be counted to judge OSRA's model (#1373)? Needs the active consent for the
  * child and this parent's own Approval 2, checked now. Counting takes no message and trains nothing, so the allowlists
  * of builds and regions for a training run are not asked; everything else is the same check. US children never pass.
  */
-export async function mayCountVotes(
-  input: { parentId: string; childId: string; region: string; childInParentsFamily: boolean; childConsentActive: boolean },
+export async function mayCountVotes(input: Approval2Use, client: Pick<PrismaClient, "approval2ConsentEvent"> = prisma): Promise<boolean> {
+  return (await approval2For(input, "safety_labels_and_corrections", "evaluate_test_benchmark", client)) !== null;
+}
+
+/**
+ * This parent's Approval 2 for one category and one purpose, or null when it doesn't cover them now. It answers only the
+ * consent: the country, the child's age and the release are `marketGate.ts` and `trainingFeedback.ts`.
+ */
+export async function approval2For(
+  input: Approval2Use, category: Approval2TrainingCategory, purpose: Approval2Purpose,
   client: Pick<PrismaClient, "approval2ConsentEvent"> = prisma,
-): Promise<boolean> {
-  if (!input.childInParentsFamily || !input.childConsentActive) return false;
-  return evaluateApproval2ConsentDimensions({
+): Promise<{ noticeVersion: string } | null> {
+  if (!input.childInParentsFamily || !input.childConsentActive) return null;
+  const record = await latestApproval2Record(input.parentId, input.childId, client);
+  const covered = evaluateApproval2ConsentDimensions({
     stage: "pre_run",
     accountId: input.parentId,
     accountActive: true,
     childId: input.childId,
     childFamilyMatchesAccount: true,
     childConsentActive: true,
-    contentCategory: "safety_labels_and_corrections",
-    purpose: "evaluate_test_benchmark",
-    buildVersion: "vote-counts",
-    approvedBuilds: ["vote-counts"],
+    contentCategory: category,
+    purpose,
+    buildVersion: "consent-only",
+    approvedBuilds: ["consent-only"],
     region: input.region,
     approvedRegions: [input.region],
-    record: await latestApproval2Record(input.parentId, input.childId, client),
+    record,
   }).eligible;
+  return covered && record ? { noticeVersion: record.noticeVersion } : null;
 }
 
 /**

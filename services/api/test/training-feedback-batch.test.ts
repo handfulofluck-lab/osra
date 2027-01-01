@@ -9,9 +9,9 @@ import {
   TRAINING_CONSENT_PURPOSE,
   buildTrainingFeedbackRecord,
   evaluateTrainingEligibility,
-  isUsUnderThirteen,
   redactDirectIdentifiers,
   syncTrainingFeedbackSample,
+  tooYoungForTraining,
   type TrainingFeedbackSampleRow,
 } from "../src/lib/trainingFeedback.js";
 import {
@@ -27,6 +27,7 @@ import { meRoutes } from "../src/routes/me.js";
 import { eraseFamilyData, eraseParentAccount } from "../src/lib/accountDeletion.js";
 import { eraseChildData } from "../src/lib/usageModel.js";
 import { getRedis } from "../src/redis.js";
+import { approvalsBy } from "./approval2-row.js";
 import { MockRedis, buildApp, prismaMock, resetPrismaMock } from "./helpers.js";
 
 let consentWriteForOverride:
@@ -51,6 +52,9 @@ vi.mock("ioredis", async () => {
   return { Redis: MockRedis };
 });
 
+const OPEN_FAMILY = { region: "OTHER", timezone: "Asia/Dubai", timezoneSource: "device" };
+const US_FAMILY = { region: "US", timezone: "America/New_York", timezoneSource: "device" };
+
 const schemaPath = fileURLToPath(new URL("../prisma/schema.prisma", import.meta.url));
 const migrationPath = fileURLToPath(
   new URL("../prisma/migrations/0049_training_feedback_batches/migration.sql", import.meta.url),
@@ -62,6 +66,8 @@ const tempDirs: string[] = [];
 
 beforeEach(() => {
   resetPrismaMock();
+  prismaMock.child.findMany.mockResolvedValue([]);
+  prismaMock.parent.findMany.mockResolvedValue([]);
   consentWriteForOverride = null;
   const redis = getRedis() as unknown as MockRedis;
   redis.set.mockResolvedValue("OK");
@@ -96,7 +102,7 @@ function makeSampleRow(index: number, overrides: Partial<TrainingFeedbackSampleR
     path: "own",
     severity: "high",
     consentTextVersion: "signup-v1",
-    child: { birthDate: new Date("2010-06-15T00:00:00Z"), family: { region: "UAE" } },
+    child: { birthDate: new Date("2010-06-15T00:00:00Z"), family: OPEN_FAMILY },
     ...overrides,
   };
 }
@@ -121,28 +127,26 @@ describe("schema & migration invariants (#1305 item 8 / ADR-0050)", () => {
 describe("COPPA US under-13 and consent eligibility gate (#1305 item 8)", () => {
   const now = new Date("2026-11-29T00:00:00.000Z");
 
-  it("excludes US children until the 13th birthday and fails closed without a date of birth", () => {
-    // Mutant: change < 13 to <= 13, or return false without a date for US.
+  it("excludes every child until the 13th birthday and fails closed without a date of birth", () => {
+    // Mutant: change < 13 to <= 13, or return false without a date.
     const born = (day: string) => new Date(`${day}T00:00:00Z`);
-    expect(isUsUnderThirteen("US", born("2015-06-15"), now)).toBe(true);
-    expect(isUsUnderThirteen("us", born("2013-11-30"), now)).toBe(true);
-    expect(isUsUnderThirteen("US", null, now)).toBe(true);
-    // The family's zone is not known here, so the day counts once it has started everywhere.
-    expect(isUsUnderThirteen("US", born("2013-11-29"), now)).toBe(true);
-    expect(isUsUnderThirteen("US", born("2013-11-28"), now)).toBe(false);
-    expect(isUsUnderThirteen("UAE", born("2016-06-15"), now)).toBe(false);
-    expect(isUsUnderThirteen("EU", born("2016-06-15"), now)).toBe(false);
+    expect(tooYoungForTraining(born("2015-06-15"), now)).toBe(true);
+    expect(tooYoungForTraining(born("2013-11-30"), now)).toBe(true);
+    expect(tooYoungForTraining(null, now)).toBe(true);
+    // The family's zone is not asked here, so the day counts once it has started everywhere.
+    expect(tooYoungForTraining(born("2013-11-29"), now)).toBe(true);
+    expect(tooYoungForTraining(born("2013-11-28"), now)).toBe(false);
   });
 
-  it("requires ai_improvement consent, active child consent, non-US-under-13, and non-empty message", () => {
-    // Mutant: omit any of the four guards in evaluateTrainingEligibility.
+  it("requires the approval, active child consent, an open country, a child of 13 or older, and a non-empty message", () => {
+    // Mutant: omit any of the guards in evaluateTrainingEligibility.
     const base = {
       aiConsentGranted: true,
       aiConsentTextVersion: "signup-v1",
       childConsentActive: true,
-      childJurisdiction: "UAE",
-      familyRegion: "UAE",
-      childBirthDate: new Date("2015-06-15T00:00:00Z"),
+      childJurisdiction: "OTHER",
+      family: OPEN_FAMILY,
+      childBirthDate: new Date("2012-06-15T00:00:00Z"),
       messageText: "you are so stupid nobody likes you",
       now,
     };
@@ -159,14 +163,17 @@ describe("COPPA US under-13 and consent eligibility gate (#1305 item 8)", () => 
       eligible: false,
       reason: "child_consent_inactive",
     });
-    expect(evaluateTrainingEligibility({ ...base, familyRegion: "US", childBirthDate: new Date("2014-06-15T00:00:00Z") })).toEqual({
+    expect(evaluateTrainingEligibility({ ...base, family: US_FAMILY, childBirthDate: new Date("2014-06-15T00:00:00Z") })).toEqual({
       eligible: false,
-      reason: "us_under_13_excluded",
+      reason: "country_closed",
     });
     expect(evaluateTrainingEligibility({ ...base, childJurisdiction: "US", childBirthDate: new Date("2013-12-15T00:00:00Z") })).toEqual({
       eligible: false,
-      reason: "us_under_13_excluded",
+      reason: "country_closed",
     });
+    for (const childBirthDate of [new Date("2014-06-15T00:00:00Z"), null]) {
+      expect(evaluateTrainingEligibility({ ...base, childBirthDate })).toEqual({ eligible: false, reason: "under_13_excluded" });
+    }
     expect(evaluateTrainingEligibility({ ...base, messageText: "   " })).toEqual({
       eligible: false,
       reason: "empty_message",
@@ -196,6 +203,7 @@ describe("vote capture & sync with encrypted message (#1305 item 8)", () => {
     };
 
     prismaMock.socialEvent.findUnique.mockResolvedValue(event);
+    prismaMock.child.findUnique.mockResolvedValue(event.child);
     prismaMock.socialEventFeedback.findUnique.mockResolvedValue(null);
     prismaMock.parent.findUnique.mockResolvedValue({
       id: "parent-1",
@@ -217,16 +225,14 @@ describe("vote capture & sync with encrypted message (#1305 item 8)", () => {
     prismaMock.$queryRaw.mockResolvedValue([feedbackRow]);
     prismaMock.socialEventFeedback.findUniqueOrThrow.mockResolvedValue(feedbackRow);
     prismaMock.socialEventFeedback.findFirst.mockResolvedValue(feedbackRow);
-    prismaMock.parentConsentEvent.findMany.mockResolvedValue([
-      { purpose: TRAINING_CONSENT_PURPOSE, action: "granted", textVersion: "signup-v1", createdAt: new Date() },
-    ]);
-    prismaMock.family.findUnique.mockResolvedValue({ region: "UAE" });
+    prismaMock.approval2ConsentEvent.findFirst.mockImplementation(approvalsBy());
+    prismaMock.family.findUnique.mockResolvedValue(OPEN_FAMILY);
     prismaMock.consentRecord.findFirst.mockResolvedValue({
       id: "cr-1",
       childId: "child-1",
       parentId: "parent-1",
       method: "checkbox_attestation",
-      jurisdiction: "UAE",
+      jurisdiction: "OTHER",
       grantedAt: new Date(),
       expiresAt: null,
       revokedAt: null,
@@ -246,7 +252,7 @@ describe("vote capture & sync with encrypted message (#1305 item 8)", () => {
     expect(prismaMock.trainingFeedbackSample.upsert).toHaveBeenCalledTimes(1);
     const upsertArg = prismaMock.trainingFeedbackSample.upsert.mock.calls[0][0];
     expect(upsertArg.create.verdict).toBe("concerning");
-    expect(upsertArg.create.consentTextVersion).toBe("signup-v1");
+    expect(upsertArg.create.consentTextVersion).toBe("approval2-2026-12-24");
     // Message stored encrypted, never plaintext.
     expect(upsertArg.create.messageCipher).not.toContain("don't tell your parents");
     // Revising a verdict resets exportedBatchId to null so the new vote enters the next batch.
@@ -296,6 +302,7 @@ describe("vote capture & sync with encrypted message (#1305 item 8)", () => {
     };
 
     prismaMock.socialEvent.findUnique.mockResolvedValue(event);
+    prismaMock.child.findUnique.mockResolvedValue(event.child);
     prismaMock.socialEventFeedback.findUnique.mockResolvedValue(existingVote);
     prismaMock.socialEventFeedback.findFirst.mockResolvedValue(existingVote);
     prismaMock.parent.findUnique.mockResolvedValue({
@@ -305,16 +312,14 @@ describe("vote capture & sync with encrypted message (#1305 item 8)", () => {
       displayName: "Karim",
       familyId: "fam-1",
     });
-    prismaMock.parentConsentEvent.findMany.mockResolvedValue([
-      { purpose: TRAINING_CONSENT_PURPOSE, action: "granted", textVersion: "signup-v1", createdAt: new Date() },
-    ]);
-    prismaMock.family.findUnique.mockResolvedValue({ region: "UAE" });
+    prismaMock.approval2ConsentEvent.findFirst.mockImplementation(approvalsBy());
+    prismaMock.family.findUnique.mockResolvedValue(OPEN_FAMILY);
     prismaMock.consentRecord.findFirst.mockResolvedValue({
       id: "cr-1",
       childId: "child-1",
       parentId: "parent-1",
       method: "checkbox_attestation",
-      jurisdiction: "UAE",
+      jurisdiction: "OTHER",
       grantedAt: new Date(),
       expiresAt: null,
       revokedAt: null,
@@ -384,11 +389,12 @@ describe("vote capture & sync with encrypted message (#1305 item 8)", () => {
     const persistedSample = {
       id: "tfs-f4",
       verdict: "concerning",
-      consentTextVersion: "signup-v1",
+      consentTextVersion: "approval2-2026-12-24",
       exportedBatchId: "batch-2026-10" as string | null,
     };
 
     prismaMock.socialEvent.findUnique.mockResolvedValue(event);
+    prismaMock.child.findUnique.mockResolvedValue(event.child);
     prismaMock.parent.findUnique.mockResolvedValue({
       id: "parent-1",
       role: "owner",
@@ -396,16 +402,14 @@ describe("vote capture & sync with encrypted message (#1305 item 8)", () => {
       displayName: "Karim",
       familyId: "fam-1",
     });
-    prismaMock.parentConsentEvent.findMany.mockResolvedValue([
-      { purpose: TRAINING_CONSENT_PURPOSE, action: "granted", textVersion: "signup-v1", createdAt: new Date() },
-    ]);
-    prismaMock.family.findUnique.mockResolvedValue({ region: "UAE" });
+    prismaMock.approval2ConsentEvent.findFirst.mockImplementation(approvalsBy());
+    prismaMock.family.findUnique.mockResolvedValue(OPEN_FAMILY);
     prismaMock.consentRecord.findFirst.mockResolvedValue({
       id: "cr-f4",
       childId: "child-1",
       parentId: "parent-1",
       method: "checkbox_attestation",
-      jurisdiction: "UAE",
+      jurisdiction: "OTHER",
       grantedAt: new Date(),
       expiresAt: null,
       revokedAt: null,
@@ -430,7 +434,7 @@ describe("vote capture & sync with encrypted message (#1305 item 8)", () => {
     expect(persistedSample).toEqual({
       id: "tfs-f4",
       verdict: "concerning",
-      consentTextVersion: "signup-v1",
+      consentTextVersion: "approval2-2026-12-24",
       exportedBatchId: "batch-2026-10",
     });
 
@@ -468,7 +472,7 @@ describe("vote capture & sync with encrypted message (#1305 item 8)", () => {
     expect(persistedSample).toEqual({
       id: "tfs-f4",
       verdict: "not_concerning",
-      consentTextVersion: "signup-v1",
+      consentTextVersion: "approval2-2026-12-24",
       exportedBatchId: null,
     });
 
@@ -492,10 +496,13 @@ describe("vote capture & sync with encrypted message (#1305 item 8)", () => {
     expect(persistedSample.exportedBatchId).toBe("batch-2026-11");
   });
 
-  it("never stores a TrainingFeedbackSample when ai_improvement consent is absent or child is US under-13", async () => {
-    // Mutant: skip consent check or US under-13 check in syncTrainingFeedbackSample.
-    prismaMock.parentConsentEvent.findMany.mockResolvedValue([]);
+  it("never stores a TrainingFeedbackSample without the approval, also with an old yes to the retired box, or for a child in the US", async () => {
+    // Mutant: ask the retired box, or skip the country check in syncTrainingFeedbackSample.
+    prismaMock.parentConsentEvent.findMany.mockResolvedValue([
+      { purpose: TRAINING_CONSENT_PURPOSE, action: "granted", textVersion: "signup-v1", createdAt: new Date() }, // the retired box is no yes
+    ]);
     prismaMock.trainingFeedbackSample.deleteMany.mockResolvedValue({ count: 0 });
+    prismaMock.family.findUnique.mockResolvedValue(OPEN_FAMILY);
     const noConsent = await syncTrainingFeedbackSample({
       socialEventId: "event-2",
       parentId: "parent-2",
@@ -513,14 +520,12 @@ describe("vote capture & sync with encrypted message (#1305 item 8)", () => {
       path: "own",
       severity: "warning",
       childBirthDate: new Date("2010-06-15T00:00:00Z"),
-      familyRegion: "UAE",
     });
     expect(noConsent).toEqual({ stored: false, reason: "ai_consent_not_granted" });
     expect(prismaMock.trainingFeedbackSample.upsert).not.toHaveBeenCalled();
 
-    prismaMock.parentConsentEvent.findMany.mockResolvedValue([
-      { purpose: TRAINING_CONSENT_PURPOSE, action: "granted", textVersion: "signup-v1", createdAt: new Date() },
-    ]);
+    // Even with a yes in the ledger.
+    prismaMock.approval2ConsentEvent.findFirst.mockImplementation(approvalsBy());
     prismaMock.consentRecord.findFirst.mockResolvedValue({
       id: "cr-us",
       childId: "child-us",
@@ -532,6 +537,7 @@ describe("vote capture & sync with encrypted message (#1305 item 8)", () => {
       revokedAt: null,
       thirdPartySharing: false,
     });
+    prismaMock.family.findUnique.mockResolvedValue(US_FAMILY);
     const usUnder13 = await syncTrainingFeedbackSample({
       socialEventId: "event-3",
       parentId: "parent-2",
@@ -549,10 +555,9 @@ describe("vote capture & sync with encrypted message (#1305 item 8)", () => {
       path: "own",
       severity: "warning",
       childBirthDate: new Date("2015-06-15T00:00:00Z"),
-      familyRegion: "US",
       now: new Date("2026-11-29T00:00:00Z"),
     });
-    expect(usUnder13).toEqual({ stored: false, reason: "us_under_13_excluded" });
+    expect(usUnder13).toEqual({ stored: false, reason: "ai_consent_not_granted" }); // no yes counts for a US family
     expect(prismaMock.trainingFeedbackSample.upsert).not.toHaveBeenCalled();
   });
 });
@@ -573,15 +578,13 @@ describe("monthly training batch job & 2,000-vote threshold (#1305 item 8)", () 
     const samples = Array.from({ length: 1999 }, (_, i) => makeSampleRow(i));
     prismaMock.trainingBatchRun.findUnique.mockResolvedValue(null);
     prismaMock.trainingFeedbackSample.findMany.mockResolvedValue(samples);
-    prismaMock.parentConsentEvent.findMany.mockResolvedValue([
-      { purpose: TRAINING_CONSENT_PURPOSE, action: "granted", textVersion: "signup-v1", createdAt: new Date() },
-    ]);
+    prismaMock.approval2ConsentEvent.findFirst.mockImplementation(approvalsBy());
     prismaMock.consentRecord.findFirst.mockResolvedValue({
       id: "cr-1",
       childId: "child-0",
       parentId: "parent-0",
       method: "checkbox_attestation",
-      jurisdiction: "UAE",
+      jurisdiction: "OTHER",
       grantedAt: new Date(),
       expiresAt: null,
       revokedAt: null,
@@ -616,7 +619,7 @@ describe("monthly training batch job & 2,000-vote threshold (#1305 item 8)", () 
     const withdrawnSample = makeSampleRow(9001, { parentId: "parent-withdrawn" });
     const usUnder13Sample = makeSampleRow(9002, {
       childId: "child-us-young",
-      child: { birthDate: new Date("2016-06-15T00:00:00Z"), family: { region: "US" } },
+      child: { birthDate: new Date("2016-06-15T00:00:00Z"), family: US_FAMILY },
     });
 
     prismaMock.trainingBatchRun.findUnique.mockResolvedValue(null);
@@ -625,17 +628,15 @@ describe("monthly training batch job & 2,000-vote threshold (#1305 item 8)", () 
       withdrawnSample,
       usUnder13Sample,
     ]);
-    prismaMock.parentConsentEvent.findMany.mockImplementation(async ({ where }: { where: { parentId: string } }) =>
-      where.parentId === "parent-withdrawn"
-        ? [{ purpose: TRAINING_CONSENT_PURPOSE, action: "withdrawn", textVersion: "signup-v1", createdAt: new Date() }]
-        : [{ purpose: TRAINING_CONSENT_PURPOSE, action: "granted", textVersion: "signup-v1", createdAt: new Date() }],
+    prismaMock.approval2ConsentEvent.findFirst.mockImplementation(
+      approvalsBy((parentId) => (parentId === "parent-withdrawn" ? { state: "withdrawn" } : {})),
     );
     prismaMock.consentRecord.findFirst.mockImplementation(async ({ where }: { where: { childId: string } }) => ({
       id: `cr-${where.childId}`,
       childId: where.childId,
       parentId: "parent-0",
       method: "checkbox_attestation",
-      jurisdiction: where.childId === "child-us-young" ? "US" : "UAE",
+      jurisdiction: where.childId === "child-us-young" ? "US" : "OTHER",
       grantedAt: new Date(),
       expiresAt: null,
       revokedAt: null,
@@ -660,13 +661,13 @@ describe("monthly training batch job & 2,000-vote threshold (#1305 item 8)", () 
     expect(result.eligibleCount).toBe(2000);
     expect(result.exportedCount).toBe(2000);
     expect(result.excludedCount).toBe(2);
-    expect(result.purgedWithdrawnParents).toBe(1);
+    expect(result.purgedWithdrawnParents).toBe(2); // in the US no yes counts
     expect(result.artifactUri).toBeTruthy();
     expect(result.artifactSha256).toMatch(/^[a-f0-9]{64}$/);
 
-    // Withdrawn parent purged from TrainingFeedbackSample.
+    // Rows without a yes that counts are deleted from TrainingFeedbackSample.
     expect(prismaMock.trainingFeedbackSample.deleteMany).toHaveBeenCalledWith({
-      where: { parentId: { in: ["parent-withdrawn"] } },
+      where: { id: { in: ["sample-9001", "sample-9002"] } },
     });
     // Exactly the 2,000 eligible samples stamped with exportedBatchId.
     expect(prismaMock.trainingFeedbackSample.updateMany).toHaveBeenCalledWith({
@@ -836,12 +837,8 @@ describe("monthly training batch job & 2,000-vote threshold (#1305 item 8)", () 
     const readStarted = new Promise<void>((resolve) => { markRead = resolve; });
     const readGate = new Promise<void>((resolve) => { releaseRead = resolve; });
 
-    prismaMock.parentConsentEvent.findMany.mockImplementation(async () => [{
-      purpose: TRAINING_CONSENT_PURPOSE,
-      action: consentGranted ? "granted" : "withdrawn",
-      textVersion: "signup-v1",
-      createdAt: new Date(),
-    }]);
+    prismaMock.family.findUnique.mockResolvedValue(OPEN_FAMILY);
+    prismaMock.approval2ConsentEvent.findFirst.mockImplementation(approvalsBy(() => (consentGranted ? {} : { state: "withdrawn" })));
     prismaMock.consentRecord.findFirst.mockImplementation(async () => {
       markRead!();
       await readGate;
@@ -850,7 +847,7 @@ describe("monthly training batch job & 2,000-vote threshold (#1305 item 8)", () 
         childId: "child-1",
         parentId: "parent-1",
         method: "checkbox_attestation",
-        jurisdiction: "UAE",
+        jurisdiction: "OTHER",
         grantedAt: new Date(),
         expiresAt: null,
         revokedAt: null,
@@ -881,7 +878,6 @@ describe("monthly training batch job & 2,000-vote threshold (#1305 item 8)", () 
       path: "own",
       severity: "high",
       childBirthDate: new Date("2010-06-15T00:00:00Z"),
-      familyRegion: "UAE",
     });
     await readStarted;
     consentGranted = false;
@@ -905,6 +901,7 @@ describe("monthly training batch job & 2,000-vote threshold (#1305 item 8)", () 
     });
     prismaMock.$transaction.mockImplementation(async (fn: (tx: unknown) => Promise<unknown>) => fn(prismaMock));
     prismaMock.trainingFeedbackSample.deleteMany.mockResolvedValue({ count: 1 });
+    prismaMock.family.findUnique.mockResolvedValue(OPEN_FAMILY);
 
     try {
       // The yes comes from an account that ticked the box before Approval 2 retired it (#1373).
@@ -998,16 +995,13 @@ describe("monthly training batch job & 2,000-vote threshold (#1305 item 8)", () 
     const sample = makeSampleRow(99, { messageCipher: encryptSnippet(rawMsg) });
     prismaMock.trainingBatchRun.findUnique.mockResolvedValue(null);
     prismaMock.trainingFeedbackSample.findMany.mockResolvedValue([sample]);
-    prismaMock.parentConsentEvent.findMany.mockResolvedValue([
-      { purpose: TRAINING_CONSENT_PURPOSE, action: "granted", textVersion: "signup-v1", createdAt: new Date() },
-    ]);
-    prismaMock.parentConsentEvent.findFirst.mockResolvedValue({ action: "granted" });
+    prismaMock.approval2ConsentEvent.findFirst.mockImplementation(approvalsBy());
     prismaMock.consentRecord.findFirst.mockResolvedValue({
       id: "cr-99",
       childId: sample.childId,
       parentId: sample.parentId,
       method: "checkbox_attestation",
-      jurisdiction: "UAE",
+      jurisdiction: "OTHER",
       grantedAt: new Date(),
       expiresAt: null,
       revokedAt: null,
@@ -1046,15 +1040,13 @@ describe("monthly training batch job & 2,000-vote threshold (#1305 item 8)", () 
       const s2 = makeSampleRow(2, { parentId: "parent-b", childId: "child-b" });
       prismaMock.trainingBatchRun.findUnique.mockResolvedValue(null);
       prismaMock.trainingFeedbackSample.findMany.mockResolvedValue([s1, s2]);
-      prismaMock.parentConsentEvent.findMany.mockResolvedValue([
-        { purpose: TRAINING_CONSENT_PURPOSE, action: "granted", textVersion: "signup-v1", createdAt: new Date() },
-      ]);
+      prismaMock.approval2ConsentEvent.findFirst.mockImplementation(approvalsBy());
       prismaMock.consentRecord.findFirst.mockResolvedValue({
         id: "cr-ok",
         childId: "child-a",
         parentId: "parent-a",
         method: "checkbox_attestation",
-        jurisdiction: "UAE",
+        jurisdiction: "OTHER",
         grantedAt: new Date(),
         expiresAt: null,
         revokedAt: null,
@@ -1100,7 +1092,6 @@ describe("monthly training batch job & 2,000-vote threshold (#1305 item 8)", () 
     // Case B: one of the two samples is deleted/revoked before commit (updateMany stamps 1 of 2) -> abort & cleanup.
     resetPrismaMock();
     setupEligible();
-    prismaMock.parentConsentEvent.findFirst.mockResolvedValue({ action: "granted" });
     prismaMock.trainingBatchRun.upsert.mockResolvedValue({ id: "run-revoked" });
     prismaMock.trainingFeedbackSample.updateMany.mockResolvedValue({ count: 1 });
     const outDirB = mkdtempSync(join(tmpdir(), "osra-training-revoke-"));
@@ -1127,10 +1118,11 @@ describe("monthly training batch job & 2,000-vote threshold (#1305 item 8)", () 
     expect(existsSync(writtenUriB)).toBe(false);
     expect(existsSync(writtenUriB.replace(/\.jsonl$/, ".manifest.json"))).toBe(false);
 
-    // Case C: parent withdraws ai_improvement consent before commit -> abort & cleanup.
+    // Case C: a parent says no before commit -> abort & cleanup.
     resetPrismaMock();
     setupEligible();
-    prismaMock.parentConsentEvent.findFirst.mockResolvedValueOnce({ action: "withdrawn" });
+    let asked = 0; // two parents before the file is written, then again inside the transaction
+    prismaMock.approval2ConsentEvent.findFirst.mockImplementation(approvalsBy(() => (++asked <= 2 ? {} : { state: "withdrawn" })));
     const outDirC = mkdtempSync(join(tmpdir(), "osra-training-consent-revoke-"));
     tempDirs.push(outDirC);
     let writtenUriC = "";

@@ -9,10 +9,10 @@ import {
   approval2CopyFor,
 } from "./approval2Copy.js";
 import { aiImprovementVisible } from "./consentCopy.js";
-import { aiModelLearningReleased } from "./marketGate.js";
+import { aiLearningBoxReleased, aiLearningCollectionReleased, aiLearningCountryOpen, type MarketSignals } from "./marketGate.js";
 import { TERMS_PURPOSE, currentConsents } from "./parentConsent.js";
 import { lockTrainingParent, purgeTrainingFeedbackForParent } from "./trainingFeedback.js";
-import { isUsRegion, latestApproval2Record, type Approval2State } from "./trainingIntakeGate.js";
+import { APPROVAL2_PENDING_RELEASE, isUsRegion, latestApproval2Record, type Approval2State } from "./trainingIntakeGate.js";
 
 /**
  * #1373 (Legal Pack WP3, Schedules 3.1, 3.2, 3.4, 3.5, 3.6, 3.7):
@@ -29,16 +29,21 @@ import { isUsRegion, latestApproval2Record, type Approval2State } from "./traini
  *   `consented` on click alone — they record `pending_verification` (`verificationStatus = "pending"`).
  * - Declining or withdrawing is accepted with any `noticeVersion`, and the row names the text it answers.
  * - Declining or withdrawing NEVER disables or modifies Approval 1 or unrelated core features.
- * - Withdrawing stamps `intakeStoppedAt` and purges pending unexported `TrainingFeedbackSample` rows
+ * - Declining or withdrawing stamps `intakeStoppedAt` and purges pending unexported `TrainingFeedbackSample` rows
  *   inside the same database transaction.
  */
 
 /**
- * Whether the screen may be shown and a yes recorded: the switch is on, the region has its release, and the family is
- * not in the US, where AI learning stays off on every server. Declining and withdrawing never depend on this.
+ * Whether the screen may be shown to this parent and a yes recorded: the switch is on, the screen has its release, the
+ * family's country is open for AI learning on every server, and the parent is the owner, who decides for the family
+ * (ADR-0059 D5). Declining and withdrawing never depend on this.
  */
-export function approval2Offered(region: string | null | undefined, env: NodeJS.ProcessEnv = process.env): boolean {
-  return Boolean(region?.trim()) && !isUsRegion(region) && aiImprovementVisible(env) && aiModelLearningReleased([region], env);
+export function approval2Offered(
+  family: MarketSignals | null | undefined,
+  role: string | null | undefined,
+  env: NodeJS.ProcessEnv = process.env,
+): boolean {
+  return role === "owner" && aiImprovementVisible(env) && aiLearningBoxReleased(env) && aiLearningCountryOpen(family);
 }
 
 export const APPROVAL2_SURFACES = [
@@ -54,6 +59,8 @@ export type Approval2Action = "consent" | "decline" | "withdraw";
 export interface RecordApproval2Input {
   parentId: string;
   familyId: string;
+  /** The parent's role, read from the database. Only an owner's yes is taken. */
+  role: string | null | undefined;
   childId?: string | null;
   action: Approval2Action;
   noticeVersion: string;
@@ -260,10 +267,10 @@ export async function recordApproval2Choice(
 
   const family = await client.family.findUnique({
     where: { id: input.familyId },
-    select: { region: true },
+    select: { region: true, timezone: true, timezoneSource: true },
   });
   const region = family?.region?.trim().toUpperCase() || null;
-  if (input.action === "consent" && !approval2Offered(region)) {
+  if (input.action === "consent" && !approval2Offered(family, input.role)) {
     return { ok: false, reason: "approval2_not_offered", statusCode: 409 };
   }
 
@@ -298,10 +305,12 @@ export async function recordApproval2Choice(
       verificationStatus = "pending";
     } else {
       state = "consented";
-      verificationStatus = "not_required";
+      // The proof says whether anything was collected when the parent said yes. Every use asks its own release again.
+      verificationStatus = aiLearningCollectionReleased() ? "not_required" : APPROVAL2_PENDING_RELEASE;
     }
   }
 
+  const refused = state === "withdrawn" || state === "declined";
   const writeRow = async (
     tx: Pick<Prisma.TransactionClient, "approval2ConsentEvent" | "trainingFeedbackSample" | "$queryRaw">,
   ) => {
@@ -321,7 +330,7 @@ export async function recordApproval2Choice(
             select: NOTICE_COLUMNS,
           })) ?? prior;
 
-    if (state === "withdrawn") {
+    if (refused) {
       // Serialize with any in-flight feedback sync and purge pending unexported training samples.
       await lockTrainingParent(input.parentId, tx as never);
       await purgeTrainingFeedbackForParent(input.parentId, tx as never);
@@ -358,7 +367,7 @@ export async function recordApproval2Choice(
   };
 
   const event =
-    state === "withdrawn"
+    refused
       ? await client.$transaction(async (tx) => writeRow(tx as never))
       : await writeRow(client as never);
 

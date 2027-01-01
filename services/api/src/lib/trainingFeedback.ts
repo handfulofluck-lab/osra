@@ -3,38 +3,44 @@ import type { Prisma, PrismaClient } from "@prisma/client";
 import { prisma } from "../db.js";
 import { ageBounds } from "./childAge.js";
 import { checkActiveConsent } from "./consent.js";
-import { aiModelLearningReleased } from "./marketGate.js";
+import { aiLearningCollectionReleased, aiLearningCountryOpen, type MarketSignals } from "./marketGate.js";
+import { removeNames } from "./nameRemoval.js";
 import { PLAY_PREVIEW_ORIGIN } from "./incomingPreviews.js";
-import { currentConsents } from "./parentConsent.js";
 import { decryptSnippet, encryptSnippet } from "./snippetVault.js";
+import { approval2For } from "./trainingIntakeGate.js";
 
 /**
  * #1305 item 8 / ADR-0050: consented real-user parent feedback stored with its encrypted message for
  * monthly model-training batches.
  *
  * Hard invariants:
- * 1. A sample is stored and exported ONLY when the voting parent currently holds `ai_improvement`
- *    consent (`ParentConsentEvent`), the child has an active `ConsentRecord`, and the child is NOT
- *    US under-13 (conservative by date of birth).
- * 2. Message text is encrypted at rest via `encryptSnippet(...)` (never plaintext in Postgres, Redis
+ * 1. A sample is stored and exported ONLY when the voting parent's Approval 2 (`Approval2ConsentEvent`, #1373)
+ *    covers this child now, the child has an active `ConsentRecord` and is 13 or older, and the family's country is
+ *    open for AI learning. The US, the EU and the UK never are (`marketGate.ts`). A family that moves into a closed
+ *    country loses its rows. The retired `ai_improvement` box is no yes here.
+ * 2. Links, mail addresses, @names, numbers and the names we know leave the text BEFORE it is stored. The row never
+ *    says who wrote the message. What is left is still personal data: no removal finds every name.
+ * 3. Message text is encrypted at rest via `encryptSnippet(...)` (never plaintext in Postgres, Redis
  *    or logs).
- * 3. Vote withdrawal (`DELETE /v1/social/events/:id/feedback`), `ai_improvement` consent withdrawal
- *    (`PUT /v1/me/consents/ai_improvement`), child erasure, parent erasure, and family erasure all
+ * 4. Vote withdrawal (`DELETE /v1/social/events/:id/feedback`), a "no" to Approval 2 or to the
+ *    retired box (`PUT /v1/me/consents/ai_improvement`), child erasure, parent erasure, and family erasure all
  *    delete the corresponding `TrainingFeedbackSample` rows.
- * 4. A message preview from the Play edition (`SocialEvent.origin`) is never stored as a sample and never
+ * 5. A message preview from the Play edition (`SocialEvent.origin`) is never stored as a sample and never
  *    exported (ADR-0076).
- * 5. Changing a vote resets `exportedBatchId` to `null` so the updated verdict enters the next batch.
+ * 6. Changing a vote resets `exportedBatchId` to `null` so the updated verdict enters the next batch.
  */
 
 export const TRAINING_CONSENT_PURPOSE = "ai_improvement";
 export const TRAINING_BATCH_MIN_VOTES_DEFAULT = 2000;
-export const US_COPPA_MIN_AGE = 13;
+/** Younger children stay out of every country's training until the lawyer has answered (#1373). */
+export const TRAINING_MIN_AGE = 13;
 
 export type TrainingIneligibilityReason =
   | "ai_consent_not_granted"
   | "child_consent_inactive"
-  | "us_under_13_excluded"
-  | "region_not_released"
+  | "under_13_excluded"
+  | "country_closed"
+  | "collection_not_released"
   | "play_preview_excluded"
   | "empty_message";
 
@@ -43,18 +49,25 @@ export type TrainingEligibilityResult =
   | { eligible: false; reason: TrainingIneligibilityReason };
 
 /**
- * COPPA guard: a US child under 13 is excluded from training. The day is counted in the last place on Earth to reach
- * it, so the exclusion never ends before the 13th birthday. A missing date of birth fails closed for US families.
+ * A child under 13 is excluded from training. The day is counted in the last place on Earth to reach it, so the exclusion
+ * never ends before the 13th birthday. An unknown date of birth is excluded too.
  */
-export function isUsUnderThirteen(
-  jurisdictionOrRegion: string | null | undefined,
-  birthDate: Date | null | undefined,
-  now: Date = new Date(),
-): boolean {
-  const normalized = jurisdictionOrRegion?.trim().toUpperCase();
-  if (normalized !== "US") return false;
+export function tooYoungForTraining(birthDate: Date | null | undefined, now: Date = new Date()): boolean {
   const age = ageBounds(birthDate, null, now);
-  return age === null || age.youngest < US_COPPA_MIN_AGE;
+  return age === null || age.youngest < TRAINING_MIN_AGE;
+}
+
+/**
+ * This parent's yes for storing flagged messages of this child to train OSRA's own models, or null. Callers have already
+ * matched the child to the parent's family, and ask for the child's own consent themselves.
+ */
+export function trainingApproval(
+  parentId: string, childId: string, region: string | null | undefined, client: Pick<PrismaClient, "approval2ConsentEvent">,
+): Promise<{ noticeVersion: string } | null> {
+  return approval2For(
+    { parentId, childId, region: region ?? "", childInParentsFamily: true, childConsentActive: true },
+    "concerning_alert_excerpts", "train_own_models", client,
+  );
 }
 
 export interface TrainingEligibilityInput {
@@ -62,7 +75,7 @@ export interface TrainingEligibilityInput {
   aiConsentTextVersion: string | null;
   childConsentActive: boolean;
   childJurisdiction: string | null | undefined;
-  familyRegion: string | null | undefined;
+  family: MarketSignals | null | undefined;
   childBirthDate: Date | null | undefined;
   messageText: string;
   /** `SocialEvent.origin` of the message. */
@@ -79,17 +92,13 @@ export function evaluateTrainingEligibility(input: TrainingEligibilityInput): Tr
   if (!input.childConsentActive) {
     return { eligible: false, reason: "child_consent_inactive" };
   }
-  // #1372: the region's own release comes before consent can count (Schedule 11 section 11.2).
-  if (!aiModelLearningReleased([input.childJurisdiction, input.familyRegion])) {
-    return { eligible: false, reason: "region_not_released" };
+  // #1372: the country and the release of its own come before consent can count (Schedule 11 section 11.2).
+  if (!aiLearningCountryOpen(input.family, [input.childJurisdiction])) {
+    return { eligible: false, reason: "country_closed" };
   }
+  if (!aiLearningCollectionReleased()) return { eligible: false, reason: "collection_not_released" };
   const now = input.now ?? new Date();
-  if (
-    isUsUnderThirteen(input.childJurisdiction, input.childBirthDate, now) ||
-    isUsUnderThirteen(input.familyRegion, input.childBirthDate, now)
-  ) {
-    return { eligible: false, reason: "us_under_13_excluded" };
-  }
+  if (tooYoungForTraining(input.childBirthDate, now)) return { eligible: false, reason: "under_13_excluded" };
   const trimmed = input.messageText.trim();
   if (trimmed.length === 0) {
     return { eligible: false, reason: "empty_message" };
@@ -104,6 +113,8 @@ export interface SyncTrainingFeedbackInput {
   familyId: string;
   verdict: "concerning" | "not_concerning";
   previewCipher: string;
+  /** Sender and group as the phone shows them (`SocialEvent.contact`). Only used to remove them from the text. */
+  contact: string;
   app: string;
   concernTypes: string[];
   modelVersion: string | null;
@@ -115,7 +126,6 @@ export interface SyncTrainingFeedbackInput {
   severity: string | null;
   childBirthDate?: Date | null;
   origin?: string | null;
-  familyRegion?: string | null;
   /** Reset `exportedBatchId` to `null` when updating an existing row (true on verdict changes, false on unchanged re-submits). */
   resetExportedBatch?: boolean;
   now?: Date;
@@ -127,7 +137,7 @@ export type SyncTrainingFeedbackOutcome =
 
 type TrainingDbClient = Pick<
   PrismaClient,
-  "parentConsentEvent" | "consentRecord" | "child" | "family" | "trainingFeedbackSample"
+  "approval2ConsentEvent" | "consentRecord" | "child" | "parent" | "family" | "trainingFeedbackSample"
 >;
 type TrainingTransactionClient = TrainingDbClient & Pick<Prisma.TransactionClient, "$queryRaw">;
 
@@ -141,8 +151,8 @@ export async function lockTrainingParent(parentId: string, client: TrainingTrans
 /**
  * Sync a parent's current vote with `TrainingFeedbackSample`.
  *
- * Safe to invoke on every vote write: if the parent has not granted `ai_improvement`, if child
- * consent is inactive, or if the child is US under-13, no sample is stored (and any stale sample
+ * Safe to invoke on every vote write: if the parent's Approval 2 doesn't cover it, if child
+ * consent is inactive, or if the child is under 13, no sample is stored (and any stale sample
  * for `(socialEventId, parentId)` is removed).
  */
 export async function syncTrainingFeedbackSample(
@@ -150,15 +160,14 @@ export async function syncTrainingFeedbackSample(
   client: TrainingDbClient = prisma,
 ): Promise<SyncTrainingFeedbackOutcome> {
   const now = input.now ?? new Date();
-  const consents = await readCurrentConsents(input.parentId, client);
-  const aiConsent = consents[TRAINING_CONSENT_PURPOSE];
-  if (!aiConsent?.granted) {
+  const family = await readFamilySignals(input.familyId, client);
+  const approval = await trainingApproval(input.parentId, input.childId, family?.region, client);
+  if (!approval) {
     await deleteTrainingFeedbackForVote(input.socialEventId, input.parentId, client);
     return { stored: false, reason: "ai_consent_not_granted" };
   }
 
   let childBirthDate = input.childBirthDate;
-  let familyRegion = input.familyRegion;
   if (childBirthDate === undefined) {
     const child = await client.child.findUnique?.({
       where: { id: input.childId },
@@ -166,31 +175,26 @@ export async function syncTrainingFeedbackSample(
     });
     childBirthDate = child?.birthDate ?? null;
   }
-  if (familyRegion === undefined) {
-    const family = await client.family.findUnique?.({
-      where: { id: input.familyId },
-      select: { region: true },
-    });
-    familyRegion = family?.region ?? null;
-  }
 
   const activeConsent = await checkActiveConsent(
     input.childId,
-    familyRegion ?? undefined,
+    family?.region ?? undefined,
     client as unknown as Pick<PrismaClient, "consentRecord">,
   );
-  const plainText = safeDecrypt(input.previewCipher);
-  const decision = evaluateTrainingEligibility({
-    aiConsentGranted: aiConsent.granted,
-    aiConsentTextVersion: aiConsent.textVersion,
+  const names = [input.contact, ...(await readFamilyNames(input.familyId, client))];
+  const plainText = removeNames(redactDirectIdentifiers(safeDecrypt(input.previewCipher)), names);
+  const decide = (aiConsentTextVersion: string, place: MarketSignals | null) => evaluateTrainingEligibility({
+    aiConsentGranted: true,
+    aiConsentTextVersion,
     childConsentActive: activeConsent.active,
     childJurisdiction: activeConsent.jurisdiction ?? activeConsent.consent?.jurisdiction ?? null,
-    familyRegion: familyRegion ?? null,
+    family: place,
     childBirthDate: childBirthDate ?? null,
     messageText: plainText,
     origin: input.origin,
     now,
   });
+  const decision = decide(approval.noticeVersion, family);
 
   if (!decision.eligible) {
     await deleteTrainingFeedbackForVote(input.socialEventId, input.parentId, client);
@@ -262,29 +266,20 @@ export async function syncTrainingFeedbackSample(
     if (!(await lockTrainingParent(input.parentId, tx))) {
       return { stored: false, reason: "ai_consent_not_granted" };
     }
-    const current = await readCurrentConsents(input.parentId, tx);
-    const latestAi = current[TRAINING_CONSENT_PURPOSE];
-    if (!latestAi?.granted) {
+    // The time zone could have changed since the first look. The lock makes a move wait for this row, so it deletes it too.
+    await tx.$queryRaw`SELECT "id" FROM "Family" WHERE "id" = ${input.familyId} FOR SHARE`;
+    const currentFamily = await readFamilySignals(input.familyId, tx);
+    const latest = await trainingApproval(input.parentId, input.childId, currentFamily?.region, tx);
+    if (!latest) {
       await deleteTrainingFeedbackForVote(input.socialEventId, input.parentId, tx);
       return { stored: false, reason: "ai_consent_not_granted" };
     }
-    if (latestAi.textVersion !== consentTextVersion) {
-      const currentDecision = evaluateTrainingEligibility({
-        aiConsentGranted: true,
-        aiConsentTextVersion: latestAi.textVersion,
-        childConsentActive: activeConsent.active,
-        childJurisdiction: activeConsent.jurisdiction ?? activeConsent.consent?.jurisdiction ?? null,
-        familyRegion: familyRegion ?? null,
-        childBirthDate: childBirthDate ?? null,
-        messageText: plainText,
-        now,
-      });
-      if (!currentDecision.eligible) {
-        await deleteTrainingFeedbackForVote(input.socialEventId, input.parentId, tx);
-        return { stored: false, reason: currentDecision.reason };
-      }
-      consentTextVersion = currentDecision.consentTextVersion;
+    const currentDecision = decide(latest.noticeVersion, currentFamily);
+    if (!currentDecision.eligible) {
+      await deleteTrainingFeedbackForVote(input.socialEventId, input.parentId, tx);
+      return { stored: false, reason: currentDecision.reason };
     }
+    consentTextVersion = currentDecision.consentTextVersion;
     const row = await persistSample(tx);
     return { stored: true, id: row?.id ?? id };
   };
@@ -308,7 +303,7 @@ export async function deleteTrainingFeedbackForVote(
   return res?.count ?? 0;
 }
 
-/** Purge all stored training samples for a parent when they withdraw `ai_improvement` consent. */
+/** Purge all stored training samples for a parent when they say no to AI model learning. */
 export async function purgeTrainingFeedbackForParent(
   parentId: string,
   client: Pick<PrismaClient, "trainingFeedbackSample"> = prisma,
@@ -317,6 +312,37 @@ export async function purgeTrainingFeedbackForParent(
     where: { parentId },
   });
   return res?.count ?? 0;
+}
+
+/**
+ * A family whose place has changed: when its country is closed for AI learning, every stored sample goes. The box goes by
+ * itself, because it is only offered where the country is open. Call it after the new place is saved, in the same transaction.
+ */
+export async function purgeTrainingFeedbackOutsideMarkets(
+  familyId: string,
+  family: MarketSignals | null,
+  client: Pick<PrismaClient, "trainingFeedbackSample"> = prisma,
+): Promise<number> {
+  if (aiLearningCountryOpen(family)) return 0;
+  const res = await client.trainingFeedbackSample.deleteMany?.({ where: { familyId } });
+  return res?.count ?? 0;
+}
+
+/** Everybody OSRA knows by name in this family: the parents, the child and its brothers and sisters. */
+async function readFamilyNames(familyId: string, client: Pick<PrismaClient, "child" | "parent">): Promise<string[]> {
+  const [children, parents] = await Promise.all([
+    client.child.findMany({ where: { familyId }, select: { displayName: true } }),
+    client.parent.findMany({ where: { familyId }, select: { displayName: true } }),
+  ]);
+  return [...children, ...parents].map((person) => person.displayName);
+}
+
+/** What the country check needs to know of a family, or null when there is no such family. */
+async function readFamilySignals(familyId: string, client: Pick<PrismaClient, "family">): Promise<MarketSignals | null> {
+  return await client.family.findUnique?.({
+    where: { id: familyId },
+    select: { region: true, timezone: true, timezoneSource: true },
+  }) ?? null;
 }
 
 export interface TrainingFeedbackRecord {
@@ -429,25 +455,4 @@ function safeDecrypt(cipher: string | null | undefined): string {
   } catch {
     return "";
   }
-}
-
-async function readCurrentConsents(
-  parentId: string,
-  client: Pick<PrismaClient, "parentConsentEvent">,
-): Promise<Record<string, { granted: boolean; at: Date; textVersion: string }>> {
-  if (client === prisma) {
-    return (await currentConsents(parentId)) ?? {};
-  }
-  const rows =
-    (await client.parentConsentEvent.findMany?.({
-      where: { parentId },
-      orderBy: { createdAt: "desc" },
-      select: { purpose: true, action: true, textVersion: true, createdAt: true },
-    })) ?? [];
-  const out: Record<string, { granted: boolean; at: Date; textVersion: string }> = {};
-  for (const row of rows) {
-    if (out[row.purpose]) continue;
-    out[row.purpose] = { granted: row.action === "granted", at: row.createdAt, textVersion: row.textVersion };
-  }
-  return out;
 }

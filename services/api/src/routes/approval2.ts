@@ -12,6 +12,7 @@ import {
   recordApproval2Choice,
 } from "../lib/approval2Consent.js";
 import { consentCopyFor } from "../lib/consentCopy.js";
+import { aiLearningCollectionReleased } from "../lib/marketGate.js";
 import { AI_IMPROVEMENT_PURPOSE, currentConsents } from "../lib/parentConsent.js";
 import { TRAINING_INTAKE_PATH_AVAILABLE } from "../lib/trainingIntakeGate.js";
 
@@ -62,11 +63,16 @@ export async function approval2Routes(app: FastifyInstance) {
     reply.header("cache-control", "no-store");
     const copy = approval2CopyFor(parsed.data.locale);
     const current = await currentApproval2State(user.sub, childId);
-    const family = await prisma.family.findUnique({ where: { id: user.familyId }, select: { region: true } });
+    const parent = await prisma.parent.findUnique({
+      where: { id: user.sub },
+      select: { role: true, family: { select: { region: true, timezone: true, timezoneSource: true } } },
+    });
     const earlier = (await currentConsents(user.sub))[AI_IMPROVEMENT_PURPOSE];
     return {
       // False: the app shows no way to say yes. A parent with an active yes can still withdraw it.
-      offered: approval2Offered(family?.region),
+      offered: approval2Offered(parent?.family, parent?.role),
+      // False: a yes is saved and waits, and the app says so. Nothing is stored for AI learning yet.
+      collecting: aiLearningCollectionReleased(),
       copy,
       current,
       // A yes to the retired short box. It is no yes to this text; the app shows it only to turn it off, with
@@ -81,9 +87,11 @@ export async function approval2Routes(app: FastifyInstance) {
     if (!parsed.success) return reply.code(400).send({ error: parsed.error.flatten() });
     const user = req.user as AuthedUser;
     const clientVersion = (req as unknown as { client?: { version?: string } }).client?.version ?? null;
+    const parent = await prisma.parent.findUnique({ where: { id: user.sub }, select: { role: true } });
     const result = await recordApproval2Choice({
       parentId: user.sub,
       familyId: user.familyId,
+      role: parent?.role,
       childId: parsed.data.childId ?? null,
       action: parsed.data.action,
       noticeVersion: parsed.data.noticeVersion,

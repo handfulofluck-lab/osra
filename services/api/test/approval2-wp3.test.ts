@@ -42,6 +42,7 @@ vi.mock("../src/db.js", async () => {
  */
 
 const PARENT = { sub: "parent-1", familyId: "fam-1", role: "parent" as const };
+const UAE = { region: "OTHER", timezone: "Asia/Dubai", timezoneSource: "device" };
 const NOW = new Date("2026-12-01T15:00:00.000Z");
 
 function validSnapshot(overrides: Partial<Approval2LedgerSnapshot> = {}): Approval2LedgerSnapshot {
@@ -94,14 +95,16 @@ function validDimensionInput(
 beforeEach(() => {
   resetPrismaMock();
   vi.stubEnv("CONSENT_AI_IMPROVEMENT_VISIBLE", "true");
-  prismaMock.family.findUnique.mockResolvedValue({ id: "fam-1", region: "AE" });
+  prismaMock.family.findUnique.mockResolvedValue({ id: "fam-1", ...UAE });
   prismaMock.child.findUnique.mockResolvedValue({
     id: "child-1",
     familyId: "fam-1",
     displayName: "Sam",
     family: { region: "AE" },
   });
-  prismaMock.parent.findUnique.mockResolvedValue({ id: "parent-1", familyId: "fam-1" });
+  prismaMock.parent.findUnique.mockResolvedValue({ id: "parent-1", familyId: "fam-1", role: "owner", family: UAE });
+  prismaMock.$transaction.mockImplementation(async (fn: (tx: unknown) => unknown) => fn(prismaMock));
+  prismaMock.$queryRaw.mockResolvedValue([{ id: "parent-1" }]);
   prismaMock.parentConsentEvent.findMany.mockResolvedValue([
     { purpose: "terms_privacy", action: "granted", textVersion: "signup-v1", createdAt: NOW },
   ]);
@@ -280,15 +283,16 @@ describe("Schedule 3.6 Approval 2 routes & append-only ledger", () => {
   // Mutants: drop the US rule; drop the switch; drop the region's release; let the offer decide over a withdrawal too.
   it.each([
     ["a US family, also on the test server", "US", "true", "test"],
-    ["the switch is off", "AE", "false", "test"],
-    ["production, where no region is released", "AE", "true", "production"],
+    ["the switch is off", "OTHER", "false", "test"],
+    ["production, where the screen has no release", "OTHER", "true", "production"],
     ["the region is unknown", null, "true", "test"],
   ])("isn't offered and refuses a yes: %s. Declining and withdrawing still work", async (_name, region, visible, nodeEnv) => {
     const app = await buildApp(approval2Routes, "/v1/me");
     vi.stubEnv("NODE_ENV", nodeEnv);
     vi.stubEnv("OSRA_DEPLOYMENT_SCOPE", "");
     vi.stubEnv("CONSENT_AI_IMPROVEMENT_VISIBLE", visible);
-    prismaMock.family.findUnique.mockResolvedValue({ id: "fam-1", region });
+    prismaMock.family.findUnique.mockResolvedValue({ id: "fam-1", ...UAE, region });
+    prismaMock.parent.findUnique.mockResolvedValue({ id: "parent-1", familyId: "fam-1", role: "owner", family: { ...UAE, region } });
     prismaMock.$transaction.mockImplementation(async (fn: (tx: unknown) => unknown) => fn(prismaMock));
     prismaMock.$queryRaw.mockResolvedValue([{ id: "parent-1" }]);
     const headers = { authorization: `Bearer ${app.jwt.sign(PARENT)}` };

@@ -10,3 +10,13 @@ export const approval2Row = {
   trainingCategories: [...APPROVAL2_TRAINING_CATEGORIES], purposes: [...APPROVAL2_PURPOSES], awsRegion: APPROVAL2_AWS_REGION,
   region: "EU", verificationStatus: "not_required", expiresAt: null, intakeStoppedAt: null,
 };
+
+/**
+ * A mock of the ledger's `findFirst`: every parent has one yes for the account, from a family in region OTHER. `change`
+ * alters it for one parent, or answers null for a parent without a row.
+ */
+export const approvalsBy = (change: (parentId: string) => object | null = () => ({})) =>
+  async ({ where }: { where: { parentId: string; childId: string | null } }) => {
+    const changed = where.childId === null ? change(where.parentId) : null;
+    return changed && { ...approval2Row, parentId: where.parentId, region: "OTHER", ...changed };
+  };

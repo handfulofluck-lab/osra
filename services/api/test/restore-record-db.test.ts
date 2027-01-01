@@ -1176,19 +1176,20 @@ describeDatabase("after a restore from a backup", () => {
 
     const choose = async (f: Made, action: "consent" | "decline" | "withdraw", childId: string | null = null) => {
       const answer = await recordApproval2Choice({
-        parentId: f.parent.id, familyId: f.familyId, childId, action, noticeVersion: APPROVAL2_NOTICE_VERSION, checkboxChecked: true, surface: "settings_privacy_ai_learning",
+        parentId: f.parent.id, familyId: f.familyId, role: "owner", childId, action, noticeVersion: APPROVAL2_NOTICE_VERSION, checkboxChecked: true, surface: "settings_privacy_ai_learning",
       });
       if (!answer.ok) throw new Error(answer.reason);
     };
     const withTerms = async () => {
       const f = await family();
+      await prisma.family.update({ where: { id: f.familyId }, data: { region: "OTHER", timezone: "Asia/Dubai", timezoneSource: "device" } });
       await prisma.parentConsentEvent.create({
         data: { parentId: f.parent.id, purpose: "terms_privacy", action: "granted", textVersion: "1", locale: "en", textHash: "0".repeat(64), surface: "test" },
       });
       return f;
     };
     const counts = (f: Made, childId = f.child.id) =>
-      mayCountVotes({ parentId: f.parent.id, childId, region: "AE", childInParentsFamily: true, childConsentActive: true });
+      mayCountVotes({ parentId: f.parent.id, childId, region: "OTHER", childInParentsFamily: true, childConsentActive: true });
     const sample = async ({ parent, child, familyId }: Made) => {
       const event = await prisma.socialEvent.create({ data: { childId: child.id, app: "made.up" } });
       await prisma.trainingFeedbackSample.create({
