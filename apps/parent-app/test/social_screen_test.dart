@@ -675,6 +675,47 @@ void main() {
     });
 
     testWidgets(
+        '#1136 a newer concern below the reading place does not pull the parent down',
+        (tester) async {
+      // Mutant: anchoring the first partially visible concern compensates for the
+      // insertion even though the parent is still reading the sections above it.
+      final concerns = [
+        for (var i = 0; i < 18; i++)
+          concernJson(id: 'se-$i', contact: 'Sender $i'),
+      ];
+      final api = FakeApiClient(socialRoutes(concerns: concerns));
+      await pumpScreen(tester, const SocialScreen(childId: 'child-1'), api);
+      await flushFakeHttp(tester);
+      final firstConcern = find.byKey(const ValueKey('se-0'));
+      await reveal(tester, firstConcern);
+
+      final listRect = tester.getRect(
+        find.byKey(const ValueKey('socialSectionsList')),
+      );
+      final firstRect = tester.getRect(firstConcern);
+      final scrollPosition =
+          tester.state<ScrollableState>(socialScrollable()).position;
+      scrollPosition.jumpTo(
+        scrollPosition.pixels + firstRect.top - (listRect.bottom - 32),
+      );
+      await tester.pump();
+      expect(tester.getTopLeft(firstConcern).dy, lessThan(listRect.bottom));
+      expect(tester.getTopLeft(firstConcern).dy, greaterThan(listRect.top));
+      final pixelsBefore = scrollPosition.pixels;
+
+      concerns.insert(0, concernJson(id: 'se-new', contact: 'New sender'));
+      ProviderScope.containerOf(
+        tester.element(find.byType(SocialScreen)),
+      ).invalidate(socialEventsProvider('child-1'));
+      await flushFakeHttp(tester);
+      await tester.pumpAndSettle();
+
+      expect(find.text('New sender'), findsOneWidget);
+      expect(scrollPosition.pixels, pixelsBefore);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets(
         'renders severity-colored cards with concern chips and an expandable preview',
         (tester) async {
       final api = FakeApiClient(socialRoutes(concerns: [concernJson()]));

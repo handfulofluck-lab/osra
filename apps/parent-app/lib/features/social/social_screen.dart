@@ -132,11 +132,6 @@ class _SocialSectionsViewState extends ConsumerState<SocialSectionsView> {
         anchorKey = key;
         anchorRevealOffset = revealOffset;
       } else {
-        if (anchorKey == null &&
-            revealOffset < position.pixels + position.viewportDimension) {
-          anchorKey = key;
-          anchorRevealOffset = revealOffset;
-        }
         break;
       }
     }
