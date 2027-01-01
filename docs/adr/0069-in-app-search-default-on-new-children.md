@@ -23,3 +23,7 @@
 - Newly created child profiles get reviewed-list in-app search protection out of the box without silent opt-in for existing families.
 - Two distinct row-builder helpers (`newChildRuleSetRow` vs `defaultRuleSetRow`) must remain separate so future callers for existing profiles never accidentally opt legacy children in.
 - The Play data-safety draft (`docs/store/play/data-safety.md`) reflects the new-child default while preserving the separately approved live Play disclosure and `#939` R6 release hold.
+
+## Clarification (2026-12-24)
+
+Decision 2 above names the child rule-read path as `GET /v1/agent/rules`. The actual route served by the API and called by the child agent is **`GET /v1/rules/:childId`** (`services/api/src/server.ts:177`, `services/api/src/routes/rules.ts:350`, `apps/child-android/app/src/main/java/com/familyshield/agent/network/ApiService.kt:32`). No product behavior or decision clause changes; recorded here per `AGENTS.md` §8 following `#1882` verification (`#1882#8040269731`, `#1882#8040344365`).
