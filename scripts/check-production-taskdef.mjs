@@ -201,8 +201,9 @@ const OPTIONAL = {
   PRIVACY_BACKUP_RETENTION_DAYS: (v) => (Number.isInteger(Number(v)) && Number(v) >= 1 && Number(v) <= 14 ? null : "backups expire after 14 days at most (privacy policy section 11); 1 to 14"),
   ROLLUP_RETENTION_DAYS: (v) => (Number.isInteger(Number(v)) && Number(v) >= 90 && Number(v) <= 365 ? null : 'daily totals are kept 365 days at most (privacy policy); 90 to 365'),
   // #1305 item 8 / ADR-0050: monthly consented real-user feedback training batch.
-  // Scheduler is default OFF when TRAINING_BATCH_ENABLED is absent; production enforces >= 2,000 eligible votes.
-  TRAINING_BATCH_ENABLED: (v) => (v === 'true' || v === 'false' ? null : 'must be "true" or "false" (#1305 item 8 / ADR-0050; omit to keep scheduler off)'),
+  // The live server never runs the export: AI learning is open in no region. Turning it on means changing this line in
+  // its own reviewed change. The limits below stay for that day.
+  TRAINING_BATCH_ENABLED: (v) => (v === 'false' ? null : 'must be "false" or left out: the training export stays off in production (#1305 item 8 / ADR-0050)'),
   TRAINING_BATCH_MIN_VOTES: (v) => (/^\d+$/.test(v) && Number(v) >= 2000 ? null : 'production training batches require at least 2,000 eligible votes (#1305 item 8 / ADR-0050)'),
   TRAINING_BATCH_DAY_OF_MONTH: (v) => (/^\d+$/.test(v) && Number(v) >= 1 && Number(v) <= 28 ? null : 'monthly training batch day of month (UTC) must be a whole number 1 to 28 (#1305 item 8 / ADR-0050)'),
   TRAINING_BATCH_HOUR_UTC: (v) => (/^\d+$/.test(v) && Number(v) >= 0 && Number(v) <= 23 ? null : 'monthly training batch hour (UTC) must be a whole number 0 to 23 (#1305 item 8 / ADR-0050)'),
@@ -790,7 +791,8 @@ function selftest() {
     ['seen-lines switch forbidden in production, even as false', (t) => setEnv(t, 'SUMMARY_SKIPS_SEEN_LINES_ENABLED', 'false'), 'SUMMARY_SKIPS_SEEN_LINES_ENABLED: not allowed'],
     ['first-push budget out of range', (t) => setEnv(t, 'SOCIAL_ALERT_FIRST_PUSHES', '50'), 'SOCIAL_ALERT_FIRST_PUSHES: first pushes per child and app'],
     ['summary cadence out of range', (t) => setEnv(t, 'SOCIAL_ALERT_SUMMARY_MINUTES', '0'), 'SOCIAL_ALERT_SUMMARY_MINUTES: grouped summary every'],
-    ['training batch switch not boolean string', (t) => setEnv(t, 'TRAINING_BATCH_ENABLED', '1'), 'TRAINING_BATCH_ENABLED: must be "true" or "false"'],
+    ['training batch switched on', (t) => setEnv(t, 'TRAINING_BATCH_ENABLED', 'true'), 'TRAINING_BATCH_ENABLED: must be "false" or left out'],
+    ['training batch switch not boolean string', (t) => setEnv(t, 'TRAINING_BATCH_ENABLED', '1'), 'TRAINING_BATCH_ENABLED: must be "false" or left out'],
     ['training batch threshold below 2,000 floor', (t) => setEnv(t, 'TRAINING_BATCH_MIN_VOTES', '1999'), 'TRAINING_BATCH_MIN_VOTES: production training batches require at least 2,000'],
     ['training batch day of month out of range', (t) => setEnv(t, 'TRAINING_BATCH_DAY_OF_MONTH', '29'), 'TRAINING_BATCH_DAY_OF_MONTH: monthly training batch day of month'],
     ['training batch hour out of range', (t) => setEnv(t, 'TRAINING_BATCH_HOUR_UTC', '24'), 'TRAINING_BATCH_HOUR_UTC: monthly training batch hour'],
@@ -854,6 +856,13 @@ function selftest() {
       `${name}: absent, "0" and "1" are accepted`,
     );
   }
+
+  const trainingOff = goodTask();
+  setEnv(trainingOff, 'TRAINING_BATCH_ENABLED', 'false');
+  const trainingAbsent = goodTask();
+  dropEnv(trainingAbsent, 'TRAINING_BATCH_ENABLED');
+  say(checkTaskDefinition(trainingOff).findings.length === 0, 'TRAINING_BATCH_ENABLED "false" is accepted');
+  say(checkTaskDefinition(trainingAbsent).findings.length === 0, 'TRAINING_BATCH_ENABLED left out is accepted');
 
   const behindSender = goodTask();
   setEnv(behindSender, 'OSRA_PUSH_SENDER_URL', 'http://exit.osra-production.internal:3128');
@@ -926,7 +935,7 @@ function selftest() {
     say(findings.length === 1 && findings[0].startsWith(expected), `AI service: ${name}`);
   }
 
-  console.log(failed === 0 ? `selftest: ${cases.length + 16 + AI_ENGINE_CASES.length} checks pass` : `selftest: ${failed} check(s) FAILED`);
+  console.log(failed === 0 ? `selftest: ${cases.length + 18 + AI_ENGINE_CASES.length} checks pass` : `selftest: ${failed} check(s) FAILED`);
   process.exit(failed === 0 ? 0 : 1);
 }
 
