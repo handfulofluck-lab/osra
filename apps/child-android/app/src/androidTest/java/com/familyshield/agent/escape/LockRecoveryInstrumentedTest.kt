@@ -58,7 +58,7 @@ class LockRecoveryInstrumentedTest {
         server = LocalRulesServer()
         entry = EntryPointAccessors.fromApplication(app, WorkerEntryPoint::class.java)
         runBlocking {
-            assertTrue(entry.agentSettings().savePairing(server.baseUrl, "test-jwt-recovery", DEVICE_ID, CHILD_ID))
+            assertTrue(entry.agentSettings().savePairing(server.baseUrl, "test-jwt-recovery", DEVICE_ID, CHILD_ID, "test-hmac"))
         }
         SetupCompletionStore.markCompleted(app, DEVICE_ID)
         server.rulesJsonBody = """{"id":"rules-recovery","rulesVersion":1,"childId":"$CHILD_ID",""" +

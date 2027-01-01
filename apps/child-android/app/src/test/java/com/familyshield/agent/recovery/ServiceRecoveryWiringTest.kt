@@ -115,7 +115,7 @@ class ServiceRecoveryWiringTest {
     fun `every button that opens SOS says so before the screen starts`() {
         // Mutant: without it Lock can come up between the tap and the start of the SOS screen.
         val path = "app/src/main/java/com/familyshield/agent/"
-        for (file in listOf("commands/LockActivity.kt", "enforcement/BlockActivity.kt", "setup/PairingActivity.kt", "sos/SosTileService.kt")) {
+        for (file in listOf("commands/LockActivity.kt", "enforcement/BlockActivity.kt", "location/LocationOffBlockActivity.kt", "setup/PairingActivity.kt", "sos/SosTileService.kt")) {
             val opener = sourceFile(path + file)
             val noted = opener.indexOf("SosActivity.noteOpening()")
             assertTrue(file, noted >= 0 && noted < opener.indexOf("SosActivity::class.java", noted))

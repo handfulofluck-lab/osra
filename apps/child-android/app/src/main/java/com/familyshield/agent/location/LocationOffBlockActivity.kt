@@ -224,6 +224,7 @@ class LocationOffBlockActivity : ComponentActivity() {
     }
 
     private fun openSos() {
+        SosActivity.noteOpening()
         runCatching {
             startActivity(Intent(this, SosActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
         }
