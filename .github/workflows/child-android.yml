@@ -380,7 +380,7 @@ jobs:
       # this second file. It comes after the tests, the checks and the uploads above, so those never see the switch.
       # The app still has no built-in server, and a server that isn't the test server refuses these messages.
       - name: Full test app with the messages around a flagged one
-        if: github.event_name == 'pull_request' && endsWith(github.head_ref, '-context-on')
+        if: github.event_name == 'pull_request' && endsWith(github.head_ref, '-context-on') || github.event_name == 'workflow_dispatch' && endsWith(github.ref_name, '-context-on')
         env:
           OSRA_SOCIAL_MESSAGE_CONTEXT: "true"
           OSRA_VERSION_CODE: ${{ github.run_number }}
@@ -393,7 +393,7 @@ jobs:
           cp app/build/outputs/apk/full/debug/app-full-debug.apk "$OUT"
           sha256sum "$OUT" | tee "$OUT.sha256"
       - uses: actions/upload-artifact@v4
-        if: github.event_name == 'pull_request' && endsWith(github.head_ref, '-context-on')
+        if: github.event_name == 'pull_request' && endsWith(github.head_ref, '-context-on') || github.event_name == 'workflow_dispatch' && endsWith(github.ref_name, '-context-on')
         with:
           name: child-android-full-context-on
           path: ${{ runner.temp }}/context-on/
