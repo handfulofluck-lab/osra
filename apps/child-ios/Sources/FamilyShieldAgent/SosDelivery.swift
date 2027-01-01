@@ -141,6 +141,8 @@ public struct SosRecord: Codable, Equatable {
     let tapClock: SosClock?
     /// Tries that ended without an answer that settles it.
     public var attempts: Int
+    /// One of them failed while the phone had a connection, or while it didn't know. Missing before the first one.
+    var failedOnline: Bool?
 
     /// `pressedAt` is the child's tap. `now` is when the record is made, which is much later after a freeze; only the
     /// age of the position is counted from it.
@@ -173,6 +175,7 @@ public struct SosRecord: Codable, Equatable {
 public enum SosPendingStore {
     static let key = "sos.pending"
     private static let failedKey = "sos.failedAt"
+    private static let failedOfflineKey = "sos.failedOffline"
     private static var defaults: UserDefaults? { UserDefaults(suiteName: AgentIdentityStore.suiteName) }
 
     public static func load() -> [SosRecord] {
@@ -199,7 +202,16 @@ public enum SosPendingStore {
     /// the screen must still say that nobody was told. Only the time: the position goes with the SOS.
     static var failedAt: Date? {
         get { defaults?.object(forKey: failedKey) as? Date }
-        set { defaults?.set(newValue, forKey: failedKey) }
+        set {
+            defaults?.set(newValue, forKey: failedKey)
+            if newValue == nil { defaults?.removeObject(forKey: failedOfflineKey) }
+        }
+    }
+
+    /// Why it failed: no internet for a day. False for everything else, also when the reason is not known.
+    static var failedOffline: Bool {
+        get { defaults?.bool(forKey: failedOfflineKey) ?? false }
+        set { defaults?.set(newValue, forKey: failedOfflineKey) }
     }
 
     private static func remove() { defaults?.removeObject(forKey: key) }

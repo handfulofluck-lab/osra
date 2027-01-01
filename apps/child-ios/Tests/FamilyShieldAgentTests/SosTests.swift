@@ -18,7 +18,9 @@ final class SosTests: XCTestCase {
     /// Runs while a try is on its way to the server.
     private var duringSend: (() -> Void)?
     private var backgroundTime = 0
-    private var reconnect: (@MainActor () -> Void)?
+    private var setConnection: (@MainActor (Bool) -> Void)?
+    /// What iOS says about the connection when it is asked; nil when it has not said it yet.
+    private var connected: Bool? = true
     /// How far the clock moves during each second of the countdown.
     private var countdownStep: TimeInterval = 1
     /// Retries wait until the test lets them go, unless this is set.
@@ -65,7 +67,10 @@ final class SosTests: XCTestCase {
         environment.cachedFix = { self.cached }
         environment.freshFix = { self.fresh }
         environment.uploadFix = { self.uploaded.append($0) }
-        environment.watchConnection = { self.reconnect = $0 }
+        environment.watchConnection = {
+            self.setConnection = $0
+            if let connected = self.connected { $0(connected) }
+        }
         environment.beginBackground = {
             self.backgroundTime += 1
             return { self.backgroundTime -= 1 }
@@ -86,6 +91,11 @@ final class SosTests: XCTestCase {
         }
         await Task.yield()
         try Task.checkCancellation()
+    }
+
+    private func connection(_ connected: Bool) {
+        self.connected = connected
+        setConnection?(connected)
     }
 
     private func answer(_ record: SosRecord) -> SosDeliveryPolicy.Outcome {
@@ -332,11 +342,11 @@ final class SosTests: XCTestCase {
         await wait("queued") { sos.phase == .queued }
         XCTAssertEqual(titleWhileSending, L10n.tr("sos_sending_title"))
         XCTAssertEqual(SosText.title(sos.phase), L10n.tr("sos_queued_title"))
-        XCTAssertNil(SosText.detail(sos.phase))
         XCTAssertEqual(SosPendingStore.load().count, 1)
         XCTAssertEqual(scheduled.count, 1, "iOS has it too, for when the app is suspended")
-        await wait("watching the connection") { self.reconnect != nil }
-        reconnect?()
+        connection(false)
+        XCTAssertEqual(sent.count, 1)
+        connection(true)
         await wait("delivered") { sos.phase == .delivered }
         XCTAssertEqual(SosText.title(sos.phase), L10n.tr("sos_sent_title"))
         XCTAssertEqual(SosText.detail(sos.phase), L10n.tr("sos_sent_body"))
@@ -368,16 +378,83 @@ final class SosTests: XCTestCase {
         XCTAssertLessThan(sent.count, 400)
     }
 
-    func testARefusalIsShownAtOnceAndTryAgainSendsTheSameSos() async {
+    /// The words tell the child to press SOS again, so that is the button, and it is a new SOS.
+    func testARefusalIsShownAtOnceAndSosAgainIsANewOne() async {
         answers = [.refused, .delivered]
         let sos = makeController()
         sos.start()
         await wait("failed") { sos.phase == .failed }
         XCTAssertTrue(scheduled.isEmpty)
-        sos.retry()
+        XCTAssertFalse(sos.isOffline)
+        sos.start()
         await wait("delivered") { sos.phase == .delivered }
         XCTAssertEqual(sent.count, 2)
-        XCTAssertEqual(sent[0].dedupeKey, sent[1].dedupeKey)
+        XCTAssertNotEqual(sent[0].dedupeKey, sent[1].dedupeKey)
+    }
+
+    // MARK: - Why it is not sent
+
+    /// Mutant: always one text -> a child without internet reads that OSRA can't be reached, or the other way round.
+    func testTheWaitingTextFollowsTheConnection() async {
+        answers = [.retry]
+        connected = nil
+        let sos = makeController()
+        sos.start()
+        await wait("queued") { sos.phase == .queued }
+        XCTAssertFalse(sos.isOffline, "never \"no internet\" before iOS has said it")
+        connection(false)
+        XCTAssertTrue(sos.isOffline)
+        connection(true)
+        XCTAssertFalse(sos.isOffline)
+    }
+
+    private func failAfterADay(_ during: () -> Void = {}) async -> SosController {
+        answers = [.retry]
+        let sos = makeController()
+        sos.start()
+        await wait("queued") { sos.phase == .queued }
+        during()
+        now += SosDeliveryPolicy.giveUpAfter
+        sos.resume()
+        await wait("failed") { sos.phase == .failed }
+        let relaunched = makeController()
+        relaunched.resume()
+        XCTAssertEqual(relaunched.phase, .failed)
+        XCTAssertEqual(relaunched.isOffline, sos.isOffline, "the reason is kept")
+        return sos
+    }
+
+    /// Mutant: say it for every SOS that is a day old -> "no internet" on a phone whose app was swiped away or that
+    /// had a connection all day.
+    func testOnlyADayWithoutInternetSaysSo() async {
+        connected = false
+        let offline = await failAfterADay()
+        XCTAssertTrue(offline.isOffline)
+        offline.start()
+        XCTAssertFalse(SosPendingStore.failedOffline, "a new press forgets the old reason")
+        offline.cancel()
+
+        for (first, last) in [(true, true), (true, false), (nil, false)] as [(Bool?, Bool)] {
+            connected = first
+            let sos = await failAfterADay { self.connection(last) }
+            XCTAssertFalse(sos.isOffline, "\(String(describing: first)), then \(last)")
+            sos.start()
+            sos.cancel()
+        }
+    }
+
+    /// The connection is back, but OSRA Kids did not run meanwhile. Mutant: look only at the tries -> "no internet" on
+    /// a phone that is online.
+    func testAReturnOfTheConnectionAfterADayIsNotCalledOffline() async {
+        connected = false
+        answers = [.retry]
+        let sos = makeController()
+        sos.start()
+        await wait("queued") { sos.phase == .queued }
+        now += SosDeliveryPolicy.giveUpAfter
+        connection(true)
+        await wait("failed") { sos.phase == .failed }
+        XCTAssertFalse(sos.isOffline)
     }
 
     /// Mutant: drop the identity check in `attempt` -> the old family's SOS goes out under the new pairing.
@@ -390,8 +467,7 @@ final class SosTests: XCTestCase {
         sos.resume()
         await wait("dropped") { sos.phase == .failed }
         XCTAssertEqual(sent.count, 1)
-        sos.retry()
-        XCTAssertEqual(sos.phase, .failed)
+        XCTAssertFalse(sos.isOffline)
     }
 
     func testUnpairingAndANewPairingDeleteAWaitingSos() {
@@ -574,7 +650,7 @@ final class SosTests: XCTestCase {
         XCTAssertEqual(again.phase, .failed)
         XCTAssertEqual(again.homePhase, .failed)
         answers = [.delivered]
-        again.retry()
+        again.start()
         await wait("sent") { again.phase == .delivered }
         let last = makeController()
         last.resume()
@@ -670,7 +746,8 @@ final class SosTests: XCTestCase {
         now += 600 + 2 * SosDeliveryPolicy.giveUpAfter
         dateMoved = 2 * SosDeliveryPolicy.giveUpAfter
         answers = [.delivered]
-        reconnect?()
+        connection(false)
+        connection(true)
         await wait("delivered") { sos.phase == .delivered }
         XCTAssertEqual(Set(sent.map(\.dedupeKey)).count, 1)
     }
@@ -741,6 +818,12 @@ final class SosTests: XCTestCase {
         XCTAssertEqual(SosText.home(.queued), L10n.tr("sos_queued_title"))
         XCTAssertNil(SosText.home(.idle))
         XCTAssertNotEqual(SosText.title(.queued), SosText.title(.delivered))
+        for offline in [false, true] {
+            let waiting = SosText.detail(.queued, offline: offline)
+            XCTAssertEqual(waiting, L10n.tr(offline ? "sos_no_internet_body" : "sos_no_answer_body") + " " + L10n.tr("sos_keep_app"))
+            XCTAssertEqual(SosText.detail(.failed, offline: offline), L10n.tr(offline ? "sos_expired_body" : "sos_failed_body"))
+        }
+        XCTAssertEqual(L10n.tr("sos_keep_app", language: "en"), "Don't swipe OSRA Kids away.")
 
         // After an SOS no language tells a child to stay where they are: that place can be the danger.
         let sentTitles = [

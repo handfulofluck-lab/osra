@@ -298,10 +298,11 @@ jobs:
           # The parent PIN: four cases for the wait after wrong tries (#2081), fifteen for a locked phone (#2024) (664 -> 683).
           # #1811 follow-up (#1892#7696226355) adds three Lock/Pause command-order, lift-order, fresh-Lock, and failure-readback cases (683 -> 686).
           # #2248 adds thirty-eight cases for the phone that locks itself again after the parent PIN (686 -> 724).
+          # #2030 adds three for why an SOS is not sent (724 -> 727).
           # The exact count catches a suite that silently stops being discovered.
-          if len(tests) != 724:
-              print(f"macOS test count changed: expected 724, discovered {len(tests)}", file=sys.stderr)
-          if missing or len(tests) != 724:
+          if len(tests) != 727:
+              print(f"macOS test count changed: expected 727, discovered {len(tests)}", file=sys.stderr)
+          if missing or len(tests) != 727:
               print("Discovered macOS test identifiers:", *sorted(tests), sep="\n", file=sys.stderr)
               sys.exit(1)
           print(f"macOS portable tests discovered: {len(tests)}; pairing, signer, rules, strings and #882 wording present")
@@ -842,7 +843,7 @@ jobs:
                 -only-testing:OSRAAgentHostedTests/AlwaysOpenScreenshotsTests
           done
           test "$(find "$RUNNER_TEMP/ring-screenshots" -name 'ring-*.png' | wc -l)" -eq 8
-          test "$(find "$RUNNER_TEMP/ring-screenshots" -name 'sos-*.png' | wc -l)" -eq 30
+          test "$(find "$RUNNER_TEMP/ring-screenshots" -name 'sos-*.png' | wc -l)" -eq 46
           test "$(find "$RUNNER_TEMP/ring-screenshots" -name 'pin-*.png' | wc -l)" -eq 42
           test "$(find "$RUNNER_TEMP/ring-screenshots" -name 'help-*.png' | wc -l)" -eq 92
           test "$(find "$RUNNER_TEMP/ring-screenshots" -name 'kids-*.png' | wc -l)" -eq 26

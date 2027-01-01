@@ -89,7 +89,7 @@ final class A11yIDTests: XCTestCase {
                      "statusSyncFailed", "statusScreenTime", "statusScreenTimeButton", "statusLocation",
                      "statusLocationButton", "statusParentSettings", "statusGroups", "statusRepair", "statusTechnicalDetails",
                      "pinSetReason", "pinNew", "pinRepeat", "pinSetError", "pinSave", "pinGate", "pinGateMessage", "pinContinue", "pinUnlock", "pinClose", "pinOpenTitle", "ringView",
-                     "sosOpen", "sosHomeStatus", "sosTitle", "sosStart", "sosCancel", "sosRetry", "sosClose",
+                     "sosOpen", "sosHomeStatus", "sosTitle", "sosStart", "sosCancel", "sosClose",
                      "helpOpen", "helpMessage", "helpNext", "helpSend", "helpChange", "helpSent", "helpProblem", "helpRetry", "helpSos", "helpTakeBack", "helpTakeBackConfirm", "helpTakeBackCancel", "helpClose",
                      "groupsNewName", "groupsNewChoose", "groupsNewChosen", "groupsNewAdd", "groupsError",
                      "statusAlwaysOpen", "alwaysOpenChosen", "alwaysOpenChoose", "alwaysOpenRemove", "alwaysOpenError"]

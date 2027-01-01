@@ -156,10 +156,15 @@
 "sos_cancel" = "Cancel";
 "sos_cancelled" = "SOS cancelled.";
 "sos_sending_title" = "Sending SOS…";
-"sos_queued_title" = "Queued. Will send when online.";
+"sos_queued_title" = "Not sent yet";
+"sos_no_internet_body" = "Your phone has no internet. The alert is sent when it is back. If you are in danger, go to a safe place and ask an adult for help, or call the emergency number.";
+"sos_no_answer_body" = "OSRA can't be reached right now. Your phone keeps trying. If you are in danger, go to a safe place and ask an adult for help, or call the emergency number.";
+"sos_keep_app" = "Don't swipe OSRA Kids away.";
 "sos_sent_title" = "Alert sent";
 "sos_sent_body" = "OSRA received the alert. Keep your phone with you. If you are in danger, go to a safe place.";
-"sos_failed_title" = "SOS could not be sent.";
+"sos_failed_title" = "Alert not sent";
+"sos_failed_body" = "Your parents may not know that you need help. If you are in danger, go to a safe place and ask an adult for help, or call the emergency number.";
+"sos_expired_body" = "Your phone had no internet for too long. If you still need help, press SOS again or call the emergency number.";
 "sos_retry" = "Try again";
 "sos_close" = "Close";
 
