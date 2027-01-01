@@ -189,6 +189,9 @@
     <string name="protection_off_body">Kamu bisa mencopot OSRA Kids sekarang.</string>
     <string name="protection_off_uninstall">Copot pemasangan</string>
     <string name="protection_off_turn_on">Aktifkan lagi perlindungan</string>
+    <string name="duplicate_agent_unpaired_notice">Ada aplikasi OSRA Kids lain di ponsel ini. Cukup satu saja. Untuk tetap menggunakan aplikasi ini, selesaikan pengaturan di sini dulu. Lalu buka aplikasi lainnya, buka Pengaturan orang tua, ketuk \"Hapus perlindungan\", dan copot pemasangannya. Anda akan diminta memasukkan PIN orang tua dua kali. Jika aplikasi itu belum pernah diatur, langsung copot pemasangannya.</string>
+    <string name="duplicate_agent_parent_settings_warning">Ada aplikasi OSRA Kids lain di ponsel ini. Cukup satu saja. Untuk tetap menggunakan aplikasi ini, buka aplikasi lainnya, buka Pengaturan orang tua, ketuk \"Hapus perlindungan\", dan copot pemasangannya. Anda akan diminta memasukkan PIN orang tua dua kali. Jika aplikasi itu belum pernah diatur, langsung copot pemasangannya.</string>
+    <string name="duplicate_agent_open_other_app">Buka aplikasi lain</string>
     <string name="setup_error_server_url_required">URL server wajib diisi</string>
     <string name="setup_error_http">server mengembalikan HTTP %1$s</string>
     <string name="setup_error_no_device_id">respons pemasangan tidak memiliki ID perangkat</string>

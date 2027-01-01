@@ -200,6 +200,11 @@ export interface DeviceCapabilitiesV1 {
    * Not carried over: a report without it says nothing about it.
    */
   preciseLocation?: boolean;
+  /**
+   * ADR-0039 D1, `child-android` only: whether another OSRA Kids edition is installed on the same phone.
+   * Not carried over: a report without it (older build or read failure) says nothing about it.
+   */
+  duplicateAgent?: boolean;
   /** Windows: the interactive tray supplied this report; it is not a service attestation. */
   source?: "tray";
   /**
@@ -317,6 +322,8 @@ export interface DeviceSetup {
   alwaysOpen?: { apps: number; changedAt: string | null };
   /** #2100: absent unless the last report of an iPhone carried it. False: the phone shares only a rough location. */
   preciseLocation?: boolean;
+  /** ADR-0039 D1: absent unless the last report of an Android child phone carried it. True: a second OSRA Kids app is installed. */
+  duplicateAgent?: boolean;
   /** `windows_too_old` is the server's reading of a Windows report's `update` (#2287); the device never sends it here. */
   updateStatus?: DeviceCapabilitiesV1["updateStatus"] | "windows_too_old";
   pendingUpdate?: PendingUpdateReport;

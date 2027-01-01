@@ -254,6 +254,10 @@
     <string name="protection_off_body">You can uninstall OSRA Kids now.</string>
     <string name="protection_off_uninstall">Uninstall</string>
     <string name="protection_off_turn_on">Turn protection on again</string>
+    <!-- ADR-0039 D1: two OSRA Kids apps installed on the same Android phone. -->
+    <string name="duplicate_agent_unpaired_notice">Another OSRA Kids app is on this phone. You need only one. To keep this one, finish setup here first. Then open the other app, go to Parent settings, tap \"Remove protection\" and uninstall it. You\'ll be asked for the parent PIN twice. If it was never set up, just uninstall it.</string>
+    <string name="duplicate_agent_parent_settings_warning">Another OSRA Kids app is on this phone. You need only one. To keep this one, open the other app, go to Parent settings, tap \"Remove protection\" and uninstall it. You\'ll be asked for the parent PIN twice. If it was never set up, just uninstall it.</string>
+    <string name="duplicate_agent_open_other_app">Open other app</string>
 
     <!-- The three pairing refusals the screen used to build by string interpolation. They are shown inside
          "Pairing failed: %1$s". Named `setup_` rather than `pair_`: `PairingStringsTest` pins the exact set of

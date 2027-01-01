@@ -20,18 +20,39 @@ def main() -> int:
     subprocess.run(["adb", "logcat", "-c"], check=False)
 
     if mode == "":
-        rc = subprocess.run(
+        build_full = subprocess.run(
+            ["./gradlew", ":app:assembleFullDebug", "--console=plain"],
+            check=False,
+        ).returncode
+        if build_full != 0:
+            return build_full
+        push_full = subprocess.run(
             [
-                "python3",
-                "../../scripts/extract-e06-diag.py",
-                "--inject-run-arg",
-                "--",
-                "./gradlew",
-                ":app:connectedPlayDebugAndroidTest",
-                "--console=plain",
+                "adb",
+                "push",
+                "app/build/outputs/apk/full/debug/app-full-debug.apk",
+                "/data/local/tmp/osra-full-debug.apk",
             ],
             check=False,
         ).returncode
+        if push_full != 0:
+            return push_full
+        try:
+            rc = subprocess.run(
+                [
+                    "python3",
+                    "../../scripts/extract-e06-diag.py",
+                    "--inject-run-arg",
+                    "--",
+                    "./gradlew",
+                    ":app:connectedPlayDebugAndroidTest",
+                    "--console=plain",
+                ],
+                check=False,
+            ).returncode
+        finally:
+            subprocess.run(["adb", "shell", "rm", "-f", "/data/local/tmp/osra-full-debug.apk"], check=False)
+            subprocess.run(["adb", "uninstall", "com.osratech.child.full"], check=False)
         print("=== OSRA_AO02_ROWS logcat ===", flush=True)
         subprocess.run(["adb", "logcat", "-d", "-s", "OSRA_AO02_ROWS:I"], check=False)
         if rc != 0:

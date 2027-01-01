@@ -189,6 +189,9 @@
     <string name="protection_off_body">Anda boleh menyahpasang OSRA Kids sekarang.</string>
     <string name="protection_off_uninstall">Nyahpasang</string>
     <string name="protection_off_turn_on">Hidupkan semula perlindungan</string>
+    <string name="duplicate_agent_unpaired_notice">Terdapat apl OSRA Kids lain pada telefon ini. Satu sahaja sudah mencukupi. Untuk mengekalkan apl ini, selesaikan persediaan di sini dahulu. Kemudian buka apl lain itu, pergi ke Tetapan ibu bapa, ketik \"Alih keluar perlindungan\" dan nyahpasangnya. Anda akan diminta memasukkan PIN ibu bapa dua kali. Jika apl itu tidak pernah disediakan, nyahpasang sahaja.</string>
+    <string name="duplicate_agent_parent_settings_warning">Terdapat apl OSRA Kids lain pada telefon ini. Satu sahaja sudah mencukupi. Untuk mengekalkan apl ini, buka apl lain itu, pergi ke Tetapan ibu bapa, ketik \"Alih keluar perlindungan\" dan nyahpasangnya. Anda akan diminta memasukkan PIN ibu bapa dua kali. Jika apl itu tidak pernah disediakan, nyahpasang sahaja.</string>
+    <string name="duplicate_agent_open_other_app">Buka apl lain</string>
     <string name="setup_error_server_url_required">URL pelayan diperlukan</string>
     <string name="setup_error_http">pelayan mengembalikan HTTP %1$s</string>
     <string name="setup_error_no_device_id">respons gandingan tidak mempunyai ID peranti</string>

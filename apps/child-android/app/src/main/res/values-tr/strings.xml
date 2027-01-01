@@ -224,6 +224,9 @@
     <string name="protection_off_body">OSRA Kids uygulamasını şimdi kaldırabilirsiniz.</string>
     <string name="protection_off_uninstall">Kaldır</string>
     <string name="protection_off_turn_on">Korumayı yeniden aç</string>
+    <string name="duplicate_agent_unpaired_notice">Bu telefonda başka bir OSRA Kids uygulaması daha var. Yalnızca biri yeterlidir. Bunu kullanmaya devam etmek için önce kurulumu burada tamamlayın. Ardından diğer uygulamayı açın, Ebeveyn ayarları bölümüne gidin, \"Korumayı kaldır\"a dokunun ve uygulamayı kaldırın. Ebeveyn PIN\'i iki kez istenecektir. Diğer uygulama hiç kurulmadıysa yalnızca kaldırın.</string>
+    <string name="duplicate_agent_parent_settings_warning">Bu telefonda başka bir OSRA Kids uygulaması daha var. Yalnızca biri yeterlidir. Bunu kullanmaya devam etmek için diğer uygulamayı açın, Ebeveyn ayarları bölümüne gidin, \"Korumayı kaldır\"a dokunun ve uygulamayı kaldırın. Ebeveyn PIN\'i iki kez istenecektir. Diğer uygulama hiç kurulmadıysa yalnızca kaldırın.</string>
+    <string name="duplicate_agent_open_other_app">Diğer uygulamayı aç</string>
 
     <!-- Pairing refusal details -->
     <string name="setup_error_server_url_required">Sunucu URL\'si gerekli</string>

@@ -204,6 +204,8 @@ export const CapabilitiesSchema = z
     alwaysOpen: AlwaysOpenSchema.optional(),
     // #2100: iPhone only; a report without it clears it.
     preciseLocation: z.boolean().optional(),
+    // ADR-0039 D1: Android child only; a report without it clears it (not carried over).
+    duplicateAgent: z.boolean().optional(),
   })
   .strict()
   .superRefine((value, ctx) => {
@@ -215,6 +217,9 @@ export const CapabilitiesSchema = z
     }
     if (value.preciseLocation !== undefined && value.client.app !== "child-ios") {
       ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["preciseLocation"], message: "the precise location switch is an iPhone report" });
+    }
+    if (value.duplicateAgent !== undefined && value.client.app !== "child-android") {
+      ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["duplicateAgent"], message: "the duplicate-app check is an Android child report" });
     }
     if (value.groups !== undefined && value.client.app !== "child-ios") {
       ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["groups"], message: "app groups are an iPhone report" });
@@ -507,7 +512,7 @@ export function setupFor(
   if (!parsed.success || at == null) {
     return { reportedAt: null, stale: true, features: {}, missing: [], profiles: null, groups: null };
   }
-  const { client, grants, features, profiles, groups, alwaysOpen, webFilter, preciseLocation, update, notificationsOffSince } = parsed.data;
+  const { client, grants, features, profiles, groups, alwaysOpen, webFilter, preciseLocation, duplicateAgent, update, notificationsOffSince } = parsed.data;
   // #2287: of all the updater's failures, only this one is something the parent can put right.
   const windowsTooOld = client.app === "agent-desktop" && update?.failureCode === "windows_too_old";
   const updateStatus = windowsTooOld ? "windows_too_old" : parsed.data.updateStatus;
@@ -537,6 +542,7 @@ export function setupFor(
     ...(webFilter === undefined ? {} : { webFilter }),
     ...(alwaysOpen === undefined ? {} : { alwaysOpen: { apps: alwaysOpen.apps, changedAt: alwaysOpen.changedAt ?? null } }),
     ...(preciseLocation === undefined ? {} : { preciseLocation }),
+    ...(duplicateAgent === undefined ? {} : { duplicateAgent }),
     ...(updateStatus === undefined ? {} : { updateStatus }),
     ...(pendingUpdate === undefined ? {} : { pendingUpdate }),
     // Shown only with the missing permission it explains; a leftover time beside a granted one says nothing.
