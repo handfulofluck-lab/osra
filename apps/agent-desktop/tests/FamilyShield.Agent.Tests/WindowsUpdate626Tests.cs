@@ -705,10 +705,13 @@ public sealed class WindowsUpdate626Tests
             Assert.Equal(5, onDisk.RebootPending!.Build);
 
             // The next look reads again first: the memory is back — two tries and the waiting restart — and nothing is
-            // started on top of the half-finished update.
+            // started on top of the half-finished update. The server is asked as in every wait for a restart (#626
+            // follow-up 3), and the report says what the computer waits for.
             world.Now += TimeSpan.FromMinutes(1);
             await updater!.LookAsync();
-            Assert.Equal(0, world.Fetches);
+            Assert.Equal(1, world.Fetches);
+            Assert.Equal("waiting_for_restart", updater.Report()!.Result);
+            Assert.Equal(5, updater.Report()!.Build);
             Assert.Equal(0, world.Downloads);
             Assert.Equal(0, world.Installs);
             Assert.False(store.Unusable);
@@ -779,6 +782,63 @@ public sealed class WindowsUpdate626Tests
             Assert.Equal(1, world.Downloads);
             Assert.Equal(1, world.Installs);
             Assert.Equal(6, disk.Load().NewestBuild);
+        }
+        finally
+        {
+            try { Directory.Delete(dir, recursive: true); } catch (Exception) { }
+        }
+    }
+
+    // #626 follow-ups 3 and 4 together: the file was held when the service started again, but Windows did not. The start
+    // check runs late and decides nothing, as at a start with a readable file: still waiting, nothing installed before
+    // the real restart. Mutant: the late start check without the look at the Windows start.
+    [Fact]
+    public async Task AfterARefusedReadAServiceRestartWithoutAWindowsRestartStillWaitsAndInstallsNothing()
+    {
+        var dir = Path.Combine(Path.GetTempPath(), "osra-update-start-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(dir);
+        var store = new FileUpdateStore(dir, directoryIsTrusted: _ => true, protect: _ => { }, fileSecurity: () => null);
+        var statePath = Path.Combine(dir, "state.json");
+        try
+        {
+            Assert.True(store.Save(new UpdateMemory
+            {
+                NewestBuild = 5,
+                NewestRelease = new DateTimeOffset(2026, 12, 25, 0, 0, 0, TimeSpan.Zero),
+                Tries = 1,
+                RebootPending = new UpdateMemory.RebootWaiting { Build = 5, Sha256 = new string('a', 64), WindowsStart = "boot-1" },
+            }), store.LastError?.ToString());
+            var world = new World
+            {
+                RunningBuild = 4,
+                TrayExeBuild = 4,
+                ServiceExeBuild = 4,
+                BootId = "boot-1",
+                StoreOverride = store,
+                Answer = (WindowsUpdate626Vectors.ValidJson, WindowsUpdate626Vectors.ValidSig),
+            };
+            WindowsUpdater updater;
+            using (new FileStream(statePath, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
+            {
+                updater = world.Build();
+                updater.Started();
+            }
+
+            for (var look = 0; look < 2; look++)
+            {
+                world.Now += TimeSpan.FromMinutes(11);
+                await updater.LookAsync();
+                Assert.Equal("waiting_for_restart", updater.Report()!.Result);
+                Assert.Equal(5, updater.Report()!.Build);
+            }
+            Assert.Equal(1, world.Fetches);
+            Assert.Equal(0, world.Downloads);
+            Assert.Equal(0, world.Installs);
+            var disk = new FileUpdateStore(dir, directoryIsTrusted: _ => true, protect: _ => { }, fileSecurity: () => null);
+            var waiting = disk.Load();
+            Assert.Equal(5, waiting.RebootPending!.Build);
+            Assert.Equal(5, waiting.NewestBuild);
+            Assert.Equal(1, waiting.Tries);
         }
         finally
         {

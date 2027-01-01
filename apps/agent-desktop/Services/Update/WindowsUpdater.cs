@@ -195,9 +195,6 @@ public sealed class WindowsUpdater
                     _startCheckPending = false;
                     Started();
                 }
-                // The restored memory may be waiting for a restart: the rule above applies to it as if it had been
-                // read at the start, so nothing is started on top of a half-finished update.
-                if (_memory.RebootPending is not null) return;
             }
             else if (!Save())
             {
