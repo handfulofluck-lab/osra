@@ -198,7 +198,7 @@ function selftest() {
     ["the branch has another copy", sameCopy("a1", "b2"), false],
     ["the branch has no such workflow", sameCopy(null, null), false],
     ["a workflow without a permissions block", canPublish("x.yml", "on: push\njobs:\n  a:\n    steps:\n      - run: x\n").length, 1],
-    ["publishing no longer asks for main", drop("github.ref == 'refs/heads/main' && ((github", "((github"), 1],
+    ["publishing no longer asks for main", drop("github.ref == 'refs/heads/main' && github.event_name == 'push'", "github.event_name == 'push'"), 1],
     ["promoting no longer asks for main", drop("github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' && inputs.version_code", "inputs.version_code"), 1],
     ["the publication hold is gone", canPublish("child-android.yml", android.replaceAll(" && needs.publish-hold.outputs.active == 'false'", "")).length, 0],
     ["a job that may write, on any branch", job("    permissions:\n      contents: write\n    steps:\n      - run: x\n"), 1],
