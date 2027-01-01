@@ -22,12 +22,13 @@ object CommandCompletionStore {
         action: () -> CommandOutcome,
         issuedAtMs: Long? = null,
     ): CommandOutcome {
-        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-        val generation = prefs.getLong(KEY_GENERATION, 0L)
-        val lastId = prefs.getString(KEY_LAST_ID, null)
-        val lastType = prefs.getString(KEY_LAST_TYPE, null)
-        val lastGeneration = prefs.getLong(KEY_LAST_GENERATION, 0L)
-        val lastIssuedAtMs = prefs.getLong(KEY_LAST_ISSUED_AT_MS, 0L)
+        val prefs = runCatching { context.getSharedPreferences(PREFS, Context.MODE_PRIVATE) }
+            .getOrElse { return action() }
+        val generation = runCatching { prefs.getLong(KEY_GENERATION, 0L) }.getOrElse { return action() }
+        val lastId = runCatching { prefs.getString(KEY_LAST_ID, null) }.getOrElse { return action() }
+        val lastType = runCatching { prefs.getString(KEY_LAST_TYPE, null) }.getOrElse { return action() }
+        val lastGeneration = runCatching { prefs.getLong(KEY_LAST_GENERATION, 0L) }.getOrElse { return action() }
+        val lastIssuedAtMs = runCatching { prefs.getLong(KEY_LAST_ISSUED_AT_MS, 0L) }.getOrElse { return action() }
         if (lastIssuedAtMs > 0L && issuedAtMs != null && issuedAtMs < lastIssuedAtMs) {
             return CommandOutcome.Refused(REASON_SUPERSEDED)
         }
@@ -50,11 +51,11 @@ object CommandCompletionStore {
                 .putLong(KEY_LAST_GENERATION, nextGeneration)
                 .putLong(KEY_LAST_ISSUED_AT_MS, issuedAtMs ?: 0L)
         }
-        editor.commit()
+        runCatching { editor.commit() }
         return outcome
     }
 
     fun clear(context: Context) {
-        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().clear().apply()
+        runCatching { context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().clear().apply() }
     }
 }

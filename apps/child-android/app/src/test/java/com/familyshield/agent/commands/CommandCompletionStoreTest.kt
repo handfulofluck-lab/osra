@@ -190,6 +190,25 @@ class CommandCompletionStoreTest {
     }
 
     @Test
+    fun `unreadable memory still allows a new unlock`() {
+        val broken = Mockito.mock(Context::class.java)
+        Mockito.`when`(broken.getSharedPreferences(Mockito.anyString(), Mockito.anyInt()))
+            .thenThrow(IllegalStateException("storage unreadable"))
+        var runs = 0
+        val action = {
+            runs += 1
+            CommandOutcome.Applied()
+        }
+
+        val first = CommandCompletionStore.execute(broken, "unlock", "unlock-new", action)
+        val second = CommandCompletionStore.execute(broken, "unlock", "unlock-new", action)
+
+        assertTrue(first is CommandOutcome.Applied)
+        assertTrue(second is CommandOutcome.Applied)
+        assertEquals(2, runs)
+    }
+
+    @Test
     fun `dispatcher memory wraps Lock and Unlock and pairing cleanup clears it`() {
         val dispatcher = sourceFile("app/src/main/java/com/familyshield/agent/commands/CommandDispatcher.kt")
         val settings = sourceFile("app/src/main/java/com/familyshield/agent/data/AgentSettings.kt")
