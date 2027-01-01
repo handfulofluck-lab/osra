@@ -581,12 +581,12 @@ class AccessibilityMonitorService : AccessibilityService() {
                 // #1051 way A: no blocklist path rule matched — a blocked site's page in front gets the block page.
                 com.familyshield.agent.vpn.UrlCategoryGuard.Action.NONE -> when (siteBlockGuard.check(address)) {
                     com.familyshield.agent.vpn.SiteBlockGuard.Action.SHOW_PAGE -> {
-                        showSiteBlockPage()
+                        showSiteBlockPage(address)
                         true
                     }
                     com.familyshield.agent.vpn.SiteBlockGuard.Action.HOME_AND_SHOW_PAGE -> {
                         performGlobalAction(GLOBAL_ACTION_HOME)
-                        showSiteBlockPage()
+                        showSiteBlockPage(address)
                         true
                     }
                     com.familyshield.agent.vpn.SiteBlockGuard.Action.NONE -> false
@@ -3656,10 +3656,12 @@ class AccessibilityMonitorService : AccessibilityService() {
      * `site_page_blocked` string). Only reached from the address read of the browser in front; [SiteBlockGuard]
      * already said no while SOS, a Ring or a Lock is active or showing.
      */
-    private fun showSiteBlockPage() {
+    private fun showSiteBlockPage(address: String) {
         runCatching {
             startActivity(
                 android.content.Intent(this, com.familyshield.agent.vpn.SiteBlockActivity::class.java)
+                    // The address that raised the page, so it closes by itself once the parent unblocks the site.
+                    .putExtra(com.familyshield.agent.vpn.SiteBlockActivity.EXTRA_ADDRESS, address)
                     .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK),
             )
         }
