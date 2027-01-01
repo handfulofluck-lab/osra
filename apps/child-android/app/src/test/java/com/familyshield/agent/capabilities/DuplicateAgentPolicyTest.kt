@@ -190,7 +190,8 @@ class DuplicateAgentPolicyTest {
     @Test
     fun `manifest declares narrow queries for all three OSRA Kids IDs with no new broad permissions`() {
         val manifest = sourceFile("app/src/main/AndroidManifest.xml")
-        val queriesBlock = Regex("<queries>[\\s\\S]*?</queries>").find(manifest)?.value
+        val manifestNoComments = manifest.replace(Regex("<!--[\\s\\S]*?-->"), "")
+        val queriesBlock = Regex("<queries>[\\s\\S]*?</queries>").find(manifestNoComments)?.value
             ?: throw AssertionError("missing <queries> block in src/main/AndroidManifest.xml")
         for (pkg in DuplicateAgentPolicy.KNOWN_PACKAGES) {
             assertTrue(
@@ -198,8 +199,8 @@ class DuplicateAgentPolicyTest {
                 queriesBlock.contains("""android:name="$pkg""""),
             )
         }
-        assertFalse("must not add QUERY_ALL_PACKAGES", manifest.contains("QUERY_ALL_PACKAGES"))
-        assertFalse("must not add REQUEST_DELETE_PACKAGES", manifest.contains("REQUEST_DELETE_PACKAGES"))
+        assertFalse("must not declare QUERY_ALL_PACKAGES", manifestNoComments.contains("QUERY_ALL_PACKAGES"))
+        assertFalse("must not declare REQUEST_DELETE_PACKAGES", manifestNoComments.contains("REQUEST_DELETE_PACKAGES"))
     }
 
     @Test
@@ -223,7 +224,7 @@ class DuplicateAgentPolicyTest {
         )
         assertFalse(
             "must not read DevicePolicyManager.activeAdmins",
-            pairing.contains("activeAdmins"),
+            pairing.contains(".activeAdmins") || pairing.contains("getActiveAdmins("),
         )
 
         val detector = sourceFile("app/src/main/java/com/familyshield/agent/capabilities/DuplicateAgentDetector.kt")

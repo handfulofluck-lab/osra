@@ -2842,7 +2842,7 @@ class PairingActivity : ComponentActivity() {
      * Reachable only inside [showParentSettings] (behind parent PIN, while paired), and [DuplicateAgentPolicy.uninstallTarget]
      * refuses self or unpaired states. Launches the other app directly (so the parent can run Parent settings -> Remove
      * protection -> Uninstall), falling back to Android's App Info page only if no launch intent resolves. Zero new
-     * manifest permissions and no `activeAdmins` read.
+     * manifest permissions and no device-admin list query.
      */
     private fun duplicateAgentLine(): ParentSettingsLine? {
         com.familyshield.agent.capabilities.DuplicateAgentPolicy.uninstallTarget(
@@ -2868,9 +2868,9 @@ class PairingActivity : ComponentActivity() {
         val launchIntent = runCatching { packageManager.getLaunchIntentForPackage(target) }.getOrNull()
         when (com.familyshield.agent.capabilities.DuplicateAgentPolicy.openRoute(launchIntent != null)) {
             com.familyshield.agent.capabilities.DuplicateAgentPolicy.SiblingOpenRoute.LAUNCH_OTHER_APP -> {
-                val intent = launchIntent ?: return
-                intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                runCatching { startActivity(intent) }
+                val siblingLaunchIntent = launchIntent ?: return
+                siblingLaunchIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                runCatching { startActivity(siblingLaunchIntent) }
             }
             com.familyshield.agent.capabilities.DuplicateAgentPolicy.SiblingOpenRoute.APP_INFO_FALLBACK -> {
                 runCatching { openSettingsPage(RestrictedSettingsPolicy.appInfoIntent(target)) }

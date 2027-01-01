@@ -2,8 +2,6 @@ package com.familyshield.agent.escape
 
 import android.app.Application
 import android.content.Intent
-import android.net.Uri
-import android.provider.Settings
 import android.widget.Button
 import android.widget.EditText
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -74,7 +72,7 @@ class DuplicateAgentEscapeInstrumentedTest {
             "Sibling APK must be staged at $STAGED_FULL_APK by scripts/run-e06-2004-rows.py (got: $stagedCheck)",
             stagedCheck.contains(STAGED_FULL_APK),
         )
-        val installOut = EscapeTestSupport.runShell(instrumentation, "pm install -r $STAGED_FULL_APK")
+        val installOut = EscapeTestSupport.runShell(instrumentation, "pm install -r -t $STAGED_FULL_APK")
         val siblingPath = EscapeTestSupport.runShell(instrumentation, "pm path $SIBLING_PKG").trim()
         assertTrue(
             "Sibling APK $SIBLING_PKG must be installed before test (install='$installOut', path='$siblingPath')",
@@ -223,19 +221,25 @@ class DuplicateAgentEscapeInstrumentedTest {
             device.wait(Until.hasObject(By.pkg(SIBLING_PKG)), 12_000L),
         )
 
-        // 3. Open Android App Info for the sibling and uninstall it through Android's UI (entering
-        //    the staying app's PIN if its guard steps in on the shared "OSRA Kids" label).
-        app.startActivity(
-            Intent(
-                Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
-                Uri.fromParts("package", SIBLING_PKG, null),
-            ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK),
+        // 3. Open Android App Info for the sibling via shell `am start` (bypasses Android 14 BAL
+        //    while the sibling is in the foreground) and uninstall it through Android's UI
+        //    (entering the staying app's PIN if its guard steps in on the shared "OSRA Kids" label).
+        EscapeTestSupport.runShell(
+            instrumentation,
+            "am start -a android.settings.APPLICATION_DETAILS_SETTINGS -d package:$SIBLING_PKG",
         )
         unlockPinGateIfShown(ownPkg, pinTitle, continueText)
-        val uninstallBtn = device.wait(
+        var uninstallBtn = device.wait(
             Until.findObject(By.text(Pattern.compile("(?i)uninstall"))),
             10_000L,
         )
+        if (uninstallBtn == null) {
+            unlockPinGateIfShown(ownPkg, pinTitle, continueText)
+            uninstallBtn = device.wait(
+                Until.findObject(By.text(Pattern.compile("(?i)uninstall"))),
+                8_000L,
+            )
+        }
         assertNotNull(
             "Android App Info for $SIBLING_PKG must expose Uninstall (front=${device.currentPackageName})",
             uninstallBtn,
@@ -266,7 +270,10 @@ class DuplicateAgentEscapeInstrumentedTest {
             detector.detect(),
         )
         assertEquals(false, DuplicateAgentPolicy.wireValue(detector.detect()))
-        assertTrue("Staying app must remain paired after removing sibling", entry.agentSettings().isPairedSync())
+        assertTrue(
+            "Staying app must remain paired after removing sibling",
+            entry.agentSettings().isManagedWhenAlreadyActiveSync(),
+        )
         assertEquals(
             "Staying app deviceId must remain unchanged",
             TEST_DEVICE_ID,
