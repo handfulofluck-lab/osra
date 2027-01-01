@@ -35,6 +35,7 @@ import { childDeletedEmail } from "../lib/email/templates.js";
 import { AUTH_RATE_LIMIT } from "../lib/rateLimits.js";
 import { entitlement, storeAccountIdFor } from "../lib/entitlement.js";
 import { privacySummary } from "../lib/privacySummary.js";
+import { serviceForParents } from "../lib/servicePause.js";
 import { helpRequestCutoff } from "../lib/helpRequests.js";
 import { decryptSnippet } from "../lib/snippetVault.js";
 
@@ -102,7 +103,7 @@ export async function familyRoutes(app: FastifyInstance) {
     const parent = await prisma.parent.findUnique({ where: { id: user.sub }, select: { familyId: true, role: true } });
     if (!parent) return reply.code(404).send({ error: "parent_not_found" });
     if (parent.familyId !== user.familyId) return reply.code(403).send({ error: "forbidden" });
-    const plan = await entitlement(parent.familyId);
+    const plan = { ...(await entitlement(parent.familyId)), ...(await serviceForParents(parent.familyId)) };
     if (parent.role !== "owner") return plan;
     return { ...plan, store_account_id: await storeAccountIdFor(parent.familyId) };
   });
@@ -554,7 +555,7 @@ export async function familyRoutes(app: FastifyInstance) {
     });
   });
 
-  /** GDPR data export: JSON download of family, children, devices and consents. */
+  /** GDPR data export: JSON download of family, purchases, children, devices and consents. */
   // NOTE: simplest acceptable export per spec — a JSON attachment. Production should
   // deliver an encrypted archive and notify the parent out-of-band.
   app.get("/export", { preHandler: [requireParent, requireOwner] }, async (req, reply) => {
@@ -563,6 +564,11 @@ export async function familyRoutes(app: FastifyInstance) {
       where: { id: user.familyId },
       include: {
         parents: true,
+        // What we know of each subscription, without the store's reference: that is a key to the purchase, not a fact about it.
+        purchases: {
+          select: { source: true, productId: true, status: true, createdAt: true, periodStartedAt: true, expiresAt: true, endedAt: true, autoRenews: true },
+          orderBy: { createdAt: "asc" },
+        },
         children: {
           include: {
             // #790: the export is the parent's record of their family, and a pending device was never

@@ -49,9 +49,15 @@ public enum A11yID {
     public static let pinGate = "pin.gate"
     public static let pinGateMessage = "pin.gateMessage"
     public static let pinContinue = "pin.continue"
+    /// The row that ends a Lock with the PIN (#2024).
+    public static let pinUnlock = "pin.unlock"
+    public static let pinClose = "pin.close"
     /// #760: the keyboard's twin of `pin.continue`. It must be a different identifier: two elements answering
     /// to `pin.continue` make every `app.buttons["pin.continue"]` tap ambiguous (escape suite, 24 Nov).
     public static let pinContinueKeyboard = "pin.continue.keyboard"
+    // How long the PIN opens the phone (#2248)
+    public static let pinOpenTitle = "pin.open.title"
+    static func pinOpen(_ length: OpenLength) -> String { "pin.open.\(length.rawValue)" }
     public static let ringView = "ring.view"
 
     // SOS (#2030)
@@ -106,7 +112,8 @@ public enum A11yID {
         statusScreenTime, statusScreenTimeButton, statusLocation, statusLocationButton, statusParentSettings,
         statusGroups, statusRepair,
         statusTechnicalDetails,
-        pinSetReason, pinNew, pinRepeat, pinSetError, pinSave, pinGate, pinGateMessage, pinContinue, ringView,
+        pinSetReason, pinNew, pinRepeat, pinSetError, pinSave, pinGate, pinGateMessage, pinContinue, pinUnlock, pinClose, pinOpenTitle,
+        ringView,
         sosOpen, sosHomeStatus, sosTitle, sosStart, sosCancel, sosRetry, sosClose,
         helpOpen, helpMessage, helpNext, helpSend, helpChange, helpSent, helpProblem, helpRetry, helpSos, helpTakeBack,
         helpTakeBackConfirm, helpTakeBackCancel, helpClose,

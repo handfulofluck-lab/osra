@@ -6,11 +6,12 @@ export interface PurchaseTables {
   rows: Row[];
   refunded: Row[];
   replaced: Row[];
+  unanswered: Row[];
 }
 
 /** One family, `fam-1`, with the given store account id. Assign `rows` to replace the table. */
 export function installPurchaseTables(accountId: string): PurchaseTables {
-  const t: PurchaseTables = { rows: [], refunded: [], replaced: [] };
+  const t: PurchaseTables = { rows: [], refunded: [], replaced: [], unanswered: [] };
   const key = (where: Row) => where.source_storeRefHash as { source: string; storeRefHash: string };
   const byKey = (table: Row[], where: Row) =>
     table.find((r) => r.source === key(where).source && r.storeRefHash === key(where).storeRefHash) ?? null;
@@ -37,6 +38,15 @@ export function installPurchaseTables(accountId: string): PurchaseTables {
     if (known) return Object.assign(known, update);
     t.refunded.push({ ...create });
     return create;
+  });
+  const sameRefund = (r: Row, k: Row) => ["source", "storeRefHash", "periodRefHash"].every((f) => r[f] === k[f]);
+  prismaMock.unansweredRefund.upsert.mockImplementation(async ({ where, create }: Row) => {
+    const known = t.unanswered.find((r) => sameRefund(r, where.source_storeRefHash_periodRefHash));
+    if (known) known.tries++;
+    else t.unanswered.push({ tries: 1, ...create });
+  });
+  prismaMock.unansweredRefund.deleteMany.mockImplementation(async ({ where }: Row) => {
+    t.unanswered = t.unanswered.filter((r) => !sameRefund(r, where));
   });
   const replacedRow = (where: Row) => t.replaced.find((r) =>
     Object.entries(where.source_storeRefHash_familyId as Row).every(([k, v]) => r[k] === v)) ?? null;

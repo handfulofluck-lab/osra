@@ -36,8 +36,8 @@ class AdminRemovalDirectSendWiringTest {
 
     @Test
     fun `the out-of-band removal alert is sent directly as well as queued`() {
-        assertTrue(tamper.contains("TamperAlertWorker.enqueue(context, TamperAlertWorker.TYPE_ADMIN_REMOVED"))
-        assertTrue(tamper.contains("TamperAlertWorker.postAdminRemovedNow(context, disabledAtMs)"))
+        assertTrue(tamper.contains("TamperAlertWorker.enqueue(context, event)"))
+        assertTrue(tamper.contains("TamperAlertWorker.postAdminRemovedNow(context, event)"))
         assertTrue("TAMPER_ALERT must never notify protection-removed", !tamper.contains("ProtectionRemovedWorker"))
     }
 
@@ -58,9 +58,9 @@ class AdminRemovalDirectSendWiringTest {
 
     @Test
     fun `the direct tamper post shares the worker's dedupe key and mutex`() {
-        val direct = tamperWorker.substringAfter("suspend fun postAdminRemovedNow(").substringBefore("\n        }\n")
+        val direct = tamperWorker.substringAfter("suspend fun sendAdminRemoved(").substringBefore("\n        }\n")
         assertTrue(direct.contains("type = TYPE_ADMIN_REMOVED"))
-        assertTrue(direct.contains("adminRemovedAtMs = eventAtMs"))
+        assertTrue(direct.contains("adminRemovedAtMs = event.atMs"))
         assertTrue(direct.contains("DISPATCH_MUTEX.withLock"))
         assertTrue(direct.contains("TamperAlertDispatcher("))
     }

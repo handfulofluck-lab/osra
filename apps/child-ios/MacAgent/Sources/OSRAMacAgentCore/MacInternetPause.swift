@@ -58,8 +58,11 @@ public final class MacInternetPause: DeviceShielding, @unchecked Sendable {
 
     // MARK: - Commands
 
-    public func shield(_ set: ShieldSet) async -> ShieldOutcome {
-        guard set == .internet else { return await LiveDeviceShield().shield(set) }
+    /// The filter stops every website by itself, so `blockAllWebContent` changes nothing on a Mac.
+    public func shield(_ set: ShieldSet, blockAllWebContent: Bool) async -> ShieldOutcome {
+        guard set == .internet else {
+            return await LiveDeviceShield().shield(set, blockAllWebContent: blockAllWebContent)
+        }
         guard livenessStore.read() != nil else {
             log("event=pause_failed reason=no_filter")
             return .failed("filter_not_installed")

@@ -10,17 +10,24 @@ import android.util.Log
 import androidx.activity.ComponentActivity
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.compose.setContent
+import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -36,6 +43,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -48,9 +56,12 @@ import com.familyshield.agent.data.AgentSettings
 import com.familyshield.agent.di.WorkerEntryPoint
 import com.familyshield.agent.enforcement.BedtimeLockOverrideStore
 import com.familyshield.agent.enforcement.LockState
+import com.familyshield.agent.location.LocationOffController
 import com.familyshield.agent.network.ApiService
 import com.familyshield.agent.network.dto.AlertDto
 import com.familyshield.agent.services.LocationService
+import com.familyshield.agent.ui.home.ChildHomePolicy
+import com.familyshield.agent.ui.theme.OsraTokens
 import com.google.android.gms.location.LocationServices
 import dagger.hilt.android.AndroidEntryPoint
 import dagger.hilt.android.EntryPointAccessors
@@ -122,9 +133,10 @@ class SosActivity : ComponentActivity() {
 
     /**
      * Returns directly to [LockActivity] when Device Lock or scheduled bedtime is active so closing
-     * SOS (via Close or Back) never flashes the launcher or exposes another app in between.
+     * SOS (via Close or Back) never flashes the launcher or exposes another app in between. The same goes for the
+     * page that blocks the phone while Location is off.
      */
-    private fun returnToLockIfActive() {
+    private fun returnToBlockingPage() {
         val manual = LockState.mode(this)
         val bedtime = runCatching {
             val ep = EntryPointAccessors.fromApplication(applicationContext, WorkerEntryPoint::class.java)
@@ -147,11 +159,13 @@ class SosActivity : ComponentActivity() {
                         .putExtra(LockActivity.EXTRA_MODE, returnMode),
                 )
             }
+        } else {
+            LocationOffController.returnToBlockScreenAfterSos(this)
         }
     }
 
     private fun closeSos() {
-        returnToLockIfActive()
+        returnToBlockingPage()
         finish()
     }
 
@@ -184,7 +198,7 @@ class SosActivity : ComponentActivity() {
     override fun onNewIntent(intent: android.content.Intent) {
         super.onNewIntent(intent)
         if (intent.getBooleanExtra(EXTRA_DISMISS, false)) {
-            returnToLockIfActive()
+            returnToBlockingPage()
             finish()
             return
         }
@@ -322,6 +336,39 @@ class SosActivity : ComponentActivity() {
     }
 }
 
+/** The words after an SOS was pressed. [received]: the server has it, so the title is green with a tick. */
+internal class SosWords(@StringRes val title: Int, @StringRes val body: Int? = null, val received: Boolean = false)
+
+/**
+ * "Alert sent" and "OSRA received the alert" only once the server has confirmed it (#2030). While sending or
+ * offline the screen says so. No status says that a parent has seen it, because the phone does not know that.
+ */
+internal fun sosWordsFor(status: SosDeliveryProgress.Status): SosWords = when (status) {
+    SosDeliveryProgress.Status.SENDING -> SosWords(R.string.sos_sending_title)
+    SosDeliveryProgress.Status.QUEUED -> SosWords(R.string.sos_queued_title, R.string.sos_queued_body)
+    SosDeliveryProgress.Status.DELIVERED -> SosWords(R.string.sos_sent_title, R.string.sos_sent_body, received = true)
+    SosDeliveryProgress.Status.FAILED -> SosWords(R.string.sos_failed_title, R.string.sos_failed_body)
+}
+
+/** Under stress a small word is hard to hit, so the button is as wide as the page (UI/UX Bureau). */
+@Composable
+private fun WideButton(@StringRes label: Int, onClick: () -> Unit) {
+    Button(
+        onClick = onClick,
+        modifier = Modifier.fillMaxWidth().heightIn(min = OsraTokens.sizes.primaryButtonHeight),
+        colors = ButtonDefaults.buttonColors(
+            containerColor = OsraTokens.dark.ink,
+            contentColor = OsraTokens.dark.page,
+        ),
+    ) {
+        Text(
+            text = stringResource(label),
+            style = MaterialTheme.typography.titleMedium,
+            textAlign = TextAlign.Center,
+        )
+    }
+}
+
 @Composable
 private fun SosScreen(
     machine: SosStateMachine,
@@ -333,25 +380,32 @@ private fun SosScreen(
     var state by remember { mutableStateOf(machine.state) }
     val delivery by progress.status.collectAsState()
 
-    // Countdown ticker: re-keyed on every Counting snapshot, ~10 Hz.
+    // Countdown ticker, ~10 Hz. The page is drawn again only when the number on it changes: a page that scrolls
+    // tells screen readers each time it is drawn, and at 10 Hz they never came to rest during the countdown.
     if (state is SosStateMachine.State.Counting) {
         LaunchedEffect(state) {
-            delay(100)
-            state = machine.tick(SystemClock.elapsedRealtime())
+            val shown = (state as? SosStateMachine.State.Counting)?.secondsLeft
+            do {
+                delay(100)
+                val next = machine.tick(SystemClock.elapsedRealtime())
+            } while ((next as? SosStateMachine.State.Counting)?.secondsLeft == shown)
+            state = machine.state
             if (state == SosStateMachine.State.Fired) onFired()
         }
     }
 
     // #489: drawn edge to edge at targetSdk 35; keep the content clear of the status bar and the cutout.
+    // It scrolls, so that "Close" stays reachable with large text on a small phone.
     Column(
-        modifier = Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing).padding(32.dp),
+        modifier = Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)
+            .verticalScroll(rememberScrollState()).padding(32.dp),
         verticalArrangement = Arrangement.Center,
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         when (val s = state) {
             is SosStateMachine.State.Counting -> {
                 Text(
-                    text = stringResource(R.string.sos_sending, (s.remainingMs + 999) / 1000),
+                    text = stringResource(R.string.sos_sending, ChildHomePolicy.formatWesternInt(s.secondsLeft.toInt())),
                     style = MaterialTheme.typography.headlineMedium,
                     color = Color.White,
                     textAlign = TextAlign.Center,
@@ -363,35 +417,39 @@ private fun SosScreen(
                     textAlign = TextAlign.Center,
                 )
                 Spacer(modifier = Modifier.height(40.dp))
-                TextButton(onClick = { state = machine.cancel() }) {
-                    Text(stringResource(R.string.sos_cancel), color = Color.White)
-                }
+                WideButton(R.string.sos_cancel, onClick = { state = machine.cancel(SystemClock.elapsedRealtime()) })
             }
             SosStateMachine.State.Fired -> {
-                val title = when (delivery) {
-                    SosDeliveryProgress.Status.SENDING -> R.string.sos_sending_title
-                    SosDeliveryProgress.Status.QUEUED -> R.string.sos_queued_title
-                    SosDeliveryProgress.Status.DELIVERED -> R.string.sos_sent_title
-                    SosDeliveryProgress.Status.FAILED -> R.string.sos_failed_title
+                val words = sosWordsFor(delivery)
+                if (words.received) {
+                    Icon(
+                        painter = painterResource(R.drawable.ic_check_24),
+                        // The title below says it.
+                        contentDescription = null,
+                        modifier = Modifier.size(48.dp),
+                        tint = OsraTokens.dark.ok,
+                    )
+                    Spacer(modifier = Modifier.height(8.dp))
                 }
                 Text(
-                    text = stringResource(title),
+                    text = stringResource(words.title),
                     style = MaterialTheme.typography.headlineMedium,
-                    color = Color(0xFFEF9A9A),
+                    color = if (words.received) OsraTokens.dark.ok else Color(0xFFEF9A9A),
                     textAlign = TextAlign.Center,
                 )
-                if (delivery == SosDeliveryProgress.Status.DELIVERED) {
+                // Above the text, so that it is in view without scrolling, with large text too (UI/UX Bureau).
+                if (delivery == SosDeliveryProgress.Status.FAILED) {
+                    Spacer(modifier = Modifier.height(24.dp))
+                    WideButton(R.string.sos_retry, onClick = onRetry)
+                    Spacer(modifier = Modifier.height(8.dp))
+                }
+                if (words.body != null) {
                     Spacer(modifier = Modifier.height(16.dp))
                     Text(
-                        text = stringResource(R.string.sos_sent_body),
+                        text = stringResource(words.body),
                         color = Color(0xFFAEB0B8),
                         textAlign = TextAlign.Center,
                     )
-                }
-                if (delivery == SosDeliveryProgress.Status.FAILED) {
-                    TextButton(onClick = onRetry) {
-                        Text(stringResource(R.string.sos_retry), color = Color.White)
-                    }
                 }
                 TextButton(onClick = onClose) {
                     Text(stringResource(R.string.sos_close), color = Color.White)

@@ -194,7 +194,7 @@ internal sealed class FakeFilter
     {
         dns = new AdapterDns(Computer.Registry, Computer, NullLogger.Instance, () => Milliseconds, _ => Waited());
         return new WebFilterController(dns, Firewall, new BrowserPolicies(Computer.Registry, NullLogger.Instance),
-            (_, _) => Server, Computer.FlushCache);
+            (_, _) => Server, Computer.FlushCache, new UpdateStarts(Computer.Registry));
     }
 
     public WebFilterService Service(LocalRuleStore store, ApiClient api, AgentConfig config, Action? clean = null) =>

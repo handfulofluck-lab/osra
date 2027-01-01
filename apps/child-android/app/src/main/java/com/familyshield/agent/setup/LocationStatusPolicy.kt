@@ -80,7 +80,7 @@ object LocationStatusPolicy {
         LocationStatus.APPROXIMATE ->
             "⚠️ Location: only approximate. Locate shows a wide area, and alerts for saved places can be " +
                 "wrong or missing."
-        LocationStatus.ACTIVE -> "✓ Location tracking: Active"
+        LocationStatus.ACTIVE -> "✓ Location is on"
     }
 
     /** The same line as a resource, for a screen that must render it in the phone's language (#709). */

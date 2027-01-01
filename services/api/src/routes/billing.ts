@@ -5,15 +5,17 @@ import { fromHttp } from "@aws-sdk/credential-provider-http";
 import { prisma } from "../db.js";
 import { requireOwner, requireParent } from "../middleware/requireFamily.js";
 import {
+  AnswerOvertaken,
   PurchaseBoundElsewhere,
   findFamilyByStoreAccountId,
   findFamilyForPurchase,
-  isGranting,
-  refundEntitlement,
+  hashStoreRef,
+  seenRow,
   storeAccountIdFor,
   type EntitlementState,
 } from "../lib/entitlement.js";
-import { applyPurchase, effectiveAt, type BillingLog as Log } from "../lib/billing/apply.js";
+import { acknowledgeIfPending, applyPurchase, effectiveAt, storeFailureReason, type BillingLog as Log } from "../lib/billing/apply.js";
+import { applyGoogleRefund, forgetUnansweredRefund, keepUnansweredRefund, type GoogleRefund } from "../lib/billing/googleRefund.js";
 import {
   PlayUnavailable,
   PurchaseAlreadyOwned,
@@ -135,8 +137,12 @@ async function buildEnvPlay(log: Log): Promise<PlayClient | null> {
   return createPlayClient({ packageName, getAccessToken });
 }
 
-async function resolvePlay(opts: BillingDeps, log: Log): Promise<PlayClient | null> {
-  if (opts.play !== undefined) return opts.play;
+function resolvePlay(opts: BillingDeps, log: Log): Promise<PlayClient | null> {
+  return opts.play !== undefined ? Promise.resolve(opts.play) : playFromEnv(log);
+}
+
+/** The one Play client of this process, shared with the re-check job (#815). */
+export async function playFromEnv(log: Log): Promise<PlayClient | null> {
   envPlay ??= buildEnvPlay(log).catch((err: unknown) => {
     // A failed secret fetch is not cached: the next request tries again rather than staying dark.
     envPlay = null;
@@ -160,25 +166,6 @@ function refusal(reply: FastifyReply, log: Log, err: unknown) {
     return reply.code(503).send({ error: err.code });
   }
   throw err as Error;
-}
-
-/**
- * Acknowledge a purchase Play still shows as unacknowledged, and never fail the request over it: refusing
- * would take away a plan the family has paid for over a retryable fault. Acknowledging tells Play the plan was
- * delivered, so it needs both: Play says the purchase is on now, and it is what gives this family its plan.
- *
- * The push is also the retry path: `/verify` can fail to acknowledge (a Play fault at that moment) and no client
- * is involved afterwards, so the next push — renewal, cancellation, anything — is the only chance to
- * tell Play we delivered the purchase.
- */
-async function acknowledgeIfPending(play: PlayClient, purchase: VerifiedPurchase, applied: EntitlementState, path: "verify" | "rtdn", log: Log): Promise<void> {
-  if (purchase.acknowledgementState !== "pending" || !isGranting(purchase.state) || !isGranting(applied)) return;
-  try {
-    await play.acknowledgeSubscription(purchase.storeRef, purchase.productId);
-    log(`billing.${path}.acknowledged`, { productId: purchase.productId });
-  } catch (err) {
-    log(`billing.${path}.acknowledge_failed`, { productId: purchase.productId, error: (err as Error).message });
-  }
 }
 
 /**
@@ -306,8 +293,10 @@ export async function billingRoutes(app: FastifyInstance, opts: BillingDeps = {}
 
     try {
       // #692: a refund arrives as a voided purchase, not a subscription notification. ADR-0041 D3's rule is
-      // one rule — a revocation, a refund and a chargeback all end access when we learn of it — so this
-      // ends the plan immediately with `refunded`, and it needs no Play call: the store has already told us.
+      // one rule — a revocation, a refund and a chargeback all end access when we learn of it.
+      // Every renewal has its own order under one token, so Play is asked which order is current: only a refund of
+      // that one ends the plan. For an earlier one the family has paid since, and Play's current state counts
+      // (osra-security#230).
       const voided = notification.voidedPurchaseNotification;
       // `productType` 2 is a one-time product: voiding it must not touch a family plan. Only a subscription
       // (1) or an unstated type — which Play only omits on older payloads — can revoke one.
@@ -316,21 +305,47 @@ export async function billingRoutes(app: FastifyInstance, opts: BillingDeps = {}
         return reply.code(204).send();
       }
       if (voided && (voided.purchaseToken ?? "") !== "") {
-        const familyId = await refundEntitlement({
-          source: "google_play",
-          productId: voided.productId ?? "",
-          expiresAt: null,
-          autoRenews: false,
-          storeRef: voided.purchaseToken!,
-          effectiveAt: effectiveAt(notification.eventTimeMillis),
-          cause: "voided_purchase",
-        });
-        if (!familyId) {
-          // No family yet, but the refund is remembered, so a later verify cannot grant this purchase.
-          log("billing.rtdn.unknown_refund", { messageId });
-          return reply.code(204).send();
+        const token = voided.purchaseToken!;
+        const refund: GoogleRefund = {
+          storeRef: token,
+          orderHash: voided.orderId ? hashStoreRef(voided.orderId) : null,
+          refundedAt: effectiveAt(notification.eventTimeMillis),
+          seen: await seenRow("google_play", hashStoreRef(token)),
+        };
+        const askedAt = new Date().toISOString();
+        // Google repeats the notice for a while, and the record keeps the refund when it stops.
+        const unanswered = async (reason?: string) => {
+          await keepUnansweredRefund(refund);
+          await seen.release(messageId).catch(() => undefined);
+          log("billing.rtdn.play_unavailable", { messageId, ...(reason ? { reason } : {}) });
+          return reply.code(503).send({ error: "play_unavailable" });
+        };
+        let answer: Parameters<typeof applyGoogleRefund>[1] = null;
+        // Without a family there is no plan to end: the named order is remembered, and nothing needs asking. One that
+        // binds the purchase meanwhile makes `seen` wrong, so the refund is not applied unasked.
+        if (!voided.orderId || (await findFamilyForPurchase("google_play", token))) {
+          const play = await resolvePlay(opts, log);
+          if (!play) return await unanswered();
+          try {
+            answer = { play, purchase: await play.verifySubscription(token), askedAt };
+          } catch (err) {
+            if (err instanceof PlayUnavailable) return await unanswered(storeFailureReason(err));
+            // Play no longer knows the token, so no later order can be paid: the refund ends it.
+            if (!(err instanceof PurchaseRejected)) throw err;
+            log("billing.rtdn.purchase_rejected", { messageId, reason: err.reason });
+          }
         }
-        log("billing.rtdn.refunded", { messageId, orderId: voided.orderId ?? null });
+        let outcome: Awaited<ReturnType<typeof applyGoogleRefund>>;
+        try {
+          outcome = await applyGoogleRefund(refund, answer, log);
+        } catch (err) {
+          if (err instanceof AnswerOvertaken) return await unanswered("overtaken");
+          throw err;
+        }
+        await forgetUnansweredRefund(hashStoreRef(token), refund.orderHash);
+        // Without a family the refund is remembered, so a later verify cannot grant this purchase.
+        if (outcome === "no_family") log("billing.rtdn.unknown_refund", { messageId });
+        else log(outcome === "earlier_order" ? "billing.rtdn.earlier_order_refunded" : "billing.rtdn.refunded", { messageId });
         return reply.code(204).send();
       }
 

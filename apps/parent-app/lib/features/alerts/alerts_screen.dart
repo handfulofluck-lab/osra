@@ -964,7 +964,7 @@ class _AlertDetailDialogContentState
           Builder(
             builder: (_) {
               final formatted = formatAlertDetailTime(
-                activeAlert.createdAt!,
+                alertHappenedAt(activeAlert)!,
                 l10n: l10n,
                 localeName: context.localeName,
                 use24Hour: MediaQuery.alwaysUse24HourFormatOf(context),

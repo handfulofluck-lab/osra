@@ -30,6 +30,50 @@ final class SosScreenshotsTests: XCTestCase {
         try await captureLooks(home, to: "\(directory)/sos-\(language)-home")
     }
 
+    /// #2024: the home screen of a locked phone with the "Parent PIN" button, and the page it opens.
+    func testCaptureTheParentPinOnALockedPhone() async throws {
+        let environment = ProcessInfo.processInfo.environment
+        guard let directory = environment["OSRA_RING_SCREENSHOT_DIR"] else {
+            throw XCTSkip("Manual screenshot capture only")
+        }
+        let language = try XCTUnwrap(environment["OSRA_RING_SCREENSHOT_LANGUAGE"])
+        try FileManager.default.createDirectory(atPath: directory, withIntermediateDirectories: true)
+        let platform = PinUnlock.parts
+        PinUnlock.parts = { $0 == ShieldSet.lock.rawValue ? .apps : [] }
+        XCTAssertTrue(ParentPinStore.set("4729"))
+        defer {
+            PinUnlock.parts = platform
+            ParentPinStore.clear()
+        }
+        XCTAssertTrue(PinUnlock.isOffered)
+        let now = Date()
+        let home = NavigationStack {
+            Form {
+                SosHomeSection(sos: SosController()) {}
+                PinUnlockSection {}
+                Section {
+                    PairedCard(state: SyncStatus.state(syncedAt: now, now: now), now: now, syncing: false, syncFailed: false) {}
+                }
+            }
+            .navigationTitle(L10n.tr("pair_section_title"))
+        }
+        func page(_ message: String?) -> AnyView {
+            AnyView(PinUnlockPage(message: message) {})
+        }
+        // At the largest text the row is below the edge of the home picture.
+        let views = [("home", AnyView(home)), ("row", AnyView(Form { PinUnlockSection {} })), ("page", page(nil)),
+                     ("wrong", page(PinGateMessage.text(for: .wrong(attemptsLeft: 4)))),
+                     ("waiting", page(PinGateMessage.text(for: .locked(seconds: 30)))),
+                     ("failed", page(L10n.tr("sos_retry"))),
+                     ("choices", AnyView(PinUnlockPage(choices: OpenLength.allCases) {}.tint(BrandColors.primary)))]
+        for (name, view) in views {
+            let path = "\(directory)/pin-\(language)-\(name)"
+            try await capture(view, to: "\(path)-light.png")
+            try await capture(view, dark: true, to: "\(path)-dark.png")
+            try await capture(view.environment(\.dynamicTypeSize, .accessibility5), to: "\(path)-largest-text.png")
+        }
+    }
+
     /// #2031: every step of "Ask for help". The names are examples.
     func testCaptureAskForHelp() async throws {
         let environment = ProcessInfo.processInfo.environment
@@ -166,9 +210,12 @@ extension XCTestCase {
         }
         if scrolledToEnd {
             let list = try XCTUnwrap(scrollView(in: window), path)
-            // Twice: rows below the edge get their real height only once they were on the screen.
-            for _ in 0..<2 {
+            // Rows below the edge get their real height only once they were on the screen, so until it stays put.
+            var last: CGFloat = -1
+            for _ in 0..<8 {
                 let end = list.contentSize.height + list.adjustedContentInset.bottom - list.bounds.height
+                guard end != last else { break }
+                last = end
                 list.setContentOffset(CGPoint(x: 0, y: max(end, -list.adjustedContentInset.top)), animated: false)
                 try await Task.sleep(nanoseconds: 200_000_000)
             }

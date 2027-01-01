@@ -6,17 +6,18 @@ import android.net.Uri
 import android.os.Bundle
 import android.os.SystemClock
 import android.provider.Settings
-import android.text.InputFilter
 import android.text.InputType
 import android.view.Gravity
 import android.view.View
 import android.view.WindowManager
 import android.widget.Button
 import android.widget.EditText
+import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
 import androidx.activity.ComponentActivity
+import androidx.activity.OnBackPressedCallback
 import com.familyshield.agent.R
 import dagger.hilt.android.AndroidEntryPoint
 import javax.inject.Inject
@@ -62,6 +63,14 @@ open class TamperGuardActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+        // Back is the same as "Go back": never a way through. A dispatcher callback, because Android 16 no longer
+        // calls onBackPressed() for an app that targets it, and its default would only close this screen and
+        // show the protected one underneath.
+        onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
+            override fun handleOnBackPressed() {
+                goHome()
+            }
+        })
         val reason = intent.getStringExtra(EXTRA_REASON) ?: REASON_SETTINGS
         // Plan 1.7 (found on the Flip4, TR-17): the ring screen sits over the lock screen, so the PIN gate it
         // opens must too — otherwise the keyguard comes up instead and the parent cannot stop the ring.
@@ -70,27 +79,25 @@ open class TamperGuardActivity : ComponentActivity() {
             setTurnScreenOn(true)
         }
 
+        val look = GuardPageLook(resources.displayMetrics.density, GuardPageLook.isDark(resources.configuration))
+        look.window(window)
+        val markView = ImageView(this).apply { look.mark(this) }
         val pin = EditText(this).apply {
-            hint = getString(R.string.pin_gate_hint)
-            inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_VARIATION_PASSWORD
-            filters = arrayOf(InputFilter.LengthFilter(ParentPin.MAX_LENGTH))
+            hint = GuardPageLook.hintInOwnDirection(getString(R.string.pin_gate_hint))
+            Digits.acceptIn(this, InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_VARIATION_PASSWORD, ParentPin.MAX_LENGTH)
             textSize = 24f
             gravity = Gravity.CENTER
+            look.field(this)
         }
-        // Codex on #792: `0xFFB00020` on this screen's `0xFF0D1B2A` measures 2.37:1, below the 4.5:1 the
-        // Bureau holds normal text to. `0xFFFFB4AB` is the Material dark-theme error role and measures
-        // 10.24:1 on the same background, so the banner is legible without changing a word of it. If the
-        // Bureau names a different token, this one constant is the only thing that moves.
+        // Codex on #792: this text was once 2.37:1 on its ground. GuardPageLookTest holds the 4.5:1 floor.
         errorView = TextView(this).apply {
-            setTextColor(GuardPalette.ERROR_TEXT)
-            textSize = 16f
+            look.error(this)
             gravity = Gravity.CENTER
             textDirection = View.TEXT_DIRECTION_LOCALE
         }
         val titleView = TextView(this).apply {
             text = getString(R.string.pin_gate_title)
-            setTextColor(0xFFFFFFFF.toInt())
-            textSize = 26f
+            look.title(this)
             gravity = Gravity.CENTER
             textDirection = View.TEXT_DIRECTION_LOCALE
         }
@@ -100,39 +107,46 @@ open class TamperGuardActivity : ComponentActivity() {
                     REASON_REPAIR -> R.string.pin_gate_reason_repair
                     REASON_REMOVE -> R.string.pin_gate_reason_remove
                     REASON_RING -> R.string.pin_gate_reason_ring
-                    REASON_PARENT_SETTINGS -> R.string.pin_gate_reason_parent_settings
+                    REASON_PARENT_SETTINGS, REASON_BATTERY -> R.string.pin_gate_reason_parent_settings
                     REASON_ALREADY_SET -> R.string.pin_gate_reason_already_set
                     else -> R.string.pin_gate_reason_settings
                 },
             )
-            setTextColor(0xFFAEB0B8.toInt())
-            textSize = 16f
+            look.text(this)
             gravity = Gravity.CENTER
             textDirection = View.TEXT_DIRECTION_LOCALE
             setPadding(0, 24, 0, 40)
         }
-        val unlock = Button(this).apply { text = getString(R.string.pin_gate_continue) }
+        val unlock = Button(this).apply {
+            text = getString(R.string.pin_gate_continue)
+            look.filled(this)
+        }
         val retryButton = Button(this).apply {
             text = getString(R.string.sos_retry)
+            look.filled(this)
             visibility = View.GONE
         }
         val callParentButton = Button(this).apply {
             text = getString(R.string.c01_call_parent)
+            look.outlined(this)
             visibility = View.GONE
         }
         val emergencyCallButton = Button(this).apply {
             text = getString(R.string.lock_emergency_call)
+            look.outlined(this)
             visibility = View.GONE
         }
         val emergencyNote = TextView(this).apply {
             text = getString(R.string.c02_emergency_note)
-            setTextColor(0xFFAEB0B8.toInt())
-            textSize = 14f
+            look.note(this)
             gravity = Gravity.CENTER
             textDirection = View.TEXT_DIRECTION_LOCALE
             visibility = View.GONE
         }
-        val back = Button(this).apply { text = getString(R.string.pin_gate_back) }
+        val back = Button(this).apply {
+            text = getString(R.string.pin_gate_back)
+            look.outlined(this)
+        }
 
         // osra-security#17: Continue stays disabled until the field holds a length the PIN can have, so
         // an empty submit never reaches the verifier at all. The verifier fails closed on its own now;
@@ -229,7 +243,7 @@ open class TamperGuardActivity : ComponentActivity() {
             if (pinStore.verify(entered)) {
                 // The only thing that resets the count.
                 attemptStore.clear()
-                TamperState.grantGrace(this, now + TamperScreenPolicy.GRACE_MS)
+                if (opensSettings(reason)) TamperState.grantGrace(this, now + TamperScreenPolicy.GRACE_MS)
                 if (intent.getBooleanExtra(EXTRA_MANAGE_SPACE, false)) {
                     openManagementScreen(this)
                 }
@@ -284,10 +298,10 @@ open class TamperGuardActivity : ComponentActivity() {
         val contentContainer = LinearLayout(this@TamperGuardActivity).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER
-            // N1 (Antigravity): the background comes from the palette too, so a token swap moves both
-            // colours together — the text already did, and half a palette is how one of them drifts.
-            setBackgroundColor(GuardPalette.BACKGROUND)
+            // N1 (Antigravity): the background comes from the same palette as the text, so both move together.
+            setBackgroundColor(look.page)
             setPadding(basePad, basePad, basePad, basePad)
+            addView(markView)
             addView(titleView)
             addView(reasonView)
             addView(pin)
@@ -302,7 +316,7 @@ open class TamperGuardActivity : ComponentActivity() {
         val scrollRoot = ScrollView(this).apply {
             isFillViewport = true
             clipToPadding = false
-            setBackgroundColor(GuardPalette.BACKGROUND)
+            setBackgroundColor(look.page)
             addView(contentContainer)
         }
         // bounded dp padding + non-compounding SystemBarPadding insets.
@@ -314,6 +328,8 @@ open class TamperGuardActivity : ComponentActivity() {
             )
             val p = com.familyshield.agent.setup.SystemBarPadding.of(basePad, bars.left, bars.top, bars.right, bars.bottom)
             view.setPadding(p.left, p.top, p.right, p.bottom)
+            // The keyboard needs the room, so that Continue stays in reach.
+            markView.visibility = if (insets.isVisible(androidx.core.view.WindowInsetsCompat.Type.ime())) View.GONE else View.VISIBLE
             insets
         }
         setContentView(scrollRoot)
@@ -440,12 +456,6 @@ open class TamperGuardActivity : ComponentActivity() {
         super.onDestroy()
     }
 
-    /** Hardware back is the same as "Go back": never a way through. */
-    @Deprecated("Deprecated in Java")
-    override fun onBackPressed() {
-        goHome()
-    }
-
     private fun goHome() {
         com.familyshield.agent.setup.DeviceSetupHandoffGate.clear()
         if (guardGate) GuardGateState.lastDismissedHomeMs = System.currentTimeMillis()
@@ -503,6 +513,10 @@ open class TamperGuardActivity : ComponentActivity() {
         const val REASON_REPAIR = "repair"
         const val REASON_REMOVE = "remove"
         const val REASON_RING = "ring"
+        const val REASON_BATTERY = "battery"
+
+        /** ADR-0098: the PIN for the battery steps opens those steps and nothing else. */
+        internal fun opensSettings(reason: String): Boolean = reason != REASON_BATTERY
 
         internal fun openManagementScreen(context: android.content.Context) {
             runCatching {
