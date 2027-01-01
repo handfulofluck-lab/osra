@@ -177,7 +177,9 @@ describe("what a phone is told when protection ends", () => {
         if (where.type?.in?.includes("unlock") && wanted.includes(status)) status = data.status;
         return { count: 1 };
       });
-      prismaMock.$queryRaw.mockImplementation(async () => {
+      prismaMock.$queryRaw.mockImplementation(async (strings: TemplateStringsArray) => {
+        // The consent regrant locks the Child row first; that query is not the phone's command read.
+        if (strings.join("").includes('FROM "Child"')) return [];
         if (status !== "pending") return [];
         status = "delivered";
         return [row("c1", "unlock", status)];

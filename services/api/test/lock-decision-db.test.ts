@@ -21,6 +21,8 @@ import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
  *   own row -> [a real later parent Unlock stays effective through extension and timeout...].
  * - the restart's expiry and decision write run in a second transaction after the commit (or roll back with none)
  *   -> [a new Lock accepted right after the restart transaction survives it...].
+ * - the consent regrant reads "active" outside the locks, or restarts before the consent is stored
+ *   -> [a grant delayed behind another grant's commit...] and [a grant whose consent insert fails...].
  * - the consent fixture has no active consent (the 428 would not prove the race) -> [a Lock waiting on a
  *   protection-end transaction is refused...].
  * - writeDone ties an earlier decision in the same millisecond -> [a parent Unlock and a PIN row in the same ms].
@@ -67,6 +69,7 @@ vi.mock("../src/lib/push/notify.js", () => ({ wakeDeviceDetached: vi.fn(), notif
 const { prisma } = await import("../src/db.js");
 const { claimPendingCommands, endCommandWaits, enqueueDeviceCommand, expireBeforeNewStart, expireCommandsBeforeNewStart, expireEndedCommands, lockDeviceLifecycles } = await import("../src/lib/deviceCommands.js");
 const { checkActiveConsent } = await import("../src/lib/consent.js");
+const { regrantConsent } = await import("../src/lib/consentRegrant.js");
 const { recordPinRelock, recordPinUnlock } = await import("../src/lib/pinUnlock.js");
 const { chooseFamilyTimeZone } = await import("../src/lib/familyTimeZone.js");
 const { formatLockDecision, parseLockDecision, writeEndOfProtectionLockDecision, writeLockDecision } = await import("../src/lib/lockDecision.js");
@@ -86,6 +89,9 @@ async function phone(platform = "android") {
 type Phone = Awaited<ReturnType<typeof phone>>;
 const decision = (id: string) => prisma.device.findUnique({ where: { id }, select: { lockState: true, lockDecidedAt: true } });
 const header = async (id: string) => formatLockDecision(await decision(id));
+const grant = (childId: string, extra: Partial<{ method: string; jurisdiction: string; expiresAt: Date | null }> = {}) => ({
+  childId, parentId: randomUUID(), method: "sms_plus", jurisdiction: "EU", thirdPartySharing: false, expiresAt: null, ageGroup: null, ...extra,
+});
 
 describeDatabase("the parent's Lock decision for a pairing, on real Postgres (#287)", () => {
   beforeAll(async () => {
@@ -512,6 +518,78 @@ describeDatabase("the parent's Lock decision for a pairing, on real Postgres (#2
     expect(await decision(r.id)).toEqual(before);
     expect((await decision(r.id)).lockState).toBe("locked");
     expect((await prisma.deviceCommand.findUnique({ where: { id: kept.id } }))?.status).toBe("pending");
+  });
+
+  it("the consent regrant is one locked transaction: a parent Lock accepted between two grants stays (F2 ordering)", async () => {
+    const d = await phone();
+    const old = await enqueueDeviceCommand(d.id, "lock", {}, { requestedBy: "parent-1", now: () => at(-5).getTime() });
+    // No active consent: the first grant is a new start. Its expiry and the "unlocked" decision are written in the
+    // same locked transaction as the consent and the restart time.
+    const first = await regrantConsent(grant(d.childId));
+    expect(first.restarted).toBe(true);
+    expect((await prisma.deviceCommand.findUnique({ where: { id: old.id } }))?.status).toBe("expired");
+    expect((await decision(d.id)).lockState).toBe("unlocked");
+    const restartedAt = (await prisma.child.findUnique({ where: { id: d.childId } }))?.protectionRestartedAt;
+    expect(restartedAt).toBeInstanceOf(Date);
+    // A legitimate parent Lock accepted right after the restart is active protection: it must survive a renewal.
+    const fresh = await enqueueDeviceCommand(d.id, "lock", {}, { requestedBy: "parent-1", now: () => at(1).getTime(), requireActiveProtection: true });
+    expect((await decision(d.id)).lockState).toBe("locked");
+    const second = await regrantConsent(grant(d.childId));
+    expect(second.restarted).toBe(false);
+    expect((await prisma.deviceCommand.findUnique({ where: { id: fresh.id } }))?.status).toBe("pending");
+    const after = await decision(d.id);
+    expect(after.lockState).toBe("locked");
+    expect(after.lockDecidedAt!.getTime()).toBe(new Date(fresh.ts).getTime());
+    expect((await prisma.child.findUnique({ where: { id: d.childId } }))?.protectionRestartedAt?.getTime()).toBe(restartedAt!.getTime());
+    expect(await prisma.consentRecord.count({ where: { childId: d.childId } })).toBe(2);
+  });
+
+  it("a grant delayed behind another grant's commit rechecks under the locks and clears no new parent Lock (F2 ordering)", async () => {
+    const d = await phone();
+    const old = await enqueueDeviceCommand(d.id, "lock", {}, { requestedBy: "parent-1", now: () => at(-5).getTime() });
+    expect((await decision(d.id)).lockState).toBe("locked");
+    // A first grant is in flight: it holds the Child row, and what it commits is the state a parent's new Lock
+    // accepted right after it finds — active consent and a "locked" decision later than the old period.
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => { release = resolve; });
+    let started!: () => void;
+    const begun = new Promise<void>((resolve) => { started = resolve; });
+    const first = prisma.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT "id" FROM "Child" WHERE "id" = ${d.childId} FOR UPDATE`;
+      await tx.consentRecord.create({ data: { childId: d.childId, parentId: randomUUID(), method: "sms_plus", jurisdiction: "EU", thirdPartySharing: false } });
+      await tx.deviceCommand.update({ where: { id: old.id }, data: { status: "expired" } });
+      await tx.device.update({ where: { id: d.id }, data: { lockState: "locked", lockDecidedAt: at(1) } });
+      started();
+      await gate;
+    }, { timeout: 20_000 });
+    await begun;
+    // The second grant starts while the first holds the Child row: it waits on the lock, then reads the consent
+    // inside its own transaction. A read taken before the wait would see no consent and restart over the Lock.
+    const second = regrantConsent(grant(d.childId));
+    await new Promise((resolve) => setTimeout(resolve, 200));
+    release();
+    await first;
+    const done = await second;
+    expect(done.restarted, "the delayed grant saw the consent the first one committed").toBe(false);
+    const after = await decision(d.id);
+    expect(after.lockState).toBe("locked");
+    expect(after.lockDecidedAt!.getTime()).toBe(at(1).getTime());
+    expect((await prisma.child.findUnique({ where: { id: d.childId } }))?.protectionRestartedAt).toBeNull();
+    expect(await prisma.consentRecord.count({ where: { childId: d.childId } })).toBe(2);
+  });
+
+  it("a grant whose consent insert fails leaves no restart and keeps the Lock (F2 rollback)", async () => {
+    const d = await phone();
+    const kept = await enqueueDeviceCommand(d.id, "lock", {}, { requestedBy: "parent-1", now: () => at(-5).getTime() });
+    const before = await decision(d.id);
+    expect(before.lockState).toBe("locked");
+    // A NUL byte in the method passes the schema's length check but Postgres refuses it in a text column: the
+    // insert fails inside the transaction. The restart and the expiry written before it must roll back with it.
+    await expect(regrantConsent(grant(d.childId, { method: "sms\u0000plus" }))).rejects.toThrow();
+    expect(await decision(d.id)).toEqual(before);
+    expect((await prisma.deviceCommand.findUnique({ where: { id: kept.id } }))?.status).toBe("pending");
+    expect((await prisma.child.findUnique({ where: { id: d.childId } }))?.protectionRestartedAt).toBeNull();
+    expect(await prisma.consentRecord.count({ where: { childId: d.childId } })).toBe(0);
   });
 
   it("a stray Lock that raced past the end cannot survive a new protection start (F2 defence)", async () => {

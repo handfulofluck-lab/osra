@@ -9,11 +9,12 @@ import { childForParent, updateChildProfile } from "../lib/childProfile.js";
 import { awaitingTimeZoneAnswer, chooseFamilyTimeZone, fillFamilyTimeZone } from "../lib/familyTimeZone.js";
 import { ageGroup, BirthDateSchema } from "../lib/childAge.js";
 import { familyZone } from "../lib/marketGate.js";
-import { checkActiveConsent, checkConsentRecord, protectionRunningSince } from "../lib/consent.js";
+import { checkConsentRecord, protectionRunningSince } from "../lib/consent.js";
+import { regrantConsent } from "../lib/consentRegrant.js";
 import { startConsentWithdrawnNotice } from "../lib/consentWithdrawn.js";
 import { awaitingRestart } from "../lib/deviceRestart.js";
 import { withComputerZoneQuestion } from "../lib/computerZone.js";
-import { endCommandWaits, enqueueDeviceCommand, expireBeforeNewStart, expireEndedCommands, lockDeviceLifecycles } from "../lib/deviceCommands.js";
+import { endCommandWaits, enqueueDeviceCommand, expireEndedCommands, lockDeviceLifecycles } from "../lib/deviceCommands.js";
 import { writeEndOfProtectionLockDecision } from "../lib/lockDecision.js";
 import { publishFamilyEvent } from "../realtime/gateway.js";
 import { messagePreviewStatuses } from "../lib/incomingPreviews.js";
@@ -450,28 +451,16 @@ export async function familyRoutes(app: FastifyInstance) {
       return reply.code(428).send({ error: "consent_jurisdiction_mismatch", jurisdiction: family.region });
     }
     const child = await prisma.child.findUnique({ where: { id }, select: { birthDate: true } });
-    // A new start never brings an old command back. While protection runs, waiting commands are left alone.
-    if (!(await checkActiveConsent(id)).active) {
-      // #287 F2 ordering (Codex 8254427482): the expiry and the decision write happen in the locked transaction
-      // that makes the restart visible; the wake goes out only after the commit.
-      await prisma.$transaction(async (tx) => {
-        await lockDeviceLifecycles(tx, id);
-        await expireBeforeNewStart(tx, id);
-        // First the time, then the consent: if the consent isn't stored, protection stays off and the time means nothing.
-        await tx.child.update({ where: { id }, data: { protectionRestartedAt: new Date() } });
-      });
-      await endCommandWaits(id);
-    }
-    const consent = await prisma.consentRecord.create({
-      data: {
-        childId: id,
-        parentId: user.sub,
-        method: parsed.data.method,
-        jurisdiction: parsed.data.jurisdiction,
-        thirdPartySharing: parsed.data.thirdPartySharing ?? false,
-        expiresAt: parsed.data.expiresAt ? new Date(parsed.data.expiresAt) : null,
-        ageGroup: ageGroup(child?.birthDate, familyZone(family)),
-      },
+    // A new start never brings an old command back. While protection runs, waiting commands are left alone. The
+    // check, the restart it can cause and the record are one locked transaction (#287 F2, Codex 8254608882).
+    const { consent } = await regrantConsent({
+      childId: id,
+      parentId: user.sub,
+      method: parsed.data.method,
+      jurisdiction: parsed.data.jurisdiction,
+      thirdPartySharing: parsed.data.thirdPartySharing ?? false,
+      expiresAt: parsed.data.expiresAt ? new Date(parsed.data.expiresAt) : null,
+      ageGroup: ageGroup(child?.birthDate, familyZone(family)),
     });
     // ADR-0008 §3: re-granting restores processing; tell paused agents to resume.
     const devices = await prisma.device.findMany({ where: { childId: id }, select: { id: true } });
