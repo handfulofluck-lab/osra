@@ -74,6 +74,8 @@ targets:
     sources:
       - path: Extensions/Monitor
         excludes: ["*.plist", "*.entitlements"]
+      - path: Extensions/PrivacyInfo.xcprivacy
+        buildPhase: resources
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.osratech.child.Monitor
@@ -88,6 +90,8 @@ targets:
     sources:
       - path: Extensions/ShieldConfiguration
         excludes: ["*.plist", "*.entitlements"]
+      - path: Extensions/PrivacyInfo.xcprivacy
+        buildPhase: resources
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.osratech.child.ShieldConfiguration
@@ -102,6 +106,8 @@ targets:
     sources:
       - path: Extensions/ShieldAction
         excludes: ["*.plist", "*.entitlements"]
+      - path: Extensions/PrivacyInfo.xcprivacy
+        buildPhase: resources
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.osratech.child.ShieldAction
@@ -121,6 +127,8 @@ targets:
     sources:
       - path: Extensions/RingService
         excludes: ["*.plist", "*.entitlements"]
+      - path: Extensions/PrivacyInfo.xcprivacy
+        buildPhase: resources
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.osratech.child.RingService

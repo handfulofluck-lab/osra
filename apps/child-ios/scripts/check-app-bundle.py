@@ -28,6 +28,9 @@ And for the app and each .appex, built and in the source tree:
   7. Info.plist lists en and ar in CFBundleLocalizations, and the bundle carries en.lproj and ar.lproj (#654: an
      extension that declares only English gets English from iOS, so the block screen stayed English on an
      Arabic phone).
+  8. the bundle carries a valid PrivacyInfo.xcprivacy that says "no tracking" and names every kind of protected
+     interface its program uses. App Store Connect refuses an upload that uses one without a reason
+     (docs/store/apple/privacy-manifest-kids.md).
 
 It prints what it found, so the CI log shows the bundle list, and exits 1 on any mismatch.
 """
@@ -137,7 +140,69 @@ def check_app(app):
             fail(f"{name}: NSExtensionPrincipalClass = {got_principal!r}, expected {principal!r}")
         check_principal_linked(appex, name, module, cls)
         check_localizations(appex, name)
+        check_privacy(appex, name)
     check_localizations(app, "app")
+    check_privacy(app, "app")
+
+
+# Apple's kinds of interface that need a reason, and the names a built program carries when it uses one.
+# https://developer.apple.com/documentation/bundleresources/describing-use-of-required-reason-api
+REASON_APIS = {
+    "UserDefaults": ["_OBJC_CLASS_$_NSUserDefaults"],
+    "SystemBootTime": ["systemUptime", "_mach_absolute_time"],
+    "FileTimestamp": [
+        "_NSFileCreationDate", "_NSFileModificationDate", "_NSURLCreationDateKey", "_NSURLContentModificationDateKey",
+        "fileCreationDate", "fileModificationDate", "_stat", "_fstat", "_lstat", "_fstatat", "_getattrlist",
+        "_fgetattrlist", "_getattrlistat", "_getattrlistbulk"],
+    "DiskSpace": [
+        "_NSFileSystemFreeSize", "_NSFileSystemSize", "_NSURLVolumeAvailableCapacityKey",
+        "_NSURLVolumeAvailableCapacityForImportantUsageKey", "_NSURLVolumeAvailableCapacityForOpportunisticUsageKey",
+        "_NSURLVolumeTotalCapacityKey", "_statfs", "_statvfs", "_fstatfs", "_fstatvfs"],
+    "ActiveKeyboards": ["activeInputModes"],
+}
+
+
+def used_reason_apis(program):
+    """{kind: [names]} found in a program's bytes. Imported symbols and selectors stand there between zero bytes."""
+    words = set(re.findall(rb"(?<=\0)[\x21-\x7e]+(?=\0)", program))
+    found = {kind: [n for n in names if n.encode() in words] for kind, names in REASON_APIS.items()}
+    return {kind: names for kind, names in found.items() if names}
+
+
+def check_privacy(bundle, name):
+    """Apple's privacy manifest: there, valid, no tracking, and a reason for every protected interface in use."""
+    path = os.path.join(bundle, "PrivacyInfo.xcprivacy")
+    if not os.path.isfile(path):
+        fail(f"{name}: no PrivacyInfo.xcprivacy")
+        return
+    try:
+        manifest = read_plist(path)
+    except Exception as error:
+        fail(f"{name}: PrivacyInfo.xcprivacy can't be read ({error})")
+        return
+    if manifest.get("NSPrivacyTracking") is not False or manifest.get("NSPrivacyTrackingDomains"):
+        fail(f"{name}: PrivacyInfo.xcprivacy must say that the app does not track")
+    prefix = "NSPrivacyAccessedAPICategory"
+    declared = {str(entry.get("NSPrivacyAccessedAPIType", "")).replace(prefix, "", 1)
+                for entry in manifest.get("NSPrivacyAccessedAPITypes", [])
+                if entry.get("NSPrivacyAccessedAPITypeReasons")}
+    program = os.path.join(bundle, os.path.splitext(os.path.basename(bundle))[0])
+    if not os.path.isfile(program):
+        fail(f"{name}: no executable at {program}")
+        return
+    with open(program, "rb") as f:
+        used = used_reason_apis(f.read())
+    # The app surely uses UserDefaults, so finding none there means that this check reads the program wrongly.
+    if name == "app" and "UserDefaults" not in used:
+        fail("app: no UserDefaults found in the program; the privacy check can't read it")
+    missing = {kind: names for kind, names in used.items() if kind not in declared}
+    if missing:
+        fail(f"{name}: PrivacyInfo.xcprivacy gives no reason for {missing}")
+    else:
+        ok(f"{name}: PrivacyInfo.xcprivacy covers {used or 'no protected interface'}")
+    unused = sorted(declared - set(used))
+    if unused:
+        print(f"note  {name}: PrivacyInfo.xcprivacy also names {unused}, not found in the program")
 
 
 def check_icon(app):

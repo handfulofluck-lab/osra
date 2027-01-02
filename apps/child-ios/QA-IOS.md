@@ -29,7 +29,9 @@
      its binary defines that class;
    - every `.entitlements` file carries `group.com.osratech.child`, the three Screen Time extensions also
      carry `com.apple.developer.family-controls`, and the notification service extension carries the app
-     group only. An unsigned build embeds no entitlements, so this reads the source files.
+     group only. An unsigned build embeds no entitlements, so this reads the source files;
+   - the app and each extension carry a valid `PrivacyInfo.xcprivacy` that names every protected interface found in
+     their program (`docs/store/apple/privacy-manifest-kids.md`).
 
 | Target | Kind | Bundle id | Principal class | Extension point |
 |---|---|---|---|---|
