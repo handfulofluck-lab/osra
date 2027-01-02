@@ -656,11 +656,27 @@ class _TodayRing extends StatelessWidget {
                   key: const ValueKey('screenTimeRing'),
                   width: 112,
                   height: 112,
-                  child: CircularProgressIndicator(
-                    value: progress,
-                    strokeWidth: 10,
-                    backgroundColor: theme.colorScheme.surfaceContainerHighest,
-                    color: over ? theme.colorScheme.error : theme.colorScheme.primary,
+                  // The whole circle stays visible on the card (#2732): a thin line for the limit, 3:1 against
+                  // the card in light and dark, and the used part wider on it, with round ends.
+                  child: Stack(
+                    fit: StackFit.expand,
+                    children: [
+                      CircularProgressIndicator(
+                        key: const ValueKey('screenTimeRingTrack'),
+                        value: 1,
+                        strokeWidth: 3,
+                        color: theme.colorScheme.onSurfaceVariant.withValues(alpha: 0.7),
+                      ),
+                      if (used > 0)
+                        CircularProgressIndicator(
+                          key: const ValueKey('screenTimeRingUsed'),
+                          value: progress,
+                          strokeWidth: 10,
+                          strokeCap: StrokeCap.round,
+                          backgroundColor: Colors.transparent,
+                          color: over ? theme.colorScheme.error : theme.colorScheme.primary,
+                        ),
+                    ],
                   ),
                 ),
               ),

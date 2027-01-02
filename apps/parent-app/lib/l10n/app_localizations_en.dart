@@ -1613,6 +1613,15 @@ class AppLocalizationsEn extends AppLocalizations {
   String get editRoutine => 'Edit routine';
 
   @override
+  String get routineNameRequired => 'Enter a name for the routine.';
+
+  @override
+  String get routineDaysRequired => 'Choose at least one day.';
+
+  @override
+  String get routineNoDays => 'No days chosen, so it doesn\'t run';
+
+  @override
   String get nameLabel => 'Name';
 
   @override

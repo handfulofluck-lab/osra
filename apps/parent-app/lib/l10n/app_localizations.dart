@@ -2832,6 +2832,24 @@ abstract class AppLocalizations {
   /// **'Edit routine'**
   String get editRoutine;
 
+  /// Shown under the name field of a routine when Save is pressed without a name (#2731).
+  ///
+  /// In en, this message translates to:
+  /// **'Enter a name for the routine.'**
+  String get routineNameRequired;
+
+  /// Shown under the weekdays of a routine when Save is pressed and no day is chosen (#2731).
+  ///
+  /// In en, this message translates to:
+  /// **'Choose at least one day.'**
+  String get routineDaysRequired;
+
+  /// In the lists of routines, in place of the days or the time, for a routine saved without a day (#2731). 'It' is the routine.
+  ///
+  /// In en, this message translates to:
+  /// **'No days chosen, so it doesn\'t run'**
+  String get routineNoDays;
+
   /// No description provided for @nameLabel.
   ///
   /// In en, this message translates to:
