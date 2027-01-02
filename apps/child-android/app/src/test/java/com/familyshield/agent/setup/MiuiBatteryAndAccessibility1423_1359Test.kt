@@ -296,9 +296,9 @@ class MiuiBatteryAndAccessibility1423_1359Test {
                 isServiceRunning = true,
             ),
         )
-        // Turned off in Settings.Secure -> DISABLED.
+        // Still listed, main switch "0": the service is only starting again -> ENABLED_BUT_NOT_BOUND.
         assertEquals(
-            AccessibilityBindingState.DISABLED,
+            AccessibilityBindingState.ENABLED_BUT_NOT_BOUND,
             MiuiAccessibilityRecoveryPolicy.classifyBindingState(
                 accessibilityEnabled = "0",
                 enabledServicesSetting = fullComponent,
@@ -308,6 +308,7 @@ class MiuiBatteryAndAccessibility1423_1359Test {
                 isServiceRunning = false,
             ),
         )
+        // Turned off: no longer in the list, whatever the main switch says -> DISABLED.
         assertEquals(
             AccessibilityBindingState.DISABLED,
             MiuiAccessibilityRecoveryPolicy.classifyBindingState(
