@@ -118,6 +118,7 @@ const FORBIDDEN = {
   // #1981 / ADR-0090: for the whole server. Turning it on means removing this line in its own reviewed change.
   INCOMING_PREVIEWS_ENABLED: 'message previews on Google Play phones stay off until legal version 4 is signed and online (#1981 / ADR-0090)',
   HELP_REQUESTS_ENABLED: '"Ask for help" messages stay off until the Parent app part has shipped and the review is done (#2031 / ADR-0081)',
+  US_CONSENT_DELETION_ENABLED: 'US children under 13 are not deleted for missing consent until the consent step (#1477) is live and the 30-day text is published (#1372)',
   ACTIVITY_V2_ENABLED: 'the v2 activity upload stays off until the privacy review of ADR-0068 and the Android part have shipped (#1912)',
   CRITICAL_REPEAT_ENABLED: 'repeats of an unread critical alert stay off until they are tried on the test server with a real phone (#2088; Karim agreed the times on 24 Dec 2026)',
   SUGGESTIVE_SITE_ALERTS_ENABLED: 'suggestive site alerts stay off until the #1817 disclosure and release review',
@@ -772,6 +773,7 @@ function selftest() {
     ['the site-name switch before the notice is live', (t) => setEnv(t, 'SITE_NAMES_ENABLED', 'true'), 'SITE_NAMES_ENABLED: not allowed'],
     ['message previews before the signed wording is online', (t) => setEnv(t, 'INCOMING_PREVIEWS_ENABLED', 'true'), 'INCOMING_PREVIEWS_ENABLED: not allowed'],
     ['Ask for help messages before the Parent app has them', (t) => setEnv(t, 'HELP_REQUESTS_ENABLED', '1'), 'HELP_REQUESTS_ENABLED: not allowed'],
+    ['deleting US children before their parents can consent', (t) => setEnv(t, 'US_CONSENT_DELETION_ENABLED', '1'), 'US_CONSENT_DELETION_ENABLED: not allowed'],
     ['the v2 activity upload before its privacy review', (t) => setEnv(t, 'ACTIVITY_V2_ENABLED', '1'), 'ACTIVITY_V2_ENABLED: not allowed'],
     ['repeats of a critical alert before the test with a real phone', (t) => setEnv(t, 'CRITICAL_REPEAT_ENABLED', '1'), 'CRITICAL_REPEAT_ENABLED: not allowed'],
     ['suggestive site alerts before the disclosure review', (t) => setEnv(t, 'SUGGESTIVE_SITE_ALERTS_ENABLED', 'true'), 'SUGGESTIVE_SITE_ALERTS_ENABLED: not allowed'],

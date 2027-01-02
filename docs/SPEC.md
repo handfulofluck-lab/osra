@@ -150,7 +150,8 @@ minute shows that the record goes on.
   then can't open anything about a child. Alerts still reach their phone.
 - *Gap.* The last line names how long before the loss the record was last complete (`completeTo`): a file that couldn't take
   every waiting act doesn't count. Above two minutes `--everybody` is needed: every
-  session ends and every parent sets a new password.
+  session ends and every parent sets a new password. A US child under 13 who still waits for consent (`Child.consentDueAt`)
+  gets another 30 days, because the consent may have come in the gap.
 - *Answer.* `DELETE /v1/family`, `/v1/me`, `/v1/family/children/:id` and `POST .../consent/revoke` add `confirmed: true` when
   the act is outside, `false` when that is still on its way after three seconds. The act counts at once either way.
 
