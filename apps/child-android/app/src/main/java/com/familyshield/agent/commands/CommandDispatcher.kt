@@ -60,6 +60,7 @@ class CommandDispatcher @Inject constructor(
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private var windDownJob: Job? = null
+    internal var beforeLockState: () -> Unit = {}
     private val ackSender = CommandAckSender(
         send = { commandId, ack ->
             settings.deviceId()?.let { deviceId ->
@@ -114,8 +115,10 @@ class CommandDispatcher @Inject constructor(
         issuedAtIso: String? = null,
         expiresAtIso: String? = null,
         serverClock: ServerClock? = null,
+        expectedDeviceId: String? = null,
+        expectedGeneration: String? = null,
     ): CommandAckDto? {
-        val outcome = executeCommand(type, data, commandId, issuedAtIso, expiresAtIso, serverClock)
+        val outcome = executeCommand(type, data, commandId, issuedAtIso, expiresAtIso, serverClock, expectedDeviceId, expectedGeneration)
         val id = commandId?.takeIf { it.isNotBlank() } ?: return null
         return CommandAckPolicy.ackFor(id, outcome)
     }
@@ -140,7 +143,7 @@ class CommandDispatcher @Inject constructor(
         expectedDeviceId: String? = null,
         expectedGeneration: String? = null,
     ): DispatchAckStatus {
-        val ack = executeLocalForAck(type, data, commandId, issuedAtIso, expiresAtIso, serverClock)
+        val ack = executeLocalForAck(type, data, commandId, issuedAtIso, expiresAtIso, serverClock, expectedDeviceId, expectedGeneration)
         val id = commandId?.takeIf { it.isNotBlank() }
         onApplied?.invoke(ack)
         if (id == null || ack == null) return DispatchAckStatus.DeferredOrUnacked
@@ -200,6 +203,8 @@ class CommandDispatcher @Inject constructor(
         issuedAtIso: String?,
         expiresAtIso: String?,
         serverClock: ServerClock?,
+        expectedDeviceId: String? = null,
+        expectedGeneration: String? = null,
     ): CommandOutcome {
         // An old Lock, ring or pause that arrives after the end must not act on a phone that has let go.
         if (!ProtectionEnd.mayRun(ended = consent.protectionEnd() != null, type = type)) {
@@ -217,8 +222,8 @@ class CommandDispatcher @Inject constructor(
         }
         if (type == "lock" || type == "unlock" || type == "resume") {
             val issuedAtMs = issuedAtIso?.let { runCatching { Instant.parse(it).toEpochMilli() }.getOrNull() }
-            val commandDeviceId = settings.deviceIdSync()
-            val commandGeneration = settings.pairingGenerationSync()
+            val commandDeviceId = expectedDeviceId ?: settings.deviceIdSync()
+            val commandGeneration = expectedGeneration ?: settings.pairingGenerationSync()
             return CommandCompletionStore.execute(
                 context,
                 type,
@@ -625,6 +630,7 @@ class CommandDispatcher @Inject constructor(
     private fun lock(): CommandOutcome {
         // ADR-0010: a real screen lock when admin/owner permits it; the overlay stays up either way
         // so the child sees the "locked by your parent" screen and cannot swipe back to their apps.
+        beforeLockState()
         com.familyshield.agent.enforcement.LockState.set(context, LockActivity.MODE_LOCKED)
         reportLockPeriod(com.familyshield.agent.enforcement.LockPeriodTracker.start(context, LockActivity.MODE_LOCKED))
         val adminLocked = deviceAdmin.lockNow()

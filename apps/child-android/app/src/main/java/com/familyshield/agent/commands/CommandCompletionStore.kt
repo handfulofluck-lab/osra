@@ -140,5 +140,8 @@ object CommandCompletionStore {
         }
     }
 
-    fun <T> withCommandLock(action: () -> T): T = synchronized(this) { action() }
+    fun <T> withCommandLock(action: () -> T): T = synchronized(this) {
+        while (actionInFlight) (this as java.lang.Object).wait()
+        action()
+    }
 }
