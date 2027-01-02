@@ -1,5 +1,6 @@
 package com.familyshield.agent.location
 
+import android.util.Log
 import com.familyshield.agent.location.LocationOffPolicy.PageLoad
 
 /**
@@ -14,23 +15,26 @@ import com.familyshield.agent.location.LocationOffPolicy.PageLoad
 object LocationPageOpening {
 
     /** Long enough for a slow phone, too short to use another page. The page is looked at again when it ends. */
-    const val LOAD_MS = 2_000L
+    const val LOAD_MS = 5_000L
 
     /** The newest page a package of Settings named since the tap. */
     data class Page(val packageName: String, val windowClass: String, val atMs: Long)
 
     @Volatile private var openedAtMs: Long? = null
+    @Volatile private var reported = false
 
     @Volatile var page: Page? = null
         private set
 
     fun opened(nowMs: Long) {
         page = null
+        reported = false
         openedAtMs = nowMs
     }
 
     fun cancel() {
         openedAtMs = null
+        reported = false
         page = null
     }
 
@@ -50,6 +54,10 @@ object LocationPageOpening {
             return
         }
         page = Page(packageName, windowClass, atMs)
+        if (!reported) {
+            reported = true
+            Log.i("LocationPageOpening", "named_after_ms=${atMs - tappedAtMs}")
+        }
     }
 
     /** How long the page still has, 0 when no page is opening. */

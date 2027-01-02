@@ -4,6 +4,7 @@ import android.app.Application
 import android.content.Intent
 import android.os.SystemClock
 import android.provider.Settings
+import android.util.Log
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.uiautomator.By
@@ -93,15 +94,22 @@ class LocationPageOpensInstrumentedTest {
         repeat(2) { round ->
             val button = By.pkg(targetContext.packageName)
                 .text(Pattern.compile(Pattern.quote(targetContext.getString(R.string.location_off_open_settings)), Pattern.CASE_INSENSITIVE))
-            checkNotNull(device.wait(Until.findObject(button), EscapeTestSupport.DEFAULT_TIMEOUT_MS)) { "No button; ${front()}" }.click()
-            must("Round $round: our page must leave", waitFor { !LocationOffBlockActivity.isShowing })
-            // Longer than the time a page has to open, so the last look is in it.
+            checkNotNull(
+                device.wait(Until.findObject(button), EscapeTestSupport.DEFAULT_TIMEOUT_MS),
+            ) { "No button; ${front()}" }.click()
+            Log.i("LocationPageTest", "round=$round click returned normally")
+            val openingRemainingAfterClickMs = LocationPageOpening.remainingMs(SystemClock.uptimeMillis())
+            // Wait for Android's actual page, not for a fixed number of seconds. A slow start is not a crash.
+            must(
+                "Round $round: the Location page is in front; openingRemainingAfterClickMs=$openingRemainingAfterClickMs",
+                waitFor(timeoutMs = 30_000L) { "LocationSettingsActivity" in focus() },
+            )
+            // Once it is there, our page must not return over it during the rest of the opening window.
             val until = SystemClock.elapsedRealtime() + LocationPageOpening.LOAD_MS + 2_000L
             while (SystemClock.elapsedRealtime() < until) {
                 must("Round $round: our page covers the Location settings", !LocationOffBlockActivity.isShowing)
                 SystemClock.sleep(50L)
             }
-            must("Round $round: the Location page is in front", waitFor { "LocationSettingsActivity" in focus() })
 
             // From there, the main page of Settings is closed as before.
             EscapeTestSupport.awaitActivityResumed(app, LocationOffBlockActivity::class.java) { startSettings(Settings.ACTION_SETTINGS) }
@@ -116,15 +124,20 @@ class LocationPageOpensInstrumentedTest {
 
     private fun focus() = EscapeTestSupport.focusSummary(instrumentation)
 
-    /** What is in front and which rules showed the block. That log line has no app name and no text of a page. */
+    /** What is in front, which rules showed the block, and whether Android started the requested page. */
     private fun front(): String {
-        val rules = EscapeTestSupport.runShell(instrumentation, "logcat -d -v time -s AccessibilityMonitor:I LocationOffController:I")
-            .lineSequence().filter { "#1438" in it }.toList().takeLast(8)
-        return "${focus()}; ${rules.joinToString(" | ")}"
+        val rows = EscapeTestSupport.runShell(
+            instrumentation,
+            "logcat -d -v time -s AccessibilityMonitor:I LocationOffController:I LocationPageOpening:I LocationPageTest:I ActivityTaskManager:I ActivityManager:I",
+        ).lineSequence().filter {
+            "#1438" in it || "LOCATION_SOURCE_SETTINGS" in it || "LocationSettingsActivity" in it ||
+                "named_after_ms=" in it || "click returned normally" in it
+        }.toList().takeLast(12)
+        return "${focus()}; ${rows.joinToString(" | ")}"
     }
 
-    private fun waitFor(condition: () -> Boolean): Boolean {
-        val until = SystemClock.elapsedRealtime() + EscapeTestSupport.DEFAULT_TIMEOUT_MS
+    private fun waitFor(timeoutMs: Long = EscapeTestSupport.DEFAULT_TIMEOUT_MS, condition: () -> Boolean): Boolean {
+        val until = SystemClock.elapsedRealtime() + timeoutMs
         while (!condition()) {
             if (SystemClock.elapsedRealtime() > until) return false
             SystemClock.sleep(50L)
