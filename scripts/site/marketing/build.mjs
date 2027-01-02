@@ -21,6 +21,10 @@ import { fileURLToPath } from "node:url";
 import { icons } from "./icons.mjs";
 import en from "./copy.en.mjs";
 import ar from "./copy.ar.mjs";
+import pricingEn from "./pricing.en.mjs";
+import pricingAr from "./pricing.ar.mjs";
+import downloadEn from "./download.en.mjs";
+import downloadAr from "./download.ar.mjs";
 import VIDEOS from "./videos.mjs";
 import { SETUP, PROBLEMS } from "./steps.mjs";
 import how from "./how.mjs";
@@ -123,7 +127,9 @@ function footer(c) {
 }
 
 // Pages in the look of the day (WEBSITE.md section 8). The others follow one by one.
-const RUN = new Set(["home", "pricing", "guide", "help", "how", "features"]);
+const RUN = new Set(["home", "pricing", "download", "guide", "help", "how", "features"]);
+const pricingCopy = (c) => (c.lang === "ar" ? pricingAr : pricingEn);
+const downloadCopy = (c) => (c.lang === "ar" ? downloadAr : downloadEn);
 function page(c, { key, path, alt, title, description, body }) {
   return `${head(c, { title, description, path, alt })}<body class="mk home${RUN.has(key) ? " run" : " inner"}">
 ${topbar(c, key, alt)}<main id="content">
@@ -298,60 +304,167 @@ ${t.plans.map((x, i) => `<section class="plan">${plate(c, `plan${i + 1}-m`, x.al
 }
 
 function pricing(c) {
-  const t = c.pricing;
+  const pr = pricingCopy(c);
+  const enOnly = c.lang === "ar" ? ' hreflang="en"' : "";
+  const tiersHtml = pr.hero.tiers
+    .map(
+      (t) => `<article class="plan-tier${t.featured ? " featured" : ""}">
+${plate(c, t.plate, t.alt, { lang: "en", h: 800 })}
+<h2>${esc(t.name)}</h2>
+<ul class="plan-limits"><li>${esc(t.children)}</li><li>${esc(t.devices)}</li></ul>
+<div class="plan-prices">
+${t.rows
+  .map(
+    (r) => `<div class="plan-row">
+<span class="plan-kind">${esc(r.kind)}</span>
+<div class="plan-pair">
+<div class="plan-cell launch"><span class="plan-cell-label">${esc(pr.hero.colLaunch)}</span><strong class="plan-val" dir="ltr">${esc(r.launchPrice)}</strong><span class="plan-sub">${esc(r.launchSub)}</span></div>
+<div class="plan-cell full"><span class="plan-cell-label">${esc(pr.hero.colFull)}</span><strong class="plan-val" dir="ltr">${esc(r.fullPrice)}</strong><span class="plan-sub">${esc(r.fullSub)}</span></div>
+</div>
+</div>`
+  )
+  .join("\n")}
+</div>
+<p class="plan-note">${esc(t.note)}</p>
+</article>`
+    )
+    .join("\n");
+
   const body = `<section class="stop dawn price" id="top"><div class="wrap"><div class="say">
-<h1>${esc(t.h1)}</h1>
-<p class="lede">${esc(t.short)}</p></div>
-${plans(c)}
+<h1>${esc(pr.hero.h1)}</h1>
+<p class="lede">${esc(pr.hero.lede)}</p>
+<p class="fine">${esc(pr.hero.status)}</p>
+</div>
+<div class="plan-tiers">
+${tiersHtml}
+</div>
+<div class="plan-offer">
+<div><h3>${esc(pr.hero.offerTitle)}</h3><p>${esc(pr.hero.offerText)}</p><p class="plan-down">${esc(pr.hero.changeDown)}</p></div>
+<p class="plan-tax">${esc(pr.hero.taxNote)}</p>
+</div>
 </div></section>
 
-<section class="band dusk"><div class="wrap">
-<h2>${esc(t.free.h2)}</h2>
-<ul class="four">
-${t.free.items.map((x) => `<li><h3>${esc(x.title)}</h3><p>${esc(x.text)}</p></li>`).join("\n")}
-</ul>
+<section class="band dusk" id="trial"><div class="wrap">
+<h2>${esc(pr.trial.h2)}</h2>
+<p class="lede">${esc(pr.trial.lede)}</p>
+<div class="trial-strip" aria-hidden="true">
+<span class="trial-free">${esc(pr.trial.bar.free)}</span>
+<span class="trial-check">${esc(pr.trial.bar.check)}</span>
+<span class="trial-after">${esc(pr.trial.bar.after)}</span>
+</div>
+<ol class="trial-steps">
+${pr.trial.steps.map((s) => `<li><span class="trial-label">${esc(s.label)}</span><h3>${esc(s.title)}</h3><p>${esc(s.text)}</p></li>`).join("\n")}
+</ol>
+<p class="notice trial-notice">${esc(pr.trial.usNote)}</p>
 </div></section>
 
-<section class="band sand"><div class="wrap">
-<h2>${esc(t.fair.h2)}</h2>
-<ul class="three">
-${t.fair.items.map((x) => `<li><h3>${esc(x.title)}</h3><p>${esc(x.text)}</p></li>`).join("\n")}
-</ul>
-</div></section>
-
-<section class="band"><div class="wrap side flip">
-<div><h2>${esc(t.both.h2)}</h2><p class="lede">${esc(t.both.lede)}</p>
-<p class="more"><a class="button" href="${c.beta}">${esc(c.nav.join)}</a></p></div>
+<section class="band" id="included"><div class="wrap">
+<div class="side flip">
+<div><h2>${esc(pr.included.h2)}</h2><p class="lede">${esc(pr.included.lede)}</p></div>
 ${plate(c, "duo-m", `${c.hero.parentAlt} ${c.hero.kidsAlt}`)}
+</div>
+<ul class="four plan-ledger">
+${pr.included.items.map((x) => `<li><h3>${esc(x.title)}</h3><p>${esc(x.text)}</p></li>`).join("\n")}
+</ul>
 </div></section>
+
+<section class="band sand" id="billing"><div class="wrap">
+<h2>${esc(pr.billing.h2)}</h2>
+<p class="lede">${esc(pr.billing.lede)}</p>
+<dl class="fixes plan-fixes">
+${pr.billing.rows.map((r) => `<div><dt>${esc(r.q)}</dt><dd>${esc(r.a)}</dd></div>`).join("\n")}
+</dl>
+</div></section>
+
+<section class="band kids" id="pricing-faq"><div class="wrap ask2">
+<div>
+<h2>${esc(pr.faq.h2)}</h2>
+<p class="fine">${esc(pr.faq.termsPrefix)}<a href="/terms"${enOnly}>${esc(pr.faq.termsLink)}</a>.</p>
+</div>
+<div class="faq">
+${pr.faq.items.map((x) => `<details><summary>${esc(x.q)}</summary><p>${esc(x.a)}</p></details>`).join("\n")}
+</div>
+</div></section>
+
+<section class="stop close" id="join"><div class="wrap"><div class="say">
+<h2>${esc(c.closing.h2)}</h2>
+<p class="lede">${esc(c.closing.lede)}</p>
+<div class="actions"><a class="button" href="${p(c, "/download/")}">${esc(pr.closing.primary)}</a><a class="button ghost" href="${c.beta}">${esc(pr.closing.secondary)}</a></div>
+</div></div>
+${pic2(c, "close")}
+</section>
 `;
-  return page(c, { key: "pricing", path: p(c, "/pricing/"), alt: c.lang === "ar" ? "/pricing/" : "/ar/pricing/", title: t.title, description: t.description, body });
+  return page(c, { key: "pricing", path: p(c, "/pricing/"), alt: c.lang === "ar" ? "/pricing/" : "/ar/pricing/", title: pr.title, description: pr.description, body });
 }
 
 function download(c) {
   const d = c.download;
-  const app = (a, pic) => `<article class="get"><div><h2>${esc(a.title)}</h2><p class="req">${esc(a.sub)}</p>
+  const x = downloadCopy(c);
+  const app = (a, req, pic) => `<article class="get"><div><h2>${esc(a.title)}</h2><p class="req">${esc(a.sub)}</p>
 <p>${esc(a.text)}</p>
-<span class="status">${esc(d.soon)}</span>
+<p class="get-req">${esc(req)}</p>
+<span class="status">${esc(x.soon)}</span>
 ${stores(d)}</div>${pic}</article>`;
-  const comp = (a, ic) => `<article class="card plat"><div class="head"><span class="tile">${icons[ic]}</span><h3>${esc(a.title)}</h3></div><span class="status later">${esc(a.status)}</span><p>${esc(a.text)}</p></article>`;
-  const body = `${opening({ h1: d.h1, lede: d.lede, actions: `<a class="button ghost" href="${p(c, "/pricing/")}">${esc(c.pricing.link)}</a>`, fine: d.kicker })}
-<section class="band"><div class="wrap gets">
-${app(d.parent, shot(c, "parent-home", c.hero.parentAlt))}
-${app(d.kids, shot(c, "kids-home", c.hero.kidsAlt, KIDS))}
+  const platCol = (pl) => `<section class="plat-col"><div class="plat-head"><span class="tile">${icons[pl.icon]}</span><div><h3>${esc(pl.title)}</h3><p class="req">${esc(pl.req)}</p></div></div>
+<ul class="plat-list">${pl.lines.map((l) => `<li>${esc(l)}</li>`).join("")}</ul></section>`;
+
+  const body = `<section class="stop dawn dl-open" id="top"><div class="wrap"><div class="say">
+<h1>${esc(d.h1)}</h1>
+<p class="lede">${esc(x.lede)}</p>
+<p class="fine">${esc(c.hero.fine)}</p>
+</div></div>
+${pic2(c, "setup", "", true)}
+</section>
+
+<section class="band" id="apps"><div class="wrap gets">
+${app(d.parent, x.parentReq, shot(c, "parent-home", c.hero.parentAlt, { eager: true }))}
+${app(d.kids, x.kidsReq, shot(c, "kids-home", c.hero.kidsAlt, { ...KIDS, eager: true }))}
 </div></section>
 
-<section class="band alt"><div class="wrap">
-<div class="section-head"><h2>${esc(d.computers.h2)}</h2><p>${esc(d.computers.lede)}</p></div>
-<div class="dl">
-${comp(d.windows, "windows")}
-${comp(d.mac, "laptop")}
+<section class="band kids" id="platforms"><div class="wrap">
+<h2>${esc(x.compare.h2)}</h2>
+<p class="lede">${esc(x.compare.lede)}</p>
+<div class="plat-split">
+${platCol(x.compare.android)}
+${platCol(x.compare.ios)}
 </div>
+<p class="comp-note">${esc(x.compare.sosNote)}</p>
 </div></section>
 
-<section class="band"><div class="wrap grid two">
-<article class="card"><span class="tile">${icons.mail}</span><h3>${esc(d.beta.h2)}</h3><p>${esc(d.beta.lede)}</p><p class="more"><a class="button" href="${c.beta}">${esc(d.beta.button)}</a></p></article>
-<article class="card"><span class="tile">${icons.shield}</span><h3>${esc(d.safe.h2)}</h3><p>${esc(d.safe.text)}</p></article>
+<section class="band dusk" id="computers"><div class="wrap">
+<h2>${esc(d.computers.h2)}</h2>
+<p class="lede">${esc(d.computers.lede)}</p>
+<p class="comp-note"><strong>${esc(x.q1Note)}</strong></p>
+<p class="comp-note">${esc(x.computersNote)}</p>
+<dl class="fixes dl-comp">
+<div><dt>${esc(d.windows.title)} <span class="status later">${esc(d.windows.status)}</span></dt><dd><strong>${esc(x.windowsReq)}</strong><br>${esc(d.windows.text)}</dd></div>
+<div><dt>${esc(d.mac.title)} <span class="status later">${esc(d.mac.status)}</span></dt><dd><strong>${esc(x.macReq)}</strong><br>${esc(d.mac.text)}</dd></div>
+</dl>
+</div></section>
+
+<section class="band sand" id="setup"><div class="wrap side">
+<div>
+<h2>${esc(x.after.h2)}</h2>
+<p class="lede">${esc(x.after.lede)}</p>
+<ol class="route">
+${c.how.steps.map((s) => `<li><b>${esc(s.title)}</b>${esc(s.text)}</li>`).join("\n")}
+</ol>
+<p class="more dl-more"><a href="${p(c, "/guide/")}">${esc(c.how.link)}</a><a href="${p(c, "/pricing/")}">${esc(x.after.pricingLink)}</a></p>
+</div>
+<div class="dl-pic">${shot(c, "kids-see", x.after.picAlt, KIDS)}</div>
+</div></section>
+
+<section class="band dark" id="authentic"><div class="wrap dl-safe">
+<div>
+<span class="safe-ic">${icons.shield}</span>
+<h2>${esc(d.safe.h2)}</h2>
+<p class="lede">${esc(d.safe.text)}</p>
+</div>
+<div class="dl-beta">
+<h3>${esc(d.beta.h2)}</h3>
+<p>${esc(d.beta.lede)}</p>
+<div class="actions"><a class="button" href="${c.beta}">${esc(d.beta.button)}</a></div>
+</div>
 </div></section>
 `;
   return page(c, { key: "download", path: p(c, "/download/"), alt: c.lang === "ar" ? "/download/" : "/ar/download/", title: d.title, description: d.description, body });
