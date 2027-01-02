@@ -1176,6 +1176,12 @@ describeDatabase("after a restore from a backup", () => {
       await prisma.device.delete({ where: { id: f.device.id } });
       await prisma.child.update({ where: { id: f.child.id }, data: { birthDate: new Date("2020-01-02"), birthYear: 2020, consentDueAt: due } });
     }
+    // Their parents were told in time.
+    for (const f of [agreed, waiting]) for (const { id } of await prisma.parent.findMany({ where: { familyId: f.familyId, role: "owner" } })) {
+      await prisma.digestSend.create({
+        data: { familyId: f.familyId, kind: "consent_wait", period: `${f.child.id}:${due.toISOString()}:${id}`, sentAt: new Date(Date.now() - 8 * 86_400_000) },
+      });
+    }
     const later = new Date(Date.now() + 86_400_000);
     await prisma.child.update({ where: { id: early.child.id }, data: { consentDueAt: later } });
     await seal();

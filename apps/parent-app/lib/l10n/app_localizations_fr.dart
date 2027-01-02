@@ -7787,6 +7787,14 @@ class AppLocalizationsFr extends AppLocalizations {
       'Vous pourrez réinitialiser un code parental 24 heures après la configuration de l’application d’authentification.';
 
   @override
+  String get alertTitleConsentWait => 'Le consentement manque toujours';
+
+  @override
+  String alertBodyConsentWait(String child, String day) {
+    return '$child a été ajouté à OSRA, mais le consentement du propriétaire de la famille manque toujours. Sans ce consentement, OSRA supprimera le nom et la date de naissance de $child, ainsi que tout ce qui a été configuré pour $child, le $day. Pour garder $child dans OSRA, le propriétaire de la famille peut terminer le consentement dans l’application OSRA avant ce jour. Sinon, il n’y a rien à faire. Il sera possible d’ajouter $child de nouveau plus tard.';
+  }
+
+  @override
   String get alertTitleAfterRestore =>
       'Veuillez vérifier les paramètres de votre famille';
 

@@ -338,6 +338,8 @@ final _alerts = [
       route: '/alerts/al-late-arrival', routes: (f) => f.routes(alerts: [f.lateArrival(const Duration(hours: 50))])),
   ScreenCase('alerts.late-arrival',
       route: '/alerts', routes: (f) => f.routes(alerts: [f.lateArrival(const Duration(hours: 50))])),
+  ScreenCase('alert-consent-wait',
+      route: '/alerts/al-consent-wait', routes: (f) => f.routes(alerts: [f.consentWaitAlert])),
   ScreenCase('alert-after-restore',
       route: '/alerts/al-after-restore', routes: (f) => f.routes(alerts: [f.afterRestoreAlert])),
   ScreenCase('alert-newer', route: '/alerts/al-newer', routes: (f) => f.routes(alerts: [f.newerAlert])),

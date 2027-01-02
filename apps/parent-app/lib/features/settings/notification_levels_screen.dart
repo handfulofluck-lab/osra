@@ -60,6 +60,7 @@ class NotificationLevelsScreen extends ConsumerWidget {
         'device_restarted' => Icons.restart_alt_outlined,
         'child_deleted' => Icons.person_remove_outlined,
         'after_restore' => Icons.settings_backup_restore_outlined,
+        'consent_wait' => Icons.assignment_late_outlined,
         _ => Icons.notifications_outlined,
       };
 

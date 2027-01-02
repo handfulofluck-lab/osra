@@ -27,13 +27,15 @@ vi.mock("../src/db.js", async () => {
   return { prisma: new PrismaClient({ datasources: { db: { url: url.toString() } } }) };
 });
 vi.mock("../src/redis.js", () => ({
-  getRedis: () => ({ get: async () => null, set: async () => "OK", del: async () => 1 }),
+  getRedis: () => ({ get: async () => null, set: async () => "OK", del: async () => 1, publish: async () => 1 }),
   publishJson: vi.fn(async () => undefined), getJson: vi.fn(async () => null),
   setJson: vi.fn(async () => undefined), setJsonNx: vi.fn(async () => undefined),
 }));
 
 const { prisma } = await import("../src/db.js");
 const { runUnconfirmedChildDeletion } = await import("../src/jobs/unconfirmedChildDeletion.js");
+const { setEmailSender } = await import("../src/lib/email/index.js");
+const { eraseChildData } = await import("../src/lib/usageModel.js");
 const { updateChildProfile } = await import("../src/lib/childProfile.js");
 const { chooseFamilyTimeZone } = await import("../src/lib/familyTimeZone.js");
 const { defaultRuleSetRow } = await import("../src/lib/defaultRules.js");
@@ -45,9 +47,17 @@ const born = (day: string) => new Date(`${day}T00:00:00Z`);
 let familyId: string;
 let ownerId: string;
 
-const addChild = async (over: object = {}) => (await prisma.child.create({
-  data: { familyId, displayName: "Test Child", birthYear: 2016, birthDate: born("2016-06-15"), consentDueAt: NOW, ...over },
-})).id;
+const untoldChild = async (over: object = {}) => prisma.child.create({
+  data: { familyId, displayName: "Test Child", birthYear: 2016, birthDate: born("2016-06-15"), consentDueAt: NOW as Date | null, ...over },
+});
+/** The parent was told a week before. */
+const addChild = async (over: object = {}) => {
+  const { id, consentDueAt } = await untoldChild(over);
+  if (consentDueAt) await prisma.digestSend.create({
+    data: { familyId, kind: "consent_wait", period: `${id}:${consentDueAt.toISOString()}:${ownerId}`, sentAt: new Date(NOW.getTime() - 7 * 86_400_000) },
+  });
+  return id;
+};
 const find = (id: string) => prisma.child.findUnique({ where: { id }, select: { consentDueAt: true } });
 
 describeDatabase("deleting US children whose parent did not consent (real Postgres)", () => {
@@ -82,6 +92,29 @@ describeDatabase("deleting US children whose parent did not consent (real Postgr
   afterAll(async () => {
     await prisma.$executeRawUnsafe(`DROP SCHEMA IF EXISTS "${SCHEMA}" CASCADE`);
     await prisma.$disconnect();
+  });
+
+  // On the real tables. The rules one by one are in consent-wait-notice.test.ts.
+  it("tells the owner once, deletes a week later, and leaves no record of the message", async () => {
+    const { id } = await untoldChild();
+    const send = vi.fn(async () => ({ ok: true as const }));
+    setEmailSender({ name: "test", send });
+    try {
+      await runUnconfirmedChildDeletion(NOW);
+      await runUnconfirmedChildDeletion(new Date(NOW.getTime() + 3_600_000));
+      expect(send).toHaveBeenCalledTimes(1);
+      expect(await prisma.alert.count({ where: { childId: id, category: "consent_wait" } })).toBe(1);
+      expect(await find(id)).not.toBeNull();
+      const other = (await untoldChild({ consentDueAt: null })).id;
+      await prisma.digestSend.create({ data: { familyId, kind: "consent_wait", period: `${other}:x:${ownerId}` } });
+      await runUnconfirmedChildDeletion(new Date(NOW.getTime() + 7 * 86_400_000));
+      expect(await find(id)).toBeNull();
+      expect(await prisma.digestSend.count({ where: { familyId } })).toBe(1);
+      await eraseChildData(other, 60);
+      expect(await prisma.digestSend.count({ where: { familyId } })).toBe(0);
+    } finally {
+      setEmailSender(null);
+    }
   });
 
   // Mutants: empty only the two fields; leave out the change record (its foreign key then refuses) or the alert.

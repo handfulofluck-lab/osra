@@ -103,6 +103,7 @@ Do not edit state by hand; use `terraform state ...`. `down.sh` only touches `en
 | `env/alarms.tf` | SNS alarm topic and ALB/ECS/RDS alarms (production) |
 | `env/retention_alarms.tf` | alarms when the nightly deletion job fails or has not completed for 27 hours (production) |
 | `env/help_request_alarms.tf` | alarms when the 30-day clean-up of "Ask for help" messages fails once or has not completed for an hour (production) |
+| `env/unconfirmed_child_alarms.tf` | alarms when the job for US children under 13 without consent fails once or has not completed for two hours (only with `us_consent_deletion_enabled`, off) |
 | `*/tests/*.tftest.hcl` | `terraform test` checks against a mocked provider; CI runs them |
 
 ## Prerequisites

@@ -39,6 +39,7 @@ const _allServerAlertBodyKeys = <String>[
   'alertBodyProtectionEnded',
   'alertBodyConsentWithdrawn',
   'alertBodyConsentWithdrawnNoName',
+  'alertBodyConsentWait',
   'alertBodyRingChildDismissed',
   'alertBodyRingPinStopped',
   'alertBodyRingParentStopped',

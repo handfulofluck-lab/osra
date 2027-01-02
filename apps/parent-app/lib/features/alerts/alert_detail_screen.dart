@@ -36,6 +36,7 @@ import '../social/chat_identity_uncertainty.dart';
 import '../../widgets/time_entry.dart' show phoneClockLabel;
 import 'access_request_actions.dart';
 import 'after_restore_text.dart';
+import 'consent_wait_text.dart';
 import 'alert_safety_notes.dart';
 import 'alert_acknowledge_button.dart';
 import 'alert_review.dart';
@@ -209,6 +210,7 @@ String formatGeneralAlertBody(
     'alertBodyProtectionEnded',
     'alertBodyConsentWithdrawn',
     'alertBodyConsentWithdrawnNoName',
+    'alertBodyConsentWait',
     'alertBodyTimeZoneEnded',
     'alertBodyTimeZoneCheck',
     'alertBodyComputerZone',
@@ -466,6 +468,9 @@ String formatGeneralAlertBody(
             ? l10n.alertBodyDevicePinReset(by, phone)
             : l10n.alertBodyDevicePinResetRefused(by, phone);
       }
+    case 'alertBodyConsentWait':
+      final consentWait = consentWaitBody(params, l10n, localeName);
+      if (consentWait != null) return consentWait;
     case 'alertBodyAfterRestoreCheckSettings':
       final afterRestore = afterRestoreBody(params, l10n, localeName, use24Hour: use24Hour);
       if (afterRestore != null) return afterRestore;

@@ -193,6 +193,11 @@ run "staging_defaults_are_unchanged" {
   }
 
   assert {
+    condition     = !contains([for x in jsondecode(aws_ecs_task_definition.api.container_definitions)[0].environment : x.name], "US_CONSENT_DELETION_ENABLED")
+    error_message = "children without consent are not deleted unless explicitly requested (#1372)"
+  }
+
+  assert {
     condition     = length(aws_nat_gateway.main) == 1 && length(aws_route_table.private) == 1
     error_message = "staging must keep one NAT gateway and one private route table"
   }
@@ -1499,6 +1504,37 @@ run "production_settings" {
   assert {
     condition     = length(aws_cloudwatch_metric_alarm.help_request_purge_failed[0].alarm_actions) == 1 && aws_cloudwatch_metric_alarm.help_request_purge_failed[0].threshold == 0 && length(aws_cloudwatch_metric_alarm.help_request_purge_missing[0].alarm_actions) == 1 && aws_cloudwatch_metric_alarm.help_request_purge_missing[0].treat_missing_data == "breaching" && aws_cloudwatch_metric_alarm.help_request_purge_missing[0].period == 3600 && aws_cloudwatch_metric_alarm.help_request_purge_missing[0].evaluation_periods == 1
     error_message = "one failed clean-up, and an hour without a completed one, must both mail the alarm topic (#2031)"
+  }
+
+  assert {
+    condition     = !contains([for x in jsondecode(aws_ecs_task_definition.api.container_definitions)[0].environment : x.name], "US_CONSENT_DELETION_ENABLED") && length(aws_cloudwatch_log_metric_filter.unconfirmed_child_deletion) == 0 && length(aws_cloudwatch_metric_alarm.unconfirmed_child_deletion_failed) == 0 && length(aws_cloudwatch_metric_alarm.unconfirmed_child_deletion_missing) == 0
+    error_message = "production does not delete children without consent, and has no alarm that waits for that job, until it is switched on (#1372)"
+  }
+}
+
+# Mutants: the job without its alarms; a missing run that counts as fine; an alarm that mails nobody.
+run "us_consent_deletion_switches_the_job_and_both_alarms" {
+  command = apply
+
+  variables {
+    api_image                   = "example/api:test"
+    alarms_enabled              = true
+    us_consent_deletion_enabled = true
+  }
+
+  assert {
+    condition     = one([for x in jsondecode(aws_ecs_task_definition.api.container_definitions)[0].environment : x.value if x.name == "US_CONSENT_DELETION_ENABLED"]) == "1"
+    error_message = "the switch must reach the API (#1372)"
+  }
+
+  assert {
+    condition     = aws_cloudwatch_log_metric_filter.unconfirmed_child_deletion["unconfirmed-child-deletion-failed"].pattern == "{ $.event = \"unconfirmed_child_deletion_failed\" }" && aws_cloudwatch_log_metric_filter.unconfirmed_child_deletion["unconfirmed-child-deletion-completed"].pattern == "{ $.event = \"unconfirmed_child_deletion_completed\" }"
+    error_message = "failed and completed runs must both be counted (#1372)"
+  }
+
+  assert {
+    condition     = length(aws_cloudwatch_metric_alarm.unconfirmed_child_deletion_failed[0].alarm_actions) == 1 && aws_cloudwatch_metric_alarm.unconfirmed_child_deletion_failed[0].threshold == 0 && aws_cloudwatch_metric_alarm.unconfirmed_child_deletion_failed[0].evaluation_periods == 1 && length(aws_cloudwatch_metric_alarm.unconfirmed_child_deletion_missing[0].alarm_actions) == 1 && aws_cloudwatch_metric_alarm.unconfirmed_child_deletion_missing[0].treat_missing_data == "breaching" && aws_cloudwatch_metric_alarm.unconfirmed_child_deletion_missing[0].comparison_operator == "LessThanThreshold" && aws_cloudwatch_metric_alarm.unconfirmed_child_deletion_missing[0].threshold == 1 && aws_cloudwatch_metric_alarm.unconfirmed_child_deletion_missing[0].period * aws_cloudwatch_metric_alarm.unconfirmed_child_deletion_missing[0].evaluation_periods == 7200
+    error_message = "one failed run, and two hours without a completed one, must both mail the alarm topic (#1372)"
   }
 }
 

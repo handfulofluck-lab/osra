@@ -1448,6 +1448,11 @@ export interface EraseResult {
   rows: Record<string, number>;
 }
 
+/** #1372: the kind of the message before a child without consent is deleted, for the alert and the record of the email. */
+export const CONSENT_WAIT_NOTICE = "consent_wait";
+/** The records of that email. They carry the child's id, so they go with the child. */
+export const consentWaitNoticesAbout = (childId: string) => ({ kind: CONSENT_WAIT_NOTICE, period: { startsWith: `${childId}:` } });
+
 /**
  * GDPR erasure cascade (ADR-0013 §erasure): every child-scoped row in one transaction, then the
  * Redis state that belongs to the child and its devices. Each deleted device's token is revoked the
@@ -1487,6 +1492,7 @@ export async function eraseChildData(childId: string, deviceTokenTtlSeconds: num
     prisma.pairingDecision.deleteMany({ where: { childId } }),
     prisma.childBirthYearChange.deleteMany({ where: { childId } }),
     prisma.child.delete({ where: { id: childId } }),
+    prisma.digestSend.deleteMany({ where: consentWaitNoticesAbout(childId) }),
     ...(leftFamily ? [prisma.family.updateMany({ where: { id: leftFamily }, data: { membersChangedAt: new Date() } })] : []),
   ]);
   const rows: Record<string, number> = {};

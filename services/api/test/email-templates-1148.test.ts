@@ -5,6 +5,7 @@ import {
   SUPPORTED_EMAIL_LOCALES,
   accountDeletionEmail,
   childDeletedEmail,
+  consentWaitEmail,
   digestConfirmEmail,
   digestEmail,
   emailVerificationEmail,
@@ -117,6 +118,10 @@ function renderAllTemplates(locale: Locale): Array<{ name: string; msg: EmailMes
         { from: new Date("2026-12-30T20:05:00Z"), to: new Date("2026-12-31T07:40:00Z"), timeZone: "Asia/Dubai", notifications: true, datesOfBirth: true },
         locale,
       ),
+    },
+    {
+      name: "consentWaitEmail",
+      msg: consentWaitEmail("p@example.invalid", { childName: "Layla", deletedOn: new Date("2027-01-22T12:00:00Z"), timeZone: "America/New_York" }, locale),
     },
     { name: "timeZoneCheckEmail", msg: timeZoneCheckEmail("p@example.invalid", { childName: "Layla" }, locale) },
     { name: "timeZoneCheckEmail to the owner", msg: timeZoneCheckEmail("p@example.invalid", { childName: "Layla", zone: "New York (GMT-5)" }, locale) },

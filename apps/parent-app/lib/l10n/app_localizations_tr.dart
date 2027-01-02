@@ -7690,6 +7690,14 @@ class AppLocalizationsTr extends AppLocalizations {
       'Kimlik doğrulayıcı uygulamasını kurduktan 24 saat sonra PIN sıfırlayabilirsiniz.';
 
   @override
+  String get alertTitleConsentWait => 'Onay hâlâ eksik';
+
+  @override
+  String alertBodyConsentWait(String child, String day) {
+    return '$child OSRA’ya eklendi, ancak aile sahibinin onayı hâlâ eksik. Onay verilmezse OSRA, $child adlı çocuğun adını, doğum tarihini ve onun için ayarlanan her şeyi şu tarihte siler: $day. $child adlı çocuğun OSRA’da kalması için aile sahibi o günden önce OSRA uygulamasında onayı tamamlayabilir. Aksi hâlde kimsenin bir şey yapması gerekmez. $child adlı çocuk daha sonra yeniden eklenebilir.';
+  }
+
+  @override
   String get alertTitleAfterRestore =>
       'Lütfen ailenizin ayarlarını kontrol edin';
 

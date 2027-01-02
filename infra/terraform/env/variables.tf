@@ -625,6 +625,12 @@ variable "closed_exit" {
   }
 }
 
+variable "us_consent_deletion_enabled" {
+  description = "Tell the parents of US children under 13 without consent, and delete the child after 30 days (#1372). One switch for the API's job and its two alarms (unconfirmed_child_alarms.tf). Keep it false: scripts/check-production-taskdef.mjs refuses the setting until the consent step is live and Karim has said yes."
+  type        = bool
+  default     = false
+}
+
 variable "restore_record_enabled" {
   description = "Production: the API copies deletions, withdrawals and ended sign-ins out of the database, and does not start on a database that is older than that record (restore_record.tf). Base must have restore_record_enabled first."
   type        = bool

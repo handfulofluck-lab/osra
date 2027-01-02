@@ -7713,6 +7713,14 @@ class AppLocalizationsMs extends AppLocalizations {
       'Anda boleh menetapkan semula PIN 24 jam selepas pengesah disediakan.';
 
   @override
+  String get alertTitleConsentWait => 'Persetujuan masih belum diberikan';
+
+  @override
+  String alertBodyConsentWait(String child, String day) {
+    return '$child telah ditambahkan ke OSRA, tetapi persetujuan pemilik keluarga masih belum diberikan. Tanpa persetujuan itu, OSRA akan memadamkan nama dan tarikh lahir $child, serta semua yang telah disediakan untuk $child, pada $day. Untuk mengekalkan $child dalam OSRA, pemilik keluarga boleh melengkapkan persetujuan dalam apl OSRA sebelum hari itu. Jika tidak, tiada apa-apa yang perlu dilakukan. $child boleh ditambahkan semula kemudian.';
+  }
+
+  @override
   String get alertTitleAfterRestore => 'Sila semak tetapan keluarga anda';
 
   @override

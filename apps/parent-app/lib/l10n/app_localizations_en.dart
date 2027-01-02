@@ -7651,6 +7651,14 @@ class AppLocalizationsEn extends AppLocalizations {
       'You can reset a PIN 24 hours after you set up the authenticator app.';
 
   @override
+  String get alertTitleConsentWait => 'Consent is still missing';
+
+  @override
+  String alertBodyConsentWait(String child, String day) {
+    return '$child was added to OSRA, but the family owner\'s consent is still missing. Without it, OSRA deletes $child\'s name and date of birth, and everything set up for $child, on $day. To keep $child in OSRA, the family owner can complete the consent in the OSRA app before that day. Otherwise nobody needs to do anything. $child can be added again later.';
+  }
+
+  @override
   String get alertTitleAfterRestore => 'Please check your family\'s settings';
 
   @override

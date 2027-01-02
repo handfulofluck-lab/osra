@@ -4213,6 +4213,8 @@
   "alertBodyPinPaused": "OSRA Kids n’a pas pu lire le nombre de tentatives de code PIN. Par sécurité, le code parental fonctionnera de nouveau dans 1 heure. Vous pouvez déverrouiller l’ordinateur depuis votre téléphone à tout moment.",
   "authenticatorNeeded": "Pour cette étape, il vous faut une application d’authentification. Configurez-la une seule fois, puis revenez ici.",
   "resetPinAfterAuthenticator": "Vous pourrez réinitialiser un code parental 24 heures après la configuration de l’application d’authentification.",
+  "alertTitleConsentWait": "Le consentement manque toujours",
+  "alertBodyConsentWait": "{child} a été ajouté à OSRA, mais le consentement du propriétaire de la famille manque toujours. Sans ce consentement, OSRA supprimera le nom et la date de naissance de {child}, ainsi que tout ce qui a été configuré pour {child}, le {day}. Pour garder {child} dans OSRA, le propriétaire de la famille peut terminer le consentement dans l’application OSRA avant ce jour. Sinon, il n’y a rien à faire. Il sera possible d’ajouter {child} de nouveau plus tard.",
   "alertTitleAfterRestore": "Veuillez vérifier les paramètres de votre famille",
   "alertBodyAfterRestoreCheckSettings": "Nous avons dû restaurer OSRA à partir d’une sauvegarde. Les modifications effectuées entre {from} et {to} peuvent manquer. Veuillez vérifier ces éléments une fois :",
   "alertAfterRestoreRules": "Règles, limites de temps et sites bloqués : tout est-il réglé comme vous l’aviez défini ?",

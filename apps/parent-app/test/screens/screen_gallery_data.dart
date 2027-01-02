@@ -130,6 +130,12 @@ class GalleryFamily {
         'crossedAt': at(ago),
       });
 
+  /// #1372: a week before a child without the owner's consent is deleted.
+  Map<String, dynamic> get consentWaitAlert => alert('al-consent-wait', 'warning', 'consent_wait', const Duration(hours: 1), metadata: {
+        'bodyKey': 'alertBodyConsentWait',
+        'bodyParams': {'child': 'Maya', 'deletedOn': at(-const Duration(days: 7)), 'timeZone': 'America/New_York'},
+      });
+
   Map<String, dynamic> get afterRestoreAlert => {
         ...alert('al-after-restore', 'warning', 'after_restore', const Duration(hours: 1), metadata: {
           'bodyKey': 'alertBodyAfterRestoreCheckSettings',

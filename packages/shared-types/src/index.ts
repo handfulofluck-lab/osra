@@ -88,6 +88,8 @@ export const ALERT_BODY_KEYS = [
   "alertBodyProtectionOnAgain",
   // Once per family after a restore from a backup: what to look at. The app adds a button to the settings.
   "alertBodyAfterRestoreCheckSettings",
+  // #1372: a US child under 13 is deleted on a certain day unless the family owner consents before.
+  "alertBodyConsentWait",
   "alertBodyUnpairedByParentPin",
   "alertBodyParentPinSet",
   "alertBodyUnlockedByParentPin",

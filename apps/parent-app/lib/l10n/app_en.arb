@@ -5565,6 +5565,10 @@
   "@resetPinAfterAuthenticator": {
     "description": "Only on Reset PIN, below authenticatorNeeded: a new authenticator starts a 24-hour wait."
   },
+  "alertTitleConsentWait": "Consent is still missing",
+  "@alertTitleConsentWait": {"description": "#1372: an alert to the family, some days before a child without the owner's consent is deleted. The same words as the email's title (services/api/data/email-l10n)."},
+  "alertBodyConsentWait": "{child} was added to OSRA, but the family owner's consent is still missing. Without it, OSRA deletes {child}'s name and date of birth, and everything set up for {child}, on {day}. To keep {child} in OSRA, the family owner can complete the consent in the OSRA app before that day. Otherwise nobody needs to do anything. {child} can be added again later.",
+  "@alertBodyConsentWait": {"description": "{day} is a day and the family's time zone in alertAfterRestoreTime, like \"22 January 2027 (America/New_York)\". Every parent reads it, also those who cannot consent.", "placeholders": {"child": {"type": "String"}, "day": {"type": "String"}}},
   "alertTitleAfterRestore": "Please check your family's settings",
   "@alertTitleAfterRestore": {"description": "An alert to every parent, once after a restore from a backup. The words are the email's (services/api/data/email-l10n)."},
   "alertBodyAfterRestoreCheckSettings": "We had to restore OSRA from a backup. Changes made between {from} and {to} may be missing. Please look at these once:",

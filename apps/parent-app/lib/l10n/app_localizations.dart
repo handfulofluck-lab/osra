@@ -12032,6 +12032,18 @@ abstract class AppLocalizations {
   /// **'You can reset a PIN 24 hours after you set up the authenticator app.'**
   String get resetPinAfterAuthenticator;
 
+  /// #1372: an alert to the family, some days before a child without the owner's consent is deleted. The same words as the email's title (services/api/data/email-l10n).
+  ///
+  /// In en, this message translates to:
+  /// **'Consent is still missing'**
+  String get alertTitleConsentWait;
+
+  /// {day} is a day and the family's time zone in alertAfterRestoreTime, like "22 January 2027 (America/New_York)". Every parent reads it, also those who cannot consent.
+  ///
+  /// In en, this message translates to:
+  /// **'{child} was added to OSRA, but the family owner\'s consent is still missing. Without it, OSRA deletes {child}\'s name and date of birth, and everything set up for {child}, on {day}. To keep {child} in OSRA, the family owner can complete the consent in the OSRA app before that day. Otherwise nobody needs to do anything. {child} can be added again later.'**
+  String alertBodyConsentWait(String child, String day);
+
   /// An alert to every parent, once after a restore from a backup. The words are the email's (services/api/data/email-l10n).
   ///
   /// In en, this message translates to:

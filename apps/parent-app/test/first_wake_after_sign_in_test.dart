@@ -558,6 +558,7 @@ void main() {
         ...kNotificationCategories,
         'device_pin_reset',
         'after_restore',
+        'consent_wait',
         'service_pause',
         'not_known_yet',
       }) {

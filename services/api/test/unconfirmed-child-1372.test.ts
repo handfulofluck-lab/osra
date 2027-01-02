@@ -6,6 +6,7 @@ vi.mock("../src/db.js", async () => ({ prisma: (await import("./helpers.js")).pr
 vi.mock("ioredis", async () => ({ Redis: (await import("./helpers.js")).MockRedis }));
 
 import { runUnconfirmedChildDeletion, startUnconfirmedChildDeletionScheduler, stopUnconfirmedChildDeletionScheduler } from "../src/jobs/unconfirmedChildDeletion.js";
+import { settleOverdueChild } from "../src/lib/unconfirmedChild.js";
 import { familyRoutes } from "../src/routes/family.js";
 
 /** #1372: which children get a deletion date, the switch, and what the job writes. The deletion itself is tested on a real database. */
@@ -69,6 +70,11 @@ describe("the job", () => {
   const child = (over: object = {}) => ({
     birthDate: new Date("2016-06-15T00:00:00Z"), consentDueAt: NOW, family: US, _count: { devices: 0, pairingDecisions: 0 }, ...over,
   });
+  /** The parent was told long ago (`consent-wait-notice.test.ts` has the message itself). */
+  const told = (...ids: string[]) => {
+    prismaMock.parent.findMany.mockResolvedValue([{ id: "p1" }]);
+    prismaMock.digestSend.findMany.mockResolvedValue(ids.map((id) => ({ period: `${id}:${NOW.toISOString()}:p1` })));
+  };
   const events = () => lines.map((l) => JSON.parse(l) as Record<string, unknown>);
 
   it("off: reads nothing, deletes nothing, and is not started", async () => {
@@ -89,27 +95,51 @@ describe("the job", () => {
 
   // Mutants: stop at the first failure; write the error's text.
   it("one failure does not stop the others, and only counts and a short code are written", async () => {
-    prismaMock.child.findMany.mockResolvedValue([{ id: "c1", familyId: "f1" }, { id: "c2", familyId: "f1" }]);
+    prismaMock.child.findMany.mockResolvedValue([{ id: "c1", familyId: "f1", consentDueAt: NOW }, { id: "c2", familyId: "f1", consentDueAt: NOW }]);
+    told("c1", "c2");
     prismaMock.child.findUnique
       .mockRejectedValueOnce(Object.assign(new Error("Layla 2016-06-15"), { code: "P2024" }))
-      .mockResolvedValueOnce(child());
+      .mockResolvedValue(child());
     await runUnconfirmedChildDeletion(NOW);
     expect(prismaMock.child.delete).toHaveBeenCalledWith({ where: { id: "c2" } });
     expect(events()).toEqual([
-      { event: "unconfirmed_child_deletion_failed", deleted: 1, kept: 0, waiting: 0, failed: 1, reason: "P2024" },
+      { event: "unconfirmed_child_deletion_failed", told: 0, deleted: 1, kept: 0, waiting: 0, failed: 1, reason: "P2024" },
     ]);
   });
 
   // The 13th birthday has started in the first place on Earth but not in the last. Mutant: delete on the younger age.
   it("waits while it is not sure whether the child is already 13", async () => {
-    prismaMock.child.findMany.mockResolvedValue([{ id: "c1", familyId: "f1" }]);
+    prismaMock.child.findMany.mockResolvedValue([{ id: "c1", familyId: "f1", consentDueAt: NOW }]);
+    told("c1");
     prismaMock.child.findUnique.mockResolvedValue(child({
       birthDate: new Date("2013-12-24T00:00:00Z"), family: { ...US, timezone: "UTC", timezoneSource: "default" },
     }));
     await runUnconfirmedChildDeletion(NOW);
     expect(prismaMock.child.delete).not.toHaveBeenCalled();
     expect(prismaMock.child.update).not.toHaveBeenCalled();
-    expect(events()).toEqual([{ event: "unconfirmed_child_deletion_completed", deleted: 0, kept: 0, waiting: 1 }]);
+    expect(events()).toEqual([{ event: "unconfirmed_child_deletion_completed", told: 0, deleted: 0, kept: 0, waiting: 1 }]);
+  });
+
+  // Mutant: leave the check to the step that sends. The deletion itself looks again.
+  it("does not delete a child whose parent was not told", async () => {
+    prismaMock.child.findUnique.mockResolvedValue(child());
+    told("somebody-else");
+    expect(await settleOverdueChild({ id: "c1", familyId: "f1" }, NOW)).toBe("waiting");
+    told("c1");
+    prismaMock.parent.findMany.mockResolvedValueOnce([]);
+    expect(await settleOverdueChild({ id: "c1", familyId: "f1" }, NOW)).toBe("waiting");
+    expect(await settleOverdueChild({ id: "c1", familyId: "f1" }, NOW)).toBe("deleted");
+  });
+
+  // Mutants: rename an event in one of the two places; an alarm without the job's switch.
+  it("each event the job writes has its CloudWatch filter, and the alarms come with the variable that switches the job", () => {
+    const read = (path: string) => readFileSync(new URL(path, import.meta.url), "utf8");
+    const names = (text: string, pattern: RegExp) => [...new Set([...text.matchAll(pattern)].map((m) => m[1]))].sort();
+    const terraform = read("../../../infra/terraform/env/unconfirmed_child_alarms.tf");
+    const emitted = names(read("../src/jobs/unconfirmedChildDeletion.ts"), /event: "([a-z_]+)"/g);
+    expect(emitted).toEqual(["unconfirmed_child_deletion_completed", "unconfirmed_child_deletion_failed"]);
+    expect(names(terraform, /event\s*=\s*"([a-z_]+)"/g)).toEqual(emitted);
+    expect(terraform.match(/= var\.alarms_enabled && var\.us_consent_deletion_enabled \?/g)).toHaveLength(3);
   });
 
   it("the server starts it", () => {

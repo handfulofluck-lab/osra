@@ -8011,6 +8011,14 @@ class AppLocalizationsAr extends AppLocalizations {
       'يمكنك إعادة تعيين رمز PIN بعد 24 ساعة من إعداد تطبيق المصادقة.';
 
   @override
+  String get alertTitleConsentWait => 'الموافقة ما زالت مطلوبة';
+
+  @override
+  String alertBodyConsentWait(String child, String day) {
+    return 'تمت إضافة $child إلى تطبيق أسرة، لكن موافقة مدير العائلة لم تكتمل بعد. من دونها يحذف تطبيق أسرة اسم $child وتاريخ الميلاد وكل ما أُعدّ لـ$child في $day. للإبقاء على $child في تطبيق أسرة، يمكن لمدير العائلة إكمال الموافقة في التطبيق قبل ذلك اليوم. وإلا فلا يلزم فعل أي شيء. يمكن إضافة $child مرة أخرى لاحقًا.';
+  }
+
+  @override
   String get alertTitleAfterRestore => 'يُرجى مراجعة إعدادات عائلتك';
 
   @override

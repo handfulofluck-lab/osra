@@ -154,11 +154,18 @@ Off by default (`US_CONSENT_DELETION_ENABLED`). When a child who counts as US un
 set 30 days ahead. `jobs/unconfirmedChildDeletion.ts` deletes the child when that date passes. The rules are in
 `services/api/src/lib/unconfirmedChild.ts`:
 
-- **The date is the only state.** The consent step (#1477) empties it in the transaction that stores the verified consent,
+- **The date is the only state of the wait.** The consent step (#1477) empties it in the transaction that stores the verified consent,
   after locking the child's row. The `ConsentRecord` written with every new child does not count, because the tick box
   alone is not enough for these children.
 - **The whole child goes, not two emptied fields.** The date of birth is also in the change record and the name can be in
   alerts. The tables come from the same list as the parent's own deletion (ADR-0013).
+- **The parents are told first** (`lib/consentWaitNotice.ts`). `CONSENT_NOTICE_DAYS` (7, a proposal the legal thread has to
+  decide) before the day: one alert in the app, and one email to every parent who can consent, today the owner. `DigestSend`
+  remembers each email once the provider took it, and the deletion needs such a record, that many days old, for each of
+  them. So a failed email holds the deletion back. The day in the message is then counted from the late one.
+  Alternative rejected: count the alert or the push. Neither says that a certain parent got it.
+- **The job has two alarms** (`infra/terraform/env/unconfirmed_child_alarms.tf`): a failed run, and two hours without a
+  completed one. One Terraform variable switches the job and the alarms.
 - **Everything is checked again under a lock on the family and the child.** A child who turned 13, left the US rule, had a
   phone or had a pairing decision is kept, and the date is emptied for good.
 - **A restore from a backup doesn't bring the date back.** Emptying it is an act of the restore record (`consent_wait_ended`,

@@ -2121,6 +2121,8 @@
   "alertBodyPinPaused": "OSRA Kids, PIN deneme sayısını okuyamadı. Güvenlik için ebeveyn PIN’i 1 saat sonra yeniden çalışacaktır. Bilgisayarın kilidini istediğiniz zaman telefonunuzdan açabilirsiniz.",
   "authenticatorNeeded": "Bu adım için bir kimlik doğrulayıcı uygulamasına ihtiyacınız var. Bir kez kurun, sonra buraya dönün.",
   "resetPinAfterAuthenticator": "Kimlik doğrulayıcı uygulamasını kurduktan 24 saat sonra PIN sıfırlayabilirsiniz.",
+  "alertTitleConsentWait": "Onay hâlâ eksik",
+  "alertBodyConsentWait": "{child} OSRA’ya eklendi, ancak aile sahibinin onayı hâlâ eksik. Onay verilmezse OSRA, {child} adlı çocuğun adını, doğum tarihini ve onun için ayarlanan her şeyi şu tarihte siler: {day}. {child} adlı çocuğun OSRA’da kalması için aile sahibi o günden önce OSRA uygulamasında onayı tamamlayabilir. Aksi hâlde kimsenin bir şey yapması gerekmez. {child} adlı çocuk daha sonra yeniden eklenebilir.",
   "alertTitleAfterRestore": "Lütfen ailenizin ayarlarını kontrol edin",
   "alertBodyAfterRestoreCheckSettings": "OSRA’yı bir yedekten geri yüklememiz gerekti. {from} ile {to} arasında yapılan değişiklikler eksik olabilir. Lütfen bunları bir kez kontrol edin:",
   "alertAfterRestoreRules": "Kurallar, süre sınırları ve engellenen siteler: her şey ayarladığınız gibi mi?",

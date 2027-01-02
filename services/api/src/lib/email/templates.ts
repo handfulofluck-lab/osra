@@ -237,6 +237,9 @@ interface EmailCatalog {
   mfaResetPushOtherStarted: string;
   mfaResetPushOtherReminder: string;
   mfaResetPushOtherDone: string;
+  consentWaitTitle: string;
+  consentWaitBody: string;
+  consentWaitNext: string;
   afterRestoreTitle: string;
   afterRestoreBody: string;
   afterRestoreRules: string;
@@ -903,6 +906,11 @@ function dateInZone(lang: EmailLanguage, at: Date, timeZone: string | null | und
   }).format(at);
 }
 
+/** That day with the zone's name, so it stays true when the family changes its time zone. */
+export function dayWithZone(lang: EmailLanguage, at: Date, timeZone: string | null | undefined): string {
+  return `${dateInZone(lang, at, timeZone)}${interpolateText(catalogFor(lang).sosZoneSuffix, { timeZone: resolveValidTimeZone(timeZone) })}`;
+}
+
 /** A moment in the family's time zone, with the zone's name: the page and the mail of a web deletion say it alike. */
 export function timeWithZone(lang: EmailLanguage, at: Date, timeZone: string | null | undefined): string {
   const zone = resolveValidTimeZone(timeZone);
@@ -1167,6 +1175,23 @@ export function timeZoneProtectionEndedEmail(
     };
   }, locale);
   return { to, subject: combineSubjects(locale, (lang) => catalogFor(lang).protectionEndedTitle), html, text };
+}
+
+/** #1372: to a parent who can consent, before a child without consent is deleted. It doesn't say which rule asks for it. */
+export function consentWaitEmail(
+  to: string,
+  opts: { childName: string; deletedOn: Date; timeZone: string | null },
+  locale: Locale = "both",
+): EmailMessage {
+  const { html, text } = shell((lang) => {
+    const c = catalogFor(lang);
+    const child = isolatedNamePart(optionalName(opts.childName) ?? c.childDeletedFallbackChild);
+    return {
+      title: c.consentWaitTitle,
+      body: [interpolatePart(c.consentWaitBody, { child, day: dayWithZone(lang, opts.deletedOn, opts.timeZone) }), interpolatePart(c.consentWaitNext, { child })],
+    };
+  }, locale);
+  return { to, subject: combineSubjects(locale, (lang) => catalogFor(lang).consentWaitTitle), html, text };
 }
 
 /** Once after a restore from a backup: what may be missing and what to look at. It names no reason and no child. */

@@ -193,6 +193,7 @@ extension AppLocalizationsLabels on AppLocalizations {
         'helpline_visit' => alertCategoryHelplineVisit,
         'device_pin_reset' => commandResetPin,
         'after_restore' => alertTitleAfterRestore,
+        'consent_wait' => alertTitleConsentWait,
         _ => category,
       };
 
@@ -300,6 +301,7 @@ extension AppLocalizationsLabels on AppLocalizations {
             ? alertTitleDevicePinResetRefused
             : alertTitleDevicePinReset,
         'after_restore' => alertTitleAfterRestore,
+        'consent_wait' => alertTitleConsentWait,
         _ => isEnglish ? serverTitle : alertTitleGeneric,
       };
 

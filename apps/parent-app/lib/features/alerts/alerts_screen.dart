@@ -27,6 +27,7 @@ import '../coach/coach_content.dart';
 import '../../widgets/english_text.dart';
 import '../../widgets/error_retry_view.dart';
 import 'after_restore_text.dart';
+import 'consent_wait_text.dart';
 import 'alert_review.dart';
 import 'new_app_actions.dart' show isNewAppAlert;
 import 'alert_detail_screen.dart';
@@ -433,6 +434,7 @@ class _AlertsScreenState extends ConsumerState<AlertsScreen> {
         isNewAppAlert(alert) ||
         alert.category == 'child_deleted' ||
         alert.category == afterRestoreCategory ||
+        alert.category == consentWaitCategory ||
         alert.category == suggestiveSiteCategory) {
       final router = GoRouter.maybeOf(context);
       if (router != null) {

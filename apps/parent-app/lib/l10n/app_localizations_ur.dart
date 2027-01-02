@@ -7711,6 +7711,14 @@ class AppLocalizationsUr extends AppLocalizations {
       'توثیقی ایپ سیٹ اپ کرنے کے 24 گھنٹے بعد آپ PIN ری سیٹ کر سکتے ہیں۔';
 
   @override
+  String get alertTitleConsentWait => 'رضامندی ابھی باقی ہے';
+
+  @override
+  String alertBodyConsentWait(String child, String day) {
+    return '$child کو OSRA میں شامل کیا گیا تھا، لیکن خاندان کے مالک کی رضامندی ابھی باقی ہے۔ اس کے بغیر OSRA $day کو $child کا نام، تاریخِ پیدائش اور $child کے لیے کی گئی تمام ترتیبات حذف کر دے گا۔ $child کو OSRA میں رکھنے کے لیے خاندان کا مالک اس دن سے پہلے OSRA ایپ میں رضامندی مکمل کر سکتا ہے۔ ورنہ کسی کو کچھ کرنے کی ضرورت نہیں۔ $child کو بعد میں دوبارہ شامل کیا جا سکتا ہے۔';
+  }
+
+  @override
   String get alertTitleAfterRestore =>
       'براہِ کرم اپنے خاندان کی ترتیبات چیک کریں';
 

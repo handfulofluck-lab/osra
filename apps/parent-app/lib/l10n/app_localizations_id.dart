@@ -7711,6 +7711,14 @@ class AppLocalizationsId extends AppLocalizations {
       'Anda dapat mengatur ulang PIN 24 jam setelah autentikator diatur.';
 
   @override
+  String get alertTitleConsentWait => 'Persetujuan masih belum ada';
+
+  @override
+  String alertBodyConsentWait(String child, String day) {
+    return '$child sudah ditambahkan ke OSRA, tetapi persetujuan pemilik keluarga masih belum ada. Tanpa persetujuan itu, OSRA akan menghapus nama dan tanggal lahir $child, serta semua yang sudah diatur untuk $child, pada $day. Agar $child tetap ada di OSRA, pemilik keluarga dapat menyelesaikan persetujuan di aplikasi OSRA sebelum hari itu. Jika tidak, tidak ada yang perlu dilakukan. $child dapat ditambahkan lagi nanti.';
+  }
+
+  @override
   String get alertTitleAfterRestore => 'Harap periksa pengaturan keluarga Anda';
 
   @override

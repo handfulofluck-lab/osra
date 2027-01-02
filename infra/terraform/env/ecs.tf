@@ -96,6 +96,8 @@ resource "aws_ecs_task_definition" "api" {
         # Said here once, whatever optional parts are on. The production check refuses this setting.
         var.environment == "staging" && !local.has_service_credential ? [{ name = "OSRA_NO_SERVICE_CREDENTIAL", value = "1" }] : [],
         local.ai_engine_api_env,
+        # #1372: the same switch makes the job's alarms (unconfirmed_child_alarms.tf).
+        var.us_consent_deletion_enabled ? [{ name = "US_CONSENT_DELETION_ENABLED", value = "1" }] : [],
         var.closed_exit ? [{ name = "OSRA_PUSH_SENDER_URL", value = "http://${local.exit_host}:${local.exit_port}" }] : [],
         local.staging_qa_armed || local.staging_api_task_enabled ? [
           { name = "OSRA_DEPLOYMENT_SCOPE", value = "staging" },
