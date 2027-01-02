@@ -11990,6 +11990,24 @@ abstract class AppLocalizations {
   /// **'The computer now says {newZone}. Bedtime and time limits still follow {oldZone}. If you\'ve moved or are traveling, use the new time zone. If not, keep the old one.'**
   String alertBodyComputerZone(String newZone, String oldZone);
 
+  /// Tamper alert metadata.type 'update_not_confirmed' (Windows, #624). {computer} is the parent's name for it, or its model.
+  ///
+  /// In en, this message translates to:
+  /// **'Update not confirmed on {computer}'**
+  String alertTitleUpdateNotConfirmed(String computer);
+
+  /// The same title when the alert carries no name.
+  ///
+  /// In en, this message translates to:
+  /// **'Update not confirmed'**
+  String get alertTitleUpdateNotConfirmedGeneric;
+
+  /// The sentence below alertTitleUpdateNotConfirmed. The message goes away by itself when the computer reports back.
+  ///
+  /// In en, this message translates to:
+  /// **'OSRA Kids is being updated on {computer} and hasn\'t reported back yet. Until it does, Lock, the web filter and SOS may not work there. If this message stays, restart the computer.'**
+  String alertBodyUpdateNotConfirmed(String computer);
+
   /// Button: the computer's bedtime and time limits follow this new zone (#1133).
   ///
   /// In en, this message translates to:

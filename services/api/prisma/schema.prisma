@@ -651,6 +651,7 @@ model Device {
   pinOpening PinOpening?
   computerZone ComputerZone?
   computerZoneAnswers ComputerZoneAnswer[]
+  computerUpdate ComputerUpdate?
 
   @@index([childId, deviceFingerprint])
   // Hot-path lookup; a full scan here pinned Postgres at 99% in the 29 Nov 2026 load test (T1).
@@ -720,6 +721,21 @@ model ComputerZone {
   keptAgainst String[]
   /// The zone of the last alert, while its question is open, and when it was sent: at most one an hour.
   alertedZone String?
+  alertedAt DateTime? @db.Timestamptz(3)
+  device Device @relation(fields: [deviceId], references: [id], onDelete: Cascade)
+}
+
+/// #624: the update of OSRA Kids that a Windows computer has registered (`lib/computerUpdate.ts`). It goes with the computer.
+model ComputerUpdate {
+  deviceId String @id
+  /// Made by the computer, a new one for every try.
+  updateId String
+  build Int
+  /// The server's time of the first try since the last confirmation. A later try doesn't move it.
+  startedAt DateTime @db.Timestamptz(3)
+  /// The version that ran afterwards said that its service runs and its web filter answers.
+  confirmedAt DateTime? @db.Timestamptz(3)
+  /// When the parents were told. It stays through later tries until one is confirmed.
   alertedAt DateTime? @db.Timestamptz(3)
   device Device @relation(fields: [deviceId], references: [id], onDelete: Cascade)
 }

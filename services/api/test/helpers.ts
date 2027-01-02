@@ -73,6 +73,7 @@ export const MOCKED_MODELS = [
   "pinOpening",
   "computerZone",
   "computerZoneAnswer",
+  "computerUpdate",
   "socialLineSeen",
   "alertSummarySkip",
   "accountDeletionToken",

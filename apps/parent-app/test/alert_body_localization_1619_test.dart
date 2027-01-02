@@ -64,6 +64,7 @@ const _allServerAlertBodyKeys = <String>[
   'alertBodyComputerLocked',
   'alertBodyRestrictionNotSaved',
   'alertBodyComputerZone',
+  'alertBodyUpdateNotConfirmed',
   'alertBodyPinPaused',
   'alertBodyVpnDetected',
   'alertBodyAppFirstUsed',

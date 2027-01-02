@@ -7681,6 +7681,19 @@ class AppLocalizationsUr extends AppLocalizations {
   }
 
   @override
+  String alertTitleUpdateNotConfirmed(String computer) {
+    return '$computer پر اپ ڈیٹ کی تصدیق نہیں ہوئی';
+  }
+
+  @override
+  String get alertTitleUpdateNotConfirmedGeneric => 'اپ ڈیٹ کی تصدیق نہیں ہوئی';
+
+  @override
+  String alertBodyUpdateNotConfirmed(String computer) {
+    return '$computer پر OSRA Kids اپ ڈیٹ ہو رہا ہے اور اس نے ابھی تک رپورٹ نہیں بھیجی۔ تب تک وہاں لاک، ویب فلٹر اور SOS شاید کام نہ کریں۔ اگر یہ پیغام باقی رہے تو کمپیوٹر ری اسٹارٹ کریں۔';
+  }
+
+  @override
   String computerZoneUse(String zone) {
     return '$zone استعمال کریں';
   }

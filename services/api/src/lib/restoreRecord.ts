@@ -223,6 +223,15 @@ export async function requireOpenRestoreRecord(env: NodeJS.ProcessEnv = process.
   if (bucket) await openRestoreRecord(s3RestoreRecordStore(bucket), env);
 }
 
+/**
+ * When a server first opened after the last restore, however long ago. For what is written in the database itself: a row from
+ * before that moment may have changed since, and it doesn't become true again after a day. A failure here is the caller's.
+ */
+export async function lastRestoreOpening(): Promise<Date | null> {
+  const state = await prisma.restoreRecordState.findUnique({ where: { id: 1 }, select: { lostAt: true, openedAt: true } });
+  return state?.lostAt ? state.openedAt : null;
+}
+
 const DAY_MS = 24 * 60 * 60_000;
 /**
  * The last restore, for a day after a server first opened again. Jobs that count minutes ask it, because while the database

@@ -196,6 +196,12 @@ extension AppLocalizationsLabels on AppLocalizations {
         _ => category,
       };
 
+  /// "Update not confirmed on {computer}", or without the name when the alert carries none (#624).
+  String alertTitleUpdateNotConfirmedOn(String? computer) {
+    final name = computer?.trim() ?? '';
+    return name.isEmpty ? alertTitleUpdateNotConfirmedGeneric : alertTitleUpdateNotConfirmed(firstStrongIsolate(name));
+  }
+
   /**
    * The title shown for an alert, chosen by **type**, never by matching the server's English text (#159).
    *
@@ -214,6 +220,7 @@ extension AppLocalizationsLabels on AppLocalizations {
     required bool isEnglish,
     String? tamperType,
     String? childName,
+    String? computer,
   }) => switch (category) {
         'web_threat' => alertTitleBlockedSite,
         'suggestive_site' => alertTitleSuggestiveSite,
@@ -254,6 +261,7 @@ extension AppLocalizationsLabels on AppLocalizations {
             'tray_offline_fallback' => alertTitleComputerLocked,
             'restriction_store_write_failed' => alertTitleRestrictionNotSaved,
             'computer_zone_changed' => alertTitleComputerZone,
+            'update_not_confirmed' => alertTitleUpdateNotConfirmedOn(computer),
             'location_disabled' => alertTitleLocationDisabled,
             'location_restored' => alertTitleLocationRestored,
             'accessibility_restored' => alertTitleAccessibilityRestored,

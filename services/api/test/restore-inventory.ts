@@ -175,6 +175,7 @@ export const RESTORE_INVENTORY: Record<string, Answer> = {
   DigestSend: { fact: "id familyId kind period sentAt failedReason" },
   ChildBirthYearChange: { fact: "id familyId childId parentId fromYear toYear fromDate toDate createdAt" },
   PinOpening: { fact: "deviceId reportId openedAt openUntil ended wokenAt lockedAgainAt closedAt" },
+  ComputerUpdate: { fact: "deviceId updateId build startedAt confirmedAt alertedAt" },
   UsageTelemetryWindow: { fact: "deviceId windowId childId childLocalDate startedAt endedAt createdAt" },
   ActivityEventReceipt: { fact: "deviceId eventId outcome reason storedTs createdAt" },
   UploadReceipt: { fact: "deviceId route eventId fingerprint claimToken claimedAt flagged socialEventId createdAt" },

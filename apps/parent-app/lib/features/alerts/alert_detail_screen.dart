@@ -212,6 +212,7 @@ String formatGeneralAlertBody(
     'alertBodyTimeZoneEnded',
     'alertBodyTimeZoneCheck',
     'alertBodyComputerZone',
+    'alertBodyUpdateNotConfirmed',
     'alertBodyProtectionOnAgain',
     'alertBodyDeviceReplaced',
     'alertBodyDeviceSilent',
@@ -407,6 +408,9 @@ String formatGeneralAlertBody(
         return l10n.alertBodyComputerZone(computerZoneName(newZone, language, offset('newOffset')),
             computerZoneName(oldZone, language, offset('oldOffset')));
       }
+    case 'alertBodyUpdateNotConfirmed':
+      final computer = stringParam('computer');
+      if (computer.isNotEmpty) return l10n.alertBodyUpdateNotConfirmed(firstStrongIsolate(computer));
     case 'alertBodySearchFlagged':
       final engine = stringParam('engine');
       if (engine.isNotEmpty) {
@@ -1646,6 +1650,7 @@ class _GeneralAlertDetailBody extends ConsumerWidget {
                 childName: child?.displayName ??
                     (alert.metadata['bodyParams'] as Map?)?['childName']
                         ?.toString(),
+                computer: (alert.metadata['bodyParams'] as Map?)?['computer']?.toString(),
               );
     final sevDot = tokens.severityDot(alert.severity);
     final contextParts = isChildDeleted

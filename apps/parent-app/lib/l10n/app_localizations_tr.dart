@@ -7659,6 +7659,19 @@ class AppLocalizationsTr extends AppLocalizations {
   }
 
   @override
+  String alertTitleUpdateNotConfirmed(String computer) {
+    return 'Güncelleme doğrulanmadı: $computer';
+  }
+
+  @override
+  String get alertTitleUpdateNotConfirmedGeneric => 'Güncelleme doğrulanmadı';
+
+  @override
+  String alertBodyUpdateNotConfirmed(String computer) {
+    return 'OSRA Kids şu bilgisayarda güncelleniyor ve henüz bildirim göndermedi: $computer. O zamana kadar Kilit, web filtresi ve SOS orada çalışmayabilir. Bu mesaj kalırsa bilgisayarı yeniden başlatın.';
+  }
+
+  @override
   String computerZoneUse(String zone) {
     return '$zone kullanın';
   }

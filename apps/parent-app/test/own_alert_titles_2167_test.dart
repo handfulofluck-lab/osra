@@ -67,6 +67,13 @@ void main() {
             computerZoneName('Asia/Dubai', l.localeName),
           ),
     ),
+    alertOf('update_not_confirmed', {
+      'bodyKey': 'alertBodyUpdateNotConfirmed',
+      'bodyParams': {'computer': 'Maya’s laptop'},
+    }): (
+      (l) => l.alertTitleUpdateNotConfirmed(firstStrongIsolate('Maya’s laptop')),
+      (l) => l.alertBodyUpdateNotConfirmed(firstStrongIsolate('Maya’s laptop')),
+    ),
     alertOf('parent_pin_count_reset'): ((l) => l.alertTitlePinPaused, (l) => l.alertBodyPinPaused),
   };
 
@@ -89,6 +96,16 @@ void main() {
       expect(bodies, hasLength(7), reason: 'every sentence is translated');
     });
   }
+
+  // Mutant: show the sentence without a name, or the English one on another screen.
+  test('an unconfirmed update without the name of the computer has a title of its own and no half sentence', () {
+    final alert = alertOf('update_not_confirmed', {'bodyKey': 'alertBodyUpdateNotConfirmed'});
+    for (final code in languages) {
+      final l10n = lookupAppLocalizations(Locale(code));
+      expect(VisibleAlert.from(alert, l10n: l10n, isEnglish: code == 'en').title, l10n.alertTitleUpdateNotConfirmedGeneric);
+      expect(formatGeneralAlertBody(alert, l10n: l10n, localeName: code), code == 'en' ? 'SENDER ENGLISH BODY' : '', reason: code);
+    }
+  });
 
   test('after setup nothing speaks of setup or of 30 minutes', () {
     for (final code in languages) {

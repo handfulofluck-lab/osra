@@ -34,6 +34,7 @@ import { startActivityReceiptPurgeScheduler } from "./jobs/activityReceiptPurge.
 import { startUploadReceiptPurgeScheduler } from "./jobs/uploadReceiptPurge.js";
 import { startDeviceSilenceScheduler } from "./jobs/deviceSilence.js";
 import { startOutdatedFullUpdateJob } from "./jobs/outdatedFullUpdate.js";
+import { startUnconfirmedUpdateScheduler } from "./jobs/unconfirmedUpdates.js";
 import { startClientVersionCensusJob } from "./jobs/clientVersionCensus.js";
 import { startBillingRecheckScheduler } from "./jobs/billingRecheck.js";
 import { cancelTokenSigner } from "./lib/mfaResetNotices.js";
@@ -268,5 +269,7 @@ startTrainingFeedbackBatchScheduler();
 startSosReminderScheduler();
 // Issue #1646: 24-hour old-version alert backstop for Child Full Android devices.
 startOutdatedFullUpdateJob();
+// #624: a Windows computer registered an update and nothing has confirmed it for ten minutes.
+startUnconfirmedUpdateScheduler();
 // ADR-0060 (#1683): one `client_version_census` log line a day (counts per build), claimed once across tasks.
 startClientVersionCensusJob();

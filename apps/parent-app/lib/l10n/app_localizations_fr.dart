@@ -7756,6 +7756,19 @@ class AppLocalizationsFr extends AppLocalizations {
   }
 
   @override
+  String alertTitleUpdateNotConfirmed(String computer) {
+    return 'Mise à jour non confirmée sur $computer';
+  }
+
+  @override
+  String get alertTitleUpdateNotConfirmedGeneric => 'Mise à jour non confirmée';
+
+  @override
+  String alertBodyUpdateNotConfirmed(String computer) {
+    return 'OSRA Kids est en cours de mise à jour sur $computer et n’a pas encore répondu. D’ici là, le verrouillage, le filtre web et SOS peuvent ne pas y fonctionner. Si ce message reste affiché, redémarrez l’ordinateur.';
+  }
+
+  @override
   String computerZoneUse(String zone) {
     return 'Utiliser $zone';
   }

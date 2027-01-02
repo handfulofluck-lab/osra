@@ -2229,6 +2229,7 @@ class AlertTile extends ConsumerWidget {
                   childName: child?.displayName ??
                       (alert.metadata['bodyParams'] as Map?)?['childName']
                           ?.toString(),
+                  computer: (alert.metadata['bodyParams'] as Map?)?['computer']?.toString(),
                 );
       socialLatestLine = null;
       // The title of a newly installed app does not name it, so the second line says which app and whose phone.

@@ -173,6 +173,7 @@ class VisibleAlert {
             tamperType: alert.metadata['type']?.toString(),
             childName: (alert.metadata['bodyParams'] as Map?)?['childName']
                 ?.toString(),
+            computer: (alert.metadata['bodyParams'] as Map?)?['computer']?.toString(),
           );
     return VisibleAlert(
       alertId: alert.id,

@@ -71,6 +71,10 @@ void main() {
       'bodyKey': 'alertBodyComputerZone',
       'bodyParams': {'newZone': 'Asia/Tokyo', 'oldZone': 'Asia/Dubai'},
     },
+    'update_not_confirmed': {
+      'bodyKey': 'alertBodyUpdateNotConfirmed',
+      'bodyParams': {'computer': 'Maya’s laptop'},
+    },
     'parent_pin_count_reset': {'bodyKey': 'alertBodyPinPaused'},
   };
 
@@ -91,6 +95,7 @@ void main() {
         alert.title,
         isEnglish: l10n.localeName == 'en',
         tamperType: alert.metadata['type'] as String,
+        computer: (alert.metadata['bodyParams'] as Map?)?['computer'] as String?,
       );
 
   Map<String, dynamic> alertJson(Alert alert) => {

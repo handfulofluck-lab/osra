@@ -73,6 +73,7 @@ import { checkReauth, ReauthSchema } from "../lib/accountDeletion.js";
 import { cleanDeviceText, decideClaim, markPaired, pollSecretMatches, readClaim, readClaimForCode, recordPollMiss, releaseClaim, reserveClaim, takeApprovedClaim } from "../lib/pairApproval.js";
 import { raiseAlertOnce } from "../lib/alerts.js";
 import { answerComputerZone, recordComputerZone, type ZoneDevice } from "../lib/computerZone.js";
+import { confirmUpdate, registerUpdateStart, UpdateConfirmSchema, UpdateStartSchema, type UpdatingDevice } from "../lib/computerUpdate.js";
 import { recordPinRelock, recordPinUnlock, type PinUnlockDevice } from "../lib/pinUnlock.js";
 import { bootReportBody, decideBootReport, zonedUtcOffsetMinutes } from "../lib/bootReport.js";
 import { deviceDisplayName, validateDeviceDisplayName } from "../lib/deviceDisplayName.js";
@@ -832,6 +833,7 @@ export async function deviceRoutes(app: FastifyInstance) {
     });
     await prisma.pinOpening.deleteMany({ where: { deviceId: id } });
     await prisma.computerZone.deleteMany({ where: { deviceId: id } });
+    await prisma.computerUpdate.deleteMany({ where: { deviceId: id } });
     return reply.code(204).send();
   });
 
@@ -858,6 +860,33 @@ export async function deviceRoutes(app: FastifyInstance) {
     const device = (req as unknown as { device: PinUnlockDevice }).device;
     if (!(await assertProcessingAllowed(device.childId, reply))) return;
     await recordPinRelock(device, parsed.data);
+    return reply.code(204).send();
+  });
+
+  /**
+   * #624: a Windows computer is about to replace OSRA Kids (`lib/computerUpdate.ts`). It begins only after a 204, which
+   * also answers a repeat. Any other answer, or none, means no update now. 409: this id was confirmed already.
+   */
+  app.post("/:id/update-start", { preHandler: [requireFamily({ model: "device" }), requireDeviceRole, requireOwnDevice()] }, async (req, reply) => {
+    const parsed = UpdateStartSchema.safeParse(req.body);
+    if (!parsed.success) return reply.code(400).send({ error: parsed.error.flatten() });
+    const device = (req as unknown as { device: UpdatingDevice }).device;
+    if (device.platform !== "windows") return reply.code(409).send({ error: "not_a_windows_computer" });
+    // With protection off nothing is stored and nobody is told, but the computer still gets its new version.
+    if (!(await checkActiveConsent(device.childId)).active) return reply.code(204).send();
+    if ((await registerUpdateStart(device, parsed.data)) === "ended") return reply.code(409).send({ error: "update_already_confirmed" });
+    return reply.code(204).send();
+  });
+
+  /**
+   * #624: the version that runs after that update, the new one or the old one, says that its service runs and its web
+   * filter answers. 204 also for a repeat and for an earlier try. No consent check: it stores nothing about the child,
+   * and a refusal would leave the parents with an alert that nothing can close.
+   */
+  app.post("/:id/update-confirmed", { preHandler: [requireFamily({ model: "device" }), requireDeviceRole, requireOwnDevice()] }, async (req, reply) => {
+    const parsed = UpdateConfirmSchema.safeParse(req.body);
+    if (!parsed.success) return reply.code(400).send({ error: parsed.error.flatten() });
+    await confirmUpdate((req as unknown as { device: UpdatingDevice & { child: { familyId: string } } }).device, parsed.data.updateId);
     return reply.code(204).send();
   });
 
