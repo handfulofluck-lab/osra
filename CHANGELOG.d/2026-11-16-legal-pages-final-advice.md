@@ -1,7 +1,7 @@
-### Website — privacy policy and terms of use rewritten under the lawyer's final advice
+### Website — privacy policy and terms of use rewritten after the legal review
 - `site/terms/` and `site/privacy/` now carry the English text of the 16 Nov 2026 publication pack
-  (`/mnt/project-files/legal/2026-11-16-publication-pack/`, documents 01 and 02), written under the
-  ARSO LEGAL advice of 16 Nov that Karim sent as final.
+  (`/mnt/project-files/legal/2026-11-16-publication-pack/`, documents 01 and 02), written after
+  the legal review of 16 Nov.
 - Terms: worldwide availability with the user responsible for lawful use, OSRA's own duties kept, full
   parent-responsibility list, Android/iPhone differences, no advertising, no liability cap and no void
   exclusions, narrow indemnity, the founder named as the individual provider.
