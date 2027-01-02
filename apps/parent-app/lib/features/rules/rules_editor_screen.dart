@@ -1142,9 +1142,15 @@ class _RulesEditorScreenState extends ConsumerState<RulesEditorScreen> {
             child: ListTile(
               leading: isTightForWords(context) ? null : const Icon(Icons.schedule),
               title: Text(r.name),
-              subtitle: Text('${l10n.rulesTimeRange(_onPhoneClock(r.startTime), _onPhoneClock(r.endTime))}'
+              subtitle: Text.rich(TextSpan(
+                text: '${l10n.rulesTimeRange(_onPhoneClock(r.startTime), _onPhoneClock(r.endTime))} · ',
+                children: [
                   // A routine saved without a day never runs (#2731): say so here, tapping it repairs it.
-                  ' · ${r.days.isEmpty ? l10n.routineNoDays : ruleDaysText(context, r.days)}'),
+                  r.days.isEmpty
+                      ? TextSpan(text: l10n.routineNoDays, style: TextStyle(color: context.tokens.warn))
+                      : TextSpan(text: ruleDaysText(context, r.days)),
+                ],
+              )),
               trailing: IconButton(
                 icon: const Icon(Icons.delete_outline),
                 tooltip: l10n.removeNamedItem(r.name),
