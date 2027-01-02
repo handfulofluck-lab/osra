@@ -41,6 +41,7 @@ Rules for this table (from `#1451` and the 2 Dec dead ends):
 | S3 (K-7) | Sign in to the same account on a second phone. | A | Second phone signed in; family and children intact. **Not yet run.** |
 | S4 (K-12) | Lost phone: sign in on a new phone with two-step verification, then use Settings > Sign out everywhere. | A | Family and children intact on the new phone; the old phone is signed out at its next request. **Not yet run** (`#1449` item 6). |
 | S5 | Change password (only when the build contains `#716`): Settings > Change password, with a second phone signed in. | A | This phone stays signed in, the other is signed out, the email arrives, the old password no longer signs in. |
+| S6 | iPhone: install the new build over an older one, sign out, sign in, then lock the phone and let the child phone raise an alert. Restart the phone and leave it locked for one more alert, then unlock it. | K (Codex or Kimi-Mac at the cable) | Signed out stays signed out. The alert that arrives while the phone is locked is shown; after the restart the alerts are there at the latest once the phone was unlocked. If this build asks for the sign-in once after the update, that is expected and passes (`#633`). **Not yet run.** |
 
 ### B. Chat capture (Redmi for WhatsApp; all 14 monitored apps)
 

@@ -3,6 +3,7 @@ import 'dart:convert';
 
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
+import 'parent_secure_storage.dart';
 import 'session_token_store.dart';
 
 /// What the app remembers between launches about a reset: the request id and
@@ -29,13 +30,13 @@ class StoredMfaReset {
 /// verified. Nothing here is a credential.
 class MfaResetStore {
   const MfaResetStore([
-    this._storage = const FlutterSecureStorage(),
+    this._storage = parentSecureStorage,
     this._tokenStore,
     this._ownerGeneration,
   ]);
 
   MfaResetStore.withSession(SessionTokenStore tokenStore)
-      : this(const FlutterSecureStorage(), tokenStore, tokenStore.generation);
+      : this(parentSecureStorage, tokenStore, tokenStore.generation);
 
   final FlutterSecureStorage _storage;
   final SessionTokenStore? _tokenStore;
