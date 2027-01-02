@@ -338,7 +338,7 @@ void main() {
                 'pushEnabled': true,
                 'emails': ['qa@osratech.com'],
               },
-          'PUT /v1/digests/prefs': (_) => {'ok': true},
+          'PUT /v1/digests/prefs': (req) => req.body,
           // ADR-0020 / #101: the screen loads the family zone and PATCHes a change.
           'GET /v1/family/me': (_) => {
                 'family': {

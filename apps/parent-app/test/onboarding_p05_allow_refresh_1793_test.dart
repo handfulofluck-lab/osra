@@ -148,8 +148,10 @@ void main() {
         await flush(tester);
         await tester.pump(const Duration(seconds: 5));
         await flush(tester);
-        expect(familyReads(api), readsBeforeTap,
-            reason: 'Back before answering must add no family refresh');
+        // #2624: the child page reads the children again on the way back, exactly once. Nothing else reads: the
+        // unanswered phone adds no refresh of its own.
+        expect(familyReads(api), readsBeforeTap + 1,
+            reason: 'Back before answering reads the children once for the child page, and nothing more');
         expect(currentPath(), '/setup/child');
         expect(decisionCalls(api, 'approve'), 0);
         expect(decisionCalls(api, 'deny'), 0);

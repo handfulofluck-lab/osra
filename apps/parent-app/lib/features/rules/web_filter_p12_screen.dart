@@ -676,7 +676,7 @@ class WebFilterP12Screen extends ConsumerWidget {
             SwitchListTile.adaptive(
               key: const ValueKey('p12-safe-search-switch'),
               contentPadding: EdgeInsets.zero,
-              title: Text(l10n.enforceSafeSearch),
+              title: WholeWordText(l10n.enforceSafeSearch),
               value: wf.safeSearchEnforced,
               onChanged: (v) => _updateWebFilter((w) => w.copyWith(safeSearchEnforced: v)),
             ),

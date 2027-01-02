@@ -18,13 +18,17 @@ import com.familyshield.agent.setup.PairingDecision
 import com.familyshield.agent.setup.PairingLifecycleState
 import com.familyshield.agent.setup.ScanScopeDecision
 import com.familyshield.agent.social.ScanQueuePolicy
+import com.familyshield.agent.social.ScanRetryState
 import com.familyshield.agent.social.SocialScanQueue
+import com.familyshield.agent.social.SwitchOffMarks
 import java.io.IOException
 import java.util.Collections
 import java.util.concurrent.CopyOnWriteArrayList
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import okhttp3.ResponseBody.Companion.toResponseBody
@@ -59,13 +63,13 @@ class SocialScanOutageTest {
         for ((label, fail) in modes) {
             val rig = Rig(rows = lines(1))
             rig.answer = { fail() }
-            repeat(ScanQueuePolicy.MAX_ATTEMPTS + 4) { rig.queue.flush() }
+            repeat(ScanQueuePolicy.MAX_ATTEMPTS + 4) { rig.flush() }
             assertEquals("$label: the line is still there", 1, rig.dao.rows().size)
             assertEquals("$label: no try was counted", 0, rig.dao.rows().single().attempts)
             assertEquals("$label: every failed flush asks for a retry", ScanQueuePolicy.MAX_ATTEMPTS + 4, rig.retries)
 
             rig.answer = ::allOk
-            rig.queue.flush()
+            rig.flush()
             assertEquals("$label: delivered once the server answers", listOf("line-1"), rig.delivered)
             assertTrue("$label: and gone from the queue", rig.dao.rows().isEmpty())
         }
@@ -80,9 +84,9 @@ class SocialScanOutageTest {
         for ((label, refuse) in refusals) {
             val rig = Rig(rows = lines(1))
             rig.answer = refuse
-            repeat(ScanQueuePolicy.MAX_ATTEMPTS) { rig.queue.flush() }
+            repeat(ScanQueuePolicy.MAX_ATTEMPTS) { rig.flush() }
             assertEquals(label, ScanQueuePolicy.MAX_ATTEMPTS, rig.dao.rows().single().attempts)
-            rig.queue.flush()
+            rig.flush()
             assertTrue("$label: dropped", rig.dao.rows().isEmpty())
             assertEquals("$label: not sent a ninth time", ScanQueuePolicy.MAX_ATTEMPTS, rig.posts.size)
             assertEquals("$label: a refusal asks for no retry", 0, rig.retries)
@@ -93,7 +97,7 @@ class SocialScanOutageTest {
     fun `lines older than seven days are deleted unsent`() = runBlocking {
         val old = System.currentTimeMillis() - WaitingData.MAX_AGE_MS - 60_000L
         val rig = Rig(rows = listOf(row(1, "stale", old)))
-        rig.queue.flush()
+        rig.flush()
         assertTrue(rig.posts.isEmpty())
         assertTrue(rig.dao.rows().isEmpty())
     }
@@ -103,7 +107,7 @@ class SocialScanOutageTest {
         // Mutant: without the stop, fifty lines make nine requests into a dead connection.
         val rig = Rig(rows = lines(50))
         rig.answer = { throw IOException("synthetic offline") }
-        rig.queue.flush()
+        rig.flush()
         assertEquals(1, rig.posts.size)
         assertEquals(50, rig.dao.rows().size)
         assertTrue(rig.dao.rows().all { it.attempts == 0 })
@@ -113,7 +117,7 @@ class SocialScanOutageTest {
     fun `a refused request does not stop the lines behind it`() = runBlocking {
         val rig = Rig(rows = lines(12))
         rig.answer = { b -> if (b.items.any { it.text == "line-1" }) throw http(400) else allOk(b) }
-        rig.queue.flush()
+        rig.flush()
         assertEquals((7..12).map { "line-$it" }, rig.delivered)
         assertEquals(List(6) { 1 }, rig.dao.rows().map { it.attempts })
     }
@@ -128,13 +132,13 @@ class SocialScanOutageTest {
         for ((label, fail) in faults) {
             val rig = Rig(rows = lines(8))
             rig.answer = { b -> if (b.items.any { it.text == "line-2" }) fail() else allOk(b) }
-            repeat(8) { rig.queue.flush() }
+            repeat(8) { rig.flush() }
             assertEquals(label, (1..8).filter { it != 2 }.map { "line-$it" }.toSet(), rig.delivered.toSet())
             assertEquals("$label: nothing arrives twice", 7, rig.delivered.size)
             assertEquals("$label: the line itself is kept for later", listOf("line-2"), rig.dao.rows().map { it.text })
 
             rig.answer = ::allOk
-            rig.queue.flush()
+            rig.flush()
             assertTrue(label, rig.dao.rows().isEmpty())
         }
     }
@@ -144,7 +148,7 @@ class SocialScanOutageTest {
         // Mutant: reading only a flush's worth, without the lines set aside, never reaches the good ones.
         val rig = Rig(rows = lines(60))
         rig.answer = { b -> if (b.items.any { it.text.removePrefix("line-").toInt() <= 54 }) throw http(500) else allOk(b) }
-        repeat(40) { rig.queue.flush() }
+        repeat(40) { rig.flush() }
         assertEquals((55..60).map { "line-$it" }, rig.delivered.sortedBy { it.removePrefix("line-").toInt() })
         assertEquals(54, rig.dao.rows().size)
     }
@@ -152,7 +156,7 @@ class SocialScanOutageTest {
     @Test
     fun `a backlog larger than one flush keeps going by itself`() = runBlocking {
         val rig = Rig(rows = lines(55))
-        rig.queue.flush()
+        rig.flush()
         assertEquals(50, rig.delivered.size)
         withTimeout(10_000) { while (rig.dao.rows().isNotEmpty()) delay(50) }
         assertEquals("the newest request first", ((50..55) + (1..49)).map { "line-$it" }, rig.delivered)
@@ -162,11 +166,11 @@ class SocialScanOutageTest {
     fun `sending a backlog leaves room for the lines that arrive now`() = runBlocking {
         // Mutant: counting old lines against the per-minute pace makes the new line wait for a minute.
         val rig = Rig(rows = lines(40, createdAt = System.currentTimeMillis() - 3_600_000L))
-        rig.queue.flush()
+        rig.flush()
         assertEquals(40, rig.delivered.size)
         assertTrue(rig.queue.enqueueDurable("whatsapp", "Peer", "new line", source = "notification", occurrenceId = "n-1"))
         assertEquals(listOf("new line"), rig.dao.rows().map { it.text })
-        rig.queue.flush()
+        rig.flush()
         assertEquals("new line", rig.delivered.last())
     }
 
@@ -174,7 +178,7 @@ class SocialScanOutageTest {
     fun `while offline a new line waits instead of trying at once`() = runBlocking {
         val rig = Rig(rows = lines(1))
         rig.answer = { throw IOException("synthetic offline") }
-        repeat(3) { rig.queue.flush() } // the next automatic try is now 8 s away
+        repeat(3) { rig.flush() } // the next automatic try is now 8 s away
         assertTrue(rig.queue.enqueueDurable("whatsapp", "Peer", "new line", source = "screen", occurrenceId = "s-1"))
         delay(SocialScanQueue.OPEN_CHAT_FLUSH_DELAY_MS + 700)
         assertEquals(3, rig.posts.size)
@@ -184,7 +188,7 @@ class SocialScanOutageTest {
     fun `coming back online sends at once`() = runBlocking {
         val rig = Rig(rows = lines(3))
         rig.answer = { throw IOException("synthetic offline") }
-        repeat(6) { rig.queue.flush() }
+        repeat(6) { rig.flush() }
         rig.answer = ::allOk
         rig.onReconnect!!.invoke()
         withTimeout(1_500) { while (rig.dao.rows().isNotEmpty()) delay(20) }
@@ -194,7 +198,7 @@ class SocialScanOutageTest {
     @Test
     fun `a delivered queue starts no reconnect watch`() = runBlocking {
         val rig = Rig(rows = lines(3))
-        rig.queue.flush()
+        rig.flush()
         assertEquals(null, rig.onReconnect)
         assertEquals(0, rig.retries)
     }
@@ -203,7 +207,7 @@ class SocialScanOutageTest {
     fun `an end of protection deletes the waiting lines at once and none is sent later`() = runBlocking {
         val rig = Rig(rows = lines(20))
         rig.answer = { throw IOException("synthetic offline") }
-        rig.queue.flush()
+        rig.flush()
         rig.pause()
         rig.end(ProtectionEnd.Kind.FINAL)
         withTimeout(1_500) { while (rig.dao.rows().isNotEmpty()) delay(20) }
@@ -212,7 +216,7 @@ class SocialScanOutageTest {
 
         rig.answer = ::allOk
         rig.resume()
-        rig.queue.flush()
+        rig.flush()
         assertTrue(rig.delivered.isEmpty())
     }
 
@@ -237,7 +241,7 @@ class SocialScanOutageTest {
             val rig = Rig(rows = lines(3))
             rig.pause()
             kind?.let(rig::end)
-            rig.queue.flush()
+            rig.flush()
             delay(100)
             assertEquals("$kind: kept", 3, rig.dao.rows().size)
             assertTrue("$kind: nothing sent", rig.posts.isEmpty())
@@ -254,7 +258,7 @@ class SocialScanOutageTest {
         val now = System.currentTimeMillis()
         val rig = Rig(rows = listOf(row(1, "stale", now - WaitingData.MAX_AGE_MS - 60_000L), row(2, "young", now)))
         rig.pause()
-        rig.queue.flush()
+        rig.flush()
         assertEquals(listOf("young"), rig.dao.rows().map { it.text })
         assertTrue(rig.posts.isEmpty())
     }
@@ -263,7 +267,7 @@ class SocialScanOutageTest {
     fun `paused first and ended later deletes when the word arrives`() = runBlocking {
         val rig = Rig(rows = lines(3))
         rig.pause()
-        rig.queue.flush()
+        rig.flush()
         assertEquals(3, rig.dao.rows().size)
         rig.end(ProtectionEnd.Kind.FINAL)
         withTimeout(1_500) { while (rig.dao.rows().isNotEmpty()) delay(20) }
@@ -294,7 +298,7 @@ class SocialScanOutageTest {
         for ((label, refuse) in refusals) {
             val rig = Rig(rows = lines(12))
             rig.answer = refuse
-            repeat(ScanQueuePolicy.MAX_ATTEMPTS + 2) { rig.queue.flush() }
+            repeat(ScanQueuePolicy.MAX_ATTEMPTS + 2) { rig.flush() }
             assertEquals(label, List(12) { 0 }, rig.dao.rows().map { it.attempts })
             assertEquals("$label: one request per flush", ScanQueuePolicy.MAX_ATTEMPTS + 2, rig.posts.size)
         }
@@ -321,7 +325,7 @@ class SocialScanOutageTest {
         rig.answer = { b ->
             SocialScanBatchResultDto(b.items.map { SocialScanItemResultDto(ok = it.text == "line-2", reason = if (it.text == "line-2") null else "consent_period_ended") })
         }
-        rig.queue.flush()
+        rig.flush()
         assertTrue(rig.dao.rows().isEmpty())
         assertEquals(1, rig.posts.size)
     }
@@ -336,7 +340,7 @@ class SocialScanOutageTest {
         for ((label, case) in events) {
             val rig = Rig(rows = lines(18))
             rig.answer = { b -> case.first(rig); allOk(b) }
-            rig.queue.flush()
+            rig.flush()
             assertEquals(label, 1, rig.posts.size)
             withTimeout(1_500) { while (rig.dao.rows().size != case.second) delay(20) }
             delay(100)
@@ -349,15 +353,15 @@ class SocialScanOutageTest {
     fun `unpairing or pairing again deletes the waiting lines at once`() = runBlocking {
         val rig = Rig(rows = lines(9))
         rig.answer = { throw IOException("synthetic offline") }
-        rig.queue.flush()
+        rig.flush()
         rig.changePairing()
         // The next flush may get the lock before the delete that was started; it must delete first, not send.
         rig.answer = ::allOk
-        rig.queue.flush()
+        rig.flush()
         assertTrue(rig.dao.rows().isEmpty())
         assertTrue(rig.delivered.isEmpty())
         assertTrue("lines of the new pairing are taken", rig.queue.enqueueDurable("whatsapp", "Peer", "after", occurrenceId = "a"))
-        rig.queue.flush()
+        rig.flush()
         assertEquals(listOf("after"), rig.delivered)
     }
 
@@ -368,7 +372,7 @@ class SocialScanOutageTest {
         val now = System.currentTimeMillis()
         val old = lines(8).map { it.copy(scanScope = "earlier-child:earlier-device") }
         val rig = Rig(rows = old + row(9, "no scope", now).copy(scanScope = null) + row(10, "new pairing", now))
-        rig.queue.flush()
+        rig.flush()
         assertEquals(listOf("new pairing"), rig.delivered)
         assertTrue("and they are gone", rig.dao.rows().isEmpty())
     }
@@ -378,11 +382,11 @@ class SocialScanOutageTest {
         val rig = Rig(rows = lines(2))
         rig.dao.failDeleteAll = true
         rig.changePairing()
-        rig.queue.flush()
+        rig.flush()
         assertTrue(rig.posts.isEmpty())
         assertFalse(rig.queue.enqueueDurable("whatsapp", "Peer", "new", occurrenceId = "n"))
         rig.dao.failDeleteAll = false
-        rig.queue.flush()
+        rig.flush()
         assertTrue(rig.posts.isEmpty())
         assertTrue(rig.dao.rows().isEmpty())
     }
@@ -397,10 +401,99 @@ class SocialScanOutageTest {
         rig.changePairing()
         rig.dao.releaseInsert!!.complete(Unit)
         storing.await()
-        rig.queue.flush()
+        rig.flush()
         assertTrue(rig.dao.rows().isEmpty())
         assertTrue(rig.posts.isEmpty())
     }
+
+    // Mutant: asking only when a line gets its turn takes the lines that waited for it into the new pairing.
+    @Test
+    fun `a line that was read before an end or a new pairing is not stored after it`() = runBlocking {
+        val ends = mapOf<String, (Rig) -> Unit>(
+            "new pairing" to { it.changePairing() },
+            "final end, then protection again" to { it.end(ProtectionEnd.Kind.FINAL); it.pause(); it.resume() },
+        )
+        val ways = mapOf<String, (Rig) -> Unit>(
+            "read in the open chat" to { it.queue.enqueue("whatsapp", "Peer", "before", occurrenceId = "b") },
+            "notification" to { it.queue.enqueueNotification(listOf(notificationLine("before"))) { false } },
+            "a caller that waits" to { launch(start = CoroutineStart.UNDISPATCHED) { it.queue.enqueueDurable("sms", "Peer", "before", occurrenceId = "b") } },
+        )
+        for ((end, change) in ends) for ((way, read) in ways) {
+            val rig = Rig()
+            rig.dao.insertStarted = CompletableDeferred()
+            rig.dao.releaseInsert = CompletableDeferred()
+            val first = async { rig.queue.enqueueDurable("whatsapp", "Peer", "being stored", occurrenceId = "s") }
+            rig.dao.insertStarted!!.await()
+            read(rig)
+            delay(50) // it now waits for the line that is being stored
+            change(rig)
+            rig.dao.releaseInsert!!.complete(Unit)
+            first.await()
+            delay(50)
+            assertTrue(rig.queue.enqueueDurable("whatsapp", "Peer", "after", occurrenceId = "a"))
+            assertEquals("$way, $end: on the phone", listOf("after"), rig.dao.rows().map { it.text })
+            rig.flush()
+            assertEquals("$way, $end: sent", listOf("after"), rig.delivered)
+        }
+    }
+
+    // Mutant: reading only the clock loses the first line of the new pairing when both fall on one millisecond.
+    @Test
+    fun `a line read right after a new pairing is taken, also at the same millisecond`() = runBlocking {
+        val rig = Rig()
+        rig.queue.waitingClock = { 1_000L }
+        rig.changePairing()
+        assertTrue(rig.queue.enqueueDurable("whatsapp", "Peer", "after", occurrenceId = "a"))
+        assertEquals(listOf("after"), rig.dao.rows().map { it.text })
+    }
+
+    // Mutants: an end that takes the clock alone, or the last value of one app only.
+    @Test
+    fun `a new pairing on the same tick as an earlier change still tells the lines apart`() = runBlocking {
+        val changes = mapOf<String, (Rig) -> Unit>(
+            "another new pairing" to { it.changePairing() },
+            "the app off and on again" to { it.marks.rulesArrived(mapOf("whatsapp" to false)); it.marks.rulesArrived(mapOf("whatsapp" to true)) },
+            "a mark ahead of the clock, after a lost date" to { it.marks.takeBack(mapOf("whatsapp" to 3_601_000L)) },
+        )
+        for ((label, change) in changes) for (ticks in 0L..1L) for (last in listOf("whatsapp", "instagram")) {
+            val rig = Rig()
+            var now = 1_000L
+            rig.queue.waitingClock = { now }
+            change(rig)
+            val before = rig.queue.readMoment("whatsapp")
+            rig.queue.readMoment(last)
+            now += ticks
+            rig.changePairing()
+            val after = rig.queue.readMoment("whatsapp")
+            assertTrue(rig.queue.enqueueDurable("whatsapp", "Peer", "before", occurrenceId = "b", readAtMs = before))
+            assertTrue(rig.queue.enqueueDurable("whatsapp", "Peer", "after", occurrenceId = "a", readAtMs = after))
+            assertEquals("$label, $ticks, $last: on the phone", listOf("after"), rig.dao.rows().map { it.text })
+            rig.queue.flush()
+            assertEquals("$label, $ticks, $last: sent", listOf("after"), rig.delivered)
+        }
+    }
+
+    @Test
+    fun `a pause alone keeps the line that is being stored`() = runBlocking {
+        val rig = Rig()
+        rig.dao.insertStarted = CompletableDeferred()
+        rig.dao.releaseInsert = CompletableDeferred()
+        val storing = async { rig.queue.enqueueDurable("whatsapp", "Peer", "before the pause", occurrenceId = "s") }
+        rig.dao.insertStarted!!.await()
+        rig.pause()
+        rig.dao.releaseInsert!!.complete(Unit)
+        assertTrue(storing.await())
+        rig.flush()
+        assertTrue(rig.posts.isEmpty())
+        rig.resume()
+        rig.flush()
+        assertEquals(listOf("before the pause"), rig.delivered)
+    }
+
+    private fun notificationLine(text: String) = SocialScanQueue.NotificationLine(
+        app = "whatsapp", appPackage = "com.whatsapp", contact = "Peer", text = text, redactedText = text,
+        atMs = 1_000L, occurrenceId = text, sourceIdentity = "notification:key",
+    )
 
     private class Rig(
         rows: List<PendingScanEntity> = emptyList(),
@@ -414,6 +507,7 @@ class SocialScanOutageTest {
         @Volatile private var paused = pausedAtStart
         @Volatile private var ended = endedAtStart
         @Volatile var retries = 0
+        @Volatile private var aheadMs = 0L
         @Volatile var onReconnect: (() -> Unit)? = null
         private val endListeners = CopyOnWriteArrayList<(ProtectionEnd.Kind) -> Unit>()
         private val consentListeners = CopyOnWriteArrayList<(Boolean) -> Unit>()
@@ -484,11 +578,19 @@ class SocialScanOutageTest {
         private val rules = Mockito.mock(RuleRepository::class.java).also {
             Mockito.`when`(it.socialMonitoringEnabled(Mockito.anyString())).thenReturn(true)
         }
+        val marks = SwitchOffMarks(null) { 1_000L }
         val queue = SocialScanQueue(
-            api, settings, rules, dao, Mockito.mock(Context::class.java), consent,
+            api, settings, rules, dao, Mockito.mock(Context::class.java), consent, marks,
         ).also {
             it.retryScheduler = { retries += 1 }
             it.reconnectWatcher = { callback -> onReconnect = callback }
+            it.waitingClock = { System.currentTimeMillis() + aheadMs }
+        }
+
+        /** The next try, once the wait after a failed one is over. */
+        suspend fun flush() {
+            aheadMs += ScanRetryState.MAX_WAIT_MS
+            queue.flush()
         }
     }
 
@@ -510,6 +612,7 @@ class SocialScanOutageTest {
         override suspend fun insertOccurrenceMarker(marker: SmsHarvestOccurrenceEntity): Long = 1L
         override suspend fun insertOnce(occurrenceId: String, scan: PendingScanEntity, committedAtMs: Long): Long? = insert(scan)
         override suspend fun pruneOccurrenceMarkers(stage: String, keep: Int, maxPrunableTs: Long) {}
+        override suspend fun scanMarksBetween(from: String, until: String): List<String> = emptyList()
         override suspend fun oldest(limit: Int): List<PendingScanEntity> = rows().sortedBy { it.createdAt }.take(limit)
         override suspend fun newestForScope(scope: String, notAfter: Long, limit: Int): List<PendingScanEntity> =
             rows().filter { it.scanScope == scope && it.createdAt <= notAfter }.sortedBy { it.createdAt }.takeLast(limit).reversed()

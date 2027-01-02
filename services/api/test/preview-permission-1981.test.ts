@@ -36,6 +36,8 @@ type Phone = { id: string; previewDisclosureId: string | null; previewAccess: bo
 type World = {
   consent: string | null; rules: Record<string, unknown> | null; family: Record<string, unknown>; phone: Phone;
   flavour: string | null; legacyFullSeenAt: Date | null;
+  /** When protection last started again with the consent unchanged. */
+  restartedAt: Date | null;
 };
 let app: App;
 let w: World;
@@ -55,9 +57,9 @@ beforeEach(async () => {
   vi.stubEnv("INTERNAL_HMAC_SECRET", "test-internal-1981");
   vi.stubEnv("AI_ENGINE_URL", "");
   vi.stubEnv("INCOMING_PREVIEWS_ENABLED", "true");
-  w = { consent: "consent-1", rules: rulesRow(), family: DUBAI, phone: newPhone(), flavour: "play", legacyFullSeenAt: null };
+  w = { consent: "consent-1", rules: rulesRow(), family: DUBAI, phone: newPhone(), flavour: "play", legacyFullSeenAt: null, restartedAt: null };
   prismaMock.child.findUnique.mockImplementation(async () => ({
-    id: "child-1", familyId: "fam-1", birthYear: 2012, birthDate: new Date("2012-06-15T00:00:00Z"), displayName: "Omar",
+    id: "child-1", familyId: "fam-1", birthYear: 2012, birthDate: new Date("2012-06-15T00:00:00Z"), displayName: "Omar", protectionRestartedAt: w.restartedAt,
     family: w.family, ruleSet: w.rules, devices: [{ ...w.phone }],
   }));
   prismaMock.consentRecord.findFirst.mockImplementation(async () =>
@@ -247,6 +249,7 @@ describe("which apps are on", () => {
     ["no rules row: the defaults", null, 14],
     ["a stored false", { whatsapp: false }, 13],
     ["the old name of X", { x: false }, 13],
+    ["a damaged value under the old name of X", { x: "no" }, 13],
     // The Parent app shows a missing app as on, and the phone reads it as on.
     ["an empty map", {}, 14],
     ["a value that is not a yes", { whatsapp: "true", telegram: 1 }, 12],
@@ -264,15 +267,16 @@ describe("the token changes with every accepted change", () => {
     consent: async () => { w.consent = w.consent ? null : `consent-${Math.random()}`; },
     access: async () => { await agree(w.phone.previewAccess !== true); },
     agree: async () => { await agree(); },
+    restart: async () => { w.restartedAt = new Date((w.restartedAt?.getTime() ?? Date.parse("2026-12-01T00:00:00Z")) + 1); },
   };
   const names = Object.keys(steps);
   const histories = (length: number): string[][] => length === 0 ? [[]] : histories(length - 1).flatMap((h) => names.map((n) => [...h, n]));
 
   it("never returns to an earlier value in any history of up to four changes", async () => {
-    // Mutants: leaving any of the consent id, the app's revision or the phone's revision out of the token.
+    // Mutants: leaving any of the consent id, the app's revision, the phone's revision or the period out of the token.
     let endedOn = 0;
     for (const history of [1, 2, 3, 4].flatMap(histories)) {
-      w = { ...w, consent: "consent-1", rules: rulesRow(), phone: newPhone() };
+      w = { ...w, consent: "consent-1", rules: rulesRow(), phone: newPhone(), restartedAt: null };
       await agree();
       let last = await loadToken();
       const seen = new Set([last]);
@@ -322,6 +326,40 @@ describe("the token changes with every accepted change", () => {
     expect(after.whatsapp).toEqual(expect.any(String));
     expect(after.whatsapp).not.toBe(before.whatsapp);
     expect(after.telegram).toBe(before.telegram);
+  });
+
+  it("is a new token when protection started again, with the consent, the switch and the notice unchanged", async () => {
+    const { tokens: before, disclosureId } = await agree();
+    w.restartedAt = new Date("2026-12-20T08:00:00Z");
+    const old = await scan(item(before.whatsapp));
+    // Mutant: the period is left out of the token.
+    expect(old.json()).toEqual({ error: "preview_not_current" });
+    expect(prismaMock.socialEvent.create).not.toHaveBeenCalled();
+    const after = await ask();
+    // The notice was passed for this consent and stays passed.
+    expect(after.disclosureId).toBe(disclosureId);
+    expect(Object.keys(after.tokens)).toHaveLength(14);
+    for (const key of INCOMING_PREVIEW_APPS) expect(after.tokens[key], key).not.toBe(before[key]);
+    expect((await scan(item(after.tokens.whatsapp))).json()).toMatchObject({ flagged: true });
+  });
+
+  it("stays the same for as long as protection never stopped", async () => {
+    // Mutant: a period made from the present time gives every question its own token, and no preview is ever read.
+    const before = (await agree()).tokens;
+    vi.useFakeTimers({ now: Date.now() + 40 * 24 * 60 * 60_000, toFake: ["Date"] });
+    try {
+      const state = await loadPreviewPermission("child-1");
+      for (const key of INCOMING_PREVIEW_APPS) expect(previewToken(state, "dev-1", key), key).toBe(before[key]);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("gives no token while no settings period runs", async () => {
+    await agree();
+    const state = await loadPreviewPermission("child-1");
+    expect(previewToken(state, "dev-1", "whatsapp")).toEqual(expect.any(String));
+    expect(previewToken({ ...state, period: null }, "dev-1", "whatsapp")).toBeNull();
   });
 
   it("is a new token when the rules row was deleted and made again", async () => {

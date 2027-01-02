@@ -72,15 +72,15 @@ object LocationStatusPolicy {
     /** The line the status screen shows. Only [LocationStatus.ACTIVE] carries a tick. */
     fun line(status: LocationStatus): String = "\n" + when (status) {
         LocationStatus.MISSING_PERMISSION ->
-            "⚠️ Location permission is required for live GPS tracking and geofence alerts."
+            "⚠️ Location isn't allowed. Allow it so a parent can find this phone and get place alerts."
         LocationStatus.MISSING_BACKGROUND ->
-            "⚠️ Location: needs \"Allow all the time\" — without it Locate and geofence alerts " +
-                "cannot reach this phone while the app is closed."
+            "⚠️ Location isn't set to \"Allow all the time\". Until it is, a parent can't find this phone " +
+                "or get place alerts while the app is closed."
         LocationStatus.SERVICE_STOPPED -> "⚠️ Location service is not running."
         LocationStatus.APPROXIMATE ->
             "⚠️ Location: only approximate. Locate shows a wide area, and alerts for saved places can be " +
                 "wrong or missing."
-        LocationStatus.ACTIVE -> "✓ Location tracking: Active"
+        LocationStatus.ACTIVE -> "✓ Location is on"
     }
 
     /** The same line as a resource, for a screen that must render it in the phone's language (#709). */

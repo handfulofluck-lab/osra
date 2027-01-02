@@ -20,10 +20,14 @@ import com.familyshield.agent.data.ConsentState
 import com.familyshield.agent.data.ProtectionEnd
 import com.familyshield.agent.data.RuleRepository
 import com.familyshield.agent.network.ApiService
+import com.familyshield.agent.network.dto.CommandAckDto
 import com.familyshield.agent.security.EnforceabilityPolicy
 import com.familyshield.agent.services.AccessibilityMonitorService
+import com.familyshield.agent.services.LocateWakeLock
+import com.familyshield.agent.services.LocationFixFetcher
 import com.familyshield.agent.services.LocationService
 import com.familyshield.agent.services.LocationStartPolicy
+import com.familyshield.agent.services.PositionUploads
 import com.familyshield.agent.sos.SosActivity
 import dagger.hilt.android.qualifiers.ApplicationContext
 import java.time.Instant
@@ -52,9 +56,11 @@ class CommandDispatcher @Inject constructor(
     private val api: ApiService,
     private val settings: AgentSettings,
     private val parentPin: com.familyshield.agent.security.ParentPinStore,
+    private val positions: PositionUploads,
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private var windDownJob: Job? = null
+    internal var beforeLockState: () -> Unit = {}
     private val ackSender = CommandAckSender(
         send = { commandId, ack ->
             settings.deviceId()?.let { deviceId ->
@@ -85,10 +91,46 @@ class CommandDispatcher @Inject constructor(
         reportOutcome(commandId, outcome)
     }
 
+    sealed class DispatchAckStatus {
+        /** Command effect ran and the server accepted its acknowledgement. */
+        object Acked : DispatchAckStatus()
+
+        /** Command effect ran and produced [ack], but sending the acknowledgement did not succeed. */
+        data class AckPending(val ack: CommandAckDto) : DispatchAckStatus()
+
+        /** Outcome was [CommandOutcome.Deferred] (e.g. `locate_now`, `show_reset_code`) or had no command id. */
+        object DeferredOrUnacked : DispatchAckStatus()
+    }
+
+    /**
+     * Runs only the synchronous local command effect and computes its acknowledgement payload
+     * without network I/O. Allows [CommandPoller] to serialize `lock`/`unlock` freshness checks
+     * through their synchronous local effect and pending-ack recording, releasing before any
+     * network acknowledgement.
+     */
+    fun executeLocalForAck(
+        type: String,
+        data: Map<String, String>,
+        commandId: String? = null,
+        issuedAtIso: String? = null,
+        expiresAtIso: String? = null,
+        serverClock: ServerClock? = null,
+        expectedDeviceId: String? = null,
+        expectedGeneration: String? = null,
+    ): CommandAckDto? {
+        val outcome = executeCommand(type, data, commandId, issuedAtIso, expiresAtIso, serverClock, expectedDeviceId, expectedGeneration)
+        val id = commandId?.takeIf { it.isNotBlank() } ?: return null
+        return CommandAckPolicy.ackFor(id, outcome)
+    }
+
     /**
      * #1305 Item 27: executes the command and awaits its ack inline so background pollers
      * (`CommandPoller`, `CommandPollWorker`, `PushWakeHandler`, `LocationService`) never finish
      * and yield their wake-lock before the HTTP `POST /ack` completes.
+     *
+     * Invokes [onApplied] immediately after [executeLocalForAck] returns and before [sendAck]
+     * suspends, so callers can record `"applied, answer pending"` before a push-budget cancellation
+     * can unwind during the ack HTTP call.
      */
     suspend fun dispatchAndAck(
         type: String,
@@ -97,11 +139,61 @@ class CommandDispatcher @Inject constructor(
         issuedAtIso: String? = null,
         expiresAtIso: String? = null,
         serverClock: ServerClock? = null,
-    ) {
-        val outcome = executeCommand(type, data, commandId, issuedAtIso, expiresAtIso, serverClock)
-        val id = commandId?.takeIf { it.isNotBlank() } ?: return
-        val ack = CommandAckPolicy.ackFor(id, outcome) ?: return
-        ackSender.sendOnce(id, ack)
+        onApplied: ((CommandAckDto?) -> Unit)? = null,
+        expectedDeviceId: String? = null,
+        expectedGeneration: String? = null,
+    ): DispatchAckStatus {
+        val ack = executeLocalForAck(type, data, commandId, issuedAtIso, expiresAtIso, serverClock, expectedDeviceId, expectedGeneration)
+        val id = commandId?.takeIf { it.isNotBlank() }
+        onApplied?.invoke(ack)
+        if (id == null || ack == null) return DispatchAckStatus.DeferredOrUnacked
+        return if (sendAck(id, ack, expectedDeviceId, expectedGeneration)) {
+            DispatchAckStatus.Acked
+        } else {
+            DispatchAckStatus.AckPending(ack)
+        }
+    }
+
+    /**
+     * Sends an already-computed command acknowledgement without re-applying the command effect.
+     * When [expectedDeviceId] or [expectedGeneration] is provided, checks before every attempt
+     * (including retries) that the pairing has not changed so a stale pairing never sends an ack
+     * under a newer pairing's device ID.
+     */
+    suspend fun sendAck(
+        commandId: String,
+        ack: CommandAckDto,
+        expectedDeviceId: String? = null,
+        expectedGeneration: String? = null,
+    ): Boolean {
+        if (expectedDeviceId == null && expectedGeneration == null) {
+            if (settings.deviceId().isNullOrBlank()) return false
+            return ackSender.sendOnce(commandId, ack)
+        }
+        val scopedSender = CommandAckSender(
+            send = { id, body ->
+                val targetDeviceId = expectedDeviceId ?: settings.deviceId() ?: return@CommandAckSender
+                api.ackCommand(deviceId = targetDeviceId, commandId = id, body = body)
+            },
+            log = { message, _ -> Log.w(TAG, message) },
+            infoLog = { message -> Log.i(TAG, message) },
+            maxAttempts = 2,
+            shouldSend = { isAckScopeCurrent(expectedDeviceId, expectedGeneration) },
+        )
+        return scopedSender.sendOnce(commandId, ack)
+    }
+
+    private suspend fun isAckScopeCurrent(expectedDeviceId: String?, expectedGeneration: String?): Boolean {
+        if (!settings.isSignAndUploadAllowed()) return false
+        val currentDeviceId = settings.deviceId()?.takeIf { it.isNotBlank() } ?: return false
+        if (expectedDeviceId != null && currentDeviceId != expectedDeviceId) return false
+        if (expectedGeneration != null) {
+            val currentGen = settings.pairingGenerationSync()?.takeIf { it.isNotBlank() }
+                ?: settings.enrollmentKey()?.takeIf { it.isNotBlank() }
+                ?: currentDeviceId
+            if (currentGen != expectedGeneration) return false
+        }
+        return true
     }
 
     private fun executeCommand(
@@ -111,6 +203,8 @@ class CommandDispatcher @Inject constructor(
         issuedAtIso: String?,
         expiresAtIso: String?,
         serverClock: ServerClock?,
+        expectedDeviceId: String? = null,
+        expectedGeneration: String? = null,
     ): CommandOutcome {
         // An old Lock, ring or pause that arrives after the end must not act on a phone that has let go.
         if (!ProtectionEnd.mayRun(ended = consent.protectionEnd() != null, type = type)) {
@@ -125,6 +219,41 @@ class CommandDispatcher @Inject constructor(
                 rules.refreshAsync()
             }
             return CommandOutcome.Applied()
+        }
+        if (type == "lock" || type == "unlock" || type == "resume") {
+            val issuedAtMs = issuedAtIso?.let { runCatching { Instant.parse(it).toEpochMilli() }.getOrNull() }
+            val commandDeviceId = expectedDeviceId ?: settings.deviceIdSync()
+            val commandGeneration = expectedGeneration ?: settings.pairingGenerationSync()
+            val samePairing = {
+                commandDeviceId != null &&
+                    settings.deviceIdSync() == commandDeviceId &&
+                    settings.pairingGenerationSync() == commandGeneration
+            }
+            return CommandCompletionStore.execute(
+                context,
+                type,
+                commandId,
+                beforeAction = { commandId.isNullOrBlank() || samePairing() },
+                afterAction = {
+                    if (commandId.isNullOrBlank()) {
+                        true
+                    } else {
+                        val currentPairing = samePairing()
+                        if (!currentPairing && type == "lock") {
+                            runCatching { clearManualOverlay() }
+                                .onFailure { Log.w(TAG, "could not take back lock after pairing changed", it) }
+                        }
+                        currentPairing
+                    }
+                },
+                action = {
+                    CommandAckPolicy.outcomeOf(
+                        { runHandler(type, data, commandId, issuedAtIso, expiresAtIso, serverClock) },
+                        onFailure = { Log.w(TAG, "command '$type' failed", it) },
+                    )
+                },
+                issuedAtMs = issuedAtMs,
+            )
         }
         return CommandAckPolicy.outcomeOf(
             { runHandler(type, data, commandId, issuedAtIso, expiresAtIso, serverClock) },
@@ -505,6 +634,7 @@ class CommandDispatcher @Inject constructor(
     private fun lock(): CommandOutcome {
         // ADR-0010: a real screen lock when admin/owner permits it; the overlay stays up either way
         // so the child sees the "locked by your parent" screen and cannot swipe back to their apps.
+        beforeLockState()
         com.familyshield.agent.enforcement.LockState.set(context, LockActivity.MODE_LOCKED)
         reportLockPeriod(com.familyshield.agent.enforcement.LockPeriodTracker.start(context, LockActivity.MODE_LOCKED))
         val adminLocked = deviceAdmin.lockNow()
@@ -785,6 +915,9 @@ class CommandDispatcher @Inject constructor(
             Log.w(TAG, "locate_now refused: ${CommandAckPolicy.REASON_LOCATION_SERVICES_DISABLED} — system Location is off")
             return CommandOutcome.Refused(CommandAckPolicy.REASON_LOCATION_SERVICES_DISABLED)
         }
+        // Issue #1054: acquire a bounded PARTIAL_WAKE_LOCK synchronously before starting
+        // LocationService so Doze cannot suspend the CPU across the FCM/poll -> service handoff.
+        val wakeLockHeld = LocateWakeLock.acquire(context)
         return try {
             // NOTE: must be startForegroundService — LocationService calls startForeground() in
             // onStartCommand, and a plain startService() from the background (FCM/worker context)
@@ -793,14 +926,36 @@ class CommandDispatcher @Inject constructor(
                 context,
                 Intent(context, LocationService::class.java)
                     .setAction(LocationService.ACTION_PING_NOW)
-                    .putExtra(LocationService.EXTRA_COMMAND_ID, commandId),
+                    .putExtra(LocationService.EXTRA_COMMAND_ID, commandId)
+                    .putExtra(LocationService.EXTRA_HOLDS_WAKE_LOCK, wakeLockHeld),
             )
             CommandOutcome.Deferred
         } catch (e: Exception) {
-            // The OS refused the start after the grants looked right (API 31+ background-start
-            // restriction, or permission revoked in between). Say so rather than swallow it.
-            Log.w(TAG, "locate_now: the OS refused to start LocationService", e)
-            CommandOutcome.Refused("foreground_service_start_failed")
+            // Issue #1054: on API 31+ in background (locked/dozing phone), the OS can throw
+            // ForegroundServiceStartNotAllowedException / IllegalStateException even when the
+            // background location grant is held. Fall back to a direct one-shot fix on scope
+            // under the held PARTIAL_WAKE_LOCK rather than failing immediately.
+            Log.w(TAG, "locate_now: startForegroundService refused; running direct one-shot fallback", e)
+            try {
+                scope.launch {
+                    try {
+                        LocationFixFetcher.runDirectLocate(
+                            context = context,
+                            positions = positions,
+                            consentState = consent,
+                            onUploaded = { settings.recordLocationFix(System.currentTimeMillis()) },
+                            onComplete = { fix, uploaded -> ackLocateNow(commandId, fix, uploaded) },
+                        )
+                    } finally {
+                        if (wakeLockHeld) LocateWakeLock.release()
+                    }
+                }
+                CommandOutcome.Deferred
+            } catch (launchError: Exception) {
+                if (wakeLockHeld) LocateWakeLock.release()
+                Log.w(TAG, "locate_now: direct one-shot fallback failed to launch", launchError)
+                CommandOutcome.Refused("foreground_service_start_failed")
+            }
         }
     }
 

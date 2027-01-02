@@ -1,4 +1,6 @@
 name: Child Android
+# A run without the `child-android` job says so in its name, so nobody takes it for the full suite.
+run-name: ${{ github.event_name == 'workflow_dispatch' && inputs.version_code == '' && (inputs.update_test_commit != '' && 'Self-update test, not a full run' || (inputs.emulator_only || inputs.e06_mode != '') && format('Emulator only, not a full run ({0})', github.ref_name) || 'Child Android (full)') || '' }}
 
 # The child agent (Android JVM unit tests, no emulator). Until 2026-10-24 this was the `child-android` job of
 # ci.yml and ran on every pull request; now it runs when the agent changes, on main when it changes, and
@@ -22,8 +24,14 @@ on:
       - "scripts/report-e06-switch-off.py"
       - "scripts/test-report-e06-switch-off.py"
       - "scripts/run-e06-2004-rows.py"
+      - "scripts/child-update-test.mjs"
+      - "scripts/check-child-update-test.mjs"
       - ".github/child-android-publish-hold"
+      - ".github/child-android-update-test.json"
       - ".github/workflows/child-android.yml"
+      - "scripts/full-or-short.mjs"
+      - "scripts/full-test-jobs.json"
+      - "scripts/check-ci-paths.mjs"
   pull_request:
     paths:
       - "apps/child-android/**"
@@ -39,14 +47,20 @@ on:
       - "scripts/report-e06-switch-off.py"
       - "scripts/test-report-e06-switch-off.py"
       - "scripts/run-e06-2004-rows.py"
+      - "scripts/child-update-test.mjs"
+      - "scripts/check-child-update-test.mjs"
       - ".github/child-android-publish-hold"
+      - ".github/child-android-update-test.json"
       - ".github/workflows/child-android.yml"
+      - "scripts/full-or-short.mjs"
+      - "scripts/full-test-jobs.json"
+      - "scripts/check-ci-paths.mjs"
   schedule:
     - cron: "11 2 * * 1"
   workflow_dispatch:
     inputs:
       version_code:
-        description: "Verified versionCode from the staging Child Full test channel"
+        description: "Verified versionCode from the staging Child Full test channel. Promotes it; not together with the two inputs below."
         required: false
         default: ""
         type: string
@@ -55,21 +69,89 @@ on:
         required: false
         default: ""
         type: string
+      update_test_commit:
+        description: "Self-update test on one phone (#1425): the commit to publish to the test channel, as named in .github/child-android-update-test.json"
+        required: false
+        default: ""
+        type: string
+      test_channel_phones:
+        description: "Self-update test only: how many phones are on the test channel, read on staging just now. The first commit needs 0, the second 1; anything else publishes nothing"
+        required: false
+        default: ""
+        type: string
+      emulator_only:
+        description: "Run only the emulator job, for a test series. Never counts as a full run. An e06_mode does this by itself."
+        required: false
+        default: false
+        type: boolean
 
 concurrency:
-  group: child-android-${{ github.event_name }}-${{ github.event_name == 'workflow_dispatch' && inputs.version_code != '' && github.run_id || github.ref }}
+  # A promotion or an update test gets a group of its own, so that no later run cancels it halfway.
+  group: child-android-${{ github.event_name }}-${{ github.event_name == 'workflow_dispatch' && (inputs.version_code != '' || inputs.update_test_commit != '') && github.run_id || github.ref }}${{ github.event_name == 'workflow_dispatch' && (inputs.emulator_only || inputs.e06_mode != '') && '-emulator-only' || '' }}
   cancel-in-progress: true
 
 permissions:
   contents: read
+
+env:
+  # Maven Central answers "429 Too Many Requests" when many jobs run at once. Gradle tries again by itself, but
+  # by default only three times within three seconds. Seven tries, waiting 2, 4, 8, 16, 32 and 64 seconds.
+  GRADLE_OPTS: >-
+    -Dorg.gradle.internal.repository.max.tentatives=7
+    -Dorg.gradle.internal.repository.initial.backoff=2000
 
 # **Do not rename this file.** Play's versionCode comes from this workflow's `run_number`; renaming or
 # recreating the workflow restarts the counter at 1, and Play then refuses every upload until the new count
 # passes the old one again. See the `OSRA_VERSION_CODE` line on the build step.
 
 jobs:
+  # osra#2100 step C. An ordinary push to a pull request runs only the quick checks. The full tests run once a day for
+  # a changed branch (daily-full-tests.yml), on the head that is merged, on main, weekly, and always when a change
+  # touches more than ordinary source: scripts/full-or-short.mjs. By hand: gh workflow run child-android.yml --ref <branch>
+  plan:
+    name: Full tests or quick checks?
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      full: ${{ steps.plan.outputs.full }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: ${{ github.event_name != 'workflow_dispatch' && 2 || 0 }}
+          filter: blob:none
+      - id: plan
+        env:
+          EVENT: ${{ github.event_name }}
+          BRANCH: ${{ github.ref_name }}
+          BEFORE: ${{ github.event.before }}
+          FORK: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository }}
+        run: node scripts/full-or-short.mjs child-android.yml
+
+  # The quick check of a short run: both editions, their unit tests and the emulator's tests still compile.
+  quick:
+    name: Quick Android check, not the full tests
+    needs: plan
+    if: needs.plan.outputs.full == 'false'
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    defaults:
+      run:
+        working-directory: apps/child-android
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: gradle/actions/setup-gradle@ed408507eac070d1f99cc633dbcf757c94c7933a # v4.4.3
+      - name: Compile the app and its tests
+        run: ./gradlew compilePlayDebugKotlin compileFullDebugKotlin compilePlayReleaseKotlin compilePlayDebugUnitTestKotlin compileFullDebugUnitTestKotlin compilePlayDebugAndroidTestKotlin --console=plain
+
   child-android:
-    if: github.event_name != 'workflow_dispatch' || inputs.version_code == ''
+    needs: plan
+    # A series started by hand that only needs the emulator doesn't build and test everything else again.
+    if: needs.plan.outputs.full == 'true' && (github.event_name != 'workflow_dispatch' || (inputs.version_code == '' && inputs.update_test_commit == '' && inputs.e06_mode == '' && !inputs.emulator_only))
+    timeout-minutes: 60 # a normal run takes up to about 31
     # NOTE: this job used `macos-13`, which GitHub has since retired — the job sat "queued" forever
     # and never ran, so the Android suite and the assemble guard were never actually exercised
     # in CI (same class as #37: a gate that looks configured but never executes). Ubuntu runners ship
@@ -87,6 +169,23 @@ jobs:
           distribution: temurin
           java-version: "17"
       - uses: gradle/actions/setup-gradle@ed408507eac070d1f99cc633dbcf757c94c7933a # v4.4.3
+      # The unit tests need Robolectric's large Android 14 file. setup-gradle often restores the Parent app's or
+      # the emulator job's downloads, which don't contain it, so it was fetched again in every run. It gets a
+      # saved copy of its own. The version comes from the build file, so a new version starts a new copy.
+      - name: Read the version of Robolectric's Android file
+        id: robolectric
+        run: |
+          version="$(sed -n 's/.*org\.robolectric:android-all-instrumented:\([^"]*\)".*/\1/p' app/build.gradle.kts)"
+          if [ -z "$version" ]; then
+            echo "::error::No android-all-instrumented version found in app/build.gradle.kts"
+            exit 1
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+      - name: Keep Robolectric's Android file between runs
+        uses: actions/cache@v4
+        with:
+          path: ~/.gradle/caches/modules-2/files-2.1/org.robolectric/android-all-instrumented
+          key: robolectric-android-${{ steps.robolectric.outputs.version }}
       # Plan 1.8: same upload keystore as the parent app, materialised from the secret when present.
       # The build refuses a signed release without google-services.json (#409), and refuses a half-configured
       # one (any of the four OSRA_UPLOAD_* variables without the rest). So the keystore and its three passwords
@@ -192,7 +291,7 @@ jobs:
       # Each guard ends in `|| { …; exit 1; }`. Until #361 they were `grep -q … && echo …`, and bash exempts every
       # command of an `&&` list but the last from `-e`, so a release APK targeting 34 passed this step; so did a
       # path that no longer existed after the flavours landed (1.8), which is why it read no APK at all.
-      - name: Release manifest is HTTPS-only and targets 35
+      - name: Release manifest is HTTPS-only and targets 36
         run: |
           AAPT=$(ls "$ANDROID_HOME"/build-tools/*/aapt2 | sort -V | tail -1)
           # Both release flavours (1.8): Gradle writes <flavour>/release/app-<flavour>-release.apk.
@@ -201,8 +300,8 @@ jobs:
             [ -f "$APK" ] || { echo "::error::$APK is missing, so the release checks cannot run"; exit 1; }
             # Captured, not piped: `grep -q` stops at the first match, and with pipefail on, aapt2 would then die of SIGPIPE.
             BADGING=$("$AAPT" dump badging "$APK")
-            grep -q "targetSdkVersion:'35'" <<<"$BADGING" || { echo "::error::$APK does not target 35"; exit 1; }
-            echo "$FLAVOUR release: targetSdk 35"
+            grep -q "targetSdkVersion:'36'" <<<"$BADGING" || { echo "::error::$APK does not target 36"; exit 1; }
+            echo "$FLAVOUR release: targetSdk 36"
             # ADR-0039 R1: each flavour must carry its own application id. A Full APK with the Play id would be
             # refused by the store, and a Play APK with the Full id would install beside it on a child's phone.
             if [ "$FLAVOUR" = "full" ]; then WANT_PKG="com.osratech.child.full"; else WANT_PKG="com.osratech.child"; fi
@@ -403,9 +502,11 @@ jobs:
     # and paired Child Home setup/re-pair PIN gate AY01).
     # Runs in parallel with `child-android` so emulator boot never delays `publish-staging`,
     # and inherits the workflow's path filter + weekly Monday 02:11 cron (#613 guardrails).
-    if: github.event_name != 'workflow_dispatch' || inputs.version_code == ''
+    needs: plan
+    if: needs.plan.outputs.full == 'true' && (github.event_name != 'workflow_dispatch' || (inputs.version_code == '' && inputs.update_test_commit == ''))
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    # The 179-test run on #2688 took 59m31s including setup. Allow for slower runners.
+    timeout-minutes: 75
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
@@ -455,6 +556,7 @@ jobs:
               sys.exit(1)
 
           tests = failures = errors = skipped = 0
+          seconds = []
           for f in xml_files:
               tree = ET.parse(f)
               suite = tree.getroot()
@@ -464,6 +566,7 @@ jobs:
               skipped += int(suite.attrib.get("skipped", "0"))
               for tc in suite.findall("testcase"):
                   name = f"{tc.attrib.get('classname', '?')}#{tc.attrib.get('name', '?')}"
+                  seconds.append((float(tc.attrib.get("time", "0")), name))
                   fail = tc.find("failure")
                   err = tc.find("error")
                   if fail is not None:
@@ -473,6 +576,9 @@ jobs:
                   else:
                       print(f"  PASS {name}")
 
+          print(f"Slowest rows of {len(seconds)}, {sum(t for t, _ in seconds):.0f} seconds together:")
+          for took, name in sorted(seconds, reverse=True)[:40]:
+              print(f"  {took:6.1f} s  {name}")
           print(f"Emulator instrumentation summary (mode={mode or 'full'}): tests={tests} failures={failures} errors={errors} skipped={skipped}")
           if mode == "forced20_off":
               if tests < 1 or failures < 1:
@@ -494,6 +600,18 @@ jobs:
     outputs:
       active: ${{ steps.hold.outputs.active }}
     steps:
+      # A version means "promote this", the other two mean "only test". Promotion waits for this job, so a red one
+      # here stops it (osra#2100).
+      - name: Refuse a version together with an emulator series
+        env:
+          VERSION_CODE: ${{ inputs.version_code }}
+          EMULATOR_ONLY: ${{ inputs.emulator_only }}
+          E06_MODE: ${{ inputs.e06_mode }}
+        run: |
+          if [ -n "$VERSION_CODE" ] && { [ "$EMULATOR_ONLY" = true ] || [ -n "$E06_MODE" ]; }; then
+            echo "::error::version_code promotes a tested version, emulator_only and e06_mode start a test series. Give one or the other. Nothing was promoted."
+            exit 1
+          fi
       - uses: actions/checkout@v4
       - id: hold
         name: Read the publish hold
@@ -505,19 +623,52 @@ jobs:
             echo "active=false" >> "$GITHUB_OUTPUT"
           fi
 
-  publish-staging:
-    needs: [child-android, publish-hold]
-    # Only an explicit "false" publishes: a missing answer keeps the hold.
-    if: github.ref == 'refs/heads/main' && github.event_name == 'push' && needs.publish-hold.outputs.active == 'false'
+  update-test-gate:
+    # The one way past the hold: a self-update test on one phone, with the limits Ahmed set (osra#1791,
+    # 8157218716). Two commits named in `.github/child-android-update-test.json`, each once and in order, until
+    # the end written there. `scripts/child-update-test.mjs` decides; every unclear answer is a refusal.
+    if: github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' && inputs.update_test_commit != ''
     runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      checks: read
+    outputs:
+      commit: ${{ steps.gate.outputs.commit }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: gate
+        name: Ask whether this commit may be published now
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          UPDATE_TEST_COMMIT: ${{ inputs.update_test_commit }}
+          TEST_CHANNEL_PHONES: ${{ inputs.test_channel_phones }}
+          VERSION_CODE: ${{ inputs.version_code }}
+        run: node scripts/child-update-test.mjs gate
+
+  publish-staging:
+    needs: [child-android, publish-hold, update-test-gate]
+    # A push publishes only on an explicit "false": a missing answer keeps the hold. A manual run publishes only
+    # the commit that `update-test-gate` let through. `!cancelled()` is needed because one of the two paths' jobs
+    # is always skipped, so each path names the results it relies on.
+    # A push without the hold, or a manual run that `update-test-gate` let through.
+    if: ${{ !cancelled() && github.ref == 'refs/heads/main' && ((github.event_name == 'push' && needs.child-android.result == 'success' && needs.publish-hold.outputs.active == 'false') || (github.event_name == 'workflow_dispatch' && needs.update-test-gate.result == 'success' && needs.update-test-gate.outputs.commit != '')) }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20 # a normal run takes about 6
     environment: ci-test
+    concurrency:
+      group: child-android-staging-test
+      cancel-in-progress: false
     permissions:
       contents: write
+      checks: read
     defaults:
       run:
         working-directory: apps/child-android
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.update-test-gate.outputs.commit || github.sha }}
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -562,6 +713,45 @@ jobs:
           OSRA_CI_TEST_CERT_SHA256: ${{ vars.OSRA_CI_TEST_CERT_SHA256 }}
         run: |
           ../../scripts/ci-test-signing.sh --verify "$STAGING_APK_OUT"
+      # The named commit is older than this script, so the update test brings main's copy along.
+      - name: Fetch the update test's rules from main
+        if: github.event_name == 'workflow_dispatch'
+        uses: actions/checkout@v4
+        with:
+          path: update-test-rules
+          sparse-checkout: |
+            .github
+            scripts
+      - name: The update test may still go on
+        if: github.event_name == 'workflow_dispatch'
+        working-directory: update-test-rules
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          UPDATE_TEST_COMMIT: ${{ inputs.update_test_commit }}
+          TEST_CHANNEL_PHONES: ${{ inputs.test_channel_phones }}
+          VERSION_CODE: ${{ inputs.version_code }}
+        run: |
+          node scripts/child-update-test.mjs recheck
+          gh release view staging-child-latest --repo handfulofluck-lab/osra --json assets \
+            --jq '[.assets[] | {name, size, digest, updatedAt}] | sort_by(.name)' > "$RUNNER_TEMP/stable-before.json"
+          test -s "$RUNNER_TEMP/stable-before.json"
+      # Kept before it is published: the next publication replaces the file the phones ask for. The copy lies
+      # beside it in the same test release, under a name no phone asks for. It is also the record that the commit
+      # was used: without `--clobber` GitHub refuses a second one, so a run that fails after this point needs a
+      # newly reviewed commit.
+      - name: Keep this exact file and its hash
+        if: github.event_name == 'workflow_dispatch'
+        working-directory: .
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          KEPT: child-update-test-${{ needs.update-test-gate.outputs.commit }}
+        run: |
+          trap 'echo "::error::The file or its hash may be only half kept. Both commits are stopped. Start, delete and upload nothing, and write on osra#2481."' ERR
+          mkdir "$RUNNER_TEMP/kept"
+          cp "$STAGING_APK_OUT" "$RUNNER_TEMP/kept/$KEPT.apk"
+          (cd "$RUNNER_TEMP/kept" && sha256sum "$KEPT.apk" | tee "$KEPT.sha256")
+          gh release upload staging-child-test --repo handfulofluck-lab/osra "$RUNNER_TEMP/kept/$KEPT.apk"
+          gh release upload staging-child-test --repo handfulofluck-lab/osra "$RUNNER_TEMP/kept/$KEPT.sha256"
       - name: Publish rolling staging test update
         working-directory: .
         env:
@@ -584,11 +774,22 @@ jobs:
             --publish
           test -f "$RUNNER_TEMP/staging-child-test/latest.json"
           test -f "$RUNNER_TEMP/staging-child-test/latest.json.sig"
+      - name: The stable channel did not move
+        if: always() && github.event_name == 'workflow_dispatch'
+        working-directory: .
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release view staging-child-latest --repo handfulofluck-lab/osra --json assets \
+            --jq '[.assets[] | {name, size, digest, updatedAt}] | sort_by(.name)' > "$RUNNER_TEMP/stable-after.json"
+          cmp "$RUNNER_TEMP/stable-before.json" "$RUNNER_TEMP/stable-after.json"
+
   promote-staging:
     name: Promote staging update
     needs: publish-hold
     if: github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' && inputs.version_code != '' && needs.publish-hold.outputs.active == 'false'
     runs-on: ubuntu-latest
+    timeout-minutes: 20 # not measured, it builds nothing
     environment: ci-test
     concurrency:
       group: child-android-staging-promotion

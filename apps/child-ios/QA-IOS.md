@@ -204,13 +204,21 @@ The agent now fetches the parent's rules and stores them where the extensions re
     (`com.apple.mobilephone`, as Android's essential-apps rule #165);
   - a routine with only `blockedApps` shields those;
   - a routine shields nothing on a day it doesn't run.
+  - **the parent's answer for the iPhone comes first** (#1627): a routine with `blocksIphone: true` shields everything
+    whatever its lists say, `false` shields nothing. Without an answer the two rows above apply. **School hours** with
+    `schoolHoursOnIphone: true` run as one more routine that shields everything; without it they do nothing.
+- **Always-open apps** (#1627, `AlwaysOpenApps.swift`): up to 20 single apps, picked on the child's iPhone behind the
+  parent PIN. Every shield over all apps (Lock and Pause, bedtime, school hours, routines, the daily limit) leaves them
+  open; "Pause internet" doesn't. A blocked group has a store of its own, so an app in it stays blocked. The tokens stay
+  on the phone, and an unreadable choice opens nothing. It is deleted when the phone leaves the family.
 - **Enforcement** needs Screen Time authorization (`ScreenTimeController.applyRules`):
   - The monitor applies the policy with `.all(except:)`. A bundle id with no token stays shielded, which fails
     closed.
   - Bedtime is one daily activity. Each routine is also **one daily activity** (`routine.<index>`,
     `RoutinePlan`), and the weekday check runs when the interval starts. An overnight routine is judged by the day
     it started on. So a seven-day routine costs one activity against `DeviceActivityCenter`'s per-app cap, not
-    seven.
+    seven. A routine with `blocksIphone: false` isn't registered at all; its old activity and shield are cleared,
+    and the other routines keep their number (`RoutinePlan.sync`).
   - Any activity the system refuses is recorded in one place (`RuleStore.unscheduled()`) and logged once.
 - **Stopping never leaves a shield on.** A running interval keeps its shield in its own named store. Before
   monitoring stops (stale routines, or a 428), each store is cleared first (`ActivityTeardown`).
@@ -366,3 +374,21 @@ Use a signed OSRA Kids build on iOS 17.4 or later and a synthetic family with Sc
 4. On a staging API with time-request resolution, approve a synthetic request and repeat the same checks. Remove the temporary limit and any separate restrictions at the end of the row.
 
 On older iOS versions the cumulative Screen Time registration API is unavailable. Keep the parent bonus action gated there. Usage counts toward the limit across the device. The daily shield honours OSRA and allowed-app exceptions that Screen Time can resolve to local tokens.
+
+## Adult websites (#2288)
+
+When the parent's adult category is on, the web filter uses Apple's own adult filter (`WebFilterPlan.swift`). iOS lets
+an app block no other category by name. Helplines come first among the exceptions, then the parent's allowed sites.
+Apple allows 50 blocked sites and 50 exceptions; OSRA Kids applies the first ones and reports how many fit.
+
+Rows for the test iPhone, each run after Karim's own yes, on a signed build and a server with the `webFilter` field.
+Close the browser fully before each check: an open page may stay (Apple forum thread 805209).
+
+| # | Do | Expect |
+|---|---|---|
+| AF1 | Adult category on, one site typed in. Open a harmless adult-filter test site, in Safari and in Chrome | Blocked |
+| AF2 | The same rules: a helpline (`childline.org.uk`), a normal site, the typed site | Open, open, blocked |
+| AF3 | Allow the test site from AF1 | Open |
+| AF4 | Take the test site off the allowed list again: it is blocked. Then the adult category off | The typed site is blocked, the test site is open. A developer reports that iOS 26.6 blocks adult sites here too (Apple forum thread 828215): note the iOS version |
+| AF5 | 50 typed sites, then 51 (all different, no helpline among them) | With 50, the first and the last are blocked. With 51, the first 50 still are, and the 51st is open |
+| AF6 | Clear the typed list from AF5, adult category on, no exception: the test site is blocked. Then Pause Internet on and off | The test site is blocked again and a normal site opens, so the phone isn't just still offline |

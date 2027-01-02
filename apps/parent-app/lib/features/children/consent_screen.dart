@@ -2,7 +2,6 @@ import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
-import 'package:intl/intl.dart';
 
 import '../../api/models.dart';
 import '../../api/permission_errors.dart';
@@ -10,7 +9,9 @@ import '../../l10n/l10n.dart';
 import '../../providers/auth_provider.dart' show apiClientProvider;
 import '../../providers/family_provider.dart';
 import '../../theme/app_tokens.dart';
+import '../../widgets/fitting_text.dart';
 import '../../widgets/layout_helpers.dart';
+import '../../widgets/time_entry.dart' show phoneDayAndClock;
 import 'consent_step.dart';
 
 /// Result of a completed withdrawal, carried back from the confirmation
@@ -26,7 +27,7 @@ class ConsentRevokeResult {
 
 String formatConsentTime(BuildContext context, DateTime? at) => at == null
     ? context.l10n.timeUnknown
-    : DateFormat.yMMMd(context.localeName).add_Hm().format(at.toLocal());
+    : phoneDayAndClock(context, at);
 
 /// True when the screen offers to grant consent — for every state except a
 /// healthy active record (issue #437 part B; `expiring` added on review,
@@ -76,7 +77,7 @@ class ConsentScreen extends ConsumerWidget {
     final isOwner = role == null || role == 'owner';
 
     return Scaffold(
-      appBar: AppBar(title: Text(l10n.parentalConsent)),
+      appBar: fittingAppBar(context, title: l10n.parentalConsent),
       body: status.when(
         loading: () => const Center(child: CircularProgressIndicator()),
         error: (e, _) => _ConsentError(
@@ -484,7 +485,11 @@ class _GrantDialogState extends ConsumerState<_GrantDialog> {
             '/v1/family/children/${widget.childId}/consent',
             // No region choice: the route refuses any other jurisdiction
             // (`428 consent_jurisdiction_mismatch`), so the family's is sent.
-            data: {'method': kConsentDeclarationMethod, 'jurisdiction': widget.jurisdiction},
+            data: {
+              'method': kConsentDeclarationMethod,
+              'jurisdiction': widget.jurisdiction,
+              'shownText': ChildConsentText.again.shownIn(l10n),
+            },
           );
       if (mounted) Navigator.of(context).pop(true);
     } on DioException catch (e) {
@@ -778,7 +783,7 @@ class _ConsentRevokeScreenState extends ConsumerState<ConsentRevokeScreen> {
     final l10n = context.l10n;
     final name = _childName;
     return Scaffold(
-      appBar: AppBar(title: Text(l10n.consentRevokeTitle)),
+      appBar: fittingAppBar(context, title: l10n.consentRevokeTitle),
       body: name.isEmpty
           ? Center(
               child: Padding(
@@ -833,19 +838,22 @@ class _ConsentRevokeScreenState extends ConsumerState<ConsentRevokeScreen> {
                 Text(l10n.consentRevokeDataErase,
                     style: Theme.of(context).textTheme.bodyMedium),
                 const SizedBox(height: AppSpace.xl),
-                TextField(
-                  key: const ValueKey('consentRevokeName'),
-                  controller: _name,
-                  enabled: !_busy,
-                  autocorrect: false,
-                  enableSuggestions: false,
-                  decoration: InputDecoration(
-                    labelText: l10n.consentRevokeTypePrompt(name),
-                    helperText: l10n.consentRevokeTypeHint,
-                    border: const OutlineInputBorder(),
+                FittingLabel(
+                  label: l10n.consentRevokeTypePrompt(name),
+                  builder: (context, labelInField) => TextField(
+                    key: const ValueKey('consentRevokeName'),
+                    controller: _name,
+                    enabled: !_busy,
+                    autocorrect: false,
+                    enableSuggestions: false,
+                    decoration: InputDecoration(
+                      labelText: labelInField,
+                      helperText: l10n.consentRevokeTypeHint,
+                      border: const OutlineInputBorder(),
+                    ),
+                    onChanged: (_) => setState(() {}),
+                    onSubmitted: (_) => _submit(),
                   ),
-                  onChanged: (_) => setState(() {}),
-                  onSubmitted: (_) => _submit(),
                 ),
                 if (_name.text.trim().isNotEmpty && !_matches) ...[
                   const SizedBox(height: AppSpace.xs),

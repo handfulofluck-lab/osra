@@ -6,6 +6,7 @@ import '../../l10n/l10n.dart';
 import '../../providers/auth_provider.dart';
 import '../../providers/family_provider.dart';
 import '../../theme/app_tokens.dart';
+import '../../widgets/fitting_text.dart';
 
 /// Whether [rules] blocks [groupId]; the phone makes upper-case ids and the server may store either case.
 bool appGroupBlocked(RuleSet rules, String groupId) =>
@@ -82,11 +83,13 @@ class _AppGroupsSectionState extends ConsumerState<AppGroupsSection> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
+                  // At large text the name stands above: between "Block" and the switch a short word would break.
+                  if (isLargeText(context)) Text(g.label, style: Theme.of(context).textTheme.bodyLarge),
                   SwitchListTile(
                     key: ValueKey('appGroup-${g.id}'),
                     contentPadding: EdgeInsets.zero,
-                    title: Text(g.label),
-                    secondary: Text(l10n.appGroupsBlock),
+                    title: Text(isLargeText(context) ? l10n.appGroupsBlock : g.label),
+                    secondary: isLargeText(context) ? null : Text(l10n.appGroupsBlock),
                     value: rules != null && appGroupBlocked(rules, g.id),
                     // Disabled until the rules are loaded, and while this group's change is being saved.
                     onChanged: rules == null || _saving.contains(g.id) ? null : (v) => _set(g.id, v),

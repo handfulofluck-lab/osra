@@ -11,8 +11,7 @@ struct AlertReporter {
     /// group at init; nil until the pairing flow writes `agent.apiBaseURL`.
     var apiBaseURL: URL?
 
-    /// Per-device secret for X-FamilyShield-Signature; provisioned at device pairing and
-    /// stored in the shared Keychain group (`AgentIdentityStore`).
+    /// Explicit signing key for an injected identity. Otherwise resolve the pairing on every request.
     var hmacSecret: String?
 
     /// Where one attempt actually goes, and what it answered. The default is URLSession; tests replace it so the
@@ -115,6 +114,10 @@ struct AlertReporter {
             AlertReporter.logger.error("alert '\(category)' skipped: childId unknown (agent not paired)")
             return nil
         }
+        guard let signingKey = hmacSecret ?? Self.pairedHmacSecret(), !signingKey.isEmpty else {
+            Self.logger.warning("alert request not built: signing key unavailable")
+            return nil
+        }
         var payload: [String: Any] = [
             "childId": childId,
             "category": category,
@@ -138,13 +141,9 @@ struct AlertReporter {
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         request.httpBody = bodyData
         request.timeoutInterval = 15.0
-        if let hmacSecret {
-            // v2 internal signing (ADR-0014): timestamp + nonce + HMAC over "ts.nonce.body".
-            let headers = InternalSigner.sign(secret: hmacSecret, body: bodyData, unixSeconds: signedAt)
-            for (name, value) in headers { request.setValue(value, forHTTPHeaderField: name) }
-        } else {
-            AlertReporter.logger.warning("no HMAC secret configured; the API will reject this alert (401)")
-        }
+        // v2 internal signing (ADR-0014): timestamp + nonce + HMAC over "ts.nonce.body".
+        let headers = InternalSigner.sign(secret: signingKey, body: bodyData, unixSeconds: signedAt)
+        for (name, value) in headers { request.setValue(value, forHTTPHeaderField: name) }
         return request
     }
 
@@ -209,6 +208,31 @@ struct AlertReporter {
 import DeviceActivity
 import ManagedSettings
 
+/// Puts a policy into the store of one bedtime or routine activity, replacing what that store held. Other stores keep
+/// their shields, and shields of several stores add up.
+enum RoutineShield {
+    static func apply(_ policy: ShieldPolicy, to activity: String) {
+        let store = ManagedSettingsStore(named: ManagedSettingsStore.Name(activity))
+        switch policy {
+        case .allExcept(let allowed):
+            // Everything but the allowed apps. A bundle id with no token stays shielded: fails closed.
+            let exceptions = Set(allowed.compactMap { Application(bundleIdentifier: $0).token })
+                .union(AlwaysOpenApps.tokens())
+            store.shield.applicationCategories = .all(except: exceptions)
+            // And every website: the app-category shield leaves the built-in browser open (ShieldPolicy.shieldsAllWeb).
+            if policy.shieldsAllWeb { store.shield.webDomainCategories = .all() }
+            store.shield.applications = nil
+        case .only(let blocked):
+            let tokens = TokenResolver.applicationTokens(forBundleIdentifiers: blocked)
+            store.shield.applications = tokens.isEmpty ? nil : tokens
+            store.shield.applicationCategories = nil
+            store.shield.webDomainCategories = nil
+        case .none:
+            store.clearAllSettings()
+        }
+    }
+}
+
 /// Device-activity monitor for FamilyShield (spec §6.4): applies the bedtime shield
 /// when a bedtime interval starts in a routine-specific named store, and clears only that
 /// routine store when it ends without unshielding parent rules (IOS-05).
@@ -219,7 +243,7 @@ open class FamilyShieldDeviceActivityMonitor: DeviceActivityMonitor {
 
     /// Reporter rebuilt per use so it picks up the `agent.apiBaseURL` value the pairing
     /// flow writes into the shared app group (nil until then — reports are skipped).
-    private var reporter: AlertReporter { AlertReporter(hmacSecret: AlertReporter.pairedHmacSecret()) }
+    private var reporter: AlertReporter { AlertReporter() }
 
     /// Applies `ShieldPolicy` in a named store per activity (IOS-05), so overlapping intervals don't clobber
     /// each other and the all-day `parentRules` shields stay. Bedtime, and a routine with `allowedApps`,
@@ -227,33 +251,23 @@ open class FamilyShieldDeviceActivityMonitor: DeviceActivityMonitor {
     /// on a day it doesn't run shields nothing (5.5 PR C).
     public override func intervalDidStart(for activity: DeviceActivityName) {
         super.intervalDidStart(for: activity)
+        if PinReturn.intervalStarted(activity.rawValue) {
+            PinReports.sendFromExtension()
+            return
+        }
         if #available(iOS 17.4, *), activity == DailyScreenTimeMonitor.activity {
             DailyScreenTimeMonitor.intervalChanged()
             return
         }
-        let store = ManagedSettingsStore(named: ManagedSettingsStore.Name(activity.rawValue))
         // The day the interval starts on decides, so an overnight routine is judged by its first day.
-        let weekday = Calendar.current.component(.weekday, from: Date())
-        let policy = ShieldPolicy.current(activity: activity.rawValue, weekday: weekday)
-        switch policy {
-        case .allExcept(let allowed):
-            // Everything but the allowed apps. A bundle id with no token stays shielded: fails closed.
-            let exceptions = Set(allowed.compactMap { Application(bundleIdentifier: $0).token })
-            store.shield.applicationCategories = .all(except: exceptions)
-            // And every website: the app-category shield leaves the built-in browser open (ShieldPolicy.shieldsAllWeb).
-            if policy.shieldsAllWeb { store.shield.webDomainCategories = .all() }
-        case .only(let blocked):
-            let tokens = TokenResolver.applicationTokens(forBundleIdentifiers: blocked)
-            store.shield.applications = tokens.isEmpty ? nil : tokens
-        case .none:
-            break
-        }
+        RoutineShield.apply(ShieldPolicy.starting(activity: activity.rawValue), to: activity.rawValue)
     }
 
     /// Clears only the routine-specific named store when bedtime interval ends (IOS-05).
     /// Does NOT clear `parentRules` or other overlapping routines.
     public override func intervalDidEnd(for activity: DeviceActivityName) {
         super.intervalDidEnd(for: activity)
+        if PinReturn.intervalEnded(activity.rawValue) { return }
         if #available(iOS 17.4, *), activity == DailyScreenTimeMonitor.activity {
             DailyScreenTimeMonitor.intervalChanged()
             return
@@ -265,6 +279,7 @@ open class FamilyShieldDeviceActivityMonitor: DeviceActivityMonitor {
     /// Reports a screen-time threshold breach with category "screen_time_exceeded".
     public override func eventDidReachThreshold(_ event: DeviceActivityEvent.Name, activity: DeviceActivityName) {
         super.eventDidReachThreshold(event, activity: activity)
+        PinReturn.check()
         if #available(iOS 17.4, *), activity == DailyScreenTimeMonitor.activity,
            !DailyScreenTimeMonitor.reached(event) { return }
         reporter.report(

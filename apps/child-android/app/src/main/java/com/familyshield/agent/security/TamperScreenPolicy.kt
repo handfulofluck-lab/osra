@@ -1,5 +1,7 @@
 package com.familyshield.agent.security
 
+import com.familyshield.agent.setup.BatteryListPage
+
 /**
  * Pure classifier for the OS screens a child uses to strip the agent's protection (ADR-0010 §3):
  * the Settings "deactivate device admin" confirmation, the package installer's uninstall dialog and
@@ -169,7 +171,7 @@ object TamperScreenPolicy {
      * language-independently and whatever the toolbar says. The VPN gear page is `SubSettings` and split-screen
      * passes a null class, so the words still carry those.
      */
-    enum class SpecialAccess { OVERLAY, USAGE, NOTIFICATIONS, VPN }
+    enum class SpecialAccess { OVERLAY, USAGE, NOTIFICATIONS, VPN, BATTERY }
 
     /**
      * The five pages whose activity class names the access, from the Flip4 pass (One UI 8.0, SDK 36) and AOSP. A class
@@ -181,6 +183,8 @@ object TamperScreenPolicy {
         "AppUsageAccessSettingsActivity" to SpecialAccess.USAGE,
         "NotificationAccessSettingsActivity" to SpecialAccess.NOTIFICATIONS,
         "NotificationAccessDetailsActivity" to SpecialAccess.NOTIFICATIONS,
+        // ADR-0098: the list where OSRA's battery setting can be taken back. Android's own class, also on One UI.
+        "HighPowerApplicationsActivity" to SpecialAccess.BATTERY,
     )
 
     private val SPECIAL_ACCESS_WORDS: Map<SpecialAccess, List<String>> = mapOf(
@@ -430,6 +434,10 @@ object TamperScreenPolicy {
         filterProtectionActive: Boolean = false,
         ownVpnConsentPending: Boolean = false,
         ownPermissionPromptPending: Boolean = false,
+        windowTitle: CharSequence? = null,
+        batteryList: BatteryListPage? = null,
+        batteryPagesOpen: Boolean = false,
+        vpnServiceNames: Set<String> = emptySet(),
     ): TamperScreen = classifyWithReason(
         packageName = packageName,
         texts = texts,
@@ -444,6 +452,10 @@ object TamperScreenPolicy {
         filterProtectionActive = filterProtectionActive,
         ownVpnConsentPending = ownVpnConsentPending,
         ownPermissionPromptPending = ownPermissionPromptPending,
+        windowTitle = windowTitle,
+        batteryList = batteryList,
+        batteryPagesOpen = batteryPagesOpen,
+        vpnServiceNames = vpnServiceNames,
     ).screen
 
     /**
@@ -476,13 +488,22 @@ object TamperScreenPolicy {
         filterProtectionActive: Boolean = false,
         ownVpnConsentPending: Boolean = false,
         ownPermissionPromptPending: Boolean = false,
+        windowTitle: CharSequence? = null,
+        /** ADR-0098: what the phone itself says about its battery list. */
+        batteryList: BatteryListPage? = null,
+        /** The parent is in the battery way out after the PIN: see `BatteryWayOut.pagesOpen`. */
+        batteryPagesOpen: Boolean = false,
+        /** The names Android's VPN pages show for our VPN service: see [VpnServiceName]. */
+        vpnServiceNames: Set<String> = emptySet(),
     ): TamperClassification {
         val none = TamperClassification(TamperScreen.NONE)
         if (packageName == VPN_DIALOG_PACKAGE) {
             if (!filterProtectionActive) return none
             val dialogText = texts.filterNotNull().map { normalize(it.toString()) }
             val label = normalize(agentLabel)
-            val mentionsAgent = label.isNotEmpty() && dialogText.any { it.contains(label) }
+            // The question names the app inside a sentence, with the package beside a name that isn't Latin.
+            val mentionsAgent = (label.isNotEmpty() && dialogText.any { it.contains(label) }) ||
+                namesVpnService(dialogText, vpnServiceNames) || dialogText.any { namesPackage(it, agentPackage) }
             val managesFilter = simpleName(windowClass) == "ManageDialog" && mentionsAgent
             val confirmByClass = simpleName(windowClass) == "ConfirmDialog"
             val confirmByTitle = dialogText.any { it in VPN_CONSENT_TITLES }
@@ -511,6 +532,17 @@ object TamperScreenPolicy {
             return TamperClassification(TamperScreen.SPACE_SETUP, TamperMatchRule.SPACE_SETUP_CLASS)
         }
         if (packageName == null || packageName !in SYSTEM_PACKAGES) return none
+        // ADR-0098: only these two pages, and only by the phone's own answer.
+        if (batteryPagesOpen && packageName == "com.android.settings" &&
+            isBatteryPageOfWayOut(windowClass, windowTitle, texts, batteryList, listOf(agentLabel, adminLabel, agentPackage))
+        ) return none
+        // ADR-0098: the battery list counts with every app on it. OSRA may stand further down, or under another name.
+        if (packageName == "com.android.settings" && SpecialAccess.BATTERY in ourSpecialAccess &&
+            SPECIAL_ACCESS_CLASSES[simpleName(windowClass)] == SpecialAccess.BATTERY
+        ) return TamperClassification(TamperScreen.SPECIAL_ACCESS, TamperMatchRule.CLASS_SPECIAL_ACCESS)
+        if (packageName == "com.android.settings" && SpecialAccess.BATTERY in ourSpecialAccess &&
+            batteryList?.isShown(windowClass, windowTitle) == true
+        ) return TamperClassification(TamperScreen.SPECIAL_ACCESS, TamperMatchRule.WORDS_SPECIAL_ACCESS, "BATTERY_LIST_PAGE")
         val lower = texts.filterNotNull().map { normalize(it.toString()) }
         if (lower.isEmpty()) return none
         val joinedAll = lower.joinToString(" | ")
@@ -527,7 +559,17 @@ object TamperScreenPolicy {
         }
         val names = listOf(agentLabel, adminLabel, agentPackage).map { normalize(it) }.filter { it.isNotEmpty() }
         val namesUs = lower.any { t -> names.any { t.contains(it) } }
-        if (!namesUs) return none
+        if (!namesUs) {
+            // Here the VPN service's own name counts, and nowhere else in Settings: it can be an everyday word.
+            val ourVpnPage = packageName == "com.android.settings" && SpecialAccess.VPN in ourSpecialAccess &&
+                simpleName(windowClass) !in NEVER_CLASSES && namesVpnService(lower, vpnServiceNames) &&
+                SPECIAL_ACCESS_WORDS.getValue(SpecialAccess.VPN).any { joinedAll.contains(normalize(it)) }
+            return if (ourVpnPage) {
+                TamperClassification(TamperScreen.SPECIAL_ACCESS, TamperMatchRule.WORDS_SPECIAL_ACCESS, "SPECIAL_ACCESS_WORDS.VPN")
+            } else {
+                none
+            }
+        }
 
         // Antigravity's R1 on #813: NEVER_CLASSES is checked here, before every protection rule below, so the
         // accessibility list, the settings hub and the runtime prompt cannot be caught by the description text or
@@ -603,6 +645,10 @@ object TamperScreenPolicy {
                     none
                 }
             }
+            // ADR-0098: the page on which only OSRA's own battery use is set. It takes the same setting back as the list.
+            if (SpecialAccess.BATTERY in ourSpecialAccess && batteryList?.isOneAppsPage(texts) == true) {
+                return TamperClassification(TamperScreen.SPECIAL_ACCESS, TamperMatchRule.WORDS_SPECIAL_ACCESS, "BATTERY_PAGE_OF_ONE_APP")
+            }
             val matchedSpecial = SPECIAL_ACCESS_WORDS.entries.firstOrNull { (access, words) ->
                 access in ourSpecialAccess && words.any { joinedAll.contains(normalize(it)) }
             }
@@ -636,6 +682,33 @@ object TamperScreenPolicy {
                 TamperClassification(TamperScreen.APP_INFO, TamperMatchRule.WORDS_APP_INFO, "APP_INFO_VERBS")
             else -> none
         }
+    }
+
+    /** Only as a whole text: the Arabic name is an ordinary word and stands in many sentences. */
+    private fun namesVpnService(texts: List<String>, names: Set<String>): Boolean {
+        val ours = names.map { normalize(it).trim() }.filter { it.isNotEmpty() }
+        return texts.any { it.trim() in ours }
+    }
+
+    /** The package as a whole, not the start or the end of a longer one. */
+    private fun namesPackage(text: String, agentPackage: String): Boolean {
+        val ours = normalize(agentPackage)
+        return ours.isNotEmpty() && Regex("(?<![a-z0-9_.])" + Regex.escape(ours) + "(?![a-z0-9_]|\\.[a-z0-9_])").containsMatchIn(text)
+    }
+
+    private fun isBatteryPageOfWayOut(
+        windowClass: String?,
+        windowTitle: CharSequence?,
+        texts: List<CharSequence?>,
+        batteryList: BatteryListPage?,
+        ourNames: List<String>,
+    ): Boolean {
+        val type = simpleName(windowClass)
+        if (type in ADMIN_CLASSES || type in UNINSTALL_CLASSES || type in APP_INFO_CLASSES || type in PROTECTION_SETTINGS_CLASSES) return false
+        if (type?.let { SPECIAL_ACCESS_CLASSES[it] } == SpecialAccess.BATTERY || batteryList?.isShown(windowClass, windowTitle) == true) return true
+        val names = ourNames.map { normalize(it) }.filter { it.isNotEmpty() }
+        return batteryList?.isOneAppsPage(texts) == true &&
+            texts.filterNotNull().any { text -> normalize(text.toString()).let { shown -> names.any { it in shown } } }
     }
 
     /**

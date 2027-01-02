@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:familyshield_parent/api/models.dart' show Child, Device, LocationPing;
+import 'package:familyshield_parent/core/ltr_isolate.dart';
 import 'package:familyshield_parent/features/alerts/alerts_screen.dart';
 import 'package:familyshield_parent/features/children/child_detail_screen.dart';
 import 'package:familyshield_parent/features/map/family_map_screen.dart';
@@ -133,17 +134,20 @@ void main() {
     });
   });
 
-  group('Install request approval (Feature #8)', () {
+  group('A newly installed app (Feature #8, #2544)', () {
     Map<String, dynamic> installAlert() => {
-          ...alertJson('i1', 'info', 'install_request', 'App install requested', DateTime.now()),
+          ...alertJson('i1', 'info', 'install_request', 'New app installed', DateTime.now()),
           'metadata': {'packageId': 'com.vile.app', 'appName': 'Vile App'},
         };
 
     testWidgets('detail shows Block; Block appends a block appRule and PATCHes only appRules', (tester) async {
-      final api = FakeApiClient(standardRoutes(alerts: [installAlert()]));
+      final api = FakeApiClient({
+        ...standardRoutes(alerts: [installAlert()]),
+        'GET /v1/rules/child-1': (_) => {...ruleSetPayload('child-1'), 'rulesVersion': 3},
+      });
       await pumpScreen(tester, const AlertsScreen(), api);
 
-      await tester.tap(find.text('App install request'));
+      await tester.tap(find.text('New app installed'));
       await tester.pumpAndSettle();
 
       expect(find.widgetWithText(FilledButton, 'Block this app'), findsOneWidget);
@@ -153,7 +157,7 @@ void main() {
 
       final patches = api.calls('PATCH', '/v1/rules/child-1');
       expect(patches, hasLength(1));
-      expect(patches.single.body.keys, ['appRules']);
+      expect(patches.single.body.keys, ['appRules', 'expectedRulesVersion']);
       expect(api.calls('PUT', '/v1/rules/child-1'), isEmpty);
       final appRules = patches.single.body['appRules'] as List;
       expect(appRules, hasLength(2)); // fixture rule + the appended block
@@ -162,24 +166,6 @@ void main() {
         'appName': 'Vile App',
         'action': 'block',
       });
-      expect(find.text('App blocked'), findsOneWidget);
-      await runOutSnackbar(tester);
-    });
-
-    testWidgets('Allow just dismisses the dialog with a snackbar', (tester) async {
-      final api = FakeApiClient(standardRoutes(alerts: [installAlert()]));
-      await pumpScreen(tester, const AlertsScreen(), api);
-
-      await tester.tap(find.text('App install request'));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('Allow'));
-      await tester.pumpAndSettle();
-
-      expect(find.byType(AlertDialog), findsNothing);
-      expect(api.calls('PATCH', '/v1/rules/child-1'), isEmpty);
-      expect(api.calls('PUT', '/v1/rules/child-1'), isEmpty);
-      expect(find.text('Allowed'), findsOneWidget);
-      await runOutSnackbar(tester);
     });
   });
 
@@ -213,24 +199,24 @@ void main() {
       expect(api.calls('GET', '/v1/location/child-1/history'), hasLength(1));
       expect(find.text("Today's route"), findsOneWidget);
       // Sorted ascending → starts at the earliest ping.
-      expect(find.textContaining('08:00'), findsOneWidget);
+      expect(find.textContaining('8:00'), findsOneWidget);
       expect(find.textContaining('±12\u00a0m'), findsOneWidget);
 
       // ▶ steps 15 min of timeline: 08:00 → nearest to 08:15 is 08:20.
       await tester.tap(find.byTooltip('Forward 15 min'));
       await tester.pumpAndSettle();
-      expect(find.textContaining('08:20'), findsOneWidget);
+      expect(find.textContaining('8:20'), findsOneWidget);
 
       // Drag the slider fully right → last ping (08:40).
       await tester.drag(find.byType(Slider), const Offset(800, 0));
       await tester.pumpAndSettle();
-      expect(find.textContaining('08:40'), findsOneWidget);
+      expect(find.textContaining('8:40'), findsOneWidget);
       expect(find.textContaining('±20\u00a0m'), findsOneWidget);
 
       // ◀ steps back: 08:40 → nearest to 08:25 is 08:20.
       await tester.tap(find.byTooltip('Back 15 min'));
       await tester.pumpAndSettle();
-      expect(find.textContaining('08:20'), findsOneWidget);
+      expect(find.textContaining('8:20'), findsOneWidget);
     });
 
     testWidgets('empty history shows the empty state', (tester) async {
@@ -268,7 +254,7 @@ void main() {
         status: 'online',
         batteryPct: 55,
       ));
-      expect(find.text('Battery: 55%'), findsOneWidget);
+      expect(find.text('Battery: ${ltrIsolate('55%')}'), findsOneWidget);
     });
 
     testWidgets('battery line hidden at 0% or without a device', (tester) async {
@@ -281,7 +267,7 @@ void main() {
         status: 'online',
         batteryPct: 0,
       ));
-      expect(find.text('Battery: 0%'), findsNothing);
+      expect(find.textContaining('Battery'), findsNothing);
 
       await pumpSheet(tester, null);
       expect(find.textContaining('Battery'), findsNothing);

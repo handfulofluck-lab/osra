@@ -72,12 +72,15 @@ class ScreenCase {
 
 /// The two review sizes of the UI/UX Bureau: a normal phone at normal text, a small phone at 200 % text.
 class ScreenSize {
-  const ScreenSize(this.name, this.width, this.height, this.textScale, this.pixelRatio);
+  const ScreenSize(this.name, this.width, this.height, this.textScale, this.pixelRatio, {this.wholePage = true});
   final String name;
   final double width;
   final double height;
   final double textScale;
   final double pixelRatio;
+
+  /// False for a picture of one phone screen instead of the whole page.
+  final bool wholePage;
 
   static const normal = ScreenSize('390-100', 390, 844, 1, 1.5);
   static const large = ScreenSize('320-200', 320, 640, 2, 1);
@@ -208,6 +211,9 @@ Future<void> loadGalleryFonts() async {
     system.addFont(_fontFile('test/fonts/roboto-$weight.ttf'));
   }
   await system.load();
+  // The recovery codes and the setup key ask for the phone's font with letters of one width.
+  final codes = FontLoader('monospace')..addFont(_fontFile('test/fonts/roboto-mono-regular.ttf'));
+  await codes.load();
 }
 
 ThemeData galleryTheme(ThemeData base, String language) {
@@ -331,7 +337,7 @@ Future<CaseResult> runScreenCase(
     }
 
     check();
-    await _growToContent(driver, result);
+    if (size.wholePage) await _growToContent(driver, result);
     check();
 
     for (final element in tester.allElements) {

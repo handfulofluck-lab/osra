@@ -16,8 +16,8 @@
     <string name="reset_code_intro">%1$s کو اپنے OSRA اکاؤنٹ میں واپس جانے کے لیے اس کوڈ کی ضرورت ہے۔</string>
     <string name="reset_code_intro_unnamed">آپ کے والدین کو اپنے OSRA اکاؤنٹ میں واپس جانے کے لیے اس کوڈ کی ضرورت ہے۔</string>
     <plurals name="reset_code_valid_for">
-        <item quantity="one">%1$d منٹ کے لیے کارآمد</item>
-        <item quantity="other">%1$d منٹ کے لیے کارآمد</item>
+        <item quantity="one">%1$s منٹ کے لیے کارآمد</item>
+        <item quantity="other">%1$s منٹ کے لیے کارآمد</item>
     </plurals>
     <string name="reset_code_expired_title">یہ کوڈ اب کارآمد نہیں رہا</string>
     <string name="reset_code_expired_body">اپنے والدین سے دوبارہ شروع کرنے کو کہیں۔ پرانا کوڈ کبھی کسی کے ساتھ شیئر نہ کریں۔</string>
@@ -52,7 +52,6 @@
     <string name="pair_in_use">یہ کوڈ پہلے ہی کسی دوسرے فون پر استعمال ہو رہا ہے۔ اپنے والدین سے نیا کوڈ مانگیں۔</string>
     <string name="pair_consent">اس فون کو جوڑنے سے پہلے آپ کے والدین کو OSRA ایپ میں رضامندی دینا ہو گی۔</string>
     <string name="pair_invalid_code">جوڑنے کا کوڈ غلط ہے یا اس کی میعاد ختم ہو چکی ہے۔</string>
-    <string name="pair_failed">جوڑنا ناکام ہو گیا: %1$s</string>
     <string name="pair_pin_title">ڈیوائس جڑ گئی۔ اب والدین کا پِن سیٹ کریں</string>
     <string name="pair_pin_body">جب بھی کوئی اس ڈیوائس سے OSRA کا تحفظ ہٹانے کی کوشش کرے گا (ڈیوائس ایڈمن بند کرنا، ایپ ہٹانا، یا دوبارہ جوڑنا) تو یہ پِن مانگا جائے گا۔ اسے اپنے تک محفوظ رکھیں — آپ کے بچے کو اس کا علم نہیں ہونا چاہیے۔</string>
     <string name="pair_pin_label">والدین کا پِن</string>
@@ -61,12 +60,12 @@
     <string name="pair_pin_save">پِن محفوظ کریں</string>
     <string name="pair_pin_mismatch">دونوں پِن ایک جیسے نہیں ہیں۔</string>
     <plurals name="pin_locked_notice">
-        <item quantity="one">بہت زیادہ کوششیں ہو گئیں۔ %1$d منٹ بعد دوبارہ کوشش کریں، یا اپنے والدین سے پوچھیں۔</item>
-        <item quantity="other">بہت زیادہ کوششیں ہو گئیں۔ %1$d منٹ بعد دوبارہ کوشش کریں، یا اپنے والدین سے پوچھیں۔</item>
+        <item quantity="one">بہت زیادہ کوششیں ہو گئیں۔ %1$s منٹ بعد دوبارہ کوشش کریں، یا اپنے والدین سے پوچھیں۔</item>
+        <item quantity="other">بہت زیادہ کوششیں ہو گئیں۔ %1$s منٹ بعد دوبارہ کوشش کریں، یا اپنے والدین سے پوچھیں۔</item>
     </plurals>
     <string name="pair_qr_invalid">یہ QR کوڈ OSRA کا درست جوڑنے کا کوڈ نہیں ہے۔ تفصیلات خود درج کریں یا دوبارہ اسکین کریں۔</string>
     <string name="pair_scan_empty">اسکینر سے کوئی کوڈ نہیں ملا۔ تفصیلات خود درج کریں یا دوبارہ اسکین کریں۔</string>
-    <string name="pair_network_error">نیٹ ورک کی خرابی</string>
+    <string name="pair_network_error">یہ فون OSRA سے رابطہ نہیں کر سکتا۔ انٹرنیٹ کنکشن چیک کریں اور دوبارہ کوشش کریں۔</string>
     <string name="pair_title">OSRA بچوں کا ایجنٹ</string>
     <string name="pair_server_hint">https://your-server یا 192.168.1.5:3000</string>
     <string name="pair_code_hint">6 ہندسوں کا جوڑنے کا کوڈ</string>
@@ -92,9 +91,10 @@
     <string name="setup_welcome_start">شروع کریں</string>
 
     <!-- C-05 (#1179) & #1174: transparent first-run welcome, permissions-before-pairing, agreement last. -->
-    <string name="c05_step_badge_1">مرحلہ 1 از 3</string>
-    <string name="c05_step_badge_2">مرحلہ 2 از 3</string>
-    <string name="c05_step_badge_3">مرحلہ 3 از 3</string>
+    <string name="setup_stage_line">مرحلہ %1$s از %2$s: %3$s</string>
+    <string name="setup_stage_child_phone">بچے کا فون</string>
+    <string name="setup_stage_finish">اختتام</string>
+    <string name="setup_next_page_switch">اگلے صفحے پر اسے آن کریں:</string>
     <string name="c05_pair_title">اپنے والدین سے منسلک ہوں</string>
     <string name="c05_pair_code_label">آپ کے والدین کا کوڈ</string>
     <string name="c05_pair_code_hint">6 ہندسوں کا کوڈ</string>
@@ -183,13 +183,13 @@
 
     <!-- PairingActivity: "protect this device", setup complete, checklist and status screen. -->
     <string name="setup_protect_title">اس ڈیوائس کو محفوظ بنائیں</string>
-    <string name="setup_protect_body">اگلی اسکرین پر، OSRA کو ڈیوائس ایڈمن کے حقوق دینے کے لیے \"فعال کریں\" پر ٹیپ کریں۔ اس کے ساتھ، یہ ایپ والدین کے پِن کے بغیر ان انسٹال نہیں ہو سکتی اور آپ کے والدین ڈیوائس کو دور سے لاک کر سکتے ہیں۔ اس کے بغیر، تحفظ صرف الرٹ تک محدود رہے گا۔</string>
+    <string name="setup_protect_body">اگلی اسکرین پر، OSRA کو ڈیوائس ایڈمن کے حقوق دینے کے لیے \"فعال کریں\" پر ٹیپ کریں۔ اس کے ساتھ، یہ ایپ والدین کے پِن کے بغیر ان انسٹال نہیں ہو سکتی اور آپ کے والدین ڈیوائس کو دور سے لاک کر سکتے ہیں۔ اس کے بغیر، ہٹائے جانے سے تحفظ بند رہتا ہے۔</string>
     <string name="setup_activate_admin">ڈیوائس ایڈمن فعال کریں</string>
     <string name="setup_skip">ابھی چھوڑ دیں</string>
     <string name="setup_try_activate_again">دوبارہ فعال کرنے کی کوشش کریں</string>
     <string name="setup_continue_without">تحفظ کے بغیر جاری رکھیں</string>
     <string name="setup_complete_title">سیٹ اپ مکمل</string>
-    <string name="setup_complete_body">ایجنٹ اب اس ڈیوائس کی نگرانی کر رہا ہے۔</string>
+    <string name="setup_complete_body">OSRA Kids اب اس فون پر فعال ہے۔</string>
     <string name="setup_open_status">صورتحال کھولیں</string>
     <string name="setup_checklist_first_title">اس ڈیوائس کا تحفظ مکمل کریں</string>
     <string name="setup_checklist_title">تحفظ کی چیک لسٹ</string>
@@ -201,29 +201,32 @@
     <string name="setup_grant_button">%1$s کی اجازت دیں</string>
     <string name="setup_web_filter_missing">⚠️ ویب فلٹر سیٹ اپ نہیں ہے۔ OSRA VPN کی اجازت دیں، جو اس فون پر ویب پتے فلٹر کرتا ہے۔</string>
     <string name="setup_web_filter_setup">ویب فلٹر سیٹ اپ کریں</string>
-    <string name="setup_web_filter_connected">✓ ویب فلٹر: منسلک ہے (محفوظ تلاش، بلاک شدہ ویب سائٹس، انٹرنیٹ روکیں)</string>
+    <string name="setup_web_filter_connected">✓ ویب فلٹر آن ہے</string>
     <string name="setup_web_filter_disconnected">⚠️ ویب فلٹر: منسلک نہیں ہے</string>
     <string name="setup_web_filter_reconnect">ویب فلٹر دوبارہ منسلک کریں</string>
-    <string name="status_paired_title">یہ ڈیوائس جڑی ہوئی ہے</string>
-    <string name="status_identity">بچہ: %1$s\nڈیوائس: %2$s\nسرور: %3$s</string>
-    <string name="status_protection_owner">✓ تحفظ: ڈیوائس مالک (سسٹم ان انسٹال روکتا ہے)</string>
-    <string name="status_protection_admin">✓ تحفظ: ڈیوائس ایڈمن (ان انسٹال کے لیے والدین کا پِن درکار ہے)</string>
-    <string name="status_protection_alert_only">⚠️ تحفظ: صرف الرٹ — ڈیوائس ایڈمن فعال نہیں ہے</string>
+    <string name="status_paired_title">آپ کے خاندان سے منسلک ہے</string>
+    <string name="status_protection_admin">✓ OSRA Kids کو ہٹانے کے لیے والدین کا پِن درکار ہے</string>
+    <string name="status_protection_alert_only">⚠️ ہٹائے جانے سے تحفظ بند ہے</string>
+    <string name="status_turn_on">آن کریں</string>
+    <string name="status_steps_all_on">✓ تحفظ کے تمام %1$s مراحل آن ہیں</string>
+    <string name="status_steps_some_on">⚠️ تحفظ کے %2$s میں سے %1$s مراحل آن ہیں</string>
     <string name="status_open_accessibility">رسائی کی سہولت کی ترتیبات کھولیں</string>
     <string name="status_missing_label">باقی:</string>
     <string name="status_missing">باقی: %1$s</string>
     <string name="list_separator">"، "</string>
     <string name="status_repair">دوبارہ جوڑیں (والدین کا پِن)</string>
     <string name="status_remove_protection">تحفظ ہٹائیں (والدین کا پِن)</string>
+    <string name="protection_off_title">تحفظ بند ہے</string>
+    <string name="protection_off_body">اب آپ OSRA Kids کو ان انسٹال کر سکتے ہیں۔</string>
+    <string name="protection_off_uninstall">ان انسٹال کریں</string>
+    <string name="protection_off_turn_on">تحفظ دوبارہ آن کریں</string>
 
-    <string name="setup_error_server_url_required">سرور کا URL درکار ہے</string>
-    <string name="setup_error_http">سرور نے HTTP %1$d واپس کیا</string>
-    <string name="setup_error_no_device_id">جوڑنے کے جواب میں ڈیوائس ID موجود نہیں ہے</string>
-    <string name="setup_error_unfinished">جوڑنے کا عمل مکمل نہیں ہوا</string>
+    <string name="setup_error_http">اس وقت OSRA تک رسائی نہیں ہو رہی۔ چند منٹ بعد دوبارہ کوشش کریں۔ (خرابی %1$s)</string>
+    <string name="setup_error_unfinished">یہ فون جوڑا نہیں جا سکا۔ اپنے والدین سے نیا کوڈ مانگیں اور دوبارہ کوشش کریں۔</string>
 
     <plurals name="setup_finish_protection">
-        <item quantity="one">تحفظ مکمل کریں (%1$d اجازت باقی)</item>
-        <item quantity="other">تحفظ مکمل کریں (%1$d اجازتیں باقی)</item>
+        <item quantity="one">تحفظ مکمل کریں (%1$s اجازت باقی)</item>
+        <item quantity="other">تحفظ مکمل کریں (%1$s اجازتیں باقی)</item>
     </plurals>
 
     <!-- OnboardingPolicy: the ten rows of the setup checklist. -->
@@ -238,22 +241,23 @@
     <string name="onboarding_grant_web_filter_title">ویب فلٹر (VPN رضامندی)</string>
     <string name="onboarding_grant_web_filter_why">ویب سائٹس اور زمرے بلاک کرتا ہے، محفوظ تلاش نافذ کرتا ہے اور انٹرنیٹ روکنے کو یقینی بناتا ہے۔</string>
     <string name="onboarding_grant_location_title">مقام (ہر وقت اجازت دیں)</string>
-    <string name="onboarding_grant_location_why">ڈیوائس کا مقام معلوم کرنے اور محفوظ علاقے کے الرٹس کے لیے؛ پسِ منظر میں رسائی ایپ بند ہونے پر بھی اسے فعال رکھتی ہے۔</string>
+    <string name="onboarding_grant_location_why">تاکہ والدین یہ فون ڈھونڈ سکیں اور مقام کے الرٹس پا سکیں، چاہے ایپ بند ہو۔</string>
     <string name="onboarding_grant_private_dns_title">نجی DNS کسی فراہم کنندہ پر سیٹ نہ ہو</string>
     <string name="onboarding_grant_private_dns_why">مخصوص نجی DNS فراہم کنندہ ویب فلٹر کو بائی پاس کر دیتا ہے۔ اسے \"خودکار\" یا \"بند\" پر سیٹ کریں۔</string>
     <string name="onboarding_grant_battery_title">بیٹری: غیر محدود</string>
-    <string name="onboarding_grant_battery_why">اس کے بغیر فون پسِ منظر میں ایجنٹ کو روک سکتا ہے اور احکامات دیر سے پہنچتے ہیں۔</string>
+    <string name="onboarding_grant_battery_why">اس کے بغیر فون OSRA Kids کو روک سکتا ہے اور والدین کی تبدیلیاں دیر سے پہنچتی ہیں۔</string>
     <string name="onboarding_grant_usb_title">USB ڈیبگنگ بند</string>
     <string name="onboarding_grant_usb_why">USB ڈیبگنگ آن ہونے پر کمپیوٹر کے ذریعے کوئی بھی اس فون سے OSRA کا ڈیٹا صاف کر سکتا ہے۔ اسے ڈویلپر کے اختیارات میں بند کریں۔</string>
 
     <string name="onboarding_progress">%2$s میں سے %1$s مراحل مکمل</string>
     <string name="onboarding_progress_complete">سب مکمل ہو گیا۔ آپ کا فون محفوظ ہے۔</string>
-    <string name="onboarding_capture_screen_only">یہ ورژن صرف اسکرین سے پیغامات چیک کرتا ہے۔</string>
+    <string name="onboarding_capture_screen_only">OSRA Kids پیغامات صرف اس وقت چیک کرتا ہے جب وہ اسکرین پر ہوں۔</string>
 
     <!-- AdminEnrolmentMessages: stale-Knox dead end and parent-PIN removal note. -->
-    <string name="admin_parent_removal_note">والدین کے پِن سے تحفظ ہٹا دیا گیا تھا۔ اسے دوبارہ آن کرنے کے لیے \"ڈیوائس ایڈمن فعال کریں\" پر ٹیپ کریں۔</string>
+    <string name="admin_parent_removal_note">والدین کے پِن سے تحفظ ہٹا دیا گیا تھا۔ اسے دوبارہ آن کرنے کے لیے \"آن کریں\" پر ٹیپ کریں۔</string>
     <string name="admin_stale_title">تحفظ فعال نہیں ہو سکا</string>
-    <string name="admin_stale_body">سسٹم اسکرین کچھ فعال کیے بغیر بند ہو گئی۔ Samsung کی Knox لیئر اب بھی OSRA کو ایڈمنسٹریٹر کے طور پر درج رکھتی ہے، اس لیے سسٹم \"Admin is already added\" کہہ کر فعال کرنے سے انکار کر دیتا ہے۔</string>
+    <string name="admin_stale_body">پچھلے سیٹ اپ کی وجہ سے Samsung اب بھی OSRA Kids کو ڈیوائس ایڈمن ایپ سمجھتا ہے، اس لیے اسے دوبارہ فعال کرنے نہیں دیتا۔</string>
+    <string name="admin_stale_recovery">\"ڈیوائس ایڈمن ترتیبات کھولیں\" پر ٹیپ کریں۔ اگر OSRA Kids فہرست میں ہے تو اسے بند کریں، واپس آئیں اور \"دوبارہ فعال کرنے کی کوشش کریں\" پر ٹیپ کریں۔\n\nاگر یہ فہرست میں نہیں ہے تو یہ فون دوبارہ شروع کریں۔ پھر OSRA Kids دوبارہ کھولیں، سیٹ اپ جاری رکھیں اور \"ڈیوائس ایڈمن کی اجازت دیں\" پر ٹیپ کریں۔</string>
     <string name="admin_stale_action">ڈیوائس ایڈمن ترتیبات کھولیں</string>
 
     <!-- TamperGuardActivity: parent-PIN gate, read by the child. -->
@@ -276,15 +280,17 @@
     <string name="ring_stop">گھنٹی بند کریں (والدین کا پِن)</string>
 
     <!-- SosActivity: SOS screen, read by the child. -->
-    <string name="sos_sending">%1$d میں SOS بھیجا جا رہا ہے…</string>
+    <string name="sos_sending">%1$s میں SOS بھیجا جا رہا ہے…</string>
     <string name="sos_stay_calm">پرسکون رہیں — اگر یہ غلطی سے دبا ہو تو منسوخ کریں پر ٹیپ کریں۔</string>
     <string name="sos_cancel">منسوخ کریں</string>
-    <string name="sos_sent_title">الرٹ بھیج دیا گیا — جہاں ہیں وہیں رہیں</string>
+    <string name="sos_sent_title">الرٹ بھیج دیا گیا</string>
     <string name="sos_sending_title">SOS بھیجا جا رہا ہے…</string>
-    <string name="sos_queued_title">قطار میں ہے۔ آن لائن ہونے پر بھیج دیا جائے گا۔</string>
-    <string name="sos_failed_title">SOS بھیجا نہیں جا سکا۔</string>
+    <string name="sos_queued_title">ابھی نہیں بھیجا گیا</string>
+    <string name="sos_queued_body">آن لائن ہوتے ہی آپ کا فون SOS بھیج دے گا۔ اگر آپ خطرے میں ہیں تو کسی محفوظ جگہ جائیں اور کسی بڑے سے مدد مانگیں، یا ہنگامی نمبر پر کال کریں۔</string>
+    <string name="sos_failed_title">الرٹ نہیں بھیجا گیا</string>
+    <string name="sos_failed_body">ہو سکتا ہے آپ کے والدین کو معلوم نہ ہو کہ آپ کو مدد چاہیے۔ اگر آپ خطرے میں ہیں تو کسی محفوظ جگہ جائیں اور کسی بڑے سے مدد مانگیں، یا ہنگامی نمبر پر کال کریں۔</string>
     <string name="sos_retry">دوبارہ کوشش کریں</string>
-    <string name="sos_sent_body">OSRA کو الرٹ موصول ہو گیا ہے۔</string>
+    <string name="sos_sent_body">OSRA کو الرٹ موصول ہو گیا ہے۔ اپنا فون اپنے پاس رکھیں۔ اگر آپ خطرے میں ہیں تو کسی محفوظ جگہ چلے جائیں۔</string>
     <string name="sos_need_help">کیا آپ کو ابھی مدد کی ضرورت ہے؟</string>
     <string name="sos_button">SOS</string>
     <string name="sos_cancelled">SOS منسوخ کر دیا گیا۔</string>
@@ -305,10 +311,10 @@
     <string name="qr_camera_ready">کیمرہ تیار ہے۔ فون کو والدین کی اسکرین پر موجود QR کوڈ کی طرف رکھیں۔</string>
 
     <!-- LocationStatusPolicy: status screen location line and fix button. -->
-    <string name="location_status_missing_permission">⚠️ لائیو GPS ٹریکنگ اور محفوظ علاقے کے الرٹس کے لیے مقام کی اجازت درکار ہے۔</string>
-    <string name="location_status_missing_background">⚠️ مقام: \"ہر وقت اجازت دیں\" درکار ہے — اس کے بغیر ایپ بند ہونے پر مقام کی تلاش اور محفوظ علاقے کے الرٹس اس فون تک نہیں پہنچ سکتے۔</string>
+    <string name="location_status_missing_permission">⚠️ مقام کی اجازت نہیں ہے۔ اجازت دیں تاکہ والدین یہ فون ڈھونڈ سکیں اور مقام کے الرٹس پا سکیں۔</string>
+    <string name="location_status_missing_background">⚠️ مقام \"ہر وقت اجازت دیں\" پر سیٹ نہیں ہے۔ جب تک ایسا نہ ہو، ایپ بند ہونے پر والدین یہ فون نہیں ڈھونڈ سکتے اور نہ مقام کے الرٹس پا سکتے ہیں۔</string>
     <string name="location_status_service_stopped">⚠️ مقام کی سروس چل نہیں رہی ہے۔</string>
-    <string name="location_status_active">✓ مقام کی ٹریکنگ: فعال</string>
+    <string name="location_status_active">✓ مقام آن ہے</string>
     <string name="location_action_grant">مقام کی اجازت دیں</string>
     <string name="location_action_allow_all_time">ہر وقت مقام کی اجازت دیں</string>
     <string name="location_status_approximate">⚠️ مقام: صرف تخمینی۔ مقام کی تلاش میں ایک وسیع علاقہ دکھائی دیتا ہے، اور محفوظ مقامات کے الرٹس غلط یا غائب ہو سکتے ہیں۔</string>
@@ -321,8 +327,8 @@
     <string name="notification_channel_commands">والدین کے احکامات</string>
     <string name="notification_wind_down_title">اسکرین ٹائم ختم ہونے والا ہے</string>
     <plurals name="notification_wind_down_text">
-        <item quantity="one">اسکرین %1$d منٹ میں لاک ہو جائے گی</item>
-        <item quantity="other">اسکرین %1$d منٹ میں لاک ہو جائے گی</item>
+        <item quantity="one">اسکرین %1$s منٹ میں لاک ہو جائے گی</item>
+        <item quantity="other">اسکرین %1$s منٹ میں لاک ہو جائے گی</item>
     </plurals>
     <string name="notification_channel_command_checks">احکامات کی جانچ</string>
     <string name="notification_checking_commands">والدین کے احکامات چیک کیے جا رہے ہیں</string>
@@ -431,6 +437,7 @@
     <string name="c01_pending_access_title">آپ کی درخواست: %1$s</string>
     <string name="c01_sent_to_line">%1$s کو بھیجا گیا · %2$s</string>
     <string name="c01_waiting_reply">جواب کا انتظار ہے</string>
+    <string name="c01_step_answer">جواب</string>
     <string name="c01_no_answer_yet">ابھی کوئی جواب نہیں آیا</string>
     <string name="c01_latest_from_adults">%1$s کی طرف سے</string>
     <string name="c01_see_all">سب دیکھیں</string>
@@ -530,6 +537,16 @@
     <!-- #1636: child-phone notice when Android stops exempting OSRA from battery limits (Bureau text, #1636 7577493035). -->
     <string name="battery_drop_notice_title">بیٹری کی ترتیب بدل گئی</string>
     <string name="battery_drop_notice_body">آپ کے فون نے OSRA کو پسِ منظر میں چلنے سے روک دیا ہے۔ بیٹری کو دوبارہ \"کوئی پابندی نہیں\" پر سیٹ کرنے کے لیے ٹیپ کریں۔</string>
+    <string name="battery_way_out_title">بیٹری کو 3 مراحل میں سیٹ کریں</string>
+    <string name="battery_way_out_why">اس فون پر OSRA کی بیٹری کی ترتیب صرف اس وقت بدلی جا سکتی ہے جب ڈیوائس ایڈمن بند ہو۔ تینوں مراحل ابھی مکمل کریں۔ اس میں تقریباً ایک منٹ لگتا ہے۔</string>
+    <string name="battery_way_out_admin_off">ڈیوائس ایڈمن بند کریں</string>
+    <string name="battery_way_out_admin_on">ڈیوائس ایڈمن آن کریں</string>
+    <string name="battery_way_out_last_step">بیٹری کی ترتیب آن ہے۔ اب ڈیوائس ایڈمن دوبارہ آن کریں تاکہ OSRA اس فون کی حفاظت کر سکے۔</string>
+    <string name="battery_way_out_done">ہو گیا۔ OSRA پسِ منظر میں چل سکتا ہے، اور ڈیوائس ایڈمن دوبارہ آن ہے۔</string>
+    <string name="battery_way_out_still_off">بیٹری کی ترتیب ابھی بھی بند ہے۔ دوبارہ کوشش کریں، یا ابھی ڈیوائس ایڈمن آن کریں اور یہ بعد میں کریں۔</string>
+    <string name="battery_way_out_admin_still_off">ڈیوائس ایڈمن ابھی بھی بند ہے۔ اسے دوبارہ آن کریں تاکہ OSRA اس فون کی حفاظت کر سکے۔</string>
+    <string name="battery_finish_notice_title">OSRA Kids کو آپ کے والدین کی ضرورت ہے</string>
+    <string name="battery_finish_notice_body">اپنے والدین سے کہیں کہ OSRA Kids کھولیں اور سیٹ اپ مکمل کریں۔</string>
 
     <!-- #1148 remaining user-visible Android strings -->
     <string name="pin_error_too_short">PIN کم از کم %1$s ہندسوں کا ہونا چاہیے۔</string>
@@ -538,7 +555,7 @@
     <string name="pin_error_same_digit">ایسا PIN منتخب کریں جس کے تمام ہندسے ایک جیسے نہ ہوں۔</string>
     <string name="pin_error_weak">ایسا PIN منتخب کریں جس کا اندازہ لگانا آسان نہ ہو۔</string>
     <string name="battery_list_hint">ایپس کی ایک فہرست کھلے گی۔ اوپر «سبھی ایپس» منتخب کریں، OSRA Kids پر ٹیپ کریں، «بہترین مت بنائیں» منتخب کریں، پھر «ہوگیا» پر ٹیپ کریں۔</string>
-    <string name="battery_list_hint_samsung">ایپس کی ایک فہرست کھلے گی۔ اوپر «تمام» منتخب کریں، OSRA Kids تلاش کریں اور اس کے ساتھ والا سوئچ بند کریں۔</string>
+    <string name="battery_list_hint_samsung">ایپس کی ایک فہرست کھلے گی۔ اگر OSRA Kids نظر نہ آئے تو اوپر «تمام» منتخب کریں۔ OSRA Kids پر ٹیپ کریں، پھر «غیر محدود کردہ» منتخب کریں۔ اگر اس کے بجائے ساتھ میں سوئچ ہو تو اسے بند کریں۔</string>
     <string name="oem_hint_samsung_battery">سام سنگ: ترتیبات › بیٹری › پس منظر کے استعمال کی حدود ← «OSRA Kids» کو ان ایپس کی فہرست میں شامل کریں جنہیں کبھی سلیپ نہیں کیا جاتا، اور «غیراستعمال کردہ ایپلیکیشنز کو سلیپ میں ڈالیں» بند کریں۔</string>
     <string name="oem_hint_samsung_accessibility">سام سنگ: ترتیبات › رسائی › انسٹال کردہ ایپس › «OSRA Kids» ← فعال کریں۔ اگر یہ خود بخود بند ہو جائے تو «OSRA Kids» کو ان ایپس کی فہرست میں شامل کریں جنہیں کبھی سلیپ نہیں کیا جاتا (ترتیبات › بیٹری › پس منظر کے استعمال کی حدود)۔</string>
     <string name="oem_hint_huawei_battery">ہواوے: «OSRA Kids» کے لیے بیٹری میں ایپ لانچ کی ترتیبات کھولیں، خودکار انتظام بند کریں، اور خودکار آغاز، ثانوی آغاز اور پس منظر میں چلنے کی اجازت دیں۔</string>
@@ -568,6 +585,11 @@
     <string name="disclosure_location_intro">OSRA Kids اس فون کا مقام جمع کرتی ہے تاکہ آپ کے والدین دیکھ سکیں کہ یہ کہاں ہے، اور محفوظ کی گئی جگہوں پر پہنچنے یا وہاں سے نکلنے پر انہیں الرٹ ملے، چاہے ایپ بند ہو یا استعمال میں نہ ہو۔ مقام OSRA کے سرورز کو بھیجا جاتا ہے۔ OSRA اسے اشتہارات کے لیے استعمال نہیں کرتا اور نہ ہی فروخت کرتا ہے۔</string>
     <string name="disclosure_web_filter_title">OSRA Kids ویب فلٹر کیسے استعمال کرتی ہے</string>
     <string name="disclosure_web_filter_intro">OSRA Kids ویب سائٹس کے نام چیک کرنے اور غیر محفوظ سائٹس بلاک کرنے کے لیے اس فون پر VPN سیٹ اپ کرتی ہے۔ یہ جانچ اسی فون پر ہوتی ہے۔ آپ کا ویب ٹریفک OSRA کے سرورز سے نہیں گزرتا۔ جب یہ فون کسی بلاک شدہ سائٹ یا مدد یا بحران کی کسی سروس تک پہنچنے کی کوشش کرے تو OSRA آپ کے والدین کو بتا سکتا ہے۔ مدد یا بحران کی سروس کے الرٹ میں اس سروس کا نام شامل ہوتا ہے۔</string>
+    <string name="disclosure_preview_title">آنے والے پیغامات کے پیش نظارے</string>
+    <string name="disclosure_preview_what">OSRA Kids ان معاون ایپس کی اطلاعات میں دکھائے گئے آنے والے پیغامات کا پیش نظارہ متن پڑھتی ہے جو آن ہوں۔</string>
+    <string name="disclosure_preview_why">OSRA Kids حفاظتی جانچ کے لیے پیش نظارہ متن OSRA کو بھیجتی ہے۔ پہلے یہ پیغام کے متن میں پہچانے گئے فون نمبر، ای میل پتے اور لمبے نمبر بدل دیتی ہے۔ اگر بھیجنے والے کا نام یا نمبر دکھایا گیا ہو تو وہ بھی بھیجا جاتا ہے اور اسے چھپایا نہیں جاتا۔ اگر کوئی پیغام تشویش ناک لگے تو آپ کے والدین کو ایک الرٹ مل سکتا ہے جس میں مختصر اقتباس اور بھیجنے والے کا نام یا نمبر ہو۔ جانچ کے بعد دیگر پیش نظارے محفوظ نہیں رکھے جاتے۔</string>
+    <string name="disclosure_preview_exclusions">پیغام کے پیش نظارے کی جانچ آپ کے بھیجے ہوئے پیغامات، تصاویر، ویڈیوز یا صوتی پیغامات کا مواد، یا دوسری ایپس کی اطلاعات چیک نہیں کرتی۔</string>
+    <string name="disclosure_preview_control">یہ اختیاری ہے۔ یہ صرف تب شروع ہوتا ہے جب کوئی اس فون پر \"اتفاق کریں اور جاری رکھیں\" پر ٹیپ کرے اور اطلاعات تک رسائی کی اجازت دے۔ جب آپ کے والدین رضامندی دیتے ہیں تو ایپس آن ہو جاتی ہیں۔ اگر آپ کے والدین کسی ایپ کو بند کر دیں تو اس کے پیغامات کے پیش نظارے مزید چیک نہیں کیے جاتے۔ اگر آپ کے والدین رضامندی واپس لے لیں تو کسی بھی پیغام کا پیش نظارہ چیک نہیں کیا جاتا۔</string>
     <string name="pin_gate_unverifiable_title">OSRA Kids ابھی والدین کے پِن کی جانچ نہیں کر سکتی</string>
     <string name="pin_gate_unverifiable_message">آپ ابھی آگے نہیں بڑھ سکتے۔ دوبارہ کوشش کریں یا والدین کو کال کریں۔</string>
     <string name="setup_retry_temporarily_unavailable">OSRA Kids ابھی اس فون پر آگے نہیں بڑھ سکتی۔ تھوڑی دیر بعد دوبارہ کوشش کریں۔ اگر یہ مسئلہ بار بار آئے تو support@osratech.com پر لکھیں۔</string>

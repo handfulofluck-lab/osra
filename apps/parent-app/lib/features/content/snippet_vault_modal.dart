@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:intl/intl.dart';
 
 import '../../api/models.dart';
 import '../../l10n/l10n.dart';
@@ -11,6 +10,7 @@ import '../coach/coach_content.dart';
 import '../social/quoted_message_text.dart';
 import '../social/social_context_thread.dart';
 import '../social/social_vote_controls.dart';
+import '../../widgets/time_entry.dart' show phoneDayAndClock;
 
 /// Severity indicator colour for the vault modal: the pinned dot role for the
 /// icon and the readable role for the severity chip label.
@@ -31,6 +31,7 @@ class SnippetVaultModal extends StatelessWidget {
   final DateTime? timestamp;
   final String? eventId;
   final String? flaggedDirection;
+  final bool? senderIsService;
   final List<SocialContextLine> contextBefore;
   final List<SocialContextLine> contextAfter;
 
@@ -44,6 +45,7 @@ class SnippetVaultModal extends StatelessWidget {
     this.timestamp,
     this.eventId,
     this.flaggedDirection,
+    this.senderIsService,
     this.contextBefore = const [],
     this.contextAfter = const [],
   });
@@ -59,6 +61,7 @@ class SnippetVaultModal extends StatelessWidget {
     DateTime? timestamp,
     String? eventId,
     String? flaggedDirection,
+    bool? senderIsService,
     List<SocialContextLine> contextBefore = const [],
     List<SocialContextLine> contextAfter = const [],
   }) {
@@ -75,6 +78,7 @@ class SnippetVaultModal extends StatelessWidget {
         timestamp: timestamp,
         eventId: eventId,
         flaggedDirection: flaggedDirection,
+        senderIsService: senderIsService,
         contextBefore: contextBefore,
         contextAfter: contextAfter,
       ),
@@ -88,9 +92,7 @@ class SnippetVaultModal extends StatelessWidget {
     final sevColor = snippetSeverityColor(severity, context);
     final sevText = context.tokens.severityText(severity);
     final formattedTime = timestamp != null
-        ? DateFormat.yMMMd(context.localeName)
-            .add_Hms()
-            .format(timestamp!.toLocal())
+        ? phoneDayAndClock(context, timestamp!)
         : null;
 
     return DraggableScrollableSheet(
@@ -173,20 +175,10 @@ class SnippetVaultModal extends StatelessWidget {
                   Icon(Icons.shield_outlined, color: theme.colorScheme.primary),
                   const SizedBox(width: 12),
                   Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          l10n.encryptedFamilyVault,
-                          style: theme.textTheme.titleSmall
-                              ?.copyWith(fontWeight: FontWeight.bold),
-                        ),
-                        const SizedBox(height: 2),
-                        Text(
-                          l10n.vaultEncryptionDesc,
-                          style: theme.textTheme.bodySmall,
-                        ),
-                      ],
+                    child: Text(
+                      l10n.encryptedFamilyVault,
+                      style: theme.textTheme.titleSmall
+                          ?.copyWith(fontWeight: FontWeight.bold),
                     ),
                   ),
                 ],
@@ -276,10 +268,17 @@ class SnippetVaultModal extends StatelessWidget {
               ],
             ),
           ],
-          const SizedBox(height: 20),
-          CoachCardSection(
-              card: coachCardFor(
-                  'social_concern', concernTypes, flaggedDirection)),
+          if (coachCardForSender(
+                'social_concern',
+                concernTypes: concernTypes,
+                flaggedDirection: flaggedDirection,
+                senderIsService: senderIsService,
+                severity: severity,
+              )
+              case final card?) ...[
+            const SizedBox(height: 20),
+            CoachCardSection(card: card),
+          ],
         ],
       ),
     );
