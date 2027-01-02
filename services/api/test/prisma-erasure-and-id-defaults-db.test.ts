@@ -311,6 +311,33 @@ describeDatabase("Prisma applied migrations: erasure, FKs and DB-generated IDs (
     expect(await countFor("RuleSet", "childId", b.childId)).toBe(1);
   });
 
+  // Mutant: erase by family instead of by child.
+  it("eraseChildData leaves a brother or sister in the same family complete", async () => {
+    const a = await seedFamily("Siblings");
+    await seedLinkedChild(a, "A");
+    const child = await rawOne<{ id: string }>(
+      `INSERT INTO "Child" ("familyId","displayName","birthYear") VALUES ($1,'Sibling',2012) RETURNING "id"`,
+      a.familyId,
+    );
+    const device = await rawOne<{ id: string }>(
+      `INSERT INTO "Device" ("childId","platform","model","osVersion") VALUES ($1,'android','Test','14') RETURNING "id"`,
+      child.id,
+    );
+    await seedLinkedChild({ ...a, childId: child.id, deviceId: device.id }, "B");
+
+    await eraseChildData(a.childId, 60);
+
+    expect(await countFor("Child", "id", a.childId)).toBe(0);
+    expect(await countFor("Child", "id", child.id)).toBe(1);
+    for (const table of ["Device", "LocationPing", "Geofence", "Alert", "ConsentRecord", "RuleSet"]) {
+      expect(await countFor(table, "childId", a.childId), `${table} removed child`).toBe(0);
+      expect(await countFor(table, "childId", child.id), `${table} sibling`).toBe(1);
+    }
+    expect(await countFor("LocationPing", "deviceId", device.id), "the sibling's own device").toBe(1);
+    expect(await countFor("Family", "id", a.familyId)).toBe(1);
+    expect(await countFor("Parent", "id", a.parentId)).toBe(1);
+  });
+
   it("direct child delete cascades to the child's linked rows (FK actions measured without eraseChildData)", async () => {
     const seed = await seedFamily("ChildCascade");
     const linked = await seedLinkedChild(seed, "Cascade");
