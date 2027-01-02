@@ -348,11 +348,23 @@ public final class LocationController {
     func record(_ locations: [CLLocation]) async {
         guard !locations.isEmpty, AgentIdentityStore.load() != nil else { return }
         LocationBuffer.append(locations.compactMap { LocationPing($0) })
-        await Self.backgroundTask("location-upload") { [weak self] in
-            await self?.flush()
-            await self?.reportPreciseLocationOff()
-        }
+        await Self.backgroundTask("location-upload") { [weak self] in await self?.uploadAndFetchCommands() }
     }
+
+    /// iOS holds silent pushes back when an app gets many, so a parent's command can wait. A new position wakes the
+    /// app anyway: it looks for waiting commands then, beside the upload, so neither waits for the other.
+    private func uploadAndFetchCommands() async {
+        let commands = Task {
+            if let fetch = Self.fetchCommands { await fetch() }
+        }
+        await flush()
+        await reportPreciseLocationOff()
+        await commands.value
+    }
+
+    /// Fetches the commands that wait on the server. The host app sets it at launch, because only it knows whether it
+    /// runs in the background (`CommandDrainer.drainOnPosition`).
+    public static var fetchCommands: (@MainActor () async -> Void)?
 
     /// Follows the rule sync: a withdrawn consent stops collection, a successful sync (re)starts it.
     public func apply(_ outcome: RuleSyncer.Outcome) {

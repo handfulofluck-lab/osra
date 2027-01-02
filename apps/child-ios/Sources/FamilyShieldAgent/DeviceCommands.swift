@@ -271,8 +271,30 @@ public struct LiveRingCommands: RingCommandHandling {
     }
 }
 
+/// How many drains run right now.
+private final class RunningDrains: @unchecked Sendable {
+    private let lock = NSLock()
+    private var count = 0
+
+    /// Asks and counts in one step, so of two callers at the same moment only one gets true.
+    func beginIfNone() -> Bool {
+        lock.lock()
+        defer { lock.unlock() }
+        guard count == 0 else { return false }
+        count = 1
+        return true
+    }
+
+    func change(by step: Int) {
+        lock.lock()
+        defer { lock.unlock() }
+        count += step
+    }
+}
+
 public enum CommandDrainer {
     private static let logger = Logger(subsystem: "com.osratech.child", category: "Commands")
+    private static let running = RunningDrains()
 
     public struct Result: Equatable {
         public var handled: [String] = []
@@ -293,6 +315,8 @@ public enum CommandDrainer {
                                 ring: RingCommandHandling = LiveRingCommands(),
                                 shield: DeviceShielding = LiveDeviceShield(),
                                 sync: () async -> RuleSyncer.Outcome = { await RuleSyncer.syncNow() }) async -> Result {
+        running.change(by: 1)
+        defer { running.change(by: -1) }
         var result = Result()
         guard let identity = AgentIdentityStore.load() else { return result }
         // #2248: a Lock whose time has come is back before anything else, also without internet.
@@ -511,6 +535,21 @@ extension CommandDrainer {
                 timer.cancel()
                 first.answer(result)
             }
+        }
+    }
+}
+
+extension CommandDrainer {
+    /// A drain because iOS woke the app for a new position. Nil without one: in front the app drains when it opens and
+    /// gets its pushes at once, and beside a running drain a second one could apply an older command last.
+    /// The place is taken before the work starts and given back when the work has really ended, which can be after the
+    /// deadline. `drainNow` never asks for it: a push beside this drain still fetches, so no command is lost.
+    public static func drainOnPosition(inBackground: Bool, within seconds: Double = wakeDeadlineSeconds,
+                                       _ work: @escaping () async -> Result = { await drainNow() }) async -> Result? {
+        guard inBackground, running.beginIfNone() else { return nil }
+        return await drain(within: seconds) {
+            defer { running.change(by: -1) }
+            return await work()
         }
     }
 }
