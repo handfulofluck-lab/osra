@@ -130,7 +130,7 @@ function pushPayload(notification: unknown, messageId: string, token = "good-pus
 
 function subscriptionNotification(notificationType: number, purchaseToken = TOKEN, eventTime = "2026-11-12T09:00:00Z") {
   return {
-    packageName: "com.osratech.parent",
+    packageName: "com.osratech.osraparent",
     eventTimeMillis: String(Date.parse(eventTime)),
     subscriptionNotification: { version: "1.0", notificationType, purchaseToken, subscriptionId: PRODUCT },
   };
@@ -541,7 +541,7 @@ describe("POST /v1/billing/google/rtdn", () => {
     // is exactly how this row passed its own mutant the first time.)
     if (productType !== null) voided.productType = productType;
     return {
-      packageName: "com.osratech.parent",
+      packageName: "com.osratech.osraparent",
       eventTimeMillis: String(Date.parse("2026-11-12T09:00:00Z")),
       voidedPurchaseNotification: voided,
     };
@@ -912,7 +912,7 @@ describe("POST /v1/billing/google/rtdn", () => {
     const res = await app.inject({
       method: "POST",
       url: "/v1/billing/google/rtdn",
-      ...pushPayload({ packageName: "com.osratech.parent", testNotification: { version: "1.0" } }, "msg-test"),
+      ...pushPayload({ packageName: "com.osratech.osraparent", testNotification: { version: "1.0" } }, "msg-test"),
     });
 
     expect(res.statusCode).toBe(204);

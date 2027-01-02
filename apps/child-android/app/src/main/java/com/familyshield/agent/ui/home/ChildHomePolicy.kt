@@ -3,6 +3,7 @@ package com.familyshield.agent.ui.home
 import com.familyshield.agent.data.RuleEngine
 import com.familyshield.agent.network.dto.RuleSetDto
 import com.familyshield.agent.ui.request.AskParentPolicy
+import java.text.BreakIterator
 import java.time.DayOfWeek
 import java.time.Duration
 import java.time.LocalDateTime
@@ -101,26 +102,66 @@ object ChildHomePolicy {
     fun sosLabelThatFits(label: String, name: String, fits: (String) -> Boolean): String {
         if (name.isEmpty() || name !in label || fits(label)) return label
         var shortest = label
-        for (length in name.length - 1 downTo 1) {
-            if (name[length - 1].isHighSurrogate()) continue
+        // Whole characters only: an emoji can be several units long.
+        val characters = BreakIterator.getCharacterInstance().apply { setText(name) }
+        for (length in generateSequence(characters.preceding(name.length)) { characters.previous() }.takeWhile { it > 0 }) {
             val cut = name.take(length).trimEnd()
+            // A direction mark alone is no name; a heart is one. An ellipsis never stands for the whole name.
+            if (cut.none { it.category != CharCategory.FORMAT }) break
             // AdultsNameFormatter isolates each name; a cut must not leave an isolate open.
             val open = cut.count { it in ISOLATE_STARTS } - cut.count { it == ISOLATE_END }
             val shorter = label.replace(name, cut + "…" + ISOLATE_END.toString().repeat(open.coerceAtLeast(0)))
             if (fits(shorter)) return shorter
-            if (cut.any(Char::isLetterOrDigit)) shortest = shorter
+            shortest = shorter
         }
         return shortest
     }
 
+    /**
+     * The one text scale of all tabs under the home: the phone's own up to 1.3, then smaller until every word [fits]
+     * on one line, but never below normal text size. A word that is still too long ends in an ellipsis.
+     */
+    fun tabLabelScale(fontScale: Float, fits: (Float) -> Boolean): Float {
+        val largest = fontScale.coerceAtMost(MAX_TAB_LABEL_SCALE)
+        val smallest = largest.coerceAtMost(1f)
+        var scale = largest
+        while (scale > smallest && !fits(scale)) scale = (scale - TAB_LABEL_STEP).coerceAtLeast(smallest)
+        return scale
+    }
+
+    private const val MAX_TAB_LABEL_SCALE = 1.3f
+    private const val TAB_LABEL_STEP = 0.02f
+
     /** [sosLabelThatFits] in two lines, or in as many as [lines] counts for the shortest name when two are too few. */
-    fun sosLabelInFewestLines(label: String, name: String, lines: (String) -> Int): String {
-        val shown = sosLabelThatFits(label, name) { lines(it) <= SOS_LINES }
+    fun sosLabelInFewestLines(label: String, name: String, lines: (String) -> Int): String =
+        inFewestLines(label, name, SOS_LINES, lines)
+
+    /**
+     * A tile's title with an adult's name in it. The name stays whole while the title has at most four lines and no
+     * line ends inside a word; [lineEnds] gives the place where each line ends.
+     */
+    fun tileTitleThatFits(title: String, name: String, lineEnds: (String) -> List<Int>): String =
+        inFewestLines(title, name, TILE_LINES) { text ->
+            val ends = lineEnds(text)
+            val broken = ends.count { breaksAWord(text, it) }
+            ends.size + broken * TILE_LINES
+        }
+
+    /** Also true when the ellipsis or a question mark would stand alone at the start of the next line. */
+    private fun breaksAWord(text: String, at: Int): Boolean {
+        val before = text.take(at).lastOrNull { it.category != CharCategory.FORMAT } ?: return false
+        val after = text.drop(at).firstOrNull { it.category != CharCategory.FORMAT } ?: return false
+        return (before.isLetterOrDigit() || before == '…') && (after.isLetterOrDigit() || after in "…?؟")
+    }
+
+    private fun inFewestLines(label: String, name: String, limit: Int, lines: (String) -> Int): String {
+        val shown = sosLabelThatFits(label, name) { lines(it) <= limit }
         val needed = lines(shown)
-        return if (needed <= SOS_LINES) shown else sosLabelThatFits(label, name) { lines(it) <= needed }
+        return if (needed <= limit) shown else sosLabelThatFits(label, name) { lines(it) <= needed }
     }
 
     private const val SOS_LINES = 2
+    private const val TILE_LINES = 4
     private const val ISOLATE_STARTS = "\u2066\u2067\u2068"
     private const val ISOLATE_END = '\u2069'
 

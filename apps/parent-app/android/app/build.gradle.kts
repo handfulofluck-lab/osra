@@ -108,7 +108,7 @@ android {
     defaultConfig {
         // Play identity, decided by Karim on 2026-10-29 (decision 2B). See the child agent's
         // build.gradle.kts for the reasoning: applicationId only, the Dart/Kotlin package names stay.
-        applicationId = "com.osratech.parent"
+        applicationId = "com.osratech.osraparent"
         // You can update the following values to match your application needs.
         // For more information, see: https://flutter.dev/to/review-gradle-config.
         minSdk = flutter.minSdkVersion

@@ -50,9 +50,9 @@ class AlertJobRuleTest {
     /** The round itself is not started in a test; the device rows call what it calls. */
     @Test
     fun `the regular round looks for a saved notice and lets a waiting job keep its turn`() {
-        val round = File(main(), "com/familyshield/agent/services/LocationService.kt").readText()
-            .substringAfter("private suspend fun tamperChecksOnce() {").substringBefore("\n    }")
-        assertTrue("the round: $round", "ProtectionRemovedWorker.enqueueIfSaved(this)" in round)
+        val round = File(main(), "com/familyshield/agent/services/ForegroundCommandHost.kt").readText()
+            .substringAfter("private suspend fun tamperChecksOnceLocked() {").substringBefore("\n    }")
+        assertTrue("the round: $round", "ProtectionRemovedWorker.enqueueIfSaved(context)" in round)
         val again = File(main(), "com/familyshield/agent/security/ProtectionRemovedWorker.kt").readText()
             .substringAfter("fun enqueueIfSaved(").substringBefore("\n        }")
         assertTrue("KEEP: $again", "ExistingWorkPolicy.KEEP" in again && "REPLACE" !in again)

@@ -932,7 +932,11 @@ class _AddChildDialogState extends ConsumerState<AddChildDialog> {
       await ref.read(apiClientProvider).raw.post('/v1/family/children', data: {
         'displayName': _name.text.trim(),
         'birthDate': dayKey(birthDate),
-        'consent': {'method': kConsentDeclarationMethod, 'jurisdiction': _jurisdiction},
+        'consent': {
+          'method': kConsentDeclarationMethod,
+          'jurisdiction': _jurisdiction,
+          'shownText': ChildConsentText.add.shownIn(context.l10n),
+        },
       });
       ref.invalidate(familyProvider);
       if (mounted) Navigator.of(context).pop();

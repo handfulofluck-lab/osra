@@ -319,6 +319,19 @@ open class TamperGuardActivity : ComponentActivity() {
             setBackgroundColor(look.page)
             addView(contentContainer)
         }
+        var keyboardHeight = 0
+        // With large text Continue began above the keyboard and ended under it (A33, Arabic at 200 %).
+        contentContainer.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
+            if (keyboardHeight > 0 && unlock.visibility == View.VISIBLE) scrollRoot.post {
+                val target = GuardPageLook.scrollAboveKeyboard(
+                    now = scrollRoot.scrollY,
+                    fieldTop = pin.top,
+                    buttonBottom = unlock.bottom + basePad / 2,
+                    visibleHeight = scrollRoot.height - keyboardHeight,
+                )
+                scrollRoot.scrollTo(0, target)
+            }
+        }
         // bounded dp padding + non-compounding SystemBarPadding insets.
         androidx.core.view.ViewCompat.setOnApplyWindowInsetsListener(contentContainer) { view, insets ->
             val bars = insets.getInsets(
@@ -328,6 +341,7 @@ open class TamperGuardActivity : ComponentActivity() {
             )
             val p = com.familyshield.agent.setup.SystemBarPadding.of(basePad, bars.left, bars.top, bars.right, bars.bottom)
             view.setPadding(p.left, p.top, p.right, p.bottom)
+            keyboardHeight = insets.getInsets(androidx.core.view.WindowInsetsCompat.Type.ime()).bottom
             // The keyboard needs the room, so that Continue stays in reach.
             markView.visibility = if (insets.isVisible(androidx.core.view.WindowInsetsCompat.Type.ime())) View.GONE else View.VISIBLE
             insets
