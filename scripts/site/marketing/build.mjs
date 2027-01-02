@@ -24,7 +24,6 @@ import ar from "./copy.ar.mjs";
 import VIDEOS from "./videos.mjs";
 import { SETUP, PROBLEMS } from "./steps.mjs";
 import how from "./how.mjs";
-import features from "./features.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const ROOT = resolve(HERE, "../../..");
@@ -54,7 +53,7 @@ const showOther = (c) => c.lang === "ar" || ARABIC_PUBLISHED;
 
 // Pages in the top bar and footer. A page is linked only when it stands here as true, so nothing leads to an empty address.
 // Set it to true in the same commit that adds the page.
-const READY = { features: true, how: true, help: true };
+const READY = { features: false, how: true, help: true };
 
 const esc = (s) => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 const p = (c, path) => (c.lang === "ar" ? `/ar${path}` : path); // a marketing page in the reader's language
@@ -540,8 +539,6 @@ const pages = {
   "ar/help/index.html": help(ar),
   "how/index.html": how(en, { esc, p, open2, pic2, page }),
   "ar/how/index.html": how(ar, { esc, p, open2, pic2, page }),
-  "features/index.html": features(en, { esc, p, open2, pic2, plate, arrived, page }),
-  "ar/features/index.html": features(ar, { esc, p, open2, pic2, plate, arrived, page }),
 };
 for (const [f, c, alt] of [
   ["privacy/index.html", en],

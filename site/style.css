@@ -653,22 +653,3 @@ main a, footer a { overflow-wrap: anywhere; }
 @media (prefers-color-scheme: dark) {
   .run .band.deep2 h2 time, .run .band.dark h2 time, .deep2 .rail, .dark .rail { color: var(--primary); }
 }
-
-/* Features: kicker labels, supporting detail lines, and the phone-by-phone comparison table. */
-.run .feat-kicker { margin: 0 0 0.75rem; font-size: 0.9375rem; font-weight: 700; color: var(--primary); letter-spacing: 0.02em; }
-[lang="ar"] .run .feat-kicker { letter-spacing: 0; }
-.run .band.sand .feat-kicker { color: var(--onWarnContainer); }
-.run .band .feat-detail, .run .stop .say > p.feat-detail { margin-block-start: 1.25rem; font-size: 1rem; line-height: 1.6; max-width: 34em; color: var(--muted); }
-.run .band.kids .feat-detail, .run .band.dusk .feat-detail, .run .band.sand .feat-detail { color: inherit; }
-.run .feat-cmp { width: 100%; border-collapse: collapse; margin-block-start: clamp(2.5rem, 5vw, 4.5rem); font-size: 1.0625rem; line-height: 1.55; }
-.feat-cmp th, .feat-cmp td { padding: 1.25rem 0; padding-inline-end: 2rem; text-align: start; vertical-align: top; background: none; border: 0; border-block-end: 1px solid color-mix(in srgb, currentColor 18%, transparent); }
-.feat-cmp thead th { font-size: 1.375rem; color: var(--primary); }
-.feat-cmp thead th:first-child { font-size: 1.0625rem; color: inherit; }
-.feat-cmp tbody th { width: 26%; font-weight: 600; }
-.feat-cmp tbody tr:last-child > * { border-block-end: 0; }
-@media (max-width: 699px) {
-  .feat-cmp thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
-  .run .feat-cmp tr { display: block; padding-block: 1.25rem; border-block-end: 1px solid color-mix(in srgb, currentColor 18%, transparent); }
-  .feat-cmp tbody th, .feat-cmp td { display: block; width: auto; padding: 0.2rem 0; border: 0; }
-  .feat-cmp td::before { content: attr(data-on) ": "; font-weight: 600; color: var(--primary); }
-}
