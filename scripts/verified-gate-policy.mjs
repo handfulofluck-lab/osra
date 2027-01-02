@@ -115,10 +115,11 @@ const R3_PATHS = [
   // (".entitlements" files are covered by "entitlement".)
   /(auth|pair|mfa|totp|session|token|revocation|deletion|invite|billing|refund|payment|purchase|subscription|entitlement|consent|location|geo|keystore|signing|secret|vault|redact|ratelimit|crypto)/i,
 ];
-// R1 non-test paths: prose docs, plain text and changelogs. Tests are classified by `isTestFile` below
-// so R1 tiering and UI/UX test filtering share one definition and cannot drift.
+// R1 non-test paths: prose docs, plain text outside shipping code trees, and changelogs. Tests are classified
+// by `isTestFile` below so R1 tiering and UI/UX test filtering share one definition and cannot drift.
 const R1_DOC_PATHS = [
-  /\.(md|txt)$/i,
+  /\.md$/i,
+  /^(?!apps\/|services\/|packages\/).*\.txt$/i,
   /^docs\//,
   /^CHANGELOG/,
 ];
@@ -139,7 +140,7 @@ const SHIPPING_ROOTS = [
   /^apps\/.*\/src\/(?!test(?:[A-Z]|\/)|androidTest(?:[A-Z]|\/)|testFixtures(?:[A-Z]|\/))/, // Android & desktop shipping source sets (main, full, play, debug, release, playRelease, fullRelease, profile, etc.)
   /^apps\/parent-app\/ios\/Runner\//,
   /^apps\/child-ios\/(Sources|App|Extensions)\//,
-  /^apps\/child-ios\/MacAgent\/(Sources|Host|FilterExtension)\//,
+  /^apps\/child-ios\/MacAgent\/(Sources|Host|FilterExtension|SystemExtension)\//,
   /^apps\/agent-(desktop|macos)\/(?!tests\/|Tests\/)/,
   /^services\/[^/]+\/src\//,
   /^services\/ai-engine\/(?!tests\/)/,
@@ -509,6 +510,8 @@ function selftest() {
     'apps/child-ios/App/SelfTests.swift',
     'apps/child-ios/Extensions/ShieldAction/ActionTests.swift',
     'apps/child-ios/MacAgent/Sources/OSRAMacAgentCore/SelfTests.swift',
+    'apps/child-ios/MacAgent/SystemExtension/SelfTests.swift',
+    'apps/child-ios/MacAgent/SystemExtension/test/Helper.swift',
     'apps/parent-app/ios/Runner/RunnerTests.swift',
     'apps/agent-desktop/Services/test/Helper.cs',
     'apps/agent-macos/Services/test/Helper.cs',
@@ -522,17 +525,24 @@ function selftest() {
     'services/api/src/routes/debug.spec.ts',
     'services/ai-engine/model_test.py',
     'services/ai-engine/test/helper.py',
+    'services/ai-engine/requirements.txt',
+    'services/ai-engine/requirements-dev.txt',
+    'apps/child-android/app/src/main/res/raw/child_notice.txt',
     'packages/shared-types/src/demo.test.ts',
     'packages/shared-types/src/__tests__/demo.ts',
     'packages/shared-types/src/test/demo.ts',
   ];
+  // Plain .txt under apps/child-android/app/src/main/res/raw/ also requires UI/UX Bureau review.
+  cases.push(['raw Android notice txt needs UI/UX line', { headRef: 'claude/x', files: ['apps/child-android/app/src/main/res/raw/child_notice.txt'], signatures: [...v('K31'), { kind: 'arabic' }] }, false]);
   for (const f of shippingTestNamedCode) {
     cases.push([`shipping file with test-like name ${f} stays R2 (same-family signer fails)`, { headRef: 'claude/x', files: [f], signatures: [...v('Fable'), { kind: 'uiux' }, { kind: 'arabic' }] }, false]);
     cases.push([`shipping file with test-like name ${f} passes R2 with cross-family signer`, { headRef: 'claude/x', files: [f], signatures: [...v('K31'), { kind: 'uiux' }, { kind: 'arabic' }] }, true]);
   }
-  // Real tests outside shipping roots remain R1 so a same-family signer passes.
-  // Mutant that breaks these rows: over-broadening SHIPPING_ROOTS.
+  // Real tests outside shipping roots and plain .txt docs outside apps/services/packages remain R1
+  // so a same-family signer passes. Mutant that breaks these rows: over-broadening SHIPPING_ROOTS or .txt exclusion.
   const realTestFilesR1 = [
+    'docs/notes.txt',
+    'apps/parent-app/test/fixtures/sample.txt',
     'apps/parent-app/test/home_screen_test.dart',
     'apps/parent-app/ios/RunnerTests/RunnerTests.swift',
     'apps/child-android/app/src/test/java/com/familyshield/agent/SampleTest.kt',
