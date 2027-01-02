@@ -1,7 +1,7 @@
 """Check the day/plate recipes without Blender. Run this file directly.
 
 Mutants: omit a scene, restore a track, drop a child from a plan, reflect
-the mark or phone text, or swap the scale of mobile and desktop.
+the mark or phone text, change the opener lens, or accept a retired scene.
 Actual materials, lighting and framing still need a visual render review.
 """
 import ast
@@ -96,6 +96,10 @@ def check(scene, layout, lang, draft):
         assert any(child['hair'] == 'buns' and child['top'] == ('lav' if scene in
                    ('wake', 'sleep') else 'amber') for child in people)
     if scene in OPENERS:
+        # A shorter lens silently crops the composition differently even
+        # when the dimensions and the number of characters stay the same.
+        assert calls['cam'][0]['lens'] == (41 if layout == 'd' else
+                                           108 if scene == 'setup' else 100)
         child, parent = people
         assert not child['adult'] and parent['adult']
         assert child['loc'][0] < parent['loc'][0]
@@ -128,9 +132,32 @@ def check(scene, layout, lang, draft):
             assert screen['img'].endswith(f'-{lang}.png')
 
 
+def check_retired_scene():
+    # A retired scene must fail before it can reset the scene or write a file.
+    calls = {}
+    parts = stub(('kit.py', 'kid.py'), calls)
+
+    def unexpected_reset():
+        raise AssertionError('retired scene reached reset')
+
+    parts.reset = unexpected_reset
+    script = HERE / 'scenes.py'
+    with patch.dict(sys.modules, kit=parts, kid=parts), \
+         patch.object(sys, 'argv', [str(script), 'route', 'm', 'en', '1', '48']), \
+         patch.object(sys, 'path', list(sys.path)):
+        try:
+            runpy.run_path(str(script))
+        except SystemExit as error:
+            assert 'Unknown scene' in str(error)
+        else:
+            raise AssertionError('retired scene accepted')
+    assert not calls, 'retired scene changed the stage'
+
+
 if __name__ == '__main__':
     if not __debug__:
         raise SystemExit('Assertions must be enabled')
+    check_retired_scene()
     total = 0
     for scene in DAY + PLATES + OPENERS:
         for layout in ('m',) if scene in PLATES else ('d', 'm'):

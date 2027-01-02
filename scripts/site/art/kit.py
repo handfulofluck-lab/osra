@@ -1,4 +1,4 @@
-import bpy, math, sys
+import bpy, math
 from mathutils import Vector
 def lin(h):
     h=h.lstrip('#');o=[]
@@ -49,7 +49,7 @@ def rrect(w,h,r,n=12,x=0,z=0):
         for i in range(n+1):
             t=math.radians(a+90*i/n); P.append((x+cx+r*math.cos(t),z+cz+r*math.sin(t)))
     return P
-def path(pts,m,r=.1,cyclic=False,prof=None,poly=False):
+def path(pts,m,r=.1,cyclic=False,poly=False):
     cu=bpy.data.curves.new('c','CURVE'); cu.dimensions='3D'; cu.resolution_u=32; cu.twist_mode='Z_UP'
     s=cu.splines.new('POLY' if poly else 'BEZIER')
     if poly:
@@ -59,53 +59,10 @@ def path(pts,m,r=.1,cyclic=False,prof=None,poly=False):
         s.bezier_points.add(len(pts)-1)
         for p,q in zip(s.bezier_points,pts): p.co=q; p.handle_left_type=p.handle_right_type='AUTO'
     s.use_cyclic_u=cyclic; cu.use_fill_caps=True
-    if prof: cu.bevel_mode='OBJECT'; cu.bevel_object=prof
-    else: cu.bevel_depth=r; cu.bevel_resolution=12
+    cu.bevel_depth=r; cu.bevel_resolution=12
     o=bpy.data.objects.new('c',cu); bpy.context.collection.objects.link(o); cu.materials.append(mat(m) if isinstance(m,str) else m)
     for s in cu.splines: s.use_smooth=True
     return o
-def gutter(w=.42,t=.085,n=20):
-    """U profile of the marble track, as a curve object"""
-    k=f'g{w}'
-    if k in bpy.data.objects: return bpy.data.objects[k]
-    P=[]; R=w; r=w-t
-    a0,a1=math.radians(198),math.radians(342)
-    for i in range(n+1): a=a0+(a1-a0)*i/n; P.append((R*math.cos(a),R*math.sin(a)))
-    for i in range(1,6): # rounded lip
-        a=a1+math.pi*i/6; cx,cy=(R-t/2)*math.cos(a1),(R-t/2)*math.sin(a1); P.append((cx+t/2*math.cos(a),cy+t/2*math.sin(a)))
-    for i in range(n+1): a=a1+(a0-a1)*i/n; P.append((r*math.cos(a),r*math.sin(a)))
-    for i in range(1,6):
-        a=a0+math.pi+math.pi*i/6; cx,cy=(R-t/2)*math.cos(a0),(R-t/2)*math.sin(a0); P.append((cx+t/2*math.cos(a),cy+t/2*math.sin(a)))
-    cu=bpy.data.curves.new(k,'CURVE'); cu.dimensions='2D'; s=cu.splines.new('POLY'); s.points.add(len(P)-1)
-    for p,q in zip(s.points,P): p.co=(q[0],q[1],0,1)
-    s.use_cyclic_u=True; o=bpy.data.objects.new(k,cu); bpy.context.collection.objects.link(o); o.hide_render=True; return o
-def sample(o,n=400):
-    dg=bpy.context.evaluated_depsgraph_get()
-    cu=o.data; s=cu.splines[0]; from mathutils.geometry import interpolate_bezier
-    bpy.context.view_layer.update(); P=[]; b=s.bezier_points
-    for i in range(len(b)-1): P+=interpolate_bezier(b[i].co,b[i].handle_right,b[i+1].handle_left,b[i+1].co,40)[:-1]
-    P.append(b[-1].co.copy()); return P
-def track(pts,m='white',w=.42,posts=True,step=1.5,post='mint',floor=0,skip=()):
-    o=path(pts,m,prof=gutter(w)); P=sample(o)
-    if posts:
-        d=step*.5; k=0
-        for a,b in zip(P,P[1:]):
-            d+=(b-a).length
-            if d>=step:
-                d=0;k+=1
-                if k in skip or b.z-w-floor<.12: continue
-                cyl(b.x,b.y,floor,.075,b.z-w-floor+.03,post,bev=0,v=32); cyl(b.x,b.y,floor,.2,.07,post,bev=.03,v=48)
-    return P
-def on(P,f,r,w=.42,t=.085):
-    """centre of a marble of radius r lying in the track at part f of its length"""
-    L=[0]
-    for a,b in zip(P,P[1:]): L.append(L[-1]+(b-a).length)
-    T=f*L[-1]
-    for i,l in enumerate(L):
-        if l>=T: q=P[i]; break
-    ri=w-t
-    z=-ri+r if r<=ri else math.sqrt(max(r*r-(ri*math.cos(math.radians(18)))**2,0))-ri*math.sin(math.radians(18))
-    return (q.x,q.y,q.z+z)
 def ring(x,y,z,R,t,m='white',rz=0,ry=0):
     """the Embrace mark standing up: open at the upper right (never mirrored)"""
     pts=[(R*math.cos(math.radians(-a)),0,R*math.sin(math.radians(-a))) for a in range(0,271,5)]
@@ -203,13 +160,5 @@ def phone(x,y,z,img,h=4.2,rz=0,rx=0,case='ink',ratio=2.0,mir=False):
     o=bpy.data.objects.new('s',me);bpy.context.collection.objects.link(o)
     m=bpy.data.materials.new('scr');m.use_nodes=True;n=m.node_tree.nodes;t=n.new('ShaderNodeTexImage');t.image=bpy.data.images.load(img);p=n['Principled BSDF'];p.inputs['Roughness'].default_value=.35
     p.inputs['Base Color'].default_value=(0,0,0,1);p.inputs['Specular IOR Level'].default_value=.15;m.node_tree.links.new(t.outputs[0],p.inputs['Emission Color']);p.inputs['Emission Strength'].default_value=.97;me.materials.append(m)
-    for o in set(bpy.data.objects)-before:o.parent=E
-    E.location=(x,y,z);E.rotation_euler=(rx,0,rz);return E
-
-def lifebuoy(x,y,z,R,t,rz=0,rx=0):
-    E=bpy.data.objects.new('lb',None);bpy.context.collection.objects.link(E);before=set(bpy.data.objects)
-    for i in range(8):
-        a0=i*45-22.5; n=14; pts=[(R*math.cos(math.radians(a0+45*k/n)),0,R*math.sin(math.radians(a0+45*k/n))) for k in range(n+1)]
-        o=path(pts,'white' if i%2 else 'red',r=t,poly=True); o.data.twist_mode='MINIMUM'
     for o in set(bpy.data.objects)-before:o.parent=E
     E.location=(x,y,z);E.rotation_euler=(rx,0,rz);return E
