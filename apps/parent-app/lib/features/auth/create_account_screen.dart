@@ -10,6 +10,7 @@ import '../../theme/app_tokens.dart';
 import '../../widgets/fitting_text.dart';
 import 'auth_messages.dart';
 import 'consent_copy.dart';
+import 'free_trial_card.dart';
 
 /// ADR-0043 D6, part B: the sign-up page with its one required consent choice.
 ///
@@ -378,6 +379,10 @@ class _CreateAccountScreenState extends ConsumerState<CreateAccountScreen> {
                     ),
                   ),
                   const SizedBox(height: AppSpace.lg),
+                  if (data.freeTrialDays > 0) ...[
+                    FreeTrialCard(days: data.freeTrialDays),
+                    const SizedBox(height: AppSpace.lg),
+                  ],
                   if (approval1 != null) ...[
                     // #1371 Approval 1 (Schedule 3.3): every string below is the server's, rendered
                     // verbatim. The app carries no legal copy, and a document the notice does not name

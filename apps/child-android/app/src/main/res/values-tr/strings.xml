@@ -51,7 +51,6 @@
     <string name="pair_in_use">Bu kod zaten başka bir telefon tarafından kullanılıyor. Ebeveyninizden yeni bir kod isteyin.</string>
     <string name="pair_consent">Bu telefonun eşleştirilebilmesi için ebeveyninizin OSRA uygulamasında onay vermesi gerekir.</string>
     <string name="pair_invalid_code">Geçersiz veya süresi dolmuş eşleştirme kodu.</string>
-    <string name="pair_failed">Eşleştirme başarısız oldu: %1$s</string>
     <string name="pair_pin_title">Eşleştirildi. Şimdi ebeveyn PIN\'ini belirleyin</string>
     <string name="pair_pin_body">Bu cihazda biri OSRA korumasını kaldırmaya çalıştığında (cihaz yöneticisini kapatma, uygulamayı kaldırma, yeniden eşleştirme) bu PIN sorulur. PIN\'i kendinize saklayın — çocuğunuz bunu bilmemelidir.</string>
     <string name="pair_pin_label">Ebeveyn PIN\'i</string>
@@ -65,7 +64,7 @@
     </plurals>
     <string name="pair_qr_invalid">Bu QR kod geçerli bir OSRA eşleştirme kodu değil. Bilgileri elle girin veya tekrar tarayın.</string>
     <string name="pair_scan_empty">Tarayıcı bir kod okuyamadı. Bilgileri elle girin veya tekrar tarayın.</string>
-    <string name="pair_network_error">ağ hatası</string>
+    <string name="pair_network_error">Bu telefon OSRA\'ya bağlanamıyor. İnternet bağlantısını kontrol edip tekrar deneyin.</string>
     <string name="pair_title">OSRA Çocuk Uygulaması</string>
     <string name="pair_server_hint">https://sunucunuz veya 192.168.1.5:3000</string>
     <string name="pair_code_hint">6 haneli eşleştirme kodu</string>
@@ -187,13 +186,13 @@
 
     <!-- PairingActivity: protect device, setup complete, checklist, status -->
     <string name="setup_protect_title">Bu cihazı koruyun</string>
-    <string name="setup_protect_body">Sonraki ekranda OSRA\'ya cihaz yöneticisi yetkisi vermek için \"Etkinleştir\" seçeneğine dokunun. Bu yetkiyle uygulama ebeveyn PIN\'i olmadan kaldırılamaz ve ebeveyn cihazı uzaktan kilitleyebilir. Bu olmadan koruma yalnızca uyarı verir.</string>
+    <string name="setup_protect_body">Sonraki ekranda OSRA\'ya cihaz yöneticisi yetkisi vermek için \"Etkinleştir\" seçeneğine dokunun. Bu yetkiyle uygulama ebeveyn PIN\'i olmadan kaldırılamaz ve ebeveyn cihazı uzaktan kilitleyebilir. Bu olmadan kaldırmaya karşı koruma kapalıdır.</string>
     <string name="setup_activate_admin">Cihaz yöneticisini etkinleştir</string>
     <string name="setup_skip">Şimdilik atla</string>
     <string name="setup_try_activate_again">Etkinleştirmeyi tekrar dene</string>
     <string name="setup_continue_without">Koruma olmadan devam et</string>
     <string name="setup_complete_title">Kurulum tamamlandı</string>
-    <string name="setup_complete_body">OSRA artık bu cihazı koruyor.</string>
+    <string name="setup_complete_body">OSRA Kids artık bu telefonda etkin.</string>
     <string name="setup_open_status">Durumu aç</string>
     <string name="setup_checklist_first_title">Bu cihazı korumayı tamamlayın</string>
     <string name="setup_checklist_title">Koruma kontrol listesi</string>
@@ -226,10 +225,8 @@
     <string name="protection_off_turn_on">Korumayı yeniden aç</string>
 
     <!-- Pairing refusal details -->
-    <string name="setup_error_server_url_required">Sunucu URL\'si gerekli</string>
-    <string name="setup_error_http">sunucu HTTP %1$s yanıtı döndürdü</string>
-    <string name="setup_error_no_device_id">eşleştirme yanıtında cihaz kimliği yok</string>
-    <string name="setup_error_unfinished">eşleştirme tamamlanmadı</string>
+    <string name="setup_error_http">OSRA\'ya şu anda ulaşılamıyor. Birkaç dakika sonra tekrar deneyin. (Hata %1$s)</string>
+    <string name="setup_error_unfinished">Bu telefon bağlanamadı. Ebeveyninizden yeni bir kod isteyip tekrar deneyin.</string>
 
     <plurals name="setup_finish_protection">
         <item quantity="one">Korumayı tamamla (%1$s izin kaldı)</item>
@@ -248,11 +245,11 @@
     <string name="onboarding_grant_web_filter_title">Web filtresi (VPN onayı)</string>
     <string name="onboarding_grant_web_filter_why">Siteleri ve kategorileri engeller, Güvenli Arama\'yı zorunlu kılar ve interneti duraklatmayı etkinleştirir.</string>
     <string name="onboarding_grant_location_title">Konum (her zaman izin ver)</string>
-    <string name="onboarding_grant_location_why">Cihazın konumunu bulur ve güvenli bölge uyarıları gönderir; arka plan erişimi uygulama kapalıyken de çalışmasını sağlar.</string>
+    <string name="onboarding_grant_location_why">Uygulama kapalıyken bile bir ebeveynin bu telefonu bulabilmesi ve yer uyarıları alabilmesi için.</string>
     <string name="onboarding_grant_private_dns_title">Özel DNS bir sağlayıcıya ayarlı olmamalı</string>
     <string name="onboarding_grant_private_dns_why">Belirli bir Özel DNS sağlayıcısı web filtresini aşar. Bunu Otomatik veya Kapalı olarak ayarlayın.</string>
     <string name="onboarding_grant_battery_title">Pil: kısıtlanmamış</string>
-    <string name="onboarding_grant_battery_why">Bu izin olmadan telefon uygulamayı arka planda duraklatabilir ve komutlar geç ulaşabilir.</string>
+    <string name="onboarding_grant_battery_why">Bu olmadan telefon OSRA Kids\'i duraklatabilir ve bir ebeveynin yaptığı değişiklikler geç ulaşır.</string>
     <string name="onboarding_grant_usb_title">USB hata ayıklama kapalı</string>
     <string name="onboarding_grant_usb_why">USB hata ayıklama açıkken bilgisayara erişimi olan herkes bu telefondaki OSRA verilerini silebilir. Geliştirici seçenekleri\'nden kapatın.</string>
 
@@ -263,7 +260,8 @@
     <!-- AdminEnrolmentMessages -->
     <string name="admin_parent_removal_note">Koruma, ebeveyn PIN\'i ile kaldırıldı. Tekrar açmak için Aç\'a dokunun.</string>
     <string name="admin_stale_title">Koruma etkinleştirilemedi</string>
-    <string name="admin_stale_body">Sistem ekranı hiçbir şey etkinleştirmeden kapandı. Samsung Knox katmanı OSRA\'yı hâlâ yönetici olarak listelediği için sistem, Etkinleştir işlemini \"Yönetici zaten eklendi\" uyarısıyla reddediyor.</string>
+    <string name="admin_stale_body">Samsung, önceki bir kurulum nedeniyle OSRA Kids\'i hâlâ cihaz yöneticisi uygulaması olarak görüyor. Bu yüzden yeniden etkinleştirmenize izin vermiyor.</string>
+    <string name="admin_stale_recovery">\"Cihaz yöneticisi ayarlarını aç\" düğmesine dokunun. OSRA Kids listedeyse kapatın, geri dönün ve \"Etkinleştirmeyi tekrar dene\" düğmesine dokunun.\n\nListede yoksa bu telefonu yeniden başlatın. Ardından OSRA Kids\'i yeniden açın, kuruluma devam edin ve \"Cihaz yöneticisine izin ver\" düğmesine dokunun.</string>
     <string name="admin_stale_action">Cihaz yöneticisi ayarlarını aç</string>
 
     <!-- TamperGuardActivity -->
@@ -317,8 +315,8 @@
     <string name="qr_camera_ready">Kamera hazır. Telefonu ebeveynin ekranındaki QR koda doğrultun.</string>
 
     <!-- LocationStatusPolicy -->
-    <string name="location_status_missing_permission">⚠️ Canlı GPS takibi ve güvenli bölge uyarıları için konum izni gerekir.</string>
-    <string name="location_status_missing_background">⚠️ Konum: \"Her zaman izin ver\" gerekir — bu olmadan uygulama kapalıyken konum bulma ve güvenli bölge uyarıları bu telefona ulaşamaz.</string>
+    <string name="location_status_missing_permission">⚠️ Konuma izin verilmedi. Bir ebeveynin bu telefonu bulabilmesi ve yer uyarıları alabilmesi için izin verin.</string>
+    <string name="location_status_missing_background">⚠️ Konum \"Her zaman izin ver\" olarak ayarlanmadı. Ayarlanana kadar uygulama kapalıyken bir ebeveyn bu telefonu bulamaz ve yer uyarıları alamaz.</string>
     <string name="location_status_service_stopped">⚠️ Konum hizmeti çalışmıyor.</string>
     <string name="location_status_active">✓ Konum açık</string>
     <string name="location_action_grant">Konum izni ver</string>
