@@ -208,6 +208,36 @@ function announce(device: PinUnlockDevice, commands: WrittenCommand[]): void {
   }
 }
 
+/** A command that still waits was sent right after the newest confirmed one, so nothing fits between the two. */
+class NoPlaceYet extends Error {}
+
+/**
+ * When a row of `writeDone` belongs to `since`, but before every command that still waits: a confirmed Lock, Pause,
+ * Unlock or Resume at the same time or later would stop a waiting one of any of the four (`currentScreenRequest`).
+ */
+async function placeFor(tx: Prisma.TransactionClient, deviceId: string, type: string, since: number, after: Date, now: Date): Promise<Date> {
+  const group = SCREEN_COMMANDS.has(type) ? [...SCREEN_COMMANDS] : Object.entries(ENDS).find((pair) => pair.includes(type))!;
+  const waiting = await tx.deviceCommand.findFirst({
+    where: { deviceId, type: { in: group }, status: { in: ["pending", "delivered"] }, createdAt: { gt: after }, expiresAt: { gt: now } },
+    orderBy: { createdAt: "asc" },
+    select: { createdAt: true },
+  });
+  const at = Math.min(Math.max(since, after.getTime() + 1), waiting ? waiting.createdAt.getTime() - 1 : Infinity);
+  if (at <= after.getTime()) throw new NoPlaceYet();
+  return new Date(at);
+}
+
+/** False when there is no place yet: nothing was written, and the phone sends the report again at its next contact. */
+async function unlessNoPlace(work: Promise<void>): Promise<boolean> {
+  try {
+    await work;
+    return true;
+  } catch (error) {
+    if (error instanceof NoPlaceYet) return false;
+    throw error;
+  }
+}
+
 function announceOpening(device: PinUnlockDevice): void {
   void publishFamilyEvent(device.child.familyId, {
     type: "pin_opening_changed", payload: { deviceId: device.id, childId: device.childId },
@@ -224,10 +254,18 @@ function announceOpening(device: PinUnlockDevice): void {
  * `waitedMs` as in `recordPinUnlock`; the time is never before the opening. `screen` and `internet`: which of the two came
  * back. Without them (a build before they existed) `locked` counts for everything that the PIN had ended.
  */
-export async function recordPinRelock(
+export function recordPinRelock(
   device: PinUnlockDevice,
   report: { id: string; waitedMs?: number; locked: boolean; screen?: boolean; internet?: boolean },
   now: Date = new Date(),
+): Promise<boolean> {
+  return unlessNoPlace(pinRelock(device, report, now));
+}
+
+async function pinRelock(
+  device: PinUnlockDevice,
+  report: Parameters<typeof recordPinRelock>[1],
+  now: Date,
 ): Promise<void> {
   const reportedAt = report.waitedMs === undefined
     ? Math.min(device.lastSeen.getTime(), now.getTime())
@@ -258,12 +296,7 @@ export async function recordPinRelock(
       // The parent's own later word was confirmed, such as "internet on".
       if (latest && latest.createdAt > opening.openedAt) continue;
       // One that still waits stays the newest: once the phone confirms it, the Parent app must read it as the state.
-      const waiting = await tx.deviceCommand.findFirst({
-        where: { ...pair, status: { in: ["pending", "delivered"] }, createdAt: { gt: opening.openedAt }, expiresAt: { gt: now } },
-        orderBy: { createdAt: "asc" },
-        select: { createdAt: true },
-      });
-      const at = new Date(Math.min(lockedAgainAt.getTime(), waiting ? waiting.createdAt.getTime() - 1 : Infinity));
+      const at = await placeFor(tx, device.id, type, lockedAgainAt.getTime(), opening.openedAt, now);
       commands.push(await writeDone(tx, device.id, type, at, now, "pin_time_over"));
     }
     return commands;
@@ -283,10 +316,18 @@ export async function recordPinRelock(
  * It counts also after a parent's command has closed the opening, but never against a later word of a parent that the
  * phone confirmed, and only for what this PIN had ended. A repeat finds the state it would write and writes nothing.
  */
-export async function recordPinState(
+export function recordPinState(
   device: PinUnlockDevice,
   report: { id: string; waitedMs?: number; screen?: boolean; internet?: boolean },
   now: Date = new Date(),
+): Promise<boolean> {
+  return unlessNoPlace(pinState(device, report, now));
+}
+
+async function pinState(
+  device: PinUnlockDevice,
+  report: Parameters<typeof recordPinState>[1],
+  now: Date,
 ): Promise<void> {
   const reportedAt = report.waitedMs === undefined
     ? Math.min(device.lastSeen.getTime(), now.getTime())
@@ -310,7 +351,7 @@ export async function recordPinState(
       const confirmed = await tx.deviceCommand.findMany({
         where: {
           deviceId: device.id, type: { in: isInternet ? [type, ending] : [...SCREEN_COMMANDS] },
-          status: "acked", ackedAt: { gt: new Date(since) },
+          status: "acked", ackedAt: { gte: new Date(since) },
         },
         select: { result: true },
       });
@@ -322,14 +363,8 @@ export async function recordPinState(
       });
       const wanted = isOn ? type : ending;
       if (!latest || latest.type === wanted) continue;
-      // One that still waits stays the newest, as in `recordPinRelock`.
-      const waiting = await tx.deviceCommand.findFirst({
-        where: { ...pair, status: { in: ["pending", "delivered"] }, createdAt: { gt: latest.createdAt }, expiresAt: { gt: now } },
-        orderBy: { createdAt: "asc" },
-        select: { createdAt: true },
-      });
-      const at = Math.max(Math.min(since, waiting ? waiting.createdAt.getTime() - 1 : Infinity), latest.createdAt.getTime() + 1);
-      commands.push(await writeDone(tx, device.id, wanted, new Date(at), now, isOn ? "pin_time_over" : "pin_return_ended"));
+      const at = await placeFor(tx, device.id, wanted, since, latest.createdAt, now);
+      commands.push(await writeDone(tx, device.id, wanted, at, now, isOn ? "pin_time_over" : "pin_return_ended"));
     }
     // "Locked again at" would outlive the Lock.
     const isOver = report.screen === false && opening.lockedAgainAt !== null && opening.closedAt === null;

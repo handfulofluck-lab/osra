@@ -17,8 +17,8 @@ vi.mock("ioredis", async () => {
 vi.mock("../src/lib/pinUnlock.js", async (original) => ({
   ...(await original<typeof import("../src/lib/pinUnlock.js")>()),
   recordPinUnlock: vi.fn(async () => ({ deduplicated: false })),
-  recordPinRelock: vi.fn(async () => undefined),
-  recordPinState: vi.fn(async () => undefined),
+  recordPinRelock: vi.fn(async () => true),
+  recordPinState: vi.fn(async () => true),
 }));
 
 const DEVICE = { id: "dev-1", childId: "child-1", child: { familyId: "fam-1", displayName: "Alex" } };
@@ -99,6 +99,14 @@ describe("POST /v1/devices/:id/pin-unlock", () => {
     expect(await state({ id: ID, screen: false }, (app) => authHeader(app))).toBe(403);
     expect(await state({ id: ID, screen: false }, (app) => deviceHeader(app, { deviceId: "dev-2", childId: "child-1", familyId: "fam-1" }))).toBe(403);
     expect(recordPinState).not.toHaveBeenCalled();
+  });
+
+  /** Mutant: answer 204 -> the phone drops the report, and the parent keeps reading the old state. */
+  it("a report without a place yet is kept by the phone", async () => {
+    vi.mocked(recordPinRelock).mockResolvedValueOnce(false);
+    expect(await post({ id: ID, locked: true }, undefined, "pin-relock")).toBe(429);
+    vi.mocked(recordPinState).mockResolvedValueOnce(false);
+    expect(await post({ id: ID, screen: false }, undefined, "pin-state")).toBe(429);
   });
 
   it("nobody writes this alert through the alerts route", async () => {

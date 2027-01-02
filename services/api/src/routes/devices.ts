@@ -846,27 +846,28 @@ export async function deviceRoutes(app: FastifyInstance) {
 
   /**
    * #2248: the time chosen with the PIN is over (`recordPinRelock`). `id` is that of the `pin-unlock` report, which the
-   * phone sends first. 204 also for a repeat and for an opening that no longer counts.
+   * phone sends first. 204 also for a repeat and for an opening that no longer counts. 429: a parent's command that still
+   * waits leaves no place for it yet, and the phone keeps the report.
    */
   app.post("/:id/pin-relock", { preHandler: [requireFamily({ model: "device" }), requireDeviceRole, requireOwnDevice()] }, async (req, reply) => {
     const parsed = PinRelockSchema.safeParse(req.body);
     if (!parsed.success) return reply.code(400).send({ error: parsed.error.flatten() });
     const device = (req as unknown as { device: PinUnlockDevice }).device;
     if (!(await assertProcessingAllowed(device.childId, reply))) return;
-    await recordPinRelock(device, parsed.data);
+    if (!(await recordPinRelock(device, parsed.data))) return reply.code(429).send({ error: "command_waiting" });
     return reply.code(204).send();
   });
 
   /**
    * #2248: what came back after the PIN's time has changed once more (`recordPinState`). `id` as above; 204 also for a
-   * repeat and for an opening that is no longer the newest.
+   * repeat and for an opening that is no longer the newest, 429 as above.
    */
   app.post("/:id/pin-state", { preHandler: [requireFamily({ model: "device" }), requireDeviceRole, requireOwnDevice()] }, async (req, reply) => {
     const parsed = PinStateSchema.safeParse(req.body);
     if (!parsed.success) return reply.code(400).send({ error: parsed.error.flatten() });
     const device = (req as unknown as { device: PinUnlockDevice }).device;
     if (!(await assertProcessingAllowed(device.childId, reply))) return;
-    await recordPinState(device, parsed.data);
+    if (!(await recordPinState(device, parsed.data))) return reply.code(429).send({ error: "command_waiting" });
     return reply.code(204).send();
   });
 
