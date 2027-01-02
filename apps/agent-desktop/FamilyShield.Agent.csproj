@@ -1,7 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <OutputType>Library</OutputType>
-    <TargetFramework>net8.0-windows</TargetFramework>
+    <TargetFramework>net10.0-windows</TargetFramework>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <UseWindowsForms>true</UseWindowsForms>
@@ -9,9 +9,6 @@
     <AssemblyName>OSRA.Agent</AssemblyName>
     <Product>OSRA Kids</Product>
     <AssemblyTitle>OSRA Kids</AssemblyTitle>
-    <Version>0.1.0</Version>
-    <AssemblyVersion>0.1.0.1</AssemblyVersion>
-    <FileVersion>0.1.0.1</FileVersion>
   </PropertyGroup>
   <ItemGroup>
     <Using Include="Microsoft.Extensions.Configuration" />
@@ -20,9 +17,9 @@
     <Using Include="Microsoft.Extensions.Logging" />
   </ItemGroup>
   <ItemGroup>
-    <PackageReference Include="Microsoft.Extensions.Hosting" Version="8.0.0" />
-    <PackageReference Include="Microsoft.Extensions.Http" Version="8.0.0" />
-    <PackageReference Include="Microsoft.Data.Sqlite" Version="8.0.6" />
+    <PackageReference Include="Microsoft.Extensions.Hosting" Version="10.0.16" />
+    <PackageReference Include="Microsoft.Extensions.Http" Version="10.0.16" />
+    <PackageReference Include="Microsoft.Data.Sqlite" Version="10.0.16" />
     <PackageReference Include="System.Reactive" Version="6.0.1" />
   </ItemGroup>
   <ItemGroup>
@@ -33,11 +30,16 @@
     <Compile Remove="src/**/*.cs" />
     <EmbeddedResource Remove="src/**/*" />
     <None Remove="src/**/*" />
+    <!-- The removal's own steps are a program for .NET Framework. -->
+    <Compile Remove="installer/**/*.cs" />
+    <EmbeddedResource Remove="installer/**/*" />
+    <None Remove="installer/**/*" />
   </ItemGroup>
   <ItemGroup>
     <!-- Command dispatch mapping (Feature #11) is tested from the xunit project. -->
     <InternalsVisibleTo Include="FamilyShield.Agent.Tests" />
     <InternalsVisibleTo Include="OSRA" />
+    <InternalsVisibleTo Include="OSRA.Service" />
     <InternalsVisibleTo Include="WebFilterProbe" />
   </ItemGroup>
 </Project>

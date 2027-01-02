@@ -1,6 +1,7 @@
 import type { PrismaClient } from "@prisma/client";
 import { prisma } from "../db.js";
 import { getRedis } from "../redis.js";
+import { BATTERY_SETTING_OPENED } from "../lib/batterySettingOpened.js";
 import { storeAlertOnce, type KeyedRaiseAlertInput } from "../lib/alerts.js";
 import { runDeviceSetupCheck } from "../lib/deviceSetupTransitions.js";
 import { getDeviceWakeSender, getPushProviders } from "../lib/push/notify.js";
@@ -8,6 +9,8 @@ import { lockDeviceWithOwner } from "../lib/deviceOwnerLock.js";
 import { storeAppUninstalledAlert } from "../lib/uninstallAlert.js";
 import { deviceDisplayName } from "../lib/deviceDisplayName.js";
 import { protectionRunningSince } from "../lib/consent.js";
+import { recentRestore } from "../lib/restoreRecord.js";
+import { serviceOf } from "../lib/servicePause.js";
 
 /**
  * Device-silence watch (found by the plan-1.9 bypass probe: `pm clear` wipes the agent's pairing with
@@ -181,13 +184,37 @@ export const UNINSTALL_PROBE_PRECURSOR_LOOKBACK_MS = 30 * 60_000;
 /** Dedicated probe cadence: the generic silence check ticks every 5 minutes, which alone caps the alert. */
 const PROBE_TICK_MS = 60_000;
 const ADMIN_REMOVAL_LOOKBACK_MS = 24 * 60 * 60_000;
-const UNINSTALL_PRECURSOR_TYPES = new Set(["device_admin_removed", "protection_removed_for_uninstall"]);
+const UNINSTALL_PRECURSOR_TYPES = new Set([
+  "device_admin_removed",
+  "protection_removed_for_uninstall",
+  // ADR-0098: Device admin is off for about a minute, so OSRA could be removed then. Only until it is on again.
+  BATTERY_SETTING_OPENED,
+]);
 
 export function uninstallProbeAfterMinutes(env: NodeJS.ProcessEnv = process.env): number {
   const raw = env.DEVICE_UNINSTALL_PROBE_MINUTES;
   const parsed = raw === undefined ? UNINSTALL_PROBE_DEFAULT_MINUTES : Number.parseInt(raw, 10);
   if (!Number.isFinite(parsed)) return UNINSTALL_PROBE_DEFAULT_MINUTES;
   return Math.max(parsed, UNINSTALL_PROBE_MIN_MINUTES);
+}
+
+/**
+ * An iPhone is asked at most once an hour while it answers. Apple advises two or three silent pushes an hour and holds
+ * them back when an app gets more. Each answer renews `lastSeen` and starts the steps again, so the five minutes above
+ * meant about ten pushes an hour to a healthy iPhone, and a Lock or Pause can wait behind them.
+ */
+export const APPLE_UNINSTALL_PROBE_ENV = "DEVICE_UNINSTALL_PROBE_MINUTES_APPLE";
+export const APPLE_UNINSTALL_PROBE_DEFAULT_MINUTES = 60;
+export const APPLE_UNINSTALL_PROBE_MIN_MINUTES = 15;
+
+/** Minutes of quiet before the first question to a device of this platform. Only iPhones differ from [otherMinutes]. */
+export function uninstallProbeMinutesFor(platform: string | null | undefined, otherMinutes: number, env: NodeJS.ProcessEnv = process.env): number {
+  if (platform !== "ios") return otherMinutes;
+  const raw = env[APPLE_UNINSTALL_PROBE_ENV];
+  const parsed = raw === undefined || raw.trim() === "" ? APPLE_UNINSTALL_PROBE_DEFAULT_MINUTES : Number(raw);
+  if (!Number.isInteger(parsed)) return APPLE_UNINSTALL_PROBE_DEFAULT_MINUTES;
+  // Longer than an hour is not a setting: the parent would learn of a removal later than agreed.
+  return Math.min(Math.max(parsed, APPLE_UNINSTALL_PROBE_MIN_MINUTES), APPLE_UNINSTALL_PROBE_DEFAULT_MINUTES);
 }
 
 /** How far back a quiet device is still probed for an uninstall (the ladder's last step is 24 h). */
@@ -213,7 +240,8 @@ export function uninstallProbeStep(quietMs: number, firstMinutes: number): numbe
 /**
  * #1305 Item 23: proactively probe quiet devices with a silent wake (`{ w: "1" }`) after
  * `UNINSTALL_PROBE_DEFAULT_MINUTES` (5 min), so an uninstalled child app surfaces FCM/APNs
- * `UNREGISTERED` within minutes instead of waiting 30 minutes for a generic silence guess.
+ * `UNREGISTERED` within minutes instead of waiting 30 minutes for a generic silence guess. An iPhone
+ * is asked after an hour ([uninstallProbeMinutesFor]).
  * A still-installed phone wakes quietly and refreshes `lastSeen` with no alert.
  */
 export async function runDeviceUninstallProbe(
@@ -239,7 +267,7 @@ export async function runDeviceUninstallProbe(
   // quiet device that still has a token is probed once per step of a widening ladder, online or offline.
   const candidates = await prisma.device.findMany({
     where: { status: { in: ["online", "offline"] }, pushToken: { not: null }, lastSeen: { lt: probeCutoff, gte: lookback } },
-    select: { id: true, lastSeen: true, pushToken: true },
+    select: { id: true, lastSeen: true, pushToken: true, platform: true },
   });
   const probed: string[] = [];
   const wake = getDeviceWakeSender();
@@ -247,8 +275,8 @@ export async function runDeviceUninstallProbe(
   const tickCandidates = candidates.filter((d) => d.pushToken);
   const fastPath = await precursorDeviceIds(tickCandidates.map((d) => d.id), now);
   for (const d of tickCandidates) {
-    // A phone that just lost device admin is probed after one minute of quiet instead of five.
-    const firstMinutes = fastPath.has(d.id) ? UNINSTALL_PROBE_PRECURSOR_MINUTES : probeMinutes;
+    // A phone that just lost device admin is probed after one minute of quiet.
+    const firstMinutes = fastPath.has(d.id) ? UNINSTALL_PROBE_PRECURSOR_MINUTES : uninstallProbeMinutesFor(d.platform, probeMinutes, env);
     const step = uninstallProbeStep(now.getTime() - d.lastSeen.getTime(), firstMinutes);
     if (step < 0) continue;
     const claim = await getRedis()
@@ -268,7 +296,8 @@ export async function runDeviceUninstallProbe(
  */
 export function isUninstallPrecursor(metadata: unknown): boolean {
   if (typeof metadata !== "object" || metadata === null || Array.isArray(metadata)) return false;
-  const type = (metadata as Record<string, unknown>).type;
+  const { type, adminOnAgainAt } = metadata as Record<string, unknown>;
+  if (type === BATTERY_SETTING_OPENED && adminOnAgainAt) return false;
   return typeof type === "string" && UNINSTALL_PRECURSOR_TYPES.has(type);
 }
 
@@ -326,11 +355,19 @@ async function hadRecentAdminRemoval(deviceId: string, now: Date): Promise<boole
       orderBy: { createdAt: "desc" },
       select: { id: true, metadata: true },
     });
-    if (!recent || typeof recent.metadata !== "object" || recent.metadata === null || Array.isArray(recent.metadata)) {
-      return false;
-    }
-    const type = (recent.metadata as Record<string, unknown>).type;
-    return typeof type === "string" && UNINSTALL_PRECURSOR_TYPES.has(type);
+    if (isUninstallPrecursor(recent?.metadata)) return true;
+    // The battery steps stopped halfway stay a sign until Device admin is on again, also under a newer alert: after
+    // ten minutes "A permission is missing" follows them.
+    const batterySteps = await prisma.alert.findMany({
+      where: {
+        deviceId,
+        category: "tamper",
+        createdAt: { gte: since },
+        metadata: { path: ["type"], equals: BATTERY_SETTING_OPENED },
+      },
+      select: { metadata: true },
+    });
+    return (batterySteps ?? []).some((row) => isUninstallPrecursor(row.metadata));
   } catch {
     return false;
   }
@@ -360,7 +397,7 @@ function deviceSilentAlert(d: SilentDevice, elapsedMinutes: number, windowMinute
     // The sentence names the time the phone has ACTUALLY been quiet, not the window that fired: a parent
     // reading "360 minutes" about a phone unseen for seven hours is being told something untrue in the one
     // number they will act on. The window goes in the metadata, where the test and the audit read it.
-    body: `${deviceDisplayName(d, d.model)} has not reported for ${elapsedMinutes} minutes. The agent may have been removed, its data wiped, or the phone switched off.`,
+    body: `${deviceDisplayName(d, d.model)} has not reported for ${elapsedMinutes} minutes. The agent may have been removed, its data wiped, or the device switched off.`,
     bodyKey: "alertBodyDeviceSilent",
     params: { model: deviceDisplayName(d, d.model), minutes: elapsedMinutes },
     metadata: {
@@ -396,12 +433,23 @@ export async function runDeviceSilenceCheck(now: Date = new Date(), env: NodeJS.
   // off is the server's own record; nothing a phone sends can silence this watch. The uninstall probe above is
   // separate and still reports a removed app.
   const runningSince = await protectionRunningSince(devices.map((d) => d.childId), now);
+  // After a restore every phone's last report is old. The time counts from the opening of the server.
+  const openedAt = devices.length > 0 ? (await recentRestore(now))?.openedAt : undefined;
   for (const d of devices) {
     const windowMinutes = silentMinutesForPlatform(d.platform, minutes, env);
     const since = runningSince.get(d.childId);
     if (!since) continue;
-    const quietSince = since > d.lastSeen ? since : d.lastSeen;
+    let quietSince = new Date(Math.max(since.getTime(), d.lastSeen.getTime(), openedAt?.getTime() ?? 0));
     if (!isSilent(d.status, quietSince, now, windowMinutes)) continue;
+    // #2024: the same during a pause of the plan, or a silence that began in it would never be told. Only the sign of
+    // an uninstall counts then. A pause that can't be read changes nothing here.
+    const service = await serviceOf({ familyId: d.child.familyId }).catch(() => null);
+    const paused = service?.state === "paused";
+    if (service?.lastPausedAt && !paused) {
+      quietSince = new Date(Math.max(quietSince.getTime(), service.since.getTime()));
+      if (!isSilent(d.status, quietSince, now, windowMinutes)) continue;
+    }
+    if (paused && !(await hadRecentAdminRemoval(d.id, now))) continue;
     // One alert per silence episode: the claim lives until the device is seen again (TTL as a backstop).
     const claimKey = `jobs:device-silent:${d.id}:${d.lastSeen.toISOString()}`;
     const claim = await getRedis()

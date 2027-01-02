@@ -25,15 +25,23 @@ public enum SyncStatus {
             if let language { return arg.map { L10n.tr(key, language: language, $0) } ?? L10n.tr(key, language: language) }
             return arg.map { L10n.tr(key, $0) } ?? L10n.tr(key)
         }
+        func ago(_ at: Date) -> String {
+            let relative = RelativeDateTimeFormatter()
+            relative.locale = locale
+            relative.unitsStyle = .full
+            return westernDigits(relative.localizedString(for: min(at, now), relativeTo: now))
+        }
         switch state {
         case .never:
             return tr("status_never_synced")
         case .fresh(let at):
-            let relative = RelativeDateTimeFormatter()
-            relative.locale = locale
-            relative.unitsStyle = .full
-            return tr("status_last_synced", relative.localizedString(for: min(at, now), relativeTo: now))
+            return tr("status_last_synced", ago(at))
         case .stale(let at):
+            // Arabic bends the noun after "since", which a bare duration does not ("منذ ساعتان" is wrong), so its
+            // sentence takes the relative time (Arabic Bureau, 24 Dec 2026).
+            if (language ?? Bundle.module.preferredLocalizations.first ?? "").hasPrefix("ar") {
+                return tr("status_sync_stale", ago(at))
+            }
             let duration = DateComponentsFormatter()
             var calendar = Calendar(identifier: .gregorian)
             calendar.locale = locale
@@ -42,8 +50,15 @@ public enum SyncStatus {
             duration.maximumUnitCount = 1
             duration.allowedUnits = [.day, .hour, .minute]
             let spoken = duration.string(from: max(0, now.timeIntervalSince(at))) ?? ""
-            return tr("status_sync_stale", spoken)
+            return tr("status_sync_stale", westernDigits(spoken))
         }
+    }
+
+    /// OSRA writes 0-9 in every language; a phone set to Egypt or Saudi Arabia would write "٤٥".
+    static func westernDigits(_ text: String) -> String {
+        text.map { character in
+            character.isNumber ? character.wholeNumberValue.map(String.init) ?? String(character) : String(character)
+        }.joined()
     }
 
     /// Whether a manual sync reached the server: a stored ruleset, or the server's own "consent withdrawn".

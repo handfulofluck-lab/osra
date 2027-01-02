@@ -16,31 +16,34 @@ import org.junit.Test
 class LocationServiceCadenceWiringTest {
 
     private val source = sourceFile("app/src/main/java/com/familyshield/agent/services/LocationService.kt").readText()
+    private val hostSource = sourceFile("app/src/main/java/com/familyshield/agent/services/ForegroundCommandHost.kt").readText()
+    private val engineSource = sourceFile("app/src/main/java/com/familyshield/agent/services/ForegroundPollEngine.kt").readText()
+    private val pollerSource = sourceFile("app/src/main/java/com/familyshield/agent/commands/CommandPoller.kt").readText()
 
     /** The text of one member, from its declaration to the next member at the same indent. */
-    private fun body(declaration: String): String {
-        val start = source.indexOf(declaration)
-        assertTrue("LocationService no longer declares `$declaration`", start >= 0)
-        val next = Regex("\n    (?:/\\*\\*|private |internal |override |suspend |fun |companion )").find(source, start + declaration.length)
-        return source.substring(start, next?.range?.first ?: source.length)
+    private fun body(declaration: String, text: String = source): String {
+        val start = text.indexOf(declaration)
+        assertTrue("source no longer declares `$declaration`", start >= 0)
+        val next = Regex("\n    (?:/\\*\\*|private |internal |override |suspend |fun |companion )").find(text, start + declaration.length)
+        return text.substring(start, next?.range?.first ?: text.length)
     }
 
     private val onStart get() = body("override fun onStartCommand(")
 
     /**
-     * #383 mutant: drop the token step from the service's poll and a token the server cleared is never
-     * sent again while the service runs — the worker skips its poll then (IdleCadence.workerShouldPoll),
+     * #383 mutant: drop the token step from the shared poll and a token the server cleared is never
+     * sent again while a foreground host runs — the worker skips its poll then (IdleCadence.workerShouldPoll),
      * and no push can arrive without a token.
      */
     @Test
     fun `the service poll hands X-Push-Token to the token step after a successful answer`() {
-        val poll = body("private suspend fun pollCommandsOnce()")
-        val step = poll.indexOf("commandPoller.syncPushToken(deviceId, response.headers()[PushTokenUploadPolicy.PUSH_TOKEN_HEADER])")
-        assertTrue("the service poll must run the #383 token step", step >= 0)
-        assertTrue(
-            "only after the 2xx check",
-            step > poll.indexOf("if (!response.isSuccessful) throw HttpException(response)"),
-        )
+        val poll = body("private suspend fun pollOnceInternal(", pollerSource)
+        val guard = poll.indexOf("if (!response.isSuccessful) throw retrofit2.HttpException(response)")
+        val step = poll.indexOf("syncPushToken(deviceId, response.headers()[PushTokenUploadPolicy.PUSH_TOKEN_HEADER])")
+        assertTrue("the shared poll must guard non-2xx answers before the token step", guard >= 0)
+        assertTrue("the shared poll must run the #383 token step", step >= 0)
+        assertTrue("only after the 2xx check", step > guard)
+        assertTrue(hostSource.contains("commandPoller.pollOnceWithCadence("))
     }
 
     /**
@@ -49,14 +52,15 @@ class LocationServiceCadenceWiringTest {
      */
     @Test
     fun `the command loop ticks and asks IdleCadence whether a poll is due`() {
-        val loop = onStart
-        assertTrue("the loop waits one IdleCadence tick per turn", loop.contains("delay(IdleCadence.pollTickMs("))
+        val loop = body("private fun launchLoops(", engineSource)
+        assertTrue("the loop waits one IdleCadence tick per turn", loop.contains("pollDelayFn(IdleCadence.pollTickMs("))
         assertTrue(
             "the loop polls only when IdleCadence.pollDue says so, with the server's interval and the screen state",
             loop.contains("IdleCadence.pollDue(lastPollAtMs, now, serverPollMs, isInteractive(), restricted, revocationPending)"),
         )
-        assertTrue("the clock is monotonic, so a clock change cannot stall the poll", loop.contains("SystemClock.elapsedRealtime()"))
+        assertTrue("the clock is monotonic, so a clock change cannot stall the poll", hostSource.contains("SystemClock.elapsedRealtime()"))
         assertFalse("the fixed 60 s poll constant is gone", source.contains("COMMAND_POLL_INTERVAL_MS"))
+        assertFalse("the fixed 60 s poll constant is gone from host", hostSource.contains("COMMAND_POLL_INTERVAL_MS"))
     }
 
     /**
@@ -67,10 +71,10 @@ class LocationServiceCadenceWiringTest {
      */
     @Test
     fun `the poll reads the lock state, so a lock or a pause is polled every 10 s`() {
-        val loop = onStart
+        val loop = body("private fun launchLoops(", engineSource)
         assertTrue(
-            "the loop asks LockState, which is the state lock, pause and pause_internet all set",
-            loop.contains("val restricted = LockState.isActive(this@LocationService)"),
+            "the host asks LockState, which is the state lock, pause and pause_internet all set",
+            hostSource.contains("isRestricted = { LockState.isActive(context) }"),
         )
         assertTrue(
             "the state reaches the due rule",
@@ -78,9 +82,9 @@ class LocationServiceCadenceWiringTest {
         )
         assertTrue(
             "and the tick is taken after the poll, so a lock set by the poll shortens the wait",
-            loop.contains("delay(IdleCadence.pollTickMs(LockState.isActive(this@LocationService)))"),
+            loop.contains("pollDelayFn(IdleCadence.pollTickMs(isRestricted()))"),
         )
-        assertTrue("the import is there", source.contains("import com.familyshield.agent.enforcement.LockState"))
+        assertTrue("the import is there", hostSource.contains("import com.familyshield.agent.enforcement.LockState"))
     }
 
     /**
@@ -90,13 +94,19 @@ class LocationServiceCadenceWiringTest {
      */
     @Test
     fun `the poll reads X-Poll-After and keeps the 428 consent path`() {
-        val poll = body("private suspend fun pollCommandsOnce()")
-        assertTrue(poll.contains("commandPoller.fetchCommands(deviceId)"))
+        val poll = body("private suspend fun pollOnceInternal(", pollerSource)
+        val fetch = body("private suspend fun fetchCommandsForScope(", pollerSource)
+        val hostPoll = body("private suspend fun pollCommandsOnce(", hostSource)
+        val step = body("internal suspend fun runSinglePollStep(", engineSource)
+        assertTrue(poll.contains("fetchCommandsForScope(scope)"))
+        assertTrue(fetch.contains("api.getCommandsWithCadence(scope.deviceId)"))
         assertFalse("the header-less call must not come back here", poll.contains("api.getCommands("))
-        assertTrue("a non-2xx answer must still throw", poll.contains("if (!response.isSuccessful) throw HttpException(response)"))
-        assertTrue(poll.contains("serverPollMs = IdleCadence.pollAfterMs(response.headers()[IdleCadence.POLL_AFTER_HEADER])"))
-        assertTrue("a failed poll falls back to 60 s", poll.contains("serverPollMs = IdleCadence.DEFAULT_POLL_MS"))
-        assertTrue("the 428 still reaches ConsentState", poll.contains("consentState.onPollFailure(e)"))
+        assertFalse("the header-less call must not come back in fetchCommandsForScope", fetch.contains("api.getCommands("))
+        assertTrue("a non-2xx answer must still throw", poll.contains("if (!response.isSuccessful) throw retrofit2.HttpException(response)"))
+        assertTrue(poll.contains("IdleCadence.pollAfterMs("))
+        assertTrue(poll.contains("IdleCadence.POLL_AFTER_HEADER"))
+        assertTrue("a failed poll falls back to 60 s", step.contains("serverPollMs = IdleCadence.DEFAULT_POLL_MS"))
+        assertTrue("the 428 still reaches ConsentState", hostPoll.contains("consentState.onPollFailure(e)"))
     }
 
     /** Mutant: post live activity on every tick again and a screen-off phone sends one a minute (12 of 23 in phase A). */
@@ -125,20 +135,18 @@ class LocationServiceCadenceWiringTest {
      */
     @Test
     fun `nothing the minute loop sends on its own holds up the protection check`() {
-        val loop = onStart.substringAfter("delay(FLUSH_INTERVAL_MS)").substringBefore("if (!commandLoopStarted)")
-        val before = loop.substringBefore("runCatching { tamperChecksOnce() }").lines().map { it.trim() }
-            .filter { it.isNotEmpty() && !it.startsWith("//") }
-        assertEquals(
-            listOf(
-                "val interactive = isInteractive()",
-                "runCatching { updates.check() }",
-                "runCatching { askForFreshFixIfStale() }",
-                "uploadWhileAwake()",
-            ),
-            before,
-        )
-        assertTrue(loop.contains("serviceScope.launch { runCatching { usage.postLiveActivity(screenOn = interactive) } }"))
+        val locLoop = onStart.substringAfter("delay(FLUSH_INTERVAL_MS)").substringBefore("foregroundHost.registerLocationHost(")
+        assertTrue(locLoop.contains("val interactive = isInteractive()"))
+        assertTrue(locLoop.contains("runCatching { updates.check() }"))
+        assertTrue(locLoop.contains("runCatching { askForFreshFixIfStale() }"))
+        assertTrue(locLoop.contains("uploadWhileAwake()"))
+        assertTrue(locLoop.contains("serviceScope.launch { runCatching { usage.postLiveActivity(screenOn = interactive) } }"))
         assertTrue(source.contains("private fun askForFreshFixIfStale()") && source.contains("private fun uploadWhileAwake()"))
+        // Protection checks now run on their own dedicated IO loop in ForegroundPollEngine, never waiting for
+        // location fixes, position uploads, or live-activity posts.
+        val engineLoop = body("private fun launchLoops(", engineSource)
+        assertTrue(engineLoop.contains("tamperDelayFn(tamperIntervalMs)"))
+        assertTrue(engineLoop.contains("runSerializedTamperChecks()"))
     }
 
     /**
@@ -150,10 +158,10 @@ class LocationServiceCadenceWiringTest {
     fun `an upload is also decided when a position arrives and when a contact ends`() {
         assertTrue(source.contains("updates.check()\n            uploadWhileAwake()\n"))
         assertTrue(body("private fun askForFreshFixIfStale()").contains("onLocation(askedIn, fix)\n                uploadWhileAwake()\n"))
-        val poll = body("private suspend fun pollCommandsOnce()")
-        val upload = poll.indexOf("uploadWhileAwake()")
-        assertTrue(upload > poll.indexOf("CommandBatchRunner.dispatchAll("))
-        assertTrue("only when the server answered", upload in 0 until poll.indexOf("catch (e: CancellationException)"))
+        assertTrue(onStart.contains("foregroundHost.registerLocationHost(onAfterPollSuccess = { uploadWhileAwake() })"))
+        val engineStep = body("internal suspend fun runSinglePollStep(", engineSource)
+        val answeredBranch = engineStep.substringAfter("is PollResult.Answered ->").substringBefore("PollResult.Handled ->")
+        assertTrue("upload hook runs after a 2xx foreground poll answer", answeredBranch.contains("onAfterPollSuccess()"))
         // Awake before the callback returns, and let go also when the service ends before the coroutine starts.
         assertTrue(
             body("private fun uploadWhileAwake()").contains(
@@ -210,8 +218,10 @@ class LocationServiceCadenceWiringTest {
         }
         // With the return: no period, no request (Codex, #2166 review).
         val note = "val askedIn = positions.periodForRequest() ?: return\n"
-        before(body("private suspend fun locateNowOnce("), note, "fused.getCurrentLocation(")
+        before(body("private suspend fun locateNowOnce("), note, "LocationFixFetcher.fetchLocation(fused)")
         before(body("private fun askForFreshFixIfStale()"), note, "freshBalancedFix()")
+        val fetcher = sourceFile("app/src/main/java/com/familyshield/agent/services/LocationFixFetcher.kt").readText()
+        before(fetcher, "val askedIn = positions.periodForRequest()", "fetchLocation(fused)")
         val worker = sourceFile("app/src/main/java/com/familyshield/agent/services/LocationFallbackWorker.kt").readText()
         before(worker, "val askedIn = deps.positionUploads().periodForRequest()", "{ currentLocation() }")
     }
@@ -249,7 +259,7 @@ class LocationServiceCadenceWiringTest {
     @Test
     fun `locate_now counts a fix the server already has as uploaded`() {
         val locate = body("private suspend fun locateNowOnce(")
-        assertTrue(locate.contains("val uploaded = samePeriod && (flushed || (fresh ?: cached)?.let(::isOnServer) == true)"))
+        assertTrue(locate.contains("val uploaded = samePeriod && (flushed || fetched.location?.let(::isOnServer) == true)"))
         // Mutant: skip this, and a command of the earlier pairing gets its ok from a position of the new one.
         assertTrue(locate.contains("val samePeriod = askedIn == positions.periodForRequest()"))
     }
@@ -265,8 +275,9 @@ class LocationServiceCadenceWiringTest {
     @Test
     fun `the service poll passes a pending revocation into the due rule`() {
         // Mutant: leave the due rule at 600 s and UnlinkPolicy expires the first answer instead of confirming it.
-        val loop = onStart
-        assertTrue(loop.contains("val revocationPending = commandPoller.revocationPending()"))
+        val loop = body("private fun launchLoops(", engineSource)
+        assertTrue(hostSource.contains("isRevocationPending = { commandPoller.revocationPending() }"))
+        assertTrue(loop.contains("val revocationPending = isRevocationPending()"))
         assertTrue(loop.contains("IdleCadence.pollDue(lastPollAtMs, now, serverPollMs, isInteractive(), restricted, revocationPending)"))
     }
 

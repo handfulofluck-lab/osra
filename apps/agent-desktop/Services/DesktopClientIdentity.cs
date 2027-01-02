@@ -10,6 +10,9 @@ public static class DesktopClientIdentity
     private const string Flavour = "dev";
     private const int MaxBuild = 999_999_999;
 
+    /// <summary>The running build (the 4th version number), as the header reports it.</summary>
+    public static int Build { get; } = Assembly.GetExecutingAssembly().GetName().Version?.Revision ?? 0;
+
     /// <summary>The header for this assembly, or null when it cannot be named truthfully.</summary>
     public static string? Header { get; } = CreateHeader(
         Assembly.GetExecutingAssembly().GetName().Version,

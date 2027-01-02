@@ -252,6 +252,14 @@ Neither script ever runs `apply` or `destroy` against `base/` except `up.sh`'s b
 the one time base is meant to change. `down.sh` destroys `env/` and nothing else, and refuses to run
 when `env/` has never been applied.
 
+### Restoring the database: raise the plan numbers before the server answers (#2024)
+
+From #2065 on, every real restore of the database has one more step, **before** the server answers again:
+`service-pause-cli.js --after-restore`, first as a dry run with its count, then with `--apply <families>`. Without it, a
+device can miss the next pause of its family's plan. The steps are in
+[`docs/ops/runbook-service-pause.md`](../../docs/ops/runbook-service-pause.md). The restore drill does not need it,
+because no server answers from its copy.
+
 ### Restoring the cache from a snapshot: delete the session-version keys first
 
 `env/elasticache.tf` keeps one daily snapshot (ADR-0032). A snapshot is older than the database, and the
@@ -348,6 +356,14 @@ prove it arrives; staging then gets no notices.
 
 **4. App Store Connect** (account holder). Copy the Parent app's numeric Apple ID. Set the production and sandbox
 server URLs to `https://API_HOST/v1/billing/apple/notifications`, version 2. Switch on Billing Grace Period.
+
+Asking Apple again about a purchase (#815) also needs an **In-App Purchase key** (Users and Access, Integrations,
+In-App Purchase; Account Holder or Admin). Apple names no way to limit it to the sandbox, to one app or to reading, so
+treat it as opening live purchases:
+- **Production:** only the closed exit holds it. `check-production-taskdef.mjs` refuses it on the API.
+- **Staging:** its own key, only until the first real sale. **Revoke that key before then.**
+- **To revoke:** the same page, Revoke Key. Account Holder or Admin. It cannot be undone; make a new key instead.
+- The key file downloads once. Never send it through chat, the repo or a log.
 
 **5. The stack.** Put `play_billing` and `apple_iap` in its tfvars (see `store_billing.tf`), never in the repo, and apply.
 With one missing, that store's routes answer 503 and everything else works.
@@ -616,7 +632,7 @@ assuming a role from the management-account deployer (no key inside the producti
 | Cache | 1 node, plaintext | primary + replica, automatic failover, **TLS** (`rediss://`, which ioredis handles on its own — `services/api/test/redis-url-tls.test.ts`) |
 | HTTPS | `api.staging.osratech.com` | `api.osratech.com`, TLS 1.2/1.3 policy, HTTP → HTTPS 301 |
 | WAF | none | AWS managed IP-reputation, known-bad-inputs and common rules; per-IP rate rule (2,000 / 5 min) in **count** mode for the first two weeks |
-| Alarms | Redis memory, no action | SNS topic `osra-production-alarms` (e-mail to **two different addresses**, `alarm_email` and `alarm_email_secondary`) for ALB 5xx, unhealthy targets, ECS CPU/memory, RDS CPU/storage/connections, Redis memory per node |
+| Alarms | Redis memory and low CPU credits, no action | SNS topic `osra-production-alarms` (e-mail to **two different addresses**, `alarm_email` and `alarm_email_secondary`) for ALB 5xx, unhealthy targets, ECS CPU/memory, RDS CPU/storage/connections, Redis memory and low CPU credits per node |
 | Budget | hand-made `osra-monthly` | `osra-production-monthly`, US$400: forecast 100%, actual 80% and 100%, to both alarm addresses |
 | Logs / secrets | 14 days / 0-day recovery | **exactly 90 days** (the privacy policy promises at most 90) / 7-day recovery |
 | Database TLS | `rds.force_ssl = 1` in `osra-staging-postgres16` | the same, pinned in `osra-production-postgres16` |
@@ -624,7 +640,7 @@ assuming a role from the management-account deployer (no key inside the producti
 | Image repository | immutable tags, scan on push | the same, enforced by the guard, never force-deleted |
 | Seed | demo family | **migrations only** (`prisma migrate deploy`); no demo data and no demo-password secret |
 | GitHub OIDC | publish + Bedrock evaluation roles | publish role only |
-| Audit | none | organisation CloudTrail (all accounts and regions, log file validation, bucket and KMS key in the **management** account, `org-audit/`); GuardDuty with RDS login and S3 data monitoring, severity 7+ mailed; VPC flow logs (S3), WAF logs (query string, authorization, cookie and `x-familyshield-signature` redacted) and the PostgreSQL log (CloudWatch), each kept exactly 90 days; no ALB access logs (they would store the WebSocket ticket from the query string); trail bucket under S3 Object Lock (GOVERNANCE by default, `trail_lock_mode = "COMPLIANCE"` makes it unremovable); GuardDuty also in the management account (home region and us-east-1) |
+| Audit | none | organisation CloudTrail (all accounts and regions, log file validation, bucket and KMS key in the **management** account, `org-audit/`); GuardDuty with RDS login and S3 data monitoring, severity 7+ mailed; VPC flow logs (S3), WAF logs (query string, authorization, cookie and `x-familyshield-signature` redacted; allowed pairing requests left out, because the code is in the address) and the PostgreSQL log (CloudWatch), each kept exactly 90 days; no ALB access logs (they would store the WebSocket ticket from the query string); trail bucket under S3 Object Lock (GOVERNANCE by default, `trail_lock_mode = "COMPLIANCE"` makes it unremovable); GuardDuty also in the management account (home region and us-east-1) |
 | Alarm topic key | — | a customer KMS key that CloudWatch and EventBridge may use (the AWS-managed `aws/sns` key silently blocks alarm delivery) |
 | Secret values in state | JWT, vault key, DB password generated by Terraform | **none** (`secrets_out_of_band`): RDS-managed master password, `production-secrets.sh` for the rest; state bucket encrypted with a customer KMS key, readable only by the deploy role |
 | Database / cache access | master user, plain Redis | API as `osra_api` (rows only), TLS verified against the RDS CA (`sslaccept=strict`), Redis AUTH token |
@@ -680,13 +696,17 @@ without backups.
    Rotating later (`--rotate-all`) signs every user out and orphans data sealed with the old vault key, so on a
    stack with users it is a planned operation.
 7. **Schema phase:** plan again (env, `OSRA_PROD_PHASE=schema`, the default): the first time it creates everything but
-   the service; on an upgrade it registers only the new task definition. Apply it with `OSRA_PROD_APPLY=yes`: after
-   the apply, `up.sh` assumes the production role for its CLI calls, checks the account, takes a manual RDS snapshot
+   the service (the very first time, with no state yet, with `OSRA_PROD_FIRST=yes`); on an upgrade it registers only the
+   two new task definitions, the API's and db-admin's. A state that can't be read stops it. Apply it with `OSRA_PROD_APPLY=yes`: after
+   the apply, `up.sh` assumes the production role for its CLI calls, checks the account, makes a backup
    and runs the **db-admin** task (`env/db_admin.tf`): `prisma migrate deploy` as the master user (password from the
    RDS-managed secret), then it creates `osra_api`, sets its password as a SCRAM-SHA-256 verifier computed in the
    task (the password itself never appears in SQL or a database log) and grants it rows only — no DDL, no
    ownership. The task has its own execution role; the API's role cannot read the master or the osra_api password. The API itself
    connects as `osra_api` with `DATABASE_TLS_VERIFY=required` and Prisma's verifying TLS form.
+   Before the backup, `up.sh` refuses when the two tasks have different images. A migration gives up after 5 seconds on
+   a table that somebody holds: look at `_prisma_migrations` first, mark the entry with `prisma migrate resolve
+   --rolled-back <name>`, and only then run it again.
 8. **Service phase:** `OSRA_PROD_PHASE=service`, plan, read, apply: creates the service or rolls it onto the new task
    definition.
    Plan and apply first compare the **dates** of the stored values with `lib/secret-dates.sh` and refuse when a value is
@@ -832,7 +852,8 @@ logged. A request that is not valid HTTP counts as refused too. The resolver's o
 
 **The one exception to "our own account only".** ECR hands out image layers from a bucket that AWS owns. The S3
 endpoint therefore allows `s3:GetObject` on `prod-eu-central-1-starport-layer-bucket`, next to our own release bucket,
-and nothing else: no write and no list. Without it no task starts.
+and nothing else: no write and no list. Without it no task starts. With `restore_record_enabled` it also allows list, read
+and write on the restore record's bucket, which is our own.
 
 **Adding a call to another provider** means adding a named operation to the sender, with its own
 fixed address and fields. There is no general tunnel.
@@ -863,6 +884,50 @@ and security group, and a `node` command. Post the results on #637:
     when it asks for a sign-in, and `/play/verify` with words in place of a token gets 400.
 11. `aws ec2 describe-route-tables` shows no `0.0.0.0/0` route for the private subnets, and
     `aws ec2 describe-security-group-rules` shows no address range in the API group's outbound rules.
+
+### The restore record (production, `base/restore_record.tf` and `env/restore_record.tf`)
+
+A restored database holds again what families had deleted or withdrawn since the backup. With `restore_record_enabled`
+in base and then in env, the API copies each such act into numbered files in its own bucket, and does not start on a
+database that is older than these files (`services/api/src/lib/restoreRecord.ts`). Only the API's role may read and
+write files, and nobody may overwrite or delete, administrators included. Files go after 21 days. It works with and
+without the closed exit. If the roles have an upper limit (`permissions_boundary_arn`), it must allow this bucket first.
+
+**After a restore.** Each step has its own check, and its result is written down before the next one:
+
+1. Automatic scaling off (both limits 0), then the API at 0 running tasks. Nothing may still talk to the old database.
+2. Choose the new word for `restore_id`, 1 to 64 letters, digits, dots, colons, dashes or underscores. Set it in env and
+   read it back from the task definition **before** `DATABASE_URL` points anywhere else.
+3. Restore the database under a **new** address and never give it the old name: the address is one of the signs by which
+   the API knows a restored database. Write down how long the restore took. It must be more than 10 minutes.
+   Give the restore the old database's subnet group, security group, parameter group, two zones and
+   `--deletion-protection`, and call it `osra-production-postgres-<end>`. Then
+   `aws rds modify-db-instance --manage-master-user-password --apply-immediately`: a restore does not take that over.
+4. Hand the new database to Terraform. The old one stays as it is, and Terraform no longer knows it:
+   1. Keep a copy of the state: `terraform -chdir=infra/terraform/env state pull > <private file>`.
+   2. Set `db_restored_as = "<end>"` in `env/production.tfvars`, then `state rm aws_db_instance.main` and
+      `import -var-file=production.tfvars -var environment=production aws_db_instance.main osra-production-postgres-<end>`.
+   3. Plan with `-target` for `aws_db_instance.main`, `aws_ecs_task_definition.api`, `aws_ecs_task_definition.db_admin`,
+      `aws_iam_role_policy.db_admin_secrets` and `aws_route53_resolver_firewall_domain_list.allowed`. Without the last
+      one no task can look up the new address. No full plan yet: it would start the API. `up.sh` refuses to apply a plan
+      that renames, replaces or deletes the database.
+   4. Write `schema` to `env/production.tfplan.phase` and apply with `up.sh`. It takes a backup of the new database and
+      runs the migrations there.
+   5. `production-secrets.sh --database-url` writes the new address and reads it back. It must name the new database.
+      **Never `--rotate-all` here.**
+   6. Take a fresh copy of this database.
+5. Run `node dist/scripts/restore-replay.js check --lost-at <time>` as a one-off task from the **API's** task definition,
+   in its subnets and security group. The db-admin task has neither Redis nor the role.
+6. A person compares the numbers of each kind and says go.
+7. Right before it, look twice more: the API has 0 running tasks, and the database it was read back for in step 4 is still
+   the new one. Then the same task with `replay --lost-at <time> --acts <number from check> --by <who>`. The script's own text explains
+   when it asks for `--everybody`.
+8. A full plan and apply: scaling is back, alarms and daily backups follow the new database. Set the API to 2 tasks if
+   scaling has not done it. A deleted test family stays deleted, one phone checks in, and an SOS from a made-up
+   phone arrives.
+
+**A rehearsal** uses its own bucket, its own Redis and its own role. The live bucket refuses every other role. If a copy of
+the live database did write there, the API says so in the log, and `restore-replay.js ignore` opens it again.
 
 ### AI service (production, `base/ai_engine.tf` and `env/ai_engine.tf`)
 
@@ -1096,7 +1161,7 @@ lock-file changes reviewable with the code. No production plan/apply is part of 
 | ElastiCache | 2 × `cache.t4g.micro` | ~28 |
 | Load balancer | hourly + light LCU | ~26 |
 | Public IPv4 | 2 ALB + 2 NAT addresses | ~15 |
-| WAF | web ACL + 4 rules + requests | ~10 |
+| WAF | web ACL + 5 rules + requests | ~11 |
 | CloudWatch | 12 alarms + ~5 GB logs | ~5 |
 | Secrets, Route 53, ECR, S3 state | | ~4 |
 | GuardDuty | production (trail, flow, DNS, RDS login, S3 data) + management account in 2 regions, light volume | ~10–15 |

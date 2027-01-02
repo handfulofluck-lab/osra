@@ -21,7 +21,7 @@ import { readFileSync, statSync } from "node:fs";
 const API = "https://androidpublisher.googleapis.com/androidpublisher/v3/applications";
 const UPLOAD = "https://androidpublisher.googleapis.com/upload/androidpublisher/v3/applications";
 const SCOPE = "https://www.googleapis.com/auth/androidpublisher";
-const PACKAGES = new Set(["com.osratech.parent", "com.osratech.child"]);
+const PACKAGES = new Set(["com.osratech.osraparent", "com.osratech.child"]);
 const TRACKS = new Set(["internal", "alpha", "beta"]); // production is Karim's call, never from CI
 const STATUSES = new Set(["draft", "completed"]);
 

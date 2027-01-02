@@ -272,6 +272,22 @@ class PairingPersistenceContractTest {
     }
 
     @Test
+    fun `failed pending writes leave the in-memory mark matching the durable one`() = runBlocking {
+        val ds = RecordingDataStore()
+        val settings = newSettings(SplitDisk(), ds)
+        ds.failNextUpdate = true
+        assertNotNull(runCatching { settings.setUnlinkPending(true) }.exceptionOrNull())
+        // Mutant: caching pending before store.edit leaves true here and disables protection in-process.
+        assertFalse(settings.unlinkPendingSync())
+
+        settings.setUnlinkPending(true)
+        assertTrue(settings.unlinkPendingSync())
+        ds.failNextUpdate = true
+        assertNotNull(runCatching { settings.finishUnlink() }.exceptionOrNull())
+        assertTrue("a failed clear cannot claim the durable mark is gone", settings.unlinkPendingSync())
+    }
+
+    @Test
     fun `3-state A19b SecureStoreWriter catches commit=true when fail-closed NoopSharedPreferences flags unreadable`() {
         var isUnreadable = false
         val droppedValues = mutableMapOf<String, String>()
@@ -506,8 +522,9 @@ class PairingPersistenceContractTest {
             dir = dir.parentFile
         }
         val text = pairingFile!!.readText()
-        val submitBlock = text.substringAfter("result.onSuccess { pairing ->")
-            .substringBefore("if (settings.savePairing(")
+        assertTrue(text.indexOf("pairing = claim(serverUrl, code, name)") in 0 until text.indexOf("settings.savePairing("))
+        val submitBlock = text.substringAfter("pairing = claim(serverUrl, code, name)")
+            .substringBefore("settings.savePairing(")
         assertFalse("submit path must not write pairing keys before savePairing", submitBlock.contains("store.edit"))
         assertFalse("submit path must not clear pairing before savePairing", submitBlock.contains("clearPairing"))
         assertFalse("submit path must not purge scans before savePairing", submitBlock.contains("clearPending"))

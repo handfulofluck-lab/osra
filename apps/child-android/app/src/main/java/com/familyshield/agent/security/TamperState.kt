@@ -14,6 +14,8 @@ object TamperState {
     private const val PREFS = "osra_tamper_state"
     private const val KEY_ADMIN_DISABLED_PENDING = "admin_disabled_pending"
     private const val KEY_ADMIN_DISABLED_AT_MS = "admin_disabled_at_ms"
+    private const val KEY_ADMIN_DISABLED_DEVICE_ID = "admin_disabled_device_id"
+    private const val KEY_ADMIN_DISABLED_PAIRING_TAG = "admin_disabled_pairing_tag"
     private const val KEY_ADMIN_ALERTS_POSTED = "admin_alerts_posted"
     private const val KEY_GRACE_UNTIL = "guard_grace_until_ms"
 
@@ -59,6 +61,9 @@ object TamperState {
     private val PROTECTION_REMOVED_LOCK = Any()
     private val ACCESSIBILITY_RECOVERY_LOCK = Any()
 
+    /** A finished alert and a new removal can meet: the time, the pairing and "still to be sent" change together. */
+    private val ADMIN_REMOVED_LOCK = Any()
+
     /** Issue #1539: bounded in-process window while OSRA is waiting on its own runtime permission prompt. */
     internal const val OWN_PERMISSION_PROMPT_TIMEOUT_MS = 60_000L
     @Volatile private var ownPermissionPromptUntilMs = 0L
@@ -83,28 +88,71 @@ object TamperState {
     internal fun isOwnPermissionPromptActive(untilMs: Long, nowMs: Long): Boolean =
         untilMs > 0L && nowMs < untilMs
 
-    fun setAdminDisabledPending(context: Context, pending: Boolean) {
-        prefs(context).edit().putBoolean(KEY_ADMIN_DISABLED_PENDING, pending).apply()
-    }
-
     fun isAdminDisabledPending(context: Context): Boolean =
         prefs(context).getBoolean(KEY_ADMIN_DISABLED_PENDING, false)
 
-    /**
-     * Issue #225: the wall-clock time [GuardianAdminReceiver.onDisabled] observed the removal. It is
-     * half of the alert's idempotency key, so every retry path (the expedited worker and the 60-s
-     * drain) derives the same key for the same deactivation.
-     */
-    fun adminDisabledAtMs(context: Context): Long =
-        prefs(context).getLong(KEY_ADMIN_DISABLED_AT_MS, 0L)
+    /** Writes down a removed admin whose alert the parent still has to get. It replaces an earlier one. */
+    internal fun noteAdminRemoved(context: Context, event: AdminRemovedEvent) =
+        synchronized(ADMIN_REMOVED_LOCK) { writeAdminRemoved(context, event, pending = true) }
 
-    fun setAdminDisabledAt(context: Context, atMs: Long) {
-        prefs(context).edit().putLong(KEY_ADMIN_DISABLED_AT_MS, atMs).apply()
+    /** The event that is written down, or else [event], which is then written down. Nothing becomes "still to be sent". */
+    internal fun adminRemovedOr(context: Context, event: AdminRemovedEvent): AdminRemovedEvent =
+        synchronized(ADMIN_REMOVED_LOCK) {
+            readAdminRemoved(context) ?: event.also { writeAdminRemoved(context, it, isAdminDisabledPending(context)) }
+        }
+
+    /**
+     * The event whose alert is still to be sent, as one reading. A record without a time comes from an earlier version:
+     * it gets [nowMs] and no pairing, and [AlertPairing] has a rule for that.
+     */
+    internal fun pendingAdminRemoved(context: Context, nowMs: Long = System.currentTimeMillis()): AdminRemovedEvent? =
+        synchronized(ADMIN_REMOVED_LOCK) {
+            if (!isAdminDisabledPending(context)) return null
+            adminRemovedOr(context, AdminRemovedEvent(nowMs, originDeviceId = null, originTag = null))
+        }
+
+    /** Nothing is left to do for [event]. Any other one stays "still to be sent". */
+    internal fun adminRemovedDone(context: Context, event: AdminRemovedEvent) = synchronized(ADMIN_REMOVED_LOCK) {
+        if (readAdminRemoved(context) == event) {
+            prefs(context).edit().putBoolean(KEY_ADMIN_DISABLED_PENDING, false).apply()
+        }
+    }
+
+    /** The admin is on again, so the next removal is a new event. */
+    fun forgetAdminRemoved(context: Context) = synchronized(ADMIN_REMOVED_LOCK) {
+        prefs(context).edit()
+            .remove(KEY_ADMIN_DISABLED_PENDING)
+            .remove(KEY_ADMIN_DISABLED_AT_MS)
+            .remove(KEY_ADMIN_DISABLED_DEVICE_ID)
+            .remove(KEY_ADMIN_DISABLED_PAIRING_TAG)
+            .apply()
+    }
+
+    private fun readAdminRemoved(context: Context): AdminRemovedEvent? =
+        prefs(context).getLong(KEY_ADMIN_DISABLED_AT_MS, 0L).takeIf { it > 0L }?.let {
+            AdminRemovedEvent(
+                atMs = it,
+                originDeviceId = prefs(context).getString(KEY_ADMIN_DISABLED_DEVICE_ID, null),
+                originTag = prefs(context).getString(KEY_ADMIN_DISABLED_PAIRING_TAG, null),
+            )
+        }
+
+    private fun writeAdminRemoved(context: Context, event: AdminRemovedEvent, pending: Boolean) {
+        prefs(context).edit()
+            .putLong(KEY_ADMIN_DISABLED_AT_MS, event.atMs)
+            .putString(KEY_ADMIN_DISABLED_DEVICE_ID, event.originDeviceId)
+            .putString(KEY_ADMIN_DISABLED_PAIRING_TAG, event.originTag)
+            .putBoolean(KEY_ADMIN_DISABLED_PENDING, pending)
+            .apply()
     }
 
     /** True when the server already accepted an admin-removal alert with this dedupe key (#225). */
     fun isTamperAlertPosted(context: Context, key: String): Boolean =
         prefs(context).getStringSet(KEY_ADMIN_ALERTS_POSTED, emptySet()).orEmpty().contains(key)
+
+    /** The most recent posted keys (bounded, unordered); absence does not prove an alert was never posted. */
+    fun postedTamperAlertKeys(context: Context): Set<String> =
+        prefs(context).getStringSet(KEY_ADMIN_ALERTS_POSTED, emptySet()).orEmpty().toSet()
 
     fun markTamperAlertPosted(context: Context, key: String) {
         val current = prefs(context).getStringSet(KEY_ADMIN_ALERTS_POSTED, emptySet()).orEmpty()
@@ -351,6 +399,11 @@ object TamperState {
     /** Records the active enrolment key under [PROTECTION_REMOVED_LOCK] after `savePairing` commits. */
     fun setActiveProtectionRemovedEnrollmentKey(context: Context, enrollmentKey: String) {
         protectionRemovedStore(context).setActiveEnrollmentKey(enrollmentKey)
+    }
+
+    /** [setActiveProtectionRemovedEnrollmentKey] for a pairing that was interrupted; nothing otherwise. */
+    fun finishActiveProtectionRemovedEnrollmentKey(context: Context, enrollmentKey: String) {
+        protectionRemovedStore(context).finishActiveEnrollmentKey(enrollmentKey)
     }
 
     /**
@@ -643,6 +696,22 @@ object TamperState {
                 prefs.edit()
                     .putString(KEY_PROTECTION_REMOVED_ACTIVE_ENROLLMENT_KEY, trimmed)
                     .apply()
+            }
+        }
+
+        /**
+         * [enrollmentKey] belongs to the pairing on disk. An empty mark, or that of an earlier pairing, means that the
+         * pairing was interrupted before [setActiveEnrollmentKey]. No mark at all is an older version's:
+         * [confirmPreSendEligibility] fills that one in.
+         */
+        fun finishActiveEnrollmentKey(enrollmentKey: String) {
+            synchronized(lock) {
+                val key = enrollmentKey.trim()
+                val stored = prefs.getString(KEY_PROTECTION_REMOVED_ACTIVE_ENROLLMENT_KEY, null) ?: return
+                if (key.isEmpty() || stored == key) return
+                // What an earlier pairing left goes, a removal of this one that still waits stays.
+                if (readPendingLocked()?.enrollmentKey != key) clearForRepair()
+                setActiveEnrollmentKey(key)
             }
         }
 

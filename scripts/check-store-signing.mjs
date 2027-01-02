@@ -15,7 +15,7 @@ const TEMP = fs.mkdtempSync(path.join(os.tmpdir(), "osra-store-signing-"));
 after(() => fs.rmSync(TEMP, { recursive: true, force: true }));
 const APPS = [
   { file: "child-android.yml", build: "child-android", artifact: "child-android-play-release-aab", app: "com.osratech.child" },
-  { file: "parent-app.yml", build: "parent-app", artifact: "parent-app-release-aab", app: "com.osratech.parent" },
+  { file: "parent-app.yml", build: "parent-app", artifact: "parent-app-release-aab", app: "com.osratech.osraparent" },
 ];
 const read = (file) => fs.readFileSync(path.join(DIR, file), "utf8");
 const code = (text) => text.replace(/^\s*#.*\n/gm, "");
@@ -139,7 +139,8 @@ test("the signing job runs on main only, after the build, and runs nothing but o
     assert.doesNotMatch(all[build], new RegExp(`name: ${artifact}\\n`));
     assert.match(body, new RegExp(`name: ${artifact}-unsigned\\n          path: built\\n`));
     assert.match(body, new RegExp(`name: ${artifact}\\n          path: signed/`));
-    assert.match(code(read("play-upload.yml")), new RegExp(`artifact=${artifact}"`));
+    // The ID that is signed is the ID that is uploaded, so a new app ID has to reach both files together.
+    assert.match(code(read("play-upload.yml")), new RegExp(`echo "package=${app}" >> "\\$GITHUB_OUTPUT"\\n\\s+echo "artifact=${artifact}"`));
   }
 });
 
@@ -220,7 +221,7 @@ test("no store bundle comes out when anything about the key is wrong", () => {
 test("a bundle of another app, another build or another run is never signed", () => {
   const input = builtBundle();
   for (const [bundle, expected, message] of [
-    [input, { app: "com.osratech.parent" }, /is com\.osratech\.child, not com\.osratech\.parent/],
+    [input, { app: "com.osratech.osraparent" }, /is com\.osratech\.child, not com\.osratech\.osraparent/],
     [input, { version: "529" }, /versionCode 528, not 529/],
     [input, { built: "0".repeat(64) }, /not the file that this run's build job made/],
     [input, { built: "" }, /the sha256 that the build job recorded/],

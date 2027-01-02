@@ -37,7 +37,7 @@ class BlockActivityAlertMetadataTest {
         val metadata = alert.metadata()
 
         assertTrue(alert.contains("category = \"app_blocked\""))
-        assertTrue(alert.contains("body = \"Child requested access to \$pkg\""))
+        assertTrue(alert.contains("body = BlockExplainPolicy.accessRequestBody(appLabelSnapshot, pkg)"))
         assertTrue(metadata.contains("\"packageId\" to pkg"))
         assertTrue(metadata.contains("\"reason\" to reason"))
         assertTrue(metadata.contains("\"appName\" to appLabelSnapshot"))
@@ -45,8 +45,18 @@ class BlockActivityAlertMetadataTest {
     }
 
     @Test
-    fun `legacy access path generates one UUID per tap before IO and sends it as requestId`() {
-        // Mutant: omit requestId, generate it inside Dispatchers.IO, or generate a second ID in the payload.
+    fun `the request's stored text names the app and never a package id`() {
+        // Mutants: put the package id back, or drop the check for a label that is only the package id.
+        val id = "com.sec.android.gallery3d"
+        assertEquals("Child requested access to Gallery", BlockExplainPolicy.accessRequestBody(" Gallery ", id))
+        for (label in listOf("", "  ", id)) {
+            assertEquals("Child requested access to an app", BlockExplainPolicy.accessRequestBody(label, id))
+        }
+    }
+
+    @Test
+    fun `legacy access path allocates one retry-safe UUID before IO and sends it as requestId`() {
+        // Mutant: omit requestId, generate it inside Dispatchers.IO, bypass beginAccessSend, or generate a second ID.
         val request = activity.substringAfter("private fun requestAccess(")
             .substringBefore("private fun sendChildRequest(")
         val generated = request.indexOf("UUID.randomUUID().toString()")
@@ -54,13 +64,14 @@ class BlockActivityAlertMetadataTest {
 
         assertTrue("request UUID must be generated before scope.launch", generated >= 0 && launch > generated)
         assertEquals(1, Regex("UUID\\.randomUUID\\(\\)\\.toString\\(\\)").findAll(request).count())
-        assertTrue(request.contains("val requestId = UUID.randomUUID().toString()"))
+        assertTrue(request.contains("requestTracker.beginAccessSend("))
+        assertTrue(request.contains("val requestId = attempt.requestId"))
         assertTrue(request.metadata().contains("\"requestId\" to requestId"))
     }
 
     @Test
-    fun `C02 access path generates one UUID before IO and only access metadata receives it`() {
-        // Mutant: attach the UUID to requestType=time, move generation into IO, or send payload.metadata unchanged.
+    fun `C02 access path allocates one retry-safe UUID before IO and only access metadata receives it`() {
+        // Mutant: attach the UUID to requestType=time, move generation into IO, bypass beginAccessSend, or send payload.metadata unchanged.
         val request = activity.substringAfter("private fun sendChildRequest(")
             .substringBefore("private fun openStillOpenTarget(")
         val generated = request.indexOf("UUID.randomUUID().toString()")
@@ -69,7 +80,8 @@ class BlockActivityAlertMetadataTest {
         assertTrue("request UUID must be generated before scope.launch", generated >= 0 && launch > generated)
         assertEquals(1, Regex("UUID\\.randomUUID\\(\\)\\.toString\\(\\)").findAll(request).count())
         assertTrue(request.contains("payload.metadata[\"requestType\"] == \"access\""))
-        assertTrue(request.contains("\"requestId\" to UUID.randomUUID().toString()"))
+        assertTrue(request.contains("requestTracker.beginAccessSend("))
+        assertTrue(request.contains("\"requestId\" to attempt.requestId"))
         assertTrue(request.contains("metadata = requestMetadata"))
     }
 

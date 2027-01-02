@@ -201,7 +201,8 @@ class _PhoneVerifyScreenState extends ConsumerState<PhoneVerifyScreen> {
                   labelText: label,
                   helperText: l10n.phoneNumberHelper(isolateLtr(kPhoneExample)),
                   helperMaxLines: 3,
-                  hintText: kPhoneExample,
+                  // At large text the example would take two lines and make the field as tall; it also stands below.
+                  hintText: isLargeText(context) ? null : kPhoneExample,
                   hintTextDirection: TextDirection.ltr,
                   border: OutlineInputBorder(borderRadius: BorderRadius.circular(AppRadius.sm)),
                 ),

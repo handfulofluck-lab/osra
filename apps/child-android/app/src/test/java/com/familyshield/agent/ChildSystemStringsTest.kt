@@ -29,7 +29,7 @@ class ChildSystemStringsTest {
     private val approvedArabic = linkedMapOf(
         "app_name" to "أسرة للأطفال",
         "accessibility_service_label" to "أسرة للأطفال",
-        "accessibility_description" to "يستخدم تطبيق أسرة للأطفال خدمة إمكانية الوصول لحظر التطبيقات، وتطبيق حدود وقت الشاشة، وحماية إعداداته، وفحص عمليات البحث والنصوص الظاهرة على الشاشة في تطبيقات المحادثة والتواصل والفيديو، ما لم يوقف أهلك هذا الفحص.",
+        "accessibility_description" to "يستخدم تطبيق أسرة للأطفال خدمة إمكانية الوصول لحظر التطبيقات وصفحات الويب، وتطبيق حدود وقت الشاشة، وحماية إعداداته، وفحص عمليات البحث، وفحص النصوص الظاهرة على الشاشة في تطبيقات المحادثة والتواصل والفيديو، ما لم يوقف أهلك هذا الفحص أو ذاك.",
         "device_admin_label" to "الرقابة الأبوية من تطبيق أسرة للأطفال",
         "device_admin_description" to "يتيح لتطبيق أسرة للأطفال قفل الجهاز، ويمنع إزالة التطبيق دون رمز PIN للوالدين.",
         "wipe_detected_notice" to "مُسحت بيانات تطبيق أسرة للأطفال على هذا الهاتف، لذلك لم يعد محميًا. اطلب من والدك أو والدتك إقرانه مرة أخرى.",
@@ -109,6 +109,35 @@ class ChildSystemStringsTest {
         words.forEach { (language, expected) ->
             val hint = stringsFrom("src/main/res/values$language/strings.xml").getValue("battery_list_hint").replace("\\", "")
             assertEquals(language, expected, Regex("[\"«](.+?)[\"»]").findAll(hint).map { it.groupValues[1].trim() }.toList())
+        }
+    }
+
+    /** Samsung's own words, read from the Settings app of a Galaxy A33 (Android 16): All, Unrestricted. */
+    @Test
+    fun `the battery list hint for Samsung quotes the words that Samsung shows in that language`() {
+        val words = mapOf(
+            "" to listOf("All", "Unrestricted"),
+            "-ar" to listOf("أسرة للأطفال", "الكل", "أسرة للأطفال", "غير مقيد"),
+            "-fr" to listOf("Tout", "Non restreinte"),
+            "-tr" to listOf("Tümü", "Kısıtlanmamış"),
+            "-ur" to listOf("تمام", "غیر محدود کردہ"),
+            "-in" to listOf("Semua", "Tidak dibatasi"),
+            "-ms" to listOf("Semua", "Tidak terhad"),
+        )
+        words.forEach { (language, expected) ->
+            val hint = stringsFrom("src/main/res/values$language/strings.xml").getValue("battery_list_hint_samsung").replace("\\", "")
+            assertEquals(language, expected, Regex("[\"«](.+?)[\"»]").findAll(hint).map { it.groupValues[1].trim() }.toList())
+        }
+    }
+
+    @Test
+    fun `the Samsung leftover admin page names its buttons as they are written`() {
+        for (language in listOf("", "-ar", "-fr", "-tr", "-in", "-ms", "-ur")) {
+            val words = stringsFrom("src/main/res/values$language/strings.xml").mapValues { it.value.replace("\\", "") }
+            val recovery = words.getValue("admin_stale_recovery")
+            for (button in listOf("admin_stale_action", "setup_try_activate_again", "c05_grant_device_admin_button")) {
+                assertTrue("values$language must name $button", recovery.contains(words.getValue(button)))
+            }
         }
     }
 

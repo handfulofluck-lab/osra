@@ -1,7 +1,10 @@
+import 'dart:io' show HttpDate;
+
 import 'package:dio/dio.dart';
 
 import 'package:familyshield_parent/api/client.dart';
 import 'package:familyshield_parent/api/session_token_store.dart';
+import 'package:familyshield_parent/core/owner_presence.dart';
 
 /// One HTTP request recorded by [FakeApiClient].
 class RecordedRequest {
@@ -35,6 +38,19 @@ class FakeHttpError {
 /// A transport failure (no response), for the "cannot reach the server" paths.
 class FakeNetworkError {
   const FakeNetworkError();
+}
+
+/// An answer with a `Date` header, for what is judged by the server's clock.
+class FakeDated {
+  final Object? body;
+  final DateTime date;
+  const FakeDated(this.body, this.date);
+}
+
+/// The phone's own unlock window was closed or is missing, so the app held the request back (#742).
+class FakeNotConfirmed {
+  final OwnerPresence result;
+  const FakeNotConfirmed(this.result);
 }
 
 /// A response that arrives when the row says so, for "still loading" rows. Complete [result] before
@@ -110,12 +126,24 @@ class FakeApiClient extends ApiClient {
               data: result.body),
           type: DioExceptionType.badResponse,
         ));
+      } else if (result is FakeNotConfirmed) {
+        handler.reject(DioException(
+          requestOptions: options,
+          type: DioExceptionType.cancel,
+          error: OwnerPresenceRequired(result.result),
+        ));
       } else if (result is FakeNetworkError) {
         handler.reject(DioException(
           requestOptions: options,
           type: DioExceptionType.connectionError,
           error: 'connection refused',
           message: 'The connection errored: Connection refused',
+        ));
+      } else if (result is FakeDated) {
+        handler.resolve(Response(
+          requestOptions: options,
+          data: result.body,
+          headers: Headers.fromMap({'date': [HttpDate.format(result.date)]}),
         ));
       } else {
         handler.resolve(Response(requestOptions: options, data: result));
@@ -461,10 +489,11 @@ Map<String, FakeRoute> standardRoutes({
         ruleSetPayload('child-1', blockedCategories: blockedCategories),
     'GET /v1/rules/child-2': (_) =>
         ruleSetPayload('child-2', blockedCategories: blockedCategories),
-    'PUT /v1/rules/child-1': (_) => {'ok': true},
-    'PUT /v1/rules/child-2': (_) => {'ok': true},
-    'PATCH /v1/rules/child-1': (_) => {'ok': true},
-    'PATCH /v1/rules/child-2': (_) => {'ok': true},
+    // The server answers a save with the rules it holds then.
+    'PUT /v1/rules/child-1': (req) => {...ruleSetPayload('child-1'), ...req.body},
+    'PUT /v1/rules/child-2': (req) => {...ruleSetPayload('child-2'), ...req.body},
+    'PATCH /v1/rules/child-1': (req) => {...ruleSetPayload('child-1'), ...req.body},
+    'PATCH /v1/rules/child-2': (req) => {...ruleSetPayload('child-2'), ...req.body},
     // Roadmap 3.4: the Rules-editor app picker reads the child's device inventories.
     'GET /v1/devices/dev-1/apps': (_) => installedAppsPayload(),
     'GET /v1/devices/dev-2/apps': (_) => installedAppsPayload(

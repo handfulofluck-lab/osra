@@ -171,6 +171,9 @@ class AgentSettings internal constructor(
     /** Returns the enrolled child id, or null when not yet provisioned. */
     override suspend fun childId(): String? = read(KEY_CHILD_ID).also { childIdCache = it }
 
+    /** Synchronous [childId] for the setup page. */
+    fun childIdSync(): String? = runBlocking { childId() }
+
     /** Device id and child id for an SOS. If the settings cannot be read now, the ones this process read last. */
     suspend fun idsForSos(): Pair<String?, String?> = try {
         deviceId() to childId()
@@ -258,26 +261,26 @@ class AgentSettings internal constructor(
      * idempotent, so re-running it is safe.
      */
     suspend fun setUnlinkPending(pending: Boolean) {
-        synchronized(this) {
-            unlinkPendingCache = pending
-            unlinkPendingLoaded = true
-        }
         store.edit {
             it[KEY_UNLINK_PENDING] = pending
             // A phone with a pairing starts a new removal; without one, the last removal is being finished.
             if (pending && !it[KEY_DEVICE_ID].isNullOrBlank()) it.remove(KEY_REMOVAL_STATE)
         }
+        synchronized(this) {
+            unlinkPendingCache = pending
+            unlinkPendingLoaded = true
+        }
     }
 
     /** The removal is complete: the mark goes, and the pairing page may say so until the next pairing. */
     suspend fun finishUnlink() {
-        synchronized(this) {
-            unlinkPendingCache = false
-            unlinkPendingLoaded = true
-        }
         store.edit {
             it[KEY_UNLINK_PENDING] = false
             if (it[KEY_DEVICE_ID].isNullOrBlank()) it[KEY_REMOVAL_STATE] = REMOVAL_FINISHED
+        }
+        synchronized(this) {
+            unlinkPendingCache = false
+            unlinkPendingLoaded = true
         }
     }
 
@@ -798,6 +801,17 @@ class AgentSettings internal constructor(
         adopted
     }.getOrDefault(false)
 
+    /**
+     * For the start of the app: a pairing that was interrupted is finished, with what [savePairing] does after its last
+     * write.
+     */
+    suspend fun finishSavedPairing() = transitionMutex.withLock {
+        if (classifyReadOnly(saveLockHeld = false).state != PairingLifecycleState.PAIRED) return@withLock
+        val enrollmentKey = durableEnrollmentKey() ?: return@withLock
+        com.familyshield.agent.security.PriorPairingEvidenceStore.markPairingCommitted(context, deviceId())
+        TamperState.finishActiveProtectionRemovedEnrollmentKey(context, enrollmentKey)
+    }
+
     /** True when verified S1 signing & upload is allowed. */
     @Deprecated("Use capability-specific helpers (isSignAndUploadAllowed / isManaged* / mayCollect)")
     suspend fun isPaired(): Boolean = isSignAndUploadAllowed()
@@ -848,6 +862,18 @@ class AgentSettings internal constructor(
                 publishDecision(runCatching { classifyReadOnly(saveLockHeld = false) }.getOrElse { cachedDecision })
                 return@withLock false
             }
+            // A waiting alert stays with the pairing it belongs to.
+            if (testAfterSaveHook == null && !com.familyshield.agent.security.AlertPairing.of(context).begin()) {
+                com.familyshield.agent.setup.AppInfoSharing.pairingNotStored(context)
+                publishDecision(runCatching { classifyReadOnly(saveLockHeld = false) }.getOrElse { cachedDecision })
+                return@withLock false
+            }
+            // #1636: likewise, what a parent confirmed on Xiaomi's pages is kept for the same child only.
+            if (testAfterSaveHook == null && !com.familyshield.agent.setup.MiuiAutostartPolicy.takeOverForPairing(context, childId)) {
+                com.familyshield.agent.setup.AppInfoSharing.pairingNotStored(context)
+                publishDecision(runCatching { classifyReadOnly(saveLockHeld = false) }.getOrElse { cachedDecision })
+                return@withLock false
+            }
             if (!secureWriter.writePairing(SECURE_DEVICE_TOKEN, deviceJwt, SECURE_HMAC_SECRET, hmacSecret)) {
                 if (testAfterSaveHook == null) com.familyshield.agent.setup.AppInfoSharing.pairingNotStored(context)
                 tokenCache = null
@@ -889,13 +915,16 @@ class AgentSettings internal constructor(
                     it.remove(KEY_INSTALLED_APPS_HASH)
                     it.remove(KEY_INSTALLED_APPS_REPORTED_AT)
                     // #1636: the battery notice belongs to the enrolment; a new pairing starts with none shown.
-                    it.remove(KEY_BATTERY_DROP_NOTICE_SHOWN)
+                    removeBatteryEpisode(it)
                     // A new pairing starts protected: the end belonged to the old one.
                     it.remove(KEY_PROTECTION_END)
                     // #1729: sealed usage batches and sub-minute remainders belong to the enrolment.
                     it.remove(KEY_PENDING_USAGE_BATCH)
                     it.remove(KEY_USAGE_REMAINDER_MS)
                     it.remove(KEY_USAGE_REMAINDER_DAY)
+                    // #1865: deferred same-day backfill deltas belong strictly to the enrolment.
+                    it.remove(KEY_DEFERRED_BACKFILL_DAY)
+                    it.remove(KEY_DEFERRED_BACKFILL)
                 }
                 val verified = store.data.first()
                 verified[KEY_DEVICE_ID] == deviceId &&
@@ -983,15 +1012,19 @@ class AgentSettings internal constructor(
                 TamperState.clearProtectionRemovedForRepair(context)
                 runCatching { com.familyshield.agent.security.ProtectionRemovedWorker.cancel(context) }
                 com.familyshield.agent.enforcement.LockPeriodTracker.clear(context)
+                com.familyshield.agent.commands.CommandCompletionStore.clear(context)
                 com.familyshield.agent.enforcement.AttemptCounter.clear(context)
                 com.familyshield.agent.setup.MiuiBackgroundPopupPolicy.clearParentConfirmation(context)
-                com.familyshield.agent.setup.MiuiAutostartPolicy.clearParentConfirmation(context)
+                // #1636: the parent's confirmation of Xiaomi's pages stays. The next pairing decides, see savePairing.
                 com.familyshield.agent.update.ChildUpdateSchedule.onPairingCleared(context)
                 pinAttempts.clear()
                 com.familyshield.agent.security.SharedPrefsParentPinMarkerStore(context).clearCommitted()
                 com.familyshield.agent.security.PriorPairingEvidenceStore.clearCommitted(context)
+                com.familyshield.agent.security.AlertPairing.of(context).forgetCopy()
                 com.familyshield.agent.setup.SetupCompletionStore.clear(context)
                 com.familyshield.agent.setup.AppInfoSharing.clear(context)
+                com.familyshield.agent.setup.ApproximateLocation.clear(context)
+                com.familyshield.agent.setup.NotificationQuestion.clear(context)
                 com.familyshield.agent.ui.request.AskParentActivity.clearPendingRequest(context)
                 com.familyshield.agent.enforcement.TimeRequestNoticeStore.clear(context)
                 com.familyshield.agent.vpn.VpnState.clearFilterLoss(context)
@@ -1024,13 +1057,16 @@ class AgentSettings internal constructor(
                 it.remove(KEY_INSTALLED_APPS_HASH)
                 it.remove(KEY_INSTALLED_APPS_REPORTED_AT)
                 // #1636: the battery notice belongs to the enrolment; a new pairing starts with none shown.
-                it.remove(KEY_BATTERY_DROP_NOTICE_SHOWN)
+                removeBatteryEpisode(it)
                 // A new pairing starts protected: the end belonged to the old one.
                 it.remove(KEY_PROTECTION_END)
                 // #1729: sealed usage batches and sub-minute remainders belong to the enrolment.
                 it.remove(KEY_PENDING_USAGE_BATCH)
                 it.remove(KEY_USAGE_REMAINDER_MS)
                 it.remove(KEY_USAGE_REMAINDER_DAY)
+                // #1865: deferred same-day backfill deltas belong strictly to the enrolment.
+                it.remove(KEY_DEFERRED_BACKFILL_DAY)
+                it.remove(KEY_DEFERRED_BACKFILL)
             }
             baseUrlCache = null
             tokenCache = null
@@ -1046,6 +1082,7 @@ class AgentSettings internal constructor(
                 ),
             )
             pairingGeneration.advance()
+            com.familyshield.agent.commands.CommandCompletionStore.clear(context)
         }
     }
 
@@ -1193,6 +1230,86 @@ class AgentSettings internal constructor(
         store.edit {
             if (json.isNullOrBlank()) it.remove(KEY_PENDING_USAGE_BATCH)
             else it[KEY_PENDING_USAGE_BATCH] = json
+        }
+    }
+
+    /** #1865: deferred same-day per-app UsageStats backfill deltas waiting for today's event window. */
+    suspend fun deferredBackfillState(): Pair<String?, Map<String, Int>> {
+        val day = read(KEY_DEFERRED_BACKFILL_DAY) ?: return null to emptyMap()
+        val raw = read(KEY_DEFERRED_BACKFILL) ?: return day to emptyMap()
+        val parsed = raw.split(';')
+            .mapNotNull { entry ->
+                val name = entry.substringBefore('=', "")
+                val mins = entry.substringAfter('=', "").toIntOrNull()
+                if (name.isEmpty() || mins == null || mins <= 0) null else name to mins
+            }
+            .toMap()
+        return day to parsed
+    }
+
+    /** #1865: stores or clears deferred same-day per-app backfill deltas (cleared on consent/unpair/day rollover). */
+    suspend fun setDeferredBackfill(day: String?, perApp: Map<String, Int>) {
+        val clean = perApp.filter { (pkg, mins) -> pkg.isNotBlank() && mins > 0 }
+        store.edit {
+            if (day.isNullOrBlank() || clean.isEmpty()) {
+                it.remove(KEY_DEFERRED_BACKFILL_DAY)
+                it.remove(KEY_DEFERRED_BACKFILL)
+            } else {
+                it[KEY_DEFERRED_BACKFILL_DAY] = day
+                it[KEY_DEFERRED_BACKFILL] = clean.entries.joinToString(";") { (pkg, mins) -> "$pkg=$mins" }
+            }
+        }
+    }
+
+    /**
+     * #1865: atomically clears persisted carry remainders, pending sealed batch, deferred same-day
+     * backfill, and any stale UsageStats snapshot in one `store.edit` transaction during consent
+     * reset so an interrupted reset or unavailable UsageStats baseline can never re-introduce
+     * pre-grant usage state.
+     */
+    suspend fun resetUsageStateForConsent() {
+        store.edit { prefs ->
+            prefs.remove(KEY_USAGE_REMAINDER_MS)
+            prefs.remove(KEY_USAGE_REMAINDER_DAY)
+            prefs.remove(KEY_PENDING_USAGE_BATCH)
+            prefs.remove(KEY_DEFERRED_BACKFILL_DAY)
+            prefs.remove(KEY_DEFERRED_BACKFILL)
+            prefs.remove(KEY_USAGE_STATS_SNAPSHOT)
+        }
+    }
+
+    /**
+     * #1865 (#1881#7694013316): atomically persists the UsageStats snapshot, deferred same-day
+     * backfill state, and newly sealed pending batch in ONE DataStore `store.edit` transaction so
+     * an interruption mid-flush can never advance the snapshot or clear deferred backfill without
+     * persisting the corresponding deferred/pending state.
+     */
+    suspend fun commitUsageBatchTransition(
+        pendingBatchJson: String?,
+        snapshotBucket: Long?,
+        snapshotTotals: Map<String, Int>?,
+        deferredDay: String?,
+        deferredPerApp: Map<String, Int>?,
+    ) {
+        if (pendingBatchJson.isNullOrBlank() && snapshotBucket == null && deferredPerApp == null) return
+        store.edit { prefs ->
+            if (!pendingBatchJson.isNullOrBlank()) {
+                prefs[KEY_PENDING_USAGE_BATCH] = pendingBatchJson
+            }
+            if (snapshotBucket != null && snapshotTotals != null) {
+                val encodedSnapshot = snapshotTotals.entries.joinToString(";") { (pkg, mins) -> "$pkg=$mins" }
+                prefs[KEY_USAGE_STATS_SNAPSHOT] = "$snapshotBucket|$encodedSnapshot"
+            }
+            if (deferredPerApp != null) {
+                val clean = deferredPerApp.filter { (pkg, mins) -> pkg.isNotBlank() && mins > 0 }
+                if (deferredDay.isNullOrBlank() || clean.isEmpty()) {
+                    prefs.remove(KEY_DEFERRED_BACKFILL_DAY)
+                    prefs.remove(KEY_DEFERRED_BACKFILL)
+                } else {
+                    prefs[KEY_DEFERRED_BACKFILL_DAY] = deferredDay
+                    prefs[KEY_DEFERRED_BACKFILL] = clean.entries.joinToString(";") { (pkg, mins) -> "$pkg=$mins" }
+                }
+            }
         }
     }
 
@@ -1491,23 +1608,46 @@ class AgentSettings internal constructor(
     }
 
     /**
-     * Issue #1636 (notice row): whether the child-phone notice was already shown for the current drop episode.
+     * Issue #1636: the "battery not held" episode in progress, in one read.
      *
-     * Its own flag, not [batteryDropLogged]: a phone that ran the diagnostic-only build (#1639) may already carry
+     * Its own facts, not [batteryDropLogged]: a phone that ran the diagnostic-only build (#1639) may already carry
      * `battery_drop_logged = true` for a drop that is still going on, and it must still get its one notice
      * (Codex, #1636, upgrade case). Belongs to the enrolment, so both pairing edits clear it.
      */
-    suspend fun batteryDropNoticeShown(): Boolean =
-        store.data.first()[KEY_BATTERY_DROP_NOTICE_SHOWN] ?: false
-
-    /** Written before the notice is posted, so a crash between the two cannot show it twice. */
-    suspend fun setBatteryDropNoticeShown() {
-        store.edit { it[KEY_BATTERY_DROP_NOTICE_SHOWN] = true }
+    suspend fun batteryEpisode(): com.familyshield.agent.setup.BatteryEpisode {
+        val prefs = store.data.first()
+        return com.familyshield.agent.setup.BatteryEpisode(
+            noticeShown = prefs[KEY_BATTERY_DROP_NOTICE_SHOWN] ?: false,
+            startedAtMs = prefs[KEY_BATTERY_EPISODE_STARTED_AT],
+            alertDelivered = prefs[KEY_BATTERY_ALERT_DELIVERED] ?: false,
+        )
     }
 
-    /** Cleared once Android reports the exemption again, so the next drop is a new notice. */
-    suspend fun clearBatteryDropNoticeShown() {
-        store.edit { it[KEY_BATTERY_DROP_NOTICE_SHOWN] = false }
+    /** One write, before the notice is posted, so a crash cannot show it twice or lose the alert's key. */
+    suspend fun saveBatteryEpisode(startedAtMs: Long, alertDelivered: Boolean) {
+        store.edit {
+            it[KEY_BATTERY_DROP_NOTICE_SHOWN] = true
+            it[KEY_BATTERY_EPISODE_STARTED_AT] = startedAtMs
+            it[KEY_BATTERY_ALERT_DELIVERED] = alertDelivered
+        }
+    }
+
+    /** The server accepted the alert for this episode. A late delivery for an earlier episode changes nothing. */
+    suspend fun markBatteryAlertDelivered(startedAtMs: Long) {
+        store.edit {
+            if (it[KEY_BATTERY_EPISODE_STARTED_AT] == startedAtMs) it[KEY_BATTERY_ALERT_DELIVERED] = true
+        }
+    }
+
+    /** Cleared once Android reports the exemption again, so the next drop is a new notice and a new alert. */
+    suspend fun clearBatteryEpisode() {
+        store.edit { removeBatteryEpisode(it) }
+    }
+
+    private fun removeBatteryEpisode(prefs: androidx.datastore.preferences.core.MutablePreferences) {
+        prefs.remove(KEY_BATTERY_DROP_NOTICE_SHOWN)
+        prefs.remove(KEY_BATTERY_EPISODE_STARTED_AT)
+        prefs.remove(KEY_BATTERY_ALERT_DELIVERED)
     }
 
     private suspend fun read(key: Preferences.Key<String>): String? = store.data.first()[key]
@@ -1521,6 +1661,8 @@ class AgentSettings internal constructor(
         private val KEY_BATTERY_EXEMPT_OBSERVED = booleanPreferencesKey("battery_exempt_observed")
         private val KEY_BATTERY_DROP_LOGGED = booleanPreferencesKey("battery_drop_logged")
         private val KEY_BATTERY_DROP_NOTICE_SHOWN = booleanPreferencesKey("battery_drop_notice_shown")
+        private val KEY_BATTERY_EPISODE_STARTED_AT = longPreferencesKey("battery_episode_started_at")
+        private val KEY_BATTERY_ALERT_DELIVERED = booleanPreferencesKey("battery_alert_delivered")
         private val KEY_ENROLLMENT_KEY = stringPreferencesKey("enrollment_key")
         private val KEY_CHILD_ID = stringPreferencesKey("child_id")
         private val KEY_SCAN_SCOPE = stringPreferencesKey("scan_scope")
@@ -1565,6 +1707,9 @@ class AgentSettings internal constructor(
         private val KEY_USAGE_REMAINDER_DAY = stringPreferencesKey("usage_remainder_day")
         // #1729: persisted outgoing sealed telemetry batch replayed verbatim until 2xx.
         private val KEY_PENDING_USAGE_BATCH = stringPreferencesKey("pending_usage_batch")
+        // #1865: deferred same-day UsageStats per-app backfill waiting for an eligible event window.
+        private val KEY_DEFERRED_BACKFILL_DAY = stringPreferencesKey("deferred_backfill_day")
+        private val KEY_DEFERRED_BACKFILL = stringPreferencesKey("deferred_backfill")
         private val KEY_CONSENT_PAUSED = stringPreferencesKey("consent_paused")
         private val KEY_PROTECTION_END = stringPreferencesKey("protection_end")
         // Issue #257 review: observed-withdrawal counter and the re-grant time, so the comms

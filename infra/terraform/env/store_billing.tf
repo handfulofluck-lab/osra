@@ -5,7 +5,7 @@
 variable "play_billing" {
   description = "Google Play payments, or null for off. Names from Google Cloud and Play Console; tfvars only. wif_provider must trust the role in the play_billing_role_arn output and nothing else. Production needs closed_exit."
   type = object({
-    package_name               = optional(string, "com.osratech.parent")
+    package_name               = optional(string, "com.osratech.osraparent")
     wif_provider               = string
     service_account_email      = string
     rtdn_audience              = string
@@ -91,4 +91,20 @@ resource "aws_iam_role" "api_billing" {
 output "play_billing_role_arn" {
   description = "The AWS role that the Google workload identity provider must trust, and no other. Null while Play is off."
   value       = var.play_billing == null ? null : var.closed_exit ? one(aws_iam_role.exit_task[*].arn) : local.api_task_role_arn
+}
+
+# #815: one `billing.recheck` line per run says how many purchases the store's answer repaired and how many stay
+# unresolved. Counters only; an alarm needs an agreed number.
+resource "aws_cloudwatch_log_metric_filter" "billing_recheck" {
+  for_each = var.alarms_enabled && (var.play_billing != null || var.apple_iap != null) ? { repaired = "BillingRecheckRepaired", unresolved = "BillingRecheckUnresolved" } : {}
+
+  name           = "${local.name_prefix}-billing-recheck-${each.key}"
+  log_group_name = data.terraform_remote_state.base.outputs.log_group_name
+  pattern        = "{ $.event = \"billing.recheck\" }"
+
+  metric_transformation {
+    name      = each.value
+    namespace = "OSRA/${local.name_prefix}"
+    value     = "$.${each.key}"
+  }
 }

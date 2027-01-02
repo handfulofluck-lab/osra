@@ -6,7 +6,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/intl.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-import 'package:familyshield_parent/api/models.dart' show kRecommendedCategories;
+import 'package:familyshield_parent/api/models.dart' show Child, kRecommendedCategories;
 import 'package:familyshield_parent/app.dart' show FamilyShieldApp, routerProvider;
 import 'package:familyshield_parent/features/alerts/alerts_screen.dart';
 import 'package:familyshield_parent/features/auth/login_screen.dart';
@@ -16,6 +16,7 @@ import 'package:familyshield_parent/features/rules/rules_editor_screen.dart';
 import 'package:familyshield_parent/features/settings/permissions_screen.dart';
 import 'package:familyshield_parent/l10n/app_localizations.dart';
 import 'package:familyshield_parent/providers/auth_provider.dart';
+import 'package:familyshield_parent/providers/controls_provider.dart' show ChildInternetStatus;
 import 'package:familyshield_parent/providers/onboarding_provider.dart';
 import 'package:familyshield_parent/providers/server_provider.dart';
 import 'package:familyshield_parent/widgets/play_protect_update_card.dart' show debugFullChildHelp;
@@ -539,7 +540,7 @@ void main() {
       await tester.tap(find.descendant(of: alexCard, matching: find.text('Internet')));
       await tester.pumpAndSettle();
       expect(find.text('Pause internet for Alex?'), findsOneWidget);
-      expect(find.text('Educational apps keep working.'), findsOneWidget);
+      expect(find.text(lookupAppLocalizations(const Locale('en')).pauseInternetBody), findsOneWidget);
 
       await tester.tap(find.text('Pause'));
       await flushFakeHttp(tester);
@@ -547,6 +548,71 @@ void main() {
 
       expect(api.calls('POST', '/v1/controls/children/child-1/pause'), hasLength(1));
       expect(find.descendant(of: alexCard, matching: find.text('Internet paused')), findsOneWidget);
+    });
+
+    // The question is three sentences. Mutant: drop `scrollable` from the dialog.
+    testWidgets('pause and cancel stay reachable on a small screen with large text, in every language', (tester) async {
+      tester.view.physicalSize = const Size(320, 568);
+      tester.view.devicePixelRatio = 1;
+      tester.platformDispatcher.textScaleFactorTestValue = 2;
+      addTearDown(tester.view.reset);
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+      for (final locale in AppLocalizations.supportedLocales) {
+        await tester.pumpWidget(ProviderScope(
+          key: ValueKey(locale),
+          overrides: [apiClientProvider.overrideWithValue(pausedApi(startPaused: false))],
+          child: localizedTestApp(
+            Consumer(
+              builder: (context, ref, _) => TextButton(
+                onPressed: () => toggleInternetWithConfirm(
+                    context, ref, const Child(id: 'child-1', familyId: 'fam-1', displayName: 'Alex'), false),
+                child: const Text('open'),
+              ),
+            ),
+            locale: locale,
+          ),
+        ));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('open'));
+        await tester.pumpAndSettle();
+        final l10n = lookupAppLocalizations(locale);
+        final dialog = find.byType(AlertDialog);
+        expect(find.descendant(of: dialog, matching: find.text(l10n.pause)).hitTestable(), findsOneWidget, reason: '$locale');
+        expect(find.descendant(of: dialog, matching: find.text(l10n.cancel)).hitTestable(), findsOneWidget, reason: '$locale');
+        expect(drainExceptions(tester), isEmpty, reason: '$locale');
+      }
+    });
+
+    // The same words stand on the button of the home page, and a button has no full stop.
+    testWidgets('the window about sending again speaks in whole sentences, in every language', (tester) async {
+      for (final locale in AppLocalizations.supportedLocales) {
+        final l10n = lookupAppLocalizations(locale);
+        final stop = locale.languageCode == 'ur' ? '۔' : '.';
+        for (final pause in [true, false]) {
+          await tester.pumpWidget(ProviderScope(
+            key: ValueKey('$locale $pause'),
+            overrides: [apiClientProvider.overrideWithValue(pausedApi(startPaused: pause))],
+            child: localizedTestApp(
+              Consumer(
+                builder: (context, ref, _) => TextButton(
+                  onPressed: () => toggleInternetWithConfirm(
+                      context, ref, const Child(id: 'child-1', familyId: 'fam-1', displayName: 'Alex'), !pause,
+                      retry: ChildInternetStatus(action: pause ? 'pause' : 'resume')),
+                  child: const Text('open'),
+                ),
+              ),
+              locale: locale,
+            ),
+          ));
+          await tester.pumpAndSettle();
+          await tester.tap(find.text('open'));
+          await tester.pumpAndSettle();
+          final button = pause ? l10n.internetRetryPause : l10n.internetRetryResume;
+          expect(find.descendant(of: find.byType(AlertDialog), matching: find.text('$button$stop')), findsOneWidget,
+              reason: '$locale, pause: $pause');
+          expect(button.endsWith(stop), isFalse, reason: '$locale, pause: $pause');
+        }
+      }
     });
 
     testWidgets('cancel on the confirm dialog keeps the pill unchanged and skips the POST', (tester) async {

@@ -1,0 +1,1 @@
+Scheduled family summaries now skip previously claimed emails in batches. A later check avoids repeated database errors while preserving the unique claim for concurrent senders and retries after temporary delivery failures (#93).

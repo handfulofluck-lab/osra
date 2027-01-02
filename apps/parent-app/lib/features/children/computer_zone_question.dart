@@ -107,7 +107,7 @@ class _ComputerZoneQuestionState extends ConsumerState<ComputerZoneQuestion> {
                 alignment: AlignmentDirectional.centerStart,
               ),
               onPressed: _busy ? null : () => _answer('use', question.asked),
-              child: Text(l10n.computerZoneUse(now)),
+              child: Text(l10n.computerZoneUse(now), textAlign: TextAlign.start),
             ),
           ],
         ),

@@ -10,6 +10,7 @@ import android.view.WindowManager
 import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.TextView
+import android.window.OnBackInvokedDispatcher
 import com.familyshield.agent.R
 import com.familyshield.agent.security.TamperGuardActivity
 
@@ -25,6 +26,13 @@ class RingActivity : Activity() {
         super.onCreate(savedInstanceState)
         if (intent.getBooleanExtra(EXTRA_DISMISS, false)) { finish(); return }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1) { setShowWhenLocked(true); setTurnScreenOn(true) }
+        // Android 16 calls neither onBackPressed() nor onKeyDown(BACK) for an app that targets it, and without
+        // this its default closes the ring screen. The system drops the callback with the window.
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            onBackInvokedDispatcher.registerOnBackInvokedCallback(OnBackInvokedDispatcher.PRIORITY_DEFAULT) {
+                /* RingPolicy.CHILD_BACK: not a stop path */
+            }
+        }
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON or WindowManager.LayoutParams.FLAG_SECURE)
         setContentView(
             LinearLayout(this).apply {
@@ -89,6 +97,7 @@ class RingActivity : Activity() {
         else -> super.onKeyDown(keyCode, event)
     }
 
+    /** Up to Android 15; newer versions use the callback registered in [onCreate]. */
     @Deprecated("Deprecated in Java")
     override fun onBackPressed() { /* RingPolicy.CHILD_BACK: not a stop path */ }
 

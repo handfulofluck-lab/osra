@@ -3,6 +3,7 @@ import { connect, type AddressInfo, type Server } from "node:net";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createSender, type SenderLogEntry, type SenderOptions } from "../src/egress/sender.js";
 import { ApnsProvider, type ApnsTransport } from "../src/lib/push/apns.js";
+import { FAMILY_WAIT_PUSHES, MFA_RESET_PUSHES, SUPPORTED_EMAIL_LOCALES } from "../src/lib/email/templates.js";
 import * as messages from "../src/lib/push/messages.js";
 import { FcmProvider } from "../src/lib/push/fcm.js";
 import {
@@ -31,6 +32,10 @@ const REAL: [string, PushPlatform, PushMessage][] = [
   ["Android child wake", "android", buildDeviceWakeMessage()],
   ["iPhone child wake", "ios", buildDeviceWakeMessage()],
   ["iPhone child ring", "ios", buildDeviceRingMessage()],
+  ...MFA_RESET_PUSHES.flatMap((about) => (["both", ...SUPPORTED_EMAIL_LOCALES] as const).map(
+    (locale): [string, PushPlatform, PushMessage] => [`Reset of two-step verification, ${about}, ${locale}`, "android", messages.buildResetPushMessage(about, locale)])),
+  ...FAMILY_WAIT_PUSHES.flatMap((about) => (["both", ...SUPPORTED_EMAIL_LOCALES] as const).map(
+    (locale): [string, PushPlatform, PushMessage] => [`Deletion of a family, ${about}, ${locale}`, "android", messages.buildFamilyWaitPushMessage(about, locale)])),
 ];
 
 const { privateKey: rsa } = generateKeyPairSync("rsa", { modulusLength: 2048, privateKeyEncoding: { type: "pkcs8", format: "pem" }, publicKeyEncoding: { type: "spki", format: "pem" } });
@@ -103,7 +108,7 @@ describe("a new push message cannot be forgotten", () => {
   it("has every builder in the table above", () => {
     const builders = Object.entries(messages).filter(([name]) => name.startsWith("build")).map(([name]) => name).sort();
     expect(builders, "add the new builder to REAL, and to knownMessage in lib/push/messages.ts").toEqual(
-      ["buildDeviceRingMessage", "buildDeviceWakeMessage", "buildParentAlertMessage"],
+      ["buildDeviceRingMessage", "buildDeviceWakeMessage", "buildFamilyWaitPushMessage", "buildParentAlertMessage", "buildResetPushMessage"],
     );
   });
 
@@ -130,6 +135,8 @@ describe("the push sender refuses everything else", () => {
     ["words as the thread", "message", { platform: "ios", token: APNS_TOKEN, message: { ...wake, threadId: "a child's words" } }],
     ["the ring through Google", "message", { platform: "android", token: FCM_TOKEN, message: buildDeviceRingMessage() }],
     ["a parent alert through Apple", "message", { platform: "ios", token: APNS_TOKEN, message: alert }],
+    ["another word in a reset message", "message", { platform: "android", token: FCM_TOKEN, message: { ...messages.buildResetPushMessage("own", "en"), body: "a child's words" } }],
+    ["a reset message through Apple", "message", { platform: "ios", token: APNS_TOKEN, message: messages.buildResetPushMessage("own", "en") }],
     ["no message", "message", { platform: "android", token: FCM_TOKEN }],
     ["a null message", "message", { platform: "android", token: FCM_TOKEN, message: null }],
     ["a path as an Apple token", "token", { platform: "ios", token: `../${APNS_TOKEN}`, message: wake }],

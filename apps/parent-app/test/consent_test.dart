@@ -8,6 +8,7 @@ import 'package:familyshield_parent/api/models.dart';
 import 'package:familyshield_parent/features/children/child_detail_screen.dart';
 import 'package:familyshield_parent/features/children/consent_screen.dart';
 import 'package:familyshield_parent/features/children/consent_step.dart';
+import 'package:familyshield_parent/l10n/l10n.dart';
 import 'package:familyshield_parent/providers/auth_provider.dart';
 
 import 'fake_api_client.dart';
@@ -339,15 +340,11 @@ void main() {
           find.text('What happens to data already collected'), findsOneWidget);
       expect(find.textContaining('New data collection stops'), findsOneWidget);
       expect(find.textContaining('Safety alerts stop'), findsOneWidget);
-      expect(find.textContaining('Nothing is deleted or anonymised now'),
-          findsOneWidget);
-      // The retention copy is a promise: location 30 days (#238, ADR-0028 decision 5), the rest 90.
-      expect(
-          find.textContaining(
-              'location data is deleted by the retention job after 30 days'),
-          findsOneWidget);
-      expect(find.textContaining('app, web and chat data after 90 days'),
-          findsOneWidget);
+      // A promise, in the legal thread's words (#2574, 8248209401): Schedule 5.1 and section 10 of the privacy page.
+      final en = lookupAppLocalizations(const Locale('en'));
+      expect(find.text(en.consentRevokeDataRetained), findsOneWidget);
+      expect(find.text(en.consentRevokeDataRetention), findsOneWidget);
+      expect(find.text(en.consentRevokeDataErase), findsOneWidget);
 
       FilledButton confirm() => tester.widget<FilledButton>(
           find.byKey(const ValueKey('consentRevokeConfirm')));
@@ -553,7 +550,11 @@ void main() {
 
       final post =
           api.calls('POST', '/v1/family/children/child-1/consent').single;
-      expect(post.body, {'method': 'checkbox_attestation', 'jurisdiction': 'EU'});
+      expect(post.body, {
+        'method': 'checkbox_attestation',
+        'jurisdiction': 'EU',
+        'shownText': {'version': 'child-again-v1', 'locale': 'en'},
+      });
       expect(stateLabel(tester), 'Active');
       expect(find.textContaining('Consent recorded'), findsOneWidget);
       // #448 review item 3: the overview carries the child's consent record id, so a grant must
@@ -655,7 +656,11 @@ void main() {
 
       final post =
           api.calls('POST', '/v1/family/children/child-1/consent').single;
-      expect(post.body, {'method': 'checkbox_attestation', 'jurisdiction': 'EU'});
+      expect(post.body, {
+        'method': 'checkbox_attestation',
+        'jurisdiction': 'EU',
+        'shownText': {'version': 'child-again-v1', 'locale': 'en'},
+      });
       expect(stateLabel(tester), 'Active');
     });
 

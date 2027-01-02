@@ -60,6 +60,15 @@ if (storeBuild) {
             "OSRA_FULL_CHILD_HELP is for test APKs only; this is a store build.",
         )
     }
+    // The Family plan screen takes real money (lib/features/plan/family_plan.dart). Only production may confirm it: a
+    // purchase that another server hears of gives the family nothing, and Google refunds it after three days.
+    if (dartDefines.any { it.startsWith("OSRA_PLAN=") && it != "OSRA_PLAN=false" } &&
+        "API_BASE=https://api.osratech.com" !in dartDefines
+    ) {
+        throw GradleException(
+            "OSRA_PLAN needs the production server; this is a store build.",
+        )
+    }
     if (mapsApiKey.isBlank() || "MAPS_API_KEY_CONFIGURED=true" !in dartDefines) {
         throw GradleException(
             "A store build needs Google's map: set MAPS_API_KEY and pass " +
@@ -102,7 +111,7 @@ android {
     defaultConfig {
         // Play identity, decided by Karim on 2026-10-29 (decision 2B). See the child agent's
         // build.gradle.kts for the reasoning: applicationId only, the Dart/Kotlin package names stay.
-        applicationId = "com.osratech.parent"
+        applicationId = "com.osratech.osraparent"
         // You can update the following values to match your application needs.
         // For more information, see: https://flutter.dev/to/review-gradle-config.
         minSdk = flutter.minSdkVersion

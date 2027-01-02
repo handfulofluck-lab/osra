@@ -163,7 +163,7 @@ public struct SosRecord: Codable, Equatable {
     func request(clock: SosClock? = .now()) -> URLRequest? {
         var metadata = self.metadata
         if let tapClock, let waited = clock?.waitedMs(since: tapClock) { metadata["waitedMs"] = String(waited) }
-        return AlertReporter(hmacSecret: AlertReporter.pairedHmacSecret()).makeRequest(
+        return AlertReporter().makeRequest(
             category: "sos", severity: "critical", title: title, body: "Your child pressed the SOS button",
             childId: childId, metadata: metadata, dedupeKey: dedupeKey)
     }

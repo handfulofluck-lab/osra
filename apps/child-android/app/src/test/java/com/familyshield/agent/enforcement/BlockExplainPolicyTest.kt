@@ -467,8 +467,8 @@ class BlockExplainPolicyTest {
         }
         // Arabic Bureau 7191839045 + 7204732398 core lines:
         assertTrue(arStrings.contains("%1\$s متوقف مؤقتًا"))
-        assertTrue(arStrings.contains("المستخدم: %1\$s · الحد: %2\$s"))
-        assertTrue(arStrings.contains("وقت الشاشة اليومي: المستخدم %1\$s، والحد %2\$s"))
+        assertTrue(arStrings.contains("المستخدَم: %1\$s · الحد: %2\$s"))
+        assertTrue(arStrings.contains("وقت الشاشة اليومي: المستخدَم %1\$s، والحد %2\$s"))
         assertTrue(arStrings.contains("جدول «%1\$s» سارٍ الآن."))
         assertTrue(arStrings.contains("ما زال متاحًا لك"))
         assertTrue(arStrings.contains("إرسال استغاثة إلى أهلي"))

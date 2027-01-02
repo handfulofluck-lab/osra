@@ -97,6 +97,18 @@ jobs:
           node scripts/check-ci-paths.mjs --selftest
           node scripts/check-ci-paths.mjs
 
+      - name: The full-test gate decides as its cases say, and its job table equals the workflows (osra#2100)
+        # scripts/full-test-jobs.json lists the jobs a pull request owes. If a workflow gains, loses, renames or
+        # switches off a job and the table doesn't follow, this is red, so a test can't leave unnoticed.
+        run: |
+          node scripts/full-test-gate.mjs --selftest
+          node scripts/full-test-gate.mjs --check
+      - name: Full or short, and what the night starts, decide as their cases say (osra#2100 step C)
+        run: |
+          node scripts/full-or-short.mjs --selftest
+          node scripts/daily-full-tests.mjs --selftest
+          node scripts/daily-full-tests.mjs --check
+
       - name: CI-cost guardrails - iOS paths, weekly schedules, concurrency and Gradle cache (#613)
         # The cheaper-CI edits are structural contracts: ios-ci pushes main-only with its exact path
         # list, seven schedules are weekly Monday, the nine PR suites keep cancel-in-progress, and the
@@ -372,13 +384,17 @@ jobs:
           node scripts/check-production-taskdef.mjs --source
 
       - name: CI test signing is main-scoped and its fingerprint guard fails closed (#1418)
-        run: node --test scripts/check-ci-test-signing.mjs scripts/check-staging-update-manifest.mjs
+        run: node --test scripts/check-ci-test-signing.mjs scripts/check-staging-update-manifest.mjs scripts/check-child-update-test.mjs
 
       - name: The store upload key stays in one job on main, and signs nothing it should not (#741)
         run: node --test scripts/check-store-signing.mjs
 
       - name: Uploads to Google Play have no stored key and work only from main (#741)
         run: node --test scripts/check-play-sign-in.mjs
+
+      - name: The signing script for computer updates refuses a wrong package, key, platform or older build (#628, #626)
+        # The script itself never runs in CI (ADR-0039 S1). Its tests make their own keys, and each names its mutant.
+        run: node --test scripts/check-sign-update-manifest.mjs
 
       - name: The staging Parent APK proof is synthetic-only and never a public artifact
         # The build helper also runs on the private channel with real configuration. CI proves the

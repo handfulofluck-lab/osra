@@ -1,6 +1,7 @@
 package com.familyshield.agent.data
 
 import com.familyshield.agent.BuildConfig
+import com.familyshield.agent.comms.CallTextListPolicy
 import com.familyshield.agent.data.db.UsageEventDao
 import com.familyshield.agent.enforcement.EssentialPackages
 import com.familyshield.agent.enforcement.PackageFacts
@@ -64,6 +65,9 @@ class RuleRepository @Inject constructor(
     private val diskLoadLock = Any()
     @Volatile private var cached: RuleSetDto? = null
     @Volatile private var diskLoadAttempted: Boolean = false
+
+    /** True when the disk was read and held no rules at all. Rules that are there but can't be read are not that. */
+    @Volatile private var nothingStored: Boolean = false
 
     private val rulesAppliedListeners = java.util.concurrent.CopyOnWriteArrayList<() -> Unit>()
 
@@ -395,6 +399,7 @@ class RuleRepository @Inject constructor(
         settings.forgetRules()
         synchronized(diskLoadLock) {
             cached = null
+            nothingStored = true
             diskLoadAttempted = true
         }
     }
@@ -408,8 +413,13 @@ class RuleRepository @Inject constructor(
         return !diskLoadAttempted
     }
 
+    /** #2133: this pairing has never had rules, so a block has no parent's choice behind it. */
+    fun noRulesYet(): Boolean = ensureDiskLoadedSync() == null && nothingStored
+
     private suspend fun loadFromDisk(): RuleSetDto? {
-        val json = settings.rulesJson() ?: return null
+        val json = settings.rulesJson()
+        nothingStored = json == null
+        if (json == null) return null
         return runCatching { moshi.adapter(RuleSetDto::class.java).fromJson(json) }.getOrNull()
     }
 
@@ -438,13 +448,13 @@ class RuleRepository @Inject constructor(
          *
          * osra-security#113 (#1435): `sms` fails CLOSED on the child to match the server scan boundary —
          * SMS scan capture is active ONLY when synced rules explicitly contain `"sms": true`. Missing key
-         * or unsynced rules (`flags == null`) returns `false`.
+         * or unsynced rules (`flags == null`) returns `false`. The same for the list of calls and texts (#1372).
          *
          * #1856: `in_app_search` uses [DEFAULT_IN_APP_SEARCH_ENABLED] when absent or unsynced so legacy
          * profiles with only `web_search` never opt in silently.
          */
         fun socialMonitoringEnabled(flags: Map<String, Boolean>?, appKey: String): Boolean {
-            if (appKey == "sms") return flags?.get("sms") == true
+            if (appKey == "sms" || appKey == CallTextListPolicy.KEY) return flags?.get(appKey) == true
             if (appKey == IN_APP_SEARCH_KEY) {
                 flags ?: return DEFAULT_IN_APP_SEARCH_ENABLED
                 return flags[IN_APP_SEARCH_KEY] ?: DEFAULT_IN_APP_SEARCH_ENABLED

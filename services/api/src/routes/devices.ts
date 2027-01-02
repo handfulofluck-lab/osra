@@ -8,6 +8,7 @@ import { getRedis, getJson, publishJson, setJson, setJsonNx } from "../redis.js"
 import { CHILD_REF, guardianPermissions, requireAuth, requireFamily, requireOwnDevice, requireParent, requirePermission, sanitizeDevice } from "../middleware/requireFamily.js";
 import { deviceLargeBodyGate } from "../middleware/largeBody.js";
 import { requireConsent } from "../middleware/requireConsent.js";
+import { refusedAfterReset } from "../lib/resetWait.js";
 import { checkActiveConsent, assertDeviceReadAllowed, assertProcessingAllowed } from "../lib/consent.js";
 import { storeOneUploadAtATime, withoutStoredEvents } from "../lib/repeatedUpload.js";
 import { CONSENT_PERIOD_ENDED, CONSENT_PERIOD_MAX_CHARS, fromEndedPeriod, loadConsentPeriod } from "../lib/consentPeriod.js";
@@ -28,6 +29,8 @@ import {
 } from "../lib/deviceSetup.js";
 import { clearOpenUpdateBlockedAlertsForBuild } from "../lib/updateBlockedRecovery.js";
 import { messagePreviewStatuses } from "../lib/incomingPreviews.js";
+import { callTextListRefusalFor } from "../lib/callTextList.js";
+import { CALL_AND_TEXT_TYPES } from "../lib/marketGate.js";
 import { childAccountSinceUpdate, commandRefusal, parseCapabilities, resetPinRefusal, setupFor, withStoredAlwaysOpen, withStoredGroups, withStoredProfiles } from "../lib/capabilities.js";
 import {
   POLL_AFTER_HEADER,
@@ -38,6 +41,8 @@ import {
   touchLastSeen,
   type PolledDevice,
 } from "../lib/pollCadence.js";
+import { HELD_COMMANDS, settleDevice } from "../lib/pausedDevices.js";
+import { isPaused } from "../lib/servicePause.js";
 import { publishFamilyEvent } from "../realtime/gateway.js";
 import { familyAppliedVersion, rulesAppliedReached } from "../lib/rulesApplied.js";
 import {
@@ -78,6 +83,7 @@ import {
 } from "../lib/deviceSetupTransitions.js";
 import { encryptSecret } from "../lib/secretVault.js";
 import { markOpenAccessibilityOffAlertsRestored } from "../lib/accessibilityRecovery.js";
+import { noteAdminAfterBatterySetting } from "../lib/batterySettingOpened.js";
 // Re-exported for existing importers/tests; the constant and its contract live in lib/deviceToken.ts.
 export { DEVICE_TOKEN_TTL_SECONDS };
 
@@ -117,6 +123,13 @@ const CommandSchema = z.object({
 
 /** #1108: the body of `POST /:id/reset-pin`. The PIN's own rules are `parentPinRefusalCode`'s, not this shape's. */
 const ResetPinSchema = z.object({ pin: z.string().min(1).max(32) }).merge(ReauthSchema).strict();
+
+/** #2024: what a device report may say about the child's use of it. During a pause it is dropped and the rest is kept. */
+const USAGE_FIELDS = ["totalMinutes", "appUsage", "perAppMinutes", "urls", "usageWindows"] as const;
+
+/** #2024: a fault here must not cost the device its commands. The next check-in tries again. */
+const settle = (deviceId: string, childId: string) =>
+  settleDevice(deviceId, childId).catch((err: unknown) => console.error("[service-pause] device not settled", (err as Error).name));
 
 const AckSchema = z.object({
   // `lost`: a Windows computer takes back the `ok` it gave to a Lock or Pause.
@@ -976,6 +989,10 @@ export async function deviceRoutes(app: FastifyInstance) {
     const device = (req as unknown as { device: { id: string; childId: string; protectionRemovedAt?: Date | null } }).device;
     if (device?.childId && !(await assertProcessingAllowed(device.childId, reply))) return;
 
+    if (await isPaused({ childId: device.childId })) {
+      await touchLastSeen(device);
+      return reply.code(202).send({ accepted: true, count: parsed.data.apps.length, version: parsed.data.version });
+    }
     const apps = normalizeInstalledApps(parsed.data.apps);
     const reportedAt = new Date();
     // osra-security#115: timestamp/inventory update never writes `status`; the online transition is
@@ -1026,6 +1043,10 @@ export async function deviceRoutes(app: FastifyInstance) {
     // (unlock, resume, sos_clear) must always remain available to the parent.
     if (!SAFE_DIRECTION_COMMANDS.has(parsed.data.command)) {
       if (device?.childId && !(await assertProcessingAllowed(device.childId, reply))) return;
+    }
+    // #2024: refused without a row, because a lock in the list would look like one to release.
+    if (HELD_COMMANDS.has(parsed.data.command) && device?.childId && (await isPaused({ childId: device.childId }))) {
+      return reply.code(409).send({ error: "service_paused" });
     }
     // Issue #221 (D1): a `locate_now` the last telemetry says the phone cannot answer is not queued
     // for a WorkManager tick it would miss. It is recorded `failed` at once with the same reason
@@ -1210,6 +1231,7 @@ export async function deviceRoutes(app: FastifyInstance) {
       await evaluateDeviceSetupIncomplete(device as unknown as SetupTransitionDevice, new Date())
         .catch((err) => req.log.warn({ err, deviceId: id }, "device setup timeout evaluation failed (command poll)"));
     }
+    if (device?.childId) await settle(id, device.childId);
     const ack = (req.query as { ack?: string })?.ack;
     const ackCapable = ack === "1";
     const commands = peek
@@ -1266,6 +1288,7 @@ export async function deviceRoutes(app: FastifyInstance) {
     if (user.role !== "device" || (user.deviceId ?? user.sub) !== id) return reply.code(403).send({ error: "forbidden" });
     const device = (req as unknown as { device: PolledDevice & { childId: string } }).device;
     if (device?.childId && !(await isReleaseCommand(id, commandId)) && !(await assertProcessingAllowed(device.childId, reply))) return;
+    if (device?.childId) await settle(id, device.childId);
     const command = await claimDeviceCommand(id, commandId);
     if (!command) return reply.code(404).send({ error: "no_pending_command" });
     return { command };
@@ -1429,6 +1452,8 @@ export async function deviceRoutes(app: FastifyInstance) {
     }).device;
     // ADR-0008 §2b: withdrawal of consent stops collection.
     if (device?.childId && !(await assertProcessingAllowed(device.childId, reply))) return;
+
+    if (device?.childId && (await isPaused({ childId: device.childId }))) for (const field of USAGE_FIELDS) delete parsed.data[field];
 
     // Issue #867: one comparison decides whether this tick is a restart, and `now` is shared with the
     // lastSeen write below so the stored instant and the "as it was before this upload" row it was
@@ -1727,6 +1752,11 @@ export async function deviceRoutes(app: FastifyInstance) {
           .catch((err) => req.log.warn({ err, deviceId: id }, "clear open update_blocked alerts failed (telemetry)"));
       }
       const recoveryFamilyId = (device as unknown as SetupTransitionDevice).child?.familyId;
+      const admin = capabilitiesParsed.grants.device_admin;
+      if (recoveryFamilyId && (admin === "granted" || admin === "missing")) {
+        await noteAdminAfterBatterySetting({ deviceId: id, familyId: recoveryFamilyId, admin, now })
+          .catch((err) => req.log.warn({ err, deviceId: id }, "device admin after battery setting failed (telemetry)"));
+      }
       if (
         recoveryFamilyId &&
         capabilitiesParsed.grants.accessibility === "granted" &&
@@ -1824,6 +1854,7 @@ export async function deviceRoutes(app: FastifyInstance) {
           signature.device?.id !== device.id || signature.device.childId !== device.childId) {
         return reply.code(401).send({ error: "invalid_signature" });
       }
+      if (await isPaused({ childId: device.childId })) return reply.code(202).send({ accepted: true });
       const outcome = await recordSuggestiveSiteVisit(device, parsed.data.domain, req.log, parsed.data.consentPeriod);
       if (outcome === CONSENT_PERIOD_ENDED) return reply.code(403).send({ error: CONSENT_PERIOD_ENDED });
       if (outcome === "missing") return reply.code(404).send({ error: "not_found" });
@@ -1841,17 +1872,31 @@ export async function deviceRoutes(app: FastifyInstance) {
     const device = (req as unknown as { device: PolledDevice & { id: string; childId: string } }).device;
     // ADR-0008 §2b: withdrawal of consent stops collection.
     if (device?.childId && !(await assertProcessingAllowed(device.childId, reply))) return;
+    if (device?.childId && (await isPaused({ childId: device.childId }))) {
+      await touchLastSeen(device);
+      return reply.code(202).send({ accepted: parsed.data.events.length });
+    }
     const at = new Date();
     // #1853: refuse (never clamp) `app_usage` rows older than ACTIVITY_MAX_AGE_MS (7 days) so no
     // client can shift backlog minutes onto the bound's calendar day. URL/call/SMS keep #260 clamping.
     const acceptedInputEvents: typeof parsed.data.events = [];
     let refusedStaleAppUsage = 0;
     let refusedEnded = 0;
+    let refusedCallsAndTexts = 0;
     const period = await loadConsentPeriod(device.childId);
+    const callsAndTextsRefusal = parsed.data.events.some((event) => CALL_AND_TEXT_TYPES.includes(event.type))
+      ? await callTextListRefusalFor(device.childId)
+      : null;
     for (const event of parsed.data.events) {
       // An event from an earlier settings period is never stored or counted.
       if (fromEndedPeriod(period, { reference: event.consentPeriod, capturedAt: event.ts })) {
         refusedEnded++;
+        continue;
+      }
+      // No calls and no text messages for a family in the United States, or without the parent's yes to the list.
+      // Counted, never logged with content.
+      if (callsAndTextsRefusal && CALL_AND_TEXT_TYPES.includes(event.type)) {
+        refusedCallsAndTexts++;
         continue;
       }
       if (isStaleAppUsageEvent(event, at)) {
@@ -1962,12 +2007,13 @@ export async function deviceRoutes(app: FastifyInstance) {
     await touchLastSeen(device);
     return reply.code(202).send({
       accepted: acceptedInputEvents.length,
-      ...(refusedStaleAppUsage + refusedEnded > 0
+      ...(refusedStaleAppUsage + refusedEnded + refusedCallsAndTexts > 0
         ? {
-            refused: refusedStaleAppUsage + refusedEnded,
+            refused: refusedStaleAppUsage + refusedEnded + refusedCallsAndTexts,
             refusedReasons: {
               ...(refusedStaleAppUsage > 0 ? { stale_app_usage_timestamp: refusedStaleAppUsage } : {}),
               ...(refusedEnded > 0 ? { [CONSENT_PERIOD_ENDED]: refusedEnded } : {}),
+              ...(callsAndTextsRefusal && refusedCallsAndTexts > 0 ? { [callsAndTextsRefusal]: refusedCallsAndTexts } : {}),
             },
           }
         : {}),
@@ -1990,16 +2036,18 @@ export async function deviceRoutes(app: FastifyInstance) {
     if (!parent) return reply.code(404).send({ error: "parent_not_found" });
     const refusal = await checkReauth(parent, parsed.data);
     if (refusal) return reply.code(401).send({ error: refusal });
+    if (await refusedAfterReset(parent.id, reply)) return reply;
 
     const { id } = req.params as { id: string };
     const target = (
-      req as unknown as { device?: { id?: string; childId?: string; pushToken?: string | null; platform?: string | null } }
+      req as unknown as { device?: { id?: string; childId?: string; pushToken?: string | null; platform?: string | null; pairedAt?: Date | null } }
     ).device;
     await prisma.$transaction(async (tx) => {
       if (target?.childId) {
         await tx.$queryRaw`SELECT id FROM "Child" WHERE id = ${target.childId} FOR UPDATE`;
       }
       await tx.device.delete({ where: { id } });
+      if (target?.pairedAt) await tx.family.updateMany({ where: { id: parent.familyId }, data: { membersChangedAt: new Date() } });
     });
     // Security state, not residue (#56, ADR-0032): once the row is gone, the row's absence is what
     // makes the device's 10-year JWT answer 401 (server.ts preHandler, and the hook below). The keys

@@ -1,8 +1,10 @@
 import argon2 from "argon2";
+import type { Prisma } from "@prisma/client";
 import { z } from "zod";
 import { prisma } from "../db.js";
 import { getRedis } from "../redis.js";
 import { publishFamilyEvent } from "../realtime/gateway.js";
+import { accountUseMark } from "./accountUse.js";
 import { DEVICE_TOKEN_TTL_SECONDS } from "./deviceToken.js";
 import { verifyTotpFresh } from "./mfaVerify.js";
 import { digitsSchema } from "./digits.js";
@@ -59,13 +61,16 @@ type DeleteMany = (args: { where: unknown }) => Promise<{ count: number }>;
  * The order respects the foreign keys: the parent-scoped rows before `parent`. `family` itself is
  * deleted last, outside this list, because it is `delete`, not `deleteMany`.
  *
- * `consentRecord` is not here: the child cascade removes every consent of this family's children, and
- * the routes refuse first when a parent holds one for a child elsewhere ([consentHeldElsewhere]).
+ * `consentRecord` is not here: the child cascade removes every consent of this family's children. One that a
+ * parent gave in an earlier family belongs to that family's child and stays there.
  */
 export const FAMILY_SCOPED_DELETES: Record<string, (s: FamilyScope) => unknown> = {
   familyInvite: (s) => ({ familyId: s.familyId }),
   familyPurchase: (s) => ({ familyId: s.familyId }),
   replacedPurchase: (s) => ({ familyId: s.familyId }),
+  // #2024: the pause and who was warned of it; the warnings hang on the pause.
+  pauseWarning: (s) => ({ familyId: s.familyId }),
+  servicePause: (s) => ({ familyId: s.familyId }),
   digestRecipient: (s) => ({ familyId: s.familyId }),
   digestSend: (s) => ({ familyId: s.familyId }),
   digestPrefs: (s) => ({ familyId: s.familyId }),
@@ -86,6 +91,7 @@ export const FAMILY_SCOPED_DELETES: Record<string, (s: FamilyScope) => unknown> 
   alertSummarySkip: (s) => ({ parentId: { in: s.parentIds } }),
   parentMfaRecoveryCode: (s) => ({ parentId: { in: s.parentIds } }),
   accountDeletionToken: (s) => ({ parentId: { in: s.parentIds } }),
+  familyDeletionRequest: (s) => ({ familyId: s.familyId }),
   emailVerificationToken: (s) => ({ parentId: { in: s.parentIds } }),
   trainingFeedbackSample: (s) => ({ parentId: { in: s.parentIds } }),
   socialEventFeedback: (s) => ({ parentId: { in: s.parentIds } }),
@@ -106,7 +112,9 @@ export const PARENT_SCOPED_DELETES: Record<string, (s: ParentScope) => unknown> 
   alertSummarySkip: (s) => ({ parentId: s.parentId }),
   parentMfaRecoveryCode: (s) => ({ parentId: s.parentId }),
   familyInvite: (s) => ({ familyId: s.familyId, email: s.email }),
+  pauseWarning: (s) => ({ parentId: s.parentId }),
   accountDeletionToken: (s) => ({ parentId: s.parentId }),
+  familyDeletionRequest: (s) => ({ parentId: s.parentId }),
   emailVerificationToken: (s) => ({ parentId: s.parentId }),
   // ADR-0059 D2: the adult's own consent rows. The FK cascades from `Parent` anyway, so this line only
   // makes the decision explicit to the §4 coverage guard — and it is the decision that matches the
@@ -121,18 +129,9 @@ export const PARENT_SCOPED_DELETES: Record<string, (s: ParentScope) => unknown> 
 export const KEPT_ON_DELETION: Record<string, string> = {
   revokedToken:
     "the record that a logged-out token is dead; holds only the token id and the parent id, and the nightly prune deletes it when the token would have expired (at most 8 days)",
+  consentRecord:
+    "only one that a parent gave for a child of an earlier family: it is that child's record and goes with that child; it holds the parent id, no name and no address",
 };
-
-/**
- * How many consent records these parents hold for children **outside** this family. A parent who was an
- * owner, then joined another family by invite, still holds the first family's consents, and
- * `ConsentRecord` has a foreign key to the parent. Deleting the account would have to delete them,
- * which would switch off monitoring of children in a family this person no longer manages, so both
- * routes answer `409 consent_records_held` instead.
- */
-export async function consentHeldElsewhere(parentIds: string[], familyId: string): Promise<number> {
-  return prisma.consentRecord.count({ where: { parentId: { in: parentIds }, child: { familyId: { not: familyId } } } });
-}
 
 /**
  * Tables with a `parentId` that `DELETE /v1/me` leaves, because the row belongs to the family, not to
@@ -142,12 +141,21 @@ export const KEPT_ON_PARENT_DELETION: Record<string, string> = {
   revokedToken: KEPT_ON_DELETION.revokedToken,
   pairingDecision: "the child's record of who allowed or refused a phone; it is child data and goes with the child",
   childBirthYearChange: "the child's record of who corrected the date of birth; it is child data and goes with the child",
-  consentRecord: "the child's consent record; a non-owner holds none in their own family, and one held elsewhere refuses the deletion (consentHeldElsewhere)",
+  consentRecord: KEPT_ON_DELETION.consentRecord,
 };
 
-const deleteManyOf = (model: string): DeleteMany =>
-  (prisma as unknown as Record<string, { deleteMany: DeleteMany }>)[model].deleteMany.bind(
-    (prisma as unknown as Record<string, unknown>)[model],
+/**
+ * The first step of both deletions: hold the parents, then the family. Accepting an invitation takes them in the same order
+ * (`routes/invites.ts`), so the two queue. Without it each could hold a row that the other needs.
+ */
+const holdForDeletion = (parentIds: string[], familyId: string) => [
+  prisma.$queryRaw`SELECT "id" FROM "Parent" WHERE "id" = ANY(${parentIds}) ORDER BY "id" FOR UPDATE`,
+  prisma.$queryRaw`SELECT "id" FROM "Family" WHERE "id" = ${familyId} FOR UPDATE`,
+];
+
+const deleteManyOf = (model: string, db: Prisma.TransactionClient = prisma): DeleteMany =>
+  (db as unknown as Record<string, { deleteMany: DeleteMany }>)[model].deleteMany.bind(
+    (db as unknown as Record<string, unknown>)[model],
   );
 
 export interface FamilyDeletionResult {
@@ -178,8 +186,11 @@ export interface ParentDeletionResult {
  * A failure after step 2 leaves a family with some children erased and its parents logged out. The
  * owner can sign in again (their row still exists) and repeat the deletion, which finishes the job:
  * every step is idempotent.
+ *
+ * `onErased` runs once the rows of step 3 are gone, so also when step 4 fails and the request answers 5xx: by then
+ * there is no family left to repeat the deletion for (#2401).
  */
-export async function eraseFamilyData(familyId: string): Promise<FamilyDeletionResult> {
+export async function eraseFamilyData(familyId: string, onErased: () => void = () => {}): Promise<FamilyDeletionResult> {
   const parents = await prisma.parent.findMany({ where: { familyId }, select: { id: true } });
   const parentIds = parents.map((p) => p.id);
   for (const id of parentIds) await invalidateSessionsBefore(id);
@@ -193,10 +204,12 @@ export async function eraseFamilyData(familyId: string): Promise<FamilyDeletionR
 
   const scope = { familyId, parentIds };
   const names = Object.keys(FAMILY_SCOPED_DELETES);
-  const results = await prisma.$transaction([
+  const [, , ...results] = await prisma.$transaction([
+    ...holdForDeletion(parentIds, familyId),
     ...names.map((name) => deleteManyOf(name)({ where: FAMILY_SCOPED_DELETES[name](scope) })),
     prisma.family.delete({ where: { id: familyId } }),
   ] as never[]);
+  onErased();
   names.forEach((name, i) => {
     const r = results[i] as { count?: number } | undefined;
     rows[name] = (rows[name] ?? 0) + (typeof r?.count === "number" ? r.count : 0);
@@ -213,6 +226,17 @@ export async function eraseFamilyData(familyId: string): Promise<FamilyDeletionR
 }
 
 /**
+ * Delete a family that has no child and no parent any more: its only parent has just moved to another one, in the same
+ * transaction. It never deletes a child or a parent. If one is still there, Postgres refuses and nothing happens.
+ */
+export async function eraseEmptyFamily(tx: Prisma.TransactionClient, familyId: string): Promise<void> {
+  for (const [name, where] of Object.entries(FAMILY_SCOPED_DELETES)) {
+    if (name !== "parent") await deleteManyOf(name, tx)({ where: where({ familyId, parentIds: [] }) });
+  }
+  await tx.family.delete({ where: { id: familyId } });
+}
+
+/**
  * Delete one non-owner parent: `DELETE /v1/me`. The family, its children and every other parent stay.
  * Same order as the family deletion: revoke, delete the rows in one transaction, then tombstone.
  */
@@ -220,9 +244,11 @@ export async function eraseParentAccount(parent: { id: string; familyId: string;
   await invalidateSessionsBefore(parent.id);
   const scope = { parentId: parent.id, familyId: parent.familyId, email: parent.email };
   const names = Object.keys(PARENT_SCOPED_DELETES);
-  const results = await prisma.$transaction(
-    names.map((name) => deleteManyOf(name)({ where: PARENT_SCOPED_DELETES[name](scope) })) as never[],
-  );
+  const [, , ...results] = await prisma.$transaction([
+    ...holdForDeletion([parent.id], parent.familyId),
+    ...names.map((name) => deleteManyOf(name)({ where: PARENT_SCOPED_DELETES[name](scope) })),
+    prisma.family.updateMany({ where: { id: parent.familyId }, data: { membersChangedAt: new Date() } }),
+  ] as never[]);
   const rows: Record<string, number> = {};
   names.forEach((name, i) => {
     const r = results[i] as { count?: number } | undefined;
@@ -247,7 +273,7 @@ async function forgetParentKeys(parentId: string): Promise<void> {
     const hashes = await redis.smembers(`refresh:index:${parentId}`);
     for (const hash of hashes) await redis.del(`refresh:${hash}`, `refresh:jwt:${hash}`, `refresh:owner:${hash}`);
     // `auth:invalid-before:<id>` stays: it is what refuses a pre-#117 token (no `sv`) until it expires.
-    await redis.del(`refresh:index:${parentId}`, `mfa:lastcounter:${parentId}`, `reset:latest:${parentId}`);
+    await redis.del(`refresh:index:${parentId}`, `mfa:lastcounter:${parentId}`, `reset:latest:${parentId}`, accountUseMark(parentId));
   } catch {
     /* expires on its own; the tombstone is what refuses the tokens */
   }

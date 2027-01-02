@@ -18,7 +18,7 @@ import {
 } from "../src/lib/billing/rtdn.js";
 
 const PRODUCT = "com.osratech.family.monthly";
-const PACKAGE = "com.osratech.parent";
+const PACKAGE = "com.osratech.osraparent";
 const BASE = "https://androidpublisher.googleapis.com";
 
 function jsonResponse(body: unknown, status = 200): Response {
@@ -106,10 +106,12 @@ describe("the Play Developer API client", () => {
       packageName: PACKAGE,
       getAccessToken: async () => "t",
       transport: async () => {
-        throw new Error("ECONNRESET");
+        throw new Error("ECONNRESET at /tokens/secret-token");
       },
     });
-    await expect(offline.verifySubscription("t")).rejects.toBeInstanceOf(PlayUnavailable);
+    await expect(offline.verifySubscription("secret-token")).rejects.toBeInstanceOf(PlayUnavailable);
+    // The reason is logged, and the address asked carries the purchase token.
+    await expect(offline.verifySubscription("secret-token")).rejects.toMatchObject({ reason: "transport" });
   });
 });
 

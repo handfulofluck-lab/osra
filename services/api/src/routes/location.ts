@@ -3,8 +3,9 @@ import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import { z } from "zod";
 import { prisma } from "../db.js";
 import { storeAlertOnce, type StoredAlert } from "../lib/alerts.js";
-import { geofenceTransition, pickTransitionPair, type GeofencePoint } from "../lib/geo.js";
+import { crossingsToTell, pingsInOrder, type GeofencePoint } from "../lib/geo.js";
 import { publishChildRules } from "../lib/ruleSync.js";
+import { refreshOpenSosLocation } from "../lib/sosLocation.js";
 import { publishFamilyEvent } from "../realtime/gateway.js";
 import { registerRawBodyParser, authenticateInternalRequest } from "../lib/internalAuth.js";
 import { requireFamily, requireGuardianRead, requireParent, requirePermission } from "../middleware/requireFamily.js";
@@ -14,6 +15,8 @@ import { storeOneUploadAtATime, withoutStoredPings } from "../lib/repeatedUpload
 import { CONSENT_PERIOD_ENDED, CONSENT_PERIOD_MAX_CHARS, fromEndedPeriod, loadConsentPeriod } from "../lib/consentPeriod.js";
 import { deviceVerdict } from "../lib/deviceRevocation.js";
 import { isTransientDbError } from "../lib/errorHandler.js";
+import { touchLastSeen } from "../lib/pollCadence.js";
+import { isPaused } from "../lib/servicePause.js";
 
 const SinglePingItemSchema = z.object({
   childId: z.string().min(1).optional(),
@@ -114,6 +117,9 @@ function formatStaleGap(minutes: number): string {
   return rest === 0 ? `${hours} h` : `${hours} h ${rest} min`;
 }
 
+/** From this delay on, a notice says when the arrival or departure was. */
+const LATE_CROSSING_MINUTES = 10;
+
 type GeofenceContext = { fences: Geofence[]; previous: LocationPing | null };
 
 /** What a crossing is judged against. Read before the upload is saved: afterwards the newest row is the upload itself. */
@@ -127,6 +133,20 @@ async function loadGeofenceContext(tx: Prisma.TransactionClient, childId: string
     orderBy: { timestamp: "desc" },
   });
   return { fences, previous };
+}
+
+/**
+ * The name a parent knows this device by, when the child has more than one; null with a single device. A tablet that
+ * leaves school in somebody's bag must not read as the child leaving (#2230). A pending pairing doesn't count.
+ */
+async function nameAmongSeveral(tx: Prisma.TransactionClient, childId: string, deviceId: string): Promise<string | null> {
+  const devices = await tx.device.findMany({
+    where: { childId, pairedAt: { not: null } },
+    select: { id: true, displayName: true, model: true },
+  });
+  if (devices.length < 2) return null;
+  const own = devices.find((device) => device.id === deviceId);
+  return own?.displayName?.trim() || own?.model.trim() || null;
 }
 
 /**
@@ -170,9 +190,9 @@ async function storeAlertOrGoOn(
 /**
  * Store geofence transitions in the same transaction as the new fixes.
  *
- * `upload` is the batch as received, in whatever order the agent sent it: `pickTransitionPair` sorts
- * it and chooses the two pings to judge, so an unordered `mem + stored` upload is read from its
- * newest ping (issue #243 review, F2).
+ * `upload` is the batch as received, in whatever order the agent sent it: `pingsInOrder` sorts it (issue #243
+ * review, F2). Everything up to the newest stored ping was judged when it was stored, so that ping is the lasting
+ * record of how far the places were judged (#2325).
  */
 async function storeGeofenceTransitions(
   tx: Prisma.TransactionClient,
@@ -185,22 +205,31 @@ async function storeGeofenceTransitions(
   log: FastifyRequest["log"],
 ) {
   const dispatch: Array<() => Promise<void>> = [];
-  // Issue #243: `null` means the upload is not newer than what is stored; `{ baseline: true }` means
-  // there is no `before` at all (first ping ever, or retention deleted the history). Neither raises
-  // an alert, and neither fires the school-routine nudge.
-  const pair = pickTransitionPair(previous, upload, receivedAt);
-  if (!pair || "baseline" in pair) return dispatch;
-  for (const fence of fences) {
-    const transition = geofenceTransition(pair.before, pair.now, fence);
-    if (transition.kind !== "entered" && transition.kind !== "exited") continue;
-    const entered = transition.kind === "entered";
+  const pings = pingsInOrder(previous, upload, receivedAt);
+  let device: string | null | undefined;
+  for (const fence of fences) for (const crossing of crossingsToTell(pings, fence, receivedAt)) {
+    const entered = crossing.kind === "entered";
+    // Feature #23: nudge rule sync for a routine entrance only after the ping commits. Only while the child is there,
+    // and also when the parent wants no notice about the arrival.
+    if (entered && crossing.newest && fence.routineId) {
+      dispatch.push(() => publishChildRules(childId, "geofence_routine"));
+    }
     const notifyEnter = entered && fence.notifyOnEnter;
     const notifyExit = !entered && fence.notifyOnExit;
     if (!notifyEnter && !notifyExit) continue;
-    const title = entered ? `Entered ${fence.label}` : `Left ${fence.label}`;
-    const gapNote = transition.gapMinutes === null
+    if (device === undefined) device = await nameAmongSeveral(tx, childId, deviceId);
+    const title = `${entered ? "Entered" : "Left"} ${fence.label}${device ? ` · ${device}` : ""}`;
+    const gapNote = crossing.gapMinutes === null
       ? ""
-      : ` No location for ${formatStaleGap(transition.gapMinutes)} before this.`;
+      : ` No location for ${formatStaleGap(crossing.gapMinutes)} before this.`;
+    // #243: an old crossing is never told as if it were fresh.
+    const lateMinutes = Math.floor((receivedAt.getTime() - crossing.ms) / 60000);
+    const late = lateMinutes >= LATE_CROSSING_MINUTES;
+    const lateNote = late ? ` This was ${formatStaleGap(lateMinutes)} before the phone could report it.` : "";
+    const ages = {
+      ...(crossing.gapMinutes === null ? {} : { gapMinutes: crossing.gapMinutes }),
+      ...(late ? { crossedAt: new Date(crossing.ms).toISOString() } : {}),
+    };
     const announce = await storeAlertOrGoOn(tx, log, () => storeAlertOnce({
       childId,
       familyId,
@@ -208,29 +237,28 @@ async function storeGeofenceTransitions(
       severity: "info",
       category: "geofence",
       title,
-      body: `${title} (geofence "${fence.label}", ${fence.radiusM} m radius).${gapNote}`,
+      body: `${title} (geofence "${fence.label}", ${fence.radiusM} m radius).${gapNote}${lateNote}`,
       bodyKey: entered ? "alertBodyGeofenceEnter" : "alertBodyGeofenceExit",
       params: {
         label: fence.label,
         radiusM: fence.radiusM,
-        ...(transition.gapMinutes === null ? {} : { gapMinutes: transition.gapMinutes }),
+        // An app that doesn't know this param goes on showing its sentence without the device.
+        ...(device ? { device } : {}),
+        ...ages,
       },
       // Privacy (Claude's #242 review): the alert names the fence, never the child's position. A
       // geofence crossing used to carry lat/lng in metadata, and Alert rows are not touched by the
       // retention job — so exact coordinates would have outlived the 30-day location window this PR
       // introduces, contradicting the consent copy. The fence's own position is in `Geofence`.
-      // Issue #243 adds only the age of the previous position, in minutes — still no coordinates.
+      // Issue #243 adds only the age of the previous position, in minutes, and #2325 the time of a
+      // crossing that was reported late — still no coordinates.
       metadata: {
         geofenceId: fence.id,
         label: fence.label,
-        ...(transition.gapMinutes === null ? {} : { gapMinutes: transition.gapMinutes }),
+        ...ages,
       },
     }, tx));
     if (announce) dispatch.push(announce);
-    // Feature #23: nudge rule sync for a routine entrance only after the ping commits.
-    if (entered && fence.routineId) {
-      dispatch.push(() => publishChildRules(childId, "geofence_routine"));
-    }
   }
   return dispatch;
 }
@@ -351,6 +379,17 @@ export async function locationRoutes(app: FastifyInstance) {
     const ended = uploaded - pingsList.length;
     const refusal = ended > 0 ? { refused: ended, refusedReasons: { [CONSENT_PERIOD_ENDED]: ended } } : {};
 
+    const sosPhone = { familyId: child.familyId, childId: effectiveChildId, deviceId: effectiveDeviceId };
+    // #2024: during a pause the check-in counts and the places are dropped. Only an SOS that is still open gets its
+    // fresh place (#2027), on the alert alone: the phone sends it with the SOS as its last known one, maybe hours old.
+    if (await isPaused({ familyId: child.familyId })) {
+      await touchLastSeen({ id: effectiveDeviceId }, new Date(), { markOnline: false });
+      await refreshOpenSosLocation(sosPhone, pingsList.map((p) => ({
+        lat: p.lat, lng: p.lng, accuracyM: p.accuracyM, timestamp: p.timestamp ? new Date(p.timestamp) : receivedAt,
+      })));
+      return reply.code(201).send({ ping: null, pings: [], count: 0 });
+    }
+
     let createdPings: LocationPing[];
     let announcements: Array<() => Promise<void>>;
     try {
@@ -427,6 +466,9 @@ export async function locationRoutes(app: FastifyInstance) {
       ts: new Date().toISOString(),
     }).catch(() => undefined);
 
+    // #2027: the phone sends a fresh position right after an SOS; put it on the open alert.
+    await refreshOpenSosLocation(sosPhone, createdPings);
+
     return reply.code(201).send({ ping: last, pings: createdPings, count: createdPings.length, ...refusal });
   });
 
@@ -439,7 +481,13 @@ export async function locationRoutes(app: FastifyInstance) {
       orderBy: { timestamp: "desc" },
     });
     if (!latest) return reply.code(404).send({ error: "no_pings" });
-    return { latest };
+    // #2230: the newest position of each device, for a parent only. A child's phone keeps the answer it had.
+    if ((req.user as AuthedUser | undefined)?.role === "device") return { latest };
+    const devices = await prisma.device.findMany({ where: { childId, pairedAt: { not: null } }, select: { id: true } });
+    const newest = await Promise.all(
+      devices.map(({ id }) => prisma.locationPing.findFirst({ where: { childId, deviceId: id }, orderBy: { timestamp: "desc" } })),
+    );
+    return { latest, latestByDevice: newest.filter((ping) => ping !== null) };
   });
 
   /** Return the child's ping history within an optional from/to window. */

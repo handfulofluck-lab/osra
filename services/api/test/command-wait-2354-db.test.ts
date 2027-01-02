@@ -46,6 +46,8 @@ const { getRedis } = await import("../src/redis.js");
 const { CommandWaits, WAIT_OFF_KEY, WAIT_SWITCH_CHANNEL, commandWaits, maxOpenFromEnv } = await import("../src/lib/commandWait.js");
 const commands = await import("../src/lib/deviceCommands.js");
 const { enqueueDeviceCommand, expireEndedCommands } = commands;
+const { grantEntitlement } = await import("../src/lib/entitlement.js");
+const { runServicePause } = await import("../src/jobs/servicePause.js");
 const { registerLoadShedding } = await import("../src/middleware/loadShedding.js");
 const { registerRequestLog } = await import("../src/lib/requestLog.js");
 const { sessionGuardHook } = await import("../src/middleware/sessionGuard.js");
@@ -163,6 +165,41 @@ describeDatabase("a computer's question waits for a command", () => {
     expect((await ask(c)).body.map((x) => x.type)).toEqual(["lock"]);
   });
 
+  // Mutants: pause the family without telling its devices; ask for the commands before the pause is settled.
+  it("a pause of the family ends the wait, and the next question settles it before a Lock is handed out (#2024)", async () => {
+    vi.stubEnv("PLAN_PAUSE_ENABLED", "true");
+    const c = await computer();
+    const { familyId } = await prisma.child.findUniqueOrThrow({ where: { id: c.childId } });
+    const now = Date.now();
+    const HOUR = 3_600_000;
+    await grantEntitlement({
+      familyId, source: "google_play", productId: "family.monthly", expiresAt: new Date(now - 90 * HOUR).toISOString(), autoRenews: true,
+      storeRef: `held-${c.id}`, effectiveAt: new Date(now - 80 * HOUR).toISOString(), cause: "test", state: "on_hold",
+    });
+    let clock = new Date(now);
+    const job = () => runServicePause({
+      enabled: true, clock: () => clock, log: () => {}, sender: { name: "test", send: async () => ({ ok: true }) },
+      stores: { google_play: {
+        verifySubscription: async (token) => ({
+          familyIdFromObfuscatedAccountId: null, state: "on_hold", storeRef: token, expiryTime: new Date(now - 90 * HOUR).toISOString(),
+          productId: "family.monthly", linkedStoreRef: null, autoRenews: true, acknowledgementState: "acknowledged",
+        }),
+        acknowledgeSubscription: async () => {},
+      } },
+    });
+    await job();
+    clock = (await prisma.servicePause.findUniqueOrThrow({ where: { familyId } })).pausesAt!;
+    const { answer } = await waiting(c);
+    await job();
+    expect(await prisma.servicePause.findUnique({ where: { familyId } })).toMatchObject({ state: "paused" });
+    const over = await answer;
+    expect(over).toMatchObject({ status: 200, answer: "again", body: [] });
+    expect(over.ms).toBeLessThan(10_000);
+    await enqueueDeviceCommand(c.id, "lock");
+    expect((await ask(c)).body.map((x) => x.type).sort()).toEqual(["rules_updated", "unlock"]);
+    vi.stubEnv("PLAN_PAUSE_ENABLED", "");
+  });
+
   it("waiting questions take no place in the load limit and no database connection", async () => {
     const computers = await Promise.all(Array.from({ length: MAX_OPEN }, () => computer()));
     const answers: Array<ReturnType<typeof ask>> = [];
@@ -260,7 +297,8 @@ describeDatabase("a computer's question waits for a command", () => {
   });
 
   it("a task that stops with waits open answers them first, then stops", async () => {
-    const port = 20_000 + Math.floor(Math.random() * 20_000);
+    // Below 32768: from there on Linux hands the ports to outgoing connections, and the task could not listen.
+    const port = 20_000 + Math.floor(Math.random() * 12_000);
     const task = spawn(process.execPath, ["--import", "tsx", "src/server.ts"], {
       cwd: fileURLToPath(new URL("..", import.meta.url)), stdio: "ignore",
       env: { ...process.env, NODE_ENV: "test", DATABASE_URL: schemaUrl, PORT: String(port), JWT_SECRET, JOBS_ENABLED: "0", SKIP_PRISMA_SYNC_CHECK: "1" },

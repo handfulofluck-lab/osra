@@ -625,6 +625,39 @@ variable "closed_exit" {
   }
 }
 
+variable "restore_record_enabled" {
+  description = "Production: the API copies deletions, withdrawals and ended sign-ins out of the database, and does not start on a database that is older than that record (restore_record.tf). Base must have restore_record_enabled first."
+  type        = bool
+  default     = false
+
+  validation {
+    condition     = !var.restore_record_enabled || var.environment == "production"
+    error_message = "restore_record_enabled is for production only."
+  }
+}
+
+variable "db_restored_as" {
+  description = "Only after a restore: the end of the restored database's name, <prefix>-postgres-<this>. Set it together with the import of that database (README, 'After a restore'). Empty = the first database."
+  type        = string
+  default     = ""
+
+  validation {
+    condition     = can(regex("^([a-z0-9]{1,20})?$", var.db_restored_as))
+    error_message = "db_restored_as is 1 to 20 small letters and digits, such as r20270106."
+  }
+}
+
+variable "restore_id" {
+  description = "The word of the last restore: a new one for each, the same that the replay got. Empty = never restored. Keep it until the next restore, or the API does not start."
+  type        = string
+  default     = ""
+
+  validation {
+    condition     = var.restore_id == "" || (var.restore_record_enabled && can(regex("^[A-Za-z0-9._:-]{1,64}$", var.restore_id)))
+    error_message = "restore_id needs restore_record_enabled, and is 1 to 64 letters, digits, dots, colons, dashes or underscores."
+  }
+}
+
 variable "test_plan_time" {
   description = "For the tests only: the moment a plan counts as made (RFC 3339). Empty = now."
   type        = string

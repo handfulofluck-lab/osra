@@ -75,7 +75,7 @@ jobs:
           case "$APP" in
             child) echo "package=com.osratech.child" >> "$GITHUB_OUTPUT"
                    echo "artifact=child-android-play-release-aab" >> "$GITHUB_OUTPUT" ;;
-            parent) echo "package=com.osratech.parent" >> "$GITHUB_OUTPUT"
+            parent) echo "package=com.osratech.osraparent" >> "$GITHUB_OUTPUT"
                     echo "artifact=parent-app-release-aab" >> "$GITHUB_OUTPUT" ;;
           esac
       - name: Refuse the child app while its publish hold is on

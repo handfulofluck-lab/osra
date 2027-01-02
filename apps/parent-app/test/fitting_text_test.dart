@@ -200,6 +200,68 @@ void main() {
     });
   });
 
+  // Mutants: leave `form` out of `inside`; leave the icons of the other fields out.
+  for (final (name, icons, above) in [('Password', 1, false), ('Mot de passe OSRA', 0, false), ('Mot de passe OSRA', 1, true)]) {
+    testWidgets('a form with "$name", $icons icon(s): every name ${above ? 'above' : 'inside'}', (tester) async {
+      final form = [('Email', 0), (name, icons)];
+      await show(
+        tester,
+        (c) => Scaffold(
+          body: Column(children: [
+            for (final (label, icons) in form)
+              FittingLabel(
+                label: label,
+                iconsInField: icons,
+                form: form,
+                builder: (_, inField) => TextField(decoration: InputDecoration(labelText: inField)),
+              ),
+          ]),
+        ),
+        width: 320,
+        scale: 2,
+      );
+      final inField = [for (final f in tester.widgetList<TextField>(find.byType(TextField))) f.decoration!.labelText];
+      expect(inField, above ? [null, null] : ['Email', name]);
+    });
+  }
+
+  // Mutant: take `selectedItemBuilder` out, and the field stays as tall as its longest choice.
+  testWidgets('a FittingDropdown is as tall as the chosen value, not as the longest choice', (tester) async {
+    var value = 'short';
+    late StateSetter set;
+    await show(
+      tester,
+      (c) => Scaffold(
+        body: StatefulBuilder(builder: (_, setState) {
+          set = setState;
+          return Column(children: [
+            const SizedBox(height: 24),
+            FittingDropdown<String>(
+              label: 'Region',
+              value: value,
+              items: const [
+                DropdownMenuItem(value: 'short', child: Text('Other')),
+                DropdownMenuItem(value: 'long', child: Text('United States of America')),
+              ],
+              onChanged: (v) => set(() => value = v!),
+            ),
+          ]);
+        }),
+      ),
+      width: 320,
+      scale: 2,
+    );
+    final field = find.byType(FittingDropdown<String>);
+    final low = tester.getSize(field).height;
+    await tester.tap(field);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('United States of America').last);
+    await tester.pumpAndSettle();
+    expect(value, 'long');
+    expect(tester.getSize(field).height, greaterThan(low + 40));
+    expect(cut(tester), isEmpty);
+  });
+
   group('FittingDropdown', () {
     Widget page(String value, {bool flutter = false}) => Scaffold(
           body: Padding(
@@ -299,6 +361,20 @@ void main() {
       expect(field, width);
     });
 
+    testWidgets('a dialog with a short title is as wide as the others at large text', (tester) async {
+      await show(
+        tester,
+        (c) => const LargeTextTheme(
+          child: Scaffold(body: AlertDialog(title: Text('Hi'), content: SizedBox(width: 10, height: 10))),
+        ),
+        width: 320,
+        scale: 2,
+      );
+      final sheet = find.descendant(of: find.byType(AlertDialog), matching: find.byType(Material)).first;
+      // Breaks when the theme leaves Flutter's own least width of 280: field names are cut then.
+      expect(tester.getSize(sheet).width, 320 - 2 * 12);
+    });
+
     testWidgets('normal text keeps the usual margins', (tester) async {
       // Breaks when every text size gets the wide dialog.
       expect(await dialogWidths(tester, 1), (192.0, 192.0));
@@ -365,5 +441,168 @@ void main() {
       // Breaks when the margins go back to the chip: where only they no longer fit, the second line is cut off.
       expect(cut(tester), isEmpty, reason: 'width $width');
     }
+  });
+
+  // Mutant: Flutter's half circles at the ends; the first and last word then stand at the curve.
+  testWidgets('choices beside each other have flat ends at large text', (tester) async {
+    await show(
+      tester,
+      (c) => LargeTextTheme(
+        child: Scaffold(
+          body: SegmentedButton<int>(
+            segments: const [ButtonSegment(value: 7, label: Text('7')), ButtonSegment(value: 30, label: Text('30'))],
+            selected: const {7},
+            onSelectionChanged: (_) {},
+          ),
+        ),
+      ),
+      width: 320,
+      scale: 2,
+    );
+    final style = SegmentedButtonTheme.of(tester.element(find.byType(SegmentedButton<int>))).style!;
+    expect(style.shape!.resolve({}), isA<RoundedRectangleBorder>());
+  });
+
+  // Mutants: half circles again; the lines of a long name at the left edge.
+  for (final (scale, wraps) in [(1.0, false), (2.0, true)]) {
+    testWidgets('buttons with a long name, at $scale× text', (tester) async {
+      await show(
+        tester,
+        (c) => LargeTextTheme(
+          child: Scaffold(
+            body: Column(children: [
+              FilledButton(onPressed: () {}, child: const Text('Withdraw consent from now on')),
+              TextButton(onPressed: () {}, child: const Text('Keep the consent as it is now')),
+            ]),
+          ),
+        ),
+        width: 320,
+        scale: scale,
+      );
+      final button = find.byType(FilledButton);
+      final shape = tester.widget<Material>(find.descendant(of: button, matching: find.byType(Material))).shape;
+      expect(shape, wraps ? isA<RoundedRectangleBorder>() : isA<StadiumBorder>());
+      final name = tester.widget<RichText>(find.descendant(of: button, matching: find.byType(RichText)));
+      expect(name.textAlign, wraps ? TextAlign.center : TextAlign.start);
+      final text = tester.widget<RichText>(find.descendant(of: find.byType(TextButton), matching: find.byType(RichText)));
+      expect(text.textAlign, wraps ? TextAlign.center : TextAlign.start);
+    });
+  }
+
+  for (final selected in [false, true]) {
+    testWidgets('a FittingChoiceChip holds its whole name at 200 %, selected: $selected', (tester) async {
+      for (var width = 130.0; width <= 260; width += 10) {
+        await show(
+          tester,
+          (c) => Scaffold(
+            body: Align(
+              child: SizedBox(
+                width: width,
+                child: Wrap(children: [FittingChoiceChip('Two words', selected: selected, onSelected: (_) {})]),
+              ),
+            ),
+          ),
+          width: 320,
+          scale: 2,
+        );
+        // Breaks when the check mark or the margins go back to the chip: the second line is then cut off.
+        expect(cut(tester), isEmpty, reason: 'width $width');
+      }
+      // Breaks when the chosen chip differs from the others by its colour only.
+      expect(find.byIcon(Icons.check), selected ? findsOneWidget : findsNothing);
+      // Breaks when a screen reader no longer hears which one is chosen.
+      expect(tester.getSemantics(find.byType(ChoiceChip)).flagsCollection.isSelected.toBoolOrNull(), selected);
+    });
+  }
+
+  for (final (scale, above) in [(1.0, false), (2.0, true)]) {
+    testWidgets('FittingSwitchTile at $scale× text: one switch for a screen reader, that works', (tester) async {
+      var on = false;
+      await show(
+        tester,
+        (c) => Scaffold(
+          body: FittingSwitchTile(
+            title: 'Résumé hebdomadaire',
+            subtitle: const Text('Un résumé'),
+            value: false,
+            onChanged: (v) => on = v,
+          ),
+        ),
+        width: 320,
+        scale: scale,
+      );
+      // Breaks when the name stays beside the switch at large text, or leaves it at normal text.
+      expect(tester.getRect(find.text('Résumé hebdomadaire')).bottom <= tester.getRect(find.byType(Switch)).top, above);
+      // Breaks when the name that stands above is no longer read with its switch.
+      expect(tester.getSemantics(find.byType(Switch)).label, contains('Résumé hebdomadaire'));
+      expect(cut(tester), isEmpty);
+      await tester.tap(find.byType(Switch));
+      expect(on, isTrue);
+    });
+  }
+
+  // Mutants: the margins or the icon left out of the sum; the usual chip for every name; the other chip for every name.
+  for (final scale in [1.0, 1.4, 2.0]) {
+    for (final direction in TextDirection.values) {
+      testWidgets('a WholeNameChip is Flutter\'s chip where the name fits, and whole where not, at $scale ${direction.name}',
+          (tester) async {
+        var usual = 0, wrapped = 0;
+        for (final icon in [null, Icons.chat]) {
+          for (final style in [null, AppTheme.light.textTheme.labelMedium]) {
+            for (var width = 120.0 * scale; width <= 190 * scale; width += 3) {
+              Future<Size> size(Widget chip) async {
+                await show(tester, (c) => Scaffold(body: Align(child: SizedBox(width: width, child: Wrap(children: [chip])))),
+                    width: 600, scale: scale, direction: direction);
+                return tester.getSize(find.byType(Chip));
+              }
+
+              const name = 'WhatsApp (copy)';
+              final flutters = await size(Chip(
+                visualDensity: VisualDensity.compact,
+                materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                avatar: icon == null ? null : Icon(icon, size: 16),
+                label: Text(name, style: style),
+              ));
+              // As wide as its room, it may already be squeezed by less than a pixel.
+              final fits = cut(tester).isEmpty && flutters.width < width;
+              final ours = await size(WholeNameChip(name, icon: icon, style: style));
+              final why = 'width $width, icon $icon, style $style';
+              expect(cut(tester), isEmpty, reason: why);
+              if (fits) {
+                usual++;
+                expect(ours, flutters, reason: why);
+              } else {
+                wrapped++;
+              }
+            }
+          }
+        }
+        expect(usual, greaterThan(10));
+        expect(wrapped, greaterThan(10));
+      });
+    }
+  }
+
+  // Mutant: the usual spaces inside the brackets.
+  testWidgets('a WholeNameChip breaks its name before a bracket, not inside it', (tester) async {
+    await show(
+      tester,
+      (c) => const Scaffold(
+        body: Align(child: SizedBox(width: 280, child: Wrap(children: [WholeNameChip('WhatsApp (النسخة الثانية)', icon: Icons.chat)]))),
+      ),
+      width: 320,
+      scale: 2,
+      direction: TextDirection.rtl,
+    );
+    final name = tester.renderObject<RenderParagraph>(
+        find.descendant(of: find.byType(Chip), matching: find.textContaining('WhatsApp', findRichText: true)).last);
+    final text = name.text.toPlainText();
+    double top(String part) {
+      final at = text.indexOf(part);
+      return name.getBoxesForSelection(TextSelection(baseOffset: at, extentOffset: at + 1)).first.top;
+    }
+
+    expect(top('('), greaterThan(top('W')));
+    expect(top(')'), top('('));
   });
 }

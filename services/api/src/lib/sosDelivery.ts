@@ -3,7 +3,8 @@ import { prisma } from "../db.js";
 import { getRedis } from "../redis.js";
 import { readAlertLocation } from "./alertLocation.js";
 import { appPublicUrl, getEmailSender } from "./email/index.js";
-import { sosAlertEmail } from "./email/templates.js";
+import { normalizeEmailLocale, sosAlertEmail, sosSmsText, type Locale, type SosSmsPlace } from "./email/templates.js";
+import { sosChildNameInFamily } from "./sosChildName.js";
 import { getSmsSender, normalizeE164Phone, type SmsResult } from "./sms/index.js";
 
 /**
@@ -26,14 +27,28 @@ export const SOS_RESERVED_METADATA_FIELDS = [
   "sosDeliverySeq",
   "sosLastRemindedAt",
   "sosRemindedCount",
+  "sosPlan",
+  "sosPressedAt",
+  "sosArrivedLate",
 ] as const;
+
+/** An SOS that arrives this long after the press is shown as late (#2027). */
+export const SOS_LATE_AFTER_MS = 2 * 60_000;
+/** The phones stop sending a queued SOS after 24 hours, so a longer wait can't be right. */
+export const SOS_MAX_WAIT_MS = 24 * 60 * 60_000;
+
+/**
+ * Marks an SOS raised since the 24-hour repeats of #2027. One without it was raised by an older server and keeps
+ * the old, short repeats, so an SOS from yesterday never starts ringing again because of a deploy.
+ */
+export const SOS_LONG_PLAN = 2;
 
 const UUID_V4_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const DEFAULT_SOS_SMS_HOURLY_CAP = 10;
 const MIN_SOS_SMS_HOURLY_CAP = 1;
-const MAX_SOS_SMS_HOURLY_CAP = 50;
+/** Approved by Karim, 23 Dec 2026 (#2027): at most 10 texts per family an hour. A setting may only lower it. */
+const MAX_SOS_SMS_HOURLY_CAP = 10;
 const SMS_CAP_WINDOW_SECONDS = 3600;
-const MAX_SMS_CHILD_NAME = 40;
 
 export interface SosAlertLike {
   id: string;
@@ -48,9 +63,11 @@ export interface SosRecipientParent {
   email: string;
   role: string;
   permissions: string[];
-  /** Optional verified phone fields (populated once Item 13 adds them to Parent, or via resolver). */
+  /** Only a number the parent has verified is ever texted (ADR-0052). */
   phoneNumber?: string | null;
   phoneVerifiedAt?: Date | string | null;
+  /** The language the parent's app shows; null until the app has reported it. */
+  language?: string | null;
 }
 
 export type SosPhoneResolver = (parent: SosRecipientParent) => Promise<string | null> | string | null;
@@ -80,6 +97,14 @@ export function setSosPhoneResolver(resolver: SosPhoneResolver | null): void {
   phoneResolver = resolver ?? defaultPhoneResolver;
 }
 
+/**
+ * #2027: SOS texts carry a child's name and location to a phone company, so they stay off until the security
+ * review is done. Separate from `SMS_PROVIDER`, which also sends sign-in codes.
+ */
+export function sosSmsEnabled(env: NodeJS.ProcessEnv = process.env): boolean {
+  return env.SOS_SMS_ENABLED === "true";
+}
+
 export function sosSmsHourlyCap(env: NodeJS.ProcessEnv = process.env): number {
   const raw = Number(env.SOS_SMS_HOURLY_CAP_PER_FAMILY);
   if (!Number.isFinite(raw)) return DEFAULT_SOS_SMS_HOURLY_CAP;
@@ -99,6 +124,30 @@ export function stripReservedSosMetadata(
   return out;
 }
 
+/**
+ * When the child pressed: the arrival minus `waitedMs`, how long the SOS waited on the phone. The phone measures it
+ * with a clock that counts sleep and ignores changes of the time of day, and leaves it out after a restart. Without a
+ * usable value the arrival counts and nothing says "late": an SOS never looks older than we know it is, because a
+ * parent might hurry less. `tappedAt` is the phone's own time of day, which can be wrong, so it is not used here.
+ */
+function pressedFields(metadata: Record<string, unknown> | undefined, arrivedIso: string): Record<string, unknown> {
+  const raw = metadata?.waitedMs;
+  // Android sends its details as text, the iPhone may send a number.
+  const waitedMs = typeof raw === "number" ? raw : typeof raw === "string" && /^\d{1,9}$/.test(raw) ? Number(raw) : NaN;
+  if (!(waitedMs >= 0 && waitedMs <= SOS_MAX_WAIT_MS)) return {};
+  return {
+    sosPressedAt: new Date(Date.parse(arrivedIso) - waitedMs).toISOString(),
+    ...(waitedMs >= SOS_LATE_AFTER_MS ? { sosArrivedLate: true } : {}),
+  };
+}
+
+/** What {@link initialSosMetadata} stored about the press; `at` is null when only the arrival is known. */
+export function readSosPressed(metadata: unknown): { at: string | null; late: boolean } {
+  const raw = typeof metadata === "object" && metadata !== null ? (metadata as Record<string, unknown>) : {};
+  const at = typeof raw.sosPressedAt === "string" && !Number.isNaN(Date.parse(raw.sosPressedAt)) ? raw.sosPressedAt : null;
+  return { at, late: at !== null && raw.sosArrivedLate === true };
+}
+
 /** Stamps initial server-owned SOS delivery fields onto a new SOS alert's metadata. */
 export function initialSosMetadata(
   metadata: Record<string, unknown> | undefined,
@@ -111,6 +160,8 @@ export function initialSosMetadata(
     sosDeliverySeq: 1,
     sosLastRemindedAt: nowIso,
     sosRemindedCount: 0,
+    sosPlan: SOS_LONG_PLAN,
+    ...pressedFields(metadata, nowIso),
   };
 }
 
@@ -135,6 +186,10 @@ export function readSosDeliveryMetadata(metadata: unknown): {
   return { deliveryId, seq, lastRemindedAt, remindedCount };
 }
 
+export function hasLongSosPlan(metadata: unknown): boolean {
+  return typeof metadata === "object" && metadata !== null && (metadata as Record<string, unknown>).sosPlan === SOS_LONG_PLAN;
+}
+
 /** Advances SOS delivery metadata with a fresh opaque v4 UUID for the next unacknowledged reminder push. */
 export function nextSosReminderMetadata(
   metadata: unknown,
@@ -157,29 +212,51 @@ export function nextSosReminderMetadata(
   };
 }
 
-function clipChildName(name: string | undefined): string | null {
-  const trimmed = (name ?? "").trim();
-  if (!trimmed) return null;
-  const pts = Array.from(trimmed);
-  return pts.length > MAX_SMS_CHILD_NAME ? pts.slice(0, MAX_SMS_CHILD_NAME).join("") : pts.join("");
+export interface SosPosition {
+  lat: number;
+  lng: number;
+  /** When the phone was there; null when the alert does not say. */
+  takenAt: Date | null;
 }
 
-/** Concise transactional guardian SOS SMS body (bilingual on separate lines, map URL only when permitted). */
-export function buildSosSmsBody(opts: {
-  childName?: string;
-  location?: { lat: number; lng: number } | null;
-}): string {
-  const clipped = clipChildName(opts.childName);
-  const nameEn = clipped ?? "Your child";
-  const nameAr = clipped ? `\u2068${clipped}\u2069` : "طفلك";
-  const mapUrl = opts.location
-    ? `https://maps.google.com/?q=${opts.location.lat.toFixed(5)},${opts.location.lng.toFixed(5)}`
-    : null;
-  const locEn = mapUrl ? ` Location: ${mapUrl}` : "";
-  const locAr = mapUrl ? ` الموقع: ${mapUrl}` : "";
-  const en = `OSRA SOS: ${nameEn} needs help.${locEn} Open OSRA now.`;
-  const ar = `استغاثة من تطبيق أسرة: ضغط ${nameAr} على زر الاستغاثة.${locAr} افتح تطبيق أسرة الآن.`;
-  return `${en}\n${ar}`;
+/**
+ * SOS SMS body in one language, or English then Arabic when the parent's language is unknown. Pass
+ * `location: null` for a parent who may not see it. A position goes out as a map link only with the time it was
+ * taken: an old one without a time can send a parent to the wrong place (security review, #2027).
+ */
+export function buildSosSmsBody(
+  opts: {
+    /** As `sosChildName` returns it. */
+    childName?: string | null;
+    location?: SosPosition | null;
+    mayCarryLink?: boolean;
+    timeZone?: string | null;
+    now?: Date;
+  },
+  locale: Locale = "both",
+): string {
+  const { location } = opts;
+  let place: SosSmsPlace = null;
+  if (location) {
+    place =
+      location.takenAt && opts.mayCarryLink !== false
+        ? {
+            mapUrl: `https://maps.google.com/?q=${location.lat.toFixed(5)},${location.lng.toFixed(5)}`,
+            takenAt: location.takenAt,
+            timeZone: opts.timeZone,
+            now: opts.now ?? new Date(),
+          }
+        : "in_app";
+  }
+  return sosSmsText({ childName: opts.childName?.trim() || null, place }, locale);
+}
+
+/**
+ * Turkish carriers block or mask texts that contain a link since 1 April 2026 (AWS, "Turkey sender ID
+ * registration"), and Malaysian ones since 1 September 2024 (Twilio's SMS guidelines for Malaysia). The text then says that the app shows the place, and the email still carries it.
+ */
+export function smsMayCarryLink(e164: string): boolean {
+  return !e164.startsWith("+90") && !e164.startsWith("+60");
 }
 
 function canRecipientSeeLocation(parent: Pick<SosRecipientParent, "role" | "permissions">): boolean {
@@ -203,7 +280,7 @@ export const FALLBACK_MAX_ENTRIES = 1000;
  * - Reminder sweeps (`jobs/sosReminder.ts`) fail closed when Redis is unavailable so multiple
  *   replicas never amplify reminder pushes during a Redis outage.
  * - When `SmsSender` returns `temporarily_failed` (or throws), the SOS alert row, push, and email
- *   are already dispatched; SMS is single-shot (no automatic retry loop), and `outcome.smsAccepted`
+ *   are already dispatched; the only later try is the scheduled second text, and `outcome.smsAccepted`
  *   stays 0 while `outcome.smsTemporarilyFailed` increments so dispatched SOS vs provider-accepted
  *   SMS are always distinguishable.
  */
@@ -253,8 +330,7 @@ function consumeFallbackSmsBudget(familyId: string, cap: number, nowMs: number =
   return 1 <= cap;
 }
 
-function claimFallbackSmsIdempotency(alertId: string, parentId: string, nowMs: number = Date.now()): boolean {
-  const key = `${alertId}:${parentId}`;
+function claimFallbackSmsIdempotency(key: string, nowMs: number = Date.now()): boolean {
   const ttlMs = SMS_IDEMPOTENCY_TTL_SECONDS * 1000;
   const existingExpiry = fallbackSmsSentKeys.get(key);
   if (existingExpiry !== undefined) {
@@ -288,10 +364,11 @@ async function consumeSosSmsBudget(familyId: string, env: NodeJS.ProcessEnv): Pr
   }
 }
 
-async function claimSosSmsIdempotency(alertId: string, parentId: string): Promise<boolean> {
+async function claimSosSmsIdempotency(alertId: string, parentId: string, attempt: number): Promise<boolean> {
+  const sendId = `${alertId}:${parentId}${attemptSuffix(attempt)}`;
   try {
     const res = await getRedis().set(
-      `sos:sms:sent:${alertId}:${parentId}`,
+      `sos:sms:sent:${sendId}`,
       "1",
       "EX",
       SMS_IDEMPOTENCY_TTL_SECONDS,
@@ -299,7 +376,7 @@ async function claimSosSmsIdempotency(alertId: string, parentId: string): Promis
     );
     return res === "OK";
   } catch {
-    return claimFallbackSmsIdempotency(alertId, parentId);
+    return claimFallbackSmsIdempotency(sendId);
   }
 }
 
@@ -341,8 +418,19 @@ export function applySosRealtimeEvent(
   return { activeAlertIds: active, dismissedAlertIds: dismissed };
 }
 
+/** One later email or text for an SOS nobody has dismissed (`jobs/sosReminder.ts`). */
+export interface SosFollowUp {
+  channel: "email" | "sms";
+  /** 2 for the second message on that channel, 3 for the third. */
+  attempt: number;
+}
+
+function attemptSuffix(attempt: number): string {
+  return attempt > 1 ? `:${attempt}` : "";
+}
+
 /**
- * Fans an SOS out to eligible family parents over email and SMS. Never throws: the alert row is
+ * Fans an SOS out to eligible family parents over email and SMS, or sends one follow-up on one of them. Never throws: the alert row is
  * already committed and push/realtime run independently.
  */
 export async function dispatchSosOutOfBandChannels(
@@ -350,7 +438,9 @@ export async function dispatchSosOutOfBandChannels(
   alert: SosAlertLike,
   childName?: string,
   env: NodeJS.ProcessEnv = process.env,
+  followUp?: SosFollowUp,
 ): Promise<SosOutOfBandOutcome> {
+  const attempt = followUp?.attempt ?? 1;
   const outcome: SosOutOfBandOutcome = {
     eligibleParents: 0,
     emailSent: 0,
@@ -378,6 +468,9 @@ export async function dispatchSosOutOfBandChannels(
         email: true,
         role: true,
         permissions: true,
+        phoneNumber: true,
+        phoneVerifiedAt: true,
+        language: true,
       },
     })) as SosRecipientParent[];
 
@@ -390,12 +483,27 @@ export async function dispatchSosOutOfBandChannels(
     const familyTimeZone = familyRow?.timezone ?? null;
 
     const alertLocation = readAlertLocation(alert.metadata);
+    const pressed = readSosPressed(alert.metadata);
     const triggeredAtIso =
-      alert.createdAt instanceof Date
+      pressed.at ??
+      (alert.createdAt instanceof Date
         ? alert.createdAt.toISOString()
         : typeof alert.createdAt === "string" && alert.createdAt.trim()
           ? alert.createdAt
-          : new Date().toISOString();
+          : new Date().toISOString());
+    const position: SosPosition | null = alertLocation
+      ? {
+          lat: alertLocation.lat,
+          lng: alertLocation.lng,
+          takenAt:
+            alertLocation.takenAt ??
+            // The age was measured at the press. Counted back from the arrival it would make an old place look fresh.
+            (alertLocation.ageSeconds !== undefined && pressed.at !== null
+              ? new Date(Date.parse(triggeredAtIso) - alertLocation.ageSeconds * 1000)
+              : null),
+        }
+      : null;
+    const shownName = await sosChildNameInFamily(familyId, alert.childId, childName);
     const dashboardLink = `${appPublicUrl(env)}/dashboard`;
     const emailSender = getEmailSender(env);
     const smsSender = getSmsSender(env);
@@ -403,19 +511,23 @@ export async function dispatchSosOutOfBandChannels(
     await Promise.all(
       parents.map(async (parent) => {
         const allowLocation = canRecipientSeeLocation(parent);
-        const scopedLocation = allowLocation && alertLocation ? { lat: alertLocation.lat, lng: alertLocation.lng } : null;
+        const scopedLocation = allowLocation ? position : null;
+
+        const locale = normalizeEmailLocale(parent.language);
 
         // 1. SOS Email (urgent — bypasses DigestPrefs daily/weekly toggles)
-        if (typeof parent.email === "string" && parent.email.trim()) {
+        if (followUp?.channel !== "sms" && typeof parent.email === "string" && parent.email.trim()) {
           try {
             const msg = sosAlertEmail(parent.email.trim(), {
-              childName: childName ?? "",
+              childName: shownName ?? "",
               triggeredAtIso,
+              pressTimeUnknown: pressed.at === null,
+              arrivedLate: pressed.late,
               timeZone: familyTimeZone,
               location: scopedLocation,
               link: dashboardLink,
-            });
-            msg.idempotencyKey = `sos-email:${alert.id}:${parent.id}`;
+            }, locale);
+            msg.idempotencyKey = `sos-email:${alert.id}:${parent.id}${attemptSuffix(attempt)}`;
             const res = await emailSender.send(msg);
             if (!res.ok) outcome.emailFailed += 1;
             else if (emailSender.name === "console" || res.delivered === false) outcome.emailUnconfigured += 1;
@@ -426,6 +538,11 @@ export async function dispatchSosOutOfBandChannels(
         }
 
         // 2. SOS SMS (verified E.164 phone only; caller owns idempotency & per-family hourly cap)
+        if (followUp?.channel === "email") return;
+        if (!sosSmsEnabled(env)) {
+          outcome.smsDisabled += 1;
+          return;
+        }
         let verifiedPhone: string | null = null;
         try {
           const resolved = await phoneResolver(parent);
@@ -437,7 +554,7 @@ export async function dispatchSosOutOfBandChannels(
           outcome.smsSkippedNoPhone += 1;
           return;
         }
-        const claimed = await claimSosSmsIdempotency(alert.id, parent.id);
+        const claimed = await claimSosSmsIdempotency(alert.id, parent.id, attempt);
         if (!claimed) {
           outcome.smsDeduplicated += 1;
           return;
@@ -450,7 +567,16 @@ export async function dispatchSosOutOfBandChannels(
         try {
           const smsRes: SmsResult = await smsSender.send({
             to: verifiedPhone,
-            body: buildSosSmsBody({ childName, location: scopedLocation }),
+            purpose: "sos",
+            body: buildSosSmsBody(
+              {
+                childName: shownName,
+                location: scopedLocation,
+                mayCarryLink: smsMayCarryLink(verifiedPhone),
+                timeZone: familyTimeZone,
+              },
+              locale,
+            ),
           });
           if (smsRes.status === "accepted") outcome.smsAccepted += 1;
           else if (smsRes.status === "disabled") outcome.smsDisabled += 1;

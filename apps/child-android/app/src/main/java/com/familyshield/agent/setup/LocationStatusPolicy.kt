@@ -27,7 +27,10 @@ enum class LocationStatus {
     /** Background grant present but the foreground service is not running: actionable. */
     SERVICE_STOPPED,
 
-    /** Background grant present and the service running: the only state that may show a tick. */
+    /** Running all the time, but the parent chose "Approximate": Locate shows a wide area (#2100). */
+    APPROXIMATE,
+
+    /** Exact location, background grant and the service running: the only state that may show a tick. */
     ACTIVE,
 }
 
@@ -57,7 +60,11 @@ object LocationStatusPolicy {
             LocationStartPolicy.Decision.MISSING_LOCATION_PERMISSION -> LocationStatus.MISSING_PERMISSION
             LocationStartPolicy.Decision.MISSING_BACKGROUND_LOCATION -> LocationStatus.MISSING_BACKGROUND
             LocationStartPolicy.Decision.START ->
-                if (serviceRunning) LocationStatus.ACTIVE else LocationStatus.SERVICE_STOPPED
+                when {
+                    !serviceRunning -> LocationStatus.SERVICE_STOPPED
+                    ApproximateLocation.isOnlyApproximate(hasFineLocation, hasCoarseLocation) -> LocationStatus.APPROXIMATE
+                    else -> LocationStatus.ACTIVE
+                }
             LocationStartPolicy.Decision.UNPAIRED -> LocationStatus.MISSING_PERMISSION
         }
     }
@@ -65,12 +72,15 @@ object LocationStatusPolicy {
     /** The line the status screen shows. Only [LocationStatus.ACTIVE] carries a tick. */
     fun line(status: LocationStatus): String = "\n" + when (status) {
         LocationStatus.MISSING_PERMISSION ->
-            "⚠️ Location permission is required for live GPS tracking and geofence alerts."
+            "⚠️ Location isn't allowed. Allow it so a parent can find this phone and get place alerts."
         LocationStatus.MISSING_BACKGROUND ->
-            "⚠️ Location: needs \"Allow all the time\" — without it Locate and geofence alerts " +
-                "cannot reach this phone while the app is closed."
+            "⚠️ Location isn't set to \"Allow all the time\". Until it is, a parent can't find this phone " +
+                "or get place alerts while the app is closed."
         LocationStatus.SERVICE_STOPPED -> "⚠️ Location service is not running."
-        LocationStatus.ACTIVE -> "✓ Location tracking: Active"
+        LocationStatus.APPROXIMATE ->
+            "⚠️ Location: only approximate. Locate shows a wide area, and alerts for saved places can be " +
+                "wrong or missing."
+        LocationStatus.ACTIVE -> "✓ Location is on"
     }
 
     /** The same line as a resource, for a screen that must render it in the phone's language (#709). */
@@ -79,6 +89,7 @@ object LocationStatusPolicy {
         LocationStatus.MISSING_PERMISSION -> R.string.location_status_missing_permission
         LocationStatus.MISSING_BACKGROUND -> R.string.location_status_missing_background
         LocationStatus.SERVICE_STOPPED -> R.string.location_status_service_stopped
+        LocationStatus.APPROXIMATE -> R.string.location_status_approximate
         LocationStatus.ACTIVE -> R.string.location_status_active
     }
 
@@ -87,6 +98,7 @@ object LocationStatusPolicy {
         LocationStatus.MISSING_PERMISSION -> "Grant location permission"
         LocationStatus.MISSING_BACKGROUND -> "Allow location all the time"
         LocationStatus.SERVICE_STOPPED -> "Start location service"
+        LocationStatus.APPROXIMATE -> "Allow precise location"
         LocationStatus.ACTIVE -> null
     }
 
@@ -96,6 +108,7 @@ object LocationStatusPolicy {
         LocationStatus.MISSING_PERMISSION -> R.string.location_action_grant
         LocationStatus.MISSING_BACKGROUND -> R.string.location_action_allow_all_time
         LocationStatus.SERVICE_STOPPED -> R.string.location_action_start
+        LocationStatus.APPROXIMATE -> R.string.location_action_precise
         LocationStatus.ACTIVE -> null
     }
 

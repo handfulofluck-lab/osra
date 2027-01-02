@@ -11,20 +11,26 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Bundle
+import android.os.SystemClock
 import android.view.View
 import android.view.ViewGroup
 import android.view.accessibility.AccessibilityWindowInfo
+import androidx.test.runner.lifecycle.ActivityLifecycleMonitorRegistry
+import androidx.test.runner.lifecycle.Stage
 import androidx.test.uiautomator.Configurator
 import androidx.test.uiautomator.UiDevice
 import com.familyshield.agent.commands.LockActivity
 import com.familyshield.agent.di.WorkerEntryPoint
 import com.familyshield.agent.enforcement.AndroidPackageFacts
+import com.familyshield.agent.enforcement.BedtimeLockOverrideStore
+import com.familyshield.agent.enforcement.BlockActivity
 import com.familyshield.agent.enforcement.EssentialPackages
 import com.familyshield.agent.enforcement.LockEnforcementPolicy
 import com.familyshield.agent.enforcement.LockState
 import com.familyshield.agent.security.TamperState
 import com.familyshield.agent.services.AccessibilityMonitorService
 import com.familyshield.agent.setup.AppInfoSharing
+import com.familyshield.agent.vpn.VpnState
 import dagger.hilt.android.EntryPointAccessors
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
@@ -150,6 +156,16 @@ internal object EscapeTestSupport {
         }
     }
 
+    /** The state in which parent settings offers the accessibility settings. The caller binds the service again. */
+    fun turnAccessibilityMonitorOff(instrumentation: Instrumentation) {
+        runShell(instrumentation, "settings delete secure enabled_accessibility_services")
+        runBlocking {
+            withTimeout(DEFAULT_TIMEOUT_MS) {
+                AccessibilityMonitorService.runningState.first { !it }
+            }
+        }
+    }
+
     /** Seeds the parent code in the real Hilt-managed ParentPinStore (which also clears attempt debt). */
     fun seedParentCode(targetContext: Context, code: String = validTestCode()) {
         val app = targetContext.applicationContext
@@ -178,6 +194,52 @@ internal object EscapeTestSupport {
                     .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                     .putExtra(LockActivity.EXTRA_MODE, LockActivity.MODE_UNLOCK),
             )
+        }
+    }
+
+    /**
+     * #2453 (8148193115): clears residual block state left over from a prior instrumentation row
+     * (paused-internet flag, bedtime override, VPN filter-loss state, and any live BlockActivity
+     * task) so tests that block nothing start from a clean phone.
+     */
+    fun clearBlockAndDismiss(
+        instrumentation: Instrumentation,
+        targetContext: Context,
+        entry: WorkerEntryPoint,
+    ) {
+        val app = targetContext.applicationContext
+        runCatching { entry.ruleRepository().setPausedInternet(false) }
+        runCatching { BedtimeLockOverrideStore.clear(app) }
+        runCatching { VpnState.clearFilterLoss(app) }
+        val stages = listOf(
+            Stage.PRE_ON_CREATE,
+            Stage.CREATED,
+            Stage.STARTED,
+            Stage.RESUMED,
+            Stage.PAUSED,
+            Stage.STOPPED,
+        )
+        runCatching {
+            instrumentation.runOnMainSync {
+                val monitor = ActivityLifecycleMonitorRegistry.getInstance()
+                val openBlocks = stages
+                    .flatMap { stage -> monitor.getActivitiesInStage(stage) }
+                    .filterIsInstance<BlockActivity>()
+                    .distinct()
+                for (block in openBlocks) {
+                    if (!block.isFinishing && !block.isDestroyed) {
+                        runCatching { block.finishAndRemoveTask() }.onFailure { block.finish() }
+                    }
+                }
+            }
+        }
+        runCatching {
+            val taskIdRegex = Regex("""Task\{\S+ #(\d+) """)
+            runShell(instrumentation, "dumpsys activity recents")
+                .lineSequence()
+                .filter { "* Recent #" in it && "BlockActivity" in it }
+                .mapNotNull { taskIdRegex.find(it)?.groupValues?.get(1) }
+                .forEach { taskId -> runShell(instrumentation, "am stack remove $taskId") }
         }
     }
 
@@ -391,6 +453,9 @@ internal class LocalRulesServer : Closeable {
 
     val alertPostCount: AtomicInteger = AtomicInteger(0)
 
+    /** Every SOS as it reaches the server, with the elapsed-realtime clock at its first line. */
+    val sosPosts = java.util.concurrent.LinkedBlockingQueue<SosPost>()
+
     /** The first line of every POST, in order. */
     val posts = java.util.concurrent.CopyOnWriteArrayList<String>()
 
@@ -411,6 +476,7 @@ internal class LocalRulesServer : Closeable {
                     conn.soTimeout = 5_000
                     val reader = BufferedReader(InputStreamReader(conn.getInputStream(), StandardCharsets.UTF_8))
                     val requestLine = reader.readLine() ?: return@use
+                    val receivedAtMs = SystemClock.elapsedRealtime()
                     var contentLength = 0
                     while (true) {
                         val header = reader.readLine() ?: break
@@ -431,6 +497,9 @@ internal class LocalRulesServer : Closeable {
                         posted = String(buf, 0, read)
                     }
                     if (requestLine.startsWith("POST")) posts.add(requestLine)
+                    if (requestLine.startsWith("POST /v1/alerts/internal ") && posted.contains(""""category":"sos"""")) {
+                        sosPosts.add(SosPost(receivedAtMs, posted))
+                    }
                     if (requestLine.contains("/telemetry")) telemetryBodies.add(posted)
                     val claim = requestLine.contains("/v1/devices/pair/claim ")
                     val poll = requestLine.contains("/v1/devices/pair/claims/$PAIRING_CLAIM_ID/poll")
@@ -481,6 +550,8 @@ internal class LocalRulesServer : Closeable {
         runCatching { socket.close() }
         runCatching { thread.join(2_000L) }
     }
+
+    class SosPost(val receivedAtMs: Long, val body: String)
 
     companion object {
         const val PAIRING_CLAIM_ID = "claim-442"

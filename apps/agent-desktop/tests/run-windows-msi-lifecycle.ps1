@@ -18,7 +18,10 @@ param(
 
     [string]$OldOnlyFile = 'obsolete-0.0.9-test-only.txt',
 
-    [string]$LogDir = ''
+    [string]$LogDir = '',
+
+    # Also waits for the third restart, after 300 s, and shows that a fourth crash is the last one.
+    [switch]$FourCrashes
 )
 
 Set-StrictMode -Version Latest
@@ -95,6 +98,37 @@ function Get-InstalledPayload {
     $prefix = (Resolve-Path -Path $installDir).Path.TrimEnd('\')
     return @(Get-ChildItem -Path $prefix -Recurse -File |
         ForEach-Object { $_.FullName.Substring($prefix.Length).TrimStart('\') } | Sort-Object)
+}
+
+# #626 (lead 8087955081): the builds the updater compares after a restart — the assembly revision of OSRA.Agent.dll
+# and the FileVersion revision of OSRA.exe and OSRA.Service.exe (Directory.Build.props stamps all three). 0 = missing
+# or unreadable.
+function Get-ProgramBuilds {
+    param([string]$Directory)
+    $agent = 0
+    $dll = Join-Path $Directory 'OSRA.Agent.dll'
+    if (Test-Path -Path $dll) { try { $agent = [System.Reflection.AssemblyName]::GetAssemblyName($dll).Version.Revision } catch { $agent = 0 } }
+    $tray = 0
+    $trayExe = Join-Path $Directory 'OSRA.exe'
+    if (Test-Path -Path $trayExe) { try { $tray = ([version]([System.Diagnostics.FileVersionInfo]::GetVersionInfo($trayExe).FileVersion)).Revision } catch { $tray = 0 } }
+    $service = 0
+    $serviceExe = Join-Path $Directory 'OSRA.Service.exe'
+    if (Test-Path -Path $serviceExe) { try { $service = ([version]([System.Diagnostics.FileVersionInfo]::GetVersionInfo($serviceExe).FileVersion)).Revision } catch { $service = 0 } }
+    return [pscustomobject]@{ Agent = $agent; TrayExe = $tray; ServiceExe = $service }
+}
+
+# #626 (Codex 8088751810, lead 8087955081): the real ProductVersion of an MSI (its Property table) as Windows Installer
+# and the updater's MsiPackage.ReadProduct see it.
+function Get-MsiProductVersion {
+    param([string]$Path)
+    $installer = New-Object -ComObject WindowsInstaller.Installer
+    $database = $installer.GetType().InvokeMember('OpenDatabase', 'InvokeMethod', $null, $installer, @($Path, 0))
+    $view = $database.GetType().InvokeMember('OpenView', 'InvokeMethod', $null, $database, @("SELECT Value FROM Property WHERE Property = 'ProductVersion'"))
+    [void]$view.GetType().InvokeMember('Execute', 'InvokeMethod', $null, $view, $null)
+    $record = $view.GetType().InvokeMember('Fetch', 'InvokeMethod', $null, $view, $null)
+    $value = $record.GetType().InvokeMember('StringData', 'GetProperty', $null, $record, 1)
+    [void]$view.GetType().InvokeMember('Close', 'InvokeMethod', $null, $view, $null)
+    return [string]$value
 }
 
 # --- ADR-0072 section 6 recovery: binary value parser, qfailure reader, validator, self-tests ----
@@ -197,6 +231,61 @@ function Assert-ServiceRecovery {
     Assert-Ok "SCM reports reset 86400 and exactly restarts at 15000, 60000, 300000 ms (sc qfailure)" $qOk
 }
 
+# Only for a service that did not come back, or not at its time: what Windows and the service say about it. It decides nothing.
+function Write-RestartEvidence {
+    param([datetime]$From, [System.Diagnostics.Stopwatch]$Since, [int]$OldPid, [string[]]$Seen, [switch]$Back)
+    function Get-Look {
+        $service = Get-OsraService
+        if ($null -eq $service) { return 'no service' }
+        $process = Get-Process -Id ([int]$service.ProcessId) -ErrorAction SilentlyContinue
+        $born = if ([int]$service.ProcessId -gt 0 -and $null -ne $process) { try { $process.StartTime.ToUniversalTime().ToString('HH:mm:ss.f') } catch { 'not readable' } } else { '-' }
+        return "$($service.State), exit code $($service.ExitCode), PID $($service.ProcessId), started $born"
+    }
+    Write-Output '--- the service did not come back at its time ---'
+    # A clock that was set meanwhile would show here.
+    Write-Output ("ended at {0:HH:mm:ss.f} UTC with PID {1}; now {2:HH:mm:ss.f} UTC, {3:N1} s by the stopwatch, {4:N1} s by the clock" -f $From.ToUniversalTime(), $OldPid, (Get-Date).ToUniversalTime(), $Since.Elapsed.TotalSeconds, ((Get-Date) - $From).TotalSeconds)
+    $Seen | ForEach-Object { Write-Output "  $_" }
+    Write-Output "now: $(Get-Look)"
+    Get-Process 'OSRA*' -ErrorAction SilentlyContinue | ForEach-Object { Write-Output "process: $($_.ProcessName) $($_.Id), session $($_.SessionId), started $(try { $_.StartTime.ToUniversalTime().ToString('HH:mm:ss.f') } catch { 'not readable' })" }
+    & sc.exe queryex $serviceName | ForEach-Object { Write-Output $_ }
+    & sc.exe qfailure $serviceName | ForEach-Object { Write-Output $_ }
+    # From before the first crash, so that Windows' own count of the crashes shows.
+    foreach ($log in @(
+            @{ Name = 'System'; Of = @('Service Control Manager', 'Microsoft-Windows-Kernel-General', 'Microsoft-Windows-Time-Service') },
+            @{ Name = 'Application'; Of = @('OSRA*', '.NET Runtime', 'Application Error', 'Windows Error Reporting') })) {
+        Write-Output "--- $($log.Name) ---"
+        Get-WinEvent -FilterHashtable @{ LogName = $log.Name; StartTime = $From.AddMinutes(-5) } -ErrorAction SilentlyContinue | Sort-Object RecordId |
+            Where-Object { $source = $_.ProviderName; @($log.Of | Where-Object { $source -like $_ }).Count -gt 0 } | Select-Object -Last 60 |
+            ForEach-Object { Write-Output ("{0:HH:mm:ss.f} {1} {2}: {3}" -f $_.TimeCreated.ToUniversalTime(), $_.ProviderName, $_.Id, ([string]$_.Message -replace '\s+', ' ')) }
+    }
+    if ($Back) { return }
+    # Late or never? The row is red either way.
+    $late = [System.Diagnostics.Stopwatch]::StartNew(); $last = ''
+    while ($late.Elapsed.TotalSeconds -lt 120) {
+        $look = Get-Look
+        if ($look -ne $last) { Write-Output ("{0:N1} s: {1}" -f $Since.Elapsed.TotalSeconds, $look); $last = $look }
+        Start-Sleep -Milliseconds 500
+    }
+}
+
+# Windows gives the number of a program that has ended to a new one: on 29 Dec 2026 the third restart came in time and had the
+# number of the program before it (run 52440644860). So a process is its number and its start. One whose start can't be
+# read counts as not there.
+function Get-ProcessName([int]$Number) {
+    if ($Number -le 0) { return '' }
+    try { return "$Number $((Get-Process -Id $Number -ErrorAction Stop).StartTime.ToUniversalTime().Ticks)" } catch { return '' }
+}
+function Test-NewProcess([string]$Before, [string]$Now) { return $Before -ne '' -and $Now -ne '' -and $Now -ne $Before }
+# Mutants: compare only the number; take a process that can't be read for a new one.
+function Assert-NewProcessSelfTest {
+    Assert-Ok 'new process self-test: the same process is not a new one' (-not (Test-NewProcess '1948 100' '1948 100'))
+    Assert-Ok 'new process self-test: another number is a new one' (Test-NewProcess '1948 100' '1950 200')
+    Assert-Ok 'new process self-test: the same number with another start is a new one' (Test-NewProcess '1948 100' '1948 200')
+    Assert-Ok 'new process self-test: one that cannot be read is not a new one' (-not (Test-NewProcess '1948 100' '') -and -not (Test-NewProcess '' '1948 100'))
+    $own = Get-ProcessName $PID
+    Assert-Ok 'new process self-test: the start of a process can be read, and it stays the same' ($own -match "^$PID \d+$" -and (Get-ProcessName $PID) -eq $own)
+}
+
 function Stop-ServiceHardAndWaitForNewProcess {
     param([int]$MinSeconds, [int]$MaxSeconds, [string]$Label)
     $before = Get-OsraService
@@ -204,6 +293,11 @@ function Stop-ServiceHardAndWaitForNewProcess {
         throw "FAILED: ${Label} - service or PID missing before the hard stop"
     }
     $oldPid = [int]$before.ProcessId
+    $oldProcess = Get-ProcessName $oldPid
+    if ($oldProcess -eq '') { throw "FAILED: ${Label} - the start of process $oldPid could not be read" }
+    $from = Get-Date
+    $seen = [System.Collections.Generic.List[string]]::new()
+    $last = ''
     $stopwatch = [System.Diagnostics.Stopwatch]::StartNew()
     & taskkill.exe /F /PID $oldPid | Out-Null
     if ($LASTEXITCODE -ne 0) { throw "FAILED: ${Label} - taskkill /F /PID $oldPid exited $LASTEXITCODE" }
@@ -212,18 +306,23 @@ function Stop-ServiceHardAndWaitForNewProcess {
     while ((Get-Date) -lt $deadline) {
         Start-Sleep -Milliseconds 500
         $now = Get-OsraService
-        if ($null -ne $now -and $now.State -eq 'Running' -and [int]$now.ProcessId -gt 0 -and [int]$now.ProcessId -ne $oldPid) {
+        $look = if ($null -eq $now) { 'no service' } else { "$($now.State), PID $($now.ProcessId)" }
+        if ($look -ne $last) { $seen.Add(("{0:N1} s: {1}" -f $stopwatch.Elapsed.TotalSeconds, $look)); $last = $look }
+        if ($null -ne $now -and $now.State -eq 'Running' -and (Test-NewProcess $oldProcess (Get-ProcessName ([int]$now.ProcessId)))) {
             $restarted = $now
             break
         }
     }
-    $stopwatch.Stop()
     $elapsed = $stopwatch.Elapsed.TotalSeconds
     if ($null -eq $restarted) {
-        throw "FAILED: ${Label} - service did not come back with a new PID within $($MaxSeconds + 10) s"
+        try { Write-RestartEvidence -From $from -Since $stopwatch -OldPid $oldPid -Seen $seen } catch { Write-Output "the evidence is not complete: $($_.Exception.Message)" }
+        throw "FAILED: ${Label} - service did not come back with a new process within $($MaxSeconds + 10) s"
     }
     Write-Output ("{0}: PID {1} -> {2} after {3:N1} s" -f $Label, $oldPid, [int]$restarted.ProcessId, $elapsed)
-    Assert-Ok "${Label}: new PID and restarted not before $MinSeconds s, no later than $MaxSeconds s ($([math]::Round($elapsed, 1)) s)" ($elapsed -ge $MinSeconds -and $elapsed -le $MaxSeconds)
+    if ($elapsed -lt $MinSeconds -or $elapsed -gt $MaxSeconds) {
+        try { Write-RestartEvidence -From $from -Since $stopwatch -OldPid $oldPid -Seen $seen -Back } catch { Write-Output "the evidence is not complete: $($_.Exception.Message)" }
+    }
+    Assert-Ok "${Label}: new process and restarted not before $MinSeconds s, no later than $MaxSeconds s ($([math]::Round($elapsed, 1)) s)" ($elapsed -ge $MinSeconds -and $elapsed -le $MaxSeconds)
 }
 
 function Get-MsiVersionFromName {
@@ -233,8 +332,54 @@ function Get-MsiVersionFromName {
     return ''
 }
 
+# #2287: the installer reads the Windows version from the registry, so on this disposable machine the registry can say
+# another one while the installer runs. The machine's own values are back afterwards. An update of -1 means: no value.
+function Invoke-AsWindows {
+    param([int]$Build, [int]$Update, [scriptblock]$Do)
+    $key = 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion'
+    $own = Get-ItemProperty -Path $key
+    try {
+        Set-ItemProperty -Path $key -Name 'CurrentBuild' -Value ([string]$Build)
+        if ($Update -ge 0) { Set-ItemProperty -Path $key -Name 'UBR' -Value $Update -Type DWord } else { Remove-ItemProperty -Path $key -Name 'UBR' }
+        return (& $Do)
+    } finally {
+        Set-ItemProperty -Path $key -Name 'CurrentBuild' -Value $own.CurrentBuild
+        Set-ItemProperty -Path $key -Name 'UBR' -Value $own.UBR -Type DWord
+    }
+}
+
+function Assert-RefusedForOldWindows {
+    param([string]$What, [int]$Code, [string]$Log, [string]$Numbers)
+    $text = Get-Content -Path $Log -Raw
+    Assert-Ok "$What is refused (exit $Code)" ($Code -eq 1603)
+    Assert-Ok "$What says what to do" ($text.Contains('Update Windows first') -and $text.Contains('OSRA Kids needs Windows 11, or Windows 10 with all its updates. Open Windows Update, install everything it offers, then start this installer again.'))
+    Assert-Ok "$What has the numbers in its log ($Numbers)" ($text -match "OSRAWINDOWSBUILD property.*'$($Numbers.Split('.')[0])'")
+}
+
 # --- 0. The recovery predicate, with its negative cases ---------------------------------------
 Invoke-RecoverySelfTest
+Assert-NewProcessSelfTest
+
+# --- 0b. A Windows that is too old is refused, and nothing is left on the computer (#2287) ----
+# Mutants: accept 22H2 without its updates; accept an older Windows with a high update number; accept a missing number;
+# compare the update numbers only as text; refuse the limit itself; refuse Windows 11.
+foreach ($old in @(19045, 6455), @(19045, 1865), @(19045, -1), @(19044, 6456), @(19041, 9999), @(20348, 6456), @(21999, 6456)) {
+    $name = "$($old[0]).$($old[1])"
+    $log = Join-Path $LogDir "windows-$name.log"
+    $code = Invoke-AsWindows -Build $old[0] -Update $old[1] -Do { Invoke-Msi -MsiArguments @('/i', $msi, '/qn', '/norestart', '/l*v', $log) }
+    Assert-RefusedForOldWindows -What "an installation on Windows $name" -Code $code -Log $log -Numbers $name
+    Assert-Ok "Windows ${name}: nothing is left behind" ($null -eq (Get-OsraService) -and -not (Test-Path $installDir) -and $null -eq (Get-ArpEntry))
+}
+foreach ($good in @(19045, 6456), @(19045, 10000), @(22000, 1)) {
+    $name = "$($good[0]).$($good[1])"
+    $code = Invoke-AsWindows -Build $good[0] -Update $good[1] -Do { Invoke-Msi -MsiArguments @('/i', $msi, '/qn', '/norestart', '/l*v', (Join-Path $LogDir "windows-$name.log")) }
+    $running = Wait-ServiceState -State 'Running'
+    Assert-Ok "OSRA installs on Windows $name and its service runs (exit $code)" ($code -in 0, 3010 -and $null -ne $running -and $running.State -eq 'Running')
+    $code = Invoke-Msi -MsiArguments @('/x', $msi, '/qn', '/norestart')
+    $deadline = (Get-Date).AddSeconds(60)
+    while ($null -ne (Get-OsraService) -and (Get-Date) -lt $deadline) { Start-Sleep -Seconds 1 }
+    Assert-Ok "and is removed again (exit $code)" ($code -in 0, 3010 -and $null -eq (Get-OsraService))
+}
 
 # --- 1. Fresh install of the current MSI, without pairing -------------------------------------
 $installLog = Join-Path $LogDir 'install.log'
@@ -254,6 +399,22 @@ Assert-ServiceRecovery
 # Windows must act on the stored value: end the process the hard way twice and time SCM's restarts.
 Stop-ServiceHardAndWaitForNewProcess -MinSeconds 15 -MaxSeconds 30 -Label 'first crash (15 s restart)'
 Stop-ServiceHardAndWaitForNewProcess -MinSeconds 60 -MaxSeconds 90 -Label 'second crash (60 s restart)'
+if ($FourCrashes) {
+    Stop-ServiceHardAndWaitForNewProcess -MinSeconds 300 -MaxSeconds 330 -Label 'third crash (300 s restart)'
+    $fourth = Get-Date
+    & taskkill.exe /F /PID (Get-OsraService).ProcessId | Out-Null
+    # Windows writes 7031 when it will restart a service, and 7034 when it will not.
+    $event7034 = $null
+    $deadline = $fourth.AddSeconds(30)
+    while ($null -eq $event7034 -and (Get-Date) -lt $deadline) {
+        Start-Sleep -Seconds 1
+        $event7034 = Get-WinEvent -FilterHashtable @{ LogName = 'System'; Id = 7034; StartTime = $fourth.AddSeconds(-2) } -ErrorAction SilentlyContinue |
+            Where-Object { $_.Message -match [regex]::Escape($serviceName) } | Select-Object -First 1
+    }
+    Assert-Ok "fourth crash: Windows says that it will not start the service again ($(if ($event7034) { $event7034.Message }))" ($null -ne $event7034)
+    Assert-Ok 'fourth crash: the service is stopped' ((Get-OsraService).State -eq 'Stopped')
+    Start-Service -Name $serviceName
+}
 
 $expectedPayload = Get-ExpectedPayload -Root $publish
 $installedPayload = Get-InstalledPayload
@@ -276,6 +437,19 @@ if (-not [string]::IsNullOrWhiteSpace($msiVersion)) {
 $shortcut = Join-Path ([Environment]::GetFolderPath('CommonStartMenu')) 'Programs\OSRA Kids\OSRA Kids.lnk'
 Assert-Ok 'Start menu shortcut OSRA Kids is present' (Test-Path -Path $shortcut -PathType Leaf)
 Assert-Ok 'reset-proxy.bat is not installed by the package' (-not (Test-Path -Path (Join-Path $installDir 'reset-proxy.bat')))
+
+# #2210: the app itself starts with the .NET it brings, and shows the window where a family connects the computer.
+# Mutants: leave Windows Forms out of the package; end the app before it shows its window.
+$app = Start-Process -FilePath (Join-Path $installDir 'OSRA.exe') -PassThru
+$deadline = (Get-Date).AddSeconds(30)
+do {
+    Start-Sleep -Milliseconds 500
+    $app.Refresh()
+} while (-not $app.HasExited -and $app.MainWindowHandle -eq [IntPtr]::Zero -and (Get-Date) -lt $deadline)
+$appState = if ($app.HasExited) { "ended with code $($app.ExitCode)" } else { "window '$($app.MainWindowTitle)'" }
+$appWindow = -not $app.HasExited -and $app.MainWindowHandle -ne [IntPtr]::Zero
+if (-not $app.HasExited) { $app.Kill(); $app.WaitForExit() }
+Assert-Ok "the installed OSRA.exe starts and shows its window ($appState)" $appWindow
 
 # A standard account repair (msiexec /fa) must be refused, and the recovery step must not run on repair:
 # the stored FailureActions value and sc qfailure stay exactly as installed.
@@ -357,6 +531,30 @@ if (-not [string]::IsNullOrWhiteSpace($OldMsiPath)) {
         Assert-Ok "older version $oldVersion is recorded before the update" ((Get-ArpVersion) -eq $oldVersion)
     }
 
+    # #626 (leads 8087955081, 8087889331): the two input builds must really differ before the upgrade starts, and the
+    # three published programs must carry the same new build.
+    $newBuilds = Get-ProgramBuilds -Directory $publish
+    $oldBuildsBefore = Get-ProgramBuilds -Directory $installDir
+    Assert-Ok "the three published programs carry the same new build (agent $($newBuilds.Agent), OSRA.exe $($newBuilds.TrayExe), OSRA.Service.exe $($newBuilds.ServiceExe))" ($newBuilds.Agent -gt 0 -and $newBuilds.Agent -eq $newBuilds.TrayExe -and $newBuilds.Agent -eq $newBuilds.ServiceExe)
+    Assert-Ok "the older installed programs differ from the new build before the upgrade (old agent $($oldBuildsBefore.Agent), OSRA.exe $($oldBuildsBefore.TrayExe), OSRA.Service.exe $($oldBuildsBefore.ServiceExe) vs new $($newBuilds.Agent))" ($oldBuildsBefore.Agent -ne $newBuilds.Agent -and $oldBuildsBefore.TrayExe -ne $newBuilds.TrayExe -and $oldBuildsBefore.ServiceExe -ne $newBuilds.ServiceExe)
+
+    # #626 (Codex 8088751810): the normally packaged MSIs (no -Version override) carry ProductVersion major.minor.<build>
+    # from the shared build number; that is the same string a manifest for that build must say (UpdateManifest: three
+    # parts, third == build), so the updater's WrongPackage check passes for the real package.
+    $newMsiVersion = Get-MsiProductVersion -Path $msi
+    $oldMsiVersion = Get-MsiProductVersion -Path $oldMsi
+    $expectedNewMsi = "0.1.$($newBuilds.Agent)"
+    $expectedOldMsi = "0.1.$($oldBuildsBefore.Agent)"
+    Write-Output "MSI PRODUCT VERSION: older $oldMsiVersion (expected $expectedOldMsi), new $newMsiVersion (expected $expectedNewMsi; the manifest version for build $($newBuilds.Agent))"
+    Assert-Ok "the new MSI ProductVersion $newMsiVersion is major.minor.<build> = $expectedNewMsi, the version a manifest for build $($newBuilds.Agent) must carry" ($newMsiVersion -eq $expectedNewMsi)
+    Assert-Ok "the older MSI ProductVersion $oldMsiVersion is major.minor.<build> = $expectedOldMsi" ($oldMsiVersion -eq $expectedOldMsi)
+    Assert-Ok "the older MSI ProductVersion $oldMsiVersion is lower than the new $newMsiVersion" ([version]$oldMsiVersion -lt [version]$newMsiVersion)
+    $newTrayFileVersion = [System.Diagnostics.FileVersionInfo]::GetVersionInfo((Join-Path $publish 'OSRA.exe')).FileVersion
+    $newServiceFileVersion = [System.Diagnostics.FileVersionInfo]::GetVersionInfo((Join-Path $publish 'OSRA.Service.exe')).FileVersion
+    $newAgentVersionText = [System.Reflection.AssemblyName]::GetAssemblyName((Join-Path $publish 'OSRA.Agent.dll')).Version.ToString()
+    $expectedFileVersion = "$expectedNewMsi.$($newBuilds.Agent)"
+    Assert-Ok "the published files carry major.minor.<build>.<build> = $expectedFileVersion (OSRA.exe $newTrayFileVersion, OSRA.Service.exe $newServiceFileVersion, OSRA.Agent.dll $newAgentVersionText)" ($newTrayFileVersion -eq $expectedFileVersion -and $newServiceFileVersion -eq $expectedFileVersion -and $newAgentVersionText -eq $expectedFileVersion)
+
     $changedPath = Join-Path $installDir $OldChangedFile
     $oldOnlyPath = Join-Path $installDir $OldOnlyFile
     Assert-Ok "older package installed the probe file $OldChangedFile" (Test-Path -Path $changedPath -PathType Leaf)
@@ -368,6 +566,16 @@ if (-not [string]::IsNullOrWhiteSpace($OldMsiPath)) {
     $configPath = Join-Path $installDir 'agent.config.json'
     [System.IO.File]::WriteAllText($configPath, '{"probe":"kept-across-update"}')
     $configHash = (Get-FileHash -Path $configPath -Algorithm SHA256).Hash
+
+    # #2287. Mutant: ask for the Windows version after the older OSRA has been stopped or removed.
+    $beforeRefusal = [int](Get-OsraService).ProcessId
+    $refusedLog = Join-Path $LogDir 'update-refused.log'
+    $refusedCode = Invoke-AsWindows -Build 19045 -Update 6455 -Do { Invoke-Msi -MsiArguments @('/i', $msi, '/qn', '/norestart', '/l*v', $refusedLog) }
+    Assert-RefusedForOldWindows -What 'an update on a Windows that is too old' -Code $refusedCode -Log $refusedLog -Numbers '19045.6455'
+    $afterRefusal = Get-OsraService
+    Assert-Ok 'the older OSRA was not even stopped: its service has the same process' ($null -ne $afterRefusal -and $afterRefusal.State -eq 'Running' -and [int]$afterRefusal.ProcessId -eq $beforeRefusal)
+    Assert-Ok 'the older OSRA is still the installed one, with its files and its pairing' ((Get-ArpVersion) -eq $oldVersion -and (Test-Path -Path $oldOnlyPath -PathType Leaf) -and
+        (Get-FileHash -Path $changedPath -Algorithm SHA256).Hash -eq $oldChangedHash -and (Get-FileHash -Path $configPath -Algorithm SHA256).Hash -eq $configHash)
 
     $updateLog = Join-Path $LogDir 'update-install.log'
     $updateCode = Invoke-Msi -MsiArguments @('/i', $msi, '/qn', '/norestart', '/l*v', $updateLog)
@@ -393,8 +601,75 @@ if (-not [string]::IsNullOrWhiteSpace($OldMsiPath)) {
     Assert-Ok "the file present only in the older package is gone after the update ($OldOnlyFile)" (-not (Test-Path -Path $oldOnlyPath))
     Assert-Ok 'reset-proxy.bat is not installed by the package after the update' (-not (Test-Path -Path (Join-Path $installDir 'reset-proxy.bat')))
 
+    # #626 (lead 8087955081 point 4): with two really different builds, after the update all three installed files must
+    # carry the new number — here it shows whether Windows Installer really replaces OSRA.exe and OSRA.Service.exe too.
+    $afterBuilds = Get-ProgramBuilds -Directory $installDir
+    Write-Output "UPDATE BUILDS: old agent $($oldBuildsBefore.Agent) / OSRA.exe $($oldBuildsBefore.TrayExe) / OSRA.Service.exe $($oldBuildsBefore.ServiceExe) -> new $($newBuilds.Agent) / $($newBuilds.TrayExe) / $($newBuilds.ServiceExe) -> installed $($afterBuilds.Agent) / $($afterBuilds.TrayExe) / $($afterBuilds.ServiceExe)"
+    Assert-Ok "after the update OSRA.exe carries the new build $($newBuilds.TrayExe) (installed $($afterBuilds.TrayExe))" ($afterBuilds.TrayExe -eq $newBuilds.TrayExe)
+    Assert-Ok "after the update OSRA.Service.exe carries the new build $($newBuilds.ServiceExe) (installed $($afterBuilds.ServiceExe))" ($afterBuilds.ServiceExe -eq $newBuilds.ServiceExe)
+    Assert-Ok "after the update OSRA.Agent.dll carries the new build $($newBuilds.Agent) (installed $($afterBuilds.Agent))" ($afterBuilds.Agent -eq $newBuilds.Agent)
+
+    # #626 (leads 8086921417 point 3, 8087955081; Codex 8087889331): the update run where somebody starts OSRA.exe from
+    # the install folder while the update is under way. Windows Installer cannot be made to lose this race on purpose,
+    # so this row starts OSRA.exe repeatedly during one older -> new update and writes down: the msiexec exit code, the
+    # builds of the three programs (OSRA.Agent.dll assembly revision, OSRA.exe and OSRA.Service.exe FileVersion
+    # revision), and which tray process runs afterwards. A file still in use makes msiexec return 3010 and schedule it
+    # for the next restart; the updater's handling of 3010 is the row in WindowsUpdate626Tests. When msiexec returns 0
+    # all three installed files must carry the new build; the row fails if the update leaves no usable service.
+    $relaunchSetupLog = Join-Path $LogDir 'relaunch-old-install.log'
+    $gone = Invoke-Msi -MsiArguments @('/x', $msi, '/qn', '/norestart')
+    $deadline = (Get-Date).AddSeconds(90)
+    while ((Get-Date) -lt $deadline) {
+        if ($null -eq (Get-OsraService) -and -not (Test-Path -Path (Join-Path $installDir 'OSRA.Service.exe'))) { break }
+        Start-Sleep -Seconds 1
+    }
+    $relaunchOldCode = Invoke-Msi -MsiArguments @('/i', $oldMsi, '/qn', '/norestart', '/l*v', $relaunchSetupLog)
+    Assert-Ok "the older MSI is installed again for the OSRA.exe-during-update row (exit $relaunchOldCode)" ($relaunchOldCode -in 0, 3010)
+    $null = Wait-ServiceState -State 'Running'
+    $relaunchOldBuilds = Get-ProgramBuilds -Directory $installDir
+    $relaunchNewBuilds = Get-ProgramBuilds -Directory $publish
+    Assert-Ok "the OSRA.exe-during-update row starts from two really different builds (old agent $($relaunchOldBuilds.Agent) / exe $($relaunchOldBuilds.TrayExe) / service $($relaunchOldBuilds.ServiceExe), new $($relaunchNewBuilds.Agent) / $($relaunchNewBuilds.TrayExe) / $($relaunchNewBuilds.ServiceExe))" ($relaunchOldBuilds.Agent -ne $relaunchNewBuilds.Agent -and $relaunchOldBuilds.TrayExe -ne $relaunchNewBuilds.TrayExe -and $relaunchOldBuilds.ServiceExe -ne $relaunchNewBuilds.ServiceExe)
+    $relaunchLog = Join-Path $LogDir 'update-relaunch.log'
+    $updateProc = Start-Process -FilePath 'msiexec.exe' -ArgumentList @('/i', "`"$msi`"", '/qn', '/norestart', '/l*v', "`"$relaunchLog`"") -PassThru -WindowStyle Hidden
+    $startedPids = New-Object System.Collections.Generic.List[int]
+    $attempts = 0
+    $deadline = (Get-Date).AddSeconds(180)
+    while (-not $updateProc.HasExited -and (Get-Date) -lt $deadline -and $attempts -lt 12) {
+        $exe = Join-Path $installDir 'OSRA.exe'
+        if (Test-Path -Path $exe) {
+            try {
+                $attempts += 1
+                $p = Start-Process -FilePath $exe -PassThru
+                $startedPids.Add($p.Id)
+            } catch { }
+        }
+        Start-Sleep -Milliseconds 250
+    }
+    if (-not $updateProc.HasExited) {
+        if (-not $updateProc.WaitForExit(180000)) { throw 'msiexec did not finish in the OSRA.exe-during-update row' }
+    }
+    $relaunchCode = $updateProc.ExitCode
+    $relaunchSvc = Wait-ServiceState -State 'Running'
+    $trayAfter = @(Get-Process -Name 'OSRA' -ErrorAction SilentlyContinue)
+    $traySummary = @($trayAfter | ForEach-Object {
+        $mine = if ($startedPids -contains $_.Id) { 'started-during-update' } else { 'other' }
+        "PID $($_.Id) started $($_.StartTime.ToString('HH:mm:ss')) [$mine]"
+    }) -join '; '
+    $relaunchInstalled = Get-ProgramBuilds -Directory $installDir
+    Write-Output "RELAUNCH ROW: msiexec exit $relaunchCode; OSRA.exe start attempts $attempts (PIDs $($startedPids -join ',')); builds old agent $($relaunchOldBuilds.Agent) / OSRA.exe $($relaunchOldBuilds.TrayExe) / OSRA.Service.exe $($relaunchOldBuilds.ServiceExe) -> new $($relaunchNewBuilds.Agent) / $($relaunchNewBuilds.TrayExe) / $($relaunchNewBuilds.ServiceExe) -> installed after update agent $($relaunchInstalled.Agent) / OSRA.exe $($relaunchInstalled.TrayExe) / OSRA.Service.exe $($relaunchInstalled.ServiceExe); service $(if ($null -ne $relaunchSvc) { $relaunchSvc.State } else { 'absent' }); tray processes after: $(if ($traySummary) { $traySummary } else { 'none' })"
+    Assert-Ok 'the OSRA.exe-during-update row left a running service and the installed OSRA.Agent.dll' ($null -ne $relaunchSvc -and (Test-Path -Path (Join-Path $installDir 'OSRA.Agent.dll')))
+    if ($relaunchCode -eq 3010) {
+        Write-Output 'RELAUNCH ROW: msiexec returned 3010 — a file in use was scheduled for the next restart (the updater then waits for the restart; see WindowsUpdate626Tests)'
+    }
+    if ($relaunchCode -eq 0) {
+        Assert-Ok "the relaunch row ended with exit 0, so all three installed files carry the new build (agent $($relaunchInstalled.Agent), OSRA.exe $($relaunchInstalled.TrayExe), OSRA.Service.exe $($relaunchInstalled.ServiceExe); new $($relaunchNewBuilds.Agent))" ($relaunchInstalled.Agent -eq $relaunchNewBuilds.Agent -and $relaunchInstalled.TrayExe -eq $relaunchNewBuilds.TrayExe -and $relaunchInstalled.ServiceExe -eq $relaunchNewBuilds.ServiceExe)
+    } else {
+        Write-Output "RELAUNCH ROW: msiexec exited $relaunchCode; installed builds agent $($relaunchInstalled.Agent) / OSRA.exe $($relaunchInstalled.TrayExe) / OSRA.Service.exe $($relaunchInstalled.ServiceExe) against new $($relaunchNewBuilds.Agent) - recorded, not asserted"
+    }
+
     $updateUninstallLog = Join-Path $LogDir 'update-uninstall.log'
-    $updateUninstallCode = Invoke-Msi -MsiArguments @('/x', $msi, '/qn', '/norestart', '/l*v', $updateUninstallLog)
+    # #2287: on a Windows that is too old, OSRA can still be removed. Mutant: leave "Installed" out of the condition.
+    $updateUninstallCode = Invoke-AsWindows -Build 19045 -Update 6455 -Do { Invoke-Msi -MsiArguments @('/x', $msi, '/qn', '/norestart', '/l*v', $updateUninstallLog) }
     if ($updateUninstallCode -ne 0 -and $updateUninstallCode -ne 3010) {
         throw "msiexec uninstall after the update failed with $updateUninstallCode; log: $updateUninstallLog"
     }
@@ -407,6 +682,8 @@ if (-not [string]::IsNullOrWhiteSpace($OldMsiPath)) {
     Assert-Ok "service '$serviceName' is removed after the update run" ($null -eq (Get-OsraService))
     Assert-Ok "the service registry key 'Services\$serviceName' is gone after the update removal" (-not (Test-Path -Path $serviceKey))
     Assert-Ok "Windows' list of apps no longer shows 'OSRA Kids' after the update run" ($null -eq (Get-ArpEntry))
+    # #1133. Mutants: leave the file behind; delete it in an update too (the row above, "survives the update", is red then).
+    Assert-Ok 'a removal takes the pairing file with it' (-not (Test-Path -Path $configPath))
 }
 
 Write-Output 'MSI lifecycle test finished.'
