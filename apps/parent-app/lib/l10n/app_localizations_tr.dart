@@ -5887,7 +5887,7 @@ class AppLocalizationsTr extends AppLocalizations {
   String get alertTitleAdminRemoved => 'Kaldırma koruması kapatıldı';
 
   @override
-  String get alertTitleRemovalAttempt => 'Birisi korumayı kaldırmaya çalıştı';
+  String get alertTitleRemovalAttempt => 'Birisi OSRA Kids ayarlarını açtı';
 
   @override
   String get alertTitlePinLocked => 'Çok fazla hatalı ebeveyn PIN denemesi';

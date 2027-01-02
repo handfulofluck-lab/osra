@@ -6213,7 +6213,7 @@ class AppLocalizationsAr extends AppLocalizations {
   String get alertTitleAdminRemoved => 'تم إيقاف الحماية من إلغاء التثبيت';
 
   @override
-  String get alertTitleRemovalAttempt => 'محاولة لإزالة الحماية';
+  String get alertTitleRemovalAttempt => 'تم فتح إعدادات تطبيق أسرة للأطفال';
 
   @override
   String get alertTitlePinLocked =>

@@ -5901,7 +5901,7 @@ class AppLocalizationsMs extends AppLocalizations {
       'Perlindungan nyahpasang telah dimatikan';
 
   @override
-  String get alertTitleRemovalAttempt => 'Seseorang cuba membuang perlindungan';
+  String get alertTitleRemovalAttempt => 'Seseorang membuka tetapan OSRA Kids';
 
   @override
   String get alertTitlePinLocked =>

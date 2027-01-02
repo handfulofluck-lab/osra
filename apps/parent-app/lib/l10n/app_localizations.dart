@@ -9278,10 +9278,10 @@ abstract class AppLocalizations {
   /// **'Uninstall protection was turned off'**
   String get alertTitleAdminRemoved;
 
-  /// Tamper alert metadata.type 'protection_screen_opened': a protection-removal screen was opened and the PIN was asked for.
+  /// Tamper alert metadata.type 'protection_screen_opened': a protected settings page was opened and the PIN was asked for. The title says only what happened, never why (#2575).
   ///
   /// In en, this message translates to:
-  /// **'Someone tried to remove protection'**
+  /// **'Someone opened the OSRA Kids settings'**
   String get alertTitleRemovalAttempt;
 
   /// Tamper alert metadata.type 'parent_pin_locked': the parent PIN was locked after repeated wrong tries on the child's phone.
