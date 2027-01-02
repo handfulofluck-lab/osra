@@ -16,6 +16,7 @@ from fastapi.testclient import TestClient
 
 import app as app_module
 import production_scoring as ps
+from gambling_branch import BRANCH_FILE
 from own_model_service import LABELS, LABELS_WITH_GAMBLING, MANIFEST_FILES, LoadedModel, sha256_file
 
 ENGINE = Path(__file__).resolve().parent.parent
@@ -203,6 +204,8 @@ V9B = _model("v9b", "b")
     ({"record": {"models": {"v9b": V9B, "v11": _model(manifest=[*MANIFEST, MANIFEST[0]])}}}, "model_manifest"),
     ({"record": {"models": {"v9b": V9B, "v11": _model(manifest=[*MANIFEST[:5], "short  " + MANIFEST_FILES[5]])}}}, "model_manifest"),
     ({"record": {"models": {"v9b": V9B, "v11": _model(manifest=dict.fromkeys(MANIFEST_FILES, "c" * 64))}}}, "model_manifest"),
+    # A gambling branch on a route that serves seven classes.
+    ({"record": {"models": {"v9b": V9B, "v11": _model(manifest=[*MANIFEST, f"{'c' * 64}  {BRANCH_FILE}"])}}}, "model_manifest"),
 ])
 def test_an_incomplete_or_unsafe_release_never_becomes_ready(production, changes, reason):
     scorer, client = production(**changes)
@@ -585,3 +588,13 @@ def test_production_refuses_unknown_or_reordered_labels(production, bad_config):
     scorer, client = production(config=bad_config)
     assert scorer._failure == "serving_config"
     assert client.get("/health/ready").status_code == 503
+
+
+def test_a_release_may_pin_a_gambling_branch_where_the_route_serves_eight_classes(tmp_path):
+    # Mutant: comparing the pinned names only with MANIFEST_FILES refuses every release with a branch.
+    eight = {"labels_by_tag": {"v11": list(LABELS_WITH_GAMBLING)}, "thresholds": {
+        "en": {label: 0.5 for label in LABELS_WITH_GAMBLING}, "fr": {label: 0.5 for label in LABELS}}}
+    pinned = [*MANIFEST, f"{'d' * 64}  {BRANCH_FILE}"]
+    for manifest, count in ((MANIFEST, 6), (pinned, 7)):
+        sha = write_release(tmp_path, config=eight, record={"models": {"v9b": V9B, "v11": _model(manifest=manifest)}})
+        assert len(ps.load_release("release.json", sha, tmp_path).models["v11"].manifest) == count

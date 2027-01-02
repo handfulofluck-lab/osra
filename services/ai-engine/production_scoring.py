@@ -32,6 +32,7 @@ from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
+from gambling_branch import BRANCH_FILE
 from own_model_service import (
     MANIFEST_FILES,
     AdapterUnavailable,
@@ -182,7 +183,12 @@ def load_release(name: str, sha256: str, directory: Path = RELEASES_DIR) -> Rele
         lines = [re.fullmatch(r"([0-9a-f]{64})  (\S+)", line) for line in manifest] if isinstance(manifest, list) and all(
             isinstance(line, str) for line in manifest
         ) else []
-        if not all(lines) or sorted(line[2] for line in lines) != sorted(MANIFEST_FILES):
+        names = sorted(line[2] for line in lines) if all(lines) else []
+        # The gambling branch is pinned like the other files, and only where the route serves the eighth class.
+        allowed = [sorted(MANIFEST_FILES)]
+        if "gambling" in config.labels_for_tag(tag):
+            allowed.append(sorted((*MANIFEST_FILES, BRANCH_FILE)))
+        if names not in allowed:
             raise ReleaseError("model_manifest")
         models[tag] = ModelPin(key, archive_sha, {line[2]: line[1] for line in lines})
 
