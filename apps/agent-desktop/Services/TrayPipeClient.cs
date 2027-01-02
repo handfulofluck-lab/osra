@@ -26,7 +26,7 @@ public sealed class TrayPipeClient : ITrayClient
         {
             await stream.ConnectAsync(5000, cancellationToken);
             if (!_serviceIdentity.Verify(stream))
-                throw new UnauthorizedAccessException("The tray pipe server is not the OSRA service.");
+                throw new UnauthorizedAccessException($"The tray pipe server is not the OSRA service ({_serviceIdentity.Seen}).");
             await TrayProtocol.WriteAsync(stream, new TrayMessage(TrayMessageKind.hello), TrayDirection.ToService, cancellationToken);
             return new TrayPipeConnection(stream, sessionId, WindowsIdentity.GetCurrent().User!.Value);
         }

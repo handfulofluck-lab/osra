@@ -155,6 +155,33 @@ public sealed class TrayEndpointIdentityTests
         Assert.Null(ProcessIdentityQuery.TranslateNtDevicePathToWin32(@"\Device\HarddiskVolume9\other.exe", map));
     }
 
+    // Mutants: write the SID or the path as it is; write the whole path of a program in a folder below ours.
+    [Theory]
+    [InlineData("S-1-5-18", @"C:\Program Files\OSRA\other.exe", @"session 0, account SYSTEM, program C:\Program Files\OSRA\other.exe")]
+    [InlineData("S-1-5-18", @"C:\Program Files\OSRA\somebody\other.exe", "session 0, account SYSTEM, program a program in a folder below OSRA's")]
+    [InlineData("S-1-5-32-544", null, "session 0, account Administrators, program not readable")]
+    [InlineData("S-1-5-21-1-2-3-1001", @"C:\Users\somebody\a.exe", "session 0, account another account, program another program")]
+    [InlineData(null, @"C:\Program Files\OSRA\..\somebody\a.exe", "session 0, account not readable, program another program")]
+    public void ARefusalNamesNobody(string? sid, string? path, string words)
+    {
+        var verifier = new WindowsServiceIdentityVerifier(expectedServiceImagePath: @"C:\Program Files\OSRA\OSRA.Service.exe");
+        Assert.Equal(words, verifier.Describe(new ServerIdentity(0, sid, 1, path)));
+    }
+
+    // Where Windows refuses the list of letters, the drive is still found. Mutant: give no device for a root folder.
+    [Fact]
+    public void ADriveIsFoundByItsRootFolderToo()
+    {
+        var root = Path.GetPathRoot(Environment.SystemDirectory)!;
+        var device = ProcessIdentityQuery.DeviceOfRoot(root);
+        Assert.StartsWith(@"\Device\", device);
+        Assert.True(ProcessIdentityQuery.IsFixed(root));
+        Assert.False(ProcessIdentityQuery.IsFixed(@"1:\"));
+        // The same answer as Windows' own list gives, which this test may read.
+        Assert.Equal(Path.Combine(root, "a.exe"), ProcessIdentityQuery.TranslateNtDevicePathToWin32(device + @"\a.exe"), ignoreCase: true);
+        Assert.Null(ProcessIdentityQuery.DeviceOfRoot(@"\\?\Volume{00000000-0000-0000-0000-000000000000}\"));
+    }
+
     [Fact]
     public async Task OnlyTheFirstServerCanOwnTheSessionPipeName()
     {

@@ -250,6 +250,14 @@ jobs:
           ./tests/run-windows-tray.ps1 -MsiPath $msi -OldMsiPath $oldMsi -ProbeExe artifacts/web-filter-probe/WebFilterProbe.exe -LogDir artifacts/web-filter-logs
         env:
           OSRA_WINDOWS_WEB_FILTER_TEST: "1"
+      - name: A person without administrator rights connects the computer, and the phone locks it
+        if: matrix.part == 'lock-help'
+        shell: pwsh
+        run: |
+          $msi = (Get-ChildItem 'artifacts/msi/*-win-x64-unsigned.msi' | Select-Object -First 1).FullName
+          ./tests/run-windows-ordinary-account.ps1 -MsiPath $msi -ProbeExe artifacts/web-filter-probe/WebFilterProbe.exe -LogDir artifacts/web-filter-logs
+        env:
+          OSRA_WINDOWS_WEB_FILTER_TEST: "1"
       - name: Lock the computer, and try to get around the page
         if: startsWith(matrix.part, 'lock-')
         shell: pwsh
@@ -349,6 +357,13 @@ jobs:
           ./tests/run-windows-tray.ps1 -MsiPath $msi -OldMsiPath $oldMsi -ProbeExe artifacts/web-filter-probe/WebFilterProbe.exe -LogDir artifacts/logs
         env:
           OSRA_WINDOWS_WEB_FILTER_TEST: "1"
+      - name: A person without administrator rights connects the computer, and the phone locks it
+        if: matrix.part == 'lock-help'
+        run: |
+          $msi = (Get-ChildItem artifacts/msi/*.msi).FullName
+          ./tests/run-windows-ordinary-account.ps1 -MsiPath $msi -ProbeExe artifacts/web-filter-probe/WebFilterProbe.exe -LogDir artifacts/logs
+        env:
+          OSRA_WINDOWS_WEB_FILTER_TEST: "1"
       - name: Lock the computer, and try to get around the page
         if: startsWith(matrix.part, 'lock-')
         run: |
@@ -440,6 +455,13 @@ jobs:
           $msi = (Get-ChildItem artifacts/msi/*.msi).FullName
           $oldMsi = (Get-ChildItem artifacts/msi-old/*.msi).FullName
           ./tests/run-windows-tray.ps1 -MsiPath $msi -OldMsiPath $oldMsi -ProbeExe artifacts/web-filter-probe/WebFilterProbe.exe -LogDir artifacts/logs
+        env:
+          OSRA_WINDOWS_WEB_FILTER_TEST: "1"
+      - name: A person without administrator rights connects the computer, and the phone locks it
+        if: matrix.part == 'lock-help'
+        run: |
+          $msi = (Get-ChildItem artifacts/msi/*.msi).FullName
+          ./tests/run-windows-ordinary-account.ps1 -MsiPath $msi -ProbeExe artifacts/web-filter-probe/WebFilterProbe.exe -LogDir artifacts/logs
         env:
           OSRA_WINDOWS_WEB_FILTER_TEST: "1"
       - name: Lock the computer, and try to get around the page

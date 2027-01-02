@@ -12,6 +12,9 @@ public interface IServerIdentitySource
 public interface IServiceIdentityVerifier
 {
     bool Verify(PipeStream stream);
+
+    /// <summary>What the last refusal went by, for the log.</summary>
+    string Seen => "";
 }
 
 internal sealed class WindowsServerIdentitySource : IServerIdentitySource
@@ -46,17 +49,42 @@ public sealed class WindowsServiceIdentityVerifier : IServiceIdentityVerifier
             expectedServiceImagePath ?? Path.Combine(AppContext.BaseDirectory, "OSRA.Service.exe"));
     }
 
+    public string Seen { get; private set; } = "";
+
     public bool Verify(PipeStream stream)
     {
         try
         {
             var identity = _source.Read(stream);
+            Seen = Describe(identity);
             return IsExpectedService(identity);
         }
-        catch (Exception)
+        catch (Exception ex)
         {
+            Seen = $"{ex.GetType().Name} {ex.HResult:X8}";
             return false;
         }
+    }
+
+    /// <summary>In words that name no person: another program's account and path can hold somebody's name.</summary>
+    internal string Describe(ServerIdentity identity)
+    {
+        var account = identity.UserSid switch
+        {
+            null => "not readable",
+            SystemSid => "SYSTEM",
+            "S-1-5-32-544" => "Administrators",
+            _ => "another account",
+        };
+        var ours = Path.GetDirectoryName(_expectedServiceImagePath)!.TrimEnd('\\') + '\\';
+        var program = identity.ImagePath switch
+        {
+            null => "not readable",
+            var path when !path.StartsWith(ours, StringComparison.OrdinalIgnoreCase) || path.Contains("..") => "another program",
+            var path when path.IndexOf('\\', ours.Length) >= 0 => "a program in a folder below OSRA's",
+            var path => path,
+        };
+        return $"session {identity.SessionId}, account {account}, program {program}";
     }
 
     internal bool IsExpectedService(ServerIdentity identity)

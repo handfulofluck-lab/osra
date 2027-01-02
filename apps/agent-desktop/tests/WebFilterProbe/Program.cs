@@ -362,8 +362,16 @@ internal static class Api
         var receipt = commands is not null && path.EndsWith("/ack", StringComparison.Ordinal);
         if (receipt) Console.WriteLine($"receipt={path.Split('/')[^2]} {text[(end + 4)..].ReplaceLineEndings(" ")}");
         var body = commands is not null && path.Contains("/commands?", StringComparison.Ordinal) ? File.ReadAllText(commands).Trim() : "{}";
+        // A pairing that the parent allows at once. Every code will do, and nothing of it is real.
+        var (claim, allowed) = (path == "/v1/devices/pair/claim", path == "/v1/devices/pair/claims/ci-claim/poll");
+        if (commands is not null && (claim || allowed))
+        {
+            Console.WriteLine(claim ? "pairing=asked" : "pairing=allowed");
+            body = claim ? """{"claimId":"ci-claim","pollSecret":"ci-made-up"}"""
+                : """{"token":"ci-made-up","device":{"id":"ci-device"},"childId":"ci-child","hmacSecret":"ci-made-up"}""";
+        }
         await stream.WriteAsync(Encoding.ASCII.GetBytes(alert || receipt || body != "{}"
-            ? $"HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {body.Length}\r\nConnection: close\r\n\r\n{body}"
+            ? $"HTTP/1.1 {(claim ? "202 Accepted" : allowed ? "201 Created" : "200 OK")}\r\nContent-Type: application/json\r\nContent-Length: {body.Length}\r\nConnection: close\r\n\r\n{body}"
             : "HTTP/1.1 503 Service Unavailable\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"), stop);
     }
 }

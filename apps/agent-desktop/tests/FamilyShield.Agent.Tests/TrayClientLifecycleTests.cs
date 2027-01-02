@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.Text.Json;
 using System.Threading.Channels;
 using FamilyShield.Agent.Services;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using Xunit;
 
@@ -81,6 +82,32 @@ public sealed class TrayClientLifecycleTests
             var message = await ReadFrame(second);
             Assert.Equal(TrayMessageKind.hello, message.Kind);
             Assert.Equal(2, client.Connections);
+        }
+        finally
+        {
+            store.Dispose();
+            try { Directory.Delete(directory, recursive: true); } catch (Exception) { }
+        }
+    }
+
+    // Mutants: only the debug line, as before; the warning at every try; never again after a connection that worked.
+    [Fact]
+    public async Task ARefusedServiceIsInTheLogOnce()
+    {
+        var client = new RefusingClient(worksAt: 3, new DuplexStream { CloseAfterFirstFrame = true });
+        var log = new Warnings();
+        var store = NewStore(out var directory);
+        try
+        {
+            using var worker = new TrayPipeClientWorker(client, NewActions(store), log);
+            await worker.StartAsync(CancellationToken.None);
+            var watch = Stopwatch.StartNew();
+            while (client.Tries < 6 && watch.Elapsed < TestWatchdog) await Task.Delay(50);
+            await worker.StopAsync(CancellationToken.None);
+
+            Assert.True(client.Tries >= 6);
+            Assert.Equal(2, log.Lines.Count); // one for the tries before the connection, one for those after it
+            Assert.All(log.Lines, line => Assert.Contains("not the OSRA service", line));
         }
         finally
         {
@@ -215,6 +242,33 @@ public sealed class TrayClientLifecycleTests
         Directory.CreateDirectory(directory);
         return new LocalRuleStore(NullLogger<LocalRuleStore>.Instance,
             Path.Combine(directory, "rules.db"), Path.Combine(directory, "status.json"));
+    }
+
+    private sealed class RefusingClient(int worksAt, DuplexStream stream) : ITrayClient
+    {
+        private int _tries;
+        public int Tries => Volatile.Read(ref _tries);
+        public async Task<TrayPipeConnection> ConnectAsync(int sessionId, CancellationToken cancellationToken = default)
+        {
+            if (Interlocked.Increment(ref _tries) == worksAt)
+            {
+                await TrayProtocol.WriteAsync(stream, new TrayMessage(TrayMessageKind.hello), TrayDirection.ToService, cancellationToken);
+                return new TrayPipeConnection(stream, sessionId, "user");
+            }
+            throw new UnauthorizedAccessException("The tray pipe server is not the OSRA service.");
+        }
+        public ValueTask DisposeAsync() => ValueTask.CompletedTask;
+    }
+
+    private sealed class Warnings : ILogger<TrayPipeClientWorker>
+    {
+        public System.Collections.Concurrent.ConcurrentQueue<string> Lines { get; } = new();
+        public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+        public bool IsEnabled(LogLevel level) => true;
+        public void Log<TState>(LogLevel level, EventId id, TState state, Exception? exception, Func<TState, Exception?, string> text)
+        {
+            if (level >= LogLevel.Warning) Lines.Enqueue(text(state, exception));
+        }
     }
 
     private sealed class FakeClient(params DuplexStream[] streams) : ITrayClient

@@ -76,9 +76,13 @@ public sealed class TrayPipeServer : ITrayServer
 
 internal static class TrayPipeSecurity
 {
-    public static PipeSecurity ForSessionUser(string userSid)
+    /// <param name="asSystem">Whether the service's own account makes the pipe. Nobody else may name SYSTEM as the owner.</param>
+    public static PipeSecurity ForSessionUser(string userSid, bool? asSystem = null)
     {
         var security = new PipeSecurity();
+        // Without this, what SYSTEM makes belongs to the administrators. A tray without administrator rights can't open the
+        // service's process, so the owner is all it has to recognise the service by (ServiceIdentityVerifier).
+        if (asSystem ?? WindowsIdentity.GetCurrent().IsSystem) security.SetOwner(new SecurityIdentifier(WindowsServiceIdentityVerifier.SystemSid));
         security.SetAccessRule(new PipeAccessRule(
             new SecurityIdentifier("S-1-5-18"), PipeAccessRights.FullControl, AccessControlType.Allow));
         security.SetAccessRule(new PipeAccessRule(
