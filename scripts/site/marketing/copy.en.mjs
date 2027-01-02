@@ -29,9 +29,9 @@ export default {
     rows: [
       { q: "Did she get there safely?", icon: "pin", a: "Save places such as school and home, and get an alert when your child arrives or leaves. Need to know now? Ask their phone for its location." },
       { q: "Is someone hurting her in a chat?", icon: "chat", a: "In supported chat and social apps on Android, OSRA checks the text on screen for signs of bullying, grooming and self-harm, and alerts you. Not available in every country yet." },
-      { q: "One wrong link is all it takes.", icon: "globe", a: "A link in a game or from a friend can open gambling, pornography or a chat with strangers. On Android, 13 kinds of harmful sites are blocked from the start, whoever sent the link. On iPhone, you block single sites." },
+      { q: "One wrong link is all it takes.", icon: "globe", a: "A link in a game or from a friend can lead to gambling, pornography or another harmful site. On Android, once the web filter is set up, 13 kinds of sites are blocked from the start, whoever sent the link. On iPhone, you block single sites." },
       { q: "Asleep. And so can you be.", icon: "moon", a: "Set a bedtime, and their apps rest until morning. The ones you always allow stay open." },
-      { q: "Help is one button away.", icon: "sos", a: "One SOS button in OSRA Kids sends you an alert, with the phone's location when it is available. No internet? OSRA Kids keeps the SOS for up to 24 hours and sends it when the phone is online again." },
+      { q: "Help is one button away.", icon: "sos", a: "One SOS button in OSRA Kids sends you an alert, with the phone's location when it is available. No internet? OSRA Kids keeps the SOS and tries again when the phone is back online, for up to 24 hours." },
     ],
   },
 
@@ -66,7 +66,7 @@ export default {
     lede: "Protecting a child online is part of being a parent today. You don't have to do it alone.",
     facts: [
       { n: "1 in 6", text: "school-aged children experiences cyberbullying.", source: "WHO Europe, 44 countries and regions, March 2024", href: "https://www.who.int/europe/news/item/27-03-2024-one-in-six-school-aged-children-experiences-cyberbullying--finds-new-who-europe-study" },
-      { n: "Over 40%", text: "of cases of sexual abuse of children through technology were never shared with anyone.", source: "UNICEF, 21 countries, September 2026", href: "https://www.unicef.org/press-releases/1-5-children-across-21-countries-have-experienced-tech-facilitated-sexual" },
+      { n: "Over 40%", text: "of cases in which technology was used to sexually exploit or abuse a child were never shared with anyone.", source: "UNICEF, 21 countries, September 2026", href: "https://www.unicef.org/press-releases/1-5-children-across-21-countries-have-experienced-tech-facilitated-sexual" },
     ],
   },
 
@@ -74,17 +74,17 @@ export default {
     h2: "Our own AI. Built for one job: seeing danger to a child early.",
     lede: "Nobody can read along in every chat. OSRA's own model looks for the signs of bullying, grooming and self-harm, and OSRA alerts you when something looks wrong.",
     items: [
-      { title: "Our own model", text: "Made by OSRA for families. It isn't a general chatbot, and no message goes to another company's AI." },
-      { title: "Seven languages", text: "English, Arabic, Turkish, Urdu, Indonesian, Malay and French, and Arabic the way families really write it." },
-      { title: "It keeps getting better", text: "We go on training it. Every family gets each improvement, with nothing to do and nothing extra to pay." },
-      { title: "Your messages stay yours", text: "We train with your family's messages only if you say yes to that separately." },
+      { title: "Our own model", text: "Trained and run by OSRA for one job, not a general chatbot. The messages it checks are not sent to another company's AI." },
+      { title: "Seven languages", text: "English, Arabic, Turkish, Urdu, Indonesian, Malay and French, with common chat spellings and Arabic in Latin letters." },
+      { title: "It keeps getting better", text: "We keep training and testing it. When an improvement is ready, it reaches your family with an update, at no extra cost." },
+      { title: "Your messages stay yours", text: "No family's messages are used for training today. That would need your separate yes, and it is not offered in the EU, the UK or the US." },
     ],
     fine: "A help, not a guarantee: it can miss a message or get one wrong. It checks supported apps on a child's Android phone. Not available in every country yet.",
   },
 
   alert: {
-    h2: "Found early, it is a conversation. Found late, it is a crisis.",
-    lede: "Early means the first cruel message, not the hundredth. Children often keep it to themselves. An alert gives you the chance to notice, and OSRA helps you find the first words.",
+    h2: "Found early, it can stay a conversation.",
+    lede: "Children often keep it to themselves. An alert gives you the chance to step in before it grows, and OSRA helps you find the first words.",
     cardLabel: "Safety alert",
     cardTitle: "Possible cyberbullying",
     cardMeta: "Maya · just now",
@@ -106,7 +106,7 @@ export default {
       { icon: "bolt", title: "Act in the moment", text: "Lock the phone, pause the internet or make the phone ring, and see when the phone confirms it. On Android, you can also give extra time." },
       { icon: "apps", title: "App by app", text: "On Android: block one app, limit another, keep a third always open. You get an alert when a new app is installed." },
       { icon: "family", title: "Parent together", text: "Invite the other parent, or a guardian whose permissions you choose. Each has their own login." },
-      { icon: "shield", title: "Hard to switch off", text: "Set a parent PIN to protect OSRA Kids, and get an alert if protection is turned off." },
+      { icon: "shield", title: "Hard to switch off", text: "On Android, a parent PIN protects OSRA Kids, and you get an alert if protection is turned off." },
     ],
   },
 
@@ -280,7 +280,7 @@ export default {
     stuck: { h2: "Something not working?", text: "Six common problems and how to fix them, for Android and for iPhone.", button: "Fix a problem" },
     leave: {
       h2: "You can stop at any time",
-      items: [["Withdraw consent", "You can do this for each child. OSRA then stops working on that child's devices, SOS included."], ["Remove OSRA Kids", "You need your parent PIN to remove it from a child's phone."], ["Delete everything", "Delete your account and your family's data from the app or by email."]],
+      items: [["Withdraw consent", "You can do this for each child. OSRA then stops working on that child's devices, SOS included."], ["Remove OSRA Kids", "On Android, you need your parent PIN to remove it. On iPhone, the PIN does not guard removal."], ["Delete everything", "Delete your account and your family's data from the app or by email."]],
     },
     videos: {
       play: "Play the video",

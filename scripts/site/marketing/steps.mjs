@@ -5,7 +5,7 @@ const account = [
   ["p", "Install OSRA on your phone.", "ثبّت تطبيق أسرة على هاتفك."],
   ["p", "Open it, tap “Create account” and create your family account. The password needs at least 12 characters.", "افتحه واضغط «إنشاء حساب»، ثم أنشئ حساب العائلة. يجب ألا تقل كلمة المرور عن 12 حرفًا."],
   ["p", "Open our email and confirm your address. No email? Look in the spam folder or tap “Send a new link”.", "افتح رسالتنا وأكّد بريدك الإلكتروني. لم تصلك الرسالة؟ ابحث في مجلد الرسائل غير المرغوب فيها أو اضغط «إرسال رابط جديد»."],
-  ["p", "Add your child: name and date of birth. Confirm that you are the parent or guardian.", "أضف طفلك: الاسم وتاريخ الميلاد. أكّد أنك وليّ أمر هذا الطفل."],
+  ["p", "Add your child: name and date of birth. Confirm that you are the parent or guardian. In the United States, children under 13 are not included in the 14 free days.", "أضف طفلك: الاسم وتاريخ الميلاد. أكّد أنك وليّ أمر هذا الطفل. في الولايات المتحدة، الأطفال دون سن 13 عامًا غير مشمولين في الأيام الـ14 المجانية."],
   ["p", "Set the daily routine: screen time, bedtime, school hours. You can change it at any time, or tap “Skip for now”.", "حدّد الروتين اليومي: وقت الشاشة ووقت النوم والساعات المدرسية. يمكنك تغييره في أي وقت، أو الضغط على «التخطي حاليًا»."],
 ];
 const pin = ["k", "Set a parent PIN: 4 to 8 digits. Do not share it with your child.", "عيّن رمز PIN للوالدين من 4 إلى 8 أرقام. لا تشاركه مع طفلك."];

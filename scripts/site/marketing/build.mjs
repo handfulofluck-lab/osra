@@ -204,7 +204,7 @@ ${pic2(c, "wake", "", true)}
 <section class="band" id="why"><div class="wrap">
 <h2>${esc(c.need.h2)}</h2><p class="lede">${esc(c.need.lede)}</p>
 <ul class="figures">
-${c.need.facts.map((x) => `<li><p><b>${esc(x.n)}</b> ${esc(x.text)}</p><a href="${x.href}" rel="noopener"${c.lang === "ar" ? ' hreflang="en"' : ""}>${esc(x.source)}</a></li>`).join("\n")}
+${c.need.facts.map((x) => `<li><p><b>${esc(x.n)}</b> ${esc(x.text)}</p><a href="${x.href}" rel="noopener"${c.lang === "ar" && !x.href.includes("/ar/") ? ' hreflang="en"' : ""}>${esc(x.source)}</a></li>`).join("\n")}
 </ul>
 </div></section>
 
