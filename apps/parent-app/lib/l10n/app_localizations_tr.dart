@@ -7315,6 +7315,9 @@ class AppLocalizationsTr extends AppLocalizations {
   String get resetPinReplaced => 'Daha yeni bir sıfırlamayla değiştirildi';
 
   @override
+  String get commandReplacedByNewer => 'Daha yeni bir komutla değiştirildi';
+
+  @override
   String get resetPinUnknown => 'Sonuç kontrol edilemedi';
 
   @override

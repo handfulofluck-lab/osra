@@ -4128,6 +4128,7 @@
   "resetPinUnconfirmed": "Impossible de confirmer si le code parental a changé",
   "resetPinUnconfirmedDetail": "Le téléphone de votre enfant a reçu la demande mais n’a pas répondu. Essayez d’abord le nouveau code sur ce téléphone. S’il ne fonctionne pas, utilisez l’ancien.",
   "resetPinReplaced": "Remplacé par une demande plus récente",
+  "commandReplacedByNewer": "Remplacée par une commande plus récente",
   "resetPinUnknown": "Impossible de vérifier le résultat",
   "resetPinCheckAgain": "Vérifier à nouveau",
   "resetPinNotSupported": "Pas encore pris en charge sur cet appareil",

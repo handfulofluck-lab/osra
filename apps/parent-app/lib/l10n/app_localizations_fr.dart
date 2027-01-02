@@ -7403,6 +7403,10 @@ class AppLocalizationsFr extends AppLocalizations {
   String get resetPinReplaced => 'Remplacé par une demande plus récente';
 
   @override
+  String get commandReplacedByNewer =>
+      'Remplacée par une commande plus récente';
+
+  @override
   String get resetPinUnknown => 'Impossible de vérifier le résultat';
 
   @override

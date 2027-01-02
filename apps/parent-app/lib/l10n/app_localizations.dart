@@ -11522,6 +11522,12 @@ abstract class AppLocalizations {
   /// **'Replaced by a newer reset'**
   String get resetPinReplaced;
 
+  /// Command history status when a newer Lock, Unlock or internet command replaced this older one (#2694).
+  ///
+  /// In en, this message translates to:
+  /// **'Replaced by a newer command'**
+  String get commandReplacedByNewer;
+
   /// No description provided for @resetPinUnknown.
   ///
   /// In en, this message translates to:

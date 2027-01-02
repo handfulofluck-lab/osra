@@ -753,15 +753,25 @@ class DeviceCommand {
   /// The child device has confirmed it ran the command.
   bool get isAcked => status == 'acked';
 
+  /// #2694: an older command that a newer one replaced (`superseded_by_newer_command` from the
+  /// child device on a failed row, or `superseded` from the server on an expired row). Not a fault.
+  bool get isReplacedByNewerCommand =>
+      (status == 'failed' || status == 'expired') &&
+      (result?['reason'] == 'superseded_by_newer_command' ||
+          result?['reason'] == 'superseded');
+
   /// The agent's own refusal reason (`lock_screen_unavailable`, `background_location_missing`, …),
   /// or null when the row carries none. Issue #231: a device-side refusal arrives as an ack, long
   /// after the POST returned, so this is the only place the parent can learn why it failed.
   ///
-  /// #2249: only on a failed row. The server also writes a `reason` on rows that didn't fail: an Unlock
-  /// made with the parent PIN (`parent_pin`, acked) and a command a newer one replaced (`superseded`, expired).
-  String? get refusalReason => status == 'failed' && result?['reason'] is String
-      ? result!['reason'] as String
-      : null;
+  /// #2249 / #2694: only on a genuinely failed row. The server and agent also write a `reason` on
+  /// rows that didn't fail as a fault: an Unlock made with the parent PIN (`parent_pin`, acked), a
+  /// command already in effect (`already_applied`, acked), and a command replaced by a newer one
+  /// (`superseded`, expired; `superseded_by_newer_command`, failed).
+  String? get refusalReason =>
+      status == 'failed' && !isReplacedByNewerCommand && result?['reason'] is String
+          ? result!['reason'] as String
+          : null;
 }
 
 /// Daily screen-time windows. Times are "HH:mm" local strings; `days` is a

@@ -7273,6 +7273,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get resetPinReplaced => 'Replaced by a newer reset';
 
   @override
+  String get commandReplacedByNewer => 'Replaced by a newer command';
+
+  @override
   String get resetPinUnknown => 'Couldn\'t check what happened';
 
   @override

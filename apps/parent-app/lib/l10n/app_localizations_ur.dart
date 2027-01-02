@@ -7334,6 +7334,9 @@ class AppLocalizationsUr extends AppLocalizations {
   String get resetPinReplaced => 'نئی ری سیٹ درخواست نے اس کی جگہ لے لی';
 
   @override
+  String get commandReplacedByNewer => 'نئی کمانڈ نے اس کی جگہ لے لی';
+
+  @override
   String get resetPinUnknown => 'نتیجہ معلوم نہیں ہو سکا';
 
   @override

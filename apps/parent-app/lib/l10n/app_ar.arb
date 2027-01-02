@@ -2613,6 +2613,7 @@
   "resetPinUnconfirmed": "تعذّر تأكيد ما إذا كان رمز PIN قد تغيّر",
   "resetPinUnconfirmedDetail": "استلم هاتف طفلك الطلب، لكن لم يصل منه رد. جرّب الرمز الجديد عليه أولًا. إذا لم يعمل، فاستخدم الرمز القديم.",
   "resetPinReplaced": "استُبدل بطلب أحدث",
+  "commandReplacedByNewer": "استُبدل بأمر أحدث",
   "resetPinUnknown": "تعذّر التحقّق من النتيجة",
   "resetPinCheckAgain": "تحقّق مرة أخرى",
   "resetPinNotSupported": "غير مدعوم على هذا الجهاز بعد",

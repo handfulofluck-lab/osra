@@ -2036,6 +2036,7 @@
   "resetPinUnconfirmed": "PIN'in değişip değişmediği doğrulanamadı",
   "resetPinUnconfirmedDetail": "Çocuğunuzun telefonu isteği aldı ancak yanıt vermedi. Önce telefonda yeni PIN'i deneyin. Çalışmazsa eskisini kullanın.",
   "resetPinReplaced": "Daha yeni bir sıfırlamayla değiştirildi",
+  "commandReplacedByNewer": "Daha yeni bir komutla değiştirildi",
   "resetPinUnknown": "Sonuç kontrol edilemedi",
   "resetPinCheckAgain": "Yeniden kontrol et",
   "resetPinNotSupported": "Bu cihazda henüz desteklenmiyor",

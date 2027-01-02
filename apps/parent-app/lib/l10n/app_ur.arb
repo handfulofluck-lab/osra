@@ -2036,6 +2036,7 @@
   "resetPinUnconfirmed": "تصدیق نہیں ہو سکی کہ PIN تبدیل ہوا یا نہیں",
   "resetPinUnconfirmedDetail": "آپ کے بچے کے فون کو درخواست مل گئی لیکن اس نے جواب نہیں دیا۔ پہلے اس پر نیا PIN آزمائیں۔ اگر وہ کام نہ کرے تو پرانا PIN استعمال کریں۔",
   "resetPinReplaced": "نئی ری سیٹ درخواست نے اس کی جگہ لے لی",
+  "commandReplacedByNewer": "نئی کمانڈ نے اس کی جگہ لے لی",
   "resetPinUnknown": "نتیجہ معلوم نہیں ہو سکا",
   "resetPinCheckAgain": "دوبارہ چیک کریں",
   "resetPinNotSupported": "اس ڈیوائس پر ابھی دستیاب نہیں",

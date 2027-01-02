@@ -13,28 +13,32 @@ enum ResetPinState { waiting, changed, failed, notDelivered, unconfirmed, replac
 
 /// A replaced request says so whatever happened to it: a late confirmation belongs to that request alone and must
 /// never read as the newer one having worked.
-ResetPinState resetPinStateOf(DeviceCommand command) => command.supersededAt != null
-    ? ResetPinState.replaced
-    : switch (command.status) {
-        'acked' => ResetPinState.changed,
-        'failed' => ResetPinState.failed,
-        'expired' => ResetPinState.notDelivered,
-        'unconfirmed' => ResetPinState.unconfirmed,
-        _ => ResetPinState.waiting,
-      };
+ResetPinState resetPinStateOf(DeviceCommand command) =>
+    command.supersededAt != null || command.isReplacedByNewerCommand
+        ? ResetPinState.replaced
+        : switch (command.status) {
+            'acked' => ResetPinState.changed,
+            'failed' => ResetPinState.failed,
+            'expired' => ResetPinState.notDelivered,
+            'unconfirmed' => ResetPinState.unconfirmed,
+            _ => ResetPinState.waiting,
+          };
 
 /// The state of one command in the parent's words. A PIN reset has its own: "delivered" would not say whether the
 /// PIN changed, which is the only thing the parent wants to know.
 String commandStatusText(AppLocalizations l10n, DeviceCommand command) {
-  if (command.type != resetPinCommand) return l10n.commandStatus(command.status);
-  return switch (resetPinStateOf(command)) {
-    ResetPinState.waiting => l10n.resetPinWaiting,
-    ResetPinState.changed => l10n.resetPinChanged,
-    ResetPinState.failed => l10n.statusFailed,
-    ResetPinState.notDelivered => l10n.resetPinNotDelivered,
-    ResetPinState.unconfirmed => l10n.resetPinUnconfirmed,
-    ResetPinState.replaced => l10n.resetPinReplaced,
-  };
+  if (command.type == resetPinCommand) {
+    return switch (resetPinStateOf(command)) {
+      ResetPinState.waiting => l10n.resetPinWaiting,
+      ResetPinState.changed => l10n.resetPinChanged,
+      ResetPinState.failed => l10n.statusFailed,
+      ResetPinState.notDelivered => l10n.resetPinNotDelivered,
+      ResetPinState.unconfirmed => l10n.resetPinUnconfirmed,
+      ResetPinState.replaced => l10n.resetPinReplaced,
+    };
+  }
+  if (command.isReplacedByNewerCommand) return l10n.commandReplacedByNewer;
+  return l10n.commandStatus(command.status);
 }
 
 IconData commandStatusIcon(String status) => switch (status) {
@@ -59,12 +63,16 @@ Color commandStatusColor(BuildContext context, String status) {
   };
 }
 
-/// [commandStatusIcon] for one command: a replaced reset never wears the tick of its own late confirmation.
+/// [commandStatusIcon] for one command: a replaced command never wears an error or late confirmation icon.
 IconData commandIcon(DeviceCommand command) =>
-    command.supersededAt != null ? Icons.sync_alt : commandStatusIcon(command.status);
+    command.supersededAt != null || command.isReplacedByNewerCommand
+        ? Icons.sync_alt
+        : commandStatusIcon(command.status);
 
 Color commandColor(BuildContext context, DeviceCommand command) =>
-    command.supersededAt != null ? context.tokens.onSurfaceVariant : commandStatusColor(context, command.status);
+    command.supersededAt != null || command.isReplacedByNewerCommand
+        ? context.tokens.onSurfaceVariant
+        : commandStatusColor(context, command.status);
 
 /// Issue #231: the parent-facing text for a refused command, in one place.
 ///

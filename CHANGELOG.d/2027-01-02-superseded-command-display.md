@@ -1,0 +1,2 @@
+### Fixed
+- **Parent app command history & Home (`#2694`):** display commands replaced by a newer command (`superseded_by_newer_command` / `superseded`) with the neutral status `"Replaced by a newer command"` (all 7 locales) using the same muted colour and `sync_alt` icon as a replaced PIN reset, with no red error line and no late-refusal banner on Home; verified `already_applied` (`acked`) rows display as confirmed with no refusal text.

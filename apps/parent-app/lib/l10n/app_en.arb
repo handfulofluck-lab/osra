@@ -5205,6 +5205,8 @@
   "resetPinUnconfirmed": "Couldn't confirm whether the PIN changed",
   "resetPinUnconfirmedDetail": "Your child's phone received the request but didn't answer. Try the new PIN on it first. If it doesn't work, use the old one.",
   "resetPinReplaced": "Replaced by a newer reset",
+  "commandReplacedByNewer": "Replaced by a newer command",
+  "@commandReplacedByNewer": {"description": "Command history status when a newer Lock, Unlock or internet command replaced this older one (#2694)."},
   "resetPinUnknown": "Couldn't check what happened",
   "resetPinCheckAgain": "Check again",
   "resetPinNotSupported": "Not supported on this device yet",

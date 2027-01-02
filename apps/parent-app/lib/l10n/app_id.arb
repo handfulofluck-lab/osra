@@ -1987,6 +1987,7 @@
   "resetPinUnconfirmed": "Tidak dapat memastikan apakah PIN berubah",
   "resetPinUnconfirmedDetail": "Ponsel anak Anda menerima permintaan tetapi tidak menjawab. Coba PIN baru di ponsel itu terlebih dahulu. Jika tidak berhasil, gunakan PIN lama.",
   "resetPinReplaced": "Digantikan oleh pengaturan ulang yang lebih baru",
+  "commandReplacedByNewer": "Digantikan oleh perintah yang lebih baru",
   "resetPinUnknown": "Tidak dapat memeriksa hasilnya",
   "resetPinCheckAgain": "Periksa lagi",
   "resetPinNotSupported": "Belum didukung di perangkat ini",
