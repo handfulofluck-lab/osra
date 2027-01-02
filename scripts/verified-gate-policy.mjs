@@ -115,30 +115,33 @@ const R3_PATHS = [
   // (".entitlements" files are covered by "entitlement".)
   /(auth|pair|mfa|totp|session|token|revocation|deletion|invite|billing|refund|payment|purchase|subscription|entitlement|consent|location|geo|keystore|signing|secret|vault|redact|ratelimit|crypto)/i,
 ];
-// R1: text, docs and tests only.
-const R1_PATHS = [
+// R1 non-test paths: prose docs, plain text and changelogs. Tests are classified by `isTestFile` below
+// so R1 tiering and UI/UX test filtering share one definition and cannot drift.
+const R1_DOC_PATHS = [
   /\.(md|txt)$/i,
   /^docs\//,
   /^CHANGELOG/,
-  /(^|\/)(test|tests|__tests__|androidTest|testFixtures)\//,
+];
+// Test files: never need the UI/UX line on their own, and count as R1 only when outside SHIPPING_ROOTS.
+// A shipping file with a test-like name or folder stays R2 (or R3) and keeps any UI/UX requirement.
+const TEST_PATHS = [
+  /(^|\/)(test|tests|Tests|__tests__|androidTest|testFixtures)\//,
   /\.(test|spec)\.[cm]?[jt]sx?$/,
   /_test\.(dart|go|py)$/,
   /Tests?\.(kt|swift)$/,
 ];
-// Test files, which never need the UI/UX line on their own (this does not change their risk tier). Only a test
-// directory or a JS/TS `.test.`/`.spec.` file counts, and never under a shipping root: "any screen" means a screen
-// does not leave the Bureau's view because of its name (Fable's review of #730, B2).
-const TEST_PATHS = [
-  /(^|\/)(test|tests|Tests|__tests__|androidTest|testFixtures)\//,
-  /\.(test|spec)\.[cm]?[jt]sx?$/,
-];
-// Code that ships to a family's device or browser, whatever a file there is called.
+// Code that ships to a family's device, browser or server, whatever a file there is called.
+// Under `services/*/src/`, only `__tests__/` and `*.test.ts` count as tests; any other test-like
+// folder or filename stays R2 shipping code.
 const SHIPPING_ROOTS = [
   /^apps\/[^/]+\/lib\//, // Flutter apps
   /^apps\/.*\/src\/(main|full|play|debug|release)\//, // Android source sets
   /^apps\/parent-app\/ios\/Runner\//,
   /^apps\/child-ios\/(Sources|App|Extensions)\//,
+  /^apps\/child-ios\/MacAgent\/(Sources|Host|FilterExtension)\//,
   /^apps\/agent-(desktop|macos)\/(?!tests\/|Tests\/)/,
+  /^services\/[^/]+\/src(?=\/)(?!.*\/__tests__\/)(?!.*\.test\.ts$)/,
+  /^services\/ai-engine\/(?!tests\/)/,
   /^site\//,
   /^scripts\/site\//,
   /^docs\/(store|design)\//,
@@ -204,7 +207,7 @@ const any = (files, res) => files.some((f) => res.some((re) => re.test(f)));
 
 export function pathTier(files) {
   if (any(files, R3_PATHS)) return 3;
-  if (files.length && files.every((f) => R1_PATHS.some((re) => re.test(f)))) return 1;
+  if (files.length && files.every((f) => R1_DOC_PATHS.some((re) => re.test(f)) || isTestFile(f))) return 1;
   return 2;
 }
 
@@ -483,6 +486,58 @@ function selftest() {
   for (const f of testNamedScreens) {
     cases.push([`test-like name under a shipping root ${f}: no UI/UX line`, { headRef: 'kimi/x', files: [f], signatures: [...v('Claude', 'Fable'), { kind: 'arabic' }] }, false]);
     cases.push([`test-like name under a shipping root ${f}: with the UI/UX line`, { headRef: 'kimi/x', files: [f], signatures: [...v('Claude', 'Fable'), { kind: 'arabic' }, { kind: 'uiux' }] }, true]);
+  }
+  // Shipping code with a test-like name or folder must stay R2 (never R1): a same-family signer (Fable on
+  // a claude/ PR) fails even when both Bureau lines are present, while a cross-family signer (K31) passes.
+  // Mutant that breaks these rows: matching test patterns in pathTier without excluding SHIPPING_ROOTS, or
+  // removing any SHIPPING_ROOTS entry below.
+  const shippingTestNamedCode = [
+    'apps/parent-app/lib/features/settings/connection_test.dart',
+    'apps/parent-app/lib/features/test/home_screen.dart',
+    'apps/child-android/app/src/main/java/com/familyshield/agent/ui/SelfTest.kt',
+    'apps/child-android/app/src/full/java/com/familyshield/agent/SelfTest.kt',
+    'apps/child-android/app/src/play/java/com/familyshield/agent/SelfTest.kt',
+    'apps/child-ios/Sources/FamilyShieldAgent/ShieldTests.swift',
+    'apps/child-ios/App/SelfTests.swift',
+    'apps/child-ios/Extensions/ShieldAction/ActionTests.swift',
+    'apps/child-ios/MacAgent/Sources/OSRAMacAgentCore/SelfTests.swift',
+    'apps/parent-app/ios/Runner/RunnerTests.swift',
+    'apps/agent-desktop/Services/test/Helper.cs',
+    'apps/agent-macos/Services/test/Helper.cs',
+    'site/tests/index.html',
+    'site/app.test.js',
+    'scripts/site/test/build.mjs',
+    'services/api/src/routes/test/debug.ts',
+    'services/api/src/routes/tests/debug.ts',
+    'services/api/src/routes/not__tests__/debug.ts',
+    'services/api/src/routes/debug.spec.ts',
+    'services/ai-engine/model_test.py',
+    'services/ai-engine/test/helper.py',
+  ];
+  for (const f of shippingTestNamedCode) {
+    cases.push([`shipping file with test-like name ${f} stays R2 (same-family signer fails)`, { headRef: 'claude/x', files: [f], signatures: [...v('Fable'), { kind: 'uiux' }, { kind: 'arabic' }] }, false]);
+    cases.push([`shipping file with test-like name ${f} passes R2 with cross-family signer`, { headRef: 'claude/x', files: [f], signatures: [...v('K31'), { kind: 'uiux' }, { kind: 'arabic' }] }, true]);
+  }
+  // Real tests outside shipping roots (plus __tests__/ and *.test.ts under services/*/src/) remain R1
+  // so a same-family signer passes. Mutant that breaks these rows: over-broadening SHIPPING_ROOTS.
+  const realTestFilesR1 = [
+    'apps/parent-app/test/home_screen_test.dart',
+    'apps/parent-app/ios/RunnerTests/RunnerTests.swift',
+    'apps/child-android/app/src/test/java/com/familyshield/agent/SampleTest.kt',
+    'apps/child-android/app/src/testFull/java/com/familyshield/agent/FullUpdatePolicyTest.kt',
+    'apps/child-ios/Tests/FamilyShieldAgentTests/SampleTests.swift',
+    'apps/child-ios/HostedTests/SampleTests.swift',
+    'apps/child-ios/MacAgent/Tests/SampleTests.swift',
+    'apps/agent-desktop/tests/FamilyShield.Agent.Tests/SampleTests.cs',
+    'apps/agent-macos/Tests/SampleTests.cs',
+    'services/api/test/sample.test.ts',
+    'services/api/src/__tests__/sample.ts',
+    'services/api/src/lib/email/templates.test.ts',
+    'services/ai-engine/tests/test_sample.py',
+    'scripts/hardware/scenario-family.test.mjs',
+  ];
+  for (const f of realTestFilesR1) {
+    cases.push([`real test file ${f} remains R1 (same-family signer passes)`, { headRef: 'claude/x', files: [f], signatures: [...v('Fable'), { kind: 'arabic' }] }, true]);
   }
   // R3 by path: one cross-family signer alone must NOT pass (it would at R2). One case per R3 entry Fable listed.
   const r3Paths = [

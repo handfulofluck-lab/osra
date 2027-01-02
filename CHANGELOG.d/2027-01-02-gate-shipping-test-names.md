@@ -1,0 +1,3 @@
+### CI — merge gate never rates shipping files with test-like names as R1
+- Unified `pathTier` and UI/UX test filtering in `scripts/verified-gate-policy.mjs` behind one `isTestFile` helper that excludes shipping roots (`apps/*/lib/`, Android `src/(main|full|play|debug|release)/`, `apps/parent-app/ios/Runner/`, `apps/child-ios/(Sources|App|Extensions|MacAgent/(Sources|Host|FilterExtension))/`, `apps/agent-(desktop|macos)/` outside `tests/`/`Tests/`, `services/*/src/` except `__tests__/` and `*.test.ts`, `services/ai-engine/` outside `tests/`, `site/`, `scripts/site/`, and `docs/(store|design)/`).
+- Added self-test cases verifying every shipping root stays R2 (same-family review fails even with Bureau lines) while real test suites outside shipping roots remain R1.
