@@ -139,22 +139,22 @@ public sealed class SteadyLogTests : IDisposable
         var tray = new Tray();
         if (fault == Fault.Refuses)
         {
-            await Assert.ThrowsAnyAsync<Exception>(() => Sync(broken.WithoutUs).Tick(CancellationToken.None));
+            await Assert.ThrowsAnyAsync<Exception>(() => Sync(broken.WithoutUs).Round());
             Assert.Empty(tray.Sent);
         }
 
         var sync = Sync(broken.WithUs);
-        await sync.Tick(CancellationToken.None).WaitAsync(Limit);
+        await sync.Round().WaitAsync(Limit);
         Assert.Equal([TrayMessageKind.@lock], tray.Sent);
         Assert.True(store.Paused);
         server.Commands = """[{"id":"c","type":"unlock"},{"id":"d","type":"resume_internet"}]""";
-        await sync.Tick(CancellationToken.None).WaitAsync(Limit);
+        await sync.Round().WaitAsync(Limit);
         Assert.Equal([TrayMessageKind.@lock, TrayMessageKind.unlock], tray.Sent);
         Assert.False(store.Paused);
         // Then the rules come, and the web filter has them.
         server.Commands = "[]";
         server.Rules = """{"service":"running","serviceVersion":1,"webFilter":{"blockedDomains":["bad.example"]}}""";
-        await sync.Tick(CancellationToken.None).WaitAsync(Limit);
+        await sync.Round().WaitAsync(Limit);
         Assert.True(store.ShouldBlock("bad.example"));
 
         RuleSyncService Sync(ILoggerFactory log)

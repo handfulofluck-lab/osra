@@ -63,12 +63,17 @@ public class ApiClient
     public Task<DeviceRead<RuleSetDto>> GetRules(string childId, CancellationToken ct = default) =>
         Read<RuleSetDto>($"/v1/rules/{Uri.EscapeDataString(childId)}", ct);
 
-    private async Task<DeviceRead<T>> Read<T>(string path, CancellationToken ct) where T : class
+    private async Task<DeviceRead<T>> Read<T>(string path, CancellationToken ct, Action<HttpResponseMessage>? onSuccess = null) where T : class
     {
         try
         {
             using var res = await _http.GetAsync(path, ct);
-            if (res.IsSuccessStatusCode) return new(await res.Content.ReadFromJsonAsync<T>(JsonOptions, ct), null);
+            if (res.IsSuccessStatusCode)
+            {
+                var value = await res.Content.ReadFromJsonAsync<T>(JsonOptions, ct);
+                onSuccess?.Invoke(res);
+                return new(value, null);
+            }
             var status = (int)res.StatusCode;
             return new(null, PausedAnswer.Parse(status, status == 428 ? await res.Content.ReadAsStringAsync(ct) : null));
         }
@@ -125,10 +130,22 @@ public class ApiClient
 
     /// <summary>
     /// GETs pending commands from /v1/devices/{deviceId}/commands. <c>release=1</c> says that this build runs the safe
-    /// commands inside a 428; without it the server keeps them waiting.
+    /// commands inside a 428; without it the server keeps them waiting. <c>wait=1</c> (#2354) lets it hold a question
+    /// that has nothing to fetch for up to 50 seconds; a server that doesn't know it answers at once.
     /// </summary>
-    public Task<DeviceRead<List<DeviceCommandDto>>> GetCommands(string deviceId, CancellationToken ct = default) =>
-        Read<List<DeviceCommandDto>>($"/v1/devices/{Uri.EscapeDataString(deviceId)}/commands?ack=bonus_time&release=1", ct);
+    public async Task<CommandAnswer> GetCommands(string deviceId, CancellationToken ct = default)
+    {
+        var (again, after) = (false, (TimeSpan?)null);
+        var read = await Read<List<DeviceCommandDto>>($"/v1/devices/{Uri.EscapeDataString(deviceId)}/commands?ack=bonus_time&release=1&wait=1", ct, res =>
+        {
+            again = Header(res, "X-Command-Wait") == "again";
+            if (int.TryParse(Header(res, "X-Poll-After"), out var seconds)) after = TimeSpan.FromSeconds(seconds);
+        });
+        return new(read, again, after);
+    }
+
+    private static string? Header(HttpResponseMessage response, string name) =>
+        response.Headers.TryGetValues(name, out var values) ? values.FirstOrDefault() : null;
 
     /// <summary>Whether a command was carried out. False only when it has to be sent again.</summary>
     internal Task<bool> PostReceipt(string deviceId, string commandId, bool applied, CancellationToken ct) =>

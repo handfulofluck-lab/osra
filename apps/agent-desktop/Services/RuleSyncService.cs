@@ -1,8 +1,11 @@
+using System.Net.NetworkInformation;
 using System.Text.Json;
 
 namespace FamilyShield.Agent.Services;
 
-/// <summary>Polls rule updates and pending device commands from the backend every 60 s.</summary>
+/// <summary>
+/// Reads the rules every 60 s and, in a loop of its own (#2354), the commands, which the server may hand over within seconds.
+/// </summary>
 public sealed class RuleSyncService : BackgroundService
 {
     private static readonly TimeSpan PollInterval = TimeSpan.FromSeconds(60);
@@ -18,6 +21,8 @@ public sealed class RuleSyncService : BackgroundService
     private readonly List<Receipt> _unconfirmed = [];
     private bool _confirming;
     private readonly ConfirmedLock _confirmed;
+    private readonly CommandQuestions _questions;
+    private readonly Lock _pausedGate = new();
 
     internal Func<TimeSpan, CancellationToken, Task> ConfirmDelay = Task.Delay;
     internal Task Confirming { get; private set; } = Task.CompletedTask;
@@ -38,6 +43,7 @@ public sealed class RuleSyncService : BackgroundService
         _config = config;
         _tray = tray;
         _confirmed = new ConfirmedLock(() => _store.ConfirmedLock, saved => _store.ConfirmedLock = saved);
+        _questions = new CommandQuestions(ct => _api.GetCommands(_config.DeviceId!, ct), RunCommands, log);
     }
 
     /// <summary>Syncs rules and dispatches commands until the worker stops; failures are logged, never thrown.</summary>
@@ -45,6 +51,7 @@ public sealed class RuleSyncService : BackgroundService
     {
         using var timer = new PeriodicTimer(PollInterval);
         var watching = WatchThePage(stoppingToken);
+        var asking = AskForCommands(stoppingToken);
         try
         {
             // The service may have stopped halfway through letting go.
@@ -66,15 +73,39 @@ public sealed class RuleSyncService : BackgroundService
             // normal shutdown
         }
         await watching;
+        await asking;
+    }
+
+    private async Task AskForCommands(CancellationToken ct)
+    {
+        if (string.IsNullOrEmpty(_config.DeviceId))
+        {
+            _log.LogWarning("DeviceId not configured; no commands");
+            return;
+        }
+        NetworkAddressChangedEventHandler changed = (_, _) => _questions.ConnectionChanged();
+        NetworkChange.NetworkAddressChanged += changed;
+        try
+        {
+            await _questions.Run(ct);
+        }
+        finally
+        {
+            NetworkChange.NetworkAddressChanged -= changed;
+        }
     }
 
     private async Task WatchThePage(CancellationToken ct)
     {
         using var timer = new PeriodicTimer(TimeSpan.FromSeconds(1));
+        var last = Environment.TickCount64;
         try
         {
             while (await timer.WaitForNextTickAsync(ct))
             {
+                // A look every second that is ten seconds late: the computer was asleep.
+                if (Environment.TickCount64 - last >= 10_000) _questions.ConnectionChanged();
+                last = Environment.TickCount64;
                 try
                 {
                     await LookAtThePage(TimeSpan.FromMilliseconds(Environment.TickCount64), ct);
@@ -140,36 +171,6 @@ public sealed class RuleSyncService : BackgroundService
             _log.LogError(ex, "Blocklist sync failed");
         }
 
-        var deviceId = _config.DeviceId;
-        if (string.IsNullOrEmpty(deviceId))
-        {
-            _log.LogWarning("DeviceId not configured; skipping command poll");
-            return;
-        }
-
-        var commands = await _api.GetCommands(deviceId, ct);
-        OnPaused(commands.Paused, ct);
-        foreach (var command in commands.Value ?? [])
-        {
-            // An old lock or pause from before the end is thrown away. Bonus time isn't confirmed, so it stays waiting.
-            if (!PausedAnswer.MayRun(_store.ProtectionEnded, command.Type)) continue;
-            if (command.Type == "bonus_time" && !string.IsNullOrEmpty(command.Id))
-            {
-                var now = DateTime.Now;
-                _store.RecordBonusCommand(deviceId, command.Id, BonusMinutesFor(command.Payload, command.IssuedAt, now), now);
-            }
-            else
-            {
-                Dispatch(command.Type, command.Payload, command.IssuedAt);
-                Confirm(deviceId, command, ct);
-            }
-        }
-        foreach (var (commandId, applied) in _store.PendingBonusReceipts(deviceId))
-        {
-            if (!await _api.PostReceipt(deviceId, commandId, applied, ct)) break;
-            _store.CompleteBonusReceipt(deviceId, commandId, DateTime.Now);
-        }
-
         // Feature #20: VPN detection rides the same 60 s cadence.
         try
         {
@@ -178,6 +179,39 @@ public sealed class RuleSyncService : BackgroundService
         catch (Exception ex)
         {
             _log.LogError(ex, "VPN check failed");
+        }
+    }
+
+    /// <summary>One question for commands, and what it brought. The only reader of commands there is.</summary>
+    internal Task<TimeSpan> AskOnce(CancellationToken ct) => _questions.Once(ct);
+
+    private async Task RunCommands(CommandAnswer answer, CancellationToken ct)
+    {
+        var deviceId = _config.DeviceId!;
+        OnPaused(answer.Read.Paused, ct);
+        foreach (var command in answer.Read.Value ?? [])
+        {
+            // The rules can bring the end at any moment. A lock goes to the tray before it or not at all.
+            lock (_pausedGate)
+            {
+                // An old lock or pause from before the end is thrown away. Bonus time isn't confirmed, so it stays waiting.
+                if (!PausedAnswer.MayRun(_store.ProtectionEnded, command.Type)) continue;
+                if (command.Type == "bonus_time" && !string.IsNullOrEmpty(command.Id))
+                {
+                    var now = DateTime.Now;
+                    _store.RecordBonusCommand(deviceId, command.Id, BonusMinutesFor(command.Payload, command.IssuedAt, now), now);
+                }
+                else
+                {
+                    Dispatch(command.Type, command.Payload, command.IssuedAt);
+                    Confirm(deviceId, command, ct);
+                }
+            }
+        }
+        foreach (var (commandId, applied) in _store.PendingBonusReceipts(deviceId))
+        {
+            if (!await _api.PostReceipt(deviceId, commandId, applied, ct)) break;
+            _store.CompleteBonusReceipt(deviceId, commandId, DateTime.Now);
         }
     }
 
@@ -252,10 +286,16 @@ public sealed class RuleSyncService : BackgroundService
     /// <summary>Reads the rules and applies the answer; false when there were none.</summary>
     private async Task<bool> SyncRules(string childId, CancellationToken ct)
     {
+        var ended = _store.ProtectionEnded;
         var answer = await _api.GetRules(childId, ct);
         OnPaused(answer.Paused, ct);
         if (answer.Value is not { } rules) return false;
-        _store.Sync(rules);
+        lock (_pausedGate)
+        {
+            // The commands brought the end while these rules were on their way: they are from before it.
+            if (!ended && _store.ProtectionEnded) return false;
+            _store.Sync(rules);
+        }
         return true;
     }
 
@@ -266,11 +306,15 @@ public sealed class RuleSyncService : BackgroundService
     private void OnPaused(PausedAnswer? answer, CancellationToken ct)
     {
         if (answer is null) return;
-        if (answer.ProtectionEnded && !_store.ProtectionEnded)
+        // The rules and the commands are read side by side, and both can bring this.
+        lock (_pausedGate)
         {
-            _log.LogInformation("Protection has ended; letting go of this computer");
-            _store.EndProtection();
-            LetGo();
+            if (answer.ProtectionEnded && !_store.ProtectionEnded)
+            {
+                _log.LogInformation("Protection has ended; letting go of this computer");
+                _store.EndProtection();
+                LetGo();
+            }
         }
         foreach (var command in answer.ReleaseCommands)
         {

@@ -39,7 +39,7 @@ public sealed class PageInFrontTests : IDisposable
             if (looks == 5) tray.InFront = true;
             return Task.CompletedTask;
         };
-        await sync.Tick(CancellationToken.None);
+        await sync.Round();
         await sync.Confirming.WaitAsync(Limit);
         Assert.Equal(6, looks); // four without the page, one with it, and one that finds nothing left
         Assert.Equal(["/v1/devices/device-1/commands/one/ack"], server.Receipts);
@@ -53,7 +53,7 @@ public sealed class PageInFrontTests : IDisposable
         var sync = Sync(server, new Tray());
         // A real wait: the Lock looks for its page until the Unlock behind it is read.
         sync.ConfirmDelay = (_, stop) => Task.Delay(1, stop);
-        await sync.Tick(CancellationToken.None);
+        await sync.Round();
         await sync.Confirming.WaitAsync(Limit);
         Assert.Equal(["/v1/devices/device-1/commands/two/ack"], server.Receipts);
     }
@@ -70,7 +70,7 @@ public sealed class PageInFrontTests : IDisposable
             if (wait > TimeSpan.FromSeconds(1)) waits.Add(wait.TotalSeconds);
             return Task.CompletedTask;
         };
-        await sync.Tick(CancellationToken.None);
+        await sync.Round();
         await sync.Confirming.WaitAsync(Limit);
         Assert.Equal([10, 20, 40, 80, 160, 320, 600, 600, 600], waits);
         Assert.Equal(10, server.Receipts.Count);
@@ -83,7 +83,7 @@ public sealed class PageInFrontTests : IDisposable
         var server = new Server { Status = 428, Commands = """{"releaseCommands":[{"id":"two","type":"unlock"}]}""" };
         var sync = Sync(server, new Tray());
         sync.ConfirmDelay = (_, _) => Task.CompletedTask;
-        await sync.Tick(CancellationToken.None);
+        await sync.Round();
         await sync.Confirming.WaitAsync(Limit);
         Assert.Equal(["/v1/devices/device-1/commands/two/ack"], server.Receipts);
     }
@@ -96,7 +96,7 @@ public sealed class PageInFrontTests : IDisposable
         var tray = new Tray { InFront = true };
         var sync = Sync(server, tray);
         sync.ConfirmDelay = (_, _) => Task.CompletedTask;
-        await sync.Tick(CancellationToken.None);
+        await sync.Round();
         await sync.Confirming.WaitAsync(Limit);
         var second = 0;
         async Task Seconds(int count, bool inFront)
