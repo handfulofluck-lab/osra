@@ -15,7 +15,7 @@ import '../../providers/extra_time_hold.dart';
 import '../../providers/family_provider.dart';
 import '../children/child_platform.dart' show noDeviceSendsMinutes;
 import '../dashboard/home_p07_screen.dart'
-    show HomeTimeSummary, computeHomeTimeSummary, selectPrimaryHomeDevice;
+    show HomeTimeSummary, computeHomeTimeSummary, deviceRunsControl, selectPrimaryHomeDevice;
 import '../../providers/world_class_provider.dart';
 import '../../theme/app_tokens.dart';
 import '../../widgets/layout_helpers.dart';
@@ -286,7 +286,18 @@ class _ScreenTimeScreenState extends ConsumerState<ScreenTimeScreen> {
               onRetry: () => ref.invalidate(familyProvider),
             );
           }
-          final hasIphone = overview.devicesFor(_childId).any((d) => d.platform == 'ios');
+          final iosDevices = [
+            for (final d in overview.devicesFor(_childId))
+              if (d.platform.toLowerCase() == 'ios') d,
+          ];
+          final hasIphone = iosDevices.isNotEmpty;
+          final anyIphoneLimitsReady =
+              iosDevices.any((d) => deviceRunsControl(d, 'screen_time'));
+          final anyIphonePermissionMissing = iosDevices.any(
+            (d) => d.setup?.feature('screen_time') == 'unavailable',
+          );
+          final dropAndroidOnlyClaim = anyIphoneLimitsReady || anyIphonePermissionMissing;
+          final showIphonePermissionHint = anyIphonePermissionMissing;
           return ListView(
             padding: const EdgeInsets.all(AppSpace.lg),
             children: [
@@ -310,7 +321,14 @@ class _ScreenTimeScreenState extends ConsumerState<ScreenTimeScreen> {
                   key: const ValueKey('screenTimeIphoneNote'),
                   child: ListTile(
                     leading: const Icon(Icons.info_outline),
-                    title: Text(l10n.stIphoneNotYet),
+                    title: Text(
+                      dropAndroidOnlyClaim
+                          ? l10n.iphoneHowItWorksStep3(firstStrongIsolate(child.displayName))
+                          : l10n.stIphoneNotYet,
+                    ),
+                    subtitle: showIphonePermissionHint
+                        ? Text(l10n.commandRefusedLockScreenIos)
+                        : null,
                   ),
                 ),
                 const SizedBox(height: AppSpace.sm),
