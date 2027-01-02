@@ -63,6 +63,11 @@ export const RESTORE_INVENTORY: Record<string, Answer> = {
     recorded: { consent_withdrawn: "revokedAt", consent_narrowed: "thirdPartySharing expiresAt" },
     fact: "id childId parentId method jurisdiction grantedAt ageGroup textVersion textLocale textHash",
   },
+  UsChildConsent: {
+    recorded: { us_consent_withdrawn: "id withdrawnAt" },
+    notCovered: { "an agreement given after the backup, so the parent reads the notice again": "agreedAt confirmedAt" },
+    fact: "childId parentId noticeVersion noticeHash openedAt noticeEmailedAt noticeMessageId chargeId consentRecordId",
+  },
   ParentConsentEvent: {
     recorded: { parent_consent_withdrawn: "purpose action" },
     fact: "id parentId textVersion documentVersion locale textHash surface clientVersion eventType documentHashes exactWording authEvent authorityConfirmed region createdAt",
@@ -156,6 +161,10 @@ export const RESTORE_INVENTORY: Record<string, Answer> = {
   },
   PauseWarning: { fact: "familyId parentId sentAt" },
   PauseControl: { safe: { "the job stops again at a mass pause": "stoppedAt releasedAt" }, fact: "id leaseUntil" },
+  FamilyCharge: {
+    notCovered: { "a payment refunded after the backup counts until the store is asked again": "verdict" },
+    fact: "id familyId source storeRefHash periodRefHash productId amount currency chargedAt orderRefEnc emailedAt messageId tries nextTryAt createdAt",
+  },
   RefundedPurchase: { safe: { [STORE]: "decidedAt reversed" }, fact: "source storeRefHash createdAt" },
   ReplacedPurchase: { fact: "source storeRefHash familyId createdAt" },
   ActivityEvent: { safe: { [BY_AGE]: "type payload" }, fact: "id childId deviceId ts usageLocalDay" },

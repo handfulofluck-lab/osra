@@ -101,6 +101,10 @@ const STEPS: Record<string, Step> = {
     await prisma.consentRecord.updateMany({ where: { childId: subjectId, revokedAt: null }, data: { revokedAt: new Date(at) } });
     await expireEndedCommands(subjectId);
   },
+  // #1477: exactly the agreement that was withdrawn, also one that no payment had completed. One given later is another row.
+  us_consent_withdrawn: (act) => prisma.usChildConsent.updateMany({
+    where: { id: text(act, "id"), childId: act.subjectId, withdrawnAt: null }, data: { withdrawnAt: new Date(act.at) },
+  }),
   // Only the wait: the child isn't deleted for a consent that came after the backup. The consent itself is lost.
   consent_wait_ended: ({ subjectId }) => prisma.child.updateMany({ where: { id: subjectId }, data: { consentDueAt: null } }),
   // Narrows what is still valid and never gives anything: a consent that was new since the backup is lost.
