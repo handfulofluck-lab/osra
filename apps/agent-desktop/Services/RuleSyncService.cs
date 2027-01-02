@@ -147,12 +147,15 @@ public sealed class RuleSyncService : BackgroundService
             return;
         }
 
+        // osra#2248: the server hears of the PIN before it answers with a Lock that may be older.
+        if (_tray?.Openings is { } openings) await openings.Send((report, waitedMs) => _api.PostPinReport(deviceId, report, waitedMs, ct), ct);
         var commands = await _api.GetCommands(deviceId, ct);
         OnPaused(commands.Paused, ct);
         foreach (var command in commands.Value ?? [])
         {
             // An old lock or pause from before the end is thrown away. Bonus time isn't confirmed, so it stays waiting.
             if (!PausedAnswer.MayRun(_store.ProtectionEnded, command.Type)) continue;
+            if (_tray?.Openings?.Holds(command.Type) == true) continue;
             if (command.Type == "bonus_time" && !string.IsNullOrEmpty(command.Id))
             {
                 var now = DateTime.Now;

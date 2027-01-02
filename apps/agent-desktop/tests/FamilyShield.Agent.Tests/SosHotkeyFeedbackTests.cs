@@ -148,7 +148,8 @@ public sealed class SosHotkeyFeedbackTests
             {
                 seen = System.Windows.Forms.Application.OpenForms.Cast<System.Windows.Forms.Form>()
                     .Where(form => !old.Contains(form) && form.Visible && form.Text == AgentStrings.SosToastTitle())
-                    .Select(form => form.Controls.OfType<System.Windows.Forms.Label>().Single().Text).FirstOrDefault();
+                    .Select(form => form.Controls.OfType<System.Windows.Forms.Label>().Single().Text)
+                    .FirstOrDefault(words => words.Length > 0); // the window is there a moment before its words
             }
             catch (InvalidOperationException)
             {

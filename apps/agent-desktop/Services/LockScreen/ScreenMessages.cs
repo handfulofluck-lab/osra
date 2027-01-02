@@ -26,6 +26,12 @@ internal enum ScreenMessageKind
     /// <summary>Down. The service's answer to it.</summary>
     pin_result,
 
+    /// <summary>Up. How long the computer stays open, after the right PIN (osra#2248).</summary>
+    open,
+
+    /// <summary>Down. Whether it is open now.</summary>
+    open_result,
+
     /// <summary>Up. Somebody pressed the keys for SOS.</summary>
     sos,
 
@@ -58,6 +64,7 @@ internal sealed record ScreenMessage([property: JsonIgnore(Condition = JsonIgnor
     public string? Text { get; init; }
     public PinAnswer? Answer { get; init; }
     public int Minutes { get; init; }
+    public PinOpenChoice? Choice { get; init; }
     public bool InFront { get; init; }
     public bool WindowsOwn { get; init; }
     public bool Disturbed { get; init; }
@@ -90,6 +97,7 @@ internal static class ScreenChannel
             new JsonStringEnumConverter<ScreenMessageKind>(allowIntegerValues: false),
             new JsonStringEnumConverter<PinAnswer>(allowIntegerValues: false),
             new JsonStringEnumConverter<Aid>(allowIntegerValues: false),
+            new JsonStringEnumConverter<PinOpenChoice>(allowIntegerValues: false),
             new JsonStringEnumConverter<PageReason>(allowIntegerValues: false),
         },
     };
@@ -139,6 +147,8 @@ internal static class ScreenChannel
             ScreenMessageKind.show => message.Reason is not null,
             ScreenMessageKind.pin => IsId(message.Id) && ParentPinPolicy.IsWellFormed(message.Text ?? ""),
             ScreenMessageKind.pin_result => IsId(message.Id) && message.Answer is not null,
+            ScreenMessageKind.open => IsId(message.Id) && message.Choice is not null,
+            ScreenMessageKind.open_result => IsId(message.Id),
             ScreenMessageKind.aid => message.Aid is not null,
             ScreenMessageKind.trouble => message.Text is not null,
             _ => true,

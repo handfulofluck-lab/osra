@@ -223,7 +223,7 @@ internal sealed class LockScreenHelper : IDisposable
             while (ScreenChannel.Read(_fromService) is { } message)
             {
                 if (message.Kind == ScreenMessageKind.show) _words = message;
-                if (message.Kind is ScreenMessageKind.show or ScreenMessageKind.pin_result or ScreenMessageKind.sos_result)
+                if (message.Kind is ScreenMessageKind.show or ScreenMessageKind.pin_result or ScreenMessageKind.open_result or ScreenMessageKind.sos_result)
                     Tell(_page, message);
             }
         }
@@ -285,7 +285,7 @@ internal sealed class LockScreenHelper : IDisposable
                         page.Heard = true;
                         page.Ready = true;
                         break;
-                    case ScreenMessageKind.pin or ScreenMessageKind.sos:
+                    case ScreenMessageKind.pin or ScreenMessageKind.open or ScreenMessageKind.sos:
                         Tell(_toService, message);
                         break;
                     case ScreenMessageKind.aid:

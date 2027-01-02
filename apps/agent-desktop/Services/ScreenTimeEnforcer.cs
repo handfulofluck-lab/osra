@@ -28,7 +28,7 @@ public sealed class ScreenTimeEnforcer : BackgroundService
     {
         _log = log;
         _service = service;
-        ShowOverlay = (title, message) => LockOverlay.Show(LockReason.ScreenTime, title, message, service.CheckPinAsync);
+        ShowOverlay = (title, message) => LockOverlay.Show(LockReason.ScreenTime, title, message, service.CheckPinAsync, service.OpenAsync);
     }
 
     /// <summary>Asks what is due every 60 s until the worker stops; failures are logged, never thrown.</summary>

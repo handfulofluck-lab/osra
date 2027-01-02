@@ -84,6 +84,21 @@
   <data name="ServiceNotAnswering" xml:space="preserve">
     <value>تطبيق أسرة للأطفال لا يستجيب. انتظر دقيقة، ثم حاول مرة أخرى. إذا لم ينفع ذلك، فأعد تشغيل الكمبيوتر.</value>
   </data>
+  <data name="PinOpenTitle" xml:space="preserve">
+    <value>كم من الوقت يبقى هذا الكمبيوتر مفتوحًا؟</value>
+  </data>
+  <data name="PinOpenNote" xml:space="preserve">
+    <value>عند انتهاء الوقت، يُقفل الكمبيوتر من جديد تلقائيًا.</value>
+  </data>
+  <data name="PinOpen15Minutes" xml:space="preserve">
+    <value>15 دقيقة</value>
+  </data>
+  <data name="PinOpen1Hour" xml:space="preserve">
+    <value>ساعة واحدة</value>
+  </data>
+  <data name="PinOpenUntilLocked" xml:space="preserve">
+    <value>حتى يقفله أحد الوالدين من جديد</value>
+  </data>
   <data name="PinTypeAgain" xml:space="preserve">
     <value>قاطع برنامج آخر الكتابة. انتظر لحظة، ثم أدخل رمز PIN مرة أخرى.</value>
   </data>

@@ -84,6 +84,21 @@
   <data name="ServiceNotAnswering" xml:space="preserve">
     <value>OSRA Kids جواب نہیں دے رہی۔ ایک منٹ انتظار کریں، پھر دوبارہ کوشش کریں۔ اگر اس سے مدد نہ ملے تو کمپیوٹر دوبارہ شروع کریں۔</value>
   </data>
+  <data name="PinOpenTitle" xml:space="preserve">
+    <value>یہ کمپیوٹر کتنی دیر کھلا رہے؟</value>
+  </data>
+  <data name="PinOpenNote" xml:space="preserve">
+    <value>وقت پورا ہونے پر یہ خود دوبارہ لاک ہو جائے گا۔</value>
+  </data>
+  <data name="PinOpen15Minutes" xml:space="preserve">
+    <value>15 منٹ</value>
+  </data>
+  <data name="PinOpen1Hour" xml:space="preserve">
+    <value>1 گھنٹہ</value>
+  </data>
+  <data name="PinOpenUntilLocked" xml:space="preserve">
+    <value>جب تک والدین دوبارہ لاک نہ کریں</value>
+  </data>
   <data name="PinTypeAgain" xml:space="preserve">
     <value>ایک اور پروگرام بیچ میں آ گیا۔ ذرا انتظار کریں، پھر PIN دوبارہ درج کریں۔</value>
   </data>

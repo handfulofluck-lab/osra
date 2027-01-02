@@ -140,6 +140,25 @@ public class ApiClient
     internal Task<bool> PostHolds(string deviceId, string commandId, bool holds, CancellationToken ct) =>
         PostReceipt(deviceId, commandId, holds ? "ok" : "lost", ct);
 
+    /// <summary>osra#2248: the parent PIN opened this computer, or that time is over. Null when nobody answered.</summary>
+    internal async Task<System.Net.HttpStatusCode?> PostPinReport(string deviceId, PinOpenReport report, long? waitedMs, CancellationToken ct)
+    {
+        var body = new Dictionary<string, object> { ["id"] = report.Id };
+        if (waitedMs is { } waited) body["waitedMs"] = waited;
+        if (report.OpenMinutes is { } minutes) body["openMinutes"] = minutes;
+        if (report.Locked is { } locked) body["locked"] = locked;
+        try
+        {
+            using var response = await _http.PostAsJsonAsync(
+                $"/v1/devices/{Uri.EscapeDataString(deviceId)}/{(report.IsOpening ? "pin-unlock" : "pin-relock")}", body, JsonOptions, ct);
+            return response.StatusCode;
+        }
+        catch (Exception) when (!ct.IsCancellationRequested)
+        {
+            return null;
+        }
+    }
+
     private async Task<bool> PostReceipt(string deviceId, string commandId, string status, CancellationToken ct)
     {
         try

@@ -14,6 +14,9 @@ public interface ITrayCommandSink
 
     /// <summary>Somebody's page is in front, but another program keeps taking it away.</summary>
     bool LockPageDisturbed => false;
+
+    /// <summary>What the parent PIN has opened, with the reports that the server hasn't confirmed. Only the service has it.</summary>
+    PinOpenings? Openings => null;
 }
 
 public static class TrayCommandRouter
@@ -64,7 +67,7 @@ public sealed class TrayUserActions
     public TrayUserActions(ServiceLink service, ILogger<TrayUserActions> log)
     {
         _service = service;
-        ShowOverlay = (title, message) => LockOverlay.Show(LockReason.Parent, title, message, service.CheckPinAsync);
+        ShowOverlay = (title, message) => LockOverlay.Show(LockReason.Parent, title, message, service.CheckPinAsync, service.OpenAsync);
         _log = log;
     }
 

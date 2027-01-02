@@ -96,6 +96,7 @@ public static class DesktopRuntime
     public static void AddPinTries(IServiceCollection services)
     {
         services.AddSingleton<PinTries>();
+        services.AddSingleton<PinOpenings>();
         services.AddHostedService(provider => new PinTriesService(provider.GetRequiredService<PinTries>(),
             provider.GetRequiredService<ApiClient>(), provider.GetRequiredService<AgentConfig>(),
             provider.GetRequiredService<ILogger<PinTriesService>>()));

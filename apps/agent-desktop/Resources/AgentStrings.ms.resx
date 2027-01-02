@@ -84,6 +84,21 @@
   <data name="ServiceNotAnswering" xml:space="preserve">
     <value>OSRA Kids tidak bertindak balas. Tunggu seminit, kemudian cuba lagi. Jika masih tidak berjaya, mulakan semula komputer.</value>
   </data>
+  <data name="PinOpenTitle" xml:space="preserve">
+    <value>Berapa lama komputer ini perlu kekal terbuka?</value>
+  </data>
+  <data name="PinOpenNote" xml:space="preserve">
+    <value>Apabila masa tamat, komputer ini berkunci semula secara automatik.</value>
+  </data>
+  <data name="PinOpen15Minutes" xml:space="preserve">
+    <value>15 minit</value>
+  </data>
+  <data name="PinOpen1Hour" xml:space="preserve">
+    <value>1 jam</value>
+  </data>
+  <data name="PinOpenUntilLocked" xml:space="preserve">
+    <value>Sehingga ibu bapa menguncinya semula</value>
+  </data>
   <data name="PinTypeAgain" xml:space="preserve">
     <value>Program lain telah mengganggu. Tunggu sebentar, kemudian taip PIN semula.</value>
   </data>

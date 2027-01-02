@@ -417,6 +417,8 @@ public sealed class ServicePairingTests : IDisposable
             Assert.Equal(PinAnswer.Wrong, await link.CheckPinAsync("4822"));
             Assert.Equal(PinAnswer.Right, await link.CheckPinAsync(Pin));
             Assert.Equal(PinAnswer.Right, await link.CheckPinAsync("٤٨٢١"));
+            Assert.True(await link.OpenAsync(PinOpenChoice.hour_1).WaitAsync(limit));
+            Assert.False(await link.OpenAsync(PinOpenChoice.hour_1).WaitAsync(limit)); // one right PIN, one choice
 
             await server.StopAsync(CancellationToken.None);
             server.Dispose();
