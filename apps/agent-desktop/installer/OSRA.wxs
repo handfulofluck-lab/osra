@@ -75,6 +75,12 @@
          alone. It does the deleting itself, so a removal that fails half-way puts the file back. -->
     <SetProperty Id="PairingFolder" Value="[INSTALLFOLDER]" Before="RemoveFiles" Sequence="execute"
                  Condition="REMOVE=&quot;ALL&quot; AND NOT UPGRADINGPRODUCTCODE" />
+    <!-- The same for what the service wrote down about the child, and for a Lock or a Pause: a removal takes it, an update keeps it, and
+         a removal that fails half-way puts it back. The first folder is the one of Windows' own SYSTEM account. -->
+    <SetProperty Id="ServiceDataFolder" Value="[System64Folder]config\systemprofile\AppData\Local\OSRA\" Before="RemoveFiles" Sequence="execute"
+                 Condition="REMOVE=&quot;ALL&quot; AND NOT UPGRADINGPRODUCTCODE" />
+    <SetProperty Id="SharedDataFolder" Value="[CommonAppDataFolder]OSRA\" Before="RemoveFiles" Sequence="execute"
+                 Condition="REMOVE=&quot;ALL&quot; AND NOT UPGRADINGPRODUCTCODE" />
     <!-- #624: what a removal must be able to do without our service, our folder and the internet. The steps lie in this file
          (installer/WayOut), and Windows keeps its own copy of it. The first asks whether the service can run, 60 seconds at
          most; the second takes our rules out of Windows' firewall, before anything else can fail, and copies the record of the
@@ -123,6 +129,20 @@
         </CreateFolder>
         <RemoveFile Id="PairingFile" Name="agent.config.json" Property="PairingFolder" On="uninstall" />
         <RemoveFile Id="PairingFileHalfWritten" Name="agent.config.json.tmp" Property="PairingFolder" On="uninstall" />
+        <RemoveFile Id="ChildsRecord" Name="agent.db" Property="ServiceDataFolder" On="uninstall" />
+        <RemoveFile Id="ChildsRecordJournal" Name="agent.db-journal" Property="ServiceDataFolder" On="uninstall" />
+        <RemoveFile Id="ChildsRecordWal" Name="agent.db-wal" Property="ServiceDataFolder" On="uninstall" />
+        <RemoveFile Id="ChildsRecordShm" Name="agent.db-shm" Property="ServiceDataFolder" On="uninstall" />
+        <RemoveFile Id="ServiceStatus" Name="status.json" Property="ServiceDataFolder" On="uninstall" />
+        <RemoveFile Id="ServiceStatusHalfWritten" Name="status.json.tmp" Property="ServiceDataFolder" On="uninstall" />
+        <RemoveFolder Id="RemoveServiceDataFolder" Property="ServiceDataFolder" On="uninstall" />
+        <RemoveFile Id="LocksFile" Name="restrictions.json" Property="SharedDataFolder" On="uninstall" />
+        <RemoveFile Id="LocksFileHalfWritten" Name="restrictions.json.tmp" Property="SharedDataFolder" On="uninstall" />
+        <RemoveFile Id="LockPageFile" Name="lock-page.json" Property="SharedDataFolder" On="uninstall" />
+        <RemoveFile Id="LockPageFileHalfWritten" Name="lock-page.json.tmp" Property="SharedDataFolder" On="uninstall" />
+        <RemoveFile Id="ChildAccountFile" Name="child-account.json" Property="SharedDataFolder" On="uninstall" />
+        <RemoveFile Id="ChildAccountFileHalfWritten" Name="child-account.json.tmp" Property="SharedDataFolder" On="uninstall" />
+        <RemoveFolder Id="RemoveSharedDataFolder" Property="SharedDataFolder" On="uninstall" />
       </Component>
 
       <Component Id="OsraServiceComponent">

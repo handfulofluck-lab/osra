@@ -110,6 +110,7 @@ namespace OSRA.WayOut
                     OurRecord.DropLast(machine);
                     OurRecord.DropCount(machine);
                     key.DeleteSubKey("Removal", false);
+                    key.DeleteSubKey("ThisStart", false); // the service makes a new one at its next start
                     using (var filter = key.OpenSubKey("WebFilter"))
                         if (filter != null)
                         {

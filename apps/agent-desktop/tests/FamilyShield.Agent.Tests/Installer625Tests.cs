@@ -1,3 +1,4 @@
+using FamilyShield.Agent.Services;
 using System.Text.RegularExpressions;
 using Xunit;
 
@@ -133,6 +134,26 @@ public sealed class Installer625Tests
         Assert.Contains("<Custom Action=\"SayWhatStays\" After=\"WebFilterCleanup\" " + removed, wxs);
         foreach (var step in new[] { "CheckService", "GiveInternetBack", "PutRecordBack", "SayWhatStays" })
             Assert.Contains($"<CustomAction Id=\"{step}\" BinaryRef=\"WayOut\" DllEntry=\"{step}\" Execute=\"deferred\" Impersonate=\"no\" Return=\"ignore\" />", wxs);
+    }
+
+    // That Windows really deletes them, keeps them in an update and puts them back is tried on a real installation. Mutants: give a file
+    // another name in the app; leave its half-written copy behind; take them in an update too.
+    [Fact]
+    public void ARemovalTakesEveryFileAboutTheChild()
+    {
+        var wxs = ReadWxs();
+        var lockPage = File.ReadAllText(Path.Combine(LocateDesktopRoot(), "src", "OSRA.Service", "LockScreen", "LockScreenHost.cs"));
+        Assert.Contains("InDataFolder(\"lock-page.json\")", lockPage);
+        foreach (var name in new[] { Path.GetFileName(LocalRuleStore.DefaultDbPath), "agent.db-journal", "agent.db-wal", "agent.db-shm", Path.GetFileName(AgentStatus.DefaultPath), Path.GetFileName(AgentStatus.DefaultPath) + ".tmp" })
+            Assert.Contains($"Name=\"{name}\" Property=\"ServiceDataFolder\" On=\"uninstall\" />", wxs);
+        foreach (var name in new[] { "restrictions.json", "lock-page.json", "child-account.json" })
+            foreach (var file in new[] { name, name + ".tmp" })
+                Assert.Contains($"Name=\"{file}\" Property=\"SharedDataFolder\" On=\"uninstall\" />", wxs);
+        foreach (var folder in new[] { "ServiceDataFolder", "SharedDataFolder" })
+        {
+            var set = wxs[wxs.IndexOf($"<SetProperty Id=\"{folder}\"", StringComparison.Ordinal)..];
+            Assert.Contains("Condition=\"REMOVE=&quot;ALL&quot; AND NOT UPGRADINGPRODUCTCODE\"", set[..set.IndexOf("/>", StringComparison.Ordinal)]);
+        }
     }
 
     // #624. Whether the tray ends and comes back is tried on a real installation. Mutants: close it only for the person who
