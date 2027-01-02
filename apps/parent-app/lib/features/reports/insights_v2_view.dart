@@ -123,6 +123,9 @@ class InsightsV2View extends StatefulWidget {
   /// #442: no device sends minutes, so a zero is not a measurement and isn't shown.
   final bool noMinutesSent;
 
+  /// #628: a zero may only mean that nobody counted, so the page says that the time isn't available.
+  final bool zeroUnproven;
+
   const InsightsV2View({
     super.key,
     required this.insights,
@@ -138,6 +141,7 @@ class InsightsV2View extends StatefulWidget {
     this.usagePlaceholder,
     this.appInfoOffNotice,
     this.noMinutesSent = false,
+    this.zeroUnproven = false,
   });
 
   @override
@@ -186,7 +190,7 @@ class _InsightsV2ViewState extends State<InsightsV2View> {
     final l10n = context.l10n;
     final insights = widget.insights;
     final isIos = isCupertinoInsights(context);
-    final noMinutesSent = widget.noMinutesSent;
+    final noMinutesSent = widget.noMinutesSent || widget.zeroUnproven;
 
     final filteredApps = _selectedCategory == null
         ? insights.apps
@@ -336,6 +340,7 @@ class _InsightsV2ViewState extends State<InsightsV2View> {
           _InsightsTodayCard(
             daily: insights.dailyRing,
             hideRecorded: noMinutesSent && insights.dailyRing.usedMinutes == 0,
+            unavailableText: widget.zeroUnproven ? l10n.homeRecordedUnavailable : null,
             appRings: insights.appRings,
             isIos: isIos,
           ),
@@ -351,10 +356,15 @@ class _InsightsV2ViewState extends State<InsightsV2View> {
             padding: const EdgeInsets.symmetric(vertical: AppSpace.sm),
             child: widget.usagePlaceholder!,
           )
-        else if (insights.isEmpty && !noMinutesSent)
+        else if (insights.isEmpty && (!noMinutesSent || widget.zeroUnproven))
           Padding(
             padding: const EdgeInsets.symmetric(vertical: AppSpace.xl),
-            child: Center(child: Text(l10n.noActivityDays(widget.days))),
+            child: Center(
+              child: Text(
+                widget.zeroUnproven ? l10n.homeRecordedUnavailable : l10n.noActivityDays(widget.days),
+                textAlign: TextAlign.center,
+              ),
+            ),
           )
         else if (!(noMinutesSent && insights.totalAppMinutes == 0))
           _InsightsSurfaceCard(
@@ -724,12 +734,16 @@ class _InsightsTodayCard extends StatelessWidget {
 
   /// #442: no device sent minutes today, so there is no recorded time to show.
   final bool hideRecorded;
+
+  /// Stands in place of the hidden time when no notice above says why.
+  final String? unavailableText;
   final List<InsightsAppLimitRing> appRings;
   final bool isIos;
 
   const _InsightsTodayCard({
     required this.daily,
     required this.hideRecorded,
+    this.unavailableText,
     required this.appRings,
     required this.isIos,
   });
@@ -763,6 +777,13 @@ class _InsightsTodayCard extends StatelessWidget {
               ),
               key: const ValueKey('insightsRingRecordedOnly'),
               style: text.headlineSmall?.copyWith(fontWeight: FontWeight.w600),
+            ),
+            const SizedBox(height: AppSpace.xxs),
+          ] else if (unavailableText != null) ...[
+            Text(
+              unavailableText!,
+              key: const ValueKey('insightsRingUnavailable'),
+              style: text.bodyLarge,
             ),
             const SizedBox(height: AppSpace.xxs),
           ],

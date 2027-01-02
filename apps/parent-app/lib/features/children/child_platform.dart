@@ -30,6 +30,16 @@ bool noDeviceSendsMinutes(Iterable<Device> devices) {
   return reporting.isNotEmpty && reporting.every((d) => d.appInfoOff);
 }
 
+/// #628: whether a zero for this child may only mean that nobody counted: a Mac says that its screen time doesn't
+/// fully work, and no other device counts for sure. A Windows PC never says whether its count works, so it can't
+/// prove a zero. Minutes that did arrive are true all the same.
+bool zeroMinutesUnproven(Iterable<Device> devices) {
+  bool isUnsureMac(Device d) =>
+      d.platform.toLowerCase() == 'macos' && !d.appInfoOff && d.setup?.feature('screen_time') != 'ready';
+  final reporting = devices.where((d) => !const {'ios', 'windows'}.contains(d.platform.toLowerCase()));
+  return reporting.any(isUnsureMac) && reporting.every((d) => d.appInfoOff || isUnsureMac(d));
+}
+
 /// #442: whether none of this child's devices can report phone calls or texts, because the Android phones all
 /// have OSRA Kids from Google Play, which has no permission for either. An Android phone with OSRA Kids Full, or
 /// one that never named its edition, may report them. Without a store phone this is `false`: an iPhone has its

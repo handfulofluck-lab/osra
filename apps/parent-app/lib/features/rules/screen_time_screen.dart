@@ -13,7 +13,7 @@ import '../../providers/clock_provider.dart';
 import '../../providers/controls_provider.dart';
 import '../../providers/extra_time_hold.dart';
 import '../../providers/family_provider.dart';
-import '../children/child_platform.dart' show noDeviceSendsMinutes;
+import '../children/child_platform.dart' show noDeviceSendsMinutes, zeroMinutesUnproven;
 import '../dashboard/home_p07_screen.dart'
     show HomeTimeSummary, computeHomeTimeSummary, selectPrimaryHomeDevice;
 import '../../providers/world_class_provider.dart';
@@ -364,7 +364,8 @@ class _ScreenTimeScreenState extends ConsumerState<ScreenTimeScreen> {
       now: ref.watch(clockProvider)(),
       utcOffsetMinutes: overview?.family.utcOffsetMinutes,
       primaryDeviceHistory: historyAsync?.valueOrNull ?? const <DeviceCommand>[],
-      amountValid: child.screenTimeTodayMinutesValid,
+      amountValid: child.screenTimeTodayMinutesValid &&
+          (child.screenTimeTodayMinutes > 0 || !zeroMinutesUnproven(stDevices)),
       rulesKnown: rulesAsync.hasValue && !rulesAsync.hasError,
       bonusHistoryKnown:
           historyAsync == null || (historyAsync.hasValue && !historyAsync.hasError),
