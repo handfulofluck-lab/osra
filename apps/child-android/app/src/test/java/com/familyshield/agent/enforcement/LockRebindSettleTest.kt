@@ -13,7 +13,8 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.cancel
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import org.junit.After
@@ -183,7 +184,7 @@ class LockRebindSettleTest {
         try {
             block(bg)
         } finally {
-            bg.cancel()
+            bg.coroutineContext.job.cancelAndJoin()
         }
     }
 
@@ -552,11 +553,13 @@ class LockRebindSettleTest {
         awaitUntil { p.shown.get() == 1 }
         assertEquals("shown on the answer, not after the bound", 1, p.shown.get())
         assertFalse("the settle ended the gate", LockRebindSettleGate.isSettling())
+        awaitUntil { p.logs.contains("gate ended") }
         // The process start settles once for the process: a later one raises as today, no second wait.
         assertEquals(SettleAction.NORMAL, p.trigger(SettleTrigger.PROCESS_START))
 
         // Ahmed 8246208754 point 1: ten minutes later the service is away and back (the process lived on), with an
         // Unlock waiting in the answer. A service start asks again, waits again, and no Lock is started.
+        synchronized(p.logs) { p.logs.clear() }
         p.shown.set(0)
         p.lifted.set(0)
         p.page = null
@@ -567,7 +570,8 @@ class LockRebindSettleTest {
         assertTrue("the gate holds the parent's Lock during the second", LockRebindSettleGate.isSettling())
         p.lock = null
         answer.complete(Unit)
-        awaitUntil { !LockRebindSettleGate.isSettling() }
+        awaitUntil { p.logs.contains("gate ended") }
+        assertFalse("the second settle ended the gate", LockRebindSettleGate.isSettling())
         assertEquals("no Lock start", 0, p.shown.get())
         assertEquals("the lift path looked once", 1, p.lifted.get())
         assertNull("and no page is up", p.page)
