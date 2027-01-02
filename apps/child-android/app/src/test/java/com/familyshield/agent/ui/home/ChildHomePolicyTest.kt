@@ -282,6 +282,66 @@ class ChildHomePolicyTest {
     }
 
     @Test
+    fun `a parent's name made of symbols is shortened too, at whole characters`() {
+        // Mutants: count only letters and digits as a name (Codex, osra#2595: six lines); cut inside an emoji;
+        // take a lone ellipsis for the name when it fits (Codex, osra#2606, width 8).
+        fun lines(text: String) = (text.length + 6) / 7
+        for (character in listOf("❤", "❤\uFE0F", "\uD83D\uDC69")) for (plain in listOf(character.repeat(24), character + " Abdulrahman Alexander Montgomery")) {
+            val name = AdultsNameFormatter.firstStrongIsolate(plain)
+            val shown = ChildHomePolicy.sosLabelInFewestLines("Send SOS to $name", name, ::lines)
+            assertEquals(shown, 3, lines(shown))
+            assertTrue(shown, shown.startsWith("Send SOS to \u2068$character") && shown.endsWith("…\u2069"))
+            if (plain.endsWith(character)) for (width in 1..24) {
+                val cut = ChildHomePolicy.sosLabelInFewestLines("Send SOS to $name", name) { (it.length + width - 1) / width }
+                    .removePrefix("Send SOS to \u2068").removeSuffix("\u2069").removeSuffix("…")
+                assertEquals("whole characters at width $width", 0, cut.length % character.length)
+                assertTrue("a name, not only an ellipsis, at width $width", cut.startsWith(character))
+            }
+        }
+    }
+
+    @Test
+    fun `a tile keeps an adult's name whole unless a word breaks or it has more than four lines`() {
+        // Mutants: ignore a break inside a word (lead, A33: "Montgomery-Fitzg / er"); shorten names that fit; no line limit.
+        fun wrap(width: Int): (String) -> List<Int> = { text ->
+            val ends = mutableListOf<Int>()
+            var start = 0
+            while (text.length - start > width) {
+                val space = text.lastIndexOfAny(charArrayOf(' ', '-'), start + width - 1)
+                start = if (space > start) space + 1 else start + width
+                ends += start
+            }
+            ends + text.length
+        }
+        fun shown(plain: String, width: Int): String {
+            val name = AdultsNameFormatter.firstStrongIsolate(plain)
+            return ChildHomePolicy.tileTitleThatFits("What $name can see", name, wrap(width))
+        }
+        fun whole(plain: String) = "What \u2068$plain\u2069 can see"
+        assertEquals("fits", whole("Mohammed and Fatima"), shown("Mohammed and Fatima", 16))
+        val long = "Abdulrahman Alexander Montgomeryfitzgerald"
+        val cut = shown(long, 18)
+        assertTrue(cut, cut.startsWith("What \u2068Abdulrahman Alexander Mont") && cut.endsWith("…\u2069 can see"))
+        val ends = wrap(18)(cut)
+        assertTrue(cut, ends.size <= 4 && ends.dropLast(1).none { cut[it - 1].isLetter() && cut[it].isLetter() })
+        // Arabic drawing, 31 Dec: "…" and "؟" stood alone on the last line.
+        val name = AdultsNameFormatter.firstStrongIsolate("Abdulrahman")
+        val question = ChildHomePolicy.tileTitleThatFits("What sees $name؟", name, wrap(12))
+        assertTrue(question, wrap(12)(question).dropLast(1).none { question.drop(it).trimStart('\u2069').first() in "…؟" })
+        assertTrue("too many lines", wrap(12)(shown("Ann Bea Cat Dora Eva Fay Gina Hope Ida Jane Kim", 12)).size <= 4)
+    }
+
+    @Test
+    fun `tab words shrink only as far as they must, never below normal size`() {
+        // Mutants: no lower limit, start above 1.3, shrink although everything fits, grow small text.
+        assertEquals(1.3f, ChildHomePolicy.tabLabelScale(2f) { true })
+        assertEquals(1.15f, ChildHomePolicy.tabLabelScale(1.15f) { true })
+        assertEquals(1.1f, ChildHomePolicy.tabLabelScale(2f) { it <= 1.101f }, 0.011f)
+        assertEquals("cut by an ellipsis then", 1f, ChildHomePolicy.tabLabelScale(2f) { false })
+        assertEquals("small text stays small", 0.85f, ChildHomePolicy.tabLabelScale(0.85f) { false })
+    }
+
+    @Test
     fun `C-01 screen uses calm SOS row, keeps legacy fallback, and has EN-AR parity`() {
         val root = findAppSrcRoot()
         val screen = File(root, "java/com/familyshield/agent/ui/home/ChildHomeScreen.kt").readText()

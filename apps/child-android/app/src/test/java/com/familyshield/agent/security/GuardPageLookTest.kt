@@ -170,6 +170,37 @@ class GuardPageLookTest {
     }
 
     @Test
+    fun `with the keyboard up the whole Continue button is in view, also with large text`() {
+        // Mutants: no scrolling; scrolling past the PIN box.
+        for (language in listOf("en", "ar", "fr")) {
+            RuntimeEnvironment.setFontScale(2f)
+            try {
+                open(language) { page ->
+                    val button = page.button(R.string.pin_gate_continue)
+                    val field = page.shown<EditText>().single()
+                    val column = button.parent as ViewGroup
+                    val scroll = column.parent as View
+                    val keyboard = scroll.height * 2 / 5
+                    val insets = WindowInsetsCompat.Builder()
+                        .setInsets(WindowInsetsCompat.Type.ime(), Insets.of(0, 0, 0, keyboard))
+                        .setVisible(WindowInsetsCompat.Type.ime(), true)
+                        .build()
+                    ViewCompat.dispatchApplyWindowInsets(column, insets)
+                    shadowOf(Looper.getMainLooper()).idle()
+                    println("KB $language h=${scroll.height} kb=$keyboard y=${scroll.scrollY} field=${field.top} btn=${button.bottom}")
+                    assertTrue("$language: the PIN box is in view", field.top >= scroll.scrollY)
+                    assertTrue("$language: Continue is whole", button.bottom - scroll.scrollY <= scroll.height - keyboard)
+                }
+            } finally {
+                RuntimeEnvironment.setFontScale(1f)
+            }
+        }
+        assertEquals("nothing to do", 0, GuardPageLook.scrollAboveKeyboard(0, fieldTop = 300, buttonBottom = 500, visibleHeight = 600))
+        assertEquals("the PIN box stays", 300, GuardPageLook.scrollAboveKeyboard(0, fieldTop = 300, buttonBottom = 900, visibleHeight = 400))
+        assertEquals("never back up", 250, GuardPageLook.scrollAboveKeyboard(250, fieldTop = 300, buttonBottom = 500, visibleHeight = 400))
+    }
+
+    @Test
     fun `screenshots of the page stay forbidden`() = open { page ->
         assertNotEquals(0, page.window.attributes.flags and WindowManager.LayoutParams.FLAG_SECURE)
     }
