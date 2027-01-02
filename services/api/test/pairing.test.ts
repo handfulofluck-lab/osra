@@ -511,6 +511,27 @@ describe("device pairing (spec §14.1)", () => {
     await app.close();
   });
 
+  // #2484. Mutants: drop the check from Allow (the plan may have ended since the code was made); ask it on Deny too.
+  it("Allow needs a plan while PAIRING_NEEDS_PLAN is on, the phone keeps waiting, and Deny always works", async () => {
+    vi.stubEnv("PAIRING_NEEDS_PLAN", "true");
+    try {
+      const app = await buildApp(deviceRoutes, "/v1/devices");
+      store.set("pair:343434", JSON.stringify({ childId: "child-1", familyId: "fam-1" }));
+      prismaMock.familyPurchase.findMany.mockResolvedValue([]);
+      const claim = (await app.inject({ method: "POST", url: "/v1/devices/pair/claim", payload: { code: "343434", platform: "android", model: "A", osVersion: "1" } })).json();
+      const decide = (action: string) => app.inject({ method: "POST", url: `/v1/devices/pair/claims/${claim.claimId}/${action}`, headers: authHeader(app) });
+      const allow = await decide("approve");
+      expect(allow.statusCode).toBe(402);
+      expect(allow.json()).toEqual({ error: "plan_required" });
+      const poll = await app.inject({ method: "POST", url: `/v1/devices/pair/claims/${claim.claimId}/poll`, payload: { pollSecret: claim.pollSecret } });
+      expect(poll.statusCode).toBe(202);
+      expect((await decide("deny")).statusCode).toBe(200);
+      await app.close();
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
   // Mutant: leave the code in place on Deny -> the second claim answers 409 (or 202), not 404.
   it("Deny: the poll answers 410, no device is created, and the code is burned", async () => {
     const app = await buildApp(deviceRoutes, "/v1/devices");

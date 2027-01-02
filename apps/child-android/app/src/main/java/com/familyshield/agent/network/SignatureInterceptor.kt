@@ -1,10 +1,13 @@
 package com.familyshield.agent.network
 
+import android.os.SystemClock
 import java.nio.charset.StandardCharsets
 import java.security.SecureRandom
 import javax.crypto.Mac
 import javax.crypto.spec.SecretKeySpec
+import kotlin.math.abs
 import okhttp3.Interceptor
+import okhttp3.Request
 import okhttp3.Response
 
 /**
@@ -23,8 +26,8 @@ import okhttp3.Response
  *  - `POST /v1/devices/:id/suggestive-site-visit` (#1817)
  *
  * The server rejects a request whose timestamp is more than 5 minutes off its clock, and a nonce it
- * has already seen for this device — so a captured request cannot be replayed. [secretProvider]
- * returns the device HMAC secret, or null to send unsigned (e.g. not yet provisioned).
+ * has already seen for this device — so a captured request cannot be replayed. The timestamp follows the server's time
+ * ([serverTimeOf]). [secretProvider] returns the device HMAC secret, or null to send unsigned (e.g. not yet provisioned).
  */
 class SignatureInterceptor(
     private val signUpdateChannelPolls: Boolean = false,
@@ -45,6 +48,10 @@ class SignatureInterceptor(
     // Overridable for tests only; the single-parameter constructor keeps the trailing-lambda call
     // sites (`SignatureInterceptor { settings.verifiedHmacSecretSync() }`) binding to `secretProvider`.
     internal var clock: () -> Long = { System.currentTimeMillis() / 1000 }
+    internal var elapsedMs: () -> Long = { SystemClock.elapsedRealtime() }
+
+    /** The server's time minus [elapsedMs], once the server has named it. Null: [clock] is used. */
+    @Volatile private var serverAhead: Long? = null
     internal var nonceProvider: () -> String = { newNonce() }
     private val missingLogLock = Any()
     private val lastMissingLogSecByRoute = HashMap<SignedRouteCode, Long>()
@@ -73,18 +80,41 @@ class SignatureInterceptor(
             val body = request.body ?: return chain.proceed(request)
             okio.Buffer().also(body::writeTo).readByteArray()
         }
-        val timestamp = clock().toString()
+        val first = serverAhead?.let { (it + elapsedMs()) / 1000 } ?: clock()
+        val response = chain.proceed(signed(request, signedRoute, segments, secret, signedContent, first))
+        val serverMs = serverTimeOf(response) ?: return response
+        if (abs(serverMs / 1000 - first) < REPEAT_FROM_SECONDS) return response
+        serverAhead = serverMs - elapsedMs()
+        response.close()
+        return chain.proceed(signed(request, signedRoute, segments, secret, signedContent, serverMs / 1000))
+    }
+
+    /** The server's time, when its answer names the timestamp as the reason, and only over HTTPS. */
+    private fun serverTimeOf(response: Response): Long? {
+        if (response.code != 401 || !response.request.url.isHttps) return null
+        val reason = runCatching { STALE.containsMatchIn(response.peekBody(MAX_REFUSAL_BYTES).string()) }.getOrDefault(false)
+        return if (reason) response.headers.getDate("Date")?.time else null
+    }
+
+    private fun signed(
+        request: Request,
+        signedRoute: SignedRouteCode,
+        segments: List<String>,
+        secret: String,
+        content: ByteArray,
+        unixSeconds: Long,
+    ): Request {
+        val timestamp = unixSeconds.toString()
         val nonce = nonceProvider()
-        val signature = hmacSha256Hex(secret, signingBytes(timestamp, nonce, signedContent))
         val signed = request.newBuilder()
-            .header(HEADER, signature)
+            .header(HEADER, hmacSha256Hex(secret, signingBytes(timestamp, nonce, content)))
             .header(HEADER_TIMESTAMP, timestamp)
             .header(HEADER_NONCE, nonce)
         if (signedRoute == SignedRouteCode.SUGGESTIVE_SITE_VISIT) {
             val path = segments.filter { it.isNotEmpty() }
             signed.header(HEADER_DEVICE_ID, path[path.lastIndex - 1])
         }
-        return chain.proceed(signed.build())
+        return signed.build()
     }
 
     private fun shouldEmitMissingLog(route: SignedRouteCode, nowSec: Long): Boolean = synchronized(missingLogLock) {
@@ -98,6 +128,13 @@ class SignatureInterceptor(
 
     companion object {
         const val MISSING_SECRET_LOG_INTERVAL_SECONDS: Long = 60L
+
+        /** A little under the server's five minutes: the answer itself took time. */
+        private const val REPEAT_FROM_SECONDS: Long = 240
+
+        /** `{"error":"invalid_signature","reason":"stale_timestamp"}`: the only 401 that is about the timestamp. */
+        private val STALE = Regex("\"reason\"\\s*:\\s*\"stale_timestamp\"")
+        private const val MAX_REFUSAL_BYTES: Long = 1_024
         const val HEADER: String = "X-FamilyShield-Signature"
         const val HEADER_TIMESTAMP: String = "X-FamilyShield-Timestamp"
         const val HEADER_NONCE: String = "X-FamilyShield-Nonce"

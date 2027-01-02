@@ -21,6 +21,7 @@ import com.familyshield.agent.network.dto.ActivityEventBatchDto
 import retrofit2.Response
 import retrofit2.http.Body
 import retrofit2.http.GET
+import retrofit2.http.Header
 import retrofit2.http.POST
 import retrofit2.http.Path
 import retrofit2.http.Query
@@ -34,15 +35,19 @@ interface ApiService {
 
     /** Creates an alert; HMAC-signed by SignatureInterceptor. */
     @POST("v1/alerts/internal")
-    suspend fun postInternalAlert(@Body alert: AlertDto)
+    suspend fun postInternalAlert(@Body alert: AlertDto, @Header(SERVICE_VERSION_HEADER) planVersion: Int? = null)
 
     /** Uploads a batch of location pings (device-authenticated). */
     @POST("v1/location/ping")
-    suspend fun postLocationPings(@Body batch: LocationPingBatchDto)
+    suspend fun postLocationPings(@Body batch: LocationPingBatchDto, @Header(SERVICE_VERSION_HEADER) planVersion: Int? = null)
 
     /** Uploads an aggregated usage delta for a device. */
     @POST("v1/devices/{id}/telemetry")
-    suspend fun postTelemetry(@Path("id") deviceId: String, @Body telemetry: TelemetryDto)
+    suspend fun postTelemetry(
+        @Path("id") deviceId: String,
+        @Body telemetry: TelemetryDto,
+        @Header(SERVICE_VERSION_HEADER) planVersion: Int? = null,
+    )
 
     @POST("v1/devices/{id}/suggestive-site-visit")
     suspend fun postSuggestiveSiteVisit(@Path("id") deviceId: String, @Body visit: SuggestiveSiteVisitDto)
@@ -131,23 +136,42 @@ interface ApiService {
 
     /** #490: scans a whole flush in one request; each item is answered on its own, in order. */
     @POST("v1/social/scan")
-    suspend fun postSocialScanBatch(@Body batch: SocialScanBatchDto): SocialScanBatchResultDto
+    suspend fun postSocialScanBatch(
+        @Body batch: SocialScanBatchDto,
+        @Header(SERVICE_VERSION_HEADER) planVersion: Int? = null,
+    ): SocialScanBatchResultDto
 
     /** #1305 item 7 (ADR-0051): uploads receipt-authorized 3-before / 3-after context (HMAC-signed). */
     @POST("v1/social/context")
-    suspend fun postSocialContext(@Body body: SocialContextUploadDto): SocialContextUploadResultDto
+    suspend fun postSocialContext(
+        @Body body: SocialContextUploadDto,
+        @Header(SERVICE_VERSION_HEADER) planVersion: Int? = null,
+    ): SocialContextUploadResultDto
 
     /** Uploads a batch of call/SMS (Feature #6) or app_usage live-activity (Feature #29) events (device JWT). */
     @POST("v1/devices/{id}/activity")
-    suspend fun postActivityEvents(@Path("id") deviceId: String, @Body batch: ActivityEventBatchDto)
+    suspend fun postActivityEvents(
+        @Path("id") deviceId: String,
+        @Body batch: ActivityEventBatchDto,
+        @Header(SERVICE_VERSION_HEADER) planVersion: Int? = null,
+    )
 
     /**
      * #1305 item 4: one search the child made (YouTube app field or a YouTube results address). HMAC-signed by
      * SignatureInterceptor; the server scores it, stores it as `search:<engine>` and alerts on a concerning one.
      */
     @POST("v1/content/search-event")
-    suspend fun postSearchEvent(@Body event: SearchEventDto): retrofit2.Response<okhttp3.ResponseBody>
+    suspend fun postSearchEvent(
+        @Body event: SearchEventDto,
+        @Header(SERVICE_VERSION_HEADER) planVersion: Int? = null,
+    ): retrofit2.Response<okhttp3.ResponseBody>
 }
+
+/**
+ * ADR-0099: the highest plan number the phone had heard with "running" when it collected what the request carries, never the
+ * one it knows when it sends. The server then still takes it after a payment pause began. SOS, ringing and removal send none.
+ */
+const val SERVICE_VERSION_HEADER = "X-OSRA-Service-Version"
 
 /** `ack=1` on the command poll: this build acks every command it is given (issue #231). */
 private const val ACK_CAPABLE = 1

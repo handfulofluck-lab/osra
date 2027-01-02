@@ -4,14 +4,16 @@ import { notifyParentsOfAlert } from "../lib/push/notify.js";
 import {
   criticalRepeatEnabled,
   endUnreadCritical,
+  parentsWhoFetched,
   readUnreadCritical,
   takeDueRepeat,
   UNREAD_CRITICAL_DUE,
 } from "../lib/push/unread-critical.js";
 
 /**
- * #2088: a critical alert that no parent phone has fetched is pushed again, `CRITICAL_REPEAT_MINUTES` after the first
- * push. It stops when a parent phone reads the alerts, when a parent marks the alert as seen, or after the last repeat.
+ * #2088: a critical alert is pushed again, `CRITICAL_REPEAT_MINUTES` after the first push, to each parent whose phone has
+ * not fetched it. One parent's phone never ends the repeats of another's. They end for everybody when a parent marks the
+ * alert as seen, or after the last repeat.
  * Every repeat goes through `notifyParentsOfAlert`, so signed-out phones, muted categories and guardians without
  * `alerts` are left out exactly as the first time. Only Android phones get a repeat: they fetch by themselves after a
  * push, so a missing read means that something went wrong. An iPhone shows the push itself and fetches only when the
@@ -37,13 +39,15 @@ export async function runCriticalRepush(now: Date = new Date()): Promise<{ due: 
       }
       // Only now, after the database: a parent may have fetched the alert meanwhile, or a newer event replaced the plan.
       if (!(await takeDueRepeat(alertId, plan, nowMs))) continue;
-      await notifyParentsOfAlert(plan.familyId, alert, undefined, {
+      const { recipients } = await notifyParentsOfAlert(plan.familyId, alert, undefined, {
         ...(plan.bypassPrefs ? { bypassPrefs: true } : {}),
         ...(plan.excludeParentId ? { excludeParentId: plan.excludeParentId } : {}),
         ...(plan.onlyParentIds ? { onlyParentIds: plan.onlyParentIds } : {}),
+        // Read after the repeat was taken, so a fetch up to this moment counts. Unreadable: one push too many, never one less.
+        skipParentIds: await parentsWhoFetched(alertId, plan.version).catch(() => []),
         repeat: true,
       });
-      pushed.push(alertId);
+      if (recipients > 0) pushed.push(alertId);
     } catch (err) {
       console.error("[critical-repush] one alert failed", err instanceof Error ? err.name : "unknown");
     }

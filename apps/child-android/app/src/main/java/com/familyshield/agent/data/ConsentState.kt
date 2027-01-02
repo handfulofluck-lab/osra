@@ -177,6 +177,9 @@ class ConsentState @Inject constructor(
         if (next) {
             paused = true
             pauseEpoch += 1 // after the flag: a harvest seeing the new epoch also sees paused == true
+            // Protection may start again in a new period, and the command that says so does not name it.
+            settings.forgetConsentPeriod()
+            scope.launch { runCatching { settings.storeConsentPeriod() } }
             VpnState.clearFilterLoss(context)
         } else {
             resumedAtMs = System.currentTimeMillis()

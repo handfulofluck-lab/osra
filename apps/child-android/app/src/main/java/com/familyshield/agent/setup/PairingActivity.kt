@@ -3226,6 +3226,7 @@ class PairingActivity : ComponentActivity() {
         val seenBeforeSend = com.familyshield.agent.enforcement.RequestReplyPolicy.timeDecisionKeys(
             rules.cachedRules()?.recentRequestDecisions.orEmpty(),
         )
+        val period = settings.consentPeriodSync()
         lifecycleScope.launch {
             val succeeded = com.familyshield.agent.ui.home.ChildHomePolicy.submitTimeRequest(
                 minutes = minutes,
@@ -3247,6 +3248,7 @@ class PairingActivity : ComponentActivity() {
                                         "reason" to "daily_limit",
                                         "requestId" to requestId,
                                     ),
+                                    consentPeriod = period,
                                 ),
                             )
                             Unit

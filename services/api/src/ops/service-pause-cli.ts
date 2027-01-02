@@ -13,7 +13,7 @@
 import { prisma } from "../db.js";
 import { serializable } from "../lib/entitlement.js";
 import { announceService } from "../lib/pausedDevices.js";
-import { holdOf, resumeService } from "../lib/servicePause.js";
+import { endingOf, holdOf, resumeService } from "../lib/servicePause.js";
 
 /** Above every number a device can have heard before the restore: each pause and each end of one adds only 1. */
 const RESTORE_STEP = 1_000_000;
@@ -52,9 +52,10 @@ export async function servicePauseCommand(argv: string[], now = new Date()): Pro
   }
   if (action === "--resume" && familyId && /^[A-Za-z0-9_-]{1,64}$/.test(familyId) && rest.length === 0) {
     const resumed = await serializable(async (tx) => {
-      const hold = holdOf(await tx.familyPurchase.findMany({ where: { familyId } }), now);
+      const rows = await tx.familyPurchase.findMany({ where: { familyId } });
+      const hold = holdOf(rows, now) ?? endingOf(rows, now);
       // The same hold does not pause the family again. The next payment clears this.
-      return resumeService(tx, familyId, now, hold?.storeRefHash ?? null);
+      return resumeService(tx, familyId, now, hold?.row.storeRefHash ?? null);
     });
     if (resumed) await announceService(familyId);
     return { event: "service_pause.ended", familyId, reason: "team", resumed };

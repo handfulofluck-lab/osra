@@ -36,6 +36,23 @@ describe("GET /v1/consent-copy", () => {
     app = await buildApp(consentCopyRoutes, "/v1");
   });
 
+  // #2484. Mutants: always send the days; send them for the trial of the stores too.
+  it("names the free days only while a new family gets them from us", async () => {
+    const read = async () => (await app.inject({ method: "GET", url: "/v1/consent-copy?locale=en" })).json();
+    try {
+      const without = await read();
+      for (const mode of ["", "off", "store"]) {
+        vi.stubEnv("FREE_TRIAL", mode);
+        expect(await read()).toEqual(without);
+      }
+      expect(without).not.toHaveProperty("freeTrialDays");
+      vi.stubEnv("FREE_TRIAL", "own");
+      expect(await read()).toEqual({ ...without, freeTrialDays: 14 });
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
   it("serves box 1 in English with no session, at the version counsel issued", async () => {
     const res = await app.inject({ method: "GET", url: "/v1/consent-copy?locale=en" });
     expect(res.statusCode).toBe(200);

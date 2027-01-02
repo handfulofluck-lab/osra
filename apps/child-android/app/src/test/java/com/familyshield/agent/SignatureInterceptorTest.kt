@@ -1,15 +1,19 @@
 package com.familyshield.agent
 
 import com.familyshield.agent.network.SignatureInterceptor
+import java.util.Date
 import java.util.concurrent.TimeUnit
+import kotlin.math.abs
 import okhttp3.Call
 import okhttp3.Connection
+import okhttp3.Headers
 import okhttp3.Interceptor
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.Protocol
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 import okhttp3.Response
+import okhttp3.ResponseBody.Companion.toResponseBody
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
@@ -199,23 +203,107 @@ class SignatureInterceptorTest {
         assertEquals(emptyList<String>(), presentMissing)
     }
 
+    /** A server that checks the signature and its time as the real one does, and says what time it is. */
+    private class Server(var nowSec: Long, private val refuseWith: String? = null, private val withDate: Boolean = true) {
+        val asked = mutableListOf<Request>()
+        val bodies = mutableListOf<String>()
+
+        fun answer(request: Request): Response {
+            asked += request
+            val ts = request.header(SignatureInterceptor.HEADER_TIMESTAMP)!!
+            val body = okio.Buffer().also { request.body!!.writeTo(it) }.readByteArray()
+            bodies += String(body)
+            val right = SignatureInterceptor.hmacSha256Hex(
+                "device-secret-1",
+                SignatureInterceptor.signingBytes(ts, request.header(SignatureInterceptor.HEADER_NONCE)!!, body),
+            )
+            val body401 = when {
+                refuseWith != null -> refuseWith
+                abs(nowSec - ts.toLong()) > 300 -> STALE
+                right != request.header(SignatureInterceptor.HEADER) -> WRONG_SIGNATURE
+                else -> null
+            }
+            return Response.Builder().request(request).protocol(Protocol.HTTP_1_1).code(if (body401 == null) 201 else 401).message("")
+                .body((body401 ?: "{}").toResponseBody())
+                .apply { if (withDate) headers(Headers.Builder().set("Date", Date(nowSec * 1000)).build()) }.build()
+        }
+    }
+
+    private fun send(interceptor: SignatureInterceptor, server: Server, url: String = "https://api.osratech.com/v1/alerts/internal"): Int =
+        interceptor.intercept(chainOf(Request.Builder().url(url).post("{\"a\":1}".toRequestBody()).build(), server::answer)).code
+
+    // Mutant: sign the repeat with the phone's clock, or don't keep the server's time for the next request.
+    @Test
+    fun `the timestamp follows the server's time, and the next message needs no repeat`() {
+        for (off in listOf(-26 * 3600L, -301L, 301L, 26 * 3600L)) {
+            val server = Server(1_800_000_000)
+            var elapsed = 50_000L
+            val interceptor = SignatureInterceptor { "device-secret-1" }.apply {
+                clock = { server.nowSec + off }
+                elapsedMs = { elapsed }
+            }
+            assertEquals("$off", 201, send(interceptor, server))
+            assertEquals(2, server.asked.size)
+            assertEquals(2, server.asked.map { it.header(SignatureInterceptor.HEADER_NONCE) }.toSet().size)
+            assertEquals("the same message", 1, server.bodies.toSet().size)
+
+            server.nowSec += 7_200
+            elapsed += 7_200_000
+            assertEquals(201, send(interceptor, server))
+            assertEquals("$off", 3, server.asked.size)
+        }
+    }
+
+    // Mutant: repeat after every 401 (K31), or trust an answer without HTTPS. The clocks differ in every case but one.
+    @Test
+    fun `any other refusal is not repeated, and reaches the caller whole`() {
+        fun asked(server: Server, off: Long = 3_600, url: String = "https://api.osratech.com/v1/alerts/internal", says: String = STALE): Int {
+            val interceptor = SignatureInterceptor { "device-secret-1" }.apply { clock = { server.nowSec + off }; elapsedMs = { 0 } }
+            val answer = interceptor.intercept(chainOf(Request.Builder().url(url).post("{\"a\":1}".toRequestBody()).build(), server::answer))
+            assertEquals(401, answer.code)
+            assertEquals(says, answer.body!!.string())
+            return server.asked.size
+        }
+        val others = listOf(
+            WRONG_SIGNATURE,
+            """{"error":"invalid_signature","reason":"replay"}""",
+            """{"error":"invalid_signature"}""",
+            """{"error":"unauthorized"}""",
+            """{"error":"device_revoked"}""",
+            """{"error":"stale_timestamp"}""",
+            "",
+        )
+        for (says in others) assertEquals(says, 1, asked(Server(1_800_000_000, refuseWith = says), says = says))
+        assertEquals("the clocks agree", 1, asked(Server(1_800_000_000, refuseWith = STALE), off = 0))
+        assertEquals("no time in the answer", 1, asked(Server(1_800_000_000, withDate = false)))
+        assertEquals("no HTTPS", 1, asked(Server(1_800_000_000), url = "http://api.osratech.com/v1/alerts/internal"))
+        assertEquals("once, never in a circle", 2, asked(Server(1_800_000_000, refuseWith = STALE)))
+    }
+
     private fun runIntercept(interceptor: SignatureInterceptor, url: String, json: String?): Request {
         var seen: Request? = null
         val req = Request.Builder()
             .url(url)
             .apply { if (json != null) post(json.toRequestBody("application/json".toMediaType())) }
             .build()
-        interceptor.intercept(object : Interceptor.Chain {
-            override fun request(): Request = req
-            override fun proceed(request: Request): Response {
+        interceptor.intercept(
+            chainOf(req) { request ->
                 seen = request
-                return Response.Builder()
+                Response.Builder()
                     .request(request)
                     .protocol(Protocol.HTTP_1_1)
                     .code(200)
                     .message("OK")
                     .build()
-            }
+            },
+        )
+        return seen!!
+    }
+
+    private fun chainOf(req: Request, answer: (Request) -> Response): Interceptor.Chain =
+        object : Interceptor.Chain {
+            override fun request(): Request = req
+            override fun proceed(request: Request): Response = answer(request)
             override fun connection(): Connection? = null
             override fun call(): Call = throw UnsupportedOperationException()
             override fun connectTimeoutMillis(): Int = 1000
@@ -224,7 +312,11 @@ class SignatureInterceptorTest {
             override fun withReadTimeout(timeout: Int, unit: TimeUnit): Interceptor.Chain = this
             override fun writeTimeoutMillis(): Int = 1000
             override fun withWriteTimeout(timeout: Int, unit: TimeUnit): Interceptor.Chain = this
-        })
-        return seen!!
+        }
+
+    private companion object {
+        /** What `services/api/src/routes/alerts.ts` answers, see `lib/internalAuth.ts`. */
+        const val STALE = """{"error":"invalid_signature","reason":"stale_timestamp"}"""
+        const val WRONG_SIGNATURE = """{"error":"invalid_signature","reason":"invalid_signature"}"""
     }
 }

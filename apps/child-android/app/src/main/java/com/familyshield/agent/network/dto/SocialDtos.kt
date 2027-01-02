@@ -27,6 +27,9 @@ data class SocialScanDto(
     val secondCopy: Boolean? = null,
     /** #1708: "inbound" | "outbound" when direction is verified, or null when not confirmed. */
     val direction: String? = null,
+    val consentPeriod: String? = null,
+    /** #1603: the same on every try of this line. */
+    val eventId: String? = null,
     /** #1575: true when raw Full SMS address is alphanumeric or <= 6 digits, false for a private phone number, null when absent. */
     val senderIsService: Boolean? = null,
 )
@@ -55,6 +58,7 @@ data class SocialContextUploadDto(
     val receipt: String,
     val before: List<SocialContextLineDto>? = null,
     val after: List<SocialContextLineDto>? = null,
+    val consentPeriod: String? = null,
 )
 
 /** Response from POST /v1/social/context. */
@@ -80,6 +84,7 @@ data class ActivityEventDto(
      * already carries the event time (`CommsEventEntity.timestamp`); this is the field that sends it.
      */
     val ts: String? = null,
+    val consentPeriod: String? = null,
 )
 
 /** Batched activity upload for POST /v1/devices/<id>/activity. */
@@ -114,11 +119,16 @@ data class SmsActivityPayload(
 )
 
 /** #1305 item 4: one redacted search for POST /v1/content/search-event (`engine` is "youtube" or a web engine id such as "google", #1436). */
-data class SuggestiveSiteVisitDto(val domain: String)
+data class SuggestiveSiteVisitDto(val domain: String, val consentPeriod: String? = null)
 
 data class SearchEventDto(
     val childId: String,
     val deviceId: String,
     val engine: String,
     val query: String,
+    val consentPeriod: String? = null,
+    /** #1603: the same on every try. */
+    val eventId: String? = null,
+    /** How long before this request the phone read the search, so that the parent sees when it was made. */
+    val capturedAgoMs: Long? = null,
 )

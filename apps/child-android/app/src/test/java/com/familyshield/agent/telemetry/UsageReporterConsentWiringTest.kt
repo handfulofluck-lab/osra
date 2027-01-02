@@ -50,7 +50,7 @@ class UsageReporterConsentWiringTest {
         val pauseCheck = body.indexOf("if (consent.isPaused()) return")
         val counters = body.indexOf("rules.onForegroundEvent")
         val insert = body.indexOf("usageEventDao().insert")
-        val unlock = body.indexOf("unlockCounter.incrementAndGet()")
+        val unlock = body.indexOf("unlocks += waitingClock()")
         // #266 review D1: `rules.onForegroundEvent` is the daily minute counter, not enforcement -- the
         // rule engine returns ALLOW while paused anyway. It must sit *after* the pause check, or the
         // withdrawn window is credited to the open app and reported as today's total after the re-grant.
@@ -81,19 +81,16 @@ class UsageReporterConsentWiringTest {
             body.contains("UsageEventEntity(packageId = own, timestamp = ts)"),
         )
         assertFalse("the app in front is still the blocked app", body.contains("lastPkg ="))
-        assertFalse("waiting on a block screen is not a new session", body.contains("unlockCounter"))
+        assertFalse("waiting on a block screen is not a new session", body.contains("unlocks"))
     }
 
     @Test
-    fun `a re-grant restarts the window at the moment the phone learned consent came back`() {
-        assertTrue(
-            "the reset decision is reused, not copied",
-            reporter.contains("CommsConsentPolicy.resetTo("),
-        )
-        assertTrue("the watermark restarts from the re-grant", reporter.contains("stateDao.set(AgentStateEntity(KEY_WATERMARK, restartFrom))"))
-        assertTrue("events from the paused window are dropped", reporter.contains("dao.deleteOlderThan(restartFrom)"))
-        assertTrue("the paused-window unlocks are dropped with them", reporter.contains("unlockCounter.set(0)"))
-        assertTrue("and the epoch is recorded so the reset runs once", reporter.contains("KEY_CONSENT_EPOCH, epoch"))
+    fun `a re-grant looks once whether the pause is marked`() {
+        // What the marks do is held by WaitingUsageTest with a real database: usage from before the pause is kept.
+        val reset = reporter.substringAfter("CommsConsentPolicy.resetTo(").substringBefore("if (consent.isPaused())")
+        val mark = reset.indexOf("waiting.markResumeIfMissing(restartFrom)")
+        assertTrue("the end of the pause is a boundary for the counting", mark >= 0)
+        assertTrue("and the epoch is recorded after it, so a stop in between repeats it", mark < reset.indexOf("KEY_CONSENT_EPOCH, epoch"))
     }
 
     @Test
@@ -127,7 +124,7 @@ class UsageReporterConsentWiringTest {
         val reset = reporter.substringAfter("CommsConsentPolicy.resetTo(").substringBefore("if (consent.isPaused())")
         assertTrue(
             "a re-grant excludes what Android has already counted instead of uploading it",
-            reset.contains("usageStatsTotals()?.let { (bucketBegin, totals) -> settings.setUsageStatsSnapshot(bucketBegin, totals) }"),
+            reset.contains("restartUsageStats()"),
         )
     }
 

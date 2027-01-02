@@ -8,6 +8,16 @@ import com.familyshield.agent.data.InstallAlertState
 import com.familyshield.agent.network.ApiService
 import com.familyshield.agent.network.dto.AlertDto
 import com.familyshield.agent.telemetry.AppLabelPolicy
+import com.familyshield.agent.telemetry.CapturedAt
+import java.util.concurrent.ConcurrentHashMap
+import kotlinx.coroutines.withTimeout
+import retrofit2.HttpException
+
+/**
+ * When an app was seen to be installed. [at] and [planVersion] are null when only the catch-up found it: then nobody
+ * knows whether that was before, in or after a pause, and without a number the server takes it when none runs.
+ */
+data class InstallCapture(val consentPeriod: String?, val at: CapturedAt?, val planVersion: Int?)
 
 /**
  * #1066 part A — the one path that raises an `install_request` alert.
@@ -29,6 +39,7 @@ class InstallAlertDelivery(
     private val api: ApiService,
     private val settings: InstallAlertState,
     private val nowMs: () -> Long = System::currentTimeMillis,
+    private val clock: () -> CapturedAt = { CapturedAt.now(context) },
 ) {
 
     /** What one delivery attempt settled. */
@@ -49,6 +60,7 @@ class InstallAlertDelivery(
      * [replacing] is the broadcast's own `EXTRA_REPLACING`: an update is not an install.
      */
     suspend fun deliverFromBroadcast(packageId: String, replacing: Boolean): Outcome {
+        val capture = InstallCapture(settings.consentPeriodSync(), clock(), settings.planVersionSync())
         val now = nowMs()
         val facts = packageFacts(packageId)
         if (facts is Facts.Absent) return Outcome.SETTLED // uninstalled before we got to it
@@ -63,7 +75,11 @@ class InstallAlertDelivery(
             Log.w(TAG, "PACKAGE_ADDED for a package not installed just now; no alert")
             return Outcome.SETTLED
         }
-        return deliver(packageId, facts.info, replacing = replacing, now = now)
+        val outcome = deliver(packageId, facts.info, capture, replacing = replacing, now = now)
+        // For the catch-up, which hears of the app later and cannot know when it came.
+        val key = waitingKey(packageId)
+        if (outcome == Outcome.RETRYABLE) waiting[key] = capture else waiting.remove(key)
+        return outcome
     }
 
     /**
@@ -73,6 +89,7 @@ class InstallAlertDelivery(
     suspend fun deliver(
         packageId: String,
         info: PackageInfo,
+        capture: InstallCapture,
         replacing: Boolean = false,
         now: Long = nowMs(),
     ): Outcome {
@@ -94,36 +111,45 @@ class InstallAlertDelivery(
         // NoName sentence, and the English body keeps the package id in the parenthesised detail only.
         val appLabel = appLabel(info, packageId)
         return try {
-            api.postInternalAlert(
-                AlertDto(
-                    childId = childId,
-                    deviceId = settings.deviceId(),
-                    severity = "info",
-                    category = "install_request",
-                    title = "New app installed",
-                    body = if (appLabel != null) {
-                        "$appLabel ($packageId) was installed on this device"
-                    } else {
-                        "A new app ($packageId) was installed on this device"
-                    },
-                    metadata = buildMap {
-                        put("packageId", packageId)
-                        if (appLabel != null) put("appName", appLabel)
-                    },
-                    // #1638 (Codex): one install event, one key, from every producer — so a duplicate
-                    // observation, or a POST the server accepted whose response was lost, is a no-op
-                    // instead of a second page.
-                    dedupeKey = InstallAlertPolicy.dedupeKey(packageId, info.firstInstallTime),
-                ),
+            val alert = AlertDto(
+                childId = childId,
+                deviceId = settings.deviceId(),
+                severity = "info",
+                category = "install_request",
+                title = "New app installed",
+                body = if (appLabel != null) {
+                    "$appLabel ($packageId) was installed on this device"
+                } else {
+                    "A new app ($packageId) was installed on this device"
+                },
+                metadata = buildMap {
+                    put("packageId", packageId)
+                    if (appLabel != null) put("appName", appLabel)
+                },
+                // #1638 (Codex): one install event, one key, from every producer — so a duplicate
+                // observation, or a POST the server accepted whose response was lost, is a no-op
+                // instead of a second page.
+                dedupeKey = InstallAlertPolicy.dedupeKey(packageId, info.firstInstallTime),
+                consentPeriod = capture.consentPeriod,
+                // Measured again for every try.
+                capturedAgoMs = capture.at?.agoMs(clock()),
             )
+            withTimeout(CapturedAt.SEND_TIMEOUT_MS) { api.postInternalAlert(alert, capture.planVersion) }
             // Recorded only on success: a failed POST must not start the 24 h throttle.
             settings.recordInstallAlert(packageId, now)
             Outcome.SETTLED
         } catch (e: Exception) {
             Log.w(TAG, "install alert failed for $packageId", e)
-            Outcome.RETRYABLE
+            // Refused for good, as an app from an earlier settings period is: it must not hold up the ones after it.
+            if ((e as? HttpException)?.code() == 403) Outcome.SETTLED else Outcome.RETRYABLE
         }
     }
+
+    /** What a broadcast knew about this app while its alert waits, or null. */
+    suspend fun waitingCapture(packageId: String): InstallCapture? = waiting[waitingKey(packageId)]
+
+    /** With the pairing, so it is never used for the next one. */
+    private suspend fun waitingKey(packageId: String) = "${settings.childId()}:${settings.deviceId()}:$packageId"
 
     /** The three outcomes of reading one package's metadata. */
     sealed interface Facts {
@@ -163,5 +189,8 @@ class InstallAlertDelivery(
 
     private companion object {
         const val TAG = "InstallAlertDelivery"
+
+        /** Installs heard by this process whose alert did not go out yet. */
+        val waiting = ConcurrentHashMap<String, InstallCapture>()
     }
 }

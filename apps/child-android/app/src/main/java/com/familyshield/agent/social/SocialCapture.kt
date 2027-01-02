@@ -323,6 +323,7 @@ class SocialCapture @Inject constructor(
                 val trackerAtCapture = conversationSeen
                 val versionAtCapture = trackerAtCapture.captureVersion()
                 val readAt = queue.readMoment(appKey)
+                val under = queue.readUnder()
                 admissionScope.launch {
                     trackerAtCapture.newCapturesDurable(
                         appKey,
@@ -359,6 +360,7 @@ class SocialCapture @Inject constructor(
                             arrivedAfterMs = assessed.arrivedAfterMs,
                             isValid = { trackerAtCapture.captureVersion() == versionAtCapture },
                             readAtMs = readAt,
+                            readUnder = under,
                         )
                     }
                 }
@@ -412,6 +414,7 @@ class SocialCapture @Inject constructor(
             )
             val versionAtCapture = conversationSeen.captureVersion()
             val readAt = queue.readMoment(appKey)
+            val under = queue.readUnder()
             admissionScope.launch {
                 continuityAtCapture.newCapturesDurable(
                     appKey = appKey,
@@ -435,6 +438,7 @@ class SocialCapture @Inject constructor(
                         direction = capture.direction ?: Direction.UNKNOWN,
                         isValid = { conversationSeen.captureVersion() == versionAtCapture },
                         readAtMs = readAt,
+                        readUnder = under,
                     )
                 }
             }

@@ -18,6 +18,12 @@ object WaitingData {
 
     /** When more messages wait, the oldest one of the chat with the most waiting messages goes. */
     const val MAX_MESSAGES: Int = 2_000
+
+    /** When more searches wait, the oldest goes. */
+    const val MAX_SEARCHES: Int = 2_000
+
+    /** When more places wait, the oldest goes (ADR-0094). */
+    const val MAX_PINGS: Int = 25_000
 }
 
 /**

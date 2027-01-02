@@ -233,6 +233,19 @@ describeDatabase("a paused family's devices (real Postgres)", () => {
       expect(await poll()).toEqual([]);
     });
 
+    // #2484: a family that once had a device can connect another after its trial. Mutant: ask when the device was paired.
+    it("and one connected only during the pause, is paused like the others", async () => {
+      await pause({ since: ago(3 * DAY) });
+      device = (await prisma.device.create({
+        data: { childId: child, platform: "android", model: "New phone", osVersion: "15", status: "online", pairedAt: ago(MIN), setupCompletedAt: ago(MIN), lastSeen: ago(MIN) },
+      })).id;
+      expect(await rules()).toMatchObject({ service: "paused", serviceVersion: 5, screenTime: { dailyLimitMinutes: 1440 }, webFilter: { blockedDomains: [] } });
+      await enqueueDeviceCommand(device, "lock");
+      const told = await poll();
+      expect(told).toContain("unlock");
+      expect(told).not.toContain("lock");
+    });
+
     it("is released again when it was offline for days and the first release expired", async () => {
       await pause({ since: ago(3 * DAY) });
       await prisma.deviceCommand.create({ data: { deviceId: device, type: "unlock", status: "pending", createdAt: ago(3 * DAY - MIN), expiresAt: ago(2 * DAY) } });
@@ -587,7 +600,7 @@ describeDatabase("a paused family's devices (real Postgres)", () => {
       expect([await shown(), pushed.mock.calls.length]).toEqual([1, 1]);
     });
 
-    it.each(["protection_removed_for_uninstall", "battery_setting_opened", "parent_pin_locked", "battery_exemption_lost", "precise_location_off", "tray_pipe_create_failed"])(
+    it.each(["protection_removed_for_uninstall", "battery_setting_opened", "parent_pin_locked", "battery_exemption_lost", "precise_location_off", "protection_stopped_repeatedly", "tray_pipe_create_failed"])(
       "take from the device what it says only once: %s", async (type) => {
         await pause();
         expect((await alert("tamper", { metadata: { type } })).status).toBe(201);

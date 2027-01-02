@@ -107,6 +107,13 @@ String? childNotAvailableText(AppLocalizations l10n, Object error) {
   };
 }
 
+/// #2484: the family's first device needs a free trial or a subscription. Null when [error] is anything else.
+String? planNeededText(AppLocalizations l10n, Object error) {
+  if (error is! DioException || error.response?.statusCode != 402) return null;
+  final body = error.response?.data;
+  return body is Map && body['error'] == 'plan_required' ? l10n.pairNeedsPlan : null;
+}
+
 /// ADR-0031: after a completed reset of two-step verification, the server answers some steps with `409` and
 /// the time from which they work again. Null when [error] is anything else.
 String? waitAfterResetText(AppLocalizations l10n, Object error) {

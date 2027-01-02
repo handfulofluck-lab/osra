@@ -58,6 +58,8 @@ class FamilyPlan {
     this.autoRenews = false,
     this.manageOn,
     this.storeAccountId,
+    this.trialUntil,
+    this.onTrial = false,
   });
 
   final PlanStatus status;
@@ -70,10 +72,27 @@ class FamilyPlan {
   /// The opaque id a purchase must carry. The server gives it to the family owner only.
   final String? storeAccountId;
 
+  /// When the 14 free days end or ended (#2484). Null without a trial, and once a purchase has ended it.
+  final DateTime? trialUntil;
+
+  /// The free days are what covers the family now, not a subscription.
+  final bool onTrial;
+
   bool get isOwner => storeAccountId != null;
 
-  /// Only the owner, and only when no store is already billing or trying to bill the family.
-  bool get canBuy => isOwner && (status == PlanStatus.none || status == PlanStatus.ended);
+  /// Only the owner, and only when no store is already billing or trying to bill the family. The free days don't
+  /// stop a parent from subscribing (Karim, 28 December 2026).
+  bool get canBuy => isOwner && (status == PlanStatus.none || status == PlanStatus.ended || onTrial);
+
+  /// Free days left, the running one included. Zero without a running trial.
+  int trialDaysLeft(DateTime now) {
+    final end = trialUntil;
+    if (!onTrial || end == null || !end.isAfter(now)) return 0;
+    return (end.difference(now).inMinutes / Duration.minutesPerDay).ceil().clamp(1, 1000);
+  }
+
+  /// The free days are over and nobody has subscribed. The server's word: this phone's clock can be slow.
+  bool get trialEnded => status == PlanStatus.none && trialUntil != null;
 
   /// The store could not take a payment, so what helps is a new payment method.
   bool get paymentFailed => status == PlanStatus.grace || status == PlanStatus.onHold;
@@ -100,6 +119,8 @@ class FamilyPlan {
       autoRenews: json['auto_renews'] == true,
       manageOn: PlanStore.parse(json['manage_on']),
       storeAccountId: id is String && id.isNotEmpty ? id : null,
+      trialUntil: DateTime.tryParse('${json['trial_until']}')?.toLocal(),
+      onTrial: json['source'] == 'trial' && json['status'] == 'active',
     );
   }
 }

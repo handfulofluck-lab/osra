@@ -9,7 +9,7 @@ import javax.inject.Inject
 import javax.inject.Singleton
 
 /**
- * ADR-0094 §5: when a parent switches an app off, what waits of it is deleted, and switching it on again a moment later
+ * ADR-0094 §5: when a parent switches an app or a kind of search off, what waits of it is deleted, and switching it on again a moment later
  * must not save it. So every "off" leaves a mark that is stored before the new rules are used and that stays until the
  * deletion is stored, also over a restart. Lines read up to the mark never go out; every later one is behind it.
  *
@@ -17,7 +17,7 @@ import javax.inject.Singleton
  * within the same millisecond, and [rulesArrived] puts the mark behind every value given before. Values are on the
  * [WaitingClock].
  *
- * What is still [toDelete] is also in the same write as the new rules, and the next start of the app takes it back from
+ * What is still to be deleted is also in the same write as the new rules, and the next start of the app takes it back from
  * there ([takeBack]). So the mark is on the phone even when its own storage failed. Rules that can't be stored are not used.
  */
 @Singleton
@@ -47,7 +47,7 @@ class SwitchOffMarks internal constructor(
     /** The rules came from the server while protection runs. Rules that arrive during a pause say nothing about a parent's choice. */
     @Synchronized
     fun rulesArrived(flags: Map<String, Boolean>?) {
-        val nowOff = APPS.filterNot { RuleRepository.socialMonitoringEnabled(flags, it) }
+        val nowOff = (APPS + SEARCHES).filterNot { RuleRepository.socialMonitoringEnabled(flags, it.removePrefix(SEARCH)) }
         off.retainAll(nowOff.toSet())
         val now = clock()
         val changed = nowOff.filter { it !in off || (newest[it] ?: Long.MIN_VALUE) > (marks[it] ?: Long.MIN_VALUE) }
@@ -83,9 +83,17 @@ class SwitchOffMarks internal constructor(
     @Synchronized
     fun isBeforeOff(app: String, readAt: Long): Boolean = marks[app]?.let { readAt <= it } == true
 
-    /** What still has to be deleted: per app everything up to the value. */
+    /** What still has to be deleted of the messages: per app everything up to the value. */
     @Synchronized
-    fun toDelete(): Map<String, Long> = HashMap(waiting)
+    fun toDelete(): Map<String, Long> = waiting.filterKeys { !it.startsWith(SEARCH) }
+
+    /** Of both; this is what goes into the write with the rules. */
+    @Synchronized
+    fun allToDelete(): Map<String, Long> = HashMap(waiting)
+
+    /** The same for the searches, per [searchesOf]. */
+    @Synchronized
+    fun searchesToDelete(): Map<String, Long> = waiting.filterKeys { it.startsWith(SEARCH) }
 
     /** The lines of [deleted] are gone. A mark that was set again meanwhile stays. */
     @Synchronized
@@ -113,8 +121,15 @@ class SwitchOffMarks internal constructor(
         runCatching { edit.commit() }
     }
 
-    private companion object {
+    companion object {
         /** Every name that a waiting line can carry. */
-        val APPS = MonitoredApps.APP_KEYS + "sms"
+        private val APPS = MonitoredApps.APP_KEYS + "sms"
+
+        /** YouTube has one switch for its comments and its searches, and each is deleted by itself, so the names differ. */
+        private const val SEARCH = "search:"
+        private val SEARCHES = listOf("youtube", "web_search", RuleRepository.IN_APP_SEARCH_KEY).map(::searchesOf)
+
+        /** The name in here for the searches that the parent's switch [key] governs. */
+        fun searchesOf(key: String): String = SEARCH + key
     }
 }

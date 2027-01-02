@@ -14,8 +14,11 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         CommsEventEntity::class,
         PendingScanEntity::class,
         SmsHarvestOccurrenceEntity::class,
+        PreviewBeginningEntity::class,
+        PreviewTimeEntity::class,
+        PendingSearchEntity::class,
     ],
-    version = 10,
+    version = 13,
     exportSchema = false,
 )
 abstract class FamilyShieldDatabase : RoomDatabase() {
@@ -34,6 +37,9 @@ abstract class FamilyShieldDatabase : RoomDatabase() {
 
     /** DAO for the durable scan queue (plan 2.6). */
     abstract fun pendingScanDao(): PendingScanDao
+
+    /** Waiting searches (ADR-0094). */
+    abstract fun pendingSearchDao(): PendingSearchDao
 
     companion object {
         /** Plan 2.6: adds `pending_scans`; nothing else changes, so the existing rows are kept. */
@@ -119,6 +125,49 @@ abstract class FamilyShieldDatabase : RoomDatabase() {
         val MIGRATION_9_10: Migration = object : Migration(9, 10) {
             override fun migrate(db: SupportSQLiteDatabase) {
                 db.execSQL("ALTER TABLE `pending_scans` ADD COLUMN `senderIsService` INTEGER")
+            }
+        }
+
+        /** ADR-0076 (#1981): room for message previews; nothing writes to it yet. There is no version 11 on main. */
+        val MIGRATION_10_12: Migration = object : Migration(10, 12) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                for (column in listOf("previewToken TEXT", "previewEpoch INTEGER", "messageAt INTEGER", "messageIndex INTEGER")) {
+                    db.execSQL("ALTER TABLE `pending_scans` ADD COLUMN $column")
+                }
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `preview_beginnings` (`app` TEXT NOT NULL, `token` TEXT NOT NULL, " +
+                        "`epoch` INTEGER NOT NULL, `sinceMs` INTEGER NOT NULL, `lostUpToMs` INTEGER NOT NULL, PRIMARY KEY(`app`))",
+                )
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `preview_times` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, " +
+                        "`app` TEXT NOT NULL, `atMs` INTEGER NOT NULL, `notedAtMs` INTEGER NOT NULL)",
+                )
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_preview_times_app_atMs` ON `preview_times` (`app`, `atMs`)")
+            }
+        }
+
+        /**
+         * Every waiting row knows its pairing and its settings period, and a chat line its ID for the server (#1603).
+         * Rows from before get neither: whose they are cannot be proven, so the uploads delete them.
+         */
+        val MIGRATION_12_13: Migration = object : Migration(12, 13) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                for (table in listOf("pending_pings", "usage_events", "comms_events")) {
+                    db.execSQL("ALTER TABLE `$table` ADD COLUMN `scanScope` TEXT")
+                    db.execSQL("ALTER TABLE `$table` ADD COLUMN `consentPeriod` TEXT")
+                    db.execSQL("ALTER TABLE `$table` ADD COLUMN `planVersion` INTEGER")
+                    db.execSQL("ALTER TABLE `$table` ADD COLUMN `readAt` INTEGER")
+                }
+                db.execSQL("ALTER TABLE `pending_scans` ADD COLUMN `consentPeriod` TEXT")
+                db.execSQL("ALTER TABLE `pending_scans` ADD COLUMN `planVersion` INTEGER")
+                db.execSQL("ALTER TABLE `pending_scans` ADD COLUMN `eventId` TEXT")
+                db.execSQL("ALTER TABLE `pending_scans` ADD COLUMN `maybeReadSince` INTEGER")
+                db.execSQL("ALTER TABLE `pending_scans` ADD COLUMN `writtenAt` INTEGER")
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `pending_searches` (" +
+                        "`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `engine` TEXT NOT NULL, `query` TEXT NOT NULL, " +
+                        "`readAt` INTEGER NOT NULL, `scanScope` TEXT NOT NULL, `consentPeriod` TEXT, `planVersion` INTEGER, `eventId` TEXT NOT NULL)",
+                )
             }
         }
     }

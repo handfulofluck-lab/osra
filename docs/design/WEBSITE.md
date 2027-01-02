@@ -67,6 +67,7 @@ sentences rather than data. Product names are written as the stores show them.
 - a variable in `site/style.css` differs from its token in `tokens.json`, in either theme, or is not a token;
 - a colour is written anywhere outside the two token blocks, in the sheet or in a page;
 - a page or the sheet loads anything from another site;
+- a page has a script or sets a cookie: the privacy policy says the website does neither;
 - a page has no `lang`, or an Arabic page has no `dir="rtl"`;
 - the sheet names a physical side;
 - the body font is not the bundled IBM Plex.
@@ -78,23 +79,28 @@ desktop width, in each language it is published in, with no horizontal scroll.
 
 ## 7. Marketing pages (roadmap 3.21)
 
-The home, download and guide pages, in English (`/`, `/download/`, `/guide/`) and Arabic (`/ar/…`), are written by
+The home, prices, guide, help and download pages, in English (`/`, `/pricing/`, `/guide/`, `/help/`, `/download/`) and Arabic (`/ar/…`), are written by
 `scripts/site/marketing/build.mjs`. Do not edit their HTML by hand: change the words in `copy.en.mjs` /
-`copy.ar.mjs` or `guide.en.html` / `guide.ar.html` and run the script. `--check` (in `workflow-lint.yml`) fails when a
+`copy.ar.mjs`, or the setup steps in `steps.mjs`, and run the script. `--check` (in `workflow-lint.yml`) fails when a
 page differs from its sources.
 
 - **Layout.** A marketing page has `<body class="mk">`: full-width sections (`.band`, `.band.alt` on the card colour)
   instead of one card. The legal pages keep the one-card anatomy of section 2; the script only gives them the same
   top bar and footer.
-- **Home (redesigned 2026-12-31).** Asked by the maintainer: impressive, focused on the key advantages, speaking to a
+- **Home (2026-12-31, replaced by section 8 on 2027-01-02).** Asked by the maintainer: impressive, focused on the key advantages, speaking to a
   parent who wants to protect a child without limiting their use of technology. The idea is the logo itself, a
   parent's arm around a child, left open. The page opens and closes on `primary` with the Embrace mark very large
   behind the words (geometry of `scripts/brand/render.mjs`, never mirrored; in Arabic the two phones keep their order and the mark
   moves with them). Then, in this
   order: the questions a parent carries, a day drawn to scale, the child's side, the serious moment, the controls,
   trust, setup, what works on which device, questions.
-- **Home type.** Headlines are larger than `type.scale`: `h1` 42 to 80 px at the normal text size, `h2` 30 to 48 px, by window width. The other
-  pages keep their sizes. All text sizes in the sheet are in `rem`, so they follow the reader's own setting; the home
+- **Inner pages (2027-01-02).** Same look, one step quieter: `<body class="mk home inner">`, a green `opening()` with the
+  mark, then sections. Shared parts in `build.mjs`: `opening()`, `split()` (words beside a real screen), `choose()` (Android
+  phone or iPhone, two radio buttons, no script), `stores()`; in the sheet also `ol.line` (joined steps) and `.get` (one
+  panel per app). `READY` links a new page in the top bar and footer only once it exists. The delete-account page wears
+  the same look; its words are read from the page itself and stay as reviewed.
+- **Home type.** Headlines are larger than `type.scale`: `h1` 42 to 80 px at the normal text size, `h2` 30 to 48 px, by window width. The inner
+  pages use 36 to 60 px and 26 to 36 px. All text sizes in the sheet are in `rem`, so they follow the reader's own setting; the home
   page is also checked at 320 px with the text doubled.
 - **Home pictures** are the apps' own screens with a made-up family (`site/art/`): the parent screens are the Play
   listing's pictures, OSRA Kids' home is drawn from the app's code. Replace them when the listing's pictures change.
@@ -102,8 +108,9 @@ page differs from its sources.
 - **Motion** is one thing: the mark draws itself when the home page opens. `prefers-reduced-motion` stops it.
 - **Words.** Every product claim comes from `docs/store/play/store-listing-text.md` or the privacy policy. No
   competitor is named, and there are no invented reviews, numbers or awards. A limit is said where the advantage is
-  said: which system a feature works on, and that the chat check can miss a message or be wrong. No price and no date
-  beyond "coming soon" and "Mac 2027".
+  said: which system a feature works on, and that the chat check can miss a message or be wrong. Prices stand on the prices page, in the plans part of the home
+  page and in one answer, always with the later price beside the launch price. No date
+  beyond "coming soon" and, for Windows and Mac, "coming soon in Q1 2027".
 - **Downloads.** Store buttons are greyed "coming with the beta" until the listings are live, then the official store
   badges replace them. No installer is linked from GitHub Pages. The site names only apps a
   family can get, so OSRA Kids Full has no card (2026-12-24): it isn't released, and Google Play lets neither a
@@ -117,3 +124,35 @@ page differs from its sources.
 - **Opening and closing in dark** use the `card` colour, not `primary`, so a full-width section is not a wall of
   light mint.
 - **No script.** The FAQ uses `details`/`summary`; nothing on these pages needs JavaScript.
+- **Help videos** (#2658) stand in the guide, each language with its own. `videos.mjs` holds their YouTube ids; without
+  an id the page shows nothing. The frame first holds our own still and a play link. Nothing is asked of YouTube before
+  the reader presses play, and the line under the video says what Google receives then. No script is needed for this.
+  Setup and problems show the film of the phone the reader chose; family and tips show both phones' films side by side.
+
+## 8. A child's day (2027-01-02)
+
+Asked by the maintainer: every page impressive, with pictures made for a computer and others for a phone, and words that
+speak to a parent's wish to protect. One idea carries the home page: **one child, Maya, from waking up to falling asleep.** At each hour
+stands a question a parent has, and OSRA's answer. It replaces the marble run of the same morning.
+
+- **Order of the home page:** the day begins; why it matters, with two published figures; school, the wrong link, the chat; OSRA's own AI
+  (the largest part); why early counts; SOS, extra time, sleep; then the child's side, the rules, a command's way, plans, trust, phones, questions.
+- **Pages in this look:** home, prices, guide, help, how it works (`RUN` in `build.mjs`). The others follow; section 7's `opening()`,
+  `split()` and `choose()` stay only until then.
+- **One scene, one sentence.** `pic2(c, name)` places a scene, `plate(c, name, alt)` a free-standing object. No grid of cards, no
+  icon tiles, no frame around a picture.
+- **Two compositions.** Each scene exists for a computer (`-d`, words beside it) and for a phone (`-m`, words above it),
+  switched at 900 px. `scenes.json` holds the sizes. Arabic has its own or a mirrored one; the ring, a clock and an app
+  screen are never mirrored.
+- **Colour follows the daylight**, from the tokens. Two neighbours never share a ground.
+- **Words about the AI** say what it does and that it is ours. No percentages, no "best", no promise that it finds everything; its limits
+  stand in the same part.
+- **Figures** are published ones only, each with a link to its source.
+- **No motion and no script.** On phones the page links stand behind a `details` button.
+- **Type** is IBM Plex, large. Checked at 320 px with the text doubled.
+- **A command's way** (`arrived()`): three numbered steps, pending, delivered, confirmed by device.
+- **Two phones, one line** (`/how/`, `how.mjs`): an arrow from her phone to the parent's. It is broken while an SOS has no internet, absent
+  at bedtime, and points the other way for a Lock. Drawn by the style sheet.
+- **Android or iPhone** (`pick()`): two radio buttons that change the whole part below them.
+- **Pictures** come from `scripts/site/art/` (see its README). Only the picture of the reader's width and language is loaded, the
+  ones further down when the reader gets near.

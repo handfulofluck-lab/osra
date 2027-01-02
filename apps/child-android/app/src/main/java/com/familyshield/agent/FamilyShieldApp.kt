@@ -66,6 +66,12 @@ class FamilyShieldApp : Application() {
         // #1900: the queue must be listening before the first read of the server, or an end of permission or a new
         // pairing learned in this process would leave its waiting chat lines on the phone.
         runCatching { entry.socialScanQueue() }
+        runCatching { entry.waitingSearches() }
+        runCatching {
+            com.familyshield.agent.data.WaitingRowsCleaner(entry.database(), entry.agentSettings(), entry.consentState(), appScope) {
+                com.familyshield.agent.vpn.HelplineAlertWorker.cancelAll(this)
+            }.start()
+        }
         // #1710: route matched server-projected time-request decisions to a de-duplicated child
         // notification whenever AskParentActivity is not in front.
         val ruleRepo = entry.ruleRepository()

@@ -243,11 +243,11 @@ export interface NotifyOptions {
   bypassPrefs?: boolean;
   /** Optional parent id to exclude from push fan-out (e.g. the owner who just deleted a child, #1129). */
   excludeParentId?: string;
-  /** Parents who need no push because they saw every line of this summary (#1139). Never for a critical alert. */
+  /** Parents who need no push: they saw every line of this summary (#1139), or their phone has fetched the critical alert this repeats (#2088). */
   skipParentIds?: readonly string[];
   /** Send to these parents only, never to a guardian (#2031: the people the child saw named on the screen). */
   onlyParentIds?: readonly string[];
-  /** #2088: a repeat of an alert no phone has fetched (`jobs/criticalRepush.ts`), to Android phones only. */
+  /** #2088: a repeat of a critical alert (`jobs/criticalRepush.ts`), to Android phones only. */
   repeat?: boolean;
 }
 

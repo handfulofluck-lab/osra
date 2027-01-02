@@ -1,6 +1,5 @@
 package com.familyshield.agent.comms
 
-import com.familyshield.agent.BuildConfig
 import android.Manifest
 import android.content.Context
 import android.content.pm.PackageManager
@@ -10,16 +9,25 @@ import android.provider.CallLog
 import android.provider.Telephony
 import android.util.Log
 import androidx.core.content.ContextCompat
+import com.familyshield.agent.BuildConfig
 import com.familyshield.agent.data.AgentSettings
 import com.familyshield.agent.data.ConsentState
+import com.familyshield.agent.data.RowOwner
 import com.familyshield.agent.data.RuleRepository
+import com.familyshield.agent.data.WaitingClock
+import com.familyshield.agent.data.WaitingGate
 import com.familyshield.agent.data.db.AgentStateEntity
 import com.familyshield.agent.data.db.CommsEventEntity
 import com.familyshield.agent.data.db.FamilyShieldDatabase
+import com.familyshield.agent.data.ownedBy
+import com.familyshield.agent.data.pairingMark
 import com.familyshield.agent.network.ApiService
+import com.familyshield.agent.network.InParts
 import com.familyshield.agent.network.dto.ActivityEventBatchDto
 import com.familyshield.agent.network.dto.ActivityEventDto
 import com.familyshield.agent.network.dto.AlertDto
+import com.familyshield.agent.setup.PairingClassifier
+import com.familyshield.agent.setup.ScanScopeDecision
 import com.familyshield.agent.social.SocialScanQueue
 import com.familyshield.agent.social.WhatsAppCallPolicy
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -58,6 +66,9 @@ class CommsLogger @Inject constructor(
     private val scanQueue: SocialScanQueue,
 ) : CommsCapture {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
+    /** Test seam. ADR-0094: how old a row may get, and what a pause and an end mean. */
+    internal var gate = WaitingGate({ WaitingClock.get(context).now() }, consent::isPaused, consent::removalReleased)
     private val lastAlertAt = HashMap<String, Long>()
 
     @Volatile private var started = false
@@ -130,10 +141,25 @@ class CommsLogger @Inject constructor(
             runCatching { usageReporter.get().reportCapabilitiesIfChanged() }
         }
         runCatching { noteConsentState(db.agentStateDao()) }
-        runCatching { commsMutex.withLock { closeListIfOff() } }
         if (consent.isPaused()) return // ADR-0008 §3
+        runCatching { commsMutex.withLock { closeListIfOff() } }
         if (callObserverRegistered) runCatching { harvestCalls() }
         if (smsObserverRegistered) runCatching { harvestSms() }
+    }
+
+    /** A pause runs, or one came and went since [epoch] was read. */
+    private fun pausedSince(epoch: Long): Boolean = consent.isPaused() || consent.pauseEpoch() != epoch
+
+    private fun isPresentPairing(scope: String): Boolean = settings.ownerForNewRowSync()?.scope == scope
+
+    /** Asked right before storing: what was read for [owner] since [epoch] goes in only when nothing changed meanwhile. */
+    private fun mayStore(epoch: Long, owner: RowOwner): Boolean =
+        !pausedSince(epoch) && !gate.ended() && isPresentPairing(owner.scope)
+
+    /** Right after storing: an end or a new pairing that came during it deleted the rows before these were there. */
+    private suspend fun deleteIfEndedMeanwhile() {
+        val dao = db.commsEventDao()
+        if (gate.ended() || settings.deviceIdSync() == null) dao.clear() else settings.ownerForNewRowSync()?.let { dao.deleteOtherScopes(it.scope) }
     }
 
     private fun listOn(): Boolean = rules.socialMonitoringEnabled(CallTextListPolicy.KEY)
@@ -155,11 +181,17 @@ class CommsLogger @Inject constructor(
      *
      * The first time it is on, what waits is deleted too: only a version from before the switch can have left it there,
      * and it is from before the yes. Everything that adds a row or sends one comes through here first.
+     *
+     * In a pause every switch can look off, and what waits stays (ADR-0094). So the pause is asked for after the switch was
+     * read, and one that has come or gone meanwhile counts too. Returns true when nothing may be added or sent now.
      */
     private suspend fun closeListIfOff(): Boolean {
         if (rules.currentRules() == null) return false
+        val epoch = consent.pauseEpoch()
+        val on = listOn()
+        if (pausedSince(epoch)) return true
         val state = db.agentStateDao()
-        if (listOn()) {
+        if (on) {
             if (state.get(KEY_LIST_BEGUN) != 1L) {
                 db.commsEventDao().clear()
                 state.set(AgentStateEntity(KEY_LIST_BEGUN, 1L))
@@ -282,6 +314,32 @@ class CommsLogger @Inject constructor(
     }
 
     /**
+     * A new pairing starts its own reading: the waiting rows and the position in the call log and the messages belong
+     * to the pairing before, so the rows go and the reading starts again at the moment of the pairing. A stream that
+     * was never read keeps its own first start ([harvestCalls], [harvestSms]).
+     */
+    private suspend fun notePairing(scope: String) {
+        val dao = db.agentStateDao()
+        val mark = pairingMark(scope)
+        val stored = dao.get(KEY_PAIRING)
+        if (stored == mark) return
+        db.commsEventDao().deleteOtherScopes(scope)
+        val pairedAt = settings.pairedAtMs()
+        if (stored == null && pairedAt == null) {
+            // The first run of this version on a phone that was paired before it: the position is this pairing's own.
+            dao.set(AgentStateEntity(KEY_PAIRING, mark))
+            return
+        }
+        val from = minOf(pairedAt ?: Long.MAX_VALUE, System.currentTimeMillis())
+        val calls = dao.get(KEY_CALL_SINCE) != null
+        val sms = dao.get(KEY_SMS_SINCE) != null
+        db.commsEventDao().resetCommsConsentAtomically(
+            resetEntries = restartFrom(from).filter { if (it.key in CALL_KEYS) calls else sms },
+            consentEpochEntry = AgentStateEntity(KEY_PAIRING, mark),
+        )
+    }
+
+    /**
      * Pure-in-spirit reset decision, pinned by [CommsConsentPolicy.resetTo]: null means "leave the
      * watermarks alone"; a value is the timestamp every watermark restarts from.
      */
@@ -296,30 +354,32 @@ class CommsLogger @Inject constructor(
             paused = consent.isPaused(),
             resumedAtMs = consent.resumedAtMs(),
         ) ?: return false
-        val resetEntries = listOf(
-            // Issue #260: the call stream is watermarked by `_ID`; a reset clears that key (0 = "set,
-            // nothing read yet") and the next harvest anchors at the re-grant with `newestCallIdEndedBy`
-            // before it reads anything (#269 review: the old comment claimed the anchor branch handled
-            // this, but that branch needs a missing key, not a zero one).
-            AgentStateEntity(KEY_CALL_ID_WATERMARK, 0L),
-            // Issue #264 review (D2): a withdrawal round trip also re-opens the SMS window, and the read
-            // floor is `resumedAtMs` — which can still be on the forward clock. Recording the newest id here
-            // is what stops a text that arrived during the withdrawal from being imported as "future".
-            AgentStateEntity(KEY_SMS_ID_FLOOR, newestSmsId()),
-            AgentStateEntity(KEY_CALL_WATERMARK, from),
-            AgentStateEntity(KEY_SMS_WATERMARK, from),
-            AgentStateEntity(KEY_CALL_SINCE, from),
-            AgentStateEntity(KEY_SMS_SINCE, from),
-        )
         // #1435 (osra-security#117, ADR-0008 §3): clear the pending-outbound SMS watch, reset every
         // watermark/floor, and advance KEY_CONSENT_EPOCH last inside ONE Room `@Transaction` so no
         // crash or DB error can acknowledge the new epoch while leaving stale watched IDs behind.
         db.commsEventDao().resetCommsConsentAtomically(
-            resetEntries = resetEntries,
+            resetEntries = restartFrom(from),
             consentEpochEntry = AgentStateEntity(KEY_CONSENT_EPOCH, epoch),
         )
         return true
     }
+
+    /** Every position of both streams, starting again at [from]. */
+    private fun restartFrom(from: Long): List<AgentStateEntity> = listOf(
+        // Issue #260: the call stream is watermarked by `_ID`; a reset clears that key (0 = "set,
+        // nothing read yet") and the next harvest anchors at the re-grant with `newestCallIdEndedBy`
+        // before it reads anything (#269 review: the old comment claimed the anchor branch handled
+        // this, but that branch needs a missing key, not a zero one).
+        AgentStateEntity(KEY_CALL_ID_WATERMARK, 0L),
+        // Issue #264 review (D2): a withdrawal round trip also re-opens the SMS window, and the read
+        // floor is `resumedAtMs` — which can still be on the forward clock. Recording the newest id here
+        // is what stops a text that arrived during the withdrawal from being imported as "future".
+        AgentStateEntity(KEY_SMS_ID_FLOOR, newestSmsId()),
+        AgentStateEntity(KEY_CALL_WATERMARK, from),
+        AgentStateEntity(KEY_SMS_WATERMARK, from),
+        AgentStateEntity(KEY_CALL_SINCE, from),
+        AgentStateEntity(KEY_SMS_SINCE, from),
+    )
 
     /**
      * Reads CallLog rows newer than the stored watermark into Room (guarded by permission checks).
@@ -331,6 +391,7 @@ class CommsLogger @Inject constructor(
      * advance the watermark, so they are not re-read every five minutes.
      */
     private suspend fun harvestCalls() = commsMutex.withLock {
+        val epoch = consent.pauseEpoch()
         if (rules.currentRules() == null || closeListIfOff()) return@withLock
         when (CommsAccessPolicy.decide(granted(Manifest.permission.READ_CALL_LOG), warnedCallPermission)) {
             CommsAccessPolicy.Decision.HARVEST -> Unit
@@ -341,6 +402,8 @@ class CommsLogger @Inject constructor(
             }
         }
         val dao = db.agentStateDao()
+        val owner = settings.ownerForNewRowSync() ?: return@withLock
+        notePairing(owner.scope)
         noteConsentState(dao)
         if (consent.isPaused()) return@withLock // ADR-0008 §3
         val now = System.currentTimeMillis()
@@ -445,7 +508,10 @@ class CommsLogger @Inject constructor(
             }
             return@withLock
         }
-        persist(events, newest, KEY_CALL_ID_WATERMARK, now)
+        // As with the texts: such a round stores nothing, and the position stays.
+        if (!mayStore(epoch, owner)) return@withLock
+        persist(events.map { it.ownedBy(owner, gate.now()) }, newest, KEY_CALL_ID_WATERMARK, now)
+        deleteIfEndedMeanwhile()
     }
 
     /**
@@ -554,12 +620,15 @@ class CommsLogger @Inject constructor(
      */
     private suspend fun harvestSms() = commsMutex.withLock {
         if (rules.currentRules() == null) return@withLock
+        val epoch = consent.pauseEpoch()
         closeListIfOff()
         val state = db.agentStateDao()
         val listOn = listOn()
+        val checkOn = rules.socialMonitoringEnabled(CommsSmsScanPolicy.APP_KEY)
+        if (pausedSince(epoch)) return@withLock // in a pause both can look off, and that is nobody's choice
         val round = CallTextListPolicy.textRound(
             listOn = listOn,
-            checkOn = rules.socialMonitoringEnabled(CommsSmsScanPolicy.APP_KEY),
+            checkOn = checkOn,
             reading = state.get(KEY_SMS_READING)?.let { it == 1L },
             listOpen = state.get(KEY_SMS_LIST_OPEN)?.let { it == 1L },
         )
@@ -576,6 +645,8 @@ class CommsLogger @Inject constructor(
             }
         }
         val dao = db.agentStateDao()
+        val owner = settings.ownerForNewRowSync() ?: return@withLock
+        notePairing(owner.scope)
         noteConsentState(dao)
         if (consent.isPaused()) return@withLock // ADR-0008 §3
         val now = System.currentTimeMillis()
@@ -817,6 +888,8 @@ class CommsLogger @Inject constructor(
             }
             return@withLock
         }
+        // A round in which a pause began, protection ended or the pairing changed stores nothing, and the position stays.
+        if (!mayStore(epoch, owner)) return@withLock
         val clampedWatermark = CommsWatermarkPolicy.nextWatermark(newest, now)
         val outcome = CommsSmsHarvestCommitter.commit(
             rows = harvestedRows,
@@ -826,11 +899,11 @@ class CommsLogger @Inject constructor(
             admitInsightsOnce = { occurrenceId, event ->
                 round == CallTextListPolicy.TextRound.LIST && db.commsEventDao().insertSmsOnce(
                     occurrenceId = occurrenceId,
-                    event = event,
+                    event = event.ownedBy(owner, gate.now()),
                     committedAtMs = event.timestamp,
                 )
             },
-            onInsightsInserted = { maybeAlertUnknownContact(it.number, now) },
+            onInsightsInserted = { maybeAlertUnknownContact(it.number, now, owner.consentPeriod, owner.planVersion) },
             admitScanDurable = { candidate ->
                 val admitted = scanQueue.enqueueDurable(
                     app = candidate.app,
@@ -844,8 +917,9 @@ class CommsLogger @Inject constructor(
                     direction = candidate.direction,
                     senderIsService = candidate.senderIsService,
                     readAtMs = readAt,
+                    readUnder = SocialScanQueue.ReadUnder(owner.consentPeriod, owner.planVersion),
                 )
-                if (admitted) {
+                if (admitted && settings.consentPeriodSync() == owner.consentPeriod) {
                     scanQueue.recordContextLine(
                         appKey = candidate.app,
                         appPackage = CommsSmsScanPolicy.APP_KEY,
@@ -895,6 +969,7 @@ class CommsLogger @Inject constructor(
                 )
             },
         )
+        deleteIfEndedMeanwhile()
         // Issue #264 (F1): recording the identities is what makes "import once" true rather than "import
         // every five minutes". Written only after the harvest committed cleanly so a failed scan admission
         // retries future rows too.
@@ -910,44 +985,38 @@ class CommsLogger @Inject constructor(
         val dao = db.commsEventDao()
         for (event in events) {
             dao.insert(event)
-            maybeAlertUnknownContact(event.number, now)
+            maybeAlertUnknownContact(event.number, now, event.consentPeriod, event.planVersion)
         }
         db.agentStateDao().set(AgentStateEntity(watermarkKey, newest))
     }
 
     /** Uploads all buffered comms events; the Room table is cleared only on success. */
     override suspend fun flush() {
-        if (!settings.isSignAndUploadAllowed()) return
+        commsMutex.withLock { if (gate.ended()) db.commsEventDao().clear() else db.commsEventDao().deleteReadUpTo(gate.tooOldAt()) }
+        if (gate.ended() || !settings.isSignAndUploadAllowed()) return
         val deviceId = settings.deviceId() ?: return
         // Issue #229: the same mutex as a harvest — otherwise `all()` + `clear()` can drop a row a
         // concurrent harvest inserted between them, and its watermark has already moved past it.
         commsMutex.withLock {
             val dao = db.commsEventDao()
+            val scope = (settings.resolveScanScopeDecision() as? ScanScopeDecision.Value)?.scope ?: return@withLock
+            if (PairingClassifier.enrollmentScope(settings.childId().orEmpty(), deviceId) != scope) return@withLock
+            notePairing(scope)
             noteConsentState(db.agentStateDao())
-            if (consent.isPaused()) {
-                dao.clear() // ADR-0008 §3: withdrawal stops collection; nothing buffered may be uploaded later
-                return@withLock
-            }
+            dao.deleteOtherScopes(scope)
+            if (gate.paused()) return@withLock // ADR-0094 §6: the rows wait, but they keep getting older
             if (closeListIfOff()) return@withLock
             // Rules not loaded yet on a phone that was just updated: whose rows these are is not known yet, so they wait.
             if (db.agentStateDao().get(KEY_LIST_BEGUN) != 1L) return@withLock
-            val events = dao.all()
-            if (events.isEmpty()) return@withLock
-            val batch = ActivityEventBatchDto(
-                events = events.map { e ->
-                    ActivityEventDto(
-                        type = e.type,
-                        // Issue #260: send the row's own time. The server stamps "now" when this is
-                        // absent, which dated a whole batch to the flush and made an offline phone
-                        // report hours of calls at the moment it reconnected.
-                        ts = CommsEventTimestamps.isoUtc(e.timestamp),
-                        payload = CommsPayloadPolicy.payloadFor(e),
-                    )
-                },
-            )
             try {
-                api.postActivityEvents(deviceId, batch)
-                dao.clear()
+                InParts<CommsEventEntity>(
+                    max = MAX_EVENTS_PER_REQUEST,
+                    post = { events -> api.postActivityEvents(deviceId, ActivityEventBatchDto(events.map(::toDto)), events.first().planVersion) },
+                    settle = { events -> dao.delete(events.map { it.id }) },
+                    mayContinue = { gate.maySend() && listOn() && isPresentPairing(scope) },
+                    mayGo = { gate.isYoung(it.readAt) },
+                    together = { it.planVersion },
+                ).send(dao.all())
             } catch (e: CancellationException) {
                 throw e // NOTE: never swallow coroutine cancellation
             } catch (e: Exception) {
@@ -955,6 +1024,16 @@ class CommsLogger @Inject constructor(
             }
         }
     }
+
+    private fun toDto(e: CommsEventEntity) = ActivityEventDto(
+        type = e.type,
+        // Issue #260: send the row's own time. The server stamps "now" when this is
+        // absent, which dated a whole batch to the flush and made an offline phone
+        // report hours of calls at the moment it reconnected.
+        ts = CommsEventTimestamps.isoUtc(e.timestamp),
+        payload = CommsPayloadPolicy.payloadFor(e),
+        consentPeriod = e.consentPeriod,
+    )
 
     /**
      * Roadmap 4.5: one WhatsApp call row, buffered in the same table — and behind the same mutex — as the call
@@ -968,9 +1047,12 @@ class CommsLogger @Inject constructor(
      */
     fun recordCall(call: WhatsAppCallPolicy.Call, nowMs: Long) {
         val timestamp = if (call.startMs > 0L) call.startMs else nowMs
+        val epoch = consent.pauseEpoch()
+        val owner = settings.ownerForNewRowSync() ?: return
+        val readAt = gate.now()
         scope.launch {
             commsMutex.withLock {
-                if (consent.isPaused() || !listOn() || closeListIfOff()) return@withLock
+                if (consent.isPaused() || !listOn() || closeListIfOff() || !mayStore(epoch, owner)) return@withLock
                 db.commsEventDao().insert(
                     CommsEventEntity(
                         type = "call",
@@ -981,14 +1063,15 @@ class CommsLogger @Inject constructor(
                         timestamp = timestamp,
                         source = WhatsAppCallPolicy.SOURCE,
                         durationApprox = call.durationApprox,
-                    ),
+                    ).ownedBy(owner, readAt),
                 )
+                deleteIfEndedMeanwhile()
             }
         }
     }
 
     /** Feature #27: at most one unknown_contact alert per hour per unknown number (allowlist non-empty). */
-    private suspend fun maybeAlertUnknownContact(number: String, nowMs: Long) {
+    private suspend fun maybeAlertUnknownContact(number: String, nowMs: Long, period: String?, planVersion: Int?) {
         if (!listOn()) return
         val digits = Allowlist.normalizeNumber(number)
         if (digits.length < Allowlist.MIN_NUMBER_DIGITS) return
@@ -1007,7 +1090,9 @@ class CommsLogger @Inject constructor(
                     title = "Unknown contact",
                     body = "Child contacted/received from $digits",
                     metadata = mapOf("contact" to digits),
+                    consentPeriod = period,
                 ),
+                planVersion,
             )
         }
     }
@@ -1060,5 +1145,8 @@ class CommsLogger @Inject constructor(
 
         /** Issue #229: a withdrawal was observed; the next grant restarts the window at the grant. */
         private const val KEY_CONSENT_EPOCH = "comms_consent_epoch"
+        private const val KEY_PAIRING = "comms_pairing"
+        private const val MAX_EVENTS_PER_REQUEST = 500
+        private val CALL_KEYS = setOf(KEY_CALL_ID_WATERMARK, KEY_CALL_WATERMARK, KEY_CALL_SINCE)
     }
 }

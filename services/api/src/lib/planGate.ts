@@ -1,6 +1,7 @@
 import type { FastifyReply, FastifyRequest } from "fastify";
 import { prisma } from "../db.js";
 import { entitlement, STORE_MAX_RECOVERY_DAYS } from "./entitlement.js";
+import { startTrial } from "./trial.js";
 import { isValidTimeZone, localParts, utcOffsetMinutes } from "./digestSchedule.js";
 
 /** M3 decides which fields are premium. Until then this table deliberately gates nothing. */
@@ -41,6 +42,24 @@ export async function hasEnforcingPlan(familyId: string, now = new Date()): Prom
   });
   if (!endings.length) return false;
   return now < nextEnforcementAt(new Date(Math.max(...endings)), family?.timezone ?? "UTC");
+}
+
+/**
+ * #2484: whether this family may connect a device. With `PAIRING_NEEDS_PLAN=true` the first one needs a plan, a running
+ * trial or a grant. Only a family known to have none of them is refused:
+ * - A family with a connected device goes on, so a child who resets the phone doesn't end the protection for good. What
+ *   an ended plan means for that phone is the pause's rule (#2024).
+ * - A store that last said "paid" counts, also past its date: the renewal notice may be lost (#815).
+ */
+export async function mayConnectDevice(familyId: string, now = new Date()): Promise<boolean> {
+  if (process.env.PAIRING_NEEDS_PLAN !== "true") return true;
+  if (await hasEnforcingPlan(familyId, now)) return true;
+  if (await prisma.device.count({ where: { child: { familyId }, pairedAt: { not: null } } })) return true;
+  const paid = { familyId, source: { notIn: ["grant", "trial"] }, status: { in: ["active", "grace"] } };
+  if (await prisma.familyPurchase.count({ where: paid })) return true;
+  // An account from before the trial, that never had one, starts it here.
+  await startTrial(familyId, prisma, now);
+  return (await entitlement(familyId, now)).plan !== null;
 }
 
 /** No premium route opts in until M3; this is the typed refusal for one that does. */

@@ -1,18 +1,17 @@
 package com.familyshield.agent.vpn
 
+import android.content.Context
 import com.familyshield.agent.data.AgentSettings
 import com.familyshield.agent.data.ConsentState
-import com.familyshield.agent.network.ApiService
-import com.familyshield.agent.network.dto.AlertDto
+import com.familyshield.agent.data.RowOwner
+import com.familyshield.agent.data.WaitingClock
+import com.familyshield.agent.telemetry.CapturedAt
+import dagger.hilt.android.qualifiers.ApplicationContext
 import java.time.LocalDate
 import java.time.ZoneOffset
 import java.util.concurrent.ConcurrentHashMap
 import javax.inject.Inject
 import javax.inject.Singleton
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.launch
 
 /**
  * #1811: Pure JVM matcher for alert-only helplines (domains + `host/path` prefixes via [UrlCategoryPolicy]).
@@ -95,49 +94,45 @@ object HelplinePolicy {
     }
 }
 
+/** One visit to a help service that the parent is still to be told about: never the address, only the service. */
+internal data class HelplineVisit(
+    val serviceId: String,
+    val utcDay: String,
+    val owner: RowOwner,
+    val at: CapturedAt,
+    /** On the [WaitingClock], for ADR-0094's limit only. */
+    val readAt: Long,
+)
+
 /**
- * #1811: Posts one `helpline_visit` warning alert per helpline service per UTC day.
+ * #1811: Raises one `helpline_visit` warning alert per helpline service per UTC day.
  * Carries only `serviceId` (never the raw URL or page path); the server resolves the
  * trusted display name from `pack.json` and enforces the same per-service-per-day dedupe key.
+ *
+ * [HelplineAlertWorker] sends it, so an alert raised while the phone is offline waits instead of being lost.
  */
 @Singleton
-class HelplineAlertReporter @Inject constructor(
+class HelplineAlertReporter internal constructor(
     private val settings: AgentSettings,
-    private val api: ApiService,
     private val consent: ConsentState,
+    private val clock: () -> CapturedAt,
+    private val waitingClock: () -> Long,
+    private val send: (HelplineVisit) -> Unit,
 ) {
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-    private val sentByDay = ConcurrentHashMap<String, Boolean>()
+    @Inject constructor(@ApplicationContext context: Context, settings: AgentSettings, consent: ConsentState) :
+        this(settings, consent, { CapturedAt.now(context) }, { WaitingClock.get(context).now() }, { HelplineAlertWorker.enqueue(context, it) })
+
+    private val raised = ConcurrentHashMap<Pair<String, RowOwner>, Boolean>()
 
     fun report(serviceId: String, utcDay: String = LocalDate.now(ZoneOffset.UTC).toString()) {
         if (consent.isPaused()) return
         val normalized = serviceId.trim().lowercase()
         if (normalized.isEmpty()) return
-        val key = HelplinePolicy.dedupeKey(normalized, utcDay)
-        if (sentByDay.putIfAbsent(key, true) != null) return
-        if (sentByDay.size > 256) {
-            sentByDay.keys.removeIf { !it.endsWith(":$utcDay") }
-        }
-        scope.launch {
-            runCatching {
-                api.postInternalAlert(
-                    AlertDto(
-                        childId = settings.childId(),
-                        deviceId = settings.deviceId(),
-                        severity = "warning",
-                        category = "helpline_visit",
-                        title = "Connection to a help or crisis service",
-                        // Not "visited": this is a name lookup, before any page opens.
-                        body = "This device tried to connect to a help or crisis service. This can happen in " +
-                            "the background, even if nobody opened the page. This service always stays open.",
-                        metadata = mapOf("serviceId" to normalized),
-                        dedupeKey = key,
-                    ),
-                )
-            }.onFailure {
-                // Allow retry on transient network failure within the same day.
-                sentByDay.remove(key)
-            }
-        }
+        val owner = settings.ownerForNewRowSync() ?: return
+        // A visit in the next settings period is one of its own: the alert of the period before may be refused.
+        val key = HelplinePolicy.dedupeKey(normalized, utcDay) to owner
+        if (raised.putIfAbsent(key, true) != null) return
+        if (raised.size > 256) raised.keys.removeIf { !it.first.endsWith(":$utcDay") }
+        send(HelplineVisit(normalized, utcDay, owner, clock(), waitingClock()))
     }
 }

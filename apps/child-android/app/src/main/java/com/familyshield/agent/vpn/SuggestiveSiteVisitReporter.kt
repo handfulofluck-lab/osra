@@ -30,6 +30,7 @@ internal class SuggestiveSiteVisitReporter(
         val deviceId = settings.deviceIdSync() ?: return
         val generation = settings.pairingGenerationSync()
         val consentEpoch = consent.pauseEpoch()
+        val period = settings.consentPeriodSync()
         if (!settings.isSignAndUploadAllowedSync() || !recent.record(deviceId, consentEpoch, domain, SystemClock.elapsedRealtime())) return
 
         scope.launch {
@@ -38,7 +39,7 @@ internal class SuggestiveSiteVisitReporter(
                 !settings.isSignAndUploadAllowedSync()
             ) return@launch
             try {
-                api.postSuggestiveSiteVisit(deviceId, SuggestiveSiteVisitDto(domain))
+                api.postSuggestiveSiteVisit(deviceId, SuggestiveSiteVisitDto(domain, period))
             } catch (error: HttpException) {
                 if (generation == settings.pairingGenerationSync()) consent.onPollFailure(error)
             } catch (_: IOException) {

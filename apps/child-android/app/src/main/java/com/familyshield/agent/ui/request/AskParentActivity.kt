@@ -318,6 +318,7 @@ class AskParentActivity : ComponentActivity() {
             requestId = requestId,
         )
         sendState = AskSendState.SENDING
+        val period = settings.consentPeriodSync()
         lifecycleScope.launch {
             val result = withContext(Dispatchers.IO) {
                 runCatching {
@@ -331,6 +332,7 @@ class AskParentActivity : ComponentActivity() {
                             body = payload.body,
                             metadata = payload.metadata,
                             dedupeKey = payload.dedupeKey,
+                            consentPeriod = period,
                         ),
                     )
                 }

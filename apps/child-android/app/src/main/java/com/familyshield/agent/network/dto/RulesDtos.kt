@@ -13,6 +13,8 @@ data class RuleSetDto(
      * row starts at, rather than as a signal the agent cannot know.
      */
     val rulesVersion: Int = 1,
+    /** The family's settings period; goes back with everything collected in it. Null = the server did not say. */
+    val consentPeriod: String? = null,
     val childId: String = "",
     val screenTime: ScreenTimeRuleDto = ScreenTimeRuleDto(),
     val webFilter: WebFilterRuleDto = WebFilterRuleDto(),
@@ -45,6 +47,9 @@ data class RuleSetDto(
     /** #1295: explicit recent parent replies (kept_blocked / grant / decline) for live C-02/C-03 updates. */
     val recentRequestDecisions: List<RequestDecisionDto> = emptyList(),
     val updatedAt: String = "",
+    /** #2024: "running" or "paused" with the family's plan. Null from a server that does not send it. */
+    val service: String? = null,
+    val serviceVersion: Int? = null,
     /** ADR-0094 §5, only on the phone and never from the server: see [com.familyshield.agent.social.SwitchOffMarks]. */
     val switchOffMarks: Map<String, Long>? = null,
 )

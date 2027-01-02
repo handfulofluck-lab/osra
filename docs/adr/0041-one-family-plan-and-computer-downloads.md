@@ -128,8 +128,22 @@ What exists today (checked on `main@4d3a291`):
   the plan ends; the family gets a safe disconnect. After the plan ends, the
   family keeps its children, devices, rules and history; nothing is unpaired or deleted, and a child is
   never left suddenly unprotected at night: the change takes effect at the next family-local 10:00.
-  What a family without a plan keeps is the free tier (**M3**).
+  *Amended 2026-12-28:* the free tier this line once named does not exist; see D5.
 - Restore: "Restore purchases" on both apps re-sends the store's current transactions to the server.
+
+### D5 — The free trial (2026-12-28, Karim, #617 8157881503, 8158269187, 8158413923; build task #2484)
+
+- **14 days in every country, without a payment method.** We run it, no store is involved. It starts when the owner
+  confirms the email address. In the US no child under 13 can be added before a real store charge.
+- **One per family, for good:** one `family_purchases` row with the source `trial`. A family that had a plan or a grant
+  gets none. A new account can start another one; that is accepted for the launch.
+- **A parent can subscribe on any day.** The free days that are left end with the purchase, and the app says so first.
+- **After the end** there is no free tier: two warnings, then the pause of #2024. Only the server's stored date ends it.
+- **The first device needs a plan, a running trial or a grant** (`PAIRING_NEEDS_PLAN`). Asked when the code is made and
+  when the parent allows the phone. A family with a connected device is not asked again. Removing a device, alerts, SOS,
+  export and deletion never ask.
+- **`FREE_TRIAL`** decides how a new family starts: `off`, `own` (as above) or `store`, the trial of Google and Apple with
+  a payment method, which Karim wants later. A trial that runs at the switch goes on to its end.
 
 ### D4 — The computer clients come from osratech.com
 
@@ -255,8 +269,7 @@ What has to move for this:
   (D4's two-signer list).
 - **M2 — Where families can pay.** **Decided 2026-11-12: in the apps only at launch** (Google Play and
   the App Store); osratech.com offers downloads only.
-- **M3 — Prices and what a family without a plan keeps** (monthly and yearly price per store region,
-  the free tier, the device cap).
+- **M3 — Prices** (monthly and yearly price per store region, the device cap). There is no free tier (D3, D5).
 - **M4 — Store paperwork** the maintainer does in the consoles: the subscription products on Play and
   App Store Connect, the Play service account for the Developer API, the RTDN Pub/Sub topic, the App
   Store Server Notifications URL, and the Data safety / App Privacy "Purchases" answers. Claude prepares
