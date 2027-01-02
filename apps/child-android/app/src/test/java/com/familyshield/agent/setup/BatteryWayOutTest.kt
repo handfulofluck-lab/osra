@@ -355,6 +355,86 @@ class BatteryWayOutTest {
         }
     }
 
+    private fun adminOff() {
+        val phone = context.getSystemService(DevicePolicyManager::class.java)
+        while (admin.isAdminActive()) phone.removeActiveAdmin(admin.adminComponent)
+    }
+
+    // Mutant: say "done" whenever Device admin is on, or whenever the battery setting is on.
+    @Test
+    fun `done is said only when both are on, else the page names the one that is missing`() {
+        needsTheList()
+        fun shown(adminOn: Boolean, setting: Boolean): Page? {
+            if (adminOn) adminOn() else adminOff()
+            setSetting(setting)
+            return steps().page()
+        }
+        assertEquals(Page.DONE, shown(adminOn = true, setting = true))
+        assertEquals("Device admin is missing", Page.TURN_ADMIN_ON, shown(adminOn = false, setting = true))
+        assertEquals("the battery setting is missing, and it needs all steps", Page.TURN_ADMIN_OFF, shown(adminOn = true, setting = false))
+        assertEquals("both are missing: the battery setting comes first", Page.OPEN_LIST, shown(adminOn = false, setting = false))
+        fun button(page: Page) = batteryWayOutCopy(context, page).grantButton
+        assertEquals("Turn Device admin on", button(Page.TURN_ADMIN_ON))
+        assertEquals("Turn Device admin off", button(Page.TURN_ADMIN_OFF))
+        assertEquals("Open battery settings", button(Page.OPEN_LIST))
+    }
+
+    // Mutants: close the page, or keep saying "done".
+    @Test
+    fun `a setting that goes off under the last page is named, also after the list was open`() {
+        needsTheList()
+        val steps = steps(listOpened = true)
+        setSetting(true)
+        assertEquals(Page.DONE, steps.page())
+        setSetting(false)
+        assertEquals("a new round", Page.TURN_ADMIN_OFF, steps.page())
+        assertEquals("and it stays", Page.TURN_ADMIN_OFF, steps.page())
+        setSetting(true)
+        assertEquals(Page.DONE, steps.page())
+        adminOff()
+        assertEquals(Page.TURN_ADMIN_ON, steps.page())
+        setSetting(false)
+        steps.listOpened = true
+        assertEquals(Page.STILL_OFF, steps.page())
+        adminOn()
+        assertNull("Device admin on without the setting is still \"do this later\"", steps.page())
+    }
+
+    // Mutant: a phone that gives no answer counts as "on".
+    @Test
+    fun `without an answer about the battery setting nothing is said`() {
+        val silent = object : android.content.ContextWrapper(context) {
+            override fun getSystemService(name: String): Any? = if (name == Context.POWER_SERVICE) null else super.getSystemService(name)
+        }
+        assertNull(BatteryWayOutSteps(silent, admin, false, false, { busy }, { pin }, { now }).page())
+    }
+
+    // Mutants: look only when the page comes back; look while Android's question is open.
+    @Test
+    fun `while the page says that something is on, it looks again`() = runBlocking<Unit> {
+        var page = Page.DONE
+        var asking = false
+        var looks = 0
+        val looking = launch(start = CoroutineStart.UNDISPATCHED) {
+            BatteryWayOutPolicy.lookWhilePageSaysOn({ page }, { asking }, lookMs = 5) { looks += 1 }
+        }
+        suspend fun looksNow(): Boolean {
+            delay(20)
+            val before = looks
+            delay(60)
+            return looks > before
+        }
+        assertTrue(looksNow())
+        page = Page.TURN_ADMIN_ON
+        assertTrue(looksNow())
+        asking = true
+        assertFalse(looksNow())
+        asking = false
+        page = Page.OPEN_LIST
+        assertFalse(looksNow())
+        looking.cancelAndJoin()
+    }
+
     // Mutants: hide "still off" under the hint at large text; repeat the first explanation before the last step.
     @Test
     fun `each page says first what is new on it`() {

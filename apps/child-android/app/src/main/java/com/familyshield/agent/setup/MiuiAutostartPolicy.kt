@@ -61,7 +61,11 @@ data class BatteryStepEvaluation(
     val nextStep: NextBatteryStep,
     val shouldOfferConfirmation: Boolean,
     val grantSource: BatteryGrantSource,
+    val asksFor: XiaomiAsk = XiaomiAsk.BOTH,
 )
+
+/** What the confirm button of the Xiaomi step asks about: only what the phone doesn't tell us by itself. */
+enum class XiaomiAsk { AUTOSTART, NO_RESTRICTIONS, BOTH }
 
 /**
  * #1541: Distinct presentation stages for `Grant.BATTERY` on Xiaomi/MIUI so the screen progresses
@@ -177,20 +181,26 @@ object MiuiAutostartPolicy {
             MiuiAutostartState.DENIED -> false
             MiuiAutostartState.UNREADABLE -> autostartConfirmed
         }
+        val batteryOk = when {
+            batterySaverOpened -> batterySaverConfirmed
+            askBatterySaverAgain -> false
+            else -> ignoringBatteryOptimizations
+        }
+        val asksFor = when {
+            autostartState == MiuiAutostartState.ALLOWED -> XiaomiAsk.NO_RESTRICTIONS
+            batteryOk -> XiaomiAsk.AUTOSTART
+            else -> XiaomiAsk.BOTH
+        }
         if (!autostartOk) {
             return BatteryStepEvaluation(
                 isGranted = false,
                 nextStep = NextBatteryStep.OPEN_MIUI_AUTOSTART,
                 shouldOfferConfirmation = autostartState == MiuiAutostartState.UNREADABLE && !autostartConfirmed,
                 grantSource = BatteryGrantSource.UNGRANTED,
+                asksFor = asksFor,
             )
         }
         val batteryByPowerKeeperAttestation = !ignoringBatteryOptimizations && batterySaverOpened && batterySaverConfirmed
-        val batteryOk = when {
-            batterySaverOpened -> batterySaverConfirmed
-            askBatterySaverAgain -> false
-            else -> ignoringBatteryOptimizations
-        }
         val source = when {
             !batteryOk -> BatteryGrantSource.UNGRANTED
             autostartState == MiuiAutostartState.UNREADABLE && batteryByPowerKeeperAttestation ->
@@ -206,6 +216,7 @@ object MiuiAutostartPolicy {
             nextStep = if (batteryOk) NextBatteryStep.COMPLETE else NextBatteryStep.OPEN_BATTERY_SAVER,
             shouldOfferConfirmation = !batteryOk && batterySaverOpened && !batterySaverConfirmed,
             grantSource = source,
+            asksFor = asksFor,
         )
     }
 

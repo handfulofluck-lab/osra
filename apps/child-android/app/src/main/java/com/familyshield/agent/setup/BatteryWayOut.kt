@@ -59,8 +59,17 @@ object BatteryWayOutPolicy {
         givenAtMs != null && nowMs >= givenAtMs && nowMs - givenAtMs < PERMISSION_MS
 
     internal const val LOOK_MS = 400L
+    internal const val LOOK_AGAIN_MS = 1_000L
     internal const val WAIT_MS = 2 * 60_000L
     internal const val LEAVE_MS = 10_000L
+
+    /** While the page is in front. A setting can go off under a page that says that it is on. */
+    suspend fun lookWhilePageSaysOn(page: () -> Page, asking: () -> Boolean, lookMs: Long = LOOK_AGAIN_MS, look: () -> Unit) {
+        while (true) {
+            delay(lookMs)
+            if (!asking() && (page() == Page.DONE || page() == Page.TURN_ADMIN_ON)) look()
+        }
+    }
 
     /**
      * While the parent is in Android's list: true as soon as the setting is on, so that the page comes back by itself.
@@ -103,6 +112,9 @@ object BatteryWayOutPolicy {
 class BatteryWayOut(private val context: Context, private val deviceAdmin: DeviceAdminManager) {
 
     fun settingHeld(): Boolean = BatterySwitchPolicy.settingHeld(context)
+
+    /** For saying "it is on": a phone that gives no answer isn't enough for that. */
+    fun settingGiven(): Boolean = BatterySwitchPolicy.settingGiven(context)
 
     fun offered(): Boolean = deviceAdmin.isAdminActive() && BatteryWayOutPolicy.offered(
         settingHeld = settingHeld(),
@@ -189,6 +201,7 @@ class BatteryWayOutSteps(
 
     private val wayOut = BatteryWayOut(context, deviceAdmin)
     private var pinAcceptedAtMs: Long? = null
+    private var saidDone = false
 
     fun settingHeld(): Boolean = wayOut.settingHeld()
 
@@ -199,7 +212,20 @@ class BatteryWayOutSteps(
         val page = BatteryWayOutPolicy.page(adminActive, wayOut.settingHeld(), listOpened)
         // The setting is given: nothing is left to do on the battery pages.
         if (page == BatteryWayOutPolicy.Page.TURN_ADMIN_ON) BatteryWayOut.closePages()
-        if (page != BatteryWayOutPolicy.Page.TURN_ADMIN_OFF) return page
+        if (page == BatteryWayOutPolicy.Page.DONE) {
+            saidDone = wayOut.settingGiven()
+            return page.takeIf { saidDone }
+        }
+        if (page != BatteryWayOutPolicy.Page.TURN_ADMIN_OFF) {
+            saidDone = false
+            return page
+        }
+        // Both were on and the battery setting went off again: that is a new round, not "do this later".
+        if (saidDone) {
+            saidDone = false
+            listOpened = false
+            return page.takeIf { wayOut.offered() && !busy() && pinStatus() == ParentPinStatus.SET }
+        }
         // Device admin was turned on again without the setting: that is "do this later", not a new round.
         val later = listOpened || turnOnOnly
         return page.takeIf { !later && wayOut.offered() && !busy() && pinStatus() == ParentPinStatus.SET }

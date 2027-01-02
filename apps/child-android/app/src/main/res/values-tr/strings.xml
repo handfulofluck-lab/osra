@@ -358,6 +358,11 @@
     <string name="miui_battery_saver_why">Otomatik başlatma açık. Şimdi OSRA\'nın etkin kalması için \"Kısıtlama yok\" seçeneğini seçin.</string>
     <string name="miui_battery_saver_button">Pil ayarlarını aç</string>
     <string name="miui_battery_confirm_why">Otomatik başlatma\'nın açık ve Kısıtlama yok seçeneğinin seçili olduğundan emin olun, ardından bu adımı bitirmek için aşağıya dokunun.</string>
+    <string name="miui_confirm_battery_button">Bitti, \"Kısıtlama yok\" seçili</string>
+    <string name="miui_confirm_battery_hint">Bu telefon \"Kısıtlama yok\" ayarını otomatik olarak kontrol edemiyor. Bu seçeneği seçtikten sonra aşağıya dokunun.</string>
+    <string name="miui_confirm_battery_why">Otomatik başlatma açık. \"Kısıtlama yok\" seçeneğinin seçili olduğundan emin olun, ardından bu adımı bitirmek için aşağıya dokunun.</string>
+    <string name="miui_confirm_autostart_button">Bitti, Otomatik başlatma açık</string>
+    <string name="miui_confirm_autostart_hint">Bu telefon Otomatik başlatma ayarını kontrol edemiyor. Ayarı açtıktan sonra aşağıya dokunun.</string>
     <string name="miui_battery_reopen_button">Pil ayarlarını tekrar aç</string>
     <string name="miui_popup_off">Arka plan açılır pencereleri kapalı. Diğer izinler bölümünden \"Arka planda çalışırken açılır pencereleri görüntüle\" seçeneğini açıp buraya geri dönün.</string>
     <string name="overlay_part2_badge">Bölüm 2 / 2</string>

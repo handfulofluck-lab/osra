@@ -2174,6 +2174,7 @@ class PairingActivity : ComponentActivity() {
         } ?: BatteryStepUiPhase.PRIMARY
         val showMiuiAutostartConfirm = (miuiBatteryEval?.shouldOfferConfirmation == true) ||
             (g == OnboardingPolicy.Grant.ACCESSIBILITY && !row.granted && MiuiAccessibilityRecoveryPolicy.needsUnreadableAutostartConfirm(this))
+        val xiaomiAsk = if (showMiuiAutostartConfirm) (miuiBatteryEval ?: MiuiAutostartPolicy.evaluateForDevice(this)).asksFor else null
         val promoteMiuiBatteryConfirm = miuiBatteryEval != null &&
             MiuiAutostartPolicy.shouldPromoteConfirmButton(miuiBatteryEval)
         // #1287 finding 3 & #1540: once part 1 (AOSP overlay) is granted on MIUI, name part 2
@@ -2199,7 +2200,9 @@ class PairingActivity : ComponentActivity() {
                 miuiSaverNext ->
                     getString(R.string.miui_battery_saver_why)
                 miuiBatteryUiPhase == BatteryStepUiPhase.MIUI_CONFIRM_DONE ->
-                    getString(R.string.miui_battery_confirm_why)
+                    getString(
+                        if (xiaomiAsk == XiaomiAsk.NO_RESTRICTIONS) R.string.miui_confirm_battery_why else R.string.miui_battery_confirm_why,
+                    )
                 precise -> getString(R.string.location_approximate_why)
                 c05 -> getString(g.c05WhyRes)
                 else -> getString(g.whyRes)
@@ -2226,12 +2229,24 @@ class PairingActivity : ComponentActivity() {
             restrictedSettingsGuide = restrictedGuide,
             confirmHint = when {
                 showMiuiConfirm -> getString(R.string.miui_popup_confirm_hint)
-                g == OnboardingPolicy.Grant.BATTERY && showMiuiAutostartConfirm -> getString(R.string.miui_autostart_confirm_hint)
+                g == OnboardingPolicy.Grant.BATTERY && xiaomiAsk != null -> getString(
+                    when (xiaomiAsk) {
+                        XiaomiAsk.AUTOSTART -> R.string.miui_confirm_autostart_hint
+                        XiaomiAsk.NO_RESTRICTIONS -> R.string.miui_confirm_battery_hint
+                        XiaomiAsk.BOTH -> R.string.miui_autostart_confirm_hint
+                    },
+                )
                 else -> null
             },
             confirmButton = when {
                 showMiuiConfirm -> getString(R.string.miui_popup_confirm_button)
-                showMiuiAutostartConfirm -> getString(R.string.miui_autostart_confirm_button)
+                xiaomiAsk != null -> getString(
+                    when (xiaomiAsk) {
+                        XiaomiAsk.AUTOSTART -> R.string.miui_confirm_autostart_button
+                        XiaomiAsk.NO_RESTRICTIONS -> R.string.miui_confirm_battery_button
+                        XiaomiAsk.BOTH -> R.string.miui_autostart_confirm_button
+                    },
+                )
                 else -> null
             },
             confirmAsPrimary = promoteMiuiBatteryConfirm,
