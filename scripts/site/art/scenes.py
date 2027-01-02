@@ -220,7 +220,7 @@ def opening(aim, lens):
     if D:
         shoot(-4.47, -21, 6.6, -4.47, aim, 41)
     else:
-        shoot(0, -22, 7.1, 0, aim, lens, w=1000, h=1150)
+        shoot(0, -22, 7.1, 0, aim, lens, w=1000, h=1000)
 
 
 if name == 'setup':
@@ -246,7 +246,7 @@ if name == 'setup':
             arms=(((-.58, -.20, height), (-.24, -.69, height)),
                   ((.58, -.20, height), (.24, -.69, height))),
             phone=((0, -.83, height+.09), (-.33, 0, 0)))
-    opening(2.56, 86)
+    opening(2.35, 108)
 
 
 if name == 'two':
@@ -282,4 +282,4 @@ if name == 'two':
     path([ends[0], (-.97, -.72, 3.24), (-.68, -.55, 4.32),
           (0, -.45, 4.73), (.71, -.58, 4.32), ends[1]],
          mat('#FFB34C', emit=.91), r=.068)
-    opening(2.27, 83)
+    opening(2.3, 100)

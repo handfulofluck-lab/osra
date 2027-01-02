@@ -72,7 +72,7 @@ def check(scene, layout, lang, draft):
     elif layout == 'd':
         dims = (2400, 1200)
     else:
-        dims = (1000, 1150 if scene in OPENERS else 1100 if scene == 'wake' else 1000)
+        dims = (1000, 1000 if scene in OPENERS else 1100 if scene == 'wake' else 1000)
     assert (render['w'], render['h']) == dims
     if scene in ('wake', 'ai', 'sleep', 'close'):
         assert len(calls['ring']) == len(calls['keep_at']) == 1

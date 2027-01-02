@@ -15,24 +15,23 @@ def island(x=0,y=0,r=3.6): cyl(x,y,0,r,.34,'sea',bev=.14,v=180); cyl(x+.05,y+.05
 reset()
 if name=='wake':
     light(); island(r=3.9); ring(.25,1.7,2.95,2.6,.38); keep_at(.25)
-    ball(-3.9,3.6,4.0,1.0,mat('#FFB84A',emit=.55))
+    ball(-1.75 if AR else 2.25,1.7,4.95,.62,mat('#FFB84A',emit=.55))  # the sun is the dot of the OSRA mark
     bed(.15,.1,.62,s=1.12,rz=-.16)
     o=quilt(-.55,1.72,1.9,.86,'lav',bump=((.35,0,.3,.55),)); o.scale=(1.12,)*3; o.location=(.15,.1,.62); o.rotation_euler[2]=-.16
     maya((-.72,-.05,1.5),rz=.12,hips=(0,0,.12),feet=(((.1,-.1,.05),(.6,0,.05)),((.3,-.1,.05),(.7,0,.05))),arms=(((-.78,-.05,1.2),(-.72,-.02,1.95)),((.78,-.05,1.2),(.74,-.02,1.95))),top='lav',legs='lav',face='happy',head=(-.1,0,-.06))
     cyl(-2.45,-.55,.62,.42,.62,'white',bev=.06); lamp(-2.55,-.45,1.24); o=prism(rrect(.3,.54,.05),.05,(0,0,0),'ink',.015); o.location=(-2.22,-.72,1.28); o.rotation_euler=(math.pi/2,0,.3)
     tree(3.05,.6,.34,1.05,'teal',0); tree(3.35,-.9,.34,.75,'sage',1); tree(-3.3,.7,.34,.85,'teal',2)
     for sx in(0,.3): o=ball(.9+sx,-2.3,.72,.16,None,(.75,1.5,.6)); o.data.materials.append(cloth('red'))
-    cloud(4.6,3,5.3,.5,'mint')
     if D: shoot(-3.7,-19,6.8,-3.7,2.45,44)
-    else: shoot(0,-24,9.5,0,2.2,82,h=1100)
+    else: shoot(0,-24,9.5,0,2.25,92,h=1100)
 if name=='chat':
     light()
     cyl(0,.2,0,3.0,.26,'sand',bev=.1,v=160); o=ball(0,.35,.72,1.15,None,(1.15,1,.55)); o.data.materials.append(cloth('teal'))
     maya((0,-.25,.95),hips=(0,0,.22),feet=(((-.42,-.75,.3),(-.45,-1.0,-.45)),((.42,-.75,.3),(.45,-1.0,-.45))),arms=(((-.62,-.3,.5),(-.17,-.66,.62)),((.62,-.3,.5),(.17,-.66,.62))),phone=((0,-.82,.78),(-.55,0,0)),face='worried',head=(.22,0,0),look=(0,-.9))
-    bubble(-2.9,1.1,4.1,2.3,1.0,'white',(1.6,1.1),'mint',1,.1); bubble(2.9,1.2,4.5,2.1,.9,'mint',(1.4,.9),'sea',-1,-.1); bubble(-3.2,.6,2.3,1.7,.8,'sea',(1.0,),'mint',1,.1)
+    bubble(-2.35 if D else -2.9,1.1,4.1,2.1 if D else 2.3,1.0,'white',(1.6,1.1),'mint',1,.1); bubble(2.9,1.2,4.5,2.1,.9,'mint',(1.4,.9),'sea',-1,-.1); bubble(-2.75 if D else -3.2,.6,2.3,1.7,.8,'sea',(1.0,),'mint',1,.1)
     bubble(2.95,-.1,2.7,2.7,1.25,'red',(2.0,1.5),'#F3C3C0',-1,-.16)
     if D: shoot(-3.3,-19,5.0,-3.3,2.6,44)
-    else: shoot(0,-20,5.4,0,2.5,70)
+    else: shoot(0,-20,5.4,0,2.5,78)
 
 # The page overlays copy on the outer 45%. Keep the island on the other
 # half, then reframe the same geometry under the copy for small screens.
@@ -40,7 +39,7 @@ def frame(aim=2.5, height=6.6):
     if D:
         shoot(-4.05, -20, height, -4.05, aim, 43)
     else:
-        shoot(0, -22, height + .55, 0, aim, 82)
+        shoot(0, -22, height + .55, 0, aim, 94)
 
 if name == 'school':
     light()
@@ -67,7 +66,9 @@ if name == 'link':
     # The raised rim makes the screen read as a recessed threshold.
     x = .85
     prism(rrect(2.86, 5.15, .45), .56, (x, .58, 3.195), 'teal', .12)
-    prism(rrect(2.61, 4.91, .36), .09, (x, .26, 3.195), '#0C1C29', .04)
+    # A way that leads down into the dark.
+    for i, shade in enumerate(('#1E4A52', '#16363E', '#0E242B', '#071519', '#020708')):
+        prism(rrect(2.61 - .42*i, 4.91 - .6*i, .36 - .04*i), .05, (x, .26 - .008*i, 3.195 - .3*i), mat(shade, rough=.9, coat=0), 0)
     prism(rrect(.74, .14, .07), .05, (x, .19, 5.4), 'sea', .02)
     for i in range(3):
         box(x, -.12 - .42*i, .62, 2.39, .45, .17*(3-i), 'white', .05)
@@ -101,7 +102,7 @@ if name == 'ai':
     keep_at(0)
     area((0, .56, 5.12), (0, -.48, 3.3), 2.4, 175, '#B9FFF1')
     area((0, -4, 4.2), (0, -.48, 3.6), 3, 105, '#FFF0DC')
-    bubble(0, -.48, 3.8, 2.86, 1.41, 'red', (2.12, 1.74, 1.06),
+    bubble(.1, -.48, 3.75, 2.45, 1.3, 'red', (1.75, 1.4, .9),
            '#FFDBD5', 1, -.08)
     frame(2.58, 7.1)
 
@@ -186,16 +187,16 @@ if name == 'sleep':
             (math.radians(60 + i*5) for i in range(49))]
     moon += [(.5 - .7*math.sin(i*math.pi/36), -math.sqrt(.75)*math.cos(i*math.pi/36))
              for i in range(1, 36)]
-    prism(moon, .2, (-3.02, 2.67, 4.54), mat('sand', emit=1.1), .055)
+    prism(moon, .2, (-3.75 if D else -2.9, 2.67, 5.0 if D else 5.05), mat('sand', emit=1.1), .055)
     # Keep the pillow, child and quilt in bed-local coordinates.
     mattress = bed(.15, .1, .62, s=1.12, rz=-.16)
     sleeper = maya((1.02, -.12, 1.16), s=.78, face='sleep', top='lav', legs='lav',
-                   arms=(((-.38, -.11, 1.09), (-.39, -.19, 1.52)),
-                         ((.41, -.11, 1.09), (.37, -.24, 1.42))))
+                   arms=(((-.4, .05, .85), (-.36, .1, .5)),
+                         ((.4, .05, .85), (.36, .1, .5))))
     sleeper.rotation_euler[1] = -1.38
     sleeper.parent = mattress
     cover = quilt(-.28, 1.61, 1.9, .91, 'lav',
-                  bump=((.04, -.08, .83, .65), (.78, -.06, .52, .55)))
+                  bump=((.0, -.08, .5, .62), (.95, -.06, .5, .62)))
     cover.parent = mattress
     cyl(-2.45, -.55, .62, .42, .62, 'white')
     lamp(-2.55, -.45, 1.24, lit=0)

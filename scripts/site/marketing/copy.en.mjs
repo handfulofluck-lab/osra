@@ -149,8 +149,8 @@ export default {
     },
     both: { h2: "The plans differ only in size", lede: "Family is made for most homes. Family Plus is there when yours has more children or more devices." },
     plans: [
-      { name: "Family", price: "US$0.99", then: "Then US$1.49 a month.", year: "Or by the year: US$10.49 for the first year, then US$15.99 a year.", fits: "Up to 3 children and 5 devices.", alt: "One house with three marbles in front of it." },
-      { name: "Family Plus", price: "US$1.69", then: "Then US$2.49 a month.", year: "Or by the year: US$17.49 for the first year, then US$26.49 a year.", fits: "Up to 10 children and 40 devices.", alt: "Two houses side by side with ten marbles in front of them." },
+      { name: "Family", price: "US$0.99", then: "Then US$1.49 a month.", year: "Or by the year: US$10.49 for the first year, then US$15.99 a year.", fits: "Up to 3 children and 5 devices.", alt: "Three children in front of a house." },
+      { name: "Family Plus", price: "US$1.69", then: "Then US$2.49 a month.", year: "Or by the year: US$17.49 for the first year, then US$26.49 a year.", fits: "Up to 10 children and 40 devices.", alt: "Ten children in front of a house." },
     ],
   },
 
