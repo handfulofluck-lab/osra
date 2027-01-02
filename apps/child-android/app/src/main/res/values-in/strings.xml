@@ -41,7 +41,6 @@
     <string name="pair_in_use">Kode ini sudah dipakai oleh ponsel lain. Minta kode baru kepada orang tuamu.</string>
     <string name="pair_consent">Orang tuamu perlu memberikan persetujuan di aplikasi OSRA sebelum ponsel ini bisa dipasangkan.</string>
     <string name="pair_invalid_code">Kode pemasangan tidak valid atau sudah kedaluwarsa.</string>
-    <string name="pair_failed">Pemasangan gagal: %1$s</string>
     <string name="pair_pin_title">Terpasang. Sekarang atur PIN orang tua</string>
     <string name="pair_pin_body">PIN ini akan diminta setiap kali ada yang mencoba menghapus perlindungan OSRA di perangkat ini (menonaktifkan admin perangkat, mencopot aplikasi, memasangkan ulang). Simpan untuk Anda sendiri — anak Anda tidak boleh mengetahuinya.</string>
     <string name="pair_pin_label">PIN orang tua</string>
@@ -51,7 +50,7 @@
     <string name="pair_pin_mismatch">Kedua PIN tidak sama.</string>
     <string name="pair_qr_invalid">Kode QR itu bukan kode pemasangan OSRA yang valid. Masukkan detailnya secara manual atau pindai lagi.</string>
     <string name="pair_scan_empty">Pemindai tidak menemukan kode. Masukkan detailnya secara manual atau pindai lagi.</string>
-    <string name="pair_network_error">kesalahan jaringan</string>
+    <string name="pair_network_error">Ponsel ini tidak dapat terhubung ke OSRA. Periksa koneksi internet, lalu coba lagi.</string>
     <string name="pair_title">Agen Anak OSRA</string>
     <string name="pair_server_hint">https://server-anda atau 192.168.1.5:3000</string>
     <string name="pair_code_hint">Kode pemasangan 6 digit</string>
@@ -152,13 +151,13 @@
     <string name="c05_grant_usb_title">Debugging USB</string>
     <string name="c05_grant_usb_button">Buka Opsi pengembang</string>
     <string name="setup_protect_title">Lindungi perangkat ini</string>
-    <string name="setup_protect_body">Di layar berikutnya, ketuk \"Aktifkan\" untuk memberi OSRA hak admin perangkat. Dengan ini, aplikasi tidak bisa dicopot tanpa PIN orang tua dan orang tua dapat mengunci perangkat dari jarak jauh. Tanpanya, perlindungan hanya berupa peringatan.</string>
+    <string name="setup_protect_body">Di layar berikutnya, ketuk \"Aktifkan\" untuk memberi OSRA hak admin perangkat. Dengan ini, aplikasi tidak bisa dicopot tanpa PIN orang tua dan orang tua dapat mengunci perangkat dari jarak jauh. Tanpanya, perlindungan dari penghapusan nonaktif.</string>
     <string name="setup_activate_admin">Aktifkan admin perangkat</string>
     <string name="setup_skip">Lewati dulu</string>
     <string name="setup_try_activate_again">Coba Aktifkan lagi</string>
     <string name="setup_continue_without">Lanjutkan tanpa perlindungan</string>
     <string name="setup_complete_title">Penyiapan selesai</string>
-    <string name="setup_complete_body">Agen kini memantau perangkat ini.</string>
+    <string name="setup_complete_body">OSRA Kids kini aktif di ponsel ini.</string>
     <string name="setup_open_status">Buka status</string>
     <string name="setup_checklist_first_title">Selesaikan perlindungan perangkat ini</string>
     <string name="setup_checklist_title">Daftar periksa perlindungan</string>
@@ -195,10 +194,8 @@
     <string name="duplicate_agent_unpaired_notice_unverified">Mungkin ada aplikasi OSRA Kids kedua di ponsel ini, tetapi OSRA tidak dapat memastikan aplikasi itu milik kami. Jangan masukkan PIN orang tua Anda di sana. Siapkan aplikasi ini dulu. Lalu copot pemasangan aplikasi lainnya di Pengaturan ponsel. Jika ponsel tidak mengizinkannya, kirim email ke support@osratech.com.</string>
     <string name="duplicate_agent_parent_settings_unverified">Mungkin ada aplikasi OSRA Kids kedua di ponsel ini, tetapi OSRA tidak dapat memastikan aplikasi itu milik kami. Jangan masukkan PIN orang tua Anda di sana. Anda hanya perlu satu aplikasi: buka info aplikasi lainnya dan copot pemasangannya. Jika ponsel tidak mengizinkannya, kirim email ke support@osratech.com.</string>
     <string name="duplicate_agent_open_app_info">Buka info aplikasi</string>
-    <string name="setup_error_server_url_required">URL server wajib diisi</string>
-    <string name="setup_error_http">server mengembalikan HTTP %1$s</string>
-    <string name="setup_error_no_device_id">respons pemasangan tidak memiliki ID perangkat</string>
-    <string name="setup_error_unfinished">pemasangan tidak selesai</string>
+    <string name="setup_error_http">OSRA tidak dapat dijangkau saat ini. Coba lagi dalam beberapa menit. (Kesalahan %1$s)</string>
+    <string name="setup_error_unfinished">Ponsel ini tidak dapat dihubungkan. Minta kode baru kepada orang tuamu, lalu coba lagi.</string>
     <string name="onboarding_grant_accessibility_title">Layanan aksesibilitas</string>
     <string name="onboarding_grant_accessibility_why">Memblokir aplikasi, menjaga batas waktu, melindungi layar pencopotan, serta memeriksa pencarian dan teks di layar pada aplikasi obrolan, media sosial, dan video, kecuali jika orang tuamu menonaktifkannya. Tidak ada yang bisa bekerja tanpanya.</string>
     <string name="onboarding_grant_usage_title">Akses penggunaan</string>
@@ -210,11 +207,11 @@
     <string name="onboarding_grant_web_filter_title">Filter web (persetujuan VPN)</string>
     <string name="onboarding_grant_web_filter_why">Memblokir situs dan kategori, mengaktifkan SafeSearch, serta membuat jeda internet benar-benar bekerja.</string>
     <string name="onboarding_grant_location_title">Lokasi (izinkan sepanjang waktu)</string>
-    <string name="onboarding_grant_location_why">Menemukan lokasi perangkat dan peringatan zona lokasi; akses latar belakang membuatnya tetap aktif saat aplikasi ditutup.</string>
+    <string name="onboarding_grant_location_why">Agar orang tua dapat menemukan ponsel ini dan menerima peringatan tempat, bahkan saat aplikasi ditutup.</string>
     <string name="onboarding_grant_private_dns_title">DNS Pribadi tidak diatur ke penyedia</string>
     <string name="onboarding_grant_private_dns_why">Penyedia DNS Pribadi tertentu melewati filter web. Atur ke Otomatis atau Nonaktif.</string>
     <string name="onboarding_grant_battery_title">Baterai: tidak dibatasi</string>
-    <string name="onboarding_grant_battery_why">Tanpa ini, ponsel dapat menjeda agen di latar belakang sehingga perintah tiba terlambat.</string>
+    <string name="onboarding_grant_battery_why">Tanpa ini, ponsel dapat menjeda OSRA Kids sehingga perubahan dari orang tua sampai terlambat.</string>
     <string name="onboarding_grant_usb_title">Debugging USB nonaktif</string>
     <string name="onboarding_grant_usb_why">Jika debugging USB aktif, siapa pun yang memiliki komputer dapat menghapus data OSRA di ponsel ini. Nonaktifkan di Opsi pengembang.</string>
     <string name="onboarding_progress">%1$s dari %2$s langkah selesai</string>
@@ -222,7 +219,8 @@
     <string name="onboarding_capture_screen_only">OSRA Kids hanya memeriksa pesan saat pesan tersebut tampil di layar.</string>
     <string name="admin_parent_removal_note">Perlindungan dihapus dengan PIN orang tua. Ketuk Aktifkan untuk menyalakannya kembali.</string>
     <string name="admin_stale_title">Perlindungan tidak dapat diaktifkan</string>
-    <string name="admin_stale_body">Layar sistem tertutup tanpa mengaktifkan apa pun. Lapisan Samsung Knox masih mencatat OSRA sebagai administrator, sehingga sistem menolak aktivasi dengan pesan \"Admin is already added\".</string>
+    <string name="admin_stale_body">Samsung masih menganggap OSRA Kids sebagai aplikasi admin perangkat dari penyiapan sebelumnya, sehingga tidak mengizinkan Anda mengaktifkannya lagi.</string>
+    <string name="admin_stale_recovery">Ketuk \"Buka pengaturan admin perangkat\". Jika OSRA Kids ada di daftar, nonaktifkan, lalu kembali dan ketuk \"Coba Aktifkan lagi\".\n\nJika tidak ada di daftar, mulai ulang ponsel ini. Lalu buka OSRA Kids lagi, lanjutkan penyiapan, dan ketuk \"Izinkan admin perangkat\".</string>
     <string name="admin_stale_action">Buka pengaturan admin perangkat</string>
     <string name="pin_gate_title">Dilindungi oleh OSRA</string>
     <string name="pin_gate_hint">PIN orang tua</string>
@@ -266,8 +264,8 @@
     <string name="qr_permission_not_granted">Izin kamera tidak diberikan, jadi pemindai QR tidak dapat dimulai. Masukkan URL server dan kode pemasangan di bawah.</string>
     <string name="qr_camera_failed">Kamera tidak dapat dinyalakan. Masukkan URL server dan kode pemasangan di bawah.</string>
     <string name="qr_camera_ready">Kamera siap. Arahkan ponsel ke kode QR di layar orang tua.</string>
-    <string name="location_status_missing_permission">⚠️ Izin lokasi diperlukan untuk pelacakan GPS langsung dan peringatan zona lokasi.</string>
-    <string name="location_status_missing_background">⚠️ Lokasi: perlu \"Izinkan sepanjang waktu\" — tanpanya fitur Temukan dan peringatan zona lokasi tidak dapat menjangkau ponsel ini saat aplikasi ditutup.</string>
+    <string name="location_status_missing_permission">⚠️ Lokasi tidak diizinkan. Izinkan agar orang tua dapat menemukan ponsel ini dan menerima peringatan tempat.</string>
+    <string name="location_status_missing_background">⚠️ Lokasi belum disetel ke \"Izinkan sepanjang waktu\". Sebelum disetel, orang tua tidak dapat menemukan ponsel ini atau menerima peringatan tempat saat aplikasi ditutup.</string>
     <string name="location_status_service_stopped">⚠️ Layanan lokasi tidak berjalan.</string>
     <string name="location_status_active">✓ Lokasi aktif</string>
     <string name="location_action_grant">Berikan izin lokasi</string>
@@ -524,6 +522,11 @@
     <string name="oem_hint_coloros_battery">ColorOS: buka pengaturan baterai dan aplikasi untuk \"OSRA Kids\", lalu izinkan aktivitas latar belakang dan mulai otomatis.</string>
     <string name="device_admin_add_explanation">OSRA memerlukan izin admin perangkat untuk mencegah aplikasi ini dicopot pemasangannya dan mengunci perangkat saat orang tuamu meminta.</string>
     <string name="device_admin_disable_warning">Menghapus admin OSRA akan mematikan perlindungan kontrol orang tua di perangkat ini. Orang tuamu akan diberi tahu.</string>
+    <string name="disclosure_preview_title">Pratinjau pesan masuk</string>
+    <string name="disclosure_preview_what">OSRA Kids membaca teks pratinjau pesan masuk yang muncul di notifikasi dari aplikasi yang didukung dan sedang aktif.</string>
+    <string name="disclosure_preview_why">OSRA Kids mengirim teks pratinjau ke OSRA untuk pemeriksaan keamanan. Pertama, OSRA Kids mengganti nomor telepon, alamat email, dan deretan angka panjang yang dikenalinya di dalam teks pesan. OSRA Kids juga mengirim nama atau nomor pengirim jika ditampilkan, dan bagian ini tidak disembunyikan. Jika sebuah pesan tampak mengkhawatirkan, orang tuamu dapat menerima peringatan berisi kutipan singkat serta nama atau nomor pengirim. Pratinjau lainnya tidak disimpan setelah pemeriksaan.</string>
+    <string name="disclosure_preview_exclusions">Pemeriksaan pratinjau pesan tidak memeriksa pesan yang kamu kirim, isi foto, video, atau pesan suara, maupun notifikasi dari aplikasi lain.</string>
+    <string name="disclosure_preview_control">Fitur ini opsional. Fitur ini baru dimulai setelah seseorang mengetuk \"Setuju dan lanjutkan\" di ponsel ini dan mengizinkan akses notifikasi. Aplikasi-aplikasi tersebut diaktifkan saat orang tuamu memberikan persetujuan. Jika orang tuamu menonaktifkan suatu aplikasi, pratinjau pesan dari aplikasi tersebut tidak lagi diperiksa. Jika orang tuamu mencabut persetujuan, tidak ada pratinjau pesan yang diperiksa.</string>
     <!-- #442: the disclosure before Accessibility, location and the web filter. -->
     <string name="disclosure_agree">Setuju dan lanjutkan</string>
     <string name="disclosure_who_agrees">Jika Anda orang tua, Anda dapat membaca ini dan menyetujuinya saat menyiapkan ponsel ini. Jika ini ponselmu, tanyakan kepada orang tuamu jika ada yang belum jelas.</string>

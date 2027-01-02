@@ -251,6 +251,6 @@ class OsmTestTiles extends StatelessWidget {
   @override
   Widget build(BuildContext context) => fm.TileLayer(
         urlTemplate: kOsmTestTileUrl,
-        userAgentPackageName: 'com.osratech.parent',
+        userAgentPackageName: 'com.osratech.osraparent',
       );
 }

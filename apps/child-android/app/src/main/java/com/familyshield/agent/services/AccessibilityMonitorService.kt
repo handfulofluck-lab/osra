@@ -106,6 +106,9 @@ class AccessibilityMonitorService : AccessibilityService() {
     /** #1066 A: the install alert raised from this service's runtime PACKAGE_ADDED registration. */
     @Inject lateinit var api: ApiService
 
+    /** Shared single-owner foreground command poll and tamper-check coordinator. */
+    @Inject lateinit var foregroundHost: ForegroundCommandHost
+
     /** Issue #1174 & osra-security#80: live grant state + one-way completion latch so enforcement
      *  waits ONLY until required grants finish the first time for this device id, never weakening
      *  blocking if a grant is later revoked, and avoiding per-event IPC once latched. */
@@ -606,6 +609,7 @@ class AccessibilityMonitorService : AccessibilityService() {
             isRunning = true
             TamperState.consumeAccessibilityOffReportedAt(this)
         }
+        foregroundHost.registerAccessibilityHost()
         // #1580: release-safe bind diagnostics (flags + rebind + elapsed uptime, no IDs or content; lazy clock init).
         val bindNum = bindCount.incrementAndGet()
         val nowElapsed = runCatching { android.os.SystemClock.elapsedRealtime() }.getOrDefault(0L)
@@ -737,6 +741,7 @@ class AccessibilityMonitorService : AccessibilityService() {
             e06LauncherSeenAtElapsedMs = 0L
         }
         TamperState.withAccessibilityRecoveryLock { isRunning = false }
+        foregroundHost.unregisterAccessibilityHost()
         // osra-security#29, second half (the Flip4 AS02 row): the poll hears about this in up to 60 s, and not at
         // all when the location grant is off — which is exactly the phone where the child turned accessibility
         // off to stop blocking. Tell the parent now, through the worker so it retries offline.
@@ -817,6 +822,7 @@ class AccessibilityMonitorService : AccessibilityService() {
             e06LauncherSeenAtElapsedMs = 0L
         }
         TamperState.withAccessibilityRecoveryLock { isRunning = false }
+        foregroundHost.unregisterAccessibilityHost()
         serviceScope.cancel()
         // #802 V2: no re-check outlives the service; a pending one would try to raise a screen from a dead
         // component.
@@ -1217,10 +1223,16 @@ class AccessibilityMonitorService : AccessibilityService() {
         } else {
             TamperScreen.NONE
         }
-        val ownClass = lastClassByPkg[packageName] ?: if (com.familyshield.agent.location.LocationOffBlockActivity.isShowing) {
-            com.familyshield.agent.location.LocationOffBlockActivity::class.java.name
-        } else {
-            null
+        // The page itself knows better than the remembered name, which can be the one of an older page of ours.
+        val locationPage = com.familyshield.agent.location.LocationOffBlockActivity::class.java.name
+        val rememberedOwn = lastClassByPkg[packageName]
+        val ownClass = when {
+            com.familyshield.agent.location.LocationOffBlockActivity.isOursInFront -> locationPage
+            rememberedOwn != null && rememberedOwn != locationPage -> rememberedOwn
+            // Another page of ours over it or beside it: then no name, or the location page's, would excuse that one.
+            else -> com.familyshield.agent.enforcement.OwnPageInFront.otherThan(locationPage)
+                ?: rememberedOwn
+                ?: locationPage.takeIf { com.familyshield.agent.location.LocationOffBlockActivity.isShowing }
         }
         val presentation = com.familyshield.agent.location.LocationOffPolicy.presentation(
             locationOffActive = true,
@@ -1254,7 +1266,10 @@ class AccessibilityMonitorService : AccessibilityService() {
                 val page = when {
                     inSettings -> com.familyshield.agent.location.LocationOffPolicy.simpleName(activeClass)
                     active.isNullOrBlank() -> "(no window)"
-                    active == packageName -> "(OSRA)"
+                    active == packageName -> {
+                        val known = if (rememberedOwn == null) "none" else if (rememberedOwn == locationPage) "expected" else "other"
+                        "(OSRA, name $known, visible ${com.familyshield.agent.location.LocationOffBlockActivity.isShowing})"
+                    }
                     active in packageFacts.homePackages() -> "(home screen)"
                     else -> "(another app)"
                 }

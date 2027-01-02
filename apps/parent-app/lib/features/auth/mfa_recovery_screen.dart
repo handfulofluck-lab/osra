@@ -87,6 +87,7 @@ class _MfaRecoveryScreenState extends ConsumerState<MfaRecoveryScreen> {
             const SizedBox(height: AppSpace.lg),
             FittingLabel(
               label: l10n.emailLabel,
+              form: [(l10n.passwordLabel, 1), (l10n.mfaRecoveryCodeLabel, 0)],
               builder: (context, label) => TextField(
                 key: const ValueKey('mfaRecoveryEmail'),
                 controller: _email,
@@ -102,6 +103,7 @@ class _MfaRecoveryScreenState extends ConsumerState<MfaRecoveryScreen> {
             FittingLabel(
               label: l10n.passwordLabel,
               iconsInField: 1,
+              form: [(l10n.emailLabel, 0), (l10n.mfaRecoveryCodeLabel, 0)],
               builder: (context, label) => TextField(
                 key: const ValueKey('mfaRecoveryPassword'),
                 controller: _password,
@@ -121,6 +123,7 @@ class _MfaRecoveryScreenState extends ConsumerState<MfaRecoveryScreen> {
             const SizedBox(height: AppSpace.md),
             FittingLabel(
               label: l10n.mfaRecoveryCodeLabel,
+              form: [(l10n.emailLabel, 0), (l10n.passwordLabel, 1)],
               builder: (context, label) => TextField(
                 key: const ValueKey('mfaRecoveryCode'),
                 controller: _code,

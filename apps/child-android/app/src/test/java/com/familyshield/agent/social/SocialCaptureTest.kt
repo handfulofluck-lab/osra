@@ -632,7 +632,9 @@ class SocialCaptureTest {
         )
         val root = node(null, "com.facebook.katana:id/root", children = listOf(
             node("Sara", "com.facebook.katana:id/title"),
-            node("are you coming on friday?", "com.facebook.katana:id/message_text"),
+            node(null, "com.facebook.katana:id/message_list", scrollable = true, children = listOf(
+                node("are you coming on friday?", "com.facebook.katana:id/message_text"),
+            )),
         ))
 
         fire(capture, "com.facebook.katana", root)
@@ -2176,13 +2178,17 @@ class SocialCaptureTest {
         val packageId = "com.instagram.android"
         val firstRoot = node(null, "$packageId:id/root", children = listOf(
             node("Peer", "$packageId:id/contact"),
-            node("alpha", "$packageId:id/message-a"),
-            node("bravo", "$packageId:id/message-b"),
+            node(null, "$packageId:id/message_list", scrollable = true, children = listOf(
+                node("alpha", "$packageId:id/message-a"),
+                node("bravo", "$packageId:id/message-b"),
+            )),
         ))
         val reorderedRoot = node(null, "$packageId:id/root", children = listOf(
             node("Peer", "$packageId:id/contact"),
-            node("bravo", "$packageId:id/message-b"),
-            node("alpha", "$packageId:id/message-a"),
+            node(null, "$packageId:id/message_list", scrollable = true, children = listOf(
+                node("bravo", "$packageId:id/message-b"),
+                node("alpha", "$packageId:id/message-a"),
+            )),
         ))
 
         fire(capture, packageId, firstRoot)
@@ -2216,13 +2222,17 @@ class SocialCaptureTest {
         val packageId = "com.instagram.android"
         val firstRoot = node(null, "$packageId:id/root", children = listOf(
             node("Peer", "$packageId:id/contact"),
-            node("meet 1000", "$packageId:id/message-a"),
-            node("meet 2000", "$packageId:id/message-b"),
+            node(null, "$packageId:id/message_list", scrollable = true, children = listOf(
+                node("meet 1000", "$packageId:id/message-a"),
+                node("meet 2000", "$packageId:id/message-b"),
+            )),
         ))
         val laterRoot = node(null, "$packageId:id/root", children = listOf(
             node("Peer", "$packageId:id/contact"),
-            node("meet 2000", "$packageId:id/message-b"),
-            node("meet 3000", "$packageId:id/message-c"),
+            node(null, "$packageId:id/message_list", scrollable = true, children = listOf(
+                node("meet 2000", "$packageId:id/message-b"),
+                node("meet 3000", "$packageId:id/message-c"),
+            )),
         ))
 
         fire(capture, packageId, firstRoot)
@@ -2258,7 +2268,9 @@ class SocialCaptureTest {
         val packageId = "com.instagram.android"
         fun root(contact: String) = node(null, "$packageId:id/root", children = listOf(
             node(contact, "$packageId:id/contact"),
-            node("repeat", "$packageId:id/message"),
+            node(null, "$packageId:id/message_list", scrollable = true, children = listOf(
+                node("repeat", "$packageId:id/message"),
+            )),
         ))
 
         fire(capture, packageId, root("Peer A"))
@@ -2598,7 +2610,7 @@ class SocialCaptureTest {
         val line = "repeat concerning message longer than thirty two chars"
         fun root(messages: List<String>) = node(null, "$packageId:id/root", children = listOf(
             node("Peer", "$packageId:id/contact"),
-            *messages.map { node(it, "$packageId:id/message") }.toTypedArray(),
+            node(null, "$packageId:id/message_list", scrollable = true, children = messages.map { node(it, "$packageId:id/message") }),
         ))
         val firstQueue = mockQueue()
         val first = persistentCapture(rules, firstQueue, store, hmac)

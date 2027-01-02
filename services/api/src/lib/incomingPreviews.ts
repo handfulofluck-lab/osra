@@ -2,6 +2,7 @@ import { createHmac, timingSafeEqual } from "node:crypto";
 import type { Prisma } from "@prisma/client";
 import { prisma } from "../db.js";
 import { checkActiveConsent } from "./consent.js";
+import { loadConsentPeriod } from "./consentPeriod.js";
 import { DEFAULT_RULESET } from "./defaultRules.js";
 import { chatCheckAvailability, resolveMarket, type MarketSignals } from "./marketGate.js";
 import { normalizeSocialMonitoring } from "./socialMonitoringMap.js";
@@ -173,6 +174,8 @@ export interface PreviewPermissionState {
   ruleSetId: string;
   consentId: string | null;
   consentReason: string | null;
+  /** The family's settings period, the same reference every other upload is checked against. Null: none runs. */
+  period: string | null;
   /** The child's phones. A phone that isn't here has no permission. */
   phones: ReadonlyMap<string, PreviewPhone>;
 }
@@ -192,6 +195,7 @@ export async function loadPreviewPermission(
     },
   });
   const consent = await checkActiveConsent(childId, child?.family?.region, db);
+  const period = consent.active ? await loadConsentPeriod(childId, db) : null;
   return {
     childId,
     released: incomingPreviewsReleased(),
@@ -201,6 +205,7 @@ export async function loadPreviewPermission(
     ruleSetId: child?.ruleSet?.id ?? "",
     consentId: consent.active ? consent.consent?.id ?? null : null,
     consentReason: consent.active ? null : consent.reason ?? "parental_consent_required",
+    period: period?.reference ?? null,
     phones: new Map((child?.devices ?? []).map((phone) => [phone.id, phone])),
   };
 }
@@ -224,14 +229,15 @@ function phoneReady(state: PreviewPermissionState, deviceId: string): boolean {
 /**
  * The current permission for one phone and app, or null when previews are not allowed. The phone compares it for
  * equality only. It differs after every accepted change of consent, the app's switch, the notice or the access, also
- * when everything ends on again, because each of them leaves a new id or a higher number behind.
+ * when everything ends on again, because each of them leaves a new id or a higher number behind. It also differs when
+ * protection starts again with the consent unchanged: the settings period is part of it.
  */
 export function previewToken(state: PreviewPermissionState, deviceId: string, app: string): string | null {
   const key = previewAppKey(app) as IncomingPreviewApp;
-  if (!state.apps.has(key) || !phoneReady(state, deviceId)) return null;
+  if (!state.period || !state.apps.has(key) || !phoneReady(state, deviceId)) return null;
   return keyed([
     "token", deviceId, state.childId, key, state.consentId ?? "", state.ruleSetId, state.revisions[key] ?? 0,
-    state.phones.get(deviceId)?.previewRevision ?? 0,
+    state.phones.get(deviceId)?.previewRevision ?? 0, state.period,
   ]);
 }
 
