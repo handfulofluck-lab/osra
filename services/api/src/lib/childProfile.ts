@@ -1,4 +1,5 @@
-import { expireCommandsBeforeNewStart, expireEndedCommands } from "./deviceCommands.js";
+import { endCommandWaits, expireCommandsBeforeNewStart, expireEndedCommands, lockDeviceLifecycles } from "./deviceCommands.js";
+import { writeEndOfProtectionLockDecision } from "./lockDecision.js";
 import type { Child, Prisma } from "@prisma/client";
 import { prisma } from "../db.js";
 import { raiseAlertOnce } from "./alerts.js";
@@ -43,6 +44,9 @@ export async function updateChildProfile(input: {
 }): Promise<ChildProfileResult> {
   const { childId, parentId, data, confirmEndsProtection = false } = input;
   const outcome = await prisma.$transaction(async (tx: Prisma.TransactionClient) => {
+    // #287 (Ahmed 8247984993 point 3): the device lifecycle locks first (the same order as enqueueDeviceCommand and
+    // recordPinUnlock), then the child row, so a Lock cannot be written beside a protection end.
+    await lockDeviceLifecycles(tx, childId);
     // Two edits at once are judged one after the other, each against the date the other left.
     await tx.$queryRaw`SELECT "id" FROM "Child" WHERE "id" = ${childId} FOR UPDATE`;
     const before = await tx.child.findUnique({
@@ -83,6 +87,7 @@ export async function updateChildProfile(input: {
       });
       await tx.ruleSet.updateMany({ where: { childId }, data: { rulesVersion: { increment: 1 } } });
     }
+    const endedAt = ended ? new Date() : null;
     const child = await tx.child.update({
       where: { id: childId },
       data: newDate === undefined ? data : {
@@ -90,16 +95,23 @@ export async function updateChildProfile(input: {
         birthYear: newDate.getUTCFullYear(),
         // Who confirmed the end and when, in the same transaction. An edit that leaves the child open clears it.
         ...(dateChanged
-          ? { protectionEndConfirmedAt: ended ? new Date() : null, protectionEndConfirmedBy: ended ? parentId : null }
+          ? { protectionEndConfirmedAt: endedAt, protectionEndConfirmedBy: ended ? parentId : null }
           : {}),
         // The new date can hide that a birthday opened the child: that start is written down here.
         ...(dateChanged ? { protectionRestartedAt: opened ? new Date() : lastNewStart(before) } : {}),
       },
     });
+    // #287: the end of protection ends the waiting Lock/Unlock rows and writes the "unlocked" decision for each
+    // device in the same transaction (a server time later than all of them).
+    if (ended && endedAt) {
+      await expireEndedCommands(childId, tx);
+      await writeEndOfProtectionLockDecision(tx, childId, endedAt);
+    }
     return { ok: true as const, child, dateChanged, ended, opened };
   });
   if (!outcome.ok) return outcome;
-  if (outcome.ended) await expireEndedCommands(childId);
+  // The waiting computers are woken only after the commit (Ahmed 8247984993 point 2).
+  if (outcome.ended) await endCommandWaits(childId);
   if (outcome.opened) await expireCommandsBeforeNewStart(childId);
   if (outcome.dateChanged) await publishChildRules(childId);
   if (outcome.ended) await tellOtherParents(childId, parentId, outcome.ended);

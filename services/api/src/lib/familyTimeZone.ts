@@ -6,7 +6,8 @@ import { utcOffsetMinutes } from "./digestSchedule.js";
 import { getEmailSender, type EmailMessage } from "./email/index.js";
 import { MAY_READ_ALERTS } from "./push/notify.js";
 import { timeZoneCheckEmail, timeZoneProtectionEndedEmail } from "./email/templates.js";
-import { expireCommandsBeforeNewStart, expireEndedCommands } from "./deviceCommands.js";
+import { deviceLifecycleLockKey, endCommandWaits, expireCommandsBeforeNewStart, expireEndedCommands, lockDeviceLifecycles } from "./deviceCommands.js";
+import { writeEndOfProtectionLockDecision } from "./lockDecision.js";
 import { childGate, closedByTimeZone, lastNewStart, type MarketSignals } from "./marketGate.js";
 import { publishChildRules } from "./ruleSync.js";
 
@@ -45,6 +46,17 @@ export async function chooseFamilyTimeZone(input: {
 }): Promise<TimeZoneResult> {
   const { familyId, parentId, timezone, confirmEndsProtection = false } = input;
   const outcome = await prisma.$transaction(async (tx) => {
+    // #287 (Ahmed 8248281064): the device lifecycle locks of the family's children FIRST, then the Family row —
+    // `recordPinUnlock` holds a phone's lifecycle lock and then needs a share of the Family row; the other order
+    // would wait on each other.
+    const familyDevices = (await tx.device.findMany({
+      where: { child: { familyId } },
+      select: { id: true },
+      orderBy: { id: "asc" },
+    })) ?? [];
+    for (const { id: deviceId } of familyDevices) {
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${deviceLifecycleLockKey(deviceId)}))`;
+    }
     // Two changes at once are judged one after the other.
     await tx.$queryRaw`SELECT "id" FROM "Family" WHERE "id" = ${familyId} FOR UPDATE`;
     const before = await tx.family.findUnique({
@@ -74,10 +86,17 @@ export async function chooseFamilyTimeZone(input: {
     const family = await tx.family.update({ where: { id: familyId }, data: { timezone, timezoneSource: "parent" } });
     for (const [id, protectionRestartedAt] of byBirthday) await tx.child.update({ where: { id }, data: { protectionRestartedAt } });
     if (closing.length > 0) {
+      const endedAt = new Date();
       await tx.child.updateMany({
         where: { id: { in: closing.map((c) => c.id) } },
-        data: { protectionEndConfirmedAt: new Date(), protectionEndConfirmedBy: parentId },
+        data: { protectionEndConfirmedAt: endedAt, protectionEndConfirmedBy: parentId },
       });
+      // #287: the end of protection lifts the parent's Lock in the same transaction: the waiting Lock/Unlock rows
+      // end and each device's decision becomes "unlocked" at a server time later than all of them.
+      for (const { id } of closing) {
+        await expireEndedCommands(id, tx);
+        await writeEndOfProtectionLockDecision(tx, id, endedAt);
+      }
     }
     if (opening.length > 0) {
       await tx.child.updateMany({
@@ -92,8 +111,10 @@ export async function chooseFamilyTimeZone(input: {
     return { ok: true as const, family, closing: closing.map(named), opening: opening.map(named), changed };
   });
   if (!outcome.ok) return outcome;
-  // Commands from before an end never act after it, and none of them comes back with a new start.
-  for (const { id } of outcome.closing) await expireEndedCommands(id);
+  // A new start ends the open commands of its pair (#287: the end of protection already finished its commands and
+  // wrote the decision in its own transaction). The waiting computers are woken only after the commit (Ahmed
+  // 8247984993 point 2): expireCommandsBeforeNewStart wakes them for the opening children.
+  for (const { id } of outcome.closing) await endCommandWaits(id);
   for (const { id } of outcome.opening) await expireCommandsBeforeNewStart(id);
   for (const childId of outcome.changed) await publishQuietly(childId);
   if (outcome.closing.length > 0) await tellConfirmed(familyId, outcome.closing, parentId);
@@ -121,7 +142,12 @@ export async function fillFamilyTimeZone(familyId: string, timezone: string): Pr
     if (closed.length === 0) return;
     await prisma.ruleSet.updateMany({ where: { childId: { in: closed.map((c) => c.id) } }, data: { rulesVersion: { increment: 1 } } });
     for (const { id } of closed) {
-      await expireEndedCommands(id);
+      await prisma.$transaction(async (tx) => {
+        await lockDeviceLifecycles(tx, id);
+        await expireEndedCommands(id, tx);
+        await writeEndOfProtectionLockDecision(tx, id, new Date());
+      });
+      await endCommandWaits(id);
       await publishQuietly(id);
     }
     await askToCheck(familyId, closed, timezone);

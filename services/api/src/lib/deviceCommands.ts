@@ -2,6 +2,7 @@ import { Prisma, type DeviceCommand } from "@prisma/client";
 import { prisma } from "../db.js";
 import { publishJson } from "../redis.js";
 import { wakeDeviceDetached } from "./push/notify.js";
+import { lockStateOf, writeLockDecision } from "./lockDecision.js";
 
 /**
  * Durable device command queue (Phase 2b, ADR-0012).
@@ -369,7 +370,13 @@ export async function enqueueDeviceCommand(
         orderBy: { createdAt: "desc" },
         select: { createdAt: true },
       });
-      const timestamp = Math.max(nowFn(), latest ? latest.createdAt.getTime() + 1 : 0);
+      // #287 (Codex 8247791370 point 2): the revision of the Lock decision must also be later than the durable
+      // decision already stored — after a restore or pruning the surviving command rows can sit behind it. The
+      // Device row is under the same lifecycle lock, so the floor and the new revision cannot race each other.
+      const decisionFloor = lockStateOf(type)
+        ? (await tx.device.findUnique({ where: { id: deviceId }, select: { lockDecidedAt: true } }))?.lockDecidedAt?.getTime() ?? 0
+        : 0;
+      const timestamp = Math.max(nowFn(), latest ? latest.createdAt.getTime() + 1 : 0, decisionFloor ? decisionFloor + 1 : 0);
       createdAt = new Date(timestamp);
     }
     if (type === "stop_ring" || type === "consent_revoked") {
@@ -379,7 +386,7 @@ export async function enqueueDeviceCommand(
       });
     }
     await endUnconfirmed(tx, [deviceId], type);
-    return tx.deviceCommand.create({
+    const created = await tx.deviceCommand.create({
       data: {
         deviceId,
         type,
@@ -389,6 +396,12 @@ export async function enqueueDeviceCommand(
         expiresAt: createdAt ? new Date(createdAt.getTime() + ttl * 1000) : new Date(nowFn() + ttl * 1000),
       },
     });
+    // #287: the parent's Lock/Unlock writes the decision for this pairing in the same transaction; its revision
+    // is the command's own server time (createdAt, ordered against the pair above), shared by the command and
+    // the poll's answer.
+    const lockState = lockStateOf(type);
+    if (lockState) await writeLockDecision(tx, deviceId, lockState, created?.createdAt ?? createdAt ?? new Date(nowFn()));
+    return created;
   });
   const message = toMessage(row);
   // Wake-up only: an agent that misses this still finds the row on its next drain.
@@ -613,24 +626,59 @@ export async function isReleaseCommand(deviceId: string, commandId: string): Pro
   return row?.deviceId === deviceId && SAFE_DIRECTION_COMMANDS.has(row.type);
 }
 
-/** Expire every waiting command of an ended protection, delivered but unconfirmed ones too. */
-export async function expireEndedCommands(childId: string): Promise<void> {
-  await prisma.deviceCommand.updateMany({
+/** The rows `expireEndedCommands` ends, without the wake — so a caller inside a transaction can wake after commit. */
+async function expireEndedRows(childId: string, db: Prisma.TransactionClient): Promise<void> {
+  await db.deviceCommand.updateMany({
     where: { device: { childId }, type: { in: ENDED_COMMANDS }, status: { in: ["pending", "delivered"] } },
     data: { status: "expired" },
   });
   // #1108: a PIN reset ends too, and its hash goes. The status stays, only the time runs out: one the phone already
   // took must read "unconfirmed", because the PIN may have changed.
   const now = new Date();
-  await prisma.deviceCommand.updateMany({
+  await db.deviceCommand.updateMany({
     where: { device: { childId }, type: "reset_pin", status: { in: ["pending", "delivered"] }, expiresAt: { gt: now } },
     data: { expiresAt: now, payload: {} },
   });
   // #2248: with the protection gone, nothing locks the phone again.
-  await prisma.pinOpening.deleteMany({ where: { device: { childId } } });
+  await db.pinOpening.deleteMany({ where: { device: { childId } } });
   // #1133: a computer that starts again takes its zone anew.
-  await prisma.computerZone.deleteMany({ where: { device: { childId } } });
+  await db.computerZone.deleteMany({ where: { device: { childId } } });
+}
+
+/**
+ * Expire every waiting command of an ended protection, delivered but unconfirmed ones too. [db] is the
+ * transaction that confirms the end, so the commands and the decisions they end go together (#287). Called
+ * without a transaction (a plain call) it also wakes waiting computers after the writes; called inside one it
+ * does not — the caller calls [endCommandWaits] after its commit (Ahmed 8247984993 point 2).
+ */
+export async function expireEndedCommands(
+  childId: string,
+  db?: Prisma.TransactionClient,
+): Promise<void> {
+  await expireEndedRows(childId, db ?? prisma);
+  if (!db) await endWaitsOf(childId);
+}
+
+/**
+ * #287 (Ahmed 8247984993 point 2): the "protection changed" wake to waiting computers only after the transaction
+ * that ended the commands has committed — a wake sent inside the transaction would be used up on the old state.
+ * Call it after the commit of the caller's transaction, never inside it.
+ */
+export async function endCommandWaits(childId: string): Promise<void> {
   await endWaitsOf(childId);
+}
+
+/**
+ * #287 (Ahmed 8247984993 point 3): take the per-device lifecycle advisory locks for a child's devices, in device id
+ * order, at the start of a protection-end transaction. Always before any Child row lock — the same order as
+ * `enqueueDeviceCommand` and `recordPinUnlock` — so a Lock/Unlock cannot be written beside the end. SQLite-free
+ * tests have no transactions here; the statements are harmless when the delegate is a mock.
+ */
+export async function lockDeviceLifecycles(tx: Prisma.TransactionClient, childId: string): Promise<void> {
+  const devices = (await tx.device.findMany({ where: { childId }, select: { id: true }, orderBy: { id: "asc" } })) ?? [];
+  for (const { id } of devices) {
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${deviceLifecycleLockKey(id)}))`;
+  }
 }
 
 /** #2354: a computer that waits for a command learns at once that its protection changed, not when the wait is over. */
@@ -649,11 +697,13 @@ async function endWaitsOf(childId: string): Promise<void> {
  * time after a new Lock. One that still waits stays: the parent wants that phone open.
  */
 export async function expireCommandsBeforeNewStart(childId: string): Promise<void> {
-  await expireEndedCommands(childId);
+  await expireEndedRows(childId, prisma);
   await prisma.deviceCommand.updateMany({
     where: { device: { childId }, type: { in: [...SAFE_DIRECTION_COMMANDS] }, status: "delivered" },
     data: { status: "expired" },
   });
+  // The waiting computers are woken once, after every row above is written.
+  await endWaitsOf(childId);
 }
 
 /**

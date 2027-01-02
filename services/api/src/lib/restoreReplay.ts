@@ -6,7 +6,8 @@ import { getRedis } from "../redis.js";
 import { eraseFamilyData, eraseParentAccount } from "./accountDeletion.js";
 import { closeWithoutBirthDate } from "./childProfile.js";
 import { defaultRuleSetRow } from "./defaultRules.js";
-import { expireEndedCommands } from "./deviceCommands.js";
+import { endCommandWaits, expireEndedCommands, lockDeviceLifecycles } from "./deviceCommands.js";
+import { writeLockDecision, writeLockDecisionForChild } from "./lockDecision.js";
 import { DEVICE_TOKEN_TTL_SECONDS } from "./deviceToken.js";
 import { digestHour, digestPeriod, digestsDueAt, localParts } from "./digestSchedule.js";
 import { OPEN_RESET_STATES } from "./mfaReset.js";
@@ -97,8 +98,30 @@ const STEPS: Record<string, Step> = {
   // Without its row the device's key is refused.
   device_removed: ({ subjectId }) => prisma.device.deleteMany({ where: { id: subjectId } }),
   consent_withdrawn: async ({ subjectId, at }) => {
-    await prisma.consentRecord.updateMany({ where: { childId: subjectId, revokedAt: null }, data: { revokedAt: new Date(at) } });
-    await expireEndedCommands(subjectId);
+    const revokedAt = new Date(at);
+    // #287: the end of protection ends the waiting commands and writes the "unlocked" decision in one transaction.
+    await prisma.$transaction(async (tx) => {
+      await lockDeviceLifecycles(tx, subjectId);
+      await tx.consentRecord.updateMany({ where: { childId: subjectId, revokedAt: null }, data: { revokedAt } });
+      await expireEndedCommands(subjectId, tx);
+      // #287: the recorded time is the revision (Codex 8249668239): never a new time above the restored state, so an
+      // interrupted replay that runs the same acts again ends with the same decision.
+      await writeLockDecisionForChild(tx, subjectId, "unlocked", revokedAt);
+    });
+    await endCommandWaits(subjectId);
+  },
+  // #287: the parent's decision (or an end of protection) came after the backup. Only a strictly later server time
+  // is taken, so a restored older decision never beats a newer unlock and a restored newer unlock never beats a
+  // newer lock — whatever direction the backup and the record disagree in.
+  lock_decided: async (act) => {
+    const state = text(act, "lockState");
+    if (state !== "locked" && state !== "unlocked") return;
+    // `lockDecidedAt` is a timestamptz, so `to_jsonb` writes it with its zone (unlike the naive columns `time()`
+    // handles): parse it as written.
+    const raw = text(act, "lockDecidedAt");
+    const decidedAt = new Date(raw);
+    if (Number.isNaN(decidedAt.getTime())) throw new RecordIsBroken(`restore record: act ${act.id} (${act.kind}) has no valid lockDecidedAt`);
+    await writeLockDecision(prisma, act.subjectId, state, decidedAt);
   },
   // Narrows what is still valid and never gives anything: a consent that was new since the backup is lost.
   consent_narrowed: async (act) => {
@@ -119,11 +142,20 @@ const STEPS: Record<string, Step> = {
   }),
   protection_ended: async ({ subjectId, at, detail }) => {
     const by = typeof detail.protectionEndConfirmedBy === "string" ? detail.protectionEndConfirmedBy : null;
-    await prisma.child.updateMany({
-      where: { id: subjectId, protectionEndConfirmedAt: null },
-      data: { protectionEndConfirmedAt: new Date(at), protectionEndConfirmedBy: by },
+    const endedAt = new Date(at);
+    await prisma.$transaction(async (tx) => {
+      // #287 (Ahmed 8247984993 point 3): the device lifecycle locks first (the same order as enqueue/pinUnlock), so a
+      // Lock cannot be written beside the end; then the child, the rules and the decision.
+      await lockDeviceLifecycles(tx, subjectId);
+      await tx.child.updateMany({
+        where: { id: subjectId, protectionEndConfirmedAt: null },
+        data: { protectionEndConfirmedAt: endedAt, protectionEndConfirmedBy: by },
+      });
+      await tx.ruleSet.updateMany({ where: { childId: subjectId }, data: { rulesVersion: { increment: 1 } } });
+      // #287: the recorded time is the revision (Codex 8249668239): applied only when strictly later than the stored
+      // decision, a later restored decision is preserved and a tie stays conservative; replay is idempotent.
+      await writeLockDecisionForChild(tx, subjectId, "unlocked", endedAt);
     });
-    await prisma.ruleSet.updateMany({ where: { childId: subjectId }, data: { rulesVersion: { increment: 1 } } });
   },
   previews_off: ({ subjectId, at }) => prisma.family.updateMany({
     where: { id: subjectId, incomingPreviewsEnabled: true },
@@ -362,6 +394,7 @@ async function keepEndedClosed(acts: readonly RecordedAct[]): Promise<void> {
   const ended = await prisma.child.findMany({ where: { id, protectionEndConfirmedAt: { not: null } }, select: { id: true } });
   for (const { id } of ended) {
     await closeWithoutBirthDate(id);
+    // A plain call writes the rows and then wakes the waiting computers itself (Codex 8249668239: no second wake).
     await expireEndedCommands(id);
   }
 }
@@ -382,6 +415,11 @@ export async function replayRestoreRecord(store: RestoreRecordStore, opts: Repla
     if ((i + 1) % 500 === 0) log(`${i + 1} of ${plan.acts.length} acts done again`);
   }
   await keepEndedClosed(plan.acts);
+  // #287: the record has a gap, so a decision from the backup can't be trusted: doubt means unknown. The poll
+  // leaves the field out until a fresh Lock/Unlock (or end of protection) writes a newer decision.
+  if (plan.uncoveredMs > SHORT_GAP_MS) {
+    await prisma.device.updateMany({ data: { lockState: null, lockDecidedAt: null } });
+  }
   const now = new Date();
   await endLinksAndCodes(now);
   await endWaitingCommands(now);
