@@ -1,0 +1,1 @@
+- **Parent app (French):** The marks : ; ? ! and » stay on the same line as the word before them, and « with the word after it. Before, a question mark or a colon could stand alone at the start of a line. Eleven French texts that had no space before the mark have one now. No words change.

@@ -16,7 +16,7 @@ void main() {
   test('a date or a number does not change what a fault is called', () async {
     await configureDateFormatting();
     expect(stableText('Latest: Lock · Dec 24, 2026 08:41', 'en'), stableText('Latest: Lock · May 3, 2027 19:05', 'en'));
-    expect(stableText('Dernière : 24 déc. 2026', 'fr'), stableText('Dernière : 3 mai 2027', 'fr'));
+    expect(stableText('Dernière\u00a0: 24 déc. 2026', 'fr'), stableText('Dernière\u00a0: 3 mai 2027', 'fr'));
     expect(stableText('\u2068Maya\u2069 may call', 'en'), 'Maya may call');
     expect(stableText('Marching band', 'en'), 'Marching band');
   });
