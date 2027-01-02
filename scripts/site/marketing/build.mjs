@@ -491,7 +491,9 @@ ${i.steps.slice(1).map((s) => `<li><h2>${esc(s.title)}</h2><p>${esc(s.text)}</p>
 
 // A help video from YouTube, without any script. The frame first holds a page of our own: our still and a play link.
 // Only that link leads to YouTube, so nothing is asked of YouTube, and nothing stored for it, before the reader
-// presses play. The line under the video says so. Without an id in videos.mjs the page shows nothing here.
+// presses play. The frame starts on our own page, so its rights name YouTube's player: without the
+// name one press would not start the film and full screen would stay off. The line under the video says so. Without an id
+// in videos.mjs the page shows nothing here.
 function video(c, phone, name, named = false) {
   const v = c.guide.videos, id = VIDEOS[phone]?.[name]?.[c.lang];
   if (id === undefined || !v[name]) throw new Error(`no video named ${phone}/${name} for ${c.lang}`);
@@ -501,7 +503,7 @@ function video(c, phone, name, named = false) {
   const still = `/guide/img/video-${phone}-${name}-${c.lang}.webp`;
   if (!existsSync(join(SITE, still))) throw new Error(`site${still} is missing`);
   const inner = `<!doctype html><html lang="${c.lang}" dir="${c.lang === "ar" ? "rtl" : "ltr"}"><meta charset="utf-8"><title>${esc(title)}</title><link rel="stylesheet" href="/style.css"><body class="still"><a href="https://www.youtube-nocookie.com/embed/${id}?autoplay=1&amp;playsinline=1&amp;rel=0&amp;hl=${c.lang}"><img src="${still}" alt=""><span class="button">${esc(v.play)}</span></a></body></html>`;
-  return `<figure class="video"><iframe title="${esc(title)}" srcdoc="${inner.replace(/&/g, "&amp;").replace(/"/g, "&quot;")}" allow="autoplay; encrypted-media; fullscreen; picture-in-picture" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe>
+  return `<figure class="video"><iframe title="${esc(title)}" srcdoc="${inner.replace(/&/g, "&amp;").replace(/"/g, "&quot;")}" allow="${["autoplay", "encrypted-media", "fullscreen", "picture-in-picture"].map((f) => `${f} https://www.youtube-nocookie.com`).join("; ")}" referrerpolicy="strict-origin-when-cross-origin"></iframe>
 <figcaption><strong>${esc(title)}</strong> ${esc(v.note)} <a href="https://policies.google.com/privacy?hl=${c.lang}">${esc(v.policy)}</a></figcaption></figure>
 `;
 }
