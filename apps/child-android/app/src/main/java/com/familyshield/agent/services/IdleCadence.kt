@@ -159,6 +159,18 @@ object IdleCadence {
     fun workerShouldPoll(locationServiceRunning: Boolean, wake: Boolean): Boolean =
         wake || !locationServiceRunning
 
+    /**
+     * True when a `CommandPollWorker` run should fetch while either foreground host
+     * ([LocationService] or [AccessibilityMonitorService] via [ForegroundCommandHost]) may be
+     * polling on the server's cadence. A periodic run skips whenever either host is active;
+     * a push-woken run ([wake]) always fetches; when neither host runs, the periodic backstop runs.
+     */
+    fun workerShouldPoll(
+        locationServiceRunning: Boolean,
+        foregroundHostRunning: Boolean,
+        wake: Boolean,
+    ): Boolean = wake || (!locationServiceRunning && !foregroundHostRunning)
+
     /** Live activity goes up while the screen is on, and once more on the tick after it turns off. */
     fun shouldPostLiveActivity(interactive: Boolean, wasInteractive: Boolean): Boolean =
         interactive || wasInteractive

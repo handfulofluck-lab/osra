@@ -1,4 +1,4 @@
-import type { Prisma } from "@prisma/client";
+import { Prisma, type DeviceCommand } from "@prisma/client";
 import { prisma } from "../db.js";
 import { publishJson } from "../redis.js";
 import { wakeDeviceDetached } from "./push/notify.js";
@@ -86,8 +86,14 @@ const COALESCED_TYPES = new Set(["rules_updated"]);
 /** The command that ends a held state, and the one it ends. */
 export const ENDS: Readonly<Record<string, string>> = { unlock: "lock", resume: "pause", resume_internet: "pause_internet" };
 
-/** #2248: a parent's confirmed word on the whole phone ends the time chosen with the PIN; the internet switch doesn't. */
-const ENDS_PIN_OPENING: ReadonlySet<string> = new Set(["lock", "unlock", "pause", "resume"]);
+/** Same screen, distinct effects. Preserve the exact name. These also end the PIN opening (#2248). */
+const SCREEN_HOLDS = ["lock", "pause"];
+const SCREEN_RELEASES = ["unlock", "resume"];
+const SCREEN_COMMANDS: ReadonlySet<string> = new Set([...SCREEN_HOLDS, ...SCREEN_RELEASES]);
+
+function conflictingScreenTypes(type: string) {
+  return [type, ...(SCREEN_HOLDS.includes(type) ? SCREEN_RELEASES : SCREEN_HOLDS)];
+}
 
 /** Both commands of the pair a type belongs to, or null for a command without a counterpart. */
 function pairOf(type: string): [string, string] | null {
@@ -118,6 +124,7 @@ export async function takeBackConfirmation(deviceId: string, commandId: string) 
       where: { id: commandId }, include: { device: { select: { platform: true } } },
     });
     if (!row || row.deviceId !== deviceId || row.device.platform !== "windows" || !CAN_BE_TAKEN_BACK.has(row.type)) return null;
+    // A Windows receipt withdrawal concerns its own confirmed pair, not a queued phone action.
     const newer = await tx.deviceCommand.findFirst({
       where: { deviceId, type: { in: pairOf(row.type) ?? [row.type] }, createdAt: { gt: row.createdAt } }, select: { id: true },
     });
@@ -133,13 +140,15 @@ export async function takeBackConfirmation(deviceId: string, commandId: string) 
 }
 
 /**
- * #2024: Unlock ends every older Lock that nobody confirmed, Lock every such Unlock, and so on. Otherwise one whose
- * confirmation got lost is offered again after `REDELIVER_AFTER_SECONDS` and undoes what the parent sent last. It says
- * nothing about the phone: that counts as open when it confirms the Unlock. Call it before the new command is created,
- * under the lock that serializes this type.
+ * Retire repeated and opposing screen requests under the device lock before enqueue.
+ * Older clients still need both distinct pending actions in the same direction, e.g.
+ * Unlock and Resume at protection end. Once a later action is acknowledged, delivery
+ * also excludes all earlier screen requests. Internet commands keep their own pair.
  */
 export async function endUnconfirmed(tx: Prisma.TransactionClient, deviceIds: string[], type: string): Promise<void> {
-  const ended = ENDS[type] ?? Object.keys(ENDS).find((ending) => ENDS[ending] === type);
+  const ended = SCREEN_COMMANDS.has(type)
+    ? { in: conflictingScreenTypes(type) }
+    : ENDS[type] ?? Object.keys(ENDS).find((ending) => ENDS[ending] === type);
   if (!ended || deviceIds.length === 0) return;
   await tx.deviceCommand.updateMany({
     where: { deviceId: { in: deviceIds }, type: ended, status: { in: ["pending", "delivered"] } },
@@ -325,7 +334,7 @@ export async function enqueueDeviceCommand(
   }
   const ttl = opts.ttlSeconds ?? ttlFor(type);
   const isInternetCommand = type === "pause_internet" || type === "resume_internet";
-  const pair = pairOf(type);
+  const group = SCREEN_COMMANDS.has(type) ? [...SCREEN_COMMANDS] : pairOf(type);
   const nowFn = opts.now ?? Date.now;
   // #1647 follow-up: serialize non-coalesced command enqueue with `retireSupersededDevices`
   // under the shared per-device lifecycle advisory lock so a Lock/Ring cannot be created on
@@ -352,11 +361,11 @@ export async function enqueueDeviceCommand(
         }
       }
     }
-    if (pair) {
-      // #969, #2249: a time of its own for each command of a pair. Everybody reads "newest wins" from `createdAt`, and
+    if (group) {
+      // #969, #2249: a time of its own for each command of a group. Everybody reads "newest wins" from `createdAt`, and
       // a Lock and an Unlock written in the same millisecond had no order: the older one could come out on top.
       const latest = await tx.deviceCommand.findFirst({
-        where: { deviceId, type: { in: pair } },
+        where: { deviceId, type: { in: group } },
         orderBy: { createdAt: "desc" },
         select: { createdAt: true },
       });
@@ -505,6 +514,42 @@ export async function enqueueFailedDeviceCommand(
 }
 
 /**
+ * Earlier writers may have left conflicting requests open. A later repeat or opposing
+ * action blocks replay even after expiry, as does any later screen acknowledgement.
+ * Conflicting timestamps tied on the old clock have no reliable winner. New writes
+ * are strictly ordered under the device lock.
+ */
+const currentScreenRequest = Prisma.sql`(
+  "type" <> ALL(${[...SCREEN_COMMANDS]}) OR NOT EXISTS (
+    SELECT 1 FROM "DeviceCommand" AS later
+    WHERE later."deviceId" = "DeviceCommand"."deviceId"
+      AND NOT (later."status" = 'failed' AND later."deliveredAt" IS NULL)
+      AND ((later."status" = 'acked' AND later."type" = ANY(${[...SCREEN_COMMANDS]}))
+        OR later."type" = "DeviceCommand"."type"
+        OR ("DeviceCommand"."type" = ANY(${SCREEN_HOLDS}) AND later."type" = ANY(${SCREEN_RELEASES}))
+        OR ("DeviceCommand"."type" = ANY(${SCREEN_RELEASES}) AND later."type" = ANY(${SCREEN_HOLDS})))
+      AND later."createdAt" >= "DeviceCommand"."createdAt"
+      AND later."id" <> "DeviceCommand"."id"
+  )
+)`;
+
+// A refusal recorded before dispatch belongs in the parent's history but
+// cannot cancel an accepted request. A device-reported failure still counts.
+const serverRefusal = { status: "failed", deliveredAt: null };
+
+/** Prisma equivalent of the SQL check for a known candidate, including any tie. */
+function laterScreenRequest(row: Pick<Row, "id" | "createdAt" | "type">) {
+  return {
+    NOT: serverRefusal,
+    OR: [
+      { type: { in: conflictingScreenTypes(row.type) } },
+      { status: "acked", type: { in: [...SCREEN_COMMANDS] } },
+    ],
+    createdAt: { gte: row.createdAt }, id: { not: row.id },
+  };
+}
+
+/**
  * Read pending rows without changing status or attempts.
  *
  * #760 device row: the notification service extension peeks before it tries AlarmKit, so a failed
@@ -517,7 +562,15 @@ export async function peekPendingCommands(deviceId: string): Promise<DeviceComma
     where: { deviceId, status: "pending", supersededAt: null, expiresAt: { gt: now } },
     orderBy: { createdAt: "asc" },
   });
-  return rows.map(toMessage);
+  const candidates = new Map(rows.filter(row => SCREEN_COMMANDS.has(row.type)).map(row => [row.type, row]));
+  const eligible = new Set<string>();
+  for (const row of candidates.values()) {
+    const later = await prisma.deviceCommand.findFirst({
+      where: { deviceId, ...laterScreenRequest(row) }, select: { id: true },
+    });
+    if (!later) eligible.add(row.id);
+  }
+  return rows.filter(row => !SCREEN_COMMANDS.has(row.type) || eligible.has(row.id)).map(toMessage);
 }
 
 /**
@@ -544,6 +597,7 @@ export async function claimReleaseCommands(deviceId: string): Promise<DeviceComm
     SET "status" = 'delivered', "deliveredAt" = ${now}, "attempts" = "attempts" + 1
     WHERE "deviceId" = ${deviceId} AND "expiresAt" > ${now} AND "status" = 'pending'
       AND "type" = ANY(${[...SAFE_DIRECTION_COMMANDS]})
+      AND ${currentScreenRequest}
     RETURNING "id", "deviceId", "type", "payload", "status", "createdAt", "expiresAt", "attempts"`;
   return rows.sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime()).map(toMessage);
 }
@@ -612,8 +666,12 @@ export async function claimDeviceCommand(deviceId: string, commandId: string): P
   if (!row || row.deviceId !== deviceId || row.status !== "pending" || row.supersededAt || row.expiresAt <= now) {
     return null;
   }
+  // Check in the claim itself so a slow reader cannot claim a row replaced after the read.
+  const guard = SCREEN_COMMANDS.has(row.type)
+    ? { device: { commands: { none: laterScreenRequest(row) } } }
+    : {};
   const result = await prisma.deviceCommand.updateMany({
-    where: { id: commandId, deviceId, status: "pending", supersededAt: null, expiresAt: { gt: now } },
+    where: { id: commandId, deviceId, status: "pending", supersededAt: null, expiresAt: { gt: now }, ...guard },
     data: { status: "delivered", deliveredAt: now, attempts: { increment: 1 } },
   });
   if (result.count === 0) return null;
@@ -652,12 +710,13 @@ export async function claimPendingCommands(
           OR ((${opts.ackCapable === true} OR "type" = 'bonus_time')
               AND "status" = 'delivered' AND "ackedAt" IS NULL
               AND "deliveredAt" < ${redeliverCutoff} AND "attempts" < ${MAX_ATTEMPTS})
-        )
+        ) AND ${currentScreenRequest}
         RETURNING "id", "deviceId", "type", "payload", "status", "createdAt", "expiresAt", "attempts"`
     : await prisma.$queryRaw<Row[]>`
         UPDATE "DeviceCommand"
         SET "status" = 'delivered', "deliveredAt" = ${now}, "attempts" = "attempts" + 1
         WHERE "deviceId" = ${deviceId} AND "supersededAt" IS NULL AND "expiresAt" > ${now} AND "status" = 'pending'
+          AND ${currentScreenRequest}
         RETURNING "id", "deviceId", "type", "payload", "status", "createdAt", "expiresAt", "attempts"`;
   return rows
     .sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime())
@@ -709,12 +768,37 @@ export async function ackDeviceCommand(
   });
   const row = await prisma.deviceCommand.findUnique({ where: { id: commandId } });
   // Only a command sent after the PIN: the late answer to an older one says nothing about the opening.
-  if (row && outcome === "ok" && ENDS_PIN_OPENING.has(row.type)) {
+  if (row && outcome === "ok" && SCREEN_COMMANDS.has(row.type)) {
     await prisma.pinOpening.updateMany({
       where: { deviceId, closedAt: null, openedAt: { lt: row.createdAt } }, data: { closedAt: new Date() },
     });
   }
   return row;
+}
+
+/** Read-only. Never burn a late acknowledgment, or change any delivery eligibility.
+ * A single batched lookup includes collisions outside the visible history page.
+ */
+async function parentReadStatuses(deviceId: string, rows: Pick<DeviceCommand,
+  "id" | "status" | "type" | "createdAt" | "attempts" | "deliveredAt" | "expiresAt" | "result">[], now: number) {
+  const waiting = rows.filter(r => SCREEN_COMMANDS.has(r.type) && !isTakenBack(r.result) &&
+    (r.status === "pending" || r.status === "delivered") && r.expiresAt.getTime() > now);
+  const peers = waiting.length ? await prisma.deviceCommand.findMany({
+    where: {
+      deviceId, type: { in: [...SCREEN_COMMANDS] }, NOT: serverRefusal,
+      createdAt: { in: waiting.map(r => r.createdAt) },
+    },
+    select: { id: true, type: true, createdAt: true },
+  }) : [];
+  const statuses = new Map(rows.map(r => [r.id, effectiveCommandStatus(r.status, r.expiresAt, now, r.result)]));
+  for (const row of waiting) {
+    const exhausted = row.status === "delivered" && row.attempts >= MAX_ATTEMPTS && row.deliveredAt &&
+      row.deliveredAt.getTime() + REDELIVER_AFTER_SECONDS * 1000 <= now;
+    const tied = peers.some(other => other.id !== row.id && other.createdAt.getTime() === row.createdAt.getTime() &&
+      conflictingScreenTypes(row.type).includes(other.type));
+    if (tied || exhausted) statuses.set(row.id, "unconfirmed");
+  }
+  return statuses;
 }
 
 /** Parent-facing, non-destructive view: newest first, with status so the UI can say delivered/pending/failed. */
@@ -725,12 +809,13 @@ export async function listDeviceCommands(deviceId: string, limit = 20) {
     take: Math.min(Math.max(limit, 1), 100),
   });
   const now = Date.now();
+  const statuses = await parentReadStatuses(deviceId, rows, now);
   // Report expiry even before a drain has swept the row, through the same #969 mapping as the receipt.
   return rows.map((r) => ({
     ...r,
     // The row still proves the command was queued and what happened to it; the payload does not travel.
     payload: DEVICE_ONLY_PAYLOAD_TYPES.has(r.type) ? {} : r.payload,
-    status: effectiveCommandStatus(r.status, r.expiresAt, now, r.result),
+    status: statuses.get(r.id)!,
   }));
 }
 
@@ -747,7 +832,7 @@ export async function commandReceipt(deviceId: string, commandId: string, nowMs:
   return {
     id: row.id,
     type: row.type,
-    status: effectiveCommandStatus(row.status, row.expiresAt, nowMs, row.result),
+    status: (await parentReadStatuses(deviceId, [row], nowMs)).get(row.id)!,
     // The phone's own refusal word, bounded: the app maps the ones it knows and shows a general line otherwise.
     reason: typeof result.reason === "string" && /^[a-z0-9_]{1,64}$/.test(result.reason) ? result.reason : null,
     createdAt: row.createdAt.toISOString(),

@@ -20,6 +20,7 @@ import com.familyshield.agent.data.ConsentState
 import com.familyshield.agent.data.ProtectionEnd
 import com.familyshield.agent.data.RuleRepository
 import com.familyshield.agent.network.ApiService
+import com.familyshield.agent.network.dto.CommandAckDto
 import com.familyshield.agent.security.EnforceabilityPolicy
 import com.familyshield.agent.services.AccessibilityMonitorService
 import com.familyshield.agent.services.LocateWakeLock
@@ -59,6 +60,7 @@ class CommandDispatcher @Inject constructor(
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private var windDownJob: Job? = null
+    internal var beforeLockState: () -> Unit = {}
     private val ackSender = CommandAckSender(
         send = { commandId, ack ->
             settings.deviceId()?.let { deviceId ->
@@ -89,10 +91,46 @@ class CommandDispatcher @Inject constructor(
         reportOutcome(commandId, outcome)
     }
 
+    sealed class DispatchAckStatus {
+        /** Command effect ran and the server accepted its acknowledgement. */
+        object Acked : DispatchAckStatus()
+
+        /** Command effect ran and produced [ack], but sending the acknowledgement did not succeed. */
+        data class AckPending(val ack: CommandAckDto) : DispatchAckStatus()
+
+        /** Outcome was [CommandOutcome.Deferred] (e.g. `locate_now`, `show_reset_code`) or had no command id. */
+        object DeferredOrUnacked : DispatchAckStatus()
+    }
+
+    /**
+     * Runs only the synchronous local command effect and computes its acknowledgement payload
+     * without network I/O. Allows [CommandPoller] to serialize `lock`/`unlock` freshness checks
+     * through their synchronous local effect and pending-ack recording, releasing before any
+     * network acknowledgement.
+     */
+    fun executeLocalForAck(
+        type: String,
+        data: Map<String, String>,
+        commandId: String? = null,
+        issuedAtIso: String? = null,
+        expiresAtIso: String? = null,
+        serverClock: ServerClock? = null,
+        expectedDeviceId: String? = null,
+        expectedGeneration: String? = null,
+    ): CommandAckDto? {
+        val outcome = executeCommand(type, data, commandId, issuedAtIso, expiresAtIso, serverClock, expectedDeviceId, expectedGeneration)
+        val id = commandId?.takeIf { it.isNotBlank() } ?: return null
+        return CommandAckPolicy.ackFor(id, outcome)
+    }
+
     /**
      * #1305 Item 27: executes the command and awaits its ack inline so background pollers
      * (`CommandPoller`, `CommandPollWorker`, `PushWakeHandler`, `LocationService`) never finish
      * and yield their wake-lock before the HTTP `POST /ack` completes.
+     *
+     * Invokes [onApplied] immediately after [executeLocalForAck] returns and before [sendAck]
+     * suspends, so callers can record `"applied, answer pending"` before a push-budget cancellation
+     * can unwind during the ack HTTP call.
      */
     suspend fun dispatchAndAck(
         type: String,
@@ -101,11 +139,61 @@ class CommandDispatcher @Inject constructor(
         issuedAtIso: String? = null,
         expiresAtIso: String? = null,
         serverClock: ServerClock? = null,
-    ) {
-        val outcome = executeCommand(type, data, commandId, issuedAtIso, expiresAtIso, serverClock)
-        val id = commandId?.takeIf { it.isNotBlank() } ?: return
-        val ack = CommandAckPolicy.ackFor(id, outcome) ?: return
-        ackSender.sendOnce(id, ack)
+        onApplied: ((CommandAckDto?) -> Unit)? = null,
+        expectedDeviceId: String? = null,
+        expectedGeneration: String? = null,
+    ): DispatchAckStatus {
+        val ack = executeLocalForAck(type, data, commandId, issuedAtIso, expiresAtIso, serverClock, expectedDeviceId, expectedGeneration)
+        val id = commandId?.takeIf { it.isNotBlank() }
+        onApplied?.invoke(ack)
+        if (id == null || ack == null) return DispatchAckStatus.DeferredOrUnacked
+        return if (sendAck(id, ack, expectedDeviceId, expectedGeneration)) {
+            DispatchAckStatus.Acked
+        } else {
+            DispatchAckStatus.AckPending(ack)
+        }
+    }
+
+    /**
+     * Sends an already-computed command acknowledgement without re-applying the command effect.
+     * When [expectedDeviceId] or [expectedGeneration] is provided, checks before every attempt
+     * (including retries) that the pairing has not changed so a stale pairing never sends an ack
+     * under a newer pairing's device ID.
+     */
+    suspend fun sendAck(
+        commandId: String,
+        ack: CommandAckDto,
+        expectedDeviceId: String? = null,
+        expectedGeneration: String? = null,
+    ): Boolean {
+        if (expectedDeviceId == null && expectedGeneration == null) {
+            if (settings.deviceId().isNullOrBlank()) return false
+            return ackSender.sendOnce(commandId, ack)
+        }
+        val scopedSender = CommandAckSender(
+            send = { id, body ->
+                val targetDeviceId = expectedDeviceId ?: settings.deviceId() ?: return@CommandAckSender
+                api.ackCommand(deviceId = targetDeviceId, commandId = id, body = body)
+            },
+            log = { message, _ -> Log.w(TAG, message) },
+            infoLog = { message -> Log.i(TAG, message) },
+            maxAttempts = 2,
+            shouldSend = { isAckScopeCurrent(expectedDeviceId, expectedGeneration) },
+        )
+        return scopedSender.sendOnce(commandId, ack)
+    }
+
+    private suspend fun isAckScopeCurrent(expectedDeviceId: String?, expectedGeneration: String?): Boolean {
+        if (!settings.isSignAndUploadAllowed()) return false
+        val currentDeviceId = settings.deviceId()?.takeIf { it.isNotBlank() } ?: return false
+        if (expectedDeviceId != null && currentDeviceId != expectedDeviceId) return false
+        if (expectedGeneration != null) {
+            val currentGen = settings.pairingGenerationSync()?.takeIf { it.isNotBlank() }
+                ?: settings.enrollmentKey()?.takeIf { it.isNotBlank() }
+                ?: currentDeviceId
+            if (currentGen != expectedGeneration) return false
+        }
+        return true
     }
 
     private fun executeCommand(
@@ -115,6 +203,8 @@ class CommandDispatcher @Inject constructor(
         issuedAtIso: String?,
         expiresAtIso: String?,
         serverClock: ServerClock?,
+        expectedDeviceId: String? = null,
+        expectedGeneration: String? = null,
     ): CommandOutcome {
         // An old Lock, ring or pause that arrives after the end must not act on a phone that has let go.
         if (!ProtectionEnd.mayRun(ended = consent.protectionEnd() != null, type = type)) {
@@ -129,6 +219,41 @@ class CommandDispatcher @Inject constructor(
                 rules.refreshAsync()
             }
             return CommandOutcome.Applied()
+        }
+        if (type == "lock" || type == "unlock" || type == "resume") {
+            val issuedAtMs = issuedAtIso?.let { runCatching { Instant.parse(it).toEpochMilli() }.getOrNull() }
+            val commandDeviceId = expectedDeviceId ?: settings.deviceIdSync()
+            val commandGeneration = expectedGeneration ?: settings.pairingGenerationSync()
+            val samePairing = {
+                commandDeviceId != null &&
+                    settings.deviceIdSync() == commandDeviceId &&
+                    settings.pairingGenerationSync() == commandGeneration
+            }
+            return CommandCompletionStore.execute(
+                context,
+                type,
+                commandId,
+                beforeAction = { commandId.isNullOrBlank() || samePairing() },
+                afterAction = {
+                    if (commandId.isNullOrBlank()) {
+                        true
+                    } else {
+                        val currentPairing = samePairing()
+                        if (!currentPairing && type == "lock") {
+                            runCatching { clearManualOverlay() }
+                                .onFailure { Log.w(TAG, "could not take back lock after pairing changed", it) }
+                        }
+                        currentPairing
+                    }
+                },
+                action = {
+                    CommandAckPolicy.outcomeOf(
+                        { runHandler(type, data, commandId, issuedAtIso, expiresAtIso, serverClock) },
+                        onFailure = { Log.w(TAG, "command '$type' failed", it) },
+                    )
+                },
+                issuedAtMs = issuedAtMs,
+            )
         }
         return CommandAckPolicy.outcomeOf(
             { runHandler(type, data, commandId, issuedAtIso, expiresAtIso, serverClock) },
@@ -514,6 +639,7 @@ class CommandDispatcher @Inject constructor(
     private fun lock(): CommandOutcome {
         // ADR-0010: a real screen lock when admin/owner permits it; the overlay stays up either way
         // so the child sees the "locked by your parent" screen and cannot swipe back to their apps.
+        beforeLockState()
         com.familyshield.agent.enforcement.LockState.set(context, LockActivity.MODE_LOCKED)
         reportLockPeriod(com.familyshield.agent.enforcement.LockPeriodTracker.start(context, LockActivity.MODE_LOCKED))
         val adminLocked = deviceAdmin.lockNow()

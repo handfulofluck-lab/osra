@@ -198,6 +198,8 @@ void main() {
     await fillValid(tester);
     await tester.ensureVisible(find.byType(CheckboxListTile));
     await tester.tap(find.byType(CheckboxListTile));
+    // The record names the box alone, so no sentence may stand above it here.
+    expect(find.textContaining('we need to confirm'), findsNothing);
     await submit(tester);
 
     expect(createdId, 'child-new');
@@ -207,7 +209,11 @@ void main() {
       'birthDate': '2014-06-15',
       // F2 (#1305): adding a child attests by guardian checkbox only; the verification methods
       // belong to the re-grant dialog, not to this screen.
-      'consent': {'method': 'checkbox_attestation', 'jurisdiction': 'EU'},
+      'consent': {
+        'method': 'checkbox_attestation',
+        'jurisdiction': 'EU',
+        'shownText': {'version': 'child-add-box-v1', 'locale': 'en'},
+      },
     });
   });
 

@@ -10,7 +10,6 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.content.pm.ServiceInfo
 import android.location.Location
-import android.net.ConnectivityManager
 import android.os.Build
 import android.os.IBinder
 import android.os.Looper
@@ -24,23 +23,12 @@ import com.familyshield.agent.R
 import com.familyshield.agent.data.AgentSettings
 import com.familyshield.agent.data.WorkScheduler
 import com.familyshield.agent.commands.CommandDispatcher
-import com.familyshield.agent.commands.CommandPoller
-import com.familyshield.agent.push.PushTokenUploadPolicy
 import com.familyshield.agent.commands.LocateFix
-import com.familyshield.agent.data.ConsentPolicy
 import com.familyshield.agent.data.ConsentState
-import com.familyshield.agent.enforcement.LockState
 import com.familyshield.agent.location.FixPoint
 import com.familyshield.agent.location.LocationFreshnessPolicy
 import com.familyshield.agent.network.ApiService
-import com.familyshield.agent.security.TamperAlertDedupe
-import com.familyshield.agent.security.TamperState
-import com.familyshield.agent.network.dto.AlertDto
 import com.familyshield.agent.network.dto.LocationPingDto
-import com.familyshield.agent.receivers.AccessibilityOffReceiver
-import com.familyshield.agent.receivers.AlertThrottlePolicy
-import com.familyshield.agent.receivers.VpnDetectPolicy
-import com.familyshield.agent.security.PermissionObservationPolicy
 import com.familyshield.agent.telemetry.UsageReporter
 import com.google.android.gms.location.CurrentLocationRequest
 import com.google.android.gms.location.LocationCallback
@@ -51,7 +39,6 @@ import com.google.android.gms.location.Priority
 import dagger.hilt.android.AndroidEntryPoint
 import java.time.Instant
 import javax.inject.Inject
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -59,7 +46,6 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
-import retrofit2.HttpException
 
 /**
  * Foreground location service: FusedLocationProviderClient with PRIORITY_BALANCED_POWER_ACCURACY
@@ -87,20 +73,14 @@ class LocationService : Service() {
     @Inject lateinit var settings: AgentSettings
     @Inject lateinit var dispatcher: CommandDispatcher
     @Inject lateinit var consentState: ConsentState
-    // #383: the service's own poll is the one that runs while the app is foregrounded, so the token
-    // step has to happen here too — the worker skips its poll while this service runs.
-    @Inject lateinit var commandPoller: CommandPoller
+    @Inject lateinit var foregroundHost: ForegroundCommandHost
     @Inject lateinit var usage: UsageReporter
     @Inject lateinit var positions: PositionUploads
 
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private lateinit var fused: com.google.android.gms.location.FusedLocationProviderClient
-    private val accessibilityOffReceiver = AccessibilityOffReceiver()
 
-    /** #1658 Part B (item 4): foreground stall-watchdog monotonic timestamps. */
     @Volatile private var serviceStartedElapsedMs: Long = 0L
-    @Volatile private var lastSuccessfulHttpElapsedMs: Long? = null
-    @Volatile private var lastWatchdogRecoveryElapsedMs: Long? = null
 
     /** #1066 A: this service hears PACKAGE_ADDED at runtime, because the manifest receiver cannot. */
     @Volatile private var installReceiverRegistered = false
@@ -135,11 +115,7 @@ class LocationService : Service() {
     }
 
     @Volatile private var flushLoopStarted = false
-    @Volatile private var commandLoopStarted = false
     @Volatile private var explicitStopRequested = false
-
-    /** #353: the server's poll interval from the last answer; [IdleCadence.DEFAULT_POLL_MS] until then. */
-    @Volatile private var serverPollMs = IdleCadence.DEFAULT_POLL_MS
 
     /** #1867: the service's own requests for a fresh fix; only the flush loop starts one. */
     @Volatile private var lastFreshAskElapsedMs: Long? = null
@@ -174,6 +150,7 @@ class LocationService : Service() {
             explicitStopRequested = true
             stopRequestedFromCaller = true
             isServiceRunning = false
+            foregroundHost.unregisterLocationHost()
             stopSelf()
             return START_NOT_STICKY
         }
@@ -182,6 +159,7 @@ class LocationService : Service() {
             if (holdsWakeLock) LocateWakeLock.release()
             explicitStopRequested = true
             isServiceRunning = false
+            foregroundHost.unregisterLocationHost()
             stopSelf()
             return START_NOT_STICKY
         }
@@ -256,46 +234,16 @@ class LocationService : Service() {
                     runCatching { askForFreshFixIfStale() }
                     // #353: a stationary batch waits until its oldest ping or the last upload is 10 minutes old.
                     uploadWhileAwake()
-                    // Features #19/#20: 60 s tamper checks (accessibility disabled, VPN routing). #2335: nothing in
-                    // this loop waits for an answer to a position or to live activity. Such an answer can be cut off by
-                    // sleep, and then this check would come late after the screen goes on.
-                    runCatching { tamperChecksOnce() }
                     // Feature #29: live-activity heartbeat (foreground app + total minutes), only while
                     // the screen is on, plus one "idle" snapshot on the tick after it turns off (#353).
                     if (IdleCadence.shouldPostLiveActivity(interactive, wasInteractive)) {
                         serviceScope.launch { runCatching { usage.postLiveActivity(screenOn = interactive) } }
                     }
                     wasInteractive = interactive
-                    // #1658 Part B (item 4): 30-min foreground worker-stall watchdog.
-                    runCatching { checkWorkerStallWatchdog() }
                 }
             }
         }
-        if (!commandLoopStarted) {
-            commandLoopStarted = true
-            // Foreground-service poll loop: WorkManager periodic work is OS-clamped to
-            // 15 min, so device commands (rules_updated, ring, lock...) are polled here while the
-            // service runs. #353: the interval is the server's X-Poll-After (600 s when it can wake
-            // this phone by push, else 60 s), capped at 60 s while the screen is on; the loop
-            // ticks every 15 s so turning the screen on brings the next poll forward.
-            // #673: while a lock or a pause is up the interval is 10 s, and the tick is taken after the
-            // poll so a state the poll itself set (a `lock` it just dispatched) shortens the next wait.
-            // A pending revocation caps the in-service interval at 65 s so its first answer cannot age
-            // past UnlinkPolicy's stale window while the confirmation worker is delayed.
-            serviceScope.launch {
-                var lastPollAtMs: Long? = null
-                while (isActive) {
-                    val now = SystemClock.elapsedRealtime()
-                    val restricted = LockState.isActive(this@LocationService)
-                    val revocationPending = commandPoller.revocationPending()
-                    if (IdleCadence.pollDue(lastPollAtMs, now, serverPollMs, isInteractive(), restricted, revocationPending)) {
-                        lastPollAtMs = now
-                        pollCommandsOnce()
-                    }
-                    delay(IdleCadence.pollTickMs(LockState.isActive(this@LocationService)))
-                }
-            }
-        }
+        foregroundHost.registerLocationHost(onAfterPollSuccess = { uploadWhileAwake() })
         if (intent?.action == ACTION_PING_NOW) {
             // Issue #231: the row id travels with the intent so this service can ack `locate_now`
             // once it knows whether a fix exists — the dispatcher deliberately does not.
@@ -325,6 +273,7 @@ class LocationService : Service() {
         val wasExplicitStop = explicitStopRequested || stopRequestedFromCaller
         stopRequestedFromCaller = false
         isServiceRunning = false
+        foregroundHost.unregisterLocationHost()
         if (locationModeReceiverRegistered) {
             runCatching { unregisterReceiver(locationModeReceiver) }
             locationModeReceiverRegistered = false
@@ -537,7 +486,7 @@ class LocationService : Service() {
         val before = positions.lastUploadMs()
         val outcome = upload()
         val last = positions.lastUploadMs()
-        if (last != null && last != before) lastSuccessfulHttpElapsedMs = last
+        if (last != null && last != before) foregroundHost.noteSuccessfulHttp(last)
         if (outcome != PositionUploads.Outcome.UPLOADED) return false
         // #1357 (M6): the four-hour floor measures from the newest upload, so a running service
         // keeps the fallback worker quiet instead of letting it fire on a stale timestamp.
@@ -609,315 +558,9 @@ class LocationService : Service() {
         nm.createNotificationChannel(channel)
     }
 
-    /** Drain pending device commands and dispatch them; non-cancellation errors are logged, never thrown. */
-    private suspend fun pollCommandsOnce() {
-        val deviceId = settings.deviceId() ?: return
-        try {
-            val response = commandPoller.fetchCommands(deviceId)
-            val serverClock = com.familyshield.agent.commands.ServerClock.from(response.headers())
-            // Issue #465: this poll is the one a paired phone actually runs, so the revoked answer has to
-            // reach the shared path or the unlink never fires.
-            if (commandPoller.onPollAnswer(response)) return
-            if (!response.isSuccessful) throw HttpException(response) // keeps the 428 consent path
-            // #383 + #1054 (Ahmed 8179950083): a stored token the server cleared is re-sent right
-            // away, commands run without waiting for Firebase, and missing-token hydration runs last.
-            com.familyshield.agent.commands.runPollAfterResponse(
-                syncStoredToken = {
-                    commandPoller.syncPushToken(deviceId, response.headers()[PushTokenUploadPolicy.PUSH_TOKEN_HEADER])
-                },
-                dispatchCommands = {
-                    // #353: the server says how long to wait. An older server sends nothing: 60 s, as before.
-                    serverPollMs = IdleCadence.pollAfterMs(response.headers()[IdleCadence.POLL_AFTER_HEADER])
-                    lastSuccessfulHttpElapsedMs = SystemClock.elapsedRealtime()
-                    val commands = commandPoller.runnable(response.body().orEmpty())
-                    if (commands.isNotEmpty()) {
-                        Log.i(TAG, com.familyshield.agent.commands.CommandLogFormat.fetchLine("location", response.code(), commands.map { it.type }))
-                    }
-                    com.familyshield.agent.commands.CommandBatchRunner.dispatchAll(
-                        commands = commands,
-                        dispatchOne = { command ->
-                            val data = (command.payload ?: emptyMap()).mapValues { it.value.toString() }
-                            // Issue #132: the row id lets a refused locate_now report a `failed` ack.
-                            dispatcher.dispatchAndAck(
-                                command.type, data, command.id,
-                                issuedAtIso = command.ts, expiresAtIso = command.expiresAt, serverClock = serverClock,
-                            )
-                        },
-                        onFailure = { command, error ->
-                            Log.w(TAG, com.familyshield.agent.commands.CommandLogFormat.dispatchFailureLine(command.type, error))
-                        },
-                    )
-                    uploadWhileAwake() // after the commands: a Lock never waits for a position
-                },
-                hydrateMissingToken = {
-                    commandPoller.hydrateMissingPushToken(deviceId, response.headers()[PushTokenUploadPolicy.PUSH_TOKEN_HEADER])
-                },
-            )
-        } catch (e: CancellationException) {
-            throw e // #1305 Item 27 review: never swallow coroutine cancellation during poll or inline ack
-        } catch (e: Exception) {
-            serverPollMs = IdleCadence.DEFAULT_POLL_MS // no answer to go by: back to 60 s
-            consentState.onPollFailure(e) // ADR-0008 §3: 428 = consent withdrawn, pause collection
-            // Issue #260: a 428 is the *expected* answer while consent is withdrawn, and ConsentState
-            // already logs the transition once. Logging the whole HttpException stack every 60 seconds
-            // buried the lines that mattered in a phone log that was read during a real investigation.
-            if (ConsentPolicy.httpStatusOf(e) == 428) return
-            val http = (e as? HttpException)?.code()
-            val detail = if (http != null) "http=$http" else "error=${e.javaClass.simpleName}"
-            Log.w(TAG, "command poll failed $detail")
-        }
-    }
-
-    /**
-     * Feature #19 accessibility-off check plus Feature #20 VPN check, both throttled to one alert
-     * per type per hour (DataStore timestamps, see AlertThrottlePolicy). No-op while unpaired;
-     * errors are logged, never thrown.
-     */
-    private suspend fun tamperChecksOnce() {
-        if (!settings.isManagedWhenAlreadyActive()) return
-        val nowMs = System.currentTimeMillis()
-        runCatching { accessibilityOffReceiver.checkOnce(this, api, settings, nowMs) }
-            .onFailure { Log.w(TAG, "accessibility tamper check failed", it) }
-        runCatching { vpnCheckOnce(nowMs) }
-            .onFailure { Log.w(TAG, "vpn check failed", it) }
-        runCatching { deviceAdminCheckOnce() }
-            .onFailure { Log.w(TAG, "device admin check failed", it) }
-        runCatching { com.familyshield.agent.security.ProtectionRemovedWorker.enqueueIfSaved(this) }
-            .onFailure { Log.w(TAG, "saved notice check failed", it) }
-        runCatching { privateDnsCheckOnce(nowMs) }
-            .onFailure { Log.w(TAG, "private dns check failed", it) }
-        runCatching { overlayCheckOnce(nowMs) }
-            .onFailure { Log.w(TAG, "overlay check failed", it) }
-        runCatching { com.familyshield.agent.setup.ApproximateLocation.check(this, settings) }
-            .onFailure { Log.w(TAG, "precise location check failed", it) }
-    }
-
-    /**
-     * #1658 Part B (item 4): if the phone is online and no WorkManager worker has completed for
-     * over 30 minutes, log `worker_stall_detected` (transports + capabilities only, zero PII) and
-     * run in-process recovery: command poll, social scan queue flush, and pending tamper alerts.
-     */
-    private suspend fun checkWorkerStallWatchdog() {
-        val now = SystemClock.elapsedRealtime()
-        val snapshot = com.familyshield.agent.recovery.WatchdogNetworkSnapshot.read(this)
-        val online = com.familyshield.agent.recovery.WorkerStallWatchdogPolicy.isOnline(
-            lastSuccessfulHttpElapsedMs = lastSuccessfulHttpElapsedMs,
-            hasUnderlyingInternetTransport = snapshot.hasUnderlyingInternetTransport,
-            nowElapsedMs = now,
-        )
-        val lastWorkerAt = com.familyshield.agent.recovery.WorkerHeartbeat.lastCompletedElapsedMs()
-        if (!com.familyshield.agent.recovery.WorkerStallWatchdogPolicy.shouldRecover(
-                paired = settings.isSignAndUploadAllowedSync(),
-                consentPaused = consentState.isPaused(),
-                online = online,
-                lastWorkerCompletedElapsedMs = lastWorkerAt,
-                serviceStartedElapsedMs = serviceStartedElapsedMs,
-                lastRecoveryElapsedMs = lastWatchdogRecoveryElapsedMs,
-                nowElapsedMs = now,
-            )
-        ) {
-            return
-        }
-        lastWatchdogRecoveryElapsedMs = now
-        val stallMin = com.familyshield.agent.recovery.WorkerStallWatchdogPolicy.stallDurationMinutes(
-            lastWorkerCompletedElapsedMs = lastWorkerAt,
-            serviceStartedElapsedMs = serviceStartedElapsedMs,
-            nowElapsedMs = now,
-        )
-        Log.w(
-            TAG,
-            com.familyshield.agent.recovery.WorkerStallWatchdogPolicy.formatStallLogLine(
-                stallMinutes = stallMin,
-                transports = snapshot.transports,
-                capabilities = snapshot.capabilities,
-            ),
-        )
-        runCatching { pollCommandsOnce() }
-            .onFailure { Log.w(TAG, "stall watchdog command poll failed", it) }
-        runCatching {
-            dagger.hilt.android.EntryPointAccessors.fromApplication(
-                applicationContext,
-                com.familyshield.agent.di.WorkerEntryPoint::class.java,
-            ).socialScanQueue().flush()
-        }.onFailure { Log.w(TAG, "stall watchdog scan queue flush failed", it) }
-        runCatching { drainPendingTamperAlertsInProcess() }
-            .onFailure { Log.w(TAG, "stall watchdog tamper drain failed", it) }
-    }
-
-    /** #1658 Part B (item 4): drains pending admin/protection-removed/tamper alerts directly in-process. */
-    private suspend fun drainPendingTamperAlertsInProcess() {
-        TamperState.pendingAdminRemoved(this)?.let { event ->
-            runCatching {
-                com.familyshield.agent.security.TamperAlertWorker.postAdminRemovedNow(this, event)
-            }.onFailure { Log.w(TAG, "stall watchdog direct admin-removed POST failed", it) }
-        }
-        if (TamperState.pendingProtectionRemoved(this) != null) {
-            runCatching {
-                com.familyshield.agent.security.ProtectionRemovedWorker.dispatchNow(this)
-            }.onFailure { Log.w(TAG, "stall watchdog direct protection-removed POST failed", it) }
-        }
-        tamperChecksOnce()
-    }
-
-    /**
-     * Plan 1.9 (bypass #7): a Private DNS provider set while the web filter is on bypasses the DNS
-     * sinkhole silently (the guard covers the Settings dialog; `adb` or a different launcher does not
-     * go through it). Alert once per throttle window, like the accessibility check.
-     */
-    private suspend fun privateDnsCheckOnce(nowMs: Long) {
-        if (!com.familyshield.agent.vpn.VpnState.isEnabled(this)) return
-        val mode = android.provider.Settings.Global.getString(contentResolver, "private_dns_mode")
-        if (com.familyshield.agent.setup.OnboardingPolicy.privateDnsOk(mode)) {
-            TamperState.setPrivateDnsBypassAt(this, 0L)
-            return
-        }
-        val lastAlertMs = settings.tamperAlertTimestamp(TYPE_PRIVATE_DNS)
-        if (!AlertThrottlePolicy.shouldAlert(lastAlertMs, nowMs)) return
-        val eventAtMs = TamperAlertDedupe.resolvePendingEventAtMs(
-            pendingAtMs = TamperState.privateDnsBypassAtMs(this),
-            lastRecordedAlertMs = lastAlertMs,
-            nowMs = nowMs,
-        )
-        if (TamperState.privateDnsBypassAtMs(this) != eventAtMs) {
-            TamperState.setPrivateDnsBypassAt(this, eventAtMs)
-        }
-        val dedupeKey = TamperAlertDedupe.privateDnsBypassKey(settings.deviceId(), eventAtMs)
-        postTamperOnce(
-            nowMs = nowMs,
-            type = TYPE_PRIVATE_DNS,
-            title = "Web filter bypassed",
-            body = "Private DNS was set to a provider on this device, which routes around OSRA's web filter",
-            dedupeKey = dedupeKey,
-        )
-    }
-
-    /**
-     * Plan 1.9 (bypass #5): the overlay permission revoked means the lock/pause screens cannot be
-     * shown. Issue #225: like the accessibility check, this is an edge over a persisted observation
-     * — a fresh install that never granted the permission is not tamper, so the first observation
-     * is silent. The new observation is recorded even when no alert is raised; revoked is recorded
-     * only after a successful POST so a failed call retries.
-     */
-    private suspend fun overlayCheckOnce(nowMs: Long) {
-        val grantedNow = android.provider.Settings.canDrawOverlays(this)
-        if (grantedNow) TamperState.setOverlayRevokedAt(this, 0L)
-        if (!PermissionObservationPolicy.shouldAlertOnObservation(settings.overlayWasGranted(), grantedNow)) {
-            settings.recordOverlayGranted(grantedNow)
-            return
-        }
-        // The edge is real. If the type is throttled, record it revoked: this event was already
-        // reported inside the window, and leaving it granted would repeat the alert when it expires.
-        val lastAlertMs = settings.tamperAlertTimestamp(TYPE_OVERLAY_REVOKED)
-        if (!AlertThrottlePolicy.shouldAlert(lastAlertMs, nowMs)) {
-            settings.recordOverlayGranted(false)
-            return
-        }
-        val childId = settings.childId() ?: return
-        val deviceId = settings.deviceId()
-        val eventAtMs = TamperAlertDedupe.resolvePendingEventAtMs(
-            pendingAtMs = TamperState.overlayRevokedAtMs(this),
-            lastRecordedAlertMs = lastAlertMs,
-            nowMs = nowMs,
-        )
-        if (TamperState.overlayRevokedAtMs(this) != eventAtMs) {
-            TamperState.setOverlayRevokedAt(this, eventAtMs)
-        }
-        runCatching {
-            api.postInternalAlert(
-                AlertDto(
-                    childId = childId,
-                    deviceId = deviceId,
-                    severity = "critical",
-                    category = "tamper",
-                    title = "Lock screen permission removed",
-                    body = "\"Display over other apps\" was turned off for OSRA; the lock and pause screens cannot be shown until it is re-enabled",
-                    metadata = mapOf("type" to TYPE_OVERLAY_REVOKED),
-                    // #1305 Item 30 (Ahmed 7298977662): reuse the persisted revocation instant across
-                    // lost-response retries so the server dedupes onto one alert row.
-                    dedupeKey = TamperAlertDedupe.overlayRevokedKey(deviceId, eventAtMs),
-                ),
-            )
-        }.onSuccess {
-            settings.recordOverlayGranted(false)
-            settings.recordTamperAlert(TYPE_OVERLAY_REVOKED, nowMs)
-        }
-    }
-
-    private suspend fun postTamperOnce(
-        nowMs: Long,
-        type: String,
-        title: String,
-        body: String,
-        dedupeKey: String? = null,
-    ) {
-        if (!AlertThrottlePolicy.shouldAlert(settings.tamperAlertTimestamp(type), nowMs)) return
-        val childId = settings.childId() ?: return
-        runCatching {
-            api.postInternalAlert(
-                AlertDto(
-                    childId = childId,
-                    deviceId = settings.deviceId(),
-                    severity = "critical",
-                    category = "tamper",
-                    title = title,
-                    body = body,
-                    metadata = mapOf("type" to type),
-                    dedupeKey = dedupeKey,
-                ),
-            )
-        }.onSuccess { settings.recordTamperAlert(type, nowMs) }
-    }
-
-    /**
-     * ADR-0010 §4: if the admin receiver recorded a removal that has not reached the parent yet
-     * (the expedited worker is the fast path; this is the backstop), or the protection tier dropped
-     * to NONE since the last loop, post one tamper alert.
-     */
-    private fun deviceAdminCheckOnce() {
-        val entry = dagger.hilt.android.EntryPointAccessors.fromApplication(applicationContext, com.familyshield.agent.di.WorkerEntryPoint::class.java)
-        val admin = entry.deviceAdminManager()
-        val tier = admin.tier()
-        val previous = com.familyshield.agent.security.TamperState.lastTier(this)
-            ?.let { runCatching { com.familyshield.agent.security.ProtectionTier.valueOf(it) }.getOrNull() }
-        com.familyshield.agent.security.TamperState.setLastTier(this, tier.name)
-        val dropped = previous != null && com.familyshield.agent.security.TamperPolicy.shouldAlertOnTier(previous, tier)
-        // Issue #225: reuse the event onDisabled recorded so this enqueue and the receiver's
-        // expedited work carry the same dedupe key; only a drop with no recorded event stamps now.
-        val event = com.familyshield.agent.security.TamperState.pendingAdminRemoved(this)
-            ?: if (dropped) com.familyshield.agent.security.TamperAlertWorker.adminRemovedWithoutNotice(this) else null
-        event?.let { com.familyshield.agent.security.TamperAlertWorker.enqueue(this, it) }
-    }
-
-    /** Feature #20: posts a vpn_detected warning when the active network routes through a VPN. */
-    private suspend fun vpnCheckOnce(nowMs: Long) {
-        val cm = getSystemService(ConnectivityManager::class.java) ?: return
-        val caps = cm.getNetworkCapabilities(cm.activeNetwork)
-        if (!VpnDetectPolicy.hasVpnTransport(caps)) return
-        // Plan 1.4: Android runs one VPN at a time — while our own sinkhole holds the slot, the transport is ours.
-        if (com.familyshield.agent.vpn.VpnState.isEstablished(this)) return
-        if (!AlertThrottlePolicy.shouldAlert(settings.tamperAlertTimestamp(VpnDetectPolicy.TYPE), nowMs)) return
-        val childId = settings.childId() ?: return
-        runCatching {
-            api.postInternalAlert(
-                AlertDto(
-                    childId = childId,
-                    deviceId = settings.deviceId(),
-                    severity = "warning",
-                    category = "vpn_detected",
-                    title = "VPN active",
-                    body = "A VPN is routing this device's traffic around the filter",
-                    metadata = emptyMap(),
-                ),
-            )
-        }.onSuccess {
-            // NOTE: timestamp recorded only on success so a failed POST does not throttle retries.
-            settings.recordTamperAlert(VpnDetectPolicy.TYPE, nowMs)
-        }
-    }
-
     companion object {
-        const val TYPE_PRIVATE_DNS = "private_dns_bypass"
-        const val TYPE_OVERLAY_REVOKED = "overlay_revoked"
+        const val TYPE_PRIVATE_DNS = ForegroundCommandHost.TYPE_PRIVATE_DNS
+        const val TYPE_OVERLAY_REVOKED = ForegroundCommandHost.TYPE_OVERLAY_REVOKED
 
         /** Action that triggers an immediate single ping + flush (locate_now command). */
         const val ACTION_PING_NOW: String = "com.familyshield.agent.action.PING_NOW"
