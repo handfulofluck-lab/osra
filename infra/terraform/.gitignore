@@ -43,4 +43,9 @@ bootstrap-state/*.tfstate.*
 
 # Organisation audit trail stack (#766 item 2).
 backend/org-audit.hcl
+
+# Staging's e-mail stack (#584).
+backend/staging-email.hcl
+email/.terraform/
+email/*.tfplan
 org-audit/.terraform/

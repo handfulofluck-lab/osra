@@ -13,33 +13,20 @@ locals {
   staging_api_account_id   = try(tolist(var.allowed_account_ids)[0], "")
 }
 
-resource "aws_iam_role" "staging_api_task" {
+# The role belongs to the always-on email/ stack, which made it on 12 Nov 2026 (#584). It is only looked up here: a
+# second stack that wants to create it would stop halfway with EntityAlreadyExists. This stack adds its own policies.
+data "aws_iam_role" "staging_api_task" {
   count = local.staging_api_task_enabled ? 1 : 0
 
-  name                 = "${local.name_prefix}-api-task"
-  permissions_boundary = var.permissions_boundary_arn
-  assume_role_policy = jsonencode({
-    Version = "2012-10-17"
-    Statement = [{
-      Effect    = "Allow"
-      Action    = "sts:AssumeRole"
-      Principal = { Service = "ecs-tasks.amazonaws.com" }
-      Condition = {
-        StringEquals = { "aws:SourceAccount" = local.staging_api_account_id }
-        ArnLike      = { "aws:SourceArn" = "arn:aws:ecs:${var.region}:${local.staging_api_account_id}:*" }
-      }
-    }]
-  })
-
-  tags = {
-    Name = "${local.name_prefix}-api-task"
-  }
+  name = "osra-staging-api-task"
 }
 
+# Text messages only. The right to send e-mail comes from email/ alone, limited to our identity and sender domain: a
+# second, wider grant here would undo that limit (osra-security#273). The name stays, so that nothing is made again.
 resource "aws_iam_role_policy" "staging_api_sms_and_ses" {
   count = local.staging_sms_enabled ? 1 : 0
 
-  role = aws_iam_role.staging_api_task[0].id
+  role = data.aws_iam_role.staging_api_task[0].name
   name = "StagingSmsAndEmailMirror"
   policy = jsonencode({
     Version = "2012-10-17"
@@ -52,15 +39,6 @@ resource "aws_iam_role_policy" "staging_api_sms_and_ses" {
         Resource = ["arn:aws:sms-voice:${local.staging_sms_region}:${local.staging_api_account_id}:*"]
         Condition = {
           StringEquals = { "aws:RequestedRegion" = local.staging_sms_region }
-        }
-      },
-      {
-        Sid      = "SendStagingSesEmail"
-        Effect   = "Allow"
-        Action   = ["ses:SendEmail"]
-        Resource = ["arn:aws:ses:${var.region}:${local.staging_api_account_id}:identity/*"]
-        Condition = {
-          StringEquals = { "aws:RequestedRegion" = var.region }
         }
       },
     ]

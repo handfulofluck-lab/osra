@@ -7,7 +7,7 @@ resource "aws_iam_role_policy" "staging_api_whatsapp" {
   count = local.staging_whatsapp_enabled ? 1 : 0
 
   name = "StagingWhatsAppOtp"
-  role = aws_iam_role.staging_api_task[0].id
+  role = data.aws_iam_role.staging_api_task[0].name
   policy = jsonencode({
     Version = "2012-10-17"
     Statement = [{

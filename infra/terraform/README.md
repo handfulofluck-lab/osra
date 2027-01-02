@@ -177,6 +177,12 @@ printing a URL for a crash-looping deployment.
 Extra arguments (for example `-auto-approve`) are passed to the applies; a `-var-file` path would
 have to be valid in both stacks, so prefer each stack's own `terraform.tfvars`.
 
+### Staging email (Play decision 11 A)
+
+The always-on `email/` stack holds staging's SES identity, DKIM records and the API task role `osra-staging-api-task`;
+see `email/README.md`. `env/` only looks that role up, so `email/` must be applied before a session with text messages
+or WhatsApp. Production has its own identity in `base/email.tf` ("E-mail" below).
+
 ### Turning push on (roadmap 1.5)
 
 The FCM service account is the one credential Terraform creates a container for and never fills. Three steps, in

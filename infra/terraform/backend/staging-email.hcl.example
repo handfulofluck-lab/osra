@@ -1,0 +1,5 @@
+# Copy to staging-email.hcl (gitignored). State in staging's existing state bucket. The key must stay as it is: the
+# state of 12 Nov 2026 is there.
+bucket = "<staging state bucket>"
+key    = "email/terraform.tfstate"
+region = "eu-north-1"

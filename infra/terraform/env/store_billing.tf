@@ -63,7 +63,7 @@ locals {
   # e-mail role is never trusted for Play: there the exit service asks Google with its own (closed_exit.tf, #637).
   billing_role_needed = var.play_billing != null && var.environment != "production" && !local.staging_api_task_enabled
   api_task_role_arn = (
-    local.staging_api_task_enabled ? aws_iam_role.staging_api_task[0].arn :
+    local.staging_api_task_enabled ? data.aws_iam_role.staging_api_task[0].arn :
     local.billing_role_needed ? aws_iam_role.api_billing[0].arn : local.production_api_task_role_arn
   )
 }
