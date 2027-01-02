@@ -34,14 +34,14 @@ function production() {
 }
 
 describe("#1372 reviewed release constants", () => {
-  it("has every restricted feature off and no market released", () => {
+  it("has every restricted feature off, and Chat Check released outside the US, the EU and the UK", () => {
     expect(LEGAL_FLAGS).toEqual({
       chat_check_us: false, ai_model_learning_us: false, ai_model_learning_other_regions: false,
       third_party_ai_processing: false, external_labeling: false, behavioral_advertising_child_app: false,
       sale_or_third_party_marketing_data: false,
     });
     expect(Object.isFrozen(LEGAL_FLAGS)).toBe(true);
-    expect(CHAT_CHECK_RELEASED_MARKETS).toEqual([]);
+    expect(CHAT_CHECK_RELEASED_MARKETS).toEqual(["OTHER", "PK"]);
     expect(US_UNDER_13_PAIRING_RELEASED).toBe(false);
   });
 
@@ -74,6 +74,8 @@ describe("#1372 market resolver", () => {
   it.each([
     ["America/New_York", "US"], ["America/Indiana/Knox", "US"], ["Pacific/Honolulu", "US"], ["US/Eastern", "US"],
     ["Europe/London", "UK"], ["Europe/Paris", "EU"], ["Asia/Karachi", "PK"], ["Asia/Dubai", "OTHER"],
+    ["Indian/Reunion", "EU"], ["Indian/Mayotte", "EU"], ["America/Martinique", "EU"], ["America/Guadeloupe", "EU"],
+    ["America/Cayenne", "EU"], ["America/Marigot", "EU"], ["Indian/Mauritius", "OTHER"], ["Pacific/Noumea", "OTHER"],
     ["America/Toronto", "OTHER"], ["UTC", null], ["Etc/GMT+5", null], ["Not/AZone", null], [null, null],
   ])("%s is %s", (zone, market) => expect(marketOfTimeZone(zone)).toBe(market));
 
@@ -90,9 +92,19 @@ describe("#1372 market resolver", () => {
 });
 
 describe("#1372 Chat Check", () => {
-  it("is closed everywhere in production until a market is released", () => {
-    for (const signals of [US, UAE, family("EU", "Europe/Paris", "device"), family("UK", "Europe/London", "device")]) {
-      expect(chatCheckAvailability(signals, PROD)).toEqual({ available: false, reason: "market_not_released" });
+  // Mutants: take "PK" out of the list; add "EU", "UK" or "US" to it.
+  it("is open in production outside the US, the EU and the UK, Pakistan included", () => {
+    for (const signals of [UAE, family("OTHER", "Asia/Karachi", "device"), family("OTHER", "Asia/Riyadh", "parent"),
+      family("OTHER", "Europe/Istanbul", "device"), family("OTHER", "Asia/Jakarta", "device")]) {
+      expect(chatCheckAvailability(signals, PROD), signals.timezone).toEqual({ available: true });
+    }
+    for (const signals of [US, family("EU", "Europe/Paris", "device"), family("UK", "Europe/London", "device")]) {
+      expect(chatCheckAvailability(signals, PROD), signals.timezone).toEqual({ available: false, reason: "market_not_released" });
+    }
+    // Signals that disagree, or a zone nobody set, stay closed.
+    expect(chatCheckAvailability(family("OTHER", "Europe/Paris", "device"), PROD)).toEqual({ available: false, reason: "market_unknown" });
+    for (const region of ["OTHER", "EU"]) {
+      expect(chatCheckAvailability(family(region, "Indian/Reunion", "device"), PROD).available, region).toBe(false);
     }
     expect(chatCheckAvailability(family("OTHER"), PROD)).toEqual({ available: false, reason: "market_unknown" });
   });
@@ -191,6 +203,9 @@ describe("#1372 Chat Check", () => {
     const rules = { ...DEFAULT_RULESET, socialMonitoring: { whatsapp: true, web_search: true } };
     expect((await filterAgentRules("child-1", rules)).socialMonitoring).toMatchObject({ whatsapp: true });
     production();
+    // A released market keeps the parent's choices; any other gets every chat switch off.
+    expect((await filterAgentRules("child-1", rules)).socialMonitoring).toMatchObject({ whatsapp: true });
+    prismaMock.child.findUnique.mockResolvedValue({ familyId: "fam-1", family: family("EU", "Europe/Paris", "device") });
     const sent = (await filterAgentRules("child-1", rules)).socialMonitoring as Record<string, boolean>;
     expect(sent).toMatchObject({ whatsapp: false, sms: false, web_search: true });
     expect(rules.socialMonitoring.whatsapp).toBe(true);
@@ -204,7 +219,10 @@ describe("#1372 Chat Check", () => {
       expect(previewMarketOpen(closed)).toBe(false);
     }
     production();
-    expect(previewMarketOpen(UAE)).toBe(false);
+    expect(previewMarketOpen(UAE)).toBe(true);
+    for (const closed of [us, family("EU", "Europe/Paris", "device"), family("UK", "Europe/London", "device"), family("OTHER")]) {
+      expect(previewMarketOpen(closed), closed.timezone).toBe(false);
+    }
   });
 });
 
