@@ -9,7 +9,8 @@ import { getRedis } from "../../redis.js";
  * fetched. Without Redis there is no repeat; the first push never depends on this file. An SOS is not kept here, it
  * has its own reminders (`jobs/sosReminder.ts`).
  *
- * The version is `Alert.lastActivityAt`: a new event on the same alert is a new version. Every change is one script
+ * The version is `Alert.lastActivityAt` at the push: an event that is pushed starts again for every parent. A change of
+ * the alert without a push keeps the clock; a repeat then shows the alert as it is now. Every change here is one script
  * that names the version it is about. So a job that has waited for the database cannot bring back a plan that ended, or
  * touch the one that replaced it. A fetch never ends the plan: it takes that one parent out of the repeats, for the
  * version that was fetched. The other parent's phone may still be without the alert.

@@ -310,6 +310,38 @@ describe.sequential.each(redisUrl ? ["memory", "real Redis"] : ["memory"])("a cr
     expect(reached).toEqual(["tok-p1"]);
   });
 
+  // Codex, osra-security#293, 2 Jan. Mutant: a plan that ends when the row is newer than the version that was pushed.
+  it("a change that nobody was told of keeps the clock, and the parent who has the alert stays quiet", async () => {
+    twoParents();
+    await push();
+    await read("p1");
+    alert = { ...alert, lastActivityAt: at(2) };
+    reached = [];
+    expect(await run(3)).toBe(1);
+    expect(await run(10)).toBe(1);
+    expect(reached).toEqual(["tok-p2", "tok-p2"]);
+    await read("p2");
+    expect(await run(30)).toBe(0);
+  });
+
+  it("a repeat just before the push of a newer event takes that push from nobody", async () => {
+    twoParents();
+    await push();
+    await read("p1");
+    alert = { ...alert, lastActivityAt: at(2) };
+    reached = [];
+    expect(await run(3)).toBe(1);
+    expect(reached).toEqual(["tok-p2"]);
+    vi.setSystemTime(at(3.1));
+    reached = [];
+    await push();
+    expect(reached.sort()).toEqual(["tok-p1", "tok-p2"]);
+    reached = [];
+    expect(await run(6)).toBe(0);
+    expect(await run(6.2)).toBe(1);
+    expect(reached.sort()).toEqual(["tok-p1", "tok-p2"]);
+  });
+
   it("a fetch in the moment the repeat is taken still counts", async () => {
     twoParents();
     await push();
