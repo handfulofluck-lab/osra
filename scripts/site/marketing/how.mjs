@@ -82,7 +82,7 @@ export default function how(c, { esc, p, open2, pic2, page }) {
 </div>${only ? `\n<p class="only">${esc(only)}</p>` : ""}
 </div></section>`;
   };
-  const body = `${open2(c, { h1: w.h1, lede: w.lede, scene: "route" })}
+  const body = `${open2(c, { h1: w.h1, lede: w.lede, scene: "two" })}
 ${STOPS.map(stop).join("\n")}
 <section class="band" id="phones"><div class="wrap">
 <h2>${esc(t.h2)}</h2><p class="lede">${esc(t.lede)}</p>
