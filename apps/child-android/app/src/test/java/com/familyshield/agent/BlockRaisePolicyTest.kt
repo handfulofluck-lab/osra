@@ -247,7 +247,6 @@ class BlockRaisePolicyTest {
 
         // Mutant A: ignore pendingPkgStillVisible and raise at the first tick, before Home has landed.
         assertEquals(BlockRaisePolicy.FallbackStep.Wait, policy.fallbackTick(pendingPkgStillVisible = true))
-        assertEquals(BlockRaisePolicy.FallbackStep.Wait, policy.fallbackTick(pendingPkgStillVisible = true))
         val raised = policy.fallbackTick(pendingPkgStillVisible = false)
         assertEquals(BlockRaisePolicy.FallbackStep.Raise(BlockRaisePolicy.PendingRaise(youtube, blocked = true, sinceMs = 1_000L)), raised)
         assertEquals("raised once, not again", BlockRaisePolicy.FallbackStep.Idle, policy.fallbackTick(pendingPkgStillVisible = false))
@@ -264,8 +263,8 @@ class BlockRaisePolicyTest {
         // Mutant B: no bound, and an app Home cannot move (a stuck launcher) stays unblocked forever.
         val raised = policy.fallbackTick(pendingPkgStillVisible = true)
         assertTrue(raised is BlockRaisePolicy.FallbackStep.Raise)
-        assertTrue("the whole wait stays under two seconds past the first fallback",
-            BlockRaisePolicy.MAX_FALLBACK_WAITS * BlockRaisePolicy.HOME_RECHECK_MS <= 2_000L)
+        assertTrue("the whole wait stays under a second",
+            BlockRaisePolicy.MAX_PENDING_MS < 1_000L)
     }
 
     @Test
@@ -303,8 +302,8 @@ class BlockRaisePolicyTest {
         assertTrue(policy.decide(meet, WindowLayout.NORMAL, true, 10_000L).goHome)
         policy.noteHomeSent(meet, blocked = true, nowMs = 10_000L)
 
-        assertEquals(BlockRaise.NOTHING, policy.decide(meet, WindowLayout.NORMAL, true, 11_500L))
-        assertEquals(BlockRaise.NOTHING, policy.decide(youtube, WindowLayout.NORMAL, true, 11_500L))
+        assertEquals(BlockRaise.NOTHING, policy.decide(meet, WindowLayout.NORMAL, true, 11_200L))
+        assertEquals(BlockRaise.NOTHING, policy.decide(youtube, WindowLayout.NORMAL, true, 11_200L))
     }
 
     /** Mutant: make `noteRaised` a no-op, and the second counts from the decision, as in the five failures. */
@@ -322,8 +321,8 @@ class BlockRaisePolicyTest {
 
     /** Mutants: a longer wait, or events that restart it, and a blocked app stays open past the hard end. */
     @Test
-    fun `A3 - a pending raise ends after two seconds however many events arrive`() {
-        assertEquals(2_000L, BlockRaisePolicy.MAX_PENDING_MS)
+    fun `A3 - a pending raise ends after 750 ms however many events arrive`() {
+        assertEquals(750L, BlockRaisePolicy.MAX_PENDING_MS)
         val policy = BlockRaisePolicy()
         policy.decide(meet, WindowLayout.NORMAL, true, 0L)
         policy.noteHomeSent(meet, blocked = true, nowMs = 0L)
@@ -333,13 +332,13 @@ class BlockRaisePolicyTest {
             assertEquals("the wait still counts from the first Home", 0L, policy.pendingRaise()?.sinceMs)
             now += BlockRaisePolicy.HOME_RECHECK_MS
         }
-        assertEquals(2_000L, now)
+        assertEquals(750L, now)
         assertEquals(null, policy.pendingRaise())
     }
 
-    /** The accepted cost (#175, the Meet case): about three seconds between two Homes at most, not longer. */
+    /** The accepted cost (#175, the Meet case): about two seconds between two Homes at most, not longer. */
     @Test
-    fun `A4 - Meet coming straight back is sent Home again within three seconds`() {
+    fun `A4 - Meet coming straight back is sent Home again within two seconds`() {
         val policy = BlockRaisePolicy()
         assertTrue(policy.decide(meet, WindowLayout.NORMAL, true, 0L).goHome)
         policy.noteHomeSent(meet, blocked = true, nowMs = 0L)
@@ -347,7 +346,7 @@ class BlockRaisePolicyTest {
         assertTrue(policy.fallbackTick(pendingPkgStillVisible = true) is BlockRaisePolicy.FallbackStep.Raise)
         policy.noteRaised(meet, nowMs = BlockRaisePolicy.MAX_PENDING_MS)
 
-        assertTrue(policy.decide(meet, WindowLayout.NORMAL, true, 3_000L).goHome)
+        assertTrue(policy.decide(meet, WindowLayout.NORMAL, true, 2_000L).goHome)
     }
 
     /** Mutant: apply the pending check to every layout, and PiP loses its second raise and its report. */
@@ -368,14 +367,13 @@ class BlockRaisePolicyTest {
         val policy = BlockRaisePolicy()
         policy.decide(meet, WindowLayout.NORMAL, true, 0L)
         policy.noteHomeSent(meet, blocked = true, nowMs = 0L)
-        repeat(4) { policy.fallbackTick(pendingPkgStillVisible = true) }
 
-        assertEquals(BlockRaise.NOTHING, policy.decide(youtube, WindowLayout.NORMAL, true, 1_500L))
+        assertEquals(BlockRaise.NOTHING, policy.decide(youtube, WindowLayout.NORMAL, true, 400L))
         assertEquals(meet, policy.retargetPending(youtube, blocked = false))
         assertEquals("the same app again changes nothing", null, policy.retargetPending(youtube, blocked = false))
         assertEquals(BlockRaisePolicy.PendingRaise(youtube, blocked = false, sinceMs = 0L), policy.pendingRaise())
 
-        repeat(BlockRaisePolicy.MAX_FALLBACK_WAITS - 4) {
+        repeat(BlockRaisePolicy.MAX_FALLBACK_WAITS) {
             assertEquals(BlockRaisePolicy.FallbackStep.Wait, policy.fallbackTick(pendingPkgStillVisible = true))
         }
         val raised = policy.fallbackTick(pendingPkgStillVisible = true) as BlockRaisePolicy.FallbackStep.Raise
@@ -390,16 +388,16 @@ class BlockRaisePolicyTest {
      */
     @Test
     fun `A7 - a pending raise whose ticks never come stops holding back Home by itself`() {
-        assertEquals(2_500L, BlockRaisePolicy.PENDING_HOLD_MS)
+        assertEquals(1_250L, BlockRaisePolicy.PENDING_HOLD_MS)
         fun waiting() = BlockRaisePolicy().also {
             it.decide(meet, WindowLayout.NORMAL, true, nowMs = 50_000L, elapsedMs = 1_000L)
             it.noteHomeSent(meet, blocked = true, nowMs = 50_000L, elapsedMs = 1_000L)
         }
-        assertEquals(BlockRaise.NOTHING, waiting().decide(meet, WindowLayout.NORMAL, true, 52_500L, elapsedMs = 3_500L))
-        assertTrue(waiting().decide(meet, WindowLayout.NORMAL, true, 52_501L, elapsedMs = 3_501L).goHome)
+        assertEquals(BlockRaise.NOTHING, waiting().decide(meet, WindowLayout.NORMAL, true, 51_250L, elapsedMs = 2_250L))
+        assertTrue(waiting().decide(meet, WindowLayout.NORMAL, true, 51_251L, elapsedMs = 2_251L).goHome)
         // The clock was set back: by an hour, and by just enough to look like half a second.
-        assertTrue(waiting().decide(meet, WindowLayout.NORMAL, true, 50_000L - 3_600_000L, elapsedMs = 3_501L).goHome)
-        assertTrue(waiting().decide(meet, WindowLayout.NORMAL, true, 50_500L, elapsedMs = 3_501L).goHome)
+        assertTrue(waiting().decide(meet, WindowLayout.NORMAL, true, 50_000L - 3_600_000L, elapsedMs = 2_251L).goHome)
+        assertTrue(waiting().decide(meet, WindowLayout.NORMAL, true, 50_500L, elapsedMs = 2_251L).goHome)
         assertTrue(serviceSource().contains("elapsedMs = SystemClock.elapsedRealtime(),"))
     }
 

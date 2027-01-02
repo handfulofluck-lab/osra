@@ -63,6 +63,9 @@ object BlockRaiseCheckPolicy {
 /** When the child last left the block screen by its own exit or Back; written by [BlockActivity]. */
 object BlockScreenExit {
     @Volatile var leftAtMs: Long = 0L
+
+    /** The block screen is resumed: nothing has come over it. */
+    @Volatile var inFront: Boolean = false
 }
 
 /**
