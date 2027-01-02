@@ -34,6 +34,8 @@ export default {
         "No chat safety alerts on a child's iPhone",
       ],
     },
+    sosNote:
+      "No internet? OSRA Kids keeps the SOS and tries again when the phone is back online, for up to 24 hours.",
   },
   computersNote:
     "Covered by the same family plan — no separate purchase. Works best when the parent is an administrator and the child uses a Standard account.",

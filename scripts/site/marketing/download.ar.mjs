@@ -34,6 +34,8 @@ export default {
         "لا تتوفر تنبيهات سلامة المحادثات على آيفون طفلك", // PENDING ARABIC BUREAU REVIEW
       ],
     },
+    sosNote:
+      "لا يوجد إنترنت؟ يحفظ تطبيق أسرة للأطفال نداء الاستغاثة ويعاود الإرسال عندما يعود الهاتف متصلًا، لمدة تصل إلى 24 ساعة.", // PENDING ARABIC BUREAU REVIEW
   },
   computersNote:
     "مشمول في باقة العائلة نفسها من دون شراء منفصل. يعمل بأفضل شكل عندما يكون وليّ الأمر مسؤولًا (Administrator) ويستخدم الطفل حسابًا قياسيًا.", // PENDING ARABIC BUREAU REVIEW

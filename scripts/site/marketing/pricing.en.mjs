@@ -114,7 +114,7 @@ export default {
       {
         label: "After day 14",
         title: "Nothing is charged automatically",
-        text: "Without a subscription, OSRA pauses. Nothing works on your children's devices then, SOS included. Your family, paired devices and rules stay.",
+        text: "Without a subscription, all OSRA protection pauses, including SOS and Ring. A locked phone unlocks. Normal and emergency calls still work. Your family, paired devices and rules stay.",
       },
     ],
     usNote: "United States: children under 13 are not included in the 14 free days.",
@@ -165,11 +165,11 @@ export default {
       },
       {
         q: "No free plan after the 14 days",
-        a: "Without a subscription, OSRA pauses. Nothing works on your children's devices then, SOS included. Your family, paired devices and rules stay so you can resume if you subscribe later.",
+        a: "Without a subscription, all OSRA protection pauses, including SOS and Ring. A locked phone unlocks. Normal and emergency calls still work. Your family, paired devices and rules stay so you can resume if you subscribe later.",
       },
       {
         q: "Android and iPhone in the same family",
-        a: "Subscribe once on either phone. A plan bought on Google Play works on an iPhone parent app too, and vice versa. You manage it in the store where you bought it and are never asked to pay twice.",
+        a: "One subscription covers both platforms. Subscribe once on either phone — a plan bought on Google Play works on an iPhone parent app too, and vice versa. Manage it in the store where you bought it.",
       },
     ],
   },
@@ -193,7 +193,7 @@ export default {
       },
       {
         q: "Is there a free plan after the 14 free days?",
-        a: "No. Without a subscription, OSRA pauses. Nothing works on your children's devices then, SOS included. Your family, paired devices and rules stay.",
+        a: "No. Without a subscription, all OSRA protection pauses, including SOS and Ring. A locked phone unlocks. Normal and emergency calls still work. Your family, paired devices and rules stay.",
       },
       {
         q: "How do refunds work?",

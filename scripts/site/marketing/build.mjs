@@ -424,6 +424,7 @@ ${app(d.kids, x.kidsReq, shot(c, "kids-home", c.hero.kidsAlt, { ...KIDS, eager: 
 ${platCol(x.compare.android)}
 ${platCol(x.compare.ios)}
 </div>
+<p class="comp-note">${esc(x.compare.sosNote)}</p>
 </div></section>
 
 <section class="band dusk" id="computers"><div class="wrap">
