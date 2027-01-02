@@ -3,7 +3,7 @@ import { alertsRoutes } from "../src/routes/alerts.js";
 import { deviceRoutes } from "../src/routes/devices.js";
 import { signV2 } from "../src/lib/internalAuth.js";
 import { getRedis } from "../src/redis.js";
-import { recordPinRelock, recordPinUnlock } from "../src/lib/pinUnlock.js";
+import { recordPinRelock, recordPinState, recordPinUnlock } from "../src/lib/pinUnlock.js";
 import { MockRedis, authHeader, buildApp, deviceHeader, prismaMock, resetPrismaMock } from "./helpers.js";
 
 vi.mock("../src/db.js", async () => {
@@ -17,7 +17,8 @@ vi.mock("ioredis", async () => {
 vi.mock("../src/lib/pinUnlock.js", async (original) => ({
   ...(await original<typeof import("../src/lib/pinUnlock.js")>()),
   recordPinUnlock: vi.fn(async () => ({ deduplicated: false })),
-  recordPinRelock: vi.fn(async () => undefined),
+  recordPinRelock: vi.fn(async () => true),
+  recordPinState: vi.fn(async () => true),
 }));
 
 const DEVICE = { id: "dev-1", childId: "child-1", child: { familyId: "fam-1", displayName: "Alex" } };
@@ -30,6 +31,7 @@ describe("POST /v1/devices/:id/pin-unlock", () => {
     resetPrismaMock();
     vi.mocked(recordPinUnlock).mockClear();
     vi.mocked(recordPinRelock).mockClear();
+    vi.mocked(recordPinState).mockClear();
     prismaMock.device.findUnique.mockResolvedValue(DEVICE);
     process.env.INTERNAL_HMAC_SECRET = INTERNAL_TEST_HMAC;
     (getRedis() as unknown as MockRedis).set.mockResolvedValue("OK");
@@ -83,6 +85,28 @@ describe("POST /v1/devices/:id/pin-unlock", () => {
     expect(await relock({ id: ID, locked: true }, (app) => authHeader(app))).toBe(403);
     expect(await relock({ id: ID, locked: true }, (app) => deviceHeader(app, { deviceId: "dev-2", childId: "child-1", familyId: "fam-1" }))).toBe(403);
     expect(recordPinRelock).not.toHaveBeenCalled();
+  });
+
+  it("takes the report that what came back has changed, from the phone itself only", async () => {
+    const state = (body: object, header?: Parameters<typeof post>[1]) => post(body, header, "pin-state");
+    const taken = [{ id: ID, waitedMs: 800, screen: false }, { id: ID, internet: true }, { id: ID, screen: false, internet: false }];
+    for (const body of taken) expect(await state(body)).toBe(204);
+    expect(vi.mocked(recordPinState).mock.calls.map((c) => c[1])).toEqual(taken);
+    vi.mocked(recordPinState).mockClear();
+    for (const body of [{ id: ID }, { screen: false }, { id: ID, internet: "no" }, { id: ID, screen: false, waitedMs: -1 }]) {
+      expect(await state(body), JSON.stringify(body)).toBe(400);
+    }
+    expect(await state({ id: ID, screen: false }, (app) => authHeader(app))).toBe(403);
+    expect(await state({ id: ID, screen: false }, (app) => deviceHeader(app, { deviceId: "dev-2", childId: "child-1", familyId: "fam-1" }))).toBe(403);
+    expect(recordPinState).not.toHaveBeenCalled();
+  });
+
+  /** Mutant: answer 204 -> the phone drops the report, and the parent keeps reading the old state. */
+  it("a report without a place yet is kept by the phone", async () => {
+    vi.mocked(recordPinRelock).mockResolvedValueOnce(false);
+    expect(await post({ id: ID, locked: true }, undefined, "pin-relock")).toBe(429);
+    vi.mocked(recordPinState).mockResolvedValueOnce(false);
+    expect(await post({ id: ID, screen: false }, undefined, "pin-state")).toBe(429);
   });
 
   it("nobody writes this alert through the alerts route", async () => {

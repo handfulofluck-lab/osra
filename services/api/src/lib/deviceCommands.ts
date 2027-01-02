@@ -89,7 +89,7 @@ export const ENDS: Readonly<Record<string, string>> = { unlock: "lock", resume: 
 /** Same screen, distinct effects. Preserve the exact name. These also end the PIN opening (#2248). */
 const SCREEN_HOLDS = ["lock", "pause"];
 const SCREEN_RELEASES = ["unlock", "resume"];
-const SCREEN_COMMANDS: ReadonlySet<string> = new Set([...SCREEN_HOLDS, ...SCREEN_RELEASES]);
+export const SCREEN_COMMANDS: ReadonlySet<string> = new Set([...SCREEN_HOLDS, ...SCREEN_RELEASES]);
 
 function conflictingScreenTypes(type: string) {
   return [type, ...(SCREEN_HOLDS.includes(type) ? SCREEN_RELEASES : SCREEN_HOLDS)];
