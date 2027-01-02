@@ -5,6 +5,7 @@ import 'package:familyshield_parent/l10n/l10n.dart';
 import 'package:familyshield_parent/providers/auth_provider.dart';
 import 'package:familyshield_parent/providers/clock_provider.dart';
 import 'package:familyshield_parent/theme/app_theme.dart';
+import 'package:familyshield_parent/theme/app_tokens.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
@@ -137,6 +138,10 @@ void main() {
     await pump(tester, editor, rules: {...ruleSetPayload('child-1'), 'routines': [routine(const [])]});
     final l10n = words(tester);
     expect(find.textContaining(l10n.routineNoDays), findsOneWidget);
+    // Grey like every other line, a parent would believe that the routine protects the child.
+    final line = tester.widget<Text>(find.textContaining(l10n.routineNoDays)).textSpan! as TextSpan;
+    expect((line.children!.single as TextSpan).text, l10n.routineNoDays);
+    expect((line.children!.single as TextSpan).style?.color, tester.element(find.byType(ListView).last).tokens.warn);
     await tester.tap(find.text('Homework'));
     await tester.pumpAndSettle();
     await tester.tap(inDialog(find.text(l10n.weekdayShort(5))));
