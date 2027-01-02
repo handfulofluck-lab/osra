@@ -18,10 +18,13 @@ enum class AccessibilityBindingState {
     /** Listed as enabled in `Settings.Secure` AND actively bound (`getEnabledAccessibilityServiceList()` + running). */
     ENABLED_AND_BOUND,
 
-    /** Listed as enabled in `Settings.Secure`, but NOT bound (absent from `getEnabledAccessibilityServiceList()` or not running). */
+    /**
+     * Listed as enabled in `Settings.Secure`, but NOT bound (absent from `getEnabledAccessibilityServiceList()`, not
+     * running, or the main accessibility switch reads "0" while the service starts again).
+     */
     ENABLED_BUT_NOT_BOUND,
 
-    /** Switched off in `Settings.Secure` (global accessibility switch off or our component absent). */
+    /** Switched off in `Settings.Secure`: our component is no longer in the list of enabled services. */
     DISABLED,
 }
 
@@ -60,12 +63,13 @@ object MiuiAccessibilityRecoveryPolicy {
         isServiceRunning: Boolean,
     ): AccessibilityBindingState {
         val component = "$packageName/$serviceClassName"
-        val listedInSettings = AccessibilityOffPolicy.isEffectivelyEnabled(
-            accessibilityEnabled = accessibilityEnabled,
-            enabledServices = enabledServicesSetting,
-            component = component,
-        )
-        if (!listedInSettings) return AccessibilityBindingState.DISABLED
+        if (!AccessibilityOffPolicy.isServiceEnabled(enabledServicesSetting, component)) {
+            return AccessibilityBindingState.DISABLED
+        }
+        // Android sets the main switch itself: it reads "0" for the moment in which no accessibility service runs,
+        // so also while ours is only starting again. Switching OSRA off takes it out of the list. Still listed with
+        // the main switch at "0" therefore gets the short second look like any other unbound service, not an alert at once.
+        if (accessibilityEnabled != "1") return AccessibilityBindingState.ENABLED_BUT_NOT_BOUND
         val inBoundList = isComponentInBoundList(boundServiceIds, packageName, serviceClassName)
         val bound = if (boundServiceIds != null) {
             inBoundList && isServiceRunning

@@ -235,4 +235,58 @@ class ServiceRecoveryPolicyTest {
             ),
         )
     }
+
+    @Test
+    fun `a service that starts again with the main switch at 0 gets the second look and no alert once it is back`() {
+        val pkg = "com.osratech.child"
+        val cls = "com.familyshield.agent.services.AccessibilityMonitorService"
+        fun state(mainSwitch: String?, list: String?) =
+            com.familyshield.agent.setup.MiuiAccessibilityRecoveryPolicy.classifyBindingState(
+                accessibilityEnabled = mainSwitch,
+                enabledServicesSetting = list,
+                boundServiceIds = emptyList(),
+                packageName = pkg,
+                serviceClassName = cls,
+                isServiceRunning = false,
+            )
+        fun action(bindingState: com.familyshield.agent.setup.AccessibilityBindingState) =
+            ServiceRecoveryPolicy.accessibilityGapAction(
+                isPaired = true,
+                setupCompleted = true,
+                accessibilityWasEnabled = true,
+                graceUntilMs = 0L,
+                stampedDisabledAtMs = 0L,
+                nowMs = 100_000L,
+                bindingState = bindingState,
+                remainingUnboundGraceSeconds =
+                com.familyshield.agent.security.AccessibilityRecoveryPolicy.remainingGraceSeconds(0L, 100_000L),
+            )
+
+        // Seen on a phone: OSRA still in the list, main switch "0" until the service was back 0.6 s later.
+        for (mainSwitch in listOf("0", null)) {
+            val starting = state(mainSwitch, "$pkg/$cls")
+            assertEquals(ServiceRecoveryPolicy.AccessibilityGapAction.DEFER_UNBOUND_RECHECK, action(starting))
+            assertEquals(10L, com.familyshield.agent.security.AccessibilityRecoveryPolicy.unbindAlertDelaySeconds(starting))
+        }
+        fun suppressed(reboundAtMs: Long, running: Boolean) =
+            com.familyshield.agent.security.AccessibilityRecoveryPolicy.shouldSuppressUnbindAlert(
+                recheckBeforeSend = true,
+                runAttemptCount = 0,
+                eventAtMs = 100_000L,
+                reboundAtMs = reboundAtMs,
+                isServiceRunning = running,
+                bindingState = state("0", "$pkg/$cls"),
+            )
+        assertTrue(suppressed(reboundAtMs = 100_600L, running = true))
+        // It never came back, or only after the grace time: the parent is told.
+        assertFalse(suppressed(reboundAtMs = 0L, running = false))
+        assertFalse(suppressed(reboundAtMs = 111_000L, running = true))
+
+        // Really switched off: OSRA is out of the list, and the parent is told at once.
+        for (list in listOf(null, "", "com.other/com.other.Service")) {
+            for (mainSwitch in listOf("0", "1", null)) {
+                assertEquals(ServiceRecoveryPolicy.AccessibilityGapAction.ALERT_NOW, action(state(mainSwitch, list)))
+            }
+        }
+    }
 }
