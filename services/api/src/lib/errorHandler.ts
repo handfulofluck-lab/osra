@@ -10,6 +10,16 @@ import { recordPoolTimeout } from "./stuckPool.js";
  */
 const TRANSIENT_PRISMA_CODES = new Set(["P1001", "P1002", "P1008", "P1017", "P2024", "P2028"]);
 
+// Only operational categories. Never log an arbitrary driver code, target or message.
+const LOGGABLE_DB_CODES = new Set([...TRANSIENT_PRISMA_CODES, "P2002", "P2003", "P2020", "P2025", "P2034"]);
+
+function dbLogCode(error: { code?: unknown; errorCode?: unknown }): string {
+  for (const value of [error.code, error.errorCode]) {
+    if (typeof value === "string" && LOGGABLE_DB_CODES.has(value)) return value;
+  }
+  return "other";
+}
+
 export function isTransientDbError(error: unknown): boolean {
   const e = error as { code?: unknown; errorCode?: unknown; name?: unknown } | null;
   if (!e) return false;
@@ -64,7 +74,7 @@ export function registerErrorHandler(app: FastifyInstance): void {
   app.setErrorHandler<FastifyError>((error, req, reply) => {
     // Checked first: these are Prisma-shaped too, but a retry can succeed, so they must be a 5xx.
     if (isTransientDbError(error)) {
-      req.log.error(error);
+      req.log.error({ failure: "db_unavailable", dbCode: dbLogCode(error) }, "request failed");
       // A pool whose sockets died with the old primary does not heal by itself: put a new one in its place
       // (#1503). Imported lazily: test helpers import this file while mocking db.js, and a static import would cycle.
       const broken = isBrokenConnectionError(error);
@@ -90,15 +100,24 @@ export function registerErrorHandler(app: FastifyInstance): void {
     }
     const errStr = String(error?.message ?? "") + String(error?.stack ?? "");
     if (/prisma|invocation|P2020|P2002|P2003/i.test(errStr) || error.name === "PrismaClientKnownRequestError") {
-      req.log.error(error);
+      req.log.error({ failure: "db_invalid_input", dbCode: dbLogCode(error) }, "request failed");
       return reply.code(400).send({ error: "invalid_input" });
     }
     // Redis unreachable: ioredis gave up retrying, or the connection was refused. Answer 503 without the
     // driver's message. The fail-closed rate-limit buckets (auth, pairing claim) end here when they
     // cannot count (plan 2.7), and a client retries a 5xx (#162).
     if (error.name === "MaxRetriesPerRequestError" || (error as { code?: string }).code === "ECONNREFUSED") {
-      req.log.error(error);
+      req.log.error({ failure: "cache_unavailable" }, "request failed");
       return reply.code(503).send({ error: "temporarily_unavailable" });
+    }
+    // A scan or context failure can carry a sender in its text, metadata or driver code.
+    // Keep Fastify's own parser statuses, but never serialize a thrown error from either route.
+    const isScan = req.routeOptions.url === "/v1/social/scan";
+    if (isScan || req.routeOptions.url === "/v1/social/context") {
+      const status = error.statusCode;
+      const httpStatus = typeof status === "number" && status >= 400 && status < 600 && Number.isInteger(status) ? status : 500;
+      req.log.error({ failure: isScan ? "scan_failed" : "context_failed" }, "request failed");
+      return reply.code(httpStatus).send({ error: httpStatus < 500 ? "invalid_input" : "internal_error" });
     }
     return reply.send(error);
   });

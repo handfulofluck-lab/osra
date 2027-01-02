@@ -3,12 +3,15 @@ import { recordDbSuccess } from "./lib/stuckPool.js";
 
 // #1503: `query` is also emitted as an event so every completed query marks the pool as alive (the
 // stuck-pool detector acts only when timeouts pile up with NO query completing).
+// Prisma stdout bypasses request redaction. Listen on each pool, including job and replacement
+// clients, and emit only a fixed line. The exact pool sentence feeds the CloudWatch alarm.
+const POOL_TIMEOUT_LINE = "Timed out fetching a new connection from the connection pool";
 const logConfig: Prisma.LogDefinition[] = [
   { emit: "event", level: "query" },
+  { emit: "event", level: "error" },
   ...(process.env.NODE_ENV === "development"
     ? ([{ emit: "stdout", level: "query" }, { emit: "stdout", level: "warn" }] as Prisma.LogDefinition[])
     : []),
-  { emit: "stdout", level: "error" },
 ];
 
 /**
@@ -69,10 +72,16 @@ export function withUtcSessionTimeZone(rawUrl: string | undefined): string | und
 
 function createClient(): PrismaClient {
   const url = withUtcSessionTimeZone(process.env.DATABASE_URL);
-  return new PrismaClient({
+  const client = new PrismaClient({
     log: logConfig,
     ...(url ? { datasources: { db: { url } } } : {}),
   } as Prisma.PrismaClientOptions);
+  (client as unknown as { $on?: (e: "error", cb: (event: Prisma.LogEvent) => void) => void })
+    .$on?.("error", ({ message }) => {
+      const line = message.includes(POOL_TIMEOUT_LINE) ? POOL_TIMEOUT_LINE : "database error";
+      console.error(line);
+    });
+  return client;
 }
 
 /** The handler ignores the event: query text and parameters are never read. */

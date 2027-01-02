@@ -1,0 +1,1 @@
+- The API now uses consistent diagnostic labels for social scans and database errors while preserving retry responses and the connection pool warning (osra-security#306). Local tests passed with a temporary database. Live alarm delivery remains unverified.

@@ -59,7 +59,7 @@ export const REDACT_PATHS = [
   ...["password", "token", "accessToken", "refreshToken", "ticket", "deviceKey", "secret", "otp", "verificationCode",
     "email", "phone", "name", "firstName", "lastName", "displayName",
     "lat", "lng", "lon", "latitude", "longitude", "accuracy", "address",
-    "text", "body", "content", "snippet", "messageText", "messages", "title"]
+    "contact", "text", "body", "content", "snippet", "messageText", "messages", "title"]
     .flatMap((k) => [k, `*.${k}`]),
   // #1108 (Ahmed's R3, condition 1): the reset route's body carries a PIN, a password and an authenticator
   // code, and its command row carries the PIN's hash. `*.body` above already covers an error that holds the

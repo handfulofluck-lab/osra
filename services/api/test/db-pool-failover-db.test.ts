@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import net from "node:net";
 import Fastify from "fastify";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
@@ -91,6 +92,28 @@ describeDatabase("a new pool after the database went away (#1503)", () => {
     await sleep(200);
     relay.cut(newConnections);
   }
+
+  // Mutants: silence the driver, double count P2024, or drift from the live alarm filter.
+  it("emits exactly one fixed alarm line for a pool wait outside a request", async () => {
+    const tf = readFileSync(new URL("../../../infra/terraform/env/load_test_alarms.tf", import.meta.url), "utf8");
+    const filter = tf.split('resource "aws_cloudwatch_log_metric_filter" "prisma_pool_timeout" {')[1].split("metric_transformation")[0];
+    const pattern = JSON.parse(filter.match(/^\s*pattern\s*=\s*(.+)$/m)![1]) as string;
+    const output = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      // Each transaction holds one slot. Only the last arrival tries a query outside its transaction.
+      let entered = 0;
+      let release!: () => void;
+      const done = new Promise<void>((resolve) => { release = resolve; });
+      const attempts = Array.from({ length: POOL }, () => db.prisma.$transaction(async () => {
+        if (++entered < POOL) return done;
+        try {
+          await expect(db.prisma.$queryRaw`SELECT 1`).rejects.toMatchObject({ code: "P2024" });
+        } finally { release(); }
+      }));
+      await Promise.all(attempts);
+      expect(output.mock.calls).toEqual([[JSON.parse(pattern)]]);
+    } finally { output.mockRestore(); }
+  }, 10_000);
 
   it("a pool whose sockets all went silent stays stuck by itself, and a replacement answers at once", async () => {
     expect(await answers(2_000)).toBe("answer");
