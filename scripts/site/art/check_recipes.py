@@ -1,0 +1,116 @@
+"""Check the day/plate recipes without Blender. Run this file directly.
+
+Mutants: omit a scene, restore a track, drop a child from a plan, reflect
+the mark or phone text, or swap the scale of mobile and desktop.
+Actual materials, lighting and framing still need a visual render review.
+"""
+import ast
+import inspect
+import math
+from pathlib import Path
+import runpy
+import sys
+import types
+from unittest.mock import patch
+
+HERE = Path(__file__).resolve().parent
+DAY = 'wake school link chat ai sos ask sleep close'.split()
+PLATES = 'duo rules plan1 plan2 first switches pair'.split()
+
+
+def stub(parts, calls):
+    # Bind the real parameter signatures, including keyword arguments,
+    # without executing bpy imports or the bodies of drawing functions.
+    module = types.ModuleType('parts')
+    for file in parts:
+        for node in ast.parse((HERE / file).read_text()).body:
+            if isinstance(node, ast.FunctionDef):
+                node.body = [ast.Pass()]
+                code = ast.fix_missing_locations(ast.Module([node], []))
+                namespace = {}
+                exec(compile(code, file, 'exec'), namespace)
+                signature = inspect.signature(namespace[node.name])
+
+                def record(*args, _name=node.name, _sig=signature, **kwargs):
+                    bound = _sig.bind(*args, **kwargs)
+                    bound.apply_defaults()
+                    calls.setdefault(_name, []).append(bound.arguments)
+                    return types.SimpleNamespace(rotation_euler=[0, 0, 0],
+                                                 data=types.SimpleNamespace(materials=[]))
+                setattr(module, node.name, record)
+    # scenes.toggle creates one Blender group for the switch and its knob.
+    class Objects(list):
+        def new(self, *args):
+            return types.SimpleNamespace()
+
+    obj = types.SimpleNamespace
+    module.bpy = obj(data=obj(objects=Objects()),
+                     context=obj(collection=obj(objects=obj(link=lambda group: None))))
+    return module
+
+
+def check(scene, layout, lang, draft):
+    calls = {}
+    parts = stub(('kit.py', 'kid.py'), calls)
+    plate = scene in PLATES
+    script = HERE / ('scenes.py' if plate else 'day.py')
+    scale, samples = (.5, 16) if draft else (.8 if layout == 'd' else 1, 48)
+    args = [str(script), scene, layout, lang, str(scale), str(samples)]
+    with patch.dict(sys.modules, kit=parts, kid=parts), \
+         patch.object(sys, 'argv', args), patch.object(sys, 'path', list(sys.path)):
+        runpy.run_path(str(script))
+
+    assert all(len(calls.get(key, [])) == 1 for key in ('reset', 'render', 'cam')), scene
+    assert 'track' not in calls and 'on' not in calls
+    assert len(calls.get('mirror', [])) == int(lang == 'ar')
+    render = calls['render'][0]
+    assert Path(render['out']).name == f'{scene}-{layout}-{lang}.png'
+    assert (render['scale'], render['samples']) == (scale, samples)
+    if plate:
+        dims = (1200, 800 if scene.startswith('plan') else 1100)
+    elif layout == 'd':
+        dims = (2400, 1200)
+    else:
+        dims = (1000, 1100 if scene == 'wake' else 1000)
+    assert (render['w'], render['h']) == dims
+    if scene in ('wake', 'ai', 'sleep', 'close'):
+        assert len(calls['ring']) == len(calls['keep_at']) == 1
+        assert calls['ring'][0]['x'] == calls['keep_at'][0]['x']
+    if scene == 'school':
+        assert calls['school'][0]['mir'] == (lang == 'ar')
+    if scene == 'ask':
+        # Both hands must point down at 19:20, minute hand to viewer's right.
+        for hand, minutes in zip(calls['path'][:2], (20, 35 + 20/12), strict=True):
+            start, end = hand['pts']
+            dx = (end[0] - start[0]) * (-1 if lang == 'ar' else 1)
+            assert math.isclose(math.atan2(dx, end[2] - start[2]) % math.tau,
+                                math.pi*minutes/30)
+    if scene == 'ai':
+        bubbles = calls['bubble']
+        red, = [b for b in bubbles if b['m'] == 'red']
+        assert len(bubbles) > 10 and red['z'] > max(b['z'] for b in bubbles if b != red)
+    else:
+        people = calls['kid']
+        assert len(people) == {'plan1': 3, 'plan2': 10, 'ask': 2, 'close': 2}.get(scene, 1)
+        assert any(child['hair'] == 'buns' and child['top'] == ('lav' if scene in
+                   ('wake', 'sleep') else 'amber') for child in people)
+    if plate:
+        phones = calls.get('phone', [])
+        assert len(phones) == (0 if scene.startswith('plan') else 1 if scene in
+                               ('switches', 'first') else 2)
+        for screen in phones:
+            assert screen['mir'] == (lang == 'ar')
+            assert screen['img'].endswith(f'-{lang}.png')
+
+
+if __name__ == '__main__':
+    if not __debug__:
+        raise SystemExit('Assertions must be enabled')
+    total = 0
+    for scene in DAY + PLATES:
+        for layout in ('m',) if scene in PLATES else ('d', 'm'):
+            for lang in ('en', 'ar'):
+                for draft in (True, False):
+                    check(scene, layout, lang, draft)
+                    total += 1
+    print(f'{total} scene recipe checks passed (without Blender)')

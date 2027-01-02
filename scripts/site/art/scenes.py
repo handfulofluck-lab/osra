@@ -1,4 +1,5 @@
 import sys,math,os; HERE=os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0,HERE); from kit import *
+from kid import kid
 name,shape,lang,scale,samples=sys.argv[1],sys.argv[2],sys.argv[3],float(sys.argv[4]),int(sys.argv[5])
 AR=lang=='ar'; D=shape=='d'
 W,H=(2400,1200) if D else (1000,1000)
@@ -109,25 +110,56 @@ if name=='sos':
     if D: shoot(-2.6,-19,6.0,-2.6,2.0,46)
     else: shoot(1.2,-20,6.4,1.2,1.9,66)
 T=HERE+'/tex/%s-'+lang+'.png'
-if name=='duo':
-    day(2.6,.7); cyl(0,0,0,3.5,.3,'sea',bev=.13,v=180); k=-1 if AR else 1
-    phone(-1.05,.55,.3,T%'parent-home',5.0,rz=.3,ratio=2.0,mir=AR); phone(1.35,-.75,.3,T%'kids-home',4.3,rz=-.22,ratio=2.1667,case='teal',mir=AR)
-    ball(-1.3,-1.75,.3+.42,.42,'amber'); tree(-2.75,-.5,.3,.8,'sage',1); tree(2.85,.4,.3,1.0,'teal',0)
-    shoot(0,-21,5.2,0,2.5,94,w=1200,h=1100)
-if name=='rules':
-    day(2.6,.7); cyl(0,0,0,3.5,.3,'teal',bev=.13,v=180)
-    phone(-1.25,-.5,.3,T%'parent-rules',4.7,rz=.24,mir=AR); phone(1.3,.45,.3,T%'parent-web',4.7,rz=-.24,mir=AR)
-    ball(1.15,-1.9,.3+.42,.42,'amber'); tree(2.9,-.4,.3,.8,'sage',1); tree(-2.95,.5,.3,1.0,'mint',0)
-    shoot(0,-21,5.2,0,2.5,94,w=1200,h=1100)
-if name in('plan1','plan2'):
-    day(2.8,.62); big=name=='plan2'; cols=['amber','lav','sea','red','sand','teal','amber','mint','lav','sea']
-    cyl(0,0,0,3.3,.32,'sea',bev=.13,v=180)
-    if big: house(-.95,.5,.32,1.25,roof='deep'); house(1.05,.75,.32,1.0,roof='red'); tree(-2.55,.1,.32,.85,'sage',1); tree(2.5,.3,.32,1.0,'teal',0)
-    else: house(0,.5,.32,1.25,roof='deep'); tree(-1.75,.2,.32,.9,'sage',1); tree(1.8,.3,.32,1.0,'teal',0)
-    P=track([(-3.9,-1.9,1.0),(-1.3,-1.95,.97),(1.3,-1.95,.97),(3.9,-1.9,1.0)],step=1.9) if big else track([(-1.9,-1.9,1.0),(0,-1.92,.97),(1.9,-1.9,1.0)],step=1.25)
-    n=10 if big else 3
-    for i in range(n): ball(*on(P,(.5+(i-(n-1)/2)*.099) if big else .5+(i-1)*.2,.34),.34,cols[i])
-    shoot(0,-21,6.4,0,1.35,84,w=1200,h=800)
+
+def guide_child(x, y, size, facing):
+    kid((x, y, .30), s=size, rz=facing, look=(facing, .45),
+        head=(-.15, 0, facing/2), top='amber', legs='deep', hair='buns')
+
+if name in ('duo', 'rules', 'pair'):
+    day(2.6, .7)
+    cyl(0, 0, 0, 3.5, .3, 'sea' if name == 'duo' else 'teal', bev=.13, v=180)
+    # The gap is deliberate. Leave both screenshots, including the code,
+    # visible all the way down to the bottom navigation bar.
+    left, right = {
+        'duo': ('parent-home', 'kids-home'),
+        'rules': ('parent-rules', 'parent-web'),
+        'pair': ('parent-code', 'kids-home'),
+    }[name]
+    phone(-1.79, .19, .3, T % left, 4.7, rz=.22,
+          ratio=2.1667 if left == 'parent-code' else 2, mir=AR)
+    child_screen = right == 'kids-home'
+    phone(1.79, .19, .3, T % right, 4.7, rz=-.22, mir=AR,
+          ratio=2.1667 if child_screen else 2, case='teal' if child_screen else 'ink')
+    guide_child(0, -1.58, .59, -.34 if name == 'pair' else .37)
+    shoot(0, -21, 5.2, 0, 2.5, 94, w=1200, h=1100)
+
+if name in ('plan1', 'plan2'):
+    day(2.8, .62)
+    big = name == 'plan2'
+    cyl(0, 0, 0, 3.62, .32, 'sea', bev=.13, v=180)
+    house(0, 1.08, .32, 1.46, roof='deep')
+    for side in (-1, 1):
+        tree(2.31*side, 1.18, .32, 1.08, 'sage', int(side > 0))
+    # Two staggered rows for ten. The back row stands on a raised step
+    # so the front row cannot hide a child's face at card size.
+    if big:
+        box(0, -.39, .32, 5.9, .91, .53, 'mint', .14)
+        rows = ((5, -.39, .85, .51, 1.16, -.25), (5, -1.75, .32, .46, 1.16, .25))
+    else:
+        rows = ((3, -1.25, .32, .68, 1.46, 0),)
+    shirts = ('lav', 'red', 'sea', 'sand', 'teal', 'red', 'mint', 'amber', 'lav', 'sand')
+    i = 0
+    for count, y, base, size, spacing, offset in rows:
+        for k in range(count):
+            x = (k - (count-1)/2)*spacing + offset
+            maya_here = k == count//2 and base == .32
+            kid((x, y, base), s=size, rz=-.09*x,
+                sk='a' if maya_here else 'bcda'[i % 4],
+                hr='a' if maya_here else 'bcad'[i % 4],
+                hair='buns' if maya_here else ('pony', 'short', 'short')[i % 3],
+                top='amber' if maya_here else shirts[i], legs='deep')
+            i += 1
+    shoot(0, -21, 6.4, 0, 1.55, 84, w=1200, h=800)
 if name=='day2':
     day(); town()
 if name=='close':
@@ -146,21 +178,24 @@ def toggle(x,y,z,w=1.9,h=.95,m='teal',knob='amber',rz=0,tilt=-.25,on_=1):
     prism(rrect(w,h,h/2-.001,n=24),.34,(0,0,0),m,.07); ball((1 if on_ else -1)*(w/2-h/2),-.2,0,h*.37,knob,(1,.62,1))
     for o in set(bpy.data.objects)-before:o.parent=E
     E.location=(x,y,z);E.rotation_euler=(tilt,0,rz)
-if name=='switches':
-    day(2.7,.66); cyl(0,0,0,3.3,.3,'sea',bev=.13,v=180); k=-1 if AR else 1
-    phone(-1.15,.3,.3,T%'kids-home',4.4,rz=.22,ratio=2.1667,case='teal',mir=AR)
-    for i,(m,xx) in enumerate((('teal',1.25),('deep',1.45),('teal',1.25))): toggle(xx,-.1+.0*i,1.0+1.25*i,m=m,on_=-1 if AR and 0 else 1)
-    cyl(1.35,.35,.3,.12,3.6,'white',bev=.04); tree(2.75,.6,.3,.9,'sage',1); tree(-2.8,.2,.3,.75,'teal',2)
-    shoot(0,-21,5.2,0,2.3,94,w=1200,h=1100)
-if name=='pair':
-    day(2.7,.66); cyl(0,0,0,3.5,.3,'teal',bev=.13,v=180)
-    phone(-1.55,.35,.3,T%'parent-code',4.6,rz=.3,ratio=2.1667,mir=AR); phone(1.6,.35,.3,T%'kids-home',4.3,rz=-.3,ratio=2.1667,case='sea',mir=AR)
-    P=track([(-2.6,-1.5,.95),(-1,-1.75,.78),(0,-1.8,.74),(1,-1.75,.78),(2.6,-1.5,.95)],step=1.3,floor=.3); ball(*on(P,.5,.38),.38,'amber')
-    shoot(0,-21,5.2,0,2.35,94,w=1200,h=1100)
-if name=='first':
-    day(2.7,.66); cyl(0,0,0,3.4,.3,'sea',bev=.13,v=180)
-    phone(-1.1,-.1,.3,T%'parent-home',4.7,rz=.26,mir=AR); house(1.35,.35,.3,1.15,roof='deep',rz=-.12); tree(2.75,-.3,.3,.8,'sage',1); tree(-2.8,.3,.3,.9,'teal',0); ball(.75,-1.7,.3+.4,.4,'amber')
-    shoot(0,-21,5.2,0,2.35,94,w=1200,h=1100)
+if name == 'switches':
+    day(2.7, .66)
+    cyl(0, 0, 0, 3.3, .3, 'sea', bev=.13, v=180)
+    phone(-1.56, .3, .3, T % 'kids-home', 4.4, rz=.22, ratio=2.1667, case='teal', mir=AR)
+    for i, shade in enumerate(('teal', 'deep', 'teal')):
+        toggle(1.69, -.1, 1.0 + 1.25*i, m=shade)
+    cyl(1.69, .35, .3, .12, 3.6, 'white', bev=.04)
+    guide_child(.12, -1.53, .63, .42)
+    shoot(0, -21, 5.2, 0, 2.3, 94, w=1200, h=1100)
+
+if name == 'first':
+    day(2.7, .66)
+    cyl(0, 0, 0, 3.4, .3, 'sea', bev=.13, v=180)
+    phone(-1.38, -.1, .3, T % 'parent-home', 4.7, rz=.26, mir=AR)
+    house(1.48, .35, .3, 1.15, roof='deep', rz=-.12)
+    tree(2.75, -.3, .3, .8, 'sage', 1)
+    guide_child(.89, -1.54, .68, -.51)
+    shoot(0, -21, 5.2, 0, 2.35, 94, w=1200, h=1100)
 if name=='route':
     day()
     def stations(a,b,c_,s=1):
