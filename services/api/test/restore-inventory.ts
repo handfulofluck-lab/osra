@@ -43,6 +43,7 @@ export const RESTORE_INVENTORY: Record<string, Answer> = {
     recorded: {
       child_deleted: "id", protection_ended: "protectionEndConfirmedAt protectionEndConfirmedBy",
       protection_on_again: "protectionRestartedAt", birth_date_changed: "birthYear birthDate",
+      consent_wait_ended: "consentDueAt",
     },
     notCovered: { "a child's name and picture": "displayName avatarUrl" },
     fact: "familyId createdAt usageLocalStartDay usageCutoverAt",

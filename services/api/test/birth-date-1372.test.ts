@@ -132,6 +132,8 @@ describe("the date stays with the parent (#1372)", () => {
       .map((file) => file.replaceAll("\\", "/")).sort();
     expect(files).toEqual([
       "jobs/trainingFeedbackBatch.ts", "lib/childAge.ts", "lib/childProfile.ts", "lib/familyTimeZone.ts", "lib/marketGate.ts", "lib/trainingFeedback.ts",
+      // Deletes a US child under 13 without consent. Waits for Ahmed's yes on that pull request.
+      "lib/unconfirmedChild.ts",
       "routes/family.ts",
     ]);
   });
