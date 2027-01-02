@@ -41,7 +41,7 @@ const WORDS = {
       h2: "Daily limits, app rules and safer browsing",
       lede: "Set a steady routine for school days and weekends, and adjust it whenever family life changes.",
       appsText: "On Android: allow, block, set daily per-app limits, keep school apps always open, and hear when a new app is installed. On iPhone: app blocking and up to 20 always-allowed apps through Apple's Screen Time, picked on the child's iPhone.",
-      webText: "On Android: 13 recommended site categories blocked from the start once the web filter is set up, single-site allow and block lists, SafeSearch, and YouTube Restricted Mode. On iPhone: single-site filtering with up to 50 blocked and 50 allowed sites.",
+      webText: "On Android: 13 recommended site categories blocked from the start once the web filter is set up, single-site allow and block lists, SafeSearch, and YouTube Restricted Mode. On iPhone: block up to 50 single sites.",
     },
     compare: {
       h2: "What works on each phone",
@@ -50,11 +50,11 @@ const WORDS = {
       rows: [
         ["Daily limits and schedules", "Daily and weekend limits, bedtime, school hours and routines", "Through Apple's Screen Time (daily limits need iOS 17.4 or later)"],
         ["App rules", "Allow, block, per-app limits, always allowed, new-app alerts", "App blocking and up to 20 always-allowed apps picked on the child's iPhone (no single-app limit)"],
-        ["Web filter", "13 categories, single sites, SafeSearch, YouTube Restricted Mode", "Single sites (up to 50 blocked and 50 allowed)"],
+        ["Web filter", "13 categories, single sites, SafeSearch, YouTube Restricted Mode", "Single sites (block up to 50)"],
         ["Controls from your phone", "Lock (Confirmed by device), Pause internet, Extra time, Ring", "Lock (Confirmed by device), Pause apps and sites, Ring (iOS 26 or later); Extra time not yet"],
         ["Location, places, SOS and requests", "Saved places, Locate now, offline-queued SOS (retries up to 24 hours), Ask to open", "Saved places, Locate now, offline-queued SOS (retries up to 24 hours), Request access"],
         ["Chat and search safety alerts", "Supported apps on screen, with consent. Not available in every country yet.", "Not available on a child's iPhone"],
-        ["Child visibility and languages", "Always visible; seven languages (EN, AR, FR, TR, UR, ID, MS)", "Always visible; seven languages (EN, AR, FR, TR, UR, ID, MS)"],
+        ["Child visibility and languages", "Always visible. In English, Arabic, Turkish, Urdu, Indonesian, Malay and French.", "Always visible. In English, Arabic, Turkish, Urdu, Indonesian, Malay and French."],
       ],
     },
   },
@@ -96,7 +96,7 @@ const WORDS = {
       h2: "الحدود اليومية وقواعد التطبيقات وإنترنت أكثر أمانًا",
       lede: "ضع روتينًا ثابتًا لأيام المدرسة وعطلة نهاية الأسبوع، وغيّره كلما تغيّرت ظروفكم.",
       appsText: "على أندرويد: اسمح بتطبيق أو احظره، أو ضع له حدًّا يوميًا، أو اترك تطبيقات المدرسة مفتوحة دائمًا، ويصلك تنبيه عند تثبيت تطبيق جديد. وعلى آيفون: حظر التطبيقات، وحتى 20 تطبيقًا مسموحًا دائمًا من خلال «مدة استخدام الجهاز» من آبل، وتختارها على آيفون طفلك.",
-      webText: "على أندرويد: 13 فئة من المواقع نوصي بحظرها، وهي محظورة من البداية، وقوائم للمواقع المسموح بها والمحظورة، والبحث الآمن، و«وضع تقييد المحتوى» في يوتيوب. وعلى آيفون: تصفية مواقع بعينها، حتى 50 موقعًا محظورًا و50 موقعًا مسموحًا به.",
+      webText: "على أندرويد: 13 فئة من المواقع نوصي بحظرها، وهي محظورة من البداية، وقوائم للمواقع المسموح بها والمحظورة، والبحث الآمن، و«وضع تقييد المحتوى» في يوتيوب. وعلى آيفون: تصفية مواقع بعينها، حتى 50 موقعًا محظورًا.",
     },
     compare: {
       h2: "ما الذي يعمل على كل هاتف؟",
@@ -105,7 +105,7 @@ const WORDS = {
       rows: [
         ["الحدود اليومية والمواعيد", "حد يومي وحد لعطلة نهاية الأسبوع، ووقت النوم والساعات المدرسية والروتين", "من خلال «مدة استخدام الجهاز» من آبل (يتطلب الحد اليومي iOS 17.4 أو أحدث)"],
         ["قواعد التطبيقات", "السماح والحظر، وحد لكل تطبيق، وتطبيقات مسموحة دائمًا، وتنبيه عند تثبيت تطبيق جديد", "حظر التطبيقات، وحتى 20 تطبيقًا مسموحًا دائمًا تختارها على آيفون طفلك (دون حد لتطبيق واحد بعينه)"],
-        ["تصفية المواقع", "13 فئة، ومواقع بعينها، والبحث الآمن، و«وضع تقييد المحتوى» في يوتيوب", "مواقع بعينها (حتى 50 محظورًا و50 مسموحًا به)"],
+        ["تصفية المواقع", "13 فئة، ومواقع بعينها، والبحث الآمن، و«وضع تقييد المحتوى» في يوتيوب", "مواقع بعينها (حتى 50 موقعًا محظورًا)"],
         ["الأوامر من هاتفك", "القفل (يؤكّده الجهاز)، وإيقاف الإنترنت مؤقتًا، والوقت الإضافي، والرنين", "القفل (يؤكّده الجهاز)، وإيقاف التطبيقات والمواقع مؤقتًا، والرنين (iOS 26 أو أحدث). الوقت الإضافي غير متاح بعد"],
         ["الموقع والأماكن والاستغاثة والطلبات", "الأماكن المحفوظة، و«تحديد الموقع الآن»، واستغاثة تُحفظ حتى 24 ساعة بلا إنترنت، وطلب فتح تطبيق", "الأماكن المحفوظة، و«تحديد الموقع الآن»، واستغاثة تُحفظ حتى 24 ساعة بلا إنترنت، و«اطلب السماح»"],
         ["تنبيهات السلامة في المحادثات وعمليات البحث", "في التطبيقات المدعومة وبعد موافقتك. غير متاحة في كل البلدان بعد", "غير متاحة على آيفون طفلك"],

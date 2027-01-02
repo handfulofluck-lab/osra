@@ -28,7 +28,7 @@ export default {
       req: "Apple Screen Time · Daily limits need iOS 17.4+ · Ring needs iOS 26+",
       lines: [
         "App blocking and bedtime through Apple's Screen Time",
-        "Single sites: up to 50 blocked and 50 allowed",
+        "Single sites: block up to 50",
         "Saved places, Locate now and one-tap SOS",
         "Lock, Pause apps and sites, and Ring",
         "No chat safety alerts on a child's iPhone",
