@@ -31,6 +31,19 @@ class FullMergedManifestTest {
     }
 
     @Test
+    fun `full merged manifest declares exactly the reviewed permission allow-list`() {
+        for ((buildType, manifest) in listOf("debug" to merged, "release" to releaseMerged)) {
+            val violations = FullManifestPolicy.permissionViolations(manifest)
+            assertTrue(
+                "the Full $buildType artefact's merged permission set changed — review any addition or " +
+                    "removal before changing FullManifestPolicy.ALLOWED_PERMISSIONS (osra#631):\n" +
+                    violations.joinToString("\n"),
+                violations.isEmpty(),
+            )
+        }
+    }
+
+    @Test
     fun `full merged manifest keeps the capture permissions and the listener service`() {
         val expectedPermissions = listOf(
             "android.permission.READ_CALL_LOG",

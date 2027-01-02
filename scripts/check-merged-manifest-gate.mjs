@@ -52,6 +52,7 @@ const EXPECTED = {
     "play release merged manifest is not testOnly",
   ],
   "com.familyshield.agent.manifest.FullMergedManifestTest": [
+    "full merged manifest declares exactly the reviewed permission allow-list",
     "full merged manifest keeps the capture permissions and the listener service",
     "full merged manifest keeps isMonitoringTool and the required queries",
     "full merged manifest labels the application and the accessibility service",
