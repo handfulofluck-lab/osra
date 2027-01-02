@@ -1,0 +1,1 @@
+- **Server (switched off):** a serious alert that is pushed again now looks at each parent for themselves. One parent's phone having it no longer ends the repeats for the other parent's phone (#2088).
