@@ -73,7 +73,9 @@ describe("#1372 reviewed release constants", () => {
 describe("#1372 market resolver", () => {
   it.each([
     ["America/New_York", "US"], ["America/Indiana/Knox", "US"], ["Pacific/Honolulu", "US"], ["US/Eastern", "US"],
-    ["Europe/London", "UK"], ["Europe/Paris", "EU"], ["Asia/Karachi", "PK"], ["Asia/Dubai", "OTHER"],
+    ["Europe/London", "UK"], ["Europe/Jersey", "UK"], ["Europe/Guernsey", "UK"], ["Europe/Isle_of_Man", "UK"], ["Europe/Gibraltar", "UK"],
+    ["europe/jersey", "UK"], ["EUROPE/GIBRALTAR", "UK"],
+    ["Europe/Paris", "EU"], ["Asia/Karachi", "PK"], ["Asia/Dubai", "OTHER"],
     ["Indian/Reunion", "EU"], ["Indian/Mayotte", "EU"], ["America/Martinique", "EU"], ["America/Guadeloupe", "EU"],
     ["America/Cayenne", "EU"], ["America/Marigot", "EU"], ["Indian/Mauritius", "OTHER"], ["Pacific/Noumea", "OTHER"],
     ["America/Toronto", "OTHER"], ["UTC", null], ["Etc/GMT+5", null], ["Not/AZone", null], [null, null],
@@ -107,6 +109,39 @@ describe("#1372 Chat Check", () => {
       expect(chatCheckAvailability(family(region, "Indian/Reunion", "device"), PROD).available, region).toBe(false);
     }
     expect(chatCheckAvailability(family("OTHER"), PROD)).toEqual({ available: false, reason: "market_unknown" });
+  });
+
+  // Mutants: drop any of JE/GG/IM/GI from UK_ZONES -> marketOfTimeZone returns "OTHER" and opens Chat Check + previews in production.
+  it("treats Jersey, Guernsey, the Isle of Man and Gibraltar like the UK", () => {
+    const ukTerritories: ReadonlyArray<[string, string]> = [
+      ["JE", "Europe/Jersey"],
+      ["GG", "Europe/Guernsey"],
+      ["IM", "Europe/Isle_of_Man"],
+      ["GI", "Europe/Gibraltar"],
+    ];
+    for (const [code, zone] of ukTerritories) {
+      expect(marketOfTimeZone(zone), zone).toBe("UK");
+      expect(resolveMarket(family("UK", zone, "device")), `${zone} UK`).toBe("UK");
+      expect(resolveMarket(family("OTHER", zone, "device")), `${zone} OTHER`).toBeNull();
+      expect(resolveMarket(family("EU", zone, "device")), `${zone} EU`).toBeNull();
+      expect(chatCheckAvailability(family("UK", zone, "device"), PROD), `${zone} UK closed`).toEqual({ available: false, reason: "market_not_released" });
+      expect(chatCheckAvailability(family("OTHER", zone, "device"), PROD), `${zone} OTHER closed`).toEqual({ available: false, reason: "market_unknown" });
+      expect(chatCheckAvailability(family("UK", zone, "device"), PROD, ["UK"]), `${zone} UK released`).toEqual({ available: true });
+      expect(chatCheckAvailability(family("OTHER", zone, "device"), PROD, ["UK"]), `${zone} OTHER still unknown`).toEqual({ available: false, reason: "market_unknown" });
+      expect(chatCheckAvailability(family("UK", zone, "device"), PROD, [code]), `${zone} ${code}`).toEqual({ available: true });
+      expect(chatCheckAvailability(family("UK", "Europe/London", "device"), PROD, [code]).available, `London vs ${code}`).toBe(false);
+      for (const [otherCode, otherZone] of ukTerritories) {
+        if (otherCode !== code) {
+          expect(chatCheckAvailability(family("UK", otherZone, "device"), PROD, [code]).available, `${otherZone} vs ${code}`).toBe(false);
+        }
+      }
+      expect(callAndTextListOpen(family("UK", zone, "device")), `${zone} calls`).toBe(true);
+    }
+    production();
+    for (const [, zone] of ukTerritories) {
+      expect(previewMarketOpen(family("UK", zone, "device")), `${zone} preview UK`).toBe(false);
+      expect(previewMarketOpen(family("OTHER", zone, "device")), `${zone} preview OTHER`).toBe(false);
+    }
   });
 
   it("opens only the listed market, and never the US through the list alone", () => {
