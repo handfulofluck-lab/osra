@@ -1,4 +1,5 @@
 using System.Security.AccessControl;
+using Microsoft.Win32;
 using System.Security.Principal;
 using System.Text.Json;
 
@@ -37,6 +38,17 @@ public sealed record UpdateEnvironment(
     /// (their FileVersion), or 0 for one that cannot be read. The running service's own build is <c>RunningBuild</c>.
     /// </summary>
     public Func<(int TrayExe, int ServiceExe)> InstalledProgramBuilds { get; init; } = static () => (0, 0);
+
+    /// <summary>
+    /// #626 follow-up 3 (lead 8096863856 point 3): the id of this start of Windows (WindowsStart.Id(): a volatile
+    /// registry value only SYSTEM and administrators write, a new one after each restart of Windows), or null when it
+    /// cannot be read. Kept beside RebootPending so a service start without a Windows restart decides nothing.
+    /// </summary>
+    public Func<string?> WindowsStarted { get; init; } = static () =>
+    {
+            try { return UpdaterWindowsStart.Id(); }
+        catch (Exception) { return null; }
+    };
 }
 
 /// <summary>
@@ -75,6 +87,13 @@ public sealed class WindowsUpdater
         // (their FileVersion). Anything else, or a version that cannot be read (0), is a failed try.
         if (_memory.RebootPending is { } waiting)
         {
+            // #626 follow-up 3 (lead 8096863856 point 3): Started() also runs when only our service starts again, with
+            // no restart of Windows. The Windows start keeps its id (WindowsStart.Id(), the same volatile id the PIN
+            // count uses); the same id as when 3010 was recorded means Windows has not restarted: the update keeps
+            // waiting and nothing is decided. An id that cannot be read falls back to the build comparison below.
+            if (waiting.WindowsStart is { } recordedStart && WindowsStartId() is { } currentStart &&
+                string.Equals(recordedStart, currentStart, StringComparison.Ordinal))
+                return;
             _memory.RebootPending = null;
             _memory.InstallingNow = null;
             var (trayExe, serviceExe) = _env.InstalledProgramBuilds();
@@ -86,8 +105,19 @@ public sealed class WindowsUpdater
             }
             else
             {
-                _memory.Failed(UpdateProblem.InstallerFailed, now);
-                Save();
+                if (_memory.NewestBuild > waiting.Build)
+                {
+                    // #626 follow-up 3 (lead 8096863856 point 1): a newer build is already remembered and was never
+                    // tried. The failure is for the build that waited, and it uses neither a try nor the day of the
+                    // newer one (Tries and LastTry stay as they are).
+                    _memory.Last = UpdateReport.Failed(now, UpdateProblem.InstallerFailed, waiting.Build);
+                    Save();
+                }
+                else
+                {
+                    _memory.Failed(UpdateProblem.InstallerFailed, now);
+                    Save();
+                }
                 _env.Log($"event=update_failed reason={UpdateProblem.InstallerFailed.Code()}");
             }
             return;
@@ -112,16 +142,35 @@ public sealed class WindowsUpdater
             return;
         }
 
-        // #626 (lead 8086921417): waiting for a restart after 3010 — not downloaded or started again while it waits; the
-        // restart's Started() compares the two programs and decides installed or a failed try.
-        if (_memory.RebootPending is not null) return;
-
         var now = _env.Now();
         var before = _memory.Clone();
         _memory.Correct(now);
         if (!Same(before, _memory)) Save();
         _nextQuestion = Min(_nextQuestion, now + UpdatePolicy.AskEvery);
         _nextDownload = Min(_nextDownload, now + DownloadAgainAfter);
+
+        // #626 follow-up 3 (Ahmed 8089783458 point 3; lead 8086921417): msiexec answered 3010, so the update waits for a
+        // restart of Windows. The report says so — `waiting_for_restart`, with the build it waits on — not `downloaded`
+        // and not `installed`. The server is still asked on the normal cadence, so a newer manifest (urgent or not) is
+        // seen and remembered in the freeze memory; nothing is downloaded or installed before the restart (the pending
+        // update's files are in use and the restart is the next step). After the restart Started() compares the three
+        // programs and decides installed or a failed try; the normal look then installs a newer manifest.
+        // The branch stands after Correct() and `_nextQuestion = Min(...)` (lead 8096863856 point 2): with the date set
+        // back while it waits, the six-hour question still comes within six hours of the new date.
+        if (_memory.RebootPending is { } rebootWaiting)
+        {
+            if (_memory.Last is not { Result: "waiting_for_restart" } waitingReport || waitingReport.Build != rebootWaiting.Build)
+            {
+                _memory.Last = UpdateReport.WaitingForRestart(now, rebootWaiting.Build);
+                Save();
+            }
+            if (now >= _nextQuestion)
+            {
+                _nextQuestion = now + UpdatePolicy.AskEvery;
+                await AskAsync(cancellationToken, keepReport: true);
+            }
+            return;
+        }
 
         if (_memory.InstallingNow is { } installing)
         {
@@ -188,7 +237,22 @@ public sealed class WindowsUpdater
         await InstallAsync(wanted, path, cancellationToken);
     }
 
-    private async Task AskAsync(CancellationToken cancellationToken)
+    /// <summary>#626 follow-up 3 (lead 8096863856 point 3): the id of this start of Windows, or null when it cannot be read.</summary>
+    private string? WindowsStartId()
+    {
+        try
+        {
+            return _env.WindowsStarted();
+        }
+        catch (Exception)
+        {
+            return null;
+        }
+    }
+
+    /// <summary>Asks the server for the manifest and records what it says.</summary>
+    /// <param name="keepReport">#626 follow-up 3: an ask while the update waits for a restart leaves the report as `waiting_for_restart`; it still records what the server says (the freeze memory, the log).</param>
+    private async Task AskAsync(CancellationToken cancellationToken, bool keepReport = false)
     {
         var answer = await _env.Fetch(cancellationToken);
         if (answer is null) return;
@@ -198,7 +262,7 @@ public sealed class WindowsUpdater
         {
             var manifest = UpdateManifest.Read(answer.Value.Json, answer.Value.Signature, _env.Channel, now);
             _memory.Take(manifest, now);
-            if (manifest.Build <= _env.RunningBuild) _memory.Last = UpdateReport.UpToDate(now);
+            if (!keepReport && manifest.Build <= _env.RunningBuild) _memory.Last = UpdateReport.UpToDate(now);
             // What cannot be remembered is not used: an older manifest could follow it.
             if (!Save())
             {
@@ -210,7 +274,7 @@ public sealed class WindowsUpdater
         }
         catch (UpdateProblemException ex)
         {
-            _memory.Last = UpdateReport.Failed(now, ex.Problem, _memory.NewestBuild > 0 ? _memory.NewestBuild : null);
+            if (!keepReport) _memory.Last = UpdateReport.Failed(now, ex.Problem, _memory.NewestBuild > 0 ? _memory.NewestBuild : null);
             Save();
             _env.Log($"event=update_refused reason={ex.Problem.Code()}");
         }
@@ -235,9 +299,16 @@ public sealed class WindowsUpdater
         if (outcome == InstallOutcome.Installed) return;
         if (outcome == InstallOutcome.RebootRequired)
         {
-            // 3010: the update waits for the restart. No "installed" to the parent, no try used, one log line.
+            // 3010: the update waits for the restart. Its own report state, no "installed" to the parent, no try used,
+            // one log line.
             _memory.InstallingNow = null;
-            _memory.RebootPending = new UpdateMemory.RebootWaiting { Build = manifest.Build, Sha256 = manifest.Sha256 };
+            _memory.RebootPending = new UpdateMemory.RebootWaiting
+            {
+                Build = manifest.Build,
+                Sha256 = manifest.Sha256,
+                WindowsStart = WindowsStartId(),
+            };
+            _memory.Last = UpdateReport.WaitingForRestart(_env.Now(), manifest.Build);
             _env.Store.DeletePackage(manifest.Sha256);
             _heldSha = null;
             Save();
@@ -448,5 +519,32 @@ public sealed class FileUpdateStore : IUpdateStore
         security.AddAccessRule(new FileSystemAccessRule(
             new SecurityIdentifier(AdministratorsSid), FileSystemRights.FullControl, AccessControlType.Allow));
         return security;
+    }
+}
+
+/// <summary>
+/// #626 follow-up 3 (lead 8096863856 point 3): the id of this start of Windows, kept in a volatile registry value that
+/// Windows drops when it shuts down and that only SYSTEM and administrators may write. The same id on the next start
+/// of the service means Windows has not restarted (a fast-startup "Shut down" is not a real restart either), so an
+/// update waiting for the restart decides nothing yet.
+/// </summary>
+internal static class UpdaterWindowsStart
+{
+    private const string KeyPath = @"SOFTWARE\OSRA\UpdaterStart";
+
+    public static string? Id()
+    {
+        try
+        {
+            using var key = Registry.LocalMachine.CreateSubKey(KeyPath, writable: true, RegistryOptions.Volatile);
+            if (key.GetValue("Id") is string { Length: > 0 } id) return id;
+            id = Guid.NewGuid().ToString("N");
+            key.SetValue("Id", id);
+            return id;
+        }
+        catch (Exception ex) when (ex is UnauthorizedAccessException or System.Security.SecurityException or IOException)
+        {
+            return null;
+        }
     }
 }
