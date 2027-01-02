@@ -135,6 +135,24 @@ silences the open sockets, as a failover does. It only runs `SELECT`s. Its mutan
 the file. It doesn't replace the drill on RDS in `docs/ops/runbook-rds-failover.md`. `test/db-pool-ceiling.test.ts` counts
 the clients a process holds when closes never finish, with a stand-in client and a fake clock. It needs no database.
 
+For scan diagnostics (osra-security#306), run these checks from `services/api` with synthetic inputs.
+
+```sh
+pnpm exec vitest run test/db-safe-log.test.ts test/social-safe-log.test.ts test/social.test.ts \
+  test/error-handler-transient-db.test.ts test/log-hygiene.test.ts test/request-log-1397.test.ts test/db-pool-ceiling.test.ts
+OSRA_REQUIRE_DATABASE_TESTS=1 pnpm exec vitest run test/db-pool-failover-db.test.ts
+```
+
+The pool test reads `infra/terraform/env/load_test_alarms.tf`. Keep this path in both trigger lists in
+`.github/workflows/api.yml`. Run `node scripts/check-ci-paths.mjs` at the repository root to check coverage.
+
+The first command uses test doubles. For the second, set `OSRA_TEST_DATABASE_URL` to the dedicated,
+passwordless loopback `osra_test_*` database described above. Require all four database cases to run.
+Check that a pool wait outside a request emits exactly one fixed alarm line and that a successful alert
+still completes if bookkeeping fails. Omitting the alarm or changing a retryable response to success
+must fail the suite. These tests cover the API and a local database. Check delivery to the operational
+alarm separately.
+
 For the Prisma model drift reconciliation (osra-security#180), `test/prisma-drift-guard.test.ts` is an offline guard over the 19 corrected declarations in `prisma/schema.prisma` (nine `gen_random_uuid()` ID defaults, seven `onDelete: Cascade` and three `onDelete: NoAction` relations). With a dedicated, disposable loopback shadow database URL in `OSRA_SHADOW_DATABASE_URL` (database named `osra_shadow_*`, trust-only, never aliased to `OSRA_TEST_DATABASE_URL`), run `test/prisma-drift-guard-db.test.ts`: it requires `prisma migrate diff --from-migrations prisma/migrations --to-schema-datamodel prisma/schema.prisma --shadow-database-url <url> --exit-code` to exit 0 with zero differences on all tables. With a dedicated loopback `OSRA_TEST_DATABASE_URL` and `OSRA_REQUIRE_DATABASE_TESTS=1`, run `test/prisma-erasure-and-id-defaults-db.test.ts`: synthetic `eraseChildData` leaves zero rows for the child and an unrelated family untouched, a family with a live child is refused under NO ACTION, the inline-consent transaction reuses the DB-generated child id, omitted-ID `createMany` writes get canonical UUIDv4 ids, and an explicit-ID control keeps its supplied id. The erasure suite drops its own schema afterward. Local prerequisites for both opt-in suites: pre-create the `osra_test_*` and `osra_shadow_*` databases with `createdb`, use an explicit role in the URL (for example `postgres://postgres@127.0.0.1:<port>/osra_test_180`) that holds `CREATE` on both databases, build the workspace packages and run `pnpm --filter @familyshield/api exec prisma generate` first. CI (`api.yml`) provisions `osra_shadow_ci` and sets `OSRA_SHADOW_DATABASE_URL`; under `OSRA_REQUIRE_DATABASE_TESTS=1` a missing shadow URL fails the drift guard instead of skipping it. Windows-only test-process note: under the pnpm layout, if the generated Prisma client cannot resolve `@prisma/client/runtime/library.js` when Vitest loads the erasure file, set `NODE_PATH=node_modules/.pnpm/node_modules` for that test process only — no repository file changes; CI on Linux does not need it.
 
 For server-owned social monitoring provenance (#1899, ADR-0066), run

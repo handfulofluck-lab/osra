@@ -310,14 +310,14 @@ async function recordScanUsage(
     });
   try {
     await write();
-  } catch (err) {
+  } catch {
     // A batch runs its items concurrently, so several first-scans of a day can race the unique index and
     // the losers would be a few short every morning. One retry turns the race into a normal increment;
     // anything else is logged and dropped, never raised into the scan.
     try {
       await write();
-    } catch (retryErr) {
-      log?.warn({ err: err ?? retryErr, familyId }, "scan usage counter failed");
+    } catch {
+      log?.warn({ failure: "scan_usage_write" }, "scan usage counter failed");
     }
   }
 }
@@ -352,10 +352,10 @@ async function scanOne(input: unknown, device: ScanDevice, log?: FastifyRequest[
     result = await scanItem(input, device, holder, log, batchDeadline, requestFlavour);
   } catch (err) {
     if (!holder.eventId) throw err;
-    log?.warn({ err }, "scan with an upload ID failed");
+    log?.warn({ failure: "scan_upload" }, "scan with an upload ID failed");
     result = UNFINISHED;
   }
-  if (!result.ok && holder.claim) await releaseUpload(holder.claim).catch((err) => log?.warn({ err }, "upload claim not released"));
+  if (!result.ok && holder.claim) await releaseUpload(holder.claim).catch(() => log?.warn({ failure: "scan_release" }, "upload claim not released"));
   return result;
 }
 
@@ -431,8 +431,8 @@ async function scanItem(input: unknown, device: ScanDevice, holder: ClaimHolder,
       // Bookkeeping for a later release: a failed write must not cost this message its check.
       try {
         await prisma.device.updateMany({ where: { id: device.id, legacyFullSeenAt: null }, data: { legacyFullSeenAt: new Date() } });
-      } catch (err) {
-        log?.warn({ err }, "legacy edition mark failed");
+      } catch {
+        log?.warn({ failure: "scan_edition_write" }, "legacy edition mark failed");
       }
     }
   }
@@ -597,9 +597,9 @@ async function scanItem(input: unknown, device: ScanDevice, holder: ClaimHolder,
     if ((!replay && !claim) || !event?.id) return;
     try {
       await settleAlert(event.id);
-    } catch (err) {
+    } catch {
       // The alert is out. Without the mark a repeat alerts once more, which is better than an error for this one.
-      log?.warn({ err }, "message replay mark failed");
+      log?.warn({ failure: "scan_replay_write" }, "message replay mark failed");
     }
   };
 
@@ -660,9 +660,9 @@ async function scanItem(input: unknown, device: ScanDevice, holder: ClaimHolder,
         concernTypes: verdict.concernTypes,
         attribution: attribution && Object.keys(attribution).length > 0 ? attribution : undefined,
       });
-    } catch (err) {
+    } catch {
       // In doubt it notifies.
-      log?.warn({ err }, "late read not matched");
+      log?.warn({ failure: "scan_late_read" }, "late read not matched");
     }
     if (shownOnly) {
       await settle();
