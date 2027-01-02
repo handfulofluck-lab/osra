@@ -676,4 +676,114 @@ void main() {
     expect(find.textContaining('2 h 30 min'), findsWidgets,
         reason: 'the +30 is acknowledged, so the ring must already show it');
   });
+
+  // #1552: P-10 Screen time marks which of the two weekly limits applies today, using the same
+  // family wall clock and school-day setting as the ring above.
+  // Mutant: omit `isToday` on `_LimitStepper` or swap daily/weekend -> S33–S36 fail.
+  testWidgets('S33 Today mark appears on School days on a weekday and not on Weekend (#1552)',
+      (tester) async {
+    await pump(tester, api(), now: thursday);
+    final schoolRow = find.byKey(const ValueKey('screenTimeRow-schoolDays'));
+    final weekendRow = find.byKey(const ValueKey('screenTimeRow-weekend'));
+    expect(
+      find.descendant(of: schoolRow, matching: find.byKey(const ValueKey('screenTimeTodayChip'))),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(of: schoolRow, matching: find.text(en.screenTimeTodayChip)),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(of: weekendRow, matching: find.byKey(const ValueKey('screenTimeTodayChip'))),
+      findsNothing,
+    );
+  });
+
+  testWidgets('S34 Today mark moves to Weekend on a Saturday (#1552)', (tester) async {
+    await pump(tester, api(), now: saturday);
+    final schoolRow = find.byKey(const ValueKey('screenTimeRow-schoolDays'));
+    final weekendRow = find.byKey(const ValueKey('screenTimeRow-weekend'));
+    expect(
+      find.descendant(of: weekendRow, matching: find.byKey(const ValueKey('screenTimeTodayChip'))),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(of: schoolRow, matching: find.byKey(const ValueKey('screenTimeTodayChip'))),
+      findsNothing,
+    );
+  });
+
+  testWidgets('S35 Today mark follows a Gulf Fri-Sat weekend family (#1552)', (tester) async {
+    final gulfRules = rules();
+    final st = Map<String, dynamic>.from(gulfRules['screenTime'] as Map<String, dynamic>);
+    final sh = Map<String, dynamic>.from(st['schoolHours'] as Map<String, dynamic>);
+    sh['days'] = [7, 1, 2, 3, 4]; // Sun-Thu school days; Fri-Sat weekend.
+    st['schoolHours'] = sh;
+    gulfRules['screenTime'] = st;
+
+    // 2026-11-27 is a Friday (weekend in Gulf), 2026-11-29 is a Sunday (school day in Gulf).
+    await pump(tester, api(ruleSet: gulfRules), now: DateTime(2026, 11, 27, 10));
+    expect(
+      find.descendant(
+        of: find.byKey(const ValueKey('screenTimeRow-weekend')),
+        matching: find.byKey(const ValueKey('screenTimeTodayChip')),
+      ),
+      findsOneWidget,
+    );
+
+    await pump(tester, api(ruleSet: gulfRules), now: DateTime(2026, 11, 29, 10));
+    expect(
+      find.descendant(
+        of: find.byKey(const ValueKey('screenTimeRow-schoolDays')),
+        matching: find.byKey(const ValueKey('screenTimeTodayChip')),
+      ),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets('S36 Today mark uses the family timezone offset when UTC and local day differ (#1552)',
+      (tester) async {
+    // 2026-11-27 21:00 UTC is Friday in UTC, but Saturday 01:00 in UAE (UTC+4 = +240 min).
+    final me = Map<String, dynamic>.from(familyMeTwoChildren());
+    me['family'] = {
+      ...(me['family'] as Map<String, dynamic>),
+      'timezone': 'Asia/Dubai',
+      'utcOffsetMinutes': 240,
+    };
+    await pump(tester, api(me: me), now: DateTime.utc(2026, 11, 27, 21));
+    expect(
+      find.descendant(
+        of: find.byKey(const ValueKey('screenTimeRow-weekend')),
+        matching: find.byKey(const ValueKey('screenTimeTodayChip')),
+      ),
+      findsOneWidget,
+      reason: 'UAE +04:00 is already Saturday even though UTC is still Friday',
+    );
+  });
+
+  for (final locale in const [Locale('en'), Locale('ar')]) {
+    testWidgets('S37 Today mark fits at 320 px and 200 % text in ${locale.languageCode} (#1552)',
+        (tester) async {
+      final l10n = lookupAppLocalizations(locale);
+      final handle = tester.ensureSemantics();
+      await pump(
+        tester,
+        api(),
+        now: saturday,
+        locale: locale,
+        size: const Size(320, 3000),
+        textScale: 2.0,
+      );
+      expect(tester.takeException(), isNull);
+      expect(
+        find.descendant(
+          of: find.byKey(const ValueKey('screenTimeRow-weekend')),
+          matching: find.text(l10n.screenTimeTodayChip),
+        ),
+        findsOneWidget,
+      );
+      expect(unusableControls(tester), isEmpty);
+      handle.dispose();
+    });
+  }
 }

@@ -22,9 +22,16 @@ import '../../widgets/layout_helpers.dart';
 import '../../widgets/error_retry_view.dart';
 import '../../widgets/fitting_text.dart';
 import '../../widgets/unsaved_child_notice.dart';
+import 'active_window.dart' show familyWallClock;
 import 'app_display.dart';
 import 'app_info_off_notice.dart';
-import 'screen_time_today.dart' show dayRangeLabel, arabicDayRangeLabel, otherLimitDays;
+import 'screen_time_today.dart'
+    show
+        ScreenTimeLimitKind,
+        activeLimitKindFor,
+        arabicDayRangeLabel,
+        dayRangeLabel,
+        otherLimitDays;
 import 'rules_behind_banner.dart';
 // #1677 finding 1: one definition of "no limit", the editor's.
 import 'rules_editor_screen.dart' show kNoLimitMinutes;
@@ -357,12 +364,14 @@ class _ScreenTimeScreenState extends ConsumerState<ScreenTimeScreen> {
     // The home card's own tests for "can this number be shown as true" (#1929): a usage day that has
     // passed, or rules or extra time that failed to load, must not become "left today" here while
     // the home card says that the figure isn't available.
+    final now = ref.watch(clockProvider)();
+    final utcOffsetMinutes = overview?.family.utcOffsetMinutes;
     final timeSummary = computeHomeTimeSummary(
       usedMinutes: child.screenTimeTodayMinutes,
       usageDay: child.screenTimeUsageDay,
       rules: rules,
-      now: ref.watch(clockProvider)(),
-      utcOffsetMinutes: overview?.family.utcOffsetMinutes,
+      now: now,
+      utcOffsetMinutes: utcOffsetMinutes,
       primaryDeviceHistory: historyAsync?.valueOrNull ?? const <DeviceCommand>[],
       amountValid: child.screenTimeTodayMinutesValid,
       rulesKnown: rulesAsync.hasValue && !rulesAsync.hasError,
@@ -387,6 +396,17 @@ class _ScreenTimeScreenState extends ConsumerState<ScreenTimeScreen> {
     _lastWeekendLimited ??= weekendStored > 0 && weekendStored < kNoLimitMinutes ? weekendStored : null;
     final schoolDays = st.schoolDays;
     final otherDays = otherLimitDays(schoolDays);
+    // #1552: mark the row in force today using the same family wall clock and school-day
+    // normalization as computeHomeTimeSummary so the active chip agrees with the ring above.
+    final wallNow = familyWallClock(
+      now,
+      utcOffsetMinutes ?? (child.screenTimeUsageDay == null ? null : 0),
+    );
+    final configuredDays = schoolDays.where((d) => d >= 1 && d <= 7).toList();
+    final activeLimitKind = activeLimitKindFor(
+      wallNow,
+      configuredDays.isEmpty ? const [1, 2, 3, 4, 5] : configuredDays,
+    );
     final buttonStyle = OutlinedButton.styleFrom(minimumSize: const Size(48, 48));
 
     return [
@@ -480,6 +500,7 @@ class _ScreenTimeScreenState extends ConsumerState<ScreenTimeScreen> {
                 label: l10n.stSchoolDays,
                 range: screenTimeDaysText(context, l10n, schoolDays),
                 value: dailyNoLimit ? l10n.stNoLimit : formatScreenMinutes(l10n, daily),
+                isToday: activeLimitKind == ScreenTimeLimitKind.daily,
                 noLimit: dailyNoLimit,
                 onNoLimit: _saving
                     ? null
@@ -512,6 +533,7 @@ class _ScreenTimeScreenState extends ConsumerState<ScreenTimeScreen> {
                     ? '${screenTimeDaysText(context, l10n, otherDays)} · ${l10n.stSameAsSchoolDays}'
                     : screenTimeDaysText(context, l10n, otherDays),
                 value: weekendNoLimit ? l10n.stNoLimit : formatScreenMinutes(l10n, weekend),
+                isToday: activeLimitKind == ScreenTimeLimitKind.weekend,
                 noLimit: weekendNoLimit,
                 onNoLimit: _saving
                     ? null
@@ -693,6 +715,7 @@ class _LimitStepper extends StatelessWidget {
   final String label;
   final String range;
   final String value;
+  final bool isToday;
   final VoidCallback? onLess;
   final VoidCallback? onMore;
   /// #1677 finding 2: a real No limit control. "Less time" must never be the road to unlimited.
@@ -705,6 +728,7 @@ class _LimitStepper extends StatelessWidget {
     required this.value,
     required this.onLess,
     required this.onMore,
+    this.isToday = false,
     this.noLimit = false,
     this.onNoLimit,
   });
@@ -714,13 +738,34 @@ class _LimitStepper extends StatelessWidget {
     final l10n = context.l10n;
     final theme = Theme.of(context);
     final names = [
-      Text(label, style: theme.textTheme.titleSmall),
+      Wrap(
+        spacing: AppSpace.xs,
+        runSpacing: AppSpace.xxs,
+        crossAxisAlignment: WrapCrossAlignment.center,
+        children: [
+          Text(label, style: theme.textTheme.titleSmall),
+          if (isToday)
+            Container(
+              key: const ValueKey('screenTimeTodayChip'),
+              padding: const EdgeInsets.symmetric(horizontal: AppSpace.xs, vertical: 2),
+              decoration: BoxDecoration(
+                color: theme.colorScheme.primary,
+                borderRadius: BorderRadius.circular(AppSpace.sm),
+              ),
+              child: Text(
+                l10n.screenTimeTodayChip,
+                style: theme.textTheme.labelSmall?.copyWith(color: theme.colorScheme.onPrimary),
+              ),
+            ),
+        ],
+      ),
       Text(range, style: theme.textTheme.bodySmall),
       const SizedBox(height: AppSpace.xxs),
     ];
     // Beside the buttons a long word such as the Malay "persekolahan" would break in the middle.
     final namesAbove = isTightForWords(context);
     return Padding(
+      key: ValueKey('screenTimeRow-$keyName'),
       padding: const EdgeInsets.symmetric(vertical: AppSpace.xs),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
