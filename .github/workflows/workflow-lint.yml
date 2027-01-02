@@ -384,7 +384,7 @@ jobs:
           node scripts/check-production-taskdef.mjs --source
 
       - name: CI test signing is main-scoped and its fingerprint guard fails closed (#1418)
-        run: node --test scripts/check-ci-test-signing.mjs scripts/check-staging-update-manifest.mjs scripts/check-child-update-test.mjs
+        run: node --test scripts/check-ci-test-signing.mjs scripts/check-staging-update-manifest.mjs
 
       - name: Uploads to Google Play have no stored key and work only from main (#741)
         run: node --test scripts/check-play-sign-in.mjs

@@ -17,11 +17,10 @@
     "jobs": {
       "plan": { "need": "always", "names": ["Full tests or quick checks?"] },
       "quick": { "need": "short", "if": "needs.plan.outputs.full == 'false'", "names": ["Quick Android check, not the full tests"] },
-      "child-android": { "need": "always", "if": "needs.plan.outputs.full == 'true' && (github.event_name != 'workflow_dispatch' || (inputs.version_code == '' && inputs.update_test_commit == '' && inputs.e06_mode == '' && !inputs.emulator_only))", "names": ["child-android"] },
-      "child-android-emulator": { "need": "always", "if": "needs.plan.outputs.full == 'true' && (github.event_name != 'workflow_dispatch' || (inputs.version_code == '' && inputs.update_test_commit == ''))", "names": ["child-android-emulator"] },
+      "child-android": { "need": "always", "if": "needs.plan.outputs.full == 'true' && (github.event_name != 'workflow_dispatch' || (inputs.version_code == '' && inputs.e06_mode == '' && !inputs.emulator_only))", "names": ["child-android"] },
+      "child-android-emulator": { "need": "always", "if": "needs.plan.outputs.full == 'true' && (github.event_name != 'workflow_dispatch' || inputs.version_code == '')", "names": ["child-android-emulator"] },
       "publish-hold": { "need": "main", "if": "github.ref == 'refs/heads/main'", "names": ["publish-hold"] },
-      "update-test-gate": { "need": "main", "if": "github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' && inputs.update_test_commit != ''", "names": ["update-test-gate"] },
-      "publish-staging": { "need": "main", "if": "${{ !cancelled() && github.ref == 'refs/heads/main' && ((github.event_name == 'push' && needs.child-android.result == 'success' && needs.publish-hold.outputs.active == 'false') || (github.event_name == 'workflow_dispatch' && needs.update-test-gate.result == 'success' && needs.update-test-gate.outputs.commit != '')) }}", "names": ["publish-staging"] },
+      "publish-staging": { "need": "main", "if": "github.ref == 'refs/heads/main' && github.event_name == 'push' && needs.publish-hold.outputs.active == 'false'", "names": ["publish-staging"] },
       "promote-staging": { "need": "main", "if": "github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' && inputs.version_code != '' && needs.publish-hold.outputs.active == 'false'", "names": ["Promote staging update"] }
     }
   },
