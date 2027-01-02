@@ -10,9 +10,14 @@ import androidx.datastore.preferences.core.emptyPreferences
 import com.familyshield.agent.data.AgentSettings
 import com.familyshield.agent.data.ConsentState
 import com.familyshield.agent.data.RuleRepository
+import com.familyshield.agent.commands.CommandCompletionStore
+import com.familyshield.agent.commands.CommandDispatcher
+import com.familyshield.agent.enforcement.LockState
 import com.familyshield.agent.data.db.PendingScanDao
 import com.familyshield.agent.data.db.PendingScanEntity
 import com.familyshield.agent.recovery.ServiceRecoveryPolicy
+import com.familyshield.agent.services.AccessibilityMonitorService
+import com.familyshield.agent.services.PositionUploads
 import com.familyshield.agent.security.AdminRemovedEvent
 import com.familyshield.agent.security.AlertPairing
 import com.familyshield.agent.security.DeviceAdminManager
@@ -41,6 +46,9 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.runBlocking
@@ -136,6 +144,60 @@ class RemovedAndPairedAgainTest {
         suspend fun pair(id: String) = settings.savePairing("https://example.test", "jwt-$id", id, "child-$id", "hmac-$id")
 
         fun pinStatus(id: String) = pin.resolveStatus(id, setupCompletedOnce = false)
+    }
+
+    @Test
+    fun `a receipt written between early clear and generation advance is removed`() {
+        AccessibilityMonitorService.isRunning = true
+        val phone = Phone()
+        runBlocking { phone.pair("old-device") }
+        val deviceAdmin = Mockito.mock(DeviceAdminManager::class.java)
+        Mockito.`when`(deviceAdmin.lockNow()).thenReturn(true)
+        val dispatcher = CommandDispatcher(
+            context,
+            Mockito.mock(RuleRepository::class.java),
+            Mockito.mock(android.app.admin.DevicePolicyManager::class.java),
+            Mockito.mock(ConsentState::class.java),
+            deviceAdmin,
+            Mockito.mock(ApiService::class.java) { Unit },
+            phone.settings,
+            Mockito.mock(ParentPinStore::class.java),
+            Mockito.mock(PositionUploads::class.java),
+        )
+        val actionStarted = CountDownLatch(1)
+        val finishAction = CountDownLatch(1)
+        val gapStarted = CountDownLatch(1)
+        val finishUnlink = CountDownLatch(1)
+        phone.duringClear = {
+            CommandCompletionStore.clear(context)
+            gapStarted.countDown()
+            finishUnlink.await(5, TimeUnit.SECONDS)
+        }
+        val pool = Executors.newFixedThreadPool(2)
+        try {
+            val executing = pool.submit<CommandDispatcher.DispatchAckStatus> {
+                runBlocking {
+                    actionStarted.countDown()
+                    finishAction.await(5, TimeUnit.SECONDS)
+                    dispatcher.dispatchAndAck("lock", emptyMap(), "lock-during-clear", issuedAtIso = "1970-01-01T00:00:01Z")
+                }
+            }
+            val unlinking = pool.submit { runBlocking { phone.unlinker.unlink() } }
+            check(actionStarted.await(5, TimeUnit.SECONDS))
+            check(gapStarted.await(5, TimeUnit.SECONDS))
+            finishAction.countDown()
+            executing.get(5, TimeUnit.SECONDS)
+            finishUnlink.countDown()
+            unlinking.get(5, TimeUnit.SECONDS)
+
+            val prefs = context.getSharedPreferences("osra_command_completion", Context.MODE_PRIVATE)
+            assertTrue("stale receipt: ${prefs.all}", prefs.all.isEmpty())
+        } finally {
+            finishAction.countDown()
+            finishUnlink.countDown()
+            pool.shutdownNow()
+            AccessibilityMonitorService.isRunning = false
+        }
     }
 
     /** [change] is under way when a reading begins, and has ended before that reading does. */

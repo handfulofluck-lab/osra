@@ -490,6 +490,55 @@ class CommandCompletionStoreTest {
     }
 
     @Test
+    fun `old Unlock is refused before it can open a new pairing Lock`() {
+        val deviceAdmin = Mockito.mock(DeviceAdminManager::class.java)
+        val dispatcher = dispatcherForIdentity({ "device-new" }, { "generation-new" }, deviceAdmin)
+        LockState.set(context, LockActivity.MODE_LOCKED)
+
+        val status = runBlocking {
+            dispatcher.dispatchAndAck(
+                "unlock",
+                emptyMap(),
+                "unlock-old-pairing",
+                issuedAtIso = "1970-01-01T00:00:01Z",
+                expectedDeviceId = "device-old",
+                expectedGeneration = "generation-old",
+            )
+        }
+
+        assertEquals(LockActivity.MODE_LOCKED, LockState.mode(context))
+        assertEquals(
+            CommandCompletionStore.REASON_SUPERSEDED,
+            (status as CommandDispatcher.DispatchAckStatus.AckPending).ack.detail?.get("reason"),
+        )
+    }
+
+    @Test
+    fun `old Lock is refused before it can replace a new pairing Lock`() {
+        val deviceAdmin = Mockito.mock(DeviceAdminManager::class.java)
+        val dispatcher = dispatcherForIdentity({ "device-new" }, { "generation-new" }, deviceAdmin)
+        LockState.set(context, LockActivity.MODE_LOCKED)
+
+        val status = runBlocking {
+            dispatcher.dispatchAndAck(
+                "lock",
+                emptyMap(),
+                "lock-old-pairing",
+                issuedAtIso = "1970-01-01T00:00:01Z",
+                expectedDeviceId = "device-old",
+                expectedGeneration = "generation-old",
+            )
+        }
+
+        assertEquals(LockActivity.MODE_LOCKED, LockState.mode(context))
+        Mockito.verify(deviceAdmin, Mockito.never()).lockNow()
+        assertEquals(
+            CommandCompletionStore.REASON_SUPERSEDED,
+            (status as CommandDispatcher.DispatchAckStatus.AckPending).ack.detail?.get("reason"),
+        )
+    }
+
+    @Test
     fun `newer Resume arrives first and older Unlock is refused with protection still open`() {
         CommandCompletionStore.clear(context)
         LockState.set(context, LockActivity.MODE_BEDTIME)
@@ -726,6 +775,7 @@ class CommandCompletionStoreTest {
         val consent = Mockito.mock(ConsentState::class.java)
         runBlocking {
             Mockito.`when`(settings.deviceId()).thenAnswer { deviceId() }
+            Mockito.`when`(settings.isSignAndUploadAllowed()).thenAnswer { deviceId() != null }
         }
         Mockito.`when`(settings.deviceIdSync()).thenAnswer { deviceId() }
         Mockito.`when`(settings.pairingGenerationSync()).thenAnswer { generation() }

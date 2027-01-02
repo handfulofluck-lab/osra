@@ -224,22 +224,26 @@ class CommandDispatcher @Inject constructor(
             val issuedAtMs = issuedAtIso?.let { runCatching { Instant.parse(it).toEpochMilli() }.getOrNull() }
             val commandDeviceId = expectedDeviceId ?: settings.deviceIdSync()
             val commandGeneration = expectedGeneration ?: settings.pairingGenerationSync()
+            val samePairing = {
+                commandDeviceId != null &&
+                    settings.deviceIdSync() == commandDeviceId &&
+                    settings.pairingGenerationSync() == commandGeneration
+            }
             return CommandCompletionStore.execute(
                 context,
                 type,
                 commandId,
+                beforeAction = { commandId.isNullOrBlank() || samePairing() },
                 afterAction = {
                     if (commandId.isNullOrBlank()) {
                         true
                     } else {
-                        val samePairing = commandDeviceId != null &&
-                            settings.deviceIdSync() == commandDeviceId &&
-                            settings.pairingGenerationSync() == commandGeneration
-                        if (!samePairing && type == "lock") {
+                        val currentPairing = samePairing()
+                        if (!currentPairing && type == "lock") {
                             runCatching { clearManualOverlay() }
                                 .onFailure { Log.w(TAG, "could not take back lock after pairing changed", it) }
                         }
-                        samePairing
+                        currentPairing
                     }
                 },
                 action = {

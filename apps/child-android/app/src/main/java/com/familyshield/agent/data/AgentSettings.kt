@@ -1082,6 +1082,7 @@ class AgentSettings internal constructor(
                 ),
             )
             pairingGeneration.advance()
+            com.familyshield.agent.commands.CommandCompletionStore.clear(context)
         }
     }
 

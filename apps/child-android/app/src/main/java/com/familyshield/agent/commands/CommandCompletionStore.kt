@@ -45,6 +45,7 @@ object CommandCompletionStore {
         type: String,
         commandId: String?,
         issuedAtMs: Long? = null,
+        beforeAction: (() -> Boolean)? = null,
         afterAction: (() -> Boolean)? = null,
         action: () -> CommandOutcome,
     ): CommandOutcome {
@@ -57,6 +58,7 @@ object CommandCompletionStore {
         }
         decision as Decision.Run
         try {
+            if (beforeAction?.invoke() == false) return CommandOutcome.Refused(REASON_SUPERSEDED)
             val outcome = action()
             val mayRecord = afterAction?.invoke() ?: true
             if (outcome is CommandOutcome.Applied && mayRecord) {
