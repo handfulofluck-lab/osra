@@ -49,6 +49,10 @@ const SOCIAL = PREVIEW_SOCIAL
 const ARABIC_PUBLISHED = true;
 const showOther = (c) => c.lang === "ar" || ARABIC_PUBLISHED;
 
+// Pages in the top bar and footer. A page is linked only when it stands here as true, so nothing leads to an empty address.
+// Set it to true in the same commit that adds the page.
+const READY = { features: false, how: false, help: false };
+
 const esc = (s) => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 const p = (c, path) => (c.lang === "ar" ? `/ar${path}` : path); // a marketing page in the reader's language
 
@@ -76,12 +80,20 @@ ${showOther(c) ? `<link rel="alternate" hreflang="${c.other.lang}" href="${alt}"
 `;
 }
 
+const navLinks = (c) => [
+  ["features", READY.features ? p(c, "/features/") : `${c.root}#features`, c.nav.features],
+  ...(READY.how ? [["how", p(c, "/how/"), c.nav.how]] : []),
+  ["guide", p(c, "/guide/"), c.nav.guide],
+  ...(READY.help ? [["help", p(c, "/help/"), c.nav.help]] : []),
+  ["download", p(c, "/download/"), c.nav.download],
+];
+
 function topbar(c, current, alt) {
   const link = (href, label, key) => `<a class="wide" href="${href}"${current === key ? ' aria-current="page"' : ""}>${esc(label)}</a>`;
   return `<a class="skip" href="#content">${esc(c.nav.skip)}</a>
 <header class="top">
 <a class="brand" href="${c.root}" aria-label="OSRA"><img src="/icon.svg" alt="" width="32" height="32">OSRA <span lang="ar" dir="rtl">أسرة</span></a>
-<nav aria-label="${esc(c.nav.site)}">${link(`${c.root}#features`, c.nav.features)}${link(p(c, "/guide/"), c.nav.guide, "guide")}${link(p(c, "/download/"), c.nav.download, "download")}${showOther(c) ? `<a href="${alt}" hreflang="${c.other.lang}" lang="${c.other.lang}">${esc(c.other.label)}</a>` : ""}<a class="cta" href="${c.beta}">${esc(c.nav.join)}</a></nav>
+<nav aria-label="${esc(c.nav.site)}">${navLinks(c).map(([key, href, label]) => link(href, label, key)).join("")}${showOther(c) ? `<a href="${alt}" hreflang="${c.other.lang}" lang="${c.other.lang}">${esc(c.other.label)}</a>` : ""}<a class="cta" href="${c.beta}">${esc(c.nav.join)}</a></nav>
 </header>
 `;
 }
@@ -96,8 +108,8 @@ function footer(c) {
   return `<footer>
 <div class="foot">
 <div><a class="brand" href="${c.root}" aria-label="OSRA"><img src="/icon.svg" alt="" width="32" height="32">OSRA <span lang="ar" dir="rtl">أسرة</span></a><p>${esc(f.tagline)}</p>${social}</div>
-<div><h4>${esc(f.product)}</h4><ul>${li(`${c.root}#features`, f.links.features)}${li(`${c.root}#how`, f.links.how)}${li(p(c, "/download/"), f.links.download)}${li(p(c, "/guide/"), f.links.guide)}</ul></div>
-<div><h4>${esc(f.support)}</h4><ul>${li("mailto:support@osratech.com", f.links.email)}${li(p(c, "/delete-account"), f.links.del)}</ul></div>
+<div><h4>${esc(f.product)}</h4><ul>${li(READY.features ? p(c, "/features/") : `${c.root}#features`, f.links.features)}${li(READY.how ? p(c, "/how/") : `${c.root}#how`, f.links.how)}${li(p(c, "/download/"), f.links.download)}${li(p(c, "/guide/"), f.links.guide)}</ul></div>
+<div><h4>${esc(f.support)}</h4><ul>${READY.help ? li(p(c, "/help/"), c.nav.help) : ""}${li("mailto:support@osratech.com", f.links.email)}${li(p(c, "/delete-account"), f.links.del)}</ul></div>
 <div><h4>${esc(f.legal)}</h4><ul>${li("/privacy", f.links.privacy, enOnly)}${li("/terms", f.links.terms, enOnly)}</ul></div>
 </div>
 <div class="legal"><span dir="ltr">${esc(f.copy)} · osratech.com</span><span>${esc(f.notAffiliated)}</span></div>
@@ -106,7 +118,7 @@ function footer(c) {
 }
 
 function page(c, { key, path, alt, title, description, body }) {
-  return `${head(c, { title, description, path, alt })}<body class="mk${key === "home" ? " home" : ""}">
+  return `${head(c, { title, description, path, alt })}<body class="mk home${key === "home" ? "" : " inner"}">
 ${topbar(c, key, alt)}<main id="content">
 ${body}</main>
 ${footer(c)}</body>
@@ -122,6 +134,29 @@ const KIDS = { w: 720, h: 1560 };
 
 // The Embrace mark (docs/design/BRAND.md, geometry of scripts/brand/render.mjs unchanged), large, behind the words.
 const RING = '<svg class="ring" viewBox="16 16 68 68" aria-hidden="true"><path pathLength="1" d="M76 50 A26 26 0 1 1 50 24" fill="none" stroke-width="12" stroke-linecap="round"/><circle cx="68.4" cy="31.6" r="7.5" fill="#FFB454"/></svg>';
+
+// The green opening of every page but the home page: one headline, one sentence, at most two buttons, and one or two
+// real screens that rise from its lower edge. pics = ready shot(...) strings; the first one stands behind.
+const opening = ({ h1, lede = "", actions = "", fine = "", pics = [] }) => `<section class="open sub${pics.length ? "" : " plain"}">${RING}<div class="wrap">
+<div class="say">
+<h1>${esc(h1)}</h1>${lede ? `\n<p class="lede">${esc(lede)}</p>` : ""}${actions ? `\n<div class="actions">${actions}</div>` : ""}${fine ? `\n<p class="fine">${esc(fine)}</p>` : ""}
+</div>${pics.length ? `\n<div class="pair">${pics.map((x, i) => `<figure class="${i ? "b" : "a"}">${x}</figure>`).join("")}</div>` : ""}
+</div></section>
+`;
+const store = (label, top) => `<span class="store" aria-disabled="true"><span><small>${esc(top)}</small>${esc(label)}</span></span>`;
+const stores = (d) => `<div class="actions">${store(d.play, d.getOn)}${store(d.appstore, d.downloadOn)}</div>`;
+
+// Words on one side, a real screen on the other. Put several below each other and the sides change by themselves.
+// body = ready HTML; pic = a ready shot(...) string.
+const split = (body, pic) => `<div class="split"><div>${body}</div><div class="pic">${pic}</div></div>`;
+
+// "Android phone" or "iPhone": two radio buttons, no script. Both parts are in the page; without the style sheet both show.
+// Use it once per page (id makes the names unique if a page needs two).
+const choose = (legend, [aLabel, aHtml], [bLabel, bHtml], id = "phone") => `<div class="choose" role="group" aria-label="${esc(legend)}">
+<input type="radio" name="${id}" id="${id}-a" checked><label for="${id}-a">${esc(aLabel)}</label><input type="radio" name="${id}" id="${id}-b"><label for="${id}-b">${esc(bLabel)}</label>
+<div class="part a">${aHtml}</div>
+<div class="part b">${bHtml}</div>
+</div>`;
 
 // The example day as the apps draw one: a 24-hour strip, each part as wide as it is long.
 const DAY = [["sleep", 7], ["free", 1], ["school", 7], ["free", 2], ["home", 2], ["free", 2], ["sleep", 3]];
@@ -228,37 +263,27 @@ ${c.faq.items.map((x) => `<details><summary>${esc(x.q)}</summary><p>${esc(x.a)}<
 
 function download(c) {
   const d = c.download;
-  const store = (label, top) => `<span class="store" aria-disabled="true"><span><small>${esc(top)}</small>${esc(label)}</span></span>`;
-  const app = (a, ic) => `<article class="card plat"><div class="head"><span class="tile">${icons[ic]}</span><div><h3>${esc(a.title)}</h3><p class="req">${esc(a.sub)}</p></div></div>
+  const app = (a, pic) => `<article class="get"><div><h2>${esc(a.title)}</h2><p class="req">${esc(a.sub)}</p>
 <p>${esc(a.text)}</p>
 <span class="status">${esc(d.soon)}</span>
-<div class="actions">${store(d.play, d.getOn)}${store(d.appstore, d.downloadOn)}</div></article>`;
-  const comp = (a, ic, cls) => `<article class="card plat"><div class="head"><span class="tile">${icons[ic]}</span><h3>${esc(a.title)}</h3></div><span class="status${cls}">${esc(a.status)}</span><p>${esc(a.text)}</p></article>`;
-  const body = `<section class="hero"><div class="wrap" style="grid-template-columns: 1fr">
-<div>
-<p class="kicker"><span class="dot"></span>${esc(d.kicker)}</p>
-<h1>${esc(d.h1)}</h1>
-<p class="lede">${esc(d.lede)}</p>
-</div>
+${stores(d)}</div>${pic}</article>`;
+  const comp = (a, ic) => `<article class="card plat"><div class="head"><span class="tile">${icons[ic]}</span><h3>${esc(a.title)}</h3></div><span class="status later">${esc(a.status)}</span><p>${esc(a.text)}</p></article>`;
+  const body = `${opening({ h1: d.h1, lede: d.lede, fine: d.kicker })}
+<section class="band"><div class="wrap gets">
+${app(d.parent, shot(c, "parent-home", c.hero.parentAlt))}
+${app(d.kids, shot(c, "kids-home", c.hero.kidsAlt, KIDS))}
 </div></section>
 
 <section class="band alt"><div class="wrap">
-<div class="dl">
-${app(d.parent, "family")}
-${app(d.kids, "phone")}
-</div>
-</div></section>
-
-<section class="band"><div class="wrap">
 <div class="section-head"><h2>${esc(d.computers.h2)}</h2><p>${esc(d.computers.lede)}</p></div>
 <div class="dl">
-${comp(d.windows, "windows", "")}
-${comp(d.mac, "laptop", " later")}
+${comp(d.windows, "windows")}
+${comp(d.mac, "laptop")}
 </div>
 </div></section>
 
-<section class="band alt"><div class="wrap grid two">
-<article class="card"><span class="tile">${icons.mail}</span><h3>${esc(d.beta.h2)}</h3><p>${esc(d.beta.lede)}</p><p style="margin-top: 16px"><a class="button" href="${c.beta}">${esc(d.beta.button)}</a></p></article>
+<section class="band"><div class="wrap grid two">
+<article class="card"><span class="tile">${icons.mail}</span><h3>${esc(d.beta.h2)}</h3><p>${esc(d.beta.lede)}</p><p class="more"><a class="button" href="${c.beta}">${esc(d.beta.button)}</a></p></article>
 <article class="card"><span class="tile">${icons.shield}</span><h3>${esc(d.safe.h2)}</h3><p>${esc(d.safe.text)}</p></article>
 </div></section>
 `;
@@ -270,26 +295,15 @@ ${comp(d.mac, "laptop", " later")}
 function install(c) {
   const i = c.install;
   const d = c.download;
-  const store = (label, top) => `<span class="store" aria-disabled="true"><span><small>${esc(top)}</small>${esc(label)}</span></span>`;
-  const body = `<section class="hero"><div class="wrap" style="grid-template-columns: 1fr">
-<div>
-<h1>${esc(i.h1)}</h1>
-<p class="lede">${esc(i.lede)}</p>
-</div>
-</div></section>
-
-<section class="band alt"><div class="wrap">
-<ol class="steps">
-${i.steps.map((s) => `<li><h2 style="font-size: 18px; line-height: 24px; margin: 0 0 6px">${esc(s.title)}</h2><p>${esc(s.text)}</p></li>`).join("\n")}
-</ol>
-</div></section>
-
+  const body = `${opening({ h1: i.h1, lede: i.lede, pics: [shot(c, "kids-home", c.hero.kidsAlt, { ...KIDS, eager: true })] })}
 <section class="band"><div class="wrap">
-<article class="card plat"><div class="head"><span class="tile">${icons.phone}</span><div><h2 style="font-size: 22px; line-height: 28px; margin: 0">${esc(d.kids.title)}</h2><p class="req">${esc(d.kids.sub)}</p></div></div>
-<p>${esc(d.kids.text)}</p>
+<ol class="line">
+<li><h2>${esc(i.steps[0].title)}</h2><p>${esc(i.steps[0].text)}</p>
 <span class="status">${esc(d.soon)}</span>
-<div class="actions">${store(d.play, d.getOn)}${store(d.appstore, d.downloadOn)}</div></article>
-<p class="fine"><a href="${p(c, "/guide/")}">${esc(i.link)}</a></p>
+${stores(d)}</li>
+${i.steps.slice(1).map((s) => `<li><h2>${esc(s.title)}</h2><p>${esc(s.text)}</p></li>`).join("\n")}
+</ol>
+<p class="more"><a href="${p(c, "/guide/")}">${esc(i.link)}</a></p>
 </div></section>
 `;
   return page(c, { key: "install", path: p(c, "/install/"), alt: c.lang === "ar" ? "/install/" : "/ar/install/", title: i.title, description: i.description, body });
@@ -315,15 +329,9 @@ function guide(c, html) {
   const g = c.guide;
   const content = html.replace(/<!--[\s\S]*?-->\s*/, "").replace(/<!-- video:(\w+) -->\n/g, (_, name) => video(c, name));
   const toc = [...content.matchAll(/<h2 id="([^"]+)">([^<]+)<\/h2>/g)].map((m) => `<li><a href="#${m[1]}">${m[2]}</a></li>`).join("");
-  const body = `<section class="hero"><div class="wrap" style="grid-template-columns: 1fr">
-<div>
-<p class="kicker">${icons.book.replace('class="icon"', 'class="icon" style="width:16px;height:16px"')}${esc(g.kicker)}</p>
-<h1>${esc(g.h1)}</h1>
-<p class="lede">${esc(g.lede)}</p>
-</div>
-</div></section>
-<section class="band" style="padding-top: 0"><div class="wrap guide">
-<nav class="toc" aria-label="${esc(g.contents)}"><ol>${toc}</ol></nav>
+  const body = `${opening({ h1: g.h1, lede: g.lede })}
+<section class="band"><div class="wrap guide">
+<nav class="toc" aria-label="${esc(g.contents)}"><details open><summary>${esc(g.contents)}</summary><ol>${toc}</ol></details></nav>
 <article class="doc">
 ${content.trim()}
 </article>
@@ -348,6 +356,27 @@ function legal(file, html, c, alt) {
   return out;
 }
 
+// The delete-account page in the look of the marketing pages. Its words are its own (reviewed, asked for by Google Play):
+// they are read from the page, between the two marks, and written back unchanged.
+function deleteAccount(file, html, c, alt) {
+  const h1 = html.match(/<h1>([\s\S]*?)<\/h1>/)?.[1];
+  const text = (html.match(/<!-- text -->\n([\s\S]*?)\n<!-- \/text -->/) ?? html.match(/<\/h1>\n([\s\S]*?)\n*<\/main>/))?.[1];
+  const top = html.match(/^[\s\S]*?<\/head>\n/)?.[0];
+  if (!h1 || !text || !top) throw new Error(`${file}: heading or text not found`);
+  return `${top}<body class="mk home inner">
+${topbar(c, "delete", alt)}<main id="content">
+<section class="open sub plain">${RING}<div class="wrap"><div class="say"><h1>${h1}</h1></div></div></section>
+<section class="band"><div class="wrap read"><article class="doc">
+<!-- text -->
+${text}
+<!-- /text -->
+</article></div></section>
+</main>
+${footer(c)}</body>
+</html>
+`;
+}
+
 const pages = {
   "index.html": home(en),
   "ar/index.html": home(ar),
@@ -361,9 +390,11 @@ const pages = {
 for (const [f, c, alt] of [
   ["privacy/index.html", en],
   ["terms/index.html", en],
+]) pages[f] = legal(f, readFileSync(join(SITE, f), "utf8"), c, alt);
+for (const [f, c, alt] of [
   ["delete-account/index.html", en, "/ar/delete-account"],
   ["ar/delete-account/index.html", ar, "/delete-account"],
-]) pages[f] = legal(f, readFileSync(join(SITE, f), "utf8"), c, alt);
+]) pages[f] = deleteAccount(f, readFileSync(join(SITE, f), "utf8"), c, alt);
 
 let differ = 0;
 for (const [rel, html] of Object.entries(pages)) {

@@ -399,3 +399,74 @@ body.still { margin: 0; padding: 0; }
 .still img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
 .still .button { position: relative; box-shadow: 0 0 0 3px var(--onPrimary); }
 @media (max-width: 899px) { .guide { grid-template-columns: 1fr; } .toc { position: static; } .doc { padding: 20px 16px; } }
+
+/* The inner pages (how it works, guide, help, download, install, delete account): the home page's look, one step quieter.
+   <body class="mk home inner">. build.mjs: opening(), split(), choose(). */
+.inner h1, [lang="ar"] .inner h1 { font-size: min(clamp(2.25rem, 4.6vw, 3.75rem), 14vw); }
+.inner h2, [lang="ar"] .inner h2 { font-size: min(clamp(1.625rem, 3vw, 2.25rem), 13vw); }
+.inner .band { padding: clamp(48px, 7vw, 88px) 0; }
+.open.sub:not(.end) .wrap { min-height: 0; padding-block: 40px 0; }
+.open.sub .say { padding-block-end: 72px; }
+.open.sub.plain .wrap { grid-template-columns: minmax(0, 46em); }
+.open.sub .pair { height: 400px; }
+.open.sub .pair figure { flex-basis: 250px; }
+.open.sub .pair .b { margin-top: 56px; }
+.open.sub .ring, [dir="rtl"] .open.sub .ring { width: 620px; inset-block-start: -120px; inset-block-end: auto; inset-inline-end: max(-120px, calc(50% - 700px)); inset-inline-start: auto; }
+
+/* Words beside a real screen; the sides change from one to the next. */
+.split { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 0.85fr); gap: 32px 72px; align-items: center; }
+.split + .split { margin-top: clamp(56px, 8vw, 104px); }
+.split:nth-child(even) { grid-template-columns: minmax(0, 0.85fr) minmax(0, 1.15fr); }
+.split:nth-child(even) .pic { order: -1; }
+.split .pic { display: flex; justify-content: center; }
+.split .dev { width: 280px; max-width: 78vw; }
+
+/* Steps below each other, joined by a line. */
+.line { list-style: none; margin: 0; padding: 0; max-width: 44em; counter-reset: step; }
+.home .line li { position: relative; margin: 0; padding: 0 0 40px; padding-inline-start: 72px; counter-increment: step; }
+.line li::before { content: counter(step); position: absolute; inset-block-start: 0; inset-inline-start: 0; display: grid; place-items: center; width: 44px; height: 44px; border-radius: 50%; background: var(--primary); color: var(--onPrimary); font-weight: 700; }
+.line li::after { content: ""; position: absolute; inset-block: 52px 8px; inset-inline-start: 21px; width: 2px; background: var(--border); }
+.line li:last-child { padding-bottom: 0; } .line li:last-child::after { content: none; }
+.line li h2, .line li h3, [lang="ar"] .line li h2 { font-size: 1.375rem; line-height: 1.875rem; margin: 6px 0; letter-spacing: 0; }
+.home .band .line li p { margin: 0 0 12px; }
+.line .status { margin: 4px 0 12px; }
+
+/* Android phone or iPhone, without a script. */
+.choose { display: flex; flex-wrap: wrap; gap: 8px; }
+.choose input { position: absolute; opacity: 0; pointer-events: none; }
+.choose label { display: inline-flex; align-items: center; min-height: 52px; padding: 0 22px; border: 1px solid var(--border); border-radius: 999px; background: var(--card); font-weight: 600; cursor: pointer; }
+.choose input:checked + label { background: var(--primary); border-color: var(--primary); color: var(--onPrimary); }
+.choose input:focus-visible + label { outline: 2px solid var(--primary); outline-offset: 2px; }
+.choose .part { flex: 0 0 100%; min-width: 0; margin-top: 32px; }
+.choose input:nth-of-type(1):checked ~ .part.b, .choose input:nth-of-type(2):checked ~ .part.a { display: none; }
+
+/* Download: one large panel per app, its real screen rising from the lower edge. */
+.gets { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+.get { display: grid; grid-template-columns: minmax(0, 1fr); gap: 32px; padding: 40px 40px 0; border-radius: var(--radius-sheet); background: var(--bandBedtime); overflow: hidden; }
+.get + .get { background: var(--bandSchool); }
+.home .band .get p { color: var(--bandInk); margin: 0 0 12px; }
+.get h2 { margin: 0 0 4px; }
+.get .status { background: var(--card); margin-bottom: 20px; }
+.get .dev { width: 280px; max-width: 100%; height: 380px; box-sizing: border-box; margin-inline: auto; align-self: end; padding-bottom: 0; border-end-start-radius: 0; border-end-end-radius: 0; overflow: hidden; }
+@media (max-width: 799px) { .gets { grid-template-columns: minmax(0, 1fr); } .get { padding: 28px 24px 0; } }
+
+.home .top nav a[aria-current="page"]:not(.cta) { background: color-mix(in srgb, var(--onPrimary) 18%, transparent); }
+main a, footer a { overflow-wrap: anywhere; }
+
+/* Long text: guide and delete account. */
+.home .band article.doc p { color: inherit; margin: 0 0 12px; }
+.home .doc h2, [lang="ar"] .home .doc h2 { font-size: 1.5rem; line-height: 2.125rem; letter-spacing: 0; }
+.home .doc li p { color: inherit; }
+.read { max-width: 856px; }
+.home .band .card p.more { margin-top: 20px; }
+.toc summary { min-height: 44px; display: flex; align-items: center; padding: 0 12px; font-weight: 700; cursor: pointer; }
+.doc th, .doc td { overflow-wrap: anywhere; }
+@media (min-width: 480px) and (max-width: 899px) { .toc ol { columns: 2; } }
+@media (prefers-color-scheme: dark) { .home .top nav a[aria-current="page"]:not(.cta) { background: var(--tint); } }
+
+@media (max-width: 899px) {
+  .open.sub .say { padding-block-end: 40px; }
+  .open.sub .pair { height: 300px; } .open.sub .pair figure { flex-basis: 210px; }
+  .open.sub:not(.end) .ring, [dir="rtl"] .open.sub:not(.end) .ring { width: 460px; inset-block: -60px auto; inset-inline: auto -150px; }
+  .split, .split:nth-child(even) { grid-template-columns: minmax(0, 1fr); } .split:nth-child(even) .pic { order: 0; }
+}

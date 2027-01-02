@@ -94,8 +94,13 @@ page differs from its sources.
   moves with them). Then, in this
   order: the questions a parent carries, a day drawn to scale, the child's side, the serious moment, the controls,
   trust, setup, what works on which device, questions.
-- **Home type.** Headlines are larger than `type.scale`: `h1` 42 to 80 px at the normal text size, `h2` 30 to 48 px, by window width. The other
-  pages keep their sizes. All text sizes in the sheet are in `rem`, so they follow the reader's own setting; the home
+- **Inner pages (2027-01-02).** Same look, one step quieter: `<body class="mk home inner">`, a green `opening()` with the
+  mark, then sections. Shared parts in `build.mjs`: `opening()`, `split()` (words beside a real screen), `choose()` (Android
+  phone or iPhone, two radio buttons, no script), `stores()`; in the sheet also `ol.line` (joined steps) and `.get` (one
+  panel per app). `READY` links a new page in the top bar and footer only once it exists. The delete-account page wears
+  the same look; its words are read from the page itself and stay as reviewed.
+- **Home type.** Headlines are larger than `type.scale`: `h1` 42 to 80 px at the normal text size, `h2` 30 to 48 px, by window width. The inner
+  pages use 36 to 60 px and 26 to 36 px. All text sizes in the sheet are in `rem`, so they follow the reader's own setting; the home
   page is also checked at 320 px with the text doubled.
 - **Home pictures** are the apps' own screens with a made-up family (`site/art/`): the parent screens are the Play
   listing's pictures, OSRA Kids' home is drawn from the app's code. Replace them when the listing's pictures change.
@@ -104,7 +109,7 @@ page differs from its sources.
 - **Words.** Every product claim comes from `docs/store/play/store-listing-text.md` or the privacy policy. No
   competitor is named, and there are no invented reviews, numbers or awards. A limit is said where the advantage is
   said: which system a feature works on, and that the chat check can miss a message or be wrong. No price and no date
-  beyond "coming soon" and "Mac 2027".
+  beyond "coming soon" and, for Windows and Mac, "coming soon in Q1 2027".
 - **Downloads.** Store buttons are greyed "coming with the beta" until the listings are live, then the official store
   badges replace them. No installer is linked from GitHub Pages. The site names only apps a
   family can get, so OSRA Kids Full has no card (2026-12-24): it isn't released, and Google Play lets neither a
