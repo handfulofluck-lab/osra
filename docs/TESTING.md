@@ -1148,7 +1148,8 @@ and together, each with a time until the ordinary desktop is back; Windows' keyb
 programs that the page had started comes back later; a second Lock after an Unlock, for longer than 35 seconds; a tray that hangs during a second lock;
 on Windows 11 the page "Choose privacy settings for your device", which Windows shows at the first sign-in, and over the
 whole screen a program, Settings and an ordinary app that runs in the same program of Windows as that page (`tests/full-screen-app.ps1` makes it, only there; the rows call the three app 1, 2 and 3), and the last one also against
-  the page on its own desktop;
+  the page on its own desktop. Right after that first page is answered, also the page on its own
+  desktop, and on the tray's page one click into the PIN field and one number. When one of the three was never in front, its row is red and Lock isn't asked for;
 Windows' own page for Ctrl+Alt+Del; the tray's page with a PIN that has Escape between its numbers, and with another program that has the name of Windows' sign-in; all seven languages,
 also the answer to an SOS, with pictures in the run's artifacts for the look at the layout (the test sets the language with a
 small library that .NET runs before the page, because Windows takes only an installed one); an
