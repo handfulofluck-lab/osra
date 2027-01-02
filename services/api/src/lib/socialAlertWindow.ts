@@ -546,6 +546,8 @@ export interface DeferredSocialObservation {
   message?: MessageTime;
   /** ADR-0091: these words were told in the last ten minutes. "louder" when this read is more serious than that. */
   repeat?: "same" | "louder";
+  /** ADR-0096: see [mayBeOlder]. */
+  maybeOlder?: boolean;
 }
 
 function parseDeferredObservation(raw: unknown): DeferredSocialObservation | null {
@@ -569,6 +571,7 @@ function parseDeferredObservation(raw: unknown): DeferredSocialObservation | nul
         : {}),
       ...(parseMessageTime(parsed.message) ? { message: parseMessageTime(parsed.message) } : {}),
       ...(parsed.repeat === "same" || parsed.repeat === "louder" ? { repeat: parsed.repeat } : {}),
+      ...(parsed.maybeOlder === true ? { maybeOlder: true } : {}),
     };
   } catch {
     return null;
@@ -675,6 +678,8 @@ export interface RecordFlaggedSocialAlertInput {
   attribution?: Record<string, unknown>;
   /** When the message was written or read, for the parent. */
   message?: MessageTime;
+  /** ADR-0096: see [mayBeOlder]. */
+  maybeOlder?: boolean;
   now?: Date;
   /** Optional override for how long a concurrent replica polls `__pending__` before deferring via Redis. */
   pendingWaitMs?: number;
@@ -869,6 +874,11 @@ async function applyObservationsToAlert(
       existingMetaObj,
       unapplied.map((o) => o.sourceEventId),
     );
+    // Exactly the lines the alert still names, so a long alert loses no mark and keeps none of a line that left it.
+    const mayBeOlderIds = new Set<unknown>([
+      ...(Array.isArray(existingMetaObj.maybeOlderEventIds) ? existingMetaObj.maybeOlderEventIds : []),
+      ...unapplied.filter((o) => o.maybeOlder && o.sourceEventId).map((o) => o.sourceEventId),
+    ]);
     const parsedActivityMs = Date.parse(effectiveLatestAt);
     const nextLastActivityAt = Number.isFinite(parsedActivityMs) ? new Date(parsedActivityMs) : new Date(ctx.nowMs);
 
@@ -918,6 +928,7 @@ async function applyObservationsToAlert(
       ...(nextAppliedIds.length > 0 ? { appliedDeferredIds: nextAppliedIds } : {}),
       ...(mergedAttribution ? { providerOutcomes: mergedAttribution } : {}),
       ...(ctx.shownOnly ? { maybeRepeatEventIds: maybeRepeatEventIds(existingMetaObj, unapplied.map((o) => o.sourceEventId)) } : {}),
+      ...(mayBeOlderIds.size > 0 ? { maybeOlderEventIds: nextSourceEventIds.filter((id) => mayBeOlderIds.has(id)) } : {}),
       ...(delivery ? { ...delivery, ...addEventNotices(existingMetaObj, announced, delivery) } : {}),
     };
     if (senderIsService === null) {
@@ -1085,6 +1096,28 @@ function maybeRepeatEventIds(metadata: Record<string, unknown>, added: Array<str
     .slice(-MAX_GROUPED_SOURCE_EVENT_IDS);
 }
 
+/** A line that arrived this long before it was read counts as new. The Parent app names both times from here on, too. */
+const NEW_LINE_MS = 10 * 60_000;
+
+/**
+ * ADR-0096: the parent sees when the phone read this message, but it may have been written much earlier: a line of an open
+ * chat without a time of its own. Not when the phone knows that the line arrived just before. Only WhatsApp's chat says
+ * that ([countsItsLines]); from another app the number is ignored. `maybeOlderEventIds` in the alert names these lines.
+ */
+export function mayBeOlder(line: {
+  appName: string;
+  source?: string;
+  capturedAt?: Date | null;
+  writtenAt?: Date | null;
+  capturedAgoMs?: number | null;
+  maybeReadWithinMs?: number | null;
+}): boolean {
+  if (line.source !== "screen" || !line.capturedAt || line.writtenAt) return false;
+  if (!countsItsLines(line.appName) || typeof line.maybeReadWithinMs !== "number") return true;
+  // Both count from now, so their difference is the longest the line can have stood there when it was read.
+  return line.maybeReadWithinMs - (line.capturedAgoMs ?? 0) > NEW_LINE_MS;
+}
+
 /** ADR-0096: how long a message that is read again counts as "may be the same one". Karim's choice of 26 December 2026. */
 export const LATE_READ_MS = 48 * 60 * 60_000;
 
@@ -1125,6 +1158,8 @@ export interface LateReadInput {
   severity: SocialSeverity;
   concernTypes: string[];
   attribution?: Record<string, unknown>;
+  /** See [mayBeOlder]. */
+  maybeOlder?: boolean;
   now?: Date;
 }
 
@@ -1200,6 +1235,7 @@ export async function showLateRead(input: LateReadInput): Promise<boolean> {
       flaggedDirection: normalizeSocialDirection(input.flaggedDirection),
       ...(input.attribution && Object.keys(input.attribution).length > 0 ? { attribution: input.attribution } : {}),
       repeat: "same",
+      ...(input.maybeOlder ? { maybeOlder: true } : {}),
     }], {
       familyId: input.familyId,
       childName: input.childName,
@@ -1294,6 +1330,7 @@ export async function recordFlaggedSocialAlert(
       ...(input.message ? { message: input.message } : {}),
       ...(attribution && Object.keys(attribution).length > 0 ? { attribution } : {}),
       ...(repeat ? { repeat } : {}),
+      ...(input.maybeOlder ? { maybeOlder: true } : {}),
     };
     const contentKind = socialAlertContentKind({
       appName,
@@ -1372,6 +1409,7 @@ export async function recordFlaggedSocialAlert(
               flaggedDirection,
               latestAt: nowIso,
               ...(input.message ? { newestMessage: input.message } : {}),
+              ...(input.maybeOlder && sourceEventId ? { maybeOlderEventIds: [sourceEventId] } : {}),
               // The alert link stays on its original event while feedback follows the latest event;
               // #1349 also keeps the authoritative list of grouped event IDs for compact detail display.
               ...(sourceEventId

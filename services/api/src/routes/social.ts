@@ -2,7 +2,7 @@ import type { FastifyInstance, FastifyRequest } from "fastify";
 import type { Prisma } from "@prisma/client";
 import { z } from "zod";
 import { prisma } from "../db.js";
-import { countsItsLines, isRealName, messageTimeOf, normalizeSocialDirection, recordFlaggedSocialAlert, showLateRead, socialContactKey } from "../lib/socialAlertWindow.js";
+import { countsItsLines, isRealName, mayBeOlder, messageTimeOf, normalizeSocialDirection, recordFlaggedSocialAlert, showLateRead, socialContactKey } from "../lib/socialAlertWindow.js";
 import { findActiveMute, mayMute, saveFeedbackVote, templateHash, withdrawFeedbackVote } from "../lib/senderMute.js";
 import {
   decryptSocialContext,
@@ -641,6 +641,9 @@ async function scanItem(input: unknown, device: ScanDevice, holder: ClaimHolder,
   const readBefore = countsItsLines(appName)
     ? (typeof maybeReadWithinMs === "number" ? { maybeReadWithinMs } : undefined)
     : (device ? { usesNoticeOf: { deviceId: device.id, writtenAt: event?.writtenAt ?? null } } : undefined);
+  const maybeOlder = mayBeOlder({
+    appName, source, capturedAt: event?.capturedAt, writtenAt: event?.writtenAt, capturedAgoMs, maybeReadWithinMs,
+  });
   if (readBefore && source === "screen" && event?.id) {
     let shownOnly = false;
     try {
@@ -659,6 +662,7 @@ async function scanItem(input: unknown, device: ScanDevice, holder: ClaimHolder,
         severity: verdict.severity,
         concernTypes: verdict.concernTypes,
         attribution: attribution && Object.keys(attribution).length > 0 ? attribution : undefined,
+        maybeOlder,
       });
     } catch (err) {
       // In doubt it notifies.
@@ -687,6 +691,7 @@ async function scanItem(input: unknown, device: ScanDevice, holder: ClaimHolder,
     severity: verdict.severity,
     concernTypes: verdict.concernTypes,
     message: messageTimeOf(event),
+    maybeOlder,
     attribution: attribution && Object.keys(attribution).length > 0 ? attribution : undefined,
   });
   const alertId = alertOutcome.alertId;
