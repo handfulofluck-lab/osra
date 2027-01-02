@@ -70,4 +70,123 @@ void main() {
     }
     expect(await shown(tester, alert(crossedAt: today), text: ''), '');
   });
+
+  // #2687 follow-up: delayed help-service and new-app alerts reuse the same localized event-time sentences.
+  // Mutants:
+  // - Drop `helpline_visit` or `install_request` from `_lateEventTime` -> fails localized sentence assertions.
+  // - Read `crossedAt` instead of `happenedAt` for those categories -> fails `happenedAt` assertions.
+  // - Allow spoofed `happenedAt` on `sos` or `tamper` -> fails category isolation assertion.
+  Alert delayedAlert({
+    required String category,
+    required String key,
+    Object? happenedAt,
+    String server = 'server text',
+  }) =>
+      Alert.fromJson({
+        'id': 'a-late',
+        'childId': 'c1',
+        'severity': category == 'helpline_visit' ? 'warning' : 'info',
+        'category': category,
+        'title': 't',
+        'body': server,
+        'createdAt': now.toUtc().toIso8601String(),
+        'metadata': {
+          'bodyKey': key,
+          if (happenedAt != null) 'happenedAt': happenedAt,
+        },
+      });
+
+  testWidgets('delayed helpline_visit and install_request show event time today and on earlier days', (tester) async {
+    final yesterday = iso(DateTime(2026, 12, 27, 21, 15));
+    for (final (cat, key) in const [
+      ('helpline_visit', 'alertBodyHelplineVisit'),
+      ('helpline_visit', 'alertBodyHelplineVisitNoName'),
+      ('install_request', 'alertBodyAppInstalled'),
+      ('install_request', 'alertBodyInstallNoName'),
+    ]) {
+      expect(
+        await shown(tester, delayedAlert(category: cat, key: key, happenedAt: today)),
+        '$body This was at ${firstStrongIsolate('14:05')}.',
+        reason: '$cat/$key today',
+      );
+      expect(
+        await shown(tester, delayedAlert(category: cat, key: key, happenedAt: yesterday)),
+        '$body This was on 27 Dec at ${firstStrongIsolate('21:15')}.',
+        reason: '$cat/$key yesterday',
+      );
+      // Without happenedAt (on time or restarted while offline): body stays unchanged.
+      expect(
+        await shown(tester, delayedAlert(category: cat, key: key)),
+        body,
+        reason: '$cat/$key on time',
+      );
+    }
+    // Spoofed happenedAt on another category is ignored.
+    expect(
+      await shown(tester, delayedAlert(category: 'sos', key: 'alertBodySos', happenedAt: today)),
+      body,
+    );
+    expect(
+      await shown(tester, delayedAlert(category: 'tamper', key: 'alertBodyTamper', happenedAt: today)),
+      body,
+    );
+  });
+
+  testWidgets('delayed helpline_visit and install_request render localized event time in all 7 locales', (tester) async {
+    final earlier = iso(DateTime(2026, 12, 20, 14, 5));
+    for (final locale in AppLocalizations.supportedLocales) {
+      final code = locale.languageCode;
+      for (final (cat, key) in const [
+        ('helpline_visit', 'alertBodyHelplineVisitNoName'),
+        ('install_request', 'alertBodyAppInstalled'),
+      ]) {
+        final text = await shown(
+          tester,
+          delayedAlert(category: cat, key: key, happenedAt: earlier),
+          locale: code,
+        );
+        expect(text, matches(RegExp('14[:.]05')), reason: '$code/$cat');
+        expect(text, isNot(matches(RegExp('[٠-٩۰-۹]'))), reason: '$code/$cat');
+        if (code != 'en') expect(text, isNot(contains('This was')), reason: '$code/$cat');
+      }
+    }
+  });
+
+  testWidgets('lateEventSentence returns standalone sentence for Child Alerts tile and null when on time', (tester) async {
+    String? sentence;
+    Future<String?> run(Alert a) async {
+      await tester.pumpWidget(MaterialApp(
+        key: UniqueKey(),
+        locale: const Locale('en'),
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
+        home: Builder(builder: (context) => MediaQuery(
+              data: MediaQuery.of(context).copyWith(alwaysUse24HourFormat: true),
+              child: Builder(builder: (context) {
+                sentence = lateEventSentence(context, a, now: now);
+                return const SizedBox();
+              }),
+            )),
+      ));
+      await tester.pumpAndSettle();
+      return sentence;
+    }
+
+    expect(
+      await run(delayedAlert(category: 'helpline_visit', key: 'alertBodyHelplineVisit', happenedAt: today)),
+      'This was at ${firstStrongIsolate('14:05')}.',
+    );
+    expect(
+      await run(delayedAlert(category: 'install_request', key: 'alertBodyAppInstalled', happenedAt: iso(DateTime(2026, 12, 27, 9, 30)))),
+      'This was on 27 Dec at ${firstStrongIsolate('09:30')}.',
+    );
+    expect(
+      await run(delayedAlert(category: 'install_request', key: 'alertBodyAppInstalled')),
+      isNull,
+    );
+    expect(
+      await run(delayedAlert(category: 'tamper', key: 'alertBodyTamper', happenedAt: today)),
+      isNull,
+    );
+  });
 }
