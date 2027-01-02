@@ -7541,6 +7541,10 @@ class AppLocalizationsFr extends AppLocalizations {
       'En attente d’une vérification supplémentaire. Désactivé d’ici là.';
 
   @override
+  String get aiLearningWaiting =>
+      'Enregistré — en attente de démarrage. Rien n’est encore collecté. Vous pouvez désactiver cette option à tout moment.';
+
+  @override
   String get aiLearningTurnOff => 'Désactiver l’apprentissage des modèles d’IA';
 
   @override
@@ -7552,6 +7556,10 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get aiLearningSaved => 'Votre choix est enregistré.';
+
+  @override
+  String get aiLearningSavedWaiting =>
+      'Votre choix est enregistré. Rien n’est encore collecté.';
 
   @override
   String get aiLearningUnavailable =>

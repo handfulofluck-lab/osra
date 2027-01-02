@@ -2,10 +2,12 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 
 import '../../l10n/l10n.dart';
 import '../../providers/auth_provider.dart';
 import '../../theme/app_tokens.dart';
+import '../settings/ai_learning_screen.dart';
 import 'sign_out.dart';
 
 /// #1305 item 12 (ADR-0051): a new parent confirms their email before OSRA shows the family or pairs a phone.
@@ -78,6 +80,8 @@ class _VerifyEmailScreenState extends ConsumerState<VerifyEmailScreen> {
     final l10n = context.l10n;
     final theme = Theme.of(context);
     final parent = ref.watch(authProvider).parent;
+    final canTurnOffAiLearning =
+        ref.watch(aiLearningProvider(aiLearningLocale(context))).valueOrNull?.canTurnOff ?? false;
     final email = parent?.email ?? '';
     // FSI…PDI keeps the address and its full stop in order inside an Arabic sentence.
     final address = '\u2066$email\u2069';
@@ -176,6 +180,14 @@ class _VerifyEmailScreenState extends ConsumerState<VerifyEmailScreen> {
                     },
                   ),
                 ),
+              ),
+            ],
+            if (canTurnOffAiLearning) ...[
+              const SizedBox(height: AppSpace.md),
+              TextButton(
+                key: const ValueKey('verifyEmailAiLearningTurnOff'),
+                onPressed: () => context.push(aiLearningRoute),
+                child: Text(l10n.aiLearningTurnOff, textAlign: TextAlign.center),
               ),
             ],
             const SizedBox(height: AppSpace.xl),

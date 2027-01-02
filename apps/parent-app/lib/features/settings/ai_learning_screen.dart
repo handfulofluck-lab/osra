@@ -5,7 +5,7 @@ import 'package:go_router/go_router.dart';
 
 import '../../api/permission_errors.dart' show friendlyErrorText, saveErrorText;
 import '../../l10n/l10n.dart';
-import '../../providers/auth_provider.dart' show apiClientProvider;
+import '../../providers/auth_provider.dart' show apiClientProvider, authProvider;
 import '../../theme/app_tokens.dart';
 
 const aiLearningRoute = '/settings/privacy/ai-learning';
@@ -67,11 +67,26 @@ class AiLearningCopy {
 
 /// `GET /v1/me/consents/approval2`. [state] is null until the parent has made a choice.
 class AiLearning {
-  const AiLearning({required this.offered, required this.state, required this.copy, this.earlierYes});
+  const AiLearning({
+    required this.offered,
+    required this.state,
+    required this.copy,
+    this.collecting = false,
+    this.revision,
+    this.earlierYes,
+  });
 
   final bool offered;
+
+  /// Whether the server has opened message collection for AI learning. Defaults fail-safe `false` so a saved
+  /// yes is shown as waiting rather than active collection until the server explicitly reports `true`.
+  final bool collecting;
   final String? state;
   final AiLearningCopy copy;
+
+  /// The server's revision token for this parent's newest choice. Sent back on `consent` so a late yes cannot
+  /// overwrite a newer choice (server answers `409 approval2_changed`).
+  final String? revision;
 
   /// The text version of a yes to the retired short box, or null. It is no yes to [copy]: it can only be turned off.
   final String? earlierYes;
@@ -92,10 +107,13 @@ class AiLearning {
     final state = current is Map ? current['effectiveState'] : null;
     final earlier = json['earlierYes'];
     final earlierVersion = earlier is Map ? earlier['textVersion'] : null;
+    final revision = json['revision'];
     return AiLearning(
       offered: json['offered'] == true,
+      collecting: json['collecting'] == true,
       state: state is String ? state : null,
       copy: AiLearningCopy.fromJson(Map<String, dynamic>.from(json['copy'] as Map)),
+      revision: revision is String && revision.isNotEmpty ? revision : null,
       earlierYes: earlierVersion is String ? earlierVersion : null,
     );
   }
@@ -156,14 +174,15 @@ class _AiLearningScreenState extends ConsumerState<AiLearningScreen> {
     final locale = aiLearningLocale(context);
     final api = ref.read(apiClientProvider).raw;
     try {
-      if (action == 'withdraw' && data.earlierYes != null) {
-        await api.put('/v1/me/consents/ai_improvement',
-            data: {'granted': false, 'textVersion': data.earlierYes, 'locale': locale});
-      }
-      if (action != 'withdraw' || data.active) {
+      if (action == 'withdraw') {
+        // One atomic route ends Approval 2 (account + children) and any retired-box yes together, and works
+        // even on an older app (426) or before the email address is confirmed (ADR-0100 rule 9).
+        await api.post('/v1/me/consents/approval2/withdraw', data: {'locale': locale});
+      } else {
         await api.post('/v1/me/consents/approval2', data: {
           'action': action,
           'noticeVersion': data.copy.noticeVersion,
+          if (action == 'consent' && data.revision != null) 'revision': data.revision,
           'locale': data.copy.locale,
           'checkboxChecked': action == 'consent',
           'surface': widget.fromSetup ? 'post_approval1' : 'settings_privacy_ai_learning',
@@ -171,7 +190,9 @@ class _AiLearningScreenState extends ConsumerState<AiLearningScreen> {
       }
       ref.invalidate(provider);
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(l10n.aiLearningSaved)));
+      final savedMessage =
+          action == 'consent' && !data.collecting ? l10n.aiLearningSavedWaiting : l10n.aiLearningSaved;
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(savedMessage)));
       if (context.canPop()) {
         context.pop();
       } else {
@@ -181,12 +202,14 @@ class _AiLearningScreenState extends ConsumerState<AiLearningScreen> {
       if (!mounted) return;
       final body = error is DioException ? error.response?.data : null;
       final code = body is Map ? body['error'] : null;
-      if (code == 'approval2_notice_outdated' || code == 'approval2_not_offered') {
-        // The words or the offer changed while the screen was open. Read them again; a new text needs a new tick.
+      if (code == 'approval2_notice_outdated' ||
+          code == 'approval2_not_offered' ||
+          code == 'approval2_changed') {
+        // The words, the offer, or the saved choice changed while the screen was open. Read them again; a new
+        // state needs a fresh tick.
         ref.invalidate(provider);
         _ticked = false;
       } else if (action == 'withdraw') {
-        // Two choices can end here, one after the other. The first may be saved already, so ask what is left.
         ref.invalidate(provider);
       }
       setState(() {
@@ -200,6 +223,7 @@ class _AiLearningScreenState extends ConsumerState<AiLearningScreen> {
   Widget build(BuildContext context) {
     final l10n = context.l10n;
     final provider = aiLearningProvider(aiLearningLocale(context));
+    final needsVerification = ref.watch(authProvider.select((a) => a.parent?.needsEmailVerification ?? false));
     return Scaffold(
       appBar: AppBar(
         // Whole at every text size: a long title gets smaller instead of losing its end.
@@ -222,7 +246,8 @@ class _AiLearningScreenState extends ConsumerState<AiLearningScreen> {
                   OutlinedButton(onPressed: () => ref.invalidate(provider), child: Text(l10n.privacyRetry)),
                 ],
               ),
-              data: (data) => data.visible
+              // An unconfirmed email address may reach this page only to take an active yes back, never to give a new one.
+              data: (data) => data.visible && (!needsVerification || data.canTurnOff)
                   ? _body(context, data)
                   : ListView(
                       padding: const EdgeInsets.all(AppSpace.lg),
@@ -341,8 +366,9 @@ class _AiLearningScreenState extends ConsumerState<AiLearningScreen> {
 }
 
 String aiLearningStateText(AppLocalizations l10n, AiLearning data) => switch (data.state) {
-      _ when data.earlierYes != null => l10n.aiLearningOn,
-      'consented' => l10n.aiLearningOn,
       'pending_verification' => l10n.aiLearningPending,
+      'consented' when !data.collecting => l10n.aiLearningWaiting,
+      'consented' => l10n.aiLearningOn,
+      _ when data.earlierYes != null => l10n.aiLearningOn,
       _ => l10n.aiLearningOff,
     };

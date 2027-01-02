@@ -7470,6 +7470,10 @@ class AppLocalizationsMs extends AppLocalizations {
       'Menunggu semakan lanjut. Dimatikan sehingga itu.';
 
   @override
+  String get aiLearningWaiting =>
+      'Disimpan — menunggu untuk bermula. Belum ada apa-apa yang dikumpulkan. Anda boleh mematikannya pada bila-bila masa.';
+
+  @override
   String get aiLearningTurnOff => 'Matikan pembelajaran model AI';
 
   @override
@@ -7481,6 +7485,10 @@ class AppLocalizationsMs extends AppLocalizations {
 
   @override
   String get aiLearningSaved => 'Pilihan anda telah disimpan.';
+
+  @override
+  String get aiLearningSavedWaiting =>
+      'Pilihan anda telah disimpan. Belum ada apa-apa yang dikumpulkan.';
 
   @override
   String get aiLearningUnavailable => 'Ini tidak tersedia untuk akaun anda.';

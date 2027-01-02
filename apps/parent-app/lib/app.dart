@@ -267,8 +267,10 @@ final routerProvider = Provider<GoRouter>((ref) {
     // #1305 item 12 (ADR-0051): until the server says the address is confirmed, a new account sees only the
     // confirm step. The server holds back child data and pairing anyway; this keeps the app from showing an
     // empty family. An older server sends neither flag, so this never fires against it.
+    // #1373 (ADR-0100 rule 9): an active AI model learning yes stays withdrawable before email confirmation
+    // (AiLearningScreen itself withholds any new yes while unconfirmed).
     if (auth.isAuthenticated && (auth.parent?.needsEmailVerification ?? false)) {
-      return location == '/verify-email' ? null : '/verify-email';
+      return location == '/verify-email' || location == aiLearningRoute ? null : '/verify-email';
     }
 
     if (onboarding.complete) {

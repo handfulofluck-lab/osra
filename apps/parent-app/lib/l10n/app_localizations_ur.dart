@@ -7466,6 +7466,10 @@ class AppLocalizationsUr extends AppLocalizations {
   String get aiLearningPending => 'مزید جانچ کا انتظار ہے۔ تب تک آف ہے۔';
 
   @override
+  String get aiLearningWaiting =>
+      'محفوظ ہو گیا — شروع ہونے کا انتظار ہے۔ ابھی تک کچھ بھی اکٹھا نہیں کیا جا رہا۔ آپ اسے کسی بھی وقت بند کر سکتے ہیں۔';
+
+  @override
   String get aiLearningTurnOff => 'AI ماڈل کی تربیت آف کریں';
 
   @override
@@ -7477,6 +7481,10 @@ class AppLocalizationsUr extends AppLocalizations {
 
   @override
   String get aiLearningSaved => 'آپ کا انتخاب محفوظ ہو گیا۔';
+
+  @override
+  String get aiLearningSavedWaiting =>
+      'آپ کا انتخاب محفوظ ہو گیا۔ ابھی تک کچھ بھی اکٹھا نہیں کیا جا رہا۔';
 
   @override
   String get aiLearningUnavailable => 'یہ آپ کے اکاؤنٹ کے لیے دستیاب نہیں ہے۔';

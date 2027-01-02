@@ -11732,6 +11732,12 @@ abstract class AppLocalizations {
   /// **'Waiting for a further check. Off until then.'**
   String get aiLearningPending;
 
+  /// State under the row and on the AI Model Learning screen: the parent consented, but collection has not started yet.
+  ///
+  /// In en, this message translates to:
+  /// **'Saved — waiting to start. Nothing is collected yet. You can turn this off at any time.'**
+  String get aiLearningWaiting;
+
   /// No description provided for @aiLearningTurnOff.
   ///
   /// In en, this message translates to:
@@ -11755,6 +11761,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Your choice is saved.'**
   String get aiLearningSaved;
+
+  /// Short confirmation after consenting while collection has not started yet.
+  ///
+  /// In en, this message translates to:
+  /// **'Your choice is saved. Nothing is collected yet.'**
+  String get aiLearningSavedWaiting;
 
   /// The screen was opened, but the server does not offer it.
   ///

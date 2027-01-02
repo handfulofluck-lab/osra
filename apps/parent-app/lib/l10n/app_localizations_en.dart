@@ -7407,6 +7407,10 @@ class AppLocalizationsEn extends AppLocalizations {
       'Waiting for a further check. Off until then.';
 
   @override
+  String get aiLearningWaiting =>
+      'Saved — waiting to start. Nothing is collected yet. You can turn this off at any time.';
+
+  @override
   String get aiLearningTurnOff => 'Turn off AI model learning';
 
   @override
@@ -7418,6 +7422,10 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get aiLearningSaved => 'Your choice is saved.';
+
+  @override
+  String get aiLearningSavedWaiting =>
+      'Your choice is saved. Nothing is collected yet.';
 
   @override
   String get aiLearningUnavailable => 'This isn\'t available for your account.';

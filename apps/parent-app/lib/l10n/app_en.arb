@@ -5259,6 +5259,10 @@
   "@aiLearningPending": {
     "description": "State under the row: the parent consented, but a further check is open, so nothing is on."
   },
+  "aiLearningWaiting": "Saved — waiting to start. Nothing is collected yet. You can turn this off at any time.",
+  "@aiLearningWaiting": {
+    "description": "State under the row and on the AI Model Learning screen: the parent consented, but collection has not started yet."
+  },
   "aiLearningTurnOff": "Turn off AI model learning",
   "aiLearningEnglishOnly": "This text is available in English only for now.",
   "aiLearningTickFirst": "To consent, tick the box first.",
@@ -5268,6 +5272,10 @@
   "aiLearningSaved": "Your choice is saved.",
   "@aiLearningSaved": {
     "description": "Short confirmation after either choice."
+  },
+  "aiLearningSavedWaiting": "Your choice is saved. Nothing is collected yet.",
+  "@aiLearningSavedWaiting": {
+    "description": "Short confirmation after consenting while collection has not started yet."
   },
   "aiLearningUnavailable": "This isn't available for your account.",
   "@aiLearningUnavailable": {

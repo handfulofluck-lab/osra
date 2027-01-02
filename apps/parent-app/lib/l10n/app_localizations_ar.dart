@@ -7746,6 +7746,10 @@ class AppLocalizationsAr extends AppLocalizations {
       'بانتظار تحقّق إضافي. غير مفعّل حتى ذلك الحين.';
 
   @override
+  String get aiLearningWaiting =>
+      'تم الحفظ، بانتظار البدء. لا يُجمع أي شيء حتى الآن. يمكنك إيقاف ذلك في أي وقت.';
+
+  @override
   String get aiLearningTurnOff => 'إيقاف تعلّم نماذج الذكاء الاصطناعي';
 
   @override
@@ -7756,6 +7760,10 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get aiLearningSaved => 'تم حفظ اختيارك.';
+
+  @override
+  String get aiLearningSavedWaiting =>
+      'تم حفظ اختيارك. لا يُجمع أي شيء حتى الآن.';
 
   @override
   String get aiLearningUnavailable => 'هذا الخيار غير متاح لحسابك.';

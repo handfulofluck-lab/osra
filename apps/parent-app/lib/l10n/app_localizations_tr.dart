@@ -7449,6 +7449,10 @@ class AppLocalizationsTr extends AppLocalizations {
       'Ek bir kontrol bekleniyor. O zamana kadar kapalı.';
 
   @override
+  String get aiLearningWaiting =>
+      'Kaydedildi — başlamayı bekliyor. Henüz hiçbir şey toplanmıyor. İstediğiniz zaman kapatabilirsiniz.';
+
+  @override
   String get aiLearningTurnOff => 'Yapay zekâ model öğrenimini kapat';
 
   @override
@@ -7460,6 +7464,10 @@ class AppLocalizationsTr extends AppLocalizations {
 
   @override
   String get aiLearningSaved => 'Seçiminiz kaydedildi.';
+
+  @override
+  String get aiLearningSavedWaiting =>
+      'Seçiminiz kaydedildi. Henüz hiçbir şey toplanmıyor.';
 
   @override
   String get aiLearningUnavailable =>
