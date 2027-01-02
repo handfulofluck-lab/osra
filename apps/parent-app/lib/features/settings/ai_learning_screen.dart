@@ -365,10 +365,12 @@ class _AiLearningScreenState extends ConsumerState<AiLearningScreen> {
   }
 }
 
-String aiLearningStateText(AppLocalizations l10n, AiLearning data) => switch (data.state) {
-      'pending_verification' => l10n.aiLearningPending,
-      'consented' when !data.collecting => l10n.aiLearningWaiting,
-      'consented' => l10n.aiLearningOn,
-      _ when data.earlierYes != null => l10n.aiLearningOn,
-      _ => l10n.aiLearningOff,
-    };
+String aiLearningStateText(AppLocalizations l10n, AiLearning data) {
+  if (data.earlierYes != null) return l10n.aiLearningOn;
+  return switch (data.state) {
+    'pending_verification' => l10n.aiLearningPending,
+    'consented' when !data.collecting => l10n.aiLearningWaiting,
+    'consented' => l10n.aiLearningOn,
+    _ => l10n.aiLearningOff,
+  };
+}

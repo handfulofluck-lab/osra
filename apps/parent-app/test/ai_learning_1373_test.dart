@@ -549,5 +549,35 @@ void main() {
       expect(consent, findsNothing);
       expect(box, findsNothing);
     });
+
+    // Mutant: evaluate pending_verification before earlierYes, hiding an active retired-box yes behind "Off until then."
+    testWidgets('pending_verification alongside an earlier yes still reports On and allows turning off',
+        (tester) async {
+      await pump(
+        tester,
+        get: (_) => aiLearningAnswer(offered: false, state: 'pending_verification', earlier: 'signup-v1'),
+        start: '/settings/privacy',
+      );
+      final l10n = AppLocalizations.of(tester.element(find.byType(PrivacyScreen)));
+      expect(find.text(l10n.aiLearningOn), findsOneWidget);
+      expect(find.text(l10n.aiLearningPending), findsNothing);
+      await tester.tap(row);
+      await tester.pumpAndSettle();
+      expect(find.text(l10n.aiLearningOn), findsOneWidget);
+      expect(turnOff, findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox());
+      await openUnverifiedApp(
+        tester,
+        getApproval2: (_) => aiLearningAnswer(offered: false, state: 'pending_verification', earlier: 'signup-v1'),
+      );
+      final verifyTurnOff = find.byKey(const ValueKey('verifyEmailAiLearningTurnOff'));
+      expect(verifyTurnOff, findsOneWidget);
+      await tester.tap(verifyTurnOff);
+      await tester.pumpAndSettle();
+      expect(find.text(l10n.aiLearningOn), findsOneWidget);
+      expect(find.text(l10n.aiLearningPending), findsNothing);
+      expect(turnOff, findsOneWidget);
+    });
   });
 }
