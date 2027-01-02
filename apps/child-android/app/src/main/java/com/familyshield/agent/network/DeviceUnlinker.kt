@@ -142,6 +142,7 @@ class DeviceUnlinker @Inject constructor(
 
     /** Replaceable in tests, which have no app resources. */
     internal var showNotice: (Context) -> Unit = { UnlinkedNotice.show(it) }
+    internal var afterClearLock: () -> Unit = {}
 
     private val running = Mutex()
 
@@ -153,19 +154,26 @@ class DeviceUnlinker @Inject constructor(
         if (unlinked && settings.deviceId().isNullOrBlank()) return@withLock
         var pendingMarked = false
         unlinked = false
+        val clearLock = {
+            LockState.clear(context)
+            com.familyshield.agent.enforcement.BedtimeLockOverrideStore.clear(context)
+            com.familyshield.agent.commands.CommandDispatcher.cancelPausedInternetNotification(context)
+            // S2 (osra-security#39): the period, not just the visible lock, or a re-paired phone
+            // uploads the previous child's open period as the new child's first lock.
+            com.familyshield.agent.enforcement.LockPeriodTracker.clear(context)
+            afterClearLock()
+        }
         val done = runUnlinkSteps(
             steps = buildUnlinkSteps(
                 stopVpn = { FilterVpnService.stop(context) },
-                clearLock = {
-                    LockState.clear(context)
-                    com.familyshield.agent.enforcement.BedtimeLockOverrideStore.clear(context)
-                    com.familyshield.agent.commands.CommandDispatcher.cancelPausedInternetNotification(context)
-                    // S2 (osra-security#39): the period, not just the visible lock, or a re-paired phone
-                    // uploads the previous child's open period as the new child's first lock.
-                    com.familyshield.agent.enforcement.LockPeriodTracker.clear(context)
-                },
+                clearLock = clearLock,
                 stopLocation = { LocationService.stop(context) },
-                clearPairing = { settings.clearPairing() },
+                clearPairing = {
+                    settings.clearPairing()
+                    com.familyshield.agent.commands.CommandCompletionStore.withCommandLock {
+                        if (settings.deviceIdSync().isNullOrBlank()) clearLock()
+                    }
+                },
                 forgetRules = { rules.forgetRules() },
                 removeAdmin = { admin.removeAdmin() },
                 notify = {
