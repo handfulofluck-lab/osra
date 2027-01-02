@@ -433,7 +433,7 @@ ${plate(c, `${stage.key}-m`, g.alts[stage.key])}
     }).join("\n");
   };
   const items = (x) => x.map((y) => `<li><h3>${esc(y[0])}</h3><p>${esc(y[1])}</p></li>`).join("\n");
-  const body = `${open2(c, { h1: g.h1, lede: g.lede, scene: "route", more: `\n<ul class="jump">${g.jump.map(([id, t]) => `<li><a href="#${id}">${esc(t)}</a></li>`).join("")}</ul>` })}
+  const body = `${open2(c, { h1: g.h1, lede: g.lede, scene: "setup", more: `\n<ul class="jump">${g.jump.map(([id, t]) => `<li><a href="#${id}">${esc(t)}</a></li>`).join("")}</ul>` })}
 <div id="setup">${pick(c, setup("android"), setup("iphone"))}</div>
 
 <section class="band" id="daily"><div class="wrap">

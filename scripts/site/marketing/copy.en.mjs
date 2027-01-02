@@ -158,7 +158,7 @@ export default {
     h2: "What works on which phone",
     lede: "Each system allows different things. We would rather tell you now.",
     items: [
-      { icon: "android", title: "Android", status: "Coming soon", cls: "", lines: ["Everything on this page", "Android 8.0 or later", "Parent app and OSRA Kids"] },
+      { icon: "android", title: "Android", status: "Coming soon", cls: "", lines: ["Everything on this page", "Android 8.0 or later", "Parent app and OSRA Kids", "Full edition of OSRA Kids: coming soon in Q1 2027"] },
       { icon: "phone", title: "iPhone and iPad", status: "Coming soon", cls: "", lines: ["App blocking and bedtime, through Apple's Screen Time", "Location, requests and SOS", "Extra time from your phone: not yet", "Single sites can be blocked", "No chat checks on a child's iPhone", "Parent app and OSRA Kids"] },
       { icon: "windows", title: "Windows", status: "Coming soon in Q1 2027", cls: "later", lines: ["OSRA Kids for your child's PC", "What it can do differs from a phone"] },
       { icon: "laptop", title: "Mac", status: "Coming soon in Q1 2027", cls: "later", lines: ["OSRA Kids for your child's Mac"] },
@@ -181,7 +181,7 @@ export default {
     h2: "Questions parents ask",
     items: [
       { q: "Will my child know OSRA is there?", a: "Yes. The OSRA Kids icon stays on their phone, and the app shows them what is shared with you. We recommend telling them what it does and why. OSRA is for parents and legal guardians supervising their own children, and must not be installed on anyone else's phone." },
-      { q: "Does OSRA read my child's messages?", a: "On Android, it checks the text on screen in supported chat, social, video and game apps for warning signs. You can switch off any of these apps. When something raises a concern, you see an alert and a short excerpt, kept encrypted. OSRA Kids from Google Play does not read SMS, call logs or the content of notifications." },
+      { q: "Does OSRA read my child's messages?", a: "On Android, it checks the text on screen in supported chat, social, video and game apps for warning signs. You can switch off any of these apps. When something raises a concern, you see an alert and a short excerpt, kept encrypted. OSRA Kids from Google Play does not read SMS or call logs." },
       { q: "Will it block things my child needs?", a: "You choose. Keep school apps always open, allow a site the filter blocks, or give extra time for one evening. Your child can ask you from their own phone." },
       { q: "When can I get OSRA, and what does it cost?", a: "A closed beta is coming soon on Android and iPhone. Email us to join it. At launch there are two plans, after 14 days free. Family costs US$0.99 a month for the first 3 months, then US$1.49. Family Plus costs US$1.69 a month for the first 3 months, then US$2.49. These launch prices are for families that subscribe by 30 April 2027. You buy inside the app, through Google Play or the App Store." },
       { q: "Can two parents use it?", a: "Yes. The family owner invites the other parent, or a guardian and chooses their permissions. Each has their own login." },
