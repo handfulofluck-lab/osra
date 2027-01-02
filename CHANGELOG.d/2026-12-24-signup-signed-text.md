@@ -1,0 +1,1 @@
+- **API: the two-approval sign-up names the signed texts (#1371, #1382).** The version is `FINAL-2026-12-24`, and each acceptance records the SHA-256 of the published Terms, Privacy Policy and Schedule 1 page instead of a placeholder. The data-flow link now opens Schedule 1. No wording changed. The switch stays off in production.

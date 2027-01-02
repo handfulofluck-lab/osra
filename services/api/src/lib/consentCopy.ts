@@ -13,9 +13,9 @@ import { createHash } from "node:crypto";
  * `textHash` names the exact wording of its own box, and bumping the version would send every existing parent
  * back to the re-accept screen for a box whose words did not change.
  *
- * **Approval 1 (FINAL-2026-11-29, #1371):** behind `CONSENT_APPROVAL1_ENABLED=true` (default off until
- * Bureau-approved Approval 1 Arabic and published document URLs/hashes are ready), `GET /v1/consent-copy`
- * and `GET /v1/me/consents` serve `textVersion: "FINAL-2026-11-29"` and the top-level `approval1` block
+ * **Approval 1 (#1371, signed version 3 of 24 Dec 2026):** behind `CONSENT_APPROVAL1_ENABLED=true` (default off;
+ * turning it on in production is a release step of its own), `GET /v1/consent-copy`
+ * and `GET /v1/me/consents` serve `textVersion: "FINAL-2026-12-24"` and the top-level `approval1` block
  * matching Schedule 3.3 verbatim. While the switch is off, the `approval1` key is omitted completely and
  * `signup-v1` stays active untouched.
  *
@@ -25,23 +25,22 @@ import { createHash } from "node:crypto";
  */
 export const CONSENT_TEXT_VERSION = "signup-v1";
 
-/** Final legal pack version (#1371 / #1330 `RELEASE-MANIFEST.json`). */
-export const APPROVAL1_TEXT_VERSION = "FINAL-2026-11-29";
+/**
+ * The signed legal pack, version 3, in force since 24 December 2026 (#1382). A new version sends every parent back to
+ * the acceptance screen, so it changes only when the meaning of the texts does.
+ */
+export const APPROVAL1_TEXT_VERSION = "FINAL-2026-12-24";
 
 /**
- * Verified SHA-256 of `docs/legal/final/OSRA-FINAL-PRODUCTION-IMPLEMENTATION-PACK.md`
- * (`RELEASE-MANIFEST.json`, PR #1330).
+ * SHA-256 of each page a parent accepts, as published on osratech.com from `site/`. The ledger stores them, so they
+ * must be the pages that are online: a test compares them with `site/`. A change without a new meaning, such as a
+ * new phone number, changes the hash here but not the version.
  */
-export const FINAL_PACK_SHA256 = "3e73a685c332b5ebddea9fcd5417effaa55793aec70a0a125e08abc8027ac762";
-
-/**
- * Explicitly marked synthetic fixture proof value while individual published per-document pins from
- * #1330 remain unapproved (Claude 7319886788, Codex 7319601428, Ahmed 7319834358). The `fixture-`
- * prefix guarantees no staging record can be misread as a real per-document hash, and
- * `scripts/check-production-taskdef.mjs` forbids `CONSENT_APPROVAL1_ENABLED` in production until
- * real per-document pins replace this constant.
- */
-export const APPROVAL1_FIXTURE_DOC_SHA256 = `fixture-${FINAL_PACK_SHA256}`;
+export const APPROVAL1_DOC_SHA256 = {
+  terms: "d507b62cf7ac3da53a1df1a5a47e64cdac27c069417936950a1086c3d24f8b36",
+  privacy: "55f8c623750dc011f40975d0c2faeaf618dd3be1b9d1eb517ed928ac4a56cbc1",
+  coreDataFlow: "f134764f653e22d8e419906293d4ec00af1506bbbd73104946ca95d718107856",
+} as const;
 
 type CopyLocale = "en" | "ar";
 
@@ -80,7 +79,7 @@ const AI_IMPROVEMENT_COPY: Partial<Record<CopyLocale, string>> = {
 };
 
 /**
- * Schedule 3.3 ("Screen A — mandatory Approval 1 wording") from `FINAL-2026-11-29` (#1371 / #1330), verbatim.
+ * Schedule 3.3 ("Screen A — mandatory Approval 1 wording") from the signed pack (#1371), verbatim. Version 3 left it unchanged.
  * Arabic is the Arabic Language Bureau's approved clause-by-clause translation (#1390 comment 7315656305),
  * copied byte for byte with no rewording.
  */
@@ -150,19 +149,19 @@ const APPROVAL1_BUNDLES: Record<CopyLocale, Approval1LocaleBundle> = {
         label: "Terms of Use",
         href: "https://osratech.com/terms",
         version: APPROVAL1_TEXT_VERSION,
-        sha256: APPROVAL1_FIXTURE_DOC_SHA256,
+        sha256: APPROVAL1_DOC_SHA256.terms,
       },
       privacy: {
         label: "Privacy Policy",
         href: "https://osratech.com/privacy",
         version: APPROVAL1_TEXT_VERSION,
-        sha256: APPROVAL1_FIXTURE_DOC_SHA256,
+        sha256: APPROVAL1_DOC_SHA256.privacy,
       },
       coreDataFlow: {
         label: "Core data-flow notice",
-        href: "https://osratech.com/privacy#data-flow",
+        href: "https://osratech.com/legal/schedules/#schedule-1",
         version: APPROVAL1_TEXT_VERSION,
-        sha256: APPROVAL1_FIXTURE_DOC_SHA256,
+        sha256: APPROVAL1_DOC_SHA256.coreDataFlow,
       },
     },
   },
@@ -176,19 +175,19 @@ const APPROVAL1_BUNDLES: Record<CopyLocale, Approval1LocaleBundle> = {
         label: "شروط الاستخدام",
         href: "https://osratech.com/terms",
         version: APPROVAL1_TEXT_VERSION,
-        sha256: APPROVAL1_FIXTURE_DOC_SHA256,
+        sha256: APPROVAL1_DOC_SHA256.terms,
       },
       privacy: {
         label: "سياسة الخصوصية",
         href: "https://osratech.com/privacy",
         version: APPROVAL1_TEXT_VERSION,
-        sha256: APPROVAL1_FIXTURE_DOC_SHA256,
+        sha256: APPROVAL1_DOC_SHA256.privacy,
       },
       coreDataFlow: {
         label: "إشعار تدفّق البيانات الأساسية",
-        href: "https://osratech.com/privacy#data-flow",
+        href: "https://osratech.com/legal/schedules/#schedule-1",
         version: APPROVAL1_TEXT_VERSION,
-        sha256: APPROVAL1_FIXTURE_DOC_SHA256,
+        sha256: APPROVAL1_DOC_SHA256.coreDataFlow,
       },
     },
   },
@@ -204,7 +203,7 @@ export function aiImprovementVisible(env: NodeJS.ProcessEnv = process.env): bool
 }
 
 /**
- * The server switch for Approval 1 (`FINAL-2026-11-29`, #1371). Off unless `CONSENT_APPROVAL1_ENABLED=true`,
+ * The server switch for Approval 1 (#1371). Off unless `CONSENT_APPROVAL1_ENABLED=true`,
  * read on every call so `/v1/consent-copy`, `/v1/auth/register`, and `/v1/me/consents` never disagree.
  */
 export function approval1Enabled(env: NodeJS.ProcessEnv = process.env): boolean {
