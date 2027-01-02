@@ -115,11 +115,12 @@ class FamilyScreen extends ConsumerWidget {
   }
 
   Future<void> _inviteMember(BuildContext context, WidgetRef ref) async {
-    final sent = await showDialog<bool>(
+    await showDialog<bool>(
       context: context,
       builder: (_) => const InviteMemberDialog(),
     );
-    if (sent == true) ref.invalidate(familyInvitesProvider);
+    // Also after "Cancel": an invitation can exist although the window says that it failed.
+    if (context.mounted) ref.invalidate(familyInvitesProvider);
   }
 
   Future<void> _revokeInvite(BuildContext context, WidgetRef ref, FamilyInvite invite) async {
@@ -142,8 +143,9 @@ class FamilyScreen extends ConsumerWidget {
 }
 
 /// Invite-member dialog (feature #13): email, role (co-parent/guardian) and
-/// permission checkboxes → `POST /v1/family/invites`. On success the body
-/// switches to the accept token with the test-build share hint; pops true.
+/// permission checkboxes → `POST /v1/family/invites`. On success the body says
+/// that the invitation was sent; pops true. Only a server without e-mail (a
+/// test build) also answers the accept token, shown with a share hint.
 class InviteMemberDialog extends ConsumerStatefulWidget {
   const InviteMemberDialog({super.key});
 
@@ -158,7 +160,8 @@ class _InviteMemberDialogState extends ConsumerState<InviteMemberDialog> {
   bool _sending = false;
   String? _error;
 
-  /// Set once the server answers — the form is replaced by the token view.
+  /// Set once the server answers — the form is replaced by the confirmation.
+  bool _sent = false;
   String? _acceptToken;
   String? _invitedEmail;
 
@@ -189,9 +192,16 @@ class _InviteMemberDialogState extends ConsumerState<InviteMemberDialog> {
       final data = Map<String, dynamic>.from(res.data as Map);
       final invite = data['invite'] is Map ? Map<String, dynamic>.from(data['invite'] as Map) : const <String, dynamic>{};
       if (!mounted) return;
+      final token = data['acceptToken']?.toString();
       setState(() {
         _sending = false;
-        _acceptToken = data['acceptToken']?.toString();
+        // The invitation exists, but its e-mail didn't go out: nobody would ever get it.
+        if (token == null && data['emailed'] == false) {
+          _error = context.l10n.familyInviteFailed;
+          return;
+        }
+        _sent = true;
+        _acceptToken = token;
         _invitedEmail = invite['email']?.toString() ?? email;
       });
     } on DioException catch (e) {
@@ -218,8 +228,8 @@ class _InviteMemberDialogState extends ConsumerState<InviteMemberDialog> {
     final token = _acceptToken;
     return AlertDialog(
       scrollable: true,
-      title: Text(token == null ? context.l10n.familyInviteMember : context.l10n.familyInviteSent),
-      content: token == null
+      title: Text(!_sent ? context.l10n.familyInviteMember : context.l10n.familyInviteSent),
+      content: !_sent
           ? Column(
               mainAxisSize: MainAxisSize.min,
               children: [
@@ -269,19 +279,21 @@ class _InviteMemberDialogState extends ConsumerState<InviteMemberDialog> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(context.l10n.familyInviteSentTo(_invitedEmail ?? '')),
-                const SizedBox(height: AppSpace.md),
-                SelectableText(
-                  token,
-                  // Deliberate: the accept token keeps its literal monospace
-                  // style; AppType.recoveryCode is 16 px with 0.4 tracking
-                  // and would change this dialog's 320 px layout.
-                  style: const TextStyle(fontFamily: 'monospace', fontWeight: FontWeight.bold),
-                ),
-                const SizedBox(height: AppSpace.sm),
-                Text(context.l10n.familyTokenExplanation),
+                if (token != null) ...[
+                  const SizedBox(height: AppSpace.md),
+                  SelectableText(
+                    token,
+                    // Deliberate: the accept token keeps its literal monospace
+                    // style; AppType.recoveryCode is 16 px with 0.4 tracking
+                    // and would change this dialog's 320 px layout.
+                    style: const TextStyle(fontFamily: 'monospace', fontWeight: FontWeight.bold),
+                  ),
+                  const SizedBox(height: AppSpace.sm),
+                  Text(context.l10n.familyTokenExplanation),
+                ],
               ],
             ),
-      actions: token == null
+      actions: !_sent
           ? [
               TextButton(onPressed: _sending ? null : () => Navigator.of(context).pop(false), child: Text(context.l10n.cancel)),
               FilledButton(
@@ -292,7 +304,8 @@ class _InviteMemberDialogState extends ConsumerState<InviteMemberDialog> {
               ),
             ]
           : [
-              TextButton.icon(onPressed: _copyToken, icon: const Icon(Icons.copy), label: Text(context.l10n.familyCopyToken)),
+              if (token != null)
+                TextButton.icon(onPressed: _copyToken, icon: const Icon(Icons.copy), label: Text(context.l10n.familyCopyToken)),
               FilledButton(onPressed: () => Navigator.of(context).pop(true), child: Text(context.l10n.familyDone)),
             ],
     );
