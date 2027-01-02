@@ -282,6 +282,29 @@ class ChildHomePolicyTest {
     }
 
     @Test
+    fun `two or three adults are never cut inside the word between them`() {
+        // Mutants: cut anywhere ("Ali a…", Codex, osra#2606); "Ali and …" with no letter of the next name.
+        val adults = listOf("Ali", "MontgomeryFitzgerald", "Sara")
+        for (arabic in listOf(false, true)) for (count in 2..3) {
+            val names = AdultsNameFormatter.format(adults.take(count), "", arabic)
+            val label = (if (arabic) "إرسال استغاثة إلى " else "Send SOS to ") + names
+            val joining = if (arabic) " و" else if (count == 3) ", " else " and "
+            val seen = mutableSetOf<String>()
+            for (width in 1..40) {
+                val shown = ChildHomePolicy.sosLabelInFewestLines(label, names) { (it.length + width - 1) / width }
+                if (shown == label) continue
+                assertEquals(shown, shown.count { it == '\u2068' }, shown.count { it == '\u2069' })
+                assertTrue("the ellipsis belongs to a name: $shown", shown.endsWith("…\u2069"))
+                val kept = shown.removePrefix(label.removeSuffix(names)).replace("\u2068", "").replace("\u2069", "").removeSuffix("…")
+                seen += kept
+                val parts = kept.split(joining, if (arabic) " و" else " and ")
+                assertTrue("width $width: $kept", parts.withIndex().all { (i, part) -> part.isNotEmpty() && adults[i].startsWith(part) })
+            }
+            assertTrue("$seen", "Ali" in seen && seen.any { it.startsWith("Ali${joining}M") })
+        }
+    }
+
+    @Test
     fun `a parent's name made of symbols is shortened too, at whole characters`() {
         // Mutants: count only letters and digits as a name (Codex, osra#2595: six lines); cut inside an emoji;
         // take a lone ellipsis for the name when it fits (Codex, osra#2606, width 8).
