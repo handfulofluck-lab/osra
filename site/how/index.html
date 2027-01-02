@@ -1,0 +1,130 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#F4F8F6" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0E1417" media="(prefers-color-scheme: dark)">
+<title>How OSRA works: one day on two phones</title>
+<meta name="description" content="What your child sees on their phone and what you see on yours, hour by hour: arriving at school, asking for an app, a worrying message, an SOS without internet, bedtime and Lock.">
+<meta property="og:title" content="How OSRA works: one day on two phones">
+<meta property="og:description" content="What your child sees on their phone and what you see on yours, hour by hour: arriving at school, asking for an app, a worrying message, an SOS without internet, bedtime and Lock.">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://osratech.com/how/">
+<meta property="og:image" content="https://osratech.com/apple-touch-icon.png">
+<link rel="canonical" href="/how/">
+<link rel="alternate" hreflang="en" href="/how/">
+<link rel="alternate" hreflang="ar" href="/ar/how/">
+<link rel="icon" href="/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<link rel="stylesheet" href="/style.css">
+<style>
+@keyframes route-d { 0% { transform: translate(-72.6cqw, -1.17cqw) scale(1.028); } 6.25% { transform: translate(-68.32cqw, -1.09cqw) scale(1.026); } 12.5% { transform: translate(-63.12cqw, -1.02cqw) scale(1.024); } 18.75% { transform: translate(-58.53cqw, -0.96cqw) scale(1.022); } 25% { transform: translate(-53.57cqw, -0.92cqw) scale(1.019); } 31.25% { transform: translate(-49.31cqw, -0.9cqw) scale(1.016); } 37.5% { transform: translate(-44.35cqw, -0.92cqw) scale(1.012); } 43.75% { transform: translate(-39.79cqw, -0.97cqw) scale(1.007); } 50% { transform: translate(-35.5cqw, -1.04cqw) scale(1.002); } 56.25% { transform: translate(-31.33cqw, -1.1cqw) scale(0.997); } 62.5% { transform: translate(-26.27cqw, -1.15cqw) scale(0.993); } 68.75% { transform: translate(-21.83cqw, -1.13cqw) scale(0.99); } 75% { transform: translate(-18.02cqw, -1.07cqw) scale(0.988); } 81.25% { transform: translate(-13.38cqw, -0.93cqw) scale(0.988); } 87.5% { transform: translate(-8.71cqw, -0.66cqw) scale(0.991); } 93.75% { transform: translate(-4.39cqw, -0.33cqw) scale(0.995); } 100% { transform: translate(0cqw, 0cqw) scale(1); } }
+@keyframes close-d { 0% { transform: translate(-56.69cqw, 2.86cqw) scale(1.037); } 6.25% { transform: translate(-52.5cqw, 2.53cqw) scale(1.031); } 12.5% { transform: translate(-48.97cqw, 2.19cqw) scale(1.025); } 18.75% { transform: translate(-44.82cqw, 1.8cqw) scale(1.018); } 25% { transform: translate(-41.44cqw, 1.5cqw) scale(1.013); } 31.25% { transform: translate(-37.9cqw, 1.23cqw) scale(1.008); } 37.5% { transform: translate(-34.21cqw, 0.92cqw) scale(1.003); } 43.75% { transform: translate(-30.38cqw, 0.59cqw) scale(0.997); } 50% { transform: translate(-27.11cqw, 0.35cqw) scale(0.993); } 56.25% { transform: translate(-23.69cqw, 0.16cqw) scale(0.99); } 62.5% { transform: translate(-19.97cqw, 0.04cqw) scale(0.989); } 68.75% { transform: translate(-16.87cqw, 0.08cqw) scale(0.992); } 75% { transform: translate(-13.4cqw, 0.31cqw) scale(0.999); } 81.25% { transform: translate(-10.4cqw, 0.52cqw) scale(1.005); } 87.5% { transform: translate(-7.12cqw, 0.58cqw) scale(1.009); } 93.75% { transform: translate(-3.51cqw, 0.37cqw) scale(1.006); } 100% { transform: translate(0cqw, 0cqw) scale(1); } }
+@keyframes route-m { 0% { transform: translate(-33.52cqw, -12.83cqw) scale(0.916); } 6.25% { transform: translate(-35.87cqw, -11.59cqw) scale(0.924); } 12.5% { transform: translate(-37.39cqw, -10.1cqw) scale(0.935); } 18.75% { transform: translate(-37.87cqw, -8.45cqw) scale(0.947); } 25% { transform: translate(-37.05cqw, -6.69cqw) scale(0.96); } 31.25% { transform: translate(-35.55cqw, -5.33cqw) scale(0.97); } 37.5% { transform: translate(-33.23cqw, -3.92cqw) scale(0.98); } 43.75% { transform: translate(-30.51cqw, -2.82cqw) scale(0.988); } 50% { transform: translate(-27.62cqw, -2.13cqw) scale(0.992); } 56.25% { transform: translate(-23.98cqw, -1.7cqw) scale(0.994); } 62.5% { transform: translate(-20.8cqw, -1.54cqw) scale(0.994); } 68.75% { transform: translate(-16.82cqw, -1.42cqw) scale(0.994); } 75% { transform: translate(-13.35cqw, -1.24cqw) scale(0.994); } 81.25% { transform: translate(-10.45cqw, -0.95cqw) scale(0.996); } 87.5% { transform: translate(-6.68cqw, -0.45cqw) scale(0.999); } 93.75% { transform: translate(-3.67cqw, -0.19cqw) scale(1); } 100% { transform: translate(0cqw, 0cqw) scale(1); } }
+@keyframes close-m { 0% { transform: translate(-39.64cqw, 7.99cqw) scale(1.075); } 6.25% { transform: translate(-36.49cqw, 7.84cqw) scale(1.074); } 12.5% { transform: translate(-33.69cqw, 7.64cqw) scale(1.073); } 18.75% { transform: translate(-31.28cqw, 7.42cqw) scale(1.071); } 25% { transform: translate(-28.27cqw, 7.09cqw) scale(1.069); } 31.25% { transform: translate(-25.6cqw, 6.77cqw) scale(1.066); } 37.5% { transform: translate(-22.69cqw, 6.36cqw) scale(1.062); } 43.75% { transform: translate(-19.97cqw, 5.91cqw) scale(1.058); } 50% { transform: translate(-17.31cqw, 5.39cqw) scale(1.053); } 56.25% { transform: translate(-15.06cqw, 4.9cqw) scale(1.048); } 62.5% { transform: translate(-12.23cqw, 4.2cqw) scale(1.041); } 68.75% { transform: translate(-10.03cqw, 3.63cqw) scale(1.036); } 75% { transform: translate(-7.79cqw, 3.05cqw) scale(1.03); } 81.25% { transform: translate(-5.42cqw, 2.4cqw) scale(1.024); } 87.5% { transform: translate(-3.34cqw, 1.71cqw) scale(1.018); } 93.75% { transform: translate(-1.53cqw, 0.93cqw) scale(1.01); } 100% { transform: translate(0cqw, 0cqw) scale(1); } }
+.s-route { aspect-ratio: 2400 / 1200; } .s-route .ball { --x: 51.34cqw; --y: 34.27cqw; width: 16.97cqw; transform-origin: 50.03% 32%; animation-name: route-d; }
+.s-close { aspect-ratio: 2400 / 1200; } .s-close .ball { --x: 31.35cqw; --y: 36.65cqw; width: 18.48cqw; transform-origin: 50% 32%; animation-name: close-d; }
+@media (max-width: 899px) {
+.s-route { aspect-ratio: 1000 / 1150; } .s-route .ball { --x: 50.87cqw; --y: 57.19cqw; width: 22.91cqw; transform-origin: 49.98% 32%; animation-name: route-m; }
+.s-close { aspect-ratio: 1000 / 1050; } .s-close .ball { --x: 33.88cqw; --y: 61.56cqw; width: 27.45cqw; transform-origin: 50.02% 32%; animation-name: close-m; }
+}
+</style>
+</head>
+<body class="mk home run">
+<a class="skip" href="#content">Skip to content</a>
+<header class="top">
+<a class="brand" href="/" aria-label="OSRA"><img src="/icon.svg" alt="" width="32" height="32">OSRA <span lang="ar" dir="rtl">أسرة</span></a>
+<nav aria-label="Site"><a class="wide" href="/#features">Features</a><a class="wide" href="/how/" aria-current="page">How it works</a><a class="wide" href="/guide/">Guide</a><a class="wide" href="/help/">Help</a><a class="wide" href="/pricing/">Prices</a><a class="wide" href="/download/">Download</a><a href="/ar/how/" hreflang="ar" lang="ar">العربية</a><a class="cta" href="mailto:support@osratech.com?subject=OSRA%20beta">Join the beta</a></nav>
+</header>
+<main id="content">
+<section class="stop dawn" id="top"><div class="wrap"><div class="say">
+<h1>Two phones, one day</h1>
+<p class="lede">Maya is out in the world. Her phone has OSRA Kids, yours has OSRA. Here is what passes between them.</p>
+</div></div>
+<div class="art s-route"><picture class="set"><source media="(max-width: 899px)" srcset="/art/run/route-m-en.webp"><img src="/art/run/route-d-en.webp" alt="" width="2400" height="1200"></picture><picture class="ball"><source media="(max-width: 899px)" srcset="/art/run/route-m-en-ball.webp"><img src="/art/run/route-d-en-ball.webp" alt="" width="2400" height="1200"></picture></div>
+</section>
+
+<section class="band dusk" id="home"><div class="wrap">
+<h2><time>The evening before</time> You start together</h2>
+<div class="cross rest"><span class="rail" aria-hidden="true"><i></i><svg viewBox="16 16 68 68" aria-hidden="true"><path d="M76 50 A26 26 0 1 1 50 24" fill="none" stroke="currentColor" stroke-width="12" stroke-linecap="round"/><path class="lit" d="M73.5 53 A24 24 0 1 1 50 21.5" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"/></svg></span>
+<div><h3>Her phone</h3><p>You sit down side by side. OSRA Kids shows her what it checks and the family rules.</p></div>
+<div><h3>Your phone</h3><p>You choose the rules and tap “Allow” for her phone.</p></div>
+</div>
+</div></section>
+<section class="band " id="school"><div class="wrap">
+<h2><time>07:50</time> She gets to school</h2>
+<div class="cross over"><span class="rail" aria-hidden="true"><i></i><svg viewBox="16 16 68 68" aria-hidden="true"><path d="M76 50 A26 26 0 1 1 50 24" fill="none" stroke="currentColor" stroke-width="12" stroke-linecap="round"/><path class="lit" d="M73.5 53 A24 24 0 1 1 50 21.5" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"/></svg></span>
+<div><h3>Her phone</h3><p>She walks through the gate. There is nothing to tap.</p></div>
+<div><h3>Your phone</h3><p>You get a place alert: she has reached school. You saved the place once.</p></div>
+</div>
+</div></section>
+<section class="band kids" id="game"><div class="wrap">
+<h2><time>15:10</time> She finds a new game</h2>
+<div class="cross over"><span class="rail" aria-hidden="true"><i></i><svg viewBox="16 16 68 68" aria-hidden="true"><path d="M76 50 A26 26 0 1 1 50 24" fill="none" stroke="currentColor" stroke-width="12" stroke-linecap="round"/><path class="lit" d="M73.5 53 A24 24 0 1 1 50 21.5" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"/></svg></span>
+<div><h3>Her phone</h3><p>It is blocked. She taps “Ask to open”. On an iPhone the button says “Request access”.</p></div>
+<div><h3>Your phone</h3><p>You see what she asked for and answer in one tap.</p></div>
+</div>
+</div></section>
+<section class="band sand" id="chat"><div class="wrap">
+<h2><time>16:20</time> Someone writes something cruel</h2>
+<div class="cross over"><span class="rail" aria-hidden="true"><i></i><svg viewBox="16 16 68 68" aria-hidden="true"><path d="M76 50 A26 26 0 1 1 50 24" fill="none" stroke="currentColor" stroke-width="12" stroke-linecap="round"/><path class="lit" d="M73.5 53 A24 24 0 1 1 50 21.5" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"/></svg></span>
+<div><h3>Her phone</h3><p>The message is on her screen, in a chat app that OSRA supports.</p></div>
+<div><h3>Your phone</h3><p>You get a safety alert with a short excerpt, and advice for the first words. OSRA can miss a message or get one wrong.</p></div>
+</div>
+<p class="only">On a child's Android phone. Not available in every country yet.</p>
+</div></section>
+<section class="band " id="sos"><div class="wrap">
+<h2><time>17:40</time> She needs help, and there is no internet</h2>
+<div class="cross wait"><span class="rail" aria-hidden="true"><i></i><svg viewBox="16 16 68 68" aria-hidden="true"><path d="M76 50 A26 26 0 1 1 50 24" fill="none" stroke="currentColor" stroke-width="12" stroke-linecap="round"/><path class="lit" d="M73.5 53 A24 24 0 1 1 50 21.5" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"/></svg></span>
+<div><h3>Her phone</h3><p>She sends an SOS. OSRA Kids keeps it and tells her it is waiting.</p></div>
+<div><h3>Your phone</h3><p>When her phone is online again, the alert reaches you, with the place when it is available.</p></div>
+</div>
+</div></section>
+<section class="band dark" id="night"><div class="wrap">
+<h2><time>21:00</time> Bedtime</h2>
+<div class="cross rest"><span class="rail" aria-hidden="true"><i></i><svg viewBox="16 16 68 68" aria-hidden="true"><path d="M76 50 A26 26 0 1 1 50 24" fill="none" stroke="currentColor" stroke-width="12" stroke-linecap="round"/><path class="lit" d="M73.5 53 A24 24 0 1 1 50 21.5" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"/></svg></span>
+<div><h3>Her phone</h3><p>Her apps rest until morning. The ones you always allow stay open.</p></div>
+<div><h3>Your phone</h3><p>Nothing to do. You set it once.</p></div>
+</div>
+</div></section>
+<section class="band deep2" id="lock"><div class="wrap">
+<h2><time>Any time</time> You tap Lock</h2>
+<div class="cross back"><span class="rail" aria-hidden="true"><i></i><svg viewBox="16 16 68 68" aria-hidden="true"><path d="M76 50 A26 26 0 1 1 50 24" fill="none" stroke="currentColor" stroke-width="12" stroke-linecap="round"/><path class="lit" d="M73.5 53 A24 24 0 1 1 50 21.5" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"/></svg></span>
+<div><h3>Her phone</h3><p>The lock screen covers her phone.</p></div>
+<div><h3>Your phone</h3><p>First you read “Pending”, then “Confirmed by device”. You don't have to guess whether it arrived.</p></div>
+</div>
+</div></section>
+<section class="band" id="phones"><div class="wrap">
+<h2>The same day on Android and on iPhone</h2><p class="lede">What counts is the phone your child uses. Yours can be either.</p>
+<table class="both"><thead><tr><th scope="col">On your child's phone</th><th scope="col">Android</th><th scope="col">iPhone</th></tr></thead>
+<tbody>
+<tr><th scope="row">Block apps, daily limit, bedtime</th><td data-on="Android">Yes</td><td data-on="iPhone">Yes, through Apple's Screen Time. You pick the apps on the child's iPhone.</td></tr>
+<tr><th scope="row">A limit for one single app</th><td data-on="Android">Yes</td><td data-on="iPhone">No</td></tr>
+<tr><th scope="row">Web filter</th><td data-on="Android">Categories and single sites</td><td data-on="iPhone">Single sites</td></tr>
+<tr><th scope="row">Checks of messages and searches</th><td data-on="Android">Yes, in supported apps. Not available in every country yet.</td><td data-on="iPhone">No</td></tr>
+<tr><th scope="row">Location, places, requests, SOS</th><td data-on="Android">Yes</td><td data-on="iPhone">Yes</td></tr>
+<tr><th scope="row">Extra time from your phone</th><td data-on="Android">Yes</td><td data-on="iPhone">Not yet</td></tr>
+<tr><th scope="row">Ring</th><td data-on="Android">Yes</td><td data-on="iPhone">With iOS 26 or later</td></tr>
+</tbody></table>
+</div></section>
+
+<section class="stop close" id="next"><div class="wrap"><div class="say">
+<h2>She knows it's there</h2>
+<p class="lede">She sees her rules, her time and what is shared with you. OSRA Kids never hides on her phone.</p>
+<div class="actions"><a class="button" href="/guide/">Set it up, step by step</a><a class="button ghost" href="mailto:support@osratech.com?subject=OSRA%20beta">Join the beta</a></div>
+</div></div>
+<div class="art s-close"><picture class="set"><source media="(max-width: 899px)" srcset="/art/run/close-m-en.webp"><img src="/art/run/close-d-en.webp" alt="" width="2400" height="1200" loading="lazy"></picture><picture class="ball"><source media="(max-width: 899px)" srcset="/art/run/close-m-en-ball.webp"><img src="/art/run/close-d-en-ball.webp" alt="" width="2400" height="1200" loading="lazy"></picture></div>
+</section>
+</main>
+<footer>
+<div class="foot">
+<div><a class="brand" href="/" aria-label="OSRA"><img src="/icon.svg" alt="" width="32" height="32">OSRA <span lang="ar" dir="rtl">أسرة</span></a><p>Safe devices, peaceful homes.</p></div>
+<div><h4>Product</h4><ul><li><a href="/#features">Features</a></li><li><a href="/how/">How it works</a></li><li><a href="/pricing/">Prices</a></li><li><a href="/download/">Download</a></li><li><a href="/guide/">Guide</a></li></ul></div>
+<div><h4>Support</h4><ul><li><a href="/help/">Help</a></li><li><a href="mailto:support@osratech.com">support@osratech.com</a></li><li><a href="/delete-account">Delete your account</a></li></ul></div>
+<div><h4>Legal</h4><ul><li><a href="/privacy">Privacy policy</a></li><li><a href="/terms">Terms of use</a></li></ul></div>
+</div>
+<div class="legal"><span dir="ltr">© 2027 OSRA · osratech.com</span><span>OSRA is not affiliated with the apps it helps you supervise.</span></div>
+</footer>
+</body>
+</html>

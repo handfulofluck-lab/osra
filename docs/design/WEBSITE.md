@@ -134,7 +134,7 @@ Asked by the maintainer: every page impressive, not the usual look of a generate
 and others for a phone. One idea carries all pages: **one family's day in a small toy town. The ring of the logo is the
 parent, the amber ball is the child.** The ball runs on its own and the track holds it. That is what OSRA does.
 
-- **Pages in this look:** home, prices, guide, help (`RUN` in `build.mjs`). The others follow; sections 7's `opening()`,
+- **Pages in this look:** home, prices, guide, help, how it works (`RUN` in `build.mjs`). The others follow; sections 7's `opening()`,
   `split()` and `choose()` stay only until then.
 - **One scene, one sentence.** `pic2(c, name)` places a scene, `plate(c, name, alt)` a free-standing object. A scene is a
   question a parent has at that hour and our answer. No grid of cards, no icon tiles, no frame around a picture.
@@ -148,6 +148,8 @@ parent, the amber ball is the child.** The ball runs on its own and the track ho
   at the end of its way. No script.
 - **Type** is IBM Plex, large: up to 120 px for the opening line. Checked at 320 px with the text doubled.
 - **A command's way** (`arrived()`): three balls on one track, pending, delivered, confirmed by device.
+- **Two phones, one track** (`/how/`, `how.mjs`): the ball crosses from her phone to the parent's ring. It waits at a gap when an SOS has
+  no internet, stays at bedtime, and runs the other way for a Lock. Drawn by the style sheet, so it needs no picture.
 - **Android or iPhone** (`pick()`): two radio buttons that change the whole part below them.
 - **Pictures** come from `scripts/site/art/` (see its README). Only the picture of the reader's width and language is loaded, the
   ones further down when the reader gets near.

@@ -613,3 +613,46 @@ main a, footer a { overflow-wrap: anywhere; }
   .stop.night h2 time { color: var(--primary); }
   .stop .button { background: var(--primary); color: var(--onPrimary); }
 }
+
+/* How it works: what crosses between the two phones. The rail is the track, its dot the child, the ring the parent.
+   .over = her phone to yours, .wait = a gap until the phone is online, .rest = nothing crosses, .back = yours to hers. */
+.run .band h2 time { display: block; margin-block-end: 0.18em; color: var(--primary); font-weight: 400; font-variant-numeric: tabular-nums; }
+.run .band.deep2 h2 time, .run .band.dark h2 time { color: var(--bandBedtime); }
+.cross { --far: calc(100cqi - 5.625rem); --dir: 1; position: relative; container-type: inline-size; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 0 clamp(2rem, 10vw, 10rem); margin-block-start: clamp(1rem, 3vw, 2.5rem); padding-block-start: 12.5rem; view-timeline: --cross block; }
+[dir="rtl"] .cross { --dir: -1; }
+.rail { position: absolute; inset-block-start: 4.5rem; inset-inline: 0; height: 2.75rem; }
+.rail::before { content: ""; position: absolute; inset-block: 0; inset-inline: calc(50% - 50vw); background: var(--card); box-shadow: inset 0 -0.6rem 0.9rem color-mix(in srgb, var(--ink) 16%, transparent), 0 1.1rem 1.4rem -0.9rem color-mix(in srgb, var(--ink) 35%, transparent); }
+.rail::after { content: ""; position: absolute; inset-block: 2.75rem -2rem; inset-inline: calc(50% - 50vw); background: repeating-linear-gradient(90deg, transparent 0 9rem, color-mix(in srgb, var(--primary) 38%, var(--ground, var(--page))) 9rem 9.6rem); }
+.rail i { position: absolute; z-index: 1; inset-block-start: -1.25rem; inset-inline-start: 1.875rem; margin-inline-start: -1.875rem; width: 3.75rem; aspect-ratio: 1; background: url("/art/run/marble.webp") center / 100% no-repeat; }
+.rail svg { position: absolute; z-index: 1; inset-block-start: -3.25rem; inset-inline-end: 0; width: 7.5rem; height: 7.5rem; color: var(--primary); filter: drop-shadow(0 0.9rem 0.7rem color-mix(in srgb, var(--ink) 28%, transparent)); }
+.rail svg .lit { color: color-mix(in srgb, var(--card) 38%, transparent); }
+.deep2 .rail svg, .dark .rail svg { color: var(--bandBedtime); }
+.deep2 .rail::after, .dark .rail::after { background: repeating-linear-gradient(90deg, transparent 0 9rem, color-mix(in srgb, var(--bandBedtime) 45%, var(--ground)) 9rem 9.6rem); }
+.over .rail i, .wait .rail i { transform: translateX(calc(var(--far) * var(--dir))); }
+.wait .rail::before, .wait .rail::after { mask-image: linear-gradient(90deg, var(--ink) 47%, transparent 47% 53%, var(--ink) 53%); }
+.back .rail i { inset-inline: auto 3.75rem; margin-inline: 0 -1.875rem; transform: translateX(calc(var(--far) * var(--dir) * -1)); }
+.run .cross h3 { margin: 0 0 0.5rem; font-size: 1rem; font-weight: 700; }
+.run .cross p { margin: 0; font-size: clamp(1.1875rem, 1.9vw, 1.625rem); line-height: 1.45; max-width: 24em; text-wrap: pretty; }
+.run .only { margin: 2.5rem 0 0; font-size: 1rem; line-height: 1.6; }
+@keyframes cross { from { transform: none; } }
+@keyframes cross-wait { from, 15% { transform: none; } 40%, 65% { transform: translateX(calc((45cqi - 4rem) * var(--dir))); } }
+@media (prefers-reduced-motion: no-preference) { @supports (animation-timeline: view()) {
+  .over .rail i, .back .rail i { animation: cross linear both; animation-timeline: --cross; animation-range: entry 90% cover 62%; }
+  .wait .rail i { animation: cross-wait linear both; animation-timeline: --cross; animation-range: entry 90% cover 68%; }
+} }
+.run .both { width: 100%; border-collapse: collapse; margin-block-start: clamp(2.5rem, 5vw, 4.5rem); font-size: 1.125rem; line-height: 1.5; }
+.both th, .both td { padding: 1.25rem 0; padding-inline-end: 2rem; text-align: start; vertical-align: top; background: none; border: 0; border-block-end: 1px solid color-mix(in srgb, currentColor 18%, transparent); }
+.both thead th { font-size: 1.5rem; color: var(--primary); } .both thead th:first-child { font-size: 1.125rem; color: inherit; } .both tbody th { width: 38%; font-weight: 600; } .run .both tbody tr:last-child > * { border-block-end: 0; }
+@media (max-width: 699px) {
+  .cross { grid-template-columns: minmax(0, 1fr); gap: 2rem; }
+  .cross > div + div { padding-inline-start: 18%; }
+  .both thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .run .both tr { display: block; padding-block: 1.25rem; border-block-end: 1px solid color-mix(in srgb, currentColor 18%, transparent); }
+  .both tbody th, .both td { display: block; width: auto; padding: 0.15rem 0; border: 0; } .both td::before { content: attr(data-on) ": "; font-weight: 600; color: var(--primary); }
+}
+@media (prefers-color-scheme: dark) {
+  .run .band.deep2 h2 time, .run .band.dark h2 time, .deep2 .rail svg, .dark .rail svg { color: var(--primary); }
+  .rail::before { background: var(--barIdle); box-shadow: inset 0 -0.6rem 0.9rem color-mix(in srgb, var(--page) 45%, transparent); }
+  .rail svg { filter: none; }
+  .deep2 .rail::after, .dark .rail::after { background: repeating-linear-gradient(90deg, transparent 0 9rem, color-mix(in srgb, var(--primary) 38%, var(--ground)) 9rem 9.6rem); }
+}

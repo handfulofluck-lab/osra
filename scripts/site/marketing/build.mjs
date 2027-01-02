@@ -23,6 +23,7 @@ import en from "./copy.en.mjs";
 import ar from "./copy.ar.mjs";
 import VIDEOS from "./videos.mjs";
 import { SETUP, PROBLEMS } from "./steps.mjs";
+import how from "./how.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const ROOT = resolve(HERE, "../../..");
@@ -52,7 +53,7 @@ const showOther = (c) => c.lang === "ar" || ARABIC_PUBLISHED;
 
 // Pages in the top bar and footer. A page is linked only when it stands here as true, so nothing leads to an empty address.
 // Set it to true in the same commit that adds the page.
-const READY = { features: false, how: false, help: true };
+const READY = { features: false, how: true, help: true };
 
 const esc = (s) => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 const p = (c, path) => (c.lang === "ar" ? `/ar${path}` : path); // a marketing page in the reader's language
@@ -120,7 +121,7 @@ function footer(c) {
 }
 
 // Pages in the look of the day (WEBSITE.md section 8). The others follow one by one.
-const RUN = new Set(["home", "pricing", "guide", "help"]);
+const RUN = new Set(["home", "pricing", "guide", "help", "how"]);
 function page(c, { key, path, alt, title, description, body }) {
   return `${head(c, { title, description, path, alt }).replace("</head>", `${sceneRules(c)}</head>`)}<body class="mk home${RUN.has(key) ? " run" : " inner"}">
 ${topbar(c, key, alt)}<main id="content">
@@ -534,6 +535,8 @@ const pages = {
   "ar/guide/index.html": guide(ar),
   "help/index.html": help(en),
   "ar/help/index.html": help(ar),
+  "how/index.html": how(en, { esc, p, open2, pic2, page }),
+  "ar/how/index.html": how(ar, { esc, p, open2, pic2, page }),
 };
 for (const [f, c, alt] of [
   ["privacy/index.html", en],
