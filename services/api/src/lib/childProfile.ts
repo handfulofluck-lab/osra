@@ -7,6 +7,7 @@ import { MAY_READ_ALERTS } from "./push/notify.js";
 import { protectionEndedEmail } from "./email/templates.js";
 import { childGate, childGateFor, lastNewStart, releaseGatesEnforced } from "./marketGate.js";
 import { publishChildRules } from "./ruleSync.js";
+import { purgeTrainingFeedbackUnderAge } from "./trainingFeedback.js";
 
 /**
  * The child as a parent's app gets it. Three stored fields are the server's own: who confirmed an end and when, and
@@ -81,6 +82,7 @@ export async function updateChildProfile(input: {
           fromYear: before.birthYear, toYear: newDate.getUTCFullYear(), fromDate: before.birthDate, toDate: newDate,
         },
       });
+      await purgeTrainingFeedbackUnderAge(childId, newDate, tx);
       await tx.ruleSet.updateMany({ where: { childId }, data: { rulesVersion: { increment: 1 } } });
     }
     const child = await tx.child.update({

@@ -86,6 +86,9 @@ describe("A5 — the gate never blocks a data right", () => {
     expect(isGateExempt("DELETE", "/v1/me")).toBe(true);
     expect(isGateExempt("DELETE", "/v1/me/")).toBe(true);
     expect(isGateExempt("DELETE", "/v1/family")).toBe(true);
+    // #1373: see the AI learning choice and turn it off.
+    expect(isGateExempt("GET", "/v1/me/consents/approval2?locale=ar")).toBe(true);
+    expect(isGateExempt("POST", "/v1/me/consents/approval2/withdraw")).toBe(true);
     expect(isGateExempt("DELETE", "/v1/family/")).toBe(true);
   });
 
@@ -97,6 +100,8 @@ describe("A5 — the gate never blocks a data right", () => {
     // The new entries are exact: their neighbours and other verbs stay inside the gate.
     expect(isGateExempt("POST", "/v1/me/push-token")).toBe(false);
     expect(isGateExempt("GET", "/v1/me")).toBe(false);
+    expect(isGateExempt("POST", "/v1/me/consents/approval2")).toBe(false); // the address for a yes
+    expect(isGateExempt("PUT", "/v1/me/consents/ai_improvement")).toBe(false);
     expect(isGateExempt("POST", "/v1/family/export")).toBe(false);
     expect(isGateExempt("DELETE", "/v1/family/invites/inv-1")).toBe(false);
     expect(isGateExempt("DELETE", "/v1/me/push-token/extra")).toBe(false);

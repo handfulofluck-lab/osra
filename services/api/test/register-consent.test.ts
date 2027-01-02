@@ -211,48 +211,18 @@ describe("POST /v1/auth/register — box 2, the AI-training opt-in (#1305 F1)", 
   const rows = () =>
     (prismaMock.parentConsentEvent.create.mock.calls as Array<[{ data: Record<string, unknown> }]>).map(([arg]) => arg.data);
 
-  it("switch off: aiImprovement true is still refused by name and creates no account", async () => {
-    vi.stubEnv("CONSENT_AI_IMPROVEMENT_VISIBLE", "false");
+  // Mutant: record the retired box again while the switch is on.
+  it.each(["true", "false"])("aiImprovement true is refused by name and creates no account (switch %s)", async (value) => {
+    vi.stubEnv("CONSENT_AI_IMPROVEMENT_VISIBLE", value);
     const res = await app.inject({
-      method: "POST",
-      url: "/v1/auth/register",
-      payload: body({ consents: { ...SIGNUP_CONSENTS, aiImprovement: true } }),
+      method: "POST", url: "/v1/auth/register", payload: body({ consents: { ...SIGNUP_CONSENTS, aiImprovement: true } }),
     });
-    expect(res.statusCode).toBe(400);
-    expect(res.json().error).toBe("consent_purpose_not_offered");
+    expect([res.statusCode, res.json().error]).toEqual([400, "consent_purpose_not_offered"]);
     expect(prismaMock.parent.create).not.toHaveBeenCalled();
-    expect(prismaMock.parentConsentEvent.create).not.toHaveBeenCalled();
+    expect(rows()).toEqual([]);
   });
 
-  it("switch on: aiImprovement true records a second row with box 2's own served hash", async () => {
-    // Mutant: drop the box-2 row in recordSignupConsent and the count is 1; reuse box 1's hash and the
-    // hash comparison fails; write `surface: "app_settings"` and the surface check fails.
-    vi.stubEnv("CONSENT_AI_IMPROVEMENT_VISIBLE", "true");
-    const res = await app.inject({
-      method: "POST",
-      url: "/v1/auth/register",
-      payload: body({ consents: { ...SIGNUP_CONSENTS, aiImprovement: true } }),
-    });
-    expect(res.statusCode).toBe(202);
-    const served = consentCopyFor("en");
-    const box2 = served.purposes.find((purpose) => purpose.key === "ai_improvement");
-    expect(box2).toBeDefined();
-    const written = rows();
-    expect(written).toHaveLength(2);
-    expect(written[0]).toMatchObject({ purpose: "terms_privacy", textHash: served.purposes[0].textHash });
-    expect(written[1]).toMatchObject({
-      parentId: "parent-1",
-      purpose: "ai_improvement",
-      action: "granted",
-      textVersion: "signup-v1",
-      locale: "en",
-      textHash: box2!.textHash,
-      surface: "app_signup",
-    });
-    expect(written[1].textHash).not.toBe(written[0].textHash);
-  });
-
-  it("switch on: aiImprovement false or absent writes only the terms row", async () => {
+  it("aiImprovement false or absent writes only the terms row", async () => {
     vi.stubEnv("CONSENT_AI_IMPROVEMENT_VISIBLE", "true");
     for (const consents of [{ ...SIGNUP_CONSENTS, aiImprovement: false }, { ...SIGNUP_CONSENTS }]) {
       prismaMock.parentConsentEvent.create.mockClear();
@@ -262,35 +232,7 @@ describe("POST /v1/auth/register — box 2, the AI-training opt-in (#1305 F1)", 
     }
   });
 
-  it("switch on: marketing stays parked", async () => {
-    vi.stubEnv("CONSENT_AI_IMPROVEMENT_VISIBLE", "true");
-    const res = await app.inject({
-      method: "POST",
-      url: "/v1/auth/register",
-      payload: body({ consents: { ...SIGNUP_CONSENTS, aiImprovement: true, marketingEmail: true } }),
-    });
-    expect(res.statusCode).toBe(400);
-    expect(res.json().error).toBe("consent_purpose_not_offered");
-    expect(prismaMock.parent.create).not.toHaveBeenCalled();
-  });
-
-  it("switch on: an Arabic sign-up stores the Bureau's Arabic box 2 with its matching hash", async () => {
-    // Ahmed's N1: locale and hash must describe the same served text, never Arabic beside an English hash.
-    vi.stubEnv("CONSENT_AI_IMPROVEMENT_VISIBLE", "true");
-    const res = await app.inject({
-      method: "POST",
-      url: "/v1/auth/register",
-      payload: body({ consents: { ...SIGNUP_CONSENTS, locale: "ar", aiImprovement: true } }),
-    });
-    expect(res.statusCode).toBe(202);
-    const [terms, ai] = rows();
-    expect(terms).toMatchObject({ purpose: "terms_privacy", locale: "ar" });
-    const arBox2 = consentCopyFor("ar").purposes.find((purpose) => purpose.key === "ai_improvement");
-    expect(ai).toMatchObject({ purpose: "ai_improvement", locale: "ar", textHash: arBox2!.textHash });
-  });
-
-  it("switch on: both rows go through the account's transaction client", async () => {
-    vi.stubEnv("CONSENT_AI_IMPROVEMENT_VISIBLE", "true");
+  it("the acceptance row goes through the account's transaction client", async () => {
     const consentCreate = vi.fn(async () => ({ id: "pce-1" }));
     prismaMock.$transaction.mockImplementationOnce(async (fn: (tx: unknown) => unknown) =>
       fn({
@@ -300,13 +242,9 @@ describe("POST /v1/auth/register — box 2, the AI-training opt-in (#1305 F1)", 
       }),
     );
     prismaMock.parentConsentEvent.create.mockClear();
-    const res = await app.inject({
-      method: "POST",
-      url: "/v1/auth/register",
-      payload: body({ consents: { ...SIGNUP_CONSENTS, aiImprovement: true } }),
-    });
+    const res = await app.inject({ method: "POST", url: "/v1/auth/register", payload: body({ consents: { ...SIGNUP_CONSENTS } }) });
     expect(res.statusCode).toBe(202);
-    expect(consentCreate).toHaveBeenCalledTimes(2);
+    expect(consentCreate).toHaveBeenCalledTimes(1);
     expect(prismaMock.parentConsentEvent.create).not.toHaveBeenCalled();
   });
 });

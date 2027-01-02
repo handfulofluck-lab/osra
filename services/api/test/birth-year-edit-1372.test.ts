@@ -35,6 +35,14 @@ afterEach(() => {
 });
 
 describe("correcting a child's date of birth (#1372)", () => {
+  // Under 13 no message is kept for training (ADR-0100). Mutants: leave the rows to the monthly batch; delete them at every edit.
+  it.each([["2013-12-24", 1], ["2013-12-23", 0]])("with the new date %s deletes the child's stored training messages %i times", async (day, times) => {
+    stored("2012-06-15");
+    expect(await edit(day)).toMatchObject({ ok: true });
+    expect(prismaMock.trainingFeedbackSample.deleteMany).toHaveBeenCalledTimes(times);
+    if (times) expect(prismaMock.trainingFeedbackSample.deleteMany).toHaveBeenCalledWith({ where: { childId: "child-1" } });
+  });
+
   // Mutants: drop the gate comparison; drop the record; drop the rules version bump.
   it("refuses a date that would take a US child out of the under-13 block, and changes nothing", async () => {
     stored("2013-12-24", US);

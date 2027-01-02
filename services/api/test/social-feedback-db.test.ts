@@ -6,6 +6,7 @@ import { promisify } from "node:util";
 import { fileURLToPath } from "node:url";
 import { PrismaClient } from "@prisma/client";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { approval2Row } from "./approval2-row.js";
 
 const execFileAsync = promisify(execFile);
 const databaseUrl = process.env.OSRA_FEEDBACK_DATABASE_URL;
@@ -35,7 +36,7 @@ async function migrateDeploy(schema?: string) {
 }
 
 async function createFamilyEvent() {
-  const family = await db.family.create({ data: { name: "Feedback DB Test", region: "EU" } });
+  const family = await db.family.create({ data: { name: "Feedback DB Test", region: "OTHER", timezone: "Asia/Dubai", timezoneSource: "device" } });
   const parent = await db.parent.create({
     data: { familyId: family.id, email: `feedback-${crypto.randomUUID()}@example.invalid`, passwordHash: "not-a-login", displayName: "DB Parent" },
   });
@@ -44,6 +45,12 @@ async function createFamilyEvent() {
     data: { childId: child.id, app: "whatsapp", severity: "warning", modelVersion: "checkpoint-test", lang: "en", path: "own" },
   });
   return { family, parent, child, event };
+}
+
+/** A yes to AI model learning for the account, without which no vote is counted (#1373). */
+function approvalOf(parentId: string) {
+  const { id: _id, ...approval } = approval2Row;
+  return { ...approval, parentId, checkboxWording: "test", buttonWording: "test", locale: "en", retentionPolicy: "test", surface: "settings" };
 }
 
 async function removeFamilyEvent(ids: { family: string; parent: string; child: string }) {
@@ -174,8 +181,9 @@ describeDatabase("social feedback database migration and cascade (#1065)", () =>
     const { family, parent, child, event } = await createFamilyEvent();
     try {
       await db.consentRecord.create({
-        data: { childId: child.id, parentId: parent.id, method: "sms_plus", jurisdiction: "EU" },
+        data: { childId: child.id, parentId: parent.id, method: "sms_plus", jurisdiction: "OTHER" },
       });
+      await db.approval2ConsentEvent.create({ data: approvalOf(parent.id) });
       const longAgo = new Date("2026-11-20T10:00:00.000Z");
       const kept = {
         verdict: "concerning", topCategory: "self_harm", modelVersion: "checkpoint-test",
@@ -195,7 +203,8 @@ describeDatabase("social feedback database migration and cascade (#1065)", () =>
       const before = await read();
       const counts = await aggregateSocialEventFeedback();
       expect(counts).toEqual([
-        { topCategory: "self_harm", modelVersion: "checkpoint-test", concerning: 6, notConcerning: 1, total: 7 },
+        // Monday of the week of 20 November. The vote of this week stands alone and is left out.
+        { week: "2026-11-16", topCategory: "self_harm", modelVersion: "checkpoint-test", concerning: 6, notConcerning: 0, total: 6 },
       ]);
 
       expect(await db.$executeRawUnsafe(clear)).toBe(6);
@@ -239,6 +248,36 @@ describeDatabase("social feedback database migration and cascade (#1065)", () =>
     expect(await db.socialEvent.findUnique({ where: { id: event.id } })).toBeNull();
     expect(await db.socialEventFeedback.findUnique({ where: { id: vote.id } })).toBeNull();
     await removeFamilyEvent({ family: family.id, parent: parent.id, child: child.id });
+  });
+
+  // Mutants in the query: leave out the parent, join the voter wrongly, or drop the approval check.
+  it("counts votes only for the parent with the separate approval for AI model learning (#1373)", async () => {
+    const { aggregateSocialEventFeedback, writeSocialEventFeedback } = await import("../src/lib/socialFeedback.js");
+    const { family, parent, child, event } = await createFamilyEvent();
+    const other = await db.parent.create({
+      data: { familyId: family.id, email: `feedback-${crypto.randomUUID()}@example.invalid`, passwordHash: "not-a-login", displayName: "Other Parent" },
+    });
+    try {
+      await db.consentRecord.create({ data: { childId: child.id, parentId: parent.id, method: "sms_plus", jurisdiction: "OTHER" } });
+      const labels = { topCategory: "bullying", modelVersion: "approval-test" };
+      for (let i = 0; i < 5; i++) {
+        const next = i === 0 ? event : await db.socialEvent.create({ data: { childId: child.id, app: "whatsapp", severity: "warning" } });
+        await writeSocialEventFeedback({ ...labels, socialEventId: next.id, parentId: parent.id, verdict: "concerning" }, db);
+        await writeSocialEventFeedback({ ...labels, socialEventId: next.id, parentId: other.id, verdict: "not_concerning" }, db);
+      }
+      const mine = async () => (await aggregateSocialEventFeedback()).filter((b) => b.modelVersion === labels.modelVersion);
+      expect(await mine()).toEqual([]);
+
+      const record = approvalOf(parent.id);
+      await db.approval2ConsentEvent.create({ data: record });
+      expect(await mine()).toEqual([{ ...labels, week: expect.stringMatching(/^\d{4}-\d\d-\d\d$/), concerning: 5, notConcerning: 0, total: 5 }]);
+
+      await db.approval2ConsentEvent.create({ data: { ...record, state: "withdrawn", createdAt: new Date(Date.now() + 1000) } });
+      expect(await mine()).toEqual([]);
+    } finally {
+      await db.parent.delete({ where: { id: other.id } });
+      await removeFamilyEvent({ family: family.id, parent: parent.id, child: child.id });
+    }
   });
 
   it("serializes two parents withdrawing Not-concerning votes concurrently in one transaction and respects 7-day age and single-template scope (#1575)", async () => {

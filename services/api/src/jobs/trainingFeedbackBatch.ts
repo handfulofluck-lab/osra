@@ -5,12 +5,12 @@ import type { PrismaClient } from "@prisma/client";
 import { prisma } from "../db.js";
 import { getRedis } from "../redis.js";
 import { checkActiveConsent } from "../lib/consent.js";
-import { currentConsents } from "../lib/parentConsent.js";
+import type { MarketSignals } from "../lib/marketGate.js";
 import {
   TRAINING_BATCH_MIN_VOTES_DEFAULT,
-  TRAINING_CONSENT_PURPOSE,
   buildTrainingFeedbackRecord,
   evaluateTrainingEligibility,
+  trainingApproval,
   type TrainingFeedbackRecord,
   type TrainingFeedbackSampleRow,
 } from "../lib/trainingFeedback.js";
@@ -19,8 +19,8 @@ import {
  * #1305 item 8 / ADR-0050: monthly real-user feedback training batch.
  *
  * Evaluates unexported `TrainingFeedbackSample` rows once per UTC calendar month:
- * - Re-verifies parent `ai_improvement` consent, active child `ConsentRecord`, and US under-13
- *   exclusion at export time (withdrawn parents are purged rather than exported).
+ * - Re-verifies the parent's Approval 2 for the child, the active child `ConsentRecord`, the child's age and the
+ *   family's country at export time (rows without the approval, of a child under 13 and of closed countries are purged).
  * - If fewer than `TRAINING_BATCH_MIN_VOTES` (default **2,000**) eligible new votes exist, records
  *   a `skipped_below_threshold` `TrainingBatchRun` row and leaves all eligible samples unexported so
  *   they carry forward into the next month.
@@ -174,7 +174,7 @@ export interface RunMonthlyTrainingBatchOptions {
 }
 
 type SampleWithChild = TrainingFeedbackSampleRow & {
-  child?: { birthDate: Date | null; family?: { region: string | null } | null } | null;
+  child?: { birthDate: Date | null; family?: MarketSignals | null } | null;
   socialEvent?: { origin: string | null } | null;
 };
 
@@ -301,43 +301,41 @@ export async function runMonthlyTrainingBatch(
         child: {
           select: {
             birthDate: true,
-            family: { select: { region: true } },
+            family: { select: { region: true, timezone: true, timezoneSource: true } },
           },
         },
         socialEvent: { select: { origin: true } },
       },
     })) as SampleWithChild[];
 
-    const parentConsentCache = new Map<string, { granted: boolean; textVersion: string | null }>();
+    const approvalCache = new Map<string, { noticeVersion: string } | null>();
     const childConsentCache = new Map<string, { active: boolean; jurisdiction: string | null }>();
     const withdrawnParents = new Set<string>();
+    const purgeIds: string[] = [];
 
     const eligibleRows: Array<{ sample: SampleWithChild; record: TrainingFeedbackRecord }> = [];
     let excludedCount = 0;
 
     for (const sample of pending) {
-      let parentConsent = parentConsentCache.get(sample.parentId);
-      if (!parentConsent) {
-        const consents =
-          db === prisma
-            ? ((await currentConsents(sample.parentId)) ?? {})
-            : await readConsentsFromClient(sample.parentId, db);
-        const ai = consents[TRAINING_CONSENT_PURPOSE];
-        parentConsent = { granted: ai?.granted === true, textVersion: ai?.textVersion ?? null };
-        parentConsentCache.set(sample.parentId, parentConsent);
+      const family = sample.child?.family ?? null;
+      const approvalKey = `${sample.parentId}:${sample.childId}`;
+      let approval = approvalCache.get(approvalKey);
+      if (approval === undefined) {
+        approval = await trainingApproval(sample.parentId, sample.childId, family?.region, db);
+        approvalCache.set(approvalKey, approval);
       }
-      if (!parentConsent.granted) {
+      if (!approval) {
         withdrawnParents.add(sample.parentId);
+        purgeIds.push(sample.id);
         excludedCount += 1;
         continue;
       }
 
-      const familyRegion = sample.child?.family?.region ?? null;
       let childConsent = childConsentCache.get(sample.childId);
       if (!childConsent) {
         const res = await checkActiveConsent(
           sample.childId,
-          familyRegion ?? undefined,
+          family?.region ?? undefined,
           db as unknown as Pick<PrismaClient, "consentRecord">,
         );
         childConsent = {
@@ -349,11 +347,11 @@ export async function runMonthlyTrainingBatch(
 
       const record = buildTrainingFeedbackRecord(sample, monthKey);
       const eligibility = evaluateTrainingEligibility({
-        aiConsentGranted: parentConsent.granted,
-        aiConsentTextVersion: parentConsent.textVersion ?? sample.consentTextVersion,
+        aiConsentGranted: true,
+        aiConsentTextVersion: approval.noticeVersion,
         childConsentActive: childConsent.active,
         childJurisdiction: childConsent.jurisdiction,
-        familyRegion,
+        family,
         childBirthDate: sample.child?.birthDate ?? null,
         messageText: record?.text ?? "",
         origin: sample.socialEvent?.origin,
@@ -361,6 +359,7 @@ export async function runMonthlyTrainingBatch(
       });
 
       if (!eligibility.eligible || !record) {
+        if (!eligibility.eligible && ["country_closed", "under_13_excluded"].includes(eligibility.reason)) purgeIds.push(sample.id);
         excludedCount += 1;
         continue;
       }
@@ -368,11 +367,9 @@ export async function runMonthlyTrainingBatch(
       eligibleRows.push({ sample, record });
     }
 
-    // Purge samples whose parent subsequently withdrew `ai_improvement` consent.
-    if (!dryRun && withdrawnParents.size > 0) {
-      await db.trainingFeedbackSample.deleteMany({
-        where: { parentId: { in: [...withdrawnParents] } },
-      });
+    // A "no" and a move delete their rows at once. This is the net below them: what may not be stored never stays.
+    if (!dryRun && purgeIds.length > 0) {
+      await db.trainingFeedbackSample.deleteMany({ where: { id: { in: purgeIds } } });
     }
 
     if (eligibleRows.length < threshold) {
@@ -441,17 +438,11 @@ export async function runMonthlyTrainingBatch(
       artifactUri = written.uri;
 
       const exportedIds = eligibleRows.map((entry) => entry.sample.id);
-      const eligibleParentIds = [...new Set(eligibleRows.map((entry) => entry.sample.parentId))];
       await db.$transaction(async (tx) => {
-        // Re-verify inside the commit transaction that no included parent withdrew `ai_improvement`
-        // consent between snapshot evaluation and publication.
-        for (const pid of eligibleParentIds) {
-          const latest = await tx.parentConsentEvent.findFirst?.({
-            where: { parentId: pid, purpose: TRAINING_CONSENT_PURPOSE },
-            orderBy: { createdAt: "desc" },
-            select: { action: true },
-          });
-          if (latest && latest.action !== "granted") {
+        // Re-verify inside the commit transaction that no included parent said no between snapshot and publication.
+        const included = new Map(eligibleRows.map(({ sample }) => [`${sample.parentId}:${sample.childId}`, sample]));
+        for (const sample of included.values()) {
+          if (!(await trainingApproval(sample.parentId, sample.childId, sample.child?.family?.region, tx))) {
             throw new Error("training_batch_consent_revoked_before_commit");
           }
         }
@@ -567,22 +558,4 @@ export function startTrainingFeedbackBatchScheduler(env: NodeJS.ProcessEnv = pro
 export function stopTrainingFeedbackBatchScheduler(): void {
   if (timer) clearInterval(timer);
   timer = null;
-}
-
-async function readConsentsFromClient(
-  parentId: string,
-  client: PrismaClient,
-): Promise<Record<string, { granted: boolean; at: Date; textVersion: string }>> {
-  const rows =
-    (await client.parentConsentEvent.findMany({
-      where: { parentId },
-      orderBy: { createdAt: "desc" },
-      select: { purpose: true, action: true, textVersion: true, createdAt: true },
-    })) ?? [];
-  const out: Record<string, { granted: boolean; at: Date; textVersion: string }> = {};
-  for (const row of rows) {
-    if (out[row.purpose]) continue;
-    out[row.purpose] = { granted: row.action === "granted", at: row.createdAt, textVersion: row.textVersion };
-  }
-  return out;
 }

@@ -9,10 +9,11 @@ vi.mock("ioredis", async () => ({ Redis: (await import("./helpers.js")).MockRedi
 import { checkActiveConsent, checkConsentRecord } from "../src/lib/consent.js";
 import { DEFAULT_RULESET } from "../src/lib/defaultRules.js";
 import {
-  aiModelLearningReleased, callAndTextListOpen, CHAT_CHECK_RELEASED_MARKETS, CHAT_CHECK_RULE_KEYS, chatCheckAvailability, childGate,
+  AI_LEARNING_MARKETS, aiLearningBoxReleased, aiLearningCollectionReleased, aiLearningCountryOpen, callAndTextListOpen, CHAT_CHECK_RELEASED_MARKETS, CHAT_CHECK_RULE_KEYS, chatCheckAvailability, childGate,
   closeChatCheckSwitches, LEGAL_FLAGS, marketOfTimeZone, releaseGatesEnforced, resolveMarket, timeZoneIsIn,
   US_UNDER_13_PAIRING_RELEASED,
 } from "../src/lib/marketGate.js";
+import { approval2Offered } from "../src/lib/approval2Consent.js";
 import { previewMarketOpen } from "../src/lib/incomingPreviews.js";
 import { filterAgentRules } from "../src/lib/ruleSync.js";
 import { evaluateTrainingEligibility } from "../src/lib/trainingFeedback.js";
@@ -36,7 +37,7 @@ function production() {
 describe("#1372 reviewed release constants", () => {
   it("has every restricted feature off, and Chat Check released outside the US, the EU and the UK", () => {
     expect(LEGAL_FLAGS).toEqual({
-      chat_check_us: false, ai_model_learning_us: false, ai_model_learning_other_regions: false,
+      chat_check_us: false, ai_learning_box: false, ai_learning_collection: false, ai_vote_counts: false,
       third_party_ai_processing: false, external_labeling: false, behavioral_advertising_child_app: false,
       sale_or_third_party_marketing_data: false,
     });
@@ -341,13 +342,15 @@ describe("#1372 a new date of birth on PATCH /children/:id", () => {
 describe("#1372 AI learning", () => {
   const input = {
     aiConsentGranted: true, aiConsentTextVersion: "v1", childConsentActive: true, childJurisdiction: "OTHER",
-    familyRegion: "OTHER", childBirthDate: new Date("2010-06-15T00:00:00Z"), messageText: "synthetic text", now: NOW,
+    family: UAE, childBirthDate: new Date("2010-06-15T00:00:00Z"), messageText: "synthetic text", now: NOW,
   };
-  it("stays off in every region even when the parent consented", () => {
-    for (const region of ["US", "EU", "UK", "OTHER", null]) expect(aiModelLearningReleased([region], PROD)).toBe(false);
+  it("box and collection wait for a release of their own on the live server", () => {
+    expect([aiLearningBoxReleased(PROD), aiLearningCollectionReleased(PROD)]).toEqual([false, false]);
+    expect(approval2Offered(UAE, "owner", { ...PROD, CONSENT_AI_IMPROVEMENT_VISIBLE: "true" })).toBe(false);
+    expect(approval2Offered(UAE, "owner", { ...PROD, OSRA_DEPLOYMENT_SCOPE: "staging", CONSENT_AI_IMPROVEMENT_VISIBLE: "true" })).toBe(true);
     expect(evaluateTrainingEligibility(input).eligible).toBe(true);
     production();
-    expect(evaluateTrainingEligibility(input)).toEqual({ eligible: false, reason: "region_not_released" });
+    expect(evaluateTrainingEligibility(input)).toEqual({ eligible: false, reason: "collection_not_released" });
   });
 
   // Mutants: dropping either rule in the merge of #2013 and #2008 lets one of these messages into training.
@@ -355,7 +358,7 @@ describe("#1372 AI learning", () => {
     const preview = { ...input, origin: "play_preview" };
     expect(evaluateTrainingEligibility(preview)).toEqual({ eligible: false, reason: "play_preview_excluded" });
     production();
-    expect(evaluateTrainingEligibility({ ...input, origin: null })).toEqual({ eligible: false, reason: "region_not_released" });
+    expect(evaluateTrainingEligibility({ ...input, origin: null })).toEqual({ eligible: false, reason: "collection_not_released" });
     expect(evaluateTrainingEligibility(preview).eligible).toBe(false);
   });
 });

@@ -1,0 +1,2 @@
+- **API: a parent's later no to AI model learning always counts (#1373).** Turning it off for the whole account ends an earlier yes for one child, and it also works from a page that was opened before the text changed.
+- **API: after a restore from a backup, only a parent's real choices about AI model learning are written again (#1373).** What counts now for one child follows one rule everywhere, also in the answer to the app.

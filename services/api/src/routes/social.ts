@@ -1070,6 +1070,7 @@ export async function socialRoutes(app: FastifyInstance) {
         familyId,
         verdict: parsed.data.verdict,
         previewCipher: event.previewCipher,
+        contact: event.contact ?? "",
         app: event.app ?? "",
         concernTypes: event.concernTypes ?? [],
         modelVersion: event.modelVersion,

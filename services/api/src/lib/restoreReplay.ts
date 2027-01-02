@@ -1,6 +1,8 @@
 import { randomBytes } from "node:crypto";
 import type { Prisma } from "@prisma/client";
 import argon2 from "argon2";
+import { APPROVAL2_TURN_OFF_BUTTON } from "./approval2Consent.js";
+import { approval2CopyFor } from "./approval2Copy.js";
 import { prisma } from "../db.js";
 import { getRedis } from "../redis.js";
 import { eraseFamilyData, eraseParentAccount } from "./accountDeletion.js";
@@ -12,7 +14,7 @@ import { digestHour, digestPeriod, digestsDueAt, localParts } from "./digestSche
 import { OPEN_RESET_STATES } from "./mfaReset.js";
 import { RecordIsBroken, advance, databaseHome, hashOf, lockState, parseFile, requireOwnRecord, writeFile, type RecordFile, type RecordedAct } from "./restoreRecord.js";
 import type { RestoreRecordStore } from "./restoreRecordStore.js";
-import { TRAINING_CONSENT_PURPOSE, deleteTrainingFeedbackForVote, purgeTrainingFeedbackForParent } from "./trainingFeedback.js";
+import { TRAINING_CONSENT_PURPOSE, deleteTrainingFeedbackForVote, purgeTrainingFeedbackForParent, purgeTrainingFeedbackOutsideMarkets } from "./trainingFeedback.js";
 import { applyRetention, eraseChildData } from "./usageModel.js";
 
 /**
@@ -112,6 +114,8 @@ const STEPS: Record<string, Step> = {
     const { subjectId: id } = act;
     await prisma.family.updateMany({ where: { id }, data: { timezone: text(act, "timezone"), timezoneSource: text(act, "timezoneSource") } });
     await prisma.ruleSet.updateMany({ where: { child: { familyId: id } }, data: { rulesVersion: { increment: 1 } } });
+    const family = await prisma.family.findUnique({ where: { id }, select: { region: true, timezone: true, timezoneSource: true } });
+    await purgeTrainingFeedbackOutsideMarkets(id, family);
   },
   protection_on_again: ({ subjectId, at }) => prisma.child.updateMany({
     where: { id: subjectId, protectionEndConfirmedAt: { not: null } },
@@ -169,6 +173,35 @@ const STEPS: Record<string, Step> = {
         });
       }
       if (purpose === TRAINING_CONSENT_PURPOSE) await purgeTrainingFeedbackForParent(parentId, tx);
+    });
+  },
+  // #1373: AI model learning has a ledger of its own. The parent's "no" is written again as it was, for the account or for
+  // one child, and nothing the parent didn't choose. One for the account ends every older yes for a child: that is the
+  // reader's rule (`latestApproval2Record`). The samples go in every case.
+  ai_learning_off: async (act) => {
+    const parentId = act.subjectId;
+    const childId = act.detail.child_id === null ? null : text(act, "child_id");
+    const [id, state, noticeVersion] = [text(act, "id"), text(act, "state"), text(act, "notice_version")];
+    const at = new Date(act.at);
+    await prisma.$transaction(async (tx) => {
+      const parent = await tx.parent.findUnique({ where: { id: parentId }, select: { family: { select: { region: true } } } });
+      if (!parent || (childId && !(await tx.child.count({ where: { id: childId } })))) return;
+      if (await tx.approval2ConsentEvent.count({ where: { id } })) return; // the backup has it already
+      const copy = approval2CopyFor();
+      const sameNotice = noticeVersion === copy.noticeVersion;
+      const refused = state === "withdrawn" || state === "declined";
+      const noted = { intakeStoppedAt: at, createdAt: at, surface: "restore", clientVersion: null };
+      await tx.approval2ConsentEvent.create({
+        data: {
+          ...noted, id, consentId: text(act, "consent_id"), parentId, childId, state, noticeVersion, noticeHash: text(act, "notice_hash"),
+          checkboxWording: sameNotice ? copy.checkboxWording : "",
+          buttonWording: state === "withdrawn" ? APPROVAL2_TURN_OFF_BUTTON : state === "declined" && sameNotice ? copy.declineButton : "",
+          locale: copy.locale, trainingCategories: [...copy.trainingCategories], purposes: [...copy.purposeCodes], awsRegion: copy.awsRegion,
+          retentionPolicy: copy.retentionPolicy, modelRightsDisclosed: copy.modelRightsDisclosed, region: parent.family.region,
+          verificationStatus: refused ? "not_required" : null, ...(refused ? {} : { intakeStoppedAt: null }),
+        },
+      });
+      await purgeTrainingFeedbackForParent(parentId, tx);
     });
   },
   vote_withdrawn: async (act) => {

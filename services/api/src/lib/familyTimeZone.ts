@@ -9,6 +9,7 @@ import { timeZoneCheckEmail, timeZoneProtectionEndedEmail } from "./email/templa
 import { expireCommandsBeforeNewStart, expireEndedCommands } from "./deviceCommands.js";
 import { childGate, closedByTimeZone, lastNewStart, type MarketSignals } from "./marketGate.js";
 import { publishChildRules } from "./ruleSync.js";
+import { purgeTrainingFeedbackOutsideMarkets } from "./trainingFeedback.js";
 
 /**
  * The family's time zone also decides the age gate (#1372): a zone can close a child for whom OSRA may not run
@@ -72,6 +73,7 @@ export async function chooseFamilyTimeZone(input: {
       return { ok: false as const, status: 409 as const, error: "timezone_closes_child" as const, children: closing.map(named), otherParents };
     }
     const family = await tx.family.update({ where: { id: familyId }, data: { timezone, timezoneSource: "parent" } });
+    await purgeTrainingFeedbackOutsideMarkets(familyId, after, tx);
     for (const [id, protectionRestartedAt] of byBirthday) await tx.child.update({ where: { id }, data: { protectionRestartedAt } });
     if (closing.length > 0) {
       await tx.child.updateMany({

@@ -127,18 +127,12 @@ describe("GET /v1/consent-copy", () => {
   });
 });
 
-describe("GET /v1/consent-copy — box 2 behind CONSENT_AI_IMPROVEMENT_VISIBLE (#1305 F1)", () => {
-  let app: Awaited<ReturnType<typeof buildApp>>;
-
-  beforeAll(async () => {
-    app = await buildApp(consentCopyRoutes, "/v1");
-  });
-
+describe("the retired AI box (#1373)", () => {
   afterEach(() => {
     vi.unstubAllEnvs();
   });
 
-  it("is off unless the switch says exactly true", () => {
+  it("the Approval 2 switch is off unless it says exactly true", () => {
     expect(aiImprovementVisible({})).toBe(false);
     for (const value of ["", "0", "1", "false", "yes", "on"]) {
       expect(aiImprovementVisible({ CONSENT_AI_IMPROVEMENT_VISIBLE: value }), value).toBe(false);
@@ -148,47 +142,23 @@ describe("GET /v1/consent-copy — box 2 behind CONSENT_AI_IMPROVEMENT_VISIBLE (
     }
   });
 
-  it("with the switch off, the copy is exactly box 1 (the default)", async () => {
-    vi.stubEnv("CONSENT_AI_IMPROVEMENT_VISIBLE", "false");
-    const body = (await app.inject({ method: "GET", url: "/v1/consent-copy?locale=en" })).json();
-    expect(body.purposes.map((purpose: { key: string }) => purpose.key)).toEqual(["terms_privacy"]);
-    expect(JSON.stringify(body)).not.toContain("ai_improvement");
+  // Mutant: serve the short text again while the switch is on.
+  it.each(["true", "false"])("the sign-up copy never offers it (switch %s)", async (value) => {
+    vi.stubEnv("CONSENT_AI_IMPROVEMENT_VISIBLE", value);
+    const app = await buildApp(consentCopyRoutes, "/v1");
+    for (const locale of ["en", "ar"]) {
+      const body = (await app.inject({ method: "GET", url: `/v1/consent-copy?locale=${locale}` })).json();
+      expect(body.purposes.map((purpose: { key: string }) => purpose.key)).toEqual(["terms_privacy"]);
+    }
+    await app.close();
   });
 
-  it("with the switch on, box 2 follows box 1 with its own hash, and box 1 does not change", async () => {
-    // Mutant: drop the push in consentCopyFor and the second key is missing; hash the wrong string and the
-    // pinned hash fails; bump CONSENT_TEXT_VERSION and every existing parent is sent back to re-accept.
-    vi.stubEnv("CONSENT_AI_IMPROVEMENT_VISIBLE", "true");
-    const res = await app.inject({ method: "GET", url: "/v1/consent-copy?locale=en" });
-    expect(res.statusCode).toBe(200);
-    const body = res.json();
-    expect(body.textVersion).toBe("signup-v1");
-    expect(body.purposes).toHaveLength(2);
-    const [box1, box2] = body.purposes;
-    expect(box1).toMatchObject({ key: "terms_privacy", text: ENGLISH_BOX, textHash: sha256(ENGLISH_BOX) });
-    expect(box2).toEqual({
-      key: "ai_improvement",
-      required: false,
-      locale: "en",
-      text: AI_IMPROVEMENT_BOX,
-      textHash: sha256(AI_IMPROVEMENT_BOX),
-    });
-    expect(box2.textHash).not.toBe(box1.textHash);
-  });
-
-  it("serves the Arabic Bureau's box 2 byte for byte with its own locale and hash", async () => {
-    // Mutant: omitting the Arabic entry or serving English under an Arabic locale fails this row.
-    vi.stubEnv("CONSENT_AI_IMPROVEMENT_VISIBLE", "true");
-    const body = (await app.inject({ method: "GET", url: "/v1/consent-copy?locale=ar" })).json();
-    expect(body.locale).toBe("ar");
-    expect(body.purposes[0].text).toBe(ARABIC_BOX);
-    expect(body.purposes[1]).toEqual({
-      key: "ai_improvement",
-      required: false,
-      locale: "ar",
-      text: AI_IMPROVEMENT_BOX_AR,
-      textHash: sha256(AI_IMPROVEMENT_BOX_AR),
-    });
-    expect(/[‎‏؜]/.test(body.purposes[1].text)).toBe(false);
+  // The proof of a withdrawal names the text the parent once accepted, so both stay pinned byte for byte.
+  it("keeps the exact old texts for a withdrawal", () => {
+    for (const [locale, text] of [["en", AI_IMPROVEMENT_BOX], ["ar", AI_IMPROVEMENT_BOX_AR]] as const) {
+      expect(consentCopyFor(locale, {}, true).purposes[1]).toEqual({
+        key: "ai_improvement", required: false, locale, text, textHash: sha256(text),
+      });
+    }
   });
 });

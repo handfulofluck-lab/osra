@@ -32,6 +32,7 @@ import 'features/reports/usage_history_screen.dart';
 import 'features/rules/rules_editor_screen.dart';
 import 'features/rules/rules_overview_list.dart' show RulesSection;
 import 'features/rules/web_filter_p12_screen.dart' show WebFilterP12Route;
+import 'features/settings/ai_learning_screen.dart';
 import 'features/settings/about_screen.dart';
 import 'features/rules/screen_time_screen.dart';
 import 'features/settings/appearance_screen.dart';
@@ -194,6 +195,11 @@ final List<RouteBase> appRoutes = [
   GoRoute(path: '/settings/permissions', builder: (_, __) => const PermissionsScreen()),
   // P-23: what is kept, where, and the privacy actions (UX final decisions, 25 Nov).
   GoRoute(path: '/settings/privacy', builder: (_, __) => const PrivacyScreen()),
+  // #1373: the optional consent to AI model learning (Approval 2), with the signed words.
+  GoRoute(
+    path: aiLearningRoute,
+    builder: (_, s) => AiLearningScreen(fromSetup: s.uri.queryParameters['from'] == 'setup'),
+  ),
   // #442 PR 2: Play requires account deletion to be reachable in the app.
   GoRoute(path: '/settings/delete-account', builder: (_, __) => const DeleteAccountScreen()),
   // ADR-0031 step 3b: the co-parent's approval prompt. The dashboard and the
@@ -261,8 +267,10 @@ final routerProvider = Provider<GoRouter>((ref) {
     // #1305 item 12 (ADR-0051): until the server says the address is confirmed, a new account sees only the
     // confirm step. The server holds back child data and pairing anyway; this keeps the app from showing an
     // empty family. An older server sends neither flag, so this never fires against it.
+    // #1373 (ADR-0100 rule 9): an active AI model learning yes stays withdrawable before email confirmation
+    // (AiLearningScreen itself withholds any new yes while unconfirmed).
     if (auth.isAuthenticated && (auth.parent?.needsEmailVerification ?? false)) {
-      return location == '/verify-email' ? null : '/verify-email';
+      return location == '/verify-email' || location == aiLearningRoute ? null : '/verify-email';
     }
 
     if (onboarding.complete) {

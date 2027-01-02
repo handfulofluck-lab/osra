@@ -66,6 +66,11 @@ export const RESTORE_INVENTORY: Record<string, Answer> = {
     recorded: { parent_consent_withdrawn: "purpose action" },
     fact: "id parentId textVersion documentVersion locale textHash surface clientVersion eventType documentHashes exactWording authEvent authorityConfirmed region createdAt",
   },
+  Approval2ConsentEvent: {
+    recorded: { ai_learning_off: "id consentId childId state noticeVersion noticeHash intakeStoppedAt" },
+    fact: "eventType parentId checkboxWording buttonWording locale trainingCategories purposes awsRegion "
+      + "retentionPolicy modelRightsDisclosed region verificationMethod verificationStatus expiresAt surface clientVersion createdAt",
+  },
   RuleSet: {
     recorded: {
       monitoring_changed: "socialMonitoring socialMonitoringOrigin incomingPreviewRevisions",

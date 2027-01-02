@@ -101,6 +101,9 @@ const ALWAYS_ALLOWED: Array<{ method: string; pattern: RegExp }> = [
   { method: "POST", pattern: /^\/v1\/auth\/logout-all$/ },
   { method: "POST", pattern: /^\/v1\/family\/children\/[^/]+\/consent\/revoke$/ },
   { method: "DELETE", pattern: /^\/v1\/family\/children\/[^/]+$/ },
+  // #1373: reading the AI learning choice and turning it off. Saying yes is a different address and stays inside.
+  { method: "GET", pattern: /^\/v1\/me\/consents\/approval2$/ },
+  { method: "POST", pattern: /^\/v1\/me\/consents\/approval2\/withdraw$/ },
   // A5 as amended on #528: sign-out starts by removing this phone's push token (#356), and a parent who
   // cannot update (an app that no longer supports their phone) must still be able to take the family's
   // data out and delete their account or the whole family. A prefixed `/` route also answers with a
