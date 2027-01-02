@@ -875,13 +875,18 @@ class PairingActivity : ComponentActivity() {
     private val duplicateAgentUnpairedNotice = mutableStateOf<String?>(null)
 
     private fun refreshDuplicateAgentUnpairedNotice() {
+        val result = duplicateAgentDetector.detect()
+        val selfPaired = settings.isManagedWhenAlreadyActiveSync()
         duplicateAgentUnpairedNotice.value =
-            if (com.familyshield.agent.capabilities.DuplicateAgentPolicy.showUnpairedNotice(
-                    result = duplicateAgentDetector.detect(),
-                    selfPaired = settings.isManagedWhenAlreadyActiveSync(),
-                )
-            ) {
-                getString(R.string.duplicate_agent_unpaired_notice)
+            if (com.familyshield.agent.capabilities.DuplicateAgentPolicy.showUnpairedNotice(result, selfPaired)) {
+                val installed = result as com.familyshield.agent.capabilities.DuplicateAgentPolicy.DetectionResult.Installed
+                val resId = when (installed.trust) {
+                    com.familyshield.agent.capabilities.DuplicateAgentPolicy.SiblingTrust.OUR_APP ->
+                        R.string.duplicate_agent_unpaired_notice
+                    com.familyshield.agent.capabilities.DuplicateAgentPolicy.SiblingTrust.UNVERIFIED ->
+                        R.string.duplicate_agent_unpaired_notice_unverified
+                }
+                getString(resId)
             } else {
                 null
             }
@@ -2838,42 +2843,61 @@ class PairingActivity : ComponentActivity() {
     }
 
     /**
-     * ADR-0039 D1: Parent Settings warning + "Open other app" handoff for a second OSRA Kids edition on this phone.
-     * Reachable only inside [showParentSettings] (behind parent PIN, while paired), and [DuplicateAgentPolicy.uninstallTarget]
-     * refuses self or unpaired states. Launches the other app directly (so the parent can run Parent settings -> Remove
-     * protection -> Uninstall), falling back to Android's App Info page only if no launch intent resolves. Zero new
-     * manifest permissions and no device-admin list query.
+     * ADR-0039 D1: Parent Settings warning + handoff for a second OSRA Kids package on this phone.
+     * Reachable only inside [showParentSettings] (behind parent PIN, while paired), and
+     * [DuplicateAgentPolicy.parentSettingsTarget] refuses self or unpaired states. Launches the other
+     * app ONLY when its signing certificate matches a known OSRA key; any foreign or unreadable
+     * signature opens Android's App Info page with neutral wording (no mention of Remove protection or
+     * parent PIN). Zero new manifest permissions and no device-admin list query.
      */
     private fun duplicateAgentLine(): ParentSettingsLine? {
-        com.familyshield.agent.capabilities.DuplicateAgentPolicy.uninstallTarget(
+        val target = com.familyshield.agent.capabilities.DuplicateAgentPolicy.parentSettingsTarget(
             ownPackage = packageName,
             result = duplicateAgentDetector.detect(),
             selfPaired = settings.isManagedWhenAlreadyActiveSync(),
         ) ?: return null
-        return ParentSettingsLine(
-            text = getString(R.string.duplicate_agent_parent_settings_warning),
-            tone = ParentSettingsTone.WARN,
-            actionLabel = getString(R.string.duplicate_agent_open_other_app),
-            onAction = { openDuplicateAgent() },
-        )
+        val launchable = target.trust == com.familyshield.agent.capabilities.DuplicateAgentPolicy.SiblingTrust.OUR_APP &&
+            runCatching { packageManager.getLaunchIntentForPackage(target.siblingPackage) }.getOrNull() != null
+        val route = com.familyshield.agent.capabilities.DuplicateAgentPolicy.openRoute(target.trust, launchable)
+        return when (route) {
+            com.familyshield.agent.capabilities.DuplicateAgentPolicy.SiblingOpenRoute.LAUNCH_OTHER_APP ->
+                ParentSettingsLine(
+                    text = getString(R.string.duplicate_agent_parent_settings_warning),
+                    tone = ParentSettingsTone.WARN,
+                    actionLabel = getString(R.string.duplicate_agent_open_other_app),
+                    onAction = { openDuplicateAgent() },
+                )
+            com.familyshield.agent.capabilities.DuplicateAgentPolicy.SiblingOpenRoute.APP_INFO_FALLBACK ->
+                ParentSettingsLine(
+                    text = getString(R.string.duplicate_agent_parent_settings_unverified),
+                    tone = ParentSettingsTone.WARN,
+                    actionLabel = getString(R.string.duplicate_agent_open_app_info),
+                    onAction = { openDuplicateAgent() },
+                )
+        }
     }
 
     private fun openDuplicateAgent() {
-        val target = com.familyshield.agent.capabilities.DuplicateAgentPolicy.uninstallTarget(
+        val target = com.familyshield.agent.capabilities.DuplicateAgentPolicy.parentSettingsTarget(
             ownPackage = packageName,
             result = duplicateAgentDetector.detect(),
             selfPaired = settings.isManagedWhenAlreadyActiveSync(),
         ) ?: return
         awaitingExternalSetupReturn = true
-        val launchIntent = runCatching { packageManager.getLaunchIntentForPackage(target) }.getOrNull()
-        when (com.familyshield.agent.capabilities.DuplicateAgentPolicy.openRoute(launchIntent != null)) {
+        val launchIntent =
+            if (target.trust == com.familyshield.agent.capabilities.DuplicateAgentPolicy.SiblingTrust.OUR_APP) {
+                runCatching { packageManager.getLaunchIntentForPackage(target.siblingPackage) }.getOrNull()
+            } else {
+                null
+            }
+        when (com.familyshield.agent.capabilities.DuplicateAgentPolicy.openRoute(target.trust, launchIntent != null)) {
             com.familyshield.agent.capabilities.DuplicateAgentPolicy.SiblingOpenRoute.LAUNCH_OTHER_APP -> {
                 val siblingLaunchIntent = launchIntent ?: return
                 siblingLaunchIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                 runCatching { startActivity(siblingLaunchIntent) }
             }
             com.familyshield.agent.capabilities.DuplicateAgentPolicy.SiblingOpenRoute.APP_INFO_FALLBACK -> {
-                runCatching { openSettingsPage(RestrictedSettingsPolicy.appInfoIntent(target)) }
+                runCatching { openSettingsPage(RestrictedSettingsPolicy.appInfoIntent(target.siblingPackage)) }
             }
         }
     }

@@ -227,6 +227,9 @@
     <string name="duplicate_agent_unpaired_notice">Bu telefonda başka bir OSRA Kids uygulaması daha var. Yalnızca biri yeterlidir. Bunu kullanmaya devam etmek için önce kurulumu burada tamamlayın. Ardından diğer uygulamayı açın, Ebeveyn ayarları bölümüne gidin, \"Korumayı kaldır\"a dokunun ve uygulamayı kaldırın. Ebeveyn PIN\'i iki kez istenecektir. Diğer uygulama hiç kurulmadıysa yalnızca kaldırın.</string>
     <string name="duplicate_agent_parent_settings_warning">Bu telefonda başka bir OSRA Kids uygulaması daha var. Yalnızca biri yeterlidir. Bunu kullanmaya devam etmek için diğer uygulamayı açın, Ebeveyn ayarları bölümüne gidin, \"Korumayı kaldır\"a dokunun ve uygulamayı kaldırın. Ebeveyn PIN\'i iki kez istenecektir. Diğer uygulama hiç kurulmadıysa yalnızca kaldırın.</string>
     <string name="duplicate_agent_open_other_app">Diğer uygulamayı aç</string>
+    <string name="duplicate_agent_unpaired_notice_unverified">Bu telefonda ikinci bir OSRA Kids uygulaması olabilir, ancak OSRA bunun bize ait olduğunu doğrulayamıyor. Ebeveyn PIN\'inizi o uygulamaya girmeyin. Önce bu uygulamayı kurun. Ardından diğerini telefonun Ayarlar bölümünden kaldırın. Telefon buna izin vermezse support@osratech.com adresine yazın.</string>
+    <string name="duplicate_agent_parent_settings_unverified">Bu telefonda ikinci bir OSRA Kids uygulaması olabilir, ancak OSRA bunun bize ait olduğunu doğrulayamıyor. Ebeveyn PIN\'inizi o uygulamaya girmeyin. Yalnızca bir uygulama yeterlidir: diğer uygulamanın uygulama bilgilerini açın ve uygulamayı kaldırın. Telefon buna izin vermezse support@osratech.com adresine yazın.</string>
+    <string name="duplicate_agent_open_app_info">Uygulama bilgilerini aç</string>
 
     <!-- Pairing refusal details -->
     <string name="setup_error_server_url_required">Sunucu URL\'si gerekli</string>

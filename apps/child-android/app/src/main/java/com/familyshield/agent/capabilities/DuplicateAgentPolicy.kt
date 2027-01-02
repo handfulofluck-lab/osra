@@ -3,9 +3,10 @@ package com.familyshield.agent.capabilities
 /**
  * ADR-0039 D1: detects when another OSRA Kids edition is installed on the same Android phone.
  *
- * Pure and Android-free: [DuplicateAgentDetector] wraps `PackageManager` and hands each lookup
- * result here, so every edge case (all six ordered sibling pairs, self-only, spoofed prefixes,
- * read failures, and the paired/PIN-only uninstall guard) is pinned in JVM unit tests.
+ * Pure and Android-free: [DuplicateAgentDetector] wraps `PackageManager` and hands each lookup and
+ * signing-certificate check here, so every edge case (all six ordered sibling pairs, self-only,
+ * spoofed prefixes, read failures, signing-key verification, and the paired/PIN-only guard) is
+ * pinned in JVM unit tests.
  */
 object DuplicateAgentPolicy {
 
@@ -16,37 +17,115 @@ object DuplicateAgentPolicy {
         "com.osratech.child.full",
     )
 
+    private val SHA256_HEX = Regex("^[0-9a-f]{64}$")
+
     enum class LookupResult {
         INSTALLED,
         NOT_FOUND,
         ERROR,
     }
 
+    /** Outcome of verifying a sibling package's Android signing certificate against our known keys. */
+    enum class SignatureCheck {
+        TRUSTED_KEY,
+        FOREIGN_KEY,
+        UNREADABLE,
+    }
+
+    /**
+     * Whether a detected sibling is confirmed signed by one of our own known keys ([OUR_APP]) or
+     * must be treated as unverified ([UNVERIFIED]: foreign key, unreadable signature, or no known
+     * keys configured in this build).
+     */
+    enum class SiblingTrust {
+        OUR_APP,
+        UNVERIFIED,
+    }
+
     sealed class DetectionResult {
-        data class Installed(val siblingPackage: String) : DetectionResult()
+        data class Installed(
+            val siblingPackage: String,
+            val trust: SiblingTrust = SiblingTrust.UNVERIFIED,
+        ) : DetectionResult()
+
         object NotInstalled : DetectionResult()
         object Unknown : DetectionResult()
     }
+
+    /** Target package and verified trust level for the PIN-gated Parent Settings action. */
+    data class ParentSettingsTarget(
+        val siblingPackage: String,
+        val trust: SiblingTrust,
+    )
 
     /** Sibling OSRA Kids package IDs that are not [ownPackage]. */
     fun siblingPackages(ownPackage: String): List<String> =
         KNOWN_PACKAGES.filter { it != ownPackage }
 
+    /** Unreadable signatures always count as [SiblingTrust.UNVERIFIED] (fail closed). */
+    fun trustOf(check: SignatureCheck): SiblingTrust = when (check) {
+        SignatureCheck.TRUSTED_KEY -> SiblingTrust.OUR_APP
+        SignatureCheck.FOREIGN_KEY, SignatureCheck.UNREADABLE -> SiblingTrust.UNVERIFIED
+    }
+
+    /** Parses a comma-separated list of 64-hex SHA-256 certificate digests; malformed tokens are dropped. */
+    fun parseKnownCertDigests(csv: String): Set<String> = csv
+        .split(",")
+        .asSequence()
+        .map { it.trim().lowercase() }
+        .filter { SHA256_HEX.matches(it) }
+        .toSet()
+
     /**
-     * Evaluates whether another OSRA Kids package is installed alongside [ownPackage].
+     * Returns the SHA-256 signing certificate set trusted as our own OSRA Kids editions.
+     *
+     * Release builds (`isDebug == false`) trust ONLY the explicitly configured release certificates
+     * (empty when unconfigured -> fail-safe to Android App Info). Only debug builds may additionally
+     * trust their own debug/test signing certificate.
+     */
+    fun trustedCertsForBuild(
+        configuredCsv: String,
+        ownCertSha256: String?,
+        isDebug: Boolean,
+    ): Set<String> {
+        val base = parseKnownCertDigests(configuredCsv)
+        if (!isDebug) return base
+        val own = ownCertSha256?.trim()?.lowercase()
+        return if (own != null && SHA256_HEX.matches(own)) base + own else base
+    }
+
+    /** Decodes a valid 64-character lowercase hex SHA-256 string into its 32 raw bytes. */
+    fun hexToBytes(hex: String): ByteArray {
+        val normalized = hex.trim().lowercase()
+        require(SHA256_HEX.matches(normalized)) { "invalid SHA-256 hex digest" }
+        return ByteArray(32) { i ->
+            ((Character.digit(normalized[i * 2], 16) shl 4) or Character.digit(normalized[i * 2 + 1], 16)).toByte()
+        }
+    }
+
+    /**
+     * Evaluates whether another OSRA Kids package is installed alongside [ownPackage] and whether
+     * its signing certificate matches one of our known keys.
      *
      * - If any sibling lookup returns [LookupResult.INSTALLED], returns [DetectionResult.Installed]
-     *   with the first installed sibling in [KNOWN_PACKAGES] order.
+     *   with the first installed sibling in [KNOWN_PACKAGES] order and its [SiblingTrust].
      * - If no sibling is confirmed installed and any lookup returned [LookupResult.ERROR], returns
      *   [DetectionResult.Unknown] so the caller omits `duplicateAgent` from the report and shows
      *   neither "all fine" nor a warning.
      * - Otherwise returns [DetectionResult.NotInstalled].
      */
-    fun detect(ownPackage: String, lookup: (String) -> LookupResult): DetectionResult {
+    fun detect(
+        ownPackage: String,
+        lookup: (String) -> LookupResult,
+        verifySignature: (String) -> SignatureCheck = { SignatureCheck.UNREADABLE },
+    ): DetectionResult {
         var sawError = false
         for (candidate in siblingPackages(ownPackage)) {
             when (lookup(candidate)) {
-                LookupResult.INSTALLED -> return DetectionResult.Installed(candidate)
+                LookupResult.INSTALLED -> return DetectionResult.Installed(
+                    siblingPackage = candidate,
+                    trust = trustOf(verifySignature(candidate)),
+                )
                 LookupResult.NOT_FOUND -> Unit
                 LookupResult.ERROR -> sawError = true
             }
@@ -57,6 +136,7 @@ object DuplicateAgentPolicy {
     /**
      * Value for `capabilities.duplicateAgent`.
      *
+     * Stays `true` for any installed sibling (whether signed by our key or unverified).
      * [DetectionResult.Unknown] maps to `null` so the key is omitted from the wire report instead
      * of claiming `false` ("all fine") or `true` (a false warning).
      */
@@ -74,24 +154,28 @@ object DuplicateAgentPolicy {
         !selfPaired && result is DetectionResult.Installed
 
     /**
-     * How the PIN-gated Parent Settings button hands off to the other OSRA Kids app.
+     * How the PIN-gated Parent Settings button hands off to the other app.
      *
-     * Android disables Uninstall on App Info while an app holds active Device Admin, so the button
-     * launches the other app directly (where the parent uses Parent settings → Remove protection →
-     * Uninstall) and falls back to Android's App Info page only when the other app has no launch
-     * intent. Never reads `DevicePolicyManager.activeAdmins`.
+     * Only a sibling confirmed signed by one of our own known keys ([SiblingTrust.OUR_APP]) may be
+     * launched directly; any foreign or unreadable signature ([SiblingTrust.UNVERIFIED]) or missing
+     * launch intent opens Android's App Info page instead so the parent is never sent into an
+     * unverified look-alike app. Never reads `DevicePolicyManager.activeAdmins`.
      */
     enum class SiblingOpenRoute {
         LAUNCH_OTHER_APP,
         APP_INFO_FALLBACK,
     }
 
-    fun openRoute(hasLaunchIntent: Boolean): SiblingOpenRoute =
-        if (hasLaunchIntent) SiblingOpenRoute.LAUNCH_OTHER_APP else SiblingOpenRoute.APP_INFO_FALLBACK
+    fun openRoute(trust: SiblingTrust, hasLaunchIntent: Boolean): SiblingOpenRoute =
+        if (trust == SiblingTrust.OUR_APP && hasLaunchIntent) {
+            SiblingOpenRoute.LAUNCH_OTHER_APP
+        } else {
+            SiblingOpenRoute.APP_INFO_FALLBACK
+        }
 
     /**
-     * Package ID that the PIN-gated Parent Settings action may open, or `null` when no action may
-     * be offered.
+     * Target package + signature trust for the PIN-gated Parent Settings action, or `null` when no
+     * action may be offered.
      *
      * Guards:
      * - Never offered while this app is unpaired (`!selfPaired`).
@@ -99,15 +183,22 @@ object DuplicateAgentPolicy {
      * - Never targets any package outside [KNOWN_PACKAGES].
      * - Never offered on [DetectionResult.NotInstalled] or [DetectionResult.Unknown].
      */
-    fun uninstallTarget(
+    fun parentSettingsTarget(
         ownPackage: String,
         result: DetectionResult,
         selfPaired: Boolean,
-    ): String? {
+    ): ParentSettingsTarget? {
         if (!selfPaired) return null
         val installed = result as? DetectionResult.Installed ?: return null
         if (installed.siblingPackage == ownPackage) return null
         if (installed.siblingPackage !in KNOWN_PACKAGES) return null
-        return installed.siblingPackage
+        return ParentSettingsTarget(installed.siblingPackage, installed.trust)
     }
+
+    /** Package ID for the PIN-gated Parent Settings action, or `null` when refused. */
+    fun uninstallTarget(
+        ownPackage: String,
+        result: DetectionResult,
+        selfPaired: Boolean,
+    ): String? = parentSettingsTarget(ownPackage, result, selfPaired)?.siblingPackage
 }

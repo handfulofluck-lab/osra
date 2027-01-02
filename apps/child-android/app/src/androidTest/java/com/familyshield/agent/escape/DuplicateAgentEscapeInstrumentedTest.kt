@@ -100,6 +100,13 @@ class DuplicateAgentEscapeInstrumentedTest {
             assertTrue("Synthetic test pairing must persist in AgentSettings", saved)
         }
         SetupCompletionStore.markCompleted(app, TEST_DEVICE_ID)
+        // #2453: prior tests call forgetRules(), leaving cachedRules == null so paired fail-closed
+        // (AND-03) would immediately send the launched sibling app Home. Load allow-all rules first.
+        assertNotNull(
+            "rules must load from LocalRulesServer before launching sibling app",
+            runBlocking { entry.ruleRepository().refresh() },
+        )
+        EscapeTestSupport.clearBlockAndDismiss(instrumentation, targetContext, entry)
         device.pressHome()
         device.waitForIdle()
     }
@@ -161,8 +168,11 @@ class DuplicateAgentEscapeInstrumentedTest {
 
         val detector = DuplicateAgentDetector(targetContext)
         assertEquals(
-            "Both apps installed must detect sibling $SIBLING_PKG",
-            DuplicateAgentPolicy.DetectionResult.Installed(SIBLING_PKG),
+            "Both debug apps signed with the same test key must detect trusted sibling $SIBLING_PKG",
+            DuplicateAgentPolicy.DetectionResult.Installed(
+                SIBLING_PKG,
+                DuplicateAgentPolicy.SiblingTrust.OUR_APP,
+            ),
             detector.detect(),
         )
         assertEquals(true, DuplicateAgentPolicy.wireValue(detector.detect()))
@@ -216,9 +226,11 @@ class DuplicateAgentEscapeInstrumentedTest {
         assertNotNull("Parent settings must show '$openOtherLabel'", openOtherBtn)
         openOtherBtn!!.click()
 
+        val siblingOpened = device.wait(Until.hasObject(By.pkg(SIBLING_PKG)), 12_000L) == true
         assertTrue(
-            "Tapping '$openOtherLabel' must launch $SIBLING_PKG into the foreground (front=${device.currentPackageName})",
-            device.wait(Until.hasObject(By.pkg(SIBLING_PKG)), 12_000L),
+            "Tapping '$openOtherLabel' must launch $SIBLING_PKG into the foreground " +
+                "(front=${device.currentPackageName}, focus=${EscapeTestSupport.focusSummary(instrumentation)})",
+            siblingOpened,
         )
 
         // 3. Open Android App Info for the sibling via shell `am start` (bypasses Android 14 BAL
