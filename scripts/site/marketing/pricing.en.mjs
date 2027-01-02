@@ -138,7 +138,7 @@ export default {
       },
       {
         title: "Location, saved places and SOS",
-        text: "Saved places, Locate now, and one-tap SOS that stays queued without internet and sends as soon as the phone reconnects.",
+        text: "Saved places, Locate now, and one-tap SOS. No internet? OSRA Kids keeps the SOS and tries again when the phone is back online, for up to 24 hours.",
       },
       {
         title: "Chat safety alerts where available",
