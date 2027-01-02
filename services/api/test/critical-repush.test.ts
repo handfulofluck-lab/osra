@@ -17,13 +17,13 @@ vi.mock("ioredis", async () => {
 });
 
 /**
- * #2088: a critical alert no parent phone has fetched is pushed again after 3, 10, 30 and 60 minutes.
+ * #2088: a critical alert is pushed again after 3, 10, 30 and 60 minutes, to each parent whose phone has not fetched it.
  *
  * Every row runs twice: against `MemoryRedis` below, and against a real Redis when `OSRA_TEST_REDIS_URL` is set (CI),
  * where the scripts themselves run.
  *
  * Mutants: no `alertsFetchedByParent` in the route; `advance` without its comparison; `fetched` without the version;
- * `plan` without the look at what was fetched; `counts` always true.
+ * `skipParentIds` left out, or read before the repeat is taken; a fetch that ends the plan for everybody.
  */
 const redisUrl = process.env.OSRA_TEST_REDIS_URL;
 if (process.env.OSRA_REQUIRE_REDIS_TESTS === "1" && !redisUrl) throw new Error("OSRA_TEST_REDIS_URL is required when OSRA_REQUIRE_REDIS_TESTS=1");
@@ -47,23 +47,16 @@ class MemoryRedis implements Backend {
     const h = this.hashes.get(key) ?? {};
     this.hashes.set(key, h);
     const stop = () => { for (const f of this.plan) delete h[f]; this.due.delete(id); };
-    const counts = (parent: string) => h.exclude !== parent && (!h.only || h.only.includes(`,${parent},`));
     if (script === UNREAD_CRITICAL_SCRIPTS.plan) {
       const [version, first, dueAt, , family, bypass, exclude, only] = a;
       if (h.version && Number(h.version) > Number(version)) return 0;
       Object.assign(h, { version, first, sent: "0", family, bypass, exclude, only });
-      if (Object.keys(h).some((f) => f.startsWith("fetched:") && Number(h[f]) >= Number(version) && counts(f.slice(8)))) {
-        stop();
-        return 0;
-      }
       this.due.set(id, Number(dueAt));
       return 1;
     }
     if (script === UNREAD_CRITICAL_SCRIPTS.fetched) {
       const [parent, version] = a;
-      const newest = Math.max(Number(h[`fetched:${parent}`] ?? 0), Number(version));
-      h[`fetched:${parent}`] = String(newest);
-      if (h.version && Number(h.version) <= newest && counts(parent)) stop();
+      h[`fetched:${parent}`] = String(Math.max(Number(h[`fetched:${parent}`] ?? 0), Number(version)));
       return 1;
     }
     if (script === UNREAD_CRITICAL_SCRIPTS.advance) {
@@ -98,10 +91,13 @@ async function realRedis(): Promise<Backend & { quit(): Promise<unknown> }> {
 const START = new Date("2026-12-24T10:00:00Z").getTime();
 const at = (minutes: number) => new Date(START + minutes * 60_000);
 
-describe.sequential.each(redisUrl ? ["memory", "real Redis"] : ["memory"])("a critical alert that no parent phone has fetched (%s)", (kind) => {
+describe.sequential.each(redisUrl ? ["memory", "real Redis"] : ["memory"])("a critical alert that a parent phone has not fetched (%s)", (kind) => {
   let app: FastifyInstance;
   let backend: Backend & { quit?(): Promise<unknown> };
   let pushes: number;
+  /** The tokens that got a push, in order. */
+  let reached: string[];
+  let parents: Array<{ id: string; sessionVersion: number; notificationLevels: null }>;
   let alert: Record<string, unknown>;
 
   beforeAll(async () => {
@@ -117,6 +113,8 @@ describe.sequential.each(redisUrl ? ["memory", "real Redis"] : ["memory"])("a cr
     vi.stubEnv("CRITICAL_REPEAT_ENABLED", "1");
     vi.useFakeTimers({ now: START, toFake: ["Date"] });
     pushes = 0;
+    reached = [];
+    parents = [{ id: "p1", sessionVersion: 0, notificationLevels: null }];
     alert = {
       id: "alert-1", childId: "c1", familyId: "fam-1", severity: "critical", category: "tamper", title: "t", body: "b",
       metadata: { type: "app_uninstalled" }, acknowledged: false, heldDuringSetup: false, createdAt: at(0), lastActivityAt: at(0),
@@ -131,14 +129,16 @@ describe.sequential.each(redisUrl ? ["memory", "real Redis"] : ["memory"])("a cr
     );
     redis.hgetall.mockImplementation((key: string) => backend.hgetall(key));
     redis.zrangebyscore = vi.fn((key: string, min: number, max: number, ...limit: (string | number)[]) => backend.zrangebyscore(key, min, max, ...limit));
-    prismaMock.parent.findMany.mockImplementation(async () => [{ id: "p1", sessionVersion: 0, notificationLevels: null }]);
+    // As the database answers `id`, so that a parent who is left out is really left out.
+    prismaMock.parent.findMany.mockImplementation((async ({ where }: { where: { id?: { not?: string; notIn?: string[] } } }) =>
+      parents.filter((p) => p.id !== where.id?.not && !where.id?.notIn?.includes(p.id))) as never);
     prismaMock.parentPushToken.findMany.mockResolvedValue([{ id: "t1", parentId: "p1", token: "tok", platform: "android", sessionVersion: 0 }]);
     prismaMock.digestPrefs.findUnique.mockResolvedValue(null);
     prismaMock.alert.findUnique.mockImplementation(async () => alert);
     prismaMock.alert.findMany.mockImplementation(async () => [alert]);
     prismaMock.alert.count.mockResolvedValue(1);
     prismaMock.parent.findUnique.mockResolvedValue({ id: "p1", familyId: "fam-1", role: "owner", permissions: [], sessionVersion: 0, emailVerifiedAt: new Date(0) });
-    setPushProviders([{ platform: "android", send: async () => { pushes += 1; return { ok: true }; } }]);
+    setPushProviders([{ platform: "android", send: async (token: string) => { pushes += 1; reached.push(token); return { ok: true }; } }]);
     app = await buildApp((a) => a.register(alertsRoutes, { prefix: "/v1/alerts" }));
   });
   afterEach(async () => {
@@ -198,7 +198,6 @@ describe.sequential.each(redisUrl ? ["memory", "real Redis"] : ["memory"])("a cr
     await push();
     prismaMock.alert.findUnique.mockImplementationOnce((async () => {
       await read();
-      expect(await planned()).toBe(0);
       return alert;
     }) as never);
     expect(await run(3)).toBe(0);
@@ -229,7 +228,8 @@ describe.sequential.each(redisUrl ? ["memory", "real Redis"] : ["memory"])("a cr
     prismaMock.alert.findMany.mockImplementationOnce((async () => [old]) as never);
     await read();
     await push();
-    expect(await planned()).toBe(0);
+    expect(await run(3)).toBe(0);
+    expect(pushes).toBe(1);
   });
 
   it("a job that waited for the database leaves the plan of a newer event alone", async () => {
@@ -273,18 +273,66 @@ describe.sequential.each(redisUrl ? ["memory", "real Redis"] : ["memory"])("a cr
     expect(await run(6)).toBe(1);
   });
 
-  it("a parent who was left out of the push does not end the repeats by reading, the others do", async () => {
+  const twoParents = () => {
+    parents = ["p1", "p2"].map((id) => ({ id, sessionVersion: 0, notificationLevels: null }));
+    prismaMock.parentPushToken.findMany.mockImplementation((async ({ where }: { where: { parentId: { in: string[] } } }) =>
+      where.parentId.in.map((id) => ({ id: `t-${id}`, parentId: id, token: `tok-${id}`, platform: "android", sessionVersion: 0 }))) as never);
     prismaMock.parent.findUnique.mockImplementation((async ({ where }: { where: { id: string } }) => ({
       id: where.id, familyId: "fam-1", role: "owner", permissions: [], sessionVersion: 0, emailVerifiedAt: new Date(0),
     })) as never);
-    await read("p9");
-    await notifyParentsOfAlert("fam-1", alert as never, undefined, { excludeParentId: "p9" });
-    await read("p9");
+  };
+
+  it("one parent's phone has it, the other's does not: the other still gets every repeat", async () => {
+    twoParents();
+    await push();
+    expect(reached.sort()).toEqual(["tok-p1", "tok-p2"]);
+    reached = [];
+    await read("p1");
     expect(await run(3)).toBe(1);
-    await notifyParentsOfAlert("fam-1", alert as never, undefined, { onlyParentIds: ["p1", "p2"] });
-    await read("p9");
-    expect(await planned()).toBe(1);
+    expect(await run(10)).toBe(1);
+    expect(reached).toEqual(["tok-p2", "tok-p2"]);
     await read("p2");
+    expect(await run(30)).toBe(0);
+    expect(await run(60)).toBe(0);
+    expect(reached).toEqual(["tok-p2", "tok-p2"]);
+  });
+
+  it("a newer event counts for both again, also for the parent who had the older one", async () => {
+    twoParents();
+    await push();
+    await read("p1");
+    vi.setSystemTime(at(1));
+    alert = { ...alert, lastActivityAt: at(1) };
+    await push();
+    reached = [];
+    await read("p2");
+    expect(await run(4)).toBe(1);
+    expect(reached).toEqual(["tok-p1"]);
+  });
+
+  it("a fetch in the moment the repeat is taken still counts", async () => {
+    twoParents();
+    await push();
+    reached = [];
+    const evaluate = backend.eval.bind(backend);
+    const spy = vi.spyOn(backend, "eval").mockImplementation(async (...args) => {
+      const taken = await evaluate(...args);
+      if (args[0] === UNREAD_CRITICAL_SCRIPTS.advance) await read("p1");
+      return taken;
+    });
+    expect(await run(3)).toBe(1);
+    spy.mockRestore();
+    expect(reached).toEqual(["tok-p2"]);
+  });
+
+  it("marked as seen by one parent, it rings at nobody's again", async () => {
+    twoParents();
+    await push();
+    await read("p1");
+    alert.acknowledged = true;
+    reached = [];
+    expect(await run(3)).toBe(0);
+    expect(reached).toEqual([]);
     expect(await planned()).toBe(0);
   });
 

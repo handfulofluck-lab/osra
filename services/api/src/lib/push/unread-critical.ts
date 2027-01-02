@@ -1,8 +1,8 @@
 import { getRedis } from "../../redis.js";
 
 /**
- * #2088: critical alerts that were pushed and that no parent phone has fetched yet. `jobs/criticalRepush.ts`
- * pushes them again on `CRITICAL_REPEAT_MINUTES`.
+ * #2088: critical alerts that were pushed, and which parent's phone has fetched them. `jobs/criticalRepush.ts`
+ * pushes them again on `CRITICAL_REPEAT_MINUTES`, to the parents whose phone has not.
  *
  * Redis only: `unread-critical:due` is a sorted set of alert ids by the time of the next push, and the hash
  * `unread-critical:{alertId}` holds the plan and, per parent, the newest version of the alert that parent's phone has
@@ -10,8 +10,9 @@ import { getRedis } from "../../redis.js";
  * has its own reminders (`jobs/sosReminder.ts`).
  *
  * The version is `Alert.lastActivityAt`: a new event on the same alert is a new version. Every change is one script
- * that names the version it is about. So a fetch ends the plan only for what was fetched, and a job that has waited
- * for the database cannot bring back a plan that ended, or touch the one that replaced it.
+ * that names the version it is about. So a job that has waited for the database cannot bring back a plan that ended, or
+ * touch the one that replaced it. A fetch never ends the plan: it takes that one parent out of the repeats, for the
+ * version that was fetched. The other parent's phone may still be without the alert.
  *
  * A successful `GET /v1/alerts` proves that a phone fetched the alert, not that anybody saw it.
  */
@@ -43,35 +44,21 @@ const STOP =
   "local function stop() " +
   "redis.call('HDEL', KEYS[1], 'version', 'first', 'sent', 'family', 'bypass', 'exclude', 'only'); " +
   "redis.call('ZREM', KEYS[2], ARGV[1]) end; ";
-/** Does a fetch by this parent count? Not when the push left them out. */
-const COUNTS =
-  "local function counts(parent) " +
-  "local only = redis.call('HGET', KEYS[1], 'only') or ''; " +
-  "return redis.call('HGET', KEYS[1], 'exclude') ~= parent and " +
-  "(only == '' or string.find(only, ',' .. parent .. ',', 1, true) ~= nil) end; ";
 
 /** KEYS: the alert's hash, the due set. ARGV[1]: the alert id. */
 export const UNREAD_CRITICAL_SCRIPTS = {
-  /** ARGV: id, version, first push, due, TTL, family, bypass, exclude, only. Nothing if a newer version is planned or a parent has fetched this one. */
+  /** ARGV: id, version, first push, due, TTL, family, bypass, exclude, only. Nothing if a newer version is planned. */
   plan:
-    STOP + COUNTS +
     "local current = redis.call('HGET', KEYS[1], 'version'); " +
     "if current and tonumber(current) > tonumber(ARGV[2]) then return 0 end; " +
     "redis.call('HSET', KEYS[1], 'version', ARGV[2], 'first', ARGV[3], 'sent', '0', 'family', ARGV[6], 'bypass', ARGV[7], 'exclude', ARGV[8], 'only', ARGV[9]); " +
     "redis.call('EXPIRE', KEYS[1], ARGV[5]); " +
-    "local all = redis.call('HGETALL', KEYS[1]); " +
-    "for i = 1, #all, 2 do " +
-    "if string.sub(all[i], 1, 8) == 'fetched:' and tonumber(all[i + 1]) >= tonumber(ARGV[2]) and counts(string.sub(all[i], 9)) then stop(); return 0 end " +
-    "end; " +
     "redis.call('ZADD', KEYS[2], ARGV[4], ARGV[1]); return 1",
-  /** ARGV: id, parent, version, TTL. Remembers the newest version this parent fetched and ends a plan it covers. */
+  /** ARGV: id, parent, version, TTL. Remembers the newest version this parent fetched. */
   fetched:
-    STOP + COUNTS +
     "local field = 'fetched:' .. ARGV[2]; local newest = redis.call('HGET', KEYS[1], field); " +
-    "if not newest or tonumber(newest) < tonumber(ARGV[3]) then newest = ARGV[3]; redis.call('HSET', KEYS[1], field, newest) end; " +
-    "redis.call('EXPIRE', KEYS[1], ARGV[4]); " +
-    "local current = redis.call('HGET', KEYS[1], 'version'); " +
-    "if current and tonumber(current) <= tonumber(newest) and counts(ARGV[2]) then stop() end; return 1",
+    "if not newest or tonumber(newest) < tonumber(ARGV[3]) then redis.call('HSET', KEYS[1], field, ARGV[3]) end; " +
+    "redis.call('EXPIRE', KEYS[1], ARGV[4]); return 1",
   /** ARGV: id, version, first push, sent, new sent, next due or "". 1 only for the one job that still found this exact plan. */
   advance:
     STOP +
@@ -104,7 +91,7 @@ const dueAt = (firstPushedAt: number, sent: number): number | "" => {
 
 /**
  * Called just before a critical alert is pushed. An open app hears of the alert over the socket and can fetch it even
- * before this runs; then nothing is planned.
+ * before this runs; that fetch counts too.
  */
 export async function rememberUnreadCritical(
   alert: AlertRow,
@@ -130,6 +117,12 @@ export async function readUnreadCritical(alertId: string): Promise<UnreadCritica
     ...(h.exclude ? { excludeParentId: h.exclude } : {}),
     ...(h.only ? { onlyParentIds: h.only.split(",").filter(Boolean) } : {}),
   };
+}
+
+/** The parents whose phone has fetched this version or a newer one: they need no repeat. */
+export async function parentsWhoFetched(alertId: string, version: string): Promise<string[]> {
+  const h = await getRedis().hgetall(unreadCriticalKey(alertId));
+  return Object.keys(h).filter((field) => field.startsWith("fetched:") && Number(h[field]) >= Number(version)).map((field) => field.slice("fetched:".length));
 }
 
 /** Take the repeat that is due and plan the one after it. False when it is not due, or when the plan ended, was replaced or was taken. */
