@@ -44,7 +44,7 @@ export default {
     moments: [
       { time: "07:50", title: "Maya arrives at school", text: "You get a place alert. No need to call and ask.", who: "you" },
       { time: "15:10", title: "Friends, games, videos", text: "Free time is hers. OSRA stays in the background.", who: "child" },
-      { time: "19:20", title: "“Can I have 30 more minutes?”", text: "Maya asks from her phone. You answer from yours, in one tap.", who: "both" },
+      { time: "19:20", title: "“Can I have 30 more minutes?”", text: "On Android, Maya asks from her phone and you answer from yours, in one tap.", who: "both" },
       { time: "21:00", title: "Bedtime", text: "Her apps close until morning.", who: "both" },
     ],
   },

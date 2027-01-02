@@ -590,7 +590,7 @@ main a, footer a { overflow-wrap: anywhere; }
 .fixes dd { margin: 0.75rem 0 0; font-size: 1.125rem; line-height: 1.65; max-width: 32em; }
 .run .mailto { margin: 2rem 0 0; } .mailto a { color: inherit; font-size: min(clamp(1.5rem, 4.4vw, 4rem), 7vw); font-weight: 600; line-height: 1.2; }
 .stop .button.solid { background: var(--primary); color: var(--onPrimary); } .run .stop .say > .actions { margin-block-start: 1.75rem; }
-.run .more a + a { margin-inline-start: 1.5rem; }
+.run .more { display: flex; flex-wrap: wrap; gap: 0 1.5rem; }
 .run .more a.button { color: var(--onPrimary); }
 
 @media (max-width: 699px) { .run .band .sent { grid-template-columns: minmax(0, 1fr); } }
