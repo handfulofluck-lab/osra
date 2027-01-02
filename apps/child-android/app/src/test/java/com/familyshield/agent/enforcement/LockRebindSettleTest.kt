@@ -7,6 +7,7 @@ import com.familyshield.agent.network.dto.ScreenTimeRuleDto
 import java.io.File
 import java.time.ZonedDateTime
 import java.io.IOException
+import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicLong
 import kotlinx.coroutines.CompletableDeferred
@@ -112,7 +113,7 @@ class LockRebindSettleTest {
         /** What holds without the parent's Lock now: bedtime, or none. */
         @Volatile var ruleMode: String = LockState.MODE_NONE
         /** The fixed log lines the settle wrote (no child data). */
-        val logs = mutableListOf<String>()
+        val logs = CopyOnWriteArrayList<String>()
         /** The page on screen now, null when none; the lock page or the bedtime page. */
         @Volatile var page: String? = null
         /** How often the settle itself raised the stored Lock. */
