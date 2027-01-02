@@ -22,6 +22,7 @@ import { icons } from "./icons.mjs";
 import en from "./copy.en.mjs";
 import ar from "./copy.ar.mjs";
 import VIDEOS from "./videos.mjs";
+import { SETUP, PROBLEMS } from "./steps.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const ROOT = resolve(HERE, "../../..");
@@ -51,7 +52,7 @@ const showOther = (c) => c.lang === "ar" || ARABIC_PUBLISHED;
 
 // Pages in the top bar and footer. A page is linked only when it stands here as true, so nothing leads to an empty address.
 // Set it to true in the same commit that adds the page.
-const READY = { features: false, how: false, help: false };
+const READY = { features: false, how: false, help: true };
 
 const esc = (s) => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 const p = (c, path) => (c.lang === "ar" ? `/ar${path}` : path); // a marketing page in the reader's language
@@ -85,6 +86,7 @@ const navLinks = (c) => [
   ...(READY.how ? [["how", p(c, "/how/"), c.nav.how]] : []),
   ["guide", p(c, "/guide/"), c.nav.guide],
   ...(READY.help ? [["help", p(c, "/help/"), c.nav.help]] : []),
+  ["pricing", p(c, "/pricing/"), c.nav.pricing],
   ["download", p(c, "/download/"), c.nav.download],
 ];
 
@@ -108,7 +110,7 @@ function footer(c) {
   return `<footer>
 <div class="foot">
 <div><a class="brand" href="${c.root}" aria-label="OSRA"><img src="/icon.svg" alt="" width="32" height="32">OSRA <span lang="ar" dir="rtl">أسرة</span></a><p>${esc(f.tagline)}</p>${social}</div>
-<div><h4>${esc(f.product)}</h4><ul>${li(READY.features ? p(c, "/features/") : `${c.root}#features`, f.links.features)}${li(READY.how ? p(c, "/how/") : `${c.root}#how`, f.links.how)}${li(p(c, "/download/"), f.links.download)}${li(p(c, "/guide/"), f.links.guide)}</ul></div>
+<div><h4>${esc(f.product)}</h4><ul>${li(READY.features ? p(c, "/features/") : `${c.root}#features`, f.links.features)}${li(READY.how ? p(c, "/how/") : `${c.root}#how`, f.links.how)}${li(p(c, "/pricing/"), c.nav.pricing)}${li(p(c, "/download/"), f.links.download)}${li(p(c, "/guide/"), f.links.guide)}</ul></div>
 <div><h4>${esc(f.support)}</h4><ul>${READY.help ? li(p(c, "/help/"), c.nav.help) : ""}${li("mailto:support@osratech.com", f.links.email)}${li(p(c, "/delete-account"), f.links.del)}</ul></div>
 <div><h4>${esc(f.legal)}</h4><ul>${li("/privacy", f.links.privacy, enOnly)}${li("/terms", f.links.terms, enOnly)}</ul></div>
 </div>
@@ -117,8 +119,10 @@ function footer(c) {
 `;
 }
 
+// Pages in the look of the day (WEBSITE.md section 8). The others follow one by one.
+const RUN = new Set(["home", "pricing", "guide", "help"]);
 function page(c, { key, path, alt, title, description, body }) {
-  return `${head(c, { title, description, path, alt })}<body class="mk home${key === "home" ? "" : " inner"}">
+  return `${head(c, { title, description, path, alt }).replace("</head>", `${sceneRules(c)}</head>`)}<body class="mk home${RUN.has(key) ? " run" : " inner"}">
 ${topbar(c, key, alt)}<main id="content">
 ${body}</main>
 ${footer(c)}</body>
@@ -158,107 +162,166 @@ const choose = (legend, [aLabel, aHtml], [bLabel, bHtml], id = "phone") => `<div
 <div class="part b">${bHtml}</div>
 </div>`;
 
-// The example day as the apps draw one: a 24-hour strip, each part as wide as it is long.
-const DAY = [["sleep", 7], ["free", 1], ["school", 7], ["free", 2], ["home", 2], ["free", 2], ["sleep", 3]];
+// The 3D scenes (docs/design/WEBSITE.md section 8): a marble run drawn by scripts/site/art/. The ring is the parent, the
+// amber ball the child. Each scene is composed twice, wide (-d) and for a phone (-m), and once per direction of reading.
+// The ball is a picture of its own, so the style sheet can roll it along the track; scenes.json says where it runs.
+const SCENES = JSON.parse(readFileSync(join(HERE, "scenes.json"), "utf8"));
+const used = new Set(); // moving scenes of the page being built; head() writes their rules
+const pic2 = (c, name, alt = "", eager = false) => {
+  const { d, m } = SCENES[`${name}-d-${c.lang}`] ? { d: SCENES[`${name}-d-${c.lang}`], m: SCENES[`${name}-m-${c.lang}`] } : {};
+  const img = (part) => `<picture${part ? ' class="ball"' : ' class="set"'}><source media="(max-width: 899px)" srcset="/art/run/${name}-m-${c.lang}${part}.webp"><img src="/art/run/${name}-d-${c.lang}${part}.webp" alt="${part ? "" : esc(alt)}" width="${d.w}" height="${d.h}"${eager ? "" : ' loading="lazy"'}></picture>`;
+  used.add(name);
+  return `<div class="art s-${name}">${img("")}${img("-ball")}</div>`;
+};
+// One picture for every width (a plate with phones or houses on it).
+const plate = (c, name, alt, { lang = c.lang, h = 1100 } = {}) => `<img class="plate" src="/art/run/${name}-${lang}.webp" alt="${esc(alt)}" width="1200" height="${h}" loading="lazy">`;
+function sceneRules(c) {
+  const one = (name, k) => {
+    const s = SCENES[`${name}-${k}-${c.lang}`], n = (x) => +x.toFixed(2);
+    const [x0, y0, x1] = s.box, fx = ((s.ball[0] - x0) / (x1 - x0)) * 100;
+    return [`.s-${name} { aspect-ratio: ${s.w} / ${s.h}; } .s-${name} .ball { --x: ${n(x0)}cqw; --y: ${n(y0)}cqw; width: ${n(x1 - x0)}cqw; transform-origin: ${n(fx)}% 32%; animation-name: ${name}-${k}; }`,
+      `@keyframes ${name}-${k} { ${s.path.map(([x, y, z], i) => `${n((i / (s.path.length - 1)) * 100)}% { transform: translate(${x}cqw, ${y}cqw) scale(${z}); }`).join(" ")} }`];
+  };
+  const names = [...used]; used.clear();
+  if (!names.length) return "";
+  const d = names.map((x) => one(x, "d")), m = names.map((x) => one(x, "m"));
+  return `<style>\n${[...d, ...m].map((x) => x[1]).join("\n")}\n${d.map((x) => x[0]).join("\n")}\n@media (max-width: 899px) {\n${m.map((x) => x[0]).join("\n")}\n}\n</style>\n`;
+}
 
+// The way of a command, drawn as the ball coming closer: sent, received, done.
+const arrived = (c) => `<section class="band deep2" id="commands"><div class="wrap">
+<h2>${esc(c.guide.sent.h2)}</h2><p class="lede">${esc(c.guide.sent.lede)}</p>
+<ol class="sent">
+${c.guide.sent.items.map((y) => `<li><h3>${esc(y[0])}</h3><p>${esc(y[1])}</p></li>`).join("\n")}
+</ol>
+</div></section>`;
 function home(c) {
-  const h = c.hero;
-  const head2 = (x) => `<div class="section-head"><h2>${esc(x.h2)}</h2><p>${esc(x.lede)}</p></div>`;
-  const body = `<section class="open">${RING}<div class="wrap">
-<div class="say">
+  const h = c.hero, w = c.worries.rows, m = c.day.moments;
+  // One stop of the day: the hour, the question a parent has at that hour, the answer, and its scene.
+  const stop = (name, time, title, text, more = "") => `<section class="stop ${name}" id="${name}"><div class="wrap"><div class="say">
+<h2>${time ? `<time>${time}</time> ` : ""}${esc(title)}</h2>
+<p>${esc(text)}</p>${more}
+</div></div>
+${pic2(c, name)}
+</section>
+`;
+  const alert = `<div class="talk"><div class="note"><span class="ic">${icons.bell}</span><p><small>${esc(c.alert.cardLabel)}</small><b>${esc(c.alert.cardTitle)}</b><span>${esc(c.alert.cardMeta)}</span></p></div></div>`;
+  const list = (items, cls = "say2") => `<ul class="${cls}">\n${items.map((x) => `<li><h3>${esc(x.title)}</h3><p>${esc(x.text)}</p></li>`).join("\n")}\n</ul>`;
+  const body = `<section class="stop dawn" id="top"><div class="wrap"><div class="say">
 <h1>${esc(h.h1)}</h1>
 <p class="lede">${esc(h.lede)}</p>
-<div class="actions"><a class="button" href="${c.beta}">${esc(h.primary)}</a><a class="button ghost" href="#day">${esc(h.secondary)}</a></div>
+<div class="actions"><a class="button" href="${c.beta}">${esc(h.primary)}</a><a class="button ghost" href="#school">${esc(h.secondary)}</a></div>
 <p class="fine">${esc(h.fine)}</p>
-</div>
-<div class="pair">
-<figure class="a">${shot(c, "parent-home", h.parentAlt, { eager: true })}</figure>
-<figure class="b">${shot(c, "kids-home", h.kidsAlt, { ...KIDS, eager: true })}</figure>
-</div>
+</div></div>
+${pic2(c, "hero", "", true)}
+</section>
+
+${stop("school", m[0].time, w[0].q, w[0].a)}
+${stop("gate", m[1].time, w[2].q, w[2].a)}
+${stop("chat", "16:20", w[1].q, w[1].a, alert)}
+<section class="band sand" id="alerts"><div class="wrap">
+<h2>${esc(c.alert.h2)}</h2>
+<div class="cols"><p class="lede">${esc(c.alert.lede)}</p>
+<figure class="coach"><blockquote>${esc(c.alert.coach)}</blockquote><figcaption>${esc(c.alert.coachNote)}</figcaption></figure></div>
+${list(c.alert.facts, "three")}
 </div></section>
 
-<section class="band" id="worries"><div class="wrap worries">
-${head2(c.worries)}
-<dl>
-${c.worries.rows.map((r) => `<div><dt>${esc(r.q)}</dt><dd>${icons[r.icon]}<span>${esc(r.a)}</span></dd></div>`).join("\n")}
-</dl>
+${stop("sos", "17:40", w[4].q, w[4].a)}
+${stop("extra", m[2].time, m[2].title, m[2].text)}
+${stop("night", m[3].time, w[3].q, w[3].a)}
+<section class="band dark" id="trust"><div class="wrap">
+<h2>${esc(c.trust.h2)}</h2><p class="lede">${esc(c.trust.lede)}</p>
+${list(c.trust.items, "four")}
+<p class="more"><a href="/privacy"${c.lang === "ar" ? ' hreflang="en"' : ""}>${esc(c.trust.link)}</a></p>
 </div></section>
 
-<section class="band alt" id="day"><div class="wrap">
-${head2(c.day)}
-<div class="strip" aria-hidden="true">
-<div class="parts">${DAY.map(([k, n]) => `<span class="${k}" style="flex-grow: ${n}"><b>${n > 1 ? esc(c.day.bands[k]) : ""}</b></span>`).join("")}</div>
-<div class="hours">${DAY.map(([, n], i) => `<span style="flex-grow: ${n}">${c.day.hours[i]}</span>`).join("")}</div>
-<ul class="legend">${["sleep", "school", "free", "home"].map((k) => `<li><i class="${k}"></i>${esc(c.day.bands[k])}</li>`).join("")}</ul>
-</div>
-<ol class="moments">
-${c.day.moments.map((m) => `<li class="${m.who}"><time>${m.time}</time><h3>${esc(m.title)}</h3><p>${esc(m.text)}</p></li>`).join("\n")}
-</ol>
-<p class="fine">${esc(c.day.note)}</p>
-</div></section>
-
-<section class="band room" id="room"><div class="wrap">
-<div class="pic">${shot(c, "kids-home", c.room.alt, KIDS)}</div>
-<div>${head2(c.room)}
-<ul>
-${c.room.items.map((x) => `<li><h3>${esc(x.title)}</h3><p>${esc(x.text)}</p></li>`).join("\n")}
-</ul></div>
-</div></section>
-
-<section class="band deep" id="alerts"><div class="wrap">
-<div class="top2"><div>${head2(c.alert)}</div>
-<div class="talk"><div class="note"><span class="ic">${icons.bell}</span><p><small>${esc(c.alert.cardLabel)}</small><b>${esc(c.alert.cardTitle)}</b><span>${esc(c.alert.cardMeta)}</span></p></div>
-<div class="coach"><small>${esc(c.alert.coachTitle)}</small><blockquote>${esc(c.alert.coach)}</blockquote><span>${esc(c.alert.coachNote)}</span></div></div></div>
-<ul class="facts">
-${c.alert.facts.map((x) => `<li><h3>${esc(x.title)}</h3><p>${esc(x.text)}</p></li>`).join("\n")}
-</ul>
+<section class="band kids" id="room"><div class="wrap side">
+<div><h2>${esc(c.room.h2)}</h2><p class="lede">${esc(c.room.lede)}</p>${list(c.room.items)}</div>
+${plate(c, "duo-m", `${c.hero.parentAlt} ${c.hero.kidsAlt}`)}
 </div></section>
 
 <section class="band" id="features"><div class="wrap">
-${head2(c.control)}
-<div class="bento">
-${["rules", "web"].map((k) => `<article class="big ${k}"><div><h3>${esc(c.control[k].title)}</h3><p>${esc(c.control[k].text)}</p></div>${shot(c, `parent-${k}`, c.control[k].alt)}</article>`).join("\n")}
-${c.control.small.map((x) => `<article class="small">${icons[x.icon]}<h3>${esc(x.title)}</h3><p>${esc(x.text)}</p></article>`).join("\n")}
-</div>
+<div class="side flip"><div><h2>${esc(c.control.h2)}</h2><p class="lede">${esc(c.control.lede)}</p>${list([c.control.rules, c.control.web])}</div>
+${plate(c, "rules-m", `${c.control.rules.alt} ${c.control.web.alt}`)}</div>
+${list(c.control.small, "four")}
 </div></section>
 
-<section class="band alt" id="trust"><div class="wrap trust">
-<div>${head2(c.trust)}<p><a href="/privacy"${c.lang === "ar" ? ' hreflang="en"' : ""}>${esc(c.trust.link)}</a></p></div>
-<ul>
-${c.trust.items.map((x) => `<li>${icons[x.icon]}<div><h3>${esc(x.title)}</h3><p>${esc(x.text)}</p></div></li>`).join("\n")}
-</ul>
+${arrived(c)}
+
+<section class="band dusk" id="plans"><div class="wrap">
+<h2>${esc(c.pricing.h2)}</h2><p class="lede">${esc(c.pricing.short)}</p>
+${plans(c)}
+<p class="more"><a href="${p(c, "/pricing/")}">${esc(c.pricing.link)}</a></p>
 </div></section>
 
-<section class="band" id="how"><div class="wrap">
-${head2(c.how)}
-<ol class="steps">
-${c.how.steps.map((s) => `<li><h3>${esc(s.title)}</h3><p>${esc(s.text)}</p></li>`).join("\n")}
-</ol>
-<p class="more"><a href="${p(c, "/guide/")}">${esc(c.how.link)}</a></p>
-</div></section>
-
-<section class="band alt" id="platforms"><div class="wrap">
-${head2(c.platforms)}
-<div class="grid">
-${c.platforms.items.map((x) => `<article class="card plat"><div class="head"><span class="tile">${icons[x.icon]}</span><h3>${esc(x.title)}</h3></div><span class="status${x.cls ? ` ${x.cls}` : ""}">${esc(x.status)}</span><ul>${x.lines.map((l) => `<li>${esc(l)}</li>`).join("")}</ul></article>`).join("\n")}
+<section class="band" id="platforms"><div class="wrap">
+<h2>${esc(c.platforms.h2)}</h2><p class="lede">${esc(c.platforms.lede)}</p>
+<div class="systems">
+${c.platforms.items.map((x) => `<section><h3>${esc(x.title)}</h3><p class="when">${esc(x.status)}</p><ul>${x.lines.map((l) => `<li>${esc(l)}</li>`).join("")}</ul></section>`).join("\n")}
 </div>
 <p class="more"><a href="${p(c, "/download/")}">${esc(c.platforms.link)}</a></p>
 </div></section>
 
-<section class="band" id="faq"><div class="wrap ask2">
+<section class="band kids" id="faq"><div class="wrap ask2">
 <h2>${esc(c.faq.h2)}</h2>
 <div class="faq">
 ${c.faq.items.map((x) => `<details><summary>${esc(x.q)}</summary><p>${esc(x.a)}</p></details>`).join("\n")}
 </div>
 </div></section>
 
-<section class="open end">${RING}<div class="wrap">
+<section class="stop close" id="join"><div class="wrap"><div class="say">
 <h2>${esc(c.closing.h2)}</h2>
 <p class="lede">${esc(c.closing.lede)}</p>
 <div class="actions"><a class="button" href="${c.beta}">${esc(c.closing.primary)}</a><a class="button ghost" href="${p(c, "/guide/")}">${esc(c.closing.secondary)}</a></div>
-</div></section>
+</div></div>
+${pic2(c, "close")}
+</section>
 `;
   return page(c, { key: "home", path: c.root, alt: c.other.href, title: c.title, description: c.description, body });
+}
+
+// The two plans. Prices decided by the maintainer on 2 Jan 2027; monthly only. Nothing can be bought yet, so no buy button.
+function plans(c) {
+  const t = c.pricing;
+  return `<div class="plans">
+${t.plans.map((x, i) => `<section class="plan">${plate(c, `plan${i + 1}-m`, x.alt, { lang: "en", h: 800 })}<h3>${esc(x.name)}</h3>
+<p class="price"><b dir="ltr">${esc(x.price)}</b> <span>${esc(t.per)}</span></p>
+<p class="then">${esc(x.then)}</p>
+<p>${esc(x.fits)}</p>
+<p class="year">${esc(x.year)}</p></section>`).join("\n")}
+</div>
+<p class="until">${esc(t.until)}</p>`;
+}
+
+function pricing(c) {
+  const t = c.pricing;
+  const body = `<section class="stop dawn price" id="top"><div class="wrap"><div class="say">
+<h1>${esc(t.h1)}</h1>
+<p class="lede">${esc(t.short)}</p></div>
+${plans(c)}
+</div></section>
+
+<section class="band dusk"><div class="wrap">
+<h2>${esc(t.free.h2)}</h2>
+<ul class="four">
+${t.free.items.map((x) => `<li><h3>${esc(x.title)}</h3><p>${esc(x.text)}</p></li>`).join("\n")}
+</ul>
+</div></section>
+
+<section class="band sand"><div class="wrap">
+<h2>${esc(t.fair.h2)}</h2>
+<ul class="three">
+${t.fair.items.map((x) => `<li><h3>${esc(x.title)}</h3><p>${esc(x.text)}</p></li>`).join("\n")}
+</ul>
+</div></section>
+
+<section class="band"><div class="wrap side flip">
+<div><h2>${esc(t.both.h2)}</h2><p class="lede">${esc(t.both.lede)}</p>
+<p class="more"><a class="button" href="${c.beta}">${esc(c.nav.join)}</a></p></div>
+${plate(c, "duo-m", `${c.hero.parentAlt} ${c.hero.kidsAlt}`)}
+</div></section>
+`;
+  return page(c, { key: "pricing", path: p(c, "/pricing/"), alt: c.lang === "ar" ? "/pricing/" : "/ar/pricing/", title: t.title, description: t.description, body });
 }
 
 function download(c) {
@@ -311,13 +374,13 @@ ${i.steps.slice(1).map((s) => `<li><h2>${esc(s.title)}</h2><p>${esc(s.text)}</p>
 
 // A help video from YouTube, without any script. The frame first holds a page of our own: our still and a play link.
 // Only that link leads to YouTube, so nothing is asked of YouTube, and nothing stored for it, before the reader
-// presses play. The line under the video says so.
-function video(c, name) {
-  const v = c.guide.videos, id = VIDEOS[name]?.[c.lang];
-  if (id === undefined || !v[name]) throw new Error(`guide: no video named ${name} for ${c.lang}`);
+// presses play. The line under the video says so. Without an id in videos.mjs the page shows nothing here.
+function video(c, phone, name) {
+  const v = c.guide.videos, id = VIDEOS[phone]?.[name]?.[c.lang];
+  if (id === undefined || !v[name]) throw new Error(`no video named ${phone}/${name} for ${c.lang}`);
   if (!id) return "";
-  if (!/^[\w-]{11}$/.test(id)) throw new Error(`videos.mjs: ${name}.${c.lang} is not a YouTube id`);
-  const still = `/guide/img/video-${name}-${c.lang}.webp`;
+  if (!/^[\w-]{11}$/.test(id)) throw new Error(`videos.mjs: ${phone}.${name}.${c.lang} is not a YouTube id`);
+  const still = `/guide/img/video-${phone}-${name}-${c.lang}.webp`;
   if (!existsSync(join(SITE, still))) throw new Error(`site${still} is missing`);
   const inner = `<!doctype html><html lang="${c.lang}" dir="${c.lang === "ar" ? "rtl" : "ltr"}"><meta charset="utf-8"><title>${esc(v[name])}</title><link rel="stylesheet" href="/style.css"><body class="still"><a href="https://www.youtube-nocookie.com/embed/${id}?autoplay=1&amp;playsinline=1&amp;rel=0&amp;hl=${c.lang}"><img src="${still}" alt=""><span class="button">${esc(v.play)}</span></a></body></html>`;
   return `<figure class="video"><iframe title="${esc(v[name])}" srcdoc="${inner.replace(/&/g, "&amp;").replace(/"/g, "&quot;")}" allow="autoplay; encrypted-media; fullscreen; picture-in-picture" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe>
@@ -325,19 +388,100 @@ function video(c, name) {
 `;
 }
 
-function guide(c, html) {
+// "Android" or "iPhone" for a whole part of a page: two radio buttons, no script. Each part may hold full-width sections.
+const pick = (c, a, b) => `<div class="pick" role="group" aria-label="${esc(c.guide.which)}">
+<input type="radio" name="phone" id="phone-a" checked><input type="radio" name="phone" id="phone-b">
+<div class="tabs"><p>${esc(c.guide.which)}</p><div><label for="phone-a">${esc(c.guide.android)}</label><label for="phone-b">${esc(c.guide.iphone)}</label></div></div>
+<div class="part a">${a}</div>
+<div class="part b">${b}</div>
+</div>`;
+// The opening of an inner page: the words in the free corner, a scene behind them.
+const open2 = (c, { h1, lede, more = "", scene }) => `<section class="stop dawn" id="top"><div class="wrap"><div class="say">
+<h1>${esc(h1)}</h1>
+<p class="lede">${esc(lede)}</p>${more}
+</div></div>
+${pic2(c, scene, "", true)}
+</section>
+`;
+const L = (c) => (c.lang === "ar" ? 2 : 1);
+
+function guide(c) {
   const g = c.guide;
-  const content = html.replace(/<!--[\s\S]*?-->\s*/, "").replace(/<!-- video:(\w+) -->\n/g, (_, name) => video(c, name));
-  const toc = [...content.matchAll(/<h2 id="([^"]+)">([^<]+)<\/h2>/g)].map((m) => `<li><a href="#${m[1]}">${m[2]}</a></li>`).join("");
-  const body = `${opening({ h1: g.h1, lede: g.lede })}
-<section class="band"><div class="wrap guide">
-<nav class="toc" aria-label="${esc(g.contents)}"><details open><summary>${esc(g.contents)}</summary><ol>${toc}</ol></details></nav>
-<article class="doc">
-${content.trim()}
-</article>
+  const GROUND = { first: "", switches: "kids", pair: "sand", rules: "dusk" };
+  const setup = (phone) => {
+    let n = 0;
+    const film = video(c, phone, "setup");
+    return (film ? `<section class="band"><div class="wrap">${film}</div></section>\n` : "") + SETUP[phone].map((stage, i) => {
+      let who = "";
+      const first = n + 1;
+      const steps = stage.steps.map((st) => {
+        n++;
+        const label = st[0] === who ? "" : `<b>${esc(g.who[st[0]])}</b>`;
+        who = st[0];
+        return `<li>${label}${esc(st[L(c)])}</li>`;
+      }).join("\n");
+      return `<section class="band ${GROUND[stage.key]}"><div class="wrap side${i % 2 ? " flip" : ""}">
+<div><h2>${esc(g.stages[stage.key])}</h2>
+<ol class="route" start="${first}" style="counter-reset: n ${first - 1}">
+${steps}
+</ol>${stage.note ? `<p class="hint">${esc(stage.note[c.lang === "ar" ? 1 : 0])}</p>` : ""}</div>
+${plate(c, `${stage.key}-m`, g.alts[stage.key])}
+</div></section>`;
+    }).join("\n");
+  };
+  const items = (x) => x.map((y) => `<li><h3>${esc(y[0])}</h3><p>${esc(y[1])}</p></li>`).join("\n");
+  const body = `${open2(c, { h1: g.h1, lede: g.lede, scene: "route", more: `\n<ul class="jump">${g.jump.map(([id, t]) => `<li><a href="#${id}">${esc(t)}</a></li>`).join("")}</ul>` })}
+<div id="setup">${pick(c, setup("android"), setup("iphone"))}</div>
+
+<section class="band" id="daily"><div class="wrap">
+<h2>${esc(g.daily.h2)}</h2>
+${video(c, "android", "tips")}<ul class="three wide3">
+${items(g.daily.items)}
+</ul>
+</div></section>
+
+${arrived(c)}
+
+<section class="band kids" id="devices"><div class="wrap">
+<h2>${esc(g.more.h2)}</h2><p class="lede">${esc(g.more.lede)}</p>
+${video(c, "android", "family")}<ul class="four">
+${items(g.more.items)}
+</ul>
+</div></section>
+
+<section class="stop sos" id="help"><div class="wrap"><div class="say">
+<h2>${esc(g.stuck.h2)}</h2>
+<p>${esc(g.stuck.text)}</p>
+<p class="actions"><a class="button solid" href="${p(c, "/help/")}">${esc(g.stuck.button)}</a></p>
+</div></div>
+${pic2(c, "sos")}
+</section>
+
+<section class="band dark" id="privacy"><div class="wrap">
+<h2>${esc(g.leave.h2)}</h2>
+<ul class="three">
+${items(g.leave.items)}
+</ul>
+<p class="more"><a href="${p(c, "/delete-account")}">${esc(c.foot.links.del)}</a> <a href="/privacy"${c.lang === "ar" ? ' hreflang="en"' : ""}>${esc(c.foot.links.privacy)}</a></p>
 </div></section>
 `;
   return page(c, { key: "guide", path: p(c, "/guide/"), alt: c.lang === "ar" ? "/guide/" : "/ar/guide/", title: g.title, description: g.description, body });
+}
+
+// Help: six problems for each kind of phone, each answered in two sentences.
+function help(c) {
+  const h = c.help, at = c.lang === "ar" ? 1 : 0;
+  const part = (phone) => `<section class="band"><div class="wrap">${video(c, phone, "problems")}<dl class="fixes">
+${PROBLEMS[phone].map((x) => `<div><dt>${esc(x[at][0])}</dt><dd>${esc(x[at][1])}</dd></div>`).join("\n")}
+</dl></div></section>`;
+  const body = `${open2(c, { h1: h.h1, lede: h.lede, scene: "sos" })}
+${pick(c, part("android"), part("iphone"))}
+<section class="band dusk"><div class="wrap">
+<h2>${esc(h.write.h2)}</h2><p class="lede">${esc(h.write.text)}</p>
+<p class="mailto"><a href="mailto:support@osratech.com" dir="ltr">support@osratech.com</a></p>
+</div></section>
+`;
+  return page(c, { key: "help", path: p(c, "/help/"), alt: c.lang === "ar" ? "/help/" : "/ar/help/", title: h.title, description: h.description, body });
 }
 
 // The legal pages keep their own text (reviewed and approved as it is); only the top bar and footer change.
@@ -380,12 +524,16 @@ ${footer(c)}</body>
 const pages = {
   "index.html": home(en),
   "ar/index.html": home(ar),
+  "pricing/index.html": pricing(en),
+  "ar/pricing/index.html": pricing(ar),
   "download/index.html": download(en),
   "ar/download/index.html": download(ar),
   "install/index.html": install(en),
   "ar/install/index.html": install(ar),
-  "guide/index.html": guide(en, readFileSync(join(HERE, "guide.en.html"), "utf8")),
-  "ar/guide/index.html": guide(ar, readFileSync(join(HERE, "guide.ar.html"), "utf8")),
+  "guide/index.html": guide(en),
+  "ar/guide/index.html": guide(ar),
+  "help/index.html": help(en),
+  "ar/help/index.html": help(ar),
 };
 for (const [f, c, alt] of [
   ["privacy/index.html", en],

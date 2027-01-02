@@ -8,7 +8,7 @@ export default {
   root: "/",
   other: { href: "/ar/", label: "العربية", lang: "ar" },
   beta: "mailto:support@osratech.com?subject=OSRA%20beta",
-  nav: { features: "Features", how: "How it works", guide: "Guide", help: "Help", download: "Download", join: "Join the beta", skip: "Skip to content", site: "Site" },
+  nav: { features: "Features", how: "How it works", guide: "Guide", help: "Help", pricing: "Prices", download: "Download", join: "Join the beta", skip: "Skip to content", site: "Site" },
 
   title: "OSRA: let them explore, stay close",
   description: "OSRA helps parents keep children safe on their phones while leaving them room to grow: alerts when a chat looks worrying, fair screen time, web filter, location and SOS. Visible to your child, in seven languages.",
@@ -28,10 +28,10 @@ export default {
     lede: "But these are the questions that stay with you. OSRA helps you answer them.",
     rows: [
       { q: "Did they get there safely?", icon: "pin", a: "Save places such as school and home, and get an alert when your child arrives or leaves. Need to know now? Ask their phone for its location." },
-      { q: "Is someone hurting them in a chat?", icon: "chat", a: "In supported chat and social apps on Android, OSRA checks the text on screen for signs of bullying, grooming and self-harm, and alerts you." },
+      { q: "Is someone hurting them in a chat?", icon: "chat", a: "In supported chat and social apps on Android, OSRA checks the text on screen for signs of bullying, grooming and self-harm, and alerts you. Not available in every country yet." },
       { q: "What might they stumble on?", icon: "globe", a: "On Android, adult, gambling, drugs and ten more categories of site are blocked from the start. You decide what to add or allow." },
       { q: "Are they still awake?", icon: "moon", a: "Set a bedtime, and their apps rest until morning. The ones you always allow stay open." },
-      { q: "Could they reach me if something went wrong?", icon: "sos", a: "One SOS button in OSRA Kids sends you an alert, with the phone's location when it is available." },
+      { q: "Could they reach me if something went wrong?", icon: "sos", a: "One SOS button in OSRA Kids sends you an alert, with the phone's location when it is available. No internet? OSRA Kids keeps the SOS and sends it when the phone is online again." },
     ],
   },
 
@@ -101,6 +101,38 @@ export default {
     link: "Read our privacy policy",
   },
 
+  pricing: {
+    title: "OSRA plans and prices",
+    description: "Two plans for OSRA: Family and Family Plus, by the month or by the year. 14 days free, without a payment method.",
+    h1: "Small price. Whole family.",
+    h2: "Two plans. Choose by family size.",
+    short: "Start with 14 days free, without a payment method. Plans start with the launch.",
+    link: "See plans and prices",
+    per: "a month for the first 3 months", until: "Launch prices for families that subscribe by 30 April 2027. The devices are your children's devices. Your own phone doesn't count.",
+    free: {
+      h2: "How the first 14 days work",
+      items: [
+        { title: "Start without a card", text: "Create your family and use OSRA for 14 days. We don't ask for a payment method." },
+        { title: "Then you decide", text: "Choose a plan at any time. If you don't, everything in OSRA pauses when the 14 days end, SOS included, and nothing is charged." },
+        { title: "You pay in the app", text: "Through Google Play or the App Store, by the month or by the year. The store shows the price in your own currency, and you cancel there too." },
+        { title: "In the United States", text: "A child under 13 can be added once you have a plan, not during the free days." },
+      ],
+    },
+    fair: {
+      h2: "Good to know before you choose",
+      items: [
+        { title: "Family has to fit", text: "You can choose Family in the app once your children and their devices fit it. If you have more, choose Family Plus, or remove some first." },
+        { title: "Switching down in the store", text: "If you have more than Family covers, OSRA warns you and you choose who stays. After 7 days the rest pauses. If you don't choose, the children and devices you added first stay." },
+        { title: "When a plan ends", text: "Everything in OSRA stops until you subscribe again, and that includes SOS. We warn you before it happens." },
+      ],
+    },
+    both: { h2: "The plans differ only in size", lede: "Family is made for most homes. Family Plus is there when yours has more children or more devices." },
+    plans: [
+      { name: "Family", price: "US$0.99", then: "Then US$1.49 a month.", year: "Or by the year: US$10.49 for the first year, then US$15.99 a year.", fits: "Up to 3 children and 5 devices.", alt: "One house with three marbles in front of it." },
+      { name: "Family Plus", price: "US$1.69", then: "Then US$2.49 a month.", year: "Or by the year: US$17.49 for the first year, then US$26.49 a year.", fits: "Up to 10 children and 40 devices.", alt: "Two houses side by side with ten marbles in front of them." },
+    ],
+  },
+
   platforms: {
     h2: "What works on which phone",
     lede: "Each system allows different things. We would rather tell you now.",
@@ -130,7 +162,7 @@ export default {
       { q: "Will my child know OSRA is there?", a: "Yes. The OSRA Kids icon stays on their phone, and the app shows them what is shared with you. We recommend telling them what it does and why. OSRA is for parents and legal guardians supervising their own children, and must not be installed on anyone else's phone." },
       { q: "Does OSRA read my child's messages?", a: "On Android, it checks the text on screen in supported chat, social, video and game apps for warning signs. You can switch off any of these apps. When something raises a concern, you see an alert and a short excerpt, kept encrypted. OSRA Kids from Google Play does not read SMS, call logs or the content of notifications." },
       { q: "Will it block things my child needs?", a: "You choose. Keep school apps always open, allow a site the filter blocks, or give extra time for one evening. Your child can ask you from their own phone." },
-      { q: "When can I get OSRA, and what does it cost?", a: "A closed beta is coming soon on Android and iPhone. Email us to join it. Plans are announced at launch, and you buy inside the app, through Google Play or the App Store." },
+      { q: "When can I get OSRA, and what does it cost?", a: "A closed beta is coming soon on Android and iPhone. Email us to join it. At launch there are two plans, after 14 days free. Family costs US$0.99 a month for the first 3 months, then US$1.49. Family Plus costs US$1.69 a month for the first 3 months, then US$2.49. These launch prices are for families that subscribe by 30 April 2027. You buy inside the app, through Google Play or the App Store." },
       { q: "Can two parents use it?", a: "Yes. The family owner invites a second parent or guardian, who manages the same children with their own login." },
       { q: "How do I delete my account?", a: "From the parent app, or by email. Everything is described on our delete account page." },
     ],
@@ -179,13 +211,56 @@ export default {
     link: "Read the full guide",
   },
 
+  help: {
+    title: "Help: fix common problems with OSRA",
+    description: "Six common problems with OSRA on a child's Android phone or iPhone, and what to do about each.",
+    h1: "Stuck? We'll pull you out.",
+    lede: "Six common problems and what to do about them.",
+    write: { h2: "Still stuck? Write to us.", text: "Tell us which phones you use and what you see on the screen. Please don't send passwords, PINs or codes." },
+  },
+
   guide: {
-    title: "OSRA guide",
-    description: "How to set up OSRA: install the apps, pair your child's devices, set rules, and use location, alerts and SOS.",
-    kicker: "Guide",
-    h1: "The OSRA guide",
-    lede: "Everything you need to set up OSRA and use it every day. Written for the beta; some screens may still change a little.",
-    contents: "Contents",
+    title: "OSRA guide: set up and everyday use",
+    description: "Set up OSRA on your phone and your child's Android phone or iPhone, step by step, and use it every day.",
+    h1: "Set it up together, once.",
+    lede: "Keep both phones beside you and your child next to you. OSRA leads you from one step to the next.",
+    jump: [["setup", "Set up"], ["daily", "Every day"], ["devices", "More devices"], ["help", "If you get stuck"]],
+    which: "Which phone does your child use?", android: "Android", iphone: "iPhone",
+    who: { p: "On your phone", k: "On your child's phone" },
+    stages: { first: "Create your family", switches: "Turn on what OSRA Kids needs", pair: "Connect the two phones", rules: "Finish together" },
+    alts: {
+      first: "OSRA on a parent's phone, beside a small house.", switches: "OSRA Kids on a child's phone, beside three switches that are on.",
+      pair: "The parent's phone shows a code, the child's phone stands beside it.", rules: "The parent's rules and web filter on two phones.",
+    },
+    daily: {
+      h2: "Small habits that help every day",
+      items: [
+        ["Talk first", "Tell your child what OSRA does and why. OSRA Kids never hides on their phone."],
+        ["Add a routine", "Homework first, games later. Put the school app on “Always allowed”."],
+        ["Save your places", "Save home and school. OSRA alerts you when your child arrives or leaves."],
+        ["Warn before you lock", "Choose 15 or 30 minutes, so they can finish what they are doing."],
+        ["Give bonus time", "Homework done? Add time for today without changing the rules."],
+        ["Try SOS once", "Show your child the SOS button in OSRA Kids and try it together."],
+        ["Protect your account", "Turn on two-step verification, and keep the parent PIN to yourself."],
+        ["Invite the other parent", "Open “Parents”, then tap “Invite member”. You don't need to pair the devices again."],
+        ["Get a weekly summary", "Turn on the weekly email digest to see the week at a glance."],
+      ],
+    },
+    sent: {
+      h2: "Know when it has arrived",
+      lede: "Ring, lock, pause or stop the internet on one phone. OSRA shows how far your command has got.",
+      items: [["Pending", "Sent. The phone has not picked it up yet, for example because it is offline."], ["Delivered", "The phone received it and is carrying it out."], ["Confirmed by device", "Done on the phone."]],
+    },
+    more: {
+      h2: "One child, many devices",
+      lede: "Make one profile per child, not per device. To add a phone or tablet, open your child and tap “Pair a device” in “Overview”. Every device needs its own code.",
+      items: [["Follows your child to every device", "Blocked apps, bedtime, school hours and web filter, as far as each device allows."], ["Belongs to one device", "Lock, ring and pause internet. The daily limit counts on each device separately, and the parent PIN is set on each."]],
+    },
+    stuck: { h2: "Something not working?", text: "Most problems are solved in a minute. Here are the six we see most, for Android and for iPhone.", button: "Fix a problem" },
+    leave: {
+      h2: "You can stop at any time",
+      items: [["Withdraw consent", "You can do this for each child, and monitoring pauses."], ["Remove OSRA Kids", "You need your parent PIN to remove it from a child's phone."], ["Delete everything", "Delete your account and your family's data from the app or by email."]],
+    },
     videos: {
       play: "Play the video",
       note: "Plays from YouTube. When you press play, Google receives your IP address and can store data on your device.",

@@ -79,15 +79,15 @@ desktop width, in each language it is published in, with no horizontal scroll.
 
 ## 7. Marketing pages (roadmap 3.21)
 
-The home, download and guide pages, in English (`/`, `/download/`, `/guide/`) and Arabic (`/ar/…`), are written by
+The home, prices, guide, help and download pages, in English (`/`, `/pricing/`, `/guide/`, `/help/`, `/download/`) and Arabic (`/ar/…`), are written by
 `scripts/site/marketing/build.mjs`. Do not edit their HTML by hand: change the words in `copy.en.mjs` /
-`copy.ar.mjs` or `guide.en.html` / `guide.ar.html` and run the script. `--check` (in `workflow-lint.yml`) fails when a
+`copy.ar.mjs`, or the setup steps in `steps.mjs`, and run the script. `--check` (in `workflow-lint.yml`) fails when a
 page differs from its sources.
 
 - **Layout.** A marketing page has `<body class="mk">`: full-width sections (`.band`, `.band.alt` on the card colour)
   instead of one card. The legal pages keep the one-card anatomy of section 2; the script only gives them the same
   top bar and footer.
-- **Home (redesigned 2026-12-31).** Asked by the maintainer: impressive, focused on the key advantages, speaking to a
+- **Home (2026-12-31, replaced by section 8 on 2027-01-02).** Asked by the maintainer: impressive, focused on the key advantages, speaking to a
   parent who wants to protect a child without limiting their use of technology. The idea is the logo itself, a
   parent's arm around a child, left open. The page opens and closes on `primary` with the Embrace mark very large
   behind the words (geometry of `scripts/brand/render.mjs`, never mirrored; in Arabic the two phones keep their order and the mark
@@ -108,7 +108,8 @@ page differs from its sources.
 - **Motion** is one thing: the mark draws itself when the home page opens. `prefers-reduced-motion` stops it.
 - **Words.** Every product claim comes from `docs/store/play/store-listing-text.md` or the privacy policy. No
   competitor is named, and there are no invented reviews, numbers or awards. A limit is said where the advantage is
-  said: which system a feature works on, and that the chat check can miss a message or be wrong. No price and no date
+  said: which system a feature works on, and that the chat check can miss a message or be wrong. Prices stand on the prices page, in the plans part of the home
+  page and in one answer, always with the later price beside the launch price. No date
   beyond "coming soon" and, for Windows and Mac, "coming soon in Q1 2027".
 - **Downloads.** Store buttons are greyed "coming with the beta" until the listings are live, then the official store
   badges replace them. No installer is linked from GitHub Pages. The site names only apps a
@@ -126,3 +127,27 @@ page differs from its sources.
 - **Help videos** (#2658) stand in the guide, each language with its own. `videos.mjs` holds their YouTube ids; without
   an id the page shows nothing. The frame first holds our own still and a play link. Nothing is asked of YouTube before
   the reader presses play, and the line under the video says what Google receives then. No script is needed for this.
+
+## 8. The day as a marble run (2027-01-02)
+
+Asked by the maintainer: every page impressive, not the usual look of a generated site, with pictures made for a computer
+and others for a phone. One idea carries all pages: **one family's day in a small toy town. The ring of the logo is the
+parent, the amber ball is the child.** The ball runs on its own and the track holds it. That is what OSRA does.
+
+- **Pages in this look:** home, prices, guide, help (`RUN` in `build.mjs`). The others follow; sections 7's `opening()`,
+  `split()` and `choose()` stay only until then.
+- **One scene, one sentence.** `pic2(c, name)` places a scene, `plate(c, name, alt)` a free-standing object. A scene is a
+  question a parent has at that hour and our answer. No grid of cards, no icon tiles, no frame around a picture.
+- **Two compositions.** Each scene exists for a computer (`-d`, words beside it) and for a phone (`-m`, words above it),
+  switched at 700 px. They are composed twice, not cropped. Arabic has its own or a mirrored one; the ring, a clock and an app
+  screen are never mirrored.
+- **Colour follows the daylight**, from the tokens: `primary` at dawn and for closing, page, `safeContainer`, amber
+  container, `infoContainer` in the evening, ink at night. Two neighbours never share a ground.
+- **Motion is one thing:** the ball rolls along its track while the reader scrolls (`animation-timeline: view()`). It is a
+  picture of its own, so nothing else moves. Where the browser can't, or the reader asks for less motion, the ball rests
+  at the end of its way. No script.
+- **Type** is IBM Plex, large: up to 120 px for the opening line. Checked at 320 px with the text doubled.
+- **A command's way** (`arrived()`): three balls on one track, pending, delivered, confirmed by device.
+- **Android or iPhone** (`pick()`): two radio buttons that change the whole part below them.
+- **Pictures** come from `scripts/site/art/` (see its README). Only the picture of the reader's width and language is loaded, the
+  ones further down when the reader gets near.

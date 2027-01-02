@@ -470,3 +470,146 @@ main a, footer a { overflow-wrap: anywhere; }
   .open.sub:not(.end) .ring, [dir="rtl"] .open.sub:not(.end) .ring { width: 460px; inset-block: -60px auto; inset-inline: auto -150px; }
   .split, .split:nth-child(even) { grid-template-columns: minmax(0, 1fr); } .split:nth-child(even) .pic { order: 0; }
 }
+
+/* ==== The day: a marble run through the whole home page (docs/design/WEBSITE.md section 8).
+   .stop = one place on the track: the words stand in the free corner, .art is the scene and runs edge to edge.
+   .ball is the child: a picture of its own that rolls along the track as the reader scrolls. Browsers without
+   scroll timelines, and readers who ask for less motion, see it standing at the end of its way. */
+.run { background: var(--page); overflow-x: clip; }
+.run .wrap, .run .top, .run footer { max-width: 1288px; }
+.stop { position: relative; display: grid; overflow: clip; background: var(--ground); color: var(--on, var(--ink)); --ground: var(--page); }
+.run .stop > * { grid-area: 1 / 1; min-width: 0; }
+.stop > .wrap { position: relative; z-index: 2; width: 100%; box-sizing: border-box; pointer-events: none; }
+.stop .say { pointer-events: auto; width: 45%; padding-block: clamp(3.5rem, 6vw, 7rem) 3rem; }
+.art { position: relative; direction: ltr; container-type: inline-size; align-self: end; width: 100%; margin-block-start: clamp(3.5rem, calc(40rem - 34vw), 16rem); view-timeline: --way block; timeline-scope: --way; }
+.art picture, .art img { display: block; }
+.art .set img { width: 100%; height: auto; }
+.art .ball { position: absolute; inset-block-start: var(--y); inset-inline-start: var(--x); }
+.art .ball img { width: 100%; height: auto; }
+.run h1, .run h2 { text-wrap: balance; }
+.run .stop h2 { font-size: min(clamp(2rem, 4vw, 4.5rem), 13vw); line-height: 1.04; letter-spacing: -0.025em; }
+.run .stop h2 time { display: block; margin-block-end: 0.18em; color: var(--primary); font-weight: 400; font-variant-numeric: tabular-nums; }
+[lang="ar"] .run .stop h2 { letter-spacing: 0; line-height: 1.3; font-size: min(clamp(1.875rem, 3.8vw, 3.75rem), 12vw); }
+.run .stop .say > p { margin: 0; font-size: clamp(1.0625rem, 1.35vw, 1.3125rem); line-height: 1.6; max-width: 29em; text-wrap: pretty; }
+.run .stop.dawn .say { padding-block-start: clamp(6rem, 7.4vw, 11rem); }
+.run .stop.dawn h1 { font-size: min(clamp(2.75rem, 6.3vw, 6.5rem), 15vw); line-height: 0.98; letter-spacing: -0.035em; }
+[lang="ar"] .run .stop.dawn h1 { letter-spacing: 0; line-height: 1.22; font-size: min(clamp(2.5rem, 5.2vw, 5.25rem), 13vw); }
+.run .stop .say .lede { margin-block-end: 1.75rem; color: inherit; max-width: 27em; }
+.run .stop .say .fine { color: inherit; margin-block-start: 1rem; font-size: 0.875rem; }
+.stop.dawn, .stop.close { --ground: var(--primary); --on: var(--onPrimary); }
+.stop.dawn .say { width: 50%; }
+.run .stop.dawn > .art { margin-block-start: max(5vw, calc(41.5rem - 40vw)); }
+.stop.gate { --ground: var(--bandSchool); } .stop.chat, .band.sand { --ground: var(--warnContainer); } .stop.extra, .band.dusk { --ground: var(--bandBedtime); }
+.stop.night, .band.dark { --ground: var(--ink); --on: var(--page); } .band.kids { --ground: var(--bandSchool); }
+.stop.night h2 time { color: var(--bandBedtime); }
+.stop .button { background: var(--onPrimary); color: var(--primary); }
+.stop .button.ghost { background: transparent; color: inherit; border-color: color-mix(in srgb, currentColor 55%, transparent); }
+.stop a:focus-visible { outline-color: currentColor; }
+.run .stop .talk { margin-block-start: 1.75rem; max-width: 24rem; }
+.run .talk .note { border-radius: var(--radius-card); box-shadow: 0 18px 40px -18px color-mix(in srgb, var(--onWarnContainer) 45%, transparent); }
+.stop.close .say { width: min(100%, 46rem); margin-inline: auto; text-align: center; padding-block-end: 0; }
+.stop.close .say .lede { margin-inline: auto; } .stop.close .actions { justify-content: center; }
+.run .stop.close > .art { grid-area: 2 / 1; margin-block-start: -2vw; }
+@media (prefers-reduced-motion: no-preference) {
+  .dawn .ball { animation-duration: 3.2s; animation-delay: 0.3s; animation-timing-function: cubic-bezier(0.35, 0, 0.15, 1); animation-fill-mode: backwards; }
+  @supports (animation-timeline: view()) {
+    .stop:not(.dawn) .ball { animation-duration: auto; animation-timing-function: linear; animation-fill-mode: both; animation-timeline: --way; animation-range: entry 35% cover 58%; }
+  }
+}
+@media (prefers-reduced-motion: reduce) { .ball { animation: none !important; } }
+@supports not (animation-timeline: view()) { .stop:not(.dawn) .ball { animation: none; } }
+
+/* What lies between the stops: words first, large, without boxes. */
+.run .band { background: var(--ground, var(--page)); color: var(--on, var(--ink)); padding: clamp(4rem, 8vw, 8rem) 0; border: 0; }
+.run .band h2 { font-size: min(clamp(2rem, 4.6vw, 4.5rem), 13vw); line-height: 1.04; letter-spacing: -0.025em; max-width: 15em; margin: 0 0 1.5rem; }
+[lang="ar"] .run .band h2 { letter-spacing: 0; line-height: 1.32; font-size: min(clamp(1.875rem, 4vw, 3.75rem), 12vw); }
+.run .band .lede { color: inherit; font-size: clamp(1.125rem, 1.6vw, 1.5rem); line-height: 1.55; max-width: 32em; margin: 0; text-wrap: pretty; }
+.run .band ul { list-style: none; margin: 0; padding: 0; } .run .band li { margin: 0; }
+.run .band li p { color: inherit; font-size: 1.0625rem; line-height: 1.65; max-width: 30em; }
+.run .band li h3 { font-size: clamp(1.25rem, 1.9vw, 1.625rem); line-height: 1.3; margin: 0 0 0.4rem; }
+.run .three, .run .four, .run .systems { display: grid; gap: 2.5rem clamp(2rem, 5vw, 5rem); margin-block-start: clamp(2.5rem, 5vw, 4.5rem); }
+.run .band .three { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); margin-block-start: clamp(2.5rem, 5vw, 4.5rem); }
+.run .band .four { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); margin-block-start: clamp(2.5rem, 5vw, 4.5rem); }
+.run .more a { color: inherit; font-size: 1.125rem; }
+.cols { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 2.5rem clamp(2rem, 5vw, 5rem); align-items: start; }
+.run .coach { margin: 0; }
+.run .coach blockquote { margin: 0 0 0.75rem; font-size: clamp(1.5rem, 2.7vw, 2.5rem); line-height: 1.2; font-weight: 600; text-wrap: balance; }
+[lang="ar"] .run .coach blockquote { line-height: 1.5; }
+.run .coach figcaption { font-size: 0.9375rem; }
+.side { display: grid; grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr); gap: clamp(1.5rem, 4vw, 4rem); align-items: center; }
+.side.flip > :first-child { order: 2; }
+.run .band .say2 { margin-block-start: 2.5rem; } .run .band .say2 li + li { margin-block-start: 1.75rem; }
+.plate { display: block; width: 100%; height: auto; }
+@media (min-width: 900px) { .side .plate { width: 124%; margin-inline: -12%; } }
+.plans { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: clamp(1.5rem, 5vw, 5rem); margin-block-start: 1.5rem; }
+.plan p { margin: 0; font-size: 1.125rem; line-height: 1.6; } .run .plan h3 { font-size: clamp(1.25rem, 2vw, 1.75rem); line-height: 1.3; margin: 0; }
+.run .plan .then { font-size: 1.25rem; font-weight: 600; margin: 0 0 0.75rem; } .run .until { margin-block-start: 2.5rem; max-width: 46em; }
+.run .plan .price { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 0.6rem; margin: 0.25rem 0 0.5rem; }
+.plan .price b { font-size: min(clamp(2.75rem, 6vw, 5.5rem), 15vw); line-height: 1.05; letter-spacing: -0.035em; font-weight: 700; font-variant-numeric: tabular-nums; }
+.run .systems { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.systems h3 { margin: 0; font-size: 1.5rem; } .run .systems .when { margin: 0.25rem 0 1rem; color: var(--primary); font-weight: 600; }
+.run .systems li { margin: 0 0 0.6rem; font-size: 1.0625rem; line-height: 1.5; }
+.run .band.kids .faq details { border-color: color-mix(in srgb, currentColor 22%, transparent); } .run .faq summary { font-size: 1.1875rem; } .run .band .faq details p { color: inherit; font-size: 1.0625rem; line-height: 1.65; }
+.run .band.kids .faq summary::after { color: inherit; }
+@media (max-width: 899px) {
+  .stop .say, .run .stop.dawn .say, .run .stop.close .say { width: 100%; padding-block: 3.5rem 0; }
+  .run .stop > .art { grid-area: 2 / 1; margin-block-start: -9vw; }
+  .run .stop.night > .art, .run .stop.chat > .art { margin-block-start: 0; }
+  .run .stop.dawn > .art { margin-block-start: -11vw; }
+  .run .stop.dawn .say { padding-block-start: 6.5rem; }
+  .side, .cols, .run .band .three, .run .band .four, .plans { grid-template-columns: minmax(0, 1fr); }
+  .run .systems { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .side.flip > :first-child { order: 0; }
+  .run .band .three, .run .band .four { gap: 1.75rem; }
+}
+@media (max-width: 479px) { .run .systems { grid-template-columns: minmax(0, 1fr); gap: 2rem; } }
+/* Guide and help. .pick = Android or iPhone without a script; .route = the steps as marbles on a track. */
+.pick > input { position: absolute; opacity: 0; pointer-events: none; }
+.tabs { background: var(--ink); color: var(--page); padding: 1.75rem max(1rem, calc(50% - 620px)); display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 1rem 2rem; }
+.run .tabs p { margin: 0; font-size: clamp(1.25rem, 2vw, 1.75rem); line-height: 1.3; font-weight: 600; }
+.tabs > div { display: flex; max-width: 100%; gap: 0.25rem; padding: 0.3125rem; border-radius: 999px; background: color-mix(in srgb, var(--page) 16%, transparent); }
+.run .top nav a { max-width: 100%; text-align: center; }
+.tabs label { min-width: min(7.5rem, 32vw); font-size: min(1.125rem, 7vw); min-height: 3rem; padding: 0 min(1.5rem, 4vw); display: grid; place-items: center; border-radius: 999px; font-weight: 600; cursor: pointer; }
+#phone-a:checked ~ .tabs label[for="phone-a"], #phone-b:checked ~ .tabs label[for="phone-b"] { background: var(--page); color: var(--ink); }
+#phone-a:focus-visible ~ .tabs label[for="phone-a"], #phone-b:focus-visible ~ .tabs label[for="phone-b"] { outline: 3px solid var(--bandBedtime); outline-offset: 2px; }
+#phone-a:checked ~ .part.b, #phone-b:checked ~ .part.a { display: none; }
+.run .route { position: relative; list-style: none; margin: 2.5rem 0 0; padding: 0; }
+.route::before { content: ""; position: absolute; inset-block: 0.5rem; inset-inline-start: 0.5rem; width: 2rem; border-radius: 1rem; background: var(--card); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ink) 9%, transparent), inset 0 0 0.75rem color-mix(in srgb, var(--ink) 16%, transparent); }
+.run .route li { position: relative; counter-increment: n; min-height: 3rem; margin: 0; padding: 0.5rem 0 1.25rem; padding-inline-start: 4.5rem; font-size: 1.125rem; line-height: 1.6; }
+.route li::before { content: counter(n); position: absolute; inset-block-start: 0.25rem; inset-inline-start: 0.1875rem; width: 2.625rem; height: 2.625rem; border-radius: 50%; display: grid; place-items: center; background: url("/art/run/marble.webp") center / 100% no-repeat; color: var(--ink); font-weight: 700; font-size: 1.0625rem; font-variant-numeric: tabular-nums; }
+.route b { display: block; font-weight: 700; font-size: 1rem; color: var(--primary); }
+.run .hint { margin: 1.5rem 0 0; padding-inline-start: 4.5rem; font-size: 1rem; line-height: 1.6; }
+.run .jump { list-style: none; display: flex; flex-wrap: wrap; gap: 0.25rem 1.5rem; margin: 0; padding: 0; }
+.jump a { display: inline-flex; align-items: center; min-height: 44px; color: inherit; font-weight: 600; font-size: 1.125rem; }
+.band.deep2 { --ground: var(--primary); --on: var(--onPrimary); }
+.run .band .sent { position: relative; list-style: none; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 2rem clamp(1.5rem, 4vw, 4rem); margin: clamp(2.5rem, 5vw, 4.5rem) 0 0; padding: 5.5rem 0 0; }
+.sent::before { content: ""; position: absolute; inset-block-start: 1rem; inset-inline: -50vw; height: 2.75rem; background: var(--page); box-shadow: inset 0 -0.6rem 0.9rem color-mix(in srgb, var(--ink) 20%, transparent); }
+.sent li { position: relative; } .sent li::before { content: ""; position: absolute; inset-block-start: -5.5rem; inset-inline-start: 0; width: 3.75rem; aspect-ratio: 1; background: url("/art/run/marble.webp") center / 100% no-repeat; }
+.sent li:nth-child(1)::before { opacity: 0.3; } .sent li:nth-child(2)::before { opacity: 0.62; }
+.run .fixes { margin: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: clamp(2.5rem, 5vw, 4.5rem) clamp(2rem, 6vw, 6rem); }
+.fixes dt { font-size: clamp(1.5rem, 2.5vw, 2.25rem); line-height: 1.18; font-weight: 700; letter-spacing: -0.015em; text-wrap: balance; } [lang="ar"] .fixes dt { line-height: 1.45; letter-spacing: 0; }
+@media (max-width: 799px) { .run .fixes { grid-template-columns: minmax(0, 1fr); } }
+.fixes dd { margin: 0.75rem 0 0; font-size: 1.125rem; line-height: 1.65; max-width: 32em; }
+.run .mailto { margin: 2rem 0 0; } .mailto a { color: inherit; font-size: min(clamp(1.5rem, 4.4vw, 4rem), 7vw); font-weight: 600; line-height: 1.2; }
+.stop .button.solid { background: var(--primary); color: var(--onPrimary); } .run .stop .say > .actions { margin-block-start: 1.75rem; }
+.run .more a + a { margin-inline-start: 1.5rem; }
+.run .more a.button { color: var(--onPrimary); }
+
+@media (max-width: 699px) { .run .band .sent { grid-template-columns: minmax(0, 1fr); padding: 0; padding-inline-start: 5rem; } .sent::before { inset-block: -0.5rem; inset-inline: 0.75rem auto; width: 2.5rem; height: auto; border-radius: 1.25rem; } .sent li::before { inset-block-start: 0; inset-inline-start: -4.875rem; } }
+.band.deep2 { overflow: clip; }
+.run .stop.dawn { grid-area: 1 / 1; }
+
+/* Pricing: the two houses stand in the opening itself. */
+.stop.price > .wrap { pointer-events: auto; padding-block-end: clamp(3rem, 6vw, 6rem); }
+.run .stop.price .say { width: 100%; padding-block-end: 0; } .run .stop.price h1 { max-width: 9em; font-size: min(clamp(2.5rem, 5.6vw, 5.5rem), 14vw); }
+.run .price .plan p { font-size: 1.125rem; }
+.home .top nav a.cta { white-space: nowrap; } @media (max-width: 24em) { .home .top nav a.cta { white-space: normal; } }
+@media (prefers-color-scheme: dark) {
+  .route li::before { color: var(--page); }
+  .tabs { background: var(--raised); color: var(--ink); } .tabs > div { background: var(--page); } #phone-a:checked ~ .tabs label[for="phone-a"], #phone-b:checked ~ .tabs label[for="phone-b"] { background: var(--primary); color: var(--onPrimary); }
+  .band.deep2 { --ground: var(--card); --on: var(--ink); } .sent::before, .route::before { background: var(--track); box-shadow: none; }
+  .stop.dawn, .stop.close { --ground: var(--card); --on: var(--ink); }
+  .stop.night, .band.dark { --ground: var(--card); --on: var(--ink); }
+  .stop.night h2 time { color: var(--primary); }
+  .stop .button { background: var(--primary); color: var(--onPrimary); }
+}
