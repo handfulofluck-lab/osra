@@ -59,9 +59,11 @@ class CapabilityReporter @Inject constructor(
      * The report, or null when this build cannot name itself (see [CapabilitiesPolicy.report]) or when Android refuses one
      * of the questions. Null leaves the server's last report alone; a check that failed is never sent as "missing". It
      * never throws, because battery, screen time, location and pairing travel in the same requests (#442).
+     *
+     * Also null just after OSRA started, while Android has yet to connect the accessibility service ([ReportAfterStartPolicy]).
      */
-    fun report(): Map<String, Any?>? = try {
-        CapabilitiesPolicy.report(
+    fun report(waitAfterStart: Boolean = true): Map<String, Any?>? = try {
+        if (waitAfterStart && ReportAfterStartWorker.holdsBack(context)) null else CapabilitiesPolicy.report(
             versionName = ClientHeader.wireVersionName(BuildConfig.VERSION_NAME),
             versionCode = BuildConfig.VERSION_CODE,
             flavour = if (BuildConfig.CAPTURE_CALL_SMS) ClientHeader.FLAVOUR_FULL else ClientHeader.FLAVOUR_PLAY,
