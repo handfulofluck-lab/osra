@@ -73,6 +73,18 @@ void main() {
     await tester.pumpAndSettle();
   }
 
+  // Mutant: drop the 'device_admin' case -> the parent reads only the permission's name.
+  testWidgets('says what it means while device admin is off, and nothing once it is on', (tester) async {
+    for (final locale in AppLocalizations.supportedLocales) {
+      final line = lookupAppLocalizations(locale).phoneSetupAdminOffEffect;
+      final done = DateTime.utc(2026, 11, 10);
+      await pump(tester, device(missing: ['device_admin'], setupCompletedAt: done), locale: locale);
+      expect(find.textContaining(line), findsOneWidget, reason: '$locale');
+      await pump(tester, device(missing: ['location'], setupCompletedAt: done), locale: locale);
+      expect(find.textContaining(line), findsNothing, reason: '$locale');
+    }
+  });
+
   testWidgets('notifications off stays on the page with the time it started',
       (tester) async {
     await pump(

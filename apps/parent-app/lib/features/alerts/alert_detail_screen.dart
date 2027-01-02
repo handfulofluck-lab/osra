@@ -224,6 +224,7 @@ String formatGeneralAlertBody(
     'alertBodyUnpairedByParentPin',
     'alertBodyParentPinSet',
     'alertBodyPreciseLocationOff',
+    'alertBodyDeviceAdminSkipped',
     'alertBodyDevicePinReset',
     'alertBodyDevicePinResetRefused',
     'alertBodyUnlockedByParentPin',
@@ -321,6 +322,9 @@ String formatGeneralAlertBody(
     case 'alertBodyPreciseLocationOff':
       final childName = stringParam('childName');
       if (childName.isNotEmpty) return l10n.alertBodyPreciseLocationOff(firstStrongIsolate(childName));
+    case 'alertBodyDeviceAdminSkipped':
+      final childName = stringParam('childName');
+      if (childName.isNotEmpty) return l10n.alertBodyDeviceAdminSkipped(firstStrongIsolate(childName));
     case 'alertBodyUnlockedByParentPin':
       final model = stringParam('model');
       if (model.isNotEmpty) return l10n.alertBodyUnlockedByParentPin(isolateDeviceLabel(model));

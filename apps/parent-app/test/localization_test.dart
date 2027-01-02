@@ -887,6 +887,7 @@ void main() {
         'battery_setting_opened',
         'notifications_off',
         'precise_location_off',
+        'device_admin_skipped',
         'replaced',
         'device_silent',
         'accessibility',

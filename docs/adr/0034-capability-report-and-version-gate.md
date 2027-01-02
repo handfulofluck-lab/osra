@@ -426,3 +426,16 @@ refuses the unknown field, so the order is: the server, then the Parent app, the
   computer that is switched off does not count as one that could not answer. Its first report after a weekend off can
   show the step at once, because the change is then more than a day old. Starting the day again after each break would be
   worse: a computer used once a week would never tell the parent. Without the field there is no `childAccount`.
+
+## Amendment (2026-12-31): a setup that ends without device admin
+
+An Android phone may add one optional field to its report, `deviceAdminSkipped: true`. Some Samsung phones keep an old
+device admin entry and refuse to turn device admin on until the phone is restarted. A parent may then finish the setup
+without it. The phone sends the field only when Android refused device admin during the setup and it was never on in this
+pairing, and until device admin is on. `grants.device_admin` stays `missing`.
+
+- The server counts the setup as finished only if device admin is the one required permission that is missing.
+- It tells the parent once per pairing (`device_admin_skipped`). A phone whose setup had ended with device admin on gets
+  the usual "A permission is missing", and so does one where device admin was on in between.
+- The report's schema is strict, so the server that knows the field goes live before the app that sends it. The pairing
+  claim never carries it.

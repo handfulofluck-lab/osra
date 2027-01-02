@@ -116,6 +116,7 @@ const ALERT_BODY_REQUIRED_PARAMS = {
   alertBodyBatterySettingOpened: [],
   alertBodyNotificationsOff: [],
   alertBodyPreciseLocationOff: ["childName"],
+  alertBodyDeviceAdminSkipped: ["childName"],
   alertBodyPermissionMissing: ["childName", "steps"],
   alertBodyPhoneBlockedScreen: [],
   alertBodyComputerPartNotStarted: [],
@@ -298,6 +299,8 @@ export const TAMPER_WHILE_PAUSED: Readonly<Record<string, "shown" | "kept" | "ag
   battery_exemption_lost: "shown",
   tray_pipe_create_failed: "shown",
   precise_location_off: "shown",
+  // Said once, when the setup ends without device admin.
+  device_admin_skipped: "shown",
 
   device_admin_removed: "kept",
 

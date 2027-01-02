@@ -20,7 +20,10 @@ import {
   grantedAndroidGrants,
   incompleteDedupeKey,
   legacyIncompleteDedupeKey,
+  adminSkippedDedupeKey,
+  onlySkippedAdminMissing,
   reportedMissingAndroidGrants,
+  reportsSkippedAdmin,
   requiredMissingGrants,
   setupIncompleteDue,
   setupNoticeKeys,
@@ -43,7 +46,10 @@ export async function completeDeviceSetupIfReady(
   capabilities: unknown,
   now: Date,
 ): Promise<boolean> {
-  if (!device.pairedAt || requiredMissingGrants(capabilities)?.length !== 0) return false;
+  if (!device.pairedAt) return false;
+  // Only a first completion may end without device admin. A phone that had finished with it on is told about as usual.
+  const adminSkipped = !device.setupCompletedAt && onlySkippedAdminMissing(capabilities);
+  if (!adminSkipped && requiredMissingGrants(capabilities)?.length !== 0) return false;
   // Migration 0046 marks existing devices complete at pairing; that backfill is not a new alert episode.
   if (device.setupCompletedAt?.getTime() === device.pairedAt.getTime()) return false;
   let claimedCompletion = false;
@@ -56,7 +62,7 @@ export async function completeDeviceSetupIfReady(
     claimedCompletion = true;
   }
   try {
-    const { deduplicated } = await raiseAlertOnce({
+    const { deduplicated } = await raiseAlertOnce(adminSkipped ? adminSkippedNotice(device, device.pairedAt) : {
       childId: device.childId,
       familyId: device.child.familyId,
       deviceId: device.id,
@@ -82,6 +88,57 @@ export async function completeDeviceSetupIfReady(
     }
     throw err;
   }
+}
+
+/** Said once: rules, limits and blocking work, but OSRA Kids can be removed from the phone. */
+function adminSkippedNotice(device: SetupTransitionDevice, pairedAt: Date): RaiseAlertInput {
+  const { familyId, displayName: childName } = device.child;
+  return {
+    childId: device.childId,
+    familyId,
+    deviceId: device.id,
+    severity: "warning",
+    category: "tamper",
+    title: "OSRA Kids isn't protected from removal",
+    body: `Setup on ${childName}'s phone is finished, but OSRA Kids can be removed from it without the parent PIN. To fix this, restart that phone, open OSRA Kids, tap "Finish setup", enter your parent PIN and allow device admin.`,
+    bodyKey: "alertBodyDeviceAdminSkipped",
+    params: { childName },
+    metadata: { type: "device_admin_skipped", pairedAt: pairedAt.toISOString() },
+    dedupeKey: adminSkippedDedupeKey(device.id, pairedAt),
+    childName,
+  };
+}
+
+/**
+ * The parent has been told that this pairing goes without device admin, and it was not on since. Only then is it left
+ * out of "A permission is missing". Without that notice, or after device admin was on once, it is named like any other.
+ */
+async function adminSkipTold(
+  db: AlertStore,
+  deviceId: string,
+  pairedAt: Date | null | undefined,
+  capabilities: unknown,
+): Promise<boolean> {
+  if (!pairedAt || !reportsSkippedAdmin(capabilities)) return false;
+  const notice = await db.alert.findFirst({
+    where: { deviceId, category: "tamper", dedupeKey: adminSkippedDedupeKey(deviceId, new Date(pairedAt)) },
+    select: { metadata: true },
+  });
+  return notice !== null && metadataObject(notice.metadata).adminOnAt === undefined;
+}
+
+/**
+ * Device admin is on: from here on, switching it off is the usual alert, whatever the phone says about a skip.
+ * It runs with every report that has device admin on, so a write that failed is made up by the next one. It changes one
+ * row at most, and only once.
+ */
+export async function endAdminSkip(device: SetupTransitionDevice, capabilities: unknown, now: Date): Promise<void> {
+  const { id: deviceId, pairedAt } = device;
+  if (!pairedAt || !grantedAndroidGrants(capabilities).includes("device_admin")) return;
+  await prisma.$executeRaw`
+    UPDATE "Alert" SET "metadata" = "metadata" || ${JSON.stringify({ adminOnAt: now.toISOString() })}::jsonb
+    WHERE "deviceId" = ${deviceId} AND "category" = 'tamper' AND "dedupeKey" = ${adminSkippedDedupeKey(deviceId, pairedAt)}
+      AND "metadata"->>'adminOnAt' IS NULL`;
 }
 
 /** What the locked Device row says right now: the completion latch and the server-validated grants. */
@@ -404,11 +461,12 @@ export async function alertMissingPermissionsFromReport(
 ): Promise<void> {
   // #1419 (Ahmed finding 1): after a PIN removal, Device Admin is missing on purpose. If it is the only
   // missing grant, there is nothing to tell a parent who asked for protection to be off.
-  const missing = await withoutPausedAdmin(device.id, withoutParentRemovedAdmin(
+  if (!device.setupCompletedAt || !device.child?.familyId) return;
+  const adminSkipped = await adminSkipTold(prisma, device.id, device.pairedAt, capabilities);
+  const missing = (await withoutPausedAdmin(device.id, withoutParentRemovedAdmin(
     withoutOwnAlert(reportedMissingAndroidGrants(capabilities)),
     device.protectionRemovedAt,
-  ));
-  if (!device.setupCompletedAt || !device.child?.familyId) return;
+  ))).filter((grant) => !(adminSkipped && grant === "device_admin"));
   // #2024: said again by the first report after the pause.
   if (await isPaused({ familyId: device.child.familyId })) return;
   if (!missing.length) {
@@ -505,10 +563,11 @@ export async function raisePhoneSetupNotice(
       const reportedMissing = source === "capability-report"
         ? reportedMissingAndroidGrants(state.capabilities)
         : null;
+      const adminExcused = adminOffWithPin || await adminSkipTold(tx, deviceId, state.pairedAt, state.capabilities);
       const missing = withoutParentRemovedAdmin(
         withoutOwnAlert(reportedMissing ?? requiredMissingGrants(state.capabilities) ?? []),
         state.protectionRemovedAt,
-      ).filter((grant) => !(adminOffWithPin && grant === "device_admin"));
+      ).filter((grant) => !(adminExcused && grant === "device_admin"));
       if (missing.length === 0) {
         if (source === "capability-report") {
           const notice = await findSetupNotice(tx, deviceId, state.pairedAt);
