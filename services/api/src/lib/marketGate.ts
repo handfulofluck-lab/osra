@@ -66,7 +66,11 @@ const US_ZONES = zoneNames([
   "Navajo", "EST5EDT", "CST6CDT", "MST7MDT", "PST8PDT", "EST", "MST", "HST",
 ]);
 const US_ZONE_PREFIXES = ["us/", "america/indiana/", "america/kentucky/", "america/north_dakota/"];
-const UK_ZONES = zoneNames(["Europe/London", "Europe/Belfast", "GB", "GB-Eire"]);
+/** United Kingdom plus the Crown Dependencies (JE, GG, IM) and Gibraltar (GI), which follow UK rules. */
+const UK_ZONES = zoneNames([
+  "Europe/London", "Europe/Belfast", "GB", "GB-Eire",
+  "Europe/Jersey", "Europe/Guernsey", "Europe/Isle_of_Man", "Europe/Gibraltar",
+]);
 const PK_ZONES = zoneNames(["Asia/Karachi"]);
 /** EU and EEA: the family region "EU" covers both. With the French places overseas that belong to the EU. */
 const EU_ZONES = zoneNames([
