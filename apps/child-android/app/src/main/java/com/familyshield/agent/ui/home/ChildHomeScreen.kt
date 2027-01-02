@@ -2,8 +2,10 @@ package com.familyshield.agent.ui.home
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -224,6 +226,7 @@ fun ChildHomeScreen(
     val spaces = OsraTokens.spaces
     val fontScale = LocalDensity.current.fontScale
     val sosStaysInView = fontScale >= LARGE_TEXT_SCALE
+    val page = rememberScrollState()
 
     var activeTab by remember { mutableStateOf(ChildHomeTab.TODAY) }
     var showTransparencyDialog by remember { mutableStateOf(false) }
@@ -270,7 +273,7 @@ fun ChildHomeScreen(
                 Column(
                     modifier = Modifier
                         .fillMaxSize()
-                        .verticalScroll(rememberScrollState())
+                        .verticalScroll(page)
                         .padding(horizontal = spaces.lg, vertical = spaces.lg),
                     verticalArrangement = Arrangement.spacedBy(spaces.lg),
                 ) {
@@ -288,6 +291,7 @@ fun ChildHomeScreen(
                             onOpenActivity = { showActivityDialog = true },
                             onSendSos = onSendSos,
                             showSos = !sosStaysInView,
+                            page = page,
                             onOpenParentSettings = onOpenDeviceSetup,
                             onFinishSetup = onFinishSetup,
                             onInstallUpdate = onInstallUpdate,
@@ -315,9 +319,10 @@ fun ChildHomeScreen(
             }
 
             // With large text the page is several screens long, so SOS leaves the page and stays above the tabs.
+            // A swipe that begins there still scrolls the page.
             if (sosStaysInView && activeTab == ChildHomeTab.TODAY) {
-                Column(modifier = Modifier.padding(horizontal = spaces.lg, vertical = spaces.sm)) {
-                    PinnedSosRow(label = copy.sendSosLabel, name = copy.sendSosName, shape = controlShape, onClick = onSendSos)
+                Column(modifier = Modifier.swipeScrolls(page).padding(horizontal = spaces.lg, vertical = spaces.sm)) {
+                    PinnedSosRow(copy.sendSosLabel, name = copy.sendSosName, shape = controlShape, page = page, onClick = onSendSos)
                 }
             }
 
@@ -491,6 +496,7 @@ private fun TodayTabContent(
     onOpenActivity: () -> Unit,
     onSendSos: () -> Unit,
     showSos: Boolean,
+    page: ScrollState,
     onOpenParentSettings: () -> Unit = {},
     onFinishSetup: () -> Unit = {},
     onInstallUpdate: () -> Unit = {},
@@ -797,7 +803,7 @@ private fun TodayTabContent(
         },
     )
 
-    if (showSos) SosRow(label = copy.sendSosLabel, shape = controlShape, onClick = onSendSos)
+    if (showSos) SosRow(label = copy.sendSosLabel, shape = controlShape, page = page, onClick = onSendSos)
 
     // #1304 (Ahmed, 28 Nov): the parent needs a place to find "Remove protection". It is the last row on the page
     // because it is not for the child; it opens device setup, which asks for the parent PIN first.
@@ -835,7 +841,7 @@ private fun TodayTabContent(
  * Only the name is shortened, never "SOS".
  */
 @Composable
-private fun PinnedSosRow(label: String, name: String, shape: RoundedCornerShape, onClick: () -> Unit) {
+private fun PinnedSosRow(label: String, name: String, shape: RoundedCornerShape, page: ScrollState, onClick: () -> Unit) {
     BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
         val style = sosLabelStyle()
         val density = LocalDensity.current
@@ -850,7 +856,7 @@ private fun PinnedSosRow(label: String, name: String, shape: RoundedCornerShape,
                 measurer.measure(AnnotatedString(it), style = style, constraints = limits).lineCount
             }
         }
-        SosRow(label = shown, spokenLabel = label, shape = shape, onClick = onClick)
+        SosRow(label = shown, spokenLabel = label, shape = shape, page = page, onClick = onClick)
     }
 }
 
@@ -859,13 +865,16 @@ private fun sosLabelStyle() = MaterialTheme.typography.labelLarge.copy(textDirec
 
 /** Calm SOS row (Build Condition 5 / F5, Karim 26 Nov 10:27 — NEVER a red button). */
 @Composable
-private fun SosRow(label: String, shape: RoundedCornerShape, onClick: () -> Unit, spokenLabel: String = label) {
+private fun SosRow(label: String, shape: RoundedCornerShape, page: ScrollState, onClick: () -> Unit, spokenLabel: String = label) {
     val palette = OsraTheme.LocalOsraPalette.current
+    val press = remember { MutableInteractionSource() }
     OutlinedButton(
         onClick = onClick,
         modifier = Modifier
             .fillMaxWidth()
-            .heightIn(min = 48.dp),
+            .heightIn(min = 48.dp)
+            .sosTouch(page, press, onTap = onClick),
+        interactionSource = press,
         shape = shape,
         border = BorderStroke(1.dp, palette.border),
         colors = ButtonDefaults.outlinedButtonColors(
