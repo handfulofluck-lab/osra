@@ -17,6 +17,14 @@ enum PlanPeriod {
 
   const PlanPeriod(this.productId);
   final String productId;
+
+  /// The day a plan bought on [day] renews for the first time: one month or one year later, and the last day of a
+  /// shorter month. The store's own sheet is what counts.
+  DateTime firstRenewal(DateTime day) {
+    final months = this == PlanPeriod.monthly ? 1 : 12;
+    final lastDay = DateTime(day.year, day.month + months + 1, 0);
+    return lastDay.day < day.day ? lastDay : DateTime(day.year, day.month + months, day.day);
+  }
 }
 
 @immutable

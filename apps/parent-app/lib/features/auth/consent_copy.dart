@@ -203,6 +203,7 @@ class ConsentCopy {
     required this.purposes,
     this.approval1,
     this.approval1Invalid = false,
+    this.freeTrialDays = 0,
   });
 
   final String textVersion;
@@ -214,6 +215,9 @@ class ConsentCopy {
   /// The server sent an `approval1` block that cannot be rendered safely (missing string or required
   /// document). The screen shows a retry/error state; the legacy submit path is not used for this.
   final bool approval1Invalid;
+
+  /// #2484: how many free days a new family gets from us. Zero while there are none.
+  final int freeTrialDays;
 
   ConsentPurpose? get termsPrivacy => purposes.where((p) => p.key == 'terms_privacy').firstOrNull;
 
@@ -228,6 +232,7 @@ class ConsentCopy {
     return ConsentCopy(
       textVersion: '${json['textVersion'] ?? ''}',
       approval1: approval1,
+      freeTrialDays: switch (json['freeTrialDays']) { final int days when days > 0 => days, _ => 0 },
       approval1Invalid: present && (approval1 == null || !approval1.isComplete),
       purposes: [
         for (final purpose in (json['purposes'] as List? ?? const []))
