@@ -610,7 +610,7 @@ main a, footer a { overflow-wrap: anywhere; }
   .menu a { display: flex; align-items: center; min-height: 48px; padding: 0 12px; border-radius: var(--radius-control); color: var(--ink); font-weight: 600; text-decoration: none; } .menu a[aria-current="page"] { background: var(--tint); }
 }
 .button, .home .top nav a.cta { text-align: center; }
-@media (max-width: 599px) { .run .stop.dawn .say { padding-block-start: 9rem; } }
+@media (max-width: 599px) { .run .stop.dawn .say { padding-block-start: 9rem; } [dir="rtl"] .run .stop.dawn .say { padding-block-start: 11.5rem; } }
 .run main { overflow-x: clip; }
 .home .top nav a.cta { white-space: nowrap; } @media (max-width: 24em) { .home .top nav a.cta { white-space: normal; } }
 @media (prefers-color-scheme: dark) {

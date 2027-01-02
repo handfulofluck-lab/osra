@@ -71,13 +71,13 @@ export default {
   },
 
   ai: {
-    h2: "Our own AI. Built for one job: seeing danger to a child early.",
+    h2: "Our own AI. Built for one job: spotting signs of danger to a child early.",
     lede: "Nobody can read along in every chat. OSRA's own model looks for the signs of bullying, grooming and self-harm, and OSRA alerts you when something looks wrong.",
     items: [
       { title: "Our own model", text: "Trained and run by OSRA for one job, not a general chatbot. The messages it checks are not sent to another company's AI." },
       { title: "Seven languages", text: "English, Arabic, Turkish, Urdu, Indonesian, Malay and French, with common chat spellings and Arabic in Latin letters." },
       { title: "It keeps getting better", text: "We keep training and testing it. When an improvement is ready, it reaches your family with an update, at no extra cost." },
-      { title: "Your messages stay yours", text: "No family's messages are used for training today. That would need your separate yes, and it is not offered in the EU, the UK or the US." },
+      { title: "Your messages stay yours", text: "No family's messages are used for training today. Where the law allows optional training, it needs your separate yes, and the conditions for country, age and everyone in the chat must be met. It is not offered in the EEA, the UK or the US." },
     ],
     fine: "A help, not a guarantee: it can miss a message or get one wrong. It checks supported apps on a child's Android phone. Not available in every country yet.",
   },
@@ -134,7 +134,7 @@ export default {
       h2: "How the first 14 days work",
       items: [
         { title: "Start without a card", text: "Create your family and use OSRA for 14 days. We don't ask for a payment method." },
-        { title: "Then you decide", text: "Choose a plan at any time. If you don't, everything in OSRA pauses when the 14 days end, SOS included, and nothing is charged." },
+        { title: "Then you decide", text: "Choose a plan at any time. Nothing is charged by itself. Without a subscription, all OSRA protection pauses, including SOS and Ring. A locked phone unlocks. Normal and emergency calls still work. Your family, paired devices and rules stay." },
         { title: "You pay in the app", text: "Through Google Play or the App Store, by the month or by the year. The store shows the price in your own currency, and you cancel there too." },
         { title: "In the United States", text: "A child under 13 can be added once you have a plan, not during the free days." },
       ],
@@ -144,7 +144,7 @@ export default {
       items: [
         { title: "Family has to fit", text: "You can choose Family in the app once your children and their devices fit it. If you have more, choose Family Plus, or remove some first." },
         { title: "Switching down in the store", text: "If you have more than Family covers, OSRA warns you and you choose who stays. After 7 days the rest pauses. If you don't choose, the children and devices you added first stay." },
-        { title: "When a plan ends", text: "Everything in OSRA stops until you subscribe again, and that includes SOS. We warn you before it happens." },
+        { title: "When a plan ends", text: "Without a subscription, all OSRA protection pauses, including SOS and Ring. A locked phone unlocks. Normal and emergency calls still work. Your family, paired devices and rules stay. We warn you before it happens." },
       ],
     },
     both: { h2: "The plans differ only in size", lede: "Family is made for most homes. Family Plus is there when yours has more children or more devices." },
