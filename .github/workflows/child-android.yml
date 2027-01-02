@@ -13,6 +13,7 @@ on:
     paths:
       - "apps/child-android/**"
       - "scripts/check-merged-manifest-gate.mjs"
+      - "scripts/check-store-server.mjs"
       - "scripts/build-child-staging-apk.sh"
       - "scripts/check-child-staging-build.mjs"
       - "scripts/ci-test-signing.sh"
@@ -36,6 +37,7 @@ on:
     paths:
       - "apps/child-android/**"
       - "scripts/check-merged-manifest-gate.mjs"
+      - "scripts/check-store-server.mjs"
       - "scripts/build-child-staging-apk.sh"
       - "scripts/check-child-staging-build.mjs"
       - "scripts/ci-test-signing.sh"
@@ -283,6 +285,16 @@ jobs:
           else
             echo "::warning::no upload key configured: this bundle is debug-signed and Play will refuse it"
           fi
+      # A release build without OSRA_API_BASE succeeds and then asks the child to type an address (#630). Read from the
+      # finished file, before it is handed on. The debug APK never has a built-in server, so it is the red example.
+      # A pull request from a fork has no variables; its bundle never goes to the store.
+      - name: The Play bundle carries exactly the live server address (#630)
+        if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+        working-directory: .
+        run: |
+          OUT=apps/child-android/app/build/outputs
+          node scripts/check-store-server.mjs --must-refuse "$OUT/apk/play/debug/app-play-debug.apk"
+          node scripts/check-store-server.mjs "$OUT/bundle/playRelease/app-play-release.aab"
       - name: Merged-manifest gate ran and did not skip (ADR-0021)
         working-directory: .
         run: node scripts/check-merged-manifest-gate.mjs
