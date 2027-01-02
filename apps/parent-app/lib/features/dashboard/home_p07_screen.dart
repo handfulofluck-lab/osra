@@ -2375,11 +2375,13 @@ class _OfflineDevicePill extends ConsumerWidget {
       device,
       ref.watch(deviceDisplayNameOverridesProvider),
     );
-    final ageText = resolved.lastSeen == null
-        ? l10n.statusOffline
-        : l10n.homeOfflineFor(
-            formatHomeElapsed(l10n, now.difference(resolved.lastSeen!.toLocal()), genitive: true),
-          );
+    final ageText = resolved.protectionRemovedWithParentPin
+        ? l10n.statusProtectionRemovedByParentPin
+        : resolved.lastSeen == null
+            ? l10n.statusOffline
+            : l10n.homeOfflineFor(
+                formatHomeElapsed(l10n, now.difference(resolved.lastSeen!.toLocal()), genitive: true),
+              );
     final label = resolved.effectiveName.trim().isEmpty
         ? ageText
         : '${firstStrongIsolate(resolved.effectiveName.trim())} · $ageText';

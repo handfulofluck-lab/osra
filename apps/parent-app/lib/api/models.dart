@@ -327,6 +327,14 @@ class Device {
   /// A parent took OSRA's protection off this device with the PIN (`protectionRemovedAt`), and it is not back.
   final bool protectionRemoved;
 
+  /// Why protection was removed (`"parent_pin"` when removed via Remove protection with the parent PIN).
+  final String? protectionRemovedReason;
+
+  /// True only when the server confirms protection was removed with the parent PIN (`parent_pin`),
+  /// never for desktop administrator-password removals or re-pair handoffs.
+  bool get protectionRemovedWithParentPin =>
+      protectionRemoved && protectionRemovedReason == 'parent_pin';
+
   /// #2248: this phone was opened with the parent PIN and no parent's Lock or Unlock came after it. Null otherwise.
   final PinOpening? pinOpening;
 
@@ -357,6 +365,7 @@ class Device {
     this.appInfoShared,
     this.awaitingRestart = false,
     this.protectionRemoved = false,
+    this.protectionRemovedReason,
     this.pinOpening,
     this.timeZoneQuestion,
   });
@@ -387,6 +396,8 @@ class Device {
         appInfoShared: json['appInfoShared'] is bool ? json['appInfoShared'] as bool : null,
         awaitingRestart: json['awaitingRestart'] == true,
         protectionRemoved: json['protectionRemovedAt'] != null,
+        protectionRemovedReason:
+            _blankToNull(_strOrNull(json['protectionRemovedReason'])),
         pinOpening: PinOpening.fromJson(json['pinOpening']),
         timeZoneQuestion: ComputerTimeZoneQuestion.fromJson(json['timeZoneQuestion']),
         setup: json['setup'] is Map
@@ -472,6 +483,7 @@ class Device {
         clientChangedAt: clientChangedAt,
         appInfoShared: appInfoShared,
         protectionRemoved: protectionRemoved,
+        protectionRemovedReason: protectionRemovedReason,
         pinOpening: pinOpening,
         timeZoneQuestion: timeZoneQuestion,
       );
@@ -512,6 +524,10 @@ class DeviceSetup {
   /// When OSRA Kids' own notifications went off; null while they are on or when the phone did not say.
   final DateTime? notificationsOffSince;
 
+  /// ADR-0039 D1: true when this Android child phone reported a second OSRA Kids edition installed;
+  /// false when checked and clean; null on older builds, non-Android devices, or read failures.
+  final bool? duplicateAgent;
+
   const DeviceSetup({
     this.reportedAt,
     this.stale = false,
@@ -525,11 +541,14 @@ class DeviceSetup {
     this.windowsTooOld = false,
     this.pendingUpdate,
     this.notificationsOffSince,
+    this.duplicateAgent,
   });
 
   factory DeviceSetup.fromJson(Map<String, dynamic> json) => DeviceSetup(
         notificationsOffSince:
             DateTime.tryParse(_str(json['notificationsOffSince'])),
+        duplicateAgent:
+            json['duplicateAgent'] is bool ? json['duplicateAgent'] as bool : null,
         reportedAt: DateTime.tryParse(_str(json['reportedAt'])),
         stale: json['stale'] == true,
         updateStale: json['updateStatus'] == 'update_stale',

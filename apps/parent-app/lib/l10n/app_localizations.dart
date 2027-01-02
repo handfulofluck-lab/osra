@@ -12085,6 +12085,24 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Deleting your account doesn’t cancel your subscription. Cancel it in {store} first, or you’ll keep being charged.'**
   String deleteAccountStillBilled(String store);
+
+  /// ADR-0039 D1: Phone setup warning when the Android child phone reports a second OSRA Kids app installed.
+  ///
+  /// In en, this message translates to:
+  /// **'Another OSRA Kids app is on {childName}\'s phone. Only one is needed. On that phone, open the app you don\'t want to keep, go to Parent settings, tap \"Remove protection\" and uninstall it. Then, if the phone is listed twice here, remove the entry that says \"Protection removed\". If neither says that, wait until only one says \"offline\" and remove that one.'**
+  String phoneSetupDuplicateAgent(String childName);
+
+  /// ADR-0039 D1: nameless variant of phoneSetupDuplicateAgent.
+  ///
+  /// In en, this message translates to:
+  /// **'Another OSRA Kids app is on your child\'s phone. Only one is needed. On that phone, open the app you don\'t want to keep, go to Parent settings, tap \"Remove protection\" and uninstall it. Then, if the phone is listed twice here, remove the entry that says \"Protection removed\". If neither says that, wait until only one says \"offline\" and remove that one.'**
+  String get phoneSetupDuplicateAgentThisPhone;
+
+  /// ADR-0039 D1: device-card status shown only when protectionRemovedReason is parent_pin.
+  ///
+  /// In en, this message translates to:
+  /// **'Protection removed with the parent PIN'**
+  String get statusProtectionRemovedByParentPin;
 }
 
 class _AppLocalizationsDelegate

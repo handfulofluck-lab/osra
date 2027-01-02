@@ -7686,4 +7686,17 @@ class AppLocalizationsEn extends AppLocalizations {
   String deleteAccountStillBilled(String store) {
     return 'Deleting your account doesn’t cancel your subscription. Cancel it in $store first, or you’ll keep being charged.';
   }
+
+  @override
+  String phoneSetupDuplicateAgent(String childName) {
+    return 'Another OSRA Kids app is on $childName\'s phone. Only one is needed. On that phone, open the app you don\'t want to keep, go to Parent settings, tap \"Remove protection\" and uninstall it. Then, if the phone is listed twice here, remove the entry that says \"Protection removed\". If neither says that, wait until only one says \"offline\" and remove that one.';
+  }
+
+  @override
+  String get phoneSetupDuplicateAgentThisPhone =>
+      'Another OSRA Kids app is on your child\'s phone. Only one is needed. On that phone, open the app you don\'t want to keep, go to Parent settings, tap \"Remove protection\" and uninstall it. Then, if the phone is listed twice here, remove the entry that says \"Protection removed\". If neither says that, wait until only one says \"offline\" and remove that one.';
+
+  @override
+  String get statusProtectionRemovedByParentPin =>
+      'Protection removed with the parent PIN';
 }
