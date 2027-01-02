@@ -4100,6 +4100,11 @@ class AppLocalizationsFr extends AppLocalizations {
   }
 
   @override
+  String phoneDayAndTime(String day, String time) {
+    return '$day $time';
+  }
+
+  @override
   String alertDetailSent(String when) {
     return 'Envoyé $when';
   }

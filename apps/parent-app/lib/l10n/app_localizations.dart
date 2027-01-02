@@ -6594,6 +6594,12 @@ abstract class AppLocalizations {
   /// **'on {date} at {time}'**
   String alertOnDateAtTime(String date, String time);
 
+  /// A day and a time on a row or in a sentence, such as Nov 14, 2026 9:05 PM. Arabic has the word for "at the hour" between them, so that the year and the time don't read as one number.
+  ///
+  /// In en, this message translates to:
+  /// **'{day} {time}'**
+  String phoneDayAndTime(String day, String time);
+
   /// No description provided for @alertDetailSent.
   ///
   /// In en, this message translates to:

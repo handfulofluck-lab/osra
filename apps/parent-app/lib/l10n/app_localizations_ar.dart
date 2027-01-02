@@ -4239,6 +4239,11 @@ class AppLocalizationsAr extends AppLocalizations {
   }
 
   @override
+  String phoneDayAndTime(String day, String time) {
+    return '$day الساعة $time';
+  }
+
+  @override
   String alertDetailSent(String when) {
     return 'أُرسل $when';
   }

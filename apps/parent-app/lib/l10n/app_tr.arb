@@ -1076,6 +1076,7 @@
   "alertAtTime": "saat {time}",
   "alertYesterdayAtTime": "dün saat {time}",
   "alertOnDateAtTime": "{date} saat {time}",
+  "phoneDayAndTime": "{day} {time}",
   "alertDetailSent": "Gönderildi: {when}",
   "alertDetailRecorded": "OSRA kaydetti: {when}",
   "alertDeviceRestartedBodyMinutes": "{device} yeniden başlatıldı ({when}) ve {minutes, plural, =0{1 dakikadan kısa sürede} =1{1 dakika sonra} other{{minutes} dakika sonra}} tekrar çevrimiçi oldu.",

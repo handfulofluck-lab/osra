@@ -2176,6 +2176,7 @@
       }
     }
   },
+  "phoneDayAndTime": "{day} {time}",
   "alertDetailSent": "Envoyé {when}",
   "@alertDetailSent": {
     "placeholders": {
