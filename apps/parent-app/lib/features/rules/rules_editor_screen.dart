@@ -1134,6 +1134,8 @@ class _RulesEditorScreenState extends ConsumerState<RulesEditorScreen> {
       }
     }
 
+    String times(Routine r) => l10n.rulesTimeRange(_onPhoneClock(r.startTime), _onPhoneClock(r.endTime));
+
     return ListView(
       padding: const EdgeInsets.all(AppSpace.lg),
       children: [
@@ -1142,15 +1144,12 @@ class _RulesEditorScreenState extends ConsumerState<RulesEditorScreen> {
             child: ListTile(
               leading: isTightForWords(context) ? null : const Icon(Icons.schedule),
               title: Text(r.name),
-              subtitle: Text.rich(TextSpan(
-                text: '${l10n.rulesTimeRange(_onPhoneClock(r.startTime), _onPhoneClock(r.endTime))} · ',
-                children: [
-                  // A routine saved without a day never runs (#2731): say so here, tapping it repairs it.
-                  r.days.isEmpty
-                      ? TextSpan(text: l10n.routineNoDays, style: TextStyle(color: context.tokens.warn))
-                      : TextSpan(text: ruleDaysText(context, r.days)),
-                ],
-              )),
+              // A routine saved without a day never runs (#2731): say so here, tapping it repairs it.
+              subtitle: r.days.isEmpty
+                  ? Text.rich(TextSpan(text: '${times(r)} · ', children: [
+                      TextSpan(text: l10n.routineNoDays, style: TextStyle(color: context.tokens.warn)),
+                    ]))
+                  : Text('${times(r)} · ${ruleDaysText(context, r.days)}'),
               trailing: IconButton(
                 icon: const Icon(Icons.delete_outline),
                 tooltip: l10n.removeNamedItem(r.name),
