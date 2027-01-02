@@ -519,6 +519,71 @@ class DuplicateAgentPolicyTest {
         assertFalse(w.shouldExemptBlockOverlay(sibling, true, false, false, dev, 49_999L) { true })
     }
 
+    /**
+     * Regression guard for emulator run 53282362135: `VisibleBlockStep.decide` skips a candidate
+     * when `isExempt(pkg)` is true (while `isEssential` only masks Home for PiP).
+     *
+     * Mutant that breaks this test: wiring `shouldExemptBlockOverlay` into `isEssential` instead of
+     * `isExempt`, or dropping `if (isExempt(pkg)) continue` in `VisibleBlockStep.decide`.
+     */
+    @Test
+    fun `VisibleBlockStep exempts verified sibling via isExempt and AccessibilityMonitorService wires it into isExempt`() {
+        val own = com.familyshield.agent.BuildConfig.APPLICATION_ID
+        val sibling = if (own == "com.osratech.child.full") "com.osratech.child" else "com.osratech.child.full"
+        val dev = "device-1"
+        val w = DuplicateAgentRemovalWindow()
+        assertTrue(w.grant(own, sibling, SiblingTrust.OUR_APP, dev, 1_000L))
+
+        val snapshot = com.familyshield.agent.enforcement.WindowSnapshot(
+            activePackage = sibling,
+            windows = listOf(
+                com.familyshield.agent.enforcement.VisibleWindow(
+                    packageName = sibling,
+                    inPictureInPicture = false,
+                    bounds = com.familyshield.agent.enforcement.WindowBounds(0, 0, 1080, 2400),
+                ),
+            ),
+        )
+        val policy = com.familyshield.agent.enforcement.BlockRaisePolicy()
+        val vpnBlocked = com.familyshield.agent.data.Verdict(com.familyshield.agent.data.RuleRepository.Decision.BLOCK)
+
+        // Wired into isExempt: verified sibling is skipped (returns null, no BlockActivity).
+        val allowed = com.familyshield.agent.enforcement.VisibleBlockStep.decide(
+            snapshot = snapshot,
+            active = sibling,
+            evaluate = { vpnBlocked },
+            isEssential = { false },
+            policy = policy,
+            nowMs = 2_000L,
+            isExempt = { pkg ->
+                w.shouldExemptBlockOverlay(pkg, pkg == sibling, lockActive = false, sosShowing = false, dev, 2_000L) { true }
+            },
+        )
+        assertNull("Active removal grace must prevent VisibleBlockStep from blocking the verified sibling", allowed)
+
+        // Lock active: even with grace, isExempt returns false and evaluate returns BLOCK.
+        val blockedUnderLock = com.familyshield.agent.enforcement.VisibleBlockStep.decide(
+            snapshot = snapshot,
+            active = sibling,
+            evaluate = { vpnBlocked },
+            isEssential = { false },
+            policy = policy,
+            nowMs = 3_000L,
+            isExempt = { pkg ->
+                w.shouldExemptBlockOverlay(pkg, pkg == sibling, lockActive = true, sosShowing = false, dev, 3_000L) { true }
+            },
+        )
+        assertEquals(sibling, blockedUnderLock?.pkg)
+
+        // Wiring check on AccessibilityMonitorService: keep `evaluate = rules::verdict,` intact and
+        // pass DuplicateAgentRemovalGrace into `isExempt =`.
+        val svc = sourceFile("apps/child-android/app/src/main/java/com/familyshield/agent/services/AccessibilityMonitorService.kt")
+        val blockFn = svc.substringAfter("private fun enforceVisibleBlocks(").substringBefore("private fun dismissPictureInPicture(")
+        val exemptIdx = blockFn.indexOf("isExempt =")
+        val graceIdx = blockFn.indexOf("DuplicateAgentRemovalGrace.shouldExemptBlockOverlay(")
+        assertTrue("enforceVisibleBlocks must wire DuplicateAgentRemovalGrace inside isExempt = (not isEssential =)", exemptIdx in 0 until graceIdx)
+    }
+
     private fun sourceFile(relative: String): String {
         var dir: File? = File(System.getProperty("user.dir") ?: ".").absoluteFile
         while (dir != null) {

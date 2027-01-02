@@ -1501,23 +1501,23 @@ class AccessibilityMonitorService : AccessibilityService() {
             snapshot,
             active,
             evaluate = rules::verdict,
-            isEssential = { pkg ->
-                EssentialPackages.isEssential(pkg, packageFacts) ||
-                    com.familyshield.agent.capabilities.DuplicateAgentRemovalGrace.shouldExemptBlockOverlay(
-                        packageId = pkg,
-                        inForeground = pkg == active,
-                        lockActive = lockActive,
-                        sosShowing = sosShowing,
-                        currentPairingDeviceId = settings.deviceIdSync(),
-                        nowElapsedMs = SystemClock.elapsedRealtime(),
-                        verifySibling = { duplicateAgentDetector.isVerifiedSibling(it) },
-                    )
-            },
+            isEssential = { EssentialPackages.isEssential(it, packageFacts) },
             policy = blockRaisePolicy,
             nowMs = System.currentTimeMillis(),
             sosShowing = sosShowing,
             elapsedMs = SystemClock.elapsedRealtime(),
             windowsReadAgain = windowsReadAgain,
+            isExempt = { pkg ->
+                com.familyshield.agent.capabilities.DuplicateAgentRemovalGrace.shouldExemptBlockOverlay(
+                    packageId = pkg,
+                    inForeground = pkg == active,
+                    lockActive = lockActive,
+                    sosShowing = sosShowing,
+                    currentPairingDeviceId = settings.deviceIdSync(),
+                    nowElapsedMs = SystemClock.elapsedRealtime(),
+                    verifySibling = { duplicateAgentDetector.isVerifiedSibling(it) },
+                )
+            },
         )
         if (found == null) {
             pipCover.update(null)
