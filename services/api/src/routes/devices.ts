@@ -1893,7 +1893,7 @@ export async function deviceRoutes(app: FastifyInstance) {
         refusedEnded++;
         continue;
       }
-      // No calls and no text messages for a family in the United States, or without the parent's yes to the list.
+      // No calls and no text messages where the list is not available (US, EU, UK), or without the parent's yes to the list.
       // Counted, never logged with content.
       if (callsAndTextsRefusal && CALL_AND_TEXT_TYPES.includes(event.type)) {
         refusedCallsAndTexts++;

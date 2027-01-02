@@ -258,7 +258,7 @@ const regA = await registerSignInVerify(
   { email: emailA, password: PASSWORD, displayName: "QA A", familyName: "QA Family A", region: "US", consents: SIGNUP_CONSENTS },
 );
 const regB = await registerSignInVerify(
-  { email: emailB, password: PASSWORD, displayName: "QA B", familyName: "QA Family B", region: "EU", consents: SIGNUP_CONSENTS },
+  { email: emailB, password: PASSWORD, displayName: "QA B", familyName: "QA Family B", region: "OTHER", consents: SIGNUP_CONSENTS },
 );
 let tokenA = regA.token;
 const tokenB = regB.token;
@@ -987,7 +987,7 @@ check("G32 authenticated all-ready telemetry completes setup with one protected 
 
 // ── I. every alert category the clients actually send (AND-01) ──────────────
 console.log("\n── I. agent alert category coverage ──");
-// #1372: outside the US an unknown caller or sender is reported only after a parent's yes to the list of calls and
+// #1372: outside the US, the EU and the UK an unknown caller or sender is reported only after a parent's yes to the list of calls and
 // texts. Child B has no answer yet, so the first alert is refused; then parent B says yes, as the Parent app does.
 const sendUnknownContactB = () => call("POST", "/v1/alerts/internal", {
   hmac: true,
@@ -1018,7 +1018,7 @@ for (const category of [
   "cyberbullying", "self_harm", "grooming", // server enum today
   "tamper", "vpn_detected", "install_request", "unknown_contact", // sent by the agents
 ]) {
-  // #1372: `unknown_contact` carries the other person's number. It is open only outside the US and after the yes above,
+  // #1372: `unknown_contact` carries the other person's number. It is open only outside the US, the EU and the UK and after the yes above,
   // so verify acceptance on child B and refusal on US child A below.
   const res = category === "unknown_contact" ? await sendUnknownContactB() : await call("POST", "/v1/alerts/internal", {
     hmac: true,
